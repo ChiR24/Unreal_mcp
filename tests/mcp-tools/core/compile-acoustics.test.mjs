@@ -53,6 +53,8 @@ const testCases = [
     { path: 'structuredContent.result.removed', gte: 2, label: 'the first compile\'s volumes removed' },
     { path: 'structuredContent.result.proof.verdict', equals: 'limited', label: 'and the proof still holds' },
   ] },
+  { scenario: 'Setup: a Reverb Effect copied to where another prefix\'s would go', toolName: 'manage_asset', arguments: { action: 'duplicate', sourcePath: `${FOLDER}/RE_${PREFIX}_Room1`, destinationPath: `${FOLDER}/RE_${PREFIX}Other_Room1` }, expected: 'success' },
+  { scenario: 'ERROR: a compile refuses a Reverb Effect it did not make', toolName: 'manage_audio', arguments: { action: 'compile_acoustics', ...BOX, prefix: `${PREFIX}Other`, folder: FOLDER, cellSize: 20 }, expected: 'error|ASSET_EXISTS' },
   { scenario: 'READ: the audit passes on what was placed', toolName: 'manage_audio', arguments: { action: 'audit_acoustics', ...BOX, cellSize: 20 }, expected: 'success', assertions: [
     { path: 'structuredContent.result.audit.verdict', equals: 'limited', label: 'no rule missed beyond the plate\'s reach' },
   ] },
@@ -65,6 +67,8 @@ const testCases = [
   ] },
   { scenario: 'ERROR: no region', toolName: 'manage_audio', arguments: { action: 'audit_acoustics', cellSize: 20 }, expected: 'error|MISSING_REQUIRED_PARAMETER' },
   { scenario: 'ERROR: an unknown surface', toolName: 'manage_audio', arguments: { action: 'audit_acoustics', ...BOX, surfaces: { Cube: 'marshmallow' } }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: a surface with a negative density', toolName: 'manage_audio', arguments: { action: 'audit_acoustics', ...BOX, surfaces: { Cube: { absorption: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1], density: -1 } } }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: fewer rays than the least', toolName: 'manage_audio', arguments: { action: 'audit_acoustics', ...BOX, rays: 100 }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'Cleanup: the volumes', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: `EngineWireAcoustics:${PREFIX}` }, expected: 'success|not found' },
   { scenario: 'Cleanup: the reverbs', toolName: 'manage_asset', arguments: { action: 'delete', path: FOLDER, force: true }, expected: 'success|not found' },
   { scenario: 'DELETE: the scene by its tag', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: TAG }, expected: 'success' },

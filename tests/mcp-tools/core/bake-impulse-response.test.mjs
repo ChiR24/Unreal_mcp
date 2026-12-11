@@ -32,12 +32,13 @@ const SCENE = [
   piece('Lintel', 90600, 90620, 90200, 90300, 5200, 5300),
 ];
 const REGION = { center: { x: 90610, y: 90250, z: 5150 }, size: { x: 1600, y: 900, z: 700 }, yaw: 0, cellSize: 20, surfaces: { Floor: 'carpet', Ceiling: 'acoustic' } };
+const OPTIONS = { temperature: 20, humidity: 50, rays: 4000, imageOrder: 2, mergeRatio: 0.6, minRoomVolume: 4 };
 
 const testCases = [
   { scenario: 'Setup: two rooms and a doorway between them', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: CUBE, tags: [TAG, 'mcp.placement.ok'] }, actors: SCENE }, expected: 'success' },
   { scenario: 'Setup: the rooms\' reverb compiled first, under a prefix of its own', toolName: 'manage_audio', arguments: { action: 'compile_acoustics', ...REGION, prefix: `${PREFIX}Plate`, folder: `${FOLDER}/Plate` }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: 'structuredContent.result.reverbEffects', length: 2, label: 'a reverb a room' }] },
-  { scenario: 'WRITE: each room baked and played through the engine\'s convolution', toolName: 'manage_audio', arguments: { action: 'bake_impulse_response', ...REGION, prefix: PREFIX, folder: FOLDER }, expected: 'success', assertions: [
+  { scenario: 'WRITE: each room baked and played through the engine\'s convolution, its air, rays and rooms spelled out', toolName: 'manage_audio', arguments: { action: 'bake_impulse_response', ...REGION, ...OPTIONS, prefix: PREFIX, folder: FOLDER }, expected: 'success', assertions: [
     { path: 'structuredContent.result.rooms', length: 3, label: 'two rooms beside the air round them' },
     { path: 'structuredContent.result.impulseResponses', length: 2, label: 'an impulse response a room' },
     { path: 'structuredContent.result.submixes', length: 2, label: 'and a submix running it' },
@@ -47,6 +48,9 @@ const testCases = [
   ] },
   { scenario: 'READ: the audit passes on what was baked', toolName: 'manage_audio', arguments: { action: 'audit_impulse_response', ...REGION }, expected: 'success', assertions: [
     { path: 'structuredContent.result.audit.verdict', equals: 'pass', label: 'every rule holds' },
+  ] },
+  { scenario: 'READ: the audit with its air, rays and rooms spelled out', toolName: 'manage_audio', arguments: { action: 'audit_impulse_response', ...REGION, ...OPTIONS }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.audit.verdict', equals: 'pass', label: 'as with the defaults' },
   ] },
   { scenario: 'Setup: one room\'s volume taken away', toolName: 'control_actor', arguments: { action: 'delete', actorName: `${PREFIX}_Room1` }, expected: 'success' },
   { scenario: 'READ: the audit finds the uncovered room', toolName: 'manage_audio', arguments: { action: 'audit_impulse_response', ...REGION }, expected: 'success', assertions: [
