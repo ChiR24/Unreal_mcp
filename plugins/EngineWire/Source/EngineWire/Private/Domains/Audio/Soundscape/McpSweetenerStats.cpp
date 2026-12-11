@@ -2,74 +2,12 @@
 
 #include "Domains/Audio/Soundscape/McpSweeteners.h"
 
-#include "Core/Compatibility/McpVersionCompatibility.h"
-
-#include <cmath>
-
 #if MCP_HAS_SWEETENERS
 #include "MetasoundArrayRandomNode.h"
 #endif
 
 namespace McpSweeteners
 {
-double GammaQ(double A, double X)
-{
-    // Numerical Recipes' gammq: the series for P below a + 1, Lentz's continued fraction for Q above.
-    if (X <= 0.0 || A <= 0.0)
-    {
-        return 1.0;
-    }
-    const double LogFront = -X + A * FMath::Loge(X) - std::lgamma(A);
-    if (X < A + 1.0)
-    {
-        double Sum = 1.0 / A, Term = Sum, Ap = A;
-        for (int32 N = 0; N < 1000; ++N)
-        {
-            Ap += 1.0;
-            Term *= X / Ap;
-            Sum += Term;
-            if (FMath::Abs(Term) < FMath::Abs(Sum) * 1e-15)
-            {
-                break;
-            }
-        }
-        return FMath::Clamp(1.0 - Sum * FMath::Exp(LogFront), 0.0, 1.0);
-    }
-    constexpr double Tiny = 1e-300;
-    double B = X + 1.0 - A, C = 1.0 / Tiny, D = 1.0 / B, H = D;
-    for (int32 I = 1; I < 1000; ++I)
-    {
-        const double An = -I * (I - A);
-        B += 2.0;
-        D = An * D + B;
-        D = FMath::Abs(D) < Tiny ? Tiny : D;
-        C = B + An / C;
-        C = FMath::Abs(C) < Tiny ? Tiny : C;
-        D = 1.0 / D;
-        const double Delta = D * C;
-        H *= Delta;
-        if (FMath::Abs(Delta - 1.0) < 1e-15)
-        {
-            break;
-        }
-    }
-    return FMath::Clamp(FMath::Exp(LogFront) * H, 0.0, 1.0);
-}
-
-void Wilson(int64 K, int64 N, double Z, double& OutLow, double& OutHigh)
-{
-    if (N <= 0)
-    {
-        OutLow = 0.0;
-        OutHigh = 1.0;
-        return;
-    }
-    const double P = double(K) / N, Z2 = Z * Z, Den = 1.0 + Z2 / N;
-    const double Centre = (P + Z2 / (2.0 * N)) / Den, Half = Z * FMath::Sqrt(P * (1.0 - P) / N + Z2 / (4.0 * N * N)) / Den;
-    OutLow = Centre - Half;
-    OutHigh = Centre + Half;
-}
-
 #if MCP_HAS_SWEETENERS
 namespace
 {
@@ -110,7 +48,15 @@ McpMusicCheck::FChecked Statistics(const FWritten& Written, const FSpec& Spec, c
 {
     McpMusicCheck::FChecked C;
     const int32 K = Spec.Sounds.Num();
-    const int32 Ticks = FMath::Clamp(FMath::RoundToInt(Hours * 3600.0 / FMath::Max(1e-3, double(float(Written.PeriodS)))), 1, 4000000);
+    // The horizon read is the one asked, whole: a call past what the statistics read is refused before it renders
+    // (StatsTicks in the handler), and one that reaches here anyway is a rule missed, not a shorter read.
+    int32 Ticks = 0;
+    FString TooLong;
+    if (!StatsTicks(Hours, double(float(Written.PeriodS)), Ticks, TooLong))
+    {
+        C.Add(TEXT("horizon"), false, TooLong);
+        return C;
+    }
     const double P = double(float(Written.Probability));
     const int32 Order = EffectiveNoRepeats(Written.NoRepeats, K);
     // Each seed's replay is read as it is drawn, and only the ticks it fired on are kept (a bit a tick) for the
@@ -122,6 +68,7 @@ McpMusicCheck::FChecked Statistics(const FWritten& Written, const FSpec& Spec, c
     TArray<double> Gaps, Picks;
     Picks.Init(0.0, K);
     bool bOrder = true;
+    int64 Followed = 0; // picks that had a pick before them within the order: what the no-repeat rule reads
     FString Repeat;
     for (int32 S = 0; S < SeedList.Num(); ++S)
     {
@@ -151,6 +98,7 @@ McpMusicCheck::FChecked Statistics(const FWritten& Written, const FSpec& Spec, c
             Last = T;
             Picks[Drawn[T]] += 1.0;
             // The no-repeat order: none of the last Order picks comes again.
+            Followed += Order > 0 && Sequence.Num() > 0 ? 1 : 0;
             for (int32 Back = 1; Back <= Order && Back <= Sequence.Num(); ++Back)
             {
                 if (Sequence[Sequence.Num() - Back] == Drawn[T] && bOrder)
@@ -169,8 +117,9 @@ McpMusicCheck::FChecked Statistics(const FWritten& Written, const FSpec& Spec, c
             Rates.Add(FString::Printf(TEXT("seed %d: %d of %d ticks (%.2f a minute), p in [%.5f, %.5f]"), SeedList[S], Heads, Ticks, Heads * 60.0 / (Ticks * double(float(Written.PeriodS))), Low, High));
         }
     }
-    C.Add(TEXT("rate"), bRates, FString::Printf(TEXT("p %.5f a tick of %.4f s, %.2f a minute (%.2f asked); %s"), P, double(float(Written.PeriodS)), 60.0 * P / double(float(Written.PeriodS)),
-                                                Spec.RatePerMinute, *FString::Join(Rates, TEXT("; "))));
+    C.Add(TEXT("rate"), bRates, FString::Printf(TEXT("p %.5f a tick of %.4f s, %.2f a minute (%.2f asked), over %d ticks (%.3f hours) at each of %d seeds; %s"), P, double(float(Written.PeriodS)),
+                                                60.0 * P / double(float(Written.PeriodS)), Spec.RatePerMinute, Ticks, Ticks * double(float(Written.PeriodS)) / 3600.0, SeedList.Num(),
+                                                *FString::Join(Rates, TEXT("; "))));
 
     // Gaps: geometric, P(gap = g) = (1 - p)^(g - 1) p.
     double Pairs = 0.0;
@@ -240,25 +189,16 @@ McpMusicCheck::FChecked Statistics(const FWritten& Written, const FSpec& Spec, c
     C.Add(TEXT("picks"), Total > 0 && Tail >= 1e-3,
           FString::Printf(TEXT("%.0f picks, shares heard (expected%s): %s; chi-square p-value %.4f"), Total, Order == 0 ? TEXT(", by weight") : TEXT(", the picker's own with its no-repeat order"),
                           *FString::Join(Parts, TEXT(", ")), Tail));
-    C.Add(TEXT("no repeats"), bOrder, bOrder ? FString::Printf(TEXT("no one-shot comes again within %d picks (the order as the engine clamps %d for %d one-shots)"), Order, Written.NoRepeats, K) : Repeat);
-
-    // Independence: two emitters' events coincide on a tick N p^2 times when their sequences are independent.
-    double WorstZ = 0.0;
-    for (int32 A = 0; A < Fired.Num(); ++A)
-    {
-        for (int32 B = A + 1; B < Fired.Num(); ++B)
-        {
-            int32 Both = 0;
-            for (int32 W = 0; W < Fired[A].Num(); ++W)
-            {
-                Both += MCP_COUNT_BITS64(Fired[A][W] & Fired[B][W]);
-            }
-            const double Mean = Ticks * P * P, Sd = FMath::Sqrt(FMath::Max(1e-12, Ticks * P * P * (1.0 - P * P)));
-            WorstZ = FMath::Max(WorstZ, FMath::Abs(Both - Mean) / Sd);
-        }
-    }
-    C.Add(TEXT("independence"), WorstZ <= 4.0,
-          Fired.Num() < 2 ? FString(TEXT("one emitter")) : FString::Printf(TEXT("%d emitters' events coincide as independent ones would: worst pair %.2f standard deviations from N p^2"), Fired.Num(), WorstZ));
+    // With an order to hold, the rule is read only on picks that follow another one.
+    const bool bOrderRead = Order == 0 || Followed > 0;
+    C.Add(TEXT("no repeats"), bOrder && bOrderRead,
+          !bOrder       ? Repeat
+          : bOrderRead  ? FString::Printf(TEXT("no one-shot comes again within %d picks (the order as the engine clamps %d for %d one-shots), over %lld picks that follow another"), Order,
+                                          Written.NoRepeats, K, static_cast<int64>(Followed))
+                        : FString::Printf(TEXT("inconclusive: no seed picked twice in %d ticks, so the order of %d is not read (give more statsHours)"), Ticks, Order));
+    FString Detail;
+    const bool bIndependent = Independent(Fired, Ticks, P, Detail);
+    C.Add(TEXT("independence"), bIndependent, Detail);
     return C;
 }
 #endif

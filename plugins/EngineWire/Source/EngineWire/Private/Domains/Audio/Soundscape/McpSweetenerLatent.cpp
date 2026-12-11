@@ -15,6 +15,8 @@
 #include "Core/Compatibility/McpCompiledFeatures.h"
 #include "Domains/Audio/McpAudioPrivate.h"
 #include "Domains/Audio/Music/McpMusicSteps.h"
+#include "Engine/Level.h"
+#include "Engine/World.h"
 
 // compile, audit and play_sweeteners write, read and play the graph with the MetaSound document builder and its
 // Random Get: a build without them reads the three unavailable (their records' availability.compiled).
@@ -94,13 +96,20 @@ void Finish(UEngineWireSubsystem& Self, FRun& Run)
         Fail(Self, Run, TEXT("The editor level changed while the proof rendered."), TEXT("NO_WORLD"));
         return;
     }
+    // The emitters go to the level that was current when the call came: another made current meanwhile (a sublevel of
+    // the same world), or that one unloaded, refuses the step before anything is written.
+    if (!Run.Plan.Level.IsValid() || World->GetCurrentLevel() != Run.Plan.Level.Get())
+    {
+        Fail(Self, Run, TEXT("The current level changed (or unloaded) while the proof rendered: the emitters would go to another level."), TEXT("NO_WORLD"));
+        return;
+    }
     const UMetaSoundSource* Sound = WriteAndPlace(*World, Run.Plan, Run.Spec, Run.Proving.Proof, Run.Resp, Error, Code);
     if (!Sound)
     {
         Self.SendAutomationError(Run.Socket, Run.RequestId, Error, Code);
         return;
     }
-    Run.AssetPath = Sound->GetPathName();
+    Run.AssetPath = Sound->GetOutermost()->GetName(); // the package path, which audit and play take back
     Reply(Self, Run);
 }
 
@@ -165,7 +174,7 @@ void AuditLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr
                 const McpSweeteners::FWritten& Written, const TArray<FEmitter>& Placed, double AuditSeconds, double Hours, const TSharedPtr<FJsonObject>& Resp)
 {
     const TSharedRef<FRun> Run = MakeRun(Self, RequestId, Socket, Action, MoveTemp(Spec), Written, Hours, Resp);
-    Run->AssetPath = Sound.GetPathName();
+    Run->AssetPath = Sound.GetOutermost()->GetName();
     Run->Emitters = Placed.Num();
     const TArray<int32> Seeds = CheckEmitters(Sound, Placed, Run->Proving.Proof);
     Prove(Run, Sound, Seeds, AuditSeconds);

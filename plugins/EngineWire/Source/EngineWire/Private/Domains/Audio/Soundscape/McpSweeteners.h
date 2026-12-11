@@ -17,13 +17,14 @@ class USoundWave;
 // Both random nodes draw from the Int32 graph input Seed, set per emitter, so each emitter plays its own sequence and
 // any of them can be replayed exactly: the coin and the pick are the engine's own FRandomStream and FArrayRandomGet.
 //
-// The proof plays the asset offline at each emitter's seed and checks, event by event, that the one-shot heard at each
-// predicted tick is the one predicted (the best least-squares fit of every one-shot to the output there), at the
-// predicted frame and at unit gain, that the prediction explains the whole output and nothing plays before the first
-// event; then, on an hour of the exact replay, that the events keep the asked rate (the 99% Wilson interval of k of N
-// ticks holds p), that the gaps are geometric (chi-square), that the picks follow the weights (chi-square against the
-// engine's own picker run on another seed) and keep the no-repeat order, and that the emitters' sequences are
-// independent of each other (coincidences against N p^2).
+// The proof plays the asset offline at the first four emitters' seeds and checks, event by event, that the one-shot heard
+// at each predicted tick is the one predicted (the best least-squares fit of every one-shot to the output there, or tied
+// with it), at the predicted frame and at unit gain, that the prediction explains the whole output and nothing plays
+// before the first event; then, on the hours of the exact replay at every emitter's seed (the emitters past four are
+// replayed, not rendered), that the events keep the asked rate (the 99.9% Wilson interval of k of N ticks holds p),
+// that the gaps are geometric (chi-square), that the picks follow the weights (chi-square against the engine's own
+// picker run on another seed) and keep the no-repeat order, and that the emitters' sequences are independent of each
+// other (each pair's coincidences against the binomial tail of N ticks at p^2).
 namespace McpSweeteners
 {
 inline const FName SeedInput(TEXT("Seed"));
@@ -76,11 +77,27 @@ double GammaQ(double A, double X);
 /** The Wilson score interval of K successes in N at z standard deviations. */
 void Wilson(int64 K, int64 N, double Z, double& OutLow, double& OutHigh);
 
+/** P(X >= K) and P(X <= K) for X ~ Binomial(N, P). */
+double BinomialAtLeast(int64 N, double P, int64 K);
+double BinomialAtMost(int64 N, double P, int64 K);
+
+/** The ticks the statistics replay per seed, and the emitters a proof reads: past them a call is refused. */
+constexpr int64 MaxStatsTicks = 4000000;
+constexpr int32 MaxEmitters = 32;
+
+/** The ticks Hours of PeriodS hold; false with OutError past MaxStatsTicks (or under one tick). */
+bool StatsTicks(double Hours, double PeriodS, int32& OutTicks, FString& OutError);
+
+/** Whether the emitters' events, a bit a tick (Fired), coincide as independent ones would (each pair's coincidences
+ *  against Binomial(Ticks, P^2), two-sided at 0.001 over every pair); false, and OutDetail says inconclusive, when too few
+ *  events for dependence to show. */
+bool Independent(const TArray<TArray<uint64>>& Fired, int32 Ticks, double P, FString& OutDetail);
+
 /** What a render at one seed was heard to hold against its replay (Hear): a proof's reply reads it on every engine. */
 struct FHeard
 {
     McpMusicCheck::FChecked Checked;
-    int32 Events = 0, Identified = 0;
+    int32 Events = 0, Identified = 0, Ambiguous = 0; // Ambiguous: identified events another one-shot fits as well
     double WorstOffsetFrames = 0.0, WorstGainError = 0.0, ResidualShare = 1.0, PeakDb = -200.0;
 };
 
@@ -100,6 +117,10 @@ FHeard Hear(const FWritten& Written, const FSpec& Spec, int32 Seed, int32 BlockF
 McpMusicCheck::FChecked Statistics(const FWritten& Written, const FSpec& Spec, const TArray<int32>& Seeds, double Hours);
 
 bool Write(UMetaSoundSource& Sound, const FSpec& Spec, int32 Seed, FString& OutError);
+
+/** Whether Write can rewrite Sound whole: false with OutError when it holds an input named Seed of another type (Write
+ *  would remove its nodes, then fail to wire the seed). Asked before anything is written. */
+bool CanWrite(UMetaSoundSource& Sound, FString& OutError);
 
 bool ReadBack(UMetaSoundSource& Sound, FWritten& Out, FString& OutError);
 #else

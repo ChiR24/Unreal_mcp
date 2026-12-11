@@ -92,6 +92,22 @@ bool Write(UMetaSoundSource& Sound, const FSpec& Spec, int32 Seed, FString& OutE
     return true;
 }
 
+bool CanWrite(UMetaSoundSource& Sound, FString& OutError)
+{
+    TScriptInterface<IMetaSoundDocumentInterface> Document(&Sound);
+    MCP_METASOUND_BUILDER(Builder, Document);
+    const FMetasoundFrontendClassInput* Input = Builder.FindGraphInput(SeedInput);
+    const FName Type = Input ? Input->TypeName : FName();
+    MCP_METASOUND_FINISH(Builder);
+    if (Input && Type != FName(TEXT("Int32")))
+    {
+        OutError = FString::Printf(TEXT("%s has a %s input named Seed, where the sweeteners set an Int32 one: give another assetPath, or rename that input."), *Sound.GetPathName(),
+                                   *Type.ToString());
+        return false;
+    }
+    return true;
+}
+
 bool ReadBack(UMetaSoundSource& Sound, FWritten& Out, FString& OutError)
 {
     Out = FWritten();
@@ -117,19 +133,30 @@ bool ReadBack(UMetaSoundSource& Sound, FWritten& Out, FString& OutError)
         const FMetasoundFrontendLiteral* Literal = Builder.GetGraphInputDefault(SeedInput);
         Out.SeedDefault = Literal && Literal->TryGet(Default) ? Default : -1;
     }
+    // The replay reads each setting as the value set on its pin: a pin another node feeds has no value it can read, so
+    // it is noted and read as none (no tick, no probability, no one-shots), which the rules and the handlers refuse.
+    const auto Fed = [&R, &Out](const FGuid& Node, const TCHAR* Pin, const TCHAR* What)
+    {
+        const bool bFed = R.Into(Node, Pin).Key.IsValid();
+        if (bFed)
+        {
+            Out.Notes.Add(FString::Printf(TEXT("the %s's %s is fed by another node, not a set value the replay can read"), What, Pin));
+        }
+        return bFed;
+    };
     const TArray<FGuid> Clocks = R.All(TEXT("UE"), TEXT("TriggerRepeat"), TEXT(""));
     Out.Clocks = Clocks.Num();
     const FGuid Clock = Clocks.Num() ? Clocks[0] : FGuid();
     if (Clock.IsValid())
     {
-        Out.PeriodS = R.Float(Clock, TEXT("Period"), 0.2);
+        Out.PeriodS = Fed(Clock, TEXT("Period"), TEXT("Trigger Repeat")) ? 0.0 : R.Float(Clock, TEXT("Period"), 0.2);
         Out.bClockOnPlay = PlayId.IsValid() && R.Into(Clock, TEXT("Start")).Key == PlayId;
     }
     const TArray<FGuid> Coins = R.All(TEXT("UE"), TEXT("Trigger Filter"), TEXT(""));
     const FGuid Coin = Coins.Num() == 1 ? Coins[0] : FGuid();
     if (Coin.IsValid())
     {
-        Out.Probability = R.Float(Coin, TEXT("Probability"), 1.0);
+        Out.Probability = Fed(Coin, TEXT("Probability"), TEXT("Trigger Filter")) ? -1.0 : R.Float(Coin, TEXT("Probability"), 1.0);
         Out.bCoinOnClock = Clock.IsValid() && R.Into(Coin, TEXT("Trigger")).Key == Clock;
         Out.bCoinSeeded = SeedId.IsValid() && R.Into(Coin, TEXT("Seed")).Key == SeedId;
     }
@@ -142,7 +169,7 @@ bool ReadBack(UMetaSoundSource& Sound, FWritten& Out, FString& OutError)
     if (Pick.IsValid())
     {
         TArray<UObject*> Assets;
-        const FMetasoundFrontendLiteral* Array = R.Literal(Pick, TEXT("In Array"));
+        const FMetasoundFrontendLiteral* Array = Fed(Pick, TEXT("In Array"), TEXT("Random Get")) ? nullptr : R.Literal(Pick, TEXT("In Array"));
         if (Array && Array->TryGet(Assets))
         {
             for (const UObject* Asset : Assets)
@@ -150,17 +177,17 @@ bool ReadBack(UMetaSoundSource& Sound, FWritten& Out, FString& OutError)
                 Out.Waves.Add(Asset ? Asset->GetPathName() : FString());
             }
         }
-        const FMetasoundFrontendLiteral* Weights = R.Literal(Pick, TEXT("Weights"));
+        const FMetasoundFrontendLiteral* Weights = Fed(Pick, TEXT("Weights"), TEXT("Random Get")) ? nullptr : R.Literal(Pick, TEXT("Weights"));
         if (Weights)
         {
             Weights->TryGet(Out.Weights);
         }
         int32 Order = 1; // the node's default
-        const FMetasoundFrontendLiteral* NoRepeats = R.Literal(Pick, TEXT("No Repeats"));
+        const FMetasoundFrontendLiteral* NoRepeats = Fed(Pick, TEXT("No Repeats"), TEXT("Random Get")) ? nullptr : R.Literal(Pick, TEXT("No Repeats"));
         Out.NoRepeats = NoRepeats && NoRepeats->TryGet(Order) ? Order : 1;
         bool bShared = false;
         const FMetasoundFrontendLiteral* Shared = R.Literal(Pick, TEXT("Enable Shared State"));
-        Out.bShared = Shared && Shared->TryGet(bShared) && bShared;
+        Out.bShared = Fed(Pick, TEXT("Enable Shared State"), TEXT("Random Get")) || (Shared && Shared->TryGet(bShared) && bShared);
         Out.bPickOnHeads = Coin.IsValid() && R.Into(Pick, TEXT("Next")) == TPair<FGuid, FName>(Coin, FName(TEXT("Heads")));
         Out.bPickSeeded = SeedId.IsValid() && R.Into(Pick, TEXT("Seed")).Key == SeedId;
     }
@@ -176,7 +203,7 @@ bool ReadBack(UMetaSoundSource& Sound, FWritten& Out, FString& OutError)
         Out.bWaveFromPick = Pick.IsValid() && R.Into(Wave, TEXT("Wave Asset")) == TPair<FGuid, FName>(Pick, FName(TEXT("Value")));
         bool bLoop = false;
         const FMetasoundFrontendLiteral* Loop = R.Literal(Wave, TEXT("Loop"));
-        Out.bLoop = Loop && Loop->TryGet(bLoop) && bLoop;
+        Out.bLoop = Fed(Wave, TEXT("Loop"), TEXT("Wave Player")) || (Loop && Loop->TryGet(bLoop) && bLoop);
         Out.bLeft = Left && R.Reaches(Wave, TEXT("Out Left"), Left->GetID());
         Out.bRight = Right && R.Reaches(Wave, TEXT("Out Right"), Right->GetID());
     }

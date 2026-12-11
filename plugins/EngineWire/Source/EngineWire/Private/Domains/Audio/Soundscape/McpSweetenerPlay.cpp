@@ -3,6 +3,7 @@
 #include "Domains/Audio/McpAudioPrivate.h"
 #include "Domains/Audio/Music/McpMusicCheck.h"
 #include "Domains/Audio/Music/McpMusicSteps.h"
+#include "Domains/Audio/Soundscape/McpSoundscape.h"
 #include "Domains/Audio/Soundscape/McpSweetenerSteps.h"
 
 #include "Components/AudioComponent.h"
@@ -17,14 +18,17 @@ namespace McpAudioHandlers
 void PlaySweeteners(UEngineWireSubsystem* Self, const FString& RequestId, UWorld* World, const TSharedPtr<FJsonObject>& Payload, const FString& Prefix, double PeriodS,
                     TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-    // A new clock's tempo, held to the tempi compile_sweeteners takes (a tempo of 0 or below would drift without bound).
-    double Bpm = 0.0;
-    const bool bBpm = Payload->TryGetNumberField(TEXT("bpm"), Bpm);
-    if (bBpm && (Bpm < 30.0 || Bpm > 300.0))
+    // A new clock's tempo, held to the tempi compile_sweeteners takes (a tempo of 0 or below would drift without bound),
+    // and the ticks a beat, a whole number: both refused outside their ranges before any clock or emitter is touched.
+    // The handler has held the graph's tick to its range and the emitters to the asset asked.
+    double Bpm = 0.0, Subdivision = 1.0;
+    FString Error;
+    if (!McpSoundscape::ReadNumber(Payload, TEXT("bpm"), 30.0, 300.0, false, Bpm, Error) || !McpSoundscape::ReadNumber(Payload, TEXT("subdivision"), 1.0, 8.0, true, Subdivision, Error))
     {
-        Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("bpm %g is outside 30 to 300. No emitter was started."), Bpm), TEXT("INVALID_ARGUMENT"));
+        Self->SendAutomationError(Socket, RequestId, Error + TEXT(" No emitter was started."), TEXT("INVALID_ARGUMENT"));
         return;
     }
+    const bool bBpm = Bpm > 0.0;
     const TArray<McpSweetenerSteps::FEmitter> Placed = McpSweetenerSteps::Emitters(World, Prefix);
     UQuartzSubsystem* Quartz = UQuartzSubsystem::Get(World);
     if (Placed.Num() == 0 || !Quartz)
@@ -36,11 +40,18 @@ void PlaySweeteners(UEngineWireSubsystem* Self, const FString& RequestId, UWorld
     FString ClockName = TEXT("MCP_Music");
     Payload->TryGetStringField(TEXT("clockName"), ClockName);
     const double TickS = double(float(PeriodS));
-    double Subdivision = 1.0;
-    Payload->TryGetNumberField(TEXT("subdivision"), Subdivision);
-    Subdivision = FMath::Clamp(FMath::RoundToDouble(Subdivision), 1.0, 8.0);
     UQuartzClockHandle* Clock = Quartz->GetHandleForClock(World, FName(*ClockName));
     const bool bShared = Clock != nullptr;
+    // A clock of that name that is paused or stopped would hold the emitters' start for as long as it stands: refused,
+    // naming it, before any emitter is stopped (its owner starts it again; this call does not take it over).
+    if (Clock && !Clock->IsClockRunning(World))
+    {
+        Self->SendAutomationError(Socket, RequestId,
+                                  FString::Printf(TEXT("Quartz clock %s is paused or stopped: start it again, or give another clockName (a new clock starts at the graph's tick). No emitter was stopped or started."),
+                                                  *ClockName),
+                                  TEXT("INVALID_STATE"));
+        return;
+    }
     if (!Clock)
     {
         Clock = Quartz->CreateNewClock(World, FName(*ClockName), FQuartzClockSettings(), true);

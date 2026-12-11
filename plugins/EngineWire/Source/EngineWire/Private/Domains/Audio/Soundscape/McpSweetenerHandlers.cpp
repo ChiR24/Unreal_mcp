@@ -10,6 +10,7 @@
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
 #include "Domains/Audio/Music/McpMusicGraph.h"
 #include "Domains/Audio/Music/McpMusicSteps.h"
+#include "Domains/Audio/Soundscape/McpSoundscape.h"
 #include "Domains/Audio/Soundscape/McpSweetenerSteps.h"
 
 #include "Components/AudioComponent.h"
@@ -28,13 +29,17 @@ bool Spots(UWorld* World, const TSharedPtr<FJsonObject>& Payload, TArray<FVector
     const TSharedPtr<FJsonObject>* Bed = nullptr;
     if (Payload->TryGetArrayField(TEXT("locations"), Locations) && Locations)
     {
-        for (const TSharedPtr<FJsonValue>& Value : *Locations)
+        for (int32 I = 0; I < Locations->Num(); ++I)
         {
             const TSharedPtr<FJsonObject>* At = nullptr;
-            if (Value->TryGetObject(At) && At)
+            FVector Spot;
+            if (!(*Locations)[I].IsValid() || !(*Locations)[I]->TryGetObject(At) || !At || !(*At)->TryGetNumberField(TEXT("x"), Spot.X) || !(*At)->TryGetNumberField(TEXT("y"), Spot.Y) ||
+                !(*At)->TryGetNumberField(TEXT("z"), Spot.Z) || Spot.ContainsNaN())
             {
-                Out.Add(FVector((*At)->GetNumberField(TEXT("x")), (*At)->GetNumberField(TEXT("y")), (*At)->GetNumberField(TEXT("z"))));
+                OutError = FString::Printf(TEXT("locations[%d] is {x, y, z}, three finite numbers (cm)."), I);
+                return false;
             }
+            Out.Add(Spot);
         }
     }
     else if (Payload->TryGetObjectField(TEXT("soundscape"), Bed) && Bed)
@@ -49,12 +54,26 @@ bool Spots(UWorld* World, const TSharedPtr<FJsonObject>& Payload, TArray<FVector
             }
         }
     }
-    if (Out.Num() == 0 || Out.Num() > 32)
+    if (Out.Num() == 0 || Out.Num() > McpSweeteners::MaxEmitters) // mcp-cap: input the call is refused; nothing is cut
     {
-        OutError = Out.Num() ? TEXT("At most 32 sweetener emitters.") : TEXT("locations [{x, y, z}] or soundscape {prefix, layer} (a bed layer's emitters) places the sweeteners; none found.");
+        OutError = Out.Num() ? FString::Printf(TEXT("%d spots: at most %d sweetener emitters."), Out.Num(), McpSweeteners::MaxEmitters)
+                             : FString(TEXT("locations [{x, y, z}] or soundscape {prefix, layer} (a bed layer's emitters) places the sweeteners; none found."));
         return false;
     }
     return true;
+}
+
+// The graph's tick as the replay reads it (a float, set on its Trigger Repeat): one outside the range a compile writes,
+// or none it can read, is refused before anything is played or proven.
+bool GraphTick(const McpSweeteners::FWritten& Written, FString& OutError)
+{
+    if (float(Written.PeriodS) >= 0.02f && float(Written.PeriodS) <= 10.0f)
+    {
+        return true;
+    }
+    OutError = FString::Printf(TEXT("The graph's tick (%.6g s) is not one the replay reads (0.02 to 10 s, set on its one Trigger Repeat)%s%s."), Written.PeriodS,
+                               Written.Notes.Num() ? TEXT(": ") : TEXT(""), *FString::Join(Written.Notes, TEXT("; ")));
+    return false;
 }
 
 #endif
@@ -75,26 +94,39 @@ bool HandleSweetenerActions(UEngineWireSubsystem* Self, const FString& RequestId
 #if MCP_HAS_SWEETENERS
     FString Error, Code, Prefix = TEXT("Sweeteners");
     Payload->TryGetStringField(TEXT("prefix"), Prefix);
+    // Every number is refused outside its range before anything is read or rendered (none is moved into it).
+    double Seconds = 30.0, Hours = 1.0;
+    if (Prefix.IsEmpty() || !McpSoundscape::ReadNumber(Payload, TEXT("auditSeconds"), 1.0, 600.0, false, Seconds, Error) ||
+        !McpSoundscape::ReadNumber(Payload, TEXT("statsHours"), 0.01, 24.0, false, Hours, Error))
+    {
+        Self->SendAutomationError(Socket, RequestId, Prefix.IsEmpty() ? FString(TEXT("prefix names the emitters: give a non-empty one.")) : Error, TEXT("INVALID_ARGUMENT"));
+        return true;
+    }
     McpSweeteners::FSpec Spec;
     if (bCompile && !McpSweetenerSteps::ReadSpec(Payload, true, Spec, Error, Code))
     {
         Self->SendAutomationError(Socket, RequestId, Error, Code);
         return true;
     }
-    FString AssetPath = Spec.Sounds.Num() ? FString::Printf(TEXT("/Game/Audio/Sweeteners/MS_%s_Sweeteners"), *FPaths::MakeValidFileName(FPaths::GetBaseFilename(Spec.Sounds[0].Path), TEXT('_'))) : FString();
+    // By default under the open map's own folder, so two maps' sweeteners keep their own assets; the package path a
+    // compile answers with, or the object path, names the same asset.
+    FString AssetPath = Spec.Sounds.Num() ? FString::Printf(TEXT("/Game/Audio/Sweeteners/%s/MS_%s_Sweeteners"), *McpSoundscape::MapFolder(*World),
+                                                            *FPaths::MakeValidFileName(FPaths::GetBaseFilename(Spec.Sounds[0].Path), TEXT('_')))
+                                          : FString();
     Payload->TryGetStringField(TEXT("assetPath"), AssetPath);
+    AssetPath = AssetPath.Contains(TEXT(".")) ? FPackageName::ObjectPathToPackageName(AssetPath) : AssetPath;
     const FString Name = FPackageName::GetShortName(AssetPath);
     UMetaSoundSource* Sound = AssetPath.IsEmpty() ? nullptr : LoadObject<UMetaSoundSource>(nullptr, *(AssetPath + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
     TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
-    double Seconds = 30.0, Hours = 1.0;
-    Payload->TryGetNumberField(TEXT("auditSeconds"), Seconds);
-    Payload->TryGetNumberField(TEXT("statsHours"), Hours);
-    Seconds = FMath::Clamp(Seconds, 1.0, 600.0);
-    Hours = FMath::Clamp(Hours, 0.01, 24.0);
+    int32 Ticks = 0;
     if (bCompile)
     {
         McpSweetenerSteps::FPlan Plan;
-        if (!Spots(World, Payload, Plan.At, Error))
+        double Base = 1.0;
+        if (!Spots(World, Payload, Plan.At, Error) || !McpSoundscape::ReadNumber(Payload, TEXT("seed"), double(MIN_int32), double(MAX_int32), true, Base, Error) ||
+            !McpSoundscape::ReadNumber(Payload, TEXT("radius"), 0.0, 100000.0, false, Plan.Radius, Error) ||
+            !McpSoundscape::ReadNumber(Payload, TEXT("falloff"), 1.0, 200000.0, false, Plan.Falloff, Error) ||
+            !McpSoundscape::ReadNumber(Payload, TEXT("volume"), 0.0, 4.0, false, Plan.Volume, Error) || !McpSweeteners::StatsTicks(Hours, double(float(Spec.PeriodS)), Ticks, Error))
         {
             Self->SendAutomationError(Socket, RequestId, Error, TEXT("INVALID_ARGUMENT"));
             return true;
@@ -107,17 +139,14 @@ bool HandleSweetenerActions(UEngineWireSubsystem* Self, const FString& RequestId
             Self->SendAutomationError(Socket, RequestId, Error, TEXT("PATH_NOT_PERMITTED"));
             return true;
         }
-        if (!McpAcousticPlace::CheckOutput<UMetaSoundSource>(FPackageName::GetLongPackagePath(AssetPath), Name, Error, Code))
+        if (!McpAcousticPlace::CheckOutput<UMetaSoundSource>(FPackageName::GetLongPackagePath(AssetPath), Name, Error, Code) ||
+            (Sound && !McpSweetenerSteps::CheckExisting(*World, *Sound, Prefix, Error, Code)))
         {
             Self->SendAutomationError(Socket, RequestId, Error, Code.IsEmpty() ? FString(TEXT("CREATE_FAILED")) : Code);
             return true;
         }
-        double Base = 1.0;
-        Payload->TryGetNumberField(TEXT("seed"), Base);
-        Payload->TryGetNumberField(TEXT("radius"), Plan.Radius);
-        Payload->TryGetNumberField(TEXT("falloff"), Plan.Falloff);
-        Payload->TryGetNumberField(TEXT("volume"), Plan.Volume);
         Plan.World = World;
+        Plan.Level = World->GetCurrentLevel();
         Plan.AssetPath = AssetPath;
         Plan.Prefix = Prefix;
         Plan.Seeds = McpSweeteners::Seeds(int32(Base), Plan.At.Num());
@@ -138,9 +167,29 @@ bool HandleSweetenerActions(UEngineWireSubsystem* Self, const FString& RequestId
         return true;
     }
     McpSweeteners::FWritten Written;
-    if (!Sound || !McpSweeteners::ReadBack(*Sound, Written, Error))
+    if (!Sound || !McpSweeteners::ReadBack(*Sound, Written, Error) || !GraphTick(Written, Error))
     {
         Self->SendAutomationError(Socket, RequestId, Sound ? Error : FString::Printf(TEXT("No MetaSound source at '%s' (assetPath)."), *AssetPath), Sound ? TEXT("INVALID_ARGUMENT") : TEXT("ASSET_NOT_FOUND"));
+        return true;
+    }
+    // The emitters of the prefix must be this asset's: another asset's would be restarted (or proven) on this one's tick.
+    const TArray<McpSweetenerSteps::FEmitter> Placed = McpSweetenerSteps::Emitters(World, Prefix);
+    TArray<FString> Others;
+    for (const McpSweetenerSteps::FEmitter& Each : Placed)
+    {
+        const UAudioComponent* Component = Each.Actor->GetAudioComponent();
+        if (bPlay && (!Component || Component->Sound != Sound))
+        {
+            Others.Add(Each.Actor->GetActorLabel());
+        }
+    }
+    if (Others.Num() > 0 || Placed.Num() > McpSweeteners::MaxEmitters) // mcp-cap: input the call is refused; nothing is cut
+    {
+        Self->SendAutomationError(Socket, RequestId,
+                                  Others.Num() ? FString::Printf(TEXT("%s, tagged for prefix %s, play another sound than %s: give the prefix of its emitters. No emitter was started."),
+                                                                 *FString::Join(Others, TEXT(", ")), *Prefix, *AssetPath)
+                                               : FString::Printf(TEXT("%d emitters carry prefix %s; a proof reads at most %d."), Placed.Num(), *Prefix, McpSweeteners::MaxEmitters),
+                                  TEXT("INVALID_ARGUMENT"));
         return true;
     }
     if (bPlay)
@@ -155,7 +204,8 @@ bool HandleSweetenerActions(UEngineWireSubsystem* Self, const FString& RequestId
         Spec.RatePerMinute = 60.0 * Written.Probability / FMath::Max(1e-6, Spec.PeriodS);
         Spec.Weights = Written.Weights;
         Spec.NoRepeats = Written.NoRepeats;
-        if (!McpSweetenerSteps::ReadSpec(Payload, false, Spec, Error, Code) || (Spec.Sounds.Num() == 0 && !McpSweetenerSteps::SoundsFromGraph(Written, Spec, Error, Code)))
+        if (!McpSweetenerSteps::ReadSpec(Payload, false, Spec, Error, Code) || (Spec.Sounds.Num() == 0 && !McpSweetenerSteps::SoundsFromGraph(Written, Spec, Error, Code)) ||
+            !McpSweeteners::StatsTicks(Hours, double(float(Written.PeriodS)), Ticks, Error))
         {
             Self->SendAutomationError(Socket, RequestId, Error.IsEmpty() ? FString(TEXT("The graph names no one-shot to audit.")) : Error, Code.IsEmpty() ? FString(TEXT("INVALID_ARGUMENT")) : Code);
             return true;
@@ -163,7 +213,7 @@ bool HandleSweetenerActions(UEngineWireSubsystem* Self, const FString& RequestId
         McpHandlerUtils::MarkNoAssetsChanged(Resp);
     }
     // Proved from the core ticker and answered once the renders are in (McpSweetenerLatent.cpp): the game thread is not held.
-    McpSweetenerSteps::AuditLater(Self, RequestId, Socket, TEXT("manage_audio ") + Lower, *Sound, MoveTemp(Spec), Written, McpSweetenerSteps::Emitters(World, Prefix), Seconds, Hours, Resp);
+    McpSweetenerSteps::AuditLater(Self, RequestId, Socket, TEXT("manage_audio ") + Lower, *Sound, MoveTemp(Spec), Written, Placed, Seconds, Hours, Resp);
     return true;
 #else
     Self->SendAutomationError(Socket, RequestId, TEXT("Sweeteners are written and played with the MetaSound document builder of UE 5.5 or later."), TEXT("NOT_SUPPORTED_IN_VERSION"));

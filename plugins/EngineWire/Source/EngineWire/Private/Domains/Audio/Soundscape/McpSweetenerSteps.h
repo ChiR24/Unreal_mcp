@@ -7,6 +7,7 @@
 #include "Domains/Audio/Soundscape/McpSweeteners.h"
 
 class AAmbientSound;
+class ULevel;
 class FMcpBridgeWebSocket;
 class UEngineWireSubsystem;
 class UMetaSoundSource;
@@ -75,6 +76,8 @@ void Tally(FProof& Proof);
 struct FPlan
 {
     TWeakObjectPtr<UWorld> World;     // the level the emitters go to: another one open by then refuses the step
+    TWeakObjectPtr<ULevel> Level;     // its current level when the call came: the emitters are spawned in it, and another
+                                      // one current by then (or it unloaded) refuses the step
     FString AssetPath;                // the MetaSound's package path
     FString Prefix;
     TArray<FVector> At;               // where the emitters stand
@@ -84,6 +87,12 @@ struct FPlan
     McpMetaSoundRender::FRates Rates; // what the probe rendered at: the asset must render at them too
     FString Untouched;                // what a refusal before the write says of the asset and the level
 };
+
+/** Whether a compile may rewrite Existing, the MetaSound at its assetPath, for the emitters of Prefix: refused with
+ *  UNSAVED_CHANGES when it has unsaved changes, ASSET_EXISTS when it is not a sweetener graph (or holds a Seed input of
+ *  another type) or anything but those emitters uses it (naming the users). Asked when the call comes and again before
+ *  the write. */
+bool CheckExisting(UWorld& World, UMetaSoundSource& Existing, const FString& Prefix, FString& OutError, FString& OutCode);
 
 /** The compile's last step, in its request's brackets once the proof is in: the spec's graph written into the asset
  *  (refused when the asset no longer renders at the probe's rates), read back and checked into Proof.Graph; the new

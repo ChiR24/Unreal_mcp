@@ -2,6 +2,8 @@
 
 #include "Domains/Audio/Soundscape/McpSweetenerSteps.h"
 
+#include "Domains/Audio/Soundscape/McpSoundscape.h"
+
 #include "Components/AudioComponent.h"
 #include "Domains/Audio/Music/McpMusicGraph.h"
 #include "Domains/Audio/Music/McpMusicSteps.h"
@@ -36,65 +38,70 @@ bool AddSound(const FString& Path, double& HeldFrames, McpSweeteners::FSpec& Spe
 bool ReadSpec(const TSharedPtr<FJsonObject>& Payload, bool bSounds, McpSweeteners::FSpec& Spec, FString& OutError, FString& OutCode)
 {
     OutCode = TEXT("INVALID_ARGUMENT");
+    // Each number is refused outside its range, before it is converted to anything; the list's length before any sound
+    // is loaded.
     const TArray<TSharedPtr<FJsonValue>>* Sounds = nullptr;
-    if (Payload->TryGetArrayField(TEXT("sounds"), Sounds) && Sounds)
+    if (Payload->HasField(TEXT("sounds")))
     {
-        if (Sounds->Num() > 16)
+        if (!Payload->TryGetArrayField(TEXT("sounds"), Sounds) || !Sounds || Sounds->Num() < 1 || Sounds->Num() > 16) // mcp-cap: input the call is refused; nothing is cut
         {
-            OutError = TEXT("sounds names at most 16 Sound Waves.");
+            OutError = TEXT("sounds names 1 to 16 Sound Waves (asset paths, one sample rate).");
             return false;
         }
         Spec.Sounds.Reset();
         double HeldFrames = 0.0;
         for (const TSharedPtr<FJsonValue>& Value : *Sounds)
         {
-            if (!AddSound(Value->AsString(), HeldFrames, Spec, OutError, OutCode))
+            if (!Value.IsValid() || Value->Type != EJson::String || !AddSound(Value->AsString(), HeldFrames, Spec, OutError, OutCode))
             {
+                OutError = OutError.IsEmpty() ? FString(TEXT("Each of sounds is a Sound Wave's asset path.")) : OutError;
                 return false;
             }
         }
     }
-    if (bSounds && (Spec.Sounds.Num() == 0 || Spec.Sounds.Num() > 16))
+    if (bSounds && Spec.Sounds.Num() == 0)
     {
         OutError = TEXT("sounds (1 to 16 Sound Wave paths of the one-shots) is required.");
         return false;
     }
     const TArray<TSharedPtr<FJsonValue>>* Weights = nullptr;
-    if (Payload->TryGetArrayField(TEXT("weights"), Weights) && Weights)
+    if (Payload->HasField(TEXT("weights")))
     {
-        Spec.Weights.Reset();
-        for (const TSharedPtr<FJsonValue>& Value : *Weights)
+        bool bValid = Payload->TryGetArrayField(TEXT("weights"), Weights) && Weights && Weights->Num() >= 1 && Weights->Num() <= 16;
+        TArray<float> Read;
+        float Sum = 0.f;
+        for (int32 I = 0; bValid && I < Weights->Num(); ++I)
         {
-            Spec.Weights.Add(float(FMath::Max(0.0, Value->AsNumber())));
+            double W = 0.0;
+            bValid = (*Weights)[I].IsValid() && (*Weights)[I]->Type == EJson::Number && (*Weights)[I]->TryGetNumber(W) && W >= 0.0 && W <= 1e6;
+            Read.Add(float(W));
+            Sum += float(W);
         }
-    }
-    double Number = 0.0;
-    if (Payload->TryGetNumberField(TEXT("noRepeats"), Number))
-    {
-        Spec.NoRepeats = FMath::Clamp(int32(Number), -1, 8);
-    }
-    if (Payload->TryGetNumberField(TEXT("ratePerMinute"), Number))
-    {
-        Spec.RatePerMinute = Number;
-    }
-    if (Payload->TryGetNumberField(TEXT("tickSeconds"), Number))
-    {
-        Spec.PeriodS = Number;
-    }
-    double Bpm = 0.0, Subdivision = 1.0;
-    Payload->TryGetNumberField(TEXT("subdivision"), Subdivision);
-    if (Payload->TryGetNumberField(TEXT("bpm"), Bpm))
-    {
-        if (Bpm < 30.0 || Bpm > 300.0 || Subdivision < 1.0 || Subdivision > 8.0)
+        if (!bValid || !(Sum > 0.f))
         {
-            OutError = TEXT("bpm is between 30 and 300, subdivision between 1 and 8.");
+            OutError = TEXT("weights is 1 to 16 relative weights, each from 0 to 1000000, at least one above 0.");
             return false;
         }
-        Spec.PeriodS = 60.0 / Bpm / FMath::RoundToDouble(Subdivision);
+        Spec.Weights = MoveTemp(Read);
     }
-    if (Spec.PeriodS < 0.02 || Spec.PeriodS > 10.0 || Spec.RatePerMinute <= 0.0 || Spec.RatePerMinute > 600.0)
+    double NoRepeats = Spec.NoRepeats, Subdivision = 1.0, Bpm = 0.0;
+    if (!McpSoundscape::ReadNumber(Payload, TEXT("noRepeats"), -1.0, 8.0, true, NoRepeats, OutError) ||
+        !McpSoundscape::ReadNumber(Payload, TEXT("ratePerMinute"), 0.0, 600.0, false, Spec.RatePerMinute, OutError) ||
+        !McpSoundscape::ReadNumber(Payload, TEXT("tickSeconds"), 0.02, 10.0, false, Spec.PeriodS, OutError) ||
+        !McpSoundscape::ReadNumber(Payload, TEXT("subdivision"), 1.0, 8.0, true, Subdivision, OutError) || !McpSoundscape::ReadNumber(Payload, TEXT("bpm"), 30.0, 300.0, false, Bpm, OutError))
     {
-        OutError = TEXT("The tick is 0.02 to 10 s and ratePerMinute above 0 and at most 600.");
+        return false;
+    }
+    Spec.NoRepeats = int32(NoRepeats);
+    if (Bpm > 0.0)
+    {
+        Spec.PeriodS = 60.0 / Bpm / Subdivision;
+    }
+    // A tick the graph holds (an audit's spec when the request gives none) is a float: it is held to the range at the
+    // precision it is stored at, so the 0.02 s a compile accepted reads back inside it.
+    if (float(Spec.PeriodS) < 0.02f || float(Spec.PeriodS) > 10.0f || !(Spec.RatePerMinute > 0.0) || Spec.RatePerMinute > 600.0)
+    {
+        OutError = FString::Printf(TEXT("The tick is 0.02 to 10 s and ratePerMinute above 0 and at most 600 (they are %.6g s and %.6g)."), Spec.PeriodS, Spec.RatePerMinute);
         return false;
     }
     if (Spec.Probability() > 0.5)
@@ -108,6 +115,12 @@ bool ReadSpec(const TSharedPtr<FJsonObject>& Payload, bool bSounds, McpSweetener
 
 bool SoundsFromGraph(const McpSweeteners::FWritten& Written, McpSweeteners::FSpec& Spec, FString& OutError, FString& OutCode)
 {
+    if (Written.Waves.Num() > 16) // mcp-cap: input the call is refused before any one-shot is loaded
+    {
+        OutError = FString::Printf(TEXT("The graph picks from %d one-shots; an audit reads at most 16."), Written.Waves.Num());
+        OutCode = TEXT("INVALID_ARGUMENT");
+        return false;
+    }
     double HeldFrames = 0.0;
     for (const FString& Path : Written.Waves)
     {
@@ -242,6 +255,7 @@ TSharedPtr<FJsonObject> ProofJson(const FProof& Proof)
         TSharedPtr<FJsonObject> J = MakeShared<FJsonObject>();
         J->SetNumberField(TEXT("events"), Each.Events);
         J->SetNumberField(TEXT("identified"), Each.Identified);
+        J->SetNumberField(TEXT("ambiguous"), Each.Ambiguous);
         J->SetNumberField(TEXT("worstOffsetFrames"), Each.WorstOffsetFrames);
         J->SetNumberField(TEXT("worstGainError"), McpMusicSteps::Round(Each.WorstGainError, 1e-6));
         J->SetNumberField(TEXT("residualShare"), McpMusicSteps::Round(Each.ResidualShare, 1e-8));

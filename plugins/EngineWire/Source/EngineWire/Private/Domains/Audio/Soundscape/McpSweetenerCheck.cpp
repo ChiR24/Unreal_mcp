@@ -183,13 +183,19 @@ FHeard Hear(const FWritten& Written, const FSpec& Spec, int32 Seed, int32 BlockF
             }
         }
         Out.WorstOffsetFrames = FMath::Max(Out.WorstOffsetFrames, double(FMath::Abs(Offset)));
-        // Which it is: the one-shot that, at that offset and its best gain, leaves the least of the output.
+        // Which it is: the one-shot that, at that offset and its best gain, leaves the least of the output. One that fits
+        // as well as the predicted one (two one-shots of the same audio) cannot be told from it: a tie, not a mishearing.
         int32 Heard = INDEX_NONE;
-        double Least = 1e300, HeardGain = 0.0;
+        double Least = 1e300, HeardGain = 0.0, PredictedRest = 1e300, PredictedGain = 0.0;
         for (int32 J = 0; J < K; ++J)
         {
             double Gain = 0.0, Rest = 0.0;
             Fit(Left, Right, Spec.Sounds[J], FMath::Max(0, Ev.Frame + Offset), Length, Gain, Rest);
+            if (J == Ev.Sound)
+            {
+                PredictedRest = Rest;
+                PredictedGain = Gain;
+            }
             if (Rest < Least)
             {
                 Least = Rest;
@@ -197,10 +203,12 @@ FHeard Hear(const FWritten& Written, const FSpec& Spec, int32 Seed, int32 BlockF
                 HeardGain = Gain;
             }
         }
-        if (Heard == Ev.Sound)
+        const bool bTie = Heard != Ev.Sound && PredictedRest <= Least + 1e-6 * Least + 1e-12;
+        if (Heard == Ev.Sound || bTie)
         {
             ++Out.Identified;
-            Out.WorstGainError = FMath::Max(Out.WorstGainError, FMath::Abs(HeardGain - 1.0));
+            Out.Ambiguous += bTie ? 1 : 0;
+            Out.WorstGainError = FMath::Max(Out.WorstGainError, FMath::Abs((bTie ? PredictedGain : HeardGain) - 1.0));
         }
         else if (Misheard.Num() < 4)
         {
@@ -220,15 +228,26 @@ FHeard Hear(const FWritten& Written, const FSpec& Spec, int32 Seed, int32 BlockF
             Before = FMath::Max(Before, double(FMath::Max(FMath::Abs(Left[N]), FMath::Abs(Right[N]))));
         }
     }
-    Out.ResidualShare = Energy > 0.0 ? Rest / Energy : 1.0;
+    // A silent render of a silent prediction is explained whole; output the prediction lacks is not.
+    Out.ResidualShare = Energy > 0.0 ? Rest / Energy : (Rest > 0.0 ? 1.0 : 0.0);
     Out.PeakDb = 20.0 * FMath::LogX(10.0, FMath::Max(Peak, 1e-12));
     McpMusicCheck::FChecked& C = Out.Checked;
     const FString At = FString::Printf(TEXT("seed %d"), Seed);
-    C.Add(TEXT("events"), Out.Events > 0, FString::Printf(TEXT("%s: the replay places %d events in %.1f s"), *At, Out.Events, Frames / SR));
-    C.Add(TEXT("identity"), Out.Events > 0 && Out.Identified == Out.Events,
-          Misheard.Num() ? FString::Join(Misheard, TEXT("; ")) : FString::Printf(TEXT("%s: each of %d events is heard as the one-shot predicted (the best fit of all %d)"), *At, Out.Events, K));
-    C.Add(TEXT("timing"), Out.WorstOffsetFrames == 0.0, FString::Printf(TEXT("%s: every event starts on its tick, worst %.0f frames off"), *At, Out.WorstOffsetFrames));
-    C.Add(TEXT("gain"), Out.WorstGainError <= 0.01, FString::Printf(TEXT("%s: each one-shot at unit gain, worst %.4f off"), *At, Out.WorstGainError));
+    // With no event at this seed in the render, identity, timing and gain are not measured: inconclusive (a longer render
+    // measures them), not contradicted; the residual and the silence still hold the render to the silent prediction.
+    const bool bMeasured = Out.Events > 0;
+    const FString None = FString::Printf(TEXT("%s: inconclusive, the replay places no event in %.1f s to measure (give a longer auditSeconds)"), *At, Frames / SR);
+    C.Add(TEXT("events"), bMeasured, bMeasured ? FString::Printf(TEXT("%s: the replay places %d events in %.1f s"), *At, Out.Events, Frames / SR) : None);
+    // Every event the best fit or tied with it; and at least one told apart from every other one-shot, so identity is measured.
+    C.Add(TEXT("identity"), bMeasured && Out.Identified == Out.Events && Out.Ambiguous < Out.Events,
+          !bMeasured        ? None
+          : Misheard.Num()  ? FString::Join(Misheard, TEXT("; "))
+                            : FString::Printf(TEXT("%s: each of %d events is heard as the one-shot predicted (the best fit of all %d)%s"), *At, Out.Events, K,
+                                              Out.Ambiguous ? *FString::Printf(TEXT("; %d of them fit another one-shot as well (the same audio), which no fit tells apart%s"), Out.Ambiguous,
+                                                                               Out.Ambiguous == Out.Events ? TEXT(": inconclusive") : TEXT(""))
+                                                            : TEXT("")));
+    C.Add(TEXT("timing"), bMeasured && Out.WorstOffsetFrames == 0.0, bMeasured ? FString::Printf(TEXT("%s: every event starts on its tick, worst %.0f frames off"), *At, Out.WorstOffsetFrames) : None);
+    C.Add(TEXT("gain"), bMeasured && Out.WorstGainError <= 0.01, bMeasured ? FString::Printf(TEXT("%s: each one-shot at unit gain, worst %.4f off"), *At, Out.WorstGainError) : None);
     C.Add(TEXT("residual"), Out.ResidualShare <= 0.01, FString::Printf(TEXT("%s: the replay explains all but %.4f%% of the output's energy"), *At, 100.0 * Out.ResidualShare));
     C.Add(TEXT("silence"), Before <= 1e-5, FString::Printf(TEXT("%s: before the first event (%.3f s) the output peaks at %.1f dBFS"), *At, First / SR, 20.0 * FMath::LogX(10.0, FMath::Max(Before, 1e-12))));
     C.Add(TEXT("headroom"), Out.PeakDb <= -1.0, FString::Printf(TEXT("%s: peak %.1f dBFS"), *At, Out.PeakDb));
