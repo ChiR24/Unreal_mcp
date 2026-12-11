@@ -12,7 +12,7 @@ import { runToolTests } from '../../test-runner.mjs';
 
 const ts = Date.now();
 const projectPath = process.env.UE_PROJECT_PATH ?? '/data/Game/MCPtest/MCPtest.uproject';
-const projectDir = projectPath.endsWith('.uproject') ? path.dirname(projectPath) : projectPath;
+const projectDir = projectPath.toLowerCase().endsWith('.uproject') ? path.dirname(projectPath) : projectPath;
 const SOURCE_DIR = path.join(projectDir, 'Saved', 'MCPTest', `Soundscape_${ts}`);
 const TAG = `MCPSoundscapeScene_${ts}`;
 const PREFIX = `MCPScape${ts}`;
@@ -43,10 +43,6 @@ function sounds() {
   }
   writeWav(path.join(SOURCE_DIR, 'Wind.wav'), wind);
   writeWav(path.join(SOURCE_DIR, 'Hum.wav'), hum);
-}
-// The parameter audit imports this suite only to read its cases; it must not write the sounds.
-if (!Array.isArray(globalThis.__capturedToolSuites)) {
-  sounds();
 }
 const rel = (name) => path.relative(projectDir, path.join(SOURCE_DIR, name));
 
@@ -109,8 +105,12 @@ const testCases = [
   { scenario: 'DELETE: the scene by its tag', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: TAG }, expected: 'success' },
 ];
 
+// The parameter audit imports this suite only to read its cases: it writes no files and removes none. A live run
+// writes them inside the try, so a write that fails part way is cleaned up too.
+const live = !Array.isArray(globalThis.__capturedToolSuites);
 try {
+  if (live) sounds();
   await runToolTests('soundscape', testCases, {});
 } finally {
-  if (!Array.isArray(globalThis.__capturedToolSuites)) fs.rmSync(SOURCE_DIR, { recursive: true, force: true });
+  if (live) fs.rmSync(SOURCE_DIR, { recursive: true, force: true });
 }

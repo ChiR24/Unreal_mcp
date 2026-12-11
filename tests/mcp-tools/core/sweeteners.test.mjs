@@ -12,7 +12,7 @@ import { runToolTests } from '../../test-runner.mjs';
 
 const ts = Date.now();
 const projectPath = process.env.UE_PROJECT_PATH ?? '/data/Game/MCPtest/MCPtest.uproject';
-const projectDir = projectPath.endsWith('.uproject') ? path.dirname(projectPath) : projectPath;
+const projectDir = projectPath.toLowerCase().endsWith('.uproject') ? path.dirname(projectPath) : projectPath;
 const SOURCE_DIR = path.join(projectDir, 'Saved', 'MCPTest', `Sweeteners_${ts}`);
 const FOLDER = `/Game/MCPTest_Sweeteners_${ts}`;
 const SOUND = `${FOLDER}/MS_Sweeteners`;
@@ -43,8 +43,7 @@ function chirp(name, seconds, f0, f1, decay) {
   }
   writeWav(path.join(SOURCE_DIR, `${name}.wav`), left, right);
 }
-// The parameter audit imports this suite only to read its cases; it must not write the sounds.
-if (!Array.isArray(globalThis.__capturedToolSuites)) {
+function sounds() {
   fs.mkdirSync(SOURCE_DIR, { recursive: true });
   chirp('Chirp_Up', 0.18, 2200, 4200, 12);
   chirp('Chirp_Down', 0.25, 3800, 1800, 10);
@@ -106,8 +105,12 @@ const testCases = [
   { scenario: 'Cleanup: the one-shots and the MetaSound', toolName: 'manage_asset', arguments: { action: 'delete', path: FOLDER, force: true }, expected: 'success|not found' },
 ];
 
+// The parameter audit imports this suite only to read its cases: it writes no files and removes none. A live run
+// writes them inside the try, so a write that fails part way is cleaned up too.
+const live = !Array.isArray(globalThis.__capturedToolSuites);
 try {
+  if (live) sounds();
   await runToolTests('sweeteners', testCases, {});
 } finally {
-  if (!Array.isArray(globalThis.__capturedToolSuites)) fs.rmSync(SOURCE_DIR, { recursive: true, force: true });
+  if (live) fs.rmSync(SOURCE_DIR, { recursive: true, force: true });
 }
