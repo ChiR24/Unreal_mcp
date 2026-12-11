@@ -27,6 +27,14 @@ struct FBeat
     int32 Size = INDEX_NONE;     // EShotSize, or any
 };
 
+/** Where in Beat its cover is judged at U: 0 its first tick, 1 its last (the end is the next beat's first tick, so the
+ *  last one played in it is the one before), between them that share of the way from its start to its end. */
+inline FFrameTime BeatTimeAt(const FBeat& Beat, double U)
+{
+    return U >= 1.0 ? FMath::Max(FFrameTime(Beat.Start), FFrameTime(Beat.End - 1))
+                    : FFrameTime(Beat.Start) + (FFrameTime(Beat.End) - FFrameTime(Beat.Start)) * static_cast<float>(U);
+}
+
 struct FSetup
 {
     FTransform Camera;

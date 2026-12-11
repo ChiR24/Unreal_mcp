@@ -223,8 +223,7 @@ bool CoverOf(const FScene& Scene, const FSetup& Setup, int32 BeatIndex, const FB
     double Cost = 0.0;
     for (const double U : Samples)
     {
-        // The end is the next beat's first tick: the last one played in this beat is the one before it.
-        const FFrameTime Time = FMath::Max(FFrameTime(Beat.Start), FFrameTime(Beat.Start) + (FFrameTime(Beat.End - 1) - FFrameTime(Beat.Start)) * static_cast<float>(U));
+        const FFrameTime Time = BeatTimeAt(Beat, U);
         const FBox Box = Scene.BoxAt(Main, Time);
         FVector2D Screen;
         if (!McpFrameShot::Project(Box.GetCenter(), Setup.Camera.GetLocation(), Setup.Camera.Rotator(), Setup.Lens, Screen) ||

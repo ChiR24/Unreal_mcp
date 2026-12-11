@@ -5,7 +5,8 @@
 // each cut's frame matched to its own camera. Two posts facing each other, a post shut in a box no camera sees, and a
 // twelve-second sequence of this run's own, in a lit level of its own (a sun, a sky atmosphere and a real-time sky
 // light) under an afternoon lighting mood (its manual exposure is what the render and the read-back captures draw at).
-// Setups priced high keep the edit to one or two; free, each beat gets its own best.
+// Setups priced high keep the edit to one or two; free, each beat gets its own best. A run again replaces the cameras
+// of the first, and a camera name another actor answers to is ACTOR_NAME_TAKEN.
 // (tests/mcp-tools/utility/compile-coverage.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -21,6 +22,7 @@ const FOLDER = '/Game/MCPTest/AuthoringAssets';
 const SEQ_NAME = `SEQ_Cover_${ts}`;
 const SEQ = `${FOLDER}/${SEQ_NAME}`;
 const PREFIX = `MCP_Cover_${ts}`;
+const TAKEN = `MCP_CoverTaken_${ts}`;
 const JOB = `MCP_CoverRender_${ts}`;
 const FRAMES = `{project_dir}/Saved/MCPTest/CoverRender_${ts}`;
 const BEATS = [
@@ -85,6 +87,16 @@ const testCases = [
     { path: `${R}.undo.undoable`, equals: true, label: 'one undo step' },
     ...proved(R),
   ] },
+  { scenario: 'COMPILE: run again, the first run\'s cameras are replaced, not stacked beside the new ones', toolName: 'manage_sequence', arguments: { action: 'compile_coverage', sequencePath: SEQ, subjects: [HERO, RIVAL], beats: BEATS, cameraPrefix: PREFIX }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.replacedCameras`, minLength: 2, label: 'the earlier cameras went in the same step' },
+    { path: `${R}.replacedCameras.0`, includes: PREFIX, label: 'they were this sequence\'s coverage cameras' },
+    { path: `${R}.shots.0.camera`, includes: PREFIX, label: 'the new cameras under the same prefix' },
+    { path: `${R}.cuts`, equals: 2, label: 'the same edit' },
+    { path: `${R}.undo.undoable`, equals: true, label: 'one undo step' },
+    ...proved(R),
+  ] },
+  { scenario: 'Setup: another actor already labelled as a camera the coverage would spawn', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: `${TAKEN}_1`, location: { x: 72500, y: 72500, z: 50 }, tags: [TAG] }, expected: 'success' },
+  { scenario: 'ERROR: a camera name another actor answers to', toolName: 'manage_sequence', arguments: { action: 'compile_coverage', sequencePath: SEQ, subjects: [HERO, RIVAL], beats: [{ start: 0, end: 3 }], cameraPrefix: TAKEN }, expected: 'error|ACTOR_NAME_TAKEN', timeoutMs: 600000 },
   { scenario: 'AUDIT: audit_sequence finds the written cuts clean', toolName: 'manage_sequence', arguments: { action: 'audit_sequence', sequencePath: SEQ, subjects: [HERO, RIVAL], checks: ['continuity'] }, expected: 'success', assertions: [
     { path: `${R}.verdict`, equals: 'clean', label: 'no continuity defect' },
     { path: `${R}.cuts`, minLength: 1, label: 'cuts judged' },

@@ -66,19 +66,36 @@ bool WriteCoverage(ULevelSequence& Sequence, const TArray<FSetup>& Setups, const
                    const FString& Prefix, TMap<int32, AActor*>& OutCameras, const TSharedPtr<FJsonObject>& Result, FString& OutCode,
                    FString& OutError)
 {
+    using namespace CoverageReplace;
     UMovieScene* MovieScene = Sequence.GetMovieScene();
     UMovieSceneCameraCutTrack* Cuts = Cast<UMovieSceneCameraCutTrack>(MovieScene->GetCameraCutTrack());
+    UWorld* World = McpHandlerUtils::GetEditorWorld(); // the handler refused already without one
+    const TArray<AActor*> Replaced = World ? Earlier(Sequence, *World, Prefix) : TArray<AActor*>();
+    OutError = World ? NameTaken(*World, Prefix, Plan.Used.Num(), Replaced) : FString();
+    if (!OutError.IsEmpty())
+    {
+        OutCode = TEXT("ACTOR_NAME_TAKEN");
+        return false;
+    }
     TArray<UObject*> Touched = {&Sequence, MovieScene};
+    Touched.Append(Replaced);
     if (Cuts)
     {
         Touched.Add(Cuts);
     }
-    const FMcpScopedEditorTransaction Transaction(NSLOCTEXT("McpCoverage", "Coverage", "Compile Coverage"), EMcpMutationDurability::EditorStateOnly, Touched);
+    FMcpScopedEditorTransaction Transaction(NSLOCTEXT("McpCoverage", "Coverage", "Compile Coverage"), EMcpMutationDurability::EditorStateOnly, Touched);
     if (!Transaction.IsRecordingUndo()) // coverage is written only as an undo step
     {
         OutCode = Transaction.GetRefusalCode();
         OutError = Transaction.GetRefusalDetail();
         return false;
+    }
+    // A run again takes the earlier run's place: its cameras and their bindings go, so none stacks beside the new ones.
+    TArray<FString> ReplacedLabels;
+    for (AActor* Camera : Replaced)
+    {
+        ReplacedLabels.Add(Camera->GetActorLabel());
+        Retire(Sequence, *MovieScene, *Camera);
     }
     for (int32 I = 0; I < Plan.Used.Num(); ++I)
     {
@@ -88,8 +105,9 @@ bool WriteCoverage(ULevelSequence& Sequence, const TArray<FSetup>& Setups, const
         UCineCameraComponent* Cine = Camera ? Camera->GetCineCameraComponent() : nullptr;
         if (!Cine)
         {
+            Transaction.TakeBack(); // the cameras spawned before it, and the earlier ones, as they were
             OutCode = TEXT("SPAWN_FAILED");
-            OutError = FString::Printf(TEXT("The camera %s could not be spawned."), *Label);
+            OutError = FString::Printf(TEXT("The camera %s could not be spawned; nothing changed."), *Label);
             return false;
         }
         Cine->SetCurrentFocalLength(static_cast<float>(Setup.FocalLength));
@@ -102,8 +120,9 @@ bool WriteCoverage(ULevelSequence& Sequence, const TArray<FSetup>& Setups, const
     Cuts = Cuts ? Cuts : Cast<UMovieSceneCameraCutTrack>(MovieScene->AddCameraCutTrack(UMovieSceneCameraCutTrack::StaticClass()));
     if (!Cuts)
     {
+        Transaction.TakeBack();
         OutCode = TEXT("CUT_TRACK_FAILED");
-        OutError = TEXT("The sequence would not take a camera cut track.");
+        OutError = TEXT("The sequence would not take a camera cut track; nothing changed.");
         return false;
     }
     const TArray<UMovieSceneSection*> Old = Cuts->GetAllSections(); // the coverage owns the cuts
@@ -119,14 +138,19 @@ bool WriteCoverage(ULevelSequence& Sequence, const TArray<FSetup>& Setups, const
             : nullptr;
         if (!Cut)
         {
+            Transaction.TakeBack(); // the old cuts back, the cameras gone
             OutCode = TEXT("CUT_TRACK_FAILED");
-            OutError = TEXT("A camera cut could not be added.");
+            OutError = TEXT("A camera cut could not be added; nothing changed.");
             return false;
         }
         Cut->SetRange(TRange<FFrameNumber>(Run.Start, Run.End));
     }
     MovieScene->Modify();
     Sequence.MarkPackageDirty();
+    if (ReplacedLabels.Num() > 0)
+    {
+        Result->SetArrayField(TEXT("replacedCameras"), McpHandlerUtils::ToJsonStringArray(ReplacedLabels));
+    }
     Transaction.DescribeInto(Result);
     return true;
 }

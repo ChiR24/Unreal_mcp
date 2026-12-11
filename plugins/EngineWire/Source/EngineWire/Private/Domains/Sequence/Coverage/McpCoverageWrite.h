@@ -4,6 +4,8 @@
 #include "Domains/Sequence/Coverage/McpCoverageScene.h"
 
 class ULevelSequence;
+class UMovieScene;
+class UWorld;
 
 // compile_coverage's write and proof (McpCoverage.h): the setups used spawned as cine cameras, the cut track rewritten
 // one section per run of beats on one setup, and the written cuts and shots judged again.
@@ -19,8 +21,22 @@ struct FRun
 };
 TArray<FRun> RunsOf(const TArray<FBeat>& Beats, const FCoverPlan& Plan);
 
+/** A run again with the same prefix (McpCoverageReplace.cpp). */
+namespace CoverageReplace
+{
+/** The cameras an earlier run with Prefix left on Sequence (cine cameras labelled <Prefix>_N it binds, in a level the
+ *  caller may change), which a run takes the place of. */
+TArray<AActor*> Earlier(ULevelSequence& Sequence, UWorld& World, const FString& Prefix);
+/** The ACTOR_NAME_TAKEN refusal when an actor other than Replaced already answers to one of the Needed names
+ *  (<Prefix>_1 on), as spawn refuses a name; empty when none does. */
+FString NameTaken(UWorld& World, const FString& Prefix, int32 Needed, const TArray<AActor*>& Replaced);
+/** An earlier run's camera gone, with its binding and those bound under it, in the caller's open undo step. */
+void Retire(ULevelSequence& Sequence, UMovieScene& MovieScene, AActor& Camera);
+} // namespace CoverageReplace
+
 /** The cameras spawned (labelled Prefix_1, Prefix_2, ... in order of first use) and the cut track's sections replaced, as
- *  one undo step; OutCameras per setup used. */
+ *  one undo step: an earlier run's cameras on the sequence go in it, and a write that fails part way is taken back
+ *  whole (SPAWN_FAILED, CUT_TRACK_FAILED). OutCameras per setup used. */
 bool WriteCoverage(ULevelSequence& Sequence, const TArray<FSetup>& Setups, const TArray<FRun>& Runs, const FCoverPlan& Plan,
                    const FString& Prefix, TMap<int32, AActor*>& OutCameras, const TSharedPtr<FJsonObject>& Result, FString& OutCode,
                    FString& OutError);

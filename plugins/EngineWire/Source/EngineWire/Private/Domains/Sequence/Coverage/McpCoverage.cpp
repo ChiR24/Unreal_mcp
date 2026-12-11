@@ -255,10 +255,7 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
         return true;
     }
     const TSharedPtr<FJsonObject> Result = DescribePlan(Scene, Beats, Setups, Runs, Plan, Cameras, Display);
-    if (Written->HasField(TEXT("undo")))
-    {
-        Result->SetField(TEXT("undo"), Written->TryGetField(TEXT("undo")));
-    }
+    Result->Values.Append(Written->Values); // the undo block, and the cameras of an earlier run this one replaced
     Result->SetStringField(TEXT("sequencePath"), Sequence->GetOutermost()->GetName());
     Result->SetBoolField(TEXT("dryRun"), bDryRun);
     const bool bPass = Prove(Scene, Beats, Setups, Runs, bDryRun ? nullptr : &Cameras, Display, Result);

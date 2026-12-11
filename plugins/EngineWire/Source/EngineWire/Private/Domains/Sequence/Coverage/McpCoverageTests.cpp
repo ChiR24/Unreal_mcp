@@ -3,6 +3,7 @@
 #include "Domains/Sequence/Coverage/McpCoverage.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Domains/Sequence/Coverage/McpCoverageScene.h"
 #include "Foundation/Solvers/CpSat/McpCpSat.h"
 #include "Misc/AutomationTest.h"
 
@@ -21,6 +22,13 @@ bool FMcpCoverageSolveTest::RunTest(const FString&)
         AddError(FString::Printf(TEXT("CP-SAT unavailable: %s"), *Why));
         return false;
     }
+    // A beat over ticks [0, 24) is judged at its first tick, its middle (12, not 11.5) and its last (23).
+    FBeat Beat;
+    Beat.Start = FFrameNumber(0);
+    Beat.End = FFrameNumber(24);
+    TestTrue(TEXT("a beat starts on its first tick"), BeatTimeAt(Beat, 0.0) == FFrameTime(FFrameNumber(0)));
+    TestTrue(TEXT("a beat's middle is half way from its start to its end"), BeatTimeAt(Beat, 0.5) == FFrameTime(FFrameNumber(12)));
+    TestTrue(TEXT("a beat ends on the tick before the next one starts"), BeatTimeAt(Beat, 1.0) == FFrameTime(FFrameNumber(23)));
     const auto Solve = [&](const FCoverModel& Model, FCoverPlan& Plan, FString& Code) { return SolveCover(Model, Plan, Code, Why); };
     FString Code;
     {
