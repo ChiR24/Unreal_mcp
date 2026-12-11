@@ -218,39 +218,6 @@ void MineTraces(const FMineOptions& Options, TMap<FString, TArray<FContract>>& O
     Mining::Evaluate(HeldOut, Out, Report.Evaluation);
 }
 
-bool WriteContractsFile(const FString& Path, const TMap<FString, TArray<FContract>>& Contracts, const FMineReport& Report, FString& OutError)
-{
-    TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
-    Root->SetNumberField(TEXT("version"), 1);
-    TSharedRef<FJsonObject> Mined = MakeShared<FJsonObject>();
-    Mined->SetNumberField(TEXT("observations"), Report.Lines);
-    Mined->SetNumberField(TEXT("samples"), Report.Samples);
-    TArray<TSharedPtr<FJsonValue>> Runs;
-    for (const FString& Run : Report.Runs) Runs.Add(MakeShared<FJsonValueString>(Run));
-    Mined->SetArrayField(TEXT("runs"), Runs);
-    Mined->SetStringField(TEXT("engine"), FEngineVersion::Current().ToString(EVersionComponent::Patch));
-    Root->SetObjectField(TEXT("minedFrom"), Mined);
-    TSharedRef<FJsonObject> Capabilities = MakeShared<FJsonObject>();
-    TArray<FString> Names;
-    Contracts.GetKeys(Names);
-    Names.Sort();
-    for (const FString& Name : Names)
-    {
-        TArray<TSharedPtr<FJsonValue>> List;
-        for (const FContract& C : Contracts[Name]) List.Add(MakeShared<FJsonValueObject>(ContractToJson(C)));
-        Capabilities->SetArrayField(Name, List);
-    }
-    Root->SetObjectField(TEXT("capabilities"), Capabilities);
-    FString Text;
-    FJsonSerializer::Serialize(Root, TJsonWriterFactory<>::Create(&Text));
-    if (!FFileHelper::SaveStringToFile(Text, *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
-    {
-        OutError = FString::Printf(TEXT("Could not write %s."), *Path);
-        return false;
-    }
-    return true;
-}
-
 const TSharedPtr<FJsonValue>* FStoredSample::Get(const FString& Var) const
 {
     if (const TSharedPtr<FJsonValue>* Own = Vars.Find(Var))
