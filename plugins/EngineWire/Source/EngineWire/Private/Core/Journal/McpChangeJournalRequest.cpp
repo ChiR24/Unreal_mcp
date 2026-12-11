@@ -1,7 +1,8 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // What a request itself touched (TouchedBy), for the reply funnel's write contracts. Touch (McpChangeJournal.cpp)
-// records it under the request's id in every bracket the request opens; its reply forgets it (ForgetTouches).
+// records it under the request's id in every bracket the request opens, apart from the bounded entries, so a request
+// that touches more rows than the journal keeps still counts each; its reply forgets it (ForgetTouches).
 
 #include "Core/Journal/McpChangeJournal.h"
 
@@ -12,27 +13,23 @@ namespace McpChangeJournal
 void TouchedBy(const FString& RequestId, TArray<FRequestTouch>& OutTouches)
 {
     const FJournalState& State = JournalState();
-    const TMap<FString, uint8>* Events = RequestId.IsEmpty() ? nullptr : State.RequestEvents.Find(RequestId);
-    if (!Events)
+    const TMap<FString, FRequestRow>* Rows = RequestId.IsEmpty() ? nullptr : State.RequestEvents.Find(RequestId);
+    if (!Rows)
     {
         return;
     }
-    for (const FJournalEntry& Entry : State.Entries)
+    for (const TPair<FString, FRequestRow>& Pair : *Rows)
     {
-        const uint8* Row = Events->Find(Entry.Path);
-        if (!Row)
-        {
-            continue;
-        }
+        const uint8 Events = Pair.Value.Events;
         FRequestTouch& Touch = OutTouches.AddDefaulted_GetRef();
-        Touch.Path = Entry.Path;
-        Touch.Actor = Entry.Actor;
-        Touch.bActor = Entry.bActor;
-        Touch.bAdded = (*Row & JournalAdded) != 0;
-        Touch.bModified = (*Row & JournalModified) != 0;
-        Touch.bDeleted = (*Row & (JournalDeleted | JournalRemoved)) != 0;
-        Touch.bSaved = (*Row & JournalSaved) != 0;
-        Touch.bRenamed = (*Row & JournalRenamed) != 0;
+        Touch.Path = Pair.Key;
+        Touch.Actor = Pair.Value.Actor;
+        Touch.bActor = Pair.Value.bActor;
+        Touch.bAdded = (Events & JournalAdded) != 0;
+        Touch.bModified = (Events & JournalModified) != 0;
+        Touch.bDeleted = (Events & (JournalDeleted | JournalRemoved)) != 0;
+        Touch.bSaved = (Events & JournalSaved) != 0;
+        Touch.bRenamed = (Events & JournalRenamed) != 0;
     }
 }
 

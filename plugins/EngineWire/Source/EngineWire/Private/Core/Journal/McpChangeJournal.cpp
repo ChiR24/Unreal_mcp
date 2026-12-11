@@ -248,7 +248,10 @@ FJournalEntry& Touch(int32 Index, uint8 Event)
         {
             State.RequestEvents.Reset(); // records of requests that never replied
         }
-        State.RequestEvents.FindOrAdd(State.RequestId).FindOrAdd(Entry.Path) |= Event;
+        FRequestRow& Row = State.RequestEvents.FindOrAdd(State.RequestId).FindOrAdd(Entry.Path);
+        Row.Actor = Entry.Actor;
+        Row.bActor = Entry.bActor;
+        Row.Events |= Event;
     }
     return Entry;
 }
