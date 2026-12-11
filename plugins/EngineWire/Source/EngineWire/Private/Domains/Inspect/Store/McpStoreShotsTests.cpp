@@ -147,6 +147,11 @@ bool FMcpStoreShotsTest::RunTest(const FString&)
               bWritten && PutInPlace(Folder, TEXT("Set"), {Folder / TEXT("Set_01.png")}, {Staging / TEXT("Set_01.png"), Staging / TEXT("Set_02.png")}, Why));
     TestTrue(TEXT("and the set before it is as it was"), Text(Folder / TEXT("Set_01.png")) == TEXT("new 1") && Text(Folder / TEXT("Set.json")) == TEXT("new poses"));
     TestFalse(TEXT("with none of the failed set left"), IFileManager::Get().FileExists(*(Folder / TEXT("Set_01.png.mcpold"))) || IFileManager::Get().DirectoryExists(*Staging));
+    // a write that failed part way leaves a file at the path it was given: that path is staged too, and goes with the
+    // rest (a capture that never came to a write stages no path)
+    bWritten = Put(Staging / TEXT("Set_01.png"), TEXT("drawn")) && Put(Staging / TEXT("Set_02.png"), TEXT("half wri"));
+    Unstage(Staging, {Staging / TEXT("Set_01.png"), Staging / TEXT("Set_02.png"), FString()});
+    TestTrue(TEXT("a failed write leaves nothing staged behind"), bWritten && !IFileManager::Get().DirectoryExists(*Staging));
     IFileManager::Get().DeleteDirectory(*Folder, false, true);
     return true;
 }

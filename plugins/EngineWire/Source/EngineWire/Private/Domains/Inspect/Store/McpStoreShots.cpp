@@ -224,15 +224,16 @@ bool HandleCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, const
             const McpLook::FSettledCapture Settled = McpLook::CaptureSettled(World, ViewOf(View, Fov, Size), McpLook::DefaultWarmupFrames,
                                                                              McpFlip::PixelsPerDegreeFromFov(Width, Fov));
             FString Path;
-            if (Settled.Pixels.Num() == 0 ||
-                !McpLook::WriteCapture(Staging / FString::Printf(TEXT("%s_%02d"), *Name, K + 1), Settled.Pixels, Size, McpLook::ESource::Ldr, Path, Error))
+            const bool bWrote = Settled.Pixels.Num() > 0 &&
+                                McpLook::WriteCapture(Staging / FString::Printf(TEXT("%s_%02d"), *Name, K + 1), Settled.Pixels, Size, McpLook::ESource::Ldr, Path, Error);
+            Staged.Add(Path); // a write that failed part way leaves a file, which Unstage takes away with the rest
+            if (!bWrote)
             {
                 Unstage(Staging, Staged);
                 Bridge.SendAutomationError(Socket, RequestId, (Settled.Pixels.Num() == 0 ? FString(TEXT("A shot's capture came back empty")) : Error) +
                                            TEXT("; the earlier shots are kept."), TEXT("CAPTURE_FAILED"));
                 return true;
             }
-            Staged.Add(Path);
             Written.Add(Folder / FPaths::GetCleanFilename(Path));
             Shot->SetStringField(TEXT("file"), Written.Last());
             Shot->SetBoolField(TEXT("settled"), Settled.bSettled);
@@ -249,12 +250,10 @@ bool HandleCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, const
     int32 Findings = 0;
     if (!bDryRun)
     {
-        const FString Manifest = WriteManifest(Staging, Name, World->GetOutermost()->GetName(), Size, Shots, Error);
-        if (!Manifest.IsEmpty())
-        {
-            Staged.Add(Manifest);
-        }
-        if (Manifest.IsEmpty() || !PutInPlace(Folder, Name, Earlier, Staged, Error))
+        FString Manifest;
+        const bool bManifest = WriteManifest(Staging, Name, World->GetOutermost()->GetName(), Size, Shots, Manifest, Error);
+        Staged.Add(Manifest); // written or not: a manifest written part way goes with the rest
+        if (!bManifest || !PutInPlace(Folder, Name, Earlier, Staged, Error))
         {
             Unstage(Staging, Staged);
             Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The shots were drawn but not put in place: %s."), *Error), TEXT("CAPTURE_FAILED"));

@@ -72,13 +72,15 @@ bool ResolveFolder(const FString& Asked, const FString& Default, FString& OutFol
 TArray<TArray<double>> Likeness(const TArray<FSubject>& Subjects, const TArray<FCandidate>& Views);
 TArray<TSharedPtr<FJsonValue>> CoveredRows(const TArray<FSubject>& Subjects, const FSelection& Selection);
 TSharedPtr<FJsonObject> SolverReport(const FSelection& Selection, const FProblem& Problem, int32 Candidates, int32 Rejected);
-// The manifest written in Folder: its path, empty when it could not be written (OutError says why).
-FString WriteManifest(const FString& Folder, const FString& Name, const FString& Level, const FIntPoint& Size, const TArray<TSharedPtr<FJsonValue>>& Shots,
-                      FString& OutError);
+// Writes the manifest in Folder, at OutPath: false when it could not be written (OutError says why), and a write that
+// failed part way may have left a file at OutPath.
+bool WriteManifest(const FString& Folder, const FString& Name, const FString& Level, const FIntPoint& Size, const TArray<TSharedPtr<FJsonValue>>& Shots,
+                   FString& OutPath, FString& OutError);
 // A set drawn again is drawn into <Folder>/<Name>.mcpnew, beside the set it replaces, and put in place only once every
 // file is written: a capture or write that fails leaves the earlier set as it was (McpStoreShotsReport.cpp).
 FString StagingFolder(const FString& Folder, const FString& Name);
-// Deletes the staged files, and then the staging folder when nothing else is left in it.
+// Deletes the staged files (an empty entry is skipped, and so is a file with a link on its way), and then the staging
+// folder when nothing else is left in it.
 void Unstage(const FString& Staging, const TArray<FString>& Staged);
 // Moves Staged into Folder in place of Earlier and the earlier manifest, each kept as <file>.mcpold until the new set
 // is in: on a failed move the new files go and the earlier ones come back, false with OutError. Unstages either way.

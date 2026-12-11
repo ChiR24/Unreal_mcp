@@ -87,10 +87,10 @@ bool IsShotOf(const FString& File, const FString& Name)
     return true;
 }
 
-// The manifest: every shot's pose, so the set can be drawn again after the level changes. Its path; empty when it could
-// not be written (OutError says why), as the project writer refuses a link on the way.
-FString WriteManifest(const FString& Folder, const FString& Name, const FString& Level, const FIntPoint& Size, const TArray<TSharedPtr<FJsonValue>>& Shots,
-                      FString& OutError)
+// The manifest: every shot's pose, so the set can be drawn again after the level changes. False when it could not be
+// written (OutError says why), as the project writer refuses a link on the way; OutPath is where it was written either way.
+bool WriteManifest(const FString& Folder, const FString& Name, const FString& Level, const FIntPoint& Size, const TArray<TSharedPtr<FJsonValue>>& Shots,
+                   FString& OutPath, FString& OutError)
 {
     TSharedPtr<FJsonObject> Manifest = MakeShared<FJsonObject>();
     Manifest->SetStringField(TEXT("name"), Name);
@@ -101,8 +101,8 @@ FString WriteManifest(const FString& Folder, const FString& Name, const FString&
     FString Text;
     const TSharedRef<TJsonWriter<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>> Writer = TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Text);
     FJsonSerializer::Serialize(Manifest.ToSharedRef(), Writer);
-    const FString ManifestPath = Folder / (Name + TEXT(".json"));
-    return McpWriteProjectText(ManifestPath, Text, OutError) ? ManifestPath : FString();
+    OutPath = Folder / (Name + TEXT(".json"));
+    return McpWriteProjectText(OutPath, Text, OutError);
 }
 
 FString StagingFolder(const FString& Folder, const FString& Name)
@@ -114,7 +114,11 @@ void Unstage(const FString& Staging, const TArray<FString>& Staged)
 {
     for (const FString& File : Staged)
     {
-        IFileManager::Get().Delete(*File, false, true, true);
+        FString Why; // a link put on the way since the write would carry the delete out of the staging folder
+        if (!File.IsEmpty() && McpValidateProjectSnapshotFilePath(File, Why))
+        {
+            IFileManager::Get().Delete(*File, false, true, true);
+        }
     }
     IFileManager::Get().DeleteDirectory(*Staging, false, false); // only when nothing else is left in it
 }
