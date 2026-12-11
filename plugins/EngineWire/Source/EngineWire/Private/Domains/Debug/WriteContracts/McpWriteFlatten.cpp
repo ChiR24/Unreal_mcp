@@ -56,12 +56,39 @@ TSharedPtr<FJsonValue> Text(const FString& Value)
 }
 
 // A saved view reads a list past MaxItems, a set and a map by their whole content too: an edit inside one that keeps its
-// count (a map entry's value) must not read unchanged.
+// count (a map entry's value) must not read unchanged. A set's or map's elements are hashed sorted: their storage order
+// follows the order they were added and removed in, which equal contents need not share.
 void PutContent(FWalk& Walk, const FProperty* Property, const void* Value, const FString& Name)
 {
-    FString Exported;
-    MCP_PROPERTY_EXPORT_TEXT(Property, Exported, Value, nullptr, nullptr, PPF_None);
-    Walk.Put(Name + TEXT("@content"), Text(FString::Printf(TEXT("%08x"), FCrc::StrCrc32(*Exported))));
+    const auto Export = [](const FProperty* Of, const void* Item)
+    {
+        FString Exported;
+        MCP_PROPERTY_EXPORT_TEXT(Of, Exported, Item, nullptr, nullptr, PPF_None);
+        return Exported;
+    };
+    TArray<FString> Parts;
+    if (const FSetProperty* SetProp = CastField<FSetProperty>(Property))
+    {
+        FScriptSetHelper Items(SetProp, Value);
+        for (int32 Index = 0; Index < Items.GetMaxIndex(); ++Index)
+        {
+            if (Items.IsValidIndex(Index)) Parts.Add(Export(SetProp->ElementProp, Items.GetElementPtr(Index)));
+        }
+    }
+    else if (const FMapProperty* MapProp = CastField<FMapProperty>(Property))
+    {
+        FScriptMapHelper Items(MapProp, Value);
+        for (int32 Index = 0; Index < Items.GetMaxIndex(); ++Index)
+        {
+            if (Items.IsValidIndex(Index)) Parts.Add(Export(MapProp->KeyProp, Items.GetKeyPtr(Index)) + TEXT("=") + Export(MapProp->ValueProp, Items.GetValuePtr(Index)));
+        }
+    }
+    else
+    {
+        Parts.Add(Export(Property, Value));
+    }
+    Parts.Sort();
+    Walk.Put(Name + TEXT("@content"), Text(FString::Printf(TEXT("%08x"), FCrc::StrCrc32(*FString::Join(Parts, TEXT("\n"))))));
 }
 
 void WalkValue(FWalk& Walk, FProperty* Property, const void* Value, const FString& Name, int32 StructDepth, int32 ObjectDepth)
@@ -244,48 +271,6 @@ void FlattenObject(UObject* Object, FFlat& Out, int32 MaxValues, bool bPersisten
     {
         Walk.Root = Defaults;
         WalkObject(Walk, Defaults, TEXT("CDO."), 1);
-    }
-}
-
-void FlattenJson(const TSharedPtr<FJsonObject>& Object, const FString& Prefix, FFlat& Out, int32 MaxValues)
-{
-    if (!Object.IsValid())
-    {
-        return;
-    }
-    for (const auto& Pair : Object->Values)
-    {
-        if (Out.Num() >= MaxValues || !Pair.Value.IsValid())
-        {
-            break;
-        }
-        const FString Name = Prefix + FString(*Pair.Key);
-        switch (Pair.Value->Type)
-        {
-        case EJson::Object:
-            if (Prefix.Len() < 200)
-            {
-                FlattenJson(Pair.Value->AsObject(), Name + TEXT("."), Out, MaxValues);
-            }
-            break;
-        case EJson::Array:
-        {
-            const TArray<TSharedPtr<FJsonValue>>& Items = Pair.Value->AsArray();
-            Out.Add(Name + TEXT("#"), MakeShared<FJsonValueNumber>(Items.Num()));
-            for (int32 Index = 0; Index < Items.Num() && Index < MaxItems; ++Index)
-            {
-                if (Items[Index].IsValid() && Items[Index]->Type != EJson::Object && Items[Index]->Type != EJson::Array)
-                {
-                    Out.Add(FString::Printf(TEXT("%s[%d]"), *Name, Index), Items[Index]);
-                }
-            }
-            break;
-        }
-        case EJson::None:
-            break;
-        default:
-            Out.Add(Name, Pair.Value);
-        }
     }
 }
 } // namespace McpWriteContracts
