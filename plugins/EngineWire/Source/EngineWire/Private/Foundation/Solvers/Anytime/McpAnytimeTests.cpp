@@ -3,6 +3,7 @@
 #include "Foundation/Solvers/Anytime/McpAnytime.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Async/Async.h"
 #include "Async/TaskGraphInterfaces.h"
 #include "HAL/PlatformProcess.h"
@@ -71,6 +72,44 @@ bool FMcpAnytimeTest::RunTest(const FString& Parameters)
     PumpUntil([Where]() { return Where->load() == 2 || Where->load() < 0; }, 10.0);
     TestEqual(TEXT("launched work runs on a worker and commits on the game thread"), Where->load(), 2);
     TestEqual(TEXT("its hops metered"), Launched.Hops, 1);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAnytimeCallerTest, "EngineWire.Foundation.Solvers.Anytime.Caller",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// Known answers: a path-restricted caller that launches a solve is the active principal again in the work's hops and in
+// the commit (a path outside its prefixes refused there, one inside allowed), and none is left active after the commit.
+bool FMcpAnytimeCallerTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    FMcpCapabilityPrincipal Restricted;
+    Restricted.Identity = TEXT("scoped:anytime-test");
+    Restricted.AllowedPathPrefixes = {TEXT("/Game/Allowed")};
+    // 1: the hop held the caller, 2: and the commit did too; negative: a check passed outside the caller's paths.
+    TSharedRef<std::atomic<int32>, ESPMode::ThreadSafe> Seen = MakeShared<std::atomic<int32>, ESPMode::ThreadSafe>(0);
+    McpAnytime::FMeter Meter;
+    {
+        const McpCapabilityPrincipal::FActiveRequestScope Scope(&Restricted);
+        McpAnytime::Launch(
+            Meter,
+            [Seen]() {
+                McpAnytime::OnGameThread([Seen]() {
+                    const bool bHeld = !McpCapabilityPrincipal::ActiveRequestPermitsPath(TEXT("/Game/Other/Map")) &&
+                                       McpCapabilityPrincipal::ActiveRequestPermitsPath(TEXT("/Game/Allowed/Map"));
+                    *Seen = bHeld ? 1 : -1;
+                });
+            },
+            [Seen]() {
+                const bool bHeld = McpCapabilityPrincipal::ActiveRequestIsPathRestricted() &&
+                                   !McpCapabilityPrincipal::ActiveRequestPermitsPath(TEXT("/Game/Other/Map"));
+                *Seen = Seen->load() == 1 && bHeld ? 2 : -2;
+            });
+    }
+    TestNull(TEXT("the launching scope ended: no principal active"), McpCapabilityPrincipal::ActiveRequestPrincipal());
+    PumpUntil([Seen]() { return Seen->load() == 2 || Seen->load() < 0; }, 10.0);
+    TestEqual(TEXT("the caller is held to its paths in the work's hop and in the commit"), Seen->load(), 2);
+    TestNull(TEXT("and none is left active after the commit"), McpCapabilityPrincipal::ActiveRequestPrincipal());
     return true;
 }
 #endif

@@ -53,6 +53,8 @@ ENGINEWIRE_API double WaitedSeconds();
     HardEnd. */
 ENGINEWIRE_API double SolveLeft(double Ends, double WaitedAt);
 /** Work on a worker thread, timed into Meter (which outlives both), then Commit on the game thread, always: Commit
-    releases what the game thread made for the work, whether or not there is still anyone to reply to. */
+    releases what the game thread made for the work, whether or not there is still anyone to reply to. The request's
+    principal active at Launch is active again in each of Work's hops and in Commit, so their permission checks and
+    resolvers hold a path-restricted caller to its paths. */
 ENGINEWIRE_API void Launch(FMeter& Meter, TUniqueFunction<void()> Work, TUniqueFunction<void()> Commit);
 } // namespace McpAnytime

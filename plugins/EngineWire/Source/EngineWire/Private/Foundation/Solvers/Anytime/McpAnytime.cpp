@@ -3,7 +3,11 @@
 // McpAnytime.h. A hop is posted to the game thread and the worker waits on an event; if the wait times out the hop is
 // abandoned by one atomic exchange, so a hop that starts late never runs against a worker that has left. A settled hop
 // looks at the engine's asset compiles and runs its work in the same hop, so none can start between the look and the work.
+// The request's principal is active only while its handler is dispatched, so Launch keeps a copy of it and makes it
+// active again in every hop and in the commit: a path-restricted caller's deferred reads and writes stay in its paths.
 #include "Foundation/Solvers/Anytime/McpAnytime.h"
+
+#include "Foundation/McpCapabilityPrincipal.h"
 
 #include "AssetCompilingManager.h"
 #include "Async/Async.h"
@@ -18,6 +22,8 @@ namespace McpAnytime
 namespace
 {
 thread_local FMeter* Current = nullptr;
+// The caller whose solve this worker runs (Launch): made the active principal in each of its hops.
+thread_local const FMcpCapabilityPrincipal* Caller = nullptr;
 // The worker's sleep between looks at the engine's asset compiles: a few frames, so the game thread ticks between them.
 constexpr float LookSeconds = 0.05f;
 
@@ -71,11 +77,16 @@ bool OnGameThread(TFunctionRef<void()> Fn, double TimeoutSeconds)
     const TSharedRef<FHop, ESPMode::ThreadSafe> Hop = MakeShared<FHop, ESPMode::ThreadSafe>();
     const TFunctionRef<void()>* Run = &Fn;
     const double PostedAt = FPlatformTime::Seconds();
-    AsyncTask(ENamedThreads::GameThread, [Hop, Run, Meter, PostedAt]() {
+    // Read only while the hop runs, and the worker (whose Launch holds the principal) waits for a hop that started.
+    const FMcpCapabilityPrincipal* Principal = Caller;
+    AsyncTask(ENamedThreads::GameThread, [Hop, Run, Meter, PostedAt, Principal]() {
         int32 Posted = 0;
         if (!Hop->State.compare_exchange_strong(Posted, 1)) return; // abandoned: the worker has left
         const double Began = FPlatformTime::Seconds();
-        (*Run)();
+        {
+            const McpCapabilityPrincipal::FActiveRequestScope As(Principal);
+            (*Run)();
+        }
         if (Meter)
         {
             Meter->Add((FPlatformTime::Seconds() - Began) * 1000.0);
@@ -129,12 +140,19 @@ bool OnGameThreadSettled(TFunctionRef<void()> Fn, double WaitSeconds)
 void Launch(FMeter& Meter, TUniqueFunction<void()> Work, TUniqueFunction<void()> Commit)
 {
     FMeter* Metered = &Meter;
-    Async(EAsyncExecution::Thread, [Metered, Work = MoveTemp(Work), Commit = MoveTemp(Commit)]() mutable {
+    const FMcpCapabilityPrincipal* Active = McpCapabilityPrincipal::ActiveRequestPrincipal();
+    const TSharedPtr<const FMcpCapabilityPrincipal, ESPMode::ThreadSafe> Principal =
+        Active ? MakeShared<const FMcpCapabilityPrincipal, ESPMode::ThreadSafe>(*Active) : nullptr;
+    Async(EAsyncExecution::Thread, [Metered, Principal, Work = MoveTemp(Work), Commit = MoveTemp(Commit)]() mutable {
         {
             const FMeterScope Scope(*Metered);
+            const TGuardValue<const FMcpCapabilityPrincipal*> As(Caller, Principal.Get());
             Work();
         }
-        AsyncTask(ENamedThreads::GameThread, [Commit = MoveTemp(Commit)]() mutable { Commit(); });
+        AsyncTask(ENamedThreads::GameThread, [Principal, Commit = MoveTemp(Commit)]() mutable {
+            const McpCapabilityPrincipal::FActiveRequestScope As(Principal.Get());
+            Commit();
+        });
     });
 }
 } // namespace McpAnytime
