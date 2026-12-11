@@ -195,7 +195,7 @@ bool ResolveLevelBlueprintGraph(
     OutLevel = World ? ResolveTargetLevelForBlueprintRequest(World, Payload, LevelError) : nullptr;
     if (!OutLevel)
     {
-        Subsystem->SendAutomationError(Socket, RequestId, LevelError, TEXT("LEVEL_NOT_OPEN"));
+        Subsystem->SendAutomationError(Socket, RequestId, LevelError, World ? TEXT("LEVEL_NOT_OPEN") : TEXT("NO_WORLD"));
         return false;
     }
     const FString LevelName = OutLevel->GetOutermost()->GetName();
