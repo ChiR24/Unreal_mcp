@@ -106,7 +106,7 @@ bool HandleArrangeByRelations(UEngineWireSubsystem* Bridge, const FString& Reque
                               TSharedPtr<FMcpBridgeWebSocket> Socket, TFunctionRef<AActor*(const FString&)> Find)
 {
     UWorld* World = McpHandlerUtils::GetEditorWorld();
-    if (!World || GEditor->PlayWorld)
+    if (!World || McpHandlerUtils::IsPlaySessionRunning())
     {
         Bridge->SendAutomationError(Socket, RequestId, TEXT("Needs the editor world with Play In Editor stopped."), TEXT("NO_WORLD"));
         return true;

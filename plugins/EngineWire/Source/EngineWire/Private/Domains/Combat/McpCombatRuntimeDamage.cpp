@@ -36,7 +36,8 @@ bool ReadHealth(const AActor* Actor, double& OutHealth)
 AActor* FindRunningActor(const FString& Name)
 {
     AActor* Actor = Name.IsEmpty() ? nullptr : McpHandlerUtils::FindActorByName(Name);
-    return Actor && GEditor && Actor->GetWorld() == GEditor->PlayWorld ? Actor : nullptr;
+    UWorld* Play = Actor ? McpHandlerUtils::GetPlayWorld() : nullptr;
+    return Play && Actor->GetWorld() == Play ? Actor : nullptr;
 }
 }
 
@@ -46,7 +47,7 @@ bool FCombatActionContext::HandleRuntimeDamage() const
     {
         return false;
     }
-    if (!GEditor || !GEditor->PlayWorld)
+    if (!McpHandlerUtils::IsPlaySessionRunning())
     {
         SendAutomationError(RequestingSocket, RequestId,
             TEXT("apply_damage hits an actor in the running game: start Play In Editor first (control_editor play)."),

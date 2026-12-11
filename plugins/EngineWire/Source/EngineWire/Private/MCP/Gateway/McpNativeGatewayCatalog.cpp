@@ -11,6 +11,7 @@
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
 #include "MCP/Gateway/McpNativeGatewaySearch.h"
 #include "Modules/ModuleManager.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace
 {
@@ -140,7 +141,7 @@ bool McpCheckEditorStateGate(const FMcpCapabilityRecord& Record, FString& OutCod
 	}
 	TArray<FString> Names;
 	const bool bAllowsEdit = AllowsEditState(*States, Names);
-	const bool bPlaying = GEditor && GEditor->PlayWorld != nullptr;
+	const bool bPlaying = McpHandlerUtils::IsPlaySessionRunning();
 	// The other direction: a change whose record declares no play state is refused while Play runs, as its contract
 	// says, instead of landing on assets the running game is using. Reads stay open during Play.
 	if (bPlaying && !Record.Effect.Equals(TEXT("read"), ESearchCase::IgnoreCase) && !AllowsPlayState(*States))

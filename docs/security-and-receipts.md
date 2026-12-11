@@ -225,6 +225,23 @@ request itself named stay, and a reply that lost anything says so in its
 `warnings`. A path whose canonical form cannot be trusted (`..`) counts as
 outside.
 
+The level open in the editor is content too. A path-restricted caller is given
+the editor world, the game Play In Editor runs (judged by the map it was copied
+from), the level's actors, the selection and the level viewports only when that
+world's map lies inside its prefixes (an unsaved level, under `/Temp`, does
+not). Every handler reaches them through one place
+(`McpHandlerUtilsWorlds`), where a withheld world reads as absent; whether a
+play session runs is still known to every caller, so an edit the engine cannot
+take mid-play is refused alike, and the editor's own bookkeeping and safety
+checks (the write barrier, the change journal, the refusal to load a map over
+unsaved levels) still see the open level whoever's it is
+(`GetEditorWorldUnheld`, for no reply). The editor's own windows show every prefix's
+content (the Content Browser, the Outliner, the level's tab), so such a caller
+is given none: `read_editor_ui` and `full_editor_window` screenshots are
+refused. A request that was not given one of these says so: a failure becomes
+`PATH_NOT_PERMITTED` with the reason added, a success says it in its
+`warnings`.
+
 A file a caller places on disk (a report, a screenshot, a thumbnail, a snapshot,
 a heightmap, an exported object, capture passes) is resolved by
 `McpResolveProjectFilePath`: inside the project, no device name, no link on the

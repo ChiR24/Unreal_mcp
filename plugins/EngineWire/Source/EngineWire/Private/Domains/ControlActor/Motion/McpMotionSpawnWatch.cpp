@@ -56,7 +56,7 @@ void McpSampleMotionOfNextSpawn(UEngineWireSubsystem *Subsystem, const FString &
                         SameNamed.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" Assets with that name: %s."), *SameNamed)));
     return;
   }
-  UWorld *World = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+  UWorld *World = McpHandlerUtils::GetPlayWorld();
   if (!World) {
     SendStandardErrorResponse(Subsystem, Socket, RequestId, TEXT("NOT_SIMULATING"),
                               TEXT("spawnOf waits for an actor the running game spawns: start PIE "
@@ -104,7 +104,7 @@ void McpSampleMotionOfNextSpawn(UEngineWireSubsystem *Subsystem, const FString &
         }
         if (!bSpawned) {
           const TCHAR *Ended = Now ? (RealLeft <= 0.0 ? TEXT("realTimeCap") : TEXT("spawnTimeout"))
-                                   : (GEditor && GEditor->PlayWorld ? TEXT("levelChanged") : TEXT("worldEnded"));
+                                   : (McpHandlerUtils::IsPlaySessionRunning() ? TEXT("levelChanged") : TEXT("worldEnded"));
           McpAnswerNoSpawn(Self, Socket, RequestId, ClassName, Waited, Ended);
           return false;
         }

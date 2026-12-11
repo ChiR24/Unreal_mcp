@@ -112,8 +112,8 @@ TSharedRef<FManagedArrayCollection> MakeCollection(const UE::Geometry::FDynamicM
 
 bool HandleMakeClothAsset(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
-	if (!World || GEditor->PlayWorld)
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
+	if (!World || McpHandlerUtils::IsPlaySessionRunning())
 	{
 		Bridge.SendAutomationError(Socket, RequestId, TEXT("Stop Play first: the cloth asset is made in the editor."), TEXT("PIE_ACTIVE"));
 		return true;

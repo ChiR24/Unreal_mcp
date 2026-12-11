@@ -52,7 +52,7 @@ bool HandleFixCoplanar(UEngineWireSubsystem* Bridge, const FString& RequestId,
                        const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
     UWorld* World = McpHandlerUtils::GetEditorWorld();
-    if (!World || GEditor->PlayWorld)
+    if (!World || McpHandlerUtils::IsPlaySessionRunning())
     {
         Bridge->SendAutomationError(Socket, RequestId, TEXT("Needs the editor world with Play In Editor stopped."),
                                     TEXT("NO_WORLD"));

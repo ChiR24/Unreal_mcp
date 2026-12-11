@@ -38,7 +38,7 @@ bool UEngineWireSubsystem::HandleControlEditorSetViewMode(
 
   // While the player plays, the game viewport is the one on screen, so the mode goes there. The level viewport hidden
   // behind it took the mode before, and the reply said it was set while the game looked the same.
-  if (GEditor->PlayWorld && !GetEjectedPieViewportClientForMcp() && GEditor->GameViewport) {
+  if (McpHandlerUtils::IsPlaySessionRunning() && !GetEjectedPieViewportClientForMcp() && GEditor->GameViewport) {
     GEditor->GameViewport->ViewModeIndex = ViewModeIndex;
     ApplyViewMode(ViewModeIndex, /*bPerspective=*/true, GEditor->GameViewport->EngineShowFlags);
     TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
@@ -75,8 +75,9 @@ bool UEngineWireSubsystem::HandleControlEditorSetCameraFov(
 
   // While the player plays, the camera on screen is the game's: its field of view is locked to the value until play
   // stops. The level viewport hidden behind it took the value before and nothing on screen changed.
-  if (GEditor->PlayWorld && !GetEjectedPieViewportClientForMcp()) {
-    APlayerController *Controller = GEditor->PlayWorld->GetFirstPlayerController();
+  if (McpHandlerUtils::IsPlaySessionRunning() && !GetEjectedPieViewportClientForMcp()) {
+    UWorld *Play = McpHandlerUtils::GetPlayWorld();
+    APlayerController *Controller = Play ? Play->GetFirstPlayerController() : nullptr;
     if (Controller && Controller->PlayerCameraManager) {
       Controller->PlayerCameraManager->SetFOV(static_cast<float>(Fov));
       TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();

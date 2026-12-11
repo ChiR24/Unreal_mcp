@@ -21,6 +21,7 @@
 #include "MassExecutionContext.h"
 #include "MassZoneGraphNavigationFragments.h"
 #include "ZoneGraphSubsystem.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpLaneAgents
 {
@@ -143,7 +144,7 @@ bool Tick(const TSharedRef<FWatch>& Watch)
 {
 	UWorld* World = Watch->World.Get();
 	UEngineWireSubsystem* Bridge = Watch->Bridge.Get();
-	if (!Bridge || Watch->bCancelled || !World || !GEditor || GEditor->PlayWorld != World)
+	if (!Bridge || Watch->bCancelled || !World || !GEditor || McpHandlerUtils::GetPlayWorld() != World)
 	{
 		if (Bridge)
 		{
@@ -175,7 +176,7 @@ bool Tick(const TSharedRef<FWatch>& Watch)
 
 bool HandleVerifyLaneAgents(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-	UWorld* World = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+	UWorld* World = McpHandlerUtils::GetPlayWorld();
 	if (!World)
 	{
 		Bridge.SendAutomationError(Socket, RequestId, TEXT("Start Play first: the agents spawn and move only in the game."), TEXT("NOT_PLAYING"));

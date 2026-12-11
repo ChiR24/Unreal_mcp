@@ -18,6 +18,7 @@
 #include "UObject/UnrealType.h"
 #if MCP_HAS_BLUEPRINT_EXCEPTION_INFO_HEADER
 #include "Blueprint/BlueprintExceptionInfo.h" // in UObject/Script.h before 5.4
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #endif
 
 namespace McpFuzz
@@ -153,7 +154,7 @@ FString StopReason(const FFuzzRun& Run)
     {
         return TEXT("target_destroyed");
     }
-    if (!GEditor || GEditor->PlayWorld.Get() != Run.World || GEditor->ShouldEndPlayMap())
+    if (!GEditor || McpHandlerUtils::GetPlayWorld() != Run.World || GEditor->ShouldEndPlayMap())
     {
         return TEXT("play_ending");
     }

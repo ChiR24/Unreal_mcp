@@ -24,6 +24,7 @@
 #include "OnlineSubsystem.h"
 #include "OnlineSubsystemModule.h"
 #include "OnlineSubsystemUtils.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #endif
 
 namespace McpMatchmaking
@@ -189,10 +190,9 @@ bool HandleTestMatchmaking(UEngineWireSubsystem& Bridge, const FString& RequestI
 {
 #if MCP_HAS_ONLINE_SESSIONS && !MCP_HAS_ONLINE_WORLD_LOOKUP_CHECKED
 	UWorld* Game = nullptr;
-	// The engine's own list, walked in place (it used to be copied whole on each call).
-	for (int32 Index = 0; GEngine && Index < GEngine->GetWorldContexts().Num(); ++Index)
+	for (const FWorldContext* Held : McpHandlerUtils::GetEngineWorldContexts())
 	{
-		const FWorldContext& Context = GEngine->GetWorldContexts()[Index];
+		const FWorldContext& Context = *Held;
 		Game = !Game && (Context.WorldType == EWorldType::PIE || Context.WorldType == EWorldType::Game) ? Context.World() : Game;
 	}
 	IOnlineSubsystem* Subsystem = IOnlineSubsystem::Get();

@@ -13,6 +13,7 @@
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "UObject/Package.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpSafeOperations
 {
@@ -72,7 +73,7 @@ inline bool McpUntitledLevelHasEdits(const UPackage* Package)
 // load loses nothing; otherwise the refusal text ending in WayOut, with the packages in OutDetails.
 inline FString McpRefuseLoadOverUnsavedLevels(const FString& MapPath, const TCHAR* WayOut, TSharedPtr<FJsonObject>& OutDetails)
 {
-    UWorld* OpenWorld = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+    UWorld* OpenWorld = McpHandlerUtils::GetEditorWorldUnheld();
     FString Target;
     if (!OpenWorld || (ResolveExpectedMapPackageName(MapPath, Target)
                        && OpenWorld->GetOutermost()->GetName().Equals(Target, ESearchCase::IgnoreCase)))

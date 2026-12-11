@@ -36,7 +36,7 @@ bool HandleProveReachable(UEngineWireSubsystem* Bridge, const FString& RequestId
                           TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
     using namespace McpReachDetail;
-    UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
     FString PawnName;
     const ACharacter* Pawn = World ? PawnDefaults(World, Payload, PawnName) : nullptr;
     if (!Pawn)

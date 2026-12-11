@@ -2,6 +2,7 @@
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Core/Requests/McpUndoLedger.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsResponses.h"
 #include "Foundation/McpCapabilityAuthorization.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 
@@ -31,6 +32,7 @@ FDelegateHandle GDirtyHandle;
 // A request may answer in a later bracket (a latent reply, a script waiting on a step): what it changed is kept until
 // its reply goes. One whose reply never came (cancelled) is dropped once this many wait behind it.
 TArray<FBreach> GBreaches;
+TArray<FString> GWithheld; // requests not given the open level or the editor's windows, until their reply goes
 constexpr int32 MaxKept = 64;
 
 bool IsExternal(const FString& PackageName)
@@ -69,7 +71,7 @@ FString PathOf(UPackage* Package)
 TArray<FString> OpenLevels()
 {
 	TArray<FString> Paths;
-	const UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	const UWorld* World = McpHandlerUtils::GetEditorWorldUnheld();
 	for (const ULevel* Level : World ? World->GetLevels() : TArray<ULevel*>())
 	{
 		if (Level && Level->GetPackage())
@@ -161,6 +163,7 @@ FScope::FScope(const FString& RequestId)
 	GWatched = Step == INDEX_NONE ? RequestId : RequestId.Left(Step);
 	GDirtyHandle = UPackage::PackageMarkedDirtyEvent.AddStatic(&OnPackageDirtied);
 	McpUndoLedger::HoldUntilReturn(); // its reply waits until the handler returns, to be judged with every change
+	WithheldBefore = McpHandlerUtils::WorldsWithheld();
 	bWatching = true;
 }
 
@@ -170,6 +173,14 @@ FScope::~FScope()
 	{
 		UPackage::PackageMarkedDirtyEvent.Remove(GDirtyHandle);
 		GDirtyHandle.Reset();
+		if (McpHandlerUtils::WorldsWithheld() != WithheldBefore)
+		{
+			GWithheld.AddUnique(GWatched);
+			if (GWithheld.Num() > MaxKept)
+			{
+				GWithheld.RemoveAt(0);
+			}
+		}
 		GWatched.Reset();
 	}
 }
@@ -206,6 +217,33 @@ bool Rollback(const FString& RequestId, FRefuse Refuse)
 	Result->SetNumberField(TEXT("undoneSteps"), Undone);
 	Result->SetNumberField(TEXT("notUndone"), Kept);
 	Refuse(Message, Result, McpAuthorizationCodes::PathNotPermitted);
+	return true;
+}
+
+bool ExplainWithheld(const FString& RequestId, bool bSuccess, FString& Message, FString& Code, const TSharedPtr<FJsonObject>& Result)
+{
+	if (GWithheld.Remove(RequestId) == 0)
+	{
+		return false;
+	}
+	if (bSuccess)
+	{
+		if (Result.IsValid())
+		{
+			McpHandlerUtils::AppendWarning(Result, McpHandlerUtils::WithheldEditorMessage);
+		}
+	}
+	else if (Code != McpAuthorizationCodes::PathNotPermitted)
+	{
+		// The handler's own words first, ended as a sentence ("No editor world available" was written for an editor with none).
+		FString Said = Message.TrimEnd();
+		if (!Said.IsEmpty() && !Said.EndsWith(TEXT(".")) && !Said.EndsWith(TEXT("!")) && !Said.EndsWith(TEXT("?")))
+		{
+			Said += TEXT(".");
+		}
+		Message = Said.IsEmpty() ? FString(McpHandlerUtils::WithheldEditorMessage) : Said + TEXT(" ") + McpHandlerUtils::WithheldEditorMessage;
+		Code = McpAuthorizationCodes::PathNotPermitted;
+	}
 	return true;
 }
 } // namespace McpWriteBarrier

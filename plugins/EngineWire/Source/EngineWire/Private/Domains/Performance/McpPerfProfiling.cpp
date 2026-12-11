@@ -33,10 +33,16 @@ bool SetStatOverlay(const FPerformanceActionContext& Context, const FString& Sta
 {
     // Read where a Stat command lands, the running game's viewport during Play: the level viewport read here was the
     // wrong one then, so a second show hid the overlay and a hide could show it.
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
+    if (!World)
+    {
+        Context.Bridge.SendAutomationError(Context.RequestingSocket, Context.RequestId, TEXT("No editor world available"), TEXT("NO_WORLD"));
+        return true;
+    }
     const bool bWasEnabled = McpIsStatShown(Stat);
     if (bWasEnabled != bEnabled)
     {
-        GEngine->Exec(GEditor->GetEditorWorldContext().World(), *FString::Printf(TEXT("stat %s"), *Stat));
+        GEngine->Exec(World, *FString::Printf(TEXT("stat %s"), *Stat));
     }
     TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
     Resp->SetBoolField(TEXT("enabled"), bEnabled);
@@ -84,12 +90,17 @@ bool HandleProfilingAction(const FPerformanceActionContext& Context)
         Context.Bridge.SendAutomationError(Context.RequestingSocket, Context.RequestId, TEXT("Profiling runs in the editor, and none is running."), TEXT("NO_EDITOR"));
         return true;
     }
+    if ((Context.Lower == TEXT("start_profiling") || Context.Lower == TEXT("stop_profiling")) && !McpHandlerUtils::GetEditorWorld())
+    {
+        Context.Bridge.SendAutomationError(Context.RequestingSocket, Context.RequestId, TEXT("No editor world available"), TEXT("NO_WORLD"));
+        return true;
+    }
     const TCHAR* const StopCommand = bCsv ? TEXT("csvprofile stop") : TEXT("stat stopfile");
     if (Context.Lower == TEXT("start_profiling"))
     {
         double Duration = 0.0;
         Context.Payload->TryGetNumberField(TEXT("duration"), Duration);
-        GEngine->Exec(GEditor->GetEditorWorldContext().World(), bCsv ? TEXT("csvprofile start") : TEXT("stat startfile"));
+        GEngine->Exec(McpHandlerUtils::GetEditorWorld(), bCsv ? TEXT("csvprofile start") : TEXT("stat startfile"));
         bLastStartCsv = bCsv;
         if (Duration > 0.0)
         {
@@ -100,9 +111,9 @@ bool HandleProfilingAction(const FPerformanceActionContext& Context)
                 {
                     bLastStartCsv = false;
                 }
-                if (GEngine && GEditor && GEditor->GetEditorWorldContext().World())
+                if (GEngine && GEditor && McpHandlerUtils::GetEditorWorld())
                 {
-                    GEngine->Exec(GEditor->GetEditorWorldContext().World(), StopCommand);
+                    GEngine->Exec(McpHandlerUtils::GetEditorWorld(), StopCommand);
                 }
                 return false;
             }), static_cast<float>(Duration));
@@ -116,7 +127,7 @@ bool HandleProfilingAction(const FPerformanceActionContext& Context)
 
     if (Context.Lower == TEXT("stop_profiling"))
     {
-        GEngine->Exec(GEditor->GetEditorWorldContext().World(), StopCommand);
+        GEngine->Exec(McpHandlerUtils::GetEditorWorld(), StopCommand);
         if (bCsv)
         {
             bLastStartCsv = false;
@@ -264,9 +275,9 @@ bool HandleProfilingAction(const FPerformanceActionContext& Context)
             return true;
         }
         // "stat gpu" toggles: run while the overlay was already up it hid it, and enabled false never hid it.
-        if (McpIsStatShown(TEXT("GPU")) != bEnabled)
+        if (UWorld* World = McpHandlerUtils::GetEditorWorld(); World && McpIsStatShown(TEXT("GPU")) != bEnabled)
         {
-            GEngine->Exec(GEditor->GetEditorWorldContext().World(), TEXT("stat gpu"));
+            GEngine->Exec(World, TEXT("stat gpu"));
         }
 
         TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();

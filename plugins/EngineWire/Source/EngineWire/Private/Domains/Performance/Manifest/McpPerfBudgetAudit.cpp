@@ -253,7 +253,7 @@ bool HandleAudit(UEngineWireSubsystem& Bridge, const FString& RequestId, const T
         return true;
     }
     // The editor's level, or the game while Play runs: the world a player would be in.
-    UWorld* World = GEditor && GEditor->PlayWorld ? GEditor->PlayWorld.Get() : McpHandlerUtils::GetEditorWorld();
+    UWorld* World = McpHandlerUtils::GetPlayOrEditorWorld();
     if (!World)
     {
         Bridge.SendAutomationError(Socket, RequestId, TEXT("No level is loaded to audit."), TEXT("NO_WORLD"));

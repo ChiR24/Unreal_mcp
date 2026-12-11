@@ -168,7 +168,7 @@ bool HandleMeasureRacingCar(UEngineWireSubsystem& Bridge, const FString& Request
 		Bridge.SendAutomationError(Socket, RequestId, Message, Code);
 		return true;
 	};
-	UWorld* World = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+	UWorld* World = McpHandlerUtils::GetPlayWorld();
 	if (!World)
 	{
 		return Refuse(TEXT("NOT_PLAYING"), TEXT("The car is measured by driving it: start Play In Editor (control_editor play) first."));

@@ -20,6 +20,7 @@
 #include "Misc/Paths.h"
 #include "RenderingThread.h"
 #include "UObject/UObjectHash.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpSafeOperations
 {
@@ -51,12 +52,12 @@ inline bool McpSafeLoadMap(const FString& MapPath, bool bForceCleanup = true)
             TEXT("McpSafeLoadMap: Waited %d frames for async loading to complete"), AsyncWaitCount);
     }
 
-    if (GEditor->PlayWorld)
+    if (McpHandlerUtils::IsPlaySessionRunning())
     {
         UE_LOG(LogMcpSafeOperations, Log, TEXT("McpSafeLoadMap: Stopping active PIE session before loading map"));
         GEditor->RequestEndPlayMap();
         int32 PieWaitCount = 0;
-        while (GEditor->PlayWorld && PieWaitCount < 100)
+        while (McpHandlerUtils::IsPlaySessionRunning() && PieWaitCount < 100)
         {
             FlushRenderingCommands();
             FPlatformProcess::Sleep(0.01f);
@@ -65,7 +66,7 @@ inline bool McpSafeLoadMap(const FString& MapPath, bool bForceCleanup = true)
         FlushRenderingCommands();
     }
 
-    UWorld* CurrentWorld = GEditor->GetEditorWorldContext().World();
+    UWorld* CurrentWorld = McpHandlerUtils::GetEditorWorldUnheld();
     // Callers pass a long package name or a .umap filename; every check below needs the package name (the
     // in-memory check never matched a filename, so a resident create_level world slipped past it and hit the
     // EditorServer "World Memory Leaks" fatal).
@@ -168,7 +169,7 @@ inline bool McpSafeLoadMap(const FString& MapPath, bool bForceCleanup = true)
     UE_LOG(LogMcpSafeOperations, Log, TEXT("McpSafeLoadMap: Loading map '%s'"), *MapPath);
     bool bLoaded = FEditorFileUtils::LoadMap(*MapPath);
 
-    UWorld* LoadedWorld = GEditor->GetEditorWorldContext().World();
+    UWorld* LoadedWorld = McpHandlerUtils::GetEditorWorldUnheld();
     const FString LoadedWorldPackageName = LoadedWorld
         ? LoadedWorld->GetOutermost()->GetName()
         : FString();

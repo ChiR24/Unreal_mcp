@@ -37,7 +37,8 @@ namespace {
 
 TSharedPtr<FSceneViewport> PieSceneViewportForMcp(TSharedPtr<SWindow> &OutWindow) {
   if (!GEditor) return nullptr;
-  for (const FWorldContext &Context : GEngine->GetWorldContexts()) {
+  for (const FWorldContext* ContextHeld : McpHandlerUtils::GetEngineWorldContexts()) {
+    const FWorldContext& Context = *ContextHeld;
     if (Context.WorldType != EWorldType::PIE) continue;
     FSlatePlayInEditorInfo *Info = GEditor->SlatePlayInEditorMap.Find(Context.ContextHandle);
     if (!Info) continue;
@@ -249,7 +250,7 @@ bool HandleVideoCaptureForMcp(UEngineWireSubsystem *Self, const FString &LowerSu
   C.StartSeconds = McpVideoCapture::ClockForMcp(C);
   if (bAudio) {
     FString AudioError;
-    if (!StartAudioForMcp(C, GEditor->PlayWorld.Get(), C.StartSeconds, AudioError)) {
+    if (!StartAudioForMcp(C, McpHandlerUtils::GetPlayWorld(), C.StartSeconds, AudioError)) {
       C.Grabber->StopCapturingFrames();
       C.Grabber->Shutdown();
       C = FMcpVideoCapture();

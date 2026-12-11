@@ -134,7 +134,7 @@ TArray<TSharedPtr<FJsonValue>> UnsavedBy(const TArray<UPackage*>& Packages, int3
             Merge(*InLevel, Entry, FMath::Max(CleanSeqOf(Own), CleanSeqOf(Level)));
         }
     }
-    const UWorld* Open = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+    const UWorld* Open = McpHandlerUtils::GetEditorWorldUnheld();
     TMap<const UPackage*, const ULevel*> Parts;
     for (const ULevel* Level : Open ? Open->GetLevels() : TArray<ULevel*>())
     {

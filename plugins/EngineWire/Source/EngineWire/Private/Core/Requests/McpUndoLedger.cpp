@@ -5,6 +5,7 @@
 #include "Editor/TransBuffer.h"
 #include "Editor/Transactor.h"
 #include "Misc/ITransaction.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpUndoLedger
 {
@@ -96,7 +97,7 @@ void WriteBlock(const TSharedPtr<FJsonObject>& Result, const TArray<FString>& Ke
         Undo->SetStringField(TEXT("reason"), TEXT("Something this call ran (a Blueprint compile, a level load) cleared the "
             "editor's undo history, so undo cannot go back to before it."));
     }
-    else if (GEditor && GEditor->PlayWorld)
+    else if (McpHandlerUtils::IsPlaySessionRunning())
     {
         // The running game's objects are transient, so a transaction keeps none of them: an agent took the change as
         // made in the level and lost it when Play stopped.

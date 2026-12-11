@@ -128,7 +128,7 @@ void Rollback(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWebSocket> Socket
               const TArray<const FTransaction*>& Steps, const FTransaction* Foreign, const bool bIntact,
               const TSharedPtr<FJsonObject>& Result)
 {
-    if (GEditor->PlayWorld)
+    if (McpHandlerUtils::IsPlaySessionRunning())
     {
         Refuse(Self, Socket, RequestId, TEXT("PIE_ACTIVE"), TEXT("Stop Play before rolling back: undo does not reach the running game."));
         return;

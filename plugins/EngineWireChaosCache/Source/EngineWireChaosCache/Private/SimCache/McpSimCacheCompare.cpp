@@ -160,7 +160,7 @@ bool HandleVerifySimCache(UEngineWireSubsystem& Bridge, const FString& RequestId
 	const FString ActorName = GetJsonStringField(Payload, TEXT("actorName"));
 	if (!ActorName.IsEmpty())
 	{
-		UWorld* World = GEditor ? (GEditor->PlayWorld ? GEditor->PlayWorld.Get() : GEditor->GetEditorWorldContext().World()) : nullptr;
+		UWorld* World = GEditor ? (McpHandlerUtils::IsPlaySessionRunning() ? McpHandlerUtils::GetPlayWorld() : McpHandlerUtils::GetEditorWorld()) : nullptr;
 		AActor* Actor = World ? FindActorByNameInWorldForMcp(World, ActorName, false) : nullptr;
 		if (!Actor)
 		{

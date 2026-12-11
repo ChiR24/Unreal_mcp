@@ -73,7 +73,7 @@ bool HandleContactSheet(UEngineWireSubsystem& Bridge, const FString& RequestId, 
                         TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
     const auto Refuse = [&](const FString& Message, const TCHAR* Code) { Bridge.SendAutomationError(Socket, RequestId, Message, Code); return true; };
-    if (GEditor->PlayWorld && !GEditor->bIsSimulatingInEditor)
+    if (McpHandlerUtils::IsPlaySessionRunning() && !GEditor->bIsSimulatingInEditor)
     {
         return Refuse(TEXT("contact_sheet draws the level being edited; stop Play In Editor first (Simulate is fine)."), TEXT("PIE_ACTIVE"));
     }

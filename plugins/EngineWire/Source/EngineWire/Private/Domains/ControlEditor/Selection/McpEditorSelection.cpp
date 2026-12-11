@@ -31,7 +31,7 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
             "The selection is as it was."), TEXT("INVALID_ARGUMENT"));
         return true;
     }
-    UWorld* World = GEditor->GetEditorWorldContext().World();
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
     TArray<AActor*> Actors;
     for (const FString& Name : Names)
     {
@@ -90,8 +90,8 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
         GEditor->NoteSelectionChange();
         Transaction.DescribeInto(Result);
     }
-    TArray<AActor*> After;
-    Selection->GetSelectedObjects(After);
+    // What the reply lists: the selection as this caller may see it.
+    const TArray<AActor*> After = McpHandlerUtils::GetSelectedActors();
     TArray<TSharedPtr<FJsonValue>> Labels;
     for (AActor* Actor : After)
     {

@@ -13,7 +13,7 @@ constexpr double EjectWaitSeconds = 5.0;
 bool UEngineWireSubsystem::HandleControlEditorEject(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
     TSharedPtr<FMcpBridgeWebSocket> Socket) {
-  if (!GEditor->PlayWorld) {
+  if (!McpHandlerUtils::IsPlaySessionRunning()) {
     TSharedPtr<FJsonObject> ErrorDetails = McpHandlerUtils::CreateResultObject();
     ErrorDetails->SetBoolField(TEXT("notInPIE"), true);
     SendStandardErrorResponse(this, Socket, RequestId, TEXT("NO_ACTIVE_SESSION"),
@@ -37,7 +37,7 @@ bool UEngineWireSubsystem::HandleControlEditorEject(
         if (!WeakThis.IsValid()) {
           return false;
         }
-        const bool bPlaying = GEditor && GEditor->PlayWorld;
+        const bool bPlaying = McpHandlerUtils::IsPlaySessionRunning();
         FEditorViewportClient *View = GetEjectedPieViewportClientForMcp();
         if (!View && bPlaying && FPlatformTime::Seconds() < Deadline) {
           return true;
@@ -78,7 +78,7 @@ bool UEngineWireSubsystem::HandleControlEditorEject(
 bool UEngineWireSubsystem::HandleControlEditorPossess(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
     TSharedPtr<FMcpBridgeWebSocket> Socket) {
-  if (!GEditor || !GEditor->PlayWorld) {
+  if (!McpHandlerUtils::IsPlaySessionRunning()) {
     SendStandardErrorResponse(this, Socket, RequestId, TEXT("PIE_NOT_RUNNING"),
                               TEXT("Cannot possess: Play In Editor is not running (control_editor play)"), nullptr);
     return true;
@@ -120,7 +120,7 @@ bool UEngineWireSubsystem::HandleControlEditorPossess(
         if (!WeakThis.IsValid()) {
           return false;
         }
-        UWorld *World = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+        UWorld *World = McpHandlerUtils::GetPlayWorld();
         if (World && GEditor->bIsSimulatingInEditor && FPlatformTime::Seconds() < Deadline) {
           return true;
         }

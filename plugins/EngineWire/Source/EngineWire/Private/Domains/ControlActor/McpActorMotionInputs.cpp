@@ -213,7 +213,7 @@ void McpApplyMotionInputs(TArray<FMcpMotionInput> &Inputs, double Elapsed, bool 
     if (!bRunEnded && Input.DownAt < 0.0 && Elapsed >= Input.At) {
       Input.Focused = FocusedPieWidgetForMcp();
       Input.bRouted = McpSendMotionKey(Input.Key, true);
-      Input.PressWorld = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+      Input.PressWorld = McpHandlerUtils::GetPlayWorld();
       Input.DownAt = Elapsed;
       Input.DownFrame = GFrameCounter;
     }
@@ -221,7 +221,7 @@ void McpApplyMotionInputs(TArray<FMcpMotionInput> &Inputs, double Elapsed, bool 
     if (Input.DownAt >= 0.0 && Input.UpAt < 0.0 && bDue) {
       // Only into the play world that took the press: a key that reached no game, or whose world stopped or was
       // replaced (a level reload ends the run), is held by nothing, and a new world must not see a release alone.
-      if (Input.bRouted && Input.PressWorld.IsValid() && GEditor && Input.PressWorld.Get() == GEditor->PlayWorld.Get()) {
+      if (Input.bRouted && Input.PressWorld.IsValid() && GEditor && Input.PressWorld.Get() == McpHandlerUtils::GetPlayWorld()) {
         McpSendMotionKey(Input.Key, false);
       }
       Input.UpAt = Elapsed;
