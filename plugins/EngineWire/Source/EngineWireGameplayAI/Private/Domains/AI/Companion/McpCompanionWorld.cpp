@@ -51,8 +51,10 @@ bool NextStop(UWorld &World, FRandomStream &Random, const FVector &From, double 
   for (int32 Try = 0; Try < 32; ++Try) {
     const double Yaw = Random.FRandRange(-180.f, 180.f);
     const FVector Pick = From + FRotator(0, Yaw, 0).Vector() * Radius * FMath::Sqrt(Random.FRand());
-    // A partial path ends short of the point: that point is not reachable from here.
-    if (OnNav(World, Pick, 0, Out) && Walk.Set(World, From, Out) && FVector::Dist2D(Walk.P.Last(), Out) < 10.0) {
+    // The projection can move the point past Radius (onto a nearer arm of the mesh): the stop is drawn again. A partial
+    // path ends short of the point, or on the floor below it: that point is not reachable from here.
+    if (OnNav(World, Pick, 0, Out) && FVector::Dist2D(From, Out) <= Radius && Walk.Set(World, From, Out) &&
+        FVector::Dist(Walk.P.Last(), Out) < 10.0) {
       return true;
     }
   }
