@@ -1,5 +1,6 @@
 #include "Domains/BlueprintGraph/McpBPGraphPrivate.h"
 
+#include "AnimGraphNode_Base.h"
 #include "UObject/UnrealType.h"
 
 namespace McpBlueprintGraphHandlers
@@ -38,12 +39,14 @@ bool AssignReflectedValue(FProperty* Prop, void* Container, UObject* Owner,
 // empty and stayed empty: the Blueprint compiled clean, the character simply
 // never animated, and nothing in the reply said why.
 //
-// Anim nodes keep their payload in a "Node" struct member (FAnimNode_*), so the
+// Anim nodes keep their payload in an FAnimNode_* struct member ("Node" on most,
+// "BlendNode" on a Two Way Blend: the engine names it, GetFNodeProperty), so the
 // name the caller gives ("Sequence", "BlendSpace") lives one level down. Look on
 // the node itself first, then inside that struct.
 bool McpTrySetNodeAssetPropertyForMcp(UEdGraphNode* TargetNode,
                                       const FString& PropertyName,
-                                      const FString& Value)
+                                      const FString& Value,
+                                      FString* OutRefusal)
 {
     if (!TargetNode || PropertyName.IsEmpty())
     {
@@ -57,17 +60,40 @@ bool McpTrySetNodeAssetPropertyForMcp(UEdGraphNode* TargetNode,
         TargetNode->ReconstructNode();
         return true;
     }
-    FStructProperty* NodeStruct =
-        CastField<FStructProperty>(NodeClass->FindPropertyByName(TEXT("Node")));
-    if (!NodeStruct || !NodeStruct->Struct)
+    const UAnimGraphNode_Base* AnimNode = Cast<UAnimGraphNode_Base>(TargetNode);
+    FStructProperty* NodeStruct = AnimNode ? AnimNode->GetFNodeProperty() : nullptr;
+    FProperty* Member = NodeStruct && NodeStruct->Struct ? NodeStruct->Struct->FindPropertyByName(Wanted) : nullptr;
+    if (!Member)
     {
         return false;
     }
     void* StructAddress = NodeStruct->ContainerPtrToValuePtr<void>(TargetNode);
-    if (!AssignReflectedValue(NodeStruct->Struct->FindPropertyByName(Wanted),
-                              StructAddress, TargetNode, Value))
+    FString Before;
+    FBlueprintEditorUtils::PropertyValueToString_Direct(Member, Member->ContainerPtrToValuePtr<uint8>(StructAddress), Before);
+    if (!AssignReflectedValue(Member, StructAddress, TargetNode, Value))
     {
         return false;
+    }
+    // A setting shown as a pin is compiled from the pin's default while nothing feeds the pin, and ReconstructNode
+    // carries the old pin's default over: a struct write alone was gone after the next compile. Object and text pins
+    // keep their default outside DefaultValue and are left to the struct.
+    UEdGraphPin* Pin = !CastField<FObjectPropertyBase>(Member) && !CastField<FTextProperty>(Member)
+        ? TargetNode->FindPin(Member->GetFName(), EGPD_Input) : nullptr;
+    FString PinValue;
+    if (Pin && Pin->LinkedTo.Num() == 0 && Pin->GetSchema() &&
+        FBlueprintEditorUtils::PropertyValueToString_Direct(Member, Member->ContainerPtrToValuePtr<uint8>(StructAddress), PinValue))
+    {
+        Pin->GetSchema()->TrySetDefaultValue(*Pin, PinValue);
+        if (Pin->DefaultValue != PinValue)
+        {
+            MCP_PROPERTY_IMPORT_TEXT(Member, *Before, Member->ContainerPtrToValuePtr<void>(StructAddress), TargetNode, PPF_None);
+            if (OutRefusal)
+            {
+                *OutRefusal = FString::Printf(TEXT("'%s' is shown as a pin on '%s' and the pin did not take %s (it holds %s), so the next compile would put that back; nothing was changed."),
+                    *Member->GetName(), *TargetNode->GetName(), *PinValue, *Pin->DefaultValue);
+            }
+            return false;
+        }
     }
     TargetNode->ReconstructNode();
     return true;

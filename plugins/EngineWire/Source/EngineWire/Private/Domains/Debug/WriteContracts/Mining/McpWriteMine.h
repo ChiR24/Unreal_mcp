@@ -99,6 +99,7 @@ struct FMineReport
     int32 Lines = 0;
     int32 Samples = 0;
     int32 Capabilities = 0;
+    int32 KeptCapabilities = 0; // a mine of named capabilities: others kept from the file
     int32 Contracts = 0;
     TMap<FString, int32> ByKind;
     TArray<FString> Runs;
@@ -124,6 +125,9 @@ bool LaunchMine(const TSharedPtr<std::atomic<bool>>& Stop, TFunction<TFunction<v
 /** Stops a running mine and waits for its thread and its queued reply: no mine code runs after the module goes. */
 void StopMining();
 
-/** Writes Contracts (and the report as its provenance) to Path. */
-bool WriteContractsFile(const FString& Path, const TMap<FString, TArray<FContract>>& Contracts, const FMineReport& Report, FString& OutError);
+/** Writes Contracts (and the report as its provenance) to Path. With OnlyCapabilities, the file's contracts for every
+ *  other capability are kept as they were (their count goes to Report.KeptCapabilities); the named capabilities get the
+ *  newly mined contracts, or none. */
+bool WriteContractsFile(const FString& Path, const TMap<FString, TArray<FContract>>& Contracts, FMineReport& Report,
+                        const TArray<FString>& OnlyCapabilities, FString& OutError);
 } // namespace McpWriteContracts
