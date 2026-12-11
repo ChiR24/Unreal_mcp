@@ -9,69 +9,18 @@
 #include "EngineWireSubsystem.h"
 #include "Core/Routing/McpConsolidatedActionRouting.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpScopedEditorTransaction.h"
-#include "Safety/McpSafeOperationsAssetSave.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "Editor.h"
 #include "Engine/DirectionalLight.h"
+#include "Engine/Texture2D.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceConstant.h"
 #include "Misc/App.h"
-
-using McpSafeOperations::McpSafeAssetSave;
-
-namespace McpGlass {
-namespace {
-TSharedPtr<FJsonValue> Json3(const FVector3d &V) {
-  return MakeShared<FJsonValueArray>(TArray<TSharedPtr<FJsonValue>>{MakeShared<FJsonValueNumber>(V.X), MakeShared<FJsonValueNumber>(V.Y), MakeShared<FJsonValueNumber>(V.Z)});
-}
-
-TSharedPtr<FJsonObject> Describe(const FSpec &Spec, const FCaustic &C) {
-  McpGlassOptics::FGlass Kind;
-  McpGlassOptics::FindGlass(Spec.Glass, Kind);
-  const TSharedPtr<FJsonObject> O = MakeShared<FJsonObject>();
-  O->SetStringField(TEXT("glass"), Kind.Name);
-  O->SetStringField(TEXT("source"), Kind.Source);
-  O->SetField(TEXT("indexRgb"), Json3(C.Index));
-  O->SetNumberField(TEXT("indexD"), McpGlassOptics::Index(Kind, 0.58756));
-  O->SetNumberField(TEXT("abbe"), McpGlassOptics::Abbe(Kind));
-  O->SetNumberField(TEXT("f0"), McpGlassOptics::F0(C.Index.Y));
-  O->SetNumberField(TEXT("meanChordCm"), C.MeanChordCm);
-  O->SetNumberField(TEXT("photons"), C.Emitted);
-  O->SetNumberField(TEXT("onGlass"), C.OnGlass);
-  O->SetNumberField(TEXT("shaded"), C.Shaded);
-  TArray<TSharedPtr<FJsonValue>> Shade;
-  for (const TPair<FString, int32> &S : C.ShadedBy) {
-    const TSharedPtr<FJsonObject> By = MakeShared<FJsonObject>();
-    By->SetStringField(TEXT("actor"), S.Key);
-    By->SetNumberField(TEXT("photons"), S.Value);
-    Shade.Add(MakeShared<FJsonValueObject>(By));
-  }
-  O->SetArrayField(TEXT("shadedBy"), Shade);
-  O->SetNumberField(TEXT("landed"), C.Landed);
-  O->SetNumberField(TEXT("lost"), C.Lost);
-  O->SetField(TEXT("transmitted"), Json3(C.Transmitted));
-  O->SetField(TEXT("outsideGrid"), Json3(C.Outside));
-  O->SetField(TEXT("undrawn"), Json3(C.Undrawn));
-  O->SetField(TEXT("peakShare"), Json3(C.Max));
-  O->SetNumberField(TEXT("texels"), C.Texels);
-  O->SetNumberField(TEXT("gridCm"), C.Size);
-  O->SetNumberField(TEXT("neighbours"), Spec.Neighbours);
-  O->SetNumberField(TEXT("seconds"), C.Seconds);
-  TArray<TSharedPtr<FJsonValue>> Names;
-  for (const TWeakObjectPtr<UPrimitiveComponent> &P : C.Receivers) {
-    if (P.IsValid()) {
-      Names.Add(MakeShared<FJsonValueString>(FString::Printf(TEXT("%s.%s"), *P->GetOwner()->GetActorNameOrLabel(), *P->GetName())));
-    }
-  }
-  O->SetArrayField(TEXT("receivers"), Names);
-  return O;
-}
-} // namespace
-} // namespace McpGlass
 
 bool McpGlassHandlers::HandleGlass(UEngineWireSubsystem &Bridge, const FString &RequestId, const TSharedPtr<FJsonObject> &Payload, TSharedPtr<FMcpBridgeWebSocket> Socket) {
   using namespace McpGlass;
@@ -108,6 +57,10 @@ bool McpGlassHandlers::HandleGlass(UEngineWireSubsystem &Bridge, const FString &
   if (!Glass) {
     return Fail(FString::Printf(TEXT("no actor '%s' in the level"), *Spec.Actor), TEXT("ACTOR_NOT_FOUND"));
   }
+  Spec.Name = GlassName(Payload, *Glass);
+  if (!McpLook::ValidName(Spec.Name, Why)) {
+    return Fail(FString::Printf(TEXT("name (the actor's label unless given): %s"), *Why), TEXT("INVALID_ARGUMENT"));
+  }
   FSun Sun;
   FCaustic Caustic;
   if (!FindSun(*World, Sun, Why)) {
@@ -143,16 +96,23 @@ bool McpGlassHandlers::HandleGlass(UEngineWireSubsystem &Bridge, const FString &
     }
   }
   // The receivers and shades come from the trace, not the request, so the gate never saw their levels: a path-restricted
-  // caller changes none of them, the glass, its level (where the lights go) or the lights it has, outside its paths.
+  // caller changes none of them, the glass, its level (where the lights go), the lights it has, or the glass's assets
+  // and their shared parents (a default folder), outside its paths.
   TArray<ADirectionalLight *> Had;
   CausticLights(*World, Spec.Name, false, Had);
   TArray<UObject *> Checked = Touched;
   Checked.Append(Had);
-  if (const TArray<FString> Outside = OutsideCaller(Checked); !Outside.IsEmpty()) {
+  TArray<FString> Outside = OutsideCaller(Checked);
+  for (const FString &Package : AssetPackages(Spec.Name)) {
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(Package)) {
+      Outside.AddUnique(Package);
+    }
+  }
+  if (!Outside.IsEmpty()) {
     TSharedPtr<FJsonObject> Refused = McpHandlerUtils::CreateResultObject();
     Refused->SetArrayField(TEXT("outside"), McpHandlerUtils::ToJsonStringArray(Outside));
-    Bridge.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("Compiling glass %s would change %d actor(s) or level(s) outside your allowed "
-                                  "paths (outside[] names them). Nothing was changed."), *Spec.Name, Outside.Num()), Refused, TEXT("PATH_NOT_PERMITTED"));
+    Bridge.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("Compiling glass %s would change %d actor(s), level(s) or asset(s) outside your "
+                                  "allowed paths (outside[] names them). Nothing was changed."), *Spec.Name, Outside.Num()), Refused, TEXT("PATH_NOT_PERMITTED"));
     return true;
   }
   UMaterial *GlassMaterial = GlassParent(Why);
@@ -172,6 +132,7 @@ bool McpGlassHandlers::HandleGlass(UEngineWireSubsystem &Bridge, const FString &
   }
   TArray<ADirectionalLight *> Lights;
   if (!Mi || !Texture || Functions.Contains(nullptr) || !CausticLights(*World, Spec.Name, true, Lights)) {
+    Transaction.TakeBack(); // nothing is saved yet: the instances' and texture's numbers and any light made go back
     return Fail(Why.IsEmpty() ? FString(TEXT("the glass's assets or lights could not be made")) : Why, TEXT("SPAWN_FAILED"));
   }
   // Beer-Lambert over the mean chord: what the engine's single transmittance colour stands for across the whole glass.
@@ -189,11 +150,14 @@ bool McpGlassHandlers::HandleGlass(UEngineWireSubsystem &Bridge, const FString &
     WriteCausticParams(*Functions[C], Caustic, *Texture, C);
     Functions[C]->PostEditChange();
   }
-  for (UMaterialInstanceConstant *Asset : {Mi, Functions[0], Functions[1], Functions[2]}) {
-    if (!McpSafeAssetSave(Asset)) {
-      Transaction.TakeBack(); // the instances' new numbers and any light made: an earlier glass keeps the look it had
-      return Fail(FString::Printf(TEXT("%s could not be saved"), *Asset->GetPathName()), TEXT("SAVE_FAILED"));
-    }
+  TArray<UObject *> HadFile;
+  if (!SaveAssets({Texture, Mi, Functions[0], Functions[1], Functions[2]}, HadFile, Why)) {
+    // The texture's and instances' new numbers and any light made go back, and what this call saved over an earlier
+    // glass's assets is saved again as it was: an earlier glass keeps the look it had, on disk as in the editor.
+    Transaction.TakeBack();
+    const TArray<FString> NotBack = SaveAgain(HadFile);
+    const FString Left = NotBack.IsEmpty() ? FString() : FString::Printf(TEXT(", but %s could not be saved again as it was"), *FString::Join(NotBack, TEXT(", ")));
+    return Fail(FString::Printf(TEXT("%s; the step was taken back%s"), *Why, *Left), TEXT("SAVE_FAILED"));
   }
   for (UStaticMeshComponent *M : Meshes) {
     M->Modify();
@@ -243,7 +207,7 @@ bool McpGlassHandlers::HandleGlass(UEngineWireSubsystem &Bridge, const FString &
       Report->SetStringField(TEXT("lookError"), FString::Printf(TEXT("%s: %s"), *LookCode, *LookWhy));
     }
   }
-  Report->SetObjectField(TEXT("caustics"), Describe(Spec, Caustic));
+  Report->SetObjectField(TEXT("caustics"), DescribeCaustic(Spec, Caustic));
   Report->GetObjectField(TEXT("caustics"))->SetArrayField(TEXT("offCausticChannel"), OffNames);
   Report->SetStringField(TEXT("instance"), Mi->GetPathName());
   Report->SetStringField(TEXT("texture"), Texture->GetPathName());

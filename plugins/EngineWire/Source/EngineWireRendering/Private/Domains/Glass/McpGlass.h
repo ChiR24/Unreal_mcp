@@ -33,8 +33,10 @@ class ADirectionalLight;
 class UEngineWireSubsystem;
 class FMcpBridgeWebSocket;
 class FJsonObject;
+class FJsonValue;
 class UMaterial;
 class UMaterialInstanceConstant;
+class UObject;
 class UPrimitiveComponent;
 class UTexture2D;
 class UWorld;
@@ -44,7 +46,7 @@ inline const TCHAR *const Folder = TEXT("/Game/EngineWire/Glass");
 inline const TCHAR *const CausticTag = TEXT("MCP_GlassCaustic");
 
 struct FSpec {
-  FString Actor, Name, Glass = TEXT("bk7");
+  FString Actor, Name, Glass = TEXT("bk7"); // Name: the request's name, else the glass's label (GlassName)
   FLinearColor Tint = FLinearColor::White; // transmittance through ThicknessCm
   double ThicknessCm = 1;
   int32 Photons = 400000, Texels = 256, Neighbours = 24;
@@ -98,10 +100,18 @@ bool Trace(UWorld &World, AActor &Glass, const FSun &Sun, const FSpec &Spec, FCa
 FVector3d ShareAt(const FCaustic &C, const FVector3d &P);
 
 // Materials: the shared glass and light-function parents (made or brought up to date), the kept instances and texture.
+// AssetPackages: every package compile_glass of Name may change, the shared parents and their texture included.
+TArray<FString> AssetPackages(const FString &Name);
 UMaterial *GlassParent(FString &OutWhy);
 UMaterial *CausticParent(FString &OutWhy);
 UMaterialInstanceConstant *Instance(const FString &AssetName, UMaterial &Parent, FString &OutWhy);
+// The texture written in memory; the caller saves it.
 UTexture2D *WriteTexture(const FString &Name, const FCaustic &Caustic, FString &OutWhy);
+// Assets saved in order: false at the first that does not save, with OutWhy. OutHadFile holds the ones saved before it
+// whose package was on disk already: once the step is taken back, SaveAgain writes them as they were; the rest are made
+// by this call and nothing uses them. SaveAgain answers the packages that would not save.
+bool SaveAssets(const TArray<UObject *> &Assets, TArray<UObject *> &OutHadFile, FString &OutWhy);
+TArray<FString> SaveAgain(const TArray<UObject *> &Assets);
 void WriteGlassParams(UMaterialInstanceConstant &Mi, const FVector3d &Index, const FLinearColor &Transmittance);
 void WriteCausticParams(UMaterialInstanceConstant &Mi, const FCaustic &Caustic, UTexture2D &Texture, int32 Channel);
 
@@ -132,6 +142,11 @@ bool Measure(UWorld &World, const FVector &Location, const FRotator &Rotation, f
 
 // The glass actor a spec or payload names (label first, then object name), in a level the caller may reach.
 AActor *FindGlass(UWorld &World, const FString &Name);
+// The glass's name: the payload's name, else the actor's label.
+FString GlassName(const TSharedPtr<FJsonObject> &Payload, const AActor &Glass);
+// The compile's reply block on the traced caustic, and a vector as a JSON [x, y, z].
+TSharedPtr<FJsonObject> DescribeCaustic(const FSpec &Spec, const FCaustic &Caustic);
+TSharedPtr<FJsonValue> Json3(const FVector3d &V);
 // What of Objects a path-restricted caller may not change (an actor or its component counts as its level's map), by
 // actor label or package name; empty when it may change them all.
 TArray<FString> OutsideCaller(const TArray<UObject *> &Objects);

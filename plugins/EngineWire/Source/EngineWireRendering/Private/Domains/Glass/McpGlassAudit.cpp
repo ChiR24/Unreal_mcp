@@ -113,8 +113,8 @@ void CheckShade(UWorld &World, AActor &Glass, const McpGlassOptics::FBvh &Bvh, c
 
 TSharedPtr<FJsonObject> Audit(UWorld &World, const TSharedPtr<FJsonObject> &Payload, FString &OutWhy, FString &OutCode) {
   const FString ActorName = GetJsonStringField(Payload, TEXT("actor"), TEXT(""));
-  const FString Name = GetJsonStringField(Payload, TEXT("name"), ActorName);
   AActor *Glass = ActorName.IsEmpty() ? nullptr : FindGlass(World, ActorName);
+  const FString Name = Glass ? GlassName(Payload, *Glass) : FString();
   TArray<ADirectionalLight *> Lights;
   if (!Glass || !CausticLights(World, Name, false, Lights)) {
     OutWhy = Glass ? FString::Printf(TEXT("%s has no caustic lights: compile_glass first"), *Name) : FString::Printf(TEXT("no actor '%s' in the level"), *ActorName);

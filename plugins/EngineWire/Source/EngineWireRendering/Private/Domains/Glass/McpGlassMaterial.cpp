@@ -165,6 +165,9 @@ UMaterial *Parent(const TCHAR *Name, void (*Build)(UMaterial &), FString &OutWhy
     Scalar(*M, TEXT("GraphVersion"), GraphVersion, 900); // read back above from the graph, drawn into nothing
     M->PreEditChange(nullptr);
     M->PostEditChange();
+  }
+  // A rebuild whose save failed is current in memory alone: it is saved on the next call, before an instance of it is.
+  if (M->GetOutermost()->IsDirty()) {
     if (!McpSafeAssetSave(M)) {
       OutWhy = FString::Printf(TEXT("%s could not be saved"), *PackageName);
       return nullptr;
@@ -195,6 +198,15 @@ template <typename T> T *Kept(const FString &AssetName, FString &OutWhy, bool &b
 }
 } // namespace
 
+TArray<FString> AssetPackages(const FString &Name) {
+  TArray<FString> Out;
+  for (const FString &Asset : {FString(TEXT("M_Glass")), FString(TEXT("M_GlassCaustic")), FString(TEXT("T_Caustic_None")), TEXT("MI_Glass_") + Name, TEXT("T_Caustic_") + Name,
+                               TEXT("MI_GlassCaustic_") + Name + TEXT("_R"), TEXT("MI_GlassCaustic_") + Name + TEXT("_G"), TEXT("MI_GlassCaustic_") + Name + TEXT("_B")}) {
+    Out.Add(FString(Folder) / Asset);
+  }
+  return Out;
+}
+
 UMaterial *GlassParent(FString &OutWhy) { return Parent(TEXT("M_Glass"), &BuildGlass, OutWhy); }
 UMaterial *CausticParent(FString &OutWhy) {
   // The parameter's default must be a linear float texture as the instances' are (the sampler type follows it): a dark
@@ -202,13 +214,19 @@ UMaterial *CausticParent(FString &OutWhy) {
   FCaustic None;
   None.Texels = 4;
   None.Share.Init(FLinearColor(0, 0, 0, 0), 16);
-  return WriteTexture(TEXT("None"), None, OutWhy) ? Parent(TEXT("M_GlassCaustic"), &BuildCaustic, OutWhy) : nullptr;
+  UTexture2D *Dark = WriteTexture(TEXT("None"), None, OutWhy);
+  if (Dark && !McpSafeAssetSave(Dark)) {
+    OutWhy = FString::Printf(TEXT("%s could not be saved"), *Dark->GetPathName());
+    return nullptr;
+  }
+  return Dark ? Parent(TEXT("M_GlassCaustic"), &BuildCaustic, OutWhy) : nullptr;
 }
 
 UMaterialInstanceConstant *Instance(const FString &AssetName, UMaterial &ParentMaterial, FString &OutWhy) {
   bool bMade = false;
   UMaterialInstanceConstant *Mi = Kept<UMaterialInstanceConstant>(AssetName, OutWhy, bMade);
   if (Mi && (bMade || Mi->Parent != &ParentMaterial)) {
+    Mi->Modify(); // inside the compile's step: a refusal puts the parent back
     Mi->SetParentEditorOnly(&ParentMaterial);
   }
   if (bMade) {
@@ -242,11 +260,34 @@ UTexture2D *WriteTexture(const FString &Name, const FCaustic &Caustic, FString &
     FAssetRegistryModule::AssetCreated(Tex);
   }
   FTextureCompilingManager::Get().FinishCompilation({Tex});
-  if (!McpSafeAssetSave(Tex)) {
-    OutWhy = FString::Printf(TEXT("%s could not be saved"), *Tex->GetPathName());
-    return nullptr;
-  }
   return Tex;
+}
+
+bool SaveAssets(const TArray<UObject *> &Assets, TArray<UObject *> &OutHadFile, FString &OutWhy) {
+  for (UObject *Asset : Assets) {
+    const bool bHadFile = McpSafeOperations::McpPackageHasBackingFile(Asset->GetOutermost()->GetName());
+    if (!McpSafeAssetSave(Asset)) {
+      OutWhy = FString::Printf(TEXT("%s could not be saved"), *Asset->GetPathName());
+      return false;
+    }
+    if (bHadFile) {
+      OutHadFile.Add(Asset);
+    }
+  }
+  return true;
+}
+
+TArray<FString> SaveAgain(const TArray<UObject *> &Assets) {
+  TArray<FString> NotSaved;
+  for (UObject *Asset : Assets) {
+    if (Asset->IsA<UTexture2D>()) {
+      FTextureCompilingManager::Get().FinishCompilation({static_cast<UTexture2D *>(Asset)});
+    }
+    if (!McpSafeAssetSave(Asset)) {
+      NotSaved.Add(Asset->GetOutermost()->GetName());
+    }
+  }
+  return NotSaved;
 }
 
 void WriteGlassParams(UMaterialInstanceConstant &Mi, const FVector3d &Index, const FLinearColor &Transmittance) {
