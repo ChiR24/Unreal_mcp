@@ -124,6 +124,20 @@ bool FMcpStealthTest::RunTest(const FString &) {
   Spec.Route.Reset();
   Spec.HearCap = Spec.AlertAt + 1;
   TestFalse(TEXT("sound alone may not raise the alarm"), CheckSpec(Spec, Why));
+  // A placed guard's own values are held to the ranges a compile request is: each judge's loops and divisions take them.
+  const auto Breaks = [this](const TCHAR *What, TFunctionRef<void(FSpec &)> Set) {
+    FSpec Bad = Defaults();
+    FString BadWhy;
+    TestTrue(TEXT("the defaults hold"), CheckSpec(Bad, BadWhy));
+    Set(Bad);
+    TestFalse(What, CheckSpec(Bad, BadWhy));
+  };
+  Breaks(TEXT("a billion light samples is refused"), [](FSpec &S) { S.LightSamples = 1000000000; });
+  Breaks(TEXT("no light sample is refused"), [](FSpec &S) { S.LightSamples = 0; });
+  Breaks(TEXT("a stride of 0 is refused"), [](FSpec &S) { S.Stride = 0.0; });
+  Breaks(TEXT("a far range past its bound is refused"), [](FSpec &S) { S.Far = 1.0e9; });
+  Breaks(TEXT("a surface table of the wrong size is refused"), [](FSpec &S) { S.SurfaceDb.SetNum(3); });
+  Breaks(TEXT("a surface louder than 60 dB is refused"), [](FSpec &S) { S.SurfaceDb[1] = 500.0; });
   return true;
 }
 #endif

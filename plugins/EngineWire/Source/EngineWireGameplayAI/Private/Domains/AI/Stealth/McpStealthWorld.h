@@ -58,6 +58,8 @@ struct FPlayer {
 
 struct FRouteResult {
   bool bFound = false, bStartSeen = false, bTimedOut = false; // timed out: the search ran out of BudgetSeconds
+  bool bHorizonCut = false; // the area's cells left room for less than the player's horizon: HorizonSeconds searched
+  double HorizonSeconds = 0;
   double Seconds = 0, Length = 0, Peak = 0; // the replay's highest alertness of any guard
   int32 Walkable = 0, SeenAtStart = 0, Layers = 0;
   double Cell = 0;

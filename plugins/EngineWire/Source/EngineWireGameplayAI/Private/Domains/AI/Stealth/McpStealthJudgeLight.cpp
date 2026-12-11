@@ -123,6 +123,8 @@ TSharedPtr<FJsonObject> RouteJson(const FRouteResult &Route) {
   const TSharedPtr<FJsonObject> R = MakeShared<FJsonObject>();
   R->SetBoolField(TEXT("found"), Route.bFound);
   R->SetBoolField(TEXT("timedOut"), Route.bTimedOut);
+  R->SetNumberField(TEXT("horizonSeconds"), FMath::RoundToDouble(Route.HorizonSeconds * 10.0) / 10.0);
+  R->SetBoolField(TEXT("horizonCut"), Route.bHorizonCut);
   if (!Route.Note.IsEmpty()) {
     R->SetStringField(TEXT("note"), Route.Note);
   }

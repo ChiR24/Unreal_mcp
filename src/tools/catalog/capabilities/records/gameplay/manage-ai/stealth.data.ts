@@ -20,7 +20,7 @@ const SCENARIO = {
   standHeight: { type: 'number', minimum: 0, maximum: 500, description: 'Height above the ground of the standing player\'s location, which the guards look at and half the body their light is averaged over, cm (default 88).' },
   crouchHeight: { type: 'number', minimum: 0, maximum: 500, description: 'The same crouched, cm (default 40).' },
   cell: { type: 'number', minimum: 10, maximum: 1000, description: 'Grid cell of the route search, cm (default 50; grown to keep the grid within 40,000 cells).' },
-  horizon: { type: 'number', minimum: 1, maximum: 600, description: 'Longest hidden route searched, seconds (default 90).' },
+  horizon: { type: 'number', minimum: 1, maximum: 600, description: 'Longest hidden route searched, seconds (default 90); an area of too many cells for it is searched shorter, as hiddenRoute.horizonSeconds says.' },
   budgetSeconds: { type: 'number', minimum: 0.1, maximum: 120, description: 'Wall time the hidden-route search may take, seconds (default 10); when it runs out the sneak rule is inconclusive.' },
   requireChallenge: { type: 'boolean', description: 'Fail when walking straight to the goal upright is never caught (default true).' },
 } as const;
@@ -106,7 +106,7 @@ export const AI_STEALTH_RECORDS: readonly CapabilityRecordSource[] = [
       wallsHeardThrough: { type: 'integer', description: 'Most walls a noise the conformance rule judged came through.' },
       unreadLights: { type: 'array', items: { type: 'object', properties: { light: { type: 'string' }, why: { type: 'string' } }, required: ['light', 'why'], additionalProperties: false }, description: 'Lights whose brightness a Blueprint cannot read, so the guard leaves that part out: an IES profile (taken as the light\'s own intensity in every direction), a rect light\'s source texture (taken as evenly bright), a rect light on the engine\'s legacy EV formula.' },
       footstepSurfaces: { type: 'array', items: { type: 'string' }, description: 'The surface types (by the project\'s name, else SurfaceTypeN or Default; none over no floor) the floors under the judged footsteps carry, from their physical materials (create_physical_material surfaceType).' },
-      hiddenRoute: { ...BOUNDARY, description: '{found, timedOut, note, seconds, length, peakAlertness, cell, walkableCells, cellsSeenAtStart, points}; with no route, reachedCells (cells a hidden walk from the start reached), closest (the one of them nearest the goal) and closestCm.' },
+      hiddenRoute: { ...BOUNDARY, description: '{found, timedOut, horizonSeconds (the horizon searched), horizonCut (an area of too many cells left room for less than horizon: no route found within it makes the sneak rule inconclusive), note, seconds, length, peakAlertness, cell, walkableCells, cellsSeenAtStart, points}; with no route, reachedCells (cells a hidden walk from the start reached), closest (the one of them nearest the goal) and closestCm.' },
       carelessWalk: { ...BOUNDARY, description: '{path, caught, seconds, caughtAt, suspectedAt, heardAt, peakAlertness, by}.' },
       rules: { ...BOUNDARY, description: 'data, wiring, conformance, sneak, challenge and restored, each {checked, failed}.' },
       violations: { type: 'array', items: { ...BOUNDARY, description: '{rule, where}.' }, description: 'At most 50.' },

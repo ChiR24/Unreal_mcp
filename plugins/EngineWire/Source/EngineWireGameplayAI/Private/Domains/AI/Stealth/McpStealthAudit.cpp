@@ -199,22 +199,29 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
   }
   const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
   FMcpRuleJudge Judge;
+  // The class's defaults and each placed guard's own values, each held to the guard's ranges: a guard whose values the
+  // model cannot take fails data and is not driven (the verdict fails on it either way).
+  FString Why;
+  const bool bDefaults = CheckSpec(Defaults, Why);
+  Judge(TEXT("data"), bDefaults, FString::Printf(TEXT("the class's defaults: %s"), *Why));
   TArray<FGuard> Guards;
+  bool bSound = true;
+  int32 Placed = 0;
+  const TArray<ULightComponent *> Lights = GatherLights(World);
   for (TActorIterator<AActor> It(&World, Class); It; ++It) {
-    FGuard &G = Guards.AddDefaulted_GetRef();
+    FGuard G;
+    ++Placed;
     G.Name = It->GetActorLabel();
     G.Actor = *It;
     G.Base = It->GetActorLocation();
     G.BaseYaw = It->GetActorRotation().Yaw;
-    Judge(TEXT("data"), ReadObject(*Class, *It, G.Spec), FString::Printf(TEXT("%s does not hold the guard's variables"), *G.Name));
-  }
-  const TArray<ULightComponent *> Lights = GatherLights(World);
-  for (FGuard &G : Guards) {
     G.Lights = Lights;
-  }
-  for (const FGuard &G : Guards) {
-    FString Why;
-    Judge(TEXT("data"), CheckSpec(G.Spec, Why), FString::Printf(TEXT("%s: %s"), *G.Name, *Why));
+    const bool bRead = ReadObject(*Class, *It, G.Spec);
+    Judge(TEXT("data"), bRead, FString::Printf(TEXT("%s does not hold the guard's variables"), *G.Name));
+    const bool bChecked = bRead && CheckSpec(G.Spec, Why);
+    if (bRead) Judge(TEXT("data"), bChecked, FString::Printf(TEXT("%s: %s"), *G.Name, *Why));
+    bSound = bSound && bChecked;
+    if (bChecked) Guards.Add(MoveTemp(G));
   }
   for (const TCHAR *Fn : {TEXT("StealthPose"), TEXT("StealthSee"), TEXT("StealthStep"), TEXT("StealthGatherLights"), TEXT("StealthLight"), TEXT("StealthBodyLight"), TEXT("StealthRectLight"), TEXT("StealthListen"),
                           TEXT("StealthHearing"), TEXT("StealthHear")}) {
@@ -230,7 +237,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
   ACharacter *Target = Cast<ACharacter>(SpawnAt(World, ACharacter::StaticClass(), Site + FVector(500, 0, 0), 0));
   int32 Runs = 0, Steps = 0, Checks = 0, Walls = 0;
   TSet<int32> Surfaces;
-  if (Probe && Target) {
+  if (Probe && Target && bDefaults) {
     JudgeSteps(*Probe, Defaults, Judge, Runs, Steps);
     FGuard Standing;
     Standing.Name = TEXT("a probe of the class");
@@ -242,11 +249,12 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
     }
   }
   bool bRouteUnknown = false;
-  if (bScenario && Guards.Num() > 0) {
+  if (bScenario && bSound && Guards.Num() > 0) {
     const FRouteResult Route = HiddenRoute(World, Guards, Start, Goal, Player);
     const double Bar = Guards[0].Spec.SuspiciousAt;
-    bRouteUnknown = Route.bTimedOut;
-    Judge(TEXT("sneak"), Route.bFound || Route.bTimedOut, FString::Printf(TEXT("no route from start to goal stays out of the guards' sight: %s"), *Route.Note));
+    // No route proves nothing when the search stopped short: out of time, or within a horizon the area's cells cut.
+    bRouteUnknown = !Route.bFound && !Route.bStartSeen && (Route.bTimedOut || Route.bHorizonCut);
+    Judge(TEXT("sneak"), Route.bFound || bRouteUnknown, FString::Printf(TEXT("no route from start to goal stays out of the guards' sight: %s"), *Route.Note));
     if (Route.bFound) {
       Judge(TEXT("sneak"), Route.Peak < Bar, FString::Printf(TEXT("the hidden route, replayed at 10 Hz, raises a guard's alertness to %.1f (suspicious at %.1f): cut the cell"), Route.Peak, Bar));
     }
@@ -268,7 +276,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
     Package->SetDirtyFlag(bWasDirty);
   }
   Out->SetStringField(TEXT("verdict"), Judge.Failed() > 0 ? TEXT("fail") : Runs == 0 || bRouteUnknown ? TEXT("inconclusive") : TEXT("pass"));
-  Out->SetNumberField(TEXT("guards"), Guards.Num());
+  Out->SetNumberField(TEXT("guards"), Placed);
   Out->SetNumberField(TEXT("lights"), Lights.Num());
   Out->SetArrayField(TEXT("unreadLights"), UnreadLights(Lights));
   Out->SetNumberField(TEXT("runs"), Runs);

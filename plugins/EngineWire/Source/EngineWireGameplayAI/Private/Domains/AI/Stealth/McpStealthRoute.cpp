@@ -145,7 +145,12 @@ FRouteResult HiddenRoute(UWorld &World, const TArray<FGuard> &Guards, const FVec
   Out.Cell = Grid.Cell;
   const int32 Nodes = Grid.Points.Num();
   const double Dt = Grid.Cell / Player.SneakSpeed;
-  Out.Layers = FMath::Clamp(FMath::CeilToInt(Player.Horizon / Dt), 1, MaxStates / FMath::Max(1, Nodes));
+  // mcp-cap: reported horizonSeconds (the search's states are bounded; the horizon it covered is reported, and a route
+  // not found within a cut horizon is no proof there is none)
+  const int32 Wanted = FMath::Max(1, FMath::CeilToInt(Player.Horizon / Dt));
+  Out.Layers = FMath::Min(Wanted, FMath::Max(1, MaxStates / FMath::Max(1, Nodes)));
+  Out.bHorizonCut = Out.Layers < Wanted;
+  Out.HorizonSeconds = Out.Layers * Dt;
   for (const TArray<int32> &Here : Grid.Surfaces) {
     Out.Walkable += Here.Num() > 0 ? 1 : 0;
   }
@@ -248,7 +253,10 @@ FRouteResult HiddenRoute(UWorld &World, const TArray<FGuard> &Guards, const FVec
         Out.Closest = Grid.Points[It.GetIndex()];
       }
     }
-    Out.Note = Out.bTimedOut ? FString::Printf(TEXT("the search ran out of its %.1f s budget"), Player.BudgetSeconds) : Out.bStartSeen ? TEXT("a guard sees the start") : TEXT("no hidden route within the horizon");
+    Out.Note = Out.bTimedOut     ? FString::Printf(TEXT("the search ran out of its %.1f s budget"), Player.BudgetSeconds)
+               : Out.bStartSeen  ? FString(TEXT("a guard sees the start"))
+               : Out.bHorizonCut ? FString::Printf(TEXT("no hidden route within the %.1f s searched, short of the %.1f s horizon (the area holds too many cells for more): give a larger cell"), Out.HorizonSeconds, Player.Horizon)
+                                 : FString(TEXT("no hidden route within the horizon"));
     return Out;
   }
   TArray<FVector> Path; // one point per step
