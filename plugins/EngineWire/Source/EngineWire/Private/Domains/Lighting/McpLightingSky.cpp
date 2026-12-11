@@ -160,6 +160,10 @@ bool HandleEnsureSingleSkyLight(
         if (Keep)
         {
             Details->SetStringField(TEXT("keep"), McpActorRef(Keep));
+        }
+        // Only the caller's own extra sky lights are its to delete.
+        if (Keep && !Others.IsEmpty())
+        {
             Message += FString::Printf(TEXT(" Delete all but %s with control_actor delete (actorNames: %s), then call this again."),
                 *McpActorRef(Keep), *FString::Join(Others, TEXT(", ")));
         }
@@ -167,7 +171,7 @@ bool HandleEnsureSingleSkyLight(
         if (const int32 Outside = SkyLights.Num() - Seen.Num())
         {
             Details->SetNumberField(TEXT("outsideCallerPaths"), Outside);
-            Message += FString::Printf(TEXT(" %d of them lie in levels outside this caller's paths, so they are counted, not named."), Outside);
+            Message += FString::Printf(TEXT(" Sky lights in levels outside this caller's paths: %d, counted and not named."), Outside);
         }
         Subsystem.SendAutomationResponse(RequestingSocket, RequestId, false, Message, Details, TEXT("MULTIPLE_SKY_LIGHTS"));
         return true;
