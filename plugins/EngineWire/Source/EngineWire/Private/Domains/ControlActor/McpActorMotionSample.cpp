@@ -215,8 +215,12 @@ bool UEngineWireSubsystem::HandleControlActorSampleMotion(
         if (Run->Hold.bFixedStep) {
           Data->SetNumberField(TEXT("fixedFps"), Run->Hold.FixedFps);
         }
+        // Answered from the core ticker (or once Play has ended), after the dispatch: inside the request's brackets again
+        // (principal, change watch, undo block, journal), which a reply sent straight from here would skip.
         if (!Run->bEndPlay) {
-          SendStandardSuccessResponse(Self, Socket, RequestId, Message, Data, Warnings);
+          Self->RunLatentReply(RequestId, TEXT("control_actor sample_motion"), [Self, Socket, RequestId, Message, Data, Warnings]() {
+            SendStandardSuccessResponse(Self, Socket, RequestId, Message, Data, Warnings);
+          });
           return false;
         }
         // startPlay: this call's Play ends before the reply, so the next call finds the editor as it was.
@@ -224,7 +228,9 @@ bool UEngineWireSubsystem::HandleControlActorSampleMotion(
         McpEndOwnPlayThen([WeakThis, Socket, RequestId, Message, Data, Warnings](bool bEnded) mutable {
           Data->SetBoolField(TEXT("playEnded"), bEnded);
           if (UEngineWireSubsystem *Bridge = WeakThis.Get()) {
-            SendStandardSuccessResponse(Bridge, Socket, RequestId, Message, Data, Warnings);
+            Bridge->RunLatentReply(RequestId, TEXT("control_actor sample_motion"), [Bridge, Socket, RequestId, Message, Data, Warnings]() {
+              SendStandardSuccessResponse(Bridge, Socket, RequestId, Message, Data, Warnings);
+            });
           }
         });
         return false;
