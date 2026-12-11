@@ -178,6 +178,7 @@ bool StemProbe(const McpMusicScore::FStem& Stem, int32 Frames, McpMetaSoundRende
     OutJob = Job(*Probe, Stem.SampleRate, Frames, TArray<McpMusicCheck::FRequest>());
     OutJob.Label = FString::Printf(TEXT("%s could not be decoded as played"), *Stem.Path);
     OutJob.bDiscard = true;
+    OutJob.Waves.Add(Stem.Wave);
     return true;
 }
 

@@ -4,19 +4,18 @@
 
 #if MCP_HAS_GRAPH_IR_METASOUND
 #include "Containers/Ticker.h"
+#include "Domains/Audio/McpMetaSoundRenderAssets.h"
 #include "Engine/Engine.h"
 #include "HAL/PlatformTime.h"
 #include "MetasoundGenerator.h"
 #include "Misc/CoreDelegates.h"
 #include "Sound/SoundGenerator.h"
-#include "UObject/Package.h"
-#include "UObject/UnrealType.h"
 
 namespace McpMetaSoundRender
 {
 namespace
 {
-constexpr double BuildSeconds = 30.0; // a graph not set by then (or, from its first sound, still silent) fails its batch
+constexpr double BuildSeconds = 30.0; // a wave not in memory or a graph not set by then (or still silent) fails its batch
 constexpr double SliceSeconds = 0.05; // the rendering one tick does at most, so the editor keeps drawing
 
 enum class EStep : uint8
@@ -30,6 +29,7 @@ enum class EStep : uint8
 struct FVoice
 {
     FJob Job;
+    TArray<FWaveAudio> Audio; // of the waves it plays: asked for until in memory, then held there until it ends
     ISoundGeneratorPtr Generator;
     Metasound::FMetasoundGenerator* Graph = nullptr;
     FDelegateHandle SetHandle;
@@ -57,7 +57,8 @@ TArray<TSharedRef<FBatch>>& Running()
     return Batches;
 }
 
-// The one place a generator ends: every begun voice ended and released, once, and the batch off the running list.
+// The one place a generator ends: every begun voice ended and released, once, its waves' audio let go, and the batch
+// off the running list.
 void End(const TSharedRef<FBatch>& Batch)
 {
     Batch->bEnded = true;
@@ -71,6 +72,7 @@ void End(const TSharedRef<FBatch>& Batch)
             Voice.Graph = nullptr;
             Voice.Generator.Reset();
         }
+        Voice.Audio.Reset();
         if (Voice.Job.bDiscard && Voice.Job.Sound)
         {
             Voice.Job.Sound->MarkAsGarbage();
@@ -107,9 +109,13 @@ void Finish(const TSharedRef<FBatch>& Batch, const FString& Error)
     }
 }
 
-FString Unheard(const FJob& Job)
+// Why a voice did not start within the bound: a wave it plays not in memory, or its graph unheard.
+FString Unstarted(const FVoice& Voice)
 {
-    const FString Why = Job.bFromFirstSound ? TEXT("The MetaSound played only silence (its graph did not build, or it makes no sound).") : TEXT("The MetaSound's graph did not build within 30 s.");
+    const FJob& Job = Voice.Job;
+    const FString Why = !Voice.Generator.IsValid() ? WavesMissing(Voice.Audio)
+                        : Job.bFromFirstSound      ? TEXT("The MetaSound played only silence (its graph did not build, or it makes no sound).")
+                                                   : TEXT("The MetaSound's graph did not build within 30 s.");
     return Job.Label.IsEmpty() ? Why : Job.Label + TEXT(": ") + Why;
 }
 
@@ -148,6 +154,14 @@ bool Begin(FVoice& Voice, FString& OutError)
     return true;
 }
 
+// The voice's generator, made on the round of asking that finds the audio of every wave it plays in memory (never a
+// wait); false with OutError when a wave has no audio or the source makes no generator.
+bool Prepare(FVoice& Voice, FString& OutError)
+{
+    const EWavesIn In = AskWaves(Voice.Audio, OutError);
+    return In == EWavesIn::Waiting || (In == EWavesIn::In && Begin(Voice, OutError));
+}
+
 // One generator callback: the requests due set first, then its frames kept from where the render starts.
 EStep Advance(FVoice& Voice, FString& OutError)
 {
@@ -160,7 +174,7 @@ EStep Advance(FVoice& Voice, FString& OutError)
     const int32 Made = Voice.Generator->OnGenerateAudio(Voice.Buffer.GetData(), Voice.Buffer.Num());
     if (Made <= 0 || (!Voice.bStarted && Job.bFromFirstSound && Voice.Generator->IsFinished()))
     {
-        OutError = Voice.bStarted ? FString() : Unheard(Job);
+        OutError = Voice.bStarted ? FString() : Unstarted(Voice);
         return Voice.bStarted ? EStep::Done : EStep::Failed;
     }
     const int32 C = FMath::Max(1, Job.Channels);
@@ -208,7 +222,12 @@ bool Tick(const TSharedRef<FBatch>& Batch)
     for (FVoice& Voice : Batch->Voices)
     {
         FString Error;
-        while (!Voice.bDone)
+        if (!Voice.Generator.IsValid() && !Prepare(Voice, Error))
+        {
+            Finish(Batch, Error);
+            return false;
+        }
+        while (Voice.Generator.IsValid() && !Voice.bDone)
         {
             const EStep Step = Advance(Voice, Error);
             if (Step == EStep::Failed)
@@ -224,7 +243,7 @@ bool Tick(const TSharedRef<FBatch>& Batch)
         }
         if (!Voice.bDone && !Voice.bStarted && FPlatformTime::Seconds() > Batch->Deadline)
         {
-            Finish(Batch, Unheard(Voice.Job));
+            Finish(Batch, Unstarted(Voice));
             return false;
         }
         bAll = bAll && Voice.bDone;
@@ -250,7 +269,8 @@ bool Start(TArray<FJob>&& Jobs, FDone Done, FString& OutError)
     for (int32 I = 0; I < Jobs.Num(); ++I)
     {
         Batch->Voices[I].Job = MoveTemp(Jobs[I]);
-        if (!Begin(Batch->Voices[I], OutError))
+        Batch->Voices[I].Audio = WaveAudio(Batch->Voices[I].Job.Waves);
+        if (!Prepare(Batch->Voices[I], OutError))
         {
             End(Batch);
             return false;
@@ -261,25 +281,6 @@ bool Start(TArray<FJob>&& Jobs, FDone Done, FString& OutError)
     Running().Add(Batch);
     Batch->Ticker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Batch](float) { return Tick(Batch); }), 0.0f);
     return true;
-}
-
-UMetaSoundSource* MakeProbe(const TCHAR* BaseName, const UMetaSoundSource* Like)
-{
-    UPackage* Transient = GetTransientPackage();
-    UMetaSoundSource* Probe = NewObject<UMetaSoundSource>(Transient, MakeUniqueObjectName(Transient, UMetaSoundSource::StaticClass(), FName(BaseName)), RF_Transient);
-    // Like's operator settings, by name: an engine whose source lacks one has no such setting to copy.
-    static const TCHAR* const Settings[] = {TEXT("QualitySetting"), TEXT("QualitySettingGuid"), TEXT("BlockRateOverride"), TEXT("SampleRateOverride")};
-    for (const TCHAR* Setting : Settings)
-    {
-        if (const FProperty* Property = Like ? UMetaSoundSource::StaticClass()->FindPropertyByName(FName(Setting)) : nullptr)
-        {
-            Property->CopyCompleteValue_InContainer(Probe, Like);
-        }
-    }
-    TScriptInterface<IMetaSoundDocumentInterface> Document(Probe);
-    FMetaSoundFrontendDocumentBuilder Initial(Document);
-    Initial.InitDocument();
-    return Probe;
 }
 } // namespace McpMetaSoundRender
 #endif

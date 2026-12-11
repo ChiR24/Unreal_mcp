@@ -123,16 +123,6 @@ bool ReadPlayers(UMetaSoundSource& Sound, const McpMusicScore::FScore& Score, Mc
 bool BeginProve(UMetaSoundSource& Sound, FProving& Proving, TArray<McpMetaSoundRender::FJob>& OutJobs, FString& OutError)
 {
     McpMusicScore::FScore& Score = Proving.Score;
-    // Each stem's playable data built now, in the runtime format: a just-imported wave builds it on a task, and a
-    // build that finishes while a render plays republishes the wave and reseeks its player mid-render.
-    for (const McpMusicScore::FStem& Stem : Score.Stems)
-    {
-        if (Stem.Wave && !Stem.Wave->GetCompressedData(Stem.Wave->GetRuntimeFormat()))
-        {
-            OutError = FString::Printf(TEXT("%s has no %s data to play."), *Stem.Path, *Stem.Wave->GetRuntimeFormat().ToString());
-            return false;
-        }
-    }
     McpMusicCheck::FWritten Written;
     if (!ReadPlayers(Sound, Score, Written, OutError))
     {
@@ -140,7 +130,13 @@ bool BeginProve(UMetaSoundSource& Sound, FProving& Proving, TArray<McpMetaSoundR
     }
     Proving.Block = McpMusicGraph::BlockFrames(Sound, Score.SampleRate);
     Proving.Requests = McpMusicCheck::Schedule(Score, Proving.Block, Proving.Frames);
-    OutJobs.Add(McpMusicGraph::Job(Sound, Score.SampleRate, Proving.Frames, Proving.Requests));
+    // The score plays every stem: a just-imported one is still built on a task and loaded, and the render starts once
+    // each one's audio is in memory (McpMetaSoundRender), so no Wave Player starts late or is reseeked by a build.
+    McpMetaSoundRender::FJob& Scored = OutJobs.Add_GetRef(McpMusicGraph::Job(Sound, Score.SampleRate, Proving.Frames, Proving.Requests));
+    for (const McpMusicScore::FStem& Stem : Score.Stems)
+    {
+        Scored.Waves.Add(Stem.Wave);
+    }
     // The audit explains the output by the stems as their Wave Players play them, not by the imported PCM: each stem
     // alone through a probe, rendered beside the score.
     for (const McpMusicScore::FStem& Stem : Score.Stems)

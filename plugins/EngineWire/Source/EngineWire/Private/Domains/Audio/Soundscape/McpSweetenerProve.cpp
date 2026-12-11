@@ -193,11 +193,18 @@ bool BeginProve(UMetaSoundSource& Sound, McpSweeteners::FSpec& Spec, const McpSw
         Seeds.Add(Written.SeedDefault >= 0 ? Written.SeedDefault : McpSweeteners::Seeds(1, 1)[0]);
     }
     Proving.Frames = FMath::Clamp(FMath::RoundToInt(AuditSeconds * SR), Out.Block, FMath::RoundToInt(600.0 * SR));
+    // The one-shots the graph read back plays: a seed's render starts once their audio is in memory (McpMetaSoundRender),
+    // so a one-shot just imported does not start late on its first tick.
+    TArray<USoundWave*> Played;
+    for (const FString& Path : Written.Waves)
+    {
+        Played.Add(Path.IsEmpty() ? nullptr : FindObject<USoundWave>(nullptr, *Path));
+    }
     for (int32 I = 0; I < Seeds.Num() && I < 4; ++I)
     {
         TArray<FAudioParameter> Parameters;
         Parameters.Add(FAudioParameter(McpSweeteners::SeedInput, Seeds[I]));
-        OutJobs.Add(McpMusicGraph::Job(Sound, SR, Proving.Frames, TArray<McpMusicCheck::FRequest>(), Parameters));
+        OutJobs.Add_GetRef(McpMusicGraph::Job(Sound, SR, Proving.Frames, TArray<McpMusicCheck::FRequest>(), Parameters)).Waves = Played;
     }
     return true;
 }
