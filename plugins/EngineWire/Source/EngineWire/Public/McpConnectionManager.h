@@ -40,7 +40,8 @@ public:
 	void Stop();
 
     bool SendRawMessageToLogSubscribers(const FString& Message);
-    void SendAutomationResponse(TSharedPtr<FMcpBridgeWebSocket> TargetSocket, const FString& RequestId, bool bSuccess, const FString& Message, const TSharedPtr<FJsonObject>& Result, const FString& ErrorCode);
+    /** Sends a reply on the socket it is for, or else the one its request came on: false when neither took it. */
+    bool SendAutomationResponse(TSharedPtr<FMcpBridgeWebSocket> TargetSocket, const FString& RequestId, bool bSuccess, const FString& Message, const TSharedPtr<FJsonObject>& Result, const FString& ErrorCode);
 
     /**
      * Send a progress update message to extend request timeout during long operations.
