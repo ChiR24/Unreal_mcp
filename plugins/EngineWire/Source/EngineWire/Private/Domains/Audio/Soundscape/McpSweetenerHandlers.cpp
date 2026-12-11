@@ -3,8 +3,8 @@
 // compile_sweeteners, audit_sweeteners and play_sweeteners: a soundscape's one-shots as a seeded Bernoulli process on
 // a clock (McpSweeteners), written as a looping MetaSound and placed as Ambient Sounds that each set their own Seed
 // (at given spots, or on a bed layer's emitters), proven by renders at each emitter's seed against the engine's own
-// coin and picker replayed and by the replays' statistics (from the core ticker, McpSweetenerLatent), and played on a
-// Quartz clock from its next beat.
+// coin and picker replayed and by the replays' statistics (from the core ticker, McpSweetenerLatent; a compile's on a
+// probe, before its asset is written and its emitters placed), and played on a Quartz clock from its next beat.
 
 #include "Domains/Audio/McpAudioPrivate.h"
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
@@ -14,7 +14,6 @@
 
 #include "Components/AudioComponent.h"
 #include "EngineUtils.h"
-#include "Foundation/McpScopedEditorTransaction.h"
 #include "Sound/AmbientSound.h"
 
 namespace McpAudioHandlers
@@ -58,51 +57,6 @@ bool Spots(UWorld* World, const TSharedPtr<FJsonObject>& Payload, TArray<FVector
     return true;
 }
 
-// The emitters at At, each added to Replacement as it is placed; false with OutError when one cannot be spawned.
-bool Place(UWorld* World, UMetaSoundSource* Sound, const TSharedPtr<FJsonObject>& Payload, const FString& Prefix, const TArray<FVector>& At,
-           McpAcousticPlace::FReplacement& Replacement, TArray<TSharedPtr<FJsonValue>>& OutPlaced, FString& OutError)
-{
-    double Base = 1.0, Radius = 400.0, Falloff = 3000.0, Volume = 1.0;
-    Payload->TryGetNumberField(TEXT("seed"), Base);
-    Payload->TryGetNumberField(TEXT("radius"), Radius);
-    Payload->TryGetNumberField(TEXT("falloff"), Falloff);
-    Payload->TryGetNumberField(TEXT("volume"), Volume);
-    const TArray<int32> Seeds = McpSweeteners::Seeds(int32(Base), At.Num());
-    for (int32 I = 0; I < At.Num(); ++I)
-    {
-        FActorSpawnParameters Spawn;
-        Spawn.ObjectFlags = RF_Transactional;
-        AAmbientSound* Actor = World->SpawnActor<AAmbientSound>(AAmbientSound::StaticClass(), At[I], FRotator::ZeroRotator, Spawn);
-        UAudioComponent* Component = Actor ? Actor->GetAudioComponent() : nullptr;
-        if (!Component)
-        {
-            OutError = TEXT("A sweetener emitter could not be spawned; the earlier emitters were kept.");
-            return false;
-        }
-        Replacement.Add(Actor);
-        Actor->SetActorLabel(FString::Printf(TEXT("%s_%02d"), *Prefix, I + 1));
-        Actor->Tags.Add(McpSweetenerSteps::SceneTag(Prefix));
-        Component->SetSound(Sound);
-        Component->bOverrideAttenuation = true;
-        Component->AttenuationOverrides.bAttenuate = true;
-        Component->AttenuationOverrides.bSpatialize = true;
-        Component->AttenuationOverrides.AttenuationShape = EAttenuationShape::Sphere;
-        Component->AttenuationOverrides.AttenuationShapeExtents = FVector(FMath::Max(0.0, Radius), 0.0, 0.0);
-        Component->AttenuationOverrides.FalloffDistance = float(FMath::Max(1.0, Falloff));
-        Component->VolumeMultiplier = float(FMath::Clamp(Volume, 0.0, 4.0));
-        Component->DefaultParameters.Add(FAudioParameter(McpSweeteners::SeedInput, Seeds[I]));
-        Component->bAutoActivate = true;
-        TSharedPtr<FJsonObject> J = MakeShared<FJsonObject>();
-        J->SetStringField(TEXT("actor"), Actor->GetActorLabel());
-        J->SetNumberField(TEXT("seed"), Seeds[I]);
-        J->SetNumberField(TEXT("x"), FMath::RoundToDouble(At[I].X));
-        J->SetNumberField(TEXT("y"), FMath::RoundToDouble(At[I].Y));
-        J->SetNumberField(TEXT("z"), FMath::RoundToDouble(At[I].Z));
-        OutPlaced.Add(MakeShared<FJsonValueObject>(J));
-    }
-    return true;
-}
-
 #endif
 } // namespace
 
@@ -132,59 +86,56 @@ bool HandleSweetenerActions(UEngineWireSubsystem* Self, const FString& RequestId
     const FString Name = FPackageName::GetShortName(AssetPath);
     UMetaSoundSource* Sound = AssetPath.IsEmpty() ? nullptr : LoadObject<UMetaSoundSource>(nullptr, *(AssetPath + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
     TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
+    double Seconds = 30.0, Hours = 1.0;
+    Payload->TryGetNumberField(TEXT("auditSeconds"), Seconds);
+    Payload->TryGetNumberField(TEXT("statsHours"), Hours);
+    Seconds = FMath::Clamp(Seconds, 1.0, 600.0);
+    Hours = FMath::Clamp(Hours, 0.01, 24.0);
     if (bCompile)
     {
-        TArray<FVector> At;
-        if (!Spots(World, Payload, At, Error))
+        McpSweetenerSteps::FPlan Plan;
+        if (!Spots(World, Payload, Plan.At, Error))
         {
             Self->SendAutomationError(Socket, RequestId, Error, TEXT("INVALID_ARGUMENT"));
             return true;
         }
-        // The emitters a rerun replaces must be the caller's to remove; they go once the new ones stand.
+        // Refused before anything renders: the emitters a rerun replaces must be the caller's to remove, and the asset
+        // the caller's to write (engine content, the caller's paths, another kind of asset there).
         TArray<AActor*> Old;
         if (!McpAcousticPlace::OwnTagged(World, AAmbientSound::StaticClass(), McpSweetenerSteps::SceneTag(Prefix), Old, Error))
         {
             Self->SendAutomationError(Socket, RequestId, Error, TEXT("PATH_NOT_PERMITTED"));
             return true;
         }
-        FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Sweeteners")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
-        const bool bExisted = Sound != nullptr;
-        Sound = McpAcousticPlace::FindOrCreate<UMetaSoundSource>(FPackageName::GetLongPackagePath(AssetPath), Name, Error, Code);
-        if (!Sound)
+        if (!McpAcousticPlace::CheckOutput<UMetaSoundSource>(FPackageName::GetLongPackagePath(AssetPath), Name, Error, Code))
         {
             Self->SendAutomationError(Socket, RequestId, Error, Code.IsEmpty() ? FString(TEXT("CREATE_FAILED")) : Code);
             return true;
         }
-        if (!bExisted)
-        {
-            TScriptInterface<IMetaSoundDocumentInterface> Document(Sound);
-            FMetaSoundFrontendDocumentBuilder Builder(Document);
-            Builder.InitDocument();
-            FAssetRegistryModule::AssetCreated(Sound);
-        }
         double Base = 1.0;
         Payload->TryGetNumberField(TEXT("seed"), Base);
-        if (!McpSweeteners::Write(*Sound, Spec, McpSweeteners::Seeds(int32(Base), 1)[0], Error))
+        Payload->TryGetNumberField(TEXT("radius"), Plan.Radius);
+        Payload->TryGetNumberField(TEXT("falloff"), Plan.Falloff);
+        Payload->TryGetNumberField(TEXT("volume"), Plan.Volume);
+        Plan.World = World;
+        Plan.AssetPath = AssetPath;
+        Plan.Prefix = Prefix;
+        Plan.Seeds = McpSweeteners::Seeds(int32(Base), Plan.At.Num());
+        Plan.SeedDefault = McpSweeteners::Seeds(int32(Base), 1)[0];
+        Plan.Untouched = Sound ? FString::Printf(TEXT(" %s and the level's emitters were left as they were."), *Sound->GetPathName()) : FString(TEXT(" Nothing was created or placed."));
+        // The graph is proven on a probe with the asset's rates, at the seeds the emitters will set; the asset is written
+        // and the emitters placed once it has rendered (McpSweetenerLatent.cpp): the game thread is not held.
+        UMetaSoundSource* Probe = McpMetaSoundRender::MakeProbe(TEXT("SweetenerProbe"), Sound);
+        Plan.Rates = McpMetaSoundRender::RatesOf(*Probe, Spec.Sounds[0].SampleRate);
+        McpSweeteners::FWritten Written;
+        if (!McpSweeteners::Write(*Probe, Spec, Plan.SeedDefault, Error) || !McpSweeteners::ReadBack(*Probe, Written, Error))
         {
-            const FString Undone = McpAcousticPlace::TakeBack(Transaction, *Sound, !bExisted);
-            Self->SendAutomationError(Socket, RequestId, Error + Undone, TEXT("WRITE_FAILED"));
+            Probe->MarkAsGarbage();
+            Self->SendAutomationError(Socket, RequestId, Error + Plan.Untouched, TEXT("WRITE_FAILED"));
             return true;
         }
-        if (!McpAcousticPlace::SaveAll({Sound}, Error))
-        {
-            Self->SendAutomationError(Socket, RequestId, Error + TEXT(" The level's emitters were not changed."), TEXT("SAVE_FAILED"));
-            return true;
-        }
-        McpAcousticPlace::FReplacement Replacement(World, Old);
-        TArray<TSharedPtr<FJsonValue>> Placed;
-        if (!Place(World, Sound, Payload, Prefix, At, Replacement, Placed, Error))
-        {
-            Self->SendAutomationError(Socket, RequestId, Error, TEXT("SPAWN_FAILED"));
-            return true;
-        }
-        Resp->SetNumberField(TEXT("removed"), Replacement.Commit());
-        Resp->SetArrayField(TEXT("emitters"), Placed);
-        Transaction.DescribeInto(Resp);
+        McpSweetenerSteps::CompileLater(Self, RequestId, Socket, TEXT("manage_audio ") + Lower, *Probe, MoveTemp(Spec), Written, MoveTemp(Plan), Seconds, Hours, Resp);
+        return true;
     }
     McpSweeteners::FWritten Written;
     if (!Sound || !McpSweeteners::ReadBack(*Sound, Written, Error))
@@ -211,12 +162,8 @@ bool HandleSweetenerActions(UEngineWireSubsystem* Self, const FString& RequestId
         }
         McpHandlerUtils::MarkNoAssetsChanged(Resp);
     }
-    double Seconds = 30.0, Hours = 1.0;
-    Payload->TryGetNumberField(TEXT("auditSeconds"), Seconds);
-    Payload->TryGetNumberField(TEXT("statsHours"), Hours);
     // Proved from the core ticker and answered once the renders are in (McpSweetenerLatent.cpp): the game thread is not held.
-    McpSweetenerSteps::ProveLater(Self, RequestId, Socket, TEXT("manage_audio ") + Lower, bCompile, *Sound, MoveTemp(Spec), Written, McpSweetenerSteps::Emitters(World, Prefix),
-                                  FMath::Clamp(Seconds, 1.0, 600.0), FMath::Clamp(Hours, 0.01, 24.0), Resp);
+    McpSweetenerSteps::AuditLater(Self, RequestId, Socket, TEXT("manage_audio ") + Lower, *Sound, MoveTemp(Spec), Written, McpSweetenerSteps::Emitters(World, Prefix), Seconds, Hours, Resp);
     return true;
 #else
     Self->SendAutomationError(Socket, RequestId, TEXT("Sweeteners are written and played with the MetaSound document builder of UE 5.5 or later."), TEXT("NOT_SUPPORTED_IN_VERSION"));

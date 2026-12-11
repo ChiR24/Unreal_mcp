@@ -101,7 +101,15 @@ const testCases = [
   { scenario: 'ERROR: a rate the tick cannot carry', toolName: 'manage_audio', arguments: { action: 'compile_sweeteners', ...SPEC, ratePerMinute: 600, locations: LOCATIONS }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: nowhere to place them', toolName: 'manage_audio', arguments: { action: 'compile_sweeteners', ...SPEC, soundscape: { prefix: `None_${ts}`, layer: 'Wind' } }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: no such MetaSound to audit', toolName: 'manage_audio', arguments: { action: 'audit_sweeteners', assetPath: `${FOLDER}/MS_Missing` }, expected: 'error|ASSET_NOT_FOUND' },
-  ...[1, 2, 3].map((i) => ({ scenario: `DELETE: emitter ${i}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: `${PREFIX}_0${i}` }, expected: 'success' })),
+  { scenario: 'WRITE: a recompile on two spots replaces the three emitters, proven before it writes', toolName: 'manage_audio', arguments: { action: 'compile_sweeteners', ...SPEC, locations: LOCATIONS.slice(0, 2), seed: 7, auditSeconds: 10 }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: 'structuredContent.result.emitters', length: 2, label: 'two emitters placed' },
+    { path: 'structuredContent.result.removed', equals: 3, label: 'the three before them removed' },
+    { path: 'structuredContent.result.proof.emitters.0.detail', includes: '2 Ambient Sounds', label: 'and only the two new ones play the graph' },
+    { path: 'structuredContent.result.proof.emitters.1.pass', equals: true, label: 'the placed seeds are the ones the proof rendered' },
+    { path: 'structuredContent.result.proof.pass', equals: true, label: 'proof pass' },
+  ] },
+  { scenario: 'ERROR: the third emitter went with the recompile', toolName: 'control_actor', arguments: { action: 'get_transform', actorName: `${PREFIX}_03` }, expected: 'error|ACTOR_NOT_FOUND' },
+  ...[1, 2].map((i) => ({ scenario: `DELETE: emitter ${i}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: `${PREFIX}_0${i}` }, expected: 'success' })),
   { scenario: 'Cleanup: the one-shots and the MetaSound', toolName: 'manage_asset', arguments: { action: 'delete', path: FOLDER, force: true }, expected: 'success|not found' },
 ];
 

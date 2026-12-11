@@ -49,25 +49,62 @@ struct FProving
 {
     FProof Proof;
     TArray<int32> Probed; // the one-shots the first renders decode as played, by index in the spec's sounds
-    TArray<int32> Seeds;  // the emitters' distinct seeds; the first four are rendered after the probes
+    TArray<int32> Seeds;  // the seeds proven, the emitters' own; the first four are rendered after the probes
     int32 Frames = 0;
 };
 
-/** The graph read back against the spec and the emitters' seeds, checked now; OutJobs are the proof's renders
- *  (McpMetaSoundRender): each one-shot not yet decoded through a probe of its Wave Player, then Sound at each emitter's
- *  seed (at most four). False with OutError, and OutCode PATH_NOT_PERMITTED (left as it was otherwise), when a one-shot
- *  the graph plays is outside a path-restricted caller's paths: nothing is rendered then. */
-bool BeginProve(UMetaSoundSource& Sound, McpSweeteners::FSpec& Spec, const McpSweeteners::FWritten& Written, const TArray<FEmitter>& Placed, double AuditSeconds, FProving& Proving,
+/** The emitters' rules into Proof.Emitters: each of Placed plays Sound and sets a Seed, and the seeds are distinct (and,
+ *  given Proved, the very seeds the proof rendered and replayed). The distinct seeds, in the order they are found. */
+TArray<int32> CheckEmitters(const UMetaSoundSource& Sound, const TArray<FEmitter>& Placed, FProof& Proof, const TArray<int32>* Proved = nullptr);
+
+/** The graph read back against the spec, checked now; OutJobs are the proof's renders (McpMetaSoundRender): each
+ *  one-shot not yet decoded through a probe of its Wave Player, then Sound at each of Seeds (at most four; the graph's
+ *  own Seed when none is given). False with OutError, and OutCode PATH_NOT_PERMITTED (left as it was otherwise), when a
+ *  one-shot the graph plays is outside a path-restricted caller's paths: nothing is rendered then. */
+bool BeginProve(UMetaSoundSource& Sound, McpSweeteners::FSpec& Spec, const McpSweeteners::FWritten& Written, const TArray<int32>& Seeds, double AuditSeconds, FProving& Proving,
                 TArray<McpMetaSoundRender::FJob>& OutJobs, FString& OutError, FString& OutCode);
 
 /** Once the renders are in: the one-shots taken as played, each seed's render against its replay, and the hour-long
  *  replays' statistics. Reads only what it is given (no object, no world), so it runs off the game thread. */
 void EndProve(McpSweeteners::FSpec& Spec, const McpSweeteners::FWritten& Written, double Hours, FProving& Proving, TArray<McpMetaSoundRender::FRendered>&& Rendered);
 
-/** compile_sweeteners (bCompile, its asset saved and emitters placed) or audit_sweeteners: the proof rendered from the
- *  core ticker and the call answered once it is in, in its brackets, with Resp. */
-void ProveLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& Action, bool bCompile, UMetaSoundSource& Sound,
-                McpSweeteners::FSpec&& Spec, const McpSweeteners::FWritten& Written, const TArray<FEmitter>& Placed, double AuditSeconds, double Hours, const TSharedPtr<FJsonObject>& Resp);
+/** The rules Proof missed, counted into Proof.Failed. */
+void Tally(FProof& Proof);
+
+/** What a compile writes and places once its proof has rendered on a probe. */
+struct FPlan
+{
+    TWeakObjectPtr<UWorld> World;     // the level the emitters go to: another one open by then refuses the step
+    FString AssetPath;                // the MetaSound's package path
+    FString Prefix;
+    TArray<FVector> At;               // where the emitters stand
+    TArray<int32> Seeds;              // the Seed each sets, in the order of At (the seeds proven)
+    int32 SeedDefault = 0;            // the graph's own Seed
+    double Radius = 400.0, Falloff = 3000.0, Volume = 1.0;
+    McpMetaSoundRender::FRates Rates; // what the probe rendered at: the asset must render at them too
+    FString Untouched;                // what a refusal before the write says of the asset and the level
+};
+
+/** The compile's last step, in its request's brackets once the proof is in: the spec's graph written into the asset
+ *  (refused when the asset no longer renders at the probe's rates), read back and checked into Proof.Graph; the new
+ *  emitters placed, the asset saved, and only then the emitters an earlier compile placed removed; the emitters checked
+ *  into Proof.Emitters. Resp gets emitters, removed and the step's undo. Null with OutError and OutCode when it stops:
+ *  the new emitters are destroyed and the write taken back first (a created asset deleted), and OutError says what that
+ *  left, so a refused compile leaves the asset, its file and the level's emitters as they were. */
+UMetaSoundSource* WriteAndPlace(UWorld& World, const FPlan& Plan, const McpSweeteners::FSpec& Spec, FProof& Proof, const TSharedPtr<FJsonObject>& Resp, FString& OutError,
+                                FString& OutCode);
+
+/** audit_sweeteners: Sound and the emitters Placed proven from the core ticker; the call answers once the proof is in, in
+ *  its brackets, with Resp. */
+void AuditLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& Action, UMetaSoundSource& Sound, McpSweeteners::FSpec&& Spec,
+                const McpSweeteners::FWritten& Written, const TArray<FEmitter>& Placed, double AuditSeconds, double Hours, const TSharedPtr<FJsonObject>& Resp);
+
+/** compile_sweeteners: the spec's graph, written into Probe (a probe made with the asset's rates, read back as Written),
+ *  proven at Plan's seeds from the core ticker; once the proof is in, the compile's last step (WriteAndPlace) and the
+ *  answer, in its brackets. Nothing is written or placed before the proof has rendered: one that cannot render leaves
+ *  the asset and the level as they were. Probe is let go once its renders end. */
+void CompileLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& Action, UMetaSoundSource& Probe, McpSweeteners::FSpec&& Spec,
+                  const McpSweeteners::FWritten& Written, FPlan&& Plan, double AuditSeconds, double Hours, const TSharedPtr<FJsonObject>& Resp);
 #endif
 
 TSharedPtr<FJsonObject> ProofJson(const FProof& Proof);
