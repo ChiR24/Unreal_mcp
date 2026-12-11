@@ -4,9 +4,16 @@
 #include "Domains/Toon/McpToonLookTruth.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
+#include "Engine/Scene.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialInstanceConstant.h"
 #include "Misc/AutomationTest.h"
+#include "UObject/Package.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpToonLookTest, "EngineWire.Toon.Quantize", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpToonRequestTest, "EngineWire.Toon.Request", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 // Lloyd-Max against known answers: a uniform density's optimal quantiser is uniform (levels at the cell midpoints, error
 // width^2 / 12 per cell); three separated clusters are found exactly; the mean is kept. Otsu splits a bimodal set
@@ -66,6 +73,52 @@ bool FMcpToonLookTest::RunTest(const FString &) {
   Everywhere.Init(true, 64);
   TestEqual(TEXT("a log-average over no pixel is no measurement"), LogAverage(Grey, Everywhere), 0.0);
   TestTrue(TEXT("a log-average over pixels is one"), LogAverage(Grey, Ink) > 0.0);
+  return true;
+}
+// The request's ranges, refused rather than drawn with (a threshold given below 0 would read as Otsu's or the fold's own),
+// and one look on a volume: compiling a look under a new name takes the earlier one off, other blendables stay.
+bool FMcpToonRequestTest::RunTest(const FString &) {
+  using namespace McpToonLook;
+  const auto With = [](const TCHAR *Field, double Value) {
+    const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+    Payload->SetNumberField(Field, Value);
+    return Payload;
+  };
+  FSpec Spec;
+  FString Why;
+  TestTrue(TEXT("no thresholds: Otsu's and the fold's"), ReadSpec(MakeShared<FJsonObject>(), Spec, Why) && Spec.DepthThreshold < 0 && Spec.NormalThreshold < 0);
+  TestTrue(TEXT("normalThreshold 0.3 reads"), ReadSpec(With(TEXT("normalThreshold"), 0.3), Spec, Why) && Spec.NormalThreshold == 0.3);
+  TestFalse(TEXT("depthThreshold -1 is refused"), ReadSpec(With(TEXT("depthThreshold"), -1), Spec, Why));
+  TestFalse(TEXT("normalThreshold 2.5 is refused"), ReadSpec(With(TEXT("normalThreshold"), 2.5), Spec, Why));
+  FAuditLimits Limits;
+  TestTrue(TEXT("audit limits default"), ReadAuditLimits(MakeShared<FJsonObject>(), Limits, Why) && Limits.MinRecall == 0.9);
+  for (const TCHAR *Field : {TEXT("minBandShare"), TEXT("flatness"), TEXT("minRecall"), TEXT("minPrecision")}) {
+    FAuditLimits Bad;
+    TestFalse(FString::Printf(TEXT("%s 1.5 is refused"), Field), ReadAuditLimits(With(Field, 1.5), Bad, Why));
+  }
+  // The look's material by its name, in a scratch package of its own; an instance of another material stays on.
+  UPackage *Scratch = CreatePackage(*MakeUniqueObjectName(nullptr, UPackage::StaticClass(), FName(TEXT("/Temp/McpToonRequestTest"))).ToString());
+  Scratch->SetFlags(RF_Transient);
+  UMaterial *Look = NewObject<UMaterial>(Scratch, TEXT("M_ToonLook"), RF_Transient);
+  UMaterial *Other = NewObject<UMaterial>(Scratch, TEXT("M_Other"), RF_Transient);
+  const auto InstanceOf = [Scratch](UMaterial *Parent) {
+    UMaterialInstanceConstant *Mi = NewObject<UMaterialInstanceConstant>(Scratch, NAME_None, RF_Transient);
+    Mi->Parent = Parent;
+    return Mi;
+  };
+  UMaterialInstanceConstant *Earlier = InstanceOf(Look), *Kept = InstanceOf(Look), *Grade = InstanceOf(Other);
+  FWeightedBlendables Blendables;
+  Blendables.Array = {FWeightedBlendable(1.f, Earlier), FWeightedBlendable(0.5f, Grade)};
+  KeepOnlyLook(Blendables, Kept);
+  TestTrue(TEXT("the earlier look is taken off, the new one on at weight 1"), Blendables.Array.Num() == 2 && Blendables.Array[1].Object == Kept && Blendables.Array[1].Weight == 1.f);
+  TestTrue(TEXT("another material's blendable stays"), Blendables.Array[0].Object == Grade && Blendables.Array[0].Weight == 0.5f);
+  Blendables.Array[1].Weight = 0.f;
+  KeepOnlyLook(Blendables, Kept);
+  TestTrue(TEXT("the same look again: one entry, weight 1"), Blendables.Array.Num() == 2 && Blendables.Array[1].Weight == 1.f);
+  for (UObject *Object : TArray<UObject *>{Earlier, Kept, Grade, Look, Other}) {
+    Object->MarkAsGarbage();
+  }
+  Scratch->MarkAsGarbage();
   return true;
 }
 #endif

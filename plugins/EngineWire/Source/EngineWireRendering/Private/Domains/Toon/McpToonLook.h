@@ -31,6 +31,7 @@ class UWorld;
 class APostProcessVolume;
 class UMaterialInstanceConstant;
 class UMaterial;
+struct FWeightedBlendables;
 
 namespace McpToonLook {
 constexpr int32 MaxBands = 6;
@@ -76,6 +77,8 @@ bool ResolveView(const FSpec &Spec, FView &Out, FString &OutWhy);
 // colour after depth of field, before the tone mapper) and its probe (replacing the tone mapper, writing what the look's
 // shader reads, so the solve and the audit see the frame as the shader does). Their shaders compile once; a look is an
 // instance of the first with its numbers as parameters.
+// Every package compile_toon_look of Name may change: the two shared materials and the look's instance.
+TArray<FString> LookPackages(const FString &Name);
 UMaterial *LookMaterial(FString &OutWhy);
 UMaterial *ProbeMaterial(FString &OutWhy);
 // The look's (bProbe: the probe's) material as installed, never made or rebuilt: null, with why, when it is missing or
@@ -98,6 +101,8 @@ inline const TCHAR *const VolumeTag = TEXT("MCP_ToonLook");
 APostProcessVolume *FindVolume(UWorld &World, bool bCreate, bool &bOutMade);
 UMaterialInstanceConstant *InstanceOn(const APostProcessVolume &Volume);
 void SetLookWeight(APostProcessVolume &Volume, UMaterialInstanceConstant *Instance, float Weight);
+// Instance drawn at weight 1 on the blendables as the volume's one look: any other look's instance is taken off them.
+void KeepOnlyLook(FWeightedBlendables &Blendables, UMaterialInstanceConstant *Instance);
 
 // One probe frame: s (stops), the band each pixel falls in, and the two edge terms, per pixel; Surface false on sky.
 struct FProbe {
@@ -118,6 +123,14 @@ double EdgeThreshold(const FProbe &Probe, const TArray<float> &Term);
 TArray<FLinearColor> BandTints(const FProbe &Probe, const FQuantizer &Bands);
 // The instance a look is kept as, /Game/EngineWire/Toon/MI_Toon_<Name>, made when missing.
 UMaterialInstanceConstant *KeptInstance(const FString &Name, UMaterial &Parent, FString &OutWhy);
+// What of the level a compile changes (the volume's level, or the level a volume would be made in) and of LookPackages a
+// path-restricted caller may not change, by actor label or package name; empty when it may change them all.
+TArray<FString> OutsideCaller(UWorld &World, const APostProcessVolume *Volume, const FString &Name);
+// audit_toon_look's thresholds, each in its range: false with OutWhy otherwise.
+struct FAuditLimits {
+  double MinShare = 0.01, MaxFollow = 0.3, MinRecall = 0.9, MinPrecision = 0.8;
+};
+bool ReadAuditLimits(const TSharedPtr<FJsonObject> &Payload, FAuditLimits &Out, FString &OutWhy);
 // The cameras the probe and the audit draw through (McpLookCamera.h): no temporal anti-aliasing, so frames drawn moments
 // apart agree pixel by pixel along the contours judged; bExact also without lens effects, for frames read as exact colours.
 TUniquePtr<McpLook::FFrameCamera> Camera(UWorld &World, const FView &View, bool bExact);

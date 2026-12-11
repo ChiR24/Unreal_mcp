@@ -72,12 +72,22 @@ bool McpToonHandlers::HandleToonLook(UEngineWireSubsystem &Bridge, const FString
   if (!FApp::CanEverRender()) {
     return Fail(TEXT("This editor does not render (-nullrhi): a toon look is solved from the frame the view draws. Run with rendering."), TEXT("NO_RENDERER"));
   }
+  bool bMade = false;
+  APostProcessVolume *Found = FindVolume(*World, false, bMade);
+  // The request names no level or asset, so the gate saw none: a path-restricted caller changes the look's volume (or
+  // makes one in the open level), the shared materials and the look's instance only inside its paths.
+  const TArray<FString> Outside = OutsideCaller(*World, Found, Spec.Name);
+  if (!Outside.IsEmpty()) {
+    TSharedPtr<FJsonObject> Refused = McpHandlerUtils::CreateResultObject();
+    Refused->SetArrayField(TEXT("outside"), McpHandlerUtils::ToJsonStringArray(Outside));
+    Bridge.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("Compiling toon look %s would change %d level(s), actor(s) or asset(s) outside "
+                                  "your allowed paths (outside[] names them). Nothing was changed."), *Spec.Name, Outside.Num()), Refused, TEXT("PATH_NOT_PERMITTED"));
+    return true;
+  }
   UMaterial *Look = LookMaterial(Why);
   if (!Look || !ProbeMaterial(Why)) {
     return Fail(Why, TEXT("MATERIAL_FAILED"));
   }
-  bool bMade = false;
-  APostProcessVolume *Found = FindVolume(*World, false, bMade);
   TArray<UObject *> Touched = {World->PersistentLevel};
   if (Found) {
     Touched.Add(Found);
@@ -86,10 +96,14 @@ bool McpToonHandlers::HandleToonLook(UEngineWireSubsystem &Bridge, const FString
   if (!Transaction.IsRecordingUndo()) {
     return Fail(Transaction.GetRefusalDetail(), Transaction.GetRefusalCode());
   }
+  // Every refusal from here takes the step back: a volume made, the tag, the probe's and the look's changes to it.
+  const auto Refuse = [&](const FString &RefusedWhy, const TCHAR *RefusedCode) {
+    Transaction.TakeBack();
+    return Fail(RefusedWhy, RefusedCode);
+  };
   APostProcessVolume *Volume = FindVolume(*World, true, bMade);
-  UMaterialInstanceConstant *Mi = Volume ? KeptInstance(Spec.Name, *Look, Why) : nullptr;
-  if (!Mi) {
-    return Fail(Why.IsEmpty() ? FString(TEXT("the look's volume or instance could not be made")) : Why, TEXT("SPAWN_FAILED"));
+  if (!Volume) {
+    return Refuse(TEXT("the look's volume could not be made"), TEXT("SPAWN_FAILED"));
   }
   Volume->Modify();
   Volume->Tags.AddUnique(VolumeTag);
@@ -102,7 +116,7 @@ bool McpToonHandlers::HandleToonLook(UEngineWireSubsystem &Bridge, const FString
   P.DepthThreshold = P.NormalThreshold = 1e10;
   FProbe Probe;
   if (!McpToonLook::Probe(*World, *Volume, View, P, false, Probe, Why)) {
-    return Fail(Why, TEXT("CAPTURE_FAILED"));
+    return Refuse(Why, TEXT("CAPTURE_FAILED"));
   }
   TArray<float> Lit;
   for (int32 I = 0; I < Probe.S.Num(); ++I) {
@@ -118,10 +132,15 @@ bool McpToonHandlers::HandleToonLook(UEngineWireSubsystem &Bridge, const FString
   const bool bOtsuDepth = Spec.DepthThreshold < 0, bCrease = Spec.NormalThreshold < 0;
   P.DepthThreshold = !Spec.bDepthEdges ? 1e10 : bOtsuDepth ? EdgeThreshold(Probe, Probe.DepthTerm) : Spec.DepthThreshold;
   P.NormalThreshold = !Spec.bNormalEdges ? 1e10 : bCrease ? 1 - FMath::Cos(FMath::DegreesToRadians(Spec.CreaseDegrees)) : Spec.NormalThreshold;
+  // Made once the probe has drawn, so a view that shows only sky leaves no instance behind.
+  UMaterialInstanceConstant *Mi = KeptInstance(Spec.Name, *Look, Why);
+  if (!Mi) {
+    return Refuse(Why.IsEmpty() ? FString(TEXT("the look's instance could not be made")) : Why, TEXT("SPAWN_FAILED"));
+  }
   Mi->Modify();
   WriteParams(*Mi, P);
   Mi->PostEditChange();
-  SetLookWeight(*Volume, Mi, 1.f);
+  KeepOnlyLook(Volume->Settings.WeightedBlendables, Mi);
   Volume->bUnbound = true;
 #if MCP_HAS_LOCAL_EXPOSURE_CONTRAST_SCALES
   // Local exposure (in the tone mapper, after the look) brightens shadows and dims highlights by the scene's light as it
@@ -136,8 +155,7 @@ bool McpToonHandlers::HandleToonLook(UEngineWireSubsystem &Bridge, const FString
 #endif
   if (!McpSafeAssetSave(Mi)) {
     // Undone: the instance's numbers (one already drawn keeps its look), the volume's blendables and settings, a volume made.
-    Transaction.TakeBack();
-    return Fail(FString::Printf(TEXT("%s could not be saved"), *Mi->GetPathName()), TEXT("SAVE_FAILED"));
+    return Refuse(FString::Printf(TEXT("%s could not be saved"), *Mi->GetPathName()), TEXT("SAVE_FAILED"));
   }
   World->SendAllEndOfFrameUpdates();
 

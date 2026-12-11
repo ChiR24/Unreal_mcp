@@ -127,10 +127,12 @@ UMaterial *Shared(const TCHAR *Name, bool bProbe, bool bBuild, FString &OutWhy) 
   if (bChanged) {
     Material->PreEditChange(nullptr);
     Material->PostEditChange();
-    if (!McpSafeAssetSave(Material)) {
-      OutWhy = FString::Printf(TEXT("%s could not be saved"), *PackageName);
-      return nullptr;
-    }
+  }
+  // A rebuild whose save failed is current in memory alone (a call after it finds the code it wants): the next compile
+  // saves it, before an instance of it is. The audit writes nothing.
+  if (bBuild && (bChanged || Material->GetOutermost()->IsDirty()) && !McpSafeAssetSave(Material)) {
+    OutWhy = FString::Printf(TEXT("%s could not be saved"), *PackageName);
+    return nullptr;
   }
   if (GShaderCompilingManager) {
     GShaderCompilingManager->FinishAllCompilation();
@@ -143,6 +145,10 @@ UMaterial *Shared(const TCHAR *Name, bool bProbe, bool bBuild, FString &OutWhy) 
   return Material;
 }
 } // namespace
+
+TArray<FString> LookPackages(const FString &Name) {
+  return {FString(Folder) / TEXT("M_ToonLook"), FString(Folder) / TEXT("M_ToonProbe"), FString(Folder) / (TEXT("MI_Toon_") + Name)};
+}
 
 UMaterial *LookMaterial(FString &OutWhy) { return Shared(TEXT("M_ToonLook"), false, true, OutWhy); }
 UMaterial *ProbeMaterial(FString &OutWhy) { return Shared(TEXT("M_ToonProbe"), true, true, OutWhy); }
@@ -230,14 +236,32 @@ APostProcessVolume *FindVolume(UWorld &World, bool bCreate, bool &bOutMade) {
   return Made;
 }
 
+namespace {
+bool IsLook(const UObject *Object) {
+  const UMaterialInstanceConstant *I = Cast<UMaterialInstanceConstant>(Object);
+  return I && I->GetMaterial() && I->GetMaterial()->GetName() == TEXT("M_ToonLook");
+}
+} // namespace
+
 UMaterialInstanceConstant *InstanceOn(const APostProcessVolume &Volume) {
   for (const FWeightedBlendable &B : Volume.Settings.WeightedBlendables.Array) {
-    UMaterialInstanceConstant *I = Cast<UMaterialInstanceConstant>(B.Object);
-    if (I && I->GetMaterial() && I->GetMaterial()->GetName() == TEXT("M_ToonLook")) {
-      return I;
+    if (IsLook(B.Object)) {
+      return Cast<UMaterialInstanceConstant>(B.Object);
     }
   }
   return nullptr;
+}
+
+void KeepOnlyLook(FWeightedBlendables &Blendables, UMaterialInstanceConstant *Instance) {
+  // A look kept under another name before draws no more: two looks on one volume would both draw, and the audit judge one.
+  Blendables.Array.RemoveAll([Instance](const FWeightedBlendable &B) { return B.Object != Instance && IsLook(B.Object); });
+  for (FWeightedBlendable &B : Blendables.Array) {
+    if (B.Object == Instance) {
+      B.Weight = 1.f;
+      return;
+    }
+  }
+  Blendables.Array.Add(FWeightedBlendable(1.f, Instance));
 }
 
 void SetLookWeight(APostProcessVolume &Volume, UMaterialInstanceConstant *Instance, float Weight) {

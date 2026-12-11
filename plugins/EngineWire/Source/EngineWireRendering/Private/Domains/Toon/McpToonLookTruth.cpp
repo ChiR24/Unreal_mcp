@@ -4,8 +4,9 @@
 //    the world normals. A pixel is on a silhouette when a 4-neighbour belongs to another actor (or the sky) and lies
 //    behind it; on a self-occlusion when its 1/z bulges against both neighbours on an axis by more than 5% of itself;
 //    on a fold when a neighbour of the same actor turns more than creaseDegrees.
-//  - The drawn outline, from two final frames: the look as kept and the same look with its outline off; a pixel is
-//    drawn where the two differ (only the outline changed between them).
+//  - The drawn outline, from two final frames of the look with its outline's ink painted black (0) and then white (8,
+//    drawn as white): only the ink changed between them, lifting each pixel by the share of it the outline covers, so a
+//    pixel is drawn where every channel rises by more than half.
 //  - Recall: true silhouette pixels (a pixel off the frame's border) with drawn outline within 1 pixel. Precision: drawn
 //    pixels within width + 1 pixels of any true contour. Width: drawn pixels over the true contour pixels they cover.
 //  - Flatness: inside each band (pixels farther than softness from its thresholds, outline excluded, none clipped or

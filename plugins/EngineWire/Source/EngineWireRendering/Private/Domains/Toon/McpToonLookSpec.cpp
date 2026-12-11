@@ -1,15 +1,20 @@
 // Copyright (c) 2025 EngineWire Contributors
-// The toon look's request, view, the numbers solved from its probe beyond the bands (the depth threshold, each band's
-// light colour) and the instance a look is kept as (McpToonLook.h).
+// The toon look's request, view and audit thresholds, what of the level and the look's assets a caller may change, the
+// numbers solved from its probe beyond the bands (the depth threshold, each band's light colour) and the instance a look
+// is kept as (McpToonLook.h).
 #include "Domains/Toon/McpToonLook.h"
 #include "Domains/Lighting/Mood/McpLightingMood.h"
 #include "Domains/Inspect/Look/McpLook.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
+#include "Engine/Level.h"
+#include "Engine/PostProcessVolume.h"
+#include "Engine/World.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceConstant.h"
 #include "UObject/Package.h"
@@ -46,11 +51,47 @@ bool ReadSpec(const TSharedPtr<FJsonObject> &Payload, FSpec &Out, FString &OutWh
     OutWhy = FString::Printf(TEXT("bands is 1 to %d, softness 0 to 1 stop, outlineWidth 0 to 8 pixels, creaseDegrees 1 to 179"), MaxBands);
     return false;
   }
+  // Below 0 stands for Otsu's and the fold's own (the defaults): a threshold given is held to its range.
+  if ((Payload->HasField(TEXT("depthThreshold")) && Out.DepthThreshold < 0) ||
+      (Payload->HasField(TEXT("normalThreshold")) && (Out.NormalThreshold < 0 || Out.NormalThreshold > 2))) {
+    OutWhy = TEXT("depthThreshold is 0 or more, normalThreshold 0 to 2 (1 - the cosine across a fold)");
+    return false;
+  }
   if (!McpLook::ValidName(Out.Name, OutWhy)) {
     OutWhy = FString::Printf(TEXT("name: %s"), *OutWhy);
     return false;
   }
   return true;
+}
+
+bool ReadAuditLimits(const TSharedPtr<FJsonObject> &Payload, FAuditLimits &Out, FString &OutWhy) {
+  Out.MinShare = GetJsonNumberField(Payload, TEXT("minBandShare"), Out.MinShare);
+  Out.MaxFollow = GetJsonNumberField(Payload, TEXT("flatness"), Out.MaxFollow);
+  Out.MinRecall = GetJsonNumberField(Payload, TEXT("minRecall"), Out.MinRecall);
+  Out.MinPrecision = GetJsonNumberField(Payload, TEXT("minPrecision"), Out.MinPrecision);
+  const auto Share = [](double V) { return V >= 0 && V <= 1; };
+  if (Out.MinShare < 0 || Out.MinShare > 0.5 || !Share(Out.MaxFollow) || !Share(Out.MinRecall) || !Share(Out.MinPrecision)) {
+    OutWhy = TEXT("minBandShare is 0 to 0.5, flatness, minRecall and minPrecision 0 to 1");
+    return false;
+  }
+  return true;
+}
+
+TArray<FString> OutsideCaller(UWorld &World, const APostProcessVolume *Volume, const FString &Name) {
+  TArray<FString> Out;
+  // The look's volume counts as its level's map; a volume to be made, as the level it would be made in.
+  const UObject *Destination = Volume ? static_cast<const UObject *>(Volume) : World.GetCurrentLevel();
+  for (const UObject *Object : {static_cast<const UObject *>(World.PersistentLevel), Destination}) {
+    if (Object && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Object)) {
+      Out.AddUnique(Object == Volume ? Volume->GetActorNameOrLabel() : Object->GetOutermost()->GetName());
+    }
+  }
+  for (const FString &Package : LookPackages(Name)) {
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(Package)) {
+      Out.AddUnique(Package);
+    }
+  }
+  return Out;
 }
 
 bool ResolveView(const FSpec &Spec, FView &Out, FString &OutWhy) {
@@ -94,7 +135,7 @@ double EdgeThreshold(const FProbe &P, const TArray<float> &Term) {
 }
 
 UMaterialInstanceConstant *KeptInstance(const FString &Name, UMaterial &Parent, FString &OutWhy) {
-  const FString PackageName = TEXT("/Game/EngineWire/Toon/MI_Toon_") + Name;
+  const FString PackageName = LookPackages(Name).Last();
   const FString Short = FPackageName::GetShortName(PackageName);
   if (UMaterialInstanceConstant *Found = LoadObject<UMaterialInstanceConstant>(nullptr, *(PackageName + TEXT(".") + Short), nullptr, LOAD_NoWarn | LOAD_Quiet)) {
     return Found;

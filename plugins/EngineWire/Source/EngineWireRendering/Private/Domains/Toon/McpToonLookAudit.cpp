@@ -80,14 +80,13 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, const TSharedPtr<FJsonObject> &Payl
   }
   FSpec Spec;
   FView View;
-  if (!ReadSpec(Payload, Spec, OutWhy) || !ResolveView(Spec, View, OutWhy)) {
+  FAuditLimits Limits;
+  if (!ReadSpec(Payload, Spec, OutWhy) || !ResolveView(Spec, View, OutWhy) || !ReadAuditLimits(Payload, Limits, OutWhy)) {
     OutCode = TEXT("INVALID_ARGUMENT");
     return nullptr;
   }
-  const double MinShare = GetJsonNumberField(Payload, TEXT("minBandShare"), 0.01);
-  const double MaxFollow = GetJsonNumberField(Payload, TEXT("flatness"), 0.3);
-  const double MinRecall = GetJsonNumberField(Payload, TEXT("minRecall"), 0.9), MinPrecision = GetJsonNumberField(Payload, TEXT("minPrecision"), 0.8);
-  const double Crease = GetJsonNumberField(Payload, TEXT("creaseDegrees"), 40);
+  const double MinShare = Limits.MinShare, MaxFollow = Limits.MaxFollow, MinRecall = Limits.MinRecall, MinPrecision = Limits.MinPrecision;
+  const double Crease = Spec.CreaseDegrees;
   const FString Name = Instance->GetName().Replace(TEXT("MI_Toon_"), TEXT(""));
   const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
   Out->SetStringField(TEXT("instance"), Instance->GetPathName());
