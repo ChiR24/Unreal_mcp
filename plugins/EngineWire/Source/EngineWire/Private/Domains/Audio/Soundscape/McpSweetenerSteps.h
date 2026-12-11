@@ -55,9 +55,10 @@ struct FProving
 
 /** The graph read back against the spec and the emitters' seeds, checked now; OutJobs are the proof's renders
  *  (McpMetaSoundRender): each one-shot not yet decoded through a probe of its Wave Player, then Sound at each emitter's
- *  seed (at most four). */
+ *  seed (at most four). False with OutError, and OutCode PATH_NOT_PERMITTED (left as it was otherwise), when a one-shot
+ *  the graph plays is outside a path-restricted caller's paths: nothing is rendered then. */
 bool BeginProve(UMetaSoundSource& Sound, McpSweeteners::FSpec& Spec, const McpSweeteners::FWritten& Written, const TArray<FEmitter>& Placed, double AuditSeconds, FProving& Proving,
-                TArray<McpMetaSoundRender::FJob>& OutJobs, FString& OutError);
+                TArray<McpMetaSoundRender::FJob>& OutJobs, FString& OutError, FString& OutCode);
 
 /** Once the renders are in: the one-shots taken as played, each seed's render against its replay, and the hour-long
  *  replays' statistics. */

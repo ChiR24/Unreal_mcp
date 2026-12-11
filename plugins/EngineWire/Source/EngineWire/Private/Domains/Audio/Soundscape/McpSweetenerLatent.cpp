@@ -67,7 +67,7 @@ void ProveLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr
     Run->Hours = Hours;
     Run->Emitters = Placed.Num();
     TArray<McpMetaSoundRender::FJob> Jobs;
-    FString Error;
+    FString Error, Code = TEXT("RENDER_FAILED");
     const McpMetaSoundRender::FDone Done = [Run](TArray<McpMetaSoundRender::FRendered>&& Rendered, const FString& Failed)
     {
         Run->Out = MoveTemp(Rendered);
@@ -83,7 +83,7 @@ void ProveLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr
             }
         });
     };
-    if (!BeginProve(Sound, Run->Spec, Run->Written, Placed, AuditSeconds, Run->Proving, Jobs, Error) || !McpMetaSoundRender::Start(MoveTemp(Jobs), Done, Error))
+    if (!BeginProve(Sound, Run->Spec, Run->Written, Placed, AuditSeconds, Run->Proving, Jobs, Error, Code) || !McpMetaSoundRender::Start(MoveTemp(Jobs), Done, Error))
     {
         for (const McpMetaSoundRender::FJob& Job : Jobs)
         {
@@ -92,7 +92,7 @@ void ProveLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr
                 Job.Sound->MarkAsGarbage(); // a one-shot's probe made before the proof stopped
             }
         }
-        Self->SendAutomationError(Socket, RequestId, Error, TEXT("RENDER_FAILED"));
+        Self->SendAutomationError(Socket, RequestId, Error, Code);
         return;
     }
     if (bCompile)

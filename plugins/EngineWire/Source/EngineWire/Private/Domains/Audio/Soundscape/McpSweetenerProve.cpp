@@ -6,6 +6,7 @@
 #include "Domains/Audio/Music/McpMusicGraph.h"
 #include "Domains/Audio/Music/McpMusicSteps.h"
 #include "EngineUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Sound/AmbientSound.h"
 #include "Sound/SoundWave.h"
 
@@ -147,8 +148,25 @@ TArray<FEmitter> Emitters(UWorld* World, const FString& Prefix)
 
 #if MCP_HAS_SWEETENERS
 bool BeginProve(UMetaSoundSource& Sound, McpSweeteners::FSpec& Spec, const McpSweeteners::FWritten& Written, const TArray<FEmitter>& Placed, double AuditSeconds, FProving& Proving,
-                TArray<McpMetaSoundRender::FJob>& OutJobs, FString& OutError)
+                TArray<McpMetaSoundRender::FJob>& OutJobs, FString& OutError, FString& OutCode)
 {
+    // The one-shots the graph read back plays: a seed's render starts once their audio is in memory (McpMetaSoundRender),
+    // so a one-shot just imported does not start late on its first tick. Every render plays them, so each must be the
+    // caller's to read, as the one-shots an audit given no sounds decodes are (McpMusicSteps::ReadStem).
+    TArray<USoundWave*> Played;
+    for (const FString& Path : Written.Waves)
+    {
+        USoundWave* Wave = Path.IsEmpty() ? nullptr : FindObject<USoundWave>(nullptr, *Path);
+        const bool bReadable = Wave ? McpCapabilityPrincipal::ActiveRequestPermitsObject(Wave)
+                                    : Path.IsEmpty() || McpCapabilityPrincipal::ActiveRequestPermitsPath(FPackageName::ObjectPathToPackageName(Path));
+        if (!bReadable)
+        {
+            OutError = FString::Printf(TEXT("The graph plays %s, which is outside this caller's paths. Nothing was rendered."), *Path);
+            OutCode = TEXT("PATH_NOT_PERMITTED");
+            return false;
+        }
+        Played.Add(Wave);
+    }
     FProof& Out = Proving.Proof;
     McpSweeteners::CheckGraph(Written, Spec, Out.Graph);
     for (int32 I = 0; I < Spec.Sounds.Num(); ++I)
@@ -193,13 +211,6 @@ bool BeginProve(UMetaSoundSource& Sound, McpSweeteners::FSpec& Spec, const McpSw
         Seeds.Add(Written.SeedDefault >= 0 ? Written.SeedDefault : McpSweeteners::Seeds(1, 1)[0]);
     }
     Proving.Frames = FMath::Clamp(FMath::RoundToInt(AuditSeconds * SR), Out.Block, FMath::RoundToInt(600.0 * SR));
-    // The one-shots the graph read back plays: a seed's render starts once their audio is in memory (McpMetaSoundRender),
-    // so a one-shot just imported does not start late on its first tick.
-    TArray<USoundWave*> Played;
-    for (const FString& Path : Written.Waves)
-    {
-        Played.Add(Path.IsEmpty() ? nullptr : FindObject<USoundWave>(nullptr, *Path));
-    }
     for (int32 I = 0; I < Seeds.Num() && I < 4; ++I)
     {
         TArray<FAudioParameter> Parameters;
