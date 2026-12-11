@@ -23,9 +23,10 @@ FString ReadBeats(const TSharedPtr<FJsonObject>& Payload, const ULevelSequence& 
         return FString::Printf(TEXT("beats lists 1 to %d beats, each {start, end} in seconds from the playback start."), MaxBeats);
     }
     const UMovieScene* Scene = Sequence.GetMovieScene();
-    const FFrameRate Ticks = Scene->GetTickResolution();
+    const FFrameRate Ticks = Scene->GetTickResolution(), Display = Scene->GetDisplayRate();
     const TRange<FFrameNumber> Range = Scene->GetPlaybackRange();
     const FFrameNumber From = Range.GetLowerBoundValue(), To = Range.GetUpperBoundValue();
+    const double Length = Ticks.AsSeconds(To - From);
     for (int32 I = 0; I < Rows->Num(); ++I)
     {
         const TSharedPtr<FJsonObject>* Row = nullptr;
@@ -34,12 +35,23 @@ FString ReadBeats(const TSharedPtr<FJsonObject>& Payload, const ULevelSequence& 
         {
             return FString::Printf(TEXT("beats[%d]: {start, end} in seconds, end after start."), I);
         }
+        // Held to the range in seconds before they become ticks: a time past what a frame number holds has no tick.
+        if (Start < 0.0 || End > Length)
+        {
+            return FString::Printf(TEXT("beats[%d]: inside the playback range (%.2f s long), after the beat before."), I, Length);
+        }
         FBeat& Beat = Out.AddDefaulted_GetRef();
         Beat.Start = From + Ticks.AsFrameNumber(Start);
         Beat.End = From + Ticks.AsFrameNumber(End);
-        if (Beat.Start < From || Beat.End > To || (I > 0 && Beat.Start < Out[I - 1].End))
+        if (Beat.End > To || (I > 0 && Beat.Start < Out[I - 1].End))
         {
-            return FString::Printf(TEXT("beats[%d]: inside the playback range (%.2f s long), after the beat before."), I, Ticks.AsSeconds(To - From));
+            return FString::Printf(TEXT("beats[%d]: inside the playback range (%.2f s long), after the beat before."), I, Length);
+        }
+        // A beat shorter than a frame plays no frame of its own: no shot could be cut to it.
+        if (McpAutoEdit::ShownFrom(Beat.Start, Ticks, Display) >= McpAutoEdit::ShownFrom(Beat.End, Ticks, Display))
+        {
+            return FString::Printf(TEXT("beats[%d]: %.4f to %.4f s plays no frame at the sequence's %.2f fps: give it at least one."), I, Start, End,
+                                   Display.AsDecimal());
         }
         for (const FString& Name : McpHandlerUtils::GetStringArrayField(*Row, TEXT("subjects")))
         {

@@ -206,7 +206,7 @@ export const PLANNER_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: {
       sequencePath: { type: 'string', description: 'The Level Sequence to cover; it plays the subjects (where it moves one, it is judged where it has it).' },
       subjects: { type: 'array', minItems: 1, maxItems: 4, items: { type: 'string' }, description: 'The scene\'s actors (1-4), the main one first; the line of action runs from the first to the second.' },
-      beats: { type: 'array', minItems: 1, maxItems: 64, description: 'The beats in order, each {start, end} in seconds from the playback start, inside the playback range and not overlapping; subjects (names among subjects, the beat\'s main one first; default all) and size (close, medium or wide; default any).', items: { type: 'object', additionalProperties: false, required: ['start', 'end'], properties: {
+      beats: { type: 'array', minItems: 1, maxItems: 64, description: 'The beats in order, each {start, end} in seconds from the playback start, inside the playback range, not overlapping and holding at least one display frame (else INVALID_ARGUMENT); subjects (names among subjects, the beat\'s main one first; default all) and size (close, medium or wide; default any).', items: { type: 'object', additionalProperties: false, required: ['start', 'end'], properties: {
         start: { type: 'number', minimum: 0 }, end: { type: 'number', minimum: 0 },
         subjects: { type: 'array', minItems: 1, maxItems: 4, items: { type: 'string' } },
         size: { type: 'string', enum: ['close', 'medium', 'wide'] },
