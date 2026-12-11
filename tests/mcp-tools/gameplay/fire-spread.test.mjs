@@ -16,7 +16,7 @@
  * is met. compile writes the fire director Blueprint and its cells, shows the fire through a material
  * made with the material tools, and keeps a Play test that each watched cell burns inside its proven bounds in the
  * running game; again over seven fuels at once, its graph one loop over the fuels, with a Play test of its own. A
- * missing fuel actor, too many cells and Play are refused.
+ * missing fuel actor, too many cells, a timeScale of 0 (before anything is written) and Play are refused.
  */
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -116,6 +116,10 @@ const testCases = [
     { path: `${R}.proof.worstRelativeWidth`, lte: 0.5, label: 'within it' },
     { path: `${R}.proof.samplesOutside`, equals: 0, label: 'every sampled weather inside the proof' }] },
 
+  { scenario: 'ERROR: a fire clock that does not run', toolName: 'animation_physics', arguments: { action: 'compile_fire_spread', ...REGION, cellCm: 200, fuels: FUELS, ignitions: [IGNITE], watch: [EAST], timeScale: 0, blueprintPath: `${DIR}/BP_NoFire` }, expected: 'error|INVALID_ARGUMENT', timeoutMs: 300000, assertions: [
+    { path: 'structuredContent.message', includes: 'timeScale must be above 0', label: 'named before anything is written' }] },
+  { scenario: 'VERIFY: no director Blueprint was written', toolName: 'manage_asset', arguments: { action: 'exists', assetPath: `${DIR}/BP_NoFire` }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.exists', equals: false, label: 'nothing written' }] },
   { scenario: 'COMPILE: the fire written, shown, with a Play test', toolName: 'animation_physics', arguments: { action: 'compile_fire_spread', ...REGION, cellCm: 200, fuels: FUELS, ignitions: [IGNITE], watch: [EAST, WEST, NORTH], ...WEATHER, blueprintPath: `${DIR}/BP_FireDirector`, actorName: DIRECTOR, fireFolder: `${DIR}/Fire`, keepPlayTest: true }, expected: 'success', timeoutMs: 900000, captureResult: { key: 'fireTest', fromField: 'result.playTest.id' }, assertions: [
     { path: `${R}.verdict`, equals: 'unbounded', label: 'the road still holds' },
     { path: `${R}.blueprintPath`, equals: `${DIR}/BP_FireDirector.BP_FireDirector`, label: 'the director Blueprint' },

@@ -113,6 +113,12 @@ bool HandleCompileFire(UEngineWireSubsystem& Bridge, const FString& RequestId, c
         Slowest = Bounds.Hi[C] < Never ? FMath::Max(Slowest, Bounds.Hi[C]) : Slowest;
     }
     const double TimeScale = GetJsonNumberField(Payload, TEXT("timeScale"), Slowest > 0.0 ? Slowest / (Hold - 2.0) : 1.0);
+    if (!(TimeScale > 0.0) || !FMath::IsFinite(TimeScale))
+    {
+        // the game divides by it: the editor's preview, the director's clock and the Play test's early check
+        Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("timeScale must be above 0 (fire minutes per game second), not %g; nothing was written."), TimeScale), TEXT("INVALID_ARGUMENT"));
+        return true;
+    }
     // the preview: arrivals under the box's centre weather, shown at previewMinutes
     double Centre[AxisCount];
     for (int32 A = 0; A < AxisCount; ++A)
@@ -174,26 +180,23 @@ bool HandleCompileFire(UEngineWireSubsystem& Bridge, const FString& RequestId, c
     // bound is later than a second; a watch proven never reached is still unburnt at the end
     TArray<FString> Facts;
     const FString Label = Director->GetActorLabel();
-    if (!Label.Contains(TEXT(" ")) && !Label.Contains(TEXT(".")))
+    for (int32 W = 0; W < Spec.Watch.Num(); ++W)
     {
-        for (int32 W = 0; W < Spec.Watch.Num(); ++W)
+        const int32 C = Spec.Watch[W];
+        const FString Var = FString::Printf(TEXT("%s.%s%d"), *McpPlayTests::AssertionName(Label), Vars::WatchPrefix, W);
+        if (Bounds.Hi[C] >= Never)
         {
-            const int32 C = Spec.Watch[W];
-            const FString Var = FString::Printf(TEXT("%s.%s%d"), *Label, Vars::WatchPrefix, W);
-            if (Bounds.Hi[C] >= Never)
+            // no weather in the box brings the fire there (a firebreak holds): it must still be unburnt at the end
+            if (Bounds.Lo[C] >= Never)
             {
-                // no weather in the box brings the fire there (a firebreak holds): it must still be unburnt at the end
-                if (Bounds.Lo[C] >= Never)
-                {
-                    Facts.Add(FString::Printf(TEXT("at %g: %s < 0"), Hold, *Var));
-                }
-                continue;
+                Facts.Add(FString::Printf(TEXT("at %g: %s < 0"), Hold, *Var));
             }
-            Facts.Add(FString::Printf(TEXT("at %g: (%s >= %.6f and %s <= %.6f)"), Hold, *Var, FMath::FloorToDouble(Bounds.Lo[C] * 1e6) / 1e6, *Var, FMath::CeilToDouble(Bounds.Hi[C] * 1e6) / 1e6));
-            if (Bounds.Lo[C] / TimeScale > 1.0)
-            {
-                Facts.Add(FString::Printf(TEXT("at 0.5: %s < 0"), *Var));
-            }
+            continue;
+        }
+        Facts.Add(FString::Printf(TEXT("at %g: (%s >= %.6f and %s <= %.6f)"), Hold, *Var, FMath::FloorToDouble(Bounds.Lo[C] * 1e6) / 1e6, *Var, FMath::CeilToDouble(Bounds.Hi[C] * 1e6) / 1e6));
+        if (Bounds.Lo[C] / TimeScale > 1.0)
+        {
+            Facts.Add(FString::Printf(TEXT("at 0.5: %s < 0"), *Var));
         }
     }
     McpPlayTests::KeepCompiledInto(*Report, Payload, TEXT("animation_physics.compile_fire_spread"), Facts, Hold);
