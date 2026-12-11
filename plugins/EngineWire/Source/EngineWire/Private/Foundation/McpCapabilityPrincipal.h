@@ -83,6 +83,14 @@ namespace McpCapabilityPrincipal
 	// actor's own package is under /Game/__ExternalActors__); anything else as its outermost package. True for null.
 	ENGINEWIRE_API bool ActiveRequestPermitsObject(const UObject* Object);
 
+	// What a request may resolve a name or relative path to: content inside the active principal's prefixes, or the
+	// engine's own (a native /Script type, /Engine content, an engine plugin's), which belongs to no prefix. The shared
+	// resolvers (path rooting, a class, Blueprint, struct or enum by name, an asset load) pass over the rest as absent.
+	ENGINEWIRE_API bool ActiveRequestPermitsReference(const FString& PackageName);
+
+	// The same for a found object (a class, a struct, an asset): its outermost package. True for null.
+	ENGINEWIRE_API bool ActiveRequestPermitsReferenceTo(const UObject* Object);
+
 	// Whether the active principal is held to path prefixes. Project files outside content (a Config ini) lie under
 	// none of them, so a handler that rewrites one refuses such a caller.
 	ENGINEWIRE_API bool ActiveRequestIsPathRestricted();

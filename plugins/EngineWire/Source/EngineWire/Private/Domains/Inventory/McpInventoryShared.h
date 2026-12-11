@@ -5,6 +5,7 @@
 
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
+#include "Foundation/McpOwnTransaction.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Engine/Blueprint.h"
 #include "Kismet2/BlueprintEditorUtils.h"
@@ -48,6 +49,11 @@ bool CreateGenericInventoryAsset(UEngineWireSubsystem& Bridge, const FString& Re
 // ingredient), names no asset. Those paths used to be stored unchecked, so a typo saved a dead reference.
 bool RequireReferencedAsset(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket,
                             const FString& Path, const TCHAR* Field);
+
+// Writes Value to Target's Property only when it converts: it is converted on a transient object of Target's class
+// first, and only then is Target Modify()'d and given the value, so a refused value leaves Target untouched (not
+// dirtied, no change-journal record). OutError says why a value was refused.
+bool ApplyInventoryValueIfConverts(UObject* Target, FProperty* Property, const TSharedPtr<FJsonValue>& Value, FString& OutError);
 
 // The number after the highest "<Prefix><n>" key in Properties (0 when none). Properties.Num() is not
 // that number once a key has been removed, and using it as the next key overwrote a surviving entry.

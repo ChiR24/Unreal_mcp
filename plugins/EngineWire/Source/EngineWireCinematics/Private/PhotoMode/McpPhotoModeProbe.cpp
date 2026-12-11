@@ -190,15 +190,21 @@ private:
 		}
 		if (UEngineWireSubsystem* Live = Bridge.Get())
 		{
-			if (Result)
-			{
-				const FString Verdict = Result->GetStringField(TEXT("verdict"));
-				Live->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Paused %.1f s and swept the free camera: %s."), Seconds, *Verdict), Result);
-			}
-			else
-			{
-				Live->SendAutomationError(Socket, RequestId, Error, Code);
-			}
+			// Answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal,
+			// change watch, undo block, journal), which a reply sent straight from here would skip.
+			Live->RunLatentReply(RequestId, TEXT("manage_sequence verify_photo_mode"),
+				[Live, Socket = Socket, RequestId = RequestId, Seconds = Seconds, Result, Error, ErrorCode = FString(Code ? Code : TEXT(""))]()
+				{
+					if (Result)
+					{
+						const FString Verdict = Result->GetStringField(TEXT("verdict"));
+						Live->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Paused %.1f s and swept the free camera: %s."), Seconds, *Verdict), Result);
+					}
+					else
+					{
+						Live->SendAutomationError(Socket, RequestId, Error, ErrorCode);
+					}
+				});
 		}
 	}
 };

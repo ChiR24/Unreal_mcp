@@ -39,7 +39,8 @@ FString DescribeObjectNotFound(const FString& ObjectPath)
 UObject* ResolveRuntimeRole(const FString& Role)
 {
     UWorld* World = GEditor ? GEditor->PlayWorld.Get() : nullptr;
-    if (!World)
+    // Every role belongs to the map being played: a path-restricted caller reaches them only when that map is its own.
+    if (!World || !McpCapabilityPrincipal::ActiveRequestPermitsObject(World->PersistentLevel))
     {
         return nullptr;
     }

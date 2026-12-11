@@ -88,6 +88,8 @@ bool HandleGASAbilityBasics(const FGASRequestContext& Context, const FString& Su
 #endif
         // The properties are protected, so they are set by name through reflection.
         const FName ClassProperty(bCost ? TEXT("CostGameplayEffectClass") : TEXT("CooldownGameplayEffectClass"));
+        // The write's undo step, closed before the commit's compile: Modify() records only into an open transaction.
+        FMcpOwnTransaction Step(FText::FromString(bCost ? TEXT("Set Ability Cost") : TEXT("Set Ability Cooldown")));
         const bool bAssigned = SetAbilityPropertyValue(AbilityCDO, ClassProperty, TSubclassOf<UGameplayEffect>(EffectClass));
         if (!bAssigned)
         {
@@ -95,6 +97,7 @@ bool HandleGASAbilityBasics(const FGASRequestContext& Context, const FString& Su
                 FString::Printf(TEXT("%s GameplayEffect class property could not be written on this ability."), Noun), TEXT("PROPERTY_NOT_FOUND"));
             return true;
         }
+        Step.Keep();
         if (!CommitGASBlueprintEdit(Context, Blueprint, bCost ? TEXT("Ability cost") : TEXT("Ability cooldown"), [&]
             {
                 TSubclassOf<UGameplayEffect> Held;

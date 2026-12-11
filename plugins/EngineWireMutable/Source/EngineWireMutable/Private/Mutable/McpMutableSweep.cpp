@@ -206,8 +206,16 @@ private:
 				Result->SetField(Field.Key, Field.Value);
 			}
 		}
-		Live->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%s: %d instances of %d choices; %s."), *Object->GetName(), Outcomes.Num(), Choices.Num(),
-			*Result->GetStringField(TEXT("verdict"))), Result);
+		// Answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal, change
+		// watch, undo block, journal), which a reply sent straight from here would skip. make_customizable_object sweeps
+		// with its own fields (Extra), verify_customizable_object without.
+		const FString Message = FString::Printf(TEXT("%s: %d instances of %d choices; %s."), *Object->GetName(), Outcomes.Num(), Choices.Num(),
+			*Result->GetStringField(TEXT("verdict")));
+		Live->RunLatentReply(RequestId, Extra ? TEXT("animation_physics make_customizable_object") : TEXT("animation_physics verify_customizable_object"),
+			[Live, Socket = Socket, RequestId = RequestId, Message, Result]()
+			{
+				Live->SendAutomationResponse(Socket, RequestId, true, Message, Result);
+			});
 		Instance.Reset();
 	}
 };

@@ -21,7 +21,7 @@ constexpr int32 MaxPurposesPerCall = 3;
 constexpr int32 DefaultRecent = 10;
 constexpr int32 MaxRecent = 100;
 
-FString LogPath()
+FString GapLogPath()
 {
 	return FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("EngineWire"), TEXT("CapabilityGaps.jsonl")));
 }
@@ -74,7 +74,7 @@ void RecordRun(const FString& Purpose, const FString& CodeSha256, bool bSucceede
 	const TSharedRef<TJsonWriter<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>> Writer =
 		TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Line);
 	FJsonSerializer::Serialize(Run.ToSharedRef(), Writer);
-	FFileHelper::SaveStringToFile(Line + TEXT("\n"), *LogPath(), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
+	FFileHelper::SaveStringToFile(Line + TEXT("\n"), *GapLogPath(), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
 		&IFileManager::Get(), FILEWRITE_Append);
 }
 
@@ -86,7 +86,7 @@ bool HandleListGaps(UEngineWireSubsystem& Subsystem, const FString& RequestId, c
 	if (Payload.IsValid() && Payload->TryGetNumberField(TEXT("recent"), Requested)) RecentLimit = FMath::Clamp(static_cast<int32>(Requested), 0, MaxRecent);
 
 	TArray<FString> Lines;
-	FFileHelper::LoadFileToStringArray(Lines, *LogPath());
+	FFileHelper::LoadFileToStringArray(Lines, *GapLogPath());
 	TMap<FString, FCount> Uncovered;
 	TMap<FString, FCount> PassedBy;
 	TArray<TSharedPtr<FJsonValue>> Recent;
@@ -130,7 +130,7 @@ bool HandleListGaps(UEngineWireSubsystem& Subsystem, const FString& RequestId, c
 	Data->SetArrayField(TEXT("uncovered"), Ranked(Uncovered, TEXT("call")));
 	Data->SetArrayField(TEXT("passedBy"), Ranked(PassedBy, TEXT("capability")));
 	Data->SetArrayField(TEXT("recent"), Recent);
-	Data->SetStringField(TEXT("logPath"), LogPath());
+	Data->SetStringField(TEXT("logPath"), GapLogPath());
 	Subsystem.SendAutomationResponse(Socket, RequestId, true,
 		FString::Printf(TEXT("%d Python run(s), %d with editor calls no capability covers (%d distinct)"), Runs,
 			RunsWithGaps, Uncovered.Num()),

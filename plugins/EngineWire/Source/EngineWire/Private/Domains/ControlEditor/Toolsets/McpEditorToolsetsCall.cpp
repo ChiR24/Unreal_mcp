@@ -188,15 +188,23 @@ bool HandleCallTool(UEngineWireSubsystem* Self, const FString& RequestId,
             bool bSettledOk = false;
             FString SettledValue;
             FString SettledError;
+            // Answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal,
+            // change watch, undo block, journal), which a reply sent straight from here would skip.
+            UEngineWireSubsystem* Live = WeakSelf.Get();
             if (ReadSettled(Held->Get(), bSettledOk, SettledValue, SettledError))
             {
-                Reply(WeakSelf.Get(), Socket, RequestId, ToolName, Class, bSettledOk, SettledValue, SettledError);
+                Live->RunLatentReply(RequestId, TEXT("control_editor call_editor_tool"),
+                    [Live, Socket, RequestId, ToolName, Class, bSettledOk, SettledValue, SettledError]() {
+                        Reply(Live, Socket, RequestId, ToolName, Class, bSettledOk, SettledValue, SettledError);
+                    });
                 return false;
             }
             if (FPlatformTime::Seconds() > Deadline)
             {
-                WeakSelf->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s did not finish within %.0f s; "
-                    "its work may still complete in the editor."), *ToolName, MaxWaitSeconds), TEXT("EDITOR_TOOL_TIMEOUT"));
+                Live->RunLatentReply(RequestId, TEXT("control_editor call_editor_tool"), [Live, Socket, RequestId, ToolName]() {
+                    Live->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s did not finish within %.0f s; "
+                        "its work may still complete in the editor."), *ToolName, MaxWaitSeconds), TEXT("EDITOR_TOOL_TIMEOUT"));
+                });
                 return false;
             }
             return true;

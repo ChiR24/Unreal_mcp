@@ -127,15 +127,25 @@ void UEngineWireSubsystem::InitializeHandlers()
     {
         for (const FString& Parent : Entry.bJoined ? Entry.Parents : TArray<FString>())
         {
-            RegisterHandler(Parent, [this, Provider = Entry.Provider](const FString& R, const FString& A,
+            RegisterHandler(Parent, [this, Parent, Provider = Entry.Provider](const FString& R, const FString& A,
                 const TSharedPtr<FJsonObject>& P, TSharedPtr<FMcpBridgeWebSocket> Socket)
             {
                 FMcpExtensionCall Call;
                 Call.Action = GetPayloadSubAction(P);
                 Call.Params = P;
-                Call.Answer = [this, R, Socket](bool bSuccess, const FString& Message, const TSharedPtr<FJsonObject>& Data, const FString& Code)
+                // A provider may answer later (its own ticker, a delegate): the answer runs inside the request's brackets
+                // again (principal, change watch, undo block, journal), and at once while its dispatch is still open.
+                const TWeakObjectPtr<UEngineWireSubsystem> Weak(this);
+                const FString Label = Parent + TEXT(" ") + Call.Action;
+                Call.Answer = [Weak, Label, R, Socket](bool bSuccess, const FString& Message, const TSharedPtr<FJsonObject>& Data, const FString& Code)
                 {
-                    SendAutomationResponse(Socket, R, bSuccess, Message, Data, Code);
+                    if (UEngineWireSubsystem* Self = Weak.Get())
+                    {
+                        Self->RunLatentReply(R, Label, [Self, R, Socket, bSuccess, Message, Data, Code]()
+                        {
+                            Self->SendAutomationResponse(Socket, R, bSuccess, Message, Data, Code);
+                        });
+                    }
                 };
                 Provider->Execute(Call);
                 return true;

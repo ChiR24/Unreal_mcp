@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Misc/PackageName.h"
 #include "Runtime/Launch/Resources/Version.h"
 #include "UObject/UObjectIterator.h"
@@ -19,6 +20,17 @@ inline bool McpIsCompileDebrisClass(const UClass *Class) {
          Name.StartsWith(TEXT("SKEL_")) || Name.StartsWith(TEXT("TRASHCLASS_"));
 }
 
+// A type a lookup found, or null when the active caller may not use it: to a path-restricted caller another team's
+// Blueprint class, struct or enum is absent, whatever name or path reached it (ActiveRequestPermitsReferenceTo).
+template <typename T> static inline T *McpHeldType(T *Type) {
+  return McpCapabilityPrincipal::ActiveRequestPermitsReferenceTo(Type) ? Type : nullptr;
+}
+
+// Whether a path a lookup is about to load lies where the active caller may reach; nothing else is loaded.
+static inline bool McpHeldPath(const FString &Path) {
+  return McpCapabilityPrincipal::ActiveRequestPermitsReference(FPackageName::ObjectPathToPackageName(Path));
+}
+
 // A native class by name or path: the object of that exact name, a path that loads, the short name under the common
 // /Script packages, then any loaded class so named. A Blueprint class is not its concern (a name ending in _C is not
 // probed, and a Blueprint asset path names the asset, not its class): ResolveClassByName below resolves those.
@@ -26,7 +38,7 @@ static inline UClass *ResolveUClass(const FString &Input) {
   if (Input.IsEmpty())
     return nullptr;
 
-  UClass *Found = FindObject<UClass>(nullptr, *Input);
+  UClass *Found = McpHeldType(FindObject<UClass>(nullptr, *Input));
   if (Found)
     return Found;
 
@@ -36,7 +48,7 @@ static inline UClass *ResolveUClass(const FString &Input) {
   // Blueprint's asset path ("/Game/X/BP_Door") names the Blueprint, not its
   // class, so the load fails there too, and every caller then resolves it as an
   // asset path; the logged failure still reached the reply as a warning.
-  if (Input.Contains(TEXT("/"))) {
+  if (Input.Contains(TEXT("/")) && McpHeldPath(Input)) {
     Found = LoadObject<UClass>(nullptr, *Input, nullptr, LOAD_NoWarn | LOAD_Quiet);
     if (Found)
       return Found;
@@ -61,7 +73,7 @@ static inline UClass *ResolveUClass(const FString &Input) {
   }
 
   for (TObjectIterator<UClass> It; It; ++It) {
-    if (It->GetName() == Input) {
+    if (It->GetName() == Input && McpCapabilityPrincipal::ActiveRequestPermitsReferenceTo(*It)) {
       return *It;
     }
   }
@@ -77,10 +89,19 @@ static inline UClass *McpFindTypeQuiet(const FString &NameOrPath) {
   if (NameOrPath.IsEmpty() || NameOrPath == TEXT("None"))
     return nullptr;
 #if MCP_HAS_FIND_FIRST_OBJECT
-  if (FPackageName::IsShortPackageName(NameOrPath))
-    return FindFirstObject<UClass>(*NameOrPath, EFindFirstObjectOptions::NativeFirst);
+  if (FPackageName::IsShortPackageName(NameOrPath)) {
+    UClass *First = FindFirstObject<UClass>(*NameOrPath, EFindFirstObjectOptions::NativeFirst);
+    if (McpCapabilityPrincipal::ActiveRequestPermitsReferenceTo(First))
+      return First;
+    // Another team's class of that name came first: one the caller may use, if any.
+    for (TObjectIterator<UClass> It; It; ++It) {
+      if (It->GetName() == NameOrPath && !McpIsCompileDebrisClass(*It) && McpCapabilityPrincipal::ActiveRequestPermitsReferenceTo(*It))
+        return *It;
+    }
+    return nullptr;
+  }
 #endif
-  return FindObject<UClass>(nullptr, *NameOrPath);
+  return McpHeldType(FindObject<UClass>(nullptr, *NameOrPath));
 }
 
 // The /Game assets named like the last segment of a class path that did not resolve, so a
@@ -98,7 +119,8 @@ static inline FString McpSameNamedAssetPaths(const FString &ClassNameOrPath) {
   FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry").Get().GetAssetsByPath(FName(TEXT("/Game")), Assets, true);
   TArray<FString> Paths;
   for (const FAssetData &Asset : Assets) {
-    if (Paths.Num() < 4 && Asset.AssetName.ToString().Equals(Name, ESearchCase::IgnoreCase))
+    if (Paths.Num() < 4 && Asset.AssetName.ToString().Equals(Name, ESearchCase::IgnoreCase) &&
+        McpCapabilityPrincipal::ActiveRequestPermitsReference(Asset.PackageName.ToString()))
       Paths.Add(Asset.PackageName.ToString());
   }
   return FString::Join(Paths, TEXT(", "));
@@ -114,6 +136,8 @@ static inline UClass *ResolveClassByName(const FString &ClassNameOrPath) {
   // resolved fine one line later. Ask for the class directly, and load the
   // owning Blueprint (the path without the suffix) when it is not in memory.
   if (ClassNameOrPath.EndsWith(TEXT("_C")) && ClassNameOrPath.Contains(TEXT("/"))) {
+    if (!McpHeldPath(ClassNameOrPath))
+      return nullptr;
     if (UClass *Generated = FindObject<UClass>(nullptr, *ClassNameOrPath))
       return Generated;
     if (UObject *Asset = McpLoadAsset(ClassNameOrPath.LeftChop(2))) {
@@ -135,7 +159,7 @@ static inline UClass *ResolveClassByName(const FString &ClassNameOrPath) {
     }
   }
 
-  if (UClass *Direct = FindObject<UClass>(nullptr, *ClassNameOrPath))
+  if (UClass *Direct = McpHeldType(FindObject<UClass>(nullptr, *ClassNameOrPath)))
     return Direct;
 
   if (!ClassNameOrPath.Contains(TEXT("/")) &&
@@ -169,17 +193,14 @@ static inline UClass *ResolveClassByName(const FString &ClassNameOrPath) {
     if (!C)
       continue;
 
-    if (C->GetName().Equals(ClassNameOrPath, ESearchCase::IgnoreCase)) {
-      if (C->GetPathName().StartsWith(TEXT("/Script/")))
-        return C;
-      if (!BestMatch)
-        BestMatch = C;
-    } else if (C->GetPathName().EndsWith(
-                   FString::Printf(TEXT(".%s"), *ClassNameOrPath),
-                   ESearchCase::IgnoreCase)) {
-      if (!BestMatch)
-        BestMatch = C;
-    }
+    const bool bNamed = C->GetName().Equals(ClassNameOrPath, ESearchCase::IgnoreCase);
+    if ((!bNamed && !C->GetPathName().EndsWith(FString::Printf(TEXT(".%s"), *ClassNameOrPath), ESearchCase::IgnoreCase)) ||
+        !McpCapabilityPrincipal::ActiveRequestPermitsReferenceTo(C))
+      continue;
+    if (bNamed && C->GetPathName().StartsWith(TEXT("/Script/")))
+      return C;
+    if (!BestMatch)
+      BestMatch = C;
   }
 
   if (BestMatch || ClassNameOrPath.Contains(TEXT("/")) || ClassNameOrPath.Contains(TEXT(".")))
@@ -193,7 +214,8 @@ static inline UClass *ResolveClassByName(const FString &ClassNameOrPath) {
   TArray<FAssetData> Assets;
   FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry").Get().GetAssetsByPath(FName(TEXT("/Game")), Assets, true);
   for (const FAssetData &Asset : Assets) {
-    if (!Asset.AssetName.ToString().Equals(AssetName, ESearchCase::IgnoreCase))
+    if (!Asset.AssetName.ToString().Equals(AssetName, ESearchCase::IgnoreCase) ||
+        !McpCapabilityPrincipal::ActiveRequestPermitsReference(Asset.PackageName.ToString()))
       continue;
     const FString GeneratedPath = FString::Printf(TEXT("%s.%s_C"), *Asset.PackageName.ToString(), *Asset.AssetName.ToString());
     if (UClass *Generated = LoadObject<UClass>(nullptr, *GeneratedPath, nullptr, LOAD_NoWarn | LOAD_Quiet))
@@ -210,6 +232,8 @@ static inline UScriptStruct *McpResolveStructByName(const FString &Identifier) {
   if (Name.IsEmpty())
     return nullptr;
   if (!FPackageName::IsShortPackageName(Name)) {
+    if (!McpHeldPath(Name))
+      return nullptr;
     if (UScriptStruct *Struct = LoadObject<UScriptStruct>(nullptr, *Name, nullptr, LOAD_NoWarn | LOAD_Quiet))
       return Struct;
     return Name.Contains(TEXT(".")) ? nullptr
@@ -219,7 +243,8 @@ static inline UScriptStruct *McpResolveStructByName(const FString &Identifier) {
   const FString Unprefixed = Name.StartsWith(TEXT("F"), ESearchCase::CaseSensitive) ? Name.Mid(1) : Name;
   UScriptStruct *Found = nullptr;
   for (TObjectIterator<UScriptStruct> It; It; ++It) {
-    if (It->GetName().Equals(Name, ESearchCase::IgnoreCase) || It->GetName().Equals(Unprefixed, ESearchCase::IgnoreCase)) {
+    if ((It->GetName().Equals(Name, ESearchCase::IgnoreCase) || It->GetName().Equals(Unprefixed, ESearchCase::IgnoreCase)) &&
+        McpCapabilityPrincipal::ActiveRequestPermitsReferenceTo(*It)) {
       if (It->GetPathName().StartsWith(TEXT("/Script/")))
         return *It;
       Found = Found ? Found : *It;
@@ -237,6 +262,8 @@ static inline UEnum *McpResolveEnumByName(const FString &Identifier) {
   if (Name.IsEmpty())
     return nullptr;
   if (!FPackageName::IsShortPackageName(Name)) {
+    if (!McpHeldPath(Name))
+      return nullptr;
     if (UEnum *Enum = LoadObject<UEnum>(nullptr, *Name, nullptr, LOAD_NoWarn | LOAD_Quiet))
       return Enum;
     return Name.Contains(TEXT(".")) ? nullptr
@@ -246,7 +273,8 @@ static inline UEnum *McpResolveEnumByName(const FString &Identifier) {
   const FString Prefixed = TEXT("E") + Name;
   UEnum *Found = nullptr;
   for (TObjectIterator<UEnum> It; It; ++It) {
-    if (It->GetName().Equals(Name, ESearchCase::IgnoreCase) || It->GetName().Equals(Prefixed, ESearchCase::IgnoreCase)) {
+    if ((It->GetName().Equals(Name, ESearchCase::IgnoreCase) || It->GetName().Equals(Prefixed, ESearchCase::IgnoreCase)) &&
+        McpCapabilityPrincipal::ActiveRequestPermitsReferenceTo(*It)) {
       if (It->GetPathName().StartsWith(TEXT("/Script/")))
         return *It;
       Found = Found ? Found : *It;
