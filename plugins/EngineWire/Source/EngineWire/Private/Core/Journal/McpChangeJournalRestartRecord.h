@@ -17,6 +17,8 @@ namespace RestartParts
 constexpr int32 MaxPlacesKept = 20;
 constexpr int32 MaxPlacesNamed = 8;
 constexpr double RefreshSeconds = 10.0;
+/** How every restart notice opens (AddRestartNotice), by which a replayed reply leaves it out. */
+constexpr const TCHAR* NoticeOpening = TEXT("The editor restarted since your previous call through this server");
 
 // A client as a run left it: its latest call, when that run started, and the packages it had left unsaved. This run's
 // own rows also keep the file each place's change is in, every one (as many as the journal keeps rows for), for this
@@ -56,12 +58,27 @@ TSharedRef<FJsonObject> WriteWork(const FString& Identity, const FClientWork& Wo
  *  extension aside, case ignored; a program the system would not name counts as the same, so no live editor's record is
  *  taken from it. */
 bool SameProgram(const FString& Running, const FString& Recorded);
-/** This process's program, as a record and a taken record's name give it. */
+/** This process's program, as a record and a taken record's name give it; its instance (McpChangeJournalRestartProcess.cpp). */
 FString OwnProgram();
+FString OwnInstance();
+/** When the process with this pid started, as the system tells it (0 where it does not): with the pid, it names one
+ *  process. This process's own as a record gives it (empty where the system does not tell), and a record's. */
+uint64 ProcessStart(uint32 Pid);
+FString OwnStart();
+uint64 StartOf(const TSharedPtr<FJsonObject>& Record);
+/** The process that wrote a record still runs it: another process, running, the program that wrote it (one the record
+ *  does not name is this program) and, where both starts are known, started when the writer did. */
+bool OwnerLives(uint32 Pid, const FString& Program, uint64 Start);
+/** One record of the folder (LoadFolder): File, its own name; Taken, where a record already taken lies, with its taker. */
+void Load(FRunRecord& Run, const FString& File, const FString& Taken, uint32 Taker, const FString& TakerInstance, const FString& TakerProgram);
 /** Reads the records in the folder: this process's own (the run goes on), those gone processes left (taken by a rename
  *  that one editor alone wins; their clients are to be told), and live editors' (left alone). */
 void LoadFolder(FRunRecord& Run, const FString& Dir);
 /** Writes the run's record now when it changed, or when forced (McpChangeJournalRestart.cpp). */
 void Flush(bool bForce);
+/** For tests: the editor's record set aside whole (written, its ticker stopped) while a test runs one of its own, and put
+ *  back as it was, its calls in flight with it, with its ticker. */
+FRunRecord SetAside();
+void PutBack(FRunRecord&& Run);
 } // namespace RestartParts
 } // namespace McpChangeJournal

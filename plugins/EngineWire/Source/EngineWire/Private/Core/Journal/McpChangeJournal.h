@@ -51,6 +51,12 @@ TSharedPtr<FJsonObject> WithRestartNotice(const FString& RequestId, const TShare
  *  reached the client. A client whose reply never did (its call cancelled or expired, its stream gone) is told on a later
  *  reply. Empty for a reply that told no one. */
 TFunction<void(bool)> RestartNoticeOutcome(const FString& RequestId);
+/** A reply as a later call replays it (the idempotency ledger's receipt, JSON): without the restart notice, which tells its
+ *  client once, on the reply it rode; a client the notice never reached hears it on its next reply. */
+FString WithoutRestartNotice(const FString& ReplyJson);
+/** The same, in place, for a reply kept as its task's result once its call was answered with the task's id: its client reads
+ *  it later or never, so the notice waits for that client's next live reply (the reply's RestartNoticeOutcome hears false). */
+void DropRestartNotice(const TSharedPtr<FJsonObject>& Reply);
 
 /** The asset packages the running request RequestId changed so far (made, edited, saved, renamed); none for another. */
 void AssetsChangedBy(const FString& RequestId, TArray<FString>& OutPackages);

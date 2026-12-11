@@ -6,7 +6,10 @@
 // that an editor took and that its own record holds is told from that record alone, even where that editor stopped before
 // it could remove it and its own record lies taken too: a client that editor told hears nothing again, and what the record
 // could not list is counted once. The record keeps what a client lost until the reply that told it is known to have
-// reached it, so a run that stops before then tells it again.
+// reached it, so a run that stops before then tells it again. A record that cannot be read for now stays for a later run,
+// and a taker's record that came to name a record only after the folder was first read still holds it. A pid the system
+// gave to another process of the same program after the editor that wrote a record stopped is no editor. A reply that a
+// later call replays leaves the notice out. The editor's own record, its calls in flight with it, is as it was after.
 
 #include "Core/Journal/McpChangeJournal.h"
 
@@ -21,6 +24,9 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Guid.h"
 #include "Misc/Paths.h"
+#if PLATFORM_LINUX || PLATFORM_MAC
+#include <sys/stat.h>
+#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpChangeJournalRestartDeliveryTest, "EngineWire.Core.ChangeJournal.RestartDelivery",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -51,15 +57,36 @@ FString Row(const FString& Identity, const FString& Unsaved, int32 Count)
         "\"2026-01-01T09:00:00.000Z\",\"unsaved\":[%s],\"unsavedCount\":%d}"), *Identity, *Unsaved, Count);
 }
 
-// A record of a process that is gone (no process has a pid this high), under Name, naming Taken as records it holds.
-FString Record(const FString& Dir, const FString& Name, uint32 Pid, const FString& Rows, const FString& Taken = FString())
+// A record of a process that is gone (no process has a pid this high, unless Writer names another), under Name, naming
+// Taken as records it holds.
+FString Record(const FString& Dir, const FString& Name, uint32 Pid, const FString& Rows, const FString& Taken = FString(),
+    const FString& Writer = TEXT("\"instanceId\":\"0\",\"program\":\"UnrealEditor\""))
 {
     const FString File = FPaths::Combine(Dir, Name);
-    FFileHelper::SaveStringToFile(FString::Printf(TEXT("{\"pid\":%u,\"instanceId\":\"0\",\"program\":\"UnrealEditor\","
-        "\"runStartUtc\":\"2026-01-01T09:00:00.000Z\",\"clients\":[%s],\"taken\":[%s]}"), Pid, *Rows,
-        Taken.IsEmpty() ? TEXT("") : *FString::Printf(TEXT("\"%s\""), *Taken)), *File);
+    FFileHelper::SaveStringToFile(FString::Printf(TEXT("{\"pid\":%u,%s,\"runStartUtc\":\"2026-01-01T09:00:00.000Z\",\"clients\":[%s],"
+        "\"taken\":[%s]}"), Pid, *Writer, *Rows, Taken.IsEmpty() ? TEXT("") : *FString::Printf(TEXT("\"%s\""), *Taken)), *File);
     return File;
 }
+
+#if PLATFORM_LINUX || PLATFORM_MAC
+void SetReadable(const FString& File, bool bReadable)
+{
+    chmod(TCHAR_TO_UTF8(*FPaths::ConvertRelativePathToFull(File)), bReadable ? 0644 : 0);
+}
+
+// A process of another program at a pid of its own (started now, so after any record of this test was written), and its
+// program's name as a record gives it.
+FProcHandle Other(uint32& Pid, FString& Program)
+{
+    FProcHandle Handle = FPlatformProcess::CreateProc(TEXT("/bin/sleep"), TEXT("120"), false, true, true, &Pid, 0, nullptr, nullptr);
+    for (int32 Wait = 0; Wait < 200 && (Program.IsEmpty() || Program == McpChangeJournal::RestartParts::OwnProgram()); ++Wait)
+    {
+        Program = FPaths::GetBaseFilename(FPlatformProcess::GetApplicationName(Pid));
+        FPlatformProcess::Sleep(0.01f);
+    }
+    return Handle;
+}
+#endif
 } // namespace McpRestartDeliveryTest
 
 bool FMcpChangeJournalRestartDeliveryTest::RunTest(const FString& Parameters)
@@ -73,7 +100,8 @@ bool FMcpChangeJournalRestartDeliveryTest::RunTest(const FString& Parameters)
     const FString Action = State.Action;
     State.RequestDepth = 0;
     State.RequestId.Reset();
-    StopRunRecord(true); // the editor's own record is written now and read back at the end
+    RestartParts::Record().Pending.Add(TEXT("delivery-live"), TEXT("scoped:delivery-live")); // a call of the editor's in flight
+    RestartParts::FRunRecord LiveRun = RestartParts::SetAside(); // written, and put back whole at the end
     // A journal of its own, as a subsystem made anew would have: the editor's is put back at the end.
     FJournalState Live = MoveTemp(State);
     State = FJournalState();
@@ -102,6 +130,31 @@ bool FMcpChangeJournalRestartDeliveryTest::RunTest(const FString& Parameters)
         Row(TEXT("scoped:delivery-t"), TEXT("\"/Game/_McpScratch/McpDeliveryToldPlain\""), 1));
     Record(Dir, TEXT("2147483633.json"), 2147483633u,
         Row(TEXT("scoped:delivery-u"), TEXT("\"/Game/_McpScratch/McpDeliveryHeldPlain\""), 1), FPaths::GetCleanFilename(Second));
+    // A record that cannot be read for now (another program holds it), and a file read whole that is no record.
+    const FString Unreadable = Record(Dir, TEXT("2147483624.json"), 2147483624u,
+        Row(TEXT("scoped:delivery-k"), TEXT("\"/Game/_McpScratch/McpDeliveryUnreadable\""), 1));
+    const FString Broken = FPaths::Combine(Dir, TEXT("2147483625.json"));
+    FFileHelper::SaveStringToFile(TEXT("{\"pid\":2147483625,\"clients\":["), *Broken);
+#if PLATFORM_LINUX || PLATFORM_MAC
+    SetReadable(Unreadable, false);
+    // Pids gone editors had, given since to processes of their program started after them: one editor's own record (it
+    // had taken another, and told one of its clients), one started when the writer did (that writer runs still), and one
+    // whose record gives no start (the program alone decides).
+    uint32 Reused = 0, Running = 0, Unknown = 0;
+    FString Program, RunningProgram, UnknownProgram;
+    TArray<FProcHandle> Others = { Other(Reused, Program), Other(Running, RunningProgram), Other(Unknown, UnknownProgram) };
+    const FString Claim = FString::Printf(TEXT("2147483627.json.taken-%u-7-%s"), Reused, *Program);
+    Record(Dir, Claim, 2147483627u, Row(TEXT("scoped:delivery-q"), TEXT("\"/Game/_McpScratch/McpDeliveryReused\""), 1) + TEXT(",") +
+        Row(TEXT("scoped:delivery-s"), TEXT("\"/Game/_McpScratch/McpDeliveryReusedTold\""), 1));
+    Record(Dir, FString::Printf(TEXT("%u.json"), Reused), Reused, Row(TEXT("scoped:delivery-q"),
+        TEXT("\"/Game/_McpScratch/McpDeliveryReused\""), 1), Claim, FString::Printf(TEXT("\"instanceId\":\"7\",\"program\":\"%s\",\"processStart\":\"%llu\""),
+        *Program, RestartParts::ProcessStart(Reused) + 1));
+    const FString Alive = Record(Dir, FString::Printf(TEXT("%u.json"), Running), Running, Row(TEXT("scoped:delivery-l"),
+        TEXT("\"/Game/_McpScratch/McpDeliveryRunning\""), 1), FString(), FString::Printf(TEXT("\"instanceId\":\"8\",\"program\":\"%s\",\"processStart\":\"%llu\""),
+        *RunningProgram, RestartParts::ProcessStart(Running)));
+    const FString Older = Record(Dir, FString::Printf(TEXT("%u.json"), Unknown), Unknown, Row(TEXT("scoped:delivery-o"),
+        TEXT("\"/Game/_McpScratch/McpDeliveryNoStart\""), 1), FString(), FString::Printf(TEXT("\"instanceId\":\"9\",\"program\":\"%s\""), *UnknownProgram));
+#endif
     StartRunRecord(Dir);
 
     // Two calls of one client in flight: the second fails, the first answers later and tells.
@@ -123,6 +176,46 @@ bool FMcpChangeJournalRestartDeliveryTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("and one its taker told hears nothing again"), Notice(TEXT("delivery-t1")).IsEmpty());
     TestTrue(TEXT("and the held records go"), !FPaths::FileExists(First) && !FPaths::FileExists(Second));
 
+    // A taken record whose taker's own record came to name it only after the folder was first read, its taker stopped
+    // before it could remove it: told from that record alone.
+    const FString LateDir = FPaths::Combine(Dir, TEXT("late"));
+    const FString Late = Record(LateDir, TEXT("2147483628.json.taken-2147483635-0-UnrealEditor"), 2147483628u,
+        Row(TEXT("scoped:delivery-v"), TEXT("\"/Game/_McpScratch/McpDeliveryLate\""), 1));
+    Record(LateDir, TEXT("2147483635.json"), 2147483635u, Row(TEXT("scoped:delivery-v"), TEXT("\"/Game/_McpScratch/McpDeliveryLate\""), 1),
+        FPaths::GetCleanFilename(Late));
+    RestartParts::FRunRecord AsFirstRead; // no record named it yet
+    RestartParts::Load(AsFirstRead, FPaths::Combine(LateDir, TEXT("2147483628.json")), Late, 2147483635u, TEXT("0"), TEXT("UnrealEditor"));
+    TestTrue(TEXT("a taken record its gone taker's record names now is not read again, and goes"),
+        !AsFirstRead.Previous.Contains(TEXT("scoped:delivery-v")) && AsFirstRead.Taken.Num() == 0 && !FPaths::FileExists(Late));
+
+    // A record that cannot be read for now stays, for a later run; a file read whole that is no record goes.
+    TestFalse(TEXT("a file read whole that is no record goes"), FPaths::FileExists(Broken));
+#if PLATFORM_LINUX || PLATFORM_MAC
+    Start(TEXT("scoped:delivery-k"), TEXT("delivery-k1"));
+    TestTrue(TEXT("a record that cannot be read for now stays, its client told nothing yet"),
+        FPaths::FileExists(Unreadable) && Notice(TEXT("delivery-k1")).IsEmpty());
+    SetReadable(Unreadable, true);
+
+    // An editor's record at a pid the system gave since to a process of the same program, started later, is a gone
+    // editor's: taken, with the record it holds, and its client told once. One started when its writer did, or one that
+    // gives no start, is a live editor's.
+    Start(TEXT("scoped:delivery-q"), TEXT("delivery-q1"));
+    TestTrue(TEXT("a client of an editor whose pid runs another process of its program now is told"),
+        Notice(TEXT("delivery-q1")).Contains(TEXT("McpDeliveryReused (never saved: gone)")));
+    Start(TEXT("scoped:delivery-s"), TEXT("delivery-s1"));
+    TestTrue(TEXT("and one that editor told hears nothing again"), Notice(TEXT("delivery-s1")).IsEmpty());
+    TestFalse(TEXT("and the record it held goes"), FPaths::FileExists(FPaths::Combine(Dir, Claim)));
+    Start(TEXT("scoped:delivery-l"), TEXT("delivery-l1"));
+    Start(TEXT("scoped:delivery-o"), TEXT("delivery-o1"));
+    TestTrue(TEXT("a record whose writer runs still, or that gives no start, is left to it"),
+        Notice(TEXT("delivery-l1")).IsEmpty() && Notice(TEXT("delivery-o1")).IsEmpty() && FPaths::FileExists(Alive) && FPaths::FileExists(Older));
+    for (FProcHandle& Handle : Others)
+    {
+        FPlatformProcess::TerminateProc(Handle, true);
+        FPlatformProcess::CloseProc(Handle);
+    }
+#endif
+
     // A reply that never reached its client (its call cancelled) leaves it to tell; one that did leaves none.
     Start(TEXT("scoped:delivery-w"), TEXT("delivery-w1"));
     TestFalse(TEXT("the cancelled call's reply tells"), Notice(TEXT("delivery-w1")).IsEmpty());
@@ -135,6 +228,7 @@ bool FMcpChangeJournalRestartDeliveryTest::RunTest(const FString& Parameters)
     Start(TEXT("scoped:delivery-w"), TEXT("delivery-w2"));
     TestTrue(TEXT("the client's next reply tells it"), Notice(TEXT("delivery-w2")).Contains(TEXT("McpDeliveryCancelled (never saved: gone)")));
     const TFunction<void(bool)> Reached = RestartNoticeOutcome(TEXT("delivery-w2"));
+    TestTrue(TEXT("and asks too whether that reply reached the client"), static_cast<bool>(Reached));
     // The record written while that reply is on its way still holds what the client lost; once it arrived, no longer.
     const FString Own = FPaths::Combine(Dir, FString::Printf(TEXT("%u.json"), FPlatformProcess::GetCurrentProcessId()));
     FString Written;
@@ -154,11 +248,30 @@ bool FMcpChangeJournalRestartDeliveryTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("and once that reply reached it, no later one does"), Notice(TEXT("delivery-w3")).IsEmpty());
     TestFalse(TEXT("a reply that told no one asks nothing"), static_cast<bool>(RestartNoticeOutcome(TEXT("delivery-w3"))));
 
+    // A reply a later call replays (a keyed call's receipt) repeats what the call did, never the notice.
+    const FString Replayed = WithoutRestartNotice(FString::Printf(TEXT("{\"warnings\":[\"%s\",\"Crate is floating\"],\"receipt\":"
+        "{\"warnings\":[\"%s\"]},\"data\":{\"steps\":[{\"warnings\":[\"%s\"]}],\"note\":\"%s\"}}"), *Held, *Held, *Held, *Held));
+    TestTrue(TEXT("a replayed reply leaves the notice out of its warnings, and keeps the rest"),
+        !Replayed.Contains(TEXT("\"warnings\":[\"The editor restarted")) && !Replayed.Contains(TEXT(",\"The editor restarted")) &&
+        Replayed.Contains(TEXT("Crate is floating")) && Replayed.Contains(TEXT("\"note\":\"The editor restarted")));
+    // So does a reply kept as its task's result (its call answered with the task's id): the client's next live reply tells it.
+    TArray<TSharedPtr<FJsonValue>> TaskWarnings;
+    TaskWarnings.Add(MakeShared<FJsonValueString>(Held));
+    TaskWarnings.Add(MakeShared<FJsonValueString>(TEXT("Crate is floating")));
+    TSharedPtr<FJsonObject> TaskResult = MakeShared<FJsonObject>();
+    TaskResult->SetArrayField(TEXT("warnings"), TaskWarnings);
+    DropRestartNotice(TaskResult);
+    TestTrue(TEXT("a reply kept as a task's result leaves the notice out, and keeps the rest"),
+        TaskResult->GetArrayField(TEXT("warnings")).Num() == 1 && TaskResult->GetArrayField(TEXT("warnings"))[0]->AsString() == TEXT("Crate is floating"));
+
     StopRunRecord(true);
     IFileManager::Get().DeleteDirectory(*Dir, false, true);
     State = MoveTemp(Live);
     PublishSeq(State.Seq);
-    StartRunRecord();
+    RestartParts::PutBack(MoveTemp(LiveRun));
+    TestTrue(TEXT("the editor's own record is as it was, its calls in flight with it"),
+        RestartParts::Record().Pending.Contains(TEXT("delivery-live")) && !RestartParts::Record().Path.IsEmpty());
+    RestartParts::Record().Pending.Remove(TEXT("delivery-live"));
     State.RequestDepth = Depth;
     State.RequestId = RequestId;
     State.Action = Action;

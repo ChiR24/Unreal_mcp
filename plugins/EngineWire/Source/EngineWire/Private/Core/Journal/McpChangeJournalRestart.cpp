@@ -26,7 +26,6 @@
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
-#include "Misc/App.h"
 #include "Misc/DateTime.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
@@ -91,8 +90,9 @@ TSharedRef<FJsonObject> Build()
     }
     const TSharedRef<FJsonObject> Json = MakeShared<FJsonObject>();
     Json->SetNumberField(TEXT("pid"), static_cast<double>(FPlatformProcess::GetCurrentProcessId()));
-    Json->SetStringField(TEXT("instanceId"), FApp::GetInstanceId().ToString(EGuidFormats::Digits));
+    Json->SetStringField(TEXT("instanceId"), OwnInstance());
     Json->SetStringField(TEXT("program"), OwnProgram());
+    Json->SetStringField(TEXT("processStart"), OwnStart());
     Json->SetStringField(TEXT("runStartUtc"), Run.StartUtc);
     Json->SetArrayField(TEXT("clients"), Rows);
     Json->SetArrayField(TEXT("taken"), McpHandlerUtils::ToJsonStringArray(Taken));
@@ -171,6 +171,29 @@ FString Places(const FClientWork& Work)
     const int32 More = FMath::Max(Work.UnsavedCount, Work.Unsaved.Num()) - Named.Num();
     return FString::Join(Named, TEXT(", ")) + (More > 0 ? FString::Printf(TEXT(", and %d more"), More) : FString());
 }
+
+void Watch()
+{
+    Record().Ticker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float) { Flush(false); return true; }), 2.0f);
+}
+
+FRunRecord SetAside()
+{
+    StopRunRecord(true);
+    FRunRecord Kept = MoveTemp(Record());
+    Record() = FRunRecord();
+    return Kept;
+}
+
+void PutBack(FRunRecord&& Run)
+{
+    StopRunRecord(false);
+    Record() = MoveTemp(Run);
+    if (!Record().Path.IsEmpty())
+    {
+        Watch();
+    }
+}
 } // namespace RestartParts
 
 void StartRunRecord(const FString& Folder)
@@ -188,7 +211,7 @@ void StartRunRecord(const FString& Folder)
     }
     // The clients taken from gone processes go into this run's own record at once, and their records go.
     Flush(true);
-    Run.Ticker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float) { Flush(false); return true; }), 2.0f);
+    Watch();
 }
 
 void StopRunRecord(bool bWrite)
@@ -239,9 +262,8 @@ void AddRestartNotice(const FString& RequestId, const TSharedPtr<FJsonObject>& R
     const RestartParts::FClientWork& Work = Run.Previous.FindChecked(Client);
     const UWorld* Open = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
     const FString Level = Open ? Open->GetOutermost()->GetName() : FString(TEXT("none"));
-    McpHandlerUtils::AppendWarning(Result, FString::Printf(
-        TEXT("The editor restarted since your previous call through this server (at %s; this run started at %s). %s "
-             "The open level is now %s: read again what you rely on from before."),
+    McpHandlerUtils::AppendWarning(Result, RestartParts::NoticeOpening + FString::Printf(
+        TEXT(" (at %s; this run started at %s). %s The open level is now %s: read again what you rely on from before."),
         *Work.LastCallUtc, *Run.StartUtc,
         Work.Unsaved.Num() > 0 ? *FString::Printf(TEXT("What you had left unsaved then is lost: %s."), *RestartParts::Places(Work))
                                 : TEXT("You had left nothing unsaved then."),

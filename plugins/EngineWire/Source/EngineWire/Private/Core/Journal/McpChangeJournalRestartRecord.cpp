@@ -11,7 +11,6 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
-#include "Misc/App.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
@@ -49,12 +48,51 @@ FClientWork ReadWork(const TSharedPtr<FJsonObject>& Row)
     return Work;
 }
 
-// A record as written (whole or not at all): its clients, its writer and the records it took.
-TSharedPtr<FJsonObject> ReadRecord(const FString& File)
+// A record as written (whole or not at all): its clients, its writer and the records it took. bRead: whether the file could
+// be read at all (one held by another program for a moment is read again later).
+TSharedPtr<FJsonObject> ReadRecord(const FString& File, bool* bRead = nullptr)
 {
     FString Text;
     TSharedPtr<FJsonObject> Json;
-    return FFileHelper::LoadFileToString(Text, *File) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Json) ? Json : nullptr;
+    const bool bLoaded = FFileHelper::LoadFileToString(Text, *File);
+    if (bRead)
+    {
+        *bRead = bLoaded;
+    }
+    return bLoaded && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Json) ? Json : nullptr;
+}
+
+// The record of the editor that took a record (its pid and instance, from the taken record's name): under its own name, or
+// under that name taken in turn by another editor.
+TSharedPtr<FJsonObject> TakerRecord(const FString& Dir, uint32 Taker, const FString& Instance)
+{
+    const FString Own = FString::Printf(TEXT("%u.json"), Taker);
+    TArray<FString> Names;
+    IFileManager::Get().FindFiles(Names, *FPaths::Combine(Dir, Own + TEXT("*")), true, false);
+    for (const FString& Name : Names)
+    {
+        FString Written;
+        const TSharedPtr<FJsonObject> Found = Name == Own || Name.StartsWith(Own + TEXT(".taken-")) ? ReadRecord(FPaths::Combine(Dir, Name)) : nullptr;
+        if (Found.IsValid() && Found->TryGetStringField(TEXT("instanceId"), Written) && Written == Instance)
+        {
+            return Found;
+        }
+    }
+    return nullptr;
+}
+
+// Whether a taken record is held: named by a record as the folder was first read, or by its taker's own record now. Asked
+// once that taker is gone, when its record can no longer change; a record that names one holds its clients for good.
+bool IsHeld(const FRunRecord& Run, const FString& Taken, uint32 Taker, const FString& TakerInstance)
+{
+    const FString Name = FPaths::GetCleanFilename(Taken);
+    if (Run.Held.Contains(Name))
+    {
+        return true;
+    }
+    TArray<FString> Names;
+    const TSharedPtr<FJsonObject> Holder = TakerRecord(FPaths::GetPath(Taken), Taker, TakerInstance);
+    return Holder.IsValid() && Holder->TryGetStringArrayField(TEXT("taken"), Names) && Names.Contains(Name);
 }
 
 TSharedRef<FJsonObject> WriteWork(const FString& Identity, const FClientWork& Work)
@@ -103,31 +141,6 @@ void Merge(TMap<FString, FClientWork>& Into, const FString& Identity, const FCli
     }
 }
 
-bool SameProgram(const FString& Running, const FString& Recorded)
-{
-    const FString Name = FPaths::GetBaseFilename(Running);
-    return Name.IsEmpty() || Name.Equals(FPaths::GetBaseFilename(Recorded), ESearchCase::IgnoreCase);
-}
-
-FString OwnInstance()
-{
-    return FApp::GetInstanceId().ToString(EGuidFormats::Digits);
-}
-
-FString OwnProgram()
-{
-    return FPaths::GetBaseFilename(FPlatformProcess::ExecutablePath());
-}
-
-// The process that wrote a record still runs it: another process, running, and still the program that wrote it (a pid
-// the system has given to another program since is no editor). A record without its program was written by this
-// program.
-bool OwnerLives(uint32 Pid, const FString& Program)
-{
-    return Pid != 0 && Pid != FPlatformProcess::GetCurrentProcessId() && FPlatformProcess::IsApplicationRunning(Pid) &&
-        SameProgram(FPlatformProcess::GetApplicationName(Pid), Program.IsEmpty() ? FPlatformProcess::ExecutablePath() : Program);
-}
-
 void AddRows(FRunRecord& Run, const TArray<TSharedPtr<FJsonValue>>& Rows, const FString& SameRunStart)
 {
     for (const TSharedPtr<FJsonValue>& Value : Rows)
@@ -158,14 +171,18 @@ void AddRows(FRunRecord& Run, const TArray<TSharedPtr<FJsonValue>>& Rows, const 
 void Load(FRunRecord& Run, const FString& File, const FString& Taken, uint32 Taker, const FString& TakerInstance, const FString& TakerProgram)
 {
     const FString& From = Taken.IsEmpty() ? File : Taken;
-    const TSharedPtr<FJsonObject> Old = ReadRecord(From);
+    bool bRead = false;
+    const TSharedPtr<FJsonObject> Old = ReadRecord(From, &bRead);
     const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
     double Pid = 0.0;
     FString Instance, Program, RunStart;
     if (!Old.IsValid())
     {
-        IFileManager::Get().Delete(*From, false, false, true); // written whole or not at all: this one can never be read
-        return;
+        if (bRead)
+        {
+            IFileManager::Get().Delete(*From, false, false, true); // read, yet written whole or not at all: never a record
+        }
+        return; // one that could not be read stays, for a later run
     }
     if (!Old->TryGetArrayField(TEXT("clients"), Rows) || !Rows || !Old->TryGetNumberField(TEXT("pid"), Pid))
     {
@@ -176,7 +193,7 @@ void Load(FRunRecord& Run, const FString& File, const FString& Taken, uint32 Tak
     const uint32 Own = FPlatformProcess::GetCurrentProcessId();
     if (Taken.IsEmpty())
     {
-        if (OwnerLives(static_cast<uint32>(Pid), Program))
+        if (OwnerLives(static_cast<uint32>(Pid), Program, StartOf(Old)))
         {
             return;
         }
@@ -195,11 +212,11 @@ void Load(FRunRecord& Run, const FString& File, const FString& Taken, uint32 Tak
             return;
         }
     }
-    else if (Taker != Own && OwnerLives(Taker, TakerProgram))
+    else if (Taker != Own && OwnerLives(Taker, TakerProgram, StartOf(TakerRecord(FPaths::GetPath(Taken), Taker, TakerInstance))))
     {
-        return; // taken by an editor that still runs (a pid the system has given to another program since is none)
+        return; // taken by an editor that still runs (a pid the system has given to another process since is none)
     }
-    else if (Run.Held.Contains(FPaths::GetCleanFilename(Taken)))
+    else if (IsHeld(Run, Taken, Taker, TakerInstance))
     {
         // Its taker's record holds those clients (as it left them: one it told is no longer there), and that record
         // tells them: this run's own, or a stopped taker's that this run or another editor takes.

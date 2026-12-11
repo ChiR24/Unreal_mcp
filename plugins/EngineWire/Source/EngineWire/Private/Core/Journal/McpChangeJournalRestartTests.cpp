@@ -116,7 +116,8 @@ bool FMcpChangeJournalRestartNoticeTest::RunTest(const FString& Parameters)
     const FString Action = State.Action;
     State.RequestDepth = 0;
     State.RequestId.Reset();
-    StopRunRecord(true); // the editor's own record is written now and read back at the end
+    // The editor's own record is written now and set aside whole (its calls in flight with it), and put back at the end.
+    RestartParts::FRunRecord LiveRun = RestartParts::SetAside();
     // The test runs on a journal of its own, as a subsystem made anew would: the editor's is put back at the end.
     FJournalState Live = MoveTemp(State);
     State = FJournalState();
@@ -291,7 +292,7 @@ bool FMcpChangeJournalRestartNoticeTest::RunTest(const FString& Parameters)
     IFileManager::Get().DeleteDirectory(*Dir, false, true);
     State = MoveTemp(Live);
     PublishSeq(State.Seq);
-    StartRunRecord();
+    RestartParts::PutBack(MoveTemp(LiveRun));
     State.RequestDepth = Depth;
     State.RequestId = RequestId;
     State.Action = Action;

@@ -1,4 +1,5 @@
 #include "MCP/Transport/McpNativeTransportPrivate.h"
+#include "Core/Journal/McpChangeJournal.h"
 #include "Domains/Scripts/McpRecipeInduce.h"
 #include "MCP/Execute/Guidance/McpAssetNotFoundGuidance.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
@@ -87,9 +88,9 @@ bool FMcpNativeTransport::CompletePendingRequest(
 	{
 		LastGameThreadHeartbeat.store(FPlatformTime::Seconds());
 	}
-	// Whether the reply reached the client, for OnReached: here unless the stream's write below tells, once it is done.
-	bool bReached = false, bWriteTells = false;
-	ON_SCOPE_EXIT { if (OnReached && !bWriteTells) { OnReached(bReached); } };
+	// Whether the reply reached the client, for OnReached: not when it ends here, else as the stream's write below tells.
+	bool bWriteTells = false;
+	ON_SCOPE_EXIT { if (OnReached && !bWriteTells) { OnReached(false); } };
 	TSharedPtr<FSSEConnection> Conn;
 	{
 		FScopeLock Lock(&SSEConnectionsMutex);
@@ -194,6 +195,9 @@ bool FMcpNativeTransport::CompletePendingRequest(
 		McpSettleIdempotency(Conn->IdempotencySlot, false, nullptr);
 	}
 	Conn->IdempotencySlot.Reset();
+	// A reply kept as its task's result (the client holds the task's id) is read later or never: its restart notice waits
+	// for the client's next live reply, as this one reports below (no stream to write: not reached).
+	if (OnReached && Conn->bAnsweredRunning.load()) { McpChangeJournal::DropRestartNotice(ReportedResult); }
 	TSharedPtr<FJsonObject> ToolResult = FMcpJsonRpc::BuildToolResult(
 		bReportedSuccess, ReportedMessage, ReportedResult, ReportedErrorCode);
 	if (Conn->bModern) McpModern::StampResult(TEXT("tools/call"), ToolResult);
@@ -202,7 +206,6 @@ bool FMcpNativeTransport::CompletePendingRequest(
 		// The client was already told it was still running (AnswerStillRunning): the outcome is kept for
 		// manage_tools get_task_result and the tasks extension's tasks/get, and logged.
 		TaskResults.NoteDone(RequestId, Conn->Principal, McpTaskOutcome(bReportedSuccess, ReportedMessage, ReportedErrorCode, ReportedResult), ToolResult);
-		bReached = true; // the client reads it as its task's result
 		UE_LOG(LogMcpNativeTransport, Log, TEXT("tools/call %s finished after its task answer (tool=%s, success=%s): %s"),
 			*RequestId, *Conn->ToolName, bReportedSuccess ? TEXT("true") : TEXT("false"), *ReportedMessage.Left(400));
 		// A tasks/result held open for it is answered off the game thread, like every other write here.
@@ -216,7 +219,7 @@ bool FMcpNativeTransport::CompletePendingRequest(
 	FString CapturedToolName = Conn->ToolName;
 	FString CapturedSessionId = Conn->SessionId;
 	bool bCapturedSuccess = bReportedSuccess;
-	bWriteTells = !bReached;
+	bWriteTells = true;
 	PendingAsyncWrites.fetch_add(1);
 
 	Async(EAsyncExecution::ThreadPool,
@@ -230,7 +233,7 @@ bool FMcpNativeTransport::CompletePendingRequest(
 			if (!Conn->Socket)
 			{
 				PendingAsyncWrites.fetch_sub(1);
-				return;  // Already cleaned up by Shutdown
+				return;  // Already cleaned up by Shutdown, or by the answer that the call goes on as a task
 			}
 
 			// Inline SSE write — we already hold WriteMutex

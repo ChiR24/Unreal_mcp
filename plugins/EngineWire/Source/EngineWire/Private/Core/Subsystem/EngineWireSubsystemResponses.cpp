@@ -253,12 +253,13 @@ void UEngineWireSubsystem::SendAutomationResponse(
         }
         return;
     }
+    bool bSent = false; // whether a socket took the reply: a client gone before it came hears of the restart later
     if (ConnectionManager.IsValid())
     {
         // The masking native receipts get (McpNativeReceiptRedaction): a credential a handler echoed never leaves on
         // the bridge either.
         if (EffectiveResult.IsValid()) { McpMaskSecretsDeep(EffectiveResult); }
-        ConnectionManager->SendAutomationResponse(
+        bSent = ConnectionManager->SendAutomationResponse(
             TargetSocket,
             RequestId,
             bSuccess,
@@ -266,7 +267,7 @@ void UEngineWireSubsystem::SendAutomationResponse(
             EffectiveResult,
             EffectiveErrorCode);
     }
-    if (NoticeReached) { NoticeReached(ConnectionManager.IsValid()); }
+    if (NoticeReached) { NoticeReached(bSent); }
 }
 
 void UEngineWireSubsystem::SendAutomationError(
