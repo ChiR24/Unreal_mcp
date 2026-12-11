@@ -2,6 +2,7 @@
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 
 #include "Containers/StringConv.h"
+#include "Core/Journal/McpChangeJournal.h"
 #include "Dom/JsonValue.h"
 #include "Foundation/McpIdempotencyLedger.h"
 #include "MCP/Gateway/McpNativeGatewayCanonicalJson.h"
@@ -70,7 +71,8 @@ void McpSettleIdempotency(const FString& Slot, bool bSuccess, const TSharedPtr<F
 	const TSharedRef<TJsonWriter<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>> Writer =
 		TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&ReceiptJson);
 	FJsonSerializer::Serialize(Receipt.ToSharedRef(), Writer);
-	Ledger.Complete(Slot, ReceiptJson);
+	// A replay repeats what the call did, not the restart notice its reply carried (told once, on that reply).
+	Ledger.Complete(Slot, McpChangeJournal::WithoutRestartNotice(ReceiptJson));
 }
 
 TSharedPtr<FJsonObject> McpClaimIdempotencyKey(const FString& PrincipalIdentity, const FString& Fingerprint,
