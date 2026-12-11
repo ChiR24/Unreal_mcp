@@ -21,7 +21,8 @@ TVolumeClass* SpawnVolumeActor(
     const FString& VolumeName,
     const FVector& Location,
     const FRotator& Rotation,
-    const FVector& Extent)
+    const FVector& Extent,
+    ULevel* Level = nullptr)
 {
     if (!World)
     {
@@ -30,6 +31,9 @@ TVolumeClass* SpawnVolumeActor(
 
     FActorSpawnParameters SpawnParams;
     SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    // Null spawns into the world's current level, which add_sublevel and set_current_level can make a sublevel; a
+    // volume that must live in one level (a Level Streaming Volume in the persistent level) names it.
+    SpawnParams.OverrideLevel = Level;
     TVolumeClass* Volume = World->SpawnActor<TVolumeClass>(Location, Rotation, SpawnParams);
     if (Volume)
     {
