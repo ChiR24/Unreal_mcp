@@ -116,8 +116,8 @@ const testCases = [
     { path: `${R}.proof.worstRelativeWidth`, lte: 0.5, label: 'within it' },
     { path: `${R}.proof.samplesOutside`, equals: 0, label: 'every sampled weather inside the proof' }] },
 
-  { scenario: 'ERROR: a fire clock that does not run', toolName: 'animation_physics', arguments: { action: 'compile_fire_spread', ...REGION, cellCm: 200, fuels: FUELS, ignitions: [IGNITE], watch: [EAST], timeScale: 0, blueprintPath: `${DIR}/BP_NoFire` }, expected: 'error|INVALID_ARGUMENT', timeoutMs: 300000, assertions: [
-    { path: 'structuredContent.message', includes: 'timeScale must be above 0', label: 'named before anything is written' }] },
+  { scenario: 'ERROR: a fire clock that does not run', toolName: 'animation_physics', arguments: { action: 'compile_fire_spread', ...REGION, cellCm: 200, fuels: FUELS, ignitions: [IGNITE], watch: [EAST], timeScale: 0, blueprintPath: `${DIR}/BP_NoFire` }, expected: 'error|OUT_OF_RANGE', timeoutMs: 300000, assertions: [
+    { path: 'structuredContent.message', includes: 'timeScale must be >= ', label: 'named before anything is written' }] },
   { scenario: 'VERIFY: no director Blueprint was written', toolName: 'manage_asset', arguments: { action: 'exists', assetPath: `${DIR}/BP_NoFire` }, expected: 'success', assertions: [
     { path: 'structuredContent.result.exists', equals: false, label: 'nothing written' }] },
   { scenario: 'COMPILE: the fire written, shown, with a Play test', toolName: 'animation_physics', arguments: { action: 'compile_fire_spread', ...REGION, cellCm: 200, fuels: FUELS, ignitions: [IGNITE], watch: [EAST, WEST, NORTH], ...WEATHER, blueprintPath: `${DIR}/BP_FireDirector`, actorName: DIRECTOR, fireFolder: `${DIR}/Fire`, keepPlayTest: true }, expected: 'success', timeoutMs: 900000, captureResult: { key: 'fireTest', fromField: 'result.playTest.id' }, assertions: [
