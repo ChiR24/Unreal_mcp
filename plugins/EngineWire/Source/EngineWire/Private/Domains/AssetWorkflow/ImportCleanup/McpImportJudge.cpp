@@ -131,7 +131,7 @@ void JudgeDuplicates(const TArray<UTexture2D *> &Textures, TArray<FFinding> &Out
     if (!Texture->Source.IsValid() || !Texture->Source.GetMipData(Pixels, 0)) {
       continue;
     }
-    const FString Key = FString::Printf(TEXT("%dx%d:%d:%s"), Texture->Source.GetSizeX(), Texture->Source.GetSizeY(),
+    const FString Key = FString::Printf(TEXT("%lldx%lld:%d:%s"), static_cast<int64>(Texture->Source.GetSizeX()), static_cast<int64>(Texture->Source.GetSizeY()),
                                         static_cast<int32>(Texture->Source.GetFormat()),
                                         *FSHA1::HashBuffer(Pixels.GetData(), Pixels.Num()).ToString());
     if (UTexture2D **Original = First.Find(Key)) {

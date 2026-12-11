@@ -1,4 +1,5 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Core/Compatibility/McpBlendSpaceCompat.h"
 #include "Domains/AnimationAuthoring/McpAnimSupport.h"
 #include "Foundation/BridgeHelpers/Reflection/McpEnumName.h"
 
@@ -66,7 +67,7 @@ TSharedPtr<FJsonObject> HandleBlendSpaceSampleActions(const FString& SubAction, 
         int32 SampleIndex = INDEX_NONE;
         {
             const FMcpAssetEdit Edit(TEXT("Add Blend Sample"), {BlendSpace}, Response);
-            SampleIndex = BlendSpace->AddSample(Animation, SampleValue);
+            SampleIndex = McpAddBlendSample(BlendSpace, Animation, SampleValue);
             // Grid rebuild and referencer notifications: without it the cached grid stays stale and referencing
             // Animation Blueprints may warn "sample out of bounds".
             BlendSpace->PostEditChange();
