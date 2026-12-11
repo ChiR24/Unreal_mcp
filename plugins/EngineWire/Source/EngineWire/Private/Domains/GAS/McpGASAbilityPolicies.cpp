@@ -74,15 +74,12 @@ bool SetAbilityPolicy(const FGASRequestContext& Context, const TCHAR* Field, con
 
 // Whether this engine still runs NonInstanced abilities. UE 5.5 deprecated the policy: an ability that uses it fails
 // data validation, so its Blueprint does not compile, unless the engine's fix-up switch
-// AbilitySystem.Fix.AllowNonInstancedAbilities is on. Older engines take it as a policy like the others.
+// AbilitySystem.Fix.AllowNonInstancedAbilities is on. An engine without that switch (before 5.5) takes it as a policy
+// like the others.
 bool EngineTakesNonInstanced()
 {
-#if ENGINE_MAJOR_VERSION > 5 || (ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 5)
     const IConsoleVariable* Allow = IConsoleManager::Get().FindConsoleVariable(TEXT("AbilitySystem.Fix.AllowNonInstancedAbilities"));
-    return Allow && Allow->GetInt() != 0;
-#else
-    return true;
-#endif
+    return !Allow || Allow->GetInt() != 0;
 }
 } // namespace
 
