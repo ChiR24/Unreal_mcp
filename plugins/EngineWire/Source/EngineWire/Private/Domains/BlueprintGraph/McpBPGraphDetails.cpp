@@ -63,11 +63,12 @@ static TArray<TSharedPtr<FJsonValue>> McpExecChain(UEdGraphNode* Start, int32 Li
 }
 
 // An animation node's own settings, which its pins do not show: the asset an asset player plays (the Sequence of a
-// Sequence Player) and what its embedded `Node` struct holds for it (play rate, loop, start position ...), as typed values.
+// Sequence Player) and what its embedded FAnimNode_* struct holds for it (play rate, loop, start position ...), as typed
+// values. The struct is the one the engine names (GetFNodeProperty): `Node` on most nodes, `BlendNode` on a Two Way Blend.
 static void AddAnimNodeSettings(UEdGraphNode* Node, const TSharedPtr<FJsonObject>& Result)
 {
     const UAnimGraphNode_Base* AnimNode = Cast<UAnimGraphNode_Base>(Node);
-    FStructProperty* NodeStruct = AnimNode ? CastField<FStructProperty>(Node->GetClass()->FindPropertyByName(TEXT("Node"))) : nullptr;
+    FStructProperty* NodeStruct = AnimNode ? AnimNode->GetFNodeProperty() : nullptr;
     if (!NodeStruct)
     {
         return;
