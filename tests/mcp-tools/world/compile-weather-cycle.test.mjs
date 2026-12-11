@@ -25,7 +25,7 @@ const cycle = {
 };
 
 const testCases = [
-  { scenario: 'Setup: a sky rig (sun, sky light, atmosphere)', toolName: 'build_environment', arguments: { action: 'create_atmosphere_actor', kind: 'sky_sphere', name: RIG, lightMobility: 'stationary' }, expected: 'success', captureResult: { key: 'rigSkyLight', fromField: 'result.skyLightActor' }, assertions: [
+  { scenario: 'Setup: a sky rig (sun, sky light, atmosphere)', toolName: 'build_environment', arguments: { action: 'create_atmosphere_actor', kind: 'sky_sphere', name: RIG, lightMobility: 'stationary' }, expected: 'success', captureResult: [{ key: 'rigSkyLight', fromField: 'result.skyLightActor' }, { key: 'rigCreated', fromField: 'result.createdActors' }], assertions: [
     { path: 'structuredContent.result.sunMobility', includes: 'Stationary', label: 'the sun as asked' },
     { path: 'structuredContent.result.skyLightMobility', includes: 'Stationary', label: 'the sky light as asked' },
   ] },
@@ -98,7 +98,9 @@ const testCases = [
   { scenario: 'ERROR: a sun that is not there', toolName: 'build_environment', arguments: { ...cycle, sunActor: `NoSun_${ts}` }, expected: 'error|SUN_NOT_FOUND' },
   { scenario: 'ERROR: an unknown state', toolName: 'build_environment', arguments: { ...cycle, schedule: ['hail'] }, expected: 'error' },
   { scenario: 'ERROR: a sequence that is not there', toolName: 'build_environment', arguments: { action: 'audit_weather_cycle', sequencePath: `/Game/MCPTest/NoDay_${ts}` }, expected: 'error|INVALID_SEQUENCE' },
-  { scenario: 'Cleanup: the rig, fog, rain and player', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [`${RIG}_Sun`, `${RIG}_SkyLight`, `${RIG}_Atmosphere`, FOG, RAIN, SNOW, `LS_Day_${ts}_Player`] }, expected: 'success|not found' },
+  // Only the rig actors setup made: the level's own sky light and atmosphere, when the rig reused them, stay.
+  { scenario: 'Cleanup: the rig actors setup created', toolName: 'control_actor', arguments: { action: 'delete', actorNames: '${captured:rigCreated}' }, expected: 'success' },
+  { scenario: 'Cleanup: the fog, rain, snow and player', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [FOG, RAIN, SNOW, `LS_Day_${ts}_Player`] }, expected: 'success' },
   { scenario: 'Cleanup: the sequence', toolName: 'manage_asset', arguments: { action: 'delete', paths: [SEQ, SEQ2] }, expected: 'success' },
 ];
 

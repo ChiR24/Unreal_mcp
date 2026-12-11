@@ -158,6 +158,12 @@ bool CreateSkySphereRig(FEnvironmentBuildContext &Context)
         (bDirectionalConfigured ? 1 : 0) +
         (bSkyLightConfigured ? 1 : 0);
     Context.Resp->SetNumberField(TEXT("createdActorCount"), CreatedActorCount);
+    // Which ones this call made, by label: the actors to delete to take the rig away, never the level's own it reused.
+    TArray<FString> Created;
+    if (bAtmosphereCreated) { Created.Add(AtmosphereName); }
+    if (bDirectionalCreated) { Created.Add(DirectionalName); }
+    if (bSkyLightCreated) { Created.Add(SkyLightName); }
+    Context.Resp->SetArrayField(TEXT("createdActors"), McpHandlerUtils::ToJsonStringArray(Created));
     Context.Resp->SetNumberField(TEXT("configuredActorCount"), ConfiguredActorCount);
     // Name the rig actors so callers can address them.
     Context.Resp->SetStringField(TEXT("atmosphereActor"), AtmosphereName);
