@@ -37,7 +37,8 @@ struct FClientWork
 struct FRunRecord
 {
     FString Path;
-    TArray<FString> Taken;               // gone processes' records this run took: removed once its own record holds their clients
+    TArray<FString> Taken;               // gone processes' records this run took, and those they held: removed once its
+                                         // own record holds their clients
     TSet<FString> Held;                  // as the folder is read: the taken records its records name (each holds their clients)
     FString StartUtc;
     TMap<FString, FClientWork> Previous; // what earlier runs left, by client identity, until the client is told
@@ -76,8 +77,9 @@ uint64 StartOf(const TSharedPtr<FJsonObject>& Record);
 bool OwnerLives(uint32 Pid, const FString& Program, uint64 Start);
 /** One record of the folder (LoadFolder): File, its own name; Taken, where a record already taken lies, with its taker. */
 void Load(FRunRecord& Run, const FString& File, const FString& Taken, uint32 Taker, const FString& TakerInstance, const FString& TakerProgram);
-/** The record of the editor Taker (pid, instance) in Dir, under its own name or taken by another editor; null when none. */
-TSharedPtr<FJsonObject> TakerRecord(const FString& Dir, uint32 Taker, const FString& Instance);
+/** The record of the editor Taker (pid, instance) in Dir, under its own name or taken by another editor; null when none.
+ *  bUnsure, where given: whether a file that may be it could not be read, so that none was found tells nothing. */
+TSharedPtr<FJsonObject> TakerRecord(const FString& Dir, uint32 Taker, const FString& Instance, bool* bUnsure = nullptr);
 /** Reads the records in the folder: this process's own (the run goes on), those gone processes left (taken by a rename
  *  that one editor alone wins; their clients are to be told), and live editors' (left alone). */
 void LoadFolder(FRunRecord& Run, const FString& Dir);

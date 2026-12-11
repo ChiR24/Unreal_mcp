@@ -41,14 +41,17 @@ TSharedPtr<FJsonObject> ReadRecord(const FString& File, bool* bRead = nullptr)
 
 // The record of the editor that took a record (its pid and instance, from the taken record's name): under its own name, or
 // under that name taken in turn by another editor. A name listed that is gone by the time it is read was taken meanwhile (a
-// rename), so the folder is listed again; a record changes names only as an editor takes it, a few times at most.
-TSharedPtr<FJsonObject> TakerRecord(const FString& Dir, uint32 Taker, const FString& Instance)
+// rename), so the folder is listed again; a record changes names only as an editor takes it, a few times at most. One
+// still there that cannot be read (another program holds it for a moment) may be it: bUnsure tells so when none is found.
+TSharedPtr<FJsonObject> TakerRecord(const FString& Dir, uint32 Taker, const FString& Instance, bool* bUnsure)
 {
     const FString Own = FString::Printf(TEXT("%u.json"), Taker);
     bool bRenamed = true;
+    bool bUnread = false;
     for (int32 Listing = 0; bRenamed && Listing < MaxTakerListings; ++Listing)
     {
         bRenamed = false;
+        bUnread = false;
         TArray<FString> Names;
         IFileManager::Get().FindFiles(Names, *FPaths::Combine(Dir, Own + TEXT("*")), true, false);
         for (const FString& Name : Names)
@@ -61,28 +64,54 @@ TSharedPtr<FJsonObject> TakerRecord(const FString& Dir, uint32 Taker, const FStr
             {
                 return Found;
             }
-            bRenamed |= !bRead && !FPaths::FileExists(File);
+            const bool bGone = !bRead && !FPaths::FileExists(File);
+            bRenamed |= bGone;
+            bUnread |= !bRead && !bGone;
         }
+    }
+    if (bUnsure)
+    {
+        *bUnsure = bUnread;
     }
     return nullptr;
 }
 
 // Whether a taken record is held: named by a record as the folder was first read, or by its taker's own record now. Asked
-// once that taker is gone, when its record can no longer change; a record that names one holds its clients for good.
-bool IsHeld(const FRunRecord& Run, const FString& Taken, uint32 Taker, const FString& TakerInstance)
+// once that taker is gone, when its record can no longer change; a record that names one holds its clients for good. Not
+// known while a record that may be the taker's cannot be read.
+enum class EHeld : uint8 { No, Yes, Unknown };
+EHeld IsHeld(const FRunRecord& Run, const FString& Taken, uint32 Taker, const FString& TakerInstance)
 {
     const FString Name = FPaths::GetCleanFilename(Taken);
     if (Run.Held.Contains(Name))
     {
-        return true;
+        return EHeld::Yes;
     }
     TArray<FString> Names;
-    const TSharedPtr<FJsonObject> Holder = TakerRecord(FPaths::GetPath(Taken), Taker, TakerInstance);
-    return Holder.IsValid() && Holder->TryGetStringArrayField(TEXT("taken"), Names) && Names.Contains(Name);
+    bool bUnsure = false;
+    const TSharedPtr<FJsonObject> Holder = TakerRecord(FPaths::GetPath(Taken), Taker, TakerInstance, &bUnsure);
+    if (Holder.IsValid())
+    {
+        return Holder->TryGetStringArrayField(TEXT("taken"), Names) && Names.Contains(Name) ? EHeld::Yes : EHeld::No;
+    }
+    return bUnsure ? EHeld::Unknown : EHeld::No;
 }
 
-void AddRows(FRunRecord& Run, const TArray<TSharedPtr<FJsonValue>>& Rows, const FString& SameRunStart)
+// A record's clients, into this run's record, and with them the taken records it holds that are still there (one that could
+// not be read or removed): this run's record names those in turn until they go, so no later editor takes them again.
+void AddRows(FRunRecord& Run, const FJsonObject& Old, const TArray<TSharedPtr<FJsonValue>>& Rows, const FString& Dir,
+    const FString& SameRunStart)
 {
+    TArray<FString> Holds;
+    Old.TryGetStringArrayField(TEXT("taken"), Holds);
+    for (const FString& Name : Holds)
+    {
+        const FString Path = FPaths::Combine(Dir, Name);
+        if (FPaths::FileExists(Path))
+        {
+            Run.Taken.AddUnique(Path);
+        }
+    }
     for (const TSharedPtr<FJsonValue>& Value : Rows)
     {
         const TSharedPtr<FJsonObject>* Row = nullptr;
@@ -111,6 +140,7 @@ void AddRows(FRunRecord& Run, const TArray<TSharedPtr<FJsonValue>>& Rows, const 
 void Load(FRunRecord& Run, const FString& File, const FString& Taken, uint32 Taker, const FString& TakerInstance, const FString& TakerProgram)
 {
     const FString& From = Taken.IsEmpty() ? File : Taken;
+    const FString Dir = FPaths::GetPath(File);
     bool bRead = false;
     const TSharedPtr<FJsonObject> Old = ReadRecord(From, &bRead);
     const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
@@ -153,24 +183,28 @@ void Load(FRunRecord& Run, const FString& File, const FString& Taken, uint32 Tak
         if (bOwnRun)
         {
             Run.StartUtc = RunStart;
-            AddRows(Run, *Rows, RunStart);
+            AddRows(Run, *Old, *Rows, Dir, RunStart);
             return;
         }
         if (static_cast<uint32>(Pid) == Own)
         {
-            AddRows(Run, *Rows, FString());
+            AddRows(Run, *Old, *Rows, Dir, FString());
             return;
         }
     }
-    else if (Taker != Own && OwnerLives(Taker, TakerProgram, StartOf(TakerRecord(FPaths::GetPath(Taken), Taker, TakerInstance))))
+    else if (Taker != Own && OwnerLives(Taker, TakerProgram, StartOf(TakerRecord(Dir, Taker, TakerInstance))))
     {
         return; // taken by an editor that still runs (a pid the system has given to another process since is none)
     }
-    else if (IsHeld(Run, Taken, Taker, TakerInstance))
+    else if (const EHeld Holder = IsHeld(Run, Taken, Taker, TakerInstance); Holder != EHeld::No)
     {
         // Its taker's record holds those clients (as it left them: one it told is no longer there), and that record
-        // tells them: this run's own, or a stopped taker's that this run or another editor takes.
-        IFileManager::Get().Delete(*Taken, false, false, true);
+        // tells them: this run's own, or a stopped taker's that this run or another editor takes. While a record that may
+        // be its taker's cannot be read, it stays as it is, for a later run.
+        if (Holder == EHeld::Yes)
+        {
+            IFileManager::Get().Delete(*Taken, false, false, true);
+        }
         return;
     }
     else if (Taker == Own && TakerInstance == OwnInstance())
@@ -179,7 +213,7 @@ void Load(FRunRecord& Run, const FString& File, const FString& Taken, uint32 Tak
         // are told from here, and it stays until that record is written.
         Run.Taken.Add(Taken);
         Run.StartUtc = bOwnRun ? RunStart : Run.StartUtc;
-        AddRows(Run, *Rows, bOwnRun ? RunStart : FString());
+        AddRows(Run, *Old, *Rows, Dir, bOwnRun ? RunStart : FString());
         return;
     }
     // Taken by a rename, which one editor alone wins: another editor starting now reads the record no more.
@@ -189,7 +223,7 @@ void Load(FRunRecord& Run, const FString& File, const FString& Taken, uint32 Tak
     }
     IFileManager::Get().Delete(*(File + TEXT(".tmp")), false, false, true);
     Run.Taken.Add(Mine);
-    AddRows(Run, *Rows, FString());
+    AddRows(Run, *Old, *Rows, Dir, FString());
 }
 
 void LoadFolder(FRunRecord& Run, const FString& Dir)

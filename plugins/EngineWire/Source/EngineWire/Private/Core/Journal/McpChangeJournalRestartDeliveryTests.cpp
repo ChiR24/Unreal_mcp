@@ -18,9 +18,9 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Async/Async.h"
 #include "Core/Journal/McpChangeJournalRestartRecord.h"
+#include "Core/Journal/McpChangeJournalRestartTestRecords.h"
 #include "Core/Journal/McpChangeJournalState.h"
 #include "Dom/JsonObject.h"
-#include "Foundation/McpCapabilityPrincipal.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
 #include "Misc/AutomationTest.h"
@@ -29,56 +29,13 @@
 #include "Misc/Paths.h"
 
 #include <atomic>
-#if PLATFORM_LINUX || PLATFORM_MAC
-#include <sys/stat.h>
-#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpChangeJournalRestartDeliveryTest, "EngineWire.Core.ChangeJournal.RestartDelivery",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace McpRestartDeliveryTest
 {
-// A call by Identity whose handler returned without a reply: its reply comes later, or never.
-void Start(const FString& Identity, const FString& RequestId)
-{
-    FMcpCapabilityPrincipal Principal;
-    Principal.Identity = Identity;
-    const McpCapabilityPrincipal::FActiveRequestScope Scope(&Principal);
-    McpChangeJournal::BeginRequest(RequestId, TEXT("inspect get_editor_state"));
-    McpChangeJournal::EndRequest();
-}
-
-// The successful reply to RequestId, sent after its handler returned: the restart notice it carries, or nothing.
-FString Notice(const FString& RequestId)
-{
-    const TSharedPtr<FJsonObject> Reply = McpChangeJournal::WithRestartNotice(RequestId, nullptr);
-    TArray<FString> Warnings;
-    return Reply.IsValid() && Reply->TryGetStringArrayField(TEXT("warnings"), Warnings) && Warnings.Num() == 1 ? Warnings[0] : FString();
-}
-
-FString Row(const FString& Identity, const FString& Unsaved, int32 Count)
-{
-    return FString::Printf(TEXT("{\"identity\":\"%s\",\"lastCallUtc\":\"2026-01-01T09:30:00.000Z\",\"runStartUtc\":"
-        "\"2026-01-01T09:00:00.000Z\",\"unsaved\":[%s],\"unsavedCount\":%d}"), *Identity, *Unsaved, Count);
-}
-
-// A record of a process that is gone (no process has a pid this high, unless Writer names another), under Name, naming
-// Taken as records it holds.
-FString Record(const FString& Dir, const FString& Name, uint32 Pid, const FString& Rows, const FString& Taken = FString(),
-    const FString& Writer = TEXT("\"instanceId\":\"0\",\"program\":\"UnrealEditor\""))
-{
-    const FString File = FPaths::Combine(Dir, Name);
-    FFileHelper::SaveStringToFile(FString::Printf(TEXT("{\"pid\":%u,%s,\"runStartUtc\":\"2026-01-01T09:00:00.000Z\",\"clients\":[%s],"
-        "\"taken\":[%s]}"), Pid, *Writer, *Rows, Taken.IsEmpty() ? TEXT("") : *FString::Printf(TEXT("\"%s\""), *Taken)), *File);
-    return File;
-}
-
 #if PLATFORM_LINUX || PLATFORM_MAC
-void SetReadable(const FString& File, bool bReadable)
-{
-    chmod(TCHAR_TO_UTF8(*FPaths::ConvertRelativePathToFull(File)), bReadable ? 0644 : 0);
-}
-
 // A process of another program at a pid of its own (started now, so after any record of this test was written), and its
 // program's name as a record gives it.
 FProcHandle Other(uint32& Pid, FString& Program)
@@ -99,6 +56,7 @@ bool FMcpChangeJournalRestartDeliveryTest::RunTest(const FString& Parameters)
     (void)Parameters;
     using namespace McpChangeJournal;
     using namespace McpRestartDeliveryTest;
+    using namespace McpRestartTestRecords;
     FJournalState& State = JournalState();
     const int32 Depth = State.RequestDepth;
     const FString RequestId = State.RequestId;
