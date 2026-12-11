@@ -48,16 +48,23 @@ struct FQuery
     TArray<FString> Select;
     int32 Offset = 0;
     int32 Limit = 50;
-    FString DiffKey; // with a second table: the field that names a row in both
+    FString DiffKey;     // with a second table: the field that names a row in both
+    FString DiffAgainst; // and that table's handle
 };
 
+// The record's bounds (system-control/results.ts), refused past them by every door alike.
 constexpr int32 MaxLimit = 500;
 constexpr int32 MaxConditions = 32;
 constexpr int32 MaxRuleChars = 8000;
+constexpr int32 MaxAggregates = 8;
+constexpr int32 MaxOrderBy = 4;
+constexpr int32 MaxFields = 32;
+constexpr int32 MaxHandleChars = 64;
 
-/** Reads the query from Payload (where, rule, groupBy, aggregates, orderBy, select, offset, limit, diff.key); false
- *  with OutError for a malformed one. */
-bool Parse(const TSharedPtr<FJsonObject>& Payload, FQuery& Out, FString& OutError);
+/** Reads the query from Payload (where, rule, groupBy, aggregates, orderBy, fields, offset, limit, diff); false with
+ *  OutError and OutCode for a malformed one: INVALID_QUERY for a field of the wrong shape, OUT_OF_RANGE for a count,
+ *  length or number past the record's bounds (as the schema refuses it through /mcp). Nothing malformed is skipped. */
+bool Parse(const TSharedPtr<FJsonObject>& Payload, FQuery& Out, FString& OutError, FString* OutCode = nullptr);
 
 /** Table's rows as facts: row, t, n and e, each name followed by Suffix ("2" for the table a diff compares with).
  *  (McpResultQueryProgram.cpp) */
