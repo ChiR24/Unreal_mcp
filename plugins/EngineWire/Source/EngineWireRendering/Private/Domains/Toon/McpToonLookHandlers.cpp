@@ -51,8 +51,18 @@ bool McpToonHandlers::HandleToonLook(UEngineWireSubsystem &Bridge, const FString
     return Fail(TEXT("A toon look is measured in the edited level: stop Play In Editor first."), TEXT("PIE_ACTIVE"));
   }
   FString Why, Code;
+  const auto RefuseOutside = [&](const TArray<FString> &Outside, const FString &RefusedWhy) {
+    const TSharedPtr<FJsonObject> Refused = McpHandlerUtils::CreateResultObject();
+    Refused->SetArrayField(TEXT("outside"), McpHandlerUtils::ToJsonStringArray(Outside));
+    Bridge.SendAutomationResponse(Socket, RequestId, false, RefusedWhy, Refused, TEXT("PATH_NOT_PERMITTED"));
+    return true;
+  };
   if (McpConsolidatedActions::GetPayloadSubAction(Payload) != TEXT("compile_toon_look")) {
-    const TSharedPtr<FJsonObject> Report = Audit(*World, Payload, Why, Code);
+    TArray<FString> Outside;
+    const TSharedPtr<FJsonObject> Report = Audit(*World, Payload, Why, Code, &Outside);
+    if (!Outside.IsEmpty()) {
+      return RefuseOutside(Outside, Why + TEXT(" Nothing was drawn."));
+    }
     if (Report) {
       McpHandlerUtils::MarkNoAssetsChanged(Report);
     }
@@ -62,12 +72,10 @@ bool McpToonHandlers::HandleToonLook(UEngineWireSubsystem &Bridge, const FString
   }
   FSpec Spec;
   FView View;
-  if (!ReadSpec(Payload, Spec, Why) || !ResolveView(Spec, View, Why)) {
+  FAuditLimits ProofLimits;
+  // The whole request, the proof's and the kept look's fields too, is checked before anything is made or changed.
+  if (!ReadSpec(Payload, Spec, Why) || !ResolveView(Spec, View, Why) || !ReadKeep(Payload, Why) || !ReadAuditLimits(Payload, ProofLimits, Why)) {
     return Fail(Why, TEXT("INVALID_ARGUMENT"));
-  }
-  FString KeepAs;
-  if (Payload->TryGetStringField(TEXT("keepLook"), KeepAs) && !McpLook::ValidName(KeepAs, Why)) {
-    return Fail(FString::Printf(TEXT("keepLook: %s"), *Why), TEXT("INVALID_ARGUMENT"));
   }
   if (!FApp::CanEverRender()) {
     return Fail(TEXT("This editor does not render (-nullrhi): a toon look is solved from the frame the view draws. Run with rendering."), TEXT("NO_RENDERER"));
@@ -76,13 +84,14 @@ bool McpToonHandlers::HandleToonLook(UEngineWireSubsystem &Bridge, const FString
   APostProcessVolume *Found = FindVolume(*World, false, bMade);
   // The request names no level or asset, so the gate saw none: a path-restricted caller changes the look's volume (or
   // makes one in the open level), the shared materials and the look's instance only inside its paths.
-  const TArray<FString> Outside = OutsideCaller(*World, Found, Spec.Name);
+  const TArray<FString> Outside = OutsideCaller(*World, Found, LookPackages(Spec.Name), View);
   if (!Outside.IsEmpty()) {
-    TSharedPtr<FJsonObject> Refused = McpHandlerUtils::CreateResultObject();
-    Refused->SetArrayField(TEXT("outside"), McpHandlerUtils::ToJsonStringArray(Outside));
-    Bridge.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("Compiling toon look %s would change %d level(s), actor(s) or asset(s) outside "
-                                  "your allowed paths (outside[] names them). Nothing was changed."), *Spec.Name, Outside.Num()), Refused, TEXT("PATH_NOT_PERMITTED"));
-    return true;
+    return RefuseOutside(Outside, FString::Printf(TEXT("Compiling toon look %s would change %d level(s), actor(s) or asset(s) outside your allowed paths "
+                                                       "(outside[] names them). Nothing was changed."), *Spec.Name, Outside.Num()));
+  }
+  // The look's instance is compile's own or nothing yet: anything else at its name is refused before anything is written.
+  if (!KeptInstanceFree(Spec.Name, Why, Code)) {
+    return Fail(Why, Code);
   }
   UMaterial *Look = LookMaterial(Why);
   if (!Look || !ProbeMaterial(Why)) {
@@ -161,8 +170,11 @@ bool McpToonHandlers::HandleToonLook(UEngineWireSubsystem &Bridge, const FString
 
   const TSharedPtr<FJsonObject> Asked = MakeShared<FJsonObject>();
   Asked->Values = Payload->Values;
-  if (Payload->HasField(TEXT("keepLook"))) {
-    Asked->SetBoolField(TEXT("looks"), false); // the look about to be kept replaces the one it would be judged against
+  // The look about to be kept (keepLook true or a name) replaces the one it would be judged against; keepLook false keeps
+  // none, so the kept look is judged as it would be without the field.
+  const TSharedPtr<FJsonValue> Keep = Payload->TryGetField(TEXT("keepLook"));
+  if (Keep && (Keep->Type == EJson::String || (Keep->Type == EJson::Boolean && Keep->AsBool()))) {
+    Asked->SetBoolField(TEXT("looks"), false);
   }
   const TSharedPtr<FJsonObject> Proof = Audit(*World, Asked, Why, Code);
   const TSharedPtr<FJsonObject> Report = MakeShared<FJsonObject>();
@@ -194,6 +206,7 @@ bool McpToonHandlers::HandleToonLook(UEngineWireSubsystem &Bridge, const FString
   Bands->SetNumberField(TEXT("meanIn"), P.Bands.MeanIn);
   Bands->SetNumberField(TEXT("meanOut"), P.Bands.MeanOut);
   Bands->SetNumberField(TEXT("iterations"), P.Bands.Iterations);
+  Bands->SetNumberField(TEXT("distinct"), P.Bands.Distinct);
   Bands->SetNumberField(TEXT("pixels"), Lit.Num());
   Report->SetObjectField(TEXT("bands"), Bands);
   const TSharedPtr<FJsonObject> Edges = MakeShared<FJsonObject>();

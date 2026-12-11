@@ -65,9 +65,11 @@ Edge *= Sky ? 0 : 1;
 // The outline colour is given in the frame's exposed units, so 0.18 is middle grey on screen whatever the light: the
 // light that shows as that colour is it over the exposure the tone mapper applies (the eye adaptation value).
 const TCHAR *const LookTail = TEXT(R"HLSL(
-// Painted flat: the base colour lit by the band's light colour, at the band's light (its luminance base * 2^level).
+// Painted flat: the base colour lit by the band's light colour, at the band's light (its luminance base * 2^level). A
+// black base colour (light from an emissive surface) has no colour to light: it is painted in the light's own colour.
 float3 Paint = max(Base.rgb, 0) * Tint;
-float3 Toon = Paint * (BaseY * exp2(Q) / max(dot(Paint, Y), 1e-10));
+float3 Dir = dot(Paint, Y) > 1e-6 ? Paint : Tint;
+float3 Toon = Dir * (BaseY * exp2(Q) / max(dot(Dir, Y), 1e-10));
 float3 InkLight = float3(InkR, InkG, InkB) / max(Exposure.r, 1e-20);
 float3 Out = Sky ? Color.rgb : lerp(Toon, InkLight, Edge);
 return Out + 0 * (Dummy.r);

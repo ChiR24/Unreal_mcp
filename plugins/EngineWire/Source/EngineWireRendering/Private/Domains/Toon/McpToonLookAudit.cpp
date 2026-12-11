@@ -13,6 +13,7 @@
 #include "Materials/MaterialInstanceConstant.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/App.h"
+#include "UObject/Package.h"
 
 namespace McpToonLook {
 namespace {
@@ -68,7 +69,7 @@ void SwapBlendable(APostProcessVolume &Volume, UObject *From, UObject *To) {
 }
 } // namespace
 
-TSharedPtr<FJsonObject> Audit(UWorld &World, const TSharedPtr<FJsonObject> &Payload, FString &OutWhy, FString &OutCode) {
+TSharedPtr<FJsonObject> Audit(UWorld &World, const TSharedPtr<FJsonObject> &Payload, FString &OutWhy, FString &OutCode, TArray<FString> *OutOutside) {
   bool bMade = false;
   APostProcessVolume *Volume = FindVolume(World, false, bMade);
   UMaterialInstanceConstant *Instance = Volume ? InstanceOn(*Volume) : nullptr;
@@ -85,9 +86,23 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, const TSharedPtr<FJsonObject> &Payl
     OutCode = TEXT("INVALID_ARGUMENT");
     return nullptr;
   }
+  // What the audit reads and switches (the look's volume and instance, the materials it is measured with, the actors
+  // stamped with stencils) inside the caller's paths, or nothing is drawn.
+  const FString Name = Instance->GetName().Replace(TEXT("MI_Toon_"), TEXT(""));
+  TArray<FString> Packages = LookPackages(Name);
+  Packages.Last() = Instance->GetOutermost()->GetName();
+  const TArray<FString> Outside = OutsideCaller(World, Volume, Packages, View);
+  if (!Outside.IsEmpty()) {
+    OutWhy = FString::Printf(TEXT("Auditing the toon look would read or switch %d level(s), actor(s) or asset(s) outside your allowed paths (outside[] names them)."),
+                             Outside.Num());
+    OutCode = TEXT("PATH_NOT_PERMITTED");
+    if (OutOutside) {
+      *OutOutside = Outside;
+    }
+    return nullptr;
+  }
   const double MinShare = Limits.MinShare, MaxFollow = Limits.MaxFollow, MinRecall = Limits.MinRecall, MinPrecision = Limits.MinPrecision;
   const double Crease = Spec.CreaseDegrees;
-  const FString Name = Instance->GetName().Replace(TEXT("MI_Toon_"), TEXT(""));
   const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
   Out->SetStringField(TEXT("instance"), Instance->GetPathName());
   Out->SetStringField(TEXT("volume"), Volume->GetActorNameOrLabel());
@@ -128,7 +143,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, const TSharedPtr<FJsonObject> &Payl
   const TArray<FLinearColor> Final = Eye->Draw(SCS_FinalColorLDR, 4), Paint = Exact->Draw(SCS_FinalColorLDR, 2);
   SetLookWeight(*Volume, Instance, 0.f);
   const TArray<FLinearColor> Plain = Eye->Draw(SCS_FinalColorLDR, 4), Unpainted = Exact->Draw(SCS_FinalColorLDR, 2);
-  SetLookWeight(*Volume, Instance, 1.f);
+  SetLookWeight(*Volume, Instance, Weight); // back as it was, before anything else is drawn or refused
   // The outline painted black, then white, on a dynamic instance of the look put in its place for these two frames (the
   // kept instance is not touched), then the look put back.
   UMaterialInstanceDynamic *Ink = UMaterialInstanceDynamic::Create(Instance, GetTransientPackage());
@@ -199,7 +214,13 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, const TSharedPtr<FJsonObject> &Payl
   R.Check(TEXT("exposure"), bExposed, FMath::Abs(Stops) <= 0.25,
           bExposed ? FString::Printf(TEXT("the look moves the frame's log-average %+.2f stops (a quarter allowed)"), Stops)
                    : FString(TEXT("no pixel of the frame is left to measure once the outline is left out")));
-  if (P.bOutline && P.Width > 0) {
+  if (Probe.StencilActors > MaxStencils * MaxStencils) {
+    // Two stencil passes tell 255 * 255 actors apart: past that some share one, and the true contours between them,
+    // which every part of the rule is held to, are unknown.
+    R.Check(TEXT("outlines"), false, true,
+            FString::Printf(TEXT("%d actors in view, more than the stencils tell apart (%d): the true contours are unknown (not judged)"), Probe.StencilActors,
+                            MaxStencils * MaxStencils));
+  } else if (P.bOutline && P.Width > 0) {
     const FOutlineScore O = ScoreOutline(Contours(Probe, Depth, Normal, Crease), DrawnMask, View.Size, P.Width);
     const TSharedPtr<FJsonObject> Ob = MakeShared<FJsonObject>();
     Ob->SetNumberField(TEXT("silhouettePixels"), O.Silhouettes);
