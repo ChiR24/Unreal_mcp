@@ -145,8 +145,11 @@ FString GraphFileNameFormat(FString Format);
 bool Chain(UMovieGraphConfig &Graph, const TArray<UMovieGraphNode *> &Nodes, const FName &Pin, FString &OutFailed);
 // Clears the node's property Name and turns its override Override on, where the node has them.
 void ClearUnused(UMovieGraphNode &Node, const TCHAR *Name, const TCHAR *Override);
-// The graph made fresh in its package (an earlier compile's object is renamed away), with its one branch BranchName.
+// A graph for PackagePath built in the transient package, with its one branch BranchName.
 UMovieGraphConfig *NewGraph(const FString &PackagePath, const TCHAR *BranchName);
+// Graph put in its package and saved there, the earlier compile's graph moved out of the way and dropped only once the
+// save succeeded; false (Graph dropped, the earlier graph back in its package, the job still on it) otherwise.
+bool InstallGraph(UMovieGraphConfig &Graph, const FString &PackagePath);
 } // namespace GraphParts
 #endif
 }

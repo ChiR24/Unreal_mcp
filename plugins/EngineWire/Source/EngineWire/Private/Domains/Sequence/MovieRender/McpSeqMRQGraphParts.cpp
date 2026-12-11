@@ -2,7 +2,7 @@
 //
 // The Movie Render Graph compile's parts (McpSeqMRQInternal.h, GraphParts): the job's graph package, the graph output
 // node for a job output, the graph's file name tokens, nodes chained into an output pin and checked by their pins,
-// unused node defaults cleared, and the graph made fresh in its package.
+// unused node defaults cleared, the graph built apart, and put in its package once it saves.
 #include "Core/Compatibility/McpVersionCompatibility.h"
 
 #if MCP_HAS_MOVIE_RENDER_PIPELINE && MCP_HAS_MOVIE_RENDER_GRAPH
@@ -12,6 +12,7 @@
 #include "Graph/MovieGraphConfig.h"
 #include "Graph/MovieGraphPin.h"
 #include "MoviePipelineImageSequenceOutput.h"
+#include "Safety/McpSafeOperationsAssetSave.h"
 #include "UObject/Package.h"
 #include "UObject/SoftObjectPath.h"
 #include "UObject/UnrealType.h"
@@ -76,24 +77,12 @@ void ClearUnused(UMovieGraphNode &Node, const TCHAR *Name, const TCHAR *Override
     Flag->SetPropertyValue_InContainer(&Node, true);
 }
 
-// The graph made fresh in its package (an earlier compile's object is renamed away), with its Beauty branch.
+// A graph for PackagePath built in the transient package, with its Beauty branch: the earlier compile's graph stays in
+// its package, and the job on it, until InstallGraph has saved this one there.
 UMovieGraphConfig *NewGraph(const FString &PackagePath, const TCHAR *BranchName) {
-  const FString Name = FPackageName::GetLongPackageAssetName(PackagePath);
-  UObject *Old = nullptr;
-  if (UPackage *Loaded = FindPackage(nullptr, *PackagePath))
-    Old = StaticFindObjectFast(UObject::StaticClass(), Loaded, *Name);
-  if (Old) {
-    Old->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors | REN_NonTransactional);
-    Old->ClearFlags(RF_Public | RF_Standalone);
-    Old->MarkAsGarbage();
-  }
-  // Made through the shared helper: a name the engine stops on is refused, and with the earlier graph renamed away the
-  // package it hands back holds nothing to rebuild in place.
-  UPackage *Package = McpCreatePackageOrNull(PackagePath);
-  if (!Package)
-    return nullptr;
-  UMovieGraphConfig *Graph =
-      NewObject<UMovieGraphConfig>(Package, *Name, RF_Public | RF_Standalone | RF_Transactional);
+  const FName Name = MakeUniqueObjectName(GetTransientPackage(), UMovieGraphConfig::StaticClass(),
+                                          FName(*FPackageName::GetLongPackageAssetName(PackagePath)));
+  UMovieGraphConfig *Graph = NewObject<UMovieGraphConfig>(GetTransientPackage(), Name, RF_Transactional);
   if (!Graph)
     return nullptr;
   UMovieGraphInput *Input = Graph->AddInput();
@@ -104,6 +93,35 @@ UMovieGraphConfig *NewGraph(const FString &PackagePath, const TCHAR *BranchName)
   Graph->GetInputNode()->UpdatePins();
   Graph->GetOutputNode()->UpdatePins();
   return Graph;
+}
+
+bool InstallGraph(UMovieGraphConfig &Graph, const FString &PackagePath) {
+  const FString Name = FPackageName::GetLongPackageAssetName(PackagePath);
+  UPackage *Loaded = FindPackage(nullptr, *PackagePath);
+  UObject *Old = Loaded ? StaticFindObjectFast(UObject::StaticClass(), Loaded, *Name) : nullptr;
+  const ERenameFlags Flags = REN_DontCreateRedirectors | REN_NonTransactional;
+  if (Old)
+    Old->Rename(*MakeUniqueObjectName(GetTransientPackage(), Old->GetClass(), *Name).ToString(), GetTransientPackage(), Flags);
+  // Made through the shared helper: a name the engine stops on, or a path outside the caller's, is refused.
+  UPackage *Package = McpCreatePackageOrNull(PackagePath);
+  const bool bPlaced = Package && Graph.Rename(*Name, Package, Flags);
+  if (bPlaced)
+    Graph.SetFlags(RF_Public | RF_Standalone | RF_Transactional);
+  if (bPlaced && McpSafeOperations::McpSafeAssetSave(&Graph)) {
+    if (Old) {
+      Old->ClearFlags(RF_Public | RF_Standalone);
+      Old->MarkAsGarbage();
+    }
+    return true;
+  }
+  if (bPlaced) {
+    Graph.ClearFlags(RF_Public | RF_Standalone);
+    Graph.Rename(nullptr, GetTransientPackage(), Flags);
+  }
+  Graph.MarkAsGarbage();
+  if (Old)
+    Old->Rename(*Name, Loaded, Flags);
+  return false;
 }
 } // namespace McpSequenceMovieRender::GraphParts
 

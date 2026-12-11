@@ -38,7 +38,6 @@
 #include "MoviePipelineOutputSetting.h"
 #include "MoviePipelineQueue.h"
 #include MCP_MOVIE_PIPELINE_CONFIG_HEADER
-#include "Safety/McpSafeOperationsAssetSave.h"
 #include "UObject/Package.h"
 #include "UObject/SoftObjectPath.h"
 #include "UObject/UnrealType.h"
@@ -243,10 +242,8 @@ bool CompileRenderGraph(UMoviePipelineExecutorJob *Job, FString &OutMessage, FSt
     OutCode = TEXT("MRQ_GRAPH_FAILED");
     return false;
   }
-  McpSafeOperations::McpAnnounceIfNew(Graph);
-  Graph->MarkPackageDirty();
-  if (!McpSafeOperations::McpSafeAssetSave(Graph)) {
-    OutMessage = FString::Printf(TEXT("The render graph %s could not be saved."), *Graph->GetPathName());
+  if (!InstallGraph(*Graph, PackagePath)) {
+    OutMessage = FString::Printf(TEXT("The render graph %s could not be saved; the job keeps the graph it had."), *PackagePath);
     OutCode = TEXT("MRQ_GRAPH_FAILED");
     return false;
   }
