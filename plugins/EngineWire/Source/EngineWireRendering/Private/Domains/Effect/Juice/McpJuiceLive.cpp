@@ -186,16 +186,23 @@ void Finish(UEngineWireSubsystem *Bridge, FRun &Run, const FString &RequestId, T
   if (!Bridge) {
     return;
   }
+  // Answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal, change
+  // watch, undo block, journal), which a reply sent straight from here would skip.
   if (Run.Next < Run.Calls.Num()) {
-    Bridge->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The run stopped after %d of %d calls: Play ended, the probe went or time ran out."), Run.Next, Run.Calls.Num()),
-                                TEXT("RUN_INTERRUPTED"));
+    const FString Message = FString::Printf(TEXT("The run stopped after %d of %d calls: Play ended, the probe went or time ran out."), Run.Next, Run.Calls.Num());
+    Bridge->RunLatentReply(RequestId, TEXT("manage_effect measure_juice"), [Bridge, Socket, RequestId, Message]() {
+      Bridge->SendAutomationError(Socket, RequestId, Message, TEXT("RUN_INTERRUPTED"));
+    });
     return;
   }
   const TSharedPtr<FJsonObject> Result = Judge(Run.Spec, Run.Calls, Run.bListening);
   Result->SetNumberField(TEXT("frames"), Run.Frames);
   Result->SetNumberField(TEXT("fps"), Run.Fps);
   Result->SetNumberField(TEXT("seconds"), FMath::RoundToDouble((FPlatformTime::Seconds() - Run.StartReal) * 100.0) / 100.0);
-  Bridge->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Juice measured in Play: %d call(s), %s."), Run.Calls.Num(), *GetJsonStringField(Result, TEXT("verdict"))), Result);
+  const FString Message = FString::Printf(TEXT("Juice measured in Play: %d call(s), %s."), Run.Calls.Num(), *GetJsonStringField(Result, TEXT("verdict")));
+  Bridge->RunLatentReply(RequestId, TEXT("manage_effect measure_juice"), [Bridge, Socket, RequestId, Message, Result]() {
+    Bridge->SendAutomationResponse(Socket, RequestId, true, Message, Result);
+  });
 }
 } // namespace
 

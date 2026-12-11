@@ -270,16 +270,22 @@ bool HandleTestCorrections(UEngineWireSubsystem& Bridge, const FString& RequestI
 			return true;
 		}
 		Finish(*State);
-		if (Owner.IsValid() && !Weak.IsValid())
+		if (UEngineWireSubsystem* Self = Owner.Get())
 		{
-			// Play stopped mid-run: the counts so far judge nothing.
-			Owner->SendAutomationError(Socket, RequestId, TEXT("Play stopped before the corrections test ended; nothing was judged."), TEXT("PIE_NOT_RUNNING"));
-		}
-		else if (Owner.IsValid())
-		{
-			const TSharedPtr<FJsonObject> Result = VerifyCorrections(State->Run);
-			Owner->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Corrections tested (%d clients, %.0f ms round trip, %d tracked): %s."), State->Run.Clients,
-				State->Run.LatencyMs, State->Run.Tracks.Num(), *Result->GetStringField(TEXT("verdict"))), Result);
+			// Answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal,
+			// change watch, undo block, journal), which a reply sent straight from here would skip.
+			const bool bPlayStopped = !Weak.IsValid();
+			Self->RunLatentReply(RequestId, TEXT("manage_networking test_corrections"), [Self, State, Socket, RequestId, bPlayStopped]() {
+				if (bPlayStopped)
+				{
+					// Play stopped mid-run: the counts so far judge nothing.
+					Self->SendAutomationError(Socket, RequestId, TEXT("Play stopped before the corrections test ended; nothing was judged."), TEXT("PIE_NOT_RUNNING"));
+					return;
+				}
+				const TSharedPtr<FJsonObject> Result = VerifyCorrections(State->Run);
+				Self->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Corrections tested (%d clients, %.0f ms round trip, %d tracked): %s."), State->Run.Clients,
+					State->Run.LatencyMs, State->Run.Tracks.Num(), *Result->GetStringField(TEXT("verdict"))), Result);
+			});
 		}
 		return false;
 	}), 0.0f);

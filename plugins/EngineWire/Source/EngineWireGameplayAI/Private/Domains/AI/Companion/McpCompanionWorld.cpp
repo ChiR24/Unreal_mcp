@@ -43,6 +43,23 @@ bool OnNav(UWorld &World, const FVector &Point, double Down, FVector &Out) {
   Out = Found.Location;
   return true;
 }
+// The leader's next stop: a nav mesh point within Radius of From that a whole path reaches, drawn from the request's
+// seeded stream (uniform over the circle's area). GetRandomReachablePointInRadius draws from the engine's global
+// FMath::FRand, so seed fixed nothing: the same request walked other legs run to run, and the short-leash proof
+// teleported 5 times in one run and never in another, its legs too short for the companion to fall past the leash.
+bool NextStop(UWorld &World, FRandomStream &Random, const FVector &From, double Radius, FMover &Walk, FVector &Out) {
+  for (int32 Try = 0; Try < 32; ++Try) {
+    const double Yaw = Random.FRandRange(-180.f, 180.f);
+    const FVector Pick = From + FRotator(0, Yaw, 0).Vector() * Radius * FMath::Sqrt(Random.FRand());
+    // The projection can move the point past Radius (onto a nearer arm of the mesh): the stop is drawn again. A partial
+    // path ends short of the point, or on the floor below it: that point is not reachable from here.
+    if (OnNav(World, Pick, 0, Out) && FVector::Dist2D(From, Out) <= Radius && Walk.Set(World, From, Out) &&
+        FVector::Dist(Walk.P.Last(), Out) < 10.0) {
+      return true;
+    }
+  }
+  return false;
+}
 } // namespace
 
 bool SeenInLevel(UWorld &World, const FSpec &Spec, const AActor *Ignore, const FVector &Point, const FVector &Eye, const FVector &Forward) {
@@ -64,7 +81,6 @@ FFollowResult Follow(UWorld &World, const FSpec &Spec, const FVector &Start, con
     return Out;
   }
   FRandomStream Random(Leader.Seed);
-  UNavigationSystemV1 *Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(&World);
   FVector L = Ground + FVector(0, 0, Leader.HalfHeight), C;
   double Yaw = 0;
   if (!OnNav(World, Slot(Spec, L, Yaw), Spec.HalfHeight, C)) {
@@ -77,12 +93,11 @@ FFollowResult Follow(UWorld &World, const FSpec &Spec, const FVector &Start, con
   const int32 PauseSteps = FMath::CeilToInt32((Spec.IdleAfter + Spec.WanderSeconds + 1.0) / StepSeconds);
   int32 Block = 0;
   for (int32 Stop = 0; Stop < Leader.Stops; ++Stop) {
-    FNavLocation Next;
-    if (!Nav->GetRandomReachablePointInRadius(L - FVector(0, 0, Leader.HalfHeight), Leader.Radius, Next) ||
-        !Walk.Set(World, L - FVector(0, 0, Leader.HalfHeight), Next.Location)) {
+    FVector Next;
+    if (!NextStop(World, Random, L - FVector(0, 0, Leader.HalfHeight), Leader.Radius, Walk, Next)) {
       continue;
     }
-    Out.Route.Add(Next.Location);
+    Out.Route.Add(Next);
     ++Out.Stops;
     int32 Paused = -1, SettledAt = -1;
     for (int32 K = 0; K < 20000 && Paused < PauseSteps; ++K) {

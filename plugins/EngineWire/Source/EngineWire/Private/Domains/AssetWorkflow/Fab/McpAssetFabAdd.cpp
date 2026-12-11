@@ -130,46 +130,50 @@ bool UEngineWireSubsystem::HandleAddFabAssetToProject(
           if (Self == nullptr) {
             return;
           }
-          TSharedPtr<FJsonObject> Data = McpHandlerUtils::CreateResultObject();
-          Data->SetStringField(TEXT("listingId"), ListingId);
-          Data->SetBoolField(TEXT("accepted"), Result.bAccepted);
-          if (!Result.OperationId.IsEmpty()) {
-            Data->SetStringField(TEXT("operationId"), Result.OperationId);
-          }
-          if (!Result.bAccepted) {
-            // A full queue names the import at its head and the call that reads it.
-            if ((Result.ErrorCode == TEXT("QUEUE_FULL") || Result.ErrorCode == TEXT("ADD_ALREADY_RUNNING")) && !Result.OperationId.IsEmpty()) {
-              Data->SetObjectField(TEXT("nextCall"), McpFabImportJson::MakeStatusNextCall(Result.OperationId));
+          // Back on the game thread after the dispatch ended: inside the request's brackets again (principal, change watch,
+          // undo block, journal), which a reply sent straight from here would skip.
+          Self->RunLatentReply(RequestId, TEXT("manage_asset add_fab_asset_to_project"), [Self, RequestId, Socket, ListingId, Result]() {
+            TSharedPtr<FJsonObject> Data = McpHandlerUtils::CreateResultObject();
+            Data->SetStringField(TEXT("listingId"), ListingId);
+            Data->SetBoolField(TEXT("accepted"), Result.bAccepted);
+            if (!Result.OperationId.IsEmpty()) {
+              Data->SetStringField(TEXT("operationId"), Result.OperationId);
             }
-            Self->SendAutomationResponse(Socket, RequestId, false, Result.Error, Data, Result.ErrorCode);
-            return;
-          }
-          McpFabImportJson::SetAddFacts(Data, Result);
-          if (!Result.Phase.IsEmpty()) {
-            Data->SetStringField(TEXT("phase"), Result.Phase);
-          }
-          if (Result.QueuePosition > 0) {
-            Data->SetNumberField(TEXT("queuePosition"), Result.QueuePosition);
-          }
-          Data->SetBoolField(TEXT("alreadyRunning"), Result.bAlreadyRunning);
-          const bool bQueued = Result.Phase == TEXT("queued");
-          Data->SetObjectField(
-              TEXT("task"), McpFabImportJson::MakeTask(Result.OperationId, bQueued ? TEXT("queued") : TEXT("running")));
-          Data->SetStringField(
-              TEXT("note"),
-              TEXT("Not imported yet. Poll asset.query_marketplace with lookup=fab_import_status and this operationId until phase is done or failed; do not call this add again. "
-                   "One import runs at a time: an add made while another runs is queued and starts by itself, in order, and that read lists the queue. "
-                   "While Fab imports, the editor is held and every call, the status read included, answers EDITOR_BLOCKED: keep polling. "
-                   "Fab chooses the destination folder unless destinationPath names one; the status read reports importedRoot, and asset.move relocates a folder later. "
-                   "The packages the import creates are saved when it settles and again 15 and 60 seconds later; the status read reports saved, savedCount and unsavedPackages, so a package that could not be saved is named there."));
-          Self->SendAutomationResponse(
-              Socket, RequestId, true,
-              bQueued
-                  ? FString::Printf(TEXT("Fab is busy with another import, so %s is queued (position %d) as operation %s; it starts by itself when the running import ends."),
-                                    *ListingId, Result.QueuePosition, *Result.OperationId)
-                  : FString::Printf(TEXT("Fab accepted the download of %s; operation %s continues in the background."),
-                                    *ListingId, *Result.OperationId),
-              Data, FString());
+            if (!Result.bAccepted) {
+              // A full queue names the import at its head and the call that reads it.
+              if ((Result.ErrorCode == TEXT("QUEUE_FULL") || Result.ErrorCode == TEXT("ADD_ALREADY_RUNNING")) && !Result.OperationId.IsEmpty()) {
+                Data->SetObjectField(TEXT("nextCall"), McpFabImportJson::MakeStatusNextCall(Result.OperationId));
+              }
+              Self->SendAutomationResponse(Socket, RequestId, false, Result.Error, Data, Result.ErrorCode);
+              return;
+            }
+            McpFabImportJson::SetAddFacts(Data, Result);
+            if (!Result.Phase.IsEmpty()) {
+              Data->SetStringField(TEXT("phase"), Result.Phase);
+            }
+            if (Result.QueuePosition > 0) {
+              Data->SetNumberField(TEXT("queuePosition"), Result.QueuePosition);
+            }
+            Data->SetBoolField(TEXT("alreadyRunning"), Result.bAlreadyRunning);
+            const bool bQueued = Result.Phase == TEXT("queued");
+            Data->SetObjectField(
+                TEXT("task"), McpFabImportJson::MakeTask(Result.OperationId, bQueued ? TEXT("queued") : TEXT("running")));
+            Data->SetStringField(
+                TEXT("note"),
+                TEXT("Not imported yet. Poll asset.query_marketplace with lookup=fab_import_status and this operationId until phase is done or failed; do not call this add again. "
+                     "One import runs at a time: an add made while another runs is queued and starts by itself, in order, and that read lists the queue. "
+                     "While Fab imports, the editor is held and every call, the status read included, answers EDITOR_BLOCKED: keep polling. "
+                     "Fab chooses the destination folder unless destinationPath names one; the status read reports importedRoot, and asset.move relocates a folder later. "
+                     "The packages the import creates are saved when it settles and again 15 and 60 seconds later; the status read reports saved, savedCount and unsavedPackages, so a package that could not be saved is named there."));
+            Self->SendAutomationResponse(
+                Socket, RequestId, true,
+                bQueued
+                    ? FString::Printf(TEXT("Fab is busy with another import, so %s is queued (position %d) as operation %s; it starts by itself when the running import ends."),
+                                      *ListingId, Result.QueuePosition, *Result.OperationId)
+                    : FString::Printf(TEXT("Fab accepted the download of %s; operation %s continues in the background."),
+                                      *ListingId, *Result.OperationId),
+                Data, FString());
+          });
         });
       });
 

@@ -151,8 +151,14 @@ bool McpConfigureWaterBody(const TSharedPtr<FJsonObject> &Payload, const FString
     if (bCreatedOrFound && WaterActor)
     {
         McpApplyWaterBodyDefaults(WaterActor, Resp);
-        McpSetMaterialOnActor(WaterActor, Payload, Resp);
-        McpSetCollisionOnActor(WaterActor, Payload, Resp);
+        const int32 Set = McpSetMaterialOnActor(WaterActor, Payload, Resp) + McpSetCollisionOnActor(WaterActor, Payload, Resp);
+        // A body found with nothing to configure was answered as unchanged, unnamed: a default filled in (its mesh) or a
+        // material or collision set here changed it after all, so it is named and the message says so.
+        if ((Set > 0 || Resp->HasField(TEXT("defaultsApplied"))) && !Resp->HasField(TEXT("actorPath")))
+        {
+            McpHandlerUtils::AddVerification(Resp, WaterActor);
+            OutMessage = FString::Printf(TEXT("Configured water body %s"), *WaterActor->GetActorLabel());
+        }
     }
     return bCreatedOrFound && !McpWaterBodyEditFailed(Resp, OutMessage, OutErrorCode);
 }

@@ -4,7 +4,7 @@
 
 # Action reference
 
-Catalog revision: `d2b97c6a3efddf06`
+Catalog revision: `0fc3de5bed61708f`
 
 Both transports expose exactly ONE public MCP tool, `unreal`, with the four
 operations `search` / `describe` / `execute` / `configure`; an app signed in
@@ -15,7 +15,7 @@ never listed by `tools/list` and a direct `tools/call` on one returns a
 `DIRECT_TOOL_CALL_REMOVED` receipt rather than executing
 (`McpNativeGatewayDirectCallMigration.cpp`).
 
-The catalog declares 764 capabilities across
+The catalog declares 767 capabilities across
 23 internal parent tools.
 Every row is derived from the capability record that the gateway actually
 validates against, so `execute` cannot accept an action this table omits.
@@ -63,11 +63,11 @@ validates against, so `execute` cannot accept an action this table omits.
 | `manage_pcg` | 6 | 1 | 5 | 0 | world |
 | `manage_sequence` | 33 | 6 | 26 | 1 | cinematics, manage sequence, media, movie_render, replay, sequence, take_recorder |
 | `manage_tools` | 18 | 9 | 9 | 0 | tools |
-| `system_control` | 75 | 34 | 33 | 8 | audio, build, console, insights, logs, performance, project, python, render, security, system, viewport, widget |
+| `system_control` | 78 | 35 | 35 | 8 | audio, build, console, insights, logs, performance, project, python, render, security, system, viewport, widget |
 
 ## Capabilities requiring consent
 
-95 of 764 capabilities require consent.
+95 of 767 capabilities require consent.
 
 | Capability | Tool | Action | Effect | Consent |
 | --- | --- | --- | --- | --- |
@@ -893,9 +893,11 @@ validates against, so `execute` cannot accept an action this table omits.
 | `system_control.list_plugins` | `system_control` | `system_control` | read | read | none | `system_control.list_plugins` |
 | `system_control.list_recipes` | `system_control` | `list_recipes` | read | read | none | `system_control.list_recipes` |
 | `system_control.list_save_games` | `system_control` | `list_save_games` | read | read | none | `system_control.list_save_games` |
+| `system_control.list_write_contracts` | `system_control` | `list_write_contracts` | read | read | none | `system_control.list_write_contracts` |
 | `system_control.lumen_update_scene` | `system_control` | `manage_render` | write | write | none | `system_control.lumen_update_scene` |
 | `system_control.make_ugc_pack` | `system_control` | `make_ugc_pack` | write | write | none | `system_control.make_ugc_pack` |
 | `system_control.merge_actors` | `system_control` | `merge_actors` | write | write | none | `system_control.merge_actors` |
+| `system_control.mine_write_contracts` | `system_control` | `mine_write_contracts` | write | write | none | `system_control.mine_write_contracts` |
 | `system_control.package_project` | `system_control` | `system_control` | write | write | none | `system_control.package_project` |
 | `system_control.package_status` | `system_control` | `system_control` | read | read | none | `system_control.package_status` |
 | `system_control.play_sound` | `system_control` | `play_sound_2d` | write | write | none | `system_control.play_sound` |
@@ -921,6 +923,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `system_control.set_game_feature_active` | `system_control` | `system_control` | write | write | none | `system_control.set_game_feature_active` |
 | `system_control.set_project_setting` | `system_control` | `system_control` | write | write | none | `system_control.set_project_setting` |
 | `system_control.set_project_thumbnail` | `system_control` | `system_control` | write | write | none | `system_control.set_project_thumbnail` |
+| `system_control.snapshot_objects` | `system_control` | `snapshot_objects` | write | write | none | `system_control.snapshot_objects` |
 | `system_control.start_session` | `system_control` | `manage_insights` | write | write | none | `system_control.start_session` `system_control.stop_session` `system_control.pause_session` `system_control.resume_session` `system_control.capture_insights_trace` `system_control.send_snapshot` `system_control.write_snapshot` `system_control.start_unreal_insights` |
 | `system_control.subscribe` | `system_control` | `manage_logs` | write | write | none | `system_control.subscribe` `system_control.unsubscribe` `system_control.spawn_category` |
 | `system_control.texture_residency` | `system_control` | `texture_residency` | read | read | none | `system_control.texture_residency` |
