@@ -136,9 +136,9 @@ bool UEngineWireSubsystem::HandleBulkDeleteAssets(
   ObjectsToDelete.RemoveAll([](const UObject *Object) {
     return !IsValid(Object) || !FPackageName::DoesPackageExist(Object->GetOutermost()->GetName());
   });
-  TArray<FMcpDeleteBlocker> Blockers = McpTakeOutDeleteBlockers(ObjectsToDelete);
   TArray<TSharedPtr<FJsonValue>> Held;
-  for (FMcpDeleteBlocker &Blocker : Blockers) {
+  // A held asset is counted once, in held, never also among the valid paths.
+  const auto AddHeld = [&Held, &ValidPaths](const FMcpDeleteBlocker &Blocker) {
     TSharedPtr<FJsonObject> Row = McpHandlerUtils::CreateResultObject();
     Row->SetStringField(TEXT("path"), Blocker.Path);
     Row->SetArrayField(TEXT("heldBy"), McpHandlerUtils::ToJsonStringArray(Blocker.HeldBy));
@@ -147,7 +147,8 @@ bool UEngineWireSubsystem::HandleBulkDeleteAssets(
     ValidPaths.RemoveAll([&HeldPackage](const FString &Path) {
       return FPackageName::ObjectPathToPackageName(Path) == HeldPackage || Path == HeldPackage;
     });
-  }
+  };
+  for (const FMcpDeleteBlocker &Blocker : McpTakeOutDeleteBlockers(ObjectsToDelete)) { AddHeld(Blocker); }
   const int32 EngineDeleted = ObjectsToDelete.Num() > 0
       ? ObjectTools::DeleteObjects(ObjectsToDelete, /*bShowConfirmation=*/false) : 0;
 
@@ -188,13 +189,7 @@ bool UEngineWireSubsystem::HandleBulkDeleteAssets(
   }
   // An asset the engine left although the check before found nothing holding it (the engine refuses a whole batch
   // for one held asset) is asked again, so each one kept is named in held with what holds it; the rest stay remaining.
-  TArray<FMcpDeleteBlocker> LateBlockers = McpTakeOutDeleteBlockers(LeftObjects);
-  for (FMcpDeleteBlocker &Blocker : LateBlockers) {
-    TSharedPtr<FJsonObject> Row = McpHandlerUtils::CreateResultObject();
-    Row->SetStringField(TEXT("path"), Blocker.Path);
-    Row->SetArrayField(TEXT("heldBy"), McpHandlerUtils::ToJsonStringArray(Blocker.HeldBy));
-    Held.Add(MakeShared<FJsonValueObject>(Row));
-  }
+  for (const FMcpDeleteBlocker &Blocker : McpTakeOutDeleteBlockers(LeftObjects)) { AddHeld(Blocker); }
   for (const UObject *Left : LeftObjects) {
     RemainingArray.Add(MakeShared<FJsonValueString>(Left->GetPathName()));
   }
