@@ -12,6 +12,7 @@
 #include "Core/Compatibility/McpCompiledFeatures.h"
 #include "Domains/Audio/McpAudioPrivate.h"
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
+#include "Domains/Audio/Modal/McpAudioGuards.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 
 // compile_impact_sound and audit_impact_sound write and play the bank with the MetaSound document builder: a build
@@ -73,6 +74,12 @@ void Write(UEngineWireSubsystem& Self, FRun& Run)
 {
     const FString Name = FPackageName::GetShortName(Run.In.AssetPath);
     FString Error, Code;
+    // Edits made to the asset while the bank played would be saved with the write (or lost if it is taken back).
+    if (!McpAudioGuards::OutputIsSaved(Run.In.AssetPath, Error))
+    {
+        Self.SendAutomationError(Run.Socket, Run.RequestId, Error, TEXT("UNSAVED_CHANGES"));
+        return;
+    }
     FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Impact Sound")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
     const bool bExisted = LoadObject<UMetaSoundSource>(nullptr, *(Run.In.AssetPath + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet) != nullptr;
     UMetaSoundSource* Sound = McpAcousticPlace::FindOrCreate<UMetaSoundSource>(FPackageName::GetLongPackagePath(Run.In.AssetPath), Name, Error, Code);
@@ -104,7 +111,9 @@ void Write(UEngineWireSubsystem& Self, FRun& Run)
     }
     if (!McpAcousticPlace::SaveAll({Sound}, Error))
     {
-        Self.SendAutomationError(Run.Socket, Run.RequestId, Error, TEXT("SAVE_FAILED"));
+        // An unsaved write is not left behind: taken back as a failed write is (one this call made deleted).
+        const FString Undone = McpAcousticPlace::TakeBack(Transaction, *Sound, !bExisted);
+        Self.SendAutomationError(Run.Socket, Run.RequestId, FString::Printf(TEXT("%s could not be saved to disk."), *Run.In.AssetPath) + Undone, TEXT("SAVE_FAILED"));
         return;
     }
     const FJudged Judged = Judge(Run.Derived, Run.Heard->Rendered[0].Left);
@@ -195,6 +204,11 @@ void Compile(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FM
     if (!McpAcousticPlace::CheckOutput<UMetaSoundSource>(FPackageName::GetLongPackagePath(In.AssetPath), Name, Error, Code))
     {
         Self->SendAutomationError(Socket, RequestId, Error, Code.IsEmpty() ? FString(TEXT("CREATE_FAILED")) : Code);
+        return;
+    }
+    if (!McpAudioGuards::OutputIsSaved(In.AssetPath, Error))
+    {
+        Self->SendAutomationError(Socket, RequestId, Error, TEXT("UNSAVED_CHANGES"));
         return;
     }
     const UMetaSoundSource* Existing = LoadObject<UMetaSoundSource>(nullptr, *(In.AssetPath + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet);

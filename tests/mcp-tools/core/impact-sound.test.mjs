@@ -41,6 +41,20 @@ const testCases = [
     { path: 'structuredContent.result.modes.0.hz', lte: 130.5, label: 'and not above it' },
     { path: 'structuredContent.result.proof.verdict', equals: 'pass', label: 'played as solved' },
   ] },
+  { scenario: 'WRITE: the same bar with its modes shortened to 1 s', toolName: 'manage_audio', arguments: { action: 'compile_impact_sound', meshPath: '/Engine/BasicShapes/Cube', scale: { x: 1, y: 0.025, z: 0.025 }, material: 'steel', modes: 12, voxels: 2000, maxSeconds: 1, assetPath: `${FOLDER}/MS_BarShort` }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.body.decayCapped', equals: true, label: 'steel rings longer than 1 s, so its decays are shortened' },
+    { path: 'structuredContent.result.body.seconds', lte: 1.01, label: 'the sound lasts the contact and 1 s' },
+    { path: 'structuredContent.result.proof.verdict', equals: 'pass', label: 'played as shortened' },
+  ] },
+  { scenario: 'READ: the shortened bar audits as shortened', toolName: 'manage_audio', arguments: { action: 'audit_impact_sound', meshPath: '/Engine/BasicShapes/Cube.Cube', scale: { x: 1, y: 0.025, z: 0.025 }, material: 'steel', modes: 12, voxels: 2000, maxSeconds: 1, assetPath: `${FOLDER}/MS_BarShort.MS_BarShort` }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.audit.verdict', equals: 'pass', label: 'the object path compile returns is audited' },
+  ] },
+  { scenario: 'READ: and fails against the 4 s decays it was not made with', toolName: 'manage_audio', arguments: { action: 'audit_impact_sound', meshPath: '/Engine/BasicShapes/Cube.Cube', scale: { x: 1, y: 0.025, z: 0.025 }, material: 'steel', modes: 12, voxels: 2000, maxSeconds: 4, assetPath: `${FOLDER}/MS_BarShort` }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.audit.verdict', equals: 'fail', label: 'other decays' },
+  ] },
+  { scenario: 'ERROR: maxSeconds past 20 s (the schema refuses it)', toolName: 'manage_audio', arguments: { action: 'compile_impact_sound', meshPath: '/Engine/BasicShapes/Cube', material: 'steel', maxSeconds: 25 }, expected: 'error|OUT_OF_RANGE' },
+  { scenario: 'ERROR: a fractional mode count (the schema refuses it)', toolName: 'manage_audio', arguments: { action: 'compile_impact_sound', meshPath: '/Engine/BasicShapes/Cube', material: 'steel', modes: 2.5 }, expected: 'error|INVALID_PARAMETER_TYPE' },
+  { scenario: 'ERROR: a scale with no volume', toolName: 'manage_audio', arguments: { action: 'compile_impact_sound', meshPath: '/Engine/BasicShapes/Cube', material: 'steel', scale: { x: 1, y: 0, z: 1 } }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: nothing to strike', toolName: 'manage_audio', arguments: { action: 'compile_impact_sound', material: 'steel' }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: no such material', toolName: 'manage_audio', arguments: { action: 'compile_impact_sound', actorName: PLANK, material: 'unobtainium' }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: no such MetaSound to audit', toolName: 'manage_audio', arguments: { action: 'audit_impact_sound', ...STRUCK, assetPath: `${FOLDER}/MS_Missing` }, expected: 'error|ASSET_NOT_FOUND' },

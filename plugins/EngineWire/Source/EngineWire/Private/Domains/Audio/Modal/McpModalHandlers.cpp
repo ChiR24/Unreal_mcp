@@ -6,6 +6,7 @@
 // ticker (McpModalCompile).
 
 #include "Domains/Audio/McpAudioPrivate.h"
+#include "Domains/Audio/Modal/McpAudioGuards.h"
 #include "Domains/Audio/Modal/McpModalSteps.h"
 #include "Domains/Audio/Modal/McpModalFem.h"
 #include "Domains/Audio/Modal/McpModalGraph.h"
@@ -58,6 +59,18 @@ bool HandleModalActions(UEngineWireSubsystem* Self, const FString& RequestId, co
     if (!Sound)
     {
         Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("No MetaSound source at %s."), *In.AssetPath), TEXT("ASSET_NOT_FOUND"));
+        return true;
+    }
+    // What the audit plays must be the caller's to read: the source a redirector at assetPath leads to, and every
+    // Sound Wave its graph plays.
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Sound))
+    {
+        Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The MetaSound at %s is outside this caller's paths. Nothing was played."), *In.AssetPath), TEXT("PATH_NOT_PERMITTED"));
+        return true;
+    }
+    if (!McpAudioGuards::PermitsPlaying(McpModalGraph::Job(*Sound, RenderRate, PlayedSeconds(Derived.Bank)), Error))
+    {
+        Self->SendAutomationError(Socket, RequestId, Error, TEXT("PATH_NOT_PERMITTED"));
         return true;
     }
     Audit(Self, RequestId, Socket, TEXT("manage_audio ") + Lower, *Sound, In, MoveTemp(Derived));
