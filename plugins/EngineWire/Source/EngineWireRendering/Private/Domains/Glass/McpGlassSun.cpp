@@ -11,22 +11,31 @@
 #include "UObject/UObjectIterator.h"
 
 namespace McpGlass {
+namespace GlassSun {
+// A light the caustics can come from: one that lights the level now (shown, affecting the world, with some intensity)
+// and is no glass's caustic light. A hidden sun throws no caustic, whatever its tags.
+bool Lights(const ADirectionalLight *Light) {
+  const UDirectionalLightComponent *C = Light ? Cast<UDirectionalLightComponent>(Light->GetLightComponent()) : nullptr;
+  return C && !Light->Tags.Contains(CausticTag) && C->IsVisible() && C->bAffectsWorld && C->Intensity > 0;
+}
+} // namespace GlassSun
+
 bool FindSun(UWorld &World, FSun &Out, FString &OutWhy) {
+  // The mood's sun first while it lights the level; else the brightest directional light that does.
   McpLightingMood::FRig Rig;
   FString Ignored;
-  ADirectionalLight *Sun = McpLightingMood::FindRig(World, false, Rig, Ignored) ? Rig.Sun : nullptr;
-  double Brightest = -1;
+  ADirectionalLight *Sun = McpLightingMood::FindRig(World, false, Rig, Ignored) && GlassSun::Lights(Rig.Sun) ? Rig.Sun : nullptr;
+  double Brightest = 0;
   for (TActorIterator<ADirectionalLight> It(&World); !Sun && It; ++It) {
-    const UDirectionalLightComponent *C = Cast<UDirectionalLightComponent>(It->GetLightComponent());
-    if (C && !It->Tags.Contains(CausticTag) && C->IsVisible() && C->Intensity > Brightest) {
-      Brightest = C->Intensity;
+    if (GlassSun::Lights(*It) && It->GetLightComponent()->Intensity > Brightest) {
+      Brightest = It->GetLightComponent()->Intensity;
       Out.Light = *It;
     }
   }
   Out.Light = Sun ? Sun : Out.Light;
   UDirectionalLightComponent *C = Out.Light ? Cast<UDirectionalLightComponent>(Out.Light->GetLightComponent()) : nullptr;
   if (!C) {
-    OutWhy = TEXT("the level has no directional light for the caustics to come from (compile a lighting mood first)");
+    OutWhy = TEXT("the level has no directional light that lights it for the caustics to come from (compile a lighting mood first, or show its sun)");
     return false;
   }
   Out.Dir = FVector3d(C->GetDirection()).GetSafeNormal();

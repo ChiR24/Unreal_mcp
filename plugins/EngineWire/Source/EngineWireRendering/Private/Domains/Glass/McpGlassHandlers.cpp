@@ -45,21 +45,28 @@ bool McpGlassHandlers::HandleGlass(UEngineWireSubsystem &Bridge, const FString &
                                   Report ? FString() : Code);
     return true;
   }
+  // Everything the call reads from the request is checked before anything is traced or written: the glass, its name, the
+  // proof's bars and view, and the look's name, width and source.
   FSpec Spec;
-  FString KeepAs;
-  if (!ReadSpec(Payload, Spec, Why)) {
+  FBars Bars;
+  McpLightingMood::FSpec ViewSpec;
+  if (!ReadSpec(Payload, Spec, Why) || !ReadBars(Payload, Bars, Why) || !McpLightingMood::ReadView(Payload, ViewSpec, Why) || !ReadLook(Payload, Why)) {
     return Fail(Why, TEXT("INVALID_ARGUMENT"));
   }
-  if (Payload->TryGetStringField(TEXT("keepLook"), KeepAs) && !McpLook::ValidName(KeepAs, Why)) {
-    return Fail(FString::Printf(TEXT("keepLook: %s"), *Why), TEXT("INVALID_ARGUMENT"));
-  }
-  AActor *Glass = FindGlass(*World, Spec.Actor);
+  AActor *Glass = FindGlass(*World, Spec.Actor, Why, Code);
   if (!Glass) {
-    return Fail(FString::Printf(TEXT("no actor '%s' in the level"), *Spec.Actor), TEXT("ACTOR_NOT_FOUND"));
+    return Fail(Why, Code);
   }
   Spec.Name = GlassName(Payload, *Glass);
   if (!McpLook::ValidName(Spec.Name, Why)) {
     return Fail(FString::Printf(TEXT("name (the actor's label unless given): %s"), *Why), TEXT("INVALID_ARGUMENT"));
+  }
+  // A name is one glass's in a level: its instance, texture and lights stay that glass's.
+  const FString Dir = GlassFolder(*World);
+  if (const AActor *Holder = OtherGlass(*World, *Glass, Dir, Spec.Name)) {
+    return Fail(FString::Printf(TEXT("glass name %s is %s's (it wears MI_Glass_%s): give this glass a name of its own. Nothing was changed."), *Spec.Name,
+                                *Holder->GetActorNameOrLabel(), *Spec.Name),
+                TEXT("NAME_TAKEN"));
   }
   FSun Sun;
   FCaustic Caustic;
@@ -80,30 +87,29 @@ bool McpGlassHandlers::HandleGlass(UEngineWireSubsystem &Bridge, const FString &
       Touched.Add(P.Get());
     }
   }
-  // What shades the glass leaves the caustic lights' channel (a glass compiled before may have lit it): its shade is in
-  // the trace, and on channel 1 it would shadow the light through the glass a second time.
+  // The parts that shade the glass leave the caustic lights' channel (a glass compiled before may have lit them): their
+  // shade is in the trace, and on channel 1 they would shadow the light through the glass a second time. Only those
+  // parts: their actors' other parts may take the caustic.
   TArray<UPrimitiveComponent *> OffChannel;
-  for (const TWeakObjectPtr<AActor> &A : Caustic.ShadeActors) {
-    TArray<UPrimitiveComponent *> Parts;
-    if (A.IsValid() && A.Get() != Glass) {
-      A->GetComponents(Parts);
-    }
-    for (UPrimitiveComponent *P : Parts) {
-      if (P->LightingChannels.bChannel1) {
-        OffChannel.Add(P);
-        Touched.Add(P);
-      }
+  for (const TWeakObjectPtr<UPrimitiveComponent> &P : Caustic.ShadeParts) {
+    if (P.IsValid() && P->GetOwner() != Glass && P->LightingChannels.bChannel1) {
+      OffChannel.Add(P.Get());
+      Touched.Add(P.Get());
     }
   }
   // The receivers and shades come from the trace, not the request, so the gate never saw their levels: a path-restricted
   // caller changes none of them, the glass, its level (where the lights go), the lights it has, or the glass's assets
-  // and their shared parents (a default folder), outside its paths.
+  // and their shared parents (default folders), outside its paths.
   TArray<ADirectionalLight *> Had;
-  CausticLights(*World, Spec.Name, false, Had);
+  FString Ambiguous;
+  CausticLights(*World, Spec.Name, false, Had, Ambiguous);
+  if (!Ambiguous.IsEmpty()) {
+    return Fail(Ambiguous, TEXT("ACTOR_AMBIGUOUS"));
+  }
   TArray<UObject *> Checked = Touched;
   Checked.Append(Had);
   TArray<FString> Outside = OutsideCaller(Checked);
-  for (const FString &Package : AssetPackages(Spec.Name)) {
+  for (const FString &Package : AssetPackages(Dir, Spec.Name)) {
     if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(Package)) {
       Outside.AddUnique(Package);
     }
@@ -115,25 +121,13 @@ bool McpGlassHandlers::HandleGlass(UEngineWireSubsystem &Bridge, const FString &
                                   "allowed paths (outside[] names them). Nothing was changed."), *Spec.Name, Outside.Num()), Refused, TEXT("PATH_NOT_PERMITTED"));
     return true;
   }
+  if (!CheckOwnAssets(Dir, Spec.Name, Why, Code)) {
+    return Fail(Why, Code);
+  }
   UMaterial *GlassMaterial = GlassParent(Why);
   UMaterial *Function = GlassMaterial ? CausticParent(Why) : nullptr;
   if (!Function) {
     return Fail(Why, TEXT("MATERIAL_FAILED"));
-  }
-  FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Glass")), EMcpMutationDurability::EditorStateOnly, Touched);
-  if (!Transaction.IsRecordingUndo()) {
-    return Fail(Transaction.GetRefusalDetail(), Transaction.GetRefusalCode());
-  }
-  UMaterialInstanceConstant *Mi = Instance(TEXT("MI_Glass_") + Spec.Name, *GlassMaterial, Why);
-  UTexture2D *Texture = Mi ? WriteTexture(Spec.Name, Caustic, Why) : nullptr;
-  TArray<UMaterialInstanceConstant *> Functions;
-  for (const TCHAR *C : {TEXT("R"), TEXT("G"), TEXT("B")}) {
-    Functions.Add(Texture ? Instance(FString::Printf(TEXT("MI_GlassCaustic_%s_%s"), *Spec.Name, C), *Function, Why) : nullptr);
-  }
-  TArray<ADirectionalLight *> Lights;
-  if (!Mi || !Texture || Functions.Contains(nullptr) || !CausticLights(*World, Spec.Name, true, Lights)) {
-    Transaction.TakeBack(); // nothing is saved yet: the instances' and texture's numbers and any light made go back
-    return Fail(Why.IsEmpty() ? FString(TEXT("the glass's assets or lights could not be made")) : Why, TEXT("SPAWN_FAILED"));
   }
   // Beer-Lambert over the mean chord: what the engine's single transmittance colour stands for across the whole glass.
   FLinearColor Transmittance;
@@ -142,23 +136,31 @@ bool McpGlassHandlers::HandleGlass(UEngineWireSubsystem &Bridge, const FString &
     (&Transmittance.R)[C] = float(FMath::Exp(-Sigma * Caustic.MeanChordCm));
   }
   Transmittance.A = 1;
-  Mi->Modify();
-  WriteGlassParams(*Mi, Caustic.Index, Transmittance);
-  Mi->PostEditChange();
-  for (int32 C = 0; C < 3; ++C) {
-    Functions[C]->Modify();
-    WriteCausticParams(*Functions[C], Caustic, *Texture, C);
-    Functions[C]->PostEditChange();
+  // The glass's assets first, written and saved before the level's step opens, so that step holds no save and undo
+  // takes it back whole. Any refusal from here puts every asset back as it was (saved again where it had a file) and
+  // deletes those this call made.
+  FGlassAssets Assets;
+  const auto PutBack = [&Assets](const FString &RefusedWhy) {
+    const TArray<FString> NotBack = Assets.Restore();
+    return NotBack.IsEmpty() ? RefusedWhy + TEXT("; the glass's assets are as they were")
+                             : FString::Printf(TEXT("%s; the glass's assets were put back except %s"), *RefusedWhy, *FString::Join(NotBack, TEXT(", ")));
+  };
+  if (!Assets.Write(Dir, Spec.Name, *GlassMaterial, *Function, Caustic, Transmittance, Why)) {
+    return Fail(PutBack(Why), TEXT("SPAWN_FAILED"));
   }
-  TArray<UObject *> HadFile;
-  if (!SaveAssets({Texture, Mi, Functions[0], Functions[1], Functions[2]}, HadFile, Why)) {
-    // The texture's and instances' new numbers and any light made go back, and what this call saved over an earlier
-    // glass's assets is saved again as it was: an earlier glass keeps the look it had, on disk as in the editor.
-    Transaction.TakeBack();
-    const TArray<FString> NotBack = SaveAgain(HadFile);
-    const FString Left = NotBack.IsEmpty() ? FString() : FString::Printf(TEXT(", but %s could not be saved again as it was"), *FString::Join(NotBack, TEXT(", ")));
-    return Fail(FString::Printf(TEXT("%s; the step was taken back%s"), *Why, *Left), TEXT("SAVE_FAILED"));
+  if (!Assets.Save(Why)) {
+    return Fail(PutBack(Why) + TEXT(", and the level was not changed"), TEXT("SAVE_FAILED"));
   }
+  FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Glass")), EMcpMutationDurability::EditorStateOnly, Touched);
+  if (!Transaction.IsRecordingUndo()) {
+    return Fail(PutBack(Transaction.GetRefusalDetail()), Transaction.GetRefusalCode());
+  }
+  TArray<ADirectionalLight *> Lights;
+  if (!CausticLights(*World, Spec.Name, true, Lights, Ambiguous)) {
+    Transaction.TakeBack(); // any light made goes
+    return Fail(PutBack(TEXT("the glass's caustic lights could not be made")), TEXT("SPAWN_FAILED"));
+  }
+  UMaterialInstanceConstant *Mi = Assets.Glass;
   for (UStaticMeshComponent *M : Meshes) {
     M->Modify();
     for (int32 S = 0; S < FMath::Max(1, M->GetNumMaterials()); ++S) {
@@ -181,7 +183,7 @@ bool McpGlassHandlers::HandleGlass(UEngineWireSubsystem &Bridge, const FString &
       ++Receivers;
     }
   }
-  AimCausticLights(Lights, Sun, Caustic, Functions);
+  AimCausticLights(Lights, Sun, Caustic, Assets.Functions);
   World->MarkPackageDirty();
   World->SendAllEndOfFrameUpdates();
 
@@ -194,10 +196,9 @@ bool McpGlassHandlers::HandleGlass(UEngineWireSubsystem &Bridge, const FString &
   const TSharedPtr<FJsonObject> Proof = Audit(*World, Asked, Why, Code);
   const TSharedPtr<FJsonObject> Report = MakeShared<FJsonObject>();
   Transaction.DescribeInto(Report);
-  McpLightingMood::FSpec ViewSpec;
   McpLightingMood::FView View;
   FString LookWhy, LookCode;
-  if (McpLightingMood::ReadView(Payload, ViewSpec, LookWhy) && McpLightingMood::ResolveView(ViewSpec, View, LookWhy)) {
+  if (McpLightingMood::ResolveView(ViewSpec, View, LookWhy)) {
     if (const TSharedPtr<FJsonObject> Kept = McpLightingMood::KeepLook(*World, View, Payload, LookNameFor(Spec.Name), LookWhy, LookCode)) {
       Report->SetObjectField(TEXT("look"), Kept);
       McpPlayTests::KeepCompiledInto(*Report, Payload, TEXT("build_environment.compile_glass"),
@@ -210,7 +211,7 @@ bool McpGlassHandlers::HandleGlass(UEngineWireSubsystem &Bridge, const FString &
   Report->SetObjectField(TEXT("caustics"), DescribeCaustic(Spec, Caustic));
   Report->GetObjectField(TEXT("caustics"))->SetArrayField(TEXT("offCausticChannel"), OffNames);
   Report->SetStringField(TEXT("instance"), Mi->GetPathName());
-  Report->SetStringField(TEXT("texture"), Texture->GetPathName());
+  Report->SetStringField(TEXT("texture"), Assets.Texture->GetPathName());
   TArray<TSharedPtr<FJsonValue>> LightNames;
   for (ADirectionalLight *L : Lights) {
     LightNames.Add(MakeShared<FJsonValueString>(L->GetActorNameOrLabel()));
@@ -228,8 +229,8 @@ bool McpGlassHandlers::HandleGlass(UEngineWireSubsystem &Bridge, const FString &
                                                              *Caustic.ShadedBy[0].Key)
                                             : FString();
   Bridge.SendAutomationResponse(Socket, RequestId, true,
-                                FString::Printf(TEXT("Glass %s (%s): %d of %d photons on the glass landed on %d surfaces, %.0f%% of its light through%s; proof %s."), *Spec.Name,
-                                                *Spec.Glass, Caustic.Landed / 3, Caustic.OnGlass, Receivers, 100 * Caustic.Transmitted.Y, *Shade, *Verdict),
+                                FString::Printf(TEXT("Glass %s (%s): %d of %d photons on the glass landed, on %d surfaces, %.0f%% of its light through it%s; proof %s."),
+                                                *Spec.Name, *Spec.Glass, Caustic.LandedPhotons, Caustic.OnGlass, Receivers, 100 * Caustic.Transmitted.Y, *Shade, *Verdict),
                                 Report);
   return true;
 }

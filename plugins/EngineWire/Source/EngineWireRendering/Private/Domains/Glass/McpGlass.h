@@ -44,6 +44,9 @@ class UWorld;
 namespace McpGlass {
 inline const TCHAR *const Folder = TEXT("/Game/EngineWire/Glass");
 inline const TCHAR *const CausticTag = TEXT("MCP_GlassCaustic");
+// The most photons a compile traces: the trace runs on the editor's thread, and holds up to three landings a photon until
+// the grid is drawn.
+constexpr int32 MaxPhotons = 1000000;
 
 struct FSpec {
   FString Actor, Name, Glass = TEXT("bk7"); // Name: the request's name, else the glass's label (GlassName)
@@ -52,8 +55,17 @@ struct FSpec {
   int32 Photons = 400000, Texels = 256, Neighbours = 24;
 };
 bool ReadSpec(const TSharedPtr<FJsonObject> &Payload, FSpec &Out, FString &OutWhy);
+// The audit's bars, each 0 to 1 (refused outside, and when not a number): what compile_glass's proof is held to too.
+struct FBars {
+  double MinCorrelation = 0.8, FluxTolerance = 0.25, MaxShadowLeft = 0.1;
+};
+bool ReadBars(const TSharedPtr<FJsonObject> &Payload, FBars &Out, FString &OutWhy);
+// The kept look's request (keepLook's name, lookWidth a whole 64 to 2048, lookSource ldr or hdr), checked before anything
+// is written; the look itself is kept after the compile (McpLightingMood::KeepLook).
+bool ReadLook(const TSharedPtr<FJsonObject> &Payload, FString &OutWhy);
 
-// The sun the caustics come from: the level's atmosphere sun, or its brightest directional light.
+// The sun the caustics come from: the level's atmosphere sun, else its brightest directional light, of those that light
+// the level now (shown, affecting the world, some intensity) and are no glass's caustic light.
 struct FSun {
   ADirectionalLight *Light = nullptr;
   FVector3d Dir;              // the way its light travels
@@ -62,7 +74,8 @@ struct FSun {
 };
 bool FindSun(UWorld &World, FSun &Out, FString &OutWhy);
 
-// The glass's triangles in world space, cm, wound outward (by the sign of the enclosed volume); its volume and area.
+// The glass's triangles in world space, cm, each mesh's shells closed and wound out of the solid (CloseShells); its
+// volume and area.
 bool GlassTriangles(AActor &Actor, McpGlassOptics::FTriangles &Out, double &OutVolume, double &OutArea, FString &OutWhy);
 
 // The traced caustic: per channel, the share of the sun on a W x H grid over the plane (origin, U, V across the sun),
@@ -73,50 +86,100 @@ struct FCaustic {
   int32 Texels = 0;
   TArray<FLinearColor> Share; // Texels^2, each channel over its Max
   FVector3d Max = FVector3d::ZeroVector;
-  FVector3d Transmitted = FVector3d::ZeroVector; // flux landed over flux onto the glass, per channel
-  FVector3d Outside = FVector3d::ZeroVector;     // of that, landed beyond the grid (left out of the texture)
-  FVector3d Undrawn = FVector3d::ZeroVector;     // of that, landed where the lights along the sun cannot put it (left out)
+  // Shares of the flux onto the glass, per channel: landed after going through the glass (Transmitted), landed after the
+  // glass's outside reflected it (Reflected); of what landed, beyond the grid (Outside) or where the lights along the sun
+  // cannot put it (Undrawn), both left out of the texture.
+  FVector3d Transmitted = FVector3d::ZeroVector, Reflected = FVector3d::ZeroVector;
+  FVector3d Outside = FVector3d::ZeroVector, Undrawn = FVector3d::ZeroVector;
   FVector3d Index = FVector3d::ZeroVector;
   double MeanChordCm = 0; // 4 V / S: the mean path through the glass of light crossing it from every direction
   int32 Emitted = 0, OnGlass = 0, Landed = 0, Lost = 0;
-  // Photons whose line meets the glass but that something in the level stops before it: the glass's shade, by what casts
-  // it (actor label, photons stopped), most first. OnGlass counts only the photons that reach the glass.
-  int32 Shaded = 0;
+  int32 LandedPhotons = 0; // photons on the glass that landed in at least one channel
+  // Photons whose line meets the glass but that something in the level stops before it: the glass's shade, by the actor
+  // whose part casts it (label, photons stopped), most first; the parts that cast it. OnGlass counts only the photons
+  // that reach the glass; Unresolved those whose way back to the sun the search could not follow to an end.
+  int32 Shaded = 0, Unresolved = 0;
   TArray<TPair<FString, int32>> ShadedBy;
-  TArray<TWeakObjectPtr<AActor>> ShadeActors; // the actors ShadedBy names, in its order
+  TArray<TWeakObjectPtr<UPrimitiveComponent>> ShadeParts;
   TArray<TWeakObjectPtr<UPrimitiveComponent>> Receivers;
   double Seconds = 0;
 };
-// What first stops the sun on the way from At towards it (ToSun, unit): a visible primitive that casts shadows, as the
-// engine's sun is stopped, found through the level's collision with Query's ignored actors left out; null when the sun
-// is seen. With bCausticChannel only a primitive on lighting channel 1 stops it, as only those shadow the caustic lights.
-const UPrimitiveComponent *SunBlocker(UWorld &World, const FVector3d &At, const FVector3d &ToSun, FCollisionQueryParams Query, bool bCausticChannel = false);
-// What shades the glass now: the actors that stop the sun on its way to the glass along a Grid x Grid scan of the
-// glass's silhouette across the sun's centre, each with the share of the glass's silhouette it shades, most first.
-TArray<TPair<AActor *, double>> ShadeOf(UWorld &World, AActor &Glass, const McpGlassOptics::FBvh &Bvh, const FSun &Sun, int32 Grid = 64);
-// False with OutWhy when no photon reaches the glass: none meets it, or the sun is stopped before it everywhere (Shaded).
+// What first stops the sun on the way from At towards it (ToSun, unit), traced from At itself: a visible primitive that
+// casts shadows, as the engine's sun is stopped, found through the level's collision with Query's ignored actors left
+// out (By null: the sun is seen). With bCausticChannel only a primitive on lighting channel 1 stops it, as only those
+// shadow the caustic lights. The search passes at most MaxPassed primitives that do not stop the sun: past them it is
+// unresolved (bResolved false), neither seen nor stopped.
+struct FSunRay {
+  const UPrimitiveComponent *By = nullptr;
+  bool bResolved = true;
+  bool Seen() const { return bResolved && !By; }
+};
+constexpr int32 MaxPassed = 32;
+FSunRay SunBlocker(UWorld &World, const FVector3d &At, const FVector3d &ToSun, FCollisionQueryParams Query, bool bCausticChannel = false);
+// What shades the glass now: the actors whose parts stop the sun on its way to the glass along a Grid x Grid scan of the
+// glass's silhouette across the sun's centre, each with the share of the silhouette it shades and whether a part of it
+// that does is on lighting channel 1, most first. OutUnresolved: the scan's rays SunBlocker could not follow to an end.
+struct FShade {
+  AActor *Actor = nullptr;
+  double Share = 0;
+  bool bOnCausticChannel = false;
+};
+TArray<FShade> ShadeOf(UWorld &World, AActor &Glass, const McpGlassOptics::FBvh &Bvh, const FSun &Sun, int32 &OutUnresolved, int32 Grid = 64);
+// False with OutWhy when no photon reaches the glass (none meets it, or the sun is stopped before it everywhere: Shaded),
+// when none of the light lands where the lights can draw it, and when no channel holds Neighbours photons on the grid.
 bool Trace(UWorld &World, AActor &Glass, const FSun &Sun, const FSpec &Spec, FCaustic &Out, FString &OutWhy);
+// A landing kept for the texture: where on the plane across the sun (U, V, cm from the glass's centre), the flux it
+// carries (W) and its channel.
+struct FLanding {
+  float U = 0, V = 0, W = 0;
+  uint8 C = 0;
+};
+// The caustic's grid and texture from the landings (Trace's last step; McpGlass.h FCaustic, Origin/U/V already set):
+// square, over the landings' flux from its 1st to its 99th percentile on each axis, both ends inside, two dark texels each
+// side; per channel the k-nearest-neighbour density over the sun's (FluxOnGlass the flux onto the glass, for Outside).
+// False with OutWhy when no channel holds Neighbours photons on the grid (every share would be zero).
+bool DrawGrid(const TArray<FLanding> &Landings, int32 Texels, int32 Neighbours, double FluxOnGlass, FCaustic &Out, FString &OutWhy);
 // The share of the sun at world point P, per channel (not normalised); zero outside the grid.
 FVector3d ShareAt(const FCaustic &C, const FVector3d &P);
 
-// Materials: the shared glass and light-function parents (made or brought up to date), the kept instances and texture.
-// AssetPackages: every package compile_glass of Name may change, the shared parents and their texture included.
-TArray<FString> AssetPackages(const FString &Name);
+// Materials: the shared glass and light-function parents (made or brought up to date) and their dark default texture,
+// in Folder; each level's glasses' own instances and textures in GlassFolder, Folder and the level's map path (so two
+// levels' glasses of one name keep their own).
+FString GlassFolder(const UWorld &World);
+// Every package compile_glass of Name in Dir may change, the shared parents and their texture included.
+TArray<FString> AssetPackages(const FString &Dir, const FString &Name);
+// The glass's own assets may be written: each absent, or of its kind (McpCheckOwnOutputPath: ASSET_EXISTS for another
+// kind) and with no unsaved changes (UNSAVED_CHANGES: saving the compile's would save them too).
+bool CheckOwnAssets(const FString &Dir, const FString &Name, FString &OutWhy, FString &OutCode);
 UMaterial *GlassParent(FString &OutWhy);
 UMaterial *CausticParent(FString &OutWhy);
-UMaterialInstanceConstant *Instance(const FString &AssetName, UMaterial &Parent, FString &OutWhy);
-// The texture written in memory; the caller saves it.
-UTexture2D *WriteTexture(const FString &Name, const FCaustic &Caustic, FString &OutWhy);
-// Assets saved in order: false at the first that does not save, with OutWhy. OutHadFile holds the ones saved before it
-// whose package was on disk already: once the step is taken back, SaveAgain writes them as they were; the rest are made
-// by this call and nothing uses them. SaveAgain answers the packages that would not save.
-bool SaveAssets(const TArray<UObject *> &Assets, TArray<UObject *> &OutHadFile, FString &OutWhy);
-TArray<FString> SaveAgain(const TArray<UObject *> &Assets);
 void WriteGlassParams(UMaterialInstanceConstant &Mi, const FVector3d &Index, const FLinearColor &Transmittance);
 void WriteCausticParams(UMaterialInstanceConstant &Mi, const FCaustic &Caustic, UTexture2D &Texture, int32 Channel);
+// A glass's own assets in Dir (MI_Glass_<name>, T_Caustic_<name>, MI_GlassCaustic_<name>_R/G/B) written as one: each
+// made, or brought to this compile's values in memory with what it held kept aside, then saved together, before the
+// level is changed. Restore puts every one back as it was before Write (saved again where its package had a file) and
+// deletes those Write made, so a refusal at any later step leaves them as they were; it answers what it could not put back.
+class FGlassAssets {
+public:
+  UMaterialInstanceConstant *Glass = nullptr;
+  UTexture2D *Texture = nullptr;
+  TArray<UMaterialInstanceConstant *> Functions;
+  bool Write(const FString &Dir, const FString &Name, UMaterial &GlassMaterial, UMaterial &Function, const FCaustic &Caustic, const FLinearColor &Transmittance, FString &OutWhy);
+  bool Save(FString &OutWhy);
+  TArray<FString> Restore();
 
-// The rig: the three caustic lights of a glass (found by tag and name, made when missing), set to the sun.
-bool CausticLights(UWorld &World, const FString &Name, bool bCreate, TArray<ADirectionalLight *> &Out);
+private:
+  TArray<TFunction<void()>> PutBack; // per asset Write found: its earlier values put back in memory
+  TArray<UObject *> HadFile;         // of those, the ones whose package had a file: saved again once put back
+  TArray<FString> Made;              // the object paths of the assets Write made
+  template <typename T> T *Take(const FString &Dir, const FString &AssetName, FString &OutWhy);
+};
+
+// The rig: the three caustic lights of a glass (found by tag and name, made when missing), set to the sun. False with
+// OutAmbiguous when two lights carry one channel's tag or one light carries two: neither is used or changed.
+bool CausticLights(UWorld &World, const FString &Name, bool bCreate, TArray<ADirectionalLight *> &Out, FString &OutAmbiguous);
+// The actor other than Glass that wears glass Name's instance (in Dir) on a mesh: the name is that glass's. Null when none.
+AActor *OtherGlass(UWorld &World, const AActor &Glass, const FString &Dir, const FString &Name);
 // The caustic as the lights draw it, read back from their light-function instances and the texture they sample.
 bool ReadCaustic(const TArray<ADirectionalLight *> &Lights, FCaustic &Out, FString &OutWhy);
 void AimCausticLights(const TArray<ADirectionalLight *> &Lights, const FSun &Sun, const FCaustic &Caustic, const TArray<UMaterialInstanceConstant *> &Functions);
@@ -131,17 +194,21 @@ void AimCausticLights(const TArray<ADirectionalLight *> &Lights, const FSun &Sun
 // surface on channel 1 along the sun.
 struct FMeasure {
   int32 Pixels = 0, Footprint = 0, SunPixels = 0, UnderGlass = 0;
+  int32 ShadowSamples = 0; // pixels behind the glass with sun to compare against (ShadowLeft is their median)
+  int32 Unresolved = 0;    // pixels whose way to the sun SunBlocker could not follow to an end: left out
   FVector3d K = FVector3d::ZeroVector, Rendered = FVector3d::ZeroVector, Predicted = FVector3d::ZeroVector;
   int32 Hidden = 0;           // pixels whose way to the sun something on channel 1 stops (the caustic lights' shadow: none predicted)
   int32 OffChannel = 0;       // pixels on a surface off channel 1, the sun not hidden (the caustic lights do not light it)
   double Correlation = 0;     // Pearson, luminance, over the footprint
-  double ShadowLeft = -1;     // median share of the sun still drawn where the glass stands between it and the surface
+  double ShadowLeft = 0;      // median share of the sun still drawn where the glass stands between it and the surface
+  FVector3d Active = FVector3d::ZeroVector; // 1 for each channel the sun emits (calibrated), 0 for one it does not
 };
 bool Measure(UWorld &World, const FVector &Location, const FRotator &Rotation, float Fov, const FIntPoint &Size, const FSun &Sun, const FCaustic &Caustic,
              const TArray<ADirectionalLight *> &Lights, const AActor &GlassActor, const McpGlassOptics::FBvh &Glass, FMeasure &Out, FString &OutWhy);
 
-// The glass actor a spec or payload names (label first, then object name), in a level the caller may reach.
-AActor *FindGlass(UWorld &World, const FString &Name);
+// The glass actor a spec or payload names, in a level the caller may reach: by object path, else by object name or label
+// when exactly one actor answers to it (ACTOR_AMBIGUOUS names them when several do; ACTOR_NOT_FOUND when none).
+AActor *FindGlass(UWorld &World, const FString &Name, FString &OutWhy, FString &OutCode);
 // The glass's name: the payload's name, else the actor's label.
 FString GlassName(const TSharedPtr<FJsonObject> &Payload, const AActor &Glass);
 // The compile's reply block on the traced caustic, and a vector as a JSON [x, y, z].

@@ -2,6 +2,7 @@
 // The glass request and name, the glass actor, the compiled caustic described, and the caustic read back from what the
 // lights draw (McpGlass.h).
 #include "Domains/Glass/McpGlass.h"
+#include "Domains/Inspect/Look/McpLook.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 
@@ -36,6 +37,7 @@ TSharedPtr<FJsonObject> DescribeCaustic(const FSpec &Spec, const FCaustic &C) {
   O->SetNumberField(TEXT("photons"), C.Emitted);
   O->SetNumberField(TEXT("onGlass"), C.OnGlass);
   O->SetNumberField(TEXT("shaded"), C.Shaded);
+  O->SetNumberField(TEXT("unresolved"), C.Unresolved);
   TArray<TSharedPtr<FJsonValue>> Shade;
   for (const TPair<FString, int32> &S : C.ShadedBy) {
     const TSharedPtr<FJsonObject> By = MakeShared<FJsonObject>();
@@ -45,8 +47,10 @@ TSharedPtr<FJsonObject> DescribeCaustic(const FSpec &Spec, const FCaustic &C) {
   }
   O->SetArrayField(TEXT("shadedBy"), Shade);
   O->SetNumberField(TEXT("landed"), C.Landed);
+  O->SetNumberField(TEXT("landedPhotons"), C.LandedPhotons);
   O->SetNumberField(TEXT("lost"), C.Lost);
   O->SetField(TEXT("transmitted"), Json3(C.Transmitted));
+  O->SetField(TEXT("reflected"), Json3(C.Reflected));
   O->SetField(TEXT("outsideGrid"), Json3(C.Outside));
   O->SetField(TEXT("undrawn"), Json3(C.Undrawn));
   O->SetField(TEXT("peakShare"), Json3(C.Max));
@@ -64,34 +68,94 @@ TSharedPtr<FJsonObject> DescribeCaustic(const FSpec &Spec, const FCaustic &C) {
   return O;
 }
 
+namespace GlassRequest {
+// A whole number in [Min, Max] (Default when absent): refused when not a number, not whole or out of range, before it is
+// turned into an int32.
+bool ReadWhole(const TSharedPtr<FJsonObject> &Payload, const TCHAR *Field, int32 Min, int32 Max, int32 &InOut, FString &OutWhy) {
+  const TSharedPtr<FJsonValue> V = Payload->TryGetField(Field);
+  if (!V.IsValid()) {
+    return true;
+  }
+  const double D = V->Type == EJson::Number ? V->AsNumber() : -1.0e300;
+  if (!FMath::IsFinite(D) || D != FMath::RoundToDouble(D) || D < Min || D > Max) {
+    OutWhy = FString::Printf(TEXT("%s is a whole number from %d to %d"), Field, Min, Max);
+    return false;
+  }
+  InOut = int32(D);
+  return true;
+}
+
+// A number in [Min, Max] (Default when absent): refused when not a finite number in range.
+bool ReadNumber(const TSharedPtr<FJsonObject> &Payload, const TCHAR *Field, double Min, double Max, double &InOut, FString &OutWhy) {
+  const TSharedPtr<FJsonValue> V = Payload->TryGetField(Field);
+  if (!V.IsValid()) {
+    return true;
+  }
+  const double D = V->Type == EJson::Number ? V->AsNumber() : -1.0e300;
+  if (!FMath::IsFinite(D) || D < Min || D > Max) {
+    OutWhy = Max < 1e300 ? FString::Printf(TEXT("%s is a number from %g to %g"), Field, Min, Max) : FString::Printf(TEXT("%s is a finite number of at least %g"), Field, Min);
+    return false;
+  }
+  InOut = D;
+  return true;
+}
+} // namespace GlassRequest
+
 bool ReadSpec(const TSharedPtr<FJsonObject> &Payload, FSpec &Out, FString &OutWhy) {
+  using namespace GlassRequest;
   Out.Actor = GetJsonStringField(Payload, TEXT("actor"), TEXT(""));
   if (Out.Actor.IsEmpty()) {
     OutWhy = TEXT("actor names the glass: a closed mesh actor in the level");
     return false;
   }
   Out.Glass = GetJsonStringField(Payload, TEXT("glass"), TEXT("bk7")).ToLower();
-  Out.ThicknessCm = GetJsonNumberField(Payload, TEXT("thicknessCm"), 1);
-  Out.Photons = GetJsonIntField(Payload, TEXT("photons"), 400000);
-  Out.Texels = GetJsonIntField(Payload, TEXT("texels"), 256);
-  Out.Neighbours = GetJsonIntField(Payload, TEXT("neighbours"), 24);
-  const TArray<TSharedPtr<FJsonValue>> *Tint = nullptr;
-  if (Payload->TryGetArrayField(TEXT("tint"), Tint) && Tint) {
-    if (Tint->Num() != 3) {
-      OutWhy = TEXT("tint is [r, g, b]: the share of each channel passed through thicknessCm of the glass");
-      return false;
-    }
-    Out.Tint = FLinearColor(float((*Tint)[0]->AsNumber()), float((*Tint)[1]->AsNumber()), float((*Tint)[2]->AsNumber()));
-  }
   McpGlassOptics::FGlass Kind;
   if (!McpGlassOptics::FindGlass(Out.Glass, Kind)) {
     OutWhy = FString::Printf(TEXT("glass is one of %s"), *FString::Join(McpGlassOptics::GlassNames(), TEXT(", ")));
     return false;
   }
-  const auto In = [](double V) { return V > 0 && V <= 1; };
-  if (!In(Out.Tint.R) || !In(Out.Tint.G) || !In(Out.Tint.B) || Out.ThicknessCm < 0.001 || Out.Photons < 1000 || Out.Photons > 4000000 || Out.Texels < 32 ||
-      Out.Texels > 1024 || Out.Neighbours < 4 || Out.Neighbours > 256) {
-    OutWhy = TEXT("tint channels are above 0 and at most 1, thicknessCm at least 0.001, photons 1000 to 4000000, texels 32 to 1024, neighbours 4 to 256");
+  // mcp-cap: input photons (the trace's work and landings are bounded by MaxPhotons; more is refused)
+  if (!ReadNumber(Payload, TEXT("thicknessCm"), 0.001, 1.0e300, Out.ThicknessCm, OutWhy) || !ReadWhole(Payload, TEXT("photons"), 1000, MaxPhotons, Out.Photons, OutWhy) ||
+      !ReadWhole(Payload, TEXT("texels"), 32, 1024, Out.Texels, OutWhy) || !ReadWhole(Payload, TEXT("neighbours"), 4, 256, Out.Neighbours, OutWhy)) {
+    return false;
+  }
+  const TArray<TSharedPtr<FJsonValue>> *Tint = nullptr;
+  if (Payload->HasField(TEXT("tint"))) {
+    double Rgb[3] = {0, 0, 0};
+    const bool bTriple = Payload->TryGetArrayField(TEXT("tint"), Tint) && Tint && Tint->Num() == 3;
+    for (int32 C = 0; bTriple && C < 3; ++C) {
+      Rgb[C] = (*Tint)[C].IsValid() && (*Tint)[C]->Type == EJson::Number ? (*Tint)[C]->AsNumber() : 0.0;
+    }
+    // Written to fail for a NaN as well.
+    if (!bTriple || !(Rgb[0] > 0 && Rgb[0] <= 1 && Rgb[1] > 0 && Rgb[1] <= 1 && Rgb[2] > 0 && Rgb[2] <= 1)) {
+      OutWhy = TEXT("tint is [r, g, b], each above 0 and at most 1: the share of each channel passed through thicknessCm of the glass");
+      return false;
+    }
+    Out.Tint = FLinearColor(float(Rgb[0]), float(Rgb[1]), float(Rgb[2]));
+  }
+  return true;
+}
+
+bool ReadBars(const TSharedPtr<FJsonObject> &Payload, FBars &Out, FString &OutWhy) {
+  using namespace GlassRequest;
+  return ReadNumber(Payload, TEXT("minCorrelation"), 0, 1, Out.MinCorrelation, OutWhy) && ReadNumber(Payload, TEXT("fluxTolerance"), 0, 1, Out.FluxTolerance, OutWhy) &&
+         ReadNumber(Payload, TEXT("maxShadowLeft"), 0, 1, Out.MaxShadowLeft, OutWhy);
+}
+
+bool ReadLook(const TSharedPtr<FJsonObject> &Payload, FString &OutWhy) {
+  FString KeepAs;
+  if (Payload->TryGetStringField(TEXT("keepLook"), KeepAs) && !McpLook::ValidName(KeepAs, OutWhy)) {
+    OutWhy = TEXT("keepLook: ") + OutWhy;
+    return false;
+  }
+  int32 Width = 512;
+  McpLook::ESource Source;
+  if (!GlassRequest::ReadWhole(Payload, TEXT("lookWidth"), 64, 2048, Width, OutWhy)) {
+    return false;
+  }
+  const TSharedPtr<FJsonValue> Asked = Payload->TryGetField(TEXT("lookSource"));
+  if (Asked.IsValid() && (Asked->Type != EJson::String || !McpLook::ParseSource(Asked->AsString(), Source))) {
+    OutWhy = TEXT("lookSource is ldr or hdr");
     return false;
   }
   return true;
@@ -99,18 +163,31 @@ bool ReadSpec(const TSharedPtr<FJsonObject> &Payload, FSpec &Out, FString &OutWh
 
 FString GlassName(const TSharedPtr<FJsonObject> &Payload, const AActor &Glass) { return GetJsonStringField(Payload, TEXT("name"), Glass.GetActorNameOrLabel()); }
 
-AActor *FindGlass(UWorld &World, const FString &Name) {
-  AActor *ByName = nullptr;
+AActor *FindGlass(UWorld &World, const FString &Name, FString &OutWhy, FString &OutCode) {
+  TArray<AActor *> Answering;
   for (TActorIterator<AActor> It(&World); It; ++It) {
     if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)) {
       continue; // as a named lookup: a path-restricted caller finds only actors in a level inside its prefixes
     }
-    if (It->GetActorNameOrLabel() == Name) {
-      return *It;
+    if (It->GetPathName().Equals(Name, ESearchCase::IgnoreCase)) {
+      return *It; // an object path names one actor
     }
-    ByName = ByName ? ByName : (It->GetName() == Name ? *It : nullptr);
+    if (It->GetName().Equals(Name, ESearchCase::IgnoreCase) || It->GetActorNameOrLabel().Equals(Name, ESearchCase::IgnoreCase)) {
+      Answering.AddUnique(*It);
+    }
   }
-  return ByName;
+  if (Answering.Num() == 1) {
+    return Answering[0];
+  }
+  TArray<FString> Paths;
+  for (const AActor *A : Answering) {
+    Paths.Add(A->GetPathName());
+  }
+  OutCode = Answering.IsEmpty() ? TEXT("ACTOR_NOT_FOUND") : TEXT("ACTOR_AMBIGUOUS");
+  OutWhy = Answering.IsEmpty() ? FString::Printf(TEXT("no actor '%s' in the level"), *Name)
+                               : FString::Printf(TEXT("%d actors answer to '%s' by label or name: name the glass by its object path (%s)"), Answering.Num(), *Name,
+                                                 *FString::Join(Paths, TEXT(", ")));
+  return nullptr;
 }
 
 TArray<FString> OutsideCaller(const TArray<UObject *> &Objects) {
@@ -127,41 +204,4 @@ TArray<FString> OutsideCaller(const TArray<UObject *> &Objects) {
 
 FString LookNameFor(const FString &Name) { return TEXT("Glass_") + Name; }
 
-bool ReadCaustic(const TArray<ADirectionalLight *> &Lights, FCaustic &Out, FString &OutWhy) {
-  UTexture2D *Texture = nullptr;
-  for (int32 C = 0; C < 3; ++C) {
-    const UDirectionalLightComponent *D = Lights.IsValidIndex(C) && Lights[C] ? Cast<UDirectionalLightComponent>(Lights[C]->GetLightComponent()) : nullptr;
-    const UMaterialInstanceConstant *Mi = D ? Cast<UMaterialInstanceConstant>(D->LightFunctionMaterial) : nullptr;
-    if (!Mi) {
-      OutWhy = TEXT("a caustic light has lost its light function");
-      return false;
-    }
-    FLinearColor Origin, U, V, Box, Mask;
-    UTexture *Tex = nullptr;
-    Mi->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("Origin")), Origin);
-    Mi->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("Ux")), U);
-    Mi->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("Vx")), V);
-    Mi->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("Box")), Box);
-    Mi->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("Mask")), Mask);
-    Mi->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("Caustic")), Tex);
-    Out.Origin = FVector3d(Origin.R, Origin.G, Origin.B);
-    Out.U = FVector3d(U.R, U.G, U.B);
-    Out.V = FVector3d(V.R, V.G, V.B);
-    Out.U0 = Box.R, Out.V0 = Box.G, Out.Size = Box.B, Out.Texels = FMath::RoundToInt(Box.A);
-    Out.Max[C] = Mask.A;
-    Texture = Cast<UTexture2D>(Tex);
-  }
-  TArray64<uint8> Data;
-  if (!Texture || !Texture->Source.GetMipData(Data, 0) || Texture->Source.GetFormat() != TSF_RGBA16F || Out.Texels <= 0 ||
-      Data.Num() != int64(Out.Texels) * Out.Texels * int64(sizeof(FFloat16Color))) {
-    OutWhy = TEXT("the caustic texture is missing or not the one the lights were set for: compile the glass again");
-    return false;
-  }
-  const FFloat16Color *Texels = reinterpret_cast<const FFloat16Color *>(Data.GetData());
-  Out.Share.SetNumUninitialized(Out.Texels * Out.Texels);
-  for (int32 I = 0; I < Out.Share.Num(); ++I) {
-    Out.Share[I] = Texels[I].GetFloats();
-  }
-  return true;
-}
 } // namespace McpGlass
