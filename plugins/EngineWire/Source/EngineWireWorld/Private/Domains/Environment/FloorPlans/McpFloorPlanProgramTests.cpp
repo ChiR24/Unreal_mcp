@@ -121,4 +121,40 @@ bool FMcpFloorPlanProgramTest::RunTest(const FString& Parameters)
     }
     return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpFloorPlanProgramReadTest, "EngineWire.Environment.FloorPlan.Program.Read",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// Known answers: a 6 x 5 m single room reads; a seed past 32 bits, a storey that is no whole number, a room larger than
+// the footprint, a shortest side longer than it, a storey 1 km tall and a flight wider than the footprint are each
+// refused before any is counted in grid cells; a most area past the floor reads as the floor.
+bool FMcpFloorPlanProgramReadTest::RunTest(const FString& Parameters)
+{
+    using namespace McpFloorPlan;
+    const auto Reads = [](const FString& Text, Program::FAsk& Ask, FString& Why) {
+        const TSharedPtr<FJsonObject> Payload = Parse(FString(TEXT(R"({"program": {"footprint": {"x": 600, "y": 500}, )")) + Text + TEXT("}}"));
+        return Payload.IsValid() && Program::ReadAsk(Payload->GetObjectField(TEXT("program")), 20.0, Ask, Why);
+    };
+    Program::FAsk Ask;
+    FString Why;
+    TestTrue(TEXT("one room filling the footprint reads"), Reads(TEXT(R"("rooms": [{"name": "Hall", "areaM2": 30}])"), Ask, Why));
+    TestTrue(TEXT("its most area past the floor reads as the floor"), Reads(TEXT(R"("rooms": [{"name": "Hall", "areaM2": 30, "maxAreaM2": 1e300}])"), Ask, Why) &&
+                                                                         Ask.Rooms.Num() == 1 && FMath::IsNearlyEqual(Ask.Rooms[0].MaxArea, 300000.0));
+    const TCHAR* const Refused[] = {
+        TEXT(R"("seed": 1099511627776, "rooms": [{"name": "Hall", "areaM2": 30}])"),
+        TEXT(R"("rooms": [{"name": "Hall", "areaM2": 30, "storey": 0.5}])"),
+        TEXT(R"("rooms": [{"name": "Hall", "areaM2": 1e300, "minAreaM2": 1}])"),
+        TEXT(R"("rooms": [{"name": "Hall", "areaM2": 30, "minSideCm": 1e300}])"),
+        TEXT(R"("storeys": [{"heightCm": 100000}], "rooms": [{"name": "Hall", "areaM2": 30}])"),
+        TEXT(R"("rooms": [{"name": "Hall", "areaM2": 30}, {"name": "Up", "storey": 1, "areaM2": 30}], "stairs": [{"from": "Hall", "to": "Up", "widthCm": 1e300}])"),
+    };
+    for (const TCHAR* const Text : Refused)
+    {
+        Program::FAsk Bad;
+        Why.Reset();
+        TestFalse(FString::Printf(TEXT("refused: %s"), Text), Reads(Text, Bad, Why));
+        TestFalse(TEXT("and the refusal says why"), Why.IsEmpty());
+    }
+    return true;
+}
 #endif

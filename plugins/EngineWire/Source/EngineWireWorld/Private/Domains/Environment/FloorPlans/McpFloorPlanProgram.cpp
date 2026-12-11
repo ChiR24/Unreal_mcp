@@ -154,6 +154,17 @@ bool LayProgram(const TSharedPtr<FJsonObject>& Payload, double Door, double Flig
     Ask.Tread = FMath::Max(15.0, Program::Number(Payload, TEXT("treadCm"), 30.0));
     Ask.Door = FMath::Max(100.0, Door);
     Ask.Flight = FMath::Max(120.0, Flight);
+    // A flight longer than the footprint fits no plan (and is counted in whole grid cells below).
+    for (const Program::FAskStair& Stair : Ask.Stairs)
+    {
+        if (Ask.Run(Stair) > Ask.Footprint.GetMax())
+        {
+            Code = TEXT("STAIRS_DO_NOT_FIT");
+            Why = FString::Printf(TEXT("The flight from %s to %s runs %.0f cm (stepRiseCm, treadCm, slopeDeg and the storey's height), longer than the footprint's %.0f cm side."),
+                                  *Ask.Rooms[Stair.From].Name, *Ask.Rooms[Stair.To].Name, Ask.Run(Stair), Ask.Footprint.GetMax());
+            return false;
+        }
+    }
     // The plan's own rules are the check: its doors and flights placed as compile_floor_plan places them. A flight that
     // finds no place clear of the doors with each room joined round it asks its two rooms to overlap a cell more.
     for (int32 Round = 0;; ++Round)

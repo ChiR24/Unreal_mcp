@@ -11,6 +11,8 @@ namespace McpFloorPlan
 namespace Program
 {
 const TCHAR* const SideNames[4] = {TEXT("+X"), TEXT("-X"), TEXT("+Y"), TEXT("-Y")};
+// The tallest storey, cm: its flights are counted in whole grid cells.
+constexpr double MaxStoreyCm = 10000.0;
 
 double Number(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field, double Default)
 {
@@ -27,6 +29,9 @@ int32 SideOf(const FString& Text)
     }
     return INDEX_NONE;
 }
+
+// Whether Value is a whole number from Low to High.
+bool Whole(double Value, double Low, double High) { return FMath::IsFinite(Value) && Value == FMath::RoundToDouble(Value) && Value >= Low && Value <= High; }
 
 TArray<TSharedPtr<FJsonValue>> Objects(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field)
 {
@@ -45,18 +50,27 @@ bool ReadAsk(const TSharedPtr<FJsonObject>& Program, double Thickness, FAsk& Out
     }
     Out.Grid = Number(Program, TEXT("gridCm"), 50.0);
     Out.Budget = Number(Program, TEXT("budgetSeconds"), 10.0);
-    Out.Seed = static_cast<int32>(Number(Program, TEXT("seed"), 1.0));
-    if (Out.Grid < 10.0 || Out.Grid > 100.0 || Out.Budget < 0.5 || Out.Budget > 120.0 || Out.Footprint.GetMin() < 3.0 * Out.Grid || Out.Footprint.GetMax() > 20000.0)
+    const double Seed = Number(Program, TEXT("seed"), 1.0);
+    if (Out.Grid < 10.0 || Out.Grid > 100.0 || Out.Budget < 0.5 || Out.Budget > 120.0 || Out.Footprint.GetMin() < 3.0 * Out.Grid || Out.Footprint.GetMax() > 20000.0 ||
+        !Whole(Seed, MIN_int32, MAX_int32))
     {
-        Why = TEXT("program.gridCm is 10-100, budgetSeconds 0.5-120, and footprint 3 grid cells to 200 m a side.");
+        Why = TEXT("program.gridCm is 10-100, budgetSeconds 0.5-120, footprint 3 grid cells to 200 m a side, and seed a 32-bit whole number.");
         return false;
     }
-    for (const TSharedPtr<FJsonValue>& Value : Objects(Program, TEXT("storeys")))
+    Out.Seed = static_cast<int32>(Seed);
+    const TArray<TSharedPtr<FJsonValue>> Rooms = Objects(Program, TEXT("rooms")), Storeys = Objects(Program, TEXT("storeys"));
+    if (Rooms.Num() < 1 || Rooms.Num() > 64 || Storeys.Num() > 8)
+    {
+        Why = TEXT("program.rooms lists 1-64 rooms, and program.storeys at most 8 storeys.");
+        return false;
+    }
+    for (const TSharedPtr<FJsonValue>& Value : Storeys)
     {
         const TSharedPtr<FJsonObject> Storey = Value->AsObject();
         Out.Heights.Add(Storey.IsValid() ? Number(Storey, TEXT("heightCm"), 300.0) : 0.0);
     }
-    const TArray<TSharedPtr<FJsonValue>> Rooms = Objects(Program, TEXT("rooms"));
+    // The footprint's floor on the grid: each storey's rooms must be able to fill it, and no room is larger.
+    const double Floor = FMath::FloorToDouble(Out.Footprint.X / Out.Grid + 1e-6) * FMath::FloorToDouble(Out.Footprint.Y / Out.Grid + 1e-6) * Out.Grid * Out.Grid;
     for (const TSharedPtr<FJsonValue>& Value : Rooms)
     {
         const TSharedPtr<FJsonObject> Room = Value->AsObject();
@@ -67,18 +81,23 @@ bool ReadAsk(const TSharedPtr<FJsonObject>& Program, double Thickness, FAsk& Out
             Why = TEXT("program.rooms entries are {name, areaM2, storey?, minAreaM2?, maxAreaM2?, minSideCm?, maxAspect?, outside?}.");
             return false;
         }
-        R.Storey = static_cast<int32>(Number(Room, TEXT("storey"), 0.0));
+        const double Storey = Number(Room, TEXT("storey"), 0.0);
         R.Target = Area * 10000.0;
         R.MinArea = Number(Room, TEXT("minAreaM2"), 0.8 * Area) * 10000.0;
         R.MaxArea = Number(Room, TEXT("maxAreaM2"), 1.25 * Area) * 10000.0;
         R.MinSide = Number(Room, TEXT("minSideCm"), 200.0);
         R.MaxAspect = Number(Room, TEXT("maxAspect"), 3.0);
         Room->TryGetBoolField(TEXT("outside"), R.bOutside);
-        if (R.Storey < 0 || R.Storey > 7 || R.MinArea > R.Target + 1.0 || R.MaxArea < R.Target - 1.0 || R.MinSide < 2.0 * Thickness + 50.0 || R.MaxAspect < 1.0 || R.MaxAspect > 10.0)
+        if (!Whole(Storey, 0.0, 7.0) || R.Target > Floor + 1.0 || R.MinArea < 0.0 || R.MinArea > R.Target + 1.0 || R.MaxArea < R.Target - 1.0 || R.MinSide < 2.0 * Thickness + 50.0 ||
+            R.MinSide > Out.Footprint.GetMax() || R.MaxAspect < 1.0 || R.MaxAspect > 10.0)
         {
-            Why = FString::Printf(TEXT("program room '%s': storey 0-7, minAreaM2 <= areaM2 <= maxAreaM2, minSideCm at least 2 x thicknessCm + 50, maxAspect 1-10."), *R.Name);
+            Why = FString::Printf(TEXT("program room '%s': storey 0-7, 0 <= minAreaM2 <= areaM2 <= maxAreaM2, areaM2 at most the %.1f m2 footprint, minSideCm at least 2 x thicknessCm + 50 and at most the footprint's longer side, maxAspect 1-10."),
+                                  *R.Name, Floor / 10000.0);
             return false;
         }
+        R.Storey = static_cast<int32>(Storey);
+        // No room is larger than its storey's floor, so a larger most is the floor: the model counts it in grid cells.
+        R.MaxArea = FMath::Min(R.MaxArea, Floor);
         if (Out.Rooms.FilterByPredicate([&](const FAskRoom& O) { return O.Name == R.Name; }).Num() > 1)
         {
             Why = FString::Printf(TEXT("two program rooms are named '%s': each needs its own name."), *R.Name);
@@ -86,14 +105,8 @@ bool ReadAsk(const TSharedPtr<FJsonObject>& Program, double Thickness, FAsk& Out
         }
         while (Out.Heights.Num() <= R.Storey) Out.Heights.Add(300.0);
     }
-    if (Out.Rooms.Num() < 1 || Out.Rooms.Num() > 64)
-    {
-        Why = TEXT("program.rooms lists 1-64 rooms.");
-        return false;
-    }
     const auto RoomOf = [&](const FString& Name) { return Out.Rooms.IndexOfByPredicate([&](const FAskRoom& R) { return R.Name == Name; }); };
     // Each storey's rooms must be able to fill the footprint: their least areas fit it and their most cover it.
-    const double Floor = FMath::FloorToDouble(Out.Footprint.X / Out.Grid + 1e-6) * FMath::FloorToDouble(Out.Footprint.Y / Out.Grid + 1e-6) * Out.Grid * Out.Grid;
     for (int32 S = 0; S < Out.Heights.Num(); ++S)
     {
         double Least = 0.0, Most = 0.0;
@@ -105,9 +118,9 @@ bool ReadAsk(const TSharedPtr<FJsonObject>& Program, double Thickness, FAsk& Out
             Most += R.MaxArea;
             ++Count;
         }
-        if (Out.Heights[S] < Thickness + 150.0 || Count < 1 || Count > 32 || Least > Floor + 1.0 || Most < Floor - 1.0)
+        if (Out.Heights[S] < Thickness + 150.0 || Out.Heights[S] > MaxStoreyCm || Count < 1 || Count > 32 || Least > Floor + 1.0 || Most < Floor - 1.0)
         {
-            Why = FString::Printf(TEXT("program storey %d: heightCm at least thicknessCm + 150 and 1-32 rooms whose areas can fill the %.1f m2 footprint (they range %.1f-%.1f m2)."), S, Floor / 10000.0, Least / 10000.0, Most / 10000.0);
+            Why = FString::Printf(TEXT("program storey %d: heightCm from thicknessCm + 150 to %.0f, and 1-32 rooms whose areas can fill the %.1f m2 footprint (they range %.1f-%.1f m2)."), S, MaxStoreyCm, Floor / 10000.0, Least / 10000.0, Most / 10000.0);
             return false;
         }
     }
@@ -143,9 +156,9 @@ bool ReadAsk(const TSharedPtr<FJsonObject>& Program, double Thickness, FAsk& Out
         S.To = RoomOf(To);
         S.bRamp = Kind.Equals(TEXT("ramp"), ESearchCase::IgnoreCase);
         if (S.From == INDEX_NONE || S.To == INDEX_NONE || Out.Rooms[S.To].Storey != Out.Rooms[S.From].Storey + 1 || (!S.bRamp && !Kind.Equals(TEXT("stairs"), ESearchCase::IgnoreCase))
-            || (S.Width >= 0.0 && S.Width < 50.0) || S.SlopeDeg < 5.0 || S.SlopeDeg > 45.0)
+            || (S.Width >= 0.0 && (S.Width < 50.0 || S.Width > Out.Footprint.GetMax())) || S.SlopeDeg < 5.0 || S.SlopeDeg > 45.0)
         {
-            Why = TEXT("program.stairs entries are {from: a room, to: a room on the storey above it, kind: stairs or ramp, widthCm? at least 50, slopeDeg? 5-45}.");
+            Why = TEXT("program.stairs entries are {from: a room, to: a room on the storey above it, kind: stairs or ramp, widthCm? at least 50 and at most the footprint's longer side, slopeDeg? 5-45}.");
             return false;
         }
         Reached[Out.Rooms[S.To].Storey] = true;
