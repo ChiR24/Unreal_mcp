@@ -24,7 +24,9 @@ const SEQ = `${FOLDER}/${SEQ_NAME}`;
 const PREFIX = `MCP_Cover_${ts}`;
 const TAKEN = `MCP_CoverTaken_${ts}`;
 const JOB = `MCP_CoverRender_${ts}`;
-const FRAMES = `{project_dir}/Saved/MCPTest/CoverRender_${ts}`;
+const FRAMES_DIR = `Saved/MCPTest/CoverRender_${ts}`;
+const FRAMES = `{project_dir}/${FRAMES_DIR}`;
+const LEVEL = `/Game/MCPTest/CoverLevel_${ts}`;
 const BEATS = [
   { start: 0, end: 3 },
   { start: 3, end: 5, subjects: [RIVAL] },
@@ -43,8 +45,9 @@ const proved = (prefix) => [
 const testCases = [
   { scenario: 'Coverage set-cover unit test', toolName: 'system_control', arguments: { action: 'run_tests', filter: 'EngineWire.Sequence.Coverage', maxTests: 5, timeoutSeconds: 120 }, expected: 'success', assertions: [
     { path: `${R}.tests`, minLength: 1, label: 'ran' },
+    { path: `${R}.allPassed`, equals: true, label: 'passed' },
   ] },
-  { scenario: 'Setup: a lit level of its own', toolName: 'build_environment', arguments: { action: 'create_lighting_enabled_level', path: `/Game/MCPTest/CoverLevel_${ts}`, discardUnsaved: true }, expected: 'success' },
+  { scenario: 'Setup: a lit level of its own', toolName: 'build_environment', arguments: { action: 'create_lighting_enabled_level', path: LEVEL, discardUnsaved: true }, expected: 'success' },
   { scenario: 'Setup: two posts facing each other, and a post shut in a box', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Engine/BasicShapes/Cylinder', tags: [TAG] }, actors: [
     { actorName: HERO, location: { x: 70000, y: 69850, z: 100 }, rotation: { pitch: 0, yaw: 90, roll: 0 }, scale: [0.6, 0.6, 1.8] },
     { actorName: RIVAL, location: { x: 70000, y: 70150, z: 100 }, rotation: { pitch: 0, yaw: -90, roll: 0 }, scale: [0.6, 0.6, 1.8] },
@@ -58,6 +61,10 @@ const testCases = [
   ] },
   { scenario: 'Setup: a twelve-second sequence', toolName: 'manage_sequence', arguments: { action: 'create', name: SEQ_NAME, path: FOLDER, frameRate: 24, durationFrames: 288 }, expected: 'success' },
   { scenario: 'ERROR: a beat past the playback range', toolName: 'manage_sequence', arguments: { action: 'compile_coverage', sequencePath: SEQ, subjects: [HERO, RIVAL], beats: [{ start: 10, end: 14 }] }, expected: 'error|INVALID_ARGUMENT' },
+  // 0.01 s to 0.03 s lies between the first two frames at 24 fps: it plays no frame of its own to cut to.
+  { scenario: 'ERROR: a beat that plays no frame', toolName: 'manage_sequence', arguments: { action: 'compile_coverage', sequencePath: SEQ, subjects: [HERO, RIVAL], beats: [{ start: 0.01, end: 0.03 }] }, expected: 'error|INVALID_ARGUMENT', assertions: [
+    { path: 'structuredContent.message', includes: 'plays no frame', label: 'the reply says why' },
+  ] },
   { scenario: 'ERROR: a beat subject not in the scene', toolName: 'manage_sequence', arguments: { action: 'compile_coverage', sequencePath: SEQ, subjects: [HERO, RIVAL], beats: [{ start: 0, end: 2, subjects: [SHUT] }] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: an unknown subject', toolName: 'manage_sequence', arguments: { action: 'compile_coverage', sequencePath: SEQ, subjects: [HERO, `MCP_NoSuch_${ts}`], beats: [{ start: 0, end: 2 }] }, expected: 'error|ACTOR_NOT_FOUND' },
   { scenario: 'ERROR: a subject no camera sees', toolName: 'manage_sequence', arguments: { action: 'compile_coverage', sequencePath: SEQ, subjects: [SHUT], beats: [{ start: 0, end: 2 }] }, expected: 'error|NO_COVERAGE' },
@@ -131,6 +138,10 @@ const testCases = [
   { scenario: 'Cleanup: delete the sequence', toolName: 'manage_asset', arguments: { action: 'delete', path: SEQ, force: true }, expected: 'success|not found' },
   { scenario: 'DELETE: the scene by its tag', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: TAG }, expected: 'success' },
   { scenario: 'DELETE: the coverage cameras', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [1, 2, 3, 4, 5].map((i) => `${PREFIX}_${i}`) }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the rendered frames', toolName: 'system_control', arguments: { action: 'remove_build_output', directory: FRAMES_DIR }, expected: 'success' },
+  // An open level is never deleted: the engine's entry level opens in its place, the run's leftovers dropped with it.
+  { scenario: 'Cleanup: leave the run\'s level', toolName: 'control_editor', arguments: { action: 'open_level', levelPath: '/Engine/Maps/Entry', discardUnsaved: true }, expected: 'success' },
+  { scenario: 'Cleanup: the run\'s level', toolName: 'manage_level', arguments: { action: 'delete', levelPath: LEVEL }, expected: 'success' },
 ];
 
 runToolTests('compile-coverage', testCases, {});
