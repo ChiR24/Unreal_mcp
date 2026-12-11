@@ -134,7 +134,7 @@ bool HandlePackageProject(UEngineWireSubsystem* Self, const FString& RequestId,
 	const FString CommandLine =
 		McpPackageCommand::BuildCommandLine(ProjectPath, Platform, Configuration, ArchiveDir, Maps, Target, bPak, bBuild, bCookOnly, Release);
 	const FString JobId = FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphens);
-	const FString LogPath = FPaths::ConvertRelativePathToFull(
+	const FString RunLogPath = FPaths::ConvertRelativePathToFull(
 		FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Logs"), FString::Printf(TEXT("McpPackage-%s.log"), *JobId)));
 
 	// The reply waits for UAT to end, so the call itself reports what packaging did: past the client's time limit it
@@ -146,7 +146,7 @@ bool HandlePackageProject(UEngineWireSubsystem* Self, const FString& RequestId,
 	if (!bCookOnly) { Started->SetStringField(TEXT("archiveDirectory"), ArchiveDir); }
 	Started->SetBoolField(TEXT("cookOnly"), bCookOnly);
 	Started->SetStringField(TEXT("commandLine"), CommandLine);
-	Started->SetStringField(TEXT("logPath"), LogPath);
+	Started->SetStringField(TEXT("logPath"), RunLogPath);
 	if (!Target.IsEmpty())
 	{
 		Started->SetStringField(TEXT("executableName"), Target);
@@ -155,7 +155,7 @@ bool HandlePackageProject(UEngineWireSubsystem* Self, const FString& RequestId,
 	}
 	const TWeakObjectPtr<UEngineWireSubsystem> WeakSelf(Self);
 	FString StartError;
-	const TSharedPtr<FMonitoredProcess> Process = McpProcessRun::StartUat(CommandLine, LogPath,
+	const TSharedPtr<FMonitoredProcess> Process = McpProcessRun::StartUat(CommandLine, RunLogPath,
 		[WeakSelf, JobId, RequestId, RequestingSocket, Started, bCookOnly](const McpProcessRun::FEnded& Ended)
 		{
 			McpPackageJobs::FJob* Tracked = McpPackageJobs::Registry().Find(JobId);
@@ -204,12 +204,12 @@ bool HandlePackageProject(UEngineWireSubsystem* Self, const FString& RequestId,
 	Job.Configuration = Configuration;
 	Job.StartedAtSeconds = FPlatformTime::Seconds();
 	Job.Uat = Process;
-	Job.LogPath = LogPath;
+	Job.LogPath = RunLogPath;
 	McpPackageJobs::Registry().Add(JobId, Job);
 	const TWeakPtr<FMonitoredProcess> WeakProcess = Process;
 	Self->RegisterAutomationRequestCancellation(RequestId, [WeakProcess]() { McpProcessRun::Cancel(WeakProcess.Pin()); });
 	Self->SendProgressUpdate(RequestId, 0.0f,
-		FString::Printf(TEXT("%s started (job %s); its log is %s."), bCookOnly ? TEXT("Cook") : TEXT("Packaging"), *JobId, *LogPath),
+		FString::Printf(TEXT("%s started (job %s); its log is %s."), bCookOnly ? TEXT("Cook") : TEXT("Packaging"), *JobId, *RunLogPath),
 		true);
 	return true;
 }
