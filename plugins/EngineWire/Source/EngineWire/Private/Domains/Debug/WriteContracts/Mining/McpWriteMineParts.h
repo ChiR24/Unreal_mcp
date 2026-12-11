@@ -1,7 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 #pragma once
 
-#include "Domains/Debug/WriteContracts/McpWriteMine.h"
+#include "Domains/Debug/WriteContracts/Mining/McpWriteMine.h"
 
 // The pieces the candidate kinds share (McpWriteMineCandidates.cpp, McpWriteMineRelations.cpp).
 namespace McpWriteContracts::Mining

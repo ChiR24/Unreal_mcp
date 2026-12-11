@@ -4,8 +4,8 @@
 // kept, a call that sends one more field is not judged by the constant, the same call without it is, and a relation is
 // judged whatever was sent; and a guard's two branches (sent, not sent) and two conditions at once.
 
-#include "Domains/Debug/WriteContracts/McpWriteMine.h"
-#include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
+#include "Domains/Debug/WriteContracts/Mining/McpWriteMine.h"
+#include "Domains/Debug/WriteContracts/Mining/McpWriteMineParts.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"

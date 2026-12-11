@@ -3,7 +3,7 @@
 // Reading the trace runs (McpWriteMineParts.h): each line is a traced call, each of its scopes a sample, each object
 // stored as what differs from its class default; a sample reads a variable the way the judge reads a live call.
 
-#include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
+#include "Domains/Debug/WriteContracts/Mining/McpWriteMineParts.h"
 
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
@@ -251,43 +251,4 @@ void DropCensored(TMap<FString, FScopes>& ByCapability)
     }
 }
 } // namespace Mining
-
-const TSharedPtr<FJsonValue>* FStoredSample::Get(const FString& Var) const
-{
-    if (const TSharedPtr<FJsonValue>* Own = Vars.Find(Var))
-    {
-        return Own;
-    }
-    if (!Var.StartsWith(TEXT("@")))
-    {
-        return nullptr;
-    }
-    if (Var == SentVar)
-    {
-        return SentValue.IsValid() ? &SentValue : nullptr;
-    }
-    if (Var == RepliedVar)
-    {
-        return RepliedValue.IsValid() ? &RepliedValue : nullptr;
-    }
-    for (const FStoredObject& Object : Objects)
-    {
-        if (Var.Len() <= Object.Key.Len() + 1 || !Var.StartsWith(Object.Key, ESearchCase::CaseSensitive) || Var[Object.Key.Len()] != TEXT('/'))
-        {
-            continue;
-        }
-        const FString Sub = Var.Mid(Object.Key.Len() + 1);
-        if (Sub == TEXT("@path")) return Object.Path.IsEmpty() ? nullptr : &Object.PathValue;
-        if (Sub.StartsWith(TEXT("pre/")))
-        {
-            const FString Before = Sub.Mid(4);
-            const TSharedPtr<FJsonValue>* Value = Object.bHasPre ? Object.Pre.Find(Before) : nullptr;
-            const TSharedPtr<FJsonValue>* Default = Object.bHasPre && !Value && Object.Defaults ? Object.Defaults->Find(Before) : nullptr;
-            return Value ? Value : Default && Default->IsValid() && (Object.bPreAll || (*Default)->Type == EJson::Number) ? Default : nullptr;
-        }
-        if (const TSharedPtr<FJsonValue>* Value = Object.Set.Find(Sub)) return Value;
-        return Object.Missing.Contains(Sub) || !Object.Defaults ? nullptr : Object.Defaults->Find(Sub);
-    }
-    return nullptr;
-}
 } // namespace McpWriteContracts

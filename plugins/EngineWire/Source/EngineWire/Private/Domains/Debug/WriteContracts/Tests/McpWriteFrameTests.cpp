@@ -4,8 +4,8 @@
 // sibling folder that only shares its name's start does not, an actor's row is in its level's package, and a row
 // nothing names is counted; and for the older rule's counts when mined (McpWriteMineLoad.cpp DropCensored).
 
-#include "Domains/Debug/WriteContracts/McpWriteMine.h"
-#include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
+#include "Domains/Debug/WriteContracts/Mining/McpWriteMine.h"
+#include "Domains/Debug/WriteContracts/Mining/McpWriteMineParts.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Core/Journal/McpChangeJournal.h"

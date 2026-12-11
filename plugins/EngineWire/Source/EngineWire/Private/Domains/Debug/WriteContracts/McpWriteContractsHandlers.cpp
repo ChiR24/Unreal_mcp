@@ -7,7 +7,7 @@
 #include "Algo/AllOf.h"
 #include "Async/Async.h"
 #include "Domains/Debug/WriteContracts/McpWriteContracts.h"
-#include "Domains/Debug/WriteContracts/McpWriteMine.h"
+#include "Domains/Debug/WriteContracts/Mining/McpWriteMine.h"
 #include "EngineWireWriteContractsSettings.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"

@@ -9,7 +9,7 @@
 // one variable, as Daikon's equality sets make it: the simplest path leads, and the others' claims are the leader's.
 // Only inside one package: two packages naming one object is a relation between them, mined as such.
 
-#include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
+#include "Domains/Debug/WriteContracts/Mining/McpWriteMineParts.h"
 
 #include "Foundation/BridgeHelpers/Security/McpAssetPathCanonical.h"
 #include "Serialization/JsonSerializer.h"

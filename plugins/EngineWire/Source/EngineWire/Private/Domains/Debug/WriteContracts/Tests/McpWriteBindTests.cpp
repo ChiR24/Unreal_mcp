@@ -7,7 +7,7 @@
 // trace line's object bound only by its class's default label is not mined.
 
 #include "Domains/Debug/WriteContracts/McpWriteContractsTypes.h"
-#include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
+#include "Domains/Debug/WriteContracts/Mining/McpWriteMineParts.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Editor.h"

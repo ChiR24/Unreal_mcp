@@ -3,7 +3,7 @@
 // Held-out judging (McpWriteMine.h): the runs left out of the mining are judged with what was mined, sample by sample,
 // as the reply funnel judges a live call. A clean run gives the false-alarm rate, a broken build's run what is caught.
 
-#include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
+#include "Domains/Debug/WriteContracts/Mining/McpWriteMineParts.h"
 
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Serialization/JsonSerializer.h"

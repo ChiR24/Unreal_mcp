@@ -7,7 +7,7 @@
 // one half for each distinct request beyond the first. A state variable only takes part where some sample's object holds
 // it away from its class default: a value no call ever moved from the default says nothing about the call.
 
-#include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
+#include "Domains/Debug/WriteContracts/Mining/McpWriteMineParts.h"
 
 
 

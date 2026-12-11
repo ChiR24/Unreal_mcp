@@ -5,8 +5,8 @@
 // a relation that holds only for one value of a field is kept with that guard; a count follows a request size; and the
 // judge reads a contract the way the miner does (a missing object is not a violation).
 
-#include "Domains/Debug/WriteContracts/McpWriteMine.h"
-#include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
+#include "Domains/Debug/WriteContracts/Mining/McpWriteMine.h"
+#include "Domains/Debug/WriteContracts/Mining/McpWriteMineParts.h"
 
 #include "Core/Journal/McpChangeJournal.h"
 #include "Components/CanvasPanel.h"

@@ -5,7 +5,7 @@
 // any sample that breaks it and justified by the frequency of the request values it relates. A constant with a few
 // exceptions is related to the condition that tells them apart (Explain).
 
-#include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
+#include "Domains/Debug/WriteContracts/Mining/McpWriteMineParts.h"
 
 #include "Algo/AllOf.h"
 #include "Algo/NoneOf.h"

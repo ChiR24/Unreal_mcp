@@ -36,6 +36,8 @@ void FlattenJson(const TSharedPtr<FJsonObject>& Object, const FString& Prefix, F
 
 // The flat values as one JSON object, a field per name.
 TSharedRef<FJsonObject> FlatToObject(const FFlat& Flat);
+// The console settings a project, ini, command line or the console set (as @env/<name>), and how many were read.
+void ReadEnvironment(FFlat& Vars);
 
 /** One object a request or reply names: Key is the variable that names it (in.assetPath, out.actorName, or an
  *  element's name inside the objects the call named). */

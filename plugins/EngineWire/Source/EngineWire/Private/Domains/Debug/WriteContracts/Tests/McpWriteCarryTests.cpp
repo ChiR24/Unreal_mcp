@@ -4,8 +4,8 @@
 // from an actor holds the actor's material, whichever material that was, and a mesh that comes out with the engine's
 // grid material instead breaks it. A path shape that restates only the asset its object lives in is not kept.
 
-#include "Domains/Debug/WriteContracts/McpWriteMine.h"
-#include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
+#include "Domains/Debug/WriteContracts/Mining/McpWriteMine.h"
+#include "Domains/Debug/WriteContracts/Mining/McpWriteMineParts.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"

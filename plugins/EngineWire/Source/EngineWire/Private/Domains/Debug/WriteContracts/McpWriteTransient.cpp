@@ -10,7 +10,7 @@
 // parent panel, its child text, a graph's node): a trace stores the named object's class defaults only, and a value of
 // the parent panel read against the widget's own class default object is never at its default, though no call moved it.
 
-#include "Domains/Debug/WriteContracts/McpWriteMineParts.h"
+#include "Domains/Debug/WriteContracts/Mining/McpWriteMineParts.h"
 
 #include "Misc/ScopeLock.h"
 #include "UObject/GarbageCollection.h"
