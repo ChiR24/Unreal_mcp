@@ -9,9 +9,14 @@
 #include "Domains/Audio/Music/McpMusicSteps.h"
 
 #if MCP_HAS_MUSIC_GRAPH
+#include "Core/Compatibility/McpCompiledFeatures.h"
 #include "Domains/Audio/McpAudioPrivate.h"
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
 #include "Foundation/McpScopedEditorTransaction.h"
+
+// compile, audit and play_adaptive_music and set_music_state write, read and play the score with the MetaSound
+// document builder: a build without it reads them unavailable (their records' availability.compiled).
+MCP_COMPILED_FEATURE(MUSIC_GRAPH)
 
 namespace McpMusicSteps
 {

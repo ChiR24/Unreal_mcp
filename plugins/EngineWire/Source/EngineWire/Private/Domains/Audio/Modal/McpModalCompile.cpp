@@ -9,9 +9,14 @@
 #include "Domains/Audio/Modal/McpModalSteps.h"
 
 #if MCP_HAS_MODAL_GRAPH
+#include "Core/Compatibility/McpCompiledFeatures.h"
 #include "Domains/Audio/McpAudioPrivate.h"
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
 #include "Foundation/McpScopedEditorTransaction.h"
+
+// compile_impact_sound and audit_impact_sound write and play the bank with the MetaSound document builder: a build
+// without it reads them unavailable (their records' availability.compiled).
+MCP_COMPILED_FEATURE(MODAL_GRAPH)
 
 namespace McpModalSteps
 {

@@ -21,6 +21,8 @@ const PLACE = {
   assetPath: { type: 'string', description: 'The MetaSound source (default /Game/Audio/Sweeteners/MS_<first sound>_Sweeteners).' },
   prefix: { type: 'string', description: 'Names and tags the emitters (default Sweeteners); a recompile with it replaces them.' },
 };
+// Written, read and played with the MetaSound document builder and its Random Get: a build without them leaves all three out (SWEETENERS).
+const GATE = { plugins: ['MetaSound'], compiled: ['SWEETENERS'] } as const;
 const PROOF_INPUT = {
   auditSeconds: { type: 'number', description: 'Seconds rendered at each emitter\'s seed, up to four emitters (default 30).' },
   statsHours: { type: 'number', description: 'Hours of the exact replay the statistics read (default 1).' },
@@ -32,7 +34,7 @@ const PROOF = {
 
 export const SWEETENER_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
-    parentTool: 'manage_audio', action: 'compile_sweeteners', dispatchAction: 'manage_audio', domain: 'audio', family: 'authoring',
+    parentTool: 'manage_audio', action: 'compile_sweeteners', dispatchAction: 'manage_audio', domain: 'audio', family: 'authoring', ...GATE,
     summary: 'Write the random one-shots over an ambience (birds, creaks, drips) as a looping MetaSound and place them: a Trigger Repeat ticks from On Play, a Trigger Filter lets each tick through with p = rate tick / 60 (so events come at the asked rate on average, a Poisson process as the tick shrinks, on the music\'s beat grid when bpm is given), and a Random Get picks the one-shot by weight, never one of the last few, into a Wave Player. Both draw from the graph\'s Int32 input Seed, which every placed Ambient Sound sets to its own value, so emitters play independent sequences and each can be replayed exactly with the engine\'s own random streams. The proof renders the graph at each emitter\'s seed and checks every event is the one-shot predicted at its tick and unit gain, that the prediction explains the output, then reads an hour of the replay: the rate inside its 99.9% Wilson interval, geometric gaps and weighted picks by chi-square, the no-repeat order, and the emitters\' independence. The asset is written and saved and the emitters placed only once the proof has rendered, the earlier emitters removed last; a compile refused on the way (RENDER_FAILED, WRITE_FAILED, SPAWN_FAILED, SAVE_FAILED, NO_WORLD) leaves the asset on disk and the level as they were.',
     topics: ['random one shot sounds', 'ambient sweeteners', 'bird chirps at random', 'random sound emitter', 'seeded random sound', 'no repeat random sound'],
     whenToUse: ['Adding random one-shot detail sounds over an ambience bed, at a set rate, at spots or on a soundscape layer\'s emitters.'],
@@ -65,7 +67,7 @@ export const SWEETENER_RECORDS: readonly CapabilityRecordSource[] = [
     outputRequired: ['assetPath', 'proof'],
   }),
   buildCoreRecord({
-    parentTool: 'manage_audio', action: 'audit_sweeteners', dispatchAction: 'manage_audio', domain: 'audio', family: 'authoring',
+    parentTool: 'manage_audio', action: 'audit_sweeteners', dispatchAction: 'manage_audio', domain: 'audio', family: 'authoring', ...GATE,
     editorStates: ['edit'],
     summary: 'Check a sweetener MetaSound and its emitters: the graph read back node by node (seed wiring, clock, coin, picker, player), renders at each emitter\'s seed against the engine\'s own coin and picker replayed (each event the one-shot predicted, on its tick, at unit gain, nothing else heard), and an hour of the replay read for rate, gaps, picks, the no-repeat order and independence. The spec is the graph\'s own unless the request gives values to hold it to. Reads only.',
     topics: ['check random one shots', 'audit sweeteners', 'random sound rate check'],
@@ -86,7 +88,7 @@ export const SWEETENER_RECORDS: readonly CapabilityRecordSource[] = [
     outputRequired: ['audit'],
   }),
   buildCoreRecord({
-    parentTool: 'manage_audio', action: 'play_sweeteners', dispatchAction: 'manage_audio', domain: 'audio', family: 'runtime',
+    parentTool: 'manage_audio', action: 'play_sweeteners', dispatchAction: 'manage_audio', domain: 'audio', family: 'runtime', ...GATE,
     summary: 'Start a sweetener MetaSound\'s emitters on a Quartz clock: the running clock of that name (the adaptive music\'s, MCP_Music, by default) or a new one at the graph\'s tick, and every emitter from its next beat, so events land on the music\'s grid. The reply gives the clock and the drift between its beat subdivision and the graph\'s tick over an hour.',
     topics: ['play sweeteners on the beat', 'sync random sounds to music', 'Quartz one shots'],
     whenToUse: ['Starting compiled sweeteners in time with the music or a Quartz clock.'],

@@ -42,6 +42,8 @@ const PROOF = {
   description: 'verdict; modelCheck {verdict, configurations, clockDriftMsPerHour, rules: wiring, reach, response, clock, phase-lock, fade, headroom}; render {verdict, seconds, blockFrames, latencyFrames, worstGainError, worstLandingMs, residualShare, playedBpm, peakDb, seamsCrossed, rules: latency, transitions, gains, residual, tempo, headroom}. Each rule is {rule, pass, detail}; a failed reach or response names its counterexample trace.',
 };
 const PLAN_OUT = { tempo: TEMPO, stems: { type: 'array', items: STEM, description: 'Each stem\'s loop.' }, sampleRate: { type: 'number', description: 'The stems\' sample rate.' }, quantum: QUANTUM_OUT };
+// Written, read and played with the MetaSound document builder: a build without it leaves all but analyze_music out (MUSIC_GRAPH).
+const GATE = { plugins: ['MetaSound'], compiled: ['MUSIC_GRAPH'] } as const;
 const UNDO = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back.' };
 
 export const ADAPTIVE_MUSIC_RECORDS: readonly CapabilityRecordSource[] = [
@@ -62,7 +64,7 @@ export const ADAPTIVE_MUSIC_RECORDS: readonly CapabilityRecordSource[] = [
     outputRequired: ['tempo', 'stems'],
   }),
   buildCoreRecord({
-    parentTool: 'manage_audio', action: 'compile_adaptive_music', dispatchAction: 'manage_audio', domain: 'audio', family: 'authoring',
+    parentTool: 'manage_audio', action: 'compile_adaptive_music', dispatchAction: 'manage_audio', domain: 'audio', family: 'authoring', ...GATE,
     summary: 'Make adaptive music from stems and states: the stems\' tempo, bars and loops are found as analyze_music does, and written as a looping stereo MetaSound source with an Int32 input State. A Trigger Repeat clock at the quantum (a beat, a bar or a phrase, exactly the loops\' bar) starts on On Play; per stem a looping Wave Player plays from the first downbeat, an Array Get reads the stem\'s gain for State from its table only on a clock tick (so a change waits for the quantum), and an InterpTo crossfades to it. The reply ends with proof: a model check of the graph read back from the asset (breadth-first search over every configuration of latched gains and requests: every state reachable, every request the whole state\'s mix at the next tick, with a counterexample trace when not; the clock, loop and start frames in the engine\'s own arithmetic, so the loops stay in phase with the clock) and the MetaSound played offline through the engine\'s generator with state changes requested off the quantum, and explained by each stem as its own Wave Player plays it (a probe of the stem alone, so the codec and the loop seams are as heard): each stem\'s gain read window by window by least squares and weighed by its precision, against what the same read gives on the model\'s mix; every change lands on its tick (the block shift that best explains the output), the gains follow the model, the stems explain the output, the beat tracker hears the score\'s tempo on the clock\'s grid, and the peak stays under -1 dBFS. Set State on the playing sound (set_music_state, or an audio component\'s Set Integer Parameter) to change the music.',
     topics: ['adaptive music', 'interactive music', 'music layers by game state', 'vertical remixing', 'music that changes on the bar', 'combat music transition', 'MetaSound music'],
     whenToUse: ['Game music made of stems whose mix follows the game\'s state, changing in time with the music.'],
@@ -81,7 +83,7 @@ export const ADAPTIVE_MUSIC_RECORDS: readonly CapabilityRecordSource[] = [
     outputRequired: ['assetPath', 'tempo', 'proof'],
   }),
   buildCoreRecord({
-    parentTool: 'manage_audio', action: 'audit_adaptive_music', dispatchAction: 'manage_audio', domain: 'audio', family: 'authoring',
+    parentTool: 'manage_audio', action: 'audit_adaptive_music', dispatchAction: 'manage_audio', domain: 'audio', family: 'authoring', ...GATE,
     editorStates: ['edit'],
     summary: 'Check that a MetaSound plays an adaptive score: the stems and states are planned as compile_adaptive_music does, the graph is read back from the asset and model checked (every state reachable, every request the whole mix at the next tick, with a counterexample trace; clock and loops in phase in the engine\'s arithmetic; crossfade within the quantum; headroom), and the MetaSound is played offline with state changes requested off the quantum and explained by each stem as its own Wave Player plays it, each stem\'s gain read from the output: changes land on the tick, gains follow the model, the stems explain the output, tempo and phase hold, peak under -1 dBFS. Reads only.',
     topics: ['check adaptive music', 'audit music transitions', 'do music changes land on the bar'],
@@ -97,7 +99,7 @@ export const ADAPTIVE_MUSIC_RECORDS: readonly CapabilityRecordSource[] = [
     outputRequired: ['audit'],
   }),
   buildCoreRecord({
-    parentTool: 'manage_audio', action: 'play_adaptive_music', dispatchAction: 'manage_audio', domain: 'audio', family: 'runtime',
+    parentTool: 'manage_audio', action: 'play_adaptive_music', dispatchAction: 'manage_audio', domain: 'audio', family: 'runtime', ...GATE,
     summary: 'Play an adaptive music MetaSound on a Quartz clock: the clock is made (or reset) at the score\'s tempo, from its own clock\'s period, with its bars, and started; the sound plays on an audio component (an actor named actorName, made when missing) from the clock\'s next bar, so the score\'s quantum falls on Quartz\'s bars and gameplay can follow the music\'s beats and bars from the clock. The reply gives the clock\'s tempo, bar and its drift against the score\'s clock.',
     topics: ['play adaptive music', 'Quartz clock music', 'beat synced music', 'music clock for gameplay'],
     whenToUse: ['Starting a compiled adaptive score in the level, in time with a Quartz clock gameplay can follow.'],
@@ -122,7 +124,7 @@ export const ADAPTIVE_MUSIC_RECORDS: readonly CapabilityRecordSource[] = [
     outputRequired: ['clockName', 'bpm'],
   }),
   buildCoreRecord({
-    parentTool: 'manage_audio', action: 'set_music_state', dispatchAction: 'manage_audio', domain: 'audio', family: 'runtime',
+    parentTool: 'manage_audio', action: 'set_music_state', dispatchAction: 'manage_audio', domain: 'audio', family: 'runtime', ...GATE,
     summary: 'Change the state of adaptive music that play_adaptive_music started: sets its State; the score changes on its next quantum, crossfading as compiled. The reply gives the Quartz clock\'s bar and beat at the request.',
     topics: ['change music state', 'switch to combat music', 'music transition now'],
     whenToUse: ['Moving playing adaptive music to another state.'],

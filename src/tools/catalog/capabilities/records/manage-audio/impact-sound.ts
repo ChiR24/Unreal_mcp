@@ -6,6 +6,8 @@
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildCoreRecord } from '../core/builder.js';
 
+// Written and played with the MetaSound document builder: a build without it leaves both out (MODAL_GRAPH).
+const GATE = { plugins: ['MetaSound'], compiled: ['MODAL_GRAPH'] } as const;
 const VEC = (description: string) => ({ type: 'object', additionalProperties: false, properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, description });
 const INPUTS = {
   actorName: { type: 'string', description: 'A level actor whose static mesh is struck (its scale applies; strikeAt and strikeDirection are then in the world).' },
@@ -41,7 +43,7 @@ const OUTPUTS = {
 
 export const IMPACT_SOUND_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
-    parentTool: 'manage_audio', action: 'compile_impact_sound', dispatchAction: 'manage_audio', domain: 'audio', family: 'authoring',
+    parentTool: 'manage_audio', action: 'compile_impact_sound', dispatchAction: 'manage_audio', domain: 'audio', family: 'authoring', ...GATE,
     summary: 'Make the sound of a mesh being struck from the mesh itself: its source mesh is voxelized (inside by the generalized winding number, the largest face-connected body kept) and its vibration modes solved by the finite element method (one hexahedron a voxel with incompatible bending modes, lumped mass, the free body\'s generalized eigenproblem by shift-invert Lanczos, the six rigid modes left out; voxels the surface cuts count by the share of them inside, the finite cell method; the voxel budget doubles while a Richardson estimate from two voxel sizes puts the first mode\'s error over 2%) for a material\'s stiffness, density and loss. A short Hertzian contact at the struck surface point drives each mode by its motion along the strike; each mode decays at pi f times the loss factor and radiates by its surface normal velocity over the body\'s surface times a pulsating sphere\'s radiation efficiency. The modes are written as a MetaSound source: On Play fires an envelope pulse into one Biquad Filter band pass a mode (its bandwidth found on the engine\'s own filter for the decay, its gain for the level), summed to the mono output, On Finished when the slowest mode is 60 dB down. The engine\'s MetaSound generator plays it offline, each mode\'s level is corrected from what it plays and the peak set to -3 dBFS. The reply ends with proof: audit_impact_sound on what was written.',
     topics: ['impact sound from a mesh', 'modal synthesis', 'procedural collision sound', 'what does this object sound like when hit', 'metal clang', 'struck object sound', 'MetaSound from geometry'],
     whenToUse: [
@@ -65,7 +67,7 @@ export const IMPACT_SOUND_RECORDS: readonly CapabilityRecordSource[] = [
     outputRequired: ['assetPath', 'modes', 'proof'],
   }),
   buildCoreRecord({
-    parentTool: 'manage_audio', action: 'audit_impact_sound', dispatchAction: 'manage_audio', domain: 'audio', family: 'authoring',
+    parentTool: 'manage_audio', action: 'audit_impact_sound', dispatchAction: 'manage_audio', domain: 'audio', family: 'authoring', ...GATE,
     editorStates: ['edit'],
     summary: 'Check that a MetaSound sounds like a mesh of a material struck: the mesh\'s modes are solved as compile_impact_sound does, the MetaSound is played offline through the engine\'s generator, and every mode is read from what it plays by one joint least-squares fit of damped sinusoids after the strike (Levenberg-Marquardt over each mode\'s frequency, decay, amplitude and phase, started from the spectrum\'s peaks), which keeps overlapping resonances apart: solve (the modes satisfy their eigenproblem), discretization (the first mode\'s error under 2%, a Richardson estimate from two voxel sizes), modes (every one within 40 dB of the loudest heard), pitch (within 0.5%), decay (T60 within 10%), balance (levels re the loudest within 1.5 dB, for the modes within 40 dB of it), fit (the modes explain 99% of the sound after the strike), headroom (peak between -12 and -1 dBFS). Reads only.',
     topics: ['check an impact sound', 'audit modal sound', 'does this MetaSound match the object'],

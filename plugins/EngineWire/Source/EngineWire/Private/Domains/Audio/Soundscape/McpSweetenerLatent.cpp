@@ -12,8 +12,13 @@
 
 #if MCP_HAS_SWEETENERS
 #include "Async/Async.h"
+#include "Core/Compatibility/McpCompiledFeatures.h"
 #include "Domains/Audio/McpAudioPrivate.h"
 #include "Domains/Audio/Music/McpMusicSteps.h"
+
+// compile, audit and play_sweeteners write, read and play the graph with the MetaSound document builder and its
+// Random Get: a build without them reads the three unavailable (their records' availability.compiled).
+MCP_COMPILED_FEATURE(SWEETENERS)
 
 namespace McpSweetenerSteps
 {

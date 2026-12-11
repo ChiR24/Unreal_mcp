@@ -76,6 +76,14 @@ double GammaQ(double A, double X);
 /** The Wilson score interval of K successes in N at z standard deviations. */
 void Wilson(int64 K, int64 N, double Z, double& OutLow, double& OutHigh);
 
+/** What a render at one seed was heard to hold against its replay (Hear): a proof's reply reads it on every engine. */
+struct FHeard
+{
+    McpMusicCheck::FChecked Checked;
+    int32 Events = 0, Identified = 0;
+    double WorstOffsetFrames = 0.0, WorstGainError = 0.0, ResidualShare = 1.0, PeakDb = -200.0;
+};
+
 #if MCP_HAS_GRAPH_IR_METASOUND && __has_include("MetasoundArrayRandomNode.h")
 #define MCP_HAS_SWEETENERS 1
 /** Tick by tick, the one-shot the graph plays at Seed (INDEX_NONE: the coin fell tails), by the engine's own coin
@@ -84,13 +92,6 @@ TArray<int32> Draws(const FWritten& Written, int32 Count, int32 Seed, int32 Tick
 
 /** The events the graph plays at Seed over Frames, by the engine's own coin and picker on its clock's ticks. */
 TArray<FEvent> Replay(const FWritten& Written, int32 Count, int32 Seed, int32 BlockFrames, double SampleRate, int32 Frames);
-
-struct FHeard
-{
-    McpMusicCheck::FChecked Checked;
-    int32 Events = 0, Identified = 0;
-    double WorstOffsetFrames = 0.0, WorstGainError = 0.0, ResidualShare = 1.0, PeakDb = -200.0;
-};
 
 /** The render at Seed against its replay: identity, timing and gain per event, the residual, the silence before. */
 FHeard Hear(const FWritten& Written, const FSpec& Spec, int32 Seed, int32 BlockFrames, const TArray<float>& Left, const TArray<float>& Right);
