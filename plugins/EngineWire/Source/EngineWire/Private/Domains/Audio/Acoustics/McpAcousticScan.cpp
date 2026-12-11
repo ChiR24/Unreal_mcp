@@ -99,14 +99,15 @@ bool Scan(UWorld* World, const FOptions& Options, FResult& Out, McpAcousticTrace
     McpAcousticRooms::FGrid& Grid = Out.Grid;
     const double Volume = Options.Size.X * Options.Size.Y * Options.Size.Z;
     Grid.Cell = Options.CellCm > 0.0 ? Options.CellCm : FMath::Max(20.0, 5.0 * FMath::CeilToDouble(FMath::Pow(Volume / ScanMaxCells, 1.0 / 3.0) / 5.0));
-    Grid.Size = FIntVector(FMath::CeilToInt(Options.Size.X / Grid.Cell), FMath::CeilToInt(Options.Size.Y / Grid.Cell), FMath::CeilToInt(Options.Size.Z / Grid.Cell));
-    if (int64(Grid.Size.X) * Grid.Size.Y * Grid.Size.Z > 4 * ScanMaxCells)
+    // Counted in doubles before any is made an integer: a vast region at a small cell is past what an int holds.
+    const FVector Count(FMath::CeilToDouble(Options.Size.X / Grid.Cell), FMath::CeilToDouble(Options.Size.Y / Grid.Cell), FMath::CeilToDouble(Options.Size.Z / Grid.Cell));
+    if (!(Count.X * Count.Y * Count.Z <= 4.0 * ScanMaxCells))
     {
-        OutError = FString::Printf(TEXT("A %.0f cm cell gives %d x %d x %d cells, too many: give a larger cellSize or a smaller region."), Grid.Cell,
-                                   Grid.Size.X, Grid.Size.Y, Grid.Size.Z);
+        OutError = FString::Printf(TEXT("A %.0f cm cell gives %.0f x %.0f x %.0f cells, too many: give a larger cellSize or a smaller region."), Grid.Cell, Count.X, Count.Y, Count.Z);
         OutCode = TEXT("INVALID_ARGUMENT");
         return false;
     }
+    Grid.Size = FIntVector(int32(Count.X), int32(Count.Y), int32(Count.Z));
     Grid.Frame = FTransform(Turn, Options.Centre - Turn.RotateVector(FVector(Grid.Size) * Grid.Cell * 0.5));
     const int32 Total = Grid.Size.X * Grid.Size.Y * Grid.Size.Z;
     Grid.Cells.Init(McpAcousticRooms::ECell::Air, Total);

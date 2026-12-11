@@ -10,6 +10,7 @@
 #include "Domains/Audio/Music/McpMusicScore.h"
 #include "Components/AudioComponent.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "Quartz/AudioMixerClockHandle.h"
 #include "Quartz/QuartzSubsystem.h"
@@ -17,10 +18,38 @@
 
 namespace McpMusicSteps
 {
-USoundWave* LoadWave(const FString& Path)
+bool ReadStem(const FString& Path, double& HeldFrames, McpMusicScore::FStem& Out, FString& OutError, FString& OutCode)
 {
+    constexpr double MaxHeldFrames = 134217728.0;
     const FString Object = Path.Contains(TEXT(".")) ? Path : Path + TEXT(".") + FPackageName::GetShortName(Path);
-    return LoadObject<USoundWave>(nullptr, *Object, nullptr, LOAD_NoWarn | LOAD_Quiet);
+    USoundWave* Wave = LoadObject<USoundWave>(nullptr, *Object, nullptr, LOAD_NoWarn | LOAD_Quiet);
+    if (!Wave)
+    {
+        OutError = FString::Printf(TEXT("No Sound Wave at %s."), *Path);
+        OutCode = TEXT("ASSET_NOT_FOUND");
+        return false;
+    }
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Wave))
+    {
+        OutError = FString::Printf(TEXT("%s is outside this caller's paths. Nothing was read or changed."), *Wave->GetPathName());
+        OutCode = TEXT("PATH_NOT_PERMITTED");
+        return false;
+    }
+    // Its length from the import, known before it is decoded; then what was decoded.
+    const FString TooLong = FString::Printf(TEXT("With %s the sounds run past %.0f million sample frames in all (about 46 minutes at 48 kHz), more than one request ")
+                                            TEXT("decodes: give fewer or shorter ones."), *Wave->GetPathName(), MaxHeldFrames / 1e6);
+    if (HeldFrames + double(Wave->Duration) * Wave->GetImportedSampleRate() > MaxHeldFrames)
+    {
+        OutError = TooLong;
+        return false;
+    }
+    if (!McpMusicScore::LoadStem(Wave, Out, OutError))
+    {
+        return false;
+    }
+    HeldFrames += Out.Frames;
+    OutError = HeldFrames > MaxHeldFrames ? TooLong : FString();
+    return HeldFrames <= MaxHeldFrames;
 }
 
 // The quantum: "beat", "bar" (default) or "phrase" (phraseBars bars).
@@ -84,18 +113,11 @@ bool ReadScore(const TSharedPtr<FJsonObject>& Payload, bool bStates, McpMusicSco
         OutError = TEXT("At most 16 stems.");
         return false;
     }
+    double HeldFrames = 0.0;
     for (const TSharedPtr<FJsonValue>& Value : *Stems)
     {
-        const FString Path = Value->AsString();
-        USoundWave* Wave = LoadWave(Path);
-        if (!Wave)
-        {
-            OutError = FString::Printf(TEXT("No Sound Wave at %s."), *Path);
-            OutCode = TEXT("ASSET_NOT_FOUND");
-            return false;
-        }
         McpMusicScore::FStem Stem;
-        if (!McpMusicScore::LoadStem(Wave, Stem, OutError))
+        if (!ReadStem(Value->AsString(), HeldFrames, Stem, OutError, OutCode))
         {
             return false;
         }

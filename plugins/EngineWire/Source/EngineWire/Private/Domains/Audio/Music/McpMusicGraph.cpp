@@ -111,9 +111,13 @@ bool Write(UMetaSoundSource& Sound, const McpMusicScore::FScore& Score, FString&
     }
     bOk = bOk && SumL.IsValid() && W.Connect(SumL, TEXT("Out"), LeftId, LeftPin) && W.Connect(SumR, TEXT("Out"), RightId, RightPin);
     MCP_METASOUND_FINISH(Builder);
+    if (!bOk)
+    {
+        return false; // the caller takes the step back: a part-built graph is neither marked to save nor registered
+    }
     Sound.MarkPackageDirty();
     Register(Sound);
-    return bOk;
+    return true;
 }
 
 bool Render(UMetaSoundSource& Sound, double SampleRate, int32 Frames, const TArray<McpMusicCheck::FRequest>& Requests, TArray<float>& OutLeft, TArray<float>& OutRight, FString& OutError,

@@ -37,6 +37,7 @@ struct FParams
     float DecayTime = 1.49f, DecayHFRatio = 0.1f, AirAbsorptionGainHF = 0.994f, ReflectionsGain = 0.05f, GainHF = 0.89f;
     float ReflectionsDelay = 0.007f, LateDelay = 0.011f, Gain = 1.0f, LateGain = 1.26f, Density = 1.0f, Diffusion = 1.0f;
     float Volume = 1.0f;           // the Audio Volume's reverb volume (the engine's wet level)
+    bool bBypassEarlyReflections = false, bBypassLateReflections = false; // a fit plays both; an authored effect may not
 };
 
 /** What the engine's reverb plays for these parameters, read as the room's response is. */

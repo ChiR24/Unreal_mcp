@@ -14,13 +14,15 @@ class UWorld;
 // volumes sending to different convolution submixes over one spot), decay (T30 in every octave band within 5% of the
 // room's, the just noticeable difference ISO 3382-1 gives), early (EDT in every band within 5%), clarity (C80 in every
 // band within 1 dB, its JND), level (mid-band reflected sound within 1 dB of the room's over the direct sound at 1 m),
-// onset (the first reflection within 2 ms), insulation (as audit_acoustics judges it).
+// onset (the first reflection within 2 ms), insulation (as audit_acoustics judges it). A send's level scales what it
+// plays (a muted send reaches no reverb); every volume that wins over part of a room is judged, one of each that plays
+// the same; a reverb that cannot be played, or an indoor room that could not be traced, fails decay.
 namespace McpConvolutionJudge
 {
 struct FVerdict
 {
     TArray<TSharedPtr<FJsonValue>> Rules;
-    TMap<int32, McpConvolutionPlay::FMeasure> Played; // what the main volume plays, by room
+    TMap<int32, McpConvolutionPlay::FMeasure> Played; // what the volume over most of the room plays, by room
     int32 Failed = 0;
 };
 

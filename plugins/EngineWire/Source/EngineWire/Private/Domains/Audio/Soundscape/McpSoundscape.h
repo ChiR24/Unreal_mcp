@@ -128,8 +128,9 @@ struct FHeard
     FVector MaxVoicesAt = FVector::ZeroVector;
 };
 
-/** Reads the layers and options; Sound is loaded by path. */
-bool ReadOptions(const TSharedPtr<FJsonObject>& Payload, FOptions& Out, FString& OutError);
+/** Reads the layers and options; Sound is loaded by path (PATH_NOT_PERMITTED in OutCode when it is outside a
+ *  path-restricted caller's paths; OutCode is left as it was for any other refusal). */
+bool ReadOptions(const TSharedPtr<FJsonObject>& Payload, FOptions& Out, FString& OutError, FString& OutCode);
 
 /** The attenuation the layer's emitters use. */
 FSoundAttenuationSettings Attenuation(const FLayer& Layer);

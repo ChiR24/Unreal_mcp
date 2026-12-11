@@ -188,6 +188,7 @@ bool HandleMusicActions(UEngineWireSubsystem* Self, const FString& RequestId, co
     Payload->TryGetStringField(TEXT("assetPath"), AssetPath);
     const FString Name = FPackageName::GetShortName(AssetPath);
     UMetaSoundSource* Sound = nullptr;
+    FPlayed Played;
     if (bCompile)
     {
         FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Adaptive Music")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
@@ -205,9 +206,12 @@ bool HandleMusicActions(UEngineWireSubsystem* Self, const FString& RequestId, co
             Builder.InitDocument();
             FAssetRegistryModule::AssetCreated(Sound);
         }
-        if (!McpMusicGraph::Write(*Sound, Score, Error))
+        // Proved before it is saved: a proof that cannot run takes the write back, and a saved score is never replaced by it.
+        const bool bWritten = McpMusicGraph::Write(*Sound, Score, Error);
+        if (!bWritten || !Prove(*Sound, Score, Played, Error))
         {
-            Self->SendAutomationError(Socket, RequestId, Error, TEXT("WRITE_FAILED"));
+            const FString Undone = McpAcousticPlace::TakeBack(Transaction, *Sound, !bExisted);
+            Self->SendAutomationError(Socket, RequestId, Error + Undone, bWritten ? TEXT("RENDER_FAILED") : TEXT("WRITE_FAILED"));
             return true;
         }
         if (!McpAcousticPlace::SaveAll({Sound}, Error))
@@ -226,12 +230,11 @@ bool HandleMusicActions(UEngineWireSubsystem* Self, const FString& RequestId, co
             return true;
         }
         McpHandlerUtils::MarkNoAssetsChanged(Resp);
-    }
-    FPlayed Played;
-    if (!Prove(*Sound, Score, Played, Error))
-    {
-        Self->SendAutomationError(Socket, RequestId, Error, TEXT("RENDER_FAILED"));
-        return true;
+        if (!Prove(*Sound, Score, Played, Error))
+        {
+            Self->SendAutomationError(Socket, RequestId, Error, TEXT("RENDER_FAILED"));
+            return true;
+        }
     }
     const int32 Failed = Played.Model.Failed + Played.Audit.Checked.Failed;
     Resp->SetObjectField(bCompile ? TEXT("proof") : TEXT("audit"), ProofJson(Played));

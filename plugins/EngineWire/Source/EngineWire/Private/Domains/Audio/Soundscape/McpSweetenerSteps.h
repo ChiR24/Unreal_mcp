@@ -19,7 +19,7 @@ FName SceneTag(const FString& Prefix);
 bool ReadSpec(const TSharedPtr<FJsonObject>& Payload, bool bSounds, McpSweeteners::FSpec& Spec, FString& OutError, FString& OutCode);
 
 /** The one-shots the graph read back holds, loaded and decoded, for an audit given no sounds. */
-bool SoundsFromGraph(const McpSweeteners::FWritten& Written, McpSweeteners::FSpec& Spec, FString& OutError);
+bool SoundsFromGraph(const McpSweeteners::FWritten& Written, McpSweeteners::FSpec& Spec, FString& OutError, FString& OutCode);
 
 struct FEmitter
 {

@@ -31,7 +31,7 @@ bool HandleSoundscapeActions(UEngineWireSubsystem* Self, const FString& RequestI
     }
     McpSoundscape::FOptions Options;
     FString Error, Code = TEXT("INVALID_ARGUMENT");
-    if (!McpSoundscape::ReadOptions(Payload, Options, Error))
+    if (!McpSoundscape::ReadOptions(Payload, Options, Error, Code))
     {
         Self->SendAutomationError(Socket, RequestId, Error, Code);
         return true;

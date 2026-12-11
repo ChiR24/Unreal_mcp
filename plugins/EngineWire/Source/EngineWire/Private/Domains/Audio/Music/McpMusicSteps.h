@@ -17,7 +17,11 @@ namespace McpMusicSteps
 {
 inline const FName StateParameter(TEXT("State"));
 
-USoundWave* LoadWave(const FString& Path);
+/** A stem or one-shot read for analysis: the Sound Wave at Path decoded into Out. Null-safe refusals: ASSET_NOT_FOUND, or
+ *  PATH_NOT_PERMITTED when the wave it resolves to (a redirector can lead elsewhere) is outside a path-restricted caller's
+ *  paths. The decoded sounds of one request are held at once (a left and a right float a frame), so HeldFrames counts
+ *  them: past 2^27 frames in all (about 46 minutes at 48 kHz) the wave is refused before it is decoded. */
+bool ReadStem(const FString& Path, double& HeldFrames, McpMusicScore::FStem& Out, FString& OutError, FString& OutCode);
 
 // The quantum: "beat", "bar" (default) or "phrase" (phraseBars bars).
 bool ReadQuantum(const TSharedPtr<FJsonObject>& Payload, McpMusicScore::FScore& Score, FString& OutError);
@@ -42,8 +46,9 @@ struct FPlayed
 };
 
 #if MCP_HAS_MUSIC_GRAPH
-// The model check of the graph read back, then the render with scripted requests and its audit.
-bool Prove(UMetaSoundSource& Sound, const McpMusicScore::FScore& Score, FPlayed& Out, FString& OutError);
+// The model check of the graph read back, then the render with scripted requests and its audit. Score's stems are
+// decoded in place as their Wave Players play them (bAsPlayed), as the sweeteners' proof does: no copy of the PCM is held.
+bool Prove(UMetaSoundSource& Sound, McpMusicScore::FScore& Score, FPlayed& Out, FString& OutError);
 
 /** The proof as a reply: the model check and the render's audit. */
 TSharedPtr<FJsonObject> ProofJson(const FPlayed& Played);

@@ -193,7 +193,7 @@ bool Place(UWorld* World, const FOptions& Options, const FSite& Site, FPlacement
         Out.WallSeconds += Next.WallSeconds;
         if (!Next.HasSolution())
         {
-            if (Phase == 0)
+            if (!R.HasSolution()) // no earlier phase placed anything to fall back on
             {
                 const bool bLate = Next.Status == McpCpSat::EStatus::Unknown;
                 OutError = bLate ? FString::Printf(TEXT("CP-SAT found no placement in its %.1f s: give more seconds."), Params.Seconds)

@@ -5,6 +5,8 @@
 #include "Domains/Volume/McpVolumeGeometry.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 #include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/McpScopedEditorTransaction.h"
+#include "Safety/McpSafeOperations.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Sound/AudioVolume.h"
@@ -26,6 +28,18 @@ bool SaveAll(const TArray<UObject*>& Assets, FString& OutError)
         Saved.Add(Assets[I]->GetPathName());
     }
     return true;
+}
+
+FString TakeBack(FMcpScopedEditorTransaction& Transaction, UObject& Asset, bool bCreated)
+{
+    const FString Path = Asset.GetPathName();
+    Transaction.TakeBack();
+    if (!bCreated)
+    {
+        return FString::Printf(TEXT(" %s was left as it was."), *Path);
+    }
+    return McpSafeOperations::McpDeleteAssetAndFile(Path) ? FString(TEXT(" Nothing was created."))
+                                                          : FString::Printf(TEXT(" %s, created by this call, stays in this editor session, unsaved."), *Path);
 }
 
 bool OwnTagged(UWorld* World, UClass* Class, const FName& Tag, TArray<AActor*>& Out, FString& OutError)

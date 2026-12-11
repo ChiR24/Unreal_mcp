@@ -76,7 +76,8 @@ bool HandleModalActions(UEngineWireSubsystem* Self, const FString& RequestId, co
         {
             if (!McpModalGraph::Write(*Sound, Derived.Bank, Error) || !McpModalGraph::Render(*Sound, RenderRate, Seconds, Samples, Error))
             {
-                Self->SendAutomationError(Socket, RequestId, Error, TEXT("RENDER_FAILED"));
+                const FString Undone = McpAcousticPlace::TakeBack(Transaction, *Sound, !bExisted);
+                Self->SendAutomationError(Socket, RequestId, Error + Undone, TEXT("RENDER_FAILED"));
                 return true;
             }
             if (Pass == 0)

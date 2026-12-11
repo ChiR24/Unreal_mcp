@@ -6,6 +6,7 @@
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "EngineDefines.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/McpScopedEditorTransaction.h"
@@ -99,6 +100,11 @@ bool ReadInputs(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FInputs& 
     {
         const FVector At = ExtractVectorField(Payload, TEXT("strikeAt"), FVector::ZeroVector);
         Out.Strike.PointCm = bWorldStrike ? Out.ToWorld.InverseTransformPosition(At) : At;
+        if (Out.Strike.PointCm.ContainsNaN() || Out.Strike.PointCm.GetAbsMax() > UE_LARGE_WORLD_MAX)
+        {
+            OutError = TEXT("strikeAt must be a point inside the world's bounds.");
+            return false;
+        }
     }
     if (Payload->HasField(TEXT("strikeDirection")))
     {

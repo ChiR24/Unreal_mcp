@@ -12,7 +12,8 @@ class UStaticMesh;
 // an inside; each voxel keeps the share of 27 points in it that are inside (the finite cell method's fill). The voxel
 // edge is sized so the solid count comes near the budget, snapped so the bounds' thinnest side is a whole number of
 // voxels, and only the largest face-connected body is kept: pieces that touch it along an edge or a corner would be
-// hinges, and loose pieces would add rigid modes of their own.
+// hinges, and loose pieces would add rigid modes of their own. Bounds that would hold more than two million voxels at
+// the snapped edge (a mesh thin for its size) are refused before any is filled.
 namespace McpModalVoxels
 {
 struct FShape

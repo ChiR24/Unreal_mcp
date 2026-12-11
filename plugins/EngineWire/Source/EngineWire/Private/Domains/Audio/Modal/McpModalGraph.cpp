@@ -70,6 +70,10 @@ bool Write(UMetaSoundSource& Sound, const McpModalSynth::FBank& Bank, FString& O
     }
     bOk = bOk && Sum.IsValid() && W.Connect(Sum, TEXT("Out"), OutId, OutPin);
     MCP_METASOUND_FINISH(Builder);
+    if (!bOk)
+    {
+        return false; // the caller takes the step back: a part-built bank is neither marked to save nor registered
+    }
     Sound.MarkPackageDirty();
 #if __has_include("MetasoundEditorSubsystem.h")
     // A MetaSound plays the graph the frontend registered: register the new one, as the MetaSound editor does.
@@ -78,7 +82,7 @@ bool Write(UMetaSoundSource& Sound, const McpModalSynth::FBank& Bank, FString& O
         Editor->RegisterGraphWithFrontend(Sound);
     }
 #endif
-    return bOk;
+    return true;
 }
 
 bool Render(UMetaSoundSource& Sound, double SampleRate, double Seconds, TArray<float>& Out, FString& OutError)

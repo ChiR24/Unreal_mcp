@@ -15,17 +15,10 @@ FName SceneTag(const FString& Prefix) { return FName(*FString::Printf(TEXT("Engi
 
 namespace
 {
-bool AddSound(const FString& Path, McpSweeteners::FSpec& Spec, FString& OutError, FString& OutCode)
+bool AddSound(const FString& Path, double& HeldFrames, McpSweeteners::FSpec& Spec, FString& OutError, FString& OutCode)
 {
-    USoundWave* Wave = McpMusicSteps::LoadWave(Path);
     McpMusicScore::FStem Sound;
-    if (!Wave)
-    {
-        OutError = FString::Printf(TEXT("No Sound Wave at %s."), *Path);
-        OutCode = TEXT("ASSET_NOT_FOUND");
-        return false;
-    }
-    if (!McpMusicScore::LoadStem(Wave, Sound, OutError))
+    if (!McpMusicSteps::ReadStem(Path, HeldFrames, Sound, OutError, OutCode))
     {
         return false;
     }
@@ -45,10 +38,16 @@ bool ReadSpec(const TSharedPtr<FJsonObject>& Payload, bool bSounds, McpSweetener
     const TArray<TSharedPtr<FJsonValue>>* Sounds = nullptr;
     if (Payload->TryGetArrayField(TEXT("sounds"), Sounds) && Sounds)
     {
+        if (Sounds->Num() > 16)
+        {
+            OutError = TEXT("sounds names at most 16 Sound Waves.");
+            return false;
+        }
         Spec.Sounds.Reset();
+        double HeldFrames = 0.0;
         for (const TSharedPtr<FJsonValue>& Value : *Sounds)
         {
-            if (!AddSound(Value->AsString(), Spec, OutError, OutCode))
+            if (!AddSound(Value->AsString(), HeldFrames, Spec, OutError, OutCode))
             {
                 return false;
             }
@@ -106,12 +105,12 @@ bool ReadSpec(const TSharedPtr<FJsonObject>& Payload, bool bSounds, McpSweetener
     return true;
 }
 
-bool SoundsFromGraph(const McpSweeteners::FWritten& Written, McpSweeteners::FSpec& Spec, FString& OutError)
+bool SoundsFromGraph(const McpSweeteners::FWritten& Written, McpSweeteners::FSpec& Spec, FString& OutError, FString& OutCode)
 {
-    FString Code;
+    double HeldFrames = 0.0;
     for (const FString& Path : Written.Waves)
     {
-        if (!AddSound(Path, Spec, OutError, Code))
+        if (!AddSound(Path, HeldFrames, Spec, OutError, OutCode))
         {
             return false;
         }

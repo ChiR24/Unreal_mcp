@@ -67,14 +67,27 @@ double Snap(const FSource& Source, double Edge)
     return Thinnest / (MissMore < MissFewer ? More : Fewer);
 }
 
-// The voxels the mesh's bounds hold at that edge and the share of each inside, then the largest face-connected body.
-void Fill(const FSource& Source, double Edge, FShape& Out)
+// The most voxels the bounds may hold at one edge (27 inside tests each): a mesh thin for its size, whose thinnest
+// side snaps the edge far below what the budget asks, stops here rather than filling billions.
+constexpr double MaxCells = 2000000.0;
+
+// The voxels the mesh's bounds hold at that edge and the share of each inside, then the largest face-connected body;
+// false (Out unchanged) when the bounds hold more than MaxCells.
+bool Fill(const FSource& Source, double Edge, FShape& Out, FString& OutError)
 {
-    McpModalFem::FVoxels& Voxels = Out.Voxels;
     const FVector Size = Source.Bounds.GetSize();
-    Voxels.X = FMath::Max(1, FMath::CeilToInt(Size.X / Edge));
-    Voxels.Y = FMath::Max(1, FMath::CeilToInt(Size.Y / Edge));
-    Voxels.Z = FMath::Max(1, FMath::CeilToInt(Size.Z / Edge));
+    const FVector Cells(FMath::Max(1.0, FMath::CeilToDouble(Size.X / Edge)), FMath::Max(1.0, FMath::CeilToDouble(Size.Y / Edge)),
+                        FMath::Max(1.0, FMath::CeilToDouble(Size.Z / Edge)));
+    if (!(Cells.X * Cells.Y * Cells.Z <= MaxCells))
+    {
+        OutError = FString::Printf(TEXT("At a %.3g cm voxel edge the mesh's %.0f x %.0f x %.0f cm bounds hold %.0f voxels, past the %.0f one solve may fill: ")
+                                   TEXT("its thinnest side is too thin for its size."), Edge, Size.X, Size.Y, Size.Z, Cells.X * Cells.Y * Cells.Z, MaxCells);
+        return false;
+    }
+    McpModalFem::FVoxels& Voxels = Out.Voxels;
+    Voxels.X = int32(Cells.X);
+    Voxels.Y = int32(Cells.Y);
+    Voxels.Z = int32(Cells.Z);
     Voxels.SizeM = Edge / 100.0;
     // Centred on the bounds, so a box of whole voxels lands on its own faces.
     Voxels.Origin = Source.Bounds.GetCenter() - 0.5 * Edge * FVector(Voxels.X, Voxels.Y, Voxels.Z);
@@ -152,6 +165,7 @@ void Fill(const FSource& Source, double Edge, FShape& Out)
     }
     Out.Bounds = Source.Bounds;
     Out.Triangles = Source.Mesh.TriangleCount();
+    return true;
 }
 } // namespace
 
@@ -168,7 +182,11 @@ bool Voxelize(UStaticMesh* Mesh, const FVector& Scale, int32 Budget, FShape& Out
     // The solid share of the bounds is unknown until counted: rescale the edge by the cube root of the miss.
     for (int32 Round = 0; Round < 6; ++Round)
     {
-        Fill(Source, Snap(Source, Edge), Out);
+        if (!Fill(Source, Snap(Source, Edge), Out, OutError))
+        {
+            OutError = Round > 0 && Out.Voxels.Count() + Out.Dropped == 0 ? FString(TEXT("No voxel is inside the mesh: it is open (no inside to fill).")) : OutError;
+            return false;
+        }
         const int32 Count = Out.Voxels.Count() + Out.Dropped;
         if (Count == 0)
         {
@@ -182,9 +200,10 @@ bool Voxelize(UStaticMesh* Mesh, const FVector& Scale, int32 Budget, FShape& Out
         }
         Edge *= FMath::Pow(Miss, 1.0 / 3.0) * (Miss > 1.05 ? 1.01 : 0.99);
     }
-    if (Out.Voxels.Count() + Out.Dropped > Budget * 1.3)
+    if (Out.Voxels.Count() + Out.Dropped > Budget * 1.3 &&
+        !Fill(Source, Snap(Source, Edge * FMath::Pow(double(Out.Voxels.Count() + Out.Dropped) / Budget, 1.0 / 3.0) * 1.02), Out, OutError))
     {
-        Fill(Source, Snap(Source, Edge * FMath::Pow(double(Out.Voxels.Count() + Out.Dropped) / Budget, 1.0 / 3.0) * 1.02), Out);
+        return false;
     }
     if (Out.Voxels.Count() == 0)
     {
@@ -201,7 +220,10 @@ bool VoxelizeAt(UStaticMesh* Mesh, const FVector& Scale, double EdgeCm, FShape& 
     {
         return false;
     }
-    Fill(Source, Snap(Source, EdgeCm), Out);
+    if (!Fill(Source, Snap(Source, EdgeCm), Out, OutError))
+    {
+        return false;
+    }
     if (Out.Voxels.Count() == 0)
     {
         OutError = TEXT("No voxel is inside the mesh at that voxel size.");

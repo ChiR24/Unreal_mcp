@@ -3,6 +3,8 @@
 #include "Domains/Audio/Modal/McpModalFem.h"
 #include "Domains/Audio/Modal/McpModalMeasure.h"
 #include "Domains/Audio/Modal/McpModalSynth.h"
+#include "Domains/Audio/Modal/McpModalVoxels.h"
+#include "Engine/StaticMesh.h"
 #include "DSP/Filter.h"
 #include "Misc/AutomationTest.h"
 
@@ -155,6 +157,52 @@ bool FMcpModalMeasureTest::RunTest(const FString& Parameters)
         TestTrue(FString::Printf(TEXT("mode %d decay %.4f"), M, Heard.DecayPerS), FMath::Abs(Heard.DecayPerS / Decay[M] - 1.0) < 1e-3);
         TestTrue(FString::Printf(TEXT("mode %d amplitude %.5f"), M, Heard.Amplitude), FMath::Abs(Heard.Amplitude / Amplitude[M] - 1.0) < 1e-3);
     }
+    return true;
+}
+// A plate so thin for its size that its snapped voxel edge would fill billions of voxels is refused before any is
+// filled; the same cube at its own size still voxelizes.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpModalThinPlateTest, "EngineWire.Audio.Modal.ThinPlate",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpModalThinPlateTest::RunTest(const FString& Parameters)
+{
+    UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+    if (!TestNotNull(TEXT("the engine's cube"), Cube))
+    {
+        return false;
+    }
+    McpModalVoxels::FShape Shape;
+    FString Error;
+    TestFalse(TEXT("a 100 x 100 x 0.001 cm plate is refused"), McpModalVoxels::Voxelize(Cube, FVector(1.0, 1.0, 1e-5), 2000, Shape, Error));
+    TestTrue(TEXT("as too thin for its size: ") + Error, Error.Contains(TEXT("too thin")));
+    Error.Reset();
+    TestTrue(TEXT("the cube voxelizes: ") + Error, McpModalVoxels::Voxelize(Cube, FVector::OneVector, 2000, Shape, Error) && Shape.Voxels.Count() > 0);
+    return true;
+}
+
+// A strike point so far off that every squared distance to the body overflows still strikes a surface node.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpModalFarStrikeTest, "EngineWire.Audio.Modal.FarStrike",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpModalFarStrikeTest::RunTest(const FString& Parameters)
+{
+    McpModalVoxels::FShape Shape;
+    McpModalFem::FVoxels& Voxels = Shape.Voxels;
+    Voxels.X = 16;
+    Voxels.Y = 2;
+    Voxels.Z = 2;
+    Voxels.SizeM = 0.0125;
+    Voxels.Solid.Init(true, Voxels.X * Voxels.Y * Voxels.Z);
+    const McpModalFem::FMaterial* Steel = McpModalFem::FindMaterial(TEXT("steel"));
+    McpModalFem::FResult Fem;
+    FString Error;
+    if (!TestNotNull(TEXT("steel is in the table"), Steel) || !TestTrue(FString::Printf(TEXT("solves (%s)"), *Error), McpModalFem::Solve(Voxels, *Steel, 4, Fem, Error)))
+    {
+        return false;
+    }
+    McpModalSynth::FStrike Strike;
+    Strike.PointCm = FVector(1e300, 0.0, 0.0);
+    McpModalSynth::FBank Bank;
+    TestTrue(TEXT("modelled: ") + Error, McpModalSynth::Model(Shape, Fem, *Steel, Strike, 1.0, 48000.0, Bank, Error));
+    TestTrue(TEXT("a surface node struck"), Fem.Nodes.IsValidIndex(Bank.StrikeNode));
     return true;
 }
 #endif

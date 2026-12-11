@@ -107,8 +107,8 @@ FHeard Listen(const FParams& Params, double MixingTime, double SampleRate, doubl
     Reverb.LateGain = Params.LateGain;
     Reverb.LateDelay = Params.LateDelay;
     Reverb.AirAbsorptionGainHF = Params.AirAbsorptionGainHF;
-    Reverb.bBypassEarlyReflections = false;
-    Reverb.bBypassLateReflections = false;
+    Reverb.bBypassEarlyReflections = Params.bBypassEarlyReflections;
+    Reverb.bBypassLateReflections = Params.bBypassLateReflections;
     Effect.SetParameters(Reverb);
 
     // Until the tail has fallen 60 dB below its loudest block (past 35 dB in every band read), at most MaxSeconds.

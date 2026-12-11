@@ -96,19 +96,32 @@ void BuildTarget(const TArray<McpAcousticTrace::FResponse>& Responses, FRoomResu
     Target.WetOverDry = AtMetre > 0.0 ? (EarlyMid + LateMid) / (2.0 * AtMetre) : 1.0; // two mid bands of direct sound at 1 m
 }
 
-void Average(McpAcousticTrace::FParameters& Into, const McpAcousticTrace::FParameters& One, double Weight)
+// The receivers' measures averaged. A band's T30 is the mean of the receivers whose decay reached the T30 range; a band
+// none of them reached keeps the mean of their T20 estimates, marked unread.
+McpAcousticTrace::FParameters Average(const TArray<McpAcousticTrace::FParameters>& Each)
 {
+    McpAcousticTrace::FParameters Into;
+    const double Weight = 1.0 / FMath::Max(1, Each.Num());
     for (int32 Band = 0; Band < Bands; ++Band)
     {
-        Into.Edt[Band] += One.Edt[Band] * Weight;
-        Into.T20[Band] += One.T20[Band] * Weight;
-        Into.T30[Band] += One.T30[Band] * Weight;
-        Into.C50[Band] += One.C50[Band] * Weight;
-        Into.C80[Band] += One.C80[Band] * Weight;
-        Into.D50[Band] += One.D50[Band] * Weight;
-        Into.Ts[Band] += One.Ts[Band] * Weight;
-        Into.bT30[Band] = Into.bT30[Band] || One.bT30[Band];
+        double Measured = 0.0, Estimated = 0.0;
+        int32 Read = 0;
+        for (const McpAcousticTrace::FParameters& One : Each)
+        {
+            Into.Edt[Band] += One.Edt[Band] * Weight;
+            Into.T20[Band] += One.T20[Band] * Weight;
+            Into.C50[Band] += One.C50[Band] * Weight;
+            Into.C80[Band] += One.C80[Band] * Weight;
+            Into.D50[Band] += One.D50[Band] * Weight;
+            Into.Ts[Band] += One.Ts[Band] * Weight;
+            Estimated += One.T30[Band] * Weight;
+            Measured += One.bT30[Band] ? One.T30[Band] : 0.0;
+            Read += One.bT30[Band] ? 1 : 0;
+        }
+        Into.T30[Band] = Read > 0 ? Measured / Read : Estimated;
+        Into.bT30[Band] = Read > 0;
     }
+    return Into;
 }
 } // namespace
 
@@ -151,12 +164,13 @@ bool Analyze(UWorld* World, const FOptions& Options, FResult& Out, FString& OutE
         Room.SurfaceM2 = Room.MeanFreePathM > 0.0 ? 4.0 * Room.VolumeM3 / Room.MeanFreePathM : 0.0; // Kac: mean free path 4V/S
         Room.OpenShare = Responses[0].Escaped.Mid();
         Room.bOutdoors = Room.OpenShare >= Options.OpenSkip;
+        TArray<McpAcousticTrace::FParameters> Each;
         for (const McpAcousticTrace::FResponse& Response : Responses)
         {
-            const McpAcousticTrace::FParameters One = McpAcousticTrace::Parameters(McpAcousticTrace::EnergyTime(Response), Response.BinSeconds, Response.DirectSeconds);
-            Average(Room.Iso, One, 1.0 / Responses.Num());
+            Each.Add(McpAcousticTrace::Parameters(McpAcousticTrace::EnergyTime(Response), Response.BinSeconds, Response.DirectSeconds));
             Room.Images += Response.Images.Num();
         }
+        Room.Iso = Average(Each);
         Room.Images /= Responses.Num();
         Room.bDecayRead = Room.Iso.bT30[2] && Room.Iso.bT30[3];
         BuildTarget(Responses, Room);

@@ -87,7 +87,7 @@ TSharedPtr<FJsonObject> PlanJson(const McpMusicScore::FScore& Score)
 
 #if MCP_HAS_MUSIC_GRAPH
 // The model check of the graph read back, then the render with scripted requests and its audit.
-bool Prove(UMetaSoundSource& Sound, const McpMusicScore::FScore& Score, FPlayed& Out, FString& OutError)
+bool Prove(UMetaSoundSource& Sound, McpMusicScore::FScore& Score, FPlayed& Out, FString& OutError)
 {
     // Each stem's playable data built now, in the runtime format: a just-imported wave builds it on a task, and a
     // build that finishes while a render plays republishes the wave and reseeks its player mid-render.
@@ -104,8 +104,7 @@ bool Prove(UMetaSoundSource& Sound, const McpMusicScore::FScore& Score, FPlayed&
     {
         return false;
     }
-    // The score's stems in the graph's order: each Wave Player matched to the stem it plays.
-    McpMusicScore::FScore Ordered = Score;
+    // The Wave Players in the score's order: each matched to the stem it plays.
     TArray<McpMusicCheck::FWrittenStem> Matched;
     for (const McpMusicScore::FStem& Stem : Score.Stems)
     {
@@ -128,7 +127,7 @@ bool Prove(UMetaSoundSource& Sound, const McpMusicScore::FScore& Score, FPlayed&
     }
     Written.Stems = MoveTemp(Matched);
     Out.Block = McpMusicGraph::BlockFrames(Sound, Score.SampleRate);
-    Out.Model = McpMusicCheck::ModelCheck(Written, Ordered, Out.Block);
+    Out.Model = McpMusicCheck::ModelCheck(Written, Score, Out.Block);
     int32 Frames = 0;
     const TArray<McpMusicCheck::FRequest> Requests = McpMusicCheck::Schedule(Score, Out.Block, Frames);
     TArray<float> Left, Right;
@@ -138,15 +137,14 @@ bool Prove(UMetaSoundSource& Sound, const McpMusicScore::FScore& Score, FPlayed&
     }
     Out.Seconds = Left.Num() / Score.SampleRate;
     // The audit explains the output by the stems as their Wave Players play them, not by the imported PCM.
-    McpMusicScore::FScore Played = Ordered;
-    for (McpMusicScore::FStem& Stem : Played.Stems)
+    for (McpMusicScore::FStem& Stem : Score.Stems)
     {
         if (!McpMusicGraph::DecodeAsPlayed(Stem, Left.Num(), OutError))
         {
             return false;
         }
     }
-    Out.Audit = McpMusicCheck::Audit(Written, Played, Out.Block, Requests, Left, Right);
+    Out.Audit = McpMusicCheck::Audit(Written, Score, Out.Block, Requests, Left, Right);
     return true;
 }
 

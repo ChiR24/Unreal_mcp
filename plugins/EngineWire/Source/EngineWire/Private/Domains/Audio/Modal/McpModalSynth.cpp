@@ -97,12 +97,17 @@ bool Model(const McpModalVoxels::FShape& Shape, const McpModalFem::FResult& Fem,
     {
         const FVector At = Voxels.Origin + EdgeCm * FVector(Fem.Nodes[N]);
         const double Distance = FVector::DistSquared(At, Strike.PointCm);
-        if (Distance < Best)
+        if (Out.StrikeNode == INDEX_NONE || Distance < Best)
         {
             Best = Distance;
             Out.StrikeNode = N;
             Out.StrikeAtCm = At;
         }
+    }
+    if (!Fem.Nodes.IsValidIndex(Out.StrikeNode))
+    {
+        OutError = TEXT("The body has no surface node to strike.");
+        return false;
     }
     const FVector3d Along = FVector3d(Strike.Direction.GetSafeNormal().IsNearlyZero() ? FVector(0, 0, -1) : Strike.Direction.GetSafeNormal());
     const double Radius = FMath::Sqrt(Faces.Num() * FaceArea / (4.0 * PI)); // the sphere of the body's surface area

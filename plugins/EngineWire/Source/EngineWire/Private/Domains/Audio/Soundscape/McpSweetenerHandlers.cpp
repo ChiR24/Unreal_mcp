@@ -165,7 +165,8 @@ bool HandleSweetenerActions(UEngineWireSubsystem* Self, const FString& RequestId
         Payload->TryGetNumberField(TEXT("seed"), Base);
         if (!McpSweeteners::Write(*Sound, Spec, McpSweeteners::Seeds(int32(Base), 1)[0], Error))
         {
-            Self->SendAutomationError(Socket, RequestId, Error, TEXT("WRITE_FAILED"));
+            const FString Undone = McpAcousticPlace::TakeBack(Transaction, *Sound, !bExisted);
+            Self->SendAutomationError(Socket, RequestId, Error + Undone, TEXT("WRITE_FAILED"));
             return true;
         }
         if (!McpAcousticPlace::SaveAll({Sound}, Error))
@@ -202,7 +203,7 @@ bool HandleSweetenerActions(UEngineWireSubsystem* Self, const FString& RequestId
         Spec.RatePerMinute = 60.0 * Written.Probability / FMath::Max(1e-6, Spec.PeriodS);
         Spec.Weights = Written.Weights;
         Spec.NoRepeats = Written.NoRepeats;
-        if (!McpSweetenerSteps::ReadSpec(Payload, false, Spec, Error, Code) || (Spec.Sounds.Num() == 0 && !McpSweetenerSteps::SoundsFromGraph(Written, Spec, Error)))
+        if (!McpSweetenerSteps::ReadSpec(Payload, false, Spec, Error, Code) || (Spec.Sounds.Num() == 0 && !McpSweetenerSteps::SoundsFromGraph(Written, Spec, Error, Code)))
         {
             Self->SendAutomationError(Socket, RequestId, Error.IsEmpty() ? FString(TEXT("The graph names no one-shot to audit.")) : Error, Code.IsEmpty() ? FString(TEXT("INVALID_ARGUMENT")) : Code);
             return true;

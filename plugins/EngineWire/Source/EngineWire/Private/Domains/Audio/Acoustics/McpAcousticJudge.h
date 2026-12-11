@@ -5,6 +5,7 @@
 #include "Dom/JsonObject.h"
 #include "Domains/Audio/Acoustics/McpAcousticAnalysis.h"
 
+class AAudioVolume;
 class UWorld;
 
 // audit_acoustics's rules, read off the level's Audio Volumes against the rooms as traced, the engine's reverb heard
@@ -14,7 +15,8 @@ class UWorld;
 // within 2 dB), level (wet over dry within 2 dB), delay (first reflection within 2 ms), insulation (exterior volume
 // within 1.5 dB, low-pass cutoff within a third of an octave). A rule the volume misses only as far as the best fit
 // of the engine's plate reverb misses it too is marked limit: the plate cannot play that room, and the verdict is
-// limited rather than fail (a convolution reverb from bake_impulse_response can).
+// limited rather than fail (a convolution reverb from bake_impulse_response can). Every volume that wins over part of a
+// room is judged, one of each that plays the same; an indoor room whose decay could not be read fails decay.
 namespace McpAcousticJudge
 {
 struct FVerdict
@@ -26,6 +28,36 @@ struct FVerdict
 };
 
 FVerdict Judge(UWorld* World, const McpAcousticAnalysis::FResult& Result);
+
+/** The volumes that win somewhere in a room (Count: how many of its Samples each wins), one of each group that plays the
+ *  same (Same), the one over most of the room first, each with its group's share of the room; a room has one most often. */
+template <typename FSame>
+TArray<TPair<AAudioVolume*, double>> Winners(const TMap<AAudioVolume*, int32>& Count, int32 Samples, FSame Same)
+{
+    TArray<TPair<AAudioVolume*, double>> Out;
+    for (const TPair<AAudioVolume*, int32>& Pair : Count)
+    {
+        TPair<AAudioVolume*, double>* Group = Out.FindByPredicate([&](const TPair<AAudioVolume*, double>& Each) { return Same(*Each.Key, *Pair.Key); });
+        const double Share = double(Pair.Value) / FMath::Max(1, Samples);
+        if (!Group)
+        {
+            Out.Add({Pair.Key, Share});
+        }
+        else
+        {
+            Group->Key = Share > Count[Group->Key] / double(FMath::Max(1, Samples)) ? Pair.Key : Group->Key;
+            Group->Value += Share;
+        }
+    }
+    Out.Sort([](const TPair<AAudioVolume*, double>& A, const TPair<AAudioVolume*, double>& B) { return A.Value > B.Value; });
+    return Out;
+}
+
+/** " (Volume, over N% of the room)" when a room has more than one group of Winners, else empty. */
+FString ShareText(const AAudioVolume& Volume, int32 Groups, double Share);
+
+/** Why an indoor room traced without a decay to read is not judged: its notes, for a decay rule it fails. */
+FString UncheckedText(const McpAcousticAnalysis::FRoomResult& Room);
 
 /** pass, limited or fail. */
 const TCHAR* VerdictWord(const FVerdict& Verdict);

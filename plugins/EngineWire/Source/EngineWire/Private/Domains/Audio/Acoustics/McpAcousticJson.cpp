@@ -4,6 +4,7 @@
 
 #include "Dom/JsonValue.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
+#include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 
 namespace McpAcousticAnalysis
@@ -32,7 +33,7 @@ bool ReadVector(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Field, FVec
     {
         return false;
     }
-    Out = FVector((*Object)->GetNumberField(TEXT("x")), (*Object)->GetNumberField(TEXT("y")), (*Object)->GetNumberField(TEXT("z")));
+    Out = ReadJsonVector(Payload->TryGetField(Field), FVector::ZeroVector);
     return true;
 }
 

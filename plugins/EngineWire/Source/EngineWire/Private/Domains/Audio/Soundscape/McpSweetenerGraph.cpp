@@ -83,9 +83,13 @@ bool Write(UMetaSoundSource& Sound, const FSpec& Spec, int32 Seed, FString& OutE
     bOk = bOk && Wave.IsValid() && W.Default(Wave, TEXT("Loop"), false) && W.Connect(Pick, TEXT("On Next"), Wave, TEXT("Play")) && W.Connect(Pick, TEXT("Value"), Wave, TEXT("Wave Asset")) &&
           W.Connect(Wave, TEXT("Out Left"), LeftId, LeftPin) && W.Connect(Wave, TEXT("Out Right"), RightId, RightPin);
     MCP_METASOUND_FINISH(Builder);
+    if (!bOk)
+    {
+        return false; // the caller takes the step back: a part-built graph is neither marked to save nor registered
+    }
     Sound.MarkPackageDirty();
     McpMusicGraph::Register(Sound);
-    return bOk;
+    return true;
 }
 
 bool ReadBack(UMetaSoundSource& Sound, FWritten& Out, FString& OutError)

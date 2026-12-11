@@ -119,6 +119,9 @@ FLandings Land(const FPlayback& Play, const TArray<FRequest>& Requests, int32 Pe
         }
         if (Tick == INDEX_NONE || Tick >= Frames)
         {
+            // A change the render ends before is not heard, so it is not proven to land.
+            Out.bAll = false;
+            Out.Details.Add(FString::Printf(TEXT("%s asked at %.3f s lands after the %.1f s render: not heard"), *StateName(Score, Request.State), Request.Frame / SR, Frames / SR));
             continue;
         }
         const int32 TickWindow = Tick / BlockFrames / PerWindow;

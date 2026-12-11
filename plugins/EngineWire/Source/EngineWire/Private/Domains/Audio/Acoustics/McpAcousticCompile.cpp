@@ -30,8 +30,8 @@ void WriteEffect(UReverbEffect& Effect, const McpAcousticReverb::FParams& Params
     Effect.LateGain = Params.LateGain;
     Effect.Density = Params.Density;
     Effect.Diffusion = Params.Diffusion;
-    Effect.bBypassEarlyReflections = false;
-    Effect.bBypassLateReflections = false;
+    Effect.bBypassEarlyReflections = Params.bBypassEarlyReflections;
+    Effect.bBypassLateReflections = Params.bBypassLateReflections;
     Effect.MarkPackageDirty();
 }
 } // namespace

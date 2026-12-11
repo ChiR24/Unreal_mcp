@@ -7,6 +7,7 @@
 
 class AActor;
 class AAudioVolume;
+class FMcpScopedEditorTransaction;
 class UWorld;
 
 // Placing what a room compiles to: an asset a prefix owns (kept and refilled on a rerun) and an Audio Volume over one
@@ -45,6 +46,10 @@ T* FindOrCreate(const FString& Folder, const FString& Name, FString& OutError, F
 /** Each of Assets saved in turn (SaveLoadedAssetThrottled, forced); false at the first that could not be written, with
  *  OutError naming it and those saved before it (it and the rest stay changed in this editor session, unsaved). */
 bool SaveAll(const TArray<UObject*>& Assets, FString& OutError);
+
+/** After a write into Asset stopped part way: the step is taken back (FMcpScopedEditorTransaction::TakeBack), so an asset
+ *  that was there is as it was before the call, and one the call created (bCreated) is deleted. What the reply says of it. */
+FString TakeBack(FMcpScopedEditorTransaction& Transaction, UObject& Asset, bool bCreated);
 
 /** The actors of Class carrying Tag (what an earlier compile placed); false with OutError when one is in a level outside
  *  a path-restricted caller's paths. */

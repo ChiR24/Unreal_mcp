@@ -5,6 +5,7 @@
 #include "AudioDefines.h"
 #include "Domains/Audio/McpAudioFft.h"
 #include "Dom/JsonObject.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Sound/SoundBase.h"
 #include "Sound/SoundWave.h"
 
@@ -76,7 +77,7 @@ TSharedPtr<const TArray<double>> PowerSpectrum(USoundBase* Sound, double& OutRat
 }
 } // namespace
 
-bool ReadOptions(const TSharedPtr<FJsonObject>& Payload, FOptions& Out, FString& OutError)
+bool ReadOptions(const TSharedPtr<FJsonObject>& Payload, FOptions& Out, FString& OutError, FString& OutCode)
 {
     if (!McpAcousticAnalysis::ReadOptions(Payload, Out.Region, OutError))
     {
@@ -133,6 +134,12 @@ bool ReadOptions(const TSharedPtr<FJsonObject>& Payload, FOptions& Out, FString&
         if (!Layer.Sound)
         {
             OutError = FString::Printf(TEXT("No sound at %s (layer %s)."), *SoundPath, *Layer.Name);
+            return false;
+        }
+        if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Layer.Sound)) // a redirector can lead outside the path asked
+        {
+            OutError = FString::Printf(TEXT("%s (layer %s) is outside this caller's paths. Nothing was read or changed."), *Layer.Sound->GetPathName(), *Layer.Name);
+            OutCode = TEXT("PATH_NOT_PERMITTED");
             return false;
         }
         Layer.Spectrum = PowerSpectrum(Layer.Sound, Layer.SpectrumRate);
