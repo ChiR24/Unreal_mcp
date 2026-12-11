@@ -71,7 +71,7 @@ Each builder writes its result; most also answer the verdict of the matching aud
 - **Hybrid search**: BM25F plus a dense encoder and a cross-encoder shipped as int8 weights; a request that describes what it wants rather than naming it is ranked with weights fitted to such requests; search takes a `goal`, an `intent` filter and groups first pages by intent. CamelCase names read the same typed whole or spaced (#701).
 - **Layout learning**: `learn_layout_style` and `suggest_companions` name what usually goes with a placed prop.
 - **Grammars for local models**: describe returns a GBNF or JSON Schema grammar for a capability's execute call.
-- **Agents sharing one editor**: `lease`, `agent_changes` and `rollback_agent`, which leaves an actor that someone else edited since and names it as a conflict; `unsavedBy` and `changes_since` name the client behind each unsaved package or change.
+- **Agents sharing one editor**: `lease`, `agent_changes` and `rollback_agent`, which leaves an actor that someone else edited since and names it as a conflict; `unsavedBy` and `changes_since` name the client behind each unsaved package or change; after an editor restart, a client's first successful reply that reaches it says when its previous call was, what it had left unsaved and lost, and which level is open now.
 - **Replies**: a missing asset names up to five near ones (`similarAssets`); `list_content_sources` says why each missing root is missing (`missingRootReasons`); long replies page at about 5,000 characters, every list in turn when one list is not enough; writes answer `before`; `options.select`, `omit`, `maxReplyChars` and richer `expect` terms; `reprove` re-runs only the audits a change touched; a call that failed the same way three times is refused `REPEATED_FAILURE`.
 - **Subscriptions**: `subscriptions/listen` and `resources/subscribe` deliver `ue://changes` updates.
 - **Capabilities from other plugins**: `IEngineWireCapabilityProvider`, for plugins listed under **Trusted Extension Providers**; `samples/extension-provider` shows how.
@@ -169,10 +169,10 @@ Each builder writes its result; most also answer the verdict of the matching aud
 | Metric | Count |
 |--------|-------|
 | Diff range | `v0.6.1-beta-b..dev` |
-| Commits | 761 (597 without merge commits) |
-| Files changed | 4,714 (4,390 hand-written, not counting generated files, vendored third-party source or the search model files) |
-| Insertions / deletions | 515,290 / 239,295 (hand-written: 328,281 / 57,105; vendored clingo and Manifold: 152,503 / 0; search model files: 30,797 / 0; generated files: 3,709 / 182,190, nearly all of it the TypeScript registry that is no longer tracked) |
-| Hand-written C++ in the plugins | 255,226 / 37,665 in 3,323 files, plus 28,127 / 279 in 314 C++ test files |
+| Commits | 777 (607 without merge commits) |
+| Files changed | 4,724 (4,400 hand-written, not counting generated files, vendored third-party source or the search model files) |
+| Insertions / deletions | 517,136 / 239,324 (hand-written: 330,127 / 57,134; vendored clingo and Manifold: 152,503 / 0; search model files: 30,797 / 0; generated files: 3,709 / 182,190, nearly all of it the TypeScript registry that is no longer tracked) |
+| Hand-written C++ in the plugins | 256,321 / 37,694 in 3,329 files, plus 28,878 / 279 in 318 C++ test files |
 | Capability records | 764 (was 489; 276 new, 1 folded into another) |
 | Callable `{tool, action}` pairs | 1,948 (was 1,658) |
 | C++ domain directories | 55 in the core module, 11 in the domain packs |
