@@ -122,6 +122,8 @@ bool CreateGenericInventoryAsset(UEngineWireSubsystem& Bridge, const FString& Re
 bool ApplyInventoryValueIfConverts(UObject* Target, FProperty* Property, const TSharedPtr<FJsonValue>& Value, FString& OutError)
 {
   UObject* Scratch = NewObject<UObject>(GetTransientPackage(), Target->GetClass(), NAME_None, RF_Transient);
+  // Scratch starts from Target's value, so a partial struct update keeps the fields it omits.
+  Property->CopySingleValue(Property->ContainerPtrToValuePtr<void>(Scratch), Property->ContainerPtrToValuePtr<void>(Target));
   const bool bConverted = ApplyJsonValueToProperty(Scratch, Property, Value, OutError);
   if (bConverted) {
     Target->Modify();
