@@ -3,6 +3,7 @@
 #include "Domains/Inspect/Store/McpStoreShotsViews.h"
 
 #include "CollisionQueryParams.h"
+#include "Domains/ControlActor/Placement/McpPlacementMount.h"
 #include "Domains/Inspect/Look/McpLook.h"
 #include "Domains/Inspect/Look/McpLookCamera.h"
 #include "Domains/Inspect/Look/McpLookReply.h"
@@ -174,16 +175,16 @@ bool ReadSubjects(UWorld& World, const TSharedPtr<FJsonObject>& Payload, TArray<
         Subject.Actor = Pair.Key;
         Subject.Label = Pair.Key->GetActorLabel();
         Subject.Weight = Pair.Value;
-        FVector Origin, Extent;
-        Pair.Key->GetActorBounds(true, Origin, Extent);
-        if (Extent.IsNearlyZero())
+        // What it draws, not what collides: a prop with no collision is still shown, and one that draws nothing is not.
+        const FBox Drawn = McpPlacement::DrawnBoundsIn(*Pair.Key, FTransform::Identity);
+        if (!Drawn.IsValid || Drawn.GetExtent().IsNearlyZero())
         {
             OutError = FString::Printf(TEXT("%s draws nothing to show."), *Subject.Label);
             return false;
         }
-        Subject.Box = FBox::BuildAABB(Origin, Extent);
-        Subject.Centre = Origin;
-        Subject.Radius = Extent.Size();
+        Subject.Box = Drawn;
+        Subject.Centre = Drawn.GetCenter();
+        Subject.Radius = Drawn.GetExtent().Size();
         Subject.Params = FCollisionQueryParams(SCENE_QUERY_STAT(McpStoreShotSight), true);
         TArray<AActor*> Attached;
         Pair.Key->GetAttachedActors(Attached);
