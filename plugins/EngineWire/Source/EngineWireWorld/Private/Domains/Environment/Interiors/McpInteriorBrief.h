@@ -5,6 +5,11 @@
 
 namespace McpInterior
 {
+// The farthest "near ... within" a relation may ask, cm: the layout's model counts it in whole centimetres.
+constexpr double MaxNearCm = 100000.0;
+// The most rules a room's pinned brief holds.
+constexpr int32 MaxBriefRules = 64;
+
 // The user's brief (McpInteriorBrief.cpp): the rules as the user asked them, apart from the rules a call checks, which
 // the caller may have loosened (an armchair relabelled to side access). A rule is an item's place or access, or a
 // relation; pinned per room for the editor session, so a later call is judged against it too.
@@ -34,9 +39,10 @@ bool ReadBrief(const TSharedPtr<FJsonObject>& Payload, TArray<FBriefRule>& Out, 
 /** The rules a call checks, in the brief's terms: its items' place, access and on, and its relations (audit_interior:
     each of Audited walked to at its front when in Front, else at a side). */
 TArray<FBriefRule> RulesOf(const TSharedPtr<FJsonObject>& Payload, const TArray<AActor*>* Audited = nullptr, const TSet<AActor*>* Front = nullptr);
-/** The brief pinned for this room (its roomActor, else its box, in this level) joined with the payload's brief
-    (briefReset clears the pin first); empty when none. */
-TArray<FBriefRule> PinBrief(UWorld* World, const FRoom& Room, const TSharedPtr<FJsonObject>& Payload, const TArray<FBriefRule>& Given);
+/** McpInteriorBriefPin.cpp: into Out, the brief pinned for this room (its roomActor, else its box, in this level) joined
+    with Given, the payload's (briefReset drops the pinned one first), and pinned; empty, and nothing pinned, when there
+    is none. False with why, the pinned brief left as it was, when the join would hold more than MaxBriefRules. */
+bool PinBrief(UWorld* World, const FRoom& Room, const TSharedPtr<FJsonObject>& Payload, const TArray<FBriefRule>& Given, TArray<FBriefRule>& Out, FString& Why);
 /** Each brief rule against the rules checked: on the lattice, then, with Spec (a laid room's), by CP-SAT, the proofs
     together within Seconds. */
 TArray<FBriefCheck> Entail(const TArray<FBriefRule>& Brief, const TArray<FBriefRule>& Checked, const FLayoutSpec* Spec, const TArray<FAsked>* Asked,

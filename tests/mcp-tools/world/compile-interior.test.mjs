@@ -123,6 +123,10 @@ const testCases = [
     { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved' },
   ] },
   { scenario: 'ERROR: two items each on the other', toolName: 'build_environment', arguments: { ...furnish, items: [{ name: N('LoopA'), mesh: CUBE, size: { x: 20, y: 20, z: 20 }, on: N('LoopB') }, { name: N('LoopB'), mesh: CUBE, size: { x: 20, y: 20, z: 20 }, on: N('LoopA') }], relations: [] }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: a layoutHint corner outside the room', toolName: 'build_environment', arguments: { ...furnish, dryRun: true, layoutHint: [{ name: N('Bed'), turn: 0, corner: [100000, 0] }] }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: near within farther than 100000 cm', toolName: 'build_environment', arguments: { ...furnish, dryRun: true, relations: [`${N('Chair')} near ${N('Desk')} within 1e9`] }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: a seed past a 32-bit whole number', toolName: 'build_environment', arguments: { ...furnish, dryRun: true, seed: 2 ** 40 }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: a brief of more than 64 rules, nothing pinned', toolName: 'build_environment', arguments: { ...furnish, dryRun: true, brief: { relations: Array.from({ length: 65 }, (_, i) => `${N('Chair')} near ${N('Desk')} within ${i + 1}`) } }, expected: 'error|INVALID_ARGUMENT' },
   // A floor wider than its walls (as a level's floor slab runs under them): roomActor takes the room inside the walls.
   { scenario: 'Setup: a floor slab with walls standing on it, a 1.2 m door in the south wall', toolName: 'control_actor', arguments: { action: 'spawn', spawnKind: 'batch', report: 'failures', actors: [
     { meshPath: `${CUBE}.Cube`, actorName: N('Slab'), location: [x0 + 8250, y0 + 200, -50], scale: [6, 5, 1], tags: ['mcp.interior'] },

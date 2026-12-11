@@ -15,6 +15,7 @@
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "HAL/PlatformTime.h"
 
 namespace McpInterior
@@ -74,6 +75,20 @@ int32 Settle(FCompileJob& Job, double Seconds)
     }
     return Settled.Steps;
 }
+
+// Field of Payload as a whole number from Low to High (Default when not sent): false, with why, for any other.
+bool WholeIn(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Field, double Default, double Low, double High, int32& Out, FString& Why)
+{
+    double Value = Default;
+    Payload->TryGetNumberField(Field, Value);
+    if (!FMath::IsFinite(Value) || Value != FMath::RoundToDouble(Value) || Value < Low || Value > High)
+    {
+        Why = FString::Printf(TEXT("%s must be a whole number from %.0f to %.0f."), Field, Low, High);
+        return false;
+    }
+    Out = static_cast<int32>(Value);
+    return true;
+}
 } // namespace
 
 bool StartCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket, int32 Redone)
@@ -93,8 +108,7 @@ bool StartCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, const 
     UWorld* World = McpHandlerUtils::GetEditorWorld();
     if (!World) return Fail(TEXT("No level is open to furnish."), TEXT("NO_WORLD"));
     FString Why;
-    if (!ReadRoom(World, Payload, Spec.Room, Why) || !ReadItems(World, Payload, Asked, Spec.Items, Spec.Hint, Why) || !ReadBrief(Payload, Brief, Why)) return Fail(Why, TEXT("INVALID_ARGUMENT"));
-    Brief = PinBrief(World, Spec.Room, Payload, Brief); // the user's, apart from the rules checked
+    if (!ReadRoom(World, Payload, Spec.Room, Why) || !ReadItems(World, Payload, Spec.Room, Asked, Spec.Items, Spec.Hint, Why) || !ReadBrief(Payload, Brief, Why)) return Fail(Why, TEXT("INVALID_ARGUMENT"));
     for (const FString& Name : McpGetStringListField(Payload, TEXT("obstacles"), TEXT("")))
     {
         AActor* Actor = FindActorByNameInWorldForMcp(World, Name, true);
@@ -116,9 +130,10 @@ bool StartCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, const 
         const FString Kind = Words.Num() >= 3 ? Words[1] : FString();
         const bool bWithin = Words.Num() >= 5 && Words[3] == TEXT("within");
         const double Within = bWithin ? FCString::Atod(*Words[4]) : 100.0; // facing: degrees off its front, 45 unless given
-        if (A == INDEX_NONE || B == INDEX_NONE || A == B || (Kind != TEXT("near") && Kind != TEXT("facing")) || (Kind == TEXT("facing") && bWithin && !(Within >= 1.0 && Within <= 90.0)))
+        if (A == INDEX_NONE || B == INDEX_NONE || A == B || (Kind != TEXT("near") && Kind != TEXT("facing")) || (Kind == TEXT("facing") && bWithin && !(Within >= 1.0 && Within <= 90.0)) ||
+            (Kind == TEXT("near") && !(Within > 0.0 && Within <= MaxNearCm)))
         {
-            return Fail(FString::Printf(TEXT("relations '%s' is no relation between two items: write A facing B (within 1-90 degrees, 45 unless given) or A near B within 80 (a piece on another takes on in its item)."), *Text), TEXT("INVALID_ARGUMENT"));
+            return Fail(FString::Printf(TEXT("relations '%s' is no relation between two items: write A facing B (within 1-90 degrees, 45 unless given) or A near B within 80 (more than 0, at most %.0f cm; a piece on another takes on in its item)."), *Text, MaxNearCm), TEXT("INVALID_ARGUMENT"));
         }
         if (Asked[A].Floor != INDEX_NONE && Asked[B].Floor != INDEX_NONE) Spec.Relations.Add({Asked[A].Floor, Asked[B].Floor, Kind, Within, Kind == TEXT("facing") && bWithin ? Within : 45.0, Text});
         else Goals.Add({A, B, Kind, Within});
@@ -131,10 +146,12 @@ bool StartCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, const 
             Texts.Add(Asked[Index].Name + TEXT(" on ") + Asked[Index].On);
         }
     }
-    Spec.Seed = static_cast<int32>(GetJsonNumberField(Payload, TEXT("seed"), 1.0));
+    if (!WholeIn(Payload, TEXT("seed"), 1.0, MIN_int32, MAX_int32, Spec.Seed, Why) || !WholeIn(Payload, TEXT("navRounds"), 6.0, 0.0, 12.0, Job->Rounds, Why) ||
+        !WholeIn(Payload, TEXT("corrections"), 3.0, 0.0, 5.0, Job->Count, Why))
+    {
+        return Fail(Why, TEXT("INVALID_ARGUMENT"));
+    }
     Spec.BudgetSeconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("budgetSeconds"), 20.0), 0.5, 30.0);
-    Job->Rounds = FMath::Clamp(static_cast<int32>(GetJsonNumberField(Payload, TEXT("navRounds"), 6.0)), 0, 12);
-    Job->Count = FMath::Clamp(static_cast<int32>(GetJsonNumberField(Payload, TEXT("corrections"), 3.0)), 0, 5);
     Job->CorrectionSeconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("correctionSeconds"), FMath::Min(60.0, 3.0 * Spec.BudgetSeconds)), 1.0, 120.0);
     Job->AskedWalkway = FMath::Clamp(GetJsonNumberField(Payload, TEXT("walkwayCm"), 60.0), 20.0, 300.0);
     Job->LevelCell = Spec.Room.Agent.CellSize;
@@ -142,6 +159,14 @@ bool StartCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, const 
     Job->bFit = GetJsonStringField(Payload, TEXT("navCells"), TEXT("keep")) == TEXT("fit") && !Job->bDry;
     Job->Checked = RulesOf(Payload);
     Job->World = World;
+    // The pieces are laid in the level's current level, so a caller held to paths outside it is refused before any work.
+    if (!Job->bDry && !McpCapabilityPrincipal::ActiveRequestPermitsObject(World->GetCurrentLevel()))
+    {
+        return Fail(TEXT("The level the pieces would be laid in is outside this caller's paths; nothing was laid."), TEXT("PATH_NOT_PERMITTED"));
+    }
+    // The user's brief, apart from the rules checked: pinned once the whole call is read, so a refused call pins nothing.
+    const TArray<FBriefRule> Given = MoveTemp(Brief);
+    if (!PinBrief(World, Spec.Room, Payload, Given, Brief, Why)) return Fail(Why, TEXT("INVALID_ARGUMENT"));
     // The deadline, as every stage may take it: the solve, the finer nav cells (two solves), the solve on fitted cells,
     // the corrections, the anneal of what stands on another, the brief's proofs, and the nav mesh builds past the solves.
     const double B = Spec.BudgetSeconds;

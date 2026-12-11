@@ -22,8 +22,6 @@ namespace McpInterior
 {
 namespace
 {
-TMap<FString, TArray<FBriefRule>> Pins; // per level and room, for the editor session
-
 const TCHAR* PlaceName(EPlace Place)
 {
     return Place == EPlace::Wall ? TEXT("wall") : Place == EPlace::Corner ? TEXT("corner") : Place == EPlace::Center ? TEXT("center") : TEXT("any");
@@ -53,7 +51,7 @@ bool RelationRule(const FString& Text, FBriefRule& Out)
     const bool bWithin = Words.Num() >= 5 && Words[3] == TEXT("within");
     Out = FBriefRule{Words[1], Words[0], Words[2]};
     Out.Within = bWithin ? FCString::Atod(*Words[4]) : Out.Kind == TEXT("facing") ? 45.0 : 0.0;
-    if ((Out.Kind == TEXT("near") && !(bWithin && Out.Within > 0.0)) || (Out.Kind == TEXT("facing") && !(Out.Within >= 1.0 && Out.Within <= 90.0))) return false;
+    if ((Out.Kind == TEXT("near") && !(bWithin && Out.Within > 0.0 && Out.Within <= MaxNearCm)) || (Out.Kind == TEXT("facing") && !(Out.Within >= 1.0 && Out.Within <= 90.0))) return false;
     Out.Text = Out.Kind == TEXT("on") ? Out.A + TEXT(" on ") + Out.B : FString::Printf(TEXT("%s %s %s within %g"), *Out.A, *Out.Kind, *Out.B, Out.Within);
     return true;
 }
@@ -122,7 +120,7 @@ bool ReadBrief(const TSharedPtr<FJsonObject>& Payload, TArray<FBriefRule>& Out, 
         FBriefRule Rule;
         if (!RelationRule(Text, Rule))
         {
-            Why = FString::Printf(TEXT("brief.relations '%s' is no rule: write A near B within 80, A facing B (within 1-90 degrees) or A on B."), *Text);
+            Why = FString::Printf(TEXT("brief.relations '%s' is no rule: write A near B within 80 (more than 0, at most %.0f cm), A facing B (within 1-90 degrees) or A on B."), *Text, MaxNearCm);
             return false;
         }
         Out.Add(Rule);
@@ -157,20 +155,6 @@ TArray<FBriefRule> RulesOf(const TSharedPtr<FJsonObject>& Payload, const TArray<
         if (RelationRule(Text, Rule)) Out.Add(Rule);
     }
     return Out;
-}
-
-TArray<FBriefRule> PinBrief(UWorld* World, const FRoom& Room, const TSharedPtr<FJsonObject>& Payload, const TArray<FBriefRule>& Given)
-{
-    const FString Floor = GetJsonStringField(Payload, TEXT("roomActor"), TEXT(""));
-    const FString Key = (World ? World->GetOutermost()->GetName() : FString()) + TEXT("|") +
-                        (Floor.IsEmpty() ? FString::Printf(TEXT("%.0f,%.0f,%.0f,%.0f"), Room.Min.X, Room.Min.Y, Room.Max.X, Room.Max.Y) : Floor);
-    if (GetJsonBoolField(Payload, TEXT("briefReset"), false)) Pins.Remove(Key);
-    TArray<FBriefRule>& Pinned = Pins.FindOrAdd(Key);
-    for (const FBriefRule& Rule : Given)
-    {
-        if (!Pinned.ContainsByPredicate([&](const FBriefRule& Had) { return Had.Text == Rule.Text; })) Pinned.Add(Rule);
-    }
-    return Pinned;
 }
 
 TArray<FBriefCheck> Entail(const TArray<FBriefRule>& Brief, const TArray<FBriefRule>& Checked, const FLayoutSpec* Spec, const TArray<FAsked>* Asked, double Seconds)

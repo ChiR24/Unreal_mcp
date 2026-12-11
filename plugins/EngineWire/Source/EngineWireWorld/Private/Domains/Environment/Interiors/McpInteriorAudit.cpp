@@ -242,13 +242,13 @@ bool HandleAuditInterior(UEngineWireSubsystem& Bridge, const FString& RequestId,
         if (McpPlacement::DeclaredAccess(*Actor) == McpPlacement::EAccess::Front) Front.Add(Actor);
     }
     // The user's brief (pinned for the room), each rule entailed by what this audit checks or named, and judged as it stands.
-    TArray<FBriefRule> Given;
-    if (!ReadBrief(Payload, Given, Why))
+    TArray<FBriefRule> Given, Pinned;
+    if (!ReadBrief(Payload, Given, Why) || !PinBrief(World, Room, Payload, Given, Pinned, Why))
     {
         Bridge.SendAutomationError(Socket, RequestId, Why, TEXT("INVALID_ARGUMENT"));
         return true;
     }
-    TArray<FBriefCheck> Checks = Entail(PinBrief(World, Room, Payload, Given), RulesOf(Payload, &Actors, &Front), nullptr, nullptr);
+    TArray<FBriefCheck> Checks = Entail(Pinned, RulesOf(Payload, &Actors, &Front), nullptr, nullptr);
     const TSharedPtr<FJsonObject> Result = Audit(World, Room, Actors, Obstacles, McpGetStringListField(Payload, TEXT("relations"), TEXT("")), Front, &Checks);
     const FString Loose = BriefReply(*Result, Checks);
     Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Audited %d piece(s): %s (%d rule(s) broken).%s"), Actors.Num(),

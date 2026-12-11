@@ -4,6 +4,8 @@
 #include "Domains/Environment/Interiors/McpInteriorModelPrivate.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpInteriorTest, "EngineWire.Environment.Interior",
@@ -206,6 +208,46 @@ bool FMcpInteriorTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("but not within 40: a room holding the rules checked breaks it"), !Brief[1].bEntailed && Brief[1].Decided == TEXT("model") && Brief[1].AsChecked == TEXT("near 100"));
     TestTrue(TEXT("a corner entails a wall"), Brief[2].bEntailed && Brief[2].Decided == TEXT("lattice"));
     TestTrue(TEXT("near within 700, checked by no rule, is proved on the model: the room holds no gap so wide"), Wide[0].bEntailed && Wide[0].Decided == TEXT("model") && Wide[0].AsChecked == TEXT("dropped"));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpInteriorBriefPinTest, "EngineWire.Environment.Interior.BriefPin",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// Known answers: near asks more than 0 and at most MaxNearCm; a call with no brief pins nothing; a brief joins the one
+// pinned for its room; a join past MaxBriefRules is refused and leaves the pinned brief as it was; briefReset drops it.
+bool FMcpInteriorBriefPinTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    using namespace McpInterior;
+    const auto Payload = [](const TArray<FString>& Relations, bool bReset) {
+        const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>(), Brief = MakeShared<FJsonObject>();
+        TArray<TSharedPtr<FJsonValue>> Values;
+        for (const FString& Text : Relations) Values.Add(MakeShared<FJsonValueString>(Text));
+        Brief->SetArrayField(TEXT("relations"), Values);
+        Out->SetObjectField(TEXT("brief"), Brief);
+        Out->SetStringField(TEXT("roomActor"), TEXT("BriefPinTestFloor"));
+        Out->SetBoolField(TEXT("briefReset"), bReset);
+        return Out;
+    };
+    TArray<FBriefRule> Given, Pinned;
+    FString Why;
+    TestFalse(TEXT("near within past MaxNearCm is no rule"), ReadBrief(Payload({TEXT("a near b within 1e9")}, false), Given, Why));
+    TestFalse(TEXT("near within 0 is no rule"), ReadBrief(Payload({TEXT("a near b within 0")}, false), Given, Why));
+    FRoom Room;
+    TestTrue(TEXT("a call with no brief"), PinBrief(nullptr, Room, Payload({}, true), {}, Pinned, Why));
+    TestEqual(TEXT("pins nothing"), Pinned.Num(), 0);
+    Given.Reset();
+    TestTrue(TEXT("two rules read"), ReadBrief(Payload({TEXT("a near b within 80"), TEXT("a facing b")}, false), Given, Why) && Given.Num() == 2);
+    TestTrue(TEXT("and pinned"), PinBrief(nullptr, Room, Payload({}, false), Given, Pinned, Why) && Pinned.Num() == 2);
+    TArray<FString> Many;
+    for (int32 Index = 0; Index < MaxBriefRules; ++Index) Many.Add(FString::Printf(TEXT("c near d within %d"), Index + 1));
+    TArray<FBriefRule> More;
+    TestTrue(TEXT("a brief of MaxBriefRules rules read"), ReadBrief(Payload(Many, false), More, Why) && More.Num() == MaxBriefRules);
+    TestFalse(TEXT("joined with the pinned one it is refused"), PinBrief(nullptr, Room, Payload({}, false), More, Pinned, Why));
+    TestTrue(TEXT("and the pinned brief is left as it was"), PinBrief(nullptr, Room, Payload({}, false), {}, Pinned, Why) && Pinned.Num() == 2);
+    TestTrue(TEXT("briefReset drops it, so the brief alone is pinned"), PinBrief(nullptr, Room, Payload({}, true), More, Pinned, Why) && Pinned.Num() == MaxBriefRules);
+    TestTrue(TEXT("and reset with nothing pins nothing"), PinBrief(nullptr, Room, Payload({}, true), {}, Pinned, Why) && Pinned.Num() == 0);
     return true;
 }
 #endif

@@ -16,6 +16,7 @@
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "HAL/PlatformTime.h"
 
@@ -182,6 +183,12 @@ void CommitJob(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPt
     Result->SetNumberField(TEXT("walkCuts"), Layout.WalkCuts);
     Result->SetObjectField(TEXT("navmesh"), NavReply(Nav, Spec, bFitted ? LevelCell : 0.0));
     const FString Folder = GetJsonStringField(Payload, TEXT("folder"), TEXT("Interior"));
+    // Checked again as laid: the editor's current level may have changed while the layout was solved.
+    if (!bDry && !McpCapabilityPrincipal::ActiveRequestPermitsObject(World->GetCurrentLevel()))
+    {
+        Bridge.SendAutomationError(Socket, RequestId, TEXT("The level the pieces would be laid in is outside this caller's paths; nothing was laid."), TEXT("PATH_NOT_PERMITTED"));
+        return;
+    }
     TArray<AActor*> Placed;
     TSet<AActor*> Front;
     TArray<TSharedPtr<FJsonValue>> Rows;
@@ -193,10 +200,10 @@ void CommitJob(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPt
             AActor* Actor = One.Actor;
             if (!bDry && !Actor)
             {
-                // A piece laid before under this name is laid again rather than doubled.
+                // A piece laid before under this name, in a level the caller may change, is laid again rather than doubled.
                 for (TActorIterator<AStaticMeshActor> It(World); It && !Actor; ++It)
                 {
-                    if (It->Tags.Contains(InteriorTag) && It->GetActorLabel() == One.Name) Actor = *It;
+                    if (It->Tags.Contains(InteriorTag) && It->GetActorLabel() == One.Name && McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)) Actor = *It;
                 }
                 FActorSpawnParameters Params;
                 Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
