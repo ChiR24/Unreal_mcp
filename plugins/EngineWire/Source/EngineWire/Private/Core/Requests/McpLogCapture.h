@@ -12,7 +12,7 @@
 // on the thread that logged it, so a line no request logged (another thread's) is never such a caller's. EngineWire's own
 // lines are left out: they only repeat what the reply says. Registered with GLog for its lifetime only; opened and read
 // on the game thread, inside the call.
-class FMcpLogCapture : public FOutputDevice
+class ENGINEWIRE_API FMcpLogCapture : public FOutputDevice
 {
 public:
 	struct FLine

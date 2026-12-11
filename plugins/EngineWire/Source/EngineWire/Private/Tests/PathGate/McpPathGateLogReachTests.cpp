@@ -12,11 +12,14 @@
 #include "Domains/Log/McpScriptErrors.h"
 #include "Domains/Ui/McpUiPrivate.h"
 #include "Editor.h"
+#include "Engine/World.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "EngineWireSettings.h"
 #include "MCP/Transport/McpNativeTransport.h"
 #include "McpConnectionManager.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Guid.h"
+#include "Misc/PackageName.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "Tests/PathGate/McpPathGateFixture.h"
 #include "Transport/WebSocket/McpBridgeWebSocket.h"
@@ -183,8 +186,12 @@ bool FMcpPathGateLogReachTest::RunTest(const FString& Parameters)
 			FPlatformProcess::Sleep(0.01f);
 		}
 	});
+	// Team A is given the level open in the editor (its folder added to Team A's), as a console command runs in a world.
+	const UWorld* Open = McpHandlerUtils::GetEditorWorldUnheld();
+	FMcpCapabilityPrincipal OpenToA = Fixture.A;
+	if (Open) { OpenToA.AllowedPathPrefixes.Add(FPackageName::GetLongPackagePath(Open->GetOutermost()->GetName())); }
 	FString ForA, ForOwner;
-	const bool bRanForA = ConsoleLog(*Subsystem, &Fixture.A, TEXT("pathgate-logreach-console-a-") + Id, ForA);
+	const bool bRanForA = ConsoleLog(*Subsystem, &OpenToA, TEXT("pathgate-logreach-console-a-") + Id, ForA);
 	const bool bRanForOwner = ConsoleLog(*Subsystem, nullptr, TEXT("pathgate-logreach-console-owner-") + Id, ForOwner);
 	bStop = true;
 	Worker.Wait();

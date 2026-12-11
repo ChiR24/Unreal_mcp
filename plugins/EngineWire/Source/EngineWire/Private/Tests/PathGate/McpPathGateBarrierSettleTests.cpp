@@ -20,7 +20,7 @@ namespace McpPathGateBarrierSettle
 const TCHAR* const Probe = TEXT("Mcp Barrier Settle Probe");
 
 // What a request's reply became when it went.
-struct FReply
+struct FBracketReply
 {
 	bool bRefused = false;
 	FString Message;
@@ -30,9 +30,9 @@ struct FReply
 // One bracket of a request, as a dispatch or RunLatentReply opens one: the undo ledger, the caller, the barrier and
 // the handler's Work; then, when bReply, its reply as the funnel sends it, and the end of the bracket as the dispatch
 // ends one (SettleBracket after the held reply went).
-FReply Bracket(const FString& Id, const FMcpCapabilityPrincipal* Caller, bool bReply, TFunctionRef<void()> Work)
+FBracketReply Bracket(const FString& Id, const FMcpCapabilityPrincipal* Caller, bool bReply, TFunctionRef<void()> Work)
 {
-	FReply Reply;
+	FBracketReply Reply;
 	McpUndoLedger::Begin(Id);
 	{
 		const McpCapabilityPrincipal::FActiveRequestScope Scope(Caller);
@@ -102,10 +102,10 @@ bool FMcpPathGateBarrierSettleTest::RunTest(const FString& Parameters)
 	const FString Tag = FGuid::NewGuid().ToString(EGuidFormats::Digits);
 
 	// A step's id is its own key: what it changed is not filed under the id it starts with.
-	const FReply Step = Bracket(Tag + TEXT("#step1"), &Fixture.A, true, [&]() { SetFriction(Theirs, 0.11f); });
+	const FBracketReply Step = Bracket(Tag + TEXT("#step1"), &Fixture.A, true, [&]() { SetFriction(Theirs, 0.11f); });
 	TestTrue(TEXT("a request under an id holding #step is refused for another team's change"), Step.bRefused);
 	TestEqual(TEXT("and the change is undone"), Theirs->Friction, Before);
-	const FReply Shorter = Bracket(Tag, nullptr, true, [&]() { SetFriction(Ours, 0.22f); });
+	const FBracketReply Shorter = Bracket(Tag, nullptr, true, [&]() { SetFriction(Ours, 0.22f); });
 	TestFalse(TEXT("a later request under the shorter id is not refused for it"), Shorter.bRefused);
 	TestEqual(TEXT("and its change stands"), Ours->Friction, 0.22f);
 
@@ -115,7 +115,7 @@ bool FMcpPathGateBarrierSettleTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("an outside change is undone as the bracket that made it ends without a reply"), Theirs->Friction, Before);
 	TestTrue(TEXT("and the request's reply is still to be refused"), McpWriteBarrier::Breached(Parked));
 	Bracket(Tag + TEXT("-between"), nullptr, true, [&]() { SetFriction(Ours, 0.44f); });
-	const FReply Late = Bracket(Parked, &Fixture.A, true, []() {});
+	const FBracketReply Late = Bracket(Parked, &Fixture.A, true, []() {});
 	TestTrue(TEXT("its reply in a later bracket is the refusal"), Late.bRefused);
 	TestEqual(TEXT("another call's step pushed meanwhile stands"), Ours->Friction, 0.44f);
 	TestEqual(TEXT("and the outside change stays undone"), Theirs->Friction, Before);
@@ -138,7 +138,7 @@ bool FMcpPathGateBarrierSettleTest::RunTest(const FString& Parameters)
 	// Off the game thread (a queue rejection's reply) nothing is read, held or undone.
 	const FString Off = Tag + TEXT("-offthread");
 	bool bReadOff = true;
-	const FReply OffReply = Bracket(Off, &Fixture.A, false, [&]()
+	const FBracketReply OffReply = Bracket(Off, &Fixture.A, false, [&]()
 	{
 		SetFriction(Theirs, 0.55f);
 		bReadOff = Async(EAsyncExecution::Thread, [Off]()
@@ -200,7 +200,7 @@ bool FMcpPathGateBarrierEnumTest::RunTest(const FString& Parameters)
 	UEnum* Held = Fixture.Make<UEnum>(Fixture.TeamA, TEXT("E_BarrierHeld"));
 	Held->SetFlags(RF_Transactional);
 	const FString Tag = FGuid::NewGuid().ToString(EGuidFormats::Digits);
-	const FReply Guarded = Bracket(Tag + TEXT("-enum"), &Fixture.A, true, [&]()
+	const FBracketReply Guarded = Bracket(Tag + TEXT("-enum"), &Fixture.A, true, [&]()
 	{
 		FScopedTransaction Transaction(FText::FromString(Probe));
 		Held->Modify();
