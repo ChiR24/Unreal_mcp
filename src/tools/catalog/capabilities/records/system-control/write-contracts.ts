@@ -29,7 +29,7 @@ export const WRITE_CONTRACT_RECORDS: readonly CapabilityRecordSource[] = [
       runs: { ...NAMES, description: 'Trace runs to mine (folders under Traces); default all.' },
       excludeRuns: { ...NAMES, description: 'Trace runs to leave out (a run whose calls are to be judged, not learned from).' },
       evaluateRuns: { ...NAMES, description: 'Trace runs held out of the mining and judged with what was mined, as the reply funnel judges a live call: a clean run measures false alarms, a run of a broken build what the contracts catch. Use with dryRun to keep the contracts in use.' },
-      capabilities: { type: 'array', items: { type: 'string', maxLength: 128 }, maxItems: 256, description: 'Only these capabilities; default all traced.' },
+      capabilities: { type: 'array', items: { type: 'string', maxLength: 128 }, maxItems: 256, description: 'Only these capabilities; default all traced. The contracts file keeps every other capability\'s contracts as they were (keptCapabilities), and a named capability that yields none loses its old ones.' },
       alpha: { type: 'number', minimum: 1e-9, maximum: 0.1, description: 'Largest chance of coincidence a kept contract may have (default 0.01).' },
       maxPerCapability: { type: 'integer', minimum: 1, maximum: 4096, description: 'Most contracts kept for one capability, relations first (default 128).' },
       dryRun: { type: 'boolean', description: 'Report what would be mined without writing or loading it.' },
@@ -40,7 +40,8 @@ export const WRITE_CONTRACT_RECORDS: readonly CapabilityRecordSource[] = [
       samples: { type: 'integer', description: 'Scope samples (a call\'s root, and each element of a list of objects in it).' },
       capabilities: { type: 'integer', description: 'Capabilities that got contracts.' },
       contracts: { type: 'integer' },
-      byKind: { type: 'object', additionalProperties: { type: 'integer' }, description: 'Contracts by kind (equal, const, nonNull, allNonNull, linear).' },
+      byKind: { type: 'object', additionalProperties: { type: 'integer' }, description: 'Contracts by kind (equal, const, nonNull, allNonNull, linear, shape).' },
+      keptCapabilities: { type: 'integer', description: 'With capabilities: other capabilities whose contracts were kept from the file.' },
       runs: { type: 'array', items: { type: 'string' }, description: 'The runs mined.' },
       path: { type: 'string', description: 'The contracts file written.' },
       evaluation: { ...ROW, description: 'With evaluateRuns: {runs, calls, flaggedCalls, flaggedRate, unjudgedCalls, byCapability {calls, flagged}, byRun {calls, flagged} of each held-out run, fired [{capability, states, calls, examples}]}.' },
@@ -94,7 +95,7 @@ export const WRITE_CONTRACT_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: {
       objects: { type: 'array', items: { type: 'string', maxLength: 1024 }, minItems: 1, maxItems: 64, description: 'Asset paths (/Game/...) or level actor labels or names.' },
       name: { type: 'string', maxLength: 64, description: 'The snapshot\'s name: letters, digits, - and _ (replaces one of the same name).' },
-      compareWith: { type: 'string', maxLength: 64, description: 'An earlier snapshot to compare with (letters, digits, - and _).' },
+      compareWith: { type: 'string', maxLength: 64, description: 'An earlier snapshot to compare with (letters, digits, - and _), never name itself (INVALID_ARGUMENT). It is read and checked first: when it is missing (NOT_FOUND) or holds objects outside the caller\'s paths (PATH_NOT_PERMITTED), no snapshot is written.' },
     },
     required: ['objects', 'name'],
     outputProps: {

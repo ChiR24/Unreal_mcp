@@ -113,7 +113,8 @@ bool FCombatActionContext::HandleProjectileActions() const
             return true;
         }
         // Modify() before the writes, as the GAS ASC template edit does, inside one step (a request opens none, and
-        // Modify() records only into an open one): without it the change has no undo entry and no journal record.
+        // Modify() records only into an open one): without it the change has no undo entry. The change journal skips
+        // templates; the compile and save are what it records.
         FMcpOwnTransaction Step(FText::FromString(TEXT("Configure Projectile Movement")));
         MovementComp->Modify();
         // Only what was sent changes: the defaults of the fields left out (5000, 0, 5 s) overwrote the projectile's own.
@@ -178,7 +179,8 @@ bool FCombatActionContext::HandleProjectileActions() const
             return true;
         }
         // Only what was sent changes: a radius alone used to switch bouncing off. Each template is Modify()'d before
-        // its write, inside one step closed before the compile, so the edit gets an undo entry and a journal record.
+        // its write, inside one step closed before the compile, so the edit gets an undo entry (the journal skips
+        // templates).
         FMcpOwnTransaction Step(FText::FromString(TEXT("Configure Projectile Collision")));
         if (Payload->HasField(TEXT("collisionRadius")))
         {
@@ -228,7 +230,7 @@ bool FCombatActionContext::HandleProjectileActions() const
                 TEXT("Projectile Movement")), TEXT("INVALID_BLUEPRINT"));
             return true;
         }
-        // Before the writes, in one step closed before the compile: the undo entry and the change journal hang off Modify().
+        // Before the writes, in one step closed before the compile: the undo entry hangs off Modify().
         FMcpOwnTransaction Step(FText::FromString(TEXT("Configure Projectile Homing")));
         MovementComp->Modify();
         MovementComp->bIsHomingProjectile = GetJsonBoolField(Payload, TEXT("homingEnabled"), true);

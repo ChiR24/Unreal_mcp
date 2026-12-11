@@ -112,10 +112,14 @@ bool FeedReadOnlyPinLiteral(FActionContext& Context, UEdGraphNode& TargetNode, U
 void RemoveNodeWithLiterals(UBlueprint* Blueprint, UEdGraphNode* Node);
 bool HandleNodeMutationAction(FActionContext& Context);
 // Sets a reflected node field (e.g. an AnimGraph player's Sequence/BlendSpace)
-// by name, loading an asset path for object properties.
+// by name, loading an asset path for object properties. A setting an AnimGraph
+// node shows as an unlinked pin gets the pin default too; when the pin refuses
+// the value, false comes back with OutRefusal saying so (the struct keeps its
+// old value).
 bool McpTrySetNodeAssetPropertyForMcp(UEdGraphNode* TargetNode,
                                       const FString& PropertyName,
-                                      const FString& Value);
+                                      const FString& Value,
+                                      FString* OutRefusal = nullptr);
 bool HandleNodeQueryAction(FActionContext& Context);
 bool HandleNodeDetailAction(FActionContext& Context);
 // build_graph: runs a list of the single-step edits above in one request.
