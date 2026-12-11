@@ -151,6 +151,14 @@ describe('a path-restricted caller sees the open level only when it lies inside 
     expect(window).toMatch(/EditorWindowsWithheld\(\)[\s\S]*PathNotPermitted[\s\S]*return true;/u);
   });
 
+  it('changes the selection only in a level the caller is given, keeping what it may not reach', () => {
+    const select = code('Domains/ControlEditor/Selection/McpEditorSelection.cpp');
+    expect(select.indexOf('if (!World)')).toBeGreaterThan(-1);
+    expect(select.indexOf('if (!World)')).toBeLessThan(select.indexOf('GEditor->GetSelectedActors()'));
+    expect(select).toMatch(/bReplace && !McpCapabilityPrincipal::ActiveRequestPermitsObject\(Actor\)/u);
+    expect(select).toMatch(/if \(bReplace && !bKeepsOthers\)\s*\{\s*GEditor->SelectNone/u);
+  });
+
   it('says why in the reply, before the reply is confined', () => {
     const barrier = code('Core/Security/McpWriteBarrier.cpp');
     expect(sliceBetween(barrier, 'FScope::FScope(', '\n}\n')).toMatch(/WithheldBefore = McpHandlerUtils::WorldsWithheld\(\)/u);
@@ -159,7 +167,12 @@ describe('a path-restricted caller sees the open level only when it lies inside 
     );
     const explain = sliceBetween(barrier, 'bool ExplainWithheld(', '\n}\n');
     expect(explain).toMatch(/GWithheld\.Remove\(RequestId\) == 0/u);
-    expect(explain).toMatch(/Code = McpAuthorizationCodes::PathNotPermitted/u);
+    // Only a failure for want of a world, viewport or Play session becomes a path refusal; any other keeps its code.
+    expect(explain).toMatch(/if \(IsNoWorldCode\(Code\)\)\s*\{\s*Code = McpAuthorizationCodes::PathNotPermitted;/u);
+    // A latent reply is told too: its watch ends before the reply is sent.
+    const latent = code('Core/Requests/McpRunOutsideTicker.cpp');
+    const watch = latent.slice(latent.indexOf('McpWriteBarrier::FScope WriteBarrier(RequestId)'), latent.indexOf('McpUndoLedger::Flush();'));
+    expect(watch).toMatch(/Work\(\);\s*\}\s*$/u);
     const funnel = code('Core/Subsystem/EngineWireSubsystemResponses.cpp');
     const send = sliceBetween(funnel, 'void UEngineWireSubsystem::SendAutomationResponse(', '\n}\n');
     const at = send.indexOf('McpWriteBarrier::ExplainWithheld(RequestId, bSuccess, EffectiveMessage, EffectiveErrorCode, EffectiveResult)');

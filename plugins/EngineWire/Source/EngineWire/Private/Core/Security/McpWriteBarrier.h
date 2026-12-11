@@ -36,8 +36,10 @@ using FRefuse = TFunctionRef<void(const FString& Message, const TSharedPtr<FJson
 // sent, once no transaction is open; the record is taken, so a second call answers false.
 bool Rollback(const FString& RequestId, FRefuse Refuse);
 
-// True when RequestId was not given the level open in the editor or the editor's windows. A failure becomes a
-// PATH_NOT_PERMITTED refusal that says why (one the handler already refused so is left as it is); a success says it in
-// Result's warnings. Called as its reply is sent; the record is taken.
+// True when RequestId was not given the level open in the editor or the editor's windows. A failure says why after the
+// handler's own words, and one for want of a world, a level viewport or a Play session (NO_WORLD, NO_VIEWPORT,
+// NO_ACTIVE_SESSION and their kin) becomes a PATH_NOT_PERMITTED refusal; any other keeps its code (one the handler
+// already refused so is left as it is). A success says it in Result's warnings. Called as its reply is sent; the record
+// is taken.
 bool ExplainWithheld(const FString& RequestId, bool bSuccess, FString& Message, FString& Code, const TSharedPtr<FJsonObject>& Result);
 } // namespace McpWriteBarrier

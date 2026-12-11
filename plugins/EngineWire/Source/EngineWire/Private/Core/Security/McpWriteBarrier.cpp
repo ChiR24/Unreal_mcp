@@ -220,6 +220,27 @@ bool Rollback(const FString& RequestId, FRefuse Refuse)
 	return true;
 }
 
+namespace
+{
+// The codes a handler answers when the editor gave it no world, level viewport or Play session: what a withheld world
+// looks like to it. Only such a failure is the withholding's doing.
+bool IsNoWorldCode(const FString& Code)
+{
+	static const TCHAR* const NoWorld[] = { TEXT("NO_WORLD"), TEXT("WORLD_NOT_FOUND"), TEXT("WORLD_NOT_AVAILABLE"),
+		TEXT("NO_EDITOR_WORLD"), TEXT("EDITOR_WORLD_NOT_AVAILABLE"), TEXT("EDITOR_NOT_AVAILABLE"), TEXT("EDITOR_NOT_READY"),
+		TEXT("NO_EDITOR"), TEXT("NO_VIEWPORT"), TEXT("VIEWPORT_NOT_AVAILABLE"), TEXT("NO_LEVEL_VIEWPORT"),
+		TEXT("NO_ACTIVE_SESSION"), TEXT("PIE_NOT_RUNNING"), TEXT("NOT_PLAYING"), TEXT("NOT_SIMULATING") };
+	for (const TCHAR* Each : NoWorld)
+	{
+		if (Code.Equals(Each, ESearchCase::CaseSensitive))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+} // namespace
+
 bool ExplainWithheld(const FString& RequestId, bool bSuccess, FString& Message, FString& Code, const TSharedPtr<FJsonObject>& Result)
 {
 	if (GWithheld.Remove(RequestId) == 0)
@@ -242,7 +263,12 @@ bool ExplainWithheld(const FString& RequestId, bool bSuccess, FString& Message, 
 			Said += TEXT(".");
 		}
 		Message = Said.IsEmpty() ? FString(McpHandlerUtils::WithheldEditorMessage) : Said + TEXT(" ") + McpHandlerUtils::WithheldEditorMessage;
-		Code = McpAuthorizationCodes::PathNotPermitted;
+		// Any other failure (a value the caller sent, content it named, an actor the level was not there to hold) keeps its
+		// own code: the withholding may not be why it failed, and the sentence says what the call was not given.
+		if (IsNoWorldCode(Code))
+		{
+			Code = McpAuthorizationCodes::PathNotPermitted;
+		}
 	}
 	return true;
 }

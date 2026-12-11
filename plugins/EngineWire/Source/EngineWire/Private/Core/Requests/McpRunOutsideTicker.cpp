@@ -57,8 +57,12 @@ void UEngineWireSubsystem::RunLatentReply(const FString &RequestId, const FStrin
   McpChangeWatch::Begin(RequestId);
   McpUndoLedger::Begin(RequestId);
   McpChangeJournal::BeginRequest(RequestId, Action);
-  const McpWriteBarrier::FScope WriteBarrier(RequestId); // as for a dispatch: judged whole before its reply goes
-  Work();
+  {
+    // As for a dispatch: judged whole before its reply goes, and the watch ends before the reply is sent (Flush), so the
+    // reply knows whether this work was given the level open in the editor (McpWriteBarrier::ExplainWithheld).
+    const McpWriteBarrier::FScope WriteBarrier(RequestId);
+    Work();
+  }
   McpUndoLedger::Flush();
   if (FMcpInflightLedger::Get().IsOpen(RequestId)) {
     HoldCapturedWarnings(RequestId); // still waiting: for a later step
