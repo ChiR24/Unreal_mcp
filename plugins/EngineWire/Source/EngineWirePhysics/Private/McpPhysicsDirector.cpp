@@ -49,6 +49,20 @@ UBlueprint* ActorBlueprint(const FString& Path, bool bMake, const TCHAR* Role, F
     return Made;
 }
 
+bool CanHoldActorBlueprint(const FString& Path, const TCHAR* Role, FString& Why, FString& Code)
+{
+    if (ActorBlueprint(Path, false, Role, Why, Code))
+    {
+        return true;
+    }
+    if (Code != TEXT("BLUEPRINT_NOT_FOUND") || !McpCheckNewAssetPath(FPackageName::ObjectPathToPackageName(Path), Why, Code))
+    {
+        return false;
+    }
+    Why.Reset(), Code.Reset(); // room for a new one: nothing to refuse
+    return true;
+}
+
 AActor* Placed(UWorld& World, UClass* Class, const FString& Name)
 {
     if (!Name.IsEmpty())

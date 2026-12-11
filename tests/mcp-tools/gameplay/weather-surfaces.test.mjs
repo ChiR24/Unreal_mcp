@@ -13,7 +13,8 @@
  * film; a draft pass keeps to its site budget; a heavy wet snowfall (24 cm on the roof) is written at a 30 cm scale
  * with probes of its own. A low table (a 5 cm top 60 cm up, closer to the floor than the snow's neighbour reach at a
  * 60 cm site size) keeps its 4 cm, and the floor under it stays bare: snow moves only where no solid lies between.
- * Missing actors and Play are refused.
+ * Missing actors and Play are refused, and a probe Blueprint that is no actor is refused before anything is written
+ * (no map baked). A compile's level changes (the overlays, the probes) are one undo step.
  */
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -25,6 +26,7 @@ const ALL = [FLOOR, ROOF, BOX, SLAB];
 const Y = 60000;
 const R = 'structuredContent.result';
 const CUBE = '/Engine/BasicShapes/Cube';
+const NOT_ACTOR = `${DIR}/BP_NotActor`;
 const SAMPLE = { rays: 96, siteCm: 50 };
 const AT = {
   underRoof: { x: 0, y: Y, z: 0 }, open: { x: 0, y: Y + 700, z: 0 }, roof: { x: 0, y: Y, z: 310 }, boxTop: { x: 800, y: Y, z: 100 },
@@ -94,10 +96,16 @@ const testCases = [
     { path: `${R}.points.0.wetness`, equals: 0, label: 'still dry under the roof' },
     { path: `${R}.points.1.wetness`, equals: 1, label: 'and wet in the open' }] },
 
+  { scenario: 'Setup: an interface that is no actor', toolName: 'manage_blueprint', arguments: { action: 'create', blueprintPath: NOT_ACTOR, blueprintType: 'Interface' }, expected: 'success' },
+  { scenario: 'ERROR: a probe Blueprint that is no actor, refused before any write', toolName: 'animation_physics', arguments: { action: 'compile_weather_surfaces', actorNames: ALL, precipitation: 'snow', ...SAMPLE, weatherFolder: `${DIR}/Refused`, keepPlayTest: true, probeBlueprintPath: NOT_ACTOR }, expected: 'error|NOT_AN_ACTOR_BLUEPRINT', timeoutMs: 600000, assertions: [
+    { path: 'structuredContent.message', includes: 'nothing was written', label: 'says so' }] },
+  { scenario: 'VERIFY: the refused compile baked no map', toolName: 'manage_asset', arguments: { action: 'exists', assetPath: `${DIR}/Refused/T_Weather_${FLOOR}_StaticMeshComponent0` }, expected: 'success', assertions: [
+    { path: `${R}.exists`, equals: false, label: 'no map written' }] },
   { scenario: 'COMPILE: snow written to the meshes, with a Play test', toolName: 'animation_physics', arguments: { action: 'compile_weather_surfaces', actorNames: ALL, precipitation: 'snow', rateMmH: 2, hours: 2, ...SAMPLE, weatherFolder: `${DIR}/Weather`, keepPlayTest: true, probeBlueprintPath: `${DIR}/BP_Probe`, probePrefix: `WProbe_${ts}` }, expected: 'success', timeoutMs: 600000, captureResult: { key: 'probeTest', fromField: 'result.playTest.id' }, assertions: [
     { path: `${R}.written`, length: 4, label: 'every mesh written' },
     { path: `${R}.written.1.maxSnowCm`, approximately: 4, tolerance: 0.05, label: 'the roof carries the open depth' },
     { path: `${R}.written.0.overlay`, equals: true, label: 'the floor shows it' },
+    { path: `${R}.undo.undoable`, equals: true, label: 'the overlays and probes are one undo step' },
     { path: `${R}.written.0.uvChannel`, equals: 1, label: 'over the lightmap UVs' },
     { path: `${R}.written.0.material`, includes: 'MI_Weather_', label: 'its own instance' },
     { path: `${R}.depthScaleCm`, equals: 50, label: 'R stands for 50 cm' },

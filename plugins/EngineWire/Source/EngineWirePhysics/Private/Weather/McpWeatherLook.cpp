@@ -6,7 +6,8 @@
 //   snow cover = saturate(R * DepthScaleCm / FullCoverCm)
 //   opacity    = lerp(G * WetOpacity, 1, cover)
 //   base colour and roughness lerp from the wet film's (dark, glossy) to the snow's (white, matte) by cover.
-// Each mesh gets an instance naming its own map and depth scale.
+// Each mesh gets an instance naming its own map and depth scale, set as its overlay by ShowLooks inside the compile's
+// one undo step.
 
 #include "Weather/McpWeather.h"
 
@@ -21,7 +22,6 @@
 #include "GameFramework/Actor.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceConstant.h"
-#include "ScopedTransaction.h"
 
 namespace McpWeather
 {
@@ -107,13 +107,13 @@ UMaterial* LookBaseFor(UEngineWireSubsystem& Bridge, const FString& RequestId, i
 
 } // namespace
 
-bool ApplyLook(UEngineWireSubsystem& Bridge, const FString& RequestId, const TArray<FBaked>& Baked, double DepthScaleCm, const FString& Folder,
+bool ApplyLook(UEngineWireSubsystem& Bridge, const FString& RequestId, TArray<FBaked>& Baked, double DepthScaleCm, const FString& Folder,
                TArray<TSharedPtr<FJsonValue>>& Rows, FString& Why, FString& Code)
 {
     TMap<int32, UMaterial*> Bases;
     for (int32 I = 0; I < Baked.Num(); ++I)
     {
-        const FBaked& B = Baked[I];
+        FBaked& B = Baked[I];
         UMaterial*& Base = Bases.FindOrAdd(B.Channel);
         Base = Base ? Base : LookBaseFor(Bridge, RequestId, B.Channel, Folder, Why, Code);
         if (!Base)
@@ -163,20 +163,26 @@ bool ApplyLook(UEngineWireSubsystem& Bridge, const FString& RequestId, const TAr
         Row->SetNumberField(TEXT("uvChannel"), B.Channel);
         Row->SetStringField(TEXT("material"), Instance->GetPathName());
         Row->SetNumberField(B.bSnow ? TEXT("maxSnowCm") : TEXT("maxWetness"), McpFindings::Round(B.Most, 1e-3));
-#if !MCP_HAS_MESH_OVERLAY_MATERIAL
-        // 5.0 has no overlay pass: the maps and materials are written for the mesh's own material to sample
-        Row->SetBoolField(TEXT("overlay"), false);
-#else
-        {
-            const FScopedTransaction Transaction(FText::FromString(TEXT("Apply Weather Look")));
-            B.Mesh->Modify();
-            B.Mesh->SetOverlayMaterial(Instance);
-            B.Mesh->MarkPackageDirty();
-        }
-        Row->SetBoolField(TEXT("overlay"), B.Mesh->GetOverlayMaterial() == Instance);
-#endif
         Rows.Add(MakeShared<FJsonValueObject>(Row));
+        B.Look = Instance;
     }
     return true;
+}
+
+void ShowLooks(const TArray<FBaked>& Baked, const TArray<TSharedPtr<FJsonValue>>& Rows)
+{
+    for (int32 I = 0; I < Baked.Num() && I < Rows.Num(); ++I)
+    {
+#if MCP_HAS_MESH_OVERLAY_MATERIAL
+        UStaticMeshComponent& Mesh = *Baked[I].Mesh;
+        Mesh.Modify();
+        Mesh.SetOverlayMaterial(Baked[I].Look);
+        Mesh.MarkPackageDirty();
+        Rows[I]->AsObject()->SetBoolField(TEXT("overlay"), Mesh.GetOverlayMaterial() == Baked[I].Look);
+#else
+        // 5.0 has no overlay pass: the maps and materials are written for the mesh's own material to sample
+        Rows[I]->AsObject()->SetBoolField(TEXT("overlay"), false);
+#endif
+    }
 }
 } // namespace McpWeather

@@ -4,6 +4,7 @@
 #include "Weather/McpWeather.h"
 
 class AActor;
+class UBlueprint;
 
 // The weather probe (McpWeatherProbe.cpp): an Actor Blueprint of plain engine nodes placed on a surface patch (its
 // location the patch's middle, its up the surface normal, the patch HalfCm either way along its forward and right).
@@ -52,8 +53,27 @@ void PredictProbe(const UWorld& World, const FPrecip& Precip, double SkyZ, int32
 /** The probe's recipe for McpBlueprintBehaviour::Author. */
 TSharedPtr<FJsonObject> ProbeRecipe(int32 Flakes);
 
-/** compile_weather_surfaces's keepPlayTest: probes chosen on covered and exposed sites (or at Payload's probePoints),
- *  written and placed, and the Play test kept into Report (probes, playTest). False with Why, Code on a fault. */
-bool KeepProbeTest(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const TSharedPtr<FJsonObject>& Payload,
-                   UWorld& World, const FPrecip& Precip, const FSampling& Sampling, const FField& Field, FJsonObject& Report, FString& Why, FString& Code);
+/** compile_weather_surfaces's keepPlayTest, from the sites chosen to the Play test's facts. */
+struct FProbeTest
+{
+    bool bKeep = false;
+    TArray<int32> Chosen; // the sites the probes go on
+    int32 Flakes = 100;
+    double Hold = 6.0;
+    FString Path;
+    UBlueprint* Blueprint = nullptr;
+    TArray<FString> Facts;
+};
+
+/** Before anything is written: with keepPlayTest the probe sites, chosen on covered and exposed sites, and the probe
+ *  Blueprint's path checked. False with Why, Code (NO_PROBES, NOT_AN_ACTOR_BLUEPRINT, the path's refusals). */
+bool PlanProbes(const TSharedPtr<FJsonObject>& Payload, const FField& Field, FProbeTest& Test, FString& Why, FString& Code);
+
+/** With keepPlayTest the probe Blueprint written and saved. False with Why, Code. */
+bool WriteProbes(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, FProbeTest& Test, FString& Why, FString& Code);
+
+/** With keepPlayTest the probes placed (a level edit, inside the compile's one undo step), their rows in Report (probes,
+ *  probeFlakesPerTick) and the Play test's facts in Test. False with Why, Code (SPAWN_FAILED). */
+bool PlaceProbes(const TSharedPtr<FJsonObject>& Payload, UWorld& World, const FPrecip& Precip, const FSampling& Sampling, const FField& Field, FProbeTest& Test,
+                 FJsonObject& Report, FString& Why, FString& Code);
 } // namespace McpWeather

@@ -6,6 +6,7 @@
 
 class FMcpBridgeWebSocket;
 class UEngineWireSubsystem;
+class UMaterialInstanceConstant;
 class UStaticMeshComponent;
 class UTexture2D;
 class UWorld;
@@ -18,7 +19,7 @@ class UWorld;
 // the precipitation's water equivalent caught there, at the snow's density; snow on a slope past its angle of repose
 // slides to the site below it, or falls off an edge onto what lies under it, and neighbouring snow surfaces steeper
 // than that angle level out (McpWeatherSnow.cpp). Wetness is a water film filled by the rain caught and emptied by
-// drying. The result is baked into a texture per mesh over its lightmap UVs (R snow, G wetness; McpWeatherBake.cpp) and
+// drying. The result is baked into a texture per mesh over its lightmap UVs, or UV 0 (R snow, G wetness; McpWeatherBake.cpp) and
 // shown by an overlay material reading it (McpWeatherLook.cpp), and a kept Play test drops random flakes in the running game onto probe patches (McpWeatherProbe.cpp).
 namespace McpWeather
 {
@@ -131,11 +132,12 @@ bool BuildSites(UWorld& World, const FPrecip& Precip, const FSampling& Sampling,
 /** Snow (with stability) or wetness on every site. */
 void Accumulate(UWorld& World, const FPrecip& Precip, const FSampling& Sampling, FField& Field);
 
-/** One mesh's weather map: a texture over its unique UVs (R snow depth over DepthScaleCm, G wetness), as a lightmap is. */
+/** One mesh's weather map: a texture over its lightmap UVs, or UV 0 (R snow depth over DepthScaleCm, G wetness). */
 struct FBaked
 {
     UStaticMeshComponent* Mesh = nullptr;
     UTexture2D* Map = nullptr;
+    UMaterialInstanceConstant* Look = nullptr; // the instance showing it (ApplyLook)
     int32 Channel = 0;  // the UV channel it covers
     int32 Size = 0;
     double Most = 0.0;  // the largest snow depth (cm) or wetness on it
@@ -145,10 +147,15 @@ struct FBaked
 /** Each component's weather map, saved under Folder (McpWeatherBake.cpp). False with Why. */
 bool Bake(const FField& Field, const FPrecip& Precip, double DepthScaleCm, const FString& Folder, TArray<FBaked>& Out, FString& Why);
 
-/** The weather shown (McpWeatherLook.cpp): the overlay material made once per UV channel through EngineWire's own
- *  material tools, an instance of it per mesh with its map, set as that mesh's overlay material. False with Why, Code. */
-bool ApplyLook(UEngineWireSubsystem& Bridge, const FString& RequestId, const TArray<FBaked>& Baked, double DepthScaleCm, const FString& Folder,
+/** The weather's look (McpWeatherLook.cpp): the overlay material made once per UV channel through EngineWire's own
+ *  material tools and an instance of it per mesh with its map (each Baked's Look), all saved; a Row per mesh. Nothing
+ *  in the level changes. False with Why, Code. */
+bool ApplyLook(UEngineWireSubsystem& Bridge, const FString& RequestId, TArray<FBaked>& Baked, double DepthScaleCm, const FString& Folder,
                TArray<TSharedPtr<FJsonValue>>& Rows, FString& Why, FString& Code);
+
+/** Each mesh's Look set as its overlay material (5.1+), and each Row's overlay saying whether it is: a level edit, made
+ *  inside the compile's one undo step. */
+void ShowLooks(const TArray<FBaked>& Baked, const TArray<TSharedPtr<FJsonValue>>& Rows);
 
 /** The handlers. */
 bool HandleCompileWeather(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
