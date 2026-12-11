@@ -3,6 +3,7 @@
 #include "Domains/ControlActor/Motion/McpMotionPlay.h"
 #include "Domains/ControlActor/Motion/McpMotionSpawnWatch.h"
 #include "Containers/Ticker.h"
+#include "Domains/Log/McpLogReaders.h"
 
 // sample_motion: one call that watches an actor over GAME time in Play-In-Editor
 // and returns where it was, how fast it moved and the properties asked for at
@@ -210,6 +211,7 @@ bool UEngineWireSubsystem::HandleControlActorSampleMotion(
         }
         // What the game logged while it ran (an Accessed None, a light that cannot move): the samples showed only
         // that nothing changed.
+        const McpLogReaders::FReadAs Reader(RequestId); // a ticker answers it: the log is read as its caller
         Warnings.Append(FMcpLogHistory::Get().WarningsSince(Run->LogSince, 5));
         const TSharedPtr<FJsonObject> Data = McpMotionResult(*Run, ActorName, Ended);
         if (Run->Hold.bFixedStep) {

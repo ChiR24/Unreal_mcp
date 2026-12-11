@@ -89,9 +89,10 @@ inline bool McpSafeLoadMap(const FString& MapPath, bool bForceCleanup = true)
         if (CurrentWorldPartition)
         {
             // Log, not Warning: it names nothing a caller can act on, and a Warning during a call is read as one.
+            // The world by its package path, as every line here names content: a reader held to paths judges it.
             UE_LOG(LogMcpSafeOperations, Log,
                 TEXT("McpSafeLoadMap: Current world '%s' has World Partition - tick cleanup may be incomplete"),
-                *CurrentWorld->GetName());
+                *CurrentWorld->GetOutermost()->GetName());
         }
     }
 
@@ -99,7 +100,7 @@ inline bool McpSafeLoadMap(const FString& MapPath, bool bForceCleanup = true)
     {
         UE_LOG(LogMcpSafeOperations, Log,
             TEXT("McpSafeLoadMap: Cleaning up current world '%s' before loading '%s'"),
-            *CurrentWorld->GetName(), *MapPath);
+            *CurrentWorld->GetOutermost()->GetName(), *MapPath);
 
         if (UAssetEditorSubsystem* AssetEditorSubsystem = GEditor->GetEditorSubsystem<UAssetEditorSubsystem>())
         {
