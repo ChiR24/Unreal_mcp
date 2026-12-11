@@ -7,6 +7,7 @@
 #include "Domains/Sequence/CameraPath/McpCameraPathRequest.h"
 
 #include "Camera/CameraComponent.h"
+#include "CineCameraActor.h"
 #include "CineCameraComponent.h"
 #include "Domains/Sequence/Cinematics/McpSeqCine.h"
 #include "Domains/Sequence/Planner/McpAutoEditPose.h"
@@ -97,7 +98,10 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
                                 bLeft ? TEXT("left") : TEXT("right"), bLeft ? TEXT("right") : TEXT("left"));
     }
     AActor* Existing = Find(CameraName);
-    if (Error.IsEmpty() && Existing && !Existing->FindComponentByClass<UCineCameraComponent>())
+    // The lens the flight is flown through: the named camera's, else the one a new cine camera is spawned with.
+    const UCineCameraComponent* Cine = Existing ? Existing->FindComponentByClass<UCineCameraComponent>()
+                                                : GetDefault<ACineCameraActor>()->GetCineCameraComponent();
+    if (Error.IsEmpty() && Existing && !Cine)
     {
         Error = FString::Printf(TEXT("'%s' is no cine camera: name one, or a new name to spawn a CineCameraActor under."), *CameraName);
     }
@@ -105,6 +109,14 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     {
         // Its track would be replaced by the camera's while the plan and the proof read the motion it had as a subject.
         Error = FString::Printf(TEXT("'%s' is one of the subjects: name another camera, or a new name to spawn one under."), *CameraName);
+    }
+    else if (Error.IsEmpty() && Cine && McpAutoEdit::PlayedFocalLength(Cine->LensSettings, FocalLength) != FocalLength)
+    {
+        // The lens holds a focal length to its own range when set: the path would be planned and proved through a lens
+        // the camera never has.
+        Error = FString::Printf(TEXT("focalLength %.1f mm is outside the lens of %s, %.1f to %.1f mm: ask for one within it."), FocalLength,
+                                Existing ? *FString::Printf(TEXT("'%s'"), *CameraName) : TEXT("a new cine camera"),
+                                Cine->LensSettings.MinFocalLength, FMath::Max(Cine->LensSettings.MinFocalLength, Cine->LensSettings.MaxFocalLength));
     }
     if (!Error.IsEmpty())
     {

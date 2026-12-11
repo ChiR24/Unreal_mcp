@@ -249,7 +249,7 @@ buildRecord({
       seconds: { type: 'number', minimum: 0.5, description: 'How long the move runs from the playback start (default the whole range).' },
       stepSeconds: { type: 'number', minimum: 0.05, maximum: 2, description: 'Seconds between samples and keys (default 0.25).' },
       side: { type: 'string', enum: ['left', 'right', 'either'], description: 'Which side of the line from the first subject to the second (seen from above) the camera keeps: right holds screenA left of screenB, left holds it right of screenB (default either: the side the screens ask for).' },
-      focalLength: { type: 'number', minimum: 8, maximum: 300, description: 'The lens, mm (default 35), with the cine camera\'s filmback.' },
+      focalLength: { type: 'number', minimum: 8, maximum: 300, description: 'The lens, mm (default 35), with the cine camera\'s filmback; within the camera\'s own lens range (a new camera\'s: its default lens), else INVALID_ARGUMENT, as the lens would hold it to the range.' },
       clearanceCm: { type: 'number', minimum: 5, maximum: 500, description: 'How near the camera may come to geometry or a subject (default 40).' },
       maxOccluded: { type: 'number', minimum: 0, maximum: 1, description: 'The share of a subject\'s sight lines that may be blocked (default 0.25).' },
       maxTurnDegreesPerSecond: { type: 'number', minimum: 1, maximum: 360, description: 'How fast each toric angle may turn (default 30).' },
