@@ -3,6 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Core/Requests/McpUndoLedger.h"
+#include "Core/Security/McpPrequeueGate.h"
 #include "Core/Security/McpWriteBarrier.h"
 #include "Dom/JsonObject.h"
 #include "Domains/Play/McpPlaySession.h"
@@ -184,6 +185,7 @@ bool FMcpPathGatePlaySessionTest::RunTest(const FString& Parameters)
 
 		// A handler's own "no session" for a withheld session is replaced by the reason alone.
 		const FString Id = TEXT("path-gate-play-explain");
+		McpPrequeueGate::RememberRequestPrincipal(Id, *Held);
 		McpUndoLedger::Begin(Id);
 		{
 			const McpCapabilityPrincipal::FActiveRequestScope Scope(Held);
@@ -194,7 +196,9 @@ bool FMcpPathGatePlaySessionTest::RunTest(const FString& Parameters)
 		McpUndoLedger::End();
 		FString Message = TEXT("No active PIE session. Start Play In Editor first.");
 		FString Code = TEXT("NO_ACTIVE_SESSION");
-		TestTrue(TEXT("the failure is explained"), McpWriteBarrier::ExplainWithheld(Id, false, Message, Code, nullptr));
+		TestTrue(TEXT("the session was withheld from the request"), McpPrequeueGate::IsRequestWithheld(Id));
+		McpPrequeueGate::ForgetRequestPrincipal(Id);
+		McpWriteBarrier::ExplainWithheld(false, Message, Code, nullptr);
 		TestEqual(TEXT("as a path refusal"), Code, FString(TEXT("PATH_NOT_PERMITTED")));
 		TestEqual(TEXT("saying only why"), Message, FString(McpHandlerUtils::WithheldEditorMessage));
 

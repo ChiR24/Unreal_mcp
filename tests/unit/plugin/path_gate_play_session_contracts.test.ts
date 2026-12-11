@@ -188,7 +188,7 @@ describe('a caller held to some paths reaches a Play session only when its world
   });
 
   it('says only why when a withheld session answers that there is none', () => {
-    const explain = sliceBetween(code(`${EW}Core/Security/McpWriteBarrier.cpp`), 'bool ExplainWithheld(', '\n}\n');
+    const explain = sliceBetween(code(`${EW}Core/Security/McpWriteBarrier.cpp`), 'void ExplainWithheld(', '\n}\n');
     expect(explain).toMatch(/const bool bSessionWithheld = IsNoSessionCode\(Code\) && McpHandlerUtils::IsPlaySessionRunning\(\);/u);
     expect(explain).toMatch(/Said\.IsEmpty\(\) \|\| bSessionWithheld \? FString\(McpHandlerUtils::WithheldEditorMessage\)/u);
   });

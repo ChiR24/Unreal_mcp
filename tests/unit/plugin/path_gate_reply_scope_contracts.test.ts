@@ -79,9 +79,13 @@ describe('a path-restricted caller is told only what lies inside its paths', () 
   });
 
   it("confines a captured step's reply before its script reads it, with what the step named", () => {
-    const capture = sliceBetween(send, 'if (Capture.IsCapturing(RequestId))', 'McpUndoLedger::Hold(RequestId,');
-    const confine = capture.indexOf('McpReplyScope::Confine(*Step.Caller(), RequestId, StepMessage, StepResult)');
-    expect(confine).toBeGreaterThan(capture.indexOf('const McpReplyScope::FHeldReply Step(RequestId);'));
+    // The caller's scope is open from the Hold early-out on, so the step is confined as the caller it ran for.
+    const held = send.indexOf('const McpReplyScope::FHeldReply HeldReply(RequestId);');
+    expect(held).toBeGreaterThan(send.indexOf('McpUndoLedger::Hold(RequestId,'));
+    expect(held).toBeLessThan(send.indexOf('if (Capture.IsCapturing(RequestId))'));
+    const capture = sliceBetween(send, 'if (Capture.IsCapturing(RequestId))', 'ClearAutomationRequestCancellation(RequestId);');
+    const confine = capture.indexOf('if (HeldCaller) { McpReplyScope::Confine(*HeldCaller, RequestId, StepMessage, StepResult); }');
+    expect(confine).toBeGreaterThan(-1);
     expect(confine).toBeLessThan(capture.indexOf('Capture.TryCapture(RequestId, bSuccess, StepMessage, StepResult,'));
     const dispatch = code('Core/Requests/McpProcessRequest.cpp');
     const step = sliceBetween(dispatch, 'bool UEngineWireSubsystem::RunHandlerInProcess(', '\n}\n');

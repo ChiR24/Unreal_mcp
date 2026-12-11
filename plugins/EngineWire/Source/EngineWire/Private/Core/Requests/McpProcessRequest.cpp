@@ -369,9 +369,6 @@ bool UEngineWireSubsystem::RunHandlerInProcess(const FString &RequestId, const F
     SendAutomationError(Socket, RequestId, OutsidePaths, McpResolvedPaths::RefusalCode());
     return true;
   }
-  if (const FString Withheld = McpPlayGuard::Refusal(Action, Payload); !Withheld.IsEmpty()) {
-    SendAutomationError(Socket, RequestId, Withheld, McpResolvedPaths::RefusalCode());
-    return true;
-  }
+  if (const FString Withheld = McpPlayGuard::Refusal(Action, Payload); !Withheld.IsEmpty()) { SendAutomationError(Socket, RequestId, Withheld, McpResolvedPaths::RefusalCode()); return true; }
   return (*Handler)(RequestId, Action, Payload, Socket);
 }

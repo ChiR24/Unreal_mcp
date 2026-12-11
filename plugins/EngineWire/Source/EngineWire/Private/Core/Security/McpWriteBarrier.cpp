@@ -74,11 +74,8 @@ FString PathOf(const UObject* Object)
 
 FString PathOf(UPackage* Package)
 {
-	if (!IsExternal(Package->GetName()))
-	{
-		return Package->GetName();
-	}
 	FString Path = Package->GetName();
+	if (!IsExternal(Path)) { return Path; }
 	ForEachObjectWithPackage(Package, [&Path](UObject* Object)
 	{
 		Path = PathOf(Object);
@@ -94,10 +91,7 @@ TArray<FString> OpenLevels()
 	const UWorld* World = McpHandlerUtils::GetEditorWorldUnheld();
 	for (const ULevel* Level : World ? World->GetLevels() : TArray<ULevel*>())
 	{
-		if (Level && Level->GetPackage())
-		{
-			Paths.Add(Level->GetPackage()->GetName());
-		}
+		if (Level && Level->GetPackage()) { Paths.Add(Level->GetPackage()->GetName()); }
 	}
 	return Paths;
 }
