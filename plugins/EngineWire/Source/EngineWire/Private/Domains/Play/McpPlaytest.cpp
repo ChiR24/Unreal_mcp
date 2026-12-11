@@ -5,7 +5,6 @@
 #include "Domains/Debug/Contracts/McpContracts.h"
 #include "Domains/Inspect/Look/McpLook.h"
 #include "Domains/Log/McpLogHistory.h"
-#include "Domains/Log/McpLogReaders.h"
 #include "Domains/Navigation/McpNavPath.h"
 #include "Editor.h"
 #include "EngineWireSubsystem.h"
@@ -159,7 +158,6 @@ bool TryBegin(UEngineWireSubsystem& Bridge, const TSharedPtr<FRun>& Run, const F
             Self->RunLatentReply(RequestId, TEXT("control_editor playtest"), [Self, Run, RequestId, Socket, Ended]() {
                 FString Verdict;
                 FString Message;
-                const McpLogReaders::FReadAs Reader(RequestId); // its `logged` checks read the log as its caller
                 const TSharedPtr<FJsonObject> Result = Judge(*Run, Ended.IsEmpty() ? FString(TEXT("world_ended")) : Ended, Verdict, Message);
                 Self->SendAutomationResponse(Socket, RequestId, true, Message, Result);
             });
