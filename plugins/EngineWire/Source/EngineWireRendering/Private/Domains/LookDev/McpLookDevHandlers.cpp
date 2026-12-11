@@ -139,7 +139,7 @@ bool McpLookDevHandlers::HandleLookDev(UEngineWireSubsystem &Bridge, const FStri
     Bridge.SendAutomationError(Socket, RequestId, Why, Code);
     return true;
   };
-  if (GEditor && GEditor->PlayWorld && !GEditor->bIsSimulatingInEditor) {
+  if (McpHandlerUtils::IsPlaySessionRunning() && !GEditor->bIsSimulatingInEditor) {
     return Fail(TEXT("Measured materials are compiled in the editor: stop Play In Editor first."), TEXT("PIE_ACTIVE"));
   }
   FString Why, Code;

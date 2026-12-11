@@ -32,7 +32,7 @@ bool McpGlassHandlers::HandleGlass(UEngineWireSubsystem &Bridge, const FString &
   if (!World) {
     return Fail(TEXT("No level is open."), TEXT("NO_WORLD"));
   }
-  if (GEditor && GEditor->PlayWorld && !GEditor->bIsSimulatingInEditor) {
+  if (McpHandlerUtils::IsPlaySessionRunning() && !GEditor->bIsSimulatingInEditor) {
     return Fail(TEXT("Glass is traced in the edited level: stop Play In Editor first."), TEXT("PIE_ACTIVE"));
   }
   FString Why, Code;

@@ -33,7 +33,7 @@ bool ReadCommon(UEngineWireSubsystem& Bridge, const FString& RequestId, const TS
                 TSharedPtr<FMcpBridgeWebSocket> Socket, TFunctionRef<AActor*(const FString&)> Find, FRequest& Out)
 {
     Out.World = McpHandlerUtils::GetEditorWorld();
-    if (!Out.World || GEditor->PlayWorld)
+    if (!Out.World || McpHandlerUtils::IsPlaySessionRunning())
     {
         Bridge.SendAutomationError(Socket, RequestId, TEXT("Needs the editor world with Play In Editor stopped."), TEXT("NO_WORLD"));
         return false;
