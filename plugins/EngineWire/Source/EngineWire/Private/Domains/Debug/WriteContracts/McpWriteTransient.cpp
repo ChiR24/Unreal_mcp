@@ -16,6 +16,7 @@
 #include "UObject/GarbageCollection.h"
 #include "UObject/Class.h"
 #include "UObject/UnrealType.h"
+#include "UObject/UObjectIterator.h"
 
 namespace McpWriteContracts::Mining
 {
@@ -82,7 +83,13 @@ FString ClassPathNamed(const FString& ClassName)
 #if MCP_HAS_FIND_FIRST_OBJECT
     const UClass* Class = FindFirstObject<UClass>(*ClassName, EFindFirstObjectOptions::NativeFirst);
 #else
-    const UClass* Class = FindObject<UClass>(ANY_PACKAGE, *ClassName);
+    const UClass* Class = nullptr; // the first so named, a native one before any other, as NativeFirst finds it
+    for (TObjectIterator<UClass> It; It; ++It)
+    {
+        if (It->GetName() != ClassName || (Class && !It->HasAnyClassFlags(CLASS_Native))) continue;
+        Class = *It;
+        if (Class->HasAnyClassFlags(CLASS_Native)) break;
+    }
 #endif
     return Paths.Add(ClassName, Class ? Class->GetPathName() : FString());
 }
