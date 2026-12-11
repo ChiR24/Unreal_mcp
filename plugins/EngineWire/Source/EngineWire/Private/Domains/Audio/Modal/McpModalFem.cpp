@@ -139,16 +139,28 @@ bool Solve(const FVoxels& Voxels, const FMaterial& Material, int32 Count, FResul
     const FVec Root = Mass.cwiseSqrt();
     auto Apply = [&](const FVec& V) -> FVec { return Root.cwiseProduct(Factor.solve(Root.cwiseProduct(V))); };
 
+    // The free body's rigid motions (three translations, three rotations: no strain, so no stiffness) are known
+    // exactly and kept out of the Krylov space, so every Ritz pair is an elastic mode however low it rings.
+    const FDense Rigid = RigidBasis(Out.Nodes, Root);
+    Out.RigidModes = int32(Rigid.cols());
+    auto Deflate = [&Rigid](FVec& V) { V -= Rigid * (Rigid.transpose() * V); };
+    const int32 Elastic = Dofs - Out.RigidModes;
+    if (Elastic <= 0)
+    {
+        OutError = TEXT("The body has no elastic modes to solve.");
+        return false;
+    }
     // Lanczos with full reorthogonalization, grown until the wanted Ritz pairs converge.
-    const int32 Wanted = FMath::Min(Count + 6, Dofs);
-    const int32 MaxSteps = FMath::Min(Dofs, FMath::Max(4 * Wanted + 40, 60));
+    const int32 Wanted = FMath::Min(Count, Elastic);
+    const int32 MaxSteps = FMath::Min(Elastic, FMath::Max(4 * Wanted + 40, 60));
     FDense Basis(Dofs, MaxSteps);
     TArray<double> Alpha, Beta;
-    FVec Q = FVec::Ones(Dofs);
+    FVec Q(Dofs);
     for (int32 I = 0; I < Dofs; ++I)
     {
-        Q(I) += 0.01 * FMath::Sin(1.7 * I); // not orthogonal to any mode
+        Q(I) = 1.0 + 0.5 * FMath::Sin(1.7 * I); // not orthogonal to any elastic mode
     }
+    Deflate(Q);
     Q.normalize();
     Eigen::SelfAdjointEigenSolver<FDense> Ritz;
     int32 Steps = 0;
@@ -166,6 +178,7 @@ bool Solve(const FVoxels& Voxels, const FMaterial& Material, int32 Count, FResul
         }
         for (int32 Pass = 0; Pass < 2; ++Pass) // twice is enough (Kahan, Parlett)
         {
+            Deflate(W);
             W -= Basis.leftCols(Steps + 1) * (Basis.leftCols(Steps + 1).transpose() * W);
         }
         Alpha.Add(A);
@@ -217,15 +230,6 @@ bool Solve(const FVoxels& Voxels, const FMaterial& Material, int32 Count, FResul
         const int32 Index = Steps - 1 - I;
         const double Lambda = Sigma + 1.0 / Ritz.eigenvalues()(Index);
         const double Hz = Lambda > 0.0 ? FMath::Sqrt(Lambda) / (2.0 * PI) : 0.0;
-        if (Hz < 1.0) // rigid: translation and rotation of the free body
-        {
-            ++Out.RigidModes;
-            continue;
-        }
-        if (Out.Modes.Num() >= Count)
-        {
-            break;
-        }
         const FVec Y = Basis.leftCols(Steps) * Ritz.eigenvectors().col(Index);
         const FVec Phi = Y.cwiseQuotient(Root);
         const FVec Residual = Stiffness * Phi - Lambda * Mass.cwiseProduct(Phi);

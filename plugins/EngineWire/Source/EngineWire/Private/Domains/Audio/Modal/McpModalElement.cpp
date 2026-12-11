@@ -77,4 +77,33 @@ Eigen::MatrixXd CubeStiffness(double Size, double Young, double Poisson)
     }
     return Kuu - Kua * Kaa.ldlt().solve(Kua.transpose());
 }
+
+Eigen::MatrixXd RigidBasis(const TArray<FIntVector>& Nodes, const Eigen::VectorXd& Root)
+{
+    const int32 Count = Nodes.Num();
+    FVector3d Centre = FVector3d::ZeroVector;
+    for (const FIntVector& Node : Nodes)
+    {
+        Centre += FVector3d(Node);
+    }
+    Centre /= FMath::Max(Count, 1);
+    Eigen::MatrixXd Motions = Eigen::MatrixXd::Zero(3 * Count, 6);
+    for (int32 N = 0; N < Count; ++N)
+    {
+        const FVector3d R = FVector3d(Nodes[N]) - Centre; // grid units: only the span matters
+        for (int32 C = 0; C < 3; ++C)
+        {
+            Motions(3 * N + C, C) = 1.0;
+        }
+        // omega x r for a unit turn about x, y and z.
+        Motions(3 * N + 1, 3) = -R.Z;
+        Motions(3 * N + 2, 3) = R.Y;
+        Motions(3 * N + 0, 4) = R.Z;
+        Motions(3 * N + 2, 4) = -R.X;
+        Motions(3 * N + 0, 5) = -R.Y;
+        Motions(3 * N + 1, 5) = R.X;
+    }
+    const Eigen::HouseholderQR<Eigen::MatrixXd> Factored(Root.asDiagonal() * Motions);
+    return Factored.householderQ() * Eigen::MatrixXd::Identity(3 * Count, 6);
+}
 } // namespace McpModalFem
