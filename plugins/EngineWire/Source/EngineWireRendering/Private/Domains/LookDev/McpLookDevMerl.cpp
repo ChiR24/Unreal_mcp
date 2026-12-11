@@ -6,18 +6,35 @@
 #include "Domains/LookDev/McpLookDev.h"
 
 #include "HAL/FileManager.h"
-#include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
 namespace McpLookDev {
 namespace LookDevMerl {
 constexpr int32 ThetaH = 90, ThetaD = 90, PhiD = 180, Samples = ThetaH * ThetaD * PhiD;
 constexpr double Scale[3] = {1.0 / 1500.0, 1.15 / 1500.0, 1.66 / 1500.0};
+constexpr int64 Expected = 3 * sizeof(int32) + 3 * int64(Samples) * sizeof(double);
+FString NotMerl(const FString &Path) {
+  return FString::Printf(TEXT("%s is not a MERL BRDF (90 x 90 x 180 samples of three channels: %lld bytes)"), *Path, static_cast<int64>(Expected));
+}
 } // namespace LookDevMerl
 
 bool FMerl::Load(const FString &Path, FString &OutWhy) {
+  using namespace LookDevMerl;
+  // Its size asked of the file opened, before anything is read: a file of another size is no measurement, however
+  // large, and is never read into memory.
+  const TUniquePtr<FArchive> Reader(IFileManager::Get().CreateFileReader(*Path));
+  if (!Reader) {
+    OutWhy = FString::Printf(TEXT("cannot read %s"), *Path);
+    return false;
+  }
+  if (Reader->TotalSize() != Expected) {
+    OutWhy = NotMerl(Path);
+    return false;
+  }
   TArray<uint8> Bytes;
-  if (!FFileHelper::LoadFileToArray(Bytes, *Path)) {
+  Bytes.SetNumUninitialized(static_cast<int32>(Expected));
+  Reader->Serialize(Bytes.GetData(), Expected);
+  if (!Reader->Close()) {
     OutWhy = FString::Printf(TEXT("cannot read %s"), *Path);
     return false;
   }
@@ -26,13 +43,12 @@ bool FMerl::Load(const FString &Path, FString &OutWhy) {
 
 bool FMerl::Read(TConstArrayView<uint8> Bytes, const FString &Path, FString &OutWhy) {
   using namespace LookDevMerl;
-  constexpr int64 Expected = 3 * sizeof(int32) + 3 * int64(Samples) * sizeof(double);
   int32 Dims[3] = {0, 0, 0};
   if (Bytes.Num() >= 12) {
     FMemory::Memcpy(Dims, Bytes.GetData(), sizeof(Dims));
   }
   if (Bytes.Num() != Expected || Dims[0] != ThetaH || Dims[1] != ThetaD || Dims[2] != PhiD) {
-    OutWhy = FString::Printf(TEXT("%s is not a MERL BRDF (90 x 90 x 180 samples of three channels: %lld bytes)"), *Path, Expected);
+    OutWhy = NotMerl(Path);
     return false;
   }
   TArray<double> Loaded;
@@ -93,16 +109,20 @@ bool FMerl::Eval(const FVector3d &L, const FVector3d &V, FVector3d &Out) const {
   Out /= Weight;
   return true;
 }
-FIntPoint FMerl::ThetaDBins(double LightAngle) {
+FIntPoint FMerl::ThetaDBins(double LightAngle, double Spread) {
   using namespace LookDevMerl;
-  // Eval's theta_d coordinate for the slice; a weight under a millionth (a bin centre up to rounding) is no read.
-  const double Ud = FMath::Clamp(FMath::DegreesToRadians(LightAngle) / 2 / HALF_PI * ThetaD - 0.5, 0.0, ThetaD - 1.0);
-  const int32 Nearest = FMath::RoundToInt32(Ud);
-  if (FMath::Abs(Ud - Nearest) < 1e-6) {
-    return FIntPoint(Nearest, Nearest);
-  }
-  const int32 D0 = FMath::Min(int32(Ud), ThetaD - 2);
-  return FIntPoint(D0, D0 + 1);
+  // Eval's theta_d coordinate for the slice; a weight under a millionth (a bin centre up to rounding) is no read. The
+  // bins rise with the angle, so a span reads from its least angle's first bin to its greatest angle's last.
+  const auto Bins = [](double Angle) {
+    const double Ud = FMath::Clamp(FMath::DegreesToRadians(Angle) / 2 / HALF_PI * ThetaD - 0.5, 0.0, ThetaD - 1.0);
+    const int32 Nearest = FMath::RoundToInt32(Ud);
+    if (FMath::Abs(Ud - Nearest) < 1e-6) {
+      return FIntPoint(Nearest, Nearest);
+    }
+    const int32 D0 = FMath::Min(int32(Ud), ThetaD - 2);
+    return FIntPoint(D0, D0 + 1);
+  };
+  return FIntPoint(Bins(FMath::Max(0.0, LightAngle - Spread)).X, Bins(LightAngle + Spread).Y);
 }
 
 void FMerl::Tabulate(TFunctionRef<FVector3d(const FVector3d &L, const FVector3d &V)> Brdf, const FString &Name) {

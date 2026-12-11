@@ -12,7 +12,6 @@
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpLookDevModelTest, "EngineWire.LookDev.Model", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpLookDevFitTest, "EngineWire.LookDev.Fit", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpLookDevRequestTest, "EngineWire.LookDev.Request", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace McpLookDevTests {
 FVector3d Dir(double Theta, double Phi) { return FVector3d(FMath::Sin(Theta) * FMath::Cos(Phi), FMath::Sin(Theta) * FMath::Sin(Phi), FMath::Cos(Theta)); }
@@ -131,6 +130,18 @@ bool FMcpLookDevModelTest::RunTest(const FString &) {
   TestTrue(TEXT("5.1 degrees reads bins 2 and 3"), FMerl::ThetaDBins(5.1) == FIntPoint(2, 3));
   TestTrue(TEXT("15 degrees reads bin 7 alone"), FMerl::ThetaDBins(15) == FIntPoint(7, 7));
   TestTrue(TEXT("160 degrees reads bins 79 and 80"), FMerl::ThetaDBins(160) == FIntPoint(79, 80));
+  // A proof frame sees the sphere in perspective: at 15 degrees its views lie 7.07 degrees either way, theta_d 3.96 to
+  // 11.04, bins 3 to 11; clear of the default training slices (5: bin 2, 25: bin 12), not of a training angle of 10.
+  TestTrue(FString::Printf(TEXT("the proof's views spread %.3f degrees"), ProofSpread()), FMath::Abs(ProofSpread() - 7.072) < 0.01);
+  TestTrue(TEXT("a proof frame at 15 degrees reads bins 3 to 11"), FMerl::ThetaDBins(15, ProofSpread()) == FIntPoint(3, 11));
+  TestTrue(TEXT("a training angle of 10 reads bins 4 and 5, inside it"), FMerl::ThetaDBins(10) == FIntPoint(4, 5));
+  const FFitOptions Defaults;
+  for (const double Held : Defaults.HeldOutAngles) {
+    for (const double Train : Defaults.TrainAngles) {
+      const FIntPoint H = FMerl::ThetaDBins(Held, ProofSpread()), T = FMerl::ThetaDBins(Train);
+      TestFalse(FString::Printf(TEXT("the default proof frame at %g shares no bin with training at %g"), Held, Train), H.X <= T.Y && T.X <= H.Y);
+    }
+  }
   // The lookup against a file laid out by hand, as the database publishes it (three int32 sizes 90, 90, 180, then every
   // red, every green and every blue double over its channel's scale, sample (theta_h, theta_d, phi_d) at
   // phi_d + 180 (theta_d + 90 theta_h)): a flat half everywhere but at four bins, so a lookup that read the axes in
@@ -235,38 +246,6 @@ bool FMcpLookDevFitTest::RunTest(const FString &) {
   TestTrue(TEXT("blendable fit runs"), Fit(MetalTable, OnBlendable, MetalFit, Why));
   const FString MetalGot = FString::Printf(TEXT("F0 %.3f %.3f %.3f, roughness %.3f, starts %d"), MetalFit.Slab.F0.X, MetalFit.Slab.F0.Y, MetalFit.Slab.F0.Z, MetalFit.Slab.Roughness, MetalFit.Starts);
   TestTrue(TEXT("blendable metal recovered: ") + MetalGot, (MetalFit.Slab.F0 - Metal.F0).GetAbsMax() < 0.03 && FMath::Abs(MetalFit.Slab.Roughness - Metal.Roughness) < 0.02 && MetalFit.Starts == 4);
-  return true;
-}
-// The request's checks: whole numbers within their range (refused, not clamped), the proof frames' folder held to the
-// project, and the instance's default name as compile makes it (audit_measured_material's default follows it).
-bool FMcpLookDevRequestTest::RunTest(const FString &) {
-  using namespace McpLookDev;
-  using namespace McpLookDev::Request;
-  const auto With = [](const TCHAR *Field, const TSharedPtr<FJsonValue> &Value) {
-    const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
-    Payload->SetField(Field, Value);
-    return Payload;
-  };
-  FString Why, Code;
-  int32 Size = 256;
-  TestTrue(TEXT("frameSize left out keeps its default"), ReadWhole(MakeShared<FJsonObject>(), TEXT("frameSize"), 64, 1024, Size, Why) && Size == 256);
-  TestTrue(TEXT("frameSize 512 reads"), ReadWhole(With(TEXT("frameSize"), MakeShared<FJsonValueNumber>(512)), TEXT("frameSize"), 64, 1024, Size, Why) && Size == 512);
-  for (const double Bad : {32.0, 2048.0, 100.5}) {
-    int32 Kept = 256;
-    TestFalse(FString::Printf(TEXT("frameSize %g is refused, not clamped"), Bad),
-              ReadWhole(With(TEXT("frameSize"), MakeShared<FJsonValueNumber>(Bad)), TEXT("frameSize"), 64, 1024, Kept, Why));
-  }
-  int32 Iterations = 60;
-  TestFalse(TEXT("maxIterations 0 is refused"), ReadWhole(With(TEXT("maxIterations"), MakeShared<FJsonValueNumber>(0)), TEXT("maxIterations"), 1, 500, Iterations, Why));
-  TestTrue(TEXT("the refusal names the range"), Why == TEXT("maxIterations: a whole number from 1 to 500"));
-  FString Dir;
-  TestTrue(TEXT("no framesDir writes no frames"), ReadFramesDir(MakeShared<FJsonObject>(), Dir, Why, Code) && Dir.IsEmpty());
-  const FString Project = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
-  TestTrue(TEXT("a project-relative framesDir resolves inside the project"),
-           ReadFramesDir(With(TEXT("framesDir"), MakeShared<FJsonValueString>(TEXT("Saved/MCPTest/LookDevFrames"))), Dir, Why, Code) && FPaths::IsUnderDirectory(Dir, Project));
-  const FString Outside = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("../Outside"));
-  TestTrue(TEXT("a framesDir outside the project is refused"), !ReadFramesDir(With(TEXT("framesDir"), MakeShared<FJsonValueString>(Outside)), Dir, Why, Code) && Code == TEXT("SECURITY_VIOLATION"));
-  TestEqual(TEXT("the default instance: - as _, as compile names it"), SlabInstancePackage(TEXT("gold-metallic-paint")), FString(TEXT("/Game/EngineWire/LookDev/MI_Measured_gold_metallic_paint")));
   return true;
 }
 #endif

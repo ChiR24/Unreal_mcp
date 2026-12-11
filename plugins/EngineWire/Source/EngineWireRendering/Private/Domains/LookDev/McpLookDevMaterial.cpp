@@ -4,6 +4,7 @@
 #include "Domains/LookDev/McpLookDev.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetOutputs.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -151,6 +152,24 @@ UMaterial *SlabParent(FString &OutWhy) {
 
 FString SlabParentPackage() { return FString(Folder) / LookDevMaterial::ParentName; }
 FString SlabInstancePackage(const FString &Name) { return FString(Folder) / (TEXT("MI_Measured_") + Name.Replace(TEXT("-"), TEXT("_"))); }
+
+bool SlabInstanceFree(const FString &Name, FString &OutWhy, FString &OutCode) {
+  const FString PackageName = SlabInstancePackage(Name);
+  UObject *Existing = nullptr;
+  if (!McpCheckOwnOutputPath(PackageName, UMaterialInstanceConstant::StaticClass(), nullptr, Existing, OutWhy, OutCode)) {
+    return false;
+  }
+  // A material instance of another parent at the name is someone else's: compile keeps only its own, as it made them.
+  const UMaterialInstanceConstant *Mi = Cast<UMaterialInstanceConstant>(Existing);
+  const UMaterialInterface *Parent = Mi ? Mi->Parent.Get() : nullptr;
+  if (Mi && (!Parent || Parent->GetOutermost()->GetName() != SlabParentPackage())) {
+    OutWhy = FString::Printf(TEXT("%s already holds a material instance of %s, not a measured material of %s; give another name. Nothing was changed."), *PackageName,
+                             Parent ? *Parent->GetPathName() : TEXT("no parent"), *SlabParentPackage());
+    OutCode = TEXT("ASSET_EXISTS");
+    return false;
+  }
+  return true;
+}
 
 UMaterialInstanceConstant *SlabInstance(const FString &Name, bool &bOutMade, FString &OutWhy) {
   const FString PackageName = SlabInstancePackage(Name), AssetName = FPackageName::GetShortName(PackageName);
