@@ -44,7 +44,10 @@ function sounds() {
   writeWav(path.join(SOURCE_DIR, 'Wind.wav'), wind);
   writeWav(path.join(SOURCE_DIR, 'Hum.wav'), hum);
 }
-sounds();
+// The parameter audit imports this suite only to read its cases; it must not write the sounds.
+if (!Array.isArray(globalThis.__capturedToolSuites)) {
+  sounds();
+}
 const rel = (name) => path.relative(projectDir, path.join(SOURCE_DIR, name));
 
 const piece = (name, x0, x1, y0, y1, z0, z1) => ({
@@ -109,5 +112,5 @@ const testCases = [
 try {
   await runToolTests('soundscape', testCases, {});
 } finally {
-  fs.rmSync(SOURCE_DIR, { recursive: true, force: true });
+  if (!Array.isArray(globalThis.__capturedToolSuites)) fs.rmSync(SOURCE_DIR, { recursive: true, force: true });
 }

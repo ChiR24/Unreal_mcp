@@ -43,11 +43,14 @@ function chirp(name, seconds, f0, f1, decay) {
   }
   writeWav(path.join(SOURCE_DIR, `${name}.wav`), left, right);
 }
-fs.mkdirSync(SOURCE_DIR, { recursive: true });
-chirp('Chirp_Up', 0.18, 2200, 4200, 12);
-chirp('Chirp_Down', 0.25, 3800, 1800, 10);
-chirp('Warble', 0.4, 900, 1400, 6);
-chirp('Click', 0.06, 6000, 6000, 60);
+// The parameter audit imports this suite only to read its cases; it must not write the sounds.
+if (!Array.isArray(globalThis.__capturedToolSuites)) {
+  fs.mkdirSync(SOURCE_DIR, { recursive: true });
+  chirp('Chirp_Up', 0.18, 2200, 4200, 12);
+  chirp('Chirp_Down', 0.25, 3800, 1800, 10);
+  chirp('Warble', 0.4, 900, 1400, 6);
+  chirp('Click', 0.06, 6000, 6000, 60);
+}
 
 const rel = (name) => path.relative(projectDir, path.join(SOURCE_DIR, name));
 const SOUNDS = ['Chirp_Up', 'Chirp_Down', 'Warble', 'Click'].map((n) => `${FOLDER}/${n}`);
@@ -106,5 +109,5 @@ const testCases = [
 try {
   await runToolTests('sweeteners', testCases, {});
 } finally {
-  fs.rmSync(SOURCE_DIR, { recursive: true, force: true });
+  if (!Array.isArray(globalThis.__capturedToolSuites)) fs.rmSync(SOURCE_DIR, { recursive: true, force: true });
 }

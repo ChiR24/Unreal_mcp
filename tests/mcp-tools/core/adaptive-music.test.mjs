@@ -77,7 +77,10 @@ function stems() {
   writeWav(path.join(SOURCE_DIR, 'Drums.wav'), ...drums);
   writeWav(path.join(SOURCE_DIR, 'Bass.wav'), ...bass);
 }
-stems();
+// The parameter audit imports this suite only to read its cases; it must not write the stems.
+if (!Array.isArray(globalThis.__capturedToolSuites)) {
+  stems();
+}
 
 const rel = (name) => path.relative(projectDir, path.join(SOURCE_DIR, name));
 const STEMS = [`${FOLDER}/Pad`, `${FOLDER}/Drums`, `${FOLDER}/Bass`];
@@ -142,5 +145,5 @@ const testCases = [
 try {
   await runToolTests('adaptive-music', testCases, {});
 } finally {
-  fs.rmSync(SOURCE_DIR, { recursive: true, force: true });
+  if (!Array.isArray(globalThis.__capturedToolSuites)) fs.rmSync(SOURCE_DIR, { recursive: true, force: true });
 }
