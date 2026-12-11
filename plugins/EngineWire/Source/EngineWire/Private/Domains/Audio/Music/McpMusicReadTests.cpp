@@ -174,7 +174,8 @@ bool FMcpMusicClockDrivesTest::RunTest(const FString& Parameters)
 
 // The render audit on renders that play exactly as the model: a change to a state with other gains lands on its tick;
 // a change to a state with the same gains has no landing to hear and says so instead of failing; two stems that play
-// one signal leave nothing unexplained, and their gains are said not to be read. Silence has no beat.
+// one signal leave nothing unexplained, and their gains are said not to be read. A silent render is judged by no
+// rule but that it played nothing, and silence has no beat.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMusicSameMixTest, "EngineWire.Audio.Music.SameMix", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FMcpMusicSameMixTest::RunTest(const FString& Parameters)
 {
@@ -189,8 +190,13 @@ bool FMcpMusicSameMixTest::RunTest(const FString& Parameters)
     TestTrue(FString::Printf(TEXT("one signal twice is explained (%.4f left)"), Twin.ResidualShare), Twin.ResidualShare <= 0.01);
     const McpMusicCheck::FRule* Gains = Rule(Twin.Checked, TEXT("gains"));
     TestTrue(TEXT("and its gains are said not to be read"), Gains && Gains->Detail.Contains(TEXT("stems play one signal")));
+    const McpMusicReadCases::FCase Quiet = McpMusicReadCases::Make({1}, {{0.5}, {0.9}});
+    int32 Frames = 0;
+    const TArray<McpMusicCheck::FRequest> Requests = McpMusicCheck::Schedule(Quiet.Score, 480, Frames);
     TArray<float> Silence;
-    Silence.SetNumZeroed(10 * 48000);
+    Silence.SetNumZeroed(Frames);
+    const McpMusicCheck::FAudit Silent = McpMusicCheck::Audit(Quiet.Written, Quiet.Score, 480, Requests, Silence, Silence);
+    TestTrue(TEXT("a silent render is judged by no rule but played"), Silent.Checked.Rules.Num() == 1 && Rule(Silent.Checked, TEXT("played")) && Silent.Checked.Failed == 1);
     TestFalse(TEXT("silence has no beat"), McpBeatTrack::Track(Silence, 48000.0).bValid);
     return true;
 }

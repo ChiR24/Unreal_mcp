@@ -205,6 +205,12 @@ FAudit Audit(const FWritten& Written, const McpMusicScore::FScore& Score, int32 
         Out.Checked.Add(TEXT("played"), false, TEXT("the render is empty"));
         return Out;
     }
+    // Silence measures nothing: no rule is read from it (its peak would pass headroom).
+    if (!Left.ContainsByPredicate([](float X) { return X != 0.f; }) && !Right.ContainsByPredicate([](float X) { return X != 0.f; }))
+    {
+        Out.Checked.Add(TEXT("played"), false, FString::Printf(TEXT("the %.1f s render is silent: nothing was measured"), Frames / SR));
+        return Out;
+    }
     Play.Lag = FindLag(Play);
     const int32 Lag = Play.Lag;
     Out.LatencyFrames = Lag;
