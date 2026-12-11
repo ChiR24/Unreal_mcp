@@ -122,8 +122,8 @@ double PhysicsStep(double Fps, bool& bOutAsync)
 bool HandleAuditVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
     const FString Name = GetJsonStringField(Payload, TEXT("actorName"));
-    UWorld* Play = GEditor ? GEditor->PlayWorld.Get() : nullptr;
-    UWorld* World = Play ? Play : McpHandlerUtils::GetEditorWorld();
+    const bool Play = McpHandlerUtils::IsPlaySessionRunning();
+    UWorld* World = McpHandlerUtils::GetPlayOrEditorWorld();
     AActor* Actor = World && !Name.IsEmpty() ? FindActorByNameInWorldForMcp(World, Name, true) : nullptr;
     if (!Actor)
     {
