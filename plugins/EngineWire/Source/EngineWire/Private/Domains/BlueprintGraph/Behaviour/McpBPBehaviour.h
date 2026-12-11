@@ -27,8 +27,9 @@ class USCS_Node;
 // folder; read it before writing a recipe.
 namespace McpBlueprintBehaviour
 {
-/** Steps one Author call may run. The public build_graph keeps its own 200. */
-constexpr int32 MaxAuthorSteps = 1000;
+/** Steps one Author call may run: room for the largest compiled recipe (the fire director, about 1,100 steps
+ *  whatever its fuels), so a recipe's size is set by its design. The public build_graph keeps its own 200. */
+constexpr int32 MaxAuthorSteps = 4000;
 /** Comment on shared nodes no behaviour owns: event hubs, events a hook created,
  *  shared custom events. A replace never removes them. */
 constexpr const TCHAR* HubTag = TEXT("MCP event hub");
