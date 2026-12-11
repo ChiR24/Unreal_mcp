@@ -18,8 +18,12 @@ bool UEngineWireSubsystem::HandleControlEditorScreenshot(
   if (McpDeferForShaderCompile(
           Payload, [Weak = TWeakObjectPtr<UEngineWireSubsystem>(this), RequestId,
                     Socket](const TSharedPtr<FJsonObject> &Waited) {
+            // Taken again from the core ticker, after the dispatch ended: inside the request's brackets again (principal,
+            // change watch, undo block, journal), which a reply sent straight from the ticker would skip.
             if (UEngineWireSubsystem *Self = Weak.Get()) {
-              Self->HandleControlEditorScreenshot(RequestId, Waited, Socket);
+              Self->RunLatentReply(RequestId, TEXT("control_editor screenshot"), [Self, RequestId, Waited, Socket]() {
+                Self->HandleControlEditorScreenshot(RequestId, Waited, Socket);
+              });
             }
           })) {
     return true;
@@ -30,8 +34,10 @@ bool UEngineWireSubsystem::HandleControlEditorScreenshot(
     TWeakObjectPtr<UEngineWireSubsystem> WeakThis(this);
     FTSTicker::GetCoreTicker().AddTicker(
         FTickerDelegate::CreateLambda([WeakThis, RequestId, Payload, Socket](float) {
-          if (WeakThis.IsValid()) {
-            WeakThis->HandleControlEditorScreenshot(RequestId, Payload, Socket);
+          if (UEngineWireSubsystem *Self = WeakThis.Get()) {
+            Self->RunLatentReply(RequestId, TEXT("control_editor screenshot"), [Self, RequestId, Payload, Socket]() {
+              Self->HandleControlEditorScreenshot(RequestId, Payload, Socket);
+            });
           }
           return false;
         }),

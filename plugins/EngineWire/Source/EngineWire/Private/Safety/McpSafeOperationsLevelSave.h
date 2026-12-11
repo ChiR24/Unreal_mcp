@@ -9,7 +9,11 @@
 #include "Engine/World.h"
 #include "FileHelpers.h"
 #include "HAL/FileManager.h"
+#include "HAL/CriticalSection.h"
 #include "HAL/PlatformProcess.h"
+#include "Misc/OutputDevice.h"
+#include "Misc/OutputDeviceRedirector.h"
+#include "Misc/ScopeLock.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "RenderingThread.h"
@@ -33,7 +37,61 @@ inline bool McpIsUnsavedWorldPartitionTemplate(const UWorld* World)
     return World->GetWorldPartition() && McpIsUnsavedLevelPath(World->GetOutermost()->GetName());
 }
 
-inline bool McpSafeLevelSave(ULevel* Level, const FString& FullPath, int32 MaxRetries = 5)
+// Why the package save in McpSafeLevelSave refused the level, as the engine logs it while SaveLevel runs: its reason
+// ("Illegal reference to private object ... (private object belongs to an external map)") went only to the Output Log,
+// and a caller told to read that log could not act on it. Registered with GLog for one save only.
+class FMcpLevelSaveReasonCapture : public FOutputDevice
+{
+public:
+    FMcpLevelSaveReasonCapture() { if (GLog) GLog->AddOutputDevice(this); }
+    virtual ~FMcpLevelSaveReasonCapture() override { if (GLog) GLog->RemoveOutputDevice(this); }
+    virtual bool CanBeUsedOnAnyThread() const override { return true; }
+    virtual bool CanBeUsedOnMultipleThreads() const override { return true; }
+    virtual void Serialize(const TCHAR* V, ELogVerbosity::Type Verbosity, const FName& Category) override
+    {
+        const ELogVerbosity::Type Severity = static_cast<ELogVerbosity::Type>(Verbosity & ELogVerbosity::VerbosityMask);
+        if (!V || Severity > ELogVerbosity::Warning) return;
+        // EngineWire's own lines only repeat that the save failed.
+        const FString Name = Category.ToString();
+        if (Name.StartsWith(TEXT("LogEngineWire")) || Name.StartsWith(TEXT("LogMcp"))) return;
+        FString Line = FString(V).TrimStartAndEnd();
+        // "Can't save '<file on disk>': <cause>": the cause is what the caller acts on, and the file path told a
+        // caller where the project lives.
+        static const TCHAR* CantSave = TEXT("Can't save '");
+        if (Line.StartsWith(CantSave))
+        {
+            const int32 CauseAt = Line.Find(TEXT("': "), ESearchCase::CaseSensitive, ESearchDir::FromStart, FCString::Strlen(CantSave));
+            if (CauseAt != INDEX_NONE)
+            {
+                FScopeLock Lock(&Guard);
+                Cause = Line.RightChop(CauseAt + 3);
+                return;
+            }
+        }
+        // Another refusal, kept only when no "Can't save" line names one; the first line of a multi-line diagnostic.
+        int32 LineEnd = INDEX_NONE;
+        if (Line.FindChar(TEXT('\n'), LineEnd)) Line.LeftInline(LineEnd);
+        Line.TrimEndInline();
+        FScopeLock Lock(&Guard);
+        if (FirstOther.IsEmpty() && !Line.IsEmpty()) FirstOther = Line;
+    }
+    // The cause the save logged, or empty when it logged none.
+    FString Reason()
+    {
+        if (GLog) GLog->FlushThreadedLogs();
+        FScopeLock Lock(&Guard);
+        return Cause.IsEmpty() ? FirstOther : Cause;
+    }
+
+private:
+    FCriticalSection Guard;
+    FString Cause;
+    FString FirstOther;
+};
+
+// OutFailureReason, when given, is set on a failed package save to the cause the engine logged (empty when it
+// logged none), so a reply can name it.
+inline bool McpSafeLevelSave(ULevel* Level, const FString& FullPath, int32 MaxRetries = 5, FString* OutFailureReason = nullptr)
 {
     if (!Level)
     {
@@ -152,7 +210,12 @@ inline bool McpSafeLevelSave(ULevel* Level, const FString& FullPath, int32 MaxRe
     bool bSaveSucceeded = false;
     {
         TGuardValue<bool> UnattendedSave(GIsRunningUnattendedScript, true);
+        FMcpLevelSaveReasonCapture SaveLog;
         bSaveSucceeded = FEditorFileUtils::SaveLevel(Level, *SaveFilename);
+        if (!bSaveSucceeded && OutFailureReason)
+        {
+            *OutFailureReason = SaveLog.Reason();
+        }
     }
     if (bSaveSucceeded)
     {

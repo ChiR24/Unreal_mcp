@@ -224,12 +224,16 @@ bool HandleVerifyPlatform(UEngineWireSubsystem& Bridge, const FString& RequestId
 	}
 	const TSharedPtr<FMcpBridgeWebSocket> Reply = Socket;
 	TWeakObjectPtr<UEngineWireSubsystem> Owner(&Bridge);
+	// Sent at once, or once the material compiles end on a later tick: inside the request's brackets either way
+	// (principal, change watch, undo block, journal), which a reply sent straight from the ticker would skip.
 	auto Send = [Owner, Reply, RequestId](const FFacts& Done) {
-		if (Owner.IsValid())
+		if (UEngineWireSubsystem* Self = Owner.Get())
 		{
-			const TSharedPtr<FJsonObject> Result = Verify(Done);
-			Owner->SendAutomationResponse(Reply, RequestId, true, FString::Printf(TEXT("Platform %s checked (%d shader platforms, %d material compiles): %s."), *Done.Platform,
-				Done.Targets.Num(), Done.Materials.Num(), *Result->GetStringField(TEXT("verdict"))), Result);
+			Self->RunLatentReply(RequestId, TEXT("system_control verify_platform"), [Self, Reply, RequestId, Done]() {
+				const TSharedPtr<FJsonObject> Result = Verify(Done);
+				Self->SendAutomationResponse(Reply, RequestId, true, FString::Printf(TEXT("Platform %s checked (%d shader platforms, %d material compiles): %s."), *Done.Platform,
+					Done.Targets.Num(), Done.Materials.Num(), *Result->GetStringField(TEXT("verdict"))), Result);
+			});
 		}
 	};
 	if (!GetJsonBoolField(Payload, TEXT("compileMaterials"), true))

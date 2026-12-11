@@ -7,6 +7,7 @@
 #include "MCP/Tasks/McpTaskStore.h"
 #include "Async/Future.h"
 #include <atomic>
+#include "MCP/Transport/McpNativeTransportIOPool.h"
 #include "MCP/Transport/McpNativeTransportConnectionTypes.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpLiveStateRevisions.h"
@@ -320,6 +321,7 @@ private:
 	FSocket* ListenSocket = nullptr;
 	FRunnableThread* Thread = nullptr;
 	TFuture<void> KeepaliveLoopFuture;  // background keepalive thread (joined in Shutdown)
+	FMcpNativeTransportIOPool IOPool; // connection handlers and socket writes (McpNativeTransportIOPool.h)
 	FEvent* StopEvent = nullptr;
 	FEvent* BindCompleteEvent = nullptr;
 	std::atomic<bool> bStopping{false};

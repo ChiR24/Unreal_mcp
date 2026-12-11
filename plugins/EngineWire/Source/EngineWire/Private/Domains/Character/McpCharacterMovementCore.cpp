@@ -64,11 +64,13 @@ bool HandleConfigureMovementSpeeds(UEngineWireSubsystem* Self, const FString& Re
     bool bRunSpeedApplied = false;
     double AppliedWalkSpeed = 0.0;
     ACharacter* CharCDO = CharacterDefaultsOf(Blueprint);
+    FMcpOwnTransaction Step(FText::FromString(TEXT("Configure Movement Speeds")));
     if (CharCDO && CharCDO->GetCharacterMovement())
     {
         UCharacterMovementComponent* Movement = CharCDO->GetCharacterMovement();
         const FString Problem = JumpFieldsProblem(Payload, Movement);
         if (!Problem.IsEmpty()) { Self->SendAutomationError(Socket, RequestId, Problem + TEXT(" Nothing was changed."), TEXT("INVALID_ARGUMENT")); return true; }
+        ModifyCharacterDefaults(CharCDO);
         if (Payload->HasField(TEXT("walkSpeed")))
         {
             Movement->MaxWalkSpeed = static_cast<float>(GetJsonNumberField(Payload, TEXT("walkSpeed"), 600.0));
@@ -94,7 +96,7 @@ bool HandleConfigureMovementSpeeds(UEngineWireSubsystem* Self, const FString& Re
     }
 
     FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
-    if (!CommitCharacterEdit(Self, RequestId, Blueprint, Socket)) return true;
+    if (!CommitCharacterEdit(Self, RequestId, Blueprint, Socket, Step)) return true;
     // The compile replaced the defaults object written above: the reply reads the one the class holds now.
     CharCDO = CharacterDefaultsOf(Blueprint);
     if (CharCDO && CharCDO->GetCharacterMovement()) AppliedWalkSpeed = CharCDO->GetCharacterMovement()->MaxWalkSpeed;
@@ -146,16 +148,18 @@ bool HandleConfigureJump(UEngineWireSubsystem* Self, const FString& RequestId, c
     }
 
     ACharacter* CharCDO = CharacterDefaultsOf(Blueprint);
+    FMcpOwnTransaction Step(FText::FromString(TEXT("Configure Jump")));
     if (CharCDO && CharCDO->GetCharacterMovement())
     {
         UCharacterMovementComponent* Movement = CharCDO->GetCharacterMovement();
         const FString Problem = JumpFieldsProblem(Payload, Movement);
         if (!Problem.IsEmpty()) { Self->SendAutomationError(Socket, RequestId, Problem + TEXT(" Nothing was changed."), TEXT("INVALID_ARGUMENT")); return true; }
+        ModifyCharacterDefaults(CharCDO);
         ApplyJumpFields(Payload, CharCDO, Movement);
     }
 
     FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
-    if (!CommitCharacterEdit(Self, RequestId, Blueprint, Socket)) return true;
+    if (!CommitCharacterEdit(Self, RequestId, Blueprint, Socket, Step)) return true;
     // The compile replaced the defaults object written above: the reply reads the one the class holds now.
     CharCDO = CharacterDefaultsOf(Blueprint);
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
@@ -181,9 +185,10 @@ bool HandleConfigureRotation(UEngineWireSubsystem* Self, const FString& RequestI
     }
 
     ACharacter* CharCDO = CharacterDefaultsOf(Blueprint);
+    FMcpOwnTransaction Step(FText::FromString(TEXT("Configure Rotation")));
     if (CharCDO && CharCDO->GetCharacterMovement())
     {
-        UCharacterMovementComponent* Movement = CharCDO->GetCharacterMovement();
+        UCharacterMovementComponent* Movement = ModifyCharacterDefaults(CharCDO);
         if (Payload->HasField(TEXT("orientToMovement"))) Movement->bOrientRotationToMovement = GetJsonBoolField(Payload, TEXT("orientToMovement"), true);
         if (Payload->HasField(TEXT("useControllerRotationYaw"))) CharCDO->bUseControllerRotationYaw = GetJsonBoolField(Payload, TEXT("useControllerRotationYaw"), false);
         if (Payload->HasField(TEXT("useControllerRotationPitch"))) CharCDO->bUseControllerRotationPitch = GetJsonBoolField(Payload, TEXT("useControllerRotationPitch"), false);
@@ -192,7 +197,7 @@ bool HandleConfigureRotation(UEngineWireSubsystem* Self, const FString& RequestI
     }
 
     FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
-    if (!CommitCharacterEdit(Self, RequestId, Blueprint, Socket)) return true;
+    if (!CommitCharacterEdit(Self, RequestId, Blueprint, Socket, Step)) return true;
     // The compile replaced the defaults object written above: the reply reads the one the class holds now.
     CharCDO = CharacterDefaultsOf(Blueprint);
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
@@ -223,9 +228,10 @@ bool HandleConfigureNavMovement(UEngineWireSubsystem* Self, const FString& Reque
     }
 
     ACharacter* CharCDO = CharacterDefaultsOf(Blueprint);
+    FMcpOwnTransaction Step(FText::FromString(TEXT("Configure Nav Movement")));
     if (CharCDO && CharCDO->GetCharacterMovement())
     {
-        UCharacterMovementComponent* Movement = CharCDO->GetCharacterMovement();
+        UCharacterMovementComponent* Movement = ModifyCharacterDefaults(CharCDO);
         if (Payload->HasField(TEXT("navAgentRadius"))) Movement->NavAgentProps.AgentRadius = static_cast<float>(GetJsonNumberField(Payload, TEXT("navAgentRadius"), 42.0));
         if (Payload->HasField(TEXT("navAgentHeight"))) Movement->NavAgentProps.AgentHeight = static_cast<float>(GetJsonNumberField(Payload, TEXT("navAgentHeight"), 192.0));
         // By default the spawned character copies its capsule size over the nav agent size, so a size set here was
@@ -235,7 +241,7 @@ bool HandleConfigureNavMovement(UEngineWireSubsystem* Self, const FString& Reque
     }
 
     FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
-    if (!CommitCharacterEdit(Self, RequestId, Blueprint, Socket)) return true;
+    if (!CommitCharacterEdit(Self, RequestId, Blueprint, Socket, Step)) return true;
     // The compile replaced the defaults object written above: the reply reads the one the class holds now.
     CharCDO = CharacterDefaultsOf(Blueprint);
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
@@ -263,13 +269,14 @@ bool HandleSetupMovement(UEngineWireSubsystem* Self, const FString& RequestId, c
     }
 
     // LoadCharacterBlueprint already refused a Blueprint without CharacterMovement (NOT_A_CHARACTER).
-    UCharacterMovementComponent* Movement = Cast<ACharacter>(Blueprint->GeneratedClass->GetDefaultObject())->GetCharacterMovement();
+    FMcpOwnTransaction Step(FText::FromString(TEXT("Setup Movement")));
+    UCharacterMovementComponent* Movement = ModifyCharacterDefaults(Cast<ACharacter>(Blueprint->GeneratedClass->GetDefaultObject()));
     if (Payload->HasField(TEXT("walkSpeed"))) Movement->MaxWalkSpeed = static_cast<float>(GetJsonNumberField(Payload, TEXT("walkSpeed"), 600.0));
     else if (Payload->HasField(TEXT("runSpeed"))) Movement->MaxWalkSpeed = static_cast<float>(GetJsonNumberField(Payload, TEXT("runSpeed"), 600.0));
     if (Payload->HasField(TEXT("acceleration"))) Movement->MaxAcceleration = static_cast<float>(GetJsonNumberField(Payload, TEXT("acceleration"), 2048.0));
 
     FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
-    if (!CommitCharacterEdit(Self, RequestId, Blueprint, Socket)) return true;
+    if (!CommitCharacterEdit(Self, RequestId, Blueprint, Socket, Step)) return true;
     // The compile replaced the defaults object written above: the reply reads the one the class holds now.
     if (const ACharacter* Compiled = CharacterDefaultsOf(Blueprint)) Movement = Compiled->GetCharacterMovement();
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();

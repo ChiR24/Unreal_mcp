@@ -324,6 +324,14 @@ TSharedPtr<FJsonValue> DescribeAnimGraphNode(const UEdGraphNode* Node);
 TArray<TSharedPtr<FJsonValue>> ListAnimGraphNodes(UAnimBlueprint* AnimBP, int32 Max);
 UEdGraphNode* FindAnimGraphNode(UAnimBlueprint* AnimBP, const FString& Requested, TArray<UEdGraphNode*>& OutAmbiguous);
 FProperty* ResolveAnimNodeProperty(UEdGraphNode* Node, const FString& Path, void*& OutContainer, FString& OutMissing);
+// The embedded FAnimNode_Base struct an AnimGraph node keeps its runtime settings in (`Node`, `BlendNode` ...), as the
+// engine finds it; null for a node that is no UAnimGraphNode_Base.
+FStructProperty* AnimNodeStructProperty(const UEdGraphNode* Node);
+// Gives Node the object name AnimGraphNode_<Wanted> (trimmed, characters an object name cannot hold become '_') when
+// nothing else in its graph holds it and it fits an FName, and returns the name the node ends up with. FindAnimGraphNode
+// matches Wanted normalized the same way after exact object names and GUIDs and before comments and titles, so the node is
+// found by Wanted whatever its comment or title becomes.
+FString NameAnimGraphNode(UEdGraphNode& Node, const FString& Wanted);
 bool IsAnimPlayerAssetProperty(UEdGraphNode* Node, const FProperty* Property);
 bool SetAnimPlayerAsset(UEdGraphNode* Node, const TSharedPtr<FJsonValue>& Value, FString& OutAssetPath, FString& OutError, FString& OutErrorCode);
 // Wires the state machine's Entry node to StateNode when nothing else claims it;
