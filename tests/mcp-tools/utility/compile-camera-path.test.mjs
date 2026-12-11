@@ -39,6 +39,7 @@ const CRATES = {
 const testCases = [
   { scenario: 'Camera path unit test', toolName: 'system_control', arguments: { action: 'run_tests', filter: 'EngineWire.Sequence.CameraPath', maxTests: 5, timeoutSeconds: 120 }, expected: 'success', assertions: [
     { path: `${R}.tests`, minLength: 1, label: 'ran' },
+    { path: `${R}.allPassed`, equals: true, label: 'passed' },
   ] },
   { scenario: 'Setup: a floor, two walkers and a pillar', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Engine/BasicShapes/Cylinder', tags: [TAG] }, actors: [
     { actorName: FLOOR, classPath: '/Engine/BasicShapes/Cube', location: { x: X + 150, y: Y + 600, z: -10 }, scale: [60, 60, 0.2] },
@@ -114,6 +115,11 @@ const testCases = [
   ] },
   { scenario: 'READ: and with it the lens', toolName: 'control_actor', arguments: { action: 'get_component_property', actorName: CAM, componentName: 'CameraComponent', propertyName: 'CurrentFocalLength' }, expected: 'success', assertions: [
     { path: `${R}.data.value`, equals: 35, label: 'back to 35 mm' },
+  ] },
+  // The lens holds a focal length to its own range when set: a path planned through one it cannot take is refused.
+  { scenario: 'Setup: the camera\'s lens no longer than 40 mm', toolName: 'control_actor', arguments: { action: 'set_component_property', actorName: CAM, componentName: 'CameraComponent', propertyName: 'LensSettings.MaxFocalLength', value: 40 }, expected: 'success' },
+  { scenario: 'ERROR: a 50 mm path through a lens no longer than 40 mm', toolName: 'manage_sequence', arguments: { action: 'compile_camera_path', sequencePath: SEQ, subjects: WALKERS, side: 'right', camera: CAM, focalLength: 50, dryRun: true }, expected: 'error|INVALID_ARGUMENT', assertions: [
+    { path: 'structuredContent.message', includes: 'outside the lens', label: 'the lens range named' },
   ] },
   { scenario: 'ERROR: a camera that is one of the subjects', toolName: 'manage_sequence', arguments: { action: 'compile_camera_path', sequencePath: SEQ, subjects: [HERO, CAM], camera: CAM, dryRun: true }, expected: 'error|INVALID_ARGUMENT', assertions: [
     { path: 'structuredContent.message', includes: 'one of the subjects', label: 'its own motion would be replaced' },
