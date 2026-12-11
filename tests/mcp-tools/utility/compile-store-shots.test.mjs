@@ -61,6 +61,12 @@ const testCases = [
     { path: `${R}.solver.graded`, gte: 5, label: 'every pick graded on a preview' },
     { path: `${R}.solver.certifiedRatio`, gte: 0.632, label: 'still certified' },
   ] },
+  { scenario: 'READ: two views through a 45 degree lens', toolName: 'inspect', arguments: { action: 'compile_store_shots', name: NAME, tag: SUBJECT, count: 2, fov: 45, previewWidth: 0, dryRun: true }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.shots`, length: 2, label: 'two shots' },
+    { path: `${R}.shots.0.fov`, equals: 45, label: 'drawn through the lens asked for' },
+    { path: `${R}.shots.1.fov`, equals: 45, label: 'each of them' },
+  ] },
+  { scenario: 'ERROR: a fractional count of shots', toolName: 'inspect', arguments: { action: 'compile_store_shots', name: NAME, tag: SUBJECT, count: 2.5, dryRun: true }, expected: 'error' },
   { scenario: 'COMPILE: five storefront shots drawn at 1920x1080 and held to the spec', toolName: 'inspect', arguments: { action: 'compile_store_shots', name: NAME, tag: SUBJECT, count: 5, outputDir: DIR, ...LOOSE }, expected: 'success', timeoutMs: 1500000, captureResult: { key: 'shot1', fromField: 'result.files.0' }, assertions: [
     { path: `${R}.files`, length: 5, label: 'five files' },
     { path: `${R}.audit.verdict`, equals: 'pass', label: 'the store spec met' },
@@ -96,6 +102,7 @@ const testCases = [
     { path: `${R}.findings`, includesObject: { kind: 'too_dark' }, label: 'darker than the bar' },
     { path: `${R}.findings`, includesObject: { kind: 'flat' }, label: 'flatter than the bar' },
   ] },
+  { scenario: 'ERROR: a store that wants three and a half images at most', toolName: 'inspect', arguments: { action: 'audit_store_shots', folder: DIR, maxCount: 3.5 }, expected: 'error' },
   { scenario: 'ERROR: a folder with no images', toolName: 'inspect', arguments: { action: 'audit_store_shots', folder: `Saved/MCPTest/NoSuch_${ts}` }, expected: 'error|FILES_NOT_FOUND' },
   // Drawn again with replace, the new set takes the earlier one's place whole: its two shots alone are left in the folder.
   { scenario: 'COMPILE: the set drawn again over the earlier one (replace), two small shots', toolName: 'inspect', arguments: { action: 'compile_store_shots', name: NAME, tag: SUBJECT, count: 2, width: 640, height: 360, replace: true, outputDir: DIR, ...LOOSE }, expected: 'success', timeoutMs: 1500000, assertions: [
@@ -106,6 +113,9 @@ const testCases = [
     { path: `${R}.count`, equals: 2, label: 'the earlier five gone, nothing staged left beside them' },
   ] },
   { scenario: 'DELETE: the yard by its tag', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: TAG }, expected: 'success' },
+  { scenario: 'Cleanup: the shots and their manifest', toolName: 'system_control', arguments: { action: 'remove_build_output', directory: DIR }, expected: 'success', assertions: [
+    { path: `${R}.removed`, equals: true, label: 'the folder gone' },
+  ] },
 ];
 
 runToolTests('compile-store-shots', testCases, {});
