@@ -106,8 +106,8 @@ bool Gain(UWorld* World, const FVoice& Voice, const FVector& Listener, double& O
         if (World->LineTraceTestByChannel(Voice.At, Listener, S.OcclusionTraceChannel, Params))
         {
             G *= S.OcclusionVolumeAttenuation;
-            static const IConsoleVariable* Scale = IConsoleManager::Get().FindConsoleVariable(TEXT("au.EnableOcclusionFilterScale"));
-            Cutoff = FMath::Min(Cutoff, double(S.OcclusionLowPassFilterFrequency) * (Scale && Scale->GetInt() == 1 ? 0.25 : 1.0));
+            static const IConsoleVariable* FilterScale = IConsoleManager::Get().FindConsoleVariable(TEXT("au.EnableOcclusionFilterScale"));
+            Cutoff = FMath::Min(Cutoff, double(S.OcclusionLowPassFilterFrequency) * (FilterScale && FilterScale->GetInt() == 1 ? 0.25 : 1.0));
         }
     }
     if (Voice.bInterior)
