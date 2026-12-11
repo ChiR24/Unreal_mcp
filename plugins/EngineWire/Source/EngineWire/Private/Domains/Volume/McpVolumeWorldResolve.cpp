@@ -37,7 +37,7 @@ bool ResolveEditorWorld(UEngineWireSubsystem* Subsystem, const FString& RequestI
     {
         return true;
     }
-    Subsystem->SendAutomationResponse(Socket, RequestId, false, TEXT("Editor world not available"), nullptr);
+    Subsystem->SendAutomationResponse(Socket, RequestId, false, TEXT("Editor world not available"), nullptr, TEXT("NO_WORLD"));
     return false;
 }
 }

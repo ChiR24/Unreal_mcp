@@ -239,9 +239,11 @@ unsaved levels) still see the open level whoever's it is
 (`GetEditorWorldUnheld`, for no reply). The editor's own windows show every prefix's
 content (the Content Browser, the Outliner, the level's tab), so such a caller
 is given none: `read_editor_ui` and `full_editor_window` screenshots are
-refused. A request that was not given one of these says so: a failure becomes
-`PATH_NOT_PERMITTED` with the reason added, a success says it in its
-`warnings`.
+refused. A request that was not given one of these says so, its latent reply
+too: the reason is added to a failure's message, and a failure the handler
+answered as having no world, viewport or Play session (`NO_WORLD`,
+`PIE_NOT_RUNNING` and the like) becomes `PATH_NOT_PERMITTED`, while any other
+failure keeps its own code; a success says it in its `warnings`.
 
 The editor's log is held the same way (`McpLogReaders`). Each line keeps whose
 request logged it, and a line no request logged belongs to no caller. A
