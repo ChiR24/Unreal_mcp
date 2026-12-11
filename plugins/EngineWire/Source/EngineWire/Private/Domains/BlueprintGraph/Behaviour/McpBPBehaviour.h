@@ -27,8 +27,9 @@ class USCS_Node;
 // folder; read it before writing a recipe.
 namespace McpBlueprintBehaviour
 {
-/** Steps one Author call may run (a compiler writing a whole model, such as the stealth guard with its senses,
- *  runs about 1,500). The public build_graph keeps its own 200. */
+/** Steps one Author call may run: room for the largest compiled models (the stealth guard with its senses, about
+ *  1,500; the fire director, about 1,100 whatever its fuels), so a model's size is set by its design. The public
+ *  build_graph keeps its own 200. */
 constexpr int32 MaxAuthorSteps = 4000;
 /** Comment on shared nodes no behaviour owns: event hubs, events a hook created,
  *  shared custom events. A replace never removes them. */
