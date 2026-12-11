@@ -20,11 +20,6 @@ namespace McpCoverage
 {
 namespace CoverageWrite
 {
-int64 DisplayFrame(const FFrameRate& Ticks, const FFrameRate& Display, FFrameNumber At)
-{
-    return FFrameRate::TransformTime(FFrameTime(At), Ticks, Display).RoundToFrame().Value;
-}
-
 // A camera as written: where it stands and the frame its lens gives.
 FSetup AsWritten(const FSetup& Planned, AActor& Camera)
 {
@@ -198,7 +193,7 @@ bool Prove(const FScene& Scene, const TArray<FBeat>& Beats, const TArray<FSetup>
         Crossings += J.bCrossed ? 1 : 0;
         Flips += J.bDirectionFlipped ? 1 : 0;
         const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
-        Row->SetNumberField(TEXT("frame"), DisplayFrame(Scene.Ticks, Display, Runs[I + 1].Start));
+        Row->SetNumberField(TEXT("frame"), McpAutoEdit::ShownFrom(Runs[I + 1].Start, Scene.Ticks, Display)); // the new shot's first frame
         Row->SetNumberField(TEXT("angleDegrees"), FMath::RoundToDouble(J.AngleDegrees * 10.0) / 10.0);
         Row->SetNumberField(TEXT("sizeRatio"), FMath::RoundToDouble(J.SizeRatio * 1000.0) / 1000.0);
         Row->SetBoolField(TEXT("jump"), J.bJump);

@@ -8,6 +8,7 @@
 
 #include "Domains/Inspect/Look/McpLook.h"
 #include "Domains/Inspect/Look/McpLookCamera.h"
+#include "Domains/Sequence/Planner/McpAutoEditPose.h"
 #include "Foundation/Image/McpFlip.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
@@ -34,7 +35,7 @@ TArray<FCutRange> CutsOf(ULevelSequence& Sequence, UWorld& World, TArray<AActor*
     const FFrameRate Ticks = Scene->GetTickResolution();
     const FFrameRate Display = Scene->GetDisplayRate();
     const TRange<FFrameNumber> Playback = Scene->GetPlaybackRange();
-    const auto ToDisplay = [&](FFrameNumber At) { return FFrameRate::TransformTime(FFrameTime(At), Ticks, Display).RoundToFrame().Value; };
+    const auto ToDisplay = [&](FFrameNumber At) { return McpAutoEdit::ShownFrom(At, Ticks, Display); }; // a cut plays from its first whole frame to the next's
     for (const UMovieSceneSection* Section : Track->GetAllSections())
     {
         const UMovieSceneCameraCutSection* Cut = Cast<UMovieSceneCameraCutSection>(Section);

@@ -89,7 +89,7 @@ TSharedPtr<FJsonObject> DescribePlan(const FScene& Scene, const TArray<FBeat>& B
                                      const FCoverPlan& Plan, const TMap<int32, AActor*>& Cameras, const FFrameRate& Display)
 {
     const TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
-    const auto Frame = [&](FFrameNumber At) { return FFrameRate::TransformTime(FFrameTime(At), Scene.Ticks, Display).RoundToFrame().Value; };
+    const auto Frame = [&](FFrameNumber At) { return McpAutoEdit::ShownFrom(At, Scene.Ticks, Display); }; // a shot's first frame, and the next's
     TArray<TSharedPtr<FJsonValue>> Shots;
     for (const FRun& Run : Runs)
     {
