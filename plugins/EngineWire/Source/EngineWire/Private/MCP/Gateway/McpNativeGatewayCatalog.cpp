@@ -2,6 +2,7 @@
 // and the views out of the search and describe files, so each stays under the plugin's 250 pure-line ceiling.
 #include "MCP/Gateway/McpNativeGatewayCatalog.h"
 #include "Core/Compatibility/McpCompiledFeatures.h"
+#include "Domains/Play/McpPlaySession.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/Reflect/McpEngineRoles.h"
 #include "Editor.h"
@@ -117,7 +118,7 @@ bool McpCheckBuildGate(const FMcpCapabilityRecord& Record, FString& OutCode, FSt
 	return true;
 }
 
-bool McpCheckEditorStateGate(const FMcpCapabilityRecord& Record, FString& OutCode, FString& OutMessage)
+bool McpCheckEditorStateGate(const FMcpCapabilityRecord& Record, FString& OutCode, FString& OutMessage, const FString& Caller)
 {
 	// While Live Coding compiles, the engine marks no package dirty (MarkPackageDirty skips while a reload is active):
 	// moves, spawns and mesh swaps made then read "nothing unsaved", save_all wrote nothing, and a level load dropped them.
@@ -147,8 +148,8 @@ bool McpCheckEditorStateGate(const FMcpCapabilityRecord& Record, FString& OutCod
 		OutCode = TEXT("EDITOR_STATE_MISMATCH");
 		OutMessage = FString::Printf(
 			TEXT("'%s' changes the editor and runs only outside Play In Editor (editor states: %s); call again once Play "
-				"has ended (a Play the user started is theirs to stop)."),
-			*Record.Id, *FString::Join(Names, TEXT(", ")));
+				"has ended. %s"),
+			*Record.Id, *FString::Join(Names, TEXT(", ")), *McpPlaySession::WhosePlay(Caller));
 		return false;
 	}
 	if (bAllowsEdit || bPlaying)

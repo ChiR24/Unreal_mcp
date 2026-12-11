@@ -241,6 +241,26 @@ inline bool McpRefuseEngineMaterialEdit(UEngineWireSubsystem* Bridge, const FStr
   return true;
 }
 
+// A node or pin name from the payload, by the field it came in.
+struct FMcpMaterialNameField { const TCHAR* Field; const FString& Value; };
+
+// Refuses the request when one of Names holds a NUL (INVALID_ARGUMENT, naming the field). The graph lookups read a name
+// only up to a NUL (IsNumeric and Atoi, FName, a compare with a literal), so the part before it matched: a source pin of
+// "1" and a NUL wired output 1, an input of "Metallic" and a NUL wired Metallic, a node of "Main" and a NUL meant the
+// material output. No node or pin name holds a NUL. True after replying.
+inline bool McpRefuseNameHoldingNul(UEngineWireSubsystem* Bridge, const FString& RequestId,
+                                    const TSharedPtr<FMcpBridgeWebSocket>& Socket, std::initializer_list<FMcpMaterialNameField> Names)
+{
+  for (const FMcpMaterialNameField& Name : Names) {
+    if (Name.Value.Len() != FCString::Strlen(*Name.Value)) {
+      Bridge->SendAutomationError(Socket, RequestId,
+          FString::Printf(TEXT("%s holds a NUL character: no node or pin name has one."), Name.Field), TEXT("INVALID_ARGUMENT"));
+      return true;
+    }
+  }
+  return false;
+}
+
 // The payload's material or material function (assetPath, else materialPath) loaded after the path check.
 // Declares Material*, Function*, HostOuter (whichever is non-null), and X/Y.
 // Exactly one of {Material, Function} will be non-null on success.

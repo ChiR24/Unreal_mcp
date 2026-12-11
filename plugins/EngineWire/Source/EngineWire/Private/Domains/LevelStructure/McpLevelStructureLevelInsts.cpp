@@ -33,19 +33,21 @@ namespace McpLevelStructure
 {
 namespace
 {
-// The package of levelAssetPath when it names an existing level other than the open one; replies and returns
-// false otherwise. OutWorld is the soft reference the engine APIs take.
+// The package of levelAssetPath when it names a saved level (a .umap package) other than the open one; replies and
+// returns false otherwise. OutWorld is the soft reference the engine APIs take.
 bool ResolveInstancedLevel(UEngineWireSubsystem* Subsystem, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket,
                            const TSharedPtr<FJsonObject>& Payload, UWorld* EditorWorld, FString& OutPackage, TSoftObjectPtr<UWorld>& OutWorld)
 {
     const FString Requested = GetJsonStringField(Payload, TEXT("levelAssetPath"));
     const FString Sanitized = Requested.IsEmpty() ? FString() : SanitizeProjectRelativePath(Requested);
     OutPackage = Sanitized.IsEmpty() ? FString() : FPackageName::ObjectPathToPackageName(Sanitized);
-    if (OutPackage.IsEmpty() || !FPackageName::DoesPackageExist(OutPackage))
+    // A package that holds another kind of asset (a static mesh, say) exists too, and its world reference loads nothing.
+    FString Filename;
+    if (OutPackage.IsEmpty() || !FPackageName::DoesPackageExist(OutPackage, &Filename) || !Filename.EndsWith(FPackageName::GetMapPackageExtension()))
     {
         Subsystem->SendAutomationError(Socket, RequestId, FString::Printf(
-            TEXT("No level asset at '%s'. Pass the /Game path of a saved level (manage_level_structure get_level_structure_info lists them)."),
-            *Requested), TEXT("LEVEL_NOT_FOUND"));
+            TEXT("No level asset at '%s'%s. Pass the /Game path of a saved level (manage_level_structure get_level_structure_info lists them)."),
+            *Requested, Filename.IsEmpty() ? TEXT("") : TEXT(" (the package there holds no level)")), TEXT("LEVEL_NOT_FOUND"));
         return false;
     }
     if (EditorWorld && EditorWorld->GetOutermost()->GetName().Equals(OutPackage, ESearchCase::IgnoreCase))
@@ -268,7 +270,7 @@ bool HandleCreatePackedLevelActor(UEngineWireSubsystem* Subsystem, const FString
     {
         const bool bRemoved = !bExisted && McpSafeOperations::McpDeleteAssetAndFile(BPObjectPath);
         Subsystem->SendAutomationError(Socket, RequestId, FString::Printf(
-            TEXT("%s had nothing to pack (no static meshes reached the Blueprint)%s."), *Package,
+            TEXT("%s %s%s."), *Package, bPacked ? TEXT("had nothing to pack (no static meshes reached the Blueprint)") : TEXT("could not be packed by the engine's packer"),
             bExisted ? TEXT("; the existing Blueprint now holds no instances") : (bRemoved ? TEXT("; the new Blueprint was removed") : TEXT("; the new Blueprint could not be removed"))),
             bPacked ? TEXT("NOTHING_TO_PACK") : TEXT("PACK_FAILED"));
         return true;

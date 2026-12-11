@@ -22,7 +22,6 @@ namespace
 {
 constexpr int32 MaxJournalEntries = 4096;
 constexpr int32 MaxJournalProperties = 8;
-constexpr int32 MaxJournalActions = 4;
 
 FDelegateHandle GModifiedHandle;
 FDelegateHandle GPropertyHandle;
@@ -68,6 +67,7 @@ int32 ActorEntry(AActor* Actor)
     Entry.bActor = true;
     Entry.Actor = Actor;
     Entry.Path = Actor->GetPathName();
+    Entry.Package = Actor->GetPackage()->GetFName();
     // Modify comes before the edit, so this is where it stood; read against where it is when listed.
     Entry.Start = Actor->GetActorTransform();
     Entry.bStart = true;
@@ -236,9 +236,10 @@ FJournalEntry& Touch(int32 Index, uint8 Event)
     {
         Entry.LastUserSeq = State.Seq;
     }
-    if (By == JournalByMcp && Entry.Actions.Num() < MaxJournalActions)
+    // Saving or opening a package changes nothing in it: the client that saved another's edit did not make it.
+    if (By == JournalByMcp && !(Event & (JournalSaved | JournalOpened)))
     {
-        Entry.Actions.AddUnique(State.Action);
+        NoteCaller(Entry, State.Action);
     }
     return Entry;
 }

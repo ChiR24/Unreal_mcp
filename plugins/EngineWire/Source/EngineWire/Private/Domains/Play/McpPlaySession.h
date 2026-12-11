@@ -42,7 +42,12 @@ void NoteMinimizedEditor(const TSharedPtr<FJsonObject>& Answer);
 ENGINEWIRE_API int32 RemotePlayers(const UWorld& Server);
 // The running session's worlds that are network clients, and whether every one has begun play with a player.
 ENGINEWIRE_API TArray<UWorld*> ClientWorlds();
-ENGINEWIRE_API void NoteStarted(UWorld* PlayWorld);
+// Notes PlayWorld's session as started here, by the call RequestId (its task id when it was answered with a task) for What
+// ("control_editor play"), so a call refused while it runs is told whose it is (WhosePlay).
+ENGINEWIRE_API void NoteStarted(UWorld* PlayWorld, const FString& RequestId = FString(), const TCHAR* What = nullptr);
+// For a call refused while Play runs: whose the running Play is and how it ends, a sentence. Caller is
+// the refused call's owner (McpCapabilityPrincipal::CallOwner), so an app's own Play reads as its own. Any thread.
+FString WhosePlay(const FString& Caller);
 /** Notes, from now on, when each Play session begins (FEditorDelegates::PreBeginPIE); UnwatchSessions stops. */
 void WatchSessions();
 void UnwatchSessions();

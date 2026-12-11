@@ -1,4 +1,5 @@
 #include "Domains/Level/McpLevelActions.h"
+#include "Core/Journal/McpChangeJournal.h"
 #include "Domains/Level/Lifecycle/McpLevelPathSafety.h"
 #include "Domains/Level/World/McpLevelWorldAccess.h"
 
@@ -17,11 +18,11 @@ namespace McpLevelHandlers {
 namespace {
 // What a removal would drop unsaved: the level's own package and, for a level that saves its actors one file each,
 // theirs (an actor's package is the level's when it has none of its own).
-TArray<FString> UnsavedPackagesOf(ULevel* Level) {
-  TArray<FString> Out;
-  auto Note = [&Out](const UPackage* Package) {
+TArray<UPackage*> UnsavedPackagesOf(ULevel* Level) {
+  TArray<UPackage*> Out;
+  auto Note = [&Out](UPackage* Package) {
     if (Package && Package->IsDirty()) {
-      Out.AddUnique(Package->GetName());
+      Out.AddUnique(Package);
     }
   };
   Note(Level->GetOutermost());
@@ -102,11 +103,16 @@ bool HandleRemoveSublevelAction(UEngineWireSubsystem& Subsystem, const FString& 
           Result, TEXT("LEVEL_LOCKED"));
       return true;
     }
-    Unsaved = UnsavedPackagesOf(Level);
+    const TArray<UPackage*> Dirty = UnsavedPackagesOf(Level);
+    for (const UPackage* Package : Dirty) {
+      Unsaved.Add(Package->GetName());
+    }
     bool bDiscardUnsaved = false;
     Payload->TryGetBoolField(TEXT("discardUnsaved"), bDiscardUnsaved);
     if (Unsaved.Num() > 0 && !bDiscardUnsaved) {
       Result->SetArrayField(TEXT("unsavedPackages"), McpHandlerUtils::ToJsonStringArray(Unsaved));
+      // Whose change each one holds, as a level load's refusal says: an app could not tell its own work from another's.
+      Result->SetArrayField(TEXT("unsavedBy"), McpChangeJournal::UnsavedBy(Dirty, 100));
       Subsystem.SendAutomationResponse(RequestingSocket, RequestId, false,
           FString::Printf(TEXT("%s has unsaved changes (%s) a removal would lose; save them (control_editor save_all) or pass "
                                "discardUnsaved true. Nothing was removed."), *Path, *FString::Join(Unsaved, TEXT(", "))),

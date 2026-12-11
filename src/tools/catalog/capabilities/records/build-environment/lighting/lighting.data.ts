@@ -73,7 +73,7 @@ export const LIGHTING_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildRecord({
     id: 'build_environment.create_lighting_enabled_level', action: 'create_lighting_enabled_level', family: F,
-    summary: 'Create a new level at path (levelName is appended when path is a folder) lit by a sun (a directional light driving the sky), a SkyAtmosphere and a sky light capturing that sky in real time, save it and open it in place of the open level; actors lists what it holds. Refused during Play (PIE_ACTIVE) and while open levels have unsaved changes (DIRTY_PACKAGES, listed in unsavedPackages, an untitled one too) unless discardUnsaved drops them; a level already at the path is neither replaced nor opened (alreadyExisted).',
+    summary: 'Create a new level at path (levelName is appended when path is a folder) lit by a sun (a directional light driving the sky), a SkyAtmosphere and a sky light capturing that sky in real time, save it and open it in place of the open level; actors lists what it holds. Refused during Play (PIE_ACTIVE) and while open levels have unsaved changes (DIRTY_PACKAGES, listed in unsavedPackages, an untitled one too, with who changed each in unsavedBy) unless discardUnsaved drops them; a level already at the path is neither replaced nor opened (alreadyExisted).',
     whenToUse: ['A new level with lighting setup is needed.'],
     whenNotToUse: ['An existing level should be modified.'],
     inputProps: { name: P.name, path: P.path, levelName: str('Level name; appended when path is a folder.'), discardUnsaved: { type: 'boolean', description: 'Open the new level even though open levels have unsaved changes, dropping them (default false: refused with DIRTY_PACKAGES).' } },

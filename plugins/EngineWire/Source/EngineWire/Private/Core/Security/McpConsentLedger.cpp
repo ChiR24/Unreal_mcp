@@ -19,6 +19,14 @@ void McpRememberNonce(TMap<FString, FString>& Map, TArray<FString>& Order, const
 	Order.Add(Nonce);
 	Map.Add(Nonce, Capability);
 }
+
+// This editor run's mark, the start of every nonce it mints: a nonce with another run's mark was minted before the
+// editor last started, which a refusal can then say instead of "made up or too old".
+const FString& McpConsentRunMark()
+{
+	static const FString Mark = FGuid::NewGuid().ToString(EGuidFormats::Digits).Left(8).ToLower();
+	return Mark;
+}
 } // namespace
 
 FMcpConsentLedger& FMcpConsentLedger::Get()
@@ -29,10 +37,33 @@ FMcpConsentLedger& FMcpConsentLedger::Get()
 
 FString FMcpConsentLedger::Mint(const FString& CapabilityId)
 {
-	const FString Nonce = FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphens);
+	const FString Nonce = McpConsentRunMark() + TEXT("-") + FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphens);
 	FScopeLock Lock(&Mutex);
 	McpRememberNonce(Issued, IssueOrder, Nonce, CapabilityId, MaxEntries);
 	return Nonce;
+}
+
+FString FMcpConsentLedger::WhyNotIssued(const FString& Nonce, const FString& CapabilityId)
+{
+	if (Nonce.IsEmpty())
+	{
+		return TEXT("The grant carries no nonce.");
+	}
+	FScopeLock Lock(&Mutex);
+	const FString* IssuedFor = Issued.Find(Nonce);
+	if (IssuedFor && !IssuedFor->Equals(CapabilityId, ESearchCase::CaseSensitive))
+	{
+		return FString::Printf(TEXT("Its nonce was minted for '%s', not for '%s'."), **IssuedFor, *CapabilityId);
+	}
+	FString Mark, Rest;
+	const bool bMarked = Nonce.Split(TEXT("-"), &Mark, &Rest) && Mark.Len() == 8 && Rest.Len() == 36;
+	if (bMarked && Mark.Equals(McpConsentRunMark(), ESearchCase::IgnoreCase))
+	{
+		return FString::Printf(TEXT("Its nonce was minted by this editor run and is no longer held: the ledger keeps the newest %d."), MaxEntries);
+	}
+	return bMarked
+		? FString(TEXT("Its nonce was minted before the editor last started: grants live in the editor's memory, so a restart ends every one."))
+		: FString(TEXT("This editor never minted its nonce."));
 }
 
 EMcpConsentNonce FMcpConsentLedger::Consume(const FString& Nonce, const FString& CapabilityId, bool bRequireIssued)

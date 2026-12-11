@@ -3,9 +3,11 @@
 
 #include "CoreMinimal.h"
 #include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
 
 class FMcpBridgeWebSocket;
 class UEngineWireSubsystem;
+class UPackage;
 
 // What changed in the editor since a cursor: level actors added, deleted or modified (with the properties edited) and
 // assets created, removed, renamed, modified or saved, each marked by who changed it. An agent listed the level again
@@ -46,6 +48,14 @@ void AddChangedPackages(const FString& RequestId, const TSharedPtr<FJsonObject>&
 /** inspect changes_since: what changed after the cursor in since (or the latest changes kept), and the next cursor. */
 bool HandleChangesSince(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
                         TSharedPtr<FMcpBridgeWebSocket> Socket);
+
+/**
+ * Who made the unsaved changes of each of the first Max packages (game thread): one row per package, in order, with
+ * whether it is the open level or an actor package of it, the clients whose calls changed it since it was last saved,
+ * byYou for the asking client, byUser for an edit in the editor, and the latest call; journalled false when no change
+ * since its last save was kept (the engine's own doing, or one made before the editor started).
+ */
+TArray<TSharedPtr<FJsonValue>> UnsavedBy(const TArray<UPackage*>& Packages, int32 Max);
 
 /** The latest change's number, on any thread: it moves whenever a change is kept (0 before the first). */
 uint64 LatestSeq();

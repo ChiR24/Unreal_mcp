@@ -53,3 +53,27 @@ export const P = {
   enableWorldBoundsChecks: bool('Whether actors leaving the world bounds are culled.'),
   appliedSettings: arrStr('Names of the world settings actually written by this call.'),
 } as const;
+
+// McpChangeJournal::UnsavedBy: whose change each unsaved package holds. Two apps sharing one editor saw a level listed as
+// unsaved and could not tell whether it held their own change, another app's, or the user's.
+export const UNSAVED_BY = {
+  type: 'array',
+  items: {
+    type: 'object',
+    properties: {
+      package: str('The package, as unsavedPackages names it.'),
+      kind: { type: 'string', enum: ['level', 'actor', 'asset'], description: 'level, actor (a package a World Partition level keeps one actor or object in) or asset.' },
+      inOpenLevel: bool('level and actor only: whether it is the open level, one of its loaded sublevels, or a package of one of them.'),
+      level: str('actor only, when its level is open: the level it belongs to.'),
+      journalled: bool('False when no change made since it was last saved or opened was kept: the engine\'s own doing (a compile that reinstanced placed actors, derived data) or a change from before the editor started.'),
+      clients: arrStr('The clients whose calls through this server changed it since it was last saved or opened, by identity: legacy or legacy-store for the project\'s own token (set in the settings, or the file the editor writes), loopback for a local caller that sent none, scoped:<profile> for a scoped token, or a remote app\'s sign-in.'),
+      byYou: bool('Whether the client asking is one of them.'),
+      byUser: bool('Whether someone changed it in the editor itself since then.'),
+      lastClient: str('The client whose call changed it last.'),
+      lastAction: str('That call.'),
+    },
+    required: ['package', 'kind', 'journalled', 'clients', 'byUser'],
+    additionalProperties: false,
+  },
+  description: 'One row per package of unsavedPackages, in the same order: whose unsaved change it holds. A package another client or the user changed (byYou false) is theirs to save or drop: saveDirtyPackages and discardUnsaved act on it too.',
+} as const;

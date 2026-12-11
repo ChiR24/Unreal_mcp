@@ -72,16 +72,19 @@ inline constexpr int32 McpReplyCharBudget = 100000;
 inline constexpr int32 McpReplyPageChars = 5000;
 
 /** One page of such a result: the result with its array cut to what fits, and the page block (field, offset,
- *  returned, total; cursor and nextCall while items remain). */
+ *  returned, total; lists when several arrays page; cursor and nextCall while items remain). */
 struct FMcpResultPage
 {
 	TSharedPtr<FJsonObject> Result;
 	TSharedPtr<FJsonObject> Page;
 };
 
-/** The first page of an oversized result; false when it cannot be paged (no top-level array of two or more items,
+/** The first page of an oversized result: its largest top-level array of two or more items, or with bAcrossArrays,
+ *  when the rest is too large for that, every top-level array in turn. An array OutputSchema holds to a length
+ *  (minItems, a tuple) is never sliced: it goes whole on every page. False when it cannot be paged (no such array,
  *  the rest alone too large, or one item too large for a reply of its own). */
-bool McpFirstResultPage(const TSharedPtr<FJsonObject>& Result, int64 Budget, const FMcpPageOwner& Owner, FMcpResultPage& Out);
+bool McpFirstResultPage(const TSharedPtr<FJsonObject>& Result, int64 Budget, const FMcpPageOwner& Owner, FMcpResultPage& Out,
+                        bool bAcrossArrays = false, const TSharedPtr<FJsonObject>& OutputSchema = nullptr);
 
 /** The next page for a cursor, or why there is none: PAGE_CURSOR_EXPIRED (expired, read to the end or never issued)
  *  or PAGE_CURSOR_MISMATCH (another principal, capability or params). */
@@ -105,6 +108,9 @@ struct FMcpReceiptContext
 	 *  burn ledger does -- must key on THIS one or it will never find its entry.
 	 */
 	FString QueueRequestId;
+	/** Whose call this is (McpCapabilityPrincipal::CallOwner of the session's principal): a refusal tells the caller's
+	 *  own work (a Play its own call started) from another app's, and the ledger records it. */
+	FString Caller;
 	FString IdempotencyId;
 	FString IdempotencySlot;
 	double StartTimeSeconds = 0.0;

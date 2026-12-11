@@ -1,5 +1,7 @@
 #include "Domains/Level/Lifecycle/McpLevelDirtyPackageLoad.h"
 
+#include "Core/Journal/McpChangeJournal.h"
+
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "Engine/Level.h"
@@ -20,6 +22,8 @@ TArray<UPackage*> AddBlockingDirtyPackages(const TSharedPtr<FJsonObject>& Result
   }
   Result->SetArrayField(TEXT("unsavedPackages"), Names);
   Result->SetNumberField(TEXT("unsavedPackageCount"), Packages.Num());
+  // Whose change each one holds: two apps sharing the editor could not tell their own unsaved work from the other's.
+  Result->SetArrayField(TEXT("unsavedBy"), McpChangeJournal::UnsavedBy(Packages, 100));
   return Packages;
 }
 
