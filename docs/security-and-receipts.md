@@ -260,6 +260,24 @@ refused to it with `PATH_NOT_PERMITTED`: the log of an earlier run,
 UnrealBuildTool's and Live Coding's logs, crash reports, Unreal Insights traces,
 and listing or deleting the MCP's output files.
 
+The editor keeps one undo history for every caller, so its steps are held by
+whose they are (`McpUndoLedger` keeps the caller of the request that left each
+step). A path-restricted caller undoes and redoes only a step its own calls made
+that changes nothing outside its prefixes; another caller's step, or the user's,
+is refused with `PATH_NOT_PERMITTED` and nothing of it is named, neither its
+title nor what it changed, and with nothing to undo it is not told what cleared
+the history (the engine names the level another caller loaded). Each caller has a restore point of its own, which no
+other caller reads, ends or is kept by from opening its own. A path-restricted
+caller's restore point lists only its own steps (`stepsByOthers` says another's
+lies since) and its own content, and its rollback undoes only its own steps.
+Whether a caller is held is judged on each call, not when its point opened, so
+a settings change that holds it applies to the point it has open. A step's
+caller stays known for as long as the undo buffer holds the step. A point begun
+on an empty history still finds a reset that took its steps
+(`UNDO_HISTORY_CLEARED`). Scripts (`run_script`) run one at a time across
+callers, so one script's steps never stand in the way of another's rollback,
+and a failed script is offered for deletion only the assets its own run made.
+
 A file a caller places on disk (a report, a screenshot, a thumbnail, a snapshot,
 a heightmap, an exported object, capture passes) is resolved by
 `McpResolveProjectFilePath`: inside the project, no device name, no link on the
