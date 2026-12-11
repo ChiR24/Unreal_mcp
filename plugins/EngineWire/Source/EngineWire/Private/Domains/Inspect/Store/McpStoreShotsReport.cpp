@@ -120,11 +120,22 @@ void Unstage(const FString& Staging, const TArray<FString>& Staged)
             IFileManager::Get().Delete(*File, false, true, true);
         }
     }
-    IFileManager::Get().DeleteDirectory(*Staging, false, false); // only when nothing else is left in it
+    FString Why;
+    if (McpValidateProjectSnapshotFilePath(Staging, Why))
+    {
+        IFileManager::Get().DeleteDirectory(*Staging, false, false); // only when nothing else is left in it
+    }
 }
 
 bool PutInPlace(const FString& Folder, const FString& Name, const TArray<FString>& Earlier, const TArray<FString>& Staged, FString& OutError)
 {
+    // Checked again just before anything moves: a link put on the way since the folder was resolved would carry the
+    // moves and deletes below out of the project.
+    if (!McpValidateProjectSnapshotFilePath(Folder, OutError))
+    {
+        Unstage(StagingFolder(Folder, Name), Staged); // each file and the folder checked again before it goes
+        return false;
+    }
     IFileManager& Disk = IFileManager::Get();
     TArray<FString> Old = Earlier, Kept, Placed, NotBack;
     if (Disk.FileExists(*(Folder / (Name + TEXT(".json")))))

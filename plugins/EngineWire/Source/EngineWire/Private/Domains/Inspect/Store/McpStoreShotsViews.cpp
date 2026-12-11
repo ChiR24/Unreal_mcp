@@ -275,13 +275,14 @@ TArray<FString> ImagesIn(const FString& Folder)
     return Out;
 }
 
-// A project folder a payload names (outputDir/folder), else Default under Saved; false with OutError when unsafe.
+// A project folder a payload names (outputDir/folder), else Default under Saved; false with OutError when unsafe. The
+// default is held to the same rule as a named folder: no link on the way out of the project.
 bool ResolveFolder(const FString& Asked, const FString& Default, FString& OutFolder, FString& OutError)
 {
     if (Asked.IsEmpty())
     {
         OutFolder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / Default);
-        return true;
+        return McpValidateProjectSnapshotFilePath(OutFolder, OutError);
     }
     FString Safe;
     return McpResolveProjectFilePath(Asked, OutFolder, Safe, OutError);
