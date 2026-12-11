@@ -203,4 +203,23 @@ bool ReadScore(const TSharedPtr<FJsonObject>& Payload, bool bStates, McpMusicSco
     }
     return true;
 }
+
+bool ReadState(const TSharedPtr<FJsonObject>& Payload, const McpMusicCheck::FWritten& Written, int32& OutState, FString& OutError)
+{
+    double Number = 0.0;
+    const int32 Count = McpMusicCheck::StateCount(Written);
+    if (!Payload->TryGetNumberField(TEXT("state"), Number))
+    {
+        OutError = TEXT("state (the index of one of the score's states) is required.");
+        return false;
+    }
+    if (Count == 0 || Number < 0.0 || Number >= Count || Number != FMath::FloorToDouble(Number))
+    {
+        OutError = Count == 0 ? FString(TEXT("The score has no gain table that State selects: it has no state to change to."))
+                              : FString::Printf(TEXT("state %g is not one of the score's %d states: give its index, a whole number from 0 to %d."), Number, Count, Count - 1);
+        return false;
+    }
+    OutState = int32(Number);
+    return true;
+}
 } // namespace McpMusicSteps

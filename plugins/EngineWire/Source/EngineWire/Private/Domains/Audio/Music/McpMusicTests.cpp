@@ -137,6 +137,23 @@ bool FMcpMusicModelCheckTest::RunTest(const FString& Parameters)
     const McpMusicCheck::FRule* Reach = Rule(ShortChecked, TEXT("reach"));
     TestTrue(TEXT("and Combat is unreachable"), Reach && !Reach->bPass && Reach->Detail.Contains(TEXT("Combat")));
 
+    // set_music_state and play_adaptive_music hold a state to the rows every gain table State selects holds.
+    TestEqual(TEXT("three states read back as three"), McpMusicCheck::StateCount(Good), 3);
+    TestEqual(TEXT("a stem with two rows leaves two"), McpMusicCheck::StateCount(Short), 2);
+    auto Accepts = [](const McpMusicCheck::FWritten& Written, double State)
+    {
+        const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+        Payload->SetNumberField(TEXT("state"), State);
+        int32 Read = INDEX_NONE;
+        FString Error;
+        return McpMusicSteps::ReadState(Payload, Written, Read, Error) && Read == int32(State);
+    };
+    TestTrue(TEXT("Combat (2) is a state"), Accepts(Good, 2.0));
+    TestFalse(TEXT("3 is past the score's states"), Accepts(Good, 3.0));
+    TestFalse(TEXT("-1 is no state"), Accepts(Good, -1.0));
+    TestFalse(TEXT("1.5 is no index"), Accepts(Good, 1.5));
+    TestFalse(TEXT("Combat is past a short table's rows"), Accepts(Short, 2.0));
+
     McpMusicCheck::FWritten Unclocked = Good;
     Unclocked.Stems[1].bLatchOnClock = false;
     const McpMusicCheck::FRule* Never = Rule(McpMusicCheck::ModelCheck(Unclocked, Score, 480), TEXT("response"));

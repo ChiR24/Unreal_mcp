@@ -31,6 +31,10 @@ bool ReadQuantum(const TSharedPtr<FJsonObject>& Payload, McpMusicScore::FScore& 
 // stems (Sound Wave paths, the order of each state's gains), states [{name, gains}], initialState (name or index).
 bool ReadScore(const TSharedPtr<FJsonObject>& Payload, bool bStates, McpMusicScore::FScore& Score, double& OutBpm, FString& OutError, FString& OutCode);
 
+/** The request's state held to the states Written (a score read back) holds (McpMusicCheck::StateCount): a whole number
+ *  from 0 below their count, else false with OutError (INVALID_ARGUMENT), before anything is set. */
+bool ReadState(const TSharedPtr<FJsonObject>& Payload, const McpMusicCheck::FWritten& Written, int32& OutState, FString& OutError);
+
 TArray<TSharedPtr<FJsonValue>> RulesJson(const TArray<McpMusicCheck::FRule>& Rules);
 
 /** Value rounded to a multiple of Step, for replies. */

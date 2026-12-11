@@ -82,6 +82,10 @@ FLoopFrames EngineLoop(const FWrittenStem& Stem, int32 WaveFrames, double Sample
 /** The clock's period in frames as the Trigger Repeat node counts it. */
 double EnginePeriodFrames(double PeriodS, double SampleRate);
 
+/** The states a read-back graph holds: the rows every gain table that State indexes has. A State past them changes no
+ *  mix (that Array Get keeps its last value); 0 when no gain table reads State. */
+int32 StateCount(const FWritten& Written);
+
 /** The model check of a read-back graph against the score (Score's stems in the graph's order). */
 FChecked ModelCheck(const FWritten& Written, const McpMusicScore::FScore& Score, int32 BlockFrames);
 

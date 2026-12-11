@@ -119,6 +119,7 @@ const testCases = [
   { scenario: 'READ: the audit fails for beat quanta', toolName: 'manage_audio', arguments: { action: 'audit_adaptive_music', ...SCORE, quantum: 'beat' }, expected: 'success', timeoutMs: 180000, assertions: [
     { path: 'structuredContent.result.audit.verdict', equals: 'fail', label: 'its clock ticks on bars' },
   ] },
+  { scenario: 'ERROR: a starting state the score has not', toolName: 'manage_audio', arguments: { action: 'play_adaptive_music', assetPath: SOUND, actorName: ACTOR, clockName: CLOCK, state: 3 }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'WRITE: play it on a Quartz clock', toolName: 'manage_audio', arguments: { action: 'play_adaptive_music', assetPath: SOUND, actorName: ACTOR, clockName: CLOCK }, expected: 'success', assertions: [
     { path: 'structuredContent.result.bpm', gte: 111.99, label: 'the clock at the score\'s tempo' },
     { path: 'structuredContent.result.bpm', lte: 112.01, label: 'to a hundredth' },
@@ -128,6 +129,8 @@ const testCases = [
   { scenario: 'ERROR: a state with too few gains', toolName: 'manage_audio', arguments: { action: 'compile_adaptive_music', stems: STEMS, states: [{ name: 'Short', gains: [1, 1] }] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: no such MetaSound to audit', toolName: 'manage_audio', arguments: { action: 'audit_adaptive_music', ...SCORE, assetPath: `${FOLDER}/MS_Missing` }, expected: 'error|ASSET_NOT_FOUND' },
   { scenario: 'ERROR: no music actor to change', toolName: 'manage_audio', arguments: { action: 'set_music_state', state: 1, actorName: `${ACTOR}_None` }, expected: 'error|ACTOR_NOT_FOUND' },
+  { scenario: 'ERROR: a state past the score\'s three', toolName: 'manage_audio', arguments: { action: 'set_music_state', state: 3, actorName: ACTOR, clockName: CLOCK }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: a state between two', toolName: 'manage_audio', arguments: { action: 'set_music_state', state: 1.5, actorName: ACTOR, clockName: CLOCK }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'WRITE: to combat', toolName: 'manage_audio', arguments: { action: 'set_music_state', state: 2, actorName: ACTOR, clockName: CLOCK }, expected: 'success', assertions: [
     { path: 'structuredContent.result.state', equals: 2, label: 'combat requested' },
     { path: 'structuredContent.result.clockRunning', equals: true, label: 'the clock runs' },

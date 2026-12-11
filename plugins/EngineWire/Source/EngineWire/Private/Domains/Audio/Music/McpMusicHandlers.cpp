@@ -41,19 +41,28 @@ bool HandleMusicActions(UEngineWireSubsystem* Self, const FString& RequestId, co
 #if MCP_HAS_MUSIC_GRAPH
         FString ActorName = TEXT("MCP_AdaptiveMusic");
         Payload->TryGetStringField(TEXT("actorName"), ActorName);
-        double Number = 0.0;
+        McpMusicCheck::FWritten Written;
+        int32 State = 0;
         if (bState)
         {
             UAudioComponent* Music = FindMusic(World, ActorName);
-            if (!Music || !Payload->TryGetNumberField(TEXT("state"), Number))
+            if (!Music)
             {
-                Self->SendAutomationError(Socket, RequestId, Music ? TEXT("state (the state's index) is required.") : *FString::Printf(TEXT("No adaptive music actor '%s' (play_adaptive_music starts one)."), *ActorName),
-                                          Music ? TEXT("INVALID_ARGUMENT") : TEXT("ACTOR_NOT_FOUND"));
+                Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("No adaptive music actor '%s' (play_adaptive_music starts one)."), *ActorName), TEXT("ACTOR_NOT_FOUND"));
                 return true;
             }
-            Music->SetIntParameter(StateParameter, int32(Number));
+            // Held to the states the playing score holds: past them its gain tables keep their last rows, and the mix
+            // would not change.
+            UMetaSoundSource* Playing = Cast<UMetaSoundSource>(Music->Sound);
+            if (!Playing || !McpMusicGraph::ReadBack(*Playing, Written, Error) || !ReadState(Payload, Written, State, Error))
+            {
+                Self->SendAutomationError(Socket, RequestId, Playing ? Error : FString::Printf(TEXT("%s plays no MetaSound source: there is no adaptive score to change."), *ActorName),
+                                          TEXT("INVALID_ARGUMENT"));
+                return true;
+            }
+            Music->SetIntParameter(StateParameter, State);
             TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
-            Resp->SetNumberField(TEXT("state"), int32(Number));
+            Resp->SetNumberField(TEXT("state"), State);
             Resp->SetBoolField(TEXT("playing"), Music->IsPlaying());
             FString ClockName = TEXT("MCP_Music");
             Payload->TryGetStringField(TEXT("clockName"), ClockName);
@@ -70,7 +79,7 @@ bool HandleMusicActions(UEngineWireSubsystem* Self, const FString& RequestId, co
                 Resp->SetNumberField(TEXT("clockBarSeconds"), Round(Clock->GetDurationOfQuantizationTypeInSeconds(World, EQuartzCommandQuantization::Bar), 1e-6));
             }
             McpHandlerUtils::MarkNoAssetsChanged(Resp);
-            const FString Message = FString::Printf(TEXT("State %d requested of %s; the score changes on its next quantum."), int32(Number), *ActorName);
+            const FString Message = FString::Printf(TEXT("State %d requested of %s; the score changes on its next quantum."), State, *ActorName);
             Resp->SetStringField(TEXT("message"), Message);
             Self->SendAutomationResponse(Socket, RequestId, true, Message, Resp);
             return true;
@@ -79,8 +88,8 @@ bool HandleMusicActions(UEngineWireSubsystem* Self, const FString& RequestId, co
         Payload->TryGetStringField(TEXT("assetPath"), AssetPath);
         const FString Name = FPackageName::GetShortName(AssetPath);
         UMetaSoundSource* Sound = AssetPath.IsEmpty() ? nullptr : LoadObject<UMetaSoundSource>(nullptr, *(AssetPath + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
-        McpMusicCheck::FWritten Written;
-        if (!Sound || !McpMusicGraph::ReadBack(*Sound, Written, Error))
+        const bool bStartState = Payload->HasField(TEXT("state"));
+        if (!Sound || !McpMusicGraph::ReadBack(*Sound, Written, Error) || (bStartState && !ReadState(Payload, Written, State, Error)))
         {
             Self->SendAutomationError(Socket, RequestId, Sound ? Error : FString::Printf(TEXT("No MetaSound source at '%s' (assetPath)."), *AssetPath), Sound ? TEXT("INVALID_ARGUMENT") : TEXT("ASSET_NOT_FOUND"));
             return true;
@@ -128,9 +137,9 @@ bool HandleMusicActions(UEngineWireSubsystem* Self, const FString& RequestId, co
         Music->Stop();
         Music->SetSound(Sound);
         Music->bAllowSpatialization = false;
-        if (Payload->TryGetNumberField(TEXT("state"), Number))
+        if (bStartState)
         {
-            Music->SetIntParameter(StateParameter, int32(Number));
+            Music->SetIntParameter(StateParameter, State);
         }
         // Started on the clock's next bar, so the score's own clock (started with it) ticks on Quartz's bars.
         FQuartzQuantizationBoundary NextBar(EQuartzCommandQuantization::Bar, 1.f, EQuarztQuantizationReference::BarRelative, true);

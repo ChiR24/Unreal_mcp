@@ -108,7 +108,7 @@ export const ADAPTIVE_MUSIC_RECORDS: readonly CapabilityRecordSource[] = [
       assetPath: { type: 'string', description: 'The adaptive music MetaSound source.' },
       clockName: { type: 'string', description: 'The Quartz clock (default MCP_Music).' },
       actorName: { type: 'string', description: 'The actor whose audio component plays it (default MCP_AdaptiveMusic; made when missing).' },
-      state: { type: 'number', description: 'The state to start in, by index (default the score\'s initial state).' },
+      state: { type: 'number', description: 'The state to start in, by index (default the score\'s initial state); an index the score holds no state for is refused (INVALID_ARGUMENT) before anything plays.' },
       ...PLAY_QUANTUM,
     },
     required: ['assetPath'],
@@ -130,7 +130,7 @@ export const ADAPTIVE_MUSIC_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['Moving playing adaptive music to another state.'],
     whenNotToUse: ['Starting it: use play_adaptive_music.'],
     inputProps: {
-      state: { type: 'number', description: 'The state, by its index in the compiled states.' },
+      state: { type: 'number', description: 'The state, by its index in the compiled states; an index the playing score holds no state for is refused (INVALID_ARGUMENT).' },
       actorName: { type: 'string', description: 'The playing actor (default MCP_AdaptiveMusic).' },
       clockName: { type: 'string', description: 'Its Quartz clock (default MCP_Music).' },
     },

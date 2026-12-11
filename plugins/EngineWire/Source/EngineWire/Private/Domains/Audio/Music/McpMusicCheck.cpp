@@ -144,6 +144,19 @@ FLoopFrames EngineLoop(const FWrittenStem& Stem, int32 WaveFrames, double Sample
     return Out;
 }
 
+int32 StateCount(const FWritten& Written)
+{
+    int32 Count = INDEX_NONE;
+    for (const FWrittenStem& Stem : Written.Stems)
+    {
+        if (Stem.bIndexFromState)
+        {
+            Count = Count == INDEX_NONE ? Stem.Gains.Num() : FMath::Min(Count, Stem.Gains.Num());
+        }
+    }
+    return FMath::Max(Count, 0);
+}
+
 double EnginePeriodFrames(double PeriodS, double SampleRate)
 {
     return double(float(PeriodS)) * SampleRate; // the literal is a float; FTime holds it as double seconds
