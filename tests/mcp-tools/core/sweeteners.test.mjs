@@ -97,6 +97,7 @@ const testCases = [
     { path: 'structuredContent.result.bpm', equals: 120, label: 'the clock at 120 BPM' },
     { path: 'structuredContent.result.quartzDriftMsPerHour', lte: 1, label: 'eighth notes keep with the graph\'s tick' },
   ] },
+  { scenario: 'ERROR: a new clock\'s tempo outside 30 to 300', toolName: 'manage_audio', arguments: { action: 'play_sweeteners', assetPath: SOUND, prefix: PREFIX, clockName: `${CLOCK}_Slow`, bpm: 20 }, expected: 'error|OUT_OF_RANGE' },
   { scenario: 'ERROR: no sounds', toolName: 'manage_audio', arguments: { action: 'compile_sweeteners', locations: LOCATIONS }, expected: 'error|MISSING_REQUIRED_PARAMETER' },
   { scenario: 'ERROR: a rate the tick cannot carry', toolName: 'manage_audio', arguments: { action: 'compile_sweeteners', ...SPEC, ratePerMinute: 600, locations: LOCATIONS }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: nowhere to place them', toolName: 'manage_audio', arguments: { action: 'compile_sweeteners', ...SPEC, soundscape: { prefix: `None_${ts}`, layer: 'Wind' } }, expected: 'error|INVALID_ARGUMENT' },

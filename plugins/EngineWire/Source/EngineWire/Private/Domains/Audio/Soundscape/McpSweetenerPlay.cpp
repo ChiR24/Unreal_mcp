@@ -17,6 +17,14 @@ namespace McpAudioHandlers
 void PlaySweeteners(UEngineWireSubsystem* Self, const FString& RequestId, UWorld* World, const TSharedPtr<FJsonObject>& Payload, const FString& Prefix, double PeriodS,
                     TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
+    // A new clock's tempo, held to the tempi compile_sweeteners takes (a tempo of 0 or below would drift without bound).
+    double Bpm = 0.0;
+    const bool bBpm = Payload->TryGetNumberField(TEXT("bpm"), Bpm);
+    if (bBpm && (Bpm < 30.0 || Bpm > 300.0))
+    {
+        Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("bpm %g is outside 30 to 300. No emitter was started."), Bpm), TEXT("INVALID_ARGUMENT"));
+        return;
+    }
     const TArray<McpSweetenerSteps::FEmitter> Placed = McpSweetenerSteps::Emitters(World, Prefix);
     UQuartzSubsystem* Quartz = UQuartzSubsystem::Get(World);
     if (Placed.Num() == 0 || !Quartz)
@@ -28,7 +36,7 @@ void PlaySweeteners(UEngineWireSubsystem* Self, const FString& RequestId, UWorld
     FString ClockName = TEXT("MCP_Music");
     Payload->TryGetStringField(TEXT("clockName"), ClockName);
     const double TickS = double(float(PeriodS));
-    double Subdivision = 1.0, Bpm = 0.0;
+    double Subdivision = 1.0;
     Payload->TryGetNumberField(TEXT("subdivision"), Subdivision);
     Subdivision = FMath::Clamp(FMath::RoundToDouble(Subdivision), 1.0, 8.0);
     UQuartzClockHandle* Clock = Quartz->GetHandleForClock(World, FName(*ClockName));
@@ -41,8 +49,7 @@ void PlaySweeteners(UEngineWireSubsystem* Self, const FString& RequestId, UWorld
             Self->SendAutomationError(Socket, RequestId, TEXT("Quartz made no clock (no audio device for this world)."), TEXT("NOT_AVAILABLE"));
             return;
         }
-        Bpm = 60.0 / (TickS * Subdivision);
-        Payload->TryGetNumberField(TEXT("bpm"), Bpm);
+        Bpm = bBpm ? Bpm : 60.0 / (TickS * Subdivision);
         FQuartzQuantizationBoundary Now(EQuartzCommandQuantization::None);
         Clock->SetBeatsPerMinute(World, Now, FOnQuartzCommandEventBP(), Clock, float(Bpm));
         Clock->StartClock(World, Clock);

@@ -96,7 +96,7 @@ export const SWEETENER_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: {
       ...PLACE,
       clockName: { type: 'string', description: 'The Quartz clock (default MCP_Music; made at the tick\'s tempo when it does not run).' },
-      bpm: { type: 'number', description: 'A new clock\'s tempo (default one beat a tick, over subdivision).' },
+      bpm: { type: 'number', minimum: 30, maximum: 300, description: 'A new clock\'s tempo, 30 to 300 (default one beat a tick, over subdivision).' },
       subdivision: { type: 'number', description: 'Ticks a beat (default 1).' },
     },
     required: ['assetPath'],
