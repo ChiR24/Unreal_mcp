@@ -132,10 +132,16 @@ void Finish(FWatch& Watch, bool bTimedOut)
 	Result->SetArrayField(TEXT("paths"), Paths);
 	Result->SetNumberField(TEXT("wallSeconds"), FMath::RoundToDouble(FPlatformTime::Seconds() - Watch.StartedWall));
 	Result->SetBoolField(TEXT("timedOut"), bTimedOut);
-	Bridge->SendAutomationResponse(Watch.Socket, Watch.RequestId, true, FString::Printf(TEXT("%d agents watched %.0f s: %d moved, mean %.0f cm/s on %d of %d lanes; %s."),
+	// Answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal, change
+	// watch, undo block, journal), which a reply sent straight from here would skip.
+	const FString Message = FString::Printf(TEXT("%d agents watched %.0f s: %d moved, mean %.0f cm/s on %d of %d lanes; %s."),
 		static_cast<int32>(Result->GetNumberField(TEXT("agents"))), Result->GetNumberField(TEXT("watchedSeconds")), static_cast<int32>(Result->GetNumberField(TEXT("moving"))),
 		Result->GetNumberField(TEXT("meanSpeedCmS")), static_cast<int32>(Result->GetNumberField(TEXT("lanesDriven"))), Watch.LanesTotal,
-		*Result->GetStringField(TEXT("verdict"))), Result);
+		*Result->GetStringField(TEXT("verdict")));
+	Bridge->RunLatentReply(Watch.RequestId, TEXT("build_environment verify_lane_agents"), [Bridge, Socket = Watch.Socket, RequestId = Watch.RequestId, Message, Result]()
+	{
+		Bridge->SendAutomationResponse(Socket, RequestId, true, Message, Result);
+	});
 }
 
 // One editor frame: sample when half a second of game time passed; done when the watch is over, or nothing spawned
@@ -149,7 +155,11 @@ bool Tick(const TSharedRef<FWatch>& Watch)
 		if (Bridge)
 		{
 			Bridge->ClearAutomationRequestCancellation(Watch->RequestId);
-			Bridge->SendAutomationError(Watch->Socket, Watch->RequestId, Watch->bCancelled ? TEXT("Cancelled.") : TEXT("Play stopped before the watch ended."), Watch->bCancelled ? TEXT("CANCELLED") : TEXT("NOT_PLAYING"));
+			// From the core ticker, after the dispatch ended: inside the request's brackets again, as every answer here.
+			Bridge->RunLatentReply(Watch->RequestId, TEXT("build_environment verify_lane_agents"), [Bridge, Watch]()
+			{
+				Bridge->SendAutomationError(Watch->Socket, Watch->RequestId, Watch->bCancelled ? TEXT("Cancelled.") : TEXT("Play stopped before the watch ended."), Watch->bCancelled ? TEXT("CANCELLED") : TEXT("NOT_PLAYING"));
+			});
 		}
 		return false;
 	}

@@ -42,30 +42,37 @@ bool UEngineWireSubsystem::HandleControlEditorEject(
         if (!View && bPlaying && FPlatformTime::Seconds() < Deadline) {
           return true;
         }
-
-        TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
-        if (!View) {
-          Resp->SetBoolField(TEXT("ejected"), false);
-          WeakThis->SendAutomationResponse(
-              Socket, RequestId, false,
-              bPlaying ? TEXT("The play session did not switch to a free camera within 5 s. Eject only works while "
-                              "Play In Editor runs in a level viewport, not in a window of its own.")
-                       : TEXT("Play In Editor ended before the eject finished"),
-              Resp, bPlaying ? TEXT("EJECT_FAILED") : TEXT("NO_ACTIVE_SESSION"));
-          return false;
-        }
-        Resp->SetBoolField(TEXT("ejected"), true);
-        Resp->SetBoolField(TEXT("alreadyEjected"), bAlreadyEjected);
-        Resp->SetStringField(TEXT("view"), TEXT("pie_ejected"));
-        Resp->SetObjectField(TEXT("cameraLocation"),
-                             McpHandlerUtils::VectorToJson(View->GetViewLocation()));
-        Resp->SetObjectField(TEXT("cameraRotation"),
-                             McpHandlerUtils::RotatorToJson(View->GetViewRotation()));
-        WeakThis->SendAutomationResponse(
-            Socket, RequestId, true,
-            bAlreadyEjected ? TEXT("The player was already ejected")
-                            : TEXT("Ejected: the player left its pawn and the view is a free camera"),
-            Resp, FString());
+        // Answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal, change
+        // watch, undo block, journal), which a reply sent straight from here would skip. The view is read again there: the
+        // work runs a tick later when another request's dispatch is open.
+        UEngineWireSubsystem *Self = WeakThis.Get();
+        Self->RunLatentReply(RequestId, TEXT("control_editor eject"), [Self, Socket, RequestId, bAlreadyEjected]() {
+          const bool bStillPlaying = McpHandlerUtils::IsPlaySessionRunning();
+          FEditorViewportClient *Ejected = GetEjectedPieViewportClientForMcp();
+          TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
+          if (!Ejected) {
+            Resp->SetBoolField(TEXT("ejected"), false);
+            Self->SendAutomationResponse(
+                Socket, RequestId, false,
+                bStillPlaying ? TEXT("The play session did not switch to a free camera within 5 s. Eject only works while "
+                                     "Play In Editor runs in a level viewport, not in a window of its own.")
+                              : TEXT("Play In Editor ended before the eject finished"),
+                Resp, bStillPlaying ? TEXT("EJECT_FAILED") : TEXT("NO_ACTIVE_SESSION"));
+            return;
+          }
+          Resp->SetBoolField(TEXT("ejected"), true);
+          Resp->SetBoolField(TEXT("alreadyEjected"), bAlreadyEjected);
+          Resp->SetStringField(TEXT("view"), TEXT("pie_ejected"));
+          Resp->SetObjectField(TEXT("cameraLocation"),
+                               McpHandlerUtils::VectorToJson(Ejected->GetViewLocation()));
+          Resp->SetObjectField(TEXT("cameraRotation"),
+                               McpHandlerUtils::RotatorToJson(Ejected->GetViewRotation()));
+          Self->SendAutomationResponse(
+              Socket, RequestId, true,
+              bAlreadyEjected ? TEXT("The player was already ejected")
+                              : TEXT("Ejected: the player left its pawn and the view is a free camera"),
+              Resp, FString());
+        });
         return false;
       }),
       0.0f);
@@ -124,33 +131,40 @@ bool UEngineWireSubsystem::HandleControlEditorPossess(
         if (World && GEditor->bIsSimulatingInEditor && FPlatformTime::Seconds() < Deadline) {
           return true;
         }
-        APlayerController *Controller = World ? World->GetFirstPlayerController() : nullptr;
-        APawn *Pawn = WeakTarget.Get();
-        if (!World || GEditor->bIsSimulatingInEditor || !Controller || (bHasTarget && !Pawn)) {
-          WeakThis->SendAutomationError(
-              Socket, RequestId,
-              !World ? TEXT("Play In Editor ended before the player was back in the game")
-              : GEditor->bIsSimulatingInEditor ? TEXT("The ejected player did not return to the game within 5 s")
-              : !Controller ? TEXT("The running game has no player controller to possess with")
-                            : TEXT("The pawn to possess was destroyed"),
-              !World ? TEXT("NO_ACTIVE_SESSION") : TEXT("POSSESS_FAILED"));
-          return false;
-        }
-        if (Pawn && Controller->GetPawn() != Pawn) {
-          Controller->Possess(Pawn); // a pawn held by another controller is released by Possess itself
-        }
-        APawn *Held = Controller->GetPawn();
-        const bool bPossessed = Held != nullptr && (!bHasTarget || Held == Pawn);
-        TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
-        Resp->SetStringField(TEXT("possessed"), Held ? Held->GetName() : FString());
-        Resp->SetBoolField(TEXT("returnedFromEject"), bWasEjected);
-        Resp->SetStringField(TEXT("view"), TEXT("pie_game"));
-        WeakThis->SendAutomationResponse(
-            Socket, RequestId, bPossessed,
-            !bPossessed ? (Held ? TEXT("The player controller did not take the pawn") : TEXT("The player controller holds no pawn"))
-            : bHasTarget ? FString::Printf(TEXT("The player now possesses %s"), *Held->GetName())
-                         : FString(TEXT("The ejected player is back in its pawn")),
-            Resp, bPossessed ? FString() : TEXT("POSSESS_FAILED"));
+        // Answered from the core ticker, after the dispatch ended: the possession and the reply run inside the request's
+        // brackets again (principal, change watch, undo block, journal), which a reply sent straight from here would skip.
+        // The game is read again there: the work runs a tick later when another request's dispatch is open.
+        UEngineWireSubsystem *Self = WeakThis.Get();
+        Self->RunLatentReply(RequestId, TEXT("control_editor possess"), [Self, Socket, RequestId, bWasEjected, WeakTarget, bHasTarget]() {
+          UWorld *Game = McpHandlerUtils::GetPlayWorld();
+          APlayerController *Controller = Game ? Game->GetFirstPlayerController() : nullptr;
+          APawn *Pawn = WeakTarget.Get();
+          if (!Game || GEditor->bIsSimulatingInEditor || !Controller || (bHasTarget && !Pawn)) {
+            Self->SendAutomationError(
+                Socket, RequestId,
+                !Game ? TEXT("Play In Editor ended before the player was back in the game")
+                : GEditor->bIsSimulatingInEditor ? TEXT("The ejected player did not return to the game within 5 s")
+                : !Controller ? TEXT("The running game has no player controller to possess with")
+                              : TEXT("The pawn to possess was destroyed"),
+                !Game ? TEXT("NO_ACTIVE_SESSION") : TEXT("POSSESS_FAILED"));
+            return;
+          }
+          if (Pawn && Controller->GetPawn() != Pawn) {
+            Controller->Possess(Pawn); // a pawn held by another controller is released by Possess itself
+          }
+          APawn *Held = Controller->GetPawn();
+          const bool bPossessed = Held != nullptr && (!bHasTarget || Held == Pawn);
+          TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
+          Resp->SetStringField(TEXT("possessed"), Held ? Held->GetName() : FString());
+          Resp->SetBoolField(TEXT("returnedFromEject"), bWasEjected);
+          Resp->SetStringField(TEXT("view"), TEXT("pie_game"));
+          Self->SendAutomationResponse(
+              Socket, RequestId, bPossessed,
+              !bPossessed ? (Held ? TEXT("The player controller did not take the pawn") : TEXT("The player controller holds no pawn"))
+              : bHasTarget ? FString::Printf(TEXT("The player now possesses %s"), *Held->GetName())
+                           : FString(TEXT("The ejected player is back in its pawn")),
+              Resp, bPossessed ? FString() : TEXT("POSSESS_FAILED"));
+        });
         return false;
       }),
       0.0f);

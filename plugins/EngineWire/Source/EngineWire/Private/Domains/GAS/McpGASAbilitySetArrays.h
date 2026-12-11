@@ -113,26 +113,38 @@ static inline bool AbilityReferenceEquals(FProperty* Property, const void* Value
     return false;
 }
 
+// Whether the target array already holds a reference equal to AbilityClass: checked before the append, so a duplicate
+// is known before anything is Modify()'d.
+static inline bool HasAbilityClass(void* Container, const FGASAbilityArrayTarget& Target, UClass* AbilityClass)
+{
+    FScriptArrayHelper Helper(Target.Array, Target.Array->ContainerPtrToValuePtr<void>(Container));
+    FProperty* RefProperty = Target.ClassMember ? Target.ClassMember : Target.Array->Inner;
+    for (int32 Index = 0; Index < Helper.Num(); ++Index)
+    {
+        void* Element = Helper.GetRawPtr(Index);
+        if (AbilityReferenceEquals(RefProperty, Target.ClassMember ? Target.ClassMember->ContainerPtrToValuePtr<void>(Element) : Element, AbilityClass))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Appends AbilityClass to the target array unless an equal reference is
 // already present. Returns the element count afterwards.
 static inline int32 AppendAbilityClass(void* Container, const FGASAbilityArrayTarget& Target, UClass* AbilityClass, bool& bOutAlreadyPresent)
 {
-    bOutAlreadyPresent = false;
+    bOutAlreadyPresent = HasAbilityClass(Container, Target, AbilityClass);
     FScriptArrayHelper Helper(Target.Array, Target.Array->ContainerPtrToValuePtr<void>(Container));
+    if (bOutAlreadyPresent)
+    {
+        return Helper.Num();
+    }
     FProperty* RefProperty = Target.ClassMember ? Target.ClassMember : Target.Array->Inner;
     auto RefPtr = [&Target](void* Element) -> void*
     {
         return Target.ClassMember ? Target.ClassMember->ContainerPtrToValuePtr<void>(Element) : Element;
     };
-
-    for (int32 Index = 0; Index < Helper.Num(); ++Index)
-    {
-        if (AbilityReferenceEquals(RefProperty, RefPtr(Helper.GetRawPtr(Index)), AbilityClass))
-        {
-            bOutAlreadyPresent = true;
-            return Helper.Num();
-        }
-    }
 
     const int32 NewIndex = Helper.AddValue();
     if (FObjectPropertyBase* ObjectProp = CastField<FObjectPropertyBase>(RefProperty))

@@ -82,14 +82,16 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
   });
 
   it('reads the log as the caller in the replies a ticker answers', () => {
-    for (const file of ['Domains/ControlEditor/McpEditorPlay.cpp', 'Domains/ControlActor/McpActorMotionSample.cpp', 'Domains/Play/McpPlaytest.cpp']) {
-      const text = code(file);
-      const reader = text.indexOf('const McpLogReaders::FReadAs Reader(');
-      expect(reader, file).toBeGreaterThan(-1);
-      const read = text.slice(reader).search(/WarningsSince\(|= Judge\(\*Run,/u);
-      expect(read, file).toBeGreaterThan(-1);
-      expect(read, file).toBeLessThan(400);
-    }
+    // sample_motion's ticker reads the log itself, so as its caller.
+    const motion = code('Domains/ControlActor/McpActorMotionSample.cpp');
+    const reader = motion.indexOf('const McpLogReaders::FReadAs Reader(');
+    expect(reader).toBeGreaterThan(-1);
+    expect(motion.slice(reader).search(/WarningsSince\(/u)).toBeGreaterThan(-1);
+    expect(motion.slice(reader).search(/WarningsSince\(/u)).toBeLessThan(400);
+    // step_frame and playtest read it inside RunLatentReply, which opens the caller's scope again.
+    expect(code('Domains/ControlEditor/McpEditorPlay.cpp')).toMatch(/RunLatentReply\(RequestId, TEXT\("control_editor step_frame"\),[\s\S]{0,200}SendStepped\(Self,/u);
+    expect(code('Domains/Play/McpPlaytest.cpp')).toMatch(/RunLatentReply\(RequestId, TEXT\("control_editor playtest"\), \[Self, Run, RequestId, Socket, Ended\]\(\) \{[\s\S]{0,200}= Judge\(\*Run,/u);
+    expect(code('Core/Requests/McpRunOutsideTicker.cpp')).toContain('const McpCapabilityPrincipal::FActiveRequestScope CallerScope(bKnownCaller ? &Caller : nullptr);');
     expect(code('Domains/Debug/Contracts/McpContractsLogged.cpp')).toMatch(/if \(bGame && McpCapabilityPrincipal::ActiveRequestIsPathRestricted\(\)\)\s*\{\s*return Unknown\(/u);
   });
 
