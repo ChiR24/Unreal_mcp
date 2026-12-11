@@ -57,14 +57,15 @@ TSharedPtr<FJsonValue> Text(const FString& Value)
 
 // A saved view reads a list past MaxItems, a set and a map by their whole content too: an edit inside one that keeps its
 // count (a map entry's value) must not read unchanged. A set's or map's elements are hashed sorted: their storage order
-// follows the order they were added and removed in, which equal contents need not share.
+// follows the order they were added and removed in, which equal contents need not share. Each exported text goes in
+// length-prefixed, so a "=" or a line break inside a key or value cannot move the line between two of them.
 void PutContent(FWalk& Walk, const FProperty* Property, const void* Value, const FString& Name)
 {
     const auto Export = [](const FProperty* Of, const void* Item)
     {
         FString Exported;
         MCP_PROPERTY_EXPORT_TEXT(Of, Exported, Item, nullptr, nullptr, PPF_None);
-        return Exported;
+        return FString::Printf(TEXT("%d:%s"), Exported.Len(), *Exported);
     };
     TArray<FString> Parts;
     if (const FSetProperty* SetProp = CastField<FSetProperty>(Property))
@@ -80,7 +81,7 @@ void PutContent(FWalk& Walk, const FProperty* Property, const void* Value, const
         FScriptMapHelper Items(MapProp, Value);
         for (int32 Index = 0; Index < Items.GetMaxIndex(); ++Index)
         {
-            if (Items.IsValidIndex(Index)) Parts.Add(Export(MapProp->KeyProp, Items.GetKeyPtr(Index)) + TEXT("=") + Export(MapProp->ValueProp, Items.GetValuePtr(Index)));
+            if (Items.IsValidIndex(Index)) Parts.Add(Export(MapProp->KeyProp, Items.GetKeyPtr(Index)) + Export(MapProp->ValueProp, Items.GetValuePtr(Index)));
         }
     }
     else
