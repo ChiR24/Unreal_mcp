@@ -69,6 +69,14 @@ bool ReadOptions(const TSharedPtr<FJsonObject>& Payload, FOptions& Out, FString&
 /** The level's rooms inside the region, each traced and its plate reverb fitted (compile places it; audit judges against it). */
 bool Analyze(UWorld* World, const FOptions& Options, FResult& Out, FString& OutError, FString& OutCode);
 
+/** The surfaces a scan traces with: the built-in ones, then each of Options' overrides in an entry of its own, so a
+ *  custom surface named like a built-in one (wood, glass) keeps its own absorption, scattering and density. */
+TArray<McpAcoustic::FSurface> ScanSurfaces(const FOptions& Options);
+
+/** The entry of Surfaces (ScanSurfaces) that a component whose words (component, label, mesh, materials, physical
+ *  materials) are Words reads as: the first override whose word they hold, else the built-in surface they name. */
+int32 SurfaceIndex(const FString& Words, const FOptions& Options, const TArray<McpAcoustic::FSurface>& Surfaces);
+
 /** Builds the grid and its surfaces and the trace for the world (McpAcousticScan.cpp). */
 bool Scan(UWorld* World, const FOptions& Options, FResult& Out, McpAcousticTrace::FTrace& OutTrace, FString& OutError, FString& OutCode);
 

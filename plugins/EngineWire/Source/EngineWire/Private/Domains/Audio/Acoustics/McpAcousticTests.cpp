@@ -1,9 +1,11 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#include "Domains/Audio/Acoustics/McpAcousticAnalysis.h"
 #include "Domains/Audio/Acoustics/McpAcousticBands.h"
 #include "Domains/Audio/Acoustics/McpAcousticReverb.h"
 #include "Domains/Audio/Acoustics/McpAcousticRooms.h"
 #include "Domains/Audio/Acoustics/McpAcousticTrace.h"
+#include "Dom/JsonValue.h"
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -111,6 +113,55 @@ bool FMcpAcousticBandsTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("carpet reads as carpet"), McpAcoustic::SurfaceForName(TEXT("M_Carpet_Blue")).Name, FString(TEXT("carpet")));
     TestEqual(TEXT("acoustic tile reads as acoustic"), McpAcoustic::SurfaceForName(TEXT("MI_AcousticTile")).Name, FString(TEXT("acoustic")));
     TestEqual(TEXT("an unknown name reads as plaster"), McpAcoustic::SurfaceForName(TEXT("M_Thing")).Name, FString(TEXT("plaster")));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAcousticSurfacesTest, "EngineWire.Audio.AcousticSurfaces", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// The caller's surfaces: a custom one named like a built-in (wood) keeps its own values, a word given a built-in's name
+// (carpet as glass) reads as that built-in, and a word no override holds as the built-in it names.
+bool FMcpAcousticSurfacesTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    auto Cube = [](double Side)
+    {
+        const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
+        Out->SetNumberField(TEXT("x"), Side);
+        Out->SetNumberField(TEXT("y"), Side);
+        Out->SetNumberField(TEXT("z"), Side);
+        return Out;
+    };
+    TArray<TSharedPtr<FJsonValue>> Absorption;
+    Absorption.Init(MakeShared<FJsonValueNumber>(0.5), McpAcoustic::Bands);
+    const TSharedPtr<FJsonObject> Wood = MakeShared<FJsonObject>(), Surfaces = MakeShared<FJsonObject>(), Payload = MakeShared<FJsonObject>();
+    Wood->SetArrayField(TEXT("absorption"), Absorption);
+    Wood->SetNumberField(TEXT("scattering"), 0.7);
+    Wood->SetNumberField(TEXT("density"), 300.0);
+    Surfaces->SetObjectField(TEXT("wood"), Wood);
+    Surfaces->SetStringField(TEXT("carpet"), TEXT("glass"));
+    Payload->SetObjectField(TEXT("center"), Cube(0.0));
+    Payload->SetObjectField(TEXT("size"), Cube(1000.0));
+    Payload->SetObjectField(TEXT("surfaces"), Surfaces);
+    McpAcousticAnalysis::FOptions Options;
+    FString Error;
+    const bool bRead = McpAcousticAnalysis::ReadOptions(Payload, Options, Error);
+    if (!TestTrue(FString::Printf(TEXT("the surfaces read (%s)"), *Error), bRead))
+    {
+        return false;
+    }
+    const TArray<McpAcoustic::FSurface> All = McpAcousticAnalysis::ScanSurfaces(Options);
+    const int32 Floor = McpAcousticAnalysis::SurfaceIndex(TEXT("Floor SM_Plank M_Wood_Oak"), Options, All);
+    const int32 Rug = McpAcousticAnalysis::SurfaceIndex(TEXT("Rug M_Carpet_Red"), Options, All);
+    const int32 Wall = McpAcousticAnalysis::SurfaceIndex(TEXT("Wall M_Brick"), Options, All);
+    if (!TestTrue(TEXT("every component has a surface"), All.IsValidIndex(Floor) && All.IsValidIndex(Rug) && All.IsValidIndex(Wall)))
+    {
+        return false;
+    }
+    TestEqual(TEXT("the custom wood keeps its absorption, not the built-in wood's"), All[Floor].Absorption[0], 0.5);
+    TestEqual(TEXT("and its scattering"), All[Floor].Scattering, 0.7);
+    TestEqual(TEXT("and its density"), All[Floor].DensityKgM3, 300.0);
+    TestEqual(TEXT("carpet given as glass reads as glass"), All[Rug].Absorption[0], McpAcoustic::FindSurface(TEXT("glass"))->Absorption[0]);
+    TestEqual(TEXT("brick, which no override holds, reads as the built-in brick"), All[Wall].Name, FString(TEXT("brick")));
     return true;
 }
 

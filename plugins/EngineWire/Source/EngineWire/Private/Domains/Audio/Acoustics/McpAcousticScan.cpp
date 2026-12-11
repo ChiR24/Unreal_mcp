@@ -52,21 +52,6 @@ FString ComponentWords(const UPrimitiveComponent* Component)
     return Words;
 }
 
-int32 SurfaceIndex(const FString& Words, const FOptions& Options, TArray<McpAcoustic::FSurface>& Surfaces)
-{
-    const FString Lower = Words.ToLower();
-    FString Name = McpAcoustic::SurfaceForName(Lower).Name;
-    for (const TPair<FString, McpAcoustic::FSurface>& Override : Options.Overrides)
-    {
-        if (Lower.Contains(Override.Key.ToLower()))
-        {
-            Name = Override.Value.Name;
-            break;
-        }
-    }
-    return Surfaces.IndexOfByPredicate([&Name](const McpAcoustic::FSurface& Surface) { return Surface.Name == Name; });
-}
-
 // The direction the walls run: hit normals of rays across the room's middle, folded into 90 degrees, the fullest bin.
 double WallYaw(UWorld* World, const FVector& Centre, const FCollisionQueryParams& Params)
 {
@@ -89,6 +74,30 @@ double WallYaw(UWorld* World, const FVector& Centre, const FCollisionQueryParams
     return Bins[Best] > 0.0 ? double(Best) + 0.5 - (Best >= 45 ? 90.0 : 0.0) : 0.0;
 }
 } // namespace
+
+TArray<McpAcoustic::FSurface> ScanSurfaces(const FOptions& Options)
+{
+    TArray<McpAcoustic::FSurface> Out = McpAcoustic::Surfaces();
+    for (const TPair<FString, McpAcoustic::FSurface>& Override : Options.Overrides)
+    {
+        Out.Add(Override.Value);
+    }
+    return Out;
+}
+
+int32 SurfaceIndex(const FString& Words, const FOptions& Options, const TArray<McpAcoustic::FSurface>& Surfaces)
+{
+    const FString Lower = Words.ToLower();
+    for (int32 At = 0; At < Options.Overrides.Num(); ++At)
+    {
+        if (Lower.Contains(Options.Overrides[At].Key.ToLower()))
+        {
+            return McpAcoustic::Surfaces().Num() + At; // the override's own entry, whatever it is named
+        }
+    }
+    const FString Name = McpAcoustic::SurfaceForName(Lower).Name;
+    return Surfaces.IndexOfByPredicate([&Name](const McpAcoustic::FSurface& Surface) { return Surface.Name == Name; });
+}
 
 bool Scan(UWorld* World, const FOptions& Options, FResult& Out, McpAcousticTrace::FTrace& OutTrace, FString& OutError, FString& OutCode)
 {
@@ -152,14 +161,7 @@ bool Scan(UWorld* World, const FOptions& Options, FResult& Out, McpAcousticTrace
     });
 
     // Surfaces: the built-in ones, the caller's, and a surface per component in the region.
-    Out.Surfaces = McpAcoustic::Surfaces();
-    for (const TPair<FString, McpAcoustic::FSurface>& Override : Options.Overrides)
-    {
-        if (!McpAcoustic::FindSurface(Override.Value.Name))
-        {
-            Out.Surfaces.Add(Override.Value);
-        }
-    }
+    Out.Surfaces = ScanSurfaces(Options);
     const FBox Region = FBox(FVector(0.0), FVector(Grid.Size) * Grid.Cell).TransformBy(Grid.Frame);
     TSharedRef<TMap<const UPrimitiveComponent*, int32>> ByComponent = MakeShared<TMap<const UPrimitiveComponent*, int32>>();
     for (TActorIterator<AActor> It(World); It; ++It)
