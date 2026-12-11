@@ -172,8 +172,9 @@ the prefixes. An actor counts as its level's map package.
 The socket-thread scan cannot read the editor's mounted roots, so values it
 cannot root are read again on the game thread just before the handler, or a
 script step, runs (`McpResolvedPaths`): every value under any key and every JSON
-object key, rooted as handlers root it. A path under a mount (`Game/TeamB/SM_Rock`),
-a file inside a content folder (the whole value read as one path first, spaces
+object key, rooted as handlers root it. A path under a mount (`Game/TeamB/SM_Rock`;
+the engine's own, such as `Engine/BasicShapes/Cube`, passes as the shared rooting
+lets it), a file inside a content folder (the whole value read as one path first, spaces
 and all; a file whose name makes no package name, such as a source file with a
 space in it, judged by the content folder it sits in), export text
 (`StaticMesh'/Game/...'`), a path inside a type spec or list
