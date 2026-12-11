@@ -61,7 +61,7 @@ bool BeginProve(UMetaSoundSource& Sound, McpSweeteners::FSpec& Spec, const McpSw
                 TArray<McpMetaSoundRender::FJob>& OutJobs, FString& OutError, FString& OutCode);
 
 /** Once the renders are in: the one-shots taken as played, each seed's render against its replay, and the hour-long
- *  replays' statistics. */
+ *  replays' statistics. Reads only what it is given (no object, no world), so it runs off the game thread. */
 void EndProve(McpSweeteners::FSpec& Spec, const McpSweeteners::FWritten& Written, double Hours, FProving& Proving, TArray<McpMetaSoundRender::FRendered>&& Rendered);
 
 /** compile_sweeteners (bCompile, its asset saved and emitters placed) or audit_sweeteners: the proof rendered from the

@@ -52,6 +52,32 @@ bool FMcpSweetenerMathTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("p inside the interval of the draws"), Low <= 0.25 && 0.25 <= High);
     TestEqual(TEXT("no repeat within two picks"), Repeats, 0);
     TestTrue(TEXT("replayed alike"), McpSweeteners::Draws(Written, 5, Seeds[0], 1000) == TArray<int32>(Drawn.GetData(), 1000));
+
+    // The statistics keep each replay only as the ticks it fired on (a bit a tick): the emitters' coincidences counted
+    // from those bits are the ones their draws give, over a replay that ends part way through a word.
+    Written.PeriodS = 0.25;
+    McpSweeteners::FSpec Spec;
+    Spec.Sounds.SetNum(5);
+    const TArray<int32> Three = {Seeds[0], Seeds[1], Seeds[2]};
+    const int32 Ticks = 7200; // half an hour of quarter-second ticks
+    double WorstZ = 0.0;
+    for (int32 A = 0; A < Three.Num(); ++A)
+    {
+        for (int32 B = A + 1; B < Three.Num(); ++B)
+        {
+            const TArray<int32> First = McpSweeteners::Draws(Written, 5, Three[A], Ticks), Second = McpSweeteners::Draws(Written, 5, Three[B], Ticks);
+            int32 Both = 0;
+            for (int32 T = 0; T < Ticks; ++T)
+            {
+                Both += First[T] != INDEX_NONE && Second[T] != INDEX_NONE ? 1 : 0;
+            }
+            WorstZ = FMath::Max(WorstZ, FMath::Abs(Both - Ticks * 0.0625) / FMath::Sqrt(Ticks * 0.0625 * (1.0 - 0.0625)));
+        }
+    }
+    const McpMusicCheck::FChecked Checked = McpSweeteners::Statistics(Written, Spec, Three, 0.5);
+    const McpMusicCheck::FRule* Independence = Checked.Rules.FindByPredicate([](const McpMusicCheck::FRule& Rule) { return Rule.Name == TEXT("independence"); });
+    TestTrue(TEXT("coincidences counted from the fired ticks as from the draws"),
+             Independence && Independence->Detail.Contains(FString::Printf(TEXT("worst pair %.2f standard deviations"), WorstZ)));
 #endif
     return true;
 }

@@ -2,6 +2,8 @@
 
 #include "Domains/Audio/Soundscape/McpSweeteners.h"
 
+#include "Core/Compatibility/McpVersionCompatibility.h"
+
 #include <cmath>
 
 #if MCP_HAS_SWEETENERS
@@ -111,29 +113,31 @@ McpMusicCheck::FChecked Statistics(const FWritten& Written, const FSpec& Spec, c
     const int32 Ticks = FMath::Clamp(FMath::RoundToInt(Hours * 3600.0 / FMath::Max(1e-3, double(float(Written.PeriodS)))), 1, 4000000);
     const double P = double(float(Written.Probability));
     const int32 Order = EffectiveNoRepeats(Written.NoRepeats, K);
-    TArray<TArray<int32>> Drawn;
-    for (const int32 Seed : SeedList)
-    {
-        Drawn.Add(Draws(Written, K, Seed, Ticks));
-    }
+    // Each seed's replay is read as it is drawn, and only the ticks it fired on are kept (a bit a tick) for the
+    // independence test, so what the replays hold and cost stays linear in the seeds however many hours are read.
+    TArray<TArray<uint64>> Fired;
     // Rate: each emitter's events of its ticks, the 99.9% Wilson interval around them against the asked p.
     TArray<FString> Rates;
-    bool bRates = Drawn.Num() > 0;
+    bool bRates = SeedList.Num() > 0;
     TArray<double> Gaps, Picks;
     Picks.Init(0.0, K);
     bool bOrder = true;
     FString Repeat;
-    for (int32 S = 0; S < Drawn.Num(); ++S)
+    for (int32 S = 0; S < SeedList.Num(); ++S)
     {
+        const TArray<int32> Drawn = Draws(Written, K, SeedList[S], Ticks);
+        TArray<uint64>& Bits = Fired.AddDefaulted_GetRef();
+        Bits.Init(0, (Ticks + 63) / 64);
         int32 Heads = 0;
         int32 Last = INDEX_NONE;
         TArray<int32> Sequence;
         for (int32 T = 0; T < Ticks; ++T)
         {
-            if (Drawn[S][T] == INDEX_NONE)
+            if (Drawn[T] == INDEX_NONE)
             {
                 continue;
             }
+            Bits[T / 64] |= uint64(1) << (T % 64);
             ++Heads;
             if (Last != INDEX_NONE)
             {
@@ -145,17 +149,17 @@ McpMusicCheck::FChecked Statistics(const FWritten& Written, const FSpec& Spec, c
                 Gaps[Gap - 1] += 1.0;
             }
             Last = T;
-            Picks[Drawn[S][T]] += 1.0;
+            Picks[Drawn[T]] += 1.0;
             // The no-repeat order: none of the last Order picks comes again.
             for (int32 Back = 1; Back <= Order && Back <= Sequence.Num(); ++Back)
             {
-                if (Sequence[Sequence.Num() - Back] == Drawn[S][T] && bOrder)
+                if (Sequence[Sequence.Num() - Back] == Drawn[T] && bOrder)
                 {
                     bOrder = false;
-                    Repeat = FString::Printf(TEXT("seed %d repeats one-shot %d after %d picks"), SeedList[S], Drawn[S][T], Back);
+                    Repeat = FString::Printf(TEXT("seed %d repeats one-shot %d after %d picks"), SeedList[S], Drawn[T], Back);
                 }
             }
-            Sequence.Add(Drawn[S][T]);
+            Sequence.Add(Drawn[T]);
         }
         double Low = 0.0, High = 1.0;
         Wilson(Heads, Ticks, 3.29, Low, High);
@@ -240,21 +244,21 @@ McpMusicCheck::FChecked Statistics(const FWritten& Written, const FSpec& Spec, c
 
     // Independence: two emitters' events coincide on a tick N p^2 times when their sequences are independent.
     double WorstZ = 0.0;
-    for (int32 A = 0; A < Drawn.Num(); ++A)
+    for (int32 A = 0; A < Fired.Num(); ++A)
     {
-        for (int32 B = A + 1; B < Drawn.Num(); ++B)
+        for (int32 B = A + 1; B < Fired.Num(); ++B)
         {
             int32 Both = 0;
-            for (int32 T = 0; T < Ticks; ++T)
+            for (int32 W = 0; W < Fired[A].Num(); ++W)
             {
-                Both += Drawn[A][T] != INDEX_NONE && Drawn[B][T] != INDEX_NONE ? 1 : 0;
+                Both += MCP_COUNT_BITS64(Fired[A][W] & Fired[B][W]);
             }
             const double Mean = Ticks * P * P, Sd = FMath::Sqrt(FMath::Max(1e-12, Ticks * P * P * (1.0 - P * P)));
             WorstZ = FMath::Max(WorstZ, FMath::Abs(Both - Mean) / Sd);
         }
     }
     C.Add(TEXT("independence"), WorstZ <= 4.0,
-          Drawn.Num() < 2 ? FString(TEXT("one emitter")) : FString::Printf(TEXT("%d emitters' events coincide as independent ones would: worst pair %.2f standard deviations from N p^2"), Drawn.Num(), WorstZ));
+          Fired.Num() < 2 ? FString(TEXT("one emitter")) : FString::Printf(TEXT("%d emitters' events coincide as independent ones would: worst pair %.2f standard deviations from N p^2"), Fired.Num(), WorstZ));
     return C;
 }
 #endif

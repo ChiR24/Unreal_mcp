@@ -1,14 +1,16 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 // compile_sweeteners and audit_sweeteners once the graph is read back: the proof's renders run from the core ticker
-// (McpMetaSoundRender), so the game thread is free while the graphs build, and the call answers once they are in, in its
-// request's brackets (McpAudioLatentReply). A compile's asset is saved and its emitters placed before the proof, in the
+// (McpMetaSoundRender), so the game thread is free while the graphs build, and what they are heard to hold, with the
+// hours of replayed ticks the statistics read, is worked out on a worker (EndProve reads only what the run owns); the
+// call answers once that is in, in its request's brackets (McpAudioLatentReply). A compile's asset is saved and its emitters placed before the proof, in the
 // handler's bracket: what that bracket changed is checked into the reply then, and the reply counts its undo step, as
 // set_property's watch answers after its own bracket (McpPropObjectWatch).
 
 #include "Domains/Audio/Soundscape/McpSweetenerSteps.h"
 
 #if MCP_HAS_SWEETENERS
+#include "Async/Async.h"
 #include "Core/Journal/McpValidateDelta.h"
 #include "Core/Requests/McpUndoLedger.h"
 #include "Domains/Audio/McpAudioPrivate.h"
@@ -36,7 +38,6 @@ struct FRun
 
 void Reply(UEngineWireSubsystem& Self, FRun& Run)
 {
-    EndProve(Run.Spec, Run.Written, Run.Hours, Run.Proving, MoveTemp(Run.Out));
     const FProof& Proof = Run.Proving.Proof;
     Run.Resp->SetObjectField(Run.bCompile ? TEXT("proof") : TEXT("audit"), ProofJson(Proof));
     Run.Resp->SetStringField(TEXT("assetPath"), Run.AssetPath);
@@ -70,17 +71,20 @@ void ProveLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr
     FString Error, Code = TEXT("RENDER_FAILED");
     const McpMetaSoundRender::FDone Done = [Run](TArray<McpMetaSoundRender::FRendered>&& Rendered, const FString& Failed)
     {
-        Run->Out = MoveTemp(Rendered);
-        McpAudioHandlers::McpAudioLatentReply(Run->Self, Run->RequestId, Run->Action, [Run, Failed](UEngineWireSubsystem& Owner)
+        if (!Failed.IsEmpty())
         {
-            if (Failed.IsEmpty())
+            McpAudioHandlers::McpAudioLatentReply(Run->Self, Run->RequestId, Run->Action, [Run, Failed](UEngineWireSubsystem& Owner)
+                                                  { Owner.SendAutomationError(Run->Socket, Run->RequestId, Failed, TEXT("RENDER_FAILED")); });
+            return;
+        }
+        Run->Out = MoveTemp(Rendered);
+        Async(EAsyncExecution::ThreadPool, [Run]()
+        {
+            EndProve(Run->Spec, Run->Written, Run->Hours, Run->Proving, MoveTemp(Run->Out));
+            AsyncTask(ENamedThreads::GameThread, [Run]()
             {
-                Reply(Owner, *Run);
-            }
-            else
-            {
-                Owner.SendAutomationError(Run->Socket, Run->RequestId, Failed, TEXT("RENDER_FAILED"));
-            }
+                McpAudioHandlers::McpAudioLatentReply(Run->Self, Run->RequestId, Run->Action, [Run](UEngineWireSubsystem& Owner) { Reply(Owner, *Run); });
+            });
         });
     };
     if (!BeginProve(Sound, Run->Spec, Run->Written, Placed, AuditSeconds, Run->Proving, Jobs, Error, Code) || !McpMetaSoundRender::Start(MoveTemp(Jobs), Done, Error))
