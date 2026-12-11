@@ -188,7 +188,8 @@ TArray<UWorld*> NamingWorlds()
 UObject* ResolveNameIn(const FString& Name, const TArray<UObject*>& Within, const TArray<UWorld*>& Worlds)
 {
     // A content path without its leading slash (Game/Meshes/SM_A) is rooted the way every handler roots one
-    // (McpRootedContentPath), so the object bound is the one the call wrote.
+    // (McpRootedContentPath), so the object bound is the one the call wrote. Request and reply strings are names here,
+    // not only the paths the gate checked: an object the caller's paths do not reach binds nothing, as ActorNamed's.
     if (Name.StartsWith(TEXT("/")) || (Name.Contains(TEXT("/")) && !Name.Contains(TEXT(" "))))
     {
         FString Path = McpRootedContentPath(Name);
@@ -197,7 +198,7 @@ UObject* ResolveNameIn(const FString& Name, const TArray<UObject*>& Within, cons
             Path += TEXT(".") + FPaths::GetCleanFilename(Path); // /Game/A/BP_A names /Game/A/BP_A.BP_A
         }
         UObject* Found = FPackageName::IsValidObjectPath(Path) ? StaticFindObject(UObject::StaticClass(), nullptr, *Path) : nullptr;
-        if (Found || Name.StartsWith(TEXT("/"))) return Found;
+        if (Found || Name.StartsWith(TEXT("/"))) return McpCapabilityPrincipal::ActiveRequestPermitsObject(Found) ? Found : nullptr;
     }
     for (UWorld* World : Worlds)
     {
@@ -213,7 +214,7 @@ UObject* ResolveNameIn(const FString& Name, const TArray<UObject*>& Within, cons
         {
             ForEachObjectWithOuter(Owner, [&Found, &Name, Owner](UObject* Inner) {
                 if (!Found && Inner->GetName().Equals(Name, ESearchCase::IgnoreCase) && !Inner->HasAnyFlags(RF_ClassDefaultObject) &&
-                    !InsideTransient(Inner, Owner))
+                    !InsideTransient(Inner, Owner) && McpCapabilityPrincipal::ActiveRequestPermitsObject(Inner))
                 {
                     Found = Inner;
                 }

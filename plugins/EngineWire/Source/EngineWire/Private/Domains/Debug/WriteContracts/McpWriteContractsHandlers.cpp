@@ -10,9 +10,11 @@
 #include "Domains/Debug/WriteContracts/Mining/McpWriteMine.h"
 #include "EngineWireWriteContractsSettings.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsResponses.h"
 #include "Misc/FileHelper.h"
+#include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -211,12 +213,12 @@ bool HandleSnapshot(UEngineWireSubsystem& Subsystem, const FString& RequestId, c
     int32 Values = 0;
     for (const FString& ObjectName : Names)
     {
-        UObject* Object = ResolveName(ObjectName, {});
-        if (!Object && ObjectName.StartsWith(TEXT("/")))
+        UObject* Object = ResolveName(ObjectName, {}); // binds only what the caller's paths reach
+        if (!Object && ObjectName.StartsWith(TEXT("/")) && McpCapabilityPrincipal::ActiveRequestPermitsPath(FPackageName::ObjectPathToPackageName(ObjectName)))
         {
             Object = LoadObject<UObject>(nullptr, *ObjectName, nullptr, LOAD_NoWarn | LOAD_Quiet); // after a restart nothing is loaded yet
         }
-        if (!Object)
+        if (!Object || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Object))
         {
             NotFound.Add(MakeShared<FJsonValueString>(ObjectName));
             continue;
@@ -235,7 +237,11 @@ bool HandleSnapshot(UEngineWireSubsystem& Subsystem, const FString& RequestId, c
     Snapshot->SetObjectField(TEXT("objects"), Objects);
     FString Text;
     FJsonSerializer::Serialize(Snapshot, TJsonWriterFactory<>::Create(&Text));
-    FFileHelper::SaveStringToFile(Text, *(Dir / Name + TEXT(".json")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+    if (!FFileHelper::SaveStringToFile(Text, *(Dir / Name + TEXT(".json")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+    {
+        Subsystem.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Could not write %s."), *(Dir / Name + TEXT(".json"))), TEXT("WRITE_FAILED"));
+        return true;
+    }
     TSharedPtr<FJsonObject> Data = McpHandlerUtils::CreateResultObject();
     Data->SetNumberField(TEXT("objects"), Objects->Values.Num());
     Data->SetNumberField(TEXT("values"), Values);
@@ -251,6 +257,18 @@ bool HandleSnapshot(UEngineWireSubsystem& Subsystem, const FString& RequestId, c
         {
             Subsystem.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("No snapshot named %s to compare with."), *CompareWith), TEXT("NOT_FOUND"));
             return true;
+        }
+        // The earlier snapshot may be another caller's: its values are read only where this caller's paths reach.
+        for (const auto& Row : Then->GetObjectField(TEXT("objects"))->Values)
+        {
+            const TSharedPtr<FJsonObject> Stored = Row.Value.IsValid() ? Row.Value->AsObject() : nullptr;
+            FString Path;
+            if (!Stored.IsValid() || !Stored->TryGetStringField(TEXT("path"), Path) ||
+                !McpCapabilityPrincipal::ActiveRequestPermitsPath(FPackageName::ObjectPathToPackageName(Path)))
+            {
+                Subsystem.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Snapshot %s holds objects outside the paths this caller may read."), *CompareWith), TEXT("PATH_NOT_PERMITTED"));
+                return true;
+            }
         }
         TArray<TSharedPtr<FJsonValue>> Differences;
         int32 Count = 0;
