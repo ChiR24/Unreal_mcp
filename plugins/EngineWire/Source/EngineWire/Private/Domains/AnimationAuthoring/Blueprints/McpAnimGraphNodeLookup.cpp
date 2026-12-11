@@ -26,6 +26,23 @@ TArray<UEdGraph*> AnimGraphsOf(UAnimBlueprint* AnimBP)
     }
     return Graphs;
 }
+
+// The object name NameAnimGraphNode gives a requested name, and the one lookup compares that name as: trimmed, the
+// characters an object name cannot hold made '_', under the prefix. Empty past the engine's FName length (NAME_SIZE
+// counts the terminator), which an FName of the name would assert on.
+FString AnimNodeObjectName(const FString& Wanted)
+{
+    FString Safe = Wanted.TrimStartAndEnd();
+    for (const TCHAR* Bad = INVALID_OBJECTNAME_CHARACTERS; *Bad; ++Bad)
+    {
+        Safe.ReplaceCharInline(*Bad, TEXT('_'));
+    }
+    if (!Safe.IsEmpty() && !Safe.StartsWith(AnimNodeNamePrefix))
+    {
+        Safe = AnimNodeNamePrefix + Safe;
+    }
+    return Safe.Len() < NAME_SIZE ? Safe : FString();
+}
 } // namespace
 
 TSharedPtr<FJsonValue> DescribeAnimGraphNode(const UEdGraphNode* Node)
@@ -62,10 +79,22 @@ UEdGraphNode* FindAnimGraphNode(UAnimBlueprint* AnimBP, const FString& Requested
 {
     FGuid Guid;
     const bool bIsGuid = FGuid::Parse(Requested, Guid);
-    const int32 PrefixLen = FCString::Strlen(AnimNodeNamePrefix);
+    const TArray<UEdGraph*> Graphs = AnimGraphsOf(AnimBP);
+    // What the caller was handed (the object name, the nodeId) wins outright, in any graph, before any alias.
+    for (UEdGraph* Graph : Graphs)
+    {
+        for (UEdGraphNode* Node : Graph->Nodes)
+        {
+            if (Node && (Node->GetName().Equals(Requested, ESearchCase::IgnoreCase) || (bIsGuid && Node->NodeGuid == Guid)))
+            {
+                return Node;
+            }
+        }
+    }
+    const FString AsObjectName = AnimNodeObjectName(Requested);
     TArray<UEdGraphNode*> ByComment;
     TArray<UEdGraphNode*> ByTitle;
-    for (UEdGraph* Graph : AnimGraphsOf(AnimBP))
+    for (UEdGraph* Graph : Graphs)
     {
         for (UEdGraphNode* Node : Graph->Nodes)
         {
@@ -73,12 +102,8 @@ UEdGraphNode* FindAnimGraphNode(UAnimBlueprint* AnimBP, const FString& Requested
             {
                 continue;
             }
-            // What the caller was handed (the object name, the nodeId) wins outright, as does the name add_blend_node was
-            // given, which NameAnimGraphNode keeps under the prefix.
-            const FString ObjectName = Node->GetName();
-            if (ObjectName.Equals(Requested, ESearchCase::IgnoreCase) || (bIsGuid && Node->NodeGuid == Guid) ||
-                (ObjectName.StartsWith(AnimNodeNamePrefix) && ObjectName.Len() == PrefixLen + Requested.Len() &&
-                 ObjectName.EndsWith(Requested, ESearchCase::IgnoreCase)))
+            // The name add_blend_node was given, which NameAnimGraphNode keeps under the prefix.
+            if (!AsObjectName.IsEmpty() && Node->GetName().Equals(AsObjectName, ESearchCase::IgnoreCase))
             {
                 return Node;
             }
@@ -105,17 +130,10 @@ UEdGraphNode* FindAnimGraphNode(UAnimBlueprint* AnimBP, const FString& Requested
 
 FString NameAnimGraphNode(UEdGraphNode& Node, const FString& Wanted)
 {
-    FString Safe = Wanted.TrimStartAndEnd();
-    for (const TCHAR* Bad = INVALID_OBJECTNAME_CHARACTERS; *Bad; ++Bad)
-    {
-        Safe.ReplaceCharInline(*Bad, TEXT('_'));
-    }
-    if (!Safe.IsEmpty() && !Safe.StartsWith(AnimNodeNamePrefix))
-    {
-        Safe = AnimNodeNamePrefix + Safe;
-    }
+    const FString Safe = AnimNodeObjectName(Wanted);
     // A name another object in the graph holds stays with it: MakeUniqueObjectName would number it (Blend_0 -> Blend_1)
-    // into a name the caller may ask for next, so the node keeps the engine's name, which the reply reports.
+    // into a name the caller may ask for next, so the node keeps the engine's name, which the reply reports. So does a
+    // name too long for an FName.
     UObject* Graph = Node.GetOuter();
     if (!Safe.IsEmpty() && Graph && !FindObject<UObject>(Graph, *Safe))
     {

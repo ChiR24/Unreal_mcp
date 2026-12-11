@@ -2,7 +2,8 @@
 //
 // Known answers for configure_anim_graph_node's lookups (McpAnimGraphNodeLookup.cpp): a Two Way Blend's Alpha lives in its
 // BlendNode struct, not in a `Node` one; a blend node named by add_blend_node is found by that name after its comment
-// changes; a name already taken leaves the engine's name; and a node known only by its comment is still found by it.
+// changes, and by that name trimmed and sanitized as the node was; a name already taken or past the FName length leaves
+// the engine's name; a nodeId wins over a name made from it; and a node known only by its comment is still found by it.
 
 #include "Domains/AnimationAuthoring/McpAnimSupport.h"
 
@@ -61,10 +62,19 @@ bool FMcpAnimGraphNodeLookupTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("a taken name leaves the engine's name"), NameAnimGraphNode(*Second, TEXT("Blend0_0")), EngineName);
     TestEqual(TEXT("characters an object name cannot hold become '_'"), NameAnimGraphNode(*Second, TEXT("Upper Body.Blend")),
               FString(TEXT("AnimGraphNode_Upper_Body_Blend")));
+    TestTrue(TEXT("found by the name it was made with, normalized as it was"), FindAnimGraphNode(AnimBP, TEXT("Upper Body.Blend"), Ambiguous) == Second);
+    TestTrue(TEXT("found by a padded name"), FindAnimGraphNode(AnimBP, TEXT(" Blend0_0 "), Ambiguous) == Blend);
+    UAnimGraphNode_TwoWayBlend* Long = AddTwoWayBlend(*AnimGraph);
+    const FString LongEngineName = Long->GetName();
+    TestEqual(TEXT("a name past the FName length leaves the engine's name"), NameAnimGraphNode(*Long, FString::ChrN(NAME_SIZE - 14 /* AnimGraphNode_ */, TEXT('a'))),
+              LongEngineName);
 
     UAnimGraphNode_TwoWayBlend* Legacy = AddTwoWayBlend(*AnimGraph);
     Legacy->NodeComment = TEXT("LegacyBlend");
     TestTrue(TEXT("a node named only by its comment is still found by it"), FindAnimGraphNode(AnimBP, TEXT("LegacyBlend"), Ambiguous) == Legacy);
+    UAnimGraphNode_TwoWayBlend* Alias = AddTwoWayBlend(*AnimGraph);
+    NameAnimGraphNode(*Alias, Legacy->NodeGuid.ToString());
+    TestTrue(TEXT("a nodeId finds its node before a node named after it"), FindAnimGraphNode(AnimBP, Legacy->NodeGuid.ToString(), Ambiguous) == Legacy);
     return true;
 }
 #endif // WITH_DEV_AUTOMATION_TESTS
