@@ -4,7 +4,8 @@
 // the model checker with the walkers' timing drifting; then seeded unsafe fixtures (generate_scenario drops a crate
 // between the camera and the walkers) that the audit must catch with the shortest failing play, and that passes once
 // any hiding is allowed. A steadier camera (15 deg/s, 2 degrees of roll, half-second keys, 10% hidden) is planned too,
-// and the left of the line only with the screen points swapped (with the hero framed left it is refused).
+// as are the first three seconds alone (seconds), and the left of the line only with the screen points swapped (with the
+// hero framed left it is refused).
 // (tests/mcp-tools/utility/compile-camera-path.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -75,6 +76,11 @@ const testCases = [
     { path: `${R}.maxRollDegrees`, lte: 2, label: 'never rolled past 2 degrees' },
     { path: `${R}.maxOccluded`, lte: 0.1, label: 'no walker over 10% hidden' },
     { path: `${R}.minClearanceCm`, gte: 40, label: 'never nearer than the clearance' },
+  ] },
+  { scenario: 'READ: an explicit duration (the first three seconds of six) keyed every half second', toolName: 'manage_sequence', arguments: { action: 'compile_camera_path', sequencePath: SEQ, subjects: WALKERS, side: 'right', camera: CAM, seconds: 3, stepSeconds: 0.5, dryRun: true }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: `${R}.seconds`, equals: 3, label: 'the duration asked, not the sequence\'s six seconds' },
+    { path: `${R}.samples`, equals: 7, label: 'three seconds keyed every half second' },
+    { path: `${R}.dryRun`, equals: true, label: 'nothing written' },
   ] },
   { scenario: 'COMPILE: one camera, no cut, proved with the walkers drifting', toolName: 'manage_sequence', arguments: { action: 'compile_camera_path', sequencePath: SEQ, subjects: WALKERS, side: 'right', camera: CAM, drift: 3 }, expected: 'success', timeoutMs: 300000, assertions: [
     { path: `${R}.verdict`, equals: 'pass', label: 'the camera as written is safe' },
