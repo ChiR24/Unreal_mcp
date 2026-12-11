@@ -3,7 +3,7 @@
 // three stems of an eight-bar piece at 112 BPM (pad chords, drums, bass), written here as 48 kHz stereo WAV files and
 // imported. The beat tracker finds the tempo and the downbeat at the start, each stem loops whole; the score compiles
 // to a MetaSound whose model check and render pass, the audit passes for the same score and fails for other states and
-// for another quantum, and it plays on a Quartz clock at its tempo.
+// for another quantum, and it plays on a Quartz clock at its tempo, from the state asked or its initial one.
 // (tests/mcp-tools/core/adaptive-music.test.mjs)
 
 import fs from 'node:fs';
@@ -110,6 +110,9 @@ const testCases = [
   { scenario: 'READ: the audit passes with its defaults spelled out', toolName: 'manage_audio', arguments: { action: 'audit_adaptive_music', ...SCORE, initialState: 'Explore', crossfadeBeats: 1, beatsPerBar: 4, quantum: 'bar' }, expected: 'success', timeoutMs: 180000, assertions: [
     { path: 'structuredContent.result.audit.verdict', equals: 'pass', label: 'the same score' },
   ] },
+  { scenario: 'READ: the audit by the object path compile returns, starting state by index', toolName: 'manage_audio', arguments: { action: 'audit_adaptive_music', ...SCORE, assetPath: `${SOUND}.MS_Score`, initialState: 0 }, expected: 'success', timeoutMs: 180000, assertions: [
+    { path: 'structuredContent.result.audit.verdict', equals: 'pass', label: 'the same score, Explore by its index' },
+  ] },
   { scenario: 'READ: the audit fails for two-bar phrases', toolName: 'manage_audio', arguments: { action: 'audit_adaptive_music', ...SCORE, quantum: 'phrase', phraseBars: 2 }, expected: 'success', timeoutMs: 180000, assertions: [
     { path: 'structuredContent.result.audit.verdict', equals: 'fail', label: 'its clock ticks on every bar' },
   ] },
@@ -124,9 +127,19 @@ const testCases = [
     { path: 'structuredContent.result.bpm', gte: 111.99, label: 'the clock at the score\'s tempo' },
     { path: 'structuredContent.result.bpm', lte: 112.01, label: 'to a hundredth' },
     { path: 'structuredContent.result.quartzDriftMsPerHour', lte: 1, label: 'Quartz and the score keep together' },
+    { path: 'structuredContent.result.state', equals: 0, label: 'it starts in Explore' },
+  ] },
+  { scenario: 'WRITE: play it again from Tension, by the object path compile returns', toolName: 'manage_audio', arguments: { action: 'play_adaptive_music', assetPath: `${SOUND}.MS_Score`, actorName: ACTOR, clockName: CLOCK, state: 1 }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.state', equals: 1, label: 'it starts in Tension' },
+  ] },
+  { scenario: 'WRITE: a replay with no state starts in the initial one', toolName: 'manage_audio', arguments: { action: 'play_adaptive_music', assetPath: SOUND, actorName: ACTOR, clockName: CLOCK }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.state', equals: 0, label: 'Explore again, not the Tension the last start set' },
   ] },
   { scenario: 'ERROR: no stems', toolName: 'manage_audio', arguments: { action: 'compile_adaptive_music', states: STATES }, expected: 'error|MISSING_REQUIRED_PARAMETER' },
   { scenario: 'ERROR: a state with too few gains', toolName: 'manage_audio', arguments: { action: 'compile_adaptive_music', stems: STEMS, states: [{ name: 'Short', gains: [1, 1] }] }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: one stem named twice', toolName: 'manage_audio', arguments: { action: 'compile_adaptive_music', stems: [STEMS[0], STEMS[0]], states: [{ name: 'Both', gains: [1, 1] }], assetPath: `${FOLDER}/MS_Twice` }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: a crossfade as long as the quantum', toolName: 'manage_audio', arguments: { action: 'compile_adaptive_music', ...SCORE, crossfadeBeats: 4 }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: a phrase of two and a half bars', toolName: 'manage_audio', arguments: { action: 'analyze_music', stems: STEMS, quantum: 'phrase', phraseBars: 2.5 }, expected: 'error|INVALID_PARAMETER_TYPE' },
   { scenario: 'ERROR: no such MetaSound to audit', toolName: 'manage_audio', arguments: { action: 'audit_adaptive_music', ...SCORE, assetPath: `${FOLDER}/MS_Missing` }, expected: 'error|ASSET_NOT_FOUND' },
   { scenario: 'ERROR: no music actor to change', toolName: 'manage_audio', arguments: { action: 'set_music_state', state: 1, actorName: `${ACTOR}_None` }, expected: 'error|ACTOR_NOT_FOUND' },
   { scenario: 'ERROR: a state past the score\'s three', toolName: 'manage_audio', arguments: { action: 'set_music_state', state: 3, actorName: ACTOR, clockName: CLOCK }, expected: 'error|INVALID_ARGUMENT' },

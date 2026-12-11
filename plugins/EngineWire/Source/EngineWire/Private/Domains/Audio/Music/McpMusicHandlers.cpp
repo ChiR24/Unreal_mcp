@@ -175,7 +175,8 @@ bool HandleMusicActions(UEngineWireSubsystem* Self, const FString& RequestId, co
         Music->SetSound(Sound);
         Music->bAllowSpatialization = false;
         // A replay starts where it is asked to, or in the score's own initial state: never in one an earlier start set.
-        Music->SetIntParameter(StateParameter, bStartState ? State : Written.StateDefault);
+        const int32 StartState = bStartState ? State : Written.StateDefault;
+        Music->SetIntParameter(StateParameter, StartState);
         // Started on the clock's next bar, so the score's own clock (started with it) ticks on Quartz's bars.
         FQuartzQuantizationBoundary NextBar(EQuartzCommandQuantization::Bar, 1.f, EQuarztQuantizationReference::BarRelative, true);
         Music->PlayQuantized(World, Clock, NextBar, FOnQuartzCommandEventBP());
@@ -193,6 +194,7 @@ bool HandleMusicActions(UEngineWireSubsystem* Self, const FString& RequestId, co
         Resp->SetNumberField(TEXT("quartzDriftMsPerHour"), Round(DriftMsPerHour, 1e-4));
         Resp->SetStringField(TEXT("actorName"), Music->GetOwner() ? Music->GetOwner()->GetActorLabel() : ActorName);
         Resp->SetStringField(TEXT("startsOn"), TEXT("the next bar of the clock"));
+        Resp->SetNumberField(TEXT("state"), StartState);
         McpHandlerUtils::MarkNoAssetsChanged(Resp);
         const FString Message = FString::Printf(TEXT("%s plays on Quartz clock %s at %.3f BPM from its next bar; set_music_state changes the score on its quantum."), *Sound->GetName(), *ClockName,
                                                 double(float(Bpm)));
