@@ -5,6 +5,7 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpBPActorBinding.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/Reflection/McpPropertyReflection.h"
 
 #include "Animation/AnimInstance.h"
@@ -18,6 +19,7 @@
 #include "Engine/SimpleConstructionScript.h"
 #include "Engine/SkeletalMesh.h"
 #include "GameFramework/Actor.h"
+#include "UObject/Package.h"
 
 namespace McpPropertyCdoComponents
 {
@@ -177,4 +179,20 @@ UActorComponent* FindCdoComponent(
     });
     return Found;
 }
+
+bool ReachesOutsideCaller(const TArray<UObject*>& Copies)
+{
+    return Copies.ContainsByPredicate([](const UObject* Copy)
+    {
+        // A copy in scratch (a Blueprint editor's preview, a thumbnail scene) or in Play is no one's content, as the
+        // write barrier counts it (McpWriteBarrier).
+        const UPackage* Package = Copy ? Copy->GetOutermost() : nullptr;
+        return Package && Package != GetTransientPackage() && !Package->HasAnyFlags(RF_Transient) &&
+            !Package->HasAnyPackageFlags(PKG_PlayInEditor) && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Copy);
+    });
+}
+
+const TCHAR* const OutsideCopiesRefusal = TEXT("Copies that follow this default lie in content outside the paths this "
+    "caller may use (a level open in the editor, or a Blueprint made from this one), so the write would change them too; "
+    "nothing was written.");
 }

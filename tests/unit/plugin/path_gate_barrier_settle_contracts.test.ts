@@ -6,7 +6,8 @@
  * open), a client never picks an id that reads as a step of another request, the bracket settles the barrier as it ends
  * while the request's own steps are still on top, a script and a watch stop at a breach, the barrier's undo never applies
  * a step that holds an enum's saved state, its refusal counts nothing outside the caller's paths, and nothing of it is
- * read off the game thread.
+ * read off the game thread. EngineWire.PathGate.FollowedDefaults proves a write to a default that copies outside the
+ * caller's paths follow is refused before anything changes; these pin where each such write checks.
  */
 
 import { readFileSync } from 'node:fs';
@@ -112,5 +113,45 @@ describe('the barrier\'s undo and refusal', () => {
     }
     const hold = sliceBetween(code('Core/Requests/McpUndoLedger.cpp'), 'bool Hold(', '\n}\n');
     expect(hold).toMatch(/UTransBuffer\* Trans = IsInGameThread\(\) \? GBound\.Get\(\) : nullptr;/u);
+  });
+});
+
+describe('a write to a default its copies follow is refused before anything changes when a copy lies outside', () => {
+  it('judges the copies the write goes on to, leaving scratch and Play copies out', () => {
+    const check = sliceBetween(code('Foundation/BridgeHelpers/Blueprints/McpPropCdoComponents.cpp'), 'bool ReachesOutsideCaller(', '\n}\n');
+    expect(check).toMatch(/Package != GetTransientPackage\(\) && !Package->HasAnyFlags\(RF_Transient\)/u);
+    expect(check).toMatch(/!Package->HasAnyPackageFlags\(PKG_PlayInEditor\) && !McpCapabilityPrincipal::ActiveRequestPermitsObject\(Copy\)/u);
+  });
+
+  it('set_property checks the followers it collected before its transaction opens', () => {
+    const set = code('Domains/Property/McpPropObjectSet.cpp');
+    const check = set.indexOf('McpPropertyCdoComponents::ReachesOutsideCaller(Followers)');
+    expect(check).toBeGreaterThan(set.indexOf('McpPropertyCdoPropagation::CollectFollowers(RootObject, ResolvedPath)'));
+    expect(check).toBeLessThan(set.indexOf('Transaction.Emplace('));
+    expect(set.indexOf('McpAuthorizationCodes::PathNotPermitted', check)).toBeGreaterThan(check);
+  });
+
+  it('edit_variable set_default collects its followers, then checks them, before the default is touched', () => {
+    const literal = code('Domains/Blueprint/Graph/McpBPSetDefaultLiteral.cpp');
+    const check = literal.indexOf('McpPropertyCdoComponents::ReachesOutsideCaller(Followers)');
+    expect(check).toBeGreaterThan(literal.indexOf('Followers.Emplace(Instance);'));
+    expect(check).toBeLessThan(literal.indexOf('Blueprint->Modify();'));
+    expect(check).toBeLessThan(literal.indexOf('ApplyJsonValueToProperty(TargetContainer, Property, ValueField, ConversionError)'));
+  });
+
+  it('edit_scs set_property and set_transform check the placed components before the template is written', () => {
+    const prop = code('Domains/SCS/McpSCSSetProp.cpp');
+    const collision = prop.indexOf('Defaults.CaptureCollision();');
+    const first = prop.indexOf('McpPropertyCdoComponents::ReachesOutsideCaller(Defaults.Followers())', collision);
+    expect(first).toBeGreaterThan(collision);
+    expect(first).toBeLessThan(prop.indexOf('McpApplyCollisionSetterKey(TemplateComponent'));
+    const capture = prop.indexOf('Defaults.Capture(ResolvedPath);');
+    const second = prop.indexOf('McpPropertyCdoComponents::ReachesOutsideCaller(Defaults.Followers())', capture);
+    expect(second).toBeGreaterThan(capture);
+    expect(second).toBeLessThan(prop.indexOf('ApplyJsonValueToProperty(ContainerPtr, TargetProp'));
+    const transform = code('Domains/SCS/McpSCSSetTransform.cpp');
+    const check = transform.indexOf('McpPropertyCdoComponents::ReachesOutsideCaller(Defaults.Followers())');
+    expect(check).toBeGreaterThan(transform.indexOf('Defaults.Capture(TEXT("RelativeScale3D"));'));
+    expect(check).toBeLessThan(transform.indexOf('SceneComp->Modify();'));
   });
 });

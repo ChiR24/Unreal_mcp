@@ -3,6 +3,7 @@
 #include "Domains/SCS/McpSCSHandlers.h"
 #include "Domains/SCS/McpSCSSupport.h"
 #include "Domains/SCS/McpSCSPropagate.h"
+#include "Foundation/McpCapabilityAuthorization.h"
 
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
@@ -83,6 +84,10 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentTransform(
     Defaults.Capture(TEXT("RelativeLocation"));
     Defaults.Capture(TEXT("RelativeRotation"));
     Defaults.Capture(TEXT("RelativeScale3D"));
+    if (McpPropertyCdoComponents::ReachesOutsideCaller(Defaults.Followers())) {
+      CreatedOverride.Rollback();
+      return McpSCSHandlers::SCSFail(Result, McpPropertyCdoComponents::OutsideCopiesRefusal, McpAuthorizationCodes::PathNotPermitted);
+    }
     SceneComp->Modify();
     SceneComp->SetRelativeTransform(NewTransform);
     bool bCompiled = false;

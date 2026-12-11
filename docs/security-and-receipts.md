@@ -218,8 +218,11 @@ display names as one step undo can apply. On the WebSocket bridge a `requestId`
 may not contain `#`, which joins a request's id to the ids of the steps the
 server runs for it (`INVALID_REQUEST_ID`, nothing runs). An action whose effect
 spreads past what it names refuses before changing anything when the spread
-leaves the prefixes (`recompile_struct` with a user of the struct elsewhere),
-and `save_all` leaves another prefix's dirty packages unsaved, counted but not
+leaves the prefixes (`recompile_struct` with a user of the struct elsewhere; a
+write to a Blueprint's default or component template, by `set_property`,
+`edit_variable` `set_default` or `edit_scs` `set_property` and `set_transform`,
+that copies placed in a level outside them, or a Blueprint made from it there,
+still follow), and `save_all` leaves another prefix's dirty packages unsaved, counted but not
 named.
 
 What a path-restricted caller is told is held to its prefixes as well, on both

@@ -1,0 +1,133 @@
+#include "Foundation/BridgeHelpers/Blueprints/McpPropCdoComponents.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Core/Requests/McpResponseCaptureRegistry.h"
+#include "Dom/JsonObject.h"
+#include "Editor.h"
+#include "Engine/Blueprint.h"
+#include "Engine/BlueprintGeneratedClass.h"
+#include "Engine/World.h"
+#include "EngineWireSubsystem.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+#include "GameFramework/Actor.h"
+#include "Kismet2/KismetEditorUtilities.h"
+#include "Misc/AutomationTest.h"
+#include "Tests/PathGate/McpPathGateFixture.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPathGateFollowedDefaultsTest, "EngineWire.PathGate.FollowedDefaults",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+namespace McpPathGateFollowedDefaults
+{
+// A level of Folder's team, a world of its own in a package there that is never saved; scratch when bScratch (a
+// preview's or a thumbnail's world, which nobody's content is).
+UWorld* MakeLevel(FMcpPathGateFixture& Fixture, const FString& Folder, const TCHAR* Name, const bool bScratch = false)
+{
+	UPackage* Package = McpCreatePackageOrNull(Folder + TEXT("/") + Name);
+	if (!Package)
+	{
+		return nullptr;
+	}
+	Fixture.Packages.Add(Package);
+	if (bScratch)
+	{
+		Package->SetFlags(RF_Transient);
+	}
+	return UWorld::CreateWorld(EWorldType::Editor, false, FName(Name), Package, true);
+}
+
+AActor* Place(UWorld& World, UClass* Class, const TCHAR* Name)
+{
+	FActorSpawnParameters Params;
+	Params.Name = MakeUniqueObjectName(World.PersistentLevel, Class, Name);
+	Params.ObjectFlags = RF_Transient;
+	return World.SpawnActor<AActor>(Class, FTransform::Identity, Params);
+}
+
+// Tool's call as Caller through the in-process dispatch entry (a script step's), its reply captured.
+FMcpCapturedResponse RunAs(UEngineWireSubsystem& Bridge, const FMcpCapabilityPrincipal& Caller, const TCHAR* Tool,
+	const TSharedPtr<FJsonObject>& Body)
+{
+	static int32 Count = 0;
+	const FString Id = FString::Printf(TEXT("path-gate-followed-%d"), ++Count);
+	const McpCapabilityPrincipal::FActiveRequestScope Scope(&Caller);
+	return McpCaptureResponse(Id, [&]() { Bridge.RunHandlerInProcess(Id, Tool, Body, nullptr); }, false);
+}
+
+TSharedPtr<FJsonObject> Write(const TCHAR* Action, const FString& Blueprint, const TCHAR* ValueKey)
+{
+	const TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("action"), Action);
+	Body->SetStringField(TEXT("blueprintPath"), Blueprint);
+	Body->SetStringField(TEXT("propertyName"), TEXT("InitialLifeSpan"));
+	Body->SetNumberField(ValueKey, 42.0);
+	return Body;
+}
+} // namespace McpPathGateFollowedDefaults
+
+// A write to a Blueprint's default that copies placed in another team's level still follow is refused before anything
+// changes, on set_property and on edit_variable set_default: the default, the other team's copy and the caller's own
+// copy all keep their value, and the refusal names nothing of the other team's. Copies in the caller's own level, and
+// copies in scratch, do not hold the write back; another team's level does not hold back that team's own write.
+bool FMcpPathGateFollowedDefaultsTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	using namespace McpPathGateFollowedDefaults;
+	UEngineWireSubsystem* Bridge = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
+	if (!TestNotNull(TEXT("the editor subsystem"), Bridge))
+	{
+		return false;
+	}
+	FMcpPathGateFixture Fixture;
+	const FString Name = TEXT("BP_Followed") + Fixture.Root.Right(8);
+	UPackage* Package = McpCreatePackageOrNull(Fixture.TeamA + TEXT("/") + Name);
+	Fixture.Packages.Add(Package);
+	UBlueprint* Blueprint = Package ? FKismetEditorUtilities::CreateBlueprint(AActor::StaticClass(), Package, *Name, BPTYPE_Normal,
+		UBlueprint::StaticClass(), UBlueprintGeneratedClass::StaticClass()) : nullptr;
+	UWorld* Ours = MakeLevel(Fixture, Fixture.TeamA, TEXT("L_FollowedOurs"));
+	UWorld* Theirs = MakeLevel(Fixture, Fixture.TeamB, TEXT("L_FollowedTheirs"));
+	UWorld* Scratch = MakeLevel(Fixture, Fixture.TeamB, TEXT("L_FollowedScratch"), true);
+	if (!TestTrue(TEXT("a Blueprint of Team A's and three levels"), Blueprint && Blueprint->GeneratedClass && Ours && Theirs && Scratch))
+	{
+		return false;
+	}
+	Fixture.Keep(Blueprint);
+	AActor* Default = CastChecked<AActor>(Blueprint->GeneratedClass->GetDefaultObject());
+	AActor* Own = Place(*Ours, Blueprint->GeneratedClass, TEXT("FollowedOwn"));
+	AActor* Other = Place(*Theirs, Blueprint->GeneratedClass, TEXT("FollowedOther"));
+	AActor* Preview = Place(*Scratch, Blueprint->GeneratedClass, TEXT("FollowedPreview"));
+	if (TestTrue(TEXT("a copy in each level"), Own && Other && Preview))
+	{
+		{
+			const McpCapabilityPrincipal::FActiveRequestScope Scope(&Fixture.A);
+			TestTrue(TEXT("Team A's write would go on to Team B's copy"), McpPropertyCdoComponents::ReachesOutsideCaller({Own, Other}));
+			TestFalse(TEXT("not to its own"), McpPropertyCdoComponents::ReachesOutsideCaller({Own}));
+			TestFalse(TEXT("nor to a copy in scratch"), McpPropertyCdoComponents::ReachesOutsideCaller({Own, Preview}));
+		}
+		{
+			const McpCapabilityPrincipal::FActiveRequestScope Scope(&Fixture.B);
+			TestFalse(TEXT("Team B's copy is Team B's own"), McpPropertyCdoComponents::ReachesOutsideCaller({Other}));
+		}
+		TestFalse(TEXT("an unrestricted caller reaches every copy"), McpPropertyCdoComponents::ReachesOutsideCaller({Own, Other}));
+
+		const FString Path = FMcpPathGateFixture::PathOf(Blueprint);
+		for (const TPair<const TCHAR*, const TCHAR*>& Route : {TPair<const TCHAR*, const TCHAR*>(TEXT("inspect"), TEXT("set_property")),
+			TPair<const TCHAR*, const TCHAR*>(TEXT("manage_blueprint"), TEXT("set_default"))})
+		{
+			const TCHAR* const ValueKey = FCString::Strcmp(Route.Value, TEXT("set_property")) == 0 ? TEXT("value") : TEXT("propertyValue");
+			const FMcpCapturedResponse Reply = RunAs(*Bridge, Fixture.A, Route.Key, Write(Route.Value, Path, ValueKey));
+			const FString What = FString::Printf(TEXT("%s.%s"), Route.Key, Route.Value);
+			TestTrue(What + TEXT(" answers"), Reply.bCaptured);
+			TestEqual(What + TEXT(" is refused for the copy outside"), Reply.ErrorCode, FString(TEXT("PATH_NOT_PERMITTED")));
+			TestFalse(What + TEXT(" naming nothing of Team B's"), Reply.Message.Contains(TEXT("TeamB")) || Reply.Message.Contains(TEXT("L_Followed")));
+			TestEqual(What + TEXT(" leaves the default"), Default->InitialLifeSpan, 0.0f);
+			TestEqual(What + TEXT(" and Team B's copy"), Other->InitialLifeSpan, 0.0f);
+			TestEqual(What + TEXT(" and Team A's own copy"), Own->InitialLifeSpan, 0.0f);
+		}
+	}
+	Ours->DestroyWorld(false);
+	Theirs->DestroyWorld(false);
+	Scratch->DestroyWorld(false);
+	return true;
+}
+#endif
