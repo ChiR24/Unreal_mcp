@@ -3,7 +3,7 @@
 // standing on open ground high above the level, with a machine in the west room. compile_acoustics gives the rooms
 // their Audio Volumes; then wind is placed to be heard outside and kept quiet in the rooms, and a hum to be heard near
 // the machine, under a voice budget. The proof hears the placed actors as the engine will; the audit passes on them
-// and fails once the hum's emitters are gone.
+// and fails once the hum's emitters are gone. A second soundscape gives every optional layer parameter.
 // (tests/mcp-tools/core/soundscape.test.mjs)
 
 import fs from 'node:fs';
@@ -70,6 +70,17 @@ const REGION = { center: { x: 90600, y: 90250, z: 5175 }, size: { x: 3400, y: 23
 const WIND = { name: 'Wind', sound: `${FOLDER}/Wind`, zone: 'outside', heard: { minDb: -24, maxDb: -6 }, quietDb: -28, radius: 500, falloff: 4000 };
 const HUM = { name: 'Hum', sound: `${FOLDER}/Hum`, anchors: MACHINE, zone: 'near', near: 300, heard: { minDb: -12, maxDb: 0 }, quietDb: -24, radius: 150, falloff: 1500 };
 const SCAPE = { ...REGION, layers: [WIND, HUM] };
+// Every optional layer parameter given: the volumes an emitter may take, the occlusion trace and what it takes away,
+// whether the Audio Volumes apply, and the share of the zone to hold. Breeze and drone keep the Audio Volumes, which the
+// imported waves' own sound class (the engine's Master) leaves off, so each gets a sound class; the bed, heard everywhere
+// from far off, keeps neither the Audio Volumes nor the occlusion trace, so it gets none.
+const OPT = `MCPScapeOpt${ts}`;
+const EXPLICIT = { occlusion: true, occlusionVolume: 0.3, occlusionLpf: 1500, ambientZones: true, share: 0.9 };
+const BREEZE = { ...WIND, ...EXPLICIT, name: 'Breeze', volumes: [1, 0.84, 0.71, 0.5, 0.35, 0.25] };
+const DRONE = { ...HUM, ...EXPLICIT, name: 'Drone', volumes: [1, 0.71, 0.5, 0.35] };
+const BED = { name: 'Bed', sound: `${FOLDER}/Wind`, zone: 'all', heard: { minDb: -36, maxDb: 2 }, quietDb: -40, radius: 1000, falloff: 20000, volumes: [1, 0.5], occlusion: false, ambientZones: false, share: 0.9 };
+const SCAPE_OPT = { ...REGION, prefix: OPT, voiceBudget: 7, layers: [BREEZE, DRONE, BED] };
+const ASSET = (name) => `${FOLDER}/${OPT}/${name}.${name}`;
 
 const testCases = [
   { scenario: 'Setup: import the wind', toolName: 'manage_asset', arguments: { action: 'import', sourcePath: rel('Wind.wav'), destinationPath: FOLDER }, expected: 'success' },
@@ -91,12 +102,26 @@ const testCases = [
   { scenario: 'READ: the audit passes on what was placed, listeners and spots stood as the compile stood them', toolName: 'manage_audio', arguments: { action: 'audit_soundscape', ...SCAPE, listenerHeight: 170, listenerSpacing: 200, emitterHeight: 250, mergeRatio: 0.6, minRoomVolume: 4 }, expected: 'success', timeoutMs: 120000, assertions: [
     { path: 'structuredContent.result.audit.verdict', equals: 'pass', label: 'every rule holds' },
   ] },
+  { scenario: 'WRITE: every optional layer parameter given, the Audio Volumes kept by a sound class where the wave\'s own leaves them off', toolName: 'manage_audio', arguments: { action: 'compile_soundscape', ...SCAPE_OPT, folder: FOLDER }, expected: 'success', timeoutMs: 240000, assertions: [
+    { path: 'structuredContent.result.proof.verdict', equals: 'pass', label: 'each layer in its band for its share of its zone, quiet elsewhere, within the voice budget, as predicted' },
+    { path: 'structuredContent.result.assets', includes: ASSET('SC_Breeze'), label: 'the breeze keeps the Audio Volumes through a sound class made for it' },
+    { path: 'structuredContent.result.assets', includes: ASSET('SC_Drone'), label: 'and the drone' },
+    { path: 'structuredContent.result.assets', includes: ASSET('ATT_Bed'), label: 'the bed\'s attenuation' },
+    { path: 'structuredContent.result.assets', notIncludes: ASSET('SC_Bed'), label: 'and no sound class: the Audio Volumes stay off for it, as its wave\'s own class has them' },
+    { path: 'structuredContent.result.emitters', includesObject: { layer: 'Bed' }, label: 'the bed placed' },
+  ] },
+  { scenario: 'READ: the audit passes on them, given the same layers', toolName: 'manage_audio', arguments: { action: 'audit_soundscape', ...SCAPE_OPT }, expected: 'success', timeoutMs: 120000, assertions: [
+    { path: 'structuredContent.result.audit.verdict', equals: 'pass', label: 'every rule holds' },
+    { path: 'structuredContent.result.audit.layers', length: 3, label: 'three layers heard' },
+  ] },
+  { scenario: 'Cleanup: the second soundscape\'s emitters', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: `EngineWireSoundscape:${OPT}` }, expected: 'success' },
   { scenario: 'Setup: the hum\'s emitters taken away', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: 'EngineWireSoundscapeLayer:Hum' }, expected: 'success' },
   { scenario: 'READ: the audit finds the hum missing', toolName: 'manage_audio', arguments: { action: 'audit_soundscape', ...SCAPE }, expected: 'success', timeoutMs: 120000, assertions: [
     { path: 'structuredContent.result.audit.verdict', equals: 'fail', label: 'a rule missed' },
     { path: 'structuredContent.result.audit.layers.1.covered', equals: 0, label: 'nobody hears the hum' },
   ] },
   { scenario: 'ERROR: no layers', toolName: 'manage_audio', arguments: { action: 'audit_soundscape', ...REGION }, expected: 'error|MISSING_REQUIRED_PARAMETER' },
+  { scenario: 'ERROR: two layers whose names differ only in case (one tag)', toolName: 'manage_audio', arguments: { action: 'audit_soundscape', ...REGION, layers: [WIND, { ...WIND, name: 'wind' }] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a sound that is not there', toolName: 'manage_audio', arguments: { action: 'audit_soundscape', ...REGION, layers: [{ ...WIND, sound: `${FOLDER}/Nothing` }] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: anchors that match nothing', toolName: 'manage_audio', arguments: { action: 'compile_soundscape', ...REGION, layers: [{ ...HUM, anchors: `NoSuchActor_${ts}` }] }, expected: 'error|NO_ANCHORS' },
   { scenario: 'Cleanup: the emitters', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: `EngineWireSoundscape:${PREFIX}` }, expected: 'success|not found' },
