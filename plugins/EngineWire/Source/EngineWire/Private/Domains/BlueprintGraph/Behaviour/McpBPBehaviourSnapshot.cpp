@@ -256,6 +256,19 @@ FString UndoBatch(UBlueprint* Blueprint, const FSnapshot& Before, const TArray<T
                   TArray<TSharedPtr<FJsonValue>>& Results, const TSharedPtr<FJsonObject>& Report)
 {
     const int32 FailedIndex = FMath::Max(Results.Num() - 1, 0);
+    // the rows before the failing one are the steps that ran (every other step when a literal set after the last one
+    // failed: McpBPGraphBatchSteps.h FailStep), each naming its operations index
+    TArray<FString> Kept;
+    for (int32 Row = 0; Row < FailedIndex; ++Row)
+    {
+        const int32 Index = static_cast<int32>(GetJsonNumberField(Results[Row]->AsObject(), TEXT("index"), Row));
+        const TSharedPtr<FJsonObject> Step = Steps.IsValidIndex(Index) && Steps[Index].IsValid() ? Steps[Index]->AsObject() : nullptr;
+        if (GetJsonStringField(Step, TEXT("edit")) == TEXT("set_node_property") &&
+            !McpGetFirstStringField(Step, {TEXT("nodeId"), TEXT("nodeGuid")}).StartsWith(TEXT("$")))
+        {
+            Kept.Add(FString::Printf(TEXT("operations[%d]"), Index));
+        }
+    }
     Results.RemoveAt(0, FailedIndex); // success rows naming nodes the undo removed
     Detail::Restore(Blueprint, Before, Report.IsValid() ? Report : TSharedPtr<FJsonObject>(MakeShared<FJsonObject>()));
     if (!Before.bPackageDirty)
@@ -264,20 +277,10 @@ FString UndoBatch(UBlueprint* Blueprint, const FSnapshot& Before, const TArray<T
     }
     // ponytail: a property set on a node that was already there (an Expression) stays, since putting it back rebuilds
     // the node's pins; setting it again is harmless, so the reply names it. Snapshot node properties if that matters.
-    TArray<FString> Kept;
-    for (int32 Index = 0; Index < FailedIndex && Index < Steps.Num(); ++Index)
-    {
-        const TSharedPtr<FJsonObject> Step = Steps[Index].IsValid() ? Steps[Index]->AsObject() : nullptr;
-        if (GetJsonStringField(Step, TEXT("edit")) == TEXT("set_node_property") &&
-            !McpGetFirstStringField(Step, {TEXT("nodeId"), TEXT("nodeGuid")}).StartsWith(TEXT("$")))
-        {
-            Kept.Add(FString::Printf(TEXT("operations[%d]"), Index));
-        }
-    }
     const FString Except = Kept.Num() == 0 ? FString()
         : FString::Printf(TEXT(", except the node property %s set on a node that was already there (setting it again "
                                "is harmless)"), *FString::Join(Kept, TEXT(", ")));
-    return FString::Printf(TEXT("Nothing was applied: the %d step(s) before it were undone%s. Fix that step and send the "
-                                "whole batch again."), FailedIndex, *Except);
+    return FString::Printf(TEXT("Nothing was applied: the %d other step(s) that ran were undone%s. Fix that step and send "
+                                "the whole batch again."), FailedIndex, *Except);
 }
 } // namespace McpBlueprintBehaviour

@@ -81,8 +81,8 @@ ENGINEWIRE_API FSnapshot TakeSnapshot(UBlueprint* Blueprint);
 ENGINEWIRE_API bool RestoreSnapshot(UBlueprint* Blueprint, const FSnapshot& Before);
 
 /** Puts a Blueprint back after a build_graph batch failed (Before taken before step 0), and saves it when its package
- *  was clean before, so the disk matches too. Results holds a row per step up to the failed one, which it cuts to that
- *  row (the others name undone nodes). Report, when given, gets what Restore reports. Returns the reply's sentence on
+ *  was clean before, so the disk matches too. Results holds a row per step that ran, the failed one last (each row's
+ *  index names its step), which it cuts to that row (the others name undone nodes). Report, when given, gets what Restore reports. Returns the reply's sentence on
  *  what remains. */
 FString UndoBatch(UBlueprint* Blueprint, const FSnapshot& Before, const TArray<TSharedPtr<FJsonValue>>& Steps,
                   TArray<TSharedPtr<FJsonValue>>& Results, const TSharedPtr<FJsonObject>& Report = nullptr);
