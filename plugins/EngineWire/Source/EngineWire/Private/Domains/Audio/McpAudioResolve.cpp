@@ -123,4 +123,12 @@ UWorld* McpAudioOwnLevelOrReply(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridg
 	}
 	return World;
 }
+
+void McpAudioLatentReply(const TWeakObjectPtr<UEngineWireSubsystem>& Self, const FString& RequestId, const FString& Action, TFunction<void(UEngineWireSubsystem&)> Work)
+{
+	if (UEngineWireSubsystem* Owner = Self.Get())
+	{
+		Owner->RunLatentReply(RequestId, Action, [Owner, Work = MoveTemp(Work)]() { Work(*Owner); });
+	}
+}
 }

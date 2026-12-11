@@ -1,0 +1,183 @@
+// Copyright (c) 2025 EngineWire Contributors
+
+// compile_adaptive_music and audit_adaptive_music once the score is planned: the proof's renders run from the core ticker
+// (McpMetaSoundRender), so the game thread is free while the graphs build, and the call answers once they are in, in its
+// request's brackets (McpAudioLatentReply). A compile renders the score written into a probe with the asset's rates and
+// writes the asset in its last step only, as generate_dungeon builds what it solved: a proof that cannot run leaves the
+// asset as it was, and no step is ever taken back after the handler returned.
+
+#include "Domains/Audio/Music/McpMusicSteps.h"
+
+#if MCP_HAS_MUSIC_GRAPH
+#include "Domains/Audio/McpAudioPrivate.h"
+#include "Domains/Audio/Acoustics/McpAcousticPlace.h"
+#include "Foundation/McpScopedEditorTransaction.h"
+
+namespace McpMusicSteps
+{
+namespace
+{
+struct FRun
+{
+    TWeakObjectPtr<UEngineWireSubsystem> Self;
+    FString RequestId, Action, AssetPath;
+    TSharedPtr<FMcpBridgeWebSocket> Socket;
+    TSharedPtr<FJsonObject> Payload, Resp;
+    bool bCompile = false;
+    FProving Proving;
+    TStrongObjectPtr<UMetaSoundSource> Sound; // what renders: the probe (a compile) or the asset (an audit)
+    TArray<McpMetaSoundRender::FRendered> Out;
+    FString Untouched; // what a refusal before the write says of the asset
+};
+
+void Reply(UEngineWireSubsystem& Self, FRun& Run, const UMetaSoundSource& Sound, const FPlayed& Played)
+{
+    const McpMusicScore::FScore& Score = Run.Proving.Score;
+    const int32 Failed = Played.Model.Failed + Played.Audit.Checked.Failed;
+    Run.Resp->SetObjectField(Run.bCompile ? TEXT("proof") : TEXT("audit"), ProofJson(Played));
+    Run.Resp->SetStringField(TEXT("assetPath"), Sound.GetPathName());
+    Run.Resp->SetStringField(TEXT("stateInput"), TEXT("State"));
+    const FString Message = FString::Printf(TEXT("%s: %d stems, %d states, %.3f BPM, changes on %d-beat quanta; %s %s (%d rules missed)."), *Sound.GetPathName(), Score.Stems.Num(),
+                                            Score.States.Num(), Score.Bpm(), Score.QuantumBeats, Run.bCompile ? TEXT("proof") : TEXT("audit"), Failed == 0 ? TEXT("pass") : TEXT("fail"), Failed);
+    Run.Resp->SetStringField(TEXT("message"), Message);
+    Self.SendAutomationResponse(Run.Socket, Run.RequestId, true, Message, Run.Resp);
+}
+
+// The compile's last step: the score written into the asset, the model checked on the asset read back, and saved. A write or a proof that fails here takes the step back.
+void Write(UEngineWireSubsystem& Self, FRun& Run)
+{
+    const FString Name = FPackageName::GetShortName(Run.AssetPath);
+    FString Error, Code;
+    FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Adaptive Music")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
+    const bool bExisted = LoadObject<UMetaSoundSource>(nullptr, *(Run.AssetPath + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet) != nullptr;
+    UMetaSoundSource* Sound = McpAcousticPlace::FindOrCreate<UMetaSoundSource>(FPackageName::GetLongPackagePath(Run.AssetPath), Name, Error, Code);
+    if (!Sound)
+    {
+        Self.SendAutomationError(Run.Socket, Run.RequestId, Error, Code.IsEmpty() ? FString(TEXT("CREATE_FAILED")) : Code);
+        return;
+    }
+    if (!bExisted)
+    {
+        TScriptInterface<IMetaSoundDocumentInterface> Document(Sound);
+        FMetaSoundFrontendDocumentBuilder Builder(Document);
+        Builder.InitDocument();
+        FAssetRegistryModule::AssetCreated(Sound);
+    }
+    FPlayed Played;
+    const bool bWritten = McpMusicGraph::Write(*Sound, Run.Proving.Score, Error);
+    if (!bWritten || !EndProve(*Sound, Run.Proving, MoveTemp(Run.Out), Played, Error))
+    {
+        const FString Undone = McpAcousticPlace::TakeBack(Transaction, *Sound, !bExisted);
+        Self.SendAutomationError(Run.Socket, Run.RequestId, Error + Undone, bWritten ? TEXT("RENDER_FAILED") : TEXT("WRITE_FAILED"));
+        return;
+    }
+    if (!McpAcousticPlace::SaveAll({Sound}, Error))
+    {
+        Self.SendAutomationError(Run.Socket, Run.RequestId, Error, TEXT("SAVE_FAILED"));
+        return;
+    }
+    Transaction.DescribeInto(Run.Resp);
+    Reply(Self, Run, *Sound, Played);
+}
+
+// The renders are in (or one failed): the probe let go, and the answer given in the request's brackets.
+void Proved(const TSharedRef<FRun>& Run, TArray<McpMetaSoundRender::FRendered>&& Rendered, const FString& Failed)
+{
+    Run->Out = MoveTemp(Rendered);
+    if (Run->bCompile && Run->Sound)
+    {
+        Run->Sound->MarkAsGarbage();
+        Run->Sound.Reset();
+    }
+    McpAudioHandlers::McpAudioLatentReply(Run->Self, Run->RequestId, Run->Action, [Run, Failed](UEngineWireSubsystem& Self)
+    {
+        if (!Failed.IsEmpty())
+        {
+            Self.SendAutomationError(Run->Socket, Run->RequestId, Failed + Run->Untouched, TEXT("RENDER_FAILED"));
+            return;
+        }
+        if (Run->bCompile)
+        {
+            Write(Self, *Run);
+            return;
+        }
+        UMetaSoundSource* Sound = Run->Sound.Get();
+        FPlayed Played;
+        FString Error;
+        if (!IsValid(Sound))
+        {
+            Self.SendAutomationError(Run->Socket, Run->RequestId, FString::Printf(TEXT("%s was deleted while it played."), *Run->AssetPath), TEXT("ASSET_NOT_FOUND"));
+            return;
+        }
+        if (!EndProve(*Sound, Run->Proving, MoveTemp(Run->Out), Played, Error))
+        {
+            Self.SendAutomationError(Run->Socket, Run->RequestId, Error, TEXT("RENDER_FAILED"));
+            return;
+        }
+        Reply(Self, *Run, *Sound, Played);
+    });
+}
+} // namespace
+
+void ProveLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& Action, bool bCompile, const FString& AssetPath,
+                const TSharedPtr<FJsonObject>& Payload, const TSharedPtr<FJsonObject>& Resp, McpMusicScore::FScore&& Score)
+{
+    const FString Name = FPackageName::GetShortName(AssetPath);
+    FString Error, Code;
+    UMetaSoundSource* Existing = LoadObject<UMetaSoundSource>(nullptr, *(AssetPath + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+    // Refused before anything plays: engine content, the caller's paths, another kind of asset there.
+    if (bCompile && !McpAcousticPlace::CheckOutput<UMetaSoundSource>(FPackageName::GetLongPackagePath(AssetPath), Name, Error, Code))
+    {
+        Self->SendAutomationError(Socket, RequestId, Error, Code.IsEmpty() ? FString(TEXT("CREATE_FAILED")) : Code);
+        return;
+    }
+    if (!bCompile && !Existing)
+    {
+        Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("No MetaSound source at %s."), *AssetPath), TEXT("ASSET_NOT_FOUND"));
+        return;
+    }
+    const TSharedRef<FRun> Run = MakeShared<FRun>();
+    Run->Self = Self;
+    Run->RequestId = RequestId;
+    Run->Action = Action;
+    Run->AssetPath = AssetPath;
+    Run->Socket = Socket;
+    Run->Payload = Payload;
+    Run->Resp = Resp;
+    Run->bCompile = bCompile;
+    Run->Proving.Score = MoveTemp(Score);
+    if (bCompile)
+    {
+        Run->Untouched = Existing ? FString::Printf(TEXT(" %s was left as it was."), *Existing->GetPathName()) : FString(TEXT(" Nothing was created."));
+        Run->Sound.Reset(McpMetaSoundRender::MakeProbe(TEXT("AdaptiveMusicProbe"), Existing));
+        if (!McpMusicGraph::Write(*Run->Sound, Run->Proving.Score, Error))
+        {
+            Run->Sound->MarkAsGarbage();
+            Self->SendAutomationError(Socket, RequestId, Error + Run->Untouched, TEXT("WRITE_FAILED"));
+            return;
+        }
+    }
+    else
+    {
+        Run->Sound.Reset(Existing);
+    }
+    TArray<McpMetaSoundRender::FJob> Jobs;
+    const McpMetaSoundRender::FDone Done = [Run](TArray<McpMetaSoundRender::FRendered>&& Rendered, const FString& Failed) { Proved(Run, MoveTemp(Rendered), Failed); };
+    if (!BeginProve(*Run->Sound, Run->Proving, Jobs, Error) || !McpMetaSoundRender::Start(MoveTemp(Jobs), Done, Error))
+    {
+        for (const McpMetaSoundRender::FJob& Job : Jobs)
+        {
+            if (Job.bDiscard && Job.Sound)
+            {
+                Job.Sound->MarkAsGarbage(); // a stem's probe made before the proof stopped
+            }
+        }
+        if (bCompile)
+        {
+            Run->Sound->MarkAsGarbage();
+        }
+        Self->SendAutomationError(Socket, RequestId, Error + Run->Untouched, TEXT("RENDER_FAILED"));
+    }
+}
+} // namespace McpMusicSteps
+#endif

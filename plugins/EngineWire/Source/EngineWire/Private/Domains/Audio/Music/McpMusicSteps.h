@@ -7,7 +7,9 @@
 #include "Domains/Audio/Music/McpMusicGraph.h"
 #include "Domains/Audio/Music/McpMusicScore.h"
 
+class FMcpBridgeWebSocket;
 class UAudioComponent;
+class UEngineWireSubsystem;
 class UMetaSoundSource;
 class USoundWave;
 class UWorld;
@@ -46,12 +48,32 @@ struct FPlayed
 };
 
 #if MCP_HAS_MUSIC_GRAPH
-// The model check of the graph read back, then the render with scripted requests and its audit. Score's stems are
-// decoded in place as their Wave Players play them (bAsPlayed), as the sweeteners' proof does: no copy of the PCM is held.
-bool Prove(UMetaSoundSource& Sound, McpMusicScore::FScore& Score, FPlayed& Out, FString& OutError);
+// A proof under way: the score, and the requests its render scripts.
+struct FProving
+{
+    McpMusicScore::FScore Score;
+    TArray<McpMusicCheck::FRequest> Requests;
+    int32 Block = 0;
+    int32 Frames = 0;
+};
+
+// The proof's renders (McpMetaSoundRender), the score's first: Sound with requests of every state off the quantum, then
+// each stem alone through a probe of its Wave Player. Refused at once when Sound's graph cannot be read back.
+bool BeginProve(UMetaSoundSource& Sound, FProving& Proving, TArray<McpMetaSoundRender::FJob>& OutJobs, FString& OutError);
+
+// Once the renders are in: the model check of Asset's graph read back and the render's audit. The stems are taken as
+// their Wave Players played them (bAsPlayed), as the sweeteners' proof does: no copy of the PCM is held.
+bool EndProve(UMetaSoundSource& Asset, FProving& Proving, TArray<McpMetaSoundRender::FRendered>&& Rendered, FPlayed& Out, FString& OutError);
 
 /** The proof as a reply: the model check and the render's audit. */
 TSharedPtr<FJsonObject> ProofJson(const FPlayed& Played);
+
+/** compile_adaptive_music (bCompile) or audit_adaptive_music once the score is planned (Resp holds the plan): the proof's
+ *  renders run from the core ticker and the call answers once they are in, in its brackets. A compile proves the score
+ *  written into a probe with the asset's rates, then writes the asset, checks the model on the asset read back and
+ *  saves it, in its last step: a proof that cannot run leaves the asset as it was. */
+void ProveLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& Action, bool bCompile, const FString& AssetPath,
+                const TSharedPtr<FJsonObject>& Payload, const TSharedPtr<FJsonObject>& Resp, McpMusicScore::FScore&& Score);
 
 /** The audio component of the actor that plays the score. */
 UAudioComponent* FindMusic(UWorld* World, const FString& ActorName);

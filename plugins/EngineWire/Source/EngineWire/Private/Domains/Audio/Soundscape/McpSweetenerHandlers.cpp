@@ -3,7 +3,8 @@
 // compile_sweeteners, audit_sweeteners and play_sweeteners: a soundscape's one-shots as a seeded Bernoulli process on
 // a clock (McpSweeteners), written as a looping MetaSound and placed as Ambient Sounds that each set their own Seed
 // (at given spots, or on a bed layer's emitters), proven by renders at each emitter's seed against the engine's own
-// coin and picker replayed and by the replays' statistics, and played on a Quartz clock from its next beat.
+// coin and picker replayed and by the replays' statistics (from the core ticker, McpSweetenerLatent), and played on a
+// Quartz clock from its next beat.
 
 #include "Domains/Audio/McpAudioPrivate.h"
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
@@ -213,22 +214,9 @@ bool HandleSweetenerActions(UEngineWireSubsystem* Self, const FString& RequestId
     double Seconds = 30.0, Hours = 1.0;
     Payload->TryGetNumberField(TEXT("auditSeconds"), Seconds);
     Payload->TryGetNumberField(TEXT("statsHours"), Hours);
-    McpSweetenerSteps::FProof Proof;
-    if (!McpSweetenerSteps::Prove(*Sound, Spec, Written, McpSweetenerSteps::Emitters(World, Prefix), FMath::Clamp(Seconds, 1.0, 600.0), FMath::Clamp(Hours, 0.01, 24.0), Proof, Error))
-    {
-        Self->SendAutomationError(Socket, RequestId, Error, TEXT("RENDER_FAILED"));
-        return true;
-    }
-    Resp->SetObjectField(bCompile ? TEXT("proof") : TEXT("audit"), McpSweetenerSteps::ProofJson(Proof));
-    Resp->SetStringField(TEXT("assetPath"), Sound->GetPathName());
-    Resp->SetStringField(TEXT("seedInput"), McpSweeteners::SeedInput.ToString());
-    Resp->SetNumberField(TEXT("probability"), McpMusicSteps::Round(Written.Probability, 1e-7));
-    Resp->SetNumberField(TEXT("tickSeconds"), McpMusicSteps::Round(Written.PeriodS, 1e-6));
-    const int32 Count = McpSweetenerSteps::Emitters(World, Prefix).Num();
-    const FString Message = FString::Printf(TEXT("%s: %d one-shots, %.2f a minute on a %.3f s tick, %d emitters; %s %s (%d rules missed)."), *Sound->GetPathName(), Spec.Sounds.Num(), Spec.RatePerMinute,
-                                            Spec.PeriodS, Count, bCompile ? TEXT("proof") : TEXT("audit"), Proof.Failed == 0 ? TEXT("pass") : TEXT("fail"), Proof.Failed);
-    Resp->SetStringField(TEXT("message"), Message);
-    Self->SendAutomationResponse(Socket, RequestId, true, Message, Resp);
+    // Proved from the core ticker and answered once the renders are in (McpSweetenerLatent.cpp): the game thread is not held.
+    McpSweetenerSteps::ProveLater(Self, RequestId, Socket, TEXT("manage_audio ") + Lower, bCompile, *Sound, MoveTemp(Spec), Written, McpSweetenerSteps::Emitters(World, Prefix),
+                                  FMath::Clamp(Seconds, 1.0, 600.0), FMath::Clamp(Hours, 0.01, 24.0), Resp);
     return true;
 #else
     Self->SendAutomationError(Socket, RequestId, TEXT("Sweeteners are written and played with the MetaSound document builder of UE 5.5 or later."), TEXT("NOT_SUPPORTED_IN_VERSION"));

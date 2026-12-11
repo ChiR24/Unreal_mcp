@@ -68,6 +68,10 @@ UWorld* McpAudioEditorWorldOrReply(UEngineWireSubsystem* Self, TSharedPtr<FMcpBr
 // a PATH_NOT_PERMITTED reply when the open level, or the current level new actors go to, is outside a path-restricted
 // caller's paths.
 UWorld* McpAudioOwnLevelOrReply(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket, const FString& RequestId);
+// Work that answers RequestId after its handler returned (an offline render ended, McpMetaSoundRender): run in the
+// request's brackets (UEngineWireSubsystem::RunLatentReply), so the reply carries what a direct one does; nothing runs
+// when the subsystem is gone. Action names the call as the journal does ("manage_audio <action>").
+void McpAudioLatentReply(const TWeakObjectPtr<UEngineWireSubsystem>& Self, const FString& RequestId, const FString& Action, TFunction<void(UEngineWireSubsystem&)> Work);
 // The world whose sound is heard: a running game's while one plays (its audio device is the active one and the
 // editor world's is muted), else the editor's.
 inline UWorld* McpAudibleWorld()

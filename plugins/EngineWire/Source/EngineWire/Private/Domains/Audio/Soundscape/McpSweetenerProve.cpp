@@ -146,23 +146,31 @@ TArray<FEmitter> Emitters(UWorld* World, const FString& Prefix)
 }
 
 #if MCP_HAS_SWEETENERS
-bool Prove(UMetaSoundSource& Sound, McpSweeteners::FSpec& Spec, const McpSweeteners::FWritten& Written, const TArray<FEmitter>& Placed, double AuditSeconds, double Hours, FProof& Out,
-           FString& OutError)
+bool BeginProve(UMetaSoundSource& Sound, McpSweeteners::FSpec& Spec, const McpSweeteners::FWritten& Written, const TArray<FEmitter>& Placed, double AuditSeconds, FProving& Proving,
+                TArray<McpMetaSoundRender::FJob>& OutJobs, FString& OutError)
 {
+    FProof& Out = Proving.Proof;
     McpSweeteners::CheckGraph(Written, Spec, Out.Graph);
-    for (McpMusicScore::FStem& Each : Spec.Sounds)
+    for (int32 I = 0; I < Spec.Sounds.Num(); ++I)
     {
         // The one-shot as the Wave Player plays it from its start (codec included), by the engine's generator.
+        McpMusicScore::FStem& Each = Spec.Sounds[I];
         Each.StartFrame = 0;
         Each.LoopFrames = Each.Frames;
-        if (!Each.bAsPlayed && !McpMusicGraph::DecodeAsPlayed(Each, Each.Frames, OutError))
+        McpMetaSoundRender::FJob Probe;
+        if (!Each.bAsPlayed && !McpMusicGraph::StemProbe(Each, Each.Frames, Probe, OutError))
         {
             return false;
+        }
+        if (!Each.bAsPlayed)
+        {
+            OutJobs.Add(MoveTemp(Probe));
+            Proving.Probed.Add(I);
         }
     }
     const double SR = Spec.Sounds[0].SampleRate;
     Out.Block = McpMusicGraph::BlockFrames(Sound, SR);
-    TArray<int32> Seeds;
+    TArray<int32>& Seeds = Proving.Seeds;
     TArray<FString> Strays;
     for (const FEmitter& Each : Placed)
     {
@@ -184,25 +192,34 @@ bool Prove(UMetaSoundSource& Sound, McpSweeteners::FSpec& Spec, const McpSweeten
     {
         Seeds.Add(Written.SeedDefault >= 0 ? Written.SeedDefault : McpSweeteners::Seeds(1, 1)[0]);
     }
-    const int32 Frames = FMath::Clamp(FMath::RoundToInt(AuditSeconds * SR), Out.Block, FMath::RoundToInt(600.0 * SR));
+    Proving.Frames = FMath::Clamp(FMath::RoundToInt(AuditSeconds * SR), Out.Block, FMath::RoundToInt(600.0 * SR));
     for (int32 I = 0; I < Seeds.Num() && I < 4; ++I)
     {
-        TArray<float> Left, Right;
         TArray<FAudioParameter> Parameters;
         Parameters.Add(FAudioParameter(McpSweeteners::SeedInput, Seeds[I]));
-        if (!McpMusicGraph::Render(Sound, SR, Frames, TArray<McpMusicCheck::FRequest>(), Left, Right, OutError, Parameters))
-        {
-            return false;
-        }
-        Out.Heard.Add(McpSweeteners::Hear(Written, Spec, Seeds[I], Out.Block, Left, Right));
+        OutJobs.Add(McpMusicGraph::Job(Sound, SR, Proving.Frames, TArray<McpMusicCheck::FRequest>(), Parameters));
     }
-    Out.Statistics = McpSweeteners::Statistics(Written, Spec, Seeds, Hours);
+    return true;
+}
+
+void EndProve(McpSweeteners::FSpec& Spec, const McpSweeteners::FWritten& Written, double Hours, FProving& Proving, TArray<McpMetaSoundRender::FRendered>&& Rendered)
+{
+    FProof& Out = Proving.Proof;
+    int32 Next = 0;
+    for (const int32 Index : Proving.Probed)
+    {
+        McpMusicGraph::TakeAsPlayed(Spec.Sounds[Index], MoveTemp(Rendered[Next++]), Spec.Sounds[Index].Frames);
+    }
+    for (int32 I = 0; I < Proving.Seeds.Num() && I < 4 && Rendered.IsValidIndex(Next); ++I, ++Next)
+    {
+        Out.Heard.Add(McpSweeteners::Hear(Written, Spec, Proving.Seeds[I], Out.Block, Rendered[Next].Left, Rendered[Next].Right));
+    }
+    Out.Statistics = McpSweeteners::Statistics(Written, Spec, Proving.Seeds, Hours);
     Out.Failed = Out.Graph.Failed + Out.Statistics.Failed + Out.Emitters.Failed;
     for (const McpSweeteners::FHeard& Each : Out.Heard)
     {
         Out.Failed += Each.Checked.Failed;
     }
-    return true;
 }
 #endif
 

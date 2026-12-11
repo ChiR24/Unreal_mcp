@@ -9,6 +9,9 @@
 #include "Domains/Audio/Modal/McpModalSynth.h"
 #include "Domains/Audio/Modal/McpModalVoxels.h"
 
+class FMcpBridgeWebSocket;
+class UEngineWireSubsystem;
+class UMetaSoundSource;
 class UStaticMesh;
 class UWorld;
 
@@ -66,6 +69,14 @@ bool Derive(const FInputs& In, FDerived& Out, FString& OutError);
 // re the loudest within 1.5 dB, for the modes within 40 dB of it), fit (the modes explain 99% of the sound's
 // energy after the strike: nothing else rings), headroom (peak between -12 and -1 dBFS).
 FJudged Judge(const FDerived& Derived, const TArray<float>& Samples);
+
+// compile_impact_sound once the bank is derived and the asset may be written: the bank played on a probe with the
+// asset's rates, corrected and played again (McpMetaSoundRender, from the core ticker), then written into the asset,
+// saved, judged and answered in the request's brackets. A render that fails leaves the asset as it was.
+void Compile(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& Action, const FInputs& In, FDerived&& Derived);
+
+// audit_impact_sound: Sound played and judged against the derived modes, answered once it has played.
+void Audit(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& Action, UMetaSoundSource& Sound, const FInputs& In, FDerived&& Derived);
 #endif
 
 /** The reply: what was solved and made, and the verdict when the sound was judged. */

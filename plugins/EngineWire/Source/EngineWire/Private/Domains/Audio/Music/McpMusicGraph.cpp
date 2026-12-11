@@ -6,11 +6,8 @@
 #include "Domains/Audio/Music/McpMusicGraphParts.h"
 #include "Domains/Audio/McpMetaSoundWriter.h"
 #include "Editor.h"
-#include "HAL/PlatformProcess.h"
 #include "Interfaces/MetasoundFrontendSourceInterface.h"
 #include "Interfaces/MetasoundOutputFormatInterfaces.h"
-#include "MetasoundGenerator.h"
-#include "Sound/SoundGenerator.h"
 #include "Sound/SoundWave.h"
 
 namespace McpMusicGraph
@@ -120,82 +117,24 @@ bool Write(UMetaSoundSource& Sound, const McpMusicScore::FScore& Score, FString&
     return true;
 }
 
-bool Render(UMetaSoundSource& Sound, double SampleRate, int32 Frames, const TArray<McpMusicCheck::FRequest>& Requests, TArray<float>& OutLeft, TArray<float>& OutRight, FString& OutError,
-            const TArray<FAudioParameter>& Parameters)
+McpMetaSoundRender::FJob Job(UMetaSoundSource& Sound, double SampleRate, int32 Frames, const TArray<McpMusicCheck::FRequest>& Requests, const TArray<FAudioParameter>& Parameters)
 {
-    OutLeft.Reset();
-    OutRight.Reset();
-    const int32 Block = BlockFrames(Sound, SampleRate);
-    FSoundGeneratorInitParams Params;
-    Params.AudioDeviceID = GEngine ? GEngine->GetMainAudioDeviceID() : 0;
-    Params.SampleRate = float(SampleRate);
-    Params.NumChannels = 2;
-    Params.NumFramesPerCallback = Block;
-    Params.AudioMixerNumOutputFrames = Block;
-    static uint64 NextInstance = 0x4D75736963000000ull; // ids of our own, apart from the mixer's sound instances
-    Params.InstanceID = ++NextInstance;
-    Params.GraphName = Sound.GetName();
-    ISoundGeneratorPtr Generator = Sound.CreateSoundGenerator(Params, TArray<FAudioParameter>(Parameters));
-    if (!Generator.IsValid())
+    McpMetaSoundRender::FJob Out;
+    Out.Sound.Reset(&Sound);
+    Out.SampleRate = SampleRate;
+    Out.Channels = 2;
+    Out.CallbackFrames = BlockFrames(Sound, SampleRate);
+    Out.Frames = Frames;
+    Out.Parameters = Parameters;
+    Out.IntInput = StateInput;
+    for (const McpMusicCheck::FRequest& Request : Requests)
     {
-        OutError = TEXT("The MetaSound made no generator.");
-        return false;
+        Out.IntChanges.Emplace(Request.Frame, Request.State);
     }
-    // Every MetaSound source's generator is a Metasound::FMetasoundGenerator; its graph is set on the call that
-    // first renders it (the build runs on a task), which is then the graph's first block.
-    Metasound::FMetasoundGenerator* Graph = static_cast<Metasound::FMetasoundGenerator*>(Generator.Get());
-    TSharedRef<bool, ESPMode::ThreadSafe> bSet = MakeShared<bool, ESPMode::ThreadSafe>(false);
-    const FDelegateHandle Handle = Graph->AddGraphSetCallback(Metasound::FOnSetGraph::FDelegate::CreateLambda([bSet]() { *bSet = true; }));
-    TArray<float> Interleaved;
-    Interleaved.SetNumZeroed(2 * Block);
-    OutLeft.Reserve(Frames);
-    OutRight.Reserve(Frames);
-    const double Deadline = FPlatformTime::Seconds() + 30.0;
-    bool bStarted = false;
-    int32 Next = 0;
-    Generator->OnBeginGenerate();
-    while (OutLeft.Num() < Frames)
-    {
-        if (bStarted)
-        {
-            while (Next < Requests.Num() && Requests[Next].Frame <= OutLeft.Num())
-            {
-                Graph->SetInputValue<int32>(StateInput, Requests[Next++].State);
-            }
-        }
-        const bool bWasSet = *bSet;
-        const int32 Made = Generator->OnGenerateAudio(Interleaved.GetData(), Interleaved.Num());
-        if (Made <= 0)
-        {
-            break;
-        }
-        if (!bWasSet && !*bSet)
-        {
-            if (FPlatformTime::Seconds() > Deadline)
-            {
-                break;
-            }
-            FPlatformProcess::Sleep(0.002f);
-            continue;
-        }
-        bStarted = true;
-        for (int32 F = 0; F < Made / 2 && OutLeft.Num() < Frames; ++F)
-        {
-            OutLeft.Add(Interleaved[2 * F]);
-            OutRight.Add(Interleaved[2 * F + 1]);
-        }
-    }
-    Generator->OnEndGenerate();
-    Graph->RemoveGraphSetCallback(Handle);
-    if (!bStarted)
-    {
-        OutError = TEXT("The MetaSound's graph did not build within 30 s.");
-        return false;
-    }
-    return true;
+    return Out;
 }
 
-bool DecodeAsPlayed(McpMusicScore::FStem& Stem, int32 Frames, FString& OutError)
+bool StemProbe(const McpMusicScore::FStem& Stem, int32 Frames, McpMetaSoundRender::FJob& OutJob, FString& OutError)
 {
     if (!Stem.Wave)
     {
@@ -205,14 +144,9 @@ bool DecodeAsPlayed(McpMusicScore::FStem& Stem, int32 Frames, FString& OutError)
     // A transient probe: the stem alone through a Wave Player set as the plan sets it (start, loop), straight to the
     // outputs, rendered by the same generator as the score; what comes out is what the score's Wave Player plays,
     // codec and loop seams included.
-    UMetaSoundSource* Probe = NewObject<UMetaSoundSource>(GetTransientPackage(), MakeUniqueObjectName(GetTransientPackage(), UMetaSoundSource::StaticClass(), TEXT("MusicStemProbe")),
-                                                          RF_Transient);
+    UMetaSoundSource* Probe = McpMetaSoundRender::MakeProbe(TEXT("MusicStemProbe"), nullptr);
     TScriptInterface<IMetaSoundDocumentInterface> Document(Probe);
     bool bOk = false;
-    {
-        FMetaSoundFrontendDocumentBuilder Initial(Document);
-        Initial.InitDocument();
-    }
     {
         MCP_METASOUND_BUILDER(Builder, Document);
         bOk = MakeLoopingStereo(Builder, Document, *Probe, OutError);
@@ -234,24 +168,26 @@ bool DecodeAsPlayed(McpMusicScore::FStem& Stem, int32 Frames, FString& OutError)
         }
         MCP_METASOUND_FINISH(Builder);
     }
-    TArray<float> Left, Right;
-    if (bOk)
-    {
-        Register(*Probe);
-        bOk = Render(*Probe, Stem.SampleRate, Frames, TArray<McpMusicCheck::FRequest>(), Left, Right, OutError);
-    }
-    Probe->MarkAsGarbage();
     if (!bOk)
     {
+        Probe->MarkAsGarbage();
         OutError = FString::Printf(TEXT("%s could not be decoded as played: %s"), *Stem.Path, *OutError);
         return false;
     }
-    Left.SetNumZeroed(Frames);
-    Right.SetNumZeroed(Frames);
-    Stem.Left = MoveTemp(Left);
-    Stem.Right = MoveTemp(Right);
-    Stem.bAsPlayed = true;
+    Register(*Probe);
+    OutJob = Job(*Probe, Stem.SampleRate, Frames, TArray<McpMusicCheck::FRequest>());
+    OutJob.Label = FString::Printf(TEXT("%s could not be decoded as played"), *Stem.Path);
+    OutJob.bDiscard = true;
     return true;
+}
+
+void TakeAsPlayed(McpMusicScore::FStem& Stem, McpMetaSoundRender::FRendered&& Rendered, int32 Frames)
+{
+    Stem.Left = MoveTemp(Rendered.Left);
+    Stem.Right = MoveTemp(Rendered.Right);
+    Stem.Left.SetNumZeroed(Frames);
+    Stem.Right.SetNumZeroed(Frames);
+    Stem.bAsPlayed = true;
 }
 } // namespace McpMusicGraph
 #endif

@@ -86,25 +86,15 @@ TSharedPtr<FJsonObject> PlanJson(const McpMusicScore::FScore& Score)
 }
 
 #if MCP_HAS_MUSIC_GRAPH
-// The model check of the graph read back, then the render with scripted requests and its audit.
-bool Prove(UMetaSoundSource& Sound, McpMusicScore::FScore& Score, FPlayed& Out, FString& OutError)
+namespace
 {
-    // Each stem's playable data built now, in the runtime format: a just-imported wave builds it on a task, and a
-    // build that finishes while a render plays republishes the wave and reseeks its player mid-render.
-    for (const McpMusicScore::FStem& Stem : Score.Stems)
-    {
-        if (Stem.Wave && !Stem.Wave->GetCompressedData(Stem.Wave->GetRuntimeFormat()))
-        {
-            OutError = FString::Printf(TEXT("%s has no %s data to play."), *Stem.Path, *Stem.Wave->GetRuntimeFormat().ToString());
-            return false;
-        }
-    }
-    McpMusicCheck::FWritten Written;
+// The graph read back, its Wave Players in the score's order: each matched to the stem it plays.
+bool ReadPlayers(UMetaSoundSource& Sound, const McpMusicScore::FScore& Score, McpMusicCheck::FWritten& Written, FString& OutError)
+{
     if (!McpMusicGraph::ReadBack(Sound, Written, OutError))
     {
         return false;
     }
-    // The Wave Players in the score's order: each matched to the stem it plays.
     TArray<McpMusicCheck::FWrittenStem> Matched;
     for (const McpMusicScore::FStem& Stem : Score.Stems)
     {
@@ -126,25 +116,63 @@ bool Prove(UMetaSoundSource& Sound, McpMusicScore::FScore& Score, FPlayed& Out, 
         Written.Notes.Add(FString::Printf(TEXT("%d Wave Players play stems the score does not have"), Written.Stems.Num() - Score.Stems.Num()));
     }
     Written.Stems = MoveTemp(Matched);
-    Out.Block = McpMusicGraph::BlockFrames(Sound, Score.SampleRate);
-    Out.Model = McpMusicCheck::ModelCheck(Written, Score, Out.Block);
-    int32 Frames = 0;
-    const TArray<McpMusicCheck::FRequest> Requests = McpMusicCheck::Schedule(Score, Out.Block, Frames);
-    TArray<float> Left, Right;
-    if (!McpMusicGraph::Render(Sound, Score.SampleRate, Frames, Requests, Left, Right, OutError))
+    return true;
+}
+} // namespace
+
+bool BeginProve(UMetaSoundSource& Sound, FProving& Proving, TArray<McpMetaSoundRender::FJob>& OutJobs, FString& OutError)
+{
+    McpMusicScore::FScore& Score = Proving.Score;
+    // Each stem's playable data built now, in the runtime format: a just-imported wave builds it on a task, and a
+    // build that finishes while a render plays republishes the wave and reseeks its player mid-render.
+    for (const McpMusicScore::FStem& Stem : Score.Stems)
     {
-        return false;
-    }
-    Out.Seconds = Left.Num() / Score.SampleRate;
-    // The audit explains the output by the stems as their Wave Players play them, not by the imported PCM.
-    for (McpMusicScore::FStem& Stem : Score.Stems)
-    {
-        if (!McpMusicGraph::DecodeAsPlayed(Stem, Left.Num(), OutError))
+        if (Stem.Wave && !Stem.Wave->GetCompressedData(Stem.Wave->GetRuntimeFormat()))
         {
+            OutError = FString::Printf(TEXT("%s has no %s data to play."), *Stem.Path, *Stem.Wave->GetRuntimeFormat().ToString());
             return false;
         }
     }
-    Out.Audit = McpMusicCheck::Audit(Written, Score, Out.Block, Requests, Left, Right);
+    McpMusicCheck::FWritten Written;
+    if (!ReadPlayers(Sound, Score, Written, OutError))
+    {
+        return false;
+    }
+    Proving.Block = McpMusicGraph::BlockFrames(Sound, Score.SampleRate);
+    Proving.Requests = McpMusicCheck::Schedule(Score, Proving.Block, Proving.Frames);
+    OutJobs.Add(McpMusicGraph::Job(Sound, Score.SampleRate, Proving.Frames, Proving.Requests));
+    // The audit explains the output by the stems as their Wave Players play them, not by the imported PCM: each stem
+    // alone through a probe, rendered beside the score.
+    for (const McpMusicScore::FStem& Stem : Score.Stems)
+    {
+        McpMetaSoundRender::FJob Probe;
+        if (!McpMusicGraph::StemProbe(Stem, Proving.Frames, Probe, OutError))
+        {
+            return false;
+        }
+        OutJobs.Add(MoveTemp(Probe));
+    }
+    return true;
+}
+
+bool EndProve(UMetaSoundSource& Asset, FProving& Proving, TArray<McpMetaSoundRender::FRendered>&& Rendered, FPlayed& Out, FString& OutError)
+{
+    McpMusicScore::FScore& Score = Proving.Score;
+    McpMusicCheck::FWritten Written;
+    if (Rendered.Num() != Score.Stems.Num() + 1 || !ReadPlayers(Asset, Score, Written, OutError))
+    {
+        OutError = OutError.IsEmpty() ? FString(TEXT("The proof's renders did not all come back.")) : OutError;
+        return false;
+    }
+    Out.Block = Proving.Block;
+    Out.Model = McpMusicCheck::ModelCheck(Written, Score, Out.Block);
+    const TArray<float> Left = MoveTemp(Rendered[0].Left), Right = MoveTemp(Rendered[0].Right);
+    Out.Seconds = Left.Num() / Score.SampleRate;
+    for (int32 I = 0; I < Score.Stems.Num(); ++I)
+    {
+        McpMusicGraph::TakeAsPlayed(Score.Stems[I], MoveTemp(Rendered[I + 1]), Left.Num());
+    }
+    Out.Audit = McpMusicCheck::Audit(Written, Score, Out.Block, Proving.Requests, Left, Right);
     return true;
 }
 

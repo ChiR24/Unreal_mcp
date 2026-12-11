@@ -3,10 +3,10 @@
 // analyze_music, compile_adaptive_music, audit_adaptive_music, play_adaptive_music and set_music_state: an adaptive
 // score from stems and states (McpMusicScore, on Ellis's beat tracker), written as a looping stereo MetaSound whose
 // state changes wait for the bar (McpMusicGraph), proven by a model check of the graph read back and by a render with
-// scripted state changes (McpMusicCheck), and played on a Quartz clock at the score's tempo, started on its bar.
+// scripted state changes (McpMusicCheck) played from the core ticker (McpMusicCompile), and played on a Quartz clock
+// at the score's tempo, started on its bar.
 
 #include "Domains/Audio/McpAudioPrivate.h"
-#include "Domains/Audio/Acoustics/McpAcousticPlace.h"
 #include "Domains/Audio/Music/McpBeatTrack.h"
 #include "Domains/Audio/Music/McpMusicCheck.h"
 #include "Domains/Audio/Music/McpMusicGraph.h"
@@ -14,7 +14,6 @@
 #include "Domains/Audio/Music/McpMusicSteps.h"
 
 #include "Components/AudioComponent.h"
-#include "Foundation/McpScopedEditorTransaction.h"
 #include "Quartz/AudioMixerClockHandle.h"
 #include "Quartz/QuartzSubsystem.h"
 #include "Sound/SoundWave.h"
@@ -186,64 +185,12 @@ bool HandleMusicActions(UEngineWireSubsystem* Self, const FString& RequestId, co
 #if MCP_HAS_MUSIC_GRAPH
     FString AssetPath = FString::Printf(TEXT("/Game/Audio/Music/MS_%s_Adaptive"), *FPaths::MakeValidFileName(FPaths::GetBaseFilename(Score.Stems[0].Path), TEXT('_')));
     Payload->TryGetStringField(TEXT("assetPath"), AssetPath);
-    const FString Name = FPackageName::GetShortName(AssetPath);
-    UMetaSoundSource* Sound = nullptr;
-    FPlayed Played;
-    if (bCompile)
+    if (bAudit)
     {
-        FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Adaptive Music")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
-        const bool bExisted = LoadObject<UMetaSoundSource>(nullptr, *(AssetPath + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet) != nullptr;
-        Sound = McpAcousticPlace::FindOrCreate<UMetaSoundSource>(FPackageName::GetLongPackagePath(AssetPath), Name, Error, Code);
-        if (!Sound)
-        {
-            Self->SendAutomationError(Socket, RequestId, Error, Code.IsEmpty() ? FString(TEXT("CREATE_FAILED")) : Code);
-            return true;
-        }
-        if (!bExisted)
-        {
-            TScriptInterface<IMetaSoundDocumentInterface> Document(Sound);
-            FMetaSoundFrontendDocumentBuilder Builder(Document);
-            Builder.InitDocument();
-            FAssetRegistryModule::AssetCreated(Sound);
-        }
-        // Proved before it is saved: a proof that cannot run takes the write back, and a saved score is never replaced by it.
-        const bool bWritten = McpMusicGraph::Write(*Sound, Score, Error);
-        if (!bWritten || !Prove(*Sound, Score, Played, Error))
-        {
-            const FString Undone = McpAcousticPlace::TakeBack(Transaction, *Sound, !bExisted);
-            Self->SendAutomationError(Socket, RequestId, Error + Undone, bWritten ? TEXT("RENDER_FAILED") : TEXT("WRITE_FAILED"));
-            return true;
-        }
-        if (!McpAcousticPlace::SaveAll({Sound}, Error))
-        {
-            Self->SendAutomationError(Socket, RequestId, Error, TEXT("SAVE_FAILED"));
-            return true;
-        }
-        Transaction.DescribeInto(Resp);
-    }
-    else
-    {
-        Sound = LoadObject<UMetaSoundSource>(nullptr, *(AssetPath + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
-        if (!Sound)
-        {
-            Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("No MetaSound source at %s."), *AssetPath), TEXT("ASSET_NOT_FOUND"));
-            return true;
-        }
         McpHandlerUtils::MarkNoAssetsChanged(Resp);
-        if (!Prove(*Sound, Score, Played, Error))
-        {
-            Self->SendAutomationError(Socket, RequestId, Error, TEXT("RENDER_FAILED"));
-            return true;
-        }
     }
-    const int32 Failed = Played.Model.Failed + Played.Audit.Checked.Failed;
-    Resp->SetObjectField(bCompile ? TEXT("proof") : TEXT("audit"), ProofJson(Played));
-    Resp->SetStringField(TEXT("assetPath"), Sound->GetPathName());
-    Resp->SetStringField(TEXT("stateInput"), TEXT("State"));
-    const FString Message = FString::Printf(TEXT("%s: %d stems, %d states, %.3f BPM, changes on %d-beat quanta; %s %s (%d rules missed)."), *Sound->GetPathName(), Score.Stems.Num(),
-                                            Score.States.Num(), Score.Bpm(), Score.QuantumBeats, bCompile ? TEXT("proof") : TEXT("audit"), Failed == 0 ? TEXT("pass") : TEXT("fail"), Failed);
-    Resp->SetStringField(TEXT("message"), Message);
-    Self->SendAutomationResponse(Socket, RequestId, true, Message, Resp);
+    // Proved from the core ticker and answered once the renders are in (McpMusicCompile.cpp): the game thread is not held.
+    ProveLater(Self, RequestId, Socket, TEXT("manage_audio ") + Lower, bCompile, AssetPath, Payload, Resp, MoveTemp(Score));
     return true;
 #else
     const FString Message = TEXT("The score is analyzed on every version; writing and playing it as a MetaSound needs the MetaSound document builder of UE 5.5 or later.");

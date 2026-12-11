@@ -1,0 +1,106 @@
+// Copyright (c) 2025 EngineWire Contributors
+
+// compile_sweeteners and audit_sweeteners once the graph is read back: the proof's renders run from the core ticker
+// (McpMetaSoundRender), so the game thread is free while the graphs build, and the call answers once they are in, in its
+// request's brackets (McpAudioLatentReply). A compile's asset is saved and its emitters placed before the proof, in the
+// handler's bracket: what that bracket changed is checked into the reply then, and the reply counts its undo step, as
+// set_property's watch answers after its own bracket (McpPropObjectWatch).
+
+#include "Domains/Audio/Soundscape/McpSweetenerSteps.h"
+
+#if MCP_HAS_SWEETENERS
+#include "Core/Journal/McpValidateDelta.h"
+#include "Core/Requests/McpUndoLedger.h"
+#include "Domains/Audio/McpAudioPrivate.h"
+#include "Domains/Audio/Music/McpMusicSteps.h"
+#include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
+
+namespace McpSweetenerSteps
+{
+namespace
+{
+struct FRun
+{
+    TWeakObjectPtr<UEngineWireSubsystem> Self;
+    FString RequestId, Action, AssetPath;
+    TSharedPtr<FMcpBridgeWebSocket> Socket;
+    TSharedPtr<FJsonObject> Resp;
+    bool bCompile = false;
+    McpSweeteners::FSpec Spec;
+    McpSweeteners::FWritten Written;
+    FProving Proving;
+    TArray<McpMetaSoundRender::FRendered> Out;
+    double Hours = 1.0;
+    int32 Emitters = 0;
+};
+
+void Reply(UEngineWireSubsystem& Self, FRun& Run)
+{
+    EndProve(Run.Spec, Run.Written, Run.Hours, Run.Proving, MoveTemp(Run.Out));
+    const FProof& Proof = Run.Proving.Proof;
+    Run.Resp->SetObjectField(Run.bCompile ? TEXT("proof") : TEXT("audit"), ProofJson(Proof));
+    Run.Resp->SetStringField(TEXT("assetPath"), Run.AssetPath);
+    Run.Resp->SetStringField(TEXT("seedInput"), McpSweeteners::SeedInput.ToString());
+    Run.Resp->SetNumberField(TEXT("probability"), McpMusicSteps::Round(Run.Written.Probability, 1e-7));
+    Run.Resp->SetNumberField(TEXT("tickSeconds"), McpMusicSteps::Round(Run.Written.PeriodS, 1e-6));
+    const FString Message = FString::Printf(TEXT("%s: %d one-shots, %.2f a minute on a %.3f s tick, %d emitters; %s %s (%d rules missed)."), *Run.AssetPath, Run.Spec.Sounds.Num(),
+                                            Run.Spec.RatePerMinute, Run.Spec.PeriodS, Run.Emitters, Run.bCompile ? TEXT("proof") : TEXT("audit"), Proof.Failed == 0 ? TEXT("pass") : TEXT("fail"),
+                                            Proof.Failed);
+    Run.Resp->SetStringField(TEXT("message"), Message);
+    Self.SendAutomationResponse(Run.Socket, Run.RequestId, true, Message, Run.Resp);
+}
+} // namespace
+
+void ProveLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& Action, bool bCompile, UMetaSoundSource& Sound,
+                McpSweeteners::FSpec&& Spec, const McpSweeteners::FWritten& Written, const TArray<FEmitter>& Placed, double AuditSeconds, double Hours, const TSharedPtr<FJsonObject>& Resp)
+{
+    const TSharedRef<FRun> Run = MakeShared<FRun>();
+    Run->Self = Self;
+    Run->RequestId = RequestId;
+    Run->Action = Action;
+    Run->AssetPath = Sound.GetPathName();
+    Run->Socket = Socket;
+    Run->Resp = Resp;
+    Run->bCompile = bCompile;
+    Run->Spec = MoveTemp(Spec);
+    Run->Written = Written;
+    Run->Hours = Hours;
+    Run->Emitters = Placed.Num();
+    TArray<McpMetaSoundRender::FJob> Jobs;
+    FString Error;
+    const McpMetaSoundRender::FDone Done = [Run](TArray<McpMetaSoundRender::FRendered>&& Rendered, const FString& Failed)
+    {
+        Run->Out = MoveTemp(Rendered);
+        McpAudioHandlers::McpAudioLatentReply(Run->Self, Run->RequestId, Run->Action, [Run, Failed](UEngineWireSubsystem& Owner)
+        {
+            if (Failed.IsEmpty())
+            {
+                Reply(Owner, *Run);
+            }
+            else
+            {
+                Owner.SendAutomationError(Run->Socket, Run->RequestId, Failed, TEXT("RENDER_FAILED"));
+            }
+        });
+    };
+    if (!BeginProve(Sound, Run->Spec, Run->Written, Placed, AuditSeconds, Run->Proving, Jobs, Error) || !McpMetaSoundRender::Start(MoveTemp(Jobs), Done, Error))
+    {
+        for (const McpMetaSoundRender::FJob& Job : Jobs)
+        {
+            if (Job.bDiscard && Job.Sound)
+            {
+                Job.Sound->MarkAsGarbage(); // a one-shot's probe made before the proof stopped
+            }
+        }
+        Self->SendAutomationError(Socket, RequestId, Error, TEXT("RENDER_FAILED"));
+        return;
+    }
+    if (bCompile)
+    {
+        McpChangeWatch::AddWarnings(RequestId, Resp);
+        McpValidateDelta::AddWarnings(RequestId, Resp);
+        McpUndoLedger::Park(RequestId);
+    }
+}
+} // namespace McpSweetenerSteps
+#endif
