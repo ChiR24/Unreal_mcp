@@ -19,6 +19,7 @@
 #include "Sections/MovieSceneCameraCutSection.h"
 #include "Tracks/MovieScene3DTransformTrack.h"
 #include "Tracks/MovieSceneCameraCutTrack.h"
+#include "Tracks/MovieSceneFloatTrack.h"
 #include "CineCameraActor.h"
 #include "CineCameraComponent.h"
 
@@ -78,6 +79,30 @@ UMovieSceneCameraCutSection* CutTo(UMovieScene& MovieScene, const FGuid& Binding
         Cut->SetRange(TRange<FFrameNumber>(Start, End));
     }
     return Cut;
+}
+
+// The focal-length tracks on the camera's binding or a component's bound under it, which would play over the lens the
+// flight sets (as Sequencer plays a keyed lens over the component's): removed in the flight's step, as the flight's
+// transform track replaces the camera's own.
+void RemoveLensTracks(UMovieScene& MovieScene, const FGuid& Binding)
+{
+    TArray<UMovieSceneTrack*> Lens;
+    for (const FMovieSceneBinding& Bound : AsConst(MovieScene).GetBindings())
+    {
+        const FMovieScenePossessable* Possessable = MovieScene.FindPossessable(Bound.GetObjectGuid());
+        for (UMovieSceneTrack* Track : Bound.GetObjectGuid() == Binding || (Possessable && Possessable->GetParent() == Binding) ? Bound.GetTracks() : TArray<UMovieSceneTrack*>())
+        {
+            const UMovieSceneFloatTrack* Float = Cast<UMovieSceneFloatTrack>(Track);
+            if (Float && Float->GetPropertyName() == GET_MEMBER_NAME_CHECKED(UCineCameraComponent, CurrentFocalLength))
+            {
+                Lens.Add(Track);
+            }
+        }
+    }
+    for (UMovieSceneTrack* Track : Lens)
+    {
+        MovieScene.RemoveTrack(*Track);
+    }
 }
 
 void KeyFlight(UMovieScene3DTransformSection& Section, const FFlightKeys& Keys, FFrameRate Ticks, FFrameNumber Start)
@@ -154,6 +179,7 @@ bool WriteFlight(ULevelSequence& Sequence, FFlyCamera& Camera, const FFlightKeys
     {
         Cine->Modify(); // in this undo step: undoing the flight gives back a camera's own lens and focus
         Cine->SetCurrentFocalLength(static_cast<float>(Camera.FocalLength));
+        RemoveLensTracks(*MovieScene, Binding); // the lens planned is the lens played
         if (Camera.FocusOn)
         {
             Cine->FocusSettings.FocusMethod = ECameraFocusMethod::Tracking;
