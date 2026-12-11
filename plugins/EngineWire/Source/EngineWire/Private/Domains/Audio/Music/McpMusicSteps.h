@@ -55,14 +55,17 @@ struct FProving
     TArray<McpMusicCheck::FRequest> Requests;
     int32 Block = 0;
     int32 Frames = 0;
+    McpMetaSoundRender::FRates Rates; // what the score played at: EndProve's asset must render at them too
 };
 
 // The proof's renders (McpMetaSoundRender), the score's first: Sound with requests of every state off the quantum, then
-// each stem alone through a probe of its Wave Player. Refused at once when Sound's graph cannot be read back.
+// each stem alone through a probe of its Wave Player. Refused at once when Sound's graph cannot be read back. The
+// stems' imported PCM is let go once the renders are made: the audit reads them as played.
 bool BeginProve(UMetaSoundSource& Sound, FProving& Proving, TArray<McpMetaSoundRender::FJob>& OutJobs, FString& OutError);
 
 // Once the renders are in: the model check of Asset's graph read back and the render's audit. The stems are taken as
-// their Wave Players played them (bAsPlayed), as the sweeteners' proof does: no copy of the PCM is held.
+// their Wave Players played them (bAsPlayed), as the sweeteners' proof does: no copy of the PCM is held. Refused when
+// Asset no longer renders at the rates the score played at (its settings changed while it played).
 bool EndProve(UMetaSoundSource& Asset, FProving& Proving, TArray<McpMetaSoundRender::FRendered>&& Rendered, FPlayed& Out, FString& OutError);
 
 /** The proof as a reply: the model check and the render's audit. */

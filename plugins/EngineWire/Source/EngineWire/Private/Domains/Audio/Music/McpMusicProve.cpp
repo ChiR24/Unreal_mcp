@@ -128,7 +128,8 @@ bool BeginProve(UMetaSoundSource& Sound, FProving& Proving, TArray<McpMetaSoundR
     {
         return false;
     }
-    Proving.Block = McpMusicGraph::BlockFrames(Sound, Score.SampleRate);
+    Proving.Rates = McpMetaSoundRender::RatesOf(Sound, Score.SampleRate);
+    Proving.Block = Proving.Rates.BlockFrames;
     Proving.Requests = McpMusicCheck::Schedule(Score, Proving.Block, Proving.Frames);
     // The score plays every stem: a just-imported one is still built on a task and loaded, and the render starts once
     // each one's audio is in memory (McpMetaSoundRender), so no Wave Player starts late or is reseeked by a build.
@@ -148,6 +149,12 @@ bool BeginProve(UMetaSoundSource& Sound, FProving& Proving, TArray<McpMetaSoundR
         }
         OutJobs.Add(MoveTemp(Probe));
     }
+    // The stems' audio, as imported, is read by the plan only: the audit takes them as played (TakeAsPlayed).
+    for (McpMusicScore::FStem& Stem : Score.Stems)
+    {
+        Stem.Left.Empty();
+        Stem.Right.Empty();
+    }
     return true;
 }
 
@@ -158,6 +165,13 @@ bool EndProve(UMetaSoundSource& Asset, FProving& Proving, TArray<McpMetaSoundRen
     if (Rendered.Num() != Score.Stems.Num() + 1 || !ReadPlayers(Asset, Score, Written, OutError))
     {
         OutError = OutError.IsEmpty() ? FString(TEXT("The proof's renders did not all come back.")) : OutError;
+        return false;
+    }
+    const McpMetaSoundRender::FRates Now = McpMetaSoundRender::RatesOf(Asset, Score.SampleRate);
+    if (Now != Proving.Rates)
+    {
+        OutError = FString::Printf(TEXT("%s now renders at %d Hz in %d-frame blocks, not at the %d Hz in %d-frame blocks the score was proved at: its settings changed while it played. Run the call again."),
+                                   *Asset.GetPathName(), Now.SampleRate, Now.BlockFrames, Proving.Rates.SampleRate, Proving.Rates.BlockFrames);
         return false;
     }
     Out.Block = Proving.Block;
