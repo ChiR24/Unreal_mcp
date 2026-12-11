@@ -180,13 +180,14 @@ bool UEngineWireSubsystem::HandleDeleteAssets(
     }
   }
   // A folder is deleted whole, forced or not: what outside it used its assets (an actor placed in the open level from
-  // one of its Blueprints) breaks, and the reply names it.
+  // one of its Blueprints) breaks, and the reply names it, per asset.
   for (const FString &Package : DeleteSet) {
     if (!Broken.Contains(Package) && UEditorAssetLibrary::DoesDirectoryExist(Package)) {
-      TArray<FString> Users = McpOutsideReferencersOfFolder(Package, DeleteSet);
-      if (Users.Num() > 0) { Broken.Add(Package, MoveTemp(Users)); }
+      Broken.Append(McpOutsideReferencersOfFolder(Package, DeleteSet));
     }
   }
+  // Assets a failed folder delete still removed: their users broke all the same.
+  TArray<FString> GoneFromFailedFolders;
 
   int32 PathIndex = -1;
   for (const FString &Path : PathsToDelete) {
@@ -218,6 +219,10 @@ bool UEngineWireSubsystem::HandleDeleteAssets(
         // Name what survived, so a caller never has to list the folder again to find out.
         FailedToDeletePaths.Add(SafePath);
         for (const FString &Left : Remaining) { FailedToDeletePaths.Add(Left + TEXT(" (left in the deleted folder)")); }
+        for (const FAssetData &Asset : InFolder) {
+          const FString Package = Asset.PackageName.ToString();
+          if (!McpAssetExists(Package) && !FPackageName::DoesPackageExist(Package)) { GoneFromFailedFolders.Add(Package); }
+        }
       }
     } else if (McpAssetExists(SafePath) ||
                FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(SafePath))) {
@@ -267,7 +272,8 @@ bool UEngineWireSubsystem::HandleDeleteAssets(
 
   TArray<FString> BrokenReferences;
   for (const TPair<FString, TArray<FString>> &Each : Broken) {
-    if (DeletedPaths.ContainsByPredicate([&Each](const FString &D) { return Each.Key == D || Each.Key.StartsWith(D + TEXT("/")); })) {
+    if (GoneFromFailedFolders.Contains(Each.Key) ||
+        DeletedPaths.ContainsByPredicate([&Each](const FString &D) { return Each.Key == D || Each.Key.StartsWith(D + TEXT("/")); })) {
       BrokenReferences.Add(FString::Printf(TEXT("%s (its references in %s are now None)"), *Each.Key, *FString::Join(Each.Value, TEXT(", "))));
     }
   }

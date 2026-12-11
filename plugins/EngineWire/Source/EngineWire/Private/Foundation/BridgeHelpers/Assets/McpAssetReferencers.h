@@ -67,14 +67,15 @@ inline TArray<FString> McpOutsideReferencers(const FString& PackageName, const T
     return Outside;
 }
 
-// The packages outside DeleteSet that reference any asset under Folder, which a folder delete removes whole: each
-// asset's registry referencers, and the memory referencers of the loaded ones in one search (an actor placed in the open
-// level from a Blueprint in the folder, a material instance made over one of its materials).
-inline TArray<FString> McpOutsideReferencersOfFolder(const FString& Folder, const TArray<FString>& DeleteSet)
+// The packages outside DeleteSet that reference each asset under Folder, keyed by that asset's package: a folder delete
+// removes them all, and one that stops partway has still broken the users of what it removed. Each asset's registry
+// referencers count, and the memory referencers of the loaded ones (an actor placed in the open level from a Blueprint
+// in the folder, a material instance made over one of its materials).
+inline TMap<FString, TArray<FString>> McpOutsideReferencersOfFolder(const FString& Folder, const TArray<FString>& DeleteSet)
 {
     TArray<FAssetData> Assets;
     FAssetRegistryModule::GetRegistry().GetAssetsByPath(FName(*Folder), Assets, /*bRecursive=*/true);
-    TArray<FString> Outside;
+    TMap<FString, TArray<FString>> Outside;
     TArray<UObject*> Loaded;
     for (const FAssetData& Asset : Assets)
     {
@@ -84,7 +85,7 @@ inline TArray<FString> McpOutsideReferencersOfFolder(const FString& Folder, cons
         for (const FAssetIdentifier& Ref : Refs)
         {
             const FString RefPackage = Ref.PackageName.ToString();
-            if (McpReferencerOutside(RefPackage, Package, DeleteSet)) Outside.AddUnique(RefPackage);
+            if (McpReferencerOutside(RefPackage, Package, DeleteSet)) Outside.FindOrAdd(Package).AddUnique(RefPackage);
         }
         if (UPackage* Found = FindPackage(nullptr, *Package))
         {
@@ -92,26 +93,41 @@ inline TArray<FString> McpOutsideReferencersOfFolder(const FString& Folder, cons
         }
     }
     if (Loaded.Num() == 0) return Outside;
-    const auto AddOutside = [&Outside, &Folder, &DeleteSet](const UObject* Referencer) {
+    const auto OutsideName = [&Folder, &DeleteSet](const UObject* Referencer) {
         const UPackage* RefPackage = IsValid(Referencer) ? McpReferencerPackage(Referencer) : nullptr;
-        if (!RefPackage || RefPackage == GetTransientPackage() || RefPackage->HasAnyFlags(RF_Transient)) return;
+        if (!RefPackage || RefPackage == GetTransientPackage() || RefPackage->HasAnyFlags(RF_Transient)) return FString();
         const FString RefName = RefPackage->GetName();
-        if (!RefName.StartsWith(TEXT("/Engine/Transient")) && McpReferencerOutside(RefName, Folder, DeleteSet)) Outside.AddUnique(RefName);
+        return !RefName.StartsWith(TEXT("/Engine/Transient")) && McpReferencerOutside(RefName, Folder, DeleteSet) ? RefName : FString();
+    };
+    const auto AddOutside = [&Outside, &OutsideName](const UObject* Asset, const UObject* Referencer) {
+        const FString RefName = OutsideName(Referencer);
+        if (!RefName.IsEmpty()) Outside.FindOrAdd(Asset->GetOutermost()->GetName()).AddUnique(RefName);
     };
     // A Blueprint is used through the class it generates: an actor placed from it is an instance of that class, which
     // no property of the actor names, and a variable typed with it references the class, not the Blueprint.
-    TArray<UObject*> Classes;
+    const auto Referencees = [](UObject* Object) {
+        TArray<UObject*> Objects{Object};
+        if (const UBlueprint* Blueprint = Cast<UBlueprint>(Object); Blueprint && IsValid(Blueprint->GeneratedClass)) Objects.Add(Blueprint->GeneratedClass);
+        return Objects;
+    };
+    TArray<UObject*> All;
     for (UObject* Object : Loaded)
     {
+        All.Append(Referencees(Object));
         const UBlueprint* Blueprint = Cast<UBlueprint>(Object);
         if (!Blueprint || !IsValid(Blueprint->GeneratedClass)) continue;
-        Classes.Add(Blueprint->GeneratedClass);
         TArray<UObject*> Instances;
         GetObjectsOfClass(Blueprint->GeneratedClass, Instances, /*bIncludeDerivedClasses=*/true, RF_ClassDefaultObject | RF_ArchetypeObject);
-        for (const UObject* Instance : Instances) AddOutside(Instance);
+        for (const UObject* Instance : Instances) AddOutside(Object, Instance);
     }
-    Loaded.Append(Classes);
-    for (UObject* Referencer : FReferencerFinder::GetAllReferencers(Loaded, nullptr)) AddOutside(Referencer);
+    // One search over every loaded asset finds whether anything outside uses them in memory; only then is each searched
+    // alone, to name the asset it uses.
+    const TArray<UObject*> Users = FReferencerFinder::GetAllReferencers(All, nullptr);
+    if (!Users.ContainsByPredicate([&OutsideName](const UObject* User) { return !OutsideName(User).IsEmpty(); })) return Outside;
+    for (UObject* Object : Loaded)
+    {
+        for (const UObject* User : FReferencerFinder::GetAllReferencers(Referencees(Object), nullptr)) AddOutside(Object, User);
+    }
     return Outside;
 }
 
