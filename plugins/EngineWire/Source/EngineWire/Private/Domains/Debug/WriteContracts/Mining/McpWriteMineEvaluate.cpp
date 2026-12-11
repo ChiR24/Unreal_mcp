@@ -129,6 +129,7 @@ void MineReportToJson(const FMineReport& Report, const TSharedPtr<FJsonObject>& 
     Out->SetNumberField(TEXT("samples"), Report.Samples);
     Out->SetNumberField(TEXT("capabilities"), Report.Capabilities);
     Out->SetNumberField(TEXT("contracts"), Report.Contracts);
+    if (Report.KeptCapabilities > 0) Out->SetNumberField(TEXT("keptCapabilities"), Report.KeptCapabilities);
     TSharedRef<FJsonObject> Kinds = MakeShared<FJsonObject>();
     for (const auto& Pair : Report.ByKind) Kinds->SetNumberField(Pair.Key, Pair.Value);
     Out->SetObjectField(TEXT("byKind"), Kinds);

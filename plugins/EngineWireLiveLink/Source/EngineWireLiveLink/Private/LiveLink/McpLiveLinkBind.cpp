@@ -92,13 +92,13 @@ UActorComponent* NamedComponent(AActor& Actor, const FString& Name)
 bool HandleBindLiveLinkSubject(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
 	ILiveLinkClient* LiveLink = Client();
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	if (!LiveLink || !World)
 	{
 		Bridge.SendAutomationError(Socket, RequestId, TEXT("The Live Link client is not running."), TEXT("LIVELINK_NOT_BUILT"));
 		return true;
 	}
-	if (GEditor->PlayWorld)
+	if (McpHandlerUtils::IsPlaySessionRunning())
 	{
 		Bridge.SendAutomationError(Socket, RequestId, TEXT("Stop Play first: the binding is made in the editor level."), TEXT("PIE_ACTIVE"));
 		return true;

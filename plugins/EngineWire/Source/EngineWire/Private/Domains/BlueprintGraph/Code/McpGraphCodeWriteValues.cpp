@@ -11,6 +11,7 @@
 #include "K2Node_AddPinInterface.h"
 #include "K2Node_Variable.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpGraphCode
 {
@@ -261,7 +262,7 @@ TSharedPtr<FJsonObject> PlayCheck(const TArray<FSExpr>& Forms, const UBlueprint*
     // The Blueprint's actors in the open level: with none, an actor Blueprint is spawned into the Play world for the check.
     UClass* Class = Blueprint ? Blueprint->GeneratedClass.Get() : nullptr;
     const FString SpawnClass = Class && Class->IsChildOf(AActor::StaticClass()) ? Blueprint->GetPathName() : FString();
-    UWorld* EditorWorld = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+    UWorld* EditorWorld = McpHandlerUtils::GetEditorWorld();
     int32 Instances = 0;
     if (EditorWorld && !SpawnClass.IsEmpty())
     {

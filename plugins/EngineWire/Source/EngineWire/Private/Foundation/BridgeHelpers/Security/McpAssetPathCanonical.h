@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Misc/Paths.h"
 #include "Misc/PackageName.h"
 
@@ -115,12 +116,13 @@ inline void McpNormalizeSlashes(FString& Path)
 	FPaths::RemoveDuplicateSlashes(Path);
 }
 
-// A content path as every handler takes one. A path with no leading slash whose first segment is a mounted content
-// root names that root ("Engine/BasicShapes/Sphere" is /Engine/BasicShapes/Sphere, "Game/Maps/A" is /Game/Maps/A);
-// any other is under /Game ("Props/Crate" is /Game/Props/Crate). A /Game folder named like a mount is reached with
-// its leading slash. It reads mount state, so it runs on the game thread: the socket-thread gate never roots a
-// relative value (McpCapabilityPathScan carries it raw).
-inline FString McpRootedContentPath(const FString& Path)
+// A content path as every handler takes one, for whoever asks. A path with no leading slash whose first segment is a
+// mounted content root names that root ("Engine/BasicShapes/Sphere" is /Engine/BasicShapes/Sphere, "Game/Maps/A" is
+// /Game/Maps/A); any other is under /Game ("Props/Crate" is /Game/Props/Crate). A /Game folder named like a mount is
+// reached with its leading slash. It reads mount state, so it runs on the game thread: the socket-thread gate never
+// roots a relative value (McpCapabilityPathScan carries it raw). Handlers root with McpRootedContentPath below; this
+// is for code that judges the caller itself or reads no request value (the value stage, a project setting).
+inline FString McpRootedContentPathUnheld(const FString& Path)
 {
 	if (Path.StartsWith(TEXT("/")))
 	{
@@ -133,13 +135,26 @@ inline FString McpRootedContentPath(const FString& Path)
 	return (bMountRoot ? TEXT("/") : TEXT("/Game/")) + Path;
 }
 
+// A relative value a handler reads as content (a mesh, a folder, a map, under any key), rooted as above: "" when the
+// active request is path-restricted and it roots outside what that caller may reach (its prefixes, or the engine's own
+// content), whether or not anything is there, so the handler refuses it as a path it cannot root and no reply turns on
+// what exists outside. A full path is returned as it is: the gate has judged it.
+inline FString McpRootedContentPath(const FString& Path)
+{
+	const FString Rooted = McpRootedContentPathUnheld(Path);
+	return Path.StartsWith(TEXT("/")) || McpCapabilityPrincipal::ActiveRequestPermitsReference(FPackageName::ObjectPathToPackageName(Rooted))
+		? Rooted
+		: FString();
+}
+
 /**
  * Canonical `/Game`-rooted form of a client-supplied content path, or an empty
  * string when the value is not a content path (or is one the engine must never
  * accept: traversal, or a drive-letter/object-suffix colon).
  *
  * bAssumeGameRoot mirrors the handlers that prepend `/Game` to a bare relative
- * path; pass it wherever the executor would do the same.
+ * path; pass it wherever the executor would do the same. A path-restricted
+ * caller's relative path outside its paths is then refused (McpRootedContentPath).
  */
 inline FString McpCanonicalizeContentPath(const FString& InPath, bool bAssumeGameRoot = false)
 {

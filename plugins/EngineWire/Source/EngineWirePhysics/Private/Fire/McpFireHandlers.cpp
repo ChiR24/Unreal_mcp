@@ -34,7 +34,7 @@ constexpr const TCHAR* DefaultPath = TEXT("/Game/Fire/BP_FireDirector");
 UWorld* FireWorld(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
     UWorld* World = McpHandlerUtils::GetEditorWorld();
-    if (!World || (GEditor && GEditor->PlayWorld))
+    if (!World || McpHandlerUtils::IsPlaySessionRunning())
     {
         Bridge.SendAutomationError(Socket, RequestId, World ? TEXT("Stop Play first: the fire is laid on the editor level.") : TEXT("No editor world."), World ? TEXT("PIE_ACTIVE") : TEXT("EDITOR_NOT_READY"));
         return nullptr;

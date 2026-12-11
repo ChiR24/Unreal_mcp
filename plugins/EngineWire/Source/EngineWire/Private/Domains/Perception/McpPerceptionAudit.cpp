@@ -138,7 +138,13 @@ bool HandleAuditMaterials(UEngineWireSubsystem& Bridge, const FString& RequestId
     }
     if (Checks.Contains(TEXT("instancing")))
     {
-        const TSharedPtr<FJsonObject> Instancing = InstancingGroups(McpHandlerUtils::GetEditorWorld());
+        UWorld* World = McpHandlerUtils::GetEditorWorld();
+        if (!World)
+        {
+            Bridge.SendAutomationError(Socket, RequestId, TEXT("No editor world available"), TEXT("NO_WORLD"));
+            return true;
+        }
+        const TSharedPtr<FJsonObject> Instancing = InstancingGroups(World);
         Result->SetObjectField(TEXT("instancing"), Instancing);
         const TArray<TSharedPtr<FJsonValue>>* Groups = nullptr;
         Said.Add(FString::Printf(TEXT("%d group(s) of repeated meshes to instance"), Instancing->TryGetArrayField(TEXT("groups"), Groups) ? Groups->Num() : 0));

@@ -44,7 +44,7 @@ TSharedPtr<FJsonValue> Xyz(const FVector& At)
 // actor Play has not streamed in, the editor's.
 bool ReadRoute(UWorld* Play, const TSharedPtr<FJsonObject>& Payload, TArray<FVector>& Route, FString& Error)
 {
-	UWorld* Placed = GEditor->GetEditorWorldContext().World();
+	UWorld* Placed = McpHandlerUtils::GetEditorWorld();
 	const auto Find = [&](const FString& Name) { AActor* Found = FindActorByNameInWorldForMcp(Play, Name, false); return Found ? Found : FindActorByNameInWorldForMcp(Placed, Name, false); };
 	const FString SplineName = GetJsonStringField(Payload, TEXT("spline"));
 	if (!SplineName.IsEmpty())
@@ -96,7 +96,7 @@ bool HandlePredictStreaming(UEngineWireSubsystem& Bridge, const FString& Request
 		Bridge.SendAutomationError(Socket, RequestId, Message, Code);
 		return true;
 	};
-	UWorld* World = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+	UWorld* World = McpHandlerUtils::GetPlayWorld();
 	if (!World)
 	{
 		return Refuse(TEXT("NOT_PLAYING"), TEXT("Streaming cells are made when Play starts: start Play (control_editor play) first."));

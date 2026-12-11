@@ -51,7 +51,7 @@ bool HandleInspectSettingsAction(
                 Resp->SetBoolField(TEXT("useDistanceScaledCamera"), ViewportSettings->bUseDistanceScaledCameraSpeed);
             }
             Resp->SetBoolField(TEXT("isSimulating"), GEditor->bIsSimulatingInEditor);
-            Resp->SetBoolField(TEXT("isPIEActive"), GEditor->PlayWorld != nullptr);
+            Resp->SetBoolField(TEXT("isPIEActive"), McpHandlerUtils::IsPlaySessionRunning());
             Resp->SetNumberField(TEXT("gameAgnosticSavedFPS"), GEngine ? GEngine->GetMaxFPS() : 0.0);
             Resp->SetBoolField(TEXT("isEditor"), GIsEditor);
             Resp->SetNumberField(TEXT("gRunningCommandlet"), IsRunningCommandlet() ? 1 : 0);
@@ -118,8 +118,7 @@ bool HandleInspectSettingsAction(
         else if (LowerSubAction.Equals(TEXT("get_selected_actors")))
         {
             TArray<TSharedPtr<FJsonValue>> ActorsArray;
-            TArray<AActor*> SelectedActors;
-            GEditor->GetSelectedActors()->GetSelectedObjects(SelectedActors);
+            const TArray<AActor*> SelectedActors = McpHandlerUtils::GetSelectedActors();
             for (AActor* Actor : SelectedActors)
             {
                 if (Actor && McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor))

@@ -118,9 +118,9 @@ bool ExplainWidget(UEngineWireSubsystem& Self, const FString& RequestId, const T
         return true;
     }
     FTree Tree;
-    if (GEditor && GEditor->PlayWorld)
+    if (McpHandlerUtils::IsPlaySessionRunning())
     {
-        CheckLive(Tree, GEditor->PlayWorld.Get(), Class);
+        CheckLive(Tree, McpHandlerUtils::GetPlayWorld(), Class);
     }
     else
     {

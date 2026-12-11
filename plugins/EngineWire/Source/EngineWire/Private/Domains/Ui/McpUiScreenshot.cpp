@@ -96,8 +96,8 @@ bool HandleScreenshotAction(
 
   UGameViewportClient *ViewportClient = nullptr;
   bool bUsingPieViewport = false;
-  if (GEditor->PlayWorld) {
-    if (UWorld *PlayWorld = GEditor->PlayWorld.Get()) {
+  if (McpHandlerUtils::IsPlaySessionRunning()) {
+    if (UWorld *PlayWorld = McpHandlerUtils::GetPlayWorld()) {
       ViewportClient = PlayWorld->GetGameViewport();
       bUsingPieViewport = ViewportClient != nullptr;
     }

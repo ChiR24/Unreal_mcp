@@ -14,6 +14,7 @@
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Async/Async.h"
 #include "HAL/PlatformTime.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpLanes
 {
@@ -69,7 +70,7 @@ void AnswerTraffic(UEngineWireSubsystem& Bridge, const FString& RequestId, const
 
 bool HandleSimulateTraffic(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-	UWorld* World = GEditor ? (GEditor->PlayWorld ? GEditor->PlayWorld.Get() : GEditor->GetEditorWorldContext().World()) : nullptr;
+	UWorld* World = GEditor ? (McpHandlerUtils::IsPlaySessionRunning() ? McpHandlerUtils::GetPlayWorld() : McpHandlerUtils::GetEditorWorld()) : nullptr;
 	FGraph Graph;
 	TArray<AActor*> Stale;
 	FString Error;

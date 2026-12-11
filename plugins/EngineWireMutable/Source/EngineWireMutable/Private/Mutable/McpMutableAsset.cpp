@@ -20,6 +20,7 @@
 #include "MuCO/CustomizableObject.h"
 #include "MuCOE/CustomizableObjectFactory.h"
 #include "Safety/McpSafeOperations.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpMutable
 {
@@ -38,7 +39,7 @@ bool HandleVerifyCustomizableObject(UEngineWireSubsystem& Bridge, const FString&
 
 bool HandleMakeCustomizableObject(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-	if (!GEditor || GEditor->PlayWorld)
+	if (!GEditor || McpHandlerUtils::IsPlaySessionRunning())
 	{
 		Bridge.SendAutomationError(Socket, RequestId, TEXT("A customizable object is made in the editor, not during Play: stop Play first."), TEXT("PIE_ACTIVE"));
 		return true;

@@ -11,6 +11,7 @@
 #include "Logging/TokenizedMessage.h"
 #include "RenderingThread.h"
 #include "Safety/McpMissingReferences.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 // Every Blueprint compile the plugin runs (a Control Rig and a copy made by the
 // same call aside: nothing placed is an instance of either). Flushing around
@@ -32,7 +33,7 @@ static inline void McpCompileBlueprint(UBlueprint *Blueprint, FCompilerResultsLo
   McpWarnMissingReferences(Blueprint, EMcpMissingReferenceCheck::Compile);
 
   UClass *Class = Blueprint->GeneratedClass.Get();
-  UWorld *World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+  UWorld *World = McpHandlerUtils::GetEditorWorldUnheld();
   if (!Class || !World || !Class->IsChildOf(AActor::StaticClass())) {
     return;
   }

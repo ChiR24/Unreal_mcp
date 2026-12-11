@@ -129,7 +129,7 @@ bool HandleVerifyDestruction(UEngineWireSubsystem& Bridge, const FString& Reques
 	const UGeometryCollection* Asset = nullptr;
 	if (!ActorName.IsEmpty())
 	{
-		UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+		UWorld* World = McpHandlerUtils::GetEditorWorld();
 		const AActor* Actor = World ? FindActorByNameInWorldForMcp(World, ActorName, false) : nullptr;
 		if (!Actor)
 		{

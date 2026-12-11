@@ -198,7 +198,7 @@ bool HandleInspectFrameCostAction(
     UEngineWireSubsystem &Bridge, const FString &RequestId,
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket)
 {
-    const bool bPie = GEditor && GEditor->PlayWorld;
+    const bool bPie = McpHandlerUtils::IsPlaySessionRunning();
     UWorld* World = McpHandlerUtils::GetPlayOrEditorWorld();
     const double PieDelta = bPie && World ? World->GetDeltaSeconds() : 0.0;
     const FFrameCostTimes T{FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime),

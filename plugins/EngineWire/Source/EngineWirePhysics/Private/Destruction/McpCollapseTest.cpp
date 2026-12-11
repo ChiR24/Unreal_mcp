@@ -132,7 +132,7 @@ bool Tick(const TSharedRef<FWatch>& Watch, const TSharedRef<bool>& bCancelled)
 	UEngineWireSubsystem* Bridge = Watch->Bridge.Get();
 	UGeometryCollectionComponent* Component = Watch->Component.Get();
 	UWorld* World = Component ? Component->GetWorld() : nullptr;
-	if (!Bridge || *bCancelled || !World || !GEditor || GEditor->PlayWorld != World)
+	if (!Bridge || *bCancelled || !World || !GEditor || McpHandlerUtils::GetPlayWorld() != World)
 	{
 		if (Bridge)
 		{
@@ -170,7 +170,7 @@ bool Tick(const TSharedRef<FWatch>& Watch, const TSharedRef<bool>& bCancelled)
 
 bool HandleTestCollapse(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-	UWorld* World = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+	UWorld* World = McpHandlerUtils::GetPlayWorld();
 	if (!World)
 	{
 		Bridge.SendAutomationError(Socket, RequestId, TEXT("Start Play first: the collapse is simulated in the game."), TEXT("NOT_PLAYING"));

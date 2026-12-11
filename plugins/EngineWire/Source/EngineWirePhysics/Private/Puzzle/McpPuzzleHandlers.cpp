@@ -34,7 +34,7 @@ constexpr double StepSeconds = 1.5;
 UWorld* PuzzleWorld(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
     UWorld* World = McpHandlerUtils::GetEditorWorld();
-    if (!World || (GEditor && GEditor->PlayWorld))
+    if (!World || McpHandlerUtils::IsPlaySessionRunning())
     {
         Bridge.SendAutomationError(Socket, RequestId, World ? TEXT("Stop Play first: the puzzle is read from the editor level.") : TEXT("No editor world."), World ? TEXT("PIE_ACTIVE") : TEXT("EDITOR_NOT_READY"));
         return nullptr;

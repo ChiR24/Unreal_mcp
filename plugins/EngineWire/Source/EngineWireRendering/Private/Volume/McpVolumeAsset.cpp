@@ -195,7 +195,7 @@ UStreamableSparseVolumeTexture* WriteVolume(const FString& Package, EShape Shape
 AActor* PlaceVolume(UStreamableSparseVolumeTexture& Texture, const FVector& Location, double VoxelSize, double FrameRate, FString& Error)
 {
 	UMaterialInterface* Parent = Cast<UMaterialInterface>(UEditorAssetLibrary::LoadAsset(TEXT("/Engine/EngineMaterials/SparseVolumeMaterial")));
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	TArray<FMaterialParameterInfo> Infos;
 	TArray<FGuid> Ids;
 	if (Parent)

@@ -59,16 +59,6 @@ int32 CountValidActors(const ULevel* Level)
     return Level ? static_cast<int32>(Algo::CountIf(Level->Actors, [](const AActor* Actor) { return IsValid(Actor); })) : 0;
 }
 
-UWorld* GetEditorWorld()
-{
-    return GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
-}
-
-UWorld* GetPlayOrEditorWorld()
-{
-    return GEditor && GEditor->PlayWorld ? GEditor->PlayWorld.Get() : GetEditorWorld();
-}
-
 AActor* FindActorByName(const FString& ActorName)
 {
     UWorld* World = GetPlayOrEditorWorld();

@@ -131,7 +131,7 @@ bool RefuseRenderSizeForMcp(UEngineWireSubsystem* Bridge, TSharedPtr<FMcpBridgeW
         {
             Error = TEXT("renderSize draws the level viewport's view; full_editor_window photographs a window as it is on screen.");
         }
-        else if (GEditor->PlayWorld && !bEjectedView)
+        else if (McpHandlerUtils::IsPlaySessionRunning() && !bEjectedView)
         {
             Code = TEXT("PIE_VIEW_NOT_EJECTED");
             Error = TEXT("renderSize draws the level viewport's view, which is hidden behind the game while the player plays: eject first (control_editor play control=eject), or take the picture of the game without renderSize.");

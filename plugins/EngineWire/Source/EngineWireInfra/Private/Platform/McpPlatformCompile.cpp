@@ -32,6 +32,7 @@
 #include "Shader.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpPlatform
 {
@@ -169,7 +170,7 @@ TArray<UMaterialInterface*> PfMaterials(const TSharedPtr<FJsonObject>& Payload, 
 		}
 		return Out;
 	}
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	for (TObjectIterator<UPrimitiveComponent> It; It && World && Out.Num() < Max; ++It)
 	{
 		// A restricted caller reads only the level actors within its paths.

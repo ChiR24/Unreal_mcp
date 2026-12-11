@@ -101,7 +101,7 @@ bool HandleInspectStatsAction(
             UWorld* World = McpHandlerUtils::GetPlayOrEditorWorld();
             if (World)
             {
-                if (GEditor->PlayWorld.Get() == World)
+                if (McpHandlerUtils::GetPlayWorld() == World)
                 {
                     // PIE: the level-actor set IS the PIE world's actors.
                     for (TActorIterator<AActor> It(World); It; ++It)
@@ -115,7 +115,7 @@ bool HandleInspectStatsAction(
                     if (UEditorActorSubsystem* ActorSS =
                             GEditor->GetEditorSubsystem<UEditorActorSubsystem>())
                     {
-                        for (AActor* Actor : ActorSS->GetAllLevelActors())
+                        for (AActor* Actor : McpHandlerUtils::GetAllLevelActors())
                         {
                             if (Actor) ++ActorCount;
                         }
@@ -144,9 +144,9 @@ bool HandleInspectStatsAction(
             double DeltaSeconds = FApp::GetDeltaTime();
             UWorld* StatWorld = nullptr;
             FString WorldType = TEXT("None");
-            if (GEditor && GEditor->PlayWorld)
+            if (UWorld* Play = McpHandlerUtils::GetPlayWorld())
             {
-                StatWorld = GEditor->PlayWorld;
+                StatWorld = Play;
                 WorldType = TEXT("PIE");
                 const double PieDelta = StatWorld->GetDeltaSeconds();
                 if (PieDelta > 0.0)
@@ -154,9 +154,9 @@ bool HandleInspectStatsAction(
                     DeltaSeconds = PieDelta;
                 }
             }
-            else if (GEditor && GEditor->GetEditorWorldContext().World())
+            else if (GEditor && McpHandlerUtils::GetEditorWorld())
             {
-                StatWorld = GEditor->GetEditorWorldContext().World();
+                StatWorld = McpHandlerUtils::GetEditorWorld();
                 WorldType = TEXT("Editor");
             }
 

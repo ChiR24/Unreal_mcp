@@ -99,7 +99,7 @@ void MoveFolderContents(UEngineWireSubsystem* Bridge, const FString& RequestId, 
 bool HandleMoveFolder(UEngineWireSubsystem* Bridge, const FString& RequestId, const FString& SourceFolder,
                       const FString& DestinationFolder, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-    if (GEditor && GEditor->PlayWorld)
+    if (McpHandlerUtils::IsPlaySessionRunning())
     {
         Bridge->SendAutomationError(Socket, RequestId,
                                     TEXT("Stop Play In Editor before moving a folder (control_editor play, control: stop)."),

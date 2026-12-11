@@ -22,7 +22,7 @@ void McpSampleMotionInOwnPlay(UEngineWireSubsystem* Self, const FString& Request
     TWeakObjectPtr<UEngineWireSubsystem> Weak(Self);
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Weak, RequestId, Socket, Deadline, Run](float)
     {
-        UWorld* World = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+        UWorld* World = McpHandlerUtils::GetPlayWorld();
         const bool bStarted = World && World->HasBegunPlay();
         if (!Weak.IsValid() || (!bStarted && FPlatformTime::Seconds() < Deadline))
         {
@@ -36,7 +36,7 @@ void McpSampleMotionInOwnPlay(UEngineWireSubsystem* Self, const FString& Request
             {
                 GEditor->CancelRequestPlaySession();
             }
-            else if (GEditor && GEditor->PlayWorld)
+            else if (McpHandlerUtils::IsPlaySessionRunning())
             {
                 GEditor->RequestEndPlayMap();
             }
@@ -71,14 +71,14 @@ bool McpMotionTakeOwnPlay(const FString& RequestId)
 
 void McpEndOwnPlayThen(TFunction<void(bool)> Then)
 {
-    if (GEditor && GEditor->PlayWorld)
+    if (McpHandlerUtils::IsPlaySessionRunning())
     {
         GEditor->RequestEndPlayMap();
     }
     const double Deadline = FPlatformTime::Seconds() + PlayWaitSeconds;
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Deadline, Then](float)
     {
-        const bool bEnded = !GEditor || !GEditor->PlayWorld;
+        const bool bEnded = !McpHandlerUtils::IsPlaySessionRunning();
         if (!bEnded && FPlatformTime::Seconds() < Deadline)
         {
             return true;

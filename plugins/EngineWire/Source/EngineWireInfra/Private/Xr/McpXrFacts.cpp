@@ -24,6 +24,7 @@
 #include "MotionControllerComponent.h"
 #include "Components/WidgetComponent.h"
 #include "Platform/McpPlatform.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpXr
 {
@@ -59,7 +60,7 @@ TArray<UActorComponent*> XrComponents(UClass* Pawn)
 // The game mode the editor level plays: its world's override, else the project's.
 const AGameModeBase* XrMode()
 {
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	UClass* Mode = World && World->GetWorldSettings() ? World->GetWorldSettings()->DefaultGameMode.Get() : nullptr;
 	if (!Mode)
 	{
