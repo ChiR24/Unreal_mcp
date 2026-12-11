@@ -125,6 +125,48 @@ bool FMcpLookDevModelTest::RunTest(const FString &) {
   TestTrue(TEXT("5.1 degrees reads bins 2 and 3"), FMerl::ThetaDBins(5.1) == FIntPoint(2, 3));
   TestTrue(TEXT("15 degrees reads bin 7 alone"), FMerl::ThetaDBins(15) == FIntPoint(7, 7));
   TestTrue(TEXT("160 degrees reads bins 79 and 80"), FMerl::ThetaDBins(160) == FIntPoint(79, 80));
+  // The lookup against a file laid out by hand, as the database publishes it (three int32 sizes 90, 90, 180, then every
+  // red, every green and every blue double over its channel's scale, sample (theta_h, theta_d, phi_d) at
+  // phi_d + 180 (theta_d + 90 theta_h)): a flat half everywhere but at four bins, so a lookup that read the axes in
+  // another order, or the channels from the wrong block, reads a half where a bin's own value should be.
+  constexpr int32 Samples = 90 * 90 * 180;
+  TArray<uint8> Bytes;
+  Bytes.SetNumZeroed(12 + 3 * Samples * 8);
+  const int32 Sizes[3] = {90, 90, 180};
+  FMemory::Memcpy(Bytes.GetData(), Sizes, sizeof(Sizes));
+  const auto Put = [&Bytes](int32 Ih, int32 Id, int32 Ip, const FVector3d &Rgb) {
+    const double Scales[3] = {1.0 / 1500.0, 1.15 / 1500.0, 1.66 / 1500.0};
+    for (int32 C = 0; C < 3; ++C) {
+      const double Raw = Rgb[C] / Scales[C];
+      FMemory::Memcpy(Bytes.GetData() + 12 + (int64(C) * Samples + Ip + 180 * (Id + 90 * Ih)) * 8, &Raw, sizeof(Raw));
+    }
+  };
+  for (int32 I = 0; I < Samples; ++I) {
+    Put(I / (90 * 180), (I / 180) % 90, I % 180, FVector3d(0.5));
+  }
+  Put(10, 20, 30, FVector3d(0.11, 0.12, 0.13));
+  Put(40, 5, 100, FVector3d(0.21, 0.22, 0.23));
+  Put(30, 30, 179, FVector3d(0.31, 0.32, 0.33)); // the last phi_d bin, beside the first across the seam
+  Put(30, 30, 0, FVector3d(0.71, 0.72, 0.73));
+  FMerl Fixture;
+  FString Why;
+  TestTrue(TEXT("a file laid out by hand reads"), Fixture.Read(Bytes, TEXT("fixture.binary"), Why));
+  // A light and view at (theta_h, theta_d, phi_d) in Rusinkiewicz's frame (1998), the half vector turned 1.1 rad about z.
+  const auto ReadAt = [&Fixture](double Th, double Td, double Pd, FVector3d &Out) {
+    const FVector3d D = Dir(Td, Pd), H(FMath::Sin(Th), 0, FMath::Cos(Th));
+    const FVector3d L(D.X * FMath::Cos(Th) + D.Z * FMath::Sin(Th), D.Y, -D.X * FMath::Sin(Th) + D.Z * FMath::Cos(Th));
+    const FQuat Turn(FVector::UpVector, 1.1);
+    return Fixture.Eval(Turn.RotateVector(L), Turn.RotateVector(H * (2 * (L | H)) - L), Out);
+  };
+  const auto Centre = [](int32 Ih, int32 Id, double Ip) { return FVector3d(FMath::Square((Ih + 0.5) / 90) * HALF_PI, (Id + 0.5) / 90 * HALF_PI, (Ip + 0.5) / 180 * PI); };
+  const TPair<FVector3d, FVector3d> Cases[3] = {{Centre(10, 20, 30), FVector3d(0.11, 0.12, 0.13)}, {Centre(40, 5, 100), FVector3d(0.21, 0.22, 0.23)},
+                                                {Centre(30, 30, 179.25), FVector3d(0.41, 0.42, 0.43)}}; // a quarter of the way across the seam
+  for (const TPair<FVector3d, FVector3d> &Case : Cases) {
+    FVector3d Got;
+    const bool bRead = ReadAt(Case.Key.X, Case.Key.Y, Case.Key.Z, Got);
+    TestTrue(FString::Printf(TEXT("the bin at %.4f %.4f %.4f reads %.2f %.2f %.2f (got %.4f %.4f %.4f)"), Case.Key.X, Case.Key.Y, Case.Key.Z, Case.Value.X, Case.Value.Y,
+                             Case.Value.Z, Got.X, Got.Y, Got.Z), bRead && (Got - Case.Value).GetAbsMax() < 1e-6);
+  }
   return true;
 }
 

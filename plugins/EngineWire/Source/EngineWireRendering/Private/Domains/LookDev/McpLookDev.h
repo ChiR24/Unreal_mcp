@@ -39,6 +39,8 @@ inline const TCHAR *const Folder = TEXT("/Game/EngineWire/LookDev");
 class FMerl {
 public:
   bool Load(const FString &Path, FString &OutWhy);
+  // Load's reading of the file's bytes (Path names it in OutWhy and gives the material's name).
+  bool Read(TConstArrayView<uint8> Bytes, const FString &Path, FString &OutWhy);
   // The BRDF for unit directions toward the light (L) and the viewer (V) in the surface frame (z up); false where the
   // measurement holds no sample there (either below the surface, or a sample the database marks missing).
   bool Eval(const FVector3d &L, const FVector3d &V, FVector3d &Out) const;

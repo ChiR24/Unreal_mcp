@@ -69,7 +69,8 @@ bool FMcpGlassOpticsTest::RunTest(const FString &) {
   Weights.Init(2.0, 16 * 16);
   Counts.Init(1, 16 * 16);
   const TArray<double> Density = KnnDensity(Weights, Counts, 16, 16, 0.5, 9);
-  bool bUniform = true;
+  TestEqual(TEXT("k-NN density gives a value per texel"), Density.Num(), 16 * 16); // an empty or short field passed the loop below
+  bool bUniform = Density.Num() == 16 * 16;
   for (const double V : Density) {
     bUniform &= FMath::Abs(V - 8.0) < 1e-9; // 2 per 0.25 cm^2
   }

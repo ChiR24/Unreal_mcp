@@ -16,12 +16,16 @@ constexpr double Scale[3] = {1.0 / 1500.0, 1.15 / 1500.0, 1.66 / 1500.0};
 } // namespace LookDevMerl
 
 bool FMerl::Load(const FString &Path, FString &OutWhy) {
-  using namespace LookDevMerl;
   TArray<uint8> Bytes;
   if (!FFileHelper::LoadFileToArray(Bytes, *Path)) {
     OutWhy = FString::Printf(TEXT("cannot read %s"), *Path);
     return false;
   }
+  return Read(Bytes, Path, OutWhy);
+}
+
+bool FMerl::Read(TConstArrayView<uint8> Bytes, const FString &Path, FString &OutWhy) {
+  using namespace LookDevMerl;
   constexpr int64 Expected = 3 * sizeof(int32) + 3 * int64(Samples) * sizeof(double);
   int32 Dims[3] = {0, 0, 0};
   if (Bytes.Num() >= 12) {
