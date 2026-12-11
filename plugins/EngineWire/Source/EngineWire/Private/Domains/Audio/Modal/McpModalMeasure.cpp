@@ -38,6 +38,41 @@ bool PeakNear(const TArray<double>& Magnitude, int32 Size, double SampleRate, do
     OutHz = (Best + Offset) * SampleRate / Size;
     return true;
 }
+
+// What the fitted modes leave over from Start to the end of the render, and the sound's energy there: each mode carried
+// from sample to sample by its complex rotation, set again from its closed form each block so rounding cannot drift.
+void Leftover(TConstArrayView<float> Samples, int32 Start, int32 Span, const Eigen::VectorXd& Theta, int32 K, double& OutLeft, double& OutEnergy)
+{
+    constexpr int32 Block = 4096;
+    TArray<double> Model;
+    OutLeft = OutEnergy = 0.0;
+    for (int32 From = Start; From < Samples.Num(); From += Block)
+    {
+        const int32 Count = FMath::Min(Block, Samples.Num() - From);
+        Model.Init(0.0, Count);
+        const double T0 = double(From - Start) / Span;
+        for (int32 M = 0; M < K; ++M)
+        {
+            const double W = Theta(4 * M), G = Theta(4 * M + 1), A = Theta(4 * M + 2), B = Theta(4 * M + 3);
+            const double Fade = FMath::Exp(-G * T0), StepFade = FMath::Exp(-G / Span);
+            const double StepRe = StepFade * FMath::Cos(W / Span), StepIm = StepFade * FMath::Sin(W / Span);
+            double Re = Fade * FMath::Cos(W * T0), Im = Fade * FMath::Sin(W * T0);
+            for (int32 N = 0; N < Count; ++N)
+            {
+                Model[N] += A * Re + B * Im; // e^(-G t) (A cos W t + B sin W t)
+                const double NextRe = Re * StepRe - Im * StepIm;
+                Im = Re * StepIm + Im * StepRe;
+                Re = NextRe;
+            }
+        }
+        for (int32 N = 0; N < Count; ++N)
+        {
+            const double Sample = Samples[From + N];
+            OutLeft += FMath::Square(Sample - Model[N]);
+            OutEnergy += Sample * Sample;
+        }
+    }
+}
 } // namespace
 
 double PeakDb(const TArray<float>& Samples)
@@ -50,13 +85,23 @@ double PeakDb(const TArray<float>& Samples)
     return 20.0 * FMath::LogX(10.0, FMath::Max(double(Peak), 1e-12));
 }
 
-FReading Measure(TConstArrayView<float> Samples, double SampleRate, const TArray<McpModalSynth::FTarget>& Targets)
+FReading Measure(const FSpan& In, double SampleRate, const TArray<McpModalSynth::FTarget>& Targets)
 {
     FReading Reading;
     Reading.Modes.SetNum(Targets.Num());
-    const int32 Length = Samples.Num(), K = Targets.Num();
-    if (Length < 2048 || K == 0)
+    const TConstArrayView<float> Samples = In.Samples;
+    const int32 Length = FMath::Min(In.SpectrumFrames, Samples.Num()), K = Targets.Num();
+    // The fitted span: past the contact pulse and the envelope's easing after it, long enough to part close modes.
+    const int32 Start = FMath::CeilToInt32(In.ContactS * SampleRate) + FMath::Min(1024, Length / 8);
+    if (K == 0)
     {
+        Reading.Unread = TEXT("there are no modes to read");
+        return Reading;
+    }
+    if (Length < 2048 || Length - Start < 1024)
+    {
+        Reading.Unread = FString::Printf(TEXT("the render holds %d frames past the %.2f ms contact and its easing, too few to read modes from"),
+                                         FMath::Max(Samples.Num() - Start, 0), 1000.0 * In.ContactS);
         return Reading;
     }
     // Starting frequencies: the Hann-windowed spectrum's peak near each expected mode, zero padded four times.
@@ -77,8 +122,6 @@ FReading Measure(TConstArrayView<float> Samples, double SampleRate, const TArray
     }
     const double Resolution = SampleRate / Length;
 
-    // The fitted span: past the strike (the pulse and its easing), long enough to part close modes.
-    const int32 Start = FMath::Min(1024, Length / 8);
     const int32 Span = FMath::Min(Length - Start, K > 32 ? 8192 : 16384);
     const int32 P = 4 * K; // per mode: w, g (frequency and decay over the span), a, b (cosine and sine amplitudes)
     using FMat = Eigen::MatrixXd;
@@ -100,7 +143,11 @@ FReading Measure(TConstArrayView<float> Samples, double SampleRate, const TArray
     {
         Y(N) = Samples[Start + N];
     }
-    const double Energy = FMath::Max(Y.squaredNorm(), 1e-300);
+    if (Y.squaredNorm() <= 0.0)
+    {
+        Reading.Unread = FString::Printf(TEXT("the render is silent from %.0f ms, past the strike"), 1000.0 * Start / SampleRate);
+        return Reading;
+    }
     // The model's samples and, with bJacobian, its derivatives in every parameter.
     FMat J(Span, P);
     FVec Model(Span);
@@ -182,9 +229,12 @@ FReading Measure(TConstArrayView<float> Samples, double SampleRate, const TArray
         }
         Evaluate(Theta, true);
     }
-    Reading.ResidualShare = Cost / Energy;
+    double Unexplained = 0.0, Present = 0.0;
+    Leftover(Samples, Start, Span, Theta, K, Unexplained, Present);
+    Reading.ResidualShare = Unexplained / Present;
     Reading.FitFromS = Start / SampleRate;
     Reading.FitSeconds = Span / SampleRate;
+    Reading.ResidualSeconds = (Samples.Num() - Start) / SampleRate;
     double Loudest = 0.0;
     for (int32 M = 0; M < K; ++M)
     {

@@ -191,10 +191,12 @@ bool Voxelize(UStaticMesh* Mesh, const FVector& Scale, int32 Budget, FShape& Out
                             : TEXT("");
             return false;
         }
+        // The next edge is corrected from the snapped edge that counted these voxels, not from the one asked for.
+        const double Counted = Out.Voxels.SizeM * 100.0;
         const int32 Count = Out.Voxels.Count() + Out.Dropped;
         if (Count == 0)
         {
-            Edge *= 0.5;
+            Edge = 0.5 * Counted;
             continue;
         }
         const double Miss = double(Count) / Budget;
@@ -202,7 +204,7 @@ bool Voxelize(UStaticMesh* Mesh, const FVector& Scale, int32 Budget, FShape& Out
         {
             break;
         }
-        Edge *= FMath::Pow(Miss, 1.0 / 3.0) * (Miss > 1.05 ? 1.01 : 0.99);
+        Edge = Counted * FMath::Pow(Miss, 1.0 / 3.0) * (Miss > 1.05 ? 1.01 : 0.99);
     }
     // Six rounds that did not land leave too many voxels: corrected once more from the edge that counted them (Edge has
     // already moved on from it).

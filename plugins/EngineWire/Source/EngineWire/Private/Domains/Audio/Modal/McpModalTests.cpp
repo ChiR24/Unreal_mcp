@@ -82,7 +82,11 @@ bool FMcpModalResonatorTest::RunTest(const FString& Parameters)
             Bank.Targets.Add(Target);
         }
     }
-    McpModalSynth::Calibrate(Bank);
+    FString Error;
+    if (!TestTrue(FString::Printf(TEXT("calibrates (%s)"), *Error), McpModalSynth::Calibrate(Bank, Error)))
+    {
+        return false;
+    }
     for (int32 I = 0; I < Bank.Targets.Num(); ++I)
     {
         const McpModalSynth::FTarget& Target = Bank.Targets[I];
@@ -148,7 +152,7 @@ bool FMcpModalMeasureTest::RunTest(const FString& Parameters)
         Target.DecayPerS = Decay[M] * 1.2;
         Targets.Add(Target);
     }
-    const McpModalMeasure::FReading Reading = McpModalMeasure::Measure(Samples, Rate, Targets);
+    const McpModalMeasure::FReading Reading = McpModalMeasure::Measure(McpModalMeasure::FSpan{Samples, Samples.Num(), 0.0}, Rate, Targets);
     TestTrue(FString::Printf(TEXT("residual share %.2e"), Reading.ResidualShare), Reading.ResidualShare < 1e-8);
     for (int32 M = 0; M < 3; ++M)
     {
@@ -199,8 +203,8 @@ bool FMcpModalVoxelBudgetTest::RunTest(const FString& Parameters)
 }
 
 #if MCP_HAS_MODAL_GRAPH
-// A bank that rings 10 s is played for all of it: its modes are read from the first 4.05 s and its headroom from the
-// whole sound, so a burst at 9 s fails the headroom rule.
+// A bank that rings 10 s is played for all of it: its spectrum is read from the first 4.05 s and its fit and headroom
+// from the whole sound, so a burst at 9 s fails the headroom rule.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpModalWholeSoundTest, "EngineWire.Audio.Modal.WholeSound",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FMcpModalWholeSoundTest::RunTest(const FString& Parameters)
@@ -213,7 +217,8 @@ bool FMcpModalWholeSoundTest::RunTest(const FString& Parameters)
     Samples.SetNumZeroed(FMath::CeilToInt32(PlayedSeconds(Derived.Bank) * RenderRate));
     Samples[0] = 0.5f;                             // the strike, at -6 dBFS
     Samples[int32(9.0 * RenderRate)] = 1.0f;       // a burst at 9 s, at full scale
-    TestEqual(TEXT("its modes read from the first 4.05 s"), MeasuredSpan(Derived.Bank, Samples).Num(), FMath::CeilToInt32((4.0 + 0.05) * RenderRate));
+    TestEqual(TEXT("its spectrum read from the first 4.05 s"), MeasuredSpan(Derived.Bank, Samples).SpectrumFrames, FMath::CeilToInt32((4.0 + 0.05) * RenderRate));
+    TestEqual(TEXT("its fit judged to the end"), MeasuredSpan(Derived.Bank, Samples).Samples.Num(), Samples.Num());
     const FJudged Judged = Judge(Derived, Samples);
     bool bHeadroom = true;
     for (const TSharedPtr<FJsonValue>& Rule : Judged.Rules)

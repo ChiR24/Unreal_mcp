@@ -44,6 +44,7 @@ struct FDerived
     double CoarseHz = 0.0;         // the first mode at the coarser voxels
     double CoarseEdgeCm = 0.0;
     double DiscretizationError = 1.0; // estimated relative error of the first mode (Richardson, second order); 1 until estimated
+    FString Unrefined;             // why the voxels stopped getting finer with the error still over 2% (empty otherwise)
 };
 
 struct FJudged
@@ -58,23 +59,26 @@ struct FJudged
 bool ReadInputs(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FInputs& Out, FString& OutError, FString& OutCode);
 
 // The mesh's modes and the bank they make. The first mode is solved again on coarser voxels and the pair's
-// Richardson estimate (second order in the voxel edge) gives the solve's error; while it is over 2% the voxel budget
-// doubles (to 20000, while a solve takes under 15 s), each finer solve paired with the one before it.
+// Richardson estimate (second order in the voxel edge) gives the solve's error; while it is over 2% the voxels get
+// finer (the budget doubled, or one more voxel across a thinnest side the edge is snapped to; to 20000, while a solve
+// takes under 15 s), each finer solve paired with the one before it. False (nothing written) when the bank cannot be
+// made or calibrated on the engine's band pass.
 bool Derive(const FInputs& In, FDerived& Out, FString& OutError);
 
 #if MCP_HAS_MODAL_GRAPH
 /** How long a bank is played: all it rings (its Seconds, the slowest mode 60 dB down) and 50 ms. */
 double PlayedSeconds(const McpModalSynth::FBank& Bank);
 
-/** The start of a render the modes are read from: at most 4 s of its ringing and 50 ms. */
-TConstArrayView<float> MeasuredSpan(const McpModalSynth::FBank& Bank, const TArray<float>& Samples);
+/** What a render's modes are read from: its spectrum from the first 4 s of its ringing and 50 ms at most, its fit from
+ *  past the bank's contact pulse, and what the fit leaves over to the end of the render. */
+McpModalMeasure::FSpan MeasuredSpan(const McpModalSynth::FBank& Bank, const TArray<float>& Samples);
 
 // The rules: solve (the modes satisfy K phi = lambda M phi to 1e-4), discretization (the first mode's estimated
 // error under 2%, Richardson's estimate from two voxel sizes), modes (every resonator within 40 dB of the loudest is
 // heard), pitch (each within 0.5% of its mode, about a twelfth of a semitone), decay (T60 within 10%), balance (levels
-// re the loudest within 1.5 dB, for the modes within 40 dB of it), fit (the modes explain 99% of the sound's
-// energy after the strike: nothing else rings), all read from MeasuredSpan; headroom (peak between -12 and -1 dBFS)
-// over the whole render.
+// re the loudest within 1.5 dB, for the modes within 40 dB of it), fit (the modes explain 99% of the sound's energy
+// from past the strike to the end: nothing else rings), all read through MeasuredSpan; headroom (peak between -12 and
+// -1 dBFS) over the whole render.
 FJudged Judge(const FDerived& Derived, const TArray<float>& Samples);
 
 // compile_impact_sound once the bank is derived and the asset may be written: the bank played on a probe with the

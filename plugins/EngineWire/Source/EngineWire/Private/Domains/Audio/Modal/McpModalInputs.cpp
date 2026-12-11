@@ -3,6 +3,7 @@
 #include "Domains/Audio/Modal/McpModalSteps.h"
 
 #include "Domains/Audio/McpAudioPrivate.h"
+#include "Domains/Audio/Modal/McpAudioNumbers.h"
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -55,6 +56,11 @@ bool ReadInputs(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FInputs& 
         OutError = TEXT("actorName (a level actor with a static mesh) or meshPath (a static mesh asset) is required.");
         return false;
     }
+    if (Out.Scale.ContainsNaN() || FMath::Abs(Out.Scale.X * Out.Scale.Y * Out.Scale.Z) <= UE_SMALL_NUMBER)
+    {
+        OutError = FString::Printf(TEXT("The scale %s has no volume: each axis must be finite and not zero."), *Out.Scale.ToString());
+        return false;
+    }
     // The actor's level is the caller's; its mesh need not be (nor the mesh a redirector at meshPath leads to).
     if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Out.Mesh))
     {
@@ -67,13 +73,17 @@ bool ReadInputs(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FInputs& 
     FString MaterialName = TEXT("steel");
     if (Payload->TryGetObjectField(TEXT("customMaterial"), Custom) && Custom && Custom->IsValid())
     {
+        using McpAudioNumbers::FRange;
         Out.Material.Name = TEXT("custom");
         (*Custom)->TryGetStringField(TEXT("name"), Out.Material.Name);
-        (*Custom)->TryGetNumberField(TEXT("youngPa"), Out.Material.YoungPa);
-        (*Custom)->TryGetNumberField(TEXT("poisson"), Out.Material.Poisson);
-        (*Custom)->TryGetNumberField(TEXT("densityKgM3"), Out.Material.DensityKgM3);
-        (*Custom)->TryGetNumberField(TEXT("lossFactor"), Out.Material.LossFactor);
-        if (Out.Material.YoungPa <= 0.0 || Out.Material.DensityKgM3 <= 0.0 || Out.Material.Poisson <= -1.0 || Out.Material.Poisson >= 0.5 || Out.Material.LossFactor <= 0.0)
+        if (!McpAudioNumbers::ReadReal(*Custom, TEXT("youngPa"), FRange::Above(0.0), Out.Material.YoungPa, OutError, TEXT("customMaterial.youngPa")) ||
+            !McpAudioNumbers::ReadReal(*Custom, TEXT("poisson"), FRange::Open(-1.0, 0.5), Out.Material.Poisson, OutError, TEXT("customMaterial.poisson")) ||
+            !McpAudioNumbers::ReadReal(*Custom, TEXT("densityKgM3"), FRange::Above(0.0), Out.Material.DensityKgM3, OutError, TEXT("customMaterial.densityKgM3")) ||
+            !McpAudioNumbers::ReadReal(*Custom, TEXT("lossFactor"), FRange::Above(0.0), Out.Material.LossFactor, OutError, TEXT("customMaterial.lossFactor")))
+        {
+            return false;
+        }
+        if (Out.Material.YoungPa <= 0.0 || Out.Material.DensityKgM3 <= 0.0 || Out.Material.LossFactor <= 0.0)
         {
             OutError = TEXT("customMaterial needs youngPa > 0, densityKgM3 > 0, poisson in (-1, 0.5) and lossFactor > 0.");
             return false;
@@ -95,19 +105,29 @@ bool ReadInputs(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FInputs& 
         }
         Out.Material = *Found;
     }
-    double Number = 0.0;
-    if (Payload->TryGetNumberField(TEXT("modes"), Number)) { Out.Modes = FMath::Clamp(int32(Number), 1, 64); }
-    if (Payload->TryGetNumberField(TEXT("voxels"), Number)) { Out.Voxels = FMath::Clamp(int32(Number), 200, 20000); }
-    if (Payload->TryGetNumberField(TEXT("maxSeconds"), Number)) { Out.MaxSeconds = FMath::Clamp(Number, 0.2, 20.0); }
-    if (Payload->TryGetNumberField(TEXT("contactMs"), Number)) { Out.Strike.ContactMs = FMath::Clamp(Number, 0.05, 20.0); }
-    // Struck from above at the top of the bounds unless told where.
+    using McpAudioNumbers::FRange;
+    // mcp-cap: input modes (each mode is a resonator in the graph and a Ritz pair in the solve)
+    // mcp-cap: input voxels (the solve's size; refinement stops at the same 20000)
+    if (!McpAudioNumbers::ReadWhole(Payload, TEXT("modes"), 1, 64, Out.Modes, OutError) ||
+        !McpAudioNumbers::ReadWhole(Payload, TEXT("voxels"), 200, 20000, Out.Voxels, OutError) ||
+        !McpAudioNumbers::ReadReal(Payload, TEXT("maxSeconds"), FRange::Closed(0.2, 20.0), Out.MaxSeconds, OutError) ||
+        !McpAudioNumbers::ReadReal(Payload, TEXT("contactMs"), FRange::Closed(0.05, 20.0), Out.Strike.ContactMs, OutError))
+    {
+        return false;
+    }
+    // Struck at the top centre of the bounds as placed (scaled, mirrored and turned), straight down in the world, unless
+    // told where; the solver's space is the mesh's own, scaled.
     const FBox Bounds = Out.Mesh->GetBoundingBox();
-    const FVector Top = FVector(Bounds.GetCenter().X, Bounds.GetCenter().Y, Bounds.Max.Z) * Out.Scale;
-    Out.Strike.PointCm = Top;
+    FBox Scaled(ForceInit);
+    Scaled += Bounds.Min * Out.Scale;
+    Scaled += Bounds.Max * Out.Scale;
+    const FBox Placed = Scaled.TransformBy(Out.ToWorld);
+    Out.Strike.PointCm = Out.ToWorld.InverseTransformPosition(FVector(Placed.GetCenter().X, Placed.GetCenter().Y, Placed.Max.Z));
+    Out.Strike.Direction = Out.ToWorld.InverseTransformVector(FVector(0, 0, -1));
     if (Payload->HasField(TEXT("strikeAt")))
     {
         const FVector At = ExtractVectorField(Payload, TEXT("strikeAt"), FVector::ZeroVector);
-        Out.Strike.PointCm = bWorldStrike ? Out.ToWorld.InverseTransformPosition(At) : At;
+        Out.Strike.PointCm = bWorldStrike ? Out.ToWorld.InverseTransformPosition(At) : At * Out.Scale;
         if (Out.Strike.PointCm.ContainsNaN() || Out.Strike.PointCm.GetAbsMax() > UE_LARGE_WORLD_MAX)
         {
             OutError = TEXT("strikeAt must be a point inside the world's bounds.");
@@ -117,14 +137,17 @@ bool ReadInputs(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FInputs& 
     if (Payload->HasField(TEXT("strikeDirection")))
     {
         const FVector Along = ExtractVectorField(Payload, TEXT("strikeDirection"), FVector(0, 0, -1));
-        Out.Strike.Direction = bWorldStrike ? Out.ToWorld.InverseTransformVector(Along) : Along;
+        Out.Strike.Direction = bWorldStrike ? Out.ToWorld.InverseTransformVector(Along) : Along * Out.Scale;
     }
-    if (Out.Strike.Direction.IsNearlyZero())
+    if (Out.Strike.Direction.ContainsNaN() || Out.Strike.Direction.IsNearlyZero())
     {
-        OutError = TEXT("strikeDirection must not be zero.");
+        OutError = TEXT("strikeDirection must be finite and not zero.");
         return false;
     }
-    Out.AssetPath = FString::Printf(TEXT("/Game/Audio/Impacts/MS_%s_%s"), *FPaths::MakeValidFileName(Out.SourceName, TEXT('_')), *Out.Material.Name);
+    // An actor's sound is its level's (two maps' actors of one name do not share it); a mesh asset's is the mesh's.
+    const FString Folder = bWorldStrike ? FString::Printf(TEXT("/Game/Audio/Impacts/%s"), *FPaths::MakeValidFileName(FPackageName::GetShortName(World->GetOutermost()), TEXT('_')))
+                                        : FString(TEXT("/Game/Audio/Impacts"));
+    Out.AssetPath = FString::Printf(TEXT("%s/MS_%s_%s"), *Folder, *FPaths::MakeValidFileName(Out.SourceName, TEXT('_')), *FPaths::MakeValidFileName(Out.Material.Name, TEXT('_')));
     Payload->TryGetStringField(TEXT("assetPath"), Out.AssetPath);
     if (Out.AssetPath.Contains(TEXT(".")))
     {
@@ -134,8 +157,10 @@ bool ReadInputs(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FInputs& 
 }
 
 // The mesh's modes and the bank they make. The first mode is solved again on coarser voxels and the pair's
-// Richardson estimate (second order in the voxel edge) gives the solve's error; while it is over 2% the voxel budget
-// doubles (to 20000, while a solve takes under 15 s), each finer solve paired with the one before it.
+// Richardson estimate (second order in the voxel edge) gives the solve's error; while it is over 2% (or not yet known)
+// the voxels get finer, each finer solve paired with the one before it: the budget doubles, or, where the thinnest
+// side's whole count of voxels holds the edge where it is (a plate one voxel thick snaps back to it), one more voxel
+// goes across that side; never past 20000 voxels, and not once a solve has taken 15 s.
 bool Derive(const FInputs& In, FDerived& Out, FString& OutError)
 {
     auto Estimate = [&Out](double CoarseEdgeCm, double CoarseHz)
@@ -175,16 +200,47 @@ bool Derive(const FInputs& In, FDerived& Out, FString& OutError)
             Estimate(Coarse.Voxels.SizeM * 100.0, CoarseFem.Modes[0].Hz);
         }
     }
-    while (Out.DiscretizationError > 0.02 && Budget * 2 <= 20000 && Out.FemSeconds < 15.0)
+    constexpr int32 MostVoxels = 20000; // mcp-cap: bound voxels (refinement stops where the voxels input does)
+    while (Out.DiscretizationError > 0.02)
     {
-        Budget *= 2;
-        McpModalVoxels::FShape Finer;
-        McpModalFem::FResult FinerFem;
-        FString Ignored;
-        Start = FPlatformTime::Seconds();
-        if (!McpModalVoxels::Voxelize(In.Mesh, In.Scale, Budget, Finer, Ignored) || Finer.Voxels.SizeM >= Out.Shape.Voxels.SizeM * 0.97 ||
-            !McpModalFem::Solve(Finer.Voxels, In.Material, In.Modes, FinerFem, Ignored) || FinerFem.Modes.Num() == 0)
+        if (Out.FemSeconds >= 15.0)
         {
+            Out.Unrefined = FString::Printf(TEXT("the solve at %.2f cm took %.1f s, so no finer one was tried"), Out.Shape.Voxels.SizeM * 100.0, Out.FemSeconds);
+            break;
+        }
+        const double Edge = Out.Shape.Voxels.SizeM * 100.0;
+        McpModalVoxels::FShape Finer;
+        FString Ignored;
+        const bool bDoubled = Budget * 2 <= MostVoxels && McpModalVoxels::Voxelize(In.Mesh, In.Scale, Budget * 2, Finer, Ignored) && Finer.Voxels.SizeM < Out.Shape.Voxels.SizeM * 0.97;
+        if (bDoubled)
+        {
+            Budget *= 2;
+        }
+        else
+        {
+            const FVector Size = Out.Shape.Bounds.GetSize();
+            const double Thinnest = FMath::Max(FMath::Min3(Size.X, Size.Y, Size.Z), 1e-3);
+            const int32 Layers = FMath::Max(1, FMath::RoundToInt32(Thinnest / Edge));
+            const double Next = Thinnest / (Layers + 1);
+            const double Expected = (Out.Shape.Voxels.Count() + Out.Shape.Dropped) * FMath::Pow(Edge / Next, 3.0);
+            if (Expected > MostVoxels)
+            {
+                Out.Unrefined = FString::Printf(TEXT("the next voxel size, %.2f cm (%d voxels across the %.2f cm thinnest side), would hold about %.0f voxels, over %d"),
+                                                Next, Layers + 1, Thinnest, Expected, MostVoxels);
+                break;
+            }
+            if (!McpModalVoxels::VoxelizeAt(In.Mesh, In.Scale, Next, Finer, Ignored) || Finer.Voxels.SizeM >= Out.Shape.Voxels.SizeM * 0.97 ||
+                Finer.Voxels.Count() + Finer.Dropped > MostVoxels)
+            {
+                Out.Unrefined = FString::Printf(TEXT("no finer voxels within %d were found (%s)"), MostVoxels, Ignored.IsEmpty() ? TEXT("the size did not change") : *Ignored);
+                break;
+            }
+        }
+        McpModalFem::FResult FinerFem;
+        Start = FPlatformTime::Seconds();
+        if (!McpModalFem::Solve(Finer.Voxels, In.Material, In.Modes, FinerFem, Ignored) || FinerFem.Modes.Num() == 0)
+        {
+            Out.Unrefined = FString::Printf(TEXT("the solve at %.2f cm failed: %s"), Finer.Voxels.SizeM * 100.0, *Ignored);
             break;
         }
         const double CoarseEdgeCm = Out.Shape.Voxels.SizeM * 100.0, CoarseHz = Out.Fem.Modes.Num() > 0 ? Out.Fem.Modes[0].Hz : 0.0;
@@ -192,12 +248,12 @@ bool Derive(const FInputs& In, FDerived& Out, FString& OutError)
         Out.Fem = MoveTemp(FinerFem);
         Out.FemSeconds = FPlatformTime::Seconds() - Start;
         Estimate(CoarseEdgeCm, CoarseHz);
+        Out.Unrefined.Reset();
     }
     if (!McpModalSynth::Model(Out.Shape, Out.Fem, In.Material, In.Strike, In.MaxSeconds, RenderRate, Out.Bank, OutError))
     {
         return false;
     }
-    McpModalSynth::Calibrate(Out.Bank);
-    return true;
+    return McpModalSynth::Calibrate(Out.Bank, OutError);
 }
 } // namespace McpModalSteps

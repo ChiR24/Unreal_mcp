@@ -10,9 +10,19 @@
 // problem, cf. Golub and Pereyra's separable least squares), started from the peaks of the Hann-windowed spectrum near
 // each expected mode (zero padded four times, a parabola through the log magnitudes) and the expected decays. Joint
 // fitting keeps modes whose resonances overlap apart, as a damped wood plank's do, where reading one band at a time
-// mixes neighbours. What the fit leaves over is reported as the share of the sound no mode explains.
+// mixes neighbours. The fit starts once the contact pulse and the envelope's easing are over, and what the fitted modes
+// leave over from there to the end of the render is reported as the share of the sound no mode explains.
 namespace McpModalMeasure
 {
+/** What a render is read from: all its samples (the residual covers them to the end), the first frames the spectrum
+ *  reads (the start of a long render), and when the strike's contact pulse ends. */
+struct FSpan
+{
+    TConstArrayView<float> Samples;
+    int32 SpectrumFrames = 0;
+    double ContactS = 0.0;
+};
+
 struct FHeard
 {
     bool bFound = false;
@@ -26,11 +36,12 @@ struct FHeard
 struct FReading
 {
     TArray<FHeard> Modes;      // one an expected mode
-    double ResidualShare = 1.0; // energy the fitted modes leave over, of the fitted span's
-    double FitFromS = 0.0, FitSeconds = 0.0;
+    double ResidualShare = 1.0; // energy the fitted modes leave over from FitFromS to the end, of the sound's there
+    double FitFromS = 0.0, FitSeconds = 0.0, ResidualSeconds = 0.0;
+    FString Unread;            // why nothing could be read (a render too short or silent past the strike); empty when read
 };
 
-FReading Measure(TConstArrayView<float> Samples, double SampleRate, const TArray<McpModalSynth::FTarget>& Targets);
+FReading Measure(const FSpan& Span, double SampleRate, const TArray<McpModalSynth::FTarget>& Targets);
 
 double PeakDb(const TArray<float>& Samples);
 } // namespace McpModalMeasure

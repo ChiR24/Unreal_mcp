@@ -168,6 +168,12 @@ bool Model(const McpModalVoxels::FShape& Shape, const McpModalFem::FResult& Fem,
     {
         Loudest = FMath::Max(Loudest, Target.Amplitude);
     }
+    if (Raw.Num() == 0)
+    {
+        OutError = FString::Printf(TEXT("None of the %d modes solved rings between 20 Hz and %.0f Hz (the lowest at %.2f Hz): nothing to play."), Fem.Modes.Num(), 0.45 * SampleRate,
+                                   Fem.Modes.Num() > 0 ? Fem.Modes[0].Hz : 0.0);
+        return false;
+    }
     if (Loudest <= 0.0)
     {
         OutError = TEXT("The strike reaches no mode: the struck node does not move along the strike in any of them.");
@@ -194,6 +200,8 @@ bool Model(const McpModalVoxels::FShape& Shape, const McpModalFem::FResult& Fem,
         Target.T60 = Ln1000 / Target.DecayPerS;
         Out.Seconds = FMath::Max(Out.Seconds, Target.T60);
     }
-    return Out.Targets.Num() > 0;
+    // The modes start ringing as the contact pulse ends: the sound lasts the pulse and then the slowest decay.
+    Out.Seconds += Out.ContactS;
+    return true;
 }
 } // namespace McpModalSynth

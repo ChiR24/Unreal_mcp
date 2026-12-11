@@ -1,6 +1,9 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "Domains/Audio/Modal/McpModalFem.h"
+#include "Domains/Audio/Modal/McpModalSteps.h"
+#include "Domains/Audio/Modal/McpModalVoxels.h"
+#include "Engine/StaticMesh.h"
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -55,6 +58,56 @@ bool FMcpModalSoftBeamTest::RunTest(const FString& Parameters)
                  FMath::Abs(Weak.Modes[Index].Hz / (Hard.Modes[Index].Hz * Ratio) - 1.0) < 1e-4);
     }
     TestTrue(FString::Printf(TEXT("residual %.2e"), Weak.LargestResidual), Weak.LargestResidual < 1e-4);
+    return true;
+}
+
+// A 4 m x 10 cm x 10 cm bar asked for 1000 voxels: each retry is corrected from the snapped edge that counted the last
+// pass, so the rounds settle near the budget instead of drifting to a grid of a third of it.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpModalLongBarBudgetTest, "EngineWire.Audio.Modal.LongBarBudget",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpModalLongBarBudgetTest::RunTest(const FString& Parameters)
+{
+    UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+    McpModalVoxels::FShape Shape;
+    FString Error;
+    if (!TestNotNull(TEXT("the engine's cube"), Cube) || !TestTrue(TEXT("the bar voxelizes: ") + Error, McpModalVoxels::Voxelize(Cube, FVector(4.0, 0.1, 0.1), 1000, Shape, Error)))
+    {
+        return false;
+    }
+    const int32 Count = Shape.Voxels.Count() + Shape.Dropped;
+    TestTrue(FString::Printf(TEXT("%d voxels, within 0.8 to 1.3 of the 1000 asked"), Count), Count >= 800 && Count <= 1300);
+    return true;
+}
+
+// A 40 x 20 x 1 cm steel plate is one voxel thick at any budget near its size, so no coarser voxels exist to estimate
+// the solve's error from: the voxels get finer by one more across its thickness instead, and the error is estimated
+// from the pair (1 cm, then 0.5 cm).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpModalOneLayerPlateTest, "EngineWire.Audio.Modal.OneLayerPlate",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpModalOneLayerPlateTest::RunTest(const FString& Parameters)
+{
+    McpModalSteps::FInputs In;
+    In.Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+    In.Scale = FVector(0.4, 0.2, 0.01);
+    const McpModalFem::FMaterial* Steel = McpModalFem::FindMaterial(TEXT("steel"));
+    if (!TestNotNull(TEXT("the engine's cube"), In.Mesh) || !TestNotNull(TEXT("steel is in the table"), Steel))
+    {
+        return false;
+    }
+    In.Material = *Steel;
+    In.Modes = 4;
+    In.Voxels = 400;
+    In.Strike.PointCm = FVector(10.0, 5.0, 0.5);
+    McpModalSteps::FDerived Derived;
+    FString Error;
+    if (!TestTrue(TEXT("derived: ") + Error, McpModalSteps::Derive(In, Derived, Error)))
+    {
+        return false;
+    }
+    TestTrue(FString::Printf(TEXT("an estimate from a second voxel size (%.2f cm against %.2f cm)"), Derived.CoarseEdgeCm, Derived.Shape.Voxels.SizeM * 100.0),
+             Derived.CoarseHz > 0.0 && Derived.CoarseEdgeCm > Derived.Shape.Voxels.SizeM * 100.0 * 1.05);
+    TestTrue(FString::Printf(TEXT("refined to %.3f cm, under the 1 cm thickness"), Derived.Shape.Voxels.SizeM * 100.0), Derived.Shape.Voxels.SizeM * 100.0 < 0.75);
+    TestTrue(TEXT("the reply says why it stopped when the error is still over 2%: ") + Derived.Unrefined, Derived.DiscretizationError <= 0.02 || !Derived.Unrefined.IsEmpty());
     return true;
 }
 #endif
