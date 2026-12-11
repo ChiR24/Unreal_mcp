@@ -55,9 +55,14 @@ TArray<FColumn> SchemaOf(const TArray<TSharedPtr<FJsonValue>>& Rows);
 /** The schema as the reply says it: [{name, type, present}]. */
 TArray<TSharedPtr<FJsonValue>> SchemaJson(const TArray<FColumn>& Columns);
 
-/** Keeps Rows (Field of the result the call made) under Handle for Principal; Chars is their serialized size. */
-void Keep(const FString& Handle, const FString& Principal, const FString& CapabilityId, const FString& Field,
+/** Keeps Rows (Field of the result the call made) under Handle for Principal; Chars is their serialized size. The
+ *  oldest tables go to make room for it, never it. False, and nothing kept or dropped, when it alone is larger than
+ *  the whole budget: its reply then names no handle for it. */
+bool Keep(const FString& Handle, const FString& Principal, const FString& CapabilityId, const FString& Field,
           const TSharedPtr<FJsonObject>& Call, const TArray<TSharedPtr<FJsonValue>>& Rows, int64 Chars);
+
+/** Whether a table is held under Handle now (whoever kept it). */
+bool Holds(const FString& Handle);
 
 /** The table under Handle, when Principal kept it and it is still held (its keep time starts again); else null with
  *  OutCode RESULT_HANDLE_EXPIRED (gone or never made) or RESULT_HANDLE_FORBIDDEN (another principal's). */

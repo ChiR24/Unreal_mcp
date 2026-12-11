@@ -93,8 +93,8 @@ const TCHAR* TypeName(EColumnType Type)
     }
 }
 
-// Caller holds TablesMutex.
-void Evict(double Now)
+// Caller holds TablesMutex. Spare, the table just kept, is never the one to go.
+void Evict(double Now, const FString& Spare = FString())
 {
     TArray<FString> Order;
     int64 Chars = 0;
@@ -114,6 +114,10 @@ void Evict(double Now)
         if (Chars <= BudgetChars && Held().Num() <= MaxTables)
         {
             break;
+        }
+        if (Oldest == Spare)
+        {
+            continue;
         }
         Chars -= Held()[Oldest].Table->Chars;
         Held().Remove(Oldest);
@@ -163,9 +167,14 @@ TArray<TSharedPtr<FJsonValue>> SchemaJson(const TArray<FColumn>& Columns)
     return Out;
 }
 
-void Keep(const FString& Handle, const FString& Principal, const FString& CapabilityId, const FString& Field,
+bool Keep(const FString& Handle, const FString& Principal, const FString& CapabilityId, const FString& Field,
           const TSharedPtr<FJsonObject>& Call, const TArray<TSharedPtr<FJsonValue>>& Rows, int64 Chars)
 {
+    // mcp-cap: reported (a list larger than the whole budget is not kept, and its page names no handle for it)
+    if (Chars > BudgetChars)
+    {
+        return false; // making room for it would drop every other caller's tables first, and then it as well
+    }
     TSharedPtr<FTable> Table = MakeShared<FTable>();
     Table->Handle = Handle;
     Table->Principal = Principal;
@@ -180,7 +189,14 @@ void Keep(const FString& Handle, const FString& Principal, const FString& Capabi
     const double Now = FPlatformTime::Seconds();
     FScopeLock Lock(&TablesMutex());
     Held().Add(Handle, FHeld{Table, Now});
-    Evict(Now);
+    Evict(Now, Handle);
+    return true;
+}
+
+bool Holds(const FString& Handle)
+{
+    FScopeLock Lock(&TablesMutex());
+    return Held().Contains(Handle);
 }
 
 TSharedPtr<const FTable> Find(const FString& Handle, const FString& Principal, FString& OutCode)

@@ -145,7 +145,7 @@ void McpSlicePage(FMcpKeptResult& Entry, const FString& Id, int32 Offset, int64 
 		Row->SetNumberField(TEXT("offset"), From - Start);
 		Row->SetNumberField(TEXT("returned"), To - From);
 		Row->SetNumberField(TEXT("total"), Stop - Start);
-		Row->SetStringField(TEXT("handle"), McpResultPageTables::Handle(Id, Entry.Fields.Num(), List));
+		McpResultPageTables::NameHandle(*Row, Id, Entry.Fields.Num(), List);
 		if (!Out.Page->HasField(TEXT("field")) && To > From)
 		{
 			Out.Page->Values.Append(Row->Values);
@@ -262,11 +262,12 @@ bool McpFirstResultPage(const TSharedPtr<FJsonObject>& Result, int64 Budget, con
 	}
 	FMcpKeptResult& Stored = McpKeptPages().Add(Id, MoveTemp(Entry));
 	McpKeptOrder().Add(Id);
+	// Each paged list is also kept whole as a typed table under its handle: system_control query_result filters,
+	// groups, aggregates or diffs it without the call running again. Kept before the page is cut, which names a handle
+	// (and the first page the call that queries it) only for a table that is held.
+	if (!McpResultPageTables::Keep(Id, Owner, Stored.Fields, Stored.Starts, Stored.Items, Stored.Sizes)) First.QueryCall.Reset();
 	McpSlicePage(Stored, Id, 0, Budget, Now, Out, First.Chars);
 	First.Put(Out);
-	// Each paged list is also kept whole as a typed table under its handle: system_control query_result filters,
-	// groups, aggregates or diffs it without the call running again.
-	McpResultPageTables::Keep(Id, Owner, Stored.Fields, Stored.Starts, Stored.Items, Stored.Sizes);
 	// The image goes out once, with the first page: later pages have the flat budget, and an image kept in Rest left
 	// them room for one item each while it was sent again with every page. The page copied Rest's values already.
 	Stored.Rest->RemoveField(TEXT("imageBase64"));

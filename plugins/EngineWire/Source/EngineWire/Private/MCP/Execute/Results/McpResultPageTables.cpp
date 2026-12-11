@@ -33,9 +33,10 @@ FString Handle(const FString& Id, int32 Lists, int32 List)
     return Lists == 1 ? Id : FString::Printf(TEXT("%s.%d"), *Id, List + 1);
 }
 
-void Keep(const FString& Id, const FMcpPageOwner& Owner, const TArray<FString>& Fields, const TArray<int32>& Starts,
+bool Keep(const FString& Id, const FMcpPageOwner& Owner, const TArray<FString>& Fields, const TArray<int32>& Starts,
           const TArray<TSharedPtr<FJsonValue>>& Items, const TArray<int64>& Sizes)
 {
+    bool bFirstHeld = false;
     for (int32 List = 0; List < Fields.Num(); ++List)
     {
         const int32 Stop = List + 1 < Starts.Num() ? Starts[List + 1] : Items.Num();
@@ -44,8 +45,19 @@ void Keep(const FString& Id, const FMcpPageOwner& Owner, const TArray<FString>& 
         {
             Chars += Sizes[Index] + 1;
         }
-        McpResultTables::Keep(Handle(Id, Fields.Num(), List), Owner.Principal, Owner.CapabilityId, Fields[List], Owner.Call,
-                              ListRows(Items, Starts, List), Chars);
+        const bool bHeld = McpResultTables::Keep(Handle(Id, Fields.Num(), List), Owner.Principal, Owner.CapabilityId, Fields[List],
+                                                 Owner.Call, ListRows(Items, Starts, List), Chars);
+        bFirstHeld = List == 0 ? bHeld : bFirstHeld;
+    }
+    return bFirstHeld;
+}
+
+void NameHandle(FJsonObject& Row, const FString& Id, int32 Lists, int32 List)
+{
+    const FString Named = Handle(Id, Lists, List);
+    if (McpResultTables::Holds(Named))
+    {
+        Row.SetStringField(TEXT("handle"), Named);
     }
 }
 

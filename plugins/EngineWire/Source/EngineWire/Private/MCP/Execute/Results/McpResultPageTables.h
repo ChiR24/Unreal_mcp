@@ -18,9 +18,13 @@ namespace McpResultPageTables
 FString Handle(const FString& Id, int32 Lists, int32 List);
 
 /** Keeps each list (Starts: where each begins in Items; Sizes: each item's serialized size) whole as a typed table
- *  under its handle, for Owner. */
-void Keep(const FString& Id, const FMcpPageOwner& Owner, const TArray<FString>& Fields, const TArray<int32>& Starts,
+ *  under its handle, for Owner. Whether the first list's table is held (one larger than the whole budget is not). */
+bool Keep(const FString& Id, const FMcpPageOwner& Owner, const TArray<FString>& Fields, const TArray<int32>& Starts,
           const TArray<TSharedPtr<FJsonValue>>& Items, const TArray<int64>& Sizes);
+
+/** Row's handle: list List of Lists under Id, named only while its table is held, so a page never offers one that
+ *  query_result cannot read. */
+void NameHandle(FJsonObject& Row, const FString& Id, int32 Lists, int32 List);
 
 /** What the first page carries beyond a later one, and what that costs it. */
 struct FFirstPage
