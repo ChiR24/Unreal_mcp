@@ -50,7 +50,7 @@ testCases.push(
     arguments: { action: 'delete', path: `${DIR}/Placed` }, expected: 'success',
     assertions: [{ path: 'structuredContent.result.brokenReferences', minLength: 1, label: 'the open level is named' }],
   },
-  { scenario: 'Setup: a level in its own folder, opened', toolName: 'manage_level_structure', arguments: { action: 'create_level', levelName: `L_DeleteRef_${ts}`, levelPath: `${DIR}/Level`, bCreateWorldPartition: false, bUseExternalActors: false, loadAfterCreate: true, save: true }, expected: 'success' },
+  { scenario: 'Setup: a level in its own folder, opened', toolName: 'manage_level_structure', arguments: { action: 'create_level', levelName: `L_DeleteRef_${ts}`, levelPath: `${DIR}/Level`, bCreateWorldPartition: false, bUseExternalActors: false, loadAfterCreate: true, discardUnsaved: true, save: true }, expected: 'success' },
   {
     scenario: 'FOLDER: deleting the open level\'s folder closes it', toolName: 'manage_asset',
     arguments: { action: 'delete', path: `${DIR}/Level` }, expected: 'success',
