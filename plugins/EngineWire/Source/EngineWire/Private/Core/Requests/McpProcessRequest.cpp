@@ -12,6 +12,7 @@
 #include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
 #include "Domains/Debug/Contracts/McpContracts.h"
 #include "Domains/Debug/WriteContracts/McpWriteContracts.h"
+#include "Domains/Play/McpPlayGuard.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/McpTelemetryRegistry.h"
 #include "EngineWireSubsystem.h"
@@ -314,6 +315,11 @@ void UEngineWireSubsystem::ProcessAutomationRequest(
       bDispatchHandled = true;
       return SendAutomationError(RequestingSocket, RequestId, OutsidePaths, McpResolvedPaths::RefusalCode());
     }
+    // A Play session, or the level a Play copies, withheld from the caller is not driven, ended or started for it.
+    if (const FString Withheld = McpPlayGuard::Refusal(Action, Payload); !Withheld.IsEmpty()) {
+      bDispatchHandled = true;
+      return SendAutomationError(RequestingSocket, RequestId, Withheld, McpResolvedPaths::RefusalCode());
+    }
 
     // What the call requires (options.require) is judged here, inside the request's brackets, so a refusal is
     // answered like any reply and nothing has run.
@@ -357,6 +363,10 @@ bool UEngineWireSubsystem::RunHandlerInProcess(const FString &RequestId, const F
   const FString OutsidePaths = McpResolvedPaths::Refusal(Payload);
   if (!OutsidePaths.IsEmpty()) {
     SendAutomationError(Socket, RequestId, OutsidePaths, McpResolvedPaths::RefusalCode());
+    return true;
+  }
+  if (const FString Withheld = McpPlayGuard::Refusal(Action, Payload); !Withheld.IsEmpty()) {
+    SendAutomationError(Socket, RequestId, Withheld, McpResolvedPaths::RefusalCode());
     return true;
   }
   return (*Handler)(RequestId, Action, Payload, Socket);

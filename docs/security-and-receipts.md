@@ -320,6 +320,26 @@ light adds up, but names and keeps only the caller's, and refuses
 (`PATH_NOT_PERMITTED`) to change the level's one sky light when it lies
 outside.
 
+A Play session copies the level open in the editor, so the same rule holds for
+the session itself (`McpPlayGuard`, called in both dispatch entries before any
+handler runs). While a session runs whose world is withheld from a
+path-restricted caller, every action that acts on it through the engine is
+refused with `PATH_NOT_PERMITTED` and the withheld sentence alone: `stop`,
+`eject`, `possess`, `pause`, `resume`, `step_frame`, `set_game_speed`,
+`set_fixed_delta_time`, `set_camera_fov`, `set_view_mode`, `set_show_flags`,
+`simulate_input`, `sample_motion`, `measure_juice`, and a level load (which
+would end the session); `play` is refused too, never answered as already
+playing. With no session running, `play`, `run_play_tests`, `settle_physics`,
+`record_sim_cache` and `sample_motion` with `startPlay` are refused while the
+level they would copy is withheld. A failure such a caller's handler answered as
+having no Play session while one runs says only the withheld sentence, never
+that no session runs or that Play ended. Its `simulate_input` keys and pointer
+reach only its own Play viewport: a key, click or pointer move that would land
+in an editor window is refused, and a refused key release leaves a pressed
+key's scheduled release in place. A path-traced screenshot, a frame budget fit
+and the replay and photo mode probes keep the world they were judged in and end
+(`VIEWPORT_CHANGED`, `PIE_NOT_RUNNING`) when another one takes its place.
+
 The editor's log is held the same way (`McpLogReaders`). Each line keeps whose
 request logged it, and a line no request logged belongs to no caller. A
 path-restricted caller reads only the lines its own requests logged that name

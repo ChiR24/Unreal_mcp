@@ -282,6 +282,12 @@ bool IsNoWorldCode(const FString& Code)
 	}
 	return false;
 }
+
+// Of those, the codes for no Play session: while one runs, the handler's "no session" is the withholding's doing.
+bool IsNoSessionCode(const FString& Code)
+{
+	return Code == TEXT("NO_ACTIVE_SESSION") || Code == TEXT("PIE_NOT_RUNNING") || Code == TEXT("NOT_PLAYING") || Code == TEXT("NOT_SIMULATING");
+}
 } // namespace
 
 void ExplainWithheld(bool bSuccess, FString& Message, FString& Code, const TSharedPtr<FJsonObject>& Result)
@@ -301,7 +307,9 @@ void ExplainWithheld(bool bSuccess, FString& Message, FString& Code, const TShar
 		{
 			Said += TEXT(".");
 		}
-		Message = Said.IsEmpty() ? FString(McpHandlerUtils::WithheldEditorMessage) : Said + TEXT(" ") + McpHandlerUtils::WithheldEditorMessage;
+		// A Play session runs, so "no session" (or "Play ended") is untrue: the reason alone is said.
+		const bool bSessionWithheld = IsNoSessionCode(Code) && McpHandlerUtils::IsPlaySessionRunning();
+		Message = Said.IsEmpty() || bSessionWithheld ? FString(McpHandlerUtils::WithheldEditorMessage) : Said + TEXT(" ") + McpHandlerUtils::WithheldEditorMessage;
 		// Any other failure (a value the caller sent, content it named, an actor the level was not there to hold) keeps its
 		// own code: the withholding may not be why it failed, and the sentence says what the call was not given.
 		if (IsNoWorldCode(Code))

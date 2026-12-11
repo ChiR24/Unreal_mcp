@@ -62,7 +62,10 @@ FString NormalizeSimulatedInputTypeForMcp(
 // Where a simulated key may go. Any: the running game, else the editor widget with keyboard focus. Game: the game
 // only, so a key no play session takes is sent nowhere (bRoutedToPIE false). Editor: the editor only.
 enum class EMcpKeyTarget : uint8 { Any, Game, Editor };
-void SimulateEditorInputForMcp(const FString &InputType, const FString &Key,
+// Returns false, sending and recording nothing, with Message the withheld sentence, when the key or pointer would
+// reach an editor window and the caller is held to paths (Input/McpEditorPointer.h); true otherwise, bSuccess saying
+// whether it was sent.
+bool SimulateEditorInputForMcp(const FString &InputType, const FString &Key,
                                const TSharedPtr<FJsonObject> &Payload,
                                bool &bSuccess, bool &bRoutedToPIE,
                                bool &bHandledByPIE, bool &bHandledBySlate,
