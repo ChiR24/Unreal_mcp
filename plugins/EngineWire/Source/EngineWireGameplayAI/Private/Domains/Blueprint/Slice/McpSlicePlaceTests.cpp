@@ -3,6 +3,7 @@
 #include "Domains/Blueprint/Slice/McpSlicePlace.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Dom/JsonObject.h"
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpSlicePlaceTest, "EngineWire.Blueprint.VerticalSlice.Place", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -87,6 +88,28 @@ bool FMcpSlicePlaceTest::RunTest(const FString &Parameters) {
     const Place::FOutput Out = Place::Solve(In);
     TestTrue(TEXT("placed far"), Out.bPlaced && Out.Chosen.Num() == 1 && Out.Chosen[0] == In.Spots.Num() - 1);
   }
+  return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpSlicePlaceSolverTest, "EngineWire.Blueprint.VerticalSlice.Place.Solver",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// Known answers: unsent, place's spacing is 200 cm, its budget 8 s and its seed 1; a spacing past 100000 cm, a budget
+// past 60 s and a seed that is no 32-bit whole number are each refused, never clamped or cast.
+bool FMcpSlicePlaceSolverTest::RunTest(const FString &Parameters) {
+  const auto Read = [](const TCHAR *Field, double Value, McpSlice::FPlaceJob &Job) {
+    const TSharedPtr<FJsonObject> Place = MakeShared<FJsonObject>();
+    if (Field) Place->SetNumberField(Field, Value);
+    FString Why;
+    return McpSlice::ReadSolver(Place, Job, Why);
+  };
+  McpSlice::FPlaceJob Job;
+  TestTrue(TEXT("unsent reads the defaults"), Read(nullptr, 0.0, Job) && Job.Spacing == 200.0 && Job.Budget == 8.0 && Job.Seed == 1);
+  TestTrue(TEXT("a seed in range reads as sent"), Read(TEXT("seed"), -7.0, Job) && Job.Seed == -7);
+  TestFalse(TEXT("a spacing past 100000 cm is refused"), Read(TEXT("spacingCm"), 1.0e300, Job));
+  TestFalse(TEXT("a budget past 60 s is refused"), Read(TEXT("budgetSeconds"), 61.0, Job));
+  TestFalse(TEXT("a seed past 32 bits is refused"), Read(TEXT("seed"), 1099511627776.0, Job));
+  TestFalse(TEXT("a fractional seed is refused"), Read(TEXT("seed"), 1.5, Job));
   return true;
 }
 #endif

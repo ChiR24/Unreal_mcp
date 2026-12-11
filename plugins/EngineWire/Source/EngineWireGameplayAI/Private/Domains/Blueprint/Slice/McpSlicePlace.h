@@ -97,6 +97,9 @@ struct FPlaceJob {
   Place::FOutput Laid;
   FString Why, Code;
 };
+/** place's solver inputs into Job: spacingCm 0-100000 (default 200), budgetSeconds 0.5-60 (default 8) and seed a
+    32-bit whole number (default 1); false with why for any other (McpSliceRead.cpp). */
+bool ReadSolver(const TSharedPtr<FJsonObject> &Place, FPlaceJob &Job, FString &OutWhy);
 /** Game thread: what the job's Payload asks to place, and the level round it; false with why and code (INVALID_ARGUMENT,
     NOT_A_CHARACTER). */
 bool ReadPlace(UWorld &World, FPlaceJob &Job, FString &OutWhy, FString &OutCode);
@@ -108,7 +111,8 @@ TSharedPtr<FJsonObject> ApplyPlace(FPlaceJob &Job);
 
 /** The slice read from Payload (ReadSpec) and its items placed as Payload's place asks, off the game thread; Done gets
     the spec and the report on the game thread, or null with why and code (as ReadSpec and ReadPlace refuse,
-    NO_START_SURFACE, NO_LAYOUT, CONFLICT when the level kept changing in the area read). */
-using FPlaced = TFunction<void(FSpec &Spec, const TSharedPtr<FJsonObject> &Report, const FString &Why, const FString &Code)>;
+    NO_START_SURFACE, NO_LAYOUT, CONFLICT when the level kept changing in the area read). Given a report, Done answers
+    whether the slice was written: when not, the items are put back where they stood, so a refused call moves nothing. */
+using FPlaced = TFunction<bool(FSpec &Spec, const TSharedPtr<FJsonObject> &Report, const FString &Why, const FString &Code)>;
 void PlaceLater(const TSharedPtr<FJsonObject> &Payload, FPlaced Done, int32 Redone = 0);
 } // namespace McpSlice

@@ -46,19 +46,19 @@ AActor *PlacedDirector(UWorld &World, UClass *Class, const FString &Name) {
 }
 
 // The director written from the slice (its items placed already when place asked it), placed with its actors set, and
-// proved; the reply once the proof's level check is back.
-void WriteSlice(UEngineWireSubsystem &Bridge, const FString &RequestId, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket, const FString &Target, UBlueprint *Blueprint,
+// proved; the reply once the proof's level check is back. False when it was refused (the reply sent).
+bool WriteSlice(UEngineWireSubsystem &Bridge, const FString &RequestId, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket, const FString &Target, UBlueprint *Blueprint,
                 const FString &DirectorName, const TSharedPtr<FJsonObject> &LocalPayload, const McpSlice::FSpec &Spec, const TSharedPtr<FJsonObject> &Placed) {
   UWorld *World = McpHandlerUtils::GetEditorWorld();
   if (!World || !Blueprint) {
     Bridge.SendAutomationError(RequestingSocket, RequestId, World ? TEXT("The director Blueprint went while the items were placed") : TEXT("No editor world"),
                                World ? TEXT("BLUEPRINT_NOT_FOUND") : TEXT("EDITOR_NOT_READY"));
-    return;
+    return false;
   }
   const McpBlueprintBehaviour::FAuthorResult Result = McpBlueprintBehaviour::Author(Bridge, RequestId, RequestingSocket, Target, McpSlice::Recipe(Spec));
   if (!Result.bApplied) {
     Bridge.SendAutomationResponse(RequestingSocket, RequestId, false, Result.Message, Result.Report, Result.ErrorCode);
-    return;
+    return false;
   }
   const FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Place Vertical Slice")), EMcpMutationDurability::EditorStateOnly, TArray<UObject *>());
   AActor *Director = PlacedDirector(*World, Blueprint->GeneratedClass, DirectorName);
@@ -105,6 +105,7 @@ void WriteSlice(UEngineWireSubsystem &Bridge, const FString &RequestId, TSharedP
                                                   Counts[0], Counts[1], Counts[2], Counts[3], *Verdict),
                                   Report, FString());
   });
+  return true;
 }
 } // namespace
 
@@ -154,9 +155,8 @@ bool HandleBlueprintVerticalSlice(const FBlueprintActionContext &Context) {
       UEngineWireSubsystem *Owner = WeakBridge.Get();
       if (Owner && !Placed) {
         Owner->SendAutomationError(RequestingSocket, RequestId, PlaceWhy, PlaceCode);
-      } else if (Owner) {
-        WriteSlice(*Owner, RequestId, RequestingSocket, Target, WeakBlueprint.Get(), DirectorName, LocalPayload, Spec, Placed);
       }
+      return Owner && Placed && WriteSlice(*Owner, RequestId, RequestingSocket, Target, WeakBlueprint.Get(), DirectorName, LocalPayload, Spec, Placed);
     });
     return true;
   }

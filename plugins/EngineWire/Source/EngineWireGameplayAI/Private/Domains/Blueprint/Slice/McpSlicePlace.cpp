@@ -143,10 +143,7 @@ bool ReadPlace(UWorld &World, FPlaceJob &Job, FString &Why, FString &Code) {
       Job.Stays.Add({FeetOf(E.Actor), Kind == &Spec.Keys ? E.Type : INDEX_NONE});
     }
   }
-  Job.Spacing = NumberOr(*Place, TEXT("spacingCm"), 200.0);
-  Job.Budget = FMath::Clamp(NumberOr(*Place, TEXT("budgetSeconds"), 8.0), 0.5, 60.0);
-  Job.Seed = static_cast<int32>(NumberOr(*Place, TEXT("seed"), 1.0));
-  return true;
+  return ReadSolver(*Place, Job, Why); // spacingCm, budgetSeconds, seed (McpSliceRead.cpp)
 }
 
 void SolvePlace(FPlaceJob &Job, McpAnytime::FWorldWatch *Watch) {

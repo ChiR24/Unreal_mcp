@@ -2,7 +2,8 @@
 // compile_vertical_slice's place off the game thread (McpAnytime.h): the slice and what place asks read on the game
 // thread (ReadSpec, ReadPlace); the level's graph traced and the layout solved by CP-SAT and McpLockKey on a worker
 // (SolvePlace) under a watch on the area read (McpWorldWatch.h); the actors moved on the game thread in one undo step
-// (ApplyPlace), or the call read and solved again when the area changed meanwhile, at most twice.
+// (ApplyPlace), or the call read and solved again when the area changed meanwhile, at most twice; put back when the slice
+// is then refused.
 #include "Domains/Blueprint/Slice/McpSlicePlace.h"
 
 #include "Domains/AI/Reach/McpReachGraph.h"
@@ -50,6 +51,8 @@ void Commit(FPlaceRun &Run) {
     return Refuse(Job.Why, Job.Code);
   }
   const double Committing = FPlatformTime::Seconds();
+  TArray<TPair<TWeakObjectPtr<AActor>, FTransform>> Stood; // each actor place moves, where it stood
+  for (const FAsked &A : Job.Asked) Stood.Emplace(A.Entity->Actor, A.Entity->Actor->GetActorTransform());
   TSharedPtr<FJsonObject> Report;
   {
     const FMcpScopedEditorTransaction Moves(FText::FromString(TEXT("Place Vertical Slice Items")), EMcpMutationDurability::EditorStateOnly, TArray<UObject *>());
@@ -64,7 +67,16 @@ void Commit(FPlaceRun &Run) {
   Game->SetNumberField(TEXT("commitMs"), Round((FPlatformTime::Seconds() - Committing) * 1000.0));
   Timing->SetObjectField(TEXT("gameThread"), Game);
   Report->SetObjectField(TEXT("timing"), Timing);
-  Run.Done(Job.Spec, Report, FString(), FString());
+  if (!Run.Done(Job.Spec, Report, FString(), FString())) {
+    // The slice was refused after its items moved: they go back where they stood, so the call leaves the level as it was.
+    const FMcpScopedEditorTransaction Back(FText::FromString(TEXT("Put Back Vertical Slice Items")), EMcpMutationDurability::EditorStateOnly, TArray<UObject *>());
+    for (const TPair<TWeakObjectPtr<AActor>, FTransform> &One : Stood) {
+      if (AActor *Actor = One.Key.Get()) {
+        Actor->Modify();
+        Actor->SetActorTransform(One.Value);
+      }
+    }
+  }
 }
 } // namespace
 
