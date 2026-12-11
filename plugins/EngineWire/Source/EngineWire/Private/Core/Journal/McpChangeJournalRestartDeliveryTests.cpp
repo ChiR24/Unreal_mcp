@@ -8,9 +8,10 @@
 // could not list is counted once. The record keeps what a client lost until the reply that told it is known to have
 // reached it, so a run that stops before then tells it again. A record that cannot be read for now stays for a later run,
 // and a taker's record that came to name a record only after the folder was first read still holds it, also while another
-// editor takes that taker's record as it is looked up. A pid the system
-// gave to another process of the same program after the editor that wrote a record stopped is no editor. A reply that a
-// later call replays leaves the notice out. The editor's own record, its calls in flight with it, is as it was after.
+// editor takes that taker's record as it is looked up. A pid the system gave to another process of the same program after
+// the editor that wrote a record stopped is no editor. A record at the editor's own name that cannot be read is set aside,
+// never written over, and told once it can be read. A reply that a later call replays leaves the notice out. The editor's
+// own record, its calls in flight with it, is as it was after.
 
 #include "Core/Journal/McpChangeJournal.h"
 
@@ -141,6 +142,12 @@ bool FMcpChangeJournalRestartDeliveryTest::RunTest(const FString& Parameters)
     FFileHelper::SaveStringToFile(TEXT("{\"pid\":2147483625,\"clients\":["), *Broken);
 #if PLATFORM_LINUX || PLATFORM_MAC
     SetReadable(Unreadable, false);
+    // One at this editor's own name that cannot be read for now, left by a gone process the system gave this pid before.
+    const uint32 OwnPid = FPlatformProcess::GetCurrentProcessId();
+    const FString OwnName = Record(Dir, FString::Printf(TEXT("%u.json"), OwnPid), OwnPid, Row(TEXT("scoped:delivery-p"),
+        TEXT("\"/Game/_McpScratch/McpDeliveryOwnName\""), 1), FString(), TEXT("\"instanceId\":\"6\",\"program\":\"UnrealEditor\""));
+    const FString SetAside = FString::Printf(TEXT("%s.taken-%u-%s-%s"), *OwnName, OwnPid, *RestartParts::OwnInstance(), *RestartParts::OwnProgram());
+    SetReadable(OwnName, false);
     // Pids gone editors had, given since to processes of their program started after them: one editor's own record (it
     // had taken another, and told one of its clients), one started when the writer did (that writer runs still), and one
     // whose record gives no start (the program alone decides).
@@ -289,6 +296,16 @@ bool FMcpChangeJournalRestartDeliveryTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("a reply kept as a task's result leaves the notice out, and keeps the rest"),
         TaskResult->GetArrayField(TEXT("warnings")).Num() == 1 && TaskResult->GetArrayField(TEXT("warnings"))[0]->AsString() == TEXT("Crate is floating"));
 
+#if PLATFORM_LINUX || PLATFORM_MAC
+    // The record at this editor's own name that could not be read was set aside, not written over, and once it can be read
+    // (this process starting the journal again) its client is told.
+    TestTrue(TEXT("a record at the editor's own name that cannot be read is set aside, not written over"), FPaths::FileExists(SetAside));
+    SetReadable(SetAside, true);
+    StopRunRecord(true);
+    StartRunRecord(Dir);
+    Start(TEXT("scoped:delivery-p"), TEXT("delivery-p1"));
+    TestTrue(TEXT("and once it can be read, its client is told"), Notice(TEXT("delivery-p1")).Contains(TEXT("McpDeliveryOwnName (never saved: gone)")));
+#endif
     StopRunRecord(true);
     IFileManager::Get().DeleteDirectory(*Dir, false, true);
     State = MoveTemp(Live);

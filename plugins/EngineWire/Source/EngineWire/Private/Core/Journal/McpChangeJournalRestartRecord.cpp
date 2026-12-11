@@ -8,7 +8,6 @@
 #include "Core/Journal/McpChangeJournalRestartRecord.h"
 
 #include "Dom/JsonValue.h"
-#include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
 #include "Misc/FileHelper.h"
@@ -24,28 +23,6 @@ FRunRecord& Record()
 {
     static FRunRecord Run;
     return Run;
-}
-
-FClientWork ReadWork(const TSharedPtr<FJsonObject>& Row)
-{
-    FClientWork Work;
-    Row->TryGetStringField(TEXT("lastCallUtc"), Work.LastCallUtc);
-    Row->TryGetStringField(TEXT("runStartUtc"), Work.RunStartUtc);
-    Row->TryGetStringArrayField(TEXT("unsaved"), Work.Unsaved);
-    double Count = 0.0;
-    Work.UnsavedCount = Row->TryGetNumberField(TEXT("unsavedCount"), Count) ? static_cast<int32>(Count) : Work.Unsaved.Num();
-    const TArray<TSharedPtr<FJsonValue>>* Files = nullptr;
-    for (const TSharedPtr<FJsonValue>& Value : Row->TryGetArrayField(TEXT("files"), Files) && Files ? *Files : TArray<TSharedPtr<FJsonValue>>())
-    {
-        const TSharedPtr<FJsonObject>* File = nullptr;
-        FUnsavedPlace Place;
-        if (Value.IsValid() && Value->TryGetObject(File) && File && (*File)->TryGetStringField(TEXT("place"), Place.Place) &&
-            (*File)->TryGetStringField(TEXT("file"), Place.File))
-        {
-            Work.Files.Add(Place);
-        }
-    }
-    return Work;
 }
 
 // A record as written (whole or not at all): its clients, its writer and the records it took. bRead: whether the file could
@@ -104,52 +81,6 @@ bool IsHeld(const FRunRecord& Run, const FString& Taken, uint32 Taker, const FSt
     return Holder.IsValid() && Holder->TryGetStringArrayField(TEXT("taken"), Names) && Names.Contains(Name);
 }
 
-TSharedRef<FJsonObject> WriteWork(const FString& Identity, const FClientWork& Work)
-{
-    const TSharedRef<FJsonObject> Row = MakeShared<FJsonObject>();
-    Row->SetStringField(TEXT("identity"), Identity);
-    Row->SetStringField(TEXT("lastCallUtc"), Work.LastCallUtc);
-    Row->SetStringField(TEXT("runStartUtc"), Work.RunStartUtc);
-    Row->SetArrayField(TEXT("unsaved"), McpHandlerUtils::ToJsonStringArray(Work.Unsaved));
-    Row->SetNumberField(TEXT("unsavedCount"), Work.UnsavedCount);
-    if (Work.Files.Num() > 0)
-    {
-        TArray<TSharedPtr<FJsonValue>> Files;
-        for (const FUnsavedPlace& Place : Work.Files)
-        {
-            const TSharedRef<FJsonObject> File = MakeShared<FJsonObject>();
-            File->SetStringField(TEXT("place"), Place.Place);
-            File->SetStringField(TEXT("file"), Place.File);
-            Files.Add(MakeShared<FJsonValueObject>(File));
-        }
-        Row->SetArrayField(TEXT("files"), Files);
-    }
-    return Row;
-}
-
-// A client two gone runs both left: what both took, as of its later call.
-void Merge(TMap<FString, FClientWork>& Into, const FString& Identity, const FClientWork& Work)
-{
-    FClientWork* Had = Into.Find(Identity);
-    if (!Had)
-    {
-        Into.Add(Identity, Work);
-        return;
-    }
-    const int32 Unlisted = FMath::Max(0, Had->UnsavedCount - Had->Unsaved.Num()) + FMath::Max(0, Work.UnsavedCount - Work.Unsaved.Num());
-    for (const FString& Place : Work.Unsaved)
-    {
-        Had->Unsaved.AddUnique(Place);
-    }
-    Had->UnsavedCount = Had->Unsaved.Num() + Unlisted;
-    Had->Unsaved.SetNum(FMath::Min(Had->Unsaved.Num(), MaxPlacesKept));
-    if (Work.LastCallUtc > Had->LastCallUtc)
-    {
-        Had->LastCallUtc = Work.LastCallUtc;
-        Had->RunStartUtc = Work.RunStartUtc;
-    }
-}
-
 void AddRows(FRunRecord& Run, const TArray<TSharedPtr<FJsonValue>>& Rows, const FString& SameRunStart)
 {
     for (const TSharedPtr<FJsonValue>& Value : Rows)
@@ -185,13 +116,22 @@ void Load(FRunRecord& Run, const FString& File, const FString& Taken, uint32 Tak
     const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
     double Pid = 0.0;
     FString Instance, Program, RunStart;
+    const uint32 Own = FPlatformProcess::GetCurrentProcessId();
+    const FString Mine = FString::Printf(TEXT("%s.taken-%u-%s-%s"), *File, Own, *OwnInstance(), *OwnProgram());
     if (!Old.IsValid())
     {
         if (bRead)
         {
             IFileManager::Get().Delete(*From, false, false, true); // read, yet written whole or not at all: never a record
         }
-        return; // one that could not be read stays, for a later run
+        // One that could not be read stays, for a later run. At this run's own name, which its record is written to, it is
+        // set aside as a record this run took but does not hold (read again as one), or else read again before that write.
+        else if (Taken.IsEmpty() && FPaths::GetCleanFilename(File) == FString::Printf(TEXT("%u.json"), Own) &&
+            !IFileManager::Get().Move(*Mine, *File, false, false, false, true))
+        {
+            Run.Unread = File;
+        }
+        return;
     }
     if (!Old->TryGetArrayField(TEXT("clients"), Rows) || !Rows || !Old->TryGetNumberField(TEXT("pid"), Pid))
     {
@@ -199,7 +139,8 @@ void Load(FRunRecord& Run, const FString& File, const FString& Taken, uint32 Tak
     }
     Old->TryGetStringField(TEXT("instanceId"), Instance);
     Old->TryGetStringField(TEXT("program"), Program);
-    const uint32 Own = FPlatformProcess::GetCurrentProcessId();
+    // This run's own record: this process starting the journal again, or a record of it set aside unread.
+    const bool bOwnRun = static_cast<uint32>(Pid) == Own && Instance == OwnInstance() && Old->TryGetStringField(TEXT("runStartUtc"), RunStart);
     if (Taken.IsEmpty())
     {
         if (OwnerLives(static_cast<uint32>(Pid), Program, StartOf(Old)))
@@ -209,7 +150,7 @@ void Load(FRunRecord& Run, const FString& File, const FString& Taken, uint32 Tak
         // This process starting the journal again (the subsystem made anew) lost nothing, as its packages are still
         // loaded: the run goes on, with its own clients and the earlier runs' clients it has not told yet. A record at
         // this pid that another process wrote is a gone process's, and this run's own record replaces it.
-        if (static_cast<uint32>(Pid) == Own && Instance == OwnInstance() && Old->TryGetStringField(TEXT("runStartUtc"), RunStart))
+        if (bOwnRun)
         {
             Run.StartUtc = RunStart;
             AddRows(Run, *Rows, RunStart);
@@ -234,14 +175,14 @@ void Load(FRunRecord& Run, const FString& File, const FString& Taken, uint32 Tak
     }
     else if (Taker == Own && TakerInstance == OwnInstance())
     {
-        // Taken by this run already, and not held in its own record yet: its clients are told from here, and it stays
-        // until that record is written.
+        // Taken by this run already (or set aside unread at its own name), and not held in its own record yet: its clients
+        // are told from here, and it stays until that record is written.
         Run.Taken.Add(Taken);
-        AddRows(Run, *Rows, FString());
+        Run.StartUtc = bOwnRun ? RunStart : Run.StartUtc;
+        AddRows(Run, *Rows, bOwnRun ? RunStart : FString());
         return;
     }
     // Taken by a rename, which one editor alone wins: another editor starting now reads the record no more.
-    const FString Mine = FString::Printf(TEXT("%s.taken-%u-%s-%s"), *File, Own, *OwnInstance(), *OwnProgram());
     if (!IFileManager::Get().Move(*Mine, *From, false, false, false, true))
     {
         return;

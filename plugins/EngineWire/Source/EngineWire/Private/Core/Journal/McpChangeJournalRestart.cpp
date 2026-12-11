@@ -110,6 +110,13 @@ void Flush(bool bForce)
     {
         return;
     }
+    // A record at this run's own name that could not be read (nor set aside) is read first: never written over unread.
+    if (!Run.Unread.IsEmpty())
+    {
+        const FString Unread = MoveTemp(Run.Unread);
+        Load(Run, Unread, FString(), 0, FString(), FString());
+        if (!Run.Unread.IsEmpty()) { return; }
+    }
     Run.bDirty = false;
     Run.BuiltAt = Now;
     const TSharedRef<FJsonObject> Json = Build();

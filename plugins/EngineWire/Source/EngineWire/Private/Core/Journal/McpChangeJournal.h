@@ -57,6 +57,9 @@ FString WithoutRestartNotice(const FString& ReplyJson);
 /** The same, in place, for a reply kept as its task's result once its call was answered with the task's id: its client reads
  *  it later or never, so the notice waits for that client's next live reply (the reply's RestartNoticeOutcome hears false). */
 void DropRestartNotice(const TSharedPtr<FJsonObject>& Reply);
+/** Whether a reply as it goes out (JSON) still carries the restart notice: one replaced on the way (a result too large for
+ *  the reply's budget answers an error) never told its client. */
+bool CarriesRestartNotice(const FString& ReplyJson);
 
 /** The asset packages the running request RequestId changed so far (made, edited, saved, renamed); none for another. */
 void AssetsChangedBy(const FString& RequestId, TArray<FString>& OutPackages);

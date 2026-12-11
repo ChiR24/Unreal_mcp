@@ -73,4 +73,9 @@ void DropRestartNotice(const TSharedPtr<FJsonObject>& Reply)
         RestartParts::DropNotice(Reply);
     }
 }
+
+bool CarriesRestartNotice(const FString& ReplyJson)
+{
+    return ReplyJson.Contains(RestartParts::NoticeOpening);
+}
 } // namespace McpChangeJournal

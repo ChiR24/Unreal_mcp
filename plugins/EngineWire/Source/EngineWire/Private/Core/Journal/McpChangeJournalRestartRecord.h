@@ -48,6 +48,7 @@ struct FRunRecord
     TMap<FString, FString> Telling;      // the replies that told their client, by request id, until they are on their way
     TSet<FString> Unconfirmed;           // clients told by a reply not known yet to have reached them: their row stays written
     FString Written;
+    FString Unread;                      // a record at this run's own name that could be neither read nor set aside: read first
     double BuiltAt = 0.0;
     bool bDirty = false;
     FTSTicker::FDelegateHandle Ticker;
@@ -56,6 +57,8 @@ struct FRunRecord
 FRunRecord& Record();
 FClientWork ReadWork(const TSharedPtr<FJsonObject>& Row);
 TSharedRef<FJsonObject> WriteWork(const FString& Identity, const FClientWork& Work);
+/** A client two gone runs both left: what both took, as of its later call (McpChangeJournalRestartRows.cpp). */
+void Merge(TMap<FString, FClientWork>& Into, const FString& Identity, const FClientWork& Work);
 /** Whether the program now running at a record's pid (as the system names it) is the one the record names. Folder and
  *  extension aside, case ignored; a program the system would not name counts as the same, so no live editor's record is
  *  taken from it. */

@@ -196,7 +196,7 @@ bool FMcpNativeTransport::CompletePendingRequest(
 	}
 	Conn->IdempotencySlot.Reset();
 	// A reply kept as its task's result (the client holds the task's id) is read later or never: its restart notice waits
-	// for the client's next live reply, as this one reports below (no stream to write: not reached).
+	// for the client's next live reply, and this one reports it not reached, even should it win the stream's write.
 	if (OnReached && Conn->bAnsweredRunning.load()) { McpChangeJournal::DropRestartNotice(ReportedResult); }
 	TSharedPtr<FJsonObject> ToolResult = FMcpJsonRpc::BuildToolResult(
 		bReportedSuccess, ReportedMessage, ReportedResult, ReportedErrorCode);
@@ -219,7 +219,7 @@ bool FMcpNativeTransport::CompletePendingRequest(
 	FString CapturedToolName = Conn->ToolName;
 	FString CapturedSessionId = Conn->SessionId;
 	bool bCapturedSuccess = bReportedSuccess;
-	bWriteTells = true;
+	bWriteTells = OnReached && !Conn->bAnsweredRunning.load() && McpChangeJournal::CarriesRestartNotice(ResponseBody); // else not reached
 	PendingAsyncWrites.fetch_add(1);
 
 	Async(EAsyncExecution::ThreadPool,
