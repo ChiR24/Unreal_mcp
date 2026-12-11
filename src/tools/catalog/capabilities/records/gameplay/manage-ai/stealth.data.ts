@@ -98,7 +98,7 @@ export const AI_STEALTH_RECORDS: readonly CapabilityRecordSource[] = [
     outputProps: {
       verdict: { type: 'string', description: 'pass, fail, or inconclusive when nothing was checked.' },
       failed: { type: 'integer', description: 'Checks broken.' },
-      guards: { type: 'integer', description: 'Guards placed from the class.' },
+      guards: { type: 'integer', description: 'Guards placed from the class (for a caller held to path prefixes, those in levels inside them; the rest are not judged).' },
       runs: { type: 'integer', description: 'Step runs held to the model.' },
       steps: { type: 'integer', description: 'Steps held to the model.' },
       checks: { type: 'integer', description: 'Poses, sightings and hearings held to the model.' },

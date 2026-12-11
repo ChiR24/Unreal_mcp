@@ -14,6 +14,7 @@
 #include "Domains/AI/Stealth/McpStealthWorld.h"
 #include "Domains/Animation/Physics/McpSurfaceType.h"
 #include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/BridgeHelpers/Responses/McpRuleJudge.h"
 
@@ -209,6 +210,7 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
   int32 Placed = 0;
   const TArray<ULightComponent *> Lights = GatherLights(World);
   for (TActorIterator<AActor> It(&World, Class); It; ++It) {
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)) continue; // a path-restricted caller's levels only
     FGuard G;
     ++Placed;
     G.Name = It->GetActorLabel();
