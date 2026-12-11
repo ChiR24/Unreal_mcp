@@ -14,11 +14,17 @@ namespace McpWriteContracts
 {
 namespace Mining
 {
+// A value the trace masked as a credential (FlatToObject) is not what the call left: read as unknown, it is no constant
+// a live call's real value would then break.
 void ReadFlat(const TSharedPtr<FJsonObject>& Object, FFlat& Out)
 {
     if (Object.IsValid())
     {
-        for (const auto& Pair : Object->Values) Out.Add(FString(*Pair.Key), Pair.Value);
+        FString Text;
+        for (const auto& Pair : Object->Values)
+        {
+            if (!(Pair.Value.IsValid() && Pair.Value->TryGetString(Text) && Text.Contains(TEXT("[REDACTED]")))) Out.Add(FString(*Pair.Key), Pair.Value);
+        }
     }
 }
 

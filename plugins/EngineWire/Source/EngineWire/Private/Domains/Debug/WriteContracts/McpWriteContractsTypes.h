@@ -34,7 +34,9 @@ int32 UnreachedNodes(const class UBlueprint& Blueprint);
  *  objects gives only its size: each element is a scope of its own. */
 void FlattenJson(const TSharedPtr<FJsonObject>& Object, const FString& Prefix, FFlat& Out, int32 MaxValues = 400);
 
-// The flat values as one JSON object, a field per name.
+// The flat values as one JSON object, a field per name, as a trace or a snapshot keeps them on disk: a value under a
+// name that names a credential at any depth (in.eos.clientSecret), beside a name that does ({propertyName, value}) or
+// in a text that reads as one is masked (McpSecretMask.h), since masking replies never reaches these files.
 TSharedRef<FJsonObject> FlatToObject(const FFlat& Flat);
 // The console settings a project, ini, command line or the console set (as @env/<name>), and how many were read.
 void ReadEnvironment(FFlat& Vars);

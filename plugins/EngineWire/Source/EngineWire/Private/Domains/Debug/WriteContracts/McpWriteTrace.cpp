@@ -6,6 +6,7 @@
 
 #include "Domains/Debug/WriteContracts/McpWriteContractsTypes.h"
 
+#include "Foundation/BridgeHelpers/Security/McpSecretMask.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformMisc.h"
 #include "Misc/DateTime.h"
@@ -145,10 +146,36 @@ TSharedRef<FJsonObject> Compressed(const FObjectRead& Read)
 
 TSharedRef<FJsonObject> FlatToObject(const FFlat& Flat)
 {
+    // Each name's own fields by the prefix they share, for a credential named by a sibling ({propertyName, value}).
+    const auto Owner = [](const FString& Name) { return Name.Left(Name.FindLastCharByPredicate([](TCHAR C) { return C == TEXT('.') || C == TEXT('/'); }) + 1); };
+    TMap<FString, TSharedPtr<FJsonObject>> Fields;
+    for (const auto& Pair : Flat)
+    {
+        TSharedPtr<FJsonObject>& Own = Fields.FindOrAdd(Owner(Pair.Key));
+        if (!Own.IsValid()) Own = MakeShared<FJsonObject>();
+        Own->SetField(Pair.Key.Mid(Owner(Pair.Key).Len()), Pair.Value);
+    }
+    static const TCHAR* const Cuts[] = {TEXT("."), TEXT("/"), TEXT("["), TEXT("]")};
     TSharedRef<FJsonObject> Out = MakeShared<FJsonObject>();
     for (const auto& Pair : Flat)
     {
-        Out->SetField(Pair.Key, Pair.Value);
+        TArray<FString> Parts;
+        Pair.Key.ParseIntoArray(Parts, Cuts, UE_ARRAY_COUNT(Cuts), true);
+        const FString Leaf = Pair.Key.Mid(Owner(Pair.Key).Len());
+        FString Text;
+        if (Parts.ContainsByPredicate([](const FString& Part) { return McpIsSecretKey(Part); }) ||
+            (McpIsGenericValueKey(Leaf) && McpNamesCredentialBySibling(Fields[Owner(Pair.Key)])))
+        {
+            Out->SetStringField(Pair.Key, TEXT("[REDACTED]"));
+        }
+        else if (Pair.Value.IsValid() && Pair.Value->Type == EJson::String && Pair.Value->TryGetString(Text))
+        {
+            Out->SetStringField(Pair.Key, McpMaskSecrets(Text));
+        }
+        else
+        {
+            Out->SetField(Pair.Key, Pair.Value);
+        }
     }
     return Out;
 }
