@@ -62,6 +62,13 @@ bool HandleAudit(UEngineWireSubsystem& Bridge, const FString& RequestId, const T
             return true;
         }
     }
+    // Every image is decoded and every pair compared: a folder is held to the bound files has, before any is read.
+    if (Files.Num() > MaxAuditImages)
+    {
+        Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%d images to audit; one audit reads at most %d: name up to %d with files, or "
+                                   "audit a folder holding fewer."), Files.Num(), MaxAuditImages, MaxAuditImages), TEXT("INVALID_ARGUMENT"));
+        return true;
+    }
     FSpec Spec;
     if (!ReadSpec(Payload, Spec, Error))
     {

@@ -61,6 +61,8 @@ bool ReadSubjects(UWorld& World, const TSharedPtr<FJsonObject>& Payload, TArray<
 TArray<FCandidate> Candidates(UWorld& World, const TArray<FSubject>& Subjects, const FLensModel& Lens, double Clearance, int32& OutRejected);
 McpLook::FView ViewOf(const FCandidate& Candidate, double Fov, const FIntPoint& Size);
 TArray<FString> ImagesIn(const FString& Folder);
+// The most images one audit reads (files takes as many): each is decoded and held, and every pair is compared.
+inline constexpr int32 MaxAuditImages = 100;
 // Whether File is one of set Name's shots, <Name>_<shot number> and nothing more: a set named Arena does not take the
 // shots of Arena_Store, drawn into the same folder, for its own (McpStoreShotsReport.cpp).
 bool IsShotOf(const FString& File, const FString& Name);
@@ -70,5 +72,15 @@ bool ResolveFolder(const FString& Asked, const FString& Default, FString& OutFol
 TArray<TArray<double>> Likeness(const TArray<FSubject>& Subjects, const TArray<FCandidate>& Views);
 TArray<TSharedPtr<FJsonValue>> CoveredRows(const TArray<FSubject>& Subjects, const FSelection& Selection);
 TSharedPtr<FJsonObject> SolverReport(const FSelection& Selection, const FProblem& Problem, int32 Candidates, int32 Rejected);
-FString WriteManifest(const FString& Folder, const FString& Name, const FString& Level, const FIntPoint& Size, const TArray<TSharedPtr<FJsonValue>>& Shots);
+// The manifest written in Folder: its path, empty when it could not be written (OutError says why).
+FString WriteManifest(const FString& Folder, const FString& Name, const FString& Level, const FIntPoint& Size, const TArray<TSharedPtr<FJsonValue>>& Shots,
+                      FString& OutError);
+// A set drawn again is drawn into <Folder>/<Name>.mcpnew, beside the set it replaces, and put in place only once every
+// file is written: a capture or write that fails leaves the earlier set as it was (McpStoreShotsReport.cpp).
+FString StagingFolder(const FString& Folder, const FString& Name);
+// Deletes the staged files, and then the staging folder when nothing else is left in it.
+void Unstage(const FString& Staging, const TArray<FString>& Staged);
+// Moves Staged into Folder in place of Earlier and the earlier manifest, each kept as <file>.mcpold until the new set
+// is in: on a failed move the new files go and the earlier ones come back, false with OutError. Unstages either way.
+bool PutInPlace(const FString& Folder, const FString& Name, const TArray<FString>& Earlier, const TArray<FString>& Staged, FString& OutError);
 } // namespace McpStoreShots::Views

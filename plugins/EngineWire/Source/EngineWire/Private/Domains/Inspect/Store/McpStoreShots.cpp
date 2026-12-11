@@ -103,14 +103,7 @@ bool HandleCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, const
         return true;
     }
     const bool bReplace = GetJsonBoolField(Payload, TEXT("replace"), false);
-    TArray<FString> Earlier;
-    for (const FString& File : ImagesIn(Folder))
-    {
-        if (IsShotOf(File, Name))
-        {
-            Earlier.Add(File);
-        }
-    }
+    const TArray<FString> Earlier = ImagesIn(Folder).FilterByPredicate([&Name](const FString& File) { return IsShotOf(File, Name); });
     if (!bDryRun && Earlier.Num() > 0 && !bReplace)
     {
         Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s already holds shots named %s_: send replace true to "
@@ -196,16 +189,9 @@ bool HandleCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, const
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetStringField(TEXT("name"), Name);
     TArray<TSharedPtr<FJsonValue>> Shots, Files;
-    TArray<FString> Written;
+    TArray<FString> Written, Staged; // the shots as they will be named in Folder, and as drawn into the staging folder
     const FIntPoint Size(Width, Height);
-    if (!bDryRun)
-    {
-        IFileManager::Get().MakeDirectory(*Folder, true);
-        for (const FString& File : Earlier)
-        {
-            IFileManager::Get().Delete(*File);
-        }
-    }
+    const FString Staging = StagingFolder(Folder, Name);
     for (int32 K = 0; K < Selection.Picks.Num(); ++K)
     {
         const FPick& Pick = Selection.Picks[K];
@@ -239,16 +225,18 @@ bool HandleCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, const
                                                                              McpFlip::PixelsPerDegreeFromFov(Width, Fov));
             FString Path;
             if (Settled.Pixels.Num() == 0 ||
-                !McpLook::WriteCapture(Folder / FString::Printf(TEXT("%s_%02d"), *Name, K + 1), Settled.Pixels, Size, McpLook::ESource::Ldr, Path, Error))
+                !McpLook::WriteCapture(Staging / FString::Printf(TEXT("%s_%02d"), *Name, K + 1), Settled.Pixels, Size, McpLook::ESource::Ldr, Path, Error))
             {
-                Bridge.SendAutomationError(Socket, RequestId, Settled.Pixels.Num() == 0 ? FString(TEXT("A shot's capture came back empty.")) : Error,
-                                           TEXT("CAPTURE_FAILED"));
+                Unstage(Staging, Staged);
+                Bridge.SendAutomationError(Socket, RequestId, (Settled.Pixels.Num() == 0 ? FString(TEXT("A shot's capture came back empty")) : Error) +
+                                           TEXT("; the earlier shots are kept."), TEXT("CAPTURE_FAILED"));
                 return true;
             }
-            Shot->SetStringField(TEXT("file"), Path);
+            Staged.Add(Path);
+            Written.Add(Folder / FPaths::GetCleanFilename(Path));
+            Shot->SetStringField(TEXT("file"), Written.Last());
             Shot->SetBoolField(TEXT("settled"), Settled.bSettled);
-            Written.Add(Path);
-            Files.Add(MakeShared<FJsonValueString>(Path));
+            Files.Add(MakeShared<FJsonValueString>(Written.Last()));
         }
         Shots.Add(MakeShared<FJsonValueObject>(Shot));
     }
@@ -261,9 +249,20 @@ bool HandleCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, const
     int32 Findings = 0;
     if (!bDryRun)
     {
+        const FString Manifest = WriteManifest(Staging, Name, World->GetOutermost()->GetName(), Size, Shots, Error);
+        if (!Manifest.IsEmpty())
+        {
+            Staged.Add(Manifest);
+        }
+        if (Manifest.IsEmpty() || !PutInPlace(Folder, Name, Earlier, Staged, Error))
+        {
+            Unstage(Staging, Staged);
+            Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The shots were drawn but not put in place: %s."), *Error), TEXT("CAPTURE_FAILED"));
+            return true;
+        }
         Result->SetStringField(TEXT("outputDir"), Folder);
         Result->SetArrayField(TEXT("files"), Files);
-        Result->SetStringField(TEXT("manifest"), WriteManifest(Folder, Name, World->GetOutermost()->GetName(), Size, Shots));
+        Result->SetStringField(TEXT("manifest"), Folder / FPaths::GetCleanFilename(Manifest));
         Result->SetObjectField(TEXT("audit"), AuditFiles(Written, Spec, Findings));
     }
     if (!NotGradedWhy.IsEmpty())

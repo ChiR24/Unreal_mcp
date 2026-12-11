@@ -3,6 +3,11 @@
 #include "Domains/Inspect/Store/McpStoreShots.h"
 #include "Domains/Inspect/Store/McpStoreShotsViews.h"
 #include "Domains/Inspect/Store/McpStoreSpec.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
+#include "HAL/FileManager.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Guid.h"
+#include "Misc/Paths.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
@@ -119,6 +124,30 @@ bool FMcpStoreShotsTest::RunTest(const FString&)
     TestTrue(TEXT("Arena_Store_01 is a shot of Arena_Store"), IsShotOf(TEXT("/Shots/Arena_Store_01.png"), TEXT("Arena_Store")));
     TestFalse(TEXT("Arena_ alone is no shot"), IsShotOf(TEXT("/Shots/Arena_.png"), TEXT("Arena")));
     TestFalse(TEXT("Arena_01b is no shot"), IsShotOf(TEXT("/Shots/Arena_01b.png"), TEXT("Arena")));
+
+    // a set drawn again replaces the earlier one only whole: a move that fails leaves the earlier set as it was
+    using namespace McpStoreShots::Views;
+    const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("EngineWire/Tests") / FGuid::NewGuid().ToString());
+    const FString Staging = StagingFolder(Folder, TEXT("Set"));
+    const auto Text = [](const FString& Path) { FString Read; return FFileHelper::LoadFileToString(Read, *Path) ? Read : FString(TEXT("(none)")); };
+    const auto Put = [&Why](const FString& Path, const TCHAR* Body) { return McpWriteProjectText(Path, Body, Why); };
+    bool bWritten = Put(Folder / TEXT("Set_01.png"), TEXT("old 1")) && Put(Folder / TEXT("Set_02.png"), TEXT("old 2")) && Put(Folder / TEXT("Set.json"), TEXT("old poses")) &&
+                    Put(Staging / TEXT("Set_01.png"), TEXT("new 1")) && Put(Staging / TEXT("Set.json"), TEXT("new poses"));
+    const TArray<FString> Earlier = {Folder / TEXT("Set_01.png"), Folder / TEXT("Set_02.png")};
+    TestTrue(TEXT("the new set is put in place"), bWritten && PutInPlace(Folder, TEXT("Set"), Earlier, {Staging / TEXT("Set_01.png"), Staging / TEXT("Set.json")}, Why));
+    TestTrue(TEXT("its shot and manifest replace the earlier ones"), Text(Folder / TEXT("Set_01.png")) == TEXT("new 1") && Text(Folder / TEXT("Set.json")) == TEXT("new poses"));
+    TestFalse(TEXT("an earlier shot the new set lacks goes"), IFileManager::Get().FileExists(*(Folder / TEXT("Set_02.png"))));
+    TestFalse(TEXT("nothing is kept aside once it is in"), IFileManager::Get().FileExists(*(Folder / TEXT("Set_01.png.mcpold"))));
+    TestFalse(TEXT("the staging folder goes"), IFileManager::Get().DirectoryExists(*Staging));
+    bWritten = Put(Staging / TEXT("Set_01.png"), TEXT("newer 1"));
+    // the file manager retries the move of the missing file, warning each time, then logs its failure
+    AddExpectedMessage(TEXT("MoveFile was unable to move"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 0);
+    AddExpectedError(TEXT("Error moving file"), EAutomationExpectedErrorFlags::Contains, 1);
+    TestFalse(TEXT("a staged file that is not there fails the swap"),
+              bWritten && PutInPlace(Folder, TEXT("Set"), {Folder / TEXT("Set_01.png")}, {Staging / TEXT("Set_01.png"), Staging / TEXT("Set_02.png")}, Why));
+    TestTrue(TEXT("and the set before it is as it was"), Text(Folder / TEXT("Set_01.png")) == TEXT("new 1") && Text(Folder / TEXT("Set.json")) == TEXT("new poses"));
+    TestFalse(TEXT("with none of the failed set left"), IFileManager::Get().FileExists(*(Folder / TEXT("Set_01.png.mcpold"))) || IFileManager::Get().DirectoryExists(*Staging));
+    IFileManager::Get().DeleteDirectory(*Folder, false, true);
     return true;
 }
 #endif

@@ -16,6 +16,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsTransforms.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/Image/McpFlip.h"
 #include "GameFramework/Actor.h"
 #include "HAL/FileManager.h"
@@ -150,7 +151,9 @@ bool ReadSubjects(UWorld& World, const TSharedPtr<FJsonObject>& Payload, TArray<
     {
         for (TActorIterator<AActor> It(&World); It; ++It)
         {
-            if (It->ActorHasTag(FName(*Tag)) && !Actors.ContainsByPredicate([&](const TPair<AActor*, double>& P) { return P.Key == *It; }))
+            // A tag names no level: a path-restricted caller gets only the tagged actors in a level inside its prefixes.
+            if (It->ActorHasTag(FName(*Tag)) && McpCapabilityPrincipal::ActiveRequestPermitsObject(*It) &&
+                !Actors.ContainsByPredicate([&](const TPair<AActor*, double>& P) { return P.Key == *It; }))
             {
                 Actors.Add({*It, 1.0});
             }

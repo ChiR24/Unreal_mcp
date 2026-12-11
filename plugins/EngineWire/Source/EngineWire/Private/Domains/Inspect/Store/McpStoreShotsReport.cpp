@@ -1,10 +1,11 @@
 // Copyright (c) 2025 EngineWire Contributors
-// compile_store_shots' likeness of views and its report: the subjects covered, the solver and the manifest
-// (McpStoreShotsViews.h).
+// compile_store_shots' likeness of views and its report: the subjects covered, the solver, the manifest, and the new set
+// put in place of the earlier one (McpStoreShotsViews.h).
 #include "Domains/Inspect/Store/McpStoreShotsViews.h"
 
+#include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
-#include "Misc/FileHelper.h"
+#include "HAL/FileManager.h"
 #include "Misc/Paths.h"
 #include "Policies/CondensedJsonPrintPolicy.h"
 #include "Serialization/JsonSerializer.h"
@@ -86,8 +87,10 @@ bool IsShotOf(const FString& File, const FString& Name)
     return true;
 }
 
-// The manifest: every shot's pose, so the set can be drawn again after the level changes. Its path.
-FString WriteManifest(const FString& Folder, const FString& Name, const FString& Level, const FIntPoint& Size, const TArray<TSharedPtr<FJsonValue>>& Shots)
+// The manifest: every shot's pose, so the set can be drawn again after the level changes. Its path; empty when it could
+// not be written (OutError says why), as the project writer refuses a link on the way.
+FString WriteManifest(const FString& Folder, const FString& Name, const FString& Level, const FIntPoint& Size, const TArray<TSharedPtr<FJsonValue>>& Shots,
+                      FString& OutError)
 {
     TSharedPtr<FJsonObject> Manifest = MakeShared<FJsonObject>();
     Manifest->SetStringField(TEXT("name"), Name);
@@ -99,7 +102,70 @@ FString WriteManifest(const FString& Folder, const FString& Name, const FString&
     const TSharedRef<TJsonWriter<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>> Writer = TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Text);
     FJsonSerializer::Serialize(Manifest.ToSharedRef(), Writer);
     const FString ManifestPath = Folder / (Name + TEXT(".json"));
-    FFileHelper::SaveStringToFile(Text, *ManifestPath);
-    return ManifestPath;
+    return McpWriteProjectText(ManifestPath, Text, OutError) ? ManifestPath : FString();
+}
+
+FString StagingFolder(const FString& Folder, const FString& Name)
+{
+    return Folder / (Name + TEXT(".mcpnew"));
+}
+
+void Unstage(const FString& Staging, const TArray<FString>& Staged)
+{
+    for (const FString& File : Staged)
+    {
+        IFileManager::Get().Delete(*File, false, true, true);
+    }
+    IFileManager::Get().DeleteDirectory(*Staging, false, false); // only when nothing else is left in it
+}
+
+bool PutInPlace(const FString& Folder, const FString& Name, const TArray<FString>& Earlier, const TArray<FString>& Staged, FString& OutError)
+{
+    IFileManager& Disk = IFileManager::Get();
+    TArray<FString> Old = Earlier, Kept, Placed, NotBack;
+    if (Disk.FileExists(*(Folder / (Name + TEXT(".json")))))
+    {
+        Old.Add(Folder / (Name + TEXT(".json")));
+    }
+    bool bMoved = true;
+    for (int32 I = 0; bMoved && I < Old.Num(); ++I) // each earlier file kept beside itself until the new set is in
+    {
+        bMoved = Disk.Move(*(Old[I] + TEXT(".mcpold")), *Old[I], true, true);
+        if (bMoved)
+        {
+            Kept.Add(Old[I]);
+        }
+    }
+    for (int32 I = 0; bMoved && I < Staged.Num(); ++I)
+    {
+        const FString Target = Folder / FPaths::GetCleanFilename(Staged[I]);
+        bMoved = Disk.Move(*Target, *Staged[I], true, true);
+        if (bMoved)
+        {
+            Placed.Add(Target);
+        }
+    }
+    for (int32 I = 0; !bMoved && I < Placed.Num(); ++I) // a failed move leaves none of the new set in the folder
+    {
+        Disk.Delete(*Placed[I], false, true, true);
+    }
+    for (const FString& File : Kept)
+    {
+        if (bMoved)
+        {
+            Disk.Delete(*(File + TEXT(".mcpold")), false, true, true);
+        }
+        else if (!Disk.Move(*File, *(File + TEXT(".mcpold")), true, true))
+        {
+            NotBack.Add(File + TEXT(".mcpold"));
+        }
+    }
+    Unstage(StagingFolder(Folder, Name), Staged);
+    if (!bMoved)
+    {
+        OutError = FString::Printf(TEXT("the new shots could not be moved into %s, so the earlier set is kept%s"), *Folder,
+                                   NotBack.Num() > 0 ? *FString::Printf(TEXT(" (as %s: rename them back)"), *FString::Join(NotBack, TEXT(", "))) : TEXT(""));
+    }
+    return bMoved;
 }
 } // namespace McpStoreShots::Views

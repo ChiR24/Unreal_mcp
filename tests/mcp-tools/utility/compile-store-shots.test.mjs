@@ -97,6 +97,14 @@ const testCases = [
     { path: `${R}.findings`, includesObject: { kind: 'flat' }, label: 'flatter than the bar' },
   ] },
   { scenario: 'ERROR: a folder with no images', toolName: 'inspect', arguments: { action: 'audit_store_shots', folder: `Saved/MCPTest/NoSuch_${ts}` }, expected: 'error|FILES_NOT_FOUND' },
+  // Drawn again with replace, the new set takes the earlier one's place whole: its two shots alone are left in the folder.
+  { scenario: 'COMPILE: the set drawn again over the earlier one (replace), two small shots', toolName: 'inspect', arguments: { action: 'compile_store_shots', name: NAME, tag: SUBJECT, count: 2, width: 640, height: 360, replace: true, outputDir: DIR, ...LOOSE }, expected: 'success', timeoutMs: 1500000, assertions: [
+    { path: `${R}.files`, length: 2, label: 'two files' },
+    { path: `${R}.manifest`, includes: `${NAME}.json`, label: 'the poses kept' },
+  ] },
+  { scenario: 'AUDIT: the folder holds the new set alone', toolName: 'inspect', arguments: { action: 'audit_store_shots', folder: DIR, ...LOOSE }, expected: 'success', assertions: [
+    { path: `${R}.count`, equals: 2, label: 'the earlier five gone, nothing staged left beside them' },
+  ] },
   { scenario: 'DELETE: the yard by its tag', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: TAG }, expected: 'success' },
 ];
 
