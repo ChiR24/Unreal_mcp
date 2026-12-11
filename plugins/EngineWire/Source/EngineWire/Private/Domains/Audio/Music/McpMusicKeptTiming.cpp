@@ -56,13 +56,11 @@ TSharedPtr<FJsonObject> Kept(const UMetaSoundSource& Sound)
 void KeepTiming(UMetaSoundSource& Sound, const TSharedPtr<FJsonObject>& Payload, const McpMusicScore::FScore& Score)
 {
     FString Quantum = TEXT("bar");
-    double PhraseBars = 4.0;
     Payload->TryGetStringField(TEXT("quantum"), Quantum);
-    Payload->TryGetNumberField(TEXT("phraseBars"), PhraseBars);
     const TSharedRef<FJsonObject> Timing = MakeShared<FJsonObject>();
     Timing->SetNumberField(TEXT("beatsPerBar"), Score.BeatsPerBar);
     Timing->SetStringField(TEXT("quantum"), Quantum.ToLower());
-    Timing->SetNumberField(TEXT("phraseBars"), FMath::Clamp(int32(PhraseBars), 1, 64));
+    Timing->SetNumberField(TEXT("phraseBars"), Score.PhraseBars); // as ReadQuantum read and checked it
     Timing->SetNumberField(TEXT("quantumBeats"), Score.QuantumBeats);
     Timing->SetNumberField(TEXT("bpm"), Score.Bpm());
     Timing->SetNumberField(TEXT("quantumSeconds"), Score.QuantumSeconds());

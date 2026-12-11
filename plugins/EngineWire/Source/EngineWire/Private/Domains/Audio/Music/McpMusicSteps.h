@@ -92,7 +92,8 @@ void KeepTiming(UMetaSoundSource& Sound, const TSharedPtr<FJsonObject>& Payload,
  *  (4 beats a bar, bar quanta, by default). */
 bool PlayTiming(const UMetaSoundSource& Sound, const TSharedPtr<FJsonObject>& Payload, double PeriodS, McpMusicScore::FScore& Score, FString& OutError);
 
-/** The audio component of the actor that plays the score. */
-UAudioComponent* FindMusic(UWorld* World, const FString& ActorName);
+/** The audio component of Host that plays an adaptive score: a MetaSound source whose graph reads back (into
+ *  OutWritten) with an Int32 State input; null when none of its audio components plays one. */
+UAudioComponent* FindMusic(AActor& Host, McpMusicCheck::FWritten& OutWritten);
 #endif
 } // namespace McpMusicSteps

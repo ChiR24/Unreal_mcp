@@ -12,7 +12,9 @@ class USoundWave;
 // loop length read to the sample from the stems themselves: a stem that is itself a whole number of bars loops whole
 // (the bar is its length over its bars), and otherwise the bar count's length is moved, within the tempo's own
 // uncertainty, to where the audio after the loop end best matches the audio at the loop start (normalized cross
-// correlation). The clock's quantum is then that bar, exactly, so the loops and the clock stay in phase.
+// correlation). The clock's quantum is then that bar, exactly: the clock's period and each loop are then whole frames
+// of the engine's own arithmetic, so the phase lock holds as far as those frames do (the model check's phase-lock rule
+// reports the drift that remains, from rounding the bar to frames).
 namespace McpMusicScore
 {
 struct FStem
@@ -28,7 +30,8 @@ struct FStem
     int32 LoopFrames = 0;
     int32 LoopBars = 0;
     bool bWholeFile = false;   // the loop runs to the stem's end
-    double SeamCorrelation = 0.0; // how well the audio after the loop end matches the loop start (when there is any)
+    double SeamCorrelation = 0.0; // how well the audio after the loop end matches the loop start, -1 to 1
+    bool bSeamMeasured = false;   // SeamCorrelation was measured (20 ms or more follow the loop's end)
     bool bAsPlayed = false;       // Left and Right hold the stem as its Wave Player plays it, looped, by output frame
 };
 
@@ -45,6 +48,7 @@ struct FScore
     int32 Initial = 0;
     int32 BeatsPerBar = 4;
     int32 QuantumBeats = 4; // the beats a state change waits for at most
+    int32 PhraseBars = 4;   // the bars of a phrase (the quantum when it is one)
     double FadeBeats = 1.0;
     double SampleRate = 48000.0;
     double BarFrames = 0.0;  // exact, from the reference stem's loop

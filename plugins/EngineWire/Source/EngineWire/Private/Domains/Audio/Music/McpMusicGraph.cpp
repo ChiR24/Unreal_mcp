@@ -184,10 +184,11 @@ bool StemProbe(const McpMusicScore::FStem& Stem, int32 Frames, McpMetaSoundRende
 
 void TakeAsPlayed(McpMusicScore::FStem& Stem, McpMetaSoundRender::FRendered&& Rendered, int32 Frames)
 {
+    // Each render holds at least Frames (EndProve refuses one cut short): only its tail past them is let go.
     Stem.Left = MoveTemp(Rendered.Left);
     Stem.Right = MoveTemp(Rendered.Right);
-    Stem.Left.SetNumZeroed(Frames);
-    Stem.Right.SetNumZeroed(Frames);
+    Stem.Left.SetNum(FMath::Min(Stem.Left.Num(), Frames));
+    Stem.Right.SetNum(FMath::Min(Stem.Right.Num(), Frames));
     Stem.bAsPlayed = true;
 }
 } // namespace McpMusicGraph

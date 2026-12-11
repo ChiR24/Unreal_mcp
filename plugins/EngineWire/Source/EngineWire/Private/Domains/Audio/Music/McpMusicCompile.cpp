@@ -12,6 +12,7 @@
 #include "Core/Compatibility/McpCompiledFeatures.h"
 #include "Domains/Audio/McpAudioPrivate.h"
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
+#include "Domains/Audio/Modal/McpAudioGuards.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 
 // compile, audit and play_adaptive_music and set_music_state write, read and play the score with the MetaSound
@@ -50,11 +51,18 @@ void Reply(UEngineWireSubsystem& Self, FRun& Run, const UMetaSoundSource& Sound,
 }
 
 // The compile's last step: the score written into the asset, the model checked on the asset read back, its timing kept,
-// and saved. A write or a proof that fails here takes the step back.
+// and saved. A write, a proof or a save that fails here takes the step back: a score whose proof fails is not kept
+// (PROOF_FAILED, the proof in the reply).
 void Write(UEngineWireSubsystem& Self, FRun& Run)
 {
     const FString Name = FPackageName::GetShortName(Run.AssetPath);
     FString Error, Code;
+    // Edits made to the asset while the proof played would be saved with the write (or lost if it is taken back).
+    if (!McpAudioGuards::OutputIsSaved(Run.AssetPath, Error))
+    {
+        Self.SendAutomationError(Run.Socket, Run.RequestId, Error, TEXT("UNSAVED_CHANGES"));
+        return;
+    }
     FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Adaptive Music")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
     const bool bExisted = LoadObject<UMetaSoundSource>(nullptr, *(Run.AssetPath + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet) != nullptr;
     UMetaSoundSource* Sound = McpAcousticPlace::FindOrCreate<UMetaSoundSource>(FPackageName::GetLongPackagePath(Run.AssetPath), Name, Error, Code);
@@ -78,10 +86,21 @@ void Write(UEngineWireSubsystem& Self, FRun& Run)
         Self.SendAutomationError(Run.Socket, Run.RequestId, Error + Undone, bWritten ? TEXT("RENDER_FAILED") : TEXT("WRITE_FAILED"));
         return;
     }
+    const int32 Failed = Played.Model.Failed + Played.Audit.Checked.Failed;
+    if (Failed > 0)
+    {
+        const FString Undone = McpAcousticPlace::TakeBack(Transaction, *Sound, !bExisted);
+        Run.Resp->SetObjectField(TEXT("proof"), ProofJson(Played));
+        const FString Message = FString::Printf(TEXT("The score's proof fails (%d rules missed), so it was not kept.%s"), Failed, *Undone);
+        Run.Resp->SetStringField(TEXT("message"), Message);
+        Self.SendAutomationResponse(Run.Socket, Run.RequestId, false, Message, Run.Resp, TEXT("PROOF_FAILED"));
+        return;
+    }
     KeepTiming(*Sound, Run.Payload, Run.Proving.Score);
     if (!McpAcousticPlace::SaveAll({Sound}, Error))
     {
-        Self.SendAutomationError(Run.Socket, Run.RequestId, Error, TEXT("SAVE_FAILED"));
+        const FString Undone = McpAcousticPlace::TakeBack(Transaction, *Sound, !bExisted);
+        Self.SendAutomationError(Run.Socket, Run.RequestId, FString::Printf(TEXT("%s could not be saved to disk."), *Run.AssetPath) + Undone, TEXT("SAVE_FAILED"));
         return;
     }
     Transaction.DescribeInto(Run.Resp);
@@ -144,6 +163,23 @@ void ProveLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr
         Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("No MetaSound source at %s."), *AssetPath), TEXT("ASSET_NOT_FOUND"));
         return;
     }
+    if (bCompile && !McpAudioGuards::OutputIsSaved(AssetPath, Error))
+    {
+        Self->SendAutomationError(Socket, RequestId, Error, TEXT("UNSAVED_CHANGES"));
+        return;
+    }
+    // An audit plays the asset: the source a redirector at assetPath leads to, and every Sound Wave its graph plays,
+    // must be the caller's to read.
+    if (!bCompile && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Existing))
+    {
+        Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The MetaSound at %s is outside this caller's paths. Nothing was played."), *AssetPath), TEXT("PATH_NOT_PERMITTED"));
+        return;
+    }
+    if (!bCompile && !McpAudioGuards::PermitsPlaying(McpMusicGraph::Job(*Existing, Score.SampleRate, 1, TArray<McpMusicCheck::FRequest>()), Error))
+    {
+        Self->SendAutomationError(Socket, RequestId, Error, TEXT("PATH_NOT_PERMITTED"));
+        return;
+    }
     const TSharedRef<FRun> Run = MakeShared<FRun>();
     Run->Self = Self;
     Run->RequestId = RequestId;
@@ -168,6 +204,17 @@ void ProveLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr
     else
     {
         Run->Sound.Reset(Existing);
+    }
+    // Refused before anything plays: a compile's crossfade that would not end a block before the next change can land,
+    // and a proof whose last change and its fade the longest render cannot hold.
+    if (!McpMusicCheck::Provable(Run->Proving.Score, McpMetaSoundRender::RatesOf(*Run->Sound, Run->Proving.Score.SampleRate).BlockFrames, bCompile, Error))
+    {
+        if (bCompile)
+        {
+            Run->Sound->MarkAsGarbage();
+        }
+        Self->SendAutomationError(Socket, RequestId, Error + Run->Untouched, TEXT("INVALID_ARGUMENT"));
+        return;
     }
     TArray<McpMetaSoundRender::FJob> Jobs;
     const McpMetaSoundRender::FDone Done = [Run](const McpMetaSoundRender::FOutputRef& Output, const FString& Failed) { Proved(Run, Output, Failed); };

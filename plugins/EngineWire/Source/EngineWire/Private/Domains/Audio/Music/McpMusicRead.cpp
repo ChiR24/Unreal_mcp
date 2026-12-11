@@ -4,6 +4,7 @@
 
 #include "Domains/Audio/McpAudioPrivate.h"
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
+#include "Domains/Audio/Modal/McpAudioNumbers.h"
 #include "Domains/Audio/Music/McpBeatTrack.h"
 #include "Domains/Audio/Music/McpMusicCheck.h"
 #include "Domains/Audio/Music/McpMusicGraph.h"
@@ -52,21 +53,18 @@ bool ReadStem(const FString& Path, double& HeldFrames, McpMusicScore::FStem& Out
     return HeldFrames <= MaxHeldFrames;
 }
 
-// The quantum: "beat", "bar" (default) or "phrase" (phraseBars bars).
+// The quantum: "beat", "bar" (default) or "phrase" (phraseBars bars). The crossfade defaults to a beat, or half of one
+// on a beat quantum, so it ends before the next change can land; one as long as the quantum is refused.
 bool ReadQuantum(const TSharedPtr<FJsonObject>& Payload, McpMusicScore::FScore& Score, FString& OutError)
 {
-    double Number = 0.0;
-    if (Payload->TryGetNumberField(TEXT("beatsPerBar"), Number))
+    // mcp-cap: input beatsPerBar (a bar of 1 to 16 beats) phraseBars (a phrase of 1 to 64 bars)
+    if (!McpAudioNumbers::ReadWhole(Payload, TEXT("beatsPerBar"), 1, 16, Score.BeatsPerBar, OutError) ||
+        !McpAudioNumbers::ReadWhole(Payload, TEXT("phraseBars"), 1, 64, Score.PhraseBars, OutError))
     {
-        Score.BeatsPerBar = FMath::Clamp(int32(Number), 1, 16);
+        return false;
     }
     FString Quantum = TEXT("bar");
     Payload->TryGetStringField(TEXT("quantum"), Quantum);
-    int32 PhraseBars = 4;
-    if (Payload->TryGetNumberField(TEXT("phraseBars"), Number))
-    {
-        PhraseBars = FMath::Clamp(int32(Number), 1, 64);
-    }
     if (Quantum.Equals(TEXT("beat"), ESearchCase::IgnoreCase))
     {
         Score.QuantumBeats = 1;
@@ -77,26 +75,26 @@ bool ReadQuantum(const TSharedPtr<FJsonObject>& Payload, McpMusicScore::FScore& 
     }
     else if (Quantum.Equals(TEXT("phrase"), ESearchCase::IgnoreCase))
     {
-        Score.QuantumBeats = Score.BeatsPerBar * PhraseBars;
+        Score.QuantumBeats = Score.BeatsPerBar * Score.PhraseBars;
     }
     else
     {
         OutError = FString::Printf(TEXT("quantum '%s' is not beat, bar or phrase."), *Quantum);
         return false;
     }
-    if (Payload->TryGetNumberField(TEXT("crossfadeBeats"), Number))
+    Score.FadeBeats = Score.QuantumBeats > 1 ? 1.0 : 0.5;
+    if (!McpAudioNumbers::ReadReal(Payload, TEXT("crossfadeBeats"), McpAudioNumbers::FRange::AtLeast(0.0), Score.FadeBeats, OutError))
     {
-        Score.FadeBeats = FMath::Max(0.0, Number);
+        return false;
     }
-    if (Score.FadeBeats > Score.QuantumBeats)
+    if (Score.FadeBeats >= Score.QuantumBeats)
     {
-        OutError = FString::Printf(TEXT("crossfadeBeats %.2f is longer than the quantum (%d beats): a fade must end before the next change can land."), Score.FadeBeats,
+        OutError = FString::Printf(TEXT("crossfadeBeats %g is as long as the quantum (%d beats) or longer: a fade must end before the next change can land."), Score.FadeBeats,
                                    Score.QuantumBeats);
         return false;
     }
     return true;
 }
-
 
 // stems (Sound Wave paths, the order of each state's gains), states [{name, gains}], initialState (name or index).
 bool ReadScore(const TSharedPtr<FJsonObject>& Payload, bool bStates, McpMusicScore::FScore& Score, double& OutBpm, FString& OutError, FString& OutCode)
@@ -117,8 +115,20 @@ bool ReadScore(const TSharedPtr<FJsonObject>& Payload, bool bStates, McpMusicSco
     for (const TSharedPtr<FJsonValue>& Value : *Stems)
     {
         McpMusicScore::FStem Stem;
+        if (Value->Type != EJson::String)
+        {
+            OutError = TEXT("Each stem is a Sound Wave asset path.");
+            return false;
+        }
         if (!ReadStem(Value->AsString(), HeldFrames, Stem, OutError, OutCode))
         {
+            return false;
+        }
+        // Each stem is its own Wave Player, matched back by the wave it plays: one wave twice (by any spelling) would
+        // give two players the proof cannot tell apart.
+        if (Score.Stems.ContainsByPredicate([&Stem](const McpMusicScore::FStem& Each) { return Each.Path == Stem.Path; }))
+        {
+            OutError = FString::Printf(TEXT("stems names %s twice: each stem is a different Sound Wave."), *Stem.Path);
             return false;
         }
         Score.Stems.Add(MoveTemp(Stem));
@@ -128,10 +138,8 @@ bool ReadScore(const TSharedPtr<FJsonObject>& Payload, bool bStates, McpMusicSco
         return false;
     }
     OutBpm = 0.0;
-    Payload->TryGetNumberField(TEXT("bpm"), OutBpm);
-    if (OutBpm != 0.0 && (OutBpm < 30.0 || OutBpm > 300.0))
+    if (!McpAudioNumbers::ReadReal(Payload, TEXT("bpm"), McpAudioNumbers::FRange::Closed(30.0, 300.0), OutBpm, OutError))
     {
-        OutError = TEXT("bpm, when given, is between 30 and 300.");
         return false;
     }
     if (!bStates)
@@ -142,6 +150,12 @@ bool ReadScore(const TSharedPtr<FJsonObject>& Payload, bool bStates, McpMusicSco
     if (!Payload->TryGetArrayField(TEXT("states"), States) || !States || States->Num() == 0)
     {
         OutError = TEXT("states ([{name, gains: one per stem}]) is required.");
+        return false;
+    }
+    constexpr int32 MostStates = 64; // mcp-cap: input states (each state is a row of every gain table and a request the proof plays)
+    if (States->Num() > MostStates)
+    {
+        OutError = FString::Printf(TEXT("%d states: at most %d."), States->Num(), MostStates);
         return false;
     }
     for (const TSharedPtr<FJsonValue>& Value : *States)
@@ -166,10 +180,10 @@ bool ReadScore(const TSharedPtr<FJsonObject>& Payload, bool bStates, McpMusicSco
         }
         for (const TSharedPtr<FJsonValue>& Gain : *Gains)
         {
-            const double G = Gain->AsNumber();
-            if (G < 0.0 || G > 4.0)
+            double G = 0.0;
+            if (!McpAudioNumbers::AsNumber(Gain, G) || !McpAudioNumbers::FRange::Closed(0.0, 4.0).Holds(G))
             {
-                OutError = FString::Printf(TEXT("State %s has a gain %.3f outside 0..4 (linear)."), *State.Name, G);
+                OutError = FString::Printf(TEXT("State %s has a gain that is not a number from 0 to 4 (linear)."), *State.Name);
                 return false;
             }
             State.Gains.Add(G);
@@ -185,19 +199,24 @@ bool ReadScore(const TSharedPtr<FJsonObject>& Payload, bool bStates, McpMusicSco
         Score.States.Add(MoveTemp(State));
     }
     Score.Initial = 0;
-    if (const TSharedPtr<FJsonValue> Initial = Payload->TryGetField(TEXT("initialState")))
+    const TSharedPtr<FJsonValue> Initial = Payload->TryGetField(TEXT("initialState"));
+    if (Initial.IsValid() && Initial->Type == EJson::Number)
     {
-        if (Initial->Type == EJson::Number)
+        // An index, checked whole and in range before it becomes one.
+        if (!McpAudioNumbers::ReadWhole(Payload, TEXT("initialState"), 0, Score.States.Num() - 1, Score.Initial, OutError))
         {
-            Score.Initial = int32(Initial->AsNumber());
+            return false;
         }
-        else
-        {
-            Score.Initial = Score.States.IndexOfByPredicate([&](const McpMusicScore::FState& Each) { return Each.Name.Equals(Initial->AsString(), ESearchCase::IgnoreCase); });
-        }
+    }
+    else if (Initial.IsValid() && !Initial->IsNull())
+    {
+        const FString Name = Initial->Type == EJson::String ? Initial->AsString() : FString();
+        Score.Initial = Initial->Type == EJson::String
+            ? Score.States.IndexOfByPredicate([&Name](const McpMusicScore::FState& Each) { return Each.Name.Equals(Name, ESearchCase::IgnoreCase); })
+            : INDEX_NONE;
         if (!Score.States.IsValidIndex(Score.Initial))
         {
-            OutError = TEXT("initialState names no state.");
+            OutError = TEXT("initialState names no state: give a state's name or its index.");
             return false;
         }
     }

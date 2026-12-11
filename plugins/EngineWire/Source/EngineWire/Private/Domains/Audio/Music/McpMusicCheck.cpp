@@ -157,6 +157,25 @@ int32 StateCount(const FWritten& Written)
     return FMath::Max(Count, 0);
 }
 
+bool ClockDrives(const FWritten& Written, FString& OutError)
+{
+    if (Written.Clocks != 1 || !Written.bClockOnPlay || !FMath::IsFinite(Written.PeriodS) || Written.PeriodS <= 0.0)
+    {
+        OutError = FString::Printf(TEXT("The graph keeps no quantum: it needs one clock, started by On Play, with a positive period (it has %d clock%s%s)."), Written.Clocks,
+                                   Written.Clocks == 1 ? TEXT("") : TEXT("s"), Written.bClockOnPlay ? TEXT("") : TEXT(", none started by On Play"));
+        return false;
+    }
+    for (int32 I = 0; I < Written.Stems.Num(); ++I)
+    {
+        if (Written.Stems[I].bIndexFromState && !Written.Stems[I].bLatchOnClock)
+        {
+            OutError = FString::Printf(TEXT("Stem %d's gain table reads State but does not latch on the clock: a state set now would not land on the quantum."), I);
+            return false;
+        }
+    }
+    return true;
+}
+
 double EnginePeriodFrames(double PeriodS, double SampleRate)
 {
     return double(float(PeriodS)) * SampleRate; // the literal is a float; FTime holds it as double seconds
@@ -190,9 +209,33 @@ TArray<FRequest> Schedule(const McpMusicScore::FScore& Score, int32 BlockFrames,
         Longest = FMath::Max(Longest, Stem.LoopFrames);
     }
     const int32 AfterLast = Out.Num() ? Out.Last().Frame + FMath::RoundToInt(2.0 * Q) : FMath::RoundToInt(2.0 * Q);
-    // Long enough to cross every loop's seam once, at most two and a half minutes.
-    OutFrames = FMath::Min(FMath::Max(AfterLast, Longest + FMath::RoundToInt(Q)), FMath::RoundToInt(150.0 * Score.SampleRate));
+    // Long enough to cross every loop's seam once, at most two and a half minutes (Provable refuses a schedule whose
+    // last change does not fit).
+    // mcp-cap: bound proofSeconds (one render's output is held whole; the seams past it are reported as crossed or not)
+    OutFrames = FMath::Min(FMath::Max(AfterLast, Longest + FMath::RoundToInt(Q)), FMath::RoundToInt(MaxProofSeconds * Score.SampleRate));
     OutFrames = (OutFrames + BlockFrames - 1) / BlockFrames * BlockFrames;
     return Out;
+}
+
+bool Provable(const McpMusicScore::FScore& Score, int32 BlockFrames, bool bFade, FString& OutError)
+{
+    const double Q = Score.QuantumFrames(), SR = Score.SampleRate, BeatS = Score.BarFrames / FMath::Max(1, Score.BeatsPerBar) / SR;
+    const double Room = (Q - BlockFrames) / SR;
+    if (bFade && Score.FadeSeconds() > Room + 1e-6)
+    {
+        OutError = FString::Printf(TEXT("A %.3f s crossfade does not end a %d-frame block before the next change can land %.3f s later: give crossfadeBeats of at most %.3f."),
+                                   Score.FadeSeconds(), BlockFrames, Q / SR, BeatS > 0.0 ? Room / BeatS : 0.0);
+        return false;
+    }
+    int32 Frames = 0;
+    const TArray<FRequest> Requests = Schedule(Score, BlockFrames, Frames);
+    const double LastEnds = Requests.Num() ? (Requests.Last().Frame + 2.0 * Q) / SR : 0.0;
+    if (LastEnds > MaxProofSeconds)
+    {
+        OutError = FString::Printf(TEXT("The proof requests each of the %d states two quanta (%.1f s) apart, so its last change and fade end %.1f s in, past the %.0f s one render plays: ")
+                                   TEXT("give fewer states or a shorter quantum."), Score.States.Num(), 2.0 * Q / SR, LastEnds, MaxProofSeconds);
+        return false;
+    }
+    return true;
 }
 } // namespace McpMusicCheck

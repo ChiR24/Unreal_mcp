@@ -86,6 +86,11 @@ double EnginePeriodFrames(double PeriodS, double SampleRate);
  *  mix (that Array Get keeps its last value); 0 when no gain table reads State. */
 int32 StateCount(const FWritten& Written);
 
+/** Whether a read-back graph keeps time as a score does: one clock, started by On Play, ticking a finite, positive
+ *  period, and every gain table State indexes latched on it, so a state set on the playing sound lands on the next tick
+ *  and the clock's period is the quantum to play on; false with OutError saying what is missing. */
+bool ClockDrives(const FWritten& Written, FString& OutError);
+
 /** The model check of a read-back graph against the score (Score's stems in the graph's order). */
 FChecked ModelCheck(const FWritten& Written, const McpMusicScore::FScore& Score, int32 BlockFrames);
 
@@ -95,8 +100,17 @@ struct FRequest
     int32 State = 0;
 };
 
-/** State requests off the quantum: every state once, then back to the first, a few quanta apart. */
+/** The longest render a proof plays, s: two and a half minutes of stereo output. */
+constexpr double MaxProofSeconds = 150.0;
+
+/** State requests off the quantum: every state once, then back to the first, two quanta apart; OutFrames the render
+ *  that hears the last change and its fade and crosses every loop's seam once, at most MaxProofSeconds. */
 TArray<FRequest> Schedule(const McpMusicScore::FScore& Score, int32 BlockFrames, int32& OutFrames);
+
+/** Whether Score can be proved at BlockFrames: its last scheduled change and its fade end within MaxProofSeconds, and
+ *  (bFade, a compile) its crossfade ends a block before the next change can land; false with OutError before anything
+ *  plays. */
+bool Provable(const McpMusicScore::FScore& Score, int32 BlockFrames, bool bFade, FString& OutError);
 
 struct FAudit
 {

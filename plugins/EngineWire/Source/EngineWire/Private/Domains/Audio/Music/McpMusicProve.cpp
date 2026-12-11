@@ -66,7 +66,7 @@ TSharedPtr<FJsonObject> PlanJson(const McpMusicScore::FScore& Score)
         Each->SetNumberField(TEXT("loopBars"), Stem.LoopBars);
         Each->SetNumberField(TEXT("loopFrames"), Stem.LoopFrames);
         Each->SetBoolField(TEXT("wholeFile"), Stem.bWholeFile);
-        if (!Stem.bWholeFile)
+        if (!Stem.bWholeFile && Stem.bSeamMeasured)
         {
             Each->SetNumberField(TEXT("seamCorrelation"), Round(Stem.SeamCorrelation, 1e-4));
         }
@@ -95,10 +95,17 @@ bool ReadPlayers(UMetaSoundSource& Sound, const McpMusicScore::FScore& Score, Mc
     {
         return false;
     }
+    // Each player matched once: a second player of one wave is not the score's stem again.
     TArray<McpMusicCheck::FWrittenStem> Matched;
+    TArray<bool> Taken;
+    Taken.Init(false, Written.Stems.Num());
     for (const McpMusicScore::FStem& Stem : Score.Stems)
     {
-        const int32 Found = Written.Stems.IndexOfByPredicate([&](const McpMusicCheck::FWrittenStem& Each) { return Each.WavePath == Stem.Path; });
+        int32 Found = INDEX_NONE;
+        for (int32 I = 0; I < Written.Stems.Num() && Found == INDEX_NONE; ++I)
+        {
+            Found = !Taken[I] && Written.Stems[I].WavePath == Stem.Path ? I : INDEX_NONE;
+        }
         if (Found == INDEX_NONE)
         {
             McpMusicCheck::FWrittenStem Missing;
@@ -108,6 +115,7 @@ bool ReadPlayers(UMetaSoundSource& Sound, const McpMusicScore::FScore& Score, Mc
         }
         else
         {
+            Taken[Found] = true;
             Matched.Add(Written.Stems[Found]);
         }
     }
@@ -174,6 +182,18 @@ bool EndProve(UMetaSoundSource& Asset, FProving& Proving, TArray<McpMetaSoundRen
                                    *Asset.GetPathName(), Now.SampleRate, Now.BlockFrames, Proving.Rates.SampleRate, Proving.Rates.BlockFrames);
         return false;
     }
+    // Every render must hold all the frames asked of it: one cut short is not padded with silence and read as music.
+    for (int32 I = 0; I < Rendered.Num(); ++I)
+    {
+        if (Rendered[I].Left.Num() < Proving.Frames || Rendered[I].Right.Num() < Proving.Frames)
+        {
+            OutError = FString::Printf(TEXT("The %s render stopped after %d of the %d frames asked."), I == 0 ? TEXT("score's") : *FString::Printf(TEXT("stem %d's"), I - 1),
+                                       FMath::Min(Rendered[I].Left.Num(), Rendered[I].Right.Num()), Proving.Frames);
+            return false;
+        }
+    }
+    Rendered[0].Left.SetNum(Proving.Frames);
+    Rendered[0].Right.SetNum(Proving.Frames);
     Out.Block = Proving.Block;
     Out.Model = McpMusicCheck::ModelCheck(Written, Score, Out.Block);
     const TArray<float> Left = MoveTemp(Rendered[0].Left), Right = MoveTemp(Rendered[0].Right);
@@ -213,10 +233,21 @@ TSharedPtr<FJsonObject> ProofJson(const FPlayed& Played)
     return Out;
 }
 
-UAudioComponent* FindMusic(UWorld* World, const FString& ActorName)
+UAudioComponent* FindMusic(AActor& Host, McpMusicCheck::FWritten& OutWritten)
 {
-    AActor* Actor = World ? FindActorByNameInWorldForMcp(World, ActorName, true) : nullptr;
-    return Actor ? Actor->FindComponentByClass<UAudioComponent>() : nullptr;
+    TInlineComponentArray<UAudioComponent*> Components(&Host);
+    for (UAudioComponent* Component : Components)
+    {
+        UMetaSoundSource* Sound = Component ? Cast<UMetaSoundSource>(Component->Sound) : nullptr;
+        McpMusicCheck::FWritten Written;
+        FString Ignored;
+        if (Sound && McpMusicGraph::ReadBack(*Sound, Written, Ignored) && Written.bHasState)
+        {
+            OutWritten = MoveTemp(Written);
+            return Component;
+        }
+    }
+    return nullptr;
 }
 #endif
 } // namespace McpMusicSteps

@@ -7,6 +7,7 @@
 // at the score's tempo, meter and quantum as compiled (KeepTiming), started on its bar.
 
 #include "Domains/Audio/McpAudioPrivate.h"
+#include "Domains/Audio/Modal/McpAudioGuards.h"
 #include "Domains/Audio/Music/McpBeatTrack.h"
 #include "Domains/Audio/Music/McpMusicCheck.h"
 #include "Domains/Audio/Music/McpMusicGraph.h"
@@ -43,21 +44,31 @@ bool HandleMusicActions(UEngineWireSubsystem* Self, const FString& RequestId, co
         Payload->TryGetStringField(TEXT("actorName"), ActorName);
         McpMusicCheck::FWritten Written;
         int32 State = 0;
+        AActor* Host = FindActorByNameInWorldForMcp(World, ActorName, true);
         if (bState)
         {
-            UAudioComponent* Music = FindMusic(World, ActorName);
-            if (!Music)
+            if (!Host)
             {
                 Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("No adaptive music actor '%s' (play_adaptive_music starts one)."), *ActorName), TEXT("ACTOR_NOT_FOUND"));
                 return true;
             }
-            // Held to the states the playing score holds: past them its gain tables keep their last rows, and the mix
-            // would not change.
-            UMetaSoundSource* Playing = Cast<UMetaSoundSource>(Music->Sound);
-            if (!Playing || !McpMusicGraph::ReadBack(*Playing, Written, Error) || !ReadState(Payload, Written, State, Error))
+            // The component that plays an adaptive score, whose clock latches State: held to the states it holds (past
+            // them its gain tables keep their last rows, and the mix would not change).
+            UAudioComponent* Music = FindMusic(*Host, Written);
+            if (!Music)
             {
-                Self->SendAutomationError(Socket, RequestId, Playing ? Error : FString::Printf(TEXT("%s plays no MetaSound source: there is no adaptive score to change."), *ActorName),
+                Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s plays no adaptive score (a MetaSound source with an Int32 State input): there is no state to change."), *ActorName),
                                           TEXT("INVALID_ARGUMENT"));
+                return true;
+            }
+            if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Music->Sound))
+            {
+                Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The score %s plays is outside this caller's paths. Nothing was changed."), *ActorName), TEXT("PATH_NOT_PERMITTED"));
+                return true;
+            }
+            if (!McpMusicCheck::ClockDrives(Written, Error) || !ReadState(Payload, Written, State, Error))
+            {
+                Self->SendAutomationError(Socket, RequestId, Error, TEXT("INVALID_ARGUMENT"));
                 return true;
             }
             Music->SetIntParameter(StateParameter, State);
@@ -86,12 +97,35 @@ bool HandleMusicActions(UEngineWireSubsystem* Self, const FString& RequestId, co
         }
         FString AssetPath;
         Payload->TryGetStringField(TEXT("assetPath"), AssetPath);
+        // The object path compile_adaptive_music returns, or its package.
+        AssetPath = AssetPath.Contains(TEXT(".")) ? FPackageName::ObjectPathToPackageName(AssetPath) : AssetPath;
         const FString Name = FPackageName::GetShortName(AssetPath);
         UMetaSoundSource* Sound = AssetPath.IsEmpty() ? nullptr : LoadObject<UMetaSoundSource>(nullptr, *(AssetPath + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
-        const bool bStartState = Payload->HasField(TEXT("state"));
-        if (!Sound || !McpMusicGraph::ReadBack(*Sound, Written, Error) || (bStartState && !ReadState(Payload, Written, State, Error)))
+        if (!Sound)
         {
-            Self->SendAutomationError(Socket, RequestId, Sound ? Error : FString::Printf(TEXT("No MetaSound source at '%s' (assetPath)."), *AssetPath), Sound ? TEXT("INVALID_ARGUMENT") : TEXT("ASSET_NOT_FOUND"));
+            Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("No MetaSound source at '%s' (assetPath)."), *AssetPath), TEXT("ASSET_NOT_FOUND"));
+            return true;
+        }
+        // What plays must be the caller's to read: the source a redirector at assetPath leads to, and every Sound Wave
+        // its graph plays.
+        if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Sound))
+        {
+            Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The MetaSound at %s is outside this caller's paths. Nothing was played."), *AssetPath), TEXT("PATH_NOT_PERMITTED"));
+            return true;
+        }
+        if (!McpAudioGuards::PermitsPlaying(McpMusicGraph::Job(*Sound, 48000.0, 1, TArray<McpMusicCheck::FRequest>()), Error))
+        {
+            Self->SendAutomationError(Socket, RequestId, Error, TEXT("PATH_NOT_PERMITTED"));
+            return true;
+        }
+        // A score whose clock On Play starts (its period is the quantum the Quartz clock is set from), with every State
+        // table latched on it; a start state held to the states it holds.
+        const bool bStartState = Payload->HasField(TEXT("state"));
+        if (!McpMusicGraph::ReadBack(*Sound, Written, Error) || !Written.bHasState || !McpMusicCheck::ClockDrives(Written, Error) ||
+            (bStartState && !ReadState(Payload, Written, State, Error)))
+        {
+            Self->SendAutomationError(Socket, RequestId, Written.bHasState || !Error.IsEmpty() ? Error : FString::Printf(TEXT("%s has no Int32 State input: it is no adaptive score."), *AssetPath),
+                                      TEXT("INVALID_ARGUMENT"));
             return true;
         }
         // The meter and quantum the score was compiled with; the clock's tempo from the score's own clock, whose period
@@ -102,8 +136,8 @@ bool HandleMusicActions(UEngineWireSubsystem* Self, const FString& RequestId, co
             Self->SendAutomationError(Socket, RequestId, Error, TEXT("INVALID_ARGUMENT"));
             return true;
         }
-        const double QuantumS = double(float(Written.PeriodS));
-        const double Bpm = 60.0 * Score.QuantumBeats / FMath::Max(QuantumS, 1e-6);
+        const double QuantumS = double(float(Written.PeriodS)); // finite and positive (ClockDrives)
+        const double Bpm = 60.0 * Score.QuantumBeats / QuantumS;
         FString ClockName = TEXT("MCP_Music");
         Payload->TryGetStringField(TEXT("clockName"), ClockName);
         UQuartzSubsystem* Quartz = UQuartzSubsystem::Get(World);
@@ -124,7 +158,10 @@ bool HandleMusicActions(UEngineWireSubsystem* Self, const FString& RequestId, co
         FQuartzQuantizationBoundary Now(EQuartzCommandQuantization::None);
         Clock->SetBeatsPerMinute(World, Now, FOnQuartzCommandEventBP(), Clock, float(Bpm));
         Clock->StartClock(World, Clock);
-        UAudioComponent* Music = FindMusic(World, ActorName);
+        // The actor's component that plays an adaptive score already, else its first, else a new actor's.
+        McpMusicCheck::FWritten Before;
+        UAudioComponent* Music = Host ? FindMusic(*Host, Before) : nullptr;
+        Music = Music ? Music : Host ? Host->FindComponentByClass<UAudioComponent>() : nullptr;
         if (!Music)
         {
             Music = CreateAudioComponentAtEditorLocation(World, Sound, FVector::ZeroVector, FRotator::ZeroRotator, ActorName);
@@ -137,10 +174,8 @@ bool HandleMusicActions(UEngineWireSubsystem* Self, const FString& RequestId, co
         Music->Stop();
         Music->SetSound(Sound);
         Music->bAllowSpatialization = false;
-        if (bStartState)
-        {
-            Music->SetIntParameter(StateParameter, State);
-        }
+        // A replay starts where it is asked to, or in the score's own initial state: never in one an earlier start set.
+        Music->SetIntParameter(StateParameter, bStartState ? State : Written.StateDefault);
         // Started on the clock's next bar, so the score's own clock (started with it) ticks on Quartz's bars.
         FQuartzQuantizationBoundary NextBar(EQuartzCommandQuantization::Bar, 1.f, EQuarztQuantizationReference::BarRelative, true);
         Music->PlayQuantized(World, Clock, NextBar, FOnQuartzCommandEventBP());
@@ -195,6 +230,8 @@ bool HandleMusicActions(UEngineWireSubsystem* Self, const FString& RequestId, co
 #if MCP_HAS_MUSIC_GRAPH
     FString AssetPath = FString::Printf(TEXT("/Game/Audio/Music/MS_%s_Adaptive"), *FPaths::MakeValidFileName(FPaths::GetBaseFilename(Score.Stems[0].Path), TEXT('_')));
     Payload->TryGetStringField(TEXT("assetPath"), AssetPath);
+    // The object path compile returns names the same source as its package.
+    AssetPath = AssetPath.Contains(TEXT(".")) ? FPackageName::ObjectPathToPackageName(AssetPath) : AssetPath;
     if (bAudit)
     {
         McpHandlerUtils::MarkNoAssetsChanged(Resp);

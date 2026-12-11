@@ -7,8 +7,9 @@ namespace McpMusicScore
 {
 namespace
 {
-// Normalized cross correlation of Window frames of the stem's mid signal at A and at B.
-double Correlation(const FStem& Stem, int32 A, int32 B, int32 Window)
+// Normalized cross correlation of Window frames of the stem's mid signal at A and at B; false (none) when either window
+// is silent.
+bool Correlation(const FStem& Stem, int32 A, int32 B, int32 Window, double& Out)
 {
     double Sab = 0.0, Saa = 0.0, Sbb = 0.0;
     for (int32 N = 0; N < Window; ++N)
@@ -18,7 +19,8 @@ double Correlation(const FStem& Stem, int32 A, int32 B, int32 Window)
         Saa += X * X;
         Sbb += Y * Y;
     }
-    return Saa > 0.0 && Sbb > 0.0 ? Sab / FMath::Sqrt(Saa * Sbb) : 0.0;
+    Out = Saa > 0.0 && Sbb > 0.0 ? Sab / FMath::Sqrt(Saa * Sbb) : 0.0;
+    return Saa > 0.0 && Sbb > 0.0;
 }
 } // namespace
 
@@ -139,6 +141,7 @@ bool Plan(FScore& Score, double KnownBpm, FString& OutError)
         Ref.LoopFrames = Available;
         Ref.bWholeFile = true;
         Ref.SeamCorrelation = 0.0;
+        Ref.bSeamMeasured = false;
     }
     else
     {
@@ -152,9 +155,9 @@ bool Plan(FScore& Score, double KnownBpm, FString& OutError)
         {
             for (int32 L = Guess - Reach; L <= Guess + Reach; ++L)
             {
-                if (L > 0 && Start + L + Window <= Ref.Frames)
+                double R = 0.0;
+                if (L > 0 && Start + L + Window <= Ref.Frames && Correlation(Ref, Start, Start + L, Window, R))
                 {
-                    const double R = Correlation(Ref, Start, Start + L, Window);
                     if (R > BestR)
                     {
                         BestR = R;
@@ -165,7 +168,10 @@ bool Plan(FScore& Score, double KnownBpm, FString& OutError)
         }
         // The seam moves only onto audio that does repeat there; through-composed music keeps the tempo's length.
         Ref.LoopFrames = BestR >= 0.9 ? Best : Guess;
-        Ref.SeamCorrelation = FMath::Max(BestR, 0.0);
+        // The correlation at the seam kept: the best one where the seam moved, else the tempo's own length's.
+        double Kept = BestR;
+        Ref.bSeamMeasured = BestR >= 0.9 || (Window >= FMath::RoundToInt(0.02 * SR) && Correlation(Ref, Start, Start + Guess, Window, Kept));
+        Ref.SeamCorrelation = Ref.bSeamMeasured ? Kept : 0.0;
         Ref.bWholeFile = false;
     }
     Ref.StartFrame = Start;
@@ -189,12 +195,14 @@ bool Plan(FScore& Score, double KnownBpm, FString& OutError)
         Stem.LoopFrames = FMath::Min(Room, FMath::RoundToInt(Stem.LoopBars * Score.BarFrames));
         Stem.bWholeFile = Stem.LoopFrames == Room;
         Stem.SeamCorrelation = 0.0;
+        Stem.bSeamMeasured = false;
         if (!Stem.bWholeFile)
         {
+            // Measured only when at least 20 ms follow the loop's end; the correlation as found, from -1 to 1.
             const int32 Window = FMath::Min(FMath::RoundToInt(0.1 * SR), Room - Stem.LoopFrames);
             if (Window >= FMath::RoundToInt(0.02 * SR))
             {
-                Stem.SeamCorrelation = FMath::Max(0.0, Correlation(Stem, Start, Start + Stem.LoopFrames, Window));
+                Stem.bSeamMeasured = Correlation(Stem, Start, Start + Stem.LoopFrames, Window, Stem.SeamCorrelation);
             }
         }
     }
