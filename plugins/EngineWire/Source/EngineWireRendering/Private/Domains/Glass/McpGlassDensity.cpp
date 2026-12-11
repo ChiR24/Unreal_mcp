@@ -26,12 +26,18 @@ TArray<double> KnnDensity(const TArray<double> &Weights, const TArray<int32> &Co
   const int32 Largest = FMath::Max(W, H);
   for (int32 Y = 0; Y < H; ++Y) {
     for (int32 X = 0; X < W; ++X) {
-      // Squares of side 1, 3, 5, ... grown until they hold K photons: the k-NN radius in the Chebyshev metric, so each
-      // estimate is K photons' flux over the area that holds them. Clipped at the grid's edge, the area is what lies inside.
-      for (int32 R = 0; 2 * R + 1 <= 2 * Largest; R = R ? R * 2 : 1) {
+      // Squares of side 1, 3, 5, 9, ... grown until they hold K photons: the k-NN radius in the Chebyshev metric, so each
+      // estimate is K photons' flux over the area that holds them. Clipped at the grid's edge, the area is what lies
+      // inside. The last square reaches every texel from any texel (half-side Largest - 1): where even it holds fewer than
+      // K photons, the whole grid does, and the estimate stays zero.
+      for (int32 Step = 0;; Step = Step ? Step * 2 : 1) {
+        const int32 R = FMath::Min(Step, Largest - 1);
         const int32 X0 = FMath::Max(0, X - R), Y0 = FMath::Max(0, Y - R), X1 = FMath::Min(W, X + R + 1), Y1 = FMath::Min(H, Y + R + 1);
         if (Box(SumC, X0, Y0, X1, Y1) >= K) {
           Out[Y * W + X] = Box(SumW, X0, Y0, X1, Y1) / (double(X1 - X0) * (Y1 - Y0) * TexelCm * TexelCm);
+          break;
+        }
+        if (R == Largest - 1) {
           break;
         }
       }

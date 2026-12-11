@@ -51,12 +51,22 @@ double Absorption(double T, double ThicknessCm);
 struct FTriangles {
   TArray<FVector3d> A, B, C;
 };
+// Moller-Trumbore: the distance along the ray (Origin, Dir) to triangle I, or a negative on a miss.
+double RayTriangle(const FTriangles &Tris, int32 I, const FVector3d &Origin, const FVector3d &Dir);
+// Triangles [First, First + Count) of Tris as closed solids: positions within a hundred-thousandth of the surface's size
+// of one another are one corner, and every edge between two
+// corners is met as often one way as the other, so the surface is closed and wound one way throughout. Each shell (the
+// triangles its edges join) is then turned to face out of the solid by the sign of the volume it encloses: outward where
+// it lies inside an even number of the others (a solid), inward where inside an odd number (a cavity in one). False with
+// OutWhy for an open or inconsistently wound surface. OutVolume: the solid's volume, cavities taken out.
+bool CloseShells(FTriangles &Tris, int32 First, int32 Count, double &OutVolume, FString &OutWhy);
 // A bounding volume hierarchy over triangles, built top down with binned surface-area-heuristic splits.
 class FBvh {
 public:
   void Build(const FTriangles &Tris);
-  // The nearest hit of the ray (Origin, unit Dir) beyond MinT: its distance and triangle; false on a miss.
-  bool Trace(const FVector3d &Origin, const FVector3d &Dir, double MinT, double &OutT, int32 &OutTri) const;
+  // The nearest hit of the ray (Origin, unit Dir) beyond MinT, triangle SkipTri left out: its distance and triangle;
+  // false on a miss.
+  bool Trace(const FVector3d &Origin, const FVector3d &Dir, double MinT, double &OutT, int32 &OutTri, int32 SkipTri = -1) const;
   FVector3d Normal(int32 Tri) const;
   FBox3d Bounds() const { return Nodes.Num() ? Nodes[0].Box : FBox3d(ForceInit); }
   int32 Num() const { return Tris ? Tris->A.Num() : 0; }
@@ -74,18 +84,21 @@ private:
 
 // One photon's walk through the glass for one channel: where and which way it leaves, its surviving power share, and
 // the length it travelled inside. Absorption attenuates the power rather than ending the walk; bLeft is false only for a
-// photon still inside after MaxBounces.
+// photon that meets the glass again after MaxBounces surfaces (still inside it, or turned back onto it). bEntered: it
+// went into the glass (light through it); false for light the glass's outside reflected away.
 struct FWalk {
   FVector3d Exit, Dir;
   double Power = 1, Inside = 0;
   int32 Bounces = 0;
-  bool bHit = false, bLeft = false;
+  bool bHit = false, bLeft = false, bEntered = false;
 };
-// Walks a photon entering along Dir from Origin outside the glass. Rand returns uniform [0, 1).
+// Walks a photon entering along Dir from Origin outside the glass. Rand returns uniform [0, 1). From each surface the
+// next is found past that surface's own triangle and past the rounding of the coordinates alone, so the far face of a
+// slab of any thickness is met; after the last surface allowed, the photon's way out is still looked for.
 FWalk Walk(const FBvh &Bvh, const FVector3d &Origin, const FVector3d &Dir, double N, double SigmaPerCm, TFunctionRef<double()> Rand, int32 MaxBounces = 24);
 
 // A k-nearest-neighbour density over a square grid (texels of TexelCm): per texel, the smallest square centred on it, of
-// half-side 0, 1, 2, 4, ... texels, holding at least K photons (Counts), its Weights over its area inside the grid; zero
-// where even the whole grid holds fewer. Weights are flux; the result is flux per square cm.
+// half-side 0, 1, 2, 4, ... texels and last one reaching every texel of the grid, holding at least K photons (Counts),
+// its Weights over its area inside the grid; zero where even the whole grid holds fewer. Weights are flux; the result is flux per square cm.
 TArray<double> KnnDensity(const TArray<double> &Weights, const TArray<int32> &Counts, int32 Width, int32 Height, double TexelCm, int32 K);
 } // namespace McpGlassOptics
