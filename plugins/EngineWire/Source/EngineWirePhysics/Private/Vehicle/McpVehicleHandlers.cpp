@@ -145,7 +145,7 @@ bool HandleAuditVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId, 
     TArray<TSharedPtr<FJsonValue>> States;
     if (Play)
     {
-        const UPrimitiveComponent* Root = Cast<UPrimitiveComponent>(Actor->GetRootComponent());
+        UPrimitiveComponent* Root = Cast<UPrimitiveComponent>(Actor->GetRootComponent()); // GetPhysicsLinearVelocity is not const on older engines
         ReadWheelStates(Car, Root && Root->GetPhysicsLinearVelocity().Size() < 5.0, States, Measured);
     }
     const TArray<TSharedPtr<FJsonValue>>* Speeds = nullptr;

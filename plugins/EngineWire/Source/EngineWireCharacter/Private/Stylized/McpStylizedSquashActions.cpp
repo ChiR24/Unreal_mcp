@@ -137,7 +137,8 @@ bool HandleCompileSquashStretch(UEngineWireSubsystem& Self, const FString& Reque
 	// Each chain's region: the triangles its segment bones (all but the last) hold most.
 	for (FAskedChain& C : Chains)
 	{
-		const TSet<int32> Segments(TArrayView<const int32>(C.Chain.Bones.GetData(), C.Chain.Bones.Num() - 1));
+		TSet<int32> Segments;
+		for (int32 B = 0; B + 1 < C.Chain.Bones.Num(); ++B) Segments.Add(C.Chain.Bones[B]);
 		for (int32 Tr = 0; Tr < T.Surface.Triangles.Num() / 3; ++Tr)
 		{
 			TMap<int32, float> Sum;

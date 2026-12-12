@@ -11,6 +11,7 @@
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "EdGraph/EdGraph.h"
+#include "Engine/MemberReference.h"
 #include "Engine/Blueprint.h"
 #include "GameFramework/AsyncActionHandleSaveGame.h"
 #include "GameFramework/SaveGame.h"
@@ -22,6 +23,7 @@
 #include "Misc/PackageName.h"
 #include "Modules/ModuleManager.h"
 #include "UObject/Package.h"
+#include "UObject/UnrealType.h"
 
 namespace McpSaveSystem {
 namespace {
@@ -58,13 +60,31 @@ bool PinText(const UEdGraphPin *Pin, const UClass *Class, FString &Out) {
   return true;
 }
 
+// The function an Async node's proxy is made by, resolved as the node's own GetFactoryFunction (protected on older
+// engines) resolves it: the factory name the node saves, on its saved factory class, through a member reference, else
+// by name on the class.
+const UFunction *AsyncFactoryFunction(const UK2Node_BaseAsyncTask &Async) {
+  const UClass *NodeClass = UK2Node_BaseAsyncTask::StaticClass();
+  const FNameProperty *NameProperty = FindFProperty<FNameProperty>(NodeClass, TEXT("ProxyFactoryFunctionName"));
+  const FObjectPropertyBase *ClassProperty = FindFProperty<FObjectPropertyBase>(NodeClass, TEXT("ProxyFactoryClass"));
+  UClass *Factory = ClassProperty ? Cast<UClass>(ClassProperty->GetObjectPropertyValue_InContainer(&Async)) : nullptr;
+  if (!Factory || !NameProperty) {
+    return nullptr;
+  }
+  const FName Name = NameProperty->GetPropertyValue_InContainer(&Async);
+  FMemberReference Reference;
+  Reference.SetExternalMember(Name, Factory);
+  const UFunction *Resolved = Reference.ResolveMember<UFunction>(Async.GetBlueprint());
+  return Resolved ? Resolved : Factory->FindFunctionByName(Name);
+}
+
 // A node that saves or loads through a slot: Save Game to Slot, Load Game from Slot, or their Async nodes (whose pins
 // are their factory function's: SaveGameObject, SlotName, UserIndex). OutLoaded is the pin a load's SaveGame comes out
 // of: the call's return value, or the Async node's SaveGame output.
 bool IsSlotNode(const UEdGraphNode *Node, bool &bOutSave, const UEdGraphPin *&OutLoaded) {
   const UK2Node_CallFunction *Call = Cast<UK2Node_CallFunction>(Node);
   const UK2Node_BaseAsyncTask *Async = Cast<UK2Node_BaseAsyncTask>(Node);
-  const UFunction *Fn = Call ? Call->GetTargetFunction() : Async ? Async->GetFactoryFunction() : nullptr;
+  const UFunction *Fn = Call ? Call->GetTargetFunction() : Async ? AsyncFactoryFunction(*Async) : nullptr;
   const UClass *Owner = Fn ? Fn->GetOwnerClass() : nullptr;
   const FName Name = Fn ? Fn->GetFName() : NAME_None;
   if (Call && Owner == UGameplayStatics::StaticClass()) {

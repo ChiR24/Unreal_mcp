@@ -152,7 +152,9 @@ private:
             .SetMenuType(ETabSpawnerMenuType::Hidden);
         if (UToolMenu* Tools = UToolMenus::Get()->ExtendMenu("LevelEditor.MainMenu.Tools"))
         {
-            Tools->FindOrAddSection("EngineWire", LOCTEXT("EngineWireSection", "EngineWire")).AddMenuEntry(
+            FToolMenuSection* Found = Tools->FindSection("EngineWire");
+            FToolMenuSection& ToolsSection = Found ? *Found : Tools->AddSection("EngineWire", LOCTEXT("EngineWireSection", "EngineWire"));
+            ToolsSection.AddMenuEntry(
                 "EngineWireConnectApps", LOCTEXT("ConnectApps", "Connect AI Apps"),
                 LOCTEXT("ConnectAppsTip", "Let ChatGPT or claude.ai use this editor: a one-time link per app, and sign-outs"),
                 FSlateIcon(), FUIAction(FExecuteAction::CreateLambda(

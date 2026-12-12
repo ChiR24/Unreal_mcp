@@ -27,6 +27,7 @@
 //   one, so the hierarchy composes.
 
 #include "CoreMinimal.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 
 namespace McpRig
 {

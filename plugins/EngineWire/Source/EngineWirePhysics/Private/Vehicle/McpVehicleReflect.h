@@ -38,7 +38,7 @@ inline const T* StructOf(const void* Container, const UStruct* Type, const TCHAR
 inline const void* NestedOf(const void* Container, const UStruct* Type, const TCHAR* Name, const UScriptStruct*& OutType)
 {
     const FStructProperty* Property = CastField<FStructProperty>(Type ? Type->FindPropertyByName(Name) : nullptr);
-    OutType = Property ? Property->Struct.Get() : nullptr;
+    OutType = Property ? Property->Struct : nullptr;
     return Property ? Property->ContainerPtrToValuePtr<void>(Container) : nullptr;
 }
 } // namespace McpVehicle::Reflect

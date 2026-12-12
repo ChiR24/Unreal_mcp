@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "Bake/McpBake.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 
 // Charts packed by their shapes, not their rectangles: the Tetris-like horizon packing of Levy, Petitjean, Ray and
 // Maillot (LSCM, SIGGRAPH 2002). Each tile keeps its horizon, the top of what is packed per column of cells; a chart,

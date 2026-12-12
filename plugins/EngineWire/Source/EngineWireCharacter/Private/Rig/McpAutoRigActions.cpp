@@ -21,7 +21,8 @@
 
 #include "Animation/Skeleton.h"
 #include "Engine/SkeletalMesh.h"
-#include "Rendering/SkinWeightProfile.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
+#include MCP_SKIN_WEIGHT_PROFILE_HEADER
 #include "ReferenceSkeleton.h"
 
 namespace McpAutoRig

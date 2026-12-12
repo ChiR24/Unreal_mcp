@@ -17,7 +17,8 @@
 #include "Engine/SkeletalMesh.h"
 #include "PhysicsEngine/BodyInstance.h"
 #include "PhysicsEngine/PhysicsAsset.h"
-#include "PhysicsEngine/SkeletalBodySetup.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
+#include MCP_SKELETAL_BODY_SETUP_HEADER
 
 namespace McpPhysAnim
 {
@@ -122,7 +123,7 @@ double SettlingTime(double OmegaN, double Zeta, double Dt)
 
 TArray<double> BodyLoads(const USkeletalMeshComponent& Comp, const UPhysicsAsset& Asset)
 {
-	const FReferenceSkeleton& Ref = Comp.GetSkeletalMeshAsset()->GetRefSkeleton();
+	const FReferenceSkeleton& Ref = MCP_SKELETAL_MESH_ASSET(&Comp)->GetRefSkeleton();
 	TArray<McpRagdoll::FMassPoint> Points;
 	for (int32 K = 0; K < Comp.Bodies.Num(); ++K)
 	{

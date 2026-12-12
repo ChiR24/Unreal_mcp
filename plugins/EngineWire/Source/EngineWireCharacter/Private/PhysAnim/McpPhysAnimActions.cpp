@@ -25,7 +25,8 @@
 #include "Misc/Paths.h"
 #include "PhysicsEngine/PhysicsAsset.h"
 #include "PhysicsEngine/PhysicsSettings.h"
-#include "PhysicsEngine/SkeletalBodySetup.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
+#include MCP_SKELETAL_BODY_SETUP_HEADER
 #include "UObject/Package.h"
 
 namespace McpPhysAnim
@@ -110,7 +111,7 @@ bool HandleCompilePhysicsAnimation(UEngineWireSubsystem& Self, const FString& Re
 		return true;
 	}
 	const double Length = In.Sequence->GetPlayLength();
-	In.bWrap = In.Sequence->bLoop;
+	In.bWrap = MCP_SEQUENCE_LOOPS(*In.Sequence);
 	const double Seconds = McpCharJson::Number(Payload, TEXT("seconds"), Length, In.Dt, In.bWrap ? 60.0 : FMath::Max(Length, In.Dt));
 	const int32 NK = FMath::Max(2, FMath::RoundToInt(Seconds * Rate) + 1);
 	In.Animated = McpLocomotion::ReadKeys(In.Sequence, Ref, NK, In.Dt, In.bWrap);

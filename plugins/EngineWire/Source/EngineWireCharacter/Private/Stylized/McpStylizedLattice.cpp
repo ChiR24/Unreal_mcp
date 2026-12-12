@@ -2,11 +2,17 @@
 
 #include "Stylized/McpStylized.h"
 
+#include "Algo/Sort.h"
+
+#if MCP_HAS_EIGEN_HEADERS
 PRAGMA_DEFAULT_VISIBILITY_START
 THIRD_PARTY_INCLUDES_START
 #include <Eigen/Dense>
 THIRD_PARTY_INCLUDES_END
 PRAGMA_DEFAULT_VISIBILITY_END
+#else
+#include "McpJacobi3.h"
+#endif
 
 namespace McpStylized
 {
@@ -65,6 +71,8 @@ FLattice FitBox(const TArray<FVector3d>& Points, double Padding)
 	FVector3d Mean = FVector3d::ZeroVector;
 	for (const FVector3d& P : Points) Mean += P;
 	Mean /= Points.Num();
+	FVector3d Axis[3];
+#if MCP_HAS_EIGEN_HEADERS
 	Eigen::Matrix3d Cov = Eigen::Matrix3d::Zero();
 	for (const FVector3d& P : Points)
 	{
@@ -72,13 +80,33 @@ FLattice FitBox(const TArray<FVector3d>& Points, double Padding)
 		Cov += D * D.transpose();
 	}
 	const Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> Solver(Cov);
-	FVector3d Axis[3];
 	for (int32 A = 0; A < 3; ++A)
 	{
 		// Largest spread first; a right-handed frame.
 		const Eigen::Vector3d V = Solver.eigenvectors().col(2 - A);
 		Axis[A] = FVector3d(V.x(), V.y(), V.z()).GetSafeNormal();
 	}
+#else
+	// An engine install without Eigen's headers: the same principal axes by Jacobi rotations.
+	double Cov[3][3] = {};
+	for (const FVector3d& P : Points)
+	{
+		const FVector3d D = P - Mean;
+		for (int32 I = 0; I < 3; ++I)
+		{
+			for (int32 J = 0; J < 3; ++J) Cov[I][J] += D[I] * D[J];
+		}
+	}
+	double Spread[3], V[3][3];
+	McpCharMath::Jacobi3(Cov, Spread, V);
+	int32 Order[3] = {0, 1, 2};
+	Algo::Sort(Order, [&Spread](int32 X, int32 Y) { return Spread[X] > Spread[Y]; });
+	for (int32 A = 0; A < 3; ++A)
+	{
+		// Largest spread first; a right-handed frame.
+		Axis[A] = FVector3d(V[0][Order[A]], V[1][Order[A]], V[2][Order[A]]).GetSafeNormal();
+	}
+#endif
 	Axis[2] = (Axis[0] ^ Axis[1]).GetSafeNormal();
 	FVector3d Lo(1e300), Hi(-1e300);
 	for (const FVector3d& P : Points)

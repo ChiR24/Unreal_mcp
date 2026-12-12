@@ -56,6 +56,17 @@ TSubclassOf<UControlRig> LoadModuleClass(const FString& Path, FString& OutWhy)
 	return nullptr;
 }
 
+// The blueprint's modular rig model: through the Control Rig asset interface where the engine has it, else its
+// ModularRigModel property.
+FModularRigModel& ModularRigModelOf(UControlRigBlueprint* Blueprint)
+{
+#if MCP_HAS_CONTROL_RIG_MODULAR_MODEL_GETTER
+	return Blueprint->GetModularRigModel();
+#else
+	return Blueprint->ModularRigModel;
+#endif
+}
+
 FString ConnectorName(const FRigElementKey& Key)
 {
 	FString Name = Key.Name.ToString();
@@ -178,7 +189,7 @@ void FModularAssembly::ConnectorRows(const FWireAt& W, const TArray<FRigElementK
 	for (const FRigElementKey& Key : Connectors)
 	{
 		const FRigConnectorElement* E = Hierarchy->Find<FRigConnectorElement>(Key);
-		FRigElementKey Target = BP->GetModularRigModel().Connections.FindTargetFromConnector(Key);
+		FRigElementKey Target = ModularRigModelOf(BP).Connections.FindTargetFromConnector(Key);
 		if (E && !E->IsPrimary() && !E->IsOptional() && (!Target.IsValid() || (Target.Type == ERigElementType::Bone && !ChainBones.Contains(Target.Name))))
 		{
 			// A bone connector the auto-resolve left empty or put off the chain: by its role, the chain's last
@@ -190,7 +201,7 @@ void FModularAssembly::ConnectorRows(const FWireAt& W, const TArray<FRigElementK
 			if (Want != INDEX_NONE)
 			{
 				Controller->ConnectConnectorToElement(Key, FRigElementKey(Skeleton.Bones[Want].Name, ERigElementType::Bone), false, false, true);
-				Target = BP->GetModularRigModel().Connections.FindTargetFromConnector(Key);
+				Target = ModularRigModelOf(BP).Connections.FindTargetFromConnector(Key);
 			}
 		}
 		const bool bNeeded = E && !E->IsOptional();

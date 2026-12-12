@@ -152,6 +152,20 @@ uint32 GetTypeHash(const TArray<InElementType, InAllocatorType>& A)
 #define MCP_HIT_RESULT_HEADER "Engine/EngineTypes.h"
 #endif
 
+// USkeletalBodySetup has its own header on newer engines; older ones declare it in PhysicsAsset.h.
+#if __has_include("PhysicsEngine/SkeletalBodySetup.h")
+#define MCP_SKELETAL_BODY_SETUP_HEADER "PhysicsEngine/SkeletalBodySetup.h"
+#else
+#define MCP_SKELETAL_BODY_SETUP_HEADER "PhysicsEngine/PhysicsAsset.h"
+#endif
+
+// FSkinWeightProfileInfo is declared under Rendering/ on newer engines, under Animation/ on older ones.
+#if __has_include("Rendering/SkinWeightProfile.h")
+#define MCP_SKIN_WEIGHT_PROFILE_HEADER "Rendering/SkinWeightProfile.h"
+#else
+#define MCP_SKIN_WEIGHT_PROFILE_HEADER "Animation/SkinWeightProfile.h"
+#endif
+
 // EMaterialDomain has its own header from 5.2 (StaticEnum<EMaterialDomain>() needs it there); 5.0 and 5.1 declare it
 // in MaterialShared.h.
 #if __has_include("MaterialDomain.h")
@@ -569,6 +583,24 @@ uint32 GetTypeHash(const TArray<InElementType, InAllocatorType>& A)
 
 // UE 5.0's non-const UNiagaraSystem::GetEmitterHandles() returns a const array; 5.1+ returns a mutable one.
 #define MCP_MUTABLE_EMITTER_HANDLES(System) const_cast<TArray<FNiagaraEmitterHandle>&>((System)->GetEmitterHandles())
+
+// A skinned mesh component's mesh: a USkinnedAsset where the engine has that type (GetSkinnedAsset), else the
+// USkeletalMesh in its SkeletalMesh member.
+#if __has_include("Engine/SkinnedAsset.h")
+#define MCP_SKINNED_ASSET_HEADER "Engine/SkinnedAsset.h"
+#define MCP_SKINNED_ASSET_OF(Component) (Component).GetSkinnedAsset()
+#else
+#define MCP_SKINNED_ASSET_HEADER "Engine/SkeletalMesh.h"
+#define MCP_SKINNED_ASSET_OF(Component) (Component).SkeletalMesh.Get()
+#endif
+
+// Whether an animation sequence loops: its bLoop flag where sequences carry one; a sequence of an engine without the
+// flag reads as one that does not loop, as an unflagged sequence does where the flag exists.
+#if MCP_HAS_ANIM_SEQUENCE_LOOP
+#define MCP_SEQUENCE_LOOPS(Sequence) ((Sequence).bLoop)
+#else
+#define MCP_SEQUENCE_LOOPS(Sequence) false
+#endif
 
 // A skeletal mesh component's mesh: GetSkeletalMeshAsset arrives in 5.1; 5.0 reads the SkeletalMesh member.
 #if ENGINE_MAJOR_VERSION > 5 || ENGINE_MINOR_VERSION >= 1

@@ -41,7 +41,11 @@ void WriteLocalTracks(UAnimSequence* Sequence, const FReferenceSkeleton& Ref, in
 	McpAnimationHandlers::FMcpAnimModelEdit Edit(*Sequence, What);
 	IAnimationDataController& Data = Sequence->GetController();
 	Data.SetFrameRate(FFrameRate(KeyRate, 1), false);
+#if MCP_HAS_ANIM_DATA_FRAME_COUNT
 	Data.SetNumberOfFrames(FFrameNumber(NK - 1), false);
+#else
+	Data.SetPlayLength(static_cast<float>(NK - 1) / KeyRate, false);
+#endif
 	const FReferenceSkeleton& SkelRef = Sequence->GetSkeleton()->GetReferenceSkeleton();
 	for (int32 B = 0; B < Ref.GetNum(); ++B)
 	{
@@ -57,7 +61,12 @@ void WriteLocalTracks(UAnimSequence* Sequence, const FReferenceSkeleton& Ref, in
 			Rot.Add(Q);
 			Scale.Add(Local[K][B].GetScale3D());
 		}
+#if MCP_HAS_ANIM_DATA_FRAME_COUNT
 		if (!Data.GetModel()->IsValidBoneTrackName(Name)) Data.AddBoneCurve(Name, false);
+#else
+		bool bHad = false;
+		McpAnimationHandlers::McpEnsureBoneTrack(Sequence, Name, bHad);
+#endif
 		Data.SetBoneTrackKeys(Name, Pos, Rot, Scale, false);
 	}
 }
