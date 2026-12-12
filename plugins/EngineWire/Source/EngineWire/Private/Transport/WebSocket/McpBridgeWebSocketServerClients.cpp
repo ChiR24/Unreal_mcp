@@ -27,7 +27,7 @@ void FMcpBridgeWebSocket::HandleAcceptedClient(FSocket* ClientSocket) {
     ClientSockets.Add(ClientWebSocket);
   }
 
-  TWeakPtr<FMcpBridgeWebSocket> LocalWeakThis = AsWeak();
+  TWeakPtr<FMcpBridgeWebSocket> LocalWeakThis = WorkerSelf;
   // Weak: these callbacks are stored on the client itself, so a strong capture kept every closed client (and its
   // TLS state and native socket) alive for the life of the editor.
   TWeakPtr<FMcpBridgeWebSocket> WeakClient = ClientWebSocket;

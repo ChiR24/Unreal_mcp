@@ -58,6 +58,8 @@ public:
     bool Send(const void* Data, SIZE_T Length);
     bool IsConnected() const;
     bool IsListening() const;
+    // Whether the worker thread has entered its loop: Close wakes a running worker rather than freeing its socket.
+    bool IsWorkerRunning() const;
 
     int32 GetPort() const { return Port; }
 
@@ -148,6 +150,11 @@ private:
     TAtomic<bool> bSendFailed{false};
     // Run() is executing: the worker owns Socket and the TLS state until it returns.
     TAtomic<bool> bWorkerRunning{false};
+    // TearDown has run: a connection ends once, and its owners hear of it once.
+    TAtomic<bool> bTornDown{false};
+    // The handle the worker gives the game thread with each event. Taken in Connect and Listen, while an owner holds
+    // this object: the worker can still be running inside the destructor (which waits for it), where AsWeak() fails.
+    TWeakPtr<FMcpBridgeWebSocket> WorkerSelf;
 
     bool bUseTls = false;
 #if WITH_SSL
