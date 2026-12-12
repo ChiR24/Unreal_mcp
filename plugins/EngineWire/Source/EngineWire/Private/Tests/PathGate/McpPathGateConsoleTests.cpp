@@ -23,7 +23,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPathGateConsoleTest, "EngineWire.PathGate.C
 
 namespace McpPathGateConsole // named: a unity blob merges files, and anonymous helper names collide
 {
-struct FReply
+struct FConsoleReply
 {
 	bool bRan = false;
 	FString Output;
@@ -31,14 +31,14 @@ struct FReply
 };
 
 // console_command Command as Caller (none: the owner's in-process call), its reply captured.
-FReply Run(UEngineWireSubsystem& Subsystem, const FMcpCapabilityPrincipal* Caller, const FString& Command, const FString& RequestId)
+FConsoleReply Run(UEngineWireSubsystem& Subsystem, const FMcpCapabilityPrincipal* Caller, const FString& Command, const FString& RequestId)
 {
 	const McpCapabilityPrincipal::FActiveRequestScope Scope(Caller);
 	const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
 	Payload->SetStringField(TEXT("command"), Command);
 	const FMcpCapturedResponse Captured = McpCaptureResponse(RequestId,
 		[&]() { FMcpUiHandlerAccess::ConsoleCommand(Subsystem, RequestId, Payload, nullptr); }, false);
-	FReply Reply;
+	FConsoleReply Reply;
 	Reply.bRan = Captured.bCaptured && Captured.bSuccess;
 	if (Captured.Result.IsValid())
 	{
@@ -82,14 +82,14 @@ bool FMcpPathGateConsoleTest::RunTest(const FString& Parameters)
 	}
 
 	Variable->Set(*SecretName, ECVF_SetByCode);
-	const FReply SecretToA = Run(*Subsystem, &OpenToA, Name, TEXT("pathgate-console-secret-a-") + Id);
-	const FReply SecretToOwner = Run(*Subsystem, nullptr, Name, TEXT("pathgate-console-secret-owner-") + Id);
+	const FConsoleReply SecretToA = Run(*Subsystem, &OpenToA, Name, TEXT("pathgate-console-secret-a-") + Id);
+	const FConsoleReply SecretToOwner = Run(*Subsystem, nullptr, Name, TEXT("pathgate-console-secret-owner-") + Id);
 	TestTrue(TEXT("Team A and the owner read the variable"), SecretToA.bRan && SecretToOwner.bRan);
 	TestFalse(TEXT("Team A is not told Team B's material's name in output"), SecretToA.Output.Contains(SecretName));
 	TestTrue(TEXT("the owner is"), SecretToOwner.Output.Contains(SecretName));
 
 	Variable->Set(*MineName, ECVF_SetByCode);
-	const FReply MineToA = Run(*Subsystem, &OpenToA, Name, TEXT("pathgate-console-mine-a-") + Id);
+	const FConsoleReply MineToA = Run(*Subsystem, &OpenToA, Name, TEXT("pathgate-console-mine-a-") + Id);
 	TestTrue(TEXT("Team A is told its own material's name in output"), MineToA.bRan && MineToA.Output.Contains(MineName));
 
 	const FString Tag = TEXT("McpConsoleOwnLine") + Id;
@@ -97,8 +97,8 @@ bool FMcpPathGateConsoleTest::RunTest(const FString& Parameters)
 	{
 		UE_LOG(LogEngineWireSubsystem, Display, TEXT("%s set to %s"), *Tag, *Changed->GetString());
 	}));
-	const FReply SetByOwner = Run(*Subsystem, nullptr, Name + TEXT(" OwnerValue") + Id, TEXT("pathgate-console-set-owner-") + Id);
-	const FReply SetByA = Run(*Subsystem, &OpenToA, Name + TEXT(" TeamAValue") + Id, TEXT("pathgate-console-set-a-") + Id);
+	const FConsoleReply SetByOwner = Run(*Subsystem, nullptr, Name + TEXT(" OwnerValue") + Id, TEXT("pathgate-console-set-owner-") + Id);
+	const FConsoleReply SetByA = Run(*Subsystem, &OpenToA, Name + TEXT(" TeamAValue") + Id, TEXT("pathgate-console-set-a-") + Id);
 	IConsoleManager::Get().UnregisterConsoleObject(Variable, false);
 	TestTrue(TEXT("the owner's log keeps the line EngineWire logged while its command ran"), SetByOwner.bRan && SetByOwner.Log.Contains(Tag));
 	TestTrue(TEXT("so does Team A's, its own line naming nothing outside its paths"), SetByA.bRan && SetByA.Log.Contains(Tag));
