@@ -30,19 +30,17 @@ inline bool OutputIsSaved(const FString& PackagePath, FString& OutError)
 }
 
 #if MCP_HAS_GRAPH_IR_METASOUND
-/** False (PATH_NOT_PERMITTED) when a Sound Wave the render of Job plays (its graph's, the MetaSound graphs it references'
- *  and the job's own: PlayedWaves) is outside a path-restricted caller's paths; the reply does not name it. */
+/** False (PATH_NOT_PERMITTED) when anything the render of Job reaches is outside a path-restricted caller's paths
+ *  (McpMetaSoundRender::Reachable: its graph and every asset that graph references, a Sound Wave, a MetaSound it plays
+ *  as a node or a preset's parent, and all those reference in turn); the reply does not name it. */
 inline bool PermitsPlaying(const McpMetaSoundRender::FJob& Job, FString& OutError)
 {
-    for (const USoundWave* Wave : McpMetaSoundRender::PlayedWaves(Job))
+    if (McpMetaSoundRender::Reachable(Job))
     {
-        if (Wave && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Wave))
-        {
-            OutError = TEXT("The graph plays a Sound Wave outside this caller's paths. Nothing was played.");
-            return false;
-        }
+        return true;
     }
-    return true;
+    OutError = TEXT("The graph plays an asset outside this caller's paths (a Sound Wave, a MetaSound it plays as a node or a preset's parent, or another asset it names). Nothing was played.");
+    return false;
 }
 #endif
 } // namespace McpAudioGuards

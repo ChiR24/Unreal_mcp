@@ -35,9 +35,10 @@ struct FStreamedChunks
     }
 };
 
-// The Sound Waves Graph's reflected properties reach (its document's literals among them), and those of each MetaSound
-// graph it references, every graph walked once.
-void GraphWaves(UObject& Graph, TSet<UObject*>& Seen, TArray<USoundWave*>& Out)
+// Every object Graph's reflected properties reach (its document's literals, a wave or any other asset; the MetaSound
+// graphs it plays as nodes, which the editor keeps in its referenced asset classes, and a preset's parent), and those
+// of each MetaSound graph among them, every graph walked once.
+void GraphReaches(UObject& Graph, TSet<UObject*>& Seen, TArray<UObject*>& Out)
 {
     bool bSeen = false;
     Seen.Add(&Graph, &bSeen);
@@ -50,13 +51,14 @@ void GraphWaves(UObject& Graph, TSet<UObject*>& Seen, TArray<USoundWave*>& Out)
     Finder.FindReferences(&Graph);
     for (UObject* Each : Referenced)
     {
-        if (USoundWave* Wave = Cast<USoundWave>(Each))
+        if (!Each)
         {
-            Out.Add(Wave);
+            continue;
         }
-        else if (Each && Each->GetClass()->ImplementsInterface(UMetaSoundDocumentInterface::StaticClass()))
+        Out.Add(Each);
+        if (Each->GetClass()->ImplementsInterface(UMetaSoundDocumentInterface::StaticClass()))
         {
-            GraphWaves(*Each, Seen, Out);
+            GraphReaches(*Each, Seen, Out);
         }
     }
 }
@@ -139,20 +141,23 @@ EWavesIn AskWave(FWaveAudio& Each, FString& OutError)
     return bAll ? EWavesIn::In : EWavesIn::Waiting;
 }
 
-// The waves Job plays (PlayedWaves), and in OutGraphs its graph and every MetaSound graph that graph references.
-TArray<USoundWave*> Played(const FJob& Job, TSet<UObject*>& OutGraphs)
+// Everything Job's render reaches: its graph and all that graph reaches (GraphReaches), the objects its parameters pass
+// in, and Job.Waves.
+TArray<UObject*> Reached(const FJob& Job)
 {
-    TArray<USoundWave*> Out = Job.Waves;
+    TArray<UObject*> Out(Job.Waves);
+    TSet<UObject*> Graphs;
     if (Job.Sound)
     {
-        GraphWaves(*Job.Sound, OutGraphs, Out);
+        Out.Add(Job.Sound.Get());
+        GraphReaches(*Job.Sound, Graphs, Out);
     }
     for (const FAudioParameter& Parameter : Job.Parameters)
     {
-        Out.Add(Cast<USoundWave>(Parameter.ObjectParam));
+        Out.Add(Parameter.ObjectParam.Get());
         for (UObject* Each : Parameter.ArrayObjectParam)
         {
-            Out.Add(Cast<USoundWave>(Each));
+            Out.Add(Each);
         }
     }
     return Out;
@@ -161,24 +166,20 @@ TArray<USoundWave*> Played(const FJob& Job, TSet<UObject*>& OutGraphs)
 
 TArray<USoundWave*> PlayedWaves(const FJob& Job)
 {
-    TSet<UObject*> Graphs;
-    return Played(Job, Graphs);
+    TArray<USoundWave*> Out;
+    for (UObject* Each : Reached(Job))
+    {
+        if (USoundWave* Wave = Cast<USoundWave>(Each))
+        {
+            Out.Add(Wave);
+        }
+    }
+    return Out;
 }
 
 bool Reachable(const FJob& Job)
 {
-    TSet<UObject*> Graphs;
-    const TArray<USoundWave*> Waves = Played(Job, Graphs);
-    for (const FAudioParameter& Parameter : Job.Parameters)
-    {
-        Graphs.Add(Parameter.ObjectParam.Get());
-        for (UObject* Each : Parameter.ArrayObjectParam)
-        {
-            Graphs.Add(Each);
-        }
-    }
-    const auto Reached = [](const UObject* Each) { return McpCapabilityPrincipal::ActiveRequestPermitsReferenceTo(Each); };
-    return Algo::AllOf(Graphs, Reached) && Algo::AllOf(Waves, Reached);
+    return Algo::AllOf(Reached(Job), [](const UObject* Each) { return McpCapabilityPrincipal::ActiveRequestPermitsReferenceTo(Each); });
 }
 
 TArray<FWaveAudio> WaveAudio(const TArray<USoundWave*>& Waves)

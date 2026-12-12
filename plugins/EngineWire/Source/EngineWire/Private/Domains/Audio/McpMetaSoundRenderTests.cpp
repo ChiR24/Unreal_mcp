@@ -54,8 +54,8 @@ bool FMcpMetaSoundRenderTest::RunTest(const FString& Parameters)
     };
     TArray<McpMetaSoundRender::FJob> None;
     None.AddDefaulted();
-    FString Error;
-    TestFalse(TEXT("a job with no source starts nothing"), McpMetaSoundRender::Start(MoveTemp(None), Count, Error));
+    FString Error, Code;
+    TestFalse(TEXT("a job with no source starts nothing"), McpMetaSoundRender::Start(MoveTemp(None), Count, McpMetaSoundRender::CallerNow(), Error, Code));
     TestEqual(TEXT("and says so"), Error, FString(TEXT("No MetaSound to render.")));
 
     // One mode at 1 kHz ringing 0.2 s, rendered for 0.1 s from its first sound: the source is still sounding at the end.
@@ -85,7 +85,7 @@ bool FMcpMetaSoundRenderTest::RunTest(const FString& Parameters)
     TArray<McpMetaSoundRender::FJob> Jobs;
     Jobs.Add(MoveTemp(Job));
     const TWeakObjectPtr<UMetaSoundSource> Weak(Probe);
-    TestTrue(TEXT("the render starts"), McpMetaSoundRender::Start(MoveTemp(Jobs), Count, Error));
+    TestTrue(TEXT("the render starts"), McpMetaSoundRender::Start(MoveTemp(Jobs), Count, McpMetaSoundRender::CallerNow(), Error, Code));
     TestEqual(TEXT("and Start returns before it renders"), Seen->Calls, 0);
     const double Until = FPlatformTime::Seconds() + 40.0;
     ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Seen, Weak, Frames, Until, Share, Before]() {
@@ -175,12 +175,13 @@ bool RenderTone(const TSharedRef<FTone>& Tone)
         return false;
     }
     Tone->bRendering = true;
+    FString Code;
     return McpMetaSoundRender::Start(MoveTemp(Jobs), [Tone](const McpMetaSoundRender::FOutputRef& Output, const FString& Error)
     {
         Tone->Error = Error;
         Tone->Renders.Add(Output->Rendered.Num() == 1 ? Output->Rendered[0].Left : TArray<float>()); // a copy: the output goes
         Tone->bRendering = false;
-    }, Tone->Error);
+    }, McpMetaSoundRender::CallerNow(), Tone->Error, Code);
 }
 } // namespace McpMetaSoundRenderTestCases
 

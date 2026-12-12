@@ -218,7 +218,8 @@ void ProveLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr
     }
     TArray<McpMetaSoundRender::FJob> Jobs;
     const McpMetaSoundRender::FDone Done = [Run](const McpMetaSoundRender::FOutputRef& Output, const FString& Failed) { Proved(Run, Output, Failed); };
-    if (!BeginProve(*Run->Sound, Run->Proving, Jobs, Error) || !McpMetaSoundRender::Start(MoveTemp(Jobs), Done, Error))
+    Code = TEXT("RENDER_FAILED");
+    if (!BeginProve(*Run->Sound, Run->Proving, Jobs, Error) || !McpMetaSoundRender::Start(MoveTemp(Jobs), Done, McpMetaSoundRender::CallerNow(), Error, Code))
     {
         for (const McpMetaSoundRender::FJob& Job : Jobs)
         {
@@ -231,7 +232,7 @@ void ProveLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr
         {
             Run->Sound->MarkAsGarbage();
         }
-        Self->SendAutomationError(Socket, RequestId, Error + Run->Untouched, TEXT("RENDER_FAILED"));
+        Self->SendAutomationError(Socket, RequestId, Error + Run->Untouched, Code);
     }
 }
 } // namespace McpMusicSteps

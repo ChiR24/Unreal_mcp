@@ -36,6 +36,7 @@ struct FRun
     double Seconds = 0.0;
     int32 Pass = 0;
     TSharedPtr<McpMetaSoundRender::FOutput, ESPMode::ThreadSafe> Heard; // the judged render and its share of the budget
+    McpMetaSoundRender::FCaller Caller; // whose call it is: the later passes start from the ticker, judged against it
 };
 
 TSharedRef<FRun> MakeRun(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& Action, const FInputs& In, FDerived&& Derived)
@@ -49,6 +50,7 @@ TSharedRef<FRun> MakeRun(UEngineWireSubsystem* Self, const FString& RequestId, T
     Run->In.Mesh = nullptr; // read by Derive only; nothing after this tick reads it
     Run->Derived = MoveTemp(Derived);
     Run->Seconds = PlayedSeconds(Run->Derived.Bank); // all it rings: the headroom rule hears the whole sound
+    Run->Caller = McpMetaSoundRender::CallerNow();
     return Run;
 }
 
@@ -170,7 +172,7 @@ void Played(const TSharedRef<FRun>& Run, const McpMetaSoundRender::FOutputRef& O
 // One pass: the bank written into the probe and played.
 void Play(const TSharedRef<FRun>& Run)
 {
-    FString Error;
+    FString Error, Code;
     if (!McpModalGraph::Write(*Run->Probe, Run->Derived.Bank, Error))
     {
         Refuse(Run, Error, TEXT("WRITE_FAILED"));
@@ -189,9 +191,9 @@ void Play(const TSharedRef<FRun>& Run)
             Refuse(Run, Failed);
         }
     };
-    if (!McpMetaSoundRender::Start(MoveTemp(Jobs), Done, Error))
+    if (!McpMetaSoundRender::Start(MoveTemp(Jobs), Done, Run->Caller, Error, Code))
     {
-        Refuse(Run, Error);
+        Refuse(Run, Error, Code);
     }
 }
 } // namespace
@@ -249,10 +251,10 @@ void Audit(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcp
             Self.SendAutomationResponse(Run->Socket, Run->RequestId, true, Message, Resp);
         });
     };
-    FString Error;
-    if (!McpMetaSoundRender::Start(MoveTemp(Jobs), Done, Error))
+    FString Error, Code;
+    if (!McpMetaSoundRender::Start(MoveTemp(Jobs), Done, Run->Caller, Error, Code))
     {
-        Self->SendAutomationError(Socket, RequestId, Error, TEXT("RENDER_FAILED"));
+        Self->SendAutomationError(Socket, RequestId, Error, Code);
     }
 }
 } // namespace McpModalSteps

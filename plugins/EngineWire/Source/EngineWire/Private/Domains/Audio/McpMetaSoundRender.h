@@ -8,6 +8,7 @@
 
 class UMetaSoundSource;
 class USoundWave;
+struct FMcpCapabilityPrincipal;
 
 // MetaSound sources played offline through the engine's own generator (UMetaSoundSource::CreateSoundGenerator, the
 // generator a play runs), driven from the core ticker so the game thread is never held while a graph builds: the engine
@@ -25,7 +26,9 @@ class USoundWave;
 // Done, in its request's brackets (UEngineWireSubsystem::RunLatentReply), as play_sound_measure answers from its ticker.
 // Every generator is ended exactly once, and the waves' audio let go: when its batch ends (rendered, failed or timed
 // out), or, for a batch still running or waiting, as the editor exits (FCoreDelegates::OnPreExit), and then Done never
-// runs (and the batch's share is given back then).
+// runs (and the batch's share is given back then). A batch is judged against its caller (the principal of the request
+// that asked for it, captured while that request's handler ran): what every job reaches (Reachable) when it starts, and
+// again, with its waves taken anew, when a batch that waited for its turn runs, whichever request is active then.
 namespace McpMetaSoundRender
 {
 #if MCP_HAS_GRAPH_IR_METASOUND
@@ -93,12 +96,19 @@ int64 HeldBytes(const FJob& Job);
  *  HeldBudget, or nothing is held (a batch larger than the budget then runs alone). */
 bool FitsBudget(int64 Taken, int64 Bytes);
 
+/** Whose a batch is: the principal of the request that asked for it, null for a request the gate never saw (nothing
+ *  restricts it). Captured while its handler runs (CallerNow), so a batch started later, from a ticker (the next pass
+ *  of a compile), is judged against that caller and not against whichever request is active then, or none. */
+using FCaller = TSharedPtr<const FMcpCapabilityPrincipal, ESPMode::ThreadSafe>;
+FCaller CallerNow();
+
 /** The batch run now when its turn has come (else once it comes): every job's generator made and begun, or, for a job
  *  whose waves' audio is not in memory yet, on the tick that finds it in; then rendered side by side from the core
- *  ticker. False with OutError (and nothing running, Done never called) when a job has no source or plays something
- *  the active caller may not reach (Reachable, McpMetaSoundRenderAssets.h), or, for a batch run now, when a job's
- *  source makes no generator or a wave has no audio; a later failure is Done's. */
-bool Start(TArray<FJob>&& Jobs, FDone Done, FString& OutError);
+ *  ticker. False with OutError and OutCode (and nothing running, Done never called) when a job has no source
+ *  (RENDER_FAILED), reaches something Caller may not (PATH_NOT_PERMITTED; Reachable, McpMetaSoundRenderAssets.h), or,
+ *  for a batch run now, makes no generator or plays a wave that has no audio (RENDER_FAILED); a later failure is
+ *  Done's, a batch whose graph reaches what Caller may not by the time its turn comes among them. */
+bool Start(TArray<FJob>&& Jobs, FDone Done, const FCaller& Caller, FString& OutError, FString& OutCode);
 
 /** A transient source to render instead of an asset: its document initialized (a mono one-shot source) and the operator
  *  settings (quality, block and sample rate overrides) of Like when given, so it renders at Like's rates. */

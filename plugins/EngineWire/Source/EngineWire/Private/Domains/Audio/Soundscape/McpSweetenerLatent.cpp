@@ -148,7 +148,8 @@ void Prove(const TSharedRef<FRun>& Run, UMetaSoundSource& Sound, const TArray<in
             });
         });
     };
-    if (!BeginProve(Sound, Run->Spec, Run->Written, Seeds, AuditSeconds, Run->Proving, Jobs, Error, Code) || !McpMetaSoundRender::Start(MoveTemp(Jobs), Done, Error))
+    if (!BeginProve(Sound, Run->Spec, Run->Written, Seeds, AuditSeconds, Run->Proving, Jobs, Error, Code) ||
+        !McpMetaSoundRender::Start(MoveTemp(Jobs), Done, McpMetaSoundRender::CallerNow(), Error, Code))
     {
         for (const McpMetaSoundRender::FJob& Job : Jobs)
         {

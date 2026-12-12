@@ -5,6 +5,7 @@
 #if MCP_HAS_GRAPH_IR_METASOUND
 #include "Containers/Ticker.h"
 #include "Domains/Audio/Render/McpMetaSoundVoice.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/CoreDelegates.h"
 #include <atomic>
@@ -21,6 +22,7 @@ struct FBatch
     TArray<FVoice> Voices;
     FDone Done;
     FTSTicker::FDelegateHandle Ticker;
+    FCaller Caller;         // whose batch it is: what it reaches is judged against this caller
     double Deadline = 0.0;
     int64 Bytes = 0;        // the output its renders hold (HeldBytes), taken from the budget while it runs
     bool bRunning = false;  // its turn came: its share of the budget is taken and its voices prepared
@@ -107,6 +109,24 @@ bool TurnCame(const TSharedRef<FBatch>& Batch)
     return FitsBudget(Held().load(), Batch->Bytes);
 }
 
+// Whether the batch's caller may reach everything each job plays (Reachable, judged as that caller whichever request is
+// active now), each job's waves taken from its graph as it is now; false with OutError when one reaches what it may not.
+bool Admit(FBatch& Batch, FString& OutError)
+{
+    const McpCapabilityPrincipal::FActiveRequestScope AsCaller(Batch.Caller.Get());
+    for (FVoice& Voice : Batch.Voices)
+    {
+        if (!Reachable(Voice.Job))
+        {
+            const FString Why = TEXT("The render plays a MetaSound, or an asset its graph references, outside the paths this caller may use; nothing was rendered.");
+            OutError = Voice.Job.Label.IsEmpty() ? Why : Voice.Job.Label + TEXT(": ") + Why;
+            return false;
+        }
+        Voice.Audio = WaveAudio(PlayedWaves(Voice.Job));
+    }
+    return true;
+}
+
 // The batch runs: its share of the budget taken, and each voice's generator made, or its waves first asked for; false
 // with OutError when a wave has no audio or a source makes no generator.
 bool Run(const TSharedRef<FBatch>& Batch, FString& OutError)
@@ -139,7 +159,8 @@ bool Tick(const TSharedRef<FBatch>& Batch)
         {
             return true; // it waits, holding no generator and none of its waves' audio
         }
-        if (!Run(Batch, Error))
+        // Its graphs may have changed while it waited: judged again, as its caller, before anything is rendered.
+        if (!Admit(*Batch, Error) || !Run(Batch, Error))
         {
             Finish(Batch, Error);
             return false;
@@ -209,7 +230,13 @@ bool FitsBudget(int64 Taken, int64 Bytes)
     return Taken == 0 || Taken + Bytes <= HeldBudget;
 }
 
-bool Start(TArray<FJob>&& Jobs, FDone Done, FString& OutError)
+FCaller CallerNow()
+{
+    const FMcpCapabilityPrincipal* Active = McpCapabilityPrincipal::ActiveRequestPrincipal();
+    return Active ? MakeShared<const FMcpCapabilityPrincipal, ESPMode::ThreadSafe>(*Active) : FCaller();
+}
+
+bool Start(TArray<FJob>&& Jobs, FDone Done, const FCaller& Caller, FString& OutError, FString& OutCode)
 {
     static bool bHooked = false;
     if (!bHooked)
@@ -218,7 +245,9 @@ bool Start(TArray<FJob>&& Jobs, FDone Done, FString& OutError)
         FCoreDelegates::OnPreExit.AddStatic(&EndAllAtExit);
     }
     const TSharedRef<FBatch> Batch = MakeShared<FBatch>();
+    Batch->Caller = Caller;
     Batch->Voices.SetNum(Jobs.Num());
+    OutCode = TEXT("RENDER_FAILED");
     for (int32 I = 0; I < Jobs.Num(); ++I)
     {
         FVoice& Voice = Batch->Voices[I];
@@ -230,13 +259,12 @@ bool Start(TArray<FJob>&& Jobs, FDone Done, FString& OutError)
             End(Batch);
             return false;
         }
-        if (!Reachable(Voice.Job))
-        {
-            OutError = TEXT("The render plays a MetaSound or Sound Wave outside the paths this caller may use; nothing was rendered.");
-            End(Batch);
-            return false;
-        }
-        Voice.Audio = WaveAudio(PlayedWaves(Voice.Job));
+    }
+    if (!Admit(*Batch, OutError))
+    {
+        OutCode = TEXT("PATH_NOT_PERMITTED");
+        End(Batch);
+        return false;
     }
     Batches().Add(Batch);
     if (TurnCame(Batch) && !Run(Batch, OutError))

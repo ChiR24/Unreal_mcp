@@ -40,9 +40,11 @@ enum class EWavesIn : uint8
  *  references), those its parameters pass in, and Job.Waves. */
 TArray<USoundWave*> PlayedWaves(const FJob& Job);
 
-/** Whether the active caller may reach everything Job plays (McpCapabilityPrincipal::ActiveRequestPermitsReferenceTo):
- *  its graph, each MetaSound graph that graph references, each object its parameters pass in, and each wave
- *  PlayedWaves names; its own paths or the engine's content (a probe is transient, in /Engine/Transient). */
+/** Whether the active caller may reach everything Job's render reaches (McpCapabilityPrincipal::
+ *  ActiveRequestPermitsReferenceTo): its graph and every object that graph references (a literal's wave or any other
+ *  asset, each MetaSound graph it plays as a node or a preset's parent, and all that each of those references in
+ *  turn), each object its parameters pass in, and Job.Waves; its own paths or the engine's content (a probe is
+ *  transient, in /Engine/Transient). */
 bool Reachable(const FJob& Job);
 
 /** The audio of each wave (nulls and repeats left out), none of it asked for yet. */

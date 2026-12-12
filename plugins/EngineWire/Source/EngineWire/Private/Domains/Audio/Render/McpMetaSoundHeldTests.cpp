@@ -1,13 +1,16 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "Domains/Audio/McpMetaSoundRenderAssets.h"
+#include "Domains/Audio/Modal/McpAudioGuards.h"
 #include "Domains/Audio/Modal/McpModalGraph.h"
 #include "Domains/Audio/Music/McpMusicGraph.h"
 #include "Domains/Audio/Music/McpMusicScore.h"
 #include "Async/Async.h"
 #include "Misc/AutomationTest.h"
+#include "Sound/SoundClass.h"
 #include "Sound/SoundWave.h"
 #include "Tests/PathGate/McpPathGateFixture.h"
+#include "UObject/UnrealType.h"
 
 #if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_GRAPH_IR_METASOUND
 // The output running renders hold is bounded: a batch runs beside others only while its output and theirs fit the
@@ -73,13 +76,115 @@ bool FMcpMetaSoundRenderReachableTest::RunTest(const FString& Parameters)
         Jobs.Last().Waves.Add(Theirs);
         TestFalse(TEXT("nor one it plays from there"), McpMetaSoundRender::Reachable(Jobs.Last()));
         bool bDone = false;
-        FString Error;
-        TestFalse(TEXT("a render of it does not start"),
-                  McpMetaSoundRender::Start(MoveTemp(Jobs), [&bDone](const McpMetaSoundRender::FOutputRef&, const FString&) { bDone = true; }, Error));
+        FString Error, Code;
+        TestFalse(TEXT("a render of it does not start"), McpMetaSoundRender::Start(MoveTemp(Jobs), [&bDone](const McpMetaSoundRender::FOutputRef&, const FString&) { bDone = true; },
+                                                                                   McpMetaSoundRender::CallerNow(), Error, Code));
         TestTrue(TEXT("and says why without naming it: ") + Error, Error.Contains(TEXT("outside the paths")) && !Error.Contains(TEXT("SW_RenderTheirs")));
+        TestEqual(TEXT("as PATH_NOT_PERMITTED"), Code, FString(TEXT("PATH_NOT_PERMITTED")));
         TestFalse(TEXT("nor ever calls back"), bDone);
     }
     Job.Sound->MarkAsGarbage();
+    return true;
+}
+#endif
+
+#if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_GRAPH_IR_METASOUND
+// A batch is judged against the caller whose request asked for it, captured while that request ran (CallerNow), not
+// against whichever request is active when it starts, or none (a compile's later pass starts from the core ticker): a
+// render of another team's wave started for team A is refused with no caller active, and with team B's active.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMetaSoundRenderCallerTest, "EngineWire.Audio.MetaSoundRender.Caller", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpMetaSoundRenderCallerTest::RunTest(const FString& Parameters)
+{
+    FMcpPathGateFixture Fixture;
+    USoundWave* Theirs = Fixture.Make<USoundWave>(Fixture.TeamB, TEXT("SW_RenderCaller"));
+    McpMetaSoundRender::FCaller CallerA;
+    {
+        const McpCapabilityPrincipal::FActiveRequestScope Active(&Fixture.A);
+        CallerA = McpMetaSoundRender::CallerNow();
+    }
+    TestTrue(TEXT("the caller is captured while its request runs"), CallerA.IsValid() && CallerA->Identity == Fixture.A.Identity);
+    const auto Jobs = [Theirs]()
+    {
+        TArray<McpMetaSoundRender::FJob> Out;
+        McpMetaSoundRender::FJob& Job = Out.AddDefaulted_GetRef();
+        Job.Sound.Reset(McpMetaSoundRender::MakeProbe(TEXT("CallerProbe"), nullptr));
+        Job.bDiscard = true; // let go as the refused batch ends
+        Job.Frames = 480;
+        Job.Waves.Add(Theirs);
+        return Out;
+    };
+    const McpMetaSoundRender::FDone Never = [this](const McpMetaSoundRender::FOutputRef&, const FString&) { AddError(TEXT("A refused batch called back.")); };
+    FString Error, Code;
+    TestFalse(TEXT("with no caller active, the captured one judges it"), McpMetaSoundRender::Start(Jobs(), Never, CallerA, Error, Code));
+    TestEqual(TEXT("as PATH_NOT_PERMITTED"), Code, FString(TEXT("PATH_NOT_PERMITTED")));
+    {
+        const McpCapabilityPrincipal::FActiveRequestScope Active(&Fixture.B); // team B may reach the wave
+        Code.Reset();
+        TestFalse(TEXT("and with another request's caller active"), McpMetaSoundRender::Start(Jobs(), Never, CallerA, Error, Code));
+        TestEqual(TEXT("as PATH_NOT_PERMITTED too"), Code, FString(TEXT("PATH_NOT_PERMITTED")));
+    }
+    return true;
+}
+#endif
+
+#if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_MUSIC_GRAPH
+// A render reaches what its graph references, not only the waves it names: each MetaSound it plays as a node (the
+// editor's referenced asset classes, which also hold a preset's parent) and all that one references in turn, and any
+// other asset the source names. Team A is refused a render of a graph that plays team B's MetaSound as a node, one whose
+// node graph plays team B's wave, or one that names team B's sound class; the wave a node graph plays is held in
+// memory with the render's own.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMetaSoundRenderGraphReachesTest, "EngineWire.Audio.MetaSoundRender.GraphReaches", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpMetaSoundRenderGraphReachesTest::RunTest(const FString& Parameters)
+{
+    FMcpPathGateFixture Fixture;
+    FSetProperty* Nodes = FindFProperty<FSetProperty>(UMetaSoundSource::StaticClass(), TEXT("ReferencedAssetClassObjects"));
+    if (!TestNotNull(TEXT("a MetaSound keeps the graphs it plays as nodes"), Nodes))
+    {
+        return false;
+    }
+    const auto PlaysAsNode = [Nodes](UMetaSoundSource& Graph, UObject* Node)
+    {
+        FScriptSetHelper Set(Nodes, Nodes->ContainerPtrToValuePtr<void>(&Graph));
+        TObjectPtr<UObject> Element(Node);
+        Set.AddElement(&Element);
+    };
+    const auto Probe = [](McpMetaSoundRender::FJob& Job) { Job.Sound.Reset(McpMetaSoundRender::MakeProbe(TEXT("GraphReachesProbe"), nullptr)); };
+    McpMetaSoundRender::FJob Theirs, ViaNode, Classed;
+    Probe(Theirs);
+    Probe(ViaNode);
+    Probe(Classed);
+    McpMusicScore::FStem Stem;
+    Stem.Wave = Fixture.Make<USoundWave>(Fixture.TeamB, TEXT("SW_RenderNode"));
+    Stem.Path = Stem.Wave->GetPathName();
+    Stem.Frames = Stem.LoopFrames = 4800;
+    Stem.Channels = 1;
+    Stem.SampleRate = 48000.0;
+    McpMetaSoundRender::FJob Node;
+    FString Error;
+    if (!TestTrue(TEXT("a node graph that plays a wave is written: ") + Error, McpMusicGraph::StemProbe(Stem, 480, Node, Error)))
+    {
+        return false;
+    }
+    PlaysAsNode(*Theirs.Sound, Fixture.Make<UMetaSoundSource>(Fixture.TeamB, TEXT("MS_RenderTheirs")));
+    PlaysAsNode(*ViaNode.Sound, Node.Sound.Get());
+    Classed.Sound->SoundClassObject = Fixture.Make<USoundClass>(Fixture.TeamB, TEXT("SC_RenderTheirs"));
+    TestTrue(TEXT("the wave a node graph plays is held with the render's own"), McpMetaSoundRender::PlayedWaves(ViaNode).Contains(Stem.Wave));
+    {
+        const McpCapabilityPrincipal::FActiveRequestScope Caller(&Fixture.A);
+        TestFalse(TEXT("team A does not reach team B's MetaSound played as a node"), McpMetaSoundRender::Reachable(Theirs));
+        TestFalse(TEXT("nor team B's wave a node graph plays"), McpMetaSoundRender::Reachable(ViaNode));
+        TestFalse(TEXT("nor team B's sound class the source names"), McpMetaSoundRender::Reachable(Classed));
+        TestFalse(TEXT("and the handlers' guard refuses it"), McpAudioGuards::PermitsPlaying(ViaNode, Error));
+        TestFalse(TEXT("without naming it: ") + Error, Error.Contains(TEXT("SW_RenderNode")));
+    }
+    {
+        const McpCapabilityPrincipal::FActiveRequestScope Caller(&Fixture.B);
+        TestTrue(TEXT("team B reaches all three"), McpMetaSoundRender::Reachable(Theirs) && McpMetaSoundRender::Reachable(ViaNode) && McpMetaSoundRender::Reachable(Classed));
+    }
+    for (McpMetaSoundRender::FJob* Each : {&Theirs, &ViaNode, &Classed, &Node})
+    {
+        Each->Sound->MarkAsGarbage();
+    }
     return true;
 }
 #endif
