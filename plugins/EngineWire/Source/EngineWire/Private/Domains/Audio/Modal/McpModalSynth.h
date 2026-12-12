@@ -6,15 +6,19 @@
 #include "Domains/Audio/Modal/McpModalVoxels.h"
 
 // What a struck solid sounds like, from its vibration modes (van den Doel and Pai 1998; O'Brien, Shen and Gatchalian
-// 2002): a short Hertzian contact (a half sine of the contact time) drives every mode by the mode's displacement along
-// the strike at the struck node; each mode rings at its frequency, decaying at pi f eta for the material's loss factor,
+// 2002): the hammer is a force pulse, a half sine over the contact time as given (contactMs; a fixed pulse, not a Hertz
+// contact law, which would take its length from the impact speed and the stiffnesses), and it drives every mode by the
+// mode's displacement along the strike at the struck node times the pulse's spectrum at the mode's frequency
+// (ContactSpectrum); each mode rings at its frequency, decaying at pi f eta for the material's loss factor,
 // and radiates by the power of its surface normal velocity over the body's exposed voxel faces times the radiation
 // efficiency of a pulsating sphere of the body's own surface area, (ka)^2 / (1 + (ka)^2). Modes within 0.1% of one
 // another (a symmetric body's degenerate pairs) are one resonator, their powers summed.
 //
 // Each mode is played by the engine's own biquad band pass (the MetaSound "Biquad Filter" node runs Audio::FBiquadFilter),
 // so its bandwidth is found here on that very filter, by bisection against the decay measured from its impulse
-// response (its float coefficients make the plain formula miss slow decays), and its gain from the same response.
+// response (its float coefficients make the plain formula miss slow decays), and its gain from the same response and
+// the graph's pulse (an AD envelope, a triangle of the contact time: PulseSpectrum), so that it rings at the level the
+// half sine gives it.
 namespace McpModalSynth
 {
 struct FStrike
