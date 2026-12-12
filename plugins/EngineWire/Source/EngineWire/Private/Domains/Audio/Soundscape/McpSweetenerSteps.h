@@ -5,12 +5,14 @@
 #include "Dom/JsonObject.h"
 #include "Domains/Audio/McpMetaSoundRender.h"
 #include "Domains/Audio/Soundscape/McpSweeteners.h"
+#include "UObject/StrongObjectPtr.h"
 
 class AAmbientSound;
 class ULevel;
 class FMcpBridgeWebSocket;
 class UEngineWireSubsystem;
 class UMetaSoundSource;
+class USoundWave;
 class UWorld;
 
 // The steps of the sweetener actions: the spec read from a request, the emitters placed for it, the proof.
@@ -109,6 +111,25 @@ bool CheckExisting(UWorld& World, UMetaSoundSource& Existing, const FString& Pre
  *  level's emitters as they were. */
 UMetaSoundSource* WriteAndPlace(UWorld& World, const FPlan& Plan, const McpSweeteners::FSpec& Spec, FProof& Proof, const TSharedPtr<FJsonObject>& Resp, FString& OutError,
                                 FString& OutCode);
+
+/** A one-shot a compile writes into its asset, held from the call to its last step (the probe that names it is let go
+ *  once the renders end): the write names it only as the very wave proven. */
+struct FHeldWave
+{
+    TStrongObjectPtr<USoundWave> Wave;
+    FString Path;
+    FGuid Data; // its compressed data's id once the renders ended (Proven): a reimport, or an edit to how it plays, changes it
+};
+
+/** Spec's one-shots, held now. */
+TArray<FHeldWave> HoldWaves(const McpSweeteners::FSpec& Spec);
+
+/** Each one's data read as the renders end. */
+void Proven(TArray<FHeldWave>& Waves);
+
+/** Whether each is still the wave proven, asked before the write names them: false with OutError and OutCode for one
+ *  deleted since (ASSET_NOT_FOUND), or reloaded, replaced, reimported or changed in how it plays (RENDER_FAILED). */
+bool SameWaves(const TArray<FHeldWave>& Waves, FString& OutError, FString& OutCode);
 
 /** audit_sweeteners: Sound and the emitters Placed proven from the core ticker; the call answers once the proof is in, in
  *  its brackets, with Resp. */

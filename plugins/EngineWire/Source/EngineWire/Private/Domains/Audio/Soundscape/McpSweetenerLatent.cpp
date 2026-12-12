@@ -17,6 +17,7 @@
 #include "Domains/Audio/Music/McpMusicSteps.h"
 #include "Engine/Level.h"
 #include "Engine/World.h"
+#include "Sound/SoundWave.h"
 
 // compile, audit and play_sweeteners write, read and play the graph with the MetaSound document builder and its
 // Random Get: a build without them reads the three unavailable (their records' availability.compiled).
@@ -41,6 +42,7 @@ struct FRun
     double Hours = 1.0;
     int32 Emitters = 0;
     TStrongObjectPtr<UMetaSoundSource> Probe; // a compile's: what renders, let go once the renders end
+    TArray<FHeldWave> Waves;                  // a compile's: the one-shots of its spec, by index
     FPlan Plan;                               // a compile's: what its last step writes and places
     FString Short;                            // a render that held fewer frames than asked (EndProve)
 };
@@ -104,6 +106,11 @@ void Finish(UEngineWireSubsystem& Self, FRun& Run)
         Fail(Self, Run, TEXT("The current level changed (or unloaded) while the proof rendered: the emitters would go to another level."), TEXT("NO_WORLD"));
         return;
     }
+    if (!SameWaves(Run.Waves, Error, Code))
+    {
+        Fail(Self, Run, Error, Code);
+        return;
+    }
     const UMetaSoundSource* Sound = WriteAndPlace(*World, Run.Plan, Run.Spec, Run.Proving.Proof, Run.Resp, Error, Code);
     if (!Sound)
     {
@@ -114,7 +121,8 @@ void Finish(UEngineWireSubsystem& Self, FRun& Run)
     Reply(Self, Run);
 }
 
-// The proof's renders started from the core ticker; a compile's probe is let go once they end.
+// The proof's renders started from the core ticker; a compile's probe is let go once they end, and its one-shots read
+// as they were proven (their own holds keep them until its last step).
 void Prove(const TSharedRef<FRun>& Run, UMetaSoundSource& Sound, const TArray<int32>& Seeds, double AuditSeconds)
 {
     TArray<McpMetaSoundRender::FJob> Jobs;
@@ -126,6 +134,7 @@ void Prove(const TSharedRef<FRun>& Run, UMetaSoundSource& Sound, const TArray<in
             Run->Probe->MarkAsGarbage();
             Run->Probe.Reset();
         }
+        Proven(Run->Waves);
         if (!Failed.IsEmpty())
         {
             McpAudioHandlers::McpAudioLatentReply(Run->Self, Run->RequestId, Run->Action, [Run, Failed](UEngineWireSubsystem& Owner) { Fail(Owner, *Run, Failed, TEXT("RENDER_FAILED")); });
@@ -177,6 +186,43 @@ void Prove(const TSharedRef<FRun>& Run, UMetaSoundSource& Sound, const TArray<in
 }
 } // namespace
 
+TArray<FHeldWave> HoldWaves(const McpSweeteners::FSpec& Spec)
+{
+    TArray<FHeldWave> Out;
+    for (const McpMusicScore::FStem& Each : Spec.Sounds)
+    {
+        FHeldWave& Held = Out.AddDefaulted_GetRef();
+        Held.Wave.Reset(Each.Wave);
+        Held.Path = Each.Wave ? Each.Wave->GetPathName() : Each.Path;
+    }
+    return Out;
+}
+
+void Proven(TArray<FHeldWave>& Waves)
+{
+    for (FHeldWave& Each : Waves)
+    {
+        Each.Data = IsValid(Each.Wave.Get()) ? Each.Wave->CompressedDataGuid : FGuid();
+    }
+}
+
+bool SameWaves(const TArray<FHeldWave>& Waves, FString& OutError, FString& OutCode)
+{
+    for (const FHeldWave& Each : Waves)
+    {
+        const USoundWave* Now = FindObject<USoundWave>(nullptr, *Each.Path);
+        const bool bGone = !IsValid(Now), bOther = !bGone && Now != Each.Wave.Get();
+        if (bGone || bOther || Now->CompressedDataGuid != Each.Data)
+        {
+            OutError = FString::Printf(TEXT("%s was %s while the proof rendered: the proof no longer describes it. Compile again."), *Each.Path,
+                                       bGone ? TEXT("deleted") : bOther ? TEXT("reloaded or replaced") : TEXT("reimported or changed"));
+            OutCode = bGone ? TEXT("ASSET_NOT_FOUND") : TEXT("RENDER_FAILED");
+            return false;
+        }
+    }
+    return true;
+}
+
 void AuditLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& Action, UMetaSoundSource& Sound, McpSweeteners::FSpec&& Spec,
                 const McpSweeteners::FWritten& Written, const TArray<FEmitter>& Placed, double AuditSeconds, double Hours, const TSharedPtr<FJsonObject>& Resp)
 {
@@ -193,6 +239,7 @@ void CompileLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedP
     const TSharedRef<FRun> Run = MakeRun(Self, RequestId, Socket, Action, MoveTemp(Spec), Written, Hours, Resp);
     Run->bCompile = true;
     Run->Probe.Reset(&Probe);
+    Run->Waves = HoldWaves(Run->Spec);
     Run->Plan = MoveTemp(Plan);
     Run->Emitters = Run->Plan.At.Num();
     Prove(Run, Probe, Run->Plan.Seeds, AuditSeconds);

@@ -5,6 +5,7 @@
 #include "Dom/JsonObject.h"
 #include "Math/RandomStream.h"
 #include "Misc/AutomationTest.h"
+#include "Sound/SoundWave.h"
 
 #include <cmath>
 
@@ -231,6 +232,29 @@ bool FMcpSweetenerHearTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("silence passes"), Rule(TEXT("silence")) && Rule(TEXT("silence"))->bPass);
     TestTrue(TEXT("events inconclusive"), Rule(TEXT("events")) && !Rule(TEXT("events"))->bPass && Rule(TEXT("events"))->Detail.Contains(TEXT("inconclusive")));
     TestTrue(TEXT("identity inconclusive, not misheard"), Rule(TEXT("identity")) && Rule(TEXT("identity"))->Detail.Contains(TEXT("inconclusive")));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpSweetenerHeldWavesTest, "EngineWire.Audio.Sweeteners.HeldWaves", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpSweetenerHeldWavesTest::RunTest(const FString& Parameters)
+{
+    // A compile's one-shots are held from the call to its write, which names them only as the waves proven: one
+    // reimported, or deleted, once the renders ended refuses the write, and the hold never dangles.
+    USoundWave* Wave = NewObject<USoundWave>(GetTransientPackage(), MakeUniqueObjectName(GetTransientPackage(), USoundWave::StaticClass(), TEXT("SW_SweetenerHeld")), RF_Transient);
+    McpSweeteners::FSpec Spec;
+    Spec.Sounds.AddDefaulted_GetRef().Wave = Wave;
+    TArray<McpSweetenerSteps::FHeldWave> Held = McpSweetenerSteps::HoldWaves(Spec);
+    McpSweetenerSteps::Proven(Held);
+    FString Error, Code;
+    TestTrue(TEXT("the wave proven is written"), McpSweetenerSteps::SameWaves(Held, Error, Code));
+    Wave->CompressedDataGuid = FGuid::NewGuid(); // what a reimport does to it
+    TestFalse(TEXT("a wave reimported since refuses the write"), McpSweetenerSteps::SameWaves(Held, Error, Code));
+    TestEqual(TEXT("as a proof that no longer describes it"), Code, FString(TEXT("RENDER_FAILED")));
+    McpSweetenerSteps::Proven(Held);
+    Wave->MarkAsGarbage();
+    TestFalse(TEXT("a wave deleted since refuses the write"), McpSweetenerSteps::SameWaves(Held, Error, Code));
+    TestEqual(TEXT("as not found"), Code, FString(TEXT("ASSET_NOT_FOUND")));
+    TestTrue(TEXT("the hold still names the wave it held"), Held[0].Wave.Get() == Wave);
     return true;
 }
 #endif
