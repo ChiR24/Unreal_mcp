@@ -6,6 +6,8 @@
 
 #include "Foundation/Image/McpFlipColor.h"
 
+#include <limits>
+
 namespace McpFlipKernel
 {
 // One contrast sensitivity function: a1 sqrt(pi/b1) exp(-pi^2 d^2 / b1) + a2 sqrt(pi/b2) exp(-pi^2 d^2 / b2), d in
@@ -100,24 +102,41 @@ inline void CsfFilter(const TFor& For, const float* Src, float* Dst, float* Tmp,
 }
 
 // The edge (first derivative) and point (second derivative) filters of the feature pipeline: Deriv is the row factor
-// with its positive and negative weights normalised as the 2D kernel's are, Gauss the column factor.
+// with its positive and negative weights normalised as the 2D kernel's are, Gauss the column factor. Each sign's
+// weights are taken relative to the largest of them (its logarithm subtracted before exp): a kernel narrower than a
+// pixel (a small image seen large, under one pixel per degree) then keeps its limit, the central difference and the
+// discrete Laplacian, where exp(-i^2 / 2 sd^2) would underflow and the normalisation divide 0 by 0.
 inline void FeatureKernels(double Ppd, int R, bool bPoint, double* Deriv, double* Gauss)
 {
     const double Sd = 0.5 * FeatureWidthDegrees * Ppd;
-    double GaussSum = 0.0, Positive = 0.0, Negative = 0.0;
+    double GaussSum = 0.0;
+    double Log[2 * MaxRadius + 1];
+    int Sign[2 * MaxRadius + 1]; // 0 positive, 1 negative, -1 zero
+    double Largest[2] = {-std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()};
     for (int I = -R; I <= R; ++I)
     {
-        const double G = std::exp(-(double(I) * I) / (2.0 * Sd * Sd));
-        Gauss[I + R] = G;
-        GaussSum += G;
-        const double D = bPoint ? (double(I) * I / (Sd * Sd) - 1.0) * G : -double(I) * G;
-        Deriv[I + R] = D;
-        (D > 0.0 ? Positive : Negative) += D;
+        const double Exponent = -(double(I) * I) / (2.0 * Sd * Sd);
+        Gauss[I + R] = std::exp(Exponent);
+        GaussSum += Gauss[I + R];
+        const double Factor = bPoint ? double(I) * I / (Sd * Sd) - 1.0 : -double(I);
+        const int S = Factor > 0.0 ? 0 : Factor < 0.0 ? 1 : -1;
+        Sign[I + R] = S;
+        Log[I + R] = S < 0 ? 0.0 : std::log(std::abs(Factor)) + Exponent;
+        if (S >= 0)
+        {
+            Largest[S] = std::max(Largest[S], Log[I + R]);
+        }
+    }
+    double Sum[2] = {0.0, 0.0};
+    for (int I = 0; I <= 2 * R; ++I)
+    {
+        Deriv[I] = Sign[I] < 0 ? 0.0 : std::exp(Log[I] - Largest[Sign[I]]);
+        Sum[Sign[I] < 0 ? 0 : Sign[I]] += Deriv[I];
     }
     for (int I = 0; I <= 2 * R; ++I)
     {
-        // 2D weights D(x) G(y): their positive sum is Positive * GaussSum, their negative sum Negative * GaussSum.
-        Deriv[I] = Deriv[I] > 0.0 ? Deriv[I] / (Positive * GaussSum) : Deriv[I] / (-Negative * GaussSum);
+        // 2D weights D(x) G(y): each sign's weights sum to 1 / GaussSum in the row, so to 1 in the 2D kernel.
+        Deriv[I] = Sign[I] < 0 ? 0.0 : (Sign[I] == 0 ? 1.0 : -1.0) * Deriv[I] / (Sum[Sign[I]] * GaussSum);
     }
 }
 
