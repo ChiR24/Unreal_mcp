@@ -7,6 +7,7 @@
 #include "Domains/AnimationAuthoring/McpAnimSupport.h"
 
 #include "Animation/AimOffsetBlendSpace1D.h"
+#include "Core/Compatibility/McpBlendSpaceCompat.h"
 #include "Domains/AnimationAuthoring/Analysis/McpAnimBlendLayout.h"
 #include "Domains/AnimationAuthoring/Analysis/McpAnimLocomotion.h"
 #include "Foundation/McpScopedEditorTransaction.h"
@@ -162,13 +163,13 @@ TSharedPtr<FJsonObject> HandleAutoBlendSpace(const TSharedPtr<FJsonObject>& Para
         }
         for (int32 Index = bKeep ? -1 : BlendSpace->GetNumberOfBlendSamples() - 1; Index >= 0; --Index)
         {
-            BlendSpace->DeleteSample(Index); // from the last, so the indices left do not shift
+            McpRemoveBlendSample(BlendSpace, Index); // from the last, so the indices left do not shift
         }
         for (int32 Clip = 0; Clip < Clips.Num(); ++Clip)
         {
             for (const FVector& Position : Places[Clip].Positions)
             {
-                if (BlendSpace->AddSample(Clips[Clip], Position) == INDEX_NONE)
+                if (McpAddBlendSample(BlendSpace, Clips[Clip], Position) == INDEX_NONE)
                 {
                     --Placed;
                     ++Refused;

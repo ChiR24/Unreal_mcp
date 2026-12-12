@@ -183,13 +183,21 @@ TSharedPtr<FJsonObject> AuditCycle(ULevelSequence& Sequence, UWorld* World, cons
     }
     // The weather as marked: each segment judged at its middle, away from the blends.
     TArray<FMovieSceneMarkedFrame> Marks = Scene->GetMarkedFrames().FilterByPredicate([](const FMovieSceneMarkedFrame& Mark) { return Mark.Label.StartsWith(TEXT("weather:")); });
-    Marks.Sort([](const FMovieSceneMarkedFrame& A, const FMovieSceneMarkedFrame& B) { return A.FrameNumber < B.FrameNumber; });
+    // Where a mark starts: a mark spans a range where the engine has one (GetStartFrame), one FrameNumber before it.
+    const auto At = [](const FMovieSceneMarkedFrame& Mark) {
+#if MCP_HAS_MARKED_FRAME_RANGE
+        return Mark.GetStartFrame();
+#else
+        return Mark.FrameNumber;
+#endif
+    };
+    Marks.Sort([&At](const FMovieSceneMarkedFrame& A, const FMovieSceneMarkedFrame& B) { return At(A) < At(B); });
     TArray<TSharedPtr<FJsonValue>> States;
     for (int32 Index = 0; Index < Marks.Num(); ++Index)
     {
         const FString Name = Marks[Index].Label.Mid(8);
         States.Add(MakeShared<FJsonValueString>(Name));
-        const double From = Marks[Index].FrameNumber.Value, To = Index + 1 < Marks.Num() ? Marks[Index + 1].FrameNumber.Value : Start + Span;
+        const double From = At(Marks[Index]).Value, To = Index + 1 < Marks.Num() ? At(Marks[Index + 1]).Value : Start + Span;
         const FFrameTime Middle = FFrameTime::FromDecimal(0.5 * (From + To));
         const FLook Look = LookOf(StateNamed(Name));
         for (int32 Kind = 0; Kind < 2; ++Kind)
