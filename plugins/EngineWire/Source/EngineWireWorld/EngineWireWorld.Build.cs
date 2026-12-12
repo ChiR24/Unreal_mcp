@@ -4,7 +4,7 @@ using System.IO;
 using UnrealBuildTool;
 
 /**
- * The World domain pack (v2 L3): build_environment's compilers and audits (vegetation, buildings and city blocks, floor
+ * The World domain pack: build_environment's compilers and audits (vegetation, buildings and city blocks, floor
  * plans, roads and road networks, weathering and decals, interiors, archviz views, weather cycles, terrain), water and
  * underwater swimming, streaming prediction, lane graphs and Mass traffic, OpenUSD and external mesh hardening.
  *
@@ -25,10 +25,11 @@ public class EngineWireWorld : ModuleRules
         // The weather cycle writes its Level Sequence through core's sequence helpers, whose header names the Level Sequence
         // editor's types; the pack calls only core's functions, so it takes that module's headers and links none of it.
         PrivateIncludePathModuleNames.Add("LevelSequenceEditor");
-        // The floor plan's one watertight shell reads and writes meshes through core's spatial helpers, declared where
-        // Geometry Script's headers are on the path: the pack takes those headers where the engine has the plugin
-        // (Runtime in 5.1 and later, Experimental before) and links none of it, since core does every Geometry Script
-        // call.
+        // The floor plan's and building's one watertight shell reads and writes meshes through core's spatial helpers
+        // (McpSpatialMeshes.h), declared only where Geometry Script's headers are on the path, as they are for core. The
+        // pack calls only core's exported functions, never Geometry Script's, so it takes the headers and links none of
+        // it: the pack still loads where Geometry Script is off (an engine plugin, Runtime in 5.1 and later,
+        // Experimental before); those calls go through core, which links it delay-loaded.
         string EngineDir = Path.GetFullPath(Target.RelativeEnginePath);
         // The engine's Experimental plugin folder is spelled in two parts on purpose, as in EngineWire.Build.cs, since
         // the distribution packaging pass.

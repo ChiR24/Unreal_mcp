@@ -130,6 +130,7 @@ FMcpCompletionResult McpComplete(
 	for (const TPair<int32, FString>& Entry : Scored)
 	{
 		const int32 Size = FTCHARToUTF8(*Entry.Value).Length();
+		// mcp-cap: reported (total and hasMore, as the MCP completion result carries them)
 		if (Result.Values.Num() >= MaxItems || (Result.Values.Num() > 0 && Bytes + Size > MaxBytes)) break;
 		Result.Values.Add(Entry.Value);
 		Bytes += Size;

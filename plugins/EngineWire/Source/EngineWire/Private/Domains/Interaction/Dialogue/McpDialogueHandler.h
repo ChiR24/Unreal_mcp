@@ -7,7 +7,7 @@
 class UEngineWireSubsystem;
 class FMcpBridgeWebSocket;
 
-// manage_interaction verify_dialogue (T054): a branching conversation, inline (nodes[]) or a Data Table's rows (one
+// manage_interaction verify_dialogue: a branching conversation, inline (nodes[]) or a Data Table's rows (one
 // node a row, its choices an array of structs), played every way by McpDialogueGraph: nodes no play reaches, dead ends,
 // loops the player cannot leave, endings never reached, and lines longer than maxLineChars.
 namespace McpDialogue

@@ -107,6 +107,7 @@ bool SendPicture(const FReadReply& Reply, const TSharedPtr<FJsonObject>& Payload
     }
     FImageUtils::PNGCompressImageArray(Size.X, Size.Y, TArrayView64<const FColor>(Pixels.GetData(), Pixels.Num()), Png);
   }
+  // mcp-cap: input (a picture past the limit is refused with IMAGE_TOO_LARGE; nothing is cut from it)
   if (Png.Num() == 0 || Png.Num() > MaxInlinePngBytes) {
     return Reply.Fail(FString::Printf(TEXT("%s at %dx%d is %lld bytes of PNG, past the 3 MB an image is handed back at: "
                                            "pass a smaller resolution."), *Path, Size.X, Size.Y, int64(Png.Num())),

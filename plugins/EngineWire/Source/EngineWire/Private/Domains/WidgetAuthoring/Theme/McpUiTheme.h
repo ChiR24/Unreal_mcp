@@ -119,6 +119,6 @@ void Apply(UWidgetBlueprint &Widget, const FTheme &Theme, const TSharedPtr<FJson
 TSharedPtr<FJsonObject> ThemeJson(const FSpec &Spec, const FTheme &Theme);
 // The Play test (keepPlayTest) of themed Widget Blueprints: each put on the player's screen (OutSpawns) and its texts,
 // buttons and borders judged in the colours and sizes the theme gave them, as the running game draws them.
-TArray<FString> PlayFacts(const TArray<UWidgetBlueprint *> &Widgets, TArray<McpPlayTests::FSpawn> &OutSpawns);
+TArray<FString> PlayFacts(const TArray<UWidgetBlueprint *> &Widgets, TArray<McpPlayTests::FSpawn> &OutSpawns, int32 &OutOmitted);
 TSharedPtr<FJsonObject> Audit(const UBlueprint &Asset, const TArray<UWidgetBlueprint *> &Widgets, const TSharedPtr<FJsonObject> &Payload, FString &OutWhy, FString &OutCode);
 } // namespace McpUiTheme

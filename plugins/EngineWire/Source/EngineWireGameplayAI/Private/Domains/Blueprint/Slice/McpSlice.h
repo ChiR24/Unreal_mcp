@@ -19,6 +19,10 @@ class FJsonObject;
 class UBlueprint;
 class UWorld;
 
+namespace McpLevelLocks {
+struct FVerified;
+}
+
 namespace McpSlice {
 enum class EKindOf : uint8 { Key, Lock, Goal, Treasure };
 
@@ -74,10 +78,12 @@ FString Slot(EKindOf Kind, int32 Index);
 
 // ---- Editor ----
 TSharedPtr<FJsonObject> Recipe(const FSpec &Spec);
-// The proof: level (Verify, with Payload's startActor, pawnClass and budgets), wiring, conformance, restored.
-// Director may be null (then the first of the class); null with OutWhy, OutCode when the class is no slice.
-TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, AActor *Director, const TSharedPtr<FJsonObject> &Payload,
-                              FString &OutWhy, FString &OutCode);
+// The proof: level (verify_lock_and_key off the game thread, with Payload's startActor, pawnClass and budgets),
+// wiring, conformance, restored. Director may be null (then the first of the class). Done gets it on the game thread
+// once the level is checked, or null with why and code: NOT_A_SLICE when the class is no slice, CONFLICT when an actor
+// of the slice or the director went while the level was checked.
+using FAudited = TFunction<void(const TSharedPtr<FJsonObject> &Proof, const FString &Why, const FString &Code)>;
+void AuditLater(UWorld &World, UBlueprint &Blueprint, AActor *Director, const TSharedPtr<FJsonObject> &Payload, FAudited Done);
 // ---- The level (McpSliceLevel.cpp) ----
 // One move of the level's witness play: what it does (take, open, through, jump, drop), the actor it names, and where
 // the pawn stands (its centre) once the move is played.
@@ -85,11 +91,13 @@ struct FMove {
   FString Do, Actor;
   FVector At = FVector::ZeroVector;
 };
-// verify_lock_and_key on the slice's actors (treasures as goals too; Payload's startActor, pawnClass, maxStates,
-// budgetMs and maxCells passed on): OutVerdict pass (playable), fail, or inconclusive (with the reason in the row);
-// OutPlay the witness. The row is the level check's summary for the proof.
-TSharedPtr<FJsonObject> LevelProof(UWorld &World, const FSpec &Spec, const TSharedPtr<FJsonObject> &Payload, TArray<FMove> &OutPlay,
-                                   FString &OutVerdict);
+// verify_lock_and_key's ask on the slice's actors (treasures as goals too; Payload's startActor, pawnClass, maxStates,
+// budgetMs and maxCells passed on).
+TSharedPtr<FJsonObject> LevelAsk(const FSpec &Spec, const TSharedPtr<FJsonObject> &Payload);
+// Its answer (McpLevelLocks::VerifyLater) as the level check's summary for the proof: OutVerdict pass (playable), fail,
+// or inconclusive (with the reason in the row); OutPlay the witness.
+TSharedPtr<FJsonObject> LevelRow(UWorld &World, const TSharedPtr<FJsonObject> &Payload, const McpLevelLocks::FVerified &Checked,
+                                 TArray<FMove> &OutPlay, FString &OutVerdict);
 // Where the pawn stands touching an actor: its bounds' centre.
 FVector CentreOf(const AActor *Actor);
 

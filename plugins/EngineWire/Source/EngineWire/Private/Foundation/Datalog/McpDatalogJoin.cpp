@@ -6,8 +6,6 @@
 #include "Foundation/Datalog/McpDatalog.h"
 #include "Foundation/Datalog/McpDatalogBuiltin.h"
 
-#include "Internationalization/Regex.h"
-
 namespace McpDatalog
 {
 FEngine::FSource FEngine::SourceOf(int32 Rel, EView View)
@@ -40,12 +38,17 @@ bool FEngine::Exists(const FLiteral& Literal, const FBinding& Binding, EView Vie
 	const FMask Full = FMask((1 << Key.N) - 1);
 	const FSource Source = SourceOf(Literal.Rel, View);
 	const auto Stop = [](const FTuple&) { return false; };
-	return !Source.Base->ForEach(Mask, Key, Full, Source.Exclude, Stop) || (Source.Include && !Source.Include->ForEach(Mask, Key, Full, nullptr, Stop));
+	return !Walk(*Source.Base, Source.Exclude, Mask, Key, Full, Stop) || (Source.Include && !Walk(*Source.Include, nullptr, Mask, Key, Full, Stop));
 }
 
 void FEngine::Join(const FRule& Rule, int32 At, FRelation* Delta, EView View, const FTuple* Head, TFunctionRef<bool(const FTuple&)> Emit,
 	TArrayView<const FBound> Fixed)
 {
+	// A join begun spends its setting up, its bindings among it (one for each variable of the rule).
+	if (!Spend(JoinSteps + Rule.Vars / 16))
+	{
+		return;
+	}
 	FBinding Binding;
 	Binding.Init(INDEX_NONE, Rule.Vars);
 	TBitArray<> Bound(false, Rule.Vars);
@@ -75,10 +78,16 @@ void FEngine::Join(const FRule& Rule, int32 At, FRelation* Delta, EView View, co
 		}
 	}
 	bool bUnsafe = false;
-	// The common join (nothing pre-bound) runs a plan made at load; others are planned once and kept (copied here:
-	// a join inside this one may add plans).
-	const TArray<int32> Order = Fixed.Num() == 0 && !Head && Rule.DeltaPlans.IsValidIndex(At + 1) ? Rule.DeltaPlans[At + 1]
-		: PlanFor(Rule, At, Bound, bUnsafe);
+	// The common join (nothing pre-bound) runs a plan made at load, read where it is: the rules hold still while they are
+	// evaluated, so a round of a recursive rule copies nothing. Others are planned once and kept, and copied here (a join
+	// inside this one may add plans, moving the kept ones).
+	const bool bCommon = Fixed.Num() == 0 && !Head && Rule.DeltaPlans.IsValidIndex(At + 1);
+	TArray<int32> Planned;
+	if (!bCommon)
+	{
+		Planned = PlanFor(Rule, At, Bound, bUnsafe);
+	}
+	const TArray<int32>& Order = bCommon ? Rule.DeltaPlans[At + 1] : Planned;
 	if (bUnsafe || Order.Num() != Rule.Body.Num())
 	{
 		return; // Prepare refuses such rules at load
@@ -91,13 +100,17 @@ void FEngine::Join(const FRule& Rule, int32 At, FRelation* Delta, EView View, co
 			return true;
 		}
 		// A pre-bound head computed from expressions must come out as that head.
-		return (Head && !(Out == *Head)) || Emit(Out);
+		return (Head && !(Out == *Head)) || (Derive() && Emit(Out));
 	});
 }
 
 bool FEngine::Step(const FRule& Rule, const TArray<FLiteral>& Body, const TArray<int32>& Order, int32 Index, int32 At, FRelation* Delta,
 	EView View, FBinding& Binding, TFunctionRef<bool()> Done)
 {
+	if (!Spend(1))
+	{
+		return false; // the budget is spent: every join stops (McpDatalogBudget.cpp)
+	}
 	if (Index == Order.Num())
 	{
 		return Done();
@@ -119,6 +132,10 @@ bool FEngine::Step(const FRule& Rule, const TArray<FLiteral>& Body, const TArray
 			{
 				return true;
 			}
+			if (!Spend(InsertSteps + Value.Text.Len() / TextChars))
+			{
+				return false; // the value is interned: its text hashed into the value table
+			}
 			Binding[Free] = Intern(Value);
 			const bool bGoOn = Step(Rule, Body, Order, Index + 1, At, Delta, View, Binding, Done);
 			Binding[Free] = INDEX_NONE;
@@ -132,30 +149,11 @@ bool FEngine::Step(const FRule& Rule, const TArray<FLiteral>& Body, const TArray
 			return true;
 		}
 		bool bHolds = false;
+		if (!Test(Op, *A, *B, bHolds))
+		{
+			return false;
+		}
 		const bool bNot = Op == EOp::NotContains || Op == EOp::NotMatch;
-		if (Op == EOp::Contains || Op == EOp::NotContains)
-		{
-			bHolds = A->Type == EType::Symbol && B->Type == EType::Symbol && B->Text.Contains(A->Text, ESearchCase::CaseSensitive);
-		}
-		else if (Op == EOp::Match || Op == EOp::NotMatch)
-		{
-			if (A->Type == EType::Symbol && B->Type == EType::Symbol)
-			{
-				// Soufflé's match is a whole-string regular expression match.
-				FRegexMatcher Matcher(FRegexPattern(TEXT("^(?:") + A->Text + TEXT(")$")), B->Text);
-				bHolds = Matcher.FindNext();
-			}
-		}
-		else
-		{
-			const int32 C = Builtin::Compare(*A, *B);
-			bHolds = Op == EOp::Eq ? C == 0 : Op == EOp::Ne ? C != 0 : Op == EOp::Lt ? C < 0 : Op == EOp::Le ? C <= 0 : Op == EOp::Gt ? C > 0 : C >= 0;
-			// Numbers and symbols never compare as ordered.
-			if (A->IsNumeric() != B->IsNumeric() && Op != EOp::Ne)
-			{
-				bHolds = false;
-			}
-		}
 		return bHolds == bNot || Step(Rule, Body, Order, Index + 1, At, Delta, View, Binding, Done);
 	}
 	if (Literal.Kind == FLiteral::EKind::Aggregate)
@@ -192,6 +190,7 @@ bool FEngine::Step(const FRule& Rule, const TArray<FLiteral>& Body, const TArray
 		}
 	}
 	// Binds the literal's free variables to Tuple (a variable twice in it must match itself), runs the rest, unbinds.
+	// The walk that hands it each tuple spends the step for it (Walk, Scan).
 	bool bMatched = false;
 	const auto Try = [&](const FTuple& Tuple) -> bool
 	{
@@ -241,15 +240,15 @@ bool FEngine::Step(const FRule& Rule, const TArray<FLiteral>& Body, const TArray
 	};
 	if (bFromDelta)
 	{
-		return Delta->ForEach(Mask, Key, Full, nullptr, Try);
+		return Walk(*Delta, nullptr, Mask, Key, Full, Try);
 	}
 	const FSource Source = SourceOf(Literal.Rel, View);
 	if (Literal.bNegated)
 	{
-		Source.Base->ForEach(Mask, Key, Full, Source.Exclude, Try);
+		Walk(*Source.Base, Source.Exclude, Mask, Key, Full, Try);
 		if (!bMatched && Source.Include)
 		{
-			Source.Include->ForEach(Mask, Key, Full, nullptr, Try);
+			Walk(*Source.Include, nullptr, Mask, Key, Full, Try);
 		}
 		return bMatched ? true : Step(Rule, Body, Order, Index + 1, At, Delta, View, Binding, Done);
 	}

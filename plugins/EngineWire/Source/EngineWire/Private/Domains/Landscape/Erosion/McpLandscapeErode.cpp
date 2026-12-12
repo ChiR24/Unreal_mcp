@@ -193,7 +193,8 @@ bool HandleErodeLandscape(UEngineWireSubsystem& Bridge, const FString& RequestId
         Changed += Delta != 0.0 ? 1 : 0;
     }
     const int32 Undrained = McpTerrainErosion::Undrained(Grid);
-    const TArray<McpTerrainErosion::FRiver> Rivers = McpTerrainErosion::Rivers(Grid, McpTerrainErosion::Flow(Grid), RiverAreaM2 * 10000.0, 20);
+    int32 RiverCount = 0;
+    const TArray<McpTerrainErosion::FRiver> Rivers = McpTerrainErosion::Rivers(Grid, McpTerrainErosion::Flow(Grid), RiverAreaM2 * 10000.0, 20, 0.0, &RiverCount);
 
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     if (!bDryRun && Changed > 0)
@@ -228,6 +229,8 @@ bool HandleErodeLandscape(UEngineWireSubsystem& Bridge, const FString& RequestId
     }
     Result->SetNumberField(TEXT("editLayers"), Layers);
     Result->SetArrayField(TEXT("rivers"), ErodeRivers(Rivers, Landscape, MinX, MinY));
+    Result->SetNumberField(TEXT("riverCount"), RiverCount);
+    Result->SetBoolField(TEXT("riversTruncated"), Rivers.Num() < RiverCount);
     Result->SetNumberField(TEXT("seconds"), McpRoundTo(FPlatformTime::Seconds() - Start, 100.0));
     McpHandlerUtils::AddVerification(Result, Landscape);
     const FString Drainage = Undrained == 0 ? FString(TEXT("every cell drains"))

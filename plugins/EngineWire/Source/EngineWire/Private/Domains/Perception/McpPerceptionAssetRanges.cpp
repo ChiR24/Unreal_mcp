@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// audit_materials' asset_ranges check (T014): each lit, opaque surface material under path judged by FPbrJudge from
+// audit_materials' asset_ranges check: each lit, opaque surface material under path judged by FPbrJudge from
 // the asset itself, without drawing it. Base colour, metallic and roughness are read where the material graph gives
 // them plainly: a constant, a parameter (with the instance's override), or a texture sample (its source pixels on a
 // 32 x 32 grid, in the channel the graph takes). An input built by other nodes is not static, and is not judged.

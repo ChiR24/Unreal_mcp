@@ -198,6 +198,7 @@ TSharedPtr<FJsonObject> TexelDensity(const TSet<const AActor*>& Actors, const FT
     Out->SetNumberField(TEXT("judged"), Judged.Num());
     Out->SetNumberField(TEXT("outliers"), Outliers);
     Out->SetArrayField(TEXT("rows"), Rows);
+    Out->SetBoolField(TEXT("truncated"), Rows.Num() < Slots.Num());
     return Out;
 }
 
@@ -222,14 +223,19 @@ TSharedPtr<FJsonObject> InstancingGroups(UWorld* World)
     }
     Groups.ValueStableSort([](const TArray<const AStaticMeshActor*>& L, const TArray<const AStaticMeshActor*>& R) { return L.Num() > R.Num(); });
     TArray<TSharedPtr<FJsonValue>> Rows;
-    int32 Copies = 0;
+    int32 Copies = 0, GroupCount = 0;
     for (const TPair<FString, TArray<const AStaticMeshActor*>>& Group : Groups)
     {
-        if (Group.Value.Num() < InstancingMinCopies || Rows.Num() >= InstancingMaxGroups)
+        if (Group.Value.Num() < InstancingMinCopies)
         {
             continue;
         }
+        ++GroupCount;
         Copies += Group.Value.Num();
+        if (Rows.Num() >= InstancingMaxGroups)
+        {
+            continue;
+        }
         const UStaticMeshComponent* First = Group.Value[0]->GetStaticMeshComponent();
         TArray<TSharedPtr<FJsonValue>> Names;
         for (int32 At = 0; At < Group.Value.Num() && At < InstancingNamesShown; ++At)
@@ -245,6 +251,8 @@ TSharedPtr<FJsonObject> InstancingGroups(UWorld* World)
     }
     TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
     Out->SetArrayField(TEXT("groups"), Rows);
+    Out->SetNumberField(TEXT("groupCount"), GroupCount);
+    Out->SetBoolField(TEXT("truncated"), Rows.Num() < GroupCount);
     Out->SetNumberField(TEXT("actors"), Copies);
     if (World->IsPartitionedWorld())
     {

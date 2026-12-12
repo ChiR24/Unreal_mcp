@@ -1,5 +1,5 @@
 // Copyright (c) 2025 EngineWire Contributors
-// The views' second stage (plan E1, continuous): the solver's poses sit on a grid of spots and 16 headings; annealing
+// The views' second stage (continuous): the solver's poses sit on a grid of spots and 16 headings; annealing
 // moves them off it against the coverage the traces measure (McpArchViz.h Anneal).
 #include "Domains/Environment/ArchViz/McpArchViz.h"
 

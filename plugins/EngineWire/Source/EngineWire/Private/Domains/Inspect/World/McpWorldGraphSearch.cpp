@@ -57,7 +57,9 @@ TArray<int32> FGraph::Within(const FBox& Box, TFunctionRef<bool(const FObject&)>
     return Out;
 }
 
-TArray<TPair<int32, double>> FGraph::Near(const FVector& Point, double Radius, int32 Limit, TFunctionRef<bool(const FObject&)> Keep) const
+// OutFound: with a radius, every object within it, of which the Limit nearest are returned.
+TArray<TPair<int32, double>> FGraph::Near(const FVector& Point, double Radius, int32 Limit, TFunctionRef<bool(const FObject&)> Keep,
+                                         int32* OutFound) const
 {
     // A fixed radius is one box query; without one, the search box doubles until Limit objects lie within its reach
     // (then nothing outside it can be nearer) or it covers every filed object.
@@ -74,6 +76,7 @@ TArray<TPair<int32, double>> FGraph::Near(const FVector& Point, double Radius, i
                 Found.Emplace(Index, Distance);
             }
         }
+        // mcp-cap: bound (the search widens until Limit objects lie within reach: the Limit nearest are asked for)
         if (Radius >= 0.0 || Found.Num() >= Limit || Reach > 4.0e7)
         {
             break;
@@ -85,8 +88,13 @@ TArray<TPair<int32, double>> FGraph::Near(const FVector& Point, double Radius, i
     {
         return A.Value != B.Value ? A.Value < B.Value : Objects[A.Key].Box.GetExtent().SizeSquared() < Objects[B.Key].Box.GetExtent().SizeSquared();
     });
+    if (OutFound)
+    {
+        *OutFound = Found.Num();
+    }
     if (Found.Num() > Limit)
     {
+        // mcp-cap: reported (OutFound: query near with a radius answers matched and truncated)
         Found.SetNum(Limit);
     }
     return Found;

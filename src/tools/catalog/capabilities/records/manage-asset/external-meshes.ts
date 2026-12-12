@@ -37,6 +37,7 @@ export const EXTERNAL_MESH_RECORDS: readonly RecordSpec[] = [
       recomputeNormals: bool('Rebuild every normal (default false: authored normals are kept, turned faces carry theirs).'),
       hardEdgeDegrees: num('With recomputeNormals: faces meeting at a sharper angle keep a hard edge (default 60).'),
       closeManifold: { type: 'string', enum: ['off', 'exact', 'auto', 'remesh'], description: 'Also close the mesh to a manifold (default off): exact (holes filled, edges split, shells unioned; the surface does not move), auto (exact, else remesh the shell) or remesh (every shell).' },
+      budgetSeconds: { type: 'number', minimum: 1, maximum: 120, description: 'With closeManifold: time the closing may take, seconds (default 20); past it the remesh refines no further and closing says outOfTime.' },
       dryRun: bool('Report what would be done, change nothing (default false).'),
       save: bool('Save the mesh after the repair (default true).'),
     }, ['meshPath']),

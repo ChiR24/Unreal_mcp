@@ -8,7 +8,7 @@ class FMcpBridgeWebSocket;
 class UEngineWireSubsystem;
 namespace McpDatalog { struct FFactSet; }
 
-// manage_level_structure audit_world_partition (T005): a World Partition level's streaming grids and actors as plain
+// manage_level_structure audit_world_partition: a World Partition level's streaming grids and actors as plain
 // data, and the arithmetic of streaming them. Actors are placed as the spatial hash places them: on the first grid
 // level whose cells (the cell size doubled per level) are at least as wide as the actor, by the centre of its bounds.
 // A viewer loads every cell that its loading range touches, at every level. From that: the cells loaded at worst, the

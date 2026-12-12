@@ -11,11 +11,11 @@ void FEngine::NoteAdd(int32 Rel, const FTuple& Tuple)
 {
 	if (Minus[Rel].Contains(Tuple))
 	{
-		Minus[Rel].Remove(Tuple);
+		Erase(Minus[Rel], Tuple);
 	}
 	else
 	{
-		Plus[Rel].Add(Tuple);
+		Insert(Plus[Rel], Tuple);
 	}
 }
 
@@ -23,11 +23,11 @@ void FEngine::NoteRemove(int32 Rel, const FTuple& Tuple)
 {
 	if (Plus[Rel].Contains(Tuple))
 	{
-		Plus[Rel].Remove(Tuple);
+		Erase(Plus[Rel], Tuple);
 	}
 	else
 	{
-		Minus[Rel].Add(Tuple);
+		Insert(Minus[Rel], Tuple);
 	}
 }
 
@@ -58,6 +58,7 @@ void FEngine::Reset(const TArray<FAtomText>& Facts)
 			Now[Rel].Add(Tuple);
 		}
 	}
+	BeginBudget();
 	for (int32 Stratum = 0; Stratum < Strata.Num(); ++Stratum)
 	{
 		Evaluate(Stratum);
@@ -66,6 +67,7 @@ void FEngine::Reset(const TArray<FAtomText>& Facts)
 
 FChanges FEngine::Apply(const TArray<FAtomText>& Add, const TArray<FAtomText>& Remove)
 {
+	BeginBudget(); // before the input's changes are noted: they spend this Apply's budget, not the last evaluation's
 	for (int32 Rel = 0; Rel < Rels.Num(); ++Rel)
 	{
 		Plus[Rel].Reset();
@@ -162,15 +164,22 @@ bool FEngine::Reset(const FFactSet& Facts, FString& OutError)
 			Now[Each.Key].Add(Tuple);
 		}
 	}
+	BeginBudget();
 	for (int32 Stratum = 0; Stratum < Strata.Num(); ++Stratum)
 	{
 		Evaluate(Stratum);
+	}
+	if (!StopWhy.IsEmpty())
+	{
+		OutError = StopWhy;
+		return false;
 	}
 	return true;
 }
 
 FChanges FEngine::Apply(const TArray<FFact>& Add, const TArray<FFact>& Remove)
 {
+	BeginBudget();
 	for (int32 Rel = 0; Rel < Rels.Num(); ++Rel)
 	{
 		Plus[Rel].Reset();

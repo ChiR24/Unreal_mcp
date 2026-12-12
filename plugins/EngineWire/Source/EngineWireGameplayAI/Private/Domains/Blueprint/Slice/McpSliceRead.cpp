@@ -3,6 +3,7 @@
 // and the director's options; and what a location touches, as the director's SliceNear decides it.
 #include "Domains/AI/LockKey/McpLevelLocks.h"
 #include "Domains/Blueprint/Slice/McpSlice.h"
+#include "Domains/Blueprint/Slice/McpSlicePlace.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 
@@ -12,15 +13,9 @@
 
 namespace McpSlice {
 namespace {
-// The level's own (mutable) actor behind a spec entry: the director hides and moves what it takes.
-AActor *Own(UWorld &World, const AActor *Actor) {
-  for (TActorIterator<AActor> It(&World); It; ++It) {
-    if (*It == Actor) {
-      return *It;
-    }
-  }
-  return nullptr;
-}
+// The level's own (mutable) actor behind a spec entry: the director hides and moves what it takes. McpLevelLocks reads
+// the level through const pointers to actors of this world, so the const is only that reader's: cast away here.
+AActor *Own(UWorld &World, const AActor *Actor) { return IsValid(Actor) && Actor->GetWorld() == &World ? const_cast<AActor *>(Actor) : nullptr; }
 
 int32 TypeOf(FSpec &Spec, const FString &Key) {
   const int32 Found = Spec.Types.IndexOfByPredicate([&Key](const FString &Type) { return Type.Equals(Key, ESearchCase::IgnoreCase); });
@@ -106,5 +101,21 @@ FTouch TouchAt(const FSpec &Spec, const FVector &At) {
 FString Slot(EKindOf Kind, int32 Index) {
   const TCHAR *Name = Kind == EKindOf::Key ? TEXT("Key") : Kind == EKindOf::Lock ? TEXT("Lock") : Kind == EKindOf::Goal ? TEXT("Goal") : TEXT("Treasure");
   return FString::Printf(TEXT("%s%d"), Name, Index);
+}
+bool ReadSolver(const TSharedPtr<FJsonObject> &Place, FPlaceJob &Job, FString &OutWhy) {
+  double Spacing = 200.0, Budget = 8.0, Seed = 1.0;
+  Place->TryGetNumberField(TEXT("spacingCm"), Spacing);
+  Place->TryGetNumberField(TEXT("budgetSeconds"), Budget);
+  Place->TryGetNumberField(TEXT("seed"), Seed);
+  // The spacing is laid in whole centimetres; a wider one than a kilometre spaces nothing a level holds.
+  if (!(Spacing >= 0.0 && Spacing <= 100000.0) || !(Budget >= 0.5 && Budget <= 60.0) || !FMath::IsFinite(Seed) || Seed != FMath::RoundToDouble(Seed) || Seed < MIN_int32 ||
+      Seed > MAX_int32) {
+    OutWhy = TEXT("place.spacingCm is 0-100000 cm, place.budgetSeconds 0.5-60 and place.seed a 32-bit whole number.");
+    return false;
+  }
+  Job.Spacing = Spacing;
+  Job.Budget = Budget;
+  Job.Seed = static_cast<int32>(Seed);
+  return true;
 }
 } // namespace McpSlice

@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// audit_budgets' memory, draw call and rendering feature checks (T060, T008; McpPerfBudgets.h): the memory the loaded
+// audit_budgets' memory, draw call and rendering feature checks (McpPerfBudgets.h): the memory the loaded
 // level's meshes and sounds take (each asset once, its estimated total resource size, as the memreport counts it), the
 // level's assets together with its textures, an estimate of the mesh draw calls, and whether the project renders with
 // Lumen or virtual shadow maps where a platform's budgets say it may not.

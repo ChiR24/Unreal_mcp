@@ -120,6 +120,11 @@ UStateTree* MakeTree(const FString& PackageName, TArray<FString>& Errors)
 		Errors.Add(Tree ? FString(TEXT("The MassAI plugin's StateTree schema is not loaded.")) : Error);
 		return nullptr;
 	}
+	// A rerun's tree is written anew: the editor data it had leaves the package (else each run orphans one in it).
+	if (Tree->EditorData)
+	{
+		Tree->EditorData->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors | REN_NonTransactional);
+	}
 	UStateTreeEditorData* Data = NewObject<UStateTreeEditorData>(Tree, NAME_None, RF_Transactional);
 	Tree->EditorData = Data;
 	Data->Schema = NewObject<UStateTreeSchema>(Data, Schema);
@@ -182,6 +187,31 @@ UMassEntityConfigAsset* MakeConfig(const FString& PackageName, UStateTree* Tree,
 		Errors.Add(Error);
 		return nullptr;
 	}
+	const TCHAR* Classes[] = {
+		TEXT("/Script/MassSpawner.MassAssortedFragmentsTrait"), TEXT("/Script/MassCrowd.MassCrowdMemberTrait"),
+		TEXT("/Script/MassMovement.MassMovementTrait"), TEXT("/Script/MassNavigation.MassSteeringTrait"),
+		TEXT("/Script/MassNavigation.MassSmoothOrientationTrait"), TEXT("/Script/MassNavigation.MassObstacleAvoidanceTrait"),
+		TEXT("/Script/MassNavigation.MassNavigationObstacleTrait"), TEXT("/Script/MassZoneGraphNavigation.MassZoneGraphNavigationTrait"),
+		TEXT("/Script/MassAIBehavior.MassStateTreeTrait"), TEXT("/Script/MassLOD.MassLODCollectorTrait"),
+		TEXT("/Script/MassCrowd.MassCrowdVisualizationTrait")};
+	// Everything the config needs is found first, so a config that cannot be made is left as it was.
+	for (const TCHAR* Path : Classes)
+	{
+		const UClass* Class = FindObject<UClass>(nullptr, Path);
+		if (!Class || !Class->IsChildOf<UMassEntityTraitBase>())
+		{
+			Errors.Add(FString::Printf(TEXT("This engine has no Mass trait %s."), Path));
+		}
+	}
+	UStaticMesh* const MeshAsset = LoadObject<UStaticMesh>(nullptr, *Profile.Mesh);
+	if (!MeshAsset)
+	{
+		Errors.Add(FString::Printf(TEXT("No static mesh at %s."), *Profile.Mesh));
+	}
+	if (!Errors.IsEmpty())
+	{
+		return nullptr;
+	}
 	FMassEntityConfig& Config = Asset->GetMutableConfig();
 	// A rerun's traits are made anew: the ones it had leave the package (else each run orphans a set in it, and a stale
 	// visualization trait goes on being saved with its old mesh). The move is recorded in the open undo step, as the
@@ -200,25 +230,13 @@ UMassEntityConfigAsset* MakeConfig(const FString& PackageName, UStateTree* Tree,
 	{
 		FScriptArrayHelper(Traits, Traits->ContainerPtrToValuePtr<void>(&Config)).EmptyValues();
 	}
-	const TCHAR* Classes[] = {
-		TEXT("/Script/MassSpawner.MassAssortedFragmentsTrait"), TEXT("/Script/MassCrowd.MassCrowdMemberTrait"),
-		TEXT("/Script/MassMovement.MassMovementTrait"), TEXT("/Script/MassNavigation.MassSteeringTrait"),
-		TEXT("/Script/MassNavigation.MassSmoothOrientationTrait"), TEXT("/Script/MassNavigation.MassObstacleAvoidanceTrait"),
-		TEXT("/Script/MassNavigation.MassNavigationObstacleTrait"), TEXT("/Script/MassZoneGraphNavigation.MassZoneGraphNavigationTrait"),
-		TEXT("/Script/MassAIBehavior.MassStateTreeTrait"), TEXT("/Script/MassLOD.MassLODCollectorTrait"),
-		TEXT("/Script/MassCrowd.MassCrowdVisualizationTrait")};
 	for (const TCHAR* Path : Classes)
 	{
 		UClass* Class = FindObject<UClass>(nullptr, Path);
 		// Made and set up before it joins the config: the visualization trait logs an error for a missing mesh whenever
 		// it is serialized without one, and an object made transactional inside a transaction is written to the undo
 		// buffer as it is made. So it becomes transactional, and is recorded as made, once its mesh is set.
-		UMassEntityTraitBase* Trait = Class && Class->IsChildOf<UMassEntityTraitBase>() ? NewObject<UMassEntityTraitBase>(Asset, Class) : nullptr;
-		if (!Trait)
-		{
-			Errors.Add(FString::Printf(TEXT("This engine has no Mass trait %s."), Path));
-			continue;
-		}
+		UMassEntityTraitBase* Trait = NewObject<UMassEntityTraitBase>(Asset, Class);
 		const FArrayProperty* List = CastField<FArrayProperty>(Class->FindPropertyByName(TEXT("Fragments")));
 		const FStructProperty* Item = List ? CastField<FStructProperty>(List->Inner) : nullptr;
 		if (TArray<FInstancedStruct>* Fragments = Item && Item->Struct == FInstancedStruct::StaticStruct() ? List->ContainerPtrToValuePtr<TArray<FInstancedStruct>>(Trait) : nullptr)
@@ -247,14 +265,7 @@ UMassEntityConfigAsset* MakeConfig(const FString& PackageName, UStateTree* Tree,
 		}
 		if (Class->FindPropertyByName(TEXT("StaticMeshInstanceDesc")))
 		{
-			if (UStaticMesh* MeshAsset = LoadObject<UStaticMesh>(nullptr, *Profile.Mesh))
-			{
-				SetLook(*Trait, *MeshAsset, Profile);
-			}
-			else
-			{
-				Errors.Add(FString::Printf(TEXT("No static mesh at %s."), *Profile.Mesh));
-			}
+			SetLook(*Trait, *MeshAsset, Profile);  // MeshAsset was found before any change
 		}
 		Trait->SetFlags(RF_Transactional);
 		if (GUndo)

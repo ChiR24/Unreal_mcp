@@ -9,7 +9,7 @@ class FMcpBridgeWebSocket;
 class UEngineWireSubsystem;
 class UNiagaraSystem;
 
-// manage_effect audit_niagara (T047, T005): the Niagara systems under path judged for what costs frames when many play
+// manage_effect audit_niagara: the Niagara systems under path judged for what costs frames when many play
 // at once or far away, and what draws wrong. scalability: a system with no effect type (no scalability rules at all),
 // or whose settings for this platform never cull by distance or cap its instances; gpu_bounds: GPU emitters, which
 // cannot compute dynamic bounds, in a system and emitter without fixed bounds, so they are culled by stale boxes;

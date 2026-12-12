@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// audit_widget's viewmodel check (T003, McpWidgetAudit.h): each MVVM binding of the Widget Blueprint walked from its
+// audit_widget's viewmodel check (McpWidgetAudit.h): each MVVM binding of the Widget Blueprint walked from its
 // head (Self, a widget of the tree, or a viewmodel of the view) field by field, as McpWidgetViewModel writes paths, and
 // what each end holds exported as facts for rule set widget (Resources/Rules/widget.dl), which judges them. Findings: a path whose head or a field is gone (it fails to compile), source and destination of types that do not
 // convert with no conversion function, a one-way or two-way binding from a class that sends no field notifications (it

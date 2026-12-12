@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// manage_inventory audit_economy (T053): the game's exchanges read from the inventory assets under path (recipes, loot
+// manage_inventory audit_economy: the game's exchanges read from the inventory assets under path (recipes, loot
 // tables, items' BuyPrice and SellPrice in the currency item) and from exchanges[], judged by McpEconomy.
 
 #include "Domains/Inventory/Economy/McpEconomyReader.h"

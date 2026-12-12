@@ -69,10 +69,12 @@ UClass* NewerOf(const UClass* Stale)
 	return Found && Found != Stale && !IsStale(Found) ? Found : nullptr;
 }
 
-TArray<FFinding> Check()
+TArray<FFinding> Check(bool* OutTruncated)
 {
+	// One past the limit is gathered, so a cut is known (truncated) rather than guessed.
+	const int32 Gather = MaxFindings + 1;
 	TArray<FFinding> Out;
-	for (TObjectIterator<UClass> It; It && Out.Num() < MaxFindings; ++It)
+	for (TObjectIterator<UClass> It; It && Out.Num() < Gather; ++It)
 	{
 		UClass* Class = *It;
 		// A Blueprint compile's REINST_ copies hold nothing live once it finishes; one that still does is as stale.
@@ -85,7 +87,7 @@ TArray<FFinding> Check()
 		UClass* Newer = NewerOf(Class);
 		for (UObject* Instance : Instances)
 		{
-			if (!Live(Instance) || Out.Num() >= MaxFindings)
+			if (!Live(Instance) || Out.Num() >= Gather)
 			{
 				continue;
 			}
@@ -99,7 +101,7 @@ TArray<FFinding> Check()
 			Row.New = Newer;
 		}
 	}
-	for (TObjectIterator<UBlueprint> It; It && Out.Num() < MaxFindings; ++It)
+	for (TObjectIterator<UBlueprint> It; It && Out.Num() < Gather; ++It)
 	{
 		UBlueprint* Blueprint = *It;
 		UClass* Parent = Blueprint->ParentClass;
@@ -117,6 +119,9 @@ TArray<FFinding> Check()
 		Row.Old = Parent;
 		Row.New = Newer;
 	}
+	const bool bTruncated = Out.Num() > MaxFindings;
+	if (bTruncated) Out.SetNum(MaxFindings);
+	if (OutTruncated) *OutTruncated = bTruncated;
 	RebuiltModules(Out);
 	return Out;
 }

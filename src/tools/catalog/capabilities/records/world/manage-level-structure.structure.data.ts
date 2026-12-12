@@ -286,7 +286,7 @@ export const LEVEL_STRUCTURE_RECORDS: readonly CapabilityRecordSource[] = [
       minimal: { type: 'boolean', description: 'impossible: every rule in conflict is needed for it (false when the budget ran out while shrinking).' },
       why: { type: 'string', description: 'impossible by counting: the arithmetic that shows it (conflict is the smallest such set; any other is named after it, as also ...).' },
       built: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'build: actors (role and actor label of each door, key, treasure, start and goal), folder, tag and spawned (actor count).' },
-      proof: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'build: verify_lock_and_key\'s answer on the built actors (verdict, witness with its playtest legs, locks, keys, goals), or verdict not_run with errorCode.' },
+      proof: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'build: verify_lock_and_key\'s answer on the built actors, checked off the editor\'s game thread (verdict, witness with its playtest legs, locks, keys, goals, timing), or verdict not_run with errorCode.' },
       solveMs: { type: 'number', description: 'Milliseconds the solver took.' },
     },
     exampleInput: { action: 'generate_dungeon', width: 12, height: 12, keys: 2, treasures: 2, seed: 7, origin: { x: 12000, y: 12000, z: 3000 }, pawnClass: '/Script/Engine.Character' },

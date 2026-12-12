@@ -2,6 +2,8 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Foundation/Solvers/Anytime/McpAnytime.h"
+#include "UObject/StrongObjectPtr.h"
 
 class AActor;
 class UEngineWireSubsystem;
@@ -158,6 +160,33 @@ struct FLevelNav
     TArray<TSharedPtr<FJsonValue>> Meshes; // {name, averageLayersPerTile, raisedFrom?, tilePoolSize?}
 };
 FLevelNav FitLevelNav(UWorld* World, const TArray<FPiece>& Pieces, const FReachProof& Reach, const FString& Name, const FName& Tag, bool bApply);
+
+/** One compile_floor_plan call (McpFloorPlanJob.cpp): read on the game thread, the program laid and the shell planned and
+    proved on a worker (the probe world's nav builds in hops back), the shell built and the reply sent on the game thread. */
+struct FPlanJob
+{
+    // As read on the game thread.
+    TSharedPtr<FJsonObject> Payload;
+    UWorld* World = nullptr;     // read only in hops
+    UStaticMesh* Mesh = nullptr; // held by Keep
+    double Door = 0.0, Flight = 0.0, Passage = 0.0;
+    double Began = 0.0, ReadMs = 0.0, SolvedAt = 0.0;
+    int32 Redone = 0;
+    /** Made and released on the game thread only. */
+    TUniquePtr<TArray<TStrongObjectPtr<UObject>>> Keep;
+    McpAnytime::FMeter Meter;
+    // As planned on the worker.
+    TSharedPtr<FJsonObject> Stated, Layout;
+    FPlan Plan;
+    TArray<FPiece> Pieces;
+    FReachProof Reach;
+    double AskedRise = 0.0;
+    FString Why, Code;           // set when refused
+};
+/** The plan and its proof, on a worker. */
+void SolvePlan(FPlanJob& Job);
+/** The shell built from the job's plan and the reply, on the game thread. */
+void CommitPlan(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, FPlanJob& Job);
 
 bool HandleCompileFloorPlan(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 } // namespace McpFloorPlan

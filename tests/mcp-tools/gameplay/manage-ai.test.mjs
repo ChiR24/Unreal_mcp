@@ -23,6 +23,8 @@ const massSpawnerName = `TestMassSpawner_${ts}`;
 const blackboardKeyName = `TargetActor_${ts}`;
 const moveGoalKeyName = `MoveGoal_${ts}`;
 const childStateName = `Patrol_${ts}`;
+// A one-node ONNX model (Relu on a float [1, 3]), sent with the import call so the test needs no file on the editor's machine.
+const NN_TINY_ONNX = 'CAgSD2VuZ2luZXdpcmUtdGVzdDpEChIKAXgSAXkaBHJlbHUiBFJlbHUSBHRpbnlaEwoBeBIOCgwIARIICgIIAQoCCANiEwoBeRIOCgwIARIICgIIAQoCCANCBAoAEA0=';
 
 const testCases = [
   // === SETUP ===
@@ -398,6 +400,9 @@ const testCases = [
   // get_navigation_path: an open floor with a walled room on it, far from everything else.
   const PATH_TAG = `MCPPathTag_${ts}`;
   const PATH_BOUNDS = `MCP_PathBounds_${ts}`;
+  // The nav settings live on the level's RecastNavMesh: a floor and bounds of the suite's own give it one to configure.
+  const CONFIG_TAG = `MCPNavConfigTag_${ts}`;
+  const CONFIG_BOUNDS = `MCP_NavConfigBounds_${ts}`;
   const PATH_MARK = `MCP_PathMark_${ts}`;
   const wall = (side, x, y, sx, sy) => ({ actorName: `MCP_PathWall${side}_${ts}`, location: { x, y, z: 150 }, scale: [sx, sy, 3] });
   // analyze_level_layout: floor slabs far from everything else, read as spaces. A 10 m room joined by a 3 m wide
@@ -447,14 +452,18 @@ const testCases = [
     // === SETUP ===
     { scenario: 'Setup: create test folder', toolName: 'manage_asset', arguments: { action: 'create_folder', path: TEST_FOLDER }, expected: 'success|already exists' },
     { scenario: 'Setup: create navigation blueprint', toolName: 'manage_blueprint', arguments: { action: 'create', name: NAV_BLUEPRINT, savePath: TEST_FOLDER, parentClass: 'Actor' }, expected: 'success', captureResult: { key: 'navBlueprintPath', fromField: 'result.blueprintPath' } },
+    { scenario: 'Setup: a floor of its own for the level nav mesh', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: `MCP_NavConfigFloor_${ts}`, location: { x: 20000, y: -20000, z: -50 }, scale: { x: 10, y: 10, z: 1 }, tags: [CONFIG_TAG] }, expected: 'success' },
+    { scenario: 'Setup: nav mesh bounds over it', toolName: 'manage_level_structure', arguments: { action: 'create_nav_mesh_bounds_volume', volumeName: CONFIG_BOUNDS, location: { x: 20000, y: -20000, z: 0 }, extent: { x: 600, y: 600, z: 300 } }, expected: 'success' },
+    { scenario: 'Setup: the nav mesh built there', toolName: 'manage_ai', arguments: { action: 'rebuild_navigation' }, expected: 'success' },
     // === CONFIG ===
     { scenario: 'CONFIG: configure_nav_mesh_settings', toolName: 'manage_ai', arguments: {"action": "configure_nav_mesh_settings", "cellSize": 19, "cellHeight": 10, "tileSizeUU": 1000, "minRegionArea": 0, "mergeRegionSize": 400, "maxSimplificationError": 1.3}, expected: 'success' },
     { scenario: 'CONFIG: set_nav_agent_properties', toolName: 'manage_ai', arguments: {"action": "set_nav_agent_properties", "agentRadius": 35, "agentHeight": 144, "agentStepHeight": 35, "agentMaxSlope": 44}, expected: 'success' },
     { scenario: 'ERROR: configure_nav_mesh_settings refuses a cell size the engine does not take', toolName: 'manage_ai', arguments: {"action": "configure_nav_mesh_settings", "cellSize": 0}, expected: 'error' },
     { scenario: 'ERROR: set_nav_agent_properties refuses a slope past 89 degrees', toolName: 'manage_ai', arguments: {"action": "set_nav_agent_properties", "agentMaxSlope": 95}, expected: 'error' },
     // === ACTION ===
-    // The level may have no nav mesh bounds here: there is nowhere to build, which is refused instead of answered.
-    { scenario: 'ACTION: rebuild_navigation', toolName: 'manage_ai', arguments: {"action": "rebuild_navigation"}, expected: 'success|NO_NAV_BOUNDS' },
+    { scenario: 'ACTION: rebuild_navigation', toolName: 'manage_ai', arguments: {"action": "rebuild_navigation"}, expected: 'success' },
+    { scenario: 'Cleanup: the nav config floor', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: CONFIG_TAG }, expected: 'success|not found' },
+    { scenario: 'Cleanup: the nav config bounds', toolName: 'control_actor', arguments: { action: 'delete', actorName: CONFIG_BOUNDS }, expected: 'success|not found' },
     // === CREATE ===
     { scenario: 'CREATE: create_nav_modifier_component', toolName: 'manage_ai', arguments: {"action": "create_nav_modifier_component", "blueprintPath": "${captured:navBlueprintPath}", "componentName": NAV_MODIFIER, "areaClass": OBSTACLE_AREA, "failsafeExtent": {"x": 120, "y": 80, "z": 60}, "save": true}, expected: 'success' },
     { scenario: 'Setup: spawn nav test actor', toolName: 'control_actor', arguments: { action: 'spawn_blueprint', blueprintPath: '${captured:navBlueprintPath}', actorName: NAV_ACTOR, location: { x: 0, y: 0, z: 100 } }, expected: 'success' },
@@ -543,6 +552,14 @@ const testCases = [
       { path: 'structuredContent.result.witness.2.do', equals: 'through', label: 'it ends through the door' },
       { path: 'structuredContent.result.locks.0.status', equals: 'door', label: 'door B stands between two rooms' },
       { path: 'structuredContent.result.locks', length: 1, label: 'only the named lock, not the tagged door of another layout' },
+      { path: 'structuredContent.result.timing.redone', equals: 0, label: 'checked off the game thread, the level still' },
+      { path: 'structuredContent.result.timing.seconds', lte: 8.5, label: 'answered within its budget' },
+      { path: 'structuredContent.result.timing.gameThread.readMs', lte: 200, label: 'the game thread only reads the level' },
+    ] },
+    { scenario: 'READ: prove_reachable walks from the hall to the key off the game thread', toolName: 'manage_ai', arguments: { action: 'prove_reachable', pawnClass: '/Script/Engine.Character', from: locksName('Start'), goals: [locksName('Key')], budgetMs: 8000, maxCells: 20000 }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.goals.0.reachable', equals: true, label: 'the key lies on the hall floor' },
+      { path: 'structuredContent.result.timing.redone', equals: 0, label: 'searched off the game thread, the level still' },
+      { path: 'structuredContent.result.timing.gameThread.readMs', lte: 200, label: 'the game thread only reads the level' },
     ] },
     { scenario: 'READ: verify_lock_and_key finds the soft-lock of one small key and two doors', toolName: 'manage_ai', arguments: { ...LOCKS_CALL, locks: [{ actor: locksName('DoorA'), key: 'red', consumesKey: true }, { actor: locksName('DoorB'), key: 'red', consumesKey: true }], keys: [{ actor: locksName('Key'), key: 'red' }] }, expected: 'success', assertions: [
       { path: 'structuredContent.result.verdict', equals: 'soft_lock', label: 'spending the key on the dead end strands the player' },
@@ -830,9 +847,7 @@ const testCases = [
     ] },
     { scenario: 'ERROR: run_bot_playtest with a bot that is no Character', toolName: 'manage_ai', arguments: { action: 'run_bot_playtest', from: [PT, PT, 0], bot: '/Script/Engine.Actor' }, expected: 'error|NOT_A_CHARACTER' },
     { scenario: 'Cleanup: stop Play after the playtest', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
-    // tests/fixtures/onnx/NN_Tiny.onnx (y = relu(x W + b), x [batch, 3]) is staged into the project's SourceData/onnx by
-    // the run, since import reads only files inside the project folder.
-    { scenario: 'Setup: import a small ONNX model', toolName: 'manage_asset', arguments: { action: 'import', sourcePath: 'SourceData/onnx/NN_Tiny.onnx', destinationPath: `${TEST_FOLDER}/ML`, overwrite: true }, expected: 'success', timeoutMs: 60000 },
+    { scenario: 'Setup: import a small ONNX model', toolName: 'manage_asset', arguments: { action: 'import', sourceData: NN_TINY_ONNX, fileName: 'NN_Tiny.onnx', destinationPath: `${TEST_FOLDER}/ML`, overwrite: true }, expected: 'success', timeoutMs: 60000 },
     { scenario: 'READ: verify_nne_model runs the model on the CPU runtime with the input given', toolName: 'manage_ai', arguments: { action: 'verify_nne_model', modelPath: `${TEST_FOLDER}/ML/NN_Tiny`, runtimes: ['NNERuntimeORTCpu'],
       batch: 1, input: [0.5, -1, 2], runs: 3, tolerance: 0.001 }, expected: 'success', assertions: [
       { path: 'structuredContent.result.runtimes', includesObject: { runtime: 'NNERuntimeORTCpu', ran: true }, label: 'ORT ran it' },

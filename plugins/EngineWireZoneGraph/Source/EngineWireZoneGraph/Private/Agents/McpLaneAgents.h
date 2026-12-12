@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// Mass agents on the lanes (T023): populate_lanes makes what a game needs for crowds or cars to drive the level's built
+// Mass agents on the lanes: populate_lanes makes what a game needs for crowds or cars to drive the level's built
 // ZoneGraph lanes, from the engine's own runtime classes only (a Mass StateTree that wanders the lanes, an entity config,
 // a Mass Spawner on a ZoneGraph spawn point generator), so it runs in a packaged game; verify_lane_agents watches the
 // agents in Play. The judging of what was watched is pure, so tests feed it samples by hand.
@@ -62,4 +62,6 @@ TSharedPtr<FJsonObject> Judge(const TArray<FSnapshot>& Snapshots, int32 LanesTot
 
 bool HandlePopulateLanes(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 bool HandleVerifyLaneAgents(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
+/** Removes the tickers of watches still running (the module is shutting down). */
+void StopWatches();
 } // namespace McpLaneAgents

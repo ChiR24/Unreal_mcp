@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// The plain-data half of T074 (McpTriage.h): frame statistics, exclusive timer time, and crash blocks read from log lines.
+// The plain-data half of the triage (McpTriage.h): frame statistics, exclusive timer time, and crash blocks read from log lines.
 // What is judged of them is rule set triage's (McpTriageJudge.cpp).
 
 #include "Domains/Insights/Triage/McpTriage.h"

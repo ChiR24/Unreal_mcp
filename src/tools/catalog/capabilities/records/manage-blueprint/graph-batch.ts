@@ -82,6 +82,7 @@ export const GRAPH_BATCH_RECORDS: readonly CapabilityRecordSource[] = [
       compiled: { type: 'boolean', description: 'True when the Blueprint compiles after the batch (warnings allowed).' },
       compilerStatus: { type: 'string', description: 'Blueprint status after the final compile.' },
       diagnostics: { type: 'array', items: ITEM, 'x-unreal-reflection-boundary': true, description: 'Compile messages: { severity, message }.' },
+      diagnosticsOmitted: { type: 'integer', description: 'Compiler messages and graph-check findings past the first ones listed under diagnostics.' },
       saved: { type: 'boolean', description: 'Whether the Blueprint was saved after the batch.' },
       ...RUN_TIME_USAGE_OUT,
       dryRun: { type: 'boolean', description: 'True when nothing ran (dryRun).' },

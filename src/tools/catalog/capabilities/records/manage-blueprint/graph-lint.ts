@@ -177,6 +177,8 @@ export const GRAPH_LINT_RECORDS: readonly CapabilityRecordSource[] = [
     outputProps: {
       variable: { type: 'string', description: 'The variable explained.' },
       marked: { type: 'number', description: 'With arm: nodes marked.' },
+      unmarked: { type: 'number', description: 'With arm: nodes left unmarked because all 32 logpoints are in use.' },
+      truncated: { type: 'boolean', description: 'With arm: some nodes could not be marked (unmarked).' },
       writerCount: { type: 'number', description: 'With arm: the sets found.' },
       writers: { type: 'array', items: ROW, 'x-unreal-reflection-boundary': true, description: 'With read: each writer and its verdict.' },
     },
@@ -212,6 +214,8 @@ export const GRAPH_LINT_RECORDS: readonly CapabilityRecordSource[] = [
     outputProps: {
       function: { type: 'string', description: 'The function explained.' },
       marked: { type: 'number', description: 'With arm: nodes marked.' },
+      unmarked: { type: 'number', description: 'With arm: nodes left unmarked because all 32 logpoints are in use.' },
+      truncated: { type: 'boolean', description: 'With arm: some nodes could not be marked (unmarked).' },
       callerCount: { type: 'number', description: 'With arm: the calls found.' },
       callers: { type: 'array', items: ROW, 'x-unreal-reflection-boundary': true, description: 'With read: each call and its verdict.' },
     },

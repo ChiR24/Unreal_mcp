@@ -44,10 +44,16 @@ const McpLogpoints::FPoint* PointOf(const FString& Id)
     return McpLogpoints::Points().FindByPredicate([&Id](const McpLogpoints::FPoint& Point) { return Point.NodeId == Id; });
 }
 
-bool Mark(UBlueprint* Blueprint, UEdGraphNode* Node)
+// InOutFull counts the nodes left unmarked because every logpoint is in use (the reply says so: unmarked, truncated).
+bool Mark(UBlueprint* Blueprint, UEdGraphNode* Node, int32& InOutFull)
 {
     TArray<McpLogpoints::FPoint>& All = McpLogpoints::Points();
-    if (!Node || PointOf(Node->NodeGuid.ToString()) || All.Num() >= McpLogpoints::MaxPoints) return false;
+    if (!Node || PointOf(Node->NodeGuid.ToString())) return false;
+    if (All.Num() >= McpLogpoints::MaxPoints)
+    {
+        ++InOutFull;
+        return false;
+    }
     McpLogpoints::FPoint& Point = All.AddDefaulted_GetRef();
     Point.Blueprint = Blueprint;
     Point.Node = Node;
@@ -178,26 +184,29 @@ bool HandleExplain(const McpBlueprintGraphHandlers::FActionContext& Context)
         Context.SendResponse(Rows[0]->AsObject()->GetStringField(TEXT("verdict")), Result);
         return true;
     }
-    int32 Marked = 0;
+    int32 Marked = 0, Full = 0;
     for (const TSharedPtr<FJsonValue>& Value : Writers)
     {
         const TSharedPtr<FJsonObject> Writer = Value->AsObject();
         UBlueprint* Owner = nullptr;
         UEdGraphNode* Set = NodeOf(Blueprints, Writer, Owner, Writer->GetStringField(TEXT("nodeId")));
-        Marked += Mark(Owner, Set) ? 1 : 0;
+        Marked += Mark(Owner, Set, Full) ? 1 : 0;
         const TArray<TSharedPtr<FJsonValue>>* Conditions = nullptr;
         for (const TSharedPtr<FJsonValue>& Condition : Writer->TryGetArrayField(TEXT("conditions"), Conditions) ? *Conditions : TArray<TSharedPtr<FJsonValue>>())
         {
             UEdGraphNode* Branch = NodeOf(Blueprints, Writer, Owner, Condition->AsObject()->GetStringField(TEXT("nodeId")));
-            Marked += Mark(Owner, Branch) ? 1 : 0;
+            Marked += Mark(Owner, Branch, Full) ? 1 : 0;
         }
     }
     McpLogpoints::Listen(true);
     Result->SetNumberField(TEXT("marked"), Marked);
+    Result->SetNumberField(TEXT("unmarked"), Full);
+    Result->SetBoolField(TEXT("truncated"), Full > 0);
     Result->SetNumberField(bCall ? TEXT("callerCount") : TEXT("writerCount"), Writers.Num());
     Context.NameBlueprint(Result, false);
-    Context.SendResponse(FString::Printf(TEXT("Marked %d node(s) on the way to %d %s of %s. Play, do what should %s it, then call again with op read."),
-        Marked, Writers.Num(), bCall ? TEXT("call(s)") : TEXT("set(s)"), *Variable.ToString(), bCall ? TEXT("call") : TEXT("set")), Result);
+    const FString Unmarked = Full > 0 ? FString::Printf(TEXT(" %d more were not marked: all %d logpoints are in use (clear some with debug logpoints)."), Full, McpLogpoints::MaxPoints) : FString();
+    Context.SendResponse(FString::Printf(TEXT("Marked %d node(s) on the way to %d %s of %s. Play, do what should %s it, then call again with op read.%s"),
+        Marked, Writers.Num(), bCall ? TEXT("call(s)") : TEXT("set(s)"), *Variable.ToString(), bCall ? TEXT("call") : TEXT("set"), *Unmarked), Result);
     return true;
 }
 } // namespace McpBPSlice

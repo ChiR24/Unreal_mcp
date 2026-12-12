@@ -1,14 +1,13 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// build_environment compile_floor_plan (McpFloorPlan.h): the plan read, its openings and stairs placed, the shell laid
-// as boxes, each box a static mesh actor labelled by its kind's pattern in one undo step (a shell compiled before under
+// build_environment compile_floor_plan (McpFloorPlan.h), on the game thread once the worker planned and proved it
+// (McpFloorPlanJob.cpp): the shell laid as boxes, each box a static mesh actor labelled by its kind's pattern in one undo step (a shell compiled before under
 // the same name is replaced), and the proof: no box sharing volume with another, every room walked to on the nav mesh
 // of the level's own agent, and the level's own navigation covering the shell and stacking its layers.
 
 #include "Domains/Environment/FloorPlans/McpFloorPlan.h"
 
 #include "Components/StaticMeshComponent.h"
-#include "Domains/Navigation/McpNavProbe.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
@@ -46,65 +45,18 @@ TArray<TSharedPtr<FJsonValue>> Numbers(const FVector& V)
 }
 } // namespace
 
-bool HandleCompileFloorPlan(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
+void CommitPlan(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, FPlanJob& Job)
 {
-    const double Began = FPlatformTime::Seconds();
-    const auto Fail = [&](const FString& Why, const FString& Code) {
-        Bridge.SendAutomationError(Socket, RequestId, Why, Code);
-        return true;
-    };
-    UWorld* World = McpHandlerUtils::GetEditorWorld();
-    if (!World) return Fail(TEXT("No level is open to build in."), TEXT("NO_WORLD"));
-    FPlan Plan;
-    FString Why, Code;
-    if (!ReadPlan(Payload, Plan, Why, Code)) return Fail(Why, Code);
-    const FString MeshPath = GetJsonStringField(Payload, TEXT("meshPath"), TEXT("/Engine/BasicShapes/Cube.Cube"));
-    UStaticMesh* Mesh = Cast<UStaticMesh>(McpLoadAsset(MeshPath));
-    if (!Mesh) return Fail(FString::Printf(TEXT("meshPath '%s' is not a static mesh."), *MeshPath), TEXT("MESH_NOT_FOUND"));
-    // A door given no width is as wide as the level's agent passes wherever it falls on the nav mesh's cells; a flight
-    // also loses a cell at its open side, where Recast drops the ledge. Each room stays joined by that passage.
-    const McpNavProbe::FAgent Agent = McpNavProbe::LevelAgent(World);
-    Plan.Passage = McpNavProbe::PassableGap(Agent);
-    const double Door = FMath::CeilToDouble(Plan.Passage / 10.0) * 10.0, Flight = FMath::CeilToDouble((Plan.Passage + 2.0 * Agent.CellSize) / 10.0) * 10.0;
-    for (FOpening& O : Plan.Openings)
-    {
-        if (O.bAgentWidth) O.Width = FMath::Max(O.Width, Door);
-    }
-    for (FStair& S : Plan.Stairs)
-    {
-        if (S.bAgentWidth) S.Width = FMath::Max(S.Width, Flight);
-    }
-    if (!PlaceOpenings(Plan, Why)) return Fail(Why, TEXT("OPENING_DOES_NOT_FIT"));
-    if (!PlaceStairs(Plan, Why)) return Fail(Why, TEXT("STAIRS_DO_NOT_FIT"));
-    const auto Lay = [](const FPlan& P) { TArray<FPiece> Out; LaySlabs(P, Out); LayWalls(P, Out); LayStairs(P, Out); return Out; };
-    TArray<FPiece> Pieces = Lay(Plan);
-    // The proof on the shell as it will be laid: no box sharing volume, every room walked to on a nav mesh of its own.
-    FReachProof Reach = Prove(World, Plan, Pieces, *Mesh);
-    // stepRiseCm is the steepest a step may be; Recast's ledge filter can still refuse a riser under the agent's step
-    // height. While a room stays unreached and a flight has steps, each flight takes one more, lower step and the shell
-    // is proved again, so long as the longer flights still fit their rooms.
-    const double AskedRise = Plan.StepRise;
-    for (int32 Round = 0; Round < 4 && Reach.Why.IsEmpty() && Reach.Reached.Contains(false); ++Round)
-    {
-        double Rise = 0.0;
-        for (const FStair& S : Plan.Stairs)
-        {
-            if (S.bRamp) continue;
-            const double H = Plan.Heights[Plan.Rooms[S.From].Storey];
-            Rise = FMath::Max(Rise, H / (FMath::CeilToDouble(H / Plan.StepRise - 1e-6) + 1.0));
-        }
-        if (Rise < 10.0) break;
-        FPlan Lower = Plan;
-        Lower.StepRise = Rise + 1e-3;
-        FString Unused;
-        if (!PlaceStairs(Lower, Unused)) break;
-        TArray<FPiece> Again = Lay(Lower);
-        FReachProof Proof = Prove(World, Lower, Again, *Mesh);
-        if (!Proof.Why.IsEmpty()) break;
-        Plan = MoveTemp(Lower);
-        Pieces = MoveTemp(Again);
-        Reach = MoveTemp(Proof);
-    }
+    const double Committing = FPlatformTime::Seconds();
+    UWorld* World = Job.World;
+    const TSharedPtr<FJsonObject>& Payload = Job.Payload;
+    const TSharedPtr<FJsonObject>& Stated = Job.Stated;
+    const TSharedPtr<FJsonObject>& Layout = Job.Layout;
+    UStaticMesh* Mesh = Job.Mesh;
+    FPlan& Plan = Job.Plan;
+    TArray<FPiece>& Pieces = Job.Pieces;
+    const FReachProof& Reach = Job.Reach;
+    const double AskedRise = Job.AskedRise;
     const FString Name = GetJsonStringField(Payload, TEXT("name"), TEXT("FloorPlan"));
     const TSharedPtr<FJsonObject>* Labels = nullptr;
     Payload->TryGetObjectField(TEXT("labels"), Labels);
@@ -127,7 +79,11 @@ bool HandleCompileFloorPlan(UEngineWireSubsystem& Bridge, const FString& Request
     const bool bSolid = GetJsonBoolField(Payload, TEXT("solid"), false);
     const FString Folder = TEXT("Buildings/") + Name, AssetFolder = GetJsonStringField(Payload, TEXT("solidPath"), TEXT("/Game/Buildings/") + Name);
     FSolid Solid = bSolid ? LaySolid(World, Plan, Pieces, *Mesh, {false, Name, Folder, AssetFolder, Tag}, Spawned) : FSolid();
-    if (bSolid && (!Solid.bOk || (!Solid.bHolds && !bDry))) return Fail(FString::Printf(TEXT("The shell cannot be made solid: %s."), *Solid.Why), Solid.bUnavailable ? TEXT("SOLID_UNAVAILABLE") : TEXT("SOLID_FAILED"));
+    if (bSolid && (!Solid.bOk || (!Solid.bHolds && !bDry)))
+    {
+        Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The shell cannot be made solid: %s."), *Solid.Why), Solid.bUnavailable ? TEXT("SOLID_UNAVAILABLE") : TEXT("SOLID_FAILED"));
+        return;
+    }
     if (!bDry)
     {
         FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Floor Plan")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
@@ -140,7 +96,11 @@ bool HandleCompileFloorPlan(UEngineWireSubsystem& Bridge, const FString& Request
         if (bSolid)
         {
             Solid = LaySolid(World, Plan, Pieces, *Mesh, {true, Name, Folder, AssetFolder, Tag}, Spawned);
-            if (!Solid.bOk) return Fail(FString::Printf(TEXT("The solid shell was not written, and the level is unchanged: %s."), *Solid.Why), TEXT("SOLID_FAILED"));
+            if (!Solid.bOk)
+            {
+                Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The solid shell was not written, and the level is unchanged: %s."), *Solid.Why), TEXT("SOLID_FAILED"));
+                return;
+            }
         }
         else LayBoxes(World, Pieces, *Mesh, Folder, Tag, Spawned);
         for (AActor* Actor : Old) World->EditorDestroyActor(Actor, true);
@@ -240,13 +200,58 @@ bool HandleCompileFloorPlan(UEngineWireSubsystem& Bridge, const FString& Request
     Result->SetStringField(TEXT("verdict"), Verdict);
     Result->SetArrayField(TEXT("pieces"), Rows);
     Result->SetArrayField(TEXT("stairs"), Stairs);
+    // Each door and window as laid: the middle of its foot in the wall's middle, and how wide it was cut (a door given
+    // no width is made as wide as the level's nav agent passes), so a room can be furnished round its doors.
+    TArray<TSharedPtr<FJsonValue>> Openings;
+    static const TCHAR* const Sides[4] = {TEXT("+X"), TEXT("-X"), TEXT("+Y"), TEXT("-Y")};
+    for (const FOpening& O : Plan.Openings)
+    {
+        const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
+        Row->SetStringField(TEXT("kind"), O.bWindow ? TEXT("window") : TEXT("door"));
+        if (O.B != INDEX_NONE)
+        {
+            Row->SetArrayField(TEXT("between"), {MakeShared<FJsonValueString>(Plan.Rooms[O.A].Name), MakeShared<FJsonValueString>(Plan.Rooms[O.B].Name)});
+        }
+        else
+        {
+            Row->SetStringField(TEXT("room"), Plan.Rooms[O.A].Name);
+            if (O.Side >= 0 && O.Side < 4) Row->SetStringField(TEXT("side"), Sides[O.Side]);
+        }
+        const FVector2D Mid = O.Axis == 0 ? FVector2D(0.5 * (O.Lo + O.Hi), O.Line) : FVector2D(O.Line, 0.5 * (O.Lo + O.Hi));
+        Row->SetArrayField(TEXT("at"), Numbers(FVector(FVector2D(Plan.Origin) + Mid, Plan.Elevation(Plan.Rooms[O.A].Storey) + O.Sill)));
+        Row->SetStringField(TEXT("wallAlong"), O.Axis == 0 ? TEXT("X") : TEXT("Y"));
+        Row->SetNumberField(TEXT("widthCm"), FMath::RoundToDouble((O.Hi - O.Lo) * 10.0) / 10.0);
+        Row->SetNumberField(TEXT("heightCm"), O.Height);
+        if (O.bWindow) Row->SetNumberField(TEXT("sillCm"), O.Sill);
+        if (O.bAgentWidth) Row->SetBoolField(TEXT("widthForAgent"), true);
+        Openings.Add(MakeShared<FJsonValueObject>(Row));
+    }
+    Result->SetArrayField(TEXT("openings"), Openings);
+    if (Layout.IsValid())
+    {
+        // The plan the program was laid into, so it can be built again or edited by hand as storeys.
+        const TSharedPtr<FJsonObject> Laid = MakeShared<FJsonObject>();
+        for (const TCHAR* Field : {TEXT("storeys"), TEXT("openings"), TEXT("stairs")}) Laid->SetField(Field, Stated->TryGetField(Field));
+        Layout->SetObjectField(TEXT("plan"), Laid);
+        Result->SetObjectField(TEXT("layout"), Layout);
+    }
     const TSharedPtr<FJsonObject> Count = MakeShared<FJsonObject>();
     for (int32 Kind = 0; Kind < 5; ++Kind) Count->SetNumberField(KindNames[Kind], Counts[Kind]);
     Result->SetObjectField(TEXT("counts"), Count);
     if (!bDry) Result->SetArrayField(TEXT("affectedActors"), McpHandlerUtils::ToJsonStringArray(Spawned));
-    Result->SetNumberField(TEXT("seconds"), FMath::RoundToDouble((FPlatformTime::Seconds() - Began) * 100.0) / 100.0);
+    Result->SetNumberField(TEXT("seconds"), FMath::RoundToDouble((FPlatformTime::Seconds() - Job.Began) * 100.0) / 100.0);
+    const auto Round = [](double Value) { return FMath::RoundToDouble(Value * 10.0) / 10.0; };
+    const TSharedPtr<FJsonObject> Timing = MakeShared<FJsonObject>(), Game = MakeShared<FJsonObject>();
+    Timing->SetNumberField(TEXT("solveSeconds"), Round(Job.SolvedAt - Job.Began));
+    Timing->SetNumberField(TEXT("seconds"), Round(FPlatformTime::Seconds() - Job.Began));
+    Timing->SetNumberField(TEXT("redone"), Job.Redone);
+    Game->SetNumberField(TEXT("readMs"), Round(Job.ReadMs));
+    Game->SetNumberField(TEXT("hops"), Job.Meter.Hops);
+    Game->SetNumberField(TEXT("maxHopMs"), Round(Job.Meter.MaxMs));
+    Game->SetNumberField(TEXT("buildMs"), Round((FPlatformTime::Seconds() - Committing) * 1000.0));
+    Timing->SetObjectField(TEXT("gameThread"), Game);
+    Result->SetObjectField(TEXT("timing"), Timing);
     Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%s %d piece(s) for %d room(s) on %d storey(s); %d of %d room(s) walked to; proof %s."),
                                   bDry ? TEXT("Planned") : TEXT("Built"), Pieces.Num(), Plan.Rooms.Num(), Plan.Heights.Num(), Reached, Plan.Rooms.Num(), *Verdict), Result);
-    return true;
 }
 } // namespace McpFloorPlan

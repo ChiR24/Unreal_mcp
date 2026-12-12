@@ -3,7 +3,7 @@
 
 #include "Biome/McpBiome.h"
 
-// A biome's landmarks laid by the plan's E1 constraint layout engine: the call states relations (near a road, a point or
+// A biome's landmarks laid by a constraint layout engine: the call states relations (near a road, a point or
 // another landmark; at least so far from one; facing one; seen from a point; reachable on foot) and the layout is solved,
 // never guessed. Discrete first: every landmark's candidate spots on the ground grid, each already holding the rules of
 // that landmark alone, and CP-SAT picks one spot each so every pair's rules hold and the footprints are flattest. The walk

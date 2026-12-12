@@ -3,7 +3,7 @@
 
 #include "CoreMinimal.h"
 
-// manage_ai verify_state_tree (T002): a State Tree's states and transitions as a finite system, searched with
+// manage_ai verify_state_tree: a State Tree's states and transitions as a finite system, searched with
 // McpModelCheck. No engine types here; McpStateTreeVerify.cpp reads an asset's editor data into an FProblem.
 //
 // The semantics follow the 5.x execution context. A system state is the active path (root to leaf, linked subtrees

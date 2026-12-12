@@ -97,8 +97,9 @@ TArray<TSharedPtr<FJsonValue>> Groups(const FMcpEGraph& Graph, TArray<FRead>& Re
 	return Out;
 }
 
-bool Collect(const TSharedPtr<FJsonObject>& Payload, TArray<UMaterial*>& Out, FString& OutError)
+bool Collect(const TSharedPtr<FJsonObject>& Payload, TArray<UMaterial*>& Out, FString& OutError, int32& OutNotRead)
 {
+	OutNotRead = 0;
 	const TArray<TSharedPtr<FJsonValue>>* Paths = nullptr;
 	if (Payload->TryGetArrayField(TEXT("assetPaths"), Paths))
 	{
@@ -130,10 +131,12 @@ bool Collect(const TSharedPtr<FJsonObject>& Payload, TArray<UMaterial*>& Out, FS
 		TArray<FAssetData> Assets;
 		FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get().GetAssets(Filter, Assets);
 		const int32 Limit = FMath::Clamp(static_cast<int32>(GetJsonNumberField(Payload, TEXT("limit"), 200)), 1, 2000);
-		for (const FAssetData& Data : Assets)
+		for (int32 Index = 0; Index < Assets.Num(); ++Index)
 		{
+			const FAssetData& Data = Assets[Index];
 			if (Out.Num() >= Limit)
 			{
+				OutNotRead = Assets.Num() - Index; // reported as materialsNotRead (ReportNotRead)
 				break;
 			}
 			if (UMaterial* Material = Cast<UMaterial>(Data.GetAsset()))
@@ -148,6 +151,15 @@ bool Collect(const TSharedPtr<FJsonObject>& Payload, TArray<UMaterial*>& Out, FS
 		return false;
 	}
 	return true;
+}
+
+void ReportNotRead(const TSharedPtr<FJsonObject>& Out, int32 NotRead)
+{
+	Out->SetBoolField(TEXT("truncated"), NotRead > 0);
+	if (NotRead > 0)
+	{
+		Out->SetNumberField(TEXT("materialsNotRead"), NotRead);
+	}
 }
 
 // Lowers every material into Graph and saturates it; false with an error.

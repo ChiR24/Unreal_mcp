@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// The Physics domain pack (v2 L3): the destruction and structural collapse actions, the Chaos cache actions (verify,
+// The Physics domain pack: the destruction and structural collapse actions, the Chaos cache actions (verify,
 // record with a baseline compare, compare), the Chaos Flesh and Cloth asset actions (verify, make) and the Dataflow
 // cloth actions (verify, make), the orbit actions (compile_orbits, audit_orbits: Kepler orbits, Lambert transfers and
 // validated clearance proofs) and the flight actions (compile_flight, audit_flight: 6-DOF trim, MIL-F-8785C modes and

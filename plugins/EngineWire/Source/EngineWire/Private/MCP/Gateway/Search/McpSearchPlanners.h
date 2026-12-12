@@ -23,11 +23,11 @@ constexpr int32 MaxPerRow = 12;
 /** What a planner does, for a row: its summary's first clause or sentence, at most 160 characters. */
 FString Does(const FMcpCapabilityRecord& Planner);
 
-/** Record's planners as rows {capability, does}, at most Max (0: all); those in Skip and those this engine cannot run
+/** Record's planners as rows {capability, does}, all of them; those in Skip and those this engine cannot run
  *  are left out. Ordered as the search ranked them for the request (Rank: each ranked record's place), those it did not
  *  rank after, closest to Query first when the dense half of search is ready (McpDenseSearch.h), else by id. */
 TArray<TSharedPtr<FJsonValue>> Rows(const FMcpCapabilityRecord& Record, const FMcpCapabilityStore& Store,
-	const FString& Query, int32 Max, const TSet<FString>& Skip, const TMap<FString, int32>* Rank = nullptr);
+	const FString& Query, const TSet<FString>& Skip, const TMap<FString, int32>* Rank = nullptr);
 
 /** A search row's planners for Query: the first MaxPerRow as {capability, does} under planners, any rest by id under
  *  morePlanners, ordered by their place in Ranked (the page's ranking); those in Shown are left out. True when the row

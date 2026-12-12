@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// manage_ai verify_state_tree (T002): a State Tree asset's editor data read into McpStateTreeGraph and searched for
+// manage_ai verify_state_tree: a State Tree asset's editor data read into McpStateTreeGraph and searched for
 // states no play reaches, transitions no play takes, root selections that fail, and parts the tree can never leave.
 
 #include "Domains/AI/McpAIContext.h"

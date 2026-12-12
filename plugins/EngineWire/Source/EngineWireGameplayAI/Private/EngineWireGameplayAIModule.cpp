@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// The GameplayAI domain pack (v2 L3): the actions it adds to manage_ai (with squad tactics, stealth and companions),
+// The GameplayAI domain pack: the actions it adds to manage_ai (with squad tactics, stealth and companions),
 // manage_combat (combat feel, weapon handling, boss encounters), manage_blueprint (wanted systems, vertical slices),
 // manage_level_structure (arenas) and manage_character (camera envelopes), each with the engine plugins it reaches by
 // reflection (McpActionPack.h). EngineWire's StartupModule loads this module.
@@ -84,6 +84,7 @@ public:
 
 	virtual void ShutdownModule() override
 	{
+		McpRacingActions::StopMeasurements();
 		for (FMcpActionPack* Pack : {&Ai, &CombatPack, &BlueprintPack, &LevelPack, &CharacterPack})
 		{
 			Pack->Unregister();

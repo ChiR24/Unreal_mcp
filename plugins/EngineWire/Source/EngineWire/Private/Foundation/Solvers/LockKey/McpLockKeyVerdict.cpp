@@ -12,6 +12,7 @@ FString Check(const FProblem& Problem)
     {
         return TEXT("the start is not one of the rooms");
     }
+    // mcp-cap: input (refused with an error naming the limits)
     if (Problem.Locks.Num() > MaxLocks || Problem.Keys.Num() > MaxKeys || Problem.Goals.Num() > MaxGoals)
     {
         return FString::Printf(TEXT("at most %d locks, %d keys and %d goals can be searched"), MaxLocks, MaxKeys, MaxGoals);

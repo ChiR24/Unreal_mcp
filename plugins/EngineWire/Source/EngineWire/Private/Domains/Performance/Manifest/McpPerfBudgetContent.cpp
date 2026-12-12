@@ -27,6 +27,7 @@ void SetRows(const TSharedPtr<FJsonObject>& Row, const TCHAR* Field, TArray<TSha
     if (Rows.Num() > MaxRows)
     {
         Row->SetNumberField(TEXT("moreNotShown"), Rows.Num() - MaxRows);
+        // mcp-cap: reported (moreNotShown counts the rest)
         Rows.SetNum(MaxRows);
     }
     Row->SetArrayField(Field, Rows);

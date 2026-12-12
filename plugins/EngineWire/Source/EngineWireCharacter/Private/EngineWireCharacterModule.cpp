@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// The Character domain pack (v2 L3): the groom actions (verify_groom, make_groom, bind_groom), the Mutable
+// The Character domain pack: the groom actions (verify_groom, make_groom, bind_groom), the Mutable
 // customizable object actions (verify_customizable_object, make_customizable_object) and the facial animation actions
 // (verify_facial_animation, clean_facial_animation, retarget_facial_animation, make_lipsync, bake_facial_layers), auto-rigging (solve_skin_weights,
 // fit_skeleton, audit_skin_weights, assemble_modular_rig) ragdolls (compile_ragdoll, prove_ragdoll) and locomotion (audit_locomotion, compile_foot_lock, compile_physics_animation) and stylized rigging (compile_stylized_rig, compile_squash_stretch, verify_stylized_rom) it adds to animation_physics,

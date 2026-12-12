@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Foundation/Datalog/McpDatalogData.h"
+#include "Foundation/Datalog/Regex/McpDatalogRegex.h"
 #include "Core/Compatibility/McpVersionCompatibility.h" // GetTypeHash(TArray) where the engine has none (its join maps)
 
 // A Datalog engine that keeps its answer as its facts change. A program is stratified Datalog in one of two syntaxes:
@@ -81,21 +82,40 @@ class ENGINEWIRE_API FEngine
 {
 public:
 	/** Reads Program in clingo's syntax (rules and #show lines; facts too, which hold beside every set of facts given and
-	 *  which no Apply removes); an error names the line, empty when it parses and stratifies. */
-	FString Load(const FString& Program);
+	 *  which no Apply removes); an error names the line, empty when it parses and stratifies. With bDerive the program's
+	 *  own facts are derived at once, under the budget set (SetBudget first; Stopped() says if it ran out); without, by
+	 *  the Reset a caller makes next, the only evaluation then (read nothing and Apply nothing before it). */
+	FString Load(const FString& Program, bool bDerive = true);
 
 	/** Reads Program in Soufflé's syntax (Souffle/McpSouffleAst.h): its .decl lines give each relation's column types,
 	 *  .output marks the shown relations and .functor declares the native functors, each of which must have been given to
-	 *  SetFunctor first. Rules are checked for safety and types, and stratified; facts in the program are kept. */
-	FString LoadSouffle(const FString& Program);
+	 *  SetFunctor first. Rules are checked for safety and types, and stratified; facts in the program are kept, and
+	 *  derived as Load says. */
+	FString LoadSouffle(const FString& Program, bool bDerive = true);
 
 	/** The function behind @Name, for LoadSouffle. */
 	void SetFunctor(const FString& Name, FFunctor Functor) { Functors.Add(Name, MoveTemp(Functor)); }
 
+	/** The most work one Reset or Apply (or Load's derivation) may do. Past any of it the evaluation stops where it is:
+	 *  Stopped() says why, and the relations hold only what was derived so far (Reset again before reading them). Every
+	 *  kind of work is spent in steps weighed by its rough cost, so a budget of steps bounds the time whatever the rules'
+	 *  shape. The
+	 *  defaults stop only a runaway (more facts than memory holds, a text doubled without end): a caller that runs rules
+	 *  it was sent, such as query_result's, sets tighter ones, before it loads them. */
+	struct FBudget
+	{
+		int64 Steps = 10000000000ll; // all evaluation work, each kind weighed by its cost (McpDatalogBudget.cpp)
+		int64 Derived = 100000000;   // facts the rules derive (each time one is derived)
+		int64 Text = 256000000;      // characters of new text its expressions build (cat(x, x) again and again)
+	};
+	void SetBudget(const FBudget& InBudget) { Budget = InBudget; }
+	/** Why the last Reset or Apply stopped before it was done; empty when it finished. */
+	const FString& Stopped() const { return StopWhy; }
+
 	/** Sets every input fact at once and derives from scratch (semi-naive). Facts are (name, values) pairs. */
 	void Reset(const TArray<FAtomText>& Facts);
 	/** The same with typed facts; false with OutError naming the first fact whose relation, arity or column types do not
-	 *  match the program's declarations (no fact is then loaded). */
+	 *  match the program's declarations (no fact is then loaded), or saying why the evaluation stopped (Stopped()). */
 	bool Reset(const FFactSet& Facts, FString& OutError);
 
 	/** Adds and removes input facts and brings every derived relation up to date (DRed). */
@@ -202,6 +222,48 @@ private:
 	void NoteAdd(int32 Rel, const FTuple& Tuple);
 	void NoteRemove(int32 Rel, const FTuple& Tuple);
 	FChanges Finish(FChanges Changes);
+
+	// The budget (McpDatalogBudget.cpp). Spending is const: expressions are evaluated const and spend text. Each kind of
+	// work weighs roughly its time against a tuple walked, a literal tried, an operator applied or a fact derived (1
+	// each): JoinSteps a join begun (its bindings set up), RoundSteps a round of semi-naive evaluation (its deltas made
+	// and freed), InsertSteps a tuple hashed into (or out of) a set or an index or a value interned, TextChars the
+	// characters of text one step reads, copies, compares or hashes, CallSteps a functor called (and one more for each
+	// argument it is handed), ConvertSteps a number written as text or read back from it.
+	static constexpr int64 JoinSteps = 8, RoundSteps = 32, InsertSteps = 8, TextChars = 8, CallSteps = 2, ConvertSteps = 48;
+	struct FLeft
+	{
+		int64 Steps = 0;
+		int64 Derived = 0;
+		int64 Text = 0;
+	};
+	void BeginBudget();
+	/** Spends Steps; false once any budget is spent, and every join then stops. */
+	bool Spend(int64 Steps) const;
+	/** Fn for each tuple of Rel (not in Exclude) whose Mask columns hold Key's values (Full: every column), a step spent
+	 *  on each tuple walked, excluded or not; false when Fn or the budget stopped it. */
+	bool Walk(FRelation& Rel, const FRelation* Exclude, FMask Mask, const FTuple& Key, FMask Full, TFunctionRef<bool(const FTuple&)> Fn) const;
+	/** Rel's bucket for Key's Mask columns, the index it builds the first time spent (each tuple put in it) before it is
+	 *  built: null, with nothing built, when that is past the budget. */
+	const FRelation::FBucket* BucketOf(FRelation& Rel, FMask Mask, const FTuple& Key) const;
+	/** Rel.Add and Rel.Remove, the hashing they do spent (the set and each index; the bucket walked to remove); once the
+	 *  budget is spent they change nothing and answer false, so a stopped evaluation lands nothing more. */
+	bool Insert(FRelation& Rel, const FTuple& Tuple) const;
+	bool Erase(FRelation& Rel, const FTuple& Tuple) const;
+	bool Derive() const;
+	bool Stop(const TCHAR* What, int64 Of) const;
+	/** A call of a built-in or native functor (E) on Args into Out, its text spent; false when it has no value. */
+	bool Call(const FExpr& E, TArrayView<const FValue> Args, FValue& Out) const;
+	/** Whether comparison Op holds between A and B (contains and match as themselves, not negated); false when the
+	 *  budget ran out on it. */
+	bool Test(EOp Op, const FValue& A, const FValue& B, bool& bHolds);
+	/** Pattern (a symbol) compiled, kept by its text case for case; null when it does not compile. */
+	const Regex::FRegex* RegexFor(const FValue& Pattern);
+	/** Refuses a rule of the program whose match takes a constant pattern that does not compile; empty when none. */
+	FString CheckPatterns(const FRule& Rule) const;
+	FBudget Budget;
+	mutable FLeft Left;
+	mutable FString StopWhy;
+	TMap<FValue, TSharedPtr<const Regex::FRegex>> Regexes; // by FValue, whose == and hash are case for case (FString's are not)
 
 	TArray<FValue> Values;
 	TMap<FValue, int32> ValueIds;    // symbols

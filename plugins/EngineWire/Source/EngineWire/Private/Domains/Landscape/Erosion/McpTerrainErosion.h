@@ -90,8 +90,10 @@ ENGINEWIRE_API void Thermal(FGrid& Grid, double TalusDegrees, int32 Passes);
 ENGINEWIRE_API int32 Undrained(const FGrid& Grid);
 /** Rivers whose catchment reaches AreaCm2: each from its mouth up the largest donor, a tributary ending at its junction.
  *  Points keeps the course within a cell in plan and, with VerticalCm above 0, within VerticalCm of its height (both
- *  loosened together when a river would need more than 64 points). */
-ENGINEWIRE_API TArray<FRiver> Rivers(const FGrid& Grid, const FFlow& Flow, double AreaCm2, int32 Max, double VerticalCm = 0.0);
+ *  loosened together when a river would need more than 64 points). The Max largest by catchment; OutFound counts every
+ *  river that qualified. */
+ENGINEWIRE_API TArray<FRiver> Rivers(const FGrid& Grid, const FFlow& Flow, double AreaCm2, int32 Max, double VerticalCm = 0.0,
+                                     int32* OutFound = nullptr);
 } // namespace McpTerrainErosion
 
 namespace McpLandscapeErosion

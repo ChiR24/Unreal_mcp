@@ -4,9 +4,10 @@
 // geometry repaired by McpMeshHarden and checked with check_mesh's own reading before and after, so the answer says what
 // was wrong, what was done, and what is still wrong (an open hole or an edge of three faces is reported, not guessed at).
 // dryRun reports the same without changing the mesh; otherwise the change is one undo step and the asset is saved.
-// closeManifold goes on to the spatial core's repair (E12): holes filled, non-manifold edges split, shells that pass
-// through each other unioned, and, in auto or remesh mode, a shell that cannot be closed exactly rebuilt from its
-// winding number, so the mesh comes out a closed manifold that booleans and containment tests can use.
+// closeManifold goes on to the spatial core's repair (McpSpatialCore.h), within budgetSeconds: holes filled,
+// non-manifold edges split, shells that pass through each other unioned, and, in auto or remesh mode, a shell that
+// cannot be closed exactly rebuilt from its winding number, so the mesh comes out a closed manifold that booleans and
+// containment tests can use.
 
 #include "Mesh/McpMeshHarden.h"
 
@@ -100,6 +101,7 @@ bool HandleHardenMesh(UEngineWireSubsystem& Bridge, const FString& RequestId, co
 		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Unknown closeManifold '%s'; use off, exact, auto or remesh."), *CloseMode), TEXT("INVALID_ARGUMENT"));
 		return true;
 	}
+	Repair.BudgetSeconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("budgetSeconds"), 20.0), 1.0, 120.0);
 
 	const McpMeshCheck::FReport Before = Check(*Source);
 	UE::Geometry::FDynamicMesh3 Working;

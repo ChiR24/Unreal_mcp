@@ -157,6 +157,7 @@ bool ValidateQueueResourceLimits(UMoviePipelineQueue *Queue,
   const int32 MaxJobs = FMath::Max(1, Settings->MaxMovieRenderEnabledJobs);
   const int32 MaxQueueJobs =
       FMath::Max(MaxJobs, Settings->MaxMovieRenderQueueJobs);
+  // mcp-cap: input (refused with an error that names the limit)
   if (Queue->GetJobs().Num() > MaxQueueJobs)
     return ResourceLimitExceeded(
         FString::Printf(TEXT("The Movie Render Queue holds more than %d jobs (its limit). Remove finished "

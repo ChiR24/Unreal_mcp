@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// manage_asset find_equivalent_materials (T059, plan engine E4): fewer shader maps and pipeline states by finding
+// manage_asset find_equivalent_materials: fewer shader maps and pipeline states by finding
 // materials that compute the same thing. Every material given is lowered into ONE e-graph, which is saturated under
 // the material rules; two materials whose every wired output lands in the same e-class compute the same values, and
 // with the same shader-relevant settings they compile to the same shaders, so one can replace the other. A second pass
@@ -26,7 +26,8 @@ bool HandleFindEquivalent(UEngineWireSubsystem* Bridge, const FString& RequestId
 {
 	TArray<UMaterial*> Materials;
 	FString Error;
-	if (!Collect(Payload, Materials, Error))
+	int32 NotRead = 0;
+	if (!Collect(Payload, Materials, Error, NotRead))
 	{
 		Bridge->SendAutomationError(Socket, RequestId, Error, TEXT("INVALID_ARGUMENT"));
 		return true;
@@ -115,6 +116,7 @@ bool HandleFindEquivalent(UEngineWireSubsystem* Bridge, const FString& RequestId
 
 	TSharedPtr<FJsonObject> Out = McpHandlerUtils::CreateResultObject();
 	Out->SetNumberField(TEXT("materialsRead"), ExactReads.Num());
+	ReportNotRead(Out, NotRead);
 	Out->SetArrayField(TEXT("skipped"), McpHandlerUtils::ToJsonStringArray(Skipped));
 	Out->SetArrayField(TEXT("identical"), ExactGroups);
 	Out->SetArrayField(TEXT("sameExceptParameterDefaults"), ParentGroups);

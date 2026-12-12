@@ -204,7 +204,8 @@ bool Handle(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSh
 {
 	bool bRecover = false;
 	Payload->TryGetBoolField(TEXT("recover"), bRecover);
-	TArray<FFinding> Findings = Check();
+	bool bTruncated = false;
+	TArray<FFinding> Findings = Check(&bTruncated);
 	TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
 	int32 Done = 0;
 	TArray<FString> Notes;
@@ -217,7 +218,7 @@ bool Handle(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSh
 			Before.Add(MakeShared<FJsonValueObject>(ToJson(Finding)));
 		}
 		Out->SetArrayField(TEXT("before"), Before);
-		Findings = Check();
+		Findings = Check(&bTruncated);
 	}
 	TArray<TSharedPtr<FJsonValue>> Rows, NoteRows;
 	for (const FFinding& Finding : Findings)
@@ -230,6 +231,10 @@ bool Handle(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSh
 	}
 	Out->SetArrayField(TEXT("stale"), Rows);
 	Out->SetBoolField(TEXT("clean"), Findings.IsEmpty());
+	if (bTruncated)
+	{
+		Out->SetBoolField(TEXT("truncated"), true); // the first 200 stale items are listed (and recovered)
+	}
 	Out->SetBoolField(TEXT("liveCoding"), WITH_LIVE_CODING != 0);
 	Out->SetNumberField(TEXT("modulesFollowed"), Loaded().Num());
 	Out->SetNumberField(TEXT("modulesKeptMapped"), Pinned().Num());
@@ -241,7 +246,8 @@ bool Handle(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSh
 	}
 	const FString Message = Findings.IsEmpty() ?
 		(bRecover && Done > 0 ? FString::Printf(TEXT("Recovered %d stale item(s); nothing stale is left."), Done) : FString(TEXT("Nothing is stale after the reloads this session.")))
-		: FString::Printf(TEXT("%d stale item(s)%s."), Findings.Num(), bRecover ? *FString::Printf(TEXT(" left after recovering %d"), Done) : TEXT("; recover re-instances and re-parents them"));
+		: FString::Printf(TEXT("%d stale item(s)%s."), Findings.Num(), bRecover ? *FString::Printf(TEXT(" left after recovering %d"), Done) : TEXT("; recover re-instances and re-parents them"))
+		+ (bTruncated ? TEXT(" Only the first 200 are listed: call again to see the rest.") : TEXT(""));
 	Subsystem.SendAutomationResponse(Socket, RequestId, true, Message, Out);
 	return true;
 }

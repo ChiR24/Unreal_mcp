@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// manage_asset suggest_material_functions (plan engine E4, babble library learning): the subgraphs a set of materials
+// manage_asset suggest_material_functions (babble library learning): the subgraphs a set of materials
 // repeats, as candidate Material Functions. Every material is lowered into one e-graph and saturated under the material
 // rules, so a subgraph written two ways (a * b and b * a, x / 2 and x * 0.5) is one candidate; McpLearnLibrary then
 // anti-unifies its classes and keeps, by beam extraction, the abstractions that make the whole set smallest with each
@@ -61,7 +61,8 @@ bool HandleSuggestFunctions(UEngineWireSubsystem* Bridge, const FString& Request
 {
 	TArray<UMaterial*> Materials;
 	FString Error;
-	if (!Collect(Payload, Materials, Error))
+	int32 NotRead = 0;
+	if (!Collect(Payload, Materials, Error, NotRead))
 	{
 		Bridge->SendAutomationError(Socket, RequestId, Error, TEXT("INVALID_ARGUMENT"));
 		return true;
@@ -107,6 +108,7 @@ bool HandleSuggestFunctions(UEngineWireSubsystem* Bridge, const FString& Request
 	}
 	TSharedPtr<FJsonObject> Out = McpHandlerUtils::CreateResultObject();
 	Out->SetNumberField(TEXT("materialsRead"), Reads.Num());
+	ReportNotRead(Out, NotRead);
 	Out->SetArrayField(TEXT("skipped"), McpHandlerUtils::ToJsonStringArray(Skipped));
 	Out->SetArrayField(TEXT("functions"), Functions);
 	Out->SetNumberField(TEXT("nodesBefore"), Learned.CostBefore);

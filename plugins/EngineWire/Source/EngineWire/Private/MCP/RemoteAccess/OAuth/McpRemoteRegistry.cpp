@@ -176,6 +176,7 @@ EAdded Add(const FMcpRemoteClient& Client)
 	LoadRegistryLocked(R);
 	const double Now = FPlatformTime::Seconds();
 	R.Recent.RemoveAll([Now](double At) { return At + 3600.0 < Now; });
+	// mcp-cap: input (past the hour's registrations the app is refused with a 429 in McpRemoteRegister.cpp)
 	if (R.Recent.Num() >= MaxRegistrationsPerHour)
 	{
 		return EAdded::TooMany;

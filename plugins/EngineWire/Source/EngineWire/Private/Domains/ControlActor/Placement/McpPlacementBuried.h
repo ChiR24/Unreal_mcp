@@ -6,7 +6,7 @@
 
 class AActor;
 
-// A prop buried in another, measured on what the two draw rather than on how they collide (plan E12 into T037).
+// A prop buried in another, measured on what the two draw rather than on how they collide.
 // The collision checks see only what bodies touch, so a prop wholly inside a rock that collides by its own triangles
 // (it touches none of them), or a prop inside a shell whose shapes do not push it, read as apart. Here the other
 // actor's render triangles get a fast winding number tree (Barill et al. 2018) and the prop's surface is sampled by

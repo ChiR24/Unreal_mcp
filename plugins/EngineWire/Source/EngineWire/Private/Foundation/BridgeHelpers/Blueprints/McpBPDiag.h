@@ -50,6 +50,7 @@ inline bool McpCompileBlueprintWithDiagnostics(
   McpCompileBlueprint(Blueprint, &Results);
 
   TArray<TSharedPtr<FJsonValue>> Diagnostics;
+  int32 DiagnosticsOmitted = 0;
   for (const TSharedRef<FTokenizedMessage> &Message : Results.Messages) {
     const EMessageSeverity::Type Severity = Message->GetSeverity();
     const bool bIsError = Severity == EMessageSeverity::Error;
@@ -62,6 +63,7 @@ inline bool McpCompileBlueprintWithDiagnostics(
       OutFirstError = Text;
     }
     if (Diagnostics.Num() >= MaxDiagnostics) {
+      ++DiagnosticsOmitted; // reported as diagnosticsOmitted
       continue;
     }
     TSharedPtr<FJsonObject> Entry = MakeShared<FJsonObject>();
@@ -123,15 +125,23 @@ inline bool McpCompileBlueprintWithDiagnostics(
     Out->SetNumberField(TEXT("errorCount"), Results.NumErrors);
     Out->SetNumberField(TEXT("warningCount"), Results.NumWarnings);
     const int32 FirstCheck = Diagnostics.Num();
-    McpAddSoundNodeWarnings(Blueprint, Diagnostics, MaxDiagnostics);
-    McpAddStaleReadWarnings(Blueprint, Diagnostics, MaxDiagnostics);
-    McpAddRandomReadWarnings(Blueprint, Diagnostics, MaxDiagnostics);
-    McpAddTimerNameWarnings(Blueprint, Diagnostics, MaxDiagnostics);
-    McpAddLoopLatentWarnings(Blueprint, Diagnostics, MaxDiagnostics);
-    McpAddTickRestartWarnings(Blueprint, Diagnostics, MaxDiagnostics);
-    McpAddWaitRereadWarnings(Blueprint, Diagnostics, MaxDiagnostics);
+    McpAddSoundNodeWarnings(Blueprint, Diagnostics);
+    McpAddStaleReadWarnings(Blueprint, Diagnostics);
+    McpAddRandomReadWarnings(Blueprint, Diagnostics);
+    McpAddTimerNameWarnings(Blueprint, Diagnostics);
+    McpAddLoopLatentWarnings(Blueprint, Diagnostics);
+    McpAddTickRestartWarnings(Blueprint, Diagnostics);
+    McpAddWaitRereadWarnings(Blueprint, Diagnostics);
+    // The compiler's messages and the checks' findings, the first MaxDiagnostics of them; the rest are counted.
+    if (Diagnostics.Num() > MaxDiagnostics) {
+      DiagnosticsOmitted += Diagnostics.Num() - MaxDiagnostics;
+      Diagnostics.SetNum(MaxDiagnostics);
+    }
     if (Diagnostics.Num() > 0) {
       Out->SetArrayField(TEXT("diagnostics"), Diagnostics);
+    }
+    if (DiagnosticsOmitted > 0) {
+      Out->SetNumberField(TEXT("diagnosticsOmitted"), DiagnosticsOmitted);
     }
     // These checks find what the compiler accepts, so a reply that only says it compiled reads as all is well: the
     // receipt carries the result's warnings. The compiler's own warnings go with them: "DoesSaveGameExist was

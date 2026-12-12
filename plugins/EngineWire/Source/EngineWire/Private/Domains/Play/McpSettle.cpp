@@ -195,6 +195,7 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
                                                              "Play or Simulate first."));
     }
     const TArray<FString> Names = McpHandlerUtils::GetStringArrayField(Payload, TEXT("actorNames"));
+    // mcp-cap: input (refused with an error that names the limit)
     if (Names.Num() == 0 || Names.Num() > MaxActors)
     {
         return Refuse(TEXT("INVALID_ARGUMENT"), FString::Printf(TEXT("actorNames lists 1 to %d actors to settle."), MaxActors));

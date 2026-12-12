@@ -186,6 +186,7 @@ FString FSouffleLowering::Run()
 	}
 	for (const Souffle::FDecl& Decl : Ast.Decls)
 	{
+		// mcp-cap: input (refused with an error naming the limit)
 		if (Decl.Columns.Num() > MaxArity)
 		{
 			return FString::Printf(TEXT("line %d: %s has %d columns; at most %d"), Decl.Line, *Decl.Name, Decl.Columns.Num(), MaxArity);
@@ -209,7 +210,7 @@ FString FSouffleLowering::Run()
 	return FString();
 }
 
-FString FEngine::LoadSouffle(const FString& Program)
+FString FEngine::LoadSouffle(const FString& Program, bool bDerive)
 {
 	Clear();
 	Souffle::FProgram Ast;
@@ -233,8 +234,11 @@ FString FEngine::LoadSouffle(const FString& Program)
 		Clear();
 		return Error;
 	}
-	FString Unused;
-	Reset(FFactSet(), Unused);
+	if (bDerive)
+	{
+		FString Why; // the program's own facts derived under the budget set; Stopped() keeps why they stopped
+		Reset(FFactSet(), Why);
+	}
 	return FString();
 }
 } // namespace McpDatalog

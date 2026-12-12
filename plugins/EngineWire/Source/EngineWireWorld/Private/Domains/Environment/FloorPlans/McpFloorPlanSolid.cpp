@@ -1,7 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // Laying the shell in the level (McpFloorPlan.h): as one static mesh actor per box, or, with solid, as one watertight
-// mesh made by Manifold booleans (plan E12). The solid is built a second way from the boxes: the walls laid whole, as
+// mesh made by Manifold booleans. The solid is built a second way from the boxes: the walls laid whole, as
 // if the plan had no openings, everything united, and each door and window cut out as a box through its wall. It must
 // be a closed oriented manifold that crosses itself nowhere, and equal to the union of the cut boxes: what it has that
 // the union lacks and what the union has that it lacks are each measured as a boolean's volume and must be nil, so no

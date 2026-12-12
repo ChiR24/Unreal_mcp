@@ -52,6 +52,7 @@ struct FAudit
     void Add(const FWhere& At, const FSite& Site, const FFinding& Finding)
     {
         ++Findings;
+        // mcp-cap: reported (findingCount and truncated: Findings counts every finding)
         if (Rows.Num() >= MaxRows)
         {
             return;

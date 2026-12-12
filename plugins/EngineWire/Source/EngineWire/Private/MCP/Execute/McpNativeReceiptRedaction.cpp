@@ -22,13 +22,15 @@ FString McpRedactText(const FString& Value)
 	return Masked;
 }
 
-TArray<TSharedPtr<FJsonValue>> McpBoundJsonArray(TArray<TSharedPtr<FJsonValue>> Values)
+void McpSetBoundJsonArray(FJsonObject& Receipt, const FString& Field, TArray<TSharedPtr<FJsonValue>> Values)
 {
 	if (Values.Num() > McpMaxReceiptArray)
 	{
+		// The receipt says how many it left out (<field>Omitted), so a long list never reads as the whole of it.
+		Receipt.SetNumberField(Field + TEXT("Omitted"), Values.Num() - McpMaxReceiptArray);
 		Values.SetNum(McpMaxReceiptArray);
 	}
-	return Values;
+	Receipt.SetArrayField(Field, Values);
 }
 
 bool McpSerializedResultExceeds(

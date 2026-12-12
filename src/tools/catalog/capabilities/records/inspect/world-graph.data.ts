@@ -50,7 +50,8 @@ export const WORLD_GRAPH_RECORDS: readonly CapabilityRecordSource[] = [
     required: [],
     outputProps: {
       objects: { ...BOUNDARY_ROWS, description: 'Object rows: name, class, center, extent (cm), distance (near), room and area (withRooms).' },
-      matched: { type: 'integer', description: 'within: objects overlapping the box before limit.' },
+      matched: { type: 'integer', description: 'within: objects overlapping the box; near with radius: objects within it (both before limit).' },
+      truncated: { type: 'boolean', description: 'within, or near with radius: more objects match than limit listed.' },
       object: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'locate: the actor.' },
       restsOn: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'locate: the highest box its bottom meets.' },
       onTop: { ...BOUNDARY_ROWS, description: 'locate: boxes resting on its top.' },

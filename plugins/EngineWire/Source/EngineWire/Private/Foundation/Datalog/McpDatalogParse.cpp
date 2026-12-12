@@ -11,7 +11,7 @@
 
 namespace McpDatalog
 {
-FString FEngine::Load(const FString& Program)
+FString FEngine::Load(const FString& Program, bool bDerive)
 {
 	Clear();
 	FLexer Lex{Program};
@@ -84,6 +84,7 @@ FString FEngine::Load(const FString& Program)
 					return FString::Printf(TEXT("%s: expected ) (comparisons, intervals and functions need the full solver)."), *Name);
 				}
 			}
+			// mcp-cap: input (refused with an error naming the limit)
 			if (Args.Num() > MaxArity)
 			{
 				return FString::Printf(TEXT("%s has %d arguments; at most %d here."), *Name, Args.Num(), MaxArity);
@@ -184,7 +185,10 @@ FString FEngine::Load(const FString& Program)
 	{
 		return Prepared;
 	}
-	Reset(TArray<FAtomText>());
+	if (bDerive)
+	{
+		Reset(TArray<FAtomText>());
+	}
 	return FString();
 }
 

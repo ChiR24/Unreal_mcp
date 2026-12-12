@@ -97,6 +97,7 @@ void FMcpPattern::Compile()
 
 void FMcpPattern::Run(const FMcpEGraph& Graph, int32 Pc, TArray<FMcpEClassId>& Regs, TArray<FMcpSubst>& Out, int32 Limit, int64& Steps) const
 {
+	// mcp-cap: bound (the runner's match limit and step budget: a banned rule is tried again later, and the report says why the run stopped)
 	if (Out.Num() >= Limit || Steps < 0)
 	{
 		return;
@@ -135,6 +136,7 @@ void FMcpPattern::Run(const FMcpEGraph& Graph, int32 Pc, TArray<FMcpEClassId>& R
 			Regs[Instr.Out + Index] = Node.Children[Index];
 		}
 		Run(Graph, Pc + 1, Regs, Out, Limit, Steps);
+		// mcp-cap: bound (the runner's match limit, as above)
 		if (Out.Num() >= Limit)
 		{
 			return;
@@ -253,6 +255,7 @@ void FMcpRewrite::Search(const FMcpEGraph& Graph, TArray<FMcpMatch>& Out, int32 
 		{
 			Out.Add({Graph.Find(Candidate), MoveTemp(Subst)});
 		}
+		// mcp-cap: bound (the runner's match limit: past it the rule is banned for a while, as egg's BackoffScheduler, and its report says why it stopped)
 		if (Out.Num() >= Limit)
 		{
 			return;

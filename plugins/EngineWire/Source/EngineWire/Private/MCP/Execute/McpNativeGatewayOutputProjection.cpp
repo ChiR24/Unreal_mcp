@@ -7,6 +7,98 @@
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 
+namespace
+{
+// One name for one thing in every reply. A declared property's "x-aliases" lists the older names handlers
+// still answer the same value under (blueprintPath for the asset a call made, nodeGuid for a node id), matched from the
+// live replies of every suite. The canonical name is filled from the first alias present; the old name is handled as
+// before: a declared one (marked "deprecated") keeps answering, an undeclared one is folded into details.
+const TArray<TSharedPtr<FJsonValue>>* McpAliasesOf(const TSharedPtr<FJsonObject>& Schema)
+{
+	const TArray<TSharedPtr<FJsonValue>>* Aliases = nullptr;
+	return Schema.IsValid() && Schema->TryGetArrayField(TEXT("x-aliases"), Aliases) ? Aliases : nullptr;
+}
+
+TSharedPtr<FJsonValue> McpFindByAlias(const TArray<TSharedPtr<FJsonValue>>& Aliases, std::initializer_list<const FJsonObject*> Sources)
+{
+	for (const TSharedPtr<FJsonValue>& Alias : Aliases)
+	{
+		for (const FJsonObject* Source : Sources)
+		{
+			const TSharedPtr<FJsonValue> Found = Source && Alias.IsValid() ? Source->TryGetField(Alias->AsString()) : nullptr;
+			if (Found.IsValid() && Found->Type != EJson::Null)
+			{
+				return Found;
+			}
+		}
+	}
+	return nullptr;
+}
+
+TSharedPtr<FJsonObject> McpSchemaOf(const TSharedPtr<FJsonValue>& Value)
+{
+	const TSharedPtr<FJsonObject>* Object = nullptr;
+	return Value.IsValid() && Value->TryGetObject(Object) && Object ? *Object : nullptr;
+}
+
+// The value with canonical names filled in wherever its schema declares them, nested objects and list items included.
+// Copies only what changes: the handler's own objects are shared, never edited.
+TSharedPtr<FJsonValue> McpCanonicalNames(const TSharedPtr<FJsonValue>& Value, const TSharedPtr<FJsonObject>& Schema)
+{
+	if (!Value.IsValid() || !Schema.IsValid())
+	{
+		return Value;
+	}
+	const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
+	if (Value->TryGetArray(List))
+	{
+		const TSharedPtr<FJsonObject> Items = McpSchemaOf(Schema->TryGetField(TEXT("items")));
+		if (!Items.IsValid())
+		{
+			return Value;
+		}
+		TArray<TSharedPtr<FJsonValue>> Out;
+		bool bChanged = false;
+		for (const TSharedPtr<FJsonValue>& Item : *List)
+		{
+			Out.Add(McpCanonicalNames(Item, Items));
+			bChanged = bChanged || Out.Last() != Item;
+		}
+		return bChanged ? MakeShared<FJsonValueArray>(Out) : Value;
+	}
+	const TSharedPtr<FJsonObject>* Object = nullptr;
+	const TSharedPtr<FJsonObject>* Properties = nullptr;
+	if (!Value->TryGetObject(Object) || !Object || !Schema->TryGetObjectField(TEXT("properties"), Properties) || !Properties)
+	{
+		return Value;
+	}
+	TSharedPtr<FJsonObject> Copy;
+	for (const auto& Property : (*Properties)->Values)
+	{
+		const TSharedPtr<FJsonObject> PropertySchema = McpSchemaOf(Property.Value);
+		const TSharedPtr<FJsonValue>* Field = (*Object)->Values.Find(Property.Key);
+		TSharedPtr<FJsonValue> Named;
+		if (Field)
+		{
+			Named = McpCanonicalNames(*Field, PropertySchema);
+			if (Named == *Field) continue;
+		}
+		else if (const TArray<TSharedPtr<FJsonValue>>* Aliases = McpAliasesOf(PropertySchema))
+		{
+			Named = McpCanonicalNames(McpFindByAlias(*Aliases, {Object->Get()}), PropertySchema);
+		}
+		if (!Named.IsValid()) continue;
+		if (!Copy.IsValid())
+		{
+			Copy = MakeShared<FJsonObject>();
+			Copy->Values = (*Object)->Values;
+		}
+		Copy->Values.Add(Property.Key, Named);
+	}
+	return Copy.IsValid() ? MakeShared<FJsonValueObject>(Copy) : Value;
+}
+} // namespace
+
 TSharedPtr<FJsonObject> McpProjectCanonicalOutput(
 	const TSharedPtr<FJsonObject>& Result, const TSharedPtr<FJsonObject>& OutputSchema)
 {
@@ -25,15 +117,20 @@ TSharedPtr<FJsonObject> McpProjectCanonicalOutput(
 	TSharedPtr<FJsonObject> Projected = MakeShared<FJsonObject>();
 	for (const auto& Property : (*Properties)->Values)
 	{
+		const TSharedPtr<FJsonObject> PropertySchema = McpSchemaOf(Property.Value);
 		if (const TSharedPtr<FJsonValue>* Field = Result->Values.Find(Property.Key))
 		{
-			Projected->Values.Add(Property.Key, *Field);
+			Projected->Values.Add(Property.Key, McpCanonicalNames(*Field, PropertySchema));
 		}
-		else if (bHasPayload)
+		else if (const TSharedPtr<FJsonValue>* PayloadField = bHasPayload ? (*Payload)->Values.Find(Property.Key) : nullptr)
 		{
-			if (const TSharedPtr<FJsonValue>* PayloadField = (*Payload)->Values.Find(Property.Key))
+			Projected->Values.Add(Property.Key, McpCanonicalNames(*PayloadField, PropertySchema));
+		}
+		else if (const TArray<TSharedPtr<FJsonValue>>* Aliases = McpAliasesOf(PropertySchema))
+		{
+			if (TSharedPtr<FJsonValue> Found = McpFindByAlias(*Aliases, {Result.Get(), bHasPayload ? Payload->Get() : nullptr}))
 			{
-				Projected->Values.Add(Property.Key, *PayloadField);
+				Projected->Values.Add(Property.Key, McpCanonicalNames(Found, PropertySchema));
 			}
 		}
 	}
@@ -85,7 +182,9 @@ TSharedPtr<FJsonObject> McpProjectCanonicalOutput(
 		}
 		if (Details.IsValid())
 		{
-			Projected->SetObjectField(TEXT("details"), Details);
+			// A details object whose schema declares names (a list the handler answers under an undeclared field) gets them too.
+			Projected->Values.Add(TEXT("details"),
+				McpCanonicalNames(MakeShared<FJsonValueObject>(Details), McpSchemaOf((*Properties)->TryGetField(TEXT("details")))));
 		}
 	}
 	return Projected;

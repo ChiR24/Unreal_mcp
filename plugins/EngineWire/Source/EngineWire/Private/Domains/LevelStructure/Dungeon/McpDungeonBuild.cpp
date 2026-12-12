@@ -3,6 +3,7 @@
 // generate_dungeon's builder (McpDungeon.h): the layout as level actors.
 
 #include "Domains/LevelStructure/Dungeon/McpDungeon.h"
+#include "Domains/ControlActor/Placement/Room/McpWalkFix.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Editor/EditorEngine.h"
@@ -49,6 +50,10 @@ struct FSpawner
         if (!Tag.IsEmpty())
         {
             Actor->Tags.Add(FName(*Tag));
+        }
+        if (Role.StartsWith(TEXT("Wall")))
+        {
+            McpPlacement::DeclareAccess(*Actor, McpPlacement::EAccess::Wall); // a wall of its rooms, whatever its block shape
         }
         ++Count;
         if (!Role.StartsWith(TEXT("Floor")) && !Role.StartsWith(TEXT("Wall")))

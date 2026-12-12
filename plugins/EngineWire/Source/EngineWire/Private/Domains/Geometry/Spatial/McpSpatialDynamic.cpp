@@ -193,6 +193,7 @@ TSharedPtr<FJsonObject> RepairReportJson(const McpSpatial::FRepairReport& Report
     const auto Round = [](double V) { return FMath::RoundToDouble(V * 1000.0) / 1000.0; };
     TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
     Result->SetStringField(TEXT("tier"), Report.Tier);
+    if (Report.bOutOfTime) Result->SetBoolField(TEXT("outOfTime"), true);
     Result->SetObjectField(TEXT("before"), TopologyJson(Report.Before));
     Result->SetObjectField(TEXT("after"), TopologyJson(Report.After));
     TArray<TSharedPtr<FJsonValue>> Shells;

@@ -10,7 +10,7 @@
 class FMcpBridgeWebSocket;
 class UEngineWireSubsystem;
 
-// system_control audit_save_games (T007). classes: each SaveGame class (native, and Blueprint ones under path) for
+// system_control audit_save_games. classes: each SaveGame class (native, and Blueprint ones under path) for
 // fields that cannot come back from a slot as UGameplayStatics writes it, every object as its path name: references to
 // actors or components (they resolve only to a placed one with the same name in a loaded level, never to a spawned
 // one), instanced subobjects (their paths name the save object, which loading makes anew under another name), and as

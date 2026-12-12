@@ -24,6 +24,7 @@ constexpr int32 ImportCheckMaxTriangles = 1000000;
 bool ReadStaticTriangles(const UStaticMesh& Mesh, TArray<FVector3f>& OutPositions, TArray<int32>& OutCorners, int32 MaxTriangles)
 {
     const FMeshDescription* Description = Mesh.GetMeshDescription(0);
+    // mcp-cap: bound (the import's check stops at MaxTriangles; AppendInsideOutWarnings says which meshes it left to check_mesh)
     if (!Description || Description->Triangles().Num() > MaxTriangles)
     {
         return false;
@@ -39,6 +40,7 @@ bool ReadStaticTriangles(const UStaticMesh& Mesh, TArray<FVector3f>& OutPosition
 bool ReadSkeletalTriangles(const USkeletalMesh& Mesh, TArray<FVector3f>& OutPositions, TArray<int32>& OutCorners, int32 MaxTriangles)
 {
     const FSkeletalMeshModel* Model = Mesh.GetImportedModel();
+    // mcp-cap: bound (as above)
     if (!Model || !Model->LODModels.IsValidIndex(0) || Model->LODModels[0].IndexBuffer.Num() / 3 > MaxTriangles)
     {
         return false;
@@ -108,6 +110,7 @@ TSharedPtr<FJsonObject> ToJson(const FReport& Report)
 {
     const auto Vector = [](const FVector& Value) { return McpHandlerUtils::RoundedVectorToJsonArray(Value); };
     TArray<TSharedPtr<FJsonValue>> Listed;
+    // mcp-cap: sample (largestParts: the 8 largest of parts, which counts them all)
     for (int32 Index = 0; Index < FMath::Min(Report.Parts.Num(), 8); ++Index)
     {
         const FPart& Part = Report.Parts[Index];
@@ -170,6 +173,18 @@ void AppendInsideOutWarnings(const TArray<UObject*>& Assets, const TSharedPtr<FJ
     {
         if (!ReadSourceTriangles(Asset, Positions, Corners, ImportCheckMaxTriangles))
         {
+            const UStaticMesh* Static = Cast<UStaticMesh>(Asset);
+            const USkeletalMesh* Skeletal = Cast<USkeletalMesh>(Asset);
+            const FMeshDescription* Description = Static ? Static->GetMeshDescription(0) : nullptr;
+            const FSkeletalMeshModel* Model = Skeletal ? Skeletal->GetImportedModel() : nullptr;
+            const int64 Triangles = Description ? Description->Triangles().Num()
+                : Model && Model->LODModels.IsValidIndex(0) ? Model->LODModels[0].IndexBuffer.Num() / 3 : 0;
+            if (Triangles > ImportCheckMaxTriangles)
+            {
+                const FString Path = Asset->GetPackage()->GetName();
+                McpHandlerUtils::AppendWarning(Result, FString::Printf(TEXT("%s has %lld triangles, over the %d the import checks for inside-out "
+                    "parts: it was not checked. inspect.check_mesh with meshPath %s reads any size."), *Path, Triangles, ImportCheckMaxTriangles, *Path));
+            }
             continue;
         }
         const int32 InsideOut = Analyze(Positions, Corners).InsideOutParts;

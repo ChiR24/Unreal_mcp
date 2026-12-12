@@ -3,7 +3,7 @@
 
 #include "CoreMinimal.h"
 
-// Landform tiles (the plan's E3 for terrain tiles): the region cut into square tiles, each a height-level tile from a kit
+// Landform tiles  : the region cut into square tiles, each a height-level tile from a kit
 // (flat, ramp, outer corner, inner corner, saddle) given by the level at its four corners, laid by wave function collapse
 // with backtracking (McpModuleKit::Solve with a rule table) so that two tiles side by side agree on the two corners they
 // share: the kit's sockets are the corner levels of an edge. The laid tiles give compile_terrain's membrane a target at

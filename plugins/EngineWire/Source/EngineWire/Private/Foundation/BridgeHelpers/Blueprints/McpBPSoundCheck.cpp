@@ -59,7 +59,7 @@ static FString DescribeEndlessSound(const USoundBase* Sound)
   return FString();
 }
 
-void McpAddSoundNodeWarnings(const UBlueprint* Blueprint, TArray<TSharedPtr<FJsonValue>>& Diagnostics, int32 MaxDiagnostics)
+void McpAddSoundNodeWarnings(const UBlueprint* Blueprint, TArray<TSharedPtr<FJsonValue>>& Diagnostics)
 {
   if (!Blueprint) return;
   TArray<UEdGraph*> Graphs;
@@ -81,13 +81,13 @@ void McpAddSoundNodeWarnings(const UBlueprint* Blueprint, TArray<TSharedPtr<FJso
       const FString Where = FString::Printf(TEXT("%s (%s in %s) plays %s"), *Name.ToString(), *Node->GetName(), *Graph->GetName(), *Sound->GetName());
       const UEdGraphPin* AttenuationPin = Call->FindPin(TEXT("AttenuationSettings"));
       if (bAtLocation && AttenuationPin && AttenuationPin->LinkedTo.Num() == 0 && !AttenuationPin->DefaultObject
-          && !Sound->GetAttenuationSettingsToApply() && Diagnostics.Num() < MaxDiagnostics)
+          && !Sound->GetAttenuationSettingsToApply())
       {
         McpAddCheckWarning(Diagnostics, Where + TEXT(" with no attenuation, so it is heard at full volume at any distance: set "
             "the node's Attenuation Settings, or give the sound attenuation."));
       }
       const FString Endless = bForgotten ? DescribeEndlessSound(Sound) : FString();
-      if (!Endless.IsEmpty() && Diagnostics.Num() < MaxDiagnostics)
+      if (!Endless.IsEmpty())
       {
         McpAddCheckWarning(Diagnostics, FString::Printf(TEXT("%s, which %s: nothing can stop it, so every call adds a copy that "
             "plays until the level unloads. Use SpawnSound2D or SpawnSoundAtLocation and keep the AudioComponent it returns, "

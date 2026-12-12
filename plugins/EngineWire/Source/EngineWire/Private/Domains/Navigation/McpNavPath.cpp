@@ -50,7 +50,7 @@ bool McpReadNavEnd(UWorld* World, const TSharedPtr<FJsonObject>& Payload, const 
 }
 
 bool FindNavPath(UWorld* World, const FVector& From, const FVector& To, const FVector& Extent, FMcpNavPath& Out,
-                 FString& OutCode, FString& OutMessage)
+                 FString& OutCode, FString& OutMessage, bool bTakeQueuedAreas)
 {
     UNavigationSystemV1* NavSys = World ? FNavigationSystem::GetCurrent<UNavigationSystemV1>(World) : nullptr;
     ANavigationData* NavData = NavSys ? NavSys->GetDefaultNavDataInstance(FNavigationSystem::DontCreate) : nullptr;
@@ -70,10 +70,14 @@ bool FindNavPath(UWorld* World, const FVector& From, const FVector& To, const FV
         OutMessage = TEXT("The level changed since the nav mesh was built and its auto update is off, so a path read now could be stale: rebuild it (manage_ai configure_navigation).");
         return false;
     }
-    if (NavSys->IsNavigationBuildInProgress() || NavSys->HasDirtyAreasQueued())
+    // Otherwise only a change the nav system will take in counts: with its building locked, or in a game whose nav mesh is
+    // static, queued areas are never built, and the mesh as it stands is the one walked.
+    const bool bTakesChanges = !bTakeQueuedAreas && !NavSys->IsNavigationBuildingLocked() && (!World->IsGameWorld() || NavData->GetRuntimeGenerationMode() != ERuntimeGenerationType::Static);
+    if (NavSys->IsNavigationBuildInProgress() || (bTakesChanges && NavSys->HasDirtyAreasQueued()))
     {
         OutCode = TEXT("NAV_BUILD_IN_PROGRESS");
-        OutMessage = TEXT("The nav mesh is still building, so a path read now could be stale: ask again once it is built.");
+        OutMessage = FString::Printf(TEXT("The nav mesh is still building (%d tile task(s) left%s), so a path read now could be stale: ask again once it is built."),
+                                     NavSys->GetNumRemainingBuildTasks(), bTakesChanges && NavSys->HasDirtyAreasQueued() ? TEXT(", changed areas queued") : TEXT(""));
         return false;
     }
     Out.NavData = NavData->GetName();

@@ -41,6 +41,7 @@ void Guards(const TArray<const FStoredSample*>& Samples, TArray<TPair<FString, T
     }
     for (const auto& Pair : Values)
     {
+        // mcp-cap: bound (a field with more than MaxGuardValues values is not split on, as Daikon splits only on small domains)
         if (Pair.Value.Num() < 2 || Pair.Value.Num() > MaxGuardValues) continue;
         for (const auto& Value : Pair.Value)
         {
@@ -97,6 +98,7 @@ void Guards(const TArray<const FStoredSample*>& Samples, TArray<TPair<FString, T
     for (const FString& Name : Names)
     {
         const TMap<FString, TSharedPtr<FJsonValue>>& Seen = Settings[Name];
+        // mcp-cap: bound (a field with more than MaxGuardValues values is not split on, as Daikon splits only on small domains)
         if ((Met[Name] == Read && Seen.Num() < 2) || Seen.Num() > MaxGuardValues) continue;
         for (const auto& Value : Seen)
         {

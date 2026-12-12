@@ -81,7 +81,7 @@ struct FTraceSpec
     (McpWeatherTrace.cpp). */
 FBins Trace(UWorld* World, const TArray<AActor*>& Targets, const FTraceSpec& Spec);
 
-// Wear laid as a map (the plan's E3 for wear placement): the traced cells of each face plane are one grid, and each
+// Wear laid as a map: the traced cells of each face plane are one grid, and each
 // cell is given a layer or left clean by the zoning collapse (McpZones::SolveAllowed): a layer only where its agent
 // gathered at least its minShare, clean only where no layer's requireShare is reached, and layers kept apart never in
 // side by side cells (a layer kept from itself never abuts). One decal goes on each cell given a layer.

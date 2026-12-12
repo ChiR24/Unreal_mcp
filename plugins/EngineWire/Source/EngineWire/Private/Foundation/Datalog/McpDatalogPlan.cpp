@@ -109,6 +109,11 @@ FString FEngine::Prepare()
 			Code(Agg.Body);
 		}
 		RangeHints(Rule);
+		const FString BadPattern = CheckPatterns(Rule);
+		if (!BadPattern.IsEmpty())
+		{
+			return BadPattern;
+		}
 	}
 	for (FRule& Rule : Rules)
 	{

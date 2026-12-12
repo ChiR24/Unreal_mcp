@@ -118,6 +118,7 @@ TArray<FItem> CollectItems(UWorld* World, const TSet<AActor*>& Named, bool bArea
             return bNear ? A.Box.ComputeSquaredDistanceToPoint(Focus) < B.Box.ComputeSquaredDistanceToPoint(Focus)
                          : A.Box.GetVolume() > B.Box.GetVolume();
         });
+        // mcp-cap: reported (InScope counts every actor in reach; describe_relations answers truncated, arrange sceneTruncated)
         Items.SetNum(MaxActors);
     }
     // Names, shapes and footprints only for the actors judged.
