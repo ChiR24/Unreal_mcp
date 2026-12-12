@@ -115,7 +115,29 @@ FString ExactText(const FProperty *Property, void *Value, bool &bExact) {
   bExact = false;
   return FString();
 }
+
+// The text a compile rebuilds Value's default from: exact for reals and structs of them, else the engine's own export.
+FString VariableDefaultTextOf(const FProperty *Property, void *Value) {
+  bool bExact = true;
+  FString Text = ExactText(Property, Value, bExact);
+  if (!bExact) {
+    Text.Reset();
+    MCP_PROPERTY_EXPORT_TEXT(Property, Text, Value, nullptr, nullptr, PPF_None);
+  }
+  return Text;
+}
 } // namespace
+
+FString McpNewVariableDefaultText(UBlueprint *Blueprint, FName VarName, const TSharedPtr<FJsonValue> &Value) {
+  UClass *Skeleton = Blueprint ? Blueprint->SkeletonGeneratedClass.Get() : nullptr;
+  FProperty *Property = Skeleton ? Skeleton->FindPropertyByName(VarName) : nullptr;
+  UObject *SkeletonDefaults = Property ? Skeleton->GetDefaultObject() : nullptr;
+  FString Text, Error;
+  if (!SkeletonDefaults || McpJsonScalarToString(Value, Text) || !ApplyJsonValueToProperty(SkeletonDefaults, Property, Value, Error)) {
+    return FString();
+  }
+  return VariableDefaultTextOf(Property, Property->ContainerPtrToValuePtr<void>(SkeletonDefaults));
+}
 
 bool McpApplyVariableDefault(UBlueprint *Blueprint, FName VarName,
                              const TSharedPtr<FJsonValue> &Value,
@@ -163,11 +185,11 @@ bool McpApplyVariableDefault(UBlueprint *Blueprint, FName VarName,
     if (Kept.Refuses(Changed, OutError, OutCode)) {
       return false;
     }
-    bool bExact = true;
-    FString DefaultText = ExactText(Property, Property->ContainerPtrToValuePtr<void>(CDO), bExact);
-    if (!bExact) {
-      DefaultText.Reset();
-      MCP_PROPERTY_EXPORT_TEXT(Property, DefaultText, Property->ContainerPtrToValuePtr<void>(CDO), nullptr, nullptr, PPF_None);
+    const FString DefaultText = VariableDefaultTextOf(Property, Property->ContainerPtrToValuePtr<void>(CDO));
+    // The last compile built the class default and every copy from this text already (a new variable's, given before it
+    // by McpNewVariableDefaultText): nothing to carry or compile again.
+    if (Changed.IsEmpty() && Blueprint->NewVariables[Index].DefaultValue.Equals(DefaultText, ESearchCase::CaseSensitive)) {
+      return true;
     }
     Blueprint->NewVariables[Index].DefaultValue = DefaultText;
     // Before the compile: it replaces the placed actors, and the followers would be the ones it threw away.

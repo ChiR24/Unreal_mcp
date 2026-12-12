@@ -7,8 +7,9 @@
  * while the request's own steps are still on top, a script and a watch stop at a breach, the barrier's undo never applies
  * a step that holds an enum's saved state, its refusal counts nothing outside the caller's paths, and nothing of it is
  * read off the game thread. EngineWire.PathGate.FollowedDefaults proves a write to a default that copies outside the
- * caller's paths follow is refused before anything changes, and EngineWire.PathGate.ScsReach that a component edit is
- * refused only for an outside copy that would take what it writes; these pin where each such write checks.
+ * caller's paths follow is refused before anything changes, EngineWire.PathGate.ScsReach that a component edit is
+ * refused only for an outside copy that would take what it writes, and EngineWire.PathGate.VariableReach that a new
+ * variable's default reaches the copies only through the compile; these pin where each such write checks.
  */
 
 import { readFileSync } from 'node:fs';
@@ -149,9 +150,20 @@ describe('a write to a default its copies follow is refused before anything chan
     expect(sliceBetween(variable, 'TArray<UObject *> Changing(', '\n}\n')).toMatch(/!Property->Identical_InContainer\(Follower, CDO\)/u);
     expect(sliceBetween(variable, 'bool Refuses(', '\n  }\n')).toMatch(/ReachesOutsideCaller\(Changed\)[\s\S]*CopyCompleteValue\(Property->ContainerPtrToValuePtr<void>\(CDO\), Value\)/u);
     const apply = sliceBetween(variable, 'bool McpApplyVariableDefault(', '\n}\n');
-    expect(apply.match(/if \(Kept\.Refuses\(Changed, OutError, OutCode\)\) \{\s*return false;\s*\}\s*(?:bool bExact = true;[\s\S]*?)?Blueprint->NewVariables\[Index\]\.DefaultValue =/gu)).toHaveLength(2);
+    // A scalar's branch and an object's alike: the refusal comes before the variable's text is kept.
+    const objectBranch = apply.indexOf('CDO->Modify();');
+    for (const branch of [apply.slice(0, objectBranch), apply.slice(objectBranch)]) {
+      const refuses = branch.search(/if \(Kept\.Refuses\(Changed, OutError, OutCode\)\) \{\s*return false;\s*\}/u);
+      expect(refuses).toBeGreaterThan(-1);
+      expect(refuses).toBeLessThan(branch.indexOf('Blueprint->NewVariables[Index].DefaultValue ='));
+    }
     expect(apply).not.toMatch(/FollowDefault\(CDO, Property, Followers\)/u);
-    expect(code('Domains/Blueprint/Variables/McpBPAddVariable.cpp')).toMatch(/McpApplyVariableDefault\(Blueprint, NewVar\.VarName, DefaultVal, DefaultError, &DefaultCode\)/u);
+    const add = code('Domains/Blueprint/Variables/McpBPAddVariable.cpp');
+    expect(add).toMatch(/McpApplyVariableDefault\(Blueprint, NewVar\.VarName, DefaultVal, DefaultError, &DefaultCode\)/u);
+    // A new variable's object or array default goes in with it, before the compile that gives it to every copy.
+    const objectText = add.indexOf('McpNewVariableDefaultText(Blueprint, NewVar.VarName, DefaultVal)');
+    expect(objectText).toBeGreaterThan(add.indexOf('Blueprint->NewVariables.Add(NewVar);'));
+    expect(objectText).toBeLessThan(add.indexOf('McpSafeCompileBlueprint(Blueprint);'));
   });
 
   it('a variable\'s kept default is gone before the compile that rebuilds its class and frees its property', () => {

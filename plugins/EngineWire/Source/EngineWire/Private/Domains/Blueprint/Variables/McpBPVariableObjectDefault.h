@@ -17,4 +17,12 @@ namespace McpBlueprintHandlers {
 bool McpApplyVariableDefault(UBlueprint *Blueprint, FName VarName,
                              const TSharedPtr<FJsonValue> &Value,
                              FString &OutError, const TCHAR **OutCode = nullptr);
+
+// The DefaultValue text for an object or array default of a variable just added, read off the skeleton class the
+// Blueprint regenerated as the variable went in, before the compile that puts it on the generated class. Given as the
+// variable's DefaultValue, that compile builds the class default, every placed copy and every Blueprint made from this
+// one with it, as it does a scalar default, so nothing is written to a copy after the compile. Empty when Value is a
+// scalar (its own text is the DefaultValue), the skeleton has no such variable, or the variable cannot take the value
+// (McpApplyVariableDefault says why after the compile).
+FString McpNewVariableDefaultText(UBlueprint *Blueprint, FName VarName, const TSharedPtr<FJsonValue> &Value);
 } // namespace McpBlueprintHandlers
