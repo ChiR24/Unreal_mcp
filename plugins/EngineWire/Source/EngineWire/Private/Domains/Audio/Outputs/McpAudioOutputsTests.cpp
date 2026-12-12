@@ -2,7 +2,8 @@
 
 // A MetaSound a compiler owns, put back from the state kept when it was taken once a later step fails: its document
 // holds what it held before the write, and its builder reads that document again (a write after the restore builds on
-// it); a MetaSound made by hand at the path is refused.
+// it); a MetaSound made by hand at the path is refused. An output's package metadata (a score's kept timing) is put
+// back with it.
 
 #include "Domains/Audio/Modal/McpModalGraph.h"
 #include "Domains/Audio/Outputs/McpAudioOutputs.h"
@@ -101,6 +102,69 @@ bool FMcpAudioOutputsMetaSoundTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("as ASSET_EXISTS"), Code, FString(TEXT("ASSET_EXISTS")));
     Drop(Hand);
     Drop(Sound);
+    return true;
+}
+#endif
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/Guid.h"
+#include "Sound/SoundAttenuation.h"
+#include "UObject/MetaData.h"
+
+namespace McpAudioOutputsMetaCases
+{
+#if MCP_HAS_PACKAGE_METADATA_STRUCT
+FMetaData& Meta(const UObject& Asset)
+{
+    return Asset.GetOutermost()->GetMetaData();
+}
+#else
+UMetaData& Meta(const UObject& Asset)
+{
+    return *Asset.GetOutermost()->GetMetaData();
+}
+#endif
+} // namespace McpAudioOutputsMetaCases
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAudioOutputsMetadataTest, "EngineWire.Audio.AudioOutputs.Metadata", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpAudioOutputsMetadataTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    using McpAudioOutputsMetaCases::Meta;
+    // compile_adaptive_music keeps its timing in the score's package metadata just before it saves: a save that fails
+    // then must put that back too, or the score's kept timing no longer matches the graph put back.
+    const FString Folder = TEXT("/Temp/EngineWireTests/AudioOutputs"), Owner = TEXT("compile_adaptive_music:test");
+    const FString Name = FString::Printf(TEXT("ATT_Kept_%s"), *FGuid::NewGuid().ToString(EGuidFormats::Digits));
+    const TCHAR* const Timing = TEXT("EngineWire.Test.Timing");
+    const TCHAR* const Added = TEXT("EngineWire.Test.Added");
+    FString Error, Code;
+    McpAudioOutputs::FOutputs First(Owner);
+    USoundAttenuation* Asset = First.Take<USoundAttenuation>(Folder, Name, Error, Code);
+    if (!TestNotNull(FString::Printf(TEXT("a new output is made (%s)"), *Error), Asset))
+    {
+        return false;
+    }
+    Meta(*Asset).SetValue(Asset, Timing, TEXT("120 BPM"));
+    Asset->Attenuation.FalloffDistance = 1500.f;
+    First.Keep();
+    Asset->GetOutermost()->SetDirtyFlag(false);
+
+    McpAudioOutputs::FOutputs Again(Owner);
+    TestTrue(TEXT("its owner takes it back"), Again.Take<USoundAttenuation>(Folder, Name, Error, Code) == Asset);
+    Meta(*Asset).SetValue(Asset, Timing, TEXT("90 BPM"));
+    Meta(*Asset).SetValue(Asset, Added, TEXT("written by the call"));
+    Asset->Attenuation.FalloffDistance = 900.f;
+    Asset->MarkPackageDirty();
+    Again.Restore();
+    TestEqual(TEXT("a failure after the write puts its state back"), Asset->Attenuation.FalloffDistance, 1500.f);
+    TestEqual(TEXT("and its package metadata"), Meta(*Asset).GetValue(Asset, Timing), FString(TEXT("120 BPM")));
+    TestFalse(TEXT("without what the call added there"), Meta(*Asset).HasValue(Asset, Added));
+    TestFalse(TEXT("and leaves it clean"), Asset->GetOutermost()->IsDirty());
+    TestTrue(FString::Printf(TEXT("its owner can still rewrite it (%s)"), *Error),
+             McpAudioOutputs::FOutputs(Owner).Check(Folder, Name, USoundAttenuation::StaticClass(), Error, Code));
+    Asset->ClearFlags(RF_Public | RF_Standalone);
+    Asset->MarkAsGarbage();
     return true;
 }
 #endif

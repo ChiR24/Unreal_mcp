@@ -10,9 +10,10 @@ class UWorld;
 // compile_impact_sound, compile_adaptive_music), owned and put back. Each output carries its owner (the compiler, with
 // its prefix and the map it compiled where its outputs belong to one) in its package metadata: a rerun takes its own
 // outputs back, and an asset of the same kind at that path made by hand or by another owner is refused (ASSET_EXISTS),
-// never overwritten. Every output's whole state is kept before its first change, so a failure at any later step (a
-// write, a proof, a save, an actor that cannot be placed) puts each back from that state, whatever undo holds (inside a
-// caller's open transaction, or with undo off), saved again where the call had saved it, and deletes each it made.
+// never overwritten. Every output's whole state (and its package metadata) is kept before its first change, so a failure
+// at any later step (a write, a proof, a save, an actor that cannot be placed) puts each back from that state, whatever
+// undo holds (inside a caller's open transaction, or with undo off), saved again where the call had saved it, and
+// deletes each it made.
 namespace McpAudioOutputs
 {
 /** The owner a compile writes into its outputs: Tag (compiler and prefix) in the map World holds. */
@@ -35,8 +36,9 @@ public:
      *  every output before anything changes. */
     bool Check(const FString& Folder, const FString& Name, UClass* Kind, FString& OutError, FString& OutCode) const;
 
-    /** The output once Check allows it: this owner's earlier one, its state kept first (and Modify'd, so an open step
-     *  records it too), or a new one marked as this owner's; null with OutError and OutCode when it may not be written. */
+    /** The output once Check allows it: this owner's earlier one, its state and its package metadata kept first (and
+     *  Modify'd, so an open step records it too), or a new one marked as this owner's; null with OutError and OutCode
+     *  when it may not be written (Check's codes, PACKAGE_ERROR or CREATE_FAILED when it cannot be made). */
     UObject* Take(const FString& Folder, const FString& Name, UClass* Kind, FString& OutError, FString& OutCode);
     template <typename T>
     T* Take(const FString& Folder, const FString& Name, FString& OutError, FString& OutCode)
@@ -53,8 +55,9 @@ public:
     /** The call's writes stand: nothing is put back after this. */
     void Keep() { bKept = true; }
 
-    /** Every output put back (an earlier one to its state before this call, as an undo would (PostEditUndo; a MetaSound
-     *  registered again, so it plays what it holds), saved again when this call saved it; a new one deleted), once.
+    /** Every output put back (an earlier one to its state and package metadata before this call, as an undo would
+     *  (PostEditUndo; a MetaSound registered again, so it plays what it holds), saved again when this call saved it; a
+     *  new one deleted), once.
      *  What could not be is said in the text it returns, which starts with a space; otherwise it says that every output
      *  is as it was. */
     FString Restore();
@@ -68,6 +71,7 @@ private:
         TWeakObjectPtr<UObject> Asset;
         FString Path;
         TArray<uint8> Before;   // its state before this call, when it was there
+        TMap<FName, FString> Meta; // and its package metadata then (a score's kept timing), which Before does not hold
         bool bCreated = false;  // made by this call
         bool bSaved = false;    // saved by this call
     };

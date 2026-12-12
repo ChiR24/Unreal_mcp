@@ -36,6 +36,14 @@ UMetaData& MetaOf(const UObject& Asset)
 }
 #endif
 
+// The object's own package metadata (its owner, a score's timing): kept and put back with its state, which an
+// FObjectWriter does not hold.
+TMap<FName, FString> MetaValues(const UObject& Asset)
+{
+    const TMap<FName, FString>* Values = MetaOf(Asset).GetMapForObject(&Asset);
+    return Values ? *Values : TMap<FName, FString>();
+}
+
 // An output put back from its kept state, as an undo puts an object back (PostEditUndo: a MetaSound's builder reloads
 // its document); a MetaSound's graph registered again, as the MetaSound editor does, so it plays what it holds.
 void PutBackAsUndone(UObject& Asset)
@@ -116,6 +124,7 @@ UObject* FOutputs::Take(const FString& Folder, const FString& Name, UClass* Kind
     {
         // Its whole state, not a delta against its defaults, so reading it back restores every property.
         FObjectWriter Writer(Existing, Entry.Before, false, false, false);
+        Entry.Meta = MetaValues(*Existing);
         Entry.Asset = Existing;
         Entry.Path = Existing->GetPathName();
         Existing->SetFlags(RF_Transactional);
@@ -126,6 +135,11 @@ UObject* FOutputs::Take(const FString& Folder, const FString& Name, UClass* Kind
     UObject* Made = Package ? NewObject<UObject>(Package, Kind, FName(*Name), RF_Public | RF_Standalone | RF_Transactional) : nullptr;
     if (!Made)
     {
+        if (Package)
+        {
+            OutError = FString::Printf(TEXT("The %s %s could not be created."), *Kind->GetName(), *PackagePath);
+            OutCode = TEXT("CREATE_FAILED");
+        }
         Kept.Pop();
         return nullptr;
     }
@@ -182,6 +196,7 @@ FString FOutputs::Restore()
             continue;
         }
         FObjectReader Reader(Asset, Entry.Before, false, false);
+        MetaOf(*Asset).SetObjectValues(Asset, Entry.Meta);
         PutBackAsUndone(*Asset);
         if (Entry.bSaved && !SaveLoadedAssetThrottled(Asset, true))
         {

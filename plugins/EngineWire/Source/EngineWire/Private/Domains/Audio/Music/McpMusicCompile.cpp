@@ -55,9 +55,10 @@ void Reply(UEngineWireSubsystem& Self, FRun& Run, const UMetaSoundSource& Sound,
     Self.SendAutomationResponse(Run.Socket, Run.RequestId, true, Message, Run.Resp);
 }
 
-// The compile's last step: the score written into the asset, the model checked on the asset read back, its timing kept,
-// and saved. A write, a proof or a save that fails here puts the asset back as it was before the call (one it made is
-// deleted), whatever undo holds: a score whose proof fails is not kept (PROOF_FAILED, the proof in the reply).
+// The compile's last step: the score written into the asset, the model checked on the asset read back, its timing kept
+// (in its package metadata), and saved. A write, a proof or a save that fails here puts the asset back as it was before
+// the call, its kept timing too (one it made is deleted), whatever undo holds: a score whose proof fails is not kept
+// (PROOF_FAILED, the proof in the reply).
 void Write(UEngineWireSubsystem& Self, FRun& Run)
 {
     const FString Folder = FPackageName::GetLongPackagePath(Run.AssetPath), Name = FPackageName::GetShortName(Run.AssetPath);
