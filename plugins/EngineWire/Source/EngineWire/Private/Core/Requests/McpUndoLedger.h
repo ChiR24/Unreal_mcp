@@ -35,9 +35,14 @@ bool IsCallersStep(const FGuid& TransactionId, const FString& Caller);
 
 /**
  * Whether RequestId left the transaction, or one of its steps did under its own id (<RequestId>#step<n>, a step of a
- * script that answered later in a bracket of its own); IsMcpStep for an empty RequestId.
+ * script that answered later in a bracket of its own); IsMcpStep for an empty RequestId. Only the server writes '#' in
+ * a request id, making a step's id from its request's own (the bridge refuses a client's requestId with one, and native
+ * ids are the server's GUIDs), so the prefix is the request's own lineage.
  */
 bool IsStepOf(const FGuid& TransactionId, const FString& RequestId);
+
+/** Whether the bracket open now is RequestId's and the transaction closed in it: a step it left in this bracket. */
+bool IsBracketStep(const FGuid& TransactionId, const FString& RequestId);
 
 /**
  * The request answers in a later bracket (a script waiting on a step that answers later): that bracket's Begin goes on
@@ -48,7 +53,8 @@ void Park(const FString& RequestId);
 /**
  * Most handlers reply inside their scoped transaction, so what it leaves was unknown when Describe ran. The reply of
  * the request being recorded, sent while a transaction is open, is held (true) and sent by Flush once the handler has
- * returned and the transaction closed; a second reply to that request is dropped, as the first would have won.
+ * returned and the transaction closed; a second reply to that request is dropped, as the first would have won. A reply
+ * sent off the game thread (a queue rejection) is never held: the bracket is the game thread's.
  */
 bool Hold(const FString& RequestId, TFunction<void()> Send);
 

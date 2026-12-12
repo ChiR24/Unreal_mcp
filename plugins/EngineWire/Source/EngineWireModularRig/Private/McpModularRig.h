@@ -15,6 +15,9 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "ModularRig.h"
 #include "ModularRigController.h"
+#if MCP_HAS_MODULAR_RIG_MODULE_ASSET
+#include "ControlRigAssetReference.h"
+#endif
 #include "ModularRigModel.h"
 #include "ModularRigRuleManager.h"
 #include "Rigs/RigHierarchy.h"
@@ -32,6 +35,56 @@ namespace McpModularRig
 using McpRig::FBone;
 using McpRig::FChain;
 using McpRig::FSkeleton;
+
+/** Adds a module of the rig class under Parent, without an undo step of its own (the assembly makes one). */
+inline FName McpAddRigModule(UModularRigController* Controller, const FName& Name, TSubclassOf<UControlRig> Class, const FName& Parent)
+{
+#if MCP_HAS_MODULAR_RIG_MODULE_ASSET
+	return Controller->AddModuleFromAssetReference(Name, FControlRigAssetStrongReference(Class), Parent, false);
+#else
+	return Controller->AddModule(Name, Class, Parent, false);
+#endif
+}
+
+/** The hierarchy's controls, in storage order. */
+inline TArray<FRigControlElement*> McpRigControls(const URigHierarchy* Hierarchy)
+{
+#if MCP_HAS_RIG_HIERARCHY_ELEMENT_ARRAYS
+	return Hierarchy->GetControlElements();
+#else
+	return Hierarchy->GetControls();
+#endif
+}
+
+/** The hierarchy's bones, in storage order. */
+inline TArray<FRigBoneElement*> McpRigBones(const URigHierarchy* Hierarchy)
+{
+#if MCP_HAS_RIG_HIERARCHY_ELEMENT_ARRAYS
+	return Hierarchy->GetBoneElements();
+#else
+	return Hierarchy->GetBones();
+#endif
+}
+
+/** A control's animation type (an animation control, a channel, a visual cue ...). */
+inline ERigControlAnimationType McpControlAnimationType(const URigHierarchy* Hierarchy, const FRigControlElement* Control)
+{
+#if MCP_HAS_RIG_CONTROL_SETTINGS_TOPOLOGY
+	return Hierarchy->GetControlSettingsTopology(Control).AnimationType;
+#else
+	return Control->Settings.AnimationType;
+#endif
+}
+
+/** A control's value type (transform, rotator, position, float ...). */
+inline ERigControlType McpControlType(const URigHierarchy* Hierarchy, const FRigControlElement* Control)
+{
+#if MCP_HAS_RIG_CONTROL_SETTINGS_TOPOLOGY
+	return Hierarchy->GetControlSettingsTopology(Control).ControlType;
+#else
+	return Control->Settings.ControlType;
+#endif
+}
 
 /** The engine's module asset for a chain kind. */
 const TCHAR* ModuleAssetFor(const FString& Kind);

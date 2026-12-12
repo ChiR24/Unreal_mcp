@@ -1,4 +1,5 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Core/Compatibility/McpBlendSpaceCompat.h"
 #include "Domains/AnimationAuthoring/McpAnimSupport.h"
 
 namespace McpAnimationAuthoring {
@@ -97,7 +98,7 @@ TSharedPtr<FJsonObject> HandleAimOffsetActions(const FString& SubAction, const T
         int32 SampleIndex = INDEX_NONE;
         {
             const FMcpAssetEdit Edit(TEXT("Add Aim Offset Sample"), {Target}, Response);
-            SampleIndex = Target->AddSample(Animation, SampleValue);
+            SampleIndex = McpAddBlendSample(Target, Animation, SampleValue);
         }
         SaveAnimAssetAndReport(Target, bSave, Response);
         Response->SetNumberField(TEXT("sampleIndex"), SampleIndex);

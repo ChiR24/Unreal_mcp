@@ -5,6 +5,8 @@
 #include "Domains/ConsoleCommand/McpConsolePrivate.h"
 #include "Domains/ConsoleCommand/McpConsoleRefusal.h"
 #include "Core/Subsystem/EngineWireSubsystemResponseSanitization.h"
+#include "Core/Requests/McpLogCapture.h"
+#include "Domains/Log/McpLogReaders.h"
 #include "Dom/JsonObject.h"
 
 #include "CoreGlobals.h"
@@ -34,7 +36,7 @@ constexpr int32 kMaxConsoleShape = 3;
 // What a command printed, kept lean: `scalability 0` echoed ~6 KB of "Set CVar [[name:value]]" lines, with an
 // "Applying CVar settings from Section ..." line between each group of them. Of the lines that open with the same two
 // words only the first kMaxConsoleShape are kept, wherever they fall, at most kMaxConsoleLines lines in all, and an
-// Error: or Warning: line (FMcpOutputCapture marks the engine's) past that limit too; each gap is counted where it was
+// Error: or Warning: line (the handler marks the engine's) past that limit too; each gap is counted where it was
 // cut. Kept lines get read_log's per-line sanitizer before the text is cut to kMaxConsoleOutputChars, so a cut never
 // leaves part of an identity the sanitizer would have hidden. A Filter keeps only the lines holding it (case ignored)
 // before any of that, and says how many it left out: in a busy level au.DumpActiveSounds printed over 40 lines and
@@ -274,9 +276,9 @@ bool UEngineWireSubsystem::HandleConsoleCommandAction(
         // Many commands (au.DumpActiveSounds, obj list, the stat dumps) report
         // through UE_LOG, not the device they are handed, so `output` came back
         // empty while the answer sat in the editor log. Mirror the log for the
-        // duration of the Exec and return it as `log`.
-        FMcpOutputCapture LogCapture;
-        GLog->AddOutputDevice(&LogCapture);
+        // duration of the Exec and return it as `log`: the lines this caller may
+        // read, as read_log gives them (FMcpLogCapture).
+        TUniquePtr<FMcpLogCapture> LogCapture = MakeUnique<FMcpLogCapture>();
 
         bool bHandled = false;
         // While a game runs, its own commands (slomo, a cheat, an exec on its pawn, HUD or game mode) reach it only
@@ -298,16 +300,21 @@ bool UEngineWireSubsystem::HandleConsoleCommandAction(
             bHandled = GEngine->Exec(World, *Command, OutputCapture);
         }
         // A command that hands its work to another thread (au.DumpActiveSounds runs on the audio thread) logs after
-        // Exec returns, and the log passes other threads' lines on only when it flushes: the dump's last sound was
-        // missing. Flush until the log has been quiet for 60 ms, for at most half a second.
+        // Exec returns: the dump's last sound was missing. Wait until the log has been quiet for 60 ms, for at most half
+        // a second (the capture takes another thread's line as it is logged, for a caller not held to paths).
         for (int32 Quiet = 0, Waited = 0; Quiet < 3 && Waited < 25; ++Waited)
         {
-            const int32 Before = LogCapture.Lines.Num();
+            const int32 Before = LogCapture->Num();
             FPlatformProcess::Sleep(0.02f);
-            GLog->FlushThreadedLogs();
-            Quiet = LogCapture.Lines.Num() == Before ? Quiet + 1 : 0;
+            Quiet = LogCapture->Num() == Before ? Quiet + 1 : 0;
         }
-        GLog->RemoveOutputDevice(&LogCapture);
+        TArray<FString> Logged;
+        for (const FMcpLogCapture::FLine& Line : LogCapture->TakeShown())
+        {
+            // An error or warning keeps its severity, as the engine's own log writes it (LeanConsoleText keeps them).
+            Logged.Add((Line.Verbosity == ELogVerbosity::Error ? TEXT("Error: ") : Line.Verbosity == ELogVerbosity::Warning ? TEXT("Warning: ") : TEXT("")) + Line.Text);
+        }
+        LogCapture.Reset(); // off GLog before the reply is built and sent
 
         // Captured engine text is log text, so it gets read_log's per-line
         // sanitizer: an identity or host path the engine printed during the
@@ -315,9 +322,9 @@ bool UEngineWireSubsystem::HandleConsoleCommandAction(
         FString Filter;
         Payload->TryGetStringField(TEXT("filter"), Filter);
         Filter.TrimStartAndEndInline();
-        const FString BoundedOutput = LeanConsoleText(OutputCapture.TrimStartAndEnd(), Filter);
-        const FString BoundedLog =
-            LeanConsoleText(FString::Join(LogCapture.Consume(), TEXT("\n")).TrimStartAndEnd(), Filter);
+        // What the command printed is judged as its log lines are: a variable's value can name another team's content.
+        const FString BoundedOutput = LeanConsoleText(McpLogReaders::ActiveShownText(OutputCapture.TrimStartAndEnd()), Filter);
+        const FString BoundedLog = LeanConsoleText(FString::Join(Logged, TEXT("\n")).TrimStartAndEnd(), Filter);
 
         TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
         Result->SetStringField(TEXT("command"), Command);

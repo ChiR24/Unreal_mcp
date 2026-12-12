@@ -28,28 +28,49 @@ public class EngineWireEpicMcp : ModuleRules
         PrivateIncludePaths.Add(Path.Combine(PluginDirectory, "..", "EngineWire", "Source", "EngineWire", "Private"));
 
         string EngineDir = Path.GetFullPath(Target.RelativeEnginePath);
+        const string Registry = "Plugins/Experimental/ToolsetRegistry/Source/ToolsetRegistry/Public/ToolsetRegistry/";
+        const string Server = "Plugins/Experimental/ModelContextProtocol/Source/";
         // The API this module calls, by the declarations it needs, not by the plugins' folder names: a toolset subclass
-        // (FToolset::ExecuteToolInternal) and the running server's port (FModelContextProtocolServer::GetServerPort).
-        bool bHasRegistry = Target.bBuildEditor && HasMarker(EngineDir,
-            "Plugins/Experimental/ToolsetRegistry/Source/ToolsetRegistry/Public/ToolsetRegistry/Toolset.h", "ExecuteToolInternal");
-        bool bHasServer = bHasRegistry && HasMarker(EngineDir,
-            "Plugins/Experimental/ModelContextProtocol/Source/ModelContextProtocol/Public/ModelContextProtocolServer.h", "GetServerPort")
-            && HasMarker(EngineDir,
-            "Plugins/Experimental/ModelContextProtocol/Source/ModelContextProtocolEngine/Public/ModelContextProtocolSettings.h", "GetServerPortNumber");
-        PublicDefinitions.Add(bHasRegistry ? "MCP_EPIC_HAS_TOOLSET_REGISTRY=1" : "MCP_EPIC_HAS_TOOLSET_REGISTRY=0");
-        PublicDefinitions.Add(bHasServer ? "MCP_EPIC_HAS_MCP_SERVER=1" : "MCP_EPIC_HAS_MCP_SERVER=0");
+        // (FToolset::ExecuteToolInternal) and the running server's port and settings (UE::ModelContextProtocol::GetServerPortNumber).
+        bool bHasRegistry = Target.bBuildEditor && HasMarker(EngineDir, Registry + "Toolset.h", "ExecuteToolInternal");
+        // The module that declares the server's settings: ModelContextProtocol itself, or ModelContextProtocolEngine where
+        // an engine keeps them there.
+        string SettingsModule = Array.Find(new string[] { "ModelContextProtocol", "ModelContextProtocolEngine" }, Module =>
+            HasMarker(EngineDir, Server + Module + "/Public/ModelContextProtocolSettings.h", "GetServerPortNumber"));
+        string ServerHeader = Server + "ModelContextProtocol/Public/ModelContextProtocolServer.h";
+        bool bServerIsRunning = HasMarker(EngineDir, ServerHeader, "bool IsRunning() const");
+        bool bHasServer = bHasRegistry && SettingsModule != null
+            && (bServerIsRunning || HasMarker(EngineDir, ServerHeader, "bool IsServerRunning() const"));
+        Define("MCP_EPIC_HAS_TOOLSET_REGISTRY", bHasRegistry);
+        Define("MCP_EPIC_HAS_MCP_SERVER", bHasServer);
+        // The shapes of that API, each read from its declaration: the process-wide registry (FToolsetRegistry::Get) or the
+        // editor subsystem that holds it; a per-call context handed to ExecuteToolInternal; the schema as a parsed value
+        // (FToolsetJsonSchema) or as JSON text; the server's IsRunning/GetPort or IsServerRunning/GetServerPort.
+        Define("MCP_EPIC_HAS_REGISTRY_GET", bHasRegistry && HasMarker(EngineDir, Registry + "ToolsetRegistry.h", "static FToolsetRegistry* Get()"));
+        Define("MCP_EPIC_HAS_TOOL_CALL_CONTEXT", bHasRegistry && HasMarker(EngineDir, Registry + "Toolset.h", "FToolCallContext Context) = 0"));
+        Define("MCP_EPIC_HAS_TOOLSET_JSON_SCHEMA", bHasRegistry && HasMarker(EngineDir, Registry + "Toolset.h", "FToolsetJsonSchema GetJsonSchemaInternal()"));
+        Define("MCP_EPIC_HAS_SERVER_IS_RUNNING", bHasServer && bServerIsRunning);
+        Define("MCP_EPIC_SETTINGS_IN_SERVER_MODULE", bHasServer && SettingsModule == "ModelContextProtocol");
         if (bHasRegistry)
         {
             AddDelayLoaded(Target, "ToolsetRegistry");
         }
         if (bHasServer)
         {
-            // The server's state is read only while its module is loaded: a project can enable the Toolset Registry alone.
+            // The server's state is read only while its modules are loaded: a project can enable the Toolset Registry alone.
             AddDelayLoaded(Target, "ModelContextProtocol");
-            AddDelayLoaded(Target, "ModelContextProtocolEngine");
+            if (SettingsModule != "ModelContextProtocol")
+            {
+                AddDelayLoaded(Target, SettingsModule);
+            }
         }
         Console.WriteLine(string.Format("EngineWireEpicMcp: Toolset Registry {0}, Unreal MCP server {1}",
             bHasRegistry ? "found" : "absent", bHasServer ? "found" : "absent"));
+    }
+
+    private void Define(string Name, bool bValue)
+    {
+        PublicDefinitions.Add(Name + (bValue ? "=1" : "=0"));
     }
 
     private void AddDelayLoaded(ReadOnlyTargetRules Target, string ModuleName)

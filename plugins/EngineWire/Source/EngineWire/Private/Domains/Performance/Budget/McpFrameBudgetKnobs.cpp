@@ -91,10 +91,10 @@ void FindKnobs(FRun& Run, bool bShadows, bool bDistance)
     const IConsoleVariable* ShadowQuality = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ShadowQuality"));
     Run.bNoDynamicShadows = bShadows && ShadowQuality && ShadowQuality->GetInt() <= 0;
     bShadows = bShadows && !Run.bNoDynamicShadows;
-    const FCone Cone = ViewCone(*Run.Client);
+    const FCone Cone = ViewCone(*Run.View.Client);
     TArray<ULightComponent*> Lights;
     TArray<UStaticMeshComponent*> Banded[BandCount];
-    for (TActorIterator<AActor> It(Run.Client->GetWorld()); It; ++It)
+    for (TActorIterator<AActor> It(Run.View.Client->GetWorld()); It; ++It)
     {
         // The request names no actor: a path-restricted caller's knobs are the actors of a level inside its prefixes.
         if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(*It))

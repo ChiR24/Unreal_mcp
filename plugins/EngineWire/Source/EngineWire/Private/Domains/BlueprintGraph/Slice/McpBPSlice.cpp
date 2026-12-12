@@ -8,6 +8,7 @@
 #include "Domains/BlueprintGraph/McpBPGraphPrivate.h"
 #include "Domains/BlueprintGraph/Slice/McpBPSliceWriters.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetResolve.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -18,7 +19,8 @@
 
 namespace McpBPSliceDetail
 {
-// Owner, then the Blueprints under Folder up to Cap in all; OutSkipped counts the ones past it.
+// Owner, then the Blueprints under Folder the caller may see (the scope is /Game when omitted) up to Cap in all;
+// OutSkipped counts the ones past it.
 TArray<UBlueprint*> ScopeBlueprints(UBlueprint* Owner, const FString& Folder, int32 Cap, int32& OutSkipped)
 {
     FARFilter Filter;
@@ -27,7 +29,7 @@ TArray<UBlueprint*> ScopeBlueprints(UBlueprint* Owner, const FString& Folder, in
     Filter.bRecursiveClasses = true;
     MCP_AR_FILTER_ADD_CLASS(Filter, UBlueprint::StaticClass());
     TArray<FAssetData> Assets;
-    FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry").Get().GetAssets(Filter, Assets);
+    McpHandlerUtils::GetHeldAssets(FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry").Get(), Filter, Assets);
     OutSkipped = 0;
     TArray<UBlueprint*> Scope{Owner};
     const FName OwnerPackage = Owner->GetOutermost()->GetFName();

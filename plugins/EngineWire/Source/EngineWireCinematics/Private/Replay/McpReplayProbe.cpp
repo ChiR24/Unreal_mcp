@@ -82,6 +82,7 @@ void FProbe::Start(UWorld& World)
 		Finish(false, FString::Printf(TEXT("No movable actor named %s in Play."), *FString::Join(Unknown, TEXT(", "))), TEXT("NOT_FOUND"));
 		return;
 	}
+	Game = World.GetGameInstance();
 	ReplayOf(&World)->RecordReplay(Name, Name, {}, nullptr);
 	Deadline = FPlatformTime::Seconds() + Interval * Samples * 2.0 + 15.0;
 	// The ticker holds the probe until it answers (Finish removes it).
@@ -108,10 +109,13 @@ void FProbe::Finish(bool bOk, const FString& Message, const TCHAR* Code, const T
 bool FProbe::Tick(float)
 {
 	const TSharedRef<FProbe> Keep = AsShared();
-	UWorld* World = PlayWorld();
+	// The ticker runs with no caller, so PlayWorld() judges nothing here: only a world of the session the probe started
+	// in is read (the replay loads one of its own), and one of any other session ends the probe as Play stopped.
+	UWorld* const Seen = PlayWorld();
+	UWorld* World = Seen && Seen->GetGameInstance() == Game.Get() ? Seen : nullptr;
 	UReplaySubsystem* Replay = ReplayOf(World);
 	const bool bLate = FPlatformTime::Seconds() > Deadline;
-	if ((!World || !Replay) && Stage == EStage::Loading && !bLate)
+	if (Seen == World && (!World || !Replay) && Stage == EStage::Loading && !bLate)
 	{
 		return true;  // the replay's level is loading in place of the session's
 	}

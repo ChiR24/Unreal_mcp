@@ -59,8 +59,19 @@ namespace McpCapabilityPrincipal
 	FString ScopeToString(EMcpCapabilityScope Scope);
 
 	// Moves whenever the token candidates are rebuilt: a settings edit, or a token file replaced on disk. A principal
-	// a connection resolved under an older revision may carry authority its token no longer has.
+	// a connection resolved under an older revision may carry authority its token no longer has. Reads the token file
+	// on every call, so a request is judged by the file as it is now.
 	uint32 AuthorityRevision(const UEngineWireSettings& Settings);
+
+	// How long RecentAuthorityRevision goes without reading the token file.
+	constexpr double RecentAuthorityWindowSeconds = 0.25;
+
+	// The same revision for a path too hot to read the token file each time: the live log asks once per line. A
+	// settings edit or another settings object is seen at once, as by AuthorityRevision; the token file is read again
+	// only when no call of either read it in the last RecentAuthorityWindowSeconds. So a token file replaced more than
+	// that long before a call is seen by it, and a principal resolved under the old token is stale from then on. Never
+	// for a request: one sent right after the file is replaced must be refused at once.
+	uint32 RecentAuthorityRevision(const UEngineWireSettings& Settings);
 
 	// The principal of the request whose handler runs on the game thread now; null between requests, off the game
 	// thread, and for a request the gate never saw. ProcessAutomationRequest sets it around each dispatch.
@@ -82,6 +93,10 @@ namespace McpCapabilityPrincipal
 	// The same for an object: an actor, or a component of one, counts as its level's map package (a World Partition
 	// actor's own package is under /Game/__ExternalActors__); anything else as its outermost package. True for null.
 	ENGINEWIRE_API bool ActiveRequestPermitsObject(const UObject* Object);
+
+	// The package ActiveRequestPermitsObject judges Object by (a Play copy's map as the map it was made from), for a
+	// record that names the object after it is gone. Empty for null.
+	ENGINEWIRE_API FString PackageCountedFor(const UObject* Object);
 
 	// What a request may resolve a name or relative path to: content inside the active principal's prefixes, or the
 	// engine's own (a native /Script type, /Engine content, an engine plugin's), which belongs to no prefix. The shared
