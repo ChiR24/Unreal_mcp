@@ -9,6 +9,7 @@
 #include "Domains/ConsoleCommand/McpConsolePrivate.h"
 #include "Domains/ConsoleCommand/McpConsoleReadOnly.h"
 #include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/Render/McpViewportStats.h"
 #include "HAL/IConsoleManager.h"
 
 // Why the running caller may not run Command, or an empty string.
@@ -26,6 +27,23 @@ inline FString McpPathLimitedConsoleRefusal(const FString& Command)
         ++Gap;
     }
     const FString Name = Trimmed.Left(Gap);
+    // A Stat verb writes or reads a stats file, or switches the stats system for every caller (McpIsStatVerb).
+    if (Name.Equals(TEXT("stat"), ESearchCase::IgnoreCase))
+    {
+        FString Verb = Trimmed.Mid(Gap).TrimStart();
+        int32 End = 0;
+        while (End < Verb.Len() && !FChar::IsWhitespace(Verb[End]))
+        {
+            ++End;
+        }
+        Verb.LeftInline(End);
+        if (McpIsStatVerb(Verb))
+        {
+            return FString::Printf(TEXT("'stat %s' writes or reads a stats file or switches the stats system for every caller, ")
+                                   TEXT("and a caller held to paths runs only the stat groups to show. A caller not held to ")
+                                   TEXT("paths can run it. Nothing was run."), *Verb);
+        }
+    }
     static const TCHAR* const Display[] = {TEXT("stat"), TEXT("show"), TEXT("viewmode")};
     for (const TCHAR* Each : Display)
     {

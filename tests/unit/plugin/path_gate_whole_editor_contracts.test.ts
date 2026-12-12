@@ -89,6 +89,15 @@ describe('a caller held to paths is refused what acts on the whole editor or pro
     expect(audit).toMatch(/ActiveRequestIsPathRestricted\s*\(\s*\)\s*\?\s*TArray<FString>\s*\{\s*TEXT\s*\(\s*"classes"\s*\)\s*\}/u);
   });
 
+  it('refuses a held caller the Stat verbs that write, read or switch stats files for every caller, by console and as a stat to show', () => {
+    const refusal = sliceBetween(code('Domains/ConsoleCommand/McpConsoleRefusal.h'), 'inline FString McpPathLimitedConsoleRefusal(', '\n}\n');
+    const verbAt = refusal.search(/McpIsStatVerb\s*\(/u);
+    expect(verbAt).toBeGreaterThan(-1);
+    // Before the display commands, stat among them, are let through.
+    expect(verbAt).toBeLessThan(refusal.search(/TEXT\s*\(\s*"viewmode"\s*\)/u));
+    expect(sliceBetween(code('Domains/Performance/McpPerfProfiling.cpp'), 'bool IsValidStatCategory(', '\n}\n')).toMatch(/McpIsStatVerb\s*\(/u);
+  });
+
   it('the record table reads content-path keys exactly as the gate does', () => {
     const scan = code('Foundation/McpCapabilityPathScan.cpp');
     expect([...CONTENT_PATH_KEYS]).toEqual(quotedIn(scan, 'PathKeys'));

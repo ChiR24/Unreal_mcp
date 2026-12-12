@@ -2,7 +2,8 @@
 // the whole editor or project: a record whose stance is refused, a folded action or a parameter a confined record still
 // refuses, an extension record that changes something and declares no stance or content path, and a console command that
 // compiles or loads native code. The same calls from a caller not held to paths, and a confined record's other actions,
-// are not refused for that reason. A held caller audits its own SaveGame classes, never every caller's save files.
+// are not refused for that reason. A held caller audits its own SaveGame classes, never every caller's save files, and is
+// refused a stats capture by console.
 
 #include "Core/Security/McpPrequeueGate.h"
 
@@ -159,6 +160,12 @@ bool FMcpPathGateWholeEditorTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Module is refused to a held caller"), ConsoleCode(&Fixture.A, TEXT("module load MyGame")), Refused);
 	TestTrue(TEXT("positive control: a console variable is not refused for that"),
 		ConsoleCode(&Fixture.A, TEXT("r.ScreenPercentage 100")).IsEmpty());
+	// A stats capture is a file outside content, and stopfile ends whichever capture runs; a stat group only draws.
+	TestEqual(TEXT("stat startfile is refused to a held caller"), ConsoleCode(&Fixture.A, TEXT("stat  StartFile")), Refused);
+	TestEqual(TEXT("stat stopfile is refused to a held caller"), ConsoleCode(&Fixture.A, TEXT("stat stopfile")), Refused);
+	TestTrue(TEXT("positive control: stat fps is not"), ConsoleCode(&Fixture.A, TEXT("stat fps")).IsEmpty());
+	TestNotEqual(TEXT("positive control: stat startfile is not refused for that to a caller not held to paths"),
+		ConsoleCode(&Owner, TEXT("stat startfile")), Refused);
 	TestNotEqual(TEXT("positive control: Live Coding is not refused for that to a caller not held to paths"),
 		ConsoleCode(&Owner, TEXT("LiveCoding.Compile")), Refused);
 
