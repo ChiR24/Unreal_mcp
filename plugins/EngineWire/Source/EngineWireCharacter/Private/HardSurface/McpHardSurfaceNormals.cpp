@@ -2,6 +2,7 @@
 // Corner normals split at hard edges, and box-projected UVs.
 
 #include "HardSurface/McpHardSurfaceBuilder.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 
 namespace McpHardSurface
 {

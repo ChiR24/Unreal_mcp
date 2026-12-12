@@ -37,6 +37,7 @@ public class EngineWirePhysics : ModuleRules
         });
 
         string EngineDir = Path.GetFullPath(Target.RelativeEnginePath);
+        PrivateDefinitions.Add(Detect(EngineDir, "BODY_INERTIA_CONDITIONING") ? "MCP_HAS_BODY_INERTIA_CONDITIONING=1" : "MCP_HAS_BODY_INERTIA_CONDITIONING=0");
         // The destruction pack builds on the connection graph with contact areas and the damage model (5.3 on).
         bool bHasStructure = Detect(EngineDir, "GC_STRUCTURE") && Detect(EngineDir, "GC_DAMAGE_MODEL") && Detect(EngineDir, "GC_CONTACT_AREA_METHOD");
         PrivateDefinitions.Add(bHasStructure ? "MCP_HAS_DESTRUCTION=1" : "MCP_HAS_DESTRUCTION=0");

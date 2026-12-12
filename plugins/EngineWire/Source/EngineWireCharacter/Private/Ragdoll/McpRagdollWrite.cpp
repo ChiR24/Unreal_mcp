@@ -19,7 +19,8 @@
 #include "PhysicsEngine/PhysicalAnimationComponent.h"
 #include "PhysicsEngine/PhysicsAsset.h"
 #include "PhysicsEngine/PhysicsConstraintTemplate.h"
-#include "PhysicsEngine/SkeletalBodySetup.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
+#include MCP_SKELETAL_BODY_SETUP_HEADER
 #include "UObject/Package.h"
 
 namespace McpRagdoll

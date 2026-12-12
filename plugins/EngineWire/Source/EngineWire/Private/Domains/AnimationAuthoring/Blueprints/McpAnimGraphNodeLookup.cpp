@@ -2,6 +2,7 @@
 
 #include "AnimGraphNode_AssetPlayerBase.h"
 #include "AnimGraphNode_Base.h"
+#include "Core/Compatibility/McpAnimGraphNodeCompat.h"
 
 // What set_anim_graph_node_value needs to find a node and to write one of its settings, beside the other
 // Anim Blueprint graph authors.
@@ -145,7 +146,7 @@ FString NameAnimGraphNode(UEdGraphNode& Node, const FString& Wanted)
 FStructProperty* AnimNodeStructProperty(const UEdGraphNode* Node)
 {
     const UAnimGraphNode_Base* AnimNode = Cast<UAnimGraphNode_Base>(Node);
-    return AnimNode ? AnimNode->GetFNodeProperty() : nullptr;
+    return McpAnimNodeProperty(AnimNode);
 }
 
 FProperty* ResolveAnimNodeProperty(UEdGraphNode* Node, const FString& Path, void*& OutContainer, FString& OutMissing)

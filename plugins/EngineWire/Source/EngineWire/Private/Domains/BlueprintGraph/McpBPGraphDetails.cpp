@@ -4,6 +4,7 @@
 
 #include "Animation/AnimationAsset.h"
 #include "AnimGraphNode_Base.h"
+#include "Core/Compatibility/McpAnimGraphNodeCompat.h"
 
 namespace McpBlueprintGraphHandlers
 {
@@ -68,7 +69,7 @@ static TArray<TSharedPtr<FJsonValue>> McpExecChain(UEdGraphNode* Start, int32 Li
 static void AddAnimNodeSettings(UEdGraphNode* Node, const TSharedPtr<FJsonObject>& Result)
 {
     const UAnimGraphNode_Base* AnimNode = Cast<UAnimGraphNode_Base>(Node);
-    FStructProperty* NodeStruct = AnimNode ? AnimNode->GetFNodeProperty() : nullptr;
+    FStructProperty* NodeStruct = McpAnimNodeProperty(AnimNode);
     if (!NodeStruct)
     {
         return;

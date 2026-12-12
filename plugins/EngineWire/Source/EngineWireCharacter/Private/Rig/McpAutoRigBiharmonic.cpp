@@ -5,6 +5,7 @@
 #include "Async/ParallelFor.h"
 #include "HAL/PlatformTime.h"
 
+#if MCP_HAS_EIGEN_HEADERS
 #ifndef EIGEN_MPL2_ONLY
 #define EIGEN_MPL2_ONLY
 #endif
@@ -147,3 +148,16 @@ bool SolveCellWeights(const FSolidGrid& Grid, const FHandleCells& Cells, const F
 	return true;
 }
 } // namespace McpAutoRig
+#else
+namespace McpAutoRig
+{
+bool SolveCellWeights(const FSolidGrid& Grid, const FHandleCells& Cells, const FWeightOptions& Options, TArray<TArray<float>>& CellWeight, FWeightResult& Out,
+	FString& OutError, FString& OutCode)
+{
+	// The weights solve a sparse system with Eigen, whose headers (Eigen/Sparse ...) this engine install does not ship.
+	OutCode = TEXT("FEATURE_UNAVAILABLE");
+	OutError = TEXT("Bounded biharmonic weights need Eigen's sparse solver, whose headers this engine install does not ship");
+	return false;
+}
+} // namespace McpAutoRig
+#endif

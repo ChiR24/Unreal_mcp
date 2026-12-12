@@ -2,6 +2,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/Solvers/Validated/McpDual.h"
 #include "Foundation/Solvers/Validated/McpTaylorModel.h"
 #include "Vehicle/McpVehicleTyre.h"

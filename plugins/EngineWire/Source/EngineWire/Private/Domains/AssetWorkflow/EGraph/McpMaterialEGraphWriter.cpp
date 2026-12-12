@@ -4,6 +4,7 @@
 // wired; expressions no longer used are removed, parameters kept when asked.
 
 #include "Domains/AssetWorkflow/EGraph/McpMaterialEGraphWriter.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 
 #include "Domains/AssetWorkflow/EGraph/McpMaterialEGraph.h"
 #include "Domains/AssetWorkflow/EGraph/McpMaterialEGraphOps.h"

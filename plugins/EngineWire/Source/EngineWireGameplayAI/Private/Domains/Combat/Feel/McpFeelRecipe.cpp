@@ -7,6 +7,7 @@
 //     OnCombatHit; then the pause (hitstop frames, the pawn and those hit slowed) and camera trauma.
 // CombatStep and the event graph that runs it are in McpFeelStep.cpp and McpFeelGraph.cpp.
 #include "Domains/Combat/Feel/McpFeel.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/Combat/Feel/McpFeelVars.h"
 #include "Domains/Combat/Feel/McpFeelWriter.h"
 

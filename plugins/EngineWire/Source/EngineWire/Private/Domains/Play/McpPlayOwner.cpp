@@ -36,6 +36,16 @@ struct FStartedBy
 FCriticalSection GStartedByMutex;
 FStartedBy GStartedBy;
 FDelegateHandle GClearOnShutdown;
+// The editor's last word on a Play session: once it has finished shutting down (ShutdownPIE), or where the editor has no
+// such event, once it ends (EndPIE).
+FEditorDelegates::FOnPIEEvent& PlayEndedEvent()
+{
+#if MCP_HAS_EDITOR_SHUTDOWN_PIE
+    return FEditorDelegates::ShutdownPIE;
+#else
+    return FEditorDelegates::EndPIE;
+#endif
+}
 } // namespace PlayOwnerParts
 
 void NoteStarted(UWorld* PlayWorld, const FString& RequestId, const TCHAR* What)
@@ -49,9 +59,9 @@ void NoteStarted(UWorld* PlayWorld, const FString& RequestId, const TCHAR* What)
     }
     if (!GClearOnShutdown.IsValid())
     {
-        GClearOnShutdown = FEditorDelegates::ShutdownPIE.AddLambda([](const bool)
+        GClearOnShutdown = PlayEndedEvent().AddLambda([](const bool)
         {
-            FEditorDelegates::ShutdownPIE.Remove(GClearOnShutdown);
+            PlayEndedEvent().Remove(GClearOnShutdown);
             GClearOnShutdown.Reset();
             FScopeLock Lock(&GStartedByMutex);
             GStartedBy = FStartedBy();

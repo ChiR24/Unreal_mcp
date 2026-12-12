@@ -7,6 +7,7 @@
 // its feet through the world itself.
 
 #include "Locomotion/McpLocomotionClip.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Rig/McpAutoRig.h"
 #include "Rig/McpAutoRigActions.h"
 
@@ -151,7 +152,7 @@ bool ReadClip(UAnimSequence* Sequence, const FBodyFrame& Body, double Rate, FCli
 		Why = FString::Printf(TEXT("%s has no skeleton or no length to read its motion from"), Sequence ? *Sequence->GetName() : TEXT("The clip"));
 		return false;
 	}
-	Out.bLoop = Sequence->bLoop;
+	Out.bLoop = MCP_SEQUENCE_LOOPS(*Sequence);
 	const int32 N = FMath::Max(2, FMath::RoundToInt(Out.Length * Rate) + 1);
 	Out.Dt = Out.Length / (N - 1);
 	for (int32 L = 0; L < Body.Limbs.Num(); ++L)
