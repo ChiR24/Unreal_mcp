@@ -5,11 +5,13 @@
 
 #if MCP_HAS_MOVIE_RENDER_PIPELINE
 
+#include "Domains/Sequence/MovieRender/McpSeqMRQCompletion.h"
 #include "Domains/Sequence/MovieRender/McpSeqMRQInternal.h"
 #include "Domains/Sequence/MovieRender/McpSeqMRQResourceLimits.h"
 
 #include "Engine/World.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "LevelSequence.h"
 #include "EngineWireSubsystem.h"
 #include "Misc/Guid.h"
@@ -189,8 +191,14 @@ bool HandleCancelRender(UEngineWireSubsystem *Subsystem,
   if (!QueueSubsystem)
     return SendError(Subsystem, RequestId, Socket, Message, Code), true;
   UMoviePipelineExecutorBase *Executor = QueueSubsystem->GetActiveExecutor();
-  if (!Executor || !Executor->IsRendering())
-    return SendError(Subsystem, RequestId, Socket, TEXT("No Movie Render Queue render is running."),
+  // A caller held to paths stops only a render its own start_render began, and is answered alike whether another
+  // caller's render runs or none does, so it learns nothing of a render that is not its own.
+  const FMcpCapabilityPrincipal *Caller = McpCapabilityPrincipal::ActiveRequestPrincipal();
+  const bool bHeld = Caller && Caller->IsPathRestricted();
+  if (!Executor || !Executor->IsRendering() || !MayStopRender(Caller, Executor))
+    return SendError(Subsystem, RequestId, Socket,
+                     bHeld ? TEXT("No Movie Render Queue render this caller started is running; nothing was stopped.")
+                           : TEXT("No Movie Render Queue render is running."),
                      TEXT("MRQ_NOT_RENDERING")),
            true;
   Executor->CancelAllJobs();

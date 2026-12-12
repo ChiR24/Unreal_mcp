@@ -487,6 +487,9 @@ every level. Of another caller's leases it is shown only the targets inside its
 paths or a folder above them, with no holder or note; a lease wholly outside its
 paths is neither listed nor counted, and a write refused under a lease is told
 only the lease's id and time left.
+It stops only a Movie Render Queue render its own `start_render` began (asked
+while another caller's runs, it is answered as when none does), and its run of a
+recipe does not stamp the recipe file, which is every caller's.
 
 A file a caller places on disk (a report, a screenshot, a thumbnail, an
 environment snapshot, a heightmap, an exported object, capture passes) is

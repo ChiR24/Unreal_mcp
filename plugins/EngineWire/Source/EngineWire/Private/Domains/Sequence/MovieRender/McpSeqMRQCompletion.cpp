@@ -12,10 +12,13 @@
 #include "MoviePipelinePIEExecutor.h"
 #include "MoviePipelineQueue.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpSequenceMovieRender {
 namespace {
 TWeakObjectPtr<UMoviePipelineExecutorBase> ActiveRenderStartOwner;
+// Whose call began the render ActiveRenderStartOwner runs (McpCapabilityPrincipal::CallOwner), empty for none.
+FString ActiveRenderStarter;
 constexpr int32 MovieRenderTransportGraceMs = 35000;
 constexpr int32 MovieRenderResponseBudgetMs = 5000;
 constexpr int32 MaximumCancellationWaitMs =
@@ -29,6 +32,7 @@ void ReleaseRenderStartOwnership(
   if (!ActiveRenderStartOwner.IsValid() ||
       ActiveRenderStartOwner.Get() == Executor) {
     ActiveRenderStartOwner.Reset();
+    ActiveRenderStarter.Reset();
   }
   State->bOwnsRenderStart = false;
 }
@@ -47,8 +51,21 @@ bool TryAcquireRenderStartOwnership(UMoviePipelineExecutorBase *Executor,
   if (!Executor || ActiveRenderStartOwner.IsValid())
     return false;
   ActiveRenderStartOwner = Executor;
+  const FMcpCapabilityPrincipal *Starter =
+      McpCapabilityPrincipal::ActiveRequestPrincipal();
+  ActiveRenderStarter =
+      Starter ? McpCapabilityPrincipal::CallOwner(*Starter) : FString();
   State->bOwnsRenderStart = true;
   return true;
+}
+
+bool MayStopRender(const FMcpCapabilityPrincipal *Caller,
+                   const UMoviePipelineExecutorBase *Executor) {
+  if (!Caller || !Caller->IsPathRestricted())
+    return true;
+  return Executor && ActiveRenderStartOwner.Get() == Executor &&
+         !ActiveRenderStarter.IsEmpty() &&
+         ActiveRenderStarter == McpCapabilityPrincipal::CallOwner(*Caller);
 }
 
 bool RequestRenderCancellation(UMoviePipelineExecutorBase *Executor) {

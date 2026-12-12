@@ -6,8 +6,9 @@
  *
  * EngineWire.PathGate.WholeEditor proves the refusals; these fail if a piece stops being wired: the check's place in the
  * gate, the page cursor holding each page to it, the stance read fail closed, the folded action looked up by the name the
- * server resolved (never a client field), the record table reading content-path keys as the gate does, and the lease
- * replies shown to a held caller through McpLeases::ShownTo.
+ * server resolved (never a client field), the record table reading content-path keys as the gate does, the lease
+ * replies shown to a held caller through McpLeases::ShownTo, cancel_render judged by who began the render, and
+ * run_recipe stamping the shared recipe file only for a caller not held to paths.
  */
 
 import { readFileSync } from 'node:fs';
@@ -113,6 +114,26 @@ describe('a caller held to paths is refused what acts on the whole editor or pro
     const labelAt = handler.search(/IsPathRestricted\s*\(\s*\)\s*&&\s*Targets\s*\.\s*ContainsByPredicate/u);
     expect(labelAt).toBeGreaterThan(-1);
     expect(labelAt).toBeLessThan(handler.search(/McpLeases::Acquire\s*\(/u));
+  });
+
+  it("stops only a held caller's own render, and leaves the recipe file alone on its run", () => {
+    const render = 'Domains/Sequence/MovieRender/';
+    const cancel = sliceBetween(code(`${render}McpSeqMRQJobCreation.cpp`), 'bool HandleCancelRender(', '\n}\n');
+    const judgedAt = cancel.search(/MayStopRender\s*\(\s*Caller\s*,\s*Executor\s*\)/u);
+    expect(judgedAt).toBeGreaterThan(-1);
+    expect(judgedAt).toBeLessThan(cancel.search(/CancelAllJobs\s*\(/u));
+    const completion = code(`${render}McpSeqMRQCompletion.cpp`);
+    expect(sliceBetween(completion, 'bool TryAcquireRenderStartOwnership(', '\n}\n')).toMatch(/McpCapabilityPrincipal::CallOwner\s*\(/u);
+    const may = sliceBetween(completion, 'bool MayStopRender(', '\n}\n');
+    expect(may).toMatch(/IsPathRestricted\s*\(\s*\)/u);
+    expect(may).toMatch(/McpCapabilityPrincipal::CallOwner\s*\(\s*\*\s*Caller\s*\)/u);
+    const run = sliceBetween(code('Domains/Scripts/McpRecipes.cpp'), 'bool HandleRun(', '\n}\n');
+    expect(run).toMatch(/HandleRunScript\s*\([^;]*StampWhenRun\s*\(/u);
+    expect(run).not.toMatch(/\bStore\s*\(/u);
+    const stamp = sliceBetween(code('Domains/Scripts/McpRecipeTrials.cpp'), 'TFunction<void(bool)> StampWhenRun(', '\n}\n');
+    const heldAt = stamp.search(/ActiveRequestIsPathRestricted\s*\(\s*\)/u);
+    expect(heldAt).toBeGreaterThan(-1);
+    expect(heldAt).toBeLessThan(stamp.search(/\bStore\s*\(/u));
   });
 
   it('the record table reads content-path keys exactly as the gate does', () => {

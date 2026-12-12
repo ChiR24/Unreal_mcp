@@ -4,21 +4,30 @@
 // compiles or loads native code. The same calls from a caller not held to paths, and a confined record's other actions,
 // are not refused for that reason. A held caller audits its own SaveGame classes, never every caller's save files, and is
 // refused a stats capture by console. It leases only by path, and is told nothing of other callers' leases outside its
-// paths: not whose a lease is, its note, its other targets, nor that one outside them was taken.
+// paths: not whose a lease is, its note, its other targets, nor that one outside them was taken. It stops only a render
+// its own start_render began, and its run of a recipe leaves the recipe file, every caller's, as it was.
 
 #include "Core/Security/McpPrequeueGate.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Core/Security/Records/McpPrequeueRecordPolicy.h"
 #include "Core/Swarm/McpLeases.h"
 #include "Domains/ConsoleCommand/McpConsoleRefusal.h"
+#include "Domains/Scripts/McpRecipeParts.h"
+#include "Domains/Scripts/McpRecipes.h"
 #include "Editor.h"
 #include "EngineWireSubsystem.h"
+#include "HAL/FileManager.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "Misc/AutomationTest.h"
 #include "Tests/McpTestFixtures.h"
 #include "Tests/PathGate/McpPathGateFixture.h"
+#if MCP_HAS_MOVIE_RENDER_PIPELINE
+#include "Domains/Sequence/MovieRender/McpSeqMRQCompletion.h"
+#include "MoviePipelinePIEExecutor.h"
+#endif
 
 namespace McpPathGateWholeEditorTest
 {
@@ -244,6 +253,50 @@ bool FMcpPathGateWholeEditorTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Team A's write under that lease is refused, naming neither holder nor note"),
 		!Why.IsEmpty() && !Why.Contains(Owner.Identity) && !Why.Contains(Note));
 	McpLeases::Release(Owner.Identity, FString());
+
+	// The recipe file is every caller's: Team A's run of a recipe leaves it as it was, the owner's stamps it verified.
+	const FString RecipeName = TEXT("McpPathGateWholeEditorRecipe");
+	const FString RecipeScript = TEXT("(return 1)");
+	if (TestTrue(TEXT("the test recipe is written"), McpRecipes::RecipeParts::Store(RecipeName,
+		McpTestFields({ { TEXT("name"), RecipeName }, { TEXT("script"), RecipeScript } }))))
+	{
+		{
+			const McpCapabilityPrincipal::FActiveRequestScope Scope(&Fixture.A);
+			McpRecipes::RecipeParts::StampWhenRun(RecipeName, RecipeScript)(true);
+		}
+		const TSharedPtr<FJsonObject> AfterHeldRun = McpRecipes::Load(RecipeName);
+		TestTrue(TEXT("Team A's run of a recipe does not write the recipe file"),
+			AfterHeldRun.IsValid() && !AfterHeldRun->HasField(TEXT("verified")));
+		{
+			const McpCapabilityPrincipal::FActiveRequestScope Scope(&Owner);
+			McpRecipes::RecipeParts::StampWhenRun(RecipeName, RecipeScript)(true);
+		}
+		const TSharedPtr<FJsonObject> AfterOwnerRun = McpRecipes::Load(RecipeName);
+		TestTrue(TEXT("positive control: the owner's run stamps it verified"),
+			AfterOwnerRun.IsValid() && AfterOwnerRun->HasField(TEXT("verified")));
+		IFileManager::Get().Delete(*McpRecipes::RecipeParts::PathOf(RecipeName));
+	}
+
+#if MCP_HAS_MOVIE_RENDER_PIPELINE
+	// The editor runs one render for every caller: a held caller may stop only one its own start_render began.
+	UMoviePipelineExecutorBase* Render = NewObject<UMoviePipelinePIEExecutor>();
+	const TSharedRef<McpSequenceMovieRender::FRenderWaitState> Wait = MakeShared<McpSequenceMovieRender::FRenderWaitState>();
+	bool bTaken = false;
+	{
+		const McpCapabilityPrincipal::FActiveRequestScope Scope(&Fixture.B);
+		bTaken = McpSequenceMovieRender::TryAcquireRenderStartOwnership(Render, Wait);
+	}
+	if (TestTrue(TEXT("Team B's start_render takes the render"), bTaken))
+	{
+		TestFalse(TEXT("Team A may not stop Team B's render"), McpSequenceMovieRender::MayStopRender(&Fixture.A, Render));
+		TestTrue(TEXT("positive control: Team B may stop its own"), McpSequenceMovieRender::MayStopRender(&Fixture.B, Render));
+		TestTrue(TEXT("positive control: a caller not held to paths may stop it"),
+			McpSequenceMovieRender::MayStopRender(&Owner, Render));
+		McpSequenceMovieRender::DiscardPreparedRenderStart(Render, Wait);
+	}
+	TestFalse(TEXT("Team B may not stop a render start_render did not begin (the queue window's)"),
+		McpSequenceMovieRender::MayStopRender(&Fixture.B, Render));
+#endif
 	return true;
 }
 #endif

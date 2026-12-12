@@ -62,7 +62,7 @@ export const RECIPE_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
     parentTool: 'system_control', action: 'run_recipe', domain: D, family: F, editorStates: ANY_EDITOR_STATE,
     topics: ['run a recipe', 'run a saved workflow'],
-    summary: 'Run a recipe saved with save_recipe: args gives each parameter a value (bound as (let name value) before its first line), and the script runs exactly as run_script runs one: every step checked as a direct execute is, its destructive steps covered by this call\'s one consent, and everything rolled back when a step or an expectation fails. A run that succeeds marks the recipe verified with the engine version. RECIPE_NOT_FOUND for an unknown name, RECIPE_ARGS when args lacks a parameter.',
+    summary: 'Run a recipe saved with save_recipe: args gives each parameter a value (bound as (let name value) before its first line), and the script runs exactly as run_script runs one: every step checked as a direct execute is, its destructive steps covered by this call\'s one consent, and everything rolled back when a step or an expectation fails. A run that succeeds marks the recipe verified with the engine version, unless the caller is held to paths: the recipe file is every caller\'s, so its run leaves it as it was. RECIPE_NOT_FOUND for an unknown name, RECIPE_ARGS when args lacks a parameter.',
     whenToUse: ['A recipe exists for the task: search lists it under recipes, and list_recipes finds it by its words.'],
     whenNotToUse: ['No recipe fits: run_script, or the capabilities themselves.'],
     inputProps: {

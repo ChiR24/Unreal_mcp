@@ -7,8 +7,6 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/Solvers/Pratt/McpPratt.h"
 #include "HAL/FileManager.h"
-#include "Misc/DateTime.h"
-#include "Misc/EngineVersion.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
@@ -249,21 +247,8 @@ bool HandleRun(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSh
             Run->SetNumberField(Limit, Value);
         }
     }
-    // Marked verified when the run ends with every step holding: now, or on a later tick after a step that answers later.
-    // Loaded again then: a save over the recipe or its removal in between was undone by storing the object loaded
-    // before the run, the older text under a verified stamp or a removed recipe back.
-    McpScript::HandleRunScript(Bridge, RequestId, Run, Socket, [Name, RanScript = GetJsonStringField(Recipe, TEXT("script"))](const bool bRan)
-    {
-        const TSharedPtr<FJsonObject> Current = bRan ? Load(Name) : nullptr;
-        if (Current.IsValid() && GetJsonStringField(Current, TEXT("script")).Equals(RanScript, ESearchCase::CaseSensitive))
-        {
-            TSharedPtr<FJsonObject> Verified = MakeShared<FJsonObject>();
-            Verified->SetStringField(TEXT("engine"), FEngineVersion::Current().ToString(EVersionComponent::Patch));
-            Verified->SetStringField(TEXT("at"), FDateTime::UtcNow().ToIso8601());
-            Current->SetObjectField(TEXT("verified"), Verified);
-            Store(Name, Current);
-        }
-    });
+    // Marked verified when the run ends with every step holding (StampWhenRun), never by a caller held to paths.
+    McpScript::HandleRunScript(Bridge, RequestId, Run, Socket, StampWhenRun(Name, GetJsonStringField(Recipe, TEXT("script"))));
     return true;
 }
 
