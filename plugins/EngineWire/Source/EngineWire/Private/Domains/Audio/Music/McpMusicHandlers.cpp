@@ -30,15 +30,16 @@ bool HandleMusicActions(UEngineWireSubsystem* Self, const FString& RequestId, co
     {
         return false;
     }
-    // play_adaptive_music places its actor in the open level, which must be the caller's to change.
-    UWorld* World = bPlay ? McpAudioOwnLevelOrReply(Self, Socket, RequestId) : McpAudioEditorWorldOrReply(Self, Socket, RequestId);
-    if (!World)
-    {
-        return true;
-    }
     FString Error, Code;
     if (bPlay || bState)
     {
+        // Only these two reach the level (analyze, compile and audit read stems and write or play an asset):
+        // play_adaptive_music places its actor in the open level, which must be the caller's to change.
+        UWorld* World = bPlay ? McpAudioOwnLevelOrReply(Self, Socket, RequestId) : McpAudioEditorWorldOrReply(Self, Socket, RequestId);
+        if (!World)
+        {
+            return true;
+        }
 #if MCP_HAS_MUSIC_GRAPH
         FString ActorName = TEXT("MCP_AdaptiveMusic");
         Payload->TryGetStringField(TEXT("actorName"), ActorName);
