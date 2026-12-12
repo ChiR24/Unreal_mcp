@@ -9,6 +9,7 @@
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "MetasoundDocumentInterface.h"
 #include "Sound/SoundWave.h"
+#include "Sound/SoundWaveProcedural.h"
 #include "UObject/Package.h"
 #include "UObject/UObjectGlobals.h"
 #include "UObject/UnrealType.h"
@@ -169,7 +170,10 @@ TArray<USoundWave*> PlayedWaves(const FJob& Job)
     TArray<USoundWave*> Out;
     for (UObject* Each : Reached(Job))
     {
-        if (USoundWave* Wave = Cast<USoundWave>(Each))
+        // A MetaSound source is a procedural Sound Wave: it is made as it plays and has no audio to hold, so only the
+        // waves with audio of their own are held.
+        USoundWave* Wave = Cast<USoundWave>(Each);
+        if (Wave && !Wave->IsA<USoundWaveProcedural>())
         {
             Out.Add(Wave);
         }
