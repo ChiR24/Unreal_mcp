@@ -4,10 +4,12 @@
  * confinement warning counts nothing, and a count or total a handler makes of the project is held where it is made, by
  * enumerating only what the caller may see (McpHandlerUtils::GetHeldAssets / GetHeldSubPaths).
  *
- * EngineWire.PathGate.ReplyCounts proves the judgment and the held listings and audit, and EngineWire.PathGate.HeldCounts
- * the held text helper, find_text, generate_report and the AI inventory; these fail if a piece stops being wired: a
- * listing, report, audit or search enumerating the registry around the held helper, a find_text hit counted before it is
- * judged, the audit engine shared by callers again, a cursor's folder adopted unjudged, or a number back in the warning.
+ * EngineWire.PathGate.ReplyCounts proves the judgment and the held listings and audit, EngineWire.PathGate.HeldCounts
+ * the held text helper, find_text, generate_report and the AI inventory, and EngineWire.PathGate.AuditDeps a held
+ * caller's audit of its references to another team's packages; these fail if a piece stops being wired: a listing,
+ * report, audit or search enumerating the registry around the held helper, a find_text hit counted before it is judged,
+ * the audit engine shared by callers again, another team's package looked up or read again for a held caller's audit, a
+ * cursor's folder adopted unjudged, or a number back in the warning.
  */
 
 import { readFileSync } from 'node:fs';
@@ -167,7 +169,23 @@ describe('a path-restricted caller is told no number about content outside its p
     expect(live).toMatch(/Caller && Caller->IsPathRestricted\(\)\s*\? Caller->Identity \+ TEXT\("\\n"\) \+ FString::Join\(Caller->AllowedPathPrefixes/u);
     expect(sliceBetween(live, 'FLiveResult RunLive(', '\n}\n')).toMatch(/FLive& \w+ = LiveOfCaller\(\);/u);
     expect(live).not.toMatch(/static FLive Instance/u);
-    expect(live).toMatch(/const bool bSeen = McpHandlerUtils::HeldPackage\(Package\.ToString\(\)\) \|\| \w+\.ByOwner\.Contains\(Package\.ToString\(\)\);/u);
+  });
+
+  it("counts another team's package a held caller's own refer to as present, never looked up or read again", () => {
+    // A dependency the caller may not be told of is exists(T) among the referring package's own facts, whether it
+    // exists or not, and never a target: neither engine looks it up (TargetFacts), so broken never names it, and its
+    // coming or going moves no fact, count or finding of the caller's.
+    const facts = code('Domains/AssetWorkflow/Audit/McpAssetAuditFacts.cpp');
+    const references = sliceBetween(sliceBetween(facts, 'void PackageFacts(', '\n}\n'), '.GetDependencies(', '\n    }\n');
+    expect(references).toMatch(/if \(\w+\((\w+)\) \|\| McpHandlerUtils::HeldPackage\(\1\)\) \w+\.AddUnique\(\w+\);\s*else Add\(\w+, TEXT\("exists"\), \1\);/u);
+    expect(references.match(/\.AddUnique\(/gu)).toHaveLength(1);
+    // The live engine takes its targets from those facts alone, and reads a changed package again only when the caller
+    // may be told of it or holds its facts: never as a target, which another team's package no longer is.
+    const live = code('Domains/AssetWorkflow/Audit/McpAssetAuditLive.cpp');
+    expect(sliceBetween(live, 'void Retake(', '\n}\n')).toMatch(/PackageFacts\(\w+, \w+, \w+, \w+, (\w+)\);[\s\S]*for \(const FName& \w+ : \1\)/u);
+    const run = sliceBetween(live, 'FLiveResult RunLive(', '\n}\n');
+    expect(run).toMatch(/if \(!McpHandlerUtils::HeldPackage\((\w+)\.ToString\(\)\) && !\w+\.ByOwner\.Contains\(\1\.ToString\(\)\)\) continue;\s*Retake\(\w+, \w+, \w+, \1,/u);
+    expect(run).not.toMatch(/Targets\.Contains\(/u);
   });
 
   it('keeps a bounded number of held callers\' audit engines, dropping the one used longest ago', () => {

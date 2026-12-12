@@ -60,6 +60,12 @@ bool Under(const FString& Package, const FString& Root)
     return Package == Root || Package.StartsWith(Root.EndsWith(TEXT("/")) ? Root : Root + TEXT("/"));
 }
 
+// A package script(T) stands for, never looked up in the registry: native classes, or one that lives only in memory.
+bool Scripted(const FString& Package)
+{
+    return Package.StartsWith(TEXT("/Script/")) || Package.StartsWith(TEXT("/Memory/"));
+}
+
 // The package of an object a level actor uses, when it is content (not native, not transient).
 void Use(TSet<FString>& Uses, const UObject* Object)
 {
@@ -75,7 +81,7 @@ bool UnderExportedRoots(const FScope& Scope, const FString& Package)
 {
     if (!McpHandlerUtils::HeldPackage(Package))
     {
-        return false; // another team's package is at most a referred target of the caller's own
+        return false; // another team's package is never the caller's own, nor a target (PackageFacts counts it present)
     }
     if (Under(Package, TEXT("/Game")))
     {
@@ -135,8 +141,14 @@ void PackageFacts(IAssetRegistry& Registry, FName Package, const FScope& Scope, 
         for (const FName& Each : To)
         {
             if (Each == Package) continue;
-            Add(Out, bHard ? TEXT("dep") : TEXT("soft"), Name, Each.ToString());
-            Targets.AddUnique(Each);
+            const FString Target = Each.ToString();
+            Add(Out, bHard ? TEXT("dep") : TEXT("soft"), Name, Target);
+            // Another team's package is present to a caller held to paths, whether it exists or not: that is not the
+            // caller's to learn. So its presence is a fact of the referring package itself, never looked up and never a
+            // target, and nothing the caller is told (broken, a count, what came and went) moves when it is made or
+            // deleted. A caller held to no paths may be told of every package, so it has no such dependency.
+            if (Scripted(Target) || McpHandlerUtils::HeldPackage(Target)) Targets.AddUnique(Each);
+            else Add(Out, TEXT("exists"), Target);
         }
     }
 }
@@ -144,7 +156,7 @@ void PackageFacts(IAssetRegistry& Registry, FName Package, const FScope& Scope, 
 void TargetFacts(IAssetRegistry& Registry, FName Target, TArray<McpDatalog::FAtomText>& Out)
 {
     const FString Text = Target.ToString();
-    if (Text.StartsWith(TEXT("/Script/")) || Text.StartsWith(TEXT("/Memory/")))
+    if (Scripted(Text))
     {
         Add(Out, TEXT("script"), Text);
         return;

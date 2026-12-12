@@ -6,7 +6,9 @@
 // Rederive instead of solving the whole project again. The config files, the changed list and the level's actors are
 // small and taken again on each call, their difference handed over the same way. A caller held to path prefixes has an
 // engine of its own, holding the facts it may see (McpHandlerUtils::GetHeldAssets), so what came and went since its
-// last call is its own content's and never another caller's work.
+// last call is its own content's and never another caller's work. Another team's package that its own refer to is
+// present there whether it exists or not (PackageFacts), and is never read, so its being made or deleted changes none
+// of that engine's facts, counts or findings.
 
 #include "Domains/AssetWorkflow/Audit/McpAssetAudit.h"
 
@@ -239,10 +241,12 @@ FLiveResult RunLive(const FScope& Scope, UWorld* World, const FString& Rules, bo
         L.Dirty.Reset();
         for (const FName& Package : Dirty)
         {
-            // Another team's package is read again only as a target the caller's own refer to, and is not counted.
-            const bool bSeen = McpHandlerUtils::HeldPackage(Package.ToString()) || L.ByOwner.Contains(Package.ToString());
-            if (bSeen || L.Targets.Contains(Package)) Retake(L, Registry, Scope, Package, Came, Went);
-            Retaken += bSeen ? 1 : 0;
+            // Another team's package is never read again for a caller held to paths: it holds no facts of its own here
+            // and is no target (a reference to it is present, a fact of the referring package), so its being made,
+            // changed or deleted moves nothing this caller is told. A caller held to no paths reads every one again.
+            if (!McpHandlerUtils::HeldPackage(Package.ToString()) && !L.ByOwner.Contains(Package.ToString())) continue;
+            Retake(L, Registry, Scope, Package, Came, Went);
+            ++Retaken;
         }
     }
     TArray<McpDatalog::FAtomText> Small;

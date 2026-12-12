@@ -279,7 +279,11 @@ and message count only what its reply may show. `audit_project` reads
 references from its own packages only (an asset of its own that only another
 team uses reads as unused), runs on an incremental engine of its own, so what
 came and went since its last call is its own work's, and is told no
-config-named package of another team. A pagination `cursor` carries the folder
+config-named package of another team. Whether another team's package exists is
+not its to learn: a reference of its own to one counts as present, on the
+incremental engine and on clingo alike, so it is never reported broken, and the
+package is never looked up or read again, so its being made or deleted changes
+none of the caller's facts, counts or findings. A pagination `cursor` carries the folder
 it continues, which the gate cannot read: one into a folder outside the prefixes
 is refused with `PATH_NOT_PERMITTED`.
 
