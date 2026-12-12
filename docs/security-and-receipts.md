@@ -234,11 +234,13 @@ write to a Blueprint's default or component template, by `set_property`,
 `edit_variable` `set_default` or `edit_scs` `set_property` and `set_transform`,
 or a new variable's `defaultValue`, that would change copies placed in a level
 outside them that still follow it, and for `set_property` a Blueprint made from
-it there; `set_transform` counts only the fields it changes; a `modify_scs`
-batch that edits a component's values, and an `add_scs_component` with a
-transform or properties, while any copy is placed in a level outside them), and
-`save_all` leaves another prefix's dirty packages unsaved, counted but not
-named.
+it there; `set_transform`, and each edit in a `modify_scs` batch, count only the
+fields they change; a placement or a non-empty `properties` object on a component
+that `modify_scs` or `add_scs_component` adds, while any copy is placed in a
+level outside them, since every copy has the new component by the time those are
+written; a mesh or material given as a component is added goes on its template
+before the compile, on both routes, so it is no such write), and `save_all`
+leaves another prefix's dirty packages unsaved, counted but not named.
 
 What a path-restricted caller is told is held to its prefixes as well, on both
 routes (`McpReplyScope`, in the one funnel every reply leaves through, after the

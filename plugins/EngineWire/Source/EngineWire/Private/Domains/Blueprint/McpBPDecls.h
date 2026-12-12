@@ -74,6 +74,11 @@ bool ValidateModifyScsOperations(const FBlueprintActionContext &Context,
 bool LoadModifyScsBlueprint(const FBlueprintActionContext &Context,
                             FModifyScsState &State, UBlueprint *&LocalBP,
                             USimpleConstructionScript *&LocalSCS);
+// True when the batch Ops would write a value to a component of a copy of LocalBP placed in a level outside the active
+// caller's paths (a copy that follows a value an edit changes, or any copy for a value set on a component the batch
+// adds), read before any operation runs (McpBPModifyScsReach.cpp).
+bool ModifyScsReachesOutside(UBlueprint *LocalBP, USimpleConstructionScript *LocalSCS,
+                             const TArray<TSharedPtr<FJsonValue>> &Ops);
 void ApplyModifyScsOperation(UBlueprint *LocalBP,
                              USimpleConstructionScript *LocalSCS,
                              const FString &NormalizedType,

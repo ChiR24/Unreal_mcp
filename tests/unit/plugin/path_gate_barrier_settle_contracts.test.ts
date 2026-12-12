@@ -7,7 +7,8 @@
  * while the request's own steps are still on top, a script and a watch stop at a breach, the barrier's undo never applies
  * a step that holds an enum's saved state, its refusal counts nothing outside the caller's paths, and nothing of it is
  * read off the game thread. EngineWire.PathGate.FollowedDefaults proves a write to a default that copies outside the
- * caller's paths follow is refused before anything changes; these pin where each such write checks.
+ * caller's paths follow is refused before anything changes, and EngineWire.PathGate.ScsReach that a component edit is
+ * refused only for an outside copy that would take what it writes; these pin where each such write checks.
  */
 
 import { readFileSync } from 'node:fs';
@@ -187,18 +188,28 @@ describe('a write to a default its copies follow is refused before anything chan
     expect(transform).not.toContain('SceneComp->SetRelativeTransform(');
   });
 
-  it('refuses a batch of component edits and a component added with values while a placed copy lies outside', () => {
+  it('refuses a component batch or add before anything changes when a copy outside would take what it writes', () => {
     const batch = code('Domains/Blueprint/Components/McpBPModifyScs.cpp');
-    const check = batch.search(/if \(bEditsValues && McpPropertyCdoComponents::PlacedOutsideCaller\(\w+\)\)/u);
+    const check = batch.search(/if \(ModifyScsReachesOutside\(\w+, \w+, State\.DeferredOps\)\) \{\s*Bridge\.SendAutomationError\([\s\S]*?PathNotPermitted\);\s*return true;/u);
     expect(check).toBeGreaterThan(-1);
     expect(check).toBeLessThan(batch.indexOf('LocalBP->Modify();'));
-    expect(batch).toMatch(/McpScsTransform::FoldDirect\(\w+\);/u);
+    // An edit counts the outside copies that follow what it changes; a value on a component the batch adds, every copy.
+    const reach = code('Domains/Blueprint/Components/McpBPModifyScsReach.cpp');
+    expect(reach).toMatch(/McpScsTransform::FoldDirect\(\w+\);/u);
+    expect(reach).toMatch(/if \(ScsAddSetsPlacedValues\(\w+\)\) \{\s*return true;/u);
+    expect(reach).toMatch(/if \(McpPropertyCdoComponents::ReachesOutsideCaller\(\w+\.Followers\(\)\)\) \{\s*return true;/u);
+    expect(reach).toMatch(/!McpPropertyCdoComponents::PlacedOutsideCaller\(\w+\)\) \{\s*return false;/u);
+    // Both ways of adding read one rule, and a mesh or material goes on the new template before the compile.
     const add = code('Domains/Blueprint/Components/McpBPScsAddComponent.cpp');
-    const before = add.search(/if \(bSetsValues && McpPropertyCdoComponents::PlacedOutsideCaller\(/u);
+    const before = add.search(/ScsAddSetsPlacedValues\(Payload\) &&\s*McpPropertyCdoComponents::PlacedOutsideCaller\(/u);
     expect(before).toBeGreaterThan(-1);
     expect(before).toBeLessThan(add.indexOf('FSCSHandlers::AddSCSComponent('));
     // An empty properties object sets nothing, so it is no value edit.
-    expect(add).toMatch(/Properties->Type == EJson::Object && Properties->AsObject\(\)->Values\.Num\(\) > 0\)/u);
+    expect(sliceBetween(code('Domains/Blueprint/Components/McpBPScsOpFields.h'), 'inline bool ScsAddSetsPlacedValues(', '\n}\n'))
+      .toMatch(/Properties->Type == EJson::Object && Properties->AsObject\(\)->Values\.Num\(\) > 0\)/u);
+    const subsystemAdd = sliceBetween(code('Domains/Blueprint/Components/McpBPModifyScsComponentOps.cpp'), 'Subsystem->RenameSubobjectMemberVariable(', 'bAddedViaSubsystem = true;');
+    expect(subsystemAdd.indexOf('ApplyScsTemplateAssets(')).toBeGreaterThan(-1);
+    expect(subsystemAdd.indexOf('ApplyScsTemplateAssets(')).toBeLessThan(subsystemAdd.indexOf('McpSafeCompileBlueprint('));
     const placed = sliceBetween(code('Foundation/BridgeHelpers/Blueprints/McpPropCdoComponents.cpp'), 'bool PlacedOutsideCaller(', '\n}\n');
     expect(placed).toContain('GetArchetypeInstances(');
     expect(placed).toContain('World->WorldType != EWorldType::Editor');
