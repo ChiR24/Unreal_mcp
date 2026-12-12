@@ -58,6 +58,8 @@ public:
     bool Send(const void* Data, SIZE_T Length);
     bool IsConnected() const;
     bool IsListening() const;
+    // Whether the worker thread has entered its loop: Close wakes a running worker rather than freeing its socket.
+    bool IsWorkerRunning() const;
 
     int32 GetPort() const { return Port; }
 

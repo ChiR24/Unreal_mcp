@@ -167,9 +167,10 @@ void FMcpBridgeWebSocket::Close(int32 StatusCode, const FString &Reason) {
   // A running worker may be inside Recv or SSL_read on this socket right now: freeing it from this thread (the game
   // thread, on a refused request) freed it under that call. Wake the worker instead; its TearDown frees it there. A
   // plain socket's worker waiting for the upgrade request blocks in Recv, so its socket is shut down to wake it.
+  // TLS takes the OS socket over from the FSocket under SendMutex (EstablishTls), so under it one of them is there.
   if (bWorkerRunning && Thread && FPlatformTLS::GetCurrentThreadId() != Thread->GetThreadID()) {
-    InterruptNativeSocket();
     FScopeLock Guard(&SendMutex);
+    InterruptNativeSocket();
     if (Socket) {
       Socket->Shutdown(ESocketShutdownMode::ReadWrite);
     }
@@ -208,6 +209,8 @@ bool FMcpBridgeWebSocket::Send(const void *Data, SIZE_T Length) {
 bool FMcpBridgeWebSocket::IsConnected() const { return bConnected; }
 
 bool FMcpBridgeWebSocket::IsListening() const { return bListening; }
+
+bool FMcpBridgeWebSocket::IsWorkerRunning() const { return bWorkerRunning; }
 
 bool FMcpBridgeWebSocket::Init() { return true; }
 

@@ -192,7 +192,13 @@ bool FMcpBridgeSocketDroppedBeforeUpgradeTest::RunTest(const FString& Parameters
 	}
 	TSharedPtr<FMcpBridgeWebSocket> Connection = MakeShared<FMcpBridgeWebSocket>(Pair.Accepted);
 	Connection->Connect();
-	FPlatformProcess::Sleep(0.2f);
+	// The drop must find the worker running: before it runs, Close frees the socket on this thread instead of waking it.
+	const double StartDeadline = FPlatformTime::Seconds() + 5.0;
+	while (!Connection->IsWorkerRunning() && FPlatformTime::Seconds() < StartDeadline)
+	{
+		FPlatformProcess::Sleep(0.01f);
+	}
+	TestTrue(TEXT("the worker is running before the connection is dropped"), Connection->IsWorkerRunning());
 
 	// The peer sends nothing, so the worker sits in its read of the upgrade request. If dropping the connection
 	// could not wake it, the destructor would wait on the peer: this peer gives up after 5 s so the test ends.
