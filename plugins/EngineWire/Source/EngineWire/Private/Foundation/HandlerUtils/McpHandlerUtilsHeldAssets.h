@@ -23,6 +23,11 @@ ENGINEWIRE_API bool HeldPackage(const FString& Package);
 // which a listing shows as the way down to them.
 ENGINEWIRE_API bool HeldFolder(const FString& Folder);
 
+// Whether the active request's caller may be told of every content path Text names (a reference's path, a soft path
+// kept in a string, prose that names an asset): each as HeldFolder, a path under no mounted root naming no content. A
+// handler that finds text in content lists and counts only such text, so its numbers count no other team's assets.
+ENGINEWIRE_API bool HeldText(const FString& Text);
+
 // The assets Filter matches (IAssetRegistry::GetAssets), those whose package the caller may not be told of left out.
 ENGINEWIRE_API void GetHeldAssets(const IAssetRegistry& Registry, const FARFilter& Filter, TArray<FAssetData>& OutAssets);
 

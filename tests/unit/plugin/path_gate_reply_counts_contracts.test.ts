@@ -4,9 +4,10 @@
  * confinement warning counts nothing, and a count or total a handler makes of the project is held where it is made, by
  * enumerating only what the caller may see (McpHandlerUtils::GetHeldAssets / GetHeldSubPaths).
  *
- * EngineWire.PathGate.ReplyCounts proves the judgment and the held listings and audit; these fail if a piece stops
- * being wired: a listing or audit enumerating the registry around the held helper, the audit engine shared by callers
- * again, a cursor's folder adopted unjudged, or a number back in the warning.
+ * EngineWire.PathGate.ReplyCounts proves the judgment and the held listings and audit, and EngineWire.PathGate.HeldCounts
+ * the held text helper, find_text, generate_report and the AI inventory; these fail if a piece stops being wired: a
+ * listing, report, audit or search enumerating the registry around the held helper, a find_text hit counted before it is
+ * judged, the audit engine shared by callers again, a cursor's folder adopted unjudged, or a number back in the warning.
  */
 
 import { readFileSync } from 'node:fs';
@@ -34,6 +35,9 @@ describe('a path-restricted caller is told no number about content outside its p
     const counted = sliceBetween(counts, 'int32 CountedList(', '\n}\n');
     expect(counted).toMatch(/if \(Cuts\.Num\(\) != 1\)\s*\{\s*return CountsSeveral;/u);
     expect(counted).toMatch(/!= Cuts\[0\]\.Key &&[\s\S]*?AsArray\(\)\.Num\(\) == Value\)\s*\{\s*return CountsSeveral;/u);
+    // A plural in -es may lose the whole ending (matches, matchCount), and a bare total is read as totalCount is.
+    expect(counted).toMatch(/const FString (\w+) = (\w+)\.EndsWith\(TEXT\("es"\)\) \? \2\.LeftChop\(2\) : \w+;[\s\S]*?== \1 \+ TEXT\("Count"\)\)/u);
+    expect(counted).toMatch(/!= TEXT\("count"\) && \w+ != TEXT\("total"\) && \w+ != TEXT\("totalCount"\)\)\s*\{\s*return INDEX_NONE;/u);
   });
 
   it('drops a list entry emptied by what it lost, and decides an entry by its identifying path', () => {
@@ -74,6 +78,79 @@ describe('a path-restricted caller is told no number about content outside its p
     // A level's facts name only the open world's actors the caller may reach.
     expect(sliceBetween(facts, 'void LevelFacts(', '\n}\n')).toMatch(/if \(!McpCapabilityPrincipal::ActiveRequestPermitsObject\(\*It\)\) continue;/u);
     expect(facts).not.toMatch(/Registry\.GetAssets\(/u);
+  });
+
+  it('judges the text a handler finds before it is listed or counted', () => {
+    const held = code('Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.cpp');
+    const text = sliceBetween(held, 'bool HeldText(', '\n}\n');
+    expect(text).toMatch(/if \(!McpCapabilityPrincipal::ActiveRequestIsPathRestricted\(\)\)\s*\{\s*return true;/u);
+    expect(text).toMatch(/for \(const FString& \w+ : McpContentReference::EmbeddedRootedPaths\(\w+\)\)/u);
+    expect(text).toMatch(/McpCanonicalizeContentPath\(\w+, false\)/u);
+    expect(text).toMatch(/FPackageName::MountPointExists\(/u);
+    expect(text).toMatch(/\w+\.IsEmpty\(\) \|\| \(\w+ && !HeldFolder\(\w+\)\)\)\s*\{\s*return false;/u);
+
+    // find_text judges a hit's text and where it was found before it counts it (matchCount, truncated, the message).
+    const find = code('Domains/AssetQuery/McpAssetQueryFindText.cpp');
+    const hit = sliceBetween(find, 'void Hit(', 'Matches.Add(');
+    expect(hit).toMatch(/!McpHandlerUtils::HeldText\(\w+\) \|\| !McpHandlerUtils::HeldText\(\w+\) \|\| \+\+\w+ > \w+/u);
+    expect(sliceBetween(find, 'bool HandleFindText(', '\n}\n')).toMatch(/McpHandlerUtils::GetHeldAssets\([\s\S]*?\);/u);
+  });
+
+  it('enumerates for every report, search, audit and inventory that counts what it finds through the held helper', () => {
+    const rawEnumeration = /\.GetAssets(?:ByPath|ByClass)?\(/u;
+    for (const file of [
+      'Domains/AI/Runtime/McpAIInfoAssets.cpp',
+      'Domains/AssetQuery/McpAssetQueryFindText.cpp',
+      'Domains/AssetQuery/Retrieval/McpAssetIndex.cpp',
+      'Domains/AssetWorkflow/Analysis/McpAssetReports.cpp',
+      'Domains/BlueprintGraph/Slice/McpBPSlice.cpp',
+      'Domains/Debug/Explain/McpExplainInput.cpp',
+      'Domains/Effect/McpEffectParticlePreset.cpp',
+      'Domains/GAS/Audit/McpGASKitHandler.cpp',
+      'Domains/Input/Audit/McpInputAuditHandler.cpp',
+      'Domains/Inspect/Rendering/McpRenderingAssets.cpp',
+      'Domains/NiagaraAuthoring/Audit/McpNiagaraChannels.cpp',
+      'Domains/Performance/ShipReadiness/McpShipReadinessRead.cpp',
+      'Domains/Sequence/McpSeqAssetLibrary.cpp',
+      'Domains/SystemControl/SaveGames/McpSaveGameAuditHandler.cpp',
+      'Domains/WidgetAuthoring/ViewModel/McpWidgetViewModelRead.cpp'
+    ]) {
+      const source = code(file);
+      expect(source, file).toMatch(/McpHandlerUtils::GetHeldAssets\(/u);
+      expect(source, file).not.toMatch(rawEnumeration);
+    }
+
+    // The retrieval index: the sheet, find_assets_like's pending count and its drop of gone entries see what the caller
+    // may see, and a held caller's refresh leaves another team's entries alone.
+    const index = code('Domains/AssetQuery/Retrieval/McpAssetIndex.cpp');
+    expect(sliceBetween(index, 'int32 Refresh(', '\n}\n')).toMatch(/StartsWith\(\w+\) && McpHandlerUtils::HeldPackage\(\w+\.Key\(\)\)/u);
+    expect(code('Domains/AssetQuery/Retrieval/McpAssetSheet.cpp')).not.toMatch(/ActiveRequestPermitsPath/u);
+    expect(code('Domains/AssetQuery/Retrieval/McpAssetFind.cpp')).not.toMatch(/ActiveRequestPermitsPath/u);
+
+    // Every SaveGame class loaded is iterated: a held caller's audit reads only those it may be told of.
+    expect(code('Domains/SystemControl/SaveGames/McpSaveGameAuditHandler.cpp')).toMatch(/\|\|\s*!McpHandlerUtils::HeldPackage\(\w+->GetOutermost\(\)->GetName\(\)\)\)\s*\{\s*continue;/u);
+
+    // The caption file holds every team's captions: totalCaptions counts the caller's.
+    const caption = code('Domains/AssetQuery/Retrieval/McpAssetCaption.cpp');
+    expect(caption).toMatch(/\+= McpHandlerUtils::HeldPackage\(\w+\.Key\) \? 1 : 0;/u);
+    expect(caption).not.toMatch(/\w+\.Captions\.Num\(\)/u);
+  });
+
+  it('follows and counts only the referencers and dependencies the caller may be told of', () => {
+    const heldReferencer = /if \(!?McpHandlerUtils::HeldPackage\(\w+\.ToString\(\)\)\)/u;
+    const blendSpace = code('Domains/AnimationAuthoring/McpAnimBlendSpaceRebuild.cpp');
+    expect(sliceBetween(blendSpace, 'GetReferencers(', 'referencersCompiled')).toMatch(heldReferencer);
+    const input = code('Domains/Input/Audit/McpInputAuditHandler.cpp');
+    expect(sliceBetween(input, 'void SetsFromBlueprints(', 'GetAssetsByPackageName(')).toMatch(heldReferencer);
+    const channels = code('Domains/NiagaraAuthoring/Audit/McpNiagaraChannels.cpp');
+    expect(sliceBetween(channels, 'GetReferencers(', 'GetAssetsByPackageName(')).toMatch(heldReferencer);
+    const graph = sliceBetween(code('Domains/AssetWorkflow/Analysis/McpAssetDeps.cpp'), 'bool UEngineWireSubsystem::HandleGetAssetGraph(', '\n}\n');
+    expect(graph).toMatch(/\|\| !McpHandlerUtils::HeldPackage\(\w+\)\)\s*continue;/u);
+    const parts = sliceBetween(code('Domains/ControlActor/Placement/McpPartPlacementReply.cpp'), 'int32 AppendMeshUserWarnings(', '\n}\n');
+    expect(parts).toMatch(/McpHandlerUtils::HeldPackage\(\w+\) \? FindObject<UBlueprint>\(/u);
+    const registries = code('Domains/AssetWorkflow/DataRegistries/McpDataRegistryRead.cpp');
+    expect(sliceBetween(registries, 'UObject* FindRegistry(', '\n}\n')).toMatch(/&&\s*McpHandlerUtils::HeldPackage\(\w+\.PackageName\.ToString\(\)\)\)/u);
+    expect(sliceBetween(registries, 'bool HandleList(', '\n}\n')).toMatch(/if \(!McpHandlerUtils::HeldPackage\(\w+\.PackageName\.ToString\(\)\)\)\s*\{\s*continue;/u);
   });
 
   it("holds a pagination cursor's folder before the listing adopts it", () => {

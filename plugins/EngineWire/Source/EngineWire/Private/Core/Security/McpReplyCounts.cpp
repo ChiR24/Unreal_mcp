@@ -8,21 +8,23 @@ namespace
 {
 constexpr int32 CountsSeveral = -2;
 
-// The cut list a numeric field counts by its key: <list>Count or <one>Count, and count or totalCount beside one cut
-// list (CountsSeveral beside more, or beside another list as long as the count, which it may be counting); INDEX_NONE
-// for any other field.
+// The cut list a numeric field counts by its key: <list>Count or <one>Count, and count, total or totalCount beside one
+// cut list (CountsSeveral beside more, or beside another list as long as the count, which it may be counting);
+// INDEX_NONE for any other field.
 int32 CountedList(const FString& Key, double Value, const TArray<FCut>& Cuts, const FJsonObject& Object)
 {
 	for (int32 At = 0; At < Cuts.Num(); ++At)
 	{
 		const FString& List = Cuts[At].Key;
 		const FString One = List.EndsWith(TEXT("ies")) ? List.LeftChop(3) + TEXT("y") : List.EndsWith(TEXT("s")) ? List.LeftChop(1) : List;
-		if (Key == List + TEXT("Count") || Key == One + TEXT("Count"))
+		// A plural in -es may lose the whole ending (matches, matchCount) or only its s (names, nameCount).
+		const FString Short = List.EndsWith(TEXT("es")) ? List.LeftChop(2) : One;
+		if (Key == List + TEXT("Count") || Key == One + TEXT("Count") || Key == Short + TEXT("Count"))
 		{
 			return At;
 		}
 	}
-	if (Key != TEXT("count") && Key != TEXT("totalCount"))
+	if (Key != TEXT("count") && Key != TEXT("total") && Key != TEXT("totalCount"))
 	{
 		return INDEX_NONE;
 	}

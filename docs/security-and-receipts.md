@@ -252,22 +252,33 @@ content replaced (an actor of its own level whose class is a Blueprint in
 `/Game/Shared` is listed, its `class` replaced), and an entry with none of these
 keys still goes on any outside path in it. An entry left empty by what it lost
 (an audit cycle of other teams' packages) goes too. A count beside a list that
-lost entries (`allMapsCount`, `brokenCount`, `folderCount`, and `count` or
-`totalCount` beside one such list) is set to what is left when it counted the
-whole list, and is left out when it counted past it (a total of other pages, a
-list cut at a limit).
+lost entries (`allMapsCount`, `brokenCount`, `folderCount`, `matchCount` beside
+`matches`, and `count`, `total` or `totalCount` beside one such list) is set to
+what is left when it counted the whole list, and is left out when it counted
+past it (a total of other pages, a list cut at a limit) or may count another
+list (beside a second cut list, or one as long as it).
 
 A number names no content the reply can be judged by, so a count or total a
 handler makes of the project is held where it is made: the asset registry is
 enumerated as the caller may see it (`McpHandlerUtils::GetHeldAssets`). For a
 path-restricted caller, `list_levels`' `allMaps` and `allMapsCount`, an asset
 listing's `totalCount`, `hasMore`, `nextOffset` and `folderCount` (a listing
-with no path reads all of `/Game`, its name `filter` included), and
-`audit_project`'s facts, findings and
-message count only content inside its prefixes and the engine's own; its audit
-reads references from its own packages only (an asset of its own that only
-another team uses reads as unused), runs on an incremental engine of its own,
-so what came and went since its last call is its own work's, and is told no
+with no path reads all of `/Game`, its name `filter` included), the reports,
+searches, audits and inventories whose root is `/Game` when none is given
+(`generate_report`, `find_text`, `thumbnail_sheet` and `find_assets_like`,
+`get_ai_info`'s inventory, `manage_sequence` `list`, the Blueprint slice, the
+GAS, input, Niagara data channel, shader, SaveGame and ship readiness audits, the
+viewmodel listing), the data registry listing, the referencers and dependencies
+a reply follows or counts (`get_asset_graph`'s `nodeCount`, a blend space's
+recompiled AnimBlueprints, an input or data channel audit's users),
+`caption_assets`' `totalCaptions`, and `audit_project`'s facts, findings and
+message count only content inside its prefixes and the engine's own. `find_text`
+neither lists nor counts a hit whose text names content outside them (a
+reference, or a soft path kept in a string), so its `matchCount`, `truncated`
+and message count only what its reply may show. `audit_project` reads
+references from its own packages only (an asset of its own that only another
+team uses reads as unused), runs on an incremental engine of its own, so what
+came and went since its last call is its own work's, and is told no
 config-named package of another team. A pagination `cursor` carries the folder
 it continues, which the gate cannot read: one into a folder outside the prefixes
 is refused with `PATH_NOT_PERMITTED`.

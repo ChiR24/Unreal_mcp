@@ -40,9 +40,9 @@ struct FCut
 };
 
 // The counts of Object's cut lists (McpReplyCounts.cpp): a number keyed <list>Count or <one>Count (folders,
-// folderCount), or count or totalCount beside one cut list, that counted the whole list counts what is left of it; any
-// other such number (a total of pages the reply does not hold, a list cut at a limit, a count that may be of another
-// list) is withheld. Object is the rebuilt copy, never the handler's.
+// folderCount; matches, matchCount), or count, total or totalCount beside one cut list, that counted the whole list
+// counts what is left of it; any other such number (a total of pages the reply does not hold, a list cut at a limit, a
+// count that may be of another list) is withheld. Object is the rebuilt copy, never the handler's.
 void Recount(const TSharedPtr<FJsonObject>& Object, const TArray<FCut>& Cuts);
 
 class FJudge
@@ -63,9 +63,9 @@ public:
 	FOut Value(const TSharedPtr<FJsonValue>& In, int32 Depth);
 
 	// A field keyed by content outside the caller's paths goes whole; any other field is read as a value. A count beside
-	// a list that lost entries (<list>Count, <one>Count, and count or totalCount beside one such list) is set to what is
-	// left when it counted the whole list, else withheld: it counts past what the reply holds. The object is rebuilt
-	// where anything goes, never changed in place.
+	// a list that lost entries (<list>Count, <one>Count, and count, total or totalCount beside one such list) is set to
+	// what is left when it counted the whole list, else withheld: it counts past what the reply holds. The object is
+	// rebuilt where anything goes, never changed in place.
 	FOut Object(const TSharedPtr<FJsonObject>& In, int32 Depth);
 
 private:

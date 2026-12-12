@@ -5,6 +5,7 @@
 // every actor and component of the open level (TextRender text, strings set on a placed instance)
 // when that level lies under packagePaths, or as includeLevel says.
 #include "Domains/AssetQuery/McpAssetQueryPrivate.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 
 #include "Blueprint/WidgetTree.h"
@@ -36,9 +37,11 @@ struct FMcpFindTextScan
     FString NodeId;
     TArray<TSharedPtr<FJsonValue>> Matches;
 
+    // A hit that names content its caller may not be told of (another team's asset a reference or a string points at)
+    // is neither listed nor counted, so matchCount and truncated count only what the reply may show.
     void Hit(const FString& Asset, const FString& Where, const FString& Field, const FString& Text)
     {
-        if (!Text.Contains(Query, Case) || ++Total > Limit)
+        if (!Text.Contains(Query, Case) || !McpHandlerUtils::HeldText(Text) || !McpHandlerUtils::HeldText(Where) || ++Total > Limit)
         {
             return;
         }
@@ -269,10 +272,9 @@ bool HandleFindText(
     {
         MCP_AR_FILTER_ADD_CLASS(Filter, Class);
     }
+    // A restricted caller scans only the assets it may see: the rest are neither loaded, reported nor counted.
     TArray<FAssetData> Assets;
-    FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry").Get().GetAssets(Filter, Assets);
-    // A restricted caller scans only the assets within its paths: the rest are neither loaded nor reported.
-    Assets.RemoveAll([](const FAssetData& Each) { return !McpCapabilityPrincipal::ActiveRequestPermitsPath(Each.PackageName.ToString()); });
+    McpHandlerUtils::GetHeldAssets(FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry").Get(), Filter, Assets);
 
     for (const FAssetData& AssetData : Assets)
     {

@@ -51,7 +51,7 @@ domain-local copy of reflection, path, JSON, or response helpers.
 | The component a caller named (object name or path, the actor's property that holds it, or a class it has one of), and the refusal listing the actor's components | `BridgeHelpers/Properties/McpComponentNames.h` (`McpFindComponentExactly`, `McpNoComponentMessage`); `FindComponentByName` (`McpComponentLookup.h`) adds the prefix and path fallbacks |
 | Find an actor by name or label | `HandlerUtils/McpHandlerUtilsActionsPaths.h` `McpHandlerUtils::FindActorByName` |
 | The editor world, the play world, the level's actors, the selection, a level viewport, the engine's world contexts | `HandlerUtils/McpHandlerUtilsWorlds.h` (`GetEditorWorld`, `GetPlayWorld`, `GetAllLevelActors`, `GetSelectedActors`, `GetLevelEditingViewportClient`, `GetActiveViewport`, `GetEngineWorldContexts`); the only way to them (contract test): a path-restricted caller gets one only when its world's map lies inside its prefixes, and an actor only when its own level's map does. Whether Play runs: `IsPlaySessionRunning`; whether an edit made in the editor may run now, and its world when it works in the level: `EditorEdit`; clearing the selection: `DeselectReachableActors` |
-| The assets or folders of the registry a reply lists, counts or totals, as the active caller may see them | `HandlerUtils/McpHandlerUtilsHeldAssets.h` (`GetHeldAssets`, `GetHeldSubPaths`; `HeldPackage`, `HeldFolder` for one): a path-restricted caller gets its own content, the engine's, and the folders above its prefixes |
+| The assets or folders of the registry a reply lists, counts or totals, as the active caller may see them | `HandlerUtils/McpHandlerUtilsHeldAssets.h` (`GetHeldAssets`, `GetHeldSubPaths`; `HeldPackage`, `HeldFolder` for one; `HeldText` for text found in content, by every path it names): a path-restricted caller gets its own content, the engine's, and the folders above its prefixes |
 | The editor and engine headers the Environment and Inspect domains build on, as one include set | `BridgeHelpers/McpEditorIncludeSet.h` |
 | Load / compile BP, SCS lookup, BP paths | `BridgeHelpers/Blueprints/{McpBPAssetLoad,McpBPCompileHelpers,McpScsLookup,McpBPPaths}.h` |
 | A Blueprint's component template by name (its SCS, inherited or native), a node's effective template | `BridgeHelpers/Blueprints/McpPropCdoComponents.h` (`McpPropertyCdoComponents::FindCdoComponent`) |
@@ -113,7 +113,9 @@ Every domain that touches properties funnels through it.
   notes a request that was not given one and its reply says why (`ExplainWithheld`).
 - `HandlerUtils/McpHandlerUtilsHeldAssets.h`: the asset registry as the active caller may see it (`GetHeldAssets`,
   `GetHeldSubPaths`): a number in a reply names no content the reply judge can read, so a listing, total or audit over
-  the project enumerates through these and counts nothing of another team's.
+  the project enumerates through these and counts nothing of another team's. A referencer or dependency a reply follows
+  or counts is held by `HeldPackage`, and text a search finds in content (a reference, a soft path in a string) by
+  `HeldText`, before it is counted.
 - `BridgeHelpers/Security/McpRedirectChain.h`: where a reference to a package leads through redirectors (`Read`, which
   reads a file the registry has not yet, `Follow` up to `MaxHops`), shared by `Core/Security/McpResolvedPaths` and the
   reference guard; a package it cannot read is `Unread`, refused like a chain that leaves the prefixes.

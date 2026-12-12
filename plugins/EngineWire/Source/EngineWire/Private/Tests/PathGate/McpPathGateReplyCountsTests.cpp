@@ -54,9 +54,10 @@ int32 Number(const FMcpCapturedResponse& Reply, const TCHAR* Field)
 } // namespace McpPathGateReplyCountsTest
 
 // What the numbers in a reply to Team A say. The judge sets a count beside a list that lost entries to what is left and
-// withholds a total past the list, drops a list entry emptied of Team B's content, and its warning counts nothing. At
-// the source, where a number names no content to judge: an asset listing's totals and folders, a cursor that carries
-// Team B's folder, and an audit's facts and its "came and went since the last call" cover only what Team A may see.
+// withholds a total past the list, drops a list entry emptied of Team B's content, and its warning counts nothing; a
+// count named for a plural in -es (matches, matchCount) and a bare total beside one cut list are judged so too. At the
+// source, where a number names no content to judge: an asset listing's totals and folders, a cursor that carries Team
+// B's folder, and an audit's facts and its "came and went since the last call" cover only what Team A may see.
 bool FMcpPathGateReplyCountsTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -73,8 +74,11 @@ bool FMcpPathGateReplyCountsTest::RunTest(const FString& Parameters)
 			"unused": ["{A}/U"], "unusedCount": 1
 		},
 		"page": {"assets": ["{A}/SM_A", "{B}/SM_B"], "folders": ["{A}/Sub"], "folderCount": 1, "count": 2, "totalCount": 120},
-		"both": {"actors": ["{A}/X", "{B}/X"], "levels": ["{A}/L", "{B}/L"], "count": 2},
-		"same": {"items": ["{A}/I1", "{A}/I2"], "references": ["{A}/R", "{B}/R"], "count": 2}
+		"both": {"actors": ["{A}/X", "{B}/X"], "levels": ["{A}/L", "{B}/L"], "count": 2, "total": 2},
+		"same": {"items": ["{A}/I1", "{A}/I2"], "references": ["{A}/R", "{B}/R"], "count": 2, "total": 2},
+		"found": {"matches": [{"asset": "{A}/BP_A", "text": "{A}/M_A"}, {"asset": "{A}/BP_A", "text": "{B}/M_B"}], "matchCount": 2},
+		"sheet": {"assets": [{"assetPath": "{A}/T_A"}, {"assetPath": "{B}/T_B"}], "total": 2},
+		"paged": {"assets": ["{A}/T_A", "{B}/T_B"], "total": 40}
 	})"));
 	FString Message = TEXT("Listed.");
 	TestTrue(TEXT("a reply naming Team B's content is confined"), McpReplyScope::Confine(Fixture.A, TEXT("reply-counts-judge"), Message, Result));
@@ -90,6 +94,11 @@ bool FMcpPathGateReplyCountsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("another list's count stays"), (int32)Page->GetNumberField(TEXT("folderCount")), 1);
 	TestFalse(TEXT("count beside two cut lists may be of either: withheld"), Result->GetObjectField(TEXT("both"))->HasField(TEXT("count")));
 	TestFalse(TEXT("so may count beside one cut list and another as long: withheld"), Result->GetObjectField(TEXT("same"))->HasField(TEXT("count")));
+	TestEqual(TEXT("matchCount beside matches is what is left"), (int32)Result->GetObjectField(TEXT("found"))->GetNumberField(TEXT("matchCount")), 1);
+	TestEqual(TEXT("total beside the one list cut is what is left"), (int32)Result->GetObjectField(TEXT("sheet"))->GetNumberField(TEXT("total")), 1);
+	TestFalse(TEXT("a total past the list is withheld"), Result->GetObjectField(TEXT("paged"))->HasField(TEXT("total")));
+	TestFalse(TEXT("total beside two cut lists is withheld"), Result->GetObjectField(TEXT("both"))->HasField(TEXT("total")));
+	TestFalse(TEXT("as is total beside a cut list and another as long"), Result->GetObjectField(TEXT("same"))->HasField(TEXT("total")));
 	const FString Written = Write(Result);
 	TestFalse(TEXT("nothing of Team B's is left"), Written.Contains(Fixture.TeamB));
 	const TArray<TSharedPtr<FJsonValue>>* Warnings = nullptr;
