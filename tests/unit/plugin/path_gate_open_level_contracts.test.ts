@@ -98,7 +98,7 @@ const ALLOWED: Record<string, Partial<Record<Direct, string>>> = {
   'EngineWire/Source/EngineWire/Private/Domains/Play/McpPlaySession.cpp': {
     firstActiveViewport: 'the viewport a play session draws into',
   },
-  'EngineWire/Source/EngineWire/Private/Core/Swarm/McpSwarmTrack.cpp': {
+  'EngineWire/Source/EngineWire/Private/Core/Swarm/McpSwarmCopy.cpp': {
     selectedActors: 'copies an actor through the clipboard with the selection put back, and reads back what a paste made',
   },
   'EngineWire/Source/EngineWire/Private/Core/Requests/McpModalRefusal.cpp': {
@@ -278,17 +278,27 @@ describe('a path-restricted caller sees the open level only when it lies inside 
     expect(again).toMatch(/if \(Kept\.Num\(\) > 0\)\s*\{\s*GEditor->NoteSelectionChange\(\);/u);
     const focus = sliceBetween(code('Domains/ControlEditor/Camera/McpEditorCameraFocus.cpp'), 'HandleControlEditorFocusActor(', '\n}');
     expect(focus).toMatch(/McpHandlerUtils::DeselectReachableActors\(true, true, false\);\s*GEditor->SelectActor\(Target, true, true, true\);/u);
-    const paste = sliceBetween(code('Core/Swarm/McpSwarmTrack.cpp'), 'TArray<AActor*> Paste(const FString& Text)', '\n}\n');
+    const swarm = code('Core/Swarm/McpSwarmCopy.cpp');
+    const paste = sliceBetween(swarm, 'TArray<AActor*> Paste(const FString& Text)', '\n}\n');
     expect(paste).toMatch(/const TArray<AActor\*> Kept = McpHandlerUtils::DeselectReachableActors\(false, true\);\s*GEditor->edactPasteSelected\(/u);
     // The paste deselects the kept actors with the rest and tells the editor of its own selection only.
     expect(paste.indexOf('McpHandlerUtils::SelectKeptActorsAgain(Kept);')).toBeGreaterThan(paste.indexOf('GEditor->edactPasteSelected('));
     const clears: string[] = [];
-    for (const file of sources().filter((each) => !/\/Safety\//u.test(each))) {
+    for (const file of sources()) {
       if (/->SelectNone\(/u.test(sourceOf(file))) clears.push(file.replace('EngineWire/Source/EngineWire/Private/', ''));
     }
-    // CopyText clears around its copy and puts the whole selection back; nothing else clears it but the helper.
-    expect(clears.sort()).toEqual(['Core/Swarm/McpSwarmTrack.cpp', 'Foundation/HandlerUtils/McpHandlerUtilsWorlds.cpp']);
-    expect(sliceBetween(code('Core/Swarm/McpSwarmTrack.cpp'), 'TArray<AActor*> Paste(const FString& Text)', '\n}\n')).not.toMatch(/SelectNone\(/u);
+    // CopyText clears around its copy and puts the whole selection back; nothing else clears it but the helper, the
+    // deletes' quiesce included.
+    expect(clears.sort()).toEqual(['Core/Swarm/McpSwarmCopy.cpp', 'Foundation/HandlerUtils/McpHandlerUtilsWorlds.cpp']);
+    expect(paste).not.toMatch(/SelectNone\(/u);
+    // A copy taken on a held caller's delete deselects no BSP surface, in any level: deselecting one modifies its level.
+    const copy = sliceBetween(swarm, 'FString CopyText(AActor& Actor)', '\n}\n');
+    expect(copy.match(/GEditor->SelectNone\(/gu)?.length).toBeGreaterThan(0);
+    expect(copy).not.toMatch(/SelectNone\([^,)]*,\s*true/u);
+    expect(copy).not.toMatch(/ModifySurf\(|DeselectAllSurfaces/u);
+    for (const file of ['Safety/McpSafeOperationsDeleteCompilation.h', 'Safety/McpSafeOperationsDeleteQuiesce.h', 'Safety/McpSafeOperationsAnimationDelete.h']) {
+      expect(code(file)).toMatch(/McpHandlerUtils::DeselectReachableActors\(false, true, false\);/u);
+    }
   });
 
   it("tells another team's open editors, previews and game apart from the caller's own", () => {
