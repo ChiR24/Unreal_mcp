@@ -5,11 +5,12 @@
  * enumerating only what the caller may see (McpHandlerUtils::GetHeldAssets / GetHeldSubPaths).
  *
  * EngineWire.PathGate.ReplyCounts proves the judgment and the held listings and audit, EngineWire.PathGate.HeldCounts
- * the held text helper, find_text, generate_report and the AI inventory, and EngineWire.PathGate.AuditDeps a held
- * caller's audit of its references to another team's packages; these fail if a piece stops being wired: a listing,
- * report, audit or search enumerating the registry around the held helper, a find_text hit counted before it is judged,
- * the audit engine shared by callers again, another team's package looked up or read again for a held caller's audit, a
- * cursor's folder adopted unjudged, or a number back in the warning.
+ * the held text helper, find_text, generate_report and the AI inventory, EngineWire.PathGate.AuditDeps a held
+ * caller's audit of its references to another team's packages, and EngineWire.PathGate.AuditUses its level's uses of
+ * them and the classes it is told; these fail if a piece stops being wired: a listing, report, audit or search
+ * enumerating the registry around the held helper, a find_text hit counted before it is judged, the audit engine shared
+ * by callers again, another team's package looked up, read again or named in a use or class fact for a held caller's
+ * audit, a cursor's folder adopted unjudged, or a number back in the warning.
  */
 
 import { readFileSync } from 'node:fs';
@@ -195,6 +196,23 @@ describe('a path-restricted caller is told no number about content outside its p
     const run = sliceBetween(live, 'FLiveResult RunLive(', '\n}\n');
     expect(run).toMatch(/if \(!McpHandlerUtils::HeldPackage\((\w+)\.ToString\(\)\) && !\w+\.ByOwner\.Contains\(\1\.ToString\(\)\)\) continue;\s*Retake\(\w+, \w+, \w+, \1,/u);
     expect(run).not.toMatch(/Targets\.Contains\(/u);
+  });
+
+  it("leaves another team's packages and classes out of a held caller's level and class facts", () => {
+    // A uses fact names the package an actor of the caller's own level uses: another team's is no fact, so nothing the
+    // caller is told names it or moves when that team changes it. Neither does a class fact naming another team's class.
+    const facts = code('Domains/AssetWorkflow/Audit/McpAssetAuditFacts.cpp');
+    expect(sliceBetween(facts, 'void Use(', '\n}\n')).toMatch(/&&\s*McpHandlerUtils::HeldPackage\(\w+\)\)\s*\{\s*\w+\.Add\(/u);
+    const level = sliceBetween(facts, 'void LevelFacts(', '\n}\n');
+    expect(level).not.toMatch(/Add\(\w+, TEXT\("uses"\)[^;]*GetOutermost/u);
+    const actor = level.match(/Add\(\w+, TEXT\("actor"\), \w+, (\w+)\(It->GetClass\(\)\)\);/u);
+    expect(actor).not.toBeNull();
+    const told = sliceBetween(facts, `FString ${actor?.[1] ?? '_'}(`, '\n}\n');
+    expect(told).toMatch(/!McpHandlerUtils::HeldPackage\(\w+->GetOutermost\(\)->GetName\(\)\)/u);
+    expect(told).toMatch(/= \w+->GetSuperClass\(\);/u);
+    const packageFacts = sliceBetween(facts, 'void PackageFacts(', '\n}\n');
+    expect(packageFacts).toMatch(/if \(\w+\(\w+\)\) Add\(\w+, TEXT\("cls"\)/u);
+    expect(packageFacts).toMatch(/&& \w+\(ParentPath\(\w+\)\)\)\s*\{\s*Add\(\w+, TEXT\("parent"\)/u);
   });
 
   it('keeps a bounded number of held callers\' audit engines, dropping the one used longest ago', () => {
