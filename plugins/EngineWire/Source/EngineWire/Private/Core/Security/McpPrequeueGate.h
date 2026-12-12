@@ -99,6 +99,17 @@ bool FindRequestPrincipal(const FString& RequestId, FMcpCapabilityPrincipal& Out
 void ForgetRequestPrincipal(const FString& RequestId);
 // How many requests hold a principal now (tests, and the busy refusal's message).
 int32 RememberedRequestPrincipals();
+// A step a request runs in-process under an id the server made (a script's step), remembered as Remember does and
+// linked to that request: IsStepRequest is true while that request, not a later one under its id, is still open.
+bool RememberStepPrincipal(const FString& StepId, const FString& ParentId, const FMcpCapabilityPrincipal& Principal);
+bool IsStepRequest(const FString& RequestId, const FString& ParentId);
+// Which request RequestId names now: the number its record got when it was remembered, 0 when none is on record. What
+// is kept of a request elsewhere (McpWriteBarrier) is kept with it, so it never passes to a later request under that id.
+uint64 RequestSerial(const FString& RequestId);
+// RequestId was not given the level open in the editor or the editor's windows (McpWriteBarrier): kept on its record,
+// and a step's on its request's while open, until the request ends. Read before the reply funnel forgets the request.
+void MarkRequestWithheld(const FString& RequestId);
+bool IsRequestWithheld(const FString& RequestId);
 
 // The BOUNDED telemetry action class for a dispatch action, resolved
 // from the same catalogue demand the gate uses, so "how dangerous was it" is

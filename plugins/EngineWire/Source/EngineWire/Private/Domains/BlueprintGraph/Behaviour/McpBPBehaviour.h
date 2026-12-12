@@ -197,8 +197,10 @@ FString DispatcherSignatureMismatch(UBlueprint* Blueprint, const FString& Name, 
 // Members.cpp: variables, dispatchers, custom events and functions (checked, then flattened).
 bool PlanMembers(UBlueprint* Blueprint, const TSharedPtr<FJsonObject>& Recipe, FPlan& Plan, FString& OutError,
                  FString& OutCode);
+// False with OutCode DEFAULT_NOT_APPLIED, or PATH_NOT_PERMITTED when a new default would change a copy outside a held
+// caller's paths.
 bool CommitVariables(UBlueprint* Blueprint, const FPlan& Plan, const FSnapshot& Before,
-                     const TSharedPtr<FJsonObject>& Report, FString& OutError);
+                     const TSharedPtr<FJsonObject>& Report, FString& OutError, FString& OutCode);
 // HookEvents.cpp
 bool CheckRecipeIds(const FPlan& Plan, FString& OutError);
 bool ResolveHookTarget(UBlueprint* Blueprint, const TSharedPtr<FJsonObject>& Hook, FHookTarget& Out, FString& OutError,

@@ -90,7 +90,7 @@ bool ApplyPlan(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSh
         }
     }
     OutCode = TEXT("DEFAULT_NOT_APPLIED");
-    if (!Detail::CommitVariables(Blueprint, Plan, Before, Report, OutError))
+    if (!Detail::CommitVariables(Blueprint, Plan, Before, Report, OutError, OutCode))
     {
         return false;
     }

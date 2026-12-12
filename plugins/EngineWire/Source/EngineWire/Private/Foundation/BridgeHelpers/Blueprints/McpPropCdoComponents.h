@@ -105,4 +105,19 @@ UActorComponent* FindCdoComponent(
     bool bCreateInheritedOverride,
     FCreatedInheritedOverride* OutCreated = nullptr,
     bool* bOutFoundComponent = nullptr);
+
+// True when the active caller is held to paths and one of Copies, the live copies a write to a default or component
+// template goes on to (placed actors and their components, a Blueprint made from this one), lies outside them. Such a
+// write is refused before the template changes: the copy's step was undone but not the compile and save that kept the
+// template's new value, and a copy written with no step kept the value, so another team's copy changed or stopped
+// following the default. Copies in scratch or in Play are not counted.
+bool ReachesOutsideCaller(const TArray<UObject*>& Copies);
+
+// ReachesOutsideCaller for Blueprint's placed actors (in an editor world), for a write whose followers cannot be read
+// before it is made (a batch of component edits, a component's values set after it is added and compiled): every
+// placed copy has the component, and an unedited one follows each value the write sets.
+bool PlacedOutsideCaller(const UBlueprint* Blueprint);
+
+// The refusal for that (PATH_NOT_PERMITTED), naming nothing outside the caller's paths.
+extern const TCHAR* const OutsideCopiesRefusal;
 }

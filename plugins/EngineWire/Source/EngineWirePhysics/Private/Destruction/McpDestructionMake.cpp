@@ -45,12 +45,13 @@ namespace McpDestruction
 {
 bool HandleMakeDestructible(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-	UWorld* World = McpHandlerUtils::GetEditorWorld();
-	if (!World || McpHandlerUtils::IsPlaySessionRunning())
+	const McpHandlerUtils::FEditorEdit Edit = McpHandlerUtils::EditorEdit(true, TEXT("Stop Play first: the structure is made in the editor level."));
+	if (Edit.Code)
 	{
-		Bridge.SendAutomationError(Socket, RequestId, TEXT("Stop Play first: the structure is made in the editor level."), TEXT("PIE_ACTIVE"));
+		Bridge.SendAutomationError(Socket, RequestId, Edit.Message, Edit.Code);
 		return true;
 	}
+	UWorld* World = Edit.World;
 	TArray<AActor*> Sources;
 	TArray<UStaticMeshComponent*> Meshes;
 	for (const FString& Name : McpGetStringListField(Payload, TEXT("actorNames"), TEXT("actorName")))

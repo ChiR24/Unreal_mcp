@@ -99,13 +99,9 @@ TSharedPtr<FJsonObject> SCSFail(TSharedPtr<FJsonObject> Result, const FString &E
 }
 
 UBlueprint *LoadScsBlueprint(const FString &BlueprintPath, const TSharedPtr<FJsonObject> &Result, bool bRequireScs) {
-  // Every SCS edit compiles the Blueprint, which during Play can take the editor down: only add refused it.
-  bool bPlaying = GEditor->IsPlaySessionInProgress();
-  for (const FWorldContext* ContextHeld : McpHandlerUtils::GetEngineWorldContexts()) {
-    const FWorldContext& Context = *ContextHeld;
-    bPlaying = bPlaying || Context.WorldType == EWorldType::PIE || Context.WorldType == EWorldType::Game;
-  }
-  if (bPlaying) {
+  // Every SCS edit compiles the Blueprint, which during Play can take the editor down: only add refused it. Whether a
+  // game runs is a fact every caller is told alike; no world is asked for, so none is withheld from an asset edit.
+  if (McpHandlerUtils::IsPlaySessionRunning() || GEditor->IsPlaySessionInProgress()) {
     SCSFail(Result, TEXT("SCS operations cannot modify Blueprints during Play In Editor (PIE). Please stop the play "
                          "session first."), TEXT("PIE_ACTIVE"));
     return nullptr;

@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "Dom/JsonObject.h"
 #include "Foundation/Viewport/McpEditorScreenshotSupport.h"
+#include "Foundation/Viewport/McpViewPin.h"
 #include "Domains/Perception/McpPerceptionDiff.h"
 
 class FEditorViewportClient;
@@ -53,7 +54,7 @@ struct FRun : TSharedFromThis<FRun>
     FString RequestId;
     TSharedPtr<FJsonObject> Payload;
     TSharedPtr<FMcpBridgeWebSocket> Socket;
-    FEditorViewportClient* Client = nullptr;
+    FMcpViewPin View; // the level viewport client, and the world it showed when the run was judged
     FMcpEditorRunHold Hold;
     bool bWasGameView = false;
     bool bDryRun = false;
@@ -90,7 +91,6 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
             TSharedPtr<FMcpBridgeWebSocket> Socket);
 /** The viewport and window as the run found them. */
 void RestoreView(FRun& Run);
-bool ClientAlive(const FRun& Run);
 
 // McpFrameBudgetKnobs.cpp
 /** The knobs that could save time in this view: movable shadow-casting lights reaching it (at most 12, largest first),

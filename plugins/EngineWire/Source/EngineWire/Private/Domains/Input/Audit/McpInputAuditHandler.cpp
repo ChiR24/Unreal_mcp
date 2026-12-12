@@ -12,6 +12,7 @@
 #include "EdGraph/EdGraphPin.h"
 #include "Engine/Blueprint.h"
 #include "Foundation/Data/McpTableFields.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsResponses.h"
 #include "HAL/PlatformTime.h"
@@ -20,7 +21,6 @@
 #include "InputTriggers.h"
 #include "K2Node_CallFunction.h"
 #include "Kismet2/BlueprintEditorUtils.h"
-#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpInputHandlers
 {
@@ -84,7 +84,8 @@ struct FReader
         }
     }
 
-    // One set per Blueprint that adds two or more of the contexts read, at the priorities its nodes give.
+    // One set per Blueprint that adds two or more of the contexts read, at the priorities its nodes give: of the
+    // Blueprints the caller may see, so another team's that adds them is neither read nor counted.
     void SetsFromBlueprints(IAssetRegistry& Registry, TArray<FString>& OutSources)
     {
         TSet<FName> Referencers;
@@ -96,6 +97,10 @@ struct FReader
         }
         for (const FName Package : Referencers)
         {
+            if (!McpHandlerUtils::HeldPackage(Package.ToString()))
+            {
+                continue;
+            }
             TArray<FAssetData> Assets;
             Registry.GetAssetsByPackageName(Package, Assets);
             for (const FAssetData& Asset : Assets)
@@ -140,16 +145,13 @@ void Load(IAssetRegistry& Registry, const FString& Root, TArray<T*>& Out, bool& 
     Filter.PackagePaths.Add(FName(*Root));
     Filter.bRecursivePaths = true;
     MCP_AR_FILTER_ADD_CLASS(Filter, T::StaticClass());
+    // A restricted caller reads only the assets it may see (the path is /Game when omitted), and the cap and truncated
+    // count no other.
     TArray<FAssetData> Assets;
-    Registry.GetAssets(Filter, Assets);
+    McpHandlerUtils::GetHeldAssets(Registry, Filter, Assets);
     bOutTruncated |= Assets.Num() > MaxAssets;
     for (int32 Index = 0; Index < Assets.Num() && Index < MaxAssets; ++Index)
     {
-        // A restricted caller reads only the assets within its paths.
-        if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(Assets[Index].PackageName.ToString()))
-        {
-            continue;
-        }
         if (T* Asset = Cast<T>(Assets[Index].GetAsset()))
         {
             Out.Add(Asset);

@@ -13,8 +13,13 @@ static void NotifySlotAdded(UObject* Definition, FArrayProperty* SlotsProp, int3
     Chain.AddHead(SlotsProp);
     Chain.SetActivePropertyNode(SlotsProp);
     Chain.SetActiveMemberPropertyNode(SlotsProp);
+#if MCP_HAS_PROPERTY_CHANGE_CONTAINER_KEY
+    TArray<TMap<FPropertyChangeEventContainerKey, int32>> Indices;
+    Indices.AddDefaulted_GetRef().Add(FPropertyChangeEventContainerKey(SlotsProp), SlotIndex);
+#else
     TArray<TMap<FString, int32>> Indices;
     Indices.AddDefaulted_GetRef().Add(SlotsProp->GetName(), SlotIndex);
+#endif
     FPropertyChangedEvent Added(SlotsProp, EPropertyChangeType::ArrayAdd);
     Added.SetArrayIndexPerObject(Indices);
     Added.ObjectIteratorIndex = 0;

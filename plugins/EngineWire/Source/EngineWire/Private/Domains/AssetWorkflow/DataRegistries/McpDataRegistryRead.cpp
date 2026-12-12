@@ -10,6 +10,7 @@
 #include "Engine/DataTable.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Misc/PackageName.h"
 #include "UObject/UnrealType.h"
@@ -19,7 +20,8 @@ namespace
 constexpr int32 RegistryItemNamesShown = 500;
 constexpr int32 RegistryItemsRead = 50;
 
-// A registry by asset path, or by its RegistryType through the asset registry's tags (no load to search).
+// A registry by asset path, or by its RegistryType through the asset registry's tags (no load to search), among the
+// registries the caller may see.
 UObject* FindRegistry(const FString& Wanted)
 {
 	if (Wanted.StartsWith(TEXT("/")))
@@ -29,7 +31,8 @@ UObject* FindRegistry(const FString& Wanted)
 	}
 	for (const FAssetData& Asset : McpDataRegistries::RegistryAssets())
 	{
-		if (McpDataRegistries::RegistryTag(Asset, TEXT("RegistryType")).Equals(Wanted, ESearchCase::IgnoreCase))
+		if (McpDataRegistries::RegistryTag(Asset, TEXT("RegistryType")).Equals(Wanted, ESearchCase::IgnoreCase) &&
+			McpHandlerUtils::HeldPackage(Asset.PackageName.ToString()))
 		{
 			return Asset.GetAsset();
 		}
@@ -54,6 +57,11 @@ bool HandleList(UEngineWireSubsystem* Self, const FString& RequestId, FRegistryS
 	TArray<TSharedPtr<FJsonValue>> Rows;
 	for (const FAssetData& Asset : RegistryAssets())
 	{
+		// The registries the caller may see: the message counts no other team's.
+		if (!McpHandlerUtils::HeldPackage(Asset.PackageName.ToString()))
+		{
+			continue;
+		}
 		TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
 		Row->SetStringField(TEXT("assetPath"), Asset.PackageName.ToString());
 		Row->SetStringField(TEXT("registryType"), RegistryTag(Asset, TEXT("RegistryType")));

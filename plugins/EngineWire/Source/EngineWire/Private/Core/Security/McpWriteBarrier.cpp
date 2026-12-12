@@ -2,9 +2,11 @@
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Core/Requests/McpUndoLedger.h"
+#include "Core/Security/McpPrequeueGate.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsResponses.h"
 #include "Foundation/McpCapabilityAuthorization.h"
 #include "Foundation/McpCapabilityPrincipal.h"
+#include "Safety/McpSafeOperationsEnumUndo.h"
 
 #include "Components/ActorComponent.h"
 #include "Editor.h"
@@ -20,20 +22,38 @@ namespace McpWriteBarrier
 {
 namespace
 {
-// What one request changed outside its caller's paths: the packages judged, by the path they answer to.
-struct FBreach
+// What one request changed outside its caller's paths, and what undoing its steps has done so far.
+struct FRecord
 {
 	FString RequestId;
-	TArray<FString> Outside;
+	uint64 Serial = 0;       // which request under that id (McpPrequeueGate::RequestSerial)
+	TArray<FString> Outside; // the packages judged, by the path they answer to
+	TSet<FString> Reached;   // the paths the objects of its undone steps answer to
+	int32 Undone = 0;        // its steps undone
+	bool bBlocked = false;   // undo stopped at a step it cannot apply safely
 };
 
 FString GWatched; // the request being watched now, "" when none
 FDelegateHandle GDirtyHandle;
 // A request may answer in a later bracket (a latent reply, a script waiting on a step): what it changed is kept until
-// its reply goes. One whose reply never came (cancelled) is dropped once this many wait behind it.
-TArray<FBreach> GBreaches;
-TArray<FString> GWithheld; // requests not given the open level or the editor's windows, until their reply goes
-constexpr int32 MaxKept = 64;
+// its reply goes. One whose reply never came (cancelled, dropped) goes once its request has ended (RecordOf): the records
+// are never more than the requests open, and none is pushed out for a newer one, whose reply would then go unrefused.
+TArray<FRecord> GRecords;
+
+// The one key a request's record is filed and found by: its id exactly as the bracket and the reply give it, and which
+// request under that id is open, so a record never reaches a later request that reuses the id.
+FRecord* RecordOf(const FString& RequestId, const bool bFile)
+{
+	const uint64 Serial = McpPrequeueGate::RequestSerial(RequestId);
+	const auto Mine = [&RequestId, Serial](const FRecord& Each)
+	{ return Each.Serial == Serial && Each.RequestId.Equals(RequestId, ESearchCase::CaseSensitive); };
+	if (FRecord* Found = GRecords.FindByPredicate(Mine); Found || !bFile)
+	{
+		return Found;
+	}
+	GRecords.RemoveAll([](const FRecord& Each) { return Each.Serial != McpPrequeueGate::RequestSerial(Each.RequestId); });
+	return &GRecords.Add_GetRef(FRecord{RequestId, Serial});
+}
 
 bool IsExternal(const FString& PackageName)
 {
@@ -54,11 +74,8 @@ FString PathOf(const UObject* Object)
 
 FString PathOf(UPackage* Package)
 {
-	if (!IsExternal(Package->GetName()))
-	{
-		return Package->GetName();
-	}
 	FString Path = Package->GetName();
+	if (!IsExternal(Path)) { return Path; }
 	ForEachObjectWithPackage(Package, [&Path](UObject* Object)
 	{
 		Path = PathOf(Object);
@@ -74,10 +91,7 @@ TArray<FString> OpenLevels()
 	const UWorld* World = McpHandlerUtils::GetEditorWorldUnheld();
 	for (const ULevel* Level : World ? World->GetLevels() : TArray<ULevel*>())
 	{
-		if (Level && Level->GetPackage())
-		{
-			Paths.Add(Level->GetPackage()->GetName());
-		}
+		if (Level && Level->GetPackage()) { Paths.Add(Level->GetPackage()->GetName()); }
 	}
 	return Paths;
 }
@@ -107,60 +121,77 @@ void OnPackageDirtied(UPackage* Package, bool /*bWasDirty*/)
 	{
 		return;
 	}
-	FBreach* Breach = GBreaches.FindByPredicate([](const FBreach& Each) { return Each.RequestId == GWatched; });
-	if (!Breach)
-	{
-		if (GBreaches.Num() >= MaxKept)
-		{
-			GBreaches.RemoveAt(0);
-		}
-		Breach = &GBreaches.Add_GetRef(FBreach{GWatched, {}});
-	}
-	Breach->Outside.AddUnique(Path);
+	RecordOf(GWatched, true)->Outside.AddUnique(Path);
 }
 
-// Undoes the live steps on top of the buffer that RequestId left, newest first, and adds the paths their objects answer
-// to. Stops at the first step it did not make: undoing past one would undo someone else's change.
-int32 UndoStepsOf(const FString& RequestId, TSet<FString>& OutReached)
+// The paths a step's objects answer to.
+TArray<FString> PathsOf(const FTransaction& Step)
+{
+	TArray<UObject*> Objects;
+	Step.GetTransactionObjects(Objects);
+	TArray<FString> Paths;
+	for (const UObject* Object : Objects)
+	{
+		if (Object)
+		{
+			Paths.Add(PathOf(Object));
+		}
+	}
+	return Paths;
+}
+
+// Undoes the steps RequestId left in the bracket open now (McpUndoLedger::IsBracketStep), newest first: they lie on top,
+// since nothing else closes a step inside its bracket. Undoing past them would undo someone else's change. A step of
+// it the bracket already undid (a script's own rollback) counts as undone. Undo stops before a step it cannot apply
+// safely (from UE 5.7 one that holds an enum's saved state crashes the editor): that step and those under it stay.
+void UndoBracket(const FString& RequestId, FRecord& Record)
 {
 	UTransBuffer* Trans = GEditor ? Cast<UTransBuffer>(GEditor->Trans) : nullptr;
-	int32 Undone = 0;
-	while (Trans && !Trans->IsActive())
+	if (!Trans || Trans->IsActive())
+	{
+		return;
+	}
+	// Read before any undo here: undoing with nothing offered back drops every step undone before it from the buffer.
+	for (int32 Index = Trans->GetQueueLength() - Trans->GetUndoCount(); Index < Trans->GetQueueLength(); ++Index)
+	{
+		const FTransaction* Step = Trans->GetTransaction(Index);
+		if (Step && McpUndoLedger::IsBracketStep(Step->GetContext().TransactionId, RequestId))
+		{
+			Record.Reached.Append(PathsOf(*Step));
+			++Record.Undone;
+		}
+	}
+	for (;;)
 	{
 		const int32 Live = Trans->GetQueueLength() - Trans->GetUndoCount();
 		const FTransaction* Top = Live > 0 ? Trans->GetTransaction(Live - 1) : nullptr;
-		if (!Top || !McpUndoLedger::IsStepOf(Top->GetContext().TransactionId, RequestId))
+		if (!Top || !McpUndoLedger::IsBracketStep(Top->GetContext().TransactionId, RequestId))
 		{
-			break;
+			return;
 		}
-		TArray<UObject*> Objects;
-		Top->GetTransactionObjects(Objects);
-		for (const UObject* Object : Objects)
+		if (McpStepRestoresEnum(Top))
 		{
-			if (Object)
-			{
-				OutReached.Add(PathOf(Object));
-			}
+			Record.bBlocked = true;
+			return;
 		}
+		const TArray<FString> Paths = PathsOf(*Top); // read before the undo drops the step
 		if (!GEditor->UndoTransaction(false)) // nothing to redo: the change is not offered back
 		{
-			break;
+			return;
 		}
-		++Undone;
+		Record.Reached.Append(Paths);
+		++Record.Undone;
 	}
-	return Undone;
 }
 } // namespace
 
 FScope::FScope(const FString& RequestId)
 {
-	if (!GWatched.IsEmpty() || RequestId.IsEmpty() || !McpCapabilityPrincipal::ActiveRequestIsPathRestricted())
+	if (!IsInGameThread() || !GWatched.IsEmpty() || RequestId.IsEmpty() || !McpCapabilityPrincipal::ActiveRequestIsPathRestricted())
 	{
-		return; // unrestricted, or a step inside a request already watched
+		return; // unrestricted, or work inside a request already watched (its own late work, a step of it)
 	}
-	// A script step answering in a bracket of its own (<RequestId>#step<n>) is kept for its script, whose reply undoes it.
-	const int32 Step = RequestId.Find(TEXT("#step"), ESearchCase::CaseSensitive);
-	GWatched = Step == INDEX_NONE ? RequestId : RequestId.Left(Step);
+	GWatched = RequestId;
 	GDirtyHandle = UPackage::PackageMarkedDirtyEvent.AddStatic(&OnPackageDirtied);
 	McpUndoLedger::HoldUntilReturn(); // its reply waits until the handler returns, to be judged with every change
 	WithheldBefore = McpHandlerUtils::WorldsWithheld();
@@ -175,47 +206,53 @@ FScope::~FScope()
 		GDirtyHandle.Reset();
 		if (McpHandlerUtils::WorldsWithheld() != WithheldBefore)
 		{
-			GWithheld.AddUnique(GWatched);
-			if (GWithheld.Num() > MaxKept)
-			{
-				GWithheld.RemoveAt(0);
-			}
+			McpPrequeueGate::MarkRequestWithheld(GWatched);
 		}
 		GWatched.Reset();
 	}
 }
 
+void SettleBracket(const FString& RequestId)
+{
+	if (FRecord* Record = IsInGameThread() ? RecordOf(RequestId, false) : nullptr)
+	{
+		UndoBracket(RequestId, *Record);
+	}
+}
+
+bool Breached(const FString& RequestId)
+{
+	return IsInGameThread() && RecordOf(RequestId, false) != nullptr;
+}
+
 bool Rollback(const FString& RequestId, FRefuse Refuse)
 {
-	const int32 At = GBreaches.IndexOfByPredicate([&RequestId](const FBreach& Each) { return Each.RequestId == RequestId; });
-	if (At == INDEX_NONE)
+	// Off the game thread (a queue rejection) nothing is read: a request refused before it ran changed nothing.
+	FRecord* Found = IsInGameThread() ? RecordOf(RequestId, false) : nullptr;
+	if (!Found)
 	{
 		return false;
 	}
-	const TArray<FString> Outside = MoveTemp(GBreaches[At].Outside);
-	GBreaches.RemoveAt(At);
-	TSet<FString> Reached;
-	const int32 Undone = UndoStepsOf(RequestId, Reached);
-	const TArray<FString> Open = OpenLevels();
-	const bool bOpenLevel = Outside.ContainsByPredicate([&Open](const FString& Path) { return Open.Contains(Path); });
-	const int32 Kept = Outside.FilterByPredicate([&Reached](const FString& Path) { return !Reached.Contains(Path); }).Num();
-	// Where, without naming another team's content: the caller may not see what lies outside its paths.
-	const int32 Others = Outside.Num() - (bOpenLevel ? 1 : 0);
-	const FString Where = bOpenLevel
-		? (Others > 0 ? FString::Printf(TEXT("the level open in the editor and %d other package(s)"), Others) : FString(TEXT("the level open in the editor")))
-		: FString::Printf(TEXT("%d package(s)"), Outside.Num());
-	FString Message = FString::Printf(TEXT("This call changed content outside the paths this caller may use (%s), so it was "
-		"refused and the %d undo step(s) it left were undone."), *Where, Undone);
-	if (Kept > 0)
+	FRecord Record = MoveTemp(*Found);
+	GRecords.RemoveAll([Found](const FRecord& Each) { return &Each == Found; });
+	UndoBracket(RequestId, Record);
+	const bool bAll = !Record.bBlocked && !Record.Outside.ContainsByPredicate([&Record](const FString& Path) { return !Record.Reached.Contains(Path); });
+	// Nothing outside the caller's paths is named or counted: not what changed there, nor whether a level open in the
+	// editor was among it. Its own undo steps, and whether all of the change went with them.
+	FString Message = FString::Printf(TEXT("This call changed content outside the paths this caller may use, so it was refused and "
+		"the %d undo step(s) it left were undone."), Record.Undone);
+	if (!bAll)
 	{
-		Message += FString::Printf(TEXT(" %d of those package(s) changed without an undo step and keep the change, unsaved; "
-			"this caller cannot save them."), Kept);
+		Message += Record.bBlocked
+			? TEXT(" Not all of the change went with them: undo stopped at a step this engine version cannot undo safely (it "
+				"holds an enum's saved state), and what that step and those before it changed stays, unsaved; this caller "
+				"cannot save it.")
+			: TEXT(" Not all of the change went with them: some of it was made without an undo step and stays, unsaved; "
+				"this caller cannot save it.");
 	}
 	const TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
-	Result->SetNumberField(TEXT("outsideChanges"), Outside.Num());
-	Result->SetBoolField(TEXT("openLevelOutside"), bOpenLevel);
-	Result->SetNumberField(TEXT("undoneSteps"), Undone);
-	Result->SetNumberField(TEXT("notUndone"), Kept);
+	Result->SetNumberField(TEXT("undoneSteps"), Record.Undone);
+	Result->SetBoolField(TEXT("fullyUndone"), bAll);
 	Refuse(Message, Result, McpAuthorizationCodes::PathNotPermitted);
 	return true;
 }
@@ -239,14 +276,16 @@ bool IsNoWorldCode(const FString& Code)
 	}
 	return false;
 }
+
+// Of those, the codes for no Play session: while one runs, the handler's "no session" is the withholding's doing.
+bool IsNoSessionCode(const FString& Code)
+{
+	return Code == TEXT("NO_ACTIVE_SESSION") || Code == TEXT("PIE_NOT_RUNNING") || Code == TEXT("NOT_PLAYING") || Code == TEXT("NOT_SIMULATING");
+}
 } // namespace
 
-bool ExplainWithheld(const FString& RequestId, bool bSuccess, FString& Message, FString& Code, const TSharedPtr<FJsonObject>& Result)
+void ExplainWithheld(bool bSuccess, FString& Message, FString& Code, const TSharedPtr<FJsonObject>& Result)
 {
-	if (GWithheld.Remove(RequestId) == 0)
-	{
-		return false;
-	}
 	if (bSuccess)
 	{
 		if (Result.IsValid())
@@ -262,7 +301,9 @@ bool ExplainWithheld(const FString& RequestId, bool bSuccess, FString& Message, 
 		{
 			Said += TEXT(".");
 		}
-		Message = Said.IsEmpty() ? FString(McpHandlerUtils::WithheldEditorMessage) : Said + TEXT(" ") + McpHandlerUtils::WithheldEditorMessage;
+		// A Play session runs, so "no session" (or "Play ended") is untrue: the reason alone is said.
+		const bool bSessionWithheld = IsNoSessionCode(Code) && McpHandlerUtils::IsPlaySessionRunning();
+		Message = Said.IsEmpty() || bSessionWithheld ? FString(McpHandlerUtils::WithheldEditorMessage) : Said + TEXT(" ") + McpHandlerUtils::WithheldEditorMessage;
 		// Any other failure (a value the caller sent, content it named, an actor the level was not there to hold) keeps its
 		// own code: the withholding may not be why it failed, and the sentence says what the call was not given.
 		if (IsNoWorldCode(Code))
@@ -270,6 +311,5 @@ bool ExplainWithheld(const FString& RequestId, bool bSuccess, FString& Message, 
 			Code = McpAuthorizationCodes::PathNotPermitted;
 		}
 	}
-	return true;
 }
 } // namespace McpWriteBarrier

@@ -2,6 +2,7 @@
 
 #include "Containers/Ticker.h"
 #include "Foundation/Viewport/McpEditorScreenshotSupport.h"
+#include "Foundation/Viewport/McpViewPin.h"
 #include "Foundation/Render/McpConsoleVariableWrite.h"
 #include "HAL/IConsoleManager.h"
 #include "RHI.h"
@@ -45,7 +46,7 @@ struct FShot : TSharedFromThis<FShot>
     TSharedPtr<FJsonObject> Payload;
     TSharedPtr<FMcpBridgeWebSocket> Socket;
     FString FullPath;
-    FEditorViewportClient* Client = nullptr;
+    FMcpViewPin View; // the level viewport client, and the world it showed when the shot was judged
     EViewModeIndex OldMode = VMI_Lit;
     bool bWasGameView = false;
     FHeldVariable Samples;
@@ -58,13 +59,10 @@ struct FShot : TSharedFromThis<FShot>
 
 const FText& OverrideText() { static const FText Text = NSLOCTEXT("EngineWire", "McpPathTracedShot", "EngineWire path-traced screenshot"); return Text; }
 
-// The viewport client can go while the shot runs (a layout change): only one the editor still lists is touched.
-bool ClientAlive(const FShot& Shot) { return GEditor && GEditor->GetAllViewportClients().Contains(Shot.Client); }
-
 uint32 SamplesDone(const FShot& Shot)
 {
 #if RHI_RAYTRACING
-    const FSceneViewStateInterface* State = Shot.Client->ViewState.GetReference();
+    const FSceneViewStateInterface* State = Shot.View.Client->ViewState.GetReference();
     return State ? State->GetPathTracingSampleIndex() : 0;
 #else
     return 0;
@@ -89,13 +87,13 @@ void Restore(FShot& Shot)
 {
     Shot.Samples.Restore();
     Shot.Denoiser.Restore();
-    if (ClientAlive(Shot))
+    if (Shot.View.Open()) // a layout change can close the client while the shot runs
     {
         // View mode before game view: each applies the view mode to the show flags it puts in place.
-        Shot.Client->SetViewMode(Shot.OldMode);
-        Shot.Client->SetGameView(Shot.bWasGameView);
-        Shot.Client->RemoveRealtimeOverride(OverrideText(), false);
-        Shot.Client->Invalidate();
+        Shot.View.Client->SetViewMode(Shot.OldMode);
+        Shot.View.Client->SetGameView(Shot.bWasGameView);
+        Shot.View.Client->RemoveRealtimeOverride(OverrideText(), false);
+        Shot.View.Client->Invalidate();
     }
     EndEditorRunForMcp(Shot.Hold);
 }
@@ -119,14 +117,14 @@ void Fail(FShot& Shot, const TCHAR* Code, const FString& Message)
 
 void Capture(FShot& Shot, uint32 Done)
 {
-    FViewport* Viewport = Shot.Client->Viewport;
-    DrawViewportFramesForMcp(Viewport, Shot.Client->GetWorld(), 1);
+    FViewport* Viewport = Shot.View.Client->Viewport;
+    DrawViewportFramesForMcp(Viewport, Shot.View.Client->GetWorld(), 1);
     TArray<FColor> Bitmap;
     FIntPoint FrameSize = Viewport->GetSizeXY();
     FString Code, Error;
     const bool bRead = ReadViewFrameForMcp(Viewport, Shot.Payload, Bitmap, FrameSize, Code, Error);
-    const FVector Location = Shot.Client->GetViewLocation();
-    const FRotator Rotation = Shot.Client->GetViewRotation();
+    const FVector Location = Shot.View.Client->GetViewLocation();
+    const FRotator Rotation = Shot.View.Client->GetViewRotation();
     Restore(Shot);
     if (!bRead)
     {
@@ -180,9 +178,10 @@ bool Tick(const TSharedRef<FShot>& Shot)
         Restore(*Shot);
         return false;
     }
-    if (!ClientAlive(*Shot) || McpHandlerUtils::IsPlaySessionRunning())
+    // Judged for its caller at the start, the shot draws and reads that world only: a level loaded since ends it.
+    if (!Shot->View.Still() || McpHandlerUtils::IsPlaySessionRunning())
     {
-        Fail(*Shot, TEXT("VIEWPORT_CHANGED"), TEXT("The level viewport closed or Play started while the path tracer was drawing; nothing was captured."));
+        Fail(*Shot, TEXT("VIEWPORT_CHANGED"), TEXT("The level viewport closed, its level changed or Play started while the path tracer was drawing; nothing was captured."));
         return false;
     }
     const uint32 Done = SamplesDone(*Shot);
@@ -260,7 +259,7 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
     Shot->Payload = Payload;
     Shot->Socket = Socket;
     Shot->FullPath = Directory / MakeSafeScreenshotFilenameForMcp(Payload);
-    Shot->Client = Client;
+    Shot->View = FMcpViewPin(Client);
     Shot->Wanted = static_cast<uint32>(FMath::Clamp(Samples, 1.0, 4096.0));
     Payload->TryGetBoolField(TEXT("denoise"), Shot->bDenoise);
     PlaceViewCameraForMcp(Client, Payload);

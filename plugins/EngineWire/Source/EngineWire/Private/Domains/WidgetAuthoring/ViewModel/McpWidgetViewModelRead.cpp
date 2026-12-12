@@ -14,6 +14,7 @@
 #include "Foundation/BridgeHelpers/Assets/McpAssetResolve.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/Reflect/McpEngineRoles.h"
 #include "Misc/PackageName.h"
@@ -124,8 +125,9 @@ bool HandleList(UEngineWireSubsystem& Bridge, const FString& RequestId, const TS
 	Filter.bRecursivePaths = true;
 	Filter.bRecursiveClasses = true;
 	MCP_AR_FILTER_ADD_CLASS(Filter, UBlueprint::StaticClass());
+	// Only the Blueprints the caller may see (the folder is /Game when omitted): the message counts nothing else.
 	TArray<FAssetData> Assets;
-	FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get().GetAssets(Filter, Assets);
+	McpHandlerUtils::GetHeldAssets(FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get(), Filter, Assets);
 	TArray<TSharedPtr<FJsonValue>> Blueprints;
 	int32 Omitted = 0; // viewmodels past the first MaxViewModels, counted from their tags without loading them
 	for (const FAssetData& Asset : Assets)

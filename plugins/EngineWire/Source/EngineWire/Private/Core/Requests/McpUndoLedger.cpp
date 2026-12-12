@@ -200,6 +200,12 @@ bool IsCallersStep(const FGuid& TransactionId, const FString& Caller)
     return !Caller.IsEmpty() && By.Equals(Caller, ESearchCase::CaseSensitive);
 }
 
+bool IsBracketStep(const FGuid& TransactionId, const FString& RequestId)
+{
+    return GRecording && GRequestId.Equals(RequestId, ESearchCase::CaseSensitive) &&
+           GSteps.ContainsByPredicate([&TransactionId](const FStep& Step) { return !Step.bDropped && Step.Id == TransactionId; });
+}
+
 void Park(const FString& RequestId)
 {
     // Once per bracket: the dispatch parks a request still waiting, and a handler may have parked it already.
@@ -216,8 +222,8 @@ void Park(const FString& RequestId)
 
 bool Hold(const FString& RequestId, TFunction<void()> Send)
 {
-    UTransBuffer* Trans = GBound.Get();
-    if (!GRecording || GFlushing || RequestId != GRequestId || !Trans || (!Trans->IsActive() && !GHoldAll))
+    UTransBuffer* Trans = IsInGameThread() ? GBound.Get() : nullptr;
+    if (!Trans || !GRecording || GFlushing || RequestId != GRequestId || (!Trans->IsActive() && !GHoldAll))
     {
         return false;
     }

@@ -209,7 +209,7 @@ bool PlanMembers(UBlueprint* Blueprint, const TSharedPtr<FJsonObject>& Recipe, F
 }
 
 bool CommitVariables(UBlueprint* Blueprint, const FPlan& Plan, const FSnapshot& Before,
-                     const TSharedPtr<FJsonObject>& Report, FString& OutError)
+                     const TSharedPtr<FJsonObject>& Report, FString& OutError, FString& OutCode)
 {
     TArray<TSharedPtr<FJsonValue>> Rows;
     // Flags and defaults land in NewVariables; the compile after this puts them on the class.
@@ -259,8 +259,10 @@ bool CommitVariables(UBlueprint* Blueprint, const FPlan& Plan, const FSnapshot& 
         const TSharedPtr<FJsonValue> Default = Var->TryGetField(TEXT("defaultValue"));
         const bool bRedefault = bExisted && !GetJsonBoolField(Var, TEXT("keepExisting")) && Default.IsValid() &&
                                 Default->Type != EJson::Null;
-        if (bRedefault && !McpBlueprintHandlers::McpApplyVariableDefault(Blueprint, Name, Default, OutError))
+        const TCHAR* Code = nullptr;
+        if (bRedefault && !McpBlueprintHandlers::McpApplyVariableDefault(Blueprint, Name, Default, OutError, &Code))
         {
+            OutCode = Code ? Code : TEXT("DEFAULT_NOT_APPLIED");
             return false;
         }
         TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();

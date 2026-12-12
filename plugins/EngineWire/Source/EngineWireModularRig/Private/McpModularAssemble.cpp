@@ -58,7 +58,7 @@ bool Assemble(const McpRig::FModularRigRequest& In, McpRig::FModularRigResult& O
 	FString RootWhy;
 	if (TSubclassOf<UControlRig> RootClass = LoadModuleClass(TEXT("/ControlRig/Modules/Root.Root"), RootWhy))
 	{
-		RootModule = Controller->AddModule(TEXT("Root"), RootClass, NAME_None, false);
+		RootModule = McpAddRigModule(Controller, TEXT("Root"), RootClass, NAME_None);
 		BP->RecompileModularRig();
 		TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
 		Row->SetStringField(TEXT("module"), RootModule.ToString());
@@ -143,7 +143,7 @@ bool Assemble(const McpRig::FModularRigRequest& In, McpRig::FModularRigResult& O
 		}
 		const FName Parent = C.Parent != INDEX_NONE && ChainModule[C.Parent] != NAME_None ? ChainModule[C.Parent] : RootModule;
 		const FString Wanted = FString::Printf(TEXT("%s_%s"), *C.Kind, *Skeleton.Bones[C.Bones[0]].Name.ToString());
-		const FName Module = Controller->AddModule(FName(*Wanted), Class, Parent, false);
+		const FName Module = McpAddRigModule(Controller, FName(*Wanted), Class, Parent);
 		if (Module.IsNone())
 		{
 			Row->SetStringField(TEXT("skipped"), TEXT("the controller refused the module"));

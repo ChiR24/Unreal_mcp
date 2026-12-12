@@ -45,12 +45,15 @@ bool HandleInspectEditorFocusAction(UEngineWireSubsystem &Bridge, const FString 
         Bridge.SendAutomationError(RequestingSocket, RequestId, TEXT("Editor focus reads the editor, and none is running."), TEXT("NO_EDITOR"));
         return true;
     }
+    // Only what this caller may reach, as every held read judges it: its paths' content and the engine's own (an editor
+    // open on /Engine content); another team's open asset or Blueprint is theirs, named in no row, headline or count.
+    const auto Visible = [](const UObject *Asset) { return McpCapabilityPrincipal::ActiveRequestPermitsReferenceTo(Asset); };
     UAssetEditorSubsystem *Editors = GEditor->GetEditorSubsystem<UAssetEditorSubsystem>();
     FMcpRecentRows Open;
     TMap<const UObject *, double> Activated;
     for (UObject *Asset : Editors ? Editors->GetAllEditedAssets() : TArray<UObject *>())
     {
-        IAssetEditorInstance *Editor = Asset ? Editors->FindEditorForAsset(Asset, false) : nullptr;
+        IAssetEditorInstance *Editor = Asset && Visible(Asset) ? Editors->FindEditorForAsset(Asset, false) : nullptr;
         if (!Editor)
         {
             continue;
@@ -73,7 +76,7 @@ bool HandleInspectEditorFocusAction(UEngineWireSubsystem &Bridge, const FString 
     {
         FBlueprintEditor &Editor = static_cast<FBlueprintEditor &>(Each.Get());
         UBlueprint *Blueprint = Editor.GetBlueprintObj();
-        if (!Blueprint)
+        if (!Blueprint || !Visible(Blueprint))
         {
             continue;
         }
@@ -116,7 +119,7 @@ bool HandleInspectEditorFocusAction(UEngineWireSubsystem &Bridge, const FString 
         const TArray<AActor *> Selected = McpHandlerUtils::GetSelectedActors();
         for (const AActor *Actor : Selected)
         {
-            if (Actor && Actors.Num() < 50 && McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor))
+            if (Actor && Actors.Num() < 50)
             {
                 Actors.Add(MakeShared<FJsonValueString>(Actor->GetActorLabel()));
             }
