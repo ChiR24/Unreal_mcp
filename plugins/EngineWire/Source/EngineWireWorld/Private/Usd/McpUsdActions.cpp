@@ -198,14 +198,14 @@ bool HandleOpenUsdStage(UEngineWireSubsystem& Bridge, const FString& RequestId, 
 	IMcpUsdBridge* Found = Usd(Bridge, RequestId, Socket, true);
 	const FString File = GetJsonStringField(Payload, TEXT("file"));
 	const FString Path = ResolveFile(File);
-	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	if (!Found)
 	{
 		return true;
 	}
-	if (!World || McpHandlerUtils::IsPlaySessionRunning())
+	const McpHandlerUtils::FEditorEdit Edit = McpHandlerUtils::EditorEdit(true, TEXT("Stop Play first: a stage opened in Play is gone when it ends."));
+	if (Edit.Code)
 	{
-		Bridge.SendAutomationError(Socket, RequestId, TEXT("Stop Play first: a stage opened in Play is gone when it ends."), TEXT("PIE_ACTIVE"));
+		Bridge.SendAutomationError(Socket, RequestId, Edit.Message, Edit.Code);
 		return true;
 	}
 	if (Path.IsEmpty() || !IFileManager::Get().FileExists(*Path))
@@ -220,7 +220,7 @@ bool HandleOpenUsdStage(UEngineWireSubsystem& Bridge, const FString& RequestId, 
 	const FString Label = GetJsonStringField(Payload, TEXT("actorName"), FString::Printf(TEXT("UsdStage_%s"), *FPaths::GetBaseFilename(Path)));
 	bool bSpawned = false;
 	FString Error;
-	AActor* Actor = Found->OpenStage(*World, Path, Label, ExtractVectorField(Payload, TEXT("location"), FVector::ZeroVector), bSpawned, Error);
+	AActor* Actor = Found->OpenStage(*Edit.World, Path, Label, ExtractVectorField(Payload, TEXT("location"), FVector::ZeroVector), bSpawned, Error);
 	if (!Actor)
 	{
 		Bridge.SendAutomationError(Socket, RequestId, Error, TEXT("USD_OPEN_FAILED"));

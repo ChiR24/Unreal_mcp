@@ -27,7 +27,8 @@ is disconnected after a 2 s write stall instead of holding the game thread, and
 a heartbeat timeout closes only the socket that missed it. A connection whose
 token authority changed (a settings edit, a token file replaced) must say
 `bridge_hello` again (`REAUTHENTICATION_REQUIRED`); a `requestId` still in
-flight is refused (`REQUEST_ID_IN_USE`), and a cancel names only a request that
+flight is refused (`REQUEST_ID_IN_USE`), as is one holding `#`
+(`INVALID_REQUEST_ID`, see Path gating), and a cancel names only a request that
 socket sent. Payload keys starting with `_` belong to the server (a handler's
 own retry state) and are dropped at that door.
 
@@ -203,11 +204,29 @@ path-restricted caller's request runs, every package it marks dirty is held to
 the prefixes (an actor by its level's map, wherever its own file is), and its
 reply waits until the handler has returned. A request that changed content
 outside them has the undo steps it left undone, and its reply becomes
-`PATH_NOT_PERMITTED`, saying how many steps were undone and whether any change
-had no undo step to take it back. An action whose effect
+`PATH_NOT_PERMITTED`, giving only how many of its own undo steps were undone
+(`undoneSteps`) and whether all of the change went with them (`fullyUndone`):
+nothing says what or where it changed outside them. A request whose reply comes
+later (a latent reply, a watched `set_property`, a script waiting on a step) has
+that change undone as soon as the bracket that made it ends, before another call
+can stack a step on it, and its later reply is still the refusal. A `run_script`
+step that changes content outside the prefixes stops the script there, and a
+watched `set_property` that did answers at once. The undo stops before a step
+that holds an enum's saved state (from UE 5.7 applying one crashes the editor),
+and the refusal then says the change stays, unsaved; `split_enum` records its
+display names as one step undo can apply. On the WebSocket bridge a `requestId`
+may not contain `#`, which joins a request's id to the ids of the steps the
+server runs for it (`INVALID_REQUEST_ID`, nothing runs). An action whose effect
 spreads past what it names refuses before changing anything when the spread
-leaves the prefixes (`recompile_struct` with a user of the struct elsewhere),
-and `save_all` leaves another prefix's dirty packages unsaved, counted but not
+leaves the prefixes (`recompile_struct` with a user of the struct elsewhere; a
+write to a Blueprint's default or component template, by `set_property`,
+`edit_variable` `set_default` or `edit_scs` `set_property` and `set_transform`,
+or a new variable's `defaultValue`, that would change copies placed in a level
+outside them that still follow it, and for `set_property` a Blueprint made from
+it there; `set_transform` counts only the fields it changes; a `modify_scs`
+batch that edits a component's values, and an `add_scs_component` with a
+transform or properties, while any copy is placed in a level outside them), and
+`save_all` leaves another prefix's dirty packages unsaved, counted but not
 named.
 
 What a path-restricted caller is told is held to its prefixes as well, on both
@@ -223,8 +242,66 @@ either; a field keyed by such a path is left out; anywhere else the path, with
 any sub-object after it, becomes `[outside this caller's paths]`. Content inside
 the prefixes, the engine's own, the folders above a prefix (`/Game`) and what the
 request itself named stay, and a reply that lost anything says so in its
-`warnings`. A path whose canonical form cannot be trusted (`..`) counts as
-outside.
+`warnings`, without saying how many entries or paths went. A path whose
+canonical form cannot be trusted (`..`) counts as outside.
+
+A list entry that says which content it is (its `path`, `objectPath`,
+`package`, `packagePath`, `assetPath`, `levelPath` or `actorPath`) is decided by
+that path alone: the caller's own entry stays, with what it says of other
+content replaced (an actor of its own level whose class is a Blueprint in
+`/Game/Shared` is listed, its `class` replaced), and an entry with none of these
+keys still goes on any outside path in it. An entry left empty by what it lost
+(an audit cycle of other teams' packages) goes too. A count beside a list that
+lost entries (`allMapsCount`, `brokenCount`, `folderCount`, `matchCount` beside
+`matches`, and `count`, `total` or `totalCount` beside one such list) is set to
+what is left when it counted the whole list, and is left out when it counted
+past it (a total of other pages, a list cut at a limit) or may count another
+list (beside a second cut list, or one as long as it).
+
+A number names no content the reply can be judged by, so a count or total a
+handler makes of the project is held where it is made: the asset registry is
+enumerated as the caller may see it (`McpHandlerUtils::GetHeldAssets`). For a
+path-restricted caller, `list_levels`' `allMaps` and `allMapsCount`, an asset
+listing's `totalCount`, `hasMore`, `nextOffset` and `folderCount` (a listing
+with no path reads all of `/Game`, its name `filter` included), the reports,
+searches, audits and inventories whose root is `/Game` when none is given
+(`generate_report`, `find_text`, `thumbnail_sheet` and `find_assets_like`,
+`get_ai_info`'s inventory, `manage_sequence` `list`, the Blueprint slice, the
+GAS, input, Niagara data channel, shader, SaveGame and ship readiness audits, the
+viewmodel listing), the data registry listing, the referencers and dependencies
+a reply follows or counts (`get_asset_graph`'s `nodeCount`, a blend space's
+recompiled AnimBlueprints, an input or data channel audit's users),
+`caption_assets`' `totalCaptions`, and `audit_project`'s facts, findings and
+message count only content inside its prefixes and the engine's own. `find_text`
+neither lists nor counts a hit whose text names content outside them (a
+reference, or a soft path kept in a string), so its `matchCount`, `truncated`
+and message count only what its reply may show. `audit_project` reads
+references from its own packages only (an asset of its own that only another
+team uses reads as unused), runs on an incremental engine of its own, so what
+came and went since its last call is its own work's, and is told no
+config-named package of another team. Whether another team's package exists is
+not its to learn, and the registry drops a deleted package's referencers' edges
+to it, so a reference of its own to one is left out of its facts, on the
+incremental engine and on clingo alike: it is never reported broken or counted,
+and the package is never looked up or read again, so its being made or deleted
+changes none of the caller's facts, counts or findings, a forced rebuild's
+included. A pagination `cursor` carries the folder
+it continues, which the gate cannot read: one into a folder outside the prefixes
+is refused with `PATH_NOT_PERMITTED`.
+
+Such a reply is built as its caller from the moment its handler returns until it
+is sent, however late it comes (held until the handler returned, from a ticker
+or a task, or turned into a refusal), so what the funnel adds to it is what that
+caller may see: the world it names and whether its game is paused (a world the
+caller is not given adds no `worldName` or `gamePaused`), the warning that the
+user changed something, the verdicts of `options.expect`, and the assets a miss
+is told are near. On `/mcp` the receipt built from the reply (its
+`suggestions`, `similarAssets` and `nextCall`) is confined again, last, before
+an idempotent replay, the ledger or a task keeps it. A script step's reply
+(`run_script`, `run_recipe`, a reprove audit) is confined the same way before the
+script reads it, so nothing the script builds from it (a value, a count, a
+branch) can say what was left out; a step's refusal still names what the step
+itself named.
 
 The level open in the editor is content too. A path-restricted caller is given
 the editor world, the game Play In Editor runs (judged by the map it was copied
@@ -239,14 +316,62 @@ unsaved levels) still see the open level whoever's it is
 (`GetEditorWorldUnheld`, for no reply). The editor's own windows show every prefix's
 content (the Content Browser, the Outliner, the level's tab), so such a caller
 is given none: `read_editor_ui` and `full_editor_window` screenshots are
-refused. A request that was not given one of these says so, its latent reply
+refused, and a call made while a dialog holds the editor is answered
+`EDITOR_MODAL_ACTIVE` without the dialog's title, words or buttons. A request that was not given one of these says so, its latent reply
 too: the reason is added to a failure's message, and a failure the handler
 answered as having no world, viewport or Play session (`NO_WORLD`,
 `PIE_NOT_RUNNING` and the like) becomes `PATH_NOT_PERMITTED`, while any other
 failure keeps its own code; a success says it in its `warnings`.
 
+Within a level the caller is given, each actor is judged by its own level's
+map: another team's streamed sublevel or Level Instance keeps its actors out of
+the actor list, the selection, `get_scene_stats` and `get_performance_stats`.
+A preview world (an asset editor's, the Blueprint editor's, a thumbnail's) is
+never given to such a caller and is never given as the reason a call failed,
+so an SCS edit or a call made while an asset editor is open is answered as for
+any other caller. A `game_viewport` screenshot captures only a running game the
+caller is given, never the engine's game viewport in its place. An edit made in
+the editor (making a cloth, flesh, groom binding, Geometry Collection, sim
+cache or replay, opening a USD stage) answers `PIE_ACTIVE` only while Play
+runs; one that only makes assets runs while another team's level is open, and
+one that places actors in the level answers `NO_WORLD` for want of one.
+Clearing or replacing the selection (`focus_actor`, `set_selected_actors` with
+replace, a swarm rollback's paste) leaves another team's selected actors
+selected, deselects BSP surfaces only in the levels inside the prefixes, and
+tells the editor of the change as the engine's own clear does. `get_editor_focus` lists, counts and names only the open asset and
+Blueprint editors whose asset lies inside the prefixes or is the engine's own
+(`/Engine` content), as every held read gives it.
+`ensure_single_sky_light` counts every sky light in the level, since their
+light adds up, but names and keeps only the caller's, and refuses
+(`PATH_NOT_PERMITTED`) to change the level's one sky light when it lies
+outside.
+
+A Play session copies the level open in the editor, so the same rule holds for
+the session itself (`McpPlayGuard`, called in both dispatch entries before any
+handler runs). While a session runs whose world is withheld from a
+path-restricted caller, every action that acts on it through the engine is
+refused with `PATH_NOT_PERMITTED` and the withheld sentence alone: `stop`,
+`eject`, `possess`, `pause`, `resume`, `step_frame`, `set_game_speed`,
+`set_fixed_delta_time`, `set_camera_fov`, `set_view_mode`, `set_show_flags`,
+`simulate_input`, `sample_motion`, `measure_juice`, and a level load (which
+would end the session); `play` is refused too, never answered as already
+playing. `manage_level` `load` with `streaming` adds the level to the editor's
+world instead, as `add_sublevel` does, and is judged there like it, not as an
+action on the session (`open_level` never streams). With no session running, `play`, `run_play_tests`, `settle_physics`,
+`record_sim_cache` and `sample_motion` with `startPlay` are refused while the
+level they would copy is withheld. A failure such a caller's handler answered as
+having no Play session while one runs says only the withheld sentence, never
+that no session runs or that Play ended. Its `simulate_input` keys and pointer
+reach only its own Play viewport: a key, click or pointer move that would land
+in an editor window is refused, and a refused key release leaves a pressed
+key's scheduled release in place. A path-traced screenshot, a frame budget fit
+and the replay and photo mode probes keep the world they were judged in and end
+(`VIEWPORT_CHANGED`, `PIE_NOT_RUNNING`) when another one takes its place.
+
 The editor's log is held the same way (`McpLogReaders`). Each line keeps whose
-request logged it, and a line no request logged belongs to no caller. A
+request logged it, with the prefixes that caller held then, so the same caller
+with its prefixes changed reads none of its earlier lines; a line no request
+logged belongs to no caller. A
 path-restricted caller reads only the lines its own requests logged that name
 nothing outside its prefixes, by path or by a bare name (the engine names a
 world it closes, an asset or a class by its short name, so each word that is the
@@ -259,6 +384,49 @@ reads as unknown. Records of the whole editor, every caller's work at once, are
 refused to it with `PATH_NOT_PERMITTED`: the log of an earlier run,
 UnrealBuildTool's and Live Coding's logs, crash reports, Unreal Insights traces,
 and listing or deleting the MCP's output files.
+A bare name counts as outside content only when the caller's own request did not
+supply that word and no object of that name lies within its reach, and a name
+holding `-` or a sub-object's name is looked up whole. Every name a request
+supplies is kept for that judgement: a path-restricted call supplying more than
+65,536 distinct names, or nesting them more than 32 levels deep, is refused with
+`INVALID_ARGUMENT` before it runs.
+A live-log subscriber with no principal on record, such as a bridge socket told
+to authenticate again (`REAUTHENTICATION_REQUIRED`), is sent no line, and that
+socket's log subscription ends with its principal. Nor is one whose token
+authority changed since it signed in (a settings edit, a token file replaced),
+whoever it is: a bridge socket's subscription then ends, as the refusal of its
+next request ends it, and an `/mcp` session is sent lines again once its next
+request takes its authority as it is now. The live log reads the token file at
+most once every quarter second, not once per line: a token file replaced more
+than 0.25 s before a line is sent is seen by it, and a settings edit at once. A
+request reads the file each time, so the first one after the file is replaced
+is refused.
+console_command's `log`, an import's failure reason and a level save's refusal
+reason hold only the lines the caller's own call logged that it may read, so
+another thread's lines are left out of them. A path-restricted caller runs only
+console variables (read or set) and the display commands `stat`, `show` and
+`viewmode`; what such a command prints itself, console_command's `output`, is
+judged line by line the same way, since a variable's value or its history can
+name another team's asset by a bare name.
+The Blueprint runtime errors a reply quotes (`playtest`'s message and verdict,
+`explore_level`'s findings, `runtime_report`, the warnings a reply carries) keep
+the level (or package) of the object behind each hit. A path-restricted caller
+is told of an error whose Blueprint lies inside its prefixes or is the engine's
+own and that an object counted inside them (or the engine's own) raised, with
+only those hits counted and those objects named; the Blueprint variables and cause read at the first hit
+are told only when that hit is the caller's own. The error's message, and its
+cause when told, must name nothing outside its prefixes, by path or by a bare
+name. Each bare name is looked up when the error is recorded and its packages
+kept with it, so an object it names still counts after it is gone (a destroyed
+actor the cause names, once garbage is collected). Another team's hits of a
+shared Blueprint neither hide the error from the caller nor reach it, nor push
+the caller's own hits out of a window's count: each level keeps the times of its
+own newest hits, and when hits of a window were dropped the error is still told,
+as at least the hits kept.
+The notice that the last editor ended while running a capability goes to each
+caller once: to a caller held to paths only when the call that was running was
+its own, and to a caller held to none whoever's call it was. Telling one caller
+uses up no other caller's notice.
 
 The editor keeps one undo history for every caller, so its steps are held by
 whose they are (`McpUndoLedger` keeps the caller of the request that left each

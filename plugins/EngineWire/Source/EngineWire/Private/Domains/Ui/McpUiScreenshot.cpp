@@ -94,21 +94,17 @@ bool HandleScreenshotAction(
   // returnBase64 is false, fitted to McpInlineScreenshotBox when no resolution is given.
   const bool bReturnBase64 = McpScreenshotReturnsImage(Payload);
 
-  UGameViewportClient *ViewportClient = nullptr;
-  bool bUsingPieViewport = false;
-  if (McpHandlerUtils::IsPlaySessionRunning()) {
-    if (UWorld *PlayWorld = McpHandlerUtils::GetPlayWorld()) {
-      ViewportClient = PlayWorld->GetGameViewport();
-      bUsingPieViewport = ViewportClient != nullptr;
-    }
-  }
-  if (!ViewportClient && GEngine) {
-    ViewportClient = GEngine->GameViewport;
-  }
+  // The running game's viewport, reached through its world as this caller may see it. The engine's GameViewport is the
+  // same session's client (the editor has one only during Play), so it is no fallback: for a game withheld from the
+  // caller it gave a picture of that game.
+  UWorld *PlayWorld = McpHandlerUtils::GetPlayWorld();
+  UGameViewportClient *ViewportClient = PlayWorld ? PlayWorld->GetGameViewport() : nullptr;
 
   if (!ViewportClient) {
-    Message = TEXT("No game viewport available: the game viewport exists only while Play In Editor runs; capture the "
-                   "editor with mode full_editor_window, or start play first");
+    Message = McpHandlerUtils::IsPlaySessionRunning()
+        ? TEXT("The running game has no viewport this call may capture")
+        : TEXT("No game viewport available: the game viewport exists only while Play In Editor runs; capture the "
+               "editor with mode full_editor_window, or start play first");
     ErrorCode = TEXT("NO_VIEWPORT");
     Resp->SetStringField(TEXT("error"), Message);
     return true;
@@ -185,7 +181,7 @@ bool HandleScreenshotAction(
     // FViewport::ReadPixels already flushes on its own, making the explicit flush
     // redundant, and the draw is only safe when the render thread is actually
     // running and we are not re-entering it from inside rendering.
-    if (bUsingPieViewport && IsInGameThread() && !IsInRenderingThread()) {
+    if (IsInGameThread() && !IsInRenderingThread()) {
       Viewport->Draw(false);
       bForcedViewportDraw = true;
     }
@@ -286,7 +282,7 @@ bool HandleScreenshotAction(
   }
   Resp->SetStringField(TEXT("filename"), Filename);
   Resp->SetStringField(TEXT("mode"), TEXT("game_viewport"));
-  Resp->SetBoolField(TEXT("usingPieViewport"), bUsingPieViewport);
+  Resp->SetBoolField(TEXT("usingPieViewport"), true);
   Resp->SetBoolField(TEXT("forcedViewportDraw"), bForcedViewportDraw);
   AddViewportDetailsForUiScreenshot(Resp, ViewportClient, ActiveViewTargetPath,
                                     bHasPlayerCamera, ActiveCameraLocation,

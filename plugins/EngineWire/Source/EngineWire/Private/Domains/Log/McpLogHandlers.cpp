@@ -35,25 +35,12 @@ public:
 
     virtual void Serialize(const TCHAR* V, ELogVerbosity::Type Verbosity, const FName& Category) override
     {
-        // Guard against a destroyed subsystem
-        if (!Subsystem.IsValid())
+        // A destroyed subsystem has no one to send to; its own lines would log again (FName compares: no string per line).
+        if (!V || !Subsystem.IsValid() || Category == LogEngineWireSubsystem.GetCategoryName())
         {
             return;
         }
-
-        // ---------------------------------------------------------------------
-        // Filter noisy categories to prevent log spam (FName compares: no string per line)
-        // ---------------------------------------------------------------------
-        // Filter own logs to prevent infinite recursion
-        if (Category == LogEngineWireSubsystem.GetCategoryName())
-        {
-            return;
-        }
-
-        // Filter highly verbose engine categories
         static const FName McpLogNoisyCategories[] = {FName(TEXT("LogRHI")), FName(TEXT("LogEOSSDK")), FName(TEXT("LogCsvProfiler"))};
-        static const FName McpLogSlateStyle(TEXT("LogSlateStyle"));
-        static const FName McpLogStats(TEXT("LogStats"));
         for (const FName& Noisy : McpLogNoisyCategories)
         {
             if (Category == Noisy)
@@ -61,58 +48,50 @@ public:
                 return;
             }
         }
-
-        // Filter specific noisy warnings
-        if (Verbosity == ELogVerbosity::Warning && Category == McpLogSlateStyle)
+        // Inline, only what is known nowhere else: whose request logged it and what it names by a bare name, taken on the
+        // thread that logged it (McpLogReaders). The text filters and the sanitizer run in the game-thread task, so a
+        // worker thread logging thousands of lines pays a copy and a lookup each, not a redaction.
+        FString Logged(V);
+        FString NamedThere = McpLogReaders::NamedNow(Logged);
+        AsyncTask(ENamedThreads::GameThread,
+            [WeakSubsystem = Subsystem, Raw = MoveTemp(Logged), Verbosity, Category, Caller = McpLogReaders::CallerNow(), Named = MoveTemp(NamedThere)]()
         {
-            // "Missing Resource from 'ProfileVisualizerStyle'" is known engine warning
-            if (FString(V).Contains(TEXT("Missing Resource from 'ProfileVisualizerStyle'")))
+            UEngineWireSubsystem* StrongSubsystem = WeakSubsystem.Get();
+            if (!StrongSubsystem || IsNoise(Raw, Verbosity, Category))
             {
                 return;
             }
-        }
+            // Never asks the engine which content mounts are registered: a task can run while the game thread waits
+            // inside a mount or dismount that holds the engine's mount lock.
+            const FString Message = EngineWireSubsystemResponse::SanitizeEngineErrorForResponse(Raw, /*bNameMounts=*/false).Left(2048);
+            TSharedRef<FJsonObject> Payload = MakeShared<FJsonObject>();
+            Payload->SetStringField(TEXT("category"), Category.ToString());
+            Payload->SetStringField(TEXT("verbosity"), ToString(static_cast<ELogVerbosity::Type>(Verbosity & ELogVerbosity::VerbosityMask)));
+            Payload->SetStringField(TEXT("message"), Message);
 
-        // Filter "no thread with id" noise from stat commands
-        if (Category == McpLogStats && FString(V).Contains(TEXT("There is no thread with id")))
-        {
-            return;
-        }
+            TSharedRef<FJsonObject> Event = MakeShared<FJsonObject>();
+            Event->SetStringField(TEXT("type"), TEXT("automation_event"));
+            Event->SetStringField(TEXT("event"), TEXT("log"));
+            Event->SetObjectField(TEXT("payload"), Payload);
 
-        const FString CategoryStr = Category.ToString();
-        const FString VerbosityString =
-            ToString(static_cast<ELogVerbosity::Type>(Verbosity & ELogVerbosity::VerbosityMask));
-
-        // Runs inline on whichever thread logged, which can be the one holding the engine's mount lock (a failed
-        // dismount logs under it), so it never asks the engine which content mounts are registered.
-        const FString Message =
-            EngineWireSubsystemResponse::SanitizeEngineErrorForResponse(FString(V), /*bNameMounts=*/false).Left(2048);
-        // Whose request logged it, and what it names by a bare name, are known only now, on the thread that logged it:
-        // the subscribers it goes to are chosen on the game thread by what each may read (McpLogReaders).
-        AsyncTask(ENamedThreads::GameThread,
-            [WeakSubsystem = Subsystem, CategoryStr, VerbosityString, Message, Caller = McpLogReaders::CallerNow(),
-             Named = McpLogReaders::NamedNow(FString(V))]()
-        {
-            if (UEngineWireSubsystem* StrongSubsystem = WeakSubsystem.Get())
+            // The subscribers it goes to are chosen by what each may read.
+            StrongSubsystem->BroadcastAutomationEvent(Event, [&Caller, &Message, &Named](const FMcpCapabilityPrincipal& Viewer)
             {
-                TSharedRef<FJsonObject> Payload = MakeShared<FJsonObject>();
-                Payload->SetStringField(TEXT("category"), CategoryStr);
-                Payload->SetStringField(TEXT("verbosity"), VerbosityString);
-                Payload->SetStringField(TEXT("message"), Message);
-
-                TSharedRef<FJsonObject> Event = MakeShared<FJsonObject>();
-                Event->SetStringField(TEXT("type"), TEXT("automation_event"));
-                Event->SetStringField(TEXT("event"), TEXT("log"));
-                Event->SetObjectField(TEXT("payload"), Payload);
-
-                StrongSubsystem->BroadcastAutomationEvent(Event, [&Caller, &Message, &Named](const FMcpCapabilityPrincipal& Viewer)
-                {
-                    return McpLogReaders::Owns(Viewer, Caller) && McpLogReaders::MayShow(Viewer, Message, Named);
-                });
-            }
+                return McpLogReaders::MayRead(Viewer, Caller, Message, Named);
+            });
         });
     }
 
 private:
+    // Known engine noise: a missing ProfileVisualizerStyle resource, and the stat commands' "no thread with id".
+    static bool IsNoise(const FString& Raw, ELogVerbosity::Type Verbosity, const FName& Category)
+    {
+        static const FName McpLogSlateStyle(TEXT("LogSlateStyle"));
+        static const FName McpLogStats(TEXT("LogStats"));
+        return (Verbosity == ELogVerbosity::Warning && Category == McpLogSlateStyle && Raw.Contains(TEXT("Missing Resource from 'ProfileVisualizerStyle'"))) ||
+            (Category == McpLogStats && Raw.Contains(TEXT("There is no thread with id")));
+    }
+
     TWeakObjectPtr<UEngineWireSubsystem> Subsystem;
 };
 

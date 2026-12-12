@@ -1,5 +1,6 @@
 #include "Domains/ControlEditor/McpEditorSupport.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Foundation/McpCapabilityAuthorization.h"
 
 // A raw key reaches Enhanced Input only through a mapping context that maps
 // it. An action no key is mapped to (or an analog value) has to be injected as
@@ -230,6 +231,7 @@ bool UEngineWireSubsystem::HandleControlEditorSimulateInput(
   bool bHandledBySlate = false;
   FString Message;
   FString InjectedAction;
+  bool bGiven = true;
 
   FString ActionPath;
   Payload->TryGetStringField(TEXT("inputAction"), ActionPath);
@@ -257,11 +259,13 @@ bool UEngineWireSubsystem::HandleControlEditorSimulateInput(
     if (bTap && HoldSeconds <= 0.0) {
       HoldSeconds = 0.1;
     }
-    if (!bPress) {
+    bGiven = SimulateEditorInputForMcp(bTap ? FString(TEXT("key_down")) : InputType, Key, Payload,
+                                       bSuccess, bRoutedToPIE, bHandledByPIE, bHandledBySlate, Message);
+    // Only a key_up that was sent ends the pending release: one refused leaves the press it did not let go to the
+    // release scheduled for it, so no key stays down.
+    if (bSuccess && !bPress) {
       CancelKeyReleaseForMcp(Key);
     }
-    SimulateEditorInputForMcp(bTap ? FString(TEXT("key_down")) : InputType, Key, Payload,
-                              bSuccess, bRoutedToPIE, bHandledByPIE, bHandledBySlate, Message);
     if (bSuccess && bPress && HoldSeconds > 0.0) {
       ScheduleKeyReleaseForMcp(Key, HoldSeconds, bRoutedToPIE);
       // The release is scheduled, not waited for: this reply leaves with the key still down.
@@ -292,7 +296,9 @@ bool UEngineWireSubsystem::HandleControlEditorSimulateInput(
   }
   AddInputPawnForMcp(Resp);
 
-  if (bSuccess) {
+  if (!bGiven) {
+    SendAutomationError(Socket, RequestId, Message, McpAuthorizationCodes::PathNotPermitted);
+  } else if (bSuccess) {
     SendAutomationResponse(Socket, RequestId, true, Message, Resp, FString());
   } else {
     SendStandardErrorResponse(this, Socket, RequestId, TEXT("INPUT_FAILED"),

@@ -18,49 +18,95 @@ const strip = (source: string): string => source.replace(/\/\*[\s\S]*?\*\//gu, '
 const code = (file: string): string => strip(readFileSync(join(privateRoot, file), 'utf8'));
 
 // Each way to the editor's worlds, its selection, its viewports or its windows as the engine holds them.
-const DIRECT = [
-  /GEditor->PlayWorld/u,
-  /GetEditorWorldContext\(/u,
-  /GetPIEWorldContext\(/u,
-  /GetWorldContexts\(/u,
-  /\bGWorld\b/u,
-  /->GetAllLevelActors\(/u,
-  /GEditor->GetSelectedActors\(/u,
-  /GetSelectedActorIterator\(/u,
-  /GCurrentLevelEditingViewportClient/u,
-  /GLastKeyLevelEditingViewportClient/u,
-  /->GetLevelViewportClients\(/u,
-  /->GetActiveViewport\(/u,
-  /->GetPIEViewport\(/u,
-  /GetFirstActiveViewport\(/u,
-  /GetFirstActiveLevelViewport\(/u,
-  /GetTopLevelWindows\(/u,
-];
+const DIRECT = {
+  playWorld: /GEditor->PlayWorld/u,
+  editorContext: /GetEditorWorldContext\(/u,
+  pieContext: /GetPIEWorldContext\(/u,
+  worldContexts: /GetWorldContexts\(/u,
+  gWorld: /\bGWorld\b/u,
+  levelActors: /->GetAllLevelActors\(/u,
+  selectedActors: /GEditor->GetSelectedActors\(/u,
+  selectedActorIterator: /GetSelectedActorIterator\(/u,
+  currentClient: /GCurrentLevelEditingViewportClient/u,
+  lastKeyClient: /GLastKeyLevelEditingViewportClient/u,
+  levelViewportClients: /->GetLevelViewportClients\(/u,
+  activeViewport: /->GetActiveViewport\(/u,
+  pieViewport: /->GetPIEViewport\(/u,
+  firstActiveViewport: /GetFirstActiveViewport\(/u,
+  firstActiveLevelViewport: /GetFirstActiveLevelViewport\(/u,
+  topLevelWindows: /GetTopLevelWindows\(/u,
+  // The engine's game viewport client is the running game's (the editor has one only during Play).
+  gameViewport: /->GameViewport\b/u,
+  modalWindow: /GetActiveModalWindow\(/u,
+  activeTopLevelWindow: /GetActiveTopLevelWindow\(/u,
+  keyboardFocus: /GetKeyboardFocusedWidget\(/u,
+} as const;
+type Direct = keyof typeof DIRECT;
 
-// Where one is read directly, and why that shows a caller nothing of a world it may not see.
-const ALLOWED: Record<string, string> = {
-  'EngineWire/Source/EngineWire/Private/Foundation/HandlerUtils/McpHandlerUtilsWorlds.cpp': 'the one place that judges',
-  'EngineWire/Source/EngineWire/Private/Foundation/Viewport/McpEditorViewportSupport.cpp':
-    'finds the active client for GetActiveEditorViewportClientForMcp, which holds it',
-  'EngineWire/Source/EngineWire/Private/Foundation/Viewport/McpEditorScreenshotWindows.cpp':
-    'the window list, withheld whole by EditorWindowsWithheld',
-  'EngineWire/Source/EngineWire/Private/Foundation/Render/McpViewportStats.h': 'whether a stat overlay is on',
-  'EngineWire/Source/EngineWire/Private/Domains/ControlActor/Relations/McpLockActors.cpp': 'redraws the gizmo',
-  'EngineWire/Source/EngineWire/Private/Domains/ControlEditor/McpEditorViewportToggles.cpp':
-    'whether a viewport takes a stat, and the immersive layout',
-  'EngineWire/Source/EngineWire/Private/Domains/ControlEditor/McpEditorViewMode.cpp': 'switches realtime drawing',
-  'EngineWire/Source/EngineWire/Private/Domains/ControlEditor/Selection/McpEditorSelection.cpp':
-    'changes the selection; what the reply lists comes from GetSelectedActors',
-  'EngineWire/Source/EngineWire/Private/Domains/BlueprintCreation/McpBPConvertActors.cpp':
-    'finds the instance this call placed',
-  'EngineWire/Source/EngineWire/Private/Domains/Play/McpSettle.cpp': 'the viewport a simulation runs in',
-  'EngineWire/Source/EngineWire/Private/Domains/Play/McpPlaySession.cpp': 'the viewport a play session draws into',
-  'EngineWire/Source/EngineWire/Private/Core/Subsystem/EngineWireSubsystemResponses.cpp':
-    "the receipt's world, confined by McpReplyScope",
-  'EngineWire/Source/EngineWire/Private/Core/Swarm/McpSwarmTrack.cpp':
-    'copies the actor a call named through the clipboard, the selection put back',
-  'EngineWire/Source/EngineWire/Private/Core/Swarm/McpSwarmBranch.cpp': 'the actor this call pasted',
-  'EngineWireRuntime/Source/EngineWireRuntime/Private/McpRuntimeReads.cpp': 'a running game: no editor, no caller',
+// Where one is read directly, per way, and why that shows a caller nothing of a world it may not see. A file allowed one
+// way is still held to every other, and an entry no source needs any more fails too.
+const JUDGES = 'the one place that judges';
+const ALLOWED: Record<string, Partial<Record<Direct, string>>> = {
+  'EngineWire/Source/EngineWire/Private/Foundation/HandlerUtils/McpHandlerUtilsWorlds.cpp': {
+    playWorld: JUDGES,
+    editorContext: JUDGES,
+    worldContexts: JUDGES,
+    levelActors: JUDGES,
+    selectedActors: JUDGES,
+    currentClient: JUDGES,
+    lastKeyClient: JUDGES,
+    levelViewportClients: JUDGES,
+    activeViewport: JUDGES,
+    pieViewport: JUDGES,
+  },
+  'EngineWire/Source/EngineWire/Private/Foundation/Viewport/McpEditorViewportSupport.cpp': {
+    currentClient: 'finds the active client for GetActiveEditorViewportClientForMcp, which holds it',
+    activeViewport: 'finds the active client for GetActiveEditorViewportClientForMcp, which holds it',
+    firstActiveViewport: 'finds the active client for GetActiveEditorViewportClientForMcp, which holds it',
+  },
+  'EngineWire/Source/EngineWire/Private/Foundation/Viewport/McpEditorScreenshotWindows.cpp': {
+    topLevelWindows: 'the window list, withheld whole by EditorWindowsWithheld',
+    modalWindow: 'which listed window is modal, the list withheld whole by EditorWindowsWithheld',
+    activeTopLevelWindow: 'which listed window is active, the list withheld whole by EditorWindowsWithheld',
+  },
+  'EngineWire/Source/EngineWire/Private/Foundation/Render/McpViewportStats.h': {
+    currentClient: 'whether a stat overlay is on, so a Stat command is not toggled off',
+    lastKeyClient: 'whether a stat overlay is on, so a Stat command is not toggled off',
+    gameViewport: 'whether a stat overlay is on, so a Stat command is not toggled off',
+  },
+  'EngineWire/Source/EngineWire/Private/Domains/ControlActor/Relations/McpLockActors.cpp': { currentClient: 'redraws the gizmo' },
+  'EngineWire/Source/EngineWire/Private/Domains/ControlEditor/McpEditorViewportToggles.cpp': {
+    currentClient: 'whether a viewport takes a stat',
+    lastKeyClient: 'whether a viewport takes a stat',
+    gameViewport: 'whether a viewport takes a stat',
+    firstActiveLevelViewport: 'the immersive layout',
+  },
+  'EngineWire/Source/EngineWire/Private/Domains/ControlEditor/McpEditorViewMode.cpp': {
+    firstActiveViewport: 'switches realtime drawing',
+    gameViewport: "the running game's view mode, which set_view_mode sets while Play runs",
+  },
+  'EngineWire/Source/EngineWire/Private/Domains/ControlEditor/Selection/McpEditorSelection.cpp': {
+    selectedActors: 'changes the selection; what the reply lists comes from GetSelectedActors',
+  },
+  'EngineWire/Source/EngineWire/Private/Domains/BlueprintCreation/McpBPConvertActors.cpp': {
+    selectedActorIterator: 'finds the instance this call placed',
+  },
+  'EngineWire/Source/EngineWire/Private/Domains/Play/McpSettle.cpp': { firstActiveViewport: 'the viewport a simulation runs in' },
+  'EngineWire/Source/EngineWire/Private/Domains/Play/McpPlaySession.cpp': {
+    firstActiveViewport: 'the viewport a play session draws into',
+  },
+  'EngineWire/Source/EngineWire/Private/Core/Swarm/McpSwarmTrack.cpp': {
+    selectedActors: 'copies an actor through the clipboard with the selection put back, and reads back what a paste made',
+  },
+  'EngineWire/Source/EngineWire/Private/Core/Requests/McpModalRefusal.cpp': {
+    modalWindow: 'the dialog that blocks the editor, for the refusal of a call made while it is up',
+  },
+  'EngineWire/Source/EngineWire/Private/Core/Requests/McpProcessRequest.cpp': {
+    modalWindow: 'whether a dialog blocks the editor, so the call is refused instead of run',
+  },
+  'EngineWireRuntime/Source/EngineWireRuntime/Private/McpRuntimeReads.cpp': {
+    worldContexts: 'a running game: no editor, no caller',
+  },
 };
 
 const sources = (): string[] =>
@@ -70,7 +116,9 @@ const sources = (): string[] =>
     .filter((file) => !/\/(Intermediate|Binaries|ThirdParty|Generated)\//u.test(file))
     .filter((file) => !/\/Tests\/|Tests\.cpp$/u.test(file));
 
-// Bookkeeping and safety checks that must see the level whoever's it is; none of them puts it in a reply.
+// Bookkeeping and safety checks that must see the level whoever's it is. None puts the world in a reply: what two of
+// them add are paths McpReplyScope confines (the unsaved list's level and its inOpenLevel flag on a row it keeps only
+// inside the caller's paths, a branch merge's outside[]).
 const UNHELD_USERS = [
   'Core/Journal/McpChangeJournalEvents.cpp', // forgets the actors of the level just opened
   'Core/Journal/McpChangeJournalUnsaved.cpp', // which open level an unsaved actor file belongs to
@@ -85,36 +133,60 @@ const UNHELD_USERS = [
   'Safety/McpSafeOperationsUnsavedLevels.h', // refuses a load over levels with unsaved changes
 ];
 
+// Counts that must see every actor whoever's level holds it, naming only those the caller may see.
+const UNHELD_ACTOR_USERS = [
+  'Domains/Lighting/McpLightingSky.cpp', // every sky light's light adds up
+];
+
+const usersOf = (call: RegExp): string[] =>
+  sources()
+    .filter((file) => !/Foundation\/HandlerUtils\/McpHandlerUtilsWorlds\.(cpp|h)$/u.test(file))
+    .filter((file) => call.test(strip(readFileSync(join(plugins, file), 'utf8'))))
+    .map((file) => file.replace('EngineWire/Source/EngineWire/Private/', ''))
+    .sort();
+
 describe('a path-restricted caller sees the open level only when it lies inside its paths', () => {
   it('reaches the editor worlds, selection, viewports and windows only through McpHandlerUtilsWorlds', () => {
     const direct: string[] = [];
+    const used = new Set<string>();
     for (const file of sources()) {
-      if (ALLOWED[file]) continue;
       const source = strip(readFileSync(join(plugins, file), 'utf8'));
-      const hit = DIRECT.find((pattern) => pattern.test(source));
-      if (hit) direct.push(`${file}: ${hit.source}`);
+      for (const [way, pattern] of Object.entries(DIRECT) as [Direct, RegExp][]) {
+        if (!pattern.test(source)) continue;
+        if (ALLOWED[file]?.[way]) used.add(`${file}: ${way}`);
+        else direct.push(`${file}: ${way}`);
+      }
     }
     expect(direct).toEqual([]);
+    const stale = Object.entries(ALLOWED).flatMap(([file, ways]) =>
+      Object.keys(ways).map((way) => `${file}: ${way}`).filter((entry) => !used.has(entry)),
+    );
+    expect(stale).toEqual([]);
   });
 
   it("gives the editor's own bookkeeping and safety checks the open level whoever asks, and nothing else", () => {
-    const unheld = 'Foundation/HandlerUtils/McpHandlerUtilsWorlds.cpp';
-    expect(sliceBetween(code(unheld), 'UWorld* GetEditorWorldUnheld()', '\n}\n')).not.toMatch(/HeldWorld\(/u);
-    const users: string[] = [];
-    for (const file of sources()) {
-      const source = strip(readFileSync(join(plugins, file), 'utf8'));
-      if (/\bGetEditorWorldUnheld\(\)/u.test(source) && !file.endsWith(unheld) && !file.endsWith('McpHandlerUtilsWorlds.h')) {
-        users.push(file.replace('EngineWire/Source/EngineWire/Private/', ''));
-      }
-    }
-    expect(users.sort()).toEqual(UNHELD_USERS);
+    const worlds = code('Foundation/HandlerUtils/McpHandlerUtilsWorlds.cpp');
+    expect(sliceBetween(worlds, 'UWorld* GetEditorWorldUnheld()', '\n}\n')).not.toMatch(/HeldWorld\(/u);
+    expect(sliceBetween(worlds, 'TArray<AActor*> GetAllLevelActorsUnheld()', '\n}\n')).not.toMatch(/HeldWorld\(|GetEditorWorld\(/u);
+    expect(usersOf(/\bGetEditorWorldUnheld\(\)/u)).toEqual(UNHELD_USERS);
+    expect(usersOf(/\bGetAllLevelActorsUnheld\(\)/u)).toEqual(UNHELD_ACTOR_USERS);
+    // The sky light check counts every one, names only those the caller may see, and needs the level given first.
+    const sky = sliceBetween(code('Domains/Lighting/McpLightingSky.cpp'), 'bool HandleEnsureSingleSkyLight(', '\n}\n');
+    expect(sky.indexOf('McpHandlerUtils::GetEditorWorld()')).toBeGreaterThan(-1);
+    expect(sky.indexOf('McpHandlerUtils::GetEditorWorld()')).toBeLessThan(sky.indexOf('GetAllLevelActorsUnheld()'));
+    expect(sky).toMatch(/const TArray<AActor\*> Seen = SkyLights\.FilterByPredicate\([^;]*ActiveRequestPermitsObject\(Actor\)/u);
+    expect(sky).not.toMatch(/for \(AActor\* SkyLight : SkyLights\)/u);
   });
 
-  it('judges each world by its map, through the shared permit, and counts what it withholds', () => {
+  it('judges each world by its map, through the shared permit, and counts the levels it withholds', () => {
     const worlds = code('Foundation/HandlerUtils/McpHandlerUtilsWorlds.cpp');
     const held = sliceBetween(worlds, 'UWorld* HeldWorld(UWorld* World)', '\n}\n');
     expect(held).toMatch(/ActiveRequestPermitsObject\(World\)/u);
-    expect(held).toMatch(/\+\+GWorldsWithheld/u);
+    // Only a level (the editor's, a game copied from one) is counted: a preview world is withheld without a word.
+    expect(held).toMatch(
+      /if \(World->WorldType == EWorldType::Editor \|\| World->WorldType == EWorldType::PIE \|\| World->WorldType == EWorldType::Game\)\s*\{\s*\+\+GWorldsWithheld;\s*\}/u,
+    );
+    expect(held.match(/\+\+GWorldsWithheld/gu)).toHaveLength(1);
     for (const getter of ['UWorld* GetEditorWorld()', 'UWorld* GetPlayWorld()']) {
       expect(sliceBetween(worlds, getter, '\n}\n')).toMatch(/return HeldWorld\(/u);
     }
@@ -127,7 +199,13 @@ describe('a path-restricted caller sees the open level only when it lies inside 
     ]) {
       expect(sliceBetween(worlds, getter, '\n}\n')).toMatch(/HeldWorld\(/u);
     }
-    expect(sliceBetween(worlds, 'TArray<AActor*> GetAllLevelActors()', '\n}\n')).toMatch(/GetEditorWorld\(\)/u);
+    // An actor by its own level: its world is the persistent map's, whichever team's sublevel holds it.
+    const all = sliceBetween(worlds, 'TArray<AActor*> GetAllLevelActors()', '\n}\n');
+    expect(all).toMatch(/GetEditorWorld\(\)/u);
+    expect(all).toMatch(/ActiveRequestPermitsObject\(Actor\)/u);
+    expect(sliceBetween(worlds, 'TArray<AActor*> GetSelectedActors()', '\n}\n')).toMatch(
+      /!HeldWorld\(Actor->GetWorld\(\)\) \|\| !McpCapabilityPrincipal::ActiveRequestPermitsObject\(Actor\)/u,
+    );
     expect(sliceBetween(worlds, 'FViewport* GetPlayViewport()', '\n}\n')).toMatch(/GetPlayWorld\(\)/u);
     const support = code('Foundation/Viewport/McpEditorViewportSupport.cpp');
     expect(sliceBetween(support, 'FEditorViewportClient *GetActiveEditorViewportClientForMcp() {', '\n}\n')).toMatch(
@@ -155,18 +233,103 @@ describe('a path-restricted caller sees the open level only when it lies inside 
     const select = code('Domains/ControlEditor/Selection/McpEditorSelection.cpp');
     expect(select.indexOf('if (!World)')).toBeGreaterThan(-1);
     expect(select.indexOf('if (!World)')).toBeLessThan(select.indexOf('GEditor->GetSelectedActors()'));
-    expect(select).toMatch(/bReplace && !McpCapabilityPrincipal::ActiveRequestPermitsObject\(Actor\)/u);
-    expect(select).toMatch(/if \(bReplace && !bKeepsOthers\)\s*\{\s*GEditor->SelectNone/u);
+    expect(select).toMatch(/!bReplace \|\| !McpCapabilityPrincipal::ActiveRequestPermitsObject\(Actor\)/u);
+    // Each clear keeps the engine call it replaced, flags and all: set_selected_actors SelectNone(false, false, false),
+    // focus_actor SelectNone(true, true, false), the swarm paste SelectNone(false, true).
+    expect(select).toMatch(/if \(bReplace\)\s*\{\s*McpHandlerUtils::DeselectReachableActors\(false, false, false\);/u);
+    expect(select).toMatch(/McpHandlerUtils::DeselectReachableActors\([^;]*\);[\s\S]*GEditor->NoteSelectionChange\(\);/u);
+    // One clear for every caller that empties the selection: an unrestricted caller gets the engine's own, flags as
+    // given; for a held one another team's actors are selected again, BSP surfaces are deselected only in levels it may
+    // reach (deselecting one modifies its level's model), and the editor is told when the call asks for it.
+    const worlds = code('Foundation/HandlerUtils/McpHandlerUtilsWorlds.cpp');
+    const clear = sliceBetween(worlds, 'TArray<AActor*> DeselectReachableActors(bool bNoteSelectionChange, bool bDeselectBSPSurfs, bool bWarnAboutManyActors)', '\n}\n');
+    expect(clear).toMatch(/if \(!McpCapabilityPrincipal::ActiveRequestIsPathRestricted\(\)\)\s*\{\s*GEditor->SelectNone\(bNoteSelectionChange, bDeselectBSPSurfs, bWarnAboutManyActors\);\s*return Kept;/u);
+    expect(clear).toMatch(/Kept\.RemoveAll\([^;]*McpCapabilityPrincipal::ActiveRequestPermitsObject\(Actor\)/u);
+    expect(clear).toMatch(/GEditor->SelectNone\(false, false, bWarnAboutManyActors\);\s*for \(AActor\* Actor : Kept\)\s*\{\s*GEditor->SelectActor\(Actor, true, false, true\);/u);
+    expect(clear).toMatch(/if \(bDeselectBSPSurfs\)\s*\{\s*DeselectReachableSurfaces\(\);/u);
+    expect(clear).toMatch(/if \(bNoteSelectionChange\)\s*\{\s*GEditor->NoteSelectionChange\(\);/u);
+    const surfaces = sliceBetween(worlds, 'static void DeselectReachableSurfaces()', '\n}\n');
+    expect(surfaces).toMatch(/!McpCapabilityPrincipal::ActiveRequestPermitsObject\(World\)/u);
+    expect(surfaces).toMatch(/!McpCapabilityPrincipal::ActiveRequestPermitsObject\(Level\)\)\s*\{\s*continue;/u);
+    expect(surfaces).toMatch(/Model\.ModifySurf\(Index, false\);\s*Model\.Surfs\[Index\]\.PolyFlags &= ~PF_Selected;/u);
+    const again = sliceBetween(worlds, 'void SelectKeptActorsAgain(const TArray<AActor*>& Kept)', '\n}\n');
+    expect(again).toMatch(/GEditor->SelectActor\(Actor, true, false, true\);/u);
+    expect(again).toMatch(/if \(Kept\.Num\(\) > 0\)\s*\{\s*GEditor->NoteSelectionChange\(\);/u);
+    const focus = sliceBetween(code('Domains/ControlEditor/Camera/McpEditorCameraFocus.cpp'), 'HandleControlEditorFocusActor(', '\n}');
+    expect(focus).toMatch(/McpHandlerUtils::DeselectReachableActors\(true, true, false\);\s*GEditor->SelectActor\(Target, true, true, true\);/u);
+    const paste = sliceBetween(code('Core/Swarm/McpSwarmTrack.cpp'), 'TArray<AActor*> Paste(const FString& Text)', '\n}\n');
+    expect(paste).toMatch(/const TArray<AActor\*> Kept = McpHandlerUtils::DeselectReachableActors\(false, true\);\s*GEditor->edactPasteSelected\(/u);
+    // The paste deselects the kept actors with the rest and tells the editor of its own selection only.
+    expect(paste.indexOf('McpHandlerUtils::SelectKeptActorsAgain(Kept);')).toBeGreaterThan(paste.indexOf('GEditor->edactPasteSelected('));
+    const clears: string[] = [];
+    for (const file of sources().filter((each) => !/\/Safety\//u.test(each))) {
+      if (/->SelectNone\(/u.test(strip(readFileSync(join(plugins, file), 'utf8')))) clears.push(file.replace('EngineWire/Source/EngineWire/Private/', ''));
+    }
+    // CopyText clears around its copy and puts the whole selection back; nothing else clears it but the helper.
+    expect(clears.sort()).toEqual(['Core/Swarm/McpSwarmTrack.cpp', 'Foundation/HandlerUtils/McpHandlerUtilsWorlds.cpp']);
+    expect(sliceBetween(code('Core/Swarm/McpSwarmTrack.cpp'), 'TArray<AActor*> Paste(const FString& Text)', '\n}\n')).not.toMatch(/SelectNone\(/u);
+  });
+
+  it("tells another team's open editors, previews and game apart from the caller's own", () => {
+    // get_editor_focus judges each open asset and Blueprint before it makes a row, a headline or the count of them, as
+    // every held read judges what it reaches: the caller's paths and the engine's own content.
+    const focus = sliceBetween(code('Domains/Inspect/McpInspectEditorFocus.cpp'), 'bool HandleInspectEditorFocusAction(', '\n}\n');
+    expect(focus).toMatch(/const auto Visible = \[\]\(const UObject \*\w+\) \{ return McpCapabilityPrincipal::ActiveRequestPermitsReferenceTo\(\w+\); \};/u);
+    expect(focus).not.toMatch(/ActiveRequestPermitsPath\(/u);
+    expect(focus).toMatch(/Asset && Visible\(Asset\) \? Editors->FindEditorForAsset\(Asset, false\) : nullptr/u);
+    expect(focus).toMatch(/if \(!Blueprint \|\| !Visible\(Blueprint\)\)\s*\{\s*continue;/u);
+    // A game_viewport screenshot takes the running game's client from the world the caller is given, never the engine's.
+    const shot = sliceBetween(code('Domains/Ui/McpUiScreenshot.cpp'), 'bool HandleScreenshotAction(', '\n}\n');
+    expect(shot).toMatch(/UWorld \*PlayWorld = McpHandlerUtils::GetPlayWorld\(\);\s*UGameViewportClient \*ViewportClient = PlayWorld \? PlayWorld->GetGameViewport\(\) : nullptr;/u);
+    // An SCS edit asks whether a game runs, not for the worlds (a Blueprint editor's own preview was counted withheld).
+    const scs = sliceBetween(code('Domains/SCS/McpSCSHandlers.cpp'), 'UBlueprint *LoadScsBlueprint(', '\n}\n');
+    expect(scs).toMatch(/if \(McpHandlerUtils::IsPlaySessionRunning\(\) \|\| GEditor->IsPlaySessionInProgress\(\)\)/u);
+    expect(scs).not.toMatch(/GetEngineWorldContexts/u);
+  });
+
+  it('refuses an edit made in the editor during Play, and asks for the level only when the edit works in it', () => {
+    const worlds = code('Foundation/HandlerUtils/McpHandlerUtilsWorlds.cpp');
+    const edit = sliceBetween(worlds, 'FEditorEdit EditorEdit(bool bInLevel, const TCHAR* PlayMessage)', '\n}\n');
+    expect(edit).toMatch(/if \(IsPlaySessionRunning\(\)\)\s*\{\s*Edit\.Code = TEXT\("PIE_ACTIVE"\);/u);
+    expect(edit).toMatch(/else if \(bInLevel\)\s*\{\s*Edit\.World = GetEditorWorld\(\);\s*Edit\.Code = Edit\.World \? nullptr : TEXT\("NO_WORLD"\);/u);
+    // A world missing or withheld folded into PIE_ACTIVE told a caller to stop a Play session that was not running, and
+    // refused an asset made in its own folder because another team's level was open.
+    const folded: string[] = [];
+    for (const file of sources()) {
+      const source = strip(readFileSync(join(plugins, file), 'utf8'));
+      if (/if \(!World \|\| [^{]*IsPlaySessionRunning\(\)[^{]*\)\s*\{[^}]*?,\s*TEXT\("PIE_ACTIVE"\)\);/u.test(source)) folded.push(file);
+    }
+    expect(folded).toEqual([]);
+    const users: Record<string, boolean> = {
+      'EngineWireCloth/Source/EngineWireCloth/Private/Cloth/McpClothMake.cpp': false,
+      'EngineWireCloth/Source/EngineWireCloth/Private/Cloth/McpClothDataflow.cpp': false,
+      'EngineWireFlesh/Source/EngineWireFlesh/Private/Flesh/McpFleshMake.cpp': false,
+      'EngineWireGroom/Source/EngineWireGroom/Private/Groom/McpGroomBind.cpp': true,
+      'EngineWire/Source/EngineWirePhysics/Private/Destruction/McpDestructionMake.cpp': true,
+      'EngineWire/Source/EngineWireWorld/Private/Usd/McpUsdActions.cpp': true,
+      'EngineWire/Source/EngineWireCinematics/Private/Replay/McpReplayFix.cpp': true,
+      'EngineWireChaosCache/Source/EngineWireChaosCache/Private/SimCache/McpSimCacheRecord.cpp': true,
+    };
+    for (const [file, bAlwaysInLevel] of Object.entries(users)) {
+      const source = strip(readFileSync(join(plugins, file), 'utf8'));
+      // Made assets alone (no actorName) never ask for the level.
+      expect(source, file).toMatch(bAlwaysInLevel ? /McpHandlerUtils::EditorEdit\(true, /u : /McpHandlerUtils::EditorEdit\(!\w*(?:ActorName|GetJsonStringField\(Payload, TEXT\("actorName"\)\))\.IsEmpty\(\),/u);
+      expect(source, file).not.toMatch(/McpHandlerUtils::GetEditorWorld\(\)/u);
+    }
   });
 
   it('says why in the reply, before the reply is confined', () => {
     const barrier = code('Core/Security/McpWriteBarrier.cpp');
     expect(sliceBetween(barrier, 'FScope::FScope(', '\n}\n')).toMatch(/WithheldBefore = McpHandlerUtils::WorldsWithheld\(\)/u);
     expect(sliceBetween(barrier, 'FScope::~FScope()', '\n}\n')).toMatch(
-      /WorldsWithheld\(\) != WithheldBefore[\s\S]*GWithheld\.AddUnique\(GWatched\)[\s\S]*GWatched\.Reset\(\)/u,
+      /WorldsWithheld\(\) != WithheldBefore[\s\S]*McpPrequeueGate::MarkRequestWithheld\(GWatched\)[\s\S]*GWatched\.Reset\(\)/u,
     );
-    const explain = sliceBetween(barrier, 'bool ExplainWithheld(', '\n}\n');
-    expect(explain).toMatch(/GWithheld\.Remove\(RequestId\) == 0/u);
+    // Kept on the request's own record (reset when the id is reused, erased with the reply), never in a map by id.
+    expect(barrier).not.toMatch(/GWithheld/u);
+    const principals = code('Core/Security/McpRequestPrincipals.cpp');
+    expect(sliceBetween(principals, 'struct FRequestRecord', '\n};\n')).toMatch(/bool bWithheld = false;/u);
+    expect(sliceBetween(principals, 'bool Remember(', '\n}\n')).toMatch(/FRequestRecord Record;[\s\S]*RecordByRequest\(\)\.Add\(RequestId, MoveTemp\(Record\)\)/u);
+    const explain = sliceBetween(barrier, 'void ExplainWithheld(', '\n}\n');
     // Only a failure for want of a world, viewport or Play session becomes a path refusal; any other keeps its code.
     expect(explain).toMatch(/if \(IsNoWorldCode\(Code\)\)\s*\{\s*Code = McpAuthorizationCodes::PathNotPermitted;/u);
     // A latent reply is told too: its watch ends before the reply is sent.
@@ -175,9 +338,13 @@ describe('a path-restricted caller sees the open level only when it lies inside 
     expect(watch).toMatch(/Work\(\);\s*\}\s*$/u);
     const funnel = code('Core/Subsystem/EngineWireSubsystemResponses.cpp');
     const send = sliceBetween(funnel, 'void UEngineWireSubsystem::SendAutomationResponse(', '\n}\n');
-    const at = send.indexOf('McpWriteBarrier::ExplainWithheld(RequestId, bSuccess, EffectiveMessage, EffectiveErrorCode, EffectiveResult)');
+    const read = send.indexOf('const bool bWithheld = McpPrequeueGate::IsRequestWithheld(RequestId);');
+    expect(read).toBeGreaterThan(-1);
+    expect(read).toBeLessThan(send.lastIndexOf('McpPrequeueGate::ForgetRequestPrincipal(RequestId);'));
+    const at = send.search(/if \(bWithheld\)\s*\{\s*McpWriteBarrier::ExplainWithheld\(bSuccess, EffectiveMessage, EffectiveErrorCode, EffectiveResult\);\s*\}/u);
+    expect(at).toBeGreaterThan(-1);
     expect(at).toBeGreaterThan(send.indexOf('SanitizeEngineErrorForResponse(EffectiveMessage)'));
     expect(at).toBeGreaterThan(send.indexOf('McpWriteBarrier::Rollback('));
-    expect(at).toBeLessThan(send.indexOf('McpReplyScope::Confine('));
+    expect(at).toBeLessThan(send.indexOf('McpReplyScope::Confine(*HeldCaller, RequestId, EffectiveMessage,'));
   });
 });

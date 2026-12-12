@@ -36,7 +36,7 @@ TArray<TSharedPtr<FJsonValue>> DescribeClothAssets(USkeletalMesh* Mesh)
         ClothObj->SetStringField(TEXT("path"), ClothAsset->GetPathName());
         if (const UClothingAssetCommon* CommonAsset = Cast<UClothingAssetCommon>(ClothAsset))
         {
-            ClothObj->SetNumberField(TEXT("numLods"), CommonAsset->GetNumLods());
+            ClothObj->SetNumberField(TEXT("numLods"), CommonAsset->LodData.Num());
         }
         ClothingArray.Add(MakeShared<FJsonValueObject>(ClothObj));
     }

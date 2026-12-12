@@ -12,33 +12,60 @@
 // records of the whole editor no request owns (RefuseWholeEditorRecord) are refused a caller held to paths.
 namespace McpLogReaders
 {
-// The caller a line logged now belongs to (McpCapabilityPrincipal::CallOwner), "" outside every request. Any thread: off
-// the game thread no request is served.
+// Whose a line Principal logs is: its caller (McpCapabilityPrincipal::CallOwner) and, held to paths, those paths. What a
+// line names by a bare name was judged against its writer's paths when it was logged (NamedNow), so the same caller
+// with its paths changed (a profile narrowed) owns none of its earlier lines.
+FString OwnerOf(const FMcpCapabilityPrincipal& Principal);
+
+// The owner a line logged now has (OwnerOf the request being served), "" outside every request. Any thread: off the game
+// thread no request is served.
 FString CallerNow();
 
 // Whether Viewer may read a line Caller logged, before the line is shown: cheap, so a reader asks it under its lock.
 bool Owns(const FMcpCapabilityPrincipal& Viewer, const FString& Caller);
 
-// The packages Line names by a bare name, for a reader held to paths to judge with the line: the judge reads rooted paths,
-// and the engine names a world, an asset or a class by its short name ("UWorld::CleanupWorld for L_TeamB", logged in Team
-// A's own request when its level replaced Team B's). Each word that names an object at the top of a package in memory
-// (an asset, a world) adds that package's path, space-separated. NamesUnread when they cannot be looked up (a package
-// save or garbage collection running, or an engine with no lookup by short name), so no caller held to paths is shown
-// the line. Game thread: the names must be in memory to be looked up, so it is asked while the line is logged.
-FString NamedPackages(const FString& Line);
+// The packages Line names by a bare name, for the request being served when it is held to paths (a line it logs, a line
+// it reads), "" otherwise: the judge reads rooted paths, and the engine names a world, an asset, a class or an actor by
+// its short name ("UWorld::CleanupWorld for L_TeamB", logged in Team A's own request when its level replaced Team B's).
+// Each word that names an object in memory (McpLogWords::ForEachName) adds its outermost package (an actor's or a
+// sub-object's too), space-separated, unless the request supplied that word itself or an object of that name lies within
+// its reach (inside its paths, or the engine's own): whether its own echo or its own same-named content was shown told it
+// what another team had loaded. NamesUnread when the names cannot be looked up (a package save or garbage collection
+// running, or an engine with no lookup by short name), so no caller held to paths is shown the line. Game thread: the
+// names must be in memory to be looked up, so it is asked while the line is logged.
+FString NamedNow(const FString& Line);
 extern const TCHAR* const NamesUnread;
 
-// NamedPackages when the request being served is held to paths (a line it logs, a line it reads), "" otherwise: only
-// such a caller's reading needs them.
-FString NamedNow(const FString& Line);
+// The packages each word of Text names by a bare name, for no caller in particular, whatever request is served or none
+// (a Blueprint runtime error is raised in Play, outside every request): one entry per word that names an object in memory,
+// every such object's package as NamedNow counts it, space-separated. A record kept for later readers keeps these while
+// the objects are in memory, and each reader is judged by them (ActiveNamedOf): a name looked up again at the reading
+// found nothing once its object was collected, and was told. {NamesUnread} when the names cannot be looked up now (a
+// package save or garbage collection running, or an engine with no lookup by short name). Game thread.
+TArray<FString> NamedEach(const FString& Text);
+
+// What NamedNow would have found for the request being served in the text NamedEach read: the packages of each word no
+// object of which lay within its reach, "" when it is not held to paths, NamesUnread when they could not be looked up.
+// The words its own request supplies are not passed over: such a record is no request's echo.
+FString ActiveNamedOf(const TArray<FString>& Named);
 
 // Whether Viewer may read Shown, a line it owns as a reply shows it (redacted), with Named, the packages it names by a
 // bare name (NamedNow when it was logged): no content outside its paths is named in either. Game thread.
 bool MayShow(const FMcpCapabilityPrincipal& Viewer, const FString& Shown, const FString& Named = FString());
 
+// Owns and MayShow both: whether Viewer is sent a line Caller logged, shown as Shown, naming Named (the live log, a
+// capture a reply quotes). Game thread.
+bool MayRead(const FMcpCapabilityPrincipal& Viewer, const FString& Caller, const FString& Shown, const FString& Named);
+
 // Both for the request being served; with none (a ticker's work), every line is read.
 bool ActiveOwns(const FString& Caller);
 bool ActiveMayShow(const FString& Shown, const FString& Named = FString());
+
+// Text the request being served printed itself (a console command's output device), as it may read it: for a caller held
+// to paths only the lines that name no content outside them, judged as a line it logged is (ActiveMayShow, with what
+// NamedNow finds), since a console variable's value or history can name another team's asset by a bare name; the whole
+// text for any other caller. Game thread, inside the call, while what the text names is in memory.
+FString ActiveShownText(const FString& Text);
 
 // The log read as RequestId's caller by work that answers it outside its brackets (a ticker stepping the game): its
 // warnings and counts are held to that caller as the request's own reply is. Keeps the request being served when

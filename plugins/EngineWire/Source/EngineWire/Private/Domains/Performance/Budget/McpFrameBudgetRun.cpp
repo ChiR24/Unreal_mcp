@@ -156,9 +156,10 @@ bool Tick(const TSharedRef<FRun>& RunRef)
         Fail(Run, TEXT("CANCELLED"), FString::Printf(TEXT("Cancelled with %d of %d knob(s) measured; nothing was changed."), Measured, Run.Knobs.Num()));
         return false;
     }
-    if (!ClientAlive(Run) || McpHandlerUtils::IsPlaySessionRunning())
+    // Judged for its caller at the start, the run measures that world only: a level loaded since ends it.
+    if (!Run.View.Still() || McpHandlerUtils::IsPlaySessionRunning())
     {
-        Fail(Run, TEXT("VIEWPORT_CHANGED"), TEXT("The level viewport closed or Play started during the measure; nothing was changed."));
+        Fail(Run, TEXT("VIEWPORT_CHANGED"), TEXT("The level viewport closed, its level changed or Play started during the measure; nothing was changed."));
         return false;
     }
     ++Run.FramesDrawn;

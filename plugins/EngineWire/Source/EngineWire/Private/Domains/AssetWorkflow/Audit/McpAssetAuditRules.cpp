@@ -14,7 +14,8 @@ namespace
 // Stratified rules with no choice: clingo's grounder computes their one model, the least model a Datalog engine gives.
 // Facts: asset(P) for packages in scope (what is reported), exists(P) for every package the registry knows, script(P) for native ones,
 // dep(A,B) and soft(A,B) for hard and soft references, map(P), config(P) (a project config file names it),
-// redirector(P), cls(P,C), parent(P,C), changed(P); with the level, actor(L,C), tag(L,T) and uses(L,P).
+// redirector(P), cls(P,C), parent(P,C), changed(P); with the level, actor(L,C), tag(L,T) and uses(L,P). For a caller
+// held to paths, dep and soft leave out references to another team's packages, so broken never says whether one is there.
 const TCHAR* const Broken = TEXT(R"ASP(
 broken(A,B) :- asset(A), dep(A,B), not exists(B), not script(B).
 broken_soft(A,B) :- asset(A), soft(A,B), not exists(B), not script(B).

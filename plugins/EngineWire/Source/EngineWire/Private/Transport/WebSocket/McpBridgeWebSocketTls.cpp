@@ -102,10 +102,15 @@ bool FMcpBridgeWebSocket::EstablishTls() {
     return false;
   }
 
-  NativeSocketHandle = Socket->ReleaseNativeSocket();
-  bNativeSocketReleased = true;
-  ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM)->DestroySocket(Socket);
-  Socket = nullptr;
+  {
+    // Close from another thread shuts the socket down under SendMutex: the hand-over goes under it too, so Close finds
+    // the FSocket or the native handle, never an FSocket being freed.
+    FScopeLock Guard(&SendMutex);
+    NativeSocketHandle = Socket->ReleaseNativeSocket();
+    bNativeSocketReleased = true;
+    ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM)->DestroySocket(Socket);
+    Socket = nullptr;
+  }
 
   if (NativeSocketHandle == 0) {
     UE_LOG(LogEngineWireSubsystem, Error,

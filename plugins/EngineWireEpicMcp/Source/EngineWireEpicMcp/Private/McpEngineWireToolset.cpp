@@ -15,6 +15,12 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
+#if MCP_EPIC_HAS_REGISTRY_GET
+#include "ToolsetRegistry/ToolsetRegistry.h"
+#else
+#include "Editor.h"
+#include "ToolsetRegistry/ToolsetRegistrySubsystem.h"
+#endif
 
 namespace
 {
@@ -38,6 +44,16 @@ TFuture<TValueOrError<FString, FString>> Fail(const FString& Error)
 }
 } // namespace
 
+UE::ToolsetRegistry::FToolsetRegistry* FMcpEngineWireToolset::LiveRegistry()
+{
+#if MCP_EPIC_HAS_REGISTRY_GET
+	return UE::ToolsetRegistry::FToolsetRegistry::Get();
+#else
+	UToolsetRegistrySubsystem* Subsystem = GEditor ? GEditor->GetEditorSubsystem<UToolsetRegistrySubsystem>() : nullptr;
+	return Subsystem ? &Subsystem->ToolsetRegistry : nullptr;
+#endif
+}
+
 FString FMcpEngineWireToolset::GetToolsetName() const
 {
 	return IMcpEpicMcpProvider::ToolsetName();
@@ -56,7 +72,7 @@ FString FMcpEngineWireToolset::GetToolsetDescription() const
 		"under EngineWire's own scopes and consent.");
 }
 
-FString FMcpEngineWireToolset::GetJsonSchemaInternal() const
+FMcpEngineWireToolset::FSchema FMcpEngineWireToolset::GetJsonSchemaInternal() const
 {
 	// The gateway tool as EngineWire's tools/list returns it, renamed Toolset.Tool as the registry names its tools.
 	const TSharedPtr<FJsonObject> Gateway = McpEpicMcp::GatewayToolDefinition();
@@ -77,7 +93,11 @@ FString FMcpEngineWireToolset::GetJsonSchemaInternal() const
 	Schema->SetStringField(TEXT("version"), GetToolsetVersion());
 	Schema->SetStringField(TEXT("description"), GetToolsetDescription());
 	Schema->SetArrayField(TEXT("tools"), {MakeShared<FJsonValueObject>(Tool)});
+#if MCP_EPIC_HAS_TOOLSET_JSON_SCHEMA
+	return FSchema(Schema);
+#else
 	return Condensed(Schema);
+#endif
 }
 
 FString FMcpEngineWireToolset::ResolveProfileToken(FString& OutReason)
@@ -197,7 +217,12 @@ TValueOrError<FString, FString> FMcpEngineWireToolset::ReadToolResponse(const FS
 	return MakeValue(Text);
 }
 
+#if MCP_EPIC_HAS_TOOL_CALL_CONTEXT
+TFuture<TValueOrError<FString, FString>> FMcpEngineWireToolset::ExecuteToolInternal(const FString& ToolName, const FString& JsonInput,
+	UE::ToolsetRegistry::FToolCallContext /*Context*/)
+#else
 TFuture<TValueOrError<FString, FString>> FMcpEngineWireToolset::ExecuteToolInternal(const FString& ToolName, const FString& JsonInput)
+#endif
 {
 	if (!ToolName.Equals(GatewayTool, ESearchCase::IgnoreCase))
 	{

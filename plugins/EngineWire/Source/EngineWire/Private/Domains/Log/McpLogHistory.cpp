@@ -78,13 +78,11 @@ TArray<FString> FMcpLogHistory::WarningsSince(double SinceSeconds, int32 MaxDist
 {
     static const FName OwnCategory(TEXT("LogEngineWireSubsystem"));
     // A Blueprint runtime error leads, read back to its node; the lines repeating it are left out (the LogScript
-    // warning and the PIE message log's "Blueprint Runtime Error").
+    // warning and the PIE message log's "Blueprint Runtime Error"). A caller held to paths is told only of its own.
     TArray<FString> ScriptMessages;
     TArray<FString> Result = FMcpScriptErrors::Get().LinesSince(SinceSeconds, ScriptMessages);
     // A Raise Script Error with an empty message is in every line, so it left out every warning of the window.
     ScriptMessages.RemoveAll([](const FString& Text) { return Text.TrimStartAndEnd().IsEmpty(); });
-    // Each names the Blueprint that raised it: a caller held to paths is told only of its own.
-    Result.RemoveAll([](const FString& Line) { return !McpLogReaders::ActiveMayShow(Line, McpLogReaders::NamedNow(Line)); });
     TArray<TTuple<FString, int32, FString>> Logged; // a line, how many times it came, what it names by a bare name
     {
         FScopeLock Lock(&Mutex);

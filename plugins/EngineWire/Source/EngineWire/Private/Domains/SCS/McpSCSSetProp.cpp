@@ -4,6 +4,7 @@
 #include "Domains/SCS/McpSCSHandlers.h"
 #include "Domains/SCS/McpSCSSupport.h"
 #include "Domains/SCS/McpSCSPropagate.h"
+#include "Foundation/McpCapabilityAuthorization.h"
 
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
@@ -79,6 +80,10 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentProperty(
   McpScsPropagate::FDefaults Defaults{ComponentTemplate, Blueprint, FName(*ComponentName)};
   if (PropertyValue.IsValid() && McpIsCollisionSetterKey(TemplateComponent, PropertyName)) {
     Defaults.CaptureCollision();
+    if (McpPropertyCdoComponents::ReachesOutsideCaller(Defaults.Followers())) {
+      CreatedOverride.Rollback();
+      return McpSCSHandlers::SCSFail(Result, McpPropertyCdoComponents::OutsideCopiesRefusal, McpAuthorizationCodes::PathNotPermitted);
+    }
     // Collision goes through the setters, as control_actor and modify_scs do.
     FString CollisionError;
     if (!McpApplyCollisionSetterKey(TemplateComponent, PropertyName, PropertyValue, CollisionError)) {
@@ -105,6 +110,10 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentProperty(
     }
 
     Defaults.Capture(ResolvedPath);
+    if (McpPropertyCdoComponents::ReachesOutsideCaller(Defaults.Followers())) {
+      CreatedOverride.Rollback();
+      return McpSCSHandlers::SCSFail(Result, McpPropertyCdoComponents::OutsideCopiesRefusal, McpAuthorizationCodes::PathNotPermitted);
+    }
     if (!ApplyJsonValueToProperty(ContainerPtr, TargetProp, PropertyValue,
                                   FailureMessage)) {
       McpSCSHandlers::SCSFail(Result, FailureMessage.IsEmpty() ? TEXT("Failed to apply property value") : FailureMessage,

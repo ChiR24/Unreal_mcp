@@ -137,7 +137,11 @@ private:
 			}
 			else
 			{
+#if MCP_HAS_MUTABLE_ENUM_PARAMETER_SETTER
+				Instance->SetEnumParameterSelectedOption(Choices[Choice].Name, Choices[Choice].Options[Picks[Choice]]);
+#else
 				Instance->SetIntParameterSelectedOption(Choices[Choice].Name, Choices[Choice].Options[Picks[Choice]]);
+#endif
 			}
 		}
 		bWaiting = true;
@@ -269,13 +273,23 @@ void StartSweep(UEngineWireSubsystem& Bridge, const FString& RequestId, const TS
 		const EMutableParameterType Type = Object.GetParameterTypeByName(Name);
 		FChoice Choice;
 		Choice.Name = Name;
-		if (Type == EMutableParameterType::Bool && !Object.IsParameterMultidimensional(Name))
+#if MCP_HAS_MUTABLE_PARAMETER_RANGES
+		const bool bRanged = Object.IsParameterMultidimensional(Name);
+#else
+		const bool bRanged = false;
+#endif
+#if MCP_HAS_MUTABLE_ENUM_PARAMETER_TYPE
+		const EMutableParameterType EnumType = EMutableParameterType::Enum;
+#else
+		const EMutableParameterType EnumType = EMutableParameterType::Int;
+#endif
+		if (Type == EMutableParameterType::Bool && !bRanged)
 		{
 			Choice.bBool = true;
 			Choice.Options = {TEXT("false"), TEXT("true")};
 			Choice.Default = Object.GetBoolParameterDefaultValue(Name) ? 1 : 0;
 		}
-		else if (Type == EMutableParameterType::Int && !Object.IsParameterMultidimensional(Name))
+		else if (Type == EnumType && !bRanged)
 		{
 			for (int32 Value = 0; Value < Object.GetEnumParameterNumValues(Name); ++Value)
 			{

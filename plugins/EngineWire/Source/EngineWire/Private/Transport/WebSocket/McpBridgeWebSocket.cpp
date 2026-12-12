@@ -99,11 +99,12 @@ void FMcpBridgeWebSocket::Connect() {
   }
 
   bStopping = false;
+  WorkerSelf = AsWeak();
   StopEvent = FPlatformProcess::GetSynchEventFromPool(true);
   Thread = FRunnableThread::Create(this, TEXT("FMcpBridgeWebSocketWorker"), 0,
                                    TPri_Normal);
   if (!Thread) {
-    McpBridgeWebSocket::DispatchOnGameThread([WeakThis = AsWeak()] {
+    McpBridgeWebSocket::DispatchOnGameThread([WeakThis = WorkerSelf] {
       if (TSharedPtr<FMcpBridgeWebSocket> Pinned = WeakThis.Pin()) {
         Pinned->ConnectionErrorDelegate.Broadcast(
             TEXT("Failed to create WebSocket worker thread."));
@@ -118,6 +119,7 @@ void FMcpBridgeWebSocket::Listen() {
   }
 
   bStopping = false;
+  WorkerSelf = AsWeak();
   StopEvent = FPlatformProcess::GetSynchEventFromPool(true);
   UE_LOG(LogEngineWireSubsystem, Log,
          TEXT("Spawning MCP automation server thread for %s:%d"), *ListenHost,
@@ -127,7 +129,7 @@ void FMcpBridgeWebSocket::Listen() {
   if (!Thread) {
     UE_LOG(LogEngineWireSubsystem, Error,
            TEXT("Failed to create server thread for MCP automation bridge."));
-    McpBridgeWebSocket::DispatchOnGameThread([WeakThis = AsWeak()] {
+    McpBridgeWebSocket::DispatchOnGameThread([WeakThis = WorkerSelf] {
       if (TSharedPtr<FMcpBridgeWebSocket> Pinned = WeakThis.Pin()) {
         Pinned->ConnectionErrorDelegate.Broadcast(
             TEXT("Failed to create WebSocket server worker thread."));
@@ -163,9 +165,15 @@ void FMcpBridgeWebSocket::Close(int32 StatusCode, const FString &Reason) {
   SendCloseFrame(StatusCode, Reason);
 
   // A running worker may be inside Recv or SSL_read on this socket right now: freeing it from this thread (the game
-  // thread, on a refused request) freed it under that call. Wake the worker instead; its TearDown frees it there.
+  // thread, on a refused request) freed it under that call. Wake the worker instead; its TearDown frees it there. A
+  // plain socket's worker waiting for the upgrade request blocks in Recv, so its socket is shut down to wake it.
+  // TLS takes the OS socket over from the FSocket under SendMutex (EstablishTls), so under it one of them is there.
   if (bWorkerRunning && Thread && FPlatformTLS::GetCurrentThreadId() != Thread->GetThreadID()) {
+    FScopeLock Guard(&SendMutex);
     InterruptNativeSocket();
+    if (Socket) {
+      Socket->Shutdown(ESocketShutdownMode::ReadWrite);
+    }
     return;
   }
 
@@ -202,6 +210,8 @@ bool FMcpBridgeWebSocket::IsConnected() const { return bConnected; }
 
 bool FMcpBridgeWebSocket::IsListening() const { return bListening; }
 
+bool FMcpBridgeWebSocket::IsWorkerRunning() const { return bWorkerRunning; }
+
 bool FMcpBridgeWebSocket::Init() { return true; }
 
 uint32 FMcpBridgeWebSocket::Run() {
@@ -220,6 +230,11 @@ void FMcpBridgeWebSocket::Stop() {
 
 void FMcpBridgeWebSocket::TearDown(const FString &Reason, bool bWasClean,
                                    int32 StatusCode) {
+  // The read that fails tears the connection down, and RunClient's end does again for a loop that stopped without
+  // one: the second would tell the owners of a close twice, the second time as an error.
+  if (bTornDown.Exchange(true)) {
+    return;
+  }
   SendCloseFrame(StatusCode, Reason);
   {
     // Send runs on the game thread under SendMutex, so the socket goes under it too. The TLS state waits for the
@@ -235,7 +250,7 @@ void FMcpBridgeWebSocket::TearDown(const FString &Reason, bool bWasClean,
   bConnected = false;
   ResetFragmentState();
 
-  McpBridgeWebSocket::DispatchOnGameThread([WeakThis = AsWeak(), Reason, bWasClean, StatusCode,
+  McpBridgeWebSocket::DispatchOnGameThread([WeakThis = WorkerSelf, Reason, bWasClean, StatusCode,
                         bWasConnected] {
     if (TSharedPtr<FMcpBridgeWebSocket> Pinned = WeakThis.Pin()) {
       if (!bWasConnected) {

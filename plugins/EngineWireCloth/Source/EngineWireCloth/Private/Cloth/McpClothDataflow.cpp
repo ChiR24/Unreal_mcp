@@ -207,10 +207,11 @@ bool HandleVerifyClothDataflow(UEngineWireSubsystem& Bridge, const FString& Requ
 
 bool HandleMakeClothDataflow(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-	UWorld* World = McpHandlerUtils::GetEditorWorld();
-	if (!World || McpHandlerUtils::IsPlaySessionRunning())
+	const FString ActorName = GetJsonStringField(Payload, TEXT("actorName"));
+	const McpHandlerUtils::FEditorEdit Edit = McpHandlerUtils::EditorEdit(!ActorName.IsEmpty(), TEXT("Stop Play first: the cloth Dataflow is made in the editor."));
+	if (Edit.Code)
 	{
-		Bridge.SendAutomationError(Socket, RequestId, TEXT("Stop Play first: the cloth Dataflow is made in the editor."), TEXT("PIE_ACTIVE"));
+		Bridge.SendAutomationError(Socket, RequestId, Edit.Message, Edit.Code);
 		return true;
 	}
 	const FString MeshPath = GetJsonStringField(Payload, TEXT("staticMeshPath"));
@@ -276,8 +277,7 @@ bool HandleMakeClothDataflow(UEngineWireSubsystem& Bridge, const FString& Reques
 	const TSharedPtr<FJsonObject> Result = VerifyDataflow(*Asset, FMath::Max(GetJsonNumberField(Payload, TEXT("maxAspectRatio"), 20.0), 1.2));
 	Result->SetNumberField(TEXT("pinnedVertices"), Pinned);
 	Result->SetBoolField(TEXT("saved"), bSaved);
-	const FString ActorName = GetJsonStringField(Payload, TEXT("actorName"));
-	if (const AActor* Actor = ActorName.IsEmpty() ? nullptr : PlaceCloth(*World, *Asset, ActorName, ExtractVectorField(Payload, TEXT("location"), FVector::ZeroVector)))
+	if (const AActor* Actor = Edit.World ? PlaceCloth(*Edit.World, *Asset, ActorName, ExtractVectorField(Payload, TEXT("location"), FVector::ZeroVector)) : nullptr)
 	{
 		Result->SetStringField(TEXT("actorName"), Actor->GetActorLabel());
 	}

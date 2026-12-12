@@ -70,12 +70,13 @@ void Replicate(AActor& Actor)
 
 bool HandleFixReplayCoverage(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-	UWorld* World = McpHandlerUtils::GetEditorWorld();
-	if (!World || McpHandlerUtils::IsPlaySessionRunning())
+	const McpHandlerUtils::FEditorEdit Edit = McpHandlerUtils::EditorEdit(true, TEXT("Stop Play first: the level's actors are changed in the editor."));
+	if (Edit.Code)
 	{
-		Bridge.SendAutomationError(Socket, RequestId, TEXT("Stop Play first: the level's actors are changed in the editor."), TEXT("PIE_ACTIVE"));
+		Bridge.SendAutomationError(Socket, RequestId, Edit.Message, Edit.Code);
 		return true;
 	}
+	UWorld* World = Edit.World;
 	const TArray<FString> Names = McpGetStringListField(Payload, TEXT("actorNames"), TEXT("actorName"));
 	TArray<AActor*> Actors;
 	for (const FString& Name : Names)

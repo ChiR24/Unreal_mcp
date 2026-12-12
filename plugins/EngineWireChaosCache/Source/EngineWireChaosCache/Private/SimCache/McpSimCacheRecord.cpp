@@ -259,10 +259,17 @@ UChaosCacheCollection* CollectionAt(const FString& Path, FString& Error)
 
 bool HandleRecordSimCache(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-	UWorld* World = McpHandlerUtils::GetEditorWorld();
-	if (!World || McpHandlerUtils::IsPlaySessionRunning() || GEditor->IsPlaySessionRequestQueued() || GRecording)
+	const TCHAR* const PlayMessage = TEXT("Stop Play first: the recording starts its own Play so that it begins on the first frame.");
+	// A Play request queued, or this recorder's own Play, is Play too.
+	if (GEditor->IsPlaySessionRequestQueued() || GRecording)
 	{
-		Bridge.SendAutomationError(Socket, RequestId, TEXT("Stop Play first: the recording starts its own Play so that it begins on the first frame."), TEXT("PIE_ACTIVE"));
+		Bridge.SendAutomationError(Socket, RequestId, PlayMessage, TEXT("PIE_ACTIVE"));
+		return true;
+	}
+	const McpHandlerUtils::FEditorEdit Edit = McpHandlerUtils::EditorEdit(true, PlayMessage);
+	if (Edit.Code)
+	{
+		Bridge.SendAutomationError(Socket, RequestId, Edit.Message, Edit.Code);
 		return true;
 	}
 	const TSharedRef<FRun> Run = MakeShared<FRun>();
@@ -274,7 +281,7 @@ bool HandleRecordSimCache(UEngineWireSubsystem& Bridge, const FString& RequestId
 	}
 	for (FString& Label : Run->Actors)
 	{
-		AActor* Actor = FindActorByNameInWorldForMcp(World, Label, false);
+		AActor* Actor = FindActorByNameInWorldForMcp(Edit.World, Label, false);
 		if (!Actor || !CacheableComponent(*Actor))
 		{
 			Bridge.SendAutomationError(Socket, RequestId, Actor ? FString::Printf(TEXT("'%s' has no component a Chaos cache can record (a geometry collection, a simulating mesh, cloth or flesh)."), *Label)

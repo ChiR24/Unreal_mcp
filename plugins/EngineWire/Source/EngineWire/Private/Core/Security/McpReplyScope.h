@@ -12,9 +12,14 @@
 // by the package it names (a play-in-editor copy by its map, an actor's own file by its level's map).
 //   - Content inside the caller's paths, the engine's own (/Script, /Engine, an engine plugin's), a folder above one of
 //     its prefixes (/Game), what is not under a mounted root, and what the request itself named are left as they are.
-//   - A list entry that names any other content is left out whole, so nothing else said of it goes either.
+//   - A list entry that names any other content is left out whole, so nothing else said of it goes either, and so is
+//     one left empty by what it lost. An entry that says which content it is (its path, objectPath, package, ...) is
+//     decided by that alone: the caller's own stays, with what it says of other content replaced.
 //   - Anywhere else such a path is replaced with Placeholder, a sub-object after it included.
-// A reply that lost anything says so in its warnings, so a short list is not taken for the whole.
+//   - A count beside a list that lost entries is set to what is left, or withheld when it counted past the list.
+// A reply that lost anything says so in its warnings, with no number, so a short list is not taken for the whole and
+// the warning does not count what went. A number names no content, so a count or total a handler makes of the project
+// is held where it is made (McpHandlerUtils::GetHeldAssets).
 namespace McpReplyScope
 {
 extern const TCHAR* const Placeholder;
@@ -32,8 +37,32 @@ TOptional<FMcpCapabilityPrincipal> HeldCaller(const FString& RequestId);
 bool MovedToGameThread(const FString& RequestId, TFunction<void()> Send);
 
 // Confines Message and Result to Principal's paths. Result is rebuilt where anything goes, never changed in place (a
-// handler may keep the object and send it again). True when anything was replaced or left out. Game thread only;
-// forgets what Remember kept for RequestId.
+// handler may keep the object and send it again). True when anything was replaced or left out. Game thread only; what
+// Remember kept for RequestId is said back until Forget, so a route may confine what it adds after the funnel did.
 bool Confine(const FMcpCapabilityPrincipal& Principal, const FString& RequestId, FString& Message,
              TSharedPtr<FJsonObject>& Result);
+
+// Drops what Remember kept for RequestId: its reply has gone. Game thread only.
+void Forget(const FString& RequestId);
+
+// While a reply to RequestId is built and sent (the reply funnel, a captured step's reply): when its caller is held to
+// path prefixes, that caller is the active principal, so every getter, filter and judgment on the way (the world the
+// reply names, a near name, a user's change, an expectation, the route's own receipt) answers as it did in the call,
+// and what the request named is said back until this ends. Game thread only, as a held caller's reply is.
+class FHeldReply
+{
+public:
+	explicit FHeldReply(const FString& InRequestId);
+	~FHeldReply();
+	FHeldReply(const FHeldReply&) = delete;
+	FHeldReply& operator=(const FHeldReply&) = delete;
+
+	// The caller, when it is held to path prefixes; else null (the reply is not confined).
+	const FMcpCapabilityPrincipal* Caller() const;
+
+private:
+	FString RequestId;
+	TOptional<FMcpCapabilityPrincipal> Held;
+	TOptional<McpCapabilityPrincipal::FActiveRequestScope> AsCaller;
+};
 } // namespace McpReplyScope

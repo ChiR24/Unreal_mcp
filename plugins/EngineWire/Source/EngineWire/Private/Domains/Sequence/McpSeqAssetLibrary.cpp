@@ -6,6 +6,7 @@
 #include "ISourceControlModule.h"
 #include "ISourceControlProvider.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetToolsCreate.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 
 // The level sequence a duplicate or rename moves, to DestinationPath under /Game. Anything else is refused here: an
 // unwritable path (a copy into, or a rename out of, engine content went through), a missing or non-sequence source,
@@ -75,8 +76,9 @@ bool UEngineWireSubsystem::HandleSequenceList(
   Filter.bRecursivePaths = true;
   Filter.PackagePaths.Add(FName(*Root));
 
+  // Only the sequences the caller may see (/Game when no path is given): count and the message count nothing else.
   TArray<FAssetData> AssetList;
-  AssetRegistry.GetAssets(Filter, AssetList);
+  McpHandlerUtils::GetHeldAssets(AssetRegistry, Filter, AssetList);
 
   for (const FAssetData &Asset : AssetList) {
     TSharedPtr<FJsonObject> SeqObj = McpHandlerUtils::CreateResultObject();

@@ -16,6 +16,30 @@ namespace
 // Deeper than this a reply is not read: what lies there is left out, as content that could not be judged.
 constexpr int32 MaxDepth = 64;
 
+// The keys that say which content a list entry is, in the order they are read (FJudge::IdentityOf).
+const TCHAR* const IdentityKeys[] = {TEXT("path"), TEXT("objectPath"), TEXT("package"), TEXT("packagePath"),
+	TEXT("assetPath"), TEXT("levelPath"), TEXT("actorPath")};
+
+// Whether a list or object entry held something and lost all of it: all it held named content outside, and an empty
+// one left in its place would still say how many such entries there were.
+bool Emptied(const TSharedPtr<FJsonValue>& Was, const TSharedPtr<FJsonValue>& Now)
+{
+	if (!Was.IsValid() || !Now.IsValid() || Was == Now)
+	{
+		return false;
+	}
+	return Was->Type == EJson::Array ? Now->AsArray().Num() == 0
+		: Was->Type == EJson::Object && Was->AsObject()->Values.Num() > 0 && Now->AsObject()->Values.Num() == 0;
+}
+
+bool IsMounted(const FString& Package)
+{
+	int32 Slash = INDEX_NONE;
+	const FString Root = Package.Mid(1).FindChar(TEXT('/'), Slash) ? Package.Left(Slash + 1) : Package;
+	return McpContentReference::IsUnderFixedRoot(Package) || FPackageName::MountPointExists(Root + TEXT("/"));
+}
+} // namespace
+
 // The map a package answers to: a play-in-editor copy (UEDPIE_<n>_<Map>) its source map's; an actor or object kept in
 // a file of its own beside a level (/<Mount>/__ExternalActors__/<map>/<X>/<YY>/<id>) that level's map, and a folder of
 // such files the folder of the map it mirrors.
@@ -37,14 +61,6 @@ FString AnswersTo(const FString& Package)
 	}
 	return Played;
 }
-
-bool IsMounted(const FString& Package)
-{
-	int32 Slash = INDEX_NONE;
-	const FString Root = Package.Mid(1).FindChar(TEXT('/'), Slash) ? Package.Left(Slash + 1) : Package;
-	return McpContentReference::IsUnderFixedRoot(Package) || FPackageName::MountPointExists(Root + TEXT("/"));
-}
-} // namespace
 
 FString PackageOf(const FString& Rooted)
 {
@@ -69,6 +85,44 @@ bool FJudge::IsAbovePrefix(const FString& Package) const
 	{
 		return McpCapabilityAuthorization::IsPathWithinPrefix(Prefix, Package);
 	});
+}
+
+FJudge::EIdentity FJudge::IdentityOf(const TSharedPtr<FJsonObject>& Entry)
+{
+	for (const TCHAR* Key : IdentityKeys)
+	{
+		const TSharedPtr<FJsonValue> Field = Entry.IsValid() ? Entry->TryGetField(Key) : nullptr;
+		const TArray<McpContentReference::FRootedSpan> Spans = Field.IsValid() && Field->Type == EJson::String
+			? McpContentReference::RootedPathSpans(Field->AsString()) : TArray<McpContentReference::FRootedSpan>();
+		if (Spans.IsEmpty())
+		{
+			continue;
+		}
+		bool bOwn = true;
+		for (const McpContentReference::FRootedSpan& Span : Spans)
+		{
+			if (Judge(Span.Path) & ReachOutside)
+			{
+				return EIdentity::Outside;
+			}
+			bOwn &= Owns(Span.Path);
+		}
+		return bOwn ? EIdentity::Own : EIdentity::None;
+	}
+	return EIdentity::None;
+}
+
+bool FJudge::Owns(const FString& Path)
+{
+	const uint8 Reach = Judge(Path);
+	if (Reach != ReachNone)
+	{
+		return Reach == ReachInside;
+	}
+	const FString Package = PackageOf(Path);
+	const FString Owner = AnswersTo(Package);
+	return Named.Contains(Package) || Named.Contains(Owner) ||
+		(IsMounted(Owner) && McpCapabilityPrincipal::ActiveRequestPermitsReference(Owner));
 }
 
 uint8 FJudge::Judge(const FString& Path)
@@ -137,14 +191,18 @@ FOut FJudge::Value(const TSharedPtr<FJsonValue>& In, int32 Depth)
 	bool bChanged = false;
 	for (const TSharedPtr<FJsonValue>& Each : In->AsArray())
 	{
-		const FOut Entry = Value(Each, Depth + 1);
-		if (Entry.Reach & ReachOutside)
+		// An object entry is decided by what it is when it says so: the caller's own stays, with what it says of other
+		// content replaced in it; one outside goes, whatever else it says.
+		const EIdentity Identity = Each.IsValid() && Each->Type == EJson::Object ? IdentityOf(Each->AsObject()) : EIdentity::None;
+		const FOut Entry = Identity == EIdentity::Outside ? FOut() : Value(Each, Depth + 1);
+		const bool bOutside = Identity == EIdentity::Outside || (Identity == EIdentity::None && (Entry.Reach & ReachOutside));
+		if (bOutside || (Each.IsValid() && !Entry.Value.IsValid()) || Emptied(Each, Entry.Value))
 		{
 			++Out.Omitted;
 			bChanged = true;
 			continue;
 		}
-		Out.Reach |= Entry.Reach;
+		Out.Reach |= static_cast<uint8>(Entry.Reach & ~ReachOutside);
 		Out.Replaced += Entry.Replaced;
 		Out.Omitted += Entry.Omitted;
 		bChanged |= Entry.Value != Each;
@@ -164,6 +222,7 @@ FOut FJudge::Object(const TSharedPtr<FJsonObject>& In, int32 Depth)
 	}
 	const TSharedPtr<FJsonObject> Rebuilt = MakeShared<FJsonObject>();
 	bool bChanged = false;
+	TArray<FCut> Cuts;
 	for (const auto& Field : In->Values)
 	{
 		const FString Key(*Field.Key);
@@ -181,7 +240,15 @@ FOut FJudge::Object(const TSharedPtr<FJsonObject>& In, int32 Depth)
 		Out.Replaced += Entry.Replaced;
 		Out.Omitted += Entry.Omitted;
 		bChanged |= Entry.Value != Field.Value;
+		if (Entry.Value != Field.Value && Field.Value->Type == EJson::Array && Entry.Value->AsArray().Num() < Field.Value->AsArray().Num())
+		{
+			Cuts.Add({Key, Field.Value->AsArray().Num(), Entry.Value->AsArray().Num()});
+		}
 		Rebuilt->SetField(Key, Entry.Value);
+	}
+	if (Cuts.Num() > 0)
+	{
+		Recount(Rebuilt, Cuts);
 	}
 	Out.Object = bChanged ? Rebuilt : In;
 	return Out;

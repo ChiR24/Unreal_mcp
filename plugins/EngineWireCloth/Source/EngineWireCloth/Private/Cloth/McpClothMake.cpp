@@ -112,10 +112,11 @@ TSharedRef<FManagedArrayCollection> MakeCollection(const UE::Geometry::FDynamicM
 
 bool HandleMakeClothAsset(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-	UWorld* World = McpHandlerUtils::GetEditorWorld();
-	if (!World || McpHandlerUtils::IsPlaySessionRunning())
+	const FString ActorName = GetJsonStringField(Payload, TEXT("actorName"));
+	const McpHandlerUtils::FEditorEdit Edit = McpHandlerUtils::EditorEdit(!ActorName.IsEmpty(), TEXT("Stop Play first: the cloth asset is made in the editor."));
+	if (Edit.Code)
 	{
-		Bridge.SendAutomationError(Socket, RequestId, TEXT("Stop Play first: the cloth asset is made in the editor."), TEXT("PIE_ACTIVE"));
+		Bridge.SendAutomationError(Socket, RequestId, Edit.Message, Edit.Code);
 		return true;
 	}
 	UE::Geometry::FDynamicMesh3 Surface;
@@ -190,11 +191,10 @@ bool HandleMakeClothAsset(UEngineWireSubsystem& Bridge, const FString& RequestId
 	Result->SetStringField(TEXT("assetPath"), Asset->GetPathName());
 	Result->SetNumberField(TEXT("pinnedVertices"), Pinned);
 	Result->SetBoolField(TEXT("saved"), bSaved);
-	const FString ActorName = GetJsonStringField(Payload, TEXT("actorName"));
-	if (!ActorName.IsEmpty())
+	if (Edit.World)
 	{
 		// Placed: an actor whose root is a cloth component on the asset.
-		if (const AActor* Actor = PlaceCloth(*World, *Asset, ActorName, ExtractVectorField(Payload, TEXT("location"), FVector::ZeroVector)))
+		if (const AActor* Actor = PlaceCloth(*Edit.World, *Asset, ActorName, ExtractVectorField(Payload, TEXT("location"), FVector::ZeroVector)))
 		{
 			Result->SetStringField(TEXT("actorName"), Actor->GetActorLabel());
 		}

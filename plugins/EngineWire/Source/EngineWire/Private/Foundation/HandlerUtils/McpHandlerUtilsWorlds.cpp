@@ -4,10 +4,12 @@
 
 #include "Editor.h"
 #include "Engine/Engine.h"
+#include "Engine/Level.h"
 #include "Engine/Selection.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "LevelEditorViewport.h"
+#include "Model.h"
 #include "UnrealClient.h"
 #include "Subsystems/EditorActorSubsystem.h"
 
@@ -25,7 +27,12 @@ UWorld* HeldWorld(UWorld* World)
 	{
 		return World;
 	}
-	++GWorldsWithheld;
+	// Counted as WithheldEditorMessage says it: the level open in the editor, or a game copied from one. A preview counted
+	// gave every held call a false reason, or a path refusal, while any asset editor or thumbnail was open.
+	if (World->WorldType == EWorldType::Editor || World->WorldType == EWorldType::PIE || World->WorldType == EWorldType::Game)
+	{
+		++GWorldsWithheld;
+	}
 	return nullptr;
 }
 
@@ -90,10 +97,17 @@ TArray<const FWorldContext*> GetEngineWorldContexts()
 	return Contexts;
 }
 
-TArray<AActor*> GetAllLevelActors()
+TArray<AActor*> GetAllLevelActorsUnheld()
 {
 	UEditorActorSubsystem* Actors = GEditor ? GEditor->GetEditorSubsystem<UEditorActorSubsystem>() : nullptr;
-	return Actors && GetEditorWorld() ? Actors->GetAllLevelActors() : TArray<AActor*>();
+	return Actors ? Actors->GetAllLevelActors() : TArray<AActor*>();
+}
+
+TArray<AActor*> GetAllLevelActors()
+{
+	// Each actor by its own level: an actor's world is the persistent map's, whichever team's sublevel holds it.
+	return GetEditorWorld() ? GetAllLevelActorsUnheld().FilterByPredicate([](const AActor* Actor)
+		{ return McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor); }) : TArray<AActor*>();
 }
 
 TArray<AActor*> GetSelectedActors()
@@ -103,8 +117,83 @@ TArray<AActor*> GetSelectedActors()
 	{
 		Selection->GetSelectedObjects<AActor>(Selected);
 	}
-	Selected.RemoveAll([](const AActor* Actor) { return !Actor || !HeldWorld(Actor->GetWorld()); });
+	// A withheld world counts; an actor of another team's sublevel in a world the caller is given reads as absent.
+	Selected.RemoveAll([](const AActor* Actor)
+	{
+		return !Actor || !HeldWorld(Actor->GetWorld()) || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor);
+	});
 	return Selected;
+}
+
+// SelectNone's BSP surface deselection, in the editor world's levels this caller may reach (each by its own map): a
+// surface is deselected by modifying its level's model, so another team's level is left as it is.
+static void DeselectReachableSurfaces()
+{
+	UWorld* World = GetEditorWorldUnheld();
+	if (!World || !McpCapabilityPrincipal::ActiveRequestPermitsObject(World))
+	{
+		return;
+	}
+	for (ULevel* Level : World->GetLevels())
+	{
+		if (!Level || !Level->Model || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Level))
+		{
+			continue;
+		}
+		UModel& Model = *Level->Model;
+		for (int32 Index = 0; Index < Model.Surfs.Num(); ++Index)
+		{
+			if (Model.Surfs[Index].PolyFlags & PF_Selected)
+			{
+				Model.ModifySurf(Index, false);
+				Model.Surfs[Index].PolyFlags &= ~PF_Selected;
+			}
+		}
+	}
+}
+
+TArray<AActor*> DeselectReachableActors(bool bNoteSelectionChange, bool bDeselectBSPSurfs, bool bWarnAboutManyActors)
+{
+	TArray<AActor*> Kept;
+	USelection* Selection = GEditor ? GEditor->GetSelectedActors() : nullptr;
+	if (!Selection)
+	{
+		return Kept;
+	}
+	if (!McpCapabilityPrincipal::ActiveRequestIsPathRestricted())
+	{
+		GEditor->SelectNone(bNoteSelectionChange, bDeselectBSPSurfs, bWarnAboutManyActors);
+		return Kept;
+	}
+	Selection->GetSelectedObjects<AActor>(Kept);
+	Kept.RemoveAll([](const AActor* Actor) { return !Actor || McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor); });
+	// Actors and components alike (a selected component takes a paste in place of the level), the editor told below.
+	GEditor->SelectNone(false, false, bWarnAboutManyActors);
+	for (AActor* Actor : Kept)
+	{
+		GEditor->SelectActor(Actor, true, false, true);
+	}
+	if (bDeselectBSPSurfs)
+	{
+		DeselectReachableSurfaces();
+	}
+	if (bNoteSelectionChange)
+	{
+		GEditor->NoteSelectionChange();
+	}
+	return Kept;
+}
+
+void SelectKeptActorsAgain(const TArray<AActor*>& Kept)
+{
+	for (AActor* Actor : Kept)
+	{
+		GEditor->SelectActor(Actor, true, false, true);
+	}
+	if (Kept.Num() > 0)
+	{
+		GEditor->NoteSelectionChange();
+	}
 }
 
 FLevelEditorViewportClient* GetLevelEditingViewportClient(bool bLastKeyFirst)
@@ -141,5 +230,22 @@ FViewport* GetActiveViewport()
 FViewport* GetPlayViewport()
 {
 	return GetPlayWorld() ? GEditor->GetPIEViewport() : nullptr;
+}
+
+FEditorEdit EditorEdit(bool bInLevel, const TCHAR* PlayMessage)
+{
+	FEditorEdit Edit;
+	if (IsPlaySessionRunning())
+	{
+		Edit.Code = TEXT("PIE_ACTIVE");
+		Edit.Message = PlayMessage;
+	}
+	else if (bInLevel)
+	{
+		Edit.World = GetEditorWorld();
+		Edit.Code = Edit.World ? nullptr : TEXT("NO_WORLD");
+		Edit.Message = Edit.World ? FString() : FString(TEXT("No editor world to work in."));
+	}
+	return Edit;
 }
 } // namespace McpHandlerUtils

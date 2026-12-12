@@ -24,7 +24,7 @@ uint32 FMcpBridgeWebSocket::RunServer() {
   const auto Fail = [this, SocketSubsystem](const TCHAR *What) -> uint32 {
     const FString ErrorMessage = McpBridgeWebSocket::DescribeSocketError(SocketSubsystem, What);
     UE_LOG(LogEngineWireSubsystem, Error, TEXT("%s"), *ErrorMessage);
-    McpBridgeWebSocket::DispatchOnGameThread([WeakThis = AsWeak(), ErrorMessage] {
+    McpBridgeWebSocket::DispatchOnGameThread([WeakThis = WorkerSelf, ErrorMessage] {
       if (TSharedPtr<FMcpBridgeWebSocket> Pinned = WeakThis.Pin()) {
         Pinned->ConnectionErrorDelegate.Broadcast(ErrorMessage);
       }
@@ -192,7 +192,7 @@ uint32 FMcpBridgeWebSocket::RunServer() {
   const FString BoundAddress = ListenAddr->ToString(false);
   UE_LOG(LogEngineWireSubsystem, Log,
          TEXT("EngineWire listening on %s"), *BoundAddress);
-  McpBridgeWebSocket::DispatchOnGameThread([WeakThis = AsWeak()] {
+  McpBridgeWebSocket::DispatchOnGameThread([WeakThis = WorkerSelf] {
     if (TSharedPtr<FMcpBridgeWebSocket> Pinned = WeakThis.Pin()) {
       Pinned->ConnectedDelegate.Broadcast(Pinned);
     }
