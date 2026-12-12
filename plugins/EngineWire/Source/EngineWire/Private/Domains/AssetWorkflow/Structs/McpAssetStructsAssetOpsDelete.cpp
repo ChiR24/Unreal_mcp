@@ -1,7 +1,10 @@
 #include "Domains/AssetWorkflow/Structs/McpAssetStructsShared.h"
 
 // Tracked delete of a UserDefinedStruct (delete_struct), on the game thread like every handler.
+#include "Core/Security/McpReplyJudge.h"
 #include "Domains/AssetWorkflow/Operations/McpAssetBulkSelection.h"
+#include "Foundation/McpCapabilityAuthorization.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Safety/McpSafeOperationsAssetDelete.h"
 
 // delete_struct
@@ -35,6 +38,12 @@ bool HandleStructAssetAction_Delete(UEngineWireSubsystem& Bridge, const FString&
         // one referencer, never named or counted (McpOutsideReferencers).
         const FString Package = S->GetOutermost()->GetName();
         const TArray<FString> Users = McpOutsideReferencers(Package, {Package});
+        // Content outside those paths that holds or uses the struct (in memory or on disk) is reached by the delete as
+        // by any struct edit, so it is refused before anything changes, naming no user.
+        if (RefuseStructEditReachingOutside(Bridge, RequestId, RequestingSocket, S))
+        {
+            return true;
+        }
         if ((!GetJsonBoolField(Payload, TEXT("force"), false) || McpUsedOutsideCaller(Users)) && Users.Num() > 0)
         {
             TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();

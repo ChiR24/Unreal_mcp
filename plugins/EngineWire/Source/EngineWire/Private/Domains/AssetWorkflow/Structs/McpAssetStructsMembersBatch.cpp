@@ -25,6 +25,10 @@ bool AddStructMembersFromArray(
             FString::Printf(TEXT("Struct not found: %s"), *StructPath), TEXT("ASSET_NOT_FOUND"));
         return true;
     }
+    if (RefuseStructEditReachingOutside(Bridge, RequestId, RequestingSocket, S))
+    {
+        return true;
+    }
 
     TArray<FParsedMember> Parsed;
     TArray<FString> Failures;

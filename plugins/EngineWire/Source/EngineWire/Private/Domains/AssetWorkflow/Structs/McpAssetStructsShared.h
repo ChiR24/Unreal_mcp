@@ -45,6 +45,21 @@ inline void ApplyStructMemberTooltipAndMetadata(UUserDefinedStruct* S, const FGu
 // replies are sent here and nullptr comes back.
 UUserDefinedStruct* LoadStructOrReply(UEngineWireSubsystem& Bridge, const FString& RequestId,
     TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& StructPath);
+
+// Whether a change to S would change content outside the paths the active caller may use. Every struct edit ends in a
+// compile of S and a refresh of what uses it (FinishStructEdit), which rebuilds and dirties each Blueprint and struct that
+// holds S, directly or through another struct, and lays out again the rows of each DataTable built on it. So for a caller
+// held to paths it is true when S or any such user, loaded or on disk, lies outside them; false for any other caller.
+bool StructEditReachesOutsideCaller(UUserDefinedStruct* S);
+// The refusal for such a change: it names no user, so the caller learns of none.
+extern const TCHAR* const StructUsersOutsideRefusal;
+// Before any change: when StructEditReachesOutsideCaller(S), sends StructUsersOutsideRefusal (PATH_NOT_PERMITTED) and
+// returns true.
+bool RefuseStructEditReachingOutside(UEngineWireSubsystem& Bridge, const FString& RequestId,
+    TSharedPtr<FMcpBridgeWebSocket> Socket, UUserDefinedStruct* S);
+// LoadStructOrReply for a struct the request changes; nullptr also once RefuseStructEditReachingOutside has refused it.
+UUserDefinedStruct* LoadStructForEditOrReply(UEngineWireSubsystem& Bridge, const FString& RequestId,
+    TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& StructPath);
 FGuid ResolveMemberGuid(UUserDefinedStruct* S, const FString& VarGuidStr, const FString& MemberName);
 // The member the payload's varGuid or memberName names; false once "Struct member not found" (MEMBER_NOT_FOUND) is sent.
 bool ResolveMemberOrReply(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket,
