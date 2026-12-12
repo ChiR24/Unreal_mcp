@@ -60,6 +60,11 @@ constexpr int32 MaxAggregates = 8;
 constexpr int32 MaxOrderBy = 4;
 constexpr int32 MaxFields = 32;
 constexpr int32 MaxHandleChars = 64;
+// The work one query may do on the game thread (McpDatalog::FEngine::FBudget); past it the query is refused with why
+// (INVALID_QUERY): a rule that derives without end, a join of every row with every row, a text built ever longer.
+constexpr int64 MaxSteps = 50000000;
+constexpr int64 MaxDerived = 1000000;
+constexpr int64 MaxNewText = 16000000;
 
 /** Reads the query from Payload (where, rule, groupBy, aggregates, orderBy, fields, offset, limit, diff); false with
  *  OutError and OutCode for a malformed one: INVALID_QUERY for a field of the wrong shape, OUT_OF_RANGE for a count,
@@ -77,7 +82,7 @@ FString Program(const FQuery& Query, const McpResultTables::FTable& Table, const
 /** Runs Query on Table (and Against) and writes the answer into Out: matched (rows kept), rows (sorted, paged, the
  *  fields selected), groups with their aggregates, or added, removed and changed for a diff. False with OutError when
  *  the query cannot run (an op its column's type cannot take, a rule that does not load or derives a relation the rows
- *  fill): an invalid query. */
+ *  fill, an evaluation past MaxSteps, MaxDerived or MaxNewText): an invalid query. */
 bool Run(const FQuery& Query, const McpResultTables::FTable& Table, const McpResultTables::FTable* Against,
          const TSharedPtr<FJsonObject>& Out, FString& OutError);
 

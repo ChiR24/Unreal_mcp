@@ -240,13 +240,13 @@ FString Program(const FQuery& Query, const FTable& Table, const FTable* Against,
             TEXT(".decl added(k: symbol)\n.decl removed(k: symbol)\n.decl changed(k: symbol, f: symbol)\n.decl dup(k: symbol)\n.output added, removed, changed, dup\n")
             TEXT("added(k) :- hasa(k), !hasb(k).\nremoved(k) :- hasb(k), !hasa(k).\n")
             TEXT("changed(k, f) :- ka(k, a), kb(k, b), t(a, f, v), !t2(b, f, v).\nchanged(k, f) :- ka(k, a), kb(k, b), t2(b, f, v), !t(a, f, v).\n")
-            TEXT("dup(k) :- ka(k, a), ka(k, b), a != b.\ndup(k) :- kb(k, a), kb(k, b), a != b.\n"), *K, *K);
+            TEXT("dup(k) :- hasa(k), c = count : { ka(k, _) }, c > 1.\ndup(k) :- hasb(k), c = count : { kb(k, _) }, c > 1.\n"), *K, *K);
     }
     if (!Query.GroupBy.IsEmpty())
     {
         const FString G = Quote(Query.GroupBy);
         Out += FString::Printf(TEXT(".decl gkey(g: symbol)\ngkey(g) :- keep(r), t(r, %s, g).\n.decl grp(g: symbol, c: number)\n.output grp\n")
-                               TEXT("grp(g, c) :- gkey(g), c = count : { keep(r), t(r, %s, g) }.\n"), *G, *G);
+                               TEXT("grp(g, c) :- gkey(g), c = count : { t(r, %s, g), keep(r) }.\n"), *G, *G);
     }
     for (int32 Index = 0; Index < Query.Aggregates.Num(); ++Index)
     {
@@ -266,7 +266,7 @@ FString Program(const FQuery& Query, const FTable& Table, const FTable* Against,
         }
         else
         {
-            Out += FString::Printf(TEXT(".decl a%d(g: symbol, x: float)\n.output a%d\na%d(g, x) :- gkey(g), x = %s y : { keep(r), t(r, %s, g), n(r, %s, y) }.\n"),
+            Out += FString::Printf(TEXT(".decl a%d(g: symbol, x: float)\n.output a%d\na%d(g, x) :- gkey(g), x = %s y : { t(r, %s, g), keep(r), n(r, %s, y) }.\n"),
                                    Index, Index, Index, *Agg.Op, *Quote(Query.GroupBy), *Fld);
         }
     }

@@ -70,7 +70,7 @@ bool LoadsAlone(const FQuery& Query, bool bDiff, FString& OutError)
     const FString Error = Alone.LoadSouffle(Text);
     if (!Error.IsEmpty())
     {
-        OutError = TEXT("a rule may use row, t, n, e, pick and the relations it declares: ") + Error;
+        OutError = TEXT("the rule does not load (it may use row, t, n, e, pick and the relations it declares): ") + Error;
         return false;
     }
     return true;
@@ -155,12 +155,24 @@ bool Run(const FQuery& Query, const McpResultTables::FTable& Table, const McpRes
         OutError = TEXT("the query does not load: ") + LoadError;
         return false;
     }
+    McpDatalog::FEngine::FBudget Budget;
+    Budget.Steps = MaxSteps;
+    Budget.Derived = MaxDerived;
+    Budget.Text = MaxNewText;
+    Engine.SetBudget(Budget);
     McpDatalog::FFactSet Facts;
     AddFacts(Table, FString(), Facts);
     if (Against) AddFacts(*Against, TEXT("2"), Facts);
     FString FactError;
     if (!Engine.Reset(Facts, FactError))
     {
+        if (!Engine.Stopped().IsEmpty())
+        {
+            // mcp-cap: input (a query past its budget is refused with why; no partial answer is given)
+            OutError = TEXT("the query stopped: ") + Engine.Stopped() +
+                       TEXT(" (a rule that derives without end, or joins every row with every row, does this): narrow the rule or the where");
+            return false;
+        }
         // The rows' facts fit the relations the program declares for them, so only a rule of the caller's that derives
         // one of those relations is refused here.
         OutError = TEXT("a rule may derive pick and relations it declares, not row, t, n or e, which the rows fill: ") + FactError;
