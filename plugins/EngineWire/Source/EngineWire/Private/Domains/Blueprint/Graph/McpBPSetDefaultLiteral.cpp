@@ -3,6 +3,8 @@
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPAssetLoad.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpPropCdoComponents.h"
+#include "Foundation/McpCapabilityAuthorization.h"
 #include "Foundation/BridgeHelpers/Properties/McpNestedPropPath.h"
 #include "Foundation/BridgeHelpers/Properties/McpPropApply.h"
 #include "Foundation/Reflection/McpPropertyReflection.h"
@@ -103,32 +105,44 @@ bool HandleBlueprintSetDefaultLiteral(const FBlueprintActionContext &Context) {
       return true;
     }
 
-    Blueprint->Modify();
-    CDO->Modify();
-
     // A placed instance still holding the old default takes the new one, as the Details panel
     // propagates a class default; a compile that keeps the class layout does not reinstance, so
-    // without this every placed actor kept the old value under a success reply.
+    // without this every placed actor kept the old value under a success reply. They are found before
+    // anything changes: a caller held to paths is refused when one lies outside them.
     void *OldValue = FMemory::Malloc(Property->GetSize(), Property->GetMinAlignment());
     Property->InitializeValue(OldValue);
     Property->CopyCompleteValue(OldValue, Property->ContainerPtrToValuePtr<void>(TargetContainer));
+    TArray<UObject *> Instances, Followers;
+    TArray<void *> FollowerContainers;
+    CDO->GetArchetypeInstances(Instances);
+    for (UObject *Instance : Instances) {
+      void *InstanceContainer = Instance;
+      FString Unused;
+      if (IsValid(Instance) && !Instance->HasAnyFlags(RF_ClassDefaultObject | RF_ArchetypeObject) &&
+          (!PropertyName.Contains(TEXT(".")) ||
+           ResolveNestedPropertyPath(Instance, PropertyName, InstanceContainer, Unused) == Property) &&
+          InstanceContainer && Property->Identical(Property->ContainerPtrToValuePtr<void>(InstanceContainer), OldValue)) {
+        Followers.Emplace(Instance);
+        FollowerContainers.Emplace(InstanceContainer);
+      }
+    }
+    Property->DestroyValue(OldValue);
+    FMemory::Free(OldValue);
+    if (McpPropertyCdoComponents::ReachesOutsideCaller(Followers)) {
+      Bridge.SendAutomationError(RequestingSocket, RequestId, McpPropertyCdoComponents::OutsideCopiesRefusal,
+                                 McpAuthorizationCodes::PathNotPermitted);
+      return true;
+    }
+
+    Blueprint->Modify();
+    CDO->Modify();
     FString ConversionError;
     const bool bApplied = ApplyJsonValueToProperty(TargetContainer, Property, ValueField, ConversionError);
     int32 InstancesUpdated = 0;
-    TArray<UObject *> Instances;
-    CDO->GetArchetypeInstances(Instances);
-    for (UObject *Instance : bApplied ? Instances : TArray<UObject *>()) {
-      void *InstanceContainer = Instance;
-      FString Unused;
-      if (!IsValid(Instance) || Instance->HasAnyFlags(RF_ClassDefaultObject | RF_ArchetypeObject) ||
-          (PropertyName.Contains(TEXT(".")) &&
-           ResolveNestedPropertyPath(Instance, PropertyName, InstanceContainer, Unused) != Property) ||
-          !InstanceContainer ||
-          !Property->Identical(Property->ContainerPtrToValuePtr<void>(InstanceContainer), OldValue)) {
-        continue;
-      }
+    for (int32 Index = 0; bApplied && Index < Followers.Num(); ++Index) {
+      UObject *Instance = Followers[Index];
       Instance->Modify();
-      Property->CopyCompleteValue(Property->ContainerPtrToValuePtr<void>(InstanceContainer),
+      Property->CopyCompleteValue(Property->ContainerPtrToValuePtr<void>(FollowerContainers[Index]),
                                   Property->ContainerPtrToValuePtr<void>(TargetContainer));
       Instance->PostEditChange();
       // Preview copies (the Blueprint editor's viewport, placement checks) take the value too, but only
@@ -139,8 +153,6 @@ bool HandleBlueprintSetDefaultLiteral(const FBlueprintActionContext &Context) {
         ++InstancesUpdated;
       }
     }
-    Property->DestroyValue(OldValue);
-    FMemory::Free(OldValue);
     if (!bApplied) {
       Bridge.SendAutomationError(RequestingSocket, RequestId,
                              ConversionError,

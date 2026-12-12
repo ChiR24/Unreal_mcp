@@ -127,6 +127,15 @@ void FMcpConnectionManager::HandleMessage(
       return;
     }
 
+    // '#' is the server's: it joins a request's id to the ids of the steps it runs for that request (a script's steps, a
+    // batch's items), which are held, undone and answered as that request's. A caller's id with one could pass for a step
+    // of another request, so it is refused before anything is kept for it.
+    if (RequestId.Contains(TEXT("#"))) {
+      SendRefusalKeepingRoute(Socket, RequestId, TEXT("INVALID_REQUEST_ID"),
+                              TEXT("A requestId may not contain '#'; nothing ran. Send the request under an id without it."));
+      return;
+    }
+
     // Log incoming request: action + filtered payload (exclude type/requestId)
     if (!McpIsEngineLoggedAction(Action)) {
       FString PayloadPreview = PreviewJsonFields(Payload, 50, true);

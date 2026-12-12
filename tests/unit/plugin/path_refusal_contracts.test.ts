@@ -158,9 +158,10 @@ describe('a reply keeps a registered content mount readable', () => {
   });
 
   it('asks the engine only where a reply is built, never inline in the log device', () => {
-    // The log device runs on whichever thread logged, which can be the one holding the engine's mount lock.
+    // The log device's game-thread task can run while the game thread waits inside a mount that holds the engine's
+    // mount lock (the device itself no longer sanitizes on the thread that logged).
     expect(code(PRIVATE, 'Domains', 'Log', 'McpLogHandlers.cpp')).toMatch(
-      /SanitizeEngineErrorForResponse\(FString\(V\),\s+false\)\.Left\(2048\)/u,
+      /SanitizeEngineErrorForResponse\(Raw,\s+false\)\.Left\(2048\)/u,
     );
     // Nothing else passes the flag: every other caller sanitizes a finished message, on the thread that answers.
     const flagged = sources

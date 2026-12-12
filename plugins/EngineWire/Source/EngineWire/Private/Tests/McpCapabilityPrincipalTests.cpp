@@ -3,6 +3,8 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "EngineWireSettings.h"
+#include "HAL/PlatformProcess.h"
+#include "HAL/PlatformTime.h"
 #include "McpCapabilityScopes.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
@@ -83,6 +85,59 @@ bool FMcpCapabilityPrincipalResolveTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("no-token loopback is admin"), Principal.IsScopeAuthorized(EMcpCapabilityScope::Admin));
 	}
 
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FMcpCapabilityPrincipalRecentRevisionTest,
+	"EngineWire.Foundation.CapabilityPrincipal.RecentRevision",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// The revision the live log reads once per line. It reads the token again at most once a window, and a token replaced
+// more than a window ago is seen, so a principal resolved under the old one is sent no line from then on; a request's
+// revision sees a change at once. Assigning an explicit CapabilityToken stands in for a replaced token file: it changes
+// the effective token with no edit generation, as the file does, and the real file is neither read nor written.
+bool FMcpCapabilityPrincipalRecentRevisionTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	UEngineWireSettings* Settings = NewObject<UEngineWireSettings>();
+	Settings->ScopedCapabilityTokens.Empty();
+	Settings->CapabilityToken = TEXT("recent-old");
+	FMcpPrincipalResolveRequest Request;
+	Request.PresentedToken = TEXT("recent-old");
+	Request.bRequireToken = true;
+
+	const double Start = FPlatformTime::Seconds();
+	const int32 Generation = UEngineWireSettings::GetEditGeneration();
+	const FMcpCapabilityPrincipal Old = McpCapabilityPrincipal::Resolve(Request, *Settings);
+	TestTrue(TEXT("the principal is resolved under the old token"), Old.bAuthenticated);
+	Settings->CapabilityToken = TEXT("recent-new");
+	const double ChangedAt = FPlatformTime::Seconds();
+	const uint32 Within = McpCapabilityPrincipal::RecentAuthorityRevision(*Settings);
+	// Judged only when all of this fell inside one window and nothing else rebuilt the table meanwhile. A settings edit
+	// shows in the generation. A request on another thread rebuilds the table for the project's own settings and this
+	// call rebuilds it back, a move of two or more. A move of one can then only be this call reading the token again,
+	// as a request's revision would.
+	if (FPlatformTime::Seconds() - Start < McpCapabilityPrincipal::RecentAuthorityWindowSeconds &&
+		Generation == UEngineWireSettings::GetEditGeneration() && Within - Old.AuthorityRevision <= 1u)
+	{
+		TestEqual(TEXT("within the window the token is not read again"), Within, Old.AuthorityRevision);
+	}
+	else
+	{
+		AddInfo(TEXT("Not judged whether the token is read again within the window: the window passed, or the table was rebuilt meanwhile."));
+	}
+
+	FPlatformProcess::ConditionalSleep([ChangedAt]()
+	{
+		return FPlatformTime::Seconds() - ChangedAt > McpCapabilityPrincipal::RecentAuthorityWindowSeconds;
+	}, 0.01f);
+	const uint32 After = McpCapabilityPrincipal::RecentAuthorityRevision(*Settings);
+	TestNotEqual(TEXT("a window after the token changed, a principal resolved under the old one is stale"),
+		After, Old.AuthorityRevision);
+
+	Settings->CapabilityToken = TEXT("recent-newest");
+	TestNotEqual(TEXT("a request's revision sees a change at once"), McpCapabilityPrincipal::AuthorityRevision(*Settings), After);
 	return true;
 }
 #endif

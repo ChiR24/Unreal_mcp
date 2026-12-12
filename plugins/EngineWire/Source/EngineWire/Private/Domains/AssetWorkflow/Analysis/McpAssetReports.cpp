@@ -6,6 +6,7 @@
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonSerializer.h"
@@ -64,8 +65,10 @@ bool UEngineWireSubsystem::HandleGenerateReport(
   // Asset listing uses cached AssetRegistry data exclusively.
   // LIMITATION: Assets not yet indexed by the editor's background scanner
   // will NOT appear. Use Content Browser "Rescan".
+  // Only what the caller may see (with no directory a report reads all of /Game), so the rows, assetCount, scanned and
+  // the report file hold nothing else.
   TArray<FAssetData> AssetList;
-  AssetRegistryModule.Get().GetAssets(Filter, AssetList);
+  McpHandlerUtils::GetHeldAssets(AssetRegistryModule.Get(), Filter, AssetList);
   const int32 Scanned = AssetList.Num();
   const bool bUnreferenced = ReportType.Equals(TEXT("unreferenced"), ESearchCase::IgnoreCase);
   TArray<TSharedPtr<FJsonValue>> ConfigRows;

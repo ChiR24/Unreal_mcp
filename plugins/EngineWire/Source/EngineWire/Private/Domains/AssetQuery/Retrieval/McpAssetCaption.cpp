@@ -6,6 +6,7 @@
 #include "Domains/AssetQuery/McpAssetQueryPrivate.h"
 #include "Domains/AssetQuery/Retrieval/McpAssetIndex.h"
 #include "Foundation/BridgeHelpers/Responses/McpResponses.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpAssetQueryHandlers
@@ -79,15 +80,21 @@ bool HandleCaptionAssets(UEngineWireSubsystem* Bridge, const FString& RequestId,
         return true;
     }
     Index.Captions = MoveTemp(Next);
+    // The file keeps every team's captions: totalCaptions counts those of the assets the caller may see.
+    int32 Held = 0;
+    for (const TPair<FString, McpAssetRetrieval::FCaption>& Each : Index.Captions)
+    {
+        Held += McpHandlerUtils::HeldPackage(Each.Key) ? 1 : 0;
+    }
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetNumberField(TEXT("captioned"), Captioned);
     Result->SetNumberField(TEXT("removed"), Removed);
-    Result->SetNumberField(TEXT("totalCaptions"), Index.Captions.Num());
+    Result->SetNumberField(TEXT("totalCaptions"), Held);
     Result->SetStringField(TEXT("file"), File);
     McpHandlerUtils::MarkNoAssetsChanged(Result);
     Bridge->SendAutomationResponse(Socket, RequestId, true,
         FString::Printf(TEXT("Kept %d caption(s)%s; %d in the project's caption file."), Captioned,
-                        Removed > 0 ? *FString::Printf(TEXT(", removed %d"), Removed) : TEXT(""), Index.Captions.Num()), Result, FString());
+                        Removed > 0 ? *FString::Printf(TEXT(", removed %d"), Removed) : TEXT(""), Held), Result, FString());
     return true;
 }
 } // namespace McpAssetQueryHandlers

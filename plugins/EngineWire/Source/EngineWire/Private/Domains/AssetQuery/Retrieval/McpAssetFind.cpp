@@ -117,9 +117,9 @@ bool HandleFindAssetsLike(UEngineWireSubsystem* Bridge, const FString& RequestId
         return Refuse(TEXT("Name what to look for: query (words), likeAsset (an example asset), colour or sizeCm."), TEXT("INVALID_ARGUMENT"));
     }
     TArray<FString> Paths;
+    // A path-restricted caller reads, ranks and counts as pending only what it may see, whatever folder the search ran
+    // from (/Game when omitted).
     const int32 Pending = McpAssetRetrieval::Refresh(Index, Folder, Class, FPlatformTime::Seconds() + FindRefreshSeconds, Paths);
-    // A path-restricted caller ranks only its own prefixes, whatever folder the search ran from (/Game when omitted).
-    Paths.RemoveAll([](const FString& Path) { return !McpCapabilityPrincipal::ActiveRequestPermitsPath(Path); });
     if (Index.bDirty)
     {
         McpAssetRetrieval::SaveIndex(Index);

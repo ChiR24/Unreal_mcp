@@ -16,6 +16,8 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Foundation/Datalog/McpDatalog.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInterface.h"
 #include "McpAsp.h"
@@ -58,6 +60,12 @@ bool Under(const FString& Package, const FString& Root)
     return Package == Root || Package.StartsWith(Root.EndsWith(TEXT("/")) ? Root : Root + TEXT("/"));
 }
 
+// A package script(T) stands for, never looked up in the registry: native classes, or one that lives only in memory.
+bool Scripted(const FString& Package)
+{
+    return Package.StartsWith(TEXT("/Script/")) || Package.StartsWith(TEXT("/Memory/"));
+}
+
 // The package of an object a level actor uses, when it is content (not native, not transient).
 void Use(TSet<FString>& Uses, const UObject* Object)
 {
@@ -71,6 +79,10 @@ void Use(TSet<FString>& Uses, const UObject* Object)
 
 bool UnderExportedRoots(const FScope& Scope, const FString& Package)
 {
+    if (!McpHandlerUtils::HeldPackage(Package))
+    {
+        return false; // another team's package is never the caller's own, nor a target (PackageFacts counts it present)
+    }
     if (Under(Package, TEXT("/Game")))
     {
         return true;
@@ -85,13 +97,15 @@ bool UnderExportedRoots(const FScope& Scope, const FString& Package)
 TSet<FName> ExportedPackages(IAssetRegistry& Registry, const FScope& Scope)
 {
     // References come from every package of /Game and the roots in scope, so a use from outside the scope still counts;
-    // only the packages in scope are asset(P), the ones the audits report.
+    // only the packages in scope are asset(P), the ones the audits report. A caller held to path prefixes is given the
+    // packages it may see only: its facts, counts and findings say nothing of another team's packages, so its own asset
+    // that only they use reads as unused (anything else would tell it of a referrer outside its paths).
     FARFilter Filter;
     Filter.bRecursivePaths = true;
     Filter.PackagePaths.Add(FName(TEXT("/Game")));
     for (const FString& Path : Scope.Paths) Filter.PackagePaths.AddUnique(FName(*Path));
     TArray<FAssetData> Assets;
-    Registry.GetAssets(Filter, Assets);
+    McpHandlerUtils::GetHeldAssets(Registry, Filter, Assets);
     TSet<FName> Packages;
     for (const FAssetData& Asset : Assets) Packages.Add(Asset.PackageName);
     return Packages;
@@ -127,7 +141,13 @@ void PackageFacts(IAssetRegistry& Registry, FName Package, const FScope& Scope, 
         for (const FName& Each : To)
         {
             if (Each == Package) continue;
-            Add(Out, bHard ? TEXT("dep") : TEXT("soft"), Name, Each.ToString());
+            const FString Target = Each.ToString();
+            // A reference to another team's package is no fact for a caller held to paths, as get_asset_graph counts none:
+            // the registry drops a deleted package's referencers' edges to it, so whether one is listed tells when that
+            // team made or deleted the package, and nothing the caller is told (broken, a count, what came and went, a
+            // forced rebuild) may move with that. A caller held to no paths may be told of every package.
+            if (!Scripted(Target) && !McpHandlerUtils::HeldPackage(Target)) continue;
+            Add(Out, bHard ? TEXT("dep") : TEXT("soft"), Name, Target);
             Targets.AddUnique(Each);
         }
     }
@@ -136,7 +156,7 @@ void PackageFacts(IAssetRegistry& Registry, FName Package, const FScope& Scope, 
 void TargetFacts(IAssetRegistry& Registry, FName Target, TArray<McpDatalog::FAtomText>& Out)
 {
     const FString Text = Target.ToString();
-    if (Text.StartsWith(TEXT("/Script/")) || Text.StartsWith(TEXT("/Memory/")))
+    if (Scripted(Text))
     {
         Add(Out, TEXT("script"), Text);
         return;
@@ -148,7 +168,10 @@ void TargetFacts(IAssetRegistry& Registry, FName Target, TArray<McpDatalog::FAto
 
 void ConfigFacts(TArray<McpDatalog::FAtomText>& Out)
 {
-    for (const TPair<FString, TArray<FString>>& Named : McpConfigNamedPackages()) Add(Out, TEXT("config"), Named.Key);
+    for (const TPair<FString, TArray<FString>>& Named : McpConfigNamedPackages())
+    {
+        if (McpHandlerUtils::HeldPackage(Named.Key)) Add(Out, TEXT("config"), Named.Key);
+    }
 }
 
 void ChangedFacts(const FScope& Scope, TArray<McpDatalog::FAtomText>& Out)
@@ -177,6 +200,8 @@ void LevelFacts(UWorld* World, TArray<McpDatalog::FAtomText>& Out)
 {
     for (TActorIterator<AActor> It(World); It; ++It)
     {
+        // The open world's actors the caller may reach: another team's streamed sublevel or level instance is not its own.
+        if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)) continue;
         const FString Label = It->GetActorLabel();
         Add(Out, TEXT("actor"), Label, It->GetClass()->GetName());
         for (const FName& Tag : It->Tags) Add(Out, TEXT("tag"), Label, Tag.ToString());

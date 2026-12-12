@@ -20,6 +20,7 @@ Vitest tests that read C++/C# **source text** and assert required or forbidden p
 | Fab bridge | `fab_bridge_security_contracts.test.ts` | No arbitrary script reaches the page; credentials never reach a reply or a log |
 | Fab page scripts | `fab_add_script_behaviour.test.ts`, `fab_details_script_behaviour.test.ts`, `fab_search_script_behaviour.test.ts` (with `fab-page-script.ts`) | The page JavaScript is lifted out of the C++ raw literals and run in a `vm` against a scripted `fetch`: format, tier and engine-build selection, reply shape, refusals, and that no token or signed URL is reported |
 | Python diagnostics | `execute_python_diagnostics_contracts.test.ts` | Logs carry `codeSha256`, never the code |
+| Play session gate | `path_gate_play_session_contracts.test.ts` | Both dispatch entries ask `McpPlayGuard` after the resolved paths; every engine call that starts, ends, switches, re-times, redraws or feeds a Play session (or loads a level over it) sits in a file a guarded action reaches, or one with a stated reason; held input stays out of editor windows; latent work keeps the world it was judged in |
 | Behaviour recipe files | `behaviour_recipes.test.ts` | Every `Resources/Recipes/<Domain>/<Name>.json` uses only the fields the plugin accepts, fills every placeholder it declares, calls no Blueprint-dependent function without `memberClass`, and ships (FilterPlugin.ini keeps `/Resources`) |
 
 ## CONVENTIONS

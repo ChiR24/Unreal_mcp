@@ -32,11 +32,6 @@ double FRun::BaselineMs() const
     return Sorted.Num() > 0 ? Sorted[(Sorted.Num() - 1) / 2] : 0.0;
 }
 
-bool ClientAlive(const FRun& Run)
-{
-    return GEditor && GEditor->GetAllViewportClients().Contains(Run.Client);
-}
-
 void RestoreView(FRun& Run)
 {
     for (FKnob& Knob : Run.Knobs)
@@ -46,11 +41,11 @@ void RestoreView(FRun& Run)
             SetKnob(Knob, false);
         }
     }
-    if (ClientAlive(Run))
+    if (Run.View.Open()) // a layout change can close the client while the run measures
     {
-        Run.Client->SetGameView(Run.bWasGameView);
-        Run.Client->RemoveRealtimeOverride(BudgetOverrideText(), false);
-        Run.Client->Invalidate();
+        Run.View.Client->SetGameView(Run.bWasGameView);
+        Run.View.Client->RemoveRealtimeOverride(BudgetOverrideText(), false);
+        Run.View.Client->Invalidate();
     }
     EndEditorRunForMcp(Run.Hold);
 }
@@ -115,7 +110,7 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
     Run->RequestId = RequestId;
     Run->Payload = Payload;
     Run->Socket = Socket;
-    Run->Client = Client;
+    Run->View = FMcpViewPin(Client);
     Run->BudgetMs = Budget;
     Run->BudgetSource = BudgetSource;
     Run->Platform = Budgets.Platform;

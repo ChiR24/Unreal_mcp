@@ -3,6 +3,7 @@
 #include "Domains/SCS/McpSCSHandlers.h"
 #include "Domains/SCS/McpSCSSupport.h"
 #include "Domains/SCS/McpSCSPropagate.h"
+#include "Foundation/McpCapabilityAuthorization.h"
 
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
@@ -73,6 +74,11 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentTransform(
   const FTransform NewTransform(FRotator(Rotation[0], Rotation[1], Rotation[2]),
                                 FVector(Location[0], Location[1], Location[2]),
                                 FVector(Scale[0], Scale[1], Scale[2]));
+  // Only the fields this call changes are written and followed (within the tolerance a component's own setters keep):
+  // a placed copy following an unchanged one takes nothing from the call, so it does not decide whether the call runs.
+  const bool bMoves = !NewTransform.GetLocation().Equals(CurrentLocation, 1.e-4f);
+  const bool bTurns = !FRotator(Rotation[0], Rotation[1], Rotation[2]).Equals(CurrentRotation, 1.e-4f);
+  const bool bScales = NewTransform.GetScale3D() != CurrentScale;
 
   {
     // Placed actors keep their old component values across the recompile unless
@@ -80,11 +86,19 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentTransform(
     // fix to BP_DeployTower reached the template and no tower in any level. An
     // instance someone moved by hand keeps its own value.
     McpScsPropagate::FDefaults Defaults{SceneComp, Blueprint, FName(*ComponentName)};
-    Defaults.Capture(TEXT("RelativeLocation"));
-    Defaults.Capture(TEXT("RelativeRotation"));
-    Defaults.Capture(TEXT("RelativeScale3D"));
+    if (bMoves) { Defaults.Capture(TEXT("RelativeLocation")); }
+    if (bTurns) { Defaults.Capture(TEXT("RelativeRotation")); }
+    if (bScales) { Defaults.Capture(TEXT("RelativeScale3D")); }
+    if (McpPropertyCdoComponents::ReachesOutsideCaller(Defaults.Followers())) {
+      CreatedOverride.Rollback();
+      return McpSCSHandlers::SCSFail(Result, McpPropertyCdoComponents::OutsideCopiesRefusal, McpAuthorizationCodes::PathNotPermitted);
+    }
     SceneComp->Modify();
-    SceneComp->SetRelativeTransform(NewTransform);
+    // Each changed field by its own setter, which leaves the others exactly as they were (a whole transform rebuilt the
+    // rotation from a quaternion, so an unchanged one could come back a hair off and no longer match its copies).
+    if (bMoves) { SceneComp->SetRelativeLocation(NewTransform.GetLocation()); }
+    if (bTurns) { SceneComp->SetRelativeRotation(FRotator(Rotation[0], Rotation[1], Rotation[2])); }
+    if (bScales) { SceneComp->SetRelativeScale3D(NewTransform.GetScale3D()); }
     bool bCompiled = false;
     bool bSaved = false;
     FinalizeTemplateEdit(Blueprint, Defaults, Result, bCompiled, bSaved);
