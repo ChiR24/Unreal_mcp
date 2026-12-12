@@ -5,6 +5,7 @@
 #include "Domains/AssetWorkflow/GraphIr/McpGraphIrMetaSound.h"
 #include "Editor.h"
 #include "Engine/World.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetOutputs.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 #include "Misc/PackageName.h"
@@ -59,6 +60,18 @@ void PutBackAsUndone(UObject& Asset)
     }
 #endif
 }
+// Who made an output another owner holds, for a refusal: its owner when the caller may see where it was made (the map or
+// source after its tag), else only that another compile made it.
+FString MakerText(const FString& Made)
+{
+    FString Tag, Where;
+    if (Made.IsEmpty())
+    {
+        return FString();
+    }
+    const bool bWhere = Made.Split(TEXT("@"), &Tag, &Where);
+    return !bWhere || McpCapabilityPrincipal::ActiveRequestPermitsPath(Where) ? FString::Printf(TEXT(" (%s made it)"), *Made) : FString(TEXT(" (another compile made it)"));
+}
 } // namespace
 
 FString OwnerOf(const FString& Tag, const UWorld& World) { return FString::Printf(TEXT("%s@%s"), *Tag, *World.GetOutermost()->GetName()); }
@@ -96,7 +109,7 @@ bool FOutputs::Check(const FString& Folder, const FString& Name, UClass* Kind, F
     if (Made != Owner)
     {
         OutError = FString::Printf(TEXT("%s is a %s this compile did not make%s; give it another path (prefix, folder or assetPath). Nothing was changed."), *Existing->GetPathName(),
-                                   *Kind->GetName(), Made.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" (%s made it)"), *Made));
+                                   *Kind->GetName(), *MakerText(Made));
         OutCode = TEXT("ASSET_EXISTS");
         return false;
     }

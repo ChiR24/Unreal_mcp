@@ -6,11 +6,13 @@
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
 #include "Domains/Audio/Outputs/McpAudioOutputs.h"
 #include "Dom/JsonObject.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/WorldSettings.h"
 #include "Misc/AutomationTest.h"
 #include "Sound/ReverbEffect.h"
+#include "Tests/PathGate/McpPathGateFixture.h"
 #include "UObject/Package.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -90,6 +92,38 @@ bool FMcpAcousticOutputsTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("a failure after the write puts its value back"), Made->DecayTime, 2.0f);
         TestFalse(TEXT("and leaves it clean"), Made->GetOutermost()->IsDirty());
     }
+    Made->ClearFlags(RF_Public | RF_Standalone);
+    Made->MarkAsGarbage();
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAcousticOutputsMakerTest, "EngineWire.Audio.AcousticOutputs.MakerWithheld", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// An output in a caller's folder that a compile of another team's map made is refused without naming that map; a caller
+// that may see the map is told who made it.
+bool FMcpAcousticOutputsMakerTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    FMcpPathGateFixture Fixture;
+    const FString Folder = Fixture.TeamA / TEXT("Audio"), Name = TEXT("RE_Theirs"), Secret = Fixture.TeamB / TEXT("Maps/Secret");
+    FString Error, Code;
+    McpAudioOutputs::FOutputs Theirs(TEXT("test:a@") + Secret);
+    UReverbEffect* Made = Theirs.Take<UReverbEffect>(Folder, Name, Error, Code);
+    if (!TestNotNull(FString::Printf(TEXT("an output made for a map of team B (%s)"), *Error), Made))
+    {
+        return false;
+    }
+    Theirs.Keep();
+    const McpAudioOutputs::FOutputs Ours(TEXT("test:b@") + Fixture.TeamA / TEXT("Maps/Mine"));
+    {
+        const McpCapabilityPrincipal::FActiveRequestScope Caller(&Fixture.A);
+        TestFalse(TEXT("team A's compile is refused it"), Ours.Check(Folder, Name, UReverbEffect::StaticClass(), Error, Code));
+        TestEqual(TEXT("as ASSET_EXISTS"), Code, FString(TEXT("ASSET_EXISTS")));
+        TestTrue(TEXT("without naming team B's map: ") + Error, !Error.Contains(Fixture.TeamB) && Error.Contains(TEXT("another compile made it")));
+    }
+    TestFalse(TEXT("a caller held to no paths is refused it too"), Ours.Check(Folder, Name, UReverbEffect::StaticClass(), Error, Code));
+    TestTrue(TEXT("and told who made it: ") + Error, Error.Contains(Secret));
+    Made->GetOutermost()->SetDirtyFlag(false);
     Made->ClearFlags(RF_Public | RF_Standalone);
     Made->MarkAsGarbage();
     return true;
