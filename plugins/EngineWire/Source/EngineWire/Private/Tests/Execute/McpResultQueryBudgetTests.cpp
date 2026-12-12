@@ -1,8 +1,8 @@
 // McpResultQueryBudgetTests.cpp — the work one query_result may do on the game thread (McpResultQuery.h MaxSteps,
 // MaxDerived, MaxNewText): a rule that derives without end, a join of every row with every row and a text built ever
 // longer are refused with why (INVALID_QUERY), each in about a second (the query is evaluated once, under its budget,
-// and the budget's steps follow the time), and a matches pattern that makes a backtracking matcher run for ever
-// answers at once.
+// and the budget's steps follow the time: a long expression, a float written as text and a long text copied each round
+// spend what they cost), and a matches pattern that makes a backtracking matcher run for ever answers at once.
 
 #include "MCP/Execute/Results/McpResultQuery.h"
 
@@ -79,11 +79,24 @@ bool FMcpResultQueryBudgetTest::RunTest(const FString& Parameters)
         AddInfo(FString::Printf(TEXT("%s: refused in %.0f ms"), What, Took * 1000.0));
         TestTrue(FString::Printf(TEXT("%s stops in about a second (%.2f s)"), What, Took), Took < 3.0);
     };
-    // One fact a round from the program's own fact, from each row, and many facts a round from a wide table.
+    // One fact a round from the program's own fact, from each row (four facts a round reach the derived facts and the
+    // steps together: either may stop it), and many facts a round from a wide table.
     Stops(TEXT("a rule that counts up without end"),
           BudgetTestRule(TEXT(".decl c(x: number)\nc(0).\nc(x + 1) :- c(x).\npick(r) :- row(r), c(r).")), Small, TEXT("steps"));
     Stops(TEXT("a rule that counts up without end from each row"),
-          BudgetTestRule(TEXT(".decl c(x: number)\nc(r) :- row(r).\nc(x + 1) :- c(x).\npick(r) :- row(r), c(r).")), Small, TEXT("steps"));
+          BudgetTestRule(TEXT(".decl c(x: number)\nc(r) :- row(r).\nc(x + 1) :- c(x).\npick(r) :- row(r), c(r).")), Small, TEXT("budget of"));
+    // A round that evaluates 1000 operators, one that writes a float as text and one that copies a text of 131,072
+    // characters: each round spends what it costs, so each stops as soon (spent as one step an operation, they ran on for
+    // many seconds).
+    FString Sum = TEXT(".decl c(x: number)\nc(0).\nc(x");
+    for (int32 Index = 0; Index < 1000; ++Index) Sum += TEXT(" + 1");
+    Sum += TEXT(") :- c(x).\npick(r) :- row(r), c(r).");
+    Stops(TEXT("a rule that counts up through a sum of 1000"), BudgetTestRule(*Sum), Small, TEXT("steps"));
+    Stops(TEXT("a rule that writes a float as text each round"),
+          BudgetTestRule(TEXT(".decl c(x: float)\nc(0.0).\nc(x + 0.1) :- c(x), to_string(x) != \"\".\npick(r) :- row(r), c(_).")), Small, TEXT("steps"));
+    Stops(TEXT("a rule that copies a long text each round"),
+          BudgetTestRule(TEXT(".decl s(x: symbol)\ns(\"ab\").\ns(cat(x, x)) :- s(x), strlen(x) < 100000.\n.decl c(i: number, y: symbol)\n")
+                         TEXT("c(0, y) :- s(y), strlen(y) >= 100000.\nc(i + 1, cat(y, \"\")) :- c(i, y).\npick(r) :- row(r), c(r, _).")), Small, TEXT("steps"));
     Stops(TEXT("a text doubled each round"),
           BudgetTestRule(TEXT(".decl s(x: symbol)\ns(\"ab\").\ns(cat(x, x)) :- s(x).\npick(r) :- row(r), s(_).")), Small,
           TEXT("characters of new text"));

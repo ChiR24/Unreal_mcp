@@ -35,6 +35,22 @@ FString Derive(FAutomationTestBase& Test, McpDatalog::FEngine& Engine, const TCH
 }
 
 bool Work(FAutomationTestBase& Test);
+bool Weighed(FAutomationTestBase& Test);
+
+// A round that evaluates an expression of 200 operators, one that writes a float as text, and one that copies a text of
+// 32,768 characters: each spends what its round costs (McpDatalogBudget.cpp).
+FString LongSum()
+{
+	FString Program = TEXT(".decl c(x: number)\n.output c\nc(0).\nc(x");
+	for (int32 Index = 0; Index < 200; ++Index)
+	{
+		Program += TEXT(" + 1");
+	}
+	return Program + TEXT(") :- c(x).");
+}
+const TCHAR* const FloatText = TEXT(".decl c(x: float)\n.output c\nc(0.0).\nc(x + 0.1) :- c(x), to_string(x) != \"\".");
+const TCHAR* const LongCopy = TEXT(".decl s(x: symbol)\n.decl c(i: number, y: symbol)\n.output c\ns(\"ab\").\n")
+	TEXT("s(cat(x, x)) :- s(x), strlen(x) < 20000.\nc(0, y) :- s(y), strlen(y) >= 20000.\nc(i + 1, cat(y, \"\")) :- c(i, y).");
 } // namespace McpDatalogBudgetTest
 
 bool FMcpDatalogBudgetTest::RunTest(const FString&)
@@ -166,7 +182,8 @@ bool McpDatalogBudgetTest::Work(FAutomationTestBase& Test)
 	const FString RangeStop = Derive(Test, Ranged, *(Decls + TEXT("hit(x) :- probe(x), big(z, _), z > x + 1000000000.")), Big);
 	Test.TestTrue(FString::Printf(TEXT("a scan whose comparison skips every row spends each row it walks and sorts (%s)"), *RangeStop), RangeStop.Contains(TEXT("steps")));
 
-	// One fact a round and a join of everything under one budget of steps: each stops past it, in about the same time.
+	// One fact a round, a join of everything, a long expression, a float written as text and a long text copied each
+	// round, under one budget of steps: each stops past it, in about the same time.
 	FEngine::FBudget Same;
 	Same.Steps = 4000000;
 	FFactSet Points;
@@ -174,20 +191,58 @@ bool McpDatalogBudgetTest::Work(FAutomationTestBase& Test)
 	{
 		Points.Add(TEXT("p"), {FValue::Number(Index)});
 	}
-	double Took[2] = {};
-	for (int32 Shape = 0; Shape < 2; ++Shape)
+	const FString Shapes[] = {Counting, TEXT(".decl p(x: number)\n.decl pair(a: number, b: number)\npair(a, b) :- p(a), p(b)."), LongSum(), FloatText, LongCopy};
+	const TCHAR* const Names[] = {TEXT("one fact a round"), TEXT("a join of everything"), TEXT("a sum of 200"), TEXT("a float as text"), TEXT("a long text copied")};
+	FString Took;
+	for (int32 Shape = 0; Shape < int32(UE_ARRAY_COUNT(Shapes)); ++Shape)
 	{
 		FEngine Engine;
 		Engine.SetBudget(Same);
 		FString Error;
 		const double Began = FPlatformTime::Seconds();
-		Engine.LoadSouffle(Shape == 0 ? Counting : TEXT(".decl p(x: number)\n.decl pair(a: number, b: number)\npair(a, b) :- p(a), p(b)."), false);
-		Test.TestFalse(TEXT("each shape stops"), Engine.Reset(Shape == 0 ? FFactSet() : Points, Error));
-		Took[Shape] = FPlatformTime::Seconds() - Began;
-		Test.TestTrue(FString::Printf(TEXT("past its steps (%s)"), *Error), Error.Contains(TEXT("budget of 4000000 steps")));
+		Engine.LoadSouffle(Shapes[Shape], false);
+		Test.TestFalse(FString::Printf(TEXT("%s stops"), Names[Shape]), Engine.Reset(Shape == 1 ? Points : FFactSet(), Error));
+		const double Seconds = FPlatformTime::Seconds() - Began;
+		Took += FString::Printf(TEXT(", %s %.0f ms"), Names[Shape], Seconds * 1000.0);
+		Test.TestTrue(FString::Printf(TEXT("%s: past its steps (%s)"), Names[Shape], *Error), Error.Contains(TEXT("budget of 4000000 steps")));
+		Test.TestTrue(FString::Printf(TEXT("%s: within a second (%.2f s)"), Names[Shape], Seconds), Seconds < 1.0);
 	}
-	Test.AddInfo(FString::Printf(TEXT("4,000,000 steps: one fact a round %.0f ms, a join of everything %.0f ms"), Took[0] * 1000.0, Took[1] * 1000.0));
-	Test.TestTrue(TEXT("both within a second"), Took[0] < 1.0 && Took[1] < 1.0);
+	Test.AddInfo(TEXT("4,000,000 steps") + Took);
+	return Weighed(Test);
+}
+
+// Each operator, conversion and pass over a text is spent by its cost, so under one budget a round that evaluates a
+// long expression, writes a float as text or copies a long text reaches that many fewer rounds (spent as one step a
+// call and a step for 64 characters, the sum and the float reached 14,000 rounds and the copy 600); and match keeps its
+// patterns case for case.
+bool McpDatalogBudgetTest::Weighed(FAutomationTestBase& Test)
+{
+	using namespace McpDatalog;
+	struct FShape
+	{
+		FString Program;
+		int32 Most = 0; // the most rounds 1,000,000 steps reach
+	};
+	const FShape Rounds[] = {{LongSum(), 5000}, {FloatText, 3000}, {LongCopy, 200}};
+	for (const FShape& Shape : Rounds)
+	{
+		FEngine Engine;
+		const FString Stop = Derive(Test, Engine, *Shape.Program);
+		const int32 Reached = Engine.Rows(TEXT("c")).Num();
+		Test.TestTrue(FString::Printf(TEXT("each round spends what it costs: under %d rounds (%d, %s)"), Shape.Most, Reached, *Stop),
+			Stop.Contains(TEXT("budget of 1000000 steps")) && Reached > 10 && Reached < Shape.Most);
+	}
+	FEngine Cased;
+	FFactSet Words;
+	Words.Add(TEXT("in"), {FValue::Symbol(TEXT("ABC"))});
+	Words.Add(TEXT("in"), {FValue::Symbol(TEXT("abc"))});
+	Test.TestEqual(TEXT("two patterns that differ only in case both run"), Derive(Test, Cased,
+		TEXT(".decl in(s: symbol)\n.decl up(s: symbol)\n.decl low(s: symbol)\n.output up, low\n")
+		TEXT("up(s) :- in(s), match(\"[A-Z]+\", s).\nlow(s) :- in(s), match(\"[a-z]+\", s)."), Words), FString());
+	const TArray<TArray<FValue>> Up = Cased.Rows(TEXT("up"));
+	const TArray<TArray<FValue>> Low = Cased.Rows(TEXT("low"));
+	Test.TestTrue(TEXT("[A-Z]+ matches only ABC"), Up.Num() == 1 && Up[0][0].Text.Equals(TEXT("ABC"), ESearchCase::CaseSensitive));
+	Test.TestTrue(TEXT("and [a-z]+ only abc, each compiled for itself"), Low.Num() == 1 && Low[0][0].Text.Equals(TEXT("abc"), ESearchCase::CaseSensitive));
 	return true;
 }
 
