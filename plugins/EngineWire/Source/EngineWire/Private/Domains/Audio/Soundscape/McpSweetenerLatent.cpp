@@ -42,6 +42,7 @@ struct FRun
     int32 Emitters = 0;
     TStrongObjectPtr<UMetaSoundSource> Probe; // a compile's: what renders, let go once the renders end
     FPlan Plan;                               // a compile's: what its last step writes and places
+    FString Short;                            // a render that held fewer frames than asked (EndProve)
 };
 
 TSharedRef<FRun> MakeRun(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& Action, McpSweeteners::FSpec&& Spec,
@@ -133,11 +134,16 @@ void Prove(const TSharedRef<FRun>& Run, UMetaSoundSource& Sound, const TArray<in
         Run->Out = Output;
         Async(EAsyncExecution::ThreadPool, [Run]()
         {
-            EndProve(Run->Spec, Run->Written, Run->Hours, Run->Proving, MoveTemp(Run->Out->Rendered));
-            AsyncTask(ENamedThreads::GameThread, [Run]()
+            const bool bHeard = EndProve(Run->Spec, Run->Written, Run->Hours, Run->Proving, MoveTemp(Run->Out->Rendered), Run->Short);
+            AsyncTask(ENamedThreads::GameThread, [Run, bHeard]()
             {
-                McpAudioHandlers::McpAudioLatentReply(Run->Self, Run->RequestId, Run->Action, [Run](UEngineWireSubsystem& Owner)
+                McpAudioHandlers::McpAudioLatentReply(Run->Self, Run->RequestId, Run->Action, [Run, bHeard](UEngineWireSubsystem& Owner)
                 {
+                    if (!bHeard)
+                    {
+                        Fail(Owner, *Run, Run->Short, TEXT("RENDER_FAILED"));
+                        return;
+                    }
                     if (Run->bCompile)
                     {
                         Finish(Owner, *Run);

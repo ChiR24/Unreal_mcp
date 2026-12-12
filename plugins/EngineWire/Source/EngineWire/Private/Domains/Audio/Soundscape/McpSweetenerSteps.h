@@ -70,8 +70,11 @@ bool BeginProve(UMetaSoundSource& Sound, McpSweeteners::FSpec& Spec, const McpSw
                 TArray<McpMetaSoundRender::FJob>& OutJobs, FString& OutError, FString& OutCode);
 
 /** Once the renders are in: the one-shots taken as played, each seed's render against its replay, and the hour-long
- *  replays' statistics. Reads only what it is given (no object, no world), so it runs off the game thread. */
-void EndProve(McpSweeteners::FSpec& Spec, const McpSweeteners::FWritten& Written, double Hours, FProving& Proving, TArray<McpMetaSoundRender::FRendered>&& Rendered);
+ *  replays' statistics. False with OutError, naming the render and the frames it made, when a render holds fewer frames
+ *  than asked (none is padded with silence). Reads only what it is given (no object, no world), so it runs off the game
+ *  thread. */
+bool EndProve(McpSweeteners::FSpec& Spec, const McpSweeteners::FWritten& Written, double Hours, FProving& Proving, TArray<McpMetaSoundRender::FRendered>&& Rendered,
+              FString& OutError);
 
 /** The rules Proof missed, counted into Proof.Failed. */
 void Tally(FProof& Proof);

@@ -216,20 +216,32 @@ bool BeginProve(UMetaSoundSource& Sound, McpSweeteners::FSpec& Spec, const McpSw
     return true;
 }
 
-void EndProve(McpSweeteners::FSpec& Spec, const McpSweeteners::FWritten& Written, double Hours, FProving& Proving, TArray<McpMetaSoundRender::FRendered>&& Rendered)
+bool EndProve(McpSweeteners::FSpec& Spec, const McpSweeteners::FWritten& Written, double Hours, FProving& Proving, TArray<McpMetaSoundRender::FRendered>&& Rendered, FString& OutError)
 {
-    FProof& Out = Proving.Proof;
-    int32 Next = 0;
-    for (const int32 Index : Proving.Probed)
+    // Every render must hold all the frames asked of it: one cut short is not padded with silence and heard as played.
+    const int32 Probes = Proving.Probed.Num();
+    for (int32 I = 0; I < Probes + FMath::Min(Proving.Seeds.Num(), 4); ++I)
     {
-        McpMusicGraph::TakeAsPlayed(Spec.Sounds[Index], MoveTemp(Rendered[Next++]), Spec.Sounds[Index].Frames);
+        const int32 Asked = I < Probes ? Spec.Sounds[Proving.Probed[I]].Frames : Proving.Frames;
+        const int32 Made = Rendered.IsValidIndex(I) ? FMath::Min(Rendered[I].Left.Num(), Rendered[I].Right.Num()) : 0;
+        if (Made < Asked)
+        {
+            OutError = FString::Printf(TEXT("The %s render stopped after %d of the %d frames asked."), I < Probes ? *Spec.Sounds[Proving.Probed[I]].Path : TEXT("graph's"), Made, Asked);
+            return false;
+        }
     }
-    for (int32 I = 0; I < Proving.Seeds.Num() && I < 4 && Rendered.IsValidIndex(Next); ++I, ++Next)
+    FProof& Out = Proving.Proof;
+    for (int32 I = 0; I < Probes; ++I)
     {
-        Out.Heard.Add(McpSweeteners::Hear(Written, Spec, Proving.Seeds[I], Out.Block, Rendered[Next].Left, Rendered[Next].Right));
+        McpMusicGraph::TakeAsPlayed(Spec.Sounds[Proving.Probed[I]], MoveTemp(Rendered[I]), Spec.Sounds[Proving.Probed[I]].Frames);
+    }
+    for (int32 I = 0; I < Proving.Seeds.Num() && I < 4; ++I)
+    {
+        Out.Heard.Add(McpSweeteners::Hear(Written, Spec, Proving.Seeds[I], Out.Block, Rendered[Probes + I].Left, Rendered[Probes + I].Right));
     }
     Out.Statistics = McpSweeteners::Statistics(Written, Spec, Proving.Seeds, Hours);
     Tally(Out);
+    return true;
 }
 
 void Tally(FProof& Proof)
