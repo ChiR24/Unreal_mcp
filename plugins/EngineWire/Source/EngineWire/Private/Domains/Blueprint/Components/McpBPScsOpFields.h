@@ -33,18 +33,17 @@ inline FString ScsOpMaterialPath(const TSharedPtr<FJsonObject> &Op)
 
 /**
  * True when Op carries anything for the modify path to do to a component: a placement, a property
- * bag, a mesh or a material. A JSON null is nothing. An add asks this before it hands the
- * component it made on; it asked only for the first two, so an add given just a mesh answered
- * success with an empty component.
+ * bag that sets something, a mesh or a material. A JSON null is nothing, and so is an empty bag. An
+ * add asks this before it hands the component it made on; it asked only for the first two, so an
+ * add given just a mesh answered success with an empty component.
  */
 inline bool ScsOpHasEdits(const TSharedPtr<FJsonObject> &Op)
 {
-  for (const TCHAR *Key : {TEXT("transform"), TEXT("properties")})
-  {
-    const TSharedPtr<FJsonValue> Value = Op->TryGetField(Key);
-    if (Value.IsValid() && !Value->IsNull())
-      return true;
-  }
-  return !ScsOpMeshPath(Op).IsEmpty() || !ScsOpMaterialPath(Op).IsEmpty();
+  const TSharedPtr<FJsonValue> Transform = Op->TryGetField(TEXT("transform"));
+  const TSharedPtr<FJsonValue> Properties = Op->TryGetField(TEXT("properties"));
+  const bool bProperties = Properties.IsValid() && !Properties->IsNull() &&
+                           !(Properties->Type == EJson::Object && Properties->AsObject()->Values.Num() == 0);
+  return (Transform.IsValid() && !Transform->IsNull()) || bProperties || !ScsOpMeshPath(Op).IsEmpty() ||
+         !ScsOpMaterialPath(Op).IsEmpty();
 }
 }

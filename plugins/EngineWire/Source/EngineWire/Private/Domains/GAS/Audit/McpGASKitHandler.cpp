@@ -9,6 +9,7 @@
 #include "Domains/GAS/Audit/McpGASKitReader.h"
 #include "Engine/Blueprint.h"
 #include "Foundation/Data/McpTableFields.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsResponses.h"
 #include "GameplayEffect.h"
@@ -23,7 +24,7 @@ constexpr int32 MaxBlueprints = 2000;
 
 // The classes of the Blueprints under Root that derive from Base, at most MaxBlueprints of them (bTruncated when more
 // do). Each is matched by its native parent as the registry records it, so only the matching Blueprints are loaded and
-// the cap counts only them.
+// the cap counts only them; a path-restricted caller reads only those it may see (the path is /Game when omitted).
 TArray<UClass*> BlueprintClasses(const FString& Root, const UClass* Base, bool& bTruncated)
 {
     FARFilter Filter;
@@ -31,7 +32,7 @@ TArray<UClass*> BlueprintClasses(const FString& Root, const UClass* Base, bool& 
     Filter.bRecursivePaths = true;
     MCP_AR_FILTER_ADD_CLASS(Filter, UBlueprint::StaticClass());
     TArray<FAssetData> Assets;
-    FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get().GetAssets(Filter, Assets);
+    McpHandlerUtils::GetHeldAssets(FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get(), Filter, Assets);
     TArray<UClass*> Out;
     for (const FAssetData& Asset : Assets)
     {

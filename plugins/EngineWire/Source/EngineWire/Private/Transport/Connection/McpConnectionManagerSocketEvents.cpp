@@ -122,10 +122,6 @@ void FMcpConnectionManager::ForgetSocket(const TSharedPtr<FMcpBridgeWebSocket> &
   }
   ForgetSocketPrincipal(Socket.Get());
   {
-    FScopeLock Lock(&LogSubscribersMutex);
-    LogSubscriberSockets.Remove(Socket.Get());
-  }
-  {
     FScopeLock Lock(&RateLimitMutex);
     SocketRateLimits.Remove(Socket.Get());
   }

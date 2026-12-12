@@ -11,6 +11,7 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpCapabilityAuthorization.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 
 #include "EdGraphSchema_K2.h"
@@ -244,7 +245,8 @@ bool HandleBlueprintAddVariable(const FBlueprintActionContext &Context) {
     const FBPVariableDescription *Compiled = FindAdded();
     const bool bRenamed = !Compiled || Compiled->VarName != NewVar.VarName;
     FString DefaultError;
-    if (bRenamed || (bHasDefault && !McpApplyVariableDefault(Blueprint, NewVar.VarName, DefaultVal, DefaultError))) {
+    const TCHAR *DefaultCode = TEXT("DEFAULT_NOT_APPLIED");
+    if (bRenamed || (bHasDefault && !McpApplyVariableDefault(Blueprint, NewVar.VarName, DefaultVal, DefaultError, &DefaultCode))) {
       if (const FBPVariableDescription *Added = FindAdded()) {
         const FName AddedName = Added->VarName;
         FBlueprintEditorUtils::RemoveMemberVariable(Blueprint, AddedName);
@@ -254,9 +256,10 @@ bool HandleBlueprintAddVariable(const FBlueprintActionContext &Context) {
           RequestingSocket, RequestId,
           bRenamed ? FString::Printf(TEXT("'%s' collides with an existing member (a component, function or event), so "
                                           "it was not added. Pick another variableName."), *VarName)
-                   : FString::Printf(TEXT("Variable '%s' was not added: %s. Give a defaultValue its type accepts, or "
-                                          "omit it."), *VarName, *DefaultError),
-          bRenamed ? TEXT("VARIABLE_NAME_CONFLICT") : TEXT("DEFAULT_NOT_APPLIED"));
+                   : FString::Printf(TEXT("Variable '%s' was not added: %s%s"), *VarName, *DefaultError,
+                                     DefaultCode == McpAuthorizationCodes::PathNotPermitted ? TEXT("")
+                                         : TEXT(". Give a defaultValue its type accepts, or omit it.")),
+          bRenamed ? TEXT("VARIABLE_NAME_CONFLICT") : DefaultCode);
       return true;
     }
     const bool bSaved = SaveLoadedAssetThrottled(Blueprint);

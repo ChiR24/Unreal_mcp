@@ -3,6 +3,7 @@
 
 #include "Containers/Ticker.h"
 #include "Core/Requests/McpUndoLedger.h"
+#include "Core/Security/McpWriteBarrier.h"
 #include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
 #include "Core/Journal/McpValidateDelta.h"
 #include "Dom/JsonValue.h"
@@ -134,6 +135,13 @@ bool ParseWatch(UEngineWireSubsystem& Bridge, const FString& RequestId, const TS
 void SendAfterWatch(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket,
                     const TSharedPtr<FJsonObject>& Result, const FWatch& Watch)
 {
+  // A write that changed content outside its caller's paths answers now, in this bracket, where its reply is the
+  // refusal that undoes it (McpWriteBarrier): nothing is left to watch, and nothing is stacked on it meanwhile.
+  if (McpWriteBarrier::Breached(RequestId))
+  {
+    Bridge.SendAutomationResponse(Socket, RequestId, true, TEXT("Property value updated."), Result);
+    return;
+  }
   TSharedRef<FWatchRun> Run = MakeShared<FWatchRun>();
   Run->Watch = Watch;
   Run->Result = Result;

@@ -63,12 +63,12 @@ bool HandleThumbnailSheet(UEngineWireSubsystem* Bridge, const FString& RequestId
     const int32 Offset = FMath::Max(0, static_cast<int32>(GetJsonNumberField(Payload, TEXT("offset"), 0)));
     const int32 Limit = FMath::Clamp(static_cast<int32>(GetJsonNumberField(Payload, TEXT("limit"), 12)), 1, 16);
     const McpAssetRetrieval::FIndex& Index = McpAssetRetrieval::TheIndex();
+    // Only what a path-restricted caller may see, whatever folder the sheet ran from (/Game when omitted), so the page and
+    // total count nothing else.
     TArray<FAssetData> Assets = McpAssetRetrieval::AssetsUnder(Folder, Class);
-    // A path-restricted caller sees only its own prefixes, whatever folder the sheet ran from (/Game when omitted).
     Assets.RemoveAll([&Index, bUncaptioned](const FAssetData& Data)
     {
-        return (bUncaptioned && Index.Captions.Contains(Data.PackageName.ToString())) ||
-               !McpCapabilityPrincipal::ActiveRequestPermitsPath(Data.PackageName.ToString());
+        return bUncaptioned && Index.Captions.Contains(Data.PackageName.ToString());
     });
     TArray<McpPerception::Sheet::FTile> Tiles;
     TArray<TSharedPtr<FJsonValue>> Rows;

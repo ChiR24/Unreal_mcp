@@ -3,6 +3,7 @@
 #include "EngineWireSubsystem.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 
 #include "Dom/JsonObject.h"
 
@@ -74,6 +75,12 @@ bool UEngineWireSubsystem::HandleListAssets(
       SendAutomationError(Socket, RequestId, TEXT("Cursor embeds an invalid listing path"), TEXT("INVALID_CURSOR"));
       return true;
     }
+    // The gate cannot read the folder a cursor carries: it is held here as a path the caller named.
+    if (!McpHandlerUtils::HeldFolder(NormCursorPath.Path)) {
+      SendAutomationError(Socket, RequestId, TEXT("The pagination cursor continues a listing outside the paths this caller may use."),
+                          TEXT("PATH_NOT_PERMITTED"));
+      return true;
+    }
     // A caller that paginates with only the cursor (no explicit path) keeps the
     // cursor's embedded path so page 2+ stays consistent. A caller that also
     // passes an explicit path must keep it identical to the cursor path.
@@ -107,8 +114,9 @@ bool UEngineWireSubsystem::HandleListAssets(
   // Asset listing uses cached AssetRegistry data exclusively.
   // LIMITATION: Assets not yet indexed by the editor's background scanner
   // will NOT appear. Use Content Browser "Rescan".
+  // Only what the caller may see is listed, so the totals, pages and folder count below count nothing else.
   TArray<FAssetData> AssetList;
-  AssetRegistry.GetAssets(Filter, AssetList);
+  McpHandlerUtils::GetHeldAssets(AssetRegistry, Filter, AssetList);
   if (!NameFilter.IsEmpty()) {
     AssetList.RemoveAll([&](const FAssetData &Asset) {
       return !Asset.AssetName.ToString().Contains(NameFilter, ESearchCase::IgnoreCase);
@@ -152,7 +160,7 @@ bool UEngineWireSubsystem::HandleListAssets(
   const int32 FolderDepth = Depth >= 0 ? Depth : (NameFilter.IsEmpty() ? 0 : MAX_int32);
   TArray<FString> SubPathList;
   if (Offset == 0) {
-    AssetRegistry.GetSubPaths(PathFilter, SubPathList, bRecursive && FolderDepth > 0);
+    McpHandlerUtils::GetHeldSubPaths(AssetRegistry, PathFilter, SubPathList, bRecursive && FolderDepth > 0);
   }
   const int32 BaseSlashes = CountSlashes(PathFilter);
   SubPathList.RemoveAll([&](const FString &Sub) { return CountSlashes(Sub) - BaseSlashes - 1 > FolderDepth; });

@@ -13,6 +13,7 @@
 #include "EdGraph/EdGraphNode.h"
 #include "EdGraph/EdGraphPin.h"
 #include "Engine/Blueprint.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 #include "K2Node_CallFunction.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "NiagaraDataInterface.h"
@@ -142,8 +143,10 @@ void ReadChannels(const TArray<UNiagaraSystem*>& Systems, FRead& Read, TArray<TS
     Filter.PackagePaths.Add(FName(*Read.Root));
     Filter.bRecursivePaths = true;
     MCP_AR_FILTER_ADD_CLASS_PATH(Filter, "/Script/Niagara", "NiagaraDataChannelAsset");
+    // The channels, and the assets that use them, the caller may see (the path is /Game when omitted): readers, writers
+    // and how many were looked at count no other team's.
     TArray<FAssetData> Assets;
-    Registry.GetAssets(Filter, Assets);
+    McpHandlerUtils::GetHeldAssets(Registry, Filter, Assets);
     FChannels Channels;
     TArray<const UObject*> Order;
     for (const FAssetData& Asset : Assets)
@@ -170,7 +173,10 @@ void ReadChannels(const TArray<UNiagaraSystem*>& Systems, FRead& Read, TArray<TS
         for (const FName Package : Referencers)
         {
             TArray<FAssetData> Found;
-            Registry.GetAssetsByPackageName(Package, Found);
+            if (McpHandlerUtils::HeldPackage(Package.ToString()))
+            {
+                Registry.GetAssetsByPackageName(Package, Found);
+            }
             for (const FAssetData& Asset : Found)
             {
                 if (Read.Looked++ < MaxReferencers)

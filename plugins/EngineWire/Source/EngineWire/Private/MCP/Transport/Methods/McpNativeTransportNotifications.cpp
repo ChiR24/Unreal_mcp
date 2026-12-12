@@ -43,6 +43,35 @@ bool FMcpNativeTransport::HasLogEventSubscribers() const
 	return LogEventSubscribedSessions.Num() > 0;
 }
 
+TSet<FString> FMcpNativeTransport::LogEventRecipients(TFunctionRef<bool(const FMcpCapabilityPrincipal&)> MayRead)
+{
+	TSet<FString> SubscribedSessions;
+	{
+		FScopeLock Lock(&LogEventSubscriptionsMutex);
+		SubscribedSessions = LogEventSubscribedSessions;
+	}
+	if (SubscribedSessions.IsEmpty())
+	{
+		return SubscribedSessions;
+	}
+	// Each session is sent only what its own principal may read, and one with none on record nothing (outside the lock:
+	// the principal is looked up under SessionMutex). One whose authority changed since its last request (a narrowed
+	// profile, a replaced token file) is sent nothing until its next request takes that authority as it is now
+	// (VerifySessionPrincipal): it stays subscribed, since no refusal tells it to subscribe again. The recent revision,
+	// which reads no token file per line; a file replaced more than RecentAuthorityWindowSeconds ago is seen.
+	const uint32 Current = McpCapabilityPrincipal::RecentAuthorityRevision(*GetDefault<UEngineWireSettings>());
+	for (auto It = SubscribedSessions.CreateIterator(); It; ++It)
+	{
+		bool bOnRecord = false;
+		const FMcpCapabilityPrincipal Principal = GetSessionPrincipal(*It, &bOnRecord);
+		if (!bOnRecord || Principal.AuthorityRevision != Current || !MayRead(Principal))
+		{
+			It.RemoveCurrent();
+		}
+	}
+	return SubscribedSessions;
+}
+
 int32 FMcpNativeTransport::BroadcastLogEventNotification(
 	const TSharedPtr<FJsonObject>& Params, TFunctionRef<bool(const FMcpCapabilityPrincipal&)> MayRead)
 {
@@ -50,20 +79,7 @@ int32 FMcpNativeTransport::BroadcastLogEventNotification(
 	{
 		return 0;
 	}
-
-	TSet<FString> SubscribedSessions;
-	{
-		FScopeLock Lock(&LogEventSubscriptionsMutex);
-		SubscribedSessions = LogEventSubscribedSessions;
-	}
-	// Each session is sent only what its own principal may read (outside the lock: the principal is looked up).
-	for (auto It = SubscribedSessions.CreateIterator(); It; ++It)
-	{
-		if (!MayRead(GetSessionPrincipal(*It)))
-		{
-			It.RemoveCurrent();
-		}
-	}
+	const TSet<FString> SubscribedSessions = LogEventRecipients(MayRead);
 	if (SubscribedSessions.IsEmpty())
 	{
 		return 0;

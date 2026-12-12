@@ -1,5 +1,6 @@
 #include "Domains/Inspect/McpInspectShared.h"
 #include "Foundation/Diagnostics/McpWorldTickTimer.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 #include "Animation/SkeletalMeshActor.h"
 #include "Camera/CameraActor.h"
@@ -13,6 +14,13 @@
 namespace McpInspectHandlers {
 
 namespace {
+// Whether a count takes Actor: every count covers only actors the caller may see, each judged by its own level (another
+// team's sublevel in the caller's level is not counted).
+bool McpCounted(const AActor *Actor)
+{
+    return Actor && McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor);
+}
+
 // Exclusive class buckets over every AActor in the world plus the component
 // total. blueprintActors is counted independently: a Blueprint-generated
 // StaticMeshActor lands in staticMeshActors AND blueprintActors.
@@ -25,7 +33,7 @@ void McpAppendSceneStatCategories(UWorld *World, TSharedPtr<FJsonObject> Resp)
         for (TActorIterator<AActor> It(World); It; ++It)
         {
             AActor *Actor = *It;
-            if (!Actor)
+            if (!McpCounted(Actor))
             {
                 continue;
             }
@@ -106,9 +114,9 @@ bool HandleInspectStatsAction(
                     // PIE: the level-actor set IS the PIE world's actors.
                     for (TActorIterator<AActor> It(World); It; ++It)
                     {
-                        ++ActorCount;
-                        ++TotalWorldActors;
+                        ActorCount += McpCounted(*It) ? 1 : 0;
                     }
+                    TotalWorldActors = ActorCount;
                 }
                 else
                 {
@@ -122,7 +130,7 @@ bool HandleInspectStatsAction(
                     }
                     for (TActorIterator<AActor> It(World); It; ++It)
                     {
-                        ++TotalWorldActors;
+                        TotalWorldActors += McpCounted(*It) ? 1 : 0;
                     }
                 }
             }
@@ -172,7 +180,7 @@ bool HandleInspectStatsAction(
             {
                 for (TActorIterator<AActor> It(StatWorld); It; ++It)
                 {
-                    ActorCount++;
+                    ActorCount += McpCounted(*It) ? 1 : 0;
                 }
             }
 

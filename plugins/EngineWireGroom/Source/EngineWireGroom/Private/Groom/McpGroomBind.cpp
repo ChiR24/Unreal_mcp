@@ -33,12 +33,13 @@ namespace McpGroom
 {
 bool HandleBindGroom(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-	UWorld* World = McpHandlerUtils::GetEditorWorld();
-	if (!World || McpHandlerUtils::IsPlaySessionRunning())
+	const McpHandlerUtils::FEditorEdit Edit = McpHandlerUtils::EditorEdit(true, TEXT("A groom is put on a character in the editor, not during Play: stop Play first."));
+	if (Edit.Code)
 	{
-		Bridge.SendAutomationError(Socket, RequestId, TEXT("A groom is put on a character in the editor, not during Play: stop Play first."), TEXT("PIE_ACTIVE"));
+		Bridge.SendAutomationError(Socket, RequestId, Edit.Message, Edit.Code);
 		return true;
 	}
+	UWorld* World = Edit.World;
 	const FString GroomPath = GetJsonStringField(Payload, TEXT("groomPath"));
 	UGroomAsset* Groom = Cast<UGroomAsset>(UEditorAssetLibrary::LoadAsset(GroomPath));
 	if (!Groom)

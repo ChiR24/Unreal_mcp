@@ -73,14 +73,23 @@ bool HandleEnumSplit(
         NewNames.Emplace(*NewEnum->GenerateFullEnumName(*Enum->GetNameStringByIndex(Picked[i])), static_cast<int64>(i));
     }
     MCP_SET_ENUMS(NewEnum, NewNames, NewEnum->GetCppForm());
-    for (int32 i = 0; i < Picked.Num(); ++i)
+    TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     {
-        FEnumEditorUtils::SetEnumeratorDisplayName(NewEnum, i, Enum->GetDisplayNameTextByIndex(Picked[i]));
+        // The display names as the enum editor sets them, in one step that records them as a change undo can apply:
+        // each engine call alone leaves a step holding the enum's saved state, and applying that crashes UE 5.7 and later.
+        const FMcpEnumEdit Edit(TEXT("Split Enum"), NewEnum, Result);
+        for (int32 i = 0; i < Picked.Num(); ++i)
+        {
+            FEnumEditorUtils::SetEnumeratorDisplayName(NewEnum, i, Enum->GetDisplayNameTextByIndex(Picked[i]));
+        }
+        CommitEnum(NewEnum);
     }
-    FinalizeEnum(NewEnum, EnumSaveRequested(Params));
+    if (EnumSaveRequested(Params))
+    {
+        McpSafeOperations::McpSafeAssetSave(NewEnum);
+    }
     FAssetRegistryModule::AssetCreated(NewEnum);
 
-    TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetStringField(TEXT("enumPath"), McpToObjectPath(PackageName));
     Result->SetStringField(TEXT("enumName"), SanitizedName);
     Result->SetNumberField(TEXT("valueCount"), Picked.Num());

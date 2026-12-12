@@ -52,6 +52,17 @@ describe('queued requests are answered, never run, while a dialog is up', () => 
     expect(refusal).toContain('Result, TEXT("EDITOR_MODAL_ACTIVE"), Origin);');
   });
 
+  it('tells a caller held to some paths only that a dialog is up, before any of it is read', () => {
+    const refusal = sliceBetween(source, 'void UEngineWireSubsystem::SendModalRefusal(', 'int32 UEngineWireSubsystem::AnswerQueuedRequestsDuringModal(');
+    const held = refusal.indexOf('if (McpReplyScope::HeldCaller(RequestId))');
+    expect(held).toBeGreaterThan(-1);
+    expect(held).toBeLessThan(refusal.indexOf('modalWindowTitle'));
+    expect(held).toBeLessThan(refusal.indexOf('McpModalDialog::Describe('));
+    const answer = refusal.slice(held, refusal.indexOf('modalWindowTitle'));
+    expect(answer).toMatch(/TEXT\("EDITOR_MODAL_ACTIVE"\), Origin\);\s*return;/u);
+    expect(answer).not.toContain('DialogTitle');
+  });
+
   it('acts only while a modal window is up and keeps the native heartbeat current', () => {
     const tick = sliceBetween(source, 'void UEngineWireSubsystem::OnModalLoopTick(', '\n}\n');
     expect(tick).toMatch(/GetActiveModalWindow\(\);\s*if \(!Modal\.IsValid\(\)\)\s*\{\s*return;/u);

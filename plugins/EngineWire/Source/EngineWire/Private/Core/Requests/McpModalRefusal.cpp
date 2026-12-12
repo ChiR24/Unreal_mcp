@@ -2,10 +2,12 @@
 // timeout on the native door: Slate's modal loop runs ModalLoopTickEvent, the platform and the widgets, but never
 // FTSTicker::GetCoreTicker(), which drives the queue drain and the native heartbeat. The WebSocket door was answered
 // at once only because its frames reach the game thread as tasks, which the modal loop's render sync does run.
-// The modal tick now answers every queued request EDITOR_MODAL_ACTIVE, naming the dialog, without running it.
+// The modal tick now answers every queued request EDITOR_MODAL_ACTIVE, naming the dialog (to a caller held to some
+// paths, only that one is up), without running it.
 #include "EngineWireSubsystem.h"
 
 #include "Core/Requests/McpModalDialog.h"
+#include "Core/Security/McpReplyScope.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Framework/Application/SlateApplication.h"
 #include "MCP/Transport/McpNativeTransport.h"
@@ -17,6 +19,15 @@ void UEngineWireSubsystem::SendModalRefusal(TSharedPtr<FMcpBridgeWebSocket> Sock
     // The failure path hands back a consumed consent grant and never records an idempotency key, so the same call
     // succeeds unchanged once the dialog is closed.
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
+    // A caller held to some paths is not shown the editor's windows (McpHandlerUtils::EditorWindowsWithheld): a dialog's
+    // title, words and buttons can name another team's level or assets, so it hears only that one holds the editor.
+    if (McpReplyScope::HeldCaller(RequestId))
+    {
+        SendAutomationResponse(Socket, RequestId, false,
+            TEXT("The editor is waiting on a dialog; nothing ran. Send the same call again once it is closed."),
+            Result, TEXT("EDITOR_MODAL_ACTIVE"), Origin);
+        return;
+    }
     Result->SetStringField(TEXT("modalWindowTitle"), DialogTitle);
     // What the dialog asks and which buttons it offers, so the caller can tell the user what to answer.
     if (FSlateApplication::IsInitialized())
