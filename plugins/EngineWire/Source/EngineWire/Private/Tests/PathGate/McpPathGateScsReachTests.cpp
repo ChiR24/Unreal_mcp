@@ -167,7 +167,9 @@ TSharedPtr<FJsonObject> Fields(const TCHAR* First, double FirstValue, const TCHA
 // add_scs_component alike) goes on the template before the compile, so another team's copy takes it as its class is
 // rebuilt and the call goes through; a placement on a new component is refused on the batch route as on add_scs_component
 // (FollowedDefaults). An edit of a part another team's copy no longer follows (moved by hand) goes through and leaves that
-// copy where it is; one it follows is refused before anything changes.
+// copy where it is; one it follows is refused before anything changes. Attaching, reparenting and removing change only
+// the class, with nothing written to another team's copy outside the compile, and so does the overlap setting each of
+// them gives the caller's own copies of a Blueprint that floats.
 bool FMcpPathGateScsReachTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -260,6 +262,38 @@ bool FMcpPathGateScsReachTest::RunTest(const FString& Parameters)
 	TheirPart = PartOf<USceneComponent>(CopyIn(Theirs, Class), TEXT("Part"));
 	TestTrue(TEXT("and Team B's copy its own"), TheirPart && TheirPart->GetRelativeRotation().IsZero());
 
+	// Attaching, reparenting and removing a component change the class alone.
+	const TSharedPtr<FJsonObject> Attach = Op(TEXT("attach_component"), TEXT("Spare"));
+	Attach->SetStringField(TEXT("parentComponent"), TEXT("Part"));
+	WentThrough(TEXT("modify_scs attaching a component"), RunWatched(*Bridge, Fixture.A, Batch(Path, Attach)));
+	const TSharedPtr<FJsonObject> Reparent = Call(TEXT("reparent_scs_component"), Path, TEXT("Spare"));
+	Reparent->SetStringField(TEXT("newParent"), TEXT("Mount"));
+	WentThrough(TEXT("reparent_scs_component"), RunWatched(*Bridge, Fixture.A, Reparent));
+	WentThrough(TEXT("remove_scs_component"), RunWatched(*Bridge, Fixture.A, Call(TEXT("remove_scs_component"), Path, TEXT("Spare"))));
+	TestNull(TEXT("Team B's copy loses the removed component as its class is rebuilt"), PartOf<USceneComponent>(CopyIn(Theirs, Class), TEXT("Spare")));
+
+	// Every component edit of a Blueprint that floats asks its copies for overlaps at level load: Team A's own copy is
+	// set, Team B's keeps its own, and so does the class default while Team B's copy follows it.
+	UClass* Buoyancy = Cast<UClass>(StaticFindObject(UClass::StaticClass(), nullptr, TEXT("/Script/Water.BuoyancyComponent")));
+	UBlueprint* Floater = Buoyancy ? MakeBlueprint(Fixture, TEXT("BP_ScsReachFloat") + Fixture.Root.Right(8), {TEXT("Hull"), TEXT("Spare")}, Buoyancy) : nullptr;
+	if (!Floater)
+	{
+		AddInfo(TEXT("The Water plugin's buoyancy component is not loaded here: a Blueprint that floats is not tried."));
+	}
+	else
+	{
+		UClass* const Floats = Floater->GeneratedClass;
+		Place(*Ours, Floats, TEXT("ScsReachOwnFloat"));
+		Place(*Theirs, Floats, TEXT("ScsReachOtherFloat"));
+		WentThrough(TEXT("remove_scs_component on a Blueprint that floats"),
+			RunWatched(*Bridge, Fixture.A, Call(TEXT("remove_scs_component"), FMcpPathGateFixture::PathOf(Floater), TEXT("Spare"))));
+		const AActor* TheirFloat = CopyIn(Theirs, Floats);
+		const AActor* OurFloat = CopyIn(Ours, Floats);
+		TestTrue(TEXT("Team B's floating copy keeps its own overlap setting"), TheirFloat && !TheirFloat->bGenerateOverlapEventsDuringLevelStreaming);
+		TestTrue(TEXT("Team A's is set"), OurFloat && OurFloat->bGenerateOverlapEventsDuringLevelStreaming);
+		TestTrue(TEXT("and the class default Team B's copy follows keeps its own"),
+			CastChecked<AActor>(Floats->GetDefaultObject())->bGenerateOverlapEventsDuringLevelStreaming == 0);
+	}
 	Done();
 	return true;
 }

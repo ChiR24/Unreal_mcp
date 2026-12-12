@@ -239,8 +239,12 @@ fields they change; a placement or a non-empty `properties` object on a componen
 that `modify_scs` or `add_scs_component` adds, while any copy is placed in a
 level outside them, since every copy has the new component by the time those are
 written; a mesh or material given as a component is added goes on its template
-before the compile, on both routes, so it is no such write), and `save_all`
-leaves another prefix's dirty packages unsaved, counted but not named.
+before the compile, on both routes, so it is no such write). Adding, attaching,
+reparenting and removing a component change only the class, which each copy
+takes as it is rebuilt, and the overlap setting such an edit gives the copies of
+a Blueprint that floats is left as it is on a copy outside the prefixes (and on
+the class default while such a copy follows it). `save_all` leaves another
+prefix's dirty packages unsaved, counted but not named.
 
 What a path-restricted caller is told is held to its prefixes as well, on both
 routes (`McpReplyScope`, in the one funnel every reply leaves through, after the

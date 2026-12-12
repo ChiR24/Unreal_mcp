@@ -219,4 +219,12 @@ describe('a write to a default its copies follow is refused before anything chan
     expect(members).toMatch(/McpApplyVariableDefault\(Blueprint, Name, Default, OutError, &\w+\)/u);
     expect(members).toMatch(/OutCode = \w+ \? \w+ : TEXT\("DEFAULT_NOT_APPLIED"\);/u);
   });
+
+  it('the overlap setting a component edit gives a floating Blueprint\'s copies is never written to one outside', () => {
+    const buoyancy = sliceBetween(code('Domains/SCS/McpSCSHandlers.cpp'), 'void EnableLoadOverlapsForBuoyancy(', '\n}\n');
+    expect(buoyancy.match(/McpEnableWaterOverlaps\(Actor\)/gu)).toHaveLength(1);
+    expect(buoyancy).toMatch(/if \(!McpPropertyCdoComponents::ReachesOutsideCaller\(\{Actor\}\)\) \{\s*McpEnableWaterOverlaps\(Actor\);/u);
+    // The class default is left while a copy outside still follows it.
+    expect(buoyancy).toMatch(/if \(!\w+\) \{\s*McpEnableWaterOverlaps\(CDO\);\s*\}/u);
+  });
 });
