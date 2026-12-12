@@ -57,6 +57,8 @@ const testCases = [
   { scenario: 'ERROR: a scale with no volume', toolName: 'manage_audio', arguments: { action: 'compile_impact_sound', meshPath: '/Engine/BasicShapes/Cube', material: 'steel', scale: { x: 1, y: 0, z: 1 } }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: nothing to strike', toolName: 'manage_audio', arguments: { action: 'compile_impact_sound', material: 'steel' }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: no such material', toolName: 'manage_audio', arguments: { action: 'compile_impact_sound', actorName: PLANK, material: 'unobtainium' }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'Setup: a MetaSound made by hand', toolName: 'manage_audio', arguments: { action: 'create_metasound', assetPath: `${FOLDER}/MS_Hand`, save: true }, expected: 'success' },
+  { scenario: 'ERROR: a compile refuses a MetaSound it did not make', toolName: 'manage_audio', arguments: { action: 'compile_impact_sound', ...STRUCK, assetPath: `${FOLDER}/MS_Hand` }, expected: 'error|ASSET_EXISTS' },
   { scenario: 'ERROR: no such MetaSound to audit', toolName: 'manage_audio', arguments: { action: 'audit_impact_sound', ...STRUCK, assetPath: `${FOLDER}/MS_Missing` }, expected: 'error|ASSET_NOT_FOUND' },
   { scenario: 'Cleanup: the MetaSounds', toolName: 'manage_asset', arguments: { action: 'delete', path: FOLDER, force: true }, expected: 'success|not found' },
   { scenario: 'DELETE: the plank by its tag', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: TAG }, expected: 'success' },

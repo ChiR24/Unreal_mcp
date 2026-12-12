@@ -12,7 +12,7 @@
 #include "Core/Compatibility/McpCompiledFeatures.h"
 #include "Domains/Audio/McpAudioPrivate.h"
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
-#include "Domains/Audio/Modal/McpAudioGuards.h"
+#include "Domains/Audio/Outputs/McpAudioOutputs.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 
 // compile_impact_sound and audit_impact_sound write and play the bank with the MetaSound document builder: a build
@@ -23,6 +23,10 @@ namespace McpModalSteps
 {
 namespace
 {
+// The owner a compile writes into its MetaSound (McpAudioOutputs): a recompile rewrites an asset only this compiler
+// made, and one made by hand or by another compiler at assetPath is refused (ASSET_EXISTS).
+const TCHAR* const Owner = TEXT("compile_impact_sound");
+
 struct FRun
 {
     TWeakObjectPtr<UEngineWireSubsystem> Self;
@@ -74,23 +78,24 @@ void Refuse(const TSharedRef<FRun>& Run, const FString& Error, const FString& Co
 // The last step, in the request's brackets: the bank that played written into the asset, saved, and judged.
 void Write(UEngineWireSubsystem& Self, FRun& Run)
 {
-    const FString Name = FPackageName::GetShortName(Run.In.AssetPath);
+    const FString Folder = FPackageName::GetLongPackagePath(Run.In.AssetPath), Name = FPackageName::GetShortName(Run.In.AssetPath);
     FString Error, Code;
-    // Edits made to the asset while the bank played would be saved with the write (or lost if it is taken back).
-    if (!McpAudioGuards::OutputIsSaved(Run.In.AssetPath, Error))
+    // Checked again: edits made to the asset while the bank played would be saved with the write (or lost if it is put
+    // back), and an asset made there meanwhile is not this compile's.
+    McpAudioOutputs::FOutputs Outputs(Owner);
+    if (!Outputs.Check(Folder, Name, UMetaSoundSource::StaticClass(), Error, Code))
     {
-        Self.SendAutomationError(Run.Socket, Run.RequestId, Error, TEXT("UNSAVED_CHANGES"));
+        Self.SendAutomationError(Run.Socket, Run.RequestId, Error, Code.IsEmpty() ? FString(TEXT("CREATE_FAILED")) : Code);
         return;
     }
     FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Impact Sound")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
-    const bool bExisted = LoadObject<UMetaSoundSource>(nullptr, *(Run.In.AssetPath + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet) != nullptr;
-    UMetaSoundSource* Sound = McpAcousticPlace::FindOrCreate<UMetaSoundSource>(FPackageName::GetLongPackagePath(Run.In.AssetPath), Name, Error, Code);
+    UMetaSoundSource* Sound = Outputs.Take<UMetaSoundSource>(Folder, Name, Error, Code);
     if (!Sound)
     {
         Self.SendAutomationError(Run.Socket, Run.RequestId, Error, Code.IsEmpty() ? FString(TEXT("CREATE_FAILED")) : Code);
         return;
     }
-    if (!bExisted)
+    if (Outputs.Created(*Sound))
     {
         TScriptInterface<IMetaSoundDocumentInterface> Document(Sound);
         FMetaSoundFrontendDocumentBuilder Builder(Document);
@@ -105,19 +110,21 @@ void Write(UEngineWireSubsystem& Self, FRun& Run)
         Error = FString::Printf(TEXT("%s now renders at %d Hz in %d-frame blocks, not at the %d Hz in %d-frame blocks the bank was played and judged at: its settings changed while it played. Compile it again."),
                                 *Sound->GetPathName(), Now.SampleRate, Now.BlockFrames, Run.Rates.SampleRate, Run.Rates.BlockFrames);
     }
+    // A write that stops part way puts the asset back as it was before the call (one it made is deleted), whatever undo holds.
     if (!bSameRates || !McpModalGraph::Write(*Sound, Run.Derived.Bank, Error))
     {
-        const FString Undone = McpAcousticPlace::TakeBack(Transaction, *Sound, !bExisted);
+        const FString Undone = McpAcousticPlace::TakeBack(Transaction, Outputs);
         Self.SendAutomationError(Run.Socket, Run.RequestId, Error + Undone, bSameRates ? TEXT("WRITE_FAILED") : TEXT("RENDER_FAILED"));
         return;
     }
-    if (!McpAcousticPlace::SaveAll({Sound}, Error))
+    if (!Outputs.Save(Error))
     {
-        // An unsaved write is not left behind: taken back as a failed write is (one this call made deleted).
-        const FString Undone = McpAcousticPlace::TakeBack(Transaction, *Sound, !bExisted);
-        Self.SendAutomationError(Run.Socket, Run.RequestId, FString::Printf(TEXT("%s could not be saved to disk."), *Run.In.AssetPath) + Undone, TEXT("SAVE_FAILED"));
+        // An unsaved write is not left behind: put back as a failed write is.
+        const FString Undone = McpAcousticPlace::TakeBack(Transaction, Outputs);
+        Self.SendAutomationError(Run.Socket, Run.RequestId, Error + Undone, TEXT("SAVE_FAILED"));
         return;
     }
+    Outputs.Keep();
     const FJudged Judged = Judge(Run.Derived, Run.Heard->Rendered[0].Left);
     TSharedPtr<FJsonObject> Resp = Report(Run.In, Run.Derived, &Judged);
     Transaction.DescribeInto(Resp);
@@ -202,15 +209,11 @@ void Compile(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FM
 {
     const FString Name = FPackageName::GetShortName(In.AssetPath);
     FString Error, Code;
-    // Refused before anything plays: engine content, the caller's paths, another kind of asset there.
-    if (!McpAcousticPlace::CheckOutput<UMetaSoundSource>(FPackageName::GetLongPackagePath(In.AssetPath), Name, Error, Code))
+    // Refused before anything plays: engine content, the caller's paths, another kind of asset there, a MetaSound this
+    // compiler did not make (ASSET_EXISTS), unsaved changes (UNSAVED_CHANGES).
+    if (!McpAudioOutputs::FOutputs(Owner).Check(FPackageName::GetLongPackagePath(In.AssetPath), Name, UMetaSoundSource::StaticClass(), Error, Code))
     {
         Self->SendAutomationError(Socket, RequestId, Error, Code.IsEmpty() ? FString(TEXT("CREATE_FAILED")) : Code);
-        return;
-    }
-    if (!McpAudioGuards::OutputIsSaved(In.AssetPath, Error))
-    {
-        Self->SendAutomationError(Socket, RequestId, Error, TEXT("UNSAVED_CHANGES"));
         return;
     }
     const UMetaSoundSource* Existing = LoadObject<UMetaSoundSource>(nullptr, *(In.AssetPath + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet);

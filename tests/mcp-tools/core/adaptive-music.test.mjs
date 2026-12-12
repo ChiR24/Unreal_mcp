@@ -139,6 +139,8 @@ const testCases = [
   { scenario: 'ERROR: a state with too few gains', toolName: 'manage_audio', arguments: { action: 'compile_adaptive_music', stems: STEMS, states: [{ name: 'Short', gains: [1, 1] }] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: one stem named twice', toolName: 'manage_audio', arguments: { action: 'compile_adaptive_music', stems: [STEMS[0], STEMS[0]], states: [{ name: 'Both', gains: [1, 1] }], assetPath: `${FOLDER}/MS_Twice` }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a crossfade as long as the quantum', toolName: 'manage_audio', arguments: { action: 'compile_adaptive_music', ...SCORE, crossfadeBeats: 4 }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'Setup: a MetaSound made by hand', toolName: 'manage_audio', arguments: { action: 'create_metasound', assetPath: `${FOLDER}/MS_Hand`, oneShot: false, save: true }, expected: 'success' },
+  { scenario: 'ERROR: a compile refuses a MetaSound it did not make', toolName: 'manage_audio', arguments: { action: 'compile_adaptive_music', ...SCORE, assetPath: `${FOLDER}/MS_Hand` }, expected: 'error|ASSET_EXISTS' },
   { scenario: 'ERROR: a phrase of two and a half bars', toolName: 'manage_audio', arguments: { action: 'analyze_music', stems: STEMS, quantum: 'phrase', phraseBars: 2.5 }, expected: 'error|INVALID_PARAMETER_TYPE' },
   { scenario: 'ERROR: no such MetaSound to audit', toolName: 'manage_audio', arguments: { action: 'audit_adaptive_music', ...SCORE, assetPath: `${FOLDER}/MS_Missing` }, expected: 'error|ASSET_NOT_FOUND' },
   { scenario: 'ERROR: no music actor to change', toolName: 'manage_audio', arguments: { action: 'set_music_state', state: 1, actorName: `${ACTOR}_None` }, expected: 'error|ACTOR_NOT_FOUND' },

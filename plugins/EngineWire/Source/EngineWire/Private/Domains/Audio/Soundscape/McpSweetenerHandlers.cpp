@@ -8,6 +8,7 @@
 
 #include "Domains/Audio/McpAudioPrivate.h"
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
+#include "Domains/Audio/Modal/McpAudioGuards.h"
 #include "Domains/Audio/Music/McpMusicGraph.h"
 #include "Domains/Audio/Music/McpMusicSteps.h"
 #include "Domains/Audio/Soundscape/McpSoundscape.h"
@@ -132,14 +133,15 @@ bool HandleSweetenerActions(UEngineWireSubsystem* Self, const FString& RequestId
             return true;
         }
         // Refused before anything renders: the emitters a rerun replaces must be the caller's to remove, and the asset
-        // the caller's to write (engine content, the caller's paths, another kind of asset there).
+        // the caller's to write (engine content, the caller's paths, another kind of asset there, one this prefix's
+        // compile in this map did not make or with unsaved changes: McpSweetenerSteps::Outputs).
         TArray<AActor*> Old;
         if (!McpAcousticPlace::OwnTagged(World, AAmbientSound::StaticClass(), McpSweetenerSteps::SceneTag(Prefix), Old, Error))
         {
             Self->SendAutomationError(Socket, RequestId, Error, TEXT("PATH_NOT_PERMITTED"));
             return true;
         }
-        if (!McpAcousticPlace::CheckOutput<UMetaSoundSource>(FPackageName::GetLongPackagePath(AssetPath), Name, Error, Code) ||
+        if (!McpAudioOutputs::FOutputs(McpSweetenerSteps::Owner(*World, Prefix)).Check(FPackageName::GetLongPackagePath(AssetPath), Name, UMetaSoundSource::StaticClass(), Error, Code) ||
             (Sound && !McpSweetenerSteps::CheckExisting(*World, *Sound, Prefix, Error, Code)))
         {
             Self->SendAutomationError(Socket, RequestId, Error, Code.IsEmpty() ? FString(TEXT("CREATE_FAILED")) : Code);
@@ -164,6 +166,18 @@ bool HandleSweetenerActions(UEngineWireSubsystem* Self, const FString& RequestId
             return true;
         }
         McpSweetenerSteps::CompileLater(Self, RequestId, Socket, TEXT("manage_audio ") + Lower, *Probe, MoveTemp(Spec), Written, MoveTemp(Plan), Seconds, Hours, Resp);
+        return true;
+    }
+    // What an audit plays and a play starts must be the caller's to read: the source a redirector at assetPath leads to,
+    // and everything its graph reaches (McpAudioGuards::PermitsPlaying).
+    if (Sound && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Sound))
+    {
+        Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The MetaSound at %s is outside this caller's paths. Nothing was played."), *AssetPath), TEXT("PATH_NOT_PERMITTED"));
+        return true;
+    }
+    if (Sound && !McpAudioGuards::PermitsPlaying(McpMusicGraph::Job(*Sound, 48000.0, 1, TArray<McpMusicCheck::FRequest>()), Error))
+    {
+        Self->SendAutomationError(Socket, RequestId, Error, TEXT("PATH_NOT_PERMITTED"));
         return true;
     }
     McpSweeteners::FWritten Written;

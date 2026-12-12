@@ -18,6 +18,10 @@ namespace McpSweetenerSteps
 {
 FName SceneTag(const FString& Prefix);
 
+/** The owner a compile of Prefix in World writes into its MetaSound (McpAudioOutputs): a rerun of that prefix in that
+ *  map rewrites it, and an asset at assetPath made by hand or by another owner is refused (ASSET_EXISTS). */
+FString Owner(const UWorld& World, const FString& Prefix);
+
 /** sounds (Sound Wave paths), weights, noRepeats, ratePerMinute, and the tick: tickSeconds, or bpm and subdivision
  *  (the beat's subdivision, so events land on the music's grid). Without sounds (an audit), Spec keeps none. */
 bool ReadSpec(const TSharedPtr<FJsonObject>& Payload, bool bSounds, McpSweeteners::FSpec& Spec, FString& OutError, FString& OutCode);
@@ -88,18 +92,18 @@ struct FPlan
     FString Untouched;                // what a refusal before the write says of the asset and the level
 };
 
-/** Whether a compile may rewrite Existing, the MetaSound at its assetPath, for the emitters of Prefix: refused with
- *  UNSAVED_CHANGES when it has unsaved changes, ASSET_EXISTS when it is not a sweetener graph (or holds a Seed input of
- *  another type) or anything but those emitters uses it (naming the users). Asked when the call comes and again before
- *  the write. */
+/** Whether a compile may rewrite Existing, the MetaSound at its assetPath, for the emitters of Prefix, once its owner
+ *  is checked (Owner): refused with ASSET_EXISTS when it is not a sweetener graph (or holds a Seed input of another type)
+ *  or anything but those emitters uses it (naming the users). Asked when the call comes and again before the write. */
 bool CheckExisting(UWorld& World, UMetaSoundSource& Existing, const FString& Prefix, FString& OutError, FString& OutCode);
 
 /** The compile's last step, in its request's brackets once the proof is in: the spec's graph written into the asset
  *  (refused when the asset no longer renders at the probe's rates), read back and checked into Proof.Graph; the new
  *  emitters placed, the asset saved, and only then the emitters an earlier compile placed removed; the emitters checked
- *  into Proof.Emitters. Resp gets emitters, removed and the step's undo. Null with OutError and OutCode when it stops:
- *  the new emitters are destroyed and the write taken back first (a created asset deleted), and OutError says what that
- *  left, so a refused compile leaves the asset, its file and the level's emitters as they were. */
+ *  into Proof.Emitters. Resp gets emitters, removed, notRemoved and the step's undo. Null with OutError and OutCode when
+ *  it stops: the new emitters are destroyed and the asset put back from its state before the write, whatever undo holds
+ *  (a created asset deleted), and OutError says what that left, so a refused compile leaves the asset, its file and the
+ *  level's emitters as they were. */
 UMetaSoundSource* WriteAndPlace(UWorld& World, const FPlan& Plan, const McpSweeteners::FSpec& Spec, FProof& Proof, const TSharedPtr<FJsonObject>& Resp, FString& OutError,
                                 FString& OutCode);
 

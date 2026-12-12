@@ -2,19 +2,17 @@
 
 // compile_sweeteners' last step, once its proof has rendered on a probe (McpSweetenerLatent.cpp): the graph written
 // into the asset, the new emitters placed, the asset saved, and only then the emitters an earlier compile placed
-// removed, all in one undo step. A step that stops part way destroys what it placed and takes its write back, so a
-// refused compile leaves the asset, its file and the level's emitters as they were. What was placed is then checked as
-// an audit checks it.
+// removed, all in one undo step. A step that stops part way destroys what it placed and puts the asset back from its
+// state before the write (McpAudioOutputs, whatever undo holds), so a refused compile leaves the asset, its file and the
+// level's emitters as they were. What was placed is then checked as an audit checks it.
 
 #include "Domains/Audio/Soundscape/McpSweetenerSteps.h"
 
 #if MCP_HAS_SWEETENERS
 #include "Domains/Audio/McpAudioPrivate.h"
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
+#include "Domains/Audio/Outputs/McpAudioOutputs.h"
 #include "Domains/Audio/Soundscape/McpSoundscape.h"
-#include "Editor.h"
-#include "Editor/TransBuffer.h"
-#include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 
 namespace McpSweetenerSteps
@@ -62,15 +60,11 @@ bool Place(UWorld& World, UMetaSoundSource& Sound, const FPlan& Plan, McpAcousti
 }
 } // namespace
 
+FString Owner(const UWorld& World, const FString& Prefix) { return McpAudioOutputs::OwnerOf(SceneTag(Prefix).ToString(), World); }
+
 bool CheckExisting(UWorld& World, UMetaSoundSource& Existing, const FString& Prefix, FString& OutError, FString& OutCode)
 {
     const FString Path = Existing.GetOutermost()->GetName();
-    if (Existing.GetOutermost()->IsDirty())
-    {
-        OutError = FString::Printf(TEXT("%s has unsaved changes: save or revert it first (a refused compile could not give them back)."), *Path);
-        OutCode = TEXT("UNSAVED_CHANGES");
-        return false;
-    }
     McpSweeteners::FWritten Read;
     FString Why;
     if (!McpSweeteners::ReadBack(Existing, Read, Why) || !McpSweeteners::CanWrite(Existing, Why))
@@ -129,35 +123,26 @@ UMetaSoundSource* WriteAndPlace(UWorld& World, const FPlan& Plan, const McpSweet
         OutCode = TEXT("PATH_NOT_PERMITTED");
         return nullptr;
     }
-    const FString Name = FPackageName::GetShortName(Plan.AssetPath);
+    const FString Folder = FPackageName::GetLongPackagePath(Plan.AssetPath), Name = FPackageName::GetShortName(Plan.AssetPath);
     // The asset as it is now (it may have changed while the proof rendered), held to what the call was checked against.
+    McpAudioOutputs::FOutputs Outputs(Owner(World, Plan.Prefix));
     UMetaSoundSource* Existing = LoadObject<UMetaSoundSource>(nullptr, *(Plan.AssetPath + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
-    if (Existing && !CheckExisting(World, *Existing, Plan.Prefix, OutError, OutCode))
+    if (!Outputs.Check(Folder, Name, UMetaSoundSource::StaticClass(), OutError, OutCode) || (Existing && !CheckExisting(World, *Existing, Plan.Prefix, OutError, OutCode)))
     {
         OutError += TEXT(" Nothing was written, and the level's emitters were not changed.");
         return nullptr;
     }
-    // A write into an asset that was there is taken back by undoing this call's own step: inside a caller's open
-    // transaction, or with no undo, it could not be, so the write is refused before it begins.
-    const bool bOwnStep = GEditor && GEditor->Trans && !GEditor->IsTransactionActive();
+    // A write that stops part way is put back from the asset's state before it (FOutputs), inside a caller's open
+    // transaction or with undo off as well.
     FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Sweeteners")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
-    if (Existing && (!bOwnStep || !Transaction.IsRecordingUndo()))
-    {
-        Transaction.Cancel();
-        OutError = FString::Printf(TEXT("%s is not rewritten while an editor transaction is open or undo is off: a write refused part way could not be taken back. Compile again once it closes. Nothing was written, and the level's emitters were not changed."),
-                                   *Plan.AssetPath);
-        OutCode = TEXT("WRITE_FAILED");
-        return nullptr;
-    }
-    const bool bExisted = Existing != nullptr;
-    UMetaSoundSource* Sound = McpAcousticPlace::FindOrCreate<UMetaSoundSource>(FPackageName::GetLongPackagePath(Plan.AssetPath), Name, OutError, OutCode);
+    UMetaSoundSource* Sound = Outputs.Take<UMetaSoundSource>(Folder, Name, OutError, OutCode);
     if (!Sound)
     {
         OutCode = OutCode.IsEmpty() ? FString(TEXT("CREATE_FAILED")) : OutCode;
         OutError += TEXT(" The level's emitters were not changed.");
         return nullptr;
     }
-    if (!bExisted)
+    if (Outputs.Created(*Sound))
     {
         TScriptInterface<IMetaSoundDocumentInterface> Document(Sound);
         FMetaSoundFrontendDocumentBuilder Builder(Document);
@@ -189,9 +174,8 @@ UMetaSoundSource* WriteAndPlace(UWorld& World, const FPlan& Plan, const McpSweet
         {
             OutCode = TEXT("SPAWN_FAILED");
         }
-        else if (!SaveLoadedAssetThrottled(Sound, true))
+        else if (!Outputs.Save(OutError))
         {
-            OutError = FString::Printf(TEXT("%s could not be saved to disk."), *Sound->GetPathName());
             OutCode = TEXT("SAVE_FAILED");
         }
         else
@@ -204,9 +188,10 @@ UMetaSoundSource* WriteAndPlace(UWorld& World, const FPlan& Plan, const McpSweet
     }
     if (!bDone)
     {
-        OutError += McpAcousticPlace::TakeBack(Transaction, *Sound, !bExisted) + Level;
+        OutError += McpAcousticPlace::TakeBack(Transaction, Outputs) + Level;
         return nullptr;
     }
+    Outputs.Keep();
     Transaction.DescribeInto(Resp);
     // The proof describes what was saved and placed: the graph read back from the asset, the emitters as they stand.
     Proof.Graph = McpMusicCheck::FChecked();

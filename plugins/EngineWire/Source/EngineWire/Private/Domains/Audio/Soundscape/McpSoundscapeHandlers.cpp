@@ -78,7 +78,7 @@ bool HandleSoundscapeActions(UEngineWireSubsystem* Self, const FString& RequestI
             Self->SendAutomationError(Socket, RequestId, Error, TEXT("PATH_NOT_PERMITTED"));
             return true;
         }
-        McpSoundscape::FLayerAssets Layers;
+        McpSoundscape::FLayerAssets Layers(McpAudioOutputs::OwnerOf(McpSoundscape::SceneTag(Options.Prefix).ToString(), *World));
         TArray<TSharedPtr<FJsonValue>> Assets, Placed;
         if (!Layers.Write(*World, Options, Folder, Assets, Error, Code))
         {
@@ -93,6 +93,7 @@ bool HandleSoundscapeActions(UEngineWireSubsystem* Self, const FString& RequestI
             bPlaced = McpSoundscape::Emit(World, Options, Placement, Layers.Attenuations, Layers.Classes, Replacement, Placed, Error);
             if (bPlaced)
             {
+                Layers.Keep();
                 Replacement.Commit(Resp);
                 McpAcousticPlace::DescribeUndo(Transaction, Layers.Saved(), Resp); // the step holds the emitters; the layers saved before it stay
             }

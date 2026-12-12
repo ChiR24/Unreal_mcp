@@ -3,6 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "Domains/Audio/Acoustics/McpAcousticAnalysis.h"
+#include "Domains/Audio/Outputs/McpAudioOutputs.h"
 #include "Sound/SoundAttenuation.h"
 
 class AActor;
@@ -174,35 +175,33 @@ FName SceneTag(const FString& Prefix);
 TArray<FVoice> ReadVoices(UWorld* World, const FOptions& Options, TArray<FString>& OutNotes);
 
 /** Each layer's attenuation under Folder, and its sound class where the sound's own disagrees with whether the Audio
- *  Volumes apply. A recompile writes into the assets an earlier one left, which that compile's emitters play through
- *  until the new ones stand, so what each held is kept until the call ends. */
+ *  Volumes apply, owned by Owner (McpAudioOutputs: this prefix's soundscape in this map). A recompile writes into the
+ *  assets an earlier one left, which that compile's emitters play through until the new ones stand, so the whole state
+ *  of each is kept until the call ends (Keep), and put back otherwise. */
 class FLayerAssets
 {
 public:
-    /** Every output checked (one with unsaved changes is UNSAVED_CHANGES, one that anything but this soundscape's emitters
-     *  uses is ASSET_EXISTS, naming the users), then written and saved; false with OutError and OutCode (SAVE_FAILED when one
+    explicit FLayerAssets(const FString& Owner) : Outputs(Owner) {}
+
+    /** Every output checked (McpAudioOutputs::FOutputs::Check: another owner's or a hand-made asset there is
+     *  ASSET_EXISTS, unsaved changes are UNSAVED_CHANGES; and one that anything but this soundscape's emitters uses is
+     *  ASSET_EXISTS, naming the users), then written and saved; false with OutError and OutCode (SAVE_FAILED when one
      *  could not be saved), everything put back (PutBack), before the level is touched. */
     bool Write(UWorld& World, const FOptions& Options, const FString& Folder, TArray<TSharedPtr<FJsonValue>>& OutAssets, FString& OutError, FString& OutCode);
     /** After a refusal part way: each asset an earlier compile left holds what it held again (saved again where this
      *  call saved it), and each this call made is deleted. What the reply says of it. */
     FString PutBack();
+    /** The emitters stand: the assets keep what Write wrote. */
+    void Keep() { Outputs.Keep(); }
     /** The assets Write wrote and saved, in the order it wrote them. */
-    TArray<UObject*> Saved() const;
+    TArray<UObject*> Saved() const { return Outputs.Assets(); }
 
     TArray<USoundAttenuation*> Attenuations; // per layer
     TArray<USoundClass*> Classes;            // per layer; null where the sound's own class decides
 
 private:
-    struct FKept
-    {
-        UObject* Asset = nullptr;
-        bool bExisted = false, bSaved = false;
-        FSoundAttenuationSettings Attenuation;
-        bool bAmbientVolumes = false;
-        USoundClass* Parent = nullptr;
-    };
-    bool Check(UWorld& World, const FName& Tag, UClass* Kind, const FString& Path, FString& OutError, FString& OutCode);
-    TArray<FKept> Kept; // in the order the outputs are written: each layer's attenuation, then its class
+    bool Check(UWorld& World, const FName& Tag, UClass* Kind, const FString& Folder, const FString& Name, FString& OutError, FString& OutCode) const;
+    McpAudioOutputs::FOutputs Outputs; // in the order the outputs are written: each layer's attenuation, then its class
 };
 
 /** The placement's voices as Ambient Sounds tagged with the prefix and their layer, each added to Replacement as it is

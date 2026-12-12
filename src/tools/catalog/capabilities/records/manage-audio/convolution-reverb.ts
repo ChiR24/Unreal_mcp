@@ -38,7 +38,7 @@ export const CONVOLUTION_REVERB_RECORDS: readonly CapabilityRecordSource[] = [
       'Baking convolution reverbs for a building, cave or hall from its level geometry.',
     ],
     whenNotToUse: ['The lighter plate reverb is enough: use compile_acoustics.', 'Checking what is placed: use audit_impulse_response.'],
-    inputProps: { ...REGION_INPUTS, prefix: { type: 'string', description: 'Names the volumes, impulse responses, presets and submixes this bake owns (default Convolution; letters, digits and underscores); a rerun with the same prefix replaces them.' }, folder: { type: 'string', description: 'Where the impulse responses, presets and submixes go (default /Game/Audio/Acoustics/<the map\'s name>). An asset already at an output\'s path that this bake did not make in this map is refused.' } },
+    inputProps: { ...REGION_INPUTS, prefix: { type: 'string', description: 'Names the volumes, impulse responses, presets and submixes this bake owns (default Convolution; letters, digits and underscores); a rerun with the same prefix replaces them.' }, folder: { type: 'string', description: 'Where the impulse responses, presets and submixes go (default /Game/Audio/Acoustics/<the map\'s name>). An asset already at an output\'s path that this bake did not make in this map is refused, and one of its own with unsaved changes too (UNSAVED_CHANGES).' } },
     required: ['center', 'size'],
     effect: 'write',
     costLatency: 'interactive',

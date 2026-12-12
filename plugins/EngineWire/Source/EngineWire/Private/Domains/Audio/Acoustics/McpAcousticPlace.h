@@ -3,7 +3,6 @@
 
 #include "CoreMinimal.h"
 #include "Domains/Audio/Acoustics/McpAcousticAnalysis.h"
-#include "Foundation/BridgeHelpers/Assets/McpAssetOutputs.h"
 
 class AActor;
 class AAudioVolume;
@@ -11,49 +10,20 @@ class FJsonObject;
 class FMcpScopedEditorTransaction;
 class UWorld;
 
-// Placing what a room compiles to: an asset a prefix owns (kept and refilled on a rerun) and an Audio Volume over one
-// of the room's boxes, its interior settings from the room's walls and openings, tagged so a rerun replaces it.
+namespace McpAudioOutputs
+{
+class FOutputs;
+}
+
+// Placing what a room compiles to: an Audio Volume over one of the room's boxes, its interior settings from the room's
+// walls and openings, tagged so a rerun replaces it; and, for every audio compiler, a write's outputs taken back.
 namespace McpAcousticPlace
 {
-/** Whether a compile may write the asset Folder/Name of class T: McpCheckOwnOutputPath (engine content, the caller's
- *  paths, a name the engine stops on, another kind of asset there), asked of every output before anything changes. */
-template <typename T>
-bool CheckOutput(const FString& Folder, const FString& Name, FString& OutError, FString& OutCode)
-{
-    UObject* Existing = nullptr;
-    return McpCheckOwnOutputPath(Folder / Name, T::StaticClass(), nullptr, Existing, OutError, OutCode);
-}
-
-/** The asset Folder/Name of class T once CheckOutput allows it: the one an earlier compile left there (made
- *  transactional, as the transaction gate makes an asset it records, and Modify'd, so an open step records it before its
- *  values are replaced) or a new one; null with OutError and OutCode when it may not be written. */
-template <typename T>
-T* FindOrCreate(const FString& Folder, const FString& Name, FString& OutError, FString& OutCode)
-{
-    const FString PackagePath = Folder / Name;
-    UObject* Existing = nullptr;
-    if (!McpCheckOwnOutputPath(PackagePath, T::StaticClass(), nullptr, Existing, OutError, OutCode))
-    {
-        return nullptr;
-    }
-    if (T* Own = Cast<T>(Existing))
-    {
-        Own->SetFlags(RF_Transactional);
-        Own->Modify();
-        return Own;
-    }
-    UPackage* Package = McpCreatePackageForNewAsset(PackagePath, OutError, OutCode);
-    return Package ? NewObject<T>(Package, FName(*Name), RF_Public | RF_Standalone | RF_Transactional) : nullptr;
-}
-
-/** Each of Assets saved in turn (SaveLoadedAssetThrottled, forced); false at the first that could not be written, with
- *  OutError naming it and those saved before it (it and the rest stay changed in this editor session, unsaved). */
-bool SaveAll(const TArray<UObject*>& Assets, FString& OutError);
-
-/** After a write into Asset stopped part way: the step is taken back (FMcpScopedEditorTransaction::TakeBack), and one the
- *  call created (bCreated) is deleted. What the reply says of it: an asset that was there is said to be as it was only
- *  when the step recorded it and was undone; otherwise it may keep part of the write in this editor session, unsaved. */
-FString TakeBack(FMcpScopedEditorTransaction& Transaction, UObject& Asset, bool bCreated);
+/** After a write into the outputs stopped part way: the step is taken back (FMcpScopedEditorTransaction::TakeBack, an undo
+ *  of the call's own step), then every output put back from the state kept when it was taken (FOutputs::Restore), which
+ *  does not depend on undo: inside a caller's open transaction, or with undo off, each is as it was all the same. What
+ *  the reply says of them. */
+FString TakeBack(FMcpScopedEditorTransaction& Transaction, McpAudioOutputs::FOutputs& Outputs);
 
 /** The undo block of a compile that saved Saved before its step opened: the step's own (DescribeInto) and, while it
  *  records undo, the saved assets it leaves out (assetsKept, with a note): no undo reverts a save. */

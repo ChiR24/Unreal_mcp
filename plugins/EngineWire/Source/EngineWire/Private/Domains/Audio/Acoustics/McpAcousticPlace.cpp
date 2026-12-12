@@ -2,59 +2,25 @@
 
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
 
+#include "Domains/Audio/Outputs/McpAudioOutputs.h"
 #include "Domains/Volume/McpVolumeGeometry.h"
-#include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpScopedEditorTransaction.h"
-#include "Safety/McpSafeOperations.h"
-#include "CoreGlobals.h"
 #include "Dom/JsonObject.h"
 #include "Editor.h"
-#include "Editor/Transactor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
-#include "Misc/ITransaction.h"
 #include "Sound/AudioVolume.h"
 
 #include <cmath>
 
 namespace McpAcousticPlace
 {
-bool SaveAll(const TArray<UObject*>& Assets, FString& OutError)
+FString TakeBack(FMcpScopedEditorTransaction& Transaction, McpAudioOutputs::FOutputs& Outputs)
 {
-    TArray<FString> Saved;
-    for (int32 I = 0; I < Assets.Num(); ++I)
-    {
-        if (!SaveLoadedAssetThrottled(Assets[I], true))
-        {
-            OutError = FString::Printf(TEXT("%s could not be saved to disk: it%s stays changed in this editor session, unsaved%s."), *Assets[I]->GetPathName(),
-                                       I + 1 < Assets.Num() ? TEXT(", and every output after it,") : TEXT(""),
-                                       Saved.Num() ? *FString::Printf(TEXT(" (saved before it: %s)"), *FString::Join(Saved, TEXT(", "))) : TEXT(""));
-            return false;
-        }
-        Saved.Add(Assets[I]->GetPathName());
-    }
-    return true;
-}
-
-FString TakeBack(FMcpScopedEditorTransaction& Transaction, UObject& Asset, bool bCreated)
-{
-    const FString Path = Asset.GetPathName();
-    // Undoing the step puts the asset back only when the step holds its state from before the write (FindOrCreate's
-    // Modify reached it) and the step is in fact undone (not when it only closes inside a caller's open one).
-    const bool bRecorded = Transaction.IsRecordingUndo() && GUndo && GUndo->ContainsObject(&Asset);
-    UTransactor* Trans = GEditor ? GEditor->Trans.Get() : nullptr;
-    const int32 UndoneBefore = Trans ? Trans->GetUndoCount() : 0;
     Transaction.TakeBack();
-    if (!bCreated)
-    {
-        const bool bBack = bRecorded && Trans && Trans->GetUndoCount() > UndoneBefore;
-        return bBack ? FString::Printf(TEXT(" %s was left as it was."), *Path)
-                     : FString::Printf(TEXT(" %s may keep part of this write in this editor session, unsaved; its file on disk is unchanged."), *Path);
-    }
-    return McpSafeOperations::McpDeleteAssetAndFile(Path) ? FString(TEXT(" Nothing was created."))
-                                                          : FString::Printf(TEXT(" %s, created by this call, stays in this editor session, unsaved."), *Path);
+    return Outputs.Restore();
 }
 
 void DescribeUndo(const FMcpScopedEditorTransaction& Transaction, const TArray<UObject*>& Saved, const TSharedPtr<FJsonObject>& Response)

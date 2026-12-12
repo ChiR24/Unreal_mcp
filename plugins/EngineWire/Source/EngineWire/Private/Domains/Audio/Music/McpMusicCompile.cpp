@@ -13,6 +13,7 @@
 #include "Domains/Audio/McpAudioPrivate.h"
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
 #include "Domains/Audio/Modal/McpAudioGuards.h"
+#include "Domains/Audio/Outputs/McpAudioOutputs.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 
 // compile, audit and play_adaptive_music and set_music_state write, read and play the score with the MetaSound
@@ -23,6 +24,10 @@ namespace McpMusicSteps
 {
 namespace
 {
+// The owner a compile writes into its MetaSound (McpAudioOutputs): a recompile rewrites an asset only this compiler
+// made, and one made by hand or by another compiler at assetPath is refused (ASSET_EXISTS).
+const TCHAR* const Owner = TEXT("compile_adaptive_music");
+
 struct FRun
 {
     TWeakObjectPtr<UEngineWireSubsystem> Self;
@@ -51,27 +56,28 @@ void Reply(UEngineWireSubsystem& Self, FRun& Run, const UMetaSoundSource& Sound,
 }
 
 // The compile's last step: the score written into the asset, the model checked on the asset read back, its timing kept,
-// and saved. A write, a proof or a save that fails here takes the step back: a score whose proof fails is not kept
-// (PROOF_FAILED, the proof in the reply).
+// and saved. A write, a proof or a save that fails here puts the asset back as it was before the call (one it made is
+// deleted), whatever undo holds: a score whose proof fails is not kept (PROOF_FAILED, the proof in the reply).
 void Write(UEngineWireSubsystem& Self, FRun& Run)
 {
-    const FString Name = FPackageName::GetShortName(Run.AssetPath);
+    const FString Folder = FPackageName::GetLongPackagePath(Run.AssetPath), Name = FPackageName::GetShortName(Run.AssetPath);
     FString Error, Code;
-    // Edits made to the asset while the proof played would be saved with the write (or lost if it is taken back).
-    if (!McpAudioGuards::OutputIsSaved(Run.AssetPath, Error))
+    // Checked again: edits made to the asset while the proof played would be saved with the write (or lost if it is put
+    // back), and an asset made there meanwhile is not this compile's.
+    McpAudioOutputs::FOutputs Outputs(Owner);
+    if (!Outputs.Check(Folder, Name, UMetaSoundSource::StaticClass(), Error, Code))
     {
-        Self.SendAutomationError(Run.Socket, Run.RequestId, Error, TEXT("UNSAVED_CHANGES"));
+        Self.SendAutomationError(Run.Socket, Run.RequestId, Error, Code.IsEmpty() ? FString(TEXT("CREATE_FAILED")) : Code);
         return;
     }
     FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Adaptive Music")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
-    const bool bExisted = LoadObject<UMetaSoundSource>(nullptr, *(Run.AssetPath + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet) != nullptr;
-    UMetaSoundSource* Sound = McpAcousticPlace::FindOrCreate<UMetaSoundSource>(FPackageName::GetLongPackagePath(Run.AssetPath), Name, Error, Code);
+    UMetaSoundSource* Sound = Outputs.Take<UMetaSoundSource>(Folder, Name, Error, Code);
     if (!Sound)
     {
         Self.SendAutomationError(Run.Socket, Run.RequestId, Error, Code.IsEmpty() ? FString(TEXT("CREATE_FAILED")) : Code);
         return;
     }
-    if (!bExisted)
+    if (Outputs.Created(*Sound))
     {
         TScriptInterface<IMetaSoundDocumentInterface> Document(Sound);
         FMetaSoundFrontendDocumentBuilder Builder(Document);
@@ -82,14 +88,14 @@ void Write(UEngineWireSubsystem& Self, FRun& Run)
     const bool bWritten = McpMusicGraph::Write(*Sound, Run.Proving.Score, Error);
     if (!bWritten || !EndProve(*Sound, Run.Proving, MoveTemp(Run.Out->Rendered), Played, Error))
     {
-        const FString Undone = McpAcousticPlace::TakeBack(Transaction, *Sound, !bExisted);
+        const FString Undone = McpAcousticPlace::TakeBack(Transaction, Outputs);
         Self.SendAutomationError(Run.Socket, Run.RequestId, Error + Undone, bWritten ? TEXT("RENDER_FAILED") : TEXT("WRITE_FAILED"));
         return;
     }
     const int32 Failed = Played.Model.Failed + Played.Audit.Checked.Failed;
     if (Failed > 0)
     {
-        const FString Undone = McpAcousticPlace::TakeBack(Transaction, *Sound, !bExisted);
+        const FString Undone = McpAcousticPlace::TakeBack(Transaction, Outputs);
         Run.Resp->SetObjectField(TEXT("proof"), ProofJson(Played));
         const FString Message = FString::Printf(TEXT("The score's proof fails (%d rules missed), so it was not kept.%s"), Failed, *Undone);
         Run.Resp->SetStringField(TEXT("message"), Message);
@@ -97,12 +103,13 @@ void Write(UEngineWireSubsystem& Self, FRun& Run)
         return;
     }
     KeepTiming(*Sound, Run.Payload, Run.Proving.Score);
-    if (!McpAcousticPlace::SaveAll({Sound}, Error))
+    if (!Outputs.Save(Error))
     {
-        const FString Undone = McpAcousticPlace::TakeBack(Transaction, *Sound, !bExisted);
-        Self.SendAutomationError(Run.Socket, Run.RequestId, FString::Printf(TEXT("%s could not be saved to disk."), *Run.AssetPath) + Undone, TEXT("SAVE_FAILED"));
+        const FString Undone = McpAcousticPlace::TakeBack(Transaction, Outputs);
+        Self.SendAutomationError(Run.Socket, Run.RequestId, Error + Undone, TEXT("SAVE_FAILED"));
         return;
     }
+    Outputs.Keep();
     Transaction.DescribeInto(Run.Resp);
     Reply(Self, Run, *Sound, Played);
 }
@@ -152,8 +159,9 @@ void ProveLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr
     const FString Name = FPackageName::GetShortName(AssetPath);
     FString Error, Code;
     UMetaSoundSource* Existing = LoadObject<UMetaSoundSource>(nullptr, *(AssetPath + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
-    // Refused before anything plays: engine content, the caller's paths, another kind of asset there.
-    if (bCompile && !McpAcousticPlace::CheckOutput<UMetaSoundSource>(FPackageName::GetLongPackagePath(AssetPath), Name, Error, Code))
+    // Refused before anything plays: engine content, the caller's paths, another kind of asset there, a MetaSound this
+    // compiler did not make (ASSET_EXISTS), unsaved changes (UNSAVED_CHANGES).
+    if (bCompile && !McpAudioOutputs::FOutputs(Owner).Check(FPackageName::GetLongPackagePath(AssetPath), Name, UMetaSoundSource::StaticClass(), Error, Code))
     {
         Self->SendAutomationError(Socket, RequestId, Error, Code.IsEmpty() ? FString(TEXT("CREATE_FAILED")) : Code);
         return;
@@ -161,11 +169,6 @@ void ProveLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr
     if (!bCompile && !Existing)
     {
         Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("No MetaSound source at %s."), *AssetPath), TEXT("ASSET_NOT_FOUND"));
-        return;
-    }
-    if (bCompile && !McpAudioGuards::OutputIsSaved(AssetPath, Error))
-    {
-        Self->SendAutomationError(Socket, RequestId, Error, TEXT("UNSAVED_CHANGES"));
         return;
     }
     // An audit plays the asset: the source a redirector at assetPath leads to, and every Sound Wave its graph plays,
