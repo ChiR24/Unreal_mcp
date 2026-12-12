@@ -84,7 +84,7 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
             TArray<UObject*>{Selection});
         if (bReplace)
         {
-            McpHandlerUtils::DeselectReachableActors();
+            McpHandlerUtils::DeselectReachableActors(false, false, false);
         }
         for (AActor* Actor : Actors)
         {

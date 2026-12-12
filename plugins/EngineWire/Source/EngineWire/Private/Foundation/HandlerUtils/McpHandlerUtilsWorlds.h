@@ -71,10 +71,18 @@ ENGINEWIRE_API TArray<AActor*> GetAllLevelActorsUnheld();
 // judged by its own level.
 ENGINEWIRE_API TArray<AActor*> GetSelectedActors();
 
-// Clears the editor's selection as far as this caller may reach, and returns the actors it kept selected: another
-// team's actors (by their own level) stay selected, since its selection is not this call's to clear. Components are
-// deselected, and BSP surfaces left alone: deselecting a surface modifies its level's model, whoever's level that is.
-ENGINEWIRE_API TArray<AActor*> DeselectReachableActors();
+// Clears the editor's selection as GEditor->SelectNone(bNoteSelectionChange, bDeselectBSPSurfs, bWarnAboutManyActors)
+// does, as far as this caller may reach, and returns the actors it kept selected. A caller held to no paths gets
+// SelectNone itself and keeps none. For one held to paths another team's actors (by their own level) stay selected,
+// since its selection is not this call's to clear; components are deselected, BSP surfaces (with bDeselectBSPSurfs)
+// only in the editor world's levels it may reach, as deselecting a surface modifies its level's model, and the editor
+// is told of the change once all of that is done (with bNoteSelectionChange).
+ENGINEWIRE_API TArray<AActor*> DeselectReachableActors(bool bNoteSelectionChange, bool bDeselectBSPSurfs,
+	bool bWarnAboutManyActors = true);
+
+// Selects Kept again (what DeselectReachableActors kept) after an engine call that cleared the selection itself (a
+// paste makes what it pasted the selection), and tells the editor when there were any.
+ENGINEWIRE_API void SelectKeptActorsAgain(const TArray<AActor*>& Kept);
 
 // The level viewport the user edits in (GCurrentLevelEditingViewportClient), or the last one a key went to first when
 // bLastKeyFirst; null when there is none or the world it draws is withheld.

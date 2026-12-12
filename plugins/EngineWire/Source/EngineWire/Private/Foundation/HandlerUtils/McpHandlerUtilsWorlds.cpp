@@ -4,10 +4,12 @@
 
 #include "Editor.h"
 #include "Engine/Engine.h"
+#include "Engine/Level.h"
 #include "Engine/Selection.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "LevelEditorViewport.h"
+#include "Model.h"
 #include "UnrealClient.h"
 #include "Subsystems/EditorActorSubsystem.h"
 
@@ -123,7 +125,34 @@ TArray<AActor*> GetSelectedActors()
 	return Selected;
 }
 
-TArray<AActor*> DeselectReachableActors()
+// SelectNone's BSP surface deselection, in the editor world's levels this caller may reach (each by its own map): a
+// surface is deselected by modifying its level's model, so another team's level is left as it is.
+static void DeselectReachableSurfaces()
+{
+	UWorld* World = GetEditorWorldUnheld();
+	if (!World || !McpCapabilityPrincipal::ActiveRequestPermitsObject(World))
+	{
+		return;
+	}
+	for (ULevel* Level : World->GetLevels())
+	{
+		if (!Level || !Level->Model || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Level))
+		{
+			continue;
+		}
+		UModel& Model = *Level->Model;
+		for (int32 Index = 0; Index < Model.Surfs.Num(); ++Index)
+		{
+			if (Model.Surfs[Index].PolyFlags & PF_Selected)
+			{
+				Model.ModifySurf(Index, false);
+				Model.Surfs[Index].PolyFlags &= ~PF_Selected;
+			}
+		}
+	}
+}
+
+TArray<AActor*> DeselectReachableActors(bool bNoteSelectionChange, bool bDeselectBSPSurfs, bool bWarnAboutManyActors)
 {
 	TArray<AActor*> Kept;
 	USelection* Selection = GEditor ? GEditor->GetSelectedActors() : nullptr;
@@ -131,15 +160,40 @@ TArray<AActor*> DeselectReachableActors()
 	{
 		return Kept;
 	}
+	if (!McpCapabilityPrincipal::ActiveRequestIsPathRestricted())
+	{
+		GEditor->SelectNone(bNoteSelectionChange, bDeselectBSPSurfs, bWarnAboutManyActors);
+		return Kept;
+	}
 	Selection->GetSelectedObjects<AActor>(Kept);
 	Kept.RemoveAll([](const AActor* Actor) { return !Actor || McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor); });
-	// Actors and components alike (a selected component takes a paste in place of the level); no BSP surface.
-	GEditor->SelectNone(false, false, false);
+	// Actors and components alike (a selected component takes a paste in place of the level), the editor told below.
+	GEditor->SelectNone(false, false, bWarnAboutManyActors);
 	for (AActor* Actor : Kept)
 	{
 		GEditor->SelectActor(Actor, true, false, true);
 	}
+	if (bDeselectBSPSurfs)
+	{
+		DeselectReachableSurfaces();
+	}
+	if (bNoteSelectionChange)
+	{
+		GEditor->NoteSelectionChange();
+	}
 	return Kept;
+}
+
+void SelectKeptActorsAgain(const TArray<AActor*>& Kept)
+{
+	for (AActor* Actor : Kept)
+	{
+		GEditor->SelectActor(Actor, true, false, true);
+	}
+	if (Kept.Num() > 0)
+	{
+		GEditor->NoteSelectionChange();
+	}
 }
 
 FLevelEditorViewportClient* GetLevelEditingViewportClient(bool bLastKeyFirst)

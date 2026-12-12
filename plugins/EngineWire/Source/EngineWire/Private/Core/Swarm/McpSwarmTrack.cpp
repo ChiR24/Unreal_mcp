@@ -175,15 +175,12 @@ TArray<AActor*> Paste(const FString& Text)
 	if (UWorld* World = McpHandlerUtils::GetEditorWorld())
 	{
 		// The engine's paste makes what it pasted the selection (a failed paste leaves it as it was): another team's
-		// selected actors, kept by the clear, are selected again after it.
-		const TArray<AActor*> Kept = McpHandlerUtils::DeselectReachableActors();
+		// selected actors, kept by the clear, are selected again after it, and the editor told.
+		const TArray<AActor*> Kept = McpHandlerUtils::DeselectReachableActors(false, true);
 		GEditor->edactPasteSelected(World, false, false, false, &Text);
 		GEditor->GetSelectedActors()->GetSelectedObjects<AActor>(Pasted);
 		Pasted.RemoveAll([&Kept](const AActor* Actor) { return Kept.Contains(Actor); });
-		for (AActor* Each : Kept)
-		{
-			GEditor->SelectActor(Each, true, false, true);
-		}
+		McpHandlerUtils::SelectKeptActorsAgain(Kept);
 	}
 	return Pasted;
 }

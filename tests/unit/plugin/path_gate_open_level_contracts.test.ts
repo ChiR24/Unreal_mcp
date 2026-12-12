@@ -234,17 +234,33 @@ describe('a path-restricted caller sees the open level only when it lies inside 
     expect(select.indexOf('if (!World)')).toBeGreaterThan(-1);
     expect(select.indexOf('if (!World)')).toBeLessThan(select.indexOf('GEditor->GetSelectedActors()'));
     expect(select).toMatch(/!bReplace \|\| !McpCapabilityPrincipal::ActiveRequestPermitsObject\(Actor\)/u);
-    expect(select).toMatch(/if \(bReplace\)\s*\{\s*McpHandlerUtils::DeselectReachableActors\(\);/u);
-    // One clear for every caller that empties the selection: another team's actors are selected again, no BSP surface
-    // is touched (deselecting one modifies its level's model).
-    const clear = sliceBetween(code('Foundation/HandlerUtils/McpHandlerUtilsWorlds.cpp'), 'TArray<AActor*> DeselectReachableActors()', '\n}\n');
+    // Each clear keeps the engine call it replaced, flags and all: set_selected_actors SelectNone(false, false, false),
+    // focus_actor SelectNone(true, true, false), the swarm paste SelectNone(false, true).
+    expect(select).toMatch(/if \(bReplace\)\s*\{\s*McpHandlerUtils::DeselectReachableActors\(false, false, false\);/u);
+    expect(select).toMatch(/McpHandlerUtils::DeselectReachableActors\([^;]*\);[\s\S]*GEditor->NoteSelectionChange\(\);/u);
+    // One clear for every caller that empties the selection: an unrestricted caller gets the engine's own, flags as
+    // given; for a held one another team's actors are selected again, BSP surfaces are deselected only in levels it may
+    // reach (deselecting one modifies its level's model), and the editor is told when the call asks for it.
+    const worlds = code('Foundation/HandlerUtils/McpHandlerUtilsWorlds.cpp');
+    const clear = sliceBetween(worlds, 'TArray<AActor*> DeselectReachableActors(bool bNoteSelectionChange, bool bDeselectBSPSurfs, bool bWarnAboutManyActors)', '\n}\n');
+    expect(clear).toMatch(/if \(!McpCapabilityPrincipal::ActiveRequestIsPathRestricted\(\)\)\s*\{\s*GEditor->SelectNone\(bNoteSelectionChange, bDeselectBSPSurfs, bWarnAboutManyActors\);\s*return Kept;/u);
     expect(clear).toMatch(/Kept\.RemoveAll\([^;]*McpCapabilityPrincipal::ActiveRequestPermitsObject\(Actor\)/u);
-    expect(clear).toMatch(/GEditor->SelectNone\(false, false, false\);\s*for \(AActor\* Actor : Kept\)\s*\{\s*GEditor->SelectActor\(Actor, true, false, true\);/u);
+    expect(clear).toMatch(/GEditor->SelectNone\(false, false, bWarnAboutManyActors\);\s*for \(AActor\* Actor : Kept\)\s*\{\s*GEditor->SelectActor\(Actor, true, false, true\);/u);
+    expect(clear).toMatch(/if \(bDeselectBSPSurfs\)\s*\{\s*DeselectReachableSurfaces\(\);/u);
+    expect(clear).toMatch(/if \(bNoteSelectionChange\)\s*\{\s*GEditor->NoteSelectionChange\(\);/u);
+    const surfaces = sliceBetween(worlds, 'static void DeselectReachableSurfaces()', '\n}\n');
+    expect(surfaces).toMatch(/!McpCapabilityPrincipal::ActiveRequestPermitsObject\(World\)/u);
+    expect(surfaces).toMatch(/!McpCapabilityPrincipal::ActiveRequestPermitsObject\(Level\)\)\s*\{\s*continue;/u);
+    expect(surfaces).toMatch(/Model\.ModifySurf\(Index, false\);\s*Model\.Surfs\[Index\]\.PolyFlags &= ~PF_Selected;/u);
+    const again = sliceBetween(worlds, 'void SelectKeptActorsAgain(const TArray<AActor*>& Kept)', '\n}\n');
+    expect(again).toMatch(/GEditor->SelectActor\(Actor, true, false, true\);/u);
+    expect(again).toMatch(/if \(Kept\.Num\(\) > 0\)\s*\{\s*GEditor->NoteSelectionChange\(\);/u);
     const focus = sliceBetween(code('Domains/ControlEditor/Camera/McpEditorCameraFocus.cpp'), 'HandleControlEditorFocusActor(', '\n}');
-    expect(focus).toMatch(/McpHandlerUtils::DeselectReachableActors\(\);\s*GEditor->SelectActor\(Target, true, true, true\);/u);
+    expect(focus).toMatch(/McpHandlerUtils::DeselectReachableActors\(true, true, false\);\s*GEditor->SelectActor\(Target, true, true, true\);/u);
     const paste = sliceBetween(code('Core/Swarm/McpSwarmTrack.cpp'), 'TArray<AActor*> Paste(const FString& Text)', '\n}\n');
-    expect(paste).toMatch(/const TArray<AActor\*> Kept = McpHandlerUtils::DeselectReachableActors\(\);\s*GEditor->edactPasteSelected\(/u);
-    expect(paste).toMatch(/for \(AActor\* Each : Kept\)\s*\{\s*GEditor->SelectActor\(Each, true, false, true\);/u);
+    expect(paste).toMatch(/const TArray<AActor\*> Kept = McpHandlerUtils::DeselectReachableActors\(false, true\);\s*GEditor->edactPasteSelected\(/u);
+    // The paste deselects the kept actors with the rest and tells the editor of its own selection only.
+    expect(paste.indexOf('McpHandlerUtils::SelectKeptActorsAgain(Kept);')).toBeGreaterThan(paste.indexOf('GEditor->edactPasteSelected('));
     const clears: string[] = [];
     for (const file of sources().filter((each) => !/\/Safety\//u.test(each))) {
       if (/->SelectNone\(/u.test(strip(readFileSync(join(plugins, file), 'utf8')))) clears.push(file.replace('EngineWire/Source/EngineWire/Private/', ''));

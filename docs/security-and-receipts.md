@@ -331,7 +331,8 @@ runs; one that only makes assets runs while another team's level is open, and
 one that places actors in the level answers `NO_WORLD` for want of one.
 Clearing or replacing the selection (`focus_actor`, `set_selected_actors` with
 replace, a swarm rollback's paste) leaves another team's selected actors
-selected. `get_editor_focus` lists, counts and names only the open asset and
+selected, deselects BSP surfaces only in the levels inside the prefixes, and
+tells the editor of the change as the engine's own clear does. `get_editor_focus` lists, counts and names only the open asset and
 Blueprint editors whose asset lies inside the prefixes.
 `ensure_single_sky_light` counts every sky light in the level, since their
 light adds up, but names and keeps only the caller's, and refuses

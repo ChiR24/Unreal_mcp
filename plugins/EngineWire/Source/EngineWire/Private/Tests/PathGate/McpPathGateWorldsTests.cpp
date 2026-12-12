@@ -77,9 +77,10 @@ bool ListsAsset(const FMcpCapturedResponse& Reply, const FString& Path)
 
 // What lies beside the level a caller is given. Another team's sublevel (its own level and package, owned by the
 // caller's world, as a streamed sublevel or a Level Instance is) keeps its actors out of the caller's selection,
-// uncounted, and clearing the selection leaves them selected. An edit in the editor that only makes assets is not
-// refused, nor told, for another team's open level; one that works in the level is refused NO_WORLD. Another team's
-// open asset editor is neither listed nor counted by get_editor_focus.
+// uncounted, and clearing the selection leaves them selected and tells the editor of the change; an unrestricted
+// caller's clear leaves nothing selected. An edit in the editor that only makes assets is not refused, nor told, for
+// another team's open level; one that works in the level is refused NO_WORLD. Another team's open asset editor is
+// neither listed nor counted by get_editor_focus.
 bool FMcpPathGateWorldsTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -112,10 +113,17 @@ bool FMcpPathGateWorldsTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Team A sees its own selected actor"), Seen.Contains(Own));
 		TestFalse(TEXT("not Team B's, in a sublevel of Team A's world"), Seen.Contains(Other));
 		TestEqual(TEXT("which reads as absent, uncounted"), McpHandlerUtils::WorldsWithheld(), Withheld);
-		const TArray<AActor*> Kept = McpHandlerUtils::DeselectReachableActors();
+		int32 Told = 0;
+		const FDelegateHandle Listen = USelection::SelectionChangedEvent.AddLambda([&Told](UObject*) { ++Told; });
+		const TArray<AActor*> Kept = McpHandlerUtils::DeselectReachableActors(true, true, false);
+		USelection::SelectionChangedEvent.Remove(Listen);
 		TestTrue(TEXT("clearing keeps Team B's actor selected"), Kept.Contains(Other) && GEditor->GetSelectedActors()->IsSelected(Other));
 		TestFalse(TEXT("and clears Team A's"), Kept.Contains(Own) || GEditor->GetSelectedActors()->IsSelected(Own));
+		TestTrue(TEXT("and tells the editor its selection changed, as the editor's own clear does"), Told > 0);
 	}
+	Select({Own, Other});
+	TestTrue(TEXT("an unrestricted caller's clear is the editor's own: nothing stays selected"),
+		McpHandlerUtils::DeselectReachableActors(false, false, false).IsEmpty() && Selection().IsEmpty());
 	Select(Before);
 	Theirs->PersistentLevel->OwningWorld = Theirs;
 	Ours->DestroyWorld(false);

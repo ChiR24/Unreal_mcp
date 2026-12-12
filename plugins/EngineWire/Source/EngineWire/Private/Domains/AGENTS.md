@@ -91,5 +91,5 @@ Enforced by Vitest source-contract tests that read C++ text and fail CI (`tests/
 | `GenerateFullEnumName` | `GetIndexByValue` + `HasMetaData("Hidden")` |
 | Writing to the socket (`FMcpBridgeWebSocket::Send`) from a handler | `SendAutomationResponse` / `SendAutomationError`; `BroadcastAutomationEvent` for an event |
 | Leaf handler emits "Unknown <X> subAction" | return `false`; let the dispatcher own it |
-| `GEditor->SelectNone` to clear the editor's selection | `McpHandlerUtils::DeselectReachableActors` (another team's selected actors stay selected) |
+| `GEditor->SelectNone` to clear the editor's selection | `McpHandlerUtils::DeselectReachableActors` with the same flags (another team's selected actors stay selected; `SelectKeptActorsAgain` after an engine call that clears the selection itself) |
 | `if (!World \|\| IsPlaySessionRunning())` answered `PIE_ACTIVE` before an edit made in the editor | `McpHandlerUtils::EditorEdit` (`PIE_ACTIVE` only while Play runs; `NO_WORLD` only for an edit in the level) |

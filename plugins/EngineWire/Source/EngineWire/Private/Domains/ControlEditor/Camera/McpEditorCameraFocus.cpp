@@ -26,7 +26,7 @@ bool UEngineWireSubsystem::HandleControlEditorFocusActor(
   }
 
   // The target becomes the selection as far as this caller reaches: another team's selected actors stay selected.
-  McpHandlerUtils::DeselectReachableActors();
+  McpHandlerUtils::DeselectReachableActors(true, true, false);
   GEditor->SelectActor(Target, true, true, true);
   GEditor->MoveViewportCamerasToActor(*Target, false);
 
