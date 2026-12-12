@@ -120,7 +120,7 @@ bool FMcpInflightLedgerTest::RunTest(const FString& Parameters)
     // The warnings each call logs, counted where it logs them, so each is told to the caller it is for.
     const auto Warned = [&Ledger](const TCHAR* Capability, const FMcpCapabilityPrincipal* Caller)
     {
-        FMcpLogCapture Capture(ELogVerbosity::Warning);
+        FMcpLogCapture Capture; // every verbosity: the test framework logs an expected warning as Verbose
         Ledger.WarnIfEndedIn(Capability, Caller);
         return Capture.TakeShown().FilterByPredicate([](const FMcpLogCapture::FLine& Line)
         {

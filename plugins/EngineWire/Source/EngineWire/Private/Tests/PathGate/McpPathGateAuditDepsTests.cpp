@@ -97,8 +97,8 @@ void ExpectNothingMoved(FAutomationTestBase& Test, const FString& After, const F
 // What Team A's audit says of Team B's packages that its own refer to. Whether another team's package exists is not
 // Team A's to learn, so a reference to one counts as present: neither its redirector to Team B's saved package nor the
 // one to a package Team B has not saved is broken, and when Team B deletes the first and saves the second, Team A's
-// next audits read nothing again and their facts, counts and findings stay as they were. The owner, held to no paths,
-// is still told the reference to the deleted package is broken.
+// next audits read nothing again and their facts, counts and findings stay as they were; reading its own redirector to
+// the deleted package again finds nothing broken either. The owner, held to no paths, is told that reference is broken.
 bool FMcpPathGateAuditDepsTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -185,6 +185,20 @@ bool FMcpPathGateAuditDepsTest::RunTest(const FString& Parameters)
 	}
 	ExpectNothingMoved(*this, TEXT("After Team B saved a package Team A refers to"),
 		Audit(*Subsystem, &Fixture.A, TEXT("audit-deps-saved"), Payload), Held, Fixture.TeamB);
+
+	// The registry dropped the redirector's reference with the package it named (a deleted package's node takes its
+	// referencers' edges with it); reading the redirector's file again gives it back, as a rescan in the editor does.
+	Registry.ScanModifiedAssetFiles({Files[2]});
+	TArray<FName> Again;
+	Registry.GetDependencies(FName(*FMcpPathGateFixture::PathOf(ToKept)), Again);
+	if (!TestTrue(TEXT("the registry reads the redirector's reference to Team B's deleted package again"), Again.Contains(FName(*KeptName))))
+	{
+		return false;
+	}
+	const FMcpCapturedResponse Reread = Audit(*Subsystem, &Fixture.A, TEXT("audit-deps-reread"), Payload);
+	TestEqual(TEXT("Team A, reading its own redirector again, still finds nothing broken"),
+		Number(Child(Reread.Result, TEXT("findings")), TEXT("brokenCount")), 0);
+	TestFalse(TEXT("and names nothing of Team B's"), Write(Reread.Result).Contains(Fixture.TeamB) || Reread.Message.Contains(Fixture.TeamB));
 
 	// The owner, held to no paths, is told of every package: the redirector to PM_Kept refers to one that is gone.
 	const TArray<TSharedPtr<FJsonValue>> Root = {MakeShared<FJsonValueString>(Fixture.Root)};
