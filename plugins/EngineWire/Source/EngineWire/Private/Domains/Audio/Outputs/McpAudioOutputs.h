@@ -6,13 +6,14 @@
 
 class UWorld;
 
-// What compile_acoustics and bake_impulse_response write, owned and put back. Each output carries its owner (the
-// compiler's tag with its prefix, and the map it compiled) in its package metadata: a rerun in that map takes its own
-// outputs back, and an asset of the same kind at that path made by hand or by another map's compile is refused
-// (ASSET_EXISTS), never overwritten. Every output's state is kept before its first change, so a failure at any later
-// step (a save, a volume that cannot be placed) puts each back as it was, saved again where the call had saved it,
-// and deletes each the call made.
-namespace McpAcousticOutputs
+// What the audio compilers write (compile_acoustics, bake_impulse_response, compile_soundscape, compile_sweeteners,
+// compile_impact_sound, compile_adaptive_music), owned and put back. Each output carries its owner (the compiler, with
+// its prefix and the map it compiled where its outputs belong to one) in its package metadata: a rerun takes its own
+// outputs back, and an asset of the same kind at that path made by hand or by another owner is refused (ASSET_EXISTS),
+// never overwritten. Every output's whole state is kept before its first change, so a failure at any later step (a
+// write, a proof, a save, an actor that cannot be placed) puts each back from that state, whatever undo holds (inside a
+// caller's open transaction, or with undo off), saved again where the call had saved it, and deletes each it made.
+namespace McpAudioOutputs
 {
 /** The owner a compile writes into its outputs: Tag (compiler and prefix) in the map World holds. */
 FString OwnerOf(const FString& Tag, const UWorld& World);
@@ -30,11 +31,12 @@ public:
 
     /** Whether Folder/Name may be written as a Kind: McpCheckOwnOutputPath (engine content, the caller's paths, a name
      *  the engine stops on, another kind there), and an asset of that kind already there must be this owner's
-     *  (ASSET_EXISTS) and hold no unsaved changes (DIRTY_PACKAGES). Asked of every output before anything changes. */
+     *  (ASSET_EXISTS) and hold no unsaved changes (UNSAVED_CHANGES: putting it back could not restore them). Asked of
+     *  every output before anything changes. */
     bool Check(const FString& Folder, const FString& Name, UClass* Kind, FString& OutError, FString& OutCode) const;
 
-    /** The output once Check allows it: this owner's earlier one, its state kept first, or a new one marked as this
-     *  owner's; null with OutError and OutCode when it may not be written. */
+    /** The output once Check allows it: this owner's earlier one, its state kept first (and Modify'd, so an open step
+     *  records it too), or a new one marked as this owner's; null with OutError and OutCode when it may not be written. */
     UObject* Take(const FString& Folder, const FString& Name, UClass* Kind, FString& OutError, FString& OutCode);
     template <typename T>
     T* Take(const FString& Folder, const FString& Name, FString& OutError, FString& OutCode)
@@ -42,15 +44,19 @@ public:
         return Cast<T>(Take(Folder, Name, T::StaticClass(), OutError, OutCode));
     }
 
+    /** Whether Asset is an output this call made (its document is still to be set up). */
+    bool Created(const UObject& Asset) const;
+
     /** Every output saved in the order it was taken; false at the first that could not be, with OutError naming it. */
     bool Save(FString& OutError);
 
     /** The call's writes stand: nothing is put back after this. */
     void Keep() { bKept = true; }
 
-    /** Every output put back (an earlier one to its state before this call, saved again when this call saved it; a new
-     *  one deleted), once. What could not be is said in the text it returns, which starts with a space; otherwise it
-     *  says that every output is as it was. */
+    /** Every output put back (an earlier one to its state before this call, as an undo would (PostEditUndo; a MetaSound
+     *  registered again, so it plays what it holds), saved again when this call saved it; a new one deleted), once.
+     *  What could not be is said in the text it returns, which starts with a space; otherwise it says that every output
+     *  is as it was. */
     FString Restore();
 
     /** The outputs taken, in order. */
@@ -69,4 +75,4 @@ private:
     TArray<FKept> Kept;
     bool bKept = false, bRestored = false;
 };
-} // namespace McpAcousticOutputs
+} // namespace McpAudioOutputs

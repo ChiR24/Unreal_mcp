@@ -4,7 +4,7 @@
 // them, put back as they were when a later step fails.
 
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
-#include "Domains/Audio/Acoustics/Outputs/McpAcousticOutputs.h"
+#include "Domains/Audio/Outputs/McpAudioOutputs.h"
 #include "Misc/AutomationTest.h"
 #include "Sound/ReverbEffect.h"
 #include "UObject/Package.h"
@@ -32,7 +32,7 @@ bool FMcpAcousticOutputsTest::RunTest(const FString& Parameters)
     (void)Parameters;
     const FString Folder = TEXT("/Temp/EngineWireTests/AcousticOutputs"), Name = TEXT("RE_Owned");
     FString Error, Code;
-    McpAcousticOutputs::FOutputs First(TEXT("test:a@/Temp/Map"));
+    McpAudioOutputs::FOutputs First(TEXT("test:a@/Temp/Map"));
     UReverbEffect* Made = First.Take<UReverbEffect>(Folder, Name, Error, Code);
     if (!TestNotNull(FString::Printf(TEXT("a new output is made (%s)"), *Error), Made))
     {
@@ -40,12 +40,12 @@ bool FMcpAcousticOutputsTest::RunTest(const FString& Parameters)
     }
     Made->DecayTime = 2.0f;
     First.Keep();
-    McpAcousticOutputs::FOutputs Other(TEXT("test:b@/Temp/Map"));
+    McpAudioOutputs::FOutputs Other(TEXT("test:b@/Temp/Map"));
     TestFalse(TEXT("another owner's output is refused"), Other.Check(Folder, Name, UReverbEffect::StaticClass(), Error, Code));
     TestEqual(TEXT("as ASSET_EXISTS"), Code, FString(TEXT("ASSET_EXISTS")));
-    McpAcousticOutputs::FOutputs Same(TEXT("test:a@/Temp/Map"));
+    McpAudioOutputs::FOutputs Same(TEXT("test:a@/Temp/Map"));
     TestFalse(TEXT("its own output with unsaved changes is refused"), Same.Check(Folder, Name, UReverbEffect::StaticClass(), Error, Code));
-    TestEqual(TEXT("as DIRTY_PACKAGES"), Code, FString(TEXT("DIRTY_PACKAGES")));
+    TestEqual(TEXT("as UNSAVED_CHANGES"), Code, FString(TEXT("UNSAVED_CHANGES")));
     Made->GetOutermost()->SetDirtyFlag(false);
     UReverbEffect* Again = Same.Take<UReverbEffect>(Folder, Name, Error, Code);
     TestTrue(TEXT("its own clean output is taken back"), Again == Made);

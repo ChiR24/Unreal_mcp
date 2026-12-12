@@ -3,7 +3,7 @@
 #include "Domains/Audio/Acoustics/McpAcousticAnalysis.h"
 #include "Domains/Audio/Acoustics/McpAcousticJudge.h"
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
-#include "Domains/Audio/Acoustics/Outputs/McpAcousticOutputs.h"
+#include "Domains/Audio/Outputs/McpAudioOutputs.h"
 #include "Domains/Audio/McpAudioPrivate.h"
 
 #include "Foundation/McpScopedEditorTransaction.h"
@@ -68,9 +68,9 @@ bool HandleAcousticCompileActions(UEngineWireSubsystem* Self, const FString& Req
     TArray<TSharedPtr<FJsonValue>> Placed, Assets;
     if (bCompile)
     {
-        const FString Folder = McpAcousticOutputs::FolderFor(Payload, TEXT("/Game/Audio/Acoustics"), *World);
+        const FString Folder = McpAudioOutputs::FolderFor(Payload, TEXT("/Game/Audio/Acoustics"), *World);
         const TArray<FName> Tags = {AcousticsTag, FName(*CompileTag(Options.Prefix))};
-        McpAcousticOutputs::FOutputs Outputs(McpAcousticOutputs::OwnerOf(CompileTag(Options.Prefix), *World));
+        McpAudioOutputs::FOutputs Outputs(McpAudioOutputs::OwnerOf(CompileTag(Options.Prefix), *World));
         // Everything is checked before anything changes: the volumes a rerun replaces, each room's reverb effect, and
         // a priority for each volume.
         TArray<AActor*> Old;

@@ -2,7 +2,7 @@
 
 #include "Domains/Audio/Acoustics/McpAcousticAnalysis.h"
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
-#include "Domains/Audio/Acoustics/Outputs/McpAcousticOutputs.h"
+#include "Domains/Audio/Outputs/McpAudioOutputs.h"
 #include "Domains/Audio/Convolution/McpConvolutionJudge.h"
 #include "Domains/Audio/Convolution/McpConvolutionSynth.h"
 #include "Domains/Audio/Convolution/McpConvolutionWrite.h"
@@ -55,9 +55,9 @@ bool HandleConvolutionActions(UEngineWireSubsystem* Self, const FString& Request
     TArray<TSharedPtr<FJsonValue>> Placed, ImpulsePaths, Submixes;
     if (bBake)
     {
-        const FString Folder = McpAcousticOutputs::FolderFor(Payload, TEXT("/Game/Audio/Acoustics"), *World);
+        const FString Folder = McpAudioOutputs::FolderFor(Payload, TEXT("/Game/Audio/Acoustics"), *World);
         const TArray<FName> Tags = {ConvolutionTag, FName(*BakeTag(Options.Prefix))};
-        McpAcousticOutputs::FOutputs Outputs(McpAcousticOutputs::OwnerOf(BakeTag(Options.Prefix), *World));
+        McpAudioOutputs::FOutputs Outputs(McpAudioOutputs::OwnerOf(BakeTag(Options.Prefix), *World));
         // Everything is checked before anything changes: the volumes a rerun replaces, each room's three outputs, a
         // priority for each volume, and the audio device the engine's convolution is played on.
         TArray<AActor*> Old;

@@ -1,6 +1,12 @@
 // Copyright (c) 2025 EngineWire Contributors
 
-#include "Domains/Audio/Acoustics/Outputs/McpAcousticOutputs.h"
+#include "Domains/Audio/Outputs/McpAudioOutputs.h"
+
+#include "Domains/AssetWorkflow/GraphIr/McpGraphIrMetaSound.h"
+#if MCP_HAS_GRAPH_IR_METASOUND
+#include "Domains/Audio/McpMetaSoundWriter.h"
+#endif
+#include "Editor.h"
 
 #include "Engine/World.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetOutputs.h"
@@ -12,11 +18,11 @@
 #include "UObject/MetaData.h"
 #include "UObject/Package.h"
 
-namespace McpAcousticOutputs
+namespace McpAudioOutputs
 {
 namespace
 {
-const TCHAR* const OwnerKey = TEXT("EngineWire.Acoustics.Owner");
+const TCHAR* const OwnerKey = TEXT("EngineWire.Audio.Owner");
 
 // The package metadata as one reference: an FMetaData from 5.6, a UMetaData object before.
 #if MCP_HAS_PACKAGE_METADATA_STRUCT
@@ -30,6 +36,22 @@ UMetaData& MetaOf(const UObject& Asset)
     return *Asset.GetOutermost()->GetMetaData();
 }
 #endif
+
+// An output put back from its kept state, as an undo puts an object back (PostEditUndo: a MetaSound's builder reloads
+// its document); a MetaSound's graph registered again, as the MetaSound editor does, so it plays what it holds.
+void PutBackAsUndone(UObject& Asset)
+{
+    Asset.PostEditUndo();
+#if MCP_HAS_GRAPH_IR_METASOUND && __has_include("MetasoundEditorSubsystem.h")
+    UMetaSoundSource* Sound = Cast<UMetaSoundSource>(&Asset);
+    UMetaSoundEditorSubsystem* Editor = GEditor ? GEditor->GetEditorSubsystem<UMetaSoundEditorSubsystem>() : nullptr;
+    if (Sound && Editor)
+    {
+        Sound->ConformObjectToDocument();
+        Editor->RegisterGraphWithFrontend(*Sound);
+    }
+#endif
+}
 } // namespace
 
 FString OwnerOf(const FString& Tag, const UWorld& World) { return FString::Printf(TEXT("%s@%s"), *Tag, *World.GetOutermost()->GetName()); }
@@ -66,15 +88,16 @@ bool FOutputs::Check(const FString& Folder, const FString& Name, UClass* Kind, F
     const FString Made = MetaOf(*Existing).GetValue(Existing, OwnerKey);
     if (Made != Owner)
     {
-        OutError = FString::Printf(TEXT("%s is a %s this compile did not make%s; give another prefix or folder. Nothing was changed."), *Existing->GetPathName(),
+        OutError = FString::Printf(TEXT("%s is a %s this compile did not make%s; give it another path (prefix, folder or assetPath). Nothing was changed."), *Existing->GetPathName(),
                                    *Kind->GetName(), Made.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" (%s made it)"), *Made));
         OutCode = TEXT("ASSET_EXISTS");
         return false;
     }
     if (Existing->GetOutermost()->IsDirty())
     {
-        OutError = FString::Printf(TEXT("%s has unsaved changes; save or revert it first. Nothing was changed."), *Existing->GetPathName());
-        OutCode = TEXT("DIRTY_PACKAGES");
+        OutError = FString::Printf(TEXT("%s has unsaved changes; save or revert it first (a refused compile could not give them back). Nothing was changed."),
+                                   *Existing->GetPathName());
+        OutCode = TEXT("UNSAVED_CHANGES");
         return false;
     }
     return true;
@@ -97,6 +120,7 @@ UObject* FOutputs::Take(const FString& Folder, const FString& Name, UClass* Kind
         Entry.Asset = Existing;
         Entry.Path = Existing->GetPathName();
         Existing->SetFlags(RF_Transactional);
+        Existing->Modify(); // an open step records it too; Restore does not depend on it
         return Existing;
     }
     UPackage* Package = McpCreatePackageForNewAsset(PackagePath, OutError, OutCode);
@@ -111,6 +135,11 @@ UObject* FOutputs::Take(const FString& Folder, const FString& Name, UClass* Kind
     Entry.Path = Made->GetPathName();
     Entry.bCreated = true;
     return Made;
+}
+
+bool FOutputs::Created(const UObject& Asset) const
+{
+    return Kept.ContainsByPredicate([&Asset](const FKept& Entry) { return Entry.bCreated && Entry.Asset.Get() == &Asset; });
 }
 
 bool FOutputs::Save(FString& OutError)
@@ -154,7 +183,7 @@ FString FOutputs::Restore()
             continue;
         }
         FObjectReader Reader(Asset, Entry.Before, false, false);
-        Asset->PostEditChange();
+        PutBackAsUndone(*Asset);
         if (Entry.bSaved && !SaveLoadedAssetThrottled(Asset, true))
         {
             Left.Add(FString::Printf(TEXT("%s is put back in this editor session but could not be saved again: its file keeps this call's write"), *Entry.Path));
@@ -163,7 +192,7 @@ FString FOutputs::Restore()
         Asset->GetOutermost()->SetDirtyFlag(false); // it was clean when taken (Check refuses unsaved changes)
     }
     return Left.Num() > 0 ? FString::Printf(TEXT(" Not every output could be put back: %s."), *FString::Join(Left, TEXT("; ")))
-                          : FString(Kept.Num() > 0 ? TEXT(" Every output it wrote was put back as it was.") : TEXT(""));
+                          : FString(Kept.Num() > 0 ? TEXT(" Every output it wrote is as it was before the call, and none it made is left.") : TEXT(""));
 }
 
 TArray<UObject*> FOutputs::Assets() const
@@ -178,4 +207,4 @@ TArray<UObject*> FOutputs::Assets() const
     }
     return Out;
 }
-} // namespace McpAcousticOutputs
+} // namespace McpAudioOutputs
