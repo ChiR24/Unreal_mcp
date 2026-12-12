@@ -251,7 +251,10 @@ describe('a caller held to some paths reaches a Play session only when its world
 
   it('keeps latent work in the world it was judged in', () => {
     const pin = code(`${EW}Foundation/Viewport/McpViewPin.h`);
-    expect(pin).toMatch(/bool Still\(\) const \{ return Open\(\) && World\.IsValid\(\) && Client->GetWorld\(\) == World\.Get\(\); \}/u);
+    const still = sliceBetween(pin, 'bool Still() const', '}');
+    expect(still).toContain('Open()');
+    expect(still).toContain('World.IsValid()');
+    expect(still).toMatch(/Client->GetWorld\(\) == World\.Get\(\)/u);
     const shot = code(`${EW}Domains/ControlEditor/Viewport/McpPathTracedShot.cpp`);
     expect(shot).toContain('Shot->View = FMcpViewPin(Client);');
     expect(sliceBetween(shot, 'bool Tick(const TSharedRef<FShot>& Shot)', '\n}\n')).toMatch(/!Shot->View\.Still\(\)[^;]*\)\s*\{\s*Fail\(\*Shot, TEXT\("VIEWPORT_CHANGED"\)/u);

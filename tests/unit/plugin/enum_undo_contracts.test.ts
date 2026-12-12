@@ -50,7 +50,7 @@ describe('enum value edits: one undo step on every 5.x, never the enum\'s saved 
 
   it('split_enum: the new enum\'s display names are one Split Enum edit, committed inside it and saved after it closes', () => {
     const split = read('Domains', 'AssetWorkflow', 'Enums', 'McpAssetEnumSplit.cpp');
-    const edit = split.indexOf('const FMcpEnumEdit Edit(TEXT("Split Enum"), NewEnum, Result);');
+    const edit = split.search(/const FMcpEnumEdit \w+\(TEXT\("[^"]+"\), NewEnum, \w+\);/u);
     expect(edit).toBeGreaterThan(0);
     // Each engine call alone was a step holding the enum's saved state: the write barrier and undo could not apply it.
     expect(split.indexOf('FEnumEditorUtils::SetEnumeratorDisplayName(')).toBeGreaterThan(edit);

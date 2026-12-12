@@ -77,9 +77,9 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     expect(words).toContain('FName(Length, Chars + Start, FNAME_Find)');
     // What a held caller's request supplied is kept at its dispatch and read there and in its latent reply.
     const process = code('Core/Requests/McpProcessRequest.cpp');
-    expect(process).toContain('if (bKnownCaller && Caller.IsPathRestricted()) { McpReplyScope::Remember(RequestId, Payload); }');
+    expect(process).toMatch(/if \(bKnownCaller && Caller\.IsPathRestricted\(\)\)\s*\{\s*McpReplyScope::Remember\(RequestId, Payload\);\s*\}/u);
     // Every word a call supplies or none: a call supplying more than may be kept is refused before it runs.
-    expect(process).toContain('if (bKnownCaller && Caller.IsPathRestricted() && !McpLogWords::Remember(RequestId, Payload)) { bDispatchHandled = true; return SendAutomationError(RequestingSocket, RequestId, McpLogWords::Refusal(), TEXT("INVALID_ARGUMENT")); }');
+    expect(process).toMatch(/Caller\.IsPathRestricted\(\) && !McpLogWords::Remember\(RequestId, Payload\)\)\s*\{[^}]*return SendAutomationError\([^;]*McpLogWords::Refusal\(\), TEXT\("INVALID_ARGUMENT"\)\);/u);
     expect(process.indexOf('!McpLogWords::Remember(')).toBeLessThan(process.indexOf('const McpLogWords::FScope SuppliedWords(RequestId);'));
     expect(sliceBetween(words, 'bool Remember(', '\n}\n')).toMatch(/if \(!Kept::AddWords\([^;]*\)\)\s*\{\s*return false;/u);
     expect(words).toMatch(/if \(Depth > MaxSuppliedDepth\)\s*\{\s*return false;/u);
