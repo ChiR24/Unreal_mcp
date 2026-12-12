@@ -32,7 +32,7 @@ struct FSeen
 // probe made for it is let go as the render ends. The batch's share of the budget stays taken while its output is held
 // (as a reply deferred behind another request holds it) and is given back when the output goes. A job with no source
 // starts nothing and never calls Done.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMetaSoundRenderTest, "EngineWire.Audio.MetaSoundRender", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMetaSoundRenderTest, "EngineWire.Audio.MetaSoundRender.Bank", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FMcpMetaSoundRenderTest::RunTest(const FString& Parameters)
 {
     using McpMetaSoundRenderTestCases::FSeen;
