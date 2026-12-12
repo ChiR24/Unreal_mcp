@@ -14,24 +14,27 @@ namespace McpDatalogBudgetTest
 McpDatalog::FEngine::FBudget Tight()
 {
 	McpDatalog::FEngine::FBudget Budget;
-	Budget.Steps = 2000000;
+	Budget.Steps = 1000000;
 	Budget.Derived = 20000;
 	Budget.Text = 100000;
 	return Budget;
 }
 
-// Loads Program (Soufflé's syntax) under the tight budget and derives from Facts: the error, empty when it finished.
+// Loads Program (Soufflé's syntax) under the tight budget (its own facts derived under it too) and derives from Facts:
+// the error, empty when it finished.
 FString Derive(FAutomationTestBase& Test, McpDatalog::FEngine& Engine, const TCHAR* Program, const McpDatalog::FFactSet& Facts = McpDatalog::FFactSet())
 {
+	Engine.SetBudget(Tight());
 	const FString LoadError = Engine.LoadSouffle(Program);
 	Test.TestTrue(FString::Printf(TEXT("the program loads (%s)"), *LoadError), LoadError.IsEmpty());
-	Engine.SetBudget(Tight());
 	FString Error;
 	const bool bFinished = Engine.Reset(Facts, Error);
 	Test.TestTrue(TEXT("Reset answers false exactly when the evaluation stopped"), bFinished == Engine.Stopped().IsEmpty());
 	Test.TestEqual(TEXT("its error is why"), Error, Engine.Stopped());
 	return Error;
 }
+
+bool Work(FAutomationTestBase& Test);
 } // namespace McpDatalogBudgetTest
 
 bool FMcpDatalogBudgetTest::RunTest(const FString&)
@@ -40,10 +43,12 @@ bool FMcpDatalogBudgetTest::RunTest(const FString&)
 	using namespace McpDatalogBudgetTest;
 
 	FEngine Counter;
+	const double CountBegan = FPlatformTime::Seconds();
 	const FString Runaway = Derive(*this, Counter, TEXT(".decl c(x: number)\n.output c\nc(0).\nc(x + 1) :- c(x)."));
 	TestTrue(FString::Printf(TEXT("a rule that counts up without end stops past its steps (%s)"), *Runaway),
-		Runaway.Contains(TEXT("budget of 2000000 steps")));
+		Runaway.Contains(TEXT("budget of 1000000 steps")));
 	TestTrue(TEXT("having derived only what it reached"), Counter.Rows(TEXT("c")).Num() < 20000);
+	TestTrue(TEXT("at once, its load's derivation and the Reset both"), FPlatformTime::Seconds() - CountBegan < 2.0);
 	FEngine Bounded;
 	TestEqual(TEXT("a recursion its rule bounds finishes under the same budget"),
 		Derive(*this, Bounded, TEXT(".decl d(x: number)\n.output d\nd(0).\nd(x + 1) :- d(x), x < 999.")), FString());
@@ -125,6 +130,64 @@ bool FMcpDatalogBudgetTest::RunTest(const FString&)
 	}
 	Clingo.Reset(Facts);
 	TestTrue(FString::Printf(TEXT("and stops past its derived facts (%s)"), *Clingo.Stopped()), Clingo.Stopped().Contains(TEXT("derived facts")));
+	return Work(*this);
+}
+
+// Every kind of work an evaluation does is spent (McpDatalogBudget.cpp), so a budget of steps bounds its time whatever
+// the rules' shape, and a program is derived only under the budget its caller set.
+bool McpDatalogBudgetTest::Work(FAutomationTestBase& Test)
+{
+	using namespace McpDatalog;
+	const TCHAR* const Counting = TEXT(".decl c(x: number)\n.output c\nc(0).\nc(x + 1) :- c(x).");
+	FEngine Deferred;
+	Test.TestEqual(TEXT("a program loads without deriving"), Deferred.LoadSouffle(Counting, false), FString());
+	Test.TestTrue(TEXT("and holds nothing, stopped by nothing, until its Reset"), Deferred.Rows(TEXT("c")).Num() == 0 && Deferred.Stopped().IsEmpty());
+	FEngine AtLoad;
+	AtLoad.SetBudget(Tight());
+	Test.TestEqual(TEXT("a program whose own facts run away still loads"), AtLoad.LoadSouffle(Counting), FString());
+	Test.TestTrue(FString::Printf(TEXT("its own facts derive under the budget set before the load (%s)"), *AtLoad.Stopped()),
+		AtLoad.Stopped().Contains(TEXT("budget of 1000000 steps")));
+
+	// An index a join builds and an order a range scan sorts spend each row put in them, and a scan spends each row it
+	// walks, one its comparison skips too: over 200,000 rows, each is past the tight budget at its first probes.
+	FFactSet Big;
+	for (int32 Index = 0; Index < 200000; ++Index)
+	{
+		Big.Add(TEXT("big"), {FValue::Number(Index), FValue::Number(Index % 7)});
+	}
+	for (int32 Index = 0; Index < 3; ++Index)
+	{
+		Big.Add(TEXT("probe"), {FValue::Number(Index)});
+	}
+	const FString Decls = TEXT(".decl big(x: number, y: number)\n.decl probe(x: number)\n.decl hit(x: number)\n.output hit\n");
+	FEngine Indexed, Ranged;
+	const FString IndexStop = Derive(Test, Indexed, *(Decls + TEXT("hit(x) :- probe(x), big(x, _).")), Big);
+	Test.TestTrue(FString::Printf(TEXT("a join that indexes 200,000 rows spends each row it puts in the index (%s)"), *IndexStop), IndexStop.Contains(TEXT("steps")));
+	const FString RangeStop = Derive(Test, Ranged, *(Decls + TEXT("hit(x) :- probe(x), big(z, _), z > x + 1000000000.")), Big);
+	Test.TestTrue(FString::Printf(TEXT("a scan whose comparison skips every row spends each row it walks and sorts (%s)"), *RangeStop), RangeStop.Contains(TEXT("steps")));
+
+	// One fact a round and a join of everything under one budget of steps: each stops past it, in about the same time.
+	FEngine::FBudget Same;
+	Same.Steps = 4000000;
+	FFactSet Points;
+	for (int32 Index = 0; Index < 2000; ++Index)
+	{
+		Points.Add(TEXT("p"), {FValue::Number(Index)});
+	}
+	double Took[2] = {};
+	for (int32 Shape = 0; Shape < 2; ++Shape)
+	{
+		FEngine Engine;
+		Engine.SetBudget(Same);
+		FString Error;
+		const double Began = FPlatformTime::Seconds();
+		Engine.LoadSouffle(Shape == 0 ? Counting : TEXT(".decl p(x: number)\n.decl pair(a: number, b: number)\npair(a, b) :- p(a), p(b)."), false);
+		Test.TestFalse(TEXT("each shape stops"), Engine.Reset(Shape == 0 ? FFactSet() : Points, Error));
+		Took[Shape] = FPlatformTime::Seconds() - Began;
+		Test.TestTrue(FString::Printf(TEXT("past its steps (%s)"), *Error), Error.Contains(TEXT("budget of 4000000 steps")));
+	}
+	Test.AddInfo(FString::Printf(TEXT("4,000,000 steps: one fact a round %.0f ms, a join of everything %.0f ms"), Took[0] * 1000.0, Took[1] * 1000.0));
+	Test.TestTrue(TEXT("both within a second"), Took[0] < 1.0 && Took[1] < 1.0);
 	return true;
 }
 

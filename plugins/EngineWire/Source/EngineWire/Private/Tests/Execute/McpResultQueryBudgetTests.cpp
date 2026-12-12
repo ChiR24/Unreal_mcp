@@ -1,6 +1,7 @@
 // McpResultQueryBudgetTests.cpp — the work one query_result may do on the game thread (McpResultQuery.h MaxSteps,
 // MaxDerived, MaxNewText): a rule that derives without end, a join of every row with every row and a text built ever
-// longer are refused with why (INVALID_QUERY), and a matches pattern that makes a backtracking matcher run for ever
+// longer are refused with why (INVALID_QUERY), each in about a second (the query is evaluated once, under its budget,
+// and the budget's steps follow the time), and a matches pattern that makes a backtracking matcher run for ever
 // answers at once.
 
 #include "MCP/Execute/Results/McpResultQuery.h"
@@ -73,14 +74,22 @@ bool FMcpResultQueryBudgetTest::RunTest(const FString& Parameters)
         TestFalse(FString::Printf(TEXT("%s is refused"), What), BudgetTestRun(Json, Table, Out, Error));
         TestTrue(FString::Printf(TEXT("%s: the refusal says the query stopped past its budget of %s (%s)"), What, Budget, *Error),
                  Error.StartsWith(TEXT("the query stopped: ")) && Error.Contains(Budget));
-        TestTrue(FString::Printf(TEXT("%s stops within seconds"), What), FPlatformTime::Seconds() - Began < 20.0);
+        const double Took = FPlatformTime::Seconds() - Began;
+        TestTrue(FString::Printf(TEXT("%s stops within seconds"), What), Took < 20.0);
+        AddInfo(FString::Printf(TEXT("%s: refused in %.0f ms"), What, Took * 1000.0));
+        TestTrue(FString::Printf(TEXT("%s stops in about a second (%.2f s)"), What, Took), Took < 3.0);
     };
+    // One fact a round from the program's own fact, from each row, and many facts a round from a wide table.
     Stops(TEXT("a rule that counts up without end"),
           BudgetTestRule(TEXT(".decl c(x: number)\nc(0).\nc(x + 1) :- c(x).\npick(r) :- row(r), c(r).")), Small, TEXT("steps"));
+    Stops(TEXT("a rule that counts up without end from each row"),
+          BudgetTestRule(TEXT(".decl c(x: number)\nc(r) :- row(r).\nc(x + 1) :- c(x).\npick(r) :- row(r), c(r).")), Small, TEXT("steps"));
     Stops(TEXT("a text doubled each round"),
           BudgetTestRule(TEXT(".decl s(x: symbol)\ns(\"ab\").\ns(cat(x, x)) :- s(x).\npick(r) :- row(r), s(_).")), Small,
           TEXT("characters of new text"));
     const McpResultTables::FTable Wide = BudgetTestTable(BudgetTestRows(1100, TEXT("Crate")));
+    Stops(TEXT("a rule that counts up 1100 new facts a round without end"),
+          BudgetTestRule(TEXT(".decl c(x: number)\nc(r) :- row(r).\nc(x + 2000) :- c(x).\npick(r) :- row(r), c(r).")), Wide, TEXT("derived facts"));
     Stops(TEXT("a join of every row with every row"),
           BudgetTestRule(TEXT(".decl q(a: number, b: number)\nq(a, b) :- row(a), row(b).\npick(r) :- q(r, _).")), Wide, TEXT("derived facts"));
     TestTrue(TEXT("and the same table still answers a query in bounds"),
@@ -123,7 +132,9 @@ bool FMcpResultQueryBudgetTest::RunTest(const FString& Parameters)
     Payload->SetStringField(TEXT("rule"), TEXT(".decl c(x: number)\nc(0).\nc(x + 1) :- c(x).\npick(r) :- row(r), c(r)."));
     const McpCapabilityPrincipal::FActiveRequestScope Scope(&Caller);
     const FString Id = TEXT("result-query-budget-test");
+    const double HandlerBegan = FPlatformTime::Seconds();
     const FMcpCapturedResponse Reply = McpCaptureResponse(Id, [&]() { McpQueryResult::Handle(*Subsystem, Id, Payload, nullptr); }, false);
+    TestTrue(TEXT("through the handler too, in about a second"), FPlatformTime::Seconds() - HandlerBegan < 3.0);
     TestEqual(TEXT("a runaway rule through the handler is INVALID_QUERY"), Reply.ErrorCode, FString(TEXT("INVALID_QUERY")));
     TestTrue(FString::Printf(TEXT("saying why (%s)"), *Reply.Message), Reply.Message.Contains(TEXT("budget")));
     McpResultTables::Reset();
