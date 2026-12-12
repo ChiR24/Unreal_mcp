@@ -11,7 +11,7 @@
 #include "Misc/AutomationTest.h"
 #include <atomic>
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAnytimeTest, "EngineWire.Foundation.Solvers.Anytime",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAnytimeTest, "EngineWire.Foundation.Solvers.Anytime.Solve",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace

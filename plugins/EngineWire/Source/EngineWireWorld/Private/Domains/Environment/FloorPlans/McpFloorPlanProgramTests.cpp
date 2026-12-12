@@ -122,7 +122,7 @@ bool FMcpFloorPlanProgramTest::RunTest(const FString& Parameters)
     return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpFloorPlanProgramReadTest, "EngineWire.Environment.FloorPlan.Program.Read",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpFloorPlanProgramReadTest, "EngineWire.Environment.FloorPlan.ProgramRead",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 // Known answers: a 6 x 5 m single room reads; a seed past 32 bits, a storey that is no whole number, a room larger than

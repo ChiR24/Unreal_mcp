@@ -91,7 +91,7 @@ bool FMcpSlicePlaceTest::RunTest(const FString &Parameters) {
   return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpSlicePlaceSolverTest, "EngineWire.Blueprint.VerticalSlice.Place.Solver",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpSlicePlaceSolverTest, "EngineWire.Blueprint.VerticalSlice.PlaceSolver",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 // Known answers: unsent, place's spacing is 200 cm, its budget 8 s and its seed 1; a spacing past 100000 cm, a budget

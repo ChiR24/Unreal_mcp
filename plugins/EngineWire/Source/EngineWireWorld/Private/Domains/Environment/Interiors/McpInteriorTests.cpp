@@ -211,7 +211,7 @@ bool FMcpInteriorTest::RunTest(const FString& Parameters)
     return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpInteriorBriefPinTest, "EngineWire.Environment.Interior.BriefPin",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpInteriorBriefPinTest, "EngineWire.Environment.InteriorBriefPin",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 // Known answers: near asks more than 0 and at most MaxNearCm; a call with no brief pins nothing; a brief joins the one

@@ -6,7 +6,7 @@
 #include "Math/RandomStream.h"
 #include "Misc/AutomationTest.h"
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpTacticsPlanTest, "EngineWire.AI.SquadTactics.Planner", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpTacticsPlanTest, "EngineWire.AI.SquadTacticsPlanner", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace McpTactics {
 namespace {

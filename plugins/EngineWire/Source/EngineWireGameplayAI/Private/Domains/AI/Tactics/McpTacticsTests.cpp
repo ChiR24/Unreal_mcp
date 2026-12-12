@@ -136,7 +136,7 @@ bool FMcpTacticsTest::RunTest(const FString &Parameters) {
   TestFalse(TEXT("crouching off: standing"), CrouchStep(Upright, int32(EOrder::Cover), 0.0, false));
   return true;
 }
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpTacticsProofCountsTest, "EngineWire.AI.SquadTactics.ProofCounts",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpTacticsProofCountsTest, "EngineWire.AI.SquadTacticsProofCounts",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 // Known answers: unsent, planStates is 200 and fireFrames 600; whole numbers in range read as sent; a fraction, a number
