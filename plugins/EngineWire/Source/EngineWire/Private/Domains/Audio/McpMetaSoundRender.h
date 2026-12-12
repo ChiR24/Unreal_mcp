@@ -19,8 +19,9 @@ struct FMcpCapabilityPrincipal;
 // renders until the tick's slice is spent; a wave not in memory, or a graph that is not set (or, from its first sound,
 // that sounds nothing), within 30 s of the batch's start fails it. The output renders hold is bounded: a batch runs
 // once every batch that came before it runs and its output fits in HeldBudget beside what the running batches and the
-// outputs still held take (any size runs when nothing else holds any), and until then it waits, holding no generator
-// and none of its waves' audio. A batch's share of the budget goes with its renders to Done (FOutput) and is given back
+// outputs still held take (any size runs when nothing else holds any), and its waves' streamed audio fits the audio
+// stream cache beside the running batches' (Render/McpMetaSoundBudget.h), and until then it waits, holding no
+// generator and none of its waves' audio. A batch's share of the budget goes with its renders to Done (FOutput) and is given back
 // only when the last reference to them goes, so a reply deferred behind another request (RunLatentReply) or read on a
 // worker still counts against the budget. A handler that starts a batch returns without replying and answers from
 // Done, in its request's brackets (UEngineWireSubsystem::RunLatentReply), as play_sound_measure answers from its ticker.
@@ -66,6 +67,9 @@ class FOutput
 {
 public:
     TArray<FRendered> Rendered;
+    /** With a failure, its code for the reply: PATH_NOT_PERMITTED for a batch whose turn found it reaching what its
+     *  caller may not (as Start refuses one run at once), else RENDER_FAILED; empty when every job rendered. */
+    FString Code;
     ~FOutput();
     FOutput(const FOutput&) = delete;
     FOutput& operator=(const FOutput&) = delete;
@@ -81,7 +85,7 @@ using FOutputRef = TSharedRef<FOutput, ESPMode::ThreadSafe>;
 FOutputRef MakeOutput(int64 Bytes);
 
 /** Done gets the output, with Error empty when every job rendered, or the first failure's (the batch ends then, and the
- *  other jobs hold what they had). */
+ *  other jobs hold what they had), whose code the output carries (FOutput::Code). */
 using FDone = TFunction<void(const FOutputRef& Output, const FString& Error)>;
 
 /** The output the running batches and the outputs still held may take between them before another batch waits for its
@@ -108,8 +112,9 @@ FCaller CallerNow();
  *  whose waves' audio is not in memory yet, on the tick that finds it in; then rendered side by side from the core
  *  ticker. False with OutError and OutCode (and nothing running, Done never called) when a job has no source
  *  (RENDER_FAILED), reaches something Caller may not (PATH_NOT_PERMITTED; Reachable, McpMetaSoundRenderAssets.h), or,
- *  for a batch run now, makes no generator or plays a wave that has no audio (RENDER_FAILED); a later failure is
- *  Done's, a batch whose graph reaches what Caller may not by the time its turn comes among them. */
+ *  for a batch run now, makes no generator, plays a wave that has no audio, or plays waves whose streamed audio the
+ *  stream cache cannot hold at once (RENDER_FAILED); a later failure is Done's, with its code in the output, a batch
+ *  whose graph reaches what Caller may not by the time its turn comes among them (PATH_NOT_PERMITTED). */
 bool Start(TArray<FJob>&& Jobs, FDone Done, const FCaller& Caller, FString& OutError, FString& OutCode);
 
 /** A transient source to render instead of an asset: its document initialized (a mono one-shot source) and the operator

@@ -1,11 +1,13 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "Domains/Audio/McpMetaSoundRenderAssets.h"
+#include "Domains/Audio/Render/McpMetaSoundBudget.h"
 #include "Domains/Audio/Modal/McpAudioGuards.h"
 #include "Domains/Audio/Modal/McpModalGraph.h"
 #include "Domains/Audio/Music/McpMusicGraph.h"
 #include "Domains/Audio/Music/McpMusicScore.h"
 #include "Async/Async.h"
+#include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
 #include "Sound/SoundClass.h"
 #include "Sound/SoundWave.h"
@@ -29,6 +31,25 @@ bool FMcpMetaSoundRenderBudgetTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("but not beside another"), McpMetaSoundRender::FitsBudget(1, 2 * Budget));
     TestTrue(TEXT("two halves run side by side"), McpMetaSoundRender::FitsBudget(Budget / 2, Budget / 2));
     TestFalse(TEXT("a byte more waits"), McpMetaSoundRender::FitsBudget(Budget / 2, Budget / 2 + 1));
+    return true;
+}
+
+// The audio stream cache is shared: a batch runs beside the running ones only while its waves' streamed audio and theirs
+// fit the cache together, in bytes and in chunks, and alone whatever its size; one the cache cannot hold alone is
+// refused, naming both sizes.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMetaSoundRenderStreamCacheTest, "EngineWire.Audio.MetaSoundRender.StreamCache", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpMetaSoundRenderStreamCacheTest::RunTest(const FString& Parameters)
+{
+    using McpMetaSoundRender::FStreamed;
+    const uint64 MiB = 1024 * 1024;
+    const FStreamed Cache{64 * MiB, 100}, Running{40 * MiB, 40};
+    TestTrue(TEXT("a batch that fits beside the running ones runs"), McpMetaSoundRender::FitsStreamCache(Running, FStreamed{20 * MiB, 20}, Cache));
+    TestFalse(TEXT("one that does not waits"), McpMetaSoundRender::FitsStreamCache(Running, FStreamed{30 * MiB, 30}, Cache));
+    TestFalse(TEXT("so does one past the cache's chunks"), McpMetaSoundRender::FitsStreamCache(FStreamed{MiB, 90}, FStreamed{MiB, 20}, Cache));
+    TestTrue(TEXT("with nothing running, any batch runs"), McpMetaSoundRender::FitsStreamCache(FStreamed(), FStreamed{100 * MiB, 200}, Cache));
+    TestTrue(TEXT("one the cache holds is not refused"), McpMetaSoundRender::StreamCacheError(FStreamed{64 * MiB, 100}, Cache).IsEmpty());
+    const FString Error = McpMetaSoundRender::StreamCacheError(FStreamed{100 * MiB, 50}, Cache);
+    TestTrue(TEXT("one it cannot hold alone is refused with both sizes: ") + Error, Error.Contains(TEXT("100.0 MiB")) && Error.Contains(TEXT("64.0 MiB")));
     return true;
 }
 
@@ -123,6 +144,49 @@ bool FMcpMetaSoundRenderCallerTest::RunTest(const FString& Parameters)
         TestFalse(TEXT("and with another request's caller active"), McpMetaSoundRender::Start(Jobs(), Never, CallerA, Error, Code));
         TestEqual(TEXT("as PATH_NOT_PERMITTED too"), Code, FString(TEXT("PATH_NOT_PERMITTED")));
     }
+    return true;
+}
+#endif
+
+#if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_GRAPH_IR_METASOUND
+// A batch that waits for its turn is judged again when the turn comes; one that then plays what its caller may not (its
+// wave moved into another team's folder meanwhile) fails with PATH_NOT_PERMITTED in its output, as Start refuses one.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMetaSoundRenderTurnRefusedTest, "EngineWire.Audio.MetaSoundRender.TurnRefused", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpMetaSoundRenderTurnRefusedTest::RunTest(const FString& Parameters)
+{
+    const TSharedRef<FMcpPathGateFixture> Fixture = MakeShared<FMcpPathGateFixture>();
+    USoundWave* Wave = Fixture->Make<USoundWave>(Fixture->TeamA, TEXT("SW_RenderTurn"));
+    McpMetaSoundRender::FCaller CallerA;
+    {
+        const McpCapabilityPrincipal::FActiveRequestScope Active(&Fixture->A);
+        CallerA = McpMetaSoundRender::CallerNow();
+    }
+    TArray<McpMetaSoundRender::FJob> Jobs;
+    McpMetaSoundRender::FJob& Job = Jobs.AddDefaulted_GetRef();
+    Job.Sound.Reset(McpMetaSoundRender::MakeProbe(TEXT("TurnProbe"), nullptr));
+    Job.bDiscard = true;
+    Job.Frames = 480;
+    Job.Waves.Add(Wave);
+    // The whole budget held, so the batch waits for its turn.
+    TSharedPtr<McpMetaSoundRender::FOutput, ESPMode::ThreadSafe> Hold = McpMetaSoundRender::MakeOutput(McpMetaSoundRender::HeldBudget);
+    const TSharedRef<FString> Code = MakeShared<FString>(), Failed = MakeShared<FString>();
+    FString Error, StartCode;
+    const bool bStarted = McpMetaSoundRender::Start(MoveTemp(Jobs), [Code, Failed](const McpMetaSoundRender::FOutputRef& Output, const FString& Why) { *Code = Output->Code; *Failed = Why.IsEmpty() ? FString(TEXT("(none)")) : Why; },
+                                                    CallerA, Error, StartCode);
+    TestTrue(FString::Printf(TEXT("a batch of its own wave starts waiting (%s)"), *Error), bStarted);
+    UPackage* Theirs = Fixture->Make<USoundWave>(Fixture->TeamB, TEXT("SW_RenderTurnTheirs"))->GetOutermost();
+    Wave->Rename(TEXT("SW_RenderTurnMoved"), Theirs, REN_DontCreateRedirectors | REN_NonTransactional);
+    Hold.Reset();
+    const double Until = FPlatformTime::Seconds() + 10.0;
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Fixture, Code, Failed, Until]() {
+        if (Failed->IsEmpty() && FPlatformTime::Seconds() < Until)
+        {
+            return false;
+        }
+        TestTrue(TEXT("its turn finds the wave outside the caller's paths: ") + *Failed, Failed->Contains(TEXT("outside the paths")) && !Failed->Contains(TEXT("SW_RenderTurn")));
+        TestEqual(TEXT("as PATH_NOT_PERMITTED"), *Code, FString(TEXT("PATH_NOT_PERMITTED")));
+        return true;
+    }));
     return true;
 }
 #endif

@@ -39,6 +39,11 @@ enum class EStep : uint8
     Failed
 };
 
+/** Whether Caller may reach everything each voice's job plays (Reachable, judged as that caller whichever request is
+ *  active now), each voice's waves taken from its graph as it is now; false with OutError when one reaches what it may
+ *  not (the refusal names nothing it reached). */
+bool Admit(TArray<FVoice>& Voices, const FCaller& Caller, FString& OutError);
+
 /** Why a voice did not start within the bound: a wave it plays not in memory, or its graph unheard. */
 FString Unstarted(const FVoice& Voice);
 

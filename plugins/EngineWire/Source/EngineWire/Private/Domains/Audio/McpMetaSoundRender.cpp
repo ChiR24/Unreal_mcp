@@ -4,7 +4,7 @@
 
 #if MCP_HAS_GRAPH_IR_METASOUND
 #include "Containers/Ticker.h"
-#include "Domains/Audio/Render/McpMetaSoundVoice.h"
+#include "Domains/Audio/Render/McpMetaSoundBudget.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/CoreDelegates.h"
@@ -75,10 +75,12 @@ void EndAllAtExit()
     }
 }
 
-// The batch's renders handed to Done with its share of the budget, which they hold until the last reference goes.
-void Finish(const TSharedRef<FBatch>& Batch, const FString& Error)
+// The batch's renders handed to Done with its share of the budget, which they hold until the last reference goes, and
+// the code of its failure (Error), RENDER_FAILED unless a waiting batch's turn found it reaching what it may not.
+void Finish(const TSharedRef<FBatch>& Batch, const FString& Error, const TCHAR* Code = TEXT("RENDER_FAILED"))
 {
     const FOutputRef Output = MakeOutput(Batch->bRunning ? Batch->Bytes : 0);
+    Output->Code = Error.IsEmpty() ? FString() : FString(Code);
     End(Batch); // gives back the running share: the output took its own above
     for (FVoice& Voice : Batch->Voices)
     {
@@ -91,49 +93,44 @@ void Finish(const TSharedRef<FBatch>& Batch, const FString& Error)
     }
 }
 
-// Whether the batch's turn has come: every batch that came before it runs, and its output fits beside what the running
-// batches and the outputs still held take.
-bool TurnCame(const TSharedRef<FBatch>& Batch)
+// The streamed audio the running batches other than Batch hold, each wave once (Seen: the waves counted, so Batch's own
+// count leaves out those they hold already).
+FStreamed TakenBeside(const TSharedRef<FBatch>& Batch, TSet<const USoundWave*>& Seen)
 {
-    for (const TSharedRef<FBatch>& Earlier : Batches())
+    FStreamed Taken;
+    for (const TSharedRef<FBatch>& Other : Batches())
     {
-        if (Earlier == Batch)
-        {
-            break;
-        }
-        if (!Earlier->bRunning)
-        {
-            return false;
-        }
+        Taken += Other != Batch && Other->bRunning ? StreamedOf(Other->Voices, Seen) : FStreamed();
     }
-    return FitsBudget(Held().load(), Batch->Bytes);
+    return Taken;
 }
 
-// Whether the batch's caller may reach everything each job plays (Reachable, judged as that caller whichever request is
-// active now), each job's waves taken from its graph as it is now; false with OutError when one reaches what it may not.
-bool Admit(FBatch& Batch, FString& OutError)
+// Whether the batch's turn has come: every batch that came before it runs, and its output fits beside what the running
+// batches and the outputs still held take, and its waves' streamed audio beside what the running batches hold.
+bool TurnCame(const TSharedRef<FBatch>& Batch)
 {
-    const McpCapabilityPrincipal::FActiveRequestScope AsCaller(Batch.Caller.Get());
-    for (FVoice& Voice : Batch.Voices)
+    // Every batch before it runs when the first that does not is this one.
+    if (Batches().IndexOfByPredicate([](const TSharedRef<FBatch>& Each) { return !Each->bRunning; }) != Batches().IndexOfByKey(Batch))
     {
-        if (!Reachable(Voice.Job))
-        {
-            const FString Why = TEXT("The render plays a MetaSound, or an asset its graph references, outside the paths this caller may use; nothing was rendered.");
-            OutError = Voice.Job.Label.IsEmpty() ? Why : Voice.Job.Label + TEXT(": ") + Why;
-            return false;
-        }
-        Voice.Audio = WaveAudio(PlayedWaves(Voice.Job));
+        return false;
     }
-    return true;
+    TSet<const USoundWave*> Seen;
+    const FStreamed Taken = TakenBeside(Batch, Seen);
+    return FitsBudget(Held().load(), Batch->Bytes) && FitsStreamCache(Taken, StreamedOf(Batch->Voices, Seen), StreamCache());
 }
 
 // The batch runs: its share of the budget taken, and each voice's generator made, or its waves first asked for; false
-// with OutError when a wave has no audio or a source makes no generator.
+// with OutError when its waves' streamed audio is more than the cache holds, a wave has no audio or a source makes no
+// generator.
 bool Run(const TSharedRef<FBatch>& Batch, FString& OutError)
 {
     Held() += Batch->Bytes;
     Batch->bRunning = true;
     Batch->Deadline = FPlatformTime::Seconds() + BuildSeconds;
+    if (!CacheHolds(Batch->Voices, OutError))
+    {
+        return false;
+    }
     for (FVoice& Voice : Batch->Voices)
     {
         if (!Prepare(Voice, OutError))
@@ -159,12 +156,27 @@ bool Tick(const TSharedRef<FBatch>& Batch)
         {
             return true; // it waits, holding no generator and none of its waves' audio
         }
-        // Its graphs may have changed while it waited: judged again, as its caller, before anything is rendered.
-        if (!Admit(*Batch, Error) || !Run(Batch, Error))
+        // Its graphs may have changed while it waited: judged again, as its caller, before anything is rendered; waves
+        // it plays now that the running batches leave no room for wait again.
+        if (!Admit(Batch->Voices, Batch->Caller, Error))
+        {
+            Finish(Batch, Error, TEXT("PATH_NOT_PERMITTED"));
+            return false;
+        }
+        if (!TurnCame(Batch))
+        {
+            return true;
+        }
+        if (!Run(Batch, Error))
         {
             Finish(Batch, Error);
             return false;
         }
+    }
+    if (!CacheHolds(Batch->Voices, Error)) // counted again each round: a wave still being built is counted once built
+    {
+        Finish(Batch, Error);
+        return false;
     }
     const double Until = FPlatformTime::Seconds() + SliceSeconds;
     bool bAll = true;
@@ -191,7 +203,8 @@ bool Tick(const TSharedRef<FBatch>& Batch)
         }
         if (!Voice.bDone && !Voice.bStarted && FPlatformTime::Seconds() > Batch->Deadline)
         {
-            Finish(Batch, Unstarted(Voice));
+            TSet<const USoundWave*> Seen;
+            Finish(Batch, Unstarted(Voice) + StreamCacheShared(Voice, TakenBeside(Batch, Seen), StreamCache()));
             return false;
         }
         bAll = bAll && Voice.bDone;
@@ -218,16 +231,6 @@ FOutputRef MakeOutput(int64 Bytes)
 int64 HeldNow()
 {
     return Held().load();
-}
-
-int64 HeldBytes(const FJob& Job)
-{
-    return int64(FMath::Max(Job.Frames, 0)) * (Job.Channels > 1 ? 2 : 1) * int64(sizeof(float));
-}
-
-bool FitsBudget(int64 Taken, int64 Bytes)
-{
-    return Taken == 0 || Taken + Bytes <= HeldBudget;
 }
 
 FCaller CallerNow()
@@ -260,7 +263,7 @@ bool Start(TArray<FJob>&& Jobs, FDone Done, const FCaller& Caller, FString& OutE
             return false;
         }
     }
-    if (!Admit(*Batch, OutError))
+    if (!Admit(Batch->Voices, Batch->Caller, OutError))
     {
         OutCode = TEXT("PATH_NOT_PERMITTED");
         End(Batch);

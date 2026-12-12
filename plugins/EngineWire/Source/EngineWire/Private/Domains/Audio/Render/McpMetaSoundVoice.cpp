@@ -4,6 +4,7 @@
 
 #if MCP_HAS_GRAPH_IR_METASOUND
 #include "Engine/Engine.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "MetasoundGenerator.h"
 
 namespace McpMetaSoundRender
@@ -45,6 +46,22 @@ bool Begin(FVoice& Voice, FString& OutError)
     return true;
 }
 } // namespace
+
+bool Admit(TArray<FVoice>& Voices, const FCaller& Caller, FString& OutError)
+{
+    const McpCapabilityPrincipal::FActiveRequestScope AsCaller(Caller.Get());
+    for (FVoice& Voice : Voices)
+    {
+        if (!Reachable(Voice.Job))
+        {
+            const FString Why = TEXT("The render plays a MetaSound, or an asset its graph references, outside the paths this caller may use; nothing was rendered.");
+            OutError = Voice.Job.Label.IsEmpty() ? Why : Voice.Job.Label + TEXT(": ") + Why;
+            return false;
+        }
+        Voice.Audio = WaveAudio(PlayedWaves(Voice.Job));
+    }
+    return true;
+}
 
 FString Unstarted(const FVoice& Voice)
 {

@@ -69,7 +69,8 @@ void Answer(const TSharedRef<FRun>& Run, TFunction<void(UEngineWireSubsystem&)> 
     McpAudioHandlers::McpAudioLatentReply(Run->Self, Run->RequestId, Run->Action, MoveTemp(Work));
 }
 
-// A refusal before the write: RENDER_FAILED, or WRITE_FAILED when the bank could not be written into the probe.
+// A refusal before the write: RENDER_FAILED (or the render's own code: PATH_NOT_PERMITTED for a pass that waited for its
+// turn and then reached what the caller may not), or WRITE_FAILED when the bank could not be written into the probe.
 void Refuse(const TSharedRef<FRun>& Run, const FString& Error, const FString& Code = TEXT("RENDER_FAILED"))
 {
     Answer(Run, [Run, Error, Code](UEngineWireSubsystem& Self) { Self.SendAutomationError(Run->Socket, Run->RequestId, Error + Run->Untouched, Code); });
@@ -195,7 +196,7 @@ void Play(const TSharedRef<FRun>& Run)
         }
         else
         {
-            Refuse(Run, Failed);
+            Refuse(Run, Failed, Output->Code);
         }
     };
     if (!McpMetaSoundRender::Start(MoveTemp(Jobs), Done, Run->Caller, Error, Code))
@@ -233,11 +234,11 @@ void Audit(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcp
     const McpMetaSoundRender::FDone Done = [Run, Path, SoundName](const McpMetaSoundRender::FOutputRef& Output, const FString& Failed)
     {
         Run->Heard = Output;
-        Answer(Run, [Run, Path, SoundName, Failed](UEngineWireSubsystem& Self)
+        Answer(Run, [Run, Path, SoundName, Failed, Code = Output->Code](UEngineWireSubsystem& Self)
         {
             if (!Failed.IsEmpty())
             {
-                Self.SendAutomationError(Run->Socket, Run->RequestId, Failed, TEXT("RENDER_FAILED"));
+                Self.SendAutomationError(Run->Socket, Run->RequestId, Failed, Code);
                 return;
             }
             const FJudged Judged = Judge(Run->Derived, Run->Heard->Rendered[0].Left);
