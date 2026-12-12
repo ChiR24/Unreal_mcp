@@ -186,6 +186,15 @@ describe('a path-restricted caller sees the open level only when it lies inside 
     expect(sky.indexOf('McpHandlerUtils::GetEditorWorld()')).toBeLessThan(sky.indexOf('GetAllLevelActorsUnheld()'));
     expect(sky).toMatch(/const TArray<AActor\*> Seen = SkyLights\.FilterByPredicate\([^;]*ActiveRequestPermitsObject\(Actor\)/u);
     expect(sky).not.toMatch(/for \(AActor\* SkyLight : SkyLights\)/u);
+    // The level's one sky light outside the caller's paths: the branch answers and returns before anything names it or
+    // writes to it, refusing a recapture or a name asked for.
+    const outside = sky.indexOf('if (Kept && Seen.IsEmpty())');
+    expect(outside).toBeGreaterThan(-1);
+    const branch = sliceBetween(sky.slice(outside), 'if (Kept && Seen.IsEmpty())', '\n    }\n');
+    expect(branch).toMatch(/PATH_NOT_PERMITTED[\s\S]*return true;[\s\S]*return true;/u);
+    expect(branch).not.toMatch(/McpActorRef|SetActorLabel|RecaptureSky|AddVerification/u);
+    expect(outside).toBeLessThan(sky.indexOf('SetActorLabel('));
+    expect(outside).toBeLessThan(sky.indexOf('RecaptureSky('));
   });
 
   it('judges each world by its map, through the shared permit, and counts the levels it withholds', () => {

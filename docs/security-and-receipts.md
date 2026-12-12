@@ -353,9 +353,11 @@ tells the editor of the change as the engine's own clear does. `get_editor_focus
 Blueprint editors whose asset lies inside the prefixes or is the engine's own
 (`/Engine` content), as every held read gives it.
 `ensure_single_sky_light` counts every sky light in the level, since their
-light adds up, but names and keeps only the caller's, and refuses
-(`PATH_NOT_PERMITTED`) to change the level's one sky light when it lies
-outside.
+light adds up, but names and keeps only the caller's. When the level's one sky
+light lies outside, a call with no `name` and no `recapture` succeeds with it
+counted (`outsideCallerPaths: 1`) and not named; one that would write to it, a
+`name` asked for (whatever its label already is, so no guess learns it) or a
+`recapture`, is refused (`PATH_NOT_PERMITTED`) before anything changes.
 
 A Play session copies the level open in the editor, so the same rule holds for
 the session itself (`McpPlayGuard`, called in both dispatch entries before any
