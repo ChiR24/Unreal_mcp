@@ -345,7 +345,9 @@ and the replay and photo mode probes keep the world they were judged in and end
 (`VIEWPORT_CHANGED`, `PIE_NOT_RUNNING`) when another one takes its place.
 
 The editor's log is held the same way (`McpLogReaders`). Each line keeps whose
-request logged it, and a line no request logged belongs to no caller. A
+request logged it, with the prefixes that caller held then, so the same caller
+with its prefixes changed reads none of its earlier lines; a line no request
+logged belongs to no caller. A
 path-restricted caller reads only the lines its own requests logged that name
 nothing outside its prefixes, by path or by a bare name (the engine names a
 world it closes, an asset or a class by its short name, so each word that is the
@@ -360,7 +362,10 @@ UnrealBuildTool's and Live Coding's logs, crash reports, Unreal Insights traces,
 and listing or deleting the MCP's output files.
 A bare name counts as outside content only when the caller's own request did not
 supply that word and no object of that name lies within its reach, and a name
-holding `-` or a sub-object's name is looked up whole.
+holding `-` or a sub-object's name is looked up whole. Every name a request
+supplies is kept for that judgement: a path-restricted call supplying more than
+65,536 distinct names, or nesting them more than 32 levels deep, is refused with
+`INVALID_ARGUMENT` before it runs.
 A live-log subscriber with no principal on record, such as a bridge socket told
 to authenticate again (`REAUTHENTICATION_REQUIRED`), is sent no line, and that
 socket's log subscription ends with its principal.
@@ -370,7 +375,8 @@ another thread's lines are left out of them.
 The Blueprint runtime errors a reply quotes (`playtest`'s message and verdict,
 `explore_level`'s findings, `runtime_report`, the warnings a reply carries) are
 the caller's only when the Blueprint and every object that raised them lie
-inside its prefixes or are the engine's own.
+inside its prefixes or are the engine's own, and the error's message and cause
+name nothing outside its prefixes, by path or by a bare name.
 The notice that the last editor ended while running a capability goes to a
 caller held to paths only when the call that was running was its own.
 

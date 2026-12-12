@@ -12,8 +12,13 @@
 // records of the whole editor no request owns (RefuseWholeEditorRecord) are refused a caller held to paths.
 namespace McpLogReaders
 {
-// The caller a line logged now belongs to (McpCapabilityPrincipal::CallOwner), "" outside every request. Any thread: off
-// the game thread no request is served.
+// Whose a line Principal logs is: its caller (McpCapabilityPrincipal::CallOwner) and, held to paths, those paths. What a
+// line names by a bare name was judged against its writer's paths when it was logged (NamedNow), so the same caller
+// with its paths changed (a profile narrowed) owns none of its earlier lines.
+FString OwnerOf(const FMcpCapabilityPrincipal& Principal);
+
+// The owner a line logged now has (OwnerOf the request being served), "" outside every request. Any thread: off the game
+// thread no request is served.
 FString CallerNow();
 
 // Whether Viewer may read a line Caller logged, before the line is shown: cheap, so a reader asks it under its lock.

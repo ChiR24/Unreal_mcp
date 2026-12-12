@@ -40,6 +40,7 @@ struct FLive
     TMap<FString, TPair<int32, McpDatalog::FAtomText>> Held; // each fact and how many owners hold it
     TSet<FName> Dirty;
     TSet<FName> Targets;
+    double Used = 0; // when its caller last audited
 };
 
 // The engines by caller: one for each caller held to path prefixes (by its identity and prefixes), and "", shared by
@@ -50,13 +51,26 @@ TMap<FString, TUniquePtr<FLive>>& Lives()
     return All;
 }
 
+// Held callers' engines kept at most: the one used longest ago goes first, and its caller's next audit builds its engine
+// again from the registry, as its first audit did, sharing no other caller's state.
+constexpr int32 MaxHeldEngines = 8;
+
 FLive& LiveOfCaller()
 {
     const FMcpCapabilityPrincipal* Caller = McpCapabilityPrincipal::ActiveRequestPrincipal();
     const FString Key = Caller && Caller->IsPathRestricted()
         ? Caller->Identity + TEXT("\n") + FString::Join(Caller->AllowedPathPrefixes, TEXT("\n")) : FString();
-    TUniquePtr<FLive>& Slot = Lives().FindOrAdd(Key);
+    TMap<FString, TUniquePtr<FLive>>& All = Lives();
+    if (!Key.IsEmpty() && !All.Contains(Key) && All.Num() - (All.Contains(FString()) ? 1 : 0) >= MaxHeldEngines)
+    {
+        const FString* Oldest = nullptr;
+        for (const TPair<FString, TUniquePtr<FLive>>& Each : All)
+            if (!Each.Key.IsEmpty() && (!Oldest || Each.Value->Used < All[*Oldest]->Used)) Oldest = &Each.Key;
+        if (Oldest) All.Remove(FString(*Oldest));
+    }
+    TUniquePtr<FLive>& Slot = All.FindOrAdd(Key);
     if (!Slot.IsValid()) Slot = MakeUnique<FLive>();
+    Slot->Used = FPlatformTime::Seconds();
     return *Slot;
 }
 
@@ -81,10 +95,7 @@ FHooks& Hooks()
 void Unhook()
 {
     FHooks& L = Hooks();
-    if (!L.bHooked)
-    {
-        return;
-    }
+    if (!L.bHooked) return;
     if (FAssetRegistryModule* Module = FModuleManager::GetModulePtr<FAssetRegistryModule>(TEXT("AssetRegistry")))
     {
         IAssetRegistry& Registry = Module->Get();
@@ -100,10 +111,7 @@ void Unhook()
 void Hook()
 {
     FHooks& L = Hooks();
-    if (L.bHooked)
-    {
-        return;
-    }
+    if (L.bHooked) return;
     L.bHooked = true;
     IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
     L.Added = Registry.OnAssetAdded().AddLambda([](const FAssetData& Asset) { MarkDirty(Asset.PackageName); });
@@ -120,11 +128,7 @@ void Hook()
     });
     // The registry outlives this module's code only until exit: unbind before then, so no event reaches unloaded code.
     static bool bExitHooked = false;
-    if (!bExitHooked)
-    {
-        bExitHooked = true;
-        FCoreDelegates::OnPreExit.AddStatic(&Unhook);
-    }
+    if (!bExitHooked) { bExitHooked = true; FCoreDelegates::OnPreExit.AddStatic(&Unhook); }
 }
 
 // Sets an owner's facts to Now, noting each fact that no owner held before (Came) or no owner holds now (Went).
@@ -133,10 +137,7 @@ void Own(FLive& L, const FString& Owner, TArray<McpDatalog::FAtomText> Now, TArr
     TMap<FString, McpDatalog::FAtomText> Next;
     for (McpDatalog::FAtomText& Fact : Now) Next.Add(KeyOf(Fact), MoveTemp(Fact));
     TSet<FString> Before;
-    if (const TArray<McpDatalog::FAtomText>* Old = L.ByOwner.Find(Owner))
-    {
-        for (const McpDatalog::FAtomText& Fact : *Old) Before.Add(KeyOf(Fact));
-    }
+    if (const TArray<McpDatalog::FAtomText>* Old = L.ByOwner.Find(Owner)) for (const McpDatalog::FAtomText& Fact : *Old) Before.Add(KeyOf(Fact));
     for (const FString& Key : Before)
     {
         if (Next.Contains(Key)) continue;

@@ -15,9 +15,18 @@ namespace McpLogWords
 // "Arena").
 void ForEachName(const FString& Text, TFunctionRef<void(FName)> Each);
 
+// The most names one call of a caller held to paths may supply, and how deep it may nest them: past either, a name would
+// go unkept and be judged as if another had written it, so the call is refused before it runs.
+inline constexpr int32 MaxSuppliedWords = 65536;
+inline constexpr int32 MaxSuppliedDepth = 32;
+
 // Keeps the words RequestId's payload supplies (each string value and key, split by ForEachName), for a caller held to
-// paths. Game thread; the oldest are dropped once enough newer ones are kept.
-void Remember(const FString& RequestId, const TSharedPtr<FJsonObject>& Payload);
+// paths, every one or, past MaxSuppliedWords or MaxSuppliedDepth, none (false: refuse the call). Game thread; the oldest
+// requests' words are dropped once enough newer ones are kept.
+bool Remember(const FString& RequestId, const TSharedPtr<FJsonObject>& Payload);
+
+// Why a call Remember kept nothing of was refused.
+FString Refusal();
 
 // While one lives, the request being served is RequestId (its dispatch, its latent reply; a run_script step is its
 // script's): Supplied answers with what it supplied. Game thread.

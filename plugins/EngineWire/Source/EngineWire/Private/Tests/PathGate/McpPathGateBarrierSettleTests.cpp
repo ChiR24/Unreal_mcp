@@ -238,12 +238,13 @@ bool FMcpPathGateBarrierEnumTest::RunTest(const FString& Parameters)
 	const FString Split = Tag + TEXT("-split");
 	int32 Steps = 0;
 	int32 Unsafe = 0;
+	bool bSplit = false;
 	McpUndoLedger::Begin(Split);
 	{
 		const McpCapabilityPrincipal::FActiveRequestScope Scope(&Fixture.A);
 		const McpWriteBarrier::FScope Barrier(Split);
 		TSharedPtr<FJsonObject> Out;
-		HandleEnumSplit(TEXT("split_enum"), Params, Out);
+		bSplit = HandleEnumSplit(TEXT("split_enum"), Params, Out) && Out.IsValid() && Out->GetBoolField(TEXT("success"));
 	}
 	for (int32 Index = GEditor->Trans->GetQueueLength() - GEditor->Trans->GetUndoCount() - 1; Index >= 0; --Index)
 	{
@@ -256,9 +257,13 @@ bool FMcpPathGateBarrierEnumTest::RunTest(const FString& Parameters)
 		Unsafe += McpStepRestoresEnum(Step) ? 1 : 0;
 	}
 	McpUndoLedger::End();
+	UUserDefinedEnum* Made = FindObject<UUserDefinedEnum>(nullptr, *(Fixture.TeamA + TEXT("/E_SplitMade.E_SplitMade")));
+	// What it left is read only from a split that went: one refused leaves no step, and proves nothing.
+	TestTrue(TEXT("split_enum runs for Team A in its own folder"), bSplit);
+	TestNotNull(TEXT("and makes its enum"), Made);
 	TestEqual(TEXT("split_enum leaves no step that holds an enum's saved state"), Unsafe, 0);
 	TestTrue(TEXT("its display names are one step at most"), Steps <= 1);
-	if (UUserDefinedEnum* Made = FindObject<UUserDefinedEnum>(nullptr, *(Fixture.TeamA + TEXT("/E_SplitMade.E_SplitMade"))))
+	if (Made)
 	{
 		Fixture.Packages.Add(Made->GetOutermost());
 		Fixture.Keep(Made);

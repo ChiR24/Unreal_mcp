@@ -30,7 +30,10 @@ describe('a path-restricted caller is told no number about content outside its p
     const counts = code('Core/Security/McpReplyCounts.cpp');
     expect(counts).toMatch(/if \(At >= 0 && Field\.Value->AsNumber\(\) == Cuts\[At\]\.Was\)/u);
     expect(counts).toMatch(/else if \(At != INDEX_NONE\)\s*\{\s*Withheld\.Add\(Key\);/u);
-    expect(counts).toContain('return Cuts.Num() == 1 ? 0 : CountsSeveral;');
+    // count or totalCount names the one cut list only when no other list beside it is as long.
+    const counted = sliceBetween(counts, 'int32 CountedList(', '\n}\n');
+    expect(counted).toMatch(/if \(Cuts\.Num\(\) != 1\)\s*\{\s*return CountsSeveral;/u);
+    expect(counted).toMatch(/!= Cuts\[0\]\.Key &&[\s\S]*?AsArray\(\)\.Num\(\) == Value\)\s*\{\s*return CountsSeveral;/u);
   });
 
   it('drops a list entry emptied by what it lost, and decides an entry by its identifying path', () => {
@@ -83,8 +86,17 @@ describe('a path-restricted caller is told no number about content outside its p
   it("keeps a held caller's audit engine its own, so what came and went is its own", () => {
     const live = code('Domains/AssetWorkflow/Audit/McpAssetAuditLive.cpp');
     expect(live).toMatch(/Caller && Caller->IsPathRestricted\(\)\s*\? Caller->Identity \+ TEXT\("\\n"\) \+ FString::Join\(Caller->AllowedPathPrefixes/u);
-    expect(sliceBetween(live, 'FLiveResult RunLive(', '\n}\n')).toContain('FLive& L = LiveOfCaller();');
+    expect(sliceBetween(live, 'FLiveResult RunLive(', '\n}\n')).toMatch(/FLive& \w+ = LiveOfCaller\(\);/u);
     expect(live).not.toMatch(/static FLive Instance/u);
-    expect(live).toMatch(/const bool bSeen = McpHandlerUtils::HeldPackage\(Package\.ToString\(\)\) \|\| L\.ByOwner\.Contains\(Package\.ToString\(\)\);/u);
+    expect(live).toMatch(/const bool bSeen = McpHandlerUtils::HeldPackage\(Package\.ToString\(\)\) \|\| \w+\.ByOwner\.Contains\(Package\.ToString\(\)\);/u);
+  });
+
+  it('keeps a bounded number of held callers\' audit engines, dropping the one used longest ago', () => {
+    const live = code('Domains/AssetWorkflow/Audit/McpAssetAuditLive.cpp');
+    expect(live).toMatch(/constexpr int32 MaxHeldEngines = \d+;/u);
+    const of = sliceBetween(live, 'FLive& LiveOfCaller(', '\n}\n');
+    expect(of).toMatch(/>= MaxHeldEngines\)/u);
+    expect(of).toMatch(/Each\.Value->Used < /u);
+    expect(of).toMatch(/\w+->Used = FPlatformTime::Seconds\(\);/u);
   });
 });

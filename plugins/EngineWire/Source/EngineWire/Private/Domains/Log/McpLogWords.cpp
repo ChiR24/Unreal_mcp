@@ -8,12 +8,13 @@ namespace McpLogWords
 namespace Kept // named: a unity blob merges files, and anonymous helper names collide
 {
 constexpr int32 MaxRequests = 256;
-constexpr int32 MaxWords = 4096;
-constexpr int32 MaxDepth = 32;
+constexpr int32 MaxKeptWords = 4 * MaxSuppliedWords; // all kept requests' words: the oldest requests go first
 
-// What each held caller's request supplied, oldest first, and the one being served (game thread only).
+// What each held caller's request supplied, oldest first, how many words those hold, and the one being served (game
+// thread only).
 TMap<FString, TSharedRef<const TSet<FName>>> ByRequest;
 TArray<FString> Order;
+int32 KeptWords = 0;
 const TSet<FName>* Active = nullptr;
 
 bool IsBreak(TCHAR Char)
@@ -21,42 +22,53 @@ bool IsBreak(TCHAR Char)
 	return FChar::IsWhitespace(Char) || FCString::Strchr(INVALID_OBJECTNAME_CHARACTERS, Char) != nullptr;
 }
 
-void AddWords(const FString& Text, TSet<FName>& Words)
+// False once the payload supplies more than one call may (MaxSuppliedWords names, MaxSuppliedDepth levels): it is then
+// refused whole, so no name it supplies is judged as if another had written it.
+bool AddWords(const FString& Text, TSet<FName>& Words)
 {
-	ForEachName(Text, [&Words](FName Word)
-	{
-		if (Words.Num() < MaxWords)
-		{
-			Words.Add(Word);
-		}
-	});
+	ForEachName(Text, [&Words](FName Word) { if (Words.Num() <= MaxSuppliedWords) Words.Add(Word); });
+	return Words.Num() <= MaxSuppliedWords;
 }
 
-void AddWords(const TSharedPtr<FJsonValue>& Value, TSet<FName>& Words, int32 Depth)
+bool AddWords(const TSharedPtr<FJsonValue>& Value, TSet<FName>& Words, int32 Depth)
 {
-	if (!Value.IsValid() || Depth > MaxDepth)
+	if (!Value.IsValid())
 	{
-		return;
+		return true;
+	}
+	if (Depth > MaxSuppliedDepth)
+	{
+		return false;
 	}
 	if (Value->Type == EJson::String)
 	{
-		AddWords(Value->AsString(), Words);
+		return AddWords(Value->AsString(), Words);
 	}
-	else if (Value->Type == EJson::Array)
+	if (Value->Type == EJson::Array)
 	{
 		for (const TSharedPtr<FJsonValue>& Each : Value->AsArray())
 		{
-			AddWords(Each, Words, Depth + 1);
+			if (!AddWords(Each, Words, Depth + 1)) return false;
 		}
 	}
 	else if (Value->Type == EJson::Object && Value->AsObject().IsValid())
 	{
 		for (const auto& Field : Value->AsObject()->Values)
 		{
-			AddWords(FString(*Field.Key), Words);
-			AddWords(Field.Value, Words, Depth + 1);
+			if (!AddWords(FString(*Field.Key), Words) || !AddWords(Field.Value, Words, Depth + 1)) return false;
 		}
 	}
+	return true;
+}
+
+void Forget(const FString& RequestId)
+{
+	if (const TSharedRef<const TSet<FName>>* Found = ByRequest.Find(RequestId))
+	{
+		KeptWords -= (*Found)->Num();
+		ByRequest.Remove(RequestId);
+	}
+	Order.Remove(RequestId);
 }
 } // namespace Kept
 
@@ -101,22 +113,32 @@ void ForEachName(const FString& Text, TFunctionRef<void(FName)> Each)
 	}
 }
 
-void Remember(const FString& RequestId, const TSharedPtr<FJsonObject>& Payload)
+bool Remember(const FString& RequestId, const TSharedPtr<FJsonObject>& Payload)
 {
 	if (RequestId.IsEmpty() || !Payload.IsValid())
 	{
-		return;
+		return true;
 	}
 	TSharedRef<TSet<FName>> Words = MakeShared<TSet<FName>>();
-	Kept::AddWords(MakeShared<FJsonValueObject>(Payload), *Words, 0);
-	if (Kept::Order.Num() >= Kept::MaxRequests && !Kept::ByRequest.Contains(RequestId))
+	if (!Kept::AddWords(MakeShared<FJsonValueObject>(Payload), *Words, 0))
 	{
-		Kept::ByRequest.Remove(Kept::Order[0]);
-		Kept::Order.RemoveAt(0);
+		return false;
 	}
-	Kept::Order.Remove(RequestId);
+	Kept::Forget(RequestId);
+	while (Kept::Order.Num() > 0 && (Kept::Order.Num() >= Kept::MaxRequests || Kept::KeptWords + Words->Num() > Kept::MaxKeptWords))
+	{
+		Kept::Forget(Kept::Order[0]);
+	}
 	Kept::Order.Add(RequestId);
 	Kept::ByRequest.Add(RequestId, Words);
+	Kept::KeptWords += Words->Num();
+	return true;
+}
+
+FString Refusal()
+{
+	return FString::Printf(TEXT("This call supplies more names than one call of a caller held to paths may (%d distinct, nested "
+		"at most %d deep). Nothing was done."), MaxSuppliedWords, MaxSuppliedDepth);
 }
 
 FScope::FScope(const FString& RequestId)

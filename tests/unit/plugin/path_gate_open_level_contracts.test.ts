@@ -323,7 +323,8 @@ describe('a path-restricted caller sees the open level only when it lies inside 
     const read = send.indexOf('const bool bWithheld = McpPrequeueGate::IsRequestWithheld(RequestId);');
     expect(read).toBeGreaterThan(-1);
     expect(read).toBeLessThan(send.lastIndexOf('McpPrequeueGate::ForgetRequestPrincipal(RequestId);'));
-    const at = send.indexOf('if (bWithheld) { McpWriteBarrier::ExplainWithheld(bSuccess, EffectiveMessage, EffectiveErrorCode, EffectiveResult); }');
+    const at = send.search(/if \(bWithheld\)\s*\{\s*McpWriteBarrier::ExplainWithheld\(bSuccess, EffectiveMessage, EffectiveErrorCode, EffectiveResult\);\s*\}/u);
+    expect(at).toBeGreaterThan(-1);
     expect(at).toBeGreaterThan(send.indexOf('SanitizeEngineErrorForResponse(EffectiveMessage)'));
     expect(at).toBeGreaterThan(send.indexOf('McpWriteBarrier::Rollback('));
     expect(at).toBeLessThan(send.indexOf('McpReplyScope::Confine(*HeldCaller, RequestId, EffectiveMessage,'));

@@ -9,8 +9,9 @@ namespace
 constexpr int32 CountsSeveral = -2;
 
 // The cut list a numeric field counts by its key: <list>Count or <one>Count, and count or totalCount beside one cut
-// list (CountsSeveral beside more); INDEX_NONE for any other field.
-int32 CountedList(const FString& Key, const TArray<FCut>& Cuts)
+// list (CountsSeveral beside more, or beside another list as long as the count, which it may be counting); INDEX_NONE
+// for any other field.
+int32 CountedList(const FString& Key, double Value, const TArray<FCut>& Cuts, const FJsonObject& Object)
 {
 	for (int32 At = 0; At < Cuts.Num(); ++At)
 	{
@@ -25,7 +26,19 @@ int32 CountedList(const FString& Key, const TArray<FCut>& Cuts)
 	{
 		return INDEX_NONE;
 	}
-	return Cuts.Num() == 1 ? 0 : CountsSeveral;
+	if (Cuts.Num() != 1)
+	{
+		return CountsSeveral;
+	}
+	for (const auto& Field : Object.Values)
+	{
+		if (FString(*Field.Key) != Cuts[0].Key && Field.Value.IsValid() && Field.Value->Type == EJson::Array &&
+			Field.Value->AsArray().Num() == Value)
+		{
+			return CountsSeveral;
+		}
+	}
+	return 0;
 }
 } // namespace
 
@@ -36,7 +49,8 @@ void Recount(const TSharedPtr<FJsonObject>& Object, const TArray<FCut>& Cuts)
 	for (const auto& Field : Object->Values)
 	{
 		const FString Key(*Field.Key);
-		const int32 At = Field.Value.IsValid() && Field.Value->Type == EJson::Number ? CountedList(Key, Cuts) : INDEX_NONE;
+		const int32 At = Field.Value.IsValid() && Field.Value->Type == EJson::Number
+			? CountedList(Key, Field.Value->AsNumber(), Cuts, *Object) : INDEX_NONE;
 		if (At >= 0 && Field.Value->AsNumber() == Cuts[At].Was)
 		{
 			Left.Emplace(Key, Cuts[At].Now);

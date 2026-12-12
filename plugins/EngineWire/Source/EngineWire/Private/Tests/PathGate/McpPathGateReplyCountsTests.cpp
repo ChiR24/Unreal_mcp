@@ -73,7 +73,8 @@ bool FMcpPathGateReplyCountsTest::RunTest(const FString& Parameters)
 			"unused": ["{A}/U"], "unusedCount": 1
 		},
 		"page": {"assets": ["{A}/SM_A", "{B}/SM_B"], "folders": ["{A}/Sub"], "folderCount": 1, "count": 2, "totalCount": 120},
-		"both": {"actors": ["{A}/X", "{B}/X"], "levels": ["{A}/L", "{B}/L"], "count": 2}
+		"both": {"actors": ["{A}/X", "{B}/X"], "levels": ["{A}/L", "{B}/L"], "count": 2},
+		"same": {"items": ["{A}/I1", "{A}/I2"], "references": ["{A}/R", "{B}/R"], "count": 2}
 	})"));
 	FString Message = TEXT("Listed.");
 	TestTrue(TEXT("a reply naming Team B's content is confined"), McpReplyScope::Confine(Fixture.A, TEXT("reply-counts-judge"), Message, Result));
@@ -88,6 +89,7 @@ bool FMcpPathGateReplyCountsTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("a total of pages the reply does not hold is withheld"), Page->HasField(TEXT("totalCount")));
 	TestEqual(TEXT("another list's count stays"), (int32)Page->GetNumberField(TEXT("folderCount")), 1);
 	TestFalse(TEXT("count beside two cut lists may be of either: withheld"), Result->GetObjectField(TEXT("both"))->HasField(TEXT("count")));
+	TestFalse(TEXT("so may count beside one cut list and another as long: withheld"), Result->GetObjectField(TEXT("same"))->HasField(TEXT("count")));
 	const FString Written = Write(Result);
 	TestFalse(TEXT("nothing of Team B's is left"), Written.Contains(Fixture.TeamB));
 	const TArray<TSharedPtr<FJsonValue>>* Warnings = nullptr;

@@ -31,6 +31,13 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     const serialize = sliceBetween(history, 'void FMcpLogHistory::Serialize(', '\n}\n');
     expect(serialize).toContain('Line.Caller = McpLogReaders::CallerNow();');
     expect(serialize).toContain('Recent.Caller == Line.Caller && Recent.Named == Line.Named');
+    // A line's owner is its caller with the paths it held, which its bare names were judged against: the same caller
+    // with its paths changed owns none of its earlier lines.
+    const readers = code('Domains/Log/McpLogReaders.cpp');
+    expect(sliceBetween(readers, 'FString OwnerOf(', '\n}\n')).toContain('return Principal.IsPathRestricted() ? Owner + TEXT("\\n") + FString::Join(Principal.AllowedPathPrefixes, TEXT("\\n")) : Owner;');
+    expect(sliceBetween(readers, 'FString CallerNow(', '\n}\n')).toContain('return Active ? OwnerOf(*Active) : FString();');
+    expect(sliceBetween(readers, 'bool Owns(', '\n}\n')).toContain('Caller == OwnerOf(Viewer)');
+    expect(readers).not.toMatch(/McpCapabilityPrincipal::CallOwner\(\*?Viewer\)/u);
     // What it names by a bare name is looked up while its objects are in memory, before the history's lock.
     expect(serialize.indexOf('Line.Named = McpLogReaders::NamedNow(Line.Message);')).toBeGreaterThan(-1);
     expect(serialize.indexOf('Line.Named = McpLogReaders::NamedNow(Line.Message);')).toBeLessThan(serialize.indexOf('FScopeLock Lock(&Mutex);'));
@@ -68,7 +75,13 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     expect(words).toContain('FName(Length, Chars + Start, FNAME_Find)');
     // What a held caller's request supplied is kept at its dispatch and read there and in its latent reply.
     const process = code('Core/Requests/McpProcessRequest.cpp');
-    expect(process).toContain('if (bKnownCaller && Caller.IsPathRestricted()) { McpReplyScope::Remember(RequestId, Payload); McpLogWords::Remember(RequestId, Payload); }');
+    expect(process).toContain('if (bKnownCaller && Caller.IsPathRestricted()) { McpReplyScope::Remember(RequestId, Payload); }');
+    // Every word a call supplies or none: a call supplying more than may be kept is refused before it runs.
+    expect(process).toContain('if (bKnownCaller && Caller.IsPathRestricted() && !McpLogWords::Remember(RequestId, Payload)) { bDispatchHandled = true; return SendAutomationError(RequestingSocket, RequestId, McpLogWords::Refusal(), TEXT("INVALID_ARGUMENT")); }');
+    expect(process.indexOf('!McpLogWords::Remember(')).toBeLessThan(process.indexOf('const McpLogWords::FScope SuppliedWords(RequestId);'));
+    expect(sliceBetween(words, 'bool Remember(', '\n}\n')).toMatch(/if \(!Kept::AddWords\([^;]*\)\)\s*\{\s*return false;/u);
+    expect(words).toMatch(/if \(Depth > MaxSuppliedDepth\)\s*\{\s*return false;/u);
+    expect(words).not.toMatch(/\bMaxWords\b/u);
     expect(process).toContain('const McpLogWords::FScope SuppliedWords(RequestId);');
     expect(code('Core/Requests/McpRunOutsideTicker.cpp')).toContain('const McpLogWords::FScope SuppliedWords(RequestId);');
     const may = sliceBetween(readers, 'bool MayShow(const FMcpCapabilityPrincipal& Viewer, const FString& Shown, const FString& Named)', '\n}\n');
@@ -94,7 +107,7 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     expect(warnings).not.toContain('NamedNow(');
     expect(warnings).toContain('McpLogReaders::ActiveMayShow(Text, Raw.Get<2>())');
     // The Blueprint errors a warning list, a playtest, explore_level and runtime_report quote are held at the store, by
-    // the Blueprint and the objects each error recorded, never by its text.
+    // the Blueprint and the objects each error recorded, and by the bare names its message and cause give.
     const errors = code('Domains/Log/McpScriptErrors.cpp');
     for (const reader of ['TArray<FString> FMcpScriptErrors::LinesSince(', 'TArray<TSharedPtr<FJsonValue>> FMcpScriptErrors::ToJson(']) {
       expect(sliceBetween(errors, reader, '\n}\n'), reader).toMatch(/if \(!ActiveMayRead\(Error\)\)\s*\{\s*continue;/u);
@@ -102,6 +115,8 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     const mayRead = sliceBetween(errors, 'bool FMcpScriptErrors::ActiveMayRead(', '\n}\n');
     expect(mayRead).toContain('McpCapabilityPrincipal::ActiveRequestPermitsReference(Error.BlueprintPath)');
     expect(mayRead).toContain('Algo::AllOf(Error.ObjectPackages,');
+    expect(mayRead).toMatch(/const FString Told = Error\.Cause\.IsValid\(\) \? Error\.Message \+ TEXT\("\\n"\) \+ Error\.Cause->GetStringField\(TEXT\("detail"\)\) : Error\.Message;/u);
+    expect(mayRead).toContain('return McpLogReaders::ActiveMayShow(Told, McpLogReaders::NamedNow(Told));');
     expect(errors).toContain('Error.ObjectPackages.AddUnique(McpCapabilityPrincipal::PackageCountedFor(ActiveObject));');
     const show = sliceBetween(code('Domains/Log/McpLogReaders.cpp'), 'TArray<FString> ShowMatches(', '\n}\n');
     expect(show).toMatch(/if \(bHeld && !Owns\(\*Active,/u);

@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Async/Async.h"
+#include "Dom/JsonValue.h"
 #include "Domains/Log/McpLogReaders.h"
 #include "Domains/Log/McpLogWords.h"
 #include "Misc/AutomationTest.h"
@@ -113,17 +114,47 @@ bool FMcpPathGateLogLinesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("a word Team A's request supplied names nothing"),
 		NamedForA(TEXT("Sound asset '") + SecretName + TEXT("' not found."), Supplied).IsEmpty());
 	TestTrue(TEXT("nor a name Team A's own content has too"), NamedForA(TEXT("opening ") + Door, FString()).IsEmpty());
+	// Every name a call supplies is kept, past the 4,096th too; a call nesting them deeper than may be kept keeps none
+	// (and is refused before it runs).
+	TArray<TSharedPtr<FJsonValue>> Names;
+	for (int32 Index = 0; Index < 5000; ++Index) { Names.Add(MakeShared<FJsonValueString>(FName(*FString::Printf(TEXT("PGWord%d_%s"), Index, *Id)).ToString())); }
+	Names.Add(MakeShared<FJsonValueString>(SecretName));
+	const TSharedPtr<FJsonObject> Many = MakeShared<FJsonObject>();
+	Many->SetArrayField(TEXT("names"), Names);
+	const FString Large = TEXT("pathgate-loglines-many-") + Id;
+	TestTrue(TEXT("a call supplying 5,001 names keeps them all"), McpLogWords::Remember(Large, Many));
+	TestTrue(TEXT("so its last names nothing"), NamedForA(TEXT("closing ") + SecretName, Large).IsEmpty());
+	TSharedPtr<FJsonValue> Deep = MakeShared<FJsonValueString>(SecretName);
+	for (int32 Level = 0; Level <= McpLogWords::MaxSuppliedDepth; ++Level) { Deep = MakeShared<FJsonValueArray>(TArray<TSharedPtr<FJsonValue>>{Deep}); }
+	const TSharedPtr<FJsonObject> Nested = MakeShared<FJsonObject>();
+	Nested->SetField(TEXT("deep"), Deep);
+	const FString Deeper = TEXT("pathgate-loglines-deep-") + Id;
+	TestFalse(TEXT("one nesting a name too deep keeps none"), McpLogWords::Remember(Deeper, Nested));
+	TestTrue(TEXT("so its name is judged"), NamedForA(TEXT("closing ") + SecretName, Deeper).Contains(Fixture.TeamB));
 
 	// The live log: a line goes to a subscriber that owns it and may be shown it, or to one not held to paths.
 	FMcpCapabilityPrincipal Owner;
 	Owner.Identity = TEXT("loopback");
 	Owner.Scopes = {EMcpCapabilityScope::Admin};
 	Owner.bAuthenticated = true;
-	const FString ByA = McpCapabilityPrincipal::CallOwner(Fixture.A);
-	const FString ByB = McpCapabilityPrincipal::CallOwner(Fixture.B);
+	const FString ByA = McpLogReaders::OwnerOf(Fixture.A);
+	const FString ByB = McpLogReaders::OwnerOf(Fixture.B);
 	TestTrue(TEXT("Team A is sent its own line"), McpLogReaders::Owns(Fixture.A, ByA) && McpLogReaders::MayShow(Fixture.A, Tag));
 	TestFalse(TEXT("not Team B's"), McpLogReaders::Owns(Fixture.A, ByB));
 	TestFalse(TEXT("nor one no request logged"), McpLogReaders::Owns(Fixture.A, FString()));
+	// What a line names was judged against its writer's paths: Team A's identity reaching Team B's folder too finds nothing
+	// outside in a line naming Team B's material, so once narrowed to its own folder it owns no line it logged before.
+	FMcpCapabilityPrincipal Wide = Fixture.A;
+	Wide.AllowedPathPrefixes.Add(Fixture.TeamB);
+	const FString WideLine = TEXT("closing ") + SecretName;
+	FString WideNamed;
+	{
+		const McpCapabilityPrincipal::FActiveRequestScope Scope(&Wide);
+		WideNamed = McpLogReaders::NamedNow(WideLine);
+	}
+	TestTrue(TEXT("a profile reaching Team B's folder too names nothing outside it there"), WideNamed.IsEmpty());
+	TestFalse(TEXT("so narrowed to Team A's folder it is not sent that line"),
+		McpLogReaders::MayRead(Fixture.A, McpLogReaders::OwnerOf(Wide), WideLine, WideNamed));
 	TestFalse(TEXT("nor its own naming Team B's asset"), McpLogReaders::MayShow(Fixture.A, TEXT("loading ") + Secret));
 	const FString Bare = TEXT("closing ") + SecretName;
 	TestFalse(TEXT("nor its own naming it by its bare name"), McpLogReaders::MayShow(Fixture.A, Bare, NamedForA(Bare, FString())));

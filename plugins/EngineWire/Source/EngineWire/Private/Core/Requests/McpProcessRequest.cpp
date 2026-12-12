@@ -300,8 +300,9 @@ void UEngineWireSubsystem::ProcessAutomationRequest(
     // What a path-restricted caller's call changes is judged whole before its reply goes (McpWriteBarrier).
     const McpWriteBarrier::FScope WriteBarrier(RequestId);
     // What it named, which its reply may say back to it (McpReplyScope, in the reply funnel), and the words it supplied,
-    // by which no line it logs is judged (McpLogWords).
-    if (bKnownCaller && Caller.IsPathRestricted()) { McpReplyScope::Remember(RequestId, Payload); McpLogWords::Remember(RequestId, Payload); }
+    // by which no line it logs is judged (McpLogWords): every one or none, a call supplying more being refused unrun.
+    if (bKnownCaller && Caller.IsPathRestricted()) { McpReplyScope::Remember(RequestId, Payload); }
+    if (bKnownCaller && Caller.IsPathRestricted() && !McpLogWords::Remember(RequestId, Payload)) { bDispatchHandled = true; return SendAutomationError(RequestingSocket, RequestId, McpLogWords::Refusal(), TEXT("INVALID_ARGUMENT")); }
     const McpLogWords::FScope SuppliedWords(RequestId);
     const FMcpSaveValidationScope SaveValidation; // the reply validates; no Message Log window per save
     // A client's call (a socket's, or the native endpoint's) passed the gate, which keeps its caller until the call

@@ -3,6 +3,7 @@
 #include "Algo/AllOf.h"
 #include "Components/ActorComponent.h"
 #include "Domains/Log/McpLogHistory.h"
+#include "Domains/Log/McpLogReaders.h"
 #include "Domains/Log/McpScriptErrorCause.h"
 #include "EdGraph/EdGraph.h"
 #include "EdGraph/EdGraphNode.h"
@@ -179,8 +180,14 @@ void FMcpScriptErrors::Record(FError& Error, const UObject* ActiveObject)
 
 bool FMcpScriptErrors::ActiveMayRead(const FError& Error)
 {
-    return McpCapabilityPrincipal::ActiveRequestPermitsReference(Error.BlueprintPath) &&
-        Algo::AllOf(Error.ObjectPackages, [](const FString& Package) { return McpCapabilityPrincipal::ActiveRequestPermitsReference(Package); });
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsReference(Error.BlueprintPath) ||
+        !Algo::AllOf(Error.ObjectPackages, [](const FString& Package) { return McpCapabilityPrincipal::ActiveRequestPermitsReference(Package); }))
+    {
+        return false;
+    }
+    // A Blueprint builds its message at run time from whatever it reads, so the text is judged too, by its bare names.
+    const FString Told = Error.Cause.IsValid() ? Error.Message + TEXT("\n") + Error.Cause->GetStringField(TEXT("detail")) : Error.Message;
+    return McpLogReaders::ActiveMayShow(Told, McpLogReaders::NamedNow(Told));
 }
 
 TArray<FString> FMcpScriptErrors::LinesSince(double SinceSeconds, TArray<FString>& OutMessages) const

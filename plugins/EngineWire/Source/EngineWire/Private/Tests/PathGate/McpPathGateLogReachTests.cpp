@@ -73,7 +73,8 @@ int32 LinesHolding(const TArray<FMcpLogCapture::FLine>& Lines, const FString& Te
 // line, not Team B's nor one no request logged; the owner every line; a subscriber with no principal on record nothing
 // (it was taken for one held to no path), and a socket told to authenticate again is no longer subscribed. A call's own
 // log (console_command's `log`) gives Team A neither another thread's lines nor its own naming Team B's content, and the
-// owner all of them. A Blueprint runtime error is Team A's only when its Blueprint and every object that raised it are.
+// owner all of them. A Blueprint runtime error is Team A's only when its Blueprint and every object that raised it are,
+// and its message names nothing of Team B's by a bare name.
 bool FMcpPathGateLogReachTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -82,8 +83,8 @@ bool FMcpPathGateLogReachTest::RunTest(const FString& Parameters)
 	const FString Id = FGuid::NewGuid().ToString(EGuidFormats::Digits);
 	const FMcpCapabilityPrincipal HeldA = SignedIn(Fixture.A);
 	const FMcpCapabilityPrincipal Unheld = Owner();
-	const FString ByA = McpCapabilityPrincipal::CallOwner(Fixture.A);
-	const FString ByB = McpCapabilityPrincipal::CallOwner(Fixture.B);
+	const FString ByA = McpLogReaders::OwnerOf(Fixture.A);
+	const FString ByB = McpLogReaders::OwnerOf(Fixture.B);
 	const auto LoggedBy = [](const FString& Caller)
 	{
 		return [Caller](const FMcpCapabilityPrincipal& Viewer) { return McpLogReaders::MayRead(Viewer, Caller, TEXT("a line"), FString()); };
@@ -199,16 +200,23 @@ bool FMcpPathGateLogReachTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Team A's console log holds no line of another thread's"), ForA.Contains(Id));
 	TestTrue(TEXT("the owner's holds both"), ForOwner.Contains(TEXT("Building BP_PGBoss_C_3") + Id) && ForOwner.Contains(TEXT("TeamB-PG") + Id));
 
-	// Blueprint runtime errors of one Play: Team B's Blueprint in its level, Team A's in Team B's level, Team A's in its own.
+	// Blueprint runtime errors of one Play: Team B's Blueprint in its level, Team A's in Team B's level, Team A's in its own,
+	// and two more of Team A's in its own whose messages it built: one naming Team B's material by its bare name, one its own.
+	const FString MineName = TEXT("PM_ReachMine") + Id;
+	Fixture.Make<UPhysicalMaterial>(Fixture.TeamA, MineName);
 	FMcpScriptErrors Store;
 	const double Since = FMcpLogHistory::Now();
-	const TCHAR* const Nodes[] = {TEXT("Fire Laser"), TEXT("Open Door"), TEXT("Spawn Wave")};
-	const FString Blueprints[] = {Fixture.TeamB / TEXT("BP_PG") + Id, Fixture.TeamA / TEXT("BP_PGDoor") + Id, Fixture.TeamA / TEXT("BP_PGWave") + Id};
-	const FString Levels[] = {Fixture.TeamB / TEXT("L_PG"), Fixture.TeamB / TEXT("L_PG"), Fixture.TeamA / TEXT("L_PG")};
-	for (int32 Index = 0; Index < 3; ++Index)
+	const TCHAR* const Nodes[] = {TEXT("Fire Laser"), TEXT("Open Door"), TEXT("Spawn Wave"), TEXT("Hit Check"), TEXT("Mine Check")};
+	const FString Blueprints[] = {Fixture.TeamB / TEXT("BP_PG") + Id, Fixture.TeamA / TEXT("BP_PGDoor") + Id, Fixture.TeamA / TEXT("BP_PGWave") + Id,
+		Fixture.TeamA / TEXT("BP_PGHit") + Id, Fixture.TeamA / TEXT("BP_PGMine") + Id};
+	const FString Levels[] = {Fixture.TeamB / TEXT("L_PG"), Fixture.TeamB / TEXT("L_PG"), Fixture.TeamA / TEXT("L_PG"), Fixture.TeamA / TEXT("L_PG"),
+		Fixture.TeamA / TEXT("L_PG")};
+	const FString Messages[] = {TEXT("Accessed None trying to read property Target"), TEXT("Accessed None trying to read property Target"),
+		TEXT("Accessed None trying to read property Target"), TEXT("Hit ") + SecretName, TEXT("Hit ") + MineName};
+	for (int32 Index = 0; Index < 5; ++Index)
 	{
 		FMcpScriptErrors::FError& Error = Store.Errors.AddDefaulted_GetRef();
-		Error.Message = TEXT("Accessed None trying to read property Target");
+		Error.Message = Messages[Index];
 		Error.BlueprintPath = Blueprints[Index];
 		Error.Graph = TEXT("EventGraph");
 		Error.Node = Nodes[Index];
@@ -225,17 +233,18 @@ bool FMcpPathGateLogReachTest::RunTest(const FString& Parameters)
 	};
 	TArray<FString> MessagesA, MessagesB, MessagesOwner;
 	const FString LinesA = LinesFor(&Fixture.A, MessagesA);
-	TestTrue(TEXT("Team A is told of the error in its own Blueprint and level"), LinesA.Contains(TEXT("Spawn Wave")));
+	TestTrue(TEXT("Team A is told of the errors in its own Blueprints and level"), LinesA.Contains(TEXT("Spawn Wave")) && LinesA.Contains(TEXT("Mine Check")));
 	TestFalse(TEXT("not of Team B's, nor of its own Blueprint raised in Team B's level"),
 		LinesA.Contains(TEXT("Fire Laser")) || LinesA.Contains(TEXT("Open Door")));
-	TestEqual(TEXT("and only its own error's text is left out of its warnings"), MessagesA.Num(), 1);
+	TestFalse(TEXT("nor of its own whose message names Team B's material by its bare name"), LinesA.Contains(TEXT("Hit Check")) || LinesA.Contains(SecretName));
+	TestEqual(TEXT("and only its own errors' text is left out of its warnings"), MessagesA.Num(), 2);
 	const FString LinesB = LinesFor(&Fixture.B, MessagesB);
 	TestTrue(TEXT("Team B is told of its own"), LinesB.Contains(TEXT("Fire Laser")) && !LinesB.Contains(TEXT("Spawn Wave")));
 	LinesFor(nullptr, MessagesOwner);
-	TestEqual(TEXT("the owner is told of all three"), MessagesOwner.Num(), 3);
+	TestEqual(TEXT("the owner is told of all five"), MessagesOwner.Num(), 5);
 	{
 		const McpCapabilityPrincipal::FActiveRequestScope Scope(&Fixture.A);
-		TestEqual(TEXT("runtime_report gives Team A its own error only"), Store.ToJson().Num(), 1);
+		TestEqual(TEXT("runtime_report gives Team A its own errors only"), Store.ToJson().Num(), 2);
 	}
 	return true;
 }

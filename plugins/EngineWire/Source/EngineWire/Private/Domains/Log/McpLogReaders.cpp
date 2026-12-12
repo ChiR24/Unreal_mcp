@@ -14,15 +14,21 @@ namespace McpLogReaders
 {
 const TCHAR* const NamesUnread = TEXT("?");
 
+FString OwnerOf(const FMcpCapabilityPrincipal& Principal)
+{
+	const FString Owner = McpCapabilityPrincipal::CallOwner(Principal);
+	return Principal.IsPathRestricted() ? Owner + TEXT("\n") + FString::Join(Principal.AllowedPathPrefixes, TEXT("\n")) : Owner;
+}
+
 FString CallerNow()
 {
 	const FMcpCapabilityPrincipal* Active = McpCapabilityPrincipal::ActiveRequestPrincipal();
-	return Active ? McpCapabilityPrincipal::CallOwner(*Active) : FString();
+	return Active ? OwnerOf(*Active) : FString();
 }
 
 bool Owns(const FMcpCapabilityPrincipal& Viewer, const FString& Caller)
 {
-	return !Viewer.IsPathRestricted() || (!Caller.IsEmpty() && Caller == McpCapabilityPrincipal::CallOwner(Viewer));
+	return !Viewer.IsPathRestricted() || (!Caller.IsEmpty() && Caller == OwnerOf(Viewer));
 }
 
 FString NamedNow(const FString& Line)

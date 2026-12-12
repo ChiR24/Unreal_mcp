@@ -1,11 +1,15 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpPropCdoComponents.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Components/SceneComponent.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Dom/JsonObject.h"
+#include "Domains/SCS/McpSCSHandlers.h"
 #include "Editor.h"
 #include "Engine/Blueprint.h"
 #include "Engine/BlueprintGeneratedClass.h"
+#include "Engine/SCS_Node.h"
+#include "Engine/SimpleConstructionScript.h"
 #include "Engine/World.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/McpCapabilityPrincipal.h"
@@ -13,6 +17,7 @@
 #include "Kismet2/KismetEditorUtilities.h"
 #include "Misc/AutomationTest.h"
 #include "Tests/PathGate/McpPathGateFixture.h"
+#include "UObject/UObjectHash.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPathGateFollowedDefaultsTest, "EngineWire.PathGate.FollowedDefaults",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -34,6 +39,12 @@ UWorld* MakeLevel(FMcpPathGateFixture& Fixture, const FString& Folder, const TCH
 		Package->SetFlags(RF_Transient);
 	}
 	return UWorld::CreateWorld(EWorldType::Editor, false, FName(Name), Package, true);
+}
+
+// Actor's copy of the Blueprint's "Part".
+USceneComponent* PartOf(const AActor* Actor)
+{
+	return Actor ? static_cast<USceneComponent*>(FindObjectWithOuter(Actor, USceneComponent::StaticClass(), TEXT("Part"))) : nullptr;
 }
 
 AActor* Place(UWorld& World, UClass* Class, const TCHAR* Name)
@@ -68,7 +79,8 @@ TSharedPtr<FJsonObject> Write(const TCHAR* Action, const FString& Blueprint, con
 // A write to a Blueprint's default that copies placed in another team's level still follow is refused before anything
 // changes, on set_property and on edit_variable set_default: the default, the other team's copy and the caller's own
 // copy all keep their value, and the refusal names nothing of the other team's. Copies in the caller's own level, and
-// copies in scratch, do not hold the write back; another team's level does not hold back that team's own write.
+// copies in scratch, do not hold the write back; another team's level does not hold back that team's own write. A copy
+// that follows only fields a write leaves as they are does not hold it back either.
 bool FMcpPathGateFollowedDefaultsTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -92,6 +104,9 @@ bool FMcpPathGateFollowedDefaultsTest::RunTest(const FString& Parameters)
 		return false;
 	}
 	Fixture.Keep(Blueprint);
+	USCS_Node* Part = Blueprint->SimpleConstructionScript->CreateNode(USceneComponent::StaticClass(), TEXT("Part"));
+	Blueprint->SimpleConstructionScript->AddNode(Part);
+	FKismetEditorUtilities::CompileBlueprint(Blueprint);
 	AActor* Default = CastChecked<AActor>(Blueprint->GeneratedClass->GetDefaultObject());
 	AActor* Own = Place(*Ours, Blueprint->GeneratedClass, TEXT("FollowedOwn"));
 	AActor* Other = Place(*Theirs, Blueprint->GeneratedClass, TEXT("FollowedOther"));
@@ -124,6 +139,35 @@ bool FMcpPathGateFollowedDefaultsTest::RunTest(const FString& Parameters)
 			TestEqual(What + TEXT(" and Team B's copy"), Other->InitialLifeSpan, 0.0f);
 			TestEqual(What + TEXT(" and Team A's own copy"), Own->InitialLifeSpan, 0.0f);
 		}
+
+		// edit_scs set_transform follows only the fields it changes: Team B's copy, moved by hand but keeping the default
+		// rotation and scale, does not hold back Team A's move of the part, and keeps its own place; Team A's copy follows.
+		if (USceneComponent* HandMoved = PartOf(Other)) { HandMoved->SetRelativeLocation(FVector(500.0, 0.0, 0.0)); }
+		const TSharedPtr<FJsonObject> To = MakeShared<FJsonObject>();
+		To->SetNumberField(TEXT("x"), 10.0);
+		To->SetNumberField(TEXT("y"), 0.0);
+		To->SetNumberField(TEXT("z"), 0.0);
+		const TSharedPtr<FJsonObject> Move = MakeShared<FJsonObject>();
+		Move->SetObjectField(TEXT("location"), To);
+		TSharedPtr<FJsonObject> Moved;
+		{
+			TGuardValue<bool> Unsaved(FSCSHandlers::bSaveScsChanges, false);
+			const McpCapabilityPrincipal::FActiveRequestScope Scope(&Fixture.A);
+			Moved = FSCSHandlers::SetSCSComponentTransform(Path, TEXT("Part"), Move);
+		}
+		TestTrue(TEXT("set_transform moving the part runs for Team A"), Moved.IsValid() && Moved->GetBoolField(TEXT("success")));
+		const auto CopyIn = [Blueprint](const UWorld* World) -> const USceneComponent*
+		{
+			for (const AActor* Actor : World->PersistentLevel->Actors)
+			{
+				if (IsValid(Actor) && Actor->GetClass() == Blueprint->GeneratedClass) { return PartOf(Actor); }
+			}
+			return nullptr;
+		};
+		const USceneComponent* TheirPart = CopyIn(Theirs);
+		const USceneComponent* OurPart = CopyIn(Ours);
+		TestTrue(TEXT("Team B's copy keeps its own place"), TheirPart && TheirPart->GetRelativeLocation().Equals(FVector(500.0, 0.0, 0.0)));
+		TestTrue(TEXT("Team A's copy follows the move"), OurPart && OurPart->GetRelativeLocation().Equals(FVector(10.0, 0.0, 0.0)));
 	}
 	Ours->DestroyWorld(false);
 	Theirs->DestroyWorld(false);

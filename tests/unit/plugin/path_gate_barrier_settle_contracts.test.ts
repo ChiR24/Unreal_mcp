@@ -161,7 +161,13 @@ describe('a write to a default its copies follow is refused before anything chan
     expect(second).toBeLessThan(prop.indexOf('ApplyJsonValueToProperty(ContainerPtr, TargetProp'));
     const transform = code('Domains/SCS/McpSCSSetTransform.cpp');
     const check = transform.indexOf('McpPropertyCdoComponents::ReachesOutsideCaller(Defaults.Followers())');
-    expect(check).toBeGreaterThan(transform.indexOf('Defaults.Capture(TEXT("RelativeScale3D"));'));
+    expect(check).toBeGreaterThan(transform.indexOf('if (bScales) { Defaults.Capture(TEXT("RelativeScale3D")); }'));
     expect(check).toBeLessThan(transform.indexOf('SceneComp->Modify();'));
+    // Only the fields the call changes are followed and written, each by its own setter.
+    for (const [flag, path, setter] of [['bMoves', 'RelativeLocation', 'SetRelativeLocation('], ['bTurns', 'RelativeRotation', 'SetRelativeRotation('], ['bScales', 'RelativeScale3D', 'SetRelativeScale3D(']]) {
+      expect(transform).toContain(`if (${flag}) { Defaults.Capture(TEXT("${path}")); }`);
+      expect(transform).toContain(`if (${flag}) { SceneComp->${setter}`);
+    }
+    expect(transform).not.toContain('SceneComp->SetRelativeTransform(');
   });
 });

@@ -20,8 +20,9 @@ public:
     void Watch(bool bOn);
 
     // Both reads give the active caller only the errors it may read: for one held to paths, those whose Blueprint and
-    // every object that raised them lie inside its prefixes (or are the engine's own), judged by the recorded paths,
-    // never by the text. Another team's Blueprint failing in the same Play is not this caller's error.
+    // every object that raised them lie inside its prefixes (or are the engine's own), judged by the recorded paths, and
+    // whose message and cause name nothing outside them, by path or by bare name (McpLogReaders::NamedNow), as a log
+    // line's text is judged. Another team's Blueprint failing in the same Play is not this caller's error.
 
     // One line per error raised since a reading of FMcpLogHistory::Now(), with how often it fired in that window.
     // OutMessages gets each error's engine text, so the LogScript lines repeating it can be left out.
