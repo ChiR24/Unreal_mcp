@@ -69,7 +69,12 @@ bool FMcpMetaSoundRenderTest::RunTest(const FString& Parameters)
     Target.DecayPerS = 6.907755278982137 / Target.T60;
     Target.Amplitude = 1.0;
     Bank.Targets.Add(Target);
-    McpModalSynth::Calibrate(Bank);
+    FString Unplayable;
+    const bool bCalibrated = McpModalSynth::Calibrate(Bank, &Unplayable);
+    if (!TestTrue(TEXT("the strike's mode is one the engine's band pass rings: ") + Unplayable, bCalibrated))
+    {
+        return false;
+    }
     UMetaSoundSource* Probe = McpMetaSoundRender::MakeProbe(TEXT("RenderTestProbe"), nullptr);
     FString WriteError;
     if (!TestTrue(TEXT("the strike is written"), McpModalGraph::Write(*Probe, Bank, WriteError)))

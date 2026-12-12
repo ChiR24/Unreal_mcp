@@ -55,6 +55,14 @@ FString Unstarted(const FVoice& Voice)
     return Job.Label.IsEmpty() ? Why : Job.Label + TEXT(": ") + Why;
 }
 
+FString Stopped(const FVoice& Voice)
+{
+    const FJob& Job = Voice.Job;
+    const FString Why = FString::Printf(TEXT("The MetaSound stopped after %d of the %d frames asked (its generator %s)."), Voice.Out.Left.Num(), Job.Frames,
+                                        Voice.Generator->IsFinished() ? TEXT("finished") : TEXT("gave no more"));
+    return Job.Label.IsEmpty() ? Why : Job.Label + TEXT(": ") + Why;
+}
+
 bool Prepare(FVoice& Voice, FString& OutError)
 {
     const EWavesIn In = AskWaves(Voice.Audio, OutError);
@@ -72,8 +80,13 @@ EStep Advance(FVoice& Voice, FString& OutError)
     const int32 Made = Voice.Generator->OnGenerateAudio(Voice.Buffer.GetData(), Voice.Buffer.Num());
     if (Made <= 0 || (!Voice.bStarted && Job.bFromFirstSound && Voice.Generator->IsFinished()))
     {
-        OutError = Voice.bStarted ? FString() : Unstarted(Voice);
-        return Voice.bStarted ? EStep::Done : EStep::Failed;
+        // A one-shot that finished has played all it holds; any other render that stops here is cut short.
+        if (Voice.bStarted && Job.bOneShot && Voice.Generator->IsFinished())
+        {
+            return EStep::Done;
+        }
+        OutError = Voice.bStarted ? Stopped(Voice) : Unstarted(Voice);
+        return EStep::Failed;
     }
     const int32 C = FMath::Max(1, Job.Channels);
     int32 From = 0;

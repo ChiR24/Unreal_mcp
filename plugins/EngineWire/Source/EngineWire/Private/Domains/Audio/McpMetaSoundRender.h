@@ -38,7 +38,9 @@ struct FJob
     double SampleRate = 48000.0;
     int32 Channels = 1;          // 1 (Left only) or 2 (Left and Right)
     int32 CallbackFrames = 1024; // frames one generator callback renders
-    int32 Frames = 0;            // frames wanted; fewer when the source finishes first
+    int32 Frames = 0;            // frames wanted: a render that stops before them fails, naming the frames it made,
+                                 // unless bOneShot and the source finished
+    bool bOneShot = false;       // a one-shot source: its render ends where the source finishes (On Finished)
     /** From the source's first sound (each callback dropped while silent, then kept from the sample before its first
      *  non-zero one; a one-shot that finishes silent fails) instead of from the graph's first block. */
     bool bFromFirstSound = false;

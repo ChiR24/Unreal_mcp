@@ -35,12 +35,15 @@ enum class EStep : uint8
 {
     Waiting,  // the graph is not set yet (or sounds nothing yet): its next callback is on the next tick
     Rendered, // a callback's frames are in
-    Done,     // every frame wanted is in, or the source finished
+    Done,     // every frame wanted is in, or a one-shot's source finished
     Failed
 };
 
 /** Why a voice did not start within the bound: a wave it plays not in memory, or its graph unheard. */
 FString Unstarted(const FVoice& Voice);
+
+/** Why a started voice stopped before the frames its job asks: the frames it made, and whether its source finished. */
+FString Stopped(const FVoice& Voice);
 
 /** The voice's generator, made on the round of asking that finds the audio of every wave it plays in memory (never a
  *  wait); false with OutError when a wave has no audio or the source makes no generator. */

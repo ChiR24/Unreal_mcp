@@ -92,6 +92,7 @@ McpMetaSoundRender::FJob Job(UMetaSoundSource& Sound, double SampleRate, double 
     Out.CallbackFrames = 1024;
     Out.Frames = FMath::CeilToInt(Seconds * SampleRate);
     Out.bFromFirstSound = true; // the silence before On Play fires is not kept
+    Out.bOneShot = true;        // it ends at On Finished, the contact and the slowest mode's ring past
     return Out;
 }
 } // namespace McpModalGraph
