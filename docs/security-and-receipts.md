@@ -409,11 +409,13 @@ socket's log subscription ends with its principal. Nor is one whose token
 authority changed since it signed in (a settings edit, a token file replaced),
 whoever it is: a bridge socket's subscription then ends, as the refusal of its
 next request ends it, and an `/mcp` session is sent lines again once its next
-request takes its authority as it is now. The live log reads the token file at
-most once every quarter second, not once per line: a token file replaced more
-than 0.25 s before a line is sent is seen by it, and a settings edit at once. A
-request reads the file each time, so the first one after the file is replaced
-is refused.
+request takes its authority as it is now. The live log does not read the token
+file once per line: it stats it, and reads it only when the stat changed since
+the last read, or the last read came within two seconds of the file's times
+(file systems keep them to the second). So a token file written over, renamed
+over or removed before a line is sent is seen by that line, and a settings edit
+at once. A request reads the file each time, so the first one after the file is
+replaced is refused.
 console_command's `log`, an import's failure reason and a level save's refusal
 reason hold only the lines the caller's own call logged that it may read, so
 another thread's lines are left out of them. A path-restricted caller runs only

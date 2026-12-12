@@ -53,13 +53,13 @@ static inline FString GenerateRandomToken()
 }
 
 /**
- * Write the token to the file, creating the parent directory if needed.
+ * Write the token to the file (the project's unless Path names another),
+ * creating the parent directory if needed.
  * Returns true on success, false on failure.
  * On failure the log names the path; the token value is never emitted.
  */
-static inline bool WriteTokenFile(const FString& Token)
+static inline bool WriteTokenFile(const FString& Token, const FString& Path = TokenFilePath())
 {
-	const FString Path = TokenFilePath();
 	const FString Dir = FPaths::GetPath(Path);
 
 	IPlatformFile& PlatformFile = FPlatformFileManager::Get().GetPlatformFile();
@@ -97,14 +97,14 @@ static inline bool WriteTokenFile(const FString& Token)
 }
 
 /**
- * Read and return the token from the file, or an empty string if absent or
- * malformed. A valid token is exactly 64 lowercase hex chars after trimming
- * surrounding whitespace; anything else is treated as absent (fail closed) so
- * the plugin and the stdio proxy can never disagree on a file's meaning.
+ * Read and return the token from the file (the project's unless Path names
+ * another), or an empty string if absent or malformed. A valid token is
+ * exactly 64 lowercase hex chars after trimming surrounding whitespace;
+ * anything else is treated as absent (fail closed) so the plugin and the
+ * stdio proxy can never disagree on a file's meaning.
  */
-static inline FString ReadTokenFile()
+static inline FString ReadTokenFile(const FString& Path = TokenFilePath())
 {
-	const FString Path = TokenFilePath();
 	if (!FPaths::FileExists(Path))
 	{
 		return FString();
@@ -149,7 +149,7 @@ static inline FString ReadTokenFile()
  *
  * Resolution order:
  *   1. Explicit settings token (Settings->CapabilityToken) if non-empty — WINS.
- *   2. Token file at <ProjectRoot>/Saved/MCP/capability-token.
+ *   2. Token file at <ProjectRoot>/Saved/MCP/capability-token (or at Path).
  *
  * If bRequireCapabilityToken is true and no token is available (no explicit
  * setting and no file), a new 32-byte token is generated, written to the file,
@@ -171,7 +171,8 @@ static inline FString ReadTokenFile()
  */
 static inline FString ResolveEffectiveToken(
 	const UEngineWireSettings* Settings,
-	bool bAutoGenerate = true)
+	bool bAutoGenerate = true,
+	const FString& Path = TokenFilePath())
 {
 	if (!Settings)
 	{
@@ -185,7 +186,7 @@ static inline FString ResolveEffectiveToken(
 	}
 
 	// Step 2: token file
-	FString Token = ReadTokenFile();
+	FString Token = ReadTokenFile(Path);
 	if (!Token.IsEmpty())
 	{
 		return Token;
@@ -204,13 +205,13 @@ static inline FString ResolveEffectiveToken(
 		TEXT("Capability token required but no token found. Auto-generating new token."));
 
 	Token = GenerateRandomToken();
-	if (!WriteTokenFile(Token))
+	if (!WriteTokenFile(Token, Path))
 	{
 		// Write failed — fail closed: token unobtainable, refuse auth.
 		UE_LOG(LogEngineWireSubsystem, Error,
 			TEXT("Capability token store: token generated but could not be written to \"%s\". "
 			     "Auth will be refused until this is resolved."),
-			*TokenFilePath());
+			*Path);
 		return FString();
 	}
 
@@ -219,7 +220,7 @@ static inline FString ResolveEffectiveToken(
 	// generate. Re-read what is actually on disk and converge on it (last
 	// writer wins) so the returned token always matches the file's content;
 	// an unreadable/invalid file fails closed.
-	return ReadTokenFile();
+	return ReadTokenFile(Path);
 }
 
 } // namespace McpCapabilityTokenStore

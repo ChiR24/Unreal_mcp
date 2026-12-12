@@ -7,9 +7,9 @@
  * wired: the caller kept on each line where it is logged with the packages it names by a bare name (never by a word its
  * request supplied, nor by a name within its reach), every reader of the history asking the rule, each live-log
  * subscriber sent only what it may read on both routes and one with no principal on record nothing, nor one whose
- * authority changed by a revision that reads the token file at most once a window instead of once per line, the lines a
- * call quotes from its own run and what a console command prints held the same way and the Blueprint errors a playtest
- * quotes held to the hits and objects within the caller's paths and to what their text named when they were recorded,
+ * authority changed by a revision a stat of the token file tells instead of a read per line, the lines a call quotes from
+ * its own run and what a console command prints held the same way and the Blueprint errors a playtest quotes held to the
+ * hits and objects within the caller's paths and to what those hits' own text named when they were recorded,
  * each level's hits counted from times of its own, the last editor's end told to a caller held to paths only when the call was its
  * own and to each caller once, the replies answered from a ticker reading the log as their caller, and the whole-editor
  * records refused.
@@ -200,11 +200,11 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     const responses = code('Transport/Connection/McpConnectionManagerResponses.cpp');
     const sockets = sliceBetween(responses, 'FMcpConnectionManager::LogRecipients(', '\n}\n');
     expect(sockets).toMatch(/if \(!FindLiveSocketPrincipal\(Sock\.Get\(\), (\w+)\)\)\s*\{\s*return true;\s*\}\s*if \(\1\.AuthorityRevision != (\w+)\)\s*\{\s*\w+\.Add\(Sock\.Get\(\)\);\s*return true;\s*\}\s*return !MayRead\(\1\);/u);
-    expect(sockets).toMatch(/const uint32 (\w+) = McpCapabilityPrincipal::RecentAuthorityRevision\(\*GetDefault<UEngineWireSettings>\(\)\);/u);
+    expect(sockets).toMatch(/const uint32 (\w+) = McpCapabilityPrincipal::StatAuthorityRevision\(\*GetDefault<UEngineWireSettings>\(\)\);/u);
     expect(sockets).toMatch(/FScopeLock Lock\(&LogSubscribersMutex\);\s*for \(FMcpBridgeWebSocket \*(\w+) : \w+\)\s*\{\s*LogSubscriberSockets\.Remove\(\1\);/u);
     // The revision is asked for only when a socket is subscribed: an idle log asks for none.
     expect(sockets.indexOf('if (Subscribers.IsEmpty())')).toBeGreaterThan(-1);
-    expect(sockets.indexOf('if (Subscribers.IsEmpty())')).toBeLessThan(sockets.indexOf('RecentAuthorityRevision('));
+    expect(sockets.indexOf('if (Subscribers.IsEmpty())')).toBeLessThan(sockets.indexOf('StatAuthorityRevision('));
     expect(sliceBetween(responses, 'bool FMcpConnectionManager::SendRawMessageToLogSubscribers(', '\n}\n')).toContain('for (const TSharedPtr<FMcpBridgeWebSocket> &Sock : LogRecipients(MayRead))');
     const authority = code('Transport/Connection/McpConnectionManagerAuthority.cpp');
     expect(sliceBetween(authority, 'bool FMcpConnectionManager::FindLiveSocketPrincipal(', '\n}\n')).toMatch(/if \(!Found \|\| !AuthenticatedSockets\.Contains\(SocketPtr\)\)\s*\{\s*return false;/u);
@@ -218,9 +218,9 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     expect(sessions).toContain('const FMcpCapabilityPrincipal Principal = GetSessionPrincipal(*It, &bOnRecord);');
     // A session whose authority changed since its last request is skipped, not unsubscribed: its next request takes
     // that authority as it is now (VerifySessionPrincipal) and the subscription resumes.
-    expect(sessions).toMatch(/const uint32 (\w+) = McpCapabilityPrincipal::RecentAuthorityRevision\(\*GetDefault<UEngineWireSettings>\(\)\);[\s\S]*if \(!bOnRecord \|\| Principal\.AuthorityRevision != \1 \|\| !MayRead\(Principal\)\)/u);
+    expect(sessions).toMatch(/const uint32 (\w+) = McpCapabilityPrincipal::StatAuthorityRevision\(\*GetDefault<UEngineWireSettings>\(\)\);[\s\S]*if \(!bOnRecord \|\| Principal\.AuthorityRevision != \1 \|\| !MayRead\(Principal\)\)/u);
     expect(sessions.indexOf('if (SubscribedSessions.IsEmpty())')).toBeGreaterThan(-1);
-    expect(sessions.indexOf('if (SubscribedSessions.IsEmpty())')).toBeLessThan(sessions.indexOf('RecentAuthorityRevision('));
+    expect(sessions.indexOf('if (SubscribedSessions.IsEmpty())')).toBeLessThan(sessions.indexOf('StatAuthorityRevision('));
     expect(sessions).not.toMatch(/LogEventSubscribedSessions\.Remove\(/u);
     expect(code('MCP/Transport/McpNativeTransportSessionPrincipals.cpp')).toMatch(/if \(McpIsNativePrincipalSwap\(\*Bound, Presented\)\)\s*\{\s*return false;\s*\}[\s\S]*\*Bound = Presented;/u);
     const native = sliceBetween(notifications, 'int32 FMcpNativeTransport::BroadcastLogEventNotification(', '\n}\n');
@@ -229,34 +229,37 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     expect(code('MCP/Transport/McpNativeTransportSessionPrincipals.cpp')).toContain('*bOutOnRecord = Found != nullptr;');
   });
 
-  it('reads the token file for the live log at most once a window, and for a request on every call', () => {
-    // Both routes ask for the revision once per log line, and a request's revision reads the token file: one read per
-    // line. The routes take the recent revision, which hands the table back while the settings are unchanged and the
-    // token was read less than a window ago, so a file replaced more than a window before a line is seen by it.
+  it('stats the token file for the live log and reads it only once it changed, and reads it for a request on every call', () => {
+    // Both routes ask for the revision once per log line. The stat revision hands the table back only while the settings
+    // are unchanged and the token file's stat is the one taken before the last read, with times far enough before that
+    // read for a later write to show in them; anything else reads the file, so a replaced file is seen at the next line.
+    const table = code('Foundation/Authority/McpAuthorityTable.cpp');
+    const stat = sliceBetween(table, 'uint32 FMcpAuthorityTable::StatRevision(', '\n}\n');
+    expect(stat).toMatch(/\bStampNow\s*\(\s*\)/u);
+    expect(stat).not.toMatch(/ResolveEffectiveToken|ReadTokenFile|FPlatformTime|UtcNow|FTimespan/u);
+    expect(stat).toMatch(/\bRead\s*\(\s*Settings\s*,/u);
+    const stamp = sliceBetween(table, 'FMcpAuthorityTable::FStamp FMcpAuthorityTable::StampNow(', '\n}\n');
+    expect(stamp).toMatch(/IFileManager::Get\s*\(\s*\)\s*\.\s*GetStatData\s*\(\s*\*\s*TokenFile\s*\)/u);
+    for (const field of ['FileSize', 'ModificationTime', 'CreationTime']) {
+      expect(stamp, field).toMatch(new RegExp(String.raw`\.\s*${field}\b`, 'u'));
+    }
+    // A read takes the stat before it reads the file, so what it read is at least as new as the stat it keeps
+    // (EngineWire.Foundation.CapabilityPrincipal.TokenFileRevision proves a replaced file is seen at the next line).
+    const read = sliceBetween(table, 'FMcpTokenCandidates FMcpAuthorityTable::Read(', '\n}\n');
+    const stampAt = read.search(/\bStampNow\s*\(/u);
+    expect(stampAt).toBeGreaterThan(-1);
+    expect(stampAt).toBeLessThan(read.search(/McpCapabilityTokenStore::ResolveEffectiveToken\s*\(\s*&\s*Settings\s*,\s*true\s*,\s*TokenFile\s*\)/u));
+    // A request's revision and Resolve read the file every time; only the two routes take the stat revision.
     const principal = code('Foundation/McpCapabilityPrincipal.cpp');
-    const table = sliceBetween(principal, 'FCandidateTableRef GetCandidateTable(', '\n}\n');
-    const reuse = sliceBetween(table, 'if (ReuseWithin > 0.0)', 'ResolveEffectiveToken(');
-    expect(reuse).toMatch(/CachedGeneration == Generation && CachedSettings\.Get\(\) == &Settings &&/u);
-    const age = /FPlatformTime::Seconds\(\) - (\w+) < ReuseWithin\)\s*\{\s*OutRevision = Revision;\s*return Cached;/u.exec(reuse);
-    expect(age).not.toBeNull();
-    // The read's time is taken before the read and kept with every table it leaves, rebuilt or not, so the window
-    // bounds how old a reused table's token can be.
-    const read = /const double (\w+) = FPlatformTime::Seconds\(\);\s*const FString (\w+) = McpCapabilityTokenStore::ResolveEffectiveToken\(&Settings\);/u.exec(table);
-    expect(read).not.toBeNull();
-    const kept = /\+\+Revision;\s*\}\s*(\w+) = (\w+);\s*OutRevision = Revision;\s*return Cached;/u.exec(table);
-    expect(kept?.slice(1)).toEqual([age?.[1], read?.[1]]);
-    // A request's revision and Resolve read the file every time; only the recent one passes a window.
-    expect(sliceBetween(principal, 'uint32 AuthorityRevision(', '\n}\n')).toMatch(/GetCandidateTable\(Settings, \w+\);/u);
-    expect(sliceBetween(principal, 'FMcpCapabilityPrincipal Resolve(', '\n}\n')).toMatch(/GetCandidateTable\(Settings, \w+\);/u);
-    expect(sliceBetween(principal, 'uint32 RecentAuthorityRevision(', '\n}\n')).toMatch(/GetCandidateTable\(Settings, \w+, RecentAuthorityWindowSeconds\);/u);
-    const window = /constexpr double RecentAuthorityWindowSeconds = (\d*\.?\d+);/u.exec(code('Foundation/McpCapabilityPrincipal.h'));
-    expect(Number(window?.[1])).toBeGreaterThan(0);
-    expect(Number(window?.[1])).toBeLessThanOrEqual(1);
-    // Nothing but the two routes asks for it: a request sent right after the file is replaced is refused at once.
+    const projectRead = /FMcpAuthorityTable::Project\s*\(\s*\)\s*\.\s*Read\s*\(\s*Settings\s*,/u;
+    expect(sliceBetween(principal, 'uint32 AuthorityRevision(', '\n}\n')).toMatch(projectRead);
+    expect(sliceBetween(principal, 'FMcpCapabilityPrincipal Resolve(', '\n}\n')).toMatch(projectRead);
+    expect(sliceBetween(principal, 'uint32 StatAuthorityRevision(', '\n}\n')).toMatch(/FMcpAuthorityTable::Project\s*\(\s*\)\s*\.\s*StatRevision\s*\(\s*Settings\s*\)/u);
+    expect(code('Foundation/McpCapabilityPrincipal.h')).not.toMatch(/WindowSeconds/u);
     const askers = readdirSync(privateRoot, { recursive: true, encoding: 'utf8' })
       .map((file) => file.replaceAll('\\', '/'))
-      .filter((file) => /\.(cpp|h)$/u.test(file) && !isTestSource(file) && !/^Foundation\/McpCapabilityPrincipal\./u.test(file))
-      .filter((file) => code(file).includes('RecentAuthorityRevision('));
+      .filter((file) => /\.(cpp|h)$/u.test(file) && !isTestSource(file) && !/^Foundation\/(McpCapabilityPrincipal\.|Authority\/)/u.test(file))
+      .filter((file) => /StatAuthorityRevision\(|\.StatRevision\(/u.test(code(file)));
     expect(askers.sort()).toEqual([
       'MCP/Transport/Methods/McpNativeTransportNotifications.cpp',
       'Transport/Connection/McpConnectionManagerResponses.cpp',
