@@ -49,7 +49,7 @@ bool HandleScsAddComponent(const FBlueprintActionContext &Context) {
   FString LoadedPath, LoadError;
   if (Payload.IsValid() && ScsAddSetsPlacedValues(Payload) &&
       McpPropertyCdoComponents::PlacedOutsideCaller(LoadBlueprintAsset(BlueprintPath, LoadedPath, LoadError))) {
-    Bridge.SendAutomationError(RequestingSocket, RequestId, McpPropertyCdoComponents::OutsideCopiesRefusal,
+    Bridge.SendAutomationError(RequestingSocket, RequestId, McpPropertyCdoComponents::OutsidePlacedCopiesRefusal,
                                McpAuthorizationCodes::PathNotPermitted);
     return true;
   }

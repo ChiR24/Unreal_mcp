@@ -209,4 +209,7 @@ bool PlacedOutsideCaller(const UBlueprint* Blueprint)
 const TCHAR* const OutsideCopiesRefusal = TEXT("Copies that follow this default lie in content outside the paths this "
     "caller may use (a level open in the editor, or a Blueprint made from this one), so the write would change them too; "
     "nothing was written.");
+
+const TCHAR* const OutsidePlacedCopiesRefusal = TEXT("Copies placed in a level outside the paths this caller may use "
+    "would take this write, so it would change them too; nothing was written.");
 }

@@ -36,7 +36,7 @@ bool HandleBlueprintModifyScs(const FBlueprintActionContext &Context) {
   // batch adds goes to every placed copy: refused before anything changes when one of those copies lies outside the
   // caller's paths. Adding, attaching and reparenting change only the class, which every copy takes as it is rebuilt.
   if (ModifyScsReachesOutside(LocalBP, LocalSCS, State.DeferredOps)) {
-    Bridge.SendAutomationError(RequestingSocket, RequestId, McpPropertyCdoComponents::OutsideCopiesRefusal,
+    Bridge.SendAutomationError(RequestingSocket, RequestId, McpPropertyCdoComponents::OutsidePlacedCopiesRefusal,
                                McpAuthorizationCodes::PathNotPermitted);
     return true;
   }
