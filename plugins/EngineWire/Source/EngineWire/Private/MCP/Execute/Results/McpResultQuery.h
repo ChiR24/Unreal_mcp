@@ -60,9 +60,10 @@ constexpr int32 MaxAggregates = 8;
 constexpr int32 MaxOrderBy = 4;
 constexpr int32 MaxFields = 32;
 constexpr int32 MaxHandleChars = 64;
-// The work one query may do on the game thread (McpDatalog::FEngine::FBudget); past it the query is refused with why
-// (INVALID_QUERY): a rule that derives without end, a join of every row with every row, a text built ever longer.
-constexpr int64 MaxSteps = 50000000;
+// The work one query may do on the game thread (McpDatalog::FEngine::FBudget, its steps weighed by their time); past it
+// the query is refused with why (INVALID_QUERY): a rule that derives without end, a join of every row with every row, a
+// text built ever longer. 40,000,000 steps is under a second of evaluation on a desktop editor, whatever the rule.
+constexpr int64 MaxSteps = 40000000;
 constexpr int64 MaxDerived = 1000000;
 constexpr int64 MaxNewText = 16000000;
 

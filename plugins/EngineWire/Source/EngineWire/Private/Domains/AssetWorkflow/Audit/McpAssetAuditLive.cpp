@@ -181,7 +181,7 @@ FLiveResult RunLive(const FScope& Scope, UWorld* World, const FString& Rules, bo
     int32 Retaken = 0;
     if (bFull)
     {
-        const FString Error = L.Engine.Load(Rules);
+        const FString Error = L.Engine.Load(Rules, false); // derived once, by the Reset below, under the engine's budget
         if (!Error.IsEmpty())
         {
             L.bBuilt = false;

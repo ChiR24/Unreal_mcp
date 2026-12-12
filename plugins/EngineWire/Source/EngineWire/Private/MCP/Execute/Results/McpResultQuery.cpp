@@ -56,6 +56,7 @@ TArray<TSharedPtr<FJsonValue>> StringArray(const TArray<FString>& Values)
 // and pick, its own lines numbered as in the whole program: false with why when it uses a relation it does not declare.
 // keep and the program's other relations are among those, so a rule cannot add a keep(r) for a row the table does not
 // hold, which Run then reads by index; declaring one of them itself, the whole program refuses it as declared twice.
+// Only loaded, never evaluated: the query's one evaluation is Run's Reset, under its budget.
 bool LoadsAlone(const FQuery& Query, bool bDiff, FString& OutError)
 {
     if (Query.Rule.IsEmpty()) return true;
@@ -67,7 +68,7 @@ bool LoadsAlone(const FQuery& Query, bool bDiff, FString& OutError)
                 TEXT(".decl e2(r: number, f: symbol, v: symbol)\n");
     }
     McpDatalog::FEngine Alone;
-    const FString Error = Alone.LoadSouffle(Text);
+    const FString Error = Alone.LoadSouffle(Text, false);
     if (!Error.IsEmpty())
     {
         OutError = TEXT("the rule does not load (it may use row, t, n, e, pick and the relations it declares): ") + Error;
@@ -148,18 +149,20 @@ bool Run(const FQuery& Query, const McpResultTables::FTable& Table, const McpRes
     if (!LoadsAlone(Query, Against != nullptr, OutError)) return false;
     const FString Text = Program(Query, Table, Against, OutError);
     if (Text.IsEmpty()) return false;
+    // The budget is set before the program loads, and the load derives nothing: the Reset below is the query's one
+    // evaluation (the program's own facts with the rows'), all of it under the budget.
     McpDatalog::FEngine Engine;
-    const FString LoadError = Engine.LoadSouffle(Text);
-    if (!LoadError.IsEmpty())
-    {
-        OutError = TEXT("the query does not load: ") + LoadError;
-        return false;
-    }
     McpDatalog::FEngine::FBudget Budget;
     Budget.Steps = MaxSteps;
     Budget.Derived = MaxDerived;
     Budget.Text = MaxNewText;
     Engine.SetBudget(Budget);
+    const FString LoadError = Engine.LoadSouffle(Text, false);
+    if (!LoadError.IsEmpty())
+    {
+        OutError = TEXT("the query does not load: ") + LoadError;
+        return false;
+    }
     McpDatalog::FFactSet Facts;
     AddFacts(Table, FString(), Facts);
     if (Against) AddFacts(*Against, TEXT("2"), Facts);
