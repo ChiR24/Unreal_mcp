@@ -26,7 +26,7 @@ const SPEC = {
 
 const AUDIT_OUTPUT = {
   type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true,
-  description: 'The spec audit: verdict (pass or fail), count, images [{file, format, bytes, width, height, meanLuma, contrast, clipped, grade}], findings [{file, kind (format, file_size, unreadable, resolution, aspect, too_dark, too_bright, clipped, flat, count, duplicate), detail}], duplicates [{a, b, flip}], closestPairFlip, spec.',
+  description: 'The spec audit: verdict (pass or fail), count, images [{file, format, bytes, width, height, meanLuma, contrast, clipped, grade}], findings [{file, kind (format, file_size, unreadable, resolution, aspect, too_dark, too_bright, clipped, flat, count, duplicate, not_compared), detail}], duplicates [{a, b, flip}], closestPairFlip, spec.',
 } as const;
 
 export const STORE_SHOT_RECORDS: readonly CapabilityRecordSource[] = [
@@ -96,7 +96,7 @@ export const STORE_SHOT_RECORDS: readonly CapabilityRecordSource[] = [
       verdict: { type: 'string', enum: ['pass', 'fail'], description: 'pass when no finding.' },
       count: { type: 'number', description: 'Images audited.' },
       images: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Each image: file, format, bytes, width, height, meanLuma, contrast, clipped, grade.' },
-      findings: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'What breaks the spec: file, kind (format, file_size, unreadable, resolution, aspect, too_dark, too_bright, clipped, flat, count, duplicate), detail.' },
+      findings: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'What breaks the spec: file, kind (format, file_size, unreadable, resolution, aspect, too_dark, too_bright, clipped, flat, count, duplicate, not_compared), detail.' },
       duplicates: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Pairs that are the same shot: a, b, flip.' },
       closestPairFlip: { type: 'number', description: 'The smallest mean LDR-FLIP between two images of the set.' },
       spec: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'The spec held to.' },

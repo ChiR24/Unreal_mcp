@@ -187,8 +187,12 @@ TSharedPtr<FJsonObject> AuditFiles(const TArray<FString>& Files, const FSpec& Sp
                 ShrunkJ = Shrink(Small[J], SmallSizes[J], Common);
             }
             McpFlip::FResult Flip;
-            if (!McpLook::Compare(bSame ? Small[I] : ShrunkI, bSame ? Small[J] : ShrunkJ, Common, McpLook::ESource::Ldr, Ppd, McpFlip::ETone::Aces, Flip, Error))
+            if (!McpLook::Compare(bSame ? Small[I] : ShrunkI, bSame ? Small[J] : ShrunkJ, Common, McpLook::ESource::Ldr, Ppd, McpFlip::ETone::Aces, Flip, Error) ||
+                !FMath::IsFinite(Flip.Stats.Mean))
             {
+                // A pair not compared is not known to be distinct: the set does not pass on it.
+                Findings.Add(MakeShared<FJsonValueObject>(Finding(SmallNames[J], TEXT("not_compared"),
+                    FString::Printf(TEXT("not compared with %s: %s"), *SmallNames[I], Error.IsEmpty() ? TEXT("the comparison is not a number") : *Error))));
                 continue;
             }
             Closest = FMath::Min(Closest, Flip.Stats.Mean);
