@@ -207,6 +207,7 @@ bool ReadOptions(const TSharedPtr<FJsonObject>& Payload, FOptions& Out, FString&
         if (!Layer.Sound)
         {
             OutError = FString::Printf(TEXT("No sound at %s (layer %s)."), *SoundPath, *Layer.Name);
+            OutCode = TEXT("ASSET_NOT_FOUND"); // as a stem, a one-shot or a mesh that is not there
             return false;
         }
         if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Layer.Sound)) // a redirector can lead outside the path asked

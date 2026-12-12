@@ -126,7 +126,7 @@ const testCases = [
   ] },
   { scenario: 'ERROR: no layers', toolName: 'manage_audio', arguments: { action: 'audit_soundscape', ...REGION }, expected: 'error|MISSING_REQUIRED_PARAMETER' },
   { scenario: 'ERROR: two layers whose names differ only in case (one tag)', toolName: 'manage_audio', arguments: { action: 'audit_soundscape', ...REGION, layers: [WIND, { ...WIND, name: 'wind' }] }, expected: 'error|INVALID_ARGUMENT' },
-  { scenario: 'ERROR: a sound that is not there', toolName: 'manage_audio', arguments: { action: 'audit_soundscape', ...REGION, layers: [{ ...WIND, sound: `${FOLDER}/Nothing` }] }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: a sound that is not there', toolName: 'manage_audio', arguments: { action: 'audit_soundscape', ...REGION, layers: [{ ...WIND, sound: `${FOLDER}/Nothing` }] }, expected: 'error|ASSET_NOT_FOUND' },
   { scenario: 'ERROR: a band past what the program holds', toolName: 'manage_audio', arguments: { action: 'audit_soundscape', ...REGION, layers: [{ ...WIND, heard: { minDb: -12, maxDb: 200 } }] }, expected: 'error|OUT_OF_RANGE' },
   { scenario: 'ERROR: a volume past 4 among those given', toolName: 'manage_audio', arguments: { action: 'compile_soundscape', ...REGION, layers: [{ ...WIND, volumes: [0.5, 5] }] }, expected: 'error|OUT_OF_RANGE' },
   { scenario: 'ERROR: anchors that match nothing', toolName: 'manage_audio', arguments: { action: 'compile_soundscape', ...REGION, layers: [{ ...HUM, anchors: `NoSuchActor_${ts}` }] }, expected: 'error|NO_ANCHORS' },
