@@ -84,8 +84,13 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     expect(process).toMatch(/Caller\.IsPathRestricted\(\) && !McpLogWords::Remember\(RequestId, Payload\)\)\s*\{[^}]*return SendAutomationError\([^;]*McpLogWords::Refusal\(\), TEXT\("INVALID_ARGUMENT"\)\);/u);
     expect(process.indexOf('!McpLogWords::Remember(')).toBeLessThan(process.indexOf('const McpLogWords::FScope SuppliedWords(RequestId);'));
     expect(sliceBetween(words, 'bool Remember(', '\n}\n')).toMatch(/if \(!Kept::AddWords\([^;]*\)\)\s*\{\s*return false;/u);
-    // The oldest request is dropped by a copy of its id: TArray::Remove may not be handed an element of its own array.
-    expect(sliceBetween(words, 'bool Remember(', '\n}\n')).not.toMatch(/Forget\(Kept::Order\[/u);
+    // A request's words are kept with the request the gate holds open, and read only while it is: never pushed out by
+    // newer calls, and a step reads its script's only through the link the server made.
+    expect(sliceBetween(words, 'bool Remember(', '\n}\n')).toMatch(/McpPrequeueGate::RequestSerial\s*\(\s*RequestId\s*\)/u);
+    const scope = sliceBetween(words, 'FScope::FScope(const FString& RequestId)', '\n}\n');
+    expect(scope).toMatch(/McpPrequeueGate::IsStepRequest\s*\(\s*RequestId\s*,/u);
+    expect(scope).toMatch(/\bIsOpen\s*\(/u);
+    expect(sliceBetween(words, 'bool IsOpen(', '\n}\n')).toMatch(/McpPrequeueGate::RequestSerial\s*\(\s*\w+\s*\)\s*==\s*\w+/u);
     expect(words).toMatch(/if \(Depth > MaxSuppliedDepth\)\s*\{\s*return false;/u);
     expect(words).not.toMatch(/\bMaxWords\b/u);
     expect(process).toContain('const McpLogWords::FScope SuppliedWords(RequestId);');

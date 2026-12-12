@@ -398,9 +398,11 @@ and listing or deleting the MCP's output files.
 A bare name counts as outside content only when the caller's own request did not
 supply that word and no object of that name lies within its reach, and a name
 holding `-` or a sub-object's name is looked up whole. Every name a request
-supplies is kept for that judgement: a path-restricted call supplying more than
-65,536 distinct names, or nesting them more than 32 levels deep, is refused with
-`INVALID_ARGUMENT` before it runs.
+supplies is kept for that judgement for as long as the request is open, however
+long a latent call runs and however many calls come meanwhile, and dropped once
+it has ended: a path-restricted call supplying more than 65,536 distinct names,
+or nesting them more than 32 levels deep, is refused with `INVALID_ARGUMENT`
+before it runs.
 A live-log subscriber with no principal on record, such as a bridge socket told
 to authenticate again (`REAUTHENTICATION_REQUIRED`), is sent no line, and that
 socket's log subscription ends with its principal. Nor is one whose token

@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Async/Async.h"
+#include "Core/Security/McpPrequeueGate.h"
 #include "Dom/JsonValue.h"
 #include "Domains/Log/McpLogReaders.h"
 #include "Domains/Log/McpLogWords.h"
@@ -29,8 +30,9 @@ int32 Holding(const TArray<FString>& Lines, const FString& Text)
 // it closes; Team B reads its own; an unrestricted caller reads all eight. The count a `logged` check reads and the
 // warnings a reply carries follow the same rule, and so does which live-log subscriber a line is sent to. A bare name is
 // Team B's only when no object of that name is Team A's: a word Team A's request supplied, or one naming its own object
-// too, tells it nothing; a name holding '-', a sub-object's name are looked up whole. The records of the whole editor are
-// refused a caller held to paths.
+// too, tells it nothing; a name holding '-', a sub-object's name are looked up whole. The words a request supplied are kept
+// while it is open, however many calls come meanwhile, and read by a step only the server linked to it. The records of
+// the whole editor are refused a caller held to paths.
 bool FMcpPathGateLogLinesTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -101,6 +103,7 @@ bool FMcpPathGateLogLinesTest::RunTest(const FString& Parameters)
 	const FString Supplied = TEXT("pathgate-loglines-supplied-") + Id;
 	const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
 	Payload->SetStringField(TEXT("soundPath"), SecretName);
+	McpPrequeueGate::RememberRequestPrincipal(Supplied, Fixture.A); // open: the gate holds its caller until its reply
 	McpLogWords::Remember(Supplied, Payload);
 	const auto NamedForA = [&Fixture](const FString& Line, const FString& RequestId)
 	{
@@ -122,6 +125,7 @@ bool FMcpPathGateLogLinesTest::RunTest(const FString& Parameters)
 	const TSharedPtr<FJsonObject> Many = MakeShared<FJsonObject>();
 	Many->SetArrayField(TEXT("names"), Names);
 	const FString Large = TEXT("pathgate-loglines-many-") + Id;
+	McpPrequeueGate::RememberRequestPrincipal(Large, Fixture.A);
 	TestTrue(TEXT("a call supplying 5,001 names keeps them all"), McpLogWords::Remember(Large, Many));
 	TestTrue(TEXT("so its last names nothing"), NamedForA(TEXT("closing ") + SecretName, Large).IsEmpty());
 	TSharedPtr<FJsonValue> Deep = MakeShared<FJsonValueString>(SecretName);
@@ -131,11 +135,25 @@ bool FMcpPathGateLogLinesTest::RunTest(const FString& Parameters)
 	const FString Deeper = TEXT("pathgate-loglines-deep-") + Id;
 	TestFalse(TEXT("one nesting a name too deep keeps none"), McpLogWords::Remember(Deeper, Nested));
 	TestTrue(TEXT("so its name is judged"), NamedForA(TEXT("closing ") + SecretName, Deeper).Contains(Fixture.TeamB));
-	// Past 256 kept requests the oldest go, each dropped from a copy of its id (Order may not be handed its own element).
-	const auto Evict = [&Id](int32 Index) { return FString::Printf(TEXT("pathgate-loglines-evict-%d-%s"), Index, *Id); };
-	for (int32 Index = 0; Index <= 256; ++Index) { McpLogWords::Remember(Evict(Index), Payload); }
-	TestTrue(TEXT("past 256 newer requests an older one's words are dropped"), NamedForA(TEXT("closing ") + SecretName, Large).Contains(Fixture.TeamB));
-	TestTrue(TEXT("and the newest's kept"), NamedForA(TEXT("closing ") + SecretName, Evict(256)).IsEmpty());
+	// A request still open keeps its words however many calls come meanwhile, open or ended, as a long latent call's reply
+	// reads them when it runs; a step reads them only when the server linked it to that request, not when its id merely
+	// reads as one; once the request has ended, or a later request took its id, they are read no more.
+	const auto Later = [&Id](int32 Index) { return FString::Printf(TEXT("pathgate-loglines-later-%d-%s"), Index, *Id); };
+	McpPrequeueGate::RememberRequestPrincipal(Later(256), Fixture.A);
+	for (int32 Index = 0; Index <= 256; ++Index) { McpLogWords::Remember(Later(Index), Payload); }
+	const FString Linked = Large + TEXT("#step1");
+	const FString Lookalike = Large + TEXT("#step2");
+	McpPrequeueGate::RememberStepPrincipal(Linked, Large, Fixture.A);
+	McpPrequeueGate::RememberRequestPrincipal(Lookalike, Fixture.A);
+	TestTrue(TEXT("past 257 newer calls an open request's words are kept"), NamedForA(TEXT("closing ") + SecretName, Large).IsEmpty());
+	TestTrue(TEXT("and so are the newest open call's"), NamedForA(TEXT("closing ") + SecretName, Later(256)).IsEmpty());
+	TestTrue(TEXT("a step the server linked to it reads them"), NamedForA(TEXT("closing ") + SecretName, Linked).IsEmpty());
+	TestTrue(TEXT("one whose id only reads as its step does not"), NamedForA(TEXT("closing ") + SecretName, Lookalike).Contains(Fixture.TeamB));
+	McpPrequeueGate::ForgetRequestPrincipal(Large); // its reply went
+	TestTrue(TEXT("once it has ended they are read no more"), NamedForA(TEXT("closing ") + SecretName, Large).Contains(Fixture.TeamB));
+	McpPrequeueGate::RememberRequestPrincipal(Large, Fixture.A);
+	TestTrue(TEXT("nor by a later request under its id"), NamedForA(TEXT("closing ") + SecretName, Large).Contains(Fixture.TeamB));
+	for (const FString& Ended : {Supplied, Large, Later(256), Linked, Lookalike}) { McpPrequeueGate::ForgetRequestPrincipal(Ended); }
 
 	// The live log: a line goes to a subscriber that owns it and may be shown it, or to one not held to paths.
 	FMcpCapabilityPrincipal Owner;
