@@ -120,7 +120,7 @@ Each builder writes its result; most also answer the verdict of the matching aud
 <details>
 <summary><b>🔧 Fixed</b></summary>
 
-- **Builds**: zero errors and zero warnings on every engine from UE 5.0.0 to 5.8.4, including the old include order on UE 5.2 (#727), clang before 5.8 (#716) and Windows links on 5.3 and 5.4.
+- **Builds**: zero errors and zero warnings on every engine from UE 5.0.0 to 5.8.4 and on UE 5.9.0, including the old include order on UE 5.2 (#727), clang before 5.8 (#716) and Windows links on 5.3 and 5.4.
 - **Long work**: packages, cooks and lighting builds are no longer cut off at 60 minutes, and `build_lighting` no longer holds the editor; `/mcp` handles its connections and sends its replies on threads of its own instead of the engine's shared thread pool.
 - **Log subscriptions**: a client killed without closing its WebSocket is dropped with its log subscription, and failed sends to it no longer count as a call's engine errors (#688).
 - **Deletes stay fast all session**, and level deletes clean the levels that stream them; an asset used only in memory (an unsaved material instance, an actor in the open level) counts as referenced, a folder delete names what outside it broke (`brokenReferences`) and the open level it closed (`closedLevel`, `openLevel`), and `bulk_delete` names each asset the engine kept in `held`.
@@ -170,10 +170,10 @@ Each builder writes its result; most also answer the verdict of the matching aud
 | Metric | Count |
 |--------|-------|
 | Diff range | `v0.6.1-beta-b..dev` |
-| Commits | 952 (724 without merge commits) |
-| Files changed | 4,832 (4,508 hand-written, not counting generated files, vendored third-party source or the search model files) |
-| Insertions / deletions | 532,450 / 240,599 (hand-written: 345,434 / 58,409; vendored clingo and Manifold: 152,503 / 0; search model files: 30,797 / 0; generated files: 3,716 / 182,190, nearly all of it the TypeScript registry that is no longer tracked) |
-| Hand-written C++ in the plugins | 267,322 / 38,954 in 3,401 files, plus 31,979 / 281 in 341 C++ test files |
+| Commits | 955 (725 without merge commits) |
+| Files changed | 4,833 (4,509 hand-written, not counting generated files, vendored third-party source or the search model files) |
+| Insertions / deletions | 532,665 / 240,604 (hand-written: 345,649 / 58,414; vendored clingo and Manifold: 152,503 / 0; search model files: 30,797 / 0; generated files: 3,716 / 182,190, nearly all of it the TypeScript registry that is no longer tracked) |
+| Hand-written C++ in the plugins | 267,502 / 38,959 in 3,402 files, plus 31,983 / 281 in 341 C++ test files |
 | Capability records | 767 (was 489; 279 new, 1 folded into another) |
 | Callable `{tool, action}` pairs | 1,951 (was 1,658) |
 | C++ domain directories | 55 in the core module, 11 in the domain packs |
