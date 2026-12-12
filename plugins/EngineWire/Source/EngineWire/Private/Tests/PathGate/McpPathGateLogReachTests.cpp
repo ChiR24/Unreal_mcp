@@ -110,8 +110,7 @@ bool FMcpPathGateLogReachTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("bridge: Team A's socket is sent its own line"), SentTo(ByA, SocketA));
 		TestFalse(TEXT("bridge: not Team B's"), SentTo(ByB, SocketA));
 		TestFalse(TEXT("bridge: nor one no request logged"), SentTo(FString(), SocketA));
-		TestTrue(TEXT("bridge: the owner's socket is sent Team B's line and one no request logged"),
-			SentTo(ByB, SocketOwner) && SentTo(FString(), SocketOwner));
+		TestTrue(TEXT("bridge: the owner's socket is sent Team B's line and one no request logged"), SentTo(ByB, SocketOwner) && SentTo(FString(), SocketOwner));
 		TestFalse(TEXT("bridge: a socket with no principal on record is sent no line"),
 			SentTo(ByB, SocketNone) || SentTo(FString(), SocketNone) || SentTo(ByA, SocketNone));
 
@@ -206,10 +205,11 @@ bool FMcpPathGateLogReachTest::RunTest(const FString& Parameters)
 		Async(EAsyncExecution::Thread, [Marker]() { UE_LOG(LogTemp, Display, TEXT("%s"), *Marker); }).Wait();
 		Logged.Add(Marker);
 	}));
-	// Team A is given the level open in the editor (its folder added to Team A's), as a console command runs in a world.
+	// Team A is given the level open in the editor (its package, not its folder, which could hold Team B's), as a console
+	// command runs in a world.
 	const UWorld* Open = McpHandlerUtils::GetEditorWorldUnheld();
 	FMcpCapabilityPrincipal OpenToA = Fixture.A;
-	if (Open) { OpenToA.AllowedPathPrefixes.Add(FPackageName::GetLongPackagePath(Open->GetOutermost()->GetName())); }
+	if (Open) { OpenToA.AllowedPathPrefixes.Add(Open->GetOutermost()->GetName()); }
 	FString ForA, ForOwner;
 	const bool bRanForA = ConsoleLog(*Subsystem, &OpenToA, Name + TEXT(" ForA"), TEXT("pathgate-logreach-console-a-") + Id, ForA);
 	const bool bRanForOwner = ConsoleLog(*Subsystem, nullptr, Name + TEXT(" ForOwner"), TEXT("pathgate-logreach-console-owner-") + Id, ForOwner);

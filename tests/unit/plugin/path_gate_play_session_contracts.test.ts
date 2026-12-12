@@ -236,7 +236,9 @@ describe('a caller held to some paths reaches a Play session only when its world
     expect(moveRefused).toBeGreaterThan(move.indexOf('McpSimulateGameMouseMove('));
     expect(moveRefused).toBeLessThan(move.indexOf('.Process'));
     const focused = sliceBetween(code(`${EW}Domains/ControlEditor/McpEditorWidgetInput.cpp`), 'bool RouteKeyToFocusedPieWidgetForMcp(', '\n}\n');
-    expect(focused.indexOf('HasUserFocusedDescendants(ViewportWidget')).toBeLessThan(focused.indexOf('.Process'));
+    const focusCheck = focused.indexOf('HasUserFocusedDescendants(ViewportWidget');
+    expect(focusCheck).toBeGreaterThan(-1);
+    expect(focusCheck).toBeLessThan(focused.indexOf('.Process'));
     expect(focused).toContain('McpHandlerUtils::GetPlayWorld()');
   });
 

@@ -68,7 +68,8 @@ bool FMcpPathGateConsoleTest::RunTest(const FString& Parameters)
 	FMcpPathGateFixture Fixture;
 	const FString Id = FGuid::NewGuid().ToString(EGuidFormats::Digits);
 	FMcpCapabilityPrincipal OpenToA = Fixture.A;
-	OpenToA.AllowedPathPrefixes.Add(FPackageName::GetLongPackagePath(Open->GetOutermost()->GetName()));
+	// The open level's own package, not its folder: a level at /Game/Main would give Team A all of /Game, Team B's included.
+	OpenToA.AllowedPathPrefixes.Add(Open->GetOutermost()->GetName());
 	const FString SecretName = TEXT("PM_ConsoleSecret") + Id;
 	const FString MineName = TEXT("PM_ConsoleMine") + Id;
 	Fixture.Make<UPhysicalMaterial>(Fixture.TeamB, SecretName);

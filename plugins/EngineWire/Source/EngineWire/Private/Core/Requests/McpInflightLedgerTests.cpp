@@ -3,6 +3,7 @@
 #include "Core/Requests/McpInflightLedger.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Core/Requests/McpLogCapture.h"
 #include "Core/Subsystem/McpEndpointFile.h"
 #include "EngineWireSubsystem.h"
 #include "Dom/JsonObject.h"
@@ -116,17 +117,28 @@ bool FMcpInflightLedgerTest::RunTest(const FString& Parameters)
     Owner.Identity = TEXT("loopback");
     AddExpectedError(TEXT("ended while running manage_asset.import"), EAutomationExpectedErrorFlags::Contains, 1);
     AddExpectedError(TEXT("ended while running manage_blueprint.compile"), EAutomationExpectedErrorFlags::Contains, 3);
-    Ledger.WarnIfEndedIn(TEXT("manage_asset.import"), &TeamA);
-    Ledger.WarnIfEndedIn(TEXT("manage_blueprint.compile"), &TeamA);
-    Ledger.WarnIfEndedIn(TEXT("manage_blueprint.compile"), nullptr);
-    Ledger.WarnIfEndedIn(TEXT("manage_blueprint.compile"), nullptr);
-    Ledger.WarnIfEndedIn(TEXT("manage_blueprint.compile"), &TeamB);
-    Ledger.WarnIfEndedIn(TEXT("manage_blueprint.compile"), &TeamB);
-    Ledger.WarnIfEndedIn(TEXT("manage_blueprint.compile"), &Owner);
-    Ledger.WarnIfEndedIn(TEXT("manage_blueprint.compile"), &TeamA);
-    Ledger.WarnIfEndedIn(TEXT("manage_asset.import"), nullptr);
-    Ledger.WarnIfEndedIn(TEXT("manage_asset.import"), nullptr);
-    Ledger.WarnIfEndedIn(TEXT("control_actor.spawn"), nullptr);
+    // The warnings each call logs, counted where it logs them, so each is told to the caller it is for.
+    const auto Warned = [&Ledger](const TCHAR* Capability, const FMcpCapabilityPrincipal* Caller)
+    {
+        FMcpLogCapture Capture(ELogVerbosity::Warning);
+        Ledger.WarnIfEndedIn(Capability, Caller);
+        return Capture.TakeShown().FilterByPredicate([](const FMcpLogCapture::FLine& Line)
+        {
+            return Line.Text.Contains(TEXT("ended while running"));
+        }).Num();
+    };
+    const TCHAR* const Compile = TEXT("manage_blueprint.compile");
+    TestEqual(TEXT("Team A is not told of the import no one owns"), Warned(TEXT("manage_asset.import"), &TeamA), 0);
+    TestEqual(TEXT("nor of Team B's compile"), Warned(Compile, &TeamA), 0);
+    TestEqual(TEXT("the in-process caller is told of the compile"), Warned(Compile, nullptr), 1);
+    TestEqual(TEXT("once"), Warned(Compile, nullptr), 0);
+    TestEqual(TEXT("Team B is still told of its own compile"), Warned(Compile, &TeamB), 1);
+    TestEqual(TEXT("once"), Warned(Compile, &TeamB), 0);
+    TestEqual(TEXT("the owner's client still is too"), Warned(Compile, &Owner), 1);
+    TestEqual(TEXT("Team A still is not, after Team B was"), Warned(Compile, &TeamA), 0);
+    TestEqual(TEXT("the in-process caller is told of the import"), Warned(TEXT("manage_asset.import"), nullptr), 1);
+    TestEqual(TEXT("once"), Warned(TEXT("manage_asset.import"), nullptr), 0);
+    TestEqual(TEXT("and of no capability the ended editor was not running"), Warned(TEXT("control_actor.spawn"), nullptr), 0);
 
     // Two writes per call on the game thread: what they cost here.
     const double Begin = FPlatformTime::Seconds();

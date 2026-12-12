@@ -229,6 +229,8 @@ bool FMcpPathGateBarrierEnumTest::RunTest(const FString& Parameters)
 	Names.Emplace(*Source->GenerateFullEnumName(TEXT("Red")), static_cast<int64>(0));
 	Names.Emplace(*Source->GenerateFullEnumName(TEXT("Green")), static_cast<int64>(1));
 	MCP_SET_ENUMS(Source, Names, Source->GetCppForm());
+	// A display name of its own, so the split must set it on the value it makes (set outside any step: an enum of the test's).
+	Source->DisplayNameMap.Add(*Source->GetNameStringByIndex(0), FText::FromString(TEXT("Crimson")));
 	const TSharedPtr<FJsonObject> Params = MakeShared<FJsonObject>();
 	Params->SetStringField(TEXT("enumPath"), Source->GetPathName());
 	Params->SetStringField(TEXT("newEnumName"), TEXT("E_SplitMade"));
@@ -263,15 +265,19 @@ bool FMcpPathGateBarrierEnumTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("split_enum runs for Team A in its own folder"), bSplit);
 	TestNotNull(TEXT("and makes its enum"), Made);
 	TestEqual(TEXT("split_enum leaves no step that holds an enum's saved state"), Unsafe, 0);
-	TestTrue(TEXT("its display names are one step at most"), Steps <= 1);
+	TestEqual(TEXT("its display names are one step"), Steps, 1);
 	if (Made)
 	{
 		Fixture.Packages.Add(Made->GetOutermost());
 		Fixture.Keep(Made);
-		// Its step names the enum the fixture throws away: undone here, as undo can apply it.
-		for (; Steps > 0 && Unsafe == 0 && GEditor->UndoTransaction(false); --Steps)
+		TestEqual(TEXT("the value it made takes the source's display name"), Made->GetDisplayNameTextByIndex(0).ToString(), FString(TEXT("Crimson")));
+		// Its step names the enum the fixture throws away: undone here, as undo can apply it, giving the name back.
+		int32 Undone = 0;
+		for (; Undone < Steps && Unsafe == 0 && GEditor->UndoTransaction(false); ++Undone)
 		{
 		}
+		TestEqual(TEXT("its step undoes"), Undone, Steps);
+		TestEqual(TEXT("and the value has its name from before the split"), Made->GetDisplayNameTextByIndex(0).ToString(), FString(TEXT("Red")));
 	}
 	TestFalse(TEXT("a request in its own folder is not refused"),
 		McpWriteBarrier::Rollback(Split, [](const FString&, const TSharedPtr<FJsonObject>&, const FString&) {}));
