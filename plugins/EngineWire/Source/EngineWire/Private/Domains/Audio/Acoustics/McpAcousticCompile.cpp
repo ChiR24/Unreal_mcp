@@ -80,24 +80,26 @@ bool HandleAcousticCompileActions(UEngineWireSubsystem* Self, const FString& Req
             return true;
         }
         TArray<const McpAcousticAnalysis::FRoomResult*> Compiled;
-        TArray<FString> Unread;
         for (const McpAcousticAnalysis::FRoomResult& Room : Result.Rooms)
         {
             if (Room.bFitted)
             {
                 Compiled.Add(&Room);
             }
-            else if (!Room.bOutdoors)
-            {
-                Unread.Add(FString::Printf(TEXT("room %d: %s"), Room.Index, *McpAcousticJudge::UncheckedText(Room)));
-            }
         }
-        // A rerun replaces every volume of the prefix: one that would leave an indoor room without its reverb keeps them.
-        if (Old.Num() > 0 && Unread.Num() > 0)
+        // A rerun replaces every volume of the prefix: one that would take the reverb from an indoor room it cannot read
+        // keeps them. A room it cannot read that no earlier volume plays a reverb over loses nothing: it goes ahead, the
+        // room reported unchecked as on a first compile.
+        TArray<FString> Losing;
+        for (const McpAcousticAnalysis::FRoomResult* Room : McpAcousticPlace::LosingReverb(Result, [&Old](const FVector& At) { return McpAcousticPlace::PlaysReverbAt(Old, At); }))
         {
-            Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s. The %d Audio Volumes an earlier compile with prefix %s placed were kept: give a region "
-                                      "and cellSize that read these rooms, or a minRoomVolume above theirs to leave them out. Nothing was changed."),
-                                      *FString::Join(Unread, TEXT("; ")), Old.Num(), *Options.Prefix), TEXT("INVALID_ARGUMENT"));
+            Losing.Add(FString::Printf(TEXT("room %d: %s"), Room->Index, *McpAcousticJudge::UncheckedText(*Room)));
+        }
+        if (Losing.Num() > 0)
+        {
+            Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s. The %d Audio Volumes an earlier compile with prefix %s placed play a reverb there and were kept: "
+                                      "give a region and cellSize that read these rooms, or a minRoomVolume above theirs to leave them out. Nothing was changed."),
+                                      *FString::Join(Losing, TEXT("; ")), Old.Num(), *Options.Prefix), TEXT("INVALID_ARGUMENT"));
             return true;
         }
         for (const McpAcousticAnalysis::FRoomResult* Room : Compiled)

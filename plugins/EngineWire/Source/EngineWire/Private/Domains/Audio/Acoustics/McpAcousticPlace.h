@@ -58,6 +58,16 @@ private:
     bool bCommitted = false;
 };
 
+/** The indoor rooms of Result it could not read (no reverb fitted) that an earlier compile's volumes play a reverb over
+ *  today (Covered: whether one of them does at a point), tested on each room's coverage samples: a rerun that replaces
+ *  those volumes would leave these rooms without the reverb they have. A room that never had one is not among them
+ *  (it is reported unchecked, as on a first compile). A room's boxes hold only its own cells, so no new volume of
+ *  another room covers its air again. */
+TArray<const McpAcousticAnalysis::FRoomResult*> LosingReverb(const McpAcousticAnalysis::FResult& Result, TFunctionRef<bool(const FVector&)> Covered);
+
+/** Whether one of Old (Audio Volumes an earlier compile placed) is enabled and applies a reverb at At. */
+bool PlaysReverbAt(const TArray<AActor*>& Old, const FVector& At);
+
 /** The lowest priority over Highest: one more, or the next float where one more rounds back to it (from 2^24 on);
  *  unset when Highest is the last finite float (or not finite), past which no volume outranks it. */
 TOptional<float> NextPriority(float Highest);

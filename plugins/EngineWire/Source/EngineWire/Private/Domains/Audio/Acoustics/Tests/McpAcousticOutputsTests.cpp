@@ -27,6 +27,35 @@ bool FMcpAcousticPriorityTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAcousticLosingReverbTest, "EngineWire.Audio.AcousticPlace.LosingReverb", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A rerun is held back only by an indoor room it cannot read that an earlier volume plays a reverb over: not by one that
+// never had a volume (a closet too small for a receiver), a room it reads, or an outdoors room.
+bool FMcpAcousticLosingReverbTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    McpAcousticAnalysis::FResult Result;
+    const auto AddRoom = [&Result](bool bFitted, bool bOutdoors, double X)
+    {
+        McpAcousticAnalysis::FRoomResult& Room = Result.Rooms.AddDefaulted_GetRef();
+        Room.Index = Result.Rooms.Num() - 1;
+        Room.bFitted = bFitted;
+        Room.bOutdoors = bOutdoors;
+        Room.Samples = {FVector(X, 0.0, 0.0), FVector(X + 50.0, 0.0, 0.0)};
+    };
+    AddRoom(true, false, 0.0);     // read, under an earlier volume
+    AddRoom(false, false, 500.0);  // unread, never under one
+    AddRoom(false, false, 60.0);   // unread, its first spot under an earlier volume
+    AddRoom(false, true, 0.0);     // outdoors, under one
+    const auto Covered = [](const FVector& At) { return At.X < 100.0; };
+    const TArray<const McpAcousticAnalysis::FRoomResult*> Losing = McpAcousticPlace::LosingReverb(Result, Covered);
+    TestEqual(TEXT("one room would lose its reverb"), Losing.Num(), 1);
+    TestTrue(TEXT("the unread room an earlier volume covers"), Losing.Num() == 1 && Losing[0]->Index == 2);
+    Result.Rooms.RemoveAt(2);
+    TestEqual(TEXT("a room that never had a volume does not hold a rerun back"), McpAcousticPlace::LosingReverb(Result, Covered).Num(), 0);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAcousticOutputsTest, "EngineWire.Audio.AcousticOutputs.Owned", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 // An output another owner made is refused; its own owner takes it back, refused while it holds unsaved changes, and

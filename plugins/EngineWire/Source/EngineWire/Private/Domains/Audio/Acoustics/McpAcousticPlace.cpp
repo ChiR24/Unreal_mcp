@@ -122,6 +122,32 @@ void FReplacement::Commit(const TSharedPtr<FJsonObject>& Response)
     Response->SetArrayField(TEXT("notRemoved"), McpHandlerUtils::ToJsonStringArray(Kept));
 }
 
+TArray<const McpAcousticAnalysis::FRoomResult*> LosingReverb(const McpAcousticAnalysis::FResult& Result, TFunctionRef<bool(const FVector&)> Covered)
+{
+    TArray<const McpAcousticAnalysis::FRoomResult*> Out;
+    for (const McpAcousticAnalysis::FRoomResult& Room : Result.Rooms)
+    {
+        if (!Room.bFitted && !Room.bOutdoors && Room.Samples.ContainsByPredicate([&Covered](const FVector& At) { return Covered(At); }))
+        {
+            Out.Add(&Room);
+        }
+    }
+    return Out;
+}
+
+bool PlaysReverbAt(const TArray<AActor*>& Old, const FVector& At)
+{
+    for (const AActor* Actor : Old)
+    {
+        const AAudioVolume* Volume = Cast<AAudioVolume>(Actor);
+        if (Volume && Volume->GetEnabled() && Volume->GetReverbSettings().bApplyReverb && Volume->GetReverbSettings().ReverbEffect && Volume->EncompassesPoint(At))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 TOptional<float> NextPriority(float Highest)
 {
     if (!FMath::IsFinite(Highest) || Highest >= TNumericLimits<float>::Max())
