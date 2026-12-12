@@ -129,6 +129,7 @@ bool FMcpLookDevModelTest::RunTest(const FString &) {
   TestTrue(TEXT("5 degrees reads bin 2 alone"), FMerl::ThetaDBins(5) == FIntPoint(2, 2));
   TestTrue(TEXT("5.1 degrees reads bins 2 and 3"), FMerl::ThetaDBins(5.1) == FIntPoint(2, 3));
   TestTrue(TEXT("15 degrees reads bin 7 alone"), FMerl::ThetaDBins(15) == FIntPoint(7, 7));
+  TestTrue(TEXT("85 degrees reads bin 42 alone (its centre in double precision)"), FMerl::ThetaDBins(85) == FIntPoint(42, 42));
   TestTrue(TEXT("160 degrees reads bins 79 and 80"), FMerl::ThetaDBins(160) == FIntPoint(79, 80));
   // A proof frame sees the sphere in perspective: at 15 degrees its views lie 7.07 degrees either way, theta_d 3.96 to
   // 11.04, bins 3 to 11; clear of the default training slices (5: bin 2, 25: bin 12), not of a training angle of 10.
