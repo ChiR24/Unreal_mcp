@@ -24,7 +24,35 @@ float SendGain(const FSoundSubmixSendInfo& Send, float Distance)
                                                                                         : Send.CustomSendLevelCurve.GetRichCurveConst()->Eval(Alpha);
     return FMath::Clamp(Level, 0.0f, 1.0f);
 }
+
+// A submix's level settings as each engine names them: the dB modulation destinations, and the linear floats engines
+// before them had. Those an engine lacks are not found.
+template <typename FEach>
+void ForEachLevel(FEach Each)
+{
+    static const TCHAR* const Names[] = {TEXT("OutputVolumeModulation"), TEXT("WetLevelModulation"), TEXT("DryLevelModulation"), TEXT("OutputVolume"), TEXT("WetLevel"),
+                                         TEXT("DryLevel")};
+    for (const TCHAR* Name : Names)
+    {
+        if (const FProperty* Property = FindFProperty<FProperty>(USoundSubmix::StaticClass(), Name))
+        {
+            Each(*Property);
+        }
+    }
+}
 } // namespace
+
+bool LevelsChanged(const USoundSubmix& Submix)
+{
+    bool bChanged = false;
+    ForEachLevel([&](const FProperty& Property) { bChanged = bChanged || !Property.Identical_InContainer(&Submix, GetDefault<USoundSubmix>()); });
+    return bChanged;
+}
+
+void ResetLevels(USoundSubmix& Submix)
+{
+    ForEachLevel([&](const FProperty& Property) { Property.CopyCompleteValue_InContainer(&Submix, GetDefault<USoundSubmix>()); });
+}
 
 FRoute RouteOf(const AAudioVolume& Volume)
 {
@@ -74,6 +102,18 @@ FRoute RouteOf(const AAudioVolume& Volume)
     if (Plate.bApplyReverb && Plate.ReverbEffect)
     {
         Why.Add(TEXT("it applies a plate reverb too"));
+    }
+    if (Volume.GetSubmixOverrideSettings().ContainsByPredicate([&Out](const FAudioVolumeSubmixOverrideSettings& Override)
+    {
+        const USoundSubmixBase* Overridden = Override.Submix;
+        return Overridden == Out.Submix;
+    }))
+    {
+        Why.Add(TEXT("it overrides its submix's effect chain"));
+    }
+    if (LevelsChanged(*CastChecked<USoundSubmix>(Out.Submix)))
+    {
+        Why.Add(TEXT("its submix's output, wet or dry level is not the engine's default"));
     }
     Out.Unsupported = FString::Join(Why, TEXT(", "));
     return Out;

@@ -4,14 +4,17 @@
 #include "CoreMinimal.h"
 
 class AAudioVolume;
+class USoundSubmix;
 class USoundSubmixBase;
 class USubmixEffectConvolutionReverbPreset;
 
 // How a listener inside an Audio Volume reaches a convolution reverb, as audit_impulse_response judges it: the volume's
 // audible inside sends (a send's level as the mixer sets it for a sound 1 m off), the convolution presets in those
 // submixes' effect chains, and whether the volume also applies a plate reverb. Only one route is measured as a whole:
-// one audible send, to a submix whose chain is one Convolution Reverb, with no plate reverb over it. Any other route
-// that reaches a convolution is named in Unsupported, and its rules are unchecked.
+// one audible send, to a submix whose chain is one Convolution Reverb at the submix's default levels (output, wet and
+// dry, which the mixer applies after and beside the chain; no modulator on them), with no plate reverb over it and no
+// override of that chain by the volume (which replaces the chain while the listener is inside). Any other route that
+// reaches a convolution is named in Unsupported, and its rules are unchecked.
 namespace McpConvolutionRoute
 {
 /** At most this many frames of an impulse response are played in an audit (8 s at 48 kHz, the bake's own longest). */
@@ -27,6 +30,13 @@ struct FRoute
 
 /** The volume's route to a convolution reverb; Preset null when no audible send reaches one. */
 FRoute RouteOf(const AAudioVolume& Volume);
+
+/** The submix's level settings (output volume, wet and dry level, by each engine's own names) differ from the engine's
+ *  defaults, which a bake writes and the audit plays at. */
+bool LevelsChanged(const USoundSubmix& Submix);
+
+/** The submix's level settings put back to the engine's defaults (a bake's own submix plays as it was levelled). */
+void ResetLevels(USoundSubmix& Submix);
 
 /** Two volumes play the same where their routes are the same (submix, preset, level, support) and they insulate alike. */
 bool SameRoute(const AAudioVolume& A, const AAudioVolume& B);

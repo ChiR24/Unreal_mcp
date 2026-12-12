@@ -133,6 +133,7 @@ bool HandleConvolutionActions(UEngineWireSubsystem* Self, const FString& Request
         // Then each room's impulse response, preset and submix written and saved in that order before the level
         // changes; a later failure puts each back as it was.
         TArray<USoundSubmix*> Sends;
+        TArray<USubmixEffectConvolutionReverbPreset*> Presets;
         for (int32 R = 0; R < Baked.Num(); ++R)
         {
             const FString Name = FString::Printf(TEXT("%s_Room%d"), *Options.Prefix, Baked[R]->Index);
@@ -146,6 +147,7 @@ bool HandleConvolutionActions(UEngineWireSubsystem* Self, const FString& Request
             }
             McpConvolutionWrite::Write(Impulses[R], Gains[R], *Ir, *Preset, *Submix);
             Sends.Add(Submix);
+            Presets.Add(Preset);
             ImpulsePaths.Add(MakeShared<FJsonValueString>(Ir->GetPathName()));
             Submixes.Add(MakeShared<FJsonValueString>(Submix->GetPathName()));
         }
@@ -175,12 +177,14 @@ bool HandleConvolutionActions(UEngineWireSubsystem* Self, const FString& Request
         }
         Replacement.Commit(Resp);
         Outputs.Keep();
-        // The running audio device takes the submixes only once the bake stands.
-        if (FAudioDeviceManager* Devices = GEngine ? GEngine->GetAudioDeviceManager() : nullptr)
+        // The running audio device takes the presets and submixes only once the bake stands.
+        FAudioDeviceManager* Devices = GEngine ? GEngine->GetAudioDeviceManager() : nullptr;
+        for (int32 R = 0; R < Sends.Num(); ++R)
         {
-            for (USoundSubmix* Submix : Sends)
+            McpConvolutionWrite::Apply(*Presets[R]);
+            if (Devices)
             {
-                Devices->RegisterSoundSubmix(Submix);
+                Devices->RegisterSoundSubmix(Sends[R]);
             }
         }
         McpAcousticPlace::DescribeUndo(Transaction, Outputs.Assets(), Resp); // the step holds the volumes; the assets saved before it stay

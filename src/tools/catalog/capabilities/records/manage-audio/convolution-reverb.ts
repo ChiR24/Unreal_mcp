@@ -26,7 +26,7 @@ const ROOM = {
 };
 const RULES = {
   type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true,
-  description: 'verdict (pass or fail) and rules: each {rule, room, pass, unchecked, detail}: coverage, conflict, decay, early, clarity, level, onset, insulation. unchecked marks a rule with no measurement behind it (a route other than one send to one convolution with no plate reverb, one outside the caller\'s paths, an impulse response over 8 s at 48 kHz, a T30 only estimated): it does not pass.',
+  description: 'verdict (pass or fail) and rules: each {rule, room, pass, unchecked, detail}: coverage, conflict, decay, early, clarity, level, onset, insulation. unchecked marks a rule with no measurement behind it (a route other than one send to one convolution at its submix\'s default levels with no plate reverb or chain override, one outside the caller\'s paths, an impulse response over 8 s at 48 kHz, a T30 only estimated): it does not pass.',
 };
 
 export const CONVOLUTION_REVERB_RECORDS: readonly CapabilityRecordSource[] = [

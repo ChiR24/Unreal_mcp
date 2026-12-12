@@ -3,6 +3,7 @@
 #include "Domains/Audio/Convolution/McpConvolutionWrite.h"
 
 #include "Domains/Audio/Convolution/McpConvolutionPlay.h"
+#include "Domains/Audio/Convolution/McpConvolutionRoute.h"
 
 #include "EffectConvolutionReverb.h"
 #include "Sound/AudioVolume.h"
@@ -29,16 +30,17 @@ void Fill(UAudioImpulseResponse& Ir, const McpConvolutionSynth::FImpulse& Impuls
     }
 }
 
+// The preset's settings and impulse response as the bake plays them, written into its fields only: no effect playing
+// it hears them until Apply.
 void SetUp(USubmixEffectConvolutionReverbPreset& Preset, UAudioImpulseResponse& Ir)
 {
-    FSubmixEffectConvolutionReverbSettings Settings = Preset.Settings;
+    FSubmixEffectConvolutionReverbSettings& Settings = Preset.Settings;
     Settings.NormalizationVolumeDb = 0.0f;
     Settings.WetVolumeDb = 0.0f;
     Settings.DryVolumeDb = -96.0f; // the submix hears only its sends: no second copy of the dry sound
     Settings.bMixInputChannelFormatToImpulseResponseFormat = true;
     Settings.bMixReverbOutputToOutputChannelFormat = true;
-    Preset.SetSettings(Settings);
-    Preset.SetImpulseResponse(&Ir);
+    Preset.ImpulseResponse = &Ir;
 }
 } // namespace
 
@@ -51,6 +53,7 @@ bool Level(const McpConvolutionSynth::FImpulse& Impulse, double WantedDb, double
     {
         Fill(*Ir, Impulse, OutGain);
         SetUp(*Preset, *Ir);
+        Apply(*Preset); // a transient preset: no effect but the one Play makes plays it
         TArray<float> Left, Right;
         double SampleRate = 0.0;
         if (!McpConvolutionPlay::Play(*Preset, Left, Right, SampleRate, OutError))
@@ -72,9 +75,16 @@ void Write(const McpConvolutionSynth::FImpulse& Impulse, double Gain, UAudioImpu
     SetUp(Preset, Ir);
     Submix.SubmixEffectChain.Reset();
     Submix.SubmixEffectChain.Add(&Preset);
+    McpConvolutionRoute::ResetLevels(Submix); // played at the levels the room was levelled at
     Ir.MarkPackageDirty();
     Preset.MarkPackageDirty();
     Submix.MarkPackageDirty();
+}
+
+void Apply(USubmixEffectConvolutionReverbPreset& Preset)
+{
+    Preset.SetSettings(Preset.Settings);
+    Preset.SetImpulseResponse(Preset.ImpulseResponse);
 }
 
 void SendTo(AAudioVolume& Volume, USoundSubmix* Submix)
