@@ -117,7 +117,7 @@ export const LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
     parentTool: 'manage_level', action: 'delete', dispatchAction: 'delete_level', domain: D, family: F,
     topics: ['delete level', 'delete map', 'remove level', 'delete sublevel', 'delete map file'],
-    summary: 'Delete a level asset from disk, with its built data and external actors; one level per call. Every project level that streams it loses that streaming level and is saved again (cleanedReferencingLevels), so no saved level points at a file that is gone; a level with unsaved edits from before the delete keeps the removal unsaved (unsavedReferencingLevels), and one whose save fails is listed in failedReferencingLevels.',
+    summary: 'Delete a level asset from disk, with its built data and external actors; one level per call. Every project level that streams it loses that streaming level and is saved again (cleanedReferencingLevels), so no saved level points at a file that is gone; a level with unsaved edits from before the delete keeps the removal unsaved (unsavedReferencingLevels), and one whose save fails is listed in failedReferencingLevels. A caller whose token is held to path prefixes is refused with PATH_NOT_PERMITTED, nothing deleted, while content outside them still uses the level, which is never named.',
     whenToUse: ['A level asset must be permanently removed.'],
     whenNotToUse: ['The level should be unloaded rather than deleted.', 'The level is the one open in the editor: open another first (LEVEL_LOADED).'],
     inputProps: { levelPath: P.levelPath },
