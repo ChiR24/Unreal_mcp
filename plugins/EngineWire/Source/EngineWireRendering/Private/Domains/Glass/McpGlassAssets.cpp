@@ -20,8 +20,10 @@ template <typename T> T *FGlassAssets::Take(const FString &Dir, const FString &A
     if (McpSafeOperations::McpPackageHasBackingFile(PackageName)) {
       HadFile.Add(Found);
     }
-    // What it holds now, put back by Restore: an instance's parent and parameters, a texture's source and settings.
-    if (UMaterialInstanceConstant *Mi = Cast<UMaterialInstanceConstant>(Found)) {
+    // What it holds now, put back by Restore: an instance's parent and parameters, a texture's source and settings. Read
+    // through UObject: T is one of the two kinds, and a cast between unrelated kinds does not compile cleanly.
+    UObject *Object = Found;
+    if (UMaterialInstanceConstant *Mi = Cast<UMaterialInstanceConstant>(Object)) {
       PutBack.Add([Mi, Parent = Mi->Parent, Scalars = Mi->ScalarParameterValues, Vectors = Mi->VectorParameterValues, Textures = Mi->TextureParameterValues] {
         Mi->Modify();
         Mi->SetParentEditorOnly(Parent);
@@ -30,7 +32,7 @@ template <typename T> T *FGlassAssets::Take(const FString &Dir, const FString &A
         Mi->TextureParameterValues = Textures;
         Mi->PostEditChange();
       });
-    } else if (UTexture2D *Tex = Cast<UTexture2D>(Found)) {
+    } else if (UTexture2D *Tex = Cast<UTexture2D>(Object)) {
       TArray64<uint8> Mips, Mip;
       int32 Read = 0; // the mips read, from the first: the source is put back with those
       for (; Read < Tex->Source.GetNumMips() && Tex->Source.GetMipData(Mip, Read); ++Read) {
