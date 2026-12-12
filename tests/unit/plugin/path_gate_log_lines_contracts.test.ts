@@ -135,13 +135,11 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     const keep = sliceBetween(errors, 'void FMcpScriptErrors::KeepNames(', '\n}\n');
     expect(keep).toMatch(/(\w+)\.MessageNamed = McpLogReaders::NamedEach\(\1\.Message\);/u);
     expect(keep).toMatch(/(\w+)\.CauseNamed = \1\.Cause\.IsValid\(\) \? McpLogReaders::NamedEach\(\1\.Cause->GetStringField\(TEXT\("detail"\)\)\)/u);
-    // Each source keeps its own hit times; past the bound the source keeping the most drops its oldest half and the time
-    // of the newest it dropped, so another level's flood never pushes out a level's few hits.
+    // Each source keeps its own hit times, within a bound (which source drops what past it, EngineWire.PathGate.ScriptErrors
+    // proves: another level's flood never pushes out a level's few hits).
     const hit = sliceBetween(errors, 'void FMcpScriptErrors::AddHit(', '\n}\n');
     expect(hit).toMatch(/\w+\.Recent\.Add\(FMcpLogHistory::Now\(\)\);/u);
     expect(hit).toMatch(/if \(\+\+\w+\.HitsKept > MaxHitsKept\)/u);
-    expect(hit).toMatch(/(\w+) = (\w+)\.Recent\.Num\(\) > \1->Recent\.Num\(\) \? &\2 : \1;/u);
-    expect(hit).toMatch(/(\w+)->Dropped = \1->Recent\[(\w+) - 1\];\s*\1->Recent\.RemoveAt\(0, \2\);/u);
     expect(hit).toMatch(/\.Objects\.Add\(\{\w+, \w+\}\);/u);
     expect(hit).toMatch(/< MaxObjectsNamed/u);
     expect(code('Domains/Log/McpScriptErrors.h')).not.toMatch(/TArray<FHit>|\bHits;/u);

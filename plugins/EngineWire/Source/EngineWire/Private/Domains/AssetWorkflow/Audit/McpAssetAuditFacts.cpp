@@ -142,13 +142,13 @@ void PackageFacts(IAssetRegistry& Registry, FName Package, const FScope& Scope, 
         {
             if (Each == Package) continue;
             const FString Target = Each.ToString();
+            // A reference to another team's package is no fact for a caller held to paths, as get_asset_graph counts none:
+            // the registry drops a deleted package's referencers' edges to it, so whether one is listed tells when that
+            // team made or deleted the package, and nothing the caller is told (broken, a count, what came and went, a
+            // forced rebuild) may move with that. A caller held to no paths may be told of every package.
+            if (!Scripted(Target) && !McpHandlerUtils::HeldPackage(Target)) continue;
             Add(Out, bHard ? TEXT("dep") : TEXT("soft"), Name, Target);
-            // Another team's package is present to a caller held to paths, whether it exists or not: that is not the
-            // caller's to learn. So its presence is a fact of the referring package itself, never looked up and never a
-            // target, and nothing the caller is told (broken, a count, what came and went) moves when it is made or
-            // deleted. A caller held to no paths may be told of every package, so it has no such dependency.
-            if (Scripted(Target) || McpHandlerUtils::HeldPackage(Target)) Targets.AddUnique(Each);
-            else Add(Out, TEXT("exists"), Target);
+            Targets.AddUnique(Each);
         }
     }
 }

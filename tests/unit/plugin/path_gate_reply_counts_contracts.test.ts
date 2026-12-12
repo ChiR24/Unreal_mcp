@@ -176,14 +176,17 @@ describe('a path-restricted caller is told no number about content outside its p
     expect(live).not.toMatch(/static FLive Instance/u);
   });
 
-  it("counts another team's package a held caller's own refer to as present, never looked up or read again", () => {
-    // A dependency the caller may not be told of is exists(T) among the referring package's own facts, whether it
-    // exists or not, and never a target: neither engine looks it up (TargetFacts), so broken never names it, and its
-    // coming or going moves no fact, count or finding of the caller's.
+  it("leaves a held caller's references to another team's packages out of its audit facts", () => {
+    // A dependency the caller may not be told of is no dep, soft or target: the registry drops a deleted package's
+    // referencers' edges to it, so a fact of it would move with that team's making or deleting it, a forced rebuild's
+    // count included. Neither engine looks it up (TargetFacts), so broken never names it.
     const facts = code('Domains/AssetWorkflow/Audit/McpAssetAuditFacts.cpp');
     const references = sliceBetween(sliceBetween(facts, 'void PackageFacts(', '\n}\n'), '.GetDependencies(', '\n    }\n');
-    expect(references).toMatch(/if \(\w+\((\w+)\) \|\| McpHandlerUtils::HeldPackage\(\1\)\) \w+\.AddUnique\(\w+\);\s*else Add\(\w+, TEXT\("exists"\), \1\);/u);
-    expect(references.match(/\.AddUnique\(/gu)).toHaveLength(1);
+    const skipped = references.search(/if \(!\w+\((\w+)\) && !McpHandlerUtils::HeldPackage\(\1\)\) continue;/u);
+    expect(skipped).toBeGreaterThan(-1);
+    expect(skipped).toBeLessThan(references.search(/Add\(\w+, \w+ \? TEXT\("dep"\) : TEXT\("soft"\)/u));
+    expect(skipped).toBeLessThan(references.search(/\.AddUnique\(/u));
+    expect(references).not.toMatch(/TEXT\("exists"\)/u);
     // The live engine takes its targets from those facts alone, and reads a changed package again only when the caller
     // may be told of it or holds its facts: never as a target, which another team's package no longer is.
     const live = code('Domains/AssetWorkflow/Audit/McpAssetAuditLive.cpp');

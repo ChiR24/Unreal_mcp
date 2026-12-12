@@ -49,8 +49,8 @@ TSet<FName> ExportedPackages(IAssetRegistry& Registry, const FScope& Scope);
  *  referred target's). */
 bool UnderExportedRoots(const FScope& Scope, const FString& Package);
 /** One package's facts: exists, asset (in scope), cls, map, redirector, parent, dep and soft; none when the registry
- *  no longer has it. Targets gets the packages it refers to that the caller may be told of; another team's package it
- *  refers to is exists(T) among its own facts instead, present whether it exists or not, never looked up. */
+ *  no longer has it. Its dep and soft facts and Targets hold only the packages it refers to that the caller may be told
+ *  of (and native ones): a reference to another team's package is no fact for a caller held to paths. */
 void PackageFacts(IAssetRegistry& Registry, FName Package, const FScope& Scope, TArray<McpDatalog::FAtomText>& Out, TArray<FName>& Targets);
 /** A referred package outside the exported roots: script(T) when native, exists(T) when the registry knows it. */
 void TargetFacts(IAssetRegistry& Registry, FName Target, TArray<McpDatalog::FAtomText>& Out);

@@ -76,7 +76,7 @@ bool OnDisk(const IAssetRegistry& Registry, const FString& Package)
 // Team A's audit after Team B's change: incremental, with no package read again, no fact come or gone, as many facts
 // held as before, nothing derived changed, nothing broken, nothing come or gone since its last call, and nothing of
 // Team B's named. While another team's package was a target, it was read again here and its coming or going moved these.
-void ExpectNothingMoved(FAutomationTestBase& Test, const FString& After, const FMcpCapturedResponse& Reply, int32 Held, const FString& TeamB)
+void ExpectNothingMoved(FAutomationTestBase& Test, const FString& After, const FMcpCapturedResponse& Reply, int32 Held, int32 Hard, const FString& TeamB)
 {
 	const TSharedPtr<FJsonObject> Stats = Child(Reply.Result, TEXT("incremental"));
 	const TSharedPtr<FJsonObject> Since = Child(Reply.Result, TEXT("sinceLastCall"));
@@ -86,6 +86,7 @@ void ExpectNothingMoved(FAutomationTestBase& Test, const FString& After, const F
 	Test.TestEqual(After + TEXT(", no fact went"), Number(Stats, TEXT("factsWent")), 0);
 	Test.TestEqual(After + TEXT(", as many facts are held"), Number(Stats, TEXT("factsHeld")), Held);
 	Test.TestEqual(After + TEXT(", nothing derived changed"), Number(Stats, TEXT("derivedChanged")), 0);
+	Test.TestEqual(After + TEXT(", as many hard references are counted"), Number(Child(Reply.Result, TEXT("facts")), TEXT("hardReferences")), Hard);
 	Test.TestEqual(After + TEXT(", nothing of Team A's is broken"), Number(Child(Reply.Result, TEXT("findings")), TEXT("brokenCount")), 0);
 	Test.TestEqual(After + TEXT(", no broken reference came"), Number(Child(Since, TEXT("came")), TEXT("brokenCount")), 0);
 	Test.TestEqual(After + TEXT(", nor went"), Number(Child(Since, TEXT("went")), TEXT("brokenCount")), 0);
@@ -95,10 +96,11 @@ void ExpectNothingMoved(FAutomationTestBase& Test, const FString& After, const F
 } // namespace McpPathGateAuditDepsTest
 
 // What Team A's audit says of Team B's packages that its own refer to. Whether another team's package exists is not
-// Team A's to learn, so a reference to one counts as present: neither its redirector to Team B's saved package nor the
-// one to a package Team B has not saved is broken, and when Team B deletes the first and saves the second, Team A's
-// next audits read nothing again and their facts, counts and findings stay as they were; reading its own redirector to
-// the deleted package again finds nothing broken either. The owner, held to no paths, is told that reference is broken.
+// Team A's to learn, so a reference to one is no fact of its audit: neither its redirector to Team B's saved package nor
+// the one to a package Team B has not saved is broken or counted, and when Team B deletes the first and saves the second,
+// Team A's next audits, a forced rebuild among them, read nothing of Team B's and their facts, counts and findings stay
+// as they were; reading its own redirector to the deleted package again finds nothing broken either. The owner, held to
+// no paths, is told that reference is broken.
 bool FMcpPathGateAuditDepsTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -158,6 +160,7 @@ bool FMcpPathGateAuditDepsTest::RunTest(const FString& Parameters)
 		Number(Child(First.Result, TEXT("findings")), TEXT("brokenCount")), 0);
 	TestFalse(TEXT("and its reply names nothing of Team B's"), Write(First.Result).Contains(Fixture.TeamB) || First.Message.Contains(Fixture.TeamB));
 	const int32 Held = Number(FirstStats, TEXT("factsHeld"));
+	const int32 Hard = Number(Child(First.Result, TEXT("facts")), TEXT("hardReferences"));
 	TestTrue(TEXT("its engine holds its packages' facts"), Held > 0);
 
 	// Team B deletes PM_Kept as the editor does: out of the registry and memory, and its file off disk.
@@ -171,7 +174,16 @@ bool FMcpPathGateAuditDepsTest::RunTest(const FString& Parameters)
 		return false;
 	}
 	ExpectNothingMoved(*this, TEXT("After Team B deleted a package Team A refers to"),
-		Audit(*Subsystem, &Fixture.A, TEXT("audit-deps-deleted"), Payload), Held, Fixture.TeamB);
+		Audit(*Subsystem, &Fixture.A, TEXT("audit-deps-deleted"), Payload), Held, Hard, Fixture.TeamB);
+	// A forced rebuild reads Team A's packages from the registry afresh, which no longer lists the redirector's reference
+	// to the deleted package: it still holds and counts what the first audit did.
+	Payload->SetBoolField(TEXT("rebuild"), true);
+	const FMcpCapturedResponse Rebuilt = Audit(*Subsystem, &Fixture.A, TEXT("audit-deps-rebuilt"), Payload);
+	Payload->RemoveField(TEXT("rebuild"));
+	TestTrue(TEXT("Team A's forced rebuild runs"), Rebuilt.bSuccess && StringOf(Child(Rebuilt.Result, TEXT("incremental")), TEXT("mode")) == TEXT("full"));
+	TestEqual(TEXT("and holds as many facts as before the deletion"), Number(Child(Rebuilt.Result, TEXT("incremental")), TEXT("factsHeld")), Held);
+	TestEqual(TEXT("and counts as many hard references"), Number(Child(Rebuilt.Result, TEXT("facts")), TEXT("hardReferences")), Hard);
+	TestEqual(TEXT("with nothing broken"), Number(Child(Rebuilt.Result, TEXT("findings")), TEXT("brokenCount")), 0);
 
 	// Team B saves PM_Later, which the registry then lists as a package that came.
 	if (!TestTrue(TEXT("Team B's PM_Later is saved"), McpSafeOperations::McpSafeAssetSave(Later)))
@@ -184,7 +196,7 @@ bool FMcpPathGateAuditDepsTest::RunTest(const FString& Parameters)
 		return false;
 	}
 	ExpectNothingMoved(*this, TEXT("After Team B saved a package Team A refers to"),
-		Audit(*Subsystem, &Fixture.A, TEXT("audit-deps-saved"), Payload), Held, Fixture.TeamB);
+		Audit(*Subsystem, &Fixture.A, TEXT("audit-deps-saved"), Payload), Held, Hard, Fixture.TeamB);
 
 	// The registry dropped the redirector's reference with the package it named (a deleted package's node takes its
 	// referencers' edges with it); reading the redirector's file again gives it back, as a rescan in the editor does.
