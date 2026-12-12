@@ -82,6 +82,8 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     expect(process).toMatch(/Caller\.IsPathRestricted\(\) && !McpLogWords::Remember\(RequestId, Payload\)\)\s*\{[^}]*return SendAutomationError\([^;]*McpLogWords::Refusal\(\), TEXT\("INVALID_ARGUMENT"\)\);/u);
     expect(process.indexOf('!McpLogWords::Remember(')).toBeLessThan(process.indexOf('const McpLogWords::FScope SuppliedWords(RequestId);'));
     expect(sliceBetween(words, 'bool Remember(', '\n}\n')).toMatch(/if \(!Kept::AddWords\([^;]*\)\)\s*\{\s*return false;/u);
+    // The oldest request is dropped by a copy of its id: TArray::Remove may not be handed an element of its own array.
+    expect(sliceBetween(words, 'bool Remember(', '\n}\n')).not.toMatch(/Forget\(Kept::Order\[/u);
     expect(words).toMatch(/if \(Depth > MaxSuppliedDepth\)\s*\{\s*return false;/u);
     expect(words).not.toMatch(/\bMaxWords\b/u);
     expect(process).toContain('const McpLogWords::FScope SuppliedWords(RequestId);');

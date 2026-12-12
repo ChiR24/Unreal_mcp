@@ -131,6 +131,11 @@ bool FMcpPathGateLogLinesTest::RunTest(const FString& Parameters)
 	const FString Deeper = TEXT("pathgate-loglines-deep-") + Id;
 	TestFalse(TEXT("one nesting a name too deep keeps none"), McpLogWords::Remember(Deeper, Nested));
 	TestTrue(TEXT("so its name is judged"), NamedForA(TEXT("closing ") + SecretName, Deeper).Contains(Fixture.TeamB));
+	// Past 256 kept requests the oldest go, each dropped from a copy of its id (Order may not be handed its own element).
+	const auto Evict = [&Id](int32 Index) { return FString::Printf(TEXT("pathgate-loglines-evict-%d-%s"), Index, *Id); };
+	for (int32 Index = 0; Index <= 256; ++Index) { McpLogWords::Remember(Evict(Index), Payload); }
+	TestTrue(TEXT("past 256 newer requests an older one's words are dropped"), NamedForA(TEXT("closing ") + SecretName, Large).Contains(Fixture.TeamB));
+	TestTrue(TEXT("and the newest's kept"), NamedForA(TEXT("closing ") + SecretName, Evict(256)).IsEmpty());
 
 	// The live log: a line goes to a subscriber that owns it and may be shown it, or to one not held to paths.
 	FMcpCapabilityPrincipal Owner;

@@ -127,7 +127,8 @@ bool Remember(const FString& RequestId, const TSharedPtr<FJsonObject>& Payload)
 	Kept::Forget(RequestId);
 	while (Kept::Order.Num() > 0 && (Kept::Order.Num() >= Kept::MaxRequests || Kept::KeptWords + Words->Num() > Kept::MaxKeptWords))
 	{
-		Kept::Forget(Kept::Order[0]);
+		const FString Oldest = Kept::Order[0]; // a copy: Forget removes it from Order, which may not hand it its own element
+		Kept::Forget(Oldest);
 	}
 	Kept::Order.Add(RequestId);
 	Kept::ByRequest.Add(RequestId, Words);
