@@ -1,10 +1,14 @@
 // Copyright (c) 2025 EngineWire Contributors
 
-// What a compile writes: a volume's priority that truly outranks, and outputs owned by the compile and map that made
-// them, put back as they were when a later step fails.
+// What a compile writes: a volume's priority that truly outranks, outputs owned by the compile and map that made them,
+// put back as they were when a later step fails, and a replacement that counts only the actors the editor destroyed.
 
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
 #include "Domains/Audio/Outputs/McpAudioOutputs.h"
+#include "Dom/JsonObject.h"
+#include "Engine/World.h"
+#include "GameFramework/Actor.h"
+#include "GameFramework/WorldSettings.h"
 #include "Misc/AutomationTest.h"
 #include "Sound/ReverbEffect.h"
 #include "UObject/Package.h"
@@ -58,6 +62,48 @@ bool FMcpAcousticOutputsTest::RunTest(const FString& Parameters)
     }
     Made->ClearFlags(RF_Public | RF_Standalone);
     Made->MarkAsGarbage();
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAcousticReplacementTest, "EngineWire.Audio.AcousticPlace.Replacement", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// In a world of its own, never the editor's: an earlier actor the editor will not destroy (a world's settings never
+// are) is named in notRemoved and not counted as removed; a placed one it will not destroy is named when a refusal
+// discards the replacement, and a discard that destroys every placed one says the level was not changed.
+bool FMcpAcousticReplacementTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    UWorld* World = UWorld::CreateWorld(EWorldType::Editor, false, MakeUniqueObjectName(GetTransientPackage(), UWorld::StaticClass(), TEXT("ReplacementTest")), nullptr, true);
+    if (!TestNotNull(TEXT("a world of its own"), World) || !TestNotNull(TEXT("with its settings"), World->GetWorldSettings()))
+    {
+        return false;
+    }
+    World->GetOutermost()->SetFlags(RF_Transient);
+    const auto Spawn = [World]()
+    {
+        FActorSpawnParameters Params;
+        Params.ObjectFlags = RF_Transient;
+        return World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, Params);
+    };
+    AActor* Settings = World->GetWorldSettings();
+    const TSharedPtr<FJsonObject> Resp = MakeShared<FJsonObject>();
+    {
+        McpAcousticPlace::FReplacement Replacement(World, {Spawn(), Settings});
+        Replacement.Add(Spawn());
+        Replacement.Commit(Resp);
+    }
+    TestEqual(TEXT("only the earlier actor the editor destroyed counts as removed"), int32(Resp->GetNumberField(TEXT("removed"))), 1);
+    const TArray<TSharedPtr<FJsonValue>> Kept = Resp->GetArrayField(TEXT("notRemoved"));
+    TestTrue(TEXT("the one it kept is named"), Kept.Num() == 1 && Kept[0]->AsString() == Settings->GetActorLabel());
+    McpAcousticPlace::FReplacement Refused(World, {});
+    Refused.Add(Settings);
+    TestTrue(TEXT("a placed actor the editor kept is named when the replacement is discarded"), Refused.Discard(TEXT("volumes")).Contains(Settings->GetActorLabel()));
+    McpAcousticPlace::FReplacement Clean(World, {});
+    AActor* Placed = Spawn();
+    Clean.Add(Placed);
+    TestEqual(TEXT("a discard that destroys every placed actor leaves the level as it was"), Clean.Discard(TEXT("volumes")), FString(TEXT(" The level's volumes were not changed.")));
+    TestTrue(TEXT("and the placed actor is gone"), !IsValid(Placed) || Placed->IsActorBeingDestroyed());
+    World->DestroyWorld(false);
     return true;
 }
 #endif

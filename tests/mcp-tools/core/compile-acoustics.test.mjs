@@ -51,6 +51,7 @@ const testCases = [
   ] },
   { scenario: 'WRITE: a rerun with the same prefix replaces what it placed', toolName: 'manage_audio', arguments: { action: 'compile_acoustics', ...REGION, folder: FOLDER, cellSize: 20 }, expected: 'success', assertions: [
     { path: 'structuredContent.result.removed', gte: 2, label: 'the first compile\'s volumes removed' },
+    { path: 'structuredContent.result.notRemoved', length: 0, label: 'and none of them kept' },
     { path: 'structuredContent.result.proof.verdict', equals: 'limited', label: 'and the proof still holds' },
   ] },
   { scenario: 'Setup: a Reverb Effect copied to where another prefix\'s would go', toolName: 'manage_asset', arguments: { action: 'duplicate', sourcePath: `${FOLDER}/RE_${PREFIX}_Room1`, destinationPath: `${FOLDER}/RE_${PREFIX}Other_Room1` }, expected: 'success' },

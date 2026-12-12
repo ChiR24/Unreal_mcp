@@ -71,7 +71,8 @@ export const ROOM_ACOUSTICS_RECORDS: readonly CapabilityRecordSource[] = [
     outputProps: {
       volumes: { type: 'array', items: { type: 'string' }, description: 'The Audio Volumes placed, by label.' },
       reverbEffects: { type: 'array', items: { type: 'string' }, description: 'The Reverb Effects written, one a room.' },
-      removed: { type: 'number', description: 'Volumes an earlier compile with this prefix had placed, removed first.' },
+      removed: { type: 'number', description: 'Volumes an earlier compile with this prefix had placed that the editor destroyed, once the new ones stood.' },
+      notRemoved: { type: 'array', items: { type: 'string' }, description: 'Labels of earlier volumes the editor would not destroy: they stay beside the new ones.' },
       rooms: { type: 'array', items: ROOM, description: 'Every room read.' },
       cellSize: { type: 'number', description: 'The air grid\'s cell in cm.' },
       yaw: { type: 'number', description: 'The region\'s turn in degrees.' },

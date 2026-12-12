@@ -99,6 +99,7 @@ const testCases = [
   ] },
   { scenario: 'WRITE: a recompile replaces them', toolName: 'manage_audio', arguments: { action: 'compile_soundscape', ...SCAPE, folder: FOLDER }, expected: 'success', timeoutMs: 240000, assertions: [
     { path: 'structuredContent.result.removed', gte: 2, label: 'the first compile\'s emitters removed' },
+    { path: 'structuredContent.result.notRemoved', length: 0, label: 'and none of them kept' },
     { path: 'structuredContent.result.proof.verdict', equals: 'pass', label: 'and the proof holds' },
   ] },
   { scenario: 'READ: the audit passes on what was placed, listeners and spots stood as the compile stood them', toolName: 'manage_audio', arguments: { action: 'audit_soundscape', ...SCAPE, listenerHeight: 170, listenerSpacing: 200, emitterHeight: 250, mergeRatio: 0.6, minRoomVolume: 4 }, expected: 'success', timeoutMs: 120000, assertions: [

@@ -105,20 +105,25 @@ FReplacement::~FReplacement()
 {
     if (!bCommitted)
     {
-        Discard();
+        Discard(TEXT("actors"));
     }
 }
 
-void FReplacement::Discard()
+FString FReplacement::Discard(const TCHAR* Placed)
 {
+    TArray<FString> Kept;
     for (const TWeakObjectPtr<AActor>& Actor : New)
     {
-        if (AActor* Placed = Actor.Get())
+        AActor* Each = Actor.Get();
+        if (Each && !World->EditorDestroyActor(Each, true))
         {
-            World->EditorDestroyActor(Placed, true);
+            Kept.Add(Each->GetActorLabel());
         }
     }
     New.Reset();
+    return Kept.Num() == 0 ? FString::Printf(TEXT(" The level's %s were not changed."), Placed)
+                           : FString::Printf(TEXT(" The editor would not destroy %s, placed by this call: they stay in the level beside the %s it had."),
+                                             *FString::Join(Kept, TEXT(", ")), Placed);
 }
 
 void FReplacement::Add(AActor* Actor)
@@ -126,19 +131,29 @@ void FReplacement::Add(AActor* Actor)
     New.Add(Actor);
 }
 
-int32 FReplacement::Commit()
+void FReplacement::Commit(const TSharedPtr<FJsonObject>& Response)
 {
     bCommitted = true;
-    int32 Count = 0;
+    int32 Removed = 0;
+    TArray<FString> Kept;
     for (const TWeakObjectPtr<AActor>& Actor : Old)
     {
-        if (AActor* Earlier = Actor.Get())
+        AActor* Earlier = Actor.Get();
+        if (!Earlier)
         {
-            World->EditorDestroyActor(Earlier, true);
-            ++Count;
+            continue;
+        }
+        if (World->EditorDestroyActor(Earlier, true))
+        {
+            ++Removed;
+        }
+        else
+        {
+            Kept.Add(Earlier->GetActorLabel());
         }
     }
-    return Count;
+    Response->SetNumberField(TEXT("removed"), Removed);
+    Response->SetArrayField(TEXT("notRemoved"), McpHandlerUtils::ToJsonStringArray(Kept));
 }
 
 TOptional<float> NextPriority(float Highest)

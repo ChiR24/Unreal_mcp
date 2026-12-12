@@ -61,6 +61,8 @@ export const SWEETENER_RECORDS: readonly CapabilityRecordSource[] = [
       probability: { type: 'number', description: 'p a tick, as the graph holds it.' },
       tickSeconds: { type: 'number', description: 'The tick, as the graph holds it.' },
       emitters: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Each placed Ambient Sound: actor, seed, x, y, z.' },
+      removed: { type: 'number', description: 'Emitters of an earlier compile with this prefix that the editor destroyed, once the new ones stood.' },
+      notRemoved: { type: 'array', items: { type: 'string' }, description: 'Labels of earlier emitters the editor would not destroy: they stay beside the new ones.' },
       proof: PROOF,
       undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back.' },
     },

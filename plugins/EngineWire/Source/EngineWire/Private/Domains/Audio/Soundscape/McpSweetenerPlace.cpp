@@ -168,6 +168,7 @@ UMetaSoundSource* WriteAndPlace(UWorld& World, const FPlan& Plan, const McpSweet
     const McpMetaSoundRender::FRates Now = McpMetaSoundRender::RatesOf(*Sound, Spec.Sounds[0].SampleRate);
     McpSweeteners::FWritten Written;
     bool bDone = false;
+    FString Level = TEXT(" The level's emitters were not changed.");
     if (Now != Plan.Rates)
     {
         OutError = FString::Printf(TEXT("%s now renders at %d Hz in %d-frame blocks, not at the %d Hz in %d-frame blocks the proof rendered at: its settings changed while it rendered. Compile it again."),
@@ -195,14 +196,15 @@ UMetaSoundSource* WriteAndPlace(UWorld& World, const FPlan& Plan, const McpSweet
         }
         else
         {
-            Resp->SetNumberField(TEXT("removed"), Replacement.Commit());
+            Replacement.Commit(Resp);
             Resp->SetArrayField(TEXT("emitters"), Placed);
             bDone = true;
         }
+        Level = bDone ? Level : Replacement.Discard(TEXT("emitters"));
     }
     if (!bDone)
     {
-        OutError += McpAcousticPlace::TakeBack(Transaction, *Sound, !bExisted) + TEXT(" The level's emitters were not changed.");
+        OutError += McpAcousticPlace::TakeBack(Transaction, *Sound, !bExisted) + Level;
         return nullptr;
     }
     Transaction.DescribeInto(Resp);

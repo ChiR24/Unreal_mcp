@@ -120,6 +120,7 @@ const testCases = [
     { path: 'structuredContent.result.tickSeconds', equals: 0.25, label: 'eighth notes at 120 BPM, the quarter second' },
     { path: 'structuredContent.result.emitters', length: 2, label: 'two emitters placed' },
     { path: 'structuredContent.result.removed', equals: 3, label: 'the three before them removed' },
+    { path: 'structuredContent.result.notRemoved', length: 0, label: 'and none of them kept' },
     { path: 'structuredContent.result.proof.emitters.0.detail', includes: '2 Ambient Sounds', label: 'and only the two new ones play the graph' },
     { path: 'structuredContent.result.proof.emitters.1.pass', equals: true, label: 'the placed seeds are the ones the proof rendered' },
     { path: 'structuredContent.result.proof.pass', equals: true, label: 'proof pass' },

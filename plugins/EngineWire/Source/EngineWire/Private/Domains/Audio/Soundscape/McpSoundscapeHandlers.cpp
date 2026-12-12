@@ -86,20 +86,25 @@ bool HandleSoundscapeActions(UEngineWireSubsystem* Self, const FString& RequestI
             return true;
         }
         bool bPlaced = false;
+        FString Level;
         {
             FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Soundscape")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
             McpAcousticPlace::FReplacement Replacement(World, Old);
             bPlaced = McpSoundscape::Emit(World, Options, Placement, Layers.Attenuations, Layers.Classes, Replacement, Placed, Error);
             if (bPlaced)
             {
-                Resp->SetNumberField(TEXT("removed"), Replacement.Commit());
+                Replacement.Commit(Resp);
                 McpAcousticPlace::DescribeUndo(Transaction, Layers.Saved(), Resp); // the step holds the emitters; the layers saved before it stay
+            }
+            else
+            {
+                Level = Replacement.Discard(TEXT("emitters"));
             }
         }
         if (!bPlaced)
         {
-            // The new emitters went with the replacement; the assets they would have played are put back after them.
-            Self->SendAutomationError(Socket, RequestId, Error + Layers.PutBack(), TEXT("SPAWN_FAILED"));
+            // The new emitters go first; the assets they would have played are put back after them.
+            Self->SendAutomationError(Socket, RequestId, Error + Layers.PutBack() + Level, TEXT("SPAWN_FAILED"));
             return true;
         }
         Resp->SetArrayField(TEXT("emitters"), Placed);

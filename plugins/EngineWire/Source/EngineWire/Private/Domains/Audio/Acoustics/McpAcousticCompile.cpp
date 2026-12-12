@@ -146,8 +146,8 @@ bool HandleAcousticCompileActions(UEngineWireSubsystem* Self, const FString& Req
                 AAudioVolume* Volume = McpAcousticPlace::PlaceVolume(World, Result, Room, Room.Boxes[B], McpAcousticPlace::BoxLabel(Options.Prefix, Room, B), Tags, Error);
                 if (!Volume)
                 {
-                    Replacement.Discard(); // the new volumes go before the effects they play are put back
-                    Self->SendAutomationError(Socket, RequestId, Error + Outputs.Restore() + TEXT(" The level's volumes were not changed."), TEXT("SPAWN_FAILED"));
+                    const FString Level = Replacement.Discard(TEXT("volumes")); // the new volumes go before the effects they play are put back
+                    Self->SendAutomationError(Socket, RequestId, Error + Outputs.Restore() + Level, TEXT("SPAWN_FAILED"));
                     return true;
                 }
                 Replacement.Add(Volume);
@@ -160,7 +160,7 @@ bool HandleAcousticCompileActions(UEngineWireSubsystem* Self, const FString& Req
                 Placed.Add(MakeShared<FJsonValueString>(Volume->GetActorLabel()));
             }
         }
-        Resp->SetNumberField(TEXT("removed"), Replacement.Commit());
+        Replacement.Commit(Resp);
         Outputs.Keep();
         McpAcousticPlace::DescribeUndo(Transaction, Outputs.Assets(), Resp); // the step holds the volumes; the effects saved before it stay
         Resp->SetArrayField(TEXT("volumes"), Placed);

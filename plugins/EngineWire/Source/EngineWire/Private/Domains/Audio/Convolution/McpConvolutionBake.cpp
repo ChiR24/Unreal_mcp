@@ -164,8 +164,8 @@ bool HandleConvolutionActions(UEngineWireSubsystem* Self, const FString& Request
                 AAudioVolume* Volume = McpAcousticPlace::PlaceVolume(World, Result, Room, Room.Boxes[B], McpAcousticPlace::BoxLabel(Options.Prefix, Room, B), Tags, Error);
                 if (!Volume)
                 {
-                    Replacement.Discard(); // the new volumes go before the submixes they send to are put back
-                    Self->SendAutomationError(Socket, RequestId, Error + Outputs.Restore() + TEXT(" The level's volumes were not changed."), TEXT("SPAWN_FAILED"));
+                    const FString Level = Replacement.Discard(TEXT("volumes")); // the new volumes go before the submixes they send to are put back
+                    Self->SendAutomationError(Socket, RequestId, Error + Outputs.Restore() + Level, TEXT("SPAWN_FAILED"));
                     return true;
                 }
                 Replacement.Add(Volume);
@@ -173,7 +173,7 @@ bool HandleConvolutionActions(UEngineWireSubsystem* Self, const FString& Request
                 Placed.Add(MakeShared<FJsonValueString>(Volume->GetActorLabel()));
             }
         }
-        Resp->SetNumberField(TEXT("removed"), Replacement.Commit());
+        Replacement.Commit(Resp);
         Outputs.Keep();
         // The running audio device takes the submixes only once the bake stands.
         if (FAudioDeviceManager* Devices = GEngine ? GEngine->GetAudioDeviceManager() : nullptr)

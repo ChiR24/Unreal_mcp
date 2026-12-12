@@ -65,7 +65,7 @@ bool OwnTagged(UWorld* World, UClass* Class, const FName& Tag, TArray<AActor*>& 
 
 /** A rerun's replacement of the actors an earlier compile placed: each new one is Added as it is placed, and the old ones
  *  are destroyed only by Commit, once every new one stands. Left without Commit (a refusal part way), it destroys the new
- *  ones instead, so the level keeps what it had. */
+ *  ones instead, so the level keeps what it had. An actor counts as gone only when the editor destroyed it. */
 class FReplacement
 {
 public:
@@ -74,10 +74,13 @@ public:
     FReplacement(const FReplacement&) = delete;
     FReplacement& operator=(const FReplacement&) = delete;
     void Add(AActor* Actor);
-    /** Destroys the old actors; how many there were. */
-    int32 Commit();
-    /** Destroys the new actors now (a refusal part way, before what they use is put back); the old ones stay. */
-    void Discard();
+    /** Destroys the old actors: Response's removed counts those the editor destroyed, and notRemoved names (by label)
+     *  each it kept, which stays in the level beside what replaced it. */
+    void Commit(const TSharedPtr<FJsonObject>& Response);
+    /** Destroys the new actors now (a refusal part way, before what they use is put back); the old ones stay. What the
+     *  reply says of the level, starting with a space: that its Placed (volumes, emitters) were not changed, or which
+     *  of the new ones the editor would not destroy. */
+    FString Discard(const TCHAR* Placed);
 
 private:
     UWorld* World;
