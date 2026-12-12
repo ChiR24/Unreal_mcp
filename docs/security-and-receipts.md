@@ -222,7 +222,10 @@ leaves the prefixes (`recompile_struct` with a user of the struct elsewhere; a
 write to a Blueprint's default or component template, by `set_property`,
 `edit_variable` `set_default` or `edit_scs` `set_property` and `set_transform`,
 or a new variable's `defaultValue`, that would change copies placed in a level
-outside them, or a Blueprint made from it there, that still follow it), and
+outside them that still follow it, and for `set_property` a Blueprint made from
+it there; `set_transform` counts only the fields it changes; a `modify_scs`
+batch that edits a component's values, and an `add_scs_component` with a
+transform or properties, while any copy is placed in a level outside them), and
 `save_all` leaves another prefix's dirty packages unsaved, counted but not
 named.
 

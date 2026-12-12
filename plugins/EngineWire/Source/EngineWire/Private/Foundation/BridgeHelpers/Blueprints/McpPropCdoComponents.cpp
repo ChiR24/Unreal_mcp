@@ -18,6 +18,7 @@
 #include "Engine/SCS_Node.h"
 #include "Engine/SimpleConstructionScript.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "UObject/Package.h"
 
@@ -190,6 +191,19 @@ bool ReachesOutsideCaller(const TArray<UObject*>& Copies)
         return Package && Package != GetTransientPackage() && !Package->HasAnyFlags(RF_Transient) &&
             !Package->HasAnyPackageFlags(PKG_PlayInEditor) && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Copy);
     });
+}
+
+bool PlacedOutsideCaller(const UBlueprint* Blueprint)
+{
+    TArray<UObject*> Placed;
+    if (Blueprint && Blueprint->GeneratedClass) { Blueprint->GeneratedClass->GetDefaultObject()->GetArchetypeInstances(Placed); }
+    Placed.RemoveAll([](const UObject* Each)
+    {
+        const AActor* Actor = Cast<AActor>(Each);
+        const UWorld* World = IsValid(Actor) ? Actor->GetWorld() : nullptr;
+        return !World || World->WorldType != EWorldType::Editor;
+    });
+    return ReachesOutsideCaller(Placed);
 }
 
 const TCHAR* const OutsideCopiesRefusal = TEXT("Copies that follow this default lie in content outside the paths this "

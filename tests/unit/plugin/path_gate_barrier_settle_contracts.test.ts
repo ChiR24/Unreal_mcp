@@ -170,4 +170,24 @@ describe('a write to a default its copies follow is refused before anything chan
     }
     expect(transform).not.toContain('SceneComp->SetRelativeTransform(');
   });
+
+  it('refuses a batch of component edits and a component added with values while a placed copy lies outside', () => {
+    const batch = code('Domains/Blueprint/Components/McpBPModifyScs.cpp');
+    const check = batch.search(/if \(bEditsValues && McpPropertyCdoComponents::PlacedOutsideCaller\(\w+\)\)/u);
+    expect(check).toBeGreaterThan(-1);
+    expect(check).toBeLessThan(batch.indexOf('LocalBP->Modify();'));
+    expect(batch).toMatch(/McpScsTransform::FoldDirect\(\w+\);/u);
+    const add = code('Domains/Blueprint/Components/McpBPScsAddComponent.cpp');
+    const before = add.search(/if \(bSetsValues && McpPropertyCdoComponents::PlacedOutsideCaller\(/u);
+    expect(before).toBeGreaterThan(-1);
+    expect(before).toBeLessThan(add.indexOf('FSCSHandlers::AddSCSComponent('));
+    const placed = sliceBetween(code('Foundation/BridgeHelpers/Blueprints/McpPropCdoComponents.cpp'), 'bool PlacedOutsideCaller(', '\n}\n');
+    expect(placed).toContain('GetArchetypeInstances(');
+    expect(placed).toContain('World->WorldType != EWorldType::Editor');
+    expect(placed).toMatch(/return ReachesOutsideCaller\(\w+\);/u);
+    // A recipe's re-default refused for an outside copy answers with the refusal's own code.
+    const members = sliceBetween(code('Domains/BlueprintGraph/Behaviour/McpBPBehaviourMembers.cpp'), 'bool CommitVariables(', '\n}\n');
+    expect(members).toMatch(/McpApplyVariableDefault\(Blueprint, Name, Default, OutError, &\w+\)/u);
+    expect(members).toMatch(/OutCode = \w+ \? \w+ : TEXT\("DEFAULT_NOT_APPLIED"\);/u);
+  });
 });

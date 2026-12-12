@@ -113,6 +113,11 @@ UActorComponent* FindCdoComponent(
 // following the default. Copies in scratch or in Play are not counted.
 bool ReachesOutsideCaller(const TArray<UObject*>& Copies);
 
+// ReachesOutsideCaller for Blueprint's placed actors (in an editor world), for a write whose followers cannot be read
+// before it is made (a batch of component edits, a component's values set after it is added and compiled): every
+// placed copy has the component, and an unedited one follows each value the write sets.
+bool PlacedOutsideCaller(const UBlueprint* Blueprint);
+
 // The refusal for that (PATH_NOT_PERMITTED), naming nothing outside the caller's paths.
 extern const TCHAR* const OutsideCopiesRefusal;
 }

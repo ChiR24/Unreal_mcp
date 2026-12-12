@@ -4,6 +4,7 @@
 #include "Components/SceneComponent.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
 #include "Domains/SCS/McpSCSHandlers.h"
 #include "Editor.h"
 #include "Engine/Blueprint.h"
@@ -80,7 +81,8 @@ TSharedPtr<FJsonObject> Write(const TCHAR* Action, const FString& Blueprint, con
 // changes, on set_property and on edit_variable set_default: the default, the other team's copy and the caller's own
 // copy all keep their value, and the refusal names nothing of the other team's. Copies in the caller's own level, and
 // copies in scratch, do not hold the write back; another team's level does not hold back that team's own write. A copy
-// that follows only fields a write leaves as they are does not hold it back either.
+// that follows only fields a write leaves as they are does not hold it back either. A batch of component edits and a
+// component added with a transform are refused while a placed copy lies outside.
 bool FMcpPathGateFollowedDefaultsTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -139,6 +141,43 @@ bool FMcpPathGateFollowedDefaultsTest::RunTest(const FString& Parameters)
 			TestEqual(What + TEXT(" and Team B's copy"), Other->InitialLifeSpan, 0.0f);
 			TestEqual(What + TEXT(" and Team A's own copy"), Own->InitialLifeSpan, 0.0f);
 		}
+
+		// A batch of component edits, and a component added with a transform, are refused before anything changes: every
+		// placed copy follows them, and Team B's lies outside Team A's paths. The part stays where it was, and no component
+		// is added.
+		const TSharedPtr<FJsonObject> Where = MakeShared<FJsonObject>();
+		Where->SetNumberField(TEXT("x"), 25.0);
+		Where->SetNumberField(TEXT("y"), 0.0);
+		Where->SetNumberField(TEXT("z"), 0.0);
+		const TSharedPtr<FJsonObject> Edit = MakeShared<FJsonObject>();
+		Edit->SetStringField(TEXT("type"), TEXT("modify_component"));
+		Edit->SetStringField(TEXT("componentName"), TEXT("Part"));
+		const TSharedPtr<FJsonObject> Placed = MakeShared<FJsonObject>();
+		Placed->SetObjectField(TEXT("location"), Where);
+		Edit->SetObjectField(TEXT("transform"), Placed);
+		const TSharedPtr<FJsonObject> Batch = MakeShared<FJsonObject>();
+		Batch->SetStringField(TEXT("action"), TEXT("modify_scs"));
+		Batch->SetStringField(TEXT("blueprintPath"), Path);
+		Batch->SetArrayField(TEXT("operations"), {MakeShared<FJsonValueObject>(Edit)});
+		Batch->SetBoolField(TEXT("save"), false);
+		const TSharedPtr<FJsonObject> Add = MakeShared<FJsonObject>();
+		Add->SetStringField(TEXT("action"), TEXT("add_scs_component"));
+		Add->SetStringField(TEXT("blueprintPath"), Path);
+		Add->SetStringField(TEXT("componentClass"), TEXT("SceneComponent"));
+		Add->SetStringField(TEXT("componentName"), TEXT("Extra"));
+		Add->SetObjectField(TEXT("location"), Where);
+		Add->SetBoolField(TEXT("save"), false);
+		for (const TSharedPtr<FJsonObject>& Body : {Batch, Add})
+		{
+			const FMcpCapturedResponse Reply = RunAs(*Bridge, Fixture.A, TEXT("manage_blueprint"), Body);
+			const FString What = Body->GetStringField(TEXT("action"));
+			TestEqual(What + TEXT(" is refused for the copy outside"), Reply.ErrorCode, FString(TEXT("PATH_NOT_PERMITTED")));
+			TestFalse(What + TEXT(" naming nothing of Team B's"), Reply.Message.Contains(TEXT("TeamB")) || Reply.Message.Contains(TEXT("L_Followed")));
+		}
+		TestTrue(TEXT("the part's template stays where it was"), Part->ComponentTemplate && CastChecked<USceneComponent>(Part->ComponentTemplate)->GetRelativeLocation().IsZero());
+		TestTrue(TEXT("and Team B's copy too"), PartOf(Other) && PartOf(Other)->GetRelativeLocation().IsZero());
+		TestFalse(TEXT("and no component was added"), Blueprint->SimpleConstructionScript->GetAllNodes().ContainsByPredicate(
+			[](const USCS_Node* Node) { return Node && Node->GetVariableName() == TEXT("Extra"); }));
 
 		// edit_scs set_transform follows only the fields it changes: Team B's copy, moved by hand but keeping the default
 		// rotation and scale, does not hold back Team A's move of the part, and keeps its own place; Team A's copy follows.

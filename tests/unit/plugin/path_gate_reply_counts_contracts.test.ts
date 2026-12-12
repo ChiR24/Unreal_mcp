@@ -71,6 +71,8 @@ describe('a path-restricted caller is told no number about content outside its p
     expect(sliceBetween(facts, 'TSet<FName> ExportedPackages(', '\n}\n')).toContain('McpHandlerUtils::GetHeldAssets(Registry, Filter, Assets);');
     expect(sliceBetween(facts, 'bool UnderExportedRoots(', '\n}\n')).toMatch(/if \(!McpHandlerUtils::HeldPackage\(Package\)\)\s*\{\s*return false;/u);
     expect(sliceBetween(facts, 'void ConfigFacts(', '\n}\n')).toContain('if (McpHandlerUtils::HeldPackage(Named.Key))');
+    // A level's facts name only the open world's actors the caller may reach.
+    expect(sliceBetween(facts, 'void LevelFacts(', '\n}\n')).toMatch(/if \(!McpCapabilityPrincipal::ActiveRequestPermitsObject\(\*It\)\) continue;/u);
     expect(facts).not.toMatch(/Registry\.GetAssets\(/u);
   });
 

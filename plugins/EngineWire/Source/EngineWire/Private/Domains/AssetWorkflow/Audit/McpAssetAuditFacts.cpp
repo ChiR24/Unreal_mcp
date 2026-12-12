@@ -17,6 +17,7 @@
 #include "EngineUtils.h"
 #include "Foundation/Datalog/McpDatalog.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInterface.h"
 #include "McpAsp.h"
@@ -187,6 +188,8 @@ void LevelFacts(UWorld* World, TArray<McpDatalog::FAtomText>& Out)
 {
     for (TActorIterator<AActor> It(World); It; ++It)
     {
+        // The open world's actors the caller may reach: another team's streamed sublevel or level instance is not its own.
+        if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)) continue;
         const FString Label = It->GetActorLabel();
         Add(Out, TEXT("actor"), Label, It->GetClass()->GetName());
         for (const FName& Tag : It->Tags) Add(Out, TEXT("tag"), Label, Tag.ToString());
