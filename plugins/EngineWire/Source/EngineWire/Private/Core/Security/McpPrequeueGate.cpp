@@ -81,6 +81,10 @@ FMcpAuthorizationDecision AuthorizeWithDemand(
 		McpCapabilityAuthorization::CheckScope(Principal, Demand);
 	if (!Decision.bAllowed) return Decision;
 
+	// Before consent, so a caller held to paths is never asked to consent to what it may not run.
+	Decision = McpCapabilityAuthorization::CheckHeldCallers(Principal, Demand);
+	if (!Decision.bAllowed) return Decision;
+
 	const FMcpAuthorizationGrant Grant = ReadGrant(Request.Consent);
 	// A consent window the user opened stands in for an explicit-consent call's grant (McpConsentWindows.h).
 	const FMcpConsentWindowUse Window = Grant.bConsentPresent ? FMcpConsentWindowUse()

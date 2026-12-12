@@ -43,12 +43,15 @@ inline FString McpPathLimitedConsoleRefusal(const FString& Command)
                            TEXT("the dedicated tool, which keeps to them. Nothing was run."), *Name);
 }
 
-// Why an app signed in from outside this machine may not run Command, or an empty string. Live Coding (LiveCoding,
+// Why the running caller may not run Command, or an empty string, with the code in OutCode: an app signed in from outside
+// this machine (REMOTE_NOT_PERMITTED) or a caller held to paths (PATH_NOT_PERMITTED). Live Coding (LiveCoding,
 // LiveCoding.Compile, and LiveCoding.ConsolePath, the program it starts) compiles C++, and Module (Load, Unload, Reload,
-// Recompile) loads or compiles native modules: code that runs on this computer.
-inline FString McpRemoteConsoleRefusal(const FString& Command)
+// Recompile) loads or compiles native modules: code that runs on this computer and reaches every package and file the
+// editor can.
+inline FString McpNativeCodeConsoleRefusal(const FString& Command, FString& OutCode)
 {
-    if (!McpCapabilityPrincipal::ActiveRequestIsRemote())
+    const bool bRemote = McpCapabilityPrincipal::ActiveRequestIsRemote();
+    if (!bRemote && !McpCapabilityPrincipal::ActiveRequestIsPathRestricted())
     {
         return FString();
     }
@@ -64,13 +67,15 @@ inline FString McpRemoteConsoleRefusal(const FString& Command)
     {
         return FString();
     }
-    return FString::Printf(TEXT("An app signed in from outside this machine cannot run %s commands: they compile or load native ")
-                           TEXT("code on this computer. Nothing was run."), *Name);
+    OutCode = bRemote ? TEXT("REMOTE_NOT_PERMITTED") : TEXT("PATH_NOT_PERMITTED");
+    return FString::Printf(TEXT("%s cannot run %s commands: they compile or load native code on this computer. Nothing was run."),
+                           bRemote ? TEXT("An app signed in from outside this machine") : TEXT("A caller held to paths"), *Name);
 }
 
 // Whether console_command refuses Command before it runs: blocked for security, a read-only variable assigned, a
-// command that compiles or loads native code sent by a remote app, or a command a path-limited caller may not run.
-// A command Command hands on (ServerExec, SendToConsole, SetBind) is held to the same rules. OutWhy and OutCode say which.
+// command that compiles or loads native code sent by a remote app or a path-limited caller, or a command a path-limited
+// caller may not run. A command Command hands on (ServerExec, SendToConsole, SetBind) is held to the same rules. OutWhy
+// and OutCode say which.
 inline bool McpConsoleRefusal(const FString& Command, FString& OutWhy, FString& OutCode)
 {
     if (ConsoleCommandSecurity::IsBlockedCommand(Command))
@@ -81,10 +86,9 @@ inline bool McpConsoleRefusal(const FString& Command, FString& OutWhy, FString& 
     // A command IsBlockedCommand lets through nests at most MAX_FORWARDS forwarders, so this ends.
     for (FString Each = Command, Next; OutCode.IsEmpty(); Each = MoveTemp(Next))
     {
-        if (const FString Remote = McpRemoteConsoleRefusal(Each); !Remote.IsEmpty())
+        if (const FString Native = McpNativeCodeConsoleRefusal(Each, OutCode); !Native.IsEmpty())
         {
-            OutWhy = Remote;
-            OutCode = TEXT("REMOTE_NOT_PERMITTED");
+            OutWhy = Native;
         }
         else if (const FString ReadOnly = McpReadOnlyCvarRefusal(Each); !ReadOnly.IsEmpty())
         {

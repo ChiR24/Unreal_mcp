@@ -162,6 +162,7 @@ FString Prepare(UEngineWireSubsystem& Subsystem, const FMcpCapabilityPrincipal& 
 	Auth.Principal = &Principal;
 	Auth.CapabilityId = Plan.CapabilityId;
 	Auth.DispatchAction = Plan.DispatchAction;
+	Auth.ResolvedAction = Plan.LegacyAction;
 	Auth.Payload = Plan.Arguments;
 	const FMcpAuthorizationDecision Decision = McpPrequeueGate::AuthorizeStep(Auth);
 	if (!Decision.bAllowed)

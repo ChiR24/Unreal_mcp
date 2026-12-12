@@ -1,0 +1,90 @@
+/**
+ * Source contracts for capabilities that act on the whole editor or project: a caller held to content paths is refused
+ * one (PATH_NOT_PERMITTED) before it is queued, by the stance its record declares (policy.heldCallers, from
+ * records/held-callers.ts), and an extension record that declares none is refused when it changes something and names no
+ * content path.
+ *
+ * EngineWire.PathGate.WholeEditor proves the refusals; these fail if a piece stops being wired: the check's place in the
+ * gate, the page cursor holding each page to it, the stance read fail closed, the folded action looked up by the name the
+ * server resolved (never a client field), and the record table reading content-path keys as the gate does.
+ */
+
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { CONTENT_PATH_KEYS, NOT_CONTENT_PATH_KEYS } from '../../../src/tools/catalog/capabilities/records/held-callers.js';
+import { sliceBetween } from './plugin-contract-fixtures.js';
+
+const privateRoot = resolve(process.cwd(), 'plugins/EngineWire/Source/EngineWire/Private');
+const strip = (source: string): string => source.replace(/\/\*[\s\S]*?\*\//gu, ' ').replace(/\/\/[^\n]*/gu, ' ');
+const code = (file: string): string => strip(readFileSync(join(privateRoot, file), 'utf8').replace(/\r\n?/gu, '\n'));
+
+// The TEXT("...") strings of a static list in a source file, in order.
+const quotedIn = (source: string, list: string): string[] => {
+  const body = new RegExp(String.raw`${list}\s*\[\s*\]\s*=\s*\{([^}]*)\}`, 'u').exec(source)?.[1] ?? '';
+  return [...body.matchAll(/TEXT\("([^"]+)"\)/gu)].map((match) => match[1] ?? '');
+};
+
+describe('a caller held to paths is refused what acts on the whole editor or project', () => {
+  const gate = code('Core/Security/McpPrequeueGate.cpp');
+  const policy = code('Core/Security/Records/McpPrequeueRecordPolicy.cpp');
+  const demand = code('Core/Security/McpPrequeueDemand.cpp');
+  const authorization = code('Foundation/McpCapabilityAuthorization.cpp');
+
+  it('refuses it right after scope and before consent, so it is never asked to consent to what it may not run', () => {
+    const authorize = sliceBetween(gate, 'FMcpAuthorizationDecision AuthorizeWithDemand(', '\n}\n');
+    const scopeAt = authorize.search(/McpCapabilityAuthorization::CheckScope\s*\(/u);
+    const heldAt = authorize.search(/McpCapabilityAuthorization::CheckHeldCallers\s*\(/u);
+    const consentAt = authorize.search(/McpCapabilityAuthorization::CheckConsent\s*\(/u);
+    expect(scopeAt).toBeGreaterThan(-1);
+    expect(heldAt).toBeGreaterThan(scopeAt);
+    expect(consentAt).toBeGreaterThan(heldAt);
+    const check = sliceBetween(authorization, 'FMcpAuthorizationDecision CheckHeldCallers(', '\n}\n');
+    expect(check).toMatch(/IsPathRestricted\s*\(\s*\)/u);
+    expect(check).toMatch(/\.\s*HeldRefusedBy\b/u);
+    expect(check).toContain('McpAuthorizationCodes::PathNotPermitted');
+  });
+
+  it('holds every page of a long result to it', () => {
+    const execute = code('MCP/Transport/Methods/McpNativeTransportGatewayExecute.cpp');
+    const scope = execute.search(/McpCapabilityAuthorization::CheckScope\s*\(\s*Principal\s*,\s*(\w+)\s*\)/u);
+    const demandName = /McpCapabilityAuthorization::CheckScope\s*\(\s*Principal\s*,\s*(\w+)\s*\)/u.exec(execute)?.[1] ?? '$^';
+    expect(scope).toBeGreaterThan(-1);
+    expect(execute.slice(scope)).toMatch(new RegExp(String.raw`CheckHeldCallers\s*\(\s*Principal\s*,\s*${demandName}\s*\)`, 'u'));
+  });
+
+  it('reads the stance fail closed: no policy, an unknown stance, or none where one is needed refuses', () => {
+    const refusal = sliceBetween(policy, 'FString HeldCallerRefusal(', '\n}\n');
+    expect(refusal).toMatch(/if\s*\(\s*!\s*\w+\s*\.\s*Policy\s*\.\s*IsValid\s*\(\s*\)\s*\)\s*\{?\s*return\s+\w+\s*\.\s*Id\s*;/u);
+    expect(refusal).toMatch(/return\s+NeedsStance\s*\(\s*\w+\s*\)\s*\?\s*\w+\s*\.\s*Id\s*:\s*FString\s*\(\s*\)\s*;/u);
+    expect(refusal).toMatch(/if\s*\(\s*\w+\s*!=\s*TEXT\s*\(\s*"confined"\s*\)\s*\)\s*\{?\s*return\s+\w+\s*\.\s*Id\s*;/u);
+    // A folded family named with its selector is looked up by the member the selector picks, as execute dispatches it.
+    expect(refusal).toMatch(/McpResolveDispatchAction\s*\(/u);
+  });
+
+  it('looks a folded action up by the name the server resolved, set by every gateway-plan route and by no client', () => {
+    // The names a refusal is looked up by: the action NormalizeAction resolves and the request's ResolvedAction, never
+    // the payload's own "action".
+    const named = sliceBetween(demand, 'TArray<FString> NamedActions(', '\n}\n');
+    expect(named).toMatch(/ResolveDispatchedAction\s*\(/u);
+    expect(named).toMatch(/\.\s*ResolvedAction\b/u);
+    expect(named).not.toMatch(/TEXT\s*\(\s*"action"\s*\)/u);
+    // Both ways to a record set HeldRefusedBy from the record's policy with those names.
+    expect([...demand.matchAll(/HeldRefusedBy\s*=\s*McpPrequeueRecordPolicy::HeldCallerRefusal\s*\(/gu)].length).toBe(2);
+    for (const [file, routes] of [
+      ['MCP/Transport/Methods/McpNativeTransportGatewayExecute.cpp', 2],
+      ['Domains/Scripts/McpScriptCall.cpp', 1],
+      ['Domains/SystemControl/Reprove/McpReproveRun.cpp', 1],
+    ] as const) {
+      expect([...code(file).matchAll(/\w+\s*\.\s*ResolvedAction\s*=\s*\w+\s*\.\s*LegacyAction\s*;/gu)].length, file).toBe(routes);
+    }
+    expect(code('Transport/Connection/McpConnectionManagerAuthority.cpp'), 'the bridge has no server-resolved action').not.toContain('ResolvedAction');
+  });
+
+  it('the record table reads content-path keys exactly as the gate does', () => {
+    const scan = code('Foundation/McpCapabilityPathScan.cpp');
+    expect([...CONTENT_PATH_KEYS]).toEqual(quotedIn(scan, 'PathKeys'));
+    expect([...NOT_CONTENT_PATH_KEYS]).toEqual(quotedIn(scan, 'NotContent'));
+    expect(scan, 'the gate excludes by suffix, as isContentPathKey does').toMatch(/\.\s*EndsWith\s*\(/u);
+  });
+});
