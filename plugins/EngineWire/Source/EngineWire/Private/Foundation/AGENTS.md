@@ -10,7 +10,7 @@ domain-local copy of reflection, path, JSON, or response helpers.
 |--------|-------|-----------|
 | `Reflection/` | 12 files | UE property <-> JSON serialization boundary (`McpPropertyReflection*`), calls by reflection (`McpReflectedInvoke`), `McpInstancedStructView.h` |
 | `Reflect/` | 6 files | the engine adapter (`McpEngineRoles`): what plays each role of `Resources/EngineRoles/*.json` on the running engine (exact name, engine rename, the same native name in another module, the one member whose type fits, closest name by a margin); `.compat/check-roles.mjs` runs the same stages over the 5.0-5.9 header trees into `resolved.generated.json` |
-| `HandlerUtils/` | 8 .h, 6 .cpp | action normalization, JSON/path/response/transform helpers, actor lookup by name, project config reads |
+| `HandlerUtils/` | 9 .h, 7 .cpp | action normalization, JSON/path/response/transform helpers, actor lookup by name, project config reads, the held worlds and the held asset registry |
 | `Blueprint/` | 5 .cpp, 1 .h | BP pin/type introspection and struct nodes, declared in `McpBlueprintUtils.h`; `McpBlueprintUndoHistory.cpp`, whether the editor's undo history holds an object a compile replaced (declared in `BridgeHelpers/Blueprints/McpBPDiag.h`) |
 | `Diagnostics/` | 8 files | diagnostics snapshot capture/load/rotation + file-name/schema helpers, `McpWorldTickTimer` |
 | `GraphLayout/` | 6 files | graph node extent geometry, overlap tests, the layered layout (`McpLayered`) with its known-answer test |
@@ -18,7 +18,7 @@ domain-local copy of reflection, path, JSON, or response helpers.
 | `Optimize/` | 12 files | minimizers of a caller's cost, each with a known-answer test: `McpNelderMead` (the downhill simplex, for a cost of a few variables with no gradient: a camera judged by traces), `McpMinSnap` (the minimum-snap path through points, Richter et al.'s closed form), `McpAnneal` (Metropolis annealing over a caller's state), `McpChoiceKnapsack` (at most one option per group: the cheapest pick whose gains reach what is needed) |
 | `Render/` | 7 files | post-process volume resolution, console variable writes, stat overlay state, why a mesh slot draws the default grid (`McpDrawnMaterial`: no material, the grid itself, a domain a mesh cannot draw, shaders that failed to compile) |
 | `Spatial/` | 4 files | planar geometry with a known-answer test: `McpPlanarRegions` (a triangle soup grouped into planes by a normal-and-offset hash, largest first; the exact overlap area of two coplanar triangle sets by polygon clipping, gridded past 1024 pairs) |
-| `Viewport/` | 6 files | the level viewport and the editor windows: the active viewport client, frame reads and settling, the window list and restore, screenshot receipts |
+| `Viewport/` | 10 files | the level viewport and the editor windows: the active viewport client, frame reads and settling, the window list and restore, screenshot receipts; `McpViewPin.h`, a viewport client latent work keeps across ticks with the world it was judged in (`Still()` is false once a level load replaced it) |
 | `BridgeHelpers/` | umbrella, the editor include set + 7 groups | asset/actor/BP/property/response/security facade |
 | root | 25 files (at cap) | `McpSecureTokenCompare.h` (constant-time token equality), capability authorization predicates and the path scan, the request principal and its quota, the idempotency ledger, compensation receipts, live-state revisions, readiness, the scoped editor transaction, screenshot resampling, the telemetry registry |
 
@@ -50,7 +50,8 @@ domain-local copy of reflection, path, JSON, or response helpers.
 | An actor's component by its object name or the property that holds it; the event a Blueprint can override under a name | `BridgeHelpers/Blueprints/McpBPActorBinding.h` (`McpFindActorComponent`, `McpFindComponentProperty`, `McpFindOverridableEvent`) |
 | The component a caller named (object name or path, the actor's property that holds it, or a class it has one of), and the refusal listing the actor's components | `BridgeHelpers/Properties/McpComponentNames.h` (`McpFindComponentExactly`, `McpNoComponentMessage`); `FindComponentByName` (`McpComponentLookup.h`) adds the prefix and path fallbacks |
 | Find an actor by name or label | `HandlerUtils/McpHandlerUtilsActionsPaths.h` `McpHandlerUtils::FindActorByName` |
-| The editor world, the play world, the level's actors, the selection, a level viewport, the engine's world contexts | `HandlerUtils/McpHandlerUtilsWorlds.h` (`GetEditorWorld`, `GetPlayWorld`, `GetAllLevelActors`, `GetSelectedActors`, `GetLevelEditingViewportClient`, `GetActiveViewport`, `GetEngineWorldContexts`); the only way to them (contract test): a path-restricted caller gets one only when its world's map lies inside its prefixes. Whether Play runs: `IsPlaySessionRunning` |
+| The editor world, the play world, the level's actors, the selection, a level viewport, the engine's world contexts | `HandlerUtils/McpHandlerUtilsWorlds.h` (`GetEditorWorld`, `GetPlayWorld`, `GetAllLevelActors`, `GetSelectedActors`, `GetLevelEditingViewportClient`, `GetActiveViewport`, `GetEngineWorldContexts`); the only way to them (contract test): a path-restricted caller gets one only when its world's map lies inside its prefixes, and an actor only when its own level's map does. Whether Play runs: `IsPlaySessionRunning`; whether an edit made in the editor may run now, and its world when it works in the level: `EditorEdit`; clearing the selection: `DeselectReachableActors` (`GEditor->SelectNone`'s flags), and `SelectKeptActorsAgain` after an engine call that clears it itself |
+| The assets or folders of the registry a reply lists, counts or totals, as the active caller may see them | `HandlerUtils/McpHandlerUtilsHeldAssets.h` (`GetHeldAssets`, `GetHeldSubPaths`; `HeldPackage`, `HeldFolder` for one; `HeldText` for text found in content, by every path it names): a path-restricted caller gets its own content, the engine's, and the folders above its prefixes |
 | The editor and engine headers the Environment and Inspect domains build on, as one include set | `BridgeHelpers/McpEditorIncludeSet.h` |
 | Load / compile BP, SCS lookup, BP paths | `BridgeHelpers/Blueprints/{McpBPAssetLoad,McpBPCompileHelpers,McpScsLookup,McpBPPaths}.h` |
 | A Blueprint's component template by name (its SCS, inherited or native), a node's effective template | `BridgeHelpers/Blueprints/McpPropCdoComponents.h` (`McpPropertyCdoComponents::FindCdoComponent`) |
@@ -88,13 +89,17 @@ Every domain that touches properties funnels through it.
   them, not `FFileHelper::Save*ToFile`, for a caller-chosen path.
 - `McpCapabilityPrincipal.h`: the principal of the request whose handler runs now (`ActiveRequestPrincipal`,
   set by `FActiveRequestScope` around each dispatch). A handler that reaches a package the request did not name
-  asks `ActiveRequestPermitsPath` / `ActiveRequestPermitsObject` (an actor counts as its level's map) or
+  asks `ActiveRequestPermitsPath` / `ActiveRequestPermitsObject` (an actor counts as its level's map: `PackageCountedFor`,
+  which a record naming an object after it is gone keeps) or
   `ActiveRequestHoldsScope`; the save, delete and reflection sinks already do. What a name or relative path resolves
   to asks `ActiveRequestPermitsReference` (inside the prefixes, or the engine's own: `/Script`, `/Engine`, engine
   plugins): path rooting (`McpClassifyProjectPath`, and `McpRootedContentPath`, which answers "" for a relative
   value outside, whatever is there; `McpRootedContentPathUnheld` is for code that judges itself or reads no request
   value), `McpLoadAsset`, `McpLoadCanonicalAsset`, `ResolveAssetPath`,
   `LoadBlueprintAsset` and the class, struct and enum lookups of `McpClassResolve.h` pass over the rest as absent.
+  A connection's principal is stale once `AuthorityRevision` moves (a settings edit, a token file replaced); a request
+  compares with it, which reads the token file each call. A path that asks per log line uses `RecentAuthorityRevision`,
+  which reads the file at most once per `RecentAuthorityWindowSeconds` (0.25 s) and sees a settings edit at once.
 - `BridgeHelpers/Security/McpContentReference.h`: one string read as content (export text unwrapped, the paths a
   type spec, list or command holds, where each is written, list pieces), shared by the pre-queue scan,
   `Core/Security/McpResolvedPaths` and the reply confinement (`Core/Security/McpReplyJudge`).
@@ -103,10 +108,17 @@ Every domain that touches properties funnels through it.
   engine's own (a struct's export text or JSON, a container element, a soft path), following a redirector's chain;
   references are counted per slot, so a second slot taking one the value already held is judged.
 - `HandlerUtils/McpHandlerUtilsWorlds.h`: the editor's worlds as the active caller may see them (`HeldWorld` judges a
-  world by its map through `ActiveRequestPermitsObject` and counts what it withholds; `GetEditorWorldUnheld` is for
-  bookkeeping and safety checks only, its users listed in a contract test); `EditorWindowsWithheld` keeps the
-  editor's own windows from a path-restricted caller. `Core/Security/McpWriteBarrier` notes a request that was not
-  given one and its reply says why (`ExplainWithheld`).
+  world by its map through `ActiveRequestPermitsObject` and counts a level it withholds, never a preview world;
+  `GetEditorWorldUnheld` and `GetAllLevelActorsUnheld` are for bookkeeping and safety checks only, their users listed
+  in a contract test); a handler that only asks whether a game runs uses `IsPlaySessionRunning`, never the worlds;
+  an actor is judged by its own level, not its world (a sublevel's actors live in the persistent world);
+  `EditorWindowsWithheld` keeps the editor's own windows from a path-restricted caller. `Core/Security/McpWriteBarrier`
+  notes a request that was not given one and its reply says why (`ExplainWithheld`).
+- `HandlerUtils/McpHandlerUtilsHeldAssets.h`: the asset registry as the active caller may see it (`GetHeldAssets`,
+  `GetHeldSubPaths`): a number in a reply names no content the reply judge can read, so a listing, total or audit over
+  the project enumerates through these and counts nothing of another team's. A referencer or dependency a reply follows
+  or counts is held by `HeldPackage`, and text a search finds in content (a reference, a soft path in a string) by
+  `HeldText`, before it is counted.
 - `BridgeHelpers/Security/McpRedirectChain.h`: where a reference to a package leads through redirectors (`Read`, which
   reads a file the registry has not yet, `Follow` up to `MaxHops`), shared by `Core/Security/McpResolvedPaths` and the
   reference guard; a package it cannot read is `Unread`, refused like a chain that leaves the prefixes.

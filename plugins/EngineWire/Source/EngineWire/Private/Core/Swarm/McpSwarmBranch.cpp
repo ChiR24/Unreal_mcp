@@ -11,7 +11,6 @@
 
 #include "Editor.h"
 #include "Engine/Level.h"
-#include "Engine/Selection.h"
 #include "EngineUtils.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
@@ -165,7 +164,8 @@ TSharedPtr<FShelf> Shelve(const FString& Agent, FAgentLog& Branch)
 
 AActor* PasteOne(const FString& CopyText)
 {
-	return CopyText.IsEmpty() || Paste(CopyText) == 0 ? nullptr : GEditor->GetSelectedActors()->GetTop<AActor>();
+	const TArray<AActor*> Pasted = CopyText.IsEmpty() ? TArray<AActor*>() : Paste(CopyText);
+	return Pasted.IsEmpty() ? nullptr : Pasted[0];
 }
 
 bool HandleBranch(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)

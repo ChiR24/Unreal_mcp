@@ -12,7 +12,7 @@ struct FMcpOutputCapture : public FOutputDevice {
       return;
 
     // An error or warning keeps its severity, as the engine's own log writes it, so a reply built from these lines
-    // can tell them apart (console_command keeps them however long the rest runs).
+    // can tell them apart.
     const ELogVerbosity::Type Level =
         static_cast<ELogVerbosity::Type>(Verbosity & ELogVerbosity::VerbosityMask);
     FString Line = Level == ELogVerbosity::Error     ? TEXT("Error: ")

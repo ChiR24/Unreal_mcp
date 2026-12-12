@@ -2,7 +2,11 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "HAL/PlatformTime.h"
 
+#include "Domains/Blueprint/Components/McpBPScsOpFields.h"
+#include "Domains/Blueprint/Components/McpBPScsTransform.h"
 #include "Domains/SCS/McpSCSPropagate.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpPropCdoComponents.h"
+#include "Foundation/McpCapabilityAuthorization.h"
 #include "Engine/Blueprint.h"
 #include "Engine/SimpleConstructionScript.h"
 
@@ -30,6 +34,22 @@ bool HandleBlueprintModifyScs(const FBlueprintActionContext &Context) {
     return true;
   }
 
+  // An edit to a component's values goes on to the placed copies that follow it. A batch's followers cannot all be read
+  // before its first edit lands, so it is refused before anything changes when a placed copy lies outside the caller's
+  // paths; adding and attaching change only the class, which every copy takes as it is rebuilt.
+  const bool bEditsValues = State.DeferredOps.ContainsByPredicate([](const TSharedPtr<FJsonValue> &Each) {
+    FString Type;
+    Each->AsObject()->TryGetStringField(TEXT("type"), Type);
+    const TSharedPtr<FJsonObject> Op = MakeShared<FJsonObject>(*Each->AsObject());
+    McpScsTransform::FoldDirect(Op); // a location given on the operation itself is an edit too
+    return Type.Equals(TEXT("modify_component"), ESearchCase::IgnoreCase) ||
+           (Type.Equals(TEXT("add_component"), ESearchCase::IgnoreCase) && ScsOpHasEdits(Op));
+  });
+  if (bEditsValues && McpPropertyCdoComponents::PlacedOutsideCaller(LocalBP)) {
+    Bridge.SendAutomationError(RequestingSocket, RequestId, McpPropertyCdoComponents::OutsideCopiesRefusal,
+                               McpAuthorizationCodes::PathNotPermitted);
+    return true;
+  }
   LocalBP->Modify();
   LocalSCS->Modify();
   McpScsPropagate::Pending().Reset();

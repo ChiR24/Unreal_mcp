@@ -171,7 +171,7 @@ TSharedPtr<FJsonObject> Rollback(const FString& Agent, bool bForce, int32& OutUn
 			}
 			for (const FAgentLog::FDeleted& Gone : Log.Deleted)
 			{
-				OutUndone += Paste(Gone.CopyText) > 0 ? 1 : 0;
+				OutUndone += Paste(Gone.CopyText).IsEmpty() ? 0 : 1;
 			}
 			if (!Left.Touched.IsEmpty() || !Left.Spawned.IsEmpty())
 			{

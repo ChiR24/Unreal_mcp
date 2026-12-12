@@ -10,7 +10,6 @@
 #include "Dom/JsonObject.h"
 #include "Engine/SkyLight.h"
 #include "Engine/TextureCube.h"
-#include "Subsystems/EditorActorSubsystem.h"
 
 namespace McpLightingHandlers
 {
@@ -116,22 +115,31 @@ bool HandleEnsureSingleSkyLight(
         TargetName = TEXT("SkyLight");
     }
 
+    // The level is the caller's to keep a sky light in only when it is given it.
+    if (!McpHandlerUtils::GetEditorWorld())
+    {
+        Subsystem.SendAutomationError(RequestingSocket, RequestId, TEXT("No editor level to keep one sky light in."), TEXT("NO_WORLD"));
+        return true;
+    }
+    // Every sky light counts, whoever's level holds it, since their light adds up; only those the caller may see are
+    // named, or kept, or changed.
     TArray<AActor*> SkyLights;
-    UEditorActorSubsystem* ActorSS = GEditor->GetEditorSubsystem<UEditorActorSubsystem>();
-    for (AActor* Actor : McpHandlerUtils::GetAllLevelActors())
+    for (AActor* Actor : McpHandlerUtils::GetAllLevelActorsUnheld())
     {
         if (Actor && Actor->IsA<ASkyLight>())
         {
             SkyLights.Add(Actor);
         }
     }
+    const TArray<AActor*> Seen = SkyLights.FilterByPredicate([](const AActor* Actor)
+        { return McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor); });
 
     // Removing the extra sky lights deletes actors, which is the destructive delete's work, with its consent: this
     // write destroyed every other sky light without either. It names the one to keep and the ones to delete.
     if (SkyLights.Num() > 1)
     {
-        AActor* Keep = SkyLights[0];
-        for (AActor* SkyLight : SkyLights)
+        AActor* Keep = Seen.IsEmpty() ? nullptr : Seen[0];
+        for (AActor* SkyLight : Seen)
         {
             if (SkyLight->GetActorLabel() == TargetName)
             {
@@ -140,7 +148,7 @@ bool HandleEnsureSingleSkyLight(
             }
         }
         TArray<FString> Others;
-        for (AActor* SkyLight : SkyLights)
+        for (AActor* SkyLight : Seen)
         {
             if (SkyLight != Keep)
             {
@@ -148,29 +156,36 @@ bool HandleEnsureSingleSkyLight(
             }
         }
         TSharedPtr<FJsonObject> Details = McpHandlerUtils::CreateResultObject();
-        Details->SetStringField(TEXT("keep"), McpActorRef(Keep));
+        FString Message = FString::Printf(TEXT("The level has %d sky lights, and their light adds up."), SkyLights.Num());
+        if (Keep)
+        {
+            Details->SetStringField(TEXT("keep"), McpActorRef(Keep));
+        }
+        // Only the caller's own extra sky lights are its to delete.
+        if (Keep && !Others.IsEmpty())
+        {
+            Message += FString::Printf(TEXT(" Delete all but %s with control_actor delete (actorNames: %s), then call this again."),
+                *McpActorRef(Keep), *FString::Join(Others, TEXT(", ")));
+        }
         Details->SetArrayField(TEXT("remove"), McpHandlerUtils::ToJsonStringArray(Others));
-        Subsystem.SendAutomationResponse(RequestingSocket, RequestId, false,
-            FString::Printf(TEXT("The level has %d sky lights, and their light adds up. Delete all but %s with control_actor delete (actorNames: %s), then call this again."),
-                SkyLights.Num(), *McpActorRef(Keep), *FString::Join(Others, TEXT(", "))),
-            Details, TEXT("MULTIPLE_SKY_LIGHTS"));
+        if (const int32 Outside = SkyLights.Num() - Seen.Num())
+        {
+            Details->SetNumberField(TEXT("outsideCallerPaths"), Outside);
+            Message += FString::Printf(TEXT(" Sky lights in levels outside this caller's paths: %d, counted and not named."), Outside);
+        }
+        Subsystem.SendAutomationResponse(RequestingSocket, RequestId, false, Message, Details, TEXT("MULTIPLE_SKY_LIGHTS"));
         return true;
     }
 
     AActor* Kept = SkyLights.Num() == 1 ? SkyLights[0] : nullptr;
-    const bool bSpawned = Kept == nullptr;
-    const bool bRelabelled = Kept && Kept->GetActorLabel() != TargetName;
-    // Every sky light counts above, whoever may touch it, since their light adds up; changing one is for a caller whose
-    // allowed paths hold its level.
-    bool bRecaptureAsked = false;
-    Payload->TryGetBoolField(TEXT("recapture"), bRecaptureAsked);
-    if (Kept && (bRelabelled || bRecaptureAsked) && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Kept))
+    if (Kept && Seen.IsEmpty())
     {
         Subsystem.SendAutomationError(RequestingSocket, RequestId,
-            FString::Printf(TEXT("The level's sky light %s is in a level outside the caller's allowed paths; nothing was changed."), *McpActorRef(Kept)),
-            TEXT("PATH_NOT_PERMITTED"));
+            TEXT("The level's one sky light lies in a level outside the caller's allowed paths; nothing was changed."), TEXT("PATH_NOT_PERMITTED"));
         return true;
     }
+    const bool bSpawned = Kept == nullptr;
+    const bool bRelabelled = Kept && Kept->GetActorLabel() != TargetName;
     // Only a spawn or a relabel opens an undo step: capturing the sky light when nothing changes dirtied the level.
     TOptional<FMcpScopedEditorTransaction> Transaction;
     if (bSpawned || bRelabelled)

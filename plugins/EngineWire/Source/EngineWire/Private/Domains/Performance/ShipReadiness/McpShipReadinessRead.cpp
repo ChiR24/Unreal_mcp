@@ -9,6 +9,7 @@
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 #include "HAL/IConsoleManager.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
@@ -78,8 +79,9 @@ void ReadInput(FShipRead& Read)
     MCP_AR_FILTER_ADD_CLASS(Filter, UInputMappingContext::StaticClass());
     Filter.PackagePaths.Add(TEXT("/Game"));
     Filter.bRecursivePaths = true;
+    // The mapping contexts the caller may see: its findings and counts read no other team's.
     TArray<FAssetData> Assets;
-    Registry.GetAssets(Filter, Assets);
+    McpHandlerUtils::GetHeldAssets(Registry, Filter, Assets);
     Assets.Sort([](const FAssetData& A, const FAssetData& B) { return MCP_ASSET_DATA_GET_OBJECT_PATH(A) < MCP_ASSET_DATA_GET_OBJECT_PATH(B); });
     TMap<const UInputAction*, bool> Gamepad;
     TArray<const UInputAction*> Order;

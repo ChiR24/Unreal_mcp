@@ -1,6 +1,7 @@
 #include "Core/Requests/McpInflightLedger.h"
 #include "Core/Subsystem/McpEndpointFile.h"
 #include "EngineWireLog.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
@@ -79,6 +80,7 @@ void FMcpInflightLedger::WriteLocked() const
         Row->SetStringField(TEXT("capability"), Entry.Capability);
         Row->SetStringField(TEXT("phase"), Entry.bLatent ? TEXT("latent") : TEXT("dispatch"));
         Row->SetStringField(TEXT("startedAtUtc"), Entry.StartedAtUtc);
+        Row->SetStringField(TEXT("owner"), Entry.Owner);
         Row->SetNumberField(TEXT("pid"), Pid);
         Rows.Add(MakeShared<FJsonValueObject>(Row));
     }
@@ -87,7 +89,7 @@ void FMcpInflightLedger::WriteLocked() const
     McpEndpointFile::WriteWhole(FPaths::Combine(Dir, TEXT("inflight.json")), Json);
 }
 
-void FMcpInflightLedger::Dispatch(const FString& RequestId, const FString& Capability)
+void FMcpInflightLedger::Dispatch(const FString& RequestId, const FString& Capability, const FString& Owner)
 {
     if (RequestId.IsEmpty())
     {
@@ -95,7 +97,7 @@ void FMcpInflightLedger::Dispatch(const FString& RequestId, const FString& Capab
     }
     FScopeLock Guard(&Mutex);
     Entries.RemoveAll([&RequestId](const FEntry& Entry) { return Entry.RequestId == RequestId; });
-    Entries.Add({RequestId, Capability, FDateTime::UtcNow().ToIso8601(), false});
+    Entries.Add({RequestId, Capability, FDateTime::UtcNow().ToIso8601(), false, Owner});
     WriteLocked();
 }
 
@@ -167,9 +169,11 @@ int32 FMcpInflightLedger::Start()
         for (const TSharedPtr<FJsonValue>& Row : Left)
         {
             FString Capability;
+            FString Owner; // none on a row an older editor wrote: only a caller held to no path is told of it
             if (Row->AsObject()->TryGetStringField(TEXT("capability"), Capability))
             {
-                EndedIn.Add(Capability);
+                Row->AsObject()->TryGetStringField(TEXT("owner"), Owner);
+                EndedIn.FindOrAdd(Capability).Owners.Add(Owner);
             }
         }
     }
@@ -178,15 +182,20 @@ int32 FMcpInflightLedger::Start()
     return Left.Num();
 }
 
-void FMcpInflightLedger::WarnIfEndedIn(const FString& Capability)
+void FMcpInflightLedger::WarnIfEndedIn(const FString& Capability, const FMcpCapabilityPrincipal* Caller)
 {
+    const FString Who = Caller ? McpCapabilityPrincipal::CallOwner(*Caller) : FString();
     FString How;
     {
         FScopeLock Guard(&Mutex);
-        if (EndedIn.Remove(Capability) == 0)
+        // Each caller is told once: one held to paths only of its own call, one held to none whoever's call it was.
+        // Telling one caller uses up no other's notice: an unheld caller running it first leaves the held owner's.
+        FEnded* Ended = EndedIn.Find(Capability);
+        if (!Ended || (Caller && Caller->IsPathRestricted() && !Ended->Owners.Contains(Who)) || Ended->Told.Contains(Who))
         {
             return;
         }
+        Ended->Told.Add(Who);
         How = EndedHow;
     }
     // A warning logged inside the request's error capture goes on its reply's warnings.

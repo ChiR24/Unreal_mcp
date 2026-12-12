@@ -2,8 +2,10 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/Property/McpPropCdoPropagation.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpPropCdoComponents.h"
 #include "Foundation/BridgeHelpers/Properties/McpPropApply.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Foundation/McpCapabilityAuthorization.h"
 
 #include "Engine/Blueprint.h"
 #include "Kismet2/BlueprintEditorUtils.h"
@@ -25,6 +27,42 @@ void FollowDefault(UObject *CDO, const FProperty *Property, const TArray<UObject
     Follower->PostEditChange();
   }
 }
+
+// The followers the new default changes. One that already holds it (the compile gave a new variable's scalar default
+// to every copy) is left alone: writing it again marked its level changed, and a level outside a held caller's paths
+// had that caller's add_variable refused after the variable was made.
+TArray<UObject *> Changing(UObject *CDO, const FProperty *Property, const TArray<UObject *> &Followers) {
+  return Followers.FilterByPredicate([CDO, Property](const UObject *Follower) { return !Property->Identical_InContainer(Follower, CDO); });
+}
+
+// The class default's value before the write, put back when the write is refused.
+struct FKept {
+  const FProperty *Property;
+  UObject *CDO;
+  void *Value;
+  FKept(const FProperty *InProperty, UObject *InCDO)
+      : Property(InProperty), CDO(InCDO), Value(FMemory::Malloc(InProperty->GetSize(), InProperty->GetMinAlignment())) {
+    Property->InitializeValue(Value);
+    Property->CopyCompleteValue(Value, Property->ContainerPtrToValuePtr<void>(CDO));
+  }
+  ~FKept() {
+    Property->DestroyValue(Value);
+    FMemory::Free(Value);
+  }
+  // A held caller's write that would change a copy outside its paths is refused, the class default as it was
+  // (McpPropertyCdoComponents::ReachesOutsideCaller), as set_property and set_default refuse it.
+  bool Refuses(const TArray<UObject *> &Changed, FString &OutError, const TCHAR **OutCode) const {
+    if (!McpPropertyCdoComponents::ReachesOutsideCaller(Changed)) {
+      return false;
+    }
+    Property->CopyCompleteValue(Property->ContainerPtrToValuePtr<void>(CDO), Value);
+    OutError = McpPropertyCdoComponents::OutsideCopiesRefusal;
+    if (OutCode) {
+      *OutCode = McpAuthorizationCodes::PathNotPermitted;
+    }
+    return true;
+  }
+};
 
 bool IsReal(const FProperty *Property) { return Property->IsA<FDoubleProperty>() || Property->IsA<FFloatProperty>(); }
 
@@ -81,7 +119,7 @@ FString ExactText(const FProperty *Property, void *Value, bool &bExact) {
 
 bool McpApplyVariableDefault(UBlueprint *Blueprint, FName VarName,
                              const TSharedPtr<FJsonValue> &Value,
-                             FString &OutError) {
+                             FString &OutError, const TCHAR **OutCode) {
   UObject *CDO = Blueprint && Blueprint->GeneratedClass
                      ? Blueprint->GeneratedClass->GetDefaultObject()
                      : nullptr;
@@ -94,6 +132,7 @@ bool McpApplyVariableDefault(UBlueprint *Blueprint, FName VarName,
     return false;
   }
   const TArray<UObject *> Followers = McpPropertyCdoPropagation::CollectFollowers(CDO, VarName.ToString());
+  const FKept Kept(Property, CDO);
   FString Text;
   if (McpJsonScalarToString(Value, Text)) {
     // Empty text is the zero value. The compiler skips an empty default and keeps the class default object's value,
@@ -105,12 +144,20 @@ bool McpApplyVariableDefault(UBlueprint *Blueprint, FName VarName,
                                  *VarName.ToString(), *Property->GetCPPType());
       return false;
     }
+    const TArray<UObject *> Changed = Changing(CDO, Property, Followers);
+    if (Kept.Refuses(Changed, OutError, OutCode)) {
+      return false;
+    }
     Blueprint->NewVariables[Index].DefaultValue = Text;
-    FollowDefault(CDO, Property, Followers);
+    FollowDefault(CDO, Property, Changed);
     return true;
   }
   CDO->Modify();
   if (!ApplyJsonValueToProperty(CDO, Property, Value, OutError)) {
+    return false;
+  }
+  const TArray<UObject *> Changed = Changing(CDO, Property, Followers);
+  if (Kept.Refuses(Changed, OutError, OutCode)) {
     return false;
   }
   bool bExact = true;
@@ -121,7 +168,7 @@ bool McpApplyVariableDefault(UBlueprint *Blueprint, FName VarName,
   }
   Blueprint->NewVariables[Index].DefaultValue = DefaultText;
   // Before the compile: it replaces the placed actors, and the followers would be the ones it threw away.
-  FollowDefault(CDO, Property, Followers);
+  FollowDefault(CDO, Property, Changed);
   FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
   McpSafeCompileBlueprint(Blueprint);
   return true;

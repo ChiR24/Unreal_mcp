@@ -96,15 +96,16 @@ namespace
 void FinishFleshAsset(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket,
 	TUniquePtr<FFleshCollection> Collection, double CellSize, const FString& MeshName, const FString& MeshPath)
 {
-	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	if (!Collection)
 	{
 		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("'%s' has no inside at %.1f cm cells: close the mesh, or use smaller cells."), *MeshPath, CellSize), TEXT("NO_VOLUME"));
 		return;
 	}
-	if (!World || McpHandlerUtils::IsPlaySessionRunning())
+	const FString ActorName = GetJsonStringField(Payload, TEXT("actorName"));
+	const McpHandlerUtils::FEditorEdit Edit = McpHandlerUtils::EditorEdit(!ActorName.IsEmpty(), TEXT("Play started while the tet mesh was made: stop Play and make it again."));
+	if (Edit.Code)
 	{
-		Bridge.SendAutomationError(Socket, RequestId, TEXT("Play started while the tet mesh was made: stop Play and make it again."), TEXT("PIE_ACTIVE"));
+		Bridge.SendAutomationError(Socket, RequestId, Edit.Message, Edit.Code);
 		return;
 	}
 	const int32 Pinned = Pin(*Collection, FMath::Clamp(GetJsonNumberField(Payload, TEXT("pinBottomPercent"), 0.0), 0.0, 100.0));
@@ -133,8 +134,7 @@ void FinishFleshAsset(UEngineWireSubsystem& Bridge, const FString& RequestId, co
 	Result->SetNumberField(TEXT("cellSizeCm"), CellSize);
 	Result->SetNumberField(TEXT("pinnedVertices"), Pinned);
 	Result->SetBoolField(TEXT("saved"), bSaved);
-	const FString ActorName = GetJsonStringField(Payload, TEXT("actorName"));
-	if (!ActorName.IsEmpty())
+	if (UWorld* World = Edit.World)
 	{
 		// Placed: a flesh actor on the asset, simulated by a deformable solver of its own.
 		FActorSpawnParameters Params;
@@ -173,10 +173,11 @@ void FinishFleshAsset(UEngineWireSubsystem& Bridge, const FString& RequestId, co
 
 bool HandleMakeFleshAsset(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-	UWorld* World = McpHandlerUtils::GetEditorWorld();
-	if (!World || McpHandlerUtils::IsPlaySessionRunning())
+	const McpHandlerUtils::FEditorEdit Edit = McpHandlerUtils::EditorEdit(!GetJsonStringField(Payload, TEXT("actorName")).IsEmpty(),
+		TEXT("Stop Play first: the flesh asset is made in the editor."));
+	if (Edit.Code)
 	{
-		Bridge.SendAutomationError(Socket, RequestId, TEXT("Stop Play first: the flesh asset is made in the editor."), TEXT("PIE_ACTIVE"));
+		Bridge.SendAutomationError(Socket, RequestId, Edit.Message, Edit.Code);
 		return true;
 	}
 	const FString MeshPath = GetJsonStringField(Payload, TEXT("staticMeshPath"));

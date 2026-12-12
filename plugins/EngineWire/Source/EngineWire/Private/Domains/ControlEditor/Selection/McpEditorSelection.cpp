@@ -54,15 +54,12 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
     USelection* Selection = GEditor->GetSelectedActors();
     TArray<AActor*> Before;
     Selection->GetSelectedObjects(Before);
-    // What the selection becomes: a call that leaves it as it is opens no undo step.
+    // What the selection becomes: a call that leaves it as it is opens no undo step. replace keeps selected what this
+    // caller may not reach (another team's actors in a sublevel of its open level), as DeselectReachableActors does.
     TSet<AActor*> Wanted;
-    // replace keeps selected what this caller may not reach (another team's actors in a sublevel of its open level).
-    bool bKeepsOthers = false;
     for (AActor* Actor : Before)
     {
-        const bool bOthers = bReplace && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor);
-        bKeepsOthers |= bOthers;
-        if (!bReplace || bOthers)
+        if (!bReplace || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor))
         {
             Wanted.Add(Actor);
         }
@@ -85,17 +82,9 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
     {
         FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Select Actors")), EMcpMutationDurability::EditorStateOnly,
             TArray<UObject*>{Selection});
-        if (bReplace && !bKeepsOthers)
+        if (bReplace)
         {
-            // Actors only: deselecting BSP surfaces too would modify each level's model and mark the level unsaved.
-            GEditor->SelectNone(false, false, false);
-        }
-        for (AActor* Actor : Before)
-        {
-            if (bKeepsOthers && !Wanted.Contains(Actor))
-            {
-                GEditor->SelectActor(Actor, false, false, true); // SelectNone would drop the ones kept too
-            }
+            McpHandlerUtils::DeselectReachableActors(false, false, false);
         }
         for (AActor* Actor : Actors)
         {
