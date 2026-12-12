@@ -117,10 +117,12 @@ UWorld* McpAudioOwnLevelOrReply(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridg
 	Levels.AddUnique(World->GetCurrentLevel());
 	for (const ULevel* Level : Levels)
 	{
+		// The refusal names no level: another team's level is theirs, and its name and that it is loaded are not this
+		// caller's to learn.
 		if (Level && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Level))
 		{
-			Self->SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("The %s %s is outside this caller's paths. Nothing was read or changed."),
-				Level == World->PersistentLevel ? TEXT("open level") : TEXT("loaded sublevel"), *Level->GetOutermost()->GetName()), TEXT("PATH_NOT_PERMITTED"));
+			Self->SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("A %s of the open world is outside this caller's paths. Nothing was read or changed."),
+				Level == World->PersistentLevel ? TEXT("persistent level") : TEXT("loaded sublevel")), TEXT("PATH_NOT_PERMITTED"));
 			return nullptr;
 		}
 	}
