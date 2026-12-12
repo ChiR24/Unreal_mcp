@@ -256,14 +256,14 @@ private:
 	/** Whether comparison Op holds between A and B (contains and match as themselves, not negated); false when the
 	 *  budget ran out on it. */
 	bool Test(EOp Op, const FValue& A, const FValue& B, bool& bHolds);
-	/** Pattern compiled (kept by its text); null when it does not compile. */
-	const Regex::FRegex* RegexFor(const FString& Pattern);
+	/** Pattern (a symbol) compiled, kept by its text case for case; null when it does not compile. */
+	const Regex::FRegex* RegexFor(const FValue& Pattern);
 	/** Refuses a rule of the program whose match takes a constant pattern that does not compile; empty when none. */
 	FString CheckPatterns(const FRule& Rule) const;
 	FBudget Budget;
 	mutable FLeft Left;
 	mutable FString StopWhy;
-	TMap<FString, TSharedPtr<const Regex::FRegex>> Regexes;
+	TMap<FValue, TSharedPtr<const Regex::FRegex>> Regexes; // by FValue, whose == and hash are case for case (FString's are not)
 
 	TArray<FValue> Values;
 	TMap<FValue, int32> ValueIds;    // symbols

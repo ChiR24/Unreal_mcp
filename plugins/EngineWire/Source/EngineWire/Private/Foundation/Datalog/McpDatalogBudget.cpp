@@ -145,7 +145,7 @@ bool FEngine::Test(EOp Op, const FValue& A, const FValue& B, bool& bHolds)
 		else if (bTexts)
 		{
 			// Soufflé's match: the pattern (A) held to the whole of B. A pattern that does not compile matches nothing.
-			const Regex::FRegex* Pattern = RegexFor(A.Text);
+			const Regex::FRegex* Pattern = RegexFor(A);
 			bHolds = Pattern && Regex::Matches(*Pattern, B.Text, Left.Steps);
 		}
 		return Left.Steps >= 0 || Stop(TEXT("steps"), Budget.Steps);
@@ -164,8 +164,10 @@ bool FEngine::Test(EOp Op, const FValue& A, const FValue& B, bool& bHolds)
 	return true;
 }
 
-const Regex::FRegex* FEngine::RegexFor(const FString& Pattern)
+const Regex::FRegex* FEngine::RegexFor(const FValue& Pattern)
 {
+	// Each look-up hashes and compares the pattern's text (a pass over it), case for case: [a-z] is not [A-Z].
+	Spend(Pattern.Text.Len() / TextChars);
 	if (const TSharedPtr<const Regex::FRegex>* Known = Regexes.Find(Pattern))
 	{
 		return Known->Get();
@@ -176,8 +178,8 @@ const Regex::FRegex* FEngine::RegexFor(const FString& Pattern)
 		Regexes.Reset();
 	}
 	FString Why;
-	const TSharedPtr<const Regex::FRegex> Compiled = Regex::Compile(Pattern, Why);
-	Spend(1 + (Pattern.Len() + (Compiled ? Compiled->Program.Num() : 0)) / 16);
+	const TSharedPtr<const Regex::FRegex> Compiled = Regex::Compile(Pattern.Text, Why);
+	Spend(1 + (Pattern.Text.Len() + (Compiled ? Compiled->Program.Num() : 0)) / 16);
 	return Regexes.Add(Pattern, Compiled).Get();
 }
 
