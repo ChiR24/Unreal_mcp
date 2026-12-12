@@ -426,13 +426,18 @@ The Blueprint runtime errors a reply quotes (`playtest`'s message and verdict,
 the level (or package) of the object behind each hit. A path-restricted caller
 is told of an error whose Blueprint lies inside its prefixes or is the engine's
 own and that an object counted inside them (or the engine's own) raised, with
-only those hits counted and those objects named; the Blueprint variables and cause read at the first hit
-are told only when that hit is the caller's own. The error's message, and its
-cause when told, must name nothing outside its prefixes, by path or by a bare
-name. Each bare name is looked up when the error is recorded and its packages
-kept with it, so an object it names still counts after it is gone (a destroyed
-actor the cause names, once garbage is collected). Another team's hits of a
-shared Blueprint neither hide the error from the caller nor reach it, nor push
+only those hits counted and those objects named. Each level (or package) keeps
+what its own first hit said: the message, the Blueprint variables and the
+cause read from that hit's object. The caller is told the message and cause of
+the first of its own levels whose message and cause name nothing outside its
+prefixes, by path or by a bare name, and of that hit's variables those whose
+values name nothing outside them by a bare name. Each bare name is looked up
+when the hit is recorded and its packages kept with it, so an object it names
+still counts after it is gone (a destroyed actor the cause names, once garbage
+is collected); a hit whose names could not be looked up (a save or garbage
+collection running) leaves them to its level's next hit. Another team's hits of
+a shared Blueprint, and what they said, neither hide the error from the caller
+nor reach it, nor push
 the caller's own hits out of a window's count: each level keeps the times of its
 own newest hits, and when hits of a window were dropped the error is still told,
 as at least the hits kept.

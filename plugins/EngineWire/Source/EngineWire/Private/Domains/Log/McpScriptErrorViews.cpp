@@ -28,17 +28,41 @@ bool FMcpScriptErrors::ActiveView(const FError& Error, FView& Out)
     {
         if (Out.Sources[Object.Source] && Out.Objects.Num() < MaxObjectsNamed) Out.Objects.AddUnique(Object.Label);
     }
-    Out.bFirst = Out.Sources[0];
-    // A Blueprint builds its message at run time from whatever it reads, so the text is judged too, by its bare names as
-    // they were looked up when it was recorded: what the cause says was destroyed is gone once garbage is collected.
-    const bool bCause = Out.bFirst && Error.Cause.IsValid();
-    const FString Told = bCause ? Error.Message + TEXT("\n") + Error.Cause->GetStringField(TEXT("detail")) : Error.Message;
-    TArray<FString> Named = Error.MessageNamed;
-    if (bCause)
+    // The text told is that of one of its own sources, read from that source's own object: the first whose message and
+    // cause name nothing outside its paths, by path or by bare name as they were looked up then (what a cause says was
+    // destroyed is gone once garbage is collected). Another team's hit, or one whose names could not be looked up, never
+    // decides what it is told.
+    for (int32 Index = 0; Index < Error.Sources.Num() && Out.Told == INDEX_NONE; ++Index)
     {
-        Named.Append(Error.CauseNamed);
+        const FSaid& Said = Error.Sources[Index].Said;
+        const FString Text = Said.Cause.IsValid() ? Said.Message + TEXT("\n") + Said.Cause->GetStringField(TEXT("detail")) : Said.Message;
+        if (Out.Sources[Index] && McpLogReaders::ActiveMayShow(Text, McpLogReaders::ActiveNamedOf(Said.TextNamed)))
+        {
+            Out.Told = Index;
+        }
     }
-    return McpLogReaders::ActiveMayShow(Told, McpLogReaders::ActiveNamedOf(Named));
+    if (Out.Told == INDEX_NONE)
+    {
+        return false;
+    }
+    // Of that hit's variables, each whose value names nothing outside its paths by a bare name (a path in one is judged
+    // with the reply, as any path is).
+    const FSaid& Told = Error.Sources[Out.Told].Said;
+    if (!Told.Values.IsValid())
+    {
+        return true;
+    }
+    for (const auto& Variable : Told.Values->Values)
+    {
+        const FString Key(*Variable.Key);
+        const TArray<FString>* Named = Told.ValuesNamed.Find(Key);
+        if (Named && McpLogReaders::ActiveMayShow(FString(), McpLogReaders::ActiveNamedOf(*Named)))
+        {
+            Out.Values = Out.Values.IsValid() ? Out.Values : MakeShared<FJsonObject>();
+            Out.Values->SetField(Key, Variable.Value);
+        }
+    }
+    return true;
 }
 
 // Each source the caller reads keeps its own newest hit times, so its count is its own; a window older than a time its
@@ -79,15 +103,16 @@ TArray<FString> FMcpScriptErrors::LinesSince(double SinceSeconds, TArray<FString
         {
             continue;
         }
-        OutMessages.Add(Error.Message);
+        const FSaid& Said = Error.Sources[View.Told].Said;
+        OutMessages.Add(Said.Message);
         const FString Where = Error.NodeId.IsEmpty()
             ? FString::Printf(TEXT("in function %s of %s"), *Error.Function, *Error.BlueprintPath)
             : FString::Printf(TEXT("at node '%s' (nodeId %s) in %s of %s"), *Error.Node, *Error.NodeId, *Error.Graph,
                   *Error.BlueprintPath);
         const FString Times = bMore ? FString::Printf(TEXT(" (at least %dx: older hits in this window were not kept)"), FMath::Max(Hits, 1))
             : Hits > 1 ? FString::Printf(TEXT(" (%dx)"), Hits) : FString();
-        const FString Why = View.bFirst && Error.Cause.IsValid() ? TEXT(". ") + Error.Cause->GetStringField(TEXT("detail")) : FString();
-        Lines.Add(FString::Printf(TEXT("Blueprint runtime error%s: %s, %s, on %s%s"), *Times, *Error.Message, *Where,
+        const FString Why = Said.Cause.IsValid() ? TEXT(". ") + Said.Cause->GetStringField(TEXT("detail")) : FString();
+        Lines.Add(FString::Printf(TEXT("Blueprint runtime error%s: %s, %s, on %s%s"), *Times, *Said.Message, *Where,
             *FString::Join(View.Objects, TEXT(", ")), *Why));
     }
     if (const int32 More = Unkept())
@@ -128,8 +153,9 @@ TArray<TSharedPtr<FJsonValue>> FMcpScriptErrors::ToJson() const
         {
             continue;
         }
+        const FSaid& Said = Error.Sources[View.Told].Said;
         TSharedPtr<FJsonObject> Entry = MakeShared<FJsonObject>();
-        Entry->SetStringField(TEXT("message"), Error.Message);
+        Entry->SetStringField(TEXT("message"), Said.Message);
         Entry->SetStringField(TEXT("blueprintPath"), Error.BlueprintPath);
         if (Error.NodeId.IsEmpty())
         {
@@ -144,13 +170,13 @@ TArray<TSharedPtr<FJsonValue>> FMcpScriptErrors::ToJson() const
         Entry->SetArrayField(TEXT("objects"), McpHandlerUtils::ToJsonStringArray(View.Objects));
         Entry->SetNumberField(TEXT("count"), View.Count);
         Entry->SetNumberField(TEXT("firstGameSeconds"), View.GameSeconds);
-        if (View.bFirst && Error.Values.IsValid())
+        if (View.Values.IsValid())
         {
-            Entry->SetObjectField(TEXT("values"), Error.Values);
+            Entry->SetObjectField(TEXT("values"), View.Values);
         }
-        if (View.bFirst && Error.Cause.IsValid())
+        if (Said.Cause.IsValid())
         {
-            Entry->SetObjectField(TEXT("cause"), Error.Cause);
+            Entry->SetObjectField(TEXT("cause"), Said.Cause);
         }
         Out.Add(MakeShared<FJsonValueObject>(Entry));
     }

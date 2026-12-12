@@ -135,11 +135,15 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     const errors = code('Domains/Log/McpScriptErrors.cpp');
     const record = sliceBetween(errors, 'void FMcpScriptErrors::Record(', '\n}\n');
     expect(record).toMatch(/AddHit\(\w+, McpCapabilityPrincipal::PackageCountedFor\((\w+)\), ObjectLabel\(\1\),/u);
-    // What its message and cause name by a bare name is looked up as the error is first recorded, once its cause is read.
-    expect(sliceBetween(errors, 'void FMcpScriptErrors::OnScriptException(', '\n}\n')).toMatch(/McpScriptErrorCause::Diagnose\([^;]*\);\s*KeepNames\((\w+)\);\s*Record\(\1, /u);
-    const keep = sliceBetween(errors, 'void FMcpScriptErrors::KeepNames(', '\n}\n');
-    expect(keep).toMatch(/(\w+)\.MessageNamed = McpLogReaders::NamedEach\(\1\.Message\);/u);
-    expect(keep).toMatch(/(\w+)\.CauseNamed = \1\.Cause\.IsValid\(\) \? McpLogReaders::NamedEach\(\1\.Cause->GetStringField\(TEXT\("detail"\)\)\)/u);
+    // Every hit is recorded through Record, which reads what the hit said (its text, its object's variables, the cause)
+    // with the bare names each gives looked up then, for no caller in particular.
+    const raised = sliceBetween(errors, 'void FMcpScriptErrors::OnScriptException(', '\n}\n');
+    expect(raised.match(/\bRecord\(/gu)).toHaveLength(2);
+    expect(raised).not.toMatch(/NamedEach\(|Diagnose\(/u);
+    expect(record).toMatch(/MakeSaid\([^;]*BlueprintValues\([^;]*McpScriptErrorCause::Diagnose\(/u);
+    const said = sliceBetween(errors, 'FMcpScriptErrors::FSaid FMcpScriptErrors::MakeSaid(', '\n}\n');
+    expect(said.match(/McpLogReaders::NamedEach\(/gu)).toHaveLength(2);
+    expect(said).toContain('GetStringField(TEXT("detail"))');
     // Each source keeps its own hit times, within a bound (which source drops what past it, EngineWire.PathGate.ScriptErrors
     // proves: another level's flood never pushes out a level's few hits).
     const hit = sliceBetween(errors, 'void FMcpScriptErrors::AddHit(', '\n}\n');
@@ -147,6 +151,8 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     expect(hit).toMatch(/if \(\+\+\w+\.HitsKept > MaxHitsKept\)/u);
     expect(hit).toMatch(/\.Objects\.Add\(\{\w+, \w+\}\);/u);
     expect(hit).toMatch(/< MaxObjectsNamed/u);
+    // A source's text is read at its first hit, and again only while the names it gave could not be looked up.
+    expect(hit).toMatch(/\|\|\s*IsUnread\s*\(\s*\w+\s*\.\s*Said\s*\)/u);
     expect(code('Domains/Log/McpScriptErrors.h')).not.toMatch(/TArray<FHit>|\bHits;/u);
     const views = code('Domains/Log/McpScriptErrorViews.cpp');
     for (const reader of ['TArray<FString> FMcpScriptErrors::LinesSince(', 'TArray<TSharedPtr<FJsonValue>> FMcpScriptErrors::ToJson(']) {
@@ -161,20 +167,21 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     expect(lines).toMatch(/const int32 (\w+) = HitsSince\(\w+, \w+, \w+, (\w+)\);\s*if \(\1 == 0 && !\2\)\s*\{\s*continue;/u);
     expect(lines).toMatch(/\w+ \? FString::Printf\(TEXT\(" \(at least %dx[^"]*"\), FMath::Max\(\w+, 1\)\)/u);
     expect(lines).toMatch(/FString::Join\(\w+\.Objects, TEXT\(", "\)\)/u);
-    expect(lines).toMatch(/\w+\.bFirst && \w+\.Cause\.IsValid\(\) \? TEXT\("\. "\)/u);
+    // The text and cause told are those of the source the view chose, one of the reader's own.
+    expect(lines).toMatch(/\.\s*Sources\s*\[\s*\w+\s*\.\s*Told\s*\]\s*\.\s*Said\s*;/u);
     const json = sliceBetween(views, 'TArray<TSharedPtr<FJsonValue>> FMcpScriptErrors::ToJson(', '\n}\n');
     expect(json).toMatch(/SetNumberField\(TEXT\("count"\), \w+\.Count\)/u);
     expect(json).toMatch(/SetNumberField\(TEXT\("firstGameSeconds"\), \w+\.GameSeconds\)/u);
-    expect(json).toMatch(/if \(\w+\.bFirst && \w+\.Values\.IsValid\(\)\)/u);
-    expect(json).toMatch(/if \(\w+\.bFirst && \w+\.Cause\.IsValid\(\)\)/u);
+    expect(json).toMatch(/\.\s*Sources\s*\[\s*\w+\s*\.\s*Told\s*\]\s*\.\s*Said\s*;/u);
+    expect(json).toMatch(/SetObjectField\s*\(\s*TEXT\s*\(\s*"values"\s*\)\s*,\s*\w+\s*\.\s*Values\s*\)/u);
     const view = sliceBetween(views, 'bool FMcpScriptErrors::ActiveView(', '\n}\n');
     expect(view).toMatch(/if \(!McpCapabilityPrincipal::ActiveRequestPermitsReference\(\w+\.BlueprintPath\)\)\s*\{\s*return false;/u);
     expect(view).toMatch(/McpCapabilityPrincipal::ActiveRequestPermitsReference\(\w+\.Package\)/u);
     expect(view).toMatch(/if \(\w+\.Count == 0\)\s*\{\s*return false;/u);
-    expect(view).toMatch(/\w+\.bFirst = \w+\.Sources\[0\];/u);
-    expect(view).toMatch(/const bool (\w+) = \w+\.bFirst && \w+\.Cause\.IsValid\(\);\s*const FString \w+ = \1 \? \w+\.Message \+ TEXT\("\\n"\) \+ \w+\.Cause->GetStringField\(TEXT\("detail"\)\) : \w+\.Message;/u);
-    // Judged by the packages kept when it was recorded, the cause's only when the cause is told; never looked up again.
-    expect(view).toMatch(/TArray<FString> (\w+) = \w+\.MessageNamed;\s*if \(\w+\)\s*\{\s*\1\.Append\(\w+\.CauseNamed\);\s*\}\s*return McpLogReaders::ActiveMayShow\(\w+, McpLogReaders::ActiveNamedOf\(\1\)\);/u);
+    // Only a source the reader reads may give the text, judged by the packages its names gave when it was recorded, and
+    // each of that hit's variables by its own; nothing is looked up again.
+    expect(view).toMatch(/\w+\s*\.\s*Sources\s*\[\s*\w+\s*\]\s*&&\s*McpLogReaders::ActiveMayShow\s*\(\s*\w+\s*,\s*McpLogReaders::ActiveNamedOf\s*\(\s*\w+\s*\.\s*TextNamed\s*\)\s*\)/u);
+    expect(view).toMatch(/ValuesNamed\s*\.\s*Find\s*\([^;]*\)\s*;\s*if\s*\(\s*\w+\s*&&\s*McpLogReaders::ActiveMayShow\s*\(\s*FString\s*\(\s*\)\s*,\s*McpLogReaders::ActiveNamedOf\s*\(\s*\*\s*\w+\s*\)\s*\)/u);
     expect(views).not.toContain('NamedNow(');
     expect(errors + views).not.toContain('Algo::AllOf(');
     const show = sliceBetween(code('Domains/Log/McpLogReaders.cpp'), 'TArray<FString> ShowMatches(', '\n}\n');

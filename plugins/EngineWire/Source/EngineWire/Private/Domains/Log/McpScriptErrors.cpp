@@ -74,6 +74,33 @@ TSharedPtr<FJsonObject> BlueprintValues(const UObject* Object)
     }
     return Values->Values.Num() > 0 ? Values : nullptr;
 }
+
+// Every string a value holds, nested ones included, one per line: what a variable says, not its name.
+void McpScriptErrorStrings(const TSharedPtr<FJsonValue>& Value, FString& Out)
+{
+    if (!Value.IsValid())
+    {
+        return;
+    }
+    if (Value->Type == EJson::String)
+    {
+        Out += Value->AsString() + TEXT("\n");
+    }
+    else if (Value->Type == EJson::Array)
+    {
+        for (const TSharedPtr<FJsonValue>& Each : Value->AsArray())
+        {
+            McpScriptErrorStrings(Each, Out);
+        }
+    }
+    else if (Value->Type == EJson::Object && Value->AsObject().IsValid())
+    {
+        for (const auto& Field : Value->AsObject()->Values)
+        {
+            McpScriptErrorStrings(Field.Value, Out);
+        }
+    }
+}
 } // namespace
 
 FMcpScriptErrors& FMcpScriptErrors::Get()
@@ -124,7 +151,7 @@ void FMcpScriptErrors::OnScriptException(
     const TPair<FObjectKey, int32> Key(FObjectKey(StackFrame.Node), Offset);
     if (const int32* Index = ByCodeLocation.Find(Key))
     {
-        Record(Errors[*Index], ActiveObject);
+        Record(Errors[*Index], ActiveObject, StackFrame, Info);
         return;
     }
     if (Errors.Num() >= MaxErrors)
@@ -138,13 +165,6 @@ void FMcpScriptErrors::OnScriptException(
     }
     ByCodeLocation.Add(Key, Errors.Num());
     FError& Error = Errors.AddDefaulted_GetRef();
-    Error.Message = Info.GetDescription().ToString();
-    int32 LineEnd = INDEX_NONE;
-    if (Error.Message.FindChar(TEXT('\n'), LineEnd))
-    {
-        Error.Message.LeftInline(LineEnd);
-    }
-    Error.Message.TrimStartAndEndInline();
     Error.Function = StackFrame.Node->GetName();
     Error.BlueprintPath = StackFrame.Node->GetOutermost()->GetName();
     if (const UEdGraphNode* Node =
@@ -158,29 +178,43 @@ void FMcpScriptErrors::OnScriptException(
             Error.BlueprintPath = Blueprint->GetOutermost()->GetName();
         }
     }
-    Error.Values = BlueprintValues(ActiveObject);
-    Error.Cause = McpScriptErrorCause::Diagnose(ActiveObject, StackFrame, Info);
-    KeepNames(Error);
-    Record(Error, ActiveObject);
+    Record(Error, ActiveObject, StackFrame, Info);
 }
 
-void FMcpScriptErrors::Record(FError& Error, const UObject* ActiveObject)
+// What the hit said is read only when its source has nothing readable yet, since reading the cause walks the Blueprint's
+// graphs: once per level, again only after a hit whose names could not be looked up.
+void FMcpScriptErrors::Record(FError& Error, const UObject* ActiveObject, const FFrame& StackFrame, const FBlueprintExceptionInfo& Info)
 {
     AddHit(Error, McpCapabilityPrincipal::PackageCountedFor(ActiveObject), ObjectLabel(ActiveObject),
-        ActiveObject->GetWorld()->GetTimeSeconds());
+        ActiveObject->GetWorld()->GetTimeSeconds(), [ActiveObject, &StackFrame, &Info]()
+    {
+        FString Message = Info.GetDescription().ToString();
+        int32 LineEnd = INDEX_NONE;
+        if (Message.FindChar(TEXT('\n'), LineEnd))
+        {
+            Message.LeftInline(LineEnd);
+        }
+        Message.TrimStartAndEndInline();
+        return MakeSaid(Message, BlueprintValues(ActiveObject), McpScriptErrorCause::Diagnose(ActiveObject, StackFrame, Info));
+    });
 }
 
 // A hit keeps its object's package, and a named object its own, so a reader held to paths is told of only its own. Its
 // time goes to its own source's Recent; past MaxHitsKept in all, the source keeping the most times gives up its oldest
 // half (a tie the hit's own), so another level's flood never pushes out a level's few recent hits.
-void FMcpScriptErrors::AddHit(FError& Error, const FString& Package, const FString& Label, double GameSeconds)
+void FMcpScriptErrors::AddHit(FError& Error, const FString& Package, const FString& Label, double GameSeconds, TFunctionRef<FSaid()> Read)
 {
     int32 Source = Error.Sources.IndexOfByPredicate([&Package](const FSource& Each) { return Each.Package == Package; });
-    if (Source == INDEX_NONE)
+    const bool bNew = Source == INDEX_NONE;
+    if (bNew)
     {
         Source = Error.Sources.Add({Package, 0, GameSeconds, 0});
     }
     FSource& From = Error.Sources[Source];
+    if (bNew || IsUnread(From.Said))
+    {
+        From.Said = Read();
+    }
     ++From.Count;
     From.Recent.Add(FMcpLogHistory::Now());
     if (++Error.HitsKept > MaxHitsKept)
@@ -203,8 +237,33 @@ void FMcpScriptErrors::AddHit(FError& Error, const FString& Package, const FStri
     }
 }
 
-void FMcpScriptErrors::KeepNames(FError& Error)
+FMcpScriptErrors::FSaid FMcpScriptErrors::MakeSaid(const FString& Message, const TSharedPtr<FJsonObject>& Values,
+                                                   const TSharedPtr<FJsonObject>& Cause)
 {
-    Error.MessageNamed = McpLogReaders::NamedEach(Error.Message);
-    Error.CauseNamed = Error.Cause.IsValid() ? McpLogReaders::NamedEach(Error.Cause->GetStringField(TEXT("detail"))) : TArray<FString>();
+    FSaid Out;
+    Out.Message = Message;
+    Out.Values = Values;
+    Out.Cause = Cause;
+    Out.TextNamed = McpLogReaders::NamedEach(Cause.IsValid() ? Message + TEXT("\n") + Cause->GetStringField(TEXT("detail")) : Message);
+    if (Values.IsValid())
+    {
+        for (const auto& Variable : Values->Values)
+        {
+            FString Strings;
+            McpScriptErrorStrings(Variable.Value, Strings);
+            Out.ValuesNamed.Add(FString(*Variable.Key), McpLogReaders::NamedEach(Strings));
+        }
+    }
+    return Out;
+}
+
+bool FMcpScriptErrors::IsUnread(const FSaid& Text)
+{
+    const auto Unread = [](const FString& Named) { return Named == McpLogReaders::NamesUnread; };
+    bool bUnread = Text.TextNamed.ContainsByPredicate(Unread);
+    for (const TPair<FString, TArray<FString>>& Variable : Text.ValuesNamed)
+    {
+        bUnread |= Variable.Value.ContainsByPredicate(Unread);
+    }
+    return bUnread;
 }
