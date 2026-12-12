@@ -48,6 +48,12 @@ bool MayRead(const FMcpCapabilityPrincipal& Viewer, const FString& Caller, const
 bool ActiveOwns(const FString& Caller);
 bool ActiveMayShow(const FString& Shown, const FString& Named = FString());
 
+// Text the request being served printed itself (a console command's output device), as it may read it: for a caller held
+// to paths only the lines that name no content outside them, judged as a line it logged is (ActiveMayShow, with what
+// NamedNow finds), since a console variable's value or history can name another team's asset by a bare name; the whole
+// text for any other caller. Game thread, inside the call, while what the text names is in memory.
+FString ActiveShownText(const FString& Text);
+
 // The log read as RequestId's caller by work that answers it outside its brackets (a ticker stepping the game): its
 // warnings and counts are held to that caller as the request's own reply is. Keeps the request being served when
 // RequestId has no caller on record.

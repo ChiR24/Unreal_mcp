@@ -386,7 +386,11 @@ to authenticate again (`REAUTHENTICATION_REQUIRED`), is sent no line, and that
 socket's log subscription ends with its principal.
 console_command's `log`, an import's failure reason and a level save's refusal
 reason hold only the lines the caller's own call logged that it may read, so
-another thread's lines are left out of them.
+another thread's lines are left out of them. A path-restricted caller runs only
+console variables (read or set) and the display commands `stat`, `show` and
+`viewmode`; what such a command prints itself, console_command's `output`, is
+judged line by line the same way, since a variable's value or its history can
+name another team's asset by a bare name.
 The Blueprint runtime errors a reply quotes (`playtest`'s message and verdict,
 `explore_level`'s findings, `runtime_report`, the warnings a reply carries) keep
 the level (or package) of the object behind each hit. A path-restricted caller

@@ -45,7 +45,8 @@ inline bool McpIsUnsavedWorldPartitionTemplate(const UWorld* World)
 class FMcpLevelSaveReasonCapture : public FMcpLogCapture
 {
 public:
-    FMcpLevelSaveReasonCapture() : FMcpLogCapture(ELogVerbosity::Warning) {}
+    // EngineWire's own lines left out: they only repeat that the save failed.
+    FMcpLevelSaveReasonCapture() : FMcpLogCapture(ELogVerbosity::Warning, MAX_int32, true) {}
 
     // The cause the save logged, or empty when it logged none (or none its caller may read).
     FString Reason()

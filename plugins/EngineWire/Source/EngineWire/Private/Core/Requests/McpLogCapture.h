@@ -9,9 +9,10 @@
 // save's reason. Every thread's lines reach a device on GLog, so a capture handed a caller held to paths what another
 // team's import, compile or Play logged meanwhile. This one keeps a line only when the caller it was opened for may read
 // it, as every reader of the log does (McpLogReaders): whose request logged it and what it names by a bare name are taken
-// on the thread that logged it, so a line no request logged (another thread's) is never such a caller's. EngineWire's own
-// lines are left out: they only repeat what the reply says. Registered with GLog for its lifetime only; opened and read
-// on the game thread, inside the call.
+// on the thread that logged it, so a line no request logged (another thread's) is never such a caller's. A capture made
+// with bInLeavesOutOwnLines leaves EngineWire's own lines out (an import's or a level save's reason, which they only
+// repeat); console_command's keeps them, as its `log` always quoted them. Registered with GLog for its lifetime only;
+// opened and read on the game thread, inside the call.
 class ENGINEWIRE_API FMcpLogCapture : public FOutputDevice
 {
 public:
@@ -23,7 +24,8 @@ public:
 	};
 
 	// Keeps the lines at MostVerbose or more severe, at most MaxLines of them, for the request being served now.
-	explicit FMcpLogCapture(ELogVerbosity::Type InMostVerbose = ELogVerbosity::All, int32 InMaxLines = MAX_int32);
+	explicit FMcpLogCapture(ELogVerbosity::Type InMostVerbose = ELogVerbosity::All, int32 InMaxLines = MAX_int32,
+		bool bInLeavesOutOwnLines = false);
 	virtual ~FMcpLogCapture() override;
 	virtual bool CanBeUsedOnAnyThread() const override { return true; }
 	virtual bool CanBeUsedOnMultipleThreads() const override { return true; }
@@ -45,6 +47,7 @@ private:
 
 	const ELogVerbosity::Type MostVerbose;
 	const int32 MaxLines;
+	const bool bLeavesOutOwnLines;
 	TOptional<FMcpCapabilityPrincipal> Held; // the caller it was opened for, when that caller is held to paths
 	FDelegateHandle Collected;               // a garbage collection since it opened: what its lines named may be gone
 	bool bCollected = false;

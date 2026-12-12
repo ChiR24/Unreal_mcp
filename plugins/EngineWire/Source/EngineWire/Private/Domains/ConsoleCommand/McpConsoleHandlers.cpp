@@ -6,6 +6,7 @@
 #include "Domains/ConsoleCommand/McpConsoleRefusal.h"
 #include "Core/Subsystem/EngineWireSubsystemResponseSanitization.h"
 #include "Core/Requests/McpLogCapture.h"
+#include "Domains/Log/McpLogReaders.h"
 #include "Dom/JsonObject.h"
 
 #include "CoreGlobals.h"
@@ -321,7 +322,8 @@ bool UEngineWireSubsystem::HandleConsoleCommandAction(
         FString Filter;
         Payload->TryGetStringField(TEXT("filter"), Filter);
         Filter.TrimStartAndEndInline();
-        const FString BoundedOutput = LeanConsoleText(OutputCapture.TrimStartAndEnd(), Filter);
+        // What the command printed is judged as its log lines are: a variable's value can name another team's content.
+        const FString BoundedOutput = LeanConsoleText(McpLogReaders::ActiveShownText(OutputCapture.TrimStartAndEnd()), Filter);
         const FString BoundedLog = LeanConsoleText(FString::Join(Logged, TEXT("\n")).TrimStartAndEnd(), Filter);
 
         TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();

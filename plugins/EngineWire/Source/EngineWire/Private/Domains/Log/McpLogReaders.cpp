@@ -111,6 +111,21 @@ bool ActiveMayShow(const FString& Shown, const FString& Named)
 	return !Active || MayShow(*Active, Shown, Named);
 }
 
+FString ActiveShownText(const FString& Text)
+{
+	if (!McpCapabilityPrincipal::ActiveRequestIsPathRestricted())
+	{
+		return Text;
+	}
+	TArray<FString> Lines;
+	Text.ParseIntoArrayLines(Lines, false);
+	Lines.RemoveAll([](const FString& Line)
+	{
+		return !ActiveMayShow(EngineWireSubsystemResponse::SanitizeEngineErrorForResponse(Line), NamedNow(Line));
+	});
+	return FString::Join(Lines, TEXT("\n"));
+}
+
 FReadAs::FReadAs(const FString& RequestId)
 	: bKnown(McpPrequeueGate::FindRequestPrincipal(RequestId, Caller))
 	, Scope(bKnown ? &Caller : McpCapabilityPrincipal::ActiveRequestPrincipal())

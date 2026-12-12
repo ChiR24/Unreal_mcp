@@ -3,13 +3,14 @@
  * logged it, and a caller held to paths reads only its own lines that name nothing outside its paths, wherever the log
  * reaches it; the records of the whole editor no request owns are refused it.
  *
- * EngineWire.PathGate.LogLines and EngineWire.PathGate.LogReach prove the rule; these fail if a piece stops being wired:
+ * EngineWire.PathGate.LogLines, .LogReach and .Console prove the rule; these fail if a piece stops being wired:
  * the caller kept on each line where it is logged with the packages it names by a bare name (never by a word its request
  * supplied, nor by a name within its reach), every reader of the history asking the rule, each live-log subscriber sent
  * only what it may read on both routes and one with no principal on record nothing, the lines a call quotes from its own
- * run held the same way and the Blueprint errors a playtest quotes held to the hits and objects within the caller's
- * paths, the last editor's end told to a caller held to paths only when the call was its own and to each caller once,
- * the replies answered from a ticker reading the log as their caller, and the whole-editor records refused.
+ * run and what a console command prints held the same way and the Blueprint errors a playtest quotes held to the hits
+ * and objects within the caller's paths, the last editor's end told to a caller held to paths only when the call was its
+ * own and to each caller once, the replies answered from a ticker reading the log as their caller, and the whole-editor
+ * records refused.
  */
 
 import { readFileSync } from 'node:fs';
@@ -186,6 +187,18 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     expect(console).not.toContain('FlushThreadedLogs');
     expect(code('Domains/AssetWorkflow/Operations/McpImportLogCapture.h')).toContain('class FMcpImportLogCapture : public FMcpLogCapture');
     expect(code('Safety/McpSafeOperationsLevelSave.h')).toContain('class FMcpLevelSaveReasonCapture : public FMcpLogCapture');
+    // EngineWire's own lines are left out only of an import's and a level save's reason, which they repeat; console_command's
+    // log keeps them for every caller, as it always quoted them (a held caller's judged like any other line).
+    expect(serialize).toMatch(/if \(bLeavesOutOwnLines\)\s*\{\s*const FString Name = Category\.ToString\(\);\s*if \(Name\.StartsWith\(TEXT\("LogEngineWire"\)\) \|\| Name\.StartsWith\(TEXT\("LogMcp"\)\)\)/u);
+    expect(code('Core/Requests/McpLogCapture.h')).toMatch(/explicit FMcpLogCapture\([^)]*bool bInLeavesOutOwnLines = false\);/u);
+    expect(code('Domains/AssetWorkflow/Operations/McpImportLogCapture.h')).toContain('FMcpImportLogCapture() : FMcpLogCapture(ELogVerbosity::Warning, 20, true) {}');
+    expect(code('Safety/McpSafeOperationsLevelSave.h')).toContain('FMcpLevelSaveReasonCapture() : FMcpLogCapture(ELogVerbosity::Warning, MAX_int32, true) {}');
+    // What the command printed itself (a console variable's value can name another team's asset by a bare name) is judged
+    // for a held caller as its log lines are, line by line, before it is cut and filtered.
+    expect(console).toMatch(/LeanConsoleText\(McpLogReaders::ActiveShownText\(OutputCapture\.TrimStartAndEnd\(\)\), Filter\)/u);
+    const shown = sliceBetween(code('Domains/Log/McpLogReaders.cpp'), 'FString ActiveShownText(const FString& Text)', '\n}\n');
+    expect(shown).toMatch(/if \(!McpCapabilityPrincipal::ActiveRequestIsPathRestricted\(\)\)\s*\{\s*return Text;/u);
+    expect(shown).toContain('return !ActiveMayShow(EngineWireSubsystemResponse::SanitizeEngineErrorForResponse(Line), NamedNow(Line));');
     for (const file of ['Domains/AssetWorkflow/Operations/McpImportLogCapture.h', 'Safety/McpSafeOperationsLevelSave.h']) {
       expect(code(file), file).not.toContain('AddOutputDevice(this)');
     }

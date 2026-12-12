@@ -6,9 +6,10 @@
 #include "Misc/ScopeLock.h"
 #include "UObject/UObjectGlobals.h"
 
-FMcpLogCapture::FMcpLogCapture(ELogVerbosity::Type InMostVerbose, int32 InMaxLines)
+FMcpLogCapture::FMcpLogCapture(ELogVerbosity::Type InMostVerbose, int32 InMaxLines, bool bInLeavesOutOwnLines)
 	: MostVerbose(InMostVerbose)
 	, MaxLines(InMaxLines)
+	, bLeavesOutOwnLines(bInLeavesOutOwnLines)
 {
 	if (const FMcpCapabilityPrincipal* Active = McpCapabilityPrincipal::ActiveRequestPrincipal())
 	{
@@ -41,10 +42,13 @@ void FMcpLogCapture::Serialize(const TCHAR* V, ELogVerbosity::Type Verbosity, co
 	{
 		return;
 	}
-	const FString Name = Category.ToString();
-	if (Name.StartsWith(TEXT("LogEngineWire")) || Name.StartsWith(TEXT("LogMcp")))
+	if (bLeavesOutOwnLines)
 	{
-		return;
+		const FString Name = Category.ToString();
+		if (Name.StartsWith(TEXT("LogEngineWire")) || Name.StartsWith(TEXT("LogMcp")))
+		{
+			return;
+		}
 	}
 	FKept Each{{FString(V), Level, Category}, FString()};
 	while (Each.Line.Text.EndsWith(TEXT("\n")))

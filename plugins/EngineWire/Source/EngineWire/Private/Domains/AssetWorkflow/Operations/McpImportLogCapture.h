@@ -11,7 +11,8 @@
 class FMcpImportLogCapture : public FMcpLogCapture
 {
 public:
-    FMcpImportLogCapture() : FMcpLogCapture(ELogVerbosity::Warning, 20) {}
+    // EngineWire's own lines left out: its request log repeats the failure this capture explains.
+    FMcpImportLogCapture() : FMcpLogCapture(ELogVerbosity::Warning, 20, true) {}
 
     TArray<FString> Take()
     {
