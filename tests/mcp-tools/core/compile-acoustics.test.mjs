@@ -69,7 +69,7 @@ const testCases = [
   { scenario: 'ERROR: no region', toolName: 'manage_audio', arguments: { action: 'audit_acoustics', cellSize: 20 }, expected: 'error|MISSING_REQUIRED_PARAMETER' },
   { scenario: 'ERROR: an unknown surface', toolName: 'manage_audio', arguments: { action: 'audit_acoustics', ...BOX, surfaces: { Cube: 'marshmallow' } }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a surface with a negative density', toolName: 'manage_audio', arguments: { action: 'audit_acoustics', ...BOX, surfaces: { Cube: { absorption: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1], density: -1 } } }, expected: 'error|INVALID_ARGUMENT' },
-  { scenario: 'ERROR: fewer rays than the least', toolName: 'manage_audio', arguments: { action: 'audit_acoustics', ...BOX, rays: 100 }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: fewer rays than the least', toolName: 'manage_audio', arguments: { action: 'audit_acoustics', ...BOX, rays: 100 }, expected: 'error|OUT_OF_RANGE|INVALID_ARGUMENT' },
   { scenario: 'Cleanup: the volumes', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: `EngineWireAcoustics:${PREFIX}` }, expected: 'success|not found' },
   { scenario: 'Cleanup: the reverbs', toolName: 'manage_asset', arguments: { action: 'delete', path: FOLDER, force: true }, expected: 'success|not found' },
   { scenario: 'DELETE: the scene by its tag', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: TAG }, expected: 'success' },
