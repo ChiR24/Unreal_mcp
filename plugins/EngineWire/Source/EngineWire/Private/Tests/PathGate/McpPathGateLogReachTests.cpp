@@ -56,10 +56,7 @@ bool ConsoleLog(UEngineWireSubsystem& Subsystem, const FMcpCapabilityPrincipal* 
 	Payload->SetStringField(TEXT("command"), TEXT("r.ScreenPercentage"));
 	const FMcpCapturedResponse Reply = McpCaptureResponse(RequestId,
 		[&]() { FMcpUiHandlerAccess::ConsoleCommand(Subsystem, RequestId, Payload, nullptr); }, false);
-	if (Reply.Result.IsValid())
-	{
-		Reply.Result->TryGetStringField(TEXT("log"), OutLog);
-	}
+	if (Reply.Result.IsValid()) { Reply.Result->TryGetStringField(TEXT("log"), OutLog); }
 	return Reply.bCaptured && Reply.bSuccess;
 }
 
@@ -146,10 +143,7 @@ bool FMcpPathGateLogReachTest::RunTest(const FString& Parameters)
 		const FString SessionA = TEXT("pathgate-logreach-a-") + Id;
 		const FString SessionOwner = TEXT("pathgate-logreach-owner-") + Id;
 		const FString SessionNone = TEXT("pathgate-logreach-none-") + Id;
-		for (const FString& Session : {SessionA, SessionOwner, SessionNone})
-		{
-			Transport.LogEventSubscribedSessions.Add(Session);
-		}
+		for (const FString& Session : {SessionA, SessionOwner, SessionNone}) { Transport.LogEventSubscribedSessions.Add(Session); }
 		Transport.SessionPrincipals.Add(SessionA, HeldA);
 		Transport.SessionPrincipals.Add(SessionOwner, Unheld);
 		const TSet<FString> ToA = Transport.LogEventRecipients(LoggedBy(ByA));
@@ -190,9 +184,8 @@ bool FMcpPathGateLogReachTest::RunTest(const FString& Parameters)
 			LinesHolding(Shown, SecretName) + LinesHolding(Shown, TEXT("another thread's")), 0);
 	}
 	UEngineWireSubsystem* Subsystem = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
-	if (!Subsystem)
+	if (!TestNotNull(TEXT("the EngineWire subsystem"), Subsystem))
 	{
-		AddError(TEXT("No EngineWire subsystem."));
 		return false;
 	}
 	// Another team's work logging on a worker thread while each runs console_command.
