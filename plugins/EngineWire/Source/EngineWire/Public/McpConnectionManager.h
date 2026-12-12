@@ -107,7 +107,7 @@ private:
 	// The log subscribers a line goes to: each authenticated socket with a principal on record that MayRead allows. A
 	// socket with none on record (its principal forgotten, never bound) is sent nothing: a missing principal read as
 	// one held to no path, so a socket told to authenticate again was sent every caller's lines. A socket whose
-	// principal predates the current authority (AuthorityRevision) is sent nothing and unsubscribed.
+	// principal predates the current authority (RecentAuthorityRevision) is sent nothing and unsubscribed.
 	TArray<TSharedPtr<FMcpBridgeWebSocket>> LogRecipients(TFunctionRef<bool(const FMcpCapabilityPrincipal&)> MayRead);
 
 	void AttemptConnection();

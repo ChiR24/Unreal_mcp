@@ -97,6 +97,9 @@ Every domain that touches properties funnels through it.
   value outside, whatever is there; `McpRootedContentPathUnheld` is for code that judges itself or reads no request
   value), `McpLoadAsset`, `McpLoadCanonicalAsset`, `ResolveAssetPath`,
   `LoadBlueprintAsset` and the class, struct and enum lookups of `McpClassResolve.h` pass over the rest as absent.
+  A connection's principal is stale once `AuthorityRevision` moves (a settings edit, a token file replaced); a request
+  compares with it, which reads the token file each call. A path that asks per log line uses `RecentAuthorityRevision`,
+  which reads the file at most once per `RecentAuthorityWindowSeconds` (0.25 s) and sees a settings edit at once.
 - `BridgeHelpers/Security/McpContentReference.h`: one string read as content (export text unwrapped, the paths a
   type spec, list or command holds, where each is written, list pieces), shared by the pre-queue scan,
   `Core/Security/McpResolvedPaths` and the reply confinement (`Core/Security/McpReplyJudge`).

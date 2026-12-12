@@ -9,6 +9,7 @@
 #include "Foundation/McpCapabilityAuthorization.h"
 #include "Foundation/McpSecureTokenCompare.h"
 #include "GameFramework/Actor.h"
+#include "HAL/PlatformTime.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
 
 bool FMcpCapabilityPrincipal::IsScopeAuthorized(EMcpCapabilityScope Required) const
@@ -124,13 +125,23 @@ using FCandidateTableRef = TSharedPtr<const FCandidateTable, ESPMode::ThreadSafe
 // A shared immutable snapshot is handed out, so a concurrent rebuild can never
 // mutate a table another thread is scanning. OutRevision counts the rebuilds, read
 // under the same lock as the table it numbers.
-FCandidateTableRef GetCandidateTable(const UEngineWireSettings& Settings, uint32& OutRevision)
+//
+// ReuseWithin is zero for a request, which reads the token file on every call. A
+// caller too hot for that (the live log, once per line) passes a window instead:
+// while the settings are unchanged and the token was last read less than that long
+// ago, the table is handed back without reading the file again.
+FCandidateTableRef GetCandidateTable(const UEngineWireSettings& Settings, uint32& OutRevision, const double ReuseWithin = 0.0)
 {
 	static FCriticalSection CacheMutex;
 	static FCandidateTableRef Cached;
 	static int32 CachedGeneration = -1;
 	static FString CachedStoreToken;
 	static uint32 Revision = 0;
+	// When the read of the token the table now matches began: a token file replaced
+	// before this moment is in the table. Every call sets it, even a slow older read
+	// that takes the lock last, because the table then holds what that read saw; a
+	// reuse within the window can so miss only a file replaced less than it ago.
+	static double TokenReadAt = 0.0;
 	// Weak, not raw. A raw pointer identifies an address, not an object: once a
 	// settings object is collected, the next NewObject can land on that address
 	// and — because GetEditGeneration() counts editor property edits and plain
@@ -143,10 +154,24 @@ FCandidateTableRef GetCandidateTable(const UEngineWireSettings& Settings, uint32
 	// store's effective token. GetEditGeneration() counts editor property edits
 	// only, so a token file rotated on disk to revoke a leaked credential kept the
 	// old token authenticating until the next edit or restart. The file is read
-	// here on every call (native /mcp already reads it per request); compared with
-	// the copy the table was built from, it never leaves this function. Do NOT
-	// fold in entry counts as a packed int: Num()*1000 + Len() aliases.
+	// here on every call but a reuse (native /mcp already reads it per request);
+	// compared with the copy the table was built from, it never leaves this
+	// function. Do NOT fold in entry counts as a packed int: Num()*1000 + Len() aliases.
 	const int32 Generation = UEngineWireSettings::GetEditGeneration();
+	if (ReuseWithin > 0.0)
+	{
+		// The generation and the object are checked as a request checks them, so a
+		// settings edit is seen at once here too; only the file read waits.
+		FScopeLock Lock(&CacheMutex);
+		if (Cached.IsValid() && CachedGeneration == Generation && CachedSettings.Get() == &Settings &&
+			FPlatformTime::Seconds() - TokenReadAt < ReuseWithin)
+		{
+			OutRevision = Revision;
+			return Cached;
+		}
+	}
+	// Taken before the read, so whatever the read sees is at least this recent.
+	const double ReadAt = FPlatformTime::Seconds();
 	const FString StoreToken = McpCapabilityTokenStore::ResolveEffectiveToken(&Settings);
 
 	FScopeLock Lock(&CacheMutex);
@@ -159,6 +184,7 @@ FCandidateTableRef GetCandidateTable(const UEngineWireSettings& Settings, uint32
 		CachedStoreToken = StoreToken;
 		++Revision;
 	}
+	TokenReadAt = ReadAt;
 	OutRevision = Revision;
 	return Cached;
 }
@@ -171,6 +197,13 @@ uint32 AuthorityRevision(const UEngineWireSettings& Settings)
 {
 	uint32 Revision = 0;
 	GetCandidateTable(Settings, Revision);
+	return Revision;
+}
+
+uint32 RecentAuthorityRevision(const UEngineWireSettings& Settings)
+{
+	uint32 Revision = 0;
+	GetCandidateTable(Settings, Revision, RecentAuthorityWindowSeconds);
 	return Revision;
 }
 

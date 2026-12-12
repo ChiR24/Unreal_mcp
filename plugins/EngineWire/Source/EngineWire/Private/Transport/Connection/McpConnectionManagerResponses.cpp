@@ -38,8 +38,10 @@ TArray<TSharedPtr<FMcpBridgeWebSocket>> FMcpConnectionManager::LogRecipients(
   // to /Game/TeamA heard what Team B did), and one with no principal on record nothing (outside the subscribers' lock:
   // AuthSocketsMutex is taken alone). One whose authority changed since it authenticated (a narrowed profile, a
   // replaced token file) is sent nothing either, as its request is refused (AuthorizeAutomationRequest), and its
-  // subscription ends as that refusal ends it: it was heard under the old prefixes until it next sent a request.
-  const uint32 Current = McpCapabilityPrincipal::AuthorityRevision(*GetDefault<UEngineWireSettings>());
+  // subscription ends as that refusal ends it: it was heard under the old prefixes until it next sent a request. The
+  // recent revision, not a request's: a request's reads the token file, and this runs once per log line. A file
+  // replaced more than RecentAuthorityWindowSeconds before this line is seen all the same.
+  const uint32 Current = McpCapabilityPrincipal::RecentAuthorityRevision(*GetDefault<UEngineWireSettings>());
   TArray<FMcpBridgeWebSocket *> Stale;
   Subscribers.RemoveAll([this, MayRead, Current, &Stale](const TSharedPtr<FMcpBridgeWebSocket> &Sock) {
     FMcpCapabilityPrincipal Principal;
