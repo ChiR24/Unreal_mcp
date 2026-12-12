@@ -25,8 +25,9 @@
 
 // A Play session as a caller held to paths reaches it. The level open in the editor lies outside Team A's folder, so a
 // Play of it is withheld from Team A: Team A cannot start one, end, eject, pause, re-time, redraw or feed the one the
-// owner runs, and its key and pointer input reach none of the editor's windows. A caller held to the open map's folder
-// and an unrestricted caller are not refused.
+// owner runs, nor load a level over it, and its key and pointer input reach none of the editor's windows. A level
+// streamed into the editor's world is not refused as one that reaches the session. A caller held to the open map's
+// folder and an unrestricted caller are not refused.
 namespace McpPathGatePlayTest
 {
 TSharedPtr<FJsonObject> ActionBody(const TCHAR* Action)
@@ -182,6 +183,16 @@ bool FMcpPathGatePlaySessionTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("a caller held to the open map's folder reaches the session"),
 			GuardFor(&*Own, TEXT("control_editor"), ActionBody(TEXT("stop"))), FString());
 		TestEqual(TEXT("so does an unrestricted caller"), GuardFor(nullptr, TEXT("control_editor"), ActionBody(TEXT("stop"))), FString());
+		// A level streamed in is added to the editor's world and loads nothing over the session, so it is not refused here
+		// (its handler judges it, as add_sublevel's does); one loaded over the session is, and open_level never streams.
+		const TSharedPtr<FJsonObject> Streamed = ActionBody(TEXT("load"));
+		Streamed->SetBoolField(TEXT("streaming"), true);
+		TestEqual(TEXT("a level streamed into the editor's world is not refused here"), GuardFor(Held, TEXT("manage_level"), Streamed), FString());
+		TestEqual(TEXT("one loaded over the session is"),
+			GuardFor(Held, TEXT("manage_level"), ActionBody(TEXT("load_level"))), FString(McpHandlerUtils::WithheldEditorMessage));
+		Streamed->SetStringField(TEXT("action"), TEXT("open_level"));
+		TestEqual(TEXT("as is one opened, streaming or not"),
+			GuardFor(Held, TEXT("control_editor"), Streamed), FString(McpHandlerUtils::WithheldEditorMessage));
 
 		// A handler's own "no session" for a withheld session is replaced by the reason alone.
 		const FString Id = TEXT("path-gate-play-explain");

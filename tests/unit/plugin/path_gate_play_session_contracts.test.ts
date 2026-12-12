@@ -110,11 +110,12 @@ const GUARD = `${EW}Domains/Play/McpPlayGuard.cpp`;
 // The guard's table: "tool action" -> how it reaches a session.
 const reaches = (): Map<string, string> => {
   const table = new Map<string, string>();
-  const entry = /\{TEXT\("(\w+)"\), TEXT\("(\w+)"\), EReach::(Drives|Starts), (?:nullptr|TEXT\("(\w+)"\))\}/gu;
-  for (const [, tool, action, reach, startsWhen] of code(GUARD).matchAll(entry)) {
+  const entry = /\{TEXT\("(\w+)"\), TEXT\("(\w+)"\), EReach::(Drives|Starts), (?:nullptr|TEXT\("(\w+)"\))(?:, TEXT\("(\w+)"\))?\}/gu;
+  for (const [, tool, action, reach, startsWhen, sparedWhen] of code(GUARD).matchAll(entry)) {
     const key = `${tool} ${action}`;
     expect(table.has(key), `${key} is listed once`).toBe(false);
-    table.set(key, startsWhen ? `${reach} (starts with ${startsWhen})` : reach);
+    const how = startsWhen ? `${reach} (starts with ${startsWhen})` : reach;
+    table.set(key, sparedWhen ? `${how} (spared with ${sparedWhen})` : how);
   }
   return table;
 };
@@ -148,6 +149,28 @@ describe('a caller held to some paths reaches a Play session only when its world
       /McpHandlerUtils::IsPlaySessionRunning\(\) \? !McpHandlerUtils::GetPlayWorld\(\)\s*: bStarts && !McpHandlerUtils::GetEditorWorld\(\)/u,
     );
     expect(refusal).toMatch(/bWithheld \? FString\(McpHandlerUtils::WithheldEditorMessage\) : FString\(\)/u);
+    // An action's spare field, read as its handler reads it, lets it through before the session is judged.
+    expect(refusal).toMatch(/if \(!Found \|\| \(Found->SparedWhen && GetJsonBoolField\(Payload, Found->SparedWhen\)\)\)\s*\{\s*return FString\(\);/u);
+  });
+
+  it('spares only a level streamed into the editor world, which loads nothing over the session', () => {
+    const table = reaches();
+    for (const action of ['load', 'load_level']) {
+      expect(table.get(`manage_level ${action}`), action).toBe('Drives (spared with streaming)');
+    }
+    // open_level drops streaming before it loads, so it is never spared; nothing else is.
+    expect(table.get('control_editor open_level')).toBe('Drives');
+    expect([...table.values()].filter((how) => how.includes('spared'))).toHaveLength(2);
+    // The handler streams on the same field, through add_sublevel, before it can reach McpSafeLoadMap.
+    const load = sliceBetween(code(`${EW}Domains/Level/Lifecycle/McpLevelLoad.cpp`), 'bool HandleLoadLevelAction(', '\n}\n');
+    const streams = /Payload->TryGetBoolField\(TEXT\("streaming"\), (\w+)\);\s*if \(\1\) \{\s*return HandleAddSublevelAction\(/u.exec(load);
+    expect(streams).not.toBeNull();
+    expect(streams?.index ?? Infinity).toBeLessThan(load.indexOf('McpSafeLoadMap('));
+    const open = sliceBetween(code(`${EW}Domains/ControlEditor/McpEditorHandlers.cpp`), 'if (LowerSub == TEXT("open_level"))', 'return McpLevelHandlers::HandleLoadLevelAction(');
+    expect(open).toContain('Load->RemoveField(TEXT("streaming"));');
+    // add_sublevel works in the editor's world as the caller is given it, and is not in the guard's table.
+    expect(sliceBetween(code(`${EW}Domains/Level/World/McpLevelAddSublevel.cpp`), 'bool HandleAddSublevelAction(', '\n}\n')).toContain('McpHandlerUtils::GetEditorWorld()');
+    expect(table.has('manage_level add_sublevel')).toBe(false);
   });
 
   it('lists every action that ends, switches, re-times, draws, feeds or starts a session', () => {

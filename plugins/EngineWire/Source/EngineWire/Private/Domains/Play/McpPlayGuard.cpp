@@ -27,6 +27,7 @@ struct FReach
     const TCHAR* Action;
     EReach Reach;
     const TCHAR* StartsWhen; // a bool field that makes an action that drives the running session start one of its own
+    const TCHAR* SparedWhen = nullptr; // a bool field that makes the action leave every session alone
 };
 
 // Every action that acts on a Play session through the engine rather than through the held play world, by its tool and
@@ -52,10 +53,12 @@ const FReach Reaches[] = {
     {TEXT("control_editor"), TEXT("set_show_flags"), EReach::Drives, nullptr},
     {TEXT("control_editor"), TEXT("simulate_input"), EReach::Drives, nullptr},
     {TEXT("manage_effect"), TEXT("measure_juice"), EReach::Drives, nullptr},
-    // A level loaded while Play runs ends the session first (McpSafeLoadMap).
+    // A level loaded while Play runs ends the session first (McpSafeLoadMap). manage_level's load with streaming adds
+    // the level to the editor's world instead, as add_sublevel does (HandleLoadLevelAction reads the same field), and
+    // loads nothing over the session: its handler judges it as add_sublevel's does. open_level drops streaming.
     {TEXT("control_editor"), TEXT("open_level"), EReach::Drives, nullptr},
-    {TEXT("manage_level"), TEXT("load"), EReach::Drives, nullptr},
-    {TEXT("manage_level"), TEXT("load_level"), EReach::Drives, nullptr},
+    {TEXT("manage_level"), TEXT("load"), EReach::Drives, nullptr, TEXT("streaming")},
+    {TEXT("manage_level"), TEXT("load_level"), EReach::Drives, nullptr, TEXT("streaming")},
     {TEXT("manage_level"), TEXT("create_level"), EReach::Drives, nullptr},
     {TEXT("manage_level_structure"), TEXT("create_level"), EReach::Drives, nullptr},
 };
@@ -73,7 +76,7 @@ FString Refusal(const FString& Tool, const TSharedPtr<FJsonObject>& Payload)
     {
         return Tool.Equals(Each.Tool, ESearchCase::IgnoreCase) && Action.Equals(Each.Action, ESearchCase::IgnoreCase);
     });
-    if (!Found)
+    if (!Found || (Found->SparedWhen && GetJsonBoolField(Payload, Found->SparedWhen)))
     {
         return FString();
     }

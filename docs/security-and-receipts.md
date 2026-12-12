@@ -349,7 +349,9 @@ refused with `PATH_NOT_PERMITTED` and the withheld sentence alone: `stop`,
 `set_fixed_delta_time`, `set_camera_fov`, `set_view_mode`, `set_show_flags`,
 `simulate_input`, `sample_motion`, `measure_juice`, and a level load (which
 would end the session); `play` is refused too, never answered as already
-playing. With no session running, `play`, `run_play_tests`, `settle_physics`,
+playing. `manage_level` `load` with `streaming` adds the level to the editor's
+world instead, as `add_sublevel` does, and is judged there like it, not as an
+action on the session (`open_level` never streams). With no session running, `play`, `run_play_tests`, `settle_physics`,
 `record_sim_cache` and `sample_motion` with `startPlay` are refused while the
 level they would copy is withheld. A failure such a caller's handler answered as
 having no Play session while one runs says only the withheld sentence, never
