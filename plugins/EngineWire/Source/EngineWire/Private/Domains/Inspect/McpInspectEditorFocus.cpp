@@ -45,9 +45,9 @@ bool HandleInspectEditorFocusAction(UEngineWireSubsystem &Bridge, const FString 
         Bridge.SendAutomationError(RequestingSocket, RequestId, TEXT("Editor focus reads the editor, and none is running."), TEXT("NO_EDITOR"));
         return true;
     }
-    // Only what this caller's paths hold: another team's open asset or Blueprint is theirs, named in no row, headline or
-    // count.
-    const auto Visible = [](const UObject *Asset) { return McpCapabilityPrincipal::ActiveRequestPermitsPath(Asset->GetOutermost()->GetName()); };
+    // Only what this caller may reach, as every held read judges it: its paths' content and the engine's own (an editor
+    // open on /Engine content); another team's open asset or Blueprint is theirs, named in no row, headline or count.
+    const auto Visible = [](const UObject *Asset) { return McpCapabilityPrincipal::ActiveRequestPermitsReferenceTo(Asset); };
     UAssetEditorSubsystem *Editors = GEditor->GetEditorSubsystem<UAssetEditorSubsystem>();
     FMcpRecentRows Open;
     TMap<const UObject *, double> Activated;

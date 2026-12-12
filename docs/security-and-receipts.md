@@ -333,7 +333,8 @@ Clearing or replacing the selection (`focus_actor`, `set_selected_actors` with
 replace, a swarm rollback's paste) leaves another team's selected actors
 selected, deselects BSP surfaces only in the levels inside the prefixes, and
 tells the editor of the change as the engine's own clear does. `get_editor_focus` lists, counts and names only the open asset and
-Blueprint editors whose asset lies inside the prefixes.
+Blueprint editors whose asset lies inside the prefixes or is the engine's own
+(`/Engine` content), as every held read gives it.
 `ensure_single_sky_light` counts every sky light in the level, since their
 light adds up, but names and keeps only the caller's, and refuses
 (`PATH_NOT_PERMITTED`) to change the level's one sky light when it lies

@@ -271,9 +271,11 @@ describe('a path-restricted caller sees the open level only when it lies inside 
   });
 
   it("tells another team's open editors, previews and game apart from the caller's own", () => {
-    // get_editor_focus judges each open asset and Blueprint before it makes a row, a headline or the count of them.
+    // get_editor_focus judges each open asset and Blueprint before it makes a row, a headline or the count of them, as
+    // every held read judges what it reaches: the caller's paths and the engine's own content.
     const focus = sliceBetween(code('Domains/Inspect/McpInspectEditorFocus.cpp'), 'bool HandleInspectEditorFocusAction(', '\n}\n');
-    expect(focus).toMatch(/const auto Visible = \[\]\(const UObject \*Asset\) \{ return McpCapabilityPrincipal::ActiveRequestPermitsPath\(Asset->GetOutermost\(\)->GetName\(\)\); \};/u);
+    expect(focus).toMatch(/const auto Visible = \[\]\(const UObject \*\w+\) \{ return McpCapabilityPrincipal::ActiveRequestPermitsReferenceTo\(\w+\); \};/u);
+    expect(focus).not.toMatch(/ActiveRequestPermitsPath\(/u);
     expect(focus).toMatch(/Asset && Visible\(Asset\) \? Editors->FindEditorForAsset\(Asset, false\) : nullptr/u);
     expect(focus).toMatch(/if \(!Blueprint \|\| !Visible\(Blueprint\)\)\s*\{\s*continue;/u);
     // A game_viewport screenshot takes the running game's client from the world the caller is given, never the engine's.

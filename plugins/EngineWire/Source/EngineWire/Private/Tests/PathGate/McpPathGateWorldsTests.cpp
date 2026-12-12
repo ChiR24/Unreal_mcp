@@ -80,7 +80,7 @@ bool ListsAsset(const FMcpCapturedResponse& Reply, const FString& Path)
 // uncounted, and clearing the selection leaves them selected and tells the editor of the change; an unrestricted
 // caller's clear leaves nothing selected. An edit in the editor that only makes assets is not refused, nor told, for
 // another team's open level; one that works in the level is refused NO_WORLD. Another team's open asset editor is
-// neither listed nor counted by get_editor_focus.
+// neither listed nor counted by get_editor_focus; one open on the engine's own content is listed.
 bool FMcpPathGateWorldsTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -157,6 +157,24 @@ bool FMcpPathGateWorldsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Team A is not"), ToA.bSuccess && !ListsAsset(ToA, Path));
 	TestEqual(TEXT("nor counts it"), FCString::Atoi(*ToA.Message) + 1, FCString::Atoi(*ToB.Message));
 	TestFalse(TEXT("nor reads its name"), ToA.Message.Contains(Asset->GetName()));
+
+	// The engine's own content is within every caller's reach, as every held read gives it: an editor open on it is
+	// Team A's to be told of. One the user had open already is left open.
+	UPhysicalMaterial* EngineAsset =
+		LoadObject<UPhysicalMaterial>(nullptr, TEXT("/Engine/EngineMaterials/DefaultPhysicalMaterial.DefaultPhysicalMaterial"));
+	const bool bWasOpen = EngineAsset && Editors->FindEditorForAsset(EngineAsset, false);
+	if (!EngineAsset || (!bWasOpen && !Editors->OpenEditorForAsset(EngineAsset)))
+	{
+		AddWarning(TEXT("No editor opens on the engine's default physical material here; its focus row is proven where one does."));
+		return true;
+	}
+	const FMcpCapturedResponse EngineToA = Focus(*Bridge, Fixture.A, TEXT("worlds-focus-engine-a"));
+	if (!bWasOpen)
+	{
+		Editors->CloseAllEditorsForAsset(EngineAsset);
+	}
+	TestTrue(TEXT("Team A is told of an editor open on the engine's own content"),
+		EngineToA.bSuccess && ListsAsset(EngineToA, FMcpPathGateFixture::PathOf(EngineAsset)));
 	return true;
 }
 #endif
