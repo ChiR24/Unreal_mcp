@@ -11,7 +11,6 @@ namespace
 {
 using McpAcoustic::Bands;
 using McpAcoustic::FBands;
-constexpr double Damping = 0.7; // the share of each correction a pass applies
 
 struct FImage
 {
@@ -43,7 +42,7 @@ FImpulse Synthesize(const McpAcousticTrace::FResponse& Early, const TArray<McpAc
         return Out;
     }
     // The late part per bin after each receiver's own direct sound, averaged over the receivers; each ear's share.
-    TArray<double> Late[2][Bands], Target[2][Bands], Gain[2][Bands];
+    TArray<double> Late[2][Bands], Target[2][Bands], Carried[2][Bands], Gain[2][Bands];
     for (int32 Ear = 0; Ear < 2; ++Ear)
     {
         for (int32 Band = 0; Band < Bands; ++Band)
@@ -92,7 +91,8 @@ FImpulse Synthesize(const McpAcousticTrace::FResponse& Early, const TArray<McpAc
     for (int32 Ear = 0; Ear < 2; ++Ear)
     {
         // What the traced energy reads through the bands: their time spread on it (an envelope no band can follow
-        // faster, such as a lone ray in one bin, is heard spread).
+        // faster, such as a lone ray in one bin, is heard spread). The late part alone, read so, is what each band's
+        // noise is weighted by.
         TArray<FBands> Sharp;
         Sharp.SetNumZeroed(Bins);
         for (int32 Band = 0; Band < Bands; ++Band)
@@ -101,18 +101,25 @@ FImpulse Synthesize(const McpAcousticTrace::FResponse& Early, const TArray<McpAc
             {
                 Sharp[Bin][Band] = Late[Ear][Band][Bin];
             }
+        }
+        TArray<FBands> Alone = Sharp;
+        for (int32 Band = 0; Band < Bands; ++Band)
+        {
             for (const FImage& Image : Images)
             {
                 Sharp[Image.At / PerBin][Band] += FMath::Square(Image.Amplitude[Ear][Band]);
             }
         }
         BandSmear(Sharp, Settings.SampleRate, PerBin);
+        BandSmear(Alone, Settings.SampleRate, PerBin);
         for (int32 Band = 0; Band < Bands; ++Band)
         {
             Target[Ear][Band].SetNumZeroed(Bins);
+            Carried[Ear][Band].SetNumZeroed(Bins);
             for (int32 Bin = 0; Bin < Bins; ++Bin)
             {
                 Target[Ear][Band][Bin] = Sharp[Bin][Band];
+                Carried[Ear][Band][Bin] = Alone[Bin][Band];
             }
         }
     }
@@ -151,9 +158,10 @@ FImpulse Synthesize(const McpAcousticTrace::FResponse& Early, const TArray<McpAc
     {
         for (int32 Band = 0; Band < Bands; ++Band)
         {
-            // Weighted by the traced decay's envelope, not by its single bins (Envelope: their scatter would modulate
-            // the band into its neighbours').
-            const TArray<double> Expected = Envelope(Late[Ear][Band]);
+            // Weighted by the traced late energy as the band reads it: no faster than the band can follow, so a lone
+            // ray's bin does not modulate it into its neighbours' bands, and no slower, so the decay's gaps and late
+            // arrivals stay where the tracing found them.
+            const TArray<double>& Expected = Carried[Ear][Band];
             Base[Ear][Band].SetNumZeroed(Bins);
             for (int32 Bin = 0; Bin < Bins; ++Bin)
             {
@@ -221,11 +229,14 @@ FImpulse Synthesize(const McpAcousticTrace::FResponse& Early, const TArray<McpAc
         }
     };
 
-    // Measured as judged, each band's gains corrected toward the traced energy; last each synthesis band scaled by its
-    // measured band's traced over heard total, an approximate correction: a synthesis band also reaches the
-    // neighbouring measured bands through the crossovers, which scaling it cannot take back.
+    // Measured as judged, each band's gains corrected toward the traced energy, then toward its Schroeder curve (each
+    // bin by the traced over heard energy from it on: what a band's noise happened to carry later is taken back
+    // there); last each synthesis band scaled by its measured band's traced over heard total, an approximate
+    // correction: a synthesis band also reaches the neighbouring measured bands through the crossovers, which scaling
+    // it cannot take back.
     TArray<FBands> Curve[2];
-    for (int32 Pass = 0; Pass <= Settings.Passes; ++Pass)
+    const int32 Last = Settings.Passes + Settings.DecayPasses;
+    for (int32 Pass = 0; Pass <= Last; ++Pass)
     {
         Render();
         BandCurves(Out.Left, Out.Right, Settings.SampleRate, PerBin, Curve[0], Curve[1]);
@@ -242,7 +253,7 @@ FImpulse Synthesize(const McpAcousticTrace::FResponse& Early, const TArray<McpAc
                     HeardTotal += Heard[Bin];
                     TargetTotal += Target[Ear][Band][Bin];
                 }
-                if (Pass == Settings.Passes)
+                if (Pass == Last)
                 {
                     const double Scale = HeardTotal > 0.0 ? TargetTotal / HeardTotal : 1.0;
                     for (double& Value : Gain[Ear][Band])
@@ -251,12 +262,7 @@ FImpulse Synthesize(const McpAcousticTrace::FResponse& Early, const TArray<McpAc
                     }
                     continue;
                 }
-                const TArray<double> Want = Smoothed(Target[Ear][Band]), Have = Smoothed(Heard);
-                for (int32 Bin = 0; Bin < Bins; ++Bin)
-                {
-                    const double Ratio = Have[Bin] > 1e-30 ? FMath::Clamp(Want[Bin] / Have[Bin], 0.25, 4.0) : 1.0;
-                    Gain[Ear][Band][Bin] *= FMath::Pow(Ratio, Damping);
-                }
+                Correct(Gain[Ear][Band], Target[Ear][Band], Heard, Pass >= Settings.Passes);
             }
         }
     }

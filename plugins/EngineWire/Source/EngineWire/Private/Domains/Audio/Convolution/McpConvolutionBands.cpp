@@ -199,6 +199,8 @@ TArray<float> DiracSequence(int32 Samples, double SampleRate, double DirectSecon
     }
 }
 
+namespace
+{
 TArray<double> Smoothed(const TArray<double>& Values)
 {
     TArray<double> Sum;
@@ -217,14 +219,26 @@ TArray<double> Smoothed(const TArray<double>& Values)
     }
     return Out;
 }
+} // namespace
 
-TArray<double> Envelope(const TArray<double>& Values)
+void Correct(TArray<double>& Gain, const TArray<double>& Target, const TArray<double>& Heard, bool bDecay)
 {
-    TArray<double> Out = Smoothed(Values);
-    for (int32 I = 0; I < Values.Num() && Values[I] <= 0.0; ++I)
+    if (bDecay)
     {
-        Out[I] = 0.0; // nothing before the first bin the tracing reached: the response starts where it does
+        double RestTarget = 0.0, RestHeard = 0.0;
+        for (int32 Bin = Gain.Num() - 1; Bin >= 0; --Bin)
+        {
+            RestTarget += Target[Bin];
+            RestHeard += Heard[Bin];
+            Gain[Bin] *= RestHeard > 1e-300 ? FMath::Clamp(RestTarget / RestHeard, 0.25, 4.0) : 1.0;
+        }
+        return;
     }
-    return Out;
+    const TArray<double> Want = Smoothed(Target), Have = Smoothed(Heard);
+    for (int32 Bin = 0; Bin < Gain.Num(); ++Bin)
+    {
+        const double Ratio = Have[Bin] > 1e-30 ? FMath::Clamp(Want[Bin] / Have[Bin], 0.25, 4.0) : 1.0;
+        Gain[Bin] *= FMath::Pow(Ratio, 0.7); // the share of each correction a pass applies
+    }
 }
 } // namespace McpConvolutionSynth

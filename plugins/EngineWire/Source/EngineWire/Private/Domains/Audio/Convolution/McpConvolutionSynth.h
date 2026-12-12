@@ -10,10 +10,11 @@
 // square root of its energy in each octave band, panned by where it arrives from (equal power, listener facing +X, +Y
 // to the right). The ray-traced part is a Dirac sequence with Poisson arrivals at the density a room of volume V has
 // (dN/dt = 4 pi c^3 t^2 / V), random signs, one sequence per ear so the two decorrelate, split into the six bands and
-// weighted per 1 ms bin by the energy the tracing found there, averaged over a window that widens with time (5% of it,
-// at least 2 bins either side, nothing before the first traced bin; weights interpolated between bin centres): a
-// tracing's single bins scatter about the decay where few rays carry it, and a band weighted by that scatter would be
-// modulated into its neighbours' bands; each ear's share follows the energy arriving from its side.
+// weighted per 1 ms bin by the energy the tracing found there as that band reads it (BandSmear; weights interpolated
+// between bin centres): a tracing's single bins scatter about the decay where few rays carry it, and a band weighted
+// by them one by one would be modulated into its neighbours' bands, while a mean over a longer window would fill the
+// decay's gaps and move its late arrivals, on which the T30 of a decay few rays carry turns; each ear's share follows
+// the energy arriving from its side.
 //
 // The bands are zero-phase spectral masks that add up to one (raised-cosine crossovers a sixth of an octave either
 // side of each band edge; the lowest band reaches down to 0 Hz and the highest up to Nyquist), so a Dirac with equal
@@ -21,8 +22,10 @@
 // at low frequency) and the crossovers still move a band's measured energy off the traced one, so the response is then
 // measured as it will be judged (BandCurves) and each band's gains corrected toward the traced energy as the bands
 // can hear it (BandSmear), bin by bin over a window that widens with time (5% of it, at least 2 bins either side);
-// 5 passes, each by 0.7 of the ratio in log, and last each synthesis band's gains scaled by its measured band's
-// traced over heard total: an approximate correction, since a synthesis band also reaches its neighbours' measured
+// 5 passes, each by 0.7 of the ratio in log; then 3 passes toward each band's Schroeder curve, each bin's gains by
+// the traced over heard energy from that bin on (a band's noise carries its energy unevenly by chance, and the decay
+// times are read from that curve); and last each synthesis band's gains scaled by its measured band's traced over
+// heard total: an approximate correction, since a synthesis band also reaches its neighbours' measured
 // bands through the crossovers, and the bake measures the result as it is judged. Energies are over
 // the direct sound's 1 m from the source, so the IR played at unit gain is the room's reflected sound against the dry
 // sound at 1 m.
@@ -35,6 +38,7 @@ struct FSettings
     double MaxSeconds = 10.0;     // the IR ends where the tracing does, at most this
     uint32 Seed = 7;
     int32 Passes = 5;             // measure-and-correct passes
+    int32 DecayPasses = 3;        // then passes toward each band's Schroeder curve
 };
 
 struct FImpulse

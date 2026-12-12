@@ -6,7 +6,7 @@
 #include "Math/RandomStream.h"
 
 // What the impulse response synthesis is built from: the octave band masks it shares with its measurement, the late
-// tail's Dirac sequences and the smoothing of its band gains.
+// tail's Dirac sequences and the correction of its band gains.
 namespace McpConvolutionSynth
 {
 constexpr double PadSeconds = 0.1; // room for the masks' zero-phase tails before the transform wraps
@@ -22,12 +22,9 @@ void Stereo(const TArray<float>& Left, const TArray<float>& Right, int32 Size, T
 // every sample once the density passes the sample rate.
 TArray<float> DiracSequence(int32 Samples, double SampleRate, double DirectSeconds, double VolumeM3, FRandomStream& Random);
 
-// Mean over a window of bins that widens with time (at least 2 either side, 5% of the time after the direct sound).
-TArray<double> Smoothed(const TArray<double>& Values);
-
-// A traced energy curve's envelope, what a band's noise is weighted by: Smoothed, and none before the first bin that
-// holds energy. A ray tracing's single bins scatter about the decay where few rays carry it, and a noise band whose
-// weight followed that scatter bin by bin would be modulated into its neighbours' bands, which would then hear a slower
-// band's decay that no correction of their own gains can take back.
-TArray<double> Envelope(const TArray<double>& Values);
+// One pass of a band's gains per bin toward Target from what was Heard: by the traced over heard means over a window
+// that widens with time (at least 2 bins either side, 5% of the time after the direct sound), 0.7 of it in log; or
+// (bDecay) by the traced over heard energy from each bin on, so the band's Schroeder curve follows the traced one.
+// Each ratio held within 1/4 to 4.
+void Correct(TArray<double>& Gain, const TArray<double>& Target, const TArray<double>& Heard, bool bDecay);
 } // namespace McpConvolutionSynth
