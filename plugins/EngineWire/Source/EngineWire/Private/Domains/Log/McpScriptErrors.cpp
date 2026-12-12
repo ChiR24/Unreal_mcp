@@ -1,6 +1,5 @@
 #include "Domains/Log/McpScriptErrors.h"
 
-#include "Algo/AllOf.h"
 #include "Components/ActorComponent.h"
 #include "Domains/Log/McpLogHistory.h"
 #include "Domains/Log/McpLogReaders.h"
@@ -156,7 +155,6 @@ void FMcpScriptErrors::OnScriptException(
             Error.BlueprintPath = Blueprint->GetOutermost()->GetName();
         }
     }
-    Error.GameSeconds = World->GetTimeSeconds();
     Error.Values = BlueprintValues(ActiveObject);
     Error.Cause = McpScriptErrorCause::Diagnose(ActiveObject, StackFrame, Info);
     Record(Error, ActiveObject);
@@ -164,29 +162,58 @@ void FMcpScriptErrors::OnScriptException(
 
 void FMcpScriptErrors::Record(FError& Error, const UObject* ActiveObject)
 {
-    ++Error.Count;
-    if (Error.Times.Num() >= 1024)
-    {
-        // ponytail: a window counts from the newest 512-1023 hits; keep every time if exact long-run counts matter
-        Error.Times.RemoveAt(0, 512);
-    }
-    Error.Times.Add(FMcpLogHistory::Now());
-    if (Error.Objects.Num() < MaxObjectsNamed)
-    {
-        Error.Objects.AddUnique(ObjectLabel(ActiveObject));
-    }
-    Error.ObjectPackages.AddUnique(McpCapabilityPrincipal::PackageCountedFor(ActiveObject));
+    AddHit(Error, McpCapabilityPrincipal::PackageCountedFor(ActiveObject), ObjectLabel(ActiveObject),
+        ActiveObject->GetWorld()->GetTimeSeconds());
 }
 
-bool FMcpScriptErrors::ActiveMayRead(const FError& Error)
+// A hit keeps its object's package, and a named object its own, so a reader held to paths is told of only its own.
+void FMcpScriptErrors::AddHit(FError& Error, const FString& Package, const FString& Label, double GameSeconds)
 {
-    if (!McpCapabilityPrincipal::ActiveRequestPermitsReference(Error.BlueprintPath) ||
-        !Algo::AllOf(Error.ObjectPackages, [](const FString& Package) { return McpCapabilityPrincipal::ActiveRequestPermitsReference(Package); }))
+    int32 Source = Error.Sources.IndexOfByPredicate([&Package](const FSource& Each) { return Each.Package == Package; });
+    if (Source == INDEX_NONE)
+    {
+        Source = Error.Sources.Add({Package, 0, GameSeconds, 0});
+    }
+    FSource& From = Error.Sources[Source];
+    ++From.Count;
+    if (Error.Hits.Num() >= 1024)
+    {
+        // ponytail: a window counts from the newest 512-1023 hits; keep every time if exact long-run counts matter
+        Error.Hits.RemoveAt(0, 512);
+    }
+    Error.Hits.Add({FMcpLogHistory::Now(), Source});
+    if (From.Named < MaxObjectsNamed &&
+        !Error.Objects.ContainsByPredicate([&](const FNamedObject& Each) { return Each.Source == Source && Each.Label == Label; }))
+    {
+        Error.Objects.Add({Label, Source});
+        ++From.Named;
+    }
+}
+
+bool FMcpScriptErrors::ActiveView(const FError& Error, FView& Out)
+{
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsReference(Error.BlueprintPath))
     {
         return false;
     }
+    for (const FSource& Source : Error.Sources)
+    {
+        const bool bReads = McpCapabilityPrincipal::ActiveRequestPermitsReference(Source.Package);
+        Out.Sources.Add(bReads);
+        Out.GameSeconds = bReads && Out.Count == 0 ? Source.GameSeconds : Out.GameSeconds;
+        Out.Count += bReads ? Source.Count : 0;
+    }
+    if (Out.Count == 0)
+    {
+        return false; // no hit of its own
+    }
+    for (const FNamedObject& Object : Error.Objects)
+    {
+        if (Out.Sources[Object.Source] && Out.Objects.Num() < MaxObjectsNamed) Out.Objects.AddUnique(Object.Label);
+    }
+    Out.bFirst = Out.Sources[0];
     // A Blueprint builds its message at run time from whatever it reads, so the text is judged too, by its bare names.
-    const FString Told = Error.Cause.IsValid() ? Error.Message + TEXT("\n") + Error.Cause->GetStringField(TEXT("detail")) : Error.Message;
+    const FString Told = Out.bFirst && Error.Cause.IsValid() ? Error.Message + TEXT("\n") + Error.Cause->GetStringField(TEXT("detail")) : Error.Message;
     return McpLogReaders::ActiveMayShow(Told, McpLogReaders::NamedNow(Told));
 }
 
@@ -195,14 +222,15 @@ TArray<FString> FMcpScriptErrors::LinesSince(double SinceSeconds, TArray<FString
     TArray<FString> Lines;
     for (const FError& Error : Errors)
     {
-        if (!ActiveMayRead(Error))
+        FView View;
+        if (!ActiveView(Error, View))
         {
             continue;
         }
         int32 Hits = 0;
-        for (int32 Index = Error.Times.Num() - 1; Index >= 0 && Error.Times[Index] >= SinceSeconds; --Index)
+        for (int32 Index = Error.Hits.Num() - 1; Index >= 0 && Error.Hits[Index].Seconds >= SinceSeconds; --Index)
         {
-            ++Hits;
+            Hits += View.Sources[Error.Hits[Index].Source] ? 1 : 0;
         }
         if (Hits == 0)
         {
@@ -214,9 +242,9 @@ TArray<FString> FMcpScriptErrors::LinesSince(double SinceSeconds, TArray<FString
             : FString::Printf(TEXT("at node '%s' (nodeId %s) in %s of %s"), *Error.Node, *Error.NodeId, *Error.Graph,
                   *Error.BlueprintPath);
         const FString Times = Hits > 1 ? FString::Printf(TEXT(" (%dx)"), Hits) : FString();
-        const FString Why = Error.Cause.IsValid() ? TEXT(". ") + Error.Cause->GetStringField(TEXT("detail")) : FString();
+        const FString Why = View.bFirst && Error.Cause.IsValid() ? TEXT(". ") + Error.Cause->GetStringField(TEXT("detail")) : FString();
         Lines.Add(FString::Printf(TEXT("Blueprint runtime error%s: %s, %s, on %s%s"), *Times, *Error.Message, *Where,
-            *FString::Join(Error.Objects, TEXT(", ")), *Why));
+            *FString::Join(View.Objects, TEXT(", ")), *Why));
     }
     return Lines;
 }
@@ -226,7 +254,8 @@ TArray<TSharedPtr<FJsonValue>> FMcpScriptErrors::ToJson() const
     TArray<TSharedPtr<FJsonValue>> Out;
     for (const FError& Error : Errors)
     {
-        if (!ActiveMayRead(Error))
+        FView View;
+        if (!ActiveView(Error, View))
         {
             continue;
         }
@@ -243,14 +272,14 @@ TArray<TSharedPtr<FJsonValue>> FMcpScriptErrors::ToJson() const
             Entry->SetStringField(TEXT("node"), Error.Node);
             Entry->SetStringField(TEXT("nodeId"), Error.NodeId);
         }
-        Entry->SetArrayField(TEXT("objects"), McpHandlerUtils::ToJsonStringArray(Error.Objects));
-        Entry->SetNumberField(TEXT("count"), Error.Count);
-        Entry->SetNumberField(TEXT("firstGameSeconds"), Error.GameSeconds);
-        if (Error.Values.IsValid())
+        Entry->SetArrayField(TEXT("objects"), McpHandlerUtils::ToJsonStringArray(View.Objects));
+        Entry->SetNumberField(TEXT("count"), View.Count);
+        Entry->SetNumberField(TEXT("firstGameSeconds"), View.GameSeconds);
+        if (View.bFirst && Error.Values.IsValid())
         {
             Entry->SetObjectField(TEXT("values"), Error.Values);
         }
-        if (Error.Cause.IsValid())
+        if (View.bFirst && Error.Cause.IsValid())
         {
             Entry->SetObjectField(TEXT("cause"), Error.Cause);
         }

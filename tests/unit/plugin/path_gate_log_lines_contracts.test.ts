@@ -7,8 +7,9 @@
  * the caller kept on each line where it is logged with the packages it names by a bare name (never by a word its request
  * supplied, nor by a name within its reach), every reader of the history asking the rule, each live-log subscriber sent
  * only what it may read on both routes and one with no principal on record nothing, the lines a call quotes from its own
- * run and the Blueprint errors a playtest quotes held the same way, the last editor's end told only to the caller whose
- * call it was, the replies answered from a ticker reading the log as their caller, and the whole-editor records refused.
+ * run held the same way and the Blueprint errors a playtest quotes held to the hits and objects within the caller's
+ * paths, the last editor's end told to a caller held to paths only when the call was its own and to each caller once,
+ * the replies answered from a ticker reading the log as their caller, and the whole-editor records refused.
  */
 
 import { readFileSync } from 'node:fs';
@@ -107,17 +108,36 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     expect(warnings).not.toContain('NamedNow(');
     expect(warnings).toContain('McpLogReaders::ActiveMayShow(Text, Raw.Get<2>())');
     // The Blueprint errors a warning list, a playtest, explore_level and runtime_report quote are held at the store, by
-    // the Blueprint and the objects each error recorded, and by the bare names its message and cause give.
+    // the Blueprint and the package each hit and each named object recorded, and by the bare names its message and cause
+    // give: a caller held to paths is told of an error one of its own objects raised, with only its own hits and objects.
     const errors = code('Domains/Log/McpScriptErrors.cpp');
+    const record = sliceBetween(errors, 'void FMcpScriptErrors::Record(', '\n}\n');
+    expect(record).toMatch(/AddHit\(\w+, McpCapabilityPrincipal::PackageCountedFor\((\w+)\), ObjectLabel\(\1\),/u);
+    const hit = sliceBetween(errors, 'void FMcpScriptErrors::AddHit(', '\n}\n');
+    expect(hit).toMatch(/\.Hits\.Add\(\{FMcpLogHistory::Now\(\), \w+\}\);/u);
+    expect(hit).toMatch(/\.Objects\.Add\(\{\w+, \w+\}\);/u);
+    expect(hit).toMatch(/\.Hits\.RemoveAt\(0, 512\);/u);
+    expect(hit).toMatch(/< MaxObjectsNamed/u);
     for (const reader of ['TArray<FString> FMcpScriptErrors::LinesSince(', 'TArray<TSharedPtr<FJsonValue>> FMcpScriptErrors::ToJson(']) {
-      expect(sliceBetween(errors, reader, '\n}\n'), reader).toMatch(/if \(!ActiveMayRead\(Error\)\)\s*\{\s*continue;/u);
+      expect(sliceBetween(errors, reader, '\n}\n'), reader).toMatch(/if \(!ActiveView\(\w+, \w+\)\)\s*\{\s*continue;/u);
     }
-    const mayRead = sliceBetween(errors, 'bool FMcpScriptErrors::ActiveMayRead(', '\n}\n');
-    expect(mayRead).toContain('McpCapabilityPrincipal::ActiveRequestPermitsReference(Error.BlueprintPath)');
-    expect(mayRead).toContain('Algo::AllOf(Error.ObjectPackages,');
-    expect(mayRead).toMatch(/const FString Told = Error\.Cause\.IsValid\(\) \? Error\.Message \+ TEXT\("\\n"\) \+ Error\.Cause->GetStringField\(TEXT\("detail"\)\) : Error\.Message;/u);
-    expect(mayRead).toContain('return McpLogReaders::ActiveMayShow(Told, McpLogReaders::NamedNow(Told));');
-    expect(errors).toContain('Error.ObjectPackages.AddUnique(McpCapabilityPrincipal::PackageCountedFor(ActiveObject));');
+    const lines = sliceBetween(errors, 'TArray<FString> FMcpScriptErrors::LinesSince(', '\n}\n');
+    expect(lines).toMatch(/\w+ \+= \w+\.Sources\[\w+\.Hits\[\w+\]\.Source\] \? 1 : 0;/u);
+    expect(lines).toMatch(/FString::Join\(\w+\.Objects, TEXT\(", "\)\)/u);
+    expect(lines).toMatch(/\w+\.bFirst && \w+\.Cause\.IsValid\(\) \? TEXT\("\. "\)/u);
+    const json = sliceBetween(errors, 'TArray<TSharedPtr<FJsonValue>> FMcpScriptErrors::ToJson(', '\n}\n');
+    expect(json).toMatch(/SetNumberField\(TEXT\("count"\), \w+\.Count\)/u);
+    expect(json).toMatch(/SetNumberField\(TEXT\("firstGameSeconds"\), \w+\.GameSeconds\)/u);
+    expect(json).toMatch(/if \(\w+\.bFirst && \w+\.Values\.IsValid\(\)\)/u);
+    expect(json).toMatch(/if \(\w+\.bFirst && \w+\.Cause\.IsValid\(\)\)/u);
+    const view = sliceBetween(errors, 'bool FMcpScriptErrors::ActiveView(', '\n}\n');
+    expect(view).toMatch(/if \(!McpCapabilityPrincipal::ActiveRequestPermitsReference\(\w+\.BlueprintPath\)\)\s*\{\s*return false;/u);
+    expect(view).toMatch(/McpCapabilityPrincipal::ActiveRequestPermitsReference\(\w+\.Package\)/u);
+    expect(view).toMatch(/if \(\w+\.Count == 0\)\s*\{\s*return false;/u);
+    expect(view).toMatch(/\w+\.bFirst = \w+\.Sources\[0\];/u);
+    expect(view).toMatch(/\w+\.bFirst && \w+\.Cause\.IsValid\(\) \? \w+\.Message \+ TEXT\("\\n"\) \+ \w+\.Cause->GetStringField\(TEXT\("detail"\)\) : \w+\.Message;/u);
+    expect(view).toMatch(/return McpLogReaders::ActiveMayShow\((\w+), McpLogReaders::NamedNow\(\1\)\);/u);
+    expect(errors).not.toContain('Algo::AllOf(');
     const show = sliceBetween(code('Domains/Log/McpLogReaders.cpp'), 'TArray<FString> ShowMatches(', '\n}\n');
     expect(show).toMatch(/if \(bHeld && !Owns\(\*Active,/u);
     expect(show).toContain('(!bHeld || MayShow(*Active, Shown, Named.IsValidIndex(Index) ? Named[Index] : FString()))');
@@ -171,15 +191,21 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     }
   });
 
-  it('tells a caller held to paths how the last editor ended only when its own call was running', () => {
+  it('tells a caller held to paths how the last editor ended only when its own call was running, and each caller once', () => {
     const ledger = code('Core/Requests/McpInflightLedger.cpp');
     expect(ledger).toContain('Row->SetStringField(TEXT("owner"), Entry.Owner);');
-    expect(ledger).toContain('EndedIn.FindOrAdd(Capability).Add(Owner);');
-    expect(sliceBetween(ledger, 'void FMcpInflightLedger::WarnIfEndedIn(', '\n}\n')).toContain('(bHeld && Owners->Remove(McpCapabilityPrincipal::CallOwner(*Caller)) == 0)');
+    expect(ledger).toMatch(/EndedIn\.FindOrAdd\(\w+\)\.Owners\.Add\(\w+\);/u);
+    // Each caller is told once, a held one of its own call only, and telling one uses up no other's notice.
+    const warn = sliceBetween(ledger, 'void FMcpInflightLedger::WarnIfEndedIn(', '\n}\n');
+    expect(warn).toMatch(/(\w+) \? McpCapabilityPrincipal::CallOwner\(\*\1\) : FString\(\);/u);
+    expect(warn).toMatch(/(\w+) && \1->IsPathRestricted\(\) && !\w+->Owners\.Contains\(\w+\)/u);
+    expect(warn).toMatch(/\w+->Told\.Contains\(\w+\)/u);
+    expect(warn).toMatch(/\w+->Told\.Add\(\w+\);/u);
+    expect(warn).not.toMatch(/EndedIn\.Remove\(|Owners->Remove\(/u);
     const process = code('Core/Requests/McpProcessRequest.cpp');
     expect(process).toContain('FMcpInflightLedger::Get().Dispatch(RequestId, Capability, bKnownCaller ? McpCapabilityPrincipal::CallOwner(Caller) : FString());');
-    const warn = process.indexOf('FMcpInflightLedger::Get().WarnIfEndedIn(Capability, bKnownCaller ? &Caller : nullptr);');
-    expect(warn).toBeGreaterThan(process.indexOf('const McpCapabilityPrincipal::FActiveRequestScope CallerScope('));
+    const warned = process.indexOf('FMcpInflightLedger::Get().WarnIfEndedIn(Capability, bKnownCaller ? &Caller : nullptr);');
+    expect(warned).toBeGreaterThan(process.indexOf('const McpCapabilityPrincipal::FActiveRequestScope CallerScope('));
   });
 
   it('reads the log as the caller in the replies a ticker answers', () => {

@@ -73,8 +73,9 @@ int32 LinesHolding(const TArray<FMcpLogCapture::FLine>& Lines, const FString& Te
 // line, not Team B's nor one no request logged; the owner every line; a subscriber with no principal on record nothing
 // (it was taken for one held to no path), and a socket told to authenticate again is no longer subscribed. A call's own
 // log (console_command's `log`) gives Team A neither another thread's lines nor its own naming Team B's content, and the
-// owner all of them. A Blueprint runtime error is Team A's only when its Blueprint and every object that raised it are,
-// and its message names nothing of Team B's by a bare name.
+// owner all of them. Team A is told of a Blueprint runtime error only when its Blueprint is its own (or the engine's), an
+// object in its own level raised it and its message names nothing of Team B's by a bare name, and then only of its own
+// hits and objects, with the variables and cause read at the first hit only when that hit was its own.
 bool FMcpPathGateLogReachTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -221,10 +222,23 @@ bool FMcpPathGateLogReachTest::RunTest(const FString& Parameters)
 		Error.Graph = TEXT("EventGraph");
 		Error.Node = Nodes[Index];
 		Error.NodeId = FGuid::NewGuid().ToString();
-		Error.Objects = {TEXT("BP_PG_C_0")};
-		Error.ObjectPackages = {Levels[Index]};
-		Error.Count = 1;
-		Error.Times = {FMcpLogHistory::Now()};
+		FMcpScriptErrors::AddHit(Error, Levels[Index], TEXT("BP_PG_C_0"), 1.0);
+	}
+	// And an engine Blueprint each team's level runs, raised first by Team B's object, then by Team A's.
+	const FString Cause = TEXT("McpCause") + Id;
+	{
+		FMcpScriptErrors::FError& Error = Store.Errors.AddDefaulted_GetRef();
+		Error.Message = Messages[0];
+		Error.BlueprintPath = TEXT("/Engine/McpPathGate/BP_PGShared") + Id;
+		Error.Graph = TEXT("EventGraph");
+		Error.Node = TEXT("Shared Check");
+		Error.NodeId = FGuid::NewGuid().ToString();
+		Error.Values = MakeShared<FJsonObject>();
+		Error.Values->SetStringField(TEXT("Secret"), TEXT("TeamB's value"));
+		Error.Cause = MakeShared<FJsonObject>();
+		Error.Cause->SetStringField(TEXT("detail"), Cause);
+		FMcpScriptErrors::AddHit(Error, Levels[0], TEXT("BP_PGShared_B"), 3.0);
+		FMcpScriptErrors::AddHit(Error, Levels[2], TEXT("BP_PGShared_A"), 7.0);
 	}
 	const auto LinesFor = [&Store, Since](const FMcpCapabilityPrincipal* Reader, TArray<FString>& OutMessages)
 	{
@@ -237,15 +251,54 @@ bool FMcpPathGateLogReachTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("not of Team B's, nor of its own Blueprint raised in Team B's level"),
 		LinesA.Contains(TEXT("Fire Laser")) || LinesA.Contains(TEXT("Open Door")));
 	TestFalse(TEXT("nor of its own whose message names Team B's material by its bare name"), LinesA.Contains(TEXT("Hit Check")) || LinesA.Contains(SecretName));
-	TestEqual(TEXT("and only its own errors' text is left out of its warnings"), MessagesA.Num(), 2);
+	TestEqual(TEXT("and only the text of the errors it is told of is left out of its warnings"), MessagesA.Num(), 3);
+	// The shared Blueprint's error: each team is told of its own hit and object, not the other's, and the cause read at
+	// Team B's first hit only Team B is told.
+	const auto SharedLine = [](const FString& Lines)
+	{
+		TArray<FString> Each;
+		Lines.ParseIntoArrayLines(Each);
+		const FString* Line = Each.FindByPredicate([](const FString& One) { return One.Contains(TEXT("Shared Check")); });
+		return Line ? *Line : FString();
+	};
+	const FString SharedA = SharedLine(LinesA);
+	TestTrue(TEXT("Team A is told of the shared Blueprint's error once, on its own object"),
+		SharedA.StartsWith(TEXT("Blueprint runtime error: ")) && SharedA.Contains(TEXT("BP_PGShared_A")));
+	TestFalse(TEXT("not on Team B's, nor with the cause read at Team B's hit"), SharedA.Contains(TEXT("BP_PGShared_B")) || SharedA.Contains(Cause));
 	const FString LinesB = LinesFor(&Fixture.B, MessagesB);
 	TestTrue(TEXT("Team B is told of its own"), LinesB.Contains(TEXT("Fire Laser")) && !LinesB.Contains(TEXT("Spawn Wave")));
-	LinesFor(nullptr, MessagesOwner);
-	TestEqual(TEXT("the owner is told of all five"), MessagesOwner.Num(), 5);
+	const FString SharedB = SharedLine(LinesB);
+	TestTrue(TEXT("and of the shared one once, on its own object, with the cause read at its hit"),
+		SharedB.StartsWith(TEXT("Blueprint runtime error: ")) && SharedB.Contains(TEXT("BP_PGShared_B")) && SharedB.Contains(Cause));
+	TestFalse(TEXT("not on Team A's"), SharedB.Contains(TEXT("BP_PGShared_A")));
+	const FString SharedOwner = SharedLine(LinesFor(nullptr, MessagesOwner));
+	TestEqual(TEXT("the owner is told of all six"), MessagesOwner.Num(), 6);
+	TestTrue(TEXT("the shared one twice, on both objects, with its cause"), SharedOwner.StartsWith(TEXT("Blueprint runtime error (2x): ")) &&
+		SharedOwner.Contains(TEXT("BP_PGShared_B, BP_PGShared_A")) && SharedOwner.Contains(Cause));
+	// runtime_report as each reads it.
+	const auto ReportFor = [&Store](const FMcpCapabilityPrincipal* Reader, int32& OutErrors)
 	{
-		const McpCapabilityPrincipal::FActiveRequestScope Scope(&Fixture.A);
-		TestEqual(TEXT("runtime_report gives Team A its own errors only"), Store.ToJson().Num(), 2);
-	}
+		const McpCapabilityPrincipal::FActiveRequestScope Scope(Reader);
+		const TArray<TSharedPtr<FJsonValue>> Reported = Store.ToJson();
+		OutErrors = Reported.Num();
+		const TSharedPtr<FJsonValue>* Entry = Reported.FindByPredicate([](const TSharedPtr<FJsonValue>& Each)
+			{ FString Node; return Each->AsObject()->TryGetStringField(TEXT("node"), Node) && Node == TEXT("Shared Check"); });
+		return Entry ? (*Entry)->AsObject() : TSharedPtr<FJsonObject>();
+	};
+	int32 ErrorsA = 0, ErrorsB = 0, ErrorsOwner = 0;
+	const TSharedPtr<FJsonObject> ReportA = ReportFor(&Fixture.A, ErrorsA), ReportB = ReportFor(&Fixture.B, ErrorsB), ReportOwner = ReportFor(nullptr, ErrorsOwner);
+	TestEqual(TEXT("runtime_report gives Team A its own errors only"), ErrorsA, 3);
+	TestTrue(TEXT("with the shared one as its own hit: one, its object, its first game second, no values or cause"), ReportA.IsValid() &&
+		ReportA->GetNumberField(TEXT("count")) == 1 && ReportA->GetArrayField(TEXT("objects")).Num() == 1 &&
+		ReportA->GetArrayField(TEXT("objects"))[0]->AsString() == TEXT("BP_PGShared_A") && ReportA->GetNumberField(TEXT("firstGameSeconds")) == 7.0 &&
+		!ReportA->HasField(TEXT("values")) && !ReportA->HasField(TEXT("cause")));
+	TestTrue(TEXT("Team B its own hit, with the values and cause read at it"), ErrorsB == 2 && ReportB.IsValid() &&
+		ReportB->GetNumberField(TEXT("count")) == 1 && ReportB->GetArrayField(TEXT("objects")).Num() == 1 &&
+		ReportB->GetArrayField(TEXT("objects"))[0]->AsString() == TEXT("BP_PGShared_B") && ReportB->GetNumberField(TEXT("firstGameSeconds")) == 3.0 &&
+		ReportB->HasField(TEXT("values")) && ReportB->HasField(TEXT("cause")));
+	TestTrue(TEXT("the owner both hits and objects, values and cause"), ErrorsOwner == 6 && ReportOwner.IsValid() &&
+		ReportOwner->GetNumberField(TEXT("count")) == 2 && ReportOwner->GetArrayField(TEXT("objects")).Num() == 2 &&
+		ReportOwner->GetNumberField(TEXT("firstGameSeconds")) == 3.0 && ReportOwner->HasField(TEXT("values")) && ReportOwner->HasField(TEXT("cause")));
 	return true;
 }
 #endif

@@ -102,20 +102,28 @@ bool FMcpInflightLedgerTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("into last-crash.json, under that process"), Crash.IsValid() &&
         Crash->GetNumberField(TEXT("processId")) == 1.0 && Crash->GetArrayField(TEXT("inflight")).Num() == 2);
     TestEqual(TEXT("and inflight.json starts empty"), Rows(Dir).Num(), 0);
-    // That capability, called again in this editor run, is warned about once; another one is not. A caller held to paths
-    // is told only of its own call: Team A of neither, Team B of its compile; an unrestricted caller of the import.
+    // That capability, called again in this editor run, is warned about once to each caller; another one is not. A
+    // caller held to paths is told only of its own call: Team A of neither, Team B of its compile. A caller held to none
+    // is told of both, and telling one caller uses up no other's: after the in-process caller is told of the compile,
+    // Team B still is of its own, and the owner's client (loopback) still is too.
     FMcpCapabilityPrincipal TeamA;
     TeamA.Identity = TEXT("scoped:teama");
     TeamA.AllowedPathPrefixes = {TEXT("/Game/TeamA")};
     FMcpCapabilityPrincipal TeamB = TeamA;
     TeamB.Identity = TEXT("scoped:teamb");
     TeamB.AllowedPathPrefixes = {TEXT("/Game/TeamB")};
+    FMcpCapabilityPrincipal Owner;
+    Owner.Identity = TEXT("loopback");
     AddExpectedError(TEXT("ended while running manage_asset.import"), EAutomationExpectedErrorFlags::Contains, 1);
-    AddExpectedError(TEXT("ended while running manage_blueprint.compile"), EAutomationExpectedErrorFlags::Contains, 1);
+    AddExpectedError(TEXT("ended while running manage_blueprint.compile"), EAutomationExpectedErrorFlags::Contains, 3);
     Ledger.WarnIfEndedIn(TEXT("manage_asset.import"), &TeamA);
     Ledger.WarnIfEndedIn(TEXT("manage_blueprint.compile"), &TeamA);
+    Ledger.WarnIfEndedIn(TEXT("manage_blueprint.compile"), nullptr);
+    Ledger.WarnIfEndedIn(TEXT("manage_blueprint.compile"), nullptr);
     Ledger.WarnIfEndedIn(TEXT("manage_blueprint.compile"), &TeamB);
     Ledger.WarnIfEndedIn(TEXT("manage_blueprint.compile"), &TeamB);
+    Ledger.WarnIfEndedIn(TEXT("manage_blueprint.compile"), &Owner);
+    Ledger.WarnIfEndedIn(TEXT("manage_blueprint.compile"), &TeamA);
     Ledger.WarnIfEndedIn(TEXT("manage_asset.import"), nullptr);
     Ledger.WarnIfEndedIn(TEXT("manage_asset.import"), nullptr);
     Ledger.WarnIfEndedIn(TEXT("control_actor.spawn"), nullptr);

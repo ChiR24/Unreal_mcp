@@ -387,12 +387,19 @@ console_command's `log`, an import's failure reason and a level save's refusal
 reason hold only the lines the caller's own call logged that it may read, so
 another thread's lines are left out of them.
 The Blueprint runtime errors a reply quotes (`playtest`'s message and verdict,
-`explore_level`'s findings, `runtime_report`, the warnings a reply carries) are
-the caller's only when the Blueprint and every object that raised them lie
-inside its prefixes or are the engine's own, and the error's message and cause
-name nothing outside its prefixes, by path or by a bare name.
-The notice that the last editor ended while running a capability goes to a
-caller held to paths only when the call that was running was its own.
+`explore_level`'s findings, `runtime_report`, the warnings a reply carries) keep
+the level (or package) of the object behind each hit. A path-restricted caller
+is told of an error whose Blueprint lies inside its prefixes or is the engine's
+own and that an object counted inside them (or the engine's own) raised, with
+only those hits counted and those objects named; the Blueprint variables and cause read at the first hit
+are told only when that hit is the caller's own. The error's message, and its
+cause when told, must name nothing outside its prefixes, by path or by a bare
+name. Another team's hits of a shared Blueprint neither hide the error from the
+caller nor reach it.
+The notice that the last editor ended while running a capability goes to each
+caller once: to a caller held to paths only when the call that was running was
+its own, and to a caller held to none whoever's call it was. Telling one caller
+uses up no other caller's notice.
 
 The editor keeps one undo history for every caller, so its steps are held by
 whose they are (`McpUndoLedger` keeps the caller of the request that left each

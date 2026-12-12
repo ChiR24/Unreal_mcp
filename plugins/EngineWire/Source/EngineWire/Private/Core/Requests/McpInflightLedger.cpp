@@ -173,7 +173,7 @@ int32 FMcpInflightLedger::Start()
             if (Row->AsObject()->TryGetStringField(TEXT("capability"), Capability))
             {
                 Row->AsObject()->TryGetStringField(TEXT("owner"), Owner);
-                EndedIn.FindOrAdd(Capability).Add(Owner);
+                EndedIn.FindOrAdd(Capability).Owners.Add(Owner);
             }
         }
     }
@@ -184,19 +184,18 @@ int32 FMcpInflightLedger::Start()
 
 void FMcpInflightLedger::WarnIfEndedIn(const FString& Capability, const FMcpCapabilityPrincipal* Caller)
 {
-    const bool bHeld = Caller && Caller->IsPathRestricted();
+    const FString Who = Caller ? McpCapabilityPrincipal::CallOwner(*Caller) : FString();
     FString How;
     {
         FScopeLock Guard(&Mutex);
-        TSet<FString>* Owners = EndedIn.Find(Capability);
-        if (!Owners || (bHeld && Owners->Remove(McpCapabilityPrincipal::CallOwner(*Caller)) == 0))
+        // Each caller is told once: one held to paths only of its own call, one held to none whoever's call it was.
+        // Telling one caller uses up no other's notice: an unheld caller running it first leaves the held owner's.
+        FEnded* Ended = EndedIn.Find(Capability);
+        if (!Ended || (Caller && Caller->IsPathRestricted() && !Ended->Owners.Contains(Who)) || Ended->Told.Contains(Who))
         {
             return;
         }
-        if (!bHeld || Owners->IsEmpty())
-        {
-            EndedIn.Remove(Capability);
-        }
+        Ended->Told.Add(Who);
         How = EndedHow;
     }
     // A warning logged inside the request's error capture goes on its reply's warnings.

@@ -44,9 +44,10 @@ public:
 
     /**
      * Inside a request's error capture, as Caller (none: an in-process call): when the last editor of this project ended
-     * while running this capability, a warning says so, and how it ended, on this call's reply, once per editor run; the
-     * call still runs. A caller held to paths is told only of its own call that was running, which it alone is then told
-     * of: how another caller's call ended the editor is a record of the whole editor, as crash reports are.
+     * while running this capability, a warning says so, and how it ended, on this call's reply, once per caller (its
+     * CallOwner) per editor run; the call still runs. A caller held to paths is told only of its own call that was
+     * running: how another caller's call ended the editor is a record of the whole editor, as crash reports are. A
+     * caller held to none is told whoever's call it was. Telling one caller uses up no other's notice.
      */
     void WarnIfEndedIn(const FString& Capability, const FMcpCapabilityPrincipal* Caller);
 
@@ -60,11 +61,17 @@ private:
         FString Owner;
     };
 
+    struct FEnded
+    {
+        TSet<FString> Owners; // whose calls they were ("" on a row an older editor wrote)
+        TSet<FString> Told;   // the callers told of it so far (CallOwner, "" for an in-process call)
+    };
+
     void WriteLocked() const;
 
     const FString Dir;
     FCriticalSection Mutex;
     TArray<FEntry> Entries; // oldest first: the call dispatched last is the one the game thread was in
-    TMap<FString, TSet<FString>> EndedIn; // what the last editor was running when it ended (Start), and whose calls they were
-    FString EndedHow;       // its crash report's type and message, or that it left none
+    TMap<FString, FEnded> EndedIn; // what the last editor was running when it ended (Start), by capability
+    FString EndedHow;              // its crash report's type and message, or that it left none
 };
