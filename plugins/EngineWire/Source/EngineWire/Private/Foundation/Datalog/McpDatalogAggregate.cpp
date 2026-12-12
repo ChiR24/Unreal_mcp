@@ -62,7 +62,7 @@ bool FEngine::Fold(const FRule& Rule, const FAggregate& Agg, EView View, FBindin
 		}
 		FValue V;
 		// A text taken and compared costs its length (spent as comparisons of long texts are, McpDatalogBudget.cpp).
-		if (!Eval(Rule, Agg.Target, Binding, V) || (Agg.Code != EOp::Min && Agg.Code != EOp::Max && !V.IsNumeric()) || !Spend(V.Text.Len() / 64))
+		if (!Eval(Rule, Agg.Target, Binding, V) || (Agg.Code != EOp::Min && Agg.Code != EOp::Max && !V.IsNumeric()) || !Spend(V.Text.Len() / TextChars))
 		{
 			bFailed = true;
 			return false;

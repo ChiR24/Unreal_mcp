@@ -224,10 +224,12 @@ private:
 	FChanges Finish(FChanges Changes);
 
 	// The budget (McpDatalogBudget.cpp). Spending is const: expressions are evaluated const and spend text. Each kind of
-	// work weighs roughly its cost against a tuple walked, a literal tried or a fact derived (1 each).
-	static constexpr int64 JoinSteps = 8;    // a join begun: its plan and bindings set up
-	static constexpr int64 RoundSteps = 32;  // a round of semi-naive evaluation: its delta relations made and freed
-	static constexpr int64 InsertSteps = 8;  // a tuple hashed into (or out of) a set or an index; a value interned
+	// work weighs roughly its time against a tuple walked, a literal tried, an operator applied or a fact derived (1
+	// each): JoinSteps a join begun (its bindings set up), RoundSteps a round of semi-naive evaluation (its deltas made
+	// and freed), InsertSteps a tuple hashed into (or out of) a set or an index or a value interned, TextChars the
+	// characters of text one step reads, copies, compares or hashes, CallSteps a functor called (and one more for each
+	// argument it is handed), ConvertSteps a number written as text or read back from it.
+	static constexpr int64 JoinSteps = 8, RoundSteps = 32, InsertSteps = 8, TextChars = 8, CallSteps = 2, ConvertSteps = 48;
 	struct FLeft
 	{
 		int64 Steps = 0;
@@ -240,9 +242,11 @@ private:
 	/** Fn for each tuple of Rel (not in Exclude) whose Mask columns hold Key's values (Full: every column), a step spent
 	 *  on each tuple walked, excluded or not; false when Fn or the budget stopped it. */
 	bool Walk(FRelation& Rel, const FRelation* Exclude, FMask Mask, const FTuple& Key, FMask Full, TFunctionRef<bool(const FTuple&)> Fn) const;
-	/** Rel's bucket for Key's Mask columns, the index it builds the first time spent (each tuple put in it). */
+	/** Rel's bucket for Key's Mask columns, the index it builds the first time spent (each tuple put in it) before it is
+	 *  built: null, with nothing built, when that is past the budget. */
 	const FRelation::FBucket* BucketOf(FRelation& Rel, FMask Mask, const FTuple& Key) const;
-	/** Rel.Add and Rel.Remove, the hashing they do spent (the set and each index; the bucket walked to remove). */
+	/** Rel.Add and Rel.Remove, the hashing they do spent (the set and each index; the bucket walked to remove); once the
+	 *  budget is spent they change nothing and answer false, so a stopped evaluation lands nothing more. */
 	bool Insert(FRelation& Rel, const FTuple& Tuple) const;
 	bool Erase(FRelation& Rel, const FTuple& Tuple) const;
 	bool Derive() const;

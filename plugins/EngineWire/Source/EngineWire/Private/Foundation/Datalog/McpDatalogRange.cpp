@@ -7,7 +7,7 @@
 // scan asks for it and rebuilt only after the relation changes. Only relations of lower strata are scanned this way:
 // they hold still while a stratum is evaluated, so an order is built once and read many times. The budget is spent on
 // every tuple walked (one outside the bounds too), on each order built (each tuple put in it, each comparison of its
-// sort) and on each comparison of a bisection.
+// sort) and on each comparison of a bisection, a comparison of texts by their length.
 
 #include "Foundation/Datalog/McpDatalog.h"
 #include "Foundation/Datalog/McpDatalogBuiltin.h"
@@ -122,9 +122,15 @@ bool FEngine::Scan(const FRule& Rule, const TArray<FLiteral>& Body, const FLiter
 			int64 Compared = 0;
 			for (TPair<FTuple, TArray<FTuple>>& Each : Entry->Buckets)
 			{
-				Each.Value.Sort([this, Col, &Compared](const FTuple& A, const FTuple& B) { ++Compared; return Builtin::Compare(Values[A.V[Col]], Values[B.V[Col]]) < 0; });
+				Each.Value.Sort([this, Col, &Compared](const FTuple& A, const FTuple& B)
+				{
+					const FValue& X = Values[A.V[Col]];
+					const FValue& Y = Values[B.V[Col]];
+					Compared += 1 + FMath::Min(X.Text.Len(), Y.Text.Len()) / TextChars;
+					return Builtin::Compare(X, Y) < 0;
+				});
 			}
-			Spend(Compared); // each comparison of the sort (the walk below stops if this was past the budget)
+			Spend(Compared); // each comparison of the sort, two texts' a pass (the walk below stops if this was past the budget)
 		}
 		const TArray<FTuple>* Tuples = Entry->Buckets.Find(Key);
 		// The first tuple at or past Lo, and the first past Hi (both inclusive: the comparisons themselves run after).
@@ -149,13 +155,15 @@ bool FEngine::Scan(const FRule& Rule, const TArray<FLiteral>& Body, const FLiter
 			To = FMath::Max(A, B);
 		}
 	}
-	// Every tuple walked spends a step and is first held to the bounds: one outside them never reaches the rest of the join.
+	// Every tuple walked spends a step and is first held to the bounds (a text held to them, a pass over it): one outside
+	// them never reaches the rest of the join.
 	const auto Inside = [&](const FTuple& Tuple)
 	{
 		for (const FRange& Range : Ranges)
 		{
 			const FValue& Value = Values[Tuple.V[Range.Col]];
-			if ((Range.bLo && Builtin::Compare(Value, Range.Lo) < 0) || (Range.bHi && Builtin::Compare(Value, Range.Hi) > 0))
+			if (!Spend(Value.Text.Len() / TextChars) || (Range.bLo && Builtin::Compare(Value, Range.Lo) < 0) ||
+				(Range.bHi && Builtin::Compare(Value, Range.Hi) > 0))
 			{
 				return false;
 			}

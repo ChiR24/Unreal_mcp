@@ -67,6 +67,7 @@ void FEngine::Reset(const TArray<FAtomText>& Facts)
 
 FChanges FEngine::Apply(const TArray<FAtomText>& Add, const TArray<FAtomText>& Remove)
 {
+	BeginBudget(); // before the input's changes are noted: they spend this Apply's budget, not the last evaluation's
 	for (int32 Rel = 0; Rel < Rels.Num(); ++Rel)
 	{
 		Plus[Rel].Reset();
@@ -102,7 +103,6 @@ FChanges FEngine::Apply(const TArray<FAtomText>& Add, const TArray<FAtomText>& R
 
 FChanges FEngine::Finish(FChanges Changes)
 {
-	BeginBudget();
 	for (int32 Stratum = 0; Stratum < Strata.Num(); ++Stratum)
 	{
 		Update(Stratum, Changes);
@@ -179,6 +179,7 @@ bool FEngine::Reset(const FFactSet& Facts, FString& OutError)
 
 FChanges FEngine::Apply(const TArray<FFact>& Add, const TArray<FFact>& Remove)
 {
+	BeginBudget();
 	for (int32 Rel = 0; Rel < Rels.Num(); ++Rel)
 	{
 		Plus[Rel].Reset();

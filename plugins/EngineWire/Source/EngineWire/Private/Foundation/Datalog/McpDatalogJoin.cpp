@@ -44,7 +44,8 @@ bool FEngine::Exists(const FLiteral& Literal, const FBinding& Binding, EView Vie
 void FEngine::Join(const FRule& Rule, int32 At, FRelation* Delta, EView View, const FTuple* Head, TFunctionRef<bool(const FTuple&)> Emit,
 	TArrayView<const FBound> Fixed)
 {
-	if (!Spend(JoinSteps))
+	// A join begun spends its setting up, its bindings among it (one for each variable of the rule).
+	if (!Spend(JoinSteps + Rule.Vars / 16))
 	{
 		return;
 	}
@@ -77,10 +78,16 @@ void FEngine::Join(const FRule& Rule, int32 At, FRelation* Delta, EView View, co
 		}
 	}
 	bool bUnsafe = false;
-	// The common join (nothing pre-bound) runs a plan made at load; others are planned once and kept (copied here:
-	// a join inside this one may add plans).
-	const TArray<int32> Order = Fixed.Num() == 0 && !Head && Rule.DeltaPlans.IsValidIndex(At + 1) ? Rule.DeltaPlans[At + 1]
-		: PlanFor(Rule, At, Bound, bUnsafe);
+	// The common join (nothing pre-bound) runs a plan made at load, read where it is: the rules hold still while they are
+	// evaluated, so a round of a recursive rule copies nothing. Others are planned once and kept, and copied here (a join
+	// inside this one may add plans, moving the kept ones).
+	const bool bCommon = Fixed.Num() == 0 && !Head && Rule.DeltaPlans.IsValidIndex(At + 1);
+	TArray<int32> Planned;
+	if (!bCommon)
+	{
+		Planned = PlanFor(Rule, At, Bound, bUnsafe);
+	}
+	const TArray<int32>& Order = bCommon ? Rule.DeltaPlans[At + 1] : Planned;
 	if (bUnsafe || Order.Num() != Rule.Body.Num())
 	{
 		return; // Prepare refuses such rules at load
@@ -125,7 +132,7 @@ bool FEngine::Step(const FRule& Rule, const TArray<FLiteral>& Body, const TArray
 			{
 				return true;
 			}
-			if (!Spend(InsertSteps + Value.Text.Len() / 64))
+			if (!Spend(InsertSteps + Value.Text.Len() / TextChars))
 			{
 				return false; // the value is interned: its text hashed into the value table
 			}

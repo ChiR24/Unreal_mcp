@@ -2,15 +2,17 @@
 //
 // The work an evaluation may do (McpDatalog.h FBudget), spent as a Reset or Apply runs: steps of work, facts derived
 // and characters of new text. Past any of it every join stops where it is (a step, a tuple, a derived fact all answer
-// "stop"), so a rule that derives without end, a join of everything with everything or a text that doubles each round
-// ends with Stopped() saying why. Every kind of work the evaluation does is spent, each weighed by its rough cost
-// against a tuple walked (McpDatalog.h JoinSteps, RoundSteps, InsertSteps): each tuple walked (one a comparison's
-// range or the view's exclusions then skip too), each literal tried, each join and each round begun, each tuple hashed
-// into or out of a relation, a delta or an index (an index built whole the first time a join asks for it), each value
-// interned, each sorted order built, each aggregate group looked up. So the steps follow the time whatever the rules'
-// shape: one fact a round, a scan its comparisons narrow, a join of everything. The comparisons whose cost grows with
-// their texts (texts ordered, contains, match) spend it here too, contains and match in linear time
-// (Regex/McpDatalogRegex.h).
+// "stop"), nothing more is put in a relation, an index or a delta, and Stopped() says why: a rule that derives without
+// end, a join of everything with everything or a text that doubles each round ends at once. Every kind of work the
+// evaluation does is spent, each weighed by its time against a tuple walked (McpDatalog.h JoinSteps, RoundSteps,
+// InsertSteps, TextChars, CallSteps, ConvertSteps): each tuple walked (one a comparison's range or the view's exclusions
+// then skip too), each literal tried, each operator applied, each join and each round begun, each tuple hashed into or
+// out of a relation, a delta or an index (an index built whole the first time a join asks for it), each value interned,
+// each sorted order built, each aggregate group looked up, each functor called, each number written as text or read
+// back, and every pass over a text (copied, compared, hashed, cased, searched or matched) by its length. So the steps
+// follow the time whatever the rules' shape: one fact a round, a scan its comparisons narrow, a join of everything, a
+// long expression, a long text copied again and again; a budget of steps bounds the time of any rule. Contains and
+// match run in linear time (Regex/McpDatalogRegex.h).
 
 #include "Foundation/Datalog/McpDatalog.h"
 #include "Foundation/Datalog/McpDatalogBuiltin.h"
@@ -78,24 +80,28 @@ bool FEngine::Walk(FRelation& Rel, const FRelation* Exclude, FMask Mask, const F
 
 const FRelation::FBucket* FEngine::BucketOf(FRelation& Rel, FMask Mask, const FTuple& Key) const
 {
-	if (!Rel.Index.Contains(Mask))
+	// An index is spent before it is built (each tuple put in it), so none is built past the budget.
+	if (!Rel.Index.Contains(Mask) && !Spend(InsertSteps * Rel.Num()))
 	{
-		Spend(InsertSteps * Rel.Num());
+		return nullptr;
 	}
 	return Rel.Lookup(Mask, Key);
 }
 
 bool FEngine::Insert(FRelation& Rel, const FTuple& Tuple) const
 {
-	Spend(InsertSteps * (1 + Rel.Index.Num()));
-	return Rel.Add(Tuple);
+	return Spend(InsertSteps * (1 + Rel.Index.Num())) && Rel.Add(Tuple);
 }
 
 bool FEngine::Erase(FRelation& Rel, const FTuple& Tuple) const
 {
+	if (!Spend(InsertSteps * (1 + Rel.Index.Num())))
+	{
+		return false;
+	}
 	int64 Scanned = 0;
 	const bool bHad = Rel.Remove(Tuple, &Scanned);
-	Spend(InsertSteps * (1 + Rel.Index.Num()) + Scanned);
+	Spend(Scanned); // the bucket entries walked to find it in each index
 	return bHad;
 }
 
@@ -117,7 +123,13 @@ bool FEngine::Call(const FExpr& E, TArrayView<const FValue> Args, FValue& Out) c
 	{
 		return Stop(TEXT("characters of new text"), Budget.Text);
 	}
-	return Spend(1 + (Read + Made) / 64) && bValue;
+	// Each argument is copied in, each text read and made is a pass, and a number written as text or read back is a
+	// conversion: a float's shortest text tries each count of digits until one reads back (FValue::ToString), about one
+	// conversion for each character it comes to.
+	const bool bToText = E.Code == EOp::ToString && Args.Num() == 1 && Args[0].IsNumeric();
+	const bool bFromText = (E.Code == EOp::ToNumber || E.Code == EOp::ToFloat) && Args.Num() == 1 && Args[0].Type == EType::Symbol;
+	const int64 Conversions = bToText && Args[0].Type == EType::Float ? FMath::Max(Made, 1) : bToText || bFromText ? 1 : 0;
+	return Spend(CallSteps + Args.Num() + (Read + Made) / TextChars + Conversions * ConvertSteps) && bValue;
 }
 
 bool FEngine::Test(EOp Op, const FValue& A, const FValue& B, bool& bHolds)
@@ -138,7 +150,7 @@ bool FEngine::Test(EOp Op, const FValue& A, const FValue& B, bool& bHolds)
 		}
 		return Left.Steps >= 0 || Stop(TEXT("steps"), Budget.Steps);
 	}
-	if (bTexts && !Spend(FMath::Min(A.Text.Len(), B.Text.Len()) / 64))
+	if (bTexts && !Spend(FMath::Min(A.Text.Len(), B.Text.Len()) / TextChars))
 	{
 		return false;
 	}

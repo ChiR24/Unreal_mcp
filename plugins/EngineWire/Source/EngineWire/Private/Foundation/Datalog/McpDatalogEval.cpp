@@ -27,8 +27,10 @@ bool FEngine::Eval(const FRule& Rule, int32 Expr, const FBinding& Binding, FValu
 		return true;
 	case FExpr::EKind::Negate:
 	{
+		// Each operator applied is a step (a long expression costs its length each time it is evaluated); false, as no
+		// value, once the budget is spent.
 		FValue Inner;
-		if (!Eval(Rule, E.Args[0], Binding, Inner) || !Inner.IsNumeric())
+		if (!Spend(1) || !Eval(Rule, E.Args[0], Binding, Inner) || !Inner.IsNumeric())
 		{
 			return false;
 		}
@@ -38,7 +40,7 @@ bool FEngine::Eval(const FRule& Rule, int32 Expr, const FBinding& Binding, FValu
 	case FExpr::EKind::Binary:
 	{
 		FValue ScratchA, ScratchB;
-		const FValue* A = Ref(Rule, E.Args[0], Binding, ScratchA);
+		const FValue* A = Spend(1) ? Ref(Rule, E.Args[0], Binding, ScratchA) : nullptr;
 		const FValue* B = A ? Ref(Rule, E.Args[1], Binding, ScratchB) : nullptr;
 		return B && Builtin::Arith(E.Code, *A, *B, Out);
 	}
@@ -84,7 +86,7 @@ bool FEngine::EmitHead(const FRule& Rule, const FBinding& Binding, FTuple& Out)
 		if (Term.Kind == FTerm::EKind::Expr)
 		{
 			FValue Value;
-			if (!Eval(Rule, Term.Id, Binding, Value) || !Spend(InsertSteps + Value.Text.Len() / 64))
+			if (!Eval(Rule, Term.Id, Binding, Value) || !Spend(InsertSteps + Value.Text.Len() / TextChars))
 			{
 				return false;
 			}
