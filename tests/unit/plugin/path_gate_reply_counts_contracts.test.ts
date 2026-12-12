@@ -173,9 +173,14 @@ describe('a path-restricted caller is told no number about content outside its p
 
   it("keeps a held caller's audit engine its own, so what came and went is its own", () => {
     const live = code('Domains/AssetWorkflow/Audit/McpAssetAuditLive.cpp');
-    expect(live).toMatch(/Caller && Caller->IsPathRestricted\(\)\s*\? Caller->Identity \+ TEXT\("\\n"\) \+ FString::Join\(Caller->AllowedPathPrefixes/u);
-    expect(sliceBetween(live, 'FLiveResult RunLive(', '\n}\n')).toMatch(/FLive& \w+ = LiveOfCaller\(\);/u);
-    expect(live).not.toMatch(/static FLive Instance/u);
+    // The engine is chosen by the request's caller: held to paths, by its identity and those paths together.
+    const of = sliceBetween(live, 'FLive& LiveOfCaller(', '\n}\n');
+    const caller = /(\w+)\s*=\s*McpCapabilityPrincipal::ActiveRequestPrincipal\s*\(\s*\)/u.exec(of);
+    expect(caller).not.toBeNull();
+    const held = caller?.[1] ?? '$^';
+    expect(of).toMatch(new RegExp(String.raw`${held}\s*&&\s*${held}\s*->\s*IsPathRestricted\s*\(\s*\)\s*\?[^;]*${held}\s*->\s*Identity\b[^;]*FString::Join\s*\(\s*${held}\s*->\s*AllowedPathPrefixes\b`, 'u'));
+    expect(sliceBetween(live, 'FLiveResult RunLive(', '\n}\n')).toMatch(/FLive\s*&\s*\w+\s*=\s*LiveOfCaller\s*\(\s*\)\s*;/u);
+    expect(live).not.toMatch(/static\s+FLive\s+\w+\s*;/u);
   });
 
   it("leaves a held caller's references to another team's packages out of its audit facts", () => {
@@ -184,7 +189,7 @@ describe('a path-restricted caller is told no number about content outside its p
     // count included. Neither engine looks it up (TargetFacts), so broken never names it.
     const facts = code('Domains/AssetWorkflow/Audit/McpAssetAuditFacts.cpp');
     const references = sliceBetween(sliceBetween(facts, 'void PackageFacts(', '\n}\n'), '.GetDependencies(', '\n    }\n');
-    const skipped = references.search(/if \(!\w+\((\w+)\) && !McpHandlerUtils::HeldPackage\(\1\)\) continue;/u);
+    const skipped = references.search(/if\s*\(\s*!\s*\w+\s*\(\s*(\w+)\s*\)\s*&&\s*!\s*McpHandlerUtils::HeldPackage\s*\(\s*\1\s*\)\s*\)\s*continue\s*;/u);
     expect(skipped).toBeGreaterThan(-1);
     expect(skipped).toBeLessThan(references.search(/Add\(\w+, \w+ \? TEXT\("dep"\) : TEXT\("soft"\)/u));
     expect(skipped).toBeLessThan(references.search(/\.AddUnique\(/u));
@@ -192,10 +197,12 @@ describe('a path-restricted caller is told no number about content outside its p
     // The live engine takes its targets from those facts alone, and reads a changed package again only when the caller
     // may be told of it or holds its facts: never as a target, which another team's package no longer is.
     const live = code('Domains/AssetWorkflow/Audit/McpAssetAuditLive.cpp');
-    expect(sliceBetween(live, 'void Retake(', '\n}\n')).toMatch(/PackageFacts\(\w+, \w+, \w+, \w+, (\w+)\);[\s\S]*for \(const FName& \w+ : \1\)/u);
+    expect(sliceBetween(live, 'void Retake(', '\n}\n')).toMatch(/PackageFacts\s*\((?:\s*\w+\s*,){4}\s*(\w+)\s*\)\s*;[\s\S]*for\s*\(\s*const\s+FName\s*&\s*\w+\s*:\s*\1\s*\)/u);
+    // A changed package is retaken only when the caller may be told of it (HeldPackage) or its engine holds its facts
+    // (ByOwner), each asked of the same package before Retake reads it.
     const run = sliceBetween(live, 'FLiveResult RunLive(', '\n}\n');
-    expect(run).toMatch(/if \(!McpHandlerUtils::HeldPackage\((\w+)\.ToString\(\)\) && !\w+\.ByOwner\.Contains\(\1\.ToString\(\)\)\) continue;\s*Retake\(\w+, \w+, \w+, \1,/u);
-    expect(run).not.toMatch(/Targets\.Contains\(/u);
+    expect(run).toMatch(/if\s*\(\s*!\s*McpHandlerUtils::HeldPackage\s*\(\s*(\w+)\s*\.\s*ToString\s*\(\s*\)\s*\)\s*&&\s*!\s*\w+\s*\.\s*ByOwner\s*\.\s*Contains\s*\(\s*\1\s*\.\s*ToString\s*\(\s*\)\s*\)\s*\)\s*continue\s*;\s*Retake\s*\((?:\s*\w+\s*,){3}\s*\1\s*,/u);
+    expect(run).not.toMatch(/Targets\s*\.\s*Contains\s*\(/u);
   });
 
   it("leaves another team's packages and classes out of a held caller's level and class facts", () => {
@@ -217,10 +224,10 @@ describe('a path-restricted caller is told no number about content outside its p
 
   it('keeps a bounded number of held callers\' audit engines, dropping the one used longest ago', () => {
     const live = code('Domains/AssetWorkflow/Audit/McpAssetAuditLive.cpp');
-    expect(live).toMatch(/constexpr int32 MaxHeldEngines = \d+;/u);
+    expect(live).toMatch(/constexpr\s+int32\s+MaxHeldEngines\s*=\s*\d+\s*;/u);
     const of = sliceBetween(live, 'FLive& LiveOfCaller(', '\n}\n');
-    expect(of).toMatch(/>= MaxHeldEngines\)/u);
-    expect(of).toMatch(/Each\.Value->Used < /u);
-    expect(of).toMatch(/\w+->Used = FPlatformTime::Seconds\(\);/u);
+    expect(of).toMatch(/>=\s*MaxHeldEngines\s*\)/u);
+    expect(of).toMatch(/\.\s*Value\s*->\s*Used\s*</u);
+    expect(of).toMatch(/\w+\s*->\s*Used\s*=\s*FPlatformTime::Seconds\s*\(\s*\)\s*;/u);
   });
 });

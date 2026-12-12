@@ -17,6 +17,8 @@ const privateRoot = join(plugins, 'EngineWire/Source/EngineWire/Private');
 // A Windows checkout holds these sources with CRLF line endings; every reader below goes through strip.
 const strip = (source: string): string => source.replace(/\r\n/gu, '\n').replace(/\/\*[\s\S]*?\*\//gu, ' ').replace(/\/\/[^\n]*/gu, ' ');
 const code = (file: string): string => strip(readFileSync(join(privateRoot, file), 'utf8'));
+// Where the last match of a global pattern starts, or -1.
+const lastIndexOfPattern = (text: string, pattern: RegExp): number => [...text.matchAll(pattern)].at(-1)?.index ?? -1;
 
 // Each way to the editor's worlds, its selection, its viewports or its windows as the engine holds them.
 const DIRECT = {
@@ -357,13 +359,20 @@ describe('a path-restricted caller sees the open level only when it lies inside 
     expect(watch).toMatch(/Work\(\);\s*\}\s*$/u);
     const funnel = code('Core/Subsystem/EngineWireSubsystemResponses.cpp');
     const send = sliceBetween(funnel, 'void UEngineWireSubsystem::SendAutomationResponse(', '\n}\n');
-    const read = send.indexOf('const bool bWithheld = McpPrequeueGate::IsRequestWithheld(RequestId);');
-    expect(read).toBeGreaterThan(-1);
-    expect(read).toBeLessThan(send.lastIndexOf('McpPrequeueGate::ForgetRequestPrincipal(RequestId);'));
-    const at = send.search(/if \(bWithheld\)\s*\{\s*McpWriteBarrier::ExplainWithheld\(bSuccess, EffectiveMessage, EffectiveErrorCode, EffectiveResult\);\s*\}/u);
-    expect(at).toBeGreaterThan(-1);
-    expect(at).toBeGreaterThan(send.indexOf('SanitizeEngineErrorForResponse(EffectiveMessage)'));
-    expect(at).toBeGreaterThan(send.indexOf('McpWriteBarrier::Rollback('));
-    expect(at).toBeLessThan(send.indexOf('McpReplyScope::Confine(*HeldCaller, RequestId, EffectiveMessage,'));
+    // Whether the request was given its world is read from its record before the record goes with the reply.
+    const withheld = /(\w+)\s*=\s*McpPrequeueGate::IsRequestWithheld\s*\(\s*RequestId\s*\)/u.exec(send);
+    expect(withheld).not.toBeNull();
+    const read = withheld?.index ?? -1;
+    expect(read).toBeLessThan(lastIndexOfPattern(send, /McpPrequeueGate::ForgetRequestPrincipal\s*\(\s*RequestId\s*\)/gu));
+    // The reply says why when that read says so, after it is sanitized and any rollback has answered, and the message
+    // and result it explains are the ones the reply's own confinement then judges.
+    const at = send.search(new RegExp(String.raw`if\s*\(\s*${withheld?.[1] ?? '$^'}\s*\)\s*\{?\s*McpWriteBarrier::ExplainWithheld\s*\(`, 'u'));
+    expect(at).toBeGreaterThan(read);
+    expect(at).toBeGreaterThan(lastIndexOfPattern(send, /SanitizeEngineErrorForResponse\s*\(/gu));
+    expect(at).toBeGreaterThan(send.search(/McpWriteBarrier::Rollback\s*\(/u));
+    const explained = /McpWriteBarrier::ExplainWithheld\s*\(\s*\w+\s*,\s*(\w+)\s*,\s*\w+\s*,\s*(\w+)\s*\)/u.exec(send);
+    expect(explained).not.toBeNull();
+    const confined = new RegExp(String.raw`McpReplyScope::Confine\s*\(\s*\*\s*\w+\s*,\s*RequestId\s*,\s*${explained?.[1] ?? '$^'}\s*,\s*${explained?.[2] ?? '$^'}\s*\)`, 'gu');
+    expect(at).toBeLessThan(lastIndexOfPattern(send, confined));
   });
 });
