@@ -96,7 +96,8 @@ bool FMcpSweetenerTailsTest::RunTest(const FString& Parameters)
     // Binomial(10, 1/2): P(X >= 8) = P(X <= 2) = 56 / 1024; P(X <= 0) = (1 - p)^n, kept to its digits however small.
     TestTrue(TEXT("P(X >= 8)"), FMath::IsNearlyEqual(McpSweeteners::BinomialAtLeast(10, 0.5, 8), 56.0 / 1024.0, 1e-12));
     TestTrue(TEXT("P(X <= 2)"), FMath::IsNearlyEqual(McpSweeteners::BinomialAtMost(10, 0.5, 2), 56.0 / 1024.0, 1e-12));
-    TestTrue(TEXT("P(X <= 0) of 4 million at 1e-3"), FMath::IsNearlyEqual(McpSweeteners::BinomialAtMost(4000000, 1e-3, 0) / FMath::Exp(4000000.0 * std::log1p(-1e-3)), 1.0, 1e-6));
+    // 400 thousand draws at 1e-3: (1 - p)^n is about 1e-174, far below where 1 - P(X >= 1) has any digits left.
+    TestTrue(TEXT("P(X <= 0) of 400 thousand at 1e-3"), FMath::IsNearlyEqual(McpSweeteners::BinomialAtMost(400000, 1e-3, 0) / FMath::Exp(400000.0 * std::log1p(-1e-3)), 1.0, 1e-6));
     TestEqual(TEXT("P(X >= 0)"), McpSweeteners::BinomialAtLeast(5, 0.3, 0), 1.0);
     TestEqual(TEXT("P(X >= 6) of 5"), McpSweeteners::BinomialAtLeast(5, 0.3, 6), 0.0);
     // A horizon past the ticks the statistics read is refused, not shortened; one within it is read whole.

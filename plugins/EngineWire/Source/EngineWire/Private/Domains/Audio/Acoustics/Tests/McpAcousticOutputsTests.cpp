@@ -44,6 +44,7 @@ bool FMcpAcousticOutputsTest::RunTest(const FString& Parameters)
     }
     Made->DecayTime = 2.0f;
     First.Keep();
+    Made->GetOutermost()->SetDirtyFlag(true); // an edit nobody saved
     McpAudioOutputs::FOutputs Other(TEXT("test:b@/Temp/Map"));
     TestFalse(TEXT("another owner's output is refused"), Other.Check(Folder, Name, UReverbEffect::StaticClass(), Error, Code));
     TestEqual(TEXT("as ASSET_EXISTS"), Code, FString(TEXT("ASSET_EXISTS")));
