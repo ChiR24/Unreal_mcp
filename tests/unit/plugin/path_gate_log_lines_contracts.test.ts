@@ -262,6 +262,10 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     expect(serialize).toContain('Each.Named = Held ? McpLogReaders::NamedNow(Each.Line.Text) : FString();');
     expect(serialize.indexOf('NamedNow(')).toBeLessThan(serialize.indexOf('FScopeLock Lock(&Guard);'));
     expect(code('Core/Requests/McpLogCapture.h')).toMatch(/CanBeUsedOnAnyThread\(\) const override \{ return true; \}/u);
+    // The capture asks whose request logged a line on the thread that hands it the line. GLog hands a device that may be
+    // used on several threads each line on the thread that logged it, before the log call returns. Any other device gets
+    // its lines later, on GLog's own logging thread, where no request is served and a line's caller can no longer be told.
+    expect(code('Core/Requests/McpLogCapture.h')).toMatch(/CanBeUsedOnMultipleThreads\(\) const override \{ return true; \}/u);
     const take = sliceBetween(capture, 'TArray<FMcpLogCapture::FLine> FMcpLogCapture::TakeShown()', '\n}\n');
     expect(take).toContain('McpLogReaders::MayShow(*Held, EngineWireSubsystemResponse::SanitizeEngineErrorForResponse(Each.Line.Text), Named)');
     const console = code('Domains/ConsoleCommand/McpConsoleHandlers.cpp');

@@ -15,6 +15,7 @@
 #include "Engine/World.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "EngineWireSettings.h"
+#include "HAL/IConsoleManager.h"
 #include "MCP/Transport/McpNativeTransport.h"
 #include "McpConnectionManager.h"
 #include "Misc/AutomationTest.h"
@@ -23,8 +24,6 @@
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "Tests/PathGate/McpPathGateFixture.h"
 #include "Transport/WebSocket/McpBridgeWebSocket.h"
-
-#include <atomic>
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPathGateLogReachTest, "EngineWire.PathGate.LogReach",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -48,12 +47,12 @@ FMcpCapabilityPrincipal Owner()
 	return SignedIn(Made);
 }
 
-// console_command as Caller (none: the owner's in-process call): whether it ran, and the `log` its reply carries.
-bool ConsoleLog(UEngineWireSubsystem& Subsystem, const FMcpCapabilityPrincipal* Caller, const FString& RequestId, FString& OutLog)
+// console_command Command as Caller (none: the owner's in-process call): whether it ran, and the `log` its reply carries.
+bool ConsoleLog(UEngineWireSubsystem& Subsystem, const FMcpCapabilityPrincipal* Caller, const FString& Command, const FString& RequestId, FString& OutLog)
 {
 	const McpCapabilityPrincipal::FActiveRequestScope Scope(Caller);
 	const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
-	Payload->SetStringField(TEXT("command"), TEXT("r.ScreenPercentage"));
+	Payload->SetStringField(TEXT("command"), Command);
 	const FMcpCapturedResponse Reply = McpCaptureResponse(RequestId,
 		[&]() { FMcpUiHandlerAccess::ConsoleCommand(Subsystem, RequestId, Payload, nullptr); }, false);
 	if (Reply.Result.IsValid()) { Reply.Result->TryGetStringField(TEXT("log"), OutLog); }
@@ -188,29 +187,38 @@ bool FMcpPathGateLogReachTest::RunTest(const FString& Parameters)
 	{
 		return false;
 	}
-	// Another team's work logging on a worker thread while each runs console_command.
-	std::atomic<bool> bStop{false};
-	TFuture<void> Worker = Async(EAsyncExecution::Thread, [&bStop, &Id]()
+	// Another team's work logs on a worker thread while each caller's console_command runs. The command sets this
+	// variable, and its change callback runs inside the call: after the call's capture opened and before the call reads
+	// it. The callback has a worker thread log a line of its own, named for the value the call set, and waits until the
+	// worker is done, so each call gets exactly one such line while its capture is open. The capture can be used on
+	// several threads, so GLog hands it the line on the worker, before UE_LOG returns, and never queues it for another
+	// thread: once the worker is done the line is in the capture, and nothing is left to flush.
+	const FString Name = TEXT("McpPathGateLogReachWorker") + Id, WorkerLine = TEXT("McpWorkerLine") + Id;
+	IConsoleVariable* Variable = IConsoleManager::Get().RegisterConsoleVariable(*Name, FString(), TEXT("A path gate test's worker line."), ECVF_Default);
+	if (!TestNotNull(TEXT("the test's console variable is registered"), Variable))
 	{
-		while (!bStop.load())
-		{
-			UE_LOG(LogTemp, Display, TEXT("Building BP_PGBoss_C_3%s"), *Id);
-			UE_LOG(LogTemp, Display, TEXT("TeamB-PG%s import done"), *Id);
-			FPlatformProcess::Sleep(0.01f);
-		}
-	});
+		return false;
+	}
+	TArray<FString> Logged;
+	Variable->SetOnChangedCallback(FConsoleVariableDelegate::CreateLambda([&WorkerLine, &Logged](IConsoleVariable* Changed)
+	{
+		const FString Marker = WorkerLine + Changed->GetString();
+		Async(EAsyncExecution::Thread, [Marker]() { UE_LOG(LogTemp, Display, TEXT("%s"), *Marker); }).Wait();
+		Logged.Add(Marker);
+	}));
 	// Team A is given the level open in the editor (its folder added to Team A's), as a console command runs in a world.
 	const UWorld* Open = McpHandlerUtils::GetEditorWorldUnheld();
 	FMcpCapabilityPrincipal OpenToA = Fixture.A;
 	if (Open) { OpenToA.AllowedPathPrefixes.Add(FPackageName::GetLongPackagePath(Open->GetOutermost()->GetName())); }
 	FString ForA, ForOwner;
-	const bool bRanForA = ConsoleLog(*Subsystem, &OpenToA, TEXT("pathgate-logreach-console-a-") + Id, ForA);
-	const bool bRanForOwner = ConsoleLog(*Subsystem, nullptr, TEXT("pathgate-logreach-console-owner-") + Id, ForOwner);
-	bStop = true;
-	Worker.Wait();
-	TestTrue(TEXT("console_command runs for Team A and the owner"), bRanForA && bRanForOwner);
-	TestFalse(TEXT("Team A's console log holds no line of another thread's"), ForA.Contains(Id));
-	TestTrue(TEXT("the owner's holds both"), ForOwner.Contains(TEXT("Building BP_PGBoss_C_3") + Id) && ForOwner.Contains(TEXT("TeamB-PG") + Id));
+	const bool bRanForA = ConsoleLog(*Subsystem, &OpenToA, Name + TEXT(" ForA"), TEXT("pathgate-logreach-console-a-") + Id, ForA);
+	const bool bRanForOwner = ConsoleLog(*Subsystem, nullptr, Name + TEXT(" ForOwner"), TEXT("pathgate-logreach-console-owner-") + Id, ForOwner);
+	IConsoleManager::Get().UnregisterConsoleObject(Variable, false);
+	// The command text never holds WorkerLine, so a call's log holds it only if the capture kept the worker's line.
+	TestTrue(TEXT("console_command runs for Team A and the owner, a worker logging its own line inside each call"),
+		bRanForA && bRanForOwner && Logged == TArray<FString>{WorkerLine + TEXT("ForA"), WorkerLine + TEXT("ForOwner")});
+	TestFalse(TEXT("Team A's console log holds no line another thread logged while its command ran"), ForA.Contains(WorkerLine));
+	TestTrue(TEXT("the owner's holds the one logged while its command ran"), ForOwner.Contains(WorkerLine + TEXT("ForOwner")));
 
 	// Blueprint runtime errors of one Play: Team B's Blueprint in its level, Team A's in Team B's level, Team A's in its own,
 	// and two more of Team A's in its own whose messages it built: one naming Team B's material by its bare name, one its own.
