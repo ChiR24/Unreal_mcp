@@ -5,7 +5,9 @@
 // whole bucket its bound columns select. Each (bound columns, range column) order is the relation's tuples grouped by
 // the bound columns and sorted by the range column in the order comparisons use (Builtin::Compare), built when a second
 // scan asks for it and rebuilt only after the relation changes. Only relations of lower strata are scanned this way:
-// they hold still while a stratum is evaluated, so an order is built once and read many times.
+// they hold still while a stratum is evaluated, so an order is built once and read many times. The budget is spent on
+// every tuple walked (one outside the bounds too), on each order built (each tuple put in it, each comparison of its
+// sort) and on each comparison of a bisection.
 
 #include "Foundation/Datalog/McpDatalog.h"
 #include "Foundation/Datalog/McpDatalogBuiltin.h"
@@ -48,7 +50,7 @@ bool FEngine::Scan(const FRule& Rule, const TArray<FLiteral>& Body, const FLiter
 	bool bLarge = false;
 	if (&Body == &Rule.Body && Rule.Ranges.Num() > 0 && Mask != Full)
 	{
-		Bucket = Mask != 0 ? Source.Base->Lookup(Mask, Key) : nullptr;
+		Bucket = Mask != 0 ? BucketOf(*Source.Base, Mask, Key) : nullptr;
 		bLarge = (Mask == 0 ? Source.Base->Num() : Bucket ? Bucket->Num() : 0) >= MinRangeScan;
 	}
 	// Each free column's tightest bound each way, from the comparisons on its variable that can be evaluated now.
@@ -105,6 +107,10 @@ bool FEngine::Scan(const FRule& Rule, const TArray<FLiteral>& Body, const FLiter
 		}
 		if (!Entry->bBuilt)
 		{
+			if (!Spend(InsertSteps * Source.Base->Num()))
+			{
+				return false; // each tuple put in the order: spent before it is built, so none is left half built
+			}
 			Entry = MakeShared<FRelation::FSorted>(); // a fresh one: a scan further out may hold the old
 			Entry->Version = Source.Base->Version;
 			Entry->bBuilt = true;
@@ -113,17 +119,19 @@ bool FEngine::Scan(const FRule& Rule, const TArray<FLiteral>& Body, const FLiter
 			{
 				Entry->Buckets.FindOrAdd(FRelation::KeyOf(Tuple, Mask)).Add(Tuple);
 			}
+			int64 Compared = 0;
 			for (TPair<FTuple, TArray<FTuple>>& Each : Entry->Buckets)
 			{
-				Each.Value.Sort([this, Col](const FTuple& A, const FTuple& B) { return Builtin::Compare(Values[A.V[Col]], Values[B.V[Col]]) < 0; });
+				Each.Value.Sort([this, Col, &Compared](const FTuple& A, const FTuple& B) { ++Compared; return Builtin::Compare(Values[A.V[Col]], Values[B.V[Col]]) < 0; });
 			}
+			Spend(Compared); // each comparison of the sort (the walk below stops if this was past the budget)
 		}
 		const TArray<FTuple>* Tuples = Entry->Buckets.Find(Key);
 		// The first tuple at or past Lo, and the first past Hi (both inclusive: the comparisons themselves run after).
 		const auto Bisect = [&](const FValue& Bound, bool bPast)
 		{
 			int32 L = 0, R = Tuples->Num();
-			while (L < R)
+			while (L < R && Spend(1))
 			{
 				const int32 M = (L + R) / 2;
 				const int32 C = Builtin::Compare(Values[(*Tuples)[M].V[Range.Col]], Bound);
@@ -141,18 +149,22 @@ bool FEngine::Scan(const FRule& Rule, const TArray<FLiteral>& Body, const FLiter
 			To = FMath::Max(A, B);
 		}
 	}
-	// Every tuple walked is first held to the bounds: one outside them never reaches the rest of the join.
-	const auto Visit = [&](const FTuple& Tuple, const FRelation* Exclude)
+	// Every tuple walked spends a step and is first held to the bounds: one outside them never reaches the rest of the join.
+	const auto Inside = [&](const FTuple& Tuple)
 	{
 		for (const FRange& Range : Ranges)
 		{
 			const FValue& Value = Values[Tuple.V[Range.Col]];
 			if ((Range.bLo && Builtin::Compare(Value, Range.Lo) < 0) || (Range.bHi && Builtin::Compare(Value, Range.Hi) > 0))
 			{
-				return true;
+				return false;
 			}
 		}
-		return (Exclude && Exclude->Contains(Tuple)) || Fn(Tuple);
+		return true;
+	};
+	const auto Visit = [&](const FTuple& Tuple, const FRelation* Exclude)
+	{
+		return Spend(1) && (!Inside(Tuple) || (Exclude && Exclude->Contains(Tuple)) || Fn(Tuple));
 	};
 	bool bGoOn = true;
 	if (Best)
@@ -178,8 +190,8 @@ bool FEngine::Scan(const FRule& Rule, const TArray<FLiteral>& Body, const FLiter
 	}
 	else
 	{
-		bGoOn = Source.Base->ForEach(Mask, Key, Full, Source.Exclude, Fn);
+		bGoOn = Walk(*Source.Base, Source.Exclude, Mask, Key, Full, Fn);
 	}
-	return bGoOn && (!Source.Include || Source.Include->ForEach(Mask, Key, Full, nullptr, [&](const FTuple& Tuple) { return Visit(Tuple, nullptr); }));
+	return bGoOn && (!Source.Include || Walk(*Source.Include, nullptr, Mask, Key, Full, [&](const FTuple& Tuple) { return !Inside(Tuple) || Fn(Tuple); }));
 }
 } // namespace McpDatalog

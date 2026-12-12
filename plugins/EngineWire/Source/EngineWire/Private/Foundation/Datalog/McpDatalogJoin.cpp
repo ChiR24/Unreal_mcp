@@ -38,7 +38,7 @@ bool FEngine::Exists(const FLiteral& Literal, const FBinding& Binding, EView Vie
 	const FMask Full = FMask((1 << Key.N) - 1);
 	const FSource Source = SourceOf(Literal.Rel, View);
 	const auto Stop = [](const FTuple&) { return false; };
-	return !Source.Base->ForEach(Mask, Key, Full, Source.Exclude, Stop) || (Source.Include && !Source.Include->ForEach(Mask, Key, Full, nullptr, Stop));
+	return !Walk(*Source.Base, Source.Exclude, Mask, Key, Full, Stop) || (Source.Include && !Walk(*Source.Include, nullptr, Mask, Key, Full, Stop));
 }
 
 void FEngine::Join(const FRule& Rule, int32 At, FRelation* Delta, EView View, const FTuple* Head, TFunctionRef<bool(const FTuple&)> Emit,
@@ -125,6 +125,10 @@ bool FEngine::Step(const FRule& Rule, const TArray<FLiteral>& Body, const TArray
 			{
 				return true;
 			}
+			if (!Spend(InsertSteps + Value.Text.Len() / 64))
+			{
+				return false; // the value is interned: its text hashed into the value table
+			}
 			Binding[Free] = Intern(Value);
 			const bool bGoOn = Step(Rule, Body, Order, Index + 1, At, Delta, View, Binding, Done);
 			Binding[Free] = INDEX_NONE;
@@ -179,13 +183,10 @@ bool FEngine::Step(const FRule& Rule, const TArray<FLiteral>& Body, const TArray
 		}
 	}
 	// Binds the literal's free variables to Tuple (a variable twice in it must match itself), runs the rest, unbinds.
+	// The walk that hands it each tuple spends the step for it (Walk, Scan).
 	bool bMatched = false;
 	const auto Try = [&](const FTuple& Tuple) -> bool
 	{
-		if (!Spend(1))
-		{
-			return false;
-		}
 		TArray<int32, TInlineAllocator<MaxArity>> Set;
 		bool bFits = true;
 		for (int32 Col = 0; Col < Key.N && bFits; ++Col)
@@ -232,15 +233,15 @@ bool FEngine::Step(const FRule& Rule, const TArray<FLiteral>& Body, const TArray
 	};
 	if (bFromDelta)
 	{
-		return Delta->ForEach(Mask, Key, Full, nullptr, Try);
+		return Walk(*Delta, nullptr, Mask, Key, Full, Try);
 	}
 	const FSource Source = SourceOf(Literal.Rel, View);
 	if (Literal.bNegated)
 	{
-		Source.Base->ForEach(Mask, Key, Full, Source.Exclude, Try);
+		Walk(*Source.Base, Source.Exclude, Mask, Key, Full, Try);
 		if (!bMatched && Source.Include)
 		{
-			Source.Include->ForEach(Mask, Key, Full, nullptr, Try);
+			Walk(*Source.Include, nullptr, Mask, Key, Full, Try);
 		}
 		return bMatched ? true : Step(Rule, Body, Order, Index + 1, At, Delta, View, Binding, Done);
 	}

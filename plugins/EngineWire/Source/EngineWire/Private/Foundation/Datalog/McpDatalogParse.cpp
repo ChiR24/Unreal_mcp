@@ -11,7 +11,7 @@
 
 namespace McpDatalog
 {
-FString FEngine::Load(const FString& Program)
+FString FEngine::Load(const FString& Program, bool bDerive)
 {
 	Clear();
 	FLexer Lex{Program};
@@ -185,7 +185,10 @@ FString FEngine::Load(const FString& Program)
 	{
 		return Prepared;
 	}
-	Reset(TArray<FAtomText>());
+	if (bDerive)
+	{
+		Reset(TArray<FAtomText>());
+	}
 	return FString();
 }
 

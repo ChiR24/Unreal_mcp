@@ -11,11 +11,11 @@ void FEngine::NoteAdd(int32 Rel, const FTuple& Tuple)
 {
 	if (Minus[Rel].Contains(Tuple))
 	{
-		Minus[Rel].Remove(Tuple);
+		Erase(Minus[Rel], Tuple);
 	}
 	else
 	{
-		Plus[Rel].Add(Tuple);
+		Insert(Plus[Rel], Tuple);
 	}
 }
 
@@ -23,11 +23,11 @@ void FEngine::NoteRemove(int32 Rel, const FTuple& Tuple)
 {
 	if (Plus[Rel].Contains(Tuple))
 	{
-		Plus[Rel].Remove(Tuple);
+		Erase(Plus[Rel], Tuple);
 	}
 	else
 	{
-		Minus[Rel].Add(Tuple);
+		Insert(Minus[Rel], Tuple);
 	}
 }
 

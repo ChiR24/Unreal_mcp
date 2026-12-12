@@ -82,24 +82,29 @@ class ENGINEWIRE_API FEngine
 {
 public:
 	/** Reads Program in clingo's syntax (rules and #show lines; facts too, which hold beside every set of facts given and
-	 *  which no Apply removes); an error names the line, empty when it parses and stratifies. */
-	FString Load(const FString& Program);
+	 *  which no Apply removes); an error names the line, empty when it parses and stratifies. With bDerive the program's
+	 *  own facts are derived at once, under the budget set (SetBudget first; Stopped() says if it ran out); without, by
+	 *  the Reset a caller makes next, the only evaluation then (read nothing and Apply nothing before it). */
+	FString Load(const FString& Program, bool bDerive = true);
 
 	/** Reads Program in Soufflé's syntax (Souffle/McpSouffleAst.h): its .decl lines give each relation's column types,
 	 *  .output marks the shown relations and .functor declares the native functors, each of which must have been given to
-	 *  SetFunctor first. Rules are checked for safety and types, and stratified; facts in the program are kept. */
-	FString LoadSouffle(const FString& Program);
+	 *  SetFunctor first. Rules are checked for safety and types, and stratified; facts in the program are kept, and
+	 *  derived as Load says. */
+	FString LoadSouffle(const FString& Program, bool bDerive = true);
 
 	/** The function behind @Name, for LoadSouffle. */
 	void SetFunctor(const FString& Name, FFunctor Functor) { Functors.Add(Name, MoveTemp(Functor)); }
 
-	/** The most work one Reset or Apply may do. Past any of it the evaluation stops where it is: Stopped() says why, and
-	 *  the relations hold only what was derived so far (Reset again before reading them). The defaults stop only a
-	 *  runaway (more facts than memory holds, a text doubled without end): a caller that runs rules it was sent, such as
-	 *  query_result's, sets tighter ones. */
+	/** The most work one Reset or Apply (or Load's derivation) may do. Past any of it the evaluation stops where it is:
+	 *  Stopped() says why, and the relations hold only what was derived so far (Reset again before reading them). Every
+	 *  kind of work is spent in steps weighed by its rough cost, so a budget of steps bounds the time whatever the rules'
+	 *  shape. The
+	 *  defaults stop only a runaway (more facts than memory holds, a text doubled without end): a caller that runs rules
+	 *  it was sent, such as query_result's, sets tighter ones, before it loads them. */
 	struct FBudget
 	{
-		int64 Steps = 10000000000ll; // join work: each tuple read, literal tried, join begun (JoinSteps), pattern state
+		int64 Steps = 10000000000ll; // all evaluation work, each kind weighed by its cost (McpDatalogBudget.cpp)
 		int64 Derived = 100000000;   // facts the rules derive (each time one is derived)
 		int64 Text = 256000000;      // characters of new text its expressions build (cat(x, x) again and again)
 	};
@@ -218,8 +223,11 @@ private:
 	void NoteRemove(int32 Rel, const FTuple& Tuple);
 	FChanges Finish(FChanges Changes);
 
-	// The budget (McpDatalogBudget.cpp). Spending is const: expressions are evaluated const and spend text.
-	static constexpr int64 JoinSteps = 256; // a join begun (a round of a recursive rule begins at least one)
+	// The budget (McpDatalogBudget.cpp). Spending is const: expressions are evaluated const and spend text. Each kind of
+	// work weighs roughly its cost against a tuple walked, a literal tried or a fact derived (1 each).
+	static constexpr int64 JoinSteps = 8;    // a join begun: its plan and bindings set up
+	static constexpr int64 RoundSteps = 32;  // a round of semi-naive evaluation: its delta relations made and freed
+	static constexpr int64 InsertSteps = 8;  // a tuple hashed into (or out of) a set or an index; a value interned
 	struct FLeft
 	{
 		int64 Steps = 0;
@@ -229,6 +237,14 @@ private:
 	void BeginBudget();
 	/** Spends Steps; false once any budget is spent, and every join then stops. */
 	bool Spend(int64 Steps) const;
+	/** Fn for each tuple of Rel (not in Exclude) whose Mask columns hold Key's values (Full: every column), a step spent
+	 *  on each tuple walked, excluded or not; false when Fn or the budget stopped it. */
+	bool Walk(FRelation& Rel, const FRelation* Exclude, FMask Mask, const FTuple& Key, FMask Full, TFunctionRef<bool(const FTuple&)> Fn) const;
+	/** Rel's bucket for Key's Mask columns, the index it builds the first time spent (each tuple put in it). */
+	const FRelation::FBucket* BucketOf(FRelation& Rel, FMask Mask, const FTuple& Key) const;
+	/** Rel.Add and Rel.Remove, the hashing they do spent (the set and each index; the bucket walked to remove). */
+	bool Insert(FRelation& Rel, const FTuple& Tuple) const;
+	bool Erase(FRelation& Rel, const FTuple& Tuple) const;
 	bool Derive() const;
 	bool Stop(const TCHAR* What, int64 Of) const;
 	/** A call of a built-in or native functor (E) on Args into Out, its text spent; false when it has no value. */

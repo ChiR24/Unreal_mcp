@@ -1,10 +1,16 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// The work an evaluation may do (McpDatalog.h FBudget), spent as a Reset or Apply runs: steps of join work, facts
-// derived and characters of new text. Past any of it every join stops where it is (a step, a tuple, a derived fact
-// all answer "stop"), so a rule that derives without end, a join of everything with everything or a text that doubles
-// each round ends with Stopped() saying why. The comparisons whose cost grows with their texts (texts ordered,
-// contains, match) spend it here too, contains and match in linear time (Regex/McpDatalogRegex.h).
+// The work an evaluation may do (McpDatalog.h FBudget), spent as a Reset or Apply runs: steps of work, facts derived
+// and characters of new text. Past any of it every join stops where it is (a step, a tuple, a derived fact all answer
+// "stop"), so a rule that derives without end, a join of everything with everything or a text that doubles each round
+// ends with Stopped() saying why. Every kind of work the evaluation does is spent, each weighed by its rough cost
+// against a tuple walked (McpDatalog.h JoinSteps, RoundSteps, InsertSteps): each tuple walked (one a comparison's
+// range or the view's exclusions then skip too), each literal tried, each join and each round begun, each tuple hashed
+// into or out of a relation, a delta or an index (an index built whole the first time a join asks for it), each value
+// interned, each sorted order built, each aggregate group looked up. So the steps follow the time whatever the rules'
+// shape: one fact a round, a scan its comparisons narrow, a join of everything. The comparisons whose cost grows with
+// their texts (texts ordered, contains, match) spend it here too, contains and match in linear time
+// (Regex/McpDatalogRegex.h).
 
 #include "Foundation/Datalog/McpDatalog.h"
 #include "Foundation/Datalog/McpDatalogBuiltin.h"
@@ -39,6 +45,58 @@ bool FEngine::Derive() const
 {
 	--Left.Derived;
 	return Left.Derived >= 0 ? Spend(1) : Stop(TEXT("derived facts"), Budget.Derived);
+}
+
+bool FEngine::Walk(FRelation& Rel, const FRelation* Exclude, FMask Mask, const FTuple& Key, FMask Full, TFunctionRef<bool(const FTuple&)> Fn) const
+{
+	const auto Visit = [this, Exclude, &Fn](const FTuple& Tuple) { return Spend(1) && ((Exclude && Exclude->Contains(Tuple)) || Fn(Tuple)); };
+	if (Mask == Full)
+	{
+		return !Rel.Contains(Key) || Visit(Key);
+	}
+	if (Mask == 0)
+	{
+		for (const FTuple& Tuple : Rel.All)
+		{
+			if (!Visit(Tuple))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+	const FRelation::FBucket* Found = BucketOf(Rel, Mask, Key);
+	for (int32 Index = 0; Found && Index < Found->Num(); ++Index)
+	{
+		if (!Visit((*Found)[Index]))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+const FRelation::FBucket* FEngine::BucketOf(FRelation& Rel, FMask Mask, const FTuple& Key) const
+{
+	if (!Rel.Index.Contains(Mask))
+	{
+		Spend(InsertSteps * Rel.Num());
+	}
+	return Rel.Lookup(Mask, Key);
+}
+
+bool FEngine::Insert(FRelation& Rel, const FTuple& Tuple) const
+{
+	Spend(InsertSteps * (1 + Rel.Index.Num()));
+	return Rel.Add(Tuple);
+}
+
+bool FEngine::Erase(FRelation& Rel, const FTuple& Tuple) const
+{
+	int64 Scanned = 0;
+	const bool bHad = Rel.Remove(Tuple, &Scanned);
+	Spend(InsertSteps * (1 + Rel.Index.Num()) + Scanned);
+	return bHad;
 }
 
 bool FEngine::Call(const FExpr& E, TArrayView<const FValue> Args, FValue& Out) const

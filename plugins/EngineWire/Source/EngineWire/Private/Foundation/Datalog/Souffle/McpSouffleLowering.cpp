@@ -210,7 +210,7 @@ FString FSouffleLowering::Run()
 	return FString();
 }
 
-FString FEngine::LoadSouffle(const FString& Program)
+FString FEngine::LoadSouffle(const FString& Program, bool bDerive)
 {
 	Clear();
 	Souffle::FProgram Ast;
@@ -234,8 +234,11 @@ FString FEngine::LoadSouffle(const FString& Program)
 		Clear();
 		return Error;
 	}
-	FString Unused;
-	Reset(FFactSet(), Unused);
+	if (bDerive)
+	{
+		FString Why; // the program's own facts derived under the budget set; Stopped() keeps why they stopped
+		Reset(FFactSet(), Why);
+	}
 	return FString();
 }
 } // namespace McpDatalog

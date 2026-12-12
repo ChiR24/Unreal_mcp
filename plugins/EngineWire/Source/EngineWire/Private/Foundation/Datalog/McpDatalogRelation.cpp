@@ -82,7 +82,7 @@ bool FRelation::Add(const FTuple& Tuple)
 	return true;
 }
 
-bool FRelation::Remove(const FTuple& Tuple)
+bool FRelation::Remove(const FTuple& Tuple, int64* OutScanned)
 {
 	if (All.Remove(Tuple) == 0)
 	{
@@ -94,6 +94,10 @@ bool FRelation::Remove(const FTuple& Tuple)
 		const FTuple Key = KeyOf(Tuple, Each.Key);
 		if (FBucket* Bucket = Each.Value.Find(Key))
 		{
+			if (OutScanned)
+			{
+				*OutScanned += Bucket->Num(); // the swap below finds Tuple by walking its bucket
+			}
 			Bucket->RemoveSingleSwap(Tuple, MCP_DISALLOW_SHRINKING);
 			if (Bucket->Num() == 0)
 			{
@@ -102,31 +106,6 @@ bool FRelation::Remove(const FTuple& Tuple)
 		}
 	}
 	return true;
-}
-
-bool FRelation::ForEach(FMask Mask, const FTuple& Key, FMask Full, const FRelation* Exclude, TFunctionRef<bool(const FTuple&)> Fn)
-{
-	if (Mask == Full)
-	{
-		return !Contains(Key) || (Exclude && Exclude->Contains(Key)) || Fn(Key);
-	}
-	const auto Visit = [Exclude, &Fn](const auto& Tuples)
-	{
-		for (const FTuple& Tuple : Tuples)
-		{
-			if ((!Exclude || !Exclude->Contains(Tuple)) && !Fn(Tuple))
-			{
-				return false;
-			}
-		}
-		return true;
-	};
-	if (Mask == 0)
-	{
-		return Visit(All);
-	}
-	const FBucket* Bucket = Lookup(Mask, Key);
-	return !Bucket || Visit(*Bucket);
 }
 
 const FRelation::FBucket* FRelation::Lookup(FMask Mask, const FTuple& Key)
@@ -160,6 +139,7 @@ void FEngine::Clear()
 	Plus.Reset();
 	Minus.Reset();
 	Stated.Reset();
+	StopWhy.Reset(); // a program loaded afresh has not stopped
 	bAnyShown = false;
 	// Value 0 stands for an unset column in index keys and is never a real value's id.
 	Values.Add(FValue::Symbol(TEXT("\x01unset")));

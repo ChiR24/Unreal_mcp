@@ -84,7 +84,7 @@ bool FEngine::EmitHead(const FRule& Rule, const FBinding& Binding, FTuple& Out)
 		if (Term.Kind == FTerm::EKind::Expr)
 		{
 			FValue Value;
-			if (!Eval(Rule, Term.Id, Binding, Value))
+			if (!Eval(Rule, Term.Id, Binding, Value) || !Spend(InsertSteps + Value.Text.Len() / 64))
 			{
 				return false;
 			}
@@ -97,6 +97,7 @@ bool FEngine::EmitHead(const FRule& Rule, const FBinding& Binding, FTuple& Out)
 		// A number into a float column is that float (the type check allows only this conversion).
 		if (Types.IsValidIndex(Col) && Types[Col] == EType::Float && Values[Id].Type == EType::Number)
 		{
+			Spend(InsertSteps);
 			Id = Intern(FValue::Float(double(Values[Id].Int)));
 		}
 		Out.V[Col] = Id;
@@ -121,13 +122,14 @@ void FEngine::Evaluate(int32 Stratum)
 			bRecursive |= Literal.Kind == FLiteral::EKind::Atom && !Literal.bNegated && Rels[Literal.Rel].Stratum == Stratum;
 		}
 	}
+	// Each fact derived is hashed into its relation (and that relation's indexes), and a new one into the next delta.
 	const auto Land = [&](TMap<int32, FRelation>& Into)
 	{
 		for (const TPair<int32, FTuple>& Each : Pending)
 		{
-			if (Now[Each.Key].Add(Each.Value) && bRecursive)
+			if (Insert(Now[Each.Key], Each.Value) && bRecursive)
 			{
-				Into.FindOrAdd(Each.Key).Add(Each.Value);
+				Insert(Into.FindOrAdd(Each.Key), Each.Value);
 			}
 		}
 		Pending.Reset();
@@ -154,13 +156,14 @@ void FEngine::Evaluate(int32 Stratum)
 	{
 		Timed(Index, Frontier, [&]() { Join(Rules[Index], INDEX_NONE, nullptr, EView::Now, nullptr, Gather(Rules[Index].Head.Rel)); });
 	}
-	while (Frontier.Num() > 0)
+	// Each round spends its own making (RoundSteps) and a step for each literal it looks at for a delta.
+	while (Frontier.Num() > 0 && Spend(RoundSteps))
 	{
 		TMap<int32, FRelation> Next;
 		for (const int32 Index : Strata[Stratum])
 		{
 			const FRule& Rule = Rules[Index];
-			for (int32 At = 0; At < Rule.Body.Num(); ++At)
+			for (int32 At = 0; At < Rule.Body.Num() && Spend(1); ++At)
 			{
 				const FLiteral& Literal = Rule.Body[At];
 				FRelation* Delta = Literal.Kind == FLiteral::EKind::Atom && !Literal.bNegated && Rels[Literal.Rel].Stratum == Stratum
