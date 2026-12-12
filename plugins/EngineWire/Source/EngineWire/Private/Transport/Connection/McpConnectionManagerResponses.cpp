@@ -31,13 +31,33 @@ TArray<TSharedPtr<FMcpBridgeWebSocket>> FMcpConnectionManager::LogRecipients(
       }
     }
   }
+  if (Subscribers.IsEmpty()) {
+    return Subscribers;
+  }
   // Each socket is sent only what its own principal may read (every subscriber was sent every line, so a socket held
   // to /Game/TeamA heard what Team B did), and one with no principal on record nothing (outside the subscribers' lock:
-  // AuthSocketsMutex is taken alone).
-  Subscribers.RemoveAll([this, MayRead](const TSharedPtr<FMcpBridgeWebSocket> &Sock) {
+  // AuthSocketsMutex is taken alone). One whose authority changed since it authenticated (a narrowed profile, a
+  // replaced token file) is sent nothing either, as its request is refused (AuthorizeAutomationRequest), and its
+  // subscription ends as that refusal ends it: it was heard under the old prefixes until it next sent a request.
+  const uint32 Current = McpCapabilityPrincipal::AuthorityRevision(*GetDefault<UEngineWireSettings>());
+  TArray<FMcpBridgeWebSocket *> Stale;
+  Subscribers.RemoveAll([this, MayRead, Current, &Stale](const TSharedPtr<FMcpBridgeWebSocket> &Sock) {
     FMcpCapabilityPrincipal Principal;
-    return !FindLiveSocketPrincipal(Sock.Get(), Principal) || !MayRead(Principal);
+    if (!FindLiveSocketPrincipal(Sock.Get(), Principal)) {
+      return true;
+    }
+    if (Principal.AuthorityRevision != Current) {
+      Stale.Add(Sock.Get());
+      return true;
+    }
+    return !MayRead(Principal);
   });
+  if (!Stale.IsEmpty()) {
+    FScopeLock Lock(&LogSubscribersMutex);
+    for (FMcpBridgeWebSocket *Sock : Stale) {
+      LogSubscriberSockets.Remove(Sock);
+    }
+  }
   return Subscribers;
 }
 

@@ -110,7 +110,8 @@ private:
 	friend class FMcpPathGateLogReachTest;
 
 	// The subscribed sessions a log event goes to: each with a principal on record (GetSessionPrincipal) that MayRead
-	// allows. A session with none (one closing as the event is sent) is sent nothing, never read as one held to no path.
+	// allows. A session with none (one closing as the event is sent) is sent nothing, never read as one held to no path;
+	// one whose principal predates the current authority (AuthorityRevision) nothing until its next request.
 	TSet<FString> LogEventRecipients(TFunctionRef<bool(const FMcpCapabilityPrincipal&)> MayRead);
 
 	enum class ESessionValidationResult

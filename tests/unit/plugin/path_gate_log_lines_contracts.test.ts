@@ -150,9 +150,16 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     const funnel = sliceBetween(code('Core/Subsystem/EngineWireSubsystemResponses.cpp'), 'void UEngineWireSubsystem::BroadcastAutomationEvent(', '\n}\n');
     expect(funnel).toContain('SendRawMessageToLogSubscribers(SerializedEvent, MayRead)');
     expect(funnel).toContain('BroadcastLogEventNotification(Event, MayRead)');
-    // A subscriber with no principal on record is sent nothing: none read as one held to no path.
+    // A subscriber with no principal on record is sent nothing: none read as one held to no path. One whose authority
+    // changed since it authenticated is sent nothing and unsubscribed, as the refusal of its next request does.
     const responses = code('Transport/Connection/McpConnectionManagerResponses.cpp');
-    expect(sliceBetween(responses, 'FMcpConnectionManager::LogRecipients(', '\n}\n')).toContain('return !FindLiveSocketPrincipal(Sock.Get(), Principal) || !MayRead(Principal);');
+    const sockets = sliceBetween(responses, 'FMcpConnectionManager::LogRecipients(', '\n}\n');
+    expect(sockets).toMatch(/if \(!FindLiveSocketPrincipal\(Sock\.Get\(\), (\w+)\)\)\s*\{\s*return true;\s*\}\s*if \(\1\.AuthorityRevision != (\w+)\)\s*\{\s*\w+\.Add\(Sock\.Get\(\)\);\s*return true;\s*\}\s*return !MayRead\(\1\);/u);
+    expect(sockets).toMatch(/const uint32 (\w+) = McpCapabilityPrincipal::AuthorityRevision\(\*GetDefault<UEngineWireSettings>\(\)\);/u);
+    expect(sockets).toMatch(/FScopeLock Lock\(&LogSubscribersMutex\);\s*for \(FMcpBridgeWebSocket \*(\w+) : \w+\)\s*\{\s*LogSubscriberSockets\.Remove\(\1\);/u);
+    // The revision is read only when a socket is subscribed: an idle log costs no token-file read per line.
+    expect(sockets.indexOf('if (Subscribers.IsEmpty())')).toBeGreaterThan(-1);
+    expect(sockets.indexOf('if (Subscribers.IsEmpty())')).toBeLessThan(sockets.indexOf('AuthorityRevision('));
     expect(sliceBetween(responses, 'bool FMcpConnectionManager::SendRawMessageToLogSubscribers(', '\n}\n')).toContain('for (const TSharedPtr<FMcpBridgeWebSocket> &Sock : LogRecipients(MayRead))');
     const authority = code('Transport/Connection/McpConnectionManagerAuthority.cpp');
     expect(sliceBetween(authority, 'bool FMcpConnectionManager::FindLiveSocketPrincipal(', '\n}\n')).toMatch(/if \(!Found \|\| !AuthenticatedSockets\.Contains\(SocketPtr\)\)\s*\{\s*return false;/u);
@@ -164,7 +171,13 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     const notifications = code('MCP/Transport/Methods/McpNativeTransportNotifications.cpp');
     const sessions = sliceBetween(notifications, 'TSet<FString> FMcpNativeTransport::LogEventRecipients(', '\n}\n');
     expect(sessions).toContain('const FMcpCapabilityPrincipal Principal = GetSessionPrincipal(*It, &bOnRecord);');
-    expect(sessions).toContain('if (!bOnRecord || !MayRead(Principal))');
+    // A session whose authority changed since its last request is skipped, not unsubscribed: its next request takes
+    // that authority as it is now (VerifySessionPrincipal) and the subscription resumes.
+    expect(sessions).toMatch(/const uint32 (\w+) = McpCapabilityPrincipal::AuthorityRevision\(\*GetDefault<UEngineWireSettings>\(\)\);[\s\S]*if \(!bOnRecord \|\| Principal\.AuthorityRevision != \1 \|\| !MayRead\(Principal\)\)/u);
+    expect(sessions.indexOf('if (SubscribedSessions.IsEmpty())')).toBeGreaterThan(-1);
+    expect(sessions.indexOf('if (SubscribedSessions.IsEmpty())')).toBeLessThan(sessions.indexOf('AuthorityRevision('));
+    expect(sessions).not.toMatch(/LogEventSubscribedSessions\.Remove\(/u);
+    expect(code('MCP/Transport/McpNativeTransportSessionPrincipals.cpp')).toMatch(/if \(McpIsNativePrincipalSwap\(\*Bound, Presented\)\)\s*\{\s*return false;\s*\}[\s\S]*\*Bound = Presented;/u);
     const native = sliceBetween(notifications, 'int32 FMcpNativeTransport::BroadcastLogEventNotification(', '\n}\n');
     expect(native.indexOf('LogEventRecipients(MayRead)')).toBeGreaterThan(-1);
     expect(native.indexOf('LogEventRecipients(MayRead)')).toBeLessThan(native.indexOf('NotificationStreams'));

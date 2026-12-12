@@ -22,7 +22,7 @@ Connection/
 - `McpConnectionManagerMessages.cpp` — message routing, `bridge_hello` token, handshake gate, rate-limit calls.
 - `McpConnectionManagerSocketEvents.cpp` — socket events; clears per-socket rate state on teardown.
 - `McpConnectionManagerCancellation.cpp` — request cancellation (scoped, advisory).
-- `McpConnectionManagerResponses.cpp` — replies and progress back to the originating socket (the request-to-socket route), the log subscribers and their fan-out. A line goes only to a socket with a principal on record that may read it (`LogRecipients`); none on record is sent nothing.
+- `McpConnectionManagerResponses.cpp` — replies and progress back to the originating socket (the request-to-socket route), the log subscribers and their fan-out. A line goes only to a socket with a principal on record that may read it (`LogRecipients`); none on record is sent nothing, and one resolved under an older authority revision is sent nothing and unsubscribed, as its next request's `REAUTHENTICATION_REQUIRED` would do.
 - `McpConnectionManagerTelemetry.cpp` — per-request telemetry: the action a request id names and how it ended.
 - `McpConnectionManagerContentRoots.cpp` — the editor's content roots, for a client that checks paths before it sends them (`bridge_ack.contentRoots`, `content_roots_changed`).
 - `McpConnectionManagerChanges.cpp` — `changes_moved` (the change journal's cursor) from the ticker, at most once a second, to authenticated sockets whose principal holds Read; `bridge_ack.changesCursor` under the same rule. It tells a WebSocket client that `ue://changes` has more to read; the native `/mcp` transport announces the same move with its own `notifications/resources/updated`.

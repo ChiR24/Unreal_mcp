@@ -71,11 +71,13 @@ int32 LinesHolding(const TArray<FMcpLogCapture::FLine>& Lines, const FString& Te
 
 // The live log goes, on each door, to a subscriber with a principal on record that may read the line: Team A its own
 // line, not Team B's nor one no request logged; the owner every line; a subscriber with no principal on record nothing
-// (it was taken for one held to no path), and a socket told to authenticate again is no longer subscribed. A call's own
-// log (console_command's `log`) gives Team A neither another thread's lines nor its own naming Team B's content, and the
-// owner all of them. Team A is told of a Blueprint runtime error only when its Blueprint is its own (or the engine's), an
-// object in its own level raised it and its message names nothing of Team B's by a bare name, and then only of its own
-// hits and objects, with the variables and cause read at the first hit only when that hit was its own.
+// (it was taken for one held to no path), nor one whose authority changed since it signed in: a bridge socket's
+// subscription then ends, as the refusal of its next request ends it, and a native session's resumes with its next
+// request. A call's own log (console_command's `log`) gives Team A neither another thread's lines nor its own naming
+// Team B's content, and the owner all of them. Team A is told of a Blueprint runtime error only when its Blueprint is its
+// own (or the engine's), an object in its own level raised it and its message names nothing of Team B's by a bare name,
+// and then only of its own hits and objects, with the variables and cause read at the first hit only when that hit was
+// its own.
 bool FMcpPathGateLogReachTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -117,11 +119,17 @@ bool FMcpPathGateLogReachTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("bridge: a socket with no principal on record is sent no line"),
 			SentTo(ByB, SocketNone) || SentTo(FString(), SocketNone) || SentTo(ByA, SocketNone));
 
-		// Its authority changed since it authenticated: the request is refused, its principal forgotten and with it the
-		// subscription it was granted under.
+		// Its authority changed since it authenticated (a narrowed profile, a replaced token file): it is sent no line,
+		// its own included, before it sends another request, and the subscription it was granted under ends.
 		FMcpCapabilityPrincipal Stale = HeldA;
 		Stale.AuthorityRevision += 1;
 		Manager.SocketPrincipals.Add(SocketA.Get(), Stale);
+		TestFalse(TEXT("bridge: a stale socket is sent no line, its own included"), SentTo(ByA, SocketA));
+		TestFalse(TEXT("bridge: and is no longer subscribed"), Manager.LogSubscriberSockets.Contains(SocketA.Get()));
+		TestTrue(TEXT("bridge: the owner's current socket still is sent every line"), SentTo(ByB, SocketOwner));
+
+		// Its request is refused, its principal forgotten and with it the subscription.
+		Manager.LogSubscriberSockets.Add(SocketA.Get());
 		const TSharedPtr<FJsonObject> Request = MakeShared<FJsonObject>();
 		Request->SetStringField(TEXT("requestId"), TEXT("pathgate-logreach-reauth-") + Id);
 		Request->SetStringField(TEXT("action"), TEXT("inspect"));
@@ -153,6 +161,16 @@ bool FMcpPathGateLogReachTest::RunTest(const FString& Parameters)
 			ToA.Contains(SessionOwner) && ToB.Contains(SessionOwner) && ToNobody.Contains(SessionOwner));
 		TestFalse(TEXT("/mcp: a session with no principal on record is sent no line"),
 			ToA.Contains(SessionNone) || ToB.Contains(SessionNone) || ToNobody.Contains(SessionNone));
+
+		// Its authority changed since its last request: it is sent no line, its own included, until its next request
+		// takes its authority as it is now; it stays subscribed for that request to resume.
+		FMcpCapabilityPrincipal Stale = HeldA;
+		Stale.AuthorityRevision += 1;
+		Transport.SessionPrincipals.Add(SessionA, Stale);
+		TestFalse(TEXT("/mcp: a stale session is sent no line, its own included"), Transport.LogEventRecipients(LoggedBy(ByA)).Contains(SessionA));
+		TestTrue(TEXT("/mcp: and stays subscribed"), Transport.LogEventSubscribedSessions.Contains(SessionA));
+		TestTrue(TEXT("/mcp: its next request takes its authority as it is now"), Transport.VerifySessionPrincipal(SessionA, HeldA));
+		TestTrue(TEXT("/mcp: and is sent its own line again"), Transport.LogEventRecipients(LoggedBy(ByA)).Contains(SessionA));
 	}
 
 	// A call's own log, as console_command, an import and a level save keep it: its caller's lines that name nothing

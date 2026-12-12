@@ -50,13 +50,20 @@ TSet<FString> FMcpNativeTransport::LogEventRecipients(TFunctionRef<bool(const FM
 		FScopeLock Lock(&LogEventSubscriptionsMutex);
 		SubscribedSessions = LogEventSubscribedSessions;
 	}
+	if (SubscribedSessions.IsEmpty())
+	{
+		return SubscribedSessions;
+	}
 	// Each session is sent only what its own principal may read, and one with none on record nothing (outside the lock:
-	// the principal is looked up under SessionMutex).
+	// the principal is looked up under SessionMutex). One whose authority changed since its last request (a narrowed
+	// profile, a replaced token file) is sent nothing until its next request takes that authority as it is now
+	// (VerifySessionPrincipal): it stays subscribed, since no refusal tells it to subscribe again.
+	const uint32 Current = McpCapabilityPrincipal::AuthorityRevision(*GetDefault<UEngineWireSettings>());
 	for (auto It = SubscribedSessions.CreateIterator(); It; ++It)
 	{
 		bool bOnRecord = false;
 		const FMcpCapabilityPrincipal Principal = GetSessionPrincipal(*It, &bOnRecord);
-		if (!bOnRecord || !MayRead(Principal))
+		if (!bOnRecord || Principal.AuthorityRevision != Current || !MayRead(Principal))
 		{
 			It.RemoveCurrent();
 		}
