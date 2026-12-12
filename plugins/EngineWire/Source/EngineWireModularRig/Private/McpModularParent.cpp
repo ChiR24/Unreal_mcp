@@ -99,8 +99,8 @@ void FModularAssembly::WireParent(const FWireAt& W, const TArray<FRigElementKey>
 			// Only a control with a frame to carry the chain: not an animation channel or a float, bool or
 			// enum setting (a module's Stretch, PV Follow, FK/IK switch).
 			const FRigControlElement* Control = Where->Get<FRigControlElement>(Index);
-			if (!Control || Control->Settings.AnimationType != ERigControlAnimationType::AnimationControl) continue;
-			const ERigControlType Type = Control->Settings.ControlType;
+			if (!Control || McpControlAnimationType(Where, Control) != ERigControlAnimationType::AnimationControl) continue;
+			const ERigControlType Type = McpControlType(Where, Control);
 			if (Type != ERigControlType::Transform && Type != ERigControlType::TransformNoScale && Type != ERigControlType::EulerTransform
 				&& Type != ERigControlType::Rotator && Type != ERigControlType::Position) continue;
 			double Score = FVector3d::Dist(Where->GetGlobalTransform(Index).GetLocation(), Start);
