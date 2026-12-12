@@ -81,6 +81,14 @@ describe('a caller held to paths is refused what acts on the whole editor or pro
     expect(code('Transport/Connection/McpConnectionManagerAuthority.cpp'), 'the bridge has no server-resolved action').not.toContain('ResolvedAction');
   });
 
+  it("audits a held caller's own SaveGame classes and refuses it every caller's save files before they are read", () => {
+    const audit = sliceBetween(code('Domains/SystemControl/SaveGames/McpSaveGameAuditHandler.cpp'), 'bool Handle(', '\n}\n');
+    const refusedAt = audit.search(/McpLogReaders::RefuseWholeEditorRecord\s*\(/u);
+    expect(refusedAt).toBeGreaterThan(-1);
+    expect(refusedAt).toBeLessThan(audit.search(/ProjectSavedDir\s*\(\s*\)/u));
+    expect(audit).toMatch(/ActiveRequestIsPathRestricted\s*\(\s*\)\s*\?\s*TArray<FString>\s*\{\s*TEXT\s*\(\s*"classes"\s*\)\s*\}/u);
+  });
+
   it('the record table reads content-path keys exactly as the gate does', () => {
     const scan = code('Foundation/McpCapabilityPathScan.cpp');
     expect([...CONTENT_PATH_KEYS]).toEqual(quotedIn(scan, 'PathKeys'));

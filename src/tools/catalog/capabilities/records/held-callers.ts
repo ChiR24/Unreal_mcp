@@ -50,7 +50,7 @@ const REFUSED: readonly string[] = [
   // Reads of what every caller did: agents and their branches, the receipt ledger, save games, package jobs,
   // profiling captures, Python runs, the traces write contracts are mined from.
   'system_control.agent_changes', 'system_control.read_ledger', 'system_control.prove_ledger',
-  'system_control.list_save_games', 'system_control.audit_save_games', 'system_control.package_status',
+  'system_control.list_save_games', 'system_control.package_status',
   'system_control.read_profile', 'system_control.list_capability_gaps', 'system_control.mine_write_contracts',
 ];
 

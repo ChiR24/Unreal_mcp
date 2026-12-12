@@ -654,7 +654,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['Reading one slot\'s values (use list_save_games with slotName).', 'Changing a slot (use edit_save_game).'],
     inputProps: {
       path: { type: 'string', description: 'Content folder of the SaveGame Blueprints classes reads (default /Game); the project\'s C++ SaveGame classes are read too.' },
-      checks: { type: 'array', items: { type: 'string', enum: ['classes', 'files'] }, description: 'Which checks (default both). Another name is INVALID_ARGUMENT.' },
+      checks: { type: 'array', items: { type: 'string', enum: ['classes', 'files'] }, description: 'Which checks (default both). Another name is INVALID_ARGUMENT. A caller held to content paths audits only its classes (its default): Saved/SaveGames holds every caller\'s slots, so files is refused it (PATH_NOT_PERMITTED).' },
     },
     required: [],
     outputProps: {

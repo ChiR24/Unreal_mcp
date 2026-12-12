@@ -2,13 +2,16 @@
 // the whole editor or project: a record whose stance is refused, a folded action or a parameter a confined record still
 // refuses, an extension record that changes something and declares no stance or content path, and a console command that
 // compiles or loads native code. The same calls from a caller not held to paths, and a confined record's other actions,
-// are not refused for that reason.
+// are not refused for that reason. A held caller audits its own SaveGame classes, never every caller's save files.
 
 #include "Core/Security/McpPrequeueGate.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Core/Security/Records/McpPrequeueRecordPolicy.h"
 #include "Domains/ConsoleCommand/McpConsoleRefusal.h"
+#include "Editor.h"
+#include "EngineWireSubsystem.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "Misc/AutomationTest.h"
 #include "Tests/McpTestFixtures.h"
@@ -66,6 +69,21 @@ FString ConsoleCode(const FMcpCapabilityPrincipal* Caller, const TCHAR* Command)
 	FString Why, OutCode;
 	McpConsoleRefusal(Command, Why, OutCode);
 	return OutCode;
+}
+
+// audit_save_games as Caller runs it (null: the owner), with one check named when Check is not empty.
+FMcpCapturedResponse AuditSaves(UEngineWireSubsystem& Subsystem, const FMcpCapabilityPrincipal* Caller, const TCHAR* Check,
+                                const FString& Id)
+{
+	const TSharedPtr<FJsonObject> Payload = McpTestFields({ { TEXT("subAction"), TEXT("audit_save_games") } });
+	if (*Check)
+	{
+		TArray<TSharedPtr<FJsonValue>> Checks;
+		Checks.Add(MakeShared<FJsonValueString>(Check));
+		Payload->SetArrayField(TEXT("checks"), Checks);
+	}
+	const McpCapabilityPrincipal::FActiveRequestScope Scope(Caller);
+	return McpCaptureResponse(Id, [&] { Subsystem.RunHandlerInProcess(Id, TEXT("system_control"), Payload, nullptr); }, false);
 }
 } // namespace McpPathGateWholeEditorTest
 
@@ -143,6 +161,21 @@ bool FMcpPathGateWholeEditorTest::RunTest(const FString& Parameters)
 		ConsoleCode(&Fixture.A, TEXT("r.ScreenPercentage 100")).IsEmpty());
 	TestNotEqual(TEXT("positive control: Live Coding is not refused for that to a caller not held to paths"),
 		ConsoleCode(&Owner, TEXT("LiveCoding.Compile")), Refused);
+
+	// The save slots in Saved/SaveGames are every caller's: a held caller audits its own SaveGame classes alone.
+	UEngineWireSubsystem* Subsystem = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
+	if (TestNotNull(TEXT("the subsystem is up"), Subsystem))
+	{
+		const FMcpCapturedResponse Own = AuditSaves(*Subsystem, &Fixture.A, TEXT(""), TEXT("whole-editor-saves-a"));
+		const TArray<TSharedPtr<FJsonValue>>* Files = nullptr;
+		TestTrue(TEXT("Team A's audit of its classes succeeds"), Own.bSuccess);
+		TestTrue(TEXT("and reads no save file"), Own.Result.IsValid() && Own.Result->TryGetArrayField(TEXT("files"), Files) &&
+			Files && Files->IsEmpty());
+		TestEqual(TEXT("Team A asking for the save files is refused"),
+			AuditSaves(*Subsystem, &Fixture.A, TEXT("files"), TEXT("whole-editor-saves-files-a")).ErrorCode, Refused);
+		TestTrue(TEXT("positive control: the owner reads the save files"),
+			AuditSaves(*Subsystem, nullptr, TEXT("files"), TEXT("whole-editor-saves-files-owner")).bSuccess);
+	}
 	return true;
 }
 #endif
