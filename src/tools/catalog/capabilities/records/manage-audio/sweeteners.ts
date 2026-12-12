@@ -98,7 +98,7 @@ export const SWEETENER_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: {
       ...PLACE,
       clockName: { type: 'string', description: 'The Quartz clock (default MCP_Music; made at the tick\'s tempo when none of that name exists; one that exists but is paused or stopped is refused).' },
-      bpm: { type: 'number', minimum: 30, maximum: 300, description: 'A new clock\'s tempo, 30 to 300 (default one beat a tick, over subdivision).' },
+      bpm: { type: 'number', description: 'A new clock\'s tempo, 30 to 300 (default one beat a tick, over subdivision); outside that range it is refused (INVALID_ARGUMENT) before the clock is made. A clock of that name already running keeps its own tempo (the reply\'s bpm), and bpm is not used.' },
       subdivision: { type: 'integer', minimum: 1, maximum: 8, description: 'Ticks a beat, 1 to 8 (default 1).' },
     },
     required: ['assetPath'],

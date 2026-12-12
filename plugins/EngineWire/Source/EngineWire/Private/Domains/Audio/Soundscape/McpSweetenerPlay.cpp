@@ -18,17 +18,15 @@ namespace McpAudioHandlers
 void PlaySweeteners(UEngineWireSubsystem* Self, const FString& RequestId, UWorld* World, const TSharedPtr<FJsonObject>& Payload, const FString& Prefix, double PeriodS,
                     TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-    // A new clock's tempo, held to the tempi compile_sweeteners takes (a tempo of 0 or below would drift without bound),
-    // and the ticks a beat, a whole number: both refused outside their ranges before any clock or emitter is touched.
-    // The handler has held the graph's tick to its range and the emitters to the asset asked.
+    // The ticks a beat, a whole number, refused outside its range before any clock or emitter is touched. The handler
+    // has held the graph's tick to its range and the emitters to the asset asked.
     double Bpm = 0.0, Subdivision = 1.0;
     FString Error;
-    if (!McpSoundscape::ReadNumber(Payload, TEXT("bpm"), 30.0, 300.0, false, Bpm, Error) || !McpSoundscape::ReadNumber(Payload, TEXT("subdivision"), 1.0, 8.0, true, Subdivision, Error))
+    if (!McpSoundscape::ReadNumber(Payload, TEXT("subdivision"), 1.0, 8.0, true, Subdivision, Error))
     {
         Self->SendAutomationError(Socket, RequestId, Error + TEXT(" No emitter was started."), TEXT("INVALID_ARGUMENT"));
         return;
     }
-    const bool bBpm = Bpm > 0.0;
     const TArray<McpSweetenerSteps::FEmitter> Placed = McpSweetenerSteps::Emitters(World, Prefix);
     UQuartzSubsystem* Quartz = UQuartzSubsystem::Get(World);
     if (Placed.Num() == 0 || !Quartz)
@@ -52,6 +50,14 @@ void PlaySweeteners(UEngineWireSubsystem* Self, const FString& RequestId, UWorld
                                   TEXT("INVALID_STATE"));
         return;
     }
+    // bpm is a new clock's tempo only, held to the tempi compile_sweeteners takes (a tempo of 0 or below would drift
+    // without bound) and refused outside them before a clock is made; a running clock keeps its own, and bpm is not read.
+    const bool bBpmGiven = Payload->HasField(TEXT("bpm"));
+    if (!Clock && !McpSoundscape::ReadNumber(Payload, TEXT("bpm"), 30.0, 300.0, false, Bpm, Error))
+    {
+        Self->SendAutomationError(Socket, RequestId, Error + TEXT(" No emitter was started."), TEXT("INVALID_ARGUMENT"));
+        return;
+    }
     if (!Clock)
     {
         Clock = Quartz->CreateNewClock(World, FName(*ClockName), FQuartzClockSettings(), true);
@@ -60,7 +66,7 @@ void PlaySweeteners(UEngineWireSubsystem* Self, const FString& RequestId, UWorld
             Self->SendAutomationError(Socket, RequestId, TEXT("Quartz made no clock (no audio device for this world)."), TEXT("NOT_AVAILABLE"));
             return;
         }
-        Bpm = bBpm ? Bpm : 60.0 / (TickS * Subdivision);
+        Bpm = bBpmGiven ? Bpm : 60.0 / (TickS * Subdivision);
         FQuartzQuantizationBoundary Now(EQuartzCommandQuantization::None);
         Clock->SetBeatsPerMinute(World, Now, FOnQuartzCommandEventBP(), Clock, float(Bpm));
         Clock->StartClock(World, Clock);
@@ -92,8 +98,9 @@ void PlaySweeteners(UEngineWireSubsystem* Self, const FString& RequestId, UWorld
     Resp->SetNumberField(TEXT("emitters"), Placed.Num());
     Resp->SetStringField(TEXT("startsOn"), TEXT("the next beat of the clock"));
     McpHandlerUtils::MarkNoAssetsChanged(Resp);
-    const FString Message = FString::Printf(TEXT("%d sweetener emitters start on the next beat of Quartz clock %s (%.3f BPM, %s); drift against the graph's tick %.3f ms an hour."), Placed.Num(),
-                                            *ClockName, double(float(Bpm)), bShared ? TEXT("shared") : TEXT("new"), DriftMsPerHour);
+    const FString Message = FString::Printf(TEXT("%d sweetener emitters start on the next beat of Quartz clock %s (%.3f BPM, %s); drift against the graph's tick %.3f ms an hour.%s"), Placed.Num(),
+                                            *ClockName, double(float(Bpm)), bShared ? TEXT("shared") : TEXT("new"), DriftMsPerHour,
+                                            bShared && bBpmGiven ? TEXT(" bpm was not used: the running clock keeps its own tempo.") : TEXT(""));
     Resp->SetStringField(TEXT("message"), Message);
     Self->SendAutomationResponse(Socket, RequestId, true, Message, Resp);
 }
