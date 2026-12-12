@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Foundation/Datalog/McpDatalogData.h"
+#include "Foundation/Datalog/Regex/McpDatalogRegex.h"
 #include "Core/Compatibility/McpVersionCompatibility.h" // GetTypeHash(TArray) where the engine has none (its join maps)
 
 // A Datalog engine that keeps its answer as its facts change. A program is stratified Datalog in one of two syntaxes:
@@ -92,10 +93,24 @@ public:
 	/** The function behind @Name, for LoadSouffle. */
 	void SetFunctor(const FString& Name, FFunctor Functor) { Functors.Add(Name, MoveTemp(Functor)); }
 
+	/** The most work one Reset or Apply may do. Past any of it the evaluation stops where it is: Stopped() says why, and
+	 *  the relations hold only what was derived so far (Reset again before reading them). The defaults stop only a
+	 *  runaway (more facts than memory holds, a text doubled without end): a caller that runs rules it was sent, such as
+	 *  query_result's, sets tighter ones. */
+	struct FBudget
+	{
+		int64 Steps = 10000000000ll; // join work: each tuple read, literal tried, join begun (JoinSteps), pattern state
+		int64 Derived = 100000000;   // facts the rules derive (each time one is derived)
+		int64 Text = 256000000;      // characters of new text its expressions build (cat(x, x) again and again)
+	};
+	void SetBudget(const FBudget& InBudget) { Budget = InBudget; }
+	/** Why the last Reset or Apply stopped before it was done; empty when it finished. */
+	const FString& Stopped() const { return StopWhy; }
+
 	/** Sets every input fact at once and derives from scratch (semi-naive). Facts are (name, values) pairs. */
 	void Reset(const TArray<FAtomText>& Facts);
 	/** The same with typed facts; false with OutError naming the first fact whose relation, arity or column types do not
-	 *  match the program's declarations (no fact is then loaded). */
+	 *  match the program's declarations (no fact is then loaded), or saying why the evaluation stopped (Stopped()). */
 	bool Reset(const FFactSet& Facts, FString& OutError);
 
 	/** Adds and removes input facts and brings every derived relation up to date (DRed). */
@@ -202,6 +217,33 @@ private:
 	void NoteAdd(int32 Rel, const FTuple& Tuple);
 	void NoteRemove(int32 Rel, const FTuple& Tuple);
 	FChanges Finish(FChanges Changes);
+
+	// The budget (McpDatalogBudget.cpp). Spending is const: expressions are evaluated const and spend text.
+	static constexpr int64 JoinSteps = 256; // a join begun (a round of a recursive rule begins at least one)
+	struct FLeft
+	{
+		int64 Steps = 0;
+		int64 Derived = 0;
+		int64 Text = 0;
+	};
+	void BeginBudget();
+	/** Spends Steps; false once any budget is spent, and every join then stops. */
+	bool Spend(int64 Steps) const;
+	bool Derive() const;
+	bool Stop(const TCHAR* What, int64 Of) const;
+	/** A call of a built-in or native functor (E) on Args into Out, its text spent; false when it has no value. */
+	bool Call(const FExpr& E, TArrayView<const FValue> Args, FValue& Out) const;
+	/** Whether comparison Op holds between A and B (contains and match as themselves, not negated); false when the
+	 *  budget ran out on it. */
+	bool Test(EOp Op, const FValue& A, const FValue& B, bool& bHolds);
+	/** Pattern compiled (kept by its text); null when it does not compile. */
+	const Regex::FRegex* RegexFor(const FString& Pattern);
+	/** Refuses a rule of the program whose match takes a constant pattern that does not compile; empty when none. */
+	FString CheckPatterns(const FRule& Rule) const;
+	FBudget Budget;
+	mutable FLeft Left;
+	mutable FString StopWhy;
+	TMap<FString, TSharedPtr<const Regex::FRegex>> Regexes;
 
 	TArray<FValue> Values;
 	TMap<FValue, int32> ValueIds;    // symbols

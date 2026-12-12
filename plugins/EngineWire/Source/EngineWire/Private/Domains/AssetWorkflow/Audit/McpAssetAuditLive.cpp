@@ -238,6 +238,14 @@ FLiveResult RunLive(const FScope& Scope, UWorld* World, const FString& Rules, bo
         Out.Came = Changes.Added;
         Out.Went = Changes.Removed;
     }
+    if (!L.Engine.Stopped().IsEmpty())
+    {
+        // Rules that run past the engine's budget leave its relations part-derived: built again next time, and this
+        // audit answered by clingo (the handler's fallback) with why.
+        L.bBuilt = false;
+        Out.Error = TEXT("the incremental engine stopped: ") + L.Engine.Stopped();
+        return Out;
+    }
     const double Solved = FPlatformTime::Seconds();
     for (const McpDatalog::FAtomText& Fact : L.Engine.Shown()) Out.Model.Add(AtomOf(Fact));
     Out.Counts.Assets = L.Engine.Count(TEXT("asset"), 1);

@@ -6,8 +6,6 @@
 #include "Foundation/Datalog/McpDatalog.h"
 #include "Foundation/Datalog/McpDatalogBuiltin.h"
 
-#include "Internationalization/Regex.h"
-
 namespace McpDatalog
 {
 FEngine::FSource FEngine::SourceOf(int32 Rel, EView View)
@@ -46,6 +44,10 @@ bool FEngine::Exists(const FLiteral& Literal, const FBinding& Binding, EView Vie
 void FEngine::Join(const FRule& Rule, int32 At, FRelation* Delta, EView View, const FTuple* Head, TFunctionRef<bool(const FTuple&)> Emit,
 	TArrayView<const FBound> Fixed)
 {
+	if (!Spend(JoinSteps))
+	{
+		return;
+	}
 	FBinding Binding;
 	Binding.Init(INDEX_NONE, Rule.Vars);
 	TBitArray<> Bound(false, Rule.Vars);
@@ -91,13 +93,17 @@ void FEngine::Join(const FRule& Rule, int32 At, FRelation* Delta, EView View, co
 			return true;
 		}
 		// A pre-bound head computed from expressions must come out as that head.
-		return (Head && !(Out == *Head)) || Emit(Out);
+		return (Head && !(Out == *Head)) || (Derive() && Emit(Out));
 	});
 }
 
 bool FEngine::Step(const FRule& Rule, const TArray<FLiteral>& Body, const TArray<int32>& Order, int32 Index, int32 At, FRelation* Delta,
 	EView View, FBinding& Binding, TFunctionRef<bool()> Done)
 {
+	if (!Spend(1))
+	{
+		return false; // the budget is spent: every join stops (McpDatalogBudget.cpp)
+	}
 	if (Index == Order.Num())
 	{
 		return Done();
@@ -132,30 +138,11 @@ bool FEngine::Step(const FRule& Rule, const TArray<FLiteral>& Body, const TArray
 			return true;
 		}
 		bool bHolds = false;
+		if (!Test(Op, *A, *B, bHolds))
+		{
+			return false;
+		}
 		const bool bNot = Op == EOp::NotContains || Op == EOp::NotMatch;
-		if (Op == EOp::Contains || Op == EOp::NotContains)
-		{
-			bHolds = A->Type == EType::Symbol && B->Type == EType::Symbol && B->Text.Contains(A->Text, ESearchCase::CaseSensitive);
-		}
-		else if (Op == EOp::Match || Op == EOp::NotMatch)
-		{
-			if (A->Type == EType::Symbol && B->Type == EType::Symbol)
-			{
-				// Soufflé's match is a whole-string regular expression match.
-				FRegexMatcher Matcher(FRegexPattern(TEXT("^(?:") + A->Text + TEXT(")$")), B->Text);
-				bHolds = Matcher.FindNext();
-			}
-		}
-		else
-		{
-			const int32 C = Builtin::Compare(*A, *B);
-			bHolds = Op == EOp::Eq ? C == 0 : Op == EOp::Ne ? C != 0 : Op == EOp::Lt ? C < 0 : Op == EOp::Le ? C <= 0 : Op == EOp::Gt ? C > 0 : C >= 0;
-			// Numbers and symbols never compare as ordered.
-			if (A->IsNumeric() != B->IsNumeric() && Op != EOp::Ne)
-			{
-				bHolds = false;
-			}
-		}
 		return bHolds == bNot || Step(Rule, Body, Order, Index + 1, At, Delta, View, Binding, Done);
 	}
 	if (Literal.Kind == FLiteral::EKind::Aggregate)
@@ -195,6 +182,10 @@ bool FEngine::Step(const FRule& Rule, const TArray<FLiteral>& Body, const TArray
 	bool bMatched = false;
 	const auto Try = [&](const FTuple& Tuple) -> bool
 	{
+		if (!Spend(1))
+		{
+			return false;
+		}
 		TArray<int32, TInlineAllocator<MaxArity>> Set;
 		bool bFits = true;
 		for (int32 Col = 0; Col < Key.N && bFits; ++Col)

@@ -58,6 +58,7 @@ void FEngine::Reset(const TArray<FAtomText>& Facts)
 			Now[Rel].Add(Tuple);
 		}
 	}
+	BeginBudget();
 	for (int32 Stratum = 0; Stratum < Strata.Num(); ++Stratum)
 	{
 		Evaluate(Stratum);
@@ -101,6 +102,7 @@ FChanges FEngine::Apply(const TArray<FAtomText>& Add, const TArray<FAtomText>& R
 
 FChanges FEngine::Finish(FChanges Changes)
 {
+	BeginBudget();
 	for (int32 Stratum = 0; Stratum < Strata.Num(); ++Stratum)
 	{
 		Update(Stratum, Changes);
@@ -162,9 +164,15 @@ bool FEngine::Reset(const FFactSet& Facts, FString& OutError)
 			Now[Each.Key].Add(Tuple);
 		}
 	}
+	BeginBudget();
 	for (int32 Stratum = 0; Stratum < Strata.Num(); ++Stratum)
 	{
 		Evaluate(Stratum);
+	}
+	if (!StopWhy.IsEmpty())
+	{
+		OutError = StopWhy;
+		return false;
 	}
 	return true;
 }

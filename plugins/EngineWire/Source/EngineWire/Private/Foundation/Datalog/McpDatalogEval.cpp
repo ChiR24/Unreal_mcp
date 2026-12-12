@@ -52,12 +52,7 @@ bool FEngine::Eval(const FRule& Rule, int32 Expr, const FBinding& Binding, FValu
 				return false;
 			}
 		}
-		if (E.Code == EOp::Functor)
-		{
-			const FFunctor* Functor = Functors.Find(E.Op.Mid(1));
-			return Functor && (*Functor)(TArrayView<const FValue>(Args.GetData(), Args.Num()), Out);
-		}
-		return Builtin::Intrinsic(E.Code, TArrayView<const FValue>(Args.GetData(), Args.Num()), Out);
+		return Call(E, TArrayView<const FValue>(Args.GetData(), Args.Num()), Out); // the text it builds spent (McpDatalogBudget.cpp)
 	}
 	}
 	return false;
