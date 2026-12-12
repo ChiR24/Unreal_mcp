@@ -133,13 +133,16 @@ void Cover(const TArray<FString>& Calls, TArray<TSharedPtr<FJsonValue>>& Covered
 		// is calibrated on: the hybrid's fused probabilities sit close together for a short request (a Sequencer
 		// spawnable "from class" scored half of control_actor spawn for spawn_actor_from_class), so its 30% was no
 		// measured bound there. A call is covered when the lexical first record is clear by that bound and the hybrid
-		// ranking, when the encoder is warm, puts the same record first.
+		// ranking, when the encoder is warm, puts the same record first. That is the hybrid ranking before the
+		// cross-encoder's read: a call's name names its action, and on the plain probes (short requests that name one)
+		// that read moved a first record the lexical ranking held clear below another 14 times, wrongly in 13 (it puts
+		// the Sequencer spawnable above control_actor spawn for spawn_actor_from_class).
 		TArray<FMcpRerankCandidate> Hybrid = Candidates;
 		bool bHybrid = false;
 		if (!ContentWords.IsEmpty())
 		{
-			McpSearchRankCandidates(Store, Query, AllWords, ContentWords, Candidates, false);
-			bHybrid = McpSearchRankCandidates(Store, Query, AllWords, ContentWords, Hybrid);
+			McpSearchRankCandidates(Store, Query, AllWords, ContentWords, Candidates, EMcpSearchRanking::Lexical);
+			bHybrid = McpSearchRankCandidates(Store, Query, AllWords, ContentWords, Hybrid, EMcpSearchRanking::Hybrid);
 		}
 		Candidates.Sort(ByScore);
 		Hybrid.Sort(ByScore);
