@@ -16,14 +16,14 @@ export const SWARM_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
     parentTool: PT, action: 'lease', domain: DOM, family: FAM, editorStates: ['edit'],
     topics: ['lease', 'lock an asset for an agent', 'reserve a folder', 'agents editing the same level', 'avoid conflicting edits', 'multi agent'],
-    summary: `Take, release or list leases: while a caller holds one, another caller's write that names a leased folder, asset or actor is refused before it is queued (LEASE_HELD, retryable), reads never. What a write names is read from its payload as the path gate reads it (every /Game path; a folder covers what is under it) and from its actor fields (actorName, actorNames, actors[].actorName, toActor). op acquire takes targets for seconds (default 300, at most 3600; the caller's own lease on the same targets is renewed), release ends the caller's lease id (all of them without id), list shows every lease. ${AGENTS} In memory only.`,
+    summary: `Take, release or list leases: while a caller holds one, another caller's write that names a leased folder, asset or actor is refused before it is queued (LEASE_HELD, retryable), reads never. What a write names is read from its payload as the path gate reads it (every /Game path; a folder covers what is under it) and from its actor fields (actorName, actorNames, actors[].actorName, toActor). op acquire takes targets for seconds (default 300, at most 3600; the caller's own lease on the same targets is renewed), release ends the caller's lease id (all of them without id), list shows every lease. A caller held to paths leases folders and assets only, never an actor label, which names actors in every level; it is shown its own leases whole and another caller's only by the targets inside its paths or a folder above them, with no holder or note, so a lease wholly outside its paths is not listed or counted. ${AGENTS} In memory only.`,
     whenToUse: ['Several agents work in one editor and one must keep others off a folder, asset or actor while it works.'],
     whenNotToUse: ['One agent alone: nothing to keep apart.'],
     inputProps: {
       op: { type: 'string', enum: ['acquire', 'release', 'list'], description: 'Default list.' },
       targets: { type: 'array', items: { type: 'string', maxLength: 1024 }, description: 'acquire: folders and assets (/Game/...), actors as actor:<label or name>.' },
       seconds: { type: 'number', minimum: 1, maximum: 3600, description: 'acquire: how long the lease lasts (default 300).' },
-      note: { type: 'string', maxLength: 256, description: 'acquire: what the lease is for, shown to whoever it refuses.' },
+      note: { type: 'string', maxLength: 256, description: 'acquire: what the lease is for, shown to whoever it refuses unless that caller is held to paths.' },
       id: { type: 'string', maxLength: 64, description: 'release: the lease to end; omitted, all of the caller\'s.' },
     },
     required: [],

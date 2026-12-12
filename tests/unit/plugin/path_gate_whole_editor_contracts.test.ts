@@ -6,7 +6,8 @@
  *
  * EngineWire.PathGate.WholeEditor proves the refusals; these fail if a piece stops being wired: the check's place in the
  * gate, the page cursor holding each page to it, the stance read fail closed, the folded action looked up by the name the
- * server resolved (never a client field), and the record table reading content-path keys as the gate does.
+ * server resolved (never a client field), the record table reading content-path keys as the gate does, and the lease
+ * replies shown to a held caller through McpLeases::ShownTo.
  */
 
 import { readFileSync } from 'node:fs';
@@ -96,6 +97,22 @@ describe('a caller held to paths is refused what acts on the whole editor or pro
     // Before the display commands, stat among them, are let through.
     expect(verbAt).toBeLessThan(refusal.search(/TEXT\s*\(\s*"viewmode"\s*\)/u));
     expect(sliceBetween(code('Domains/Performance/McpPerfProfiling.cpp'), 'bool IsValidStatCategory(', '\n}\n')).toMatch(/McpIsStatVerb\s*\(/u);
+  });
+
+  it("tells a held caller nothing of other callers' leases outside its paths, and leases it only by path", () => {
+    // The gate's refusal is worded for the caller it refuses, not from the holder's identity alone.
+    expect(gate).toMatch(/McpLeases::Refusal\s*\(\s*Principal\s*,/u);
+    const handler = sliceBetween(code('Core/Swarm/McpLeaseHandler.cpp'), 'bool HandleLease(', '\n}\n');
+    expect(handler).not.toMatch(/McpLeases::ToJson\s*\(\s*(?:All|Conflicts|Leases)\b/u);
+    for (const field of ['leases', 'conflicts']) {
+      expect(handler).toMatch(new RegExp(String.raw`SetArrayField\s*\(\s*TEXT\s*\(\s*"${field}"\s*\)\s*,\s*(\w+)\s*\)`, 'u'));
+    }
+    // Every list it is shown, and the count it is told, come from ShownTo.
+    expect(handler.match(/McpLeases::ShownTo\s*\(/gu)?.length).toBe(2);
+    expect(handler).not.toMatch(/\b(?:All|Conflicts)\s*\.\s*Num\s*\(/u);
+    const labelAt = handler.search(/IsPathRestricted\s*\(\s*\)\s*&&\s*Targets\s*\.\s*ContainsByPredicate/u);
+    expect(labelAt).toBeGreaterThan(-1);
+    expect(labelAt).toBeLessThan(handler.search(/McpLeases::Acquire\s*\(/u));
   });
 
   it('the record table reads content-path keys exactly as the gate does', () => {

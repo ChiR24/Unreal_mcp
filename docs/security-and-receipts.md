@@ -482,6 +482,11 @@ which compile or load native code, are refused to such a caller as they are to a
 remote app, and it lists and closes only the consent windows opened for it.
 `audit_save_games` audits only its own SaveGame classes: the slots in
 `Saved/SaveGames` are every caller's, so asking for the `files` check is refused.
+It leases folders and assets by path, never an actor label, which names actors in
+every level. Of another caller's leases it is shown only the targets inside its
+paths or a folder above them, with no holder or note; a lease wholly outside its
+paths is neither listed nor counted, and a write refused under a lease is told
+only the lease's id and time left.
 
 A file a caller places on disk (a report, a screenshot, a thumbnail, an
 environment snapshot, a heightmap, an exported object, capture passes) is

@@ -112,7 +112,7 @@ FMcpAuthorizationDecision AuthorizeWithDemand(
 	if (!Decision.bAllowed) return Decision;
 
 	// Another agent's lease on what this write names (Core/Swarm/McpLeases.h); reads and the lease call itself pass.
-	const FString Leased = Demand.RequiredScope == EMcpCapabilityScope::Read || Demand.CapabilityId == TEXT("system_control.lease") ? FString() : McpLeases::Refusal(Principal.Identity, Request.Payload);
+	const FString Leased = Demand.RequiredScope == EMcpCapabilityScope::Read || Demand.CapabilityId == TEXT("system_control.lease") ? FString() : McpLeases::Refusal(Principal, Request.Payload);
 	if (!Leased.IsEmpty())
 	{
 		Decision = FMcpAuthorizationDecision::Deny(TEXT("LEASE_HELD"), Leased);
