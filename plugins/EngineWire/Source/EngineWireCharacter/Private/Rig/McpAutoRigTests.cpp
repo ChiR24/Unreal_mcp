@@ -63,6 +63,7 @@ McpAutoRig::FSkeleton ArChain(const TArray<FVector3d>& Joints)
 	return K;
 }
 
+#if MCP_HAS_EIGEN_HEADERS
 float ArWeight(const TArray<McpAutoRig::FInfluence>& W, int32 Bone)
 {
 	for (const McpAutoRig::FInfluence& I : W)
@@ -71,6 +72,7 @@ float ArWeight(const TArray<McpAutoRig::FInfluence>& W, int32 Bone)
 	}
 	return 0.0f;
 }
+#endif
 } // namespace
 
 bool FMcpAutoRigTest::RunTest(const FString& Parameters)
@@ -134,6 +136,7 @@ bool FMcpAutoRigTest::RunTest(const FString& Parameters)
 	Options.Resolution = 40;
 	FWeightResult R;
 	FString Code;
+#if MCP_HAS_EIGEN_HEADERS
 	TestTrue(TEXT("the weights solve"), SolveWeights(Bar, Chain, Options, R, Why, Code));
 	TestEqual(TEXT("three handles"), R.Handles.Num(), 3);
 	TestTrue(TEXT("the bounds were needed and ADMM met them"), R.MaxResidual < 1e-3);
@@ -200,6 +203,11 @@ bool FMcpAutoRigTest::RunTest(const FString& Parameters)
 	TArray<TArray<FInfluence>> Unweighted = R.Vertices;
 	Unweighted[0].Reset();
 	TestTrue(TEXT("an unweighted vertex fails"), AuditSkin(Bar, Chain, Unweighted, Audit)->GetObjectField(TEXT("rules"))->GetObjectField(TEXT("unweighted"))->GetNumberField(TEXT("failed")) == 1);
+#else
+	// An engine install without Eigen's module headers (probe EIGEN_HEADERS) has no sparse solver: the weights refuse.
+	TestFalse(TEXT("the weights refuse without Eigen"), SolveWeights(Bar, Chain, Options, R, Why, Code));
+	TestEqual(TEXT("as a feature this engine lacks"), Code, FString(TEXT("FEATURE_UNAVAILABLE")));
+#endif
 
 	// A U-shaped solid (two arms joined at the bottom): a vertex of one arm weighted to the other arm's bone cannot
 	// see it through the solid.
@@ -241,6 +249,7 @@ bool FMcpAutoRigTest::RunTest(const FString& Parameters)
 	FAuditOptions NoSweep;
 	NoSweep.bSweep = false;
 	TestTrue(TEXT("weights across the gap leak"), AuditSkin(U, Fork, Cross, NoSweep)->GetObjectField(TEXT("rules"))->GetObjectField(TEXT("leak"))->GetNumberField(TEXT("failed")) > 0);
+#if MCP_HAS_EIGEN_HEADERS
 	FWeightOptions ForkOptions;
 	ForkOptions.Resolution = 48;
 	FWeightResult ForkWeights;
@@ -253,6 +262,7 @@ bool FMcpAutoRigTest::RunTest(const FString& Parameters)
 		if (U.Positions[V].X < 20.5 && U.Positions[V].Z > 80.0) bApart &= ArWeight(ForkWeights.Vertices[V], 2) < 0.01f;
 	}
 	TestTrue(TEXT("the left arm's top takes nothing from the right bone"), bApart);
+#endif
 	return true;
 }
 #endif
