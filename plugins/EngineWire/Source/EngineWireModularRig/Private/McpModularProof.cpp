@@ -32,12 +32,12 @@ TSharedPtr<FJsonObject> ProveModularRig(UControlRigBlueprint* BP, const FSkeleto
 		Rig->RequestConstruction();
 		Rig->Evaluate_AnyThread();
 		URigHierarchy* H = Rig->GetHierarchy();
-		const TArray<FRigControlElement*> All = H->GetControls();
+		const TArray<FRigControlElement*> All = McpRigControls(H);
 		Controls = All.Num();
 		FName RestBone;
 		TSet<FName> SkeletonBones;
 		for (const FBone& B : Skeleton.Bones) SkeletonBones.Add(B.Name);
-		for (const FRigBoneElement* Bone : H->GetBones())
+		for (const FRigBoneElement* Bone : McpRigBones(H))
 		{
 			// The mesh's own bones; the modules' internal rig joints are free to sit where their solve puts them.
 			if (!SkeletonBones.Contains(Bone->GetFName())) continue;
@@ -69,7 +69,7 @@ TSharedPtr<FJsonObject> ProveModularRig(UControlRigBlueprint* BP, const FSkeleto
 		{
 			// The sixteen bones furthest from the reference pose, to tell which module holds the drift.
 			TArray<TPair<double, FName>> Drift;
-			for (const FRigBoneElement* Bone : H->GetBones())
+			for (const FRigBoneElement* Bone : McpRigBones(H))
 			{
 				if (!SkeletonBones.Contains(Bone->GetFName())) continue;
 				Drift.Add({FVector3d::Dist(H->GetGlobalTransform(Bone->GetIndex()).GetLocation(), H->GetInitialGlobalTransform(Bone->GetIndex()).GetLocation()), Bone->GetFName()});
@@ -105,12 +105,12 @@ TSharedPtr<FJsonObject> ProveModularRig(UControlRigBlueprint* BP, const FSkeleto
 			if (ChainModule[K] == NAME_None) continue;
 			// Keys, not element pointers: each construction below rebuilds the hierarchy's elements.
 			TArray<FRigElementKey> Own;
-			for (const FRigControlElement* E : H->GetControls())
+			for (const FRigControlElement* E : McpRigControls(H))
 			{
-				if (E->GetKey().Name.ToString().StartsWith(ChainModule[K].ToString() + TEXT("/")) && E->Settings.AnimationType != ERigControlAnimationType::VisualCue
-					&& (E->Settings.ControlType == ERigControlType::EulerTransform || E->Settings.ControlType == ERigControlType::Transform
-						|| E->Settings.ControlType == ERigControlType::TransformNoScale || E->Settings.ControlType == ERigControlType::Position
-						|| E->Settings.ControlType == ERigControlType::Rotator))
+				const ERigControlType Type = McpControlType(H, E);
+				if (E->GetKey().Name.ToString().StartsWith(ChainModule[K].ToString() + TEXT("/")) && McpControlAnimationType(H, E) != ERigControlAnimationType::VisualCue
+					&& (Type == ERigControlType::EulerTransform || Type == ERigControlType::Transform || Type == ERigControlType::TransformNoScale
+						|| Type == ERigControlType::Position || Type == ERigControlType::Rotator))
 				{
 					Own.Add(E->GetKey());
 				}
