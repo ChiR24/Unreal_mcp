@@ -20,6 +20,8 @@ struct FMeasure
 {
     McpAcoustic::FBands T30, Edt, C80;
     bool bT30[McpAcoustic::Bands] = {false, false, false, false, false, false};
+    TArray<double> Decay[McpAcoustic::Bands]; // each band's Schroeder curve, dB re its total, per bin
+    double BinSeconds = 0.001;
     double LevelDb = 0.0;       // mid-band energy (500 Hz, 1 kHz) over the direct sound's 1 m from the source
     double OnsetMs = 0.0;
     double Iacc = 0.0;
@@ -33,6 +35,14 @@ bool Play(const USubmixEffectConvolutionReverbPreset& Preset, TArray<float>& Out
 
 /** Measures a stereo response whose time zero is the direct sound. */
 FMeasure Measure(const TArray<float>& Left, const TArray<float>& Right, double SampleRate);
+
+/**
+ * Played's T30 read over the span Room's was read over (where Room's Schroeder curve is from -5 to -35 dB): the
+ * least squares slope of Played's curve over those times, as 60 dB; 0 in a band with fewer than 3 bins to read. A
+ * decay few rays carry can level off near -35 dB (a gap before a late arrival), where a curve hardly higher ends its
+ * own span much later and reads a much longer T30 though it decays alike; read over the same span it does not.
+ */
+McpAcoustic::FBands T30Over(const FMeasure& Played, const FMeasure& Room);
 
 /** The same measures for a room's traced reflections (no direct sound), energies over the direct sound at 1 m, as the
  *  bands of a response at SampleRate hear them (McpConvolutionSynth::BandSmear). */

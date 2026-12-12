@@ -12,7 +12,8 @@ class UWorld;
 // Reverb, its impulse response played offline through the engine's own convolution (McpConvolutionPlay) and measured
 // against the room as traced: coverage (95% of a room's air under such a volume), conflict (no two top-priority
 // volumes sending to different convolution submixes over one spot), decay (T30 in every octave band within 5% of the
-// room's, the just noticeable difference ISO 3382-1 gives), early (EDT in every band within 5%), clarity (C80 in every
+// room's, the just noticeable difference ISO 3382-1 gives, both read over the span the room's was: T30Over), early
+// (EDT in every band within 5%), clarity (C80 in every
 // band within 1 dB, its JND), level (mid-band reflected sound within 1 dB of the room's over the direct sound at 1 m),
 // onset (the first reflection within 2 ms), insulation (as audit_acoustics judges it). A send's level scales what it
 // plays (a muted send reaches no reverb); every volume that wins over part of a room is judged, one of each route that

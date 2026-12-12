@@ -128,7 +128,10 @@ void JudgeVolume(FVerdict& Verdict, const McpAcousticAnalysis::FRoomResult& Room
     }
     else
     {
-        BandRule(Verdict, TEXT("decay"), Room.Index, Played.T30, Traced.T30, Traced.bT30, true, 0.05, *FString::Printf(TEXT("%s plays T30"), *Label), Over);
+        // Read over the span the room's T30 was (T30Over): where the room's decay levels off near -35 dB, a played
+        // curve a hundredth of a dB higher would read its own T30 over a span that ends much later.
+        BandRule(Verdict, TEXT("decay"), Room.Index, McpConvolutionPlay::T30Over(Played, Traced), Traced.T30, Traced.bT30, true, 0.05,
+                 *FString::Printf(TEXT("%s plays T30 (read over the room's -5 to -35 dB span)"), *Label), Over);
     }
     BandRule(Verdict, TEXT("early"), Room.Index, Played.Edt, Traced.Edt, Traced.bT30, true, 0.05, TEXT("EDT"), Over);
     BandRule(Verdict, TEXT("clarity"), Room.Index, Played.C80, Traced.C80, Traced.bT30, false, 1.0, TEXT("C80"), Over);

@@ -27,10 +27,18 @@ FMeasure FromCurve(const TArray<FBands>& Curve, const TArray<double>& Broadband,
     Out.T30 = Iso.T30;
     Out.Edt = Iso.Edt;
     Out.C80 = Iso.C80;
+    Out.BinSeconds = BinSeconds;
     double Mid = 0.0;
     for (int32 Band = 0; Band < Bands; ++Band)
     {
         Out.bT30[Band] = Iso.bT30[Band];
+        TArray<double> Energy;
+        Energy.SetNumUninitialized(Curve.Num());
+        for (int32 Bin = 0; Bin < Curve.Num(); ++Bin)
+        {
+            Energy[Bin] = Curve[Bin][Band];
+        }
+        Out.Decay[Band] = McpAcousticTrace::Schroeder(Energy);
     }
     for (const FBands& Bin : Curve)
     {
@@ -165,6 +173,45 @@ FMeasure Measure(const TArray<float>& Left, const TArray<float>& Right, double S
             LR += double(Left[I]) * Right[I + Tau];
         }
         Out.Iacc = FMath::Max(Out.Iacc, FMath::Abs(LR) / FMath::Sqrt(LL * RR));
+    }
+    return Out;
+}
+
+FBands T30Over(const FMeasure& Played, const FMeasure& Room)
+{
+    FBands Out;
+    for (int32 Band = 0; Band < Bands; ++Band)
+    {
+        // ISO 3382-1's T30 span, found on the room's curve.
+        const TArray<double>& Span = Room.Decay[Band];
+        int32 From = 0;
+        while (From < Span.Num() && Span[From] > -5.0)
+        {
+            ++From;
+        }
+        int32 To = From;
+        while (To < Span.Num() && Span[To] >= -35.0)
+        {
+            ++To;
+        }
+        double SumT = 0.0, SumL = 0.0, SumTT = 0.0, SumTL = 0.0;
+        int32 Count = 0;
+        const TArray<double>& Read = Played.Decay[Band];
+        for (int32 Bin = 0; Bin < Read.Num(); ++Bin)
+        {
+            const double T = Bin * Played.BinSeconds;
+            if (T < From * Room.BinSeconds || T >= To * Room.BinSeconds || Read[Bin] <= McpAcousticTrace::ExhaustedDb)
+            {
+                continue;
+            }
+            SumT += T;
+            SumL += Read[Bin];
+            SumTT += T * T;
+            SumTL += T * Read[Bin];
+            ++Count;
+        }
+        const double Slope = Count >= 3 ? (Count * SumTL - SumT * SumL) / (Count * SumTT - SumT * SumT) : 0.0;
+        Out[Band] = Slope < 0.0 ? -60.0 / Slope : 0.0;
     }
     return Out;
 }
