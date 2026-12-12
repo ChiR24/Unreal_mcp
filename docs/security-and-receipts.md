@@ -457,6 +457,29 @@ on an empty history still finds a reset that took its steps
 callers, so one script's steps never stand in the way of another's rollback,
 and a failed script is offered for deletion only the assets its own run made.
 
+A capability that changes something and names no content path has nothing for
+the path checks to see, so its record says what a path-restricted caller may do
+with it (`policy.heldCallers`, from `records/held-callers.ts`). `refused`: it acts
+on the whole editor or project, such as the project's settings and config files,
+plugins and the `.uproject`, code, tests, builds and other processes, restarting
+the editor, the tools every caller sees, files outside content that every caller
+shares, or other callers' sessions, tasks and records. The pre-queue gate refuses
+it with `PATH_NOT_PERMITTED` before it is queued, on both routes and for a
+script's steps, before consent is asked. `confined`: what it changes stays the
+caller's own (its content, a level open in the editor that is its own, console
+variables and the viewport, state kept per caller), except the folded actions
+and parameters its record still lists (`heldRefusedActions`,
+`heldRefusedParams`): `configure_editor`'s preferences save the editor's
+preferences, `configure_upscaler` with `persist` writes `DefaultEngine.ini`. A
+folded action is looked up by the name the server resolved for the call, or the
+one the family's selector picks, never by a field the client controls. A record
+without the field (an extension's, from before it) is refused when it changes
+something and declares no content path. Live Coding and Module console commands,
+which compile or load native code, are refused to such a caller as they are to a
+remote app, and it lists and closes only the consent windows opened for it.
+`audit_save_games` audits only its own SaveGame classes: the slots in
+`Saved/SaveGames` are every caller's, so asking for the `files` check is refused.
+
 A file a caller places on disk (a report, a screenshot, a thumbnail, an
 environment snapshot, a heightmap, an exported object, capture passes) is
 resolved by `McpResolveProjectFilePath`: inside the project, no device name, no
