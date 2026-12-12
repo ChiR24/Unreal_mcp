@@ -26,7 +26,7 @@ namespace
 {
 // The owner a compile writes into its MetaSound (McpAudioOutputs): a recompile rewrites an asset only this compiler
 // made, and one made by hand or by another compiler at assetPath is refused (ASSET_EXISTS).
-const TCHAR* const Owner = TEXT("compile_adaptive_music");
+const TCHAR* const MusicOwner = TEXT("compile_adaptive_music");
 
 struct FRun
 {
@@ -64,7 +64,7 @@ void Write(UEngineWireSubsystem& Self, FRun& Run)
     FString Error, Code;
     // Checked again: edits made to the asset while the proof played would be saved with the write (or lost if it is put
     // back), and an asset made there meanwhile is not this compile's.
-    McpAudioOutputs::FOutputs Outputs(Owner);
+    McpAudioOutputs::FOutputs Outputs(MusicOwner);
     if (!Outputs.Check(Folder, Name, UMetaSoundSource::StaticClass(), Error, Code))
     {
         Self.SendAutomationError(Run.Socket, Run.RequestId, Error, Code.IsEmpty() ? FString(TEXT("CREATE_FAILED")) : Code);
@@ -161,7 +161,7 @@ void ProveLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr
     UMetaSoundSource* Existing = LoadObject<UMetaSoundSource>(nullptr, *(AssetPath + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
     // Refused before anything plays: engine content, the caller's paths, another kind of asset there, a MetaSound this
     // compiler did not make (ASSET_EXISTS), unsaved changes (UNSAVED_CHANGES).
-    if (bCompile && !McpAudioOutputs::FOutputs(Owner).Check(FPackageName::GetLongPackagePath(AssetPath), Name, UMetaSoundSource::StaticClass(), Error, Code))
+    if (bCompile && !McpAudioOutputs::FOutputs(MusicOwner).Check(FPackageName::GetLongPackagePath(AssetPath), Name, UMetaSoundSource::StaticClass(), Error, Code))
     {
         Self->SendAutomationError(Socket, RequestId, Error, Code.IsEmpty() ? FString(TEXT("CREATE_FAILED")) : Code);
         return;

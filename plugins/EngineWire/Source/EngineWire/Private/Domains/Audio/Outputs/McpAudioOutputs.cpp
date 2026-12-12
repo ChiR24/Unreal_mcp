@@ -3,11 +3,7 @@
 #include "Domains/Audio/Outputs/McpAudioOutputs.h"
 
 #include "Domains/AssetWorkflow/GraphIr/McpGraphIrMetaSound.h"
-#if MCP_HAS_GRAPH_IR_METASOUND
-#include "Domains/Audio/McpMetaSoundWriter.h"
-#endif
 #include "Editor.h"
-
 #include "Engine/World.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetOutputs.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
@@ -17,6 +13,9 @@
 #include "Serialization/ObjectWriter.h"
 #include "UObject/MetaData.h"
 #include "UObject/Package.h"
+#if MCP_HAS_GRAPH_IR_METASOUND
+#include "Domains/Audio/McpMetaSoundWriter.h"
+#endif
 
 namespace McpAudioOutputs
 {

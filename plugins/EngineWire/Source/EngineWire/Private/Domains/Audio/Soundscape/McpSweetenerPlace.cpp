@@ -60,7 +60,7 @@ bool Place(UWorld& World, UMetaSoundSource& Sound, const FPlan& Plan, McpAcousti
 }
 } // namespace
 
-FString Owner(const UWorld& World, const FString& Prefix) { return McpAudioOutputs::OwnerOf(SceneTag(Prefix).ToString(), World); }
+FString OutputOwner(const UWorld& World, const FString& Prefix) { return McpAudioOutputs::OwnerOf(SceneTag(Prefix).ToString(), World); }
 
 bool CheckExisting(UWorld& World, UMetaSoundSource& Existing, const FString& Prefix, FString& OutError, FString& OutCode)
 {
@@ -125,7 +125,7 @@ UMetaSoundSource* WriteAndPlace(UWorld& World, const FPlan& Plan, const McpSweet
     }
     const FString Folder = FPackageName::GetLongPackagePath(Plan.AssetPath), Name = FPackageName::GetShortName(Plan.AssetPath);
     // The asset as it is now (it may have changed while the proof rendered), held to what the call was checked against.
-    McpAudioOutputs::FOutputs Outputs(Owner(World, Plan.Prefix));
+    McpAudioOutputs::FOutputs Outputs(OutputOwner(World, Plan.Prefix));
     UMetaSoundSource* Existing = LoadObject<UMetaSoundSource>(nullptr, *(Plan.AssetPath + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
     if (!Outputs.Check(Folder, Name, UMetaSoundSource::StaticClass(), OutError, OutCode) || (Existing && !CheckExisting(World, *Existing, Plan.Prefix, OutError, OutCode)))
     {

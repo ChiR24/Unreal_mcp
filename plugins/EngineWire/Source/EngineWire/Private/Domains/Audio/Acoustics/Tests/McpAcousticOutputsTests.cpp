@@ -79,7 +79,7 @@ bool FMcpAcousticReplacementTest::RunTest(const FString& Parameters)
         return false;
     }
     World->GetOutermost()->SetFlags(RF_Transient);
-    const auto Spawn = [World]()
+    const auto NewActor = [World]()
     {
         FActorSpawnParameters Params;
         Params.ObjectFlags = RF_Transient;
@@ -88,8 +88,8 @@ bool FMcpAcousticReplacementTest::RunTest(const FString& Parameters)
     AActor* Settings = World->GetWorldSettings();
     const TSharedPtr<FJsonObject> Resp = MakeShared<FJsonObject>();
     {
-        McpAcousticPlace::FReplacement Replacement(World, {Spawn(), Settings});
-        Replacement.Add(Spawn());
+        McpAcousticPlace::FReplacement Replacement(World, {NewActor(), Settings});
+        Replacement.Add(NewActor());
         Replacement.Commit(Resp);
     }
     TestEqual(TEXT("only the earlier actor the editor destroyed counts as removed"), int32(Resp->GetNumberField(TEXT("removed"))), 1);
@@ -99,7 +99,7 @@ bool FMcpAcousticReplacementTest::RunTest(const FString& Parameters)
     Refused.Add(Settings);
     TestTrue(TEXT("a placed actor the editor kept is named when the replacement is discarded"), Refused.Discard(TEXT("volumes")).Contains(Settings->GetActorLabel()));
     McpAcousticPlace::FReplacement Clean(World, {});
-    AActor* Placed = Spawn();
+    AActor* Placed = NewActor();
     Clean.Add(Placed);
     TestEqual(TEXT("a discard that destroys every placed actor leaves the level as it was"), Clean.Discard(TEXT("volumes")), FString(TEXT(" The level's volumes were not changed.")));
     TestTrue(TEXT("and the placed actor is gone"), !IsValid(Placed) || Placed->IsActorBeingDestroyed());

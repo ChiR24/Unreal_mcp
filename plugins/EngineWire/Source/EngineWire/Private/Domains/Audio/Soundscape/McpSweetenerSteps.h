@@ -20,7 +20,7 @@ FName SceneTag(const FString& Prefix);
 
 /** The owner a compile of Prefix in World writes into its MetaSound (McpAudioOutputs): a rerun of that prefix in that
  *  map rewrites it, and an asset at assetPath made by hand or by another owner is refused (ASSET_EXISTS). */
-FString Owner(const UWorld& World, const FString& Prefix);
+FString OutputOwner(const UWorld& World, const FString& Prefix);
 
 /** sounds (Sound Wave paths), weights, noRepeats, ratePerMinute, and the tick: tickSeconds, or bpm and subdivision
  *  (the beat's subdivision, so events land on the music's grid). Without sounds (an audit), Spec keeps none. */
@@ -96,7 +96,7 @@ struct FPlan
 };
 
 /** Whether a compile may rewrite Existing, the MetaSound at its assetPath, for the emitters of Prefix, once its owner
- *  is checked (Owner): refused with ASSET_EXISTS when it is not a sweetener graph (or holds a Seed input of another type)
+ *  is checked (OutputOwner): refused with ASSET_EXISTS when it is not a sweetener graph (or holds a Seed input of another type)
  *  or anything but those emitters uses it (naming the users). Asked when the call comes and again before the write. */
 bool CheckExisting(UWorld& World, UMetaSoundSource& Existing, const FString& Prefix, FString& OutError, FString& OutCode);
 

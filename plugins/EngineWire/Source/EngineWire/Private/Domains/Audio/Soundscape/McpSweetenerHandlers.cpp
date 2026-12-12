@@ -141,7 +141,7 @@ bool HandleSweetenerActions(UEngineWireSubsystem* Self, const FString& RequestId
             Self->SendAutomationError(Socket, RequestId, Error, TEXT("PATH_NOT_PERMITTED"));
             return true;
         }
-        if (!McpAudioOutputs::FOutputs(McpSweetenerSteps::Owner(*World, Prefix)).Check(FPackageName::GetLongPackagePath(AssetPath), Name, UMetaSoundSource::StaticClass(), Error, Code) ||
+        if (!McpAudioOutputs::FOutputs(McpSweetenerSteps::OutputOwner(*World, Prefix)).Check(FPackageName::GetLongPackagePath(AssetPath), Name, UMetaSoundSource::StaticClass(), Error, Code) ||
             (Sound && !McpSweetenerSteps::CheckExisting(*World, *Sound, Prefix, Error, Code)))
         {
             Self->SendAutomationError(Socket, RequestId, Error, Code.IsEmpty() ? FString(TEXT("CREATE_FAILED")) : Code);
