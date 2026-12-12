@@ -85,8 +85,8 @@ bool FMcpPathGateHeldCountsTest::RunTest(const FString& Parameters)
 		return false;
 	}
 	UStringTable* Words = Fixture.Make<UStringTable>(Fixture.TeamA, TEXT("ST_Words"));
-	Words->GetMutableStringTable()->SetSourceString(TEXT("intro"), TEXT("The BossOnly door"));
-	Words->GetMutableStringTable()->SetSourceString(TEXT("link"), Fixture.TeamB + TEXT("/PM_BossOnly.PM_BossOnly"));
+	Words->GetMutableStringTable()->SetSourceString(TEXT("intro"), TEXT("The BossOnly door"), FString());
+	Words->GetMutableStringTable()->SetSourceString(TEXT("link"), Fixture.TeamB + TEXT("/PM_BossOnly.PM_BossOnly"), FString());
 	Fixture.Make<UBehaviorTree>(Fixture.TeamA, TEXT("BT_Own"));
 	Fixture.Make<UBehaviorTree>(Fixture.TeamB, TEXT("BT_Boss"));
 	Fixture.Make<UPhysicalMaterial>(Fixture.TeamB, TEXT("PM_BossOnly"));
