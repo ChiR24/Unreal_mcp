@@ -38,7 +38,11 @@ describe('a path-restricted caller is told no number about content outside its p
     expect(counted).toMatch(/if \(Cuts\.Num\(\) != 1\)\s*\{\s*return CountsSeveral;/u);
     expect(counted).toMatch(/!= Cuts\[0\]\.Key &&[\s\S]*?AsArray\(\)\.Num\(\) == Value\)\s*\{\s*return CountsSeveral;/u);
     // A plural in -es may lose the whole ending (matches, matchCount), and a bare total is read as totalCount is.
-    expect(counted).toMatch(/const FString (\w+) = (\w+)\.EndsWith\(TEXT\("es"\)\) \? \2\.LeftChop\(2\) : \w+;[\s\S]*?== \1 \+ TEXT\("Count"\)\)/u);
+    const countsList = sliceBetween(counts, 'bool CountsList(', '\n}\n');
+    expect(countsList).toMatch(/const FString (\w+) = (\w+)\.EndsWith\(TEXT\("es"\)\) \? \2\.LeftChop\(2\) : \w+;[\s\S]*?== \1 \+ TEXT\("Count"\)/u);
+    // A count named for one list is withheld when another list beside it, cut or not, has a name it may count too.
+    expect(counted).toMatch(/Type == EJson::Array && CountsList\(Key, \w+\)\)\s*\{\s*return CountsSeveral;/u);
+    expect(counted).toMatch(/return \w+ == INDEX_NONE \? \w+ : CountsSeveral;/u);
     expect(counted).toMatch(/!= TEXT\("count"\) && \w+ != TEXT\("total"\) && \w+ != TEXT\("totalCount"\)\)\s*\{\s*return INDEX_NONE;/u);
   });
 
@@ -87,7 +91,8 @@ describe('a path-restricted caller is told no number about content outside its p
     const text = sliceBetween(held, 'bool HeldText(', '\n}\n');
     expect(text).toMatch(/if \(!McpCapabilityPrincipal::ActiveRequestIsPathRestricted\(\)\)\s*\{\s*return true;/u);
     expect(text).toMatch(/for \(const FString& \w+ : McpContentReference::EmbeddedRootedPaths\(\w+\)\)/u);
-    expect(text).toMatch(/McpCanonicalizeContentPath\(\w+, false\)/u);
+    // Read by the map or package it answers to, as the reply judge reads it: an actor's own file by its level's map.
+    expect(text).toMatch(/const FString (\w+) = McpReplyJudge::PackageOf\(\w+\);[\s\S]*?McpReplyJudge::AnswersTo\(\1\)/u);
     expect(text).toMatch(/FPackageName::MountPointExists\(/u);
     expect(text).toMatch(/\w+\.IsEmpty\(\) \|\| \(\w+ && !HeldFolder\(\w+\)\)\)\s*\{\s*return false;/u);
 

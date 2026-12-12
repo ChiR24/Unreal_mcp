@@ -32,6 +32,14 @@ bool Emptied(const TSharedPtr<FJsonValue>& Was, const TSharedPtr<FJsonValue>& No
 		: Was->Type == EJson::Object && Was->AsObject()->Values.Num() > 0 && Now->AsObject()->Values.Num() == 0;
 }
 
+bool IsMounted(const FString& Package)
+{
+	int32 Slash = INDEX_NONE;
+	const FString Root = Package.Mid(1).FindChar(TEXT('/'), Slash) ? Package.Left(Slash + 1) : Package;
+	return McpContentReference::IsUnderFixedRoot(Package) || FPackageName::MountPointExists(Root + TEXT("/"));
+}
+} // namespace
+
 // The map a package answers to: a play-in-editor copy (UEDPIE_<n>_<Map>) its source map's; an actor or object kept in
 // a file of its own beside a level (/<Mount>/__ExternalActors__/<map>/<X>/<YY>/<id>) that level's map, and a folder of
 // such files the folder of the map it mirrors.
@@ -53,14 +61,6 @@ FString AnswersTo(const FString& Package)
 	}
 	return Played;
 }
-
-bool IsMounted(const FString& Package)
-{
-	int32 Slash = INDEX_NONE;
-	const FString Root = Package.Mid(1).FindChar(TEXT('/'), Slash) ? Package.Left(Slash + 1) : Package;
-	return McpContentReference::IsUnderFixedRoot(Package) || FPackageName::MountPointExists(Root + TEXT("/"));
-}
-} // namespace
 
 FString PackageOf(const FString& Rooted)
 {

@@ -1,7 +1,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 
 #include "AssetRegistry/IAssetRegistry.h"
-#include "Foundation/BridgeHelpers/Security/McpAssetPathCanonical.h"
+#include "Core/Security/McpReplyJudge.h"
 #include "Foundation/BridgeHelpers/Security/McpContentReference.h"
 #include "Foundation/McpCapabilityAuthorization.h"
 #include "Foundation/McpCapabilityPrincipal.h"
@@ -31,18 +31,15 @@ bool HeldText(const FString& Text)
 	}
 	for (const FString& Rooted : McpContentReference::EmbeddedRootedPaths(Text))
 	{
-		// Each read by its package as the reply judge reads it (McpReplyJudge): one whose canonical form cannot be trusted
-		// (traversal) counts as outside, one under no mounted root ("/2" in prose) names no content.
-		const FString Canonical = McpCanonicalizeContentPath(Rooted, false);
-		FString Package = Canonical.IsEmpty() ? FString() : FPackageName::ObjectPathToPackageName(Canonical);
-		while (Package.Len() > 1 && Package.EndsWith(TEXT("/")))
-		{
-			Package.LeftChopInline(1);
-		}
+		// Each read by the map or package it answers to, as the reply judge reads it (McpReplyJudge): an actor's own file
+		// beside a level by that level's map, one whose canonical form cannot be trusted (traversal) as outside, one under
+		// no mounted root ("/2" in prose) as naming no content.
+		const FString Package = McpReplyJudge::PackageOf(Rooted);
+		const FString Owner = Package.IsEmpty() ? FString() : McpReplyJudge::AnswersTo(Package);
 		int32 Slash = INDEX_NONE;
-		const FString Root = Package.Mid(1).FindChar(TEXT('/'), Slash) ? Package.Left(Slash + 1) : Package;
-		const bool bMounted = McpContentReference::IsUnderFixedRoot(Package) || FPackageName::MountPointExists(Root + TEXT("/"));
-		if (Package.IsEmpty() || (bMounted && !HeldFolder(Package)))
+		const FString Root = Owner.Mid(1).FindChar(TEXT('/'), Slash) ? Owner.Left(Slash + 1) : Owner;
+		const bool bMounted = McpContentReference::IsUnderFixedRoot(Owner) || FPackageName::MountPointExists(Root + TEXT("/"));
+		if (Owner.IsEmpty() || (bMounted && !HeldFolder(Owner)))
 		{
 			return false;
 		}

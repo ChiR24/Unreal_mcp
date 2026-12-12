@@ -76,6 +76,10 @@ bool FMcpPathGateHeldCountsTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("as is the engine's own content"), McpHandlerUtils::HeldText(TEXT("/Engine/BasicShapes/Cube.Cube")));
 		TestTrue(TEXT("a slash under no mounted root names no content"), McpHandlerUtils::HeldText(TEXT("half is /2, see /NoSuchMount/X")));
 		TestFalse(TEXT("a path that climbs out of Team A's folder is not told"), McpHandlerUtils::HeldText(Fixture.TeamA + TEXT("/../TeamB/X")));
+		// An actor kept in a file of its own beside a level answers to that level's map, as the reply judge reads it.
+		const auto Mirrored = [](const FString& Map) { return TEXT("/Game/__ExternalActors__") + Map.Mid(5) + TEXT("/1/AB/XYZ"); };
+		TestTrue(TEXT("an actor's own file beside Team A's level is told"), McpHandlerUtils::HeldText(Mirrored(Fixture.TeamA + TEXT("/Maps/L_A"))));
+		TestFalse(TEXT("one beside Team B's level is not"), McpHandlerUtils::HeldText(Mirrored(Fixture.TeamB + TEXT("/Maps/L_B"))));
 	}
 	TestTrue(TEXT("the owner is told every path"), McpHandlerUtils::HeldText(Fixture.TeamB + TEXT("/PM_Boss.PM_Boss")));
 

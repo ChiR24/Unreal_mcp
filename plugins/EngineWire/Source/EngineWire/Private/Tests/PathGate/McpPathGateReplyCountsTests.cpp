@@ -55,7 +55,8 @@ int32 Number(const FMcpCapturedResponse& Reply, const TCHAR* Field)
 
 // What the numbers in a reply to Team A say. The judge sets a count beside a list that lost entries to what is left and
 // withholds a total past the list, drops a list entry emptied of Team B's content, and its warning counts nothing; a
-// count named for a plural in -es (matches, matchCount) and a bare total beside one cut list are judged so too. At the
+// count named for a plural in -es (matches, matchCount) and a bare total beside one cut list are judged so too, and a
+// count whose name fits two lists (match, matches) is withheld. At the
 // source, where a number names no content to judge: an asset listing's totals and folders, a cursor that carries Team
 // B's folder, and an audit's facts and its "came and went since the last call" cover only what Team A may see.
 bool FMcpPathGateReplyCountsTest::RunTest(const FString& Parameters)
@@ -77,6 +78,8 @@ bool FMcpPathGateReplyCountsTest::RunTest(const FString& Parameters)
 		"both": {"actors": ["{A}/X", "{B}/X"], "levels": ["{A}/L", "{B}/L"], "count": 2, "total": 2},
 		"same": {"items": ["{A}/I1", "{A}/I2"], "references": ["{A}/R", "{B}/R"], "count": 2, "total": 2},
 		"found": {"matches": [{"asset": "{A}/BP_A", "text": "{A}/M_A"}, {"asset": "{A}/BP_A", "text": "{B}/M_B"}], "matchCount": 2},
+		"twin": {"match": ["{A}/M1", "{B}/M2"], "matches": ["{A}/X", "{B}/Y"], "matchCount": 2},
+		"kin": {"match": ["{A}/M1", "{A}/M2"], "matches": ["{A}/X", "{B}/Y"], "matchCount": 2},
 		"sheet": {"assets": [{"assetPath": "{A}/T_A"}, {"assetPath": "{B}/T_B"}], "total": 2},
 		"paged": {"assets": ["{A}/T_A", "{B}/T_B"], "total": 40}
 	})"));
@@ -95,6 +98,8 @@ bool FMcpPathGateReplyCountsTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("count beside two cut lists may be of either: withheld"), Result->GetObjectField(TEXT("both"))->HasField(TEXT("count")));
 	TestFalse(TEXT("so may count beside one cut list and another as long: withheld"), Result->GetObjectField(TEXT("same"))->HasField(TEXT("count")));
 	TestEqual(TEXT("matchCount beside matches is what is left"), (int32)Result->GetObjectField(TEXT("found"))->GetNumberField(TEXT("matchCount")), 1);
+	TestFalse(TEXT("matchCount beside match and matches, both cut, may be of either: withheld"), Result->GetObjectField(TEXT("twin"))->HasField(TEXT("matchCount")));
+	TestFalse(TEXT("as is matchCount beside matches cut and match uncut, which it may count"), Result->GetObjectField(TEXT("kin"))->HasField(TEXT("matchCount")));
 	TestEqual(TEXT("total beside the one list cut is what is left"), (int32)Result->GetObjectField(TEXT("sheet"))->GetNumberField(TEXT("total")), 1);
 	TestFalse(TEXT("a total past the list is withheld"), Result->GetObjectField(TEXT("paged"))->HasField(TEXT("total")));
 	TestFalse(TEXT("total beside two cut lists is withheld"), Result->GetObjectField(TEXT("both"))->HasField(TEXT("total")));

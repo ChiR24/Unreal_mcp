@@ -86,6 +86,10 @@ describe('the barrier settles as the bracket ends, and what runs on stops', () =
     const watch = sliceBetween(code('Domains/Property/McpPropObjectWatch.cpp'), 'void SendAfterWatch(', '\n}\n');
     expect(watch.indexOf('McpWriteBarrier::Breached(RequestId)')).toBeGreaterThan(-1);
     expect(watch.indexOf('McpWriteBarrier::Breached(RequestId)')).toBeLessThan(watch.indexOf('MakeShared<FWatchRun>()'));
+    // The breach answers and leaves before a watch is made: no ticker is left to answer again.
+    expect(watch).toMatch(
+      /if \(McpWriteBarrier::Breached\(RequestId\)\)\s*\{\s*Bridge\.SendAutomationResponse\([^;]*\);\s*return;\s*\}\s*TSharedRef<FWatchRun> \w+ = MakeShared<FWatchRun>\(\);/u,
+    );
   });
 });
 
@@ -181,6 +185,8 @@ describe('a write to a default its copies follow is refused before anything chan
     const before = add.search(/if \(bSetsValues && McpPropertyCdoComponents::PlacedOutsideCaller\(/u);
     expect(before).toBeGreaterThan(-1);
     expect(before).toBeLessThan(add.indexOf('FSCSHandlers::AddSCSComponent('));
+    // An empty properties object sets nothing, so it is no value edit.
+    expect(add).toMatch(/Properties->Type == EJson::Object && Properties->AsObject\(\)->Values\.Num\(\) > 0\)/u);
     const placed = sliceBetween(code('Foundation/BridgeHelpers/Blueprints/McpPropCdoComponents.cpp'), 'bool PlacedOutsideCaller(', '\n}\n');
     expect(placed).toContain('GetArchetypeInstances(');
     expect(placed).toContain('World->WorldType != EWorldType::Editor');

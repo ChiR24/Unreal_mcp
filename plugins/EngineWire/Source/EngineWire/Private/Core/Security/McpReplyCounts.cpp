@@ -8,21 +8,34 @@ namespace
 {
 constexpr int32 CountsSeveral = -2;
 
-// The cut list a numeric field counts by its key: <list>Count or <one>Count, and count, total or totalCount beside one
-// cut list (CountsSeveral beside more, or beside another list as long as the count, which it may be counting);
-// INDEX_NONE for any other field.
+// Whether Key counts the list named List: <list>Count or <one>Count. A plural in -es may lose the whole ending (matches,
+// matchCount) or only its s (names, nameCount).
+bool CountsList(const FString& Key, const FString& List)
+{
+	const FString One = List.EndsWith(TEXT("ies")) ? List.LeftChop(3) + TEXT("y") : List.EndsWith(TEXT("s")) ? List.LeftChop(1) : List;
+	const FString Short = List.EndsWith(TEXT("es")) ? List.LeftChop(2) : One;
+	return Key == List + TEXT("Count") || Key == One + TEXT("Count") || Key == Short + TEXT("Count");
+}
+
+// The cut list a numeric field counts by its key: <list>Count or <one>Count named for that list alone (CountsSeveral
+// when another list beside it, cut or not, has a name it may count too: match and matches), and count, total or
+// totalCount beside one cut list (CountsSeveral beside more, or beside another list as long as the count, which it may
+// be counting); INDEX_NONE for any other field.
 int32 CountedList(const FString& Key, double Value, const TArray<FCut>& Cuts, const FJsonObject& Object)
 {
-	for (int32 At = 0; At < Cuts.Num(); ++At)
+	const int32 Named = Cuts.IndexOfByPredicate([&Key](const FCut& Cut) { return CountsList(Key, Cut.Key); });
+	if (Named != INDEX_NONE)
 	{
-		const FString& List = Cuts[At].Key;
-		const FString One = List.EndsWith(TEXT("ies")) ? List.LeftChop(3) + TEXT("y") : List.EndsWith(TEXT("s")) ? List.LeftChop(1) : List;
-		// A plural in -es may lose the whole ending (matches, matchCount) or only its s (names, nameCount).
-		const FString Short = List.EndsWith(TEXT("es")) ? List.LeftChop(2) : One;
-		if (Key == List + TEXT("Count") || Key == One + TEXT("Count") || Key == Short + TEXT("Count"))
+		for (const auto& Field : Object.Values)
 		{
-			return At;
+			const FString List(*Field.Key);
+			if (List != Cuts[Named].Key && Field.Value.IsValid() && Field.Value->Type == EJson::Array && CountsList(Key, List))
+			{
+				return CountsSeveral;
+			}
 		}
+		const int32 Later = Cuts.IndexOfByPredicate([&](const FCut& Cut) { return Cut.Key != Cuts[Named].Key && CountsList(Key, Cut.Key); });
+		return Later == INDEX_NONE ? Named : CountsSeveral;
 	}
 	if (Key != TEXT("count") && Key != TEXT("total") && Key != TEXT("totalCount"))
 	{
