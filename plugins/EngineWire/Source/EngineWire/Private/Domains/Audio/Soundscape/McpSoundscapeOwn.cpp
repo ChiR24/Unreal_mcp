@@ -5,6 +5,7 @@
 
 #include "Domains/Audio/Soundscape/McpSoundscape.h"
 
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Level.h"
 #include "Engine/World.h"
@@ -12,6 +13,8 @@
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
 #include "Misc/Paths.h"
+#include "UObject/Package.h"
+#include "UObject/UObjectHash.h"
 
 namespace McpSoundscape
 {
@@ -43,28 +46,48 @@ FString MapFolder(const UWorld& World)
 
 TArray<FString> OtherUsers(UWorld& World, const TArray<UObject*>& Assets, const FName& Tag)
 {
-    TArray<FString> Users, Own, Levels;
+    TArray<FString> Users, Own, Levels, ActorFolders;
     for (const UObject* Asset : Assets)
     {
         Own.Add(Asset->GetOutermost()->GetName());
     }
-    // The world's levels are read actor by actor below (what their files hold is what they now hold, or was replaced).
+    // The world's loaded levels, and the folder each keeps its actors' own files in (World Partition, or an actor a file).
     for (const ULevel* Level : World.GetLevels())
     {
         if (Level)
         {
             Levels.Add(Level->GetOutermost()->GetName());
-            for (const FString& Path : ULevel::GetExternalActorsPaths(Level->GetOutermost()->GetName()))
-            {
-                Levels.Add(Path + TEXT("/"));
-            }
+            ActorFolders.Add(ULevel::GetExternalActorsPath(Levels.Last()) + TEXT("/"));
         }
     }
-    const auto InWorld = [&Levels](const FString& Package)
-    { return Levels.ContainsByPredicate([&Package](const FString& Each) { return Package == Each || (Each.EndsWith(TEXT("/")) && Package.StartsWith(Each)); }); };
-    // A user outside the caller's paths is counted, not named.
+    // A saved user held in memory in this world (a loaded level's file, or the file of one of its actors that is loaded)
+    // is read actor by actor below, as it is now. Any other saved user counts: an actor whose cell or data layer is not
+    // loaded too, since its tags cannot be read to tell it is the compile's own.
+    const auto InWorld = [&World, &Levels](const FString& Package)
+    {
+        bool bHeld = Levels.Contains(Package);
+        const UPackage* Loaded = bHeld ? nullptr : FindPackage(nullptr, *Package);
+        if (Loaded)
+        {
+            ForEachObjectWithPackage(Loaded, [&World, &bHeld](UObject* Object)
+            {
+                const AActor* Actor = Cast<AActor>(Object);
+                bHeld = IsValid(Actor) && Actor->GetWorld() == &World;
+                return !bHeld;
+            }, MCP_GET_OBJECTS_NO_NESTED);
+        }
+        return bHeld;
+    };
+    // A user outside the caller's paths is counted, not named; an actor of a loaded level (each the caller's, as
+    // McpAudioOwnLevelOrReply held them) that is not loaded is named by its level.
     const auto Name = [](const FString& Package)
     { return McpCapabilityPrincipal::ActiveRequestPermitsPath(Package) ? Package : FString(TEXT("an asset outside this caller's paths")); };
+    const auto Saved = [&Levels, &ActorFolders, &Name](const FString& Package)
+    {
+        const int32 Level = ActorFolders.IndexOfByPredicate([&Package](const FString& Folder) { return Package.StartsWith(Folder); });
+        return Level == INDEX_NONE ? Name(Package)
+                                   : FString::Printf(TEXT("a saved actor of %s that is not loaded (load it, or save the level if it was deleted)"), *Levels[Level]);
+    };
     // Saved users, from the asset registry: another asset (a sound whose class this is) or another map's actors.
     for (const FString& OwnPackage : Own)
     {
@@ -75,7 +98,7 @@ TArray<FString> OtherUsers(UWorld& World, const TArray<UObject*>& Assets, const 
             const FString Package = Ref.PackageName.ToString();
             if (!Package.IsEmpty() && !Own.Contains(Package) && !InWorld(Package))
             {
-                Users.AddUnique(Name(Package));
+                Users.AddUnique(Saved(Package));
             }
         }
     }

@@ -141,7 +141,8 @@ bool ReadNumber(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field, doubl
 FString MapFolder(const UWorld& World);
 
 /** What uses any of Assets besides the actors of World carrying Tag (the compile's own emitters): the packages that
- *  reference one (another asset, another map) and the other actors of World that do; empty when nothing else does. */
+ *  reference one (another asset, another map, an actor of World whose cell or data layer is not loaded, whose tags
+ *  cannot be read) and the other actors of World that do; empty when nothing else does. */
 TArray<FString> OtherUsers(UWorld& World, const TArray<UObject*>& Assets, const FName& Tag);
 
 /** Reads the layers and options, each number refused (INVALID_ARGUMENT) outside its range; Sound is loaded by path
