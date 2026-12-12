@@ -36,6 +36,19 @@ bool Owns(const FMcpCapabilityPrincipal& Viewer, const FString& Caller);
 FString NamedNow(const FString& Line);
 extern const TCHAR* const NamesUnread;
 
+// The packages each word of Text names by a bare name, for no caller in particular, whatever request is served or none
+// (a Blueprint runtime error is raised in Play, outside every request): one entry per word that names an object in memory,
+// every such object's package as NamedNow counts it, space-separated. A record kept for later readers keeps these while
+// the objects are in memory, and each reader is judged by them (ActiveNamedOf): a name looked up again at the reading
+// found nothing once its object was collected, and was told. {NamesUnread} when the names cannot be looked up now (a
+// package save or garbage collection running, or an engine with no lookup by short name). Game thread.
+TArray<FString> NamedEach(const FString& Text);
+
+// What NamedNow would have found for the request being served in the text NamedEach read: the packages of each word no
+// object of which lay within its reach, "" when it is not held to paths, NamesUnread when they could not be looked up.
+// The words its own request supplies are not passed over: such a record is no request's echo.
+FString ActiveNamedOf(const TArray<FString>& Named);
+
 // Whether Viewer may read Shown, a line it owns as a reply shows it (redacted), with Named, the packages it names by a
 // bare name (NamedNow when it was logged): no content outside its paths is named in either. Game thread.
 bool MayShow(const FMcpCapabilityPrincipal& Viewer, const FString& Shown, const FString& Named = FString());

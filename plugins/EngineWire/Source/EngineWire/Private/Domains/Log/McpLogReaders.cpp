@@ -72,6 +72,59 @@ FString NamedNow(const FString& Line)
 #endif
 }
 
+TArray<FString> NamedEach(const FString& Text)
+{
+	if (UE::IsSavingPackage() || IsGarbageCollecting())
+	{
+		return {FString(NamesUnread)}; // a find by name is not allowed now
+	}
+#if MCP_HAS_FIND_ALL_OBJECTS_FAST
+	TArray<FString> Named;
+	TArray<UObject*> Found;
+	McpLogWords::ForEachName(Text, [&Named, &Found](FName Word)
+	{
+		Found.Reset();
+		StaticFindAllObjectsFast(Found, UObject::StaticClass(), Word);
+		TSet<FString> Packages;
+		for (const UObject* Object : Found)
+		{
+			Packages.Add(McpCapabilityPrincipal::PackageCountedFor(Object));
+		}
+		if (Packages.Num() > 0)
+		{
+			Named.AddUnique(FString::Join(Packages.Array(), TEXT(" ")));
+		}
+	});
+	return Named;
+#else
+	return Text.IsEmpty() ? TArray<FString>() : TArray<FString>{FString(NamesUnread)};
+#endif
+}
+
+FString ActiveNamedOf(const TArray<FString>& Named)
+{
+	if (!McpCapabilityPrincipal::ActiveRequestIsPathRestricted())
+	{
+		return FString();
+	}
+	TArray<FString> Outside;
+	for (const FString& Word : Named)
+	{
+		if (Word == NamesUnread)
+		{
+			return NamesUnread;
+		}
+		TArray<FString> Packages;
+		Word.ParseIntoArray(Packages, TEXT(" "));
+		// A word one of whose objects lies within its reach told it nothing of another team's, as NamedNow passes it over.
+		if (!Packages.ContainsByPredicate([](const FString& Package) { return McpCapabilityPrincipal::ActiveRequestPermitsReference(Package); }))
+		{
+			Outside.Append(Packages);
+		}
+	}
+	return FString::Join(Outside, TEXT(" "));
+}
+
 bool MayShow(const FMcpCapabilityPrincipal& Viewer, const FString& Shown, const FString& Named)
 {
 	if (!Viewer.IsPathRestricted())

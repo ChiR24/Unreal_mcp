@@ -233,6 +233,7 @@ bool FMcpPathGateLogReachTest::RunTest(const FString& Parameters)
 		Error.Graph = TEXT("EventGraph");
 		Error.Node = Nodes[Index];
 		Error.NodeId = FGuid::NewGuid().ToString();
+		FMcpScriptErrors::KeepNames(Error); // as the store looks them up when an error is first raised
 		FMcpScriptErrors::AddHit(Error, Levels[Index], TEXT("BP_PG_C_0"), 1.0);
 	}
 	// And an engine Blueprint each team's level runs, raised first by Team B's object, then by Team A's.
@@ -248,6 +249,7 @@ bool FMcpPathGateLogReachTest::RunTest(const FString& Parameters)
 		Error.Values->SetStringField(TEXT("Secret"), TEXT("TeamB's value"));
 		Error.Cause = MakeShared<FJsonObject>();
 		Error.Cause->SetStringField(TEXT("detail"), Cause);
+		FMcpScriptErrors::KeepNames(Error);
 		FMcpScriptErrors::AddHit(Error, Levels[0], TEXT("BP_PGShared_B"), 3.0);
 		FMcpScriptErrors::AddHit(Error, Levels[2], TEXT("BP_PGShared_A"), 7.0);
 	}

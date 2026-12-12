@@ -3,13 +3,14 @@
  * logged it, and a caller held to paths reads only its own lines that name nothing outside its paths, wherever the log
  * reaches it; the records of the whole editor no request owns are refused it.
  *
- * EngineWire.PathGate.LogLines, .LogReach and .Console prove the rule; these fail if a piece stops being wired:
- * the caller kept on each line where it is logged with the packages it names by a bare name (never by a word its request
- * supplied, nor by a name within its reach), every reader of the history asking the rule, each live-log subscriber sent
- * only what it may read on both routes and one with no principal on record nothing, nor one whose authority changed by a
- * revision that reads the token file at most once a window instead of once per line, the lines a call quotes from its own
- * run and what a console command prints held the same way and the Blueprint errors a playtest quotes held to the hits
- * and objects within the caller's paths, the last editor's end told to a caller held to paths only when the call was its
+ * EngineWire.PathGate.LogLines, .LogReach, .ScriptErrors and .Console prove the rule; these fail if a piece stops being
+ * wired: the caller kept on each line where it is logged with the packages it names by a bare name (never by a word its
+ * request supplied, nor by a name within its reach), every reader of the history asking the rule, each live-log
+ * subscriber sent only what it may read on both routes and one with no principal on record nothing, nor one whose
+ * authority changed by a revision that reads the token file at most once a window instead of once per line, the lines a
+ * call quotes from its own run and what a console command prints held the same way and the Blueprint errors a playtest
+ * quotes held to the hits and objects within the caller's paths and to what their text named when they were recorded,
+ * each level's hits counted from times of its own, the last editor's end told to a caller held to paths only when the call was its
  * own and to each caller once, the replies answered from a ticker reading the log as their caller, and the whole-editor
  * records refused.
  */
@@ -90,6 +91,18 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     expect(process).toContain('const McpLogWords::FScope SuppliedWords(RequestId);');
     expect(code('Core/Requests/McpRunOutsideTicker.cpp')).toContain('const McpLogWords::FScope SuppliedWords(RequestId);');
     const may = sliceBetween(readers, 'bool MayShow(const FMcpCapabilityPrincipal& Viewer, const FString& Shown, const FString& Named)', '\n}\n');
+    // A record read after its objects may be gone (a Blueprint runtime error) keeps what each of its words named when it
+    // was recorded, for no caller in particular, and each reader is judged by those packages, not by a look-up then.
+    const each = sliceBetween(readers, 'TArray<FString> NamedEach(const FString& Text)', '\n}\n');
+    expect(each).toMatch(/if \(UE::IsSavingPackage\(\) \|\| IsGarbageCollecting\(\)\)\s*\{\s*return \{FString\(NamesUnread\)\};/u);
+    expect(each).toContain('StaticFindAllObjectsFast(Found, UObject::StaticClass(), Word);');
+    expect(each).toContain('McpCapabilityPrincipal::PackageCountedFor(Object)');
+    expect(each).not.toMatch(/ActiveRequest|Supplied\(/u);
+    expect(each).toMatch(/#else\s*return Text\.IsEmpty\(\) \? TArray<FString>\(\) : TArray<FString>\{FString\(NamesUnread\)\};/u);
+    const of = sliceBetween(readers, 'FString ActiveNamedOf(const TArray<FString>& Named)', '\n}\n');
+    expect(of).toMatch(/if \(!McpCapabilityPrincipal::ActiveRequestIsPathRestricted\(\)\)\s*\{\s*return FString\(\);/u);
+    expect(of).toMatch(/if \(\w+ == NamesUnread\)\s*\{\s*return NamesUnread;/u);
+    expect(of).toMatch(/if \(!\w+\.ContainsByPredicate\(\[\]\(const FString& (\w+)\) \{ return McpCapabilityPrincipal::ActiveRequestPermitsReference\(\1\); \}\)\)/u);
     expect(may).toMatch(/if \(Named == NamesUnread\)\s*\{\s*return false;/u);
     expect(may).toContain('Judge.Text(Shown, Reach, Replaced);');
     expect(may).toContain('Judge.Text(Named, Reach, Replaced);');
@@ -117,31 +130,50 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     const errors = code('Domains/Log/McpScriptErrors.cpp');
     const record = sliceBetween(errors, 'void FMcpScriptErrors::Record(', '\n}\n');
     expect(record).toMatch(/AddHit\(\w+, McpCapabilityPrincipal::PackageCountedFor\((\w+)\), ObjectLabel\(\1\),/u);
+    // What its message and cause name by a bare name is looked up as the error is first recorded, once its cause is read.
+    expect(sliceBetween(errors, 'void FMcpScriptErrors::OnScriptException(', '\n}\n')).toMatch(/McpScriptErrorCause::Diagnose\([^;]*\);\s*KeepNames\((\w+)\);\s*Record\(\1, /u);
+    const keep = sliceBetween(errors, 'void FMcpScriptErrors::KeepNames(', '\n}\n');
+    expect(keep).toMatch(/(\w+)\.MessageNamed = McpLogReaders::NamedEach\(\1\.Message\);/u);
+    expect(keep).toMatch(/(\w+)\.CauseNamed = \1\.Cause\.IsValid\(\) \? McpLogReaders::NamedEach\(\1\.Cause->GetStringField\(TEXT\("detail"\)\)\)/u);
+    // Each source keeps its own hit times; past the bound the source keeping the most drops its oldest half and the time
+    // of the newest it dropped, so another level's flood never pushes out a level's few hits.
     const hit = sliceBetween(errors, 'void FMcpScriptErrors::AddHit(', '\n}\n');
-    expect(hit).toMatch(/\.Hits\.Add\(\{FMcpLogHistory::Now\(\), \w+\}\);/u);
+    expect(hit).toMatch(/\w+\.Recent\.Add\(FMcpLogHistory::Now\(\)\);/u);
+    expect(hit).toMatch(/if \(\+\+\w+\.HitsKept > MaxHitsKept\)/u);
+    expect(hit).toMatch(/(\w+) = (\w+)\.Recent\.Num\(\) > \1->Recent\.Num\(\) \? &\2 : \1;/u);
+    expect(hit).toMatch(/(\w+)->Dropped = \1->Recent\[(\w+) - 1\];\s*\1->Recent\.RemoveAt\(0, \2\);/u);
     expect(hit).toMatch(/\.Objects\.Add\(\{\w+, \w+\}\);/u);
-    expect(hit).toMatch(/\.Hits\.RemoveAt\(0, 512\);/u);
     expect(hit).toMatch(/< MaxObjectsNamed/u);
+    expect(code('Domains/Log/McpScriptErrors.h')).not.toMatch(/TArray<FHit>|\bHits;/u);
+    const views = code('Domains/Log/McpScriptErrorViews.cpp');
     for (const reader of ['TArray<FString> FMcpScriptErrors::LinesSince(', 'TArray<TSharedPtr<FJsonValue>> FMcpScriptErrors::ToJson(']) {
-      expect(sliceBetween(errors, reader, '\n}\n'), reader).toMatch(/if \(!ActiveView\(\w+, \w+\)\)\s*\{\s*continue;/u);
+      expect(sliceBetween(views, reader, '\n}\n'), reader).toMatch(/if \(!ActiveView\(\w+, \w+\)\)\s*\{\s*continue;/u);
     }
-    const lines = sliceBetween(errors, 'TArray<FString> FMcpScriptErrors::LinesSince(', '\n}\n');
-    expect(lines).toMatch(/\w+ \+= \w+\.Sources\[\w+\.Hits\[\w+\]\.Source\] \? 1 : 0;/u);
+    const since = sliceBetween(views, 'int32 FMcpScriptErrors::HitsSince(', '\n}\n');
+    expect(since).toMatch(/if \(!\w+\.Sources\[\w+\]\)\s*\{\s*continue;/u);
+    expect(since).toMatch(/(\w+)\.Recent\[(\w+)\] >= \w+; --\2\)/u);
+    expect(since).toMatch(/\w+ \|= \w+\.Dropped >= \w+;/u);
+    const lines = sliceBetween(views, 'TArray<FString> FMcpScriptErrors::LinesSince(', '\n}\n');
+    // A window that lost some of its hits is told as "at least" that many, never left out.
+    expect(lines).toMatch(/const int32 (\w+) = HitsSince\(\w+, \w+, \w+, (\w+)\);\s*if \(\1 == 0 && !\2\)\s*\{\s*continue;/u);
+    expect(lines).toMatch(/\w+ \? FString::Printf\(TEXT\(" \(at least %dx[^"]*"\), FMath::Max\(\w+, 1\)\)/u);
     expect(lines).toMatch(/FString::Join\(\w+\.Objects, TEXT\(", "\)\)/u);
     expect(lines).toMatch(/\w+\.bFirst && \w+\.Cause\.IsValid\(\) \? TEXT\("\. "\)/u);
-    const json = sliceBetween(errors, 'TArray<TSharedPtr<FJsonValue>> FMcpScriptErrors::ToJson(', '\n}\n');
+    const json = sliceBetween(views, 'TArray<TSharedPtr<FJsonValue>> FMcpScriptErrors::ToJson(', '\n}\n');
     expect(json).toMatch(/SetNumberField\(TEXT\("count"\), \w+\.Count\)/u);
     expect(json).toMatch(/SetNumberField\(TEXT\("firstGameSeconds"\), \w+\.GameSeconds\)/u);
     expect(json).toMatch(/if \(\w+\.bFirst && \w+\.Values\.IsValid\(\)\)/u);
     expect(json).toMatch(/if \(\w+\.bFirst && \w+\.Cause\.IsValid\(\)\)/u);
-    const view = sliceBetween(errors, 'bool FMcpScriptErrors::ActiveView(', '\n}\n');
+    const view = sliceBetween(views, 'bool FMcpScriptErrors::ActiveView(', '\n}\n');
     expect(view).toMatch(/if \(!McpCapabilityPrincipal::ActiveRequestPermitsReference\(\w+\.BlueprintPath\)\)\s*\{\s*return false;/u);
     expect(view).toMatch(/McpCapabilityPrincipal::ActiveRequestPermitsReference\(\w+\.Package\)/u);
     expect(view).toMatch(/if \(\w+\.Count == 0\)\s*\{\s*return false;/u);
     expect(view).toMatch(/\w+\.bFirst = \w+\.Sources\[0\];/u);
-    expect(view).toMatch(/\w+\.bFirst && \w+\.Cause\.IsValid\(\) \? \w+\.Message \+ TEXT\("\\n"\) \+ \w+\.Cause->GetStringField\(TEXT\("detail"\)\) : \w+\.Message;/u);
-    expect(view).toMatch(/return McpLogReaders::ActiveMayShow\((\w+), McpLogReaders::NamedNow\(\1\)\);/u);
-    expect(errors).not.toContain('Algo::AllOf(');
+    expect(view).toMatch(/const bool (\w+) = \w+\.bFirst && \w+\.Cause\.IsValid\(\);\s*const FString \w+ = \1 \? \w+\.Message \+ TEXT\("\\n"\) \+ \w+\.Cause->GetStringField\(TEXT\("detail"\)\) : \w+\.Message;/u);
+    // Judged by the packages kept when it was recorded, the cause's only when the cause is told; never looked up again.
+    expect(view).toMatch(/TArray<FString> (\w+) = \w+\.MessageNamed;\s*if \(\w+\)\s*\{\s*\1\.Append\(\w+\.CauseNamed\);\s*\}\s*return McpLogReaders::ActiveMayShow\(\w+, McpLogReaders::ActiveNamedOf\(\1\)\);/u);
+    expect(views).not.toContain('NamedNow(');
+    expect(errors + views).not.toContain('Algo::AllOf(');
     const show = sliceBetween(code('Domains/Log/McpLogReaders.cpp'), 'TArray<FString> ShowMatches(', '\n}\n');
     expect(show).toMatch(/if \(bHeld && !Owns\(\*Active,/u);
     expect(show).toContain('(!bHeld || MayShow(*Active, Shown, Named.IsValidIndex(Index) ? Named[Index] : FString()))');

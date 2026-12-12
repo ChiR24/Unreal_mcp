@@ -414,8 +414,13 @@ own and that an object counted inside them (or the engine's own) raised, with
 only those hits counted and those objects named; the Blueprint variables and cause read at the first hit
 are told only when that hit is the caller's own. The error's message, and its
 cause when told, must name nothing outside its prefixes, by path or by a bare
-name. Another team's hits of a shared Blueprint neither hide the error from the
-caller nor reach it.
+name. Each bare name is looked up when the error is recorded and its packages
+kept with it, so an object it names still counts after it is gone (a destroyed
+actor the cause names, once garbage is collected). Another team's hits of a
+shared Blueprint neither hide the error from the caller nor reach it, nor push
+the caller's own hits out of a window's count: each level keeps the times of its
+own newest hits, and when hits of a window were dropped the error is still told,
+as at least the hits kept.
 The notice that the last editor ended while running a capability goes to each
 caller once: to a caller held to paths only when the call that was running was
 its own, and to a caller held to none whoever's call it was. Telling one caller
