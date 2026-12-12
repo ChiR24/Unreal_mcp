@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Foundation/BridgeHelpers/Assets/McpAssetReferencers.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Safety/McpSafeOperationsDeleteQuiesce.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
@@ -63,15 +64,24 @@ inline bool McpRemoveLeftoverPackageFile(const FString& PackageName)
 }
 
 /**
- * Runs the engine delete, then removes a file it left behind. A path-restricted caller deletes only in its prefixes.
- * Loaded and quiesced first, never loaded and deleted in one go as UEditorAssetLibrary::DeleteAsset does: the quiesce
- * releases the loader's pins on what was just loaded (McpReleaseLoaderPins).
+ * Runs the engine delete, then removes a file it left behind. A path-restricted caller deletes only in its prefixes,
+ * and never an asset that content outside them still uses: the delete would break that content, which it may not
+ * change, and is not a step its write barrier could undo. Loaded and quiesced first, never loaded and deleted in one go
+ * as UEditorAssetLibrary::DeleteAsset does: the quiesce releases the loader's pins on what was just loaded
+ * (McpReleaseLoaderPins).
  */
 inline bool McpDeleteAssetAndFile(const FString& AssetPath)
 {
     if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(AssetPath))
     {
         UE_LOG(LogMcpSafeOperations, Warning, TEXT("McpDeleteAssetAndFile: %s is outside the caller's allowed paths and was not deleted."), *AssetPath);
+        return false;
+    }
+    const FString PackageName = FPackageName::ObjectPathToPackageName(AssetPath);
+    // Checked whatever route asked for the delete, a forced one included: its referencers on disk and in memory.
+    if (McpCapabilityPrincipal::ActiveRequestIsPathRestricted() && McpUsedOutsideCaller(McpOutsideReferencers(PackageName, {PackageName})))
+    {
+        UE_LOG(LogMcpSafeOperations, Warning, TEXT("McpDeleteAssetAndFile: %s is still used by content outside the caller's allowed paths and was not deleted."), *AssetPath);
         return false;
     }
     if (!GEditor || McpHandlerUtils::IsPlaySessionRunning())
@@ -81,7 +91,6 @@ inline bool McpDeleteAssetAndFile(const FString& AssetPath)
     }
     // The level open in the editor stays loaded under it, so its file could never go: the editor is first moved to a
     // new blank map, as a folder delete holding the open level does (SwitchAwayFromFolderWorldsIfNeeded).
-    const FString PackageName = FPackageName::ObjectPathToPackageName(AssetPath);
     if (const UWorld* Open = McpHandlerUtils::GetEditorWorldUnheld(); Open && Open->GetOutermost()->GetName().Equals(PackageName, ESearchCase::IgnoreCase))
     {
         // NewMap drops every unsaved change in the open world without a prompt. The deleted level's own go with it; a

@@ -31,9 +31,11 @@ bool HandleStructAssetAction_Delete(UEngineWireSubsystem& Bridge, const FString&
 
         // Deleting a struct other assets use breaks their variables and pins (issue #510), so it is refused
         // unless force says to break them; the users are named the way every other delete names them.
+        // A caller held to paths never deletes a struct content outside them uses, force or not: that content is told as
+        // one referencer, never named or counted (McpOutsideReferencers).
         const FString Package = S->GetOutermost()->GetName();
         const TArray<FString> Users = McpOutsideReferencers(Package, {Package});
-        if (!GetJsonBoolField(Payload, TEXT("force"), false) && Users.Num() > 0)
+        if ((!GetJsonBoolField(Payload, TEXT("force"), false) || McpUsedOutsideCaller(Users)) && Users.Num() > 0)
         {
             TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
             Result->SetStringField(TEXT("structPath"), StructPath);
@@ -41,8 +43,8 @@ bool HandleStructAssetAction_Delete(UEngineWireSubsystem& Bridge, const FString&
             Result->SetArrayField(TEXT("referencers"), McpHandlerUtils::ToJsonStringArray(Users));
             Result->SetBoolField(TEXT("deleted"), false);
             Bridge.SendAutomationResponse(RequestingSocket, RequestId, false,
-                FString::Printf(TEXT("Struct '%s' is used by %d asset(s) (referencers); pass force:true to delete it anyway, breaking them."),
-                    *StructPath, Users.Num()),
+                FString::Printf(TEXT("Struct '%s' is used by %d asset(s) (referencers). %s"), *StructPath, Users.Num(),
+                    McpUsedOutsideCaller(Users) ? McpUsedOutsideCallerNote : TEXT("Pass force:true to delete it anyway, breaking them.")),
                 Result, TEXT("STRUCT_IN_USE"));
             return true;
         }
