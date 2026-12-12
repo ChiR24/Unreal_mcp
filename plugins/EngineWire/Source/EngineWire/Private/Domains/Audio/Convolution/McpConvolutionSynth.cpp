@@ -151,13 +151,16 @@ FImpulse Synthesize(const McpAcousticTrace::FResponse& Early, const TArray<McpAc
     {
         for (int32 Band = 0; Band < Bands; ++Band)
         {
+            // Weighted by the traced decay's envelope, not by its single bins (Envelope: their scatter would modulate
+            // the band into its neighbours').
+            const TArray<double> Expected = Envelope(Late[Ear][Band]);
             Base[Ear][Band].SetNumZeroed(Bins);
             for (int32 Bin = 0; Bin < Bins; ++Bin)
             {
                 const double Since = (Bin + 0.5) * BinSeconds + Responses[0].DirectSeconds;
                 const double PerSample =
                     FMath::Min(4.0 * PI * FMath::Pow(McpAcoustic::SpeedOfSound / 100.0, 3.0) * Since * Since / FMath::Max(Settings.VolumeM3, 1.0) / Settings.SampleRate, 1.0);
-                Base[Ear][Band][Bin] = FMath::Sqrt(Late[Ear][Band][Bin] / (FMath::Max(PerSample, 1e-9) * PerBin));
+                Base[Ear][Band][Bin] = FMath::Sqrt(Expected[Bin] / (FMath::Max(PerSample, 1e-9) * PerBin));
             }
         }
     }

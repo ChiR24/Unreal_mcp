@@ -217,4 +217,14 @@ TArray<double> Smoothed(const TArray<double>& Values)
     }
     return Out;
 }
+
+TArray<double> Envelope(const TArray<double>& Values)
+{
+    TArray<double> Out = Smoothed(Values);
+    for (int32 I = 0; I < Values.Num() && Values[I] <= 0.0; ++I)
+    {
+        Out[I] = 0.0; // nothing before the first bin the tracing reached: the response starts where it does
+    }
+    return Out;
+}
 } // namespace McpConvolutionSynth

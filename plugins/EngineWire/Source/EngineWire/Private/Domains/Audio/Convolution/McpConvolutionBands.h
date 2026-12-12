@@ -24,4 +24,10 @@ TArray<float> DiracSequence(int32 Samples, double SampleRate, double DirectSecon
 
 // Mean over a window of bins that widens with time (at least 2 either side, 5% of the time after the direct sound).
 TArray<double> Smoothed(const TArray<double>& Values);
+
+// A traced energy curve's envelope, what a band's noise is weighted by: Smoothed, and none before the first bin that
+// holds energy. A ray tracing's single bins scatter about the decay where few rays carry it, and a noise band whose
+// weight followed that scatter bin by bin would be modulated into its neighbours' bands, which would then hear a slower
+// band's decay that no correction of their own gains can take back.
+TArray<double> Envelope(const TArray<double>& Values);
 } // namespace McpConvolutionSynth

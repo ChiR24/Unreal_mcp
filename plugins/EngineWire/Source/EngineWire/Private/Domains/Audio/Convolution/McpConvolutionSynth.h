@@ -10,8 +10,10 @@
 // square root of its energy in each octave band, panned by where it arrives from (equal power, listener facing +X, +Y
 // to the right). The ray-traced part is a Dirac sequence with Poisson arrivals at the density a room of volume V has
 // (dN/dt = 4 pi c^3 t^2 / V), random signs, one sequence per ear so the two decorrelate, split into the six bands and
-// weighted per 1 ms bin by the energy the tracing found there (weights interpolated between bin centres); each ear's
-// share follows the energy arriving from its side.
+// weighted per 1 ms bin by the energy the tracing found there, averaged over a window that widens with time (5% of it,
+// at least 2 bins either side, nothing before the first traced bin; weights interpolated between bin centres): a
+// tracing's single bins scatter about the decay where few rays carry it, and a band weighted by that scatter would be
+// modulated into its neighbours' bands; each ear's share follows the energy arriving from its side.
 //
 // The bands are zero-phase spectral masks that add up to one (raised-cosine crossovers a sixth of an octave either
 // side of each band edge; the lowest band reaches down to 0 Hz and the highest up to Nyquist), so a Dirac with equal
