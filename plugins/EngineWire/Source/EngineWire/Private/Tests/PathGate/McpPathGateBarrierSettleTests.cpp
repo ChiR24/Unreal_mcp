@@ -244,7 +244,8 @@ bool FMcpPathGateBarrierEnumTest::RunTest(const FString& Parameters)
 		const McpCapabilityPrincipal::FActiveRequestScope Scope(&Fixture.A);
 		const McpWriteBarrier::FScope Barrier(Split);
 		TSharedPtr<FJsonObject> Out;
-		bSplit = HandleEnumSplit(TEXT("split_enum"), Params, Out) && Out.IsValid() && Out->GetBoolField(TEXT("success"));
+		// A split that went names the enum it made and no error (its result carries no success field).
+		bSplit = HandleEnumSplit(TEXT("split_enum"), Params, Out) && Out.IsValid() && !Out->HasField(TEXT("error")) && Out->HasField(TEXT("enumPath"));
 	}
 	for (int32 Index = GEditor->Trans->GetQueueLength() - GEditor->Trans->GetUndoCount() - 1; Index >= 0; --Index)
 	{
