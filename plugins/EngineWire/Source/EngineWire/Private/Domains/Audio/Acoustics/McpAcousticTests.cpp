@@ -164,7 +164,7 @@ bool FMcpAcousticSurfacesTest::RunTest(const FString& Parameters)
     return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAcousticRoomsTest, "EngineWire.Audio.AcousticRooms", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAcousticRoomsTest, "EngineWire.Audio.AcousticRooms.Segment", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 // Exact distances on a line; two rooms through a doorway, one room once the wall is gone, an alcove kept in its room.
 bool FMcpAcousticRoomsTest::RunTest(const FString& Parameters)
@@ -193,7 +193,7 @@ bool FMcpAcousticRoomsTest::RunTest(const FString& Parameters)
     return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAcousticTraceTest, "EngineWire.Audio.AcousticTrace", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAcousticTraceTest, "EngineWire.Audio.AcousticTrace.Box", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 // A 6 x 5 x 3 m box: the six first-order images at their exact delays, and a diffuse decay near Eyring's.
 bool FMcpAcousticTraceTest::RunTest(const FString& Parameters)
@@ -237,7 +237,7 @@ bool FMcpAcousticTraceTest::RunTest(const FString& Parameters)
     return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAcousticReverbTest, "EngineWire.Audio.AcousticReverb", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAcousticReverbTest, "EngineWire.Audio.AcousticReverb.Fit", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 // The engine's own reverb heard: a longer DecayTime decays longer, and the fit lands a 1.2 s room within 5%.
 bool FMcpAcousticReverbTest::RunTest(const FString& Parameters)
