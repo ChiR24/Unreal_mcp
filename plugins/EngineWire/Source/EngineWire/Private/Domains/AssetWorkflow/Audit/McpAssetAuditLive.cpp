@@ -205,6 +205,9 @@ FLiveResult RunLive(const FScope& Scope, UWorld* World, const FString& Rules, bo
     FLiveResult Out;
     Hook();
     FLive& L = LiveOfCaller();
+    // An engine that could not load or finish its rules is built again at the next call; the handler answers this audit
+    // by clingo, with why.
+    const auto Fail = [&L, &Out](const FString& Why) { L.bBuilt = false; Out.Error = Why; return Out; };
     IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
     const FString ScopeKey = FString::Join(Scope.Paths, TEXT("|")) + (Scope.bLevel ? TEXT("|level") : TEXT(""));
     const double Began = FPlatformTime::Seconds();
@@ -216,12 +219,7 @@ FLiveResult RunLive(const FScope& Scope, UWorld* World, const FString& Rules, bo
     if (bFull)
     {
         const FString Error = L.Engine.Load(Rules, false); // derived once, by the Reset below, under the engine's budget
-        if (!Error.IsEmpty())
-        {
-            L.bBuilt = false;
-            Out.Error = Error;
-            return Out;
-        }
+        if (!Error.IsEmpty()) return Fail(Error);
         L.Rules = Program;
         L.ScopeKey = ScopeKey;
         L.ByOwner.Reset();
@@ -276,14 +274,8 @@ FLiveResult RunLive(const FScope& Scope, UWorld* World, const FString& Rules, bo
         Out.Came = Changes.Added;
         Out.Went = Changes.Removed;
     }
-    if (!L.Engine.Stopped().IsEmpty())
-    {
-        // Rules that run past the engine's budget leave its relations part-derived: built again next time, and this
-        // audit answered by clingo (the handler's fallback) with why.
-        L.bBuilt = false;
-        Out.Error = TEXT("the incremental engine stopped: ") + L.Engine.Stopped();
-        return Out;
-    }
+    // Rules that run past the engine's budget leave its relations part-derived.
+    if (!L.Engine.Stopped().IsEmpty()) return Fail(TEXT("the incremental engine stopped: ") + L.Engine.Stopped());
     const double Solved = FPlatformTime::Seconds();
     for (const McpDatalog::FAtomText& Fact : L.Engine.Shown()) Out.Model.Add(AtomOf(Fact));
     Out.Counts.Assets = L.Engine.Count(TEXT("asset"), 1);
