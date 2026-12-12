@@ -64,6 +64,14 @@ USoundBase* LoadSoundOrReply(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWe
 // The editor world a handler spawns into; null after the reply (NO_EDITOR without an editor, NO_WORLD without a world).
 UWorld* McpAudioEditorWorldOrReply(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket,
                                    const FString& RequestId);
+// McpAudioEditorWorldOrReply for a handler that reads the open level or places its own actors in it: also null after
+// a PATH_NOT_PERMITTED reply when any level of the world is outside a path-restricted caller's paths (the open level,
+// the current level new actors go to, or a loaded sublevel, whose actors and collision the handler's queries reach).
+UWorld* McpAudioOwnLevelOrReply(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket, const FString& RequestId);
+// Work that answers RequestId after its handler returned (an offline render ended, McpMetaSoundRender): run in the
+// request's brackets (UEngineWireSubsystem::RunLatentReply), so the reply carries what a direct one does; nothing runs
+// when the subsystem is gone. Action names the call as the journal does ("manage_audio <action>").
+void McpAudioLatentReply(const TWeakObjectPtr<UEngineWireSubsystem>& Self, const FString& RequestId, const FString& Action, TFunction<void(UEngineWireSubsystem&)> Work);
 // The world whose sound is heard: a running game's while one plays (its audio device is the active one and the
 // editor world's is muted), else the editor's.
 inline UWorld* McpAudibleWorld()
@@ -89,4 +97,25 @@ bool HandleSpatialActions(UEngineWireSubsystem* Self, const FString& RequestId, 
 bool HandleFadeAndReverbActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket);
 // analyze_acoustics: a room's size and reverberation time from rays cast where a listener stands (McpAcoustics).
 bool HandleAcousticsActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket);
+// compile_acoustics and audit_acoustics: a region read as rooms, each traced in octave bands and given an Audio Volume
+// whose reverb is fitted to the engine's own reverb (Acoustics/).
+bool HandleAcousticCompileActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket);
+// bake_impulse_response and audit_impulse_response: each room's impulse response synthesized from its tracing, written
+// as a Convolution Reverb on a submix its Audio Volumes send to, and judged played through the engine's convolution.
+bool HandleConvolutionActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket);
+// compile_impact_sound and audit_impact_sound: a struck mesh's vibration modes (finite elements on its voxels) as a
+// MetaSound bank of band passes, judged from the MetaSound played offline through the engine (Modal/).
+bool HandleModalActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket);
+// analyze_music, compile_adaptive_music, audit_adaptive_music, play_adaptive_music and set_music_state: stems and states
+// as a looping MetaSound whose state changes land on the bar, model checked, played offline, and run on a Quartz clock (Music/).
+bool HandleMusicActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket);
+// compile_soundscape and audit_soundscape: ambience placed by CP-SAT over listeners on the level's floors, as the
+// engine hears it (attenuation, occlusion, Audio Volumes), under a voice budget (Soundscape/).
+bool HandleSoundscapeActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket);
+// compile_sweeteners, audit_sweeteners, play_sweeteners: a soundscape's one-shots as a seeded Bernoulli process on a
+// clock, replayed exactly and proven by renders at each emitter's seed, played on a Quartz clock (Soundscape/).
+bool HandleSweetenerActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket);
+/** play_sweeteners: the prefix's emitters started on the next beat of a Quartz clock (the named one when it runs). */
+void PlaySweeteners(UEngineWireSubsystem* Self, const FString& RequestId, UWorld* World, const TSharedPtr<FJsonObject>& Payload, const FString& Prefix, double PeriodS,
+                    TSharedPtr<FMcpBridgeWebSocket> RequestingSocket);
 }

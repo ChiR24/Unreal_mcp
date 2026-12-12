@@ -1,0 +1,86 @@
+// Copyright (c) 2025 EngineWire Contributors
+
+// compile_impact_sound and audit_impact_sound: what a static mesh made of a material sounds like when struck, from the
+// vibration modes of the mesh itself (McpModalFem on McpModalVoxels), written as a MetaSound bank of the engine's own
+// band passes (McpModalGraph) and judged from the MetaSound played offline through the engine's generator, from the core
+// ticker (McpModalCompile).
+
+#include "Domains/Audio/McpAudioPrivate.h"
+#include "Domains/Audio/Modal/McpAudioGuards.h"
+#include "Domains/Audio/Modal/McpModalSteps.h"
+#include "Domains/Audio/Modal/McpModalFem.h"
+#include "Domains/Audio/Modal/McpModalGraph.h"
+#include "Domains/Audio/Modal/McpModalMeasure.h"
+#include "Domains/Audio/Modal/McpModalSynth.h"
+#include "Domains/Audio/Modal/McpModalVoxels.h"
+
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+
+namespace McpAudioHandlers
+{
+bool HandleModalActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload,
+                        TSharedPtr<FMcpBridgeWebSocket> Socket)
+{
+    using namespace McpModalSteps;
+    const bool bCompile = Lower == TEXT("compile_impact_sound");
+    if (!bCompile && Lower != TEXT("audit_impact_sound"))
+    {
+        return false;
+    }
+    UWorld* World = McpAudioEditorWorldOrReply(Self, Socket, RequestId);
+    if (!World)
+    {
+        return true;
+    }
+    FInputs In;
+    FString Error, Code;
+    if (!ReadInputs(World, Payload, In, Error, Code))
+    {
+        Self->SendAutomationError(Socket, RequestId, Error, Code);
+        return true;
+    }
+    FDerived Derived;
+    if (!Derive(In, Derived, Error))
+    {
+        Self->SendAutomationError(Socket, RequestId, Error, TEXT("SOLVE_FAILED"));
+        return true;
+    }
+#if MCP_HAS_MODAL_GRAPH
+    // Played from the core ticker and answered once it has played (McpModalCompile.cpp): the game thread is not held.
+    if (bCompile)
+    {
+        Compile(Self, RequestId, Socket, TEXT("manage_audio ") + Lower, In, MoveTemp(Derived));
+        return true;
+    }
+    const FString Name = FPackageName::GetShortName(In.AssetPath);
+    UMetaSoundSource* Sound = LoadObject<UMetaSoundSource>(nullptr, *(In.AssetPath + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+    if (!Sound)
+    {
+        Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("No MetaSound source at %s."), *In.AssetPath), TEXT("ASSET_NOT_FOUND"));
+        return true;
+    }
+    // What the audit plays must be the caller's to read: the source a redirector at assetPath leads to, and every
+    // Sound Wave its graph plays.
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Sound))
+    {
+        Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The MetaSound at %s is outside this caller's paths. Nothing was played."), *In.AssetPath), TEXT("PATH_NOT_PERMITTED"));
+        return true;
+    }
+    if (!McpAudioGuards::PermitsPlaying(McpModalGraph::Job(*Sound, RenderRate, PlayedSeconds(Derived.Bank)), Error))
+    {
+        Self->SendAutomationError(Socket, RequestId, Error, TEXT("PATH_NOT_PERMITTED"));
+        return true;
+    }
+    Audit(Self, RequestId, Socket, TEXT("manage_audio ") + Lower, *Sound, In, MoveTemp(Derived));
+    return true;
+#else
+    // The modes are solved on every version; the bank is written with the document builder of UE 5.5 and later.
+    const FString Message = FString::Printf(TEXT("%s (%s): %d modes solved; writing and playing the MetaSound bank needs the MetaSound document builder of UE 5.5 or later."),
+                                            *In.SourceName, *In.Material.Name, Derived.Fem.Modes.Num());
+    Self->SendAutomationResponse(Socket, RequestId, false, Message, Report(In, Derived, nullptr), TEXT("NOT_SUPPORTED_IN_VERSION"));
+    return true;
+#endif
+}
+} // namespace McpAudioHandlers

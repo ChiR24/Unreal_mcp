@@ -2,6 +2,7 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Domains/Audio/McpAudioPrivate.h"
+#include "Engine/Level.h"
 
 namespace McpAudioHandlers
 {
@@ -100,5 +101,37 @@ UWorld* McpAudioEditorWorldOrReply(UEngineWireSubsystem* Self, TSharedPtr<FMcpBr
 		Self->SendAutomationError(RequestingSocket, RequestId, GEditor ? TEXT("No World Context") : TEXT("No editor is running."), GEditor ? TEXT("NO_WORLD") : TEXT("NO_EDITOR"));
 	}
 	return World;
+}
+
+UWorld* McpAudioOwnLevelOrReply(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket, const FString& RequestId)
+{
+	UWorld* World = McpAudioEditorWorldOrReply(Self, RequestingSocket, RequestId);
+	if (!World)
+	{
+		return nullptr;
+	}
+	// The request names a folder or a prefix, never a level, so every level of the world is checked here: these handlers
+	// read the whole world (its actors by tag, its collision by trace, as the editor's actor iterator walks it, level by
+	// level), a loaded sublevel's as much as the open level's, and place their own actors in the current level.
+	TArray<ULevel*> Levels = World->GetLevels();
+	Levels.AddUnique(World->GetCurrentLevel());
+	for (const ULevel* Level : Levels)
+	{
+		if (Level && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Level))
+		{
+			Self->SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("The %s %s is outside this caller's paths. Nothing was read or changed."),
+				Level == World->PersistentLevel ? TEXT("open level") : TEXT("loaded sublevel"), *Level->GetOutermost()->GetName()), TEXT("PATH_NOT_PERMITTED"));
+			return nullptr;
+		}
+	}
+	return World;
+}
+
+void McpAudioLatentReply(const TWeakObjectPtr<UEngineWireSubsystem>& Self, const FString& RequestId, const FString& Action, TFunction<void(UEngineWireSubsystem&)> Work)
+{
+	if (UEngineWireSubsystem* Owner = Self.Get())
+	{
+		Owner->RunLatentReply(RequestId, Action, [Owner, Work = MoveTemp(Work)]() { Work(*Owner); });
+	}
 }
 }
