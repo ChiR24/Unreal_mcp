@@ -48,10 +48,11 @@ it calls anything is treated as part of the contract:
   setting); the proxy hands the same text on and adds one line about itself.
   Most hosts inject it into the model's system prompt once per session, so it
   holds the longer version: workflow, error-code recovery and path conventions.
-- **Discovery carries a next step** — search rows, describe replies and
-  guided errors all include an executable `nextCall`; an empty search page says
-  how to rephrase and points at `describe {}`; a `{ tool }` summary points at a
-  filtered `search` via `browse`.
+- **Discovery carries a next step** — search rows, a capability's describe and
+  guided errors include an executable `nextCall`, and a browse listing carries
+  one on each row; an empty search page says how to rephrase and points at
+  `describe {}`; a `{ tool }` summary points at a filtered `search` via `browse`
+  and at its first action via `drillDown`. A one-parameter describe carries none.
 - **Search vocabulary lives on the records** — `discovery.topics` is the
   highest-weighted free-text ranking field, so a capability declares the
   phrases a caller types (`topics: ['spawn actor', 'place actor']` on a builder
@@ -103,7 +104,8 @@ capability token (`Saved/MCP/capability-token`) in `X-MCP-Capability-Token`:
 relays to the same `/mcp` (`src/proxy/native-proxy.ts`). While the editor is
 down every tool call answers `NOT_CONNECTED`; the first call after it is back opens
 a new upstream session, so the client never reconnects. It reads the capability
-token from `UE_PROJECT_PATH`, and sends to `UNREAL_MCP_URL` when set, else to the
+token from `MCP_AUTOMATION_CAPABILITY_TOKEN` when set, else from the token file
+under `UE_PROJECT_PATH`, and sends to `UNREAL_MCP_URL` when set, else to the
 port in that project's `Saved/MCP/endpoint.json`, else port `3000`. An editor that
 refuses the token answers `TOKEN_REFUSED`, saying which token was sent (none,
 `MCP_AUTOMATION_CAPABILITY_TOKEN` or the token file) and what to change.
@@ -163,23 +165,30 @@ capability and required: the same grant sent again is refused with
 capability (missing, made up, or too old) with `CONSENT_NOT_ISSUED`. Nonces
 live in the editor's memory, so an editor restart ends every grant; the refusal
 says which case it is (no nonce, minted for another capability, minted before
-the editor last started, no longer held, never minted here), and every consent
-refusal's `nextCall` is the small `describe { capability, param }` for the
-capability that was sent (`McpConsentLedger.cpp`). A call
+the editor last started, no longer held, never minted here)
+(`McpConsentLedger.cpp`). An execute's consent refusal carries as `nextCall` the
+small `describe { capability, param }` for the capability that was sent: the
+parameter that raised the consent, else one the call sent, else no `param`
+(`McpNativeTransportGatewayExecute.cpp`). A consent form the user declined and
+a refused `configure` carry no `nextCall`. A call
 refused before its handler runs (an unmet `options.require`, a dialog in the
-way) gets its grant back; once the handler starts, the grant is spent whatever
-the call answers. A fresh grant needs no full contract: `describe { capability,
-param }`, with any one parameter the capability takes, returns `consentGrant`
-beside that one parameter's schema, a reply a fraction of a full describe's
-size (`McpNativeGatewayDescribe.cpp`). A refused execute carries its typed
-error as `typedError`, and `maxBytes` counts the result rows.
+way) gets its grant back; once the handler starts, the grant is spent, unless
+the handler itself reports that it changed nothing (a refused folder move,
+editor restart or graph write hands it back). A fresh grant needs no full
+contract: `describe { capability, param }`, with any one parameter the
+capability takes, returns `consentGrant` beside that one parameter's schema, a
+reply a fraction of a full describe's size (`McpNativeGatewayDescribe.cpp`). A
+capability that asks only when one parameter is sent (`replace`, `calls`,
+`destructive`) returns the grant for that parameter, not for another. A refused
+execute carries its typed error as `typedError`. `maxBytes` is a search field:
+a ceiling on the serialized reply, met by dropping rows from the end.
 
 ## Discovery is progressive, never a schema dump
 
 `describe` drills exactly one level per call
-(`Private/MCP/Gateway/McpNativeGatewayDescribe*.cpp`). `perActionSchemas` is
-`false` only on the `{ tool }` summary; every capability-level answer reports
-`true`:
+(`Private/MCP/Gateway/McpNativeGatewayDescribe*.cpp`). `perActionSchemas: false`
+marks the `{ tool }` summary, which lists action names without their schemas;
+no other answer carries the field:
 
 | Call | Returns |
 | --- | --- |
@@ -231,8 +240,8 @@ and their cosine and rank are features of the same learned reranker
 a background thread when the MCP server starts (a minute or two on first start) and
 cached under `Saved/EngineWire/Search`, keyed by the encoder and each record's
 text; until they are ready, search ranks by words alone. Each search reply says which
-in `ranking` (`hybrid` or `lexical`, with `rankingDetail` when the encoder is
-still warming or failed to load).
+in `ranking` (`hybrid` or `lexical`, with `rankingDetail` saying why when the
+encoder failed to load).
 A request of five words or more, one that describes what it wants rather than
 naming it, takes the reranker's own weights for such requests, which lean more
 on the encoder's cosine and less on the match rules.
@@ -260,7 +269,8 @@ request is the whole job, describe and execute the planner instead.
 
 When search's first row is clear (the runner-up scores at most 30% of it when
 search ranks by words alone, 3% when it ranks `hybrid`) and needs no consent, it
-also carries `signature` and `executeCall`. `signature`
+also carries `signature` and `executeCall` (on a first page, for a tool that is
+enabled and a capability this engine can run). `signature`
 holds the `required` parameters' types (or values), an `oneOf` group, a
 family's `selector` (`name`, `values`, `default`) and one `example`;
 `executeCall` is the execute call describe would hand over. Fill `params` from
@@ -285,7 +295,8 @@ first hit right in 95% of them (33% uncorrected).
 
 ### Folded families
 
-Most capabilities are **families**: one record advertising one action whose
+About a third of the records are **families**, and they hold most of the
+callable `{tool, action}` pairs: one record advertising one action whose
 selector parameter (`kind`, `edit`, `setting`, `info`, ...) picks the
 operation, so `manage_asset.create_texture { kind: "noise" }` is what the
 catalog used to call `create_noise_texture`. Nothing was retired:
@@ -295,24 +306,35 @@ catalog used to call `create_noise_texture`. Nothing was retired:
   runs the old handler, because the pair pins the selector value it implied
   (`kind: "noise"`). A caller-supplied value is never overridden.
 - The former capability ids (`texture.create_noise_texture`) are declared
-  aliases of the family, so the canonical form accepts them too. So are the
+  aliases of the family, so the canonical form accepts them too (a record may
+  withhold some: the three trigger shapes of
+  `manage_level_structure.create_volume` answer only as `{tool, action}` pairs
+  or through the selector). So are the
   aliases a member declared, and each runs that member as its old pair does
   (`blueprint.add_component_to_blueprint` is `add_scs_component`, with
   `edit: "add_scs_component"` pinned).
 - A family whose primary is one of its members keeps the selector optional and
   defaults it to that member (`manage_asset.list` without `kind` still lists
-  assets). A family under a new name requires the selector; `describe` shows
-  it as required with its enum.
-- The selector parameter's description lists every variant with what it does,
-  its defaults, replies and refusals included, one line each as
-  `value: summary`; a sibling action named there appears as the selector value
-  to send (`setting=vsync`).
+  assets). A family under a new name requires the selector, and `describe` shows
+  it as required with its enum, unless the family names a default
+  (`inspect.get_editor_state` without `editorState` reads `world_settings`).
+- The selector parameter's description lists each variant whose summary differs
+  from the family's with what it does, its defaults, replies and refusals
+  included, one line each as `value: summary`; a sibling action named there
+  appears as the selector value to send (`setting=vsync`). A few hand-written
+  families describe the selector in one sentence instead
+  (`manage_level_structure.create_volume`).
 - A consent grant may name the capability by its canonical id, an alias, or a
-  folded `tool.action` pair; `describe` always returns the canonical grant.
+  folded `tool.action` pair; `describe` always returns the canonical grant. A
+  grant that names a folded pair covers that one variant; the canonical id or an
+  alias covers the family.
 
-Every invalid selector returns a structured guided error carrying closest-match
-`suggestions` (at most 3) plus an executable `nextCall` that drills one level
-deeper (`Private/MCP/Gateway/McpNativeGatewayGuidance.cpp`).
+Every unknown tool, action or capability name returns a structured guided error
+carrying closest-match `suggestions` (at most 3) plus an executable `nextCall`
+that drills one level deeper (`Private/MCP/Gateway/McpNativeGatewayGuidance.cpp`).
+A selector value outside the family's list is a schema refusal
+(`INVALID_PARAMETER_VALUE`): its message names the allowed values, and its
+`nextCall` describes the parameter.
 
 ## The two execute request forms
 
