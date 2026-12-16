@@ -214,7 +214,7 @@ UAnimSequence* AnimSeq;
 IAnimationDataController& Controller = AnimSeq->GetController();
 
 // Add bone track
-Controller.AddBoneCurve(BoneName);
+Controller.AddBoneCurve(BoneName);  // from UE 5.2; before it: Controller.AddBoneTrack(BoneName)
 
 // Set keyframe
 FTransform Transform(Rotation, Location, Scale);
@@ -231,15 +231,11 @@ Notify.SetTime(TimeInSeconds);
 UBlendSpace* BlendSpace;
 
 // Add sample
-FBlendSample Sample;
-Sample.Animation = AnimSequence;
-Sample.SampleValue = FVector(X, Y, 0);
-BlendSpace->AddSample(Sample);
+BlendSpace->AddSample(AnimSequence, FVector(X, Y, 0));
 
-// Configure axes
-BlendSpace->GetBlendParameter(0).DisplayName = "Speed";
-BlendSpace->GetBlendParameter(0).Min = 0.f;
-BlendSpace->GetBlendParameter(0).Max = 600.f;
+// Read an axis: GetBlendParameter returns a const reference (DisplayName, Min, Max, GridNum).
+// The axes themselves are protected (BlendParameters[3]): set them in the Blend Space editor or by reflection
+const FBlendParameter& SpeedAxis = BlendSpace->GetBlendParameter(0);
 ```
 
 ### Control Rig
@@ -251,19 +247,21 @@ FRigControlElement* Control = ControlRig->FindControl(ControlName);
 Control->Settings.ControlType = ERigControlType::Transform;
 
 // Set control value
-ControlRig->SetControlValue(ControlName, FRigControlValue::Make<FTransform>(Transform));
+ControlRig->SetControlValue<FTransform>(ControlName, Transform);  // it wraps the value in an FRigControlValue itself
 ```
 
 ### IK Retargeting
 ```cpp
 UIKRetargeter* Retargeter;
+// The asset is edited through its controller (IKRigEditor module, RetargetEditor/IKRetargeterController.h)
+UIKRetargeterController* RetargetController = UIKRetargeterController::GetController(Retargeter);
 
-// Set source/target IK rigs
-Retargeter->SetSourceIKRig(SourceIKRig);
-Retargeter->SetTargetIKRig(TargetIKRig);
+// Set source/target IK rigs (UE 5.0: SetSourceIKRig(SourceIKRig) and SetTargetIKRig(TargetIKRig))
+RetargetController->SetIKRig(ERetargetSourceOrTarget::Source, SourceIKRig);
+RetargetController->SetIKRig(ERetargetSourceOrTarget::Target, TargetIKRig);
 
-// Map chains
-Retargeter->SetChainMapping(SourceChainName, TargetChainName);
+// Map chains (UE 5.0: SetSourceChainForTargetChain)
+RetargetController->SetSourceChain(SourceChainName, TargetChainName);
 ```
 
 ---
@@ -347,11 +345,12 @@ UNiagaraSystem* System = NewObject<UNiagaraSystem>();
 
 // Add emitter
 UNiagaraEmitter* Emitter = NewObject<UNiagaraEmitter>();
-System->AddEmitterHandle(*Emitter, EmitterName);
+System->AddEmitterHandle(*Emitter, EmitterName, Emitter->GetExposedVersion().VersionGuid);  // UE 5.0 takes no version
 
-// Configure emitter
-Emitter->SimTarget = ENiagaraSimTarget::CPUSim;  // or GPUComputeSim
-Emitter->bLocalSpace = false;
+// Configure emitter: the settings live in its versioned data (on UE 5.0 they are members of the emitter itself)
+FVersionedNiagaraEmitterData* EmitterData = Emitter->GetLatestEmitterData();
+EmitterData->SimTarget = ENiagaraSimTarget::CPUSim;  // or GPUComputeSim
+EmitterData->bLocalSpace = false;
 ```
 
 ### Parameter Access
@@ -446,7 +445,7 @@ CMC->SetWalkableFloorAngle(45.f);
 // Flying/Swimming
 CMC->MaxFlySpeed = 600.f;
 CMC->MaxSwimSpeed = 300.f;
-CMC->BuoyancyCoefficient = 1.f;
+CMC->Buoyancy = 1.f;  // 1.0 = neutral
 ```
 
 ### Custom Movement Modes
@@ -464,7 +463,7 @@ void UMyMovementComponent::PhysCustom(float DeltaTime, int32 Iterations)
 ### Root Motion
 ```cpp
 // Apply root motion source
-FRootMotionSource_ConstantForce* RMS = new FRootMotionSource_ConstantForce();
+TSharedPtr<FRootMotionSource_ConstantForce> RMS = MakeShared<FRootMotionSource_ConstantForce>();
 RMS->InstanceName = "Jump";
 RMS->AccumulateMode = ERootMotionAccumulateMode::Override;
 RMS->Priority = 5;
