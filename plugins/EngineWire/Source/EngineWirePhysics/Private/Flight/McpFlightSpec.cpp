@@ -103,7 +103,9 @@ bool PrepareBody(FSpec& Spec, FString& Why)
     Body.SetEnableGravity(true);
     Body.SetLinearDamping(0.0f);
     Body.SetAngularDamping(0.0f);
+#if MCP_HAS_BODY_INERTIA_CONDITIONING
     Body.BodyInstance.SetInertiaConditioningEnabled(false); // it raises the solver's inertia unseen, away from the model's
+#endif
     if (Spec.MassKg > 0.0)
     {
         Body.SetMassOverrideInKg(NAME_None, static_cast<float>(Spec.MassKg), true);

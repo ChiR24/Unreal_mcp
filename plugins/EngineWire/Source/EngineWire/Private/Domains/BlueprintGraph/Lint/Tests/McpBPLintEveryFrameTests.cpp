@@ -205,7 +205,8 @@ bool FMcpBPLintEveryFrameWaysTest::RunTest(const FString& Parameters)
     UK2Node_CallFunction* StartEnum = AddLintPrint(Graph);
     FGraphNodeCreator<UK2Node_SwitchEnum> EnumCreator(*Graph);
     UK2Node_SwitchEnum* OnEnum = EnumCreator.CreateNode();
-    OnEnum->SetEnum(StaticEnum<EComponentMobility::Type>());
+    // Through the enum node interface: SetEnum itself is not exported from BlueprintGraph on older engines.
+    static_cast<INodeDependingOnEnumInterface*>(OnEnum)->ReloadEnum(StaticEnum<EComponentMobility::Type>());
     OnEnum->AllocateDefaultPins();
     EnumCreator.Finalize();
     UK2Node_CallFunction* AllCases = AddCall(Graph, UGameplayStatics::StaticClass(), SearchName);
