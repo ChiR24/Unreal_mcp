@@ -1,10 +1,13 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import {
+  bridgeBuildPlan,
+  bridgePlugins,
   buildManifest,
   serializeManifest,
 } from '../../scripts/package-plugin.mjs';
@@ -57,5 +60,56 @@ describe('plugin package manifest', () => {
     expect(manifest.version).toBe(CANONICAL_VERSION);
     expect(manifest.generatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     expect(serializeManifest(manifest)).toBe(`${JSON.stringify(manifest, null, 2)}\n`);
+  });
+});
+
+describe('bridge plugin build order', () => {
+  const pluginsDir = resolve(process.cwd(), 'plugins');
+
+  it('builds every bridge once, after the bridges its descriptor requires', () => {
+    const bridges = bridgePlugins(pluginsDir);
+    const plan = bridgeBuildPlan(pluginsDir);
+    expect(plan.map((step) => step.name).sort()).toEqual([...bridges].sort());
+    const position = new Map(plan.map((step, index) => [step.name, index]));
+    for (const step of plan) {
+      const descriptor = JSON.parse(readFileSync(join(pluginsDir, step.name, `${step.name}.uplugin`), 'utf8')) as { Plugins?: { Name: string }[] };
+      const required = (descriptor.Plugins ?? []).map((dependency) => dependency.Name).filter((name) => name !== step.name && bridges.includes(name));
+      // What it requires is handed to its build, and was built before it.
+      for (const name of required) {
+        expect(step.needs, `${step.name} is handed ${name}`).toContain(name);
+        expect(position.get(name), `${name} is built before ${step.name}`).toBeLessThan(position.get(step.name) ?? -1);
+      }
+      for (const name of step.needs) expect(bridges).toContain(name);
+    }
+  });
+
+  it('hands the USD stage bridge the USD bridge it requires', () => {
+    const plan = bridgeBuildPlan(pluginsDir);
+    const stage = plan.find((step) => step.name === 'EngineWireUSDStage');
+    expect(stage?.needs).toEqual(['EngineWireUSD']);
+  });
+
+  it('orders a chain, hands on what a required bridge requires, and refuses a circle', () => {
+    const root = mkdtempSync(join(tmpdir(), 'bridge-plan-'));
+    const write = (name: string, requires: string[]): void => {
+      mkdirSync(join(root, name), { recursive: true });
+      writeFileSync(join(root, name, `${name}.uplugin`), JSON.stringify({ Plugins: ['EngineWire', ...requires].map((Name) => ({ Name, Enabled: true })) }));
+    };
+    try {
+      write('EngineWireA', ['EngineWireB']);
+      write('EngineWireB', ['EngineWireC']);
+      write('EngineWireC', []);
+      write('EngineWireD', []);
+      expect(bridgeBuildPlan(root)).toEqual([
+        { name: 'EngineWireC', needs: [] },
+        { name: 'EngineWireD', needs: [] },
+        { name: 'EngineWireB', needs: ['EngineWireC'] },
+        { name: 'EngineWireA', needs: ['EngineWireC', 'EngineWireB'] },
+      ]);
+      write('EngineWireC', ['EngineWireA']);
+      expect(() => bridgeBuildPlan(root)).toThrow(/circle: EngineWireA, EngineWireB, EngineWireC/u);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

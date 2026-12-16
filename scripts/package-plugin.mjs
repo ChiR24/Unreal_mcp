@@ -8,7 +8,8 @@
 // the built plugin, marks the output Installed, strips debug symbols, zips it
 // and writes a SHA-256 manifest beside the archive. EngineWire's bridge plugins (plugins/EngineWire<Name>, each the
 // actions that link one engine plugin) are built the same way against the built
-// EngineWire and go in the same archive beside it; an engine whose BuildPlugin
+// EngineWire and go in the same archive beside it (one that requires another
+// bridge is built after it, against both); an engine whose BuildPlugin
 // takes no -Dependencies cannot build them alone, so they go in as source, which
 // a C++ project compiles when it enables one.
 //
@@ -40,6 +41,34 @@ export function bridgePlugins(pluginsDir) {
     })
     .sort();
 }
+
+/**
+ * The bridges in the order to build them, each with the other bridges it needs built first. A bridge whose descriptor
+ * requires another bridge (EngineWireUSDStage requires EngineWireUSD) is built after it and handed its built copy:
+ * handed EngineWire alone, BuildPlugin stops with "Unable to find plugin". needs holds what the bridge requires and
+ * what those require in turn. Bridges that are ready together keep their byte order. Throws on a circle.
+ */
+export function bridgeBuildPlan(pluginsDir, bridges = bridgePlugins(pluginsDir)) {
+  const required = new Map(bridges.map((name) => [name, (readJson(join(pluginsDir, name, `${name}.uplugin`)).Plugins ?? [])
+    .map((dependency) => dependency.Name)
+    .filter((other) => other !== name && bridges.includes(other))]));
+  const needs = new Map();
+  const plan = [];
+  while (plan.length < bridges.length) {
+    const ready = bridges.filter((name) => !needs.has(name) && required.get(name).every((other) => needs.has(other)));
+    if (ready.length === 0) {
+      throw new Error(`bridge plugins require each other in a circle: ${bridges.filter((name) => !needs.has(name)).join(', ')}`);
+    }
+    // All of a round are looked up before any is added, so two bridges of one round never count as each other's.
+    const round = ready.map((name) => ({ name, needs: [...new Set(required.get(name).flatMap((other) => [...needs.get(other), other]))] }));
+    for (const step of round) {
+      needs.set(step.name, step.needs);
+      plan.push(step);
+    }
+  }
+  return plan;
+}
+
 const SYMBOL_FILE = /\.(pdb|debug|sym)$/i;
 // NOT "reproducible": the zip stores each entry's build-time mtime, so the same
 // sources packaged twice produce different bytes and a different digest.
@@ -149,6 +178,11 @@ async function main() {
   await fetchOrTools(orTools).catch((error) => fail(`OR-Tools: ${error.message}`));
 
   const staging = mkdtempSync(join(process.env.MCP_PACKAGE_STAGING_ROOT ?? tmpdir(), 'mcpab-'));
+  // A run that fails exits at once (fail), before the cleanup below: what it built so far stays, which is what a failed
+  // build is read from. It is several gigabytes, so the run says where it is.
+  process.on('exit', (code) => {
+    if (code !== 0 && existsSync(staging)) console.error(`  the staging folder was kept (delete it when done): ${staging}`);
+  });
   try {
     const sourceDir = join(staging, 'source', PLUGIN);
     cpSync(join(repoRoot, 'plugins', PLUGIN), sourceDir, { recursive: true });
@@ -184,11 +218,15 @@ async function main() {
     const buildPluginScript = join(engineDir, 'Engine', 'Source', 'Programs', 'AutomationTool', 'Scripts', 'BuildPluginCommand.Automation.cs');
     const takesDependencies = !existsSync(buildPluginScript) || readFileSync(buildPluginScript, 'utf8').includes('ParseParamValues("Dependencies")');
     const sourceOnly = [];
-    for (const bridge of bridges) {
+    // Each bridge's built copy, for the bridges that require it.
+    const builtBridges = new Map();
+    for (const { name: bridge, needs } of bridgeBuildPlan(join(repoRoot, 'plugins'), bridges)) {
       const bridgeSource = join(staging, 'source', bridge);
       cpSync(join(repoRoot, 'plugins', bridge), bridgeSource, { recursive: true });
       if (takesDependencies) {
-        buildOne(bridge, join(bridgeSource, `${bridge}.uplugin`), [join(pluginDir, `${PLUGIN}.uplugin`)]);
+        const shipped = buildOne(bridge, join(bridgeSource, `${bridge}.uplugin`),
+          [join(pluginDir, `${PLUGIN}.uplugin`), ...needs.map((other) => builtBridges.get(other))]);
+        builtBridges.set(bridge, join(shipped, `${bridge}.uplugin`));
       } else {
         for (const dir of ['Binaries', 'Intermediate', 'Saved']) rmSync(join(bridgeSource, dir), { recursive: true, force: true });
         cpSync(bridgeSource, join(staging, 'zip', bridge), { recursive: true });

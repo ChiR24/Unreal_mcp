@@ -233,13 +233,22 @@ public class EngineWire : ModuleRules {
         return false;
     }
 
+    // A module of the engine itself (Engine/Source) is in every editor, so it is linked plainly: delay-loading is for a
+    // plugin's module, which a project may leave off. UBT hands a module's delay-loaded DLLs on to every module that
+    // depends on it, and a delay-loaded DLL gives functions only, no data: EngineWireZoneGraph reads Mass's fragment bit
+    // sets, whose type tracker is data in MassEntity, an engine module from UE 5.5, and did not link on Windows (LNK1194).
+    private static bool IsEngineModule(string EngineDir, string ModuleName) {
+        return new[] { "Runtime", "Editor", "Developer" }.Any(Kind => File.Exists(Path.Combine(EngineDir, "Source", Kind, ModuleName, ModuleName + ".Build.cs")));
+    }
+
     private bool AddOptionalModule(ReadOnlyTargetRules Target, string EngineDir, string ModuleName, string SearchName, bool bDelayLoad) {
         if (!FindOptionalModule(EngineDir, SearchName)) return false;
         PrivateDependencyModuleNames.Add(ModuleName);
-        if (bDelayLoad && Target.Platform == UnrealTargetPlatform.Win64) {
+        bool bDelayed = bDelayLoad && Target.Platform == UnrealTargetPlatform.Win64 && !IsEngineModule(EngineDir, ModuleName);
+        if (bDelayed) {
             PublicDelayLoadDLLs.Add(string.Format("UnrealEditor-{0}.dll", ModuleName));
         }
-        Console.WriteLine(string.Format("EngineWire: Added optional module '{0}'{1}", ModuleName, bDelayLoad ? " with delay-load" : " (conditional)"));
+        Console.WriteLine(string.Format("EngineWire: Added optional module '{0}'{1}", ModuleName, bDelayed ? " with delay-load" : " (conditional)"));
         return true;
     }
 
