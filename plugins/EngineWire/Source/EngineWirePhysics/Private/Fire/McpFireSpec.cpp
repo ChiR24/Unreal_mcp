@@ -8,7 +8,8 @@
 #include "Fire/McpFire.h"
 
 #include "CollisionQueryParams.h"
-#include "Engine/HitResult.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
+#include MCP_HIT_RESULT_HEADER
 #include "Engine/World.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"

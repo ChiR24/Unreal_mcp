@@ -157,7 +157,11 @@ bool ApplyLook(UEngineWireSubsystem& Bridge, const FString& RequestId, UWorld& W
     Out.Cells->SetMaterial(0, Material);
     Out.Cells->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Out.Cells->SetCastShadow(false);
+#if MCP_HAS_ISM_SET_NUM_CUSTOM_DATA_FLOATS
     Out.Cells->SetNumCustomDataFloats(1);
+#else
+    Out.Cells->NumCustomDataFloats = 1; // no instances yet, so no instance data to resize
+#endif
     Out.Actor->SetActorLocation(G.Origin);
     const double Side = 0.98 * G.CellCm / 100.0;
     for (int32 C = 0; C < G.Num(); ++C)

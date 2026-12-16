@@ -37,7 +37,7 @@ ENGINEWIRE_API void SetAnimSequenceFrames(UAnimSequence *Sequence, int32 NumFram
 ENGINEWIRE_API FFrameRate McpFrameRateOf(double Rate);
 // Gives Sequence a track for Bone unless it has one (bOutHad), as each engine adds one: AddBoneCurve from 5.2,
 // AddBoneTrack on 5.1, AddNewRawTrack on 5.0. True when the sequence holds the track afterwards.
-bool McpEnsureBoneTrack(UAnimSequence *Sequence, FName Bone, bool &bOutHad);
+ENGINEWIRE_API bool McpEnsureBoneTrack(UAnimSequence *Sequence, FName Bone, bool &bOutHad);
 int32 ApplyProceduralBoneTracks(UAnimSequence *NewSequence,
                                 USkeleton *TargetSkeleton,
                                 const TArray<TSharedPtr<FJsonValue>> &Tracks,
