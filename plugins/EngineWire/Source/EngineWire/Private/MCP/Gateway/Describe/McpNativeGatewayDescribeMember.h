@@ -1,0 +1,26 @@
+// Copyright (c) 2025 EngineWire Contributors
+// A describe that names one member of a folded family by the member's own action (manage_gas set_effect_stacking, which
+// configure_gameplay_effect took in as setting stacking) answers that member alone, as it did before the family was
+// folded: the parameters every member reads and its own, its examples and its when-to-use lines, with the selector pinned
+// in the execute call. The whole family is the describe by its capability id. A family's contract lists every member's
+// parameters (17 KB for edit_graph, about 4 KB for one of its members), and a caller that already named the member it
+// wants read all of them.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Dom/JsonObject.h"
+
+struct FMcpCapabilityRecord;
+
+/** The selector value a family's member action pins ("set_effect_stacking": "stacking"). Empty when Action is the
+ *  family's own public action, names no member, or the record is no family. */
+FString McpDescribedMember(const FMcpCapabilityRecord& Record, const FString& Action);
+
+/** Cuts Contract (a family's whole contract, a fresh object) down to the member that Value of the selector names. Nothing
+ *  the record holds is changed: what is cut is replaced by copies. */
+void McpScopeContractToMember(const TSharedPtr<FJsonObject>& Contract, const FMcpCapabilityRecord& Record, const FString& Value);
+
+/** search: a family's row describes one member next, by that member's action, when the request names it: one member's
+ *  action holds more of ContentWords (the request's content words) than any other's, and more than its verb alone. A
+ *  request that names none, or two alike, keeps the family's describe. The row's ranking is not this function's. */
+void McpPointRowAtMember(FJsonObject& Row, const FMcpCapabilityRecord& Record, const TArray<FString>& ContentWords);

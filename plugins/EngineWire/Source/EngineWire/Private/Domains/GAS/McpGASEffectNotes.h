@@ -20,8 +20,8 @@ inline FString ApplicationExecutionNote(const UGameplayEffect& Effect)
     {
         return FString();
     }
-    return TEXT("Every application of this effect also executes it once at once (an application starts its period again, and it executes "
-        "on application), so N quick applications deal N executions on top of the periodic ones. For a change per second that follows the "
-        "stack count alone, send stackPeriodResetPolicy NeverReset (stacking) or executeOnApplication false (duration).");
+    return TEXT("Every application of this effect also executes it at that moment (an application starts its period again, and a period "
+        "that starts executes at once), so N quick applications deal N executions on top of the periodic ones. For a change per second "
+        "that follows the stack count alone, send stackPeriodResetPolicy NeverReset (stacking) or executeOnApplication false (duration).");
 }
 } // namespace McpGASHandlers

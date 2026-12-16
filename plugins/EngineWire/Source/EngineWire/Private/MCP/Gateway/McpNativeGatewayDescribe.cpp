@@ -13,6 +13,7 @@
 // when it is unavailable the caller receives a typed startup error rather than
 // substituted metadata.
 
+#include "MCP/Gateway/Describe/McpNativeGatewayDescribeMember.h"
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "MCP/Gateway/McpNativeGatewayCatalog.h"
@@ -283,5 +284,8 @@ TSharedPtr<FJsonObject> McpGatewayDescribeCapability(
 
 	TSharedPtr<FJsonObject> Contract = CapabilityContract(*Record, Input.Tool, Revision, IsToolEnabled(Record->Parent));
 	SetMigratedFrom(Contract, Input, *Record);
+	// A family described by one member's own action answers that member alone (Describe/McpNativeGatewayDescribeMember.h).
+	const FString Member = McpDescribedMember(*Record, Input.Action);
+	if (!Member.IsEmpty()) McpScopeContractToMember(Contract, *Record, Member);
 	return Contract;
 }

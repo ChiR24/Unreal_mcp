@@ -1,0 +1,188 @@
+// McpDescribeMemberTests.cpp — a describe by a folded family's member action answers that member alone
+// (Gateway/Describe/McpNativeGatewayDescribeMember.h), and changes nothing the record holds.
+
+#include "MCP/Gateway/Describe/McpNativeGatewayDescribeMember.h"
+#include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
+#include "MCP/Gateway/McpNativeGatewaySearchMatch.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+#include <initializer_list>
+
+namespace
+{
+TSharedPtr<FJsonObject> Property(const TCHAR* Description)
+{
+	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("type"), TEXT("string"));
+	Body->SetStringField(TEXT("description"), Description);
+	return Body;
+}
+
+TSharedPtr<FJsonObject> Parameter(const TCHAR* Name, const TCHAR* Description)
+{
+	TSharedPtr<FJsonObject> View = MakeShared<FJsonObject>();
+	View->SetStringField(TEXT("name"), Name);
+	View->SetStringField(TEXT("description"), Description);
+	return View;
+}
+
+TArray<TSharedPtr<FJsonValue>> Lines(std::initializer_list<const TCHAR*> Texts)
+{
+	TArray<TSharedPtr<FJsonValue>> Out;
+	for (const TCHAR* Text : Texts) Out.Add(MakeShared<FJsonValueString>(Text));
+	return Out;
+}
+
+// An example that names its member by Field: the selector, or the member's own action.
+TSharedPtr<FJsonValue> Example(const TCHAR* Field, const TCHAR* Named)
+{
+	TSharedPtr<FJsonObject> Input = MakeShared<FJsonObject>();
+	Input->SetStringField(Field, Named);
+	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetObjectField(TEXT("input"), Input);
+	return MakeShared<FJsonValueObject>(Body);
+}
+
+TArray<FString> Names(const TSharedPtr<FJsonObject>& Contract)
+{
+	TArray<FString> Out;
+	for (const TSharedPtr<FJsonValue>& Each : Contract->GetArrayField(TEXT("parameters"))) Out.Add(Each->AsObject()->GetStringField(TEXT("name")));
+	return Out;
+}
+} // namespace
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FMcpDescribeMemberTest,
+	"EngineWire.Gateway.DescribeMember",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpDescribeMemberTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	const TCHAR* const Kinds = TEXT("Which variant to run.\nduration: Set how long it lasts.\nstacking: Set how it stacks.");
+	FMcpCapabilityRecord Record;
+	Record.Id = TEXT("member_test.configure_effect");
+	Record.Parent = TEXT("member_test");
+	Record.DispatchBySelector = TEXT("setting");
+	Record.DispatchByActions.Add(TEXT("duration"), TEXT("set_effect_duration"));
+	Record.DispatchByActions.Add(TEXT("stacking"), TEXT("set_effect_stacking"));
+	Record.DispatchByDeclaredBy.Add(TEXT("period"), TArray<FString>{TEXT("duration")});
+	Record.DispatchByDeclaredBy.Add(TEXT("stackLimitCount"), TArray<FString>{TEXT("stacking")});
+	TSharedPtr<FJsonObject> StackingNeeds = MakeShared<FJsonObject>();
+	StackingNeeds->SetArrayField(TEXT("required"), Lines({TEXT("stackLimitCount")}));
+	Record.DispatchByRequires = MakeShared<FJsonObject>();
+	Record.DispatchByRequires->SetObjectField(TEXT("set_effect_stacking"), StackingNeeds);
+	Record.InputSchema = MakeShared<FJsonObject>();
+	const TSharedPtr<FJsonObject> Properties = MakeShared<FJsonObject>();
+	Properties->SetObjectField(TEXT("effectPath"), Property(TEXT("The effect.")));
+	Properties->SetObjectField(TEXT("period"), Property(TEXT("Seconds between executions.")));
+	Properties->SetObjectField(TEXT("stackLimitCount"), Property(TEXT("Most stacks.")));
+	Properties->SetObjectField(TEXT("setting"), Property(Kinds));
+	Record.InputSchema->SetObjectField(TEXT("properties"), Properties);
+
+	TestEqual(TEXT("a member's action names its selector value"), McpDescribedMember(Record, TEXT("set_effect_stacking")), FString(TEXT("stacking")));
+	TestTrue(TEXT("an action that is no member names none"), McpDescribedMember(Record, TEXT("set_effect_tags")).IsEmpty());
+	FMcpCapabilityRecord Plain;
+	Plain.Id = TEXT("member_test.plain");
+	TestTrue(TEXT("a record that is no family has no members"), McpDescribedMember(Plain, TEXT("plain")).IsEmpty());
+
+	// The contract as describe makes it: views of its own, the schema and the examples the record's.
+	const auto Whole = [&Record, Kinds]()
+	{
+		TSharedPtr<FJsonObject> Contract = MakeShared<FJsonObject>();
+		TArray<TSharedPtr<FJsonValue>> Views;
+		Views.Add(MakeShared<FJsonValueObject>(Parameter(TEXT("effectPath"), TEXT("The effect."))));
+		Views.Add(MakeShared<FJsonValueObject>(Parameter(TEXT("period"), TEXT("Seconds between executions."))));
+		Views.Add(MakeShared<FJsonValueObject>(Parameter(TEXT("setting"), Kinds)));
+		Views.Add(MakeShared<FJsonValueObject>(Parameter(TEXT("stackLimitCount"), TEXT("Most stacks."))));
+		Views[2]->AsObject()->SetArrayField(TEXT("enum"), Lines({TEXT("duration"), TEXT("stacking")}));
+		Views[3]->AsObject()->SetArrayField(TEXT("variants"), Lines({TEXT("stacking")}));
+		Contract->SetArrayField(TEXT("parameters"), Views);
+		Contract->SetObjectField(TEXT("inputSchema"), Record.InputSchema);
+		TArray<TSharedPtr<FJsonValue>> Examples;
+		Examples.Add(Example(TEXT("setting"), TEXT("duration")));
+		Examples.Add(Example(TEXT("setting"), TEXT("stacking")));
+		Examples.Add(Example(TEXT("action"), TEXT("set_effect_duration")));
+		Examples.Add(Example(TEXT("action"), TEXT("set_effect_stacking")));
+		Examples.Add(Example(TEXT("effectPath"), TEXT("/Game/GE_Any")));
+		Contract->SetArrayField(TEXT("legacyIds"), Lines({TEXT("set_effect_duration"), TEXT("set_effect_stacking")}));
+		Contract->SetArrayField(TEXT("examples"), Examples);
+		Contract->SetArrayField(TEXT("whenToUse"), Lines({TEXT("setting=duration: It must end."), TEXT("setting=stacking|duration: It must build up."), TEXT("An effect must change.")}));
+		Contract->SetArrayField(TEXT("whenNotToUse"), Lines({TEXT("setting=duration: It is instant.")}));
+		TSharedPtr<FJsonObject> Next = MakeShared<FJsonObject>();
+		Next->SetStringField(TEXT("operation"), TEXT("execute"));
+		Next->SetObjectField(TEXT("params"), MakeShared<FJsonObject>());
+		Contract->SetObjectField(TEXT("nextCall"), Next);
+		return Contract;
+	};
+
+	const TSharedPtr<FJsonObject> Member = Whole();
+	McpScopeContractToMember(Member, Record, TEXT("stacking"));
+	TestEqual(TEXT("the shared parameters, the selector and the member's own"), Names(Member),
+		TArray<FString>{TEXT("effectPath"), TEXT("setting"), TEXT("stackLimitCount")});
+	const TSharedPtr<FJsonObject> SettingView = Member->GetArrayField(TEXT("parameters"))[1]->AsObject();
+	const TSharedPtr<FJsonObject> LimitView = Member->GetArrayField(TEXT("parameters"))[2]->AsObject();
+	TestTrue(TEXT("what the member requires reads required, with no list of the members that read it"), LimitView->GetBoolField(TEXT("required")) && !LimitView->HasField(TEXT("variants")));
+	TestEqual(TEXT("the selector takes this member alone"), SettingView->GetArrayField(TEXT("enum")).Num(), 1);
+	TestEqual(TEXT("the schema requires what the member does"), Member->GetObjectField(TEXT("inputSchema"))->GetArrayField(TEXT("required")).Num(), 1);
+	const TSharedPtr<FJsonObject> Schema = Member->GetObjectField(TEXT("inputSchema"))->GetObjectField(TEXT("properties"));
+	TestTrue(TEXT("the schema holds the same ones"), Schema->HasField(TEXT("stackLimitCount")) && Schema->HasField(TEXT("effectPath")) && !Schema->HasField(TEXT("period")));
+	TestEqual(TEXT("the selector says its own line"), Schema->GetObjectField(TEXT("setting"))->GetStringField(TEXT("description")),
+		FString(TEXT("Which variant to run.\nstacking: Set how it stacks.")));
+	TestEqual(TEXT("its own examples, by selector or by its action, and the one that names no member"), Member->GetArrayField(TEXT("examples")).Num(), 3);
+	TestFalse(TEXT("the other members' old names stay with the family"), Member->HasField(TEXT("legacyIds")));
+	const TArray<TSharedPtr<FJsonValue>>& Use = Member->GetArrayField(TEXT("whenToUse"));
+	TestTrue(TEXT("its own lines without their marks, and the family's"), Use.Num() == 2 && Use[0]->AsString() == TEXT("It must build up.") && Use[1]->AsString() == TEXT("An effect must change."));
+	TestEqual(TEXT("no line of another member"), Member->GetArrayField(TEXT("whenNotToUse")).Num(), 0);
+	TestEqual(TEXT("the execute call pins the member"), Member->GetObjectField(TEXT("nextCall"))->GetObjectField(TEXT("params"))->GetStringField(TEXT("setting")), FString(TEXT("stacking")));
+	const TSharedPtr<FJsonObject> Block = Member->GetObjectField(TEXT("member"));
+	TestTrue(TEXT("it says what was left out and where the family is"), Block->GetStringField(TEXT("value")) == TEXT("stacking") &&
+		Block->GetNumberField(TEXT("parametersOfOthers")) == 1 && Block->GetObjectField(TEXT("wholeFamily"))->GetStringField(TEXT("capability")) == Record.Id);
+
+	// The record is as it was: the next describe of the family lists everything.
+	TestTrue(TEXT("the record's schema still holds every parameter"), Properties->HasField(TEXT("period")) && Properties->Values.Num() == 4);
+	TestEqual(TEXT("and the selector's whole description"), Properties->GetObjectField(TEXT("setting"))->GetStringField(TEXT("description")), FString(Kinds));
+	TestEqual(TEXT("a fresh contract of the family is whole"), Names(Whole()).Num(), 4);
+
+	// search: the family's row describes a member next only when the request names that one member.
+	// The request's content words as search makes them (lower-cased, inflections and synonyms folded).
+	const auto NextOf = [&Record](const TCHAR* Request)
+	{
+		TArray<FString> All;
+		McpSearchWords(Request, All);
+		TArray<FString> Words;
+		McpSearchContentWords(All, Words);
+		TSharedPtr<FJsonObject> Next = MakeShared<FJsonObject>();
+		Next->SetStringField(TEXT("operation"), TEXT("describe"));
+		Next->SetStringField(TEXT("capability"), Record.Id);
+		FJsonObject Row;
+		Row.SetObjectField(TEXT("nextCall"), Next);
+		McpPointRowAtMember(Row, Record, Words);
+		return Next;
+	};
+	const TSharedPtr<FJsonObject> Named = NextOf(TEXT("effect stacking"));
+	TestTrue(TEXT("a request that names one member describes it by its action"), Named->GetStringField(TEXT("action")) == TEXT("set_effect_stacking") &&
+		Named->GetStringField(TEXT("tool")) == Record.Parent && !Named->HasField(TEXT("capability")));
+	TestTrue(TEXT("a request two members hold alike keeps the family"), NextOf(TEXT("effect"))->HasField(TEXT("capability")));
+	TestTrue(TEXT("a request that names none keeps the family"), NextOf(TEXT("spawn actor"))->HasField(TEXT("capability")));
+	FMcpCapabilityRecord Verbs;
+	Verbs.Id = TEXT("member_test.edit_thing");
+	Verbs.Parent = TEXT("member_test");
+	Verbs.DispatchBySelector = TEXT("edit");
+	Verbs.DispatchByActions.Add(TEXT("add"), TEXT("add_thing"));
+	Verbs.DispatchByActions.Add(TEXT("rename"), TEXT("rename_part"));
+	TArray<FString> VerbAlone;
+	McpSearchWords(TEXT("add"), VerbAlone);
+	TSharedPtr<FJsonObject> Kept = MakeShared<FJsonObject>();
+	Kept->SetStringField(TEXT("operation"), TEXT("describe"));
+	Kept->SetStringField(TEXT("capability"), Verbs.Id);
+	FJsonObject VerbRow;
+	VerbRow.SetObjectField(TEXT("nextCall"), Kept);
+	McpPointRowAtMember(VerbRow, Verbs, VerbAlone);
+	TestTrue(TEXT("a member's verb alone names no member"), Kept->HasField(TEXT("capability")));
+	return true;
+}
+
+#endif // WITH_DEV_AUTOMATION_TESTS

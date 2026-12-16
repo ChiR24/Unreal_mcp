@@ -2,6 +2,7 @@
 
 #include "MCP/Gateway/McpNativeGatewaySearch.h"
 #include "MCP/Gateway/Availability/McpCapabilitySwitches.h"
+#include "MCP/Gateway/Describe/McpNativeGatewayDescribeMember.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Domains/Scripts/McpRecipes.h"
 #include "MCP/Gateway/McpNativeGatewayCanonicalJson.h"
@@ -215,6 +216,7 @@ TSharedPtr<FJsonObject> McpGatewaySearchCapabilities(
 		if (bRelevance) break;
 		const FMcpCapabilityRecord& Record = *Scored[Index].Record;
 		const TSharedPtr<FJsonObject> View = McpSearchRow(Record, IsToolEnabled(Record.Parent));
+		McpPointRowAtMember(*View, Record, ContentWords); // a family whose one member the request names describes that member next
 		// A step an engine plans as part of a whole job names that engine, unless the page already listed it.
 		bPlanners = (!Query.IsEmpty() && McpSearchPlanners::AddToRow(*View, Record, Store, Query, Ranked, Shown)) || bPlanners;
 		if (Index == 0 && bConfident)
