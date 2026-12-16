@@ -95,6 +95,11 @@ bool ParseDispatchBy(const TSharedPtr<FJsonObject>& Record, FMcpCapabilityRecord
 	{
 		Out.DispatchByRequires = *Requires;
 	}
+	const TSharedPtr<FJsonObject>* VariantExamples = nullptr;
+	if ((*DispatchBy)->TryGetObjectField(TEXT("examples"), VariantExamples) && VariantExamples)
+	{
+		Out.DispatchByExamples = *VariantExamples;
+	}
 	// declaredBy: parameter -> the selector values whose variant declares it.
 	const TSharedPtr<FJsonObject>* DeclaredBy = nullptr;
 	if (!(*DispatchBy)->TryGetObjectField(TEXT("declaredBy"), DeclaredBy) || !DeclaredBy)

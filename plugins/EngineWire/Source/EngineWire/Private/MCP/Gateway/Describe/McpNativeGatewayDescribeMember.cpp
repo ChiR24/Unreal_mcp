@@ -161,27 +161,36 @@ void McpScopeContractToMember(const TSharedPtr<FJsonObject>& Contract, const FMc
 		Contract->SetObjectField(TEXT("inputSchema"), KeptSchema);
 	}
 	// Its own examples (an example names its member by the selector, or by the member's action), and those that name
-	// no member; another member's example would show parameters this one does not read.
+	// no member; another member's example would show parameters this one does not read. The example its own record
+	// wrote (routing.dispatchBy.examples) goes first, unless one already shows that call.
+	TArray<TSharedPtr<FJsonValue>> OwnExamples;
+	bool bShown = false;
 	const TArray<TSharedPtr<FJsonValue>>* Examples = nullptr;
 	if (Contract->TryGetArrayField(TEXT("examples"), Examples) && Examples)
 	{
-		TArray<TSharedPtr<FJsonValue>> Kept;
 		for (const TSharedPtr<FJsonValue>& Each : *Examples)
 		{
 			const TSharedPtr<FJsonObject>* Example = nullptr;
 			const TSharedPtr<FJsonObject>* Input = nullptr;
 			FString Of;
 			FString Action;
-			if (Each.IsValid() && Each->TryGetObject(Example) && Example && (*Example)->TryGetObjectField(TEXT("input"), Input) && Input &&
-				!(*Input)->TryGetStringField(Selector, Of) && (*Input)->TryGetStringField(TEXT("action"), Action))
-			{
-				Of = McpDescribedMember(Record, Action);
-			}
-			if (Of.IsEmpty() || Of.Equals(Value, ESearchCase::CaseSensitive)) Kept.Add(Each);
+			const bool bInput = Each.IsValid() && Each->TryGetObject(Example) && Example && (*Example)->TryGetObjectField(TEXT("input"), Input) && Input;
+			const bool bBySelector = bInput && (*Input)->TryGetStringField(Selector, Of);
+			if (bInput && !bBySelector && (*Input)->TryGetStringField(TEXT("action"), Action)) Of = McpDescribedMember(Record, Action);
+			if (!Of.IsEmpty() && !Of.Equals(Value, ESearchCase::CaseSensitive)) continue;
+			OwnExamples.Add(Each);
+			bShown = bShown || (bBySelector && !Of.IsEmpty());
 		}
-		if (Kept.Num() > 0) Contract->SetArrayField(TEXT("examples"), Kept);
-		else Contract->RemoveField(TEXT("examples"));
 	}
+	const TSharedPtr<FJsonObject>* Written = nullptr;
+	if (!bShown && Record.DispatchByExamples.IsValid() && Record.DispatchByExamples->TryGetObjectField(Value, Written) && Written)
+	{
+		TSharedPtr<FJsonObject> First = MakeShared<FJsonObject>();
+		First->SetObjectField(TEXT("input"), *Written);
+		OwnExamples.Insert(MakeShared<FJsonValueObject>(First), 0);
+	}
+	if (OwnExamples.Num() > 0) Contract->SetArrayField(TEXT("examples"), OwnExamples);
+	else Contract->RemoveField(TEXT("examples"));
 	// Every member's old name is the family's to list.
 	Contract->RemoveField(TEXT("legacyIds"));
 	Contract->RemoveField(TEXT("aliases"));

@@ -281,6 +281,22 @@ export function buildFolded(
     ...(selector !== undefined && exampleValue !== undefined ? { [selector]: exampleValue } : {}),
   };
 
+  // Each variant's own example, as a call of this record: the record's examples hold one variant's, and a describe
+  // of one variant shows that variant's. Only the example of a member's own record (one standing in for another
+  // name has none of its own), and never one written for another action.
+  const variantExamples: Record<string, JsonObject> = {};
+  if (selector !== undefined) {
+    for (const entry of selected) {
+      const member = members[entries.indexOf(entry)];
+      const own = member?.examples[0]?.input;
+      const isOwnRecord = String(member?.legacyIds[0]?.action) === entry.action;
+      if (own === undefined || !isOwnRecord || (own.action !== undefined && own.action !== entry.action)) continue;
+      variantExamples[entry.value] = {
+        ...Object.fromEntries(Object.entries(own).filter(([key]) => key !== 'action' && key !== 'subAction' && key !== selector)),
+        [selector]: entry.value,
+      };
+    }
+  }
   const owners = selector === undefined ? undefined : declaredBy(entries, members);
   const variantRequires = selector === undefined ? undefined : requires(entries, members, input);
 
@@ -322,6 +338,7 @@ export function buildFolded(
             actions: Object.fromEntries(selected.map((entry) => [entry.value, LegacyActionNameSchema.parse(entry.action)])),
             ...(owners === undefined ? {} : { declaredBy: owners }),
             ...(variantRequires === undefined ? {} : { requires: variantRequires }),
+            ...(Object.keys(variantExamples).length === 0 ? {} : { examples: variantExamples }),
           },
         }),
     },

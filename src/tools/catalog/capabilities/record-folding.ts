@@ -146,6 +146,18 @@ export function verifyFolding(record: Record<string, unknown>, ctx: z.Refinement
       }
     }
   }
+  if (isRecord(dispatchBy.examples)) {
+    for (const [value, example] of Object.entries(dispatchBy.examples)) {
+      const names = isRecord(example) ? Object.keys(example) : [];
+      if (!keys.includes(value) || !isRecord(example) || example[selector] !== value || !names.every((name) => Object.hasOwn(properties, name))) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['routing', 'dispatchBy', 'examples', value],
+          message: 'a variant example must be keyed by a selector value dispatchBy.actions routes, carry that value, and name declared input properties only'
+        });
+      }
+    }
+  }
   if (isRecord(dispatchBy.requires)) {
     for (const [action, requirement] of Object.entries(dispatchBy.requires)) {
       const names = isRecord(requirement) ? [requirement.required, requirement.oneOf].flatMap((list) => (Array.isArray(list) ? list : [])) : [];

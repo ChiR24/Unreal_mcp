@@ -73,6 +73,8 @@ struct FMcpCapabilityRecord
 	TMap<FString, TArray<FString>> DispatchByDeclaredBy;
 	/** routing.dispatchBy.requires: dispatched action -> {required, oneOf} beyond the union schema; read by McpFoldVariantRules. */
 	TSharedPtr<FJsonObject> DispatchByRequires;
+	/** routing.dispatchBy.examples: selector value -> that variant's own example call; a describe of one variant shows it. */
+	TSharedPtr<FJsonObject> DispatchByExamples;
 };
 
 // The part of a capability id after its last '.', or the whole id when it has none.

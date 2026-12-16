@@ -187,6 +187,12 @@ export type CapabilityDispatchBy = {
    * without location passed the gateway and failed in the engine.
    */
   readonly requires?: { readonly [action: string]: CapabilityVariantRequirement };
+  /**
+   * Selector value -> that variant's own example as a call of this record: its
+   * record's example with the selector in place of its old action name. The
+   * record's examples hold one variant's; a describe of one variant shows its own.
+   */
+  readonly examples?: { readonly [value: string]: JsonObject };
 };
 
 export type CapabilityVariantRequirement = {

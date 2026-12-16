@@ -253,6 +253,26 @@ describe('folded variant summaries', () => {
   });
 });
 
+describe('folded variant examples', () => {
+  it('carries each variant\'s own example as a call of the family', () => {
+    const family = ALL_CAPABILITY_RECORDS.find((record) => String(record.id) === 'manage_gas.configure_gameplay_effect');
+    const dispatchBy = family?.routing.dispatchBy;
+    expect(dispatchBy?.examples?.stacking).toEqual({
+      effectPath: '/Game/GE_Damage', stackingType: 'AggregateByTarget', stackLimitCount: 3, setting: 'stacking',
+    });
+    expect(Object.keys(dispatchBy?.examples ?? {})).toEqual(Object.keys(dispatchBy?.actions ?? {}));
+  });
+
+  it('leaves out an example written for another action', () => {
+    const stray: CapabilityRecordSource = {
+      ...member('q_two', {}, []),
+      examples: [{ title: 'another action', input: { action: 'q_other' }, output: { success: true } }],
+    };
+    const folded = applyFolds([member('q_one', {}, []), stray], [FOLD], 'system_control')[0] as CapabilityRecordSource;
+    expect(folded.routing.dispatchBy?.examples).toEqual({ one: { which: 'one' } });
+  });
+});
+
 describe('applyFolds position math and throw paths', () => {
   const records = (): readonly CapabilityRecordSource[] =>
     ['a_one', 'a_two', 'keep', 'b_one', 'b_two']

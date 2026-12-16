@@ -100,7 +100,8 @@ const dispatchBySchema = z.strictObject({
   requires: z.record(z.string().min(1), z.strictObject({
     required: z.array(z.string().min(1)).min(1).optional(),
     oneOf: z.array(z.string().min(1)).min(1).optional()
-  })).optional()
+  })).optional(),
+  examples: z.record(z.string().min(1), jsonObjectSchema).optional()
 });
 
 const isCanonicalParent = (tool: string): boolean => {

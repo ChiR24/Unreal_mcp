@@ -74,6 +74,15 @@ bool FMcpDescribeMemberTest::RunTest(const FString& Parameters)
 	StackingNeeds->SetArrayField(TEXT("required"), Lines({TEXT("stackLimitCount")}));
 	Record.DispatchByRequires = MakeShared<FJsonObject>();
 	Record.DispatchByRequires->SetObjectField(TEXT("set_effect_stacking"), StackingNeeds);
+	// Each member's own example, as its record wrote it.
+	Record.DispatchByExamples = MakeShared<FJsonObject>();
+	for (const TCHAR* Kind : {TEXT("duration"), TEXT("stacking")})
+	{
+		TSharedPtr<FJsonObject> Written = MakeShared<FJsonObject>();
+		Written->SetStringField(TEXT("effectPath"), TEXT("/Game/GE_Own"));
+		Written->SetStringField(TEXT("setting"), Kind);
+		Record.DispatchByExamples->SetObjectField(Kind, Written);
+	}
 	Record.InputSchema = MakeShared<FJsonObject>();
 	const TSharedPtr<FJsonObject> Properties = MakeShared<FJsonObject>();
 	Properties->SetObjectField(TEXT("effectPath"), Property(TEXT("The effect.")));
@@ -103,7 +112,6 @@ bool FMcpDescribeMemberTest::RunTest(const FString& Parameters)
 		Contract->SetObjectField(TEXT("inputSchema"), Record.InputSchema);
 		TArray<TSharedPtr<FJsonValue>> Examples;
 		Examples.Add(Example(TEXT("setting"), TEXT("duration")));
-		Examples.Add(Example(TEXT("setting"), TEXT("stacking")));
 		Examples.Add(Example(TEXT("action"), TEXT("set_effect_duration")));
 		Examples.Add(Example(TEXT("action"), TEXT("set_effect_stacking")));
 		Examples.Add(Example(TEXT("effectPath"), TEXT("/Game/GE_Any")));
@@ -131,7 +139,12 @@ bool FMcpDescribeMemberTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("the schema holds the same ones"), Schema->HasField(TEXT("stackLimitCount")) && Schema->HasField(TEXT("effectPath")) && !Schema->HasField(TEXT("period")));
 	TestEqual(TEXT("the selector says its own line"), Schema->GetObjectField(TEXT("setting"))->GetStringField(TEXT("description")),
 		FString(TEXT("Which variant to run.\nstacking: Set how it stacks.")));
-	TestEqual(TEXT("its own examples, by selector or by its action, and the one that names no member"), Member->GetArrayField(TEXT("examples")).Num(), 3);
+	const TArray<TSharedPtr<FJsonValue>>& Shown = Member->GetArrayField(TEXT("examples"));
+	TestEqual(TEXT("its record's own example, the one under its old action and the one that names no member"), Shown.Num(), 3);
+	TestEqual(TEXT("its record's own example comes first"), Shown[0]->AsObject()->GetObjectField(TEXT("input"))->GetStringField(TEXT("effectPath")), FString(TEXT("/Game/GE_Own")));
+	const TSharedPtr<FJsonObject> Timed = Whole();
+	McpScopeContractToMember(Timed, Record, TEXT("duration"));
+	TestEqual(TEXT("a member the family's example already shows gets no second copy"), Timed->GetArrayField(TEXT("examples")).Num(), 3);
 	TestFalse(TEXT("the other members' old names stay with the family"), Member->HasField(TEXT("legacyIds")));
 	const TArray<TSharedPtr<FJsonValue>>& Use = Member->GetArrayField(TEXT("whenToUse"));
 	TestTrue(TEXT("its own lines without their marks, and the family's"), Use.Num() == 2 && Use[0]->AsString() == TEXT("It must build up.") && Use[1]->AsString() == TEXT("An effect must change."));
