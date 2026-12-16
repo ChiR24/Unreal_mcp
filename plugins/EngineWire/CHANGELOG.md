@@ -53,14 +53,14 @@ Plugin-side changes since the `v0.6.1-beta-b` tag, from the code diff. The serve
 - **Actor moves**: align, distribute, randomize and snap_to_grid end each move with `McpFinishEditorMove` (PostEditMove and the physics state rebuilt), as every other move does.
 - **Editor**: `run_ubt` no longer holds the game thread for the build, occlusion bakes refuse a ray count that would hold the editor, `configure_screen_percentage` sets what Play In Editor reads before 5.3, and the WebSocket bridge accepts TLS connections.
 - **More builds and crashes**: the plugin and its bridge plugins also build on UE 5.9 with no errors or warnings; a WebSocket connection dropped while its worker runs, a texture saved while it streams and a math-expression duplicate no longer take the editor down or hang it; an engine ensure during a call is one warning.
-- **Half-done writes**: writes that left part of their work behind when they were refused or failed partway now put it back, and are one undo step, across the new compilers and the online, XR, nDisplay and hotfix actions; materials given to a skeletal or instanced mesh get that usage; an import puts what a file makes in its destination folder; every scene capture streams the textures it needs first.
+- **Half-done writes**: many failure paths that left part of a write behind when it was refused or failed partway now put it back, and such a write is one undo step, across the new compilers and the online, XR, nDisplay and hotfix actions; materials given to a skeletal or instanced mesh get that usage; an import puts what a file makes in its destination folder; every scene capture streams the textures it needs first.
 
 ### Migration
 - **Bridges**: copy the bridge plugin folders beside `EngineWire` and turn each on with `enable_plugin` on its engine plugin, then restart the editor; `EngineWire.uplugin` no longer lists `GameFeatures`, `PropertyBindingUtils` or `StructUtils`.
 - **Epic MCP**: turn on Use Epic's Unreal MCP to keep Epic's toolsets in the catalog.
 - **Generated sources**: the TypeScript registry and gateway manifest are made by `npm install` (`npm run generate`); the C++ capability shards under `Private/MCP/Generated` stay tracked.
 - **WebSocket clients**: a client of the listener's own protocol needs Always Listen turned on.
-- **Write contracts**: a write that breaks a mined contract answers `CONTRACT_VIOLATED` after it has run; `options.verify: false` skips the check for a call.
+- **Write contracts**: a write that breaks a mined contract answers `CONTRACT_VIOLATED` after it has run, and the write stays; `options.verify: false` skips the check for a call.
 
 ## [0.6.1-beta-b] - 2026-11-08
 
