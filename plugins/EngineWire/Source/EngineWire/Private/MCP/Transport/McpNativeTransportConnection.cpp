@@ -4,6 +4,7 @@
 #include "MCP/Protocol/McpModernRequest.h"
 #include "Foundation/BridgeHelpers/Security/McpCapToken.h"
 #include "MCP/RemoteAccess/McpRemoteAccess.h"
+#include "MCP/Transport/McpNativeTransportHttpBody.h"
 
 void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket, bool bRemote)
 {
@@ -142,6 +143,16 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket, bool bRemote)
 	if (HttpReq.Method != TEXT("POST"))
 	{
 		SendAndClose(ClientSocket, 405, TEXT("text/plain"), TEXT("Method Not Allowed"), {}, HttpReq.Origin);
+		return;
+	}
+
+	// A page on another site can make a browser POST here without asking first only as a form or as text/plain, never
+	// as JSON. The Origin and Host checks stop a browser that says where it comes from; this stops one that does not
+	// (an old browser's form post, an Origin a proxy or an extension took off). Every MCP client sends this header.
+	if (!McpHttpBody::IsJsonContentType(HttpReq.ContentType))
+	{
+		SendAndClose(ClientSocket, 415, TEXT("text/plain"),
+			TEXT("Unsupported Media Type: POST /mcp takes a JSON-RPC body with Content-Type: application/json"), {}, HttpReq.Origin);
 		return;
 	}
 

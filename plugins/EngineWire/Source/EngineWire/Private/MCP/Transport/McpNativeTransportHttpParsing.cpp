@@ -1,26 +1,11 @@
 #include "MCP/Transport/McpNativeTransportPrivate.h"
 
+#include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "MCP/Transport/McpNativeTransportHttpBody.h"
 
 namespace
 {
 using McpHttpBody::MaxBodySize;
-
-// Headers a proxy or tunnel adds in front of the server: a request that carries one did not come straight from a
-// client on this machine, whatever its peer address says.
-bool IsForwardingHeader(const FString& Key)
-{
-	static const TCHAR* const Names[] = { TEXT("Forwarded"), TEXT("X-Forwarded-For"), TEXT("X-Forwarded-Host"),
-		TEXT("X-Forwarded-Proto"), TEXT("X-Real-IP"), TEXT("CF-Connecting-IP"), TEXT("True-Client-IP") };
-	for (const TCHAR* Name : Names)
-	{
-		if (Key.Equals(Name, ESearchCase::IgnoreCase))
-		{
-			return true;
-		}
-	}
-	return false;
-}
 }
 
 bool FMcpNativeTransport::ReadHttpRequest(FSocket* Socket, FParsedHttpRequest& OutRequest)
@@ -140,7 +125,7 @@ bool FMcpNativeTransport::ReadHttpRequest(FSocket* Socket, FParsedHttpRequest& O
 			OutRequest.Host = Value;
 			bHasHost = true;
 		}
-		else if (IsForwardingHeader(Key))
+		else if (McpRemoteConfig::IsForwardingHeader(Key))
 		{
 			OutRequest.bForwarded = true;
 		}

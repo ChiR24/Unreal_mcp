@@ -106,6 +106,13 @@ namespace McpRemoteConfig
 	 *  first "/connect/" in any letter case, or INDEX_NONE. A connect link's path has it at its start. */
 	int32 FindConnectCode(const FString& Path);
 
-	/** Whether a Host header names this machine's loopback (localhost, 127.x.x.x, [::1]), with or without a port. */
+	/** Whether a Host header names this machine's loopback (localhost, 127.x.x.x, [::1]), with or without a port. What
+	 *  follows the host is a port (1-65535) or nothing: "localhost:evil" and "[::1]evil.test" name no address, and
+	 *  neither does an empty header. */
 	bool IsLoopbackHost(const FString& HostHeader);
+
+	/** Whether a header's name is one a proxy or tunnel adds for the client it forwards (Forwarded, Via, X-Forwarded-*,
+	 *  X-Real-IP and the client-address headers of the common edges): a request that carries one did not come straight
+	 *  from a client on this machine, whatever its peer address says. The value is never read. */
+	bool IsForwardingHeader(const FString& Name);
 }

@@ -44,6 +44,35 @@ Capability tokens arrive as the `X-MCP-Capability-Token` header (native MCP) or
 `Private/Foundation/McpSecureTokenCompare.h`), so comparison time never leaks
 how much of a token matched.
 
+### Who the local `/mcp` port answers
+
+Whatever the token setting, the local port turns away what a browser or a
+tunnel can be made to send (`McpRemoteAccess::RefuseOnLocalDoor`,
+`FMcpNativeTransport::AdmitRequest`; Host and Origin are judged before the
+token, the content type after it):
+
+- **Host.** A request without a token must name this machine (`localhost`,
+  `127.x.x.x` or `[::1]`, with a port or nothing after it; an empty or missing
+  `Host` names nothing) and must carry no forwarding header (`Forwarded`,
+  `Via`, any `X-Forwarded-*`, `X-Real-IP` and the client-address headers of
+  the common edges): otherwise `421`. A page that re-points its own DNS name
+  at 127.0.0.1 names itself in `Host`, so it stops here. A request that
+  presents a token is judged by the token alone: a tunnel in front sends it.
+- **Origin.** A request with an `Origin` header is refused (`403`) unless the
+  token requirement is on and the origin is itself a loopback page; `null` is
+  never allowed. The WebSocket listener refuses every browser origin.
+- **Content-Type.** A `POST` must be `application/json` (a charset or other
+  parameter after it is fine): otherwise `415`, on the remote door too. A page
+  of another site can make a browser post a form or `text/plain` without asking
+  first, never JSON, so this holds where a browser sends no `Origin` at all.
+
+With `bRequireCapabilityToken` off, anything that opens a loopback connection
+to the port acts with full authority. A raw TCP forward (`ssh -R`, `socat`, a
+published container port) passes on whatever `Host` its far end chooses to
+send, and a reverse proxy that rewrites `Host` to its upstream and adds no
+forwarding header (nginx `proxy_pass` with its defaults) looks exactly like a
+local client. Keep the token on behind any proxy or tunnel.
+
 ## Scopes
 
 Four scopes (`Public/McpCapabilityScopes.h`): `Read`, `Write`, `Destructive`,

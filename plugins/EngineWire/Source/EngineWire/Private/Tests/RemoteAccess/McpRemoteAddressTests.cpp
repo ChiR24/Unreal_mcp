@@ -53,13 +53,28 @@ bool FMcpRemoteAddressTest::RunTest(const FString& Parameters)
 	Config.bEnabled = false;
 	TestFalse(TEXT("a door that is off answers no host"), McpRemoteConfig::HostMatches(TEXT("abc123.example.test"), Config));
 
-	const TCHAR* const Loopback[] = { TEXT("localhost"), TEXT("localhost:3000"), TEXT("127.0.0.1:3000"), TEXT("127.1.2.3"), TEXT("[::1]:3000") };
+	// A loopback host, alone, with a port, or with the empty port RFC 3986 allows, in any letter case.
+	const TCHAR* const Loopback[] = { TEXT("localhost"), TEXT("localhost:3000"), TEXT("127.0.0.1:3000"), TEXT("127.1.2.3"), TEXT("[::1]:3000"),
+		TEXT("LOCALHOST:3000"), TEXT("  localhost:3000  "), TEXT("localhost:"), TEXT("127.0.0.1"), TEXT("127.1"), TEXT("127.255.255.255:65535"),
+		TEXT("[::1]"), TEXT("[::1]:"), TEXT("::1"), TEXT("localhost:1") };
 	for (const TCHAR* Host : Loopback)
 	{
 		TestTrue(*FString::Printf(TEXT("'%s' is loopback"), Host), McpRemoteConfig::IsLoopbackHost(Host));
 	}
+	// Another machine's name that only starts or ends like loopback; a loopback host followed by what is no port; and
+	// spellings of loopback no client sends in a Host header, refused rather than guessed at.
 	const TCHAR* const NotLoopback[] = {
-		TEXT("localhost.evil.test"), TEXT("127.0.0.1.evil.test"), TEXT("abc123.example.test"), TEXT("10.0.0.1"), TEXT("[::2]") };
+		TEXT("localhost.evil.test"), TEXT("127.0.0.1.evil.test"), TEXT("abc123.example.test"), TEXT("10.0.0.1"), TEXT("[::2]"),
+		TEXT("evil.test:3000"), TEXT("localhost.evil.test:3000"), TEXT("evil-localhost"), TEXT("notlocalhost"), TEXT("127.evil.test"),
+		TEXT("1127.0.0.1"), TEXT("128.0.0.1"), TEXT("127.0.0.1.nip.io"), TEXT("0.0.0.0"), TEXT("192.168.1.10:3000"),
+		TEXT("localhost:evil"), TEXT("localhost:evil.test"), TEXT("localhost:3000@evil.test"), TEXT("localhost:3000:evil.test"),
+		TEXT("localhost:0"), TEXT("localhost:65536"), TEXT("localhost:-1"), TEXT("localhost:30 00"), TEXT("localhost: 3000"),
+		TEXT("127.0.0.1:evil"), TEXT("[::1]evil.test"), TEXT("[::1].evil.test:3000"), TEXT("[::1]3000"), TEXT("[::1]:evil"),
+		TEXT("[::1"), TEXT("::1]"), TEXT("::1:3000"), TEXT("[::ffff:127.0.0.1]"), TEXT("[0:0:0:0:0:0:0:1]"), TEXT("[::1%25lo0]"),
+		TEXT("localhost."), TEXT("localhost.localdomain"), TEXT("foo.localhost"), TEXT("2130706433"), TEXT("0x7f.0.0.1"),
+		TEXT("017700000001"), TEXT("127.0.0.1, evil.test"), TEXT("evil.test, localhost"), TEXT("localhost evil.test"), TEXT(":3000"),
+		TEXT("["), TEXT("]"), TEXT("[]"), TEXT(":"), TEXT("@localhost"), TEXT("user@localhost"), TEXT("http://localhost"), TEXT("localhost/"),
+		TEXT("127.0.0.1.1.1.1.1.1"), TEXT("127.0.0.1x"), TEXT(""), TEXT("   ") };
 	for (const TCHAR* Host : NotLoopback)
 	{
 		TestFalse(*FString::Printf(TEXT("'%s' is not loopback"), Host), McpRemoteConfig::IsLoopbackHost(Host));
