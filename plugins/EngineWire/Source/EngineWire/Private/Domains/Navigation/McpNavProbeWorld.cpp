@@ -91,11 +91,7 @@ void MakeAhead() {
     return;
   }
   if (GUsingNullRHI) {
-    // No renderer hands the new model's buffers out or passes their fence; there is nothing to wait for.
-    if (UWorld *World = Create(false)) {
-      GFree.Insert(Keep(World), 0);
-    }
-    return;
+    return; // a probe world is made when a probe asks; no renderer warms one here
   }
   GAhead = Create(true);
   if (GAhead) {
