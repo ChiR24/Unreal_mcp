@@ -25,6 +25,7 @@ struct FMcpTestRun {
   bool bRunning = false;
   FAutomationTestBase* Current = nullptr; // the running test's registered instance, which keeps its result
   double TestStart = 0.0;
+  double Began = 0.0; // before the test's own body ran; TestStart is after it, where its latent commands begin
   double TimeoutSeconds = 60.0;
   int32 Passed = 0, Failed = 0, NotRun = 0;
   TArray<TSharedPtr<FJsonValue>> Rows;
@@ -119,7 +120,8 @@ bool McpTickTestRun(UEngineWireSubsystem* Self, const FString& RequestId, FSyste
     const TSharedPtr<FJsonObject> Row = McpTestRow(
         Run.Tests[Run.Index], bPassed,
         bTimedOut ? FString::Printf(TEXT("Stopped after %.0f s (timeoutSeconds)."), Run.TimeoutSeconds) : FString());
-    McpAddTestEvents(Info, Seconds, Row);
+    // The whole test: its own body runs inside StartTestByName, before the time its latent commands are held to.
+    McpAddTestEvents(Info, FPlatformTime::Seconds() - Run.Began, Row);
     Run.Rows.Add(MakeShared<FJsonValueObject>(Row));
     (bPassed ? Run.Passed : Run.Failed) += 1;
     Run.bRunning = false;
@@ -137,6 +139,7 @@ bool McpTickTestRun(UEngineWireSubsystem* Self, const FString& RequestId, FSyste
     Self->SendProgressUpdate(RequestId, 100.0f * Run.Index / Run.Tests.Num(),
                              FString::Printf(TEXT("Running test %d of %d: %s"), Run.Index + 1, Run.Tests.Num(),
                                              *Test.GetFullTestPath()));
+    Run.Began = FPlatformTime::Seconds();
     Framework.StartTestByName(Test.GetTestName(), 0);
     Run.Current = GIsAutomationTesting ? Framework.GetCurrentTest() : nullptr;
     if (Run.Current) {
