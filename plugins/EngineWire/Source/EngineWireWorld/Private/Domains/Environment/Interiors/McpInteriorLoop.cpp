@@ -43,7 +43,7 @@ FLayout SolveInEngine(const FLayoutSpec& Asks, const TArray<FAsked>& Asked, cons
     {
         if (Probe && !McpAnytime::OnGameThread([&Probe]() { Probe.Reset(); }))
         {
-            Probe.Release(); // the editor is closing: leak the probe rather than closing its world on this worker
+            (void)Probe.Release(); // the editor is closing: leak the probe rather than closing its world on this worker
         }
     };
     bool bProbe = false;
