@@ -37,7 +37,8 @@ public:
 
     // The capability token clients must send (the X-MCP-Capability-Token header on native MCP, bridge_hello on the
     // WebSocket). Empty by default: the plugin then makes one for this project in Saved/MCP/capability-token, which the
-    // stdio proxy reads. A token set here is used instead of that file. It carries every scope, Admin included.
+    // stdio proxy reads. A token set here is used instead of that file, and the proxy does not see it: give the proxy
+    // the same value as MCP_AUTOMATION_CAPABILITY_TOKEN. It carries every scope, Admin included.
     UPROPERTY(config, EditAnywhere, Category = "Security")
     FString CapabilityToken;
 

@@ -124,7 +124,7 @@ The **EngineWire** plugin runs inside the editor and does all the work, on the e
 | **Path** | Client → the plugin's Streamable HTTP server at `http://127.0.0.1:3000/mcp` | Client → `unreal-engine-mcp-server` (Node.js, stdio) → the same `/mcp` |
 | **Node.js** | Not needed | 20.19 or later |
 | **Capability token** | The client sends it in the `X-MCP-Capability-Token` header | Read from the project, given `UE_PROJECT_PATH` |
-| **Editor restarts** | The client reconnects by hand | The session stays: calls answer `NOT_CONNECTED` until the editor is back |
+| **Editor restarts** | The client is cut off and may need reconnecting by hand | The session stays: calls answer `NOT_CONNECTED` until the editor is back |
 | **Best for** | Claude Code, Cursor, VS Code, and several clients sharing one editor | Claude Desktop, clients that only launch local commands, and long sessions across editor restarts |
 
 Everything listens on `127.0.0.1` and requires the project's capability token unless you change it. Cloud AI apps such as ChatGPT and claude.ai, which cannot reach `127.0.0.1`, come in through [remote access](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/remote-access.md): off by default, an OAuth sign-in per app, never the capability token.
@@ -209,7 +209,7 @@ It fetches the OR-Tools libraries for the platform it builds, checks they are in
 
 **Route B · stdio (Node.js 20.19+)**
 
-The package is a small stdio proxy in front of the same `/mcp`. A client connected straight to `/mcp` loses its session whenever the editor closes or crashes, and has to reconnect by hand. Through the proxy, every call answers `NOT_CONNECTED` while the editor is down, and the first call after it is back reaches it, with no reconnect. It keeps the editor's last tool list, so a session that starts before the editor still gets the real tool.
+The package is a small stdio proxy in front of the same `/mcp`. A client connected straight to `/mcp` is cut off whenever the editor closes or crashes, and may have to be reconnected by hand once it is back: the editor takes a session id from before its restart back once, but a client that gave up on the server does not send it. Through the proxy, every tool call answers `NOT_CONNECTED` while the editor is down, and the first call after it is back reaches it, with no reconnect. It keeps the editor's last tool list, so a session that starts before the editor still gets the real tool (a short placeholder the first time, before any list was kept).
 
 Add this to your client's MCP configuration, for example Claude Desktop's `claude_desktop_config.json`:
 
@@ -346,7 +346,7 @@ Most setups touch one setting: `UE_PROJECT_PATH` for Route B; Route A needs none
 | Variable | Default | |
 | --- | --- | --- |
 | `UE_PROJECT_PATH` | unset | Project folder or `.uproject`; used to find the token |
-| `MCP_AUTOMATION_CAPABILITY_TOKEN` | read from the token file | Token to present, when the proxy can't read the project folder |
+| `MCP_AUTOMATION_CAPABILITY_TOKEN` | read from the token file | Token to present, when the proxy can't read the project folder, or when you typed your own **Capability Token** into the plugin's settings (the proxy reads the file, not the settings) |
 | `UNREAL_MCP_URL` | the port in `Saved/MCP/endpoint.json`, else `http://127.0.0.1:3000/mcp` | A fixed `/mcp` endpoint; setting it turns the endpoint file off |
 | `UNREAL_MCP_ALLOW_REMOTE_TOKEN` | unset | `1` sends the token to an endpoint on another machine, over plain HTTP; without it the proxy sends it only to this machine |
 | `UNREAL_MCP_PROXY_CACHE` | a file under the user's cache folder | Where the proxy keeps the editor's last tool list, so a session that starts before the editor still gets the real tool |

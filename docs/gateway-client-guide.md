@@ -101,7 +101,7 @@ capability token (`Saved/MCP/capability-token`) in `X-MCP-Capability-Token`:
 
 `node dist/cli.js` (or `npx unreal-engine-mcp-server`) speaks MCP over stdio and
 relays to the same `/mcp` (`src/proxy/native-proxy.ts`). While the editor is
-down every call answers `NOT_CONNECTED`; the first call after it is back opens
+down every tool call answers `NOT_CONNECTED`; the first call after it is back opens
 a new upstream session, so the client never reconnects. It reads the capability
 token from `UE_PROJECT_PATH`, and sends to `UNREAL_MCP_URL` when set, else to the
 port in that project's `Saved/MCP/endpoint.json`, else port `3000`. An editor that

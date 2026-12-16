@@ -131,7 +131,7 @@ Add this to your client's MCP configuration, for example Claude Desktop's `claud
 }
 ```
 
-`UE_PROJECT_PATH` (the project folder or its `.uproject`) is how the proxy finds the capability token (`MCP_AUTOMATION_CAPABILITY_TOKEN` overrides it) and, from `Saved/MCP/endpoint.json`, the port the editor listens on. `UNREAL_MCP_URL` points it at a fixed endpoint instead (default `http://127.0.0.1:3000/mcp`). Pair it with a 0.6 plugin; a 0.5.x plugin serves its 23 separate tools instead of the `unreal` gateway.
+`UE_PROJECT_PATH` (the project folder or its `.uproject`) is how the proxy finds the capability token (`MCP_AUTOMATION_CAPABILITY_TOKEN` overrides it) and, on `dev` (not yet in a released package), from `Saved/MCP/endpoint.json`, the port the editor listens on. `UNREAL_MCP_URL` points it at a fixed endpoint instead (default `http://127.0.0.1:3000/mcp`). Pair it with a 0.6 plugin; a 0.5.x plugin serves its 23 separate tools instead of the `unreal` gateway.
 
 ### Cloud AI apps
 
@@ -167,7 +167,7 @@ Both routes negotiate MCP protocol versions `2025-11-25`, `2025-06-18` and `2025
 | **Always Listen** | off | Start the WebSocket listener when the editor starts, for a client of that protocol (`bridge_hello`, then `automation_request`), such as another plugin's client of actions it registered with `RegisterHandler`; neither route uses it |
 | **Listen Ports** | `8090,8091` | The WebSocket listener's ports |
 | **Require Capability Token** | on | Both routes refuse clients without the token |
-| **Capability Token** | empty | Your own token. When empty, the plugin generates one in `Saved/MCP/capability-token`. |
+| **Capability Token** | empty | Your own token; the stdio proxy does not read the settings, so give it the same value as `MCP_AUTOMATION_CAPABILITY_TOKEN`. When empty, the plugin generates one in `Saved/MCP/capability-token`. |
 | **Allow Non Loopback** | off | Let the WebSocket listener bind a LAN **Listen Host** (with **Require Capability Token** and **Enable Tls** on). The native server never leaves this machine: with a LAN **Listen Host** it falls back to `127.0.0.1` while this is off and does not start while it is on, so keep **Listen Host** on loopback to use native MCP |
 | **Enable TLS** | off | `wss://` for the WebSocket listener, from PEM certificate and key files. UE 5.7 and later; on earlier engines a TLS listener refuses every connection |
 | **Max Client Requests / Tool Calls Per Minute** | `600` / `120` | Native HTTP limits per session; `0` disables |
@@ -184,7 +184,7 @@ Every setting, including the Movie Render Queue and Take Recorder limits: [Confi
 | Variable | Default | |
 |----------|---------|---|
 | `UE_PROJECT_PATH` | unset | Project folder or `.uproject`; used to find the token |
-| `MCP_AUTOMATION_CAPABILITY_TOKEN` | read from the token file | Token to present, when the server can't read the project folder |
+| `MCP_AUTOMATION_CAPABILITY_TOKEN` | read from the token file | Token to present, when the server can't read the project folder, or when you typed your own **Capability Token** into the settings |
 | `UNREAL_MCP_URL` | the port in `Saved/MCP/endpoint.json`, else `http://127.0.0.1:3000/mcp` | A fixed `/mcp` endpoint; setting it turns the endpoint file off |
 | `UNREAL_MCP_ALLOW_REMOTE_TOKEN` | unset | `1` sends the token to an endpoint on another machine, over plain HTTP |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`; logs go to stderr |
