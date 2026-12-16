@@ -19,6 +19,7 @@
 #include "MCP/Execute/McpNativeGatewayExecuteRequest.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 #include "MCP/Execute/McpNativeGatewaySchemaValidation.h"
+#include "MCP/Gateway/McpNativeGatewayGuidance.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
@@ -211,6 +212,21 @@ bool FMcpNativeGatewayExecuteSuiteTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("params inside params is refused"),
 		McpValidateObjectAgainstCanonicalSchema(Wrapped, WrapSchema, WrapViolation));
 	TestTrue(TEXT("params inside params says to move its keys up"), WrapViolation.Message.Contains(TEXT("one level up")));
+	// The refusal's next call is that call with the keys moved up; a key that would replace one beside it is left alone.
+	const TSharedPtr<FJsonObject> WrapInner = MakeShared<FJsonObject>();
+	WrapInner->SetStringField(TEXT("assetPath"), TEXT("/Game/A"));
+	const TSharedPtr<FJsonObject> WrapSent = MakeShared<FJsonObject>();
+	WrapSent->SetStringField(TEXT("lookup"), TEXT("exists"));
+	WrapSent->SetObjectField(TEXT("params"), WrapInner);
+	const auto WrapNext = [&WrapSchema, &WrapSent]()
+	{
+		return GatewaySchemaViolationGuidance(TEXT("manage_asset"), TEXT("query_asset"), TEXT("/params"), WrapSchema, WrapSent)->GetObjectField(TEXT("nextCall"));
+	};
+	const TSharedPtr<FJsonObject> WrapMoved = WrapNext()->HasField(TEXT("params")) ? WrapNext()->GetObjectField(TEXT("params")) : MakeShared<FJsonObject>();
+	TestTrue(TEXT("the next call runs the params unwrapped"), WrapNext()->GetStringField(TEXT("operation")) == TEXT("execute") &&
+		WrapMoved->GetStringField(TEXT("assetPath")) == TEXT("/Game/A") && WrapMoved->GetStringField(TEXT("lookup")) == TEXT("exists") && !WrapMoved->HasField(TEXT("params")));
+	WrapInner->SetStringField(TEXT("lookup"), TEXT("other"));
+	TestEqual(TEXT("a moved key that would replace one keeps the describe"), WrapNext()->GetStringField(TEXT("operation")), FString(TEXT("describe")));
 
 	// Fail-closed: a keyword this validator does not implement must be refused.
 	TSharedPtr<FJsonObject> ConditionalSchema = MakeShared<FJsonObject>();

@@ -180,9 +180,42 @@ TSharedPtr<FJsonObject> GatewaySchemaGuidance(
 	return Guidance;
 }
 
-TSharedPtr<FJsonObject> GatewaySchemaViolationGuidance(const FString& ParentTool, const FString& Action,
-	const FString& Pointer, const TSharedPtr<FJsonObject>& InputSchema)
+namespace
 {
+// The parameters wrapped in a second params object: the same call with the keys it holds moved up one level, for the
+// caller to send as it is (it is validated like any other when it comes back). None when a moved key would replace
+// one already beside it, or when params is no object.
+TSharedPtr<FJsonObject> UnwrappedCall(const FString& ParentTool, const FString& Action, const TSharedPtr<FJsonObject>& Sent)
+{
+	const TSharedPtr<FJsonObject>* Inner = nullptr;
+	if (!Sent.IsValid() || !Sent->TryGetObjectField(TEXT("params"), Inner) || !Inner) return nullptr;
+	TSharedPtr<FJsonObject> Moved = MakeShared<FJsonObject>();
+	for (const auto& Field : Sent->Values)
+	{
+		const FString Name = McpJsonKey(Field.Key);
+		if (!Name.Equals(TEXT("params"), ESearchCase::CaseSensitive)) Moved->SetField(Name, Field.Value);
+	}
+	for (const auto& Field : (*Inner)->Values)
+	{
+		const FString Name = McpJsonKey(Field.Key);
+		if (Moved->HasField(Name)) return nullptr;
+		Moved->SetField(Name, Field.Value);
+	}
+	TSharedPtr<FJsonObject> Next = GatewayBuildNextCall(TEXT("execute"), ParentTool, Action, FString());
+	Next->SetObjectField(TEXT("params"), Moved);
+	return Next;
+}
+}
+
+TSharedPtr<FJsonObject> GatewaySchemaViolationGuidance(const FString& ParentTool, const FString& Action,
+	const FString& Pointer, const TSharedPtr<FJsonObject>& InputSchema, const TSharedPtr<FJsonObject>& Sent)
+{
+	if (const TSharedPtr<FJsonObject> Unwrapped = Pointer == TEXT("/params") ? UnwrappedCall(ParentTool, Action, Sent) : nullptr)
+	{
+		TSharedPtr<FJsonObject> Guidance = GatewaySchemaGuidance(ParentTool, Action, Pointer);
+		Guidance->SetObjectField(TEXT("nextCall"), Unwrapped);
+		return Guidance;
+	}
 	TArray<FString> Declared;
 	const TSharedPtr<FJsonObject>* Properties = nullptr;
 	if (InputSchema.IsValid() && InputSchema->TryGetObjectField(TEXT("properties"), Properties) && Properties)

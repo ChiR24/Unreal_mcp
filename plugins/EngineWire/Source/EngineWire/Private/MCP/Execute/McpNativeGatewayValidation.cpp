@@ -170,7 +170,7 @@ TSharedPtr<FJsonObject> ValidateAndResolveGatewayExecute(
 			? McpRangeError(Violation.Pointer, Message)
 			: McpValidationError(Code, Message, Violation.Pointer);
 		return McpBuildErrorReceipt(Request.CapabilityId, SchemaError, Context,
-			GatewaySchemaViolationGuidance(ParentTool, LegacyAction, Violation.Pointer, InputSchema));
+			GatewaySchemaViolationGuidance(ParentTool, LegacyAction, Violation.Pointer, InputSchema, Request.Params));
 	}
 
 	// Availability gate: McpCheckBuildGate refuses an integration switched off, a feature the record's compiled list names

@@ -73,7 +73,8 @@ TSharedPtr<FJsonObject> GatewaySchemaGuidance(
 
 /**
  * A params refusal: the schema guidance plus the declared parameter names (allowedParameters), the ones closest to
- * the field the pointer names (suggestions), and a describe of the closest one.
+ * the field the pointer names (suggestions), and a describe of the closest one. With Sent (the params as sent) and
+ * a pointer at a second params object inside them, the next call is instead that call with its keys moved up.
  */
 TSharedPtr<FJsonObject> GatewaySchemaViolationGuidance(const FString& ParentTool, const FString& Action,
-	const FString& Pointer, const TSharedPtr<FJsonObject>& InputSchema);
+	const FString& Pointer, const TSharedPtr<FJsonObject>& InputSchema, const TSharedPtr<FJsonObject>& Sent = nullptr);
