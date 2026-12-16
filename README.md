@@ -274,7 +274,7 @@ A typical exchange:
 - **Names.** A call names the `tool` + `action` pair or a capability id, such as `"capability": "control_actor.spawn"`.
 - **Options.** `options.expect` states what should hold after the call (`"Lamp on Table"`, `"/Game/BP_Door compiles"`), and each verdict comes back with what was found and, for a failure, the call that fixes it; `options.require` must hold before anything runs. `options.select`, `omit`, `aggregate` and `maxReplyChars` shape the reply for a small context.
 - **Long calls.** A call still open at 27 s answers a receipt whose task is still running, to read later with `manage_tools get_task_result`. A client that speaks MCP tasks gets a task instead (`tasks/get` and `tasks/cancel`, plus `tasks/result` and `tasks/list` on `2025-11-25`). Tasks are kept on disk, so a restart reports them.
-- **Local models.** `describe` with `grammar: "gbnf"` or `"json-schema"` returns a grammar whose every sentence is a valid call of that capability, for llama.cpp, XGrammar, Outlines or vLLM.
+- **Local models.** `describe` with `grammar: "gbnf"` or `"json-schema"` returns a grammar of that capability's execute call, for llama.cpp, XGrammar, Outlines or vLLM. A model held to it cannot name an undeclared parameter, leave out a required one, or send a value of the wrong type or outside an enum. The gateway still checks every call: a few rules stay with it, such as what one variant of a family requires.
 
 Full reference with real replies: [Using the Gateway](https://github.com/ChiR24/Unreal_mcp/wiki/Using-the-Gateway).
 
