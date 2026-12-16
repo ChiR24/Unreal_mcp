@@ -4,17 +4,16 @@
 // McpSearchKeepRatioPercent of the first, so a small model reads few rows). The floors are measured counts; raise them
 // when a change gains cases, never lower them to make a change pass.
 
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { finalRegistryRecords, GATEWAY_DEFAULT_SEARCH_LIMIT } from './fixtures.js';
+import { finalRegistryRecords, GATEWAY_DEFAULT_SEARCH_LIMIT, readSource } from './fixtures.js';
 import { nativeScored } from './native-rerank.js';
 import { PLAIN_PROBE, type PlainProbeCase } from './plain-probe.data.js';
 import { WORDING_PROBE } from './wording-probe.data.js';
 
 const FLOORS = { first: 227, page: 274, plainPage: 1197 } as const;
 
-const nativeHeader = readFileSync(join('plugins', 'EngineWire', 'Source', 'EngineWire', 'Private', 'MCP', 'Gateway', 'McpNativeGatewaySearch.h'), 'utf8');
+const nativeHeader = readSource(join('plugins', 'EngineWire', 'Source', 'EngineWire', 'Private', 'MCP', 'Gateway', 'McpNativeGatewaySearch.h'));
 const KEEP_RATIO_PERCENT = Number(nativeHeader.match(/constexpr int32 McpSearchKeepRatioPercent = (\d+);/u)?.[1]);
 
 /** The ids of the first page McpGatewaySearchCapabilities sends for the query at the default limit. */

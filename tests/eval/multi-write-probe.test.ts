@@ -4,17 +4,16 @@
 // handlers fill that diff (before, or unchanged) on every row. The floors are measured counts; raise them when a change
 // gains cases, never lower them to make a change pass.
 
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { finalRegistryRecords, GATEWAY_DEFAULT_SEARCH_LIMIT } from './fixtures.js';
+import { finalRegistryRecords, GATEWAY_DEFAULT_SEARCH_LIMIT, readSource } from './fixtures.js';
 import { MULTI_WRITE_PROBE } from './multi-write-probe.data.js';
 import { nativeScored } from './native-rerank.js';
 
 const FLOORS = { first: 6, page: 10 } as const;
 
 const PRIVATE = join('plugins', 'EngineWire', 'Source', 'EngineWire', 'Private');
-const nativeHeader = readFileSync(join(PRIVATE, 'MCP', 'Gateway', 'McpNativeGatewaySearch.h'), 'utf8');
+const nativeHeader = readSource(join(PRIVATE, 'MCP', 'Gateway', 'McpNativeGatewaySearch.h'));
 const KEEP_RATIO_PERCENT = Number(nativeHeader.match(/constexpr int32 McpSearchKeepRatioPercent = (\d+);/u)?.[1]);
 
 /** The ids of the first page McpGatewaySearchCapabilities sends for the query at the default limit. */
@@ -30,7 +29,7 @@ function firstPage(query: string): string[] {
 }
 
 const record = (id: string) => finalRegistryRecords().find((entry) => String(entry.id) === id);
-const source = (...path: string[]) => readFileSync(join(PRIVATE, ...path), 'utf8');
+const source = (...path: string[]) => readSource(join(PRIVATE, ...path));
 
 describe('multi-write probe', () => {
   it('accepts only capabilities that exist', () => {
