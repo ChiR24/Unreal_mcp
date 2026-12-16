@@ -98,7 +98,7 @@ A Datalog engine, an e-graph, OR-Tools CP-SAT, the clingo answer set solver and 
 <td width="33%" valign="top">
 
 **🤝 Agents and evidence**<br>
-Several agents in one editor with leases, per-agent rollback and branches; every gateway call in a tamper-evident receipt ledger; long calls as MCP tasks.
+Several agents in one editor with leases, per-agent rollback and branches; every gateway `execute` in a tamper-evident receipt ledger; long calls as MCP tasks.
 
 </td>
 </tr>
