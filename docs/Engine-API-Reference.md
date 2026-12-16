@@ -1827,22 +1827,22 @@ Sessions->JoinSession(LocalPlayerNum, SessionName, SearchResult);
 
 ### Mass Entity Creation
 ```cpp
-UMassEntitySubsystem* EntitySubsystem = World->GetSubsystem<UMassEntitySubsystem>();
+// The entity manager does the work (on UE 5.0 these functions were on UMassEntitySubsystem itself)
+FMassEntityManager& EntityManager = World->GetSubsystem<UMassEntitySubsystem>()->GetMutableEntityManager();
 
 // Create archetype
-FMassArchetypeHandle Archetype = EntitySubsystem->CreateArchetype(
-    {FTransformFragment::StaticStruct(), FAgentFragment::StaticStruct()},
-    FMassArchetypeSharedFragmentValues()
+FMassArchetypeHandle Archetype = EntityManager.CreateArchetype(
+    {FTransformFragment::StaticStruct(), FAgentRadiusFragment::StaticStruct()}
 );
 
 // Spawn entities
 TArray<FMassEntityHandle> Entities;
-EntitySubsystem->BatchCreateEntities(Archetype, 1000, Entities);
+EntityManager.BatchCreateEntities(Archetype, 1000, Entities);
 
 // Set fragment data
 for (FMassEntityHandle& Entity : Entities)
 {
-    FTransformFragment& Transform = EntitySubsystem->GetFragmentDataChecked<FTransformFragment>(Entity);
+    FTransformFragment& Transform = EntityManager.GetFragmentDataChecked<FTransformFragment>(Entity);
     Transform.SetTransform(FTransform::Identity);
 }
 ```
@@ -1853,10 +1853,11 @@ UCLASS()
 class UMyMassProcessor : public UMassProcessor
 {
 protected:
-    virtual void ConfigureQueries() override
+    // UE 5.6 and later; before it the override is ConfigureQueries() with no argument
+    virtual void ConfigureQueries(const TSharedRef<FMassEntityManager>& EntityManager) override
     {
         EntityQuery.AddRequirement<FTransformFragment>(EMassFragmentAccess::ReadWrite);
-        EntityQuery.AddRequirement<FVelocityFragment>(EMassFragmentAccess::ReadOnly);
+        EntityQuery.AddRequirement<FMassVelocityFragment>(EMassFragmentAccess::ReadOnly);
     }
 
     virtual void Execute(FMassEntityManager& EntityManager, FMassExecutionContext& Context) override
@@ -1880,14 +1881,10 @@ protected:
 // Enable via project settings or command line
 // -PixelStreamingIP=0.0.0.0 -PixelStreamingPort=8888
 
-// Blueprint functions
-UPixelStreamingBlueprints::SendPixelStreamingResponse(Response);
-UPixelStreamingBlueprints::GetPlayerCount();
-
-// Input component
-UPixelStreamingInputComponent* PSInput;
-PSInput->SetMouseModeEnabled(true);
-PSInput->SetTouchEventsEnabled(true);
+// Input component: the class is UPixelStreamingInput (PixelStreamingInputComponent.h). It receives the
+// browser's messages (OnInputEvent) and answers them; mouse and touch input come from the player page
+UPixelStreamingInput* PSInput;
+PSInput->SendPixelStreamingResponse(Response);
 ```
 
 ### Remote Control API
@@ -1895,13 +1892,13 @@ PSInput->SetTouchEventsEnabled(true);
 ```cpp
 // Expose property
 URemoteControlPreset* Preset;
-Preset->ExposeProperty(Object, PropertyName, DisplayName);
+Preset->ExposeProperty(Object, FRCFieldPathInfo(PropertyName), FRemoteControlPresetExposeArgs(DisplayName, FGuid()));
 
 // Expose function
-Preset->ExposeFunction(Object, FunctionName, DisplayName);
+Preset->ExposeFunction(Object, Object->FindFunction(FunctionName), FRemoteControlPresetExposeArgs(DisplayName, FGuid()));
 
 // Web server runs on port 30010 by default
-// REST API: /remote/object/{ObjectPath}/property/{PropertyName}
+// REST API: PUT /remote/object/property, with ObjectPath and PropertyName in the JSON body
 ```
 
 ---
@@ -1915,8 +1912,8 @@ Preset->ExposeFunction(Object, FunctionName, DisplayName);
 IPythonScriptPlugin& Python = FModuleManager::LoadModuleChecked<IPythonScriptPlugin>("PythonScriptPlugin");
 Python.ExecPythonCommand(TEXT("print('Hello from Python')"));
 
-// Execute script file
-Python.ExecPythonScript(TEXT("/Game/Scripts/my_script.py"));
+// Execute script file: ExecPythonCommand runs a .py file as well as literal code
+Python.ExecPythonCommand(TEXT("C:/MyProject/Scripts/my_script.py"));
 ```
 
 ### Python in Editor (unreal module)
