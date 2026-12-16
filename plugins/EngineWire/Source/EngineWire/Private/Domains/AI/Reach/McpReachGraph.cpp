@@ -155,12 +155,19 @@ FGraph Build(UWorld* World, const FMover& Mover, const FBox& Bounds, int32 MaxCe
     static const TArray<int32, TInlineAllocator<2>> NoNodes;
     const auto Nodes = [&](int32 X, int32 Y) -> const TArray<int32, TInlineAllocator<2>>& { return X >= 0 && Y >= 0 && X < Nx && Y < Ny ? At[Y * Nx + X] : NoNodes; };
     TArray<int32> Ledges;
-    for (int32 Y = 0; Y < Ny; ++Y)
+    for (int32 Y = 0; Y < Ny && !Graph.bBudget; ++Y)
     {
-        for (int32 X = 0; X < Nx; ++X)
+        for (int32 X = 0; X < Nx && !Graph.bBudget; ++X)
         {
             for (const int32 A : Nodes(X, Y))
             {
+                TOptional<McpAnytime::FWorldWatch::FUse> Use;
+                if (Watch) Use.Emplace(*Watch);
+                if (Use.IsSet() && !*Use)
+                {
+                    Graph.bBudget = true; // the world is gone
+                    break;
+                }
                 bool bLedge = false;
                 for (int32 Dy = -1; Dy <= 1; ++Dy)
                 {
