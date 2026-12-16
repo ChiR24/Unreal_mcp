@@ -144,7 +144,7 @@ MyGame/Plugins/EngineWire/
 MyGame/Plugins/EngineWireDMX/   (and the other EngineWire* folders)
 ```
 
-The `EngineWire*` folders beside `EngineWire` are its 16 bridge plugins: each holds the actions that link one engine plugin (Chaos Cache, Chaos Cloth assets, Chaos Flesh, DMX, Game Features, Groom, Live Link, Mutable, nDisplay, PlanarCut, RigLogic, Texture Graph, ZoneGraph lanes and Mass lane agents, the OpenUSD reader, the USD Stage actor, Epic's Unreal MCP server; the table is under [Engine plugins](#engine-plugins)), so EngineWire itself never links a plugin your project does not use. They are off by default; `system_control enable_plugin` on that engine plugin (DMXEngine, for example) turns its bridge on too, from the next editor start. `EngineWireRuntime` is a separate, opt-in plugin for reads of a running Development game ([its README](https://github.com/ChiR24/Unreal_mcp/blob/dev/plugins/EngineWireRuntime/README.md)).
+The `EngineWire*` folders beside `EngineWire` are its 16 bridge plugins: each holds the actions that link one engine plugin (Chaos Cache, Chaos Cloth assets, Chaos Flesh, DMX, Game Features, Groom, Live Link, Mutable, nDisplay, PlanarCut, RigLogic, Texture Graph, ZoneGraph lanes and Mass lane agents, the OpenUSD reader, the USD Stage actor, Epic's Unreal MCP server; the table is under [Engine plugins](#engine-plugins)), so EngineWire itself never links a plugin your project does not use. They are off by default; `system_control enable_plugin` on that engine plugin (DMXEngine, for example) turns its bridge on too, from the next editor start. `EngineWireRuntime` is a separate, opt-in plugin for reads of, and key presses in, a running Development or Test game ([its README](https://github.com/ChiR24/Unreal_mcp/blob/dev/plugins/EngineWireRuntime/README.md)).
 
 Or use a clone of this repository: copy the `plugins/EngineWire*/` folders, or reference the folder from your `.uproject` with `"AdditionalPluginDirectories": ["C:/Path/To/Unreal_mcp/plugins"]`. A clone does not carry the OR-Tools CP-SAT libraries the layout engine loads, so fetch them first; each download is checked against the SHA-256 pinned in `scripts/fetch-ortools.mjs` (release archives already hold them for every platform):
 
@@ -168,7 +168,7 @@ Build the plugin once on a machine with the engine and a compiler, then hand out
 node scripts/package-plugin.mjs "C:/Program Files/Epic Games/UE_5.7"
 ```
 
-It fetches the OR-Tools libraries for the platform it builds, checks they are in the built plugin, and writes `build/EngineWire-v<version>-UE5.7-<Platform>.zip`, where `<version>` is the `package.json` version (currently `0.6.1-beta-b`). Unzip it into `YourProject/Plugins/`. Binaries only work with the engine minor and platform they were built for: a 5.6 build won't load in 5.5, 5.7 or 5.8.
+It fetches the OR-Tools libraries for the platform it builds, checks they are in the built plugin, and writes `build/EngineWire-v<version>-UE5.7-<Platform>.zip`, where `<version>` is the plugin's `VersionName` in `EngineWire.uplugin` (currently `0.6.1-beta-b`, kept equal to the `package.json` version). Unzip it into `YourProject/Plugins/`. Binaries only work with the engine minor and platform they were built for: a 5.6 build won't load in 5.5, 5.7 or 5.8.
 
 </details>
 
@@ -227,9 +227,11 @@ Add this to your client's MCP configuration, for example Claude Desktop's `claud
 }
 ```
 
+On Windows, a client that starts servers without a shell cannot run `npx` (a batch file there): use `"command": "cmd"` with `"args": ["/c", "npx", "-y", "unreal-engine-mcp-server"]`, which is what `init` writes.
+
 Or let the package write it (0.6.1-beta-a and later, so `@beta` until a newer release than 0.6.0 is stable): `npx unreal-engine-mcp-server@beta init claude --project C:/Path/To/YourProject` shows the entry for Claude Code's `.mcp.json` (also `cursor`, `vscode`, `gemini` and `codex`), keeping the file's other servers, and `--write` saves it. `npx unreal-engine-mcp-server@beta doctor` checks Node, the token (never shown), the editor's answer and that both sides run the same version.
 
-`UE_PROJECT_PATH` (the project folder or its `.uproject`) is how the proxy finds the capability token (`MCP_AUTOMATION_CAPABILITY_TOKEN` overrides it) and, on `dev` (not yet in a released package), from the editor's `Saved/MCP/endpoint.json`, the port the editor listens on; when the editor closes or crashes, that proxy names the call it was running. `UNREAL_MCP_URL` points it at a fixed endpoint instead (default `http://127.0.0.1:3000/mcp`): with a released package, set it when the editor is not on port 3000. Pair it with a 0.6 plugin; a 0.5.x plugin serves its 23 separate tools instead of the `unreal` gateway.
+`UE_PROJECT_PATH` (the project folder or its `.uproject`) is how the proxy finds the capability token (`MCP_AUTOMATION_CAPABILITY_TOKEN` overrides it) and, on `dev` (not yet in a released package), from the editor's `Saved/MCP/endpoint.json`, the port the editor listens on; when the editor crashes, that proxy names the call it was running. `UNREAL_MCP_URL` points it at a fixed endpoint instead (without it, and without an endpoint file, the proxy uses `http://127.0.0.1:3000/mcp`): with a released package, set it when the editor is not on port 3000. Pair it with a 0.6 plugin; a 0.5.x plugin serves its 23 separate tools instead of the `unreal` gateway.
 
 ### 3. Try it
 

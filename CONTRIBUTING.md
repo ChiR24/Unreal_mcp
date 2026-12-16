@@ -162,7 +162,7 @@ src/
 plugins/
 ├── EngineWire/         # the C++ editor plugin: all the work, and the native /mcp server
 ├── EngineWire<Name>/   # bridge plugins: actions that link one optional engine plugin
-└── EngineWireRuntime/  # opt-in reads of a running Development game
+└── EngineWireRuntime/  # opt-in reads of, and key presses in, a running Development or Test game
 ```
 
 The area guides (`AGENTS.md` at the root and in each area) say where each kind of change goes.

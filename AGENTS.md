@@ -23,7 +23,7 @@ Area-specific guidance lives in nested `AGENTS.md` files (see **AREA GUIDES** be
 |   |-- Source/EngineWireModularRig/, EngineWireFullBodyIK/ # the Character pack's Control Rig and Full Body IK solvers
 |   `-- Source/EngineWireASP/, EngineWireSpatial/, EngineWireClingo/, EngineWireManifold/ # answer set solver and spatial core, over vendored clingo and Manifold
 |-- plugins/EngineWire<Name>/     # 16 bridge plugins, off by default: the actions that link one optional engine plugin (DMX, Groom, USD, ZoneGraph, Epic's MCP...)
-|-- plugins/EngineWireRuntime/ # opt-in DeveloperTool plugin (never in Shipping): loopback reads of a running Development/Test game, started with -EngineWireRuntime
+|-- plugins/EngineWireRuntime/ # opt-in DeveloperTool plugin (never in Shipping): loopback reads of, and key presses in, a running Development/Test game, started with -EngineWireRuntime
 |-- tests/                       # Vitest unit tests + custom MCP integration runner
 |-- scripts/                     # generators, packaging, sync
 |-- docs/                        # protocol, security, testing, gateway client guide, generated action reference
