@@ -82,9 +82,10 @@ bool CellsOf(const FBox& Box, double Size, FIntVector& Lo, FIntVector& Hi)
 
 FPlaneKey KeyOf(const FMcpCoplanarFace& Face)
 {
-    return {FMath::RoundToInt(Face.Normal.X * PairNormalBins), FMath::RoundToInt(Face.Normal.Y * PairNormalBins),
-            FMath::RoundToInt(Face.Normal.Z * PairNormalBins),
-            FMath::RoundToInt(FVector::DotProduct(Face.Normal, Face.Center) / (2.0 * McpCoplanarPlaneTolerance))};
+    // The 32-bit round by name: RoundToInt of a double answers 64 bits, which a braced int32 does not take.
+    return {FMath::RoundToInt32(Face.Normal.X * PairNormalBins), FMath::RoundToInt32(Face.Normal.Y * PairNormalBins),
+            FMath::RoundToInt32(Face.Normal.Z * PairNormalBins),
+            FMath::RoundToInt32(FVector::DotProduct(Face.Normal, Face.Center) / (2.0 * McpCoplanarPlaneTolerance))};
 }
 
 // Two undersides with something solid right below them are seen from nowhere: carpet trims whose bottoms lay in the

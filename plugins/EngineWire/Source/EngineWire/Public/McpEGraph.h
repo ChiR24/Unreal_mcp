@@ -34,6 +34,12 @@ class ENGINEWIRE_API FMcpEGraph
 public:
 	/** Analysis may be null (the default: numbers only). The graph does not own it; it must outlive the graph. */
 	explicit FMcpEGraph(const IMcpEGraphAnalysis* InAnalysis = nullptr);
+	// A graph is moved, never copied: its classes are held by unique pointers. Said outright because MSVC generates an
+	// exported class's copy operations whether or not anything calls them, and these did not compile.
+	FMcpEGraph(const FMcpEGraph&) = delete;
+	FMcpEGraph& operator=(const FMcpEGraph&) = delete;
+	FMcpEGraph(FMcpEGraph&&) = default;
+	FMcpEGraph& operator=(FMcpEGraph&&) = default;
 
 	FMcpEClassId Add(FMcpENode Node);
 	FMcpEClassId AddTerm(const FMcpTerm& Term);

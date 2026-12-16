@@ -19,14 +19,14 @@ struct FEnded
 	TArray<FString> Tail; // the last lines the process wrote
 };
 
-// Starts Executable with Params, its output written to LogPath (none when empty: a process that writes its own log).
+// Starts Executable with Params, its output written to LogFile (none when empty: a process that writes its own log).
 // OnEnded runs on the game thread, on the core ticker between frames, once it has ended.
 // Null with OutError when it could not start.
-TSharedPtr<FMonitoredProcess> Start(const FString& Executable, const FString& Params, const FString& LogPath,
+TSharedPtr<FMonitoredProcess> Start(const FString& Executable, const FString& Params, const FString& LogFile,
 	TFunction<void(const FEnded&)> OnEnded, FString& OutError);
 
 // Starts RunUAT with CommandLine, as Start does.
-TSharedPtr<FMonitoredProcess> StartUat(const FString& CommandLine, const FString& LogPath,
+TSharedPtr<FMonitoredProcess> StartUat(const FString& CommandLine, const FString& LogFile,
 	TFunction<void(const FEnded&)> OnEnded, FString& OutError);
 
 // Stops the run and every process it started: they are asked to quit, and whatever still runs after a few seconds is

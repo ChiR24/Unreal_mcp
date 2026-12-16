@@ -60,7 +60,12 @@ TSharedPtr<FJsonObject> ProveModularRig(UControlRigBlueprint* BP, const FSkeleto
 				for (const FName& Name : H->GetMetadataNames(Key))
 				{
 					if (!Name.ToString().Contains(TEXT("Mirror")) && !Name.ToString().Contains(TEXT("Axis"))) continue;
-					const FVector V = H->GetVectorMetadata(Key, Name, FVector(-9, -9, -9));
+					// Read off the element through exported calls. The hierarchy's GetVectorMetadata is inline and reads a data
+					// member of the Control Rig DLL (FRigName::EmptyName); this module is linked with that DLL delay-loaded,
+					// as every module that depends on the core is, and Windows refuses a data import there (LNK1194).
+					const FRigBaseElement* Element = H->Find(Key);
+					const FRigBaseMetadata* Held = Element ? Element->GetMetadata(Name, ERigMetadataType::Vector) : nullptr;
+					const FVector V = Held ? *static_cast<const FVector*>(Held->GetValueData()) : FVector(-9, -9, -9);
 					SideRows.Add(MakeShared<FJsonValueString>(FString::Printf(TEXT("%s %s %s"), *Key.ToString(), *Name.ToString(), *V.ToString())));
 				}
 			}

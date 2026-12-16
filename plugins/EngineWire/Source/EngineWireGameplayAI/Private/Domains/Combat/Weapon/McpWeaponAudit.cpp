@@ -82,7 +82,7 @@ void JudgeEngine(UWorld &World, const FSpec &Spec, AActor &Probe, const FVector 
     const int32 Steps = FMath::Min(240, FMath::CeilToInt(Spec.Range / Spec.Speed / StepSeconds) + 1);
     const TArray<FVector2D> Model = Flight(Spec, Spec.Zero, StepSeconds, Steps);
     for (int32 I = 0; I < Steps && IsValid(Round); ++I) {
-      Move->TickComponent(StepSeconds, LEVELTICK_All, nullptr);
+      Move->TickComponent(static_cast<float>(StepSeconds), LEVELTICK_All, nullptr);
       const FVector Off = Move->UpdatedComponent->GetComponentLocation() - Start;
       Worst = FMath::Max(Worst, FVector2D(Off.X - Model[I].X, Off.Z - Model[I].Y).Size() + FMath::Abs(Off.Y));
     }

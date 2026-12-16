@@ -98,15 +98,15 @@ void Finish(const TSharedRef<FRunState>& State, const TCHAR* Result, int32 Retur
 }
 }
 
-TSharedPtr<FMonitoredProcess> Start(const FString& Executable, const FString& Params, const FString& LogPath,
+TSharedPtr<FMonitoredProcess> Start(const FString& Executable, const FString& Params, const FString& LogFile,
 	TFunction<void(const FEnded&)> OnEnded, FString& OutError)
 {
 	const TSharedRef<FRunState> State = MakeShared<FRunState>();
 	State->OnEnded = MoveTemp(OnEnded);
 	State->StartSeconds = FPlatformTime::Seconds();
-	if (!LogPath.IsEmpty())
+	if (!LogFile.IsEmpty())
 	{
-		State->Log.Reset(IFileManager::Get().CreateFileWriter(*LogPath, FILEWRITE_AllowRead));
+		State->Log.Reset(IFileManager::Get().CreateFileWriter(*LogFile, FILEWRITE_AllowRead));
 	}
 	const TSharedPtr<FMonitoredProcess> Process = MakeShared<FMonitoredProcess>(Executable, Params, true, true);
 	Process->OnOutput().BindLambda([State](const FString& Line)
@@ -139,7 +139,7 @@ TSharedPtr<FMonitoredProcess> Start(const FString& Executable, const FString& Pa
 	return Process;
 }
 
-TSharedPtr<FMonitoredProcess> StartUat(const FString& CommandLine, const FString& LogPath,
+TSharedPtr<FMonitoredProcess> StartUat(const FString& CommandLine, const FString& LogFile,
 	TFunction<void(const FEnded&)> OnEnded, FString& OutError)
 {
 	const FString BatchDir = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::EngineDir(), TEXT("Build/BatchFiles")));
@@ -163,7 +163,7 @@ TSharedPtr<FMonitoredProcess> StartUat(const FString& CommandLine, const FString
 	const FString Previous = FPlatformMisc::GetEnvironmentVariable(TEXT("uebp_LogFolder"));
 	IFileManager::Get().MakeDirectory(*McpPackageJobs::UatLogDirectory(), true);
 	FPlatformMisc::SetEnvironmentVar(TEXT("uebp_LogFolder"), *McpPackageJobs::UatLogDirectory());
-	TSharedPtr<FMonitoredProcess> Process = Start(Url, Params, LogPath, MoveTemp(OnEnded), OutError);
+	TSharedPtr<FMonitoredProcess> Process = Start(Url, Params, LogFile, MoveTemp(OnEnded), OutError);
 	// An empty Previous removes the variable (SetEnvironmentVar unsets on an empty value on every platform), as before.
 	FPlatformMisc::SetEnvironmentVar(TEXT("uebp_LogFolder"), *Previous);
 	return Process;

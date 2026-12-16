@@ -27,7 +27,9 @@ public class EngineWireFullBodyIK : ModuleRules
         bool bHasFbik = EngineWirePluginState.Enabled(Project, EngineDir, "IKRig") && Detect(EngineDir, "IKRIG_PROCESSOR_STRUCT") && Detect(EngineDir, "IKRIG_FBIK_STRUCT");
         if (bHasFbik)
         {
-            PrivateDependencyModuleNames.AddRange(new string[] { "IKRig", "IKRigEditor" });
+            // Slate and SlateCore with them: the IK Rig editor's headers declare widgets, whose inline constructors a
+            // Windows link resolves in this module (seven unresolved externals without them).
+            PrivateDependencyModuleNames.AddRange(new string[] { "IKRig", "IKRigEditor", "Slate", "SlateCore" });
         }
         PrivateDefinitions.Add(bHasFbik ? "MCP_HAS_FBIK=1" : "MCP_HAS_FBIK=0");
         Console.WriteLine("EngineWireFullBodyIK: full body IK " + (bHasFbik ? "linked" : "absent (compile_foot_lock refused)"));

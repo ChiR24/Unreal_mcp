@@ -116,11 +116,11 @@ public:
 		{
 			return;
 		}
-		Chaos::FPBDRigidsSolver* Solver = static_cast<Chaos::FPBDRigidsSolver*>(GetSolver());
+		Chaos::FPBDRigidsSolver* Rigids = static_cast<Chaos::FPBDRigidsSolver*>(GetSolver());
 		// Every body must still be a simulating particle of this solver before its proxy is followed; one that left
 		// ends the test.
 		TSet<const IPhysicsProxyBase*> Live;
-		for (auto& Particle : Solver->GetParticles().GetNonDisabledDynamicView())
+		for (auto& Particle : Rigids->GetParticles().GetNonDisabledDynamicView())
 		{
 			Live.Add(Particle.Handle()->PhysicsProxy());
 		}
@@ -134,8 +134,8 @@ public:
 				return;
 			}
 		}
-		Chaos::FRewindData* Data = Solver->GetRewindData();
-		const int32 Frame = Solver->GetCurrentFrame();
+		Chaos::FRewindData* Data = Rigids->GetRewindData();
+		const int32 Frame = Rigids->GetCurrentFrame();
 		const bool bResim = Data && Data->IsResim();
 		TArray<FVector> Sample;
 		for (const FRbBody& Body : Bodies)
