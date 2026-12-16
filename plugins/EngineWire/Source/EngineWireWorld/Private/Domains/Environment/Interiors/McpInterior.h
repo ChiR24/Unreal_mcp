@@ -240,7 +240,7 @@ FLayout SolveInEngine(const FLayoutSpec& Spec, const TArray<FAsked>& Asked, cons
 double CellThatHolds(const FLayoutSpec& Spec, double AskedWalkwayCm, double Ends, double& OutWalkwayCm);
 /** compile_interior navCells "fit": the level's nav mesh set to CellCm cells in an undo step of its own, and Spec's agent
     and walkway (AskedWalkwayCm, no narrower than that mesh walks) read back from it; false with the reason. */
-bool FitCells(FLayoutSpec& Spec, double CellCm, double AskedWalkwayCm, FString& OutWhy);
+bool FitCells(UWorld* World, FLayoutSpec& Spec, double CellCm, double AskedWalkwayCm, FString& OutWhy);
 /** The nav mesh's verdict on pieces as they stand in the level: per piece, whether a person reaches it from a door. */
 FNavCheck NavReach(const FRoom& Room, const TArray<AActor*>& Actors, const TArray<AActor*>& Obstacles, const TSet<AActor*>& FrontAccess);
 

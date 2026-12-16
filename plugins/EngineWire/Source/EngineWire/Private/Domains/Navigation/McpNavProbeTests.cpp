@@ -17,7 +17,12 @@
 #include "Foundation/Solvers/Anytime/McpAnytime.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
+#if __has_include("IAssetCompilingManager.h") // the per-type manager, declared in a header of its own in later engines
 #include "IAssetCompilingManager.h"
+#define MCP_NAVPROBE_HAS_ASSET_MANAGER_INTERFACE 1
+#else
+#define MCP_NAVPROBE_HAS_ASSET_MANAGER_INTERFACE 0
+#endif
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
 
@@ -191,6 +196,7 @@ bool FMcpNavProbePolysInTest::RunTest(const FString &Parameters)
     return true;
 }
 
+#if MCP_NAVPROBE_HAS_ASSET_MANAGER_INTERFACE
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpNavProbeSettledTest, "EngineWire.Navigation.Probe.Settled", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace
@@ -279,5 +285,7 @@ bool FMcpNavProbeSettledTest::RunTest(const FString &Parameters)
     }
     return true;
 }
+
+#endif // MCP_NAVPROBE_HAS_ASSET_MANAGER_INTERFACE
 
 #endif

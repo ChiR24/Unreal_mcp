@@ -204,7 +204,10 @@ void SolveJob(FCompileJob& Job)
     if (Job.bFit && Job.Cell > 0.0)
     {
         // The level's nav mesh is rebuilt on the fitted cells, which finishes every asset compile still running first.
-        McpAnytime::OnGameThreadSettled([&Job]() { Job.bFitted = FitCells(Job.Spec, Job.Cell, Job.AskedWalkway, Job.FitWhy); });
+        McpAnytime::OnGameThreadSettled([&Job]() {
+            UWorld* World = Job.World.Get();
+            if (World && McpHandlerUtils::GetEditorWorld() == World) Job.bFitted = FitCells(World, Job.Spec, Job.Cell, Job.AskedWalkway, Job.FitWhy);
+        });
         if (Job.bFitted)
         {
             Spec.BudgetSeconds = FMath::Max(0.5, Left(B));

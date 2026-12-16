@@ -12,12 +12,21 @@ namespace McpResultPageTables
 {
 namespace
 {
-template <typename T> int64 JsonChars(const T& Value)
+int64 JsonChars(const TArray<TSharedPtr<FJsonValue>>& Value)
 {
     FString Out;
     const TSharedRef<TJsonWriter<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>> Writer =
         TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Out);
     FJsonSerializer::Serialize(Value, Writer);
+    return Out.Len();
+}
+
+int64 JsonChars(const TSharedPtr<FJsonObject>& Value)
+{
+    FString Out;
+    const TSharedRef<TJsonWriter<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>> Writer =
+        TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Out);
+    FJsonSerializer::Serialize(Value.ToSharedRef(), Writer);
     return Out.Len();
 }
 

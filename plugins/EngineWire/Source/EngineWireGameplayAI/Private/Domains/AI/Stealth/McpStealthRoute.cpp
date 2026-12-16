@@ -91,7 +91,7 @@ FGrid Sample(UWorld &World, const FBox &Area, double Cell) {
   // wider than a cell), so where it does the nav mesh's own path says whether the step is one: no longer than a cell
   // and a half (round a corner).
   for (int32 C = 0; C < G.Surfaces.Num(); ++C) {
-    for (const FIntPoint Step : {FIntPoint(1, 0), FIntPoint(0, 1)}) { // the reverse joins are set with them
+    for (const FIntPoint& Step : {FIntPoint(1, 0), FIntPoint(0, 1)}) { // the reverse joins are set with them
       const int32 Beside = G.Index(C % G.NX + Step.X, C / G.NX + Step.Y);
       for (int32 Each = 0; Beside != INDEX_NONE && Each < G.Surfaces[C].Num(); ++Each) {
         const int32 A = G.Surfaces[C][Each];

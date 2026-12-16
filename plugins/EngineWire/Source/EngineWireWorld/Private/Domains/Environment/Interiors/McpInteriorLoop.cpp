@@ -15,7 +15,7 @@
 #include "Domains/Environment/Interiors/McpInteriorNav.h"
 
 #include "Engine/StaticMesh.h"
-#include "Foundation/HandlerUtils/McpHandlerUtils.h"
+
 #include "Foundation/Solvers/Anytime/McpAnytime.h"
 #include "Misc/ScopeExit.h"
 #include "Foundation/McpScopedEditorTransaction.h"
@@ -41,7 +41,10 @@ FLayout SolveInEngine(const FLayoutSpec& Asks, const TArray<FAsked>& Asked, cons
     TUniquePtr<McpNavProbe::FProbe> Probe;
     ON_SCOPE_EXIT
     {
-        if (Probe) McpAnytime::OnGameThread([&Probe]() { Probe.Reset(); });
+        if (Probe && !McpAnytime::OnGameThread([&Probe]() { Probe.Reset(); }))
+        {
+            Probe.Release(); // the editor is closing: leak the probe rather than closing its world on this worker
+        }
     };
     bool bProbe = false;
     const auto Hop = [&Check](TFunctionRef<void()> Fn) {
@@ -218,9 +221,8 @@ double CellThatHolds(const FLayoutSpec& Spec, double AskedWalkwayCm, double Ends
     OutWalkwayCm = Finer[Kept].Room.WalkwayCm;
     return Finer[Kept].Room.Agent.CellSize;
 }
-bool FitCells(FLayoutSpec& Spec, double CellCm, double AskedWalkwayCm, FString& OutWhy)
+bool FitCells(UWorld* World, FLayoutSpec& Spec, double CellCm, double AskedWalkwayCm, FString& OutWhy)
 {
-    UWorld* World = McpHandlerUtils::GetEditorWorld();
     const FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Interior: nav cells")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
     if (!McpNavProbe::SetLevelCells(World, CellCm, OutWhy)) return false;
     // The agent as the level now builds for it (the cell as stored, matched to the tile), and its walkway on those cells.
