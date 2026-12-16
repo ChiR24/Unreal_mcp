@@ -24,6 +24,17 @@ resends once; a 401 at `initialize` answers `TOKEN_REFUSED`: the editor runs and
 refused the token, with which one was sent and what to change. SSE notifications
 reach the client as they stream.
 
+The proxy sends to `UNREAL_MCP_URL` when set; otherwise, with `UE_PROJECT_PATH`, to
+the port the editor wrote in `Saved/MCP/endpoint.json` (`src/proxy/endpoint.ts`),
+and to `http://127.0.0.1:3000/mcp` without one. An endpoint file whose editor
+closed or died gives no upstream at all (that port may have a new owner, which must
+not get the token), and `NOT_CONNECTED` then names how the editor ended and, from
+`inflight.json` or `last-crash.json`, the call it was running. On a cold cache the
+first `initialize` waits up to 3 s for the editor's instructions; a call the editor's
+rate limit refused is sent again after the wait it asked for (up to 5 times and
+60 s, reported as progress); and when its client goes, the proxy ends its editor
+session with `DELETE`, so short-lived clients do not hold the editor's session slots.
+
 The plugin binds loopback by default. The native MCP HTTP/SSE transport never
 binds anything else: it has no TLS, so a capability token would cross the
 network in clear text; reach it from another machine through an SSH tunnel or a
@@ -79,8 +90,9 @@ each guided error.
 Discovery is **never a full schema dump**; `describe` drills down one level per
 call, and `perActionSchemas` is `false` only on the `{ tool }` summary:
 
-1. `describe {}` -> the domains; `{ domain }` -> its families;
-   `{ domain?, family }` -> its capabilities.
+1. `describe {}` -> the 12 intent families, then the domains; `{ intent }` -> that
+   family's capabilities; `{ domain }` -> its families; `{ domain?, family }` -> its
+   capabilities.
 2. `describe { tool }` -> tool summary + its action names (all of them unless
    `limit` is sent, no `inputSchema` body), plus a `browse` call: `search`
    filtered to that tool, whose rows carry per-action summaries.
@@ -90,8 +102,14 @@ call, and `perActionSchemas` is `false` only on the `{ tool }` summary:
 4. `describe { ..., param }` -> exactly one parameter's full schema.
 
 `search` returns capability rows (`capability`, `parentTool`, `action`,
-`domain`, `family`, `summary`, `effect`, `availability`, `policy`, `outputs`,
-`runnable` and a `describe` `nextCall`) without `inputSchema` bodies. A
+`domain`, `family`, `intent`, a one-line `summary`, `effect`, `runnable` and a
+`describe` `nextCall`; `availability` only when the capability does not run here,
+`policy` only when it needs consent) without `inputSchema` bodies. A clear first hit
+that needs no consent also carries `signature` and `executeCall`, so describe may be
+skipped. The envelope says how it ranked (`ranking`: `lexical` until the dense
+encoder has loaded, then `hybrid`), pages with `nextCursor`, ranks the caller's whole
+task when `goal` is sent (`forGoal`), and lists this project's saved recipes that fit
+(`recipes`). A
 capability whose handler this build compiles out (a feature its
 `availability.compiled` lists that the build left out) reads
 `status: "unavailable"` with reason `not_compiled`, `missingFeature` and
@@ -183,7 +201,8 @@ proxy relays it on its session. It maps to the queued operation and, once
 cancelled, a late response for that operation is suppressed (the SSE socket
 closes without a result). A queued request is dropped before it runs. Work that
 registered a way to stop (`RegisterAutomationRequestCancellation`: `package_project`
-and its cook, `run_ubt`, a Movie Render Queue render, a take recording) is stopped;
+and its cook, `run_ubt`, lighting and HLOD builds, a Movie Render Queue render, a
+take recording, media and replay playback, frame-budget measurements) is stopped;
 any other in-flight editor operation cannot be interrupted, so it runs to completion
 and only its late response is suppressed. The behavior is **session-scoped and
 bounded**:
@@ -268,7 +287,8 @@ asserts these sources agree:
 
 - `package.json` (`version`) and `package-lock.json` (`version`)
 - `server.json` (`version` and the npm package `version`)
-- `plugins/EngineWire/EngineWire.uplugin` (`VersionName`)
+- every `plugins/EngineWire*/EngineWire*.uplugin` (`VersionName`, and the numeric
+  `Version` in step with it): EngineWire, its bridge plugins and EngineWireRuntime
 
 The proxy reports its version from `package.json` at runtime and the native
 server from the `.uplugin` `VersionName`, so neither carries a copy.

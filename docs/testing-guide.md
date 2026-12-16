@@ -6,8 +6,9 @@
 |-------|----------------|---------------|
 | **Unit** (Vitest) | `src/**/*.test.ts` and `tests/unit/**/*.test.ts`: the capability records, and source contracts that read the plugin's C++ without compiling it. No mocks or fakes | No |
 | **Parameter audit** | Every action and parameter in the generated schemas against the integration cases | No |
-| **Search eval** | The search-ranking corpus | No |
+| **Search eval** | The search-ranking corpus and probes, over TypeScript copies of the native ranker (`tests/eval/`) | No |
 | **Integration** | `tests/integration.mjs` (cross-tool workflows) and `tests/mcp-tools/**/*.test.mjs` (one suite per area), against a live editor | Yes |
+| **Native automation** | The plugin's own C++ tests (`EngineWire.*` in the Session Frontend, `npm run native:check -- -EngineRoots <root>` to build and run them headless), and the play tests a call kept with `options.expect` (`EngineWire.Generated.<id>`) | Yes |
 
 The public surface is the single `unreal` gateway tool. Integration cases still name the 23 internal parent tools and their actions; the runner sends each case through `unreal` as an `execute` call.
 
@@ -103,10 +104,12 @@ Each suite writes `tests/reports/<suite>-test-results-<timestamp>.json` (gitigno
 | Integration case | 5 s | Per-case `timeoutMs`, or `UNREAL_MCP_TEST_CASE_TIMEOUT_MS` |
 | Server call | 60 s | `UNREAL_MCP_TEST_CALL_TIMEOUT_MS` |
 | Client, with progress | 300 s | `UNREAL_MCP_TEST_CLIENT_TIMEOUT_MS` |
-| Wait for the bridge port | 10 s | Fixed |
+| Wait for `/mcp` | 10 s | Fixed |
 | Pause between cases | 100 ms | `UNREAL_MCP_TEST_THROTTLE_MS` |
 
-Other runner variables: `MCP_AUTOMATION_WS_HOST` and `MCP_AUTOMATION_WS_PORTS` (where to wait for the editor), `UNREAL_MCP_SERVER_CMD` / `_ARGS` / `_CWD` (how to launch the server), `UNREAL_MCP_FORCE_DIST`, `UNREAL_MCP_ALLOW_TS_FALLBACK` and `UNREAL_MCP_TEST_LOG_RESPONSES`.
+Other runner variables: `UNREAL_MCP_URL` (where to wait for the editor, also read by the proxy), `UNREAL_MCP_SERVER_CMD` / `_ARGS` / `_CWD` (how to launch the server), `UNREAL_MCP_FORCE_DIST`, `UNREAL_MCP_AUTO_BUILD` / `UNREAL_MCP_NO_AUTO_BUILD`, `UNREAL_MCP_ALLOW_TS_FALLBACK`, `UNREAL_MCP_TEST_LOG_RESPONSES` and `UNREAL_MCP_TEST_RESPONSE_MAX_CHARS`.
+
+The editor allows a client 120 tool calls a minute (**Max Client Tool Calls Per Minute**); a whole suite at the default pause runs past it, so run suites with `UNREAL_MCP_TEST_THROTTLE_MS=2500` and about a minute between files that share an editor, rather than raising the limit (`tests/AGENTS.md`).
 
 ## Unit tests
 

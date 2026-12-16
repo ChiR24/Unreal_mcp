@@ -8,7 +8,7 @@ What the server offers beyond `tools`, all served by the plugin's native `/mcp`:
 { "tools": {}, "resources": { "subscribe": true }, "prompts": {}, "completions": {} }
 ```
 
-(native `McpNativeTransportToolDiscovery.cpp`.) `ue://changes` can be subscribed to: `subscriptions/listen` (2026-07-28) holds one SSE answer open, and `resources/subscribe` (earlier versions) sends updates on the session's GET stream (`Protocol/McpNativeTransportListen.cpp`). The stdio proxy opens no GET stream, so it leaves `subscribe` out of what it advertises.
+(native `Transport/Methods/McpNativeTransportToolDiscovery.cpp`.) A `2025-11-25` session is also told `tasks` (`list`, `cancel`, and task-augmented `tools/call`); the 2026-07-28 tasks extension is announced by `server/discover`. `ue://changes` can be subscribed to: `subscriptions/listen` (2026-07-28) holds one SSE answer open, and `resources/subscribe` (earlier versions) sends updates on the session's GET stream (`Transport/Methods/McpNativeTransportListen.cpp`). The stdio proxy opens no GET stream, so it leaves `subscribe` out of what it advertises.
 
 ## Resources
 
@@ -26,7 +26,7 @@ Templates: `ue://capability/{capabilityId}`, `ue://knowledge/{topic}`, `ue://ass
 
 The four live-state URIs are only valid to read on the game thread. Native answers `resources/read` on the socket thread, where it may not block on editor work, so it neither lists nor serves them (`McpResourceCatalog::IsNativeUnservedUri`, the same list the read classifier uses). The same data comes from tools: `control_actor` find, `manage_asset` list, `control_editor` and `inspect`.
 
-Reads are bounded (64 KiB). Payloads carry a revision; only `ue://capability/catalog` moves (it follows `configure` visibility changes).
+`ue://capability/catalog` lists the first 50 listed capability ids, with `totalCount` and `truncated`; search and describe page through the rest. Payloads carry a revision: `ue://state/revisions` moves with the editor's live-state revisions and `ue://changes` with the change journal; the others stay at 1.
 
 ## Prompts
 

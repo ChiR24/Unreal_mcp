@@ -20,12 +20,12 @@ In `src/tools/catalog/capabilities/records/<tool>/`, usually through `buildCoreR
 Then regenerate:
 
 ```bash
-npm run registry:generate
+npm run generate        # registry:generate, then manifest:generate
 npm run registry:check
 npm run manifest:check
 ```
 
-This rewrites the TypeScript definitions, the gateway manifest, the native registry and schema shards under `Private/MCP/Generated/`, and the action reference. Never hand-edit a generated file.
+This rewrites the TypeScript registry and the gateway manifest (both untracked; `npm install` makes them too), the native registry and schema shards under `Private/MCP/Generated/`, and the action reference. Never hand-edit a generated file.
 
 ### 2. Declare the handler
 
@@ -80,6 +80,13 @@ if (LowerSub == TEXT("add_tag"))
 
 If the action belongs to a domain other than its parent tool's default one, add an `FSubRoute` for it in `InitializeHandlers()`.
 
+#### An action that needs an optional engine plugin
+
+The core module links no plugin it does not list in `EngineWire.uplugin`. An action whose engine plugin may be off goes elsewhere, and the parent tool's route asks those first (`Public/McpDomainPack.h`):
+
+- **In a domain pack** (`Source/EngineWire<Pack>/`: World, GameplayAI, Physics, Cinematics, Character, Rendering, Online, Infra), when the handler can reach the plugin by reflection: add an entry to the pack's `FMcpActionPack` for that parent tool, naming the plugins it needs (`Public/McpActionPack.h`). The pack refuses the action `<PLUGIN>_PLUGIN_NOT_ENABLED` while one is off, before the handler runs, so the handler may assume its classes are loaded. Name a class or member that differs between engines as an engine role (`Resources/EngineRoles/<Domain>.json`, `Foundation/Reflect/McpEngineRoles.h`) and list it in the record's `availability.roles`.
+- **In a bridge plugin** (`plugins/EngineWire<Name>/`, `EnabledByDefault` false, depending on EngineWire and the engine plugin), when the code must link the plugin. The pack keeps the action's entry with `Bridge` set and no handler: it answers `<NAME>_NOT_BUILT` while the bridge is off, and the bridge's own pack answers once `enable_plugin` turns the engine plugin, and with it the bridge, on. Never list such a plugin in `EngineWire.uplugin`, even disabled; `npm run tiers:check -- --engine <root>` checks the module rules.
+
 ### 5. Test it
 
 - An integration case under `tests/mcp-tools/<category>/`; `npm run test:params` fails until every action and parameter is covered. See the [Testing Guide](testing-guide.md).
@@ -98,7 +105,7 @@ If the action belongs to a domain other than its parent tool's default one, add 
 | **Promised behaviour is authored** | An action that promises gameplay logic writes it into the Blueprint with `McpBlueprintBehaviour::Author` and a recipe under `Resources/Recipes/<Domain>/`. See `Private/Domains/BlueprintGraph/Behaviour/AGENTS.md`. |
 | **Thin dispatchers** | The dispatcher owns the unknown-action error. A leaf handler returns `false` instead of reporting one itself. |
 | **Every engine from 5.0 to 5.8** | Detect, don't compare versions: a feature an engine may lack is a `MCP_HAS_*` macro decided from the engine's own files (`Source/EngineWire/FeatureDetection.json`), and a signature difference is a shim in `Private/Core/Compatibility/`; `tests/unit/plugin/no_version_checks.test.ts` fails on a new version comparison anywhere else. No `ANY_PACKAGE`. A capability whose whole handler compiles out of some builds registers a name with `MCP_COMPILED_FEATURE(NAME)` inside that guard (`Private/Core/Compatibility/McpCompiledFeatures.h`) and lists it in its record's `compiled` (`buildCoreRecord`), so search and describe read it unavailable in a build without it and execute refuses it `FEATURE_UNAVAILABLE`. |
-| **Optional engine plugins** | Code that needs one compiles away through the `MCP_HAS_*` defines from `EngineWire.Build.cs` (`MCP_HAS_PCG`, `MCP_HAS_MOVIE_RENDER_PIPELINE`, `MCP_HAS_TAKE_RECORDER`, ...). A missing module must never break the build. |
+| **Optional engine plugins** | An action that needs one lives in a domain pack or a bridge plugin (see *An action that needs an optional engine plugin*). Code in a module that lists the plugin compiles away through the `MCP_HAS_*` defines its `Build.cs` sets (`MCP_HAS_MOVIE_RENDER_PIPELINE`, `MCP_HAS_TAKE_RECORDER`, `MCP_HAS_PCG` in `EngineWirePCG`, ...), and a handler that only exists in some builds registers `MCP_COMPILED_FEATURE` for the record's `availability.compiled`. A missing module must never break the build. |
 | **Include what you use** | Non-unity and no-PCH builds compile each file alone, so each file includes what it uses, and every local `Mcp*` include must resolve |
 | **Size ceilings** | At most 250 lines of code per file and 25 files per folder, with no `Common*` or `Part<N>` split files. Split by responsibility into a subfolder instead. |
 | **Reuse Foundation** | Reflection, path, Blueprint, JSON, response and object-resolution helpers live in `Private/Foundation/`. Don't grow domain-local copies. |
@@ -120,7 +127,7 @@ All paths are under `plugins/EngineWire/Source/EngineWire/`.
 
 | Folder | Holds |
 |--------|-------|
-| `Public/` | The subsystem, settings, connection manager and handler declarations |
+| `Public/` | The subsystem, settings, connection manager and handler declarations; the interfaces other modules build on (`IEngineWireCapabilityProvider.h`, `McpDomainPack.h`, `McpActionPack.h`, the bridge interfaces) |
 | `Private/Core/` | Request queue, game-thread drain, handler table, pre-queue gate |
 | `Private/Domains/` | The editor work, one folder per domain |
 | `Private/Foundation/` | Shared helpers: reflection, paths, auth predicates, responses, transactions |
@@ -129,7 +136,7 @@ All paths are under `plugins/EngineWire/Source/EngineWire/`.
 | `Private/Transport/` | WebSocket listener, TLS, token auth, rate limits |
 | `Private/Tests/` | Native automation tests |
 
-The optional Fab adapter is a separate, delay-loaded module in `Source/EngineWireFab/`. `Source/EngineWireValidation/` registers lint_blueprint's rules as a Data Validation validator, so Validate Assets, saves and validation commandlets report them too.
+Beside it in `plugins/EngineWire/Source/`: the domain packs (`EngineWire<Pack>/`); the optional Fab adapter (`EngineWireFab/`); `EngineWireValidation/`, which registers lint_blueprint's rules as a Data Validation validator, so Validate Assets, saves and validation commandlets report them too; the Character pack's rig solvers (`EngineWireModularRig/`, `EngineWireFullBodyIK/`); and the answer set solver and spatial core (`EngineWireASP/`, `EngineWireSpatial/`) over the vendored `EngineWireClingo/` and `EngineWireManifold/`. The bridge plugins are folders of their own beside the plugin (`plugins/EngineWire<Name>/`). Each module's role is in `plugins/EngineWire/AGENTS.md`.
 
 ## Related documents
 

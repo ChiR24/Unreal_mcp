@@ -17,6 +17,9 @@ tests/
 |-- parameter-combination-audit.mjs # audit CLI entrypoint
 |-- parameter-audit-*.mjs           # CLI, schema extraction, suite capture, coverage, context
 |-- fold-twins.mjs                  # one twin case per folded family, applied by the runner and the audit capture
+|-- ordering.mjs                    # byte-order comparison for the audits plain `node` runs (twin of src/utils/serialization/ordering.ts)
+|-- eval/                           # search retrieval gates over TypeScript copies of the native ranker (`npm run eval:check`, own vitest config)
+|-- fixtures/                       # data files the integration cases use (onnx/NN_Tiny.onnx: verify_nne_model in manage-ai)
 |-- unit/                           # Vitest behavior, security, routing, and source contracts
 `-- reports/                        # generated JSON only; never add AGENTS or hand-authored files
 ```

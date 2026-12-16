@@ -33,9 +33,9 @@ Attach the implementation commit, exact test commands/results, relevant engine/p
 
 This roadmap outlines the comprehensive development plan for expanding the Unreal Engine Model Context Protocol (MCP) server into a **complete automation platform** capable of building full production projects (games, films, archviz, VR experiences, virtual production, etc.).
 
-**Target**: ~2,825 actions covering all Unreal Engine subsystems and major plugin integrations. This is a **planning estimate of the intended surface, not the current measured count** — the callable count is the 1,612 `{tool, action}` pairs stated below.
+**Target**: ~2,825 actions covering all Unreal Engine subsystems and major plugin integrations. This is a **planning estimate of the intended surface, not the current measured count** — the callable count is the 1,951 `{tool, action}` pairs stated below.
 
-**Current sync (2026-11-08, 0.6.1-beta-b)**: 489 capability records keep 1,658 `{tool, action}` pairs callable. Both figures are reproducible from `src/tools/catalog/capabilities/generated/canonical-registry.generated.json`: the record count is the array length, and 1,658 is the size of the set of distinct `legacyIds` entries flattened as `tool + '.' + action` across all records — folded families dispatch several such pairs from one record. The phases marked Complete or Partial below are the documented catalog surface as of this sync; the Partial phases list what the catalog does **not** currently offer. All of it is tracked through the 23 **internal** canonical parent tools shared by the TypeScript and native surfaces. The public MCP surface on both transports is the single `unreal` gateway tool; the 23 parents are reachable only through `unreal.execute` (see [`gateway-client-guide.md`](gateway-client-guide.md)). Phase 31+ remains the planned expansion area, with a few seeded actions already available through existing canonical tools (Phases 31-35, 37 and 45); Phases 36, 38-44, 46, 47 and 48 have none.
+**Current sync (2026-12-16, `dev` after 0.6.1-beta-b)**: 767 capability records keep 1,951 `{tool, action}` pairs callable (0.6.0, the stable release: 453 and 1,612). Both figures are reproducible from `src/tools/catalog/capabilities/generated/canonical-registry.generated.json`: the record count is the array length, and 1,951 is the size of the set of distinct `legacyIds` entries flattened as `tool + '.' + action` across all records — folded families dispatch several such pairs from one record. The phases marked Complete or Partial below are the documented catalog surface as of this sync; the Partial phases list what the catalog does **not** currently offer. All of it is tracked through the 23 **internal** canonical parent tools, served by the plugin. The public MCP surface on both transports is the single `unreal` gateway tool; the 23 parents are reachable only through `unreal.execute` (see [`gateway-client-guide.md`](gateway-client-guide.md)). Phase 31+ remains the planned expansion area. Actions are already seeded through existing canonical tools in Phases 31-37, 39-41, 43, 45, 46 and 48 (each phase that gained them since 0.6.1-beta-b names them under **On `dev`**, often by other names than the planned ones, through the bridge plugins and domain packs); Phases 38, 42, 44 and 47 have none of their planned integrations.
 
 **What a checked box means here**: a ticked item means the action is **documented and backed by a capability record** in the current catalog. It is not a claim of universal live verification. `npm run test:unit` runs real TypeScript behaviour tests and mock-based tests alongside the source-contract gates, and `npm run test:params` audits declared parameters against the catalog and integration cases — none of that replaces running the integration suite (`npm test`) against a live Unreal editor. **Full platform and engine-version compatibility requires running the engine tests on each target**; the plugin declares support for UE 5.0-5.8 but most actions have only been exercised on a subset of those versions.
 
@@ -1719,7 +1719,9 @@ The following phases represent the comprehensive expansion to enable **full proj
 ---
 
 <a id="phase-36"></a>
-## Phase 36: Character & Avatar Plugins (Planned)
+## Phase 36: Character & Avatar Plugins (Partial)
+
+**On `dev` (not in 0.6.0):** `animation_physics` `make_groom`, `bind_groom`, `verify_groom` (Groom); `make_customizable_object`, `verify_customizable_object` (Mutable); `compile_rig_profile`, `process_face_performance`, `verify_rig_performance` (RigLogic and MetaHuman DNA); `manage_character audit_metahuman`.
 
 ### 36.1 MetaHuman
 - [ ] `import_metahuman`, `list_available_metahumans`, `spawn_metahuman_actor`
@@ -1941,7 +1943,9 @@ Still open, and genuinely useful — post-import tuning of migrated content:
 ---
 
 <a id="phase-39"></a>
-## Phase 39: Motion Capture & Live Link Plugins (Planned)
+## Phase 39: Motion Capture & Live Link Plugins (Partial)
+
+**On `dev` (not in 0.6.0):** `manage_sequence` `bind_live_link_subject`, `verify_live_link` (Live Link); `animation_physics process_face_performance` (a MetaHuman Performance from a sound wave, through MetaHuman Animator's audio pipeline).
 
 ### 39.1 Live Link (Core)
 - [ ] Sources: `add_livelink_source`, `remove_livelink_source`, `list_livelink_sources`, `configure_livelink_source`
@@ -1978,7 +1982,9 @@ Still open, and genuinely useful — post-import tuning of migrated content:
 ---
 
 <a id="phase-40"></a>
-## Phase 40: Virtual Production Plugins (Planned)
+## Phase 40: Virtual Production Plugins (Partial)
+
+**On `dev` (not in 0.6.0):** `manage_sequence` `make_ndisplay_config`, `verify_ndisplay_config` (nDisplay); `patch_dmx_fixtures`, `verify_dmx_library` (DMX).
 
 ### 40.1 nDisplay
 - [ ] Cluster: `create_ndisplay_config`, `add_cluster_node`, `configure_cluster_node`, `set_primary_node`
@@ -2036,7 +2042,9 @@ Still open, and genuinely useful — post-import tuning of migrated content:
 ---
 
 <a id="phase-41"></a>
-## Phase 41: XR Plugins (VR/AR/MR) (Planned)
+## Phase 41: XR Plugins (VR/AR/MR) (Partial)
+
+**On `dev` (not in 0.6.0):** `system_control` `configure_xr` (the XR template's project choices: single-pass stereo, forward shading, MSAA) and `verify_xr` (what keeps a project from working on a headset).
 
 ### 41.1 OpenXR
 - [ ] System: `get_openxr_runtime_name`, `configure_openxr_settings`
@@ -2117,7 +2125,9 @@ Still open, and genuinely useful — post-import tuning of migrated content:
 ---
 
 <a id="phase-43"></a>
-## Phase 43: Online Services Plugins (Planned)
+## Phase 43: Online Services Plugins (Partial)
+
+**On `dev` (not in 0.6.0):** `manage_networking` `configure_online_services`, `verify_online_services`, `test_matchmaking` (a second player joining in a networked Play), `make_hotfix`, `verify_hotfix` (LiveOps hotfixes).
 
 ### 43.1 Online Subsystem (Core)
 - [ ] `get_online_subsystem`, `configure_default_subsystem`
@@ -2265,7 +2275,9 @@ Still open, and genuinely useful — post-import tuning of migrated content:
 ---
 
 <a id="phase-46"></a>
-## Phase 46: Physics & Destruction Plugins (Planned)
+## Phase 46: Physics & Destruction Plugins (Partial)
+
+**On `dev` (not in 0.6.0):** `animation_physics` `make_destructible`, `verify_destruction`, `test_collapse` (Chaos Destruction, with PlanarCut's Voronoi cuts); `record_sim_cache`, `verify_sim_cache`, `compare_sim_cache` (Chaos Caching); `make_flesh_asset`, `verify_flesh_asset` (Chaos Flesh); `make_cloth_asset`, `make_cloth_dataflow` (Chaos Cloth assets); `compile_vehicle`, `audit_vehicle` (Chaos Vehicles).
 
 ### 46.1 Chaos Destruction
 - [ ] Collection: `create_geometry_collection`, `add_geometry_to_collection`, `remove_geometry_from_collection`
@@ -2305,7 +2317,7 @@ Still open, and genuinely useful — post-import tuning of migrated content:
 
 **Tool**: **none**. `manage_accessibility` does not exist as a canonical parent tool — the current catalog has 23 parent tools and accessibility is not among them. The name is a placeholder for a future capability family, not a shipping surface.
 
-**Status**: **Nothing in this phase is implemented.** All 37 listed items in 47.1-47.6 are unticked because the catalog contains no accessibility capability.
+**Status**: **Nothing in this phase is implemented.** All 37 listed items in 47.1-47.6 are unticked because the catalog contains no accessibility capability. Related on `dev`: `manage_blueprint compile_ui_theme` solves a UI theme's text contrast to WCAG (in OKLCH) and `audit_ui_theme` checks it; neither is an accessibility setting a player changes.
 
 ### 47.1 Visual Accessibility
 - [ ] `create_colorblind_filter` (protanopia, deuteranopia, tritanopia)
@@ -2359,13 +2371,15 @@ Still open, and genuinely useful — post-import tuning of migrated content:
 ---
 
 <a id="phase-48"></a>
-## Phase 48: Modding & UGC System (Planned)
+## Phase 48: Modding & UGC System (Partial)
+
+**On `dev` (not in 0.6.0):** `system_control` `make_ugc_pack`, `verify_ugc_pack` (mod and DLC content plugins).
 
 **Goal**: Enable mod support and user-generated content within Unreal Engine.
 
 **Tool**: **none**. `manage_modding` does not exist as a canonical parent tool — the current catalog has 23 parent tools and modding is not among them (see [`action-reference.generated.md`](action-reference.generated.md) for the authoritative list). The name below is a placeholder for a future capability family, not a shipping surface.
 
-**Status**: **Nothing in this phase is implemented.** All 32 listed items in 48.1-48.6 are unticked — zero checked items — because the catalog contains no pak/mod action, no mod-discovery action, no asset-override action, no mod-SDK action, no sandbox action and no Steam Workshop action. This phase is scope to preserve, not a status to report. Any earlier note claiming a seeded modding surface was wrong.
+**Status**: None of the 32 listed items in 48.1-48.6 is implemented as listed: the catalog has no pak loading, mod discovery, asset override, mod SDK, sandbox or Steam Workshop action. What exists on `dev` is the content side named above: `make_ugc_pack` makes a mod or DLC content plugin and `verify_ugc_pack` checks one; it does not tick any item below. This phase is scope to preserve, not a status to report.
 
 ### 48.1 Pak/Mod Loading
 - [ ] `configure_mod_loading_paths`

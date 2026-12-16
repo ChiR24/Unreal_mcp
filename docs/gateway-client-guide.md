@@ -55,8 +55,8 @@ it calls anything is treated as part of the contract:
 - **Search vocabulary lives on the records** — `discovery.topics` is the
   highest-weighted free-text ranking field, so a capability declares the
   phrases a caller types (`topics: ['spawn actor', 'place actor']` on a builder
-  spec, or `withTopics()` from `records/utility/helpers.ts` for the positional
-  builders). `tests/eval/plain-probe.data.ts` lists the plain-language phrasings
+  spec, or `withTopics()` from `records/utility/utility-record-builders.ts` for the
+  positional builders). `tests/eval/plain-probe.data.ts` lists the plain-language phrasings
   that must rank the intended capability first.
 - **A verb the action name does not carry is a declared alias** — `topics` alone
   cannot outrank a record whose action name IS the verb (`asset.move` beats
@@ -80,12 +80,19 @@ it calls anything is treated as part of the contract:
 
 The plugin serves MCP directly, on by default (**Enable Native MCP Server**).
 `GET /mcp` opens SSE, `POST /mcp` carries JSON-RPC, `DELETE /mcp` tears down a
-session. Default port `3000`, overridable with `MCP_NATIVE_PORT`.
+session. Default port `3000` (**Native MCP Port**, or the editor's
+`MCP_NATIVE_PORT`; `0` gives the project a port of its own), written to
+`Saved/MCP/endpoint.json` once it listens. Every request carries the project's
+capability token (`Saved/MCP/capability-token`) in `X-MCP-Capability-Token`:
 
 ```json
 {
   "mcpServers": {
-    "unreal-engine": { "type": "url", "url": "http://localhost:3000/mcp" }
+    "unreal-engine": {
+      "type": "http",
+      "url": "http://127.0.0.1:3000/mcp",
+      "headers": { "X-MCP-Capability-Token": "<token>" }
+    }
   }
 }
 ```
@@ -96,7 +103,8 @@ session. Default port `3000`, overridable with `MCP_NATIVE_PORT`.
 relays to the same `/mcp` (`src/proxy/native-proxy.ts`). While the editor is
 down every call answers `NOT_CONNECTED`; the first call after it is back opens
 a new upstream session, so the client never reconnects. It reads the capability
-token from `UE_PROJECT_PATH` and points at `UNREAL_MCP_URL`. An editor that
+token from `UE_PROJECT_PATH`, and sends to `UNREAL_MCP_URL` when set, else to the
+port in that project's `Saved/MCP/endpoint.json`, else port `3000`. An editor that
 refuses the token answers `TOKEN_REFUSED`, saying which token was sent (none,
 `MCP_AUTOMATION_CAPABILITY_TOKEN` or the token file) and what to change.
 
@@ -112,9 +120,12 @@ refuses the token answers `TOKEN_REFUSED`, saying which token was sent (none,
 }
 ```
 
-The plugin binds loopback-first. Non-loopback requires `bAllowNonLoopback` and,
-on the native transport, `bRequireCapabilityToken` as well — the native
-transport refuses to bind non-loopback without it. See [`security-and-receipts.md`](security-and-receipts.md).
+The plugin binds loopback only. The native transport never binds anything else
+(it has no TLS): reach it from another machine through an SSH tunnel or a TLS
+proxy to loopback. The WebSocket bridge, off unless **Always Listen** is on, binds
+a LAN host only with `bAllowNonLoopback`, `bRequireCapabilityToken` and
+`bEnableTls`. Cloud AI apps come in through remote access
+([`remote-access.md`](remote-access.md)). See [`security-and-receipts.md`](security-and-receipts.md).
 
 ### Which engine you can actually run this against
 
@@ -313,7 +324,7 @@ forms, and **neither wins by precedence**.
 ```json
 {
   "operation": "execute",
-  "capability": "manage_asset.import_asset",
+  "capability": "asset.import",
   "params": { "sourcePath": "/tmp/mesh.fbx", "destinationPath": "/Game/Imported/mesh" }
 }
 ```
@@ -325,7 +336,7 @@ record's `legacyIds`:
 {
   "operation": "execute",
   "tool": "manage_asset",
-  "action": "import_asset",
+  "action": "import",
   "params": { "sourcePath": "/tmp/mesh.fbx", "destinationPath": "/Game/Imported/mesh" }
 }
 ```
@@ -334,7 +345,9 @@ Rules the resolver enforces:
 
 - Supplying **both** forms is allowed only when they designate the same
   capability. Disagreement is a `FORM_CONFLICT` refusal, never a silent pick.
-- Supplying **neither** is `MISSING_SELECTOR`.
+- Supplying **neither** is `UNKNOWN_CAPABILITY` with a `describe` nextCall; a
+  `tool` with no `action` gets `describe { tool }`, or the contract of the one
+  action its `params` fit.
 - An alias resolves visibly; an alias owned by more than one capability is
   `ALIAS_CONFLICT` rather than a guess. A `{tool, action}` that names none of
   that tool's actions but one record's alias written `tool.action`
@@ -542,9 +555,15 @@ wrapper flattened (top-level keys win) and the control fields `action`,
 
 | Code | Raised by |
 | --- | --- |
-| `FORM_CONFLICT`, `MISSING_SELECTOR`, `ALIAS_CONFLICT` | form resolution |
-| `UNKNOWN_CAPABILITY`, `UNKNOWN_TOOL`, `UNKNOWN_ACTION` | selector lookup |
-| `UNDECLARED_PARAMETER`, `MISSING_REQUIRED_PARAMETER`, `INVALID_PARAMETER_VALUE` | schema validation |
+| `FORM_CONFLICT`, `ALIAS_CONFLICT` | form resolution |
+| `UNKNOWN_CAPABILITY`, `UNKNOWN_TOOL`, `UNKNOWN_ACTION` | selector lookup (also a call that names no capability and no tool) |
+| `READ_ONLY_TOOL` | `unreal_look` asked for `configure` or a capability whose effect is not `read` |
+| `SWITCHED_OFF`, `FEATURE_UNAVAILABLE` | an opt-in integration that is off; a feature this build left out, or an engine role nothing plays here |
+| `UNDECLARED_PARAMETER`, `MISSING_REQUIRED_PARAMETER`, `MISSING_REQUIRED_ONEOF`, `INVALID_PARAMETER_TYPE`, `INVALID_PARAMETER_VALUE`, `OUT_OF_RANGE` | schema validation (`pointer` names the field, `allowedParameters` lists the declared ones) |
+| `EDITOR_STATE_MISMATCH` | the editor is in a state the record does not run in (an edit while Play runs) |
+| `REPEATED_FAILURE` | the same call failed the same way three times in a row within a minute; it was not run |
+| `PRECONDITION_FAILED` | an `options.require` assertion did not hold; nothing ran |
+| `CONTRACT_VIOLATED` | a write broke a contract mined for its capability (**Check Write Contracts**) |
 | `NOT_CONNECTED` | the editor is unreachable |
 | `TOKEN_REFUSED` | the stdio proxy: the editor runs and refused its capability token (HTTP 401); the text names the token sent and where it came from |
 | `UNREAL_EXECUTION_ERROR` (or the handler's own code), `OUTPUT_SCHEMA_VIOLATION`, `RESULT_TOO_LARGE` | dispatch and output validation; a result over 100k chars comes in pages instead, its largest top-level list or every list in turn (over about 5,000 when the call sets no `maxReplyChars` and its size is one list), each reply's `page.nextCall` reading the next |
@@ -561,8 +580,9 @@ different codes, so do not infer `code` from `kind`; match on `errorCode`. The
 handler's code is `typedError.handlerCode`, left out of a reply where it would
 only repeat `errorCode`.
 
-Authorization refusal codes are shared verbatim with the plugin and are
-documented in [`security-and-receipts.md`](security-and-receipts.md).
+The pre-queue gate's authorization refusal codes (`SCOPE_NOT_GRANTED`,
+`CONSENT_REQUIRED`, `PATH_NOT_PERMITTED`, `LEASE_HELD`, ...) are documented in
+[`security-and-receipts.md`](security-and-receipts.md).
 
 A request past the native transport's per-client rate limit (the plugin settings
 `MaxClientRequestsPerMinute` and `MaxClientToolCallsPerMinute`) is answered with

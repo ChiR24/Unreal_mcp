@@ -1,11 +1,12 @@
 # Security model, scopes, consent, receipts and errors
 
-Every automation request is gated **before it reaches the editor queue**. The
-TypeScript layer fails fast; the plugin re-enforces independently.
+Every automation request is gated **before it reaches the editor queue**, by the
+plugin, on every door: native `/mcp`, the remote-access door and the WebSocket
+listener.
 
-> **The plugin is the sole authority.** A TypeScript-side check is a
-> convenience, never a proof. Do not design a client on the assumption that
-> passing the TS gate means the plugin will accept the request.
+> **The plugin is the sole authority.** The npm package is a stdio proxy that
+> relays JSON-RPC and checks nothing of its own, so no client should assume that
+> a request it sent through the proxy, or checked itself, will be accepted.
 
 ## Network posture
 
@@ -138,13 +139,15 @@ A window is explicit, bounded user consent, never inferred:
 
 ## Path gating
 
-The permitted asset roots are `/Game`, `/Engine`, `/Script`, `/Temp`,
-`/Niagara`, the content mounts the connected editor reports
-(`bridge_ack.contentRoots`, kept current by `content_roots_changed`), plus
-sanitized `MCP_ADDITIONAL_PATH_PREFIXES` entries. A key the plugin opens as a
-file on disk keeps the static roots plus `/Saved` and `/tmp`, and never gets the
-editor-reported mounts; a `/`-rooted path starting with two separators
-(`//host/share`, `/\host\share`) is refused.
+A content path must sit under `/Game`, `/Engine`, `/Script` or another content
+root the editor has mounted, such as `/Temp`, `/Niagara` or an enabled plugin's
+content (`Private/Foundation/BridgeHelpers/Security/McpProjectPaths.h`; a
+WebSocket client is told the mounts in `bridge_ack.contentRoots`, kept current by
+`content_roots_changed`). A drive-letter path and a `..` segment are refused;
+backslashes become slashes and doubled separators are collapsed
+(`McpNormalizeSlashes`) before a path is judged. A path the plugin opens as a
+file on disk is resolved inside the project folder (`McpResolveProjectFilePath`,
+`McpProjectPathsResolve.h`), never under a content mount.
 
 The gate **scans request values, not an allowlist of key names**, canonicalizing
 first so it sees the same string the handler will resolve. The `/Content` alias
@@ -471,21 +474,32 @@ tool-call quotas.
 
 ## Refusal codes
 
-These six strings are shared verbatim by both surfaces — each one is present in
-both `src/` and the plugin source, so parity holds by construction. Add a code
-to both surfaces or to neither.
+The pre-queue gate (`Private/Core/Security/McpPrequeueGate.cpp`) refuses in this
+order, so a call is told the first rule it broke:
 
 | Code | Meaning |
 | --- | --- |
 | `SCOPE_NOT_GRANTED` | the principal does not hold the capability's exact required scope |
-| `CONSENT_REQUIRED` | the capability declares `explicit`/`elevated` and no matching envelope grant was supplied |
-| `PATH_NOT_PERMITTED` | a target path fell outside the permitted prefixes, or coverage could not be proven |
+| `CONSENT_REQUIRED` | the capability declares `explicit`/`elevated` and no matching envelope grant was supplied (an open consent window stands in for the grant) |
 | `PROJECT_NOT_PERMITTED` | the request targeted a project outside the token's allowed set |
-| `QUOTA_EXCEEDED` | the principal's per-minute request or tool-call quota was exhausted |
+| `PATH_NOT_PERMITTED` | a target path fell outside the permitted prefixes, or coverage could not be proven |
 | `COMMAND_BLOCKED` | a console command matched the block policy |
+| `LEASE_HELD` | a write names a folder, asset or actor another caller holds a lease on (`system_control lease`); retryable |
+| `CONSENT_REUSED`, `CONSENT_NOT_ISSUED` | the grant's single-use nonce was spent already, or was not minted by describe for this capability |
+| `QUOTA_EXCEEDED` | the principal's per-minute request or tool-call quota was exhausted; retryable once the window rolls |
+| `AUTOMATION_QUEUE_FULL` | too many calls are still open in the editor; this one was not started; retryable |
 
-Console commands are filtered by `src/utils/commands/command-validator.ts` on
-the TypeScript side and by the generated native policy on the plugin side.
+Elsewhere: native execute refuses `REPEATED_FAILURE` before the gate (the same
+call failed the same way three times in a row within a minute,
+`MCP/Execute/Request/McpNativeGatewayLoopGuard.cpp`); `PATH_NOT_PERMITTED` also
+comes from the game-thread value stage and the write barrier described under
+Path gating; and a call that runs code (Python, a console command, a build, a
+C++ class edit) from an app signed in through remote access is
+`REMOTE_NOT_PERMITTED`.
+
+Console commands are filtered by the native policy generated from
+`src/utils/commands/console-command-policy-rules.ts` (`npm run headers:generate`
+writes `McpConsolePolicy.generated.h`); the plugin enforces it.
 
 ## Execute idempotency
 
@@ -509,22 +523,24 @@ Properties that are load-bearing, not incidental:
 ## Native execute stage order
 
 The native validation stage order is normative
-(`Private/MCP/Execute/McpNativeGatewayValidation.h`) and matches the TypeScript
-reference:
+(`Private/MCP/Execute/McpNativeGatewayValidation.h`):
 
 1. resolve request form and alias
-2. registry lookup
-3. dynamic enabled state
-4. options
-5. declared defaults
-6. the exact per-action input schema
-7. string lengths: every string and object key the call sends, inside free-form
+2. read-only tool: `unreal_look` runs reads only (`READ_ONLY_TOOL`)
+3. registry lookup
+4. dynamic enabled state
+5. options
+6. declared defaults
+7. the exact per-action input schema
+8. string lengths: every string and object key the call sends, inside free-form
    (reflection-boundary) objects too, is at most its schema's `maxLength`, or
    1023 characters where none applies, the most an `FName` holds; one more
    asserts in the engine and closes the editor
    (`Private/MCP/Execute/Request/McpNativeGatewayStringLimits.h`). A parameter
    that carries code or prose declares a larger `maxLength`. Replies are not
    held to it.
+
+Then the loop guard (`REPEATED_FAILURE`) and the pre-queue gate (Refusal codes, above).
 
 **Nothing reaches the subsystem queue until every stage passes.**
 
@@ -559,22 +575,19 @@ package. Both live in the `dependency-audit` job rather than inside `lint`,
 so an advisory published upstream cannot take the deterministic gates red with
 it.
 
-This section previously recorded `GHSA-frvp-7c67-39w9` — path traversal in
-`serve-static` on Windows via an encoded backslash (`%5C`) — on the production
-path through `@modelcontextprotocol/sdk` (pinned at exactly 1.29.0) →
-`@hono/node-server`, with its exploitability in this product explicitly
-unassessed, and the blocking gate narrowed to `high` to tolerate it. It no
-longer reports against this lockfile; the SDK pin is unchanged, so the resolved
-transitive versions are what moved, not this project's direct dependencies. The
-gate is back at `moderate`.
+The package has no runtime dependencies (the stdio proxy is Node's own `http`),
+so the production tree the blocking gate audits is the package alone; the MCP SDK
+is a dev dependency of the tests. This section previously recorded
+`GHSA-frvp-7c67-39w9` — path traversal in `serve-static` on Windows via an
+encoded backslash (`%5C`) — on the production path through
+`@modelcontextprotocol/sdk` → `@hono/node-server`, when the SDK was a runtime
+dependency; that path is gone with it, and the gate is at `moderate`.
 
 ## Known security posture gaps
 
 Gaps are carried openly rather than closed when closing one requires a decision
-this project is not authorized to take alone. They are recorded in
-`.omo/evidence/task-64-pure-unreal-mcp-implementation.json`. Remediated
-advisories are recorded below rather than deleted, so the remediation stays on
-the record.
+this project is not authorized to take alone. Remediated advisories are
+recorded below rather than deleted, so the remediation stays on the record.
 
 ### Advisory GHSA-x982-3jx2-x6q3 — loopback WS → Admin → `execute_python` / `console_command` RCE (patched 0.5.30)
 
@@ -619,15 +632,14 @@ by default, because the npm package is now only a stdio proxy in front of
 `/mcp`. The token value is never logged, never
 appears in health or telemetry bodies, and is never emitted in a receipt.
 
-### The plugin authorization stack was not exercised end-to-end live
+### The authorization stack is tested in an editor, not in hosted CI
 
-Scope, consent and revision refusals are exercised as corpus shapes and through
-the TypeScript envelope. They are **not** driven end-to-end through the
-plugin's own authorization stack against a running editor, because that lane is
-blocked on engine availability — see
-[`performance-and-evidence.md`](performance-and-evidence.md).
-
-Native accept/reject parity is likewise decided against a *mirror* of the
-plugin gate — its generated header parsed at run time, plus a source contract
-on `IsBlockedCommand` — not against the compiled binary. Treat the refusal-code
-parity above as a contract-level guarantee, not as a live one.
+The gate's predicates are pure (`Private/Foundation/McpCapabilityAuthorization.h`),
+and in-editor automation tests drive the composed stack as requests do:
+`EngineWire.Core.Security.*` (consent nonces, consent windows, the principal kept
+per request) and `EngineWire.PathGate.*` (a caller held to paths: values, name
+resolvers, the write barrier and when it settles, replies and their counts, the
+open level and Play, the undo history and restore points, the log). Those need a
+running editor (`npm run native:check`, or the Session Frontend), so hosted CI
+runs none of them; what it runs are the source contracts in `tests/unit/plugin/`,
+which fail when a piece stops being wired, not when its behaviour changes.
