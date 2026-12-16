@@ -332,10 +332,10 @@ Concurrency->Concurrency.ResolutionRule = EMaxConcurrentResolutionRule::StopLowe
 ### Key Headers
 | File | Purpose |
 |------|---------|
-| `Niagara/Public/NiagaraSystem.h` | System asset |
-| `Niagara/Public/NiagaraEmitter.h` | Emitter definition |
-| `Niagara/Public/NiagaraScript.h` | Module scripts |
-| `Niagara/Public/NiagaraDataInterface*.h` | Data interfaces |
+| `Niagara/Classes/NiagaraSystem.h` | System asset |
+| `Niagara/Classes/NiagaraEmitter.h` | Emitter definition |
+| `Niagara/Classes/NiagaraScript.h` | Module scripts |
+| `Niagara/Classes/NiagaraDataInterface*.h` | Data interfaces |
 | `Niagara/Public/NiagaraComponent.h` | Component |
 | `Niagara/Public/NiagaraParameterStore.h` | Parameters |
 
@@ -364,7 +364,7 @@ NiagaraComp->SetVariableObject(FName("Mesh"), StaticMesh);
 ```
 
 ### Data Interfaces
-- `UNiagaraDataInterfaceMesh` - Static mesh sampling
+- `UNiagaraDataInterfaceStaticMesh` - Static mesh sampling
 - `UNiagaraDataInterfaceSkeletalMesh` - Skeletal mesh sampling
 - `UNiagaraDataInterfaceTexture` - Texture sampling
 - `UNiagaraDataInterfaceAudioSpectrum` - Audio reactive
@@ -785,7 +785,7 @@ Widget->IsAnimationPlaying(Animation);
 | `GameFramework/Actor.h` | Actor replication |
 | `Engine/ActorChannel.h` | Actor channel |
 | `Net/UnrealNetwork.h` | Replication macros |
-| `ReplicationGraph/ReplicationGraph.h` | Scalable replication |
+| `Plugins/Runtime/ReplicationGraph/Source/Public/ReplicationGraph.h` | Scalable replication (the ReplicationGraph plugin) |
 
 ### Property Replication
 ```cpp
@@ -842,9 +842,8 @@ GameMode->PlayerStateClass = AMyPlayerState::StaticClass();
 GameMode->GameStateClass = AMyGameState::StaticClass();
 GameMode->HUDClass = AMyHUD::StaticClass();
 
-// Spawn control
-GameMode->bStartPlayersAsSpectators = false;
-GameMode->bPauseable = true;
+// Spawn control: both members are protected, so a game mode sets them in its own constructor
+// AMyGameMode::AMyGameMode() { bStartPlayersAsSpectators = false; bPauseable = true; }
 ```
 
 ### Game Instance Subsystems
@@ -879,20 +878,19 @@ Viewport->SetForceDisableSplitscreen(false);
 Viewport->MaxSplitscreenPlayers = 4;
 
 // Create local player
-ULocalPlayer* NewPlayer = GEngine->CreateLocalPlayer(
-    GetWorld(),
+ULocalPlayer* NewPlayer = GetGameInstance()->CreateLocalPlayer(
     ControllerId,
     ErrorMessage,
     true  // bSpawnPlayerController
 );
 
 // Remove local player
-GEngine->RemoveLocalPlayer(GetWorld(), LocalPlayer);
+GetGameInstance()->RemoveLocalPlayer(LocalPlayer);
 ```
 
 ### Input Mode Per Player
 ```cpp
-APlayerController* PC = GetPlayerController(0);
+APlayerController* PC = UGameplayStatics::GetPlayerController(GetWorld(), 0);
 
 // Game only
 FInputModeGameOnly InputMode;
@@ -942,12 +940,13 @@ Session->KickPlayer(PlayerToKick, KickReason);
 ```cpp
 UWorldPartition* WP = World->GetWorldPartition();
 
-// Data layers
+// Data layers: the data layer manager, from UE 5.3 (UDataLayerSubsystem set the state before it)
 UDataLayerAsset* DataLayer;
-WP->SetDataLayerRuntimeState(DataLayer, EDataLayerRuntimeState::Activated);
+WP->GetDataLayerManager()->SetDataLayerRuntimeState(DataLayer, EDataLayerRuntimeState::Activated);
 
-// Streaming sources
-WP->AddStreamingSource(StreamingSource);
+// Streaming sources: a provider (IWorldPartitionStreamingSourceProvider) registered with the subsystem;
+// on UE 5.0 the same function is on UWorldPartition
+World->GetSubsystem<UWorldPartitionSubsystem>()->RegisterStreamingSourceProvider(StreamingSource);
 ```
 
 ### Level Streaming
@@ -977,9 +976,13 @@ PPV->BlendWeight = 1.0f;
 
 // Audio Volume
 AAudioVolume* AudioVol;
-AudioVol->Settings.bApplyReverb = true;
-AudioVol->Settings.ReverbEffect = ReverbAsset;
-AudioVol->Settings.InteriorSettings.bIsWorldSettings = true;
+FReverbSettings Reverb = AudioVol->GetReverbSettings();  // the settings are private: copy, change, set
+Reverb.bApplyReverb = true;
+Reverb.ReverbEffect = ReverbAsset;
+AudioVol->SetReverbSettings(Reverb);
+FInteriorSettings Interior = AudioVol->GetInteriorSettings();
+Interior.bIsWorldSettings = true;
+AudioVol->SetInteriorSettings(Interior);
 
 // Physics Volume
 APhysicsVolume* PhysVol;
@@ -1017,9 +1020,9 @@ FPathFindingResult Result = NavSys->FindPathSync(Query);
 
 ### Nav Modifiers
 ```cpp
-// Nav area costs
+// Nav area costs: an area class carries its own (UNavArea::DefaultCost), and a query filter can override it
+// with FNavigationQueryFilter::SetAreaCost(uint8 AreaType, float Cost); ARecastNavMesh has no SetAreaCost
 ARecastNavMesh* NavMesh = Cast<ARecastNavMesh>(NavSys->GetDefaultNavDataInstance());
-NavMesh->SetAreaCost(NavAreaClass, Cost);
 
 // Nav link
 ANavLinkProxy* Link;
@@ -1093,7 +1096,7 @@ UPCGGraph → UPCGNode → UPCGSettings
                 ↓
          FPCGPoint data
                 ↓
-    UPCGStaticMeshSpawner (output)
+    UPCGStaticMeshSpawnerSettings (output)
 ```
 
 ### Built-in Node Types
@@ -1132,8 +1135,9 @@ Interface.SetAlphaData(...);   // Layer painting
 
 ### Foliage Spawning
 ```cpp
-AInstancedFoliageActor* FoliageActor = ...;
-FoliageActor->AddInstances(FoliageType, Instances);
+// Static: a world context object, the foliage type and the transforms
+TArray<FTransform> Transforms;
+AInstancedFoliageActor::AddInstances(World, FoliageType, Transforms);
 ```
 
 ---
@@ -1155,8 +1159,8 @@ FoliageActor->AddInstances(FoliageType, Instances);
 ```cpp
 // Project settings for Lumen GI
 URendererSettings* Settings = GetMutableDefault<URendererSettings>();
-Settings->DynamicGlobalIlluminationMethod = EDynamicGlobalIlluminationMethod::Lumen;
-Settings->ReflectionMethod = EReflectionMethod::Lumen;
+Settings->DynamicGlobalIllumination = EDynamicGlobalIlluminationMethod::Lumen;
+Settings->Reflections = EReflectionMethod::Lumen;
 
 // Per-component settings
 UPrimitiveComponent* Comp;
@@ -1170,7 +1174,11 @@ USkyAtmosphereComponent* SkyAtmo;
 SkyAtmo->SetRayleighScattering(FLinearColor(0.175287f, 0.409607f, 1.0f));
 SkyAtmo->SetMieScattering(FLinearColor(0.003996f, 0.003996f, 0.003996f));
 SkyAtmo->SetAtmosphereHeight(60.f);  // km
-SkyAtmo->SetSunDiskColorScale(FLinearColor::White);
+
+// The sun disk's colour is set on the directional light, not on the atmosphere
+// (UE 5.0 has the AtmosphereSunDiskColorScale property but no setter)
+UDirectionalLightComponent* Sun;
+Sun->SetAtmosphereSunDiskColorScale(FLinearColor::White);
 ```
 
 ### Volumetric Clouds
@@ -1186,12 +1194,12 @@ Clouds->SetPlanetRadius(6360.f);
 ```cpp
 // Sphere reflection
 USphereReflectionCaptureComponent* Sphere;
-Sphere->SetInfluenceRadius(3000.f);
+Sphere->InfluenceRadius = 3000.f;  // a property; there is no setter
 Sphere->Brightness = 1.0f;
 
 // Box reflection (for interiors)
 UBoxReflectionCaptureComponent* Box;
-Box->SetBoxTransitionDistance(100.f);
+Box->BoxTransitionDistance = 100.f;  // a property; there is no setter
 ```
 
 ---
@@ -1338,7 +1346,6 @@ PackSettings->bCompressed = true;
 [/Script/UnrealEd.ProjectPackagingSettings]
 BuildConfiguration=PPBC_Shipping
 bCompressed=true
-BlueprintNativizationMethod=Disabled
 ```
 
 ---
@@ -1416,7 +1423,7 @@ class AFunctionalTest_MyFeature : public AFunctionalTest
 UnrealEditor-Cmd.exe MyProject.uproject -ExecCmds="Automation RunTests Project"
 
 # Gauntlet (CI)
-RunUAT.bat RunUnreal -project=MyProject -test=Project.Category -platform=Win64
+RunUAT.bat RunUnreal -project=MyProject -test=UE.EditorAutomation -RunTest=Project.Category -platform=Win64
 ```
 
 ---
@@ -1466,9 +1473,9 @@ UCLASS()
 class UMyEditorTask : public UEditorUtilityTask
 {
     virtual void BeginExecution() override;
-    virtual void EndExecution(EEditorScriptExecutionResult Result) override;
+    virtual void CancelRequested() override;
 
-    // Use FinishExecutingTask() when done
+    // Call FinishExecutingTask() when done
 };
 ```
 
@@ -1480,7 +1487,7 @@ class UMyEditorTask : public UEditorUtilityTask
 | File | Purpose |
 |------|---------|
 | `Runtime/Engine/Classes/Components/TimelineComponent.h` | Timeline component |
-| `Runtime/Engine/Classes/Engine/DirectionalLightComponent.h` | Sun for time of day |
+| `Runtime/Engine/Classes/Components/DirectionalLightComponent.h` | Sun for time of day |
 | `Runtime/Engine/Public/SubtitleManager.h` | Subtitle display |
 | `Runtime/Engine/Classes/Kismet/GameplayStatics.h` | General gameplay |
 
@@ -1525,9 +1532,9 @@ ADirectionalLight* Sun;
 FRotator SunRotation = FRotator(-45.f + (TimeOfDay * 180.f / 24.f), 0.f, 0.f);
 Sun->SetActorRotation(SunRotation);
 
-// Update sky atmosphere
+// Update sky atmosphere: the directional light says it is the atmosphere's sun
 USkyAtmosphereComponent* SkyAtmo;
-SkyAtmo->SetAtmosphereSunLight(Sun);
+Cast<UDirectionalLightComponent>(Sun->GetLightComponent())->SetAtmosphereSunLight(true);
 SkyAtmo->MarkRenderStateDirty();
 
 // Update sky light (recapture)
@@ -1561,13 +1568,14 @@ struct FDialogueNode
 ```cpp
 FSubtitleManager* SubMgr = FSubtitleManager::GetSubtitleManager();
 
-// Display subtitle
-FSubtitle Sub;
-Sub.Priority = 0;
-Sub.Text = LOCTEXT("Subtitle", "Hello, world!");
-Sub.StartTime = 0.f;
-Sub.EndTime = 3.f;
-SubMgr->DisplaySubtitle(this, {Sub}, Duration);
+// Queue a subtitle: a cue carries its text and the time it starts
+FSubtitleCue Cue;
+Cue.Text = LOCTEXT("Subtitle", "Hello, world!");
+Cue.Time = 0.f;
+TArray<FSubtitleCue> Cues;
+Cues.Add(Cue);
+// SubtitleID, Priority (0 is not shown), bManualWordWrap, bSingleLine, SoundDuration, cues, InStartTime, InCurrentTime
+SubMgr->QueueSubtitles(1, 1.f, false, false, 3.f, Cues, 0.f, 0.f);
 ```
 
 ---
@@ -1578,18 +1586,19 @@ SubMgr->DisplaySubtitle(this, {Sub}, Duration);
 **Location**: `Plugins/Bridge/`
 ```cpp
 // Assets imported via Bridge app automatically
-// Access imported asset data:
-UMSAssetImportData* ImportData = Cast<UMSAssetImportData>(
-    Asset->GetAssetImportData()
-);
+// The source-file data of an imported mesh (editor builds; the Bridge plugin adds no import data class of its own):
+UAssetImportData* ImportData = StaticMesh->GetAssetImportData();
 ```
 
 ### MetaHuman
-**Location**: `Plugins/Runtime/MetaHumans/`
+**Location**: `Plugins/MetaHuman/` on 5.7 and 5.8 (`Plugins/Experimental/MetaHuman/` on 5.5; no MetaHuman plugin ships with 5.0)
 ```cpp
-// MetaHuman Blueprint components
-UMetaHumanComponent* MetaHuman;
-MetaHuman->SetLODLevel(0);  // 0 = highest quality
+// The MetaHuman component (MetaHumanSDK): UMetaHumanComponentUE, from UMetaHumanComponentBase
+UMetaHumanComponentUE* MetaHuman;
+
+// A MetaHuman's meshes are skeletal meshes: force a LOD on each
+USkeletalMeshComponent* Face;
+Face->SetForcedLOD(1);  // 1 = LOD 0, the highest quality; 0 = automatic
 
 // DNA integration for procedural heads
 // Requires RigLogic plugin
@@ -1714,7 +1723,7 @@ for (UDMXEntityFixturePatch* Patch : Patches)
 | `Runtime/HeadMountedDisplay/Public/IXRTrackingSystem.h` | XR tracking |
 | `Runtime/HeadMountedDisplay/Public/MotionControllerComponent.h` | Motion controllers |
 | `Plugins/Runtime/OpenXR/Source/OpenXRHMD/Public/*.h` | OpenXR |
-| `Runtime/HeadMountedDisplay/Public/XRMotionControllerBase.h` | Controller base |
+| `Plugins/Runtime/XRBase/Source/XRBase/Public/XRMotionControllerBase.h` | Controller base (in `Runtime/HeadMountedDisplay/Public/` on 5.0) |
 
 ### XR Tracking
 ```cpp
@@ -1757,9 +1766,9 @@ UInputAction* GrabAction;
 ### Key Headers
 | File | Purpose |
 |------|---------|
-| `Runtime/Online/OnlineSubsystem/Public/OnlineSubsystem.h` | OSS base |
-| `Runtime/Online/OnlineSubsystem/Public/Interfaces/*.h` | All interfaces |
-| `Plugins/Online/OnlineSubsystemEOS/Public/*.h` | Epic Online Services |
+| `Plugins/Online/OnlineSubsystem/Source/Public/OnlineSubsystem.h` | OSS base |
+| `Plugins/Online/OnlineSubsystem/Source/Public/Interfaces/*.h` | All interfaces |
+| `Plugins/Online/OnlineSubsystemEOS/Source/OnlineSubsystemEOS/Public/*.h` | Epic Online Services |
 
 ### Online Subsystem Access
 ```cpp
@@ -1937,32 +1946,28 @@ unreal.EditorAssetLibrary.duplicate_asset("/Game/Source", "/Game/Dest")
 |------|---------|
 | `Runtime/Engine/Public/SubtitleManager.h` | Subtitle display |
 | `Runtime/Slate/Public/Widgets/Accessibility/*.h` | Accessible widgets |
-| `Runtime/ApplicationCore/Public/GenericPlatform/GenericPlatformApplicationMisc.h` | Screen reader |
+| `Runtime/ApplicationCore/Public/GenericPlatform/Accessibility/GenericAccessibleInterfaces.h` | Accessible widget interfaces (the screen reader itself is the SlateScreenReader plugin) |
 
 ### Colorblind Filters
 ```cpp
-// Project settings or console variables
-r.Color.Colorblind.Mode = 1  // 0=Off, 1=Deuteranope, 2=Protanope, 3=Tritanope
-r.Color.Colorblind.Severity = 1.0  // 0.0 to 1.0
+// Slate's colour vision filter. EColorVisionDeficiency: NormalVision, Deuteranope, Protanope, Tritanope
+// (Type, Severity 0.0 to 1.0, CorrectDeficiency, ShowCorrectionWithDeficiency)
+UWidgetBlueprintLibrary::SetColorVisionDeficiencyType(EColorVisionDeficiency::Deuteranope, 1.0f, false, false);
 ```
 
 ### Subtitle System
 ```cpp
 FSubtitleManager* SubMgr = FSubtitleManager::GetSubtitleManager();
 
-// Configure subtitle options
-SubMgr->SetSubtitleBackgroundBrush(BackgroundBrush);
-SubMgr->SetSubtitleTextSize(24.f);
-
-// Display subtitles
-TArray<FSubtitle> Subtitles;
-FSubtitle Sub;
+// Queue subtitles: each cue carries its text and the time it starts (the manager has no brush or text-size setters)
+TArray<FSubtitleCue> Subtitles;
+FSubtitleCue Sub;
 Sub.Text = LOCTEXT("Line1", "Hello, player!");
-Sub.StartTime = 0.f;
-Sub.EndTime = 3.f;
+Sub.Time = 0.f;
 Subtitles.Add(Sub);
 
-SubMgr->DisplaySubtitle(OwningActor, Subtitles, Duration);
+// SubtitleID, Priority (0 is not shown), bManualWordWrap, bSingleLine, SoundDuration, cues, InStartTime, InCurrentTime
+SubMgr->QueueSubtitles(SubtitleID, 1.f, false, false, Duration, Subtitles, 0.f, CurrentTime);
 ```
 
 ### Accessibility Settings Pattern
@@ -1980,7 +1985,7 @@ class UAccessibilitySettings : public UDeveloperSettings
     bool bHighContrastMode = false;
 
     UPROPERTY(Config, EditAnywhere)
-    EColorBlindMode ColorBlindMode = EColorBlindMode::Off;
+    EColorVisionDeficiency ColorBlindMode = EColorVisionDeficiency::NormalVision;
 
     UPROPERTY(Config, EditAnywhere)
     bool bReducedMotion = false;
@@ -1990,14 +1995,17 @@ class UAccessibilitySettings : public UDeveloperSettings
 ### Input Remapping
 ```cpp
 // Enhanced Input supports runtime rebinding
-UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC);
+UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer());
 
-// Get all mappings
-TArray<FEnhancedActionKeyMapping> Mappings;
-Subsystem->GetAllPlayerMappableActionKeyMappings(Mappings);
+// Get all mappings (not in UE 5.0)
+TArray<FEnhancedActionKeyMapping> Mappings = Subsystem->GetAllPlayerMappableActionKeyMappings();
 
-// Remap action
-Subsystem->AddPlayerMappedKey(ActionName, NewKey);
+// Remap action through the user settings (UE 5.0 had Subsystem->AddPlayerMappedKey(ActionName, NewKey) instead)
+FMapPlayerKeyArgs Args;
+Args.MappingName = ActionName;
+Args.NewKey = NewKey;
+FGameplayTagContainer FailureReason;
+Subsystem->GetUserSettings()->MapPlayerKey(Args, FailureReason);
 ```
 
 ---
@@ -2088,7 +2096,8 @@ if (OSS)
 ### Key Headers
 | File | Purpose |
 |------|---------|
-| `Runtime/Experimental/Chaos/Public/GeometryCollection/GeometryCollection.h` | Core destruction data structure |
+| `Runtime/Experimental/Chaos/Public/GeometryCollection/GeometryCollection.h` | `FGeometryCollection`: the destruction data (transforms, geometry, hierarchy) |
+| `Runtime/Experimental/GeometryCollectionEngine/Public/GeometryCollection/GeometryCollectionObject.h` | `UGeometryCollection`: the asset |
 | `Runtime/Experimental/GeometryCollectionEngine/Public/GeometryCollection/GeometryCollectionActor.h` | Actor wrapper for destruction |
 | `Runtime/Experimental/GeometryCollectionEngine/Public/GeometryCollection/GeometryCollectionComponent.h` | Simulation and damage handling |
 | `Plugins/Experimental/Fracture/Source/FractureEngine/Public/FractureEngineFracturing.h` | Fracturing operations API |
@@ -2144,15 +2153,15 @@ VehicleComp->CreatePhysicsVehicle();  // Creates UChaosWheeledVehicleSimulation
 ```cpp
 // Cloth asset binding
 UClothingAssetCommon* ClothAsset;
-ClothAsset->BindToSkeletalMesh(SkeletalMesh, LODIndex, SectionIndex);
+ClothAsset->BindToSkeletalMesh(SkeletalMesh, LODIndex, SectionIndex, 0);  // last: the cloth asset's LOD (editor builds)
 
 // Configuration via ClothConfigs map
 TMap<FName, TObjectPtr<UClothConfigBase>> ClothConfigs;
 
 // Chaos-specific config (from ChaosCloth plugin)
 UChaosClothConfig* Config;
-Config->Damping;
-Config->Stiffness;
+Config->DampingCoefficient;
+Config->EdgeStiffnessWeighted;  // weighted {Low, High}; BendingStiffnessWeighted beside it
 Config->CollisionThickness;
 Config->GravityScale;
 ```
@@ -2168,10 +2177,10 @@ FieldComp->AddPersistentField(bEnabled, TargetType, MetaData, FieldNode);
 FieldComp->ApplyPhysicsField(bEnabled, TargetType, MetaData, FieldNode);
 
 // Specific helpers
-FieldComp->ApplyRadialForce(Location, Radius, Strength);
-FieldComp->ApplyRadialVectorFalloffForce(Location, Radius, Strength);
-FieldComp->ApplyLinearForce(Direction, Strength);
-FieldComp->ApplyStayDynamicField(Location, Radius);  // Force kinematic → dynamic
+FieldComp->ApplyRadialForce(bEnabled, Location, Strength);
+FieldComp->ApplyRadialVectorFalloffForce(bEnabled, Location, Radius, Strength);
+FieldComp->ApplyLinearForce(bEnabled, Direction, Strength);
+FieldComp->ApplyStayDynamicField(bEnabled, Location, Radius);  // Force kinematic → dynamic
 ```
 
 ---
@@ -2195,8 +2204,9 @@ FieldComp->ApplyStayDynamicField(Location, Radius);  // Force kinematic → dyna
 ```cpp
 if (!IsValid(Object))
 {
-    UE_LOG(LogMCP, Error, TEXT("Invalid object"));
-    return FGeometryScriptResult::Error("Invalid object");
+    UE_LOG(LogEngineWireSubsystem, Error, TEXT("Invalid object"));
+    SendStandardErrorResponse(this, Socket, RequestId, TEXT("INVALID_ARGUMENT"), TEXT("Invalid object"));
+    return true;  // the request was answered
 }
 ```
 
@@ -2238,7 +2248,7 @@ if (!IsValid(Object))
 | Plugins | Bridge, LiveLink, (External: Wwise, FMOD) |
 | Virtual Production | DisplayCluster, LiveLink, DMXRuntime |
 | XR | HeadMountedDisplay, OpenXRHMD |
-| Mass AI | MassEntity, MassGameplay |
+| Mass AI | MassEntity, MassCommon, MassSpawner, MassRepresentation (modules of the MassGameplay plugin) |
 | Online | OnlineSubsystem, OnlineSubsystemUtils |
 | Streaming | PixelStreaming, RemoteControl |
 | Utility | PythonScriptPlugin |
