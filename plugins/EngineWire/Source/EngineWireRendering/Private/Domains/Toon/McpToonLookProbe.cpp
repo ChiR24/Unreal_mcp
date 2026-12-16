@@ -38,7 +38,7 @@ TArray<FStencilWas> StampStencils(UWorld &World) {
         Next = Next % 255 + 1;
         bAny = true;
       }
-      Was.Add({P, P->bRenderCustomDepth, P->CustomDepthStencilValue});
+      Was.Add({P, P->bRenderCustomDepth != 0, P->CustomDepthStencilValue});
       P->SetRenderCustomDepth(true);
       P->SetCustomDepthStencilValue(Next);
     }

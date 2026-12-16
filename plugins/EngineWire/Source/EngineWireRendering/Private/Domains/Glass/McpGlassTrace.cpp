@@ -90,7 +90,10 @@ bool Trace(UWorld &World, AActor &Glass, const FSun &Sun, const FSpec &Spec, FCa
       }
     }
   }
-  TArray<TPair<UObject *, int32>> ByCount = Shade.Array();
+  TArray<TPair<UObject *, int32>> ByCount;
+  for (const auto &Pair : Shade) {
+    ByCount.Emplace(Pair.Key, Pair.Value);
+  }
   ByCount.Sort([](const TPair<UObject *, int32> &A, const TPair<UObject *, int32> &B) { return A.Value > B.Value; });
   FCollisionQueryParams PastShade = Query;
   for (const TPair<UObject *, int32> &S : ByCount) {
