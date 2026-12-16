@@ -117,7 +117,7 @@ Over 750 capabilities in all (453 in the 0.6.0 release), behind a single MCP too
   <img src="Public/architecture.svg" alt="Architecture: an AI client reaches the EngineWire plugin inside the Unreal Editor over Streamable HTTP on port 3000, either directly (Route A) or through the Node.js stdio proxy (Route B); the plugin drives the editor APIs on the game thread" width="100%">
 </p>
 
-The **EngineWire** plugin runs inside the editor and does all the work, on the editor's game thread, and serves MCP itself. Clients reach it in one of two ways, and both get the same single tool, `unreal`:
+The **EngineWire** plugin runs inside the editor, does all the work (every editor action on the editor's game thread) and serves MCP itself. Clients reach it in one of two ways, and both get the same single tool, `unreal`:
 
 | | 🌐 Route A · Native HTTP | 🧩 Route B · stdio |
 | --- | --- | --- |
