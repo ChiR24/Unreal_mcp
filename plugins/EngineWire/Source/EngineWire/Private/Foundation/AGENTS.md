@@ -142,9 +142,10 @@ Every domain that touches properties funnels through it.
 
 ## CONVENTIONS
 
-- SCS rule: Blueprint component templates must be owned by SCS nodes via
-  `SCS->CreateNode()` / `SCS->AddNode()`. Relevant to `Blueprint/` and
-  `BridgeHelpers/Blueprints/McpScsLookup.h`. Do not attach templates ad hoc.
+- SCS rule: Blueprint component templates must be owned by SCS nodes:
+  `SCS->CreateNode()`, then `SCS->AddNode()` for a root or the parent node's
+  `AddChildNode()` for a child (`McpAddScsNode` in
+  `BridgeHelpers/Blueprints/McpScsLookup.h` does both). Do not attach templates ad hoc.
 - Adding a handler is a Core/Domains concern; the registration flow lives in
   `../Core/AGENTS.md` and `../Domains/AGENTS.md`.
 - Every local `Mcp*` include must resolve (contract test). Include the umbrella

@@ -11,7 +11,7 @@
 
 ## Unreal safety (every engine from 5.0)
 - Do not use `UPackage::SavePackage()` in plugin code. Use the safe wrappers under `plugins/EngineWire/Source/EngineWire/Private/Safety/`.
-- For Blueprint component templates, let SCS own nodes and templates through `CreateNode()` and `AddNode()` patterns.
+- For Blueprint component templates, let SCS own nodes and templates: `CreateNode()`, then `AddNode()` for a root or the parent node's `AddChildNode()` for a child.
 - Do not introduce new `ANY_PACKAGE` usage; use modern lookup patterns such as `nullptr` where required by newer UE versions.
 
 ## Build and test
@@ -33,7 +33,7 @@
 
 ## Making changes
 - New MCP action flow:
-	1. Author a capability record under `src/tools/catalog/capabilities/records/<parent>/` declaring exactly the params the handler reads, then run `npm run registry:generate`.
+	1. Author a capability record under `src/tools/catalog/capabilities/records/<parent>/` (the eight gameplay parents under `records/gameplay/`, the three world parents as files under `records/world/`) declaring exactly the params the handler reads, then run `npm run registry:generate`.
 	2. Implement the Unreal side under `plugins/EngineWire/Source/EngineWire/Private/Domains/<Domain>/` and make sure its parent tool reaches it in `Core/Subsystem/...HandlerRegistration.cpp`.
 	3. Add an integration case under `tests/mcp-tools/` covering every optional param (`npm run test:params` is strict).
 - Keep TypeScript strict. Avoid `as any` in runtime code.

@@ -15,7 +15,7 @@ tools/
 ## WHERE TO LOOK
 | Task | Location |
 |------|----------|
-| Change a contract (actions, schemas, cost, policy) | `catalog/capabilities/records/<parent>/`, then `npm run registry:generate` |
+| Change a contract (actions, schemas, cost, policy) | `catalog/capabilities/records/<parent>/` (the eight gameplay parents under `gameplay/`, the three world parents as files under `world/`), then `npm run registry:generate` |
 | Parent name/category/description | `catalog/capabilities/records/parent-metadata.ts` |
 | Fold a family into one record | `catalog/capabilities/records/folds/<parent>.folds.ts` |
 | Execute routing | `plugins/EngineWire/Source/EngineWire/Private/MCP/Execute/` |

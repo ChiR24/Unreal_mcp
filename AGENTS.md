@@ -40,7 +40,7 @@ There is no TypeScript gateway or action layer: search, describe, execute and co
 |------|----------|-------|
 | The stdio server | `src/cli.ts` -> `src/proxy/native-proxy.ts`, `src/proxy/endpoint.ts` | Relays to `UNREAL_MCP_URL` when set, else to the port the editor wrote in `<UE_PROJECT_PATH>/Saved/MCP/endpoint.json`, else `http://127.0.0.1:3000/mcp`: NOT_CONNECTED while the editor is down (naming the call it crashed in, from `inflight.json`/`last-crash.json`), a new upstream session after a restart, cached tool list, rate-limit waits retried, 2026-07-28 requests sent sessionless |
 | The `doctor` / `init` commands | `src/cli.ts` -> `src/proxy/doctor.ts`, `src/proxy/init.ts` | One-shot terminal commands: Node, token source (never the value), the editor's initialize and versions; a client's MCP config shown, saved only with `--write` |
-| Add/change a tool contract | `src/tools/catalog/capabilities/records/<parent>/` + `records/parent-metadata.ts` | **THE source of truth.** Every `*.generated.*` is an OUTPUT. See `src/tools/catalog/AGENTS.md` |
+| Add/change a tool contract | `src/tools/catalog/capabilities/records/<parent>/` (the eight gameplay parents under `records/gameplay/`, the three world parents as files under `records/world/`) + `records/parent-metadata.ts` | **THE source of truth.** Every `*.generated.*` is an OUTPUT. See `src/tools/catalog/AGENTS.md` |
 | Regenerate contract artifacts | `npm run generate` (registry, then gateway manifest; `npm install` runs it), then `registry:check` / `manifest:check` | Records -> generated defs + gateway manifest + native registry/shards + action reference doc. The TypeScript registry and the manifest are untracked; the native shards and the action reference are committed |
 | Change gateway routing | `.../Private/MCP/Gateway/`, `.../Private/MCP/Execute/` | Native search/describe/execute/configure |
 | Change capability auth (scopes/consent/paths/quota) | `.../Private/Foundation/McpCapabilityAuthorization.h` (predicates), `.../Private/Core/Security/` (composition) | The plugin is the sole authority |
@@ -97,7 +97,7 @@ Every automation request is gated **before it reaches the editor queue**.
 
 ### UE Safety
 - Do not call `UPackage::SavePackage()` directly. Use `McpSafeAssetSave`, `McpSafeLevelSave`, or `McpSafeLoadMap` wrappers.
-- Blueprint component templates must be owned by SCS nodes via `SCS->CreateNode()` / `SCS->AddNode()`.
+- Blueprint component templates must be owned by SCS nodes: `SCS->CreateNode()`, then `SCS->AddNode()` for a root or the parent node's `AddChildNode()` for a child (`McpAddScsNode`).
 - Do not introduce `ANY_PACKAGE`; use modern lookup (`nullptr` / project helper).
 - Editor API work enters via the subsystem queue and runs on the game thread; unsafe save/GC/async-load states are deferred.
 

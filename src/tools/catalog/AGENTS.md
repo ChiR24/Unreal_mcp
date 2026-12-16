@@ -13,7 +13,8 @@ capabilities/
 |   |-- core/builder.ts           # buildCoreRecord(): declare deltas only
 |   |-- shared/fold*.ts           # applyFolds(): folds sibling records into one family
 |   |-- folds/<parent>.folds.ts   # fold specs (data): primary, selector, members
-|   `-- <parent>/                 # per-parent record dirs
+|   `-- <parent>/                 # per-parent record dirs; gameplay/<parent>/ for the 8 gameplay parents,
+|                                 #   world/<parent>.*.data.ts for manage_geometry, manage_level_structure, manage_pcg
 |-- generated/                    # NEVER HAND-EDIT, untracked: canonical-registry.generated.{ts,json},
 |                                 #   capability-cost-index.generated.ts, parent-tool-definitions.generated.ts
 `-- model.ts  parser.ts  identifiers.ts  hashing.ts  record-*.ts
