@@ -9,7 +9,7 @@ Paths below use `<UE_ROOT>` as the Unreal Engine installation root, for example 
 ## Geometry & Mesh Creation
 
 ### Plugin Location
-`<UE_ROOT>/Engine/Plugins/Runtime/GeometryScripting/`
+`<UE_ROOT>/Engine/Plugins/Runtime/GeometryScripting/` (`Plugins/Experimental/GeometryScripting/` on UE 5.0)
 
 ### Key Headers
 | File | Purpose |
@@ -18,7 +18,8 @@ Paths below use `<UE_ROOT>` as the Unreal Engine installation root, for example 
 | `GeometryScript/MeshBooleanFunctions.h` | Boolean operations (Union, Difference, Intersection) |
 | `GeometryScript/MeshModelingFunctions.h` | Modeling ops (Extrude, Bevel, etc.) |
 | `GeometryScript/MeshDeformFunctions.h` | Deformers (Bend, Twist, etc.) |
-| `GeometryScript/MeshRemeshFunctions.h` | Remeshing, simplification |
+| `GeometryScript/MeshRemeshFunctions.h` | Remeshing (not in UE 5.0) |
+| `GeometryScript/MeshSimplifyFunctions.h` | Simplification |
 | `GeometryScript/MeshUVFunctions.h` | UV operations |
 | `GeometryScript/CollisionFunctions.h` | Collision generation |
 | `GeometryScript/MeshSubdivideFunctions.h` | Subdivision |
@@ -36,7 +37,7 @@ Options.UVMode = EGeometryScriptPrimitiveUVMode::Uniform;
 ```
 
 ### Usage Pattern
-All functions are BlueprintCallable static methods in `UGeometryScript*` classes:
+The functions are static methods of `UGeometryScriptLibrary_*` classes, BlueprintCallable (a few BlueprintPure):
 ```cpp
 UGeometryScriptLibrary_MeshPrimitiveFunctions::AppendBox(
     TargetMesh,
@@ -96,7 +97,8 @@ FMorphTargetDelta Delta;
 Delta.PositionDelta = FVector3f(X, Y, Z);
 Delta.TangentZDelta = FVector3f(0, 0, 1);
 Delta.SourceIdx = VertexIndex;
-MorphTarget->PopulateDeltas(Deltas, LODIndex, BaseMesh);
+// Editor builds only; the third argument is the LOD model's sections
+MorphTarget->PopulateDeltas(Deltas, LODIndex, BaseMesh->GetImportedModel()->LODModels[LODIndex].Sections);
 ```
 
 ---
@@ -106,7 +108,7 @@ MorphTarget->PopulateDeltas(Deltas, LODIndex, BaseMesh);
 ### Key Headers
 | File | Purpose |
 |------|---------|
-| `Runtime/Engine/Public/Materials/Material.h` | UMaterial class |
+| `Runtime/Engine/Public/Materials/Material.h` | UMaterial class (on UE 5.0 the three `Materials/` headers are under `Runtime/Engine/Classes/Materials/`) |
 | `Runtime/Engine/Public/Materials/MaterialExpression.h` | Base expression class |
 | `Runtime/Engine/Public/Materials/MaterialInstance.h` | Material instances |
 | `Editor/MaterialEditor/Public/MaterialEditingLibrary.h` | High-level editor API |
@@ -140,7 +142,7 @@ UMaterialEditingLibrary::RecompileMaterial(Material);
 - `UMaterialExpressionTextureSample`
 - `UMaterialExpressionScalarParameter`
 - `UMaterialExpressionVectorParameter`
-- `UMaterialExpressionAdd`, `Multiply`, `Lerp`, etc.
+- `UMaterialExpressionAdd`, `UMaterialExpressionMultiply`, `UMaterialExpressionLinearInterpolate` (Lerp), etc.
 - `UMaterialExpressionStaticSwitchParameter`
 
 ---
