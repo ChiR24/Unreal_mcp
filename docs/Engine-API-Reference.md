@@ -1577,7 +1577,8 @@ Cue.Time = 0.f;
 TArray<FSubtitleCue> Cues;
 Cues.Add(Cue);
 // SubtitleID, Priority (0 is not shown), bManualWordWrap, bSingleLine, SoundDuration, cues, InStartTime, InCurrentTime
-SubMgr->QueueSubtitles(1, 1.f, false, false, 3.f, Cues, 0.f, 0.f);
+// (InCurrentTime is the audio clock now: cue times are counted from it)
+SubMgr->QueueSubtitles(1, 1.f, false, false, 3.f, Cues, 0.f, GetWorld()->GetAudioTimeSeconds());
 ```
 
 ---
@@ -1953,8 +1954,9 @@ unreal.EditorAssetLibrary.duplicate_asset("/Game/Source", "/Game/Dest")
 ### Colorblind Filters
 ```cpp
 // Slate's colour vision filter. EColorVisionDeficiency: NormalVision, Deuteranope, Protanope, Tritanope
-// (Type, Severity 0.0 to 1.0, CorrectDeficiency, ShowCorrectionWithDeficiency)
-UWidgetBlueprintLibrary::SetColorVisionDeficiencyType(EColorVisionDeficiency::Deuteranope, 1.0f, false, false);
+// (Type, Severity 0.0 to 1.0, CorrectDeficiency, ShowCorrectionWithDeficiency): CorrectDeficiency true shifts colours
+// for a player who has the deficiency; false shows everyone what the deficiency looks like
+UWidgetBlueprintLibrary::SetColorVisionDeficiencyType(EColorVisionDeficiency::Deuteranope, 1.0f, true, false);
 ```
 
 ### Subtitle System
@@ -1969,7 +1971,8 @@ Sub.Time = 0.f;
 Subtitles.Add(Sub);
 
 // SubtitleID, Priority (0 is not shown), bManualWordWrap, bSingleLine, SoundDuration, cues, InStartTime, InCurrentTime
-SubMgr->QueueSubtitles(SubtitleID, 1.f, false, false, Duration, Subtitles, 0.f, CurrentTime);
+// (InCurrentTime is the audio clock now: cue times are counted from it)
+SubMgr->QueueSubtitles(SubtitleID, 1.f, false, false, Duration, Subtitles, 0.f, GetWorld()->GetAudioTimeSeconds());
 ```
 
 ### Accessibility Settings Pattern
@@ -2002,12 +2005,16 @@ UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnha
 // Get all mappings (not in UE 5.0)
 TArray<FEnhancedActionKeyMapping> Mappings = Subsystem->GetAllPlayerMappableActionKeyMappings();
 
-// Remap action through the user settings (UE 5.0 had Subsystem->AddPlayerMappedKey(ActionName, NewKey) instead)
-FMapPlayerKeyArgs Args;
-Args.MappingName = ActionName;
-Args.NewKey = NewKey;
-FGameplayTagContainer FailureReason;
-Subsystem->GetUserSettings()->MapPlayerKey(Args, FailureReason);
+// Remap action through the user settings (UE 5.0 had Subsystem->AddPlayerMappedKey(ActionName, NewKey) instead).
+// GetUserSettings() is null unless Enable User Settings is on in the Enhanced Input project settings
+if (UEnhancedInputUserSettings* UserSettings = Subsystem->GetUserSettings())
+{
+    FMapPlayerKeyArgs Args;
+    Args.MappingName = ActionName;
+    Args.NewKey = NewKey;
+    FGameplayTagContainer FailureReason;
+    UserSettings->MapPlayerKey(Args, FailureReason);
+}
 ```
 
 ---

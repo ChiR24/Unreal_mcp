@@ -269,7 +269,7 @@ A typical exchange:
 }
 ```
 
-- **Parameters are strict.** An undeclared name is refused with `UNDECLARED_PARAMETER` and the list of allowed names. Where the gateway can name the next step (an unknown name, a refused parameter, a policy refusal, an actor that was not found), the error carries `suggestions` and an executable `nextCall`.
+- **Parameters are strict.** An undeclared name is refused with `UNDECLARED_PARAMETER` and the list of allowed names. Where the gateway can name the next step (an unknown name, a refused parameter, a policy refusal, an actor that was not found), the error carries an executable `nextCall`, with `suggestions` where it has some; a consent form you declined carries neither.
 - **Deletes need consent.** Every destructive capability, plus some risky writes, runs only with consent: the `consentGrant` from `describe`, passed back as a top-level `consent` field. A client that can show a form (MCP `2026-07-28` with `elicitation`) asks you instead when the grant is missing, and a consent window (off by default) stands in for it while it is open.
 - **Names.** A call names the `tool` + `action` pair or a capability id, such as `"capability": "control_actor.spawn"`.
 - **Options.** `options.expect` states what should hold after the call (`"Lamp on Table"`, `"/Game/BP_Door compiles"`), and each verdict comes back with what was found and, for a failure, the call that fixes it; `options.require` must hold before anything runs. `options.select`, `omit`, `aggregate` and `maxReplyChars` shape the reply for a small context.
@@ -347,8 +347,8 @@ Most setups touch one setting: `UE_PROJECT_PATH` for Route B; Route A needs none
 | --- | --- | --- |
 | `UE_PROJECT_PATH` | unset | Project folder or `.uproject`; used to find the token |
 | `MCP_AUTOMATION_CAPABILITY_TOKEN` | read from the token file | Token to present, when the proxy can't read the project folder, or when you typed your own **Capability Token** into the plugin's settings (the proxy reads the file, not the settings) |
-| `UNREAL_MCP_URL` | the port in `Saved/MCP/endpoint.json`, else `http://127.0.0.1:3000/mcp` | A fixed `/mcp` endpoint; setting it turns the endpoint file off |
-| `UNREAL_MCP_ALLOW_REMOTE_TOKEN` | unset | `1` sends the token to an endpoint on another machine, over plain HTTP; without it the proxy sends it only to this machine |
+| `UNREAL_MCP_URL` | `http://127.0.0.1:3000/mcp` (on `dev`, the port in `Saved/MCP/endpoint.json` first) | A fixed `/mcp` endpoint; on `dev`, setting it turns the endpoint file off |
+| `UNREAL_MCP_ALLOW_REMOTE_TOKEN` | unset | From 0.6.1-beta-b: `1` sends the token to an endpoint on another machine, over plain HTTP; without it the proxy sends it only to this machine |
 | `UNREAL_MCP_PROXY_CACHE` | a file under the user's cache folder | Where the proxy keeps the editor's last tool list, so a session that starts before the editor still gets the real tool |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`; logs go to stderr |
 
@@ -428,7 +428,7 @@ Other engine plugins (Water, Iris, Online Services, Chooser, Pose Search, Model 
 | `EngineWireMutable` | Mutable | `make_customizable_object`, `verify_customizable_object` |
 | `EngineWireNDisplay` | nDisplay | `make_ndisplay_config`, `verify_ndisplay_config` |
 | `EngineWirePlanarCut` | Planar Cut | The Voronoi cuts `make_destructible` makes (without it, pieces stay whole) |
-| `EngineWireRigLogic` | RigLogic, DNA Calib, MetaHuman SDK, MetaHuman Core Tech | `compile_rig_profile`, `process_face_performance`, `verify_rig_performance` |
+| `EngineWireRigLogic` | RigLogic, DNA Calib, MetaHuman SDK, MetaHuman Core Tech | `compile_rig_profile`, `verify_rig_performance`, and `process_face_performance` (which also needs MetaHuman Animator) |
 | `EngineWireTextureGraph` | Texture Graph | `compile_texture_graph` |
 | `EngineWireUSD` | USD Core | `verify_usd` (the OpenUSD reader) |
 | `EngineWireUSDStage` | USD Importer | `open_usd_stage`, `sync_usd_stage` |
