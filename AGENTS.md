@@ -16,7 +16,7 @@ Area-specific guidance lives in nested `AGENTS.md` files (see **AREA GUIDES** be
 |   `-- utils/                   # commands (console policy rules), config, logging, serialization, validation
 |-- plugins/EngineWire/          # the editor plugin, editor-only UE: 19 modules in EngineWire.uplugin
 |   |-- Source/EngineWire/{Public (37), Private/}   # the core: native MCP, WebSocket bridge, security, queue, handler table, most domains
-|   |   Private/ (.cpp/.h, subfolders included, 2026-12-16): Core(148) Domains(2031 / 55 domains) Foundation(322) MCP(292) Safety(25) Transport(24) Tests(112) UI(4)
+|   |   Private/ (.cpp/.h, subfolders included, 2026-12-16): Core(149) Domains(2031 / 55 domains) Foundation(322) MCP(292) Safety(25) Transport(24) Tests(112) UI(4)
 |   |-- Source/EngineWire<Pack>/  # domain packs: World, GameplayAI, Physics, Cinematics, Character, Rendering, Online, Infra (loaded in every project), PCG and OnlineSessions (only where their engine plugin is on)
 |   |-- Source/EngineWireFab/     # Fab asset-store adapter module (optional)
 |   |-- Source/EngineWireValidation/ # lint_blueprint's rules as a Data Validation validator
