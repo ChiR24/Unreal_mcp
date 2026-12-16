@@ -362,7 +362,7 @@ Most setups touch one setting: `UE_PROJECT_PATH` for Route B; Route A needs none
 - **Scoped tokens.** A token can be held to some scopes, folders and projects: a caller held to folders is judged by what each value names, and what it changed, saw or is told outside them is undone or withheld.
 - **Remote access** for cloud AI apps is off by default; each app signs in with OAuth and gets only what you allowed it, never `admin`, Python, C++ or a build.
 - **Receipt ledger.** Every `execute` through the gateway that reaches the editor, and every one the policy refuses, is kept in a tamper-evident log (`Saved/EngineWire/Ledger/receipts.log`) that holds no parameter values.
-- **Guard rails.** Asset paths are limited to `/Game`, `/Engine`, `/Script`, `/Temp` and `/Niagara`, and a content path may also sit under a mount the connected editor reports; arguments the server treats as files (such as `filePath`, and `outputPath` even where it names an asset) never use the reported mounts; console commands that chain or quit the editor are blocked; the plugin's own settings are out of reach of automation.
+- **Guard rails.** Asset paths are limited to `/Game`, `/Engine`, `/Script`, `/Temp` and `/Niagara`, and a content path may also sit under a mount the connected editor reports; arguments the server treats as files (such as `filePath`, and `outputPath` even where it names an asset) never use the reported mounts; console commands that chain or quit the editor are blocked; automation cannot change the plugin's own settings.
 
 Details: [Security](https://github.com/ChiR24/Unreal_mcp/wiki/Security). Please report vulnerabilities privately through [GitHub security advisories](https://github.com/ChiR24/Unreal_mcp/security/advisories/new).
 
