@@ -64,7 +64,7 @@ UWorld *Create(bool bPutOffUpdate) {
 
 // What CreateWorld runs when not told to put it off (UWorld::InitializeNewWorld), then the world is kept.
 UWorld *Keep(UWorld *World) {
-  if (!World->IsInitialized()) {
+  if (!World->bIsWorldInitialized) {
     World->InitWorld(Values());
     World->UpdateWorldComponents(true, false);
   }

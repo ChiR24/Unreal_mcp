@@ -132,7 +132,7 @@ bool FMcpNavProbeWorldTest::RunTest(const FString &Parameters)
     UWorld *First = McpNavProbe::OpenWorld();
     if (!TestNotNull(TEXT("a probe world opens"), First)) return false;
     TestEqual(TEXT("it is an editor world"), static_cast<int32>(First->WorldType.GetValue()), static_cast<int32>(EWorldType::Editor));
-    TestTrue(TEXT("it is initialised"), First->IsInitialized());
+    TestTrue(TEXT("it is initialised"), First->bIsWorldInitialized);
     TestTrue(TEXT("it has a world context of its own"), GEngine->GetWorldContextFromWorld(First) != nullptr);
     TestTrue(TEXT("the editor's world is still the level"), GEditor->GetEditorWorldContext().World() != First);
     TestFalse(TEXT("it never enters an undo step"), First->HasAnyFlags(RF_Transactional) || First->PersistentLevel->HasAnyFlags(RF_Transactional));
@@ -147,7 +147,7 @@ bool FMcpNavProbeWorldTest::RunTest(const FString &Parameters)
     TestTrue(TEXT("two probes at once have two worlds"), Second != nullptr && Second != First);
     McpNavProbe::CloseWorld(First);
     TestTrue(TEXT("a closed world keeps its world context (a map load counts an editor world without one as leaked)"), GEngine->GetWorldContextFromWorld(First) != nullptr);
-    TestTrue(TEXT("and is kept"), IsValid(First) && First->IsInitialized());
+    TestTrue(TEXT("and is kept"), IsValid(First) && First->bIsWorldInitialized);
     TestFalse(TEXT("without the actors its probe added"), IsValid(Added));
     TestEqual(TEXT("or their slots in its level's list"), First->PersistentLevel->Actors.Num(), Made);
     TestNull(TEXT("or its probe's navigation system"), First->GetNavigationSystem());
