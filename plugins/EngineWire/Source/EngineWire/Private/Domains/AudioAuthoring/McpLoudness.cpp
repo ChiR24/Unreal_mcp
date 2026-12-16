@@ -118,8 +118,11 @@ TArray<double> Windows(const TArray<double>& HopEnergy, int32 Width, int32 Hop)
 
 TOptional<double> Integrated(const TArray<float>& Interleaved, int32 Channels, int32 SampleRate)
 {
+    // The energies in a statement of their own: that call sets Hop, and a compiler may evaluate a call's arguments in
+    // any order (MSVC read Hop, still 0, before the call that sets it, and every measure came back unset).
     int32 Hop = 0;
-    const TArray<double> Blocks = Windows(HopEnergies(Interleaved, Channels, SampleRate, Hop), 4, Hop); // 400 ms, 75% overlap
+    const TArray<double> Energy = HopEnergies(Interleaved, Channels, SampleRate, Hop);
+    const TArray<double> Blocks = Windows(Energy, 4, Hop); // 400 ms, 75% overlap
     const TOptional<double> Ungated = LoudnessAbove(Blocks, LoudnessAbsoluteGate);
     return Ungated.IsSet() ? LoudnessAbove(Blocks, FMath::Max(LoudnessAbsoluteGate, Ungated.GetValue() + LoudnessRelativeGate)) : Ungated;
 }
@@ -127,7 +130,8 @@ TOptional<double> Integrated(const TArray<float>& Interleaved, int32 Channels, i
 TOptional<double> Range(const TArray<float>& Interleaved, int32 Channels, int32 SampleRate)
 {
     int32 Hop = 0;
-    const TArray<double> ShortTerm = Windows(HopEnergies(Interleaved, Channels, SampleRate, Hop), 30, Hop); // 3 s every 100 ms
+    const TArray<double> Energy = HopEnergies(Interleaved, Channels, SampleRate, Hop); // before Hop is read, as above
+    const TArray<double> ShortTerm = Windows(Energy, 30, Hop); // 3 s every 100 ms
     const TOptional<double> Ungated = LoudnessAbove(ShortTerm, LoudnessAbsoluteGate);
     if (!Ungated.IsSet())
     {
