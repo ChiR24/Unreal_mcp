@@ -163,20 +163,34 @@ bool FMcpChangeJournalRestartDeliveryTest::RunTest(const FString& Parameters)
     std::atomic<bool> bStop{false};
     std::atomic<int32> Renames{0};
     TFuture<void> Taking = Async(EAsyncExecution::Thread, [&bStop, &Renames, &Moving, &MovedTo]() {
-        for (bool bThere = true; !bStop.load(); bThere = !bThere, Renames.fetch_add(1))
+        for (bool bThere = true; !bStop.load(); Renames.fetch_add(1))
         {
-            IFileManager::Get().Move(bThere ? *MovedTo : *Moving, bThere ? *Moving : *MovedTo, true, true, false, true);
-            FPlatformProcess::SleepNoStats(0.0005f);
+            // The record is where the last rename that worked left it. Windows refuses a rename while the lookup has
+            // the file open; taken as done, the next rename then cleared its target, the record itself, and moved
+            // nothing there: the record was gone for the rest of the run and every lookup after it found nothing.
+            if (IFileManager::Get().Move(bThere ? *MovedTo : *Moving, bThere ? *Moving : *MovedTo, true, true, false, true))
+            {
+                bThere = !bThere;
+            }
+            // A pause the platform keeps: Windows sleeps in whole milliseconds, so half of one is no pause at all there.
+            FPlatformProcess::SleepNoStats(PLATFORM_WINDOWS ? 0.002f : 0.0005f);
         }
     });
     int32 Lost = 0;
+    int32 Found = 0;
     while (Renames.load() < 400)
     {
-        Lost += RestartParts::TakerRecord(LateDir, 2147483636u, TEXT("7")).IsValid() ? 0 : 1;
+        // Unsure is not lost. While a rename is under way Windows lets no one else open the file, so the lookup finds it
+        // there and unreadable and says it may be the one (its callers ask again later). A sure "not there" is the miss.
+        bool bUnsure = false;
+        const bool bFound = RestartParts::TakerRecord(LateDir, 2147483636u, TEXT("7"), &bUnsure).IsValid();
+        Found += bFound ? 1 : 0;
+        Lost += bFound || bUnsure ? 0 : 1;
     }
     bStop = true;
     Taking.Wait();
-    TestEqual(TEXT("a taker's record another editor takes as it is looked up is found every time"), Lost, 0);
+    TestEqual(TEXT("a taker's record another editor takes as it is looked up is never taken for gone"), Lost, 0);
+    TestTrue(TEXT("and it is found while it moves"), Found > 0);
 
     // A record that cannot be read for now stays, for a later run; a file read whole that is no record goes.
     TestFalse(TEXT("a file read whole that is no record goes"), FPaths::FileExists(Broken));
