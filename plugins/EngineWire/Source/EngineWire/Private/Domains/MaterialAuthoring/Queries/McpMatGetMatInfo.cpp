@@ -1,5 +1,6 @@
 #include "Domains/MaterialAuthoring/McpMatPrivate.h"
 #include "Domains/MaterialAuthoring/Parameters/McpMatParamValue.h"
+#include "Domains/MaterialAuthoring/Properties/McpMatUsage.h"
 #include "Domains/MaterialAuthoring/Queries/McpMatFunctionIO.h"
 #include "Materials/MaterialExpressionRuntimeVirtualTextureSampleParameter.h"
 #include "Materials/MaterialExpressionTextureBase.h"
@@ -70,6 +71,8 @@ void SendMaterialInstanceInfo(UEngineWireSubsystem* Bridge, const FString& Reque
   if (BaseProps.bOverride_TwoSided)
     PropertyOverrides->SetBoolField(TEXT("twoSided"), BaseProps.TwoSided != 0);
   Result->SetObjectField(TEXT("propertyOverrides"), PropertyOverrides);
+  // The kinds of mesh it draws on: set_material_usage writes these, and nothing read them back.
+  Result->SetArrayField(TEXT("usages"), McpHandlerUtils::ToJsonStringArray(McpMaterialUsage::UsageNames(Instance)));
   Bridge->SendAutomationResponse(Socket, RequestId, true,
                                  TEXT("Material instance: its parent and parameter overrides (the node graph lives on the parent)."),
                                  Result);
@@ -143,6 +146,7 @@ bool HandleGetMaterialInfo(UEngineWireSubsystem* Bridge, const FString& RequestI
       Result->SetStringField(TEXT("shadingModel"), Material->IsShadingModelFromMaterialExpression()
           ? FString(TEXT("FromMaterialExpression"))
           : MaterialEnumShortName(StaticEnum<EMaterialShadingModel>(), Material->GetShadingModels().GetFirstShadingModel()));
+      Result->SetArrayField(TEXT("usages"), McpHandlerUtils::ToJsonStringArray(McpMaterialUsage::UsageNames(Material)));
     } else {
       Result->SetStringField(TEXT("description"), Function->Description);
       Result->SetBoolField(TEXT("exposeToLibrary"), Function->bExposeToLibrary);

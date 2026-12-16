@@ -3,6 +3,7 @@
 #include "Domains/MaterialAuthoring/Properties/McpMatUsage.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/SkinnedMeshComponent.h"
 #include "Components/SplineMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -46,6 +47,14 @@ const FMcpUsageNeed McpInstancedNeed{MATUSAGE_InstancedStaticMeshes, TEXT("Insta
                                      TEXT("bUsedWithInstancedStaticMeshes")};
 const FMcpUsageNeed McpSplineNeed{MATUSAGE_SplineMesh, TEXT("SplineMesh"), TEXT("bUsedWithSplineMeshes")};
 const FMcpUsageNeed McpSkeletalNeed{MATUSAGE_SkeletalMesh, TEXT("SkeletalMesh"), TEXT("bUsedWithSkeletalMesh")};
+// A slot a morph target moves needs this as well as SkeletalMesh: the engine checks it once a morph plays.
+const FMcpUsageNeed McpMorphNeed{MATUSAGE_MorphTargets, TEXT("MorphTargets"), TEXT("bUsedWithMorphTargets")};
+
+const FMcpUsageNeed &McpNeedFor(EMaterialUsage Usage)
+{
+    return Usage == MATUSAGE_SkeletalMesh ? McpSkeletalNeed : Usage == MATUSAGE_SplineMesh ? McpSplineNeed
+           : Usage == MATUSAGE_Nanite ? McpNaniteNeed : Usage == MATUSAGE_MorphTargets ? McpMorphNeed : McpInstancedNeed;
+}
 
 #if MCP_HAS_MATERIAL_INSTANCE_USAGE_FLAGS
 // 5.8 gave material instances flags of their own, and sets a missing one without the engine's record of usage flags
@@ -146,8 +155,10 @@ void McpCheckUsage(UMaterialInterface *Interface, const FMcpUsageNeed &Need, con
     {
         return;
     }
-    // A missing flag is set on the base material, which its instances inherit; an unsaved one is saved where it is.
-    const FString Material = Unsaved ? Unsaved->GetPathName() : Base->GetPathName();
+    // A missing flag is named where the engine itself would set it: on the instance from 5.8 (which then compiles its
+    // own shaders, and no other instance of the base pays for them), on the base material before. An unsaved one is
+    // saved where it is.
+    const FString Material = Unsaved ? Unsaved->GetPathName() : Owner->GetPathName();
     for (const TSharedPtr<FJsonValue> &Seen : Out)
     {
         const TSharedPtr<FJsonObject> &Row = Seen->AsObject();
@@ -200,6 +211,11 @@ void McpCheckComponent(const UPrimitiveComponent *Part, const FString &Name, TAr
             McpCheckUsage(Part->GetMaterial(Slot), *Need, Name, Out);
         }
     }
+    const USkeletalMeshComponent *Skinned = Cast<USkeletalMeshComponent>(Part);
+    for (const int32 Slot : McpMaterialUsage::MorphSlots(Skinned ? MCP_SKELETAL_MESH_ASSET(Skinned) : nullptr))
+    {
+        McpCheckUsage(Part->GetMaterial(Slot), McpMorphNeed, Name, Out);
+    }
 }
 } // namespace
 
@@ -226,9 +242,15 @@ TArray<TSharedPtr<FJsonValue>> McpMissingMaterialUsage(UObject *Asset)
     }
     else if (const USkeletalMesh *Skeletal = Cast<USkeletalMesh>(Asset))
     {
-        for (const FSkeletalMaterial &Slot : Skeletal->GetMaterials())
+        const TSet<int32> Morphed = McpMaterialUsage::MorphSlots(Skeletal);
+        for (int32 Slot = 0; Slot < Skeletal->GetMaterials().Num(); ++Slot)
         {
-            McpCheckUsage(Slot.MaterialInterface, McpSkeletalNeed, FString(), Out);
+            UMaterialInterface *Held = Skeletal->GetMaterials()[Slot].MaterialInterface;
+            McpCheckUsage(Held, McpSkeletalNeed, FString(), Out);
+            if (Morphed.Contains(Slot))
+            {
+                McpCheckUsage(Held, McpMorphNeed, FString(), Out);
+            }
         }
     }
     else if (const UWorld *Level = Cast<UWorld>(Asset))
@@ -274,12 +296,11 @@ TArray<TSharedPtr<FJsonValue>> McpMissingMaterialUsage(UObject *Asset)
                 }
             }
         }
-        // What its graphs give a skeletal, instanced or spline mesh component at run time (a Set Material node).
+        // What its graphs give a mesh component at run time (a Set Material node): the usage of the component's kind,
+        // and Nanite or MorphTargets where the component itself needs them.
         for (const McpMaterialUsage::FRunTimeUse &Use : McpMaterialUsage::RunTimeUses(Blueprint))
         {
-            McpCheckUsage(Use.Material,
-                          Use.Usage == MATUSAGE_SkeletalMesh ? McpSkeletalNeed : Use.Usage == MATUSAGE_SplineMesh ? McpSplineNeed : McpInstancedNeed,
-                          Use.Node, Out);
+            McpCheckUsage(Use.Material, McpNeedFor(Use.Usage), Use.Node, Out);
         }
     }
     return Out;

@@ -5,7 +5,10 @@
 #include "Engine/Blueprint.h"
 #include "Materials/MaterialInterface.h"
 
+class UActorComponent;
+class UEdGraphPin;
 class UInstancedStaticMeshComponent;
+class USkeletalMesh;
 class UStaticMesh;
 
 // A material draws on a kind of mesh (skeletal, instanced, spline, ...) only with that usage flag. The editor sets a
@@ -41,7 +44,9 @@ bool Pending(UMaterialInterface* Owner, EMaterialUsage Usage);
 
 // A material a Blueprint gives a mesh component at run time (Set Material, Set Material By Name, Create Dynamic
 // Material Instance: a component function with a material as the node's own value) is never drawn there by the editor
-// outside Play, so nothing sets the usage that component's kind needs (McpMatUsageGraph.cpp).
+// outside Play, so nothing sets the usage that component needs (McpMatUsageGraph.cpp): what its class draws as
+// (skeletal, instanced, spline), and what the component itself adds, one use each: Nanite for a static mesh with
+// Nanite on, MorphTargets for a slot a morph target moves.
 struct FRunTimeUse
 {
     UMaterialInterface* Material = nullptr;
@@ -49,6 +54,31 @@ struct FRunTimeUse
     FString Node;  // "<graph>.<node title>"
 };
 TArray<FRunTimeUse> RunTimeUses(const UBlueprint* Blueprint);
+
+// The component a node's target pin reads when that is a Get of one of the Blueprint's own component variables: its
+// template in the construction script of the Blueprint or of a parent Blueprint, or on the class default object (a
+// native parent's component). Null for any other source (McpMatUsageTarget.cpp).
+const UActorComponent* TargetTemplate(const UBlueprint* Blueprint, const UEdGraphPin* Self);
+
+// Whether the component is a static mesh component that draws with Nanite: its own mesh has Nanite on, or one of
+// Given has (the meshes it is handed at run time).
+bool DrawsNanite(const UActorComponent* Part, TConstArrayView<const UStaticMesh*> Given);
+
+// The material slots of a skeletal mesh that one of its morph targets moves vertices of. With such a morph playing the
+// engine checks those slots' materials for the MorphTargets usage and draws the default material where it is missing
+// (USkinnedMeshComponent::UpdateMorphMaterialUsageOnProxy), whatever SkeletalMesh says.
+TSet<int32> MorphSlots(const USkeletalMesh* Mesh);
+
+// Whether a morph target of the skeletal mesh component's mesh moves Slot (any slot at all when Slot is INDEX_NONE).
+bool MorphsSlot(const UActorComponent* Part, int32 Slot);
+
+// The morph target usage for what the mesh draws in the slots its morph targets move, for a tool that gave it a morph
+// target. Out and the return as EnsureForMeshes.
+int32 EnsureForMorphSlots(const USkeletalMesh* Mesh, bool bSave, FJsonObject& Out);
+
+// The usage flags the material draws with, by the names set_material_usage takes (SkeletalMesh, Nanite, ...): a
+// material's own, and an instance's as it holds them, its own from 5.8 and its base material's before.
+TArray<FString> UsageNames(const UMaterialInterface* Material);
 
 // Ensure for each of the Blueprint's run-time uses, and the instanced mesh usage for what its instanced components draw
 // (EnsureForInstances); the owners that took a flag are saved when bSave. Out gets materialUsageSet and

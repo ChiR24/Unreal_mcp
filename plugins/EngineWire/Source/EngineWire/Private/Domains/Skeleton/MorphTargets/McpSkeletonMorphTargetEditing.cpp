@@ -1,3 +1,4 @@
+#include "Domains/MaterialAuthoring/Properties/McpMatUsage.h"
 #include "Domains/Skeleton/Assets/McpSkeletonAssetLoading.h"
 #include "Domains/Skeleton/Assets/McpSkeletonPayload.h"
 #include "Domains/Skeleton/MorphTargets/McpSkeletonMorphTargetDeltas.h"
@@ -193,6 +194,9 @@ void EditMorph(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSh
     Result->SetNumberField(TEXT("deltasApplied"), Deltas.Num());
     Result->SetNumberField(TEXT("lodIndex"), LODIndex);
     Result->SetBoolField(TEXT("created"), !bExisted);
+    // What the slots the morph moves draw needs the morph target usage: with it playing, the engine draws the default
+    // material in a slot without it, and the editor never shows that outside Play.
+    McpMaterialUsage::EnsureForMorphSlots(Mesh, GetJsonBoolField(Payload, TEXT("save"), true), *Result);
     McpSkeletonHandlers::SaveAndReport(Mesh, Payload, Result);
     Bridge->SendAutomationResponse(Socket, RequestId, true, bCreate
         ? FString::Printf(TEXT("Morph target '%s' created with %d deltas"), *MorphTargetName, Deltas.Num())

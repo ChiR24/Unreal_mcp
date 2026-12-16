@@ -14,6 +14,11 @@ const F = 'skeleton';
 const ESU = ['EditorScriptingUtilities'];
 const MESH_REQUIRED = ['skeletalMeshPath'];
 const MESH_SKELETON = { type: 'string', description: 'A skeletal mesh whose skeleton to read, instead of skeletonPath.' };
+// What a write that gives a mesh a morph target reports of the materials in the slots its morph targets move.
+const MORPH_USAGE_OUT = {
+  materialUsageSet: { type: 'array', items: { type: 'string' }, description: 'Materials in the slots the mesh\'s morph targets move that lacked the morph target usage flag: it is set and they are saved (in memory only with save false). With a morph playing the engine draws the default material in a slot without it, in Play and in a cooked game, and the editor never shows that outside Play. On UE 5.8 a material instance holds its own flags; before, its base material. Absent when none lacked it.' },
+  materialUsageMissing: { type: 'array', items: { type: 'string' }, description: 'Such materials left without it, each "<material> (MorphTargets): why": engine content, Play running, a material whose domain or base material takes no usage, or one whose asset could not be saved (set in memory only). Absent when none.' },
+} as const;
 
 export const SKELETON_PHYSICS_MORPH_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({ parentTool: T, id: `${T}.add_physics_body`, action: 'add_physics_body', family: F,
@@ -56,13 +61,15 @@ export const SKELETON_PHYSICS_MORPH_RECORDS: readonly CapabilityRecordSource[] =
     summary: 'Create morph target morphTargetName on a skeletal mesh from deltas: each moves vertexIndex (a vertex of LOD lodIndex, default 0) by positionDelta in cm, mesh space, every other vertex staying put. It is written into the mesh\'s source data, so the rebuild that follows makes it and every later rebuild keeps it (a mesh with no source data gets it in its render data only). A name the mesh has is answered alreadyExists and left alone (set_morph_target_deltas changes it); a vertexIndex the LOD lacks is INVALID_ARGUMENT, deltas that move nothing INVALID_MORPH_DATA, and morph targets the mesh has only in render data are refused (RENDER_ONLY_MORPHS) unless dropRenderOnlyMorphs. Saved unless save is false (saved).', whenToUse: ['Facial/shape blending needed.'], whenNotToUse: ['No morph targets.'],
     inputProps: { skeletalMeshPath: P.skeletalMeshPath, morphTargetName: P.morphTargetName, deltas: A.deltas, lodIndex: A.lodIndex, dropRenderOnlyMorphs: A.dropRenderOnlyMorphs, save: A.save }, required: ['skeletalMeshPath', 'morphTargetName'],
     effect: 'write', behavior: { longRunning: true }, latency: 'long-running', resources: 'high', plugins: ESU,
+    outputProps: MORPH_USAGE_OUT, outputRequired: [],
     exampleInput: { action: 'create_morph_target', skeletalMeshPath: '/Game/SM_Char', morphTargetName: 'smile', deltas: [{ vertexIndex: 0, positionDelta: { x: 0, y: 0, z: 1 } }] },
     exampleOutput: { success: true, message: 'Morph target created' } }),
   buildRecord({ parentTool: T, id: `${T}.set_morph_target_deltas`, action: 'set_morph_target_deltas', family: F,
     summary: 'Replace the deltas of morph target morphTargetName (made when the mesh lacks it) with deltas: each moves vertexIndex (a vertex of LOD lodIndex, default 0) by positionDelta in cm, mesh space, every other vertex staying put. Written into the mesh\'s source data and rebuilt, so the shape lasts through every later rebuild; created says whether the morph was made. A vertexIndex the LOD lacks is INVALID_ARGUMENT, deltas that move nothing INVALID_MORPH_DATA, and morph targets the mesh has only in render data are refused (RENDER_ONLY_MORPHS) unless dropRenderOnlyMorphs. Saved unless save is false (saved).', whenToUse: ['Morph shape must be authored.'], whenNotToUse: ['Use create_morph_target.'],
     inputProps: { skeletalMeshPath: P.skeletalMeshPath, morphTargetName: P.morphTargetName, deltas: A.deltas, lodIndex: A.lodIndex, dropRenderOnlyMorphs: A.dropRenderOnlyMorphs, save: A.save },
     required: ['skeletalMeshPath', 'morphTargetName'], effect: 'write', behavior: { longRunning: true }, latency: 'long-running', resources: 'high',
-    plugins: ESU, exampleInput: { action: 'set_morph_target_deltas', skeletalMeshPath: '/Game/SM_Char', morphTargetName: 'smile', deltas: [{ vertexIndex: 0, positionDelta: { x: 0, y: 0, z: 2 } }] },
+    plugins: ESU, outputProps: MORPH_USAGE_OUT, outputRequired: [],
+    exampleInput: { action: 'set_morph_target_deltas', skeletalMeshPath: '/Game/SM_Char', morphTargetName: 'smile', deltas: [{ vertexIndex: 0, positionDelta: { x: 0, y: 0, z: 2 } }] },
     exampleOutput: { success: true, message: 'Morph deltas set' } }),
   buildRecord({ parentTool: T, id: `${T}.import_morph_targets`, action: 'import_morph_targets', family: F,
     topics: ['import morph targets', 'transfer blend shapes', 'copy morph targets'],
@@ -82,6 +89,7 @@ export const SKELETON_PHYSICS_MORPH_RECORDS: readonly CapabilityRecordSource[] =
       unmatchedVertices: { type: 'number', description: 'Vertices farther than 2% of the source size from any source vertex.' },
       morphTargetsDropped: { type: 'array', items: { type: 'string' }, description: 'Render-only morph targets the rebuild removed, only with dropRenderOnlyMorphs true.' },
       saved: { type: 'boolean', description: 'Whether the mesh was saved.' },
+      ...MORPH_USAGE_OUT,
     },
     exampleInput: { action: 'import_morph_targets', skeletalMeshPath: '/Game/Characters/SK_Head', sourceMeshPath: '/Game/Characters/SK_Head_Sculpt', morphTargets: ['Smile'] } }),
   buildRecord({ parentTool: T, id: `${T}.get_skeleton_info`, action: 'get_skeleton_info', family: F,

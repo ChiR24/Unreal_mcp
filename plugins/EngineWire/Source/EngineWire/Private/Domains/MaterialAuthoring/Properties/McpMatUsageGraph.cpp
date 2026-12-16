@@ -14,8 +14,10 @@
 #include "K2Node_CallFunction.h"
 
 // Which usage a run-time material needs is the kind of component it goes on: the class of what the node's target pin
-// is wired to (Get Mesh on a Character is a skeletal mesh component). A target typed only as a primitive or mesh
-// component, or a material that arrives through a wire, cannot be told from the graph and is passed over.
+// is wired to (Get Mesh on a Character is a skeletal mesh component), and for a Get of one of the Blueprint's own
+// components what that component adds (Nanite, MorphTargets: McpMatUsageTarget.cpp). A target typed only as a
+// primitive or mesh component, or a material that arrives through a wire, cannot be told from the graph and is passed
+// over.
 namespace McpMaterialUsage
 {
 namespace
@@ -38,11 +40,10 @@ const UClass* TargetClass(const UEdGraphPin* Self)
     const UEdGraphPin* From = Self && Self->LinkedTo.Num() == 1 ? Self->LinkedTo[0] : nullptr;
     return From ? Cast<UClass>(From->PinType.PinSubCategoryObject.Get()) : nullptr;
 }
-} // namespace
 
-TArray<FRunTimeUse> RunTimeUses(const UBlueprint* Blueprint)
+// Every call of a primitive component's function in the Blueprint's graphs, with the graph it is in.
+void ForEachPartCall(const UBlueprint* Blueprint, TFunctionRef<void(const UEdGraph&, const UK2Node_CallFunction&)> Visit)
 {
-    TArray<FRunTimeUse> Out;
     TArray<UEdGraph*> Graphs;
     if (Blueprint)
     {
@@ -50,31 +51,82 @@ TArray<FRunTimeUse> RunTimeUses(const UBlueprint* Blueprint)
     }
     for (const UEdGraph* Graph : Graphs)
     {
-        if (!Graph)
+        for (int32 Index = 0; Graph && Index < Graph->Nodes.Num(); ++Index)
         {
-            continue;
-        }
-        for (const UEdGraphNode* Node : Graph->Nodes)
-        {
-            const UK2Node_CallFunction* Call = Cast<UK2Node_CallFunction>(Node);
+            const UK2Node_CallFunction* Call = Cast<UK2Node_CallFunction>(Graph->Nodes[Index]);
             const UFunction* Function = Call ? Call->GetTargetFunction() : nullptr;
-            if (!Function || !Function->GetOwnerClass()->IsChildOf(UPrimitiveComponent::StaticClass()))
+            if (Function && Function->GetOwnerClass()->IsChildOf(UPrimitiveComponent::StaticClass()))
             {
-                continue;
-            }
-            FRunTimeUse Use;
-            for (const UEdGraphPin* Pin : Call->Pins)
-            {
-                UMaterialInterface* Given = Pin->Direction == EGPD_Input && Pin->LinkedTo.Num() == 0 ? Cast<UMaterialInterface>(Pin->DefaultObject) : nullptr;
-                Use.Material = Given ? Given : Use.Material;
-            }
-            if (Use.Material && UsageFor(TargetClass(Call->FindPin(UEdGraphSchema_K2::PN_Self)), Use.Usage))
-            {
-                Use.Node = Graph->GetName() + TEXT(".") + Node->GetNodeTitle(ENodeTitleType::MenuTitle).ToString();
-                Out.Add(Use);
+                Visit(*Graph, *Call);
             }
         }
     }
+}
+
+// The asset a node holds as its own value: an input pin nothing is wired to (the last such pin's, when several do).
+template <typename AssetType>
+AssetType* Held(const UK2Node_CallFunction& Call)
+{
+    AssetType* Found = nullptr;
+    for (const UEdGraphPin* Pin : Call.Pins)
+    {
+        AssetType* Given = Pin->Direction == EGPD_Input && Pin->LinkedTo.Num() == 0 ? Cast<AssetType>(Pin->DefaultObject) : nullptr;
+        Found = Given ? Given : Found;
+    }
+    return Found;
+}
+
+// The slot a node names as its own value (Element Index; an empty one is 0), or INDEX_NONE when it is wired or the
+// slot is named another way.
+int32 SlotOf(const UK2Node_CallFunction& Call)
+{
+    const UEdGraphPin* Pin = Call.FindPin(TEXT("ElementIndex"));
+    return Pin && Pin->LinkedTo.Num() == 0 ? FCString::Atoi(*Pin->DefaultValue) : INDEX_NONE;
+}
+} // namespace
+
+TArray<FRunTimeUse> RunTimeUses(const UBlueprint* Blueprint)
+{
+    // The static meshes a component is handed at run time (a Set Static Mesh node's own value), by its template.
+    TMultiMap<const UActorComponent*, const UStaticMesh*> Handed;
+    ForEachPartCall(Blueprint, [&](const UEdGraph&, const UK2Node_CallFunction& Call)
+    {
+        const UStaticMesh* Mesh = Held<UStaticMesh>(Call);
+        if (const UActorComponent* Part = Mesh ? TargetTemplate(Blueprint, Call.FindPin(UEdGraphSchema_K2::PN_Self)) : nullptr)
+        {
+            Handed.Add(Part, Mesh);
+        }
+    });
+    TArray<FRunTimeUse> Out;
+    ForEachPartCall(Blueprint, [&](const UEdGraph& Graph, const UK2Node_CallFunction& Call)
+    {
+        FRunTimeUse Use;
+        Use.Material = Held<UMaterialInterface>(Call);
+        if (!Use.Material)
+        {
+            return;
+        }
+        const UEdGraphPin* Self = Call.FindPin(UEdGraphSchema_K2::PN_Self);
+        Use.Node = Graph.GetName() + TEXT(".") + Call.GetNodeTitle(ENodeTitleType::MenuTitle).ToString();
+        if (UsageFor(TargetClass(Self), Use.Usage))
+        {
+            Out.Add(Use);
+        }
+        // What the component itself adds to its class: read from the template the target is a Get of.
+        const UActorComponent* Part = TargetTemplate(Blueprint, Self);
+        TArray<const UStaticMesh*> Meshes;
+        Handed.MultiFind(Part, Meshes);
+        if (DrawsNanite(Part, Meshes))
+        {
+            Use.Usage = MATUSAGE_Nanite;
+            Out.Add(Use);
+        }
+        if (MorphsSlot(Part, SlotOf(Call)))
+        {
+            Use.Usage = MATUSAGE_MorphTargets;
+            Out.Add(Use);
+        }
+    });
     return Out;
 }
 

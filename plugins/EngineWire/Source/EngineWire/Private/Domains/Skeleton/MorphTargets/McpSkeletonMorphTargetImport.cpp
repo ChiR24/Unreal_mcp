@@ -1,4 +1,5 @@
 #include "Domains/Skeleton/McpSkeletonActions.h"
+#include "Domains/MaterialAuthoring/Properties/McpMatUsage.h"
 #include "Domains/Skeleton/Assets/McpSkeletonAssetLoading.h"
 #include "Domains/Skeleton/Assets/McpSkeletonPayload.h"
 #include "Domains/Skeleton/SkinWeights/McpSkeletonSkinWeightSource.h"
@@ -134,6 +135,8 @@ bool HandleImportMorphTargetsAction(UEngineWireSubsystem* Subsystem, const FStri
     Result->SetArrayField(TEXT("builtMorphTargets"), Built);
     Result->SetNumberField(TEXT("unmatchedVertices"), Unmatched);
     Result->SetStringField(TEXT("skeletalMeshPath"), TargetMesh->GetPathName());
+    // As create_morph_target does: the slots the morphs move need the morph target usage to draw once one plays.
+    McpMaterialUsage::EnsureForMorphSlots(TargetMesh, GetJsonBoolField(Payload, TEXT("save"), true), *Result);
     SaveAndReport(TargetMesh, Payload, Result);
     if (NotBuilt.Num() > 0)
     {

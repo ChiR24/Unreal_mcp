@@ -59,10 +59,25 @@ McpMaterialUsage::FEnsured ApplyAssignments(const FMeshSlots& Slots, const TArra
         ApplyToStaticMesh(Slots.Static, Assignments);
         return {};
     }
+    // A slot one of the mesh's morph targets moves needs the morph target usage too: with that morph playing, the engine
+    // draws the default material where it is missing. Read before the edit, while the render data is whole.
+    const TSet<int32> Morphed = McpMaterialUsage::MorphSlots(Slots.Skeletal);
     ApplyToSkeletalMesh(Slots.Skeletal, Assignments);
-    TArray<UMaterialInterface*> Given;
-    for (const FAssignment& Assignment : Assignments) Given.Add(Assignment.Material);
-    return McpMaterialUsage::Ensure(Given, MATUSAGE_SkeletalMesh);
+    TArray<UMaterialInterface*> Given, GivenMorphed;
+    for (const FAssignment& Assignment : Assignments)
+    {
+        Given.Add(Assignment.Material);
+        if (Morphed.Contains(Assignment.Index)) GivenMorphed.Add(Assignment.Material);
+    }
+    McpMaterialUsage::FEnsured Usage = McpMaterialUsage::Ensure(Given, MATUSAGE_SkeletalMesh);
+    if (GivenMorphed.Num() > 0)
+    {
+        const McpMaterialUsage::FEnsured Morph = McpMaterialUsage::Ensure(GivenMorphed, MATUSAGE_MorphTargets);
+        for (UMaterialInterface* Owner : Morph.Set) Usage.Set.AddUnique(Owner);
+        Usage.Missing.Append(Morph.Missing);
+        Usage.Usage += TEXT(", ") + Morph.Usage;
+    }
+    return Usage;
 }
 
 void ReportUsage(const McpMaterialUsage::FEnsured& Usage, bool bSave, FJsonObject& Out)
