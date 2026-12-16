@@ -18,7 +18,7 @@ const JUDGE_IN = {
   exposureTolerance: { type: 'number', minimum: 0.001, maximum: 4, description: 'Each held-out frame\'s threshold is the measurement\'s own frame against itself this much brighter (HDR-FLIP; default 0.1, 10%).' },
   flipThreshold: { type: 'number', minimum: 0, maximum: 1, description: 'A fixed mean HDR-FLIP threshold instead of the exposure tolerance\'s.' },
   frameSize: { type: 'integer', minimum: 64, maximum: 1024, description: 'The proof frames\' side, pixels (default 256).' },
-  framesDir: str('A folder on the editor\'s machine to write each proof frame to, linear PFM: <measurement>_<light angle>_engine (the whole frame as drawn), _measured and _model (the judged pixels).'),
+  framesDir: str('A folder inside the project to write each proof frame to, project-relative, {project_dir}/... or absolute under it (missing folders are made), linear PFM: <measurement>_<light angle>_engine (the whole frame as drawn), _measured and _model (the judged pixels).'),
   tau: { type: 'number', minimum: 0.00001, description: 'The compression knee of the fit\'s residual log(1 + f cos(theta_i) / tau), 1/sr (default 0.001).' },
 };
 const SLAB = { ...BOUNDARY, description: '{diffuseAlbedo, f0, f90 ([r, g, b]), roughness, hazeWeight, hazeRoughness}: the slab\'s parameters.' };
@@ -40,7 +40,7 @@ export const MEASURED_MATERIAL_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
     id: 'build_environment.audit_measured_material', action: 'audit_measured_material', family: F,
     topics: ['check a measured material', 'does the material match the measurement', 'audit brdf fit', 'merl material check'],
-    summary: 'Hold a measured material\'s Substrate slab instance to its MERL measurement, writing nothing. A preview world with nothing in it but a finely tessellated sphere (256 x 128, its vertex normals the sphere\'s own) wearing the instance and one directional light (no sky, atmosphere or shadow, a point source, pi lux so a white Lambertian surface reads 1), at each held-out angle between the light and the view (each such frame is the theta_d = angle / 2 slice of the measurement, one the fit never saw). The engine draws the sphere in linear scene colour; for every pixel whose ray meets the sphere within 98.5% of its radius, the measurement (read trilinearly between its bins) and the fitted model are drawn from the same ray as f(L, V) E cos(theta_i) in the sphere\'s tangent frame there; pixels the measurement has no sample for are left out of all three. Mean HDR-FLIP over those pixels: engine against measurement (the rule: under every held-out light at most the measurement\'s own frame against itself exposureTolerance brighter, or flipThreshold when given), engine against model, model against measurement. The model follows the path this editor renders with (gbuffer, shadingQuality, energyConservation, roughDiffuse). Needs an editor that renders, Substrate on, and an engine whose Substrate slab has a haze lobe. Refused: SUBSTRATE_UNAVAILABLE, MEASUREMENT_NOT_FOUND, INVALID_MEASUREMENT, MATERIAL_NOT_FOUND, RENDER_FAILED, PIE_ACTIVE.',
+    summary: 'Hold a measured material\'s Substrate slab instance to its MERL measurement, writing nothing unless framesDir asks for its proof frames. A preview world with nothing in it but a finely tessellated sphere (256 x 128, its vertex normals the sphere\'s own) wearing the instance and one directional light (no sky, atmosphere or shadow, a point source, pi lux so a white Lambertian surface reads 1), at each held-out angle between the light and the view (each such frame is the theta_d = angle / 2 slice of the measurement, one the fit never saw). The engine draws the sphere in linear scene colour; for every pixel whose ray meets the sphere within 98.5% of its radius, the measurement (read trilinearly between its bins) and the fitted model are drawn from the same ray as f(L, V) E cos(theta_i) in the sphere\'s tangent frame there; pixels the measurement has no sample for are left out of all three. Mean HDR-FLIP over those pixels: engine against measurement (the rule: under every held-out light at most the measurement\'s own frame against itself exposureTolerance brighter, or flipThreshold when given), engine against model, model against measurement. The model follows the path this editor renders with (gbuffer, shadingQuality, energyConservation, roughDiffuse). Needs an editor that renders, Substrate on, and an engine whose Substrate slab has a haze lobe. Refused: SUBSTRATE_UNAVAILABLE, MEASUREMENT_NOT_FOUND, INVALID_MEASUREMENT, MATERIAL_NOT_FOUND, RENDER_FAILED, PIE_ACTIVE.',
     whenToUse: ['A measured material should be checked against its measurement under new light.'],
     whenNotToUse: ['Making it: compile_measured_material.'],
     inputProps: {
@@ -49,7 +49,7 @@ export const MEASURED_MATERIAL_RECORDS: readonly CapabilityRecordSource[] = [
       ...JUDGE_IN,
     },
     outputProps: AUDIT_OUT,
-    required: ['measurement'], effect: 'read', latency: 'interactive', resources: 'medium',
+    required: ['measurement'], effect: 'read', policyOverride: { raisedBy: { framesDir: 'write' } }, latency: 'interactive', resources: 'medium',
     exampleInput: { action: 'audit_measured_material', measurement: '/data/merl/gold-metallic-paint.binary' },
   }),
   buildRecord({

@@ -7,6 +7,7 @@
 // sphere's tangent frame there. Pixels the measurement has no sample for are left out of all three.
 #include "Domains/LookDev/McpLookDev.h"
 #include "Domains/Inspect/Look/McpLookCamera.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
 #include "Foundation/Image/McpFlip.h"
 
 #include "Components/DirectionalLightComponent.h"
@@ -88,7 +89,8 @@ bool WritePfm(const FString &Path, const TArray<FLinearColor> &Pixels, const FIn
       Bytes.Append(reinterpret_cast<const uint8 *>(&C.R), 3 * sizeof(float));
     }
   }
-  return FFileHelper::SaveArrayToFile(Bytes, *Path);
+  FString Error;
+  return McpWriteProjectFile(Path, Bytes, Error);
 }
 } // namespace LookDevFrames
 
@@ -185,7 +187,7 @@ bool Judge(UMaterialInstanceConstant &Mi, const FMerl &Merl, const FSlab &Slab, 
   }
   Out.Ratio = SumModel > 0 ? SumEngine / SumModel : 0;
   if (!FramesDir.IsEmpty()) {
-    const FString Stem = FPaths::Combine(FramesDir, FString::Printf(TEXT("%s_%02d_"), *Merl.Name(), FMath::RoundToInt(Angle)));
+    const FString Stem = FPaths::Combine(FramesDir, FString::Printf(TEXT("%s_%02d_"), *Merl.Name(), FMath::RoundToInt32(Angle)));
     if (!WritePfm(Stem + TEXT("engine.pfm"), Drawn, Frame) || !WritePfm(Stem + TEXT("measured.pfm"), Measured, Frame) || !WritePfm(Stem + TEXT("model.pfm"), Model, Frame)) {
       OutWhy = FString::Printf(TEXT("framesDir: cannot write %s*.pfm"), *Stem);
       return false;

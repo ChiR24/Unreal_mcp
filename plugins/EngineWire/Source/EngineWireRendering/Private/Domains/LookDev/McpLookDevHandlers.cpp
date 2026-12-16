@@ -5,6 +5,7 @@
 #include "Domains/LookDev/McpLookDev.h"
 #include "EngineWireSubsystem.h"
 #include "Core/Routing/McpConsolidatedActionRouting.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
@@ -49,10 +50,17 @@ TSharedPtr<FJsonObject> Audit(const TSharedPtr<FJsonObject> &Payload, FString &O
   double Threshold = -1, Tolerance = 0.1, Size = 256;
   FString FramesDir;
   Payload->TryGetStringField(TEXT("framesDir"), FramesDir);
-  if (!FramesDir.IsEmpty() && !FPaths::DirectoryExists(FramesDir)) {
-    OutWhy = FString::Printf(TEXT("framesDir: no folder %s"), *FramesDir);
-    OutCode = TEXT("INVALID_ARGUMENT");
-    return nullptr;
+  if (!FramesDir.IsEmpty()) {
+    FString ProjectDir = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
+    FPaths::NormalizeDirectoryName(ProjectDir);
+    FramesDir.ReplaceInline(TEXT("{project_dir}"), *ProjectDir, ESearchCase::IgnoreCase);
+    FString ResolvedFramesDir, PathError;
+    if (!McpResolveProjectFilePath(FramesDir, ResolvedFramesDir, PathError)) {
+      OutWhy = FString::Printf(TEXT("framesDir: %s"), *PathError);
+      OutCode = TEXT("SECURITY_VIOLATION");
+      return nullptr;
+    }
+    FramesDir = ResolvedFramesDir;
   }
   Payload->TryGetNumberField(TEXT("flipThreshold"), Threshold);
   Payload->TryGetNumberField(TEXT("exposureTolerance"), Tolerance);

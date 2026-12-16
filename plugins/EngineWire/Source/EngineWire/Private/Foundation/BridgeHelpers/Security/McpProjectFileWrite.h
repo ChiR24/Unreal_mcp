@@ -8,7 +8,7 @@
  * between sent the write outside the project: here the file is opened first, and what was opened must be that path
  * before a byte is written. False with OutError otherwise, with nothing written outside the project.
  */
-bool McpWriteProjectFile(const FString& AbsolutePath, TArrayView<const uint8> Bytes, FString& OutError);
+ENGINEWIRE_API bool McpWriteProjectFile(const FString& AbsolutePath, TArrayView<const uint8> Bytes, FString& OutError);
 
 /** McpWriteProjectFile for text, written as UTF-8 without a byte-order mark. */
-bool McpWriteProjectText(const FString& AbsolutePath, const FString& Text, FString& OutError);
+ENGINEWIRE_API bool McpWriteProjectText(const FString& AbsolutePath, const FString& Text, FString& OutError);
