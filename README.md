@@ -418,7 +418,7 @@ Other engine plugins (Water, Iris, Online Services, Chooser, Pose Search, Model 
 | Bridge | Engine plugin | Used for |
 | --- | --- | --- |
 | `EngineWireChaosCache` | Chaos Caching | `record_sim_cache`, `verify_sim_cache`, `compare_sim_cache` |
-| `EngineWireCloth` | Chaos Cloth Asset | `make_cloth_asset`, `make_cloth_dataflow` and their checks |
+| `EngineWireCloth` | Chaos Cloth Asset, Chaos Cloth | `make_cloth_asset`, `make_cloth_dataflow` and their checks |
 | `EngineWireDMX` | DMX Engine, DMX Protocol | `patch_dmx_fixtures`, `verify_dmx_library` |
 | `EngineWireEpicMcp` | Model Context Protocol, Toolset Registry (UE 5.8 and later) | An EngineWire toolset in Epic's Toolset Registry |
 | `EngineWireFlesh` | Chaos Flesh, Tet Meshing | `make_flesh_asset`, `verify_flesh_asset` |
@@ -428,7 +428,7 @@ Other engine plugins (Water, Iris, Online Services, Chooser, Pose Search, Model 
 | `EngineWireMutable` | Mutable | `make_customizable_object`, `verify_customizable_object` |
 | `EngineWireNDisplay` | nDisplay | `make_ndisplay_config`, `verify_ndisplay_config` |
 | `EngineWirePlanarCut` | Planar Cut | The Voronoi cuts `make_destructible` makes (without it, pieces stay whole) |
-| `EngineWireRigLogic` | RigLogic, DNA Calib, MetaHuman SDK | `compile_rig_profile`, `process_face_performance`, `verify_rig_performance` |
+| `EngineWireRigLogic` | RigLogic, DNA Calib, MetaHuman SDK, MetaHuman Core Tech | `compile_rig_profile`, `process_face_performance`, `verify_rig_performance` |
 | `EngineWireTextureGraph` | Texture Graph | `compile_texture_graph` |
 | `EngineWireUSD` | USD Core | `verify_usd` (the OpenUSD reader) |
 | `EngineWireUSDStage` | USD Importer | `open_usd_stage`, `sync_usd_stage` |
