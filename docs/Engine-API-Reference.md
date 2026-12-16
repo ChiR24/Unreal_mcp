@@ -482,7 +482,7 @@ CMC->ApplyRootMotionSource(RMS);
 |------|---------|
 | `Runtime/Engine/Classes/GameFramework/DamageType.h` | Damage type |
 | `Runtime/Engine/Classes/GameFramework/ProjectileMovementComponent.h` | Projectiles |
-| `Runtime/Engine/Classes/Engine/HitResult.h` | Hit detection |
+| `Runtime/Engine/Classes/Engine/HitResult.h` | Hit detection (UE 5.0 has no such header: `FHitResult` is in `Engine/EngineTypes.h` there) |
 | `Runtime/Engine/Classes/Kismet/KismetSystemLibrary.h` | Trace functions |
 
 ### Damage System
@@ -596,7 +596,7 @@ SightConfig->PeripheralVisionAngleDegrees = 90.f;
 PerceptionComponent->ConfigureSense(*SightConfig);
 ```
 
-### State Tree (UE5.3+)
+### State Tree (a beta plugin on UE 5.0)
 Located at: `Plugins/Runtime/StateTree/`
 - Uses struct-based tasks (`FStateTreeTaskBase`) for performance
 - `FStateTreeExecutionContext` handles runtime
@@ -679,7 +679,7 @@ AM.LoadPrimaryAssets(ItemIds, TArray<FName>(),
 |------|---------|
 | `Runtime/Engine/Classes/Components/PrimitiveComponent.h` | Collision for interaction |
 | `Runtime/Engine/Classes/GameFramework/Actor.h` | Interactable actors |
-| `Runtime/Engine/Classes/Kismet/GameplayStatics.h` | Trace utilities |
+| `Runtime/Engine/Classes/Kismet/KismetSystemLibrary.h` | Trace utilities (`UWorld`'s own traces are in `Engine/World.h`) |
 
 ### Interactable Interface Pattern
 ```cpp
@@ -738,7 +738,7 @@ bool bHit = GetWorld()->LineTraceSingleByChannel(
 
 if (bHit && Hit.GetActor()->Implements<UInteractableInterface>())
 {
-    IInteractableInterface::Execute_OnInteract(Hit.GetActor(), this);
+    IInteractableInterface::Execute_OnInteract(Hit.GetActor(), GetOwner());  // the interactor is an actor: this component's owner
 }
 ```
 
