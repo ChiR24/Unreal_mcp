@@ -198,6 +198,20 @@ bool FMcpNativeGatewayExecuteSuiteTest::RunTest(const FString& Parameters)
 		UndeclaredRejected, Store.GetRecords().Num());
 	TestTrue(TEXT("missing-required cases were exercised"), MissingRequiredRejected > 0);
 
+	// The parameters wrapped in a second params object are named for what they are, not as one more unknown name.
+	const TSharedPtr<FJsonObject> WrapSchema = MakeShared<FJsonObject>();
+	const TSharedPtr<FJsonObject> WrapProperties = MakeShared<FJsonObject>();
+	WrapProperties->SetObjectField(TEXT("assetPath"), MakeShared<FJsonObject>());
+	WrapSchema->SetStringField(TEXT("type"), TEXT("object"));
+	WrapSchema->SetObjectField(TEXT("properties"), WrapProperties);
+	WrapSchema->SetBoolField(TEXT("additionalProperties"), false);
+	const TSharedPtr<FJsonObject> Wrapped = MakeShared<FJsonObject>();
+	Wrapped->SetObjectField(TEXT("params"), MakeShared<FJsonObject>());
+	FMcpSchemaViolationDetail WrapViolation;
+	TestFalse(TEXT("params inside params is refused"),
+		McpValidateObjectAgainstCanonicalSchema(Wrapped, WrapSchema, WrapViolation));
+	TestTrue(TEXT("params inside params says to move its keys up"), WrapViolation.Message.Contains(TEXT("one level up")));
+
 	// Fail-closed: a keyword this validator does not implement must be refused.
 	TSharedPtr<FJsonObject> ConditionalSchema = MakeShared<FJsonObject>();
 	ConditionalSchema->SetStringField(TEXT("type"), TEXT("object"));

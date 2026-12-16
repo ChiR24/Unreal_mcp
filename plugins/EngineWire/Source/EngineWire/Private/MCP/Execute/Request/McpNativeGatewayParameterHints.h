@@ -118,6 +118,13 @@ inline FString EnumValueHint(const FString& Key, const TSharedPtr<FJsonObject>& 
 // goes; empty for any other key.
 inline FString EnvelopeFieldHint(const FString& Key)
 {
+	// The parameters wrapped twice ({lookup, params: {assetPath}}): the list of allowed names read as names to put
+	// beside it, and the same call came back with another path. Worded for any depth: a batch step is wrapped the same way.
+	if (Key.Equals(TEXT("params"), ESearchCase::CaseSensitive))
+	{
+		return TEXT("Undeclared parameter 'params': the parameters are not wrapped in a second params object. Move the keys "
+			"it holds one level up, in its place");
+	}
 	for (const TCHAR* Field : {TEXT("consent"), TEXT("options"), TEXT("capability"), TEXT("tool"), TEXT("operation")})
 	{
 		if (Key.Equals(Field, ESearchCase::CaseSensitive))
