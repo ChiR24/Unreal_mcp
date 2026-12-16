@@ -189,7 +189,7 @@ export const MRQ_RECORDS: readonly CapabilityRecordSource[] = [
     behavior: { longRunning: true, safeToRetry: false },
     latency: 'long-running', resources: 'high', plugins: MRQ_PLUGINS,
     exampleInput: { action: 'start_render', jobId: 'render-job-1' },
-    exampleOutput: { success: true, outputDirectory: '{project_dir}/Saved/MovieRenders', renderContinuesAsynchronously: false, bCancellationDeadlineExpired: false },
+    exampleOutput: { success: true, outputDirectory: 'C:/Projects/MyGame/Saved/MovieRenders', renderContinuesAsynchronously: false, bCancellationDeadlineExpired: false },
   }),
   buildRecord({
     id: 'sequence.mrq.cancel_render', action: 'cancel_render', family: F, domain: D,

@@ -189,7 +189,8 @@ describe('plugin security contracts', () => {
     // reads from a plain socket. It destroys the listen socket and returns as the token refusal does.
     const tlsIdx = server.indexOf("to non-loopback '%s' without TLS");
     expect(tlsIdx).toBeGreaterThan(retIdx);
-    expect(server.slice(server.lastIndexOf('if (', tlsIdx), tlsIdx)).toContain('!bUseTls');
+    // The condition is TLS alone: joined to the token setting, a listener with the token required could start plain.
+    expect(server.slice(server.lastIndexOf('if (', tlsIdx), tlsIdx)).toMatch(/^if \(!bUseTls\) \{/u);
     expect(server.slice(tlsIdx, server.indexOf('}', tlsIdx))).toMatch(/DestroyListenSocket\(\);\s*return 0;\s*$/u);
   });
 

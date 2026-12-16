@@ -40,8 +40,10 @@ $repoRoot = Split-Path $PSScriptRoot -Parent
 $uplugin = Join-Path $repoRoot 'plugins\EngineWire\EngineWire.uplugin'
 $failures = @()
 # `powershell -File`, which npm runs this with, hands "-EngineRoots a,b" over as the one string "a,b": split it,
-# or the two roots of the usage line above are read as a single path that holds no engine.
-$EngineRoots = @($EngineRoots | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+# or the two roots of the usage line above are read as a single path that holds no engine. A string that is itself
+# a folder is one root, whatever commas its path holds.
+$EngineRoots = @($EngineRoots | ForEach-Object { if (Test-Path -LiteralPath $_) { $_ } else { $_ -split ',' } } |
+    ForEach-Object { $_.Trim() } | Where-Object { $_ })
 # Gates that ran against an engine. A skipped root is no evidence, so a run that ran none fails.
 $ran = 0
 
