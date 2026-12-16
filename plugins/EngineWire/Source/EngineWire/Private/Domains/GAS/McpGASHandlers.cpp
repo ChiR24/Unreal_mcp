@@ -45,6 +45,7 @@ bool UEngineWireSubsystem::HandleManageGASAction(
 
     if (McpGASHandlers::HandleGASTagRegistry(Context, SubAction) ||
         McpGASHandlers::HandleGASComponents(Context, SubAction) ||
+        McpGASHandlers::HandleGASStartingData(Context, SubAction) ||
         McpGASHandlers::HandleGASAttributes(Context, SubAction) ||
         McpGASHandlers::HandleGASAttributeValues(Context, SubAction) ||
         McpGASHandlers::HandleGASAbilityBasics(Context, SubAction) ||

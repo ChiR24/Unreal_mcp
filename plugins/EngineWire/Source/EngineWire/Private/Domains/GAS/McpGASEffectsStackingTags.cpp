@@ -1,5 +1,6 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/GAS/McpGASAbilityReflect.h"
+#include "Domains/GAS/McpGASEffectNotes.h"
 #include "Domains/GAS/McpGASPayloadFields.h"
 #include "Domains/GAS/McpGASRequestContext.h"
 #include "EngineWireSubsystem.h"
@@ -94,6 +95,13 @@ bool HandleGASEffectsStackingTags(const FGASRequestContext& Context, const FStri
         if (!StackDurationRefreshPolicy.IsEmpty()) Result->SetStringField(TEXT("stackDurationRefreshPolicy"), StackDurationRefreshPolicy);
         if (!StackPeriodResetPolicy.IsEmpty()) Result->SetStringField(TEXT("stackPeriodResetPolicy"), StackPeriodResetPolicy);
         if (!StackExpirationPolicy.IsEmpty()) Result->SetStringField(TEXT("stackExpirationPolicy"), StackExpirationPolicy);
+        // Read off the compiled class: what these settings do in play together with the others the effect holds.
+        const UGameplayEffect* Compiled = Blueprint->GeneratedClass ? Cast<UGameplayEffect>(Blueprint->GeneratedClass->GetDefaultObject()) : nullptr;
+        const FString Note = Compiled ? ApplicationExecutionNote(*Compiled) : FString();
+        if (!Note.IsEmpty())
+        {
+            Result->SetStringField(TEXT("note"), Note);
+        }
         Bridge->SendAutomationResponse(RequestingSocket, RequestId, true, TEXT("Stacking set"), Result);
         return true;
     }

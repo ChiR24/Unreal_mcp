@@ -5,6 +5,7 @@
 namespace McpGASHandlers
 {
 bool HandleGASComponents(const FGASRequestContext& Context, const FString& SubAction);
+bool HandleGASStartingData(const FGASRequestContext& Context, const FString& SubAction);
 bool HandleGASAttributes(const FGASRequestContext& Context, const FString& SubAction);
 bool HandleGASAbilityBasics(const FGASRequestContext& Context, const FString& SubAction);
 bool HandleGASAbilityPolicies(const FGASRequestContext& Context, const FString& SubAction);

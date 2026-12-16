@@ -1287,4 +1287,7 @@ export const PLAIN_PROBE: readonly PlainProbeCase[] = [
   { query: 'activate ability tag', accepted: ['control_actor.call_actor_function'] },
   { query: 'gameplay ability tags', accepted: ['manage_gas.configure_ability'] },
   { query: 'gameplay ability system', accepted: ['manage_gas.create_gas_asset', 'manage_gas.configure_asc'] },
+  // An actor holds an attribute set only once its Ability System Component is given it.
+  { query: 'attribute set on actor', accepted: ['manage_gas.configure_asc'] },
+  { query: 'give character attributes', accepted: ['manage_gas.configure_asc'] },
 ];

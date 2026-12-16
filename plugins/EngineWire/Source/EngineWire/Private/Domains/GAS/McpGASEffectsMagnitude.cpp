@@ -1,4 +1,5 @@
 #include "Domains/GAS/McpGASBPCreation.h"
+#include "Domains/GAS/McpGASEffectNotes.h"
 #include "Domains/GAS/McpGASPayloadFields.h"
 #include "Domains/GAS/McpGASRequestContext.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
@@ -129,6 +130,15 @@ bool HandleGASEffectsMagnitude(const FGASRequestContext& Context, const FString&
         {
             EffectCDO->Period = FScalableFloat(Period);
         }
+        // Whether a periodic effect also executes as it is applied (the engine's default) or only once a period has
+        // passed. A stacking effect whose period resets on application executes again at each one while this is on.
+        bool bOnApplication = true;
+        const bool bHasOnApplication = Payload->TryGetBoolField(TEXT("executeOnApplication"), bOnApplication)
+            && ExpectedPolicyValue != EGameplayEffectDurationType::Instant;
+        if (bHasOnApplication)
+        {
+            EffectCDO->bExecutePeriodicEffectOnApplication = bOnApplication;
+        }
 
         FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
         Step.Keep();
@@ -141,6 +151,7 @@ bool HandleGASEffectsMagnitude(const FGASRequestContext& Context, const FString&
         float VerifiedPeriod = 0.0f;
         float VerifiedDuration = 0.0f;
         bool bDurationReadable = false;
+        bool bVerifiedOnApplication = bOnApplication;
         if (UClass* CompiledClass = Blueprint->GeneratedClass)
         {
             if (UGameplayEffect* CompiledCDO = Cast<UGameplayEffect>(CompiledClass->GetDefaultObject()))
@@ -148,6 +159,7 @@ bool HandleGASEffectsMagnitude(const FGASRequestContext& Context, const FString&
                 VerifiedPolicy = McpEnumName(CompiledCDO->DurationPolicy);
                 VerifiedPeriod = CompiledCDO->Period.GetValueAtLevel(0.0f);
                 bDurationReadable = CompiledCDO->DurationMagnitude.GetStaticMagnitudeIfPossible(0.0f, VerifiedDuration);
+                bVerifiedOnApplication = CompiledCDO->bExecutePeriodicEffectOnApplication;
             }
         }
 
@@ -158,7 +170,7 @@ bool HandleGASEffectsMagnitude(const FGASRequestContext& Context, const FString&
         const bool bPolicyVerified = VerifiedPolicy == ExpectedPolicy;
         const bool bDurationVerified = ExpectedPolicyValue != EGameplayEffectDurationType::HasDuration ||
             (bDurationReadable && FMath::IsNearlyEqual(VerifiedDuration, Duration, KINDA_SMALL_NUMBER));
-        if (!bCompiled || !bPolicyVerified || !bDurationVerified || !bPeriodVerified)
+        if (!bCompiled || !bPolicyVerified || !bDurationVerified || !bPeriodVerified || (bHasOnApplication && bVerifiedOnApplication != bOnApplication))
         {
             Bridge->SendAutomationError(RequestingSocket, RequestId,
                 FString::Printf(TEXT("Duration/period could not be verified on the compiled class%s. The asset was NOT saved."),
@@ -184,7 +196,18 @@ bool HandleGASEffectsMagnitude(const FGASRequestContext& Context, const FString&
             Result->SetNumberField(TEXT("period"), VerifiedPeriod);
             Result->SetBoolField(TEXT("periodApplied"), ExpectedPolicyValue != EGameplayEffectDurationType::Instant && VerifiedPeriod > 0.0f);
         }
+        if (VerifiedPeriod > 0.0f && ExpectedPolicyValue != EGameplayEffectDurationType::Instant)
+        {
+            Result->SetBoolField(TEXT("executeOnApplication"), bVerifiedOnApplication);
+        }
         Result->SetStringField(TEXT("durationPolicy"), VerifiedPolicy);
+        // Read off the compiled class: what these settings do in play together with the others the effect holds.
+        const UGameplayEffect* Compiled = Blueprint->GeneratedClass ? Cast<UGameplayEffect>(Blueprint->GeneratedClass->GetDefaultObject()) : nullptr;
+        const FString Note = Compiled ? ApplicationExecutionNote(*Compiled) : FString();
+        if (!Note.IsEmpty())
+        {
+            Result->SetStringField(TEXT("note"), Note);
+        }
         Result->SetBoolField(TEXT("verifiedOnCompiledClass"), true);
         Result->SetBoolField(TEXT("savedToDisk"), true);
         Bridge->SendAutomationResponse(RequestingSocket, RequestId, true, TEXT("Duration set"), Result);
