@@ -53,9 +53,24 @@ void Input(UMaterialExpressionCustom &Custom, const TCHAR *Name, UMaterialExpres
   Custom.Inputs.Add(In);
 }
 
+UMaterialExpression *AddByClass(UMaterial &Material, const TCHAR *ClassPath, int32 X, int32 Y) {
+  UClass *Class = StaticLoadClass(UMaterialExpression::StaticClass(), nullptr, ClassPath);
+  if (!Class) {
+    return nullptr;
+  }
+  UMaterialExpression *E = NewObject<UMaterialExpression>(&Material, Class, NAME_None, RF_Transactional);
+  E->MaterialExpressionEditorX = X;
+  E->MaterialExpressionEditorY = Y;
+  MCP_GET_MATERIAL_EXPRESSIONS(&Material).Add(E);
+  return E;
+}
+
 UMaterialExpressionSceneTexture *Scene(UMaterial &Material, ESceneTextureId Id, int32 Y) {
-  UMaterialExpressionSceneTexture *S = Add<UMaterialExpressionSceneTexture>(Material, -700, Y);
-  S->SceneTextureId = Id;
+  // UE 5.0 and 5.1 compile this expression into Engine without an export macro, so a direct NewObject<T> cannot link there.
+  UMaterialExpressionSceneTexture *S = static_cast<UMaterialExpressionSceneTexture *>(AddByClass(Material, TEXT("/Script/Engine.MaterialExpressionSceneTexture"), -700, Y));
+  if (S) {
+    S->SceneTextureId = Id;
+  }
   return S;
 }
 
@@ -69,7 +84,7 @@ void Build(UMaterial &Material, bool bProbe) {
   Input(*Custom, TEXT("Color"), Scene(Material, PPI_PostProcessInput0, -300));
   Input(*Custom, TEXT("Base"), Scene(Material, PPI_BaseColor, -200));
   Input(*Custom, TEXT("Dummy"), Scene(Material, PPI_WorldNormal, -100));
-  Input(*Custom, TEXT("Exposure"), Add<UMaterialExpressionEyeAdaptation>(Material, -700, -400));
+  Input(*Custom, TEXT("Exposure"), AddByClass(Material, TEXT("/Script/Engine.MaterialExpressionEyeAdaptation"), -700, -400));
   int32 Y = 0;
   for (const TCHAR *Name : Scalars) {
     UMaterialExpressionScalarParameter *P = Add<UMaterialExpressionScalarParameter>(Material, -700, Y += 60);
