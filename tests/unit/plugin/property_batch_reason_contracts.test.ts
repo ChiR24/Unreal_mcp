@@ -17,10 +17,13 @@ describe('a property read or write over several objects', () => {
     expect(get).toContain('if (!Said) SaidFor.Add(Reply.Message, Path);');
   });
 
-  it('says a shared reason once in a refused write, after the names it holds for', () => {
+  it('says a shared reason once in a refused write, for the first target, and names the others after it', () => {
     const set = read('McpPropObjectSetBatch.cpp');
     expect(set).toContain('Out.Message = Out.bSuccess ? Done : Reasons(Failed);');
-    expect(set).toContain('Lines.Add(FString::Join(Names, TEXT(", ")) + TEXT(": ") + One.Value);');
+    // A refusal quotes the object it was for: the reasons are compared without those paths.
+    expect(set).toContain('const FString Shared = WithoutPaths(One.Value);');
+    expect(set).toContain('if (&Other != &One && WithoutPaths(Other.Value) == Shared) Others.Add(Other.Key);');
+    expect(set).toContain('TEXT(" (the same for %s)")');
     expect(set).not.toMatch(/Failed\.Add\(FString::Printf/u);
   });
 });

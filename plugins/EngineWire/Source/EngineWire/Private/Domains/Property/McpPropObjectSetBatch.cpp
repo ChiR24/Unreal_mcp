@@ -15,19 +15,37 @@ FMcpCapturedResponse RunCaptured(const FString& ItemId, const TSharedPtr<FJsonOb
 // A write that was refused: the target or property it was for, and why.
 using FRefusal = TPair<FString, FString>;
 
+// A reason without the object paths it quotes ('/Game/Map.Map:PersistentLevel.Light_3'): a refusal names the object it
+// was for, so two targets refused for the same reason differ in that path and in nothing else.
+FString WithoutPaths(const FString& Reason)
+{
+  FString Out;
+  int32 Copied = 0;
+  for (;;) {
+    const int32 At = Reason.Find(TEXT("'/"), ESearchCase::CaseSensitive, ESearchDir::FromStart, Copied);
+    const int32 Close = At == INDEX_NONE ? INDEX_NONE : Reason.Find(TEXT("'"), ESearchCase::CaseSensitive, ESearchDir::FromStart, At + 1);
+    if (Close == INDEX_NONE) break;
+    Out += Reason.Mid(Copied, At - Copied) + TEXT("''");
+    Copied = Close + 1;
+  }
+  return Out + Reason.Mid(Copied);
+}
+
 // "<name>: <why>" for each refusal. A reason several share (ten objects of one class that lack the property, each
-// answered with the same three lines) is said once, after the names it holds for.
+// answered with the same three lines) is said once, for the first of them, with the others named after it.
 FString Reasons(const TArray<FRefusal>& Failed)
 {
   TArray<FString> Lines, Said;
   for (const FRefusal& One : Failed) {
-    if (Said.Contains(One.Value)) continue;
-    Said.Add(One.Value);
-    TArray<FString> Names;
+    const FString Shared = WithoutPaths(One.Value);
+    if (Said.Contains(Shared)) continue;
+    Said.Add(Shared);
+    TArray<FString> Others;
     for (const FRefusal& Other : Failed) {
-      if (Other.Value == One.Value) Names.Add(Other.Key);
+      if (&Other != &One && WithoutPaths(Other.Value) == Shared) Others.Add(Other.Key);
     }
-    Lines.Add(FString::Join(Names, TEXT(", ")) + TEXT(": ") + One.Value);
+    Lines.Add(One.Key + TEXT(": ") + One.Value +
+              (Others.Num() > 0 ? FString::Printf(TEXT(" (the same for %s)"), *FString::Join(Others, TEXT(", "))) : FString()));
   }
   return FString::Join(Lines, TEXT("; "));
 }
