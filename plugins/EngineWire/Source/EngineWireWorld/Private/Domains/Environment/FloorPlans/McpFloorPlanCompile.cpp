@@ -48,7 +48,7 @@ TArray<TSharedPtr<FJsonValue>> Numbers(const FVector& V)
 void CommitPlan(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, FPlanJob& Job)
 {
     const double Committing = FPlatformTime::Seconds();
-    UWorld* World = Job.World;
+    UWorld* World = Job.World.Get();
     const TSharedPtr<FJsonObject>& Payload = Job.Payload;
     const TSharedPtr<FJsonObject>& Stated = Job.Stated;
     const TSharedPtr<FJsonObject>& Layout = Job.Layout;

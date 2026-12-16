@@ -42,8 +42,9 @@ void Commit(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<F
 {
     UWorld* Now = McpHandlerUtils::GetEditorWorld();
     double Passage = 0.0, Door = 0.0, Flight = 0.0;
-    if (Now == Job.World) Passes(Now, Passage, Door, Flight);
-    if (Now != Job.World || Door != Job.Door || Flight != Job.Flight)
+    UWorld* Read = Job.World.Get();
+    if (Now == Read && Now) Passes(Now, Passage, Door, Flight);
+    if (Now != Read || Door != Job.Door || Flight != Job.Flight)
     {
         if (Now && Job.Redone < MaxRedone)
         {
@@ -63,7 +64,7 @@ bool StartPlan(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSh
     const TSharedRef<FPlanJob, ESPMode::ThreadSafe> Job = MakeShared<FPlanJob, ESPMode::ThreadSafe>();
     Job->Began = FPlatformTime::Seconds();
     Job->World = McpHandlerUtils::GetEditorWorld();
-    if (!Job->World)
+    if (!Job->World.IsValid())
     {
         Bridge.SendAutomationError(Socket, RequestId, TEXT("No level is open to build in."), TEXT("NO_WORLD"));
         return true;
@@ -77,7 +78,7 @@ bool StartPlan(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSh
     }
     Job->Payload = Payload;
     Job->Redone = Redone;
-    Passes(Job->World, Job->Passage, Job->Door, Job->Flight);
+    Passes(Job->World.Get(), Job->Passage, Job->Door, Job->Flight);
     Job->Keep = MakeUnique<TArray<TStrongObjectPtr<UObject>>>();
     Job->Keep->Emplace(Job->Mesh);
     Job->ReadMs = (FPlatformTime::Seconds() - Job->Began) * 1000.0;
@@ -122,8 +123,9 @@ void SolvePlan(FPlanJob& Job)
         FReachProof Proof;
         bool bLevel = false;
         if (!McpAnytime::OnGameThreadSettled([&]() {
-                bLevel = McpHandlerUtils::GetEditorWorld() == Job.World; // the level read is still open
-                if (bLevel) Proof = Prove(Job.World, P, Pieces, *Job.Mesh);
+                UWorld* World = Job.World.Get();
+                bLevel = World && McpHandlerUtils::GetEditorWorld() == World; // the level read is still open
+                if (bLevel) Proof = Prove(World, P, Pieces, *Job.Mesh);
             }) || !bLevel)
         {
             Proof.Reached.Init(false, P.Rooms.Num());

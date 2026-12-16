@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "Foundation/Solvers/Anytime/McpAnytime.h"
 #include "UObject/StrongObjectPtr.h"
+#include "UObject/WeakObjectPtr.h"
 
 class AActor;
 class UEngineWireSubsystem;
@@ -167,7 +168,7 @@ struct FPlanJob
 {
     // As read on the game thread.
     TSharedPtr<FJsonObject> Payload;
-    UWorld* World = nullptr;     // read only in hops
+    TWeakObjectPtr<UWorld> World;      // read only in hops
     UStaticMesh* Mesh = nullptr; // held by Keep
     double Door = 0.0, Flight = 0.0, Passage = 0.0;
     double Began = 0.0, ReadMs = 0.0, SolvedAt = 0.0;
