@@ -222,34 +222,40 @@ void McpScopeContractToMember(const TSharedPtr<FJsonObject>& Contract, const FMc
 FString McpRequestedMember(const FMcpCapabilityRecord& Record, const TArray<FString>& ContentWords)
 {
 	if (Record.DispatchBySelector.IsEmpty() || ContentWords.Num() == 0) return FString();
+	// Words every member answers to: the family's own name, its domain and its family. Copied: the word cache's
+	// reference lasts until the next call.
+	TArray<FString> Shared = McpSearchWordsOf(McpLastDottedSegment(Record.Id)).Words;
+	Shared.Append(McpSearchWordsOf(Record.Domain).Words);
+	Shared.Append(McpSearchWordsOf(Record.Family).Words);
 	FString Best;
-	int32 BestHeld = 0;
-	bool bVerbOnly = false;
+	int32 BestWeight = 0;
 	bool bTied = false;
 	for (const TPair<FString, FString>& Member : Record.DispatchByActions)
 	{
 		const TArray<FString>& Named = McpSearchWordsOf(Member.Value).Words;
 		int32 Held = 0;
+		int32 Own = 0;
 		bool bBeyondVerb = false;
 		for (const FString& Asked : ContentWords)
 		{
 			if (!Named.Contains(Asked)) continue;
 			++Held;
+			Own += Shared.Contains(Asked) ? 0 : 1;
 			bBeyondVerb = bBeyondVerb || Asked != Named[0];
 		}
-		if (Held > BestHeld)
+		// Every word of its own past the verb must be asked for: "script" alone is not add_construction_script, and
+		// "create modifier" is add_effect_modifier, not set_modifier_magnitude.
+		bool bWhole = true;
+		for (int32 At = 1; At < Named.Num(); ++At) bWhole = bWhole && (Shared.Contains(Named[At]) || ContentWords.Contains(Named[At]));
+		const int32 Weight = Own > 0 && bBeyondVerb && bWhole ? Own * 64 + Held : 0;
+		bTied = Weight > 0 && Weight == BestWeight ? true : Weight > BestWeight ? false : bTied;
+		if (Weight > BestWeight)
 		{
 			Best = Member.Key;
-			BestHeld = Held;
-			bVerbOnly = !bBeyondVerb;
-			bTied = false;
-		}
-		else if (Held == BestHeld && Held > 0)
-		{
-			bTied = true;
+			BestWeight = Weight;
 		}
 	}
-	const FString* Action = BestHeld > 0 && !bTied && !bVerbOnly ? Record.DispatchByActions.Find(Best) : nullptr;
+	const FString* Action = BestWeight > 0 && !bTied ? Record.DispatchByActions.Find(Best) : nullptr;
 	return Action && !Action->Equals(McpCapabilityPublicAction(Record), ESearchCase::CaseSensitive) ? Best : FString();
 }
 

@@ -190,7 +190,7 @@ bool FMcpDescribeMemberTest::RunTest(const FString& Parameters)
 	const TSharedPtr<FJsonObject> Named = NextOf(TEXT("effect stacking"));
 	TestTrue(TEXT("a request that names one member describes it by its action"), Named->GetStringField(TEXT("action")) == TEXT("set_effect_stacking") &&
 		Named->GetStringField(TEXT("tool")) == Record.Parent && !Named->HasField(TEXT("capability")));
-	TestTrue(TEXT("a request two members hold alike keeps the family"), NextOf(TEXT("effect"))->HasField(TEXT("capability")));
+	TestTrue(TEXT("a word of the family's own name names no member"), NextOf(TEXT("effect"))->HasField(TEXT("capability")));
 	TestTrue(TEXT("a request that names none keeps the family"), NextOf(TEXT("spawn actor"))->HasField(TEXT("capability")));
 	FMcpCapabilityRecord Verbs;
 	Verbs.Id = TEXT("member_test.edit_thing");
@@ -207,6 +207,18 @@ bool FMcpDescribeMemberTest::RunTest(const FString& Parameters)
 	VerbRow.SetObjectField(TEXT("nextCall"), Kept);
 	McpPointRowAtMember(VerbRow, Verbs, McpRequestedMember(Verbs, VerbAlone));
 	TestTrue(TEXT("a member's verb alone names no member"), Kept->HasField(TEXT("capability")));
+	TArray<FString> VerbAndThing;
+	McpSearchWords(TEXT("add thing"), VerbAndThing);
+	TestEqual(TEXT("a verb names its member when the request names the family's thing too"), McpRequestedMember(Verbs, VerbAndThing), FString(TEXT("add")));
+	Verbs.DispatchByActions.Add(TEXT("long"), TEXT("add_long_part"));
+	TArray<FString> Half;
+	McpSearchWords(TEXT("long"), Half);
+	TArray<FString> Both;
+	McpSearchWords(TEXT("long part"), Both);
+	TestTrue(TEXT("half of a member's own words names no member"), McpRequestedMember(Verbs, Half).IsEmpty());
+	TestEqual(TEXT("all of them name it, over a member that holds fewer"), McpRequestedMember(Verbs, Both), FString(TEXT("long")));
+	Verbs.DispatchByActions.Add(TEXT("again"), TEXT("thing_add"));
+	TestTrue(TEXT("two members that hold the same words name none"), McpRequestedMember(Verbs, VerbAndThing).IsEmpty());
 	return true;
 }
 
