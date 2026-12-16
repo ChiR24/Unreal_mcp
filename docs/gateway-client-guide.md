@@ -48,7 +48,7 @@ it calls anything is treated as part of the contract:
   setting); the proxy hands the same text on and adds one line about itself.
   Most hosts inject it into the model's system prompt once per session, so it
   holds the longer version: workflow, error-code recovery and path conventions.
-- **Every response carries a next step** — search rows, describe replies and
+- **Discovery carries a next step** — search rows, describe replies and
   guided errors all include an executable `nextCall`; an empty search page says
   how to rephrase and points at `describe {}`; a `{ tool }` summary points at a
   filtered `search` via `browse`.
