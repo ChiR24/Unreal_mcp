@@ -27,6 +27,7 @@
 #include "Misc/CoreDelegates.h"
 #include "Misc/DelayedAutoRegister.h"
 #include "Misc/ITransaction.h"
+#include "RHI.h"
 #include "UObject/Package.h"
 
 namespace McpNavProbe {
@@ -87,6 +88,13 @@ UWorld *TakeAhead() {
 // buffers, which takes the frame in hand, so it runs on a later tick once the model's fence has passed.
 void MakeAhead() {
   if (GAhead || !GEngine) {
+    return;
+  }
+  if (GUsingNullRHI) {
+    // No renderer hands the new model's buffers out or passes their fence; there is nothing to wait for.
+    if (UWorld *World = Create(false)) {
+      GFree.Insert(Keep(World), 0);
+    }
     return;
   }
   GAhead = Create(true);
