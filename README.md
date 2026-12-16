@@ -98,7 +98,7 @@ A Datalog engine, an e-graph, OR-Tools CP-SAT, the clingo answer set solver and 
 <td width="33%" valign="top">
 
 **🤝 Agents and evidence**<br>
-Several agents in one editor with leases, per-agent rollback and branches; every call in a tamper-evident receipt ledger; long calls as MCP tasks.
+Several agents in one editor with leases, per-agent rollback and branches; every gateway call in a tamper-evident receipt ledger; long calls as MCP tasks.
 
 </td>
 </tr>
@@ -273,7 +273,7 @@ A typical exchange:
 - **Deletes need consent.** Every destructive capability, plus some risky writes, only runs with the `consentGrant` from `describe`, passed back as a top-level `consent` field.
 - **Names.** A call names the `tool` + `action` pair or a capability id, such as `"capability": "control_actor.spawn"`.
 - **Options.** `options.expect` states what should hold after the call (`"Lamp on Table"`, `"/Game/BP_Door compiles"`), and each verdict comes back with what was found and, for a failure, the call that fixes it; `options.require` must hold before anything runs. `options.select`, `omit`, `aggregate` and `maxReplyChars` shape the reply for a small context.
-- **Long calls.** A call still running at the client's time limit, or sent as a task, becomes an MCP task (`tasks/get`, `tasks/result`, `tasks/cancel`), kept on disk so a restart reports it.
+- **Long calls.** A call still open at 27 s answers a receipt whose task is still running, to read later with `manage_tools get_task_result`. A client that speaks MCP tasks gets a task instead (`tasks/get` and `tasks/cancel`, plus `tasks/result` and `tasks/list` on `2025-11-25`). Tasks are kept on disk, so a restart reports them.
 - **Local models.** `describe` with `grammar: "gbnf"` or `"json-schema"` returns a grammar whose every sentence is a valid call of that capability, for llama.cpp, XGrammar, Outlines or vLLM.
 
 Full reference with real replies: [Using the Gateway](https://github.com/ChiR24/Unreal_mcp/wiki/Using-the-Gateway).
@@ -359,7 +359,7 @@ Most setups touch one setting: `UE_PROJECT_PATH` for Route B; Route A needs none
 - **Consent for destructive work.** Deletes and some other writes need a per-call consent grant, which the plugin checks itself.
 - **Scoped tokens.** A token can be held to some scopes, folders and projects: a caller held to folders is judged by what each value names, and what it changed, saw or is told outside them is undone or withheld.
 - **Remote access** for cloud AI apps is off by default; each app signs in with OAuth and gets only what you allowed it, never `admin`, Python, C++ or a build.
-- **Receipt ledger.** Every call that reaches the editor, and every call the policy refuses, is kept in a tamper-evident log (`Saved/EngineWire/Ledger/receipts.log`) that holds no parameter values.
+- **Receipt ledger.** Every `execute` through the gateway that reaches the editor, and every one the policy refuses, is kept in a tamper-evident log (`Saved/EngineWire/Ledger/receipts.log`) that holds no parameter values.
 - **Guard rails.** Asset paths are limited to `/Game`, `/Engine`, `/Script`, `/Temp` and `/Niagara`, and a content path may also sit under a mount the connected editor reports; arguments the server treats as files (such as `filePath`, and `outputPath` even where it names an asset) never use the reported mounts; console commands that chain or quit the editor are blocked; the plugin's own settings are out of reach of automation.
 
 Details: [Security](https://github.com/ChiR24/Unreal_mcp/wiki/Security). Please report vulnerabilities privately through [GitHub security advisories](https://github.com/ChiR24/Unreal_mcp/security/advisories/new).

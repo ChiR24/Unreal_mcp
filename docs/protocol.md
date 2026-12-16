@@ -26,13 +26,14 @@ reach the client as they stream.
 
 The proxy sends to `UNREAL_MCP_URL` when set; otherwise, with `UE_PROJECT_PATH`, to
 the port the editor wrote in `Saved/MCP/endpoint.json` (`src/proxy/endpoint.ts`),
-and to `http://127.0.0.1:3000/mcp` without one. An endpoint file whose editor
+and to `http://127.0.0.1:3000/mcp` when there is no project path or no endpoint file. An endpoint file whose editor
 closed or died gives no upstream at all (that port may have a new owner, which must
 not get the token), and `NOT_CONNECTED` then names how the editor ended and, from
 `inflight.json` or `last-crash.json`, the call it was running. On a cold cache the
-first `initialize` waits up to 3 s for the editor's instructions; a call the editor's
-rate limit refused is sent again after the wait it asked for (up to 5 times and
-60 s, reported as progress); and when its client goes, the proxy ends its editor
+first `initialize` waits up to 3 s for the editor's instructions; a session call the
+editor's rate limit refused is sent again after the wait it asked for (up to 5 times
+and 60 s, reported as progress when the call carries a progress token; a `2026-07-28`
+request is relayed once, as it is); and when its client goes, the proxy ends its editor
 session with `DELETE`, so short-lived clients do not hold the editor's session slots.
 
 The plugin binds loopback by default. The native MCP HTTP/SSE transport never
@@ -109,7 +110,7 @@ that needs no consent also carries `signature` and `executeCall`, so describe ma
 skipped. The envelope says how it ranked (`ranking`: `lexical` until the dense
 encoder has loaded, then `hybrid`), pages with `nextCursor`, ranks the caller's whole
 task when `goal` is sent (`forGoal`), and lists this project's saved recipes that fit
-(`recipes`). A
+(`recipes`: on an unfiltered first page, for a caller that may read the project). A
 capability whose handler this build compiles out (a feature its
 `availability.compiled` lists that the build left out) reads
 `status: "unavailable"` with reason `not_compiled`, `missingFeature` and
@@ -202,7 +203,9 @@ cancelled, a late response for that operation is suppressed (the SSE socket
 closes without a result). A queued request is dropped before it runs. Work that
 registered a way to stop (`RegisterAutomationRequestCancellation`: `package_project`
 and its cook, `run_ubt`, lighting and HLOD builds, a Movie Render Queue render, a
-take recording, media and replay playback, frame-budget measurements) is stopped;
+take recording, the wait for a media player to open and for a replay to seek,
+frame-budget and budget-allocation measurements, write-contract mining, a destruction
+collapse test) is stopped;
 any other in-flight editor operation cannot be interrupted, so it runs to completion
 and only its late response is suppressed. The behavior is **session-scoped and
 bounded**:
