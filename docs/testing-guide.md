@@ -8,7 +8,7 @@
 | **Parameter audit** | Every action and parameter in the generated schemas against the integration cases | No |
 | **Search eval** | The search-ranking corpus and probes, over TypeScript copies of the native ranker (`tests/eval/`) | No |
 | **Integration** | `tests/integration.mjs` (cross-tool workflows) and `tests/mcp-tools/**/*.test.mjs` (one suite per area), against a live editor | Yes |
-| **Native automation** | The plugin's own C++ tests (`EngineWire.*` in the Session Frontend, `npm run native:check -- -EngineRoots <root>` to build and run them headless on Windows, one engine root per run), and the play tests a call kept with `options.expect` (`EngineWire.Generated.<id>`) | Yes |
+| **Native automation** | The plugin's own C++ tests (`EngineWire.*` in the Session Frontend, `npm run native:check -- -EngineRoots <root>[,<root>]` to build and run them headless on Windows, against each engine root), and the play tests a call kept with `options.expect` (`EngineWire.Generated.<id>`) | Yes |
 
 The public surface is the single `unreal` gateway tool. Integration cases still name the 23 internal parent tools and their actions; the runner sends each case through `unreal` as an `execute` call.
 
