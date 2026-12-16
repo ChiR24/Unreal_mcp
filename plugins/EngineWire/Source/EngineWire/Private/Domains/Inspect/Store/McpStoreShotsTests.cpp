@@ -8,6 +8,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Guid.h"
 #include "Misc/Paths.h"
+#include "Runtime/Launch/Resources/Version.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
@@ -141,7 +142,9 @@ bool FMcpStoreShotsTest::RunTest(const FString&)
     TestFalse(TEXT("the staging folder goes"), IFileManager::Get().DirectoryExists(*Staging));
     bWritten = Put(Staging / TEXT("Set_01.png"), TEXT("newer 1"));
     // the file manager retries the move of the missing file, warning each time, then logs its failure
+#if ENGINE_MAJOR_VERSION > 5 || (ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 3)
     AddExpectedMessage(TEXT("MoveFile was unable to move"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 0);
+#endif
     AddExpectedError(TEXT("Error moving file"), EAutomationExpectedErrorFlags::Contains, 1);
     TestFalse(TEXT("a staged file that is not there fails the swap"),
               bWritten && PutInPlace(Folder, TEXT("Set"), {Folder / TEXT("Set_01.png")}, {Staging / TEXT("Set_01.png"), Staging / TEXT("Set_02.png")}, Why));
