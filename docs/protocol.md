@@ -89,7 +89,8 @@ each guided error.
 ## Progressive gateway discovery
 
 Discovery is **never a full schema dump**; `describe` drills down one level per
-call, and `perActionSchemas` is `false` only on the `{ tool }` summary:
+call, and `perActionSchemas: false` marks the `{ tool }` summary alone (no other
+reply carries the field):
 
 1. `describe {}` -> the 12 intent families, then the domains; `{ intent }` -> that
    family's capabilities; `{ domain }` -> its families; `{ domain?, family }` -> its
@@ -98,8 +99,8 @@ call, and `perActionSchemas` is `false` only on the `{ tool }` summary:
    `limit` is sent, no `inputSchema` body), plus a `browse` call: `search`
    filtered to that tool, whose rows carry per-action summaries.
 3. `describe { capability }` or `{ tool, action }` -> the exact contract of that
-   capability: only the parameters the action declares
-   (`perActionSchemas: true`), never a parent-tool union.
+   capability: only the parameters the action declares, never a parent-tool
+   union.
 4. `describe { ..., param }` -> exactly one parameter's full schema.
 
 `search` returns capability rows (`capability`, `parentTool`, `action`,
