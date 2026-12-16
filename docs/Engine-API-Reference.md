@@ -247,7 +247,7 @@ FRigControlElement* Control = ControlRig->FindControl(ControlName);
 Control->Settings.ControlType = ERigControlType::Transform;
 
 // Set control value
-ControlRig->SetControlValue<FTransform>(ControlName, Transform);  // it wraps the value in an FRigControlValue itself
+ControlRig->SetControlValue(ControlName, FRigControlValue::Make<FTransform>(Transform));
 ```
 
 ### IK Retargeting
