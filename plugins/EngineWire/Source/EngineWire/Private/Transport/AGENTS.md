@@ -39,7 +39,7 @@ Connection/
 
 ## SECURITY INVARIANTS (non-negotiable)
 
-- **Loopback fail-closed.** Non-loopback bind requires `bAllowNonLoopback`, `bRequireCapabilityToken` AND `bEnableTls`. Any one of them alone is rejected (`WebSocket/McpBridgeWebSocketServer.cpp`). [the token requirement is machine-enforced: `tests/unit/plugin/security_contracts.test.ts`; the TLS requirement has no contract test yet]
+- **Loopback fail-closed.** Non-loopback bind requires `bAllowNonLoopback`, `bRequireCapabilityToken` AND `bEnableTls`. Any one of them alone is rejected (`WebSocket/McpBridgeWebSocketServer.cpp`). [machine-enforced: `tests/unit/plugin/security_contracts.test.ts`]
 - **Constant-time token compare.** Only `McpConstantTimeTokenEquals` (`../Foundation/McpSecureTokenCompare.h`). Replacing with `==`/`Equals` fails the contract test. [machine-enforced: `tests/unit/plugin/security_contracts.test.ts`]
 - **Origin rejection.** Non-empty `Origin` => close 4403 before upgrade. Never downgrade to allow browsers. [machine-enforced: `tests/unit/plugin/websocket_origin_contracts.test.ts`]
 - **Per-socket response correlation.** No automation response may reach an unrelated socket. [machine-enforced: `tests/unit/plugin/security_contracts.test.ts`]

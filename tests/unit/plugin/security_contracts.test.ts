@@ -184,6 +184,13 @@ describe('plugin security contracts', () => {
     expect(destroyIdx).toBeGreaterThan(secIdx);
     expect(retIdx).toBeGreaterThan(secIdx);
     expect(destroyIdx).toBeLessThan(retIdx);
+
+    // The same branch refuses a LAN bind without TLS: the token travels in bridge_hello, which anyone on the network
+    // reads from a plain socket. It destroys the listen socket and returns as the token refusal does.
+    const tlsIdx = server.indexOf("to non-loopback '%s' without TLS");
+    expect(tlsIdx).toBeGreaterThan(retIdx);
+    expect(server.slice(server.lastIndexOf('if (', tlsIdx), tlsIdx)).toContain('!bUseTls');
+    expect(server.slice(tlsIdx, server.indexOf('}', tlsIdx))).toMatch(/DestroyListenSocket\(\);\s*return 0;\s*$/u);
   });
 
   it('sets the WebSocket TLS up without the engine SSL manager, whose answer is false in every editor build', () => {
