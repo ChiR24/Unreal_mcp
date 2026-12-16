@@ -24,8 +24,9 @@ public:
     UPROPERTY(config, EditAnywhere, Category = "Connection")
     bool bAlwaysListen;
 
-    /** Host to bind the listening sockets. Default: 127.0.0.1 (loopback).
-     * To bind to LAN addresses (e.g., 0.0.0.0 or 192.168.x.x), enable bAllowNonLoopback in Security settings.
+    /** Host to bind the listening sockets. Default: 127.0.0.1 (loopback). Native MCP only ever binds loopback: a LAN
+     * host makes it fall back to 127.0.0.1, or not start when Allow Non Loopback is on. The WebSocket listener binds a
+     * LAN address only with Allow Non Loopback, Require Capability Token and Enable Tls.
      */
     UPROPERTY(config, EditAnywhere, Category = "Connection")
     FString ListenHost;
