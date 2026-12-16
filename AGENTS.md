@@ -155,7 +155,7 @@ npm run eval:check         # retrieval corpus over the native ranker's TS copy, 
 npm run tiers:check        # module tier rules (add -- --engine <root> to tell plugin from engine modules)
 npm run version:check      # every version file agrees
 npm run ortools:fetch      # OR-Tools CP-SAT libraries for this platform (-- all for every one)
-npm run native:check -- -EngineRoots <root>,<root>   # compile and headless-smoke the plugin (PowerShell)
+npm run native:check -- -EngineRoots <root>   # compile and headless-smoke the plugin (Windows; one engine root per run)
 npm run automation:sync
 npx vitest run tests/unit/<file>.test.ts
 ```

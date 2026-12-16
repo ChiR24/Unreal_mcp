@@ -55,7 +55,7 @@ Fab updates follow Epic's review, so the Fab build can trail the newest [release
 
 ### Install from source
 
-1. Copy this `EngineWire` folder into your project, with the `EngineWire*` bridge plugin folders that come beside it (each holds the actions that link one optional engine plugin, and stays off until `system_control enable_plugin` turns that engine plugin on):
+1. Copy this `EngineWire` folder into your project, with the `EngineWire*` bridge plugin folders that come beside it (each holds the actions that link one optional engine plugin, and stays off until `system_control enable_plugin` turns that engine plugin on and the editor restarts):
 
    ```text
    YourProject/Plugins/EngineWire/

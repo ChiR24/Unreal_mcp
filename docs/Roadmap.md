@@ -35,7 +35,7 @@ This roadmap outlines the comprehensive development plan for expanding the Unrea
 
 **Target**: ~2,825 actions covering all Unreal Engine subsystems and major plugin integrations. This is a **planning estimate of the intended surface, not the current measured count** — the callable count is the 1,951 `{tool, action}` pairs stated below.
 
-**Current sync (2026-12-16, `dev` after 0.6.1-beta-b)**: 767 capability records keep 1,951 `{tool, action}` pairs callable (0.6.0, the stable release: 453 and 1,612). Both figures are reproducible from `src/tools/catalog/capabilities/generated/canonical-registry.generated.json`: the record count is the array length, and 1,951 is the size of the set of distinct `legacyIds` entries flattened as `tool + '.' + action` across all records — folded families dispatch several such pairs from one record. The phases marked Complete or Partial below are the documented catalog surface as of this sync; the Partial phases list what the catalog does **not** currently offer. All of it is tracked through the 23 **internal** canonical parent tools, served by the plugin. The public MCP surface on both transports is the single `unreal` gateway tool; the 23 parents are reachable only through `unreal.execute` (see [`gateway-client-guide.md`](gateway-client-guide.md)). Phase 31+ remains the planned expansion area. Actions are already seeded through existing canonical tools in Phases 31-37, 39-41, 43, 45, 46 and 48 (each phase that gained them since 0.6.1-beta-b names them under **On `dev`**, often by other names than the planned ones, through the bridge plugins and domain packs); Phases 38, 42, 44 and 47 have none of their planned integrations.
+**Current sync (2026-12-16, `dev` after 0.6.1-beta-b)**: 767 capability records keep 1,951 `{tool, action}` pairs callable (0.6.0, the stable release: 453 and 1,612). Both figures are reproducible from `src/tools/catalog/capabilities/generated/canonical-registry.generated.json`: the record count is the array length, and 1,951 is the size of the set of distinct `legacyIds` entries flattened as `tool + '.' + action` across all records — folded families dispatch several such pairs from one record. The phases marked Complete or Partial below are the documented catalog surface as of this sync; the Partial phases list what the catalog does **not** currently offer. All of it is tracked through the 23 **internal** canonical parent tools, served by the plugin. The public MCP surface on both transports is the single `unreal` gateway tool (an app signed in through remote access also gets `unreal_look`, its read-only twin, which runs the read capabilities); the 23 parents are reachable only through `unreal.execute` (see [`gateway-client-guide.md`](gateway-client-guide.md)). Phase 31+ remains the planned expansion area. Actions are already seeded through existing canonical tools in Phases 31-37, 39-41, 43, 45, 46 and 48 (each phase that gained them since 0.6.1-beta-b names them under **On `dev`**, often by other names than the planned ones, through the bridge plugins and domain packs); Phases 38, 42, 44 and 47 have none of their planned integrations.
 
 **What a checked box means here**: a ticked item means the action is **documented and backed by a capability record** in the current catalog. It is not a claim of universal live verification. `npm run test:unit` runs real TypeScript behaviour tests and mock-based tests alongside the source-contract gates, and `npm run test:params` audits declared parameters against the catalog and integration cases — none of that replaces running the integration suite (`npm test`) against a live Unreal editor. **Full platform and engine-version compatibility requires running the engine tests on each target**; the plugin declares support for UE 5.0-5.8 but most actions have only been exercised on a subset of those versions.
 
@@ -1428,10 +1428,11 @@ The following phases represent the comprehensive expansion to enable **full proj
 
 **Tools**: Planned data, save, gameplay-tag, and config capability families; current project-setting baseline lives on `system_control`.
 
-**Status**: `get_project_settings` and `set_project_setting` (`system_control`) and the data-table family are documented and catalog-backed. Data assets proper, save slots, gameplay tags, and expanded config hierarchy actions remain planned. The capabilities named under **On `dev`** above cover parts of it under their own names; the checklist below still names the planned surface.
+**Status**: `get_project_settings` and `set_project_setting` (`system_control`) and the data-table family are documented and catalog-backed. `create_data_asset` (`manage_asset`, any DataAsset class) is catalog-backed on `dev`. Primary data assets, save slots, gameplay tags, and expanded config hierarchy actions remain planned. The capabilities named under **On `dev`** above cover parts of it under their own names; the checklist below still names the planned surface.
 
 ### 31.1 Data Assets
-- [ ] `create_data_asset`, `create_primary_data_asset`
+- [x] `create_data_asset` (`manage_asset`, any DataAsset class)
+- [ ] `create_primary_data_asset`
 - [x] `create_data_table`, `add_data_table_row`, `update_data_table_row`, `delete_data_table_row`
       — all four remain separately callable as `manage_asset` `{tool, action}` pairs; what folds them is the
       *record* layer, not the action layer:
@@ -1575,9 +1576,9 @@ The following phases represent the comprehensive expansion to enable **full proj
 
 **Goal**: Complete editor automation.
 
-**Tools**: `control_editor` for viewport/mode configuration and the Epic Toolset Registry, and `inspect` for the selection read; the rest of this phase is planned and has no parent tool.
+**Tools**: `control_editor` for viewport/mode configuration and the Epic Toolset Registry, `inspect` for the selection read, `control_actor` for actor groups, `animation_physics` for physical materials and `manage_blueprint` for implementing an interface; the rest of this phase is planned and has no parent tool.
 
-**Status**: Only the ticked items below (34.1 `set_editor_mode`, 34.3 `get_selected_actors`, 34.9 toolsets) are documented and catalog-backed. Everything unticked in 34.1-34.8 is planned. The capabilities named under **On `dev`** above cover parts of it under their own names; the checklist below still names the planned surface.
+**Status**: Only the ticked items below (34.1 `set_editor_mode`, 34.3 `get_selected_actors` and `group_actors`, 34.5 `create_physical_material`, 34.8 `implement_interface`, 34.9 toolsets) are documented and catalog-backed. Everything unticked in 34.1-34.8 is planned. The capabilities named under **On `dev`** above cover parts of it under their own names; the checklist below still names the planned surface.
 
 ### 34.1 Editor Modes
 - [x] `set_editor_mode` (place, paint, landscape, foliage, mesh_paint; `control_editor.configure_viewport` setting `editor_mode`)
@@ -1601,7 +1602,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 - [ ] `select_actors_in_volume`
 - [ ] `deselect_all`
 - [x] `get_selected_actors` (`inspect.get_editor_state`)
-- [ ] `group_actors`, `ungroup_actors`
+- [x] `group_actors`, `ungroup_actors` (`control_actor.group_actors`, `op: group` or `ungroup`)
 
 ### 34.4 Collision
 - [ ] `create_collision_channel`
@@ -1646,7 +1647,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 - [x] `list_editor_toolsets`, `call_editor_tool`: Epic's Toolset Registry behind this gateway's scopes and consent (`control_editor`)
 - [x] `call_editor_tool_destructive`: tools named for deleting or resetting, under the destructive scope and elevated consent (script, console and `ConfigSettingsToolset` tools are never called)
 
-> **Note**: 34.9, 34.1 and 34.3 are the three subsections of Phase 34 with any shipped surface. 34.2 and 34.4-34.8 have no parent tool and no callable actions today.
+> **Note**: 34.1, 34.3, 34.5, 34.8 and 34.9 are the subsections of Phase 34 with any shipped surface. 34.2, 34.4, 34.6 and 34.7 have no parent tool and no callable actions today.
 
 ---
 
@@ -1889,7 +1890,8 @@ Still open, and genuinely useful — post-import tuning of migrated content:
 - [ ] `import_fbx_interchange`, `import_gltf_interchange`, `import_usd_interchange`, `import_obj_interchange`
 
 ### 37.3 USD
-- [ ] Stage: `create_usd_stage`, `open_usd_stage`, `save_usd_stage`, `close_usd_stage`
+- [x] Stage: `open_usd_stage` (`manage_asset`, through the `EngineWireUSDStage` bridge, with `sync_usd_stage`)
+- [ ] Stage: `create_usd_stage`, `save_usd_stage`, `close_usd_stage`
 - [ ] Prims: `create_usd_prim`, `set_prim_transform`, `set_prim_attribute`, `add_prim_reference`, `add_prim_payload`
 - [ ] Layers: `create_usd_layer`, `add_sublayer`, `set_edit_target`, `mute_layer`
 - [ ] Export: `export_level_to_usd`, `export_actors_to_usd`, `configure_usd_export_options`
@@ -2157,7 +2159,8 @@ Still open, and genuinely useful — post-import tuning of migrated content:
 - [ ] Achievements: `get_achievements`, `unlock_achievement`, `get_achievement_progress`, `write_achievement_progress`
 - [ ] Leaderboards: `read_leaderboard`, `write_leaderboard`, `get_leaderboard_entries`
 - [ ] Stats: `read_stats`, `write_stats`
-- [ ] Voice: `configure_voice_chat`, `mute_player`, `set_voice_volume`
+- [x] Voice: `mute_player` (`manage_networking`, the Online Subsystem's voice interface)
+- [ ] Voice: `configure_voice_chat`, `set_voice_volume`
 
 ### 43.2 Epic Online Services (EOS)
 - [ ] Platform: `initialize_eos`, `configure_eos_settings`

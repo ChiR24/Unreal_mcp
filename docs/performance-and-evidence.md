@@ -239,8 +239,10 @@ its own rather than taking the deterministic gates with it. See
 
 Not in hosted CI, and therefore not proven by a green run: `npm test`
 (integration — needs a live editor), the plugin's own automation tests
-(`npm run native:check`, which builds the plugin against each engine root it is
-given and runs them headless), and `lint:cpp`. Two opt-in jobs need an engine:
+(`npm run native:check -- -EngineRoots <root>`, on Windows: it builds the plugin
+against that engine root and runs them headless; it skips a root that holds no
+engine and still passes, so read its output for `SKIP` before taking a pass as
+evidence), and `lint:cpp`. Two opt-in jobs need an engine:
 plugin packaging runs only when `UNREAL_ENGINE_ROOT` is set, and the live
 integration suite only on a self-hosted runner switched on by
 `UNREAL_LIVE_TESTS`.

@@ -325,9 +325,12 @@ forms, and **neither wins by precedence**.
 {
   "operation": "execute",
   "capability": "asset.import",
-  "params": { "sourcePath": "/tmp/mesh.fbx", "destinationPath": "/Game/Imported/mesh" }
+  "params": { "sourcePath": "Saved/Imports/mesh.fbx", "destinationPath": "/Game/Imported/mesh" }
 }
 ```
+
+`sourcePath` names a file inside the project folder (`<Project>/Saved/Imports/mesh.fbx` here); a path outside it is
+refused with `SECURITY_VIOLATION`.
 
 **Legacy** — the pre-gateway `{tool, action}` spelling, generated from each
 record's `legacyIds`:
@@ -337,7 +340,7 @@ record's `legacyIds`:
   "operation": "execute",
   "tool": "manage_asset",
   "action": "import",
-  "params": { "sourcePath": "/tmp/mesh.fbx", "destinationPath": "/Game/Imported/mesh" }
+  "params": { "sourcePath": "Saved/Imports/mesh.fbx", "destinationPath": "/Game/Imported/mesh" }
 }
 ```
 
