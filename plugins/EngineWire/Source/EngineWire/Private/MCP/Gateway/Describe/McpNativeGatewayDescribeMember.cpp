@@ -243,7 +243,15 @@ void McpScopeContractToMember(const TSharedPtr<FJsonObject>& Contract, const FMc
 	TSharedPtr<FJsonObject> Member = MakeShared<FJsonObject>();
 	Member->SetStringField(TEXT("selector"), Selector);
 	Member->SetStringField(TEXT("value"), Value);
-	Member->SetNumberField(TEXT("otherMembers"), FMath::Max(0, Record.DispatchByActions.Num() - 1));
+	// The other members by the action a describe of each takes. A count alone sent a caller that needed a sibling (a
+	// pin's value after create_node) back to the whole family to learn its name. A family has 30 members at most.
+	const FString* const Own = Record.DispatchByActions.Find(Value);
+	TArray<FString> Others;
+	for (const TPair<FString, FString>& Entry : Record.DispatchByActions)
+	{
+		if (!Own || !Entry.Value.Equals(*Own, ESearchCase::CaseSensitive)) Others.AddUnique(Entry.Value);
+	}
+	Member->SetArrayField(TEXT("otherMembers"), McpHandlerUtils::ToJsonStringArray(Others));
 	Member->SetNumberField(TEXT("parametersOfOthers"), Dropped);
 	if (Needs.Num() > 0) Member->SetArrayField(TEXT("required"), McpHandlerUtils::ToJsonStringArray(Needs));
 	Member->SetObjectField(TEXT("wholeFamily"), Whole);

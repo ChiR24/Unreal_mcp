@@ -167,6 +167,8 @@ bool FMcpDescribeMemberTest::RunTest(const FString& Parameters)
 	const TSharedPtr<FJsonObject> Block = Member->GetObjectField(TEXT("member"));
 	TestTrue(TEXT("it says what was left out and where the family is"), Block->GetStringField(TEXT("value")) == TEXT("stacking") &&
 		Block->GetNumberField(TEXT("parametersOfOthers")) == 1 && Block->GetObjectField(TEXT("wholeFamily"))->GetStringField(TEXT("capability")) == Record.Id);
+	const TArray<TSharedPtr<FJsonValue>>& Siblings = Block->GetArrayField(TEXT("otherMembers"));
+	TestTrue(TEXT("and names the other members by the action a describe of each takes"), Siblings.Num() == 1 && Siblings[0]->AsString() == TEXT("set_effect_duration"));
 
 	// The record is as it was: the next describe of the family lists everything.
 	TestTrue(TEXT("the record's schema still holds every parameter"), Properties->HasField(TEXT("period")) && Properties->Values.Num() == 4);
