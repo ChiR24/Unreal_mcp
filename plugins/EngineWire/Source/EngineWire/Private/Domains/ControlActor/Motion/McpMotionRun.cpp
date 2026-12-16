@@ -50,17 +50,23 @@ UObject *McpFindAttributeOwner(AActor *Actor, const FString &Wanted, FName &OutA
   return nullptr;
 }
 
+// A gameplay attribute's current value: a number, which a judge clause and a start trigger can compare. Unset for any
+// other property.
+TOptional<float> McpAttributeCurrent(UObject *Owner, FProperty *Property) {
+  const FStructProperty *Data = CastField<FStructProperty>(Property);
+  const FFloatProperty *Current = Data && McpIsAttributeData(Data->Struct) ? FindFProperty<FFloatProperty>(Data->Struct, TEXT("CurrentValue")) : nullptr;
+  return Current ? TOptional<float>(Current->GetPropertyValue_InContainer(Data->ContainerPtrToValuePtr<void>(Owner))) : TOptional<float>();
+}
+
 // Each property's value as JSON, by the name it was asked by.
 TSharedPtr<FJsonObject> McpMotionPropertyValues(const TArray<FMcpMotionProperty> &Properties) {
   TSharedPtr<FJsonObject> Values = MakeShared<FJsonObject>();
   for (const FMcpMotionProperty &Watched : Properties) {
     UObject *Owner = Watched.Owner.Get();
     if (FProperty *Property = Owner ? Owner->GetClass()->FindPropertyByName(Watched.Property) : nullptr) {
-      // A gameplay attribute is read as its current value: a number, which a judge clause can compare.
-      const FStructProperty *Data = CastField<FStructProperty>(Property);
-      const FFloatProperty *Current = Data && McpIsAttributeData(Data->Struct) ? FindFProperty<FFloatProperty>(Data->Struct, TEXT("CurrentValue")) : nullptr;
-      if (Current) {
-        Values->SetNumberField(Watched.Label, Current->GetPropertyValue_InContainer(Data->ContainerPtrToValuePtr<void>(Owner)));
+      const TOptional<float> Current = McpAttributeCurrent(Owner, Property);
+      if (Current.IsSet()) {
+        Values->SetNumberField(Watched.Label, Current.GetValue());
       } else {
         Values->SetField(Watched.Label, McpPropertyReflection::ExportPropertyToJsonValueOrText(Owner, Property));
       }
@@ -159,6 +165,21 @@ TSharedPtr<FJsonObject> McpMotionResult(const FMcpMotionRun &Run, const FString 
     Data->SetBoolField(TEXT("windowRestored"), true);
   }
   return Data;
+}
+
+bool McpMotionValueText(AActor *Actor, const FString &Name, FString &OutValue) {
+  UObject *Owner = nullptr;
+  FName Attribute;
+  FProperty *Property = McpResolveActorPropertyPath(Actor, Name, Owner);
+  if (!Property && (Owner = McpFindAttributeOwner(Actor, Name, Attribute)) != nullptr) {
+    Property = Owner->GetClass()->FindPropertyByName(Attribute);
+  }
+  if (!Property) {
+    return false;
+  }
+  const TOptional<float> Current = McpAttributeCurrent(Owner, Property);
+  OutValue = Current.IsSet() ? FString::SanitizeFloat(Current.GetValue()) : McpPropertyReflection::GetPropertyValueAsString(Owner, Property);
+  return true;
 }
 
 void McpResolveMotionProperties(AActor *Actor, const TArray<TSharedPtr<FJsonValue>> *Names, TArray<FMcpMotionProperty> &Out,

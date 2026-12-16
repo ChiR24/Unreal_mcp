@@ -1,4 +1,5 @@
 #include "Domains/ControlActor/McpActorSupport.h"
+#include "Domains/ControlActor/Motion/McpMotionRun.h"
 #include "Domains/ControlEditor/McpEditorSupport.h"
 #include "Engine/World.h"
 #include "Foundation/Reflection/McpPropertyReflection.h"
@@ -78,10 +79,11 @@ bool McpInitMotionTrigger(AActor *Gate, const TSharedPtr<FJsonObject> &When, UWo
     return false;
   }
   Out.Property = PropertyName;
-  UObject *Owner = nullptr;
-  if (!McpResolveActorPropertyPath(Gate, PropertyName, Owner)) {
-    Error = FString::Printf(TEXT("startWhen.propertyName '%s' is not a property of %s or, as Component.Property, "
-                                 "of one of its components."), *PropertyName, *Gate->GetClass()->GetName());
+  // Whatever a sample reads under that name (McpMotionValueText): a property, a component's, a gameplay attribute.
+  FString Held;
+  if (!McpMotionValueText(Gate, PropertyName, Held)) {
+    Error = FString::Printf(TEXT("startWhen.propertyName '%s' is not a property of %s, nor of one of its components (as "
+                                 "Component.Property), nor a gameplay attribute it holds."), *PropertyName, *Gate->GetClass()->GetName());
     return false;
   }
   // Read by the value's own JSON type: TryGetBoolField coerces a number (non-zero)
@@ -113,12 +115,10 @@ bool McpInitMotionTrigger(AActor *Gate, const TSharedPtr<FJsonObject> &When, UWo
 // so the run starts as it next appears instead of partway through.
 bool McpMotionTriggerFired(FMcpMotionTrigger &Trigger) {
   AActor *Gate = Trigger.Actor.Get();
-  UObject *Owner = nullptr;
-  FProperty *Property = IsValid(Gate) ? McpResolveActorPropertyPath(Gate, Trigger.Property, Owner) : nullptr;
-  if (!Property) {
+  FString Value;
+  if (!IsValid(Gate) || !McpMotionValueText(Gate, Trigger.Property, Value)) {
     return false;
   }
-  const FString Value = McpPropertyReflection::GetPropertyValueAsString(Owner, Property);
   const bool bMatch = McpMotionValueMatches(Value, Trigger.Equals);
   const bool bFired = bMatch && (Trigger.bSeen ? !McpMotionValueMatches(Trigger.Last, Trigger.Equals)
                                                : !Trigger.bWaitForChange);

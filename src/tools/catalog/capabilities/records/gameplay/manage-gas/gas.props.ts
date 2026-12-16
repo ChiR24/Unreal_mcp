@@ -20,6 +20,10 @@ export const GAS_P: PropertyMap = {
   grantedAttributeSet: str('The attribute set to give: an AttributeSet Blueprint (/Game/GAS/AS_Hero) or a native AttributeSet class (/Script/MyGame.HeroAttributeSet).'),
   startingTablePath: str('A data table of AttributeMetaData rows that holds the set\'s starting values (rows named <SetClass>.<Attribute>, such as AS_Hero_C.Health, with BaseValue), or a path that holds nothing, where one with no rows is made. Default: DT_<Set>_Start beside the set, made when it is not there.'),
   componentName: str('Ability System Component name. Adding: the new component (default AbilitySystemComponent). Configuring: which one (default the Blueprint\'s own).'),
+  // What configure_asc's members answer with under one name. A reply is laid out by the family's outputs, so every
+  // member that sets the field declares it, in the same words: a member that left it out hid it from its own describe.
+  componentUsed: str('The Ability System Component the call made, kept or changed.'),
+  alreadyThere: { type: 'boolean', description: 'True when nothing was changed because it was already there: the component (add_component), or this attribute set from this table (attribute_set).' },
   replicationMode: choice('How gameplay effects replicate: Full (every effect to every client, for single player), Mixed (effects to the owning client only, cues and tags to all, for player characters) or Minimal (cues and tags only, for AI).', ['Full', 'Minimal', 'Mixed']),
 
   defaultValue: num('Starting base and current value of the new attribute (default 0).'),

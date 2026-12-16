@@ -237,6 +237,9 @@ void McpScopeContractToMember(const TSharedPtr<FJsonObject>& Contract, const FMc
 		KeptOutput->Values = Output->Values;
 		KeptOutput->SetObjectField(TEXT("properties"), KeptAnswers);
 		KeptOutput->SetArrayField(TEXT("required"), StillRequired);
+		// The list is what the member's record and examples show. A reply is laid out by the family's outputs, so a field
+		// its handler sets under a sibling's output name arrives as well: a shortened list is not a closed one.
+		if (KeptAnswers->Values.Num() < Answers->Values.Num()) KeptOutput->RemoveField(TEXT("additionalProperties"));
 		Contract->SetObjectField(TEXT("outputSchema"), KeptOutput);
 	}
 	// Every member's old name is the family's to list.

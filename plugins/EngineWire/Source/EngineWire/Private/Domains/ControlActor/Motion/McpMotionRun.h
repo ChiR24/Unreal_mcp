@@ -47,6 +47,11 @@ void McpTakeMotionSample(FMcpMotionRun &Run, AActor *Actor, double GameTime);
 /** The reply's data once the run ended for the reason Ended. */
 TSharedPtr<FJsonObject> McpMotionResult(const FMcpMotionRun &Run, const FString &ActorName, const FString &Ended);
 
+/** What a sample shows for one of propertyNames' names, as text ("True", "3", "MOVE_Walking"; a gameplay attribute as
+ *  its current value): startWhen compares it, so a start trigger takes every name a sample does. False when the
+ *  actor holds no such property or attribute. */
+bool McpMotionValueText(AActor *Actor, const FString &Name, FString &OutValue);
+
 /** Names (propertyNames) on Actor: each one that resolves into Out, each one that does not into Missing. */
 void McpResolveMotionProperties(AActor *Actor, const TArray<TSharedPtr<FJsonValue>> *Names, TArray<FMcpMotionProperty> &Out,
                                 TArray<TSharedPtr<FJsonValue>> &Missing);

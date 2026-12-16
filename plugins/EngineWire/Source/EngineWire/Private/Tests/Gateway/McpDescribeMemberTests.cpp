@@ -89,6 +89,7 @@ bool FMcpDescribeMemberTest::RunTest(const FString& Parameters)
 	Outputs->SetObjectField(TEXT("blueprintPath"), MemberTestProperty(TEXT("The effect written.")));
 	Outputs->SetObjectField(TEXT("periodApplied"), MemberTestProperty(TEXT("Whether it ticks.")));
 	Record.OutputSchema->SetObjectField(TEXT("properties"), Outputs);
+	Record.OutputSchema->SetBoolField(TEXT("additionalProperties"), false);
 	Record.DispatchByOutputsBy.Add(TEXT("periodApplied"), TArray<FString>{TEXT("duration")});
 	// Each member's own example, as its record wrote it.
 	Record.DispatchByExamples = MakeShared<FJsonObject>();
@@ -198,6 +199,8 @@ bool FMcpDescribeMemberTest::RunTest(const FString& Parameters)
 	const TSharedPtr<FJsonObject> Answered = Member->GetObjectField(TEXT("outputSchema"))->GetObjectField(TEXT("properties"));
 	TestTrue(TEXT("it lists what it answers with, not another member's output"), Answered->HasField(TEXT("blueprintPath")) && !Answered->HasField(TEXT("periodApplied")));
 	TestEqual(TEXT("and the record's output schema still holds both"), Outputs->Values.Num(), 2);
+	TestTrue(TEXT("a shortened list of outputs is not a closed one; a whole one stays closed"),
+		!Member->GetObjectField(TEXT("outputSchema"))->HasField(TEXT("additionalProperties")) && Timed->GetObjectField(TEXT("outputSchema"))->HasField(TEXT("additionalProperties")));
 	const TArray<TSharedPtr<FJsonValue>>& Use = Member->GetArrayField(TEXT("whenToUse"));
 	TestTrue(TEXT("its own lines without their marks, and the family's"), Use.Num() == 2 && Use[0]->AsString() == TEXT("It must build up.") && Use[1]->AsString() == TEXT("An effect must change."));
 	TestEqual(TEXT("no line of another member"), Member->GetArrayField(TEXT("whenNotToUse")).Num(), 0);
