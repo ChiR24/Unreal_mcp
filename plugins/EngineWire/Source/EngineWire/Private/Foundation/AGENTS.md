@@ -9,7 +9,7 @@ domain-local copy of reflection, path, JSON, or response helpers.
 | Subdir | Count | Gives you |
 |--------|-------|-----------|
 | `Reflection/` | 13 files | UE property <-> JSON serialization boundary (`McpPropertyReflection*`), calls by reflection (`McpReflectedInvoke`), `McpInstancedStructView.h` |
-| `Reflect/` | 6 files | the engine adapter (`McpEngineRoles`): what plays each role of `Resources/EngineRoles/*.json` on the running engine (exact name, engine rename, the same native name in another module, the one member whose type fits, closest name by a margin); `.compat/check-roles.mjs` runs the same stages over the 5.0-5.9 header trees into `resolved.generated.json` |
+| `Reflect/` | 6 files | the engine adapter (`McpEngineRoles`): what plays each role of `Resources/EngineRoles/*.json` on the running engine (exact name, engine rename, the same native name in another module, the one member whose type fits, closest name by a margin); `.compat/check-roles.mjs` (a maintainers' script, not in this repository) runs the same stages over the 5.0-5.9 header trees into `resolved.generated.json` |
 | `HandlerUtils/` | 9 .h, 7 .cpp | action normalization, JSON/path/response/transform helpers, actor lookup by name, project config reads, the held worlds and the held asset registry |
 | `Blueprint/` | 5 .cpp, 1 .h (6) | BP pin/type introspection and struct nodes, declared in `McpBlueprintUtils.h`; `McpBlueprintUndoHistory.cpp`, whether the editor's undo history holds an object a compile replaced (declared in `BridgeHelpers/Blueprints/McpBPDiag.h`) |
 | `Diagnostics/` | 8 files | diagnostics snapshot capture/load/rotation + file-name/schema helpers, `McpWorldTickTimer` |
@@ -66,7 +66,7 @@ domain-local copy of reflection, path, JSON, or response helpers.
 | Read/apply a property (scalar/object/array) | `BridgeHelpers/Properties/{McpNestedPropPath,McpComponentLookup,McpPropApply*}.h` (export: `Reflection/McpPropertyReflection.h`) |
 | Refuse a number outside a property's ClampMin/ClampMax | `Reflection/McpPropertyReflection.h` `CheckRange` |
 | Resolve a UClass by name | `BridgeHelpers/Reflection/McpClassResolve.h` |
-| A class, struct, property or function whose name differs between engines (or a plugin reached only by reflection) | add a role to `Resources/EngineRoles/<Domain>.json`, read it with `Reflect/McpEngineRoles.h` (`TypeOf` / `PropertyOf` / `FunctionOf`), then run `.compat/check-roles.mjs --write` |
+| A class, struct, property or function whose name differs between engines (or a plugin reached only by reflection) | add a role to `Resources/EngineRoles/<Domain>.json`, read it with `Reflect/McpEngineRoles.h` (`TypeOf` / `PropertyOf` / `FunctionOf`), then run `.compat/check-roles.mjs --write` (the maintainers' script, not in this repository: it writes the role's row of `resolved.generated.json`, which the engine-roles automation test checks) |
 | An enumerator's short name for a reply | `BridgeHelpers/Reflection/McpEnumName.h` `McpEnumName(Value)` |
 | An enumerator from a caller's word (its full or short name or its display label, case, spaces, `_` and `-` aside) | `BridgeHelpers/Reflection/McpEnumName.h` `McpParseEnum<TEnum>`, `McpParseEnumToken` for a `UEnum` |
 | Build / verify response, capture output, JSON fields | `BridgeHelpers/Responses/{McpResponses,McpResponseVerify,McpOutputCapture,McpJsonFields}.h` |
