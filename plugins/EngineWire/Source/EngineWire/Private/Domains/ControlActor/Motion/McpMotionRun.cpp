@@ -7,13 +7,63 @@
 namespace {
 constexpr int32 McpMaxWatchedActors = 4;
 
+// Whether a struct is the engine's gameplay attribute (FGameplayAttributeData or one derived from it), told by name:
+// nothing here links the Gameplay Abilities plugin, which a project may not have on.
+bool McpIsAttributeData(const UStruct *Struct) {
+  static const FName AttributeData(TEXT("GameplayAttributeData"));
+  for (; Struct; Struct = Struct->GetSuperStruct()) {
+    if (Struct->GetFName() == AttributeData) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The attribute set that holds a gameplay attribute of the actor's ability system, named by the attribute ("Health") or
+// by its set and itself ("AS_Hero.Health", the set by its class name, with or without a Blueprint class's _C). The
+// sets are the ones the system has spawned (its SpawnedAttributes), so a set the actor holds in no property of its own
+// is found too. Null when no component holds such an attribute.
+UObject *McpFindAttributeOwner(AActor *Actor, const FString &Wanted, FName &OutAttribute) {
+  FString SetName, AttributeName = Wanted;
+  Wanted.Split(TEXT("."), &SetName, &AttributeName);
+  TInlineComponentArray<UActorComponent *> Components;
+  Actor->GetComponents(Components);
+  for (UActorComponent *Component : Components) {
+    const FArrayProperty *Sets = FindFProperty<FArrayProperty>(Component->GetClass(), TEXT("SpawnedAttributes"));
+    const FObjectPropertyBase *Inner = Sets ? CastField<FObjectPropertyBase>(Sets->Inner) : nullptr;
+    if (!Inner) {
+      continue;
+    }
+    FScriptArrayHelper Held(Sets, Sets->ContainerPtrToValuePtr<void>(Component));
+    for (int32 At = 0; At < Held.Num(); ++At) {
+      UObject *Set = Inner->GetObjectPropertyValue(Held.GetRawPtr(At));
+      FString ClassName = Set ? Set->GetClass()->GetName() : FString();
+      const bool bNamed = SetName.IsEmpty() || ClassName.Equals(SetName, ESearchCase::IgnoreCase) ||
+                          (ClassName.RemoveFromEnd(TEXT("_C")) && ClassName.Equals(SetName, ESearchCase::IgnoreCase));
+      const FStructProperty *Attribute = Set && bNamed ? FindFProperty<FStructProperty>(Set->GetClass(), FName(*AttributeName)) : nullptr;
+      if (Attribute && McpIsAttributeData(Attribute->Struct) && McpSafeReflectionTarget::IsAddressable(Set)) {
+        OutAttribute = Attribute->GetFName();
+        return Set;
+      }
+    }
+  }
+  return nullptr;
+}
+
 // Each property's value as JSON, by the name it was asked by.
 TSharedPtr<FJsonObject> McpMotionPropertyValues(const TArray<FMcpMotionProperty> &Properties) {
   TSharedPtr<FJsonObject> Values = MakeShared<FJsonObject>();
   for (const FMcpMotionProperty &Watched : Properties) {
     UObject *Owner = Watched.Owner.Get();
     if (FProperty *Property = Owner ? Owner->GetClass()->FindPropertyByName(Watched.Property) : nullptr) {
-      Values->SetField(Watched.Label, McpPropertyReflection::ExportPropertyToJsonValueOrText(Owner, Property));
+      // A gameplay attribute is read as its current value: a number, which a judge clause can compare.
+      const FStructProperty *Data = CastField<FStructProperty>(Property);
+      const FFloatProperty *Current = Data && McpIsAttributeData(Data->Struct) ? FindFProperty<FFloatProperty>(Data->Struct, TEXT("CurrentValue")) : nullptr;
+      if (Current) {
+        Values->SetNumberField(Watched.Label, Current->GetPropertyValue_InContainer(Data->ContainerPtrToValuePtr<void>(Owner)));
+      } else {
+        Values->SetField(Watched.Label, McpPropertyReflection::ExportPropertyToJsonValueOrText(Owner, Property));
+      }
     }
   }
   return Values;
@@ -122,8 +172,11 @@ void McpResolveMotionProperties(AActor *Actor, const TArray<TSharedPtr<FJsonValu
       continue;
     }
     UObject *Owner = nullptr;
+    FName Attribute;
     if (FProperty *Property = McpResolveActorPropertyPath(Actor, Wanted, Owner)) {
       Out.Add({Wanted, Owner, Property->GetFName()});
+    } else if (UObject *Set = McpFindAttributeOwner(Actor, Wanted, Attribute)) {
+      Out.Add({Wanted, Set, Attribute});
     } else {
       Missing.Add(MakeShared<FJsonValueString>(Wanted));
     }
