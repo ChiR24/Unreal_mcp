@@ -69,7 +69,7 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
     },
     exampleOutput: {
       success: true,
-      message: 'Spawned actor: MyLight',
+      message: 'Actor spawned',
       name: 'MyLight',
     },
   }),
