@@ -23,6 +23,13 @@ export const LAYOUT_OUT = {
   applied: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'The widget as it is now: visibility, renderOpacity, renderTransform, slotClass, and the canvas anchors, alignment, position, size, zOrder and autoSize or the box padding and horizontal and vertical alignment.' },
   saved: { type: 'boolean', description: 'Whether the Widget Blueprint was saved.' },
   appliedFields: { type: 'array', items: { type: 'string' }, description: 'set_style: the style fields that were written (text, fontSize, colorAndOpacity, cornerRadius...).' },
+  // set_style with propertyName (and set_clipping) answer these: a read came back empty without them.
+  mode: { type: 'string', description: 'set_style with propertyName, and set_clipping: read or write.' },
+  propertyName: { type: 'string', description: 'set_style with propertyName: the property read or written, as its path resolved; set_clipping: Clipping.' },
+  value: { type: 'string', description: 'set_style with propertyName: the value read, or the value written as sent; set_clipping: the mode set.' },
+  exportedValue: { type: 'string', description: 'set_style writing propertyName: the value read back after the write, as the editor exports it.' },
+  widgetName: { type: 'string', description: 'set_style and set_clipping: the widget changed or read.' },
+  widgetClass: { type: 'string', description: 'set_style and set_clipping: its class.' },
 };
 
 /**

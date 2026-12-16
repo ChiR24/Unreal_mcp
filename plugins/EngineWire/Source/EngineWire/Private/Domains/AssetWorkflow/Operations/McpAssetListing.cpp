@@ -162,9 +162,7 @@ bool UEngineWireSubsystem::HandleListAssets(
   // 300 nested folders, on every page.
   const int32 FolderDepth = Depth >= 0 ? Depth : (NameFilter.IsEmpty() ? 0 : MAX_int32);
   TArray<FString> SubPathList;
-  if (Offset == 0) {
-    McpHandlerUtils::GetHeldSubPaths(AssetRegistry, PathFilter, SubPathList, bRecursive && FolderDepth > 0);
-  }
+  McpHandlerUtils::GetHeldSubPaths(AssetRegistry, PathFilter, SubPathList, bRecursive && FolderDepth > 0);
   const int32 BaseSlashes = CountSlashes(PathFilter);
   SubPathList.RemoveAll([&](const FString &Sub) { return CountSlashes(Sub) - BaseSlashes - 1 > FolderDepth; });
 
@@ -229,7 +227,8 @@ bool UEngineWireSubsystem::HandleListAssets(
     }
   }
   const int32 FolderCount = FoldersJson.Num();
-  FoldersJson.SetNum(FMath::Min(FolderCount, Limit));
+  // Counted on every page (a later page read 0 folders, as if there were none), listed on the first.
+  FoldersJson.SetNum(Offset == 0 ? FMath::Min(FolderCount, Limit) : 0);
 
   const bool bHasMore = (Offset + Page.Num()) < TotalCount;
   const int32 NextOffset = Offset + Page.Num();

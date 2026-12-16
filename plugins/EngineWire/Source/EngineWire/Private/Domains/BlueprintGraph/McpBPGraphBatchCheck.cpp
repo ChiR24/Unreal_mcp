@@ -12,17 +12,26 @@ namespace McpBlueprintGraphHandlers::GraphBatch
 {
 namespace
 {
-// "from": "$event.then" is shorthand for fromNodeId "$event" + fromPinName "then".
+// "from": "$event.then" is shorthand for fromNodeId "$event" + fromPinName "then". A "from" with no pin in it names the
+// node alone, its pin in fromPinName (a guid there with fromPinName "then" was read as no node at all, NODE_NOT_FOUND '').
 void ExpandEndpoint(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Key,
                     const TCHAR* NodeField, const TCHAR* PinField)
 {
     FString Endpoint;
     FString Node;
     FString Pin;
-    if (Payload->TryGetStringField(Key, Endpoint) && Endpoint.Split(TEXT("."), &Node, &Pin))
+    if (!Payload->TryGetStringField(Key, Endpoint))
+    {
+        return;
+    }
+    if (Endpoint.Split(TEXT("."), &Node, &Pin))
     {
         Payload->SetStringField(NodeField, Node);
         Payload->SetStringField(PinField, Pin);
+    }
+    else if (!Payload->HasField(NodeField))
+    {
+        Payload->SetStringField(NodeField, Endpoint);
     }
 }
 

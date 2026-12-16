@@ -6,6 +6,7 @@
 #include "Domains/BlueprintGraph/McpBPGraphPrivate.h"
 #include "Domains/MaterialAuthoring/Properties/McpMatUsage.h"
 #include "EdGraph/EdGraph.h"
+#include "EdGraphSchema_K2.h"
 #include "Editor.h"
 #include "Engine/Blueprint.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
@@ -186,6 +187,21 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
         const int32 Line = Made.FindRef(const_cast<UEdGraphNode*>(Brought));
         RefuseRolledBack(Context, FString::Printf(TEXT("Line %d: %s"), Line, *Why), WhyCode, Rollback(Blueprint, Before));
         return Unchanged();
+    }
+    // A value node wired to nothing never runs, and no later rewrite of its event reaches it to take it out: a bound name
+    // no statement read ((bind c (pure call)) with c unused) left one behind in the graph. Only nodes without an exec pin
+    // are values: an entry with an empty body (an event, an input action's event, a function's entry) is wired to nothing
+    // either and stays.
+    for (const TPair<UEdGraphNode*, int32>& Each : Made)
+    {
+        const bool bWired = Each.Key->Pins.ContainsByPredicate([](const UEdGraphPin* Pin) { return Pin && Pin->LinkedTo.Num() > 0; });
+        const bool bValue = !Each.Key->Pins.ContainsByPredicate([](const UEdGraphPin* Pin) { return Pin && Pin->PinType.PinCategory == UEdGraphSchema_K2::PC_Exec; });
+        if (!bWired && bValue)
+        {
+            RefuseRolledBack(Context, FString::Printf(TEXT("Line %d: this makes a value no statement reads, a node that would never run "
+                "(bind a name only where it is used). Nothing was written."), Each.Value), TEXT("CODE_INVALID"), Rollback(Blueprint, Before));
+            return Unchanged();
+        }
     }
     // Removing nodes is a delete (replace, destructive scope and its consent); keeping every one is an edit, so the code
     // adds and rewires under write scope. Refused before the write's compile; the compile that puts the Blueprint back can

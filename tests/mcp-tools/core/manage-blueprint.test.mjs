@@ -472,6 +472,12 @@ const testCases = [
     { edit: 'create_node', id: 'print', nodeType: 'CallFunction', memberName: 'PrintString', pinDefaults: { InString: 'batched' } },
     { edit: 'connect_pins', from: '$delay.then', to: '$print.execute' },
   ] }, expected: 'success', assertions: [{ path: 'structuredContent.result.succeeded', equals: 3, label: 'build_graph ran all three steps' }, { path: 'structuredContent.receipt.handles.0.kind', equals: 'asset', label: 'the receipt names the Blueprint the batch edited' }, { path: 'structuredContent.receipt.changes', length: 1, label: 'and lists it once as changed' }] },
+  // A from or to with no pin in it names the node, its pin in fromPinName or toPinName: it was read as no node at all.
+  { scenario: 'BATCH: build_graph connects endpoints named as a node with the pin beside it', toolName: 'manage_blueprint', arguments: { action: 'build_graph', blueprintPath: BP_PATH, graphName: 'EventGraph', operations: [
+    { edit: 'create_node', id: 'delay2', nodeType: 'CallFunction', memberName: 'Delay', pinDefaults: { Duration: 0.25 } },
+    { edit: 'create_node', id: 'print2', nodeType: 'CallFunction', memberName: 'PrintString', pinDefaults: { InString: 'split endpoint' } },
+    { edit: 'connect_pins', from: '$delay2', fromPinName: 'then', to: '$print2', toPinName: 'execute' },
+  ] }, expected: 'success', assertions: [{ path: 'structuredContent.result.succeeded', equals: 3, label: 'all three steps ran' }] },
 
   // === LINT: lint_blueprint reads every graph for the mistakes that show in Play (the batch chain above has no event) ===
   { scenario: 'LINT: lint_blueprint names a chain no event leads to', toolName: 'manage_blueprint', arguments: { action: 'lint_blueprint', blueprintPath: BP_PATH, rules: ['unreachable'], maxFindings: 5 }, expected: 'success', assertions: [{ path: 'structuredContent.result.findings.0.rule', equals: 'unreachable', label: 'a node no event leads to is named' }, { path: 'structuredContent.result.counts.unreachable', gte: 1, label: 'findings are counted per rule' }] },
@@ -555,6 +561,10 @@ const testCases = [
   ] },
   { scenario: 'ERROR: write_graph_from_code refuses a name longer than an FName holds', toolName: 'manage_blueprint', arguments: { action: 'write_graph_from_code', blueprintPath: CODE_BP_PATH, code: `(event Custom|${'E'.repeat(1100)}
   (Development|PrintString "x"))` }, expected: 'error|CODE_PARSE_ERROR' },
+  // (bind c (pure call)) with c never read left a node wired to nothing, which no later rewrite took out.
+  { scenario: 'ERROR: write_graph_from_code refuses a bound value no statement reads', toolName: 'manage_blueprint', arguments: { action: 'write_graph_from_code', blueprintPath: CODE_BP_PATH, code: `(event EventBeginPlay
+  (bind c (Actor|GetComponentbyClass "/Script/Engine.StaticMeshComponent"))
+  (Development|PrintString "x"))` }, expected: 'error|CODE_INVALID', assertions: [{ path: 'structuredContent.error', includes: 'no statement reads', label: 'names why' }] },
   { scenario: 'INFO: read the loop back with its node ids', toolName: 'manage_blueprint', arguments: { action: 'read_graph_as_code', blueprintPath: CODE_BP_PATH, graphName: 'EventGraph' }, expected: 'success', captureResult: { key: 'codeLoopText', fromField: 'result.code' } },
   { scenario: 'CODE: write_graph_from_code keeps the nodes its ids name', toolName: 'manage_blueprint', arguments: { action: 'write_graph_from_code', blueprintPath: CODE_BP_PATH, graphName: 'EventGraph', code: '${captured:codeLoopText}' }, expected: 'success', assertions: [
     { path: 'structuredContent.result.kept', equals: 2, label: 'the loop and the print kept their nodes' },
@@ -725,6 +735,8 @@ const testCases = [
     { path: 'structuredContent.result.code', notIncludes: 'Variables|Game|SetPuntos', label: 'its own category is not taken for the translated Game' },
   ] },
   { scenario: 'CODE: create_node makes the node again by the id read_graph_as_code printed', toolName: 'manage_blueprint', arguments: { action: 'create_node', blueprintPath: CODE_BP_PATH, graphName: 'EventGraph', menuId: 'Variables|Juego|SetPuntos', posX: 3000, posY: 3400 }, expected: 'success' },
+  // Only a value is refused for being wired to nothing: an event whose body is still empty is wired to nothing too.
+  { scenario: 'CODE: write_graph_from_code keeps an event with no body yet', toolName: 'manage_blueprint', arguments: { action: 'write_graph_from_code', blueprintPath: CODE_BP_PATH, graphName: 'EventGraph', code: '(event Custom|McpEmptyBodyEvent)' }, expected: 'success', assertions: [{ path: 'structuredContent.result.forms.0.entryMade', equals: true, label: 'the empty event was made' }] },
   { scenario: 'Cleanup: delete the code probe blueprint', toolName: 'manage_asset', arguments: { action: 'delete', path: CODE_BP_PATH, force: true }, expected: 'success|not found' },
   { scenario: 'Cleanup: delete the spawned actor blueprint', toolName: 'manage_asset', arguments: { action: 'delete', path: CODE_SPAWNED_PATH, force: true }, expected: 'success|not found' },
 
