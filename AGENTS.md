@@ -174,7 +174,7 @@ npx vitest run tests/unit/<file>.test.ts
 **Unreal plugin** (all under `plugins/EngineWire/`)
 - `AGENTS.md` — plugin scope, cross-surface rules, packaging.
 - `Source/EngineWire/Private/Core/AGENTS.md` — request queue, game-thread dispatch, the handler table.
-- `.../Private/Domains/AGENTS.md` — 56 domain implementations + dispatch contract.
+- `.../Private/Domains/AGENTS.md` — 55 domain implementations + dispatch contract.
 - `.../Private/Domains/BlueprintGraph/Behaviour/AGENTS.md` — `McpBlueprintBehaviour::Author`: gameplay logic written into Blueprint assets from recipe files.
 - `.../Private/Foundation/AGENTS.md` — reflection, handler utils, shared primitives.
 - `.../Private/Safety/AGENTS.md` — safe wrappers for hazardous editor operations.
