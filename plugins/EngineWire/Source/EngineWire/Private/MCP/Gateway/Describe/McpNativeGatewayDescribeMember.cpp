@@ -219,9 +219,9 @@ void McpScopeContractToMember(const TSharedPtr<FJsonObject>& Contract, const FMc
 	Contract->SetObjectField(TEXT("member"), Member);
 }
 
-void McpPointRowAtMember(FJsonObject& Row, const FMcpCapabilityRecord& Record, const TArray<FString>& ContentWords)
+FString McpRequestedMember(const FMcpCapabilityRecord& Record, const TArray<FString>& ContentWords)
 {
-	if (Record.DispatchBySelector.IsEmpty() || ContentWords.Num() == 0) return;
+	if (Record.DispatchBySelector.IsEmpty() || ContentWords.Num() == 0) return FString();
 	FString Best;
 	int32 BestHeld = 0;
 	bool bVerbOnly = false;
@@ -239,7 +239,7 @@ void McpPointRowAtMember(FJsonObject& Row, const FMcpCapabilityRecord& Record, c
 		}
 		if (Held > BestHeld)
 		{
-			Best = Member.Value;
+			Best = Member.Key;
 			BestHeld = Held;
 			bVerbOnly = !bBeyondVerb;
 			bTied = false;
@@ -249,15 +249,21 @@ void McpPointRowAtMember(FJsonObject& Row, const FMcpCapabilityRecord& Record, c
 			bTied = true;
 		}
 	}
+	const FString* Action = BestHeld > 0 && !bTied && !bVerbOnly ? Record.DispatchByActions.Find(Best) : nullptr;
+	return Action && !Action->Equals(McpCapabilityPublicAction(Record), ESearchCase::CaseSensitive) ? Best : FString();
+}
+
+void McpPointRowAtMember(FJsonObject& Row, const FMcpCapabilityRecord& Record, const FString& Member)
+{
+	const FString* Action = Member.IsEmpty() ? nullptr : Record.DispatchByActions.Find(Member);
 	const TSharedPtr<FJsonObject>* Next = nullptr;
 	FString Operation;
-	if (BestHeld == 0 || bTied || bVerbOnly || Best.Equals(McpCapabilityPublicAction(Record), ESearchCase::CaseSensitive) ||
-		!Row.TryGetObjectField(TEXT("nextCall"), Next) || !Next || !(*Next)->TryGetStringField(TEXT("operation"), Operation) ||
+	if (!Action || !Row.TryGetObjectField(TEXT("nextCall"), Next) || !Next || !(*Next)->TryGetStringField(TEXT("operation"), Operation) ||
 		Operation != TEXT("describe"))
 	{
 		return;
 	}
 	(*Next)->RemoveField(TEXT("capability"));
 	(*Next)->SetStringField(TEXT("tool"), Record.Parent);
-	(*Next)->SetStringField(TEXT("action"), Best);
+	(*Next)->SetStringField(TEXT("action"), *Action);
 }

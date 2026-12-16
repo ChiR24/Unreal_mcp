@@ -2,6 +2,7 @@
 // (Gateway/Describe/McpNativeGatewayDescribeMember.h), and changes nothing the record holds.
 
 #include "MCP/Gateway/Describe/McpNativeGatewayDescribeMember.h"
+#include "MCP/Execute/Request/McpFoldVariantRules.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "MCP/Gateway/McpNativeGatewaySearchMatch.h"
 
@@ -12,7 +13,7 @@
 
 namespace
 {
-TSharedPtr<FJsonObject> Property(const TCHAR* Description)
+TSharedPtr<FJsonObject> MemberTestProperty(const TCHAR* Description)
 {
 	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
 	Body->SetStringField(TEXT("type"), TEXT("string"));
@@ -20,7 +21,7 @@ TSharedPtr<FJsonObject> Property(const TCHAR* Description)
 	return Body;
 }
 
-TSharedPtr<FJsonObject> Parameter(const TCHAR* Name, const TCHAR* Description)
+TSharedPtr<FJsonObject> MemberTestParameter(const TCHAR* Name, const TCHAR* Description)
 {
 	TSharedPtr<FJsonObject> View = MakeShared<FJsonObject>();
 	View->SetStringField(TEXT("name"), Name);
@@ -28,7 +29,7 @@ TSharedPtr<FJsonObject> Parameter(const TCHAR* Name, const TCHAR* Description)
 	return View;
 }
 
-TArray<TSharedPtr<FJsonValue>> Lines(std::initializer_list<const TCHAR*> Texts)
+TArray<TSharedPtr<FJsonValue>> MemberTestLines(std::initializer_list<const TCHAR*> Texts)
 {
 	TArray<TSharedPtr<FJsonValue>> Out;
 	for (const TCHAR* Text : Texts) Out.Add(MakeShared<FJsonValueString>(Text));
@@ -36,7 +37,7 @@ TArray<TSharedPtr<FJsonValue>> Lines(std::initializer_list<const TCHAR*> Texts)
 }
 
 // An example that names its member by Field: the selector, or the member's own action.
-TSharedPtr<FJsonValue> Example(const TCHAR* Field, const TCHAR* Named)
+TSharedPtr<FJsonValue> MemberTestExample(const TCHAR* Field, const TCHAR* Named)
 {
 	TSharedPtr<FJsonObject> Input = MakeShared<FJsonObject>();
 	Input->SetStringField(Field, Named);
@@ -45,7 +46,7 @@ TSharedPtr<FJsonValue> Example(const TCHAR* Field, const TCHAR* Named)
 	return MakeShared<FJsonValueObject>(Body);
 }
 
-TArray<FString> Names(const TSharedPtr<FJsonObject>& Contract)
+TArray<FString> MemberTestNames(const TSharedPtr<FJsonObject>& Contract)
 {
 	TArray<FString> Out;
 	for (const TSharedPtr<FJsonValue>& Each : Contract->GetArrayField(TEXT("parameters"))) Out.Add(Each->AsObject()->GetStringField(TEXT("name")));
@@ -71,7 +72,7 @@ bool FMcpDescribeMemberTest::RunTest(const FString& Parameters)
 	Record.DispatchByDeclaredBy.Add(TEXT("period"), TArray<FString>{TEXT("duration")});
 	Record.DispatchByDeclaredBy.Add(TEXT("stackLimitCount"), TArray<FString>{TEXT("stacking")});
 	TSharedPtr<FJsonObject> StackingNeeds = MakeShared<FJsonObject>();
-	StackingNeeds->SetArrayField(TEXT("required"), Lines({TEXT("stackLimitCount")}));
+	StackingNeeds->SetArrayField(TEXT("required"), MemberTestLines({TEXT("stackLimitCount")}));
 	Record.DispatchByRequires = MakeShared<FJsonObject>();
 	Record.DispatchByRequires->SetObjectField(TEXT("set_effect_stacking"), StackingNeeds);
 	// Each member's own example, as its record wrote it.
@@ -85,10 +86,11 @@ bool FMcpDescribeMemberTest::RunTest(const FString& Parameters)
 	}
 	Record.InputSchema = MakeShared<FJsonObject>();
 	const TSharedPtr<FJsonObject> Properties = MakeShared<FJsonObject>();
-	Properties->SetObjectField(TEXT("effectPath"), Property(TEXT("The effect.")));
-	Properties->SetObjectField(TEXT("period"), Property(TEXT("Seconds between executions.")));
-	Properties->SetObjectField(TEXT("stackLimitCount"), Property(TEXT("Most stacks.")));
-	Properties->SetObjectField(TEXT("setting"), Property(Kinds));
+	Properties->SetObjectField(TEXT("effectPath"), MemberTestProperty(TEXT("The effect.")));
+	Properties->SetObjectField(TEXT("period"), MemberTestProperty(TEXT("Seconds between executions.")));
+	Properties->SetObjectField(TEXT("stackLimitCount"), MemberTestProperty(TEXT("Most stacks.")));
+	Properties->SetObjectField(TEXT("setting"), MemberTestProperty(Kinds));
+	Properties->GetObjectField(TEXT("setting"))->SetArrayField(TEXT("enum"), MemberTestLines({TEXT("duration"), TEXT("stacking")}));
 	Record.InputSchema->SetObjectField(TEXT("properties"), Properties);
 
 	TestEqual(TEXT("a member's action names its selector value"), McpDescribedMember(Record, TEXT("set_effect_stacking")), FString(TEXT("stacking")));
@@ -102,23 +104,23 @@ bool FMcpDescribeMemberTest::RunTest(const FString& Parameters)
 	{
 		TSharedPtr<FJsonObject> Contract = MakeShared<FJsonObject>();
 		TArray<TSharedPtr<FJsonValue>> Views;
-		Views.Add(MakeShared<FJsonValueObject>(Parameter(TEXT("effectPath"), TEXT("The effect."))));
-		Views.Add(MakeShared<FJsonValueObject>(Parameter(TEXT("period"), TEXT("Seconds between executions."))));
-		Views.Add(MakeShared<FJsonValueObject>(Parameter(TEXT("setting"), Kinds)));
-		Views.Add(MakeShared<FJsonValueObject>(Parameter(TEXT("stackLimitCount"), TEXT("Most stacks."))));
-		Views[2]->AsObject()->SetArrayField(TEXT("enum"), Lines({TEXT("duration"), TEXT("stacking")}));
-		Views[3]->AsObject()->SetArrayField(TEXT("variants"), Lines({TEXT("stacking")}));
+		Views.Add(MakeShared<FJsonValueObject>(MemberTestParameter(TEXT("effectPath"), TEXT("The effect."))));
+		Views.Add(MakeShared<FJsonValueObject>(MemberTestParameter(TEXT("period"), TEXT("Seconds between executions."))));
+		Views.Add(MakeShared<FJsonValueObject>(MemberTestParameter(TEXT("setting"), Kinds)));
+		Views.Add(MakeShared<FJsonValueObject>(MemberTestParameter(TEXT("stackLimitCount"), TEXT("Most stacks."))));
+		Views[2]->AsObject()->SetArrayField(TEXT("enum"), MemberTestLines({TEXT("duration"), TEXT("stacking")}));
+		Views[3]->AsObject()->SetArrayField(TEXT("variants"), MemberTestLines({TEXT("stacking")}));
 		Contract->SetArrayField(TEXT("parameters"), Views);
 		Contract->SetObjectField(TEXT("inputSchema"), Record.InputSchema);
 		TArray<TSharedPtr<FJsonValue>> Examples;
-		Examples.Add(Example(TEXT("setting"), TEXT("duration")));
-		Examples.Add(Example(TEXT("action"), TEXT("set_effect_duration")));
-		Examples.Add(Example(TEXT("action"), TEXT("set_effect_stacking")));
-		Examples.Add(Example(TEXT("effectPath"), TEXT("/Game/GE_Any")));
-		Contract->SetArrayField(TEXT("legacyIds"), Lines({TEXT("set_effect_duration"), TEXT("set_effect_stacking")}));
+		Examples.Add(MemberTestExample(TEXT("setting"), TEXT("duration")));
+		Examples.Add(MemberTestExample(TEXT("action"), TEXT("set_effect_duration")));
+		Examples.Add(MemberTestExample(TEXT("action"), TEXT("set_effect_stacking")));
+		Examples.Add(MemberTestExample(TEXT("effectPath"), TEXT("/Game/GE_Any")));
+		Contract->SetArrayField(TEXT("legacyIds"), MemberTestLines({TEXT("set_effect_duration"), TEXT("set_effect_stacking")}));
 		Contract->SetArrayField(TEXT("examples"), Examples);
-		Contract->SetArrayField(TEXT("whenToUse"), Lines({TEXT("setting=duration: It must end."), TEXT("setting=stacking|duration: It must build up."), TEXT("An effect must change.")}));
-		Contract->SetArrayField(TEXT("whenNotToUse"), Lines({TEXT("setting=duration: It is instant.")}));
+		Contract->SetArrayField(TEXT("whenToUse"), MemberTestLines({TEXT("setting=duration: It must end."), TEXT("setting=stacking|duration: It must build up."), TEXT("An effect must change.")}));
+		Contract->SetArrayField(TEXT("whenNotToUse"), MemberTestLines({TEXT("setting=duration: It is instant.")}));
 		TSharedPtr<FJsonObject> Next = MakeShared<FJsonObject>();
 		Next->SetStringField(TEXT("operation"), TEXT("execute"));
 		Next->SetObjectField(TEXT("params"), MakeShared<FJsonObject>());
@@ -128,7 +130,7 @@ bool FMcpDescribeMemberTest::RunTest(const FString& Parameters)
 
 	const TSharedPtr<FJsonObject> Member = Whole();
 	McpScopeContractToMember(Member, Record, TEXT("stacking"));
-	TestEqual(TEXT("the shared parameters, the selector and the member's own"), Names(Member),
+	TestEqual(TEXT("the shared parameters, the selector and the member's own"), MemberTestNames(Member),
 		TArray<FString>{TEXT("effectPath"), TEXT("setting"), TEXT("stackLimitCount")});
 	const TSharedPtr<FJsonObject> SettingView = Member->GetArrayField(TEXT("parameters"))[1]->AsObject();
 	const TSharedPtr<FJsonObject> LimitView = Member->GetArrayField(TEXT("parameters"))[2]->AsObject();
@@ -157,7 +159,17 @@ bool FMcpDescribeMemberTest::RunTest(const FString& Parameters)
 	// The record is as it was: the next describe of the family lists everything.
 	TestTrue(TEXT("the record's schema still holds every parameter"), Properties->HasField(TEXT("period")) && Properties->Values.Num() == 4);
 	TestEqual(TEXT("and the selector's whole description"), Properties->GetObjectField(TEXT("setting"))->GetStringField(TEXT("description")), FString(Kinds));
-	TestEqual(TEXT("a fresh contract of the family is whole"), Names(Whole()).Num(), 4);
+	TestEqual(TEXT("a fresh contract of the family is whole"), MemberTestNames(Whole()).Num(), 4);
+
+	TestEqual(TEXT("and the selector's every value"), Properties->GetObjectField(TEXT("setting"))->GetArrayField(TEXT("enum")).Num(), 2);
+
+	// search: the first row's signature is the named member's, with its own example.
+	const TSharedPtr<FJsonObject> Signed = McpSearchSignature(Record, TEXT("stacking"));
+	TestTrue(TEXT("the signature takes the member's value alone and requires what the member does"),
+		Signed->GetObjectField(TEXT("selector"))->GetArrayField(TEXT("values")).Num() == 1 &&
+		Signed->GetObjectField(TEXT("required"))->HasField(TEXT("stackLimitCount")) && !Signed->HasField(TEXT("variantRequired")));
+	TestEqual(TEXT("with the member's own example"), Signed->GetObjectField(TEXT("example"))->GetStringField(TEXT("effectPath")), FString(TEXT("/Game/GE_Own")));
+	TestEqual(TEXT("a family with no member named keeps every value"), McpSearchSignature(Record)->GetObjectField(TEXT("selector"))->GetArrayField(TEXT("values")).Num(), 2);
 
 	// search: the family's row describes a member next only when the request names that one member.
 	// The request's content words as search makes them (lower-cased, inflections and synonyms folded).
@@ -172,7 +184,7 @@ bool FMcpDescribeMemberTest::RunTest(const FString& Parameters)
 		Next->SetStringField(TEXT("capability"), Record.Id);
 		FJsonObject Row;
 		Row.SetObjectField(TEXT("nextCall"), Next);
-		McpPointRowAtMember(Row, Record, Words);
+		McpPointRowAtMember(Row, Record, McpRequestedMember(Record, Words));
 		return Next;
 	};
 	const TSharedPtr<FJsonObject> Named = NextOf(TEXT("effect stacking"));
@@ -193,7 +205,7 @@ bool FMcpDescribeMemberTest::RunTest(const FString& Parameters)
 	Kept->SetStringField(TEXT("capability"), Verbs.Id);
 	FJsonObject VerbRow;
 	VerbRow.SetObjectField(TEXT("nextCall"), Kept);
-	McpPointRowAtMember(VerbRow, Verbs, VerbAlone);
+	McpPointRowAtMember(VerbRow, Verbs, McpRequestedMember(Verbs, VerbAlone));
 	TestTrue(TEXT("a member's verb alone names no member"), Kept->HasField(TEXT("capability")));
 	return true;
 }

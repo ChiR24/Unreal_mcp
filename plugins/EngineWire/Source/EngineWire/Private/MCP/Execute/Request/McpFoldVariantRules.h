@@ -31,6 +31,8 @@ void McpSetVariantRequirementViews(
 
 /**
  * search: what a clear first hit needs to run without describe: each required parameter's type, an at-least-one-of
- * group, a family's variant selector, and one example with the variant its action name pins.
+ * group, a family's variant selector, and one example with the variant its action name pins. With Member (the
+ * selector value of the one variant the request names), it is that variant's: what it requires is required, the
+ * selector takes its value alone, and the example is its own (routing.dispatchBy.examples).
  */
-TSharedPtr<FJsonObject> McpSearchSignature(const FMcpCapabilityRecord& Record);
+TSharedPtr<FJsonObject> McpSearchSignature(const FMcpCapabilityRecord& Record, const FString& Member = FString());

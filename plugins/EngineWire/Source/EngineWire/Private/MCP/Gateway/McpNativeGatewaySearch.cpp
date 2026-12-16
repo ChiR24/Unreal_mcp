@@ -216,18 +216,20 @@ TSharedPtr<FJsonObject> McpGatewaySearchCapabilities(
 		if (bRelevance) break;
 		const FMcpCapabilityRecord& Record = *Scored[Index].Record;
 		const TSharedPtr<FJsonObject> View = McpSearchRow(Record, IsToolEnabled(Record.Parent));
-		McpPointRowAtMember(*View, Record, ContentWords); // a family whose one member the request names describes that member next
+		const FString Member = McpRequestedMember(Record, ContentWords); // the one member of a family the request names
+		McpPointRowAtMember(*View, Record, Member);
 		// A step an engine plans as part of a whole job names that engine, unless the page already listed it.
 		bPlanners = (!Query.IsEmpty() && McpSearchPlanners::AddToRow(*View, Record, Store, Query, Ranked, Shown)) || bPlanners;
 		if (Index == 0 && bConfident)
 		{
 			View->SetStringField(TEXT("summary"), Record.Summary); // the row a model may execute from keeps its whole summary
-			View->SetObjectField(TEXT("signature"), McpSearchSignature(Record));
+			View->SetObjectField(TEXT("signature"), McpSearchSignature(Record, Member));
 			// The execute call describe hands over (CapabilityContract in McpNativeGatewayDescribe.cpp).
 			const TSharedPtr<FJsonObject> Execute = GatewayBuildNextCall(
 				TEXT("execute"), Record.Parent, McpCapabilityPublicAction(Record), FString());
 			Execute->SetStringField(TEXT("capability"), Record.Id);
 			Execute->SetObjectField(TEXT("params"), MakeShared<FJsonObject>());
+			if (!Member.IsEmpty()) Execute->GetObjectField(TEXT("params"))->SetStringField(Record.DispatchBySelector, Member);
 			View->SetObjectField(TEXT("executeCall"), Execute);
 		}
 		int32 Size = 0;

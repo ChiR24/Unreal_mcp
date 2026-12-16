@@ -154,7 +154,7 @@ void McpSetVariantRequirementViews(
 	}
 }
 
-TSharedPtr<FJsonObject> McpSearchSignature(const FMcpCapabilityRecord& Record)
+TSharedPtr<FJsonObject> McpSearchSignature(const FMcpCapabilityRecord& Record, const FString& Member)
 {
 	auto IsControl = [](const FString& Name) { return Name.Equals(TEXT("action"), ESearchCase::CaseSensitive) || Name.Equals(TEXT("subAction"), ESearchCase::CaseSensitive); };
 	const TSharedPtr<FJsonObject> Input = Record.InputSchema.IsValid() ? Record.InputSchema : MakeShared<FJsonObject>();
@@ -206,5 +206,29 @@ TSharedPtr<FJsonObject> McpSearchSignature(const FMcpCapabilityRecord& Record)
 		}
 	}
 	Signature->SetObjectField(TEXT("example"), Example);
+	const TSharedPtr<FJsonObject>* Chosen = nullptr;
+	if (Member.IsEmpty() || !Signature->TryGetObjectField(TEXT("selector"), Chosen) || !Chosen) return Signature;
+	// One variant named: a duration example under a request for stacking sent callers the wrong call.
+	TArray<TSharedPtr<FJsonValue>> Only;
+	Only.Add(MakeShared<FJsonValueString>(Member));
+	(*Chosen)->SetArrayField(TEXT("values"), Only);
+	(*Chosen)->RemoveField(TEXT("default"));
+	Signature->RemoveField(TEXT("variantRequired"));
+	const TArray<TSharedPtr<FJsonValue>>* Needs = nullptr;
+	if (VariantRequired.IsValid() && VariantRequired->TryGetArrayField(Member, Needs) && Needs)
+	{
+		for (const TSharedPtr<FJsonValue>& Each : *Needs)
+		{
+			TArray<FString> Group;
+			(Each.IsValid() ? Each->AsString() : FString()).ParseIntoArray(Group, TEXT("|"), true);
+			if (Group.Num() == 1) Required->SetStringField(Group[0], SearchSigType(Properties, Group[0]));
+			else if (Group.Num() > 1) Signature->SetArrayField(TEXT("oneOf"), McpHandlerUtils::ToJsonStringArray(Group));
+		}
+	}
+	const TSharedPtr<FJsonObject>* Written = nullptr;
+	TSharedPtr<FJsonObject> Own = MakeShared<FJsonObject>();
+	if (Record.DispatchByExamples.IsValid() && Record.DispatchByExamples->TryGetObjectField(Member, Written) && Written) Own->Values = (*Written)->Values;
+	Own->SetStringField(Record.DispatchBySelector, Member);
+	Signature->SetObjectField(TEXT("example"), Own);
 	return Signature;
 }

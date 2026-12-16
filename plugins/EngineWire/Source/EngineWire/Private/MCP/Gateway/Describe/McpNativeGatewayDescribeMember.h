@@ -20,7 +20,10 @@ FString McpDescribedMember(const FMcpCapabilityRecord& Record, const FString& Ac
  *  the record holds is changed: what is cut is replaced by copies. */
 void McpScopeContractToMember(const TSharedPtr<FJsonObject>& Contract, const FMcpCapabilityRecord& Record, const FString& Value);
 
-/** search: a family's row describes one member next, by that member's action, when the request names it: one member's
- *  action holds more of ContentWords (the request's content words) than any other's, and more than its verb alone. A
- *  request that names none, or two alike, keeps the family's describe. The row's ranking is not this function's. */
-void McpPointRowAtMember(FJsonObject& Row, const FMcpCapabilityRecord& Record, const TArray<FString>& ContentWords);
+/** search: the one member of a family a request names, as its selector value: that member's action holds more of
+ *  ContentWords (the request's content words) than any other's, and more than its verb alone. Empty for a request
+ *  that names none or two alike, and for the family's own action. Ranking is not this function's. */
+FString McpRequestedMember(const FMcpCapabilityRecord& Record, const TArray<FString>& ContentWords);
+
+/** search: a family's row describes Member (a selector value) next, by that member's action; empty leaves the row. */
+void McpPointRowAtMember(FJsonObject& Row, const FMcpCapabilityRecord& Record, const FString& Member);
