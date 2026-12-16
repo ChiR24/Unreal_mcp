@@ -146,6 +146,20 @@ export function verifyFolding(record: Record<string, unknown>, ctx: z.Refinement
       }
     }
   }
+  if (isRecord(dispatchBy.outputsBy)) {
+    const schemas = readField(record, 'schemas');
+    const output = isRecord(schemas) ? readField(schemas, 'output') : undefined;
+    const outputs = isRecord(output) && isRecord(output.properties) ? output.properties : {};
+    for (const [name, values] of Object.entries(dispatchBy.outputsBy)) {
+      if (!Object.hasOwn(outputs, name) || !Array.isArray(values) || !values.every((value) => keys.includes(String(value)))) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['routing', 'dispatchBy', 'outputsBy', name],
+          message: 'outputsBy must name a declared output property and map it to selector values dispatchBy.actions routes'
+        });
+      }
+    }
+  }
   if (isRecord(dispatchBy.examples)) {
     for (const [value, example] of Object.entries(dispatchBy.examples)) {
       const names = isRecord(example) ? Object.keys(example) : [];

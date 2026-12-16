@@ -74,11 +74,12 @@ function unionRequiredOneOf(members: readonly CapabilityRecordSource[]): readonl
 function declaredBy(
   entries: readonly MemberEntry[],
   members: readonly CapabilityRecordSource[],
+  side: 'input' | 'output' = 'input',
 ): Record<string, string[]> | undefined {
   const owners: Record<string, string[]> = {};
   let variants = 0;
   entries.forEach((entry, index) => {
-    const properties = members[index]?.schemas.input.properties;
+    const properties = members[index]?.schemas[side].properties;
     if (entry.value === undefined || properties === undefined) return;
     variants += 1;
     for (const name of Object.keys(properties)) {
@@ -298,6 +299,8 @@ export function buildFolded(
     }
   }
   const owners = selector === undefined ? undefined : declaredBy(entries, members);
+  // The same for what each variant answers with: a describe of one variant lists its own outputs.
+  const outputOwners = selector === undefined ? undefined : declaredBy(entries, members, 'output');
   const variantRequires = selector === undefined ? undefined : requires(entries, members, input);
 
   return {
@@ -337,6 +340,7 @@ export function buildFolded(
             param: selector,
             actions: Object.fromEntries(selected.map((entry) => [entry.value, LegacyActionNameSchema.parse(entry.action)])),
             ...(owners === undefined ? {} : { declaredBy: owners }),
+            ...(outputOwners === undefined ? {} : { outputsBy: outputOwners }),
             ...(variantRequires === undefined ? {} : { requires: variantRequires }),
             ...(Object.keys(variantExamples).length === 0 ? {} : { examples: variantExamples }),
           },

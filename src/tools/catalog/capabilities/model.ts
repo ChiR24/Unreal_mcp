@@ -182,6 +182,12 @@ export type CapabilityDispatchBy = {
    */
   readonly declaredBy?: { readonly [param: string]: readonly string[] };
   /**
+   * Output field -> the selector values whose variant declares it, for every
+   * output the variants do not all share. A describe of one variant lists that
+   * variant's outputs only.
+   */
+  readonly outputsBy?: { readonly [output: string]: readonly string[] };
+  /**
    * Dispatched action -> what that action's own record requires beyond the
    * union schema, which keeps only what every variant requires: a draw
    * without location passed the gateway and failed in the engine.

@@ -100,29 +100,34 @@ bool ParseDispatchBy(const TSharedPtr<FJsonObject>& Record, FMcpCapabilityRecord
 	{
 		Out.DispatchByExamples = *VariantExamples;
 	}
-	// declaredBy: parameter -> the selector values whose variant declares it.
-	const TSharedPtr<FJsonObject>* DeclaredBy = nullptr;
-	if (!(*DispatchBy)->TryGetObjectField(TEXT("declaredBy"), DeclaredBy) || !DeclaredBy)
+	// declaredBy and outputsBy: a parameter, or an output field, -> the selector values whose variant declares it.
+	const auto ReadOwners = [&DispatchBy](const TCHAR* Field, TMap<FString, TArray<FString>>& Into)
 	{
-		return true;
-	}
-	for (const auto& Entry : (*DeclaredBy)->Values)
-	{
-		TArray<FString>& Owners = Out.DispatchByDeclaredBy.Add(FString(*Entry.Key));
-		const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
-		if (!Entry.Value.IsValid() || !Entry.Value->TryGetArray(Values) || !Values)
+		const TSharedPtr<FJsonObject>* Listed = nullptr;
+		if (!(*DispatchBy)->TryGetObjectField(Field, Listed) || !Listed)
 		{
-			continue;
+			return;
 		}
-		for (const TSharedPtr<FJsonValue>& Value : *Values)
+		for (const auto& Entry : (*Listed)->Values)
 		{
-			FString Owner;
-			if (Value.IsValid() && McpHandlerUtils::TryGetJsonValueString(Value, Owner))
+			TArray<FString>& Owners = Into.Add(FString(*Entry.Key));
+			const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
+			if (!Entry.Value.IsValid() || !Entry.Value->TryGetArray(Values) || !Values)
 			{
-				Owners.Add(Owner);
+				continue;
+			}
+			for (const TSharedPtr<FJsonValue>& Value : *Values)
+			{
+				FString Owner;
+				if (Value.IsValid() && McpHandlerUtils::TryGetJsonValueString(Value, Owner))
+				{
+					Owners.Add(Owner);
+				}
 			}
 		}
-	}
+	};
+	ReadOwners(TEXT("declaredBy"), Out.DispatchByDeclaredBy);
+	ReadOwners(TEXT("outputsBy"), Out.DispatchByOutputsBy);
 	return true;
 }
 }
@@ -134,7 +139,9 @@ bool McpParseRecordFolding(
 	Out.DispatchBySelector.Reset();
 	Out.DispatchByActions.Reset();
 	Out.DispatchByDeclaredBy.Reset();
+	Out.DispatchByOutputsBy.Reset();
 	Out.DispatchByRequires.Reset();
+	Out.DispatchByExamples.Reset();
 	return ParseLegacyPairs(Record, Out, OutError) && ParseDispatchBy(Record, Out, OutError);
 }
 

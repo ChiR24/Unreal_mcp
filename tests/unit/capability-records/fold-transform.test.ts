@@ -263,6 +263,12 @@ describe('folded variant examples', () => {
     expect(Object.keys(dispatchBy?.examples ?? {})).toEqual(Object.keys(dispatchBy?.actions ?? {}));
   });
 
+  it('says which variants answer with an output they do not all share', () => {
+    const family = ALL_CAPABILITY_RECORDS.find((record) => String(record.id) === 'manage_gas.configure_gameplay_effect');
+    expect(family?.routing.dispatchBy?.outputsBy?.note).toEqual(['duration', 'stacking']);
+    expect(family?.routing.dispatchBy?.outputsBy?.success).toBeUndefined();
+  });
+
   it('leaves out an example written for another action', () => {
     const stray: CapabilityRecordSource = {
       ...member('q_two', {}, []),

@@ -190,6 +190,38 @@ void McpScopeContractToMember(const TSharedPtr<FJsonObject>& Contract, const FMc
 	}
 	if (OwnExamples.Num() > 0) Contract->SetArrayField(TEXT("examples"), OwnExamples);
 	else Contract->RemoveField(TEXT("examples"));
+	// What it answers with: the outputs every member declares and its own (routing.dispatchBy.outputsBy), in a schema
+	// of this contract's own.
+	const TSharedPtr<FJsonObject> Output = McpHandlerUtils::GetObjectFieldOrNull(Contract, TEXT("outputSchema"));
+	const TSharedPtr<FJsonObject> Answers = Output.IsValid() ? McpHandlerUtils::GetObjectFieldOrNull(Output, TEXT("properties")) : nullptr;
+	if (Answers.IsValid() && Record.DispatchByOutputsBy.Num() > 0)
+	{
+		const auto Answered = [&Record, &Value](const FString& Name)
+		{
+			const TArray<FString>* Variants = Record.DispatchByOutputsBy.Find(Name);
+			return !Variants || Variants->Contains(Value);
+		};
+		TSharedPtr<FJsonObject> KeptAnswers = MakeShared<FJsonObject>();
+		for (const auto& Answer : Answers->Values)
+		{
+			if (Answered(McpJsonKey(Answer.Key))) KeptAnswers->SetField(McpJsonKey(Answer.Key), Answer.Value);
+		}
+		TArray<TSharedPtr<FJsonValue>> StillRequired;
+		const TArray<TSharedPtr<FJsonValue>>* WasRequired = nullptr;
+		if (Output->TryGetArrayField(TEXT("required"), WasRequired) && WasRequired)
+		{
+			for (const TSharedPtr<FJsonValue>& Each : *WasRequired)
+			{
+				FString Name;
+				if (Each.IsValid() && Each->TryGetString(Name) && Answered(Name)) StillRequired.Add(Each);
+			}
+		}
+		TSharedPtr<FJsonObject> KeptOutput = MakeShared<FJsonObject>();
+		KeptOutput->Values = Output->Values;
+		KeptOutput->SetObjectField(TEXT("properties"), KeptAnswers);
+		KeptOutput->SetArrayField(TEXT("required"), StillRequired);
+		Contract->SetObjectField(TEXT("outputSchema"), KeptOutput);
+	}
 	// Every member's old name is the family's to list.
 	Contract->RemoveField(TEXT("legacyIds"));
 	Contract->RemoveField(TEXT("aliases"));

@@ -76,6 +76,13 @@ bool FMcpDescribeMemberTest::RunTest(const FString& Parameters)
 	StackingNeeds->SetArrayField(TEXT("required"), MemberTestLines({TEXT("stackLimitCount")}));
 	Record.DispatchByRequires = MakeShared<FJsonObject>();
 	Record.DispatchByRequires->SetObjectField(TEXT("set_effect_stacking"), StackingNeeds);
+	// What each member answers with: one field every member declares, one that is the duration's alone.
+	Record.OutputSchema = MakeShared<FJsonObject>();
+	const TSharedPtr<FJsonObject> Outputs = MakeShared<FJsonObject>();
+	Outputs->SetObjectField(TEXT("blueprintPath"), MemberTestProperty(TEXT("The effect written.")));
+	Outputs->SetObjectField(TEXT("periodApplied"), MemberTestProperty(TEXT("Whether it ticks.")));
+	Record.OutputSchema->SetObjectField(TEXT("properties"), Outputs);
+	Record.DispatchByOutputsBy.Add(TEXT("periodApplied"), TArray<FString>{TEXT("duration")});
 	// Each member's own example, as its record wrote it.
 	Record.DispatchByExamples = MakeShared<FJsonObject>();
 	for (const TCHAR* Kind : {TEXT("duration"), TEXT("stacking")})
@@ -113,6 +120,7 @@ bool FMcpDescribeMemberTest::RunTest(const FString& Parameters)
 		Views[3]->AsObject()->SetArrayField(TEXT("variants"), MemberTestLines({TEXT("stacking")}));
 		Contract->SetArrayField(TEXT("parameters"), Views);
 		Contract->SetObjectField(TEXT("inputSchema"), Record.InputSchema);
+		Contract->SetObjectField(TEXT("outputSchema"), Record.OutputSchema);
 		TArray<TSharedPtr<FJsonValue>> Examples;
 		Examples.Add(MemberTestExample(TEXT("setting"), TEXT("duration")));
 		Examples.Add(MemberTestExample(TEXT("action"), TEXT("set_effect_duration")));
@@ -149,6 +157,9 @@ bool FMcpDescribeMemberTest::RunTest(const FString& Parameters)
 	McpScopeContractToMember(Timed, Record, TEXT("duration"));
 	TestEqual(TEXT("a member the family's example already shows gets no second copy"), Timed->GetArrayField(TEXT("examples")).Num(), 3);
 	TestFalse(TEXT("the other members' old names stay with the family"), Member->HasField(TEXT("legacyIds")));
+	const TSharedPtr<FJsonObject> Answered = Member->GetObjectField(TEXT("outputSchema"))->GetObjectField(TEXT("properties"));
+	TestTrue(TEXT("it lists what it answers with, not another member's output"), Answered->HasField(TEXT("blueprintPath")) && !Answered->HasField(TEXT("periodApplied")));
+	TestEqual(TEXT("and the record's output schema still holds both"), Outputs->Values.Num(), 2);
 	const TArray<TSharedPtr<FJsonValue>>& Use = Member->GetArrayField(TEXT("whenToUse"));
 	TestTrue(TEXT("its own lines without their marks, and the family's"), Use.Num() == 2 && Use[0]->AsString() == TEXT("It must build up.") && Use[1]->AsString() == TEXT("An effect must change."));
 	TestEqual(TEXT("no line of another member"), Member->GetArrayField(TEXT("whenNotToUse")).Num(), 0);
