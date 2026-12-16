@@ -42,6 +42,7 @@ bool UEngineWireSubsystem::HandleGetObjectProperty(
   if (Payload->TryGetArrayField(TEXT("objectPaths"), Paths) && Paths->Num() > 0) {
     TArray<TSharedPtr<FJsonValue>> Targets;
     TArray<FString> Codes;
+    TMap<FString, FString> SaidFor; // a reason to the first target it was written out for
     int32 Read = 0;
     for (const TSharedPtr<FJsonValue> &Entry : *Paths) {
       FString Path;
@@ -73,7 +74,11 @@ bool UEngineWireSubsystem::HandleGetObjectProperty(
       if (Reply.bSuccess) {
         ++Read;
       } else {
-        Row->SetStringField(TEXT("error"), Reply.Message);
+        // A reason several targets share (ten objects of one class that lack the property, each with the same three
+        // lines) is written out for the first; the others name that target.
+        const FString *Said = SaidFor.Find(Reply.Message);
+        Row->SetStringField(TEXT("error"), Said ? FString::Printf(TEXT("The same as for %s."), **Said) : Reply.Message);
+        if (!Said) SaidFor.Add(Reply.Message, Path);
         if (!Reply.ErrorCode.IsEmpty()) Row->SetStringField(TEXT("errorCode"), Reply.ErrorCode);
         Codes.Add(Reply.ErrorCode);
       }

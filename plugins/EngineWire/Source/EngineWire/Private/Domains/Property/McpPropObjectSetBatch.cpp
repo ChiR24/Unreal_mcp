@@ -12,14 +12,34 @@ FMcpCapturedResponse RunCaptured(const FString& ItemId, const TSharedPtr<FJsonOb
   return McpCaptureResponse(ItemId, [&] { RunOne(ItemId, One); });
 }
 
+// A write that was refused: the target or property it was for, and why.
+using FRefusal = TPair<FString, FString>;
+
+// "<name>: <why>" for each refusal. A reason several share (ten objects of one class that lack the property, each
+// answered with the same three lines) is said once, after the names it holds for.
+FString Reasons(const TArray<FRefusal>& Failed)
+{
+  TArray<FString> Lines, Said;
+  for (const FRefusal& One : Failed) {
+    if (Said.Contains(One.Value)) continue;
+    Said.Add(One.Value);
+    TArray<FString> Names;
+    for (const FRefusal& Other : Failed) {
+      if (Other.Value == One.Value) Names.Add(Other.Key);
+    }
+    Lines.Add(FString::Join(Names, TEXT(", ")) + TEXT(": ") + One.Value);
+  }
+  return FString::Join(Lines, TEXT("; "));
+}
+
 void Finish(FSetBatchReply& Out, const TSharedPtr<FJsonObject>& Data, const TCHAR* RowsField,
-            const TArray<TSharedPtr<FJsonValue>>& Rows, const TArray<FString>& Failed, const FString& Done)
+            const TArray<TSharedPtr<FJsonValue>>& Rows, const TArray<FRefusal>& Failed, const FString& Done)
 {
   Data->SetArrayField(RowsField, Rows);
   Data->SetNumberField(TEXT("applied"), Rows.Num() - Failed.Num());
   Out.Data = Data;
   Out.bSuccess = Failed.Num() == 0;
-  Out.Message = Out.bSuccess ? Done : FString::Join(Failed, TEXT("; "));
+  Out.Message = Out.bSuccess ? Done : Reasons(Failed);
   Out.ErrorCode = Out.bSuccess ? FString() : FString(TEXT("PROPERTY_BATCH_INCOMPLETE"));
 }
 
@@ -28,7 +48,7 @@ void RunProperties(const FString& RequestId, const TSharedPtr<FJsonObject>& Payl
                    FSetBatchWrite RunOne, FSetBatchReply& Out)
 {
   TArray<TSharedPtr<FJsonValue>> Rows;
-  TArray<FString> Failed;
+  TArray<FRefusal> Failed;
   TSharedPtr<FJsonObject> Data = McpHandlerUtils::CreateResultObject();
   double InstancesUpdated = -1.0;
   for (const auto& Pair : Properties.Values) {
@@ -42,7 +62,7 @@ void RunProperties(const FString& RequestId, const TSharedPtr<FJsonObject>& Payl
     TSharedPtr<FJsonObject> Row = McpHandlerUtils::CreateResultObject();
     Row->SetStringField(TEXT("propertyName"), PairKey);
     Row->SetBoolField(TEXT("applied"), Reply.bSuccess);
-    if (!Reply.bSuccess) Failed.Add(FString::Printf(TEXT("%s: %s"), *PairKey, *Reply.Message));
+    if (!Reply.bSuccess) Failed.Emplace(PairKey, Reply.Message);
     // assetPath names the Blueprint or material a class-default or expression write saved: without it a batch on
     // a Blueprint's class defaults recompiled and saved the Blueprint while its receipt listed no change. Every row
     // saves the same package, so the last row's saved/saveSkippedReason is what reached disk.
@@ -72,7 +92,7 @@ void RunTargets(const FString& RequestId, const TSharedPtr<FJsonObject>& Payload
                 FSetBatchWrite RunOne, FSetBatchReply& Out)
 {
   TArray<TSharedPtr<FJsonValue>> Rows;
-  TArray<FString> Failed;
+  TArray<FRefusal> Failed;
   TArray<FString> Changed;
   for (const TSharedPtr<FJsonValue>& Entry : Paths) {
     FString Path;
@@ -86,7 +106,7 @@ void RunTargets(const FString& RequestId, const TSharedPtr<FJsonObject>& Payload
     TSharedPtr<FJsonObject> Row = McpHandlerUtils::CreateResultObject();
     Row->SetStringField(TEXT("objectPath"), Path);
     Row->SetBoolField(TEXT("applied"), Reply.bSuccess);
-    if (!Reply.bSuccess) Failed.Add(FString::Printf(TEXT("%s: %s"), *Path, *Reply.Message));
+    if (!Reply.bSuccess) Failed.Emplace(Path, Reply.Message);
     FString Entity;
     if (Reply.bSuccess && Reply.Result.IsValid() && (Reply.Result->TryGetStringField(TEXT("actorPath"), Entity) || Reply.Result->TryGetStringField(TEXT("assetPath"), Entity))) Changed.AddUnique(Entity);
     for (const TCHAR *Field : {TEXT("value"), TEXT("before"), TEXT("unchanged"), TEXT("properties"), TEXT("actorPath"),

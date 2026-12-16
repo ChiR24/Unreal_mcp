@@ -178,6 +178,13 @@ const testCases = [
     { path: 'structuredContent.result.targets.2.error', exists: true, label: 'an object that cannot be read says why, the others still answer' },
     { path: 'structuredContent.result.targets.2.errorCode', equals: 'OBJECT_NOT_FOUND', label: 'and carries its code' },
   ] },
+  { scenario: 'INFO: get_property objectPaths writes a reason two objects share out once', toolName: 'inspect', arguments: { action: 'get_property', objectPaths: [BP_PATH, ACTOR, DELETE_ACTOR], propertyName: 'CdoCount' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.targets.0.propertyName', equals: 'CdoCount', label: 'the Blueprint has the variable' },
+    { path: 'structuredContent.result.targets.1.errorCode', equals: 'PROPERTY_NOT_FOUND', label: 'a placed mesh actor has not' },
+    { path: 'structuredContent.result.targets.1.error', includes: 'CdoCount', label: 'said in full for the first' },
+    { path: 'structuredContent.result.targets.2.errorCode', equals: 'PROPERTY_NOT_FOUND', label: 'the second keeps its code' },
+    { path: 'structuredContent.result.targets.2.error', equals: `The same as for ${ACTOR}.`, label: 'and names the first instead of repeating its reason' },
+  ] },
   { scenario: 'ERROR: get_property objectPaths that are all missing is OBJECT_NOT_FOUND, not PROPERTY_NOT_FOUND', toolName: 'inspect', arguments: { action: 'get_property', objectPaths: [`MCP_NoSuchActor_${ts}`, `${TEST_FOLDER}/MCP_NoSuchAsset_${ts}`], propertyName: 'InitialLifeSpan' }, expected: 'error', assertions: [{ path: 'structuredContent.errorCode', equals: 'OBJECT_NOT_FOUND', label: 'the targets\' shared reason' }] },
   { scenario: 'ERROR: set_property on an asset path that does not exist is OBJECT_NOT_FOUND, not a property missing on a Package', toolName: 'inspect', arguments: { action: 'set_property', objectPath: `${TEST_FOLDER}/MCP_NoSuchAsset_${ts}`, propertyName: 'InitialLifeSpan', value: 1, markDirty: false }, expected: 'error', assertions: [{ path: 'structuredContent.errorCode', equals: 'OBJECT_NOT_FOUND', label: 'the lookup made no empty package to answer with' }] },
   { scenario: 'ERROR: get_property propertyNames on a missing actor is refused once as OBJECT_NOT_FOUND', toolName: 'inspect', arguments: { action: 'get_property', actorName: `MCP_NoSuchActor_${ts}`, propertyNames: ['InitialLifeSpan', 'ActorLabel'] }, expected: 'error', assertions: [{ path: 'structuredContent.errorCode', equals: 'OBJECT_NOT_FOUND', label: 'the target is checked before its names' }] },
