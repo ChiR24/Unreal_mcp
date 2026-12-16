@@ -9,6 +9,12 @@ import { schema } from '../shared/record-presets.js';
 
 const ASSET_PATH = str('Canonical /Game asset path.');
 const OK = schema({ success: bool('Operation succeeded.'), details: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Operation details.' } }, ['success']);
+// The list is the reply: declared, so it is not folded under details (where options.omit ["details"] emptied the reply).
+const DEPENDENCIES_OK = schema({
+  success: bool('Operation succeeded.'),
+  dependencies: arr('The packages the asset uses directly, sorted by name. Absent with referencers true.'),
+  referencers: arr('With referencers true: the packages that use the asset directly, sorted by name.'),
+}, ['success']);
 
 // The graph walk is bounded (depth clamped, total nodes capped) so it always
 // returns instead of running unbounded on the game thread — previously it could
@@ -51,18 +57,18 @@ const ANALYZE_GRAPH_OK = schema({
 }, ['success']);
 
 export const ASSET_QUERY_RECORDS: readonly RecordSpec[] = [
-  r('get_dependencies', 'asset', 'List the packages an asset uses, or with referencers the packages that use it. Direct packages only; lookup "graph" walks dependencies recursively.',
+  r('get_dependencies', 'asset', 'List the packages an asset uses (dependencies), or with referencers the packages that use it (referencers). Direct packages only; lookup "graph" walks dependencies recursively.',
     schema({
       assetPath: ASSET_PATH,
       referencers: bool('List the packages that USE this asset (Blueprints that spawn it, levels that place it) instead of the ones it uses; check this before deleting or replacing an asset.'),
     }, ['assetPath']),
-    OK, READ, READ_POLICY, MEDIUM,
+    DEPENDENCIES_OK, READ, READ_POLICY, MEDIUM,
     { whenToUse: [
         'Before deleting or replacing an asset, the packages, Blueprints and levels that use it must be listed.',
         'The packages an asset itself uses must be listed (direct ones only).',
       ],
       whenNotToUse: ['The node graph inside a material or Blueprint is wanted, not package links (use asset.query_asset with lookup=graph).'],
-      examples: [ex('List the Blueprints and levels that use a Niagara system', { assetPath: '/Game/FX/NS_Puff', referencers: true }, { success: true })] }
+      examples: [ex('List the Blueprints and levels that use a Niagara system', { assetPath: '/Game/FX/NS_Puff', referencers: true }, { success: true, referencers: ['/Game/Blueprints/BP_Chimney', '/Game/Maps/L_Village'] })] }
   ),
 
   r('get_source_control_state', 'asset', 'Retrieve source-control state for an asset.',
