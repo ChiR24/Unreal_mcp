@@ -24,7 +24,7 @@ each asserted by a test under `tests/eval/`:
 | Plain-language requests that rank an accepted capability first | 1,173 | `plain-probe.test.ts` |
 | Requests in a user's own words: an accepted capability first / on the first page | 227 / 274 | `wording-probe.test.ts` |
 | Plain-language requests with an answer on the first page | 1,197 | `wording-probe.test.ts` |
-| Precision of a first row that carries `signature` and `executeCall` | 95%, on the corpus and on the plain probe | `confident-hit.test.ts` |
+| Precision of a first row that carries `signature` and `executeCall` | 95%, on the corpus and on the plain probe (over at least 60 and 519 such rows) | `confident-hit.test.ts` |
 | Multi-property writes found as one call: first / on the first page | 6 / 10 | `multi-write-probe.test.ts` |
 
 The floors that are counts are measured values: a change that gains cases
@@ -34,7 +34,8 @@ Limits that travel with those numbers:
 
 - The tests rank with TypeScript copies of the plugin's match rules and lexical
   reranking (`tests/eval/native-ranker.ts`, `native-rerank.ts`), whose constants
-  `native-gate.test.ts` holds to the C++; no test runs the compiled ranker.
+  `native-gate.test.ts` holds to the C++; no test in hosted CI runs the compiled ranker (the plugin's own automation
+  tests do, in an editor: the rerank tests and the held-out floors).
 - The dense encoder and the cross-encoder, which join the ranking once they have
   loaded in the editor (`ranking: "hybrid"`), are not mirrored: the floors
   measure the lexical ranking a search gets before then.
@@ -156,10 +157,10 @@ flat.
 
 ## Engine support and certification
 
-This matrix was recorded in commit `d4c6e0453` (2026-11-22) and describes the
-plugin as it was at that commit. No evidence file was kept for it, and it has
-not been re-run since: the plugin source has changed a great deal after that
-commit, so the table does not show that the current tree builds or passes its
+This matrix was measured on 2026-11-22 and describes the plugin as it was then.
+The commit it was recorded against (`d4c6e0453`) is not in this repository's
+history, and no evidence file was kept for it. It has not been re-run since: the
+plugin source has changed a great deal after that day, so the table does not show that the current tree builds or passes its
 automation tests on any engine. Run it again on the current tree before relying
 on it.
 
@@ -201,7 +202,7 @@ engine error logged. On 5.2.1, `inspect.describe_engine_roles` resolved
 
 ### What these runs do not cover
 
-- The plugin after commit `d4c6e0453`.
+- The plugin after 2026-11-22.
 - Windows and macOS builds, and packaged (cooked) games. Every run above is a
   Linux editor build.
 - The integration suite (`npm test`), which needs a live editor and an MCP
@@ -214,11 +215,13 @@ engine error logged. On 5.2.1, `inspect.describe_engine_roles` resolved
 
 The capability records generate every published contract artifact (the
 TypeScript registry and gateway manifest, which `npm install` generates and git
-does not track; the native registry and shards, and
-[`action-reference.generated.md`](action-reference.generated.md), which are
-committed). The generator is byte-deterministic (byte-order sorting, no locale),
-and `npm run registry:check` / `npm run manifest:check` fail CI when an artifact
-differs from a fresh build.
+does not track; the native registry and shards,
+[`action-reference.generated.md`](action-reference.generated.md) and
+`extension-records.schema.generated.json`, which are committed). The generator is
+byte-deterministic (byte-order sorting, no locale), and `npm run registry:check`
+fails CI when a committed artifact differs from a fresh build. The gateway
+manifest has nothing committed to differ from: `npm run manifest:check` builds it
+again and fails only if it cannot be built.
 
 ## Gates that are NOT in CI
 
