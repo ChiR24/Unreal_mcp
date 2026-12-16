@@ -514,7 +514,9 @@ of a list keeps its place, as an empty object when it has none of the fields.
 Paths name what `data` holds as the reply shows it, so a field folded into
 `details` is `details.<field>`. The receipt (its `warnings` included) is never
 trimmed, the `undo` block stays in `data` whatever the paths say, and a path
-that matched nothing adds a warning saying so. Both run after `aggregate` and after the output contract is checked.
+that matched nothing adds a warning saying so. A picture the call returns
+(`imageBase64`, sent as an image content block) stays under `select` without
+being named; `omit: ["imageBase64"]` leaves it out. Both run after `aggregate` and after the output contract is checked.
 A reply's size is judged on what it keeps: kept fields that fit one page are
 not paged, a longer list pages at about 5,000 characters of them, and the page
 block's `nextCall` repeats both options, so each page is trimmed alike. Both
@@ -577,7 +579,8 @@ fields, each named in `cuts` with its size, and must not be sent again for them
 (only what the output contract requires being too large by itself refuses it). Where `select`
 and `omit` leave more than the ceiling holds, the list pages all the same, each
 row sized by the fields kept of it, so a page is as full as the ceiling allows.
-The ceiling is part of the idempotency fingerprint.
+The ceiling is part of the idempotency fingerprint. It is on the text: a picture rides
+in its own image content block, so its base64 is not counted and never cut.
 
 ### Did the write take: `receipt.verified`
 

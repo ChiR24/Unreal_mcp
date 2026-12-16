@@ -8,7 +8,8 @@
 
 namespace
 {
-// A rebuilt copy of Value with every string longer than Limit cut; Path names where it sits, for OutCut.
+// A rebuilt copy of Value with every string longer than Limit cut; Path names where it sits, for OutCut. A picture
+// (imageBase64) is never cut: it rides whole in its own content block, and a cut one would not decode.
 TSharedPtr<FJsonValue> Cut(const TSharedPtr<FJsonValue>& Value, int32 Limit, const FString& Path, TArray<FString>& OutCut)
 {
     if (!Value.IsValid())
@@ -40,7 +41,8 @@ TSharedPtr<FJsonValue> Cut(const TSharedPtr<FJsonValue>& Value, int32 Limit, con
         for (const auto& Pair : Value->AsObject()->Values)
         {
             const FString Key(*Pair.Key); // FString on every engine: 5.8 keys the map by another string type
-            Out->SetField(Key, Cut(Pair.Value, Limit, Path.IsEmpty() ? Key : Path + TEXT(".") + Key, OutCut));
+            Out->SetField(Key, Key == TEXT("imageBase64") ? Pair.Value
+                                   : Cut(Pair.Value, Limit, Path.IsEmpty() ? Key : Path + TEXT(".") + Key, OutCut));
         }
         return MakeShared<FJsonValueObject>(Out);
     }
@@ -159,7 +161,7 @@ bool DropLargest(TSharedPtr<FJsonObject>& Payload, const TSharedPtr<FJsonObject>
     {
         return false;
     }
-    TArray<FString> Kept = {TEXT("success"), TEXT("message"), TEXT("error"), TEXT("errorCode")};
+    TArray<FString> Kept = {TEXT("success"), TEXT("message"), TEXT("error"), TEXT("errorCode"), TEXT("imageBase64")};
     TArray<FString> Required;
     if (OutputSchema.IsValid() && OutputSchema->TryGetStringArrayField(TEXT("required"), Required))
     {

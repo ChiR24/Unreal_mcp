@@ -57,6 +57,17 @@ bool FMcpExecuteBudgetTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("the cut string says how much went"), Trimmed->GetStringField(TEXT("code")).EndsWith(TEXT("[29000 more characters cut]")));
     TestTrue(TEXT("the cut is named with its field"), Cuts.Num() == 2 && Cuts[1].Contains(TEXT("code (30000 characters)")));
     TestEqual(TEXT("the original is untouched"), Reply->GetStringField(TEXT("code")).Len(), 30000);
+    // A picture rides in its own content block: the receipt adds its length to the ceiling, and no rung cuts it.
+    const FString Picture = FString::ChrN(40000, TEXT('A'));
+    TSharedPtr<FJsonObject> Framed = MakeShared<FJsonObject>();
+    Framed->SetStringField(TEXT("imageBase64"), Picture);
+    Framed->SetStringField(TEXT("code"), FString::ChrN(30000, TEXT('c')));
+    TArray<FString> FramedCuts;
+    TestTrue(TEXT("the text beside a picture is cut to fit"), McpExecuteBudget::CutStrings(Framed, 4000 + Picture.Len(), FramedCuts));
+    TestTrue(TEXT("the picture is whole"), Framed->GetStringField(TEXT("imageBase64")) == Picture);
+    TestTrue(TEXT("and no cut names it"), FramedCuts.Num() == 1 && !FramedCuts[0].Contains(TEXT("imageBase64")));
+    TestFalse(TEXT("a ceiling the picture alone passes is not met by cutting it"), McpExecuteBudget::CutStrings(Framed, 4000, FramedCuts));
+
     // The rung for a call that ran, when nothing else fits it: its largest fields go, never one the contract requires.
     TArray<TSharedPtr<FJsonValue>> Numbers; // no string to cut: 2000 numbers come to some 9000 characters
     for (int32 Index = 0; Index < 2000; ++Index)

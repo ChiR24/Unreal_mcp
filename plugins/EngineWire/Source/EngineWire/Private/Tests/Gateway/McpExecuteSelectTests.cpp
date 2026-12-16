@@ -1,5 +1,6 @@
 // McpExecuteSelectTests.cpp — options.select / omit keep or drop fields of a reply's data by dotted path, across lists,
-// leave the data they were given alone, keep the undo block, warn on a path that matched nothing, and refuse an index.
+// leave the data they were given alone, keep the undo block and a picture, warn on a path that matched nothing, and
+// refuse an index.
 
 #include "MCP/Execute/Request/McpExecuteSelect.h"
 
@@ -72,6 +73,15 @@ bool FMcpExecuteSelectTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("an omitted top field is gone"), Pruned->HasField(TEXT("count")));
 	TestTrue(TEXT("the data given is left alone"), Item(Data, 0)->HasField(TEXT("z")) && Data->HasField(TEXT("count")));
 	TestEqual(TEXT("a path that matched nothing is one warning"), Warnings.Num(), 1);
+
+	// A picture rides in its own content block, so select keeps one it did not name; omit is how it is left out.
+	Data->SetStringField(TEXT("imageBase64"), TEXT("QUJD"));
+	Data->SetStringField(TEXT("mimeType"), TEXT("image/png"));
+	const TSharedPtr<FJsonObject> Framed = McpExecuteSelect::Apply(Options(TEXT("select"), {TEXT("count")}), Data, Warnings);
+	TestTrue(TEXT("select keeps a picture it did not name"), Framed->HasField(TEXT("imageBase64")) && Framed->HasField(TEXT("mimeType")));
+	TestFalse(TEXT("and still drops the rest"), Framed->HasField(TEXT("actors")));
+	TestFalse(TEXT("omit leaves the picture out"),
+		McpExecuteSelect::Apply(Options(TEXT("omit"), {TEXT("imageBase64")}), Data, Warnings)->HasField(TEXT("imageBase64")));
 
 	FMcpSemanticError Error;
 	TestTrue(TEXT("plain paths are valid"), McpExecuteSelect::Validate(Options(TEXT("select"), {TEXT("actors[].label")}), Error));

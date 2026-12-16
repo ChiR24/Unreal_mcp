@@ -149,19 +149,22 @@ TSharedPtr<FJsonObject> McpBuildGatewayExecuteReceipt(
 	const TSharedPtr<FJsonObject> AggregateBlock = Context.Aggregate.IsValid() && Result.IsValid()
 		? McpExecuteAggregate::Apply(Context.Aggregate, OutputSchema, Published) : nullptr;
 	// options.maxReplyChars (Request/McpExecuteBudget.h): details and examples go first, then the pager below, then strings.
+	// It is a ceiling on the text a caller reads: a picture rides in its own content block, so the length the limit
+	// above gave it stays on top, and neither the size checks nor the string cutting count or touch it.
 	const int32 Budget = McpExecuteBudget::Of(Context.Shape);
 	TArray<FString> Cuts;
 	// Under options.select / omit the reply is what the caller reads, and every limit is held against that: when the
 	// fields it keeps fit, nothing is dropped, cut, paged or refused for the ones it leaves out (the data as the
 	// receipt will carry it, less room for the verdict and message it adds). ReadChars is -1 when nothing trims.
-	const int32 ReadLimit = (Budget > 0 && Budget < ResultCharBudget ? Budget : ResultCharBudget) - Message.Len() - 64;
+	const int32 Ceiling = Budget > 0 && Budget < McpReplyCharBudget ? ResultCharBudget - McpReplyCharBudget + Budget : ResultCharBudget;
+	const int32 ReadLimit = Ceiling - Message.Len() - 64;
 	const int64 ReadChars = McpExecuteSelect::Trims(Context.Shape)
 		? McpExecuteSelect::CharsAsRead(Context.Shape, McpProjectCanonicalOutput(Published, OutputSchema)) : -1;
 	const bool bFitsAsRead = ReadChars >= 0 && ReadChars <= ReadLimit;
-	if (Budget > 0 && Budget < ResultCharBudget)
+	if (Ceiling < ResultCharBudget)
 	{
-		ResultCharBudget = Budget;
-		if (!bFitsAsRead) Published = McpExecuteBudget::DropExtras(Published, OutputSchema, Budget, Cuts);
+		ResultCharBudget = Ceiling;
+		if (!bFitsAsRead) Published = McpExecuteBudget::DropExtras(Published, OutputSchema, Ceiling, Cuts);
 	}
 	// A payload reporting a failure is never paged.
 	bool bPayloadOk = true;
@@ -201,7 +204,7 @@ TSharedPtr<FJsonObject> McpBuildGatewayExecuteReceipt(
 		};
 		const TSharedPtr<FJsonObject> Uncut = Published; // CutStrings leaves a cut copy behind even where it does not fit
 		const int32 CutsBefore = Cuts.Num();
-		if (!Page() && !(Budget > 0 && bPayloadOk && (McpExecuteBudget::CutStrings(Published, Budget, Cuts) || Page())))
+		if (!Page() && !(Budget > 0 && bPayloadOk && (McpExecuteBudget::CutStrings(Published, ResultCharBudget, Cuts) || Page())))
 		{
 			// A call that changed something is answered all the same, without its largest fields (cuts names them): refused,
 			// it read as a write that had failed, and sent again it ran twice or met what its first run had made. The

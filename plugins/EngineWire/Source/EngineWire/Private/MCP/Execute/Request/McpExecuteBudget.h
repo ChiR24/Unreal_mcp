@@ -10,7 +10,9 @@ struct FMcpSemanticError;
 // page at a time, or every list in turn when the others alone are too large (the gateway's own pager, so nothing is
 // lost), then its longest strings are cut, each marked. A call that changed something is not refused when that is
 // not enough: it ran, so its largest fields are left out last. Every cut is named in the reply's cuts. With select
-// or omit the ceiling is held against what they keep (McpExecuteSelectPage.h), and these steps work on the rest.
+// or omit the ceiling is held against what they keep (McpExecuteSelectPage.h), and these steps work on the rest. A
+// picture (imageBase64) rides in its own content block: its length is not counted (the caller passes the ceiling plus
+// that length), and no step cuts it or leaves it out.
 namespace McpExecuteBudget
 {
 inline constexpr int32 MinChars = 1000;

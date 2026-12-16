@@ -62,9 +62,13 @@ bool FMcpImageContentTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("a reply with a picture gets its block"), Images.Num() == 1 && Images[0]->GetStringField(TEXT("data")) == Picture);
 	TestFalse(TEXT("and its text does not carry the picture"), Blocks(Captured, TEXT("text"))[0]->GetStringField(TEXT("text")).Contains(Picture));
 
-	TSharedPtr<FJsonObject> Broken = MakeShared<FJsonObject>();
-	Broken->SetStringField(TEXT("imageBase64"), TEXT("iVBORw0KGgo"));
-	TestEqual(TEXT("base64 cut short is no picture"), Blocks(FMcpJsonRpc::BuildToolResult(true, TEXT("cut"), Broken), TEXT("image")).Num(), 0);
+	// Cut short, or by a size limit, which ends it in a note.
+	for (const TCHAR* Cut : {TEXT("iVBORw0KGgo"), TEXT("iVBORw0KGgo=... [29000 more characters cut]")})
+	{
+		TSharedPtr<FJsonObject> Broken = MakeShared<FJsonObject>();
+		Broken->SetStringField(TEXT("imageBase64"), Cut);
+		TestEqual(TEXT("base64 cut short is no picture"), Blocks(FMcpJsonRpc::BuildToolResult(true, TEXT("cut"), Broken), TEXT("image")).Num(), 0);
+	}
 	return true;
 }
 

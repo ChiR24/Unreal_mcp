@@ -160,31 +160,6 @@ TSharedPtr<FJsonValue> Prune(const TSharedPtr<FJsonValue>& Value, const FPathNod
     return MakeShared<FJsonValueObject>(Copy);
 }
 
-// The undo block (data.undo, or data.details.undo on a record that folds its fields) says whether undo reverts the call:
-// put back on the trimmed copy whatever select or omit did. Out is always a fresh root; its details may be shared, so
-// they are copied before the block goes in.
-void KeepUndo(const TSharedPtr<FJsonObject>& Data, const TSharedPtr<FJsonObject>& Out)
-{
-    if (const TSharedPtr<FJsonValue>* Undo = Data->Values.Find(TEXT("undo")))
-    {
-        Out->SetField(TEXT("undo"), *Undo);
-    }
-    const TSharedPtr<FJsonObject>* Details = nullptr;
-    const TSharedPtr<FJsonValue>* DetailsUndo =
-        Data->TryGetObjectField(TEXT("details"), Details) && Details ? (*Details)->Values.Find(TEXT("undo")) : nullptr;
-    if (DetailsUndo)
-    {
-        TSharedPtr<FJsonObject> Kept = MakeShared<FJsonObject>();
-        const TSharedPtr<FJsonObject>* OutDetails = nullptr;
-        if (Out->TryGetObjectField(TEXT("details"), OutDetails) && OutDetails)
-        {
-            Kept->Values = (*OutDetails)->Values;
-        }
-        Kept->SetField(TEXT("undo"), *DetailsUndo);
-        Out->SetObjectField(TEXT("details"), Kept);
-    }
-}
-
 void WarnUnmatched(const TCHAR* Key, const TArray<FString>& Paths, const TSet<int32>& Matched, TArray<FString>& OutWarnings)
 {
     for (int32 Index = 0; Index < Paths.Num(); ++Index)
@@ -265,6 +240,7 @@ TSharedPtr<FJsonObject> Apply(const TSharedPtr<FJsonObject>& Options, const TSha
         TSet<int32> Matched;
         Shaped = Pick(Shaped, *BuildTrie(Selected), Matched);
         if (!Shaped.IsValid()) Shaped = MakeShared<FJsonValueObject>(MakeShared<FJsonObject>());
+        KeepPicture(Data, Shaped->AsObject()); // before omit, which is how a caller leaves a picture out
         WarnUnmatched(TEXT("select"), Selected, Matched, OutWarnings);
     }
     const TArray<FString> Omitted = UniquePaths(Options, TEXT("omit"));
