@@ -230,7 +230,7 @@ export const PLANNER_RECORDS: readonly CapabilityRecordSource[] = [
       dryRun: { type: 'boolean' },
     },
     outputRequired: [],
-    effect: 'write', latency: 'interactive', resources: 'medium', plugins: SEQ_PLUGINS,
+    effect: 'write', behavior: { longRunning: true }, latency: 'long-running', resources: 'medium', plugins: SEQ_PLUGINS,
     exampleInput: { action: 'compile_coverage', sequencePath: '/Game/Cinematics/SEQ_Talk', subjects: ['Hero', 'Rival'], beats: [{ start: 0, end: 3 }, { start: 3, end: 6, subjects: ['Rival'] }, { start: 6, end: 9, subjects: ['Hero'], size: 'close' }] },
   }),
 buildRecord({
@@ -270,7 +270,7 @@ buildRecord({
       dryRun: { type: 'boolean' },
     },
     outputRequired: [],
-    effect: 'write', latency: 'interactive', resources: 'medium', plugins: SEQ_PLUGINS,
+    effect: 'write', behavior: { longRunning: true }, latency: 'long-running', resources: 'medium', plugins: SEQ_PLUGINS,
     exampleInput: { action: 'compile_camera_path', sequencePath: '/Game/Cinematics/SEQ_Walk', subjects: ['Hero', 'Rival'] },
   }),
   buildRecord({
@@ -297,7 +297,7 @@ buildRecord({
       failure: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: '{frame, drift, kind, detail, clearanceCm, occluded}.' },
     },
     outputRequired: [],
-    effect: 'read', latency: 'interactive', resources: 'medium', plugins: SEQ_PLUGINS,
+    effect: 'read', behavior: { longRunning: true }, latency: 'long-running', resources: 'medium', plugins: SEQ_PLUGINS,
     exampleInput: { action: 'audit_camera_path', sequencePath: '/Game/Cinematics/SEQ_Walk', camera: 'CameraPath', subjects: ['Hero', 'Rival'] },
   }),
 ];

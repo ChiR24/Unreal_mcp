@@ -49,7 +49,7 @@ export const GLASS_RECORDS: readonly CapabilityRecordSource[] = [
       looks: { ...BOUNDARY, description: 'The kept looks judged.' },
       violations: { type: 'array', items: { ...BOUNDARY, description: '{rule, detail}.' }, description: 'The rules broken.' },
     },
-    required: ['actor'], effect: 'read', latency: 'interactive', resources: 'medium',
+    required: ['actor'], effect: 'read', behavior: { longRunning: true }, latency: 'long-running', resources: 'medium',
     exampleInput: { action: 'audit_glass', actor: 'Window' },
   }),
   buildRecord({
@@ -81,7 +81,7 @@ export const GLASS_RECORDS: readonly CapabilityRecordSource[] = [
       lookError: str('Why the look could not be kept (CODE: reason).'),
       ...PLAY_TEST_OUT,
     },
-    required: ['actor'], effect: 'write', latency: 'interactive', resources: 'medium',
+    required: ['actor'], effect: 'write', behavior: { longRunning: true }, latency: 'long-running', resources: 'medium',
     exampleInput: { action: 'compile_glass', actor: 'Window', glass: 'bk7' },
   }),
 ];

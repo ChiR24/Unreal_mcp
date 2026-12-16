@@ -49,7 +49,7 @@ export const MEASURED_MATERIAL_RECORDS: readonly CapabilityRecordSource[] = [
       ...JUDGE_IN,
     },
     outputProps: AUDIT_OUT,
-    required: ['measurement'], effect: 'read', policyOverride: { raisedBy: { framesDir: 'write' } }, latency: 'interactive', resources: 'medium',
+    required: ['measurement'], effect: 'read', behavior: { longRunning: true }, policyOverride: { raisedBy: { framesDir: 'write' } }, latency: 'long-running', resources: 'medium',
     exampleInput: { action: 'audit_measured_material', measurement: '/data/merl/gold-metallic-paint.binary' },
   }),
   buildRecord({
@@ -72,7 +72,7 @@ export const MEASURED_MATERIAL_RECORDS: readonly CapabilityRecordSource[] = [
       fit: { ...BOUNDARY, description: '{trainError, heldOutError (compressed residual, RMS over the training and held-out frames\' pixels), samples, iterations, starts, seconds, tau, gbuffer, shadingQuality, energyConservation, roughDiffuse}.' },
       undo: { ...BOUNDARY, description: 'Editor undo: {undoable false, reasonCode, reason}, as the instance is saved to disk.' },
     },
-    required: ['measurement'], effect: 'write', latency: 'interactive', resources: 'medium',
+    required: ['measurement'], effect: 'write', behavior: { longRunning: true }, latency: 'long-running', resources: 'medium',
     exampleInput: { action: 'compile_measured_material', measurement: '/data/merl/gold-metallic-paint.binary' },
   }),
 ];

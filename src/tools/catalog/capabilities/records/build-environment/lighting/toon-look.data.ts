@@ -52,7 +52,7 @@ export const TOON_LOOK_RECORDS: readonly CapabilityRecordSource[] = [
       creaseDegrees: { type: 'number', minimum: 1, maximum: 179, description: 'How far two normals of one actor must turn to count as a fold (default 40).' },
     },
     outputProps: AUDIT_OUT,
-    required: [], effect: 'read', latency: 'interactive', resources: 'medium',
+    required: [], effect: 'read', behavior: { longRunning: true }, latency: 'long-running', resources: 'medium',
     exampleInput: { action: 'audit_toon_look' },
   }),
   buildRecord({
@@ -89,7 +89,7 @@ export const TOON_LOOK_RECORDS: readonly CapabilityRecordSource[] = [
       lookError: str('Why the look could not be kept (CODE: reason).'),
       ...PLAY_TEST_OUT,
     },
-    required: [], effect: 'write', latency: 'interactive', resources: 'medium',
+    required: [], effect: 'write', behavior: { longRunning: true }, latency: 'long-running', resources: 'medium',
     exampleInput: { action: 'compile_toon_look', bands: 3, outlineWidth: 2 },
   }),
 ];
