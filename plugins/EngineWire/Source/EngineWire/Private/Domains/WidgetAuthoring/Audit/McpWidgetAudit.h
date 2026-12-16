@@ -33,6 +33,7 @@ struct FItem
     FVector2D Desired = FVector2D::ZeroVector;
     TArray<int32> Ancestors; // indices of the visible widgets it sits in, nearest first
     bool bScrolled = false;  // inside a scroll box: its content may run past the screen on purpose
+    bool bRetained = false;  // inside a retainer box: drawn through its texture, so the text layers do not hold its glyphs
     bool bWraps = false;     // a text that wraps to its box
     FString Text;
     float FontSize = 0.f;

@@ -6,8 +6,9 @@
 // fit, so two texts drawn in one place are told apart), and what is behind them is that drawing's pixels there, judged
 // where it reads worst (the lowest tenth, so a gradient or picture is judged at its worst part, not its average); an
 // outline wide enough to be a halo is what the letters read against (WCAG 1.4.3's understanding), and a text none of
-// whose glyphs show is covered. Without layers (a rich text, whose look is its style table's) the box's pixels are
-// split by k-means clustering: the heavier cluster is behind. Whether it is too low is rule set widget's call.
+// whose glyphs show is covered. Without layers (a rich text, whose look is its style table's, or a text inside a
+// retainer box, which is drawn through the retainer's texture) the box's pixels are split by k-means clustering: the
+// heavier cluster is behind. Whether it is too low is rule set widget's call.
 #include "Domains/WidgetAuthoring/Audit/McpWidgetAuditRead.h"
 #include "Domains/WidgetAuthoring/Support/McpWidgetBPLoading.h"
 
@@ -163,7 +164,10 @@ void ReadContrast(const TArray<FItem>& Items, const TArray<FColor>& Pixels, cons
         {
             continue;
         }
-        const FColor* Code = bLayers && Item.bTextBlock ? Layers->Codes.Find(Item.Name) : nullptr;
+        // A text inside a retainer box reaches the screen through the retainer's texture (and its effect material), not
+        // in its probe colour: the layers hold none of its glyphs, which read as covered while the picture showed it.
+        // It is judged from its box's pixels, as a rich text is.
+        const FColor* Code = bLayers && Item.bTextBlock && !Item.bRetained ? Layers->Codes.Find(Item.Name) : nullptr;
         if (Code)
         {
             FContrast Measured;

@@ -58,9 +58,10 @@ nested(a, b) :- ancestor(b, a).
 screen_off(i, 0.0) :- leaf(i, _, 1).
 screen_off(i, o) :- leaf(i, _, 0), outside(i, o, _).
 finding(0, i, 0, "off_screen", 3) :- screen_off(i, o), o > 0.5.
-// Over a unit: a text measures a unit wider or narrower at another DPI scale (font hinting).
-finding(0, i, 1, "clipped_text", 3) :- leaf(i, 1, _), !wraps(i), desired(i, dx, _), local(i, lx, _), dx > lx + 1.0.
-finding(0, i, 1, "clipped_text", 3) :- leaf(i, 1, _), desired(i, _, dy), local(i, _, ly), dy > ly + 1.0.
+// Over a unit, and over a hundredth of the box: a text measures a little wider or narrower at another DPI scale (font
+// hinting), a unit for a label and more for a headline (one 141 units tall asked for 142.3 and read as cut off).
+finding(0, i, 1, "clipped_text", 3) :- leaf(i, 1, _), !wraps(i), desired(i, dx, _), local(i, lx, _), dx > lx + max(1.0, 0.01 * lx).
+finding(0, i, 1, "clipped_text", 3) :- leaf(i, 1, _), desired(i, _, dy), local(i, _, ly), dy > ly + max(1.0, 0.01 * ly).
 finding(0, i, 2, "unsafe", 1) :- leaf(i, k, 0), k != 2, setting("safe_zone", z), z < 1.0, outside(i, o, u), u > 0.5, o <= 0.5.
 finding(0, i, 3, "small_target", 1) :- leaf(i, 3, _), setting("min_target", m), m > 0.0, local(i, x, y), min(x, y) < m.
 
@@ -83,14 +84,21 @@ finding(1, p, q, "overlap", 2) :- overlap(p, q, _).
 // they are not out of line on its others. Of a pair's lines the first that misses counts.
 // The gaps are judged in the bodies, not kept: of the n^2/2 pairs only the neighbours go on. b's edges are compared
 // column by column, so the join walks only the boxes in range of a's.
+// One drawn on the other (a full-screen vignette, a backdrop, a glow behind a label: half the smaller box or more is
+// under the larger) is not its neighbour, and their edges are not meant to line up. Apart on an axis, that axis's term
+// is negative and so is the product.
 .decl box(i: number, x0: float, y0: float, x1: float, y1: float)
 box(i, x0, y0, x1, y1) :- plain(i), rect(i, x0, y0, x1, y1).
 .decl stacked(a: number, b: number)
 stacked(a, b) :- box(a, ax0, ay0, ax1, ay1), box(b, bx0, by0, bx1, by1), b > a, bx1 > ax0, bx0 < ax1,
-                 max(ay0 - by1, by0 - ay1) <= 2.0 * max(ay1 - ay0, by1 - by0), !nested(a, b).
+                 max(ay0 - by1, by0 - ay1) <= 2.0 * max(ay1 - ay0, by1 - by0), !nested(a, b),
+                 (min(ax1, bx1) - max(ax0, bx0)) * (min(ay1, by1) - max(ay0, by0)) <
+                     0.5 * min((ax1 - ax0) * (ay1 - ay0), (bx1 - bx0) * (by1 - by0)).
 .decl beside(a: number, b: number)
 beside(a, b) :- box(a, ax0, ay0, ax1, ay1), box(b, bx0, by0, bx1, by1), b > a, by1 > ay0, by0 < ay1,
-                max(ax0 - bx1, bx0 - ax1) <= 2.0 * max(ax1 - ax0, bx1 - bx0), !nested(a, b).
+                max(ax0 - bx1, bx0 - ax1) <= 2.0 * max(ax1 - ax0, bx1 - bx0), !nested(a, b),
+                (min(ax1, bx1) - max(ax0, bx0)) * (min(ay1, by1) - max(ay0, by0)) <
+                    0.5 * min((ax1 - ax0) * (ay1 - ay0), (bx1 - bx0) * (by1 - by0)).
 .decl near(a: number, b: number)
 near(a, b) :- stacked(a, b).
 near(a, b) :- beside(a, b).

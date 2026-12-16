@@ -12,6 +12,7 @@
 #include "Components/Image.h"
 #include "Components/PanelWidget.h"
 #include "Components/ProgressBar.h"
+#include "Components/RetainerBox.h"
 #include "Components/RichTextBlock.h"
 #include "Components/ScrollBox.h"
 #include "Components/Slider.h"
@@ -142,6 +143,7 @@ void CollectTree(const UUserWidget& Widget, const FString& Prefix, int32 OwnerIt
             Item.Ancestors.Add(*ParentItem);
             Item.Ancestors.Append(Parent.Ancestors);
             Item.bScrolled = Parent.bScrolled || Cast<UScrollBox>(Child->GetParent()) != nullptr;
+            Item.bRetained = Parent.bRetained || Cast<URetainerBox>(Child->GetParent()) != nullptr;
         }
         AuditText(Child, Item);
         AuditNavigation(Child, *Slate, Prefix, Item);

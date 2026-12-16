@@ -63,6 +63,22 @@ bool FMcpWidgetAuditTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("the 30 px button is too small to touch"), AuditTestCount(Findings, TEXT("small_target"), TEXT("Tiny")), 1);
     TestEqual(TEXT("the large buttons are not"), AuditTestCount(Findings, TEXT("small_target"), TEXT("Play")), 0);
 
+    // A backdrop and what is drawn on it are not neighbours: a caption 2 px inside a full-screen vignette's edge is not
+    // out of line with it. A headline a hundredth taller than its box (font hinting at another scale) is not cut off;
+    // one well over its box is.
+    TArray<McpWidgetAudit::FItem> Layered;
+    Layered.Add(AuditTestItem(TEXT("Vignette"), EKind::Image, 0, 0, 1000, 500));
+    Layered.Add(AuditTestItem(TEXT("Caption"), EKind::Text, 2, 440, 402, 470));
+    Layered.Add(AuditTestItem(TEXT("Headline"), EKind::Text, 100, 100, 900, 241));
+    Layered.Last().Desired = FVector2D(797.0, 142.3);
+    Layered.Add(AuditTestItem(TEXT("Squeezed"), EKind::Text, 100, 300, 900, 430));
+    Layered.Last().Desired = FVector2D(797.0, 150.0);
+    TArray<McpWidgetAudit::FFinding> LayeredFindings;
+    TestTrue(TEXT("the layered layout is judged"), McpWidgetAudit::CheckScreen(Layered, {}, FIntPoint(1000, 500), Options, LayeredFindings, &Error));
+    TestEqual(TEXT("a caption on a backdrop is not out of line with it"), AuditTestCount(LayeredFindings, TEXT("misaligned"), TEXT("Caption")), 0);
+    TestEqual(TEXT("a headline a hundredth over its box is not cut off"), AuditTestCount(LayeredFindings, TEXT("clipped_text"), TEXT("Headline")), 0);
+    TestEqual(TEXT("one well over its box is"), AuditTestCount(LayeredFindings, TEXT("clipped_text"), TEXT("Squeezed")), 1);
+
     TestEqual(TEXT("black on white is 21:1"), McpWidgetAudit::ContrastRatio(FColor::Black, FColor::White), 21.0, 1e-6);
     TestEqual(TEXT("#777 on white is 4.48:1"), McpWidgetAudit::ContrastRatio(FColor(0x77, 0x77, 0x77), FColor::White), 4.48, 0.01);
     return true;
