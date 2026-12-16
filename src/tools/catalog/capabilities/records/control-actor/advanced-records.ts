@@ -137,7 +137,7 @@ export const ADVANCED_RECORDS: readonly CapabilityRecordSource[] = [
     action: 'call_actor_function',
     aliases: ['control_actor.call_function'],
     // Recorded runs searched "activate gameplay ability" four times and got the GAS asset editors.
-    topics: ['activate gameplay ability', 'try activate ability', 'call function on component'],
+    topics: ['activate gameplay ability', 'try activate ability', 'activate an ability by its tag', 'call function on component'],
     editorStates: ANY_EDITOR_STATE,
     domain: DOMAIN,
     family: FAMILY_FUNCTION,

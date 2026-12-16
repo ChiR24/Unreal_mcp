@@ -11,7 +11,7 @@ import { nativeScored } from './native-rerank.js';
 import { PLAIN_PROBE, type PlainProbeCase } from './plain-probe.data.js';
 import { WORDING_PROBE } from './wording-probe.data.js';
 
-const FLOORS = { first: 227, page: 274, plainPage: 1197 } as const;
+const FLOORS = { first: 227, page: 274, plainPage: 1203 } as const;
 
 const nativeHeader = readSource(join('plugins', 'EngineWire', 'Source', 'EngineWire', 'Private', 'MCP', 'Gateway', 'McpNativeGatewaySearch.h'));
 const KEEP_RATIO_PERCENT = Number(nativeHeader.match(/constexpr int32 McpSearchKeepRatioPercent = (\d+);/u)?.[1]);

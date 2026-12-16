@@ -1278,4 +1278,13 @@ export const PLAIN_PROBE: readonly PlainProbeCase[] = [
   { query: 'spawn NavMeshBoundsVolume', accepted: ['manage_level_structure.create_volume'] },
   { query: 'add StaticMeshComponent', accepted: ['control_actor.edit_component', 'blueprint.edit_scs'] },
   { query: 'set PlayRate', accepted: ['animation_physics.edit_animation'] },
+  // Recorded runs asked for an ability task (the ability and state tree editors came first), to activate an ability by its
+  // tag, for an ability's own tags, for the ability system as a whole and for an attribute's value in Play (the Play-time
+  // state reader or the attribute set editor came first).
+  { query: 'attribute value during play', accepted: ['manage_gas.get_live_gas_state'] },
+  { query: 'ability task wait delay', accepted: ['blueprint.edit_graph', 'blueprint.write_graph_from_code'] },
+  { query: 'ability task', accepted: ['blueprint.edit_graph', 'blueprint.write_graph_from_code'] },
+  { query: 'activate ability tag', accepted: ['control_actor.call_actor_function'] },
+  { query: 'gameplay ability tags', accepted: ['manage_gas.configure_ability'] },
+  { query: 'gameplay ability system', accepted: ['manage_gas.create_gas_asset', 'manage_gas.configure_asc'] },
 ];

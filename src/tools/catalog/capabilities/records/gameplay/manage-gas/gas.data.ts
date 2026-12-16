@@ -148,7 +148,7 @@ export const GAS_RECORDS: readonly CapabilityRecordSource[] = [
     }, outputRequired: [],
       exampleInput: { action: 'get_gas_info', assetPath: '/Game/BP_Char' }, exampleOutput: { success: true, message: 'GAS info', gasType: 'GameplayAbility', assetName: 'GA_Dash', instancingPolicy: 'InstancedPerActor' } }),
   buildRecord({ parentTool: T, id: `${T}.get_live_gas_state`, action: 'get_live_gas_state', family: F,
-    topics: ['ability system in play', 'attribute values in play', 'active gameplay effects', 'gameplay tags on actor', 'did the ability drain', 'gas state diff'],
+    topics: ['ability system in play', 'attribute values in play', 'attribute value during play', 'active gameplay effects', 'gameplay tags on actor', 'did the ability drain', 'gas state diff'],
     summary: 'Read an actor\'s ability system in Play right now: its owned gameplay tags (tags), every attribute of every attribute set it holds with its current value (attributes, as Set.Attribute), and its active effects (activeEffects: effect class, stacks, secondsLeft, -1 for one with no end). saveAs keeps this state under a name for the editor session; compareWith lists what changed since one (changes: tagsGained, tagsLost, attributesChanged with before and after), so a read before and after an ability shows exactly what it did.',
     whenToUse: ['An ability or effect ran in Play and what it changed (a drained attribute, a granted tag, an effect still active) must be read.'],
     whenNotToUse: ['A GAS asset\'s authored settings are wanted (get_gas_info).'],

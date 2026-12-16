@@ -708,6 +708,9 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       'Placing, moving, labelling, parenting or deleting actors, including a whole structure of many parts: use control_actor spawn_batch (attachTo, repeat), set_transform, attach (childActors), delete.',
       'Many capability calls in a row, loops or branches over their results: use run_script, whose steps are capabilities with their own receipts.',
       'Reading the level or assets (actor lists, bounds, properties, mesh sizes): use the inspect and find capabilities.',
+      // Two recorded runs closed the editor this way (an access violation inside the engine's python311).
+      'Finding what a class, function, struct or enum takes: the script runs inside the editor, and probing the unreal module from Python (inspect.signature on its functions, set_editor_property on a GameplayTag\'s own fields) has closed the editor. inspect inspect_class (function gives a signature) and inspect_struct read them safely.',
+      'Setting gameplay tags: inspect set_property takes a tag container as a JSON list of tag names, and manage_gas set_ability_tags stamps an ability\'s own tags.',
       'Untrusted code without review; runs arbitrary editor-side code.',
     ],
     inputProps: {

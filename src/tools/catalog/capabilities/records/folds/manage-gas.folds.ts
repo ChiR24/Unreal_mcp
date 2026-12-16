@@ -5,7 +5,7 @@ export const MANAGE_GAS_FOLDS: readonly FoldSpec[] = [
   {
     primary: 'create_gas_asset', selector: 'kind',
     summary: 'Create a Gameplay Ability System asset: gameplay ability, gameplay effect, attribute set, gameplay cue notify, execution calculation.',
-    topics: ['gameplay ability', 'gameplay effect', 'attribute set', 'gameplay cue', 'execution calculation', 'make an ability'],
+    topics: ['gameplay ability', 'gameplay ability system', 'gameplay effect', 'attribute set', 'gameplay cue', 'execution calculation', 'make an ability'],
     members: {
       gameplay_ability: 'create_gameplay_ability', gameplay_effect: 'create_gameplay_effect', attribute_set: 'create_attribute_set',
       gameplay_cue_notify: 'create_gameplay_cue_notify', execution_calculation: 'create_execution_calculation',
@@ -14,7 +14,7 @@ export const MANAGE_GAS_FOLDS: readonly FoldSpec[] = [
   {
     primary: 'configure_ability', selector: 'setting',
     summary: 'Configure a gameplay ability: tags, cooldown, costs, activation and instancing policies; add it to an ability set.',
-    topics: ['ability tags', 'ability cooldown', 'ability cost', 'activation policy'],
+    topics: ['ability tags', 'gameplay ability tags', 'ability cooldown', 'ability cost', 'activation policy'],
     members: {
       tags: 'set_ability_tags', cooldown: 'set_ability_cooldown', costs: 'set_ability_costs', activation_policy: 'set_activation_policy',
       instancing_policy: 'set_instancing_policy', add_to_set: 'add_ability',
