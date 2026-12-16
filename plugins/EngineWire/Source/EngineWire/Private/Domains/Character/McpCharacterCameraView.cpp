@@ -34,8 +34,8 @@ bool HandleFirstPersonCamera(UEngineWireSubsystem* Self, const FString& RequestI
         }
         else if (Camera && Camera->bAutoActivate)
         {
-            // Each template and default object is Modify()'d before its write: that is what gives the edit an undo
-            // entry and a change-journal record.
+            // Each camera is Modify()'d before its write: an SCS template gets an undo entry from it; a default
+            // subobject of the class defaults is not transactional and gets none. The change journal skips both.
             Camera->Modify();
             Camera->bAutoActivate = false;
             TurnedOff.Add(MakeShared<FJsonValueString>(Node->GetVariableName().ToString()));

@@ -81,8 +81,8 @@ bool HandleGASEffectsExecutionCues(const FGASRequestContext& Context, const FStr
         {
             FGameplayEffectExecutionDefinition ExecDef;
             ExecDef.CalculationClass = CalcClass;
-            // Modify() before the CDO write, as set_attribute_base_value does, in a step closed before the compile (a
-            // request opens none): the undo entry and journal hang off it.
+            // Modify() before the CDO write marks the package dirty; the effect's class defaults are not transactional
+            // (no undo entry) and the change journal skips default objects.
             FMcpOwnTransaction Step(FText::FromString(TEXT("Add Effect Execution")));
             EffectCDO->Modify();
             EffectCDO->Executions.Add(ExecDef);
@@ -152,8 +152,8 @@ bool HandleGASEffectsExecutionCues(const FGASRequestContext& Context, const FStr
         }
         FGameplayEffectCue Cue;
         Cue.GameplayCueTags.AddTag(Tag);
-        // Modify() before the CDO write, in a step closed before the compile (a request opens none): the undo entry and
-        // change journal hang off it.
+        // Modify() before the CDO write marks the package dirty; the effect's class
+        // defaults are not transactional, so no undo entry is recorded, and the change journal skips default objects.
         FMcpOwnTransaction Step(FText::FromString(TEXT("Add Effect Cue")));
         EffectCDO->Modify();
         EffectCDO->GameplayCues.Add(Cue);

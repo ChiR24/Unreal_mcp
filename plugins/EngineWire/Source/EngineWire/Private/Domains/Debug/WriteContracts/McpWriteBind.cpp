@@ -166,18 +166,14 @@ TArray<UWorld*> NamingWorlds()
     // bound the editor's copy, whose state the call never changed, and had no true values before. The editor world
     // follows: an actor placed in the editor after play began is only there.
     TArray<UWorld*> Out;
-#if WITH_EDITOR
-    if (GEditor)
+    for (const FWorldContext* Context : McpHandlerUtils::GetEngineWorldContexts())
     {
-        if (const FWorldContext* Play = GEditor->GetPIEWorldContext())
+        if (Context->WorldType == EWorldType::PIE && Context->World())
         {
-            if (UWorld* World = Play->World())
-            {
-                Out.Add(World);
-            }
+            Out.Add(Context->World());
+            break;
         }
     }
-#endif
     if (UWorld* Editor = McpHandlerUtils::GetEditorWorld())
     {
         Out.AddUnique(Editor);

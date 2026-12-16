@@ -15,10 +15,11 @@
 #include "Vehicle/McpVehicleRead.h"
 
 #include "Vehicle/McpVehicleReflect.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 
 #include "Components/SkinnedMeshComponent.h"
 #include "Curves/CurveFloat.h"
-#include "Engine/SkinnedAsset.h"
+#include MCP_SKINNED_ASSET_HEADER
 #include "GameFramework/Actor.h"
 #include "PhysicsEngine/BodyInstance.h"
 #include "PhysicsEngine/BodySetup.h"
@@ -49,7 +50,7 @@ UActorComponent* MovementOf(const AActor& Car)
 /** Chaos's LocateBoneOffset: the bone's position in the root body's frame, plus Extra. */
 FVector LocateBone(const USkinnedMeshComponent& Mesh, FName Bone, const FVector& Extra)
 {
-    const USkinnedAsset* Asset = Mesh.GetSkinnedAsset();
+    const auto* Asset = MCP_SKINNED_ASSET_OF(Mesh);
     if (Bone.IsNone() || !Asset)
     {
         return Extra;

@@ -62,7 +62,10 @@ FString NormalizeSimulatedInputTypeForMcp(
 // Where a simulated key may go. Any: the running game, else the editor widget with keyboard focus. Game: the game
 // only, so a key no play session takes is sent nowhere (bRoutedToPIE false). Editor: the editor only.
 enum class EMcpKeyTarget : uint8 { Any, Game, Editor };
-void SimulateEditorInputForMcp(const FString &InputType, const FString &Key,
+// Returns false, sending and recording nothing, with Message the withheld sentence, when the key or pointer would
+// reach an editor window and the caller is held to paths (Input/McpEditorPointer.h); true otherwise, bSuccess saying
+// whether it was sent.
+bool SimulateEditorInputForMcp(const FString &InputType, const FString &Key,
                                const TSharedPtr<FJsonObject> &Payload,
                                bool &bSuccess, bool &bRoutedToPIE,
                                bool &bHandledByPIE, bool &bHandledBySlate,
@@ -101,18 +104,3 @@ bool PieViewportHasFocusForMcp();
 // would call into code that is no longer there -- and Live Coding unloads this
 // module routinely. Call from subsystem shutdown.
 void StopAllEnhancedInputHoldsForMcp();
-// From UE 5.7 applying an undo step that holds an enum's saved state crashes the editor: restoring the enum loads its
-// values over the ones it holds, which UEnum::FNameData::Initialize asserts against. The enum editor makes such a step
-// for each of its edits; undo, redo and a rollback refuse it instead. An edit through this server records the enum as a
-// change it can apply (McpSafeOperations::FMcpEnumUndo), and its step passes.
-inline bool McpStepRestoresEnum(const FTransaction *Step) {
-#if MCP_UNDO_ENUM_RESTORE_CRASHES
-  TArray<UObject *> Objects;
-  if (Step && !McpSafeOperations::McpEnumChangeSteps().Contains(Step->GetContext().TransactionId)) {
-    Step->GetTransactionObjects(Objects);
-  }
-  return Objects.ContainsByPredicate([](const UObject *Object) { return Object && Object->IsA<UEnum>(); });
-#else
-  return false;
-#endif
-}

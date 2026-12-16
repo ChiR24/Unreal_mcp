@@ -14,6 +14,7 @@
 #include "Engine/Level.h"
 #include "Engine/World.h"
 #include "Misc/PackageName.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpReprove
 {
@@ -21,7 +22,7 @@ namespace
 {
 UWorld* EditorWorld()
 {
-	return GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	return McpHandlerUtils::GetEditorWorld();
 }
 
 bool Under(const FString& Package, const FString& Folder)

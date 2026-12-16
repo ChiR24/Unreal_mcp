@@ -23,12 +23,13 @@ bool HandleGetSessionsInfo(
     int32 LocalPlayerCount = SessionsHelpers::GetLocalPlayerCount();
     SessionsInfo->SetNumberField(TEXT("localPlayerCount"), LocalPlayerCount);
 
-    bool bInPIE = GEditor && GEditor->PlayWorld != nullptr;
+    bool bInPIE = McpHandlerUtils::IsPlaySessionRunning();
     SessionsInfo->SetBoolField(TEXT("inPlaySession"), bInPIE);
     SessionsInfo->SetBoolField(TEXT("splitScreenEnabled"), GetDefault<UGameMapsSettings>()->bUseSplitscreen);
     // Whether the Play viewport is split now: that takes the setting, two players or more and no override turning it
     // off (UGameViewportClient::UpdateActiveSplitscreenType), so the player count alone said true with split screen off.
-    const UGameViewportClient* Viewport = bInPIE ? GEditor->PlayWorld->GetGameViewport() : nullptr;
+    const UWorld* Play = bInPIE ? McpHandlerUtils::GetPlayWorld() : nullptr;
+    const UGameViewportClient* Viewport = Play ? Play->GetGameViewport() : nullptr;
     SessionsInfo->SetBoolField(TEXT("splitScreenActive"), Viewport && Viewport->GetCurrentSplitscreenConfiguration() != ESplitScreenType::None);
     // The layout for two, three and four players, each in the name configure_split_screen takes.
     SessionsInfo->SetArrayField(TEXT("splitScreenLayouts"), McpHandlerUtils::ToJsonStringArray(TArray<FString>{
@@ -39,8 +40,9 @@ bool HandleGetSessionsInfo(
     static const TCHAR* const NetModeNames[] = {TEXT("Standalone"), TEXT("DedicatedServer"), TEXT("ListenServer"), TEXT("Client")};
     if (GEngine)
     {
-        for (const FWorldContext& WorldContext : GEngine->GetWorldContexts())
+        for (const FWorldContext* WorldContextHeld : McpHandlerUtils::GetEngineWorldContexts())
         {
+            const FWorldContext& WorldContext = *WorldContextHeld;
             const UWorld* World = WorldContext.World();
             if (WorldContext.WorldType != EWorldType::PIE || !World)
             {

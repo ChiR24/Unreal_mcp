@@ -17,6 +17,7 @@
 #include "HAL/PlatformTime.h"
 #include "Water/McpWaterScene.h"
 #include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpUnderwater
 {
@@ -199,7 +200,7 @@ bool Judge(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FJudged& Out)
 bool HandleVerifyUnderwater(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
 	TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	if (!World)
 	{
 		Bridge.SendAutomationError(Socket, RequestId, TEXT("No editor level is open."), TEXT("NO_WORLD"));

@@ -33,7 +33,7 @@ TSharedPtr<FJsonObject> ReadAndProve(UEngineWireSubsystem& Bridge, const FString
                                      UWorld*& World, FSpec& Spec, TArray<FSinkage>& Sink)
 {
     World = McpHandlerUtils::GetEditorWorld();
-    if (!World || (GEditor && GEditor->PlayWorld))
+    if (!World || McpHandlerUtils::IsPlaySessionRunning())
     {
         Bridge.SendAutomationError(Socket, RequestId, World ? TEXT("Stop Play first: the soil is read from the editor level.") : TEXT("No editor world."), World ? TEXT("PIE_ACTIVE") : TEXT("EDITOR_NOT_READY"));
         return nullptr;

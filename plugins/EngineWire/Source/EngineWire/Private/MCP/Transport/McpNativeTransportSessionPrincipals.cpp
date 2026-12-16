@@ -35,20 +35,25 @@ const FMcpCapabilityPrincipal* FMcpNativeRequestScope::Find(const FString& Sessi
 	return nullptr;
 }
 
-FMcpCapabilityPrincipal FMcpNativeTransport::GetSessionPrincipal(const FString& SessionId)
+FMcpCapabilityPrincipal FMcpNativeTransport::GetSessionPrincipal(const FString& SessionId, bool* bOutOnRecord)
 {
 	// The request this thread serves on that session: its own authority, door included. A concurrent request on the
 	// same session (a local and a remote client of one scoped token, say) never lends it another.
 	if (const FMcpCapabilityPrincipal* Own = FMcpNativeRequestScope::Find(SessionId))
 	{
+		if (bOutOnRecord)
+		{
+			*bOutOnRecord = true;
+		}
 		return *Own;
 	}
 	FScopeLock Lock(&SessionMutex);
-	if (const FMcpCapabilityPrincipal* Found = SessionPrincipals.Find(SessionId))
+	const FMcpCapabilityPrincipal* Found = SessionPrincipals.Find(SessionId);
+	if (bOutOnRecord)
 	{
-		return *Found;
+		*bOutOnRecord = Found != nullptr;
 	}
-	return FMcpCapabilityPrincipal{};
+	return Found ? *Found : FMcpCapabilityPrincipal{};
 }
 
 bool FMcpNativeTransport::VerifySessionPrincipal(

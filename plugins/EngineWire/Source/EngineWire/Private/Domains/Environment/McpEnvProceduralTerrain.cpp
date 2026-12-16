@@ -49,7 +49,7 @@ bool UEngineWireSubsystem::HandleCreateProceduralTerrain(
     Spacing = FMath::Max(Spacing, 1.0);
     HeightScale = FMath::Max(HeightScale, 0.0);
 
-    UWorld *World = GEditor->GetEditorWorldContext().World();
+    UWorld *World = McpHandlerUtils::GetEditorWorld();
     if (!World)
     {
         SendAutomationError(RequestingSocket, RequestId,

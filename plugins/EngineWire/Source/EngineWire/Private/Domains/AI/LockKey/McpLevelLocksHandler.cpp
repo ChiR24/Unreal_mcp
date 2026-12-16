@@ -183,7 +183,7 @@ bool Verify(UWorld* World, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FJ
 bool HandleVerifyLockAndKey(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
                             TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-    UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
     TSharedPtr<FJsonObject> Result;
     FString Message;
     FString Code = TEXT("NO_WORLD");

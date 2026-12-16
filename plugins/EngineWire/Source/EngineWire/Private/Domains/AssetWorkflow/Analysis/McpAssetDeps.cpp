@@ -4,6 +4,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 #include "Domains/AssetWorkflow/Analysis/McpAssetAnalysisShared.h"
 
 #include "Dom/JsonObject.h"
@@ -156,8 +157,10 @@ bool UEngineWireSubsystem::HandleGetAssetGraph(
     TArray<TSharedPtr<FJsonValue>> DepArray;
     for (const FName &Dep : Dependencies) {
       FString DepStr = Dep.ToString();
-      if (!DepStr.StartsWith(TEXT("/Game")))
-        continue; // Only graph Game assets for now
+      // Only graph Game assets for now; a path-restricted caller's graph neither lists, follows nor counts (nodeCount)
+      // one it may not be told of.
+      if (!DepStr.StartsWith(TEXT("/Game")) || !McpHandlerUtils::HeldPackage(DepStr))
+        continue;
 
       DepArray.Add(MakeShared<FJsonValueString>(DepStr));
 

@@ -13,6 +13,7 @@
 #include "EngineUtils.h"
 #include "EngineWireSubsystem.h"
 #include "HAL/PlatformTime.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpCrowd
 {
@@ -180,7 +181,7 @@ namespace
 bool Answer(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const TSharedPtr<FJsonObject>& Payload,
 	bool (*Run)(UWorld*, const TSharedPtr<FJsonObject>&, FJudged&))
 {
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	if (!World)
 	{
 		Bridge.SendAutomationError(Socket, RequestId, TEXT("No editor level is open."), TEXT("NO_WORLD"));

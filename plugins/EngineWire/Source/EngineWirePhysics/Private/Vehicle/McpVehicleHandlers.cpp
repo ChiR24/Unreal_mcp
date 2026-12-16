@@ -122,8 +122,8 @@ double PhysicsStep(double Fps, bool& bOutAsync)
 bool HandleAuditVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
     const FString Name = GetJsonStringField(Payload, TEXT("actorName"));
-    UWorld* Play = GEditor ? GEditor->PlayWorld.Get() : nullptr;
-    UWorld* World = Play ? Play : McpHandlerUtils::GetEditorWorld();
+    const bool Play = McpHandlerUtils::IsPlaySessionRunning();
+    UWorld* World = McpHandlerUtils::GetPlayOrEditorWorld();
     AActor* Actor = World && !Name.IsEmpty() ? FindActorByNameInWorldForMcp(World, Name, true) : nullptr;
     if (!Actor)
     {
@@ -145,7 +145,7 @@ bool HandleAuditVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId, 
     TArray<TSharedPtr<FJsonValue>> States;
     if (Play)
     {
-        const UPrimitiveComponent* Root = Cast<UPrimitiveComponent>(Actor->GetRootComponent());
+        UPrimitiveComponent* Root = Cast<UPrimitiveComponent>(Actor->GetRootComponent()); // GetPhysicsLinearVelocity is not const on older engines
         ReadWheelStates(Car, Root && Root->GetPhysicsLinearVelocity().Size() < 5.0, States, Measured);
     }
     const TArray<TSharedPtr<FJsonValue>>* Speeds = nullptr;

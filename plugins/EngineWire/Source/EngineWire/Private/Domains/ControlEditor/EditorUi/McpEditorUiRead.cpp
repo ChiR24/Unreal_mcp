@@ -7,6 +7,7 @@
 #include "Foundation/Viewport/McpEditorScreenshotSupport.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpCapabilityAuthorization.h"
 #include "Widgets/SWindow.h"
 
 namespace
@@ -84,6 +85,11 @@ namespace McpEditorUi
 {
 bool HandleRead(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, FUiSocket Socket)
 {
+	if (McpHandlerUtils::EditorWindowsWithheld())
+	{
+		Self->SendAutomationError(Socket, RequestId, McpHandlerUtils::WithheldEditorMessage, McpAuthorizationCodes::PathNotPermitted);
+		return true;
+	}
 	FString WindowQuery, From;
 	FUiOutline Out;
 	double Depth = 12, MaxWidgets = 300;

@@ -161,7 +161,7 @@ bool HandleMakeNDisplayConfig(UEngineWireSubsystem& Bridge, const FString& Reque
 
 	ADisplayClusterRootActor* Actor = nullptr;
 	const FString ActorName = GetJsonStringField(Payload, TEXT("actorName"));
-	UWorld* World = GEditor->GetEditorWorldContext().World();
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	if (!ActorName.IsEmpty() && World)
 	{
 		const FVector Location = ExtractVectorField(Payload, TEXT("location"), FVector::ZeroVector);

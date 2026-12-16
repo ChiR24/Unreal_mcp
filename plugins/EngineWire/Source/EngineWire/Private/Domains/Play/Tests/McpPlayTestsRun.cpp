@@ -74,7 +74,7 @@ void Finish(FRun& Run, const FString& Verdict, const FString& Message)
     Result.Verdict = Verdict;
     Result.Message = Message;
     ReleaseInputs(Run.Specs[Run.Index].Inputs, Run.Pressed);
-    if (GEditor->PlayWorld)
+    if (McpHandlerUtils::IsPlaySessionRunning())
     {
         GEditor->RequestEndPlayMap();
         Run.Phase = FRun::EPhase::Ending;
@@ -181,7 +181,7 @@ bool Tick(const TSharedPtr<FRun>& RunPtr)
     }
     if (Run.Phase == FRun::EPhase::Starting)
     {
-        UWorld* Play = GEditor->PlayWorld.Get();
+        UWorld* Play = McpHandlerUtils::GetPlayWorld();
         if (Play && Play->HasBegunPlay())
         {
             McpPlaySession::NoteStarted(Play, Run.RequestId, TEXT("control_editor run_play_tests"));
@@ -205,7 +205,7 @@ bool Tick(const TSharedPtr<FRun>& RunPtr)
     {
         UWorld* Play = Run.World.Get();
         FResult& Result = Run.Results[Run.Index];
-        if (!Play || GEditor->PlayWorld.Get() != Play)
+        if (!Play || McpHandlerUtils::GetPlayWorld() != Play)
         {
             Finish(Run, TEXT("error"), TEXT("Error: the game left the level during the test (Play stopped or the level changed)."));
             return true;
@@ -247,7 +247,7 @@ bool Tick(const TSharedPtr<FRun>& RunPtr)
         return true;
     }
     // Ending
-    if (!GEditor->PlayWorld || Real - Run.PhaseStartReal > EndTimeoutSeconds)
+    if (!McpHandlerUtils::IsPlaySessionRunning() || Real - Run.PhaseStartReal > EndTimeoutSeconds)
     {
         Run.Phase = FRun::EPhase::Next;
     }
@@ -257,7 +257,7 @@ bool Tick(const TSharedPtr<FRun>& RunPtr)
 
 FString OpenLevel()
 {
-    UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
     return World && World->GetOutermost() ? World->GetOutermost()->GetName() : FString();
 }
 
@@ -273,7 +273,7 @@ bool Run(const TArray<FSpec>& Specs, TFunction<void(const TArray<FResult>&)> OnD
         OutError = TEXT("play tests are already running: wait for their reply");
         return false;
     }
-    if (GEditor->PlayWorld)
+    if (McpHandlerUtils::IsPlaySessionRunning())
     {
         OutError = TEXT("Play is running: a play test starts a Play session of its own, so stop this one first");
         return false;

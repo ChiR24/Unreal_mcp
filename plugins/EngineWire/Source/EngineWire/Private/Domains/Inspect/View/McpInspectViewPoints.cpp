@@ -197,7 +197,7 @@ bool McpCaptureView(const TSharedPtr<FJsonObject> &Payload, const TCHAR *What, b
         OutCode = Code;
         return false;
     };
-    if (GEditor->PlayWorld && !GEditor->bIsSimulatingInEditor)
+    if (McpHandlerUtils::IsPlaySessionRunning() && !GEditor->bIsSimulatingInEditor)
     {
         return Fail(FString::Printf(TEXT("%s reads the level viewport, which does not show the running game; stop Play In "
                                          "Editor first (Simulate is fine)."), What), TEXT("PIE_ACTIVE"));

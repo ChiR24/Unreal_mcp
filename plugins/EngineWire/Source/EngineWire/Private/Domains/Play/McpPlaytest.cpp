@@ -211,7 +211,7 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     {
         return Refuse(TEXT("EDITOR_NOT_AVAILABLE"), TEXT("The editor is not available (a commandlet or a shutting-down editor)."));
     }
-    UWorld* World = GEditor->PlayWorld.Get();
+    UWorld* World = McpHandlerUtils::GetPlayWorld();
     if (!World)
     {
         return Refuse(TEXT("PIE_NOT_RUNNING"), TEXT("No game is running: start one with control_editor play, then run the leg."));

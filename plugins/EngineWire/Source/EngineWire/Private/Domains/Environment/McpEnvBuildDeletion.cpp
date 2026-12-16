@@ -140,7 +140,7 @@ bool HandleBuildSnapshotAndDeletionAction(const FString &LowerSub, FEnvironmentB
     }
 
     // A label names an actor in any level: a path-restricted caller deletes only actors of a level inside its prefixes.
-    const TArray<AActor *> Actors = ActorSubsystem->GetAllLevelActors().FilterByPredicate(
+    const TArray<AActor *> Actors = McpHandlerUtils::GetAllLevelActors().FilterByPredicate(
         [](const AActor *Actor) { return McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor); });
     TArray<FString> DeletedTargets;
     TArray<FString> MissingTargets;
@@ -198,7 +198,7 @@ bool HandleBuildSnapshotAndDeletionAction(const FString &LowerSub, FEnvironmentB
     }
 
     const bool bDestroyReportedSuccess = ActorSubsystem->DestroyActors(ActorsToDestroy);
-    const TArray<AActor *> RemainingActors = ActorSubsystem->GetAllLevelActors();
+    const TArray<AActor *> RemainingActors = McpHandlerUtils::GetAllLevelActors();
     for (const FResolvedDeleteTarget &ResolvedTarget : ResolvedTargets)
     {
         if (!RemainingActors.Contains(ResolvedTarget.Actor))
@@ -217,7 +217,7 @@ bool HandleBuildSnapshotAndDeletionAction(const FString &LowerSub, FEnvironmentB
         bool bRolledBack = !bMutationOccurred || GEditor->UndoTransaction(false);
         if (bRolledBack && bMutationOccurred)
         {
-            const TArray<AActor *> RestoredActors = ActorSubsystem->GetAllLevelActors();
+            const TArray<AActor *> RestoredActors = McpHandlerUtils::GetAllLevelActors();
             for (const FResolvedDeleteTarget &ResolvedTarget : ResolvedTargets)
             {
                 bool bAmbiguous = false;

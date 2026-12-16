@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Core/Requests/McpLogCapture.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/BridgeHelpers/Security/McpAssetPathCanonical.h"
 #include "Safety/McpSafeOperationsLog.h"
@@ -39,54 +40,41 @@ inline bool McpIsUnsavedWorldPartitionTemplate(const UWorld* World)
 
 // Why the package save in McpSafeLevelSave refused the level, as the engine logs it while SaveLevel runs: its reason
 // ("Illegal reference to private object ... (private object belongs to an external map)") went only to the Output Log,
-// and a caller told to read that log could not act on it. Registered with GLog for one save only.
-class FMcpLevelSaveReasonCapture : public FOutputDevice
+// and a caller told to read that log could not act on it. Its warnings and errors, kept as FMcpLogCapture keeps a
+// call's lines: a caller held to paths is told only a reason its own save logged that names nothing outside them.
+class FMcpLevelSaveReasonCapture : public FMcpLogCapture
 {
 public:
-    FMcpLevelSaveReasonCapture() { if (GLog) GLog->AddOutputDevice(this); }
-    virtual ~FMcpLevelSaveReasonCapture() override { if (GLog) GLog->RemoveOutputDevice(this); }
-    virtual bool CanBeUsedOnAnyThread() const override { return true; }
-    virtual bool CanBeUsedOnMultipleThreads() const override { return true; }
-    virtual void Serialize(const TCHAR* V, ELogVerbosity::Type Verbosity, const FName& Category) override
-    {
-        const ELogVerbosity::Type Severity = static_cast<ELogVerbosity::Type>(Verbosity & ELogVerbosity::VerbosityMask);
-        if (!V || Severity > ELogVerbosity::Warning) return;
-        // EngineWire's own lines only repeat that the save failed.
-        const FString Name = Category.ToString();
-        if (Name.StartsWith(TEXT("LogEngineWire")) || Name.StartsWith(TEXT("LogMcp"))) return;
-        FString Line = FString(V).TrimStartAndEnd();
-        // "Can't save '<file on disk>': <cause>": the cause is what the caller acts on, and the file path told a
-        // caller where the project lives.
-        static const TCHAR* CantSave = TEXT("Can't save '");
-        if (Line.StartsWith(CantSave))
-        {
-            const int32 CauseAt = Line.Find(TEXT("': "), ESearchCase::CaseSensitive, ESearchDir::FromStart, FCString::Strlen(CantSave));
-            if (CauseAt != INDEX_NONE)
-            {
-                FScopeLock Lock(&Guard);
-                Cause = Line.RightChop(CauseAt + 3);
-                return;
-            }
-        }
-        // Another refusal, kept only when no "Can't save" line names one; the first line of a multi-line diagnostic.
-        int32 LineEnd = INDEX_NONE;
-        if (Line.FindChar(TEXT('\n'), LineEnd)) Line.LeftInline(LineEnd);
-        Line.TrimEndInline();
-        FScopeLock Lock(&Guard);
-        if (FirstOther.IsEmpty() && !Line.IsEmpty()) FirstOther = Line;
-    }
-    // The cause the save logged, or empty when it logged none.
+    // EngineWire's own lines left out: they only repeat that the save failed.
+    FMcpLevelSaveReasonCapture() : FMcpLogCapture(ELogVerbosity::Warning, MAX_int32, true) {}
+
+    // The cause the save logged, or empty when it logged none (or none its caller may read).
     FString Reason()
     {
-        if (GLog) GLog->FlushThreadedLogs();
-        FScopeLock Lock(&Guard);
+        FString Cause;
+        FString FirstOther;
+        for (const FLine& Each : TakeShown())
+        {
+            FString Line = Each.Text.TrimStartAndEnd();
+            // "Can't save '<file on disk>': <cause>": the cause is what the caller acts on, and the file path told a
+            // caller where the project lives.
+            static const TCHAR* CantSave = TEXT("Can't save '");
+            const int32 CauseAt = Line.StartsWith(CantSave)
+                ? Line.Find(TEXT("': "), ESearchCase::CaseSensitive, ESearchDir::FromStart, FCString::Strlen(CantSave))
+                : INDEX_NONE;
+            if (CauseAt != INDEX_NONE)
+            {
+                Cause = Line.RightChop(CauseAt + 3);
+                continue;
+            }
+            // Another refusal, kept only when no "Can't save" line names one; the first line of a multi-line diagnostic.
+            int32 LineEnd = INDEX_NONE;
+            if (Line.FindChar(TEXT('\n'), LineEnd)) Line.LeftInline(LineEnd);
+            Line.TrimEndInline();
+            if (FirstOther.IsEmpty() && !Line.IsEmpty()) FirstOther = Line;
+        }
         return Cause.IsEmpty() ? FirstOther : Cause;
     }
-
-private:
-    FCriticalSection Guard;
-    FString Cause;
-    FString FirstOther;
 };
 
 // OutFailureReason, when given, is set on a failed package save to the cause the engine logged (empty when it

@@ -5,7 +5,7 @@
 // bindings, MoveForward/MoveRight mapping counts, a key value and movement vectors) that read 0 for a key that was
 // moving the pawn.
 void AddInputPawnForMcp(const TSharedPtr<FJsonObject> &Resp) {
-  UWorld *PlayWorld = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+  UWorld *PlayWorld = McpHandlerUtils::GetPlayWorld();
   APlayerController *Controller = PlayWorld ? PlayWorld->GetFirstPlayerController() : nullptr;
   if (const APawn *Pawn = Controller ? Controller->GetPawn() : nullptr) {
     Resp->SetStringField(TEXT("pawn"), McpActorRef(Pawn));

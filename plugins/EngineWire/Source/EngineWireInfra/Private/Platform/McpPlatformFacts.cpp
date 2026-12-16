@@ -30,6 +30,7 @@
 #include "RenderUtils.h"
 #include "StaticMeshResources.h"
 #include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpPlatform
 {
@@ -164,7 +165,7 @@ FFacts ReadFacts(const FString& Platform, const FString& DeviceProfile, bool& bF
 	{
 		Facts.Settings.Add(Variable, PlatformSetting(Platform, Variable, &Profile, &Facts.SettingSources.Add(Variable)));
 	}
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	if (!World)
 	{
 		return Facts;

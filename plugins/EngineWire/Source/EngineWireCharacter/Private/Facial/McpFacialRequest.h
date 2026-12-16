@@ -139,6 +139,6 @@ inline UAnimSequence* Source(const FRequest& Request, FTake& Take)
 
 inline bool InPlay(const FRequest& Request)
 {
-	return (!GEditor || GEditor->PlayWorld) && Request.Fail(GEditor ? TEXT("Facial animation is written in the editor, not during Play: stop Play first.") : TEXT("Facial animation is written in the editor, and no editor is running."), GEditor ? TEXT("PIE_ACTIVE") : TEXT("EDITOR_UNAVAILABLE"));
+	return (!GEditor || McpHandlerUtils::IsPlaySessionRunning()) && Request.Fail(GEditor ? TEXT("Facial animation is written in the editor, not during Play: stop Play first.") : TEXT("Facial animation is written in the editor, and no editor is running."), GEditor ? TEXT("PIE_ACTIVE") : TEXT("EDITOR_UNAVAILABLE"));
 }
 } // namespace McpFacial

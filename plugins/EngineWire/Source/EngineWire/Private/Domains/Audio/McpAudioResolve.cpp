@@ -94,7 +94,7 @@ USoundBase* LoadSoundOrReply(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWe
 UWorld* McpAudioEditorWorldOrReply(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket,
 	const FString& RequestId)
 {
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	if (!World)
 	{
 		Self->SendAutomationError(RequestingSocket, RequestId, GEditor ? TEXT("No World Context") : TEXT("No editor is running."), GEditor ? TEXT("NO_WORLD") : TEXT("NO_EDITOR"));

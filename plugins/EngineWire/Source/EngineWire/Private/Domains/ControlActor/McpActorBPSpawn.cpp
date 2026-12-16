@@ -71,7 +71,7 @@ bool UEngineWireSubsystem::HandleControlActorSpawnBlueprint(
   SpawnParams.SpawnCollisionHandlingOverride =
       ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
   SpawnParams.ObjectFlags |= RF_Transactional;
-  if (!GEditor->PlayWorld) {
+  if (!McpHandlerUtils::IsPlaySessionRunning()) {
     SpawnParams.OverrideLevel = TargetWorld->GetCurrentLevel();
     TargetWorld->Modify();
   }

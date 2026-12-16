@@ -61,7 +61,7 @@ FString WidgetBlueprintPackagePath(const UWidgetBlueprint* WidgetBP)
 
 bool RefreshWidgetBlueprintClass(UWidgetBlueprint* WidgetBP)
 {
-    if (!WidgetBP || (GEditor && GEditor->PlayWorld))
+    if (!WidgetBP || (McpHandlerUtils::IsPlaySessionRunning()))
     {
         return false;
     }

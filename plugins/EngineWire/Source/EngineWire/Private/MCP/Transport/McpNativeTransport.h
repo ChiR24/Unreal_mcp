@@ -74,7 +74,9 @@ public:
 
 	bool HasLogEventSubscribers() const;
 
-	int32 BroadcastLogEventNotification(const TSharedPtr<FJsonObject>& Params);
+	// A log event to each of its LogEventRecipients' streams; the number of streams written.
+	int32 BroadcastLogEventNotification(const TSharedPtr<FJsonObject>& Params,
+		TFunctionRef<bool(const FMcpCapabilityPrincipal&)> MayRead);
 
 	/** Clean up requests that have exceeded the timeout. Called from Tick. */
 	void CleanupStaleRequests();
@@ -105,6 +107,13 @@ public:
 	virtual void Stop() override;
 
 private:
+	friend class FMcpPathGateLogReachTest;
+
+	// The subscribed sessions a log event goes to: each with a principal on record (GetSessionPrincipal) that MayRead
+	// allows. A session with none (one closing as the event is sent) is sent nothing, never read as one held to no path;
+	// one whose principal predates the current authority (RecentAuthorityRevision) nothing until its next request.
+	TSet<FString> LogEventRecipients(TFunctionRef<bool(const FMcpCapabilityPrincipal&)> MayRead);
+
 	enum class ESessionValidationResult
 	{
 		Valid,
@@ -230,7 +239,9 @@ private:
 	// re-verified on every later request so a client can never present one token at initialize and a different one
 	// afterwards, nor use the session through the other door. GetSessionPrincipal answers the request this thread
 	// serves with its own principal (FMcpNativeRequestScope), never with what a concurrent request stored.
-	FMcpCapabilityPrincipal GetSessionPrincipal(const FString& SessionId);
+	// bOutOnRecord, when given, says whether the session has one (the request this thread serves on it, or the one bound
+	// to it): what a stream sent to sessions reads, so a session with none is never taken for one held to no path.
+	FMcpCapabilityPrincipal GetSessionPrincipal(const FString& SessionId, bool* bOutOnRecord = nullptr);
 	bool VerifySessionPrincipal(const FString& SessionId, const FMcpCapabilityPrincipal& Presented);
 
 	ESessionValidationResult ValidateSession(

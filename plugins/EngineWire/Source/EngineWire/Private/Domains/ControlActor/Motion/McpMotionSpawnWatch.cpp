@@ -56,7 +56,7 @@ void McpSampleMotionOfNextSpawn(UEngineWireSubsystem *Subsystem, const FString &
                         SameNamed.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" Assets with that name: %s."), *SameNamed)));
     return;
   }
-  UWorld *World = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+  UWorld *World = McpHandlerUtils::GetPlayWorld();
   if (!World) {
     SendStandardErrorResponse(Subsystem, Socket, RequestId, TEXT("NOT_SIMULATING"),
                               TEXT("spawnOf waits for an actor the running game spawns: start PIE "
@@ -106,7 +106,7 @@ void McpSampleMotionOfNextSpawn(UEngineWireSubsystem *Subsystem, const FString &
         // the request's brackets again (principal, change watch, undo block, journal), as a direct dispatch's does.
         if (!bSpawned) {
           const FString Ended = Now ? (RealLeft <= 0.0 ? TEXT("realTimeCap") : TEXT("spawnTimeout"))
-                                    : (GEditor && GEditor->PlayWorld ? TEXT("levelChanged") : TEXT("worldEnded"));
+                                    : (McpHandlerUtils::IsPlaySessionRunning() ? TEXT("levelChanged") : TEXT("worldEnded"));
           Self->RunLatentReply(RequestId, TEXT("control_actor sample_motion"), [Self, Socket, RequestId, ClassName, Waited, Ended]() {
             McpAnswerNoSpawn(Self, Socket, RequestId, ClassName, Waited, Ended);
           });

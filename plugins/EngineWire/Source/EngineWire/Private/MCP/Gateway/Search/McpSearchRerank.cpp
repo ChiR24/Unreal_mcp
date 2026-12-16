@@ -56,7 +56,8 @@ void Set(FMcpRerankCandidate& Candidate, EMcpRerankFeature Feature, double Value
 }
 
 void McpSearchRerank(const FMcpSearchBm25Index& Index, const TArray<FMcpCapabilityRecord>& Records, const FString& LowerQuery,
-	const TArray<FString>& ContentWords, TArray<FMcpRerankCandidate>& Candidates, const TArray<float>* DenseCosines)
+	const TArray<FString>& ContentWords, TArray<FMcpRerankCandidate>& Candidates, const TArray<float>* DenseCosines,
+	const bool bReread)
 {
 	const bool bDense = DenseCosines && DenseCosines->Num() == Records.Num();
 	TArray<FString> RequestWords;
@@ -179,7 +180,7 @@ void McpSearchRerank(const FMcpSearchBm25Index& Index, const TArray<FMcpCapabili
 		Raw.Add(Sum);
 	}
 	// The hybrid ranking's first few, read again by a cross-encoder beside the request (McpCrossEncoder.h).
-	if (bDense) McpCrossEncoder::Fuse(LowerQuery, Records, Candidates, Raw);
+	if (bDense && bReread) McpCrossEncoder::Fuse(LowerQuery, Records, Candidates, Raw);
 	double Top = Raw[0];
 	for (const double Value : Raw) Top = FMath::Max(Top, Value);
 	for (int32 At = 0; At < Candidates.Num(); ++At)
@@ -189,7 +190,7 @@ void McpSearchRerank(const FMcpSearchBm25Index& Index, const TArray<FMcpCapabili
 }
 
 bool McpSearchRankCandidates(const FMcpCapabilityStore& Store, const FString& LowerQuery, const TArray<FString>& AllWords,
-	const TArray<FString>& ContentWords, TArray<FMcpRerankCandidate>& Candidates, const bool bDense)
+	const TArray<FString>& ContentWords, TArray<FMcpRerankCandidate>& Candidates, const EMcpSearchRanking Ranking)
 {
 	const TArray<FMcpCapabilityRecord>& Records = Store.GetRecords();
 	const bool bLeadIsAction = ContentWords.Num() >= 2 && McpSearchIsWholeAction(ContentWords[0], Store);
@@ -205,11 +206,12 @@ bool McpSearchRankCandidates(const FMcpCapabilityStore& Store, const FString& Lo
 	}
 	TArray<float> Cosines;
 	bool bHybrid = false;
-	if (bDense)
+	if (Ranking != EMcpSearchRanking::Lexical)
 	{
 		McpDenseSearch::Warm(Store);
 		bHybrid = McpDenseSearch::Similarities(LowerQuery, Records, Cosines);
 	}
-	McpSearchRerank(FMcpSearchBm25Index::Get(Store), Records, LowerQuery, ContentWords, Candidates, bHybrid ? &Cosines : nullptr);
+	McpSearchRerank(FMcpSearchBm25Index::Get(Store), Records, LowerQuery, ContentWords, Candidates, bHybrid ? &Cosines : nullptr,
+		Ranking == EMcpSearchRanking::Reread);
 	return bHybrid;
 }

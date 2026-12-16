@@ -12,6 +12,7 @@
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpCapabilityAuthorization.h"
 #include "Foundation/Reflection/McpPropertyReflection.h"
 #include "Safety/McpSafeOperationsEnumUndo.h"
 #include "Foundation/BridgeHelpers/Security/McpSafeReflectionTarget.h"
@@ -178,6 +179,11 @@ bool UEngineWireSubsystem::HandleSetObjectProperty(
 
   // The placed copies that never overrode this default follow it, as the details panel makes them.
   const TArray<UObject*> Followers = McpPropertyCdoPropagation::CollectFollowers(RootObject, ResolvedPath);
+  if (McpPropertyCdoComponents::ReachesOutsideCaller(Followers)) {
+      CreatedOverride.Rollback();
+      SendAutomationError(RequestingSocket, RequestId, McpPropertyCdoComponents::OutsideCopiesRefusal, McpAuthorizationCodes::PathNotPermitted);
+      return true;
+  }
   // An instanced object exports under a new name in every copy, so it never reads back as written.
   const bool bCompare = !Property->HasAnyPropertyFlags(CPF_InstancedReference | CPF_ContainsInstancedReference);
   const FString BeforeText = bCompare ? McpPropertyTarget::ValueText(Property, TargetContainer) : FString();

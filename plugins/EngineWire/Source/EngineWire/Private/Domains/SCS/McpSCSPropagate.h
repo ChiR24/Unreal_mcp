@@ -65,6 +65,37 @@ struct FDefaults
       Capture(Path);
   }
 
+  // The placed actor's own copy of the template: by the name the caller used, or for an inherited native component
+  // by its object name (ACharacter's CapsuleComponent is "CollisionCylinder" on every instance).
+  UObject *PlacedCopy(UObject *Object) const
+  {
+    AActor *Actor = Cast<AActor>(Object);
+    const UWorld *World = IsValid(Actor) ? Actor->GetWorld() : nullptr;
+    if (!World || World->WorldType != EWorldType::Editor)
+      return nullptr;
+    UObject *Component = static_cast<UObject *>(FindObjectWithOuter(Actor, Template->GetClass(), ComponentName));
+    if (!Component)
+      Component = static_cast<UObject *>(FindObjectWithOuter(Actor, Template->GetClass(), Template->GetFName()));
+    return IsValid(Component) ? Component : nullptr;
+  }
+
+  // The placed components still holding a captured value, read before the template changes: Propagate writes them.
+  TArray<UObject *> Followers() const
+  {
+    TArray<UObject *> Actors, Out;
+    if (Blueprint && Blueprint->GeneratedClass)
+      Blueprint->GeneratedClass->GetDefaultObject()->GetArchetypeInstances(Actors);
+    for (UObject *Object : Actors)
+    {
+      UObject *Component = PlacedCopy(Object);
+      FString Current;
+      if (Component && Old.ContainsByPredicate([this, Component, &Current](const TPair<FString, FString> &Entry)
+                                               { return ExportNested(Component, Entry.Key, Current) && Current == Entry.Value; }))
+        Out.Add(Component);
+    }
+    return Out;
+  }
+
   // Number of placed components that took at least one new default; their paths
   // go to OutPaths when given. A value that did not hold is never counted: it
   // goes to OutFailed as "component path: property", read back after the write.
@@ -80,17 +111,8 @@ struct FDefaults
       // Placed actors only. The Content Browser's thumbnail scene spawns an
       // instance of the class too, and counting it made instancesUpdated claim a
       // change the level never received.
-      AActor *Actor = Cast<AActor>(Object);
-      const UWorld *World = IsValid(Actor) ? Actor->GetWorld() : nullptr;
-      if (!World || World->WorldType != EWorldType::Editor)
-        continue;
-      UObject *Component = static_cast<UObject *>(FindObjectWithOuter(Actor, Template->GetClass(), ComponentName));
-      // An inherited native component is found by its object name, not the
-      // property name the caller used: ACharacter's CapsuleComponent is
-      // "CollisionCylinder" on every instance.
+      UObject *Component = PlacedCopy(Object);
       if (!Component)
-        Component = static_cast<UObject *>(FindObjectWithOuter(Actor, Template->GetClass(), Template->GetFName()));
-      if (!IsValid(Component))
         continue;
       // Written the way control_actor edit_component writes a live component,
       // the path whose values are known to hold: Modify, a typed copy of the

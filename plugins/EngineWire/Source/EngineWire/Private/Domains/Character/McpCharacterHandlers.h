@@ -42,9 +42,9 @@ inline ACharacter* CharacterDefaultsOf(const UBlueprint* Blueprint)
     return Blueprint->GeneratedClass ? Cast<ACharacter>(Blueprint->GeneratedClass->GetDefaultObject()) : nullptr;
 }
 
-// Call before a configure_* write to the Character defaults, inside the request's open step (FMcpOwnTransaction): Modify()
-// on the CDO and its CharacterMovement records them into it and into the change journal (bare default writes left
-// neither; with no transaction open Modify() records no undo). Returns the movement component.
+// Call before a configure_* write to the Character defaults: Modify() on the CDO and its CharacterMovement marks the
+// Blueprint's package dirty and tells editor listeners. The class defaults are not transactional, so no undo entry is
+// recorded, and the change journal skips default objects. Returns the movement component.
 inline UCharacterMovementComponent* ModifyCharacterDefaults(ACharacter* CharCDO)
 {
     CharCDO->Modify();

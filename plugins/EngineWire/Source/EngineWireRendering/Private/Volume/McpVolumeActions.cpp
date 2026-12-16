@@ -63,7 +63,7 @@ bool Answer(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<F
 bool HandleVerifySparseVolume(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
 	const FString Path = GetJsonStringField(Payload, TEXT("volumePath")), Name = GetJsonStringField(Payload, TEXT("actorName"));
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	AActor* Actor = Name.IsEmpty() || !World ? nullptr : FindActorByNameInWorldForMcp(World, Name, false);
 	if (!Name.IsEmpty() && !Actor)
 	{
@@ -85,7 +85,7 @@ bool HandleMakeSparseVolume(UEngineWireSubsystem& Bridge, const FString& Request
 {
 	const FString Package = GetJsonStringField(Payload, TEXT("outputPath")), ShapeName = GetJsonStringField(Payload, TEXT("shape"), TEXT("plume"));
 	const auto Refuse = [&](const FString& Text, const TCHAR* Code) { Bridge.SendAutomationError(Socket, RequestId, Text, Code); return true; };
-	if (!GEditor || GEditor->PlayWorld)
+	if (!GEditor || McpHandlerUtils::IsPlaySessionRunning())
 	{
 		return Refuse(TEXT("Volumes are made in the editor, not during Play: stop Play first."), TEXT("PIE_ACTIVE"));
 	}
@@ -100,7 +100,7 @@ bool HandleMakeSparseVolume(UEngineWireSubsystem& Bridge, const FString& Request
 	}
 	// place puts an actor in the open level: checked before anything is made.
 	const bool bPlace = GetJsonBoolField(Payload, TEXT("place"), false);
-	UWorld* PlaceWorld = GEditor->GetEditorWorldContext().World();
+	UWorld* PlaceWorld = McpHandlerUtils::GetEditorWorld();
 	if (bPlace && (!PlaceWorld || !McpCapabilityPrincipal::ActiveRequestPermitsObject(PlaceWorld->GetCurrentLevel())))
 	{
 		return Refuse(TEXT("place: no editor level is open, or it is outside this caller's paths. Nothing was made."), TEXT("PATH_NOT_PERMITTED"));

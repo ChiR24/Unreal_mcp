@@ -6,6 +6,7 @@
 #include "AssetRegistry/AssetData.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Dom/JsonValue.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 #include "Modules/ModuleManager.h"
 
 namespace McpAIHandlers
@@ -31,7 +32,8 @@ constexpr int32 MaxListedAIAssetPaths = 20;
 }
 
 // Asset-registry inventory of the AI assets under /Game, so a caller who
-// passed no target learns what the project has to point get_ai_info at.
+// passed no target learns what the project has to point get_ai_info at. A
+// path-restricted caller's counts and total count only what it may see.
 void AddAIAssetInventory(const TSharedPtr<FJsonObject>& Result)
 {
     FAssetRegistryModule& AssetRegistryModule = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry"));
@@ -48,7 +50,7 @@ void AddAIAssetInventory(const TSharedPtr<FJsonObject>& Result)
         MCP_AR_FILTER_ADD_CLASS_PATH(Filter, Spec.ModulePath, Spec.ClassName);
 
         TArray<FAssetData> Assets;
-        AssetRegistryModule.Get().GetAssets(Filter, Assets);
+        McpHandlerUtils::GetHeldAssets(AssetRegistryModule.Get(), Filter, Assets);
         Counts->SetNumberField(Spec.Field, Assets.Num());
         Total += Assets.Num();
         for (const FAssetData& Asset : Assets)

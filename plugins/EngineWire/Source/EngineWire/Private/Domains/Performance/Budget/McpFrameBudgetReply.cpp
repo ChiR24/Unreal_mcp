@@ -125,8 +125,8 @@ TSharedPtr<FJsonObject> Reply(const FRun& Run, int32 Kept, FString& OutMessage)
                                                                     "a millisecond are uncertain. A GPU-bound frame (a heavier view, a game at its own "
                                                                     "quality) measures them better."), 1000.0 / Fps, Baseline));
     }
-    Result->SetObjectField(TEXT("cameraLocation"), McpHandlerUtils::VectorToJson(Run.Client->GetViewLocation()));
-    Result->SetObjectField(TEXT("cameraRotation"), McpHandlerUtils::RotatorToJson(Run.Client->GetViewRotation()));
+    Result->SetObjectField(TEXT("cameraLocation"), McpHandlerUtils::VectorToJson(Run.View.Client->GetViewLocation()));
+    Result->SetObjectField(TEXT("cameraRotation"), McpHandlerUtils::RotatorToJson(Run.View.Client->GetViewRotation()));
     if (Run.bNoDynamicShadows)
     {
         McpHandlerUtils::AppendWarning(Result, TEXT("Lights were not tried: at the editor's shadow quality (scalability Low) no dynamic shadows are "

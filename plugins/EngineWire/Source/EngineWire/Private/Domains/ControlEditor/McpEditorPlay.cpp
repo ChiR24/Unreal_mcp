@@ -10,7 +10,7 @@
 bool UEngineWireSubsystem::HandleControlEditorPlay(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
     TSharedPtr<FMcpBridgeWebSocket> Socket) {
-  if (GEditor->PlayWorld) {
+  if (McpHandlerUtils::IsPlaySessionRunning()) {
     TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
     Resp->SetBoolField(TEXT("alreadyPlaying"), true);
     SendAutomationResponse(Socket, RequestId, true, TEXT("Play session already active"), Resp, FString());
@@ -60,7 +60,7 @@ bool UEngineWireSubsystem::HandleControlEditorPlay(
   const double WaitSeconds = bSeparate ? 180.0 : 30.0;
   const double Deadline = FPlatformTime::Seconds() + WaitSeconds;
   FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakThis, Socket, RequestId, Deadline, WaitSeconds, ClientsWanted, NetMode, bSeparate, EngineContentNotSaved](float) {
-    UWorld *World = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+    UWorld *World = McpHandlerUtils::GetPlayWorld();
     const TArray<UWorld *> Clients = McpPlaySession::ClientWorlds();
     const int32 Joined = bSeparate ? (World ? McpPlaySession::RemotePlayers(*World) : 0)
                                    : Algo::CountIf(Clients, [](const UWorld *Client) { return Client->HasBegunPlay() && Client->GetFirstPlayerController(); });
@@ -73,7 +73,7 @@ bool UEngineWireSubsystem::HandleControlEditorPlay(
     WeakThis->RunLatentReply(RequestId, TEXT("control_editor play"), [Self = WeakThis.Get(), Socket, RequestId, WaitSeconds, ClientsWanted, NetMode, bSeparate, EngineContentNotSaved, WeakWorld = TWeakObjectPtr<UWorld>(World), Joined, bStarted]() {
       UWorld *Started = WeakWorld.Get();
       // A reply deferred a tick (RunLatentReply inside another dispatch) asks again: the session may have ended meanwhile.
-      const bool bRunning = bStarted && Started && GEditor && GEditor->PlayWorld.Get() == Started;
+      const bool bRunning = bStarted && Started && McpHandlerUtils::GetPlayWorld() == Started;
       // What drives the running game (playtest) drives only a session started here: one the user started may be played.
       if (bRunning) { McpPlaySession::NoteStarted(Started, RequestId, TEXT("control_editor play")); }
       TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
@@ -96,7 +96,7 @@ bool UEngineWireSubsystem::HandleControlEditorPlay(
 bool UEngineWireSubsystem::HandleControlEditorStop(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
     TSharedPtr<FMcpBridgeWebSocket> Socket) {
-  if (!GEditor->PlayWorld) {
+  if (!McpHandlerUtils::IsPlaySessionRunning()) {
     TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
     Resp->SetBoolField(TEXT("alreadyStopped"), true);
     SendAutomationResponse(Socket, RequestId, true, TEXT("Play session not active"), Resp, FString());
@@ -109,7 +109,7 @@ bool UEngineWireSubsystem::HandleControlEditorStop(
   TWeakObjectPtr<UEngineWireSubsystem> WeakThis(this);
   const double Deadline = FPlatformTime::Seconds() + 20.0;
   FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakThis, Socket, RequestId, Deadline](float) {
-    const bool bStopped = !GEditor || !GEditor->PlayWorld;
+    const bool bStopped = !McpHandlerUtils::IsPlaySessionRunning();
     if (!WeakThis.IsValid() || (!bStopped && FPlatformTime::Seconds() < Deadline)) {
       return WeakThis.IsValid();
     }
@@ -141,7 +141,7 @@ bool UEngineWireSubsystem::HandleControlEditorSetGameSpeed(
   // A running game only: in edit mode this wrote Time Dilation into the level's
   // own World Settings, which changed nothing on screen and shipped with the
   // next level save.
-  UWorld* World = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+  UWorld* World = McpHandlerUtils::GetPlayWorld();
   if (!World || !World->GetWorldSettings()) {
     SendStandardErrorResponse(this, Socket, RequestId, TEXT("NO_ACTIVE_SESSION"),
                               TEXT("set_game_speed changes a running game's clock; start Play In Editor first (control_editor play)."), nullptr);
@@ -160,15 +160,15 @@ bool UEngineWireSubsystem::HandleControlEditorSetGameSpeed(
 bool UEngineWireSubsystem::HandleControlEditorPause(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
     TSharedPtr<FMcpBridgeWebSocket> Socket) {
-  if (!GEditor->PlayWorld) {
-    SendStandardErrorResponse(this, Socket, RequestId, TEXT("NO_ACTIVE_SESSION"),
-                              TEXT("No active PIE session to pause"), nullptr);
+  UWorld *Play = McpHandlerUtils::GetPlayWorld();
+  if (!Play) {
+    SendStandardErrorResponse(this, Socket, RequestId, TEXT("NO_ACTIVE_SESSION"), TEXT("No active PIE session to pause"), nullptr);
     return true;
   }
 
   // A session already paused answered "paused" as if this call had paused it.
-  const bool bWasPaused = GEditor->PlayWorld->bDebugPauseExecution;
-  GEditor->PlayWorld->bDebugPauseExecution = true;
+  const bool bWasPaused = Play->bDebugPauseExecution;
+  Play->bDebugPauseExecution = true;
 
   TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
   Resp->SetStringField(TEXT("state"), TEXT("paused"));
@@ -182,20 +182,20 @@ bool UEngineWireSubsystem::HandleControlEditorPause(
 bool UEngineWireSubsystem::HandleControlEditorResume(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
     TSharedPtr<FMcpBridgeWebSocket> Socket) {
-  if (!GEditor->PlayWorld) {
-    SendStandardErrorResponse(this, Socket, RequestId, TEXT("NO_ACTIVE_SESSION"),
-                              TEXT("No active PIE session to resume"), nullptr);
+  UWorld *Play = McpHandlerUtils::GetPlayWorld();
+  if (!Play) {
+    SendStandardErrorResponse(this, Socket, RequestId, TEXT("NO_ACTIVE_SESSION"), TEXT("No active PIE session to resume"), nullptr);
     return true;
   }
 
-  const AWorldSettings *Settings = GEditor->PlayWorld->GetWorldSettings();
+  const AWorldSettings *Settings = Play->GetWorldSettings();
   // A session that was not paused answered "resumed" as if this call had resumed it.
-  const bool bWasPaused = GEditor->PlayWorld->bDebugPauseExecution || (Settings && Settings->GetPauserPlayerState());
-  GEditor->PlayWorld->bDebugPauseExecution = false;
+  const bool bWasPaused = Play->bDebugPauseExecution || (Settings && Settings->GetPauserPlayerState());
+  Play->bDebugPauseExecution = false;
   // The game can hold a pause of its own (SetGamePaused, from a pause menu or a title screen): the world then stays still
   // with the editor's pause off, and "resumed" was untrue. unpauseGame lifts it as the game's own unpause would.
   if (Settings && Settings->GetPauserPlayerState() && GetJsonBoolField(Payload, TEXT("unpauseGame"))) {
-    UGameplayStatics::SetGamePaused(GEditor->PlayWorld, false);
+    UGameplayStatics::SetGamePaused(Play, false);
   }
   if (const APlayerState *Pauser = Settings ? Settings->GetPauserPlayerState() : nullptr) {
     TSharedPtr<FJsonObject> Paused = McpHandlerUtils::CreateResultObject();
@@ -228,9 +228,9 @@ bool UEngineWireSubsystem::HandleControlEditorResume(
 bool UEngineWireSubsystem::HandleControlEditorStepFrame(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
     TSharedPtr<FMcpBridgeWebSocket> Socket) {
-  if (!GEditor->PlayWorld) {
-    SendStandardErrorResponse(this, Socket, RequestId, TEXT("NO_ACTIVE_SESSION"),
-                              TEXT("No active PIE session to step"), nullptr);
+  UWorld *Play = McpHandlerUtils::GetPlayWorld();
+  if (!Play) {
+    SendStandardErrorResponse(this, Socket, RequestId, TEXT("NO_ACTIVE_SESSION"), TEXT("No active PIE session to step"), nullptr);
     return true;
   }
 
@@ -258,7 +258,7 @@ bool UEngineWireSubsystem::HandleControlEditorStepFrame(
                         const FString &ReplyRequestId, int32 Stepped, double Since) {
     // A step keeps the slow motion that was set, so "Stepped 6 frame(s)" at speed 0.1 advanced
     // 0.02 s, not the 0.2 s the caller assumed: say the speed, and the game time when steps are fixed.
-    const UWorld *PlayWorld = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+    const UWorld *PlayWorld = McpHandlerUtils::GetPlayWorld();
     const AWorldSettings *Settings = PlayWorld ? PlayWorld->GetWorldSettings() : nullptr;
     const float Dilation = Settings ? Settings->GetEffectiveTimeDilation() : 1.0f;
     FString Message = FString::Printf(TEXT("Stepped %d frame(s)"), Stepped);
@@ -283,7 +283,7 @@ bool UEngineWireSubsystem::HandleControlEditorStepFrame(
   };
 
   const double Since = FMcpLogHistory::Now();
-  AdvanceOneFrame(GEditor->PlayWorld);
+  AdvanceOneFrame(Play);
   if (TotalSteps == 1) {
     SendStepped(this, Socket, RequestId, 1, Since);
     return true;
@@ -298,7 +298,7 @@ bool UEngineWireSubsystem::HandleControlEditorStepFrame(
         if (!WeakThis.IsValid()) {
           return false;
         }
-        UWorld *World = GEditor ? GEditor->PlayWorld : nullptr;
+        UWorld *World = McpHandlerUtils::GetPlayWorld();
         if (World && *Stepped < TotalSteps) {
           AdvanceOneFrame(World);
           ++(*Stepped);

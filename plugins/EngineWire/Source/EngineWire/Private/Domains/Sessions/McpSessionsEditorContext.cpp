@@ -3,16 +3,14 @@
 #include "Editor.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace SessionsHelpers
 {
 UGameInstance* GetGameInstance()
 {
-    if (GEditor && GEditor->PlayWorld)
-    {
-        return GEditor->PlayWorld->GetGameInstance();
-    }
-    return nullptr;
+    const UWorld* Play = McpHandlerUtils::GetPlayWorld();
+    return Play ? Play->GetGameInstance() : nullptr;
 }
 
 ULocalPlayer* GetLocalPlayerByIndex(int32 PlayerIndex)

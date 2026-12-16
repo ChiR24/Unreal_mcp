@@ -23,8 +23,9 @@ bool HandleConfigureCapsuleComponent(UEngineWireSubsystem* Self, const FString& 
             FString::Printf(TEXT("%s is not a Character Blueprint with a capsule"), *BlueprintPath), TEXT("NOT_A_CHARACTER"));
         return true;
     }
-    // One undo step for the edit: Modify() records only into an open transaction, and a request opens none. The capsule
-    // is a default subobject of the CDO; a bare write got no undo entry or change-journal record.
+    // The capsule is a default subobject of the CDO. Modify() marks its package dirty and tells editor listeners; the
+    // class defaults are not transactional, so the step records no undo entry, and the change journal skips default
+    // objects (the compile and save that follow are what it records).
     FMcpOwnTransaction Step(FText::FromString(TEXT("Configure Capsule")));
     Capsule->Modify();
     if (Payload->HasField(TEXT("capsuleRadius")))
@@ -103,7 +104,8 @@ bool HandleConfigureMeshComponent(UEngineWireSubsystem* Self, const FString& Req
     FMcpOwnTransaction Step(FText::FromString(TEXT("Configure Character Mesh")));
     if (CharCDO && CharCDO->GetMesh())
     {
-        // Before the writes, so the mesh edit has an undo entry and a change-journal record.
+        // Before the writes: Modify() marks the package dirty (a default subobject of the CDO: no undo entry, no
+        // journal row).
         CharCDO->GetMesh()->Modify();
         if (RequestedMesh)
         {
@@ -170,7 +172,8 @@ bool HandleConfigureCameraComponent(UEngineWireSubsystem* Self, const FString& R
     // third-person defaults for whatever the call leaves out.
     const auto ApplyArm = [&Payload](USpringArmComponent* Arm, bool bFresh)
     {
-        // An existing boom template is Modify()'d first so the edit can be undone and is journaled.
+        // An existing boom is Modify()'d first: as an SCS template it gets an undo entry (the journal skips templates);
+        // as a default subobject of the CDO it gets none.
         Arm->Modify();
         if (bFresh || Payload->HasField(TEXT("springArmLength")))
             Arm->TargetArmLength = static_cast<float>(GetJsonNumberField(Payload, TEXT("springArmLength"), 300.0));

@@ -4,6 +4,7 @@
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Editor.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 #include "Modules/ModuleManager.h"
 #include "NiagaraSystem.h"
 #include "Particles/Emitter.h"
@@ -15,7 +16,8 @@ namespace McpEffectHandlers
 namespace
 {
 // Finds a UNiagaraSystem whose asset name contains the preset (an exact or NS_-prefixed
-// name wins over a substring hit) under the engine, plugin and project content roots.
+// name wins over a substring hit) under the engine, plugin and project content roots,
+// among those the caller may see: the candidates listed are no other team's.
 FString FindNiagaraSystemForPreset(const FString& Preset, TArray<FString>& OutCandidates)
 {
     FAssetRegistryModule& Registry =
@@ -27,7 +29,7 @@ FString FindNiagaraSystemForPreset(const FString& Preset, TArray<FString>& OutCa
     Filter.PackagePaths.Add(TEXT("/Engine"));
     Filter.PackagePaths.Add(TEXT("/Game"));
     TArray<FAssetData> Assets;
-    Registry.Get().GetAssets(Filter, Assets);
+    McpHandlerUtils::GetHeldAssets(Registry.Get(), Filter, Assets);
 
     FString Exact;
     FString Partial;

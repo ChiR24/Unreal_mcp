@@ -37,16 +37,20 @@ ULandscapeLayerInfoObject *McpNewLandscapeLayerInfo(const FString &PackagePath, 
     double Hardness = 0.0;
     if (Payload->TryGetNumberField(TEXT("hardness"), Hardness))
     {
-PRAGMA_DISABLE_DEPRECATION_WARNINGS
+#if MCP_HAS_LANDSCAPE_LAYER_INFO_SETTERS
+        LayerInfo->SetHardness(static_cast<float>(Hardness), false, EPropertyChangeType::ValueSet);
+#else
         LayerInfo->Hardness = static_cast<float>(Hardness);
-PRAGMA_ENABLE_DEPRECATION_WARNINGS
+#endif
     }
 
     if (PhysicalMaterial)
     {
-PRAGMA_DISABLE_DEPRECATION_WARNINGS
+#if MCP_HAS_LANDSCAPE_LAYER_INFO_SETTERS
+        LayerInfo->SetPhysicalMaterial(PhysicalMaterial, false);
+#else
         LayerInfo->PhysMaterial = PhysicalMaterial;
-PRAGMA_ENABLE_DEPRECATION_WARNINGS
+#endif
     }
 
     bool bNoWeightBlend = false;

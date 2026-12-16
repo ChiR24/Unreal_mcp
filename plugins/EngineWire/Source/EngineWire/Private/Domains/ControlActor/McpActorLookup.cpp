@@ -11,7 +11,7 @@ AActor *UEngineWireSubsystem::FindActorByName(const FString &Target, bool bExact
   // a test need not know that the pawn spawned as BP_Hero_C_0. The editor scan below goes through UEditorActorSubsystem,
   // which refuses every call during PIE and logs it, and that log turned a miss into "stop play, then retry" although
   // the PIE world had been searched.
-  if (GEditor->PlayWorld) {
+  if (McpHandlerUtils::IsPlaySessionRunning()) {
     return McpHandlerUtils::FindActorByName(Target);
   }
 
@@ -20,7 +20,7 @@ AActor *UEngineWireSubsystem::FindActorByName(const FString &Target, bool bExact
   if (!ActorSS)
     return nullptr;
 
-  TArray<AActor *> AllActors = ActorSS->GetAllLevelActors();
+  TArray<AActor *> AllActors = McpHandlerUtils::GetAllLevelActors();
   AActor *ExactMatch = nullptr;
   TArray<AActor *> FuzzyMatches;
 
