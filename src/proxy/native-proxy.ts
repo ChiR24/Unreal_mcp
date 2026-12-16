@@ -20,7 +20,7 @@ import type { Readable, Writable } from 'node:stream';
 
 import { PACKAGE } from '../constants.js';
 import { projectRootFromEnv } from '../utils/config/ini-reader.js';
-import { chooseEndpoint, type EndpointChoice, notConnectedText } from './endpoint.js';
+import { chooseEndpoint, type EndpointChoice, notConnectedText, reportBehind } from './endpoint.js';
 import { Logger } from '../utils/logging/logger.js';
 
 type Message = Record<string, unknown> & { id?: unknown; method?: string; params?: Record<string, unknown> };
@@ -188,6 +188,9 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
   // owner. No file: port 3000.
   const explicit = options.upstream ?? process.env.UNREAL_MCP_URL;
   const where = (): EndpointChoice => chooseEndpoint(explicit, projectRootFromEnv());
+  // What to say of a send that failed. An explicit upstream stays where calls go, but when the project's files are about
+  // the editor on its port they tell why it does not answer: it closed, or crashed while running a call.
+  const told = (): EndpointChoice => (explicit ? reportBehind(explicit, projectRootFromEnv()) : undefined) ?? where();
   const first = where();
   // The cache is served to the client as its tool list and instructions, so it lives in the user's own cache folder:
   // a fixed name in the shared temp dir could be planted by another account on the machine.
@@ -412,7 +415,7 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
     const why = code === 'TOKEN_REFUSED' && refused ? refused
       : code === 'NO_EDITOR' && choice ? notConnectedText(choice)
       : outcomeUnknown ? outcomeUnknownText(failed, where())
-      : `${notConnectedText(where())} (${failed})`;
+      : `${notConnectedText(told())} (${failed})`;
     const results: Record<string, unknown> = {
       'tools/list': { tools: servedTools },
       'tools/call': { content: [{ type: 'text', text: why }], isError: true },

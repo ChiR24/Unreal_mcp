@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { PACKAGE } from '../constants.js';
 import { projectRootFromEnv } from '../utils/config/ini-reader.js';
 import { oneLine } from '../utils/logging/logger.js';
-import { chooseEndpoint, type EndpointChoice, fileReport, STALE_FILE_WAY_OUT } from './endpoint.js';
+import { chooseEndpoint, type EndpointChoice, fileReport, reportBehind, STALE_FILE_WAY_OUT } from './endpoint.js';
 import { readCapabilityToken, sendsTokenTo } from './native-proxy.js';
 
 export interface DoctorLine { level: 'ok' | 'warn' | 'FAIL'; text: string }
@@ -98,8 +98,10 @@ export async function doctorLines(explicit?: string): Promise<DoctorLine[]> {
       'Content-Length': Buffer.byteLength(body) }, body);
   } catch (error) {
     const why = error instanceof Error ? error.message : String(error);
-    lines.push({ level: 'FAIL', text: choice.file
-      ? `Nothing answers at ${url} (${why}): ${fileReport(choice.file, choice)}`
+    // A URL given outright is sent to as it is; the project's files still say what became of the editor on its port.
+    const behind = choice.file ? choice : reportBehind(url, projectRootFromEnv());
+    lines.push({ level: 'FAIL', text: behind?.file
+      ? `Nothing answers at ${url} (${why}): ${fileReport(behind.file, behind)}`
       : `Nothing answers at ${url} (${why}): start the editor; if it runs, turn on Project Settings > Plugins > EngineWire > `
         + 'Enable Native MCP Server, or set UNREAL_MCP_URL' });
     return lines;

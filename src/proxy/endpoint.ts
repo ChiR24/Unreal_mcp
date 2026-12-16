@@ -54,6 +54,8 @@ export interface EndpointChoice {
   state?: EditorState;
   inflight: InflightEntry[];
   crash?: CrashReport;
+  /** The upstream was given outright (reportBehind): it is sent to whatever the file says. */
+  explicit?: boolean;
 }
 
 const MCP_DIR = ['Saved', 'MCP'];
@@ -187,11 +189,35 @@ export function chooseEndpoint(explicit: string | undefined, root: string | unde
   const file = root ? readEndpointFile(root) : undefined;
   if (!root || !file) return plain(DEFAULT_UPSTREAM);
   const port = String(file.port);
+  const told = stateOf(root, file, probe);
+  if (!told.state) return { upstream: `http://127.0.0.1:${port}/mcp`, port, file, inflight: [] };
+  return { port, file, ...told };
+}
+
+/** What the files say of the editor endpoint.json names: its state when it no longer listens, the calls it was running
+ * unless it closed, and the crash that ended it. */
+function stateOf(root: string, file: EndpointFile, probe: (pid: number) => PidProbe): Pick<EndpointChoice, 'state' | 'inflight' | 'crash'> {
   const pid = file.state === 'listening' && !startedBeforeBoot(file) ? probe(file.pid) : 'dead';
   const crash = file.state === 'listening' && pid === 'dead' ? readCrash(root, file.pid) : undefined;
   const state = editorState(file, pid, crash);
-  if (!state) return { upstream: `http://127.0.0.1:${port}/mcp`, port, file, inflight: [] };
-  return { port, file, state, inflight: state === 'editor_closed' ? [] : readInflight(root, file.pid), crash };
+  return { state, inflight: !state || state === 'editor_closed' ? [] : readInflight(root, file.pid), crash };
+}
+
+/**
+ * What the project's files say of the editor behind an explicit upstream, for a send to it that failed. The explicit
+ * upstream is still what is sent to; this only tells the failure. It applies when the upstream is this machine on the
+ * port endpoint.json names, so the file's editor is the one that did not answer: closed, crashed (and what it was
+ * running) or ended. Undefined otherwise, and the plain text stands.
+ */
+export function reportBehind(explicit: string, root: string | undefined,
+  probe: (pid: number) => PidProbe = probePid): EndpointChoice | undefined {
+  let url: URL;
+  try { url = new URL(explicit); } catch { return undefined; }
+  const local = /^(localhost|127(\.\d{1,3}){3}|::1)$/u.test(url.hostname.replace(/^\[|\]$/gu, ''));
+  const file = root && local ? readEndpointFile(root) : undefined;
+  const port = url.port || (url.protocol === 'https:' ? '443' : '80');
+  if (!root || !file || String(file.port) !== port) return undefined;
+  return { upstream: explicit, port, file, explicit: true, ...stateOf(root, file, probe) };
 }
 
 /** Dispatch entries first, the newest start first, then latent ones: the call the editor was running when it went. */
@@ -256,6 +282,8 @@ export function notConnectedText(choice: EndpointChoice): string {
     return `NOT_CONNECTED: the Unreal Editor is not running (nothing answers at ${choice.upstream ?? DEFAULT_UPSTREAM}). ${ADVICE} `
       + 'If the editor is running, turn on Project Settings > EngineWire > Enable Native MCP Server and restart it.';
   }
+  // An explicit upstream is sent to whatever the file says, so no stale file is in the way: name where nothing answered.
+  if (choice.explicit) return `NOT_CONNECTED: ${ADVICE} ${fileReport(file, choice)} (nothing answers at ${choice.upstream})`;
   return `NOT_CONNECTED: ${ADVICE} ${fileReport(file, choice)} If this goes on while the editor runs, its plugin may no `
     + `longer write that file: ${STALE_FILE_WAY_OUT}.`;
 }

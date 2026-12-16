@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { PACKAGE } from '../../src/constants.js';
 import { doctorLines, nodeLine } from '../../src/proxy/doctor.js';
-import { chooseEndpoint, DEFAULT_UPSTREAM, editorState, notConnectedText, orderInflight, probePid, startedBeforeBoot,
+import { chooseEndpoint, DEFAULT_UPSTREAM, editorState, notConnectedText, orderInflight, probePid, reportBehind, startedBeforeBoot,
   type EndpointFile } from '../../src/proxy/endpoint.js';
 import { type InitResult, launch, mergeJson, runInit, tomlBlock } from '../../src/proxy/init.js';
 import { sendsTokenTo, startNativeProxy } from '../../src/proxy/native-proxy.js';
@@ -357,6 +357,32 @@ describe('endpoint discovery', () => {
     expect(texts[1]).toContain('It was waiting on a.b');
     expect(texts[2]).toContain('The editor crashed (pid 7, Crash: line one\\u000aline two). It was running c.d');
     expect(texts[3]).toContain('listens on port 3123, but nothing answers there');
+  });
+
+  // An explicit URL turned the files off altogether: an editor that crashed under one answered only "not running".
+  it('tells why an explicit upstream does not answer from the files about its port, and still sends there', () => {
+    const pid = deadPid();
+    mcpFile('endpoint.json', listening(pid));
+    mcpFile('inflight.json', { entries: [{ requestId: 'a', capability: 'system_control.execute_python', phase: 'dispatch', pid }] });
+    crashFolder('UECC-crash', pid, 'Crash', 'EXCEPTION_ACCESS_VIOLATION');
+    const explicit = 'http://127.0.0.1:3123/mcp';
+    expect(chooseEndpoint(explicit, folder)).toEqual({ upstream: explicit, port: '3123', inflight: [] });
+    const behind = reportBehind(explicit, folder);
+    expect(behind).toMatchObject({ upstream: explicit, explicit: true, state: 'editor_crashed', crash: { crashType: 'Crash' } });
+    const text = notConnectedText(behind ?? chooseEndpoint(explicit, folder));
+    expect(text.startsWith('NOT_CONNECTED: Start the editor and call again')).toBe(true);
+    expect(text).toContain(`The editor crashed (pid ${pid}, Crash: EXCEPTION_ACCESS_VIOLATION`);
+    expect(text).toContain('It was running system_control.execute_python');
+    expect(text).toContain('(nothing answers at http://127.0.0.1:3123/mcp)');
+    expect(text).not.toContain('set UNREAL_MCP_URL');
+    // Files about another port, another machine's URL, or no project folder say nothing of this upstream.
+    expect(reportBehind('http://127.0.0.1:3999/mcp', folder)).toBeUndefined();
+    expect(reportBehind('http://10.0.0.5:3123/mcp', folder)).toBeUndefined();
+    expect(reportBehind(explicit, undefined)).toBeUndefined();
+    expect(reportBehind('not a url', folder)).toBeUndefined();
+    // An editor that still runs with its listener off is told as that, not as gone.
+    mcpFile('endpoint.json', listening(process.pid));
+    expect(notConnectedText(reportBehind(explicit, folder) ?? chooseEndpoint(explicit, folder))).toContain('listens on port 3123, but nothing answers there');
   });
 });
 
