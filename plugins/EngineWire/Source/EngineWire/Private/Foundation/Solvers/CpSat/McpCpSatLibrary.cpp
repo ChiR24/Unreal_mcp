@@ -6,6 +6,9 @@
 #include "Interfaces/IPluginManager.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeLock.h"
+#if PLATFORM_WINDOWS
+#include "Windows/WindowsHWrapper.h"
+#endif
 
 namespace McpCpSat {
 FString LibraryName() {
@@ -34,6 +37,26 @@ const TCHAR *PlatformFolder() {
 #endif
 }
 
+// A copy that is no library (a download cut short, a text file in its place) must fail to load, not ask. Unless the
+// editor runs -unattended, the engine's GetDllHandle leaves Windows free to show its "Bad Image" dialog for one, and
+// the loading thread then waits for a click: the game thread, in an editor nobody may be watching. So Windows loads
+// it here with that dialog off. The library's own dependencies are found beside it (PushDllDirectory, and the
+// altered search path).
+void *LoadQuietly(const FString &Path) {
+#if PLATFORM_WINDOWS
+  FString Native = Path;
+  FPaths::MakePlatformFilename(Native);
+  DWORD Before = 0;
+  const BOOL bSet = ::SetThreadErrorMode(SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX, &Before);
+  void *Handle = ::LoadLibraryExW(*Native, nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+  if (bSet) {
+    ::SetThreadErrorMode(Before, nullptr);
+  }
+  return Handle;
+#else
+  return FPlatformProcess::GetDllHandle(*Path);
+#endif
+}
 } // namespace
 
 TArray<FString> SearchFolders() {
@@ -65,7 +88,7 @@ FLibrary LoadFrom(const TArray<FString> &Folders) {
     }
     // Its own dependencies sit beside it (the wheel's RPATH is $ORIGIN; on Windows the folder is searched).
     FPlatformProcess::PushDllDirectory(*Dir);
-    void *Handle = FPlatformProcess::GetDllHandle(*Path);
+    void *Handle = LoadQuietly(Path);
     FPlatformProcess::PopDllDirectory(*Dir);
     if (!Handle) {
       Looked.Add(FString::Printf(TEXT("%s (did not load)"), *Path));
