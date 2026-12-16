@@ -46,6 +46,15 @@ bool FMcpAssetNotFoundGuidanceTest::RunTest(const FString& Parameters)
 	}
 	TestTrue(TEXT("similarAssets is set, empty or not"), NotFound->HasTypedField<EJson::Array>(TEXT("similarAssets")));
 
+	// A native class sent where an asset is asked for is named as a class, with what reads one.
+	const TSharedPtr<FJsonObject> AsAsset = MakeShared<FJsonObject>();
+	AsAsset->SetStringField(TEXT("assetPath"), TEXT("/Script/Engine.Actor"));
+	const TSharedPtr<FJsonObject> ClassRefused = Refusal(TEXT("ASSET_NOT_FOUND"));
+	McpAssetNotFoundGuidance::Add(ClassRefused, AsAsset);
+	const TArray<TSharedPtr<FJsonValue>>* ClassSaid = nullptr;
+	TestTrue(TEXT("a class path sent as an asset is named as a class"), ClassRefused->TryGetArrayField(TEXT("suggestions"), ClassSaid)
+		&& ClassSaid->Num() == 1 && (*ClassSaid)[0]->AsString().Contains(TEXT("inspect_class")));
+
 	const TSharedPtr<FJsonObject> Other = Refusal(TEXT("INVALID_ARGUMENT"));
 	McpAssetNotFoundGuidance::Add(Other, Arguments);
 	TestFalse(TEXT("another refusal is left alone"), Other->HasField(TEXT("suggestions")));

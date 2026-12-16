@@ -10,6 +10,7 @@
 #include "GameFramework/Actor.h"
 #include "K2Node_AddPinInterface.h"
 #include "K2Node_Variable.h"
+#include "Foundation/BridgeHelpers/Reflection/McpClassResolve.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
@@ -126,6 +127,14 @@ bool FTranspiler::SetValue(UEdGraphPin* Pin, const FString& Value)
     const FName Category = Pin->PinType.PinCategory;
     const bool bObject = Category == UEdGraphSchema_K2::PC_Object || Category == UEdGraphSchema_K2::PC_Class || Category == UEdGraphSchema_K2::PC_Interface;
     const FString Trimmed = Value.TrimStartAndEnd();
+    // A class pin takes a class however the rest of the tool names one (a Blueprint's asset path, a short name): the
+    // engine itself takes only the class path, which for a Blueprint ends in _C.
+    const UClass* Named = Category == UEdGraphSchema_K2::PC_Class && !Pin->DefaultObject && !Trimmed.IsEmpty()
+        && !Trimmed.Equals(TEXT("None"), ESearchCase::IgnoreCase) ? ResolveClassByName(Trimmed) : nullptr;
+    if (Named)
+    {
+        Graph->GetSchema()->TrySetDefaultValue(*Pin, Named->GetPathName());
+    }
     if (bObject && !Pin->DefaultObject && !Trimmed.IsEmpty() && !Trimmed.Equals(TEXT("None"), ESearchCase::IgnoreCase))
     {
         return Fail(FString::Printf(TEXT("%s.%s: nothing loads from \"%s\" (an asset's object path, or a Blueprint class path ending in _C)."),

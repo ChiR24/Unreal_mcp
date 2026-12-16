@@ -735,6 +735,8 @@ const testCases = [
     { path: 'structuredContent.result.code', notIncludes: 'Variables|Game|SetPuntos', label: 'its own category is not taken for the translated Game' },
   ] },
   { scenario: 'CODE: create_node makes the node again by the id read_graph_as_code printed', toolName: 'manage_blueprint', arguments: { action: 'create_node', blueprintPath: CODE_BP_PATH, graphName: 'EventGraph', menuId: 'Variables|Juego|SetPuntos', posX: 3000, posY: 3400 }, expected: 'success' },
+  // A class pin given a Blueprint asset's own path takes that Blueprint's class (it was refused: "nothing loads").
+  { scenario: 'CODE: write_graph_from_code takes a Blueprint asset path on a class pin', toolName: 'manage_blueprint', arguments: { action: 'write_graph_from_code', blueprintPath: CODE_BP_PATH, graphName: 'EventGraph', code: `(event Custom|McpClassPinEvent\n  (Actor|GetAllActorsOfClass "${BP_PATH}"))` }, expected: 'success', assertions: [{ path: 'structuredContent.result.compiled', equals: true, label: 'the Blueprint compiles' }] },
   // Only a value is refused for being wired to nothing: an event whose body is still empty is wired to nothing too.
   { scenario: 'CODE: write_graph_from_code keeps an event with no body yet', toolName: 'manage_blueprint', arguments: { action: 'write_graph_from_code', blueprintPath: CODE_BP_PATH, graphName: 'EventGraph', code: '(event Custom|McpEmptyBodyEvent)' }, expected: 'success', assertions: [{ path: 'structuredContent.result.forms.0.entryMade', equals: true, label: 'the empty event was made' }] },
   { scenario: 'Cleanup: delete the code probe blueprint', toolName: 'manage_asset', arguments: { action: 'delete', path: CODE_BP_PATH, force: true }, expected: 'success|not found' },

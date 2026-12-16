@@ -125,7 +125,21 @@ void Add(const TSharedPtr<FJsonObject>& Receipt, const TSharedPtr<FJsonObject>& 
 		return;
 	}
 	const TArray<FString> Missing = MissingPaths(Arguments);
-	if (Missing.Num() == 0) return;
+	// A native class sent where an asset is asked for (a /Script path in any path argument but one named for a class): it
+	// is no asset, and the refusal said only that none was found. Told from the path's shape: nothing is looked up.
+	TArray<FString> Classes;
+	if (Arguments.IsValid())
+	{
+		for (const auto& Field : Arguments->Values)
+		{
+			FString Value;
+			const FString Key = McpJsonKey(Field.Key);
+			const bool bAsked = IsPathKey(Key) && !Key.Contains(TEXT("class")) && Field.Value.IsValid() && Field.Value->TryGetString(Value);
+			Value.TrimStartAndEndInline();
+			if (bAsked && Value.StartsWith(TEXT("/Script/")) && Value.Contains(TEXT("."))) Classes.AddUnique(Value);
+		}
+	}
+	if (Missing.Num() == 0 && Classes.Num() == 0) return;
 	TArray<TSharedPtr<FJsonValue>> Suggestions;
 	const TArray<TSharedPtr<FJsonValue>>* Had = nullptr;
 	if (Receipt->TryGetArrayField(TEXT("suggestions"), Had)) Suggestions = *Had;
@@ -137,6 +151,11 @@ void Add(const TSharedPtr<FJsonObject>& Receipt, const TSharedPtr<FJsonObject>& 
 		Suggestions.Add(MakeShared<FJsonValueString>(Near.Num() > 0
 			? FString::Printf(TEXT("No asset is at %s; the assets with the nearest names: %s."), *Package, *FString::Join(Near, TEXT(", ")))
 			: FString::Printf(TEXT("No asset is at %s, and no asset under /Game has a name near '%s'."), *Package, *FPackageName::GetShortName(Package))));
+	}
+	for (const FString& Class : Classes)
+	{
+		Suggestions.Add(MakeShared<FJsonValueString>(FString::Printf(TEXT("%s names a native class, not an asset: inspect inspect_class reads a "
+			"class (send it as classPath): its properties, functions and parents."), *Class)));
 	}
 	Receipt->SetArrayField(TEXT("suggestions"), Suggestions);
 	Receipt->SetArrayField(TEXT("similarAssets"), Similar);
