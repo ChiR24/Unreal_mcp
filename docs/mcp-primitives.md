@@ -30,7 +30,7 @@ The four live-state URIs are only valid to read on the game thread. Native answe
 
 ## Prompts
 
-`prompts/list` and `prompts/get` serve six workflow prompts (`inspect-fix`, `asset-import`, `level-build`, `blueprint-edit`, `validation`, `sequence-render`; `McpPromptCatalog`) and nine domain playbooks (`blueprint-logic`, `input-setup`, `widget-ui`, `niagara-vfx`, `material-authoring`, `world-building`, `animation-setup`, `cinematics`, `play-testing`; `McpPromptPlaybooks`): the capabilities to reach for in order, and the traps of the domain (what goes wrong without a word, and how to see it). A prompt returns text messages only; getting one never executes anything. A unit test holds every step to a capability the catalog has.
+`prompts/list` and `prompts/get` serve six workflow prompts (`inspect-fix`, `asset-import`, `level-build`, `blueprint-edit`, `validation`, `sequence-render`; `McpPromptCatalog`) and nine domain playbooks (`blueprint-logic`, `input-setup`, `widget-ui`, `niagara-vfx`, `material-authoring`, `world-building`, `animation-setup`, `cinematics`, `play-testing`; `McpPromptPlaybooks`): the capabilities to reach for in order, and the traps of the domain (what goes wrong without a word, and how to see it). A prompt returns text messages only; getting one never executes anything. No test holds the steps to the catalog today, so a renamed capability has to be followed here by hand.
 
 ## Completions
 
@@ -38,4 +38,4 @@ The four live-state URIs are only valid to read on the game thread. Native answe
 
 ## Progress
 
-A client that sends `_meta.progressToken` on `tools/call` receives `notifications/progress` for that request, correlated from Unreal's own progress events. The token is read, never allocated: no token, no progress. The stream ends before the result is sent, and on cancellation.
+A client that sends `_meta.progressToken` on `tools/call` receives `notifications/progress` for that request, correlated from Unreal's own progress events, with the token echoed as it was sent. A call without a token still receives progress (and the pings that keep an open call alive), under the call's own request id. The stream ends before the result is sent, and on cancellation.

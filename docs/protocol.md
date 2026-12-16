@@ -121,9 +121,12 @@ needs (`availability.roles`: ids from `Resources/EngineRoles/*.json`, or a
 table's domain); where nothing plays one on the running engine it reads reason
 `engine_role` with `missingRole` and `missingRoleWhy`, and `execute` refuses it
 `FEATURE_UNAVAILABLE` too. `inspect` `describe_engine_roles` lists every role
-and what plays it here. No record names an engine version. Every
-invalid `search` or `describe` call returns a structured, **guided error**:
-closest-match `suggestions` plus an executable `nextCall` payload. Discovery is
+and what plays it here. No record is gated by an engine version (a summary may
+still say which engines have a feature). Every
+invalid `search` or `describe` call returns a structured, **guided error** with
+an executable `nextCall` payload, and closest-match `suggestions` where a name
+was not recognised (a missing action, a bad cursor or an unknown grammar carries
+the `nextCall` alone; a catalog that failed to load carries neither). Discovery is
 served from the generated capability store
 (`Private/MCP/Gateway/McpNativeGatewayCapabilityStore.cpp` over the
 `Private/MCP/Generated/` shards, generated from the capability records).
@@ -144,14 +147,11 @@ Behavior:
   itself with the same three versions and the same rule, so a client pinned to
   a legacy version (`2024-11-05`, `2024-10-07`) is answered with `2025-11-25`.
 - `McpLatestProtocolVersion()` returns `2025-11-25`.
-- `McpDefaultProtocolVersion()` returns `2025-03-26`, used when a
-  post-initialize request omits `MCP-Protocol-Version` and no session version
-  is known.
 - `FMcpNativeTransport::GuardProtocolVersionHeader()` validates the
   `MCP-Protocol-Version` header on every post-initialize request. A request
-  that **omits** the header is **NOT rejected** — it resolves to the negotiated
-  session version if known, otherwise `McpDefaultProtocolVersion()`
-  (`2025-03-26`); **no HTTP 400 is returned for an absent header**. Only a
+  that **omits** the header is **NOT rejected**: it is taken as it is (the
+  transport keeps no version per session and has no default to fall back on),
+  so **no HTTP 400 is returned for an absent header**. Only a
   **present but unsupported** (or malformed) header returns HTTP 400; the
   response is sent through `SendAndClose(ClientSocket, 400, ...)`.
 
@@ -176,7 +176,8 @@ proxy sends such a request on its own, outside its session, with the headers bel
 filled from the body. The native transport:
 
 - requires `MCP-Protocol-Version`, `Mcp-Method` and (for `tools/call`,
-  `resources/read`, `prompts/get`, `tasks/*`) `Mcp-Name` headers that match the body
+  `resources/read`, `prompts/get`, `tasks/get`, `tasks/update` and `tasks/cancel`)
+  `Mcp-Name` headers that match the body
   (HTTP 400, `-32020`; a `=?base64?…?=` name is decoded first), and answers an
   unsupported version with HTTP 400, `-32022` and the supported list;
 - stamps `resultType` on every result and `ttlMs`/`cacheScope` on listings and reads;
@@ -228,8 +229,9 @@ Not covered by an automated test; verified against a live editor.
 ## Progress tokens
 
 A client-supplied `_meta.progressToken` is preserved and echoed verbatim
-(type-preserving) in the corresponding notification. The server does not
-invent or rewrite progress tokens.
+(type-preserving) in the corresponding notification, never rewritten. A call
+sent without one still receives `notifications/progress` (the 8-second pings of
+an open call among them), carrying the call's own request id as the token.
 
 ## Task support
 
