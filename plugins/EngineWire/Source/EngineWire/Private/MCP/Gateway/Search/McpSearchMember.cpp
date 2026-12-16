@@ -3,9 +3,10 @@
 #include "MCP/Gateway/Search/McpSearchMember.h"
 
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
+#include "MCP/Gateway/McpNativeGatewaySearchMatch.h"
 #include "MCP/Gateway/Search/McpSearchWordCache.h"
 
-FString McpRequestedMember(const FMcpCapabilityRecord& Record, const TArray<FString>& ContentWords)
+FString McpRequestedMember(const FMcpCapabilityRecord& Record, const TArray<FString>& ContentWords, const TSet<FString>* GenericWords)
 {
 	if (Record.DispatchBySelector.IsEmpty() || ContentWords.Num() == 0) return FString();
 	// Words every member answers to: the family's own name, its domain and its family. Each list is copied: the
@@ -18,8 +19,16 @@ FString McpRequestedMember(const FMcpCapabilityRecord& Record, const TArray<FStr
 	for (const TPair<FString, FString>& Member : Record.DispatchByActions)
 	{
 		Values.Add(Member.Key);
-		Actions.Add(McpSearchWordsOf(Member.Value).Words);
+		// Its action's words without the function words past the first: content words hold none, so find_by_tag
+		// (find, by, tag) could never be asked for whole.
+		TArray<FString> Named;
+		for (const FString& Word : McpSearchWordsOf(Member.Value).Words)
+		{
+			if (Named.Num() == 0 || !McpSearchIsFunctionWord(Word)) Named.Add(Word);
+		}
+		Actions.Add(MoveTemp(Named));
 	}
+	const auto IsGeneric = [GenericWords](const FString& Word) { return GenericWords && GenericWords->Contains(Word); };
 	// Whether Other holds every word that is Named's own (past its verb, beyond the family's words).
 	const auto HoldsOwnOf = [&Shared](const TArray<FString>& Other, const TArray<FString>& Named)
 	{
@@ -45,12 +54,24 @@ FString McpRequestedMember(const FMcpCapabilityRecord& Record, const TArray<FStr
 			Own += Shared.Contains(Asked) ? 0 : 1;
 			bBeyondVerb = bBeyondVerb || Asked != Named[0];
 		}
+		// A one-word action is its own verb (extrude, pause): its word names it when it is the member's own and not
+		// a word half the catalog holds.
+		bBeyondVerb = bBeyondVerb || (Named.Num() == 1 && Own > 0 && !IsGeneric(Named[0]));
 		// Every word of its own past the verb must be asked for: "script" alone is not add_construction_script.
 		if (Own == 0 || !bBeyondVerb || !HoldsOwnOf(ContentWords, Named)) continue;
 		// Words another member holds too name that member only with its verb: "move a vertex" is not append_vertex.
 		bool bAlone = true;
 		for (int32 Other = 0; Other < Actions.Num(); ++Other) bAlone = bAlone && (Other == Index || !HoldsOwnOf(Actions[Other], Named));
 		if (!bAlone && !ContentWords.Contains(Named[0])) continue;
+		// The request asks for another member by its first word, that member's own (close, of close_tab), and this
+		// one holds no such word: "close a floating editor window" is not restore_editor_window.
+		bool bOtherAsked = false;
+		for (int32 Other = 0; Other < Actions.Num(); ++Other)
+		{
+			const FString& First = Actions[Other][0];
+			bOtherAsked = bOtherAsked || (Other != Index && ContentWords.Contains(First) && !Shared.Contains(First) && !IsGeneric(First) && !Named.Contains(First));
+		}
+		if (bOtherAsked) continue;
 		// Its own words first, then every word it holds.
 		const int32 Weight = Own * 64 + Held;
 		bTied = Weight == BestWeight ? true : Weight > BestWeight ? false : bTied;

@@ -86,8 +86,50 @@ function declaredBy(
       if (name !== 'action') (owners[name] ??= []).push(entry.value);
     }
   });
+  // A variant answers with what its own example shows: an output its record never declared (a sibling's record does)
+  // is its own too, or a describe of that variant hid a field its reply carries (sequence stop's currentFrame).
+  if (side === 'output') {
+    entries.forEach((entry, index) => {
+      const member = members[index];
+      if (entry.value === undefined || member === undefined || member.schemas.output.properties === undefined) return;
+      for (const example of member.examples) {
+        for (const name of Object.keys(example.output)) {
+          const listed = owners[name];
+          if (listed !== undefined && !listed.includes(entry.value)) listed.push(entry.value);
+        }
+      }
+    });
+  }
   const distinct = Object.entries(owners).filter(([, values]) => values.length < variants);
   return distinct.length === 0 ? undefined : Object.fromEntries(distinct);
+}
+
+// Each variant's own words for a parameter it shares with others by name, where they differ from the description the
+// union schema keeps (the first variant's): `amount` is bloom intensity for one variant and a share of the screen for
+// another, and a describe of the second read the first's. 321 parameters of 83 families differed.
+const descriptionOf = (definition: JsonValue | undefined): string | undefined => {
+  const text = typeof definition === 'object' && definition !== null ? (definition as { description?: unknown }).description : undefined;
+  return typeof text === 'string' ? text : undefined;
+};
+
+function describedBy(
+  entries: readonly MemberEntry[],
+  members: readonly CapabilityRecordSource[],
+  folded: JsonObject,
+  selector: string,
+): Record<string, Record<string, string>> | undefined {
+  const out: Record<string, Record<string, string>> = {};
+  entries.forEach((entry, index) => {
+    const properties = members[index]?.schemas.input.properties;
+    if (entry.value === undefined || properties === undefined) return;
+    for (const [name, definition] of Object.entries(properties)) {
+      const own = descriptionOf(definition);
+      const shared = descriptionOf(folded[name]);
+      if (name === 'action' || name === selector || own === undefined || own === shared) continue;
+      (out[name] ??= {})[entry.value] = own;
+    }
+  });
+  return Object.keys(out).length === 0 ? undefined : out;
 }
 
 // What each member action's own record requires beyond the union schema, which
@@ -302,6 +344,7 @@ export function buildFolded(
   // The same for what each variant answers with: a describe of one variant lists its own outputs.
   const outputOwners = selector === undefined ? undefined : declaredBy(entries, members, 'output');
   const variantRequires = selector === undefined ? undefined : requires(entries, members, input);
+  const variantWords = selector === undefined ? undefined : describedBy(entries, members, inputProperties, selector);
 
   return {
     id,
@@ -343,6 +386,7 @@ export function buildFolded(
             ...(outputOwners === undefined ? {} : { outputsBy: outputOwners }),
             ...(variantRequires === undefined ? {} : { requires: variantRequires }),
             ...(Object.keys(variantExamples).length === 0 ? {} : { examples: variantExamples }),
+            ...(variantWords === undefined ? {} : { describedBy: variantWords }),
           },
         }),
     },

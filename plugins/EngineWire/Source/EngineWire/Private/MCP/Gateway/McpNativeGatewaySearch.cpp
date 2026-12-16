@@ -13,6 +13,7 @@
 #include "MCP/Gateway/Search/McpSearchSupport.h"
 #include "MCP/Gateway/Search/McpSearchCamelCase.h"
 #include "MCP/Gateway/Search/Dense/McpDenseSearch.h"
+#include "MCP/Gateway/Search/McpSearchIntent.h"
 #include "MCP/Gateway/Search/McpSearchIntentFamilies.h"
 #include "MCP/Gateway/Search/McpSearchPlanners.h"
 #include "MCP/Gateway/Search/McpSearchRerank.h"
@@ -216,7 +217,7 @@ TSharedPtr<FJsonObject> McpGatewaySearchCapabilities(
 		if (bRelevance) break;
 		const FMcpCapabilityRecord& Record = *Scored[Index].Record;
 		const TSharedPtr<FJsonObject> View = McpSearchRow(Record, IsToolEnabled(Record.Parent));
-		const FString Member = McpRequestedMember(Record, ContentWords); // the one member of a family the request names
+		const FString Member = McpRequestedMember(Record, ContentWords, &McpSearchGenericWords(Store)); // the one member of a family the request names
 		McpPointRowAtMember(*View, Record, Member);
 		// A step an engine plans as part of a whole job names that engine, unless the page already listed it.
 		bPlanners = (!Query.IsEmpty() && McpSearchPlanners::AddToRow(*View, Record, Store, Query, Ranked, Shown)) || bPlanners;

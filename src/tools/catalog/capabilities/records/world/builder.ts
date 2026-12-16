@@ -23,8 +23,17 @@ export type WorldRecordSpec = Omit<CoreRecordSpec, 'parentTool' | 'domain' | 'ba
    * validation, and the old action is what the bridge receives.
    */
   readonly folded?: readonly FoldedActionSpec[];
-  /** Selector value -> bridge action, for a call that names this record's own action. */
-  readonly dispatchBy?: { readonly param: string; readonly actions: Readonly<Record<string, string>> };
+  /**
+   * Selector value -> bridge action, for a call that names this record's own action. A record written as one family
+   * (no member records to fold) says here what a fold derives: declaredBy, the parameters each value alone reads, and
+   * examples, each value's own call. A describe of one value shows only these.
+   */
+  readonly dispatchBy?: {
+    readonly param: string;
+    readonly actions: Readonly<Record<string, string>>;
+    readonly declaredBy?: Readonly<Record<string, readonly string[]>>;
+    readonly examples?: Readonly<Record<string, JsonObject>>;
+  };
 };
 
 export function buildWorldRecord({ folded, dispatchBy, ...spec }: WorldRecordSpec): CapabilityRecordSource {
@@ -41,6 +50,8 @@ export function buildWorldRecord({ folded, dispatchBy, ...spec }: WorldRecordSpe
       dispatchBy: {
         param: dispatchBy.param,
         actions: Object.fromEntries(Object.entries(dispatchBy.actions).map(([value, action]) => [value, LegacyActionNameSchema.parse(action)])),
+        ...(dispatchBy.declaredBy === undefined ? {} : { declaredBy: dispatchBy.declaredBy }),
+        ...(dispatchBy.examples === undefined ? {} : { examples: dispatchBy.examples }),
       },
     },
   };

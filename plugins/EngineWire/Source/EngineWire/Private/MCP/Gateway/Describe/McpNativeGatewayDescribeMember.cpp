@@ -63,6 +63,12 @@ FString McpDescribedMember(const FMcpCapabilityRecord& Record, const FString& Ac
 	{
 		if (Member.Value.Equals(Action, ESearchCase::CaseSensitive)) return Member.Key;
 	}
+	// A former name that runs a member by the value it pins (create_trigger_volume, beside the add_trigger_volume above).
+	for (const FMcpLegacyPair& Pair : Record.LegacyPairs)
+	{
+		FString Value;
+		if (Pair.IsFolded() && Pair.Action.Equals(Action, ESearchCase::CaseSensitive) && Pair.FoldedPins->TryGetStringField(Record.DispatchBySelector, Value)) return Value;
+	}
 	return FString();
 }
 
@@ -97,6 +103,13 @@ void McpScopeContractToMember(const TSharedPtr<FJsonObject>& Contract, const FMc
 	const TSharedPtr<FJsonObject> Chooser = Properties.IsValid() ? McpHandlerUtils::GetObjectFieldOrNull(Properties, Selector) : nullptr;
 	FString Default;
 	const bool bMustName = Chooser.IsValid() && Chooser->TryGetStringField(TEXT("default"), Default) && !Default.Equals(Value, ESearchCase::CaseSensitive);
+	// The member's own words for a parameter it shares with others by name (routing.dispatchBy.describedBy): the
+	// family's description is its first member's, which says bloom where this member means motion blur.
+	const auto OwnWords = [&Record, &Value](const FString& Name, FString& OutText)
+	{
+		const TSharedPtr<FJsonObject>* ByMember = nullptr;
+		return Record.DispatchByDescribedBy.IsValid() && Record.DispatchByDescribedBy->TryGetObjectField(Name, ByMember) && ByMember && (*ByMember)->TryGetStringField(Value, OutText);
+	};
 	int32 Dropped = 0;
 	const TArray<TSharedPtr<FJsonValue>>* Parameters = nullptr;
 	if (Contract->TryGetArrayField(TEXT("parameters"), Parameters) && Parameters)
@@ -120,6 +133,8 @@ void McpScopeContractToMember(const TSharedPtr<FJsonObject>& Contract, const FMc
 			// The views are this contract's own (ParameterView makes them): each says what holds for this member, not
 			// which members read or require it.
 			(*View)->RemoveField(TEXT("variants"));
+			(*View)->RemoveField(TEXT("describedBy"));
+			if (OwnWords(Name, Description)) (*View)->SetStringField(TEXT("description"), Description);
 			(*View)->RemoveField(TEXT("requiredFor"));
 			(*View)->RemoveField(TEXT("variantRequired"));
 			if (Needs.Contains(Name) || (bMustName && Name == Selector)) (*View)->SetBoolField(TEXT("required"), true);
@@ -141,13 +156,15 @@ void McpScopeContractToMember(const TSharedPtr<FJsonObject>& Contract, const FMc
 			const TSharedPtr<FJsonObject>* Body = nullptr;
 			FString Description;
 			if (!Reads(Name)) continue;
-			if (Name == Selector && Property.Value.IsValid() && Property.Value->TryGetObject(Body) && Body)
+			const bool bOwnWords = OwnWords(Name, Description);
+			if ((Name == Selector || bOwnWords) && Property.Value.IsValid() && Property.Value->TryGetObject(Body) && Body)
 			{
 				TSharedPtr<FJsonObject> Own = MakeShared<FJsonObject>();
 				Own->Values = (*Body)->Values;
-				if (Own->HasField(TEXT("enum"))) Own->SetArrayField(TEXT("enum"), OnlyThis);
-				if (Own->TryGetStringField(TEXT("description"), Description)) Own->SetStringField(TEXT("description"), MemberOfDescription(Description, Value, bMustName));
-				if (bMustName) Own->RemoveField(TEXT("default"));
+				if (bOwnWords) Own->SetStringField(TEXT("description"), Description);
+				if (Name == Selector && Own->HasField(TEXT("enum"))) Own->SetArrayField(TEXT("enum"), OnlyThis);
+				if (Name == Selector && Own->TryGetStringField(TEXT("description"), Description)) Own->SetStringField(TEXT("description"), MemberOfDescription(Description, Value, bMustName));
+				if (Name == Selector && bMustName) Own->RemoveField(TEXT("default"));
 				KeptProperties->SetObjectField(Name, Own);
 				continue;
 			}

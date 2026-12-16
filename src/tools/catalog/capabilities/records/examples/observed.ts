@@ -64,3 +64,41 @@ export function withObservedExamples(
   }
   return examples.length === source.examples.length ? source : { ...source, examples };
 }
+
+/**
+ * A variant of a folded family answers with what its own examples show. routing.dispatchBy.outputsBy lists, per output
+ * the variants do not all share, the variants whose record declared it; a variant whose observed reply carries such a
+ * field its record never declared is added, so a describe of that variant does not hide a field its reply holds.
+ */
+export function withExampleOutputs(source: CapabilityRecordSource): CapabilityRecordSource {
+  const dispatchBy = source.routing.dispatchBy;
+  const outputsBy = dispatchBy?.outputsBy;
+  if (dispatchBy === undefined || outputsBy === undefined) return source;
+  const selector = dispatchBy.param;
+  // The variant an example's call runs: its selector value, else the one its action pins or kept as its name.
+  const variantOf = (input: CapabilityExample['input']): string | undefined => {
+    const named = input[selector];
+    if (typeof named === 'string') return Object.hasOwn(dispatchBy.actions, named) ? named : undefined;
+    const action = input['action'];
+    if (typeof action !== 'string') return undefined;
+    for (const pair of source.legacyIds) {
+      const pinned = pair.folded?.[selector];
+      if (String(pair.action) === action && typeof pinned === 'string') return pinned;
+    }
+    return Object.keys(dispatchBy.actions).find((value) => String(dispatchBy.actions[value]) === action);
+  };
+  const widened: Record<string, string[]> = {};
+  for (const [name, values] of Object.entries(outputsBy)) widened[name] = [...values];
+  let changed = false;
+  for (const example of source.examples) {
+    const value = variantOf(example.input);
+    if (value === undefined) continue;
+    for (const name of Object.keys(example.output)) {
+      const owners = widened[name];
+      if (owners === undefined || owners.includes(value)) continue;
+      owners.push(value);
+      changed = true;
+    }
+  }
+  return changed ? { ...source, routing: { ...source.routing, dispatchBy: { ...dispatchBy, outputsBy: widened } } } : source;
+}

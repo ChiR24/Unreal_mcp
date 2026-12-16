@@ -40,7 +40,10 @@ function content(action: string, id: string, summary: string, extraProps: Record
     latency: 'interactive',
     resources: 'low',
     plugins: WIDGET_PLUGINS,
-    exampleInput: { action, widgetPath: '/Game/UI/WBP_MainUI', slotName: action.replace(/_/g, ' ').replace('add ', 'Widget_') },
+    exampleInput: {
+      action, widgetPath: '/Game/UI/WBP_MainUI', slotName: action.replace(/_/g, ' ').replace('add ', 'Widget_'),
+      ...('entryWidgetClass' in extraProps ? { entryWidgetClass: '/Game/UI/WBP_Row' } : {}),
+    },
     exampleOutput: { success: true, slotName: action.replace(/_/g, ' ').replace('add ', 'Widget_') },
   });
 }

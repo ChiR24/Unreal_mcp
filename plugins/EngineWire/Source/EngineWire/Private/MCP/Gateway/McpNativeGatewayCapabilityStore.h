@@ -77,6 +77,9 @@ struct FMcpCapabilityRecord
 	TSharedPtr<FJsonObject> DispatchByRequires;
 	/** routing.dispatchBy.examples: selector value -> that variant's own example call; a describe of one variant shows it. */
 	TSharedPtr<FJsonObject> DispatchByExamples;
+	/** routing.dispatchBy.describedBy: parameter -> selector value -> that variant's own description of it, where it is not
+	 *  the one the union schema keeps; a describe of one variant shows it. */
+	TSharedPtr<FJsonObject> DispatchByDescribedBy;
 };
 
 // The part of a capability id after its last '.', or the whole id when it has none.

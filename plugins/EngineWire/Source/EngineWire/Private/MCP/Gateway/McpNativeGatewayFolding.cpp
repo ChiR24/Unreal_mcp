@@ -90,16 +90,14 @@ bool ParseDispatchBy(const TSharedPtr<FJsonObject>& Record, FMcpCapabilityRecord
 		// on a conversion that no longer exists.
 		Out.DispatchByActions.Add(FString(*Entry.Key), Action);
 	}
-	const TSharedPtr<FJsonObject>* Requires = nullptr;
-	if ((*DispatchBy)->TryGetObjectField(TEXT("requires"), Requires) && Requires)
+	const auto Held = [&DispatchBy](const TCHAR* Field)
 	{
-		Out.DispatchByRequires = *Requires;
-	}
-	const TSharedPtr<FJsonObject>* VariantExamples = nullptr;
-	if ((*DispatchBy)->TryGetObjectField(TEXT("examples"), VariantExamples) && VariantExamples)
-	{
-		Out.DispatchByExamples = *VariantExamples;
-	}
+		const TSharedPtr<FJsonObject>* Object = nullptr;
+		return (*DispatchBy)->TryGetObjectField(Field, Object) && Object ? *Object : TSharedPtr<FJsonObject>();
+	};
+	Out.DispatchByRequires = Held(TEXT("requires"));
+	Out.DispatchByExamples = Held(TEXT("examples"));
+	Out.DispatchByDescribedBy = Held(TEXT("describedBy"));
 	// declaredBy and outputsBy: a parameter, or an output field, -> the selector values whose variant declares it.
 	const auto ReadOwners = [&DispatchBy](const TCHAR* Field, TMap<FString, TArray<FString>>& Into)
 	{
@@ -142,6 +140,7 @@ bool McpParseRecordFolding(
 	Out.DispatchByOutputsBy.Reset();
 	Out.DispatchByRequires.Reset();
 	Out.DispatchByExamples.Reset();
+	Out.DispatchByDescribedBy.Reset();
 	return ParseLegacyPairs(Record, Out, OutError) && ParseDispatchBy(Record, Out, OutError);
 }
 

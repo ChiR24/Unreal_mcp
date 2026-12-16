@@ -90,7 +90,7 @@ export const AI_CREATE_READ_RECORDS: readonly CapabilityRecordSource[] = [
     },
     required: ['location', 'startPoint', 'endPoint'],
     out: { actorName: A.actorName },
-    example: { actorName: 'NavLinkProxy_0', location: { x: 0, y: 0, z: 100 } },
+    example: { actorName: 'NavLinkProxy_0', location: { x: 0, y: 0, z: 100 }, startPoint: { x: -150, y: 0, z: 0 }, endPoint: { x: 150, y: 0, z: 0 } },
     result: 'NavLinkProxy created',
   }),
   aiRecord({
@@ -119,7 +119,7 @@ export const AI_CREATE_READ_RECORDS: readonly CapabilityRecordSource[] = [
     },
     required: ['location', 'startPoint', 'endPoint'],
     out: { actorName: A.actorName },
-    example: { actorName: 'SmartLink_0', location: { x: 0, y: 200, z: 100 } },
+    example: { actorName: 'SmartLink_0', location: { x: 0, y: 200, z: 100 }, startPoint: { x: -150, y: 0, z: 0 }, endPoint: { x: 150, y: 0, z: 0 } },
     result: 'Smart link created',
   }),
   aiRecord({

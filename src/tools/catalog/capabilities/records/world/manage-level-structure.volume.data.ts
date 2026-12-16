@@ -43,6 +43,61 @@ const VOLUME_CLASS_ACTIONS = {
   PostProcessVolume: 'add_post_process_volume',
 } as const;
 
+type VolumeClass = keyof typeof VOLUME_CLASS_ACTIONS;
+
+/**
+ * What each class reads beyond the parameters every class takes (volumeName, location, rotation, save): the handler's
+ * own table, McpVolumeParamsByClass in Domains/Volume/McpVolumeHandlers.cpp, which refuses a parameter the class would
+ * ignore. A describe of one class lists these alone.
+ */
+const CLASS_PARAMS: Readonly<Record<VolumeClass, readonly string[]>> = {
+  TriggerVolume: ['extent', 'actorPath'],
+  TriggerBox: ['extent', 'boxExtent'],
+  TriggerSphere: ['sphereRadius'],
+  TriggerCapsule: ['capsuleRadius', 'capsuleHalfHeight'],
+  BlockingVolume: ['extent', 'actorPath'],
+  KillZVolume: ['extent', 'actorPath', 'killZHeight'],
+  PainCausingVolume: ['extent', 'bPainCausing', 'damagePerSec'],
+  PhysicsVolume: ['extent', 'actorPath', 'bWaterVolume', 'fluidFriction', 'terminalVelocity', 'priority'],
+  AudioVolume: ['extent', 'bEnabled'],
+  ReverbVolume: ['extent', 'bEnabled', 'reverbVolume', 'fadeTime'],
+  CullDistanceVolume: ['extent', 'actorPath', 'cullDistances'],
+  PrecomputedVisibilityVolume: ['extent'],
+  LightmassImportanceVolume: ['extent'],
+  NavMeshBoundsVolume: ['extent'],
+  NavModifierVolume: ['extent'],
+  CameraBlockingVolume: ['extent'],
+  PostProcessVolume: ['extent', 'actorPath', 'priority', 'bEnabled', 'bUnbound', 'blendRadius', 'blendWeight', 'postProcessSettings'],
+};
+const DECLARED_BY: Record<string, string[]> = {};
+for (const [volume, names] of Object.entries(CLASS_PARAMS)) {
+  for (const name of names) (DECLARED_BY[name] ??= []).push(volume);
+}
+
+const AT = { x: 0, y: 0, z: 100 };
+const BOX = { x: 200, y: 200, z: 100 };
+const WIDE = { x: 5000, y: 5000, z: 1000 };
+/** One call for each class, with the settings that class alone reads. */
+const CLASS_EXAMPLES: Readonly<Record<VolumeClass, JsonObject>> = {
+  TriggerVolume: { location: AT, extent: { x: 500, y: 500, z: 200 } },
+  TriggerBox: { volumeName: 'Trigger_Door', location: AT, boxExtent: { x: 100, y: 100, z: 100 } },
+  TriggerSphere: { volumeName: 'Trigger_Pickup', location: AT, sphereRadius: 150 },
+  TriggerCapsule: { location: AT, capsuleRadius: 60, capsuleHalfHeight: 120 },
+  BlockingVolume: { volumeName: 'Block_Ledge', location: AT, extent: { x: 300, y: 20, z: 200 } },
+  KillZVolume: { killZHeight: -1000, extent: { x: 10000, y: 10000, z: 100 } },
+  PainCausingVolume: { volumeName: 'Lava', location: AT, extent: BOX, bPainCausing: true, damagePerSec: 20 },
+  PhysicsVolume: { volumeName: 'Water', location: AT, extent: BOX, bWaterVolume: true, fluidFriction: 0.3 },
+  AudioVolume: { location: AT, extent: BOX },
+  ReverbVolume: { volumeName: 'Reverb_Cave', location: AT, extent: BOX, reverbVolume: 0.5, fadeTime: 0.5 },
+  CullDistanceVolume: { location: AT, extent: WIDE, cullDistances: [{ size: 100, cullDistance: 3000 }] },
+  PrecomputedVisibilityVolume: { location: AT, extent: BOX },
+  LightmassImportanceVolume: { location: AT, extent: WIDE },
+  NavMeshBoundsVolume: { location: AT, extent: WIDE },
+  NavModifierVolume: { location: AT, extent: BOX },
+  CameraBlockingVolume: { location: AT, extent: BOX },
+  PostProcessVolume: { volumeName: 'PP_Global', bUnbound: true, postProcessSettings: { exposureBias: 1, vignetteIntensity: 0.4 } },
+};
+
 /** Every former action name, pinned to the class it implied. */
 const FOLDED: readonly FoldedActionSpec[] = [
   { action: 'create_trigger_volume', pins: { volumeClass: 'TriggerVolume' } },
@@ -100,7 +155,10 @@ export const LEVEL_VOLUME_RECORDS: readonly CapabilityRecordSource[] = [
   buildWorldRecord({
     parentTool: T, action: 'create_volume', dispatchAction: 'create_volume',
     folded: FOLDED,
-    dispatchBy: { param: 'volumeClass', actions: VOLUME_CLASS_ACTIONS },
+    dispatchBy: {
+      param: 'volumeClass', actions: VOLUME_CLASS_ACTIONS, declaredBy: DECLARED_BY,
+      examples: Object.fromEntries(Object.entries(CLASS_EXAMPLES).map(([volume, example]) => [volume, { ...example, volumeClass: volume }])),
+    },
     aliases: ADVERTISED_ALIASES,
     topics: ['create volume', 'trigger volume', 'trigger box', 'trigger sphere', 'trigger capsule', 'blocking volume', 'kill z volume', 'post process volume', 'kill zone', 'damage zone', 'death zone', 'lava kills the player'],
     family: F,

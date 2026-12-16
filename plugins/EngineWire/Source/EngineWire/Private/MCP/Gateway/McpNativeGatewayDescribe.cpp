@@ -100,6 +100,9 @@ void SetVariants(const TSharedPtr<FJsonObject>& Out, const FMcpCapabilityRecord&
 	{
 		Out->SetArrayField(TEXT("variants"), McpHandlerUtils::ToJsonStringArray(*Variants));
 	}
+	// A variant's own words for a parameter it shares with others by name but not by meaning (amount).
+	const TSharedPtr<FJsonObject>* OwnWords = nullptr;
+	if (Record.DispatchByDescribedBy.IsValid() && Record.DispatchByDescribedBy->TryGetObjectField(Name, OwnWords) && OwnWords) Out->SetObjectField(TEXT("describedBy"), *OwnWords);
 	McpSetVariantRequirementViews(Out, Record, Name);
 }
 

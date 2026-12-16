@@ -199,6 +199,12 @@ export type CapabilityDispatchBy = {
    * record's examples hold one variant's; a describe of one variant shows its own.
    */
   readonly examples?: { readonly [value: string]: JsonObject };
+  /**
+   * Parameter -> selector value -> that variant's own description of the parameter, where it differs from the one
+   * the union schema keeps (the first variant's): `amount` is bloom intensity for one variant and a share of the
+   * screen for another. A describe of one variant shows its own.
+   */
+  readonly describedBy?: { readonly [param: string]: { readonly [value: string]: string } };
 };
 
 export type CapabilityVariantRequirement = {

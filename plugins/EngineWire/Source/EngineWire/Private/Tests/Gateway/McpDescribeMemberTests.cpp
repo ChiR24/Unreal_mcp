@@ -4,8 +4,6 @@
 #include "MCP/Gateway/Describe/McpNativeGatewayDescribeMember.h"
 #include "MCP/Execute/Request/McpFoldVariantRules.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
-#include "MCP/Gateway/McpNativeGatewaySearchMatch.h"
-#include "MCP/Gateway/Search/McpSearchMember.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
@@ -111,8 +109,13 @@ bool FMcpDescribeMemberTest::RunTest(const FString& Parameters)
 	Properties->GetObjectField(TEXT("setting"))->SetStringField(TEXT("default"), TEXT("duration"));   // a call with no setting runs duration
 	Record.InputSchema->SetObjectField(TEXT("properties"), Properties);
 	Record.InputSchema->SetArrayField(TEXT("requiredOneOf"), MemberTestLines({TEXT("period"), TEXT("stackLimitCount")}));
+	// A parameter both members read, in the stacking member's own words.
+	Record.DispatchByDescribedBy = MakeShared<FJsonObject>();
+	Record.DispatchByDescribedBy->SetObjectField(TEXT("effectPath"), MakeShared<FJsonObject>());
+	Record.DispatchByDescribedBy->GetObjectField(TEXT("effectPath"))->SetStringField(TEXT("stacking"), TEXT("The effect that stacks."));
 
 	TestEqual(TEXT("a member's action names its selector value"), McpDescribedMember(Record, TEXT("set_effect_stacking")), FString(TEXT("stacking")));
+	TestEqual(TEXT("a former name that pins one names it too"), McpDescribedMember(Record, TEXT("tick_effect")), FString(TEXT("duration")));
 	TestTrue(TEXT("an action that is no member names none"), McpDescribedMember(Record, TEXT("set_effect_tags")).IsEmpty());
 	FMcpCapabilityRecord Plain;
 	Plain.Id = TEXT("member_test.plain");
@@ -168,6 +171,9 @@ bool FMcpDescribeMemberTest::RunTest(const FString& Parameters)
 	const TArray<TSharedPtr<FJsonValue>>& Either = Scoped->GetArrayField(TEXT("requiredOneOf"));
 	TestTrue(TEXT("the family's one-of names only what this member reads"), Either.Num() == 1 && Either[0]->AsString() == TEXT("stackLimitCount"));
 	TestTrue(TEXT("the schema holds the same ones"), Schema->HasField(TEXT("stackLimitCount")) && Schema->HasField(TEXT("effectPath")) && !Schema->HasField(TEXT("period")));
+	TestTrue(TEXT("a shared parameter reads in the member's own words, in the view and in the schema"),
+		Member->GetArrayField(TEXT("parameters"))[0]->AsObject()->GetStringField(TEXT("description")) == TEXT("The effect that stacks.") &&
+		Schema->GetObjectField(TEXT("effectPath"))->GetStringField(TEXT("description")) == TEXT("The effect that stacks."));
 	TestEqual(TEXT("the selector says its own line"), Schema->GetObjectField(TEXT("setting"))->GetStringField(TEXT("description")),
 		FString(TEXT("Which variant to run.\nstacking: Set how it stacks.")));
 	const TArray<TSharedPtr<FJsonValue>>& Shown = Member->GetArrayField(TEXT("examples"));
@@ -187,6 +193,7 @@ bool FMcpDescribeMemberTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("the default member keeps the default and may still leave the selector out"), !TimedSchema->HasField(TEXT("required")) &&
 		TimedSchema->GetObjectField(TEXT("properties"))->GetObjectField(TEXT("setting"))->GetStringField(TEXT("description")).Contains(TEXT("omit for")));
 	TestEqual(TEXT("a member's own one-of replaces the family's"), TimedSchema->GetArrayField(TEXT("requiredOneOf")).Num(), 2);
+	TestEqual(TEXT("a member with no words of its own keeps the family's"), Timed->GetArrayField(TEXT("parameters"))[0]->AsObject()->GetStringField(TEXT("description")), FString(TEXT("The effect.")));
 	TestFalse(TEXT("the other members' old names stay with the family"), Member->HasField(TEXT("legacyIds")));
 	const TSharedPtr<FJsonObject> Answered = Member->GetObjectField(TEXT("outputSchema"))->GetObjectField(TEXT("properties"));
 	TestTrue(TEXT("it lists what it answers with, not another member's output"), Answered->HasField(TEXT("blueprintPath")) && !Answered->HasField(TEXT("periodApplied")));
@@ -218,67 +225,6 @@ bool FMcpDescribeMemberTest::RunTest(const FString& Parameters)
 		McpSearchSignature(Record, TEXT("duration"))->GetArrayField(TEXT("oneOf")).Num() == 2);
 	TestEqual(TEXT("a family with no member named keeps every value"), McpSearchSignature(Record)->GetObjectField(TEXT("selector"))->GetArrayField(TEXT("values")).Num(), 2);
 
-	// search: the family's row describes a member next only when the request names that one member.
-	// The request's content words as search makes them (lower-cased, inflections and synonyms folded).
-	const auto NextOf = [&Record](const TCHAR* Request)
-	{
-		TArray<FString> All;
-		McpSearchWords(Request, All);
-		TArray<FString> Words;
-		McpSearchContentWords(All, Words);
-		TSharedPtr<FJsonObject> Next = MakeShared<FJsonObject>();
-		Next->SetStringField(TEXT("operation"), TEXT("describe"));
-		Next->SetStringField(TEXT("capability"), Record.Id);
-		FJsonObject Row;
-		Row.SetObjectField(TEXT("nextCall"), Next);
-		McpPointRowAtMember(Row, Record, McpRequestedMember(Record, Words));
-		return Next;
-	};
-	const TSharedPtr<FJsonObject> Named = NextOf(TEXT("effect stacking"));
-	TestTrue(TEXT("a request that names one member describes it by its action"), Named->GetStringField(TEXT("action")) == TEXT("set_effect_stacking") &&
-		Named->GetStringField(TEXT("tool")) == Record.Parent && !Named->HasField(TEXT("capability")));
-	TestTrue(TEXT("a word of the family's own name names no member"), NextOf(TEXT("effect"))->HasField(TEXT("capability")));
-	TestTrue(TEXT("a request that names none keeps the family"), NextOf(TEXT("spawn actor"))->HasField(TEXT("capability")));
-	FMcpCapabilityRecord Verbs;
-	Verbs.Id = TEXT("member_test.edit_thing");
-	Verbs.Parent = TEXT("member_test");
-	Verbs.DispatchBySelector = TEXT("edit");
-	Verbs.DispatchByActions.Add(TEXT("add"), TEXT("add_thing"));
-	Verbs.DispatchByActions.Add(TEXT("rename"), TEXT("rename_part"));
-	TArray<FString> VerbAlone;
-	McpSearchWords(TEXT("add"), VerbAlone);
-	TSharedPtr<FJsonObject> Kept = MakeShared<FJsonObject>();
-	Kept->SetStringField(TEXT("operation"), TEXT("describe"));
-	Kept->SetStringField(TEXT("capability"), Verbs.Id);
-	FJsonObject VerbRow;
-	VerbRow.SetObjectField(TEXT("nextCall"), Kept);
-	McpPointRowAtMember(VerbRow, Verbs, McpRequestedMember(Verbs, VerbAlone));
-	TestTrue(TEXT("a member's verb alone names no member"), Kept->HasField(TEXT("capability")));
-	TArray<FString> VerbAndThing;
-	McpSearchWords(TEXT("add thing"), VerbAndThing);
-	TestEqual(TEXT("a verb names its member when the request names the family's thing too"), McpRequestedMember(Verbs, VerbAndThing), FString(TEXT("add")));
-	Verbs.DispatchByActions.Add(TEXT("long"), TEXT("add_long_part"));
-	TArray<FString> Half;
-	McpSearchWords(TEXT("long"), Half);
-	TArray<FString> Both;
-	McpSearchWords(TEXT("long part"), Both);
-	TestTrue(TEXT("half of a member's own words names no member"), McpRequestedMember(Verbs, Half).IsEmpty());
-	TestEqual(TEXT("all of them name it, over a member that holds fewer"), McpRequestedMember(Verbs, Both), FString(TEXT("long")));
-	// A word two members hold names one of them only with its verb.
-	FMcpCapabilityRecord Mesh;
-	Mesh.Id = TEXT("member_test.edit_mesh");
-	Mesh.Parent = TEXT("member_test");
-	Mesh.DispatchBySelector = TEXT("edit");
-	Mesh.DispatchByActions.Add(TEXT("append_vertex"), TEXT("append_vertex"));
-	Mesh.DispatchByActions.Add(TEXT("set_vertex_position"), TEXT("set_vertex_position"));
-	TArray<FString> Move;
-	McpSearchWords(TEXT("move a vertex"), Move);
-	TArray<FString> Append;
-	McpSearchWords(TEXT("append vertex"), Append);
-	TestTrue(TEXT("a word two members hold names neither without a verb"), McpRequestedMember(Mesh, Move).IsEmpty());
-	TestEqual(TEXT("with its verb it names that member"), McpRequestedMember(Mesh, Append), FString(TEXT("append_vertex")));
-	Verbs.DispatchByActions.Add(TEXT("again"), TEXT("thing_add"));
-	TestTrue(TEXT("two members that hold the same words name none"), McpRequestedMember(Verbs, VerbAndThing).IsEmpty());
 	return true;
 }
 

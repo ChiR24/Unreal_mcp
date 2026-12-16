@@ -21,7 +21,11 @@ import { isRecord } from '../../../utils/validation/type-guards.js';
  *   - routing.dispatchBy.declaredBy names declared input properties and maps
  *     each to selector values the map can route;
  *   - routing.dispatchBy.requires is keyed by the record's legacy actions and
- *     names only declared input properties.
+ *     names only declared input properties;
+ *   - a variant's example (routing.dispatchBy.examples) is a call that variant
+ *     accepts: it sends what the variant requires and nothing only a sibling reads;
+ *   - routing.dispatchBy.describedBy names declared input properties and keys
+ *     each description by a selector value the map can route.
  */
 export function verifyFolding(record: Record<string, unknown>, ctx: z.RefinementCtx): void {
   const legacyIds = readField(record, 'legacyIds');
@@ -168,6 +172,36 @@ export function verifyFolding(record: Record<string, unknown>, ctx: z.Refinement
           code: 'custom',
           path: ['routing', 'dispatchBy', 'examples', value],
           message: 'a variant example must be keyed by a selector value dispatchBy.actions routes, carry that value, and name declared input properties only'
+        });
+        continue;
+      }
+      // A describe of the variant shows this example first: it must be a call the variant itself accepts. One that
+      // left out what the variant requires failed as written, and one that sent a sibling's parameter was warned.
+      const requirement = isRecord(dispatchBy.requires) ? dispatchBy.requires[String(dispatchBy.actions[value])] : undefined;
+      const listed = (list: unknown): string[] => (Array.isArray(list) ? list.filter((name): name is string => typeof name === 'string') : []);
+      const everyVariant = isRecord(input) ? listed(input.required).filter((name) => name !== 'action' && name !== selector) : [];
+      const missing = [...everyVariant, ...(isRecord(requirement) ? listed(requirement.required) : [])].filter((name) => !names.includes(name));
+      const oneOf = isRecord(requirement) ? listed(requirement.oneOf) : [];
+      if (oneOf.length > 0 && !oneOf.some((name) => names.includes(name))) missing.push(oneOf.join('|'));
+      const readers = isRecord(dispatchBy.declaredBy) ? dispatchBy.declaredBy : {};
+      const unread = names.filter((name) => Array.isArray(readers[name]) && !(readers[name] as unknown[]).includes(value));
+      if (missing.length > 0 || unread.length > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['routing', 'dispatchBy', 'examples', value],
+          message: `the example of variant '${value}' must be a call that variant accepts `
+            + `(missing: ${missing.join(', ') || 'none'}; not read by it: ${unread.join(', ') || 'none'})`
+        });
+      }
+    }
+  }
+  if (isRecord(dispatchBy.describedBy)) {
+    for (const [name, byValue] of Object.entries(dispatchBy.describedBy)) {
+      if (!Object.hasOwn(properties, name) || !isRecord(byValue) || !Object.keys(byValue).every((value) => keys.includes(value))) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['routing', 'dispatchBy', 'describedBy', name],
+          message: 'describedBy must name a declared input property and key each description by a selector value dispatchBy.actions routes'
         });
       }
     }
