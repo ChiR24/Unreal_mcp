@@ -20,8 +20,10 @@ void End();
  * that the history was cleared. A handler's own block stands, except one claiming a step the buffer does not hold;
  * nothing is said while a transaction is still open, since what it records is not known yet. A request that answers
  * in a later bracket (Park) counts the steps of every bracket, and those its steps left answering later.
+ * True when what the request left on the undo stack is known, a request that left nothing included; false while it
+ * is not (an open transaction, a reply outside its bracket).
  */
-void Describe(const FString& RequestId, const TSharedPtr<FJsonObject>& Result);
+bool Describe(const FString& RequestId, const TSharedPtr<FJsonObject>& Result);
 
 /** Whether a transaction was left by a request through this server, this editor session (what a restore point undoes). */
 bool IsMcpStep(const FGuid& TransactionId);

@@ -246,14 +246,14 @@ void Flush()
     Send();
 }
 
-void Describe(const FString& RequestId, const TSharedPtr<FJsonObject>& Result)
+bool Describe(const FString& RequestId, const TSharedPtr<FJsonObject>& Result)
 {
     UTransBuffer* Trans = GBound.Get();
     // A transaction still open records until it closes, and a reply sent after its handler returned (deferred) is
     // past End, unless it runs inside RunLatentReply: what such a call leaves on the stack is not known here.
     if (!GRecording || !Trans || !Result.IsValid() || RequestId != GRequestId || Trans->IsActive())
     {
-        return;
+        return false;
     }
     // The live steps above where the request began that it left, newest first: in this bracket, in one before it (a
     // script that waited on a step answers in a later bracket, Park) or in a step of it that answered later.
@@ -282,13 +282,14 @@ void Describe(const FString& RequestId, const TSharedPtr<FJsonObject>& Result)
         // The handler's word stands unless it names a step the stack does not hold.
         if (!(*Own)->TryGetBoolField(TEXT("undoable"), bClaimed) || !bClaimed || Kept.Num() > 0)
         {
-            return;
+            return true;
         }
     }
     else if (Kept.Num() == 0 && !bCleared)
     {
-        return; // nothing recorded and nothing claimed
+        return true; // nothing recorded and nothing claimed: the caller says so when the request changed assets
     }
     WriteBlock(Result, Kept, bCleared);
+    return true;
 }
 } // namespace McpUndoLedger

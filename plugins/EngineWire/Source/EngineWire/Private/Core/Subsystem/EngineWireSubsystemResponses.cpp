@@ -188,11 +188,22 @@ void UEngineWireSubsystem::SendAutomationResponse(
 
         EffectiveResult = McpBuildEnrichedResponseResult(Result, WorldName, bTransientWorld, Captured);
         McpChangeWatch::AddWarnings(RequestId, EffectiveResult);
-        McpUndoLedger::Describe(RequestId, EffectiveResult);
+        const bool bUndoKnown = McpUndoLedger::Describe(RequestId, EffectiveResult);
         McpChangeJournal::AddUserChangeWarning(RequestId, EffectiveResult);
         McpChangeJournal::AddRestartNotice(RequestId, EffectiveResult);
         McpValidateDelta::AddWarnings(RequestId, EffectiveResult);
         McpChangeJournal::AddChangedPackages(RequestId, EffectiveResult);
+        // A request that changed assets and left no undo step says so. Silent, its reply read as undoable like any
+        // other: a component added to a Blueprint is compiled and saved outside any transaction, and the undo sent
+        // after it took back the variable the call before had added.
+        if (bUndoKnown && EffectiveResult->HasField(TEXT("changedPackages")) && !EffectiveResult->HasField(TEXT("undo")))
+        {
+            const TSharedRef<FJsonObject> Undo = MakeShared<FJsonObject>();
+            Undo->SetBoolField(TEXT("undoable"), false);
+            Undo->SetStringField(TEXT("reasonCode"), TEXT("NO_UNDO_STEP"));
+            Undo->SetStringField(TEXT("reason"), TEXT("This call changed assets outside any undo step: control_editor undo would revert the call before it."));
+            EffectiveResult->SetObjectField(TEXT("undo"), Undo);
+        }
         // A play world paused by the game (a title screen, a pause menu) or by control_editor pause moves nothing: a
         // character moved into it stayed in the air where it was put, which read as broken gravity.
         if (ContextWorld && ContextWorld->IsPlayInEditor() && ContextWorld->IsPaused())

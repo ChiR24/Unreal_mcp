@@ -80,6 +80,14 @@ bool FMcpUndoLedgerTest::RunTest(const FString& Parameters)
     McpUndoLedger::End();
     TestEqual(TEXT("a cleared history is reported"), UndoVerdict(Cleared), FString(TEXT("UNDO_HISTORY_CLEARED")));
 
+    // A request that left no step and claimed none is known to have left nothing. The ledger writes no block for it
+    // (a read leaves nothing either); the reply says NO_UNDO_STEP when the request changed assets.
+    McpUndoLedger::Begin(TEXT("ledger-silent"));
+    TSharedPtr<FJsonObject> Nothing = MakeShared<FJsonObject>();
+    TestTrue(TEXT("a request that left nothing is known"), McpUndoLedger::Describe(TEXT("ledger-silent"), Nothing));
+    McpUndoLedger::End();
+    TestEqual(TEXT("and the ledger gives it no block"), UndoVerdict(Nothing), FString(TEXT("none")));
+
     // While a transaction is still open nothing is known yet: the handler's word stands, and silence stays silence.
     McpUndoLedger::Begin(TEXT("ledger-open"));
     {
@@ -87,7 +95,7 @@ bool FMcpUndoLedgerTest::RunTest(const FString& Parameters)
         Probe->Modify();
         Probe->ComponentTags.Reset();
         TSharedPtr<FJsonObject> Open = MakeShared<FJsonObject>();
-        McpUndoLedger::Describe(TEXT("ledger-open"), Open);
+        TestFalse(TEXT("what an open transaction leaves is not known"), McpUndoLedger::Describe(TEXT("ledger-open"), Open));
         TestEqual(TEXT("an open transaction is not judged"), UndoVerdict(Open), FString(TEXT("none")));
     }
     McpUndoLedger::End();
