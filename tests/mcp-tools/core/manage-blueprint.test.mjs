@@ -1192,6 +1192,8 @@ const testCases = [
     ['CONFIG: set_style font face and spacing', 'set_style', { fontFamily: '/Engine/EngineFonts/Roboto', typeface: 'Bold', letterSpacing: 50 }],
     ['CONFIG: set_style copies a text block look', 'set_style', { copyStyleFrom: 'TitleText' }],
     ['CONFIG: set_style rounding', 'set_style', { slotName: 'FramedBorder', cornerRadius: 18, outlineColor: { r: 1, g: 1, b: 1, a: 0.25 }, outlineWidth: 2 }],
+    // Without cornerRadius the two outline fields are a text block's font outline, the halo its letters read against.
+    ['CONFIG: set_style outlines a text block', 'set_style', { outlineColor: { r: 0, g: 0, b: 0, a: 1 }, outlineWidth: 2 }],
     ['CONFIG: set_clipping', 'set_clipping', { clipping: 'Inherit' }],
     // Button sounds live in the button's style; an empty path clears them, so
     // this needs no sound asset in the test project.

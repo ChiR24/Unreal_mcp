@@ -185,6 +185,12 @@ bool CheckScreen(const TArray<FItem>& Items, const TArray<FColor>& Pixels, FIntP
             const FContrast& Measured = Contrast[I];
             Detail = FString::Printf(TEXT("%.1f:1 (%s on %s%s), under the %.1f:1 %s text needs"), Measured.Ratio, *Hex(Measured.Fore), *Hex(Measured.Back),
                                      Measured.bHalo ? TEXT(", its outline") : TEXT(""), Need[I], Need[I] < 4.5 ? TEXT("large") : TEXT("normal"));
+            // A thin or see-through outline is not judged as the backdrop, and the finding said nothing of it: a caller
+            // who had given the text one read the same ratio back.
+            if (!Measured.bHalo && Item.OutlineSize > 0.f)
+            {
+                Detail += FString::Printf(TEXT("; its outline (%g wide) does not count as what the letters read against: one 2 or wider and opaque does"), Item.OutlineSize);
+            }
         }
         else if (Kind == TEXT("off_screen"))
         {

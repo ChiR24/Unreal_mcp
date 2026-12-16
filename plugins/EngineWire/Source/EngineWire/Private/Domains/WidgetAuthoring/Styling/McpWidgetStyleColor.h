@@ -159,9 +159,12 @@ inline bool McpApplyWidgetStyleConvenience(
     return false;
   }
   if (!Payload->HasField(TEXT("cornerRadius")) &&
-      (Payload->HasField(TEXT("outlineColor")) || Payload->HasField(TEXT("outlineWidth")))) {
-    OutUnsupported = TEXT("An outline is drawn by a rounded brush: pass cornerRadius with outlineColor ")
-                     TEXT("and outlineWidth (a small radius such as 2 keeps the corners nearly square).");
+      (Payload->HasField(TEXT("outlineColor")) || Payload->HasField(TEXT("outlineWidth"))) &&
+      !McpApplyTextOutline(Widget, Payload, Applied, bWrite)) {
+    OutUnsupported = FString::Printf(
+        TEXT("%s has no outline without cornerRadius: a rounded brush draws one (pass cornerRadius with outlineColor ")
+        TEXT("and outlineWidth; a small radius such as 2 keeps the corners nearly square), and on a text block the ")
+        TEXT("two set the font's outline."), *Widget->GetClass()->GetName());
     return false;
   }
   FString Justify;

@@ -93,6 +93,35 @@ inline bool McpApplyTextFont(UTextBlock *Text, const TSharedPtr<FJsonObject> &Pa
   return true;
 }
 
+// set_style outlineColor and outlineWidth on a text block (or a content widget's text child): the font's outline, the
+// halo the letters read against over a busy backdrop. A text had no parameter for it, so a low-contrast label over a
+// coloured chip could only be recoloured. With cornerRadius the two are a rounded brush's outline instead. False when
+// Widget shows no text block: the caller then answers as it did.
+inline bool McpApplyTextOutline(UWidget *Widget, const TSharedPtr<FJsonObject> &Payload,
+                                TArray<TSharedPtr<FJsonValue>> &Applied, bool bWrite = true) {
+  UContentWidget *Content = Cast<UContentWidget>(Widget);
+  UTextBlock *Text = Cast<UTextBlock>(Content && Content->GetContent() ? Content->GetContent() : Widget);
+  if (!Text) {
+    return false;
+  }
+  FSlateFontInfo Font = McpTextBlockFont(Text);
+  double Width = 0.0;
+  if (Payload->TryGetNumberField(TEXT("outlineWidth"), Width)) {
+    Font.OutlineSettings.OutlineSize = FMath::Max(0, FMath::RoundToInt(static_cast<float>(Width)));
+    Applied.Add(MakeShared<FJsonValueString>(TEXT("outlineWidth")));
+  }
+  const TSharedPtr<FJsonObject> *Color = nullptr;
+  if (Payload->TryGetObjectField(TEXT("outlineColor"), Color) && Color && Color->IsValid()) {
+    const auto Channel = [&Color](const TCHAR *Key) { return (*Color)->HasField(Key) ? (*Color)->GetNumberField(Key) : 1.0; };
+    Font.OutlineSettings.OutlineColor = FLinearColor(Channel(TEXT("r")), Channel(TEXT("g")), Channel(TEXT("b")), Channel(TEXT("a")));
+    Applied.Add(MakeShared<FJsonValueString>(TEXT("outlineColor")));
+  }
+  if (bWrite) {
+    Text->SetFont(Font);
+  }
+  return true;
+}
+
 // set_style `text` and `fontSize`. They used to apply to a TextBlock only; on a Button
 // (whose label is a child text block) or a RichTextBlock they were skipped, and with
 // nothing applied the handler fell into read mode and answered success. A content
