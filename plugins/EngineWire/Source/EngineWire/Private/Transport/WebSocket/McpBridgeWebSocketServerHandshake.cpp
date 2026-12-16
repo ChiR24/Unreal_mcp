@@ -7,6 +7,8 @@
 #include "Misc/Base64.h"
 #include "Misc/ScopeLock.h"
 #include "Misc/SecureHash.h"
+#include "Misc/Timespan.h"
+#include "Sockets.h"
 
 bool FMcpBridgeWebSocket::PerformServerHandshake() {
   TArray<uint8> RequestBuffer;
@@ -29,6 +31,12 @@ bool FMcpBridgeWebSocket::PerformServerHandshake() {
   while (!bRequestComplete) {
     if (bStopping) {
       return false;
+    }
+    // A plain socket is read only once it has something, so a close is seen within one wait. Close shuts the socket
+    // down to wake a read that is already blocked, which Linux does and Windows does not: there the worker sat in
+    // Recv until the peer sent or left, and the thread that dropped the connection waited with it.
+    if (!bUseTls && Socket && !Socket->Wait(ESocketWaitConditions::WaitForRead, FTimespan::FromMilliseconds(50))) {
+      continue;
     }
 
     int32 BytesRead = 0;
