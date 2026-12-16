@@ -1,6 +1,6 @@
 // control_actor add_tag with an 1100-character tag reached FName(*Tag), and the engine's "FName's 1023 max length
 // exceeded" assert closed the editor; hundreds of handlers build an FName from a parameter. Execute now holds every
-// string and key a call sends to its schema's maxLength, else to the most an FName holds, before anything is queued.
+// string and key a call sends to its schema's maxLength, else to the name limit, before anything is queued.
 // The refusal itself is the integration case in tests/mcp-tools/core/control-actor.test.mjs; these pin the wiring and
 // the parameters that carry long text.
 
@@ -33,9 +33,13 @@ function schemaAt(id: string, path: readonly string[]): Record<string, unknown> 
 }
 
 describe('execute holds every input string to the FName limit unless its schema raises it', () => {
-  it('sets the native default to the most an FName holds, the number the records assume', () => {
-    expect(source('Request', 'McpNativeGatewayStringLimits.h')).toContain('McpDefaultStringMaxLength = NAME_SIZE - 1;');
-    expect(DEFAULT_STRING_MAX_LENGTH).toBe(1023);
+  // A handler or the engine decorates a name (`bOverride_`, `_GEN_VARIABLE`, `Default__SKEL_<name>_C`), so a name of
+  // 1023 characters still passed the FName limit once decorated and closed the editor: the default leaves room.
+  it('sets the native default to the FName limit less room for a name\'s decorations, the number the records assume', () => {
+    const limits = source('Request', 'McpNativeGatewayStringLimits.h');
+    expect(limits).toContain('McpNameDecorationRoom = 64;');
+    expect(limits).toContain('McpDefaultStringMaxLength = NAME_SIZE - 1 - McpNameDecorationRoom;');
+    expect(DEFAULT_STRING_MAX_LENGTH).toBe(1023 - 64);
   });
 
   it('checks the params of execute and never a reply', () => {

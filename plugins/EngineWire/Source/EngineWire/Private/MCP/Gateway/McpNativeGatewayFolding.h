@@ -62,6 +62,10 @@ TArray<FString> McpFoldSelectorCandidates(const FMcpCapabilityRecord& Record, co
  *  sent, "" when none or several do. A small model sent manage_blueprint with the function finder's params only. */
 FString McpToolActionFitting(const FString& Tool, const TSharedPtr<FJsonObject>& Sent);
 
+/** The one capability, under Parent or under any tool when Parent is empty, whose inputs declare every parameter sent;
+ *  null when none or several do. An execute naming neither a tool nor a capability sent its params only. */
+const FMcpCapabilityRecord* McpRecordFitting(const FString& Parent, const TSharedPtr<FJsonObject>& Sent);
+
 /**
  * The bridge action to dispatch once params are validated: an old name
  * dispatches itself, the primary maps its selector through dispatchBy, and

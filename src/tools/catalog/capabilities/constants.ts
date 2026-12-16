@@ -25,10 +25,11 @@ export const INTENT_FAMILIES = [
 ] as const;
 export type IntentFamily = (typeof INTENT_FAMILIES)[number];
 
-// Execute holds an input string whose schema sets no maxLength to this many characters (McpDefaultStringMaxLength,
-// NAME_SIZE - 1, in McpNativeGatewayStringLimits.h): an FName holds no more, and a longer one asserts and closes the
-// editor. A parameter that carries long text declares its own maxLength: one of the two below.
-export const DEFAULT_STRING_MAX_LENGTH = 1023;
+// Execute holds an input string whose schema sets no maxLength to this many characters (McpDefaultStringMaxLength in
+// McpNativeGatewayStringLimits.h): the 1023 an FName holds, less 64 for the prefixes and suffixes handlers and the
+// engine add to a name (a longer FName asserts and closes the editor). A parameter that carries long text declares
+// its own maxLength: one of the two below.
+export const DEFAULT_STRING_MAX_LENGTH = 959;
 export const CODE_MAX_LENGTH = 1048576;
 export const PROSE_MAX_LENGTH = 65536;
 // manage_asset import's sourceData: the base64 of the most one call may send (McpImportUpload::MaxBytes, 3 MiB), so the

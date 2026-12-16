@@ -644,8 +644,9 @@ The native validation stage order is normative
 6. the exact per-action input schema
 7. string lengths: every string and object key the call sends, inside free-form
    (reflection-boundary) objects too, is at most its schema's `maxLength`, or
-   1023 characters where none applies, the most an `FName` holds; one more
-   asserts in the engine and closes the editor
+   959 characters where none applies: the 1023 an `FName` holds, less room for
+   the prefixes and suffixes handlers and the engine add to a name (an `FName`
+   past 1023 asserts in the engine and closes the editor)
    (`Private/MCP/Execute/Request/McpNativeGatewayStringLimits.h`). A parameter
    that carries code or prose declares a larger `maxLength`; one that declares
    none is held to the default. Replies are not held to it.

@@ -14,7 +14,7 @@ struct FMcpCapabilityRecord;
 //
 // What the grammar holds a call to, from the capability's input schema: each property's type (a type list is any of
 // them), enum and const values, required properties and requiredOneOf (at least one of the group), additionalProperties
-// false, an array's items and minItems/maxItems, a string's maxLength (and the gateway's 1023-character default for a
+// false, an array's items and minItems/maxItems, a string's maxLength (and the gateway's default length for a
 // string that declares none) or its pattern (McpGatewayGrammarPattern.h), integers, and a number's minimum and maximum
 // (McpGatewayGrammarRanges.h; a bounded number is written without an exponent), and anyOf or oneOf as any of their
 // branches. An object open by design (not additionalProperties false) takes members beyond its declared ones, after

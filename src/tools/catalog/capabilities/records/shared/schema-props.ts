@@ -11,7 +11,7 @@
 import { CODE_MAX_LENGTH, PROSE_MAX_LENGTH } from '../../constants.js';
 import type { JsonObject } from '../../model.js';
 
-/** A described string property: execute holds it to DEFAULT_STRING_MAX_LENGTH, the most an FName holds. */
+/** A described string property: execute holds it to DEFAULT_STRING_MAX_LENGTH, the name limit. */
 export const str = (desc: string): JsonObject => ({ type: 'string', description: desc });
 
 /** A string that carries code or a script, so it may run past the default length. */

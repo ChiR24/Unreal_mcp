@@ -56,7 +56,7 @@ const NODE_PROPS_IN = schema({ materialPath: MAT, assetPath: MAT_ALIAS, nodeId: 
 // build_material_graph: a whole node graph under one consent. Each step is an
 // ordinary node adder, connect_nodes, set_node_position, update_custom_expression
 // or material property setter, run in-process by the same single-step handler.
-// A step's strings are held to the name limit (1023 characters) unless declared here: a Custom node's HLSL takes the
+// A step's strings are held to the name limit (DEFAULT_STRING_MAX_LENGTH) unless declared here: a Custom node's HLSL takes the
 // single call's length.
 const OPERATIONS = {
   type: 'array',

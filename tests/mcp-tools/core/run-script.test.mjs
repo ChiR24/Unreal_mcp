@@ -73,7 +73,7 @@ const testCases = [
 (return (+ labels.0 labels.2))`), expected: 'success', assertions: [
     { path: 'structuredContent.result.returned', includes: PREFIX, label: 'labels read from the gathered list' },
   ] },
-  // A script is code, so it may run past the 1023 characters every other string stops at (the most an FName holds).
+  // A script is code, so it may run past the name limit every other string stops at.
   { scenario: 'READ: a script longer than the default string limit runs', toolName: 'system_control', arguments: run(`; ${'a comment that only pads the script '.repeat(40)}\n(return 1)`), expected: 'success' },
   { scenario: 'ERROR: a step\'s string longer than an FName holds is refused as a direct call\'s is, and nothing runs', toolName: 'system_control', arguments: run(`(control_actor.add_tag :actorName "${A}" :tag "${'Z'.repeat(1100)}")`), expected: 'error|OUT_OF_RANGE', assertions: [{ path: 'structuredContent.errorCode', equals: 'OUT_OF_RANGE', label: 'the step was refused by the length check' }] },
   { scenario: 'ERROR: an (if ...) in a value\'s place without both values is refused before anything runs', toolName: 'system_control', arguments: run(`(control_actor.set_transform :actorName "${C}" :location (obj :x 31400 :y 31000 :z (if true 900)))`), expected: 'error|SCRIPT_INVALID' },

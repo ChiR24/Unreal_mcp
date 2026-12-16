@@ -4,16 +4,14 @@
 #include "MCP/Execute/McpNativeGatewayCanonicalRecords.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 
-FString McpToolActionFitting(const FString& Tool, const TSharedPtr<FJsonObject>& Sent)
+const FMcpCapabilityRecord* McpRecordFitting(const FString& Parent, const TSharedPtr<FJsonObject>& Sent)
 {
-	const FMcpCanonicalRecordIndex& Index = FMcpCanonicalRecordIndex::Get();
-	const FString Parent = Index.ResolveToolNamespace(Tool);
-	FString Fit;
+	const FMcpCapabilityRecord* Fit = nullptr;
 	for (const FMcpCapabilityRecord& Record : FMcpCapabilityStore::Get().GetRecords())
 	{
 		const TSharedPtr<FJsonObject>* Properties = nullptr;
-		if (Record.Parent != Parent || !Sent.IsValid() || Sent->Values.Num() == 0 || !Record.InputSchema.IsValid() ||
-			!Record.InputSchema->TryGetObjectField(TEXT("properties"), Properties))
+		if ((!Parent.IsEmpty() && Record.Parent != Parent) || !Sent.IsValid() || Sent->Values.Num() == 0 ||
+			!Record.InputSchema.IsValid() || !Record.InputSchema->TryGetObjectField(TEXT("properties"), Properties))
 		{
 			continue;
 		}
@@ -24,14 +22,22 @@ FString McpToolActionFitting(const FString& Tool, const TSharedPtr<FJsonObject>&
 		}
 		if (bDeclaresAll)
 		{
-			if (!Fit.IsEmpty())
+			if (Fit)
 			{
-				return FString(); // several fit: the action list decides
+				return nullptr; // several fit: the action list, or search, decides
 			}
-			Fit = Index.GetLegacyActionForCapability(Record.Id);
+			Fit = &Record;
 		}
 	}
 	return Fit;
+}
+
+FString McpToolActionFitting(const FString& Tool, const TSharedPtr<FJsonObject>& Sent)
+{
+	const FMcpCanonicalRecordIndex& Index = FMcpCanonicalRecordIndex::Get();
+	const FString Parent = Index.ResolveToolNamespace(Tool);
+	const FMcpCapabilityRecord* Fit = Parent.IsEmpty() ? nullptr : McpRecordFitting(Parent, Sent);
+	return Fit ? Index.GetLegacyActionForCapability(Fit->Id) : FString();
 }
 
 TArray<FString> McpFoldSelectorCandidates(const FMcpCapabilityRecord& Record, const TSharedPtr<FJsonObject>& Params)

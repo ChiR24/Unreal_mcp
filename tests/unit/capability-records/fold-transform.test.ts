@@ -90,7 +90,7 @@ describe('widen() merge rules (two-member folds)', () => {
     expect(merged.schemas.input.properties.depth).toEqual({ type: 'number', minimum: 0, maximum: 100 });
   });
 
-  // Execute holds an input string with no maxLength to 1023 characters (the most an FName holds), so on the input side
+  // Execute holds an input string with no maxLength to DEFAULT_STRING_MAX_LENGTH (the name limit), so on the input side
   // a missing maxLength is that default, not unbounded.
   it('keeps a string cap one member raised past the default', () => {
     const merged = foldTwo(

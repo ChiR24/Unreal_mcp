@@ -91,6 +91,14 @@ describe('Task 40 — both transports gate before anything is enqueued', () => {
     expect(wsAuthority()).toContain('McpPrequeueGate::Authorize(Request)');
   });
 
+  // No schema validation runs on that transport: a string past what an FName holds reached a handler's FName(*...).
+  it('the WebSocket hop holds strings to their limits before the gate', () => {
+    const source = wsAuthority();
+    const limitAt = source.indexOf('McpCheckInputStringLengths(Request.Payload');
+    expect(limitAt).toBeGreaterThan(-1);
+    expect(limitAt).toBeLessThan(source.indexOf('McpPrequeueGate::Authorize(Request)'));
+  });
+
   it('the native /mcp execute path runs the same gate before streaming the call', () => {
     const source = nativeExecute();
     const gateAt = source.indexOf('McpPrequeueGate::Authorize(AuthRequest)');

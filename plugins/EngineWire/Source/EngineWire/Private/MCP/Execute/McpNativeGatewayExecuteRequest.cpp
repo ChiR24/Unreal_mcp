@@ -220,11 +220,17 @@ bool McpParseGatewayExecuteRequest(
 		const bool bToolOnly = !Tool.IsEmpty() && Action.IsEmpty() && Capability.IsEmpty();
 		// When the params sent fit one action of that tool, the nextCall is that action's contract, not the whole list.
 		const TSharedPtr<FJsonObject>* Sent = nullptr;
-		const FString Fit = bToolOnly && Params->TryGetObjectField(TEXT("params"), Sent) && Sent ? McpToolActionFitting(Tool, *Sent) : FString();
-		OutGuidance = BuildGuidance({}, GatewayBuildNextCall(TEXT("describe"), bToolOnly ? Tool : FString(), Fit, FString()));
+		const bool bSent = Params->TryGetObjectField(TEXT("params"), Sent) && Sent;
+		const FString Fit = bToolOnly && bSent ? McpToolActionFitting(Tool, *Sent) : FString();
+		// Neither a tool nor a capability (a small model sent params alone): the one capability that declares them all.
+		const FMcpCapabilityRecord* Fits = Tool.IsEmpty() && Capability.IsEmpty() && bSent ? McpRecordFitting(FString(), *Sent) : nullptr;
+		const TSharedPtr<FJsonObject> Next = GatewayBuildNextCall(TEXT("describe"), bToolOnly ? Tool : FString(), Fit, FString());
+		if (Fits) Next->SetStringField(TEXT("capability"), Fits->Id);
+		OutGuidance = BuildGuidance({}, Next);
 		OutError = McpValidationError(TEXT("UNKNOWN_CAPABILITY"), !Fit.IsEmpty()
 			? FString::Printf(TEXT("execute names tool '%s' but no action; the params sent fit its action '%s': send the nextCall for its contract, then execute with tool and action."), *Tool, *Fit)
 			: bToolOnly ? FString::Printf(TEXT("execute names tool '%s' but no action: send the nextCall to list its actions, then execute with tool and action."), *Tool)
+			: Fits ? FString::Printf(TEXT("execute names no capability; the params sent fit '%s': send the nextCall for its contract, then execute with that capability."), *Fits->Id)
 			: FString(TEXT("execute requires either capability or tool + action. Call describe with no arguments to list the parent tools, or search to find a capability.")));
 		return false;
 	}

@@ -125,6 +125,10 @@ bool FMcpNativeFoldAliasTest::RunTest(const FString& Parameters)
 	TSharedPtr<FJsonObject> Shared = MakeShared<FJsonObject>();
 	Shared->SetStringField(TEXT("blueprintPath"), TEXT("/Game/BP_X"));
 	TestEqual(TEXT("params many actions take fit none in particular"), McpToolActionFitting(TEXT("manage_blueprint"), Shared), FString());
+	// Neither a tool nor a capability: the params alone point at the one capability that declares them all.
+	const FMcpCapabilityRecord* Fits = McpRecordFitting(FString(), FinderParams);
+	TestEqual(TEXT("the finder's params alone fit inspect_graph"), Fits ? Fits->Id : FString(), FString(TEXT("blueprint.inspect_graph")));
+	TestNull(TEXT("params many capabilities take fit none"), McpRecordFitting(FString(), Shared));
 	return true;
 }
 

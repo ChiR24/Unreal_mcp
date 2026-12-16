@@ -15,7 +15,7 @@ namespace Detail
 {
 namespace
 {
-// A string's maxLength is spelled as a bounded repetition up to this; past it (the 1023 default, code and prose) the
+// A string's maxLength is spelled as a bounded repetition up to this; past it (the default length, code and prose) the
 // string is unbounded in the grammar, since a runner unrolls a bound into that many rules, and the gateway holds it.
 constexpr int32 MaxSpelledLength = 256;
 // An array's maxItems likewise.

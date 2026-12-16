@@ -2,6 +2,9 @@
 
 #include "Core/Journal/McpChangeJournal.h"
 #include "Core/Security/McpPrequeueGate.h"
+#include "MCP/Execute/McpNativeGatewayCanonicalRecords.h"
+#include "MCP/Execute/Request/McpNativeGatewayStringLimits.h"
+#include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Core/Module/McpOwnPlugin.h"
 #include "Misc/App.h"
@@ -237,6 +240,18 @@ bool FMcpConnectionManager::AuthorizeAutomationRequest(
 			// Single-field payload: make the two fields agree so a dispatcher
 			// reading `subAction` resolves the same action the gate does.
 			Request.Payload->SetStringField(TEXT("subAction"), PayloadAction);
+		}
+		// No schema validation runs on this transport, so a string longer than an FName holds reached FName(*...) in a
+		// handler and stopped the editor. Strings are held to the capability's own limits (a script or graph code takes
+		// its length), the name limit where it declares none.
+		FString Resolved;
+		Request.Payload->TryGetStringField(TEXT("subAction"), Resolved);
+		const FMcpCapabilityRecord* Record = FMcpCanonicalRecordIndex::Get().FindByLegacy(Action, Resolved);
+		FMcpSchemaViolationDetail TooLong;
+		if (!McpCheckInputStringLengths(Request.Payload, Record ? Record->InputSchema : TSharedPtr<FJsonObject>(), TooLong))
+		{
+			SendAutomationResponse(Socket, RequestId, false, TooLong.Message, nullptr, TEXT("OUT_OF_RANGE"));
+			return false;
 		}
 	}
 
