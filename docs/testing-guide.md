@@ -28,7 +28,7 @@ The public surface is the single `unreal` gateway tool. Integration cases still 
 
 1. An Unreal Editor (5.0 to 5.8) running with the EngineWire plugin loaded and **Enable Native MCP Server** on (the default). The runner waits for `/mcp` at `UNREAL_MCP_URL` (default `http://127.0.0.1:3000/mcp`). A plugin used from a clone needs the OR-Tools CP-SAT libraries fetched once (`npm run ortools:fetch`), or calls that use the layout engine's solver answer that OR-Tools is not installed.
 2. `UE_PROJECT_PATH` set to that project's folder or `.uproject`. The runner launches the stdio proxy with its own environment, and the proxy needs the path to read the capability token (on by default). Alternatively, set `MCP_AUTOMATION_CAPABILITY_TOKEN`.
-3. A built server. The runner runs `npm run build` itself when `dist/cli.js` is missing or older than the source; `UNREAL_MCP_NO_AUTO_BUILD=1` turns that off.
+3. A built server. The runner runs `npm run build` itself when `dist/cli.js` is missing, and when it is older than the source; `UNREAL_MCP_NO_AUTO_BUILD=1` turns off only the rebuild of an older `dist/`.
 
 ### Running
 
@@ -41,7 +41,7 @@ for f in tests/mcp-tools/{core,gameplay,utility,world}/*.test.mjs; do node "$f";
 
 ### Suites
 
-`tests/integration.mjs` is a compact cross-tool workflow suite: assets and materials, actors, Blueprints, environment, AI and input, cinematics and audio, operations and performance.
+`tests/integration.mjs` is a compact cross-tool workflow suite: assets and content packs (Fab, Megascans), actors, Blueprints and structs, editor toolsets and plugins, volumes, splines and navigation, AI, PCG and networking. It calls 17 of the 23 parent tools; the suites under `tests/mcp-tools/` cover the rest.
 
 `tests/mcp-tools/` holds the per-area suites:
 
@@ -77,7 +77,7 @@ A case needs no consent of its own: the runner sends the grant the capability's 
 }
 ```
 
-Optional fields: `assertions` (checks on response paths such as `structuredContent.result.assetPath`, with the operators `equals`, `approximately`, `includes`, `notIncludes`, `length`, `minLength`, `includesObject`, `notIncludesObject` and `gte`), `captureResult` (save a value for later cases as `${captured:key}`; with `optional: true` a field the reply lacks leaves out any argument that is just that placeholder), and `timeoutMs`. Use unique names and clean up what a suite creates. Suites end with `runToolTests('<suite-name>', cases)`.
+Optional fields: `assertions` (checks on response paths such as `structuredContent.result.assetPath`, with the operators `equals`, `approximately`, `includes`, `notIncludes`, `length`, `minLength`, `includesObject`, `notIncludesObject`, `gte`, `lte` and `exists`), `captureResult` (save a value for later cases as `${captured:key}`; with `optional: true` a field the reply lacks leaves out any argument that is just that placeholder), and `timeoutMs`. Use unique names and clean up what a suite creates. Suites end with `runToolTests('<suite-name>', cases)`.
 
 ### Expectations
 
@@ -102,7 +102,7 @@ Each suite writes `tests/reports/<suite>-test-results-<timestamp>.json` (gitigno
 | Scope | Default | Override |
 |-------|---------|----------|
 | Integration case | 5 s | Per-case `timeoutMs`, or `UNREAL_MCP_TEST_CASE_TIMEOUT_MS` |
-| Server call | 60 s | `UNREAL_MCP_TEST_CALL_TIMEOUT_MS` |
+| Server call | the case's timeout (5 s; the runner's setup calls 5 to 30 s) | per case `timeoutMs`; `UNREAL_MCP_TEST_CALL_TIMEOUT_MS` (60 s) applies only to a call made without one |
 | Client, with progress | 300 s | `UNREAL_MCP_TEST_CLIENT_TIMEOUT_MS` |
 | Wait for `/mcp` | 10 s | Fixed |
 | Pause between cases | 100 ms | `UNREAL_MCP_TEST_THROTTLE_MS` |
@@ -127,5 +127,5 @@ The tests under `tests/unit/plugin/` read the plugin's C++ source and assert req
 |---------|-------|
 | *Native /mcp did not become available before tests started* | The editor isn't running, the plugin isn't loaded, **Enable Native MCP Server** is off, or **Native MCP Port** changed: point `UNREAL_MCP_URL` at the new port |
 | Every case fails with *Invalid capability token* | The proxy can't find the capability token: set `UE_PROJECT_PATH` |
-| One case fails | Check the editor's Output Log and the newest JSON in `tests/reports/`. Suites create assets under `/Game/IntegrationTest` and `/Game/AdvancedIntegrationTest` and actors named `IT_*`, and delete them in their cleanup cases. |
+| One case fails | Check the editor's Output Log and the newest JSON in `tests/reports/`. `tests/integration.mjs` creates assets under `/Game/IntegrationTest` and `/Game/AdvancedIntegrationTest` and actors named `IT_*`; the `tests/mcp-tools/` suites create theirs mostly under `/Game/MCPTest/...`. Each deletes them in its cleanup cases. |
 | A slow case times out | Give it a `timeoutMs`, or raise `UNREAL_MCP_TEST_CASE_TIMEOUT_MS` |
