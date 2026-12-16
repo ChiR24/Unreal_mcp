@@ -144,7 +144,9 @@ inline UE::StateTree::Delegates::FOnRequestCompile* McpStateTreeOnRequestCompile
     }
     void* const Export = FPlatformProcess::GetDllExport(Dll,
         TEXT("?OnRequestCompile@Delegates@StateTree@UE@@3V?$TDelegate@$$A6A_NAEAVUStateTree@@@ZUFDefaultDelegateUserPolicy@@@@A"));
-    FPlatformProcess::FreeDllHandle(Dll); // the module manager holds the module loaded
+    // Dll is not freed: from UE 5.2 GetDllHandle answers a module that is already loaded with its handle and takes no
+    // reference, so a free here took one of the engine's own away on every compile, until the module unloaded under it.
+    // On 5.0 and 5.1 the handle is a reference of its own, kept: the module stays loaded for the session either way.
     return static_cast<UE::StateTree::Delegates::FOnRequestCompile*>(Export);
 #else
     return &UE::StateTree::Delegates::OnRequestCompile;

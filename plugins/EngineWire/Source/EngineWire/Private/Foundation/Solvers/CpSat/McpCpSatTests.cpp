@@ -70,9 +70,9 @@ bool FMcpCpSatTest::RunTest(const FString &) {
     Folders.Append(SearchFolders());
     const FLibrary Next = LoadFrom(Folders);
     TestTrue(TEXT("a broken copy first is passed over for the next folder"), Next.Solve && Next.Handle);
-    if (Next.Handle) {
-      FPlatformProcess::FreeDllHandle(Next.Handle);
-    }
+    // Next is not freed. On Windows, from UE 5.2, GetDllHandle answers a library that is already loaded with its handle
+    // and takes no reference, so a free here unloaded the copy Library() holds and the Solve below called into unmapped
+    // memory, which closed the editor. The library stays loaded for the session either way.
   }
   FParams Params;
   Params.Seconds = 5;
