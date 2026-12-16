@@ -5,6 +5,7 @@
 #include "MCP/Execute/Request/McpFoldVariantRules.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "MCP/Gateway/McpNativeGatewaySearchMatch.h"
+#include "MCP/Gateway/Search/McpSearchMember.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
@@ -217,6 +218,19 @@ bool FMcpDescribeMemberTest::RunTest(const FString& Parameters)
 	McpSearchWords(TEXT("long part"), Both);
 	TestTrue(TEXT("half of a member's own words names no member"), McpRequestedMember(Verbs, Half).IsEmpty());
 	TestEqual(TEXT("all of them name it, over a member that holds fewer"), McpRequestedMember(Verbs, Both), FString(TEXT("long")));
+	// A word two members hold names one of them only with its verb.
+	FMcpCapabilityRecord Mesh;
+	Mesh.Id = TEXT("member_test.edit_mesh");
+	Mesh.Parent = TEXT("member_test");
+	Mesh.DispatchBySelector = TEXT("edit");
+	Mesh.DispatchByActions.Add(TEXT("append_vertex"), TEXT("append_vertex"));
+	Mesh.DispatchByActions.Add(TEXT("set_vertex_position"), TEXT("set_vertex_position"));
+	TArray<FString> Move;
+	McpSearchWords(TEXT("move a vertex"), Move);
+	TArray<FString> Append;
+	McpSearchWords(TEXT("append vertex"), Append);
+	TestTrue(TEXT("a word two members hold names neither without a verb"), McpRequestedMember(Mesh, Move).IsEmpty());
+	TestEqual(TEXT("with its verb it names that member"), McpRequestedMember(Mesh, Append), FString(TEXT("append_vertex")));
 	Verbs.DispatchByActions.Add(TEXT("again"), TEXT("thing_add"));
 	TestTrue(TEXT("two members that hold the same words name none"), McpRequestedMember(Verbs, VerbAndThing).IsEmpty());
 	return true;

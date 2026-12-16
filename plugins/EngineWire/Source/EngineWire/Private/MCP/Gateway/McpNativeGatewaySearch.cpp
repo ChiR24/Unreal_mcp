@@ -2,7 +2,7 @@
 
 #include "MCP/Gateway/McpNativeGatewaySearch.h"
 #include "MCP/Gateway/Availability/McpCapabilitySwitches.h"
-#include "MCP/Gateway/Describe/McpNativeGatewayDescribeMember.h"
+#include "MCP/Gateway/Search/McpSearchMember.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Domains/Scripts/McpRecipes.h"
 #include "MCP/Gateway/McpNativeGatewayCanonicalJson.h"
