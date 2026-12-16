@@ -86,7 +86,7 @@ export const MRQ_RECORDS: readonly CapabilityRecordSource[] = [
     },
     requiredOneOf: JOB_SELECTOR,
     effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'instant', resources: 'low', plugins: MRQ_PLUGINS,
-    exampleInput: { action: 'configure_output_settings', jobId: 'render-job-1', outputDirectory: '/tmp/renders', resolution: '1920x1080' },
+    exampleInput: { action: 'configure_output_settings', jobId: 'render-job-1', outputDirectory: '{project_dir}/Saved/MovieRenders', resolution: '1920x1080' },
   }),
   buildRecord({
     id: 'sequence.mrq.add_render_pass', action: 'add_render_pass', family: F, domain: D,
@@ -189,7 +189,7 @@ export const MRQ_RECORDS: readonly CapabilityRecordSource[] = [
     behavior: { longRunning: true, safeToRetry: false },
     latency: 'long-running', resources: 'high', plugins: MRQ_PLUGINS,
     exampleInput: { action: 'start_render', jobId: 'render-job-1' },
-    exampleOutput: { success: true, outputDirectory: '/tmp/renders', renderContinuesAsynchronously: false, bCancellationDeadlineExpired: false },
+    exampleOutput: { success: true, outputDirectory: '{project_dir}/Saved/MovieRenders', renderContinuesAsynchronously: false, bCancellationDeadlineExpired: false },
   }),
   buildRecord({
     id: 'sequence.mrq.cancel_render', action: 'cancel_render', family: F, domain: D,
