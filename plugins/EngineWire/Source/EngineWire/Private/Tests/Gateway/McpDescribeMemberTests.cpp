@@ -208,6 +208,18 @@ bool FMcpDescribeMemberTest::RunTest(const FString& Parameters)
 	const TArray<TSharedPtr<FJsonValue>>& Siblings = Block->GetArrayField(TEXT("otherMembers"));
 	TestTrue(TEXT("and names the other members by the action a describe of each takes"), Siblings.Num() == 1 && Siblings[0]->AsString() == TEXT("set_effect_duration"));
 
+	// A describe of the whole family shows each example as the call itself: no action (the call names its own), the
+	// member an action meant under the selector, one example a call. Seven examples are four calls: the default
+	// member's bare call is written four ways (the selector, its action, the family's action, a folded old name).
+	Record.Examples = Whole()->GetArrayField(TEXT("examples"));
+	const TArray<TSharedPtr<FJsonValue>> Calls = McpExampleCalls(Record);
+	bool bCallsOnly = Calls.Num() == 4;
+	for (const TSharedPtr<FJsonValue>& Each : Calls) bCallsOnly = bCallsOnly && !Each->AsObject()->GetObjectField(TEXT("input"))->HasField(TEXT("action"));
+	TestTrue(TEXT("the family's examples are calls, one each"), bCallsOnly);
+	TestEqual(TEXT("an example recorded under a member's action names the member by the selector"),
+		Calls.Num() > 1 ? Calls[1]->AsObject()->GetObjectField(TEXT("input"))->GetStringField(TEXT("setting")) : FString(), FString(TEXT("stacking")));
+	Record.Examples.Reset();
+
 	// The record is as it was: the next describe of the family lists everything.
 	TestTrue(TEXT("the record's schema still holds every parameter"), Properties->HasField(TEXT("period")) && Properties->Values.Num() == 4);
 	TestEqual(TEXT("and the selector's whole description"), Properties->GetObjectField(TEXT("setting"))->GetStringField(TEXT("description")), FString(Kinds));

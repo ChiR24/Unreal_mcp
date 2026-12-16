@@ -140,7 +140,7 @@ TSharedPtr<FJsonObject> CapabilityContract(
 	Out->SetNumberField(TEXT("exampleCount"), Record.Examples.Num());
 	if (Record.Examples.Num() > 0)
 	{
-		Out->SetArrayField(TEXT("examples"), Record.Examples);
+		Out->SetArrayField(TEXT("examples"), McpExampleCalls(Record));   // each input a call that can be sent as params
 	}
 	Out->SetStringField(TEXT("family"), Record.Family);
 	Out->SetStringField(TEXT("intent"), Record.Intent);
