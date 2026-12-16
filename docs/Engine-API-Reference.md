@@ -1674,9 +1674,9 @@ UDisplayClusterConfigurationData* Config = RootActor->GetConfigData();
 
 ### ICVFX (In-Camera VFX)
 ```cpp
-// Access ICVFX camera settings
-FDisplayClusterConfigurationICVFX_CameraSettings& CamSettings =
-    Config->StageSettings.DefaultCamera;
+// Access ICVFX camera settings: they are on the ICVFX camera component, not in the stage settings
+UDisplayClusterICVFXCameraComponent* ICVFXCamera;
+FDisplayClusterConfigurationICVFX_CameraSettings& CamSettings = ICVFXCamera->CameraSettings;
 
 CamSettings.bEnable = true;
 CamSettings.RenderSettings.GenerateMips.bAutoGenerateMips = true;
@@ -1696,7 +1696,7 @@ FLiveLinkSubjectFrameData FrameData;
 Client->EvaluateFrame_AnyThread(SubjectName, Role, FrameData);
 
 // Push data from custom source
-Client->PushSubjectFrameData_AnyThread(SubjectKey, MoveTemp(FrameData));
+Client->PushSubjectFrameData_AnyThread(SubjectKey, MoveTemp(FrameData.FrameData));  // takes the FLiveLinkFrameDataStruct
 ```
 
 ### DMX
@@ -1709,9 +1709,9 @@ TArray<UDMXEntityFixturePatch*> Patches = Library->GetEntitiesTypeCast<UDMXEntit
 // Send DMX
 for (UDMXEntityFixturePatch* Patch : Patches)
 {
-    TMap<int32, uint8> ChannelValues;
-    ChannelValues.Add(1, 255);  // Channel 1 = 255
-    Patch->SendDMX(ChannelValues);
+    TMap<FDMXAttributeName, int32> AttributeValues;  // by attribute name, not by raw channel
+    AttributeValues.Add(FDMXAttributeName(FName(TEXT("Dimmer"))), 255);
+    Patch->SendDMX(AttributeValues);
 }
 ```
 
@@ -1744,7 +1744,8 @@ bool bIsXR = XRSystem && XRSystem->IsHeadTrackingAllowed();
 ```cpp
 UMotionControllerComponent* LeftHand;
 LeftHand->MotionSource = FXRMotionControllerBase::LeftHandSourceId;
-LeftHand->bDisplayDeviceModel = true;
+// The device model: UE 5.0 has LeftHand->bDisplayDeviceModel; later engines show it with a child
+// UXRDeviceVisualizationComponent (XRBase plugin): Visual->bIsVisualizationActive = true;
 
 // Get grip/aim pose
 FVector GripLocation = LeftHand->GetComponentLocation();
