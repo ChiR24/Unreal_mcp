@@ -31,8 +31,8 @@ describe('inspect_class output contract', () => {
   it('accepts a class reply and a cdo reply', () => {
     const classReply = {
       success: true, className: 'LegacyCameraShake', parentClass: 'CameraShakeBase', ancestors: ['CameraShakeBase', 'Object'],
-      properties: [{ name: 'OscillationDuration', type: 'Float', declaredIn: 'LegacyCameraShake', editable: true }],
-      propertyCount: 1, propertiesTruncated: false, defaultProperties: { OscillationDuration: '0.000000' }
+      properties: [{ name: 'OscillationDuration', type: 'Float', declaredIn: 'LegacyCameraShake', editable: true, defaultValue: '0.000000' }],
+      propertyCount: 1, propertiesTruncated: false, inheritedProperties: { CameraShakeBase: 3 }
     };
     expect(validateAgainstCapabilitySchema(classReply, output)).toBeUndefined();
     expect(validateAgainstCapabilitySchema({ success: true, properties: { bBig: false } }, output)).toBeUndefined();

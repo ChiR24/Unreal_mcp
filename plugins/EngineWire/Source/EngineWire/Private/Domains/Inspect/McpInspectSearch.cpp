@@ -30,17 +30,17 @@ bool HandleInspectSearchAction(
                 }
                 if (TargetClass)
                 {
-                    // className/classPath/parentClass plus module, flags,
-                    // properties[] and the CDO defaultProperties — see
-                    // McpInspectClass.cpp.
-                    McpDescribeClass(TargetClass, Resp);
+                    // className/classPath/parentClass plus module, flags and properties[] with each CDO default
+                    // (McpInspectClass.cpp).
+                    McpDescribeClass(TargetClass, Resp, McpReadStringListField(Payload, TEXT("propertyNames"), nullptr),
+                                     GetJsonBoolField(Payload, TEXT("inherited"), false));
                     McpDescribeClassCode(TargetClass, Payload, Resp);
-                    // A question about one function or the subclasses gets that answer, not 200 properties and every
-                    // default beside it (about 10 KB for Character); propertyCount stays.
+                    // A question about one function or the subclasses gets that answer, not the property list beside
+                    // it; propertyCount stays.
                     if (Payload->HasField(TEXT("function")) || Payload->HasField(TEXT("derived")))
                     {
                         Resp->RemoveField(TEXT("properties"));
-                        Resp->RemoveField(TEXT("defaultProperties"));
+                        Resp->RemoveField(TEXT("inheritedProperties"));
                     }
                     Bridge.SendAutomationResponse(RequestingSocket, RequestId, true,
                                            TEXT("Class inspected"), Resp, FString());

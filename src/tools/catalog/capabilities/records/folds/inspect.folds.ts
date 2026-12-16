@@ -10,7 +10,7 @@ export const INSPECT_FOLDS: readonly FoldSpec[] = [
   },
   {
     primary: 'inspect_class', selector: 'kind',
-    summary: 'Read reflection data, chosen by kind. class (className or classPath) gives the class path, parent and ancestors, module, flags (abstract, blueprintable, actor, component and more), every property it declares or inherits (name, type, category, where declared, editable, Blueprint-visible; at most 200 listed, propertyCount the total), the default value of each on its class default object, and its function count. cdo reads a Blueprint class default object without spawning anything (blueprintPath): its default values (propertyNames picks some) and its default components (componentName or componentNames narrows them). struct reads the members of a user struct (structPath): name, type, default and tooltip.',
+    summary: 'Read reflection data, chosen by kind. class (className or classPath) gives the class path, parent and ancestors, module, flags (abstract, blueprintable, actor, component and more), every property it declares (name, type, category, where declared, editable, Blueprint-visible, defaultValue; at most 200 listed, propertyCount the total), what it inherits counted per ancestor (inherited or propertyNames lists those), and its function count. cdo reads a Blueprint class default object without spawning anything (blueprintPath): its default values (propertyNames picks some) and its default components (componentName or componentNames narrows them). struct reads the members of a user struct (structPath): name, type, default and tooltip.',
     topics: ['class reflection', 'inspect struct', 'class default object', 'cdo'],
     members: { class: 'inspect_class', struct: 'inspect_struct', cdo: 'inspect_cdo' },
   },

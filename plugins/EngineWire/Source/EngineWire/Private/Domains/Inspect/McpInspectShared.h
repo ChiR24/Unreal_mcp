@@ -41,7 +41,8 @@ void McpAppendPropertyDump(UObject *Object, const TArray<FString> &PropertyNames
 TSharedPtr<FJsonObject> McpMakeBoundsObject(const FBox &Box);
 void McpAppendLevelDetails(UWorld *World, TSharedPtr<FJsonObject> Resp);
 void McpAppendViewportInfo(TSharedPtr<FJsonObject> Resp);
-void McpDescribeClass(UClass *Class, TSharedPtr<FJsonObject> Resp);
+// Wanted: the properties to list by name (or by a word their names hold) in place of the class's own; bInherited: every one.
+void McpDescribeClass(UClass *Class, TSharedPtr<FJsonObject> Resp, const TArray<FString> &Wanted = TArray<FString>(), bool bInherited = false);
 // source (a native class's header, .cpp, include line and module), functionSignature for Payload's function, and
 // derivedClasses when Payload's derived is true (McpInspectClassCode.cpp).
 void McpDescribeClassCode(UClass *Class, const TSharedPtr<FJsonObject> &Payload, TSharedPtr<FJsonObject> Resp);
