@@ -2045,7 +2045,7 @@ Special thanks to the contributors in this release window, with obvious author a
 
 Updated plugin version to 0.1.3 with all fixes and features from this release.
 
-See [Plugin CHANGELOG](plugins/McpAutomationBridge/CHANGELOG.md) for details.
+See [Plugin CHANGELOG](plugins/EngineWire/CHANGELOG.md) for details.
 
 </details>
 
