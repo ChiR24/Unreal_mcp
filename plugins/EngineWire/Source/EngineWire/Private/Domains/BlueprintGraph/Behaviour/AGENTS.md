@@ -14,7 +14,7 @@ authored, and never add a second mechanism for something this folder does (hooks
 
 Read this whole file before writing a recipe. Source of truth when in doubt: the code in this folder.
 
-## FILES (16 of 25; each <= 250 pure lines)
+## FILES (18 of 25; each <= 250 pure lines)
 
 | File | Holds |
 |------|-------|
@@ -33,6 +33,8 @@ Read this whole file before writing a recipe. Source of truth when in doubt: the
 | `...Nodes.h/.cpp` | create_node kinds CallDelegate, Message, AsyncTask (also reached by direct create_node and build_graph) |
 | `...BindNodes.cpp` | create_node kind BindEvent: the Bind Event node and the custom event it binds |
 | `...DelegateNodes.cpp` | create_node kind CreateDelegate: the Create Event node and, for a function's delegate parameter, the matching custom event |
+| `McpBPRecipeSteps.h` | Recipe steps as a compiler writes them for `Author`: build_graph nodes with ids and pin defaults, `"$id.Pin"` links, and a recipe's variables, pins and functions (the engine library paths they call) |
+| `McpBPRecipeWriter.h` | `FWriter` over those steps for compilers that write whole graphs (the diegetic HUD, the UI theme, squad tactics, the save system): generated node ids, pure calls fed by pin references or literals, exec flow as the list of open outputs the next node joins, array variables, typed reads of a default's or a placed actor's variables |
 
 Recipes: `plugins/EngineWire/Resources/Recipes/<Domain>/<Name>.json`.
 Recipe checks: `tests/unit/plugin/behaviour_recipes.test.ts`.
@@ -84,7 +86,7 @@ FString OwnerTag(const FString& Tag, const UEdGraphNode& Node);    // "MCP behav
 // typing it to the first value's own class would refuse a later run with an unrelated one.
 FString ClassVariableType(const UBlueprint* Blueprint, const TCHAR* Name, const UClass* Value, const UClass* Base);
 
-constexpr int32 MaxAuthorSteps = 1000;                            // public build_graph keeps 200
+constexpr int32 MaxAuthorSteps = 4000;                            // public build_graph keeps 200
 constexpr const TCHAR* HubTag = TEXT("MCP event hub");            // shared nodes, never removed
 constexpr const TCHAR* InputContextTag = TEXT("MCP input context");
 ```
@@ -462,12 +464,13 @@ Each member step compiles once (variables, dispatchers, functions), plus the fin
 | `ENHANCEDINPUT_PLUGIN_NOT_ENABLED`, `ENHANCED_INPUT_NOT_DEFAULT`, `INPUT_NOT_SUPPORTED`, `INVALID_ARGUMENT`, `ASSET_NOT_FOUND`, `INPUT_ASSET_FAILED` | INPUT |
 | the failing step's code (`FUNCTION_NOT_FOUND`, `VARIABLE_NOT_FOUND`, `DISPATCHER_NOT_FOUND`, `PIN_DEFAULT_FAILED`, `LATENT_NODE_IN_FUNCTION`, ...), else `STEP_FAILED` | A build_graph step failed; `failedStep` names it |
 | `DEFAULT_NOT_APPLIED` | A variable's default (new or existing) does not import |
+| `PATH_NOT_PERMITTED` | A new default would change a placed copy outside a path-restricted caller's paths |
 | `BEHAVIOUR_BREAKS_COMPILE` | The Blueprint compiled before and would not with the behaviour |
 | `KEY_MAPPING_FAILED` | The key mapping could not be added |
 
 ## LIMITS
 
-- At most 1000 steps per Author (MaxAuthorSteps); the public build_graph keeps 200.
+- At most 4000 steps per Author (MaxAuthorSteps: room for the largest compiled recipe, the fire director at about 1,100); the public build_graph keeps 200.
 - PIE is refused. One event graph page per recipe. Custom events take no parameters.
 - Not authored here: timelines, macro definitions, interface implementations, function overrides
   with a return value (hooks cover events), Get Class Defaults nodes, AnimGraph logic, widget

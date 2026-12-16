@@ -365,8 +365,10 @@ it, has those actors checked in the plugin before it replies
 face plane with one (z-fighting), a mesh slot on the engine's default grid
 material, a text still reading "Text", a copy pasted onto its original. Play
 In Editor caveats and engine warnings logged during the call land there too.
-A reply sent after its handler returned (a long-running task) carries no
-placement checks; `control_actor audit_placement` sweeps the whole level.
+A reply sent after its handler returned is checked only when its later work
+runs inside the request's brackets again (`RunLatentReply`, as `settle_physics`,
+an import and a playtest do); other long-running work carries no placement
+checks. `control_actor audit_placement` sweeps the whole level.
 
 ### Stating what should hold: `expect` and `require`
 

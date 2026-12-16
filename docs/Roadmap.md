@@ -162,7 +162,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 ---
 
 <a id="phase-06"></a>
-## Phase 6: Geometry & Mesh Creation (Partial)
+## Phase 6: Geometry & Mesh Creation (Complete)
 
 **Goal**: Enable AI to CREATE actual 3D geometry, not just place existing meshes.
 
@@ -241,6 +241,14 @@ The following phases represent the comprehensive expansion to enable **full proj
 - [x] `set_material_id`, and `region` to pick the triangles of the face operators
 - [x] `bake_vertex_colors`: occlusion, edge, cavity and height masks
 - [x] `morphology` (fillets through a voxel grid)
+
+### 6.11 Additions on `dev` (not in 0.6.0)
+- [x] `check_manifold`, `repair_manifold` (exact, remesh or solidify) and `winding_number`, over Manifold
+- [x] `mesh_boolean`: several operands chained into a new static mesh asset
+- [x] `compile_hard_surface`, `audit_hard_surface`: a CSG and subdivision program, proved against its exact SDF
+- [x] `compile_sculpt`: add, carve, inflate and paint strokes on a signed distance field
+- [x] `bake_mesh_maps`: normal, AO, curvature, bent normal, height, ID and base colour from a high mesh onto a low one
+- [x] `compile_texture_graph` (Texture Graph bridge plugin)
 
 > **Note**: Geometry Collection for destruction is in Phase 46.1 (Chaos Destruction).
 
@@ -1414,11 +1422,13 @@ The following phases represent the comprehensive expansion to enable **full proj
 <a id="phase-31"></a>
 ## Phase 31: Data & Persistence (Partial)
 
+**On `dev` (not in 0.6.0):** `manage_asset create_data_asset` (any DataAsset class); `system_control compile_save_system`, `audit_save_system` and `audit_save_games` (versioned saves written as Blueprints, then checked); `manage_gas register_gameplay_tags`; the project's budget manifest, `enginewire.manifest.json` (`system_control get_budgets`, `set_budgets`, `audit_budgets`, `allocate_budgets`).
+
 **Goal**: Complete data management and save systems.
 
 **Tools**: Planned data, save, gameplay-tag, and config capability families; current project-setting baseline lives on `system_control`.
 
-**Status**: `get_project_settings` and `set_project_setting` (`system_control`) and the data-table family are documented and catalog-backed. Data assets proper, save slots, gameplay tags, and expanded config hierarchy actions remain planned.
+**Status**: `get_project_settings` and `set_project_setting` (`system_control`) and the data-table family are documented and catalog-backed. Data assets proper, save slots, gameplay tags, and expanded config hierarchy actions remain planned. The capabilities named under **On `dev`** above cover parts of it under their own names; the checklist below still names the planned surface.
 
 ### 31.1 Data Assets
 - [ ] `create_data_asset`, `create_primary_data_asset`
@@ -1462,11 +1472,13 @@ The following phases represent the comprehensive expansion to enable **full proj
 <a id="phase-32"></a>
 ## Phase 32: Build & Deployment (Partial)
 
+**On `dev` (not in 0.6.0):** `system_control audit_ship_readiness` (mobile, console, XR, WebGPU), `verify_platform` (materials compiled for each targeted shader platform), `bundle_pipeline_cache`, `remove_build_output`, `verify_build_distribution` (UBA and Horde), `make_ugc_pack` and `verify_ugc_pack`; `manage_networking make_hotfix` and `verify_hotfix`.
+
 **Goal**: Complete build pipeline and packaging.
 
 **Tool**: `system_control` for current `run_ubt`; expanded build/deployment capability remains planned.
 
-**Status**: Baseline UBT execution (`system_control.run_build`), project packaging (`system_control.package_project` / `package_status` / `launch_build`), asset validation (`system_control.validate_assets`) and plugin enable/disable/list (`system_control.list_plugins` / `enable_plugin` / `disable_plugin`) are documented and catalog-backed. Cooking, platform signing, chunking, build-target and settings authoring, plugin-status inspection, and encryption/compression remain planned. The ticked `run_ubt` line is the legacy spelling of `run_build`; there is no separate `run_ubt` capability.
+**Status**: Baseline UBT execution (`system_control.run_build`), project packaging (`system_control.package_project` / `package_status` / `launch_build`), asset validation (`system_control.validate_assets`) and plugin enable/disable/list (`system_control.list_plugins` / `enable_plugin` / `disable_plugin`) are documented and catalog-backed. Cooking, platform signing, chunking, build-target and settings authoring, plugin-status inspection, and encryption/compression remain planned. The ticked `run_ubt` line is the legacy spelling of `run_build`; there is no separate `run_ubt` capability. The capabilities named under **On `dev`** above cover parts of it under their own names; the checklist below still names the planned surface.
 
 ### 32.1 Build Pipeline
 - [x] `run_ubt` (baseline)
@@ -1509,11 +1521,13 @@ The following phases represent the comprehensive expansion to enable **full proj
 <a id="phase-33"></a>
 ## Phase 33: Testing & Quality (Partial)
 
+**On `dev` (not in 0.6.0):** play tests kept from `options.expect` (`control_editor run_play_tests`, `list_play_tests`, `delete_play_test`; each also the Automation test `EngineWire.Generated.<id>`), `control_editor start_video_capture` and its stop and status, `manage_ai run_bot_playtest`, `system_control read_profile`, `analyze_trace` and `analyze_crashes`, `inspect capture_look`, `diff_look` and `compare_images` (FLIP), `system_control reprove`, and an audit or verifier beside most compilers (over a hundred `audit_*`, `verify_*` and `test_*` capabilities).
+
 **Goal**: Complete testing and profiling infrastructure.
 
 **Tools**: `system_control` for current baseline testing/profiling/validation; expanded test/profiling/validation actions are planned.
 
-**Status**: `run_tests`, `validate_assets`, and the Unreal Insights trace workflow are implemented on `system_control`. The checklist below tracks the broader named action surface still planned unless marked complete.
+**Status**: `run_tests`, `validate_assets`, and the Unreal Insights trace workflow are implemented on `system_control`. The checklist below tracks the broader named action surface still planned unless marked complete. The capabilities named under **On `dev`** above cover parts of it under their own names; the checklist below still names the planned surface.
 
 ### 33.1 Automation Testing
 - [x] `run_tests`
@@ -1557,11 +1571,13 @@ The following phases represent the comprehensive expansion to enable **full proj
 <a id="phase-34"></a>
 ## Phase 34: Editor Utilities (Partial)
 
+**On `dev` (not in 0.6.0):** agents sharing one editor: `system_control lease`, `agent_changes`, `rollback_agent` and `branch`; `manage_asset acquire_asset_locks`, `verify_asset_locks` and `release_asset_locks` (source control, all or none).
+
 **Goal**: Complete editor automation.
 
 **Tools**: `control_editor` for viewport/mode configuration and the Epic Toolset Registry, and `inspect` for the selection read; the rest of this phase is planned and has no parent tool.
 
-**Status**: Only the ticked items below (34.1 `set_editor_mode`, 34.3 `get_selected_actors`, 34.9 toolsets) are documented and catalog-backed. Everything unticked in 34.1-34.8 is planned.
+**Status**: Only the ticked items below (34.1 `set_editor_mode`, 34.3 `get_selected_actors`, 34.9 toolsets) are documented and catalog-backed. Everything unticked in 34.1-34.8 is planned. The capabilities named under **On `dev`** above cover parts of it under their own names; the checklist below still names the planned surface.
 
 ### 34.1 Editor Modes
 - [x] `set_editor_mode` (place, paint, landscape, foliage, mesh_paint; `control_editor.configure_viewport` setting `editor_mode`)
@@ -1597,7 +1613,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 - [ ] `set_component_collision_profile`
 
 ### 34.5 Physics Materials
-- [ ] `create_physical_material`
+- [x] `create_physical_material` (`animation_physics`)
 - [ ] `set_friction`, `set_restitution`, `set_density`
 - [ ] `configure_surface_type`
 - [ ] `assign_physical_material`
@@ -1623,7 +1639,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 - [ ] `create_delegate`, `bind_delegate`
 - [ ] `create_blueprint_interface`
 - [ ] `add_interface_function`
-- [ ] `implement_interface`
+- [x] `implement_interface` (`manage_blueprint`)
 - [ ] `call_interface_function`
 
 ### 34.9 Epic Editor Toolsets (UE 5.8)
@@ -1637,9 +1653,11 @@ The following phases represent the comprehensive expansion to enable **full proj
 <a id="phase-35"></a>
 ## Phase 35: Additional Gameplay Systems (Partial)
 
+**On `dev` (not in 0.6.0):** `manage_sequence verify_photo_mode`; `manage_ai verify_quests` and `manage_interaction verify_dialogue`; `manage_asset audit_localization`; `manage_level_structure build_hlods`; `manage_blueprint compile_wanted_system`, `manage_ai compile_stealth` and `compile_companion`, each with its audit.
+
 **Goal**: Common gameplay patterns and systems.
 
-**Status**: Mostly planned. HLOD layer creation/configuration is already seeded through `manage_level_structure.configure_hlod_layer`.
+**Status**: Mostly planned. HLOD layer creation/configuration is already seeded through `manage_level_structure.configure_hlod_layer`. The capabilities named under **On `dev`** above cover parts of it under their own names; the checklist below still names the planned surface.
 
 ### 35.1 Targeting System
 - [ ] `create_targeting_component`
@@ -1755,6 +1773,8 @@ The following phases represent the comprehensive expansion to enable **full proj
 
 <a id="phase-37"></a>
 ## Phase 37: Asset & Content Plugins (Partial)
+
+**On `dev` (not in 0.6.0):** `manage_asset verify_usd`, `open_usd_stage` and `sync_usd_stage` (USD bridge plugins); `audit_import` and `clean_import` (what an import left wrong, and its repair).
 
 ### 37.1 Quixel Bridge / Megascans / Fab
 

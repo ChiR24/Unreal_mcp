@@ -65,7 +65,7 @@ Add an object to the suite's case array:
 }
 ```
 
-A capability that needs consent carries it on the case, not in `arguments`:
+A case needs no consent of its own: the runner sends the grant the capability's record demands, with a nonce it mints through `describe` (`tests/test-runner.mjs`). A case that tests a refusal sets its own `consent` on the case, not in `arguments` (its capability and acknowledgement are sent as written, with a fresh nonce), or `consent: null` to send none:
 
 ```javascript
 {

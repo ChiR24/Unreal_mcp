@@ -88,13 +88,18 @@ Consent arrives as an **execute-envelope sibling — never a handler parameter**
 {
   "operation": "execute",
   "tool": "manage_asset",
-  "action": "delete_asset",
+  "action": "delete",
   "params": { "assetPath": "/Game/Old/mesh" },
-  "consent": { "capability": "manage_asset.delete_asset", "acknowledge": "explicit" }
+  "consent": { "capability": "asset.delete", "acknowledge": "elevated", "nonce": "<from describe's consentGrant>" }
 }
 ```
 
-A grant is honored **only when it names that capability**. Consent is
+Send the `consentGrant` that `describe` returned, unchanged: its `acknowledge` is
+the capability's mode (an `elevated` capability such as `asset.delete` refuses an
+`explicit` acknowledgement; an `explicit` one takes either), and on native `/mcp`
+its single-use `nonce` must be one describe minted for that capability
+(`CONSENT_REUSED`, `CONSENT_NOT_ISSUED`). A grant is honored **only when it names
+that capability**. Consent is
 re-validated plugin-side. A record can name parameters that raise its demand
 when a call sends them: `policy.raisedBy` adds a scope, and
 `policy.consentRaisedBy` a stricter consent. `sample_motion` is a read, but its
@@ -514,7 +519,7 @@ Properties that are load-bearing, not incidental:
 - **A failure is never cached.** `abandon` deletes the entry so the key stays
   retryable, and a refusal — which never reaches `begin` — can never be replayed
   as a success.
-- **Eviction removes only COMPLETED entries** (`evictCompletedOverCap`).
+- **Eviction removes only COMPLETED entries** (`EvictCompletedOverCap`).
   Evicting an in-flight entry would admit a concurrent duplicate as a second
   real mutation, which is the exact thing the ledger exists to prevent.
 - A key replayed with a different request fingerprint is a `conflict` that
