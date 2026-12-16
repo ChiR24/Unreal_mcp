@@ -50,6 +50,17 @@ bool FMcpExecuteVerifyTest::RunTest(const FString& Parameters)
     Is(TEXT("an object path in another case is the same object"), TEXT("\"/game/a/sm_crate\""), TEXT("\"/Game/A/SM_Crate.SM_Crate\""), EMatch::Same);
     Is(TEXT("a scoped enum value in another case"), TEXT("\"EComponentMobility::movable\""), TEXT("\"Movable\""), EMatch::Same);
     Is(TEXT("a bare identifier only in another case cannot be judged"), TEXT("\"movable\""), TEXT("\"Movable\""), EMatch::Unknown);
+    // Struct text: the read-back prints every field at six decimals, whatever the caller sent.
+    Is(TEXT("a colour sent with short numbers"), TEXT("\"(R=0.2,G=0.03,B=0.02,A=0.6)\""), TEXT("\"(R=0.200000,G=0.030000,B=0.020000,A=0.600000)\""), EMatch::Same);
+    Is(TEXT("a struct sent with some of its fields"), TEXT("\"(OutlineSize=1,OutlineColor=(R=0.03,G=0.02,B=0.08,A=1.0))\""),
+       TEXT("\"(OutlineSize=1,bMiteredCorners=False,OutlineMaterial=None,OutlineColor=(R=0.030000,G=0.020000,B=0.080000,A=1.000000))\""), EMatch::Same);
+    Is(TEXT("a struct field that did not take"), TEXT("\"(X=0.0,Y=2.0)\""), TEXT("\"(X=0.000000,Y=3.000000)\""), EMatch::Differs);
+    Is(TEXT("a nested field that did not take"), TEXT("\"(OutlineSize=2,OutlineColor=(R=1.0))\""), TEXT("\"(OutlineSize=2,OutlineColor=(R=0.500000,G=0.000000))\""), EMatch::Differs);
+    Is(TEXT("true and false whatever their case"), TEXT("\"(bMiteredCorners=true)\""), TEXT("\"(OutlineSize=1,bMiteredCorners=True)\""), EMatch::Same);
+    Is(TEXT("a list of numbers"), TEXT("\"(1,2,3)\""), TEXT("\"(1.000000,2.000000,3.000000)\""), EMatch::Same);
+    Is(TEXT("a list that came back shorter"), TEXT("\"(1,2,3)\""), TEXT("\"(1.000000,2.000000)\""), EMatch::Differs);
+    Is(TEXT("a field the read-back does not print cannot be judged"), TEXT("\"(Width=4)\""), TEXT("\"(Height=2.000000)\""), EMatch::Unknown);
+    Is(TEXT("a comma inside quoted text splits nothing"), TEXT("\"(Text=\\\"a, b\\\",Size=2)\""), TEXT("\"(Text=\\\"a, b\\\",Size=2.000000)\""), EMatch::Same);
 
     const TSharedPtr<FJsonObject> Behavior = Json(TEXT("{\"readBack\":{\"compare\":{\"value\":\"$params.value\"}}}"))->AsObject();
     const TSharedPtr<FJsonObject> Params = Json(TEXT("{\"propertyName\":\"Intensity\",\"value\":5000}"))->AsObject();

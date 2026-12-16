@@ -595,7 +595,9 @@ tolerance, a list of numbers matches an object of `X`/`Y`/`Z`, `R`/`G`/`B` or
 Strings compare with their case, except an object path or a scoped enum value,
 which the engine matches in any case; a bare identifier that differs only in
 case (a name or enum value matches, a string property does not) gives no
-verdict. A field that cannot be compared gives no verdict. `options.verify: false` skips
+verdict. Struct, list and map text (`(R=0.2,G=0.03)`) is compared field by field
+over what was sent, numbers as numbers: the read-back prints every field of the
+struct at six decimals, and that is the same value. A field that cannot be compared gives no verdict. `options.verify: false` skips
 it.
 
 ### What each write changed: `before` and `unchanged`

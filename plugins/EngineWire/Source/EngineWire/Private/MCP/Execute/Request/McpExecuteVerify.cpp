@@ -7,14 +7,6 @@
 
 namespace
 {
-McpExecuteVerify::EMatch Fold(McpExecuteVerify::EMatch Total, McpExecuteVerify::EMatch One)
-{
-    using McpExecuteVerify::EMatch;
-    return Total == EMatch::Differs || One == EMatch::Differs ? EMatch::Differs
-         : Total == EMatch::Unknown || One == EMatch::Unknown ? EMatch::Unknown
-                                                             : EMatch::Same;
-}
-
 // One spelling of an engine value: no Class'...' wrapper, no enum scope (EComponentMobility::Movable), an object path
 // without its repeated name (/Game/A/SM_A.SM_A). A read-back names a value its own way, not wrongly.
 // Class'/Path.Name' wrappers inside struct or array text ((Array=((Weight=1,Object="/Script/Engine.Material'/Game/M.M'")))):
@@ -112,6 +104,11 @@ McpExecuteVerify::EMatch CompareText(const FString& SentText, const FString& Rea
     if (Sent.Text.Equals(Back.Text, ESearchCase::CaseSensitive))
     {
         return EMatch::Same;
+    }
+    // Struct, list or map text: field by field over what was sent, numbers as numbers (McpExecuteVerifyText.cpp).
+    if (Sent.Text.StartsWith(TEXT("(")) && Back.Text.StartsWith(TEXT("(")))
+    {
+        return McpExecuteVerify::CompareStructText(Sent.Text, Back.Text, CompareText);
     }
     if (!Sent.Text.Equals(Back.Text, ESearchCase::IgnoreCase))
     {
