@@ -20,3 +20,10 @@ FString McpDescribedMember(const FMcpCapabilityRecord& Record, const FString& Ac
 /** Cuts Contract (a family's whole contract, a fresh object) down to the member that Value of the selector names. Nothing
  *  the record holds is changed: what is cut is replaced by copies. */
 void McpScopeContractToMember(const TSharedPtr<FJsonObject>& Contract, const FMcpCapabilityRecord& Record, const FString& Value);
+
+/** The member's examples out of its family's (Family may be null): those that name it by the selector or by an action
+ *  that runs it, each as the call the scoped contract's nextCall sends (the member pinned, no action), one per call,
+ *  with the example the member's own record wrote first. Another member's example, and one that sends a parameter
+ *  this member does not read, is left out. All new objects: the record's examples are not changed. */
+TArray<TSharedPtr<FJsonValue>> McpMemberExamples(
+	const TArray<TSharedPtr<FJsonValue>>* Family, const FMcpCapabilityRecord& Record, const FString& Value);

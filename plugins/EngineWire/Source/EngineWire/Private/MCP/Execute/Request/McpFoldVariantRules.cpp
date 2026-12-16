@@ -215,6 +215,13 @@ TSharedPtr<FJsonObject> McpSearchSignature(const FMcpCapabilityRecord& Record, c
 	(*Chosen)->RemoveField(TEXT("default"));
 	Signature->RemoveField(TEXT("variantRequired"));
 	const TArray<TSharedPtr<FJsonValue>>* Needs = nullptr;
+	// Without a one-of of its own, the family's holds for the member less the names it does not read.
+	TArray<FString> Either;
+	for (const TSharedPtr<FJsonValue>& Each : OneOf ? *OneOf : TArray<TSharedPtr<FJsonValue>>())
+	{
+		const TArray<FString>* Readers = Each.IsValid() ? Record.DispatchByDeclaredBy.Find(Each->AsString()) : nullptr;
+		if (Each.IsValid() && (!Readers || Readers->Contains(Member))) Either.Add(Each->AsString());
+	}
 	if (VariantRequired.IsValid() && VariantRequired->TryGetArrayField(Member, Needs) && Needs)
 	{
 		for (const TSharedPtr<FJsonValue>& Each : *Needs)
@@ -222,9 +229,11 @@ TSharedPtr<FJsonObject> McpSearchSignature(const FMcpCapabilityRecord& Record, c
 			TArray<FString> Group;
 			(Each.IsValid() ? Each->AsString() : FString()).ParseIntoArray(Group, TEXT("|"), true);
 			if (Group.Num() == 1) Required->SetStringField(Group[0], SearchSigType(Properties, Group[0]));
-			else if (Group.Num() > 1) Signature->SetArrayField(TEXT("oneOf"), McpHandlerUtils::ToJsonStringArray(Group));
+			else if (Group.Num() > 1) Either = Group;
 		}
 	}
+	if (Either.Num() > 0) Signature->SetArrayField(TEXT("oneOf"), McpHandlerUtils::ToJsonStringArray(Either));
+	else Signature->RemoveField(TEXT("oneOf"));
 	const TSharedPtr<FJsonObject>* Written = nullptr;
 	TSharedPtr<FJsonObject> Own = MakeShared<FJsonObject>();
 	if (Record.DispatchByExamples.IsValid() && Record.DispatchByExamples->TryGetObjectField(Member, Written) && Written) Own->Values = (*Written)->Values;

@@ -39,17 +39,20 @@ TArray<TSharedPtr<FJsonValue>> MemberLines(const TSharedPtr<FJsonObject>& Contra
 	return Kept;
 }
 
-// The selector's description is one line a member ("duration: Set a ..."): the head line and this member's.
-FString MemberOfDescription(const FString& Description, const FString& Value)
+// The selector's description is one line a member ("duration: Set a ..."): the head line and this member's. A member
+// that must name itself is not told the selector may be left out ("...; omit for 'duration'.").
+FString MemberOfDescription(const FString& Description, const FString& Value, bool bMustName)
 {
 	TArray<FString> Lines;
 	Description.ParseIntoArrayLines(Lines, false);
+	const int32 Omit = bMustName && Lines.Num() > 0 ? Lines[0].Find(TEXT("; omit for '"), ESearchCase::CaseSensitive) : INDEX_NONE;
+	if (Omit != INDEX_NONE) Lines[0] = Lines[0].Left(Omit) + TEXT(".");
 	TArray<FString> Kept;
 	for (int32 At = 0; At < Lines.Num(); ++At)
 	{
 		if (At == 0 || Lines[At].StartsWith(Value + TEXT(": "), ESearchCase::CaseSensitive)) Kept.Add(Lines[At]);
 	}
-	return Kept.Num() > 1 ? FString::Join(Kept, TEXT("\n")) : Description;
+	return FString::Join(Kept.Num() > 1 ? Kept : Lines, TEXT("\n"));
 }
 } // namespace
 
@@ -86,6 +89,14 @@ void McpScopeContractToMember(const TSharedPtr<FJsonObject>& Contract, const FMc
 	}
 	TArray<TSharedPtr<FJsonValue>> OnlyThis;
 	OnlyThis.Add(MakeShared<FJsonValueString>(Value));
+	// The schema's objects are the record's own: a new schema with a new properties map, the kept entries shared.
+	const TSharedPtr<FJsonObject> Schema = McpHandlerUtils::GetObjectFieldOrNull(Contract, TEXT("inputSchema"));
+	const TSharedPtr<FJsonObject> Properties = Schema.IsValid() ? McpHandlerUtils::GetObjectFieldOrNull(Schema, TEXT("properties")) : nullptr;
+	// A call that leaves the selector out runs the family's default member: any other member must send it, so its
+	// contract neither offers that default nor says the selector may be omitted.
+	const TSharedPtr<FJsonObject> Chooser = Properties.IsValid() ? McpHandlerUtils::GetObjectFieldOrNull(Properties, Selector) : nullptr;
+	FString Default;
+	const bool bMustName = Chooser.IsValid() && Chooser->TryGetStringField(TEXT("default"), Default) && !Default.Equals(Value, ESearchCase::CaseSensitive);
 	int32 Dropped = 0;
 	const TArray<TSharedPtr<FJsonValue>>* Parameters = nullptr;
 	if (Contract->TryGetArrayField(TEXT("parameters"), Parameters) && Parameters)
@@ -111,19 +122,16 @@ void McpScopeContractToMember(const TSharedPtr<FJsonObject>& Contract, const FMc
 			(*View)->RemoveField(TEXT("variants"));
 			(*View)->RemoveField(TEXT("requiredFor"));
 			(*View)->RemoveField(TEXT("variantRequired"));
-			if (Needs.Contains(Name)) (*View)->SetBoolField(TEXT("required"), true);
+			if (Needs.Contains(Name) || (bMustName && Name == Selector)) (*View)->SetBoolField(TEXT("required"), true);
 			if (Name == Selector)
 			{
 				if ((*View)->HasField(TEXT("enum"))) (*View)->SetArrayField(TEXT("enum"), OnlyThis);
-				if ((*View)->TryGetStringField(TEXT("description"), Description)) (*View)->SetStringField(TEXT("description"), MemberOfDescription(Description, Value));
+				if ((*View)->TryGetStringField(TEXT("description"), Description)) (*View)->SetStringField(TEXT("description"), MemberOfDescription(Description, Value, bMustName));
 			}
 			Kept.Add(Each);
 		}
 		Contract->SetArrayField(TEXT("parameters"), Kept);
 	}
-	// The schema's objects are the record's own: a new schema with a new properties map, the kept entries shared.
-	const TSharedPtr<FJsonObject> Schema = McpHandlerUtils::GetObjectFieldOrNull(Contract, TEXT("inputSchema"));
-	const TSharedPtr<FJsonObject> Properties = Schema.IsValid() ? McpHandlerUtils::GetObjectFieldOrNull(Schema, TEXT("properties")) : nullptr;
 	if (Properties.IsValid())
 	{
 		TSharedPtr<FJsonObject> KeptProperties = MakeShared<FJsonObject>();
@@ -138,7 +146,8 @@ void McpScopeContractToMember(const TSharedPtr<FJsonObject>& Contract, const FMc
 				TSharedPtr<FJsonObject> Own = MakeShared<FJsonObject>();
 				Own->Values = (*Body)->Values;
 				if (Own->HasField(TEXT("enum"))) Own->SetArrayField(TEXT("enum"), OnlyThis);
-				if (Own->TryGetStringField(TEXT("description"), Description)) Own->SetStringField(TEXT("description"), MemberOfDescription(Description, Value));
+				if (Own->TryGetStringField(TEXT("description"), Description)) Own->SetStringField(TEXT("description"), MemberOfDescription(Description, Value, bMustName));
+				if (bMustName) Own->RemoveField(TEXT("default"));
 				KeptProperties->SetObjectField(Name, Own);
 				continue;
 			}
@@ -147,47 +156,38 @@ void McpScopeContractToMember(const TSharedPtr<FJsonObject>& Contract, const FMc
 		TSharedPtr<FJsonObject> KeptSchema = MakeShared<FJsonObject>();
 		KeptSchema->Values = Schema->Values;
 		KeptSchema->SetObjectField(TEXT("properties"), KeptProperties);
-		// What the member requires by name joins what every member does.
+		// What the member requires by name joins what every member does; "a|b" is its own one-of, and without one
+		// the family's one-of holds for it less the names it does not read.
 		TArray<TSharedPtr<FJsonValue>> Required;
+		TArray<FString> OneOf;
 		const TArray<TSharedPtr<FJsonValue>>* Had = nullptr;
 		if (Schema->TryGetArrayField(TEXT("required"), Had) && Had) Required = *Had;
-		for (const FString& Need : Needs)
+		TArray<FString> MustSend = Needs;
+		if (bMustName) MustSend.Add(Selector);
+		for (const FString& Need : MustSend)
 		{
 			const bool bHave = Required.ContainsByPredicate([&Need](const TSharedPtr<FJsonValue>& Have) { FString Held; return Have.IsValid() && Have->TryGetString(Held) && Held == Need; });
-			if (!bHave && !Need.Contains(TEXT("|"))) Required.Add(MakeShared<FJsonValueString>(Need));
+			if (Need.Contains(TEXT("|"))) Need.ParseIntoArray(OneOf, TEXT("|"), true);
+			else if (!bHave) Required.Add(MakeShared<FJsonValueString>(Need));
 		}
 		if (Required.Num() > 0) KeptSchema->SetArrayField(TEXT("required"), Required);
+		const TArray<TSharedPtr<FJsonValue>>* Either = nullptr;
+		if (OneOf.Num() == 0 && Schema->TryGetArrayField(TEXT("requiredOneOf"), Either) && Either)
+		{
+			for (const TSharedPtr<FJsonValue>& Each : *Either)
+			{
+				FString Name;
+				if (Each.IsValid() && Each->TryGetString(Name) && Reads(Name)) OneOf.Add(Name);
+			}
+		}
+		if (OneOf.Num() > 0) KeptSchema->SetArrayField(TEXT("requiredOneOf"), McpHandlerUtils::ToJsonStringArray(OneOf));
+		else KeptSchema->RemoveField(TEXT("requiredOneOf"));
 		Contract->SetObjectField(TEXT("inputSchema"), KeptSchema);
 	}
-	// Its own examples (an example names its member by the selector, or by the member's action), and those that name
-	// no member; another member's example would show parameters this one does not read. The example its own record
-	// wrote (routing.dispatchBy.examples) goes first, unless one already shows that call.
-	TArray<TSharedPtr<FJsonValue>> OwnExamples;
-	bool bShown = false;
+	// Its own examples, each as the call this contract's nextCall sends (McpMemberExamples).
 	const TArray<TSharedPtr<FJsonValue>>* Examples = nullptr;
-	if (Contract->TryGetArrayField(TEXT("examples"), Examples) && Examples)
-	{
-		for (const TSharedPtr<FJsonValue>& Each : *Examples)
-		{
-			const TSharedPtr<FJsonObject>* Example = nullptr;
-			const TSharedPtr<FJsonObject>* Input = nullptr;
-			FString Of;
-			FString Action;
-			const bool bInput = Each.IsValid() && Each->TryGetObject(Example) && Example && (*Example)->TryGetObjectField(TEXT("input"), Input) && Input;
-			const bool bBySelector = bInput && (*Input)->TryGetStringField(Selector, Of);
-			if (bInput && !bBySelector && (*Input)->TryGetStringField(TEXT("action"), Action)) Of = McpDescribedMember(Record, Action);
-			if (!Of.IsEmpty() && !Of.Equals(Value, ESearchCase::CaseSensitive)) continue;
-			OwnExamples.Add(Each);
-			bShown = bShown || (bBySelector && !Of.IsEmpty());
-		}
-	}
-	const TSharedPtr<FJsonObject>* Written = nullptr;
-	if (!bShown && Record.DispatchByExamples.IsValid() && Record.DispatchByExamples->TryGetObjectField(Value, Written) && Written)
-	{
-		TSharedPtr<FJsonObject> First = MakeShared<FJsonObject>();
-		First->SetObjectField(TEXT("input"), *Written);
-		OwnExamples.Insert(MakeShared<FJsonValueObject>(First), 0);
-	}
+	Contract->TryGetArrayField(TEXT("examples"), Examples);
+	const TArray<TSharedPtr<FJsonValue>> OwnExamples = McpMemberExamples(Examples, Record, Value);
 	if (OwnExamples.Num() > 0) Contract->SetArrayField(TEXT("examples"), OwnExamples);
 	else Contract->RemoveField(TEXT("examples"));
 	// What it answers with: the outputs every member declares and its own (routing.dispatchBy.outputsBy), in a schema
