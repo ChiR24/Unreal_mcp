@@ -214,7 +214,7 @@ More: [Security](https://github.com/ChiR24/Unreal_mcp/wiki/Security). Report vul
 | *"Engine modules cannot be compiled at runtime"* | Build the Editor target once in your IDE, then reopen the project |
 | Status bar reads **`MCP off`** | The native HTTP server is off (Fab's 0.6.0 build ships that way): tick **Enable Native MCP Server** and restart the editor |
 | **401** from the native server | The `X-MCP-Capability-Token` header is missing or wrong. Copy `Saved/MCP/capability-token` again, without a trailing newline. |
-| stdio server answers `NOT_CONNECTED` or `TOKEN_REFUSED` | `NOT_CONNECTED`: keep the editor open with the plugin loaded and the native server on. `TOKEN_REFUSED`: the editor refused the token the server sent (the message says which, and where it came from); point `UE_PROJECT_PATH` at the open project |
+| stdio server answers `NOT_CONNECTED` or `TOKEN_REFUSED` | `NOT_CONNECTED`: keep the editor open with the plugin loaded and the native server on. `TOKEN_REFUSED` (on a released 0.6 package, `NOT_CONNECTED` ending in `initialize answered HTTP 401`): the editor refused the token the server sent; point `UE_PROJECT_PATH` at the open project |
 | Build errors after an update | Close the editor, delete the plugin's `Binaries/` and `Intermediate/` folders, regenerate project files and rebuild |
 
 More cases: [Troubleshooting](https://github.com/ChiR24/Unreal_mcp/wiki/Troubleshooting).
