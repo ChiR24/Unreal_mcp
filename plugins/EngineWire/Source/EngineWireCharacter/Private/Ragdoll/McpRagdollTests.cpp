@@ -76,6 +76,34 @@ bool FMcpRagdollTest::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("%s to its parent within 5:1 (%.2f)"), *B.Class, Ratio), Ratio <= 5.0 + 1e-6);
 	}
 	TestTrue(TEXT("the pelvis outweighs the thigh, the thigh the shank (Dempster)"), C.Bodies[0].Mass > C.Bodies[1].Mass && C.Bodies[1].Mass > C.Bodies[2].Mass);
+	{
+		// Two mirror legs on sides -1 and +1, each foot with a toe: both sides take Dempster's fractions, so a body weighs
+		// what its mirror does, and each segment's share of the whole is its fraction over the fractions present (the
+		// pelvis's and two legs' 0.464), a foot's shared with its toe.
+		FCompiled Legs;
+		Legs.Bodies.Add(RgBody(TEXT("pelvis"), INDEX_NONE, FVector3d(0, 0, 100), 15, 10));
+		for (const int32 Side : {-1, 1})
+		{
+			const int32 Thigh = Legs.Bodies.Add(RgBody(TEXT("thigh"), 0, FVector3d(10 * Side, 0, 70), 8, 30));
+			const int32 Shank = Legs.Bodies.Add(RgBody(TEXT("shank"), Thigh, FVector3d(10 * Side, 0, 30), 5, 30));
+			const int32 Foot = Legs.Bodies.Add(RgBody(TEXT("foot"), Shank, FVector3d(10 * Side, 5, 3), 3, 8));
+			Legs.Bodies.Add(RgBody(TEXT("toe"), Foot, FVector3d(10 * Side, 15, 2), 2, 3));
+			for (int32 K = Thigh; K < Legs.Bodies.Num(); ++K) Legs.Bodies[K].Side = Side;
+		}
+		AllocateMass(Legs, 70.0, 100.0);
+		for (int32 K = 1; K <= 4; ++K)
+		{
+			TestTrue(FString::Printf(TEXT("the left %s weighs what the right one does (%.4f, %.4f kg)"), *Legs.Bodies[K].Class, Legs.Bodies[K].Mass, Legs.Bodies[K + 4].Mass), FMath::IsNearlyEqual(Legs.Bodies[K].Mass, Legs.Bodies[K + 4].Mass, 1e-9));
+		}
+		const double Present = 0.142 + 2.0 * (0.100 + 0.0465 + 0.0145);
+		for (const int32 Leg : {0, 4})
+		{
+			TestTrue(TEXT("a thigh's share is Dempster's"), FMath::IsNearlyEqual(Legs.Bodies[1 + Leg].Mass / 70.0, 0.100 / Present, 1e-9));
+			TestTrue(TEXT("a shank's share is Dempster's"), FMath::IsNearlyEqual(Legs.Bodies[2 + Leg].Mass / 70.0, 0.0465 / Present, 1e-9));
+			TestTrue(TEXT("a foot and its toe share the foot's"), FMath::IsNearlyEqual((Legs.Bodies[3 + Leg].Mass + Legs.Bodies[4 + Leg].Mass) / 70.0, 0.0145 / Present, 1e-9));
+		}
+		TestTrue(TEXT("the pelvis's share is Dempster's"), FMath::IsNearlyEqual(Legs.Bodies[0].Mass / 70.0, 0.142 / Present, 1e-9));
+	}
 	// The tree's diameter: a leg is three joints, two legs off one pelvis six foot to foot; a lone body adds nothing.
 	TestEqual(TEXT("one leg: three joints end to end"), TreeDiameter(4, {{1, 0}, {2, 1}, {3, 2}}), 3);
 	TestEqual(TEXT("two legs: six joints foot to foot"), TreeDiameter(7, {{1, 0}, {2, 1}, {3, 2}, {4, 0}, {5, 4}, {6, 5}}), 6);
