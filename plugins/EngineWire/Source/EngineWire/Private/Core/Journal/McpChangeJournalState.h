@@ -160,6 +160,28 @@ bool IsJournalledPackage(const FString& Name);
 void ForgetActorsOf(const UWorld* World);
 /** Hands Seq to the transports' threads (LatestSeq); the journal itself stays game-thread state. */
 void PublishSeq(uint64 Seq);
+/** The run's session as LatestCursor gives it (empty while stopped), on any thread. */
+FString PublishedSession();
+/**
+ * Each caller held to paths sees the journal through its reach (McpChangeJournalVisibility.cpp): the rows inside its
+ * prefixes (WithinPrefixes), the latest change among them, how often that moved, and the latest of them a full journal
+ * dropped. StartReaches makes this run's key; NoteReaches gives the reaches the rows changed since it last ran (game
+ * thread, every frame and before a read); NoteDropped the rows Trim is about to drop.
+ */
+bool WithinPrefixes(const FJournalEntry& Entry, const TArray<FString>& Prefixes);
+void StartReaches();
+void StopReaches();
+void NoteReaches();
+void NoteDropped(TArrayView<const FJournalEntry> Dropped);
+/** A cursor at change Seq for the running request's caller: sealed for one held to paths (game thread). */
+FString CallerCursor(uint64 Seq);
+/** The change number in Since, a cursor CallerCursor gave this caller: false with the refusal's code and message for one
+ *  it cannot answer (not a cursor, another run's, or past what the journal kept of the caller's rows). */
+bool OpenCallerCursor(const FString& Since, uint64& OutSeq, FString& OutCode, FString& OutMessage);
+/** The latest change the running request's caller may see (every caller's latest for one not held). */
+uint64 CallerLatest();
+/** For a caller held to Prefixes, the latest change of its rows the journal dropped (0: none); for none, DroppedThrough. */
+uint64 DroppedFor(const TArray<FString>& Prefixes);
 /** A place a client left unsaved (a package, an actor's named by its level) and the file its change is in. */
 struct FUnsavedPlace
 {

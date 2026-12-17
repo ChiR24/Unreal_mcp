@@ -104,4 +104,14 @@ TArray<TSharedPtr<FJsonValue>> UnsavedBy(const TArray<UPackage*>& Packages, int3
 uint64 LatestSeq();
 /** The cursor changes_since would return now, on any thread, and its number; empty while the journal is stopped. */
 FString LatestCursor(uint64* OutSeq = nullptr);
+
+/**
+ * The same for a caller held to Prefixes (none: LatestCursor, its number as OutMoves), on any thread. The change number
+ * counts every caller's changes, so a held caller is never given it: its cursor is the number of the latest change it may
+ * see, sealed under a key of this editor run and its prefixes (it hands the cursor back and cannot read or forge one),
+ * and OutMoves moves only when a change it may see is kept (ue://changes' revision, the updates it hears).
+ */
+FString LatestCursorFor(const TArray<FString>& Prefixes, int64* OutMoves = nullptr);
+/** OutMoves of LatestCursorFor alone. */
+int64 MovesFor(const TArray<FString>& Prefixes);
 } // namespace McpChangeJournal

@@ -122,9 +122,9 @@ namespace McpResourceRead
 		else if (Uri == McpResourceCatalog::ChangesUri())
 		{
 			// Read on this thread: only the published cursor, never the journal itself. The revision moves with it.
-			uint64 Seq = 0;
-			Data->SetStringField(TEXT("cursor"), McpChangeJournal::LatestCursor(&Seq));
-			Revision = static_cast<FMcpResourceRevision>(Seq) + 1;
+			int64 Moves = 0;
+			Data->SetStringField(TEXT("cursor"), McpChangeJournal::LatestCursorFor(CallerPathPrefixes, &Moves));
+			Revision = static_cast<FMcpResourceRevision>(Moves) + 1;
 		}
 		else
 		{

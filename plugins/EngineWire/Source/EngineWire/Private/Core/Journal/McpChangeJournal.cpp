@@ -34,6 +34,7 @@ void Trim(FJournalState& State)
 {
     State.Entries.Sort([](const FJournalEntry& A, const FJournalEntry& B) { return A.LastSeq < B.LastSeq; });
     const int32 Drop = State.Entries.Num() / 2;
+    NoteDropped(MakeArrayView(State.Entries.GetData(), Drop));
     State.DroppedThrough = State.Entries[Drop - 1].LastSeq;
     State.Entries.RemoveAt(0, Drop);
     Reindex(State);

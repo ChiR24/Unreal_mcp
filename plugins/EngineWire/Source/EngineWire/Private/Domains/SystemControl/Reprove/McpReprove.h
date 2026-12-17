@@ -49,6 +49,8 @@ struct FChange
 	FString Path;
 	/** An actor's class path; empty when the actor is gone. */
 	FString Class;
+	/** Inside the caller's prefixes (always, for a caller held to none). */
+	bool bWithin = true;
 };
 
 struct FChangeSet
@@ -57,10 +59,13 @@ struct FChangeSet
 	uint64 ToSeq = 0;
 	/** The journal dropped changes after the cursor: every audit runs again. */
 	bool bLost = false;
+	/** The caller's prefixes (none: not held). A held caller's audits read only its own content, so only a change to
+	 *  that content, or to what its content uses, runs one again: what other teams change of their own does not. */
+	TArray<FString> Prefixes;
 };
 
-/** What the journal kept after Seq. */
-void ChangesSince(uint64 Seq, FChangeSet& Out);
+/** What the journal kept after Seq, for a caller held to Prefixes (none: every caller's). */
+void ChangesSince(uint64 Seq, FChangeSet& Out, const TArray<FString>& Prefixes);
 
 /** The packages that use a package, transitively (the asset registry's referencers), the package itself first; past
  *  Limit packages the walk stops, and bOverflow says the rest were not followed. */

@@ -171,6 +171,14 @@ private:
 	// The change journal number last sent as changes_moved, and when (Tick, game thread).
 	uint64 LastChangesSeq = 0;
 	double LastChangesPushTime = 0.0;
+	// Each client held to paths hears of its own changes alone (McpChangeJournal::MovesFor), on its own clock: where
+	// its journal stood when last told, and when. Guarded by AuthSocketsMutex.
+	struct FHeldChangesHeard
+	{
+		int64 Moves = 0;
+		double Time = 0.0;
+	};
+	TMap<FMcpBridgeWebSocket*, FHeldChangesHeard> HeldChangesHeard;
 	FMcpMessageReceivedCallback OnMessageReceived;
 	FMcpRequestCancelledCallback OnAutomationRequestCancelled;
 

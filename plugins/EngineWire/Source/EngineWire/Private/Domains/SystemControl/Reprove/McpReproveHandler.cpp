@@ -210,7 +210,7 @@ bool Handle(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSh
 		{
 			if (!ChangesFrom.Contains(Base->Seq))
 			{
-				ChangesSince(Base->Seq, ChangesFrom.Add(Base->Seq));
+				ChangesSince(Base->Seq, ChangesFrom.Add(Base->Seq), Principal.AllowedPathPrefixes);
 			}
 			Why = Touched(Footprint, Run.Run.Params, ChangesFrom[Base->Seq], Reach);
 			if (Why.IsEmpty() && Base->Print != Run.Print)
@@ -231,6 +231,8 @@ bool Handle(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSh
 		Run.bBefore = Base != nullptr || Calls[At].bBefore;
 		Run.Before = Base ? Base->Rows : Calls[At].Before;
 		Run.Seq = McpChangeJournal::JournalState().Seq;
+		// From here a held caller's reach keeps which of its own rows a full journal drops (ChangesSince's bLost).
+		McpChangeJournal::DroppedFor(Principal.AllowedPathPrefixes);
 		const FString StepId = FString::Printf(TEXT("%s#audit%d"), *RequestId, At + 1);
 		Dispatch(Subsystem, Principal, StepId, Socket, Run.Run);
 		TSharedPtr<FJsonObject> Out;
@@ -258,7 +260,11 @@ bool Handle(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSh
 	Out->SetNumberField(TEXT("failed"), Failed);
 	Out->SetNumberField(TEXT("msRun"), FMath::RoundToDouble(MsRun));
 	Out->SetNumberField(TEXT("msSaved"), FMath::RoundToDouble(MsSaved));
-	Out->SetNumberField(TEXT("journalSeq"), static_cast<double>(McpChangeJournal::JournalState().Seq));
+	// The change number counts every caller's changes: a caller held to paths is not told it.
+	if (!Principal.IsPathRestricted())
+	{
+		Out->SetNumberField(TEXT("journalSeq"), static_cast<double>(McpChangeJournal::JournalState().Seq));
+	}
 	const FString Message = Rows.IsEmpty() ? FString(TEXT("No audits to reprove: name them in audits, or run one first."))
 		: FString::Printf(TEXT("%d audit(s) run again, %d reused, %d deferred, %d failed."), Reran, Reused, Deferred, Failed);
 	Subsystem.SendAutomationResponse(Socket, RequestId, true, Message, Out);

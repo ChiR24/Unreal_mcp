@@ -389,9 +389,9 @@ private:
 	TMap<FString, TSharedPtr<FNotificationStream>> NotificationStreams;
 	mutable FCriticalSection NotificationStreamsMutex;
 	TSet<FString> LogEventSubscribedSessions;
-	// Sessions that sent resources/subscribe for ue://changes, with the change journal number each last heard of.
+	// Sessions that sent resources/subscribe for ue://changes, with where each last heard the journal stood.
 	// Guarded by LogEventSubscriptionsMutex, like the log subscriptions.
-	TMap<FString, uint64> ChangesSubscribedSessions;
+	TMap<FString, FMcpChangesHeard> ChangesSubscribedSessions;
 	mutable FCriticalSection LogEventSubscriptionsMutex;
 
 	// ─── Lock-order convention (audit before adding nested critical sections) ───

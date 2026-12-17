@@ -1,7 +1,8 @@
 // Subscriptions on the native door: subscriptions/listen (2026-07-28), one long-lived SSE answer that is acknowledged
 // first and then carries notifications/resources/updated, and resources/subscribe (earlier versions), whose updates
 // ride the session's GET stream. The only resource that changes while the server runs is ue://changes, so updates
-// come from the keepalive thread when the change journal's number moves: at most one per stream a second.
+// come from the keepalive thread when the change journal moves as the subscriber sees it (a caller held to paths, only
+// with changes inside them): at most one per stream a second.
 
 #include "MCP/Transport/McpNativeTransportPrivate.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
@@ -58,6 +59,18 @@ FString StreamNotification(const TCHAR* Method, const TSharedPtr<FJsonObject>& P
 	return FMcpJsonRpc::BuildNotification(Method, Params);
 }
 
+// Whether the journal moved for this subscriber since it last heard (then it hears of it now).
+bool HeardMove(FMcpChangesHeard& Heard)
+{
+	const int64 Moves = McpChangeJournal::MovesFor(Heard.Prefixes);
+	if (Moves == Heard.Moves)
+	{
+		return false;
+	}
+	Heard.Moves = Moves;
+	return true;
+}
+
 FString ChangesUpdated(const TSharedPtr<FJsonValue>& ListenId)
 {
 	const TSharedPtr<FJsonObject> Params = MakeShared<FJsonObject>();
@@ -102,7 +115,8 @@ void FMcpNativeTransport::HandleSubscriptionsListen(FSocket* ClientSocket, const
 	Stream->ListenId = Rpc.Id;
 	Stream->bRemote = McpRemoteDoor::IsRemoteRequest();
 	Stream->bListenChanges = Uris.Contains(McpResourceCatalog::ChangesUri());
-	Stream->ChangesSeq = McpChangeJournal::LatestSeq();
+	Stream->Changes.Prefixes = Principal.AllowedPathPrefixes;
+	Stream->Changes.Moves = McpChangeJournal::MovesFor(Principal.AllowedPathPrefixes);
 	bool bPublished = false;
 	{
 		// The same caps as GET /mcp streams; modern clients share one session per principal, so this is per token.
@@ -175,10 +189,13 @@ FString FMcpNativeTransport::HandleResourceSubscription(
 	// Any listed resource may be subscribed to; only ue://changes ever moves, so only it is tracked.
 	if (Uri == McpResourceCatalog::ChangesUri())
 	{
+		FMcpChangesHeard Heard;
+		Heard.Prefixes = GetSessionPrincipal(SessionId).AllowedPathPrefixes;
+		Heard.Moves = McpChangeJournal::MovesFor(Heard.Prefixes);
 		FScopeLock Lock(&LogEventSubscriptionsMutex);
 		if (Method == TEXT("resources/subscribe"))
 		{
-			ChangesSubscribedSessions.Add(SessionId, McpChangeJournal::LatestSeq());
+			ChangesSubscribedSessions.Add(SessionId, MoveTemp(Heard));
 		}
 		else
 		{
@@ -190,16 +207,15 @@ FString FMcpNativeTransport::HandleResourceSubscription(
 
 void FMcpNativeTransport::SweepChangeNotifications()
 {
-	const uint64 Seq = McpChangeJournal::LatestSeq();
+	// Each subscriber hears of its own journal: one held to paths only of changes inside them (HeardMove).
 	TSet<FString> DueSessions;
 	{
 		FScopeLock Lock(&LogEventSubscriptionsMutex);
-		for (TPair<FString, uint64>& Heard : ChangesSubscribedSessions)
+		for (TPair<FString, FMcpChangesHeard>& Heard : ChangesSubscribedSessions)
 		{
-			if (Heard.Value != Seq)
+			if (HeardMove(Heard.Value))
 			{
 				DueSessions.Add(Heard.Key);
-				Heard.Value = Seq;
 			}
 		}
 	}
@@ -214,9 +230,8 @@ void FMcpNativeTransport::SweepChangeNotifications()
 			}
 			if (Stream->ListenId.IsValid())
 			{
-				if (Stream->bListenChanges && Stream->ChangesSeq != Seq)
+				if (Stream->bListenChanges && HeardMove(Stream->Changes))
 				{
-					Stream->ChangesSeq = Seq;
 					Sends.Emplace(Stream, ChangesUpdated(Stream->ListenId));
 				}
 			}

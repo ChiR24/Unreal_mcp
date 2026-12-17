@@ -15,6 +15,7 @@
 #include "Engine/World.h"
 #include "Misc/PackageName.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpReprove
 {
@@ -120,12 +121,14 @@ bool InLevel(FName Package, FString& OutLevel)
 }
 } // namespace
 
-void ChangesSince(uint64 Seq, FChangeSet& Out)
+void ChangesSince(uint64 Seq, FChangeSet& Out, const TArray<FString>& Prefixes)
 {
 	using namespace McpChangeJournal;
 	const FJournalState& State = JournalState();
 	Out.ToSeq = State.Seq;
-	Out.bLost = State.DroppedThrough > Seq;
+	Out.Prefixes = Prefixes;
+	// A held caller's own rows dropped, not every caller's: that other teams changed thousands of objects is theirs.
+	Out.bLost = DroppedFor(Prefixes) > Seq;
 	for (const FJournalEntry& Entry : State.Entries)
 	{
 		// A save or an open with no edit leaves what an audit reads as it was; an opened level is new actors.
@@ -137,6 +140,7 @@ void ChangesSince(uint64 Seq, FChangeSet& Out)
 		FChange& Change = Out.Changes.AddDefaulted_GetRef();
 		Change.bActor = Entry.bActor;
 		Change.Path = Entry.Path;
+		Change.bWithin = Prefixes.IsEmpty() || WithinPrefixes(Entry, Prefixes);
 		if (const AActor* Actor = Entry.Actor.Get())
 		{
 			Change.Class = Actor->GetClass()->GetPathName();
@@ -190,7 +194,13 @@ FString Touched(const FFootprint& Footprint, const TSharedPtr<FJsonObject>& Para
 	{
 		ParamPaths(Params, Param, Folders);
 	}
-	if (Folders.IsEmpty())
+	// A held caller's audit of no folder reads its own prefixes, as the audit itself does.
+	const bool bHeld = !Changes.Prefixes.IsEmpty();
+	if (Folders.IsEmpty() && bHeld)
+	{
+		Folders.Append(Changes.Prefixes);
+	}
+	else if (Folders.IsEmpty())
 	{
 		Folders.Add(TEXT("/Game"));
 	}
@@ -203,14 +213,14 @@ FString Touched(const FFootprint& Footprint, const TSharedPtr<FJsonObject>& Para
 	{
 		if (Change.bActor)
 		{
-			if (Footprint.bActors && ActorOfClass(Change, Footprint.ActorClasses))
+			if (Footprint.bActors && Change.bWithin && ActorOfClass(Change, Footprint.ActorClasses))
 			{
 				return FString::Printf(TEXT("the actor %s changed"), *Change.Path);
 			}
 			continue;
 		}
 		const FName Package(*Change.Path);
-		if (Footprint.bActors && InLevel(Package, Level))
+		if (Footprint.bActors && Change.bWithin && InLevel(Package, Level))
 		{
 			return FString::Printf(TEXT("the level %s changed"), *Change.Path);
 		}
@@ -222,6 +232,11 @@ FString Touched(const FFootprint& Footprint, const TSharedPtr<FJsonObject>& Para
 		for (FName User : Users.Packages)
 		{
 			const FString Name = User.ToString();
+			// What uses it reaches a held caller's audit only when it is the caller's own.
+			if (bHeld && !McpCapabilityPrincipal::PathWithinAny(Changes.Prefixes, Name))
+			{
+				continue;
+			}
 			const FString Via = User == Package ? FString() : FString::Printf(TEXT(", which %s uses"), *Name);
 			if (Footprint.bLevelAssets && InLevel(User, Level))
 			{
@@ -237,7 +252,7 @@ FString Touched(const FFootprint& Footprint, const TSharedPtr<FJsonObject>& Para
 				return FString::Printf(TEXT("%s changed%s, under the folder it audits"), *Change.Path, *Via);
 			}
 		}
-		if (Users.bOverflow)
+		if (Users.bOverflow && Change.bWithin)
 		{
 			return FString::Printf(TEXT("%s changed, and the packages using it are more than the %d followed: one not followed may be what it reads"),
 				*Change.Path, Reach.GetLimit());
