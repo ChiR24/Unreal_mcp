@@ -6,21 +6,19 @@
  * out; the parent alone, named as one package, is clean. A World Partition map under the root keeps its actors in
  * files of their own under /Game/__ExternalActors__: they are read with the root and are in the change as the map's
  * (actorOf); one of them named alone lies under the root through its map and is blocked by the new map left out. The
- * first case runs before any of them exists, so its root's actor folders are not on disk and are read all the same. A
- * map committed with its only actor, the actor then deleted and the folder of the map's actor files removed with it (as
- * Git removes a folder its last file leaves; Subversion keeps it), still has that file's delete in the change. Roots
+ * first case runs before any of them exists, so its root's actor folders are not on disk and are read all the same. Roots
  * that are not content paths, a budget past the most, and named packages that do not exist or lie outside paths are
  * refused.
  *
- * A teammate's newer revision on the server and a lock another user holds need a second user, so they run outside
- * this suite. The committed map stays in the working copy's repository; its delete is left pending in the working copy.
+ * A teammate's newer revision on the server and a lock another user holds need a second user, and an actor file deleted
+ * with its folder needs Git (which removes a folder its last file leaves; Subversion keeps it), so they run outside this
+ * suite.
  */
 
 import { runToolTests } from '../../test-runner.mjs';
 
 const ts = Date.now();
 const DIR = `/Game/PreflightTest_${ts}`;
-const CELL = `/Game/PreflightCell_${ts}`;
 const R = 'structuredContent.result';
 const SVN = 'Setup: the Subversion provider';
 
@@ -60,22 +58,7 @@ const testCases = [
     { path: `${R}.verdict`, equals: 'blocked', label: 'blocked' },
     { path: `${R}.change`, length: 1, label: 'the actor file only' },
     { path: `${R}.conflicts`, includesObject: { kind: 'map_left_out', other: `${DIR}/L_PfWorld` }, label: 'its new map left out' }] },
-  // A map's last actor deleted: its file is deleted, and the folder of the map's actor files goes too. The root's mirror
-  // folder is then gone from disk, and the file's delete is still read from it.
-  { scenario: 'Setup: a World Partition map under a root of its own', toolName: 'manage_level_structure', arguments: { action: 'create_level', levelName: 'L_PfCell', levelPath: CELL.slice(1), bCreateWorldPartition: true, save: true, loadAfterCreate: true }, expected: 'success', timeoutMs: 60000 },
-  { scenario: 'Setup: its only actor', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: `PfCellCube_${ts}`, location: { x: 0, y: 0, z: 100 } }, expected: 'success' },
-  { scenario: 'Setup: save the map and its actor file', toolName: 'manage_level', arguments: { action: 'save' }, expected: 'success', timeoutMs: 60000 },
-  { scenario: 'Setup: find the map\'s actor file', dependsOn: SVN, toolName: 'manage_asset', arguments: { action: 'preflight_submit', paths: [CELL] }, expected: 'success', timeoutMs: 30000, assertions: [
-    { path: `${R}.change`, includesObject: { actorOf: `${CELL}/L_PfCell`, op: 'add' }, label: 'the actor file added' }],
-    captureResult: { key: 'cellActorFile', fromField: 'result.change', where: { path: 'actorOf', equals: `${CELL}/L_PfCell` }, selectField: 'package' } },
-  { scenario: 'Setup: commit the map and its actor file', dependsOn: SVN, toolName: 'manage_asset', arguments: { action: 'source_control_submit', paths: [`${CELL}/L_PfCell`, '${captured:cellActorFile}'], description: 'preflight test: a World Partition map and its actor' }, expected: 'success', timeoutMs: 60000 },
-  { scenario: 'Setup: delete the actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: `PfCellCube_${ts}` }, expected: 'success' },
-  { scenario: 'Setup: save the map, which deletes the actor file', toolName: 'manage_level', arguments: { action: 'save' }, expected: 'success', timeoutMs: 60000 },
-  { scenario: 'Setup: remove the folder of the map\'s actor files, empty now', toolName: 'manage_asset', arguments: { action: 'delete', path: `/Game/__ExternalActors__/${CELL.slice(6)}`, force: true }, expected: 'success' },
-  { scenario: 'PREFLIGHT: an actor file deleted with its folder is in the change', dependsOn: SVN, toolName: 'manage_asset', arguments: { action: 'preflight_submit', paths: [CELL] }, expected: 'success', timeoutMs: 30000, assertions: [
-    { path: `${R}.change`, includesObject: { actorOf: `${CELL}/L_PfCell`, op: 'delete' }, label: 'the actor file deleted, its folder gone' },
-    { path: `${R}.change`, includesObject: { package: `${CELL}/L_PfCell`, op: 'edit' }, label: 'the map saved without it' }] },
-  { scenario: 'Cleanup: leave the World Partition maps', toolName: 'manage_level', arguments: { action: 'create_level', levelPath: `/Game/PreflightTestAfter_${ts}/L_After`, levelName: 'L_After' }, expected: 'success', timeoutMs: 60000 },
+  { scenario: 'Cleanup: leave the World Partition map', toolName: 'manage_level', arguments: { action: 'create_level', levelPath: `/Game/PreflightTestAfter_${ts}/L_After`, levelName: 'L_After' }, expected: 'success', timeoutMs: 60000 },
 
   { scenario: 'ERROR: a root that is not a content path', toolName: 'manage_asset', arguments: { action: 'preflight_submit', paths: ['Game Stuff'] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a budget past the most (the schema refuses it)', toolName: 'manage_asset', arguments: { action: 'preflight_submit', paths: [DIR], budgetSeconds: 121 }, expected: 'error|OUT_OF_RANGE', assertions: [
@@ -85,7 +68,6 @@ const testCases = [
     { path: 'structuredContent.message', includes: `${DIR}/M_Pf lies outside paths (${DIR}/Empty)`, label: 'names the package and the roots' }] },
 
   { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', path: DIR, force: true }, expected: 'success|not found' },
-  { scenario: 'Cleanup: the committed map', toolName: 'manage_asset', arguments: { action: 'delete', path: CELL, force: true }, expected: 'success|not found' },
   { scenario: 'Cleanup: the provider in use before', dependsOn: SVN, toolName: 'manage_asset', arguments: { action: 'source_control', sourceControlOp: 'enable', provider: '${captured:priorProvider}' }, expected: 'success' },
 ];
 
