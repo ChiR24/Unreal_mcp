@@ -134,7 +134,6 @@ describe('actor finders keep a path-restricted caller inside its prefixes', () =
     for (const file of [
       'Domains/GameFramework/McpGameFrameworkPlayerFlow.cpp',
       'Domains/Landscape/McpLandscapeLookup.cpp',
-      'Domains/Lighting/McpLightingSky.cpp',
       '../../EngineWirePCG/Private/McpPCGWorld.cpp',
       'Domains/Performance/Budget/McpFrameBudgetKnobs.cpp',
       'Domains/Render/McpRenderSupport.h',

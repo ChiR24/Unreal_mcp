@@ -110,7 +110,6 @@ bool HandleEnsureSingleSkyLight(
 
     FString TargetName;
     Payload->TryGetStringField(TEXT("name"), TargetName);
-    const bool bNameAsked = !TargetName.IsEmpty();
     if (TargetName.IsEmpty())
     {
         TargetName = TEXT("SkyLight");
@@ -122,25 +121,26 @@ bool HandleEnsureSingleSkyLight(
         Subsystem.SendAutomationError(RequestingSocket, RequestId, TEXT("No editor level to keep one sky light in."), TEXT("NO_WORLD"));
         return true;
     }
-    // Every sky light counts, whoever's level holds it, since their light adds up; only those the caller may see are
-    // named, or kept, or changed.
+    // A caller that may see the whole level counts every sky light in it, since their light adds up. A caller held to
+    // paths is told of, keeps and changes only those in levels inside them: how many another team's level streamed into
+    // its world holds moves each time that team adds or deletes one, so nothing this call says or does depends on them,
+    // and every reply says so in the same words.
     TArray<AActor*> SkyLights;
-    for (AActor* Actor : McpHandlerUtils::GetAllLevelActorsUnheld())
+    for (AActor* Actor : McpHandlerUtils::GetAllLevelActors())
     {
         if (Actor && Actor->IsA<ASkyLight>())
         {
             SkyLights.Add(Actor);
         }
     }
-    const TArray<AActor*> Seen = SkyLights.FilterByPredicate([](const AActor* Actor)
-        { return McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor); });
+    const bool bHeld = McpCapabilityPrincipal::ActiveRequestIsPathRestricted();
 
     // Removing the extra sky lights deletes actors, which is the destructive delete's work, with its consent: this
     // write destroyed every other sky light without either. It names the one to keep and the ones to delete.
     if (SkyLights.Num() > 1)
     {
-        AActor* Keep = Seen.IsEmpty() ? nullptr : Seen[0];
-        for (AActor* SkyLight : Seen)
+        AActor* Keep = SkyLights[0];
+        for (AActor* SkyLight : SkyLights)
         {
             if (SkyLight->GetActorLabel() == TargetName)
             {
@@ -149,7 +149,7 @@ bool HandleEnsureSingleSkyLight(
             }
         }
         TArray<FString> Others;
-        for (AActor* SkyLight : Seen)
+        for (AActor* SkyLight : SkyLights)
         {
             if (SkyLight != Keep)
             {
@@ -157,23 +157,11 @@ bool HandleEnsureSingleSkyLight(
             }
         }
         TSharedPtr<FJsonObject> Details = McpHandlerUtils::CreateResultObject();
-        FString Message = FString::Printf(TEXT("The level has %d sky lights, and their light adds up."), SkyLights.Num());
-        if (Keep)
-        {
-            Details->SetStringField(TEXT("keep"), McpActorRef(Keep));
-        }
-        // Only the caller's own extra sky lights are its to delete.
-        if (Keep && !Others.IsEmpty())
-        {
-            Message += FString::Printf(TEXT(" Delete all but %s with control_actor delete (actorNames: %s), then call this again."),
-                *McpActorRef(Keep), *FString::Join(Others, TEXT(", ")));
-        }
+        Details->SetStringField(TEXT("keep"), McpActorRef(Keep));
         Details->SetArrayField(TEXT("remove"), McpHandlerUtils::ToJsonStringArray(Others));
-        if (const int32 Outside = SkyLights.Num() - Seen.Num())
-        {
-            Details->SetNumberField(TEXT("outsideCallerPaths"), Outside);
-            Message += FString::Printf(TEXT(" Sky lights in levels outside this caller's paths: %d, counted and not named."), Outside);
-        }
+        const FString Message = FString::Printf(TEXT("The level has %d sky lights, and their light adds up. Delete all but %s with "
+            "control_actor delete (actorNames: %s), then call this again.%s"), SkyLights.Num(), *McpActorRef(Keep),
+            *FString::Join(Others, TEXT(", ")), bHeld ? TEXT(" Sky lights in levels outside this caller's paths are not counted.") : TEXT(""));
         Subsystem.SendAutomationResponse(RequestingSocket, RequestId, false, Message, Details, TEXT("MULTIPLE_SKY_LIGHTS"));
         return true;
     }
@@ -181,26 +169,6 @@ bool HandleEnsureSingleSkyLight(
     AActor* Kept = SkyLights.Num() == 1 ? SkyLights[0] : nullptr;
     bool bRecapture = false;
     Payload->TryGetBoolField(TEXT("recapture"), bRecapture);
-    if (Kept && Seen.IsEmpty())
-    {
-        // The level has its one sky light, in a level outside the caller's paths: counted, never named, and never
-        // written. A recapture would write to it, and so would a name asked for; whether it already bears that name is
-        // not the caller's to learn (each guess would answer it), so a name asked for is refused whatever its label is.
-        if (bRecapture || bNameAsked)
-        {
-            Subsystem.SendAutomationError(RequestingSocket, RequestId,
-                TEXT("The level's one sky light lies in a level outside the caller's allowed paths, so it cannot be renamed or "
-                     "recaptured; nothing was changed."), TEXT("PATH_NOT_PERMITTED"));
-            return true;
-        }
-        TSharedPtr<FJsonObject> Counted = McpHandlerUtils::CreateResultObject();
-        Counted->SetBoolField(TEXT("spawned"), false);
-        Counted->SetBoolField(TEXT("relabelled"), false);
-        Counted->SetNumberField(TEXT("outsideCallerPaths"), 1);
-        Subsystem.SendAutomationResponse(RequestingSocket, RequestId, true,
-            TEXT("The level has one sky light, in a level outside this caller's paths: counted and not named; nothing was changed."), Counted);
-        return true;
-    }
     const bool bSpawned = Kept == nullptr;
     const bool bRelabelled = Kept && Kept->GetActorLabel() != TargetName;
     // Only a spawn or a relabel opens an undo step: capturing the sky light when nothing changes dirtied the level.
@@ -242,7 +210,8 @@ bool HandleEnsureSingleSkyLight(
         Transaction->DescribeInto(Resp);
     }
     Subsystem.SendAutomationResponse(RequestingSocket, RequestId, true,
-        bSpawned ? TEXT("The level had no sky light; one was spawned") : TEXT("The level has one sky light"), Resp);
+        FString(bSpawned ? TEXT("The level had no sky light; one was spawned") : TEXT("The level has one sky light")) +
+            (bHeld ? TEXT(" (sky lights in levels outside this caller's paths are neither counted nor changed)") : TEXT("")), Resp);
     return true;
 }
 
