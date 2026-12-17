@@ -53,7 +53,8 @@ bool IsCall(const McpGraphCode::FSExpr& Form);
 bool IsOperator(const McpGraphCode::FSExpr& Form);
 /** A literal, null, or a name with a dotted path into it (name.field.0.field), as JSON. */
 bool EvalAtom(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out, FString& OutError);
-/** Op on two values: == and != on anything (by value), the rest on numbers; null when it does not apply. */
+/** Op on two values: == and != on anything (by value), + also on text and on two lists (joined), the rest on numbers;
+ *  null when it does not apply. */
 TSharedPtr<FJsonValue> Apply(const FString& Op, const TSharedPtr<FJsonValue>& A, const TSharedPtr<FJsonValue>& B);
 /** Truth of a value: false, 0, "", null, an empty array or object are false. */
 bool IsTrue(const TSharedPtr<FJsonValue>& Value);

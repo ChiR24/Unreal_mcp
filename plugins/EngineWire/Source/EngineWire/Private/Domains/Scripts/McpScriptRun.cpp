@@ -241,6 +241,16 @@ bool FRunner::Eval(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShare
         return Fail(Expr.Line, TEXT("SCRIPT_INVALID"), FString::Printf(TEXT("(%s ...) is not an expression."), *Head));
     }
     Out = Apply(Head, Args[0], Args[1]);
-    return Out.IsValid() || Fail(Expr.Line, TEXT("SCRIPT_TYPE"), FString::Printf(TEXT("(%s a b) takes two numbers here (+ also joins text; / never divides by 0)."), *Head));
+    if (Out.IsValid() && Out->Type == EJson::Array)
+    {
+        // Two lists joined: counted as (list ...) is, or a few lines doubling a list build one no walk of it finishes.
+        const int64 Nodes = SizeOf(Args[0]) + SizeOf(Args[1]);
+        if (Nodes > MaxValueNodes)
+        {
+            return Fail(Expr.Line, TEXT("SCRIPT_BUDGET"), FString::Printf(TEXT("the value would hold over %d items, a value used twice counting twice."), MaxValueNodes));
+        }
+        Sizes.Add(Out, Nodes);
+    }
+    return Out.IsValid() || Fail(Expr.Line, TEXT("SCRIPT_TYPE"), FString::Printf(TEXT("(%s a b) takes two numbers here (+ also joins text, or two lists; / never divides by 0)."), *Head));
 }
 } // namespace McpScript

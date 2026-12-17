@@ -116,6 +116,16 @@ bool FMcpScriptTest::RunTest(const FString& Parameters)
     // A loop's lets bind nothing outside it, so no list could be gathered in one; map makes one value per item.
     TestEqual(TEXT("map collects one value per item"), Picks(TEXT("(let xs (map a (list 1 2 3) (* a 2)))\n(return (+ xs.0 xs.2))")), 8.0);
     TestEqual(TEXT("a map over no list stops the script"), Picks(TEXT("(return (map a 5 a))")), -1.0);
+    // What two reads found goes to one loop: + joins two lists, in order.
+    TestEqual(TEXT("+ joins two lists"), Picks(TEXT("(let xs (+ (list 1 2) (list 30)))\n(return (+ xs.0 xs.2))")), 31.0);
+    TestEqual(TEXT("a list and a number do not add"), Picks(TEXT("(return (+ (list 1) 2))")), -1.0);
+    // A joined list is counted as a made one is: doubling a thousand items ten times is past what a value may hold.
+    FString Doubling = TEXT("(let a0 (range 1000))\n");
+    for (int32 Step = 1; Step <= 11; ++Step)
+    {
+        Doubling += FString::Printf(TEXT("(let a%d (+ a%d a%d))\n"), Step, Step - 1, Step - 1);
+    }
+    TestEqual(TEXT("a list doubled past the limit stops the script"), Picks(*(Doubling + TEXT("(return 1)"))), -1.0);
 
     // A pass after a wait on a step goes again from the first form: run twice, the runner rebuilds its values and
     // returns what it did the first time.

@@ -185,6 +185,13 @@ TSharedPtr<FJsonValue> Apply(const FString& Op, const TSharedPtr<FJsonValue>& A,
     {
         return MakeShared<FJsonValueString>(Text(A) + Text(B));
     }
+    // Two lists join into one, in order: what two reads found goes to one loop or one call.
+    if (Op == TEXT("+") && A.IsValid() && B.IsValid() && A->Type == EJson::Array && B->Type == EJson::Array)
+    {
+        TArray<TSharedPtr<FJsonValue>> Joined = A->AsArray();
+        Joined.Append(B->AsArray());
+        return MakeShared<FJsonValueArray>(Joined);
+    }
     double X = 0.0;
     double Y = 0.0;
     if (!A.IsValid() || !B.IsValid() || A->Type != EJson::Number || B->Type != EJson::Number || !A->TryGetNumber(X) || !B->TryGetNumber(Y))

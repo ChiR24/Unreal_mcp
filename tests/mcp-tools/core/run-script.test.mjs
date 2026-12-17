@@ -73,6 +73,14 @@ const testCases = [
 (return (+ labels.0 labels.2))`), expected: 'success', assertions: [
     { path: 'structuredContent.result.returned', includes: PREFIX, label: 'labels read from the gathered list' },
   ] },
+  // What two reads found goes to one loop: + joins two lists, in order.
+  { scenario: 'READ: + joins the lists two reads returned', toolName: 'system_control', arguments: run(`(let first (control_actor.list :filter "${PREFIX}"))
+(let again (control_actor.list :filter "${PREFIX}"))
+(let both (+ (map c first.actors c.label) (map c again.actors c.label)))
+(return (obj :count (+ first.count again.count) :last (+ "" both.5)))`), expected: 'success', assertions: [
+    { path: 'structuredContent.result.returned.count', equals: 6, label: 'three crates, read twice' },
+    { path: 'structuredContent.result.returned.last', includes: PREFIX, label: 'the sixth item is the second read\'s third label' },
+  ] },
   // A script is code, so it may run past the name limit every other string stops at.
   { scenario: 'READ: a script longer than the default string limit runs', toolName: 'system_control', arguments: run(`; ${'a comment that only pads the script '.repeat(40)}\n(return 1)`), expected: 'success' },
   { scenario: 'ERROR: a step\'s string longer than an FName holds is refused as a direct call\'s is, and nothing runs', toolName: 'system_control', arguments: run(`(control_actor.add_tag :actorName "${A}" :tag "${'Z'.repeat(1100)}")`), expected: 'error|OUT_OF_RANGE', assertions: [{ path: 'structuredContent.errorCode', equals: 'OUT_OF_RANGE', label: 'the step was refused by the length check' }] },
