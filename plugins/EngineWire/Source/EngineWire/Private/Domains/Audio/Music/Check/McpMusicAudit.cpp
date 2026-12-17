@@ -45,110 +45,6 @@ int32 FindLag(const FPlayback& Play, bool& bOutMeasured)
     return Lag;
 }
 
-struct FLandings
-{
-    TArray<FString> Details;
-    double WorstMs = 0.0;
-    bool bAll = false;
-};
-
-// Whether the model moves any stem's gain at the tick's block: a fade that starts there moves the gain in that block, so
-// gains equal from the block before to the block after mean the request changed nothing audible.
-bool MovesMix(const FPlayback& Play, int32 TickBlock)
-{
-    const int32 From = FMath::Clamp(TickBlock - 1, 0, Play.Blocks - 1), To = FMath::Clamp(TickBlock + 1, From, Play.Blocks - 1);
-    for (int32 I = 0; I < Play.K; ++I)
-    {
-        for (int32 B = From + 1; B <= To; ++B)
-        {
-            if (!FMath::IsNearlyEqual(Play.Predicted[I][B], Play.Predicted[I][From], 1e-9))
-            {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
-// Where each change landed: the model's gains moved by whole blocks, the shift that best explains the output from just
-// before the tick to the fade's end.
-FLandings Land(const FPlayback& Play, const TArray<FRequest>& Requests, int32 PerWindow)
-{
-    const McpMusicScore::FScore& Score = Play.Score;
-    const int32 BlockFrames = Play.BlockFrames, Frames = Play.Frames;
-    const double SR = Play.SR;
-    const TArray<int32> TickFrames = Ticks(EnginePeriodFrames(Play.Written.PeriodS, SR), BlockFrames, Frames);
-    FLandings Out;
-    Out.bAll = Requests.Num() > 0 || Score.States.Num() <= 1;
-    for (const FRequest& Request : Requests)
-    {
-        int32 Tick = INDEX_NONE;
-        for (const int32 T : TickFrames)
-        {
-            if (T >= Request.Frame)
-            {
-                Tick = T;
-                break;
-            }
-        }
-        if (Tick == INDEX_NONE || Tick >= Frames)
-        {
-            // A change the render ends before is not heard, so it is not proven to land.
-            Out.bAll = false;
-            Out.Details.Add(FString::Printf(TEXT("%s asked at %.3f s lands after the %.1f s render: not heard"), *StateName(Score, Request.State), Request.Frame / SR, Frames / SR));
-            continue;
-        }
-        if (!MovesMix(Play, Tick / BlockFrames))
-        {
-            // Every landing predicts the same output, so there is no timing to read: say so rather than score a shift.
-            Out.Details.Add(FString::Printf(TEXT("%s asked at %.3f s changes no stem's gain: no audible change to measure"), *StateName(Score, Request.State), Request.Frame / SR));
-            continue;
-        }
-        const int32 TickWindow = Tick / BlockFrames / PerWindow;
-        const int32 Span = FMath::CeilToInt(Score.FadeSeconds() * SR / BlockFrames / PerWindow) + 3;
-        int32 BestShift = 0;
-        double BestCost = 1e300;
-        bool bAny = false;
-        constexpr int32 Reach = 24;
-        const int32 RegionFrom = FMath::Max(0, (TickWindow - 3) * PerWindow * BlockFrames);
-        const int32 RegionTo = FMath::Min(Frames, (TickWindow + Span) * PerWindow * BlockFrames);
-        for (int32 Shift = -Reach; Shift <= Reach; ++Shift)
-        {
-            // The output's residual against the whole predicted mix with the gains moved by Shift blocks: the
-            // likeliest landing is the shift that leaves least.
-            double Cost = 0.0;
-            int32 Used = 0;
-            for (int32 N = RegionFrom; N < RegionTo; ++N)
-            {
-                double L = 0.0, R = 0.0;
-                for (int32 I = 0; I < Play.K; ++I)
-                {
-                    const int32 P = Play.Position(I, N - Play.Lag);
-                    if (P != INDEX_NONE)
-                    {
-                        const double G = Play.GainAt(I, N - Shift * BlockFrames);
-                        L += G * Score.Stems[I].Left[P];
-                        R += G * Score.Stems[I].Right[P];
-                    }
-                }
-                Cost += FMath::Square(Play.Left[N] - L) + FMath::Square(Play.Right[N] - R);
-                ++Used;
-            }
-            if (Used > 0 && Cost < BestCost)
-            {
-                BestCost = Cost;
-                BestShift = Shift;
-                bAny = true;
-            }
-        }
-        const double Ms = 1000.0 * BestShift * BlockFrames / SR;
-        Out.WorstMs = FMath::Max(Out.WorstMs, FMath::Abs(Ms));
-        Out.bAll = Out.bAll && bAny && FMath::Abs(BestShift) <= 1;
-        Out.Details.Add(FString::Printf(TEXT("%s asked at %.3f s landed at the tick %.3f s (%+.0f ms)"), *StateName(Score, Request.State), Request.Frame / SR, Tick / SR, Ms));
-    }
-    return Out;
-}
-
 struct FTempo
 {
     double Bpm = 0.0, Wanted = 0.0, Level = 1.0, Error = 1.0, PhaseMs = 1e9;
@@ -246,7 +142,17 @@ FAudit Audit(const FWritten& Written, const McpMusicScore::FScore& Score, int32 
         C.Add(TEXT("latency"), FMath::Abs(Lag) <= BlockFrames, FMath::Abs(Lag) <= BlockFrames ? FString::Printf(TEXT("the stems play from the first block (lag %d frames)"), Lag)
                                                                                            : FString::Printf(TEXT("the stems lag the graph by %d frames (%.1f ms)"), Lag, 1000.0 * Lag / SR));
     }
-    C.Add(TEXT("transitions"), Landings.bAll, Landings.Details.Num() ? FString::Join(Landings.Details, TEXT("; ")) : TEXT("no state change in the score to play"));
+    // A change off its tick (or after the render) fails; one whose landing the output cannot tell apart is not read, and
+    // with none off its tick the rule is then inconclusive, not passed.
+    const FString Changes = Landings.Details.Num() ? FString::Join(Landings.Details, TEXT("; ")) : FString(TEXT("no state change in the score to play"));
+    if (Landings.bAll && Landings.Unread > 0)
+    {
+        C.AddInconclusive(TEXT("transitions"), FString::Printf(TEXT("inconclusive: %d change%s not read (%s)"), Landings.Unread, Landings.Unread == 1 ? TEXT("'s landing is") : TEXT("s' landings are"), *Changes));
+    }
+    else
+    {
+        C.Add(TEXT("transitions"), Landings.bAll, Changes);
+    }
     const FString Aliased = Gains.Aliased ? FString::Printf(TEXT("; in %d of %d windows stems play one signal, so their gains there are not read"), Gains.Aliased, Gains.Windows)
                                           : FString();
     if (!Gains.bMeasured)

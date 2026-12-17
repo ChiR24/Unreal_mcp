@@ -207,8 +207,9 @@ bool FMcpMusicClockDrivesTest::RunTest(const FString& Parameters)
 
 // The render audit on renders that play exactly as the model: a change to a state with other gains lands on its tick;
 // a change to a state with the same gains has no landing to hear and says so instead of failing; two stems that play
-// one signal leave nothing unexplained, and their gains are not read (inconclusive, no rule missed). A silent render is
-// judged by no rule but that it played nothing, and silence has no beat.
+// one signal leave nothing unexplained, and their gains are not read (inconclusive, no rule missed); a change of a stem
+// silent about its tick is not read either. A silent render is judged by no rule but that it played nothing, and
+// silence has no beat.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMusicSameMixTest, "EngineWire.Audio.Music.SameMix", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FMcpMusicSameMixTest::RunTest(const FString& Parameters)
 {
@@ -225,6 +226,19 @@ bool FMcpMusicSameMixTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("and its gains are said not to be read"), Gains && Gains->Detail.Contains(TEXT("stems play one signal")));
     TestTrue(TEXT("which is inconclusive, not a failure"), Gains && Gains->bInconclusive && !Gains->bPass);
     TestEqual(TEXT("so the twin's audit misses no rule"), Twin.Checked.Failed, 0);
+    // A change that moves only a stem silent about its tick (its last second and its first, where it loops back): every
+    // landing sounds alike, so the landing is not read, rather than read at the first shift tried and failed.
+    McpMusicReadCases::FCase Rest = McpMusicReadCases::Make({1, 2}, {{1.0, 0.0}, {1.0, 1.0}});
+    for (int32 N = 0; N < Rest.Score.Stems[1].Frames; ++N)
+    {
+        Rest.Score.Stems[1].Left[N] = N < 48000 || N >= 144000 ? 0.f : Rest.Score.Stems[1].Left[N];
+    }
+    Rest.Score.Stems[1].Right = Rest.Score.Stems[1].Left;
+    const McpMusicCheck::FAudit Resting = McpMusicReadCases::Played(Rest);
+    const McpMusicCheck::FRule* Unread = Rule(Resting.Checked, TEXT("transitions"));
+    TestTrue(TEXT("a change on a silent stem is not read"), Unread && Unread->bInconclusive && Unread->Detail.Contains(TEXT("not read")));
+    TestFalse(TEXT("and not read as a landing off its tick"), Unread && Unread->Detail.Contains(TEXT("-240 ms")));
+    TestEqual(TEXT("so it misses no rule"), Resting.Checked.Failed, 0);
     const McpMusicReadCases::FCase Quiet = McpMusicReadCases::Make({1}, {{0.5}, {0.9}});
     int32 Frames = 0;
     const TArray<McpMusicCheck::FRequest> Requests = McpMusicCheck::Schedule(Quiet.Score, 480, Frames);

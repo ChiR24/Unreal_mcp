@@ -68,4 +68,14 @@ struct FGainRead
     bool bMeasured = false;         // some window read a gain: with none, Rms and Worst measure nothing
 };
 FGainRead ReadGains(const FPlayback& Play);
+
+/** Where the scheduled changes landed against the ticks the model predicts (McpMusicLand.cpp). */
+struct FLandings
+{
+    TArray<FString> Details;
+    double WorstMs = 0.0;
+    bool bAll = false; // no change landed off its tick, or after the render
+    int32 Unread = 0;  // changes whose landing the output does not tell apart (inconclusive)
+};
+FLandings Land(const FPlayback& Play, const TArray<FRequest>& Requests, int32 PerWindow);
 } // namespace McpMusicCheck
