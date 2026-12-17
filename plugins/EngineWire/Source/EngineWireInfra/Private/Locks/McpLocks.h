@@ -45,6 +45,11 @@ struct FFile
 /** A file's class: held, lockable, new (not on the server yet), locked_by_other, not_at_head, other_branch, conflicted, unlockable or unknown. */
 FString Classify(const FState& State, FString& OutDetail);
 
+/** Whether a checked-out file is held by this editor on the provider named Provider. Not on Git, the engine's provider
+ *  without checkouts: it reports every tracked file checked out (IsCheckedOut is IsSourceControlled there) and none held
+ *  by another, so its checked out says only that the file is tracked. */
+bool CheckOutHolds(const FString& Provider);
+
 /** Whether the class stops an edit (another holds it, it is behind the server, conflicted, or edited on another branch). */
 bool Blocks(const FString& Class);
 
