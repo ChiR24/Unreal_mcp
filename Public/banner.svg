@@ -44,6 +44,6 @@
     <use href="#logo" x="350" y="66" width="580" height="89.8" opacity=".55" filter="url(#bloom)"/>
     <use href="#logo" x="350" y="66" width="580" height="89.8"/>
     <text class="tag" x="640" y="232">Wire your AI into Unreal Engine</text>
-    <text class="sub" x="640" y="272">MCP SERVER + EDITOR PLUGIN  ·  ONE TOOL, 400+ CAPABILITIES  ·  UNREAL ENGINE 5.0 – 5.8</text>
+    <text class="sub" x="640" y="272">MCP SERVER + EDITOR PLUGIN  ·  ONE TOOL, 750+ CAPABILITIES  ·  UNREAL ENGINE 5.0 – 5.9</text>
   </g>
 </svg>

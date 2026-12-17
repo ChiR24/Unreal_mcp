@@ -61,7 +61,7 @@ namespace McpNiagaraAuthoringHandlers
 // Spawn/Initialization/InitializeParticle (superseded by .../V2/InitializeParticle)
 // and Update/Forces/DragForce (superseded by Update/Forces/Drag). Inserting a
 // deprecated module is what left the emitter stack reporting "The module has
-// unmet dependencies". The plugin supports UE 5.0-5.8 and the successors do not
+// unmet dependencies". The plugin supports UE 5.0-5.9 and the successors do not
 // exist on the older engines, so prefer the current path and fall back to the
 // legacy one only when the current package is genuinely absent.
 inline FString McpPreferredModulePath(const TCHAR* Current, const TCHAR* Legacy)
