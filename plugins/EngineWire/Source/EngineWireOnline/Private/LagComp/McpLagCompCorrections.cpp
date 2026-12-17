@@ -29,6 +29,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Misc/App.h"
 #include "Misc/OutputDeviceRedirector.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 
 namespace McpLagComp
@@ -172,6 +173,10 @@ bool HandleTestCorrections(UEngineWireSubsystem& Bridge, const FString& RequestI
 	TArray<AActor*> Tracked;
 	for (TActorIterator<AActor> It(Server); It; ++It)
 	{
+		if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(*It))
+		{
+			continue;
+		}
 		const APawn* Pawn = Cast<APawn>(*It);
 		const APlayerController* Player = Pawn ? Cast<APlayerController>(Pawn->GetController()) : nullptr;
 		if (Names.IsEmpty() ? (Player && !Player->IsLocalController()) : (Names.Contains(It->GetActorNameOrLabel()) || Names.Contains(It->GetName())))

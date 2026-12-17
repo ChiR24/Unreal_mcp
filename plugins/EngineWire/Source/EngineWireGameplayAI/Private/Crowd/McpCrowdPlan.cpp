@@ -25,6 +25,7 @@
 #include "ScopedTransaction.h"
 #include "Components/CapsuleComponent.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpCrowd
 {
@@ -230,7 +231,7 @@ bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& Reques
 			TArray<AActor*> Old;
 			for (TActorIterator<AActor> It(World); It; ++It)
 			{
-				if (It->ActorHasTag(AgentTag) && It->GetActorLabel().StartsWith(Prefix))
+				if (McpCapabilityPrincipal::ActiveRequestPermitsObject(*It) && It->ActorHasTag(AgentTag) && It->GetActorLabel().StartsWith(Prefix))
 				{
 					Old.Add(*It);
 				}

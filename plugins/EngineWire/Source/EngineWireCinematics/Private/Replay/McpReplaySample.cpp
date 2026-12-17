@@ -12,6 +12,7 @@
 #include "Engine/DemoNetDriver.h"
 #include "EngineUtils.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpReplay
 {
@@ -51,6 +52,10 @@ AActor* FProbe::Counterpart(UWorld& World, int32 Index, int32 Sample)
 	double BestCm = 200.0;
 	for (TActorIterator<AActor> It(&World); It; ++It)
 	{
+		if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(*It))
+		{
+			continue;
+		}
 		if (It->GetName() == Track.Name && !Track.bSpawned)
 		{
 			Best = *It;

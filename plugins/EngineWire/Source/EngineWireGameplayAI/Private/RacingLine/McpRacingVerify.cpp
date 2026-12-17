@@ -18,6 +18,7 @@
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "HAL/PlatformTime.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpRacingActions
 {
@@ -114,6 +115,10 @@ bool Judge(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FJudged& Out)
 	{
 		for (TActorIterator<AActor> It(World); It; ++It)
 		{
+			if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(*It))
+			{
+				continue;
+			}
 			if (It->ActorHasTag(McpRacingStore::LineTag) && It->GetActorLabel() == TEXT("RacingLine_") + Track.Name)
 			{
 				LineActor = *It;

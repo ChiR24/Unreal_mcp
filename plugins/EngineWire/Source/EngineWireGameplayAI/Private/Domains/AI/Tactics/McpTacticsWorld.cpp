@@ -18,6 +18,7 @@
 #include "NavigationPath.h"
 #include "NavigationSystem.h"
 #include "UObject/Package.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpTactics {
 namespace {
@@ -63,6 +64,9 @@ bool Stage(FScene &Scene, UClass &Soldier, UBlackboardData &Blackboard, const TS
     return false;
   }
   for (TActorIterator<AActor> It(&Scene.World); It && !ThreatName.IsEmpty() && !Scene.Threat; ++It) {
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)) {
+      continue;
+    }
     Scene.Threat = It->GetName() == ThreatName || It->GetActorLabel() == ThreatName ? *It : nullptr;
   }
   if (!ThreatName.IsEmpty() && !Scene.Threat) {

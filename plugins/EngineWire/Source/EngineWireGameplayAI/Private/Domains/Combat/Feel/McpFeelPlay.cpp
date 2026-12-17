@@ -16,6 +16,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerStart.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpFeel {
 namespace {
@@ -49,6 +50,9 @@ bool TargetNear(UWorld &World, const FSpec &Spec, const FString &Name, const FVe
   constexpr double Room = 300.0;
   UClass *Target = LoadObject<UClass>(nullptr, *Spec.TargetClass);
   for (TActorIterator<AActor> It(&World); It; ++It) {
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)) {
+      continue;
+    }
     const bool bCandidate = (Target && It->IsA(Target)) || It->IsA<APlayerStart>();
     if (!bCandidate || It->GetActorLabel() == Name || (Name == TEXT("player") && It->IsA<APlayerStart>())) {
       continue;
