@@ -222,7 +222,16 @@ bool FMcpSweetenerHearTest::RunTest(const FString& Parameters)
     // The first and second one-shots are the same audio: an event of either is ambiguous, whichever of them it predicts.
     TestEqual(TEXT("the first and second one-shots' events are ambiguous both ways"), Heard.Ambiguous, Twins);
     TestTrue(TEXT("identity passes on a render that is the prediction"), Heard.Checked.Rules.ContainsByPredicate([](const McpMusicCheck::FRule& R) { return R.Name == TEXT("identity") && R.bPass; }));
-    TestTrue(TEXT("every onset on its tick"), Heard.WorstOffsetFrames == 0.0 && Heard.Checked.Failed == 0);
+    TestTrue(TEXT("every onset matches at its tick"), Heard.Untimed == 0 && Heard.WorstOffsetFrames == 0.0 && Heard.Checked.Failed == 0);
+    // The same render three frames late: each onset is found within its search, off its tick, and timing fails.
+    TArray<float> LateL, LateR;
+    LateL.Init(0.f, 3);
+    LateR.Init(0.f, 3);
+    LateL.Append(Left.GetData(), Frames - 3);
+    LateR.Append(Right.GetData(), Frames - 3);
+    const McpSweeteners::FHeard Late = McpSweeteners::Hear(Written, Spec, Seed, Block, LateL, LateR);
+    TestTrue(TEXT("a late render is found 3 frames off, and timing fails"), Late.WorstOffsetFrames == 3.0 && Late.Untimed == 0 &&
+             Late.Checked.Rules.ContainsByPredicate([](const McpMusicCheck::FRule& R) { return R.Name == TEXT("timing") && !R.bPass; }));
     // A render of only the twins' events: none is told apart, so identity is not measured, not passed.
     McpSweeteners::FSpec Twin = Spec;
     Twin.Sounds.SetNum(2);

@@ -107,6 +107,7 @@ struct FHeard
 {
     FRules Checked;
     int32 Events = 0, Identified = 0, Ambiguous = 0; // Ambiguous: identified events another one-shot fits as well
+    int32 Untimed = 0;                               // events whose onset was not located (see Hear)
     double WorstOffsetFrames = 0.0, WorstGainError = 0.0, ResidualShare = 1.0, PeakDb = -200.0;
 };
 
@@ -122,7 +123,10 @@ TArray<int32> Draws(const FWritten& Written, int32 Count, int32 Seed, int32 Tick
 /** The events the graph plays at Seed over Frames, by the engine's own coin and picker on its clock's ticks. */
 TArray<FEvent> Replay(const FWritten& Written, int32 Count, int32 Seed, int32 BlockFrames, double SampleRate, int32 Frames);
 
-/** The render at Seed against its replay: identity, timing and gain per event, the residual, the silence before. */
+/** The render at Seed against its replay: identity, timing and gain per event, the residual, the silence before. An
+ *  event's onset that matches at its tick is there; one that does not is searched for within two blocks while the
+ *  render's search budget lasts, and one not located (a silent onset, nothing heard there, or past the budget) leaves
+ *  timing unmeasured unless another event is found off its tick. */
 FHeard Hear(const FWritten& Written, const FSpec& Spec, int32 Seed, int32 BlockFrames, const TArray<float>& Left, const TArray<float>& Right);
 
 /** The replays over Hours of ticks, one per seed: rate, gaps, picks, no-repeat order, independence (a rule with nothing

@@ -259,6 +259,7 @@ TSharedPtr<FJsonObject> ProofJson(const FProof& Proof)
         J->SetNumberField(TEXT("worstGainError"), McpMusicSteps::Round(Each.WorstGainError, 1e-6));
         J->SetNumberField(TEXT("residualShare"), McpMusicSteps::Round(Each.ResidualShare, 1e-8));
         J->SetNumberField(TEXT("peakDb"), McpMusicSteps::Round(Each.PeakDb, 0.01));
+        J->SetNumberField(TEXT("untimed"), Each.Untimed);
         J->SetArrayField(TEXT("rules"), RulesJson(Each.Checked));
         Heard.Add(MakeShared<FJsonValueObject>(J));
     }

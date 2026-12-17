@@ -89,6 +89,15 @@ TArray<FEvent> Replay(const FWritten& Written, int32 Count, int32 Seed, int32 Bl
 
 namespace
 {
+// The onset searches one render may spend, in multiply-adds (a few seconds of a worker). An onset that matches at its
+// tick needs none, so a render that plays as replayed spends nothing; past this, an onset that does not match is left
+// unlocated (its timing not measured) rather than searched.
+constexpr int64 SearchBudget = int64(1) << 31; // mcp-cap: bound timing (an onset past it is reported unlocated, not passed)
+
+// A normalized correlation this close to 1 is the one-shot itself at that offset (float rounding apart): no other offset
+// can correlate better.
+constexpr double ExactOnset = 1.0 - 1e-9;
+
 // The output against one one-shot from frame At over Length frames: its least-squares gain and the energy it leaves.
 void Fit(const TArray<float>& Left, const TArray<float>& Right, const McpMusicScore::FStem& Sound, int32 At, int32 Length, double& OutGain, double& OutLeft)
 {
@@ -102,6 +111,20 @@ void Fit(const TArray<float>& Left, const TArray<float>& Right, const McpMusicSc
     }
     OutGain = Own > 0.0 ? Cross / Own : 0.0;
     OutLeft = FMath::Max(0.0, Energy - OutGain * Cross);
+}
+
+// The output from At against the one-shot's first Window frames, whose energy is Its: their normalized correlation.
+double Correlation(const TArray<float>& Left, const TArray<float>& Right, const McpMusicScore::FStem& Sound, int32 At, int32 Window, double Its)
+{
+    double Cross = 0.0, Mine = 0.0;
+    for (int32 N = 0; N < Window; ++N)
+    {
+        const int32 I = At + N;
+        const double L = I >= 0 && I < Left.Num() ? Left[I] : 0.0, R = I >= 0 && I < Right.Num() ? Right[I] : 0.0;
+        Cross += L * Sound.Left[N] + R * Sound.Right[N];
+        Mine += L * L + R * R;
+    }
+    return Mine > 0.0 && Its > 0.0 ? Cross / FMath::Sqrt(Mine * Its) : 0.0;
 }
 
 bool Within(double Rest, double Best) { return Rest <= Best + 1e-6 * Best + 1e-12; }
@@ -120,6 +143,7 @@ FHeard Hear(const FWritten& Written, const FSpec& Spec, int32 Seed, int32 BlockF
     PR.Init(0.f, Frames);
     TArray<FString> Misheard;
     const int32 Reach = 2 * BlockFrames;
+    int64 Spent = 0;
     for (int32 E = 0; E < Events.Num(); ++E)
     {
         const FEvent& Ev = Events[E];
@@ -135,29 +159,32 @@ FHeard Hear(const FWritten& Written, const FSpec& Spec, int32 Seed, int32 BlockF
         {
             continue;
         }
-        // Where it starts: the offset within two blocks whose window best correlates with the one-shot's onset.
+        // Where it starts: at its tick when its onset matches there; otherwise the offset within two blocks whose window
+        // best correlates with the onset, while the search budget lasts. One whose onset is silent, heard nowhere near,
+        // or not searched is not located.
         const int32 Window = FMath::Min(Length, 4096);
-        int32 Offset = 0;
-        double Best = -1.0;
-        for (int32 D = -Reach; D <= Reach; ++D)
+        double Its = 0.0;
+        for (int32 N = 0; N < Window; ++N)
         {
-            double Cross = 0.0, Mine = 0.0, Its = 0.0;
-            for (int32 N = 0; N < Window; ++N)
-            {
-                const int32 At = Ev.Frame + D + N;
-                const double L = At >= 0 && At < Frames ? Left[At] : 0.0, R = At >= 0 && At < Frames ? Right[At] : 0.0;
-                Cross += L * Sound.Left[N] + R * Sound.Right[N];
-                Mine += L * L + R * R;
-                Its += double(Sound.Left[N]) * Sound.Left[N] + double(Sound.Right[N]) * Sound.Right[N];
-            }
-            const double Score = Mine > 0.0 && Its > 0.0 ? Cross / FMath::Sqrt(Mine * Its) : 0.0;
-            if (Score > Best)
-            {
-                Best = Score;
-                Offset = D;
-            }
+            Its += double(Sound.Left[N]) * Sound.Left[N] + double(Sound.Right[N]) * Sound.Right[N];
         }
-        Out.WorstOffsetFrames = FMath::Max(Out.WorstOffsetFrames, double(FMath::Abs(Offset)));
+        int32 Offset = 0;
+        double Best = Correlation(Left, Right, Sound, Ev.Frame, Window, Its);
+        bool bLocated = Best >= ExactOnset;
+        const int64 Cost = int64(2 * Reach) * Window;
+        if (!bLocated && Its > 0.0 && Spent + Cost <= SearchBudget)
+        {
+            Spent += Cost;
+            for (int32 D = -Reach; D <= Reach; ++D)
+            {
+                const double Score = D == 0 ? Best : Correlation(Left, Right, Sound, Ev.Frame + D, Window, Its);
+                Offset = Score > Best ? D : Offset;
+                Best = FMath::Max(Best, Score);
+            }
+            bLocated = Best > 0.0;
+        }
+        Out.Untimed += bLocated ? 0 : 1;
+        Out.WorstOffsetFrames = bLocated ? FMath::Max(Out.WorstOffsetFrames, double(FMath::Abs(Offset))) : Out.WorstOffsetFrames;
         // Which it is: the predicted one-shot must fit as well as the best of all (the least of the output left at that
         // offset and its best gain). Another that fits as well as the predicted one (the same audio) cannot be told from
         // it, whichever of them is predicted: ambiguous, not misheard.
@@ -230,7 +257,16 @@ FHeard Hear(const FWritten& Written, const FSpec& Spec, int32 Seed, int32 BlockF
         : !bTold    ? FString::Printf(TEXT("%s: inconclusive, each of %d events fits another one-shot as well as the one predicted (the same audio), which no fit tells apart"), *At, Out.Events)
                     : FString::Printf(TEXT("%s: each of %d events is heard as the one-shot predicted (the best fit of all %d)%s"), *At, Out.Events, K,
                                       Out.Ambiguous ? *FString::Printf(TEXT("; %d of them fit another one-shot as well (the same audio)"), Out.Ambiguous) : TEXT("")));
-    Add(TEXT("timing"), bMeasured, Out.WorstOffsetFrames == 0.0, bMeasured ? FString::Printf(TEXT("%s: every event starts on its tick, worst %.0f frames off"), *At, Out.WorstOffsetFrames) : None);
+    // One event found off its tick fails the rule; with none, an onset not located leaves it unmeasured.
+    const bool bOff = Out.WorstOffsetFrames > 0.0;
+    const FString Unlocated = Out.Untimed ? FString::Printf(TEXT("%d of %d events' onsets were not located within %d frames of their ticks (a silent onset, nothing heard there, or past the search's work bound)"),
+                                                            Out.Untimed, Out.Events, Reach)
+                                          : FString();
+    Add(TEXT("timing"), bMeasured && (bOff || Out.Untimed == 0), !bOff,
+        !bMeasured ? None
+        : bOff     ? FString::Printf(TEXT("%s: an event starts %.0f frames off its tick%s%s"), *At, Out.WorstOffsetFrames, Out.Untimed ? TEXT("; ") : TEXT(""), *Unlocated)
+        : !Out.Untimed ? FString::Printf(TEXT("%s: every event starts on its tick"), *At)
+                       : FString::Printf(TEXT("%s: inconclusive, %s"), *At, *Unlocated));
     Add(TEXT("gain"), bMeasured, Out.WorstGainError <= 0.01, bMeasured ? FString::Printf(TEXT("%s: each one-shot at unit gain, worst %.4f off"), *At, Out.WorstGainError) : None);
     C.Add(TEXT("residual"), Out.ResidualShare <= 0.01, FString::Printf(TEXT("%s: the replay explains all but %.4f%% of the output's energy"), *At, 100.0 * Out.ResidualShare));
     C.Add(TEXT("silence"), Before <= 1e-5, FString::Printf(TEXT("%s: before the first event (%.3f s) the output peaks at %.1f dBFS"), *At, First / SR, 20.0 * FMath::LogX(10.0, FMath::Max(Before, 1e-12))));
