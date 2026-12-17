@@ -132,43 +132,47 @@ bool McpApplyVariableDefault(UBlueprint *Blueprint, FName VarName,
     return false;
   }
   const TArray<UObject *> Followers = McpPropertyCdoPropagation::CollectFollowers(CDO, VarName.ToString());
-  const FKept Kept(Property, CDO);
-  FString Text;
-  if (McpJsonScalarToString(Value, Text)) {
-    // Empty text is the zero value. The compiler skips an empty default and keeps the class default object's value,
-    // so it is cleared there: a String set to "" before would have kept its old text.
-    if (Text.IsEmpty()) {
-      Property->ClearValue_InContainer(CDO);
-    } else if (!FBlueprintEditorUtils::PropertyValueFromString(Property, Text, reinterpret_cast<uint8 *>(CDO), CDO)) {
-      OutError = FString::Printf(TEXT("'%s' is not a valid default for variable %s (%s)"), *Text,
-                                 *VarName.ToString(), *Property->GetCPPType());
+  {
+    // The kept copy is let go before the compile below, while Property still describes it: the compile rebuilds the
+    // class's properties, and a copy destroyed after it through the old property read freed memory.
+    const FKept Kept(Property, CDO);
+    FString Text;
+    if (McpJsonScalarToString(Value, Text)) {
+      // Empty text is the zero value. The compiler skips an empty default and keeps the class default object's value,
+      // so it is cleared there: a String set to "" before would have kept its old text.
+      if (Text.IsEmpty()) {
+        Property->ClearValue_InContainer(CDO);
+      } else if (!FBlueprintEditorUtils::PropertyValueFromString(Property, Text, reinterpret_cast<uint8 *>(CDO), CDO)) {
+        OutError = FString::Printf(TEXT("'%s' is not a valid default for variable %s (%s)"), *Text,
+                                   *VarName.ToString(), *Property->GetCPPType());
+        return false;
+      }
+      const TArray<UObject *> Changed = Changing(CDO, Property, Followers);
+      if (Kept.Refuses(Changed, OutError, OutCode)) {
+        return false;
+      }
+      Blueprint->NewVariables[Index].DefaultValue = Text;
+      FollowDefault(CDO, Property, Changed);
+      return true;
+    }
+    CDO->Modify();
+    if (!ApplyJsonValueToProperty(CDO, Property, Value, OutError)) {
       return false;
     }
     const TArray<UObject *> Changed = Changing(CDO, Property, Followers);
     if (Kept.Refuses(Changed, OutError, OutCode)) {
       return false;
     }
-    Blueprint->NewVariables[Index].DefaultValue = Text;
+    bool bExact = true;
+    FString DefaultText = ExactText(Property, Property->ContainerPtrToValuePtr<void>(CDO), bExact);
+    if (!bExact) {
+      DefaultText.Reset();
+      MCP_PROPERTY_EXPORT_TEXT(Property, DefaultText, Property->ContainerPtrToValuePtr<void>(CDO), nullptr, nullptr, PPF_None);
+    }
+    Blueprint->NewVariables[Index].DefaultValue = DefaultText;
+    // Before the compile: it replaces the placed actors, and the followers would be the ones it threw away.
     FollowDefault(CDO, Property, Changed);
-    return true;
   }
-  CDO->Modify();
-  if (!ApplyJsonValueToProperty(CDO, Property, Value, OutError)) {
-    return false;
-  }
-  const TArray<UObject *> Changed = Changing(CDO, Property, Followers);
-  if (Kept.Refuses(Changed, OutError, OutCode)) {
-    return false;
-  }
-  bool bExact = true;
-  FString DefaultText = ExactText(Property, Property->ContainerPtrToValuePtr<void>(CDO), bExact);
-  if (!bExact) {
-    DefaultText.Reset();
-    MCP_PROPERTY_EXPORT_TEXT(Property, DefaultText, Property->ContainerPtrToValuePtr<void>(CDO), nullptr, nullptr, PPF_None);
-  }
-  Blueprint->NewVariables[Index].DefaultValue = DefaultText;
-  // Before the compile: it replaces the placed actors, and the followers would be the ones it threw away.
-  FollowDefault(CDO, Property, Changed);
   FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
   McpSafeCompileBlueprint(Blueprint);
   return true;
