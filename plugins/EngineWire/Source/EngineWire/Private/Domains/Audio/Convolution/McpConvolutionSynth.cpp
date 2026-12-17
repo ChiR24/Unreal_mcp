@@ -1,5 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#if MCP_HAS_SUBMIX_CONVOLUTION_REVERB
+
 #include "Domains/Audio/Convolution/McpConvolutionSynth.h"
 #include "Domains/Audio/Convolution/McpConvolutionBands.h"
 
@@ -270,3 +272,5 @@ FImpulse Synthesize(const McpAcousticTrace::FResponse& Early, const TArray<McpAc
     return Out;
 }
 } // namespace McpConvolutionSynth
+
+#endif

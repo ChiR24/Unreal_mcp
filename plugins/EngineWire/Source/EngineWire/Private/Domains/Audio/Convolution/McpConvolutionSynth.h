@@ -1,4 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
+
+#if MCP_HAS_SUBMIX_CONVOLUTION_REVERB
 #pragma once
 
 #include "CoreMinimal.h"
@@ -64,3 +66,5 @@ void BandCurves(const TArray<float>& Left, const TArray<float>& Right, double Sa
  */
 void BandSmear(TArray<McpAcoustic::FBands>& Curve, double SampleRate, int32 PerBin);
 } // namespace McpConvolutionSynth
+
+#endif

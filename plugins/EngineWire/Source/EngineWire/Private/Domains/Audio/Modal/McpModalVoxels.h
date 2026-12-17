@@ -1,4 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
+
+#if MCP_HAS_EIGEN_HEADERS
 #pragma once
 
 #include "CoreMinimal.h"
@@ -29,3 +31,5 @@ bool Voxelize(UStaticMesh* Mesh, const FVector& Scale, int32 Budget, FShape& Out
 /** The same mesh at about a given voxel edge (cm, snapped the same way), for the discretization check. */
 bool VoxelizeAt(UStaticMesh* Mesh, const FVector& Scale, double EdgeCm, FShape& Out, FString& OutError);
 } // namespace McpModalVoxels
+
+#endif

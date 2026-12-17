@@ -1,5 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#if MCP_HAS_SUBMIX_CONVOLUTION_REVERB
+
 #include "Domains/Audio/Convolution/McpConvolutionBands.h"
 #include "Domains/Audio/Convolution/McpConvolutionSynth.h"
 
@@ -242,3 +244,5 @@ void Correct(TArray<double>& Gain, const TArray<double>& Target, const TArray<do
     }
 }
 } // namespace McpConvolutionSynth
+
+#endif
