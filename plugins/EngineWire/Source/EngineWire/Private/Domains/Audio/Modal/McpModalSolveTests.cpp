@@ -1,5 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#if MCP_HAS_EIGEN_HEADERS
+
 #include "Domains/Audio/Modal/McpModalFem.h"
 #include "Domains/Audio/Modal/McpModalSteps.h"
 #include "Domains/Audio/Modal/McpModalVoxels.h"
@@ -110,4 +112,6 @@ bool FMcpModalOneLayerPlateTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("the reply says why it stopped when the error is still over 2%: ") + Derived.Unrefined, Derived.DiscretizationError <= 0.02 || !Derived.Unrefined.IsEmpty());
     return true;
 }
+#endif
+
 #endif

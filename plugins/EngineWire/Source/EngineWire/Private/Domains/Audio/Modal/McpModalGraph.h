@@ -1,4 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
+
+#if MCP_HAS_EIGEN_HEADERS
 #pragma once
 
 #include "CoreMinimal.h"
@@ -26,3 +28,7 @@ McpMetaSoundRender::FJob Job(UMetaSoundSource& Sound, double SampleRate, double 
 #define MCP_HAS_MODAL_GRAPH 0
 #endif
 } // namespace McpModalGraph
+
+#else
+#define MCP_HAS_MODAL_GRAPH 0
+#endif

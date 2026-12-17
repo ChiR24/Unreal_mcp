@@ -1,5 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#if MCP_HAS_EIGEN_HEADERS
+
 #include "Domains/Audio/Modal/McpModalSteps.h"
 
 #include "Domains/Audio/McpAudioPrivate.h"
@@ -264,3 +266,5 @@ bool Derive(const FInputs& In, FDerived& Out, FString& OutError)
     return McpModalSynth::Calibrate(Out.Bank, &OutError);
 }
 } // namespace McpModalSteps
+
+#endif

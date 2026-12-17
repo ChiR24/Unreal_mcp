@@ -1,4 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
+
+#if MCP_HAS_SUBMIX_CONVOLUTION_REVERB
 #pragma once
 
 #include "CoreMinimal.h"
@@ -47,3 +49,5 @@ bool Restricted(const FRoute& Route);
 /** Why the route's impulse response is past what an audit plays (more than MaxPlayFrames frames); empty when it is not. */
 FString PastBudget(const FRoute& Route);
 } // namespace McpConvolutionRoute
+
+#endif
