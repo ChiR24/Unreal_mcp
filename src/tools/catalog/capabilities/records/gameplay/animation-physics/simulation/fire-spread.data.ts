@@ -89,7 +89,7 @@ export const FIRE_SPREAD_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
     parentTool: T, id: `${T}.audit_fire_spread`, action: 'audit_fire_spread', family: F,
     topics: ['fire spread time', 'how fast fire spreads', 'fire arrival time', 'rate of spread', 'firebreak check', 'will the fire reach'],
-    summary: `Work out, changing nothing, how a fire would spread over a level's ground and prove when it reaches each watched place. ${SUMMARY_MODEL} The fire's own cells are no ground; an actor outside the caller's paths is passed through, counted (actorsOutsidePaths) and never named. Refused: ACTOR_NOT_FOUND, INVALID_ARGUMENT, PIE_ACTIVE, EDITOR_NOT_READY.`,
+    summary: `Work out, changing nothing, how a fire would spread over a level's ground and prove when it reaches each watched place. ${SUMMARY_MODEL} The fire's own cells are no ground; an actor outside the caller's paths is passed through and never named (actorsOutsidePaths says how many). Refused: ACTOR_NOT_FOUND, INVALID_ARGUMENT, PIE_ACTIVE, EDITOR_NOT_READY.`,
     whenToUse: ['Checking how soon a fire reaches a place, or whether a firebreak holds, under a range of weather, before making it.'],
     whenNotToUse: ['Making the fire in the level (compile_fire_spread).'],
     inputProps: FIRE_IN,
