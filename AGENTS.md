@@ -16,7 +16,7 @@ Area-specific guidance lives in nested `AGENTS.md` files (see **AREA GUIDES** be
 |   `-- utils/                   # commands (console policy rules), config, logging, serialization, validation
 |-- plugins/EngineWire/          # the editor plugin, editor-only UE: 19 modules in EngineWire.uplugin
 |   |-- Source/EngineWire/{Public (37), Private/}   # the core: native MCP, WebSocket bridge, security, queue, handler table, most domains
-|   |   Private/ (.cpp/.h, subfolders included, 2026-12-17): Core(149) Domains(2031 / 55 domains) Foundation(322) MCP(292) Safety(25) Transport(24) Tests(115) UI(4)
+|   |   Private/ (.cpp/.h, subfolders included, 2026-12-17): Core(149) Domains(2175 / 55 domains) Foundation(322) MCP(292) Safety(25) Transport(24) Tests(118) UI(4)
 |   |-- Source/EngineWire<Pack>/  # domain packs: World, GameplayAI, Physics, Cinematics, Character, Rendering, Online, Infra (loaded in every project), PCG and OnlineSessions (only where their engine plugin is on)
 |   |-- Source/EngineWireFab/     # Fab asset-store adapter module (optional)
 |   |-- Source/EngineWireValidation/ # lint_blueprint's rules as a Data Validation validator
@@ -93,7 +93,7 @@ Every automation request is gated **before it reaches the editor queue**.
 - **A failure is never cached**: `abandon` deletes the entry so the key stays retryable, and a refusal (which never reaches `begin`) can never be replayed as a success.
 - **Eviction only removes COMPLETED entries.** Evicting an in-flight entry would admit a concurrent duplicate as a second real mutation — the exact thing the ledger exists to prevent.
 - A key replayed with a different request fingerprint is a `conflict` that discloses no prior receipt.
-- Native execute stage order is normative (`MCP/Execute/McpNativeGatewayValidation.h`): resolve form/alias and check options -> read-only tool (`unreal_look` runs reads only) -> registry -> dynamic enabled state -> defaults -> exact per-action input schema -> string lengths (`maxLength`, else the 1023 characters an `FName` holds, boundary interiors and keys included; a long-text param declares its own). Then the loop guard and the pre-queue gate. Nothing reaches the subsystem queue until every stage passes.
+- Native execute stage order is normative (`MCP/Execute/McpNativeGatewayValidation.h`): resolve form/alias and check options -> read-only tool (`unreal_look` runs reads only) -> registry -> dynamic enabled state -> defaults -> exact per-action input schema -> string lengths (`maxLength`, else the 1023 characters an `FName` holds, boundary interiors and keys included; a long-text param declares its own) -> availability (`SWITCHED_OFF`/`FEATURE_UNAVAILABLE`, then the editor state a change needs) -> a pinned `options.expectedCatalogRevision` (`INVALID_OPTIONS`/`STALE_STATE`). Then the loop guard and the pre-queue gate. Nothing reaches the subsystem queue until every stage passes.
 
 ### UE Safety
 - Do not call `UPackage::SavePackage()` directly. Use `McpSafeAssetSave`, `McpSafeLevelSave`, or `McpSafeLoadMap` wrappers.
@@ -130,7 +130,7 @@ Every automation request is gated **before it reaches the editor queue**.
 - **No knip / ts-prune** (evaluated 2026-09-19, rejected): integration cases load at run time and source-contract tests read files as text, so its findings are noise. Dead code is found by reading; `noUnusedLocals`/`noUnusedParameters` are on.
 
 ## UNIQUE STYLES
-- 23 canonical parent tools hide their actions behind action enums; 767 records (242 of them folded families) keep 1,951 `{tool, action}` pairs callable.
+- 23 canonical parent tools hide their actions behind action enums; 783 records (242 of them folded families) keep 1,967 `{tool, action}` pairs callable.
 - Dynamic tool management is native (`MCP/DynamicTools/`); `manage_tools` and `inspect` are protected, the `core` category is fixed.
 - The plugin is responsibility-split: `Core` routes, `Domains` implement, `Foundation` shares primitives, `Safety` wraps hazardous editor ops, `Transport` owns sockets.
 - Discovery is progressive and never dumps full schemas; invalid calls return `suggestions` plus an executable `nextCall`. A direct call to a canonical tool name returns a `DIRECT_TOOL_CALL_REMOVED` receipt whose `nextCall` re-runs it through `unreal`.

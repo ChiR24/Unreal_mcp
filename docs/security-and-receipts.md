@@ -24,7 +24,7 @@ The fail-closed coupling means a LAN-exposed surface can never start
 unauthenticated, and no token crosses a network in clear text unless the proxy
 is told to send it there (`UNREAL_MCP_ALLOW_REMOTE_TOKEN=1`).
 
-The WebSocket listener accepts at most 32 clients; a client that stops reading
+The WebSocket listener accepts at most 32 clients; a client that stops reading (over TLS or not)
 is disconnected after a 2 s write stall instead of holding the game thread, and
 a heartbeat timeout closes only the socket that missed it. A connection whose
 token authority changed (a settings edit, a token file replaced) must say
@@ -548,6 +548,12 @@ The native validation stage order is normative
    (`Private/MCP/Execute/Request/McpNativeGatewayStringLimits.h`). A parameter
    that carries code or prose declares a larger `maxLength`; one that declares
    none is held to the default. Replies are not held to it.
+8. availability: an integration switched off (`SWITCHED_OFF`), a compiled feature
+   this build left out or an engine role nothing plays on this engine
+   (`FEATURE_UNAVAILABLE`), then the editor state a change needs (Live Coding
+   compiling, Play running, a world it needs)
+9. a pinned `options.expectedCatalogRevision`: malformed is `INVALID_OPTIONS`, one the
+   live catalog has moved past is `STALE_STATE`
 
 Then the loop guard (`REPEATED_FAILURE`) and the pre-queue gate (Refusal codes, above).
 

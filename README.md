@@ -33,7 +33,7 @@
   <a href="https://github.com/ChiR24/Unreal_mcp/discussions"><b>💬 Discussions</b></a>
 </p>
 
-> 📌 **Which version is this?** This README follows `dev`, the branch the next beta is cut from: what it holds since `v0.6.1-beta-b` is planned as **0.7.0-beta-a** (npm `beta`; see the [changelog](https://github.com/ChiR24/Unreal_mcp/blob/dev/CHANGELOG.md)). The stable release is **0.6.0**: the plugin on [Fab](https://www.fab.com/listings/9407137f-14b3-44a8-af0e-e9c6a9c9f6fc) and on the [Releases page](https://github.com/ChiR24/Unreal_mcp/releases) (Latest), and npm `unreal-engine-mcp-server` (`latest`), with 453 capabilities and none of the bridge plugins below. The previous release, **0.5.30**, exposes 23 separate tools instead of one; staying on a 0.5.30 plugin means pinning `unreal-engine-mcp-server@0.5.30`. See [Upgrading from 0.5.x](https://github.com/ChiR24/Unreal_mcp/wiki/Upgrading).
+> 📌 **Which version is this?** This README follows `dev`, the branch the next beta is cut from: what it holds since `v0.6.1-beta-b` is planned as **0.6.1-beta-c** (npm `beta`; see the [changelog](https://github.com/ChiR24/Unreal_mcp/blob/dev/CHANGELOG.md)). The stable release is **0.6.0**: the plugin on [Fab](https://www.fab.com/listings/9407137f-14b3-44a8-af0e-e9c6a9c9f6fc) and on the [Releases page](https://github.com/ChiR24/Unreal_mcp/releases) (Latest), and npm `unreal-engine-mcp-server` (`latest`), with 453 capabilities and none of the bridge plugins below. The previous release, **0.5.30**, exposes 23 separate tools instead of one; staying on a 0.5.30 plugin means pinning `unreal-engine-mcp-server@0.5.30`. See [Upgrading from 0.5.x](https://github.com/ChiR24/Unreal_mcp/wiki/Upgrading).
 
 **Contents** · [What it does](#what-it-does) · [How it works](#how-it-works) · [Quick start](#quick-start) · [The `unreal` tool](#the-unreal-tool) · [Configuration](#configuration) · [Security](#security) · [Engine plugins](#engine-plugins) · [Docker](#docker) · [Documentation](#documentation) · [Development](#development) · [Community](#community)
 
@@ -350,7 +350,7 @@ Most setups touch one setting: `UE_PROJECT_PATH` for Route B; Route A needs none
 | `UE_PROJECT_PATH` | unset | Project folder or `.uproject`; used to find the token |
 | `MCP_AUTOMATION_CAPABILITY_TOKEN` | read from the token file | Token to present, when the proxy can't read the project folder, or when you typed your own **Capability Token** into the plugin's settings (the proxy reads the file, not the settings) |
 | `UNREAL_MCP_URL` | `http://127.0.0.1:3000/mcp` (on `dev`, the port in `Saved/MCP/endpoint.json` first) | A fixed `/mcp` endpoint; on `dev`, setting it turns the endpoint file off |
-| `UNREAL_MCP_ALLOW_REMOTE_TOKEN` | unset | From 0.6.1-beta-b: `1` sends the token to an endpoint on another machine, over plain HTTP; without it the proxy sends it only to this machine |
+| `UNREAL_MCP_ALLOW_REMOTE_TOKEN` | unset | From 0.6.1-beta-a: `1` sends the token to an endpoint on another machine, over plain HTTP; without it the proxy sends it only to this machine |
 | `UNREAL_MCP_PROXY_CACHE` | a file under the user's cache folder | Where the proxy keeps the editor's last tool list, so a session that starts before the editor still gets the real tool |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`; logs go to stderr |
 
@@ -420,7 +420,7 @@ Other engine plugins (Water, Iris, Online Services, Chooser, Pose Search, Model 
 | Bridge | Engine plugin | Used for |
 | --- | --- | --- |
 | `EngineWireChaosCache` | Chaos Caching | `record_sim_cache`, `verify_sim_cache`, `compare_sim_cache` |
-| `EngineWireCloth` | Chaos Cloth Asset, Chaos Cloth | `make_cloth_asset`, `make_cloth_dataflow` and their checks |
+| `EngineWireCloth` | Chaos Cloth Asset, Chaos Cloth, Chaos Cloth Asset Dataflow Nodes | `make_cloth_asset`, `make_cloth_dataflow` and their checks |
 | `EngineWireDMX` | DMX Engine, DMX Protocol | `patch_dmx_fixtures`, `verify_dmx_library` |
 | `EngineWireEpicMcp` | Model Context Protocol, Toolset Registry (UE 5.8 and later) | An EngineWire toolset in Epic's Toolset Registry |
 | `EngineWireFlesh` | Chaos Flesh, Tet Meshing | `make_flesh_asset`, `verify_flesh_asset` |

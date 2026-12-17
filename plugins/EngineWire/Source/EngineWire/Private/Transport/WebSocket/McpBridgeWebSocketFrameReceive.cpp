@@ -208,10 +208,7 @@ bool FMcpBridgeWebSocket::ReceiveExact(uint8 *Buffer, SIZE_T Length) {
         return false;
       }
       if (BytesRead <= 0) {
-        if (StopEvent && StopEvent->Wait(FTimespan::FromMilliseconds(10))) {
-          return false;
-        }
-        continue;
+        continue; // RecvRaw waited for the socket (up to 50 ms) before reading nothing
       }
       Collected += static_cast<SIZE_T>(BytesRead);
     }
