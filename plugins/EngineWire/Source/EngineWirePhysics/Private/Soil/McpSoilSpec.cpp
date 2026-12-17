@@ -3,7 +3,7 @@
 // The call read (McpSoil.h): the ground actor whose top is the soil (its footprint the heightfield's), the soil (one of
 // Wong's by name, its values overridable, each a number or a [low, high] range, or spread around the named values by a
 // fraction), and the bodies on it, each a plate (its footprint and the least side of it) or a wheel (radius from its
-// height, width and axle from its narrower side in plan), their mass their own or given.
+// height, width and axle from its narrower side in plan), their mass their own or given, and each actor listed once.
 
 #include "Soil/McpSoil.h"
 
@@ -172,6 +172,13 @@ bool ReadSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, FSpec& Out,
         {
             Code = Why.Contains(TEXT("not an actor")) ? TEXT("ACTOR_NOT_FOUND") : TEXT("INVALID_ARGUMENT");
             Why = Why.IsEmpty() ? TEXT("bodies: each row is an object.") : Why;
+            return false;
+        }
+        // one actor in two rows (by label and by object name too) would be pushed twice, each row bearing its whole weight
+        const int32 Same = Out.Bodies.IndexOfByPredicate([&B](const FBody& Each) { return Each.Actor == B.Actor; });
+        if (Same != INDEX_NONE)
+        {
+            Why = FString::Printf(TEXT("bodies: '%s' is listed twice (rows %d and %d name the same actor); list each body once."), *B.Actor->GetActorLabel(), Same, Out.Bodies.Num());
             return false;
         }
         Out.Bodies.Add(B);

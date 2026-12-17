@@ -15,7 +15,7 @@
  *   In a loading bay of its own, a 3 t pallet on 1 m^2 of Swedish snow known only to 60% has a soil in its box 7.8 s
  *   slow to settle (an independent run of the director's tick): its Play test holds 13 s and passes; at 70% and 4 t a
  *   corner takes 44.6 s, too slow for a Play test, refused SOIL_TOO_SLOW. A soil measured at n = 3 reports no Bekker
- *   closed form (its 3 - n divides).
+ *   closed form (its 3 - n divides). One crate listed twice is refused INVALID_ARGUMENT.
  */
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -102,6 +102,8 @@ const testCases = [
     { path: `${R}.bodies.0.settleSeconds`, exists: false, label: 'no settling time' }] },
   { scenario: 'ERROR: compiling the 4 t pallet', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ground: BAY, bodies: [{ actorName: PALLET, massKg: 4000 }], soil: 'snow_sweden', soilSpread: 0.7, depthCm: 600, actorName: `Pallet_${ts}`, soilFolder: `${DIR}/Soil` }, expected: 'error|SOIL_TOO_SLOW' },
   { scenario: 'ERROR: a body that is not there', toolName: 'animation_physics', arguments: { action: 'audit_soil_sinkage', ground: GROUND, bodies: [{ actorName: `Nobody_${ts}` }] }, expected: 'error|ACTOR_NOT_FOUND' },
+  { scenario: 'ERROR: one crate listed twice would be pushed twice', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ground: GROUND, bodies: [{ actorName: CRATE, massKg: 400 }, { actorName: CRATE, massKg: 400 }], soil: 'snow_us', actorName: `Twice_${ts}`, soilFolder: `${DIR}/Soil` }, expected: 'error|INVALID_ARGUMENT', assertions: [
+    { path: 'structuredContent.message', includes: 'listed twice', label: 'says the crate is listed twice' }] },
 
   { scenario: 'COMPILE: the snow field, with a Play test', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ...SOIL, soilSpread: 0.1, blueprintPath: `${DIR}/BP_SoilDirector`, actorName: PREFIX, soilFolder: `${DIR}/Soil`, keepPlayTest: true }, expected: 'success', timeoutMs: 900000, captureResult: { key: 'soilTest', fromField: 'result.playTest.id' }, assertions: [
     { path: `${R}.verdict`, equals: 'proven', label: 'proven' },
