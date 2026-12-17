@@ -1,11 +1,12 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // compile_fire_spread's writes (McpFireDirector.h), back on the game thread once the proof is in. Everything is planned
-// again first (McpFireCompilePlan.cpp: the level may have changed while the proof ran), so a refusal still writes
-// nothing. Then the assets (the director Blueprint, the fire clock and material, each saved), then the level's edits as
-// one undo step (the director placed, reused or replaced; the cells' actor placed or rebuilt in its level; the director
-// given both), taken back on a failure. A failure after the Blueprint was written puts its recipe back as it was, so a
-// placed director keeps running what it ran, and the reply says what was written.
+// again first (McpFireCompilePlan.cpp: the level may have changed while the proof ran), and a timeScale the call gave is
+// checked against the kept Play test's hold, so a refusal still writes nothing. Then the assets (the director Blueprint,
+// the fire clock and material, each saved), then the level's edits as one undo step (the director placed, reused or
+// replaced; the cells' actor placed or rebuilt in its level; the director given both), taken back on a failure. A
+// failure after the Blueprint was written puts its recipe back as it was, so a placed director keeps running what it
+// ran, and the reply says what was written.
 
 #include "Fire/McpFireDirector.h"
 
@@ -30,6 +31,9 @@ namespace McpFire
 namespace
 {
 const TCHAR* const FireRole = TEXT("fire director");
+/** Game seconds the slowest bounded watch burns before the Play test's hold ends: the default timeScale's margin, and the
+ *  least a timeScale the call gives must leave. */
+constexpr double FireHoldMargin = 2.0;
 
 void FireSetObject(AActor& Director, const TCHAR* Name, UObject* Value)
 {
@@ -65,6 +69,24 @@ TArray<FString> FireFacts(const FSpec& Spec, const FBounds& Bounds, const FStrin
     }
     return Facts;
 }
+
+/** Why a timeScale the call gave keeps a Play test that cannot pass, or empty: with keepPlayTest, the slowest bounded
+ *  watch (Slowest fire minutes at the latest) must burn FireHoldMargin game seconds before the hold ends, as the default
+ *  timeScale is chosen to do; a slower clock checks the watches before the fire can have reached them. */
+FString FireClockTooSlow(const TSharedPtr<FJsonObject>& Payload, double Slowest, double TimeScale, double Hold)
+{
+    const double Late = Slowest / TimeScale, Room = Hold - FireHoldMargin;
+    if (!Payload->HasField(TEXT("timeScale")) || !GetJsonBoolField(Payload, TEXT("keepPlayTest"), false) || Late <= Room * (1.0 + 1e-4))
+    {
+        return FString();
+    }
+    const double Longer = FMath::CeilToDouble((Late + FireHoldMargin) * 10.0) / 10.0;
+    const FString OrHold = Longer <= 60.0 ? FString::Printf(TEXT(", playTestHoldSeconds at least %.1f"), Longer) : FString(TEXT(" (no playTestHoldSeconds up to 60 leaves room)"));
+    return FString::Printf(TEXT("At timeScale %g the slowest watched cell may burn as late as %.1f game seconds into Play (%.3f fire minutes), but the kept Play test checks "
+                                "every watched cell at %g s, and needs each burnt %g s before that. Give timeScale at least %.6g%s, or leave timeScale out (its default fits "
+                                "the hold). Nothing was written."),
+                           TimeScale, Late, Slowest, Hold, FireHoldMargin, Slowest / Room, *OrHold);
+}
 } // namespace
 
 void FinishCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const TSharedPtr<FJsonObject>& Payload, const FString& Level,
@@ -95,14 +117,20 @@ void FinishCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, TShar
         Bridge.SendAutomationResponse(Socket, RequestId, false, TEXT("Nothing was written: checked again once the fire was proven, the compile is refused. ") + Why, Out, Code);
         return;
     }
-    // the game's clock: the slowest bounded watch burns two seconds before the Play test's hold ends
+    // the game's clock: by default the slowest bounded watch burns FireHoldMargin seconds before the Play test's hold ends
     const double Hold = FMath::Clamp(GetJsonNumberField(Payload, TEXT("playTestHoldSeconds"), 12.0), 4.0, 60.0);
     double Slowest = 0.0;
     for (const int32 C : Spec.Watch)
     {
         Slowest = Bounds.Hi[C] < Never ? FMath::Max(Slowest, Bounds.Hi[C]) : Slowest;
     }
-    const double TimeScale = GetJsonNumberField(Payload, TEXT("timeScale"), Slowest > 0.0 ? Slowest / (Hold - 2.0) : 1.0);
+    const double TimeScale = GetJsonNumberField(Payload, TEXT("timeScale"), Slowest > 0.0 ? Slowest / (Hold - FireHoldMargin) : 1.0);
+    const FString TooSlow = FireClockTooSlow(Payload, Slowest, TimeScale, Hold);
+    if (!TooSlow.IsEmpty())
+    {
+        Bridge.SendAutomationResponse(Socket, RequestId, false, TooSlow, Out, TEXT("TIME_SCALE_TOO_SLOW"));
+        return;
+    }
     const double PreviewMinutes = FMath::Max(0.0, GetJsonNumberField(Payload, TEXT("previewMinutes"), 0.5 * Slowest));
     UBlueprint* Blueprint = McpPhysicsDirector::ActorBlueprint(Plan.Director.Path, true, FireRole, Why, Code);
     if (!Blueprint)

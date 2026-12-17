@@ -138,8 +138,9 @@ struct FProved
 };
 
 /** The compile's writes, back on the game thread once the proof is in, for the level Level it read: planned again
- *  (PlanCompile), the director Blueprint written, the look's assets saved, then the level's edits in one undo step,
- *  taken back on a failure, and the Blueprint's recipe put back on any failure after it was written; the reply sent. */
+ *  (PlanCompile), the timeScale checked against the kept Play test's hold, the director Blueprint written, the look's
+ *  assets saved, then the level's edits in one undo step, taken back on a failure, and the Blueprint's recipe put back
+ *  on any failure after it was written; the reply sent. */
 void FinishCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const TSharedPtr<FJsonObject>& Payload, const FString& Level,
                    const FSpec& Spec, const FProved& Proved);
 } // namespace McpFire
