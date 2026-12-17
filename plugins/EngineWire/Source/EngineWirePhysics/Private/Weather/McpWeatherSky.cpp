@@ -1,11 +1,14 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// The sky a surface sees (McpWeather.h): the precipitation's fall directions, and a point's exposure, Fearing's
-// particles sent up against the fall, counted where they reach the sky unblocked.
+// The sky a surface sees (McpWeather.h): the precipitation's fall directions, the sky plane above everything that can
+// stop a particle, and a point's exposure, Fearing's particles sent up against the fall, counted where they reach the
+// sky unblocked.
 
 #include "Weather/McpWeather.h"
 
 #include "CollisionQueryParams.h"
+#include "Components/PrimitiveComponent.h"
+#include "Engine/Level.h"
 #include "Engine/World.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "GameFramework/Actor.h"
@@ -53,6 +56,7 @@ FSampling SamplingOf(const TSharedPtr<FJsonObject>& Payload)
     S.Rays = FMath::Clamp(GetJsonIntField(Payload, TEXT("rays"), 192), 16, 4096);
     S.Refine = FMath::Clamp(GetJsonNumberField(Payload, TEXT("refine"), 0.2), 0.01, 1.0);
     S.MaxSites = FMath::Clamp(GetJsonIntField(Payload, TEXT("maxSites"), 40000), 100, 400000);
+    S.BudgetSeconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("budgetSeconds"), 300.0), 1.0, 3600.0);
     S.Channel = ECC_Visibility;
     return S;
 }
@@ -76,6 +80,40 @@ TArray<FVector> SkyDirections(const FPrecip& Precip, int32 Count)
         Out.Add((Axis * CosT + Tx * (SinT * FMath::Cos(Phi)) + Ty * (SinT * FMath::Sin(Phi))).GetSafeNormal());
     }
     return Out;
+}
+
+double SkyTop(const UWorld& World, int32 Channel, double Top)
+{
+    // Every loaded level's geometry that stops a trace on the channel, whoever's level it lies in and whether or not it
+    // is laid (a bridge over the street laid, foliage, a landscape, a roof): the particles meet all of it, so the plane
+    // they must reach lies above all of it, and nothing above the plane can stop one. A component that is not
+    // registered is in no scene and stops nothing. Only the height is kept: no actor is named.
+    const ECollisionChannel Traced = static_cast<ECollisionChannel>(Channel);
+    for (const ULevel* Level : World.GetLevels())
+    {
+        if (!Level)
+        {
+            continue;
+        }
+        for (const AActor* Actor : Level->Actors)
+        {
+            if (!IsValid(Actor))
+            {
+                continue;
+            }
+            TInlineComponentArray<UPrimitiveComponent*> Parts;
+            Actor->GetComponents(Parts);
+            for (const UPrimitiveComponent* Part : Parts)
+            {
+                if (Part && Part->IsRegistered() && Part->IsQueryCollisionEnabled() && Part->GetCollisionResponseToChannel(Traced) == ECR_Block)
+                {
+                    const double Z = Part->Bounds.Origin.Z + Part->Bounds.BoxExtent.Z;
+                    Top = FMath::IsFinite(Z) ? FMath::Max(Top, Z) : Top;
+                }
+            }
+        }
+    }
+    return Top + SkyMarginCm;
 }
 
 void ExposureAt(const UWorld& World, const FVector& Pos, const FVector& Normal, const TArray<FVector>& Dirs, double SkyZ, int32 Channel,
