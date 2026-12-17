@@ -73,6 +73,7 @@ FMcpRemoteConfig BuildRemoteConfig(const FRemoteConfigKey& Key)
 		Url = GTunnelOrigin;
 	}
 	const bool bAsked = Settings->AllowsRemoteClients();
+	Config.bAsked = bAsked;
 	Config.Port = Settings->RemoteAccessPort;
 	Config.bOAuth = Settings->bAllowOAuth;
 	Config.bDynamicRegistration = Settings->bAllowOAuth && Settings->bAllowDynamicRegistration;

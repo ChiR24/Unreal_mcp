@@ -118,8 +118,11 @@ request, try *"List the actors in the current level."*
 
 <img src="../Public/remote-access/editor-connected.png" alt="The panel after ChatGPT signed in: ChatGPT is connected, and it is listed with what it may do, when it was last used and a Sign out button" width="760">
 
-Each further app needs a link of its own. **Sign out** beside an app refuses its next request. Remote access stays on when
-the editor restarts, until you switch **Allow Remote Clients** off in the panel.
+Each further app needs a link of its own. **Sign out** beside an app ends what it has open within a second: its sessions,
+notification streams and calls, and a call of its own kept running as a task is cancelled. Its next request is refused.
+Remote access stays on when the editor restarts, until you switch **Allow Remote Clients** off in the panel. Switching it
+off, or the way an app came in (**Allow OAuth Sign-In**, **Accept Scoped Tokens**), ends the same for every app it lets in
+no more.
 
 ## If an app does not connect
 

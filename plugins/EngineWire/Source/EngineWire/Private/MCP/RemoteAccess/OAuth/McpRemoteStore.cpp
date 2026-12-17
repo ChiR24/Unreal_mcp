@@ -200,6 +200,14 @@ TArray<FMcpRemoteGrant> ListGrants()
 	return Out;
 }
 
+bool HasGrant(const FString& GrantId)
+{
+	FState& S = State();
+	FScopeLock Lock(&S.Mutex);
+	EnsureLoadedLocked(S);
+	return S.Grants.Contains(GrantId);
+}
+
 FMcpCapabilityPrincipal ResolveAccess(const FString& AccessToken, const FString& Resource)
 {
 	FMcpCapabilityPrincipal Principal;

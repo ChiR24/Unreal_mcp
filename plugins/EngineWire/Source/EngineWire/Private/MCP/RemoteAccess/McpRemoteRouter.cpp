@@ -233,6 +233,19 @@ FMcpCapabilityPrincipal ResolvePrincipal(const FString& Token)
 	return Principal;
 }
 
+bool Admits(const FMcpRemoteConfig& Config, const FString& Identity)
+{
+	if (!Config.bAsked)
+	{
+		return false;
+	}
+	if (Identity.StartsWith(TEXT("oauth:"), ESearchCase::CaseSensitive))
+	{
+		return Config.bOAuth && McpRemoteStore::HasGrant(Identity.RightChop(6));
+	}
+	return Config.bScopedTokens && Identity.StartsWith(TEXT("scoped:"), ESearchCase::CaseSensitive);
+}
+
 bool IsAllowedRemoteOrigin(const FString& Origin)
 {
 	const FString Clean = McpRemoteHttp::OriginOf(Origin);

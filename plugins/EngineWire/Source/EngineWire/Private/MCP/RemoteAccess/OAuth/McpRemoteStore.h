@@ -113,6 +113,8 @@ namespace McpRemoteStore
 	bool RevokeGrant(const FString& GrantId, bool* bOutSaved = nullptr);
 	/** The apps signed in, and any whose sign-out is not saved yet. */
 	TArray<FMcpRemoteGrant> ListGrants();
+	/** Whether the app with this grant is still signed in: false once it is signed out, saved yet or not. */
+	bool HasGrant(const FString& GrantId);
 
 	/** The principal an access token stands for now: unauthenticated when unknown, expired, or bound elsewhere. */
 	FMcpCapabilityPrincipal ResolveAccess(const FString& AccessToken, const FString& Resource);

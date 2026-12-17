@@ -1,6 +1,21 @@
 #include "MCP/Transport/McpNativeTransportPrivate.h"
 
 #include "Core/Requests/McpInflightLedger.h"
+#include "MCP/RemoteAccess/McpRemoteAccess.h"
+#include "MCP/RemoteAccess/McpRemoteConfig.h"
+
+namespace
+{
+// The identity of a call's owner (McpCapabilityPrincipal::CallOwner) that came in through the remote door; empty for a
+// caller on this machine.
+FString RemoteIdentityOf(const FString& Owner)
+{
+	FMcpCapabilityPrincipal Remote;
+	Remote.bRemote = true;
+	const FString Mark = McpNativeCallOwner(Remote);  // the remote door's mark, with no identity after it
+	return Owner.StartsWith(Mark, ESearchCase::CaseSensitive) ? Owner.RightChop(Mark.Len()) : FString();
+}
+}
 
 // Lives beside the reclaim paths rather than in Sessions.cpp: it is only ever
 // used to decide what may be recycled, and Sessions.cpp is at its line ceiling.
@@ -45,6 +60,7 @@ void FMcpNativeTransport::CleanupStaleRequests()
 	TMap<FString, double> Expired;
 	TMap<FString, double> Overdue;
 	TSet<FString> Cancelled; // by its client (notifications/cancelled): ended here, with no answer, as before
+	TMap<FString, FString> RemoteTasks; // calls answered as tasks for apps signed in from outside: request id -> owner
 	{
 		FScopeLock Lock(&SSEConnectionsMutex);
 		for (const auto& [RequestId, Conn] : SSEConnections)
@@ -58,6 +74,10 @@ void FMcpNativeTransport::CleanupStaleRequests()
 			if (Conn->bCancelled.load())
 			{
 				Cancelled.Add(RequestId);
+			}
+			if (Conn->bAnsweredRunning.load() && !RemoteIdentityOf(Conn->Principal).IsEmpty())
+			{
+				RemoteTasks.Add(RequestId, Conn->Principal);
 			}
 			if (Now - Conn->StartTime > Conn->MaxLifetimeSeconds && Conn->bAnsweredRunning.load())
 			{
@@ -112,8 +132,51 @@ void FMcpNativeTransport::CleanupStaleRequests()
 			Data, TEXT("TIMEOUT"));
 	}
 
-	// Clean up inactive sessions
+	// Apps signed in from outside that may no longer act (McpRemoteAccess::Admits): signed out, or remote access, OAuth
+	// sign-in or scoped tokens switched off since they came in. Their sessions end below with their streams and calls, and
+	// a call of theirs kept running as a task is cancelled, so nothing goes on acting for them. Asked outside the session
+	// lock: the remote access settings and sign-ins have locks of their own.
+	TMap<FString, FString> RemoteOwners;  // call owner -> identity
+	{
+		FScopeLock Lock(&SessionMutex);
+		for (const auto& [SessionId, Principal] : SessionPrincipals)
+		{
+			if (Principal.bRemote)
+			{
+				RemoteOwners.Add(McpNativeCallOwner(Principal), Principal.Identity);
+			}
+		}
+	}
+	for (const TPair<FString, FString>& Task : RemoteTasks)
+	{
+		RemoteOwners.Add(Task.Value, RemoteIdentityOf(Task.Value));
+	}
+	TSet<FString> Refused;  // call owners
+	const FMcpRemoteConfig RemoteConfig = RemoteOwners.IsEmpty() ? FMcpRemoteConfig() : McpRemoteConfig::Get();
+	for (const TPair<FString, FString>& Owner : RemoteOwners)
+	{
+		if (!McpRemoteAccess::Admits(RemoteConfig, Owner.Value))
+		{
+			Refused.Add(Owner.Key);
+		}
+	}
+	int32 TasksEnded = 0;
+	for (const TPair<FString, FString>& Task : RemoteTasks)
+	{
+		FString CancelId;
+		const EMcpTaskCancel Outcome = Refused.Contains(Task.Value)
+			? CancelTask(Task.Key, Task.Value, true, CancelId) : EMcpTaskCancel::NotFound;
+		// Counted once: a step that cannot be stopped finishes, its task cancelled already (Ended on later passes).
+		TasksEnded += Outcome == EMcpTaskCancel::Stopped || Outcome == EMcpTaskCancel::Requested ? 1 : 0;
+		if (!CancelId.IsEmpty() && Subsystem)
+		{
+			Subsystem->CancelAutomationRequest(CancelId);
+		}
+	}
+
+	// Clean up inactive sessions, and those of apps that may no longer act
 	TArray<FString> ExpiredSessions;
+	TArray<FString> RefusedSessions;
 	{
 		FScopeLock Lock(&SessionMutex);
 		for (const auto& [SessionId, LastActivity] : ActiveSessions)
@@ -130,6 +193,17 @@ void FMcpNativeTransport::CleanupStaleRequests()
 				TEXT("Session expired after %.0f min inactivity (remaining: %d)"),
 				SessionTimeoutSeconds / 60.0, ActiveSessions.Num());
 		}
+		for (const auto& [SessionId, Principal] : SessionPrincipals)
+		{
+			if (Principal.bRemote && Refused.Contains(McpNativeCallOwner(Principal)))
+			{
+				RefusedSessions.Add(SessionId);  // its principal as it is now: one signed in again since is not refused
+			}
+		}
+		for (const FString& SessionId : RefusedSessions)
+		{
+			ForgetSessionLocked(SessionId);
+		}
 		for (auto It = ClientRateStates.CreateIterator(); It; ++It)
 		{
 			if (Now - It.Value().LastActivity >
@@ -145,6 +219,16 @@ void FMcpNativeTransport::CleanupStaleRequests()
 		{
 			CloseSessionConnections(SessionId);
 		}
+	}
+	for (const FString& SessionId : RefusedSessions)
+	{
+		CloseSessionConnections(SessionId);
+	}
+	if (RefusedSessions.Num() > 0 || TasksEnded > 0)
+	{
+		UE_LOG(LogMcpRemoteAccess, Log, TEXT("Ended %d session(s) and %d task(s) of apps that may no longer act from outside ")
+			TEXT("(signed out, or remote access switched off): their open streams and calls closed with them."),
+			RefusedSessions.Num(), TasksEnded);
 	}
 
 	// Clean up notification streams: expired, orphaned sessions, keepalive

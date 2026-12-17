@@ -6,6 +6,7 @@
 struct FMcpRemoteConfig
 {
 	bool bEnabled = false;       // asked for and usable: remote clients on and a valid public address
+	bool bAsked = false;         // remote clients allowed (saved, or for this run), usable now or not
 	FString Origin;              // scheme://host[:port], host lower-case, no path: the OAuth issuer
 	FString Authority;           // host[:port] as a Host header names it, the default port left out
 	int32 Port = 0;              // the remote door's loopback port
