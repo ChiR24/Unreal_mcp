@@ -36,7 +36,8 @@ bool ReadFlightSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, FSpec
  *  under /Game/Flight/<level>/, placed in the aircraft's level. False with Why and Code: PlanDirector's codes
  *  (ACTOR_NAME_TAKEN, BLUEPRINT_IN_USE, PATH_NOT_PERMITTED, NOT_AN_ACTOR_BLUEPRINT and the path codes), DIRECTOR_IN_USE
  *  when the director of that name flies another aircraft, AIRCRAFT_FLOWN when another placed flight director already
- *  flies this aircraft (named only when the caller may see it). */
+ *  flies this aircraft, one the editor has not loaded among them (McpPhysicsDirector::UnloadedReferrer; named only when
+ *  the caller may see it). */
 bool PlanFlightDirector(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const FSpec& Spec, McpPhysicsDirector::FDirectorPlan& Out, FString& Why,
                         FString& Code);
 

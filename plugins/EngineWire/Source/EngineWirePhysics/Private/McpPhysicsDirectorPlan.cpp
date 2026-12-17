@@ -1,10 +1,11 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // Where a Physics compile's director comes from (McpPhysicsDirector.h): the Blueprint it runs, and the placed actor
-// reused or replaced.
+// reused or replaced; and the directors World Partition has not loaded that refer to an actor a compile moves.
 
 #include "McpPhysicsDirector.h"
 
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Engine/Blueprint.h"
 #include "Engine/Level.h"
 #include "Engine/World.h"
@@ -12,6 +13,11 @@
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
 #include "UObject/Package.h"
+#include "WorldPartition/WorldPartition.h"
+#if MCP_HAS_WP_ACTOR_DESC_INSTANCE
+#include "WorldPartition/WorldPartitionActorDescInstance.h"
+#include "WorldPartition/WorldPartitionHelpers.h"
+#endif
 
 namespace McpPhysicsDirector
 {
@@ -74,7 +80,67 @@ bool DefaultPath(UWorld& World, const FDirectorAsk& Ask, AActor* Mine, FString& 
     Code = TEXT("BLUEPRINT_IN_USE");
     return false;
 }
+
+#if MCP_HAS_WP_ACTOR_DESC_INSTANCE
+/** Whether Desc's actor is loaded where the level's own checks see it: in its level's actors. One World Partition
+ *  unloaded stays in memory, out of the level, until the next garbage collection. */
+bool DirInLevel(const FWorldPartitionActorDescInstance& Desc)
+{
+    AActor* Actor = FindObject<AActor>(nullptr, *Desc.GetActorSoftPath().ToString());
+    const ULevel* Level = IsValid(Actor) ? Actor->GetLevel() : nullptr;
+    return Level && Level->Actors.Contains(Actor);
+}
+
+/** Whether the editor changed Desc's actor file and has not saved it, the actor not in its level: deleted, as World
+ *  Partition keeps every dirtied actor loaded. Its descriptor is only dropped when the deletion is saved. */
+bool DirDeletedUnsaved(const FWorldPartitionActorDescInstance& Desc)
+{
+    const UPackage* Package = FindPackage(nullptr, *Desc.GetActorPackage().ToString());
+    return Package && Package->IsDirty();
+}
+#endif
 } // namespace
+
+bool UnloadedReferrer(UWorld& World, const AActor& Target, TFunctionRef<bool(const UClass&, const TArray<FName>&)> IsKind, FString& Name)
+{
+    Name.Reset();
+#if MCP_HAS_WP_ACTOR_DESC_INSTANCE
+    struct FReferrer
+    {
+        FTopLevelAssetPath Base;
+        UClass* Native = nullptr;
+        TArray<FName> Tags;
+        FString Package, Label;
+    };
+    UWorldPartition* Partition = World.GetWorldPartition();
+    const FGuid Guid = Target.GetActorGuid();
+    TArray<FReferrer> Referrers;
+    if (Partition && Guid.IsValid())
+    {
+        FWorldPartitionHelpers::ForEachActorDescInstance(Partition, [&Referrers, &Guid](const FWorldPartitionActorDescInstance* Desc) {
+            if (Desc->GetReferences().Contains(Guid) && !DirInLevel(*Desc) && !DirDeletedUnsaved(*Desc))
+            {
+                const FName Label = Desc->GetActorLabel();
+                Referrers.Add({Desc->GetBaseClass(), Desc->GetActorNativeClass(), Desc->GetTags(), Desc->GetActorPackage().ToString(),
+                               Label.IsNone() ? Desc->GetActorName().ToString() : Label.ToString()});
+            }
+            return true;
+        });
+    }
+    // classes are loaded once the walk is done, from copies: a load must not run while the descriptors are walked
+    for (const FReferrer& Each : Referrers)
+    {
+        // a director runs a Blueprint: the base class names it, the native class only says AActor
+        const UClass* Class = Each.Base.IsValid() ? LoadObject<UClass>(nullptr, *Each.Base.ToString()) : Each.Native;
+        if (Class && IsKind(*Class, Each.Tags))
+        {
+            Name = McpCapabilityPrincipal::ActiveRequestPermitsPath(Each.Package) ? Each.Label : FString();
+            return true;
+        }
+    }
+#endif
+    return false;
+}
 
 bool PlanDirector(UWorld& World, const FDirectorAsk& Ask, FDirectorPlan& Out, FString& Why, FString& Code)
 {

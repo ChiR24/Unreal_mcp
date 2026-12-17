@@ -37,11 +37,9 @@ TConstArrayView<FField> Fields()
 
 UPrimitiveComponent* BodyOf(const AActor& Actor) { return Cast<UPrimitiveComponent>(Actor.GetRootComponent()); }
 
-bool IsFlightDirector(const AActor& Actor)
-{
-    const UClass* Class = Actor.GetClass();
-    return Class->FindPropertyByName(Vars::Aircraft) && Class->FindPropertyByName(Vars::Body);
-}
+bool IsFlightDirector(const UClass& Class) { return Class.FindPropertyByName(Vars::Aircraft) && Class.FindPropertyByName(Vars::Body); }
+
+bool IsFlightDirector(const AActor& Actor) { return IsFlightDirector(*Actor.GetClass()); }
 
 AActor* FlownBy(const AActor& Director)
 {

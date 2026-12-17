@@ -4,6 +4,7 @@
 #include "Flight/McpFlight.h"
 
 class AActor;
+class UClass;
 class UPrimitiveComponent;
 
 // The flight director: an Actor Blueprint whose graph (McpFlightRecipe.cpp) applies the aerodynamic forces and
@@ -45,8 +46,9 @@ TConstArrayView<FField> Fields();
 TSharedPtr<FJsonObject> DirectorRecipe(const FAircraft& Aircraft, const FTrim& Trim);
 
 /** Whether Actor is a flight director (its class holds the director's FlightAircraft and FlightBody), whatever
- *  Blueprint it runs. */
+ *  Blueprint it runs; the class alone for an actor the editor has not loaded. */
 bool IsFlightDirector(const AActor& Actor);
+bool IsFlightDirector(const UClass& Class);
 
 /** The aircraft a director's FlightAircraft names, if any. */
 AActor* FlownBy(const AActor& Director);

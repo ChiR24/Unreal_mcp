@@ -5,8 +5,8 @@
 // for it (a material made before is kept); the level the soil is laid in, inside the caller's paths; the director
 // (McpPhysicsDirector::PlanDirector: its label, its own Blueprint unless the call names one, never a class that serves
 // another actor, and the placed soil director of that label reused, or replaced when it runs another Blueprint); each
-// body held up by no other soil director; and every component a body's change to Movable reaches, inside the caller's
-// paths.
+// body held up by no other soil director, nor referred to by one the editor has not loaded; and every component a
+// body's change to Movable reaches, inside the caller's paths.
 
 #include "Soil/McpSoilDirector.h"
 
@@ -52,25 +52,43 @@ const AActor* SoilDriverOf(UWorld& World, const AActor& Body, const AActor* Mine
     return nullptr;
 }
 
-/** BODY_IN_USE when another soil director already holds B up (named only when the caller may see it). */
+/** BODY_IN_USE when another soil director already holds B up (named only when the caller may see it), or one the editor
+ *  has not loaded refers to B: what World Partition keeps of it names the actors it refers to, not as what (a body it
+ *  holds up, its ground or its cells), and B may be none of them for this soil. */
 bool SoilBodyFree(UWorld& World, const FBody& B, const AActor* Mine, FString& Why, FString& Code)
 {
     const AActor* Driver = SoilDriverOf(World, *B.Actor, Mine);
-    if (!Driver)
+    FString Unloaded;
+    const auto IsDirector = [](const UClass& Class, const TArray<FName>& Tags) { return IsSoilDirector(Class, Tags); };
+    if (!Driver && !McpPhysicsDirector::UnloadedReferrer(World, *B.Actor, IsDirector, Unloaded))
     {
         return true;
     }
     const FString Body = B.Actor->GetActorLabel();
     Code = TEXT("BODY_IN_USE");
-    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Driver))
+    if (Driver && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Driver))
     {
         Why = FString::Printf(TEXT("bodies: '%s' is already held up by a soil director in a level outside the paths this caller may see; a second soil would push it too. Nothing was written."), *Body);
         return false;
     }
-    const FString Label = Driver->GetActorLabel();
+    if (!Driver && Unloaded.IsEmpty())
+    {
+        Why = FString::Printf(TEXT("bodies: '%s' is held up by a soil director outside the paths this caller may see, or is its ground or cells, in a part of the level the "
+                                   "editor has not loaded (a World Partition region or data layer): a second soil would push it too. Nothing was written."),
+                              *Body);
+        return false;
+    }
+    const FString Label = Driver ? Driver->GetActorLabel() : Unloaded;
     const FString Suffix = TEXT("_Director");
     const FString Rebuild = Label.EndsWith(Suffix, ESearchCase::CaseSensitive) ? FString::Printf(TEXT("rebuild that soil with actorName %s"), *Label.LeftChop(Suffix.Len()))
                                                                               : FString(TEXT("rebuild that soil with its own actorName"));
+    if (!Driver)
+    {
+        Why = FString::Printf(TEXT("bodies: '%s' is held up by the soil director %s, or is its ground or cells, and %s lies in a part of the level the editor has not loaded (a "
+                                   "World Partition region or data layer): a second soil would push it too. Leave it out, or load %s and %s. Nothing was written."),
+                              *Body, *Label, *Label, *Label, *Rebuild);
+        return false;
+    }
     Why = FString::Printf(TEXT("bodies: '%s' is already held up by the soil director %s: a second soil would push it too, so it would rest shallower than either proves. "
                                "Leave it out, %s, or delete %s first. Nothing was written."),
                           *Body, *Label, *Rebuild, *Label);
@@ -126,10 +144,12 @@ bool SoilReachPermitted(const FBody& B, FString& Why, FString& Code)
 }
 } // namespace
 
-bool IsSoilDirector(const AActor& Actor)
+bool IsSoilDirector(const UClass& Class, const TArray<FName>& Tags)
 {
-    return Actor.Tags.Contains(FName(Tag)) && CastField<FArrayProperty>(Actor.GetClass()->FindPropertyByName(Vars::Bodies)) != nullptr;
+    return Tags.Contains(FName(Tag)) && CastField<FArrayProperty>(Class.FindPropertyByName(Vars::Bodies)) != nullptr;
 }
+
+bool IsSoilDirector(const AActor& Actor) { return IsSoilDirector(*Actor.GetClass(), Actor.Tags); }
 
 bool PlanSoil(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const FSpec& Spec, FSoilPlan& Out, FString& Why, FString& Code)
 {

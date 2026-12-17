@@ -134,6 +134,14 @@ private:
 bool Claim(const UBlueprint& Blueprint, UWorld& World, TFunctionRef<bool(const AActor&)> IsOwn, const TCHAR* Role, FString& Why, FString& Code,
            const TCHAR* PathParam = TEXT("blueprintPath"));
 
+/** Whether an actor of World that the editor has not loaded (its World Partition region or data layer is not loaded)
+ *  refers to Target and is of the kind IsKind takes by its class and tags. Such an actor is read from the descriptor
+ *  World Partition keeps of what was last saved: its class, its tags and the actors it refers to, not which of its
+ *  variables refers to them. One whose deletion this editor has not saved yet is not counted. Name gets its label, or
+ *  stays empty when the caller may not see its file. False in a level without World Partition, and before 5.4, where
+ *  only loaded actors are judged. */
+bool UnloadedReferrer(UWorld& World, const AActor& Target, TFunctionRef<bool(const UClass&, const TArray<FName>&)> IsKind, FString& Name);
+
 /** The placed actor of Class whose label (or object name) is Name, in a level the caller may see; null when none. */
 AActor* Placed(UWorld& World, UClass* Class, const FString& Name);
 
