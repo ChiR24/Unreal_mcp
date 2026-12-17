@@ -12,6 +12,8 @@ namespace McpBlueprintHandlers {
 // on text it cannot parse and keeps the zero value). An object or array (a vector
 // {x,y,z}, a color, a list) goes through the converter set_default uses, and its
 // export text becomes the variable's DefaultValue so later compiles keep it.
+// An object or array the class default already holds (a new variable's, which
+// the compile that added it gave every copy) changes nothing and compiles nothing.
 // False, with OutError, when the property cannot take the value, or (OutCode PATH_NOT_PERMITTED, the class default
 // left as it was) when the new default would change a copy outside a held caller's paths.
 bool McpApplyVariableDefault(UBlueprint *Blueprint, FName VarName,

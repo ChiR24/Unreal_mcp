@@ -62,6 +62,8 @@ struct FKept {
     }
     return true;
   }
+  // True when the write left the class default holding what it held before it: the last compile gave it the value.
+  bool Unchanged() const { return Property->Identical(Value, Property->ContainerPtrToValuePtr<void>(CDO)); }
 };
 
 bool IsReal(const FProperty *Property) { return Property->IsA<FDoubleProperty>() || Property->IsA<FFloatProperty>(); }
@@ -186,9 +188,12 @@ bool McpApplyVariableDefault(UBlueprint *Blueprint, FName VarName,
       return false;
     }
     const FString DefaultText = VariableDefaultTextOf(Property, Property->ContainerPtrToValuePtr<void>(CDO));
-    // The last compile built the class default and every copy from this text already (a new variable's, given before it
-    // by McpNewVariableDefaultText): nothing to carry or compile again.
-    if (Changed.IsEmpty() && Blueprint->NewVariables[Index].DefaultValue.Equals(DefaultText, ESearchCase::CaseSensitive)) {
+    const FString &Pending = Blueprint->NewVariables[Index].DefaultValue;
+    // The last compile built the class default and every copy with this value already (a new variable's, from the text
+    // McpNewVariableDefaultText gave it): nothing to carry or compile again. A full compile empties the variable's
+    // DefaultValue once the class default holds it, so the class default's value before the write is what shows it; a
+    // text still waiting for a compile is kept only when it is this value.
+    if (Changed.IsEmpty() && Kept.Unchanged() && (Pending.IsEmpty() || Pending.Equals(DefaultText, ESearchCase::CaseSensitive))) {
       return true;
     }
     Blueprint->NewVariables[Index].DefaultValue = DefaultText;

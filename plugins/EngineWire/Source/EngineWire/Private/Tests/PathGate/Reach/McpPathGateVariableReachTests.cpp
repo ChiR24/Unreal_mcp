@@ -99,8 +99,8 @@ FMcpCapturedResponse AddVariable(UEngineWireSubsystem& Bridge, const FMcpCapabil
 
 // A held caller's new variable takes its default to the Blueprint's placed copies through the compile that adds it, an
 // object or array default ({x,y,z}) as a default given as text does, so a copy in another team's level takes it as its
-// class is rebuilt and nothing is written to that copy afterwards. The add goes through, with no refusal after the
-// variable was made and compiled, and both spellings of one value end the same way.
+// class is rebuilt and nothing is written to that copy afterwards. The add goes through in that one compile, with no
+// refusal and no second compile after it, and both spellings of one value end the same way.
 bool FMcpPathGateVariableReachTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -142,20 +142,28 @@ bool FMcpPathGateVariableReachTest::RunTest(const FString& Parameters)
 	Offset->SetNumberField(TEXT("x"), 1.0);
 	Offset->SetNumberField(TEXT("y"), 2.0);
 	Offset->SetNumberField(TEXT("z"), 3.0);
+	// Each full compile of the Blueprint; the skeleton regenerated as a variable goes in is not one.
+	int32 Compiles = 0;
+	const FDelegateHandle Counting = Blueprint->OnCompiled().AddLambda([&Compiles](UBlueprint*) { ++Compiles; });
 	const FMcpCapturedResponse Added = AddVariable(*Bridge, Fixture.A, Path, TEXT("Offset"), MakeShared<FJsonValueObject>(Offset));
+	const int32 ObjectCompiles = Compiles;
 	TestTrue(TEXT("add_variable answers"), Added.bCaptured);
 	TestTrue(FString::Printf(TEXT("an {x,y,z} default goes through for Team A, nothing of Team B's written (%s)"), *Added.Message), Added.bSuccess);
 	TestFalse(TEXT("naming nothing of Team B's"), Added.Message.Contains(TEXT("TeamB")) || Added.Message.Contains(TEXT("L_VariableReach")));
-	const FBPVariableDescription* Variable = Blueprint->NewVariables.FindByPredicate(
-		[](const FBPVariableDescription& Each) { return Each.VarName == TEXT("Offset"); });
-	TestTrue(TEXT("the variable is on the Blueprint, with the text its default compiles from"), Variable && !Variable->DefaultValue.IsEmpty());
+	// A full compile moves a variable's DefaultValue text onto the class default and empties it on the variable, so the
+	// value is read where the compile put it: on the class default and on each copy.
+	TestTrue(TEXT("the variable is on the Blueprint"), Blueprint->NewVariables.ContainsByPredicate(
+		[](const FBPVariableDescription& Each) { return Each.VarName == TEXT("Offset"); }));
+	TestEqual(TEXT("one compile gives it to the class default and every copy, and none follows it"), ObjectCompiles, 1);
 	TestTrue(TEXT("the class default holds the default"), Holds(Blueprint->GeneratedClass->GetDefaultObject(), TEXT("Offset"), FVector(1.0, 2.0, 3.0)));
 	TestTrue(TEXT("Team B's copy takes it from its rebuilt class"), Holds(CopyIn(Theirs, Blueprint->GeneratedClass), TEXT("Offset"), FVector(1.0, 2.0, 3.0)));
 	TestTrue(TEXT("and Team A's"), Holds(CopyIn(Ours, Blueprint->GeneratedClass), TEXT("Offset"), FVector(1.0, 2.0, 3.0)));
 
 	// The same kind of value given as text went through before; both spellings now end the same way.
 	const FMcpCapturedResponse Spelled = AddVariable(*Bridge, Fixture.A, Path, TEXT("Aim"), MakeShared<FJsonValueString>(TEXT("(X=4,Y=5,Z=6)")));
+	Blueprint->OnCompiled().Remove(Counting);
 	TestTrue(FString::Printf(TEXT("a default given as text goes through too (%s)"), *Spelled.Message), Spelled.bSuccess);
+	TestEqual(TEXT("in one compile as well"), Compiles - ObjectCompiles, 1);
 	TestTrue(TEXT("and Team B's copy takes it the same way"), Holds(CopyIn(Theirs, Blueprint->GeneratedClass), TEXT("Aim"), FVector(4.0, 5.0, 6.0)));
 	Done();
 	return true;
