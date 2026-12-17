@@ -8,6 +8,12 @@ That address, and so every one-time link, runs over [OpenTunnel](https://opentun
 ([source](https://github.com/anomalyco/opentunnel), MIT). The plugin has its own client for it, so there is nothing to
 install and no account to make. To use another tunnel, give its address as the **Public URL**.
 
+It is switched on for one machine at a time. **Allow Remote Clients** is saved in the project's `Config/DefaultGame.ini`,
+which source control shares, but it lets apps in only on a machine where it was switched on in the editor (recorded in
+`Saved/MCP/remote-access-switch.txt`, which source control leaves out). A teammate's checkout of a project that has it on
+stays closed, with no tunnel, until they switch it on in **Connect AI apps** themselves. An editor that apps already signed
+in to, on a machine with no such record yet, counts as switched on.
+
 **On this page:** [How it works](#how-it-works) · [Set it up](#set-it-up) · [If an app does not connect](#if-an-app-does-not-connect) ·
 [What a remote app can and cannot do](#what-a-remote-app-can-and-cannot-do) · [How it is secured](#how-it-is-secured) ·
 [Settings](#settings)
@@ -239,7 +245,7 @@ approve an app or a consent window).
 
 | Setting | Default | |
 | --- | --- | --- |
-| Allow Remote Clients | off | The switch in **Connect AI apps**, first on this page. Switching it off ends every connect link not used yet |
+| Allow Remote Clients | off | The switch in **Connect AI apps**, first on this page. On only on a machine where it was switched on (above). Switching it off ends every connect link not used yet |
 | Allow Remote Clients For This Run | off | Shown only while on. `ENGINEWIRE_REMOTE_URL` set to your tunnel's https address alone (`https://host`, without the `/mcp` path apps connect to) turns it on when the editor starts, with that address. It is never saved: the next start without the variable follows Allow Remote Clients. Unticking it ends only this run's allowance (remote access stays on while Allow Remote Clients is on); setting Allow Remote Clients, here or in **Connect AI apps**, takes over for the rest of the run |
 | Use Built-In Tunnel | on | Used while Public URL is empty |
 | Tunnel Server | `https://opentunnel.xyz` | The free hosted OpenTunnel server, or your own (https only) |

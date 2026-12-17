@@ -4,8 +4,13 @@
 #include "Core/Subsystem/McpNativePort.h"
 #include "EngineWireRemoteAccessSettings.h"
 #include "EngineWireSettings.h"
+#include "HAL/FileManager.h"
 #include "HAL/PlatformMisc.h"
+#include "MCP/RemoteAccess/McpRemoteAccess.h"
 #include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
+#include "Misc/DateTime.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "Misc/ScopeLock.h"
 
 #include <atomic>
@@ -16,6 +21,34 @@ std::atomic<int32> GEdits{0};
 std::atomic<int32> GOrigins{0};
 FCriticalSection GTunnelMutex;
 FString GTunnelOrigin;
+// This machine's switch: -1 until its file is read, then 0 off, 1 on, 2 never set here (no file); kept with every change
+// made in this editor.
+std::atomic<int32> GOnHere{-1};
+FCriticalSection GOnHereMutex;
+FString GMachineFolder;  // a test's folder in place of Saved/MCP
+
+FString MachineSwitchFileLocked()
+{
+	const FString Folder = GMachineFolder.IsEmpty() ? FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("MCP")) : GMachineFolder;
+	return FPaths::Combine(Folder, TEXT("remote-access-switch.txt"));
+}
+
+int32 ReadMachineSwitch()
+{
+	if (GOnHere.load() < 0)
+	{
+		FScopeLock Lock(&GOnHereMutex);
+		if (GOnHere.load() < 0)
+		{
+			// A file that cannot be read, or says anything but on, keeps remote access off.
+			const FString File = MachineSwitchFileLocked();
+			FString Text;
+			GOnHere.store(!IFileManager::Get().FileExists(*File) ? 2
+				: FFileHelper::LoadFileToString(Text, *File) && Text.StartsWith(TEXT("on\n"), ESearchCase::CaseSensitive) ? 1 : 0);
+		}
+	}
+	return GOnHere.load();
+}
 
 // Everything the configuration is built from that can change while the editor runs. The environment changes only by a
 // restart in practice, but reading it is cheap and keeps the rule simple.
@@ -83,6 +116,9 @@ FMcpRemoteConfig BuildRemoteConfig(const FRemoteConfigKey& Key)
 	Config.Edits = static_cast<int64>(Key.Edits) + Key.MainEdits;
 	if (!bAsked)
 	{
+		Config.Problem = Settings->bAllowRemoteClients ? TEXT("Allow Remote Clients is on in the project's settings, which ")
+			TEXT("source control shares, but remote access was not switched on on this machine: switch it on in Tools > ")
+			TEXT("Connect AI Apps to let cloud AI apps reach this editor.") : TEXT("");
 		return Config;
 	}
 	FString Error;
@@ -150,7 +186,18 @@ void NoteSettingsEdited()
 void ApplyEnvironment()
 {
 	static std::atomic<bool> bApplied{ false };
-	if (bApplied.exchange(true) || FPlatformMisc::GetEnvironmentVariable(TEXT("ENGINEWIRE_REMOTE_URL")).TrimStartAndEnd().IsEmpty())
+	if (bApplied.exchange(true))
+	{
+		return;
+	}
+	// Apps signed in here before the switch was this machine's: the owner had switched remote access on in this editor.
+	const UEngineWireRemoteAccessSettings* Settings = GetDefault<UEngineWireRemoteAccessSettings>();
+	if (Settings && Settings->bAllowRemoteClients && ReadMachineSwitch() == 2 && McpRemoteStore::ListGrants().Num() > 0)
+	{
+		SetOnForThisMachine(true);
+		UE_LOG(LogMcpRemoteAccess, Log, TEXT("Remote access: apps signed in to this editor before, so it counts as switched on on this machine."));
+	}
+	if (FPlatformMisc::GetEnvironmentVariable(TEXT("ENGINEWIRE_REMOTE_URL")).TrimStartAndEnd().IsEmpty())
 	{
 		return;
 	}
@@ -158,6 +205,47 @@ void ApplyEnvironment()
 	GetMutableDefault<UEngineWireRemoteAccessSettings>()->bAllowRemoteClientsThisRun = true;
 	NoteSettingsEdited();
 }
+
+bool IsOnForThisMachine()
+{
+	return ReadMachineSwitch() == 1;
+}
+
+void SetOnForThisMachine(bool bOn)
+{
+	{
+		FScopeLock Lock(&GOnHereMutex);
+		const FString File = MachineSwitchFileLocked();
+		const FString Text = FString::Printf(TEXT("%s\nRemote access was switched %s in this editor on %s (UTC). Allow Remote ")
+			TEXT("Clients in the project's settings, which source control shares, lets cloud AI apps in only on a machine ")
+			TEXT("where this file says on. Switch it in Tools > Connect AI Apps.\n"), bOn ? TEXT("on") : TEXT("off"),
+			bOn ? TEXT("on") : TEXT("off"), *FDateTime::UtcNow().ToIso8601());
+		if (!FFileHelper::SaveStringToFile(Text, *File))
+		{
+			UE_LOG(LogMcpRemoteAccess, Warning, TEXT("Remote access: could not write %s; this run follows the switch anyway."), *File);
+		}
+		GOnHere.store(bOn ? 1 : 0);
+	}
+	GEdits.fetch_add(1);
+}
+
+#if WITH_DEV_AUTOMATION_TESTS
+FMachineFolderScope::FMachineFolderScope(const FString& Folder)
+{
+	FScopeLock Lock(&GOnHereMutex);
+	GMachineFolder = Folder;
+	GOnHere.store(-1);
+	GEdits.fetch_add(1);
+}
+
+FMachineFolderScope::~FMachineFolderScope()
+{
+	FScopeLock Lock(&GOnHereMutex);
+	GMachineFolder.Reset();
+	GOnHere.store(-1);
+	GEdits.fetch_add(1);
+}
+#endif
 
 void SetTunnelOrigin(const FString& Origin)
 {

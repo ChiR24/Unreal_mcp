@@ -3,9 +3,12 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "HAL/FileManager.h"
 #include "HAL/PlatformMisc.h"
+#include "MCP/RemoteAccess/McpRemoteConfig.h"
+#include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Guid.h"
 #include "Misc/Paths.h"
 #include "UObject/Package.h"
 #include "UObject/UnrealType.h"
@@ -56,6 +59,58 @@ bool FMcpRemoteRunOnlySwitchTest::RunTest(const FString& Parameters)
 	GConfig->GetBool(*UEngineWireRemoteAccessSettings::StaticClass()->GetPathName(), TEXT("bAllowRemoteClients"), bConfigured, GGameIni);
 	TestEqual(TEXT("ENGINEWIRE_REMOTE_URL left Allow Remote Clients as the config has it"),
 		GetDefault<UEngineWireRemoteAccessSettings>()->bAllowRemoteClients, bConfigured);
+	return true;
+}
+
+// Allow Remote Clients comes with the project's DefaultGame.ini to every teammate's checkout: it lets cloud apps in only
+// on a machine where remote access was switched on.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpRemoteMachineSwitchTest, "EngineWire.RemoteAccess.RunOnlySwitch.ThisMachine",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpRemoteMachineSwitchTest::RunTest(const FString& Parameters)
+{
+	const FString Folder = FPaths::Combine(FPaths::AutomationTransientDir(), TEXT("McpMachineSwitch"), FGuid::NewGuid().ToString());
+	const FString File = FPaths::Combine(Folder, TEXT("remote-access-switch.txt"));
+	const McpRemoteStore::FTestScope Isolated;
+	UEngineWireRemoteAccessSettings* Settings = GetMutableDefault<UEngineWireRemoteAccessSettings>();
+	const bool bWasAllowed = Settings->bAllowRemoteClients;
+	const bool bWasThisRun = Settings->bAllowRemoteClientsThisRun;
+	{
+		const McpRemoteConfig::FMachineFolderScope Here(Folder);
+		// A teammate's checkout: the project's settings allow remote clients, nobody switched it on here.
+		Settings->bAllowRemoteClients = true;
+		Settings->bAllowRemoteClientsThisRun = false;
+		McpRemoteConfig::NoteSettingsEdited();
+		TestFalse(TEXT("allowed only in the project's settings, remote clients are not allowed here"), Settings->AllowsRemoteClients());
+		const FMcpRemoteConfig Off = McpRemoteConfig::Get();
+		TestFalse(TEXT("so nothing is served and no tunnel runs"), Off.bAsked || Off.bEnabled || Off.bTunnel);
+		TestTrue(TEXT("and the status says where to switch it on"), Off.Problem.Contains(TEXT("Connect AI Apps")));
+
+		TestFalse(TEXT("nothing is recorded for this machine"), IFileManager::Get().FileExists(*File));
+
+		Settings->bAllowRemoteClientsThisRun = true;
+		TestTrue(TEXT("ENGINEWIRE_REMOTE_URL's run needs no switch here"), Settings->AllowsRemoteClients());
+		TestFalse(TEXT("and records none"), IFileManager::Get().FileExists(*File));
+		Settings->bAllowRemoteClientsThisRun = false;
+
+		FString Text;
+		McpRemoteConfig::SetOnForThisMachine(true);
+		TestTrue(TEXT("switched on here, remote clients are allowed"), Settings->AllowsRemoteClients() && McpRemoteConfig::Get().bAsked);
+		TestTrue(TEXT("recorded as on in this machine's Saved/MCP"),
+			FFileHelper::LoadFileToString(Text, *File) && Text.StartsWith(TEXT("on\n")));
+		McpRemoteConfig::SetOnForThisMachine(false);
+		TestFalse(TEXT("switched off here, they are not"), Settings->AllowsRemoteClients() || McpRemoteConfig::Get().bAsked);
+		TestTrue(TEXT("recorded as off"), FFileHelper::LoadFileToString(Text, *File) && Text.StartsWith(TEXT("off\n")));
+	}
+	{
+		// Read afresh, as at the next start: the record decides.
+		const McpRemoteConfig::FMachineFolderScope Again(Folder);
+		TestFalse(TEXT("after a restart, off stays off"), Settings->AllowsRemoteClients());
+	}
+	Settings->bAllowRemoteClients = bWasAllowed;
+	Settings->bAllowRemoteClientsThisRun = bWasThisRun;
+	McpRemoteConfig::NoteSettingsEdited();
+	IFileManager::Get().DeleteDirectory(*Folder, false, true);
 	return true;
 }
 #endif

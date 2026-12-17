@@ -60,6 +60,12 @@ bool ConnectAppsAllowed()
 {
 	return GetDefault<UEngineWireRemoteAccessSettings>()->AllowsRemoteClients();
 }
+
+// Allowed here, or in the project's settings alone: then the status says why this machine lets no app in.
+bool ConnectAppsAsked()
+{
+	return ConnectAppsAllowed() || GetDefault<UEngineWireRemoteAccessSettings>()->bAllowRemoteClients;
+}
 }
 
 void SMcpConnectAppsPanel::Construct(const FArguments& InArgs)
@@ -87,7 +93,7 @@ void SMcpConnectAppsPanel::Construct(const FArguments& InArgs)
 			[ Switch ]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 12.f)
 			[ ConnectAppsText(TAttribute<FText>::CreateLambda([this]()
-				{ return FText::FromString(ConnectAppsAllowed() ? ConnectAppsField(Status, TEXT("message")) : FString(TEXT("Off."))); })) ]
+				{ return FText::FromString(ConnectAppsAsked() ? ConnectAppsField(Status, TEXT("message")) : FString(TEXT("Off."))); })) ]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 4.f)
 			[ ConnectAppsText(FText::FromString(TEXT("The next app may:"))) ]
 			+ SVerticalBox::Slot().AutoHeight()
@@ -222,12 +228,13 @@ EActiveTimerReturnType SMcpConnectAppsPanel::Refresh(double CurrentTime, float D
 
 void SMcpConnectAppsPanel::SetAllowed(bool bAllowed)
 {
-	// As Project Settings would: into the project's DefaultGame.ini, picked up by the remote door within a second. The
-	// owner's choice takes over from ENGINEWIRE_REMOTE_URL's for the rest of the run.
+	// As Project Settings would: into the project's DefaultGame.ini and this machine's switch, picked up by the remote
+	// door within a second. The owner's choice takes over from ENGINEWIRE_REMOTE_URL's for the rest of the run.
 	UEngineWireRemoteAccessSettings* Settings = GetMutableDefault<UEngineWireRemoteAccessSettings>();
 	Settings->bAllowRemoteClients = bAllowed;
 	Settings->bAllowRemoteClientsThisRun = false;
 	Settings->TryUpdateDefaultConfigFile();
+	McpRemoteConfig::SetOnForThisMachine(bAllowed);
 	McpRemoteConfig::NoteSettingsEdited();
 	Link.Reset();
 	LinkMessage.Reset();

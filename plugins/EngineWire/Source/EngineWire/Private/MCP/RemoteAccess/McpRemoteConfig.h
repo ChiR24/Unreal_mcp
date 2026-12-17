@@ -18,7 +18,8 @@ struct FMcpRemoteConfig
 	int32 AccessTokenSeconds = 3600;
 	int64 SignInSeconds = 30 * 86400;
 	int64 Edits = 0;             // settings edits seen (both settings objects): what failed is tried again after one
-	FString Problem;             // why remote access is off although it was asked for; empty otherwise
+	FString Problem;             // why remote access is off although it was asked for (or allowed only in the project's
+	                             // settings, not on this machine); empty otherwise
 
 	/** The protected resource: the MCP endpoint every token is bound to. */
 	FString ResourceUrl() const { return Origin + TEXT("/mcp"); }
@@ -36,8 +37,30 @@ namespace McpRemoteConfig
 
 	/** Called once when the editor starts serving: ENGINEWIRE_REMOTE_URL set to a URL allows remote clients for this run
 	 *  only (Allow Remote Clients For This Run, never saved), and leaves the saved Allow Remote Clients as it is, so no
-	 *  settings save made during the run can carry it into the next start. */
+	 *  settings save made during the run can carry it into the next start. An editor that apps signed in to before
+	 *  remote access had to be switched on on each machine counts as switched on here. */
 	void ApplyEnvironment();
+
+	/** Whether remote access was switched on on this machine. Allow Remote Clients is saved in the project's
+	 *  DefaultGame.ini, which source control gives every teammate, so it lets cloud apps in only where someone switched
+	 *  remote access on in this editor (Project Settings, Tools > Connect AI Apps). A file in Saved/MCP, which source
+	 *  control leaves out, records that. ENGINEWIRE_REMOTE_URL needs no such switch: it is set on this machine. */
+	bool IsOnForThisMachine();
+
+	/** Records the owner's switch on this machine, or removes the record. */
+	void SetOnForThisMachine(bool bOn);
+
+#if WITH_DEV_AUTOMATION_TESTS
+	/** For a test: Folder stands in for Saved/MCP as this machine's switch is read and written, until the scope ends;
+	 *  then the switch is read afresh. */
+	class FMachineFolderScope
+	{
+	public:
+		explicit FMachineFolderScope(const FString& Folder);
+		~FMachineFolderScope();
+		UE_NONCOPYABLE(FMachineFolderScope);
+	};
+#endif
 
 	/** The address the built-in tunnel was given (an origin), used when Public URL is empty; empty once it stops. */
 	void SetTunnelOrigin(const FString& Origin);
