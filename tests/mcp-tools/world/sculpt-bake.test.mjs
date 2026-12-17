@@ -152,6 +152,7 @@ const testCases = [
     { path: `${R}.verdict`, equals: 'pass', label: 'every rule held' },
   ] },
   { scenario: 'LONG: a 2048 bake with 128 AO rays outlasts the answer window: answered as a task, its result read', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: `${DIR}/SM_Ball_High`, outputMeshPath: `${DIR}/SM_Ball_Long`, outputPath: `${DIR}/Long`, name: 'Long', resolution: 2048, aoRays: 128 }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: 'answeredAsTask.taskId', exists: true, label: 'answered first with its task (receipt.task), not inline' },
     { path: `${R}.verdict`, equals: 'pass', label: 'every rule held' },
     { path: `${R}.resolution`, equals: 2048, label: 'at 2048' },
     { path: `${R}.textures.Normal`, equals: `${DIR}/Long/T_Long_Normal.T_Long_Normal`, label: 'the normal map written' },

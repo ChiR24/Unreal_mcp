@@ -343,7 +343,8 @@ function responseDetail(response) {
  * Unreal keeps going. It is followed with manage_tools get_task_result (readTask) until the task ends or deadlineMs
  * passes, and judged on what the task answers, as a client following the receipt would: the call's own reply once it
  * is done, a failure when it ended without one (cancelled before it ran, or lost to an editor restart), and a
- * TASK_STILL_RUNNING failure when time ran out, since "still running" is no result.
+ * TASK_STILL_RUNNING failure when time ran out, since "still running" is no result. What it answers carries the task the
+ * call was first answered with (answeredAsTask: taskId, state), so a case can assert it was answered as a task.
  */
 export async function followTask(readTask, response, deadlineMs, pollMs = 3000) {
   const task = response?.structuredContent?.receipt?.task;
@@ -351,6 +352,7 @@ export async function followTask(readTask, response, deadlineMs, pollMs = 3000) 
     return response;
   }
   console.log(`[TASK] ${task.taskId} ${task.state}; following it`);
+  const answeredAsTask = { taskId: task.taskId, state: task.state };
   while (Date.now() < deadlineMs) {
     await new Promise((resolve) => setTimeout(resolve, Math.max(0, Math.min(pollMs, deadlineMs - Date.now()))));
     const read = await readTask(task.taskId).catch(() => null);
@@ -362,13 +364,13 @@ export async function followTask(readTask, response, deadlineMs, pollMs = 3000) 
     if (isRecord(outcome)) {
       const structuredContent = { ...outcome, operation: 'execute' };
       const text = `${outcome.message ?? ''}\n\n${JSON.stringify(structuredContent)}`;
-      return { isError: outcome.success !== true, structuredContent, content: [{ type: 'text', text }] };
+      return { isError: outcome.success !== true, structuredContent, content: [{ type: 'text', text }], answeredAsTask };
     }
     const message = typeof found.message === 'string' ? found.message : `Task ${task.taskId} ended ${found.state} without a result.`;
-    return { isError: true, structuredContent: { ...found, success: false, message }, content: [{ type: 'text', text: message }] };
+    return { isError: true, structuredContent: { ...found, success: false, message }, content: [{ type: 'text', text: message }], answeredAsTask };
   }
   const message = `Task ${task.taskId} was still running when the case's time ran out.`;
-  return { ...response, isError: true, content: [{ type: 'text', text: message }],
+  return { ...response, isError: true, content: [{ type: 'text', text: message }], answeredAsTask,
     structuredContent: { ...response.structuredContent, success: false, errorCode: 'TASK_STILL_RUNNING', message } };
 }
 

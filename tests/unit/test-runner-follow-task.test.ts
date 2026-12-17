@@ -16,6 +16,7 @@ describe('following a call answered with its task', () => {
     const readTask = vi.fn();
     const reply = { structuredContent: { success: true } };
     await expect(followTask(readTask, reply, Date.now() + 1000, 1)).resolves.toBe(reply);
+    expect(reply).not.toHaveProperty('answeredAsTask');
     expect(readTask).not.toHaveBeenCalled();
   });
 
@@ -29,6 +30,7 @@ describe('following a call answered with its task', () => {
     expect(readTask).toHaveBeenCalledWith('T1');
     expect(judged.isError).toBe(false);
     expect(judged.structuredContent).toEqual({ success: true, message: 'Built', data: { n: 1 }, operation: 'execute' });
+    expect(judged.answeredAsTask).toEqual({ taskId: 'T1', state: 'queued' });
   });
 
   it('judges a failed outcome as a failure', async () => {
