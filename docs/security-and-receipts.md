@@ -22,7 +22,7 @@ no socket of its own: it is an HTTP client of the native `/mcp`.
 The fail-closed coupling means a LAN-exposed surface can never start
 unauthenticated, and no token crosses a network in clear text.
 
-The WebSocket listener accepts at most 32 clients; a client that stops reading
+The WebSocket listener accepts at most 32 clients; a client that stops reading (over TLS or not)
 is disconnected after a 2 s write stall instead of holding the game thread, and
 a heartbeat timeout closes only the socket that missed it. A connection whose
 token authority changed (a settings edit, a token file replaced) must say

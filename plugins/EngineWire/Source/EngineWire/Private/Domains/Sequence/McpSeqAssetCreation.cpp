@@ -1,5 +1,6 @@
 #include "Foundation/BridgeHelpers/Security/McpAssetPathCanonical.h"
 #include "Foundation/HandlerUtils/McpOptionalModule.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetDirs.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
@@ -144,6 +145,10 @@ bool UEngineWireSubsystem::HandleSequenceOpen(
     return true;
   }
   // Any asset at the path was opened in its own editor, and an editor that did not open still answered "opened".
+  if (!McpHandlerUtils::CanOpenEditorWindows()) {
+    SendAutomationError(Socket, RequestId, McpHandlerUtils::EditorWindowsRefused, TEXT("NO_RENDERER"));
+    return true;
+  }
   UAssetEditorSubsystem *AssetEditorSS = GEditor ? GEditor->GetEditorSubsystem<UAssetEditorSubsystem>() : nullptr;
   if (!AssetEditorSS || !AssetEditorSS->OpenEditorForAsset(Sequence)) {
     SendAutomationError(Socket, RequestId, TEXT("Sequencer did not open for this sequence"),

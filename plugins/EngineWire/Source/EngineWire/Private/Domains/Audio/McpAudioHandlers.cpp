@@ -34,7 +34,23 @@ bool UEngineWireSubsystem::HandleAudioAction(
       Lower != TEXT("stop_sound") &&
       Lower != TEXT("pause_sound") &&
       Lower != TEXT("resume_sound") &&
-      Lower != TEXT("analyze_acoustics"))
+      Lower != TEXT("analyze_acoustics") &&
+      Lower != TEXT("compile_acoustics") &&
+      Lower != TEXT("audit_acoustics") &&
+      Lower != TEXT("bake_impulse_response") &&
+      Lower != TEXT("audit_impulse_response") &&
+      Lower != TEXT("compile_impact_sound") &&
+      Lower != TEXT("audit_impact_sound") &&
+      Lower != TEXT("analyze_music") &&
+      Lower != TEXT("compile_adaptive_music") &&
+      Lower != TEXT("audit_adaptive_music") &&
+      Lower != TEXT("play_adaptive_music") &&
+      Lower != TEXT("set_music_state") &&
+      Lower != TEXT("compile_soundscape") &&
+      Lower != TEXT("audit_soundscape") &&
+      Lower != TEXT("compile_sweeteners") &&
+      Lower != TEXT("audit_sweeteners") &&
+      Lower != TEXT("play_sweeteners"))
   {
     return false;
   }
@@ -59,6 +75,12 @@ bool UEngineWireSubsystem::HandleAudioAction(
       &McpAudioHandlers::HandleSpatialActions,
       &McpAudioHandlers::HandleFadeAndReverbActions,
       &McpAudioHandlers::HandleAcousticsActions,
+      &McpAudioHandlers::HandleAcousticCompileActions,
+      &McpAudioHandlers::HandleConvolutionActions,
+      &McpAudioHandlers::HandleModalActions,
+      &McpAudioHandlers::HandleMusicActions,
+      &McpAudioHandlers::HandleSoundscapeActions,
+      &McpAudioHandlers::HandleSweetenerActions,
   };
   for (McpAudioHandlers::FAudioActionHandler Handler : Handlers)
   {
