@@ -13,6 +13,13 @@
 
 namespace
 {
+// The other way to approve: the capability token where the page takes it, else a connect link (no approval needed).
+FString OtherWay()
+{
+	return McpRemoteEndpoints::TakesOwnerToken() ? TEXT("approve with the capability token")
+		: TEXT("make a connect link (Tools > Connect AI Apps, or manage_tools create_connect_link) and add the app with it");
+}
+
 // Anyone who can reach the address can start a sign-in and press the button: at most 3 notifications a minute, and one
 // a minute for each app, so one app's requests never take all three.
 FString TakeNotificationSlot(const FString& ClientId)
@@ -26,12 +33,12 @@ FString TakeNotificationSlot(const FString& ClientId)
 		{ return Slot.Key.Equals(ClientId, ESearchCase::CaseSensitive); }))
 	{
 		return TEXT("The editor already showed an approval request from this app this minute, so it cannot show this one. ")
-			TEXT("Approve that request, try again in a minute, or approve with the capability token.");
+			TEXT("Approve that request, try again in a minute, or ") + OtherWay() + TEXT(".");
 	}
 	if (Shown.Num() >= 3)
 	{
 		return TEXT("The editor already showed 3 approval requests this minute, so it cannot show this one. Try again in a ")
-			TEXT("minute, or approve with the capability token.");
+			TEXT("minute, or ") + OtherWay() + TEXT(".");
 	}
 	Shown.Add({ ClientId, Now });
 	return FString();
@@ -64,8 +71,7 @@ bool TakeOwnerNotification(const FMcpRemotePending& Pending, FString& OutWhyNot)
 {
 	if (!FSlateApplication::IsInitialized())
 	{
-		OutWhyNot = TEXT("This editor runs without a window, so it cannot show a notification. Approve with the ")
-			TEXT("capability token instead.");
+		OutWhyNot = TEXT("This editor runs without a window, so it cannot show a notification. Instead, ") + OtherWay() + TEXT(".");
 	}
 	else
 	{

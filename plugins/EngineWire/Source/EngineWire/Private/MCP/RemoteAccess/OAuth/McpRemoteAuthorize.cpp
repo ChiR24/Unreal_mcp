@@ -1,5 +1,6 @@
 // The authorization request and its approval: through a live connect link at once, otherwise on the approval page by
-// the owner (a click in the editor that shows the same code, or the project's capability token).
+// the owner (a click in the editor that shows the same code, or the project's capability token where TLS ends in the
+// editor).
 #include "MCP/RemoteAccess/OAuth/McpRemoteEndpoints.h"
 
 #include "EngineWireSettings.h"
@@ -77,6 +78,11 @@ bool IsOwnerToken(const FString& Presented)
 
 namespace McpRemoteEndpoints
 {
+bool TakesOwnerToken()
+{
+	return McpRemoteConfig::Get().bTunnel;
+}
+
 FMcpRemoteReply Authorize(const FParsedHttpRequest& Request)
 {
 	const FMcpRemoteConfig Config = McpRemoteConfig::Get();
@@ -212,6 +218,11 @@ FMcpRemoteReply Decide(const FParsedHttpRequest& Request)
 	if (Pending.Choice.Scopes.Num() == 0)
 	{
 		return ConsentReply(Pending, TEXT("Choose at least one scope."));
+	}
+	if (Action == TEXT("token") && !TakesOwnerToken())
+	{
+		return ConsentReply(Pending, TEXT("This address does not take the capability token. Approve in the editor, or make a ")
+			TEXT("connect link."));
 	}
 	if (Action == TEXT("token"))
 	{

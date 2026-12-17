@@ -95,9 +95,11 @@ FString Consent(const FMcpRemotePending& Pending, bool bSelfRegistered, const FS
 		+ TEXT("<button class=\"primary\" name=\"action\" value=\"editor\">Approve in the editor</button>")
 		+ FString::Printf(TEXT("<p class=\"muted\">The editor then shows code <b>%s</b> with Approve and Deny. Approve only if ")
 			TEXT("the codes match.</p>"), *Esc(Pending.PairCode))
-		+ TEXT("<details><summary>Or approve here with this project's capability token</summary><label>Capability token ")
-		+ TEXT("(Saved/MCP/capability-token)<input type=\"password\" name=\"owner_token\" autocomplete=\"off\"></label>")
-		+ TEXT("<button name=\"action\" value=\"token\">Approve with the token</button></details>")
+		+ (McpRemoteEndpoints::TakesOwnerToken() ? FString(TEXT("<details><summary>Or approve here with this project's capability ")
+			TEXT("token</summary><label>Capability token (Saved/MCP/capability-token)<input type=\"password\" name=\"owner_token\" ")
+			TEXT("autocomplete=\"off\"></label><button name=\"action\" value=\"token\">Approve with the token</button></details>"))
+			: FString(TEXT("<p class=\"muted\">This address is decrypted outside the editor, so the capability token is not asked ")
+			TEXT("for here. Without the editor's window, make a connect link (Tools &gt; Connect AI Apps) and add the app with it.</p>")))
 		+ TEXT("<button class=\"deny\" name=\"action\" value=\"deny\">Deny</button></form>");
 	return Page(TEXT("Connect ") + Pending.ClientName + TEXT(" to Unreal"), Body);
 }

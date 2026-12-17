@@ -128,7 +128,7 @@ no more.
 
 | You see | Do this |
 | --- | --- |
-| A sign-in page instead of a connection | The link was used already or is older than its 10 minutes: make a new one. Or approve the page itself, with the capability token from `Saved/MCP/capability-token`, or with **Approve** on the editor notification that shows the same code as the page. |
+| A sign-in page instead of a connection | The link was used already or is older than its 10 minutes: make a new one. Or approve the page itself, with **Approve** on the editor notification that shows the same code as the page, or, through the built-in tunnel, with the capability token from `Saved/MCP/capability-token`. |
 | The app cannot reach the server | The editor must be open on that project, and the panel must say that remote access is on. While the tunnel connects or fails, the panel says so, with the reason. |
 | It is connected, but the chat does not use it | ChatGPT: start a new conversation and pick the plugin with `@`. Claude: **+**, **Connectors**, turn it on. |
 | `SCOPE_NOT_GRANTED` or `PATH_NOT_PERMITTED` | It asked for more than its link allowed. Sign it out and connect it again with a new link that allows more. |
@@ -140,11 +140,13 @@ The notification an app without a working link brings up in the editor:
 <img src="../Public/remote-access/editor-approve.png" alt="Editor notification: ChatGPT wants to use this editor: look. Code NSE-3HV: approve only if your browser shows the same code, with Approve and Deny" width="352">
 
 The sign-in page ticks the scopes the app asked for except `destructive`, which you tick yourself to give it. It does not
-name the project, since anyone who can reach the address can open it.
+name the project, since anyone who can reach the address can open it. It asks for the capability token only through the
+built-in tunnel, where the connection is decrypted in the editor: behind a **Public URL** your tunnel or proxy decrypts it
+and would see the token, so there you use the notification or a connect link.
 
 The editor shows at most 3 such notifications a minute, and one a minute for each app, since anyone who can reach the
-address can ask for one. Past that, or in an editor without a window, the sign-in page says so, and you ask again or use
-the token.
+address can ask for one. Past that, or in an editor without a window, the sign-in page says so, and you ask again, use
+the token, or make a connect link.
 
 The Output Log (category `LogMcpRemoteAccess`) has one line for each request from the internet, whether the editor
 answers it itself (sign-in, metadata, a refusal) or serves it at `/mcp`, and one for each finished sign-in. A line says

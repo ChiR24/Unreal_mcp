@@ -14,7 +14,8 @@ namespace McpRemoteEndpoints
 {
 	/** GET /oauth/authorize: a sign-in through a live connect link is approved at once; any other shows the approval page. */
 	FMcpRemoteReply Authorize(const FParsedHttpRequest& Request);
-	/** POST /oauth/decide: the approval page's answer (ask in the editor, the owner's capability token, or deny). */
+	/** POST /oauth/decide: the approval page's answer (ask in the editor, the owner's capability token where it is taken
+	 *  (TakesOwnerToken), or deny). */
 	FMcpRemoteReply Decide(const FParsedHttpRequest& Request);
 	/** GET /oauth/wait: the page that waits for the click in the editor, then returns to the app. */
 	FMcpRemoteReply Wait(const FParsedHttpRequest& Request);
@@ -27,6 +28,10 @@ namespace McpRemoteEndpoints
 	 *  who can reach the address can ask for one) for Pending: false with OutWhyNot, for the sign-in page and the log,
 	 *  when none can be shown now or the editor has no window. */
 	bool TakeOwnerNotification(const FMcpRemotePending& Pending, FString& OutWhyNot);
+
+	/** Whether the approval page takes the owner's capability token: only where TLS ends in the editor (the built-in
+	 *  tunnel). Behind a Public URL it ends at the owner's tunnel or proxy, which would see the all-powerful token. */
+	bool TakesOwnerToken();
 
 	/** Shows the owner a notification in the editor, with the sign-in's code, to approve or deny it. Call it with a
 	 *  notification taken (TakeOwnerNotification). */
