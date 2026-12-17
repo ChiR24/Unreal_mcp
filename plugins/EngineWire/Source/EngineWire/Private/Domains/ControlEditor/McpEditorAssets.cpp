@@ -1,4 +1,5 @@
 #include "Domains/ControlEditor/McpEditorSupport.h"
+#include "Core/Security/McpReplyJudge.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Foundation/McpCompensationReceipt.h"
@@ -162,11 +163,19 @@ bool UEngineWireSubsystem::HandleControlEditorSaveAll(
       return;
     }
     ProcessedPackages.Add(Package);
-    // A path-restricted caller saves only packages inside its prefixes; the rest stay dirty, counted but not named.
-    const bool bOthers = !McpCapabilityPrincipal::ActiveRequestPermitsPath(Package->GetName());
-    if (bOthers || (OnlyPackages.Num() > 0 && !OnlyPackages.Contains(Package->GetName()))) {
+    // A path-restricted caller saves only packages inside its prefixes. The rest stay dirty, and only its own are named
+    // and counted: an actor's file beside its own level answers to that level, but how many packages other callers left
+    // unsaved moves each time they edit or save, so the count says nothing of them.
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(Package->GetName())) {
+      if (McpCapabilityPrincipal::ActiveRequestPermitsPath(McpReplyJudge::AnswersTo(Package->GetName()))) {
+        LeftDirty++;
+        LeftDirtyPackages.Add(Package->GetName());
+      }
+      return;
+    }
+    if (OnlyPackages.Num() > 0 && !OnlyPackages.Contains(Package->GetName())) {
       LeftDirty++;
-      if (!bOthers) LeftDirtyPackages.Add(Package->GetName());
+      LeftDirtyPackages.Add(Package->GetName());
       return;
     }
     TotalDirty++;
@@ -253,11 +262,16 @@ bool UEngineWireSubsystem::HandleControlEditorSaveAll(
   }
   Receipt.DescribeInto(Resp);
 
+  // A path-restricted caller is told that what lies outside its paths was neither saved nor counted, in the same words
+  // whatever lies there.
+  const TCHAR* Outside = McpCapabilityPrincipal::ActiveRequestIsPathRestricted()
+      ? TEXT("; packages outside this caller's paths are neither saved nor counted") : TEXT("");
   if (bSuccess || TotalDirty == 0) {
     SendAutomationResponse(Socket, RequestId, true,
                            FString::Printf(TEXT("Saved %d world and %d content packages (skipped %d transient/temp and %d "
-                                                "engine content; left %d other dirty package(s) unsaved)"),
-                                           SavedWorldCount, SavedContentCount, SkippedCount - EngineSkipped, EngineSkipped, LeftDirty),
+                                                "engine content; left %d other dirty package(s) unsaved%s)"),
+                                           SavedWorldCount, SavedContentCount, SkippedCount - EngineSkipped, EngineSkipped,
+                                           LeftDirty, Outside),
                            Resp, FString());
   } else {
     SendStandardErrorResponse(this, Socket, RequestId, TEXT("SAVE_FAILED"),
