@@ -5,8 +5,9 @@
 // material under each wheel (its trace returns the material, else the engine's default). The physics step is the
 // async step where physics ticks async, else one frame at physicsFps. While Play runs with the car at rest, the
 // springs' forces are measured from Chaos's own wheel states (GetWheelState) instead of taken from statics; only the
-// states Chaos holds are read, since it holds none for a car whose physics vehicle it never created. The car is read
-// on the game thread, and judged (with its spin proof, which can take minutes) off it.
+// states Chaos holds are read, since it holds none for a car whose physics vehicle it never created, and none of a car
+// whose body does not simulate, whose wheels Chaos never runs (its states stay as made). The car is read on the game
+// thread, and judged (with its spin proof, which can take minutes) off it.
 
 #include "Vehicle/McpVehicleAudit.h"
 
@@ -61,7 +62,7 @@ bool ReadWheelStates(FCar& Car, bool bAtRest, TArray<TSharedPtr<FJsonValue>>& Ro
     if (Held < Car.Model.Wheels.Num())
     {
         Why = Held < 0 ? FString(TEXT("the movement component does not say how many wheel states it holds"))
-                       : FString::Printf(TEXT("Chaos holds %d wheel states for the car's %d wheels: it has not created the car's physics vehicle in this Play session (Chaos refuses one with a wheel that lacks a class or a bone, or with no body to move)"),
+                       : FString::Printf(TEXT("Chaos holds %d wheel states for the car's %d wheels: it has not created the car's physics vehicle in this Play session (Chaos makes none when a wheel setup lacks a wheel class or a bone name, or when the movement component's updated component is not a primitive component)"),
                                          Held, Car.Model.Wheels.Num());
         return false;
     }
@@ -169,10 +170,15 @@ bool HandleAuditVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId, 
     Car.Model.Surface = Payload->HasTypedField<EJson::Number>(TEXT("surfaceFriction")) ? GetJsonNumberField(Payload, TEXT("surfaceFriction"), 1.0) : GroundFriction(*Actor, Car);
     FString Measured;
     TArray<TSharedPtr<FJsonValue>> States;
-    if (Play)
+    UPrimitiveComponent* Root = Play ? Cast<UPrimitiveComponent>(Actor->GetRootComponent()) : nullptr; // GetPhysicsLinearVelocity is not const on older engines
+    if (Root && !Root->IsSimulatingPhysics())
     {
-        UPrimitiveComponent* Root = Cast<UPrimitiveComponent>(Actor->GetRootComponent()); // GetPhysicsLinearVelocity is not const on older engines
-        ReadWheelStates(Car, Root && Root->GetPhysicsLinearVelocity().Size() < 5.0, States, Measured);
+        // Chaos steps the wheels of a dynamic body only: a kinematic one's states stay as they were made
+        Measured = TEXT("the car's body does not simulate physics, so Chaos runs none of its wheels and their states say nothing");
+    }
+    else if (Root)
+    {
+        ReadWheelStates(Car, Root->GetPhysicsLinearVelocity().Size() < 5.0, States, Measured);
     }
     const TArray<TSharedPtr<FJsonValue>>* Speeds = nullptr;
     if (Payload->TryGetArrayField(TEXT("speedsKmh"), Speeds) && Speeds->Num() > 0)
