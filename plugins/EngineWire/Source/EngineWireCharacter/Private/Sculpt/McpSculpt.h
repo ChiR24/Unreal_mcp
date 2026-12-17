@@ -93,8 +93,8 @@ inline constexpr int64 WindingTreeBytes = 400;
 /** The most triangles a sculpt's surface may have: past it the extraction is refused (SURFACE_TOO_LARGE). */
 inline constexpr int64 MaxSculptTriangles = 8000000;
 
-/** The vertex-to-vertex rings of a triangle mesh. */
-TArray<TArray<int32>> Rings(const McpSpatial::FMesh& Mesh);
+/** The vertex-to-vertex rings of a triangle mesh; none once Stop is set (checked every 65536 triangles). */
+TArray<TArray<int32>> Rings(const McpSpatial::FMesh& Mesh, const std::atomic<bool>* Stop = nullptr);
 /** Iterations of Taubin lambda|mu smoothing (Mu = 0: plain Laplacian steps of Lambda); stops between steps once Stop is set. */
 void Smooth(TArray<FVector3d>& Positions, const TArray<TArray<int32>>& Rings, int32 Iterations, double Lambda, double Mu, const std::atomic<bool>* Stop = nullptr);
 /** Puts back where Extracted had them the vertices of every pair of faces the smoothing made cross (with their rings),

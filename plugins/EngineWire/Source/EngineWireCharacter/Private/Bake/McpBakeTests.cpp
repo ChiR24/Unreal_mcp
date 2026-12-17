@@ -29,16 +29,13 @@ bool FMcpBakeTest::RunTest(const FString& Parameters)
 	{
 		const FVector3d P[4] = {FVector3d(0, 0, Z), FVector3d(S, 0, Z), FVector3d(S, S, Z), FVector3d(0, S, Z)};
 		const FVector2d U[4] = {FVector2d(0, 0), FVector2d(1, 0), FVector2d(1, 1), FVector2d(0, 1)};
-		for (const int32 I : {0, 1, 2, 0, 2, 3})
-		{
-			Pos.Add(P[I]);
-			Uv.Add(U[I]);
-		}
+		for (const int32 I : {0, 1, 2, 0, 2, 3}) { Pos.Add(P[I]); Uv.Add(U[I]); }
 	};
 	Quad(10.0, 0.0);
 	Quad(30.0, 50.0);
 	TArray<FChart> Charts = FindCharts(Pos, Uv);
-	TestEqual(TEXT("two charts"), Charts.Num(), 2);
+	const std::atomic<bool> StopSet{true};
+	TestTrue(TEXT("two charts, and none once a stop is set"), Charts.Num() == 2 && FindCharts(Pos, Uv, &StopSet).Num() == 0);
 	TestTrue(TEXT("before packing the densities differ threefold"), DensityCv(Pos, Uv, 512) > 0.3);
 	const double Scale = FitScale(Charts, 1, 4.0 / 512, 512);
 	TestTrue(TEXT("a scale fits one tile"), Scale > 0.0);

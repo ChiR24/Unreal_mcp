@@ -102,10 +102,9 @@ FString TextureAt(const FString& Folder, const FString& Base, bool bBaseColor, c
 	return FString();
 }
 
-bool WriteTextures(FBakeStream& Stream, const FString& Folder, const FString& Base, TArray<UTexture2D*>& OutTextures, int32& OutBad, FString& Why)
+bool WriteTextures(FBakeStream& Stream, const FString& Folder, const FString& Base, TArray<UTexture2D*>& OutTextures, FString& Why)
 {
 	const int32 R = Stream.Resolution;
-	OutBad = 0;
 	for (int32 Index = 0; Index < BakeMapCount; ++Index)
 	{
 		const FMap& Map = MapTable[Index];
@@ -151,25 +150,26 @@ bool WriteTextures(FBakeStream& Stream, const FString& Folder, const FString& Ba
 			return false;
 		}
 		OutTextures.Add(Texture);
-		// The stored source read back block by block: every block there, holding the bytes encoded (the decode of
-		// those bytes was proved as each tile was baked). A missing block, or one read back with other bytes, counts
-		// against the stored rule; a block there that cannot be read back whole stops the write, also after an earlier
-		// block of the map read back with other bytes. The map's blocks are freed once compared.
+		// The stored source read back block by block: every block there, read back whole and holding the bytes encoded
+		// (the decode of those bytes was proved as each tile was baked). The first block that is not stops the write.
 		const int32 Stored = Texture->Source.GetNumBlocks();
-		bool bSame = Stored == Encoded.Num();
+		if (Stored != Encoded.Num())
+		{
+			Why = FString::Printf(TEXT("%s was saved with %d block(s), not one for each of its %d UDIM tile(s)"), *Path, Stored, Encoded.Num());
+			return false;
+		}
 		const int64 Needed = int64(R) * R * BytesPerTexel(Map.Encoding);
-		for (int32 T = 0; T < FMath::Min(Stored, Encoded.Num()); ++T)
+		for (int32 T = 0; T < Stored; ++T)
 		{
 			TArray64<uint8> Bytes;
-			if (!Texture->Source.GetMipData(Bytes, T, 0, 0) || Bytes.Num() < Needed)
+			const bool bWhole = Texture->Source.GetMipData(Bytes, T, 0, 0) && Bytes.Num() >= Needed;
+			if (!bWhole || FMemory::Memcmp(Bytes.GetData(), Encoded[T].GetData(), Encoded[T].Num()) != 0)
 			{
-				Why = FString::Printf(TEXT("%s was saved, but its block %d (UDIM %d) could not be read back whole (%lld of %lld bytes); the maps before it were written and saved, the ones after it were not"),
-					*Path, T, 1001 + T, int64(Bytes.Num()), Needed);
+				Why = bWhole ? FString::Printf(TEXT("%s was saved, but its block %d (UDIM %d) reads back with other bytes than were encoded"), *Path, T, 1001 + T)
+					: FString::Printf(TEXT("%s was saved, but its block %d (UDIM %d) could not be read back whole (%lld of %lld bytes)"), *Path, T, 1001 + T, int64(Bytes.Num()), Needed);
 				return false;
 			}
-			bSame = bSame && FMemory::Memcmp(Bytes.GetData(), Encoded[T].GetData(), Encoded[T].Num()) == 0;
 		}
-		OutBad += bSame ? 0 : 1;
 		Encoded.Empty();
 	}
 	return true;

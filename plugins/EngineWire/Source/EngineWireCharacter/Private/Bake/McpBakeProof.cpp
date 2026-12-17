@@ -22,12 +22,13 @@ TSharedPtr<FJsonObject> Prove(const FLow& Low, const FBakeStream& Stream, bool b
 	// The charts of the mesh as rendered (its own UVs, read back from the engine's build).
 	TArray<FVector3d> Pos;
 	TArray<FVector2d> Uv;
-	for (const int32 I : Low.Indices)
+	for (int32 C = 0; C < Low.Indices.Num(); ++C)
 	{
-		Pos.Add(Low.Positions[I]);
-		Uv.Add(Low.Uvs[I]);
+		if ((C & 65535) == 0 && Stopped()) return Rules;
+		Pos.Add(Low.Positions[Low.Indices[C]]);
+		Uv.Add(Low.Uvs[Low.Indices[C]]);
 	}
-	const TArray<FChart> Charts = FindCharts(Pos, Uv);
+	const TArray<FChart> Charts = FindCharts(Pos, Uv, Stop);
 	if (Stopped()) return Rules;
 	// texel_density: every chart at the same texels per cm (area-weighted spread across charts).
 	double W = 0.0, Sum = 0.0, Sum2 = 0.0;
@@ -90,10 +91,10 @@ TSharedPtr<FJsonObject> Prove(const FLow& Low, const FBakeStream& Stream, bool b
 	return Rules;
 }
 
-void ProveStored(const TSharedPtr<FJsonObject>& Rules, int32 Textures, int32 Bad, int32 Tiles, int32& InOutFailed)
+void ProveStored(const TSharedPtr<FJsonObject>& Rules, int32 Textures, int32 Tiles, int32& InOutFailed)
 {
-	const int32 Failed = Textures >= 6 ? Bad : 1;
+	const int32 Failed = Textures >= 6 ? 0 : 1;
 	InOutFailed += Failed;
-	Rules->SetObjectField(TEXT("stored"), McpCharJson::Rule(Textures, Failed, FString::Printf(TEXT("%d textures read back with a block per tile (%d tiles), each holding the bytes encoded"), Textures - Bad, Tiles)));
+	Rules->SetObjectField(TEXT("stored"), McpCharJson::Rule(Textures, Failed, FString::Printf(TEXT("%d textures read back with a block per tile (%d tiles), each holding the bytes encoded"), Textures, Tiles)));
 }
 } // namespace McpBake

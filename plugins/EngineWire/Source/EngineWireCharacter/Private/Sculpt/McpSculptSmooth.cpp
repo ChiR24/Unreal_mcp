@@ -7,17 +7,20 @@
 
 namespace McpSculpt
 {
-TArray<TArray<int32>> Rings(const McpSpatial::FMesh& Mesh)
+TArray<TArray<int32>> Rings(const McpSpatial::FMesh& Mesh, const std::atomic<bool>* Stop)
 {
 	TArray<TArray<int32>> Out;
 	Out.SetNum(Mesh.Positions.Num());
 	for (int32 T = 0; T < Mesh.NumTriangles(); ++T)
+	{
+		if (T % 65536 == 0 && Stop && Stop->load(std::memory_order_relaxed)) return {};
 		for (int32 C = 0; C < 3; ++C)
 		{
 			const int32 A = Mesh.Indices[T * 3 + C], B = Mesh.Indices[T * 3 + (C + 1) % 3];
 			Out[A].AddUnique(B);
 			Out[B].AddUnique(A);
 		}
+	}
 	return Out;
 }
 

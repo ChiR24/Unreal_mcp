@@ -115,6 +115,6 @@ McpSpatial::FMesh Extract(FGrid& Grid, TFunctionRef<bool(int64 Triangles)> Admit
 				}
 			}
 	}
-	return Out;
+	return Stopped() ? McpSpatial::FMesh() : Out; // a stop during the last slab too
 }
 } // namespace McpSculpt

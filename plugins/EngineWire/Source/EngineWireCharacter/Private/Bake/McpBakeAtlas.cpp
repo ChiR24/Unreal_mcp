@@ -71,8 +71,9 @@ double MinAreaRect(TArrayView<const FVector2d> Points, FVector2d& OutMin, FVecto
 	return Best;
 }
 
-TArray<FChart> FindCharts(TArrayView<const FVector3d> Pos, TArrayView<const FVector2d> Uv)
+TArray<FChart> FindCharts(TArrayView<const FVector3d> Pos, TArrayView<const FVector2d> Uv, const std::atomic<bool>* Stop)
 {
+	auto Stopped = [Stop](int32 Index) { return (Index & 65535) == 0 && Stop && Stop->load(std::memory_order_relaxed); };
 	// A corner's identity is its place and its UV: two triangles join across an edge whose ends share both.
 	const int32 Tris = Pos.Num() / 3;
 	TMap<FString, int32> CornerIds;
@@ -80,6 +81,7 @@ TArray<FChart> FindCharts(TArrayView<const FVector3d> Pos, TArrayView<const FVec
 	Ids.SetNumUninitialized(Pos.Num());
 	for (int32 C = 0; C < Pos.Num(); ++C)
 	{
+		if (Stopped(C)) return {};
 		const FString Key = FString::Printf(TEXT("%lld,%lld,%lld,%lld,%lld"), FMath::RoundToInt64(Pos[C].X * 1e4), FMath::RoundToInt64(Pos[C].Y * 1e4), FMath::RoundToInt64(Pos[C].Z * 1e4),
 			FMath::RoundToInt64(Uv[C].X * 1e6), FMath::RoundToInt64(Uv[C].Y * 1e6));
 		Ids[C] = CornerIds.FindOrAdd(Key, CornerIds.Num());
@@ -89,6 +91,8 @@ TArray<FChart> FindCharts(TArrayView<const FVector3d> Pos, TArrayView<const FVec
 	for (int32 T = 0; T < Tris; ++T) Parent[T] = T;
 	TMap<uint64, int32> EdgeTri;
 	for (int32 T = 0; T < Tris; ++T)
+	{
+		if (Stopped(T)) return {};
 		for (int32 E = 0; E < 3; ++E)
 		{
 			const uint32 A = Ids[T * 3 + E], B = Ids[T * 3 + (E + 1) % 3];
@@ -96,10 +100,12 @@ TArray<FChart> FindCharts(TArrayView<const FVector3d> Pos, TArrayView<const FVec
 			if (const int32* Other = EdgeTri.Find(Key)) Parent[Find(Parent, T)] = Find(Parent, *Other);
 			else EdgeTri.Add(Key, T);
 		}
+	}
 	TMap<int32, int32> RootChart;
 	TArray<FChart> Charts;
 	for (int32 T = 0; T < Tris; ++T)
 	{
+		if (Stopped(T)) return {};
 		const int32 Root = Find(Parent, T);
 		int32* Index = RootChart.Find(Root);
 		if (!Index) Index = &RootChart.Add(Root, Charts.AddDefaulted());
@@ -110,6 +116,7 @@ TArray<FChart> FindCharts(TArrayView<const FVector3d> Pos, TArrayView<const FVec
 	}
 	for (FChart& Chart : Charts)
 	{
+		if (Stopped(0)) return {};
 		for (const int32 T : Chart.Triangles) Chart.Points.Append({Uv[T * 3], Uv[T * 3 + 1], Uv[T * 3 + 2]});
 		Chart.Angle = Chart.Angle0 = MinAreaRect(Chart.Points, Chart.RectMin, Chart.RectSize);
 	}

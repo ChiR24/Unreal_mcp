@@ -52,9 +52,10 @@ bool RunSculpt(FSculptWork& W, const McpCharWork::FRun& Run)
 		return false;
 	}
 	W.RawVolume = Volume(W.Mesh, Stop);
+	if (Stopped()) return false; // the volume is a part sum once stopped
 	// Taubin lambda|mu, and the same steps of plain Laplacian smoothing on a copy for comparison.
 	Run.Progress(50.0f, FString::Printf(TEXT("smoothing %d vertices"), W.Mesh.Positions.Num()));
-	const TArray<TArray<int32>> Ring = Rings(W.Mesh);
+	const TArray<TArray<int32>> Ring = Rings(W.Mesh, Stop);
 	if (Stopped()) return false;
 	TArray<FVector3d> Laplacian = W.Mesh.Positions;
 	Smooth(Laplacian, Ring, W.Iterations, W.Lambda, 0.0, Stop);

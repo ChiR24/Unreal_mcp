@@ -29,6 +29,8 @@ bool FMcpSculptTest::RunTest(const FString& Parameters)
 	TestTrue(FString::Printf(TEXT("the extraction holds the sphere's volume (%.1f of %.1f)"), Raw, Exact), FMath::Abs(Raw - Exact) / Exact < 0.02);
 	// Taubin keeps the volume that Laplacian smoothing loses.
 	const TArray<TArray<int32>> Ring = Rings(Mesh);
+	const std::atomic<bool> Stopped{true};
+	TestTrue(TEXT("a stop set before the rings are made leaves none"), Ring.Num() == Mesh.Positions.Num() && Rings(Mesh, &Stopped).Num() == 0);
 	McpSpatial::FMesh Lap = Mesh;
 	Smooth(Lap.Positions, Ring, 20, 0.5, 0.0);
 	Smooth(Mesh.Positions, Ring, 20, 0.5, TaubinMu(0.5, 0.1));

@@ -134,7 +134,7 @@ FString TextureAt(const FString& Folder, const FString& Base, bool bBaseColor, c
 
 /** The maps as UDIM textures (one block per tile, blocks along a row) in Folder, named T_<Base>_<Map>, from the
  *  stream's encoded blocks, each map's blocks freed once its texture holds them. Each saved source is read back block
- *  by block; OutBad counts the textures whose blocks are missing or not the bytes encoded, and a block that cannot be
- *  read back whole is false with Why naming the texture and block. */
-bool WriteTextures(FBakeStream& Stream, const FString& Folder, const FString& Base, TArray<UTexture2D*>& OutTextures, int32& OutBad, FString& Why);
+ *  by block: the first block missing, not read back whole or not the bytes encoded stops the write, false with Why
+ *  naming the texture and block (OutTextures: the textures saved, that one too). */
+bool WriteTextures(FBakeStream& Stream, const FString& Folder, const FString& Base, TArray<UTexture2D*>& OutTextures, FString& Why);
 } // namespace McpBake

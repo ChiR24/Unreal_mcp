@@ -77,6 +77,7 @@ bool BakeStream(const FLow& Low, const FHigh& High, const FOptions& O, int32 Til
 	for (int32 Tile = 0; Tile < Tiles; ++Tile)
 	{
 		Progress(5.0f + 85.0f * Tile / Tiles, FString::Printf(TEXT("baking tile %d of %d"), Tile + 1, Tiles));
+		if (Stopped()) return false; // before the tile's maps are made
 		FTileMaps M;
 		BakeTile(Low, High, O, Tile, M, Stop);
 		if (Stopped()) return false;

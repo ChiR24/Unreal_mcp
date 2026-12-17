@@ -69,8 +69,9 @@ struct FChart
 	FVector2d Offset = FVector2d::ZeroVector;
 };
 
-/** Charts of triangles over corner UVs Uv (3 per triangle) and corner positions Pos (3 per triangle). */
-TArray<FChart> FindCharts(TArrayView<const FVector3d> Pos, TArrayView<const FVector2d> Uv);
+/** Charts of triangles over corner UVs Uv (3 per triangle) and corner positions Pos (3 per triangle). Once Stop is set
+ *  it ends at its next check (every 65536 corners or triangles, and every chart) with no chart: the caller drops it. */
+TArray<FChart> FindCharts(TArrayView<const FVector3d> Pos, TArrayView<const FVector2d> Uv, const std::atomic<bool>* Stop = nullptr);
 /** The angle that turns Points (a chart's UVs) to their smallest-area bounding rectangle, and that rectangle. */
 double MinAreaRect(TArrayView<const FVector2d> Points, FVector2d& OutMin, FVector2d& OutSize);
 /** Packs the charts' shapes (each density-scaled by Scale) onto at most Tiles unit tiles of Cells x Cells cells, with

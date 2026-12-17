@@ -19,7 +19,7 @@ UStaticMesh* Repack(UStaticMesh* Low, int32 Tiles, int32 Resolution, int32 Paddi
  *  baked one). Runs off the game thread; once Stop is set it ends at the next tile or row (its caller drops it). */
 TSharedPtr<FJsonObject> Prove(const FLow& Low, const FBakeStream& Stream, bool bRepacked, double MinCoverage, double MaxNormalDegrees, const TSharedPtr<FJsonObject>& Report,
 	int32& OutFailed, const std::atomic<bool>* Stop = nullptr);
-/** The stored rule: Textures textures written, Bad of them read back without a block per tile or not holding the bytes
- *  encoded. */
-void ProveStored(const TSharedPtr<FJsonObject>& Rules, int32 Textures, int32 Bad, int32 Tiles, int32& InOutFailed);
+/** The stored rule: Textures textures written, each read back with a block per tile holding the bytes encoded (a write
+ *  that does not stops with WRITE_FAILED before this), and none missing. */
+void ProveStored(const TSharedPtr<FJsonObject>& Rules, int32 Textures, int32 Tiles, int32& InOutFailed);
 } // namespace McpBake
