@@ -9,13 +9,13 @@
 #include "Components/SplineMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Domains/ControlActor/Placement/McpPlacementMount.h"
-#include "Domains/Sequence/Cinematics/McpSeqCine.h"
+#include "Domains/Sequence/Planner/McpAutoEditPose.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "LevelSequence.h"
 #include "MovieScene.h"
-#include "Tracks/MovieScene3DTransformTrack.h"
+#include "Sections/MovieScene3DTransformSection.h"
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
 #include "Domains/Geometry/Spatial/McpSpatialMeshes.h"
 #include "Components/DynamicMeshComponent.h"
@@ -27,26 +27,24 @@ namespace
 {
 constexpr int32 MaxClearanceMeshes = 96;
 
-// Whether the sequence keys the actor's transform inside playback. Such an actor cannot be left in the proof as its
-// editor pose: the clearance mesh is baked once and the physics scene used for sight lines does not play the sequence.
-bool SequenceMovesActor(ULevelSequence& Sequence, AActor& Actor, UWorld& World)
+// Whether an active transform section of the actor or an attach parent overlaps playback. Such an actor cannot be left
+// in the proof as its editor pose: clearance is baked once and the physics scene does not play the sequence.
+bool PoseMovesInPlayback(const McpAutoEdit::FPoseTrack& Pose, const TRange<FFrameNumber>& Playback)
 {
-    UMovieScene* Movie = Sequence.GetMovieScene();
-    const FGuid Binding = McpSequenceCinematics::FindExistingBinding(&Sequence, &Actor, &World);
-    const UMovieScene3DTransformTrack* Track = Binding.IsValid() && Movie ? Movie->FindTrack<UMovieScene3DTransformTrack>(Binding) : nullptr;
-    if (!Track || Track->IsEvalDisabled())
-    {
-        return false;
-    }
-    const TRange<FFrameNumber> Playback = Movie->GetPlaybackRange();
-    for (UMovieSceneSection* Section : Track->GetAllSections())
+    for (const UMovieScene3DTransformSection* Section : Pose.Sections)
     {
         if (Section && Section->IsActive() && !TRange<FFrameNumber>::Intersection(Section->GetRange(), Playback).IsEmpty())
         {
             return true;
         }
     }
-    return false;
+    return Pose.Parent && PoseMovesInPlayback(*Pose.Parent, Playback);
+}
+
+bool SequenceMovesActor(ULevelSequence& Sequence, AActor& Actor)
+{
+    const TRange<FFrameNumber> Playback = Sequence.GetMovieScene()->GetPlaybackRange();
+    return PoseMovesInPlayback(McpAutoEdit::TrackOf(Sequence, Actor), Playback);
 }
 
 // A visible mesh the clearance reader cannot turn into the triangles it draws (a skeletal or procedural mesh, for
@@ -134,7 +132,7 @@ int32 FScene::BuildClearance(const FBox& Region)
         {
             continue;
         }
-        if (SequenceMovesActor(Sequence, *Actor, World))
+        if (SequenceMovesActor(Sequence, *Actor))
         {
             Animated.Add(Actor->GetActorLabel());
             continue;

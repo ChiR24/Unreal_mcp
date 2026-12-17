@@ -40,7 +40,7 @@ FPoseTrack TrackOf(ULevelSequence& Sequence, AActor& Actor)
     const FGuid Binding = McpSequenceCinematics::FindExistingBinding(&Sequence, &Actor, Actor.GetWorld());
     UMovieScene* MovieScene = Sequence.GetMovieScene();
     const UMovieScene3DTransformTrack* Track = Binding.IsValid() && MovieScene ? MovieScene->FindTrack<UMovieScene3DTransformTrack>(Binding) : nullptr;
-    if (Track)
+    if (Track && !Track->IsEvalDisabled())
     {
         for (UMovieSceneSection* Section : Track->GetAllSections())
         {
