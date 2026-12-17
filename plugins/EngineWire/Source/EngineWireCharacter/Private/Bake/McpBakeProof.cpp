@@ -8,8 +8,9 @@
 namespace McpBake
 {
 TSharedPtr<FJsonObject> Prove(const FLow& Low, const FBakeStream& Stream, bool bRepacked, double MinCoverage, double MaxNormalDegrees, const TSharedPtr<FJsonObject>& Report,
-	int32& OutFailed)
+	int32& OutFailed, const std::atomic<bool>* Stop)
 {
+	auto Stopped = [Stop]() { return Stop && Stop->load(std::memory_order_relaxed); };
 	TSharedPtr<FJsonObject> Rules = MakeShared<FJsonObject>();
 	OutFailed = 0;
 	auto Add = [&](const TCHAR* Name, int32 Checked, int32 Failed, const FString& Text)
@@ -27,6 +28,7 @@ TSharedPtr<FJsonObject> Prove(const FLow& Low, const FBakeStream& Stream, bool b
 		Uv.Add(Low.Uvs[I]);
 	}
 	const TArray<FChart> Charts = FindCharts(Pos, Uv);
+	if (Stopped()) return Rules;
 	// texel_density: every chart at the same texels per cm (area-weighted spread across charts).
 	double W = 0.0, Sum = 0.0, Sum2 = 0.0;
 	for (const FChart& C : Charts)
@@ -45,6 +47,7 @@ TSharedPtr<FJsonObject> Prove(const FLow& Low, const FBakeStream& Stream, bool b
 	int32 Overlap = 0, Claimed = 0;
 	for (int32 Tile = 0; Tile < Stream.Tiles; ++Tile)
 	{
+		if (Stopped()) return Rules;
 		TArray<int32> Owner;
 		Owner.Init(INDEX_NONE, R * R);
 		for (int32 C = 0; C < Charts.Num(); ++C)
@@ -55,7 +58,7 @@ TSharedPtr<FJsonObject> Prove(const FLow& Low, const FBakeStream& Stream, bool b
 					if (O == INDEX_NONE) ++Claimed;
 					else if (O != C) ++Overlap;
 					O = C;
-				});
+				}, Stop);
 	}
 	Add(TEXT("no_overlap"), Claimed, Overlap, FString::Printf(TEXT("%d texels claimed by a second chart of %d"), Overlap, Claimed));
 	// coverage: texels whose ray met the high mesh.

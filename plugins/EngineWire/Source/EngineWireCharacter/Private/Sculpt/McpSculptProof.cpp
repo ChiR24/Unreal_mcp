@@ -10,7 +10,8 @@
 
 namespace McpSculpt
 {
-void AssignGroups(McpSpatial::FMesh& Mesh, const McpSpatial::FMesh* Source, TArrayView<const FStrokeSpec> Strokes, TArray<int32>& OutPainted, TArray<int32>& OutReached)
+void AssignGroups(McpSpatial::FMesh& Mesh, const McpSpatial::FMesh* Source, TArrayView<const FStrokeSpec> Strokes, TArray<int32>& OutPainted, TArray<int32>& OutReached,
+	const std::atomic<bool>* Stop)
 {
 	// OutReached: the triangles inside each paint stroke; OutPainted: those it still holds once the later strokes are on.
 	OutReached.Init(0, Strokes.Num());
@@ -21,6 +22,7 @@ void AssignGroups(McpSpatial::FMesh& Mesh, const McpSpatial::FMesh* Source, TArr
 	Mesh.TriGroups.Init(0, Mesh.NumTriangles());
 	ParallelFor(Mesh.NumTriangles(), [&](int32 T)
 	{
+		if (Stop && Stop->load(std::memory_order_relaxed)) return;
 		const FVector3d C = (Mesh.Positions[Mesh.Indices[T * 3]] + Mesh.Positions[Mesh.Indices[T * 3 + 1]] + Mesh.Positions[Mesh.Indices[T * 3 + 2]]) / 3.0;
 		double Best = TNumericLimits<double>::Max();
 		if (!Tree.IsEmpty())
@@ -58,8 +60,9 @@ void AssignGroups(McpSpatial::FMesh& Mesh, const McpSpatial::FMesh* Source, TArr
 }
 
 TSharedPtr<FJsonObject> Prove(const McpSpatial::FMesh& Smoothed, const FGrid& Grid, TArrayView<const FStrokeSpec> Strokes, double Tolerance, double RawVolume, double MaxVolumeChange,
-	int32& OutFailed)
+	int32& OutFailed, const std::atomic<bool>* Stop)
 {
+	auto Stopped = [Stop]() { return Stop && Stop->load(std::memory_order_relaxed); };
 	TSharedPtr<FJsonObject> Rules = MakeShared<FJsonObject>();
 	OutFailed = 0;
 	// manifold: the welded surface closed, oriented, and free of crossing faces.
@@ -71,10 +74,12 @@ TSharedPtr<FJsonObject> Prove(const McpSpatial::FMesh& Smoothed, const FGrid& Gr
 	TSharedPtr<FJsonObject> M = McpCharJson::Rule(1, bManifold ? 0 : 1, FString::Printf(TEXT("%d boundary, %d non-manifold edges, %d non-manifold vertices, %d degenerate, %d crossing pairs; %d shells, genus %d"),
 		Top.BoundaryEdges, Top.NonManifoldEdges, Top.NonManifoldVertices, Top.DegenerateTriangles, Top.SelfIntersections, Top.Components, Top.Genus));
 	Rules->SetObjectField(TEXT("manifold"), M);
+	if (Stopped()) return Rules;
 	// field: how far each smoothed vertex lies from the sculpted zero set, by the field's own value there.
 	TArray<double> Off;
 	Off.SetNumUninitialized(Smoothed.Positions.Num());
-	ParallelFor(Off.Num(), [&](int32 V) { Off[V] = FMath::Abs(Grid.Sample(Smoothed.Positions[V])); }, McpCharLoops::Flags());
+	ParallelFor(Off.Num(), [&](int32 V) { Off[V] = Stopped() ? 0.0 : FMath::Abs(Grid.Sample(Smoothed.Positions[V])); }, McpCharLoops::Flags());
+	if (Stopped()) return Rules;
 	int32 FieldFailed = 0;
 	double Worst = 0.0;
 	for (const double D : Off)
@@ -93,6 +98,7 @@ TSharedPtr<FJsonObject> Prove(const McpSpatial::FMesh& Smoothed, const FGrid& Gr
 	OutFailed += bVolume ? 0 : 1;
 	Rules->SetObjectField(TEXT("volume"), McpCharJson::Rule(1, bVolume ? 0 : 1, FString::Printf(TEXT("volume %.6g against %.6g extracted: %.3f%% change, at most %.3f%%"), Volume, RawVolume, 100.0 * Change, 100.0 * MaxVolumeChange)));
 	// strokes: each chain's points are solid after an add and empty after a carve, unless a later stroke changed them.
+	if (Stopped()) return Rules;
 	McpSpatial::FWindingNumber Solid;
 	Solid.Build(Smoothed.Positions, Smoothed.Indices);
 	int32 Checked = 0, Failed = 0, Unresolved = 0;

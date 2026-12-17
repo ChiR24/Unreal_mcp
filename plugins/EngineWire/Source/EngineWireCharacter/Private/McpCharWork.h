@@ -13,7 +13,7 @@
 // refused rather than made to wait while holding them.
 
 #include "CoreMinimal.h"
-#include "Async/Async.h"
+#include "Core/Compatibility/McpStaticMeshCompat.h"
 #include "Dom/JsonObject.h"
 #include "Domains/Geometry/Spatial/McpSpatialDynamic.h"
 #include "Engine/StaticMesh.h"
@@ -29,6 +29,15 @@ class FMcpBridgeWebSocket;
 
 namespace McpCharWork
 {
+/** The latest progress a worker reached, kept until the game thread sends it. */
+struct FPosted
+{
+	FCriticalSection Lock;
+	float Percent = 0.0f;
+	FString Text;
+	bool bNew = false;
+};
+
 /** One request's run: the bridge that answers it and the stop flag its cancel sets. A copy may cross threads; Owner is
  *  only resolved on the game thread. */
 struct FRun
@@ -38,19 +47,26 @@ struct FRun
 	FString Action;
 	TSharedRef<std::atomic<bool>, ESPMode::ThreadSafe> Stop = MakeShared<std::atomic<bool>, ESPMode::ThreadSafe>(false);
 	TSharedRef<std::atomic<float>, ESPMode::ThreadSafe> Reached = MakeShared<std::atomic<float>, ESPMode::ThreadSafe>(0.0f); // the last progress sent
+	TSharedRef<FPosted, ESPMode::ThreadSafe> Posted = MakeShared<FPosted, ESPMode::ThreadSafe>();
 
 	/** Whether the caller cancelled the request, from any thread. */
 	bool Stopped() const { return Stop->load(std::memory_order_relaxed); }
 	/** The flag itself, for the loops of the work. */
 	const std::atomic<bool>* Flag() const { return &Stop.Get(); }
-	/** Progress for the request's task, from any thread: it is sent from the game thread. */
+	/** Progress for the request's task, from any thread: sent at once on the game thread, else kept for the game thread
+	 *  to send on its next tick (nothing of this module is queued on it, so a drain never has to run its queue). */
 	void Progress(float Percent, const FString& Text) const
 	{
 		Reached->store(Percent, std::memory_order_relaxed);
-		AsyncTask(ENamedThreads::GameThread, [Weak = Owner, Id = RequestId, Percent, Text]()
+		if (IsInGameThread())
 		{
-			if (UEngineWireSubsystem* Bridge = Weak.Get()) Bridge->SendProgressUpdate(Id, Percent, Text);
-		});
+			if (UEngineWireSubsystem* Bridge = Owner.Get()) Bridge->SendProgressUpdate(RequestId, Percent, Text);
+			return;
+		}
+		FScopeLock Lock(&Posted->Lock);
+		Posted->Percent = Percent;
+		Posted->Text = Text;
+		Posted->bNew = true;
 	}
 };
 
@@ -102,9 +118,10 @@ struct FHold
 };
 using FHoldRef = TSharedRef<FHold, ESPMode::ThreadSafe>;
 
-/** Game thread, before a run reads or allocates what it will hold: its part set to Bytes in all. Never waits: raised
- *  only when it fits beside what the other runs hold now (a run the others leave the share to always fits), else false
- *  with the refusal (MEMORY_BUSY, nothing read or written) and the part as it was. Lowered always. */
+/** Before a run reads or allocates what it will hold (on the game thread, or on its worker for a stage it can only
+ *  size there): its part set to Bytes in all. Never waits: raised only when it fits beside what the other runs hold now
+ *  (a run the others leave the share to always fits), else false with the refusal (MEMORY_BUSY, nothing read or
+ *  written) and the part as it was. Lowered always. */
 inline bool Need(const FHoldRef& Hold, int64 Bytes, const TCHAR* What, FString& OutError, FString& OutCode)
 {
 	FShare& Share = FShare::Get();
@@ -138,29 +155,45 @@ inline int64 MeshBytes(const McpSpatial::FMesh& Mesh)
 	return int64(Mesh.Positions.GetAllocatedSize() + Mesh.Indices.GetAllocatedSize() + Mesh.CornerProps.GetAllocatedSize() + Mesh.TriGroups.GetAllocatedSize());
 }
 
-/** What reading a static mesh into plain data will hold, from its render data before it is read: positions, indices
- *  and groups, and every corner's normal, colour and UVs as doubles (McpSpatialMeshes's layout). A first estimate,
- *  checked against MeshBytes once read. */
+/** The triangles reading a static mesh into plain data copies, before it is read: those of the source model the read
+ *  takes (the hi-res source a Nanite mesh may keep, else source LOD 0), as the engine counted them when that model was
+ *  last committed; the render data's LOD 0 where no count was kept. */
+inline int64 MeshReadTriangles(const UStaticMesh* Mesh)
+{
+	if (!Mesh) return 0;
+#if WITH_EDITOR
+	const uint32 Count = McpStaticMeshReadSourceTriangles(*Mesh);
+	if (Count != MAX_uint32) return int64(Count);
+#endif
+	return FMath::Max(0, Mesh->GetNumTriangles(0));
+}
+
+/** What reading a static mesh into plain data will hold, before it is read (MeshReadTriangles): positions, indices and
+ *  groups, every corner's normal, colour and UVs as doubles (McpSpatialMeshes's layout), and while it is converted the
+ *  engine's editable copy it converts from (about 192 bytes a triangle for the mesh and its normals, 48 more for each UV
+ *  layer), freed once converted. A first estimate, checked against MeshBytes once read. */
 inline int64 MeshReadBytes(const UStaticMesh* Mesh)
 {
 	if (!Mesh) return 0;
-	const int64 Triangles = FMath::Max(0, Mesh->GetNumTriangles(0));
-	const int32 Props = McpSpatialMeshes::PropsFor(FMath::Clamp(Mesh->GetNumUVChannels(0), 0, McpSpatialMeshes::MaxUvLayers));
-	return Triangles * (3 * 24 + 12 + 4 + 3 * 8 * int64(Props));
+	const int64 Triangles = MeshReadTriangles(Mesh);
+	const int32 Layers = FMath::Clamp(Mesh->GetNumUVChannels(0), 0, McpSpatialMeshes::MaxUvLayers);
+	return Triangles * (3 * 24 + 12 + 4 + 3 * 8 * int64(McpSpatialMeshes::PropsFor(Layers)) + 192 + 48 * int64(Layers));
 }
 
-/** Game thread: Work on a worker thread of its own, then Next on the game thread inside the request's brackets, once
- *  no package is being saved or loaded and the garbage collector is not running. Work touches no object; Next stays on
- *  the game thread (it may hold objects) and does not run once the bridge is gone (the editor shut down meanwhile).
- *  The module keeps both until they end (Drain). False, with nothing started, when no thread can be had: the caller
- *  answers (WORKER_UNAVAILABLE). The memory both hold is the run's part, taken before (Need). */
+/** Game thread: Work on a worker thread of its own, then Next on the game thread inside the request's brackets, on the
+ *  first tick after Work ends at which no package is being saved or loaded and the garbage collector is not running.
+ *  Work touches no object; Next stays on the game thread (it may hold objects) and does not run once the bridge is gone
+ *  (the editor shut down meanwhile). The module keeps both until they end (Drain). False, with nothing started, when no
+ *  thread can be had: the caller answers (WORKER_UNAVAILABLE). The memory both hold is the run's part, taken before
+ *  (Need). */
 bool Then(const FRun& Run, TFunction<void()> Work, TFunction<void(UEngineWireSubsystem&)> Next);
 
 /** The answer to a run whose worker could not be started. */
 inline const TCHAR* NoWorker() { return TEXT("no worker thread could be started for it"); }
 
-/** Module shutdown, on the game thread: every run stopped, its worker joined and each completion still to come answered
- *  at once (a stopped run answers CANCELLED, having written nothing), so no code of the module runs after it unloads. */
+/** Module shutdown, on the game thread (also from inside a game-thread task, as a hot reload runs it): every run
+ *  stopped, its worker joined and each completion still to come answered at once (a stopped run answers CANCELLED,
+ *  having written nothing), so no code of the module runs after it unloads. It never runs the game thread's queue. */
 void Drain();
 
 /** The run ended, before its answer: a later cancel has nothing to stop. */
@@ -196,6 +229,15 @@ inline void Failed(UEngineWireSubsystem& Self, const FRun& Run, const TSharedPtr
 {
 	End(Self, Run);
 	Self.SendAutomationError(Socket, Run.RequestId, Why, Code);
+}
+
+/** The error answer of a run that has written nothing (its work failed, its output was refused, its worker did not
+ *  start), on the game thread: CANCELLED when the caller's cancel was accepted first (the transport has told them it
+ *  stopped), else the error, closed under the same lock the transport accepts a cancel under, so none is accepted after. */
+inline void Refused(UEngineWireSubsystem& Self, const FRun& Run, const TSharedPtr<FMcpBridgeWebSocket>& Socket, const FString& Why, const FString& Code)
+{
+	if (!Commit(Self, Run)) return Cancelled(Self, Run, Socket, TEXT("nothing was written."));
+	Failed(Self, Run, Socket, Why, Code);
 }
 
 /** Whether OutputPackage is one of the packages a compile reads (Sources): it is never replaced by what is made from

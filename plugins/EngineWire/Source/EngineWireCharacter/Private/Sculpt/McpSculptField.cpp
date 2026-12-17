@@ -84,27 +84,40 @@ FBox3d FStroke::Bounds() const
 
 int64 Solidify(const McpSpatial::FMesh& Source, double Band, FGrid& Grid, const std::atomic<bool>* Stop)
 {
+	auto Stopped = [Stop]() { return Stop && Stop->load(std::memory_order_relaxed); };
+	if (Stopped()) return 0;
 	McpSpatial::FWindingNumber Tree;
 	Tree.Build(Source.Positions, Source.Indices);
+	// The grid's nodes in batches of whole slabs, each queried, signed and let go before the next: a cancel ends the pass
+	// at the next batch, and the nodes and winding numbers held never pass one batch.
+	const int64 Slab = int64(Grid.Dims.X) * Grid.Dims.Y;
+	const int32 SlabsPerBatch = int32(FMath::Clamp<int64>(SolidifyBatchNodes / FMath::Max<int64>(Slab, 1), 1, FMath::Max(Grid.Dims.Z, 1)));
 	TArray<FVector3d> Nodes;
-	Nodes.SetNumUninitialized(Grid.Phi.Num());
-	for (int32 K = 0; K < Grid.Dims.Z; ++K)
-		for (int32 J = 0; J < Grid.Dims.Y; ++J)
-			for (int32 I = 0; I < Grid.Dims.X; ++I) Nodes[Grid.Index(I, J, K)] = Grid.Node(I, J, K);
 	TArray<double> Winding;
-	Winding.SetNumUninitialized(Nodes.Num());
-	Tree.QueryMany(Nodes, Winding);
-	ParallelFor(Nodes.Num(), [&](int32 N)
-	{
-		if (Stop && Stop->load(std::memory_order_relaxed)) return;
-		int32 Tri = INDEX_NONE;
-		FVector3d Bary;
-		double D = Tree.NearestDistance(Nodes[N], Tri, Bary, Band);
-		if (Tri == INDEX_NONE || D > Band) D = Band;
-		Grid.Phi[N] = float(Winding[N] >= 0.5 ? -D : D);
-	}, McpCharLoops::Flags());
 	int64 Inside = 0;
-	for (const double W : Winding) Inside += W >= 0.5 ? 1 : 0;
+	for (int32 K0 = 0; K0 < Grid.Dims.Z; K0 += SlabsPerBatch)
+	{
+		if (Stopped()) return Inside;
+		const int32 K1 = FMath::Min(K0 + SlabsPerBatch, Grid.Dims.Z);
+		const int64 First = Grid.Index(0, 0, K0);
+		Nodes.SetNumUninitialized(int32(Slab * (K1 - K0)));
+		for (int32 K = K0; K < K1; ++K)
+			for (int32 J = 0; J < Grid.Dims.Y; ++J)
+				for (int32 I = 0; I < Grid.Dims.X; ++I) Nodes[int32(Grid.Index(I, J, K) - First)] = Grid.Node(I, J, K);
+		Winding.SetNumUninitialized(Nodes.Num());
+		Tree.QueryMany(Nodes, Winding);
+		if (Stopped()) return Inside;
+		ParallelFor(Nodes.Num(), [&](int32 N)
+		{
+			if (Stopped()) return;
+			int32 Tri = INDEX_NONE;
+			FVector3d Bary;
+			double D = Tree.NearestDistance(Nodes[N], Tri, Bary, Band);
+			if (Tri == INDEX_NONE || D > Band) D = Band;
+			Grid.Phi[First + N] = float(Winding[N] >= 0.5 ? -D : D);
+		}, McpCharLoops::Flags());
+		for (const double W : Winding) Inside += W >= 0.5 ? 1 : 0;
+	}
 	return Inside;
 }
 

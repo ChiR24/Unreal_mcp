@@ -25,6 +25,8 @@
 
 #include "CoreMinimal.h"
 
+#include <atomic>
+
 class FJsonObject;
 class FMcpBridgeWebSocket;
 class UEngineWireSubsystem;
@@ -99,13 +101,15 @@ struct FBakeImage
 	float* At(int32 X, int32 Y) { return &Data[(Y * W + X) * C]; }
 };
 /** Calls Texel(x, y, barycentrics) for each texel of an R x R tile whose centre lies in the triangle A, B, C (in
- *  texels; texel row y at v = (y + 0.5) / R). */
-void Rasterize(const FVector2d& A, const FVector2d& B, const FVector2d& C, int32 R, TFunctionRef<void(int32, int32, const FVector3d&)> Texel);
-/** Rings rings of dilation: an empty texel next to filled ones takes their mean (bNearest: the first one's value). */
-void Dilate(FBakeImage& Image, int32 Rings, bool bNearest);
+ *  texels; texel row y at v = (y + 0.5) / R). Once Stop is set it ends at the next row. */
+void Rasterize(const FVector2d& A, const FVector2d& B, const FVector2d& C, int32 R, TFunctionRef<void(int32, int32, const FVector3d&)> Texel, const std::atomic<bool>* Stop = nullptr);
+/** Rings rings of dilation: an empty texel next to filled ones takes their mean (bNearest: the first one's value).
+ *  Once Stop is set it ends at the next row, the image part dilated (its caller drops it). */
+void Dilate(FBakeImage& Image, int32 Rings, bool bNearest, const std::atomic<bool>* Stop = nullptr);
 
-/** For every texel, the index of the nearest filled one (exact Euclidean feature transform), or INDEX_NONE when none is. */
-TArray<int32> NearestFilled(const FBakeImage& Image);
+/** For every texel, the index of the nearest filled one (exact Euclidean feature transform), or INDEX_NONE when none is.
+ *  Once Stop is set it ends at the next column or row, the transform part done (its caller drops the tile). */
+TArray<int32> NearestFilled(const FBakeImage& Image, const std::atomic<bool>* Stop = nullptr);
 /** Every empty texel takes the value of the filled texel Nearest names; the filled flags stay. */
 void FillEmpty(FBakeImage& Image, TArrayView<const int32> Nearest);
 

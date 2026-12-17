@@ -15,6 +15,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "HAL/PlatformTime.h"
+#include "StaticMeshResources.h"
 #endif
 
 namespace McpBake
@@ -23,23 +24,29 @@ namespace McpBake
 namespace
 {
 /** Whether the meshes the bake read are still as it read them (game thread): the low mesh value for value, the high
- *  one by its fingerprint. OutPath names the first that changed or is gone. */
+ *  one by its fingerprint. OutPath names the first that changed or is gone. Each is read again only once its size is
+ *  the size the bake read (a mesh reimported larger is changed before any of it is copied), so the copies stay within
+ *  what the bake holds memory for: the low mesh as read, and the high one the worker let go. */
 bool InputsAsRead(const FBakeWork& W, FString& OutPath)
 {
 	FString Ignored;
 	FLow Low;
 	// Each by the object baked, still at the path the bake reads it by (a mesh renamed away, or another put at its path,
-	// is not the one baked), and by its geometry.
+	// is not the one baked), at the size it was read at, and by its geometry.
 	UStaticMesh* LowAsset = W.LowAsset.Get();
-	if (!LowAsset || LowAsset->GetPathName() != W.LowPath || !ReadLow(LowAsset, Low, Ignored) || Low.Positions != W.Low.Positions || Low.Uvs != W.Low.Uvs || Low.TangentX != W.Low.TangentX
-		|| Low.TangentY != W.Low.TangentY || Low.TangentZ != W.Low.TangentZ || Low.Indices != W.Low.Indices)
+	const FStaticMeshRenderData* LowRender = LowAsset ? LowAsset->GetRenderData() : nullptr;
+	const bool bLowSize = LowRender && LowRender->LODResources.Num() > 0 && int32(LowRender->LODResources[0].VertexBuffers.PositionVertexBuffer.GetNumVertices()) == W.Low.Positions.Num() &&
+		LowRender->LODResources[0].IndexBuffer.GetNumIndices() == W.Low.Indices.Num();
+	if (!LowAsset || LowAsset->GetPathName() != W.LowPath || !bLowSize || !ReadLow(LowAsset, Low, Ignored) || Low.Positions != W.Low.Positions || Low.Uvs != W.Low.Uvs
+		|| Low.TangentX != W.Low.TangentX || Low.TangentY != W.Low.TangentY || Low.TangentZ != W.Low.TangentZ || Low.Indices != W.Low.Indices)
 	{
 		OutPath = W.LowPath;
 		return false;
 	}
 	McpSpatial::FMesh High;
 	UStaticMesh* HighAsset = W.HighAsset.Get();
-	if (!HighAsset || HighAsset->GetPathName() != W.HighPath || !McpSpatialMeshes::ReadStaticMesh(HighAsset, FTransform::Identity, High, Ignored) || McpCharRevision::Fingerprint(High) != W.HighFingerprint)
+	if (!HighAsset || HighAsset->GetPathName() != W.HighPath || McpCharWork::MeshReadTriangles(HighAsset) != W.HighReadTriangles
+		|| !McpSpatialMeshes::ReadStaticMesh(HighAsset, FTransform::Identity, High, Ignored) || McpCharRevision::Fingerprint(High) != W.HighFingerprint)
 	{
 		OutPath = W.HighPath;
 		return false;
@@ -59,7 +66,8 @@ bool RunBake(FBakeWork& W, const McpCharWork::FRun& Run)
 	if (!BakeStream(W.Low, High, W.Options, W.Tiles, W.MaxNormalDegrees, Run.Flag(), [&Run](float Percent, const FString& Text) { Run.Progress(Percent, Text); }, W.Stream))
 		return false;
 	Run.Progress(92.0f, TEXT("proving the bake"));
-	W.Rules = Prove(W.Low, W.Stream, W.bRepacked, W.MinCoverage, W.MaxNormalDegrees, W.Result, W.Failed);
+	if (Run.Stopped()) return false;
+	W.Rules = Prove(W.Low, W.Stream, W.bRepacked, W.MinCoverage, W.MaxNormalDegrees, W.Result, W.Failed, Run.Flag());
 	return !Run.Stopped();
 }
 
@@ -70,10 +78,10 @@ void AnswerBake(UEngineWireSubsystem& Self, const FBakeWorkRef& W, const McpChar
 	if (McpCharWork::Cancelling(Self, Run) || !W->bDone) return McpCharWork::Cancelled(Self, Run, Socket, NotWritten);
 	FString Why, Code, ChangedPath;
 	// The texture paths again, as they are now: an asset may have been made there while the bake ran.
-	if (!CheckTexturePaths(W->Folder, W->Base, W->Options.SlotColors.Num() > 0, Why, Code)) return McpCharWork::Failed(Self, Run, Socket, Why + Repacked, Code);
+	if (!CheckTexturePaths(W->Folder, W->Base, W->Options.SlotColors.Num() > 0, Why, Code)) return McpCharWork::Refused(Self, Run, Socket, Why + Repacked, Code);
 	// The meshes again: maps proved against a low mesh whose UVs have moved since would be published as a pass.
 	if (!InputsAsRead(*W, ChangedPath))
-		return McpCharWork::Failed(Self, Run, Socket, McpCharRevision::Changed(ChangedPath, TEXT("the bake ran"), *(TEXT("No texture was written.") + Repacked)), TEXT("ASSET_CHANGED"));
+		return McpCharWork::Refused(Self, Run, Socket, McpCharRevision::Changed(ChangedPath, TEXT("the bake ran"), *(TEXT("No texture was written.") + Repacked)), TEXT("ASSET_CHANGED"));
 	// The writes cannot be stopped part way: a cancel accepted before this point writes nothing, one after it is told so.
 	if (!McpCharWork::Commit(Self, Run)) return McpCharWork::Cancelled(Self, Run, Socket, NotWritten);
 	TArray<UTexture2D*> Textures;

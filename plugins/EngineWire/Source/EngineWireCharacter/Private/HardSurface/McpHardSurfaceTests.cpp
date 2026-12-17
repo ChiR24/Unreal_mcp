@@ -140,7 +140,10 @@ bool FMcpHardSurfaceTest::RunTest(const FString& Parameters)
 	FString Why, Code;
 	TestTrue(TEXT("the program parses"), ParseProgram(Json, Program, Why, Code));
 	TArray<FInstance> Instances;
-	TestTrue(TEXT("the program expands"), Expand(Program, Instances, Why, Code));
+	TArray<int64> Admitted;
+	auto Admit = [&Admitted](int64 Triangles, FString&, FString&) { Admitted.Add(Triangles); return true; };
+	TestTrue(TEXT("the program expands"), Expand(Program, Instances, Why, Code, nullptr, Admit));
+	TestEqual(TEXT("a program with no repair is admitted once, as expanded"), Admitted.Num(), 1);
 	McpSpatial::FMesh Built;
 	TSharedPtr<FJsonObject> Stats;
 	TestTrue(TEXT("the chain evaluates through Manifold"), Evaluate(Program, Instances, false, Built, Stats, Why, Code));
@@ -153,7 +156,7 @@ bool FMcpHardSurfaceTest::RunTest(const FString& Parameters)
 	FProgram Solid = Program;
 	Solid.Parts.SetNum(1);
 	TArray<FInstance> SolidInstances;
-	Expand(Solid, SolidInstances, Why, Code);
+	Expand(Solid, SolidInstances, Why, Code, nullptr, Admit);
 	const TSharedPtr<FJsonObject> Wrong = Audit(Built, &Solid, SolidInstances, Options);
 	TestEqual(TEXT("the drilled block fails against an undrilled program"), Wrong->GetStringField(TEXT("verdict")), FString(TEXT("fail")));
 	TestTrue(TEXT("and the solid rule names it"), Wrong->GetObjectField(TEXT("rules"))->GetObjectField(TEXT("program_solid"))->GetNumberField(TEXT("failed")) > 0);
@@ -161,6 +164,37 @@ bool FMcpHardSurfaceTest::RunTest(const FString& Parameters)
 	Options.MinThickness = 40.0;
 	const TSharedPtr<FJsonObject> Thin = Audit(Built, &Program, Instances, Options);
 	TestTrue(TEXT("a 30 cm wall fails a 40 cm minimum"), Thin->GetObjectField(TEXT("rules"))->GetObjectField(TEXT("thickness"))->GetNumberField(TEXT("failed")) > 0);
+	// A mesh part with its top open (10 triangles, a hole of 4 edges) in three copies: the memory is asked for at what the
+	// hole filling can give before the repair (3 x (10 + 4)), then as repaired (3 x 12), and the repaired copies expand.
+	const McpHardSurface::FCage Cube = HsCube(0.0);
+	McpSpatial::FMesh OpenBox;
+	for (const FVector3d& V : Cube.Vertices) OpenBox.Positions.Add(V * 50.0);
+	for (int32 F = 0; F < Cube.Faces.Num(); ++F)
+	{
+		if (F == 1) continue; // the top
+		const TArray<int32>& Q = Cube.Faces[F];
+		OpenBox.Indices.Append({Q[0], Q[1], Q[2], Q[0], Q[2], Q[3]});
+	}
+	FProgram Opened;
+	FPart& Lid = Opened.Parts.AddDefaulted_GetRef();
+	Lid.Name = TEXT("open_box");
+	Lid.Shape = EShape::Mesh;
+	Lid.MeshData = MakeShared<McpSpatial::FMesh, ESPMode::ThreadSafe>(OpenBox);
+	Lid.Count = 3;
+	Lid.Step = FVector3d(300.0, 0.0, 0.0);
+	Admitted.Reset();
+	TArray<FInstance> OpenedInstances;
+	TestTrue(TEXT("the open mesh part is repaired and expands"), Expand(Opened, OpenedInstances, Why, Code, nullptr, Admit));
+	TestTrue(TEXT("asked before the repair, after it and as expanded"), Admitted == TArray<int64>({42, 36, 36}));
+	TestEqual(TEXT("each copy is the closed box"), OpenedInstances.Num() == 3 ? OpenedInstances[0].Local->NumTriangles() : 0, 12);
+	auto Refuse = [](int64 Triangles, FString& OutWhy, FString& OutCode)
+	{
+		OutWhy = TEXT("busy");
+		OutCode = TEXT("MEMORY_BUSY");
+		return Triangles <= 36;
+	};
+	TestFalse(TEXT("a refusal before the repair stops the expansion"), Expand(Opened, OpenedInstances, Why, Code, nullptr, Refuse));
+	TestEqual(TEXT("with the refusal's code"), Code, FString(TEXT("MEMORY_BUSY")));
 	return true;
 }
 #endif

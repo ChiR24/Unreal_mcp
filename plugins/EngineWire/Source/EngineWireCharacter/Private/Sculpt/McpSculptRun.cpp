@@ -30,7 +30,20 @@ bool RunSculpt(FSculptWork& W, const McpCharWork::FRun& Run)
 	}
 	if (Stopped()) return false;
 	Run.Progress(35.0f, TEXT("extracting the surface"));
-	W.Mesh = Extract(W.Grid);
+	// The surface's memory, asked for once its triangles are counted and before it is built: refused at once past the
+	// ceiling, or when it does not fit beside what the other compiles hold (MEMORY_BUSY), never waited for.
+	bool bAdmitted = true;
+	W.Mesh = Extract(W.Grid, [&W, &bAdmitted](int64 Triangles)
+	{
+		if (Triangles > MaxSculptTriangles)
+		{
+			W.Why = FString::Printf(TEXT("The sculpt's surface would have %lld triangles (at most %lld): raise voxelSize or lower resolution. Nothing was written."), Triangles, MaxSculptTriangles);
+			W.Code = TEXT("SURFACE_TOO_LARGE");
+			return bAdmitted = false;
+		}
+		return bAdmitted = McpCharWork::Need(W.Hold, W.HeldBeforeSurface + Triangles * SurfaceTriangleBytes, TEXT("This sculpt's surface"), W.Why, W.Code);
+	}, Stop);
+	if (!bAdmitted || Stopped()) return false;
 	if (W.Mesh.NumTriangles() == 0)
 	{
 		W.Why = TEXT("The sculpt leaves no solid (every stroke carves, or the source has no inside).");
@@ -41,6 +54,7 @@ bool RunSculpt(FSculptWork& W, const McpCharWork::FRun& Run)
 	// Taubin lambda|mu, and the same steps of plain Laplacian smoothing on a copy for comparison.
 	Run.Progress(50.0f, FString::Printf(TEXT("smoothing %d vertices"), W.Mesh.Positions.Num()));
 	const TArray<TArray<int32>> Ring = Rings(W.Mesh);
+	if (Stopped()) return false;
 	TArray<FVector3d> Laplacian = W.Mesh.Positions;
 	Smooth(Laplacian, Ring, W.Iterations, W.Lambda, 0.0, Stop);
 	const TArray<FVector3d> Extracted = W.Mesh.Positions;
@@ -55,15 +69,19 @@ bool RunSculpt(FSculptWork& W, const McpCharWork::FRun& Run)
 		W.Code = TEXT("NON_FINITE_RESULT");
 		return false;
 	}
-	W.Unsmoothed = W.Iterations > 0 ? UncrossSmoothing(W.Mesh, Extracted, Ring, 1e-6 * W.Box.GetSize().Size()) : 0;
+	W.Unsmoothed = W.Iterations > 0 ? UncrossSmoothing(W.Mesh, Extracted, Ring, 1e-6 * W.Box.GetSize().Size(), Stop) : 0;
+	if (Stopped()) return false;
 	McpSpatial::FMesh LaplacianMesh;
 	LaplacianMesh.Positions = MoveTemp(Laplacian);
 	LaplacianMesh.Indices = W.Mesh.Indices;
 	W.LaplacianVolume = Volume(LaplacianMesh);
 	Run.Progress(75.0f, TEXT("proving the sculpt"));
-	W.Rules = Prove(W.Mesh, W.Grid, W.Strokes, W.Tolerance, W.RawVolume, W.MaxVolumeChange, W.Failed);
+	// From here each stage ends at the stop flag, and a stopped run's partial proof and groups are dropped unanswered.
+	W.Rules = Prove(W.Mesh, W.Grid, W.Strokes, W.Tolerance, W.RawVolume, W.MaxVolumeChange, W.Failed, Stop);
 	W.Grid.Phi.Empty();
-	AssignGroups(W.Mesh, W.Source.NumTriangles() > 0 ? &W.Source : nullptr, W.Strokes, W.Painted, W.Reached);
+	if (Stopped()) return false;
+	AssignGroups(W.Mesh, W.Source.NumTriangles() > 0 ? &W.Source : nullptr, W.Strokes, W.Painted, W.Reached, Stop);
+	if (Stopped()) return false;
 	// paint: each paint stroke reached some of the surface (one that reaches none marks nothing, which is a mistake).
 	// One that reached it but was painted over whole by later strokes shows nothing either: the text counts those.
 	int32 PaintMissed = 0, PaintCovered = 0;

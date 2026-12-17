@@ -64,7 +64,7 @@ struct FTileMaps
 bool ReadLow(UStaticMesh* Mesh, FLow& Out, FString& Why);
 /** Bakes one tile's maps (u in [Tile, Tile + 1), v in [0, 1]) into M; once Stop is set the rest is left unbaked. */
 void BakeTile(const FLow& Low, const FHigh& High, const FOptions& Options, int32 Tile, FTileMaps& M, const std::atomic<bool>* Stop = nullptr);
-/** The curvature scale (98th percentile of Abs, the baked texels' |H|; Abs is sorted) when the options leave it 0. */
+/** The curvature scale (98th percentile of Abs, the baked texels' |H|; Abs is reordered) when the options leave it 0. */
 double CurvatureRange(TArray<float>& Abs);
 
 /** The maps a bake writes, in texture order: Normal, AO, Curvature, BentNormal, Height, ID, and BaseColor with slot
@@ -100,6 +100,10 @@ constexpr int64 HighRayBytes = 464;
 /** What the low mesh as the bake reads it holds, a triangle: at most three vertices of position, UV and tangent frame,
  *  and its indices. */
 constexpr int64 LowTriangleBytes = 348;
+/** What repacking holds beside the low mesh as read, a triangle: its corners' positions and UVs copied out (120 bytes),
+ *  the chart finder's corner keys, corner ids, edge map and union-find (at most about 430), and the charts' triangles and
+ *  corner UVs (52). */
+constexpr int64 RepackTriangleBytes = 600;
 /** Bakes Tiles tiles into Out, each proved from its own encoded bytes (normal and height decode, MaxNormalDegrees for
  *  the normal error) before it is freed; false once the run is stopped. */
 bool BakeStream(const FLow& Low, const FHigh& High, const FOptions& Options, int32 Tiles, double MaxNormalDegrees, const std::atomic<bool>* Stop,

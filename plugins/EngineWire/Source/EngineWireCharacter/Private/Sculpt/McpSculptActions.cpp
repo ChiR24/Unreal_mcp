@@ -43,11 +43,11 @@ void ScAnswer(UEngineWireSubsystem& Self, const FScWorkRef& W, const FScMaterial
 {
 	const TCHAR* NotWritten = TEXT("the sculpt was not finished and nothing was written.");
 	if (McpCharWork::Cancelling(Self, Run)) return McpCharWork::Cancelled(Self, Run, Socket, NotWritten);
-	if (!W->bOk) return McpCharWork::Failed(Self, Run, Socket, W->Why, W->Code);
+	if (!W->bOk) return McpCharWork::Refused(Self, Run, Socket, W->Why, W->Code);
 	FString Why, Code;
 	// The output again, as it is now: the asset there may have changed while the sculpt ran.
 	// The source by its package as named and by the asset itself, wherever it went while the sculpt ran.
-	if (!ScCheckOutput(*W, W->SourceAsset.Get(), Why, Code)) return McpCharWork::Failed(Self, Run, Socket, Why, Code);
+	if (!ScCheckOutput(*W, W->SourceAsset.Get(), Why, Code)) return McpCharWork::Refused(Self, Run, Socket, Why, Code);
 	// The write cannot be stopped part way: a cancel accepted before this point writes nothing, one after it is told so.
 	if (!McpCharWork::Commit(Self, Run)) return McpCharWork::Cancelled(Self, Run, Socket, NotWritten);
 	int32 Slots = 1;
@@ -192,7 +192,6 @@ bool HandleCompileSculpt(UEngineWireSubsystem& Self, const FString& RequestId, c
 		return Fail(FString::Printf(TEXT("A %.0f x %.0f x %.0f grid is too large (512 per side, 64 million nodes): raise voxelSize or lower resolution."), FMath::Min(Across.X, 1e18), FMath::Min(Across.Y, 1e18),
 			FMath::Min(Across.Z, 1e18)), TEXT("GRID_TOO_LARGE"));
 	W->Pad = int32(PadVoxels);
-	const FIntVector Cells = FGrid::DimsFor(W->Box, W->Voxel, W->Pad);
 	W->Iterations = int32(McpCharJson::Number(Payload, TEXT("smoothIterations"), 10, 0, 500));
 	W->Lambda = McpCharJson::Number(Payload, TEXT("lambda"), 0.5, 0.01, 1.0);
 	const double PassBand = McpCharJson::Number(Payload, TEXT("passBand"), 0.1, 0.01, 1.0 / W->Lambda - 0.01);
@@ -207,17 +206,18 @@ bool HandleCompileSculpt(UEngineWireSubsystem& Self, const FString& RequestId, c
 			W->Lambda, PassBand, W->Iterations, Growth, MaxTaubinGrowth), TEXT("INVALID_ARGUMENT"));
 	W->Tolerance = McpCharJson::Number(Payload, TEXT("tolerance"), W->Voxel, 1e-6, 1e5);
 	W->MaxVolumeChange = McpCharJson::Number(Payload, TEXT("maxVolumeChange"), 0.01, 0.0, 1.0);
-	// What the sculpt holds: the field, 4 bytes a node, 32 more while a source is solidified (its nodes and winding
-	// numbers), and the surface taken from it, about 2,400 bytes a cell of the grid's faces (its vertices, triangles,
-	// corner normals, rings and the smoothing's copies).
-	const int64 Faces = int64(Cells.X) * Cells.Y + int64(Cells.Y) * Cells.Z + int64(Cells.Z) * Cells.X;
-	const int64 Bytes = Nodes * (W->Source.NumTriangles() > 0 ? 36 : 4) + Faces * 2400;
-	if (!Need(McpCharWork::MeshBytes(W->Source) + Bytes)) return Fail(Why, Code);
+	// What the sculpt holds before its surface: the source and its winding tree, the field (4 bytes a node) and, while a
+	// source is solidified, one batch of nodes and winding numbers (32 bytes each). The surface is asked for once its
+	// triangles are counted, before it is built (RunSculpt).
+	const int64 SourceTriangles = W->Source.NumTriangles();
+	W->HeldBeforeSurface = McpCharWork::MeshBytes(W->Source) + SourceTriangles * WindingTreeBytes + Nodes * 4 +
+		(SourceTriangles > 0 ? FMath::Min(Nodes, SolidifyBatchNodes) * 32 : 0);
+	if (!Need(W->HeldBeforeSurface)) return Fail(Why, Code);
 	const McpCharWork::FRun Run = McpCharWork::Begin(Self, RequestId, TEXT("manage_geometry compile_sculpt"));
 	if (!McpCharWork::Then(Run, [W, Run]() { W->bOk = RunSculpt(*W, Run); },
 			[W, SourceMaterials, Run, Socket, Start](UEngineWireSubsystem& Owner) { ScAnswer(Owner, W, SourceMaterials, Run, Socket, Start); }))
 	{
-		McpCharWork::Failed(Self, Run, Socket, FString::Printf(TEXT("The sculpt did not start: %s. Nothing was written."), McpCharWork::NoWorker()), TEXT("WORKER_UNAVAILABLE"));
+		McpCharWork::Refused(Self, Run, Socket, FString::Printf(TEXT("The sculpt did not start: %s. Nothing was written."), McpCharWork::NoWorker()), TEXT("WORKER_UNAVAILABLE"));
 	}
 	return true;
 }

@@ -14,13 +14,14 @@ constexpr int32 BakeAngleBins = 180001;
 
 /** The decode checks on a tile just encoded: its stored normal, read as the engine samples a normal map and turned to
  *  world in the engine's per-pixel frame, against the high's normal; its stored height against the baked one. */
-void ProveTile(const FTileMaps& M, double MaxNormalDegrees, FBakeStream& S)
+void ProveTile(const FTileMaps& M, double MaxNormalDegrees, FBakeStream& S, const std::atomic<bool>* Stop)
 {
 	const TArray<uint8>& Normal = S.Blocks[int32(EBakeMap::Normal)].Last();
 	const TArray<uint8>& Height = S.Blocks[int32(EBakeMap::Height)].Last();
 	const int32 N = M.Normal.W * M.Normal.H;
 	for (int32 I = 0; I < N; ++I)
 	{
+		if (I % M.Normal.W == 0 && Stop && Stop->load(std::memory_order_relaxed)) return;
 		if (!M.HitNormal.Filled[I]) continue;
 		float Stored[3] = {0.0f, 0.0f, 0.0f};
 		DecodeTexel(EBakeMap::Normal, &Normal[I * 4], 1.0, Stored);
@@ -87,7 +88,8 @@ bool BakeStream(const FLow& Low, const FHigh& High, const FOptions& O, int32 Til
 			if (Kind == EBakeMap::Curvature && bDerive) Out.Blocks[Map].AddDefaulted();
 			else Out.Blocks[Map].Add(EncodeMap(Kind, Image, Kind == EBakeMap::Height ? Out.HeightRange : Out.CurvatureScale));
 		}
-		ProveTile(M, MaxNormalDegrees, Out);
+		ProveTile(M, MaxNormalDegrees, Out, Stop);
+		if (Stopped()) return false;
 		if (bDerive)
 		{
 			for (int32 I = 0; I < M.Curvature.Data.Num(); ++I)
@@ -97,6 +99,7 @@ bool BakeStream(const FLow& Low, const FHigh& High, const FOptions& O, int32 Til
 	}
 	if (bDerive)
 	{
+		if (Stopped()) return false;
 		Out.CurvatureScale = CurvatureRange(Abs);
 		Abs.Empty();
 		FBakeImage Image;
@@ -104,6 +107,7 @@ bool BakeStream(const FLow& Low, const FHigh& High, const FOptions& O, int32 Til
 		Image.C = 1;
 		for (int32 Tile = 0; Tile < Tiles; ++Tile)
 		{
+			if (Stopped()) return false;
 			Image.Data = MoveTemp(Curvature[Tile]);
 			Out.Blocks[int32(EBakeMap::Curvature)][Tile] = EncodeMap(EBakeMap::Curvature, Image, Out.CurvatureScale);
 			Image.Data.Empty();

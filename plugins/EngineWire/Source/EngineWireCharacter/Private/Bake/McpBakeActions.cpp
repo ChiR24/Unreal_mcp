@@ -60,8 +60,11 @@ bool HandleBakeMeshMaps(UEngineWireSubsystem& Self, const FString& RequestId, co
 	// The memory the bake holds is taken before its inputs are read (MEMORY_BUSY while other compiles hold it): as the
 	// meshes' render data gives it, then with the high mesh as read, then with the maps once its tiles are known.
 	auto Need = [&W, &Why, &Code](int64 Bytes) { return McpCharWork::Need(W->Hold, Bytes, TEXT("This bake"), Why, Code); };
-	const int64 LowHeld = LowTriangleBytes * FMath::Max(0, Low->GetNumTriangles(0));
-	if (!Need(McpCharWork::MeshReadBytes(HighAsset) + HighRayBytes * FMath::Max(0, HighAsset->GetNumTriangles(0)) + LowHeld)) return Fail(Why, Code);
+	// The low mesh as the bake reads it: its render data's LOD 0, or with repack the mesh written from what the read
+	// copies (MeshReadTriangles).
+	W->bRepacked = McpCharJson::Flag(Payload, TEXT("repack"), true);
+	const int64 LowHeld = LowTriangleBytes * (W->bRepacked ? McpCharWork::MeshReadTriangles(Low) : int64(FMath::Max(0, Low->GetNumTriangles(0))));
+	if (!Need(McpCharWork::MeshReadBytes(HighAsset) + HighRayBytes * McpCharWork::MeshReadTriangles(HighAsset) + LowHeld)) return Fail(Why, Code);
 	// The high mesh is read here; its BVH and curvature are built on the worker.
 	if (!McpSpatialMeshes::ReadStaticMesh(HighAsset, FTransform::Identity, W->HighMesh, Why)) return Fail(Why, TEXT("READ_FAILED"));
 	const int64 InputsHeld = McpCharWork::MeshBytes(W->HighMesh) + HighRayBytes * W->HighMesh.NumTriangles() + LowHeld;
@@ -102,7 +105,6 @@ bool HandleBakeMeshMaps(UEngineWireSubsystem& Self, const FString& RequestId, co
 	W->MaxNormalDegrees = McpCharJson::Number(Payload, TEXT("maxNormalError"), 2.0, 0.01, 90.0);
 	W->Result = MakeShared<FJsonObject>();
 	UStaticMesh* Baked = Low;
-	W->bRepacked = McpCharJson::Flag(Payload, TEXT("repack"), true);
 	// Every output checked before anything is written: a texture or static mesh there is refilled or replaced, any other
 	// asset there refused, and so are the low and high meshes themselves as the repacked mesh's path.
 	FString MeshPath, PathCode;
@@ -117,8 +119,10 @@ bool HandleBakeMeshMaps(UEngineWireSubsystem& Self, const FString& RequestId, co
 		if (McpCharWork::ReadsFrom(MeshPath, Sources, Why, PathCode)) return Fail(Why, PathCode);
 		UObject* Existing = nullptr;
 		if (!McpCheckOwnOutputPath(MeshPath, UStaticMesh::StaticClass(), Low, Existing, Why, PathCode)) return Fail(Why, PathCode);
-		// The memory a bake holds is checked against the tiles the packing plan uses, and taken, before the repack writes
-		// anything.
+		// The repack's input, the low mesh as read with its corner copies and charts, is taken before it is read; the
+		// memory the bake holds is checked against the tiles the packing plan uses, and taken, before it writes anything.
+		const int64 RepackHeld = McpCharWork::MeshReadBytes(Low) + RepackTriangleBytes * McpCharWork::MeshReadTriangles(Low);
+		if (!Need(InputsHeld + RepackHeld)) return Fail(Why, Code);
 		Baked = Repack(Low, Tiles, O.Resolution, O.Padding, MeshPath, [&](int32 TilesUsed, FString& OutCode, FString& OutWhy)
 		{
 			OutWhy = BakeOverBudget(O, TilesUsed);
@@ -127,7 +131,7 @@ bool HandleBakeMeshMaps(UEngineWireSubsystem& Self, const FString& RequestId, co
 				OutCode = TEXT("BUDGET_EXCEEDED");
 				return false;
 			}
-			return McpCharWork::Need(W->Hold, InputsHeld + BakeBytes(O.Resolution, TilesUsed, O.SlotColors.Num() > 0, O.CurvatureScale > 0.0), TEXT("This bake"), OutWhy, OutCode);
+			return McpCharWork::Need(W->Hold, InputsHeld + RepackHeld + BakeBytes(O.Resolution, TilesUsed, O.SlotColors.Num() > 0, O.CurvatureScale > 0.0), TEXT("This bake"), OutWhy, OutCode);
 		}, W->Result, Code, Why);
 		if (!Baked) return Fail(Why, Code);
 	}
@@ -148,13 +152,14 @@ bool HandleBakeMeshMaps(UEngineWireSubsystem& Self, const FString& RequestId, co
 	W->LowName = Baked->GetName();
 	W->HighName = HighAsset->GetName();
 	W->HighPath = HighAsset->GetPathName();
+	W->HighReadTriangles = McpCharWork::MeshReadTriangles(HighAsset);
 	W->LowAsset = Baked;
 	W->HighAsset = HighAsset;
 	const McpCharWork::FRun Run = McpCharWork::Begin(Self, RequestId, TEXT("manage_geometry bake_mesh_maps"));
 	if (!McpCharWork::Then(Run, [W, Run]() { W->bDone = RunBake(*W, Run); }, [W, Run, Socket](UEngineWireSubsystem& Owner) { AnswerBake(Owner, W, Run, Socket); }))
 	{
 		const FString Kept = W->bRepacked ? FString::Printf(TEXT(" The repacked low mesh %s was written and saved, and stays."), *W->LowPath) : FString();
-		McpCharWork::Failed(Self, Run, Socket, FString::Printf(TEXT("The bake did not start: %s. No texture was written.%s"), McpCharWork::NoWorker(), *Kept), TEXT("WORKER_UNAVAILABLE"));
+		McpCharWork::Refused(Self, Run, Socket, FString::Printf(TEXT("The bake did not start: %s. No texture was written.%s"), McpCharWork::NoWorker(), *Kept), TEXT("WORKER_UNAVAILABLE"));
 	}
 	return true;
 }

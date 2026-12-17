@@ -12,10 +12,12 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "EngineUtils.h"
 #endif
 
 namespace McpHardSurface
@@ -53,6 +55,27 @@ struct FHsAuditWork
 	McpCharWork::FHoldRef Hold = MakeShared<McpCharWork::FHold, ESPMode::ThreadSafe>();
 };
 
+/** The mesh of the first actor named Name (label, object name or path) that shows one, among those a path-restricted
+ *  caller may reach, in every loaded level of the editor world (a hidden sublevel's included): two levels can each hold
+ *  an actor of that name, and one without a mesh does not hide the other. */
+UStaticMesh* MeshOfActorNamed(UWorld* World, const FString& Name)
+{
+	if (!World) return nullptr;
+	for (TActorIterator<AActor> It(World, AActor::StaticClass(), EActorIteratorFlags::SkipPendingKill); It; ++It)
+	{
+		AActor* Actor = *It;
+		if (!Actor || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor)) continue;
+		if (!Actor->GetActorLabel().Equals(Name, ESearchCase::IgnoreCase) && !Actor->GetName().Equals(Name, ESearchCase::IgnoreCase)
+			&& !Actor->GetPathName().Equals(Name, ESearchCase::IgnoreCase)) continue;
+		TInlineComponentArray<UStaticMeshComponent*> Components(Actor);
+		for (const UStaticMeshComponent* Component : Components)
+		{
+			if (Component && Component->GetStaticMesh()) return Component->GetStaticMesh();
+		}
+	}
+	return nullptr;
+}
+
 void HsAnswerAudit(UEngineWireSubsystem& Self, const TSharedRef<FHsAuditWork, ESPMode::ThreadSafe>& W, const McpCharWork::FRun& Run, const TSharedPtr<FMcpBridgeWebSocket>& Socket)
 {
 	if (!McpCharWork::Commit(Self, Run)) return McpCharWork::Cancelled(Self, Run, Socket, TEXT("the audit was stopped; it changes nothing."));
@@ -76,13 +99,7 @@ bool HandleAuditHardSurface(UEngineWireSubsystem& Self, const FString& RequestId
 	const FString MeshPath = Payload->HasField(TEXT("meshPath")) ? Payload->GetStringField(TEXT("meshPath")) : FString();
 	const FString ActorName = Payload->HasField(TEXT("actorName")) ? Payload->GetStringField(TEXT("actorName")) : FString();
 	if (!MeshPath.IsEmpty()) Mesh = Cast<UStaticMesh>(McpLoadAsset(SanitizeProjectRelativePath(MeshPath)));
-	else if (!ActorName.IsEmpty())
-	{
-		// Through the finder a path-restricted caller goes through: an actor in a level outside its paths is not found.
-		const AActor* Actor = FindActorByNameInWorldForMcp(McpHandlerUtils::GetEditorWorld(), ActorName, true);
-		const UStaticMeshComponent* Component = Actor ? Actor->FindComponentByClass<UStaticMeshComponent>() : nullptr;
-		Mesh = Component ? Component->GetStaticMesh() : nullptr;
-	}
+	else if (!ActorName.IsEmpty()) Mesh = MeshOfActorNamed(McpHandlerUtils::GetEditorWorld(), ActorName);
 	if (!Mesh)
 	{
 		Self.SendAutomationError(Socket, RequestId,
@@ -116,13 +133,18 @@ bool HandleAuditHardSurface(UEngineWireSubsystem& Self, const FString& RequestId
 	}
 	W->Options = ReadAuditOptions(Payload, W->bProgram ? &W->Program : nullptr);
 	const McpCharWork::FRun Run = McpCharWork::Begin(Self, RequestId, TEXT("manage_geometry audit_hard_surface"));
-	if (!McpCharWork::Then(Run, [W, Run]()
+	if (!McpCharWork::Then(Run, [W, Run, StoredHeld]()
 	{
-		if (W->bProgram && !Expand(W->Program, W->Instances, W->Why, W->Code, Run.Flag())) return;
+		// The copies as tessellated and repaired, counted again where a repair can give a mesh part more triangles.
+		auto Admit = [&W, StoredHeld](int64 Triangles, FString& OutWhy, FString& OutCode)
+		{
+			return McpCharWork::Need(W->Hold, StoredHeld + W->Program.MeshBytes + HeldTriangleBytes * (Triangles + W->Stored.NumTriangles()), TEXT("This audit"), OutWhy, OutCode);
+		};
+		if (W->bProgram && !Expand(W->Program, W->Instances, W->Why, W->Code, Run.Flag(), Admit)) return;
 		W->Proof = Audit(W->Stored, W->bProgram ? &W->Program : nullptr, W->Instances, W->Options, Run.Flag());
 	}, [W, Run, Socket](UEngineWireSubsystem& Owner) { HsAnswerAudit(Owner, W, Run, Socket); }))
 	{
-		McpCharWork::Failed(Self, Run, Socket, FString::Printf(TEXT("The audit did not start: %s."), McpCharWork::NoWorker()), TEXT("WORKER_UNAVAILABLE"));
+		McpCharWork::Refused(Self, Run, Socket, FString::Printf(TEXT("The audit did not start: %s."), McpCharWork::NoWorker()), TEXT("WORKER_UNAVAILABLE"));
 	}
 	return true;
 }

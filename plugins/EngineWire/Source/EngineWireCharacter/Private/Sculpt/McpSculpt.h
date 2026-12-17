@@ -65,14 +65,32 @@ struct FStroke
 /** Quilez's polynomial smooth minimum of blend K (the plain min at K = 0); SmoothMax(a, b) = -SmoothMin(-a, -b). */
 double SmoothMin(double A, double B, double K);
 
+/** The most grid nodes Solidify holds positions and winding numbers for at once (32 bytes each). */
+inline constexpr int64 SolidifyBatchNodes = 1 << 20;
+
 /** The source's signed distance at each node: winding number for the sign, nearest triangle for the size, clamped to
- *  Band. Returns the nodes the winding number put inside. Once Stop is set the rest of the nodes are left as they are. */
+ *  Band, a batch of whole slabs (at most SolidifyBatchNodes nodes, or one slab) at a time. Returns the nodes the winding
+ *  number put inside. Once Stop is set the rest of the nodes are left as they are, from the next node or batch on. */
 int64 Solidify(const McpSpatial::FMesh& Source, double Band, FGrid& Grid, const std::atomic<bool>* Stop = nullptr);
 /** Applies a stroke to the nodes within its reach. */
 void ApplyStroke(const FStroke& Stroke, double Band, FGrid& Grid);
 
 /** The zero set of Grid by Kuhn tetrahedra: positions, outward counter-clockwise triangles. */
 McpSpatial::FMesh Extract(FGrid& Grid);
+/** The same, the triangles counted before the mesh grows and asked for (Admit, false to refuse: the mesh is then left
+ *  empty); once Stop is set it ends at the next slab, also empty. */
+McpSpatial::FMesh Extract(FGrid& Grid, TFunctionRef<bool(int64 Triangles)> Admit, const std::atomic<bool>* Stop = nullptr);
+
+/** The most a sculpt holds for each triangle of its surface, from its extraction to its answer (vertices counted at
+ *  one a triangle, the most a closed surface has): the vertex and index arrays with their growth, the edge map while
+ *  extracting, the rings, the smoothing's three position copies, the comparison mesh, the welded topology and crossing
+ *  check, the winding tree of the proof (about 400 bytes a triangle: each triangle's corners, centroid and normal, and
+ *  its share of the expansion nodes), the material groups and seven corner values in doubles. */
+inline constexpr int64 SurfaceTriangleBytes = 600;
+/** What a winding-number tree over a mesh holds, a triangle. */
+inline constexpr int64 WindingTreeBytes = 400;
+/** The most triangles a sculpt's surface may have: past it the extraction is refused (SURFACE_TOO_LARGE). */
+inline constexpr int64 MaxSculptTriangles = 8000000;
 
 /** The vertex-to-vertex rings of a triangle mesh. */
 TArray<TArray<int32>> Rings(const McpSpatial::FMesh& Mesh);
@@ -80,8 +98,8 @@ TArray<TArray<int32>> Rings(const McpSpatial::FMesh& Mesh);
 void Smooth(TArray<FVector3d>& Positions, const TArray<TArray<int32>>& Rings, int32 Iterations, double Lambda, double Mu, const std::atomic<bool>* Stop = nullptr);
 /** Puts back where Extracted had them the vertices of every pair of faces the smoothing made cross (with their rings),
  *  round after round until none crosses: the extraction itself never crosses, each tetrahedron's piece staying inside
- *  it, so this ends at worst there. Returns the vertices put back. */
-int32 UncrossSmoothing(McpSpatial::FMesh& Mesh, const TArray<FVector3d>& Extracted, const TArray<TArray<int32>>& Rings, double WeldTolerance);
+ *  it, so this ends at worst there; once Stop is set no further round starts. Returns the vertices put back. */
+int32 UncrossSmoothing(McpSpatial::FMesh& Mesh, const TArray<FVector3d>& Extracted, const TArray<TArray<int32>>& Rings, double WeldTolerance, const std::atomic<bool>* Stop = nullptr);
 /** Mu for a pass band: 1/lambda + 1/mu = kPB. */
 inline double TaubinMu(double Lambda, double PassBand) { return 1.0 / (PassBand - 1.0 / Lambda); }
 /** What one lambda|mu step multiplies the highest frequency by, |(1 - 2 lambda)(1 - 2 mu)|: the umbrella Laplacian's

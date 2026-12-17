@@ -21,12 +21,13 @@ TArray<TArray<int32>> Rings(const McpSpatial::FMesh& Mesh)
 	return Out;
 }
 
-int32 UncrossSmoothing(McpSpatial::FMesh& Mesh, const TArray<FVector3d>& Extracted, const TArray<TArray<int32>>& Rings, double WeldTolerance)
+int32 UncrossSmoothing(McpSpatial::FMesh& Mesh, const TArray<FVector3d>& Extracted, const TArray<TArray<int32>>& Rings, double WeldTolerance, const std::atomic<bool>* Stop)
 {
 	TBitArray<> Back(false, Mesh.Positions.Num());
 	int32 Restored = 0;
 	for (;;)
 	{
+		if (Stop && Stop->load(std::memory_order_relaxed)) return Restored;
 		const TArray<TPair<int32, int32>> Pairs = McpSpatial::CrossingTriangles(Mesh, WeldTolerance);
 		const int32 Before = Restored;
 		auto Restore = [&](int32 V)

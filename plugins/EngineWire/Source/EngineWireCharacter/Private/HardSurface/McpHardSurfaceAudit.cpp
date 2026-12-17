@@ -58,6 +58,7 @@ TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Pro
 {
 	// A cancel is read between the checks and inside the sampled ones, whose probes are the audit's long loops.
 	auto Stopped = [Stop]() { return Stop && Stop->load(std::memory_order_relaxed); };
+	if (Stopped()) return nullptr;
 	const double Start = FPlatformTime::Seconds();
 	TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
 	FMcpRuleJudge Judge;
@@ -67,6 +68,7 @@ TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Pro
 
 	// manifold: closed, oriented, no fins or touching fans, no crossing triangles.
 	const McpSpatial::FTopology Topology = McpSpatial::Analyze(Mesh, 1e-6 * FMath::Max(Diagonal, 1e-9), true);
+	if (Stopped()) return nullptr;
 	Judge(TEXT("manifold"), Topology.BoundaryEdges == 0, FString::Printf(TEXT("%d open edges in %d holes"), Topology.BoundaryEdges, Topology.BoundaryLoops));
 	Judge(TEXT("manifold"), Topology.NonManifoldEdges == 0, FString::Printf(TEXT("%d edges shared by three or more faces"), Topology.NonManifoldEdges));
 	Judge(TEXT("manifold"), Topology.InconsistentEdges == 0, FString::Printf(TEXT("%d edges between faces turned opposite ways"), Topology.InconsistentEdges));
@@ -91,6 +93,7 @@ TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Pro
 
 	TArray<FVector3d> Points, Normals;
 	SampleSurface(Mesh, FMath::Clamp(Options.SurfaceSamples, 16, 200000), Points, Normals);
+	if (Stopped()) return nullptr;
 
 	// program: the surface lies on the program's surface, and the mesh is solid exactly where the program is.
 	double Tolerance = Options.Tolerance;
@@ -124,8 +127,10 @@ TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Pro
 		FBox3d Space = Box;
 		for (const FInstance& I : Instances) I.AddBounds(Space);
 		Space = Space.ExpandBy(0.02 * Space.GetSize().Size() + 1e-3);
+		if (Stopped()) return nullptr;
 		McpSpatial::FWindingNumber Winding;
 		Winding.Build(Mesh.Positions, Mesh.Indices);
+		if (Stopped()) return nullptr;
 		const int32 N = FMath::Clamp(Options.VolumeSamples, 100, 1000000);
 		TArray<FVector3d> Probe;
 		Probe.SetNum(N);
@@ -136,6 +141,7 @@ TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Pro
 		W.SetNum(N);
 		F.SetNum(N);
 		Winding.QueryMany(Probe, W);
+		if (Stopped()) return nullptr;
 		ParallelFor(N, [&](int32 I) { F[I] = Stopped() ? 0.0 : ProgramDistance(*Program, Instances, Probe[I]); }, McpCharLoops::Flags());
 		if (Stopped()) return nullptr;
 		int32 Mismatch = 0, Proven = 0, InsideMesh = 0, InsideProgram = 0;
@@ -168,15 +174,17 @@ TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Pro
 	if (Stopped()) return nullptr;
 	// hard_edges: each wedge of faces between hard edges shares one normal, and adjacent wedges differ.
 	AuditHardEdges(Mesh, Options, Judge, Out);
+	if (Stopped()) return nullptr;
 	// slivers: needles thinner than a thousandth of the model's size across (what a boolean leaves along its seams).
 	AuditSlivers(Mesh, Diagonal, Options, Judge, Out);
 	// thickness: from each sample straight into the solid, the far side must be at least MinThickness away.
-	if (Options.MinThickness > 0.0) AuditThickness(Mesh, Points, Normals, Diagonal, Options, Judge, Out);
+	if (Stopped() || (Options.MinThickness > 0.0 && !AuditThickness(Mesh, Points, Normals, Diagonal, Options, Judge, Out, Stop))) return nullptr;
 
 	Judge.WriteInto(Out, {TEXT("manifold"), TEXT("program_surface"), TEXT("program_solid"), TEXT("hard_edges"), TEXT("normals_outward"), TEXT("slivers"), TEXT("thickness")});
 	Out->SetStringField(TEXT("verdict"), Judge.Failed() == 0 ? TEXT("pass") : TEXT("fail"));
 	Out->SetNumberField(TEXT("triangles"), Mesh.NumTriangles());
 	Out->SetNumberField(TEXT("seconds"), FPlatformTime::Seconds() - Start);
-	return Out;
+	// A verdict only for an audit that ran to its end.
+	return Stopped() ? nullptr : Out;
 }
 } // namespace McpHardSurface

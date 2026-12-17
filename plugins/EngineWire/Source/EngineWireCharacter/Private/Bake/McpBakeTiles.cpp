@@ -7,6 +7,8 @@
 #include "Engine/StaticMesh.h"
 #include "StaticMeshResources.h"
 
+#include <algorithm>
+
 namespace McpBake
 {
 bool ReadLow(UStaticMesh* Mesh, FLow& Out, FString& Why)
@@ -69,16 +71,19 @@ void BakeTile(const FLow& Low, const FHigh& High, const FOptions& O, int32 Tile,
 	TArray<FVector3d> TexBary;
 	TexTri.Init(INDEX_NONE, R * R);
 	TexBary.SetNumZeroed(R * R);
+	// Each triangle's texels, the stop flag read row by row: one triangle can span a whole tile.
 	for (int32 T = 0; T < Low.NumTriangles(); ++T)
 	{
+		if (Stopped()) return;
 		const FVector2d A = (Low.Uvs[Low.Indices[T * 3]] - FVector2d(Tile, 0)) * R, B = (Low.Uvs[Low.Indices[T * 3 + 1]] - FVector2d(Tile, 0)) * R,
 						C = (Low.Uvs[Low.Indices[T * 3 + 2]] - FVector2d(Tile, 0)) * R;
 		Rasterize(A, B, C, R, [&](int32 X, int32 Y, const FVector3d& W)
 		{
 			TexTri[Y * R + X] = T;
 			TexBary[Y * R + X] = W;
-		});
+		}, Stop);
 	}
+	if (Stopped()) return;
 	// Each vertex's tangent as the engine's vertex shader rebuilds it (LocalVertexFactory.ush CalcTangentToLocal:
 	// cross(cross(Z, X) w, Z) w, the tangent made orthogonal to the normal), and its handedness.
 	TArray<FVector3d> VertexTangent;
@@ -168,20 +173,27 @@ void BakeTile(const FLow& Low, const FHigh& High, const FOptions& O, int32 Tile,
 		for (FBakeImage* Image : {&M.Normal, &M.Height, &M.Ao, &M.Bent, &M.Curvature, &M.Id, &M.Color, &M.HitNormal, &M.Frame})
 			if (Image->W) Image->Filled[I] = Hit[I];
 	}
-	for (FBakeImage* Image : {&M.Normal, &M.Height, &M.Ao, &M.Bent, &M.Curvature}) Dilate(*Image, O.Padding, false);
-	Dilate(M.Id, O.Padding, true);
-	if (M.Color.W) Dilate(M.Color, O.Padding, true);
+	// Padding and filling, the stop flag read row by row (a stopped tile is dropped by its caller).
+	for (FBakeImage* Image : {&M.Normal, &M.Height, &M.Ao, &M.Bent, &M.Curvature}) Dilate(*Image, O.Padding, false, Stop);
+	Dilate(M.Id, O.Padding, true, Stop);
+	if (M.Color.W) Dilate(M.Color, O.Padding, true, Stop);
+	if (Stopped()) return;
 	// The rest of the tile from the nearest baked or padded texel: the texture's smaller mips average the gutters
 	// into the charts, and an empty (black) gutter darkened every chart's edge at a distance.
-	const TArray<int32> Nearest = NearestFilled(M.Normal);
+	const TArray<int32> Nearest = NearestFilled(M.Normal, Stop);
 	for (FBakeImage* Image : {&M.Normal, &M.Height, &M.Ao, &M.Bent, &M.Curvature, &M.Id, &M.Color})
+	{
+		if (Stopped()) return;
 		if (Image->W) FillEmpty(*Image, Nearest);
+	}
 }
 
 double CurvatureRange(TArray<float>& Abs)
 {
 	if (Abs.Num() == 0) return 1.0;
-	Abs.Sort();
-	return FMath::Max(1e-6, double(Abs[FMath::Min(Abs.Num() - 1, int32(0.98 * Abs.Num()))]));
+	// The 98th percentile by selection (linear in the texels, where sorting every tile's texels took seconds).
+	const int32 K = FMath::Min(Abs.Num() - 1, int32(0.98 * Abs.Num()));
+	std::nth_element(Abs.GetData(), Abs.GetData() + K, Abs.GetData() + Abs.Num());
+	return FMath::Max(1e-6, double(Abs[K]));
 }
 } // namespace McpBake

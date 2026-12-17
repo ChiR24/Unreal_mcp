@@ -130,8 +130,12 @@ int64 ProgramTriangles(const FProgram& Program);
 bool CheckBudget(const FProgram& Program, FString& OutError, FString& OutCode);
 
 /** The parts tessellated and repetitions expanded; false with an error when a cage is not a closed oriented surface, or
- *  CANCELLED once Stop is set. Off the game thread: it reads no object. */
-bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, FString& OutCode, const std::atomic<bool>* Stop = nullptr);
+ *  CANCELLED once Stop is set. Off the game thread: it reads no object. Admit is asked for the triangles the copies will
+ *  hand the booleans in all whenever that count can grow past what was admitted before (a mesh part's exact repair:
+ *  before it runs, at the most its hole filling gives, and after, as repaired), and once more as expanded; its refusal
+ *  (having set OutError and OutCode) stops the expansion. */
+bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, FString& OutCode, const std::atomic<bool>* Stop,
+	TFunctionRef<bool(int64 Triangles, FString& OutError, FString& OutCode)> Admit);
 
 /** Circle segments that keep a circle of Radius within Tolerance of its polygon (the sagitta). */
 int32 SegmentsFor(double Radius, double Tolerance);

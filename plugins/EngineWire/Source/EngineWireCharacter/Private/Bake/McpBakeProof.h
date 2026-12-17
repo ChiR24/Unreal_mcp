@@ -16,9 +16,9 @@ UStaticMesh* Repack(UStaticMesh* Low, int32 Tiles, int32 Resolution, int32 Paddi
 /** The rules on the bake, from the low mesh and what the stream gathered: texel_density (charts at one density, when
  *  repacked), no_overlap (no texel in two charts), coverage (rays that found the high), normal_decode (the encoded
  *  normal map, decoded in the engine's frame, gives the high's normal), height_decode (the encoded height gives the
- *  baked one). Runs off the game thread. */
+ *  baked one). Runs off the game thread; once Stop is set it ends at the next tile or row (its caller drops it). */
 TSharedPtr<FJsonObject> Prove(const FLow& Low, const FBakeStream& Stream, bool bRepacked, double MinCoverage, double MaxNormalDegrees, const TSharedPtr<FJsonObject>& Report,
-	int32& OutFailed);
+	int32& OutFailed, const std::atomic<bool>* Stop = nullptr);
 /** The stored rule: Textures textures written, Bad of them read back without a block per tile or not holding the bytes
  *  encoded. */
 void ProveStored(const TSharedPtr<FJsonObject>& Rules, int32 Textures, int32 Bad, int32 Tiles, int32& InOutFailed);

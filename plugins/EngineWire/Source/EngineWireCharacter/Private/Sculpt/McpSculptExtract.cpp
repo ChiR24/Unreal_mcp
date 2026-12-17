@@ -14,9 +14,15 @@ constexpr int32 Tets[6][4] = {{0, 1, 3, 7}, {0, 1, 5, 7}, {0, 2, 3, 7}, {0, 2, 6
 
 McpSpatial::FMesh Extract(FGrid& Grid)
 {
+	return Extract(Grid, [](int64) { return true; });
+}
+
+McpSpatial::FMesh Extract(FGrid& Grid, TFunctionRef<bool(int64 Triangles)> Admit, const std::atomic<bool>* Stop)
+{
 	McpSpatial::FMesh Out;
 	const FIntVector D = Grid.Dims;
 	if (D.X < 2 || D.Y < 2 || D.Z < 2) return Out;
+	auto Stopped = [Stop]() { return Stop && Stop->load(std::memory_order_relaxed); };
 	// The border is outside, and no node is exactly on the surface: the zero set is then a closed 2-manifold.
 	const float Nudge = float(1e-4 * Grid.Voxel);
 	for (int32 K = 0; K < D.Z; ++K)
@@ -27,6 +33,29 @@ McpSpatial::FMesh Extract(FGrid& Grid)
 				if (I == 0 || J == 0 || K == 0 || I == D.X - 1 || J == D.Y - 1 || K == D.Z - 1) Phi = FMath::Max(Phi, Nudge);
 				else if (FMath::Abs(Phi) < Nudge) Phi = Phi < 0.0f ? -Nudge : Nudge;
 			}
+	// The triangles the zero set has, counted before the mesh grows: one for each tetrahedron with one or three corners
+	// inside, two for one with two. What holds them is asked for first (Admit), so a surface far larger than its grid's
+	// faces is refused before it is built.
+	int64 Triangles = 0;
+	for (int32 K = 0; K + 1 < D.Z; ++K)
+	{
+		if (Stopped()) return Out;
+		for (int32 J = 0; J + 1 < D.Y; ++J)
+			for (int32 I = 0; I + 1 < D.X; ++I)
+			{
+				uint32 Inside = 0;
+				for (int32 C = 0; C < 8; ++C) Inside |= Grid.Phi[Grid.Index(I + (C & 1), J + ((C >> 1) & 1), K + ((C >> 2) & 1))] < 0.0f ? 1u << C : 0u;
+				if (Inside == 0 || Inside == 0xFF) continue;
+				for (const auto& Tet : Tets)
+				{
+					int32 In = 0;
+					for (const int32 C : Tet) In += (Inside >> C) & 1;
+					Triangles += In == 2 ? 2 : (In == 1 || In == 3 ? 1 : 0);
+				}
+			}
+	}
+	if (!Admit(Triangles)) return Out;
+	Out.Indices.Reserve(int32(FMath::Min<int64>(Triangles * 3, MAX_int32)));
 	const uint64 Nodes = uint64(Grid.Phi.Num());
 	TMap<uint64, int32> EdgeVertex;
 	// One vertex per grid edge the surface crosses, keyed by the edge's nodes (lower first).
@@ -48,6 +77,8 @@ McpSpatial::FMesh Extract(FGrid& Grid)
 		Out.Indices.Append({A, B, C});
 	};
 	for (int32 K = 0; K + 1 < D.Z; ++K)
+	{
+		if (Stopped()) return McpSpatial::FMesh();
 		for (int32 J = 0; J + 1 < D.Y; ++J)
 			for (int32 I = 0; I + 1 < D.X; ++I)
 			{
@@ -80,6 +111,7 @@ McpSpatial::FMesh Extract(FGrid& Grid)
 					}
 				}
 			}
+	}
 	return Out;
 }
 } // namespace McpSculpt
