@@ -5,8 +5,8 @@
 // time step the body makes one move along a proven link, or shoves a crate it stands beside: between a platform's free
 // spot and its plates, or over a shared edge onto a level or lower platform. A plate is pressed while a crate is on it;
 // a gate shuts its pair of platforms while any of its plates is up; a bridge drops for good once its plate is pressed.
-// A jump is shut while a shut gate's wall, a crate where it runs, takes off or lands, or a plank still standing is in
-// its way, and never made where a plate lies under its takeoff or landing (McpPuzzleZones.cpp).
+// A jump is shut while a shut gate's wall, a crate where it runs, takes off, flies too low or lands, or a plank still
+// standing is in its way, and never made where a plate lies under its takeoff or landing (McpPuzzleZones.cpp).
 // The actions follow one another from the start with no idle step between (an idle step changes nothing, so every plan
 // has a gapless twin, and without the gaps proving a plan shortest does not try every way of spacing it out).
 // Solving minimises the actions, so the plan is a shortest one (and of those, one with the fewest jumps); with the goal

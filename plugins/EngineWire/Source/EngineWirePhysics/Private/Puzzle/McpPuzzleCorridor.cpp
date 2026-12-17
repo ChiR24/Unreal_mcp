@@ -97,6 +97,15 @@ FStrip WallOf(const FSpec& Spec, const FMoves& M, int32 GA, int32 GB)
     return Wall;
 }
 
+double ArcLowestOver(const FSpec& Spec, const FJump& J, double S0, double S1)
+{
+    const FAir Air = AirOf(Spec.Body, J.LaunchSpeed, J.bHandsFree);
+    const double R = Spec.Body.Radius;
+    const double Enter = AirFirstAt(Air, FMath::Max(0.0, S0 - R + J.Takeoff.Lo), J.FlightSeconds);
+    const double Leave = AirLastAt(Air, S1 + R + J.Takeoff.Hi, J.FlightSeconds);
+    return FMath::Min(AirLowest(Spec.Body, Enter), AirLowest(Spec.Body, Leave));
+}
+
 FStrip SweptBy(const FSpec& Spec, const FMoves& M, int32 A, int32 B, bool bStep)
 {
     const FJump& J = bStep ? M.Step[A * M.N + B] : M.Jump[A * M.N + B];
@@ -107,24 +116,18 @@ FStrip SweptBy(const FSpec& Spec, const FMoves& M, int32 A, int32 B, bool bStep)
 
 int32 Obstacle(const FSpec& Spec, const FMoves& M, int32 A, int32 B, const FGap& G, const FJump& J, double Floor)
 {
-    const FBody& Body = Spec.Body;
-    const FAir Air = AirOf(Body, J.LaunchSpeed, J.bHandsFree);
-    const double R = Body.Radius;
-    const FStrip Flight = AlongGap(G, 0.0, FMath::Max(G.Dist, 1.0), R);
+    const FStrip Flight = AlongGap(G, 0.0, FMath::Max(G.Dist, 1.0), Spec.Body.Radius);
     for (int32 P = 0; P < M.N; ++P)
     {
         if (P == A || P == B || !StripsMeet(Footprint(Spec.Platforms[P]), Flight))
         {
             continue;
         }
+        // the capsule's centre is over P from S0 - r to S1 + r past A's edge, the takeoff anywhere in its window
         double S0 = 0.0, S1 = 0.0;
         ExtentAlong(Spec.Platforms[P], G, S0, S1);
-        S0 = FMath::Max(S0, 0.0), S1 = FMath::Min(S1, G.Dist);
-        // the capsule's centre is over P from S0 - r to S1 + r past A's edge, the takeoff anywhere in its window
-        const double Enter = AirFirstAt(Air, FMath::Max(0.0, S0 - R + J.Takeoff.Lo), J.FlightSeconds);
-        const double Leave = AirLastAt(Air, S1 + R + J.Takeoff.Hi, J.FlightSeconds);
         const double Top = Spec.Platforms[P].Top + (M.Slots[P] > 0 ? Spec.CrateCm : 0.0) - Floor + 1.0;
-        if (FMath::Min(AirLowest(Body, Enter), AirLowest(Body, Leave)) < Top)
+        if (ArcLowestOver(Spec, J, FMath::Max(S0, 0.0), FMath::Min(S1, G.Dist)) < Top)
         {
             return P;
         }

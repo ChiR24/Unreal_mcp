@@ -8,6 +8,8 @@
 //   no placement satisfies is unplaceable (its rules named, minimal), counts with no place at all are named as such,
 //   one whose deadline passed is a timeout, and the
 //   report of either says so, not that the puzzle is unsolvable, and names no conflict or reach of a solve never run.
+//   Ways: a crate on the far top between its near edge and where the body comes down is in the jump's way when the
+//   arc passes lower than its top.
 
 #include "Puzzle/McpPuzzlePlan.h"
 
@@ -16,6 +18,7 @@
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPuzzlePlanningTest, "EngineWire.Physics.Puzzle.Planning", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPuzzleGenerationTest, "EngineWire.Physics.Puzzle.Generation", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPuzzleWaysTest, "EngineWire.Physics.Puzzle.Ways", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace McpPuzzle
 {
@@ -145,6 +148,24 @@ bool FMcpPuzzleGenerationTest::RunTest(const FString& Parameters)
     const FSearch Timed = Search(Rushed, true, FAsk());
     TestEqual(TEXT("and its verdict says so"), VerdictOf(Timed, Code), FString(TEXT("timeout")));
     TestEqual(TEXT("refused as a timeout by a compile"), Code, FString(TEXT("PUZZLE_TIMEOUT")));
+    return true;
+}
+
+bool FMcpPuzzleWaysTest::RunTest(const FString& Parameters)
+{
+    using namespace McpPuzzle;
+    // C to D over 1.5 m: a crate at D's middle lies before where the body comes down, under an arc lower than its top
+    FSpec Gap;
+    Gap.Platforms = {PlanBox(TEXT("C"), 0.0, 400.0, 0.0), PlanBox(TEXT("D"), 550.0, 950.0, 0.0)};
+    Gap.Crates = {FCrate{TEXT("Crate1"), 1}};
+    const FMoves GapMoves = MovesOf(Gap);
+    const FJump& Over = GapMoves.Jump[1];
+    const FVector Middle(750.0, 200.0, 0.5 * Gap.CrateCm + 1.0);
+    TestTrue(FString::Printf(TEXT("C to D is proven, coming down %.0f cm past D's edge, beyond the crate (160 to 240)"), Over.Land.Lo),
+             Over.Reach == EReach::All && Over.Land.Lo - Gap.Body.Radius > 240.0);
+    TestTrue(TEXT("a crate in D's middle is in its way"), CrateInWay(Gap, GapMoves, 0, 1, false, Middle));
+    TestTrue(TEXT("one at D's far side, behind where it lands, is not"), !CrateInWay(Gap, GapMoves, 0, 1, false, FVector(910.0, 360.0, Middle.Z)));
+    TestTrue(TEXT("so the crate on D shuts the jump in the plan's facts"), CrateBlocks(Gap, GapMoves, 0, 1, false, 0, 1));
     return true;
 }
 #endif
