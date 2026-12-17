@@ -72,15 +72,17 @@ FMoves MovesOf(const FSpec& Spec)
             M.Step[A * N + B] = JumpOf(Body, G.Dist, Rise - Spec.CrateCm, Spec.CrateCm, DepthAlong(Pb, G.Dir), CrateEdgeGapCm, Tol, Inset);
             const double Sides = bSide ? MovesSideRoom(Pb, G) : HUGE_VAL, R = Body.Radius + Body.MarginCm;
             // a platform in the way, too high for the lowest arc, leaves the jump unproven, as does a landing line too
-            // near B's side for the capsule
+            // near B's side for the capsule; a jump JumpOf already left unproven (too far, too high) keeps that reason
             for (FJump* J : {&M.Jump[A * N + B], &M.Step[A * N + B]})
             {
                 const double Floor = Pa.Top + (J == &M.Step[A * N + B] ? Spec.CrateCm : 0.0);
-                J->Over = J->Reach == EReach::All ? Obstacle(Spec, M, A, B, G, *J, Floor) : -1;
+                const bool bProven = J->Reach == EReach::All;
+                J->Over = bProven ? Obstacle(Spec, M, A, B, G, *J, Floor) : -1;
                 J->Reach = J->Over >= 0 || Sides < R ? EReach::None : J->Reach;
-                J->Why = J->Over >= 0 ? FString::Printf(TEXT("its lowest arc does not clear %s"), *Spec.Platforms[J->Over].Name)
-                         : Sides < R  ? FString::Printf(TEXT("it comes down %.0f cm inside %s's side, less than the capsule with its margins (%.0f cm)"), Sides, *Pb.Name, R)
-                                      : J->Why;
+                J->Why = !bProven       ? J->Why
+                         : J->Over >= 0 ? FString::Printf(TEXT("its lowest arc does not clear %s"), *Spec.Platforms[J->Over].Name)
+                         : Sides < R    ? FString::Printf(TEXT("it comes down %.0f cm inside %s's side, less than the capsule with its margins (%.0f cm)"), Sides, *Pb.Name, R)
+                                        : J->Why;
             }
         }
     }
