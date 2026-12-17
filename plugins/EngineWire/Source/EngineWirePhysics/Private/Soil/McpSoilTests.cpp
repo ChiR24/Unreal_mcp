@@ -10,6 +10,8 @@
 //   Deepest: undamped from rest a plate turns at (n + 1)^(1/n) times its rest sinkage, and the energy bound holds it.
 //   Boxes: on random soil boxes every sampled soil's sinkage falls inside the proof (none outside), and so does every
 //   random plate's closed form; a load the soil cannot carry is unbounded.
+// Grid (EngineWire.Physics.Soil.Grid): the cell count is taken as doubles: a 268 km strip at 25 cm is 4 x 1073741849
+//   cells, whose int32 product wraps to 100 and was taken for a small field.
 
 #include "Soil/McpSoilModel.h"
 
@@ -17,7 +19,8 @@
 #include "Math/RandomStream.h"
 #include "Misc/AutomationTest.h"
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpSoilTest, "EngineWire.Physics.Soil", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpSoilTest, "EngineWire.Physics.Soil.Sinkage", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpSoilGridTest, "EngineWire.Physics.Soil.Grid", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace McpSoil::SoilTesting
 {
@@ -158,6 +161,40 @@ bool FMcpSoilTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("2 t on a 30 cm plate in 5 cm of snow is unbounded"), Deep.bBounded);
     const FSinkage Axle = Prove(SoilBox(4.37, 196.72, 1.6, 0.0, 1000.0), SoilWheel(3000.0, 20.0, 10.0));
     TestFalse(TEXT("3 t on a small wheel in snow sinks past its axle"), Axle.bBounded);
+    return true;
+}
+
+bool FMcpSoilGridTest::RunTest(const FString& Parameters)
+{
+    const double NaN = FMath::Sqrt(-1.0), Inf = HUGE_VAL;
+    struct FGridRow
+    {
+        double X, Y, Cell;
+        int32 Nx, Ny; // 0: refused
+        const TCHAR* Says;
+    };
+    const FGridRow Rows[] = {{1000.0, 1000.0, 25.0, 40, 40, TEXT("")},
+                             {2000.0, 2000.0, 25.0, 80, 80, TEXT("")},
+                             {2001.0, 2000.0, 25.0, 0, 0, TEXT("81 x 80 cells")},
+                             {100.0, 26843546225.0, 25.0, 0, 0, TEXT("4 x 1073741849 cells")},
+                             {1e12, 1e12, 2.0, 0, 0, TEXT("500000000000 x 500000000000 cells")},
+                             {0.0, 1000.0, 25.0, 0, 0, TEXT("0 x 40 cells")},
+                             {NaN, 1000.0, 25.0, 0, 0, TEXT("cells")},
+                             {Inf, 1000.0, 25.0, 0, 0, TEXT("cells")}};
+    for (const FGridRow& Row : Rows)
+    {
+        int32 Nx = -1, Ny = -1;
+        FString Why;
+        const bool bMade = McpSoil::SoilGrid(FVector2D(Row.X, Row.Y), Row.Cell, Nx, Ny, Why);
+        const FString Name = FString::Printf(TEXT("%g x %g cm at %g"), Row.X, Row.Y, Row.Cell);
+        TestTrue(*(Name + TEXT(": made as it should be")), bMade == (Row.Nx > 0));
+        if (Row.Nx > 0)
+        {
+            TestTrue(*FString::Printf(TEXT("%s: %d x %d"), *Name, Nx, Ny), Nx == Row.Nx && Ny == Row.Ny);
+            continue;
+        }
+        TestTrue(*FString::Printf(TEXT("%s: says '%s' (%s)"), *Name, Row.Says, *Why), Why.Contains(Row.Says));
+    }
     return true;
 }
 #endif

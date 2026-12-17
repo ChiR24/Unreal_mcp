@@ -35,7 +35,7 @@ const SOIL_IN: Record<string, JsonObject> = {
   kc: RANGE('Cohesive modulus kc, kN/m^(n+1).', 0, 100000),
   kphi: RANGE('Frictional modulus kphi, kN/m^(n+2).', 0, 1000000),
   n: RANGE('Sinkage exponent n.', 0.05, 3),
-  cellCm: { type: 'number', minimum: 2, maximum: 500, description: 'The heightfield\'s cell side (default 25); at most 6400 cells over the ground.' },
+  cellCm: { type: 'number', minimum: 2, maximum: 500, description: 'The heightfield\'s cell side (default 25); at most 6400 cells over the ground, counted before anything is made (INVALID_ARGUMENT past that, however large the ground).' },
   depthCm: { type: 'number', minimum: 1, maximum: 2000, description: 'How deep the soil is over the bedrock (default 100).' },
   samples: { type: 'integer', minimum: 1, maximum: 512, description: 'Soils drawn from the box (besides its corners) whose sinkage must fall inside the proven interval (default 64).' },
 };

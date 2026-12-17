@@ -26,6 +26,7 @@ using McpValidated::FInterval;
 constexpr const TCHAR* Tag = TEXT("EngineWire physics soil");
 constexpr int32 WheelSteps = 16; // the wheel integral's rectangles, in the proof and in game alike
 constexpr double FrameSeconds = 1.0 / 30.0, MaxOmegaDt = 0.5, Zeta = 0.7;
+constexpr int32 MaxCells = 6400;
 
 /** Bekker's soil values: kc kN/m^(n+1), kphi kN/m^(n+2), n; each a range. */
 struct FSoil
@@ -78,6 +79,9 @@ struct FSinkage
     bool bBounded = true;           // false: it may sink past its axle or through the soil's depth
     FString Why;
 };
+
+/** The heightfield over a ground of SizeCm at CellCm: false with Why past MaxCells (counted as doubles, so no size wraps). */
+bool SoilGrid(const FVector2D& SizeCm, double CellCm, int32& Nx, int32& Ny, FString& Why);
 
 /** The soil's force on the body at sinkage Z (cm), in engine units (kg cm/s^2), for one soil (Offset 0.5: the
  *  midpoint rule the game runs). */
