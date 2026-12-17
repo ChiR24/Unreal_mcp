@@ -177,7 +177,8 @@ bool Route(FParsedHttpRequest& Request, FMcpRemoteReply& OutReply)
 	}
 	if (!McpRemoteConfig::HostMatches(Request.Host, Config))
 	{
-		OutReply = TextReply(421, FString::Printf(TEXT("This editor answers only as %s."), *Config.Authority));
+		OutReply = TextReply(421, TEXT("This editor does not answer for that host name. Its address is in the editor, in Tools > ")
+			TEXT("Connect AI Apps."));
 		return true;
 	}
 	if (McpRemoteConfig::IsMcpPath(Path))
