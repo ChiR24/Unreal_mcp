@@ -4,7 +4,8 @@
 // physical animation component with the pelvis kept to the clip and every body below it driven: hit from the front on
 // the chest, and twice on a stiff profile, each bake recovers inside the settling time its drives promise and is written
 // back exactly. At a 30 Hz step the stiff profile's drives are past the bound: unclamped the jury rule refutes it, and
-// clamped they are pulled to nine tenths of the bound.
+// clamped they are pulled to nine tenths of the bound. A kick keyed by hand that turns the left knee, a hinge, 10
+// degrees off its bend widens the knee's written limits until every key of the kick is inside them.
 // (tests/mcp-tools/gameplay/physics-animation.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -32,6 +33,10 @@ const testCases = [
     { path: 'structuredContent.result.driveScale.angularStiffness', gte: 1, label: 'the engine\'s drive scale read' },
     { path: 'structuredContent.result.clips', equals: 2, label: 'both clips read' },
     { path: 'structuredContent.result.clipLimits', minLength: 1, label: 'the reference-pose ranges widened where the clips leave them' },
+  ] },
+  { scenario: 'Setup: a kick keyed by hand, the left knee bent 40 degrees and turned 10 off its bend at the strike', toolName: 'animation_physics', arguments: { action: 'create_procedural_anim', name: 'Kick', path: DIR, skeletonPath: SKELETON, boneTracks: [{ boneName: 'calf_l', frames: [{ frame: 0, rotationDelta: { yaw: 0 } }, { frame: 15, rotationDelta: { yaw: 40, pitch: 10 } }, { frame: 30, rotationDelta: { yaw: 0 } }] }], numFrames: 30, frameRate: 30 }, expected: 'success', timeoutMs: 120000 },
+  { scenario: 'COMPILE: the knee, a hinge, widened where the kick turns it off its bend, so the ragdoll can follow the kick', toolName: 'animation_physics', arguments: { action: 'compile_ragdoll', skeletalMeshPath: HUMAN, outputPath: `${PA}_Kick`, animationPaths: [`${DIR}/Kick`], clipMargin: 2, prove: false, save: false }, expected: 'success', awaitTask: true, timeoutMs: 900000, assertions: [
+    { path: 'structuredContent.result.clipLimits', includesObject: { bone: 'calf_l', pastAfter: 0 }, label: 'the left knee widened until every key of the kick is inside its written limits' },
   ] },
   { scenario: 'Setup: the same ragdoll from the reference pose alone', toolName: 'animation_physics', arguments: { action: 'compile_ragdoll', skeletalMeshPath: HUMAN, outputPath: `${PA}_RefPose`, prove: false }, expected: 'success', awaitTask: true, timeoutMs: 900000 },
   { scenario: 'REFUTE: on reference-pose limits the idle\'s hands sit past their wrists and the bake cannot follow', toolName: 'animation_physics', arguments: { action: 'compile_physics_animation', animationPath: IDLE, physicsAssetPath: `${PA}_RefPose`, seconds: 2, maxTracking: 10, outputPath: `${DIR}/Idle_RefPose`, save: false }, expected: 'success', awaitTask: true, timeoutMs: 600000, assertions: [
