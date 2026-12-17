@@ -63,7 +63,10 @@ FMcpCapabilityPrincipal Unheld(const FMcpPathGateFixture& Fixture)
 	return Owner;
 }
 
-// system_control rollback_agent as Caller sends it, naming Agent when it is not empty.
+// system_control rollback_agent as Caller sends it, naming Agent when it is not empty. The gate keeps the caller under
+// the call's id and the dispatch makes it the running request's principal (ProcessAutomationRequest, RunLatentReply), so
+// the handler reads whose work it is from the one and whether that caller is held to paths from the other, as on /mcp
+// and the bridge.
 FMcpCapturedResponse RollbackCall(UEngineWireSubsystem& Subsystem, const FMcpCapabilityPrincipal& Caller, const FString& Agent,
                                   const FString& Id)
 {
@@ -73,8 +76,11 @@ FMcpCapturedResponse RollbackCall(UEngineWireSubsystem& Subsystem, const FMcpCap
 		Payload->SetStringField(TEXT("agent"), Agent);
 	}
 	McpPrequeueGate::RememberRequestPrincipal(Id, Caller);
-	const FMcpCapturedResponse Reply =
-		McpCaptureResponse(Id, [&] { Subsystem.RunHandlerInProcess(Id, TEXT("system_control"), Payload, nullptr); }, false);
+	FMcpCapturedResponse Reply;
+	{
+		const McpCapabilityPrincipal::FActiveRequestScope CallerScope(&Caller);
+		Reply = McpCaptureResponse(Id, [&] { Subsystem.RunHandlerInProcess(Id, TEXT("system_control"), Payload, nullptr); }, false);
+	}
 	McpPrequeueGate::ForgetRequestPrincipal(Id);
 	return Reply;
 }
