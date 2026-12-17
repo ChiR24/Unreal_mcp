@@ -4,11 +4,11 @@
  * records/held-callers.ts), and an extension record that declares none is refused when it changes something and names no
  * content path.
  *
- * EngineWire.PathGate.WholeEditor proves the refusals; these fail if a piece stops being wired: the check's place in the
- * gate, the page cursor holding each page to it, the stance read fail closed, the folded action looked up by the name the
- * server resolved (never a client field), the record table reading content-path keys as the gate does, the lease
- * replies shown to a held caller through McpLeases::ShownTo, cancel_render judged by who began the render, and
- * run_recipe stamping the shared recipe file only for a caller not held to paths.
+ * EngineWire.PathGate.WholeEditor and EngineWire.PathGate.Shared.* prove the refusals; these fail if a piece stops
+ * being wired: the check's place in the gate, the page cursor holding each page to it, the stance read fail closed, the
+ * folded action looked up by the name the server resolved (never a client field), the record table reading content-path
+ * keys as the gate does, the lease replies shown to a held caller through McpLeases::ShownTo, cancel_render judged by
+ * who began the render, and run_recipe stamping the shared recipe file only for a caller not held to paths.
  */
 
 import { readFileSync } from 'node:fs';
