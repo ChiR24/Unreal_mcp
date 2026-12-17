@@ -1,4 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
+
+#if MCP_HAS_EIGEN_HEADERS
 #pragma once
 
 #include "CoreMinimal.h"
@@ -20,3 +22,5 @@ Eigen::MatrixXd CubeStiffness(double Size, double Young, double Poisson);
  *  3 x Nodes rows, one column a motion. */
 Eigen::MatrixXd RigidBasis(const TArray<FIntVector>& Nodes, const Eigen::VectorXd& Root);
 } // namespace McpModalFem
+
+#endif
