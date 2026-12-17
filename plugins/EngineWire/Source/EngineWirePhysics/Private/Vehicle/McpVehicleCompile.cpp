@@ -177,7 +177,7 @@ bool HandleCompileVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId
         // a driver Blueprint authored again is put back, so a driver placed before keeps running what it ran
         const FString Back = DriverBefore.IsSet() ? DriverBefore.GetValue().PutBack() : FString();
         Report->SetArrayField(TEXT("writtenBlueprints"), Written);
-        Bridge.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("%s %s%s The car was left as it was."), *What, *WrittenSentence(Written), *Back), Report, WhatCode);
+        Bridge.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("%s The car was left as it was. %s%s"), *What, *WrittenSentence(Written), *Back), Report, WhatCode);
         return true;
     };
     for (int32 I = 0; I < Places.Num(); ++I)

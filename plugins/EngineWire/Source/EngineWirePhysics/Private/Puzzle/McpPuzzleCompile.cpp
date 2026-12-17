@@ -192,7 +192,7 @@ void CompileSearched(UEngineWireSubsystem& Bridge, const FString& RequestId, con
         const FString Back = RecipeBefore.PutBack() + ProbeBefore.PutBack();
         Out->SetArrayField(TEXT("saved"), CompileNames(Saved));
         const FString Kept = Saved.Num() > 0 ? FString::Printf(TEXT(" Saved before it stopped: %s."), *FString::Join(Saved, TEXT(", "))) : FString(TEXT(" Nothing was saved."));
-        Bridge.SendAutomationResponse(Socket, RequestId, false, What + Back + Kept + TEXT(" The level was left as it was."), Out, WhatCode);
+        Bridge.SendAutomationResponse(Socket, RequestId, false, What + TEXT(" The level was left as it was.") + Back + Kept, Out, WhatCode);
     };
     // the assets first, each saved: no save may fall inside the level's undo step
     TArray<UMaterialInterface*> Looks;

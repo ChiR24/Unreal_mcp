@@ -94,7 +94,7 @@ void CompileSoil(UEngineWireSubsystem& Bridge, const FString& RequestId, TShared
     {
         // Author takes its own failure back in the open Blueprint, but a replaced recipe is only on disk: put back either way
         const FString Back = Before.PutBack();
-        Bridge.SendAutomationResponse(Socket, RequestId, false, Why + Back + TEXT(" The level was left as it was.") + Kept, Written.bApplied ? Report : Written.Report, Code);
+        Bridge.SendAutomationResponse(Socket, RequestId, false, Why + TEXT(" The level was left as it was.") + Back + Kept, Written.bApplied ? Report : Written.Report, Code);
         return;
     }
     FBuilt Built;

@@ -108,7 +108,7 @@ bool HandleCompileOrbits(UEngineWireSubsystem& Bridge, const FString& RequestId,
     {
         // Author takes its own failure back in the open Blueprint, but a replaced recipe is only on disk: put back either way
         const FString Back = Before.PutBack();
-        Bridge.SendAutomationResponse(Socket, RequestId, false, Why + Back + TEXT(" The level was left as it was."), Report, Code);
+        Bridge.SendAutomationResponse(Socket, RequestId, false, Why + TEXT(" The level was left as it was.") + Back, Report, Code);
         return true;
     }
     for (const TCHAR* Field : {TEXT("results"), TEXT("nodeIds"), TEXT("stepCount"), TEXT("succeeded")})

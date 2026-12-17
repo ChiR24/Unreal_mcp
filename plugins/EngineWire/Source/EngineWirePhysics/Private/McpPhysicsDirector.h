@@ -105,7 +105,8 @@ public:
     /** The snapshot Author takes Before, so Author's own failure undoes the same; null when nothing is held. */
     const McpBlueprintBehaviour::FSnapshot* Snapshot() const { return Held.Get(); }
     /** Puts the Blueprint back; the sentence a refusal adds ("" when nothing was held). It may read the Blueprint back
-     *  from disk, which replaces the Blueprint object and its class: read what the reply needs of them first. */
+     *  from disk, which replaces the Blueprint object and its class: read what the reply needs of them first. A refusal's
+     *  text is cut at 512 characters, so a caller says what became of the level before this sentence. */
     FString PutBack();
 
     /** The saved file and its copy aside, deleted with the last holder. */
