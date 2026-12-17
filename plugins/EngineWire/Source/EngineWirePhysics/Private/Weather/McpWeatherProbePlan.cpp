@@ -1,18 +1,12 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // compile_weather_surfaces's keepPlayTest planned before anything is written (McpWeatherProbe.h): probe patches chosen
-// on covered and exposed sites, the probe Blueprint's path checked and claimed, since its class defaults are this
-// compile's (no other compile's probes may use it), and the probes' labels free for them.
+// on covered and exposed sites, then the probes' labels, Blueprint and places (McpWeatherProbeOwn.cpp).
 
 #include "Weather/McpWeatherProbe.h"
 
-#include "Engine/Blueprint.h"
 #include "Engine/World.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
-#include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
-#include "Foundation/McpCapabilityPrincipal.h"
-#include "GameFramework/Actor.h"
-#include "McpPhysicsDirector.h"
 
 namespace McpWeather
 {
@@ -104,34 +98,7 @@ bool PlanProbes(const TSharedPtr<FJsonObject>& Payload, UWorld& World, const FSa
     Test.Hold = FMath::Clamp(GetJsonNumberField(Payload, TEXT("playTestHoldSeconds"), 6.0), 2.0, 60.0);
     Test.Prefix = GetJsonStringField(Payload, TEXT("probePrefix"), TEXT("WeatherProbe"));
     Test.Prefix = Test.Prefix.IsEmpty() ? FString(TEXT("WeatherProbe")) : Test.Prefix;
-    // the probes' flake count is their class's default: by default each prefix's probes get a Blueprint of their own
-    Test.Path = GetJsonStringField(Payload, TEXT("probeBlueprintPath"), McpPhysicsDirector::OwnBlueprintPath(World, TEXT("/Game/Weather"), Test.Prefix));
-    if (!McpPhysicsDirector::CanHoldActorBlueprint(Test.Path, TEXT("weather probe"), Why, Code))
-    {
-        return false;
-    }
-    const UBlueprint* Existing = McpPhysicsDirector::ActorBlueprint(Test.Path, false, TEXT("weather probe"), Why, Code);
-    Why.Reset(), Code.Reset(); // none yet: CanHoldActorBlueprint found room for one
-    // an existing one may serve no actor but this prefix's probes (in levels this caller may see), which are rewritten
-    const FString Prefix = Test.Prefix;
-    if (Existing && !McpPhysicsDirector::Claim(*Existing, World, [&Prefix](const AActor& Actor) {
-            return ProbeIndex(Actor.GetActorLabel(), Prefix) >= 0 && McpCapabilityPrincipal::ActiveRequestPermitsObject(&Actor);
-        }, TEXT("weather probe"), Why, Code, TEXT("probeBlueprintPath")))
-    {
-        return false;
-    }
-    // each probe's label names it in the Play test: an actor of another kind holding one would make it name two
-    const UClass* Class = Existing ? Existing->GeneratedClass.Get() : nullptr;
-    for (int32 K = 0; K < Test.Chosen.Num(); ++K)
-    {
-        const AActor* Holder = FindActorByNameInWorldForMcp(&World, FString::Printf(TEXT("%s_%d"), *Prefix, K), true);
-        if (Holder && (!Class || !Holder->IsA(Class)))
-        {
-            Why = FString::Printf(TEXT("%s already names an actor that is no probe of %s: give the probes another probePrefix"), *Holder->GetActorLabel(), *Test.Path);
-            Code = TEXT("NAME_TAKEN");
-            return false;
-        }
-    }
-    return true;
+    // the probes' labels, their Blueprint (the flake count is its class default) and where each goes, as a director's
+    return PlanProbePlaces(World, GetJsonStringField(Payload, TEXT("probeBlueprintPath")), Test, Why, Code);
 }
 } // namespace McpWeather

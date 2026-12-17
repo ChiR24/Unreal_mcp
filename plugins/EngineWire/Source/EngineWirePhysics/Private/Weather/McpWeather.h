@@ -209,6 +209,10 @@ bool ApplyLook(UEngineWireSubsystem& Bridge, const FString& RequestId, TArray<FB
  *  one undo step. */
 void ShowLooks(const TArray<FBaked>& Baked, const TArray<TSharedPtr<FJsonValue>>& Rows);
 
+/** After the compile's undo step was taken back: each Row's overlay says whether its mesh shows the Look now (it does
+ *  only when it did before the compile), and replacedOverlay is dropped, since nothing stays replaced. */
+void LooksTakenBack(const TArray<FBaked>& Baked, const TArray<TSharedPtr<FJsonValue>>& Rows);
+
 /** The handlers. */
 bool HandleCompileWeather(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 bool HandleAuditWeather(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);

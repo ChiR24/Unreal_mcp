@@ -205,4 +205,19 @@ void ShowLooks(const TArray<FBaked>& Baked, const TArray<TSharedPtr<FJsonValue>>
 #endif
     }
 }
+
+void LooksTakenBack(const TArray<FBaked>& Baked, const TArray<TSharedPtr<FJsonValue>>& Rows)
+{
+    for (int32 I = 0; I < Baked.Num() && I < Rows.Num(); ++I)
+    {
+        const TSharedPtr<FJsonObject> Row = Rows[I]->AsObject();
+        // undo put each mesh's overlay back: nothing was replaced, and the mesh shows this look only if it did before
+        Row->RemoveField(TEXT("replacedOverlay"));
+#if MCP_HAS_MESH_OVERLAY_MATERIAL
+        Row->SetBoolField(TEXT("overlay"), Baked[I].Mesh && Baked[I].Mesh->GetOverlayMaterial() == Baked[I].Look);
+#else
+        Row->SetBoolField(TEXT("overlay"), false);
+#endif
+    }
+}
 } // namespace McpWeather

@@ -6,8 +6,9 @@
 // Compile refuses what it can before its first write (the probe sites, the probe Blueprint's path and whether another
 // compile's probes use it, every map's and material's path), writes and saves the maps, materials and probe
 // Blueprint, and only then edits the level, as one undo step: the overlays set and the probes placed, taken back when
-// a probe cannot be placed, so a refusal never leaves the level part changed. A refusal after the first save lists
-// what was saved.
+// a probe cannot be placed, so a refusal never leaves the level part changed (each written row then says whether its
+// mesh shows the look, as it now does) and puts the probe Blueprint's recipe back. A refusal after the first save
+// lists what was saved.
 
 #include "Weather/McpWeatherProbe.h"
 
@@ -114,8 +115,13 @@ bool HandleCompileWeather(UEngineWireSubsystem& Bridge, const FString& RequestId
         ShowLooks(Baked, Looks);
         if (!PlaceProbes(*World, Precip, Sampling, Field, Test, *Report, Why, Code))
         {
+            // the overlays and probes undone, the rows saying so, and the probes placed before running what they ran
             Transaction.TakeBack();
-            Bridge.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("The weather's maps, materials and probe Blueprint were saved (listed in saved), but %s; the level was left as it was."), *Why), Report, Code);
+            LooksTakenBack(Baked, Looks);
+            const FString Back = Test.Before ? Test.Before->PutBack() : FString();
+            Bridge.SendAutomationResponse(Socket, RequestId, false,
+                                          FString::Printf(TEXT("The weather's maps, materials and probe Blueprint were saved (listed in saved), but %s; the level was left as it was.%s"), *Why, *Back),
+                                          Report, Code);
             return true;
         }
         Transaction.DescribeInto(Report);

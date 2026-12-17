@@ -1,6 +1,8 @@
 // Copyright (c) 2025 EngineWire Contributors
 #pragma once
 
+#include "McpPhysicsDirector.h"
+#include "Misc/Optional.h"
 #include "Weather/McpWeather.h"
 
 class AActor;
@@ -14,9 +16,12 @@ class UBlueprint;
 // landed over launched. compile_weather_surfaces with keepPlayTest places probes on covered and exposed sites and keeps
 // a Play test: a covered patch never gets a flake, an exposed one gets the share the compile predicts. A probe's flakes
 // start on the same sky plane the compile's sky test reaches (above every level's blocking geometry), so the Play test
-// judges the same shelter. The probes of a compile are labelled <probePrefix>_<n>, and by default the prefix's probes
-// have a Blueprint of their own (/Game/Weather/<level>/BP_<probePrefix>): each probe set's flake count is its class
-// default, so a Blueprint other probes use is refused (BLUEPRINT_IN_USE).
+// judges the same shelter. The probes of a compile are labelled <probePrefix>_<n> and planned as
+// McpPhysicsDirector::PlanDirector plans a director (McpWeatherProbeOwn.cpp): each probe set's flake count is its
+// Blueprint's class default, so by default the prefix's probes keep the Blueprint they run when it serves them alone,
+// else get one of their own (/Game/Weather/<level>/BP_<probePrefix>, then _2, _3...), and a Blueprint that serves any
+// other actor is refused (BLUEPRINT_IN_USE); a probe running another Blueprint is replaced, and a label another actor
+// answers to is refused (ACTOR_NAME_TAKEN).
 namespace McpWeather
 {
 inline const TCHAR* const ProbeTag = TEXT("EngineWire weather probe");
@@ -69,6 +74,9 @@ TSharedPtr<FJsonObject> ProbeRecipe(int32 Flakes);
  *  "RoofProbe_3" is no probe of the prefix "Probe". */
 int32 ProbeIndex(const FString& Label, const FString& Prefix);
 
+/** Whether Actor is a weather probe, whatever Blueprint it runs: its class holds the probe's variables. */
+bool IsProbe(const AActor& Actor);
+
 /** compile_weather_surfaces's keepPlayTest, from the sites chosen to the Play test's facts. */
 struct FProbeTest
 {
@@ -79,24 +87,36 @@ struct FProbeTest
     FString Prefix;       // the probes' labels, <Prefix>_<n>
     FString Path;
     UBlueprint* Blueprint = nullptr;
+    /** Each probe's place, as PlanDirector plans a director's: the probe there reused, or replaced, or a new one. */
+    TArray<McpPhysicsDirector::FDirectorPlan> Places;
+    /** The probe Blueprint's recipe before this compile wrote it, put back when a later step of the compile fails. */
+    TOptional<McpPhysicsDirector::FRecipeBefore> Before;
     TArray<FString> Facts;
 };
 
 /** Before anything is written: with keepPlayTest the probe sites, chosen on covered and exposed sites whose patch lies
- *  wholly on their surface (traced on Sampling's channel), the probe
- *  Blueprint's path (probeBlueprintPath, else the prefix's own) checked, and an existing one claimed: none of its
- *  placed instances may be anything but this prefix's probes. False with Why, Code (NO_PROBES, NOT_AN_ACTOR_BLUEPRINT,
- *  BLUEPRINT_IN_USE, the path's refusals). */
+ *  wholly on their surface (traced on Sampling's channel), then PlanProbePlaces. False with Why, Code (NO_PROBES, and
+ *  PlanProbePlaces's). */
 bool PlanProbes(const TSharedPtr<FJsonObject>& Payload, UWorld& World, const FSampling& Sampling, const FField& Field, FProbeTest& Test, FString& Why,
                 FString& Code);
 
-/** With keepPlayTest the probe Blueprint written and saved (its package added to Saved). False with Why, Code. */
+/** The probes' labels, Blueprint and places (McpWeatherProbeOwn.cpp), by PlanDirector's rules for a set of probes that
+ *  share one Blueprint: Given (probeBlueprintPath), else the one the prefix's probes run when it serves them alone, else
+ *  the first free /Game/Weather/<level>/BP_<Prefix>[_N]; an existing one claimed for the prefix's probes the caller may
+ *  see; a placed probe running another Blueprint replaced in its own level, a new one placed in the current level.
+ *  False with Why, Code: ACTOR_NAME_TAKEN (a label is another actor's, or a probe's the caller may not see),
+ *  BLUEPRINT_IN_USE, NOT_AN_ACTOR_BLUEPRINT, PATH_NOT_PERMITTED (also the level a probe would go in), the path's refusals. */
+bool PlanProbePlaces(UWorld& World, const FString& Given, FProbeTest& Test, FString& Why, FString& Code);
+
+/** With keepPlayTest the probe Blueprint written and saved (its package added to Saved), its recipe before held in
+ *  Test.Before; one written but not saved is put back. False with Why, Code. */
 bool WriteProbes(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, FProbeTest& Test, TArray<FString>& Saved,
                  FString& Why, FString& Code);
 
-/** With keepPlayTest the probes placed and this prefix's probes past them removed (level edits, inside the compile's
- *  one undo step), their rows in Report (probes, probeBlueprint, probeFlakesPerTick) and the Play test's facts in Test.
- *  False with Why, Code (SPAWN_FAILED). */
+/** With keepPlayTest the probes placed as Test.Places says (McpPhysicsDirector::PlaceDirector) and this prefix's probes
+ *  past them removed, whatever Blueprint they run (level edits, inside the compile's one undo step), their rows in
+ *  Report (probes, probeBlueprint, probeFlakesPerTick) and the Play test's facts in Test. False with Why, Code
+ *  (SPAWN_FAILED). */
 bool PlaceProbes(UWorld& World, const FPrecip& Precip, const FSampling& Sampling, const FField& Field, FProbeTest& Test, FJsonObject& Report, FString& Why,
                  FString& Code);
 } // namespace McpWeather

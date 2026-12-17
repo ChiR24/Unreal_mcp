@@ -2,7 +2,8 @@
 //
 // compile_weather_surfaces's keepPlayTest (McpWeatherProbe.h), once it is planned (McpWeatherProbePlan.cpp): the probe
 // Blueprint written, then the share of flakes each patch should get predicted by the same flight the probe flies, the
-// probes placed, and the Play test's facts. Only probes in levels the caller may see are found or removed.
+// probes placed (each reused, replaced or new, as McpPhysicsDirector::PlaceDirector places a director), and the Play
+// test's facts. Only probes in levels the caller may see are found or removed.
 
 #include "Weather/McpWeatherProbe.h"
 
@@ -14,7 +15,6 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "EngineWireSubsystem.h"
-#include "Foundation/BridgeHelpers/Actors/McpActorSpawnHelpers.h"
 #include "Foundation/BridgeHelpers/Responses/McpFindings.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
@@ -124,7 +124,10 @@ bool WriteProbes(UEngineWireSubsystem& Bridge, const FString& RequestId, TShared
     {
         return false;
     }
-    const McpBlueprintBehaviour::FAuthorResult Authored = McpBlueprintBehaviour::Author(Bridge, RequestId, Socket, Test.Blueprint->GetPathName(), ProbeRecipe(Test.Flakes));
+    // the recipe the probes placed before run, put back when this compile fails after writing it
+    Test.Before.Emplace(Test.Blueprint);
+    const McpBlueprintBehaviour::FAuthorResult Authored =
+        McpBlueprintBehaviour::Author(Bridge, RequestId, Socket, Test.Blueprint->GetPathName(), ProbeRecipe(Test.Flakes), Test.Before->Snapshot());
     // Author saves the Blueprint once: applied, or put back as it was after a failure; its report says whether it was
     bool bSaved = false;
     if (Authored.Report.IsValid())
@@ -137,6 +140,8 @@ bool WriteProbes(UEngineWireSubsystem& Bridge, const FString& RequestId, TShared
     }
     if (!McpPhysicsDirector::AuthoredAndSaved(Authored, *Test.Blueprint, Why, Code))
     {
+        // Author put its own failure back; a recipe applied but not saved is put back here
+        Why += Authored.bApplied ? Test.Before->PutBack() : FString();
         return false;
     }
     return true;
@@ -150,33 +155,36 @@ bool PlaceProbes(UWorld& World, const FPrecip& Precip, const FSampling& Sampling
         return true;
     }
     UClass* Class = Test.Blueprint->GeneratedClass.Get();
-    // this prefix's probes placed before, past the ones now needed, are removed (exactly <prefix>_<n>, n past them)
+    // this prefix's probes placed before, past the ones now needed, are removed (exactly <prefix>_<n>, n past them),
+    // whatever Blueprint they run; hidden sublevels the caller may see too
     TArray<AActor*> Stale;
-    for (TActorIterator<AActor> It(&World, Class); It; ++It)
+    for (TActorIterator<AActor> It(&World, AActor::StaticClass(), EActorIteratorFlags::SkipPendingKill); It; ++It)
     {
-        if (McpCapabilityPrincipal::ActiveRequestPermitsObject(*It) && ProbeIndex(It->GetActorLabel(), Test.Prefix) >= Test.Chosen.Num())
+        if (IsValid(*It) && IsProbe(**It) && McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)
+            && ProbeIndex(It->GetActorLabel(), Test.Prefix) >= Test.Chosen.Num())
         {
             Stale.Add(*It);
         }
     }
     for (AActor* Each : Stale)
     {
+        Each->Modify();
         World.EditorDestroyActor(Each, true);
     }
     const double Fps = McpPlayTests::SteppedFps(McpPlayTests::FSpec());
     const double Hold = Test.Hold, From = 0.5 * Hold;
     const double Flown = Test.Flakes * Fps * (From - 0.5);
     TArray<TSharedPtr<FJsonValue>> Rows;
-    for (int32 K = 0; K < Test.Chosen.Num(); ++K)
+    for (int32 K = 0; K < Test.Chosen.Num() && K < Test.Places.Num(); ++K)
     {
         const FSite& Site = Field.Sites[Test.Chosen[K]];
         FProbe Probe;
         Probe.Pos = Site.Pos, Probe.Normal = Site.Normal, Probe.SiteExposure = Site.Exposure;
         Probe.HalfCm = ProbeHalfCm(Site);
         PredictProbe(World, Precip, Field.SkyZ, Sampling.Channel, Probe);
-        const FString Label = FString::Printf(TEXT("%s_%d"), *Test.Prefix, K);
-        AActor* Actor = McpPhysicsDirector::Placed(World, Class, Label);
-        Actor = Actor ? Actor : SpawnActorInEditorWorld<AActor>(Class, Probe.Pos, PatchRotation(Probe.Normal), Label);
+        const FString& Label = Test.Places[K].Name;
+        // the probe there reused, or the one running another Blueprint replaced, or a new one, as a director is placed
+        AActor* Actor = McpPhysicsDirector::PlaceDirector(World, Test.Places[K], Class, FTransform(PatchRotation(Probe.Normal), Probe.Pos));
         if (!Actor)
         {
             Why = TEXT("the probe Blueprint was written, but a probe could not be placed in the level"), Code = TEXT("SPAWN_FAILED");
