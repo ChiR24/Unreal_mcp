@@ -2,7 +2,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ABSENT_CAPTURE, evaluateAssertions, selectCaptureValues } from '../test-runner-response-utils.mjs';
-import { evaluateExpectation, resolveCapturedValues, summarizeResponseForReport } from '../test-runner.mjs';
+import { engineBefore, evaluateExpectation, resolveCapturedValues, summarizeResponseForReport } from '../test-runner.mjs';
+import { withFoldTwins } from '../fold-twins.mjs';
 
 describe('test runner response evaluation', () => {
   it('fails success-primary expectations when structuredContent.data reports failure', () => {
@@ -427,5 +428,27 @@ describe('integration-suite expectation grammar', () => {
       }
     }
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('test runner engine gate', () => {
+  it('skips a case only on an engine older than its minEngine', () => {
+    expect(engineBefore('5.6.1-43139311+++UE5', '5.7')).toBe(true);
+    expect(engineBefore('5.7.0-0+++UE5', '5.7')).toBe(false);
+    expect(engineBefore('5.8.3-58210709+UE5', '5.7')).toBe(false);
+    expect(engineBefore('4.27.2', '5.0')).toBe(true);
+    expect(engineBefore('6.0.0', '5.7')).toBe(false);
+  });
+
+  it('gives a folded twin its source case\'s minEngine', () => {
+    const cases = withFoldTwins([{ scenario: 'INFO: read a gated asset', toolName: 'manage_asset', arguments: { action: 'get_metadata', assetPath: '/Game/Gated/Lid' }, expected: 'success', minEngine: '5.7' }]);
+    expect(cases).toHaveLength(2);
+    expect(cases[1]).toMatchObject({ foldTwinOf: 'get_metadata', minEngine: '5.7' });
+  });
+
+  it('judges a case as usual when the engine version cannot be read', () => {
+    expect(engineBefore('', '5.7')).toBe(false);
+    expect(engineBefore(undefined, '5.7')).toBe(false);
+    expect(engineBefore('5.8.3', 'next')).toBe(false);
   });
 });
