@@ -231,3 +231,16 @@ export const CONSOLE_COMMAND_POLICY_RULES = [
     },
   },
 ] as const satisfies readonly ConsoleCommandPolicyRule[];
+
+// Console commands that run text of their own as another console command: the player controller's ServerExec and
+// SendToConsole run the rest of their line, PlayerInput's SetBind keeps it to run when its key is pressed. The plugin
+// holds that text to the same rules as a command of its own. `args` is how many words come before it.
+export const CONSOLE_COMMAND_FORWARDERS = [
+  { name: 'serverexec', args: 0 },
+  { name: 'sendtoconsole', args: 0 },
+  { name: 'setbind', args: 1 },
+] as const satisfies readonly { readonly name: string; readonly args: number }[];
+
+// How many of them one command may nest (SetBind K SendToConsole ServerExec stat fps nests three). A command that nests
+// more is refused, so a check never follows an unbounded chain.
+export const CONSOLE_COMMAND_MAX_FORWARDS = 4;
