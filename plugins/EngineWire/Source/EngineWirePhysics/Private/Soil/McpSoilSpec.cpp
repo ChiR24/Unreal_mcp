@@ -3,7 +3,7 @@
 // The call read (McpSoil.h): the ground actor whose top is the soil (its footprint the heightfield's), the soil (one of
 // Wong's by name, its values overridable, each a number or a [low, high] range, or spread around the named values by a
 // fraction), and the bodies on it, each a plate (its footprint and the least side of it) or a wheel (radius from its
-// height, width and axle from its narrower side in plan), their mass their own or given.
+// height, width and axle from its narrower side in plan), their mass their own or given, and each actor listed once.
 
 #include "Soil/McpSoil.h"
 
@@ -86,6 +86,19 @@ bool SoilBody(UWorld& World, const TSharedPtr<FJsonObject>& Row, const FSpec& Sp
 }
 } // namespace
 
+bool SoilGrid(const FVector2D& SizeCm, double CellCm, int32& Nx, int32& Ny, FString& Why)
+{
+    // counted as doubles: a ground kilometres wide at fine cells makes a count past any int32 (and NaN fails the test)
+    const double X = FMath::CeilToDouble(SizeCm.X / CellCm), Y = FMath::CeilToDouble(SizeCm.Y / CellCm);
+    if (!(X >= 1.0 && Y >= 1.0 && X * Y <= MaxCells))
+    {
+        Why = FString::Printf(TEXT("The ground makes %.0f x %.0f cells of %g cm; at least one each way and at most %d in all: give a larger cellCm."), X, Y, CellCm, MaxCells);
+        return false;
+    }
+    Nx = static_cast<int32>(X), Ny = static_cast<int32>(Y);
+    return true;
+}
+
 bool ReadSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, FSpec& Out, FString& Why, FString& Code)
 {
     Code = TEXT("INVALID_ARGUMENT");
@@ -100,10 +113,8 @@ bool ReadSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, FSpec& Out,
     Out.Ground->GetActorBounds(true, Origin, Extent);
     Out.Top = Origin.Z + Extent.Z, Out.Min = FVector2D(Origin.X - Extent.X, Origin.Y - Extent.Y);
     Out.CellCm = FMath::Clamp(GetJsonNumberField(Payload, TEXT("cellCm"), 25.0), 2.0, 500.0);
-    Out.Nx = FMath::CeilToInt32(2.0 * Extent.X / Out.CellCm), Out.Ny = FMath::CeilToInt32(2.0 * Extent.Y / Out.CellCm);
-    if (Out.Nx * Out.Ny > 6400 || Out.Nx * Out.Ny <= 0)
+    if (!SoilGrid(FVector2D(2.0 * Extent.X, 2.0 * Extent.Y), Out.CellCm, Out.Nx, Out.Ny, Why))
     {
-        Why = FString::Printf(TEXT("The ground makes %d x %d cells of %g cm; at most 6400: give a larger cellCm."), Out.Nx, Out.Ny, Out.CellCm);
         return false;
     }
     Out.DepthCm = FMath::Clamp(GetJsonNumberField(Payload, TEXT("depthCm"), 100.0), 1.0, 2000.0);
@@ -161,6 +172,13 @@ bool ReadSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, FSpec& Out,
         {
             Code = Why.Contains(TEXT("not an actor")) ? TEXT("ACTOR_NOT_FOUND") : TEXT("INVALID_ARGUMENT");
             Why = Why.IsEmpty() ? TEXT("bodies: each row is an object.") : Why;
+            return false;
+        }
+        // one actor in two rows (by label and by object name too) would be pushed twice, each row bearing its whole weight
+        const int32 Same = Out.Bodies.IndexOfByPredicate([&B](const FBody& Each) { return Each.Actor == B.Actor; });
+        if (Same != INDEX_NONE)
+        {
+            Why = FString::Printf(TEXT("bodies: '%s' is listed twice (rows %d and %d name the same actor); list each body once."), *B.Actor->GetActorLabel(), Same, Out.Bodies.Num());
             return false;
         }
         Out.Bodies.Add(B);

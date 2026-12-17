@@ -53,7 +53,9 @@ export const GRAPH_BATCH_RECORDS: readonly CapabilityRecordSource[] = [
           + 'graph) and MathExpression with expression (the formula, checked and set as set_node_property Expression sets '
           + 'it, before pinDefaults, which can then name its inputs; a name in the formula that is one of the Blueprint\'s variables reads that variable and gets no input pin, any other name becomes an input pin). Optional per step: id (names the created node; later steps use "$id" in fromNodeId, toNodeId and nodeId), '
           + 'from and to ("$id.PinName" shorthand for connect_pins), pinDefaults (create_node only: {PinName: value} applied '
-          + 'to the new node; a read-only pin such as Set Text\'s Value gets a MakeLiteral node wired into it). "$entry" is '
+          + 'to the new node; a read-only pin such as Set Text\'s Value gets a MakeLiteral node wired into it; one on a pin '
+          + 'still a wildcard, such as Array_Set\'s Item, is set once every step ran and the batch\'s links typed it, and '
+          + 'reported, or failed, on that step). "$entry" is '
           + 'the graph\'s own entry node (a Construction Script or function graph starts there: from "$entry.then"). A pure '
           + 'node (math, a getter) runs again for each node that reads it, so after a Set node read the new value from the '
           + 'Set node\'s Output_Get pin, not from the math that computed it. A create '
@@ -61,7 +63,7 @@ export const GRAPH_BATCH_RECORDS: readonly CapabilityRecordSource[] = [
           + 'free position instead, and its result says where in placementWarning, so a crowded row never stops the batch, as a '
           + 'single create_node call does. Every function, variable, dispatcher and async factory a step names is '
           + 'checked before any step runs, so a misspelled one fails the batch with nothing applied; any other failure stops '
-          + 'the batch at that step and undoes the steps before it (members, nodes, links and pin defaults, in every graph), '
+          + 'the batch at that step and undoes every step that ran (members, nodes, links and pin defaults, in every graph), '
           + 'so a failed batch leaves the Blueprint as it was: fix that step and send the whole batch again. Only a '
           + 'set_node_property on a node that was already there stays, and the error names it.',
       },

@@ -95,6 +95,7 @@ TSharedPtr<FJsonObject> ResultToJson(const FResult& Result)
     Out->SetArrayField(TEXT("scriptErrors"), McpHandlerUtils::ToJsonStringArray(Result.ScriptErrors));
     Out->SetNumberField(TEXT("gameSeconds"), Result.GameSeconds);
     Out->SetNumberField(TEXT("frames"), Result.Frames);
+    Out->SetNumberField(TEXT("fps"), Result.Fps);
     return Out;
 }
 

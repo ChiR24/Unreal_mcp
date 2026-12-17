@@ -145,6 +145,7 @@ bool Tick(const TSharedPtr<FRun>& RunPtr)
         const double Fps = SteppedFps(Spec);
         FResult& Result = Run.Results[Run.Index];
         Result.Id = Spec.Id;
+        Result.Fps = Fps;
         Result.Dropped = Spec.Dropped;
         OpenRows(Spec, Result, Run.Roots);
         Run.Pressed.Reset();

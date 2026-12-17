@@ -20,13 +20,27 @@ TArray<TSharedPtr<FJsonValue>> Vector(const TV3<double>& V)
     return {MakeShared<FJsonValueNumber>(Round(V.X)), MakeShared<FJsonValueNumber>(Round(V.Y)), MakeShared<FJsonValueNumber>(Round(V.Z))};
 }
 
-double Period(const FBody& Body) { return 2.0 * McpValidated::Pi / MeanMotion(Body.El.A, Body.ParentMu); }
+double Period(const FBody& Body) { return 2.0 * McpValidated::Pi / Body.N; }
 
 /** The least distance from its parent's centre that Body's periapsis must keep. */
 double FloorOf(const FSystem& System, const FBody& Body)
 {
     return Body.Parent == INDEX_NONE ? System.CentreRadiusCm + System.KeepOutCm + Body.RadiusCm : System.Bodies[Body.Parent].RadiusCm + Body.RadiusCm;
 }
+
+/** The parameter a caller raises to go further, for a pair the proof left unproved. */
+const TCHAR* LimitName(FClearance::ELimit Limit)
+{
+    return Limit == FClearance::ELimit::Segments ? TEXT("maxSegments") : Limit == FClearance::ELimit::Time ? TEXT("budgetMs") : TEXT("maxDepth");
+}
+
+/** A pair whose clearance is proved in time, with what it needs. */
+struct FAuditPair
+{
+    int32 A = 0;
+    int32 B = INDEX_NONE; // INDEX_NONE: the centre
+    double Needed = 0.0;
+};
 } // namespace
 
 double LongestPeriod(const FSystem& System)
@@ -39,8 +53,9 @@ double LongestPeriod(const FSystem& System)
     return Out;
 }
 
-TSharedPtr<FJsonObject> AuditSystem(const FSystem& System, const FAuditOptions& Options)
+TSharedPtr<FJsonObject> AuditSystem(const FSystem& System, const FAuditOptions& Options, const McpPhysicsLatent::FDeadline& Deadline)
 {
+    const double Started = FPlatformTime::Seconds();
     TArray<TSharedPtr<FJsonValue>> Problems, Notes, Rows, PairRows;
     const int32 Num = System.Bodies.Num();
     const double Span = Options.SpanSeconds > 0.0 ? Options.SpanSeconds : LongestPeriod(System);
@@ -115,12 +130,12 @@ TSharedPtr<FJsonObject> AuditSystem(const FSystem& System, const FAuditOptions& 
             Inconsistent.Add(FString::Printf(TEXT("%s: mu from %.6g to %.6g"), Parent < 0 ? TEXT("the centre") : *System.Bodies[Parent].Actor, Lo, Hi));
         }
     }
-    // clearance
+    // clearance: disjoint apsis annuli about one parent at once, every other pair in time
     double Least = HUGE_VAL;
     int32 Proved = 0, ByAnnulus = 0, Segments = 0;
+    TArray<FAuditPair> InTime;
     auto Pair = [&](int32 A, int32 B) {
         const bool bCentre = B == INDEX_NONE;
-        const FString NameB = bCentre ? (System.Centre.IsEmpty() ? FString(TEXT("the centre")) : System.Centre) : System.Bodies[B].Actor;
         const double Needed = System.Bodies[A].RadiusCm + (bCentre ? System.CentreRadiusCm + System.KeepOutCm : System.Bodies[B].RadiusCm);
         if (!bCentre && System.Bodies[A].Parent == System.Bodies[B].Parent && Apses[A].bBound && Apses[B].bBound)
         {
@@ -133,33 +148,7 @@ TSharedPtr<FJsonObject> AuditSystem(const FSystem& System, const FAuditOptions& 
                 return;
             }
         }
-        const FClearance C = ProveClearance(System, A, B, 0.0, Span, Needed, Options.MaxDepth);
-        Segments += C.Segments;
-        const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
-        Row->SetStringField(TEXT("a"), System.Bodies[A].Actor);
-        Row->SetStringField(TEXT("b"), NameB);
-        Row->SetNumberField(TEXT("neededCm"), Round(Needed));
-        Row->SetNumberField(TEXT("closestSeenCm"), Round(C.AtDistance));
-        Row->SetNumberField(TEXT("closestSeenAtSeconds"), Round(C.AtTime / System.TimeScale, 1e-3));
-        Row->SetNumberField(TEXT("segments"), C.Segments);
-        if (C.Verdict == FClearance::EVerdict::Proved)
-        {
-            Row->SetStringField(TEXT("verdict"), TEXT("proved"));
-            Row->SetNumberField(TEXT("provedLeastCm"), Round(C.LeastLo));
-            Least = FMath::Min(Least, C.LeastLo);
-            ++Proved;
-        }
-        else if (C.Verdict == FClearance::EVerdict::Violated)
-        {
-            Row->SetStringField(TEXT("verdict"), TEXT("violated"));
-            Close.Add(FString::Printf(TEXT("%s and %s: %.0f cm apart at %.2f s (game time), %.0f cm needed"), *System.Bodies[A].Actor, *NameB, C.AtDistance, C.AtTime / System.TimeScale, Needed));
-        }
-        else
-        {
-            Row->SetStringField(TEXT("verdict"), TEXT("unproved"));
-            Unproved.Add(FString::Printf(TEXT("%s and %s"), *System.Bodies[A].Actor, *NameB));
-        }
-        PairRows.Add(MakeShared<FJsonValueObject>(Row));
+        InTime.Add({A, B, Needed});
     };
     for (int32 A = 0; A < Num; ++A)
     {
@@ -175,13 +164,57 @@ TSharedPtr<FJsonObject> AuditSystem(const FSystem& System, const FAuditOptions& 
             Pair(A, INDEX_NONE);
         }
     }
+    FClearance::ELimit Spent = FClearance::ELimit::None; // a budget that stopped some pair
+    for (int32 Job = 0; Job < InTime.Num(); ++Job)
+    {
+        const FAuditPair& P = InTime[Job];
+        const FString NameB = P.B == INDEX_NONE ? (System.Centre.IsEmpty() ? FString(TEXT("the centre")) : System.Centre) : System.Bodies[P.B].Actor;
+        const int32 Share = FMath::Max(0, Options.MaxSegments - Segments) / (InTime.Num() - Job);
+        const FClearance C = ProveClearance(System, P.A, P.B, 0.0, Span, P.Needed, Options.MaxDepth, Share, Deadline);
+        Segments += C.Segments;
+        const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
+        Row->SetStringField(TEXT("a"), System.Bodies[P.A].Actor);
+        Row->SetStringField(TEXT("b"), NameB);
+        Row->SetNumberField(TEXT("neededCm"), Round(P.Needed));
+        if (C.AtDistance < HUGE_VAL)
+        {
+            Row->SetNumberField(TEXT("closestSeenCm"), Round(C.AtDistance));
+            Row->SetNumberField(TEXT("closestSeenAtSeconds"), Round(C.AtTime / System.TimeScale, 1e-3));
+        }
+        Row->SetNumberField(TEXT("segments"), C.Segments);
+        if (C.Verdict == FClearance::EVerdict::Proved)
+        {
+            Row->SetStringField(TEXT("verdict"), TEXT("proved"));
+            Row->SetNumberField(TEXT("provedLeastCm"), Round(C.LeastLo));
+            Least = FMath::Min(Least, C.LeastLo);
+            ++Proved;
+        }
+        else if (C.Verdict == FClearance::EVerdict::Violated)
+        {
+            Row->SetStringField(TEXT("verdict"), TEXT("violated"));
+            Close.Add(FString::Printf(TEXT("%s and %s: %.0f cm apart at %.2f s (game time), %.0f cm needed"), *System.Bodies[P.A].Actor, *NameB, C.AtDistance,
+                                      C.AtTime / System.TimeScale, P.Needed));
+        }
+        else
+        {
+            Row->SetStringField(TEXT("verdict"), TEXT("unproved"));
+            Row->SetStringField(TEXT("limit"), LimitName(C.Limit));
+            Unproved.Add(FString::Printf(TEXT("%s and %s (%s)"), *System.Bodies[P.A].Actor, *NameB, LimitName(C.Limit)));
+            Spent = C.Limit == FClearance::ELimit::Depth ? Spent : C.Limit;
+        }
+        PairRows.Add(MakeShared<FJsonValueObject>(Row));
+    }
     Finding(Problems, TEXT("unbound"), Unbound.Num(), TEXT("Orbits that are not proved elliptic over the insertion box: some state in it escapes or the bound does not settle."), Unbound);
     Finding(Problems, TEXT("impact"), Impacts.Num(), TEXT("Periapses below what the body must clear (the parent's radius and its own, and keepOutCm about the centre)."), Impacts);
     Finding(Problems, TEXT("third_law"), Inconsistent.Num(), TEXT("The bodies about one parent move as if it had different masses: their mean motions break Kepler's third law."), Inconsistent);
     Finding(Problems, TEXT("soi"), Escapes.Num(), TEXT("Moons whose apoapsis leaves the parent's sphere of influence, where the parent's grip no longer dominates."), Escapes);
     Finding(Problems, TEXT("clearance"), Close.Num(), TEXT("Bodies that come closer than their radii allow (a computed instant, a real approach)."), Close);
     Finding(Problems, TEXT("placement"), Moved.Num(), TEXT("Actors not where their orbit starts: the level was edited after the orbits were compiled."), Moved);
-    Finding(Notes, TEXT("unproved"), Unproved.Num(), FString::Printf(TEXT("Pairs neither proved apart nor found too close at the finest segment (%d halvings): raise maxDepth or shorten spanSeconds."), Options.MaxDepth), Unproved);
+    Finding(Notes, TEXT("unproved"), Unproved.Num(),
+            FString::Printf(TEXT("Pairs neither proved apart nor found too close, each with the bound that stopped it: maxDepth (a segment still undecided after %d halvings), "
+                                 "maxSegments (the segment budget of %d was spent) or budgetMs (the time budget of %d ms ran out). Raise it or shorten spanSeconds."),
+                            Options.MaxDepth, Options.MaxSegments, Options.BudgetMs),
+            Unproved);
     const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
     Out->SetStringField(TEXT("verdict"), Problems.Num() ? TEXT("problems") : Unproved.Num() ? TEXT("unproved") : TEXT("ok"));
     Out->SetArrayField(TEXT("problems"), Problems);
@@ -191,6 +224,10 @@ TSharedPtr<FJsonObject> AuditSystem(const FSystem& System, const FAuditOptions& 
     Out->SetNumberField(TEXT("pairsProved"), Proved);
     Out->SetNumberField(TEXT("pairsByAnnulus"), ByAnnulus);
     Out->SetNumberField(TEXT("clearanceSegments"), Segments);
+    Out->SetNumberField(TEXT("maxSegments"), Options.MaxSegments);
+    Out->SetNumberField(TEXT("budgetMs"), Options.BudgetMs);
+    Out->SetStringField(TEXT("budgetSpent"), Spent == FClearance::ELimit::None ? TEXT("none") : LimitName(Spent));
+    Out->SetNumberField(TEXT("proofMs"), FMath::RoundToDouble((FPlatformTime::Seconds() - Started) * 1000.0));
     if (Least < HUGE_VAL)
     {
         Out->SetNumberField(TEXT("provedLeastClearanceCm"), Round(Least));

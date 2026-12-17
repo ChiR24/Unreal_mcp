@@ -272,6 +272,12 @@ bool ActiveRequestIsPathRestricted()
 	return Principal && Principal->IsPathRestricted();
 }
 
+TArray<FString> ActiveRequestPathPrefixes()
+{
+	const FMcpCapabilityPrincipal* Principal = ActiveRequestPrincipal();
+	return Principal ? Principal->AllowedPathPrefixes : TArray<FString>();
+}
+
 bool ActiveRequestIsRemote()
 {
 	const FMcpCapabilityPrincipal* Principal = ActiveRequestPrincipal();

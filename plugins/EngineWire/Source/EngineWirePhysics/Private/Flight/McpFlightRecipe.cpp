@@ -2,7 +2,9 @@
 //
 // The flight director as a behaviour recipe (McpBlueprintBehaviour::Author), with plain engine nodes only, so the
 // aircraft flies in a packaged game with no plugin code:
-//   BeginPlay: with FlightStartInTrim, the body starts at the trim speed along its flight path, not rotating.
+//   BeginPlay: FlightBody becomes the primitive at FlightAircraft's root (read here, never held in the editor: a
+//     Blueprint aircraft's construction script makes its root anew whenever it reruns); with FlightStartInTrim, the
+//     body starts at the trim speed along its flight path, not rotating.
 //   Tick: while the body simulates and moves forward faster than 1 m/s, its velocity and rotation rate are read in body
 //     axes (x forward, y right, z down; from Unreal's x forward, y right, z up, so w = -z and, the frames being mirror
 //     images, p = -wx, q = -wy, r = wz), the model's coefficients CL, CD, CY, Cl, Cm and Cn are formed exactly as in
@@ -71,6 +73,14 @@ FString World(FWriter& W, const FAxes& Ax, const FString& A, const FString& B, c
 FSteps BeginSteps()
 {
     FWriter W(TEXT("fb"), TEXT("$flight_begin.then"));
+    const FString Aircraft = W.Get(Vars::Aircraft);
+    W.If(W.Pure(TEXT("IsValid"), SystemLib, {{TEXT("Object"), Aircraft}}));
+    // the aircraft's root as a primitive (a pure cast: a root that is none leaves FlightBody empty and the director idle)
+    const FString ToPrimitive = W.Id();
+    const TSharedPtr<FJsonObject> CastStep = W.S.Node(ToPrimitive, TEXT("Cast"));
+    CastStep->SetStringField(TEXT("targetClass"), PrimitiveLib), CastStep->SetBoolField(TEXT("pure"), true);
+    W.S.Link(W.Pure(TEXT("K2_GetRootComponent"), ActorClass, {{TEXT("self"), Aircraft}}), FWriter::PinOf(ToPrimitive, TEXT("Object")));
+    W.Set(Vars::Body, FWriter::PinOf(ToPrimitive, TEXT("AsPrimitiveComponent")));
     const FString Body = W.Get(Vars::Body);
     W.If(W.Pure(TEXT("IsValid"), SystemLib, {{TEXT("Object"), Body}}));
     W.If(W.Get(Vars::StartInTrim));
@@ -136,7 +146,7 @@ TSharedPtr<FJsonObject> DirectorRecipe(const FAircraft& A, const FTrim& T)
 {
     TArray<TSharedPtr<FJsonValue>> Variables = {
         Variable(Vars::Aircraft, TEXT("Object:/Script/Engine.Actor"), FString(), true, VariableCategory),
-        Variable(Vars::Body, TEXT("Object:/Script/Engine.PrimitiveComponent"), FString(), true, VariableCategory),
+        Variable(Vars::Body, TEXT("Object:/Script/Engine.PrimitiveComponent"), FString(), false, VariableCategory), // set at BeginPlay
         Variable(Vars::Elevator, TEXT("Double"), Num(T.Elevator), true, VariableCategory),
         Variable(Vars::Aileron, TEXT("Double"), TEXT("0.0"), true, VariableCategory),
         Variable(Vars::Rudder, TEXT("Double"), TEXT("0.0"), true, VariableCategory),

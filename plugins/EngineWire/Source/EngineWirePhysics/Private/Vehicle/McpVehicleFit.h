@@ -20,6 +20,9 @@ bool ApplyTyres(const TSharedPtr<FJsonObject>& Payload, FCar& Car, TSharedPtr<FJ
 /** Graph written as the LateralSlipGraph of a wheel's defaults: a key at each sample point (force / 10000, linear). */
 void WriteGraph(UObject& Defaults, const FGraph& Graph);
 
+/** Whether a wheel's defaults hold Graph as WriteGraph writes it (the same keys, no external curve). */
+bool HoldsGraph(const UObject& Defaults, const FGraph& Graph);
+
 /** A short tag naming Graph's keys (a tuned wheel class is named by it). */
 FString GraphTag(const FGraph& Graph);
 } // namespace McpVehicle

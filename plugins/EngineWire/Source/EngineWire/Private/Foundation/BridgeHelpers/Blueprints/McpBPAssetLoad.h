@@ -68,6 +68,13 @@ static inline UBlueprint *LoadBlueprintAsset(const FString &Req,
     FString AssetName = FPaths::GetBaseFilename(Path);
     ObjectPath = Path + TEXT(".") + AssetName;
   }
+  // FindObject and the registry below make an FName of the path's parts, and the engine stops on one longer than an
+  // FName holds (a long name joined onto a folder by a default path): such a path names nothing, so it is absent, and
+  // a new asset there is refused INVALID_PATH by McpCheckNewAssetPath.
+  if (PackagePath.Len() >= NAME_SIZE || ObjectPath.Len() - PackagePath.Len() > NAME_SIZE) {
+    OutError = FString::Printf(TEXT("Blueprint asset not found: %s (longer than the 1023 characters a name holds)"), *Req.Left(256));
+    return nullptr;
+  }
   // A path-restricted caller's name or relative path roots at /Game: what it reaches outside the caller's prefixes is
   // absent to it, neither found in memory nor loaded (McpCapabilityPrincipal::ActiveRequestPermitsReference).
   if (!McpCapabilityPrincipal::ActiveRequestPermitsReference(PackagePath)) {
