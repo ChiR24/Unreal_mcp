@@ -6,10 +6,12 @@
 // told apart from another by its stamp. POSIX also moves a file aside and back within its folder, each move one step
 // that never replaces a file (renameat2 RENAME_NOREPLACE, renameatx_np RENAME_EXCL), so a file is checked where no
 // writer that opens it by its name reaches it, through a descriptor held on it, and nothing another writer put at a
-// name is ever replaced. The names made beside a file (.<leaf>.mcp-aside-, -new-, -kept-<process>-<n>) are this
-// writer's own: another program never writes them (one that renames onto them could as well remove the file itself).
+// name is ever replaced; new bytes put in a file's place first get who may read and write it. The names made beside a
+// file (.<leaf, cut to fit>.mcp-aside-, -new-, -kept-<process>-<n>) are this writer's own: another program never writes
+// them (one that renames onto them could as well remove the file itself).
 
 #include "CoreMinimal.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "HAL/PlatformProcess.h"
@@ -26,6 +28,9 @@
 #include <unistd.h>
 #if PLATFORM_LINUX
 #include <sys/syscall.h>
+#include <sys/xattr.h>
+#elif PLATFORM_APPLE
+#include <copyfile.h>
 #endif
 #endif
 
@@ -168,10 +173,16 @@ inline FMcpProjectFileStamp StampIn(int Folder, const FString& Name, int& Error)
 }
 
 // A name beside Leaf in its folder that no other writer uses: where a file is moved aside, or made before it is put.
+// A name holds at most 255 bytes, so Leaf is cut (at a whole character) where the whole would pass that.
 inline FString BesideName(const FString& Leaf, const TCHAR* Kind)
 {
 	static std::atomic<uint32> Next{0};
-	return FString::Printf(TEXT(".%s.%s-%u-%u"), *Leaf, Kind, uint32(FPlatformProcess::GetCurrentProcessId()), Next.fetch_add(1) + 1);
+	const FString Tail = FString::Printf(TEXT(".%s-%u-%u"), Kind, uint32(FPlatformProcess::GetCurrentProcessId()), Next.fetch_add(1) + 1);
+	const FTCHARToUTF8 LeafBytes(*Leaf), TailBytes(*Tail);
+	int32 Keep = FMath::Max(0, FMath::Min(LeafBytes.Length(), 255 - 1 - TailBytes.Length()));
+	while (Keep > 0 && (uint8(LeafBytes.Get()[Keep]) & 0xC0) == 0x80) --Keep;
+	const FUTF8ToTCHAR Kept(LeafBytes.Get(), Keep);
+	return TEXT(".") + MCP_STRING_FROM_PTR_SIZE(Kept.Get(), Kept.Length()) + Tail;
 }
 
 #if PLATFORM_LINUX
@@ -232,7 +243,7 @@ inline bool MoveAside(int Folder, const FString& Leaf, FString& OutAside, int& O
 	Step(TEXT("aside"), OutAside);
 	const bool bMoved = MoveWhereNone(Folder, Leaf, OutAside);
 	Error = bMoved ? 0 : errno;
-	if (bMoved) OutHeld = openat(Folder, TCHAR_TO_UTF8(*OutAside), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+	if (bMoved) OutHeld = openat(Folder, TCHAR_TO_UTF8(*OutAside), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
 	return bMoved;
 }
 
@@ -242,6 +253,29 @@ inline const TCHAR* NotExpected(int Held, const FMcpProjectFileStamp& Expected)
 	struct stat Stat;
 	if (Held < 0 || fstat(Held, &Stat) != 0) return TEXT("it could not be opened to be checked, and it is left as it is");
 	return StampOf(Stat) == Expected ? nullptr : OtherFile;
+}
+
+// Who may read and write the file held as From (its owner and group, its mode bits, and its access list where the
+// file system keeps one) given to the file To before To takes its place: nullptr, or why it could not be all of it.
+inline const TCHAR* KeepAccess(int From, int To)
+{
+	const TCHAR* const Refused = TEXT("the new bytes could not be given the access the file there has, so it is left as it is");
+	struct stat Was, Now;
+	if (fstat(From, &Was) != 0 || fstat(To, &Now) != 0) return Refused;
+	if ((Was.st_uid != Now.st_uid || Was.st_gid != Now.st_gid) && fchown(To, Was.st_uid, Was.st_gid) != 0) return Refused;
+	if (fchmod(To, Was.st_mode & 07777) != 0) return Refused;
+#if PLATFORM_LINUX
+	const char* const Acl = "system.posix_acl_access";
+	const ssize_t Size = fgetxattr(From, Acl, nullptr, 0);
+	if (Size < 0) return errno == ENODATA || errno == ENOTSUP ? nullptr : Refused; // none beyond the mode bits
+	TArray<uint8> Entries;
+	Entries.SetNumUninitialized(int32(Size));
+	const ssize_t Got = fgetxattr(From, Acl, Entries.GetData(), Entries.Num());
+	if (Got < 0 || fsetxattr(To, Acl, Entries.GetData(), size_t(Got), 0) != 0) return Refused;
+#elif PLATFORM_APPLE
+	if (fcopyfile(From, To, nullptr, COPYFILE_ACL) != 0) return Refused;
+#endif
+	return nullptr;
 }
 
 // A file moved aside put back at Leaf: Why, and when another file was put at Leaf meanwhile, that the one moved aside

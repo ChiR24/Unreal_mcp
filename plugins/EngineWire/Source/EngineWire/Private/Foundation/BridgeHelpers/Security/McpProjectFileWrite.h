@@ -43,14 +43,15 @@ ENGINEWIRE_API FMcpProjectFileStamp McpStampProjectFile(const FString& AbsoluteP
  *  project, reached as McpWriteProjectFile reaches it and read through the one open the stamp is taken from (Windows:
  *  no other program writes it meanwhile): what a step keeps before it writes, so a later replace tells whether the file
  *  is still that one. True with OutStamp unset when no file is there; false with OutError when one is there and cannot
- *  be read whole, or the path leaves the project. */
+ *  be read whole or is not a plain file (a pipe there is never waited on), or the path leaves the project. */
 ENGINEWIRE_API bool McpReadProjectFile(const FString& AbsolutePath, TArray<uint8>& OutBytes, FMcpProjectFileStamp& OutStamp, FString& OutError, int64 MaxBytes = 0);
 
 /** Puts Bytes at AbsolutePath inside the project only while the file there is still the one Expected stamps (Expected
  *  unset: only where no file is), compared and replaced as one step. POSIX: the bytes go to a file of their own beside
  *  it, the file there is moved aside within its folder (where no writer that opens it by its name reaches it) and
- *  compared through a descriptor held on it, and the new file is put at the name only where none is (moves that never
- *  replace a file); a file that is not Expected goes back, and one a program that had it open writes while it is
+ *  compared through a descriptor held on it, given its owner, group, mode bits and access list (refused, the file
+ *  left as it is, when it cannot be), and put at the name only where none is (moves that never replace a file); a
+ *  file that is not Expected goes back, and one a program that had it open writes while it is
  *  replaced is kept beside it, named. Windows: compared and written through one handle that lets no other program
  *  write, rename or remove it meanwhile (one that has it open for writing fails the open). OutWritten stamps the file
  *  put there, whenever it was put. False with OutError, changing nothing another writer made, otherwise: another file

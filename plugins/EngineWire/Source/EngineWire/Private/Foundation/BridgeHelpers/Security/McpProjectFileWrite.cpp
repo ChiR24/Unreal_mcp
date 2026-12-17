@@ -109,13 +109,13 @@ FString RemoveIfMade(const FString& Root, const FString& Relative, const FMcpPro
 }
 #else
 // bCreate: only where no file is (O_EXCL: one there by then, a link too, is refused). The file as this write leaves
-// it, part written too, is stamped through the descriptor that wrote it.
+// it, part written too, is stamped through the descriptor that wrote it; opened without waiting on a pipe there.
 const TCHAR* WriteNew(const FString& Root, const FString& Relative, TArrayView<const uint8> Bytes, bool bCreate, FMcpProjectFileStamp& OutWritten)
 {
 	FString Leaf;
 	int Error = 0;
 	const int Folder = FolderFor(Root, Relative, true, Leaf, Error);
-	const int File = Folder >= 0 ? openat(Folder, TCHAR_TO_UTF8(*Leaf), O_WRONLY | O_CREAT | (bCreate ? O_EXCL : O_TRUNC) | O_NOFOLLOW | O_CLOEXEC, 0664) : -1;
+	const int File = Folder >= 0 ? openat(Folder, TCHAR_TO_UTF8(*Leaf), O_WRONLY | O_CREAT | (bCreate ? O_EXCL : O_TRUNC) | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0664) : -1;
 	Error = File < 0 && Folder >= 0 ? errno : Error;
 	if (Folder >= 0) close(Folder);
 	if (File < 0) return bCreate && Error == EEXIST ? Taken : Error == ELOOP || Error == ENOTDIR ? LinkOnTheWay : NotOpened;
@@ -137,20 +137,26 @@ FMcpProjectFileStamp StampAt(const FString& Root, const FString& Relative)
 }
 
 // Stamped and read through one descriptor, so the bytes are those of the file the stamp names; a change made while it
-// is read moves its write time past the stamp, which a later compare then refuses.
+// is read moves its write time past the stamp, which a later compare then refuses. Opened without waiting (a pipe or a
+// device there is refused through the descriptor, never read).
 FString ReadAt(const FString& Root, const FString& Relative, int64 MaxBytes, TArray<uint8>& OutBytes, FMcpProjectFileStamp& OutStamp)
 {
 	FString Leaf;
 	int Error = 0;
 	const int Folder = FolderFor(Root, Relative, false, Leaf, Error);
-	const int File = Folder >= 0 ? openat(Folder, TCHAR_TO_UTF8(*Leaf), O_RDONLY | O_NOFOLLOW | O_CLOEXEC) : -1;
+	const int File = Folder >= 0 ? openat(Folder, TCHAR_TO_UTF8(*Leaf), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC) : -1;
 	Error = File < 0 && Folder >= 0 ? errno : Error;
 	if (Folder >= 0) close(Folder);
 	if (File < 0) return Error == ENOENT ? TEXT("") : FolderRefusal(Error);
 	struct stat Stat;
 	OutStamp = fstat(File, &Stat) == 0 ? StampOf(Stat) : FMcpProjectFileStamp();
+	if (!OutStamp.bValid)
+	{
+		close(File);
+		return TEXT("it is not a plain file, and it is left as it is");
+	}
 	const int64 Want = MaxBytes > 0 ? FMath::Min(MaxBytes, OutStamp.Size) : OutStamp.Size;
-	bool bRead = OutStamp.bValid && Want <= MAX_int32;
+	bool bRead = Want <= MAX_int32;
 	if (bRead) OutBytes.SetNumUninitialized(int32(Want));
 	for (int64 Done = 0; bRead && Done < Want;)
 	{
@@ -177,18 +183,19 @@ FString ReplaceAt(const FString& Root, const FString& Relative, TArrayView<const
 	int Error = 0;
 	const int Folder = FolderFor(Root, Relative, false, Leaf, Error);
 	if (Folder < 0) return Error == ENOENT ? Gone : FolderRefusal(Error);
+	// Made only where no file is, readable by this user alone until it has the access of the file it replaces.
 	const FString Made = BesideName(Leaf, TEXT("mcp-new"));
-	const int File = openat(Folder, TCHAR_TO_UTF8(*Made), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0664);
-	bool bWritten = File >= 0 && WriteAll(File, Bytes);
+	const int File = openat(Folder, TCHAR_TO_UTF8(*Made), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+	const bool bWritten = File >= 0 && WriteAll(File, Bytes);
 	struct stat Stat;
 	const FMcpProjectFileStamp New = File >= 0 && fstat(File, &Stat) == 0 ? StampOf(Stat) : FMcpProjectFileStamp();
-	if (File >= 0) close(File);
 	FString Aside, Why;
 	int Held = -1;
 	bool bPut = false;
 	if (!bWritten) Why = File < 0 ? NotOpened : TEXT("the write failed");
 	else if (!MoveAside(Folder, Leaf, Aside, Held, Error)) Why = Error == ENOENT ? Gone : Error == EPERM ? OtherFile : TEXT("it could not be moved aside to be checked");
 	else if (const TCHAR* Other = NotExpected(Held, Expected)) Why = MoveBack(Folder, Aside, Leaf, Other);
+	else if (const TCHAR* Access = KeepAccess(Held, File)) Why = MoveBack(Folder, Aside, Leaf, Access);
 	else
 	{
 		Step(TEXT("checked"), Aside);
@@ -197,8 +204,9 @@ FString ReplaceAt(const FString& Root, const FString& Relative, TArrayView<const
 		else Why = RemoveAside(Folder, Leaf, Aside, Held, Expected, false);
 		if (bPut && !Why.IsEmpty()) Why = TEXT("the new bytes are in place, but ") + Why;
 	}
+	if (File >= 0) close(File);
 	if (bPut) OutWritten = New;
-	else unlinkat(Folder, TCHAR_TO_UTF8(*Made), 0);
+	else if (File >= 0) unlinkat(Folder, TCHAR_TO_UTF8(*Made), 0); // only the file this call made, part written too
 	if (Held >= 0) close(Held);
 	close(Folder);
 	return Why;

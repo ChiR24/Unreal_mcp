@@ -10,7 +10,11 @@
 #if !PLATFORM_WINDOWS
 #include "Foundation/BridgeHelpers/Security/McpProjectFileOpen.h"
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
+#if PLATFORM_LINUX
+#include <sys/xattr.h>
+#endif
 #endif
 
 // The checked writer refuses a file whose folder is a link out of the project, which is what a link made after the
@@ -221,6 +225,86 @@ bool FMcpProjectFileRacesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("control: removed"), McpRemoveProjectFile(File, Put, Why) && !FPaths::FileExists(File));
 	TestEqual(TEXT("control: nothing left beside it"), Beside(Folder, TEXT("race.dna"), TEXT("mcp-")).Num(), 0);
 	McpProjectFileOpen::BetweenSteps = nullptr;
+	Files.DeleteDirectory(*Folder, false, true);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FMcpProjectFileAccessTest,
+	"EngineWire.Foundation.ProjectFileAccess",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A replace keeps who may read the file, works at the longest name a folder takes, never removes a file it did not
+// make, and a pipe at the name is refused without waiting on it.
+bool FMcpProjectFileAccessTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	IFileManager& Files = IFileManager::Get();
+	const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("McpFileAccessTest"));
+	const FString File = Folder / TEXT("kept.dna");
+	Files.DeleteDirectory(*Folder, false, true);
+	const TArray<uint8> Theirs = Bytes("theirs"), Ours = Bytes("ours");
+	FString Why;
+	FMcpProjectFileStamp Kept, Put;
+	TArray<uint8> Read;
+	struct stat Stat;
+	for (const mode_t Mode : {mode_t(0600), mode_t(0640)})
+	{
+		TestTrue(TEXT("set up"), McpWriteProjectFile(File, Theirs, Why) && chmod(TCHAR_TO_UTF8(*File), Mode) == 0 && McpReadProjectFile(File, Read, Kept, Why));
+		const bool bPut = McpReplaceProjectFile(File, Ours, Kept, Put, Why);
+		TestTrue(Mode == 0600 ? TEXT("mode 600 is kept by the new bytes") : TEXT("mode 640 is kept by the new bytes"), bPut && Load(File) == Ours && stat(TCHAR_TO_UTF8(*File), &Stat) == 0 && (Stat.st_mode & 07777) == Mode);
+	}
+#if PLATFORM_LINUX
+	// An access list naming one more user (version 2; owner rw, user 1234 r, group r, mask r, others none).
+	TArray<uint8> Acl, After;
+	auto Add = [&Acl](uint32 Value, int32 Size) { for (int32 Byte = 0; Byte < Size; ++Byte) Acl.Add(uint8(Value >> (8 * Byte))); };
+	Add(2, 4);
+	const uint32 Entries[5][3] = {{1, 6, ~0u}, {2, 4, 1234}, {4, 4, ~0u}, {16, 4, ~0u}, {32, 0, ~0u}};
+	for (const uint32* Entry : {Entries[0], Entries[1], Entries[2], Entries[3], Entries[4]})
+	{
+		Add(Entry[0], 2);
+		Add(Entry[1], 2);
+		Add(Entry[2], 4);
+	}
+	TestTrue(TEXT("set up"), McpWriteProjectFile(File, Theirs, Why));
+	if (setxattr(TCHAR_TO_UTF8(*File), "system.posix_acl_access", Acl.GetData(), Acl.Num(), 0) != 0) AddInfo(TEXT("this file system keeps no access lists"));
+	else
+	{
+		TestTrue(TEXT("set up"), McpReadProjectFile(File, Read, Kept, Why));
+		const bool bPut = McpReplaceProjectFile(File, Ours, Kept, Put, Why);
+		After.SetNumZeroed(Acl.Num() + 64);
+		const ssize_t Got = bPut ? getxattr(TCHAR_TO_UTF8(*File), "system.posix_acl_access", After.GetData(), After.Num()) : -1;
+		After.SetNum(FMath::Max(0, int32(Got)));
+		TestTrue(TEXT("the access list is kept by the new bytes"), bPut && Load(File) == Ours && After == Acl);
+	}
+#endif
+
+	// The longest names a folder takes (255 bytes, one of them in two-byte characters): the names beside them are cut.
+	for (const FString& Leaf : {FString::ChrN(251, TEXT('a')) + TEXT(".dna"), FString::ChrN(125, TCHAR(0xE9)) + TEXT(".dna")})
+	{
+		const FString Long = Folder / Leaf;
+		const bool bSetUp = McpWriteProjectFile(Long, Theirs, Why) && McpReadProjectFile(Long, Read, Kept, Why);
+		const bool bReplaced = bSetUp && McpReplaceProjectFile(Long, Ours, Kept, Put, Why) && Load(Long) == Ours;
+		TestTrue(FString::Printf(TEXT("a %d-character name is replaced and removed (%s)"), Leaf.Len(), *Why), bReplaced && McpRemoveProjectFile(Long, Put, Why) && !FPaths::FileExists(Long));
+	}
+
+	// A file at the name the new bytes would be made at is not this call's: the replace is refused and it stays.
+	TestTrue(TEXT("set up"), McpWriteProjectFile(File, Theirs, Why) && McpReadProjectFile(File, Read, Kept, Why));
+	FString Next = McpProjectFileOpen::BesideName(TEXT("kept.dna"), TEXT("mcp-new")), Head, Count;
+	Next.Split(TEXT("-"), &Head, &Count, ESearchCase::CaseSensitive, ESearchDir::FromEnd);
+	Next = FString::Printf(TEXT("%s-%lld"), *Head, static_cast<long long>(FCString::Atoi64(*Count) + 1));
+	FFileHelper::SaveArrayToFile(Bytes("planted"), *(Folder / Next));
+	TestFalse(TEXT("replace: refused when its new file's name is taken"), McpReplaceProjectFile(File, Ours, Kept, Put, Why));
+	TestTrue(TEXT("replace: the file there and the file at that name stay"), Load(File) == Theirs && Load(Folder / Next) == Bytes("planted"));
+
+	// A pipe at the name is refused through what was opened, never waited on.
+	const FString Pipe = Folder / TEXT("pipe.dna");
+	TestTrue(TEXT("set up a pipe"), mkfifo(TCHAR_TO_UTF8(*Pipe), 0600) == 0);
+	const double Start = FPlatformTime::Seconds();
+	TestFalse(TEXT("read: a pipe is refused"), McpReadProjectFile(Pipe, Read, Kept, Why));
+	TestTrue(FString::Printf(TEXT("read: refused as not a plain file (%s)"), *Why), Why.Contains(TEXT("not a plain file")));
+	TestFalse(TEXT("write: a pipe no program reads is refused"), McpWriteProjectFile(Pipe, Ours, Why));
+	TestTrue(TEXT("neither waited on the pipe"), FPlatformTime::Seconds() - Start < 5.0);
 	Files.DeleteDirectory(*Folder, false, true);
 	return true;
 }
