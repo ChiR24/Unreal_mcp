@@ -126,7 +126,7 @@ bool HandleFitSkeleton(UEngineWireSubsystem& Self, const FString& RequestId, con
 			if (Skeleton) Skeleton->UpdateReferencePoseFromMesh(T.Mesh);
 		}
 		Result->SetBoolField(TEXT("skeletonUpdated"), Skeleton != nullptr);
-		Result->SetBoolField(TEXT("skeletonSaved"), Skeleton && McpCharJson::Flag(Payload, TEXT("save"), true) && McpSafeAssetSave(Skeleton));
+		Result->SetBoolField(TEXT("skeletonSaved"), Skeleton && McpCharJson::Flag(Payload, TEXT("save"), true) && McpSafeOperations::McpSafeAssetSave(Skeleton));
 		SaveMesh(T.Mesh, Payload, Result);
 		// Read back: where the mesh's joints now are.
 		double Worst = 0.0;

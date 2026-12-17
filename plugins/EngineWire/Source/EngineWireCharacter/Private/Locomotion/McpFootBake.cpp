@@ -73,7 +73,7 @@ bool PlaceFootLock(FFootBake& Bake, UAnimSequence* Source, const FString& Output
 		McpDiscardStaged(Bake.Solved.Rig);
 		return false;
 	}
-	bool bSaved = McpSafeAssetSave(Bake.Clip);
+	bool bSaved = McpSafeOperations::McpSafeAssetSave(Bake.Clip);
 	Result->SetStringField(TEXT("animationPath"), Bake.Clip->GetPathName());
 	Result->SetNumberField(TEXT("seconds"), McpCharJson::RoundTo(Bake.Clip->GetPlayLength(), 0.001));
 	Result->SetBoolField(TEXT("replaced"), bReplaced);
@@ -83,7 +83,7 @@ bool PlaceFootLock(FFootBake& Bake, UAnimSequence* Source, const FString& Output
 	bool bRigReplaced = false;
 	if (McpMoveStagedToOutput(Bake.Solved.Rig, RigPath, Bake.Solved.Rig->GetClass(), Source, bRigReplaced, RigError, RigCode))
 	{
-		bSaved = McpSafeAssetSave(Bake.Solved.Rig) && bSaved;
+		bSaved = McpSafeOperations::McpSafeAssetSave(Bake.Solved.Rig) && bSaved;
 		Result->SetStringField(TEXT("ikRigPath"), Bake.Solved.Rig->GetPathName());
 	}
 	else

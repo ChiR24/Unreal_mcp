@@ -69,7 +69,7 @@ FAuditOptions ReadAudit(const TSharedPtr<FJsonObject>& Payload)
 bool SaveMesh(USkeletalMesh* Mesh, const TSharedPtr<FJsonObject>& Payload, const TSharedPtr<FJsonObject>& Result)
 {
 	const bool bSave = McpCharJson::Flag(Payload, TEXT("save"), true);
-	const bool bSaved = bSave && McpSafeAssetSave(Mesh);
+	const bool bSaved = bSave && McpSafeOperations::McpSafeAssetSave(Mesh);
 	Result->SetBoolField(TEXT("saved"), bSaved);
 	return bSaved;
 }

@@ -141,7 +141,7 @@ bool WriteBake(const FBakeInput& In, const FBakeOutput& Out, int32 Rate, const F
 	Result->SetStringField(TEXT("animationPath"), Baked->GetPathName());
 	Result->SetNumberField(TEXT("seconds"), McpCharJson::RoundTo(Baked->GetPlayLength(), 0.001));
 	Result->SetBoolField(TEXT("replaced"), bReplaced);
-	Result->SetBoolField(TEXT("saved"), bSave && McpSafeAssetSave(Baked));
+	Result->SetBoolField(TEXT("saved"), bSave && McpSafeOperations::McpSafeAssetSave(Baked));
 	return true;
 }
 } // namespace McpPhysAnim
