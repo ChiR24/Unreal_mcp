@@ -9,7 +9,9 @@
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDatalogTest, "EngineWire.Foundation.Datalog",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
-namespace
+// Named, not anonymous: in a unity build every anonymous namespace of the blob is one, and a `Program` there is hidden
+// by any parameter of that name in a file compiled after it (C4459, an error here).
+namespace McpDatalogTestData
 {
 // Recursion, negation over a recursive relation, a variable twice in one literal, `_`, and a constant: the shapes
 // the project audits use (reachability from roots, cycles, what nothing reaches).
@@ -52,11 +54,12 @@ McpDatalog::FAtomText Fact(const TCHAR* Name, int32 A, int32 B = INDEX_NONE)
 	}
 	return Out;
 }
-} // namespace
+} // namespace McpDatalogTestData
 
 bool FMcpDatalogTest::RunTest(const FString&)
 {
 	using namespace McpDatalog;
+	using namespace McpDatalogTestData;
 	FEngine Bad;
 	TestFalse(TEXT("a negation inside a recursion is refused"), Bad.Load(TEXT("p(X) :- q(X), not p(X).")).IsEmpty());
 	TestFalse(TEXT("an unsafe rule is refused"), Bad.Load(TEXT("p(X) :- not q(X).")).IsEmpty());
