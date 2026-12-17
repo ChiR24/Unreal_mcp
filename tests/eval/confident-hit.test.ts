@@ -5,10 +5,9 @@
 // accepts. The coverage floors are measured counts; raise them when a change gains cases, never lower them to make a
 // change pass.
 
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { finalRegistryRecords, retrievalCases } from './fixtures.js';
+import { finalRegistryRecords, readSource, retrievalCases } from './fixtures.js';
 import { nativeScored } from './native-rerank.js';
 import { PLAIN_PROBE } from './plain-probe.data.js';
 
@@ -22,7 +21,7 @@ const CASES: Readonly<Record<'corpus' | 'probe', readonly Case[]>> = {
 };
 const FLOORS = { corpus: 60, probe: 519 } as const;
 
-const nativeHeader = readFileSync(join('plugins', 'EngineWire', 'Source', 'EngineWire', 'Private', 'MCP', 'Gateway', 'McpNativeGatewaySearch.h'), 'utf8');
+const nativeHeader = readSource(join('plugins', 'EngineWire', 'Source', 'EngineWire', 'Private', 'MCP', 'Gateway', 'McpNativeGatewaySearch.h'));
 const NATIVE_RATIO_PERCENT = Number(nativeHeader.match(/constexpr int32 McpSearchConfidentRatioPercent = (\d+);/u)?.[1]);
 const consentFree = new Set(finalRegistryRecords().filter((record) => record.policy.consent === 'none').map((record) => String(record.id)));
 

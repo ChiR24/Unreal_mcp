@@ -299,7 +299,7 @@ export const TRANSFORM_RECORDS: readonly CapabilityRecordSource[] = [
             required: ['actorName', 'functionName'],
             additionalProperties: false,
           },
-          description: 'Functions called at exact game times inside the run (at most 16), as inputs press keys: an event no key reaches (activate an ability by tag, tell a door to open) lands on the same timeline the samples and judge read. Each call is call_actor_function\'s, so a call that sends calls needs its elevated consent grant and destructive scope: describe with param calls gives the grant. callsApplied says when each ran and what it returned. Every actor, component and function is checked before the run starts.',
+          description: 'Functions called at exact game times inside the run (at most 16), as inputs press keys: an event no key reaches (activate an ability by tag, tell a door to open) lands on the same timeline the samples and judge read. Each call is call_actor_function\'s, so a call that sends calls needs its elevated consent grant and destructive scope: describe with param calls gives the grant. callsApplied says when each ran and what it returned. Every actor, component and function is checked before the run starts; a console (exec) function is refused, as call_actor_function refuses it.',
         },
         watch: {
           type: 'array',
