@@ -142,25 +142,6 @@ uint8 FJudge::Judge(const FString& Path)
 	return Reach;
 }
 
-FString FJudge::Text(const FString& In, uint8& Reach, int32& Replaced)
-{
-	FString Out;
-	int32 Copied = 0;
-	for (const McpContentReference::FRootedSpan& Span : McpContentReference::RootedPathSpans(In))
-	{
-		const uint8 Each = Judge(Span.Path);
-		Reach |= Each;
-		if (Each & ReachOutside)
-		{
-			Out += In.Mid(Copied, Span.Start - Copied);
-			Out += McpReplyScope::Placeholder;
-			Copied = Span.Start + Span.Len;
-			++Replaced;
-		}
-	}
-	return Copied == 0 ? In : Out + In.Mid(Copied);
-}
-
 FOut FJudge::Value(const TSharedPtr<FJsonValue>& In, int32 Depth)
 {
 	FOut Out;

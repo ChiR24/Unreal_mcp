@@ -17,6 +17,9 @@
 //     decided by that alone: the caller's own stays, with what it says of other content replaced.
 //   - Anywhere else such a path is replaced with Placeholder, a sub-object after it included.
 //   - A count beside a list that lost entries is set to what is left, or withheld when it counted past the list.
+// An actor's name or label is judged the same way when it is one of an actor in a level outside the caller's paths that is
+// loaded into a world the caller is given (another team's level streamed into the caller's map), unless an actor inside
+// them shares it or the request said it itself (McpReplyWords.cpp).
 // A reply that lost anything says so in its warnings, with no number, so a short list is not taken for the whole and
 // the warning does not count what went. A number names no content, so a count or total a handler makes of the project
 // is held where it is made (McpHandlerUtils::GetHeldAssets).
@@ -24,9 +27,9 @@ namespace McpReplyScope
 {
 extern const TCHAR* const Placeholder;
 
-// Keeps the content RequestId's payload names, as its caller wrote it, so its reply may say it back (a refusal that
-// names what was refused). Game thread; called for a path-restricted caller only. A request whose reply never comes is
-// dropped once enough newer ones are kept.
+// Keeps the content RequestId's payload names and the words it says, as its caller wrote them, so its reply may say them
+// back (a refusal that names what was refused). Game thread; called for a path-restricted caller only. A request whose
+// reply never comes is dropped once enough newer ones are kept.
 void Remember(const FString& RequestId, const TSharedPtr<FJsonObject>& Payload);
 
 // RequestId's caller when it is held to path prefixes (its reply is confined), else none. Call it before the reply

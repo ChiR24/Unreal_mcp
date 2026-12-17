@@ -254,7 +254,12 @@ any sub-object after it, becomes `[outside this caller's paths]`. Content inside
 the prefixes, the engine's own, the folders above a prefix (`/Game`) and what the
 request itself named stay, and a reply that lost anything says so in its
 `warnings`, without saying how many entries or paths went. A path whose
-canonical form cannot be trusted (`..`) counts as outside.
+canonical form cannot be trusted (`..`) counts as outside. An actor's name or
+label is judged by its level: in a world the caller is given, the names and
+labels of actors in a level outside its prefixes (one streamed in from another
+team's folder) become the same placeholder, unless an actor inside its prefixes
+has that name too, an engine class gave it, or the request itself said it. A log
+line that names one is not shown to the caller.
 
 A list entry that says which content it is (its `path`, `objectPath`,
 `package`, `packagePath`, `assetPath`, `levelPath` or `actorPath`) is decided by

@@ -50,16 +50,25 @@ struct FCut
 // count that may be of another list) is withheld. Object is the rebuilt copy, never the handler's.
 void Recount(const TSharedPtr<FJsonObject>& Object, const TArray<FCut>& Cuts);
 
+// The names and labels of actors in levels outside a caller's paths that are loaded into a world it is given (another
+// team's level streamed into its map), less those an actor inside its paths shares (McpReplyWords.cpp).
+struct FForeignWords
+{
+	TSet<FString> Words;                    // one word each (letters, digits, '_'), case ignored
+	TMap<FString, TArray<FString>> Phrases; // labels of more than one word, by their first word
+};
+
 class FJudge
 {
 public:
-	// Named: the packages the request itself named, which its reply may say back.
+	// Named: the packages the request itself named and the words it said, which its reply may say back.
 	FJudge(const FMcpCapabilityPrincipal& InPrincipal, const TSet<FString>& InNamed);
 
 	// Where the content a rooted path names lies for the caller (cached per path).
 	uint8 Judge(const FString& Path);
 
-	// Text with each path outside the caller's paths replaced; Reach gains what every path in it reaches.
+	// Text with each path outside the caller's paths replaced, and each name or label of FForeignWords the request did not
+	// say itself; the whole text when it is one such label. Reach gains what every path and word in it reaches.
 	FString Text(const FString& In, uint8& Reach, int32& Replaced);
 
 	// A list entry that names content outside the caller's paths goes whole, and so does one that named only such
@@ -91,8 +100,16 @@ private:
 
 	bool IsAbovePrefix(const FString& Package) const;
 
+	// FForeignWords for the caller's paths: read on the game thread once a frame, and again once an actor or level has
+	// changed (McpReplyWords.cpp); elsewhere the last read stands.
+	const FForeignWords& ForeignWords();
+	bool IsForeign(const FString& Word);
+	// In[From, To) with each foreign word and label replaced, appended to Out.
+	void Words(const FString& In, int32 From, int32 To, FString& Out, uint8& Reach, int32& Replaced);
+
 	const FMcpCapabilityPrincipal& Principal;
 	const TSet<FString>& Named;
 	TMap<FString, uint8> Verdicts;
+	TSharedPtr<const FForeignWords> Foreign;
 };
 } // namespace McpReplyJudge

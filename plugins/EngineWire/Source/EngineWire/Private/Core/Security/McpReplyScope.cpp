@@ -18,6 +18,7 @@ namespace
 {
 constexpr int32 MaxKeptRequests = 256;
 constexpr int32 MaxNamedPerRequest = 512;
+constexpr int32 MaxSaidPerRequest = 1024;
 constexpr int32 MaxNamedDepth = 32;
 
 // What each open request named, as its caller wrote it, oldest first (game thread only).
@@ -27,8 +28,23 @@ TArray<FString> GOrder;
 // The packages Text names as the request's handlers read it: each rooted path in it, and each relative piece rooted the
 // way a handler roots one (Props/Crate under /Game, Engine/X at its mount), which roots none outside the caller's
 // paths: a relative name typed as a search is no key to a listing of what matches it.
-void AddNamed(const FString& Text, TSet<FString>& Named)
+void AddNamed(const FString& Text, TSet<FString>& Named, TSet<FString>& Said)
 {
+	// The words it said as well (an actor's label, whole and word by word), which its reply may say back as it names its
+	// packages: a reply that echoes them says nothing of whether another team's level holds such a label.
+	for (int32 Start = 0, Index = 0; Index <= Text.Len() && Said.Num() < MaxSaidPerRequest; ++Index)
+	{
+		if (Index == Text.Len() || !(FChar::IsAlnum(Text[Index]) || Text[Index] == TEXT('_')))
+		{
+			Said.Add(Text.Mid(Start, Index - Start));
+			Start = Index + 1;
+		}
+	}
+	const FString Whole = Text.TrimStartAndEnd();
+	if (Said.Num() < MaxSaidPerRequest && !Whole.StartsWith(TEXT("/")))
+	{
+		Said.Add(Whole);
+	}
 	const FString Value = McpContentReference::UnwrapExportText(Text);
 	for (const FString& Rooted : McpContentReference::EmbeddedRootedPaths(Value))
 	{
@@ -49,7 +65,7 @@ void AddNamed(const FString& Text, TSet<FString>& Named)
 	}
 }
 
-void AddNamed(const TSharedPtr<FJsonValue>& Value, TSet<FString>& Named, int32 Depth)
+void AddNamed(const TSharedPtr<FJsonValue>& Value, TSet<FString>& Named, TSet<FString>& Said, int32 Depth)
 {
 	if (!Value.IsValid() || Depth > MaxNamedDepth)
 	{
@@ -57,21 +73,21 @@ void AddNamed(const TSharedPtr<FJsonValue>& Value, TSet<FString>& Named, int32 D
 	}
 	if (Value->Type == EJson::String)
 	{
-		AddNamed(Value->AsString(), Named);
+		AddNamed(Value->AsString(), Named, Said);
 	}
 	else if (Value->Type == EJson::Array)
 	{
 		for (const TSharedPtr<FJsonValue>& Each : Value->AsArray())
 		{
-			AddNamed(Each, Named, Depth + 1);
+			AddNamed(Each, Named, Said, Depth + 1);
 		}
 	}
 	else if (Value->Type == EJson::Object && Value->AsObject().IsValid())
 	{
 		for (const auto& Field : Value->AsObject()->Values)
 		{
-			AddNamed(FString(*Field.Key), Named);
-			AddNamed(Field.Value, Named, Depth + 1);
+			AddNamed(FString(*Field.Key), Named, Said);
+			AddNamed(Field.Value, Named, Said, Depth + 1);
 		}
 	}
 }
@@ -83,8 +99,10 @@ void Remember(const FString& RequestId, const TSharedPtr<FJsonObject>& Payload)
 	{
 		return;
 	}
-	TSet<FString> Named;
-	AddNamed(MakeShared<FJsonValueObject>(Payload), Named, 0);
+	TSet<FString> Named, Said;
+	AddNamed(MakeShared<FJsonValueObject>(Payload), Named, Said, 0);
+	Said.Remove(FString());
+	Named.Append(Said); // words never begin with '/', packages always do
 	if (GOrder.Num() >= MaxKeptRequests && !GNamed.Contains(RequestId))
 	{
 		GNamed.Remove(GOrder[0]);

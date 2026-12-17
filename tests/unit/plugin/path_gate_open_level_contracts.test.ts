@@ -99,6 +99,9 @@ const ALLOWED: Record<string, Partial<Record<Direct, string>>> = {
   'EngineWire/Source/EngineWire/Private/Core/Swarm/McpSwarmTrack.cpp': {
     selectedActors: 'copies an actor through the clipboard with the selection put back, and reads back what a paste made',
   },
+  'EngineWire/Source/EngineWire/Private/Core/Security/McpReplyWords.cpp': {
+    worldContexts: "the actor names in the worlds the judged caller is given, judged by that caller's paths, only to withhold them",
+  },
   'EngineWire/Source/EngineWire/Private/Core/Requests/McpModalRefusal.cpp': {
     modalWindow: 'the dialog that blocks the editor, for the refusal of a call made while it is up',
   },
