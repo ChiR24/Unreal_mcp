@@ -190,5 +190,14 @@ TSharedPtr<FJsonObject> McpBuildSuccessReceipt(
 /** Human-readable one-line summary used as the MCP text content. */
 FString McpReceiptMessage(const TSharedPtr<FJsonObject>& Receipt);
 
+/**
+ * McpReceiptMessage of a refusal whose words go on inside another handler's reply (a script's step, a replayed audit).
+ * A failed reply's message is searched for host paths, and the JSON pointer a schema refusal names its parameter by
+ * reads as one: "/edit is not an allowed value" reached the caller as "[path redacted] is not an allowed value", with
+ * the parameter it was about gone. The pointer is written as the parameter it names instead: 'edit',
+ * 'operations.0.type'.
+ */
+FString McpRefusalMessageForReply(const TSharedPtr<FJsonObject>& Refusal);
+
 /** True when the receipt reports `status: "success"`. */
 bool McpReceiptSucceeded(const TSharedPtr<FJsonObject>& Receipt);

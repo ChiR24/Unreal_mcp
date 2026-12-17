@@ -149,7 +149,7 @@ FString Prepare(UEngineWireSubsystem& Subsystem, const FMcpCapabilityPrincipal& 
 	{
 		Refusal->TryGetStringField(TEXT("errorCode"), Run.ErrorCode);
 		Run.ErrorCode = Run.ErrorCode.IsEmpty() ? FString(TEXT("AUDIT_REFUSED")) : Run.ErrorCode;
-		return McpReceiptMessage(Refusal);
+		return McpRefusalMessageForReply(Refusal);
 	}
 	Run.Capability = Plan.CapabilityId;
 	Run.Action = Plan.LegacyAction;

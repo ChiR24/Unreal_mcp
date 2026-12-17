@@ -91,7 +91,7 @@ bool FRunner::Call(const McpGraphCode::FSExpr& Form, const FNames& Names, TShare
     {
         Refusal->TryGetStringField(TEXT("errorCode"), Step.ErrorCode);
         Step.ErrorCode = Step.ErrorCode.IsEmpty() ? FString(TEXT("STEP_REFUSED")) : Step.ErrorCode;
-        Step.Message = McpReceiptMessage(Refusal);
+        Step.Message = McpRefusalMessageForReply(Refusal);
         return Fail(Form.Line, Step.ErrorCode, FString::Printf(TEXT("%s: %s"), *Step.Capability, *Step.Message));
     }
     Step.Capability = Plan.CapabilityId;
