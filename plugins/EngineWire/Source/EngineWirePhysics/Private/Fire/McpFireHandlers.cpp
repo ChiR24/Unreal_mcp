@@ -26,12 +26,23 @@ namespace
 {
 using FFireSpecRef = TSharedRef<FSpec, ESPMode::ThreadSafe>;
 
-UWorld* FireWorld(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket)
+/** The editor level; null with the refusal sent: EDITOR_NOT_READY, or while Play runs PIE_ACTIVE for the audit (a read,
+ *  which the gateway lets through during Play) and EDITOR_STATE_MISMATCH for the compile (bChanges: the code the gateway
+ *  refuses a change with during Play, here for Play started while the call waited in the queue). */
+UWorld* FireWorld(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, bool bChanges)
 {
     UWorld* World = McpHandlerUtils::GetEditorWorld();
-    if (!World || McpHandlerUtils::IsPlaySessionRunning())
+    if (!World)
     {
-        Bridge.SendAutomationError(Socket, RequestId, World ? TEXT("Stop Play first: the fire is laid on the editor level.") : TEXT("No editor world."), World ? TEXT("PIE_ACTIVE") : TEXT("EDITOR_NOT_READY"));
+        Bridge.SendAutomationError(Socket, RequestId, TEXT("No editor world."), TEXT("EDITOR_NOT_READY"));
+        return nullptr;
+    }
+    if (McpHandlerUtils::IsPlaySessionRunning())
+    {
+        Bridge.SendAutomationError(Socket, RequestId,
+                                   bChanges ? TEXT("Play started before the call ran: the fire is compiled into the editor level, only outside Play. Call again once Play has ended.")
+                                            : TEXT("Stop Play first: the fire's ground is read from the editor level."),
+                                   bChanges ? TEXT("EDITOR_STATE_MISMATCH") : TEXT("PIE_ACTIVE"));
         return nullptr;
     }
     return World;
@@ -90,7 +101,7 @@ void ProveThen(UEngineWireSubsystem& Bridge, const FString& RequestId, const TCH
 bool HandleAuditFire(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
     const double Began = FPlatformTime::Seconds();
-    UWorld* World = FireWorld(Bridge, RequestId, Socket);
+    UWorld* World = FireWorld(Bridge, RequestId, Socket, false);
     const FFireSpecRef Spec = MakeShared<FSpec, ESPMode::ThreadSafe>();
     if (!World || !ReadFire(Bridge, RequestId, Socket, *World, Payload, *Spec))
     {
@@ -110,7 +121,7 @@ bool HandleAuditFire(UEngineWireSubsystem& Bridge, const FString& RequestId, con
 bool HandleCompileFire(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
     const double Began = FPlatformTime::Seconds();
-    UWorld* World = FireWorld(Bridge, RequestId, Socket);
+    UWorld* World = FireWorld(Bridge, RequestId, Socket, true);
     const FFireSpecRef Spec = MakeShared<FSpec, ESPMode::ThreadSafe>();
     if (!World || !ReadFire(Bridge, RequestId, Socket, *World, Payload, *Spec))
     {
