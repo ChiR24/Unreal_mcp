@@ -1,5 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#include "Rig/McpRigProfile.h"
 #include "Rig/McpRigActions.h"
 
 #include "Dom/JsonObject.h"
@@ -11,21 +12,14 @@
 #include "DNA.h"
 #include "DNACalibDNAReader.h"
 #include "DNAReader.h"
-#include "RigInstance.h"
-#include "RigLogic.h"
-#include "Serialization/MemoryReader.h"
-#include "Serialization/MemoryWriter.h"
 #include "Engine/SkeletalMesh.h"
-#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetOutputs.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectPathsResolve.h"
 #include "HAL/PlatformTime.h"
-#include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
-#include "Math/RandomStream.h"
+#include "Misc/Paths.h"
 #include "Rig/McpRigProve.h"
 #include "Rig/McpRigVerify.h"
-#include "Safety/McpSafeOperationsAssetSave.h"
 #endif
 
 namespace McpRig
@@ -33,21 +27,6 @@ namespace McpRig
 #if MCP_HAS_RIGLOGIC
 namespace
 {
-/** The DNA asset at Path: the one there (replaced in place) or a new one. */
-UDNA* DnaAssetAt(const FString& Path, FString& Code, FString& Why)
-{
-	const FString Name = FPackageName::GetShortName(Path);
-	if (UDNA* Existing = LoadObject<UDNA>(nullptr, *(Path + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet)) return Existing;
-	if (FPackageName::DoesPackageExist(Path))
-	{
-		Code = TEXT("ASSET_EXISTS");
-		Why = FString::Printf(TEXT("%s holds an asset that is not a DNA asset; it is not replaced"), *Path);
-		return nullptr;
-	}
-	UPackage* Package = McpCreatePackageForNewAsset(Path, Why, Code);
-	return Package ? NewObject<UDNA>(Package, FName(*Name), RF_Public | RF_Standalone | RF_Transactional) : nullptr;
-}
-
 /** Joint groups' rows per LOD and LOD joint lists, as one comparable text. */
 FString Signature(const FBehavior& B)
 {
@@ -73,115 +52,6 @@ TArray<int32> JointRows(const FBehavior& B)
 		for (const uint16 O : G.Outputs)
 			if (Out.IsValidIndex(O / AttrsPerJoint)) ++Out[O / AttrsPerJoint];
 	return Out;
-}
-
-/** The cooked runtime against the DNA one. bUseOptimizedCooking stores RigLogic's dumped state and loads it with
- *  FRigLogic(FArchive*); RigLogicLib's Configuration serializer writes every field but floatingPointType, so the state
- *  always comes back with the library default, half floats, whatever precision the rig was built at (Auto resolves to
- *  full floats on this platform). The proof therefore has two parts: the restored rig must evaluate exactly as RigLogic
- *  built from the DNA at the precision it restores to (the dump itself loses nothing), and the precision it loses
- *  against the rig as built (what the editor evaluates) is measured as movement, with the pruning's own error model:
- *  per joint |dt| + reach x (the angle between the rotations + |ds|), summed along each root-to-joint chain, against
- *  each LOD's tolerance. Both initialisations are timed, best of Runs. */
-struct FCookProof
-{
-	double FromDnaMicros = 0.0, FromStateMicros = 0.0, ExactGap = 0.0;
-	TArray<double> LodMoved;
-	int32 StateBytes = 0, Samples = 0;
-	bool bRestored = false;
-	FString BuiltPrecision, RestoredPrecision;
-};
-
-FString PrecisionName(const FRigLogic& R)
-{
-	return R.GetConfiguration().FloatingPointTypePerPlatform.GetEnumValue() == ERigLogicFloatingPointType::HalfFloat ? TEXT("half") : TEXT("float");
-}
-
-FCookProof ProveCooking(const TSharedPtr<IDNAReader>& Reader, const FRigLogicConfiguration& Config, const FBehavior& Rig, const TArray<double>& Reaches, int32 Runs, int32 Seed)
-{
-	FCookProof P;
-	TUniquePtr<FRigLogic> FromDna;
-	double Best = TNumericLimits<double>::Max();
-	for (int32 R = 0; R < Runs; ++R)
-	{
-		const double T = FPlatformTime::Seconds();
-		FromDna = MakeUnique<FRigLogic>(Reader.Get(), Config);
-		Best = FMath::Min(Best, FPlatformTime::Seconds() - T);
-	}
-	P.FromDnaMicros = Best * 1e6;
-	TArray<uint8> State;
-	FMemoryWriter Writer(State);
-	FromDna->Dump(&Writer);
-	P.StateBytes = State.Num();
-	TUniquePtr<FRigLogic> FromState;
-	Best = TNumericLimits<double>::Max();
-	for (int32 R = 0; R < Runs; ++R)
-	{
-		FMemoryReader In(State);
-		const double T = FPlatformTime::Seconds();
-		FromState = MakeUnique<FRigLogic>(&In, Config);
-		Best = FMath::Min(Best, FPlatformTime::Seconds() - T);
-	}
-	P.FromStateMicros = Best * 1e6;
-	P.bRestored = FromState.IsValid() && FromState->GetLODCount() == FromDna->GetLODCount();
-	if (!P.bRestored) return P;
-	P.BuiltPrecision = PrecisionName(*FromDna);
-	P.RestoredPrecision = PrecisionName(*FromState);
-	// RigLogic from the DNA at the precision the state restores to.
-	FRigLogicConfiguration Same = Config;
-	Same.FloatingPointTypePerPlatform = FromState->GetConfiguration().FloatingPointTypePerPlatform;
-	TUniquePtr<FRigLogic> AtRestored = MakeUnique<FRigLogic>(Reader.Get(), Same);
-	FRigInstance Built(FromDna.Get()), Cooked(FromState.Get()), Twin(AtRestored.Get());
-	FRandomStream Rng(Seed);
-	TArray<float> C;
-	const int32 Joints = Rig.JointNames.Num();
-	TArray<double> E;
-	for (int32 L = 0; L < FromDna->GetLODCount(); ++L)
-	{
-		Built.SetLOD(uint16(L));
-		Cooked.SetLOD(uint16(L));
-		Twin.SetLOD(uint16(L));
-		double Moved = 0.0;
-		for (int32 S = 0; S < 8; ++S)
-		{
-			RandomControls(Rng, Rig.InputRanges, Built.GetRawControlCount(), 0.15, C);
-			for (int32 I = 0; I < Built.GetRawControlCount(); ++I)
-			{
-				Built.SetRawControl(uint16(I), C[I]);
-				Cooked.SetRawControl(uint16(I), C[I]);
-				Twin.SetRawControl(uint16(I), C[I]);
-			}
-			FromDna->Calculate(&Built);
-			FromState->Calculate(&Cooked);
-			AtRestored->Calculate(&Twin);
-			const TArrayView<const float> JB = Built.GetJointOutputs(), JC = Cooked.GetJointOutputs(), JT = Twin.GetJointOutputs();
-			const TArrayView<const float> BC = Cooked.GetBlendShapeOutputs(), BT = Twin.GetBlendShapeOutputs();
-			P.ExactGap += JC.Num() == JT.Num() && JC.Num() == JB.Num() && BC.Num() == BT.Num() ? 0.0 : 1.0;
-			for (int32 I = 0; I < FMath::Min(JC.Num(), JT.Num()); ++I) P.ExactGap = FMath::Max(P.ExactGap, double(FMath::Abs(JC[I] - JT[I])));
-			for (int32 I = 0; I < FMath::Min(BC.Num(), BT.Num()); ++I) P.ExactGap = FMath::Max(P.ExactGap, double(FMath::Abs(BC[I] - BT[I])));
-			// Joint outputs are 10 per joint: translation, rotation quaternion (x, y, z, w), scale.
-			E.Init(0.0, Joints);
-			for (int32 J = 0; J < Joints && (J + 1) * 10 <= FMath::Min(JB.Num(), JC.Num()); ++J)
-			{
-				const float* A = JB.GetData() + J * 10;
-				const float* B = JC.GetData() + J * 10;
-				const double Dt = FVector(A[0] - B[0], A[1] - B[1], A[2] - B[2]).Size();
-				const double Angle = FQuat(A[3], A[4], A[5], A[6]).GetNormalized().AngularDistance(FQuat(B[3], B[4], B[5], B[6]).GetNormalized());
-				const double Ds = FMath::Max3(FMath::Abs(A[7] - B[7]), FMath::Abs(A[8] - B[8]), FMath::Abs(A[9] - B[9]));
-				const double Reach = Reaches.IsValidIndex(J) ? Reaches[J] : 0.0;
-				E[J] = Dt + Reach * (Chord(1.0, Angle) + Ds);
-			}
-			for (int32 J = 0; J < Joints; ++J)
-			{
-				double Sum = 0.0;
-				for (int32 K = J, Guard = 0; K >= 0 && Guard <= Joints; K = Rig.Parents.IsValidIndex(K) ? Rig.Parents[K] : -1, ++Guard) Sum += E[K];
-				Moved = FMath::Max(Moved, Sum);
-			}
-			++P.Samples;
-		}
-		P.LodMoved.Add(Moved);
-	}
-	return P;
 }
 } // namespace
 
@@ -209,15 +79,25 @@ bool HandleCompileRigProfile(UEngineWireSubsystem& Self, const FString& RequestI
 	Payload->TryGetStringField(TEXT("skeletalMeshPath"), MeshPath);
 	if (!MeshPath.IsEmpty() && (!MeshPath.StartsWith(TEXT("/Game/")) || !FPackageName::IsValidLongPackageName(MeshPath)))
 		return Fail(FString::Printf(TEXT("skeletalMeshPath %s is no package path under /Game"), *MeshPath), TEXT("INVALID_PATH"));
-	// Both outputs checked before anything is written: a DNA asset or skeletal mesh there is replaced, any other asset
-	// there (on disk or only in memory) refused.
+	// The mesh's DNA import also makes a DNA asset of its own beside it (<mesh>_DNA), which would take the output's or
+	// the source's place.
+	const FString MeshDna = MeshPath + TEXT("_DNA");
+	if (!MeshPath.IsEmpty() && (MeshPath.Equals(AssetPath, ESearchCase::IgnoreCase) || MeshDna.Equals(AssetPath, ESearchCase::IgnoreCase) ||
+		(Source.Asset && MeshDna.Equals(Source.Asset->GetOutermost()->GetName(), ESearchCase::IgnoreCase))))
+		return Fail(FString::Printf(TEXT("skeletalMeshPath %s and its DNA asset %s must be neither outputPath nor the source DNA asset. Nothing was changed."), *MeshPath, *MeshDna), TEXT("INVALID_ARGUMENT"));
+	// Every output checked before anything is built: a DNA asset or skeletal mesh there is replaced, the source DNA
+	// asset refused (it is never replaced by what is made from it), any other asset there (on disk or only in memory)
+	// refused, and so is a DNA asset without DNA data, which a failed write could not put back.
 	{
 		UObject* Existing = nullptr;
-		if (!McpCheckOwnOutputPath(AssetPath, UDNA::StaticClass(), nullptr, Existing, Why, Code)) return Fail(Why, Code);
-		if (!MeshPath.IsEmpty() && !McpCheckOwnOutputPath(MeshPath, USkeletalMesh::StaticClass(), nullptr, Existing, Why, Code)) return Fail(Why, Code);
+		if (!McpCheckOwnOutputPath(AssetPath, UDNA::StaticClass(), Source.Asset, Existing, Why, Code)) return Fail(Why, Code);
+		if (!CanReplaceDnaAsset(AssetPath, Code, Why)) return Fail(Why, Code);
+		if (!MeshPath.IsEmpty() && !McpCheckOwnOutputPath(MeshPath, USkeletalMesh::StaticClass(), Source.Asset, Existing, Why, Code)) return Fail(Why, Code);
 	}
 	FString FileAbs, FileError;
 	if (!FilePath.EndsWith(TEXT(".dna")) || !McpResolveProjectFilePath(FilePath, FileAbs, FileError)) return Fail(FileError.IsEmpty() ? FString::Printf(TEXT("dnaFile %s: a .dna path in the project"), *FilePath) : FileError, TEXT("INVALID_PATH"));
+	if (!Source.File.IsEmpty() && FPaths::IsSamePath(FileAbs, Source.File))
+		return Fail(FString::Printf(TEXT("dnaFile %s is the file this compile reads from; give another dnaFile. Nothing was changed."), *FilePath), TEXT("INVALID_ARGUMENT"));
 	// Tolerances per LOD, cm: given, or tolerance x lodGrowth^l.
 	TArray<double> Tol;
 	const TArray<TSharedPtr<FJsonValue>>* Given = nullptr;
@@ -260,21 +140,26 @@ bool HandleCompileRigProfile(UEngineWireSubsystem& Self, const FString& RequestI
 	TArray<uint8> Bytes;
 	const TSharedPtr<IDNAReader> Written = WriteBehavior(*Calib, Pruned, Bytes, Why);
 	if (!Written.IsValid()) return Fail(Why, TEXT("WRITE_FAILED"));
+	// Every output is built and checked before any is written.
 	FBehavior Back;
-	ReadBehavior(*Written, Back, Why);
+	if (!ReadBehavior(*Written, Back, Why)) return Fail(FString::Printf(TEXT("the pruned DNA does not read back (%s). Nothing was changed."), *Why), TEXT("READ_BACK_FAILED"));
 	FEval After(Written);
 	if (!After.IsValid()) return Fail(TEXT("RigLogic could not be built from the pruned DNA"), TEXT("RIGLOGIC_FAILED"));
 	const TArray<FLodProof> Proof = ProveDeviation(Before, After, Geometry, Back, int32(FMath::Clamp(Samples, 0.0, 512.0)), int32(Seed));
-	UDNA* Asset = DnaAssetAt(AssetPath, Code, Why);
+	FProfileOutputs Outputs;
+	Outputs.AssetPath = AssetPath;
+	Outputs.FileAbs = FileAbs;
+	Outputs.FilePath = FilePath;
+	if (!MeshPath.IsEmpty())
+	{
+		// The skeletal mesh one to one with the pruned DNA, built in the editor; saved with the rest below.
+		Outputs.bMeshIsNew = !FPackageName::DoesPackageExist(MeshPath) && !FindPackage(nullptr, *MeshPath);
+		Outputs.Mesh = BuildSkeletalMesh(Written, Back, MeshPath, Code, Why);
+		if (!Outputs.Mesh) return Fail(Why, Code);
+	}
+	bool bReplaced = false;
+	UDNA* Asset = WriteProfileOutputs(Outputs, Written, Bytes, bReplaced, Code, Why);
 	if (!Asset) return Fail(Why, Code);
-	const bool bReplaced = Asset->GetDNAReader().IsValid();
-	Asset->Modify();
-	// The dedicated DNA asset cooks RigLogic's initialized state rather than the DNA to initialize it from.
-	Asset->bUseOptimizedCooking = true;
-	Asset->SetDNAReader(Written);
-	Asset->MarkPackageDirty();
-	if (!McpSafeOperations::McpSafeAssetSave(Asset)) return Fail(FString::Printf(TEXT("%s could not be saved"), *AssetPath), TEXT("SAVE_FAILED"));
-	if (!FFileHelper::SaveArrayToFile(Bytes, *FileAbs)) return Fail(FString::Printf(TEXT("%s could not be written"), *FilePath), TEXT("WRITE_FAILED"));
 	// Rules.
 	int32 Failed = 0;
 	TSharedPtr<FJsonObject> Rules = MakeShared<FJsonObject>();
@@ -345,15 +230,12 @@ bool HandleCompileRigProfile(UEngineWireSubsystem& Self, const FString& RequestI
 	Add(TEXT("stored"), 1, bStored ? 0 : 1, bStored ? TEXT("the saved DNA asset holds the pruned joint groups and LOD joint lists") : TEXT("the saved DNA asset differs from what was written"));
 	TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
 	TArray<TSharedPtr<FJsonValue>> Changed = {MakeShared<FJsonValueString>(Asset->GetPathName())};
-	if (!MeshPath.IsEmpty())
+	if (Outputs.Mesh)
 	{
-		// The skeletal mesh one to one with the pruned DNA, and its LOD pyramid checked against it.
-		USkeletalMesh* Mesh = BuildSkeletalMesh(Written, Back, MeshPath, Code, Why);
-		if (!Mesh) return Fail(Why, Code);
-		if (!McpSafeOperations::McpSafeAssetSave(Mesh)) return Fail(FString::Printf(TEXT("%s could not be saved"), *MeshPath), TEXT("SAVE_FAILED"));
-		Failed += CheckLodSync(Back, Mesh, FString(), *Rules, *Result, Code, Why);
-		Result->SetStringField(TEXT("skeletalMeshPath"), Mesh->GetPathName());
-		Changed.Add(MakeShared<FJsonValueString>(Mesh->GetPathName()));
+		// The mesh's LOD pyramid checked against the pruned DNA.
+		Failed += CheckLodSync(Back, Outputs.Mesh, FString(), *Rules, *Result, Code, Why);
+		Result->SetStringField(TEXT("skeletalMeshPath"), Outputs.Mesh->GetPathName());
+		Changed.Add(MakeShared<FJsonValueString>(Outputs.Mesh->GetPathName()));
 	}
 	Result->SetStringField(TEXT("assetPath"), Asset->GetPathName());
 	Result->SetBoolField(TEXT("replaced"), bReplaced);
