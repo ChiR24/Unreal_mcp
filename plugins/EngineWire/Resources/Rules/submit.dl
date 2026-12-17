@@ -15,7 +15,7 @@
 .decl differs(p: symbol)                      // its head is not the copy here (changed here, or behind the server)
 .decl dep(a: symbol, b: symbol)               // the copy here of a refers to b
 .decl head_dep(a: symbol, b: symbol)          // the head revision of a (differs) refers to b, read from the server
-.decl head_unread(a: symbol)                  // differs, and its head revision could not be read
+.decl head_unread(a: symbol)                  // its head is needed (differs, not deleted by the change) and was not read
 .decl managed(p: symbol)                      // under the judged content roots
 .decl unsaved(p: symbol)                      // changed in the editor and not saved
 .decl actor_of(a: symbol, m: symbol)          // a's file holds one actor of map m (one file per actor)
@@ -77,7 +77,13 @@ conflict("broken_reference", a, b, "") :- new_break(a, b), in(a), !local(b), !ch
 warning("fix_left_out", a, b, "") :- conflict("deleted_while_referenced", a, b, _), modified(a), !dep(a, b).
 warning("edited_unlocked", p, "", "") :- change(p, "edit"), state(p, "lockable", _).
 warning("orphaned_actor", a, m, "") :- actor_of(a, m), change(m, "delete"), after(a).
-warning("head_unread", a, "", "") :- head_unread(a), blast(a).
+// A head revision the rules need and could not read (no svn command line, the server's refusal, the call's budget or
+// cap): what it refers to is unknown, so whether the submit breaks it (another user's newer revision using a package
+// the change deletes) or puts it in the blast radius cannot be judged. Every one under the roots is warned, not only
+// those already known to reach the change, which an unread head never is. With nothing to submit no head matters.
+.decl changing()
+changing() :- in(_).
+warning("head_unread", a, "", "") :- head_unread(a), managed(a), changing().
 // A file the provider gave no state for: whether it is held, changed or behind the server is not known.
 warning("unreported", p, "", "") :- state(p, "unknown", _).
 
@@ -88,8 +94,8 @@ blast(a) :- blast(b), after_dep(a, b).
 blast(a) :- blast(b), before_dep(a, b).
 warning("affects_held", a, "", w) :- blast(a), !in(a), state(a, "locked_by_other", w).
 
-// Nothing blocks, but part of the change was not judged (a state the provider did not give, a head revision the server
-// did not): not clean, unchecked.
+// Nothing blocks, but part of the change was not judged (a state the provider did not give, a head revision the rules
+// need and did not get): not clean, unchecked.
 .decl blocked()
 .decl unchecked()
 blocked() :- conflict(_, _, _, _).
