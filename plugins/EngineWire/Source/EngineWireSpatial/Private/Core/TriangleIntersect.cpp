@@ -19,7 +19,8 @@ namespace ewspatial
 namespace
 {
 /** A bounding volume tree over triangle boxes, for the pair sweep. Its build checks stop at every node of 4096 or more
- *  boxes and every 1024 nodes, and a query every 1024 nodes it visits (see CheckStop). */
+ *  boxes and every 1024 nodes, and a query every 1024 nodes it visits and every 1024 boxes of a leaf (a node whose boxes
+ *  all have one centre stays a leaf, however many it holds) (see CheckStop). */
 struct BoxTree
 {
     struct Node
@@ -84,7 +85,11 @@ struct BoxTree
                 continue;
             if (n.left < 0)
             {
-                for (int i = n.first; i < n.first + n.count; ++i) fn(order[i]);
+                for (int i = n.first; i < n.first + n.count; ++i)
+                {
+                    if (((i - n.first) & 1023) == 1023) CheckStop(stop);
+                    fn(order[i]);
+                }
                 continue;
             }
             stack[top++] = n.left;

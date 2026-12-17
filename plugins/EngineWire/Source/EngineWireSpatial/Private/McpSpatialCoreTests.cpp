@@ -85,24 +85,33 @@ bool FMcpSpatialCoreTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("their union is refused past 30 triangles"), !McpSpatial::Repair(Two, Bounded, Joined, Joining) && Joining.ErrorCode == TEXT("RESULT_TOO_LARGE"));
     Bounded.MaxOutputTriangles = 4000000;
     TestTrue(TEXT("and made within the default"), McpSpatial::Repair(Two, Bounded, Joined, Joining) && Joining.ErrorCode.IsEmpty() && Joined.NumTriangles() > 0);
-    // Raised while the scan runs (60000 parallel triangles: every box overlaps every other, no pair crosses, so the sweep
-    // alone would take seconds), the stop ends it within a moment, with no pair.
-    McpSpatial::FMesh Stack;
+    // Raised while the scan runs, the stop ends it within a moment, with no pair: 60000 parallel triangles (every box
+    // overlaps every other, no pair crosses, so the sweep alone would take seconds), and 60000 copies of one triangle
+    // scaled about its box centre (parallel planes, one box centre for all: the tree is a single leaf).
+    const auto StopsMidScan = [this](const TCHAR* What, const McpSpatial::FMesh& Mesh)
+    {
+        std::atomic<bool> Late{false};
+        std::atomic<double> Ended{0.0};
+        int32 Found = -1;
+        std::thread Scan([&Mesh, &Late, &Ended, &Found] { Found = McpSpatial::CrossingTriangles(Mesh, -1.0, 100000, &Late).Num(); Ended = FPlatformTime::Seconds(); });
+        FPlatformProcess::Sleep(0.3f);
+        const bool bRunning = Ended.load() == 0.0;
+        const double Raised = FPlatformTime::Seconds();
+        Late = true;
+        Scan.join();
+        TestTrue(FString::Printf(TEXT("%s: a stop raised mid-scan ends it (%.1f ms after) with no pair"), What, (Ended.load() - Raised) * 1000.0), bRunning && Found == 0 && Ended.load() - Raised < 0.1);
+    };
+    McpSpatial::FMesh Stack, Nested;
     for (int32 I = 0; I < 60000; ++I)
     {
+        const double R = 1.0 + I * 1e-4;
         Stack.Positions.Append({FVector3d(0, 0, I * 1e-5), FVector3d(10, 0, I * 1e-5 + 5), FVector3d(0, 10, I * 1e-5 + 5)});
+        Nested.Positions.Append({FVector3d(-R, -R, -R), FVector3d(R, -R, R), FVector3d(-R, R, R)});
         Stack.Indices.Append({3 * I, 3 * I + 1, 3 * I + 2});
     }
-    std::atomic<bool> Late{false};
-    std::atomic<double> Ended{0.0};
-    int32 Found = -1;
-    std::thread Scan([&Stack, &Late, &Ended, &Found] { Found = McpSpatial::CrossingTriangles(Stack, -1.0, 100000, &Late).Num(); Ended = FPlatformTime::Seconds(); });
-    FPlatformProcess::Sleep(0.3f);
-    const bool bRunning = Ended.load() == 0.0;
-    const double Raised = FPlatformTime::Seconds();
-    Late = true;
-    Scan.join();
-    TestTrue(FString::Printf(TEXT("a stop raised mid-scan ends it (%.1f ms after) with no pair"), (Ended.load() - Raised) * 1000.0), bRunning && Found == 0 && Ended.load() - Raised < 0.1);
+    Nested.Indices = Stack.Indices;
+    StopsMidScan(TEXT("parallel stack"), Stack);
+    StopsMidScan(TEXT("one box centre"), Nested);
 
     McpSpatial::FMesh Partial = Cube();
     Partial.Indices.Pop();
