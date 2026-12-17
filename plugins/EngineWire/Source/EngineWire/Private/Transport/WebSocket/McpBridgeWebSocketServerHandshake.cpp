@@ -226,15 +226,18 @@ bool FMcpBridgeWebSocket::PerformServerHandshake() {
 
   Response += TEXT("\r\n");
 
+  // Written whole as a frame is: a write the socket cannot take now (a TLS one on its non-blocking socket included) is
+  // waited for, at most 2 s each time, and tried again.
   FTCHARToUTF8 ResponseUtf8(*Response);
-  int32 BytesSent = 0;
-  if (!SendRaw(reinterpret_cast<const uint8 *>(ResponseUtf8.Get()),
-               ResponseUtf8.Length(), BytesSent) ||
-      BytesSent != ResponseUtf8.Length()) {
+  const TArray<uint8> ResponseBytes(reinterpret_cast<const uint8 *>(ResponseUtf8.Get()), ResponseUtf8.Length());
+  bool bSent = false;
+  {
+    FScopeLock Guard(&SendMutex);
+    bSent = SendFrame(ResponseBytes);
+  }
+  if (!bSent) {
     UE_LOG(LogEngineWireSubsystem, Warning,
-           TEXT("Server handshake failed: unable to send upgrade response "
-                "(sent %d expected %d)."),
-           BytesSent, ResponseUtf8.Length());
+           TEXT("Server handshake failed: unable to send upgrade response."));
     TearDown(TEXT("Failed to send WebSocket upgrade response."), false,
              McpWsClose::ConnectionFailed);
     return false;
