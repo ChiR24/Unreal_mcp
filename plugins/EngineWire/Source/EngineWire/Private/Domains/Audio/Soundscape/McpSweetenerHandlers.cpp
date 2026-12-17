@@ -215,7 +215,7 @@ bool HandleSweetenerActions(UEngineWireSubsystem* Self, const FString& RequestId
     {
         // What the graph holds is the spec, unless the request asks for something to hold it to.
         Spec.PeriodS = double(float(Written.PeriodS));
-        Spec.RatePerMinute = 60.0 * Written.Probability / FMath::Max(1e-6, Spec.PeriodS);
+        Spec.RatePerMinute = 60.0 * FMath::Max(0.0, Written.Probability) / FMath::Max(1e-6, Spec.PeriodS); // a fed coin reads -1
         Spec.Weights = Written.Weights;
         Spec.NoRepeats = Written.NoRepeats;
         if (!McpSweetenerSteps::ReadSpec(Payload, false, Spec, Error, Code) || (Spec.Sounds.Num() == 0 && !McpSweetenerSteps::SoundsFromGraph(Written, Spec, Error, Code)) ||

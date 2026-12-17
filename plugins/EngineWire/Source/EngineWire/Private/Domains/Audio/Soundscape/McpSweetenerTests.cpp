@@ -171,8 +171,12 @@ bool FMcpSweetenerSpecTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("tickSeconds 0.0199"), Read([](FJsonObject& P) { P.SetNumberField(TEXT("tickSeconds"), 0.0199); }, Spec));
     McpSweeteners::FSpec FromGraph;
     FromGraph.PeriodS = double(0.02f);
-    FromGraph.RatePerMinute = 6.0;
-    TestTrue(TEXT("a graph's 0.02 s tick, as the float it is stored as"), Read([](FJsonObject&) {}, FromGraph));
+    TestTrue(TEXT("a graph's 0.02 s tick, as the float it is stored as, with the rate asked"), Read([](FJsonObject& P) { P.SetNumberField(TEXT("ratePerMinute"), 6.0); }, FromGraph));
+    // An audit's spec is the graph's own unless the request sets the rate or the tick: a coin fed by another node (rate 0)
+    // or out of range is read in the graph's rules, not refused; a rate the request sets is held to its range.
+    FromGraph.RatePerMinute = 0.0;
+    TestTrue(TEXT("the graph's own unset coin is not refused"), Read([](FJsonObject&) {}, FromGraph));
+    TestFalse(TEXT("a rate of 0 asked is"), Read([](FJsonObject& P) { P.SetNumberField(TEXT("ratePerMinute"), 0.0); }, FromGraph));
     return true;
 }
 
@@ -274,6 +278,14 @@ bool FMcpSweetenerHearTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("verdict inconclusive, no pass"), Json->GetStringField(TEXT("verdict")) == TEXT("inconclusive") && !Json->GetBoolField(TEXT("pass")));
     const TArray<TSharedPtr<FJsonValue>>& Rules = Json->GetArrayField(TEXT("heard"))[0]->AsObject()->GetArrayField(TEXT("rules"));
     TestTrue(TEXT("the unmeasured rule is flagged"), Rules[0]->AsObject()->GetBoolField(TEXT("inconclusive")) && !Rules[4]->AsObject()->HasField(TEXT("inconclusive")));
+    // A coin fed by another node (read back as -1) draws no replay: the graph's coin rule fails, and nothing is measured.
+    Written.Probability = -1.0;
+    McpMusicCheck::FChecked Graph;
+    McpSweeteners::CheckGraph(Written, Spec, Graph);
+    TestTrue(TEXT("a fed coin fails the coin rule"), Graph.Rules.ContainsByPredicate([](const McpMusicCheck::FRule& R) { return R.Name == TEXT("coin") && !R.bPass && R.Detail.Contains(TEXT("fed")); }));
+    const McpSweeteners::FRules Fed = McpSweeteners::Statistics(Written, Spec, McpSweeteners::Seeds(1, 2), 0.01);
+    TestTrue(TEXT("and no statistic is measured"), Fed.Unmeasured.Num() == 5 && Fed.Failed == 0);
+    TestTrue(TEXT("nor anything heard but the headroom"), McpSweeteners::Hear(Written, Spec, Seed, Block, Silent, Silent).Checked.Unmeasured.Num() == 6);
     return true;
 }
 #endif

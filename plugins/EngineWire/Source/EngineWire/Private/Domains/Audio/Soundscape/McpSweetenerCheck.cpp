@@ -246,8 +246,11 @@ FHeard Hear(const FWritten& Written, const FSpec& Spec, int32 Seed, int32 BlockF
         }
         C.AddUnmeasured(Name, Detail);
     };
-    const bool bMeasured = Out.Events > 0;
-    const FString None = FString::Printf(TEXT("%s: inconclusive, the replay places no event in %.1f s to measure (give a longer auditSeconds)"), *At, Frames / SR);
+    // A coin fed by another node (read back as -1) gives no replay to hold the render to: nothing in it is measured but
+    // its headroom.
+    const bool bDrawn = Written.Probability >= 0.0, bMeasured = Out.Events > 0;
+    const FString None = bDrawn ? FString::Printf(TEXT("%s: inconclusive, the replay places no event in %.1f s to measure (give a longer auditSeconds)"), *At, Frames / SR)
+                                : FString::Printf(TEXT("%s: inconclusive, the coin's probability is not set on the graph (fed by another node), so no replay is drawn"), *At);
     Add(TEXT("events"), bMeasured, true, bMeasured ? FString::Printf(TEXT("%s: the replay places %d events in %.1f s"), *At, Out.Events, Frames / SR) : None);
     // Every event the best fit or tied with it; identity is measured once one of them is told apart from every other.
     const bool bMisheard = Out.Identified < Out.Events, bTold = Out.Ambiguous < Out.Events;
@@ -268,8 +271,9 @@ FHeard Hear(const FWritten& Written, const FSpec& Spec, int32 Seed, int32 BlockF
         : !Out.Untimed ? FString::Printf(TEXT("%s: every event starts on its tick"), *At)
                        : FString::Printf(TEXT("%s: inconclusive, %s"), *At, *Unlocated));
     Add(TEXT("gain"), bMeasured, Out.WorstGainError <= 0.01, bMeasured ? FString::Printf(TEXT("%s: each one-shot at unit gain, worst %.4f off"), *At, Out.WorstGainError) : None);
-    C.Add(TEXT("residual"), Out.ResidualShare <= 0.01, FString::Printf(TEXT("%s: the replay explains all but %.4f%% of the output's energy"), *At, 100.0 * Out.ResidualShare));
-    C.Add(TEXT("silence"), Before <= 1e-5, FString::Printf(TEXT("%s: before the first event (%.3f s) the output peaks at %.1f dBFS"), *At, First / SR, 20.0 * FMath::LogX(10.0, FMath::Max(Before, 1e-12))));
+    Add(TEXT("residual"), bDrawn, Out.ResidualShare <= 0.01, bDrawn ? FString::Printf(TEXT("%s: the replay explains all but %.4f%% of the output's energy"), *At, 100.0 * Out.ResidualShare) : None);
+    Add(TEXT("silence"), bDrawn, Before <= 1e-5,
+        bDrawn ? FString::Printf(TEXT("%s: before the first event (%.3f s) the output peaks at %.1f dBFS"), *At, First / SR, 20.0 * FMath::LogX(10.0, FMath::Max(Before, 1e-12))) : None);
     C.Add(TEXT("headroom"), Out.PeakDb <= -1.0, FString::Printf(TEXT("%s: peak %.1f dBFS"), *At, Out.PeakDb));
     return Out;
 }

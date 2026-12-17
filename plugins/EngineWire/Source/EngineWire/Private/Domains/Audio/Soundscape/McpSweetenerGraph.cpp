@@ -31,8 +31,11 @@ void CheckGraph(const FWritten& W, const FSpec& Spec, McpMusicCheck::FChecked& C
     C.Add(TEXT("clock"), W.Clocks == 1 && W.bClockOnPlay && float(W.PeriodS) == float(Spec.PeriodS),
           FString::Printf(TEXT("%d Trigger Repeat%s, %s On Play, every %.6f s (asked %.6f)"), W.Clocks, W.Clocks == 1 ? TEXT("") : TEXT("s"), W.bClockOnPlay ? TEXT("started by") : TEXT("not started by"),
                           W.PeriodS, Spec.PeriodS));
-    C.Add(TEXT("coin"), W.bCoinOnClock && float(W.Probability) == P,
-          FString::Printf(TEXT("a Trigger Filter %s the clock lets a tick through with p %.6f (asked %.6f, %.2f a minute)"), W.bCoinOnClock ? TEXT("on") : TEXT("off"), W.Probability, double(P), Spec.RatePerMinute));
+    // A coin set outside (0, 0.5], or not set at all (fed by another node, read back as -1), is one no compile writes.
+    const bool bCoinRange = W.Probability > 0.0 && float(W.Probability) <= 0.5f;
+    C.Add(TEXT("coin"), W.bCoinOnClock && float(W.Probability) == P && bCoinRange,
+          FString::Printf(TEXT("a Trigger Filter %s the clock lets a tick through with p %.6f (asked %.6f, %.2f a minute)%s"), W.bCoinOnClock ? TEXT("on") : TEXT("off"), W.Probability, double(P),
+                          Spec.RatePerMinute, bCoinRange ? TEXT("") : W.Probability < 0.0 ? TEXT("; its probability is not set (fed by another node)") : TEXT("; outside the 0 to 0.5 a sweetener's coin takes")));
     const bool bWeights = Spec.Weights.Num() ? W.Weights == Spec.Weights : W.Weights.Num() == 0;
     C.Add(TEXT("picker"), W.bPickOnHeads && W.Waves == Asked && bWeights && W.NoRepeats == Spec.NoRepeats,
           FString::Printf(TEXT("a wave Random Get %s heads over %d one-shots (%d asked)%s, no-repeat order %d (asked %d)"), W.bPickOnHeads ? TEXT("on") : TEXT("off"), W.Waves.Num(), Asked.Num(),

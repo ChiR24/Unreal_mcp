@@ -97,8 +97,14 @@ bool ReadSpec(const TSharedPtr<FJsonObject>& Payload, bool bSounds, McpSweetener
     {
         Spec.PeriodS = 60.0 / Bpm / Subdivision;
     }
-    // A tick the graph holds (an audit's spec when the request gives none) is a float: it is held to the range at the
-    // precision it is stored at, so the 0.02 s a compile accepted reads back inside it.
+    // The rate and the tick together are held to what a graph can play only when the request sets one of them (a
+    // compile's are always set): an audit of a graph whose own coin is out of range, or fed by another node, reads it in
+    // its graph rules and is not refused over values the caller never sent. A tick the graph holds is a float: it is
+    // held to the range at the precision it is stored at, so the 0.02 s a compile accepted reads back inside it.
+    if (!bSounds && !Payload->HasField(TEXT("ratePerMinute")) && !Payload->HasField(TEXT("tickSeconds")) && !Payload->HasField(TEXT("bpm")))
+    {
+        return true;
+    }
     if (float(Spec.PeriodS) < 0.02f || float(Spec.PeriodS) > 10.0f || !(Spec.RatePerMinute > 0.0) || Spec.RatePerMinute > 600.0)
     {
         OutError = FString::Printf(TEXT("The tick is 0.02 to 10 s and ratePerMinute above 0 and at most 600 (they are %.6g s and %.6g)."), Spec.PeriodS, Spec.RatePerMinute);

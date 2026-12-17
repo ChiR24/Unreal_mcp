@@ -57,6 +57,15 @@ FRules Statistics(const FWritten& Written, const FSpec& Spec, const TArray<int32
         C.Add(TEXT("horizon"), false, TooLong);
         return C;
     }
+    // A coin fed by another node (read back as -1) gives no p to replay: nothing is drawn, so no rule is measured.
+    if (Written.Probability < 0.0)
+    {
+        for (const TCHAR* Name : {TEXT("rate"), TEXT("gaps"), TEXT("picks"), TEXT("no repeats"), TEXT("independence")})
+        {
+            C.AddUnmeasured(Name, TEXT("inconclusive: the coin's probability is not set on the graph (fed by another node), so no replay is drawn"));
+        }
+        return C;
+    }
     const double P = double(float(Written.Probability));
     const int32 Order = EffectiveNoRepeats(Written.NoRepeats, K);
     // Each seed's replay is read as it is drawn, and only the ticks it fired on are kept (a bit a tick) for the
