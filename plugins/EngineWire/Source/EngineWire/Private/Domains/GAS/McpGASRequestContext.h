@@ -7,6 +7,7 @@
 #include "Engine/Blueprint.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileError.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
+#include "Foundation/McpOwnTransaction.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "PackageTools.h"
 #include "EngineWireSubsystem.h"
@@ -88,14 +89,17 @@ inline bool SaveVerifiedGASBlueprint(const FGASRequestContext& Context, UBluepri
 // A CDO or component-template edit is lost on editor restart unless the Blueprint is compiled and saved.
 // IsPersisted, run after the compile, checks the edit on the recompiled class (compiling reinstances the default
 // object, so a value written on the old one is measured, not assumed). Replies COMPILE_FAILED, EDIT_NOT_APPLIED or
-// SAVE_FAILED and returns false when a step fails; nothing is saved before the check passes.
+// SAVE_FAILED and returns false when a step fails; nothing is saved before the check passes. Revert, when given, writes
+// the value the edit replaced back onto the (recompiled) default object, true when it could.
 inline bool CommitGASBlueprintEdit(const FGASRequestContext& Context, UBlueprint* Blueprint, const TCHAR* What,
-                                   TFunctionRef<bool()> IsPersisted = [] { return true; })
+                                   TFunctionRef<bool()> IsPersisted = [] { return true; },
+                                   TFunctionRef<bool()> Revert = [] { return false; })
 {
     FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
     // A refused edit stayed in the Blueprint, unsaved, with no undo step. One that had no other unsaved change is read
-    // back from disk, so the refusal leaves it as it was; one that had some keeps them (and the edit), and says so.
-    const auto PutBack = [&Context, Blueprint]() -> FString
+    // back from disk, so the refusal leaves it as it was. One that had some keeps them; its edit is taken back out by
+    // Revert and the Blueprint compiled again, and only an edit that has no Revert stays, which the reply says.
+    const auto PutBack = [&Context, Blueprint, &Revert]() -> FString
     {
         UPackage* Package = Blueprint->GetPackage();
         FText ReloadError;
@@ -104,6 +108,13 @@ inline bool CommitGASBlueprintEdit(const FGASRequestContext& Context, UBlueprint
             UPackageTools::ReloadPackages(Reload, ReloadError, EReloadPackagesInteractionMode::AssumePositive))
         {
             return TEXT(" The Blueprint was read back from disk: nothing was changed.");
+        }
+        if (Revert())
+        {
+            // Compiled again so the class matches its Blueprint; a Blueprint that failed for another reason still does.
+            // Never saved: the reply says the asset was not saved, and the Blueprint may hold other unsaved edits.
+            McpCompileBlueprint(Blueprint, nullptr, EBlueprintCompileOptions::SkipSave | EBlueprintCompileOptions::SkipGarbageCollection);
+            return TEXT(" The edit was taken back out of the open Blueprint: it holds what it held before.");
         }
         return TEXT(" The edit is still in the open Blueprint, unsaved.");
     };

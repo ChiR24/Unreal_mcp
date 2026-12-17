@@ -16,7 +16,14 @@ namespace McpAIHandlers
 static bool SetSmartObjectComponentDefinition(UObject* Component, UObject* Definition)
 {
     UClass* Class = Component->GetClass();
+    // Where DefinitionRef took over, the old member stays as DefinitionAsset_DEPRECATED, which UHT reflects under the
+    // name DefinitionAsset with CPF_Deprecated. SetDefinition never writes it, so reading it back answered null every
+    // time and refused every definition (SET_DEFINITION_FAILED); only a live DefinitionAsset is where this engine stores it.
     FObjectProperty* AssetProp = CastField<FObjectProperty>(Class->FindPropertyByName(TEXT("DefinitionAsset")));
+    if (AssetProp && AssetProp->HasAnyPropertyFlags(CPF_Deprecated))
+    {
+        AssetProp = nullptr;
+    }
     if (UFunction* Setter = Component->FindFunction(TEXT("SetDefinition")))
     {
         struct FSetDefinitionParams { UObject* Value; } Params{ Definition };

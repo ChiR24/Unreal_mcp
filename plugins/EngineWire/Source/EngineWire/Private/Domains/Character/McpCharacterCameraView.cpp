@@ -22,6 +22,7 @@ bool HandleFirstPersonCamera(UEngineWireSubsystem* Self, const FString& RequestI
         return true;
     }
     const float EyeHeight = static_cast<float>(GetJsonNumberField(Payload, TEXT("eyeHeight"), Character->BaseEyeHeight));
+    FMcpOwnTransaction Step(FText::FromString(TEXT("First-Person Camera")));
     UCameraComponent* Eyes = nullptr;
     TArray<TSharedPtr<FJsonValue>> TurnedOff;
     for (USCS_Node* Node : Scs->GetAllNodes())
@@ -33,6 +34,9 @@ bool HandleFirstPersonCamera(UEngineWireSubsystem* Self, const FString& RequestI
         }
         else if (Camera && Camera->bAutoActivate)
         {
+            // Each camera is Modify()'d before its write: an SCS template gets an undo entry from it; a default
+            // subobject of the class defaults is not transactional and gets none. The change journal skips both.
+            Camera->Modify();
             Camera->bAutoActivate = false;
             TurnedOff.Add(MakeShared<FJsonValueString>(Node->GetVariableName().ToString()));
         }
@@ -43,15 +47,17 @@ bool HandleFirstPersonCamera(UEngineWireSubsystem* Self, const FString& RequestI
         Eyes = Node ? Cast<UCameraComponent>(Node->ComponentTemplate) : nullptr;
         if (!Eyes)
         {
+            Step.Undo(); // the cameras turned off above come back on
             Self->SendAutomationError(Socket, RequestId, TEXT("Could not create the first-person camera."), TEXT("COMPONENT_CREATION_FAILED"));
             return true;
         }
     }
+    Eyes->Modify();
     Eyes->SetRelativeLocation(FVector(0.0, 0.0, EyeHeight));
     Eyes->bUsePawnControlRotation = true;
     Eyes->bAutoActivate = true;
+    UCharacterMovementComponent* Movement = ModifyCharacterDefaults(Character);
     Character->bUseControllerRotationYaw = true;
-    UCharacterMovementComponent* Movement = Character->GetCharacterMovement();
     if (Movement)
     {
         Movement->bOrientRotationToMovement = false;
@@ -59,6 +65,7 @@ bool HandleFirstPersonCamera(UEngineWireSubsystem* Self, const FString& RequestI
     USkeletalMeshComponent* Body = Character->GetMesh();
     if (Body)
     {
+        Body->Modify();
         Body->SetOwnerNoSee(true);
     }
     // Read before the compile below, which replaces the class default object these values sit on.
@@ -72,7 +79,7 @@ bool HandleFirstPersonCamera(UEngineWireSubsystem* Self, const FString& RequestI
     Result->SetBoolField(TEXT("orientToMovement"), Movement && Movement->bOrientRotationToMovement);
     Result->SetBoolField(TEXT("bodyHiddenFromOwner"), Body && Body->bOwnerNoSee);
     FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
-    if (!CommitCharacterEdit(Self, RequestId, Blueprint, Socket))
+    if (!CommitCharacterEdit(Self, RequestId, Blueprint, Socket, Step))
     {
         return true;
     }

@@ -4,6 +4,7 @@
 #include "Editor.h"
 #include "Engine/LevelStreaming.h"
 #include "Engine/World.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 #include "Modules/ModuleManager.h"
 
 namespace McpLevelHandlers {
@@ -51,8 +52,11 @@ bool HandleListLevelsAction(UEngineWireSubsystem& Subsystem, const FString& Requ
     IAssetRegistry &AssetRegistry =
         FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry")
             .Get();
+    // The maps its caller may see: allMapsCount counts no other team's.
+    FARFilter MapFilter;
+    MCP_AR_FILTER_ADD_CLASS(MapFilter, UWorld::StaticClass());
     TArray<FAssetData> MapAssets;
-    AssetRegistry.GetAssetsByClass(MCP_CLASS_ID(UWorld::StaticClass()), MapAssets, false);
+    McpHandlerUtils::GetHeldAssets(AssetRegistry, MapFilter, MapAssets);
 
     TArray<TSharedPtr<FJsonValue>> AllMapsArray;
     for (const FAssetData &MapAsset : MapAssets) {

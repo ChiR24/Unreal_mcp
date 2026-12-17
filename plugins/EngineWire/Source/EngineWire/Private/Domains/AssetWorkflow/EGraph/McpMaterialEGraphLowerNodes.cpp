@@ -3,6 +3,7 @@
 // Lowering one material expression to an e-graph term, by its class, as Unreal's HLSL translator reads it.
 
 #include "Domains/AssetWorkflow/EGraph/McpMaterialEGraph.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 
 #include "Domains/AssetWorkflow/EGraph/McpMaterialEGraphLowerer.h"
 #include "Domains/AssetWorkflow/EGraph/McpMaterialEGraphOps.h"

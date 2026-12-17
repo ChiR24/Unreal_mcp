@@ -5,6 +5,7 @@
 #include "AssetImportTask.h"
 #include "Domains/AssetWorkflow/Operations/McpAssetFbxImportOptions.h"
 #include "Domains/AssetWorkflow/Operations/McpImportIntoFolder.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsResponses.h"
 #include "HAL/IConsoleManager.h"
 #include "Safety/McpMissingReferences.h"
 
@@ -36,9 +37,11 @@ struct FMcpNoBrowserSync {
 };
 
 // Imported as DestName itself (the task's destination name), not under the source file's name and renamed after: an
-// asset beside it that merely has the file's name is then no target of the importer's.
+// asset beside it that merely has the file's name is then no target of the importer's. OutClashes names each asset of
+// the file whose place was taken.
 inline TArray<UObject *> McpImportAndCollect(IAssetTools &AssetTools, UAutomatedAssetImportData *ImportData,
-                                             const FString &DestPath, const FString &DestName) {
+                                             const FString &DestPath, const FString &DestName,
+                                             TArray<FMcpImportClash> &OutClashes) {
   const FMcpNoMessageLogWindow NoLogWindow;
   const FMcpNoBrowserSync NoBrowserSync;
   const TSet<FString> Before = McpAssetPathsIn(DestPath);
@@ -53,6 +56,7 @@ inline TArray<UObject *> McpImportAndCollect(IAssetTools &AssetTools, UAutomated
   // Everything the file makes lands in DestPath itself, not in folders an Interchange pipeline adds below it.
   const FMcpImportIntoFolder IntoFolder(*Task);
   AssetTools.ImportAssetTasks({Task});
+  OutClashes = IntoFolder.Clashes();
   TArray<UObject *> Imported;
   for (const FString &Path : Task->ImportedObjectPaths) {
     if (UObject *Object = FSoftObjectPath(Path).TryLoad()) {
@@ -63,6 +67,43 @@ inline TArray<UObject *> McpImportAndCollect(IAssetTools &AssetTools, UAutomated
     McpAddFolderNewcomers(DestPath, Before, Imported);
   }
   return Imported;
+}
+
+// The packages of what an import returned, by long package name.
+inline TSet<FString> McpPackagesOf(const TArray<UObject *> &Objects) {
+  TSet<FString> Packages;
+  for (const UObject *Object : Objects) {
+    if (Object) Packages.Add(Object->GetOutermost()->GetName());
+  }
+  return Packages;
+}
+
+// One warning per asset of the file whose place was taken: what became of it, and what became of what was there. The
+// names pipeline plans names before anything is made: each is judged by what the import made (MadePackages, the
+// packages of what it returned, before the call renamed the asset its reply is about from PrimaryWas to PrimaryIs). An
+// asset planned under a free name that the importer did not make (its image file missing) is said not imported, and a
+// taken place this import itself wrote (another of the file's assets named alike, or sent back over its earlier copy)
+// is not said unchanged.
+inline void McpAppendClashWarnings(const TArray<FMcpImportClash> &Clashes, const TSet<FString> &MadePackages,
+                                   const FString &PrimaryWas, const FString &PrimaryIs, const TSharedPtr<FJsonObject> &Resp) {
+  for (const FMcpImportClash &Each : Clashes) {
+    const FString Made = !PrimaryIs.IsEmpty() && Each.Made == PrimaryWas ? PrimaryIs : Each.Made;
+    const bool bMade = !Each.Made.IsEmpty() && MadePackages.Contains(Each.Made);
+    const FString Held = MadePackages.Contains(Each.Taken)
+        ? FString::Printf(TEXT("%s holds another of the file's assets, which this import put there"), *Each.Taken)
+        : FString::Printf(TEXT("%s is already there and was left as it was"), *Each.Taken);
+    McpHandlerUtils::AppendWarning(Resp, Each.bReused
+        ? FString::Printf(TEXT("The file's material %s was not imported: what uses it uses %s, which was already there under that name (Interchange reuses a material of the same name)."), *Each.Name, *Each.Taken)
+        : Each.Made.IsEmpty()
+        ? FString::Printf(TEXT("The file's %s %s was not imported: %s, and a thousand names beside it are taken."), *Each.Kind, *Each.Name, *Held)
+        : Each.bEarlier && bMade
+        ? FString::Printf(TEXT("The file's %s %s replaced %s, which an earlier import of this same file made for it."), *Each.Kind, *Each.Name, *Made)
+        : Each.bEarlier
+        ? FString::Printf(TEXT("The file's %s %s was not imported: the importer made nothing over %s, which an earlier import of this same file made for it and which was left as it was."), *Each.Kind, *Each.Name, *Made)
+        : bMade
+        ? FString::Printf(TEXT("The file's %s %s was imported as %s: %s."), *Each.Kind, *Each.Name, *Made, *Held)
+        : FString::Printf(TEXT("The file's %s %s was not imported: %s, and the importer made nothing at %s instead."), *Each.Kind, *Each.Name, *Held, *Made));
+  }
 }
 
 // Saves the primary asset (reloaded under its final name) and everything imported beside it: true when all were

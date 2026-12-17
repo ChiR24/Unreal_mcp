@@ -106,7 +106,7 @@ bool UEngineWireSubsystem::HandleControlEditorSetGameView(
 
   // While the player plays, the game viewport on screen never draws editor icons and the level viewport this toggles
   // is hidden behind it. An ejected player's free view is a level viewport, so the toggle works there.
-  if (GEditor->PlayWorld && !GetEjectedPieViewportClientForMcp()) {
+  if (McpHandlerUtils::IsPlaySessionRunning() && !GetEjectedPieViewportClientForMcp()) {
     SendStandardErrorResponse(this, Socket, RequestId, TEXT("PIE_VIEW_NOT_EJECTED"),
                               TEXT("set_game_view: Play In Editor is running and the game viewport on screen never draws "
                                    "editor icons; game view toggles the level viewport hidden behind it. Eject first "

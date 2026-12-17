@@ -5,6 +5,7 @@
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetRegistry/IAssetRegistry.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/ObjectThumbnail.h"
@@ -92,8 +93,11 @@ TArray<FString> WordsOf(const FString& Text)
 
 TArray<FAssetData> AssetsUnder(const FString& Folder, const FString& Class)
 {
+    FARFilter Filter;
+    Filter.PackagePaths.Add(FName(*Folder));
+    Filter.bRecursivePaths = true;
     TArray<FAssetData> Assets;
-    FAssetRegistryModule::GetRegistry().GetAssetsByPath(FName(*Folder), Assets, true);
+    McpHandlerUtils::GetHeldAssets(FAssetRegistryModule::GetRegistry(), Filter, Assets);
     Assets.RemoveAll([&Class](const FAssetData& Data) { return Data.IsRedirector() || (!Class.IsEmpty() && !ClassOf(Data).Equals(Class, ESearchCase::IgnoreCase)); });
     Assets.Sort([](const FAssetData& L, const FAssetData& R) { return L.PackageName.ToString().Compare(R.PackageName.ToString(), ESearchCase::CaseSensitive) < 0; });
     return Assets;
@@ -103,7 +107,9 @@ int32 Refresh(FIndex& Index, const FString& Folder, const FString& Class, double
 {
     int32 Pending = 0;
     const TArray<FAssetData> Assets = AssetsUnder(Folder, Class);
-    if (Class.IsEmpty()) // entries of assets gone from the folder are dropped (with a class asked, others are not seen)
+    // Entries of assets gone from the folder are dropped (with a class asked, others are not seen); an entry the caller
+    // may not be told of is not seen either, so a held caller's call leaves another team's entries as they are.
+    if (Class.IsEmpty())
     {
         TSet<FString> Present;
         for (const FAssetData& Data : Assets)
@@ -114,7 +120,7 @@ int32 Refresh(FIndex& Index, const FString& Folder, const FString& Class, double
         const int32 Before = Index.Assets.Num();
         for (auto It = Index.Assets.CreateIterator(); It; ++It)
         {
-            if (It.Key().StartsWith(Prefix) && !Present.Contains(It.Key()))
+            if (It.Key().StartsWith(Prefix) && McpHandlerUtils::HeldPackage(It.Key()) && !Present.Contains(It.Key()))
             {
                 It.RemoveCurrent();
             }

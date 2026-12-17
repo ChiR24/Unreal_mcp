@@ -53,6 +53,17 @@ constexpr int32 McpRerankDenseCandidates = 10;
  *  agent searches of four keywords ("set scene capture resolution") ranked worse under the described-request weights. */
 constexpr int32 McpRerankDescribedWords = 5;
 
+/** How far McpSearchRankCandidates ranks a request. */
+enum class EMcpSearchRanking : uint8
+{
+	/** The lexical ranking alone, whose scores McpSearchConfidentRatioPercent is calibrated on. */
+	Lexical,
+	/** The hybrid ranking once the encoder is warm (the lexical ranking until then), without the cross-encoder's read. */
+	Hybrid,
+	/** The hybrid ranking with its first ten read again by the cross-encoder when it is unsure (McpCrossEncoder.h). */
+	Reread,
+};
+
 struct FMcpRerankCandidate
 {
 	/** Index into the store's records. */
@@ -69,17 +80,20 @@ struct FMcpRerankCandidate
  * no rule fired); those neither the rules nor BM25 score are dropped. LowerQuery is the corrected lower-case request
  * and ContentWords its content words (McpSearchContentWords). Each kept candidate's Score is McpRerankScoreScale times
  * its share of the first one's, exp(its weighted features less the first's), rounded: the first scores the scale, and
- * the ratio of two scores is the ratio of their softmax probabilities.
+ * the ratio of two scores is the ratio of their softmax probabilities. With DenseCosines the hybrid ranking is read
+ * again by the cross-encoder unless bReread is false.
  */
 void McpSearchRerank(const FMcpSearchBm25Index& Index, const TArray<FMcpCapabilityRecord>& Records, const FString& LowerQuery,
-	const TArray<FString>& ContentWords, TArray<FMcpRerankCandidate>& Candidates, const TArray<float>* DenseCosines = nullptr);
+	const TArray<FString>& ContentWords, TArray<FMcpRerankCandidate>& Candidates, const TArray<float>* DenseCosines = nullptr,
+	bool bReread = true);
 
 /**
  * Ranks the request: each candidate (an in-scope record of the store) gets the match rules' score
  * (McpSearchScoreRecord) where one fires, then McpSearchRerank orders them. AllWords and ContentWords are the corrected
- * lower-case Query's words (McpSearchWords, McpSearchContentWords). True when the dense half ranked them too (hybrid), false
- * when the lexical ranking stood alone (the encoder warming or failed, or bDense false: the lexical ranking only, whose
- * scores McpSearchConfidentRatioPercent is calibrated on).
+ * lower-case Query's words (McpSearchWords, McpSearchContentWords). Ranking says how far (EMcpSearchRanking). True when
+ * the dense half ranked them too (hybrid), false when the lexical ranking stood alone (the encoder warming or failed, or
+ * Ranking Lexical).
  */
 bool McpSearchRankCandidates(const FMcpCapabilityStore& Store, const FString& LowerQuery, const TArray<FString>& AllWords,
-	const TArray<FString>& ContentWords, TArray<FMcpRerankCandidate>& Candidates, bool bDense = true);
+	const TArray<FString>& ContentWords, TArray<FMcpRerankCandidate>& Candidates,
+	EMcpSearchRanking Ranking = EMcpSearchRanking::Reread);

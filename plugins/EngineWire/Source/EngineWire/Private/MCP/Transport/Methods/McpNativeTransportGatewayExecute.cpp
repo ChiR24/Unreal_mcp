@@ -16,6 +16,7 @@
 #include "MCP/Execute/McpNativeGatewayCanonicalRecords.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "Domains/Debug/Contracts/McpContracts.h"
+#include "Domains/Debug/WriteContracts/McpWriteContracts.h"
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
 #include "MCP/Gateway/McpNativeGatewayExecuteReceiptBuild.h"
 #include "MCP/Protocol/McpModernConsent.h"
@@ -326,6 +327,10 @@ void FMcpNativeTransport::HandleGatewayExecute(
 	Origin.bGenerateTest = !(ExecOptions.IsValid() && ExecOptions->TryGetBoolField(TEXT("generateTest"), bGenerateTest)) || bGenerateTest;
 	McpContracts::Register(Context.QueueRequestId, McpExecuteContracts::Read(ExecOptions, TEXT("expect")),
 		McpExecuteContracts::Read(ExecOptions, TEXT("require")), Origin);
+	// A write is observed and judged against the contracts mined for its capability (McpWriteContracts.h).
+	bool bVerify = true;
+	if (ExecOptions.IsValid()) ExecOptions->TryGetBoolField(TEXT("verify"), bVerify);
+	McpWriteContracts::Register(Context.QueueRequestId, Plan.CapabilityId, Origin.bChangesLevel, bVerify);
 	bHandedOver = true;
 	StreamToolCall(
 		Plan.ParentTool, Plan.DispatchAction, Plan.Arguments, Id, ClientSocket,

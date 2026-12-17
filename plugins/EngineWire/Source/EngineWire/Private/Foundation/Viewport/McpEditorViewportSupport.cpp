@@ -8,11 +8,11 @@ FEditorViewportClient *GetEjectedPieViewportClientForMcp() {
   // Ejected from its pawn, the player is Simulating in Editor: the level viewport that showed the editor world now draws
   // the play world from a free camera (FLevelEditorViewportClient::GetWorld answers the play world for it). While the
   // player still possesses a pawn the game viewport draws, and every editor viewport client is hidden behind it.
-  if (!GEditor || !GEditor->PlayWorld || !GEditor->bIsSimulatingInEditor) {
+  if (!McpHandlerUtils::IsPlaySessionRunning() || !GEditor->bIsSimulatingInEditor) {
     return nullptr;
   }
-  for (FLevelEditorViewportClient *Client : GEditor->GetLevelViewportClients()) {
-    if (Client && Client->IsSimulateInEditorViewport()) {
+  for (FLevelEditorViewportClient *Client : McpHandlerUtils::GetLevelViewportClients()) {
+    if (Client->IsSimulateInEditorViewport()) {
       return Client;
     }
   }
@@ -22,14 +22,15 @@ FEditorViewportClient *GetEjectedPieViewportClientForMcp() {
 bool RefuseCameraMoveWhilePieFollowsPawnForMcp(
     UEngineWireSubsystem *Bridge, TSharedPtr<FMcpBridgeWebSocket> Socket,
     const FString &RequestId, const TCHAR *What) {
-  if (!GEditor || !GEditor->PlayWorld || GetEjectedPieViewportClientForMcp()) {
+  if (!McpHandlerUtils::IsPlaySessionRunning() || GetEjectedPieViewportClientForMcp()) {
     return false;
   }
   // Moving the level viewport here would answer success for a camera nobody is looking through.
   TSharedPtr<FJsonObject> Details = McpHandlerUtils::CreateResultObject();
   Details->SetBoolField(TEXT("pieRunning"), true);
   Details->SetBoolField(TEXT("ejected"), false);
-  if (const APlayerController *PlayerController = GEditor->PlayWorld->GetFirstPlayerController()) {
+  const UWorld *Play = McpHandlerUtils::GetPlayWorld();
+  if (const APlayerController *PlayerController = Play ? Play->GetFirstPlayerController() : nullptr) {
     if (const AActor *ViewTarget = PlayerController->GetViewTarget()) {
       Details->SetStringField(TEXT("viewTarget"), ViewTarget->GetPathName());
     }
@@ -46,7 +47,8 @@ bool RefuseCameraMoveWhilePieFollowsPawnForMcp(
   return true;
 }
 
-FEditorViewportClient *GetActiveEditorViewportClientForMcp() {
+namespace {
+FEditorViewportClient *FindActiveEditorViewportClient() {
   // The ejected play view is the viewport on screen while Play In Editor runs; every other client is hidden behind it.
   if (FEditorViewportClient *Ejected = GetEjectedPieViewportClientForMcp()) {
     return Ejected;
@@ -104,6 +106,13 @@ FEditorViewportClient *GetActiveEditorViewportClientForMcp() {
         GEditor->GetActiveViewport()->GetClient());
   }
   return HiddenPerspective;
+}
+} // namespace
+
+FEditorViewportClient *GetActiveEditorViewportClientForMcp() {
+  // A viewport shows its world: none when the active request's caller may not see that world (McpHandlerUtils::HeldWorld).
+  FEditorViewportClient *Client = FindActiveEditorViewportClient();
+  return Client && McpHandlerUtils::HeldWorld(Client->GetWorld()) ? Client : nullptr;
 }
 
 bool RefuseOrTakeCameraViewForMcp(UEngineWireSubsystem *Bridge, TSharedPtr<FMcpBridgeWebSocket> Socket,

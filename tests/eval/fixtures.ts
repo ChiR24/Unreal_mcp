@@ -2,6 +2,7 @@
 // The retrieval population and the small maths the eval measurements share.
 // The population is the final registry the gateway actually serves.
 
+import { readFileSync } from 'node:fs';
 import type { CapabilityRecord } from '../../src/tools/catalog/capabilities/model.js';
 import { capabilityIndex, resolveLegacyPair } from '../unit/support/capability-index.js';
 import { type AliasFold, canonicalCapabilityId, deriveAliasFold } from './alias-fold.js';
@@ -11,6 +12,12 @@ let aliasFold: AliasFold | undefined;
 
 /** The gateway's own default `search` page. "Top-K" is that page. */
 export const GATEWAY_DEFAULT_SEARCH_LIMIT = 12 as const;
+
+/**
+ * A plugin source as text with LF line endings. A Windows checkout holds the sources with CRLF, and the readers here
+ * slice and match on line ends.
+ */
+export const readSource = (path: string): string => readFileSync(path, 'utf8').replace(/\r\n/gu, '\n');
 
 export function finalRegistryRecords(): readonly CapabilityRecord[] {
   return capabilityIndex().records;

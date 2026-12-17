@@ -21,6 +21,7 @@
 #include "Components/PrimitiveComponent.h"
 
 #include "LagComp/McpLagCompProbe.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpLagComp
 {
@@ -101,9 +102,9 @@ bool RbRunning(UWorld* World, const Chaos::FPBDRigidsSolver* Solver)
 	{
 		return false;
 	}
-	for (const FWorldContext& Context : GEngine->GetWorldContexts())
+	for (const FWorldContext* Context : McpHandlerUtils::GetEngineWorldContexts())
 	{
-		if (Context.World() == World && (Context.WorldType == EWorldType::PIE || Context.WorldType == EWorldType::Game))
+		if (Context->World() == World && (Context->WorldType == EWorldType::PIE || Context->WorldType == EWorldType::Game))
 		{
 			FPhysScene* Scene = World->GetPhysicsScene();
 			return Scene && Scene->GetSolver() == Solver;
@@ -116,12 +117,12 @@ UWorld* RbGameWorld()
 {
 	if (GEngine)
 	{
-		for (const FWorldContext& Context : GEngine->GetWorldContexts())
+		for (const FWorldContext* Context : McpHandlerUtils::GetEngineWorldContexts())
 		{
 			// The server's world, or a standalone one: a client's physics is not where the server rolls back.
-			if ((Context.WorldType == EWorldType::PIE || Context.WorldType == EWorldType::Game) && Context.World() && Context.World()->GetNetMode() != NM_Client)
+			if ((Context->WorldType == EWorldType::PIE || Context->WorldType == EWorldType::Game) && Context->World() && Context->World()->GetNetMode() != NM_Client)
 			{
-				return Context.World();
+				return Context->World();
 			}
 		}
 	}
@@ -221,9 +222,12 @@ bool HandleTestRollback(UEngineWireSubsystem& Bridge, const FString& RequestId, 
 		if (!RbRunning(Weak.Get(), Solver))
 		{
 			// Play ended: the solver took the probe and the rewind callback with it.
-			if (!bAnswered && Owner.IsValid())
+			if (UEngineWireSubsystem* Self = bAnswered ? nullptr : Owner.Get())
 			{
-				Owner->SendAutomationError(Socket, RequestId, TEXT("Play stopped before the rollback test ended."), TEXT("PIE_NOT_RUNNING"));
+				// From the core ticker, after the dispatch ended: inside the request's brackets again, as every reply here.
+				Self->RunLatentReply(RequestId, TEXT("manage_networking test_rollback"), [Self, Socket, RequestId]() {
+					Self->SendAutomationError(Socket, RequestId, TEXT("Play stopped before the rollback test ended."), TEXT("PIE_NOT_RUNNING"));
+				});
 			}
 			bTesting = false;
 			return false;
@@ -236,7 +240,7 @@ bool HandleTestRollback(UEngineWireSubsystem& Bridge, const FString& RequestId, 
 				return true;
 			}
 			bAnswered = true;
-			if (Owner.IsValid())
+			if (UEngineWireSubsystem* Self = Owner.Get())
 			{
 				FRollback Run;
 				{
@@ -248,17 +252,19 @@ bool HandleTestRollback(UEngineWireSubsystem& Bridge, const FString& RequestId, 
 				Run.bTimedOut = bTimedOut && Probe->Phase.load() < 3;
 				Run.bLate = LateIndex != INDEX_NONE;
 				Run.LateActor = LateActor;
-				if (!Run.LostBody.IsEmpty())
-				{
-					Owner->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s left the simulation during the test (destroyed, streamed out, its physics recreated, or made kinematic): test bodies that stay."),
-						*Run.LostBody), TEXT("BODY_REMOVED"));
-				}
-				else
-				{
+				// Answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal,
+				// change watch, undo block, journal), which a reply sent straight from here would skip.
+				Self->RunLatentReply(RequestId, TEXT("manage_networking test_rollback"), [Self, Socket, RequestId, Run, Back]() {
+					if (!Run.LostBody.IsEmpty())
+					{
+						Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s left the simulation during the test (destroyed, streamed out, its physics recreated, or made kinematic): test bodies that stay."),
+							*Run.LostBody), TEXT("BODY_REMOVED"));
+						return;
+					}
 					const TSharedPtr<FJsonObject> Result = VerifyRollback(Run);
-					Owner->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Rollback tested (%d bodies, %d steps, %d SyncTest rollbacks of %d steps, then %d steps resimulated from step %d): %s."),
+					Self->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Rollback tested (%d bodies, %d steps, %d SyncTest rollbacks of %d steps, then %d steps resimulated from step %d): %s."),
 						Run.Bodies, Run.Recorded, Run.SyncRounds, Back, Run.Resimulated, Run.RewoundTo, *Result->GetStringField(TEXT("verdict"))), Result);
-				}
+				});
 			}
 		}
 		if (!bReleasing)

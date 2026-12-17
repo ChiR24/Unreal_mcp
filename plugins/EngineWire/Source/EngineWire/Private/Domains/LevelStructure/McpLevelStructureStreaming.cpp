@@ -1,6 +1,7 @@
 #include "Domains/LevelStructure/McpLevelStructureActions.h"
 #include "Domains/LevelStructure/McpLevelStructureEditorWorld.h"
 
+#include "Editor.h"
 #include "EditorLevelUtils.h"
 #include "Engine/LevelStreaming.h"
 #include "Engine/LevelStreamingAlwaysLoaded.h"
@@ -67,7 +68,15 @@ bool HandleConfigureLevelStreaming(
     {
         if (!FoundLevel->IsA(StreamingClass))
         {
+            // SetStreamingClassForLevel re-adds the level through AddLevelToWorld, which makes it the current level,
+            // so later spawns meant for the open level (a streaming volume, lights) landed in the sublevel without a
+            // word. The level that was current stays current, as add_sublevel keeps it.
+            ULevel* const CurrentBefore = World->GetCurrentLevel();
             ULevelStreaming* Converted = UEditorLevelUtils::SetStreamingClassForLevel(FoundLevel, StreamingClass);
+            if (CurrentBefore && World->SetCurrentLevel(CurrentBefore))
+            {
+                FEditorDelegates::NewCurrentLevel.Broadcast();
+            }
             if (!Converted)
             {
                 Subsystem->SendAutomationError(Socket, RequestId,

@@ -1,6 +1,8 @@
 #include "Domains/Sessions/McpSessionsPrivate.h"
 
 #include "Foundation/BridgeHelpers/McpHelpers.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
+#include "Foundation/McpCapabilityAuthorization.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsProjectConfig.h"
@@ -55,6 +57,11 @@ bool HandleHostLanServer(
     if (!FullMapPath.StartsWith(TEXT("/")) && !FullMapPath.Contains(TEXT(":")))
     {
         FullMapPath = McpRootedContentPath(MapName);
+        if (FullMapPath.IsEmpty())
+        {
+            Subsystem->SendAutomationError(Socket, RequestId, McpPathRefusalMessage(TEXT("mapName"), MapName), McpAuthorizationCodes::PathNotPermitted);
+            return true;
+        }
     }
 
     FString TravelURL = FullMapPath + FullTravelOptions;
@@ -66,7 +73,7 @@ bool HandleHostLanServer(
         // The Play world only: the editor ticks world travel for Play worlds alone, so the editor world travelled
         // nowhere under a success reply and kept the travel URL.
         UWorld* World = nullptr;
-        if (GEditor) World = GEditor->PlayWorld;
+        World = McpHandlerUtils::GetPlayWorld();
 
         if (World)
         {
@@ -170,8 +177,9 @@ bool HandleJoinLanServer(
     bool bAnyPie = false;
     if (GEngine)
     {
-        for (const FWorldContext& WorldContext : GEngine->GetWorldContexts())
+        for (const FWorldContext* WorldContextHeld : McpHandlerUtils::GetEngineWorldContexts())
         {
+            const FWorldContext& WorldContext = *WorldContextHeld;
             UWorld* World = WorldContext.World();
             if (WorldContext.WorldType != EWorldType::PIE || !World)
             {

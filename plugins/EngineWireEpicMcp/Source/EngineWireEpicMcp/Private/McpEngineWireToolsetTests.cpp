@@ -4,12 +4,11 @@
 
 #if MCP_EPIC_HAS_TOOLSET_REGISTRY && WITH_DEV_AUTOMATION_TESTS
 #include "Dom/JsonObject.h"
-#include "Editor.h"
 #include "EngineWireSettings.h"
 #include "Features/IModularFeatures.h"
 #include "McpEpicMcpProvider.h"
 #include "Misc/AutomationTest.h"
-#include "ToolsetRegistry/ToolsetRegistrySubsystem.h"
+#include "ToolsetRegistry/ToolsetRegistry.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 
@@ -60,7 +59,12 @@ bool FMcpEngineWireToolsetSchemaTest::RunTest(const FString& Parameters)
 	(void)Parameters;
 	const FMcpEngineWireToolset Toolset;
 	TSharedPtr<FJsonObject> Schema;
+#if MCP_EPIC_HAS_TOOLSET_JSON_SCHEMA
+	Schema = Toolset.GetJsonSchema().GetJsonObject();
+	TestTrue(TEXT("the schema is a JSON object"), Schema.IsValid());
+#else
 	TestTrue(TEXT("the schema is JSON"), FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Toolset.GetJsonSchema()), Schema) && Schema.IsValid());
+#endif
 	if (!Schema.IsValid())
 	{
 		return false;
@@ -89,15 +93,15 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpEngineWireToolsetSwitchTest, "EngineWire.Ep
 bool FMcpEngineWireToolsetSwitchTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
-	UToolsetRegistrySubsystem* Subsystem = GEditor ? GEditor->GetEditorSubsystem<UToolsetRegistrySubsystem>() : nullptr;
+	UE::ToolsetRegistry::FToolsetRegistry* Registry = FMcpEngineWireToolset::LiveRegistry();
 	IModularFeatures& Features = IModularFeatures::Get();
-	if (!Subsystem || !Features.IsModularFeatureAvailable(IMcpEpicMcpProvider::FeatureName()))
+	if (!Registry || !Features.IsModularFeatureAvailable(IMcpEpicMcpProvider::FeatureName()))
 	{
 		AddInfo(TEXT("The Toolset Registry is not running in this editor: nothing to register."));
 		return true;
 	}
 	const IMcpEpicMcpProvider& Provider = Features.GetModularFeature<IMcpEpicMcpProvider>(IMcpEpicMcpProvider::FeatureName());
-	const auto InRegistry = [Subsystem]() { return Subsystem->ToolsetRegistry.Find(IMcpEpicMcpProvider::ToolsetName()).IsValid(); };
+	const auto InRegistry = [Registry]() { return Registry->Find(IMcpEpicMcpProvider::ToolsetName()).IsValid(); };
 
 	UEngineWireSettings* Settings = GetMutableDefault<UEngineWireSettings>();
 	const bool bWasOn = Settings->bEnableEpicMcp;

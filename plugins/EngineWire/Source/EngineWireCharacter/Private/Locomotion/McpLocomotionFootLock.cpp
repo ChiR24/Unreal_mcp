@@ -10,6 +10,7 @@
 // the bank reached.
 
 #include "Locomotion/McpFootPlan.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 
 #include "Animation/AnimSequence.h"
 #include "Animation/Skeleton.h"
@@ -116,7 +117,7 @@ bool HandleCompileFootLock(UEngineWireSubsystem& Self, const FString& RequestId,
 	In.Dt = In.Length / (NK - 1);
 	In.FineDt = Fine.Dt;
 	In.Pose = ReadKeys(Source, Ref, NK, In.Dt);
-	In.bLoop = Source->bLoop;
+	In.bLoop = MCP_SEQUENCE_LOOPS(*Source);
 	In.bRootMotion = Fine.bRootMotion;
 	In.Carry = Before.Carry;
 	In.Trigger = Options.Trigger;

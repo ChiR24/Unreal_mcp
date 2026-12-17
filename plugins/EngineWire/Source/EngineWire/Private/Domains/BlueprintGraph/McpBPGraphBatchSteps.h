@@ -19,6 +19,17 @@ struct FBatchState
     int32 AutoPlaced = 0;
     /** Guids of the nodes placed on that grid, for SettleAutoPlacedNodes. */
     TArray<FString> AutoPlacedGuids;
+    /** pinDefaults on a pin still a wildcard when its node was made (Array_Set's Item): set once the batch's links
+     *  have given it a type, after the last step (LastIndex). */
+    struct FDeferredDefault
+    {
+        int32 Index = 0;
+        FString Guid, Pin, StepId;
+        TSharedPtr<FJsonObject> Payload;
+        TSharedPtr<FJsonValue> Value;
+    };
+    TArray<FDeferredDefault> Deferred;
+    int32 LastIndex = -1;
 };
 
 /**

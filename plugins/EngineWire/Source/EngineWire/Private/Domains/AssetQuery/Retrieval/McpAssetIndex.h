@@ -43,11 +43,13 @@ bool SaveCaptions(const TMap<FString, FCaption>& Captions);
 /** The caption file's full path, as a reply names it. */
 FString CaptionsFilePath();
 
-/** The registry's assets under Folder (Class, when given, by class name), redirectors left out, in package path order. */
+/** The registry's assets under Folder that the caller may see (McpHandlerUtils::GetHeldAssets; Class, when given, by
+ *  class name), redirectors left out, in package path order. */
 TArray<FAssetData> AssetsUnder(const FString& Folder, const FString& Class);
 
-/** Brings the assets under Folder up to date until Deadline (FPlatformTime); OutPaths gets those with an entry, in path
- *  order; returns how many were left unread for want of time (another call goes on where this one stopped). */
+/** Brings the assets under Folder the caller may see up to date until Deadline (FPlatformTime); OutPaths gets those with
+ *  an entry, in path order; returns how many were left unread for want of time (another call goes on where this one
+ *  stopped). */
 int32 Refresh(FIndex& Index, const FString& Folder, const FString& Class, double Deadline, TArray<FString>& OutPaths);
 
 /** Brings one asset's entry up to date; false when it has no package on disk. */

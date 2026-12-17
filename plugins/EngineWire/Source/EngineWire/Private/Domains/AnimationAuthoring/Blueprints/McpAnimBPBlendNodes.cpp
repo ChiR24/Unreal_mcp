@@ -7,17 +7,20 @@ namespace McpAnimationAuthoring {
 
 namespace
 {
-// A blend node of type TNode at (X, Y); Comment names it so it can be found later.
+// A blend node of type TNode at (X, Y), named Name. The name is the node's object name, which a later edit finds it by;
+// it used to live only in NodeComment, so set_value NodeComment lost the node under the name it was made with. The
+// comment still shows the name on the graph.
 template <typename TNode>
-UAnimGraphNode_Base* CreateMcpBlendNode(UEdGraph& Graph, int32 X, int32 Y, const FString& Comment)
+UAnimGraphNode_Base* CreateMcpBlendNode(UEdGraph& Graph, int32 X, int32 Y, const FString& Name)
 {
     FGraphNodeCreator<TNode> NodeCreator(Graph);
     TNode* Node = NodeCreator.CreateNode();
     Node->NodePosX = X;
     Node->NodePosY = Y;
-    if (!Comment.IsEmpty())
+    if (!Name.IsEmpty())
     {
-        Node->NodeComment = Comment;
+        NameAnimGraphNode(*Node, Name);
+        Node->NodeComment = Name;
         Node->bCommentBubbleVisible = true;
     }
     NodeCreator.Finalize();
@@ -71,14 +74,16 @@ TSharedPtr<FJsonObject> HandleBlueprintBlendNodeActions(const FString& SubAction
         {
             ANIM_ERROR_RESPONSE(FString::Printf(TEXT("Unknown blendType '%s'; use TwoWayBlend, BlendListByBool, BlendListByInt or LayeredBoneBlend"), *BlendType), TEXT("UNKNOWN_BLEND_TYPE"));
         }
-        const FString CreatedNodeName = !NodeName.IsEmpty() ? NodeName
-            : FString::Printf(TEXT("%s_%d"), BlendType.StartsWith(TEXT("Layered")) ? TEXT("LayeredBlendNode") : TEXT("BlendNode"), BlendNode->NodeGuid.A);
+        // The name the node holds, which configure_anim_graph_node finds it by: a made-up BlendNode_<n> found nothing,
+        // and a nodeName already taken in the graph leaves the node the engine's name.
+        const FString CreatedNodeName = BlendNode->GetName();
 
         FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(AnimBP);
         SaveAnimAsset(AnimBP, bSave);
 
         Response->SetStringField(TEXT("nodeType"), CreatedNodeType);
         Response->SetStringField(TEXT("nodeName"), CreatedNodeName);
+        Response->SetStringField(TEXT("nodeId"), BlendNode->NodeGuid.ToString());
         ANIM_SUCCESS_RESPONSE(FString::Printf(TEXT("Blend node '%s' (name: %s) created"), *CreatedNodeType, *CreatedNodeName));
         return Response;
     }

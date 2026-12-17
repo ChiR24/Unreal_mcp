@@ -29,7 +29,7 @@ bool UEngineWireSubsystem::HandleControlEditorStartRecording(
 
   // A replay records the running game: the editor world has no game instance,
   // so DemoRec there did nothing while this still said "Recording started".
-  UWorld* World = GEditor->PlayWorld.Get();
+  UWorld* World = McpHandlerUtils::GetPlayWorld();
   if (!World) {
     SendAutomationError(Socket, RequestId,
                         TEXT("A replay records a running game; start Play In Editor first (control_editor play)"),
@@ -79,7 +79,7 @@ bool UEngineWireSubsystem::HandleControlEditorStopRecording(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
     TSharedPtr<FMcpBridgeWebSocket> Socket) {
   // It answered "Recording stopped" with nothing recording, even with no game running.
-  UWorld* World = GEditor->PlayWorld.Get();
+  UWorld* World = McpHandlerUtils::GetPlayWorld();
   if (!World || !World->GetDemoNetDriver()) {
     SendAutomationError(Socket, RequestId,
                         TEXT("No replay is recording: start_recording starts one while Play In Editor runs"),
@@ -99,7 +99,7 @@ namespace {
 // The level viewport bookmarks belong to, and the slot named by id. A non-numeric id used to read as 0 and
 // silently overwrite slot 0; now it is an error, as is a slot the level cannot hold.
 FEditorViewportClient* McpReadBookmarkSlot(const TSharedPtr<FJsonObject>& Payload, uint32& OutSlot, FString& OutError) {
-  FEditorViewportClient* Client = GCurrentLevelEditingViewportClient;
+  FEditorViewportClient* Client = McpHandlerUtils::GetLevelEditingViewportClient();
   if (!Client) {
     OutError = TEXT("No level viewport is open to hold bookmarks");
     return nullptr;

@@ -1,5 +1,6 @@
 #include "Domains/ControlEditor/McpEditorSupport.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Foundation/McpCompensationReceipt.h"
 #include "Misc/PackageName.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
@@ -52,7 +53,12 @@ bool UEngineWireSubsystem::HandleControlEditorOpenAsset(
   }
 
   // An editor started with -nullrhi opens asset editors too (its windows are drawn by the null renderer): it used to
-  // load the asset only and answer success ("editor window skipped"), keeping a list of its own for close_asset.
+  // load the asset only and answer success ("editor window skipped"), keeping a list of its own for close_asset. Where
+  // closing one there would end the editor, none is opened.
+  if (!McpHandlerUtils::CanOpenEditorWindows()) {
+    SendStandardErrorResponse(this, Socket, RequestId, TEXT("NO_RENDERER"), McpHandlerUtils::EditorWindowsRefused, nullptr);
+    return true;
+  }
   const bool bOpened = AssetEditorSS->OpenEditorForAsset(Asset);
 
   TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();

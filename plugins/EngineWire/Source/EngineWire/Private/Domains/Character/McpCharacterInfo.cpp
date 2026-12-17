@@ -167,7 +167,7 @@ bool HandleGetCharacterInfo(UEngineWireSubsystem* Self, const FString& RequestId
     {
         Result->SetBoolField(TEXT("bFindCameraComponentWhenViewTarget"), CharCDO->bFindCameraComponentWhenViewTarget);
     }
-    AddPlayerViewStateReport((GEditor && GEditor->PlayWorld) ? GEditor->PlayWorld.Get() : nullptr, Result);
+    AddPlayerViewStateReport(McpHandlerUtils::GetPlayWorld(), Result);
 
     TArray<TSharedPtr<FJsonValue>> VariableNames;
     for (const FBPVariableDescription& Var : Blueprint->NewVariables)

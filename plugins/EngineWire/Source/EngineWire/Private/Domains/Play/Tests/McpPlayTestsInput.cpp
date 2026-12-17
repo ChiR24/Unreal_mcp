@@ -35,7 +35,7 @@ bool Key(const FString& Name, bool bDown)
 
 bool Inject(const FPress& Press)
 {
-    UWorld* Play = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+    UWorld* Play = McpHandlerUtils::GetPlayWorld();
     APlayerController* Controller = Play ? Play->GetFirstPlayerController() : nullptr;
     ULocalPlayer* Player = Controller ? Controller->GetLocalPlayer() : nullptr;
     UEnhancedInputLocalPlayerSubsystem* Input = Player ? Player->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>() : nullptr;

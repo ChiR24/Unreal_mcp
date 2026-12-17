@@ -16,6 +16,7 @@
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpLayoutStyle
 {
@@ -68,7 +69,7 @@ bool HandleLearn(UEngineWireSubsystem* Bridge, const FString& RequestId, const T
                  TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
     using namespace HandlerDetail;
-    UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
     if (!World)
     {
         Bridge->SendAutomationError(Socket, RequestId, TEXT("No editor world is open."), TEXT("NO_WORLD"));

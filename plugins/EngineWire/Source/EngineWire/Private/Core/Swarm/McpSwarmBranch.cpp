@@ -11,13 +11,13 @@
 
 #include "Editor.h"
 #include "Engine/Level.h"
-#include "Engine/Selection.h"
 #include "EngineUtils.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
 #include "ScopedTransaction.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpSwarm
 {
@@ -71,7 +71,7 @@ TArray<FString> OutsideCaller(const FShelf& Shelf)
 			Out.AddUnique(Actor ? Actor->GetActorLabel() : Object->GetPathName());
 		}
 	}
-	const UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	const UWorld* World = McpHandlerUtils::GetEditorWorldUnheld();
 	const ULevel* Into = World ? World->GetCurrentLevel() : nullptr;
 	if (!Shelf.Copies.IsEmpty() && Into && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Into))
 	{
@@ -84,7 +84,7 @@ TArray<FString> OutsideCaller(const FShelf& Shelf)
 // to their parents before, spawned actors copied and removed, deleted ones pasted back.
 TSharedPtr<FShelf> Shelve(const FString& Agent, FAgentLog& Branch)
 {
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "ShelveBranch", "Shelve an agent's branch"));
 	const FReplaying Replaying(Agent);
 	TSharedPtr<FShelf> Shelf = MakeShared<FShelf>();
@@ -164,7 +164,8 @@ TSharedPtr<FShelf> Shelve(const FString& Agent, FAgentLog& Branch)
 
 AActor* PasteOne(const FString& CopyText)
 {
-	return CopyText.IsEmpty() || Paste(CopyText) == 0 ? nullptr : GEditor->GetSelectedActors()->GetTop<AActor>();
+	const TArray<AActor*> Pasted = CopyText.IsEmpty() ? TArray<AActor*>() : Paste(CopyText);
+	return Pasted.IsEmpty() ? nullptr : Pasted[0];
 }
 
 bool HandleBranch(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)

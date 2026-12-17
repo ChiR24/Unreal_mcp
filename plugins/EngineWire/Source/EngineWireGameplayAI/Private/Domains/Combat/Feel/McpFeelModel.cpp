@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 // The combat feel model: one 60 Hz step of the moveset, as the Blueprint's CombatStep runs it.
 #include "Domains/Combat/Feel/McpFeel.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 
 #include "Components/SceneComponent.h"
 #include "GameFramework/Actor.h"

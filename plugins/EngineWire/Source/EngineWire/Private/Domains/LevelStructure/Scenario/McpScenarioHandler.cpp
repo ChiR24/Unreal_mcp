@@ -13,6 +13,7 @@
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "HAL/PlatformTime.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpScenario
 {
@@ -60,7 +61,7 @@ bool HandleGenerateScenario(UEngineWireSubsystem* Bridge, const FString& Request
     Job.bSpawn = !GetJsonBoolField(Payload, TEXT("dryRun"), false);
     const double Budget = FMath::Clamp(GetJsonIntField(Payload, TEXT("budgetMs"), 10000), 200, 60000) / 1000.0;
     Job.Deadline = Began + Budget;
-    UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
     Job.World = World;
     if (Job.Variants < 1 || Job.Variants > 50)
     {

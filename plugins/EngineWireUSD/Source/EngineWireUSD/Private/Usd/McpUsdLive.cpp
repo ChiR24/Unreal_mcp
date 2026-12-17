@@ -20,6 +20,7 @@
 #include "pxr/usd/usdGeom/tokens.h"
 #include "pxr/usd/usdGeom/xformable.h"
 #include "USDIncludesEnd.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpUsd
 {
@@ -106,8 +107,12 @@ FString RootLayerOf(AActor& StageActor)
 AActor* FindStageActor(const FString& Name)
 {
 	const IMcpUsdStageActor* Bridge = IMcpUsdStageActor::Get();
-	UWorld* World = GEditor && Bridge ? GEditor->GetEditorWorldContext().World() : nullptr;
-	for (TActorIterator<AActor> It(World, World ? Bridge->ActorClass() : nullptr); World && It; ++It)
+	UWorld* World = GEditor && Bridge ? McpHandlerUtils::GetEditorWorld() : nullptr;
+	if (!World)
+	{
+		return nullptr;
+	}
+	for (TActorIterator<AActor> It(World, Bridge->ActorClass()); It; ++It)
 	{
 		if (It->GetActorLabel() == Name || It->GetName() == Name)
 		{

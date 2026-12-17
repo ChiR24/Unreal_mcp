@@ -3,8 +3,9 @@
 // move. From UE 5.7 restoring an enum's saved state from the undo buffer asserts (UEnum::FNameData::Initialize,
 // check(NumValues == 0)) and crashed the editor on Ctrl+Z, so the enum is never recorded that way: while the edit runs
 // it is not transactional (the engine's own Modify calls record nothing), and as the edit closes its values and
-// properties before and after go into the open step as one change undo writes back with SetEnums. Behaviour belongs to
-// the integration cases in tests/mcp-tools/core/enum.test.mjs (undo and redo of each edit).
+// properties before and after go into the open step as one change undo writes back with SetEnums. split_enum's display
+// names are one such edit, and set_enum_value_metadata records no enum. Behaviour belongs to the integration cases in
+// tests/mcp-tools/core/enum.test.mjs (undo and redo of each edit).
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -46,6 +47,23 @@ describe('enum value edits: one undo step on every 5.x, never the enum\'s saved 
       expect(body.indexOf('McpSafeAssetSave(Enum)')).toBeGreaterThan(commit);
     });
   }
+
+  it('split_enum: the new enum\'s display names are one Split Enum edit, committed inside it and saved after it closes', () => {
+    const split = read('Domains', 'AssetWorkflow', 'Enums', 'McpAssetEnumSplit.cpp');
+    const edit = split.search(/const FMcpEnumEdit \w+\(TEXT\("[^"]+"\), NewEnum, \w+\);/u);
+    expect(edit).toBeGreaterThan(0);
+    // Each engine call alone was a step holding the enum's saved state: the write barrier and undo could not apply it.
+    expect(split.indexOf('FEnumEditorUtils::SetEnumeratorDisplayName(')).toBeGreaterThan(edit);
+    const commit = split.indexOf('CommitEnum(NewEnum);');
+    expect(commit).toBeGreaterThan(split.indexOf('FEnumEditorUtils::SetEnumeratorDisplayName('));
+    expect(split).not.toMatch(/FinalizeEnum\(|->Modify\(\);/u);
+    expect(split.indexOf('McpSafeAssetSave(NewEnum)')).toBeGreaterThan(commit);
+  });
+
+  it('set_enum_value_metadata never records the enum: its metadata is the package\'s', () => {
+    expect(branch('set_enum_value_metadata')).not.toMatch(/Enum->Modify\(\);/u);
+    expect(branch('set_enum_value_metadata')).toContain('Enum->SetMetaData(*Key, *Value, Index);');
+  });
 
   it('the engine moves of a reorder run inside its one edit', () => {
     const body = branch('reorder_enum_values');

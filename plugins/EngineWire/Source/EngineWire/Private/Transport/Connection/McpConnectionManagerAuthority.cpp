@@ -66,10 +66,26 @@ FMcpCapabilityPrincipal FMcpConnectionManager::GetSocketPrincipal(FMcpBridgeWebS
 	return FMcpCapabilityPrincipal{};
 }
 
-void FMcpConnectionManager::ForgetSocketPrincipal(FMcpBridgeWebSocket* SocketPtr)
+bool FMcpConnectionManager::FindLiveSocketPrincipal(FMcpBridgeWebSocket* SocketPtr, FMcpCapabilityPrincipal& OutPrincipal)
 {
 	FScopeLock Lock(&AuthSocketsMutex);
-	SocketPrincipals.Remove(SocketPtr);
+	const FMcpCapabilityPrincipal* Found = SocketPrincipals.Find(SocketPtr);
+	if (!Found || !AuthenticatedSockets.Contains(SocketPtr))
+	{
+		return false;
+	}
+	OutPrincipal = *Found;
+	return true;
+}
+
+void FMcpConnectionManager::ForgetSocketPrincipal(FMcpBridgeWebSocket* SocketPtr)
+{
+	{
+		FScopeLock Lock(&AuthSocketsMutex);
+		SocketPrincipals.Remove(SocketPtr);
+	}
+	FScopeLock Lock(&LogSubscribersMutex);
+	LogSubscriberSockets.Remove(SocketPtr);
 }
 
 void FMcpConnectionManager::SendBridgeAck(

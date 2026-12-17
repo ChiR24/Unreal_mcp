@@ -8,6 +8,7 @@
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Components/StaticMeshComponent.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 #include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
 #include "MaterialEditingLibrary.h"
@@ -54,12 +55,16 @@ int32 UsageFlags(const UMaterial* Material)
 
 void ReadNanite(UWorld* World, int64 CandidateTriangles, FRead& Read, const TSharedPtr<FJsonObject>& Facts)
 {
+    if (!World)
+    {
+        return;
+    }
     using McpDatalog::FValue;
     const auto N = [](int64 V) { return FValue::Number(V); };
     Read.Facts.Add(TEXT("setting"), {FValue::Symbol(TEXT("candidate_triangles")), N(CandidateTriangles)});
     TSet<const UStaticMesh*> Seen;
     int32 Nanite = 0, Plain = 0;
-    for (TActorIterator<AActor> It(World); World && It; ++It)
+    for (TActorIterator<AActor> It(World); It; ++It)
     {
         TInlineComponentArray<UStaticMeshComponent*> Components(*It);
         for (UStaticMeshComponent* Component : Components)
@@ -115,7 +120,8 @@ void ReadShaders(const FString& Root, int32 Offset, int32 Limit, bool bComplexit
     Filter.bRecursiveClasses = true;
     MCP_AR_FILTER_ADD_CLASS(Filter, UMaterialInterface::StaticClass());
     TArray<FAssetData> Assets;
-    FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get().GetAssets(Filter, Assets);
+    // Only the materials the caller may see (the path is /Game when omitted), so materialsTotal counts nothing else.
+    McpHandlerUtils::GetHeldAssets(FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get(), Filter, Assets);
     // The registry lists loaded assets first, so the order would change once a first audit loaded them: by path instead.
     Assets.Sort([](const FAssetData& A, const FAssetData& B) { return A.PackageName.LexicalLess(B.PackageName); });
     int32 Measured = 0, NotCompiled = 0, Heaviest = 0;

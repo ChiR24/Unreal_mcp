@@ -89,7 +89,7 @@ struct FResult
     TArray<FDropped> Dropped; // the spec's assertions left out of the run, with why
     TArray<FString> ScriptErrors;
     double GameSeconds = 0.0;
-    int32 Frames = 0;
+    int32 Frames = 0; // the Play frames sampled (FStallWatch::Stepped)
 };
 
 /** The spec a call makes: requirements whose post-call verdict was ok become invariants, the others are dropped (they
@@ -170,22 +170,34 @@ bool Delete(const FString& Id, FString& OutError);
 TSharedPtr<FJsonObject> SpecToJson(const FSpec& Spec);
 TSharedPtr<FJsonObject> ResultToJson(const FResult& Result);
 
+/** The step a test is run at: Spec.Fps, raised until the physics clock follows the game's. Chaos takes at most
+ *  MaxPhysicsDeltaTime a frame (MaxSubsteps x MaxSubstepDeltaTime when substepping), so a longer step runs physics
+ *  slower than the game times the test states. */
+ENGINEWIRE_API double SteppedFps(const FSpec& Spec);
+
 /** The package of the level open in the editor (/Game/Maps/Arena; /Temp/Untitled_1 for one never saved). */
 FString OpenLevel();
 
 /** Whether a sampling test is stuck (McpPlayTestsStall.cpp). Sampling waits on game time and on look frames: a game
  *  that pauses itself or dilates time to a crawl, or a look frame that never comes, would hold a run (and refuse every
- *  later one) forever. Game time standing still for StallTimeoutSeconds of real time, or more frames than the fixed
- *  step needs to reach End twice over, is stuck. */
+ *  later one) forever. Game time standing still for StallTimeoutSeconds of real time, or more Play frames than the
+ *  fixed step needs to reach End twice over, is stuck. A Play frame is one the game's world stepped in: the editor skips
+ *  Play's tick while Slate holds responsive mode (as it does while assets compile), and such a frame counts only
+ *  toward the real time. */
 struct FStallWatch
 {
     static constexpr double StallTimeoutSeconds = 10.0;
     double LastNow = 0.0;         // the latest game time seen, from Play's start
     double LastAdvanceReal = 0.0; // the real time game time last moved on
-    /** Sampling begins at real time Real. */
-    void Start(double Real);
-    /** Frames sampled so far, at game time Now and real time Real, of a test that runs to End at Fps: why it is stuck,
-     *  empty while it is not. */
+    double LastWorldReal = 0.0;   // the game world's own real clock when it last stepped
+    /** Sampling begins at real time Real, with the game world's own real clock (UWorld::GetRealTimeSeconds) at
+     *  WorldReal. */
+    void Start(double Real, double WorldReal);
+    /** Whether the game world stepped since the last call, from its own real clock at WorldReal: the clock moves on in
+     *  every tick of the world, paused or not, and stands still in a frame the editor skipped Play's tick. */
+    bool Stepped(double WorldReal);
+    /** Play frames sampled so far, at game time Now and real time Real, of a test that runs to End at Fps: why it is
+     *  stuck, empty while it is not. */
     FString Check(double Now, double Real, int32 Frames, double End, double Fps);
 };
 

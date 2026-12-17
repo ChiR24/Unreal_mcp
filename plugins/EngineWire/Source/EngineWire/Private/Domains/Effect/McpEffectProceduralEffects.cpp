@@ -34,13 +34,13 @@ bool HandleCleanup(const FEffectActionContext& Context)
         return true;
     }
     // The editor actor subsystem lists nothing while a game plays, so this answered removed=0 as if done.
-    if (GEditor->PlayWorld)
+    if (McpHandlerUtils::IsPlaySessionRunning())
     {
         Context.SendError(TEXT("Stop Play In Editor first: cleanup deletes actors from the level being edited"), TEXT("PIE_ACTIVE"));
         return true;
     }
     TArray<UObject*> Matches;
-    for (AActor* Actor : ActorSubsystem->GetAllLevelActors())
+    for (AActor* Actor : McpHandlerUtils::GetAllLevelActors())
     {
         if (Actor && McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor) && !Actor->GetActorLabel().IsEmpty() && Actor->GetActorLabel().StartsWith(Filter, ESearchCase::IgnoreCase))
         {

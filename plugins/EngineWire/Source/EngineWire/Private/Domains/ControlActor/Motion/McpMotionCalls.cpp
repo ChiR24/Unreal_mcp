@@ -44,6 +44,10 @@ bool McpParseMotionCalls(const TSharedPtr<FJsonObject> &Payload, TFunctionRef<UO
                       : FString::Printf(TEXT("calls: %s has no function %s."), *Target->GetClass()->GetName(), *Call.FunctionName);
       return false;
     }
+    if (const FString Console = McpConsoleFunctionRefusal(Function); !Console.IsEmpty()) {
+      Error = TEXT("calls: ") + Console;
+      return false;
+    }
     Call.Target = Target;
     Call.Function = Function;
     Out.Add(MoveTemp(Call));

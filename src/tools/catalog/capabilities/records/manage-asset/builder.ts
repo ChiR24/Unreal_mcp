@@ -35,6 +35,7 @@ export const MATERIAL_PARAMETER_ASSETS: JsonObject = {
 // without its prefix, the prefixed name, or the Details panel label, in any case.
 export const MATERIAL_DOMAIN: JsonObject = { type: 'string', description: 'Material domain: Surface, DeferredDecal, LightFunction, Volume, PostProcess or UI (a widget, brush or font material). The Details panel label (User Interface) and the MD_ name work too.' };
 export const BLEND_MODE: JsonObject = { type: 'string', description: 'Blend mode, such as Opaque, Masked, Translucent, Additive, Modulate or AlphaComposite. The Details panel label and the BLEND_ name work too.' };
+export const TRANSLUCENCY_LIGHTING_MODE: JsonObject = { type: 'string', description: 'How a translucent material is lit: SurfacePerPixelLighting (Surface ForwardShading, with specular highlights), SurfaceTranslucencyVolume, VolumetricNonDirectional (the engine default, no specular), VolumetricDirectional, VolumetricPerVertexNonDirectional or VolumetricPerVertexDirectional. The Details panel label and the TLM_ name work too.' };
 export const SHADING_MODEL: JsonObject = { type: 'string', description: 'Shading model, such as DefaultLit, Unlit, Subsurface, ClearCoat or TwoSidedFoliage. The Details panel label and the MSM_ name work too.' };
 export const arr = (desc: string): JsonObject => ({ type: 'array', items: { type: 'string' }, description: desc });
 export const arrObj = (desc: string): JsonObject => ({ type: 'array', items: { type: 'object', 'x-unreal-reflection-boundary': true }, description: desc });

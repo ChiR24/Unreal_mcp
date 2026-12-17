@@ -2,6 +2,7 @@
 
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
+#include "Domains/Log/McpLogReaders.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
@@ -140,6 +141,13 @@ TSharedPtr<FJsonObject> DeleteOneOutputFile(FString Path, FString& OutErrorCode,
 bool HandleListOutputFiles(UEngineWireSubsystem* Self, const FString& RequestId,
                            const TSharedPtr<FJsonObject>& Payload,
                            FSystemControlSocket RequestingSocket) {
+  // The output folders hold every caller's screenshots, exports and reports, and read_output_file is refused a caller held
+  // to paths for that reason: so is their listing, whose file names said what other callers made.
+  FString Refusal;
+  if (McpLogReaders::RefuseWholeEditorRecord(TEXT("The MCP's output folders record"), Refusal)) {
+    Self->SendAutomationError(RequestingSocket, RequestId, Refusal, TEXT("PATH_NOT_PERMITTED"));
+    return true;
+  }
   const int32 Limit = ReadClampedInt(Payload, TEXT("limit"), DefaultListedOutputFiles, 1, MaxListedOutputFiles);
   const int32 Offset = ReadClampedInt(Payload, TEXT("offset"), 0, 0, MAX_int32);
   FString RootFilter;
@@ -229,6 +237,11 @@ bool HandleListOutputFiles(UEngineWireSubsystem* Self, const FString& RequestId,
 bool HandleDeleteOutputFile(UEngineWireSubsystem* Self, const FString& RequestId,
                             const TSharedPtr<FJsonObject>& Payload,
                             FSystemControlSocket RequestingSocket) {
+  FString Refusal; // nor may it delete what other callers made there
+  if (McpLogReaders::RefuseWholeEditorRecord(TEXT("The MCP's output folders record"), Refusal)) {
+    Self->SendAutomationError(RequestingSocket, RequestId, Refusal, TEXT("PATH_NOT_PERMITTED"));
+    return true;
+  }
   const TArray<TSharedPtr<FJsonValue>>* PathValues = nullptr;
   if (!Payload->TryGetArrayField(TEXT("paths"), PathValues) || PathValues == nullptr) {
     FString Path;

@@ -13,6 +13,7 @@
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "GameFramework/SaveGame.h"
 #include "HAL/FileManager.h"
@@ -46,7 +47,7 @@ void LoadBlueprintSaves(const FString& Root)
     Filter.bRecursivePaths = true;
     MCP_AR_FILTER_ADD_CLASS(Filter, UBlueprint::StaticClass());
     TArray<FAssetData> Assets;
-    FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get().GetAssets(Filter, Assets);
+    McpHandlerUtils::GetHeldAssets(FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get(), Filter, Assets);
     int32 Loaded = 0;
     for (const FAssetData& Asset : Assets)
     {
@@ -143,12 +144,15 @@ bool Handle(UEngineWireSubsystem* Bridge, const FString& RequestId, const TShare
     FRead Read;
     if (Checks.Contains(TEXT("classes")))
     {
+        // Every SaveGame class loaded is read, whoever loaded it: a path-restricted caller's audit reads, lists and counts
+        // only those whose package it may be told of (the project's native classes and its own Blueprints).
         LoadBlueprintSaves(Root);
         for (TObjectIterator<UClass> It; It; ++It)
         {
             const FString Name = It->GetName();
             if (*It == USaveGame::StaticClass() || !It->IsChildOf(USaveGame::StaticClass()) || It->HasAnyClassFlags(CLASS_NewerVersionExists | CLASS_Deprecated) ||
-                Name.StartsWith(TEXT("SKEL_")) || Name.StartsWith(TEXT("REINST_")) || FromEngine(**It) || It->GetOutermost() == GetTransientPackage())
+                Name.StartsWith(TEXT("SKEL_")) || Name.StartsWith(TEXT("REINST_")) || FromEngine(**It) || It->GetOutermost() == GetTransientPackage() ||
+                !McpHandlerUtils::HeldPackage(It->GetOutermost()->GetName()))
             {
                 continue;
             }

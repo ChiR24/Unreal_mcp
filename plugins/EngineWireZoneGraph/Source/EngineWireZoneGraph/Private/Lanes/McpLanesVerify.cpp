@@ -16,6 +16,7 @@
 #include "Engine/World.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpLanes
 {
@@ -148,7 +149,7 @@ bool Judge(UWorld* World, const FAgent& Agent, bool bGround, TSharedPtr<FJsonObj
 bool HandleVerifyLaneGraph(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
 	// In Play, the lanes the running level carries (what Mass agents will use); else the editor's level.
-	UWorld* World = GEditor ? (GEditor->PlayWorld ? GEditor->PlayWorld.Get() : GEditor->GetEditorWorldContext().World()) : nullptr;
+	UWorld* World = GEditor ? (McpHandlerUtils::IsPlaySessionRunning() ? McpHandlerUtils::GetPlayWorld() : McpHandlerUtils::GetEditorWorld()) : nullptr;
 	FAgent Agent;
 	Agent.WidthCm = FMath::Clamp(GetJsonNumberField(Payload, TEXT("agentWidthCm"), Agent.WidthCm), 1.0, 10000.0);
 	Agent.HeightCm = FMath::Clamp(GetJsonNumberField(Payload, TEXT("agentHeightCm"), Agent.HeightCm), 1.0, 10000.0);

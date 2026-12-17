@@ -64,10 +64,21 @@ bool McpBindJsonArgsToParams(UFunction *Function,
   return true;
 }
 
+FString McpConsoleFunctionRefusal(const UFunction *Function) {
+  return Function && Function->HasAnyFunctionFlags(FUNC_Exec)
+             ? FString::Printf(TEXT("%s is a console command: run it with system_control console_command, where the ")
+                               TEXT("console's rules apply. Nothing was called."), *Function->GetName())
+             : FString();
+}
+
 bool McpInvokeWithArgs(UObject *Target, UFunction *Function, const TSharedPtr<FJsonObject> &Args,
                        TSharedPtr<FJsonObject> &OutOutputs, TArray<TSharedPtr<FJsonValue>> &OutUnset, FString &OutError) {
   if (Target == nullptr || Function == nullptr) {
     OutError = TEXT("No object or function to call.");
+    return false;
+  }
+  OutError = McpConsoleFunctionRefusal(Function);
+  if (!OutError.IsEmpty()) {
     return false;
   }
   FEditorScriptExecutionGuard ScriptGuard;

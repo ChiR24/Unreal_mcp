@@ -1,0 +1,92 @@
+// preflight_submit (EngineWireInfra Private/Preflight): a change judged before it is submitted. Unreal assets are
+// binary and saved one file per package (a World Partition level one file per actor), so a submit can lose another's
+// work or leave the server's head broken. The reader exports the change (each file with its operation), each file's
+// source control class, which packages the server has and which this working copy has, each local package's
+// references, and, for a package whose head differs from the copy here (changed here, or behind the server), the
+// references of its head revision as read from the server. The rules build the head after the submit (the change's
+// files as they are here, every other file as the server has it), and a conflict is what the submit would break that
+// was whole before it, or a file of the change another user holds or changed. Nothing broken at head already blocks.
+
+.decl change(p: symbol, op: symbol)           // in the change: add, edit or delete
+.decl state(p: symbol, class: symbol, who: symbol)
+.decl on_server(p: symbol)                    // the head before the submit has it
+.decl local(p: symbol)                        // this working copy has it
+.decl modified(p: symbol)                     // changed here (saved), in the change or not
+.decl differs(p: symbol)                      // its head is not the copy here (changed here, or behind the server)
+.decl dep(a: symbol, b: symbol)               // the copy here of a refers to b
+.decl head_dep(a: symbol, b: symbol)          // the head revision of a (differs) refers to b, read from the server
+.decl head_unread(a: symbol)                  // differs, and its head revision could not be read
+.decl managed(p: symbol)                      // under the judged content roots
+.decl unsaved(p: symbol)                      // changed in the editor and not saved
+.decl actor_of(a: symbol, m: symbol)          // a's file holds one actor of map m (one file per actor)
+
+.decl in(p: symbol)
+.decl head(a: symbol, b: symbol)
+.decl after(p: symbol)
+.decl after_dep(a: symbol, b: symbol)
+.decl before_dep(a: symbol, b: symbol)
+.decl broken_after(a: symbol, b: symbol)
+.decl broken_before(a: symbol, b: symbol)
+.decl new_break(a: symbol, b: symbol)
+.decl blast(p: symbol)
+.decl conflict(kind: symbol, p: symbol, other: symbol, who: symbol)
+.decl warning(kind: symbol, p: symbol, other: symbol, who: symbol)
+.decl verdict(v: symbol)
+.output conflict, warning, blast, verdict, new_break
+
+in(p) :- change(p, _).
+
+// The head before the submit: what the server has (a file unchanged here and current is the same as the copy here).
+head(a, b) :- dep(a, b), on_server(a), !differs(a).
+head(a, b) :- head_dep(a, b).
+before_dep(a, b) :- head(a, b).
+before_dep(a, m) :- on_server(a), actor_of(a, m).
+
+// The head after it: the change's files as they are here, every other file as the server has it. An actor's file
+// stands in its map: without the map the actor is in no level.
+after(p) :- change(p, "add").
+after(p) :- change(p, "edit").
+after(p) :- on_server(p), !change(p, "delete").
+after_dep(a, b) :- change(a, "add"), dep(a, b).
+after_dep(a, b) :- change(a, "edit"), dep(a, b).
+after_dep(a, b) :- after(a), !in(a), head(a, b).
+after_dep(a, m) :- after(a), actor_of(a, m).
+
+// A reference to a judged package the head does not have; one the submit makes, not one already there.
+broken_after(a, b) :- after_dep(a, b), after(a), managed(b), !after(b).
+broken_before(a, b) :- before_dep(a, b), on_server(a), managed(b), !on_server(b).
+new_break(a, b) :- broken_after(a, b), !broken_before(a, b).
+
+// The files of the change others hold or changed: the submit fails or overwrites their work.
+conflict("locked_by_other", p, "", w) :- in(p), state(p, "locked_by_other", w).
+conflict("not_at_head", p, "", "") :- in(p), state(p, "not_at_head", _).
+conflict("conflicted", p, "", "") :- in(p), state(p, "conflicted", _).
+conflict("other_branch", p, "", w) :- in(p), state(p, "other_branch", w).
+// The editor holds changes the files on disk do not: the submit would send the file without them.
+conflict("unsaved", p, "", "") :- in(p), unsaved(p).
+// What the submit breaks at head.
+conflict("map_left_out", a, m, "") :- new_break(a, m), actor_of(a, m), local(m).
+conflict("missing_dependency", a, b, "") :- new_break(a, b), in(a), local(b), !in(b), !actor_of(a, b).
+conflict("deleted_while_referenced", a, b, w) :- new_break(a, b), change(b, "delete"), !in(a), state(a, _, w).
+conflict("deleted_while_referenced", a, b, "") :- new_break(a, b), change(b, "delete"), !in(a), !state(a, _, _).
+conflict("submits_reference_to_deleted", a, b, "") :- new_break(a, b), change(b, "delete"), in(a).
+conflict("broken_reference", a, b, "") :- new_break(a, b), in(a), !local(b), !change(b, "delete").
+
+// Worth knowing, not blocking. A referencer left out whose own copy here no longer refers to the deleted package: its
+// change (a rename's fixup) belongs in this submit.
+warning("fix_left_out", a, b, "") :- conflict("deleted_while_referenced", a, b, _), modified(a), !dep(a, b).
+warning("edited_unlocked", p, "", "") :- change(p, "edit"), state(p, "lockable", _).
+warning("orphaned_actor", a, m, "") :- actor_of(a, m), change(m, "delete"), after(a).
+warning("head_unread", a, "", "") :- head_unread(a), blast(a).
+
+// The blast radius: every package whose head refers, at any depth, to a file of the change; and the files in it that
+// others hold.
+blast(p) :- in(p).
+blast(a) :- blast(b), after_dep(a, b).
+blast(a) :- blast(b), before_dep(a, b).
+warning("affects_held", a, "", w) :- blast(a), !in(a), state(a, "locked_by_other", w).
+
+.decl blocked()
+blocked() :- conflict(_, _, _, _).
+verdict("blocked") :- blocked().
+verdict("clean") :- !blocked().

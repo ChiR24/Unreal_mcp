@@ -115,9 +115,15 @@ void Finish(FWatch& Watch, UGeometryCollectionComponent& Component, double Playe
 	if (UEngineWireSubsystem* Bridge = Watch.Bridge.Get())
 	{
 		Bridge->ClearAutomationRequestCancellation(Watch.RequestId);
-		Bridge->SendAutomationResponse(Watch.Socket, Watch.RequestId, true, FString::Printf(TEXT("%s taken out of %s: %d pieces predicted to fall, %d fell (%d as predicted); %s."),
+		// Answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal, change
+		// watch, undo block, journal), which a reply sent straight from here would skip.
+		const FString Message = FString::Printf(TEXT("%s taken out of %s: %d pieces predicted to fall, %d fell (%d as predicted); %s."),
 			*Watch.Model.Pieces[Watch.Removed].Name, *Result->GetStringField(TEXT("actorName")), Watch.Predicted.Num(), FellAsPredicted.Num() + FellUnexpected.Num(),
-			FellAsPredicted.Num(), *Result->GetStringField(TEXT("verdict"))), Result);
+			FellAsPredicted.Num(), *Result->GetStringField(TEXT("verdict")));
+		Bridge->RunLatentReply(Watch.RequestId, TEXT("animation_physics test_collapse"), [Bridge, Socket = Watch.Socket, RequestId = Watch.RequestId, Message, Result]()
+		{
+			Bridge->SendAutomationResponse(Socket, RequestId, true, Message, Result);
+		});
 	}
 }
 
@@ -126,12 +132,17 @@ bool Tick(const TSharedRef<FWatch>& Watch, const TSharedRef<bool>& bCancelled)
 	UEngineWireSubsystem* Bridge = Watch->Bridge.Get();
 	UGeometryCollectionComponent* Component = Watch->Component.Get();
 	UWorld* World = Component ? Component->GetWorld() : nullptr;
-	if (!Bridge || *bCancelled || !World || !GEditor || GEditor->PlayWorld != World)
+	if (!Bridge || *bCancelled || !World || !GEditor || McpHandlerUtils::GetPlayWorld() != World)
 	{
 		if (Bridge)
 		{
 			Bridge->ClearAutomationRequestCancellation(Watch->RequestId);
-			Bridge->SendAutomationError(Watch->Socket, Watch->RequestId, *bCancelled ? TEXT("Cancelled.") : TEXT("Play stopped before the watch ended."), *bCancelled ? TEXT("CANCELLED") : TEXT("NOT_PLAYING"));
+			// From the core ticker, after the dispatch ended: inside the request's brackets again, as every answer here.
+			const bool bWasCancelled = *bCancelled;
+			Bridge->RunLatentReply(Watch->RequestId, TEXT("animation_physics test_collapse"), [Bridge, Watch, bWasCancelled]()
+			{
+				Bridge->SendAutomationError(Watch->Socket, Watch->RequestId, bWasCancelled ? TEXT("Cancelled.") : TEXT("Play stopped before the watch ended."), bWasCancelled ? TEXT("CANCELLED") : TEXT("NOT_PLAYING"));
+			});
 		}
 		return false;
 	}
@@ -145,8 +156,11 @@ bool Tick(const TSharedRef<FWatch>& Watch, const TSharedRef<bool>& bCancelled)
 		}
 		// The game is paused or barely advancing: a collapse watched for less than its time is no answer.
 		Bridge->ClearAutomationRequestCancellation(Watch->RequestId);
-		Bridge->SendAutomationError(Watch->Socket, Watch->RequestId, FString::Printf(TEXT("The game advanced %.2f of the %.2f s watched in %.0f s of wall time (paused, or far below real time): the collapse was not seen through."),
-			Played, Watch->Seconds, Waited), TEXT("PLAY_TIMEOUT"));
+		Bridge->RunLatentReply(Watch->RequestId, TEXT("animation_physics test_collapse"), [Bridge, Watch, Played, Waited]()
+		{
+			Bridge->SendAutomationError(Watch->Socket, Watch->RequestId, FString::Printf(TEXT("The game advanced %.2f of the %.2f s watched in %.0f s of wall time (paused, or far below real time): the collapse was not seen through."),
+				Played, Watch->Seconds, Waited), TEXT("PLAY_TIMEOUT"));
+		});
 		return false;
 	}
 	Finish(*Watch, *Component, Played);
@@ -156,7 +170,7 @@ bool Tick(const TSharedRef<FWatch>& Watch, const TSharedRef<bool>& bCancelled)
 
 bool HandleTestCollapse(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-	UWorld* World = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+	UWorld* World = McpHandlerUtils::GetPlayWorld();
 	if (!World)
 	{
 		Bridge.SendAutomationError(Socket, RequestId, TEXT("Start Play first: the collapse is simulated in the game."), TEXT("NOT_PLAYING"));

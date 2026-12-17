@@ -24,6 +24,16 @@ describe('availability.compiled', () => {
     expect(compiled('animation_physics.setup_retargeting')).toEqual(['IKRIG_BATCH_RETARGET']);
     expect(compiled('animation_physics.skin_mesh_to_skeleton')).toEqual(['GEOMETRY_SCRIPT_BONE_WEIGHTS']);
     expect(compiled('manage_audio.get_metasound_graph')).toEqual(['METASOUND_GRAPH_DATA']);
+    for (const action of ['compile_impact_sound', 'audit_impact_sound']) {
+      expect(compiled(`manage_audio.${action}`)).toEqual(['MODAL_GRAPH']);
+    }
+    for (const action of ['compile_adaptive_music', 'audit_adaptive_music', 'play_adaptive_music', 'set_music_state']) {
+      expect(compiled(`manage_audio.${action}`)).toEqual(['MUSIC_GRAPH']);
+    }
+    expect(compiled('manage_audio.analyze_music')).toBeUndefined();
+    for (const action of ['compile_sweeteners', 'audit_sweeteners', 'play_sweeteners']) {
+      expect(compiled(`manage_audio.${action}`)).toEqual(['SWEETENERS']);
+    }
     expect(compiled('system_control.list_game_features')).toEqual(['GAME_FEATURES']);
     expect(compiled('system_control.set_game_feature_active')).toEqual(['GAME_FEATURES']);
     const geometry = index.byParentTool.get('manage_geometry') ?? [];

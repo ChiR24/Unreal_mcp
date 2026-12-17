@@ -137,6 +137,7 @@ void PrepareVariables(UBlueprint &SaveGame, const TArray<FVersion> &History) {
   for (const FName &Name : Drop) {
     FBlueprintEditorUtils::RemoveMemberVariable(&SaveGame, Name);
   }
+  AddNewFields(SaveGame, History);
 }
 
 TSharedPtr<FJsonObject> SchemaRecipe(const TArray<FVersion> &History, const TArray<FSaveField> &Fields) {

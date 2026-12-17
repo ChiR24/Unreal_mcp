@@ -23,12 +23,13 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformTime.h"
 #include "Kismet/GameplayStatics.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpPhotoMode
 {
 namespace
 {
-UWorld* PlayWorld() { return GEditor ? GEditor->PlayWorld.Get() : nullptr; }
+UWorld* PlayWorld() { return McpHandlerUtils::GetPlayWorld(); }
 
 bool Watchable(const AActor& Actor)
 {
@@ -65,6 +66,9 @@ public:
 	FLimits Limits;
 	FEnvelope Envelope;
 	bool bWePaused = false;
+	// The Play world judged for the caller at the start. The ticker runs with no caller, so PlayWorld() judges nothing
+	// there: a world that replaced it (Play stopped and started again, perhaps another team's) is neither read nor unpaused.
+	TWeakObjectPtr<UWorld> Pinned;
 
 	void Begin()
 	{
@@ -83,7 +87,8 @@ private:
 
 	bool Tick()
 	{
-		UWorld* World = PlayWorld();
+		UWorld* const Seen = PlayWorld();
+		UWorld* World = Seen && Seen == Pinned.Get() ? Seen : nullptr;
 		if (!World || !World->IsPaused() || FPlatformTime::Seconds() > Deadline)
 		{
 			Answer(nullptr, !World ? TEXT("Play stopped during the probe.") : !World->IsPaused() ? TEXT("Something lifted the pause during the probe.") : TEXT("The probe ran out of time."),
@@ -184,21 +189,27 @@ private:
 			Result = Measure(Movers, Actors.Num(), World->GetTimeSeconds() - WorldStart, FPlatformTime::Seconds() - WatchStart, Envelope, Widgets, Limits);
 			Result->SetBoolField(TEXT("pausedByProbe"), bWePaused);
 		}
-		if (UWorld* Live = PlayWorld(); Live && bWePaused)
+		if (UWorld* Live = Pinned.Get(); Live && bWePaused)
 		{
 			UGameplayStatics::SetGamePaused(Live, false);
 		}
 		if (UEngineWireSubsystem* Live = Bridge.Get())
 		{
-			if (Result)
-			{
-				const FString Verdict = Result->GetStringField(TEXT("verdict"));
-				Live->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Paused %.1f s and swept the free camera: %s."), Seconds, *Verdict), Result);
-			}
-			else
-			{
-				Live->SendAutomationError(Socket, RequestId, Error, Code);
-			}
+			// Answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal,
+			// change watch, undo block, journal), which a reply sent straight from here would skip.
+			Live->RunLatentReply(RequestId, TEXT("manage_sequence verify_photo_mode"),
+				[Live, Socket = Socket, RequestId = RequestId, Seconds = Seconds, Result, Error, ErrorCode = FString(Code ? Code : TEXT(""))]()
+				{
+					if (Result)
+					{
+						const FString Verdict = Result->GetStringField(TEXT("verdict"));
+						Live->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Paused %.1f s and swept the free camera: %s."), Seconds, *Verdict), Result);
+					}
+					else
+					{
+						Live->SendAutomationError(Socket, RequestId, Error, ErrorCode);
+					}
+				});
 		}
 	}
 };
@@ -218,6 +229,7 @@ bool HandleVerifyPhotoMode(UEngineWireSubsystem& Bridge, const FString& RequestI
 	Probe->Bridge = &Bridge;
 	Probe->RequestId = RequestId;
 	Probe->Socket = Socket;
+	Probe->Pinned = World;
 	Probe->Seconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("seconds"), 1.0), 0.25, 5.0);
 	Probe->DirectionCount = FMath::Clamp(FMath::RoundToInt(GetJsonNumberField(Payload, TEXT("directions"), 64.0)), 16, 256);
 	Probe->Envelope.MaxRadiusCm = FMath::Clamp(GetJsonNumberField(Payload, TEXT("maxRadiusCm"), 500.0), 50.0, 5000.0);

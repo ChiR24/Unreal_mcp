@@ -30,7 +30,7 @@ bool HandleProjectThumbnailAction(const FString &LowerSub, const TSharedPtr<FJso
         Message = Why;
         return true;
     };
-    if (GEditor->PlayWorld)
+    if (McpHandlerUtils::IsPlaySessionRunning())
     {
         return Refuse(TEXT("PIE_ACTIVE"), TEXT("The thumbnail is drawn from the level viewport, which the running game hides: stop Play In Editor first."));
     }

@@ -75,6 +75,9 @@ struct FMmJoin : TSharedFromThis<FMmJoin>
 		{
 			Sessions->DestroySession(MmJoinName);
 		}
+		// Done ends the round, which shuts the searcher instance down; its Shutdown ensures it holds the last reference
+		// to its session interface, and this join lives on in its ticker until that ticker's next fire.
+		Sessions.Reset();
 		Done();
 	}
 

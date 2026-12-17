@@ -226,9 +226,10 @@ bool FMcpMaterialIrAdapter::ApplyOne(UObject& Asset, const FMcpIrOp& Op, TMap<FS
 	{
 		UMaterialExpression* Owner = nullptr;
 		FExpressionInput* Input = InputNamed(Asset, Ids, Result.Resolve(Op.ToNode), Op.ToPin, Owner);
-		if (!Input || Input->Expression != Expression)
+		// The wire from that output only: a wire from another output of the same node is not the edge named.
+		if (!Input || Input->Expression != Expression || Input->OutputIndex != OutputNamed(*Expression, Op.Pin))
 		{
-			Result.Error = FString::Printf(TEXT("%s.%s is not wired from %s"), *Op.ToNode, *Op.ToPin, *Op.Node);
+			Result.Error = FString::Printf(TEXT("%s.%s is not wired from %s.%s"), *Op.ToNode, *Op.ToPin, *Op.Node, *Op.Pin);
 			return false;
 		}
 		if (Owner)

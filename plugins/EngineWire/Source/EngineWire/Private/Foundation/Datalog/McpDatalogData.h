@@ -93,7 +93,7 @@ enum class EType : uint8
 };
 
 /** A value: a symbol (compared case for case), a number or a float. */
-struct FValue
+struct ENGINEWIRE_API FValue
 {
 	EType Type = EType::Symbol;
 	int64 Int = 0;

@@ -10,6 +10,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/Actor.h"
 #include "UObject/WeakObjectPtrTemplates.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpSwarm
 {
@@ -20,7 +21,7 @@ const TCHAR* const ObjectPrefix = TEXT("object:");
 
 UWorld* EditorWorld()
 {
-	return GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	return McpHandlerUtils::GetEditorWorld();
 }
 
 TMap<FString, TWeakObjectPtr<AActor>>& Pasted()

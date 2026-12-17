@@ -1,0 +1,101 @@
+#!/usr/bin/env node
+/**
+ * audit_soil_sinkage and compile_soil_sinkage on a 10 m snow field built from EngineWire's own tools, in a level of its
+ * own: a 400 kg crate on a 60 cm square plate and a 250 kg wheel (radius 40 cm, 30 cm wide) on US snow (Wong's
+ * kc 4.37, kphi 196.72, n 1.6).
+ *   The plate sinks 16.02 cm, the closed form (W / ((kc / b + kphi) A))^(1/n); the wheel 21.6 cm by the contact
+ *   integral. A soil box 10% wide holds both inside the proof, with no sampled soil outside.
+ *   Too shallow a soil is unbounded, a light body on stiff clay too stiff for a per-frame force: both refused.
+ *   compile lays the heightfield, the bedrock and the director, and a Play test checks that in the running game each
+ *   body comes to rest inside its proven sinkage and the rut under it is as deep; rebuilt on the one soil, the crate
+ *   rests within 0.1 cm of the closed form. Compiling during Play is refused.
+ */
+
+import { runToolTests } from '../../test-runner.mjs';
+
+const ts = Date.now();
+const DIR = `/Game/MCPTest/SoilSinkage_${ts}`;
+const GROUND = `SoilField_${ts}`, CRATE = `SoilCrate_${ts}`, WHEEL = `SoilWheel_${ts}`, PREFIX = `Soil_${ts}`;
+const R = 'structuredContent.result';
+const spawn = (name, classPath, location, scale, extra = {}) => ({ scenario: `Setup: ${name}`, toolName: 'control_actor', arguments: { action: 'spawn', classPath, actorName: name, location, scale, ...extra }, options: { generateTest: false }, expected: 'success' });
+const BODIES = [{ actorName: CRATE, massKg: 400 }, { actorName: WHEEL, shape: 'wheel', massKg: 250 }];
+const SOIL = { ground: GROUND, bodies: BODIES, soil: 'snow_us' };
+// Wong's Michigan snow, a snow given by its own moduli: the plate sinks (W / ((kc / b + kphi) A))^(1/n) = 24.27 cm.
+const MICHIGAN = { soil: 'snow_us', kc: 10.55, kphi: 66.08, n: 1.44 };
+
+const testCases = [
+  { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: `SoilSinkage_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
+  spawn(GROUND, '/Engine/BasicShapes/Cube', { x: 0, y: 0, z: -50 }, [10, 10, 1]),
+  spawn(CRATE, '/Engine/BasicShapes/Cube', { x: -200, y: 0, z: 10 }, [0.6, 0.6, 0.2]),
+  spawn(WHEEL, '/Engine/BasicShapes/Cylinder', { x: 200, y: 0, z: 40 }, [0.8, 0.8, 0.3], { rotation: { pitch: 0, yaw: 0, roll: 90 } }),
+  { scenario: 'Setup: the player starts off the field', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Script/Engine.PlayerStart', actorName: `SoilStart_${ts}`, location: { x: 0, y: 2000, z: 200 } }, options: { generateTest: false }, expected: 'success' },
+
+  { scenario: 'AUDIT: one soil, the plate at its closed form', toolName: 'animation_physics', arguments: { action: 'audit_soil_sinkage', ...SOIL }, expected: 'success', assertions: [
+    { path: `${R}.verdict`, equals: 'proven', label: 'proven' },
+    { path: `${R}.settlesInGame`, equals: true, label: 'settles' },
+    { path: `${R}.heightfield.nx`, equals: 40, label: '40 cells across' },
+    { path: `${R}.bodies.0.shape`, equals: 'plate', label: 'the crate a plate' },
+    { path: `${R}.bodies.0.sinkageCm.0`, gte: 16.0, label: 'plate at least 16.00 cm' },
+    { path: `${R}.bodies.0.sinkageCm.1`, lte: 16.04, label: 'plate at most 16.04 cm' },
+    { path: `${R}.bodies.1.shape`, equals: 'wheel', label: 'the wheel' },
+    { path: `${R}.bodies.1.radiusCm`, equals: 40, label: 'radius 40' },
+    { path: `${R}.bodies.1.widthCm`, equals: 30, label: 'width 30' },
+    { path: `${R}.bodies.1.nominalCm`, gte: 21.4, label: 'wheel about 21.6 cm' },
+    { path: `${R}.bodies.1.nominalCm`, lte: 21.9, label: 'wheel about 21.6 cm (above)' },
+    { path: `${R}.changedAssets`, exists: false, label: 'nothing written' }] },
+  { scenario: 'AUDIT: a soil box 10% wide', toolName: 'animation_physics', arguments: { action: 'audit_soil_sinkage', ...SOIL, soilSpread: 0.1, samples: 200 }, expected: 'success', assertions: [
+    { path: `${R}.verdict`, equals: 'proven', label: 'proven' },
+    { path: `${R}.bodies.0.samplesOutside`, equals: 0, label: 'plate: no soil outside' },
+    { path: `${R}.bodies.1.samplesOutside`, equals: 0, label: 'wheel: no soil outside' },
+    { path: `${R}.bodies.0.sinkageCm.0`, lte: 12.3, label: 'the plate range opens below' },
+    { path: `${R}.bodies.0.sinkageCm.1`, gte: 20.0, label: 'and above' }] },
+  { scenario: 'AUDIT: 5 cm of snow cannot carry them', toolName: 'animation_physics', arguments: { action: 'audit_soil_sinkage', ...SOIL, depthCm: 5 }, expected: 'success', assertions: [
+    { path: `${R}.verdict`, equals: 'unbounded', label: 'unbounded' },
+    { path: `${R}.bodies.0.bounded`, equals: false, label: 'the plate sinks through' }] },
+  { scenario: 'AUDIT: a measured soil given by its Bekker moduli (Wong\'s Michigan snow)', toolName: 'animation_physics', arguments: { action: 'audit_soil_sinkage', ground: GROUND, bodies: BODIES, ...MICHIGAN }, expected: 'success', assertions: [
+    { path: `${R}.verdict`, equals: 'proven', label: 'proven' },
+    { path: `${R}.soil.name`, equals: 'snow_us with kc, kphi, n given', label: 'the name says the moduli are given' },
+    { path: `${R}.soil.kc.0`, equals: 10.55, label: 'kc as given' },
+    { path: `${R}.soil.kphi.1`, equals: 66.08, label: 'kphi as given' },
+    { path: `${R}.soil.n.0`, equals: 1.44, label: 'n as given' },
+    { path: `${R}.bodies.0.sinkageCm.0`, gte: 24.22, label: 'plate at its closed form, 24.27 cm (below)' },
+    { path: `${R}.bodies.0.sinkageCm.1`, lte: 24.32, label: 'plate at its closed form (above)' }] },
+  { scenario: 'AUDIT: a measured soil known only within a range of each modulus', toolName: 'animation_physics', arguments: { action: 'audit_soil_sinkage', ground: GROUND, bodies: BODIES, kc: [9.5, 11.6], kphi: [60, 72], n: [1.4, 1.48], samples: 200 }, expected: 'success', assertions: [
+    { path: `${R}.verdict`, equals: 'proven', label: 'proven over the whole box' },
+    { path: `${R}.soil.name`, equals: 'given', label: 'no named soil used' },
+    { path: `${R}.soil.n.1`, equals: 1.48, label: 'the range as given' },
+    { path: `${R}.bodies.0.samplesOutside`, equals: 0, label: 'no sampled soil outside the proof' },
+    { path: `${R}.bodies.0.sinkageCm.0`, lte: 24.27, label: 'the range holds the nominal soil (below)' },
+    { path: `${R}.bodies.0.sinkageCm.1`, gte: 24.27, label: 'the range holds the nominal soil (above)' }] },
+  { scenario: 'ERROR: compile on too shallow a soil', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ...SOIL, depthCm: 5 }, expected: 'error|SOIL_UNBOUNDED' },
+  { scenario: 'ERROR: a light crate on lean clay rings', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ground: GROUND, bodies: [{ actorName: CRATE, massKg: 20 }], soil: 'lean_clay' }, expected: 'error|SOIL_TOO_STIFF' },
+  { scenario: 'ERROR: an unknown soil', toolName: 'animation_physics', arguments: { action: 'audit_soil_sinkage', ...SOIL, soil: 'moon_dust' }, expected: 'error|INVALID_PARAMETER_VALUE' },
+  { scenario: 'ERROR: a body that is not there', toolName: 'animation_physics', arguments: { action: 'audit_soil_sinkage', ground: GROUND, bodies: [{ actorName: `Nobody_${ts}` }] }, expected: 'error|ACTOR_NOT_FOUND' },
+
+  { scenario: 'COMPILE: the snow field, with a Play test', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ...SOIL, soilSpread: 0.1, blueprintPath: `${DIR}/BP_SoilDirector`, actorName: PREFIX, soilFolder: `${DIR}/Soil`, keepPlayTest: true }, expected: 'success', timeoutMs: 900000, captureResult: { key: 'soilTest', fromField: 'result.playTest.id' }, assertions: [
+    { path: `${R}.verdict`, equals: 'proven', label: 'proven' },
+    { path: `${R}.director`, equals: `${PREFIX}_Director`, label: 'the director placed' },
+    { path: `${R}.cellsActor`, equals: `${PREFIX}_Cells`, label: 'the heightfield placed' },
+    { path: `${R}.playTest.kept`, equals: true, label: 'Play test kept' }] },
+  { scenario: 'RUN: in the running game each body rests at its proven sinkage', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:soilTest}'] }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
+  { scenario: 'COMPILE: one soil, rebuilt in place', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ...SOIL, blueprintPath: `${DIR}/BP_SoilDirector`, actorName: PREFIX, soilFolder: `${DIR}/Soil`, keepPlayTest: true }, expected: 'success', timeoutMs: 900000, captureResult: { key: 'soilTight', fromField: 'result.playTest.id' }, assertions: [
+    { path: `${R}.bodies.0.sinkageCm.1`, lte: 16.04, label: 'the plate proven to 0.04 cm' }] },
+  { scenario: 'RUN: the crate rests at the closed form', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:soilTight}'] }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
+  { scenario: 'COMPILE: rebuilt on Michigan snow given by its moduli', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ground: GROUND, bodies: BODIES, ...MICHIGAN, blueprintPath: `${DIR}/BP_SoilDirector`, actorName: PREFIX, soilFolder: `${DIR}/Soil`, keepPlayTest: true }, expected: 'success', timeoutMs: 900000, captureResult: { key: 'soilModuli', fromField: 'result.playTest.id' }, assertions: [
+    { path: `${R}.verdict`, equals: 'proven', label: 'proven' },
+    { path: `${R}.bodies.0.sinkageCm.1`, lte: 24.32, label: 'the plate proven at its closed form' }] },
+  { scenario: 'RUN: the crate rests deeper in the softer snow, at the closed form', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:soilModuli}'] }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
+  { scenario: 'Setup: start Play', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success' },
+  { scenario: 'ERROR: compiling during Play', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ...SOIL }, expected: 'error|EDITOR_STATE_MISMATCH|PIE_ACTIVE' },
+  { scenario: 'Cleanup: stop Play', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
+
+  ...['soilTest', 'soilTight', 'soilModuli'].map(key => ({ scenario: `Cleanup: the kept test ${key}`, toolName: 'control_editor', arguments: { action: 'delete_play_test', id: `${'$'}{captured:${key}}` }, expected: 'success|not found' })),
+  { scenario: 'Cleanup: the soil', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: 'EngineWire physics soil' }, expected: 'success|not found' },
+  ...[GROUND, CRATE, WHEEL, `SoilStart_${ts}`].map(name => ({ scenario: `Cleanup: ${name}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: name }, expected: 'success|not found' })),
+  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', path: DIR, force: true }, expected: 'success|not found' },
+];
+
+await runToolTests('soil-sinkage', testCases, { absentOn: ['FEATURE_UNAVAILABLE'] });

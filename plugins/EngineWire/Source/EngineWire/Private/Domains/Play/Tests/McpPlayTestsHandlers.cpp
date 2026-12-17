@@ -145,44 +145,48 @@ bool HandleRun(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSh
         {
             return;
         }
-        TArray<FResult> Results = Ran;
-        Results.Append(Unloaded);
-        TMap<FString, int32> Counts;
-        TArray<TSharedPtr<FJsonValue>> Rows;
-        for (const FResult& Result : Results)
-        {
-            ++Counts.FindOrAdd(Result.Verdict);
-            Rows.Add(MakeShared<FJsonValueObject>(ResultToJson(Result)));
-        }
-        TSharedPtr<FJsonObject> Reply = McpHandlerUtils::CreateResultObject();
-        Reply->SetArrayField(TEXT("results"), Rows);
-        TSharedPtr<FJsonObject> Summary = MakeShared<FJsonObject>();
-        for (const TCHAR* Verdict : {TEXT("pass"), TEXT("fail"), TEXT("inconclusive"), TEXT("error"), TEXT("not_run")})
-        {
-            Summary->SetNumberField(Verdict, Counts.FindRef(Verdict));
-        }
-        Reply->SetObjectField(TEXT("summary"), Summary);
-        if (bKeep)
-        {
-            Reply->SetBoolField(TEXT("kept"), !KeptId.IsEmpty());
-            if (!KeptId.IsEmpty())
+        // The run ends on a later tick (its Play session over): the reply goes inside the request's brackets again (its
+        // principal, change watch, undo block, journal), which a reply sent straight from here would skip.
+        Self->RunLatentReply(RequestId, TEXT("control_editor run_play_tests"), [Self, RequestId, Socket, bKeep, KeptId, NotKeptWhy, Unloaded, Ran]() {
+            TArray<FResult> Results = Ran;
+            Results.Append(Unloaded);
+            TMap<FString, int32> Counts;
+            TArray<TSharedPtr<FJsonValue>> Rows;
+            for (const FResult& Result : Results)
             {
-                Reply->SetStringField(TEXT("keptId"), KeptId);
+                ++Counts.FindOrAdd(Result.Verdict);
+                Rows.Add(MakeShared<FJsonValueObject>(ResultToJson(Result)));
             }
-            else
+            TSharedPtr<FJsonObject> Reply = McpHandlerUtils::CreateResultObject();
+            Reply->SetArrayField(TEXT("results"), Rows);
+            TSharedPtr<FJsonObject> Summary = MakeShared<FJsonObject>();
+            for (const TCHAR* Verdict : {TEXT("pass"), TEXT("fail"), TEXT("inconclusive"), TEXT("error"), TEXT("not_run")})
             {
-                Reply->SetStringField(TEXT("notKeptWhy"), NotKeptWhy);
+                Summary->SetNumberField(Verdict, Counts.FindRef(Verdict));
             }
-        }
-        const int32 Passed = Counts.FindRef(TEXT("pass"));
-        Reply->SetStringField(TEXT("verdict"), Passed == Results.Num() ? TEXT("pass") : Counts.FindRef(TEXT("fail")) > 0 ? TEXT("fail")
-                                                : Counts.FindRef(TEXT("error")) > 0 ? TEXT("error") : TEXT("inconclusive"));
-        McpHandlerUtils::MarkNoAssetsChanged(Reply);
-        Self->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%d of %d play test(s) passed."), Passed, Results.Num()), Reply);
+            Reply->SetObjectField(TEXT("summary"), Summary);
+            if (bKeep)
+            {
+                Reply->SetBoolField(TEXT("kept"), !KeptId.IsEmpty());
+                if (!KeptId.IsEmpty())
+                {
+                    Reply->SetStringField(TEXT("keptId"), KeptId);
+                }
+                else
+                {
+                    Reply->SetStringField(TEXT("notKeptWhy"), NotKeptWhy);
+                }
+            }
+            const int32 Passed = Counts.FindRef(TEXT("pass"));
+            Reply->SetStringField(TEXT("verdict"), Passed == Results.Num() ? TEXT("pass") : Counts.FindRef(TEXT("fail")) > 0 ? TEXT("fail")
+                                                    : Counts.FindRef(TEXT("error")) > 0 ? TEXT("error") : TEXT("inconclusive"));
+            McpHandlerUtils::MarkNoAssetsChanged(Reply);
+            Self->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%d of %d play test(s) passed."), Passed, Results.Num()), Reply);
+        });
     }, Error, RequestId);
     if (!bStarted)
     {
-        Bridge.SendAutomationError(Socket, RequestId, Error, GEditor->PlayWorld ? TEXT("PIE_ACTIVE") : TEXT("PLAYTEST_RUNNING"));
+        Bridge.SendAutomationError(Socket, RequestId, Error, McpHandlerUtils::IsPlaySessionRunning() ? TEXT("PIE_ACTIVE") : TEXT("PLAYTEST_RUNNING"));
     }
     return true;
 }

@@ -163,26 +163,17 @@ bool McpConfigureActorAndComponent(const TSharedPtr<FJsonObject> &Payload, const
     Resp->SetArrayField(TEXT("configuredProperties"), McpHandlerUtils::ToJsonStringArray(Applied));
     Resp->SetArrayField(TEXT("configurationErrors"), McpHandlerUtils::ToJsonStringArray(Failed));
 
-    if (TotalApplied == 0)
+    Resp->SetBoolField(TEXT("created"), !bExistedBefore);
+    Resp->SetStringField(TEXT("actorClass"), Actor->GetClass()->GetName());
+    if (TotalApplied == 0 && bExistedBefore)
     {
-        // A find-or-configure with nothing to configure is a true no-op: the
-        // receipt must not claim changed objects. The gateway
-        // derives receipt changes[] from actorPath/actorName, so leave those
-        // absent and disclose the no-op in the message instead.
-        if (bExistedBefore)
-        {
-            OutMessage = FString::Printf(
-                TEXT("Environment actor %s already existed and nothing was configured; no changes applied"),
-                *Actor->GetActorLabel());
-        }
-        else
-        {
-            OutMessage = FString::Printf(
-                TEXT("Environment actor %s created (%s); no properties were supplied to configure"),
-                *Actor->GetActorLabel(), *Actor->GetClass()->GetName());
-        }
-        Resp->SetBoolField(TEXT("created"), !bExistedBefore);
-        Resp->SetStringField(TEXT("actorClass"), Actor->GetClass()->GetName());
+        // A find-or-configure with nothing to configure is a true no-op: the receipt must not claim changed objects.
+        // The gateway derives receipt changes[] from actorPath/actorName, so leave those absent and disclose the no-op
+        // in the message instead. An actor made by this call is a change, configured or not, and is named below (a sky
+        // rig's new lights were taken for found ones and never given their mobility).
+        OutMessage = FString::Printf(
+            TEXT("Environment actor %s already existed and nothing was configured; no changes applied"),
+            *Actor->GetActorLabel());
         return true;
     }
 
@@ -190,7 +181,9 @@ bool McpConfigureActorAndComponent(const TSharedPtr<FJsonObject> &Payload, const
     Resp->SetStringField(TEXT("actorPath"), Actor->GetPathName());
     McpHandlerUtils::AddVerification(Resp, Actor);
     Resp->SetStringField(TEXT("configuredTarget"), ConfigTarget->GetPathName());
-    OutMessage = FString::Printf(TEXT("Configured environment actor %s"), *Actor->GetActorLabel());
+    OutMessage = TotalApplied == 0
+        ? FString::Printf(TEXT("Environment actor %s created (%s); no properties were supplied to configure"), *Actor->GetActorLabel(), *Actor->GetClass()->GetName())
+        : FString::Printf(TEXT("Configured environment actor %s"), *Actor->GetActorLabel());
     return true;
 }
 

@@ -6,6 +6,7 @@
 #pragma once
 
 #include "Domains/BlueprintGraph/Behaviour/McpBPRecipeSteps.h"
+#include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "UObject/Class.h"
 #include "UObject/UnrealType.h"
 
@@ -71,6 +72,10 @@ struct FWriter {
     const FString I = Id();
     return Do(S.Call(I, Fn, Class), I, Inputs);
   }
+  // An impure call whose output is read (a BlueprintPure=false getter): it runs in the flow, and Out is its value.
+  FString CallFor(const FString &Fn, const FString &Class, const TArray<TPair<FString, FString>> &Inputs, const FString &Out = TEXT("ReturnValue")) {
+    return PinOf(Call(Fn, Class, Inputs), Out);
+  }
   void Set(const FString &Variable, const FString &Value, const FString &Class = FString(), const FString &Target = FString()) {
     const FString I = Id();
     TArray<TPair<FString, FString>> Inputs = {{Variable, Value}};
@@ -100,6 +105,15 @@ struct FWriter {
     Body(PinOf(I, TEXT("Array Element")));
     Open = {PinOf(I, TEXT("Completed"))};
   }
+  // A ForLoop from First to Last (inclusive): Body writes the loop body from the index pin; the flow goes on from Completed.
+  void ForRange(const FString &First, const FString &Last, TFunctionRef<void(const FString &Index)> Body) {
+    const FString I = Id();
+    Feed(I, S.Node(I, TEXT("ForLoop")), {{TEXT("FirstIndex"), First}, {TEXT("LastIndex"), Last}});
+    Join(I, TEXT("execute"));
+    Open = {PinOf(I, TEXT("LoopBody"))};
+    Body(PinOf(I, TEXT("Index")));
+    Open = {PinOf(I, TEXT("Completed"))};
+  }
 };
 
 
@@ -123,8 +137,8 @@ inline TSharedPtr<FJsonValue> Reals(const FString &Name, const TArray<double> &V
 inline TSharedPtr<FJsonValue> Strings(const FString &Name, const TArray<FString> &Values, const FString &Category) {
   return List<FString>(Name, TEXT("String"), Values, Category, [](const FString &V) -> TSharedPtr<FJsonValue> { return MakeShared<FJsonValueString>(V); });
 }
-// A literal a pin default takes.
-inline FString Num(double V) { return FString::Printf(TEXT("%.17g"), V); }
+// A literal a pin or variable default takes: full precision, never an exponent (McpJsonNumberToString).
+inline FString Num(double V) { return McpJsonNumberToString(V); }
 
 // Typed access to one object's variables; a missing or mistyped variable reads false.
 struct FVars {

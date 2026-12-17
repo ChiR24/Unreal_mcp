@@ -136,9 +136,9 @@ bool UEngineWireSubsystem::HandleBulkDeleteAssets(
   ObjectsToDelete.RemoveAll([](const UObject *Object) {
     return !IsValid(Object) || !FPackageName::DoesPackageExist(Object->GetOutermost()->GetName());
   });
-  TArray<FMcpDeleteBlocker> Blockers = McpTakeOutDeleteBlockers(ObjectsToDelete);
   TArray<TSharedPtr<FJsonValue>> Held;
-  for (FMcpDeleteBlocker &Blocker : Blockers) {
+  // A held asset is counted once, in held, never also among the valid paths.
+  const auto AddHeld = [&Held, &ValidPaths](const FMcpDeleteBlocker &Blocker) {
     TSharedPtr<FJsonObject> Row = McpHandlerUtils::CreateResultObject();
     Row->SetStringField(TEXT("path"), Blocker.Path);
     Row->SetArrayField(TEXT("heldBy"), McpHandlerUtils::ToJsonStringArray(Blocker.HeldBy));
@@ -147,7 +147,8 @@ bool UEngineWireSubsystem::HandleBulkDeleteAssets(
     ValidPaths.RemoveAll([&HeldPackage](const FString &Path) {
       return FPackageName::ObjectPathToPackageName(Path) == HeldPackage || Path == HeldPackage;
     });
-  }
+  };
+  for (const FMcpDeleteBlocker &Blocker : McpTakeOutDeleteBlockers(ObjectsToDelete)) { AddHeld(Blocker); }
   const int32 EngineDeleted = ObjectsToDelete.Num() > 0
       ? ObjectTools::DeleteObjects(ObjectsToDelete, /*bShowConfirmation=*/false) : 0;
 
@@ -176,10 +177,21 @@ bool UEngineWireSubsystem::HandleBulkDeleteAssets(
   // trusts it skips the retry. Ask whether each one is actually gone.
   TArray<TSharedPtr<FJsonValue>> DeletedArray;
   TArray<TSharedPtr<FJsonValue>> RemainingArray;
+  TArray<UObject *> LeftObjects;
   for (const FString &Path : ValidPaths) {
-    const bool bGone = !McpAssetExists(Path);
-    (bGone ? DeletedArray : RemainingArray)
-        .Add(MakeShared<FJsonValueString>(Path));
+    if (!McpAssetExists(Path)) {
+      DeletedArray.Add(MakeShared<FJsonValueString>(Path));
+    } else if (UObject *Left = McpLoadAsset(Path)) {
+      LeftObjects.Add(Left);
+    } else {
+      RemainingArray.Add(MakeShared<FJsonValueString>(Path));
+    }
+  }
+  // An asset the engine left although the check before found nothing holding it (the engine refuses a whole batch
+  // for one held asset) is asked again, so each one kept is named in held with what holds it; the rest stay remaining.
+  for (const FMcpDeleteBlocker &Blocker : McpTakeOutDeleteBlockers(LeftObjects)) { AddHeld(Blocker); }
+  for (const UObject *Left : LeftObjects) {
+    RemainingArray.Add(MakeShared<FJsonValueString>(Left->GetPathName()));
   }
 
   // Counted from what is actually gone: the engine's own count leaves out the levels deleted as levels.

@@ -2,6 +2,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsTransforms.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsResponses.h"
 
 #include "Foundation/BridgeHelpers/Blueprints/McpBPAssetLoad.h"
@@ -141,12 +142,13 @@ int32 AppendMeshUserWarnings(UStaticMesh* Mesh, const TSharedPtr<FJsonObject>& R
     int32 Found = 0;
     int32 Audited = 0;
     // ponytail: loaded Blueprints only (no package is loaded to answer this), at most 8 of them; a Blueprint
-    // that was never opened this session is checked by audit_placement blueprintPath.
+    // that was never opened this session is checked by audit_placement blueprintPath. A warning names a Blueprint by
+    // its short name, which the reply funnel cannot judge, so one the caller may not be told of is never read.
     for (const FName& Package : Referencers)
     {
         const FString PackageName = Package.ToString();
-        UBlueprint* Blueprint = FindObject<UBlueprint>(
-            nullptr, *McpToObjectPath(PackageName));
+        UBlueprint* Blueprint = McpHandlerUtils::HeldPackage(PackageName) ? FindObject<UBlueprint>(
+            nullptr, *McpToObjectPath(PackageName)) : nullptr;
         if (!Blueprint || Audited++ >= 8)
         {
             continue;

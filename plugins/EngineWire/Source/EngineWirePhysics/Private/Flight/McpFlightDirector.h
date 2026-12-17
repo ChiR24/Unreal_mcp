@@ -1,0 +1,55 @@
+// Copyright (c) 2025 EngineWire Contributors
+#pragma once
+
+#include "Flight/McpFlight.h"
+
+class AActor;
+class UPrimitiveComponent;
+
+// The flight director: an Actor Blueprint whose graph (McpFlightRecipe.cpp) applies the aerodynamic forces and
+// moments of the model to the aircraft's physics body every tick, and whose variables hold the aircraft it flies.
+// Chaos integrates the rigid body and applies gravity; the director adds lift, drag, side force, thrust and the three
+// moments, so the game flies the model the proofs are about. compile_flight writes it; audit_flight reads the aircraft
+// back from the placed director and its body, so the audit judges what the game will run.
+namespace McpFlight
+{
+inline const TCHAR* const Tag = TEXT("EngineWire flight");
+
+namespace Vars
+{
+inline const TCHAR* const Aircraft = TEXT("FlightAircraft");
+inline const TCHAR* const Body = TEXT("FlightBody");
+inline const TCHAR* const Elevator = TEXT("FlightElevator");
+inline const TCHAR* const Aileron = TEXT("FlightAileron");
+inline const TCHAR* const Rudder = TEXT("FlightRudder");
+inline const TCHAR* const Throttle = TEXT("FlightThrottle");
+inline const TCHAR* const TrimSpeed = TEXT("FlightTrimSpeed");
+inline const TCHAR* const TrimAlpha = TEXT("FlightTrimAlpha");
+inline const TCHAR* const StartInTrim = TEXT("FlightStartInTrim");
+} // namespace Vars
+
+/** One number of the aircraft: its key in the request's derivatives (or geometry) and its director variable. */
+struct FField
+{
+    const TCHAR* Key;
+    const TCHAR* Var;
+    double FAircraft::*Member;
+};
+/** Every aircraft number the director holds (mass, inertia and gravity come from the body and the world instead). */
+TConstArrayView<FField> Fields();
+
+/** The recipe that writes Aircraft, trimmed by Trim, into a director Blueprint. */
+TSharedPtr<FJsonObject> DirectorRecipe(const FAircraft& Aircraft, const FTrim& Trim);
+
+/** The aircraft a placed director flies: its numbers from the director's variables, mass and inertia from its body
+ *  (MassOf), gravity from the world; the trim speed it starts at in OutSpeed. False with Why when the director holds
+ *  no aircraft or its body is not one Chaos can simulate. */
+bool ReadDirector(const AActor& Director, FAircraft& Out, double& OutSpeed, double& OutProductRatio, FString& Why);
+
+/** The aircraft's body: the primitive at the root of Actor; null when it has none. */
+UPrimitiveComponent* BodyOf(const AActor& Actor);
+
+/** Body's mass (kg) and principal inertia (kg cm^2) into Out, and the largest product of inertia about the body's own
+ *  axes relative to its moments; false with Why when it has none (no collision that counts toward mass). */
+bool MassOf(const UPrimitiveComponent& Body, FAircraft& Out, double& OutProductRatio, FString& Why);
+} // namespace McpFlight

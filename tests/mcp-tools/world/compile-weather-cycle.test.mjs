@@ -20,11 +20,12 @@ const SEQ2 = `/Game/MCPTest/LS_Winter_${ts}`;
 const schedule = ['clear', 'overcast', 'rain', 'storm', 'rain', 'overcast', 'clear', 'fog'];
 const cycle = {
   action: 'compile_weather_cycle', sequencePath: SEQ, latitude: 45, dayOfYear: 172, dayLengthSeconds: 240, schedule,
-  sunActor: `${RIG}_Sun`, skyLightActor: `${RIG}_SkyLight`, fogActor: FOG, rainActor: RAIN,
+  // The rig reuses a sky light the level already has (a world draws one), so the cycle keys the one it reports.
+  sunActor: `${RIG}_Sun`, skyLightActor: '${captured:rigSkyLight}', fogActor: FOG, rainActor: RAIN,
 };
 
 const testCases = [
-  { scenario: 'Setup: a sky rig (sun, sky light, atmosphere)', toolName: 'build_environment', arguments: { action: 'create_atmosphere_actor', kind: 'sky_sphere', name: RIG, lightMobility: 'stationary' }, expected: 'success', assertions: [
+  { scenario: 'Setup: a sky rig (sun, sky light, atmosphere)', toolName: 'build_environment', arguments: { action: 'create_atmosphere_actor', kind: 'sky_sphere', name: RIG, lightMobility: 'stationary' }, expected: 'success', captureResult: [{ key: 'rigSkyLight', fromField: 'result.skyLightActor' }, { key: 'rigCreated', fromField: 'result.createdActors' }], assertions: [
     { path: 'structuredContent.result.sunMobility', includes: 'Stationary', label: 'the sun as asked' },
     { path: 'structuredContent.result.skyLightMobility', includes: 'Stationary', label: 'the sky light as asked' },
   ] },
@@ -97,7 +98,9 @@ const testCases = [
   { scenario: 'ERROR: a sun that is not there', toolName: 'build_environment', arguments: { ...cycle, sunActor: `NoSun_${ts}` }, expected: 'error|SUN_NOT_FOUND' },
   { scenario: 'ERROR: an unknown state', toolName: 'build_environment', arguments: { ...cycle, schedule: ['hail'] }, expected: 'error' },
   { scenario: 'ERROR: a sequence that is not there', toolName: 'build_environment', arguments: { action: 'audit_weather_cycle', sequencePath: `/Game/MCPTest/NoDay_${ts}` }, expected: 'error|INVALID_SEQUENCE' },
-  { scenario: 'Cleanup: the rig, fog, rain and player', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [`${RIG}_Sun`, `${RIG}_SkyLight`, `${RIG}_Atmosphere`, FOG, RAIN, SNOW, `LS_Day_${ts}_Player`] }, expected: 'success' },
+  // Only the rig actors setup made: the level's own sky light and atmosphere, when the rig reused them, stay.
+  { scenario: 'Cleanup: the rig actors setup created', toolName: 'control_actor', arguments: { action: 'delete', actorNames: '${captured:rigCreated}' }, expected: 'success' },
+  { scenario: 'Cleanup: the fog, rain, snow and player', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [FOG, RAIN, SNOW, `LS_Day_${ts}_Player`] }, expected: 'success' },
   { scenario: 'Cleanup: the sequence', toolName: 'manage_asset', arguments: { action: 'delete', paths: [SEQ, SEQ2] }, expected: 'success' },
 ];
 

@@ -1,38 +1,19 @@
 #include "MCP/Transport/McpNativeTransportPrivate.h"
+#include "Core/Journal/McpChangeJournal.h"
+#include "Core/Security/McpReplyScope.h"
 #include "Domains/Scripts/McpRecipeInduce.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+#include "MCP/Execute/Guidance/McpActorNotFoundGuidance.h"
 #include "MCP/Execute/Guidance/McpAssetNotFoundGuidance.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 #include "MCP/Gateway/McpNativeGatewayExecuteReceiptBuild.h"
 #include "MCP/Ledger/McpReceiptLedger.h"
 #include "MCP/Protocol/McpJsonRpcReplyCompaction.h"
 #include "MCP/Protocol/McpModernRequest.h"
+#include "Misc/ScopeExit.h"
 
 namespace
 {
-// ACTOR_NOT_FOUND from any handler said only "Actor not found" ("Bug1" beside Bug_01..Bug_10).
-// A find by the same name answers with the labels it resembles (similar), so the refusal hands
-// that call over.
-void AddActorNotFoundGuidance(const TSharedPtr<FJsonObject>& Receipt, const TSharedPtr<FJsonObject>& Arguments)
-{
-	FString Code, Name;
-	if (!Receipt.IsValid() || !Arguments.IsValid() || !Receipt->TryGetStringField(TEXT("errorCode"), Code) ||
-		Code != TEXT("ACTOR_NOT_FOUND") || !Arguments->TryGetStringField(TEXT("actorName"), Name) || Name.IsEmpty())
-	{
-		return;
-	}
-	TSharedPtr<FJsonObject> Params = MakeShared<FJsonObject>();
-	Params->SetStringField(TEXT("findBy"), TEXT("name"));
-	Params->SetStringField(TEXT("name"), Name);
-	TSharedPtr<FJsonObject> Next = MakeShared<FJsonObject>();
-	Next->SetStringField(TEXT("operation"), TEXT("execute"));
-	Next->SetStringField(TEXT("tool"), TEXT("control_actor"));
-	Next->SetStringField(TEXT("action"), TEXT("find"));
-	Next->SetObjectField(TEXT("params"), Params);
-	Receipt->SetArrayField(TEXT("suggestions"), {MakeShared<FJsonValueString>(FString::Printf(
-		TEXT("No actor in the world is labeled or named '%s'; control_actor find by name lists near labels under similar."), *Name))});
-	Receipt->SetObjectField(TEXT("nextCall"), Next);
-}
-
 // What manage_tools get_task_result answers as the outcome of a call that answered "still running": the call's own
 // reply as it would have answered, compacted like every reply (data without the repeats).
 TSharedPtr<FJsonObject> McpTaskOutcome(
@@ -77,7 +58,7 @@ void AddHandlerNextCall(const TSharedPtr<FJsonObject>& Receipt, const TSharedPtr
 
 bool FMcpNativeTransport::CompletePendingRequest(
 	const FString& RequestId, bool bSuccess, const FString& Message,
-	const TSharedPtr<FJsonObject>& Result, const FString& ErrorCode)
+	const TSharedPtr<FJsonObject>& Result, const FString& ErrorCode, TFunction<void(bool)> OnReached)
 {
 	// A request answered on the GameThread shows it alive: a handler that held it longer than the stall budget (a
 	// Play session run, a long build) must not leave the heartbeat stale, or the client's next call, sent before the
@@ -86,6 +67,9 @@ bool FMcpNativeTransport::CompletePendingRequest(
 	{
 		LastGameThreadHeartbeat.store(FPlatformTime::Seconds());
 	}
+	// Whether the reply reached the client, for OnReached: not when it ends here, else as the stream's write below tells.
+	bool bWriteTells = false;
+	ON_SCOPE_EXIT { if (OnReached && !bWriteTells) { OnReached(false); } };
 	TSharedPtr<FSSEConnection> Conn;
 	{
 		FScopeLock Lock(&SSEConnectionsMutex);
@@ -169,10 +153,18 @@ bool FMcpNativeTransport::CompletePendingRequest(
 			AddHandlerNextCall(ReportedResult, Result);
 		}
 		const TSharedPtr<FJsonObject>& CallParams = Conn->Params.IsValid() ? Conn->Params : Conn->Arguments;
-		AddActorNotFoundGuidance(ReportedResult, CallParams);
+		McpActorNotFoundGuidance::Add(ReportedResult, CallParams);
 		McpAssetNotFoundGuidance::Add(ReportedResult, CallParams);
 		bReportedSuccess = McpReceiptSucceeded(ReportedResult);
 		ReportedMessage = McpReceiptMessage(ReportedResult);
+		// The reply funnel confined the reply before this receipt was built from it; what the receipt adds is held to a
+		// path-restricted caller's paths too (the funnel's caller, McpReplyScope::FHeldReply), last, before a replay, the
+		// ledger or a task keeps it.
+		const FMcpCapabilityPrincipal* const Caller = McpCapabilityPrincipal::ActiveRequestPrincipal();
+		if (Caller && Caller->IsPathRestricted())
+		{
+			McpReplyScope::Confine(*Caller, RequestId, ReportedMessage, ReportedResult);
+		}
 		ReportedErrorCode.Reset();
 		ReportedResult->TryGetStringField(TEXT("errorCode"), ReportedErrorCode);
 		// Before the idempotency ledger keeps the receipt, so a replay carries the entry of the call that ran.
@@ -190,6 +182,9 @@ bool FMcpNativeTransport::CompletePendingRequest(
 		McpSettleIdempotency(Conn->IdempotencySlot, false, nullptr);
 	}
 	Conn->IdempotencySlot.Reset();
+	// A reply kept as its task's result (the client holds the task's id) is read later or never: its restart notice waits
+	// for the client's next live reply, and this one reports it not reached, even should it win the stream's write.
+	if (OnReached && Conn->bAnsweredRunning.load()) { McpChangeJournal::DropRestartNotice(ReportedResult); }
 	TSharedPtr<FJsonObject> ToolResult = FMcpJsonRpc::BuildToolResult(
 		bReportedSuccess, ReportedMessage, ReportedResult, ReportedErrorCode);
 	if (Conn->bModern) McpModern::StampResult(TEXT("tools/call"), ToolResult);
@@ -202,7 +197,7 @@ bool FMcpNativeTransport::CompletePendingRequest(
 			*RequestId, *Conn->ToolName, bReportedSuccess ? TEXT("true") : TEXT("false"), *ReportedMessage.Left(400));
 		// A tasks/result held open for it is answered off the game thread, like every other write here.
 		PendingAsyncWrites.fetch_add(1);
-		Async(EAsyncExecution::ThreadPool, [this, RequestId]() { SettleTaskWaiters(RequestId); PendingAsyncWrites.fetch_sub(1); });
+		IOPool.Run([this, RequestId]() { SettleTaskWaiters(RequestId); PendingAsyncWrites.fetch_sub(1); });
 	}
 	FString ResponseBody = FMcpJsonRpc::BuildResponse(Conn->JsonRpcId, ToolResult);
 
@@ -211,19 +206,21 @@ bool FMcpNativeTransport::CompletePendingRequest(
 	FString CapturedToolName = Conn->ToolName;
 	FString CapturedSessionId = Conn->SessionId;
 	bool bCapturedSuccess = bReportedSuccess;
+	bWriteTells = OnReached && !Conn->bAnsweredRunning.load() && McpChangeJournal::CarriesRestartNotice(ResponseBody); // else not reached
 	PendingAsyncWrites.fetch_add(1);
 
-	Async(EAsyncExecution::ThreadPool,
+	IOPool.Run(
 		[this, Conn, ResponseBody = MoveTemp(ResponseBody),
-		 CapturedRequestId, CapturedToolName, CapturedSessionId, bCapturedSuccess]()
+		 CapturedRequestId, CapturedToolName, CapturedSessionId, bCapturedSuccess, OnReached, bWriteTells]()
 	{
 		bool bWroteResponse = false;
+		ON_SCOPE_EXIT { if (OnReached && bWriteTells) { AsyncTask(ENamedThreads::GameThread, [OnReached, bWroteResponse]() { OnReached(bWroteResponse); }); } };
 		{
 			FScopeLock WriteLock(&Conn->WriteMutex);
 			if (!Conn->Socket)
 			{
 				PendingAsyncWrites.fetch_sub(1);
-				return;  // Already cleaned up by Shutdown
+				return;  // Already cleaned up by Shutdown, or by the answer that the call goes on as a task
 			}
 
 			// Inline SSE write — we already hold WriteMutex
@@ -295,7 +292,7 @@ void FMcpNativeTransport::SendSSEProgressUpdate(
 	FString CapturedRequestId = RequestId;
 	PendingAsyncWrites.fetch_add(1);
 
-	Async(EAsyncExecution::ThreadPool,
+	IOPool.Run(
 		[this, Conn, ProgressJson = MoveTemp(ProgressJson), CapturedRequestId,
 		 CapturedSessionId]()
 	{

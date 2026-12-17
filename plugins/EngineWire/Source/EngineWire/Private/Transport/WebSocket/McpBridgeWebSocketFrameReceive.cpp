@@ -14,7 +14,7 @@
 
 void FMcpBridgeWebSocket::HandleTextPayload(const TArray<uint8> &Payload) {
   const FString Message = McpBridgeWebSocket::Utf8BytesToString(Payload);
-  McpBridgeWebSocket::DispatchOnGameThread([WeakThis = AsWeak(), Message] {
+  McpBridgeWebSocket::DispatchOnGameThread([WeakThis = WorkerSelf, Message] {
     if (TSharedPtr<FMcpBridgeWebSocket> Pinned = WeakThis.Pin()) {
       Pinned->MessageDelegate.Broadcast(Pinned, Message);
     }
@@ -119,7 +119,7 @@ bool FMcpBridgeWebSocket::ReceiveFrame() {
       // (FMcpConnectionManager::HandleHeartbeat) also writes
       // LastHeartbeatBySocket, which Tick() reads on the game thread --
       // unsynchronized from here, ordinary from there.
-      McpBridgeWebSocket::DispatchOnGameThread([WeakThis = AsWeak()] {
+      McpBridgeWebSocket::DispatchOnGameThread([WeakThis = WorkerSelf] {
         if (TSharedPtr<FMcpBridgeWebSocket> Pinned = WeakThis.Pin()) {
           Pinned->HeartbeatDelegate.Broadcast(Pinned);
         }
@@ -208,10 +208,7 @@ bool FMcpBridgeWebSocket::ReceiveExact(uint8 *Buffer, SIZE_T Length) {
         return false;
       }
       if (BytesRead <= 0) {
-        if (StopEvent && StopEvent->Wait(FTimespan::FromMilliseconds(10))) {
-          return false;
-        }
-        continue;
+        continue; // RecvRaw waited for the socket (up to 50 ms) before reading nothing
       }
       Collected += static_cast<SIZE_T>(BytesRead);
     }

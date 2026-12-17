@@ -56,7 +56,7 @@ void McpSampleMotionOfNextSpawn(UEngineWireSubsystem *Subsystem, const FString &
                         SameNamed.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" Assets with that name: %s."), *SameNamed)));
     return;
   }
-  UWorld *World = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+  UWorld *World = McpHandlerUtils::GetPlayWorld();
   if (!World) {
     SendStandardErrorResponse(Subsystem, Socket, RequestId, TEXT("NOT_SIMULATING"),
                               TEXT("spawnOf waits for an actor the running game spawns: start PIE "
@@ -102,10 +102,14 @@ void McpSampleMotionOfNextSpawn(UEngineWireSubsystem *Subsystem, const FString &
         if (!Self) {
           return false;
         }
+        // From the core ticker, after the dispatch ended: the answer, or the run the handler starts again, goes inside
+        // the request's brackets again (principal, change watch, undo block, journal), as a direct dispatch's does.
         if (!bSpawned) {
-          const TCHAR *Ended = Now ? (RealLeft <= 0.0 ? TEXT("realTimeCap") : TEXT("spawnTimeout"))
-                                   : (GEditor && GEditor->PlayWorld ? TEXT("levelChanged") : TEXT("worldEnded"));
-          McpAnswerNoSpawn(Self, Socket, RequestId, ClassName, Waited, Ended);
+          const FString Ended = Now ? (RealLeft <= 0.0 ? TEXT("realTimeCap") : TEXT("spawnTimeout"))
+                                    : (McpHandlerUtils::IsPlaySessionRunning() ? TEXT("levelChanged") : TEXT("worldEnded"));
+          Self->RunLatentReply(RequestId, TEXT("control_actor sample_motion"), [Self, Socket, RequestId, ClassName, Waited, Ended]() {
+            McpAnswerNoSpawn(Self, Socket, RequestId, ClassName, Waited, Ended);
+          });
           return false;
         }
         // The run gets what is left of the wall-clock budget, so the wait and the run still answer inside it.
@@ -114,7 +118,7 @@ void McpSampleMotionOfNextSpawn(UEngineWireSubsystem *Subsystem, const FString &
         Named->RemoveField(TEXT("spawnOf"));
         Named->SetStringField(TEXT("actorName"), McpActorRef(Actor));
         Named->SetNumberField(TEXT("maxRealSeconds"), FMath::Max(1.0, RealLeft));
-        Run(Named);
+        Self->RunLatentReply(RequestId, TEXT("control_actor sample_motion"), [Run, Named]() { Run(Named); });
         return false;
       }),
       0.0f);

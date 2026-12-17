@@ -1,5 +1,6 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/AnimationAuthoring/McpAnimSupport.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 
 namespace McpAnimationAuthoring {
 
@@ -58,7 +59,8 @@ TSharedPtr<FJsonObject> HandleBlendSpaceRebuild(const TSharedPtr<FJsonObject>& P
     // Track both successful and failed compiles so callers can distinguish
     // "no referencers found" from "some referencers failed to compile" —
     // the latter usually means the new BS shape broke the ABP's graph and
-    // needs author attention.
+    // needs author attention. A path-restricted caller compiles and counts
+    // only the AnimBlueprints it may see, never another team's.
     int32 CompiledCount = 0;
     int32 FailedCount = 0;
     TArray<TSharedPtr<FJsonValue>> CompiledArr;
@@ -74,7 +76,10 @@ TSharedPtr<FJsonObject> HandleBlendSpaceRebuild(const TSharedPtr<FJsonObject>& P
         for (const FName& RefPkg : Referencers)
         {
             TArray<FAssetData> Assets;
-            AR.GetAssetsByPackageName(RefPkg, Assets);
+            if (McpHandlerUtils::HeldPackage(RefPkg.ToString()))
+            {
+                AR.GetAssetsByPackageName(RefPkg, Assets);
+            }
             for (const FAssetData& Data : Assets)
             {
                 if (Data.IsInstanceOf(UAnimBlueprint::StaticClass()))

@@ -210,8 +210,14 @@ static bool SetNodeProperty(FActionContext& Context)
     {
         if (Pin && !Pin->bOrphanedPin && Pin->LinkedTo.Num() > 0) SavedLinks.Emplace(Pin->PinName, Pin->LinkedTo);
     }
+    FString PinRefusal;
     if (!bHandled)
-        bHandled = McpTrySetNodeAssetPropertyForMcp(TargetNode, PropertyName, Value);
+        bHandled = McpTrySetNodeAssetPropertyForMcp(TargetNode, PropertyName, Value, &PinRefusal);
+    if (!PinRefusal.IsEmpty())
+    {
+        Context.SendError(PinRefusal, TEXT("PROPERTY_SET_FAILED"));
+        return true;
+    }
     // An orphaned pin is the old output kept only for its links: counting it hid the failed parse.
     if (bHandled && bMathExpression && !TargetNode->Pins.ContainsByPredicate([](const UEdGraphPin* Pin)
         { return Pin && Pin->Direction == EGPD_Output && !Pin->bOrphanedPin; }))

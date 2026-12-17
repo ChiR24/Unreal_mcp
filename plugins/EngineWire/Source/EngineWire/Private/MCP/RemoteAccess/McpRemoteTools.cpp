@@ -130,9 +130,9 @@ TSharedPtr<FJsonObject> CreateConnectLink(const TSharedPtr<FJsonObject>& Args)
 	Out->SetArrayField(TEXT("scopes"), RemoteToolStrings(Choice.Scopes));
 	Out->SetArrayField(TEXT("folders"), RemoteToolStrings(Choice.Paths));
 	Out->SetStringField(TEXT("message"), FString::Printf(
-		TEXT("Paste this link within %d minute(s) into ChatGPT (Plugins, +, Add custom MCP server, as its Server URL with OAuth) or "
+		TEXT("Paste this link within %lld minute(s) into ChatGPT (Plugins, +, Add custom MCP server, as its Server URL with OAuth) or "
 			"claude.ai (Customize, Connectors, Add custom connector). The first app that uses it is signed in; then it works for no one else."),
-		FMath::RoundToInt(Minutes)));
+		static_cast<int64>(FMath::RoundToInt(Minutes))));
 	return Out;
 }
 

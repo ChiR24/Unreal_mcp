@@ -132,6 +132,13 @@ bool McpCaptureEnvironmentSnapshot(
     const FString &DirectionalLightActorPath, const FString &SkyLightActorPath,
     FString &OutMessage, FString &OutErrorCode)
 {
+    if (!McpHandlerUtils::GetEditorWorld())
+    {
+        // No level to read the lights from, not a level without them.
+        OutMessage = TEXT("No editor level is open to take the environment snapshot from");
+        OutErrorCode = TEXT("NO_WORLD");
+        return false;
+    }
     ADirectionalLight *SunActor =
         FindSnapshotLight<ADirectionalLight>(DirectionalLightActorPath);
     ASkyLight *SkyActor = FindSnapshotLight<ASkyLight>(SkyLightActorPath);

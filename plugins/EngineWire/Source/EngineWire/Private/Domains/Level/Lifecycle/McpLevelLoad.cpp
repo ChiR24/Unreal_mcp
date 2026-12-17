@@ -22,7 +22,7 @@ FString ResolveLoadLevelPath(const FString& Requested, bool bLogRefusal) {
   FString Path = Requested;
   // A bare map name ("Arena") is looked for in /Game/Maps first, then read as /Game/Arena; a path that starts at a
   // mounted root ("Game/Maps/Arena") is that path.
-  if (!Path.StartsWith(TEXT("/")) && McpRootedContentPath(Path) == TEXT("/Game/") + Path) {
+  if (!Path.StartsWith(TEXT("/")) && McpRootedContentPathUnheld(Path) == TEXT("/Game/") + Path) {
     const FString UnderMaps = Probe(TEXT("/Game/Maps/") + Path);
     const McpSafeOperations::FMcpLevelFile MapsFile = UnderMaps.IsEmpty()
         ? McpSafeOperations::FMcpLevelFile()
@@ -86,7 +86,7 @@ bool HandleLoadLevelAction(UEngineWireSubsystem& Subsystem, const FString& Reque
 
       // The level that is already open is not loaded again (McpSafeLoadMap skips it as "already loaded"). The reply used to
       // say "Level loaded" for a call that did nothing, with the unsaved changes of that very level still pending.
-      UWorld* OpenWorld = GEditor->GetEditorWorldContext().World();
+      UWorld* OpenWorld = McpHandlerUtils::GetEditorWorld();
       const bool bAlreadyOpen = OpenWorld && OpenWorld->GetOutermost()->GetName().Equals(ExpectedLoadedPath, ESearchCase::IgnoreCase);
 
       bool bSavedDirtyPackagesBeforeLoad = false;

@@ -8,10 +8,15 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Dom/JsonObject.h"
+#include "Domains/ConsoleCommand/McpConsolePolicy.generated.h"
+#include "Domains/ConsoleCommand/McpConsolePrivate.h"
 #include "Domains/ConsoleCommand/McpConsoleRefusal.h"
 #include "Editor.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/Reflection/McpReflectedInvoke.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
 
 namespace McpRemoteCodeRefusalTest
@@ -104,6 +109,78 @@ bool FMcpRemoteCodeRefusalTest::RunTest(const FString& Parameters)
 			TestNotEqual(FString::Printf(TEXT("'%s' is not refused this machine for compiling"), Command), ConsoleCode(Command), Refused);
 		}
 	}
+	return true;
+}
+
+// A command that runs text of its own as another console command (the player controller's ServerExec and SendToConsole,
+// PlayerInput's SetBind) is held to the console's rules for that text, and a console function is not called by name.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FMcpRemoteForwardedCommandTest,
+	"EngineWire.RemoteAccess.CodeRefusal.Forwarded",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpRemoteForwardedCommandTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	using namespace McpRemoteCodeRefusalTest;
+	FString Forwarded;
+	TestTrue(TEXT("SendToConsole hands on the rest of its line"), ConsoleCommandSecurity::ForwardedCommand(TEXT("SendToConsole stat fps"), Forwarded)
+		&& Forwarded == TEXT("stat fps"));
+	TestTrue(TEXT("one quoted word, without its quotes"), ConsoleCommandSecurity::ForwardedCommand(TEXT("serverexec \"py x\""), Forwarded)
+		&& Forwarded == TEXT("py x"));
+	TestTrue(TEXT("SetBind after its key"), ConsoleCommandSecurity::ForwardedCommand(TEXT("SetBind F1 Module load X"), Forwarded)
+		&& Forwarded == TEXT("Module load X"));
+	TestFalse(TEXT("a name that only starts like one hands on nothing"), ConsoleCommandSecurity::ForwardedCommand(TEXT("ServerExecute py"), Forwarded));
+
+	const TCHAR* const Blocked[] = { TEXT("ServerExec exec cmds.txt"), TEXT("SendToConsole py print(1)"), TEXT("serverexec \"quit\""),
+		TEXT("SetBind F1 exec cmds.txt"), TEXT("SendToConsole ServerExec crash") };
+	for (const TCHAR* Command : Blocked)
+	{
+		TestTrue(FString::Printf(TEXT("'%s' is blocked"), Command), ConsoleCommandSecurity::IsBlockedCommand(Command));
+	}
+	const TCHAR* const Allowed[] = { TEXT("ServerExec stat fps"), TEXT("SendToConsole r.ScreenPercentage 100"), TEXT("SetBind F1 stat unit") };
+	for (const TCHAR* Command : Allowed)
+	{
+		TestFalse(FString::Printf(TEXT("'%s' is not blocked"), Command), ConsoleCommandSecurity::IsBlockedCommand(Command));
+	}
+	FString Nested = TEXT("stat fps");
+	for (int32 Each = 0; Each < McpGeneratedConsoleCommandPolicy::MAX_FORWARDS; ++Each)
+	{
+		Nested = FString(TEXT("ServerExec ")) + Nested;
+	}
+	TestFalse(TEXT("as many forwarders as the policy allows"), ConsoleCommandSecurity::IsBlockedCommand(Nested));
+	TestTrue(TEXT("one more is refused"), ConsoleCommandSecurity::IsBlockedCommand(FString(TEXT("SendToConsole ")) + Nested));
+	FString Deep;
+	for (int32 Each = 0; Each < 100000; ++Each)
+	{
+		Deep += TEXT("serverexec ");
+	}
+	Deep += TEXT("stat fps");
+	const double Start = FPlatformTime::Seconds();
+	TestTrue(TEXT("a chain of 100,000 is refused"), ConsoleCommandSecurity::IsBlockedCommand(Deep));
+	TestTrue(TEXT("at once"), FPlatformTime::Seconds() - Start < 1.0);
+	const TCHAR* const Compiles[] = { TEXT("ServerExec Module load MyGame"), TEXT("SendToConsole LiveCoding.Compile"), TEXT("SetBind F2 livecoding") };
+	const FMcpCapabilityPrincipal Remote = Caller(true);
+	{
+		const McpCapabilityPrincipal::FActiveRequestScope Scope(&Remote);
+		for (const TCHAR* Command : Compiles)
+		{
+			TestEqual(FString::Printf(TEXT("'%s' is refused a remote app"), Command), ConsoleCode(Command), FString(TEXT("REMOTE_NOT_PERMITTED")));
+		}
+	}
+	const FMcpCapabilityPrincipal Local = Caller(false);
+	{
+		const McpCapabilityPrincipal::FActiveRequestScope Scope(&Local);
+		for (const TCHAR* Command : Compiles)
+		{
+			TestTrue(FString::Printf(TEXT("'%s' is not refused this machine"), Command), ConsoleCode(Command).IsEmpty());
+		}
+	}
+
+	const UClass* Controller = APlayerController::StaticClass();
+	TestFalse(TEXT("ServerExec is not called by name"), McpConsoleFunctionRefusal(Controller->FindFunctionByName(TEXT("ServerExec"))).IsEmpty());
+	TestFalse(TEXT("nor SendToConsole"), McpConsoleFunctionRefusal(Controller->FindFunctionByName(TEXT("SendToConsole"))).IsEmpty());
+	TestTrue(TEXT("a function that is no console command is"), McpConsoleFunctionRefusal(Controller->FindFunctionByName(TEXT("IsLocalController"))).IsEmpty());
 	return true;
 }
 
