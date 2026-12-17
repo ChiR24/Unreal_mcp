@@ -127,7 +127,7 @@ FMode SecondOrderMode(const TCHAR* Name, const FComplex& P, const FComplex& Q, c
     const bool bPair = P.imag() != 0.0;
     const bool bPFaster = FMath::Abs(P.real()) >= FMath::Abs(Q.real());
     Mode.Re = bPair || bPFaster ? P.real() : Q.real();
-    Mode.Re2 = bPair || !bPFaster ? Q.real() : P.real();
+    Mode.Re2 = bPair || bPFaster ? Q.real() : P.real();
     Mode.Im = FMath::Abs(P.imag());
     const double A = -(P + Q).real(), B = (P * Q).real();
     const double Cr = -(R1 + R2).real(), Dr = (R1 * R2).real();
