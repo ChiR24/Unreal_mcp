@@ -12,28 +12,45 @@ class UWorld;
 // animation_physics audit_physics_puzzle and compile_physics_puzzle: a traversal puzzle on a level's platforms (actors
 // whose tops are walked on) with pushable crates, pressure plates, gates a plate opens and hinged bridges a plate
 // drops. Which moves the body can make is proven, not sampled: a jump between two platforms reaches for every
-// character in a box of jump speed, gravity and run speed (outward-rounded interval arithmetic over the ballistic arc,
-// McpPuzzleReach.cpp), and a dropped bridge comes to rest on the far platform at a walkable slope with a proven overlap
+// character in a box of jump speed, gravity and run speed, its flight as CharacterMovement integrates it (the air
+// control a held input gives, the falling braking with none; McpPuzzleAir.cpp) in outward-rounded interval arithmetic
+// (McpPuzzleReach.cpp), and a dropped bridge comes to rest on the far platform at a walkable slope with a proven overlap
 // for every plank length and hinge place in their tolerance. Those moves are facts of an answer set program
 // (McpPuzzleProgram.cpp, solved by clingo, E2) that plans the shortest solution, or proves there is none within the
 // horizon and names the elements that conflict; a plan is replayed step by step against the same facts before it is
-// trusted. The generator places elements on the platforms so that every puzzle it makes is solvable and needs each of
-// them.
+// trusted. The generator places elements on the platforms so that every puzzle it keeps has a proven-shortest plan that
+// uses each of them (McpPuzzlePlan.h).
 namespace McpPuzzle
 {
 using McpValidated::FInterval;
 
 constexpr const TCHAR* Tag = TEXT("EngineWire physics puzzle");
 constexpr const TCHAR* CrateTag = TEXT("EngineWirePuzzleCrate");
+/** How far behind a platform's edge a crate stepped from is set (its front face): the step jump's takeoff ground. */
+constexpr double CrateEdgeGapCm = 1.0;
+constexpr double PlateCm = 10.0;
+/** The most a walking capsule floats above its floor (UCharacterMovementComponent::MAX_FLOOR_DIST): a jump may leave
+ *  from that much above the top it runs on. */
+constexpr double FloorGapCm = 2.4;
+/** How far from level a bridge's plank leans, standing at its hinge until its plate drops it. */
+constexpr double PlankUprightDeg = 85.0;
 
-/** The body that solves the puzzle: each of Jump (cm/s, up), Gravity (cm/s^2, down), Speed (cm/s) and Accel (its run's
- *  acceleration, cm/s^2) a range. */
+/** The body that solves the puzzle: each of Jump (cm/s, up), Gravity (cm/s^2, down), Speed (its run speed, which is
+ *  also the most it flies at, cm/s) and Accel (its run acceleration, cm/s^2) a range. */
 struct FBody
 {
     FInterval Jump = FInterval(420.0), Gravity = FInterval(980.0), Speed = FInterval(600.0), Accel = FInterval(2048.0);
     double Radius = 34.0, HalfHeight = 88.0, StepCm = 45.0, WalkableDeg = 44.765;
     double MarginCm = 10.0; // kept clear beyond the capsule at every edge a jump clears or lands by
-    FString ClassPath; // the character class read, when one was given
+    // In the air (UCharacterMovementComponent::PhysFalling): an input held forward adds AirControl times the run
+    // acceleration up to the run speed; with no input the speed falls by AirBrake (BrakingDecelerationFalling) and
+    // AirFriction times itself (FallingLateralFriction, or BrakingFriction with bUseSeparateBrakingFriction, times
+    // BrakingFrictionFactor).
+    double AirControl = 0.05, AirBrake = 0.0, AirFriction = 0.0;
+    double BoostBelow = 25.0;  // AirControlBoostVelocityThreshold (0 when no boost): launches are at least this fast
+    double StepSeconds = 0.05; // MaxSimulationTimeStep: the longest step the movement integrates the flight in
+    double Terminal = 4000.0;  // the terminal fall speed (cm/s)
+    FString ClassPath;         // the character class read, when one was given
 };
 
 struct FPlatform
@@ -66,11 +83,17 @@ enum class EReach : uint8
 struct FJump
 {
     EReach Reach = EReach::None;
-    double Need = 0.0;                // edge to edge plus a radius: what landing the whole capsule on the far top takes
-    double LaunchSpeed = 0.0;         // one run speed every body in the box can leave with (cm/s)
-    double BackCm = 0.0;              // the takeoff point behind A's edge that works for every body at that speed
-    FInterval Band = FInterval(0.0);  // every such takeoff point, cm behind the edge
-    int32 Over = -1;                  // a platform the arc does not clear, which leaves the jump unproven
+    bool bHandsFree = false;              // proven with no input as well as with the input held forward
+    double Need = 0.0;                    // edge to edge plus a radius: what landing the whole capsule on the far top takes
+    double LaunchSpeed = 0.0;             // one run speed every body in the box can leave with (cm/s)
+    double BackCm = 0.0;                  // the proven takeoff point behind A's edge: the tolerance past Band's near end
+    FInterval Band = FInterval(0.0);      // every takeoff point that works for every body at that speed, cm behind the edge
+    FInterval Takeoff = FInterval(0.0);   // the proven takeoff: BackCm give or take the tolerance
+    FInterval Land = FInterval(0.0);      // where the capsule's centre comes down, cm past B's near edge, from Takeoff
+    double RunCm = 0.0;                   // the run-up behind the takeoff point
+    double FlightSeconds = 0.0;           // the latest landing after takeoff
+    int32 Over = -1;                      // a platform the arc does not clear, which leaves the jump unproven
+    FString Why;                          // why it is not proven
 };
 
 struct FBridgeFit
@@ -94,6 +117,7 @@ struct FSpec
     int32 Start = 0, Goal = 0;
     int32 Horizon = 20;
     double CrateCm = 80.0, PlankWidthCm = 150.0, PlankCm = 10.0, ToleranceCm = 2.0, MinOverlapCm = 30.0;
+    double TakeoffCm = 5.0; // how far a jump's takeoff may be off its proven point (at least 1)
     double BudgetSeconds = 20.0;
 };
 
@@ -112,81 +136,60 @@ struct FMoves
 };
 
 FGap GapOf(const FPlatform& A, const FPlatform& B);
-/** The jump over Dist (edge to edge) to a top Rise above and Depth deep, with Room of A behind the edge: proven when one
- *  run speed and one takeoff point make every body in the box clear the far edge rising and land its whole capsule on
- *  the far top, neither short nor past it, after a run-up that fits behind the takeoff point. */
-FJump JumpOf(const FBody& Body, double Dist, double Rise, double Room, double Depth);
+/** How deep P is along Dir (its side along an axis, its shorter side for a diagonal). */
+double DepthAlong(const FPlatform& P, const FVector2D& Dir);
+/** The jump over Dist (edge to edge) to a top Rise above and DepthB deep, taking off from ground Near to Near + Room
+ *  behind A's edge: proven when one run speed and one takeoff point, give or take Tol, make every body in the box clear
+ *  the far edge rising and land its whole capsule on the far top, neither short nor past it, after a run-up that fits
+ *  behind the takeoff point. */
+FJump JumpOf(const FBody& Body, double Dist, double Rise, double Room, double DepthB, double Near, double Tol);
 
 FBridgeFit BridgeOf(const FSpec& Spec, int32 A, int32 B, double Length);
 
-// --- what a jump flies over (McpPuzzleCorridor.cpp)
+// --- what a jump flies over and lands among (McpPuzzleCorridor.cpp)
 /** A gate's wall between A and B in plan: its centre, the direction across it (A to B) and its thickness by width. */
 void GateWall(const FSpec& Spec, const FMoves& M, int32 A, int32 B, FVector2D& Centre, FVector2D& Dir, FVector2D& Size);
+/** How tall a gate's wall stands above its pair's lower top, so no body jumps over it. */
+double GateHeight(const FSpec& Spec, int32 A, int32 B);
 /** A platform other than A and B that the proven jump's lowest arc does not clear (a crate's height on it when it has
  *  room for one), Floor the top it leaves from; -1 when it clears every one. */
 int32 Obstacle(const FSpec& Spec, const FMoves& M, int32 A, int32 B, const FGap& G, const FJump& J, double Floor);
-/** A platform other than A and B under a bridge plank hinged at A's edge and reaching Reach cm across the gap (it would
- *  come down on it); -1 when none is. */
-int32 UnderPlank(const FSpec& Spec, int32 A, int32 B, const FGap& G, double Reach);
+/** A platform other than A and B a bridge plank hinged at A's edge comes down on, Reach cm across the gap at a rest
+ *  pitch of PitchDeg or more; -1 when none is. */
+int32 UnderPlank(const FSpec& Spec, int32 A, int32 B, const FGap& G, double Reach, double PitchDeg);
 /** A gate's wall between GA and GB stands in the plane a bridge plank from A to B falls through. */
 bool PlankMeetsWall(const FSpec& Spec, const FMoves& M, int32 A, int32 B, double Reach, int32 GA, int32 GB);
 /** The proven jump (or crate step jump) from A to B passes through the wall of a gate between GA and GB. */
 bool Crosses(const FSpec& Spec, const FMoves& M, int32 A, int32 B, bool bStep, int32 GA, int32 GB);
+/** A crate standing at Where is in the run-up, takeoff or landing of the proven jump (or step jump) from A to B. */
+bool CrateInWay(const FSpec& Spec, const FMoves& M, int32 A, int32 B, bool bStep, const FVector& Where);
+/** A plate's pad with the middle of its top at Where lies where that jump takes off or lands, or under the step jump's
+ *  crate (a crate stepped from must stand level at the edge). */
+bool PadInWay(const FSpec& Spec, const FMoves& M, int32 A, int32 B, bool bStep, const FVector& Where);
+/** Crate C at location L (a platform, or -1 - plate) stands on A or B in the way of that jump: the elements' own
+ *  terms of CrateInWay, shared by the plan's facts and its replay. */
+bool CrateBlocks(const FSpec& Spec, const FMoves& M, int32 A, int32 B, bool bStep, int32 C, int32 L);
+/** A plate of Spec has its pad in the way of that jump (PadInWay). */
+bool PadBlocks(const FSpec& Spec, const FMoves& M, int32 A, int32 B, bool bStep);
+/** The plank (Length long) of a bridge from BA to BB, standing at BA's edge until its plate drops it, is in that jump's
+ *  way: on its run-up, in its flight or where it lands. */
+bool PlankInWay(const FSpec& Spec, const FMoves& M, int32 A, int32 B, bool bStep, int32 BA, int32 BB, double Length);
 FMoves MovesOf(const FSpec& Spec);
 
+/** A plate's pad: its side (it is PlateCm thick). */
+inline double PadSide(const FSpec& Spec) { return Spec.CrateCm + 30.0; }
 /** A crate's spot on its platform: slot 0 is the free spot, slot k the k-th plate's. */
 FVector SlotPoint(const FSpec& Spec, int32 Platform, int32 Slot);
 int32 SlotOf(const FSpec& Spec, int32 Plate);
+/** Where crate Crate stands at Location (a platform's free spot, or a plate when bPlate): its centre. */
+FVector CratePoint(const FSpec& Spec, int32 Crate, int32 Location, bool bPlate);
+/** Where a crate stepped from on A toward B stands (its centre), CrateEdgeGapCm behind A's edge. */
+FVector StepSpot(const FSpec& Spec, const FMoves& M, int32 A, int32 B);
+/** Every place a crate on platform P (off its plates) may stand: its free spot, and P's edge spot of each step jump the
+ *  body may make from P (a crate stepped from stays at that edge). */
+TArray<FVector> CrateSpots(const FSpec& Spec, const FMoves& M, int32 Crate, int32 P);
 
-// --- planning
-struct FAction
-{
-    enum EKind : uint8 { Walk, Jump, Step, Bridge, Shove } Kind = Walk;
-    int32 From = 0, To = 0;       // platforms (for Shove, the crate's location before and after: platform or plate)
-    int32 Crate = -1, Via = -1;   // the crate shoved or stepped from; the bridge crossed
-    bool bToPlate = false, bFromPlate = false;
-};
-
-struct FPlan
-{
-    enum EVerdict : uint8 { Solvable, Unsolvable, Timeout, Error } Verdict = Error;
-    TArray<FAction> Steps;
-    bool bReplayed = false;        // the independent replay agreed with every step
-    FString ReplayWhy;
-    TArray<FString> Conflict;      // on Unsolvable: the elements (gate:<name>, goal) that cannot all hold
-    TArray<int32> Reachable;       // on Unsolvable: the platforms the body can reach with every gate removed
-    bool bOptimal = false;
-    double Seconds = 0.0;
-    FString Fault; // the solver's message, on Error
-};
-
-FString Program(const FSpec& Spec, const FMoves& M);
-FPlan Solve(const FSpec& Spec, const FMoves& M);
-/** The platforms the body reaches from the start with every gate open (a plan's Reachable on Unsolvable). */
-TArray<int32> ReachableFromStart(const FSpec& Spec, const FMoves& M);
-bool Replay(const FSpec& Spec, const FMoves& M, const TArray<FAction>& Steps, FString& Why);
-
-/** Generation: counts of each element; the placements come from clingo under the rules (all on by default). */
-struct FAsk
-{
-    int32 Crates = 1, Plates = 1, Gates = 1, Bridges = 0, Seed = 1;
-};
-struct FGenerated
-{
-    bool bOk = false;
-    TArray<FString> Conflict; // the rules that cannot all hold, when nothing fits
-    FString Error;
-    int32 Rounds = 0;         // placements tried until one's shortest plan needed every element
-};
-const TArray<FString>& GenerateRules();
-FString GenerateProgram(const FSpec& Spec, const FMoves& M, const FAsk& Ask);
-FGenerated Generate(FSpec& Spec, const FMoves& M, const FAsk& Ask);
-
-// --- the call
-bool ReadSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, FSpec& Out, FAsk& Ask, bool& bGenerate, FString& Why, FString& Code);
-TSharedPtr<FJsonObject> Report(const FSpec& Spec, const FMoves& M, const FPlan& Plan);
-FString Describe(const FSpec& Spec, const FAction& A);
-
+// --- the calls (McpPuzzleHandlers.cpp, McpPuzzleCompile.cpp; their planning in McpPuzzlePlan.h)
 bool HandleAuditPuzzle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 bool HandleCompilePuzzle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 } // namespace McpPuzzle
