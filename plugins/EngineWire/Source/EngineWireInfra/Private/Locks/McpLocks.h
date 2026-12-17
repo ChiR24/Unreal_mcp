@@ -100,6 +100,10 @@ TArray<FFile> Closure(const TArray<FString>& Packages, const TArray<FString>& Ac
 /** Reads every file's state from the provider in one batched update (Perforce: also its file type). False: provider off. */
 bool ReadStates(TArray<FFile>& Files, FString& OutProvider);
 
+/** Each file's state as the provider last reported it, with no update of its own: for a caller that has just had the
+ *  provider update these files (a status pass of their folders), so they are not asked about twice. Game thread. */
+void ReadCachedStates(TArray<FFile>& Files);
+
 /** Checks out (bCheckOut) or reverts the files at Which, in one batch. */
 bool RunOnFiles(const TArray<FFile>& Files, const TArray<int32>& Which, bool bCheckOut);
 
