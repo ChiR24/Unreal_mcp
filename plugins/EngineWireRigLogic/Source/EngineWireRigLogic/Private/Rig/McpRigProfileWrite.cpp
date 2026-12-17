@@ -319,6 +319,10 @@ UDNA* WriteProfileOutputs(const FProfileOutputs& Out, const TSharedPtr<IDNAReade
 		}
 		FString FileWhy;
 		if (bFileTouched && !PutBackFile(DnaFile, FileWhy)) Left.Add(FileWhy.IsEmpty() ? Out.FilePath : FString::Printf(TEXT("%s (%s)"), *Out.FilePath, *FileWhy));
+		// A write that put nothing there has nothing to undo, but may have left the file that was there beside its name
+		// (another file put at the name meanwhile): what is at the name must still be the file kept.
+		else if (bFileTouched && DnaFile.bHad && !DnaFile.Written.bValid && !(McpStampProjectFile(Out.FileAbs) == DnaFile.Kept))
+			Left.Add(FString::Printf(TEXT("%s (what is at its name now is not the file there before this call; the start of this answer says where that one is)"), *Out.FilePath));
 		Code = ErrorCode;
 		const bool bTouched = bFileTouched || Out.MeshPackages.Num() > 0;
 		Why = Left.Num() ? FString::Printf(TEXT("%s; these could not be put back as they were and need recovering: %s."), *Message, *FString::Join(Left, TEXT(", ")))
