@@ -206,7 +206,9 @@ code, query strings, tokens, session ids, a search's words and a call's paramete
   identify themselves with a client metadata document (ChatGPT, claude.ai; `private_key_jwt` signed with the keys the
   document publishes is checked), or register themselves (Dynamic Client Registration; the page then says the name is
   not verified; the editor keeps 64 such apps and refuses a new one while all 64 are signed in; an app that registered
-  with a secret sends it the way it registered, HTTP Basic unless it named `client_secret_post`). Every secret the
+  with a secret sends it the way it registered, HTTP Basic unless it named `client_secret_post`). When the editor cannot
+  fetch an app's document or keys, the last ones fetched within six hours stand in, or else the app is answered 503
+  `temporarily_unavailable` and keeps its sign-in; what the fetch ran into goes only to the Output Log. Every secret the
   server hands out is saved only as its SHA-256.
 - **Links**: one-time, 10 minutes by default (1 to 60), at most 4 open at once. While a link is on screen, a client that
   may see the editor's windows (`read_editor_ui`, a window screenshot) can read it too.

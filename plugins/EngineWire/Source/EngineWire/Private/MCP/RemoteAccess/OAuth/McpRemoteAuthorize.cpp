@@ -113,9 +113,11 @@ FMcpRemoteReply Authorize(const FParsedHttpRequest& Request)
 	{
 		return ProblemPage(400, TEXT("Sign-in refused"), TEXT("The sign-in request is not a GET, or repeats a parameter."));
 	}
-	if (!McpRemoteClients::Resolve(Params.FindRef(TEXT("client_id")), Client, Error))
+	bool bTemporary = false;
+	if (!McpRemoteClients::Resolve(Params.FindRef(TEXT("client_id")), Client, Error, &bTemporary))
 	{
-		return ProblemPage(400, TEXT("This app could not be identified"), Error);
+		return bTemporary ? ProblemPage(503, TEXT("This app could not be checked right now"), Error)
+			: ProblemPage(400, TEXT("This app could not be identified"), Error);
 	}
 	// RFC 6749 4.1.2.1: with a redirect URI the app never registered, nothing may be sent to it.
 	FMcpRemotePending Pending;

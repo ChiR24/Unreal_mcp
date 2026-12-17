@@ -27,12 +27,17 @@ bool ReadClientRequest(const FParsedHttpRequest& Request, TMap<FString, FString>
 		return false;
 	}
 	FString Error;
+	bool bTemporary = false;
 	const FString ClientId = McpRemoteClients::ClientIdOf(OutForm, Request.Authorization);
-	if (ClientId.IsEmpty() || !McpRemoteClients::Resolve(ClientId, OutClient, Error)
-		|| !McpRemoteClients::Authenticate(OutClient, OutForm, Request.Authorization, Error))
+	if (ClientId.IsEmpty() || !McpRemoteClients::Resolve(ClientId, OutClient, Error, &bTemporary)
+		|| !McpRemoteClients::Authenticate(OutClient, OutForm, Request.Authorization, Error, &bTemporary))
 	{
-		UE_LOG(LogMcpRemoteAccess, Warning, TEXT("Remote access: a token request's client was refused: %s"), *Error);
-		OutError = McpRemoteHttp::OAuthError(401, TEXT("invalid_client"), Error.IsEmpty() ? TEXT("client_id is missing") : Error);
+		Error = Error.IsEmpty() ? TEXT("client_id is missing") : Error;
+		UE_LOG(LogMcpRemoteAccess, Warning, TEXT("Remote access: a token request's client was refused%s: %s"),
+			bTemporary ? TEXT(" for now") : TEXT(""), *McpRemoteClients::PrintableText(Error, 300));
+		// The editor's own failure is a 503, as in TokenRefusal: invalid_client would make the app drop its sign-in.
+		OutError = bTemporary ? McpRemoteHttp::OAuthError(503, TEXT("temporarily_unavailable"), Error)
+			: McpRemoteHttp::OAuthError(401, TEXT("invalid_client"), Error);
 		return false;
 	}
 	return true;
@@ -91,7 +96,7 @@ FMcpRemoteReply Token(const FParsedHttpRequest& Request)
 	if (!bIssued)
 	{
 		UE_LOG(LogMcpRemoteAccess, Warning, TEXT("Remote access: %s's %s grant was refused: %s"), *Client.Name, *GrantType,
-			*Error.Text);
+			*McpRemoteClients::PrintableText(Error.Text, 300));
 		return TokenRefusal(Error);
 	}
 	const TSharedRef<FJsonObject> Reply = MakeShared<FJsonObject>();

@@ -9,11 +9,32 @@ namespace
 {
 constexpr double MetadataLifeSeconds = 600.0;
 
+bool IsUnprintable(TCHAR Ch)
+{
+	const uint32 Code = static_cast<uint32>(Ch);
+	return Code < 32 || (Code >= 127 && Code < 160) || Code == 0x2028 || Code == 0x2029;
+}
+
+// A URL the editor may fetch for an app: no space, control character or line break anywhere, so neither the request it
+// sends nor a log line naming it can be split.
+bool IsPlainUrl(const FString& Url)
+{
+	for (const TCHAR Ch : Url)
+	{
+		if (Ch == TEXT(' ') || IsUnprintable(Ch))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
 // Draft-ietf-oauth-client-id-metadata-document 3: https, a path, no fragment, user info, query, or dot segments.
 bool IsMetadataUrl(const FString& Url)
 {
 	FString Authority, Path;
-	if (!Url.StartsWith(TEXT("https://")) || Url.Len() > 2048 || Url.Contains(TEXT("#")) || Url.Contains(TEXT("?"))
+	if (!Url.StartsWith(TEXT("https://")) || Url.Len() > 2048 || !IsPlainUrl(Url) || Url.Contains(TEXT("#"))
+		|| Url.Contains(TEXT("?"))
 		|| !Url.Mid(8).Split(TEXT("/"), &Authority, &Path) || Authority.IsEmpty() || Authority.Contains(TEXT("@"))
 		|| Path.IsEmpty())
 	{
@@ -64,6 +85,11 @@ bool ClientOfDocument(const FString& Url, const FJsonObject& Doc, FMcpRemoteClie
 		OutError = TEXT("a private_key_jwt client must publish jwks or an https jwks_uri");
 		return false;
 	}
+	if (!IsPlainUrl(Out.JwksUri) || Out.JwksUri.Len() > 2048)
+	{
+		OutError = TEXT("the jwks_uri has a space, a control character or a line break, or is over 2048 characters");
+		return false;
+	}
 	FString Host = Url.Mid(8);
 	Host.Split(TEXT("/"), &Host, nullptr);
 	Out.Name = McpRemoteClients::PrintableName(McpRemoteHttp::Str(Doc, TEXT("client_name")));
@@ -75,19 +101,27 @@ bool ClientOfDocument(const FString& Url, const FJsonObject& Doc, FMcpRemoteClie
 
 namespace McpRemoteClients
 {
-FString PrintableName(const FString& Name)
+FString PrintableText(const FString& Text, int32 MaxChars)
 {
 	FString Out;
-	for (const TCHAR Ch : Name.Left(100))
+	for (const TCHAR Ch : Text.Left(MaxChars))
 	{
-		const uint32 Code = static_cast<uint32>(Ch);
-		Out.AppendChar(Code < 32 || (Code >= 127 && Code < 160) || Code == 0x2028 || Code == 0x2029 ? TEXT(' ') : Ch);
+		Out.AppendChar(IsUnprintable(Ch) ? TEXT(' ') : Ch);
 	}
 	return Out.TrimStartAndEnd();
 }
 
-bool Resolve(const FString& ClientId, FMcpRemoteClient& Out, FString& OutError)
+FString PrintableName(const FString& Name)
 {
+	return PrintableText(Name, 100);
+}
+
+bool Resolve(const FString& ClientId, FMcpRemoteClient& Out, FString& OutError, bool* bOutTemporary)
+{
+	if (bOutTemporary)
+	{
+		*bOutTemporary = false;
+	}
 	if (!ClientId.StartsWith(TEXT("https://")))
 	{
 		if (FindRegistered(ClientId, Out))
@@ -105,12 +139,20 @@ bool Resolve(const FString& ClientId, FMcpRemoteClient& Out, FString& OutError)
 	}
 	if (!IsMetadataUrl(ClientId))
 	{
-		OutError = TEXT("a client_id URL must be https with a path, and no query, fragment or user info");
+		OutError = TEXT("a client_id URL must be https with a path, and no query, fragment, user info, space or control ")
+			TEXT("character");
 		return false;
 	}
-	const TSharedPtr<FJsonObject> Doc = FetchDocument(ClientId, ClientId, MetadataLifeSeconds, OutError);
+	bool bFetchFailed = false;
+	const TSharedPtr<FJsonObject> Doc = FetchDocument(ClientId, ClientId, MetadataLifeSeconds, OutError, bFetchFailed);
 	if (!Doc.IsValid() || !ClientOfDocument(ClientId, *Doc, Out, OutError))
 	{
+		// Without any document, the cause is the editor's own (a fetch that failed, its fetch limits) as often as the
+		// app's, so the app is told to try again rather than that it is unknown.
+		if (bOutTemporary)
+		{
+			*bOutTemporary = !Doc.IsValid();
+		}
 		OutError = TEXT("the client's metadata document: ") + OutError;
 		return false;
 	}
