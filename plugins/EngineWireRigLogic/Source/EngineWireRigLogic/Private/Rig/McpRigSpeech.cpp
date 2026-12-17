@@ -4,6 +4,8 @@
 
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
+#include "Editor.h"
+#include "Editor/Transactor.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 #include "Foundation/McpScopedEditorTransaction.h"
@@ -147,7 +149,11 @@ bool HandleProcessFacePerformance(UEngineWireSubsystem& Self, const FString& Req
 	// Audio in, through the performance's own setters (each clears the state the previous input left), processed
 	// blocking on this thread by MetaHuman Animator's audio pipeline (Speech2Face's NNE models on the CPU runtime). An
 	// existing performance is changed in one undo step, which a refusal from here on takes back, so it is left as it
-	// was; a new one is removed instead, outside any step (undo would hold on to it).
+	// was; a new one is removed instead, outside any step (undo would hold on to it). The save comes after the step
+	// closes (undo cannot take back a file), and a failed save takes the step back the same way.
+	const TCHAR* const StepTitle = TEXT("Process Face Performance");
+	const bool bOutermost = GEditor && GEditor->Trans && !GEditor->IsTransactionActive();
+	bool bRecorded = false;
 	bool bGenerateBlinks = true, bDownmix = true;
 	Payload->TryGetBoolField(TEXT("generateBlinks"), bGenerateBlinks);
 	Payload->TryGetBoolField(TEXT("downmixChannels"), bDownmix);
@@ -157,7 +163,7 @@ bool HandleProcessFacePerformance(UEngineWireSubsystem& Self, const FString& Req
 	int32 Frames = 0, Processed = 0;
 	TSet<FString> Curves;
 	{
-		TUniquePtr<FMcpAssetEdit> Edit = bReplaced ? MakeUnique<FMcpAssetEdit>(TEXT("Process Face Performance"), TArray<UObject*>{Performance}, Result) : nullptr;
+		TUniquePtr<FMcpAssetEdit> Edit = bReplaced ? MakeUnique<FMcpAssetEdit>(StepTitle, TArray<UObject*>{Performance}, Result) : nullptr;
 		auto TakeBack = [&](const FString& Message, const FString& ErrorCode)
 		{
 			if (Edit) Edit->Transaction.TakeBack();
@@ -196,8 +202,19 @@ bool HandleProcessFacePerformance(UEngineWireSubsystem& Self, const FString& Req
 				}
 			});
 		if (Processed == 0) return TakeBack(FString::Printf(TEXT("MetaHuman Animator produced no animated frames from %s"), *Audio->GetPathName()), TEXT("PROCESSING_FAILED"));
+		bRecorded = bOutermost && Edit && Edit->Transaction.IsRecordingUndo();
 	}
-	if (!McpSafeOperations::McpSafeAssetSave(Performance)) return Fail(FString::Printf(TEXT("%s could not be saved"), *Performance->GetPathName()), TEXT("SAVE_FAILED"));
+	if (!McpSafeOperations::McpSafeAssetSave(Performance))
+	{
+		const FString Message = FString::Printf(TEXT("%s could not be saved"), *Performance->GetPathName());
+		if (!bReplaced) return Refuse(Message + TEXT("; the performance this call made was removed."), TEXT("SAVE_FAILED"));
+		// The step is still the editor's latest (nothing ran since it closed): undone, the performance is as it was.
+		const int32 Last = bRecorded ? GEditor->Trans->GetQueueLength() - 1 : INDEX_NONE;
+		const FTransaction* Top = Last >= 0 ? GEditor->Trans->GetTransaction(Last) : nullptr;
+		const bool bUndone = Top && GEditor->Trans->GetUndoCount() == 0 && Top->GetTitle().ToString() == StepTitle && GEditor->UndoTransaction(false);
+		return Fail(Message + (bUndone ? TEXT("; its reprocessing was undone, so it is as it was before the call.")
+			: TEXT("; its reprocessing could not be undone here and stays in the editor unsaved: use Undo in the editor.")), TEXT("SAVE_FAILED"));
+	}
 	Result->SetStringField(TEXT("performancePath"), Performance->GetPathName());
 	Result->SetStringField(TEXT("audioPath"), Audio->GetPathName());
 	Result->SetBoolField(TEXT("replaced"), bReplaced);

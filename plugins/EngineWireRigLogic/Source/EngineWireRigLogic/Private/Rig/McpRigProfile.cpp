@@ -93,11 +93,12 @@ bool HandleCompileRigProfile(UEngineWireSubsystem& Self, const FString& RequestI
 		if (!McpCheckOwnOutputPath(AssetPath, UDNA::StaticClass(), Source.Asset, Existing, Why, Code)) return Fail(Why, Code);
 		if (!CanReplaceDnaAsset(AssetPath, Code, Why)) return Fail(Why, Code);
 		if (!MeshPath.IsEmpty() && !McpCheckOwnOutputPath(MeshPath, USkeletalMesh::StaticClass(), Source.Asset, Existing, Why, Code)) return Fail(Why, Code);
+		if (!MeshPath.IsEmpty() && !CanRebuildMesh(MeshPath, Code, Why)) return Fail(Why, Code);
 	}
 	FString FileAbs, FileError;
 	if (!FilePath.EndsWith(TEXT(".dna")) || !McpResolveProjectFilePath(FilePath, FileAbs, FileError)) return Fail(FileError.IsEmpty() ? FString::Printf(TEXT("dnaFile %s: a .dna path in the project"), *FilePath) : FileError, TEXT("INVALID_PATH"));
-	if (!Source.File.IsEmpty() && FPaths::IsSamePath(FileAbs, Source.File))
-		return Fail(FString::Printf(TEXT("dnaFile %s is the file this compile reads from; give another dnaFile. Nothing was changed."), *FilePath), TEXT("INVALID_ARGUMENT"));
+	if (SameFileOnDisk(FileAbs, Source.File))
+		return Fail(FString::Printf(TEXT("dnaFile %s is the file this compile reads from (by its path or a link to it); give another dnaFile. Nothing was changed."), *FilePath), TEXT("INVALID_ARGUMENT"));
 	// Tolerances per LOD, cm: given, or tolerance x lodGrowth^l.
 	TArray<double> Tol;
 	const TArray<TSharedPtr<FJsonValue>>* Given = nullptr;
@@ -138,8 +139,8 @@ bool HandleCompileRigProfile(UEngineWireSubsystem& Self, const FString& RequestI
 		CalibWrong += (DeadSet.Contains(uint16(J)) ? RowsCalibrated.IsValidIndex(J) && RowsCalibrated[J] != 0 : !RowsCalibrated.IsValidIndex(J) || RowsCalibrated[J] != RowsBefore[J]) ? 1 : 0;
 	const FBehavior Pruned = Apply(Calibrated, Profile);
 	TArray<uint8> Bytes;
-	const TSharedPtr<IDNAReader> Written = WriteBehavior(*Calib, Pruned, Bytes, Why);
-	if (!Written.IsValid()) return Fail(Why, TEXT("WRITE_FAILED"));
+	const TSharedPtr<IDNAReader> Written = WriteBehavior(*Calib, Pruned, Bytes, Code, Why);
+	if (!Written.IsValid()) return Fail(Why, Code);
 	// Every output is built and checked before any is written.
 	FBehavior Back;
 	if (!ReadBehavior(*Written, Back, Why)) return Fail(FString::Printf(TEXT("the pruned DNA does not read back (%s). Nothing was changed."), *Why), TEXT("READ_BACK_FAILED"));
@@ -150,12 +151,24 @@ bool HandleCompileRigProfile(UEngineWireSubsystem& Self, const FString& RequestI
 	Outputs.AssetPath = AssetPath;
 	Outputs.FileAbs = FileAbs;
 	Outputs.FilePath = FilePath;
+	Outputs.SourceFile = Source.File;
 	if (!MeshPath.IsEmpty())
 	{
-		// The skeletal mesh one to one with the pruned DNA, built in the editor; saved with the rest below.
-		Outputs.bMeshIsNew = !FPackageName::DoesPackageExist(MeshPath) && !FindPackage(nullptr, *MeshPath);
+		// The skeletal mesh one to one with the pruned DNA, built in the editor; saved with the rest below, with every
+		// package the build made or changed (nothing is saved yet: those with a file are as they were on disk).
+		const TSet<FString> DirtyBefore = DirtyPackageNames();
 		Outputs.Mesh = BuildSkeletalMesh(Written, Back, MeshPath, Code, Why);
-		if (!Outputs.Mesh) return Fail(Why, Code);
+		Outputs.MeshPackages = PackagesChangedSince(DirtyBefore, MeshPath);
+		if (!Outputs.Mesh)
+		{
+			TSet<FString> OnDisk;
+			for (const FString& Name : Outputs.MeshPackages)
+			{
+				if (FPackageName::DoesPackageExist(Name)) OnDisk.Add(Name);
+			}
+			const FString Left = PutBackPackages(Outputs.MeshPackages, OnDisk);
+			return Fail(Left.IsEmpty() ? Why + TEXT(". Nothing was changed.") : FString::Printf(TEXT("%s; these could not be put back and need recovering: %s."), *Why, *Left), Code);
+		}
 	}
 	bool bReplaced = false;
 	UDNA* Asset = WriteProfileOutputs(Outputs, Written, Bytes, bReplaced, Code, Why);
@@ -235,7 +248,7 @@ bool HandleCompileRigProfile(UEngineWireSubsystem& Self, const FString& RequestI
 		// The mesh's LOD pyramid checked against the pruned DNA.
 		Failed += CheckLodSync(Back, Outputs.Mesh, FString(), *Rules, *Result, Code, Why);
 		Result->SetStringField(TEXT("skeletalMeshPath"), Outputs.Mesh->GetPathName());
-		Changed.Add(MakeShared<FJsonValueString>(Outputs.Mesh->GetPathName()));
+		for (const FString& Name : Outputs.MeshPackages) Changed.Add(MakeShared<FJsonValueString>(Name == Outputs.Mesh->GetOutermost()->GetName() ? Outputs.Mesh->GetPathName() : Name));
 	}
 	Result->SetStringField(TEXT("assetPath"), Asset->GetPathName());
 	Result->SetBoolField(TEXT("replaced"), bReplaced);

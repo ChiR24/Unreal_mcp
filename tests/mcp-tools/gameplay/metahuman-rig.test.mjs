@@ -14,6 +14,7 @@ const ts = Date.now();
 const DIR = `/Game/MCPTest/Rig_${ts}`;
 const DNA = `${DIR}/DNA_Face`;
 const FILE = `Saved/EngineWire/DNA/Face_${ts}.dna`;
+const FILE_REPLACED = `Saved/EngineWire/DNA/Face_${ts}_Replaced.dna`;
 const SK = `${DIR}/SK_Face`;
 const ACTOR = `MH_FaceRig_${ts}`;
 const R = 'structuredContent.result';
@@ -54,14 +55,18 @@ const testCases = [
     { path: `${R}.lods.2.rowsAfter`, lte: 2390, label: 'LOD 2 drops rows (2396)' },
     { path: `${R}.lods.0.animatedJointsAfter`, equals: 840, label: 'LOD 0 keeps every animated joint at 0.05 cm' },
   ] },
-  { scenario: 'PROFILE from the file written: tolerance x lodGrowth^l, the asset replaced', toolName: 'animation_physics', arguments: { action: 'compile_rig_profile', dnaPath: FILE, outputPath: `${DIR}/DNA_FromFile`, tolerance: 0.02, lodGrowth: 3, samples: 4, seed: 9 }, ...LONG, assertions: [
+  // At 5 cm a write over the file would prune most of LOD 0, which the next case reads back.
+  { scenario: 'ERROR: the file read is never the file written', toolName: 'animation_physics', arguments: { action: 'compile_rig_profile', dnaPath: FILE, dnaFile: FILE, outputPath: `${DIR}/DNA_SameFile`, tolerance: 5, samples: 0 }, expected: 'error|INVALID_ARGUMENT', awaitTask: true, timeoutMs: 600000 },
+  { scenario: 'PROFILE from the file written, which the refusal left as it was: tolerance x lodGrowth^l', toolName: 'animation_physics', arguments: { action: 'compile_rig_profile', dnaPath: FILE, outputPath: `${DIR}/DNA_FromFile`, tolerance: 0.02, lodGrowth: 3, samples: 4, seed: 9 }, ...LONG, assertions: [
     { path: `${R}.verdict`, equals: 'pass', label: 'every rule held' },
+    { path: `${R}.lods.0.rowsBefore`, equals: 4873, label: 'the file still animates every LOD 0 row (the profile kept them at 0.05 cm)' },
+    { path: `${R}.lods.0.animatedJointsBefore`, equals: 840, label: 'and every LOD 0 joint' },
+    { path: `${R}.lods.2.rowsBefore`, lte: 2390, label: 'the profile\'s LOD 2 pruning is what the file holds' },
     { path: `${R}.lods.2.tolerance`, approximately: 0.18, tolerance: 1e-9, label: '0.02 x 3^2' },
     { path: `${R}.replaced`, equals: false, label: 'a new asset' },
   ] },
-  { scenario: 'ERROR: the file read is never the file written', toolName: 'animation_physics', arguments: { action: 'compile_rig_profile', dnaPath: FILE, dnaFile: FILE, outputPath: `${DIR}/DNA_SameFile`, samples: 0 }, expected: 'error|INVALID_ARGUMENT', awaitTask: true, timeoutMs: 600000 },
   { scenario: 'ERROR: the DNA asset read is never the DNA asset written', toolName: 'animation_physics', arguments: { action: 'compile_rig_profile', dnaAssetPath: DNA, outputPath: DNA, tolerance: 5, samples: 0 }, expected: 'error|INVALID_ARGUMENT', awaitTask: true, timeoutMs: 600000 },
-  { scenario: 'PROFILE from the DNA asset, which the refusal left as it was, over another profile', toolName: 'animation_physics', arguments: { action: 'compile_rig_profile', dnaAssetPath: DNA, outputPath: `${DIR}/DNA_Lods`, dnaFile: FILE, tolerances: TOL, samples: 0 }, ...LONG, assertions: [
+  { scenario: 'PROFILE from the DNA asset, which the refusal left as it was, over another profile', toolName: 'animation_physics', arguments: { action: 'compile_rig_profile', dnaAssetPath: DNA, outputPath: `${DIR}/DNA_Lods`, dnaFile: FILE_REPLACED, tolerances: TOL, samples: 0 }, ...LONG, assertions: [
     { path: `${R}.verdict`, equals: 'pass', label: 'every rule held' },
     { path: `${R}.replaced`, equals: true, label: 'the DNA asset there replaced in place' },
     { path: `${R}.ancestorsAdded`, equals: 0, label: 'a profiled DNA is already closed' },

@@ -105,4 +105,43 @@ bool FMcpRigPruneTest::RunTest(const FString&)
 	TestEqual(TEXT("plateau: inert"), McpRig::PlateauFraction({0.0, 0.0, 0.0}), 0.0, 1e-9);
 	return true;
 }
+
+#if MCP_HAS_RIGLOGIC
+#include "HAL/FileManager.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Rig/McpRigProfile.h"
+#if PLATFORM_WINDOWS
+#include "Windows/WindowsHWrapper.h"
+#else
+#include <unistd.h>
+#endif
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpRigSameFileTest, "EngineWire.Character.RigProfileSameFile", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// compile_rig_profile never writes its .dna over the source: a hard link (another path, the same file) is the source.
+bool FMcpRigSameFileTest::RunTest(const FString&)
+{
+	const FString Dir = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("EngineWire/Tests/RigSameFile"));
+	IFileManager::Get().DeleteDirectory(*Dir, false, true);
+	IFileManager::Get().MakeDirectory(*Dir, true);
+	const FString Source = Dir / TEXT("Source.dna"), Hard = Dir / TEXT("Hard.dna"), Copy = Dir / TEXT("Copy.dna");
+	TestTrue(TEXT("files made"), FFileHelper::SaveStringToFile(TEXT("dna"), *Source) && FFileHelper::SaveStringToFile(TEXT("dna"), *Copy));
+#if PLATFORM_WINDOWS
+	const bool bHard = CreateHardLinkW(*Hard, *Source, nullptr) != 0;
+#else
+	const bool bHard = link(TCHAR_TO_UTF8(*Source), TCHAR_TO_UTF8(*Hard)) == 0;
+	const FString Soft = Dir / TEXT("Soft.dna");
+	TestTrue(TEXT("a symbolic link is the same file"), symlink(TCHAR_TO_UTF8(*Source), TCHAR_TO_UTF8(*Soft)) == 0 && McpRig::SameFileOnDisk(Soft, Source));
+#endif
+	TestTrue(TEXT("a hard link made"), bHard);
+	TestTrue(TEXT("a hard link is the same file"), bHard && McpRig::SameFileOnDisk(Hard, Source));
+	TestTrue(TEXT("one path is the same file"), McpRig::SameFileOnDisk(Source, Source));
+	TestFalse(TEXT("a copy is another file"), McpRig::SameFileOnDisk(Copy, Source));
+	TestFalse(TEXT("a path with no file is no file"), McpRig::SameFileOnDisk(Dir / TEXT("None.dna"), Source));
+	TestFalse(TEXT("no source"), McpRig::SameFileOnDisk(Source, FString()));
+	IFileManager::Get().DeleteDirectory(*Dir, false, true);
+	return true;
+}
+#endif
 #endif

@@ -32,13 +32,14 @@ struct FCookProof
 FCookProof ProveCooking(const TSharedPtr<IDNAReader>& Reader, const FRigLogicConfiguration& Config, const FBehavior& Rig, const TArray<double>& Reaches, int32 Runs, int32 Seed);
 
 /** What the final step writes: the DNA asset at AssetPath, the .dna file at FileAbs (FilePath as the caller gave it,
- *  for messages) and the skeletal mesh already built in the editor (null when none was asked), made there by this call
- *  when bMeshIsNew. */
+ *  for messages; never the source DNA file SourceFile) and the skeletal mesh already built in the editor (null when
+ *  none was asked), with every package its build made or changed (MeshPackages, the mesh's own first: its skeleton, the
+ *  DNA asset it carries). */
 struct FProfileOutputs
 {
-	FString AssetPath, FileAbs, FilePath;
+	FString AssetPath, FileAbs, FilePath, SourceFile;
 	USkeletalMesh* Mesh = nullptr;
-	bool bMeshIsNew = false;
+	TArray<FString> MeshPackages;
 };
 
 /** Refuses a DNA asset at AssetPath that this step could not put back on a failure: another kind of asset (ASSET_EXISTS),
@@ -46,11 +47,31 @@ struct FProfileOutputs
  *  asset with data. Asked before anything is built. */
 bool CanReplaceDnaAsset(const FString& AssetPath, FString& Code, FString& Why);
 
-/** The outputs written as one step: the .dna file, then the DNA asset (made, or replaced in place) with the pruned
- *  reader and bUseOptimizedCooking, saved, then the mesh saved. When a step fails, what the earlier ones wrote is put
- *  back (the file's old bytes, or the file removed; the asset's old reader, config and cooking flag, saved again, or
- *  the new asset deleted) and a mesh made by this call is deleted; null then, with Code and Why. bOutReplaced: the
- *  asset held DNA before. */
+/** Refuses (UNSAVED_CHANGES) a skeletal mesh at MeshPath that a failure could not give back: one whose package, its
+ *  skeleton's or its DNA asset's has unsaved changes, since a failed compile reads the mesh back from disk. Asked
+ *  before anything is built. */
+bool CanRebuildMesh(const FString& MeshPath, FString& Code, FString& Why);
+
+/** True when A and B are one file on disk: the same path, or a hard or symbolic link to the other. */
+bool SameFileOnDisk(const FString& A, const FString& B);
+
+/** The content packages with unsaved changes, by name. */
+TSet<FString> DirtyPackageNames();
+
+/** The project's packages changed since Before (dirty now, not then), First (the mesh's) leading when it exists. */
+TArray<FString> PackagesChangedSince(const TSet<FString>& Before, const FString& First);
+
+/** Packages a failed build or write changed, put back: those with a saved file (Saved) read back from disk, the rest,
+ *  made by this call, deleted. Names what could not be, or empty. */
+FString PutBackPackages(const TArray<FString>& Names, const TSet<FString>& Saved);
+
+/** The outputs written as one step: the .dna file (through the project-file writer, refused INVALID_ARGUMENT when it is
+ *  the source DNA file by now), then the DNA asset (made, or replaced in place) with the pruned
+ *  reader and bUseOptimizedCooking, saved, then the mesh's packages saved. Each is kept as it is on disk first. When a
+ *  step fails, what the earlier ones wrote is put back from what was kept: the file's old bytes (or the file removed),
+ *  the asset's old reader, config and cooking flag in the editor and its old file on disk (or the new asset deleted),
+ *  the mesh's packages read back from disk (or deleted when new); each is read again, and Why names any that could not
+ *  be put back. Null then, with Code. bOutReplaced: the asset held DNA before. */
 UDNA* WriteProfileOutputs(const FProfileOutputs& Outputs, const TSharedPtr<IDNAReader>& Written, const TArray<uint8>& Bytes, bool& bOutReplaced, FString& Code, FString& Why);
 } // namespace McpRig
 #endif
