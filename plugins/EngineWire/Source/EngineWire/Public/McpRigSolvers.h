@@ -108,9 +108,10 @@ public:
 };
 
 /**
- * The foot lock's solve: an IK Rig written at RigPath (the Full Body IK solver from Pelvis, one goal per ankle) run over
- * every key of Input. Poses are per key, per bone of Mesh's reference skeleton, in component space; targets are per
- * point, per key, in component space.
+ * The foot lock's solve: an IK Rig (the Full Body IK solver from Pelvis, one goal per ankle) run over every key of Input.
+ * The rig is made in the transient package under RigPath's name; the caller moves it to RigPath once the clip it solved
+ * is known good. Poses are per key, per bone of Mesh's reference skeleton, in component space, and are the caller's,
+ * read where they lie; targets are per point, per key, in component space.
  */
 struct FFootLockRequest
 {
@@ -122,15 +123,15 @@ struct FFootLockRequest
 	TArray<int32> PointBone;
 	TArray<bool> bGoal;                   // a goal on this point (an ankle; a ball follows its foot)
 	TArray<int32> BallOf;                 // per ankle, the ball of its limb, or INDEX_NONE
-	TArray<TArray<FTransform>> Input;     // the solve's input pose
-	TArray<TArray<FTransform>> Source;    // the clip's own pose: the root's motion and each foot's orientation
+	const TArray<TArray<FTransform>>* Input = nullptr;   // the solve's input pose
+	const TArray<TArray<FTransform>>* Source = nullptr;  // the clip's own pose: the root's motion and each foot's orientation
 	TArray<TArray<FVector3d>> Target;     // where each point is driven
 	TArray<TArray<double>> Weight;        // how hard it is held, 0 to 1
 };
 
 struct FFootLockResult
 {
-	UObject* Rig = nullptr;               // the IK Rig asset written
+	UObject* Rig = nullptr;               // the IK Rig made, in the transient package
 	TArray<TArray<FTransform>> Output;    // per key, per bone, component space
 	int32 Goals = 0;
 	double Residual = 0.0;                // the farthest a fully held point ends from its target, cm
@@ -143,6 +144,8 @@ class IFullBodyIKSolver : public IModularFeature
 public:
 	static FName FeatureName() { return FName(TEXT("McpFullBodyIKSolver")); }
 	virtual ~IFullBodyIKSolver() = default;
+	/** The class of the IK Rig the solve makes, for the caller's checks of the path it goes to. */
+	virtual UClass* RigClass() const = 0;
 	virtual bool SolveFootLock(const FFootLockRequest& In, FFootLockResult& Out) = 0;
 };
 
