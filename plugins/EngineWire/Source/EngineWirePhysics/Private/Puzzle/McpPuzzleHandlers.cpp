@@ -56,11 +56,15 @@ bool HandleAuditPuzzle(UEngineWireSubsystem& Bridge, const FString& RequestId, c
         FString Code;
         const FString Verdict = VerdictOf(S, Code);
         const int32 N = S.Spec.Platforms.Num();
-        const FString Message =
-            S.bGenerate && S.Made.Outcome != FGenerated::Placed
-                ? FString::Printf(TEXT("No puzzle was placed on %d platforms (%s: %s); nothing written."), N, *Verdict, *S.Made.Why)
-                : FString::Printf(TEXT("Puzzle on %d platforms is %s%s (nothing written)."), N, *Verdict,
-                                  S.Plan.Verdict == FPlan::Solvable ? *FString::Printf(TEXT(" in %d steps"), S.Plan.Steps.Num()) : TEXT(""));
+        const bool bFault = S.Plan.Verdict == FPlan::Solvable && !S.Plan.bReplayed;
+        const FString Found = bFault ? FString::Printf(TEXT("has a plan of %d steps that failed its replay: %s"), S.Plan.Steps.Num(), *S.Plan.ReplayWhy)
+                              : S.Plan.Verdict == FPlan::Solvable   ? FString::Printf(TEXT("is solvable in %d steps"), S.Plan.Steps.Num())
+                              : S.Plan.Verdict == FPlan::Unsolvable ? FString::Printf(TEXT("has no solution within %d actions"), S.Spec.Horizon)
+                              : S.Plan.Verdict == FPlan::Timeout    ? FString::Printf(TEXT("was not settled within its %g seconds"), S.Spec.BudgetSeconds)
+                                                                    : FString::Printf(TEXT("could not be searched: %s"), *S.Plan.Fault);
+        const FString Message = S.bGenerate && S.Made.Outcome != FGenerated::Placed
+                                    ? FString::Printf(TEXT("No puzzle was placed on %d platforms (%s: %s); nothing written."), N, *Verdict, *S.Made.Why)
+                                    : FString::Printf(TEXT("Puzzle on %d platforms %s (nothing written)."), N, *Found);
         Self.SendAutomationResponse(Socket, RequestId, true, Message, Out);
     });
 }
