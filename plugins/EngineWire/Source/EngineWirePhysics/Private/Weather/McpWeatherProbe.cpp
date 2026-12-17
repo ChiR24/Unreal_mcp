@@ -1,8 +1,8 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// compile_weather_surfaces's keepPlayTest (McpWeatherProbe.h): probe patches chosen on covered and exposed sites and
-// the probe Blueprint's path checked before anything is written, the probe Blueprint written, then the share of flakes
-// each patch should get predicted by the same flight the probe flies, the probes placed, and the Play test's facts.
+// compile_weather_surfaces's keepPlayTest (McpWeatherProbe.h), once it is planned (McpWeatherProbePlan.cpp): the probe
+// Blueprint written, then the share of flakes each patch should get predicted by the same flight the probe flies, the
+// probes placed, and the Play test's facts. Only probes in levels the caller may see are found or removed.
 
 #include "Weather/McpWeatherProbe.h"
 
@@ -16,9 +16,10 @@
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Actors/McpActorSpawnHelpers.h"
 #include "Foundation/BridgeHelpers/Responses/McpFindings.h"
-#include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
 #include "McpPhysicsDirector.h"
+#include "UObject/Package.h"
 
 namespace McpWeather
 {
@@ -27,33 +28,6 @@ namespace
 constexpr int32 PatchGrid = 16, PatchRays = 64;
 
 FRotator PatchRotation(const FVector& Normal) { return FRotationMatrix::MakeFromZ(Normal).Rotator(); }
-
-/** Up to Count of Pool, each the farthest from those already taken (the first the largest). */
-TArray<int32> ProbeSpread(const FField& Field, TArray<int32> Pool, int32 Count)
-{
-    TArray<int32> Out;
-    Pool.Sort([&Field](int32 A, int32 B) { return Field.Sites[A].Area > Field.Sites[B].Area; });
-    while (Out.Num() < Count && Pool.Num() > 0)
-    {
-        int32 Best = 0;
-        double BestD = -1.0;
-        for (int32 K = 0; K < Pool.Num(); ++K)
-        {
-            double D = Out.Num() == 0 ? 0.0 : TNumericLimits<double>::Max();
-            for (const int32 Taken : Out)
-            {
-                D = FMath::Min(D, FVector::DistSquared(Field.Sites[Pool[K]].Pos, Field.Sites[Taken].Pos));
-            }
-            if (D > BestD)
-            {
-                Best = K, BestD = D;
-            }
-        }
-        Out.Add(Pool[Best]);
-        Pool.RemoveAtSwap(Best);
-    }
-    return Out;
-}
 
 void SetProbeNumber(AActor& Actor, const TCHAR* Name, double Value)
 {
@@ -112,41 +86,8 @@ void PredictProbe(const UWorld& World, const FPrecip& Precip, double SkyZ, int32
     Probe.bCovered = Mean == 0.0;
 }
 
-bool PlanProbes(const TSharedPtr<FJsonObject>& Payload, const FField& Field, FProbeTest& Test, FString& Why, FString& Code)
-{
-    Test.bKeep = GetJsonBoolField(Payload, TEXT("keepPlayTest"), false);
-    if (!Test.bKeep)
-    {
-        return true;
-    }
-    // covered and exposed patches facing up, spread over the level: the exposed ones those with most of a share to get
-    // wrong (nearest half exposed) and the most exposed
-    TArray<int32> Covered, Partial, Open;
-    for (int32 I = 0; I < Field.Sites.Num(); ++I)
-    {
-        const FSite& S = Field.Sites[I];
-        if (S.Normal.Z >= 0.7 && FMath::Sqrt(S.Area) >= 10.0)
-        {
-            (S.Exposure == 0.0 ? Covered : S.Exposure < 0.9 ? Partial : Open).Add(I);
-        }
-    }
-    Partial.Sort([&Field](int32 A, int32 B) { return FMath::Abs(Field.Sites[A].Exposure - 0.5) < FMath::Abs(Field.Sites[B].Exposure - 0.5); });
-    Partial.SetNum(FMath::Min(Partial.Num(), 64));
-    Test.Chosen = ProbeSpread(Field, Covered, FMath::Clamp(GetJsonIntField(Payload, TEXT("probesCovered"), 2), 0, 6));
-    Test.Chosen.Append(ProbeSpread(Field, Partial, FMath::Clamp(GetJsonIntField(Payload, TEXT("probesPartial"), 2), 0, 6)));
-    Test.Chosen.Append(ProbeSpread(Field, Open, 1));
-    if (Test.Chosen.Num() == 0)
-    {
-        Why = TEXT("no upward-facing site is large enough to hold a probe patch"), Code = TEXT("NO_PROBES");
-        return false;
-    }
-    Test.Flakes = FMath::Clamp(GetJsonIntField(Payload, TEXT("probeFlakes"), 100), 10, 1000);
-    Test.Hold = FMath::Clamp(GetJsonNumberField(Payload, TEXT("playTestHoldSeconds"), 6.0), 2.0, 60.0);
-    Test.Path = GetJsonStringField(Payload, TEXT("probeBlueprintPath"), TEXT("/Game/Weather/BP_WeatherProbe"));
-    return McpPhysicsDirector::CanHoldActorBlueprint(Test.Path, TEXT("weather probe"), Why, Code);
-}
-
-bool WriteProbes(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, FProbeTest& Test, FString& Why, FString& Code)
+bool WriteProbes(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, FProbeTest& Test, TArray<FString>& Saved,
+                 FString& Why, FString& Code)
 {
     if (!Test.bKeep)
     {
@@ -158,6 +99,16 @@ bool WriteProbes(UEngineWireSubsystem& Bridge, const FString& RequestId, TShared
         return false;
     }
     const McpBlueprintBehaviour::FAuthorResult Authored = McpBlueprintBehaviour::Author(Bridge, RequestId, Socket, Test.Blueprint->GetPathName(), ProbeRecipe(Test.Flakes));
+    // Author saves the Blueprint once: applied, or put back as it was after a failure
+    bool bSaved = Authored.bApplied;
+    if (!bSaved && Authored.Report.IsValid())
+    {
+        Authored.Report->TryGetBoolField(TEXT("saved"), bSaved);
+    }
+    if (bSaved)
+    {
+        Saved.Add(Test.Blueprint->GetOutermost()->GetName());
+    }
     if (!Authored.bApplied)
     {
         Why = Authored.Message, Code = Authored.ErrorCode;
@@ -166,23 +117,26 @@ bool WriteProbes(UEngineWireSubsystem& Bridge, const FString& RequestId, TShared
     return true;
 }
 
-bool PlaceProbes(const TSharedPtr<FJsonObject>& Payload, UWorld& World, const FPrecip& Precip, const FSampling& Sampling, const FField& Field, FProbeTest& Test,
-                 FJsonObject& Report, FString& Why, FString& Code)
+bool PlaceProbes(UWorld& World, const FPrecip& Precip, const FSampling& Sampling, const FField& Field, FProbeTest& Test, FJsonObject& Report, FString& Why,
+                 FString& Code)
 {
     if (!Test.bKeep)
     {
         return true;
     }
-    UBlueprint* Blueprint = Test.Blueprint;
-    const FString Prefix = GetJsonStringField(Payload, TEXT("probePrefix"), TEXT("WeatherProbe"));
-    // probes this prefix placed before past the ones now needed are removed
-    for (TActorIterator<AActor> It(&World, Blueprint->GeneratedClass.Get()); It; ++It)
+    UClass* Class = Test.Blueprint->GeneratedClass.Get();
+    // this prefix's probes placed before, past the ones now needed, are removed (exactly <prefix>_<n>, n past them)
+    TArray<AActor*> Stale;
+    for (TActorIterator<AActor> It(&World, Class); It; ++It)
     {
-        FString Index;
-        if (It->GetActorLabel().Split(Prefix + TEXT("_"), nullptr, &Index) && Index.IsNumeric() && FCString::Atoi(*Index) >= Test.Chosen.Num())
+        if (McpCapabilityPrincipal::ActiveRequestPermitsObject(*It) && ProbeIndex(It->GetActorLabel(), Test.Prefix) >= Test.Chosen.Num())
         {
-            World.EditorDestroyActor(*It, true);
+            Stale.Add(*It);
         }
+    }
+    for (AActor* Each : Stale)
+    {
+        World.EditorDestroyActor(Each, true);
     }
     const double Fps = McpPlayTests::SteppedFps(McpPlayTests::FSpec());
     const double Hold = Test.Hold, From = 0.5 * Hold;
@@ -195,13 +149,9 @@ bool PlaceProbes(const TSharedPtr<FJsonObject>& Payload, UWorld& World, const FP
         Probe.Pos = Site.Pos, Probe.Normal = Site.Normal, Probe.SiteExposure = Site.Exposure;
         Probe.HalfCm = FMath::Clamp(0.3 * FMath::Sqrt(Site.Area), 3.0, 10.0);
         PredictProbe(World, Precip, Field.SkyZ, Sampling.Channel, Probe);
-        const FString Label = FString::Printf(TEXT("%s_%d"), *Prefix, K);
-        AActor* Actor = nullptr;
-        for (TActorIterator<AActor> It(&World, Blueprint->GeneratedClass.Get()); It && !Actor; ++It)
-        {
-            Actor = It->GetActorLabel() == Label ? *It : nullptr;
-        }
-        Actor = Actor ? Actor : SpawnActorInEditorWorld<AActor>(Blueprint->GeneratedClass, Probe.Pos, PatchRotation(Probe.Normal), Label);
+        const FString Label = FString::Printf(TEXT("%s_%d"), *Test.Prefix, K);
+        AActor* Actor = McpPhysicsDirector::Placed(World, Class, Label);
+        Actor = Actor ? Actor : SpawnActorInEditorWorld<AActor>(Class, Probe.Pos, PatchRotation(Probe.Normal), Label);
         if (!Actor)
         {
             Why = TEXT("the probe Blueprint was written, but a probe could not be placed in the level"), Code = TEXT("SPAWN_FAILED");
@@ -239,6 +189,7 @@ bool PlaceProbes(const TSharedPtr<FJsonObject>& Payload, UWorld& World, const FP
         Rows.Add(MakeShared<FJsonValueObject>(Row));
     }
     Report.SetArrayField(TEXT("probes"), Rows);
+    Report.SetStringField(TEXT("probeBlueprint"), Test.Blueprint->GetPathName());
     Report.SetNumberField(TEXT("probeFlakesPerTick"), Test.Flakes);
     return true;
 }

@@ -159,6 +159,28 @@ bool Accumulate(UWorld& World, const FPrecip& Precip, const FSampling& Sampling,
 TSharedPtr<FJsonObject> Lay(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const FPrecip& Precip, const FSampling& Sampling, FField& Field,
                             FString& Why, FString& Code);
 
+/** The name a mesh's weather map and look are kept under (McpWeatherTargets.cpp): its actor's label and its component's
+ *  name, read by people, and a hash of the component's full path, so two meshes never share them (two copies of a prop
+ *  keep one label; "Wall 1" and "Wall_1" make one name). */
+FString AssetKey(const FString& Label, const FString& Component, const FString& PathName);
+FString AssetKey(const UStaticMeshComponent& Mesh);
+
+/** The asset names a compile writes in its folder: a mesh's map (T_Weather_<key>) and look (MI_Weather_<key>), a UV
+ *  channel's overlay material, and the empty map that material compiles against. */
+FString MapName(const UStaticMeshComponent& Mesh);
+FString LookName(const UStaticMeshComponent& Mesh);
+FString LookMaterialName(int32 Channel);
+inline const TCHAR* const EmptyMapName = TEXT("T_EngineWireWeather_None");
+
+/** The UV channel a mesh's map lies over: its lightmap channel, or 0 when it has none of its own. -1 without render data. */
+int32 MapChannel(const UStaticMeshComponent& Mesh);
+
+/** Before the first write: whether every asset a compile writes under Folder may be written there (each mesh's map
+ *  T_Weather_<key> and look MI_Weather_<key>, each UV channel's overlay material and its empty map): an asset of that
+ *  kind already there, rewritten, or room for a new one. False with Why and Code (PATH_NOT_PERMITTED, ENGINE_CONTENT,
+ *  INVALID_PATH, ASSET_ALREADY_EXISTS: another kind of asset holds the name). */
+bool CheckWrites(const FField& Field, const FString& Folder, FString& Why, FString& Code);
+
 /** One mesh's weather map: a texture over its lightmap UVs, or UV 0 (R snow depth over DepthScaleCm, G wetness). */
 struct FBaked
 {
@@ -171,17 +193,20 @@ struct FBaked
     bool bSnow = true;
 };
 
-/** Each component's weather map, saved under Folder (McpWeatherBake.cpp). False with Why. */
-bool Bake(const FField& Field, const FPrecip& Precip, double DepthScaleCm, const FString& Folder, TArray<FBaked>& Out, FString& Why);
+/** Each component's weather map, saved under Folder (McpWeatherBake.cpp), each saved one's package added to Saved.
+ *  False with Why and Code. */
+bool Bake(const FField& Field, const FPrecip& Precip, double DepthScaleCm, const FString& Folder, TArray<FBaked>& Out, TArray<FString>& Saved,
+          FString& Why, FString& Code);
 
 /** The weather's look (McpWeatherLook.cpp): the overlay material made once per UV channel through EngineWire's own
- *  material tools and an instance of it per mesh with its map (each Baked's Look), all saved; a Row per mesh. Nothing
- *  in the level changes. False with Why, Code. */
+ *  material tools and an instance of it per mesh with its map (each Baked's Look), all saved (each package added to
+ *  Saved); a Row per mesh. Nothing in the level changes. False with Why, Code. */
 bool ApplyLook(UEngineWireSubsystem& Bridge, const FString& RequestId, TArray<FBaked>& Baked, double DepthScaleCm, const FString& Folder,
-               TArray<TSharedPtr<FJsonValue>>& Rows, FString& Why, FString& Code);
+               TArray<TSharedPtr<FJsonValue>>& Rows, TArray<FString>& Saved, FString& Why, FString& Code);
 
-/** Each mesh's Look set as its overlay material (5.1+), and each Row's overlay saying whether it is: a level edit, made
- *  inside the compile's one undo step. */
+/** Each mesh's Look set as its overlay material (5.1+), and each Row's overlay saying whether it is, and
+ *  replacedOverlay the overlay material it had before when that was another: a level edit, made inside the compile's
+ *  one undo step. */
 void ShowLooks(const TArray<FBaked>& Baked, const TArray<TSharedPtr<FJsonValue>>& Rows);
 
 /** The handlers. */

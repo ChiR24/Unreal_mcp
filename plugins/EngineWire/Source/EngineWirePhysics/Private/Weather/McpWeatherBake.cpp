@@ -4,10 +4,10 @@
 // snow line is as sharp as the sites are, whatever the mesh's tessellation (a cube's floor has four vertices). Each
 // texel inside a UV triangle takes the world point under it and the weighted value of its own component's sites near
 // it that face its way (inverse square distance: the nearest site rules, its neighbours smooth); texels outside every
-// triangle are filled from their neighbours so filtering at chart edges reads no black.
+// triangle are filled from their neighbours so filtering at chart edges reads no black. Each map is named by its mesh's
+// own key (AssetKey), in the folder CheckWrites cleared before the first write.
 
 #include "Weather/McpWeather.h"
-#include "McpPhysicsLook.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Domains/Texture/McpTextureShared.h"
@@ -15,6 +15,7 @@
 #include "Engine/Texture2D.h"
 #include "GameFramework/Actor.h"
 #include "StaticMeshResources.h"
+#include "UObject/Package.h"
 
 namespace McpWeather
 {
@@ -40,7 +41,8 @@ double WeatherAt(const FGrid& Grid, const FVector& P, const FVector& N, bool bSn
 uint8 Byte(double Value) { return static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(Value * 255.0), 0, 255)); }
 } // namespace
 
-bool Bake(const FField& Field, const FPrecip& Precip, double DepthScaleCm, const FString& Folder, TArray<FBaked>& Out, FString& Why)
+bool Bake(const FField& Field, const FPrecip& Precip, double DepthScaleCm, const FString& Folder, TArray<FBaked>& Out, TArray<FString>& Saved,
+          FString& Why, FString& Code)
 {
     // a texel about a third of the base site, so the refined sites near a shadow's edge still show
     const double TexelCm = FMath::Max(1.0, Field.Spacing / 3.0);
@@ -57,8 +59,7 @@ bool Bake(const FField& Field, const FPrecip& Precip, double DepthScaleCm, const
         FBaked B;
         B.Mesh = Mesh;
         B.bSnow = Precip.bSnow;
-        const int32 Light = Static->GetLightMapCoordinateIndex();
-        B.Channel = Light > 0 && Light < static_cast<int32>(Lod.GetNumTexCoords()) ? Light : 0;
+        B.Channel = MapChannel(*Mesh);
         const FTransform& ToWorld = Mesh->GetComponentTransform();
         const FMatrix NormalMatrix = ToWorld.ToMatrixWithScale().Inverse().GetTransposed();
         const FIndexArrayView Indices = Lod.IndexBuffer.GetArrayView();
@@ -144,7 +145,7 @@ bool Bake(const FField& Field, const FPrecip& Precip, double DepthScaleCm, const
                     }
                 }
         }
-        const FString Name = McpPhysicsLook::AssetName(FString::Printf(TEXT("T_Weather_%s_%s"), Mesh->GetOwner() ? *Mesh->GetOwner()->GetActorLabel() : TEXT(""), *Mesh->GetName()));
+        const FString Name = MapName(*Mesh);
         // the other channel kept from the map this mesh already has (snow and wetness are baked by separate calls)
         TArray<uint8> Pixels;
         Pixels.Init(0, N * N * 4);
@@ -162,7 +163,7 @@ bool Bake(const FField& Field, const FPrecip& Precip, double DepthScaleCm, const
         B.Map = McpTextureHandlers::CreateEmptyTexture(Folder, Name, N, N, false);
         if (!B.Map)
         {
-            Why = FString::Printf(TEXT("the weather map %s/%s could not be made"), *Folder, *Name);
+            Why = FString::Printf(TEXT("the weather map %s/%s could not be made"), *Folder, *Name), Code = TEXT("WEATHER_WRITE_FAILED");
             return false;
         }
         // data, not colour: linear, uncompressed, filtered within the chart and clamped at its border
@@ -172,9 +173,10 @@ bool Bake(const FField& Field, const FPrecip& Precip, double DepthScaleCm, const
         B.Map->AddressX = TA_Clamp, B.Map->AddressY = TA_Clamp;
         if (!McpTextureHandlers::UpdateTextureBGRA8(B.Map, N, N, Pixels) || !McpTextureHandlers::SaveTextureAsset(B.Map))
         {
-            Why = FString::Printf(TEXT("the weather map %s could not be written or saved"), *B.Map->GetPathName());
+            Why = FString::Printf(TEXT("the weather map %s could not be written or saved"), *B.Map->GetPathName()), Code = TEXT("WEATHER_WRITE_FAILED");
             return false;
         }
+        Saved.Add(B.Map->GetOutermost()->GetName());
         Out.Add(B);
     }
     return true;

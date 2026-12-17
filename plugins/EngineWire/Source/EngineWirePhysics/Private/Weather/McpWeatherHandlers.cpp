@@ -3,9 +3,11 @@
 // animation_physics audit_weather_surfaces and compile_weather_surfaces (McpWeather.h): the precipitation read from the
 // call and the weather laid (McpWeatherLay.cpp); compile also bakes it into a map per mesh shown by an overlay
 // material (McpWeatherBake.cpp, McpWeatherLook.cpp) and, with keepPlayTest, places the probes and keeps their Play test.
-// Compile refuses what it can before its first write (the probe sites, the probe Blueprint's path), writes and saves
-// the maps, materials and probe Blueprint, and only then edits the level, as one undo step: the overlays set and the
-// probes placed, taken back when a probe cannot be placed, so a refusal never leaves the level part changed.
+// Compile refuses what it can before its first write (the probe sites, the probe Blueprint's path and whether another
+// compile's probes use it, every map's and material's path), writes and saves the maps, materials and probe
+// Blueprint, and only then edits the level, as one undo step: the overlays set and the probes placed, taken back when
+// a probe cannot be placed, so a refusal never leaves the level part changed. A refusal after the first save lists
+// what was saved.
 
 #include "Weather/McpWeatherProbe.h"
 
@@ -30,6 +32,17 @@ UWorld* EditWorld(UEngineWireSubsystem& Bridge, const FString& RequestId, TShare
         return nullptr;
     }
     return World;
+}
+
+/** Saved as the reply's saved list. */
+void ListSaved(FJsonObject& Report, const TArray<FString>& Saved)
+{
+    TArray<TSharedPtr<FJsonValue>> Rows;
+    for (const FString& Each : Saved)
+    {
+        Rows.Add(MakeShared<FJsonValueString>(Each));
+    }
+    Report.SetArrayField(TEXT("saved"), Rows);
 }
 } // namespace
 
@@ -70,32 +83,39 @@ bool HandleCompileWeather(UEngineWireSubsystem& Bridge, const FString& RequestId
         Bridge.SendAutomationError(Socket, RequestId, Why, Code);
         return true;
     }
+    // every refusal that needs no write first: the probes, then where each map and material goes
     FProbeTest Test;
-    if (!PlanProbes(Payload, Field, Test, Why, Code))
+    const double DepthScale = FMath::Max(0.1, GetJsonNumberField(Payload, TEXT("depthScaleCm"), 50.0));
+    // the maps and their materials beside the level, unless the call names a folder
+    const FString Folder = GetJsonStringField(Payload, TEXT("weatherFolder"), TEXT("/Game/Weather/") + FPackageName::GetShortName(World->GetOutermost()->GetName()));
+    if (!PlanProbes(Payload, *World, Field, Test, Why, Code) || !CheckWrites(Field, Folder, Why, Code))
     {
         Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The weather was laid, and nothing was written: %s"), *Why), Code);
         return true;
     }
-    const double DepthScale = FMath::Max(0.1, GetJsonNumberField(Payload, TEXT("depthScaleCm"), 50.0));
-    // the maps and their materials beside the level, unless the call names a folder
-    const FString Folder = GetJsonStringField(Payload, TEXT("weatherFolder"), TEXT("/Game/Weather/") + FPackageName::GetShortName(World->GetOutermost()->GetName()));
     TArray<FBaked> Baked;
     TArray<TSharedPtr<FJsonValue>> Looks;
-    if (!Bake(Field, Precip, DepthScale, Folder, Baked, Why) || !ApplyLook(Bridge, RequestId, Baked, DepthScale, Folder, Looks, Why, Code) || !WriteProbes(Bridge, RequestId, Socket, Test, Why, Code))
+    TArray<FString> Saved;
+    if (!Bake(Field, Precip, DepthScale, Folder, Baked, Saved, Why, Code) || !ApplyLook(Bridge, RequestId, Baked, DepthScale, Folder, Looks, Saved, Why, Code)
+        || !WriteProbes(Bridge, RequestId, Socket, Test, Saved, Why, Code))
     {
-        Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The weather was laid but not written (the level was left as it was): %s"), *Why), Code.IsEmpty() ? TEXT("WEATHER_WRITE_FAILED") : *Code);
+        ListSaved(*Report, Saved);
+        const FString Message = Saved.Num() == 0 ? FString::Printf(TEXT("The weather was laid but not written, and the level was left as it was: %s"), *Why)
+                                                 : FString::Printf(TEXT("The weather was laid, %d of its assets were saved (listed in saved) and the level was left as it was, when this failed: %s"), Saved.Num(), *Why);
+        Bridge.SendAutomationResponse(Socket, RequestId, false, Message, Report, Code.IsEmpty() ? TEXT("WEATHER_WRITE_FAILED") : *Code);
         return true;
     }
     Report->SetArrayField(TEXT("written"), Looks);
     Report->SetStringField(TEXT("weatherFolder"), Folder);
     Report->SetNumberField(TEXT("depthScaleCm"), DepthScale);
+    ListSaved(*Report, Saved);
     {
         FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Weather")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
         ShowLooks(Baked, Looks);
-        if (!PlaceProbes(Payload, *World, Precip, Sampling, Field, Test, *Report, Why, Code))
+        if (!PlaceProbes(*World, Precip, Sampling, Field, Test, *Report, Why, Code))
         {
             Transaction.TakeBack();
-            Bridge.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("The weather's maps, materials and probe were written, but %s; the level was left as it was."), *Why), Report, Code);
+            Bridge.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("The weather's maps, materials and probe Blueprint were saved (listed in saved), but %s; the level was left as it was."), *Why), Report, Code);
             return true;
         }
         Transaction.DescribeInto(Report);
