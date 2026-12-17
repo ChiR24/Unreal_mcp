@@ -59,6 +59,8 @@ FMcpRemoteReply TokenRefusal(const FMcpRemoteTokenError& Error)
 		return McpRemoteHttp::OAuthError(400, TEXT("invalid_request"), Error.Text);
 	case FMcpRemoteTokenError::EKind::InvalidScope:
 		return McpRemoteHttp::OAuthError(400, TEXT("invalid_scope"), Error.Text);
+	case FMcpRemoteTokenError::EKind::InvalidTarget:
+		return McpRemoteHttp::OAuthError(400, TEXT("invalid_target"), Error.Text);
 	case FMcpRemoteTokenError::EKind::Unavailable:
 		return McpRemoteHttp::OAuthError(503, TEXT("temporarily_unavailable"), Error.Text);
 	case FMcpRemoteTokenError::EKind::InvalidGrant:

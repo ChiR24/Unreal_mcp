@@ -69,7 +69,8 @@ struct FMcpRemoteTokens
  *  failure (no random bytes, no digest, the grants file not written): nothing changed, and the app may try again. */
 struct FMcpRemoteTokenError
 {
-	enum class EKind : uint8 { InvalidRequest, InvalidGrant, InvalidScope, Unavailable };
+	// InvalidTarget: RFC 8707 2.2, a resource other than the one the code or sign-in was made for.
+	enum class EKind : uint8 { InvalidRequest, InvalidGrant, InvalidScope, InvalidTarget, Unavailable };
 
 	EKind Kind = EKind::InvalidGrant;
 	FString Text;
@@ -136,8 +137,8 @@ namespace McpRemoteStore
 	FString CreateLink(const FMcpRemoteChoice& Choice, int32 Seconds);
 	/** Takes the link's choice and spends the link; false when it is unknown, spent or expired. */
 	bool TakeLink(const FString& Code, FMcpRemoteChoice& OutChoice);
-	/** Whether a link code is live (the sign-in page reads it without spending it). */
-	bool PeekLink(const FString& Code);
+	/** Whether a link code is live, and its choice where asked (read without spending the link). */
+	bool PeekLink(const FString& Code, FMcpRemoteChoice* OutChoice = nullptr);
 	/** Ends every connect link not yet used (remote access switched off, or a new link asked for). */
 	void ClearLinks();
 
@@ -147,6 +148,10 @@ namespace McpRemoteStore
 
 	/** Scope words as EngineWire scopes; unknown words dropped. */
 	TArray<EMcpCapabilityScope> ScopesOf(const TArray<FString>& Words);
+	/** The known scope words of an app's space-separated scope parameter, each once. */
+	TArray<FString> ScopeWords(const FString& Text);
+	/** The scopes the owner ticked on the consent page (scope_read, scope_write, scope_destructive). */
+	TArray<FString> ScopesOfForm(const TMap<FString, FString>& Form);
 	/** Folders the owner typed, comma-separated: each a /Root/... of letters, digits, _ and -, trailing slash off, at most
 	 *  16. Nothing typed is no folder limit (the whole project). False, with the reason in OutProblem, when any part is
 	 *  not such a folder: a limit the owner typed is refused, never dropped. */

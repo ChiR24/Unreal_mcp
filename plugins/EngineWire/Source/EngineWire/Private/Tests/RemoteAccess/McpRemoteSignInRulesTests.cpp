@@ -1,7 +1,8 @@
 // McpRemoteSignInRulesTests.cpp — the rules a sign-in keeps on the way to tokens: its status only moves on from undecided,
 // an approval holds only clean folders, the token request repeats the redirect_uri the authorization request named,
-// nothing is handed out that the grants file does not hold, and a refresh token rotated out ends its sign-in whenever
-// it comes back. Each case runs on a store of its own (McpRemoteStore::FTestScope).
+// nothing is handed out that the grants file does not hold, a token request naming another address is invalid_target
+// and ends nothing, and a refresh token rotated out ends its sign-in whenever it comes back. Each case runs on a store
+// of its own (McpRemoteStore::FTestScope).
 
 #include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "MCP/RemoteAccess/Net/McpRemoteCrypto.h"
@@ -110,6 +111,10 @@ bool FMcpRemoteSignInRedirectTest::RunTest(const FString& Parameters)
 		Redirect, RfcVerifier, Resource, Tokens, Error));
 	TestFalse(TEXT("but not with another"), McpRemoteStore::RedeemCode(ApprovedCode(Client, Resource, Choice, false), Client,
 		TEXT("https://app.example.test/elsewhere"), RfcVerifier, Resource, Tokens, Error));
+	// RFC 8707 2.2: a token request naming another address than the code was made for (a trailing slash) is invalid_target.
+	TestFalse(TEXT("a code taken for another resource is refused"), McpRemoteStore::RedeemCode(ApprovedCode(Client, Resource,
+		Choice), Client, Redirect, RfcVerifier, Resource + TEXT("/"), Tokens, Error));
+	TestTrue(TEXT("as invalid_target"), Error.Kind == FMcpRemoteTokenError::EKind::InvalidTarget);
 	return true;
 }
 
@@ -147,8 +152,12 @@ bool FMcpRemoteSignInSavingTest::RunTest(const FString& Parameters)
 
 	if (!Resource.IsEmpty())
 	{
-		// A renewal the grants file cannot take keeps the refresh token the app has.
+		// RFC 8707 2.2: a renewal naming the address another way (a trailing slash) is invalid_target; the sign-in stays.
 		FMcpRemoteTokens Next;
+		TestFalse(TEXT("a refresh for another resource is refused"), McpRemoteStore::Refresh(First.RefreshToken, Client,
+			Resource + TEXT("/"), {}, Next, Error));
+		TestTrue(TEXT("as invalid_target"), Error.Kind == FMcpRemoteTokenError::EKind::InvalidTarget && Next.RefreshToken.IsEmpty());
+		// A renewal the grants file cannot take keeps the refresh token the app has.
 		Store.BlockSaving(true);
 		TestFalse(TEXT("a refresh the grants file cannot take is refused"), McpRemoteStore::Refresh(First.RefreshToken, Client,
 			Resource, {}, Next, Error));

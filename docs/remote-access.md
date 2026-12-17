@@ -206,7 +206,8 @@ code, query strings, tokens, session ids, a search's words and a call's paramete
   a token-free request that a proxy forwarded or that names another host (DNS rebinding), and any request that names the
   public address.
 - **OAuth 2.1**: protected resource metadata (RFC 9728), authorization server metadata (RFC 8414, with RFC 9207 `iss`),
-  PKCE S256 only, tokens bound to the address they were issued for (RFC 8707), refresh tokens rotated, and any refresh
+  PKCE S256 only, tokens bound to the address they were issued for (RFC 8707: a token request naming another address
+  is answered `invalid_target` and the sign-in stays), refresh tokens rotated, and any refresh
   token a sign-in rotated out, however many renewals ago, ends the whole sign-in when presented again (RFC 9700: each
   refresh token names its sign-in and is signed with that sign-in's own key, so no list of old tokens is kept). Apps
   identify themselves with a client metadata document (ChatGPT, claude.ai; `private_key_jwt` signed with the keys the
@@ -217,8 +218,9 @@ code, query strings, tokens, session ids, a search's words and a call's paramete
   document or keys, the last ones fetched within six hours stand in, or else the app is answered 503
   `temporarily_unavailable` and keeps its sign-in; what the fetch ran into goes only to the Output Log. Every secret the
   server hands out is saved only as its SHA-256.
-- **Links**: one-time, 10 minutes by default (1 to 60), at most 4 open at once. While a link is on screen, a client that
-  may see the editor's windows (`read_editor_ui`, a window screenshot) can read it too.
+- **Links**: one-time, 10 minutes by default (1 to 60), at most 4 open at once. A link is used up only by a sign-in it
+  approves: one refused on the way (asking for more than the link allows, or no room) leaves it for the next try. While a
+  link is on screen, a client that may see the editor's windows (`read_editor_ui`, a window screenshot) can read it too.
 - **Sign-ins in progress**: 10 minutes each. Anyone who can reach the address can start one for any app, so an app
   holds at most 4 (a fifth replaces its oldest), apps not signed in now share room for 32, and an app's only sign-in
   is never ended to make room for another app's: past that, a new app is answered `temporarily_unavailable` for a few

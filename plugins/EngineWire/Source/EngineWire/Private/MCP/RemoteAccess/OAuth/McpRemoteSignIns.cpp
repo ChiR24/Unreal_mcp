@@ -232,13 +232,18 @@ bool TakeLink(const FString& Code, FMcpRemoteChoice& OutChoice)
 	return true;
 }
 
-bool PeekLink(const FString& Code)
+bool PeekLink(const FString& Code, FMcpRemoteChoice* OutChoice)
 {
 	FState& S = State();
 	FScopeLock Lock(&S.Mutex);
 	SweepSignInsLocked(S);
 	FString CodeHash;
-	return !Code.IsEmpty() && McpRemoteCrypto::TryHashOf(Code, CodeHash) && S.Links.Contains(CodeHash);
+	const FLink* Link = !Code.IsEmpty() && McpRemoteCrypto::TryHashOf(Code, CodeHash) ? S.Links.Find(CodeHash) : nullptr;
+	if (Link && OutChoice)
+	{
+		*OutChoice = Link->Choice;
+	}
+	return Link != nullptr;
 }
 
 void ClearLinks()

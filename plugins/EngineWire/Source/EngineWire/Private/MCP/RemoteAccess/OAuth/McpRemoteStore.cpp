@@ -99,7 +99,7 @@ bool RedeemCode(const FString& Code, const FString& ClientId, const FString& Red
 	}
 	if (!Resource.IsEmpty() && !Resource.Equals(Found->Resource, ESearchCase::CaseSensitive))
 	{
-		return Refuse(OutError, EKind::InvalidGrant, TEXT("resource differs from the one the code was issued for"));
+		return Refuse(OutError, EKind::InvalidTarget, TEXT("resource differs from the one the code was issued for"));
 	}
 	FMcpRemoteGrant Grant;
 	Grant.Id = McpRemoteCrypto::NewSecret(TEXT("g_"), 12);

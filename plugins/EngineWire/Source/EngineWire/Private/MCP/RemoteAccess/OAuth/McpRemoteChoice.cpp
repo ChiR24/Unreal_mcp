@@ -3,6 +3,34 @@
 
 namespace McpRemoteStore
 {
+TArray<FString> ScopeWords(const FString& Text)
+{
+	TArray<FString> Words;
+	Text.ParseIntoArrayWS(Words);
+	TArray<FString> Known;
+	for (const FString& Word : Words)
+	{
+		if (ScopesOf({ Word }).Num() > 0)
+		{
+			Known.AddUnique(Word);
+		}
+	}
+	return Known;
+}
+
+TArray<FString> ScopesOfForm(const TMap<FString, FString>& Form)
+{
+	TArray<FString> Scopes;
+	for (const TCHAR* Scope : { TEXT("read"), TEXT("write"), TEXT("destructive") })
+	{
+		if (Form.Contains(FString(TEXT("scope_")) + Scope))
+		{
+			Scopes.Add(Scope);
+		}
+	}
+	return Scopes;
+}
+
 bool ParsePaths(const FString& Typed, TArray<FString>& OutPaths, FString& OutProblem)
 {
 	TArray<FString> Parts;

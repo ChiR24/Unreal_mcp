@@ -146,8 +146,12 @@ bool Refresh(const FString& RefreshToken, const FString& ClientId, const FString
 	}
 	const bool bSameAddress = Grant->Resource.StartsWith(Config.Origin + TEXT("/"))
 		&& McpRemoteConfig::IsMcpPath(Grant->Resource.Mid(Config.Origin.Len()));
-	if (!bSameAddress || (!Resource.IsEmpty() && !Resource.Equals(Grant->Resource, ESearchCase::CaseSensitive))
-		|| Grant->LastUsedAt + Config.SignInSeconds < UnixNow())
+	if (bSameAddress && !Resource.IsEmpty() && !Resource.Equals(Grant->Resource, ESearchCase::CaseSensitive))
+	{
+		// RFC 8707 2.2: the app named its address wrongly (a case, a trailing slash); its sign-in and token stay.
+		return Refuse(OutError, EKind::InvalidTarget, TEXT("resource must be the address this sign-in was made for"));
+	}
+	if (!bSameAddress || Grant->LastUsedAt + Config.SignInSeconds < UnixNow())
 	{
 		RevokeGrantLocked(S, Grant->Id);
 		return Refuse(OutError, EKind::InvalidGrant, TEXT("the sign-in expired or the editor's address changed: sign in again"));

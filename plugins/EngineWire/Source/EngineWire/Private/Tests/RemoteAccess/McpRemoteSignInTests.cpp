@@ -166,7 +166,9 @@ bool FMcpRemoteSignInLinkTest::RunTest(const FString& Parameters)
 	}
 	TestTrue(TEXT("its code is long enough not to guess"), Code.Len() >= 32);
 	TestTrue(TEXT("the sign-in page sees it"), McpRemoteStore::PeekLink(Code));
-	TestTrue(TEXT("without spending it"), McpRemoteStore::PeekLink(Code));
+	FMcpRemoteChoice Peeked;
+	TestTrue(TEXT("without spending it, and reads what it allows"), McpRemoteStore::PeekLink(Code, &Peeked)
+		&& Peeked.Paths == TArray<FString>{ TEXT("/Game/LinkTest") } && McpRemoteStore::PeekLink(Code));
 
 	FMcpRemoteChoice Taken;
 	TestTrue(TEXT("the first sign-in takes it"), McpRemoteStore::TakeLink(Code, Taken));
