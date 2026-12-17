@@ -24,13 +24,15 @@
  * car Chaos made no physics vehicle for (a wheel setup with no bone) answer with their loads from statics, no wheel
  * states, and say why.
  * A car Blueprint whose body and wheeled movement its construction script adds (a Pawn with both added as components)
- * is compiled with a kept Play test, then moved in the editor, which reruns its construction script and makes both
- * anew: it keeps its tuned wheels, and the kept test still drives it, since the driver reads the car's body and
- * movement when Play begins. Moved into a sublevel, its driver left in the persistent level, the car is compiled with
- * another driver Blueprint: the driver is replaced in the car's level under its own name, writing only that Blueprint
- * (the tuned wheels already on disk are reused unwritten), and one undo takes the whole compile back. Compiled again
- * on its own Blueprint, the driver standing in the persistent level is again replaced in the car's level, the open
- * level then saves (no actor of it refers to one in the sublevel), and the kept test drives the car there.
+ * is refused while its body keeps a skeletal mesh's own NoCollision preset (no physics body in Play), then, its body
+ * given the Vehicle preset in the Blueprint, compiled with a kept Play test, then moved in the editor, which reruns its
+ * construction script and makes both anew: it keeps its tuned wheels, and the kept test still drives it, since the
+ * driver reads the car's body and movement when Play begins. Moved into a sublevel, its driver left in the persistent
+ * level, the car is compiled with another driver Blueprint: the driver is replaced in the car's level under its own
+ * name, writing only that Blueprint (the tuned wheels already on disk are reused unwritten), and one undo takes the
+ * whole compile back. Compiled again on its own Blueprint, the driver standing in the persistent level is again
+ * replaced in the car's level, the open level then saves (no actor of it refers to one in the sublevel), and the kept
+ * test drives the car there.
  */
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -260,6 +262,10 @@ const testCases = [
   { scenario: 'Setup: the Blueprint car placed, 250 m to the side of the first', toolName: 'control_actor', arguments: { action: 'spawn', spawnKind: 'blueprint', blueprintPath: SCS_BP, actorName: SCS_CAR, location: { x: 0, y: 55000, z: 100 } }, expected: 'success' },
   { scenario: 'Setup: the Blueprint car simulating', toolName: 'inspect', arguments: { action: 'set_component_property', actorName: SCS_CAR, componentName: 'Body', propertyPath: 'BodyInstance.bSimulatePhysics', value: true }, expected: 'success' },
   { scenario: 'Setup: the Blueprint car on four wheels', toolName: 'animation_physics', arguments: { action: 'configure_vehicle', actorName: SCS_CAR, mass: 1200, wheelClassPath: `${DIR}/Wheels`, wheels: Object.keys(WHEELS).map(boneName => ({ boneName })) }, expected: 'success' },
+  // a skeletal mesh component's own collision preset is NoCollision: such a body is in no physics scene once Play begins
+  { scenario: 'ERROR: the Blueprint car whose body collides without physics is no vehicle Chaos drives, refused with why', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: SCS_CAR, understeerDegPerG: 1.5, speedKmh: 60, staticLoadsN: '${captured:loads}', wheelClassPath: `${DIR}/TunedScs` }, expected: 'error|NOT_A_VEHICLE', assertions: [
+    { path: 'structuredContent.message', includes: 'Vehicle or PhysicsActor', label: 'says which presets have physics' }] },
+  { scenario: 'Setup: the Blueprint\'s body collides as a vehicle, the placed car taking it too', toolName: 'manage_blueprint', arguments: { action: 'set_scs_property', blueprintPath: SCS_BP, componentName: 'Body', propertyName: 'CollisionProfileName', propertyValue: 'Vehicle' }, expected: 'success' },
   { scenario: 'COMPILE: the Blueprint car at 60 km/h, with a driver and a kept Play test', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: SCS_CAR, understeerDegPerG: 1.5, speedKmh: 60, staticLoadsN: '${captured:loads}', wheelClassPath: `${DIR}/TunedScs`, keepPlayTest: true, playTestSteer: [0.03, 0.06] }, expected: 'success', timeoutMs: 300000, captureResult: { key: 'scsTest', fromField: 'result.playTest.id' }, assertions: [
     { path: `${R}.proof.speeds.0.understeerDegPerG`, approximately: 1.5, tolerance: 0.01, label: 'the gradient reached' },
     { path: `${R}.drive.driver`, equals: `${SCS_CAR}_Driver`, label: 'its own driver' },

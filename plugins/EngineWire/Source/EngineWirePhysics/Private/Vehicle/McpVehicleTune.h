@@ -54,6 +54,11 @@ void AxleLimits(const FVehicle& V, double& OutFrontG, double& OutRearG);
 
 // The tuned wheel classes (McpVehicleWheels.cpp).
 
+/** Car with each tuned wheel's slip force and friction read from the class it was tuned from (PlaceTunedWheel's parent),
+ *  so a compile tunes the car's own wheels whichever tuning it runs now: compiled again to the same target, it lands
+ *  on the same wheels, where tuning the tuned ones would move them by what their names rounded off. */
+FCar TunedFrom(const FCar& Car);
+
 /** A tuned value at the precision its class name carries, so a class reused by name holds exactly the value asked. */
 double NamePrecision(double Value);
 

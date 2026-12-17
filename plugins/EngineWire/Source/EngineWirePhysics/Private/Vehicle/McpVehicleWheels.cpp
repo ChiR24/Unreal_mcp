@@ -11,6 +11,7 @@
 // LoadObject makes a package for a path that holds none, and CreatePackage stops the editor on a name holding "//".
 
 #include "Vehicle/McpVehicleFit.h"
+#include "Vehicle/McpVehicleRead.h"
 #include "Vehicle/McpVehicleTune.h"
 
 #include "AssetRegistry/AssetData.h"
@@ -119,6 +120,22 @@ bool IsTunedWheel(const UBlueprint* Found, const FTunedWheelPlace& Place, const 
     return false;
 }
 } // namespace
+
+FCar TunedFrom(const FCar& Car)
+{
+    FCar Out = Car;
+    for (int32 I = 0; I < Out.Model.Wheels.Num(); ++I)
+    {
+        const UClass* Class = FindObject<UClass>(nullptr, *Car.WheelClasses[I]); // in memory: the car was just read on it
+        FString Name = Class ? Class->GetName() : FString();
+        Name.RemoveFromEnd(TEXT("_C"));
+        if (Class && Class->GetSuperClass() && IsTunedName(Name))
+        {
+            ReadSlip(*Class->GetSuperClass()->GetDefaultObject(), Out.Model.Wheels[I]);
+        }
+    }
+    return Out;
+}
 
 double NamePrecision(double Value)
 {

@@ -61,14 +61,37 @@ bool ReadPlaced(AActor& Actor, const TSharedPtr<FJsonObject>& Payload, FCar& Car
     }
     return true;
 }
-/** The tuning's own numbers for the report. */
-TSharedPtr<FJsonObject> TuningRow(const FTuning& Tuning)
+/** A wheel's lateral force per radian of slip at no slip, as Chaos makes it: its cornering stiffness, or its graph's
+ *  first segment (Chaos interpolates the graph's samples linearly). */
+double SlopeAtNoSlip(const FWheel& W)
+{
+    return W.Graph.IsEmpty() ? W.Stiffness : W.Graph.X.Num() > 1 && W.Graph.X[1] > W.Graph.X[0] ? (W.Graph.Y[1] - W.Graph.Y[0]) / FMath::DegreesToRadians(W.Graph.X[1] - W.Graph.X[0]) : 0.0;
+}
+
+/** An axle's factor on what the car had: its wheels' slope at no slip (or friction) as planned over as read. */
+double AxleFactor(const FCar& Had, const FCar& Planned, int32 Axle, bool bFriction)
+{
+    double Was = 0.0, Now = 0.0;
+    for (int32 I = 0; I < Had.Model.Wheels.Num() && I < Planned.Model.Wheels.Num(); ++I)
+    {
+        if (Had.Model.Wheels[I].Axle == Axle)
+        {
+            Was += bFriction ? Had.Model.Wheels[I].Friction : SlopeAtNoSlip(Had.Model.Wheels[I]);
+            Now += bFriction ? Planned.Model.Wheels[I].Friction : SlopeAtNoSlip(Planned.Model.Wheels[I]);
+        }
+    }
+    return Was > 0.0 ? Now / Was : 1.0;
+}
+
+/** The tuning's own numbers for the report, its scales each axle's factor on what the car had (the tuning itself is
+ *  on the wheels the tuned ones came from, TunedFrom). */
+TSharedPtr<FJsonObject> TuningRow(const FTuning& Tuning, const FCar& Had, const FCar& Planned)
 {
     const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
-    Row->SetNumberField(TEXT("frontStiffnessScale"), McpFindings::Round(Tuning.FrontStiffness, 1e-4));
-    Row->SetNumberField(TEXT("rearStiffnessScale"), McpFindings::Round(Tuning.RearStiffness, 1e-4));
-    Row->SetNumberField(TEXT("frontFrictionScale"), McpFindings::Round(Tuning.FrontFriction, 1e-4));
-    Row->SetNumberField(TEXT("rearFrictionScale"), McpFindings::Round(Tuning.RearFriction, 1e-4));
+    Row->SetNumberField(TEXT("frontStiffnessScale"), McpFindings::Round(AxleFactor(Had, Planned, 0, false), 1e-4));
+    Row->SetNumberField(TEXT("rearStiffnessScale"), McpFindings::Round(AxleFactor(Had, Planned, 1, false), 1e-4));
+    Row->SetNumberField(TEXT("frontFrictionScale"), McpFindings::Round(AxleFactor(Had, Planned, 0, true), 1e-4));
+    Row->SetNumberField(TEXT("rearFrictionScale"), McpFindings::Round(AxleFactor(Had, Planned, 1, true), 1e-4));
     Row->SetNumberField(TEXT("frontLimitG"), McpFindings::Round(Tuning.FrontLimitG, 1e-3));
     Row->SetNumberField(TEXT("rearLimitG"), McpFindings::Round(Tuning.RearLimitG, 1e-3));
     Row->SetNumberField(TEXT("iterations"), Tuning.Iterations);
@@ -125,6 +148,9 @@ bool HandleCompileVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId
     Targets.UndersteerDegPerG = GetJsonNumberField(Payload, TEXT("understeerDegPerG"), 1.0);
     Targets.LimitG = FMath::Max(0.0, GetJsonNumberField(Payload, TEXT("limitG"), 0.0));
     Targets.RearMargin = FMath::Clamp(GetJsonNumberField(Payload, TEXT("rearMarginPct"), 10.0), 0.0, 100.0) / 100.0;
+    // tuned from the wheels the car's tuned ones came from: compiled again to the same target, the same wheels
+    const FCar Had = Car;
+    Car = TunedFrom(Had);
     TSharedPtr<FJsonObject> Tyres;
     if (!ApplyTyres(Payload, Car, Tyres, Why))
     {
@@ -209,7 +235,7 @@ bool HandleCompileVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId
         }
         Written.Add(MakeShared<FJsonValueString>(DriverBlueprint->GetOutermost()->GetName()));
     }
-    Report->SetObjectField(TEXT("tuning"), TuningRow(Tuning));
+    Report->SetObjectField(TEXT("tuning"), TuningRow(Tuning, Had, Planned));
     if (Tyres.IsValid())
     {
         Report->SetObjectField(TEXT("tyres"), Tyres);
