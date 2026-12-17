@@ -54,6 +54,10 @@ bool UEngineWireSubsystem::HandleInvokeReflectedFunction(
         TEXT("NOT_FOUND"));
     return true;
   }
+  if (const FString Console = McpConsoleFunctionRefusal(Function); !Console.IsEmpty()) {
+    SendAutomationError(Socket, RequestId, Console, TEXT("CONSOLE_FUNCTION"));
+    return true;
+  }
   // Invoking on a template -- the CDO or any subobject it owns -- mutates shared
   // default state and never reaches the running instance the caller meant, so
   // refuse rather than appear to work.
