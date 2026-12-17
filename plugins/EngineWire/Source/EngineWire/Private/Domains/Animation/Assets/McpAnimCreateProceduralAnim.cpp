@@ -1,6 +1,7 @@
 #include "Domains/Animation/McpAnimActionContext.h"
 #include "Domains/Animation/Assets/McpAnimProceduralTracks.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Safety/McpSafeOperations.h"
 #include "Domains/Skeleton/Assets/McpSkeletonPayload.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
@@ -77,7 +78,12 @@ bool HandleAnimationCreateProceduralAnimAction(FActionContext &Context,
   // a clip this call made is removed.
   FString RateError;
   if (!McpCanReachFrameRate(Sequence, FFrameRate(FrameRate, 1), &RateError)) {
-    if (!bExisting) McpSafeOperations::McpDeleteAssetAndFile(Sequence->GetOutermost()->GetName());
+    // The clip made here can be refused removal (Play in Editor runs): the refusal then names it, as it stays.
+    if (!bExisting && !McpSafeOperations::McpDeleteAssetAndFile(Sequence->GetOutermost()->GetName())) {
+      RateError.RemoveFromEnd(TEXT(" Nothing was changed."));
+      RateError += FString::Printf(TEXT(" The clip this call made, %s, could not be removed again%s and stays, empty: delete it, or call again with a frameRate it reaches."),
+                                   *Sequence->GetPathName(), McpHandlerUtils::IsPlaySessionRunning() ? TEXT(" while Play in Editor runs") : TEXT(""));
+    }
     Context.Fail(TEXT("INVALID_FRAME_RATE"), RateError);
     return false;
   }
