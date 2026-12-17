@@ -159,10 +159,12 @@ int32 StateCount(const FWritten& Written)
 
 bool ClockDrives(const FWritten& Written, FString& OutError)
 {
-    if (Written.Clocks != 1 || !Written.bClockOnPlay || !FMath::IsFinite(Written.PeriodS) || Written.PeriodS <= 0.0)
+    const bool bPeriod = FMath::IsFinite(Written.PeriodS) && Written.PeriodS > 0.0;
+    if (Written.Clocks != 1 || !Written.bClockOnPlay || !bPeriod)
     {
-        OutError = FString::Printf(TEXT("The graph keeps no quantum: it needs one clock, started by On Play, with a positive period (it has %d clock%s%s)."), Written.Clocks,
-                                   Written.Clocks == 1 ? TEXT("") : TEXT("s"), Written.bClockOnPlay ? TEXT("") : TEXT(", none started by On Play"));
+        OutError = FString::Printf(TEXT("The graph keeps no quantum: it needs one clock, started by On Play, with a positive period set on it (it has %d clock%s%s%s)."), Written.Clocks,
+                                   Written.Clocks == 1 ? TEXT("") : TEXT("s"), Written.bClockOnPlay ? TEXT("") : TEXT(", none started by On Play"),
+                                   Written.Clocks == 1 && !bPeriod ? TEXT(", whose period is fed by another node or is not positive") : TEXT(""));
         return false;
     }
     for (int32 I = 0; I < Written.Stems.Num(); ++I)

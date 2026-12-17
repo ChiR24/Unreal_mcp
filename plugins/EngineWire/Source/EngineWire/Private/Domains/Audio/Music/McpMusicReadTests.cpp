@@ -149,8 +149,8 @@ bool FMcpMusicProvableTest::RunTest(const FString& Parameters)
     return true;
 }
 
-// A graph keeps time only with one clock, started by On Play, on a finite positive period, and every gain table State
-// indexes latched on it.
+// A graph keeps time only with one clock, started by On Play, on a finite positive period set on it (not fed), and every
+// gain table State indexes latched on it.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMusicClockDrivesTest, "EngineWire.Audio.Music.ClockDrives", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FMcpMusicClockDrivesTest::RunTest(const FString& Parameters)
 {
@@ -166,6 +166,10 @@ bool FMcpMusicClockDrivesTest::RunTest(const FString& Parameters)
     Bad = Good.Written;
     Bad.PeriodS = std::numeric_limits<double>::quiet_NaN();
     TestFalse(TEXT("a period that is not a number"), McpMusicCheck::ClockDrives(Bad, Error));
+    Bad = Good.Written;
+    Bad.PeriodS = 0.0; // as read back when another node feeds the Period
+    TestFalse(TEXT("a period fed by another node"), McpMusicCheck::ClockDrives(Bad, Error));
+    TestTrue(TEXT("and the refusal says so"), Error.Contains(TEXT("fed by another node")));
     Bad = Good.Written;
     Bad.Stems[1].bLatchOnClock = false;
     TestFalse(TEXT("a gain table off the clock"), McpMusicCheck::ClockDrives(Bad, Error));

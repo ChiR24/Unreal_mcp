@@ -47,7 +47,7 @@ struct FWritten
     int32 StateDefault = 0;
     bool bClockOnPlay = false;
     int32 Clocks = 0;
-    double PeriodS = 0.0;
+    double PeriodS = 0.0;     // 0 when another node feeds the clock's Period (noted)
     TArray<FWrittenStem> Stems;
     TArray<FString> Notes;    // what the reading could not place
 };
@@ -87,8 +87,9 @@ double EnginePeriodFrames(double PeriodS, double SampleRate);
 int32 StateCount(const FWritten& Written);
 
 /** Whether a read-back graph keeps time as a score does: one clock, started by On Play, ticking a finite, positive
- *  period, and every gain table State indexes latched on it, so a state set on the playing sound lands on the next tick
- *  and the clock's period is the quantum to play on; false with OutError saying what is missing. */
+ *  period set on it (a Period another node feeds reads back as none: its value is not in the graph), and every gain
+ *  table State indexes latched on it, so a state set on the playing sound lands on the next tick and the clock's period
+ *  is the quantum to play on; false with OutError saying what is missing. */
 bool ClockDrives(const FWritten& Written, FString& OutError);
 
 /** The model check of a read-back graph against the score (Score's stems in the graph's order). */

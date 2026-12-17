@@ -43,22 +43,38 @@ bool ReadBack(UMetaSoundSource& Sound, McpMusicCheck::FWritten& Out, FString& Ou
         const FMetasoundFrontendLiteral* Literal = Builder.GetGraphInputDefault(StateInput);
         Out.StateDefault = Literal && Literal->TryGet(Default) ? Default : 0;
     }
+    // The proof reads each setting as the value set on its pin: a pin another node feeds holds none it can read, so it
+    // is noted (the wiring rule fails on it, and play refuses a clock whose period is fed) and read as none.
+    const auto Fed = [&R, &Out](const FGuid& Node, const TCHAR* Pin, const FString& Whose)
+    {
+        const bool bFed = R.Into(Node, Pin).Key.IsValid();
+        if (bFed)
+        {
+            Out.Notes.Add(FString::Printf(TEXT("%s's %s is fed by another node, not a set value the proof can read"), *Whose, Pin));
+        }
+        return bFed;
+    };
     const TArray<FGuid> Clocks = R.All(TEXT("UE"), TEXT("TriggerRepeat"), TEXT(""));
     Out.Clocks = Clocks.Num();
     const FGuid Clock = Clocks.Num() ? Clocks[0] : FGuid();
     if (Clock.IsValid())
     {
-        Out.PeriodS = R.Float(Clock, TEXT("Period"), 0.2);
+        Out.PeriodS = Fed(Clock, TEXT("Period"), TEXT("the clock")) ? 0.0 : R.Float(Clock, TEXT("Period"), 0.2);
         Out.bClockOnPlay = R.Into(Clock, TEXT("Start")).Key == PlayId && PlayId.IsValid();
     }
     for (const FGuid& Wave : R.All(TEXT("UE"), TEXT("Wave Player"), TEXT("Stereo")))
     {
         McpMusicCheck::FWrittenStem Stem;
         UObject* Asset = nullptr;
-        const FMetasoundFrontendLiteral* WaveLiteral = R.Literal(Wave, TEXT("Wave Asset"));
+        const FMetasoundFrontendLiteral* WaveLiteral = Fed(Wave, TEXT("Wave Asset"), TEXT("a Wave Player")) ? nullptr : R.Literal(Wave, TEXT("Wave Asset"));
         if (WaveLiteral && WaveLiteral->TryGet(Asset) && Asset)
         {
             Stem.WavePath = Asset->GetPathName();
+        }
+        const FString Whose = Stem.WavePath.IsEmpty() ? FString(TEXT("a Wave Player")) : FPaths::GetBaseFilename(Stem.WavePath);
+        for (const TCHAR* Pin : {TEXT("Start Time"), TEXT("Loop"), TEXT("Loop Start"), TEXT("Loop Duration"), TEXT("Maintain Audio Sync"), TEXT("Pitch Shift")})
+        {
+            Fed(Wave, Pin, Whose);
         }
         bool bFlag = false;
         const FMetasoundFrontendLiteral* Loop = R.Literal(Wave, TEXT("Loop"));
@@ -88,7 +104,7 @@ bool ReadBack(UMetaSoundSource& Sound, McpMusicCheck::FWritten& Out, FString& Ou
                 }
                 if (Fade.IsValid() && Fade != Source.Key)
                 {
-                    Out.Notes.Add(FString::Printf(TEXT("%s's channels are faded by different nodes"), *FPaths::GetBaseFilename(Stem.WavePath)));
+                    Out.Notes.Add(FString::Printf(TEXT("%s's channels are faded by different nodes"), *Whose));
                 }
                 Fade = Source.Key;
                 const FGuid Target = Channel == 0 ? LeftId : RightId;
@@ -97,12 +113,12 @@ bool ReadBack(UMetaSoundSource& Sound, McpMusicCheck::FWritten& Out, FString& Ou
         }
         if (Fade.IsValid())
         {
-            Stem.FadeS = R.Float(Fade, TEXT("Interp Time"), 0.1);
+            Stem.FadeS = Fed(Fade, TEXT("Interp Time"), Whose + TEXT("'s crossfade")) ? -1.0 : R.Float(Fade, TEXT("Interp Time"), 0.1);
             const TPair<FGuid, FName> Get = R.Into(Fade, TEXT("Target"));
             if (R.Is(Get.Key, TEXT("Array"), TEXT("Get"), TEXT("Float:Array")))
             {
                 TArray<float> Gains;
-                const FMetasoundFrontendLiteral* Array = R.Literal(Get.Key, TEXT("Array"));
+                const FMetasoundFrontendLiteral* Array = Fed(Get.Key, TEXT("Array"), Whose + TEXT("'s gain table")) ? nullptr : R.Literal(Get.Key, TEXT("Array"));
                 if (Array && Array->TryGet(Gains))
                 {
                     for (const float G : Gains)
@@ -111,19 +127,24 @@ bool ReadBack(UMetaSoundSource& Sound, McpMusicCheck::FWritten& Out, FString& Ou
                     }
                 }
                 Stem.bLatchOnClock = Clock.IsValid() && R.Into(Get.Key, TEXT("Trigger")).Key == Clock;
-                Stem.bIndexFromState = StateId.IsValid() && R.Into(Get.Key, TEXT("Index")).Key == StateId;
+                const FGuid IndexFrom = R.Into(Get.Key, TEXT("Index")).Key;
+                Stem.bIndexFromState = StateId.IsValid() && IndexFrom == StateId;
+                if (IndexFrom.IsValid() && !Stem.bIndexFromState)
+                {
+                    Out.Notes.Add(FString::Printf(TEXT("%s's gain table Index is fed by another node than State"), *Whose));
+                }
                 int32 Index = 0;
                 const FMetasoundFrontendLiteral* IndexLiteral = R.Literal(Get.Key, TEXT("Index"));
                 Stem.IndexDefault = IndexLiteral && IndexLiteral->TryGet(Index) ? Index : 0;
             }
             else
             {
-                Out.Notes.Add(FString::Printf(TEXT("%s's crossfade target is not a gain table read on the clock"), *FPaths::GetBaseFilename(Stem.WavePath)));
+                Out.Notes.Add(FString::Printf(TEXT("%s's crossfade target is not a gain table read on the clock"), *Whose));
             }
         }
         else
         {
-            Out.Notes.Add(FString::Printf(TEXT("%s plays without a crossfaded gain"), *FPaths::GetBaseFilename(Stem.WavePath)));
+            Out.Notes.Add(FString::Printf(TEXT("%s plays without a crossfaded gain"), *Whose));
         }
         Out.Stems.Add(MoveTemp(Stem));
     }
