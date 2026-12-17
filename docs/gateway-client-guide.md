@@ -600,7 +600,8 @@ wrapper flattened (top-level keys win) and the control fields `action`,
 | `STALE_STATE` | `options.expectedCatalogRevision` or `options.expectedRevisions` no longer matches |
 | `IDEMPOTENCY_CONFLICT` | `options.idempotencyKey` was already used for a different request |
 | `EDITOR_STATE_MISMATCH`, `LIVE_CODING_ACTIVE` | the editor is in a state the record does not run in (an edit while Play runs); a change asked for while a Live Coding compile runs |
-| `EDITOR_MODAL_ACTIVE`, `EDITOR_BLOCKED`, `AUTOMATION_QUEUE_FULL` | a dialog is open in the editor; its game thread has not ticked for 15 s; the request queue is full |
+| `EDITOR_MODAL_ACTIVE`, `EDITOR_BLOCKED`, `AUTOMATION_QUEUE_FULL`, `AUTOMATION_SESSION_QUEUE_FULL`, `AUTOMATION_NOT_ACCEPTING` | a dialog is open in the editor; its game thread has not ticked for 15 s; the request queue is full (64 requests), or holds 16 of this session's already; the editor is shutting down |
+| `INVALID_SESSION`, `NOT_AVAILABLE`, `CANONICAL_RECORDS_UNAVAILABLE`, `UNSUPPORTED_SCHEMA_KEYWORD` | the session ended while the call waited; the editor's automation subsystem is not up; the capability records did not load; a record's schema uses a keyword execute cannot check (a defect in that record) |
 | `REPEATED_FAILURE` | the same call (same capability and params) failed three times in a row, each within a minute of the one before; it was not run |
 | `PRECONDITION_FAILED` | an `options.require` assertion did not hold; nothing ran (a handler may answer the same code for a precondition of its own, as `build_metahuman` does) |
 | `CONTRACT_VIOLATED` | a write broke a contract mined for its capability (**Check Write Contracts**) |
