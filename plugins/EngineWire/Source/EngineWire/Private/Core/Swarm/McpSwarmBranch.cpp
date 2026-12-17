@@ -210,6 +210,14 @@ bool HandleBranch(UEngineWireSubsystem& Subsystem, const FString& RequestId, con
 			Subsystem.SendAutomationError(Socket, RequestId, TEXT("Only the branch you are working in now can be shelved."), TEXT("BRANCH_NOT_OPEN"));
 			return true;
 		}
+		// Shelving writes what a rollback does (OutsideCaller): a caller held to paths shelves only a branch that writes
+		// nothing outside them, and is told neither what lies outside nor how much.
+		if (!OutsideCaller(*Branch).IsEmpty())
+		{
+			Subsystem.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("Shelving %s would write outside your allowed paths; what lies "
+				"outside is neither named nor counted. Nothing was shelved."), *Name), Out, TEXT("PATH_NOT_PERMITTED"));
+			return true;
+		}
 		// Shelving sets each object back to its value before the branch: an edit another caller or the editor's user made
 		// to it since would go too, so the shelve is refused, with nothing taken off the level.
 		const TArray<TSharedPtr<FJsonValue>> Since = WrittenSince(*Branch, Agent);
