@@ -108,8 +108,11 @@ public class EngineWire : ModuleRules {
         else if (!PrivateDependencyModuleNames.Contains("SubobjectData")) PrivateDependencyModuleNames.Add("SubobjectData");
         PublicDefinitions.Add(Detect(EngineDir, "WP_FOR_EACH_DATALAYER") ? "MCP_HAS_WP_FOR_EACH_DATALAYER=1" : "MCP_HAS_WP_FOR_EACH_DATALAYER=0");
         DefineDetectedFeatures(EngineDir);
-        // manage_asset import hands Interchange the file's own pipelines with their subfolders off (McpImportIntoFolder.cpp).
-        if (Detect(EngineDir, "INTERCHANGE_STACK_FROM_SOURCE") && Detect(EngineDir, "IMPORT_TASK_PIPELINE_OVERRIDE")) PrivateDependencyModuleNames.AddRange(new string[] { "InterchangeCore", "InterchangeEngine" });
+        // manage_asset import's own Interchange pipeline (UMcpImportNamesPipeline) is a class of this module on every engine;
+        // where the stack can be set, the import hands Interchange the file's own pipelines with their subfolders off, then
+        // that one (McpImportIntoFolder.cpp).
+        PrivateDependencyModuleNames.Add("InterchangeCore");
+        if (Detect(EngineDir, "INTERCHANGE_STACK_FROM_SOURCE") && Detect(EngineDir, "IMPORT_TASK_PIPELINE_OVERRIDE")) PrivateDependencyModuleNames.Add("InterchangeEngine");
 
         if (Target.Platform == UnrealTargetPlatform.Win64 && Target.Configuration == UnrealTargetConfiguration.Debug)
             PublicDefinitions.Add("MCP_ENABLE_EDIT_AND_CONTINUE=1");

@@ -5,6 +5,7 @@
 #include "AssetImportTask.h"
 #include "Domains/AssetWorkflow/Operations/McpAssetFbxImportOptions.h"
 #include "Domains/AssetWorkflow/Operations/McpImportIntoFolder.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsResponses.h"
 #include "HAL/IConsoleManager.h"
 #include "Safety/McpMissingReferences.h"
 
@@ -36,9 +37,11 @@ struct FMcpNoBrowserSync {
 };
 
 // Imported as DestName itself (the task's destination name), not under the source file's name and renamed after: an
-// asset beside it that merely has the file's name is then no target of the importer's.
+// asset beside it that merely has the file's name is then no target of the importer's. OutClashes names each asset of
+// the file whose place was taken.
 inline TArray<UObject *> McpImportAndCollect(IAssetTools &AssetTools, UAutomatedAssetImportData *ImportData,
-                                             const FString &DestPath, const FString &DestName) {
+                                             const FString &DestPath, const FString &DestName,
+                                             TArray<FMcpImportClash> &OutClashes) {
   const FMcpNoMessageLogWindow NoLogWindow;
   const FMcpNoBrowserSync NoBrowserSync;
   const TSet<FString> Before = McpAssetPathsIn(DestPath);
@@ -53,6 +56,7 @@ inline TArray<UObject *> McpImportAndCollect(IAssetTools &AssetTools, UAutomated
   // Everything the file makes lands in DestPath itself, not in folders an Interchange pipeline adds below it.
   const FMcpImportIntoFolder IntoFolder(*Task);
   AssetTools.ImportAssetTasks({Task});
+  OutClashes = IntoFolder.Clashes();
   TArray<UObject *> Imported;
   for (const FString &Path : Task->ImportedObjectPaths) {
     if (UObject *Object = FSoftObjectPath(Path).TryLoad()) {
@@ -63,6 +67,17 @@ inline TArray<UObject *> McpImportAndCollect(IAssetTools &AssetTools, UAutomated
     McpAddFolderNewcomers(DestPath, Before, Imported);
   }
   return Imported;
+}
+
+// One warning per asset of the file whose place was taken: what became of it, and that what was there is unchanged.
+inline void McpAppendClashWarnings(const TArray<FMcpImportClash> &Clashes, const TSharedPtr<FJsonObject> &Resp) {
+  for (const FMcpImportClash &Each : Clashes) {
+    McpHandlerUtils::AppendWarning(Resp, Each.bReused
+        ? FString::Printf(TEXT("The file's material %s was not imported: what uses it uses %s, which was already there under that name (Interchange reuses a material of the same name)."), *Each.Name, *Each.Taken)
+        : Each.Made.IsEmpty()
+        ? FString::Printf(TEXT("The file's %s %s was not imported: %s and a thousand names beside it are taken, and nothing there was changed."), *Each.Kind, *Each.Name, *Each.Taken)
+        : FString::Printf(TEXT("The file's %s %s was imported as %s: %s is already there and was left as it was."), *Each.Kind, *Each.Name, *Each.Made, *Each.Taken));
+  }
 }
 
 // Saves the primary asset (reloaded under its final name) and everything imported beside it: true when all were

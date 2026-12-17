@@ -99,7 +99,10 @@ bool UEngineWireSubsystem::HandleImportAsset(
 
           IAssetTools &AssetTools = FModuleManager::LoadModuleChecked<FAssetToolsModule>("AssetTools").Get();
           UAutomatedAssetImportData *ImportData = NewObject<UAutomatedAssetImportData>();
-          ImportData->bReplaceExisting = true;
+          // The importer writes over an asset only with overwrite: on every engine it otherwise keeps what stands at a
+          // place (a second mesh of the file named like one already in the folder), and where the stack can be set the
+          // file's asset takes a free name instead (UMcpImportNamesPipeline).
+          ImportData->bReplaceExisting = bOverwrite;
           ImportData->DestinationPath = DestPath;
           ImportData->Filenames = {ResolvedSourcePath};
           FString SetupError, SetupCode;
@@ -116,9 +119,10 @@ bool UEngineWireSubsystem::HandleImportAsset(
           }
           TArray<FString> ImporterLines;
           TArray<UObject *> ImportedAssets;
+          TArray<FMcpImportClash> Clashes;
           {
             FMcpImportLogCapture Capture;
-            ImportedAssets = McpImportAndCollect(AssetTools, ImportData, DestPath, DestName);
+            ImportedAssets = McpImportAndCollect(AssetTools, ImportData, DestPath, DestName, Clashes);
             ImporterLines = Capture.Take();
           }
 
@@ -151,6 +155,7 @@ bool UEngineWireSubsystem::HandleImportAsset(
             McpDescribeImport(ImportedAssets, Asset, ImportedAsset, Resp);
             // After McpDescribeImport, which sets the warnings: a mesh wound inside out is added to them.
             McpMeshCheck::AppendInsideOutWarnings(ImportedAssets, Resp);
+            McpAppendClashWarnings(Clashes, Resp);
             Resp->SetBoolField(TEXT("saved"), bSave && McpSaveImports(ImportedAsset, Asset, ImportedAssets));
             StrongThis->SendAutomationResponse(Socket, RequestId, Problem.IsEmpty(),
                                                Problem.IsEmpty() ? FString(TEXT("Asset imported")) : Problem, Resp, Code);
