@@ -114,6 +114,7 @@ Each builder writes its result; most also answer the verdict of the matching aud
 - **Consent**: extensions and consent windows are off until allowed; consent and scope rise with what a call sends (`onlyWith`), never with `false`, `null`, `[]` or `{}`; `edit_cpp_class` and `test_matchmaking` need explicit consent; `execute_python`, `edit_cpp_class` with code, `clean_import` fixing `duplicate` and `write_graph_from_code` with `replace` need Destructive scope (`write_graph_from_code` otherwise needs Write), as do placing, wiring or setting a Blueprint call that runs Python, a console command or a program and writing Python's plugin settings; Play checks that drive the running game are writes; `make_destructible` is destructive; a grant whose nonce does not hold says why (another capability's, minted before the editor restarted, or no longer kept).
 - **Git identity cannot carry options**: `userName` and `userEmail` with quotes, backslashes or line breaks are refused.
 - **Unattended editors never ask**: `-unattended` refuses a gated call without a grant.
+- **Console commands are checked whole**: text that `ServerExec`, `SendToConsole` or `SetBind` runs as another console command is held to the console's rules, a command nesting more than four of them is refused, and a console function called by name (`call_actor_function`, `invoke_reflected_function`, `sample_motion` `calls`) is refused `CONSOLE_FUNCTION`.
 - **Remote apps**: the remote access port (3001, loopback) takes only OAuth tokens bound to its address or scoped tokens, never the capability token or `admin`; such an app is refused `REMOTE_NOT_PERMITTED` for `execute_python`, the C++ class tools, `run_ubt`, `package_project`, LiveCoding and Module commands, and Blueprint calls that run Python, a console command or a program; it holds at most half the sessions and notification streams, and its tasks, replays and pages stay apart. The local port refuses (421) a request naming the public address, and a token-free one a proxy forwarded or that names another host.
 
 </details>
@@ -171,10 +172,10 @@ Each builder writes its result; most also answer the verdict of the matching aud
 | Metric | Count |
 |--------|-------|
 | Diff range | `v0.6.1-beta-b..dev` |
-| Commits | 1,159 (904 without merge commits) |
-| Files changed | 5,034 (4,710 hand-written, not counting generated files, vendored third-party source or the search model files) |
-| Insertions / deletions | 565,379 / 241,253 (hand-written: 378,305 / 59,061; vendored clingo and Manifold: 152,503 / 0; search model files: 30,797 / 0; generated files: 3,774 / 182,192, nearly all of it the TypeScript registry that is no longer tracked) |
-| Hand-written C++ in the plugins | 289,837 / 39,577 in 3,546 files, plus 39,172 / 281 in 378 C++ test files |
+| Commits | 1,164 (907 without merge commits) |
+| Files changed | 5,038 (4,713 hand-written, not counting generated files, vendored third-party source or the search model files) |
+| Insertions / deletions | 565,607 / 241,257 (hand-written: 378,519 / 59,065; vendored clingo and Manifold: 152,503 / 0; search model files: 30,797 / 0; generated files: 3,788 / 182,192, nearly all of it the TypeScript registry that is no longer tracked) |
+| Hand-written C++ in the plugins | 289,945 / 39,577 in 3,547 files, plus 39,249 / 281 in 378 C++ test files |
 | Capability records | 783 (was 489; 295 new, 1 folded into another) |
 | Callable `{tool, action}` pairs | 1,967 (was 1,658) |
 | C++ domain directories | 55 in the core module, 11 in the domain packs |
