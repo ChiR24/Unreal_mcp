@@ -9,9 +9,12 @@
 // game, and an actor moved off its orbit is found by the audit. A sungrazer at e = 0.995 is run by the director at the
 // three game times where Newton's method from E = M lands tens of kilometres off (M = 0.04, 0.05, 0.06), and its Play
 // test passes. Two systems compiled without a blueprintPath get a Blueprint each, and each director still reads back its
-// own bodies; a Blueprint another director runs, an actorName another actor holds, and an audit that names no director
-// among several are refused. Bodies whose labels hold spaces are kept in their Play test (quoted) and found there too.
-// Bad requests are refused.
+// own bodies; a director compiled again under its name with another blueprintPath is replaced by one of that Blueprint
+// (the old Blueprint then runs none). A Blueprint another director runs, an actorName another actor holds, a body
+// another director already moves (BODY_IN_USE, naming it, nothing written), and an audit that names no director among
+// several are refused. A director whose Blueprint lacks the recipe marker (as one compiled before the recipe was
+// versioned, with the old Newton graph) is refused by the audit until it is compiled again. Bodies whose labels hold
+// spaces are kept in their Play test (quoted) and found there too. Bad requests are refused.
 // (tests/mcp-tools/gameplay/orbits.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -21,6 +24,7 @@ const DIR = `/Game/MCPTest/Orbits_${ts}`;
 const BP = `${DIR}/BP_Orbits`;
 const BAD = `${DIR}/BP_BadOrbits`;
 const SHIP = `${DIR}/BP_Transfer`;
+const MOVED = `${DIR}/BP_FixedMoved`; // the fixed-point director's second Blueprint
 const SUN = `Sun_${ts}`, INNER = `Inner_${ts}`, OUTER = `Outer_${ts}`, MOON = `Moon_${ts}`;
 const L1 = `Lone 1 ${ts}`, L2 = `Lone 2 ${ts}`; // labels with spaces: the kept Play test names them quoted
 const A = `RingA_${ts}`, B = `RingB_${ts}`, COMET = `Comet_${ts}`, CRAFT = `Craft_${ts}`, FROM = `Home_${ts}`, TO = `Goal_${ts}`;
@@ -79,6 +83,7 @@ const testCases = [
   ] },
   { scenario: 'COMPILE: the same director again, in place, over a million seconds on 40 segments', toolName: 'animation_physics', arguments: { action: 'compile_orbits', blueprintPath: BP, actorName: `Orbits_${ts}`, ...SYSTEM, spanSeconds: 1000000, maxSegments: 40, budgetMs: 60000 }, expected: 'success', timeoutMs: 240000, assertions: [
     { path: 'structuredContent.result.director', equals: `Orbits_${ts}`, label: 'the same director' },
+    { path: 'structuredContent.result.replaced', equals: false, label: 'compiled again in place, not replaced' },
     { path: 'structuredContent.result.verdict', equals: 'unproved', label: 'unproved' },
     { path: 'structuredContent.result.proof.budgetSpent', equals: 'maxSegments', label: 'the segment budget spent' },
     { path: 'structuredContent.result.proof.budgetMs', equals: 60000, label: 'the time budget asked' },
@@ -102,6 +107,23 @@ const testCases = [
     { path: 'structuredContent.result.transfers', length: 1, label: 'one transfer' },
     { path: 'structuredContent.result.transfers.0.arrivalMissCm', lte: 1, label: 'arrives on the outer planet' },
     { path: 'structuredContent.result.transfers.0.deltaVCmS', gte: 1, label: 'a burn' },
+  ] },
+  // A director compiled before the recipe was versioned has no OrbitRecipe in its Blueprint (its graph was the 8-step
+  // Newton loop): the audit cannot vouch for what such a graph runs, so it is refused until the director is compiled again.
+  { scenario: 'Setup: the transfer director\'s Blueprint without its recipe marker', toolName: 'manage_blueprint', arguments: { action: 'remove_variable', blueprintPath: SHIP, variableName: 'OrbitRecipe' }, expected: 'success' },
+  { scenario: 'ERROR: an audit of a director another recipe wrote', toolName: 'animation_physics', arguments: { action: 'audit_orbits', actorName: `Ship_${ts}` }, expected: 'error|DIRECTOR_OUTDATED', assertions: [
+    { path: 'structuredContent.message', includes: 'Compile it again', label: 'says to compile it again' },
+  ] },
+  { scenario: 'COMPILE: the transfer director again, in place', toolName: 'animation_physics', arguments: { action: 'compile_orbits', blueprintPath: SHIP, actorName: `Ship_${ts}`, centre: SUN, mu: MU, bodies: [
+    { actor: FROM, semiMajorAxisCm: 3000, eccentricity: 0.1, radiusCm: 50 },
+    { actor: TO, semiMajorAxisCm: 6000, eccentricity: 0.05, inclinationDeg: 10, trueAnomalyDeg: 120, radiusCm: 50 },
+    { actor: CRAFT, transfer: { from: FROM, to: TO, departSeconds: 0, flightSeconds: 25 }, radiusCm: 10 },
+  ] }, expected: 'success', timeoutMs: 240000, assertions: [
+    { path: 'structuredContent.result.director', equals: `Ship_${ts}`, label: 'the same director' },
+    { path: 'structuredContent.result.replaced', equals: false, label: 'in place' },
+  ] },
+  { scenario: 'AUDIT: the transfer director compiled again is audited', toolName: 'animation_physics', arguments: { action: 'audit_orbits', actorName: `Ship_${ts}` }, expected: 'success', timeoutMs: 240000, assertions: [
+    { path: 'structuredContent.result.bodies', length: 3, label: 'its three bodies' },
   ] },
   // A sungrazer: periapsis 1500 cm, apoapsis 600000 cm (e = 0.995), its Blueprint and director made for it. At timeScale 32
   // the game seconds 1, 2 and 3 are mean anomalies 0.040, 0.050 and 0.060, where an 8-step Newton loop from E = M puts
@@ -131,8 +153,25 @@ const testCases = [
   { scenario: 'RUN: the bodies with spaces in their labels are where their orbits put them', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:fixedTest}'] }, expected: 'success', timeoutMs: 300000, assertions: [
     { path: 'structuredContent.result.results.0.verdict', equals: 'pass', label: 'pass' },
   ] },
+  // The same director compiled again under its name with another Blueprint: the director that ran the first is replaced
+  // by one of the second (not a second director beside it), so the first Blueprint runs none.
+  { scenario: 'COMPILE: the fixed-point director again with another blueprintPath', toolName: 'animation_physics', arguments: { action: 'compile_orbits', actorName: `Fixed_${ts}`, blueprintPath: MOVED, centreLocation: { x: 0, y: 20000, z: 500 }, centreRadiusCm: 100, surfaceGravity: MU / 1e4, timeScale: 2, spanSeconds: 10, maxDepth: 14, bodies: [{ actor: L1, semiMajorAxisCm: 3000 }, { actor: L2, semiMajorAxisCm: 6000, trueAnomalyDeg: 180 }] }, expected: 'success', timeoutMs: 240000, assertions: [
+    { path: 'structuredContent.result.director', equals: `Fixed_${ts}`, label: 'under the same name' },
+    { path: 'structuredContent.result.replaced', equals: true, label: 'replaced' },
+    { path: 'structuredContent.result.blueprintPath', includes: MOVED, label: 'running the Blueprint asked for' },
+    { path: 'structuredContent.result.verdict', equals: 'ok', label: 'proved' },
+  ] },
+  { scenario: 'ERROR: the first Blueprint runs no director any more', toolName: 'animation_physics', arguments: { action: 'audit_orbits', blueprintPath: `${OWN}/BP_Fixed_${ts}` }, expected: 'error|ACTOR_NOT_FOUND' },
+  { scenario: 'AUDIT: the replacing director runs both bodies', toolName: 'animation_physics', arguments: { action: 'audit_orbits', actorName: `Fixed_${ts}`, spanSeconds: 10 }, expected: 'success', timeoutMs: 240000, assertions: [
+    { path: 'structuredContent.result.bodies', length: 2, label: 'two bodies' },
+    { path: 'structuredContent.result.verdict', equals: 'ok', label: 'proved' },
+  ] },
+  { scenario: 'ERROR: a body another director already moves', toolName: 'animation_physics', arguments: { action: 'compile_orbits', actorName: `Thief_${ts}`, centreLocation: { x: 0, y: -20000, z: 500 }, mu: MU, bodies: [{ actor: INNER, semiMajorAxisCm: 4000 }] }, expected: 'error|BODY_IN_USE', assertions: [
+    { path: 'structuredContent.message', includes: `Orbits_${ts}`, label: 'names the director that moves it' },
+  ] },
+  { scenario: 'ERROR: the refused compile wrote no Blueprint', toolName: 'animation_physics', arguments: { action: 'audit_orbits', blueprintPath: `${OWN}/BP_Thief_${ts}` }, expected: 'error|BLUEPRINT_NOT_FOUND' },
   { scenario: 'ERROR: a Blueprint another director runs', toolName: 'animation_physics', arguments: { action: 'compile_orbits', blueprintPath: BP, actorName: `Other_${ts}`, centre: SUN, mu: MU, bodies: [{ actor: L1, semiMajorAxisCm: 4000 }] }, expected: 'error|BLUEPRINT_IN_USE' },
-  { scenario: 'ERROR: an actorName another actor holds', toolName: 'animation_physics', arguments: { action: 'compile_orbits', actorName: INNER, centre: SUN, mu: MU, bodies: [{ actor: L1, semiMajorAxisCm: 4000 }] }, expected: 'error|NAME_TAKEN' },
+  { scenario: 'ERROR: an actorName another actor holds', toolName: 'animation_physics', arguments: { action: 'compile_orbits', actorName: INNER, centre: SUN, mu: MU, bodies: [{ actor: L1, semiMajorAxisCm: 4000 }] }, expected: 'error|ACTOR_NAME_TAKEN' },
   { scenario: 'ERROR: an audit naming no director among several', toolName: 'animation_physics', arguments: { action: 'audit_orbits' }, expected: 'error|AMBIGUOUS_DIRECTOR' },
   { scenario: 'AUDIT: the sungrazer\'s director still runs the sungrazer alone', toolName: 'animation_physics', arguments: { action: 'audit_orbits', actorName: `GrazerOrbits_${ts}` }, expected: 'success', timeoutMs: 240000, assertions: [
     { path: 'structuredContent.result.verdict', equals: 'ok', label: 'proved' },
