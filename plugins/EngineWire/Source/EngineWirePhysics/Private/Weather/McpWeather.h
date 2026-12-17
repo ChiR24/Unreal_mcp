@@ -146,11 +146,11 @@ int32 BaseDepth(double Longest, double SiteCm);
 double BaseSpacing(const TArray<double>& Longest, const TArray<bool>& Faces, double Spacing, int32 MaxSites, int64& OutPieces);
 
 /** The launch sites of Components, refined where exposure changes, each with its exposure, within Deadline. False with
- *  Why and Code (NO_SURFACES, INVALID_ARGUMENT, TIMEOUT: the sky test could not reach every site in time). */
+ *  Why and Code (NO_SURFACES, INVALID_ARGUMENT, WEATHER_TIMEOUT: the sky test could not reach every site in time). */
 bool BuildSites(UWorld& World, const FPrecip& Precip, const FSampling& Sampling, const McpPhysicsLatent::FDeadline& Deadline, FField& Field,
                 FString& Why, FString& Code);
 
-/** Snow (with stability) or wetness on every site. False with Why (code TIMEOUT) when the snow's paths between sites
+/** Snow (with stability) or wetness on every site. False with Why (code WEATHER_TIMEOUT) when the snow's paths between sites
  *  could not be traced, or it could not settle, within Deadline. */
 bool Accumulate(UWorld& World, const FPrecip& Precip, const FSampling& Sampling, const McpPhysicsLatent::FDeadline& Deadline, FField& Field, FString& Why);
 

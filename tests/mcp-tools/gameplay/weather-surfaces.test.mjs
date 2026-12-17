@@ -21,7 +21,7 @@
  * Each probe prefix gets a probe Blueprint of its own: the overnight compile's probes leave the first compile's
  * Blueprint and its Play test as they were (it still passes), and a compile naming the first compile's probe Blueprint
  * for probes of another prefix is refused (BLUEPRINT_IN_USE) before anything is written. A one-second budgetSeconds for
- * a sky test of 4096 rays over 2 cm sites runs out (TIMEOUT), with nothing laid.
+ * a sky test of 4096 rays over 2 cm sites runs out (WEATHER_TIMEOUT), with nothing laid.
  */
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -126,7 +126,7 @@ const testCases = [
     { path: `${R}.budgetSeconds`, equals: 120, label: 'the budget asked for' },
     { path: `${R}.refinement`, notIncludes: 'budgetSeconds', label: 'refinement was not cut short by the time' },
     { path: `${R}.seconds`, gte: 0, label: 'the time it took' }] },
-  { scenario: 'ERROR: a one-second budget for 4096 rays a sample over 2 cm sites runs out, and nothing is laid', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: [FLOOR], precipitation: 'snow', rays: 4096, siteCm: 2, minSiteCm: 1, maxSites: 400000, budgetSeconds: 1 }, expected: 'error|TIMEOUT', timeoutMs: 600000, assertions: [
+  { scenario: 'ERROR: a one-second budget for 4096 rays a sample over 2 cm sites runs out, and nothing is laid', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: [FLOOR], precipitation: 'snow', rays: 4096, siteCm: 2, minSiteCm: 1, maxSites: 400000, budgetSeconds: 1 }, expected: 'error|WEATHER_TIMEOUT', timeoutMs: 600000, assertions: [
     { path: 'structuredContent.message', includes: 'budgetSeconds', label: 'names the limit' }] },
 
   { scenario: 'Setup: an interface that is no actor', toolName: 'manage_blueprint', arguments: { action: 'create', blueprintPath: NOT_ACTOR, blueprintType: 'Interface' }, expected: 'success' },
@@ -180,7 +180,7 @@ const testCases = [
     { path: `${R}.probes.2.predictedShare`, gte: 0.95, label: 'the open patch gets nearly every flake' }] },
   { scenario: 'RUN: in the running game no flake reaches the street under the bridge, and the open street gets its share', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:streetTest}'] }, expected: 'success', timeoutMs: 900000, assertions: [
     { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
-  { scenario: 'COMPILE: rain into the same maps and materials, on stone holding a 1 mm film and drying at 0.5 mm/h', toolName: 'animation_physics', arguments: { action: 'compile_weather_surfaces', actorNames: ALL, precipitation: 'rain', rateMmH: 5, hours: 1, filmMm: 1, dryingMmH: 0.5, ...SAMPLE, weatherFolder: `${DIR}/Weather` }, expected: 'success', timeoutMs: 600000, assertions: [
+  { scenario: 'COMPILE: rain into the same maps and materials, on stone holding a 1 mm film and drying at 0.5 mm/h', toolName: 'animation_physics', arguments: { action: 'compile_weather_surfaces', actorNames: ALL, precipitation: 'rain', rateMmH: 5, hours: 1, filmMm: 1, dryingMmH: 0.5, ...SAMPLE, weatherFolder: `${DIR}/Weather` }, options: { maxReplyChars: 30000 }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: `${R}.written`, length: 4, label: 'every mesh rewritten' },
     { path: `${R}.written.0.maxWetness`, equals: 1, label: 'the open floor is wet' },
     { path: `${R}.written.0.overlay`, equals: true, label: 'still shown' },

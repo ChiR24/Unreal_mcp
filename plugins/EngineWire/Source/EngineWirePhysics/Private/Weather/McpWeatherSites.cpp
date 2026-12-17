@@ -6,7 +6,7 @@
 // site size raised until the count holds maxSites, so a thin road strip costs a count, not a cut thrown away. The sky
 // test runs on the pieces while the game thread waits for it (its traces read the level's collision, which nothing may
 // change meanwhile), within the request's deadline: refinement stops when the time runs out, and a piece the time left
-// unsampled fails the analysis (TIMEOUT), since nothing can be laid there.
+// unsampled fails the analysis (WEATHER_TIMEOUT), since nothing can be laid there.
 
 #include "Weather/McpWeather.h"
 
@@ -264,7 +264,7 @@ bool BuildSites(UWorld& World, const FPrecip& Precip, const FSampling& Sampling,
     {
         Why = FString::Printf(TEXT("budgetSeconds (%g s) ran out with the sky test through %d of the %d launch sites (%lld traces), so nothing was laid: raise budgetSeconds, or lower rays or maxSites, or lay fewer surfaces"),
                               Sampling.BudgetSeconds, Cut.Num() - Unsampled.GetValue(), Cut.Num(), Field.Traces);
-        Code = TEXT("TIMEOUT");
+        Code = TEXT("WEATHER_TIMEOUT");
         return false;
     }
     for (TArray<FSite>& Each : Per)

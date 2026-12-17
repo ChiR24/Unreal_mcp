@@ -81,7 +81,7 @@ TSharedPtr<FJsonObject> Lay(UWorld& World, const TSharedPtr<FJsonObject>& Payloa
     }
     if (!Accumulate(World, Precip, Sampling, Deadline, Field, Why))
     {
-        Code = TEXT("TIMEOUT");
+        Code = TEXT("WEATHER_TIMEOUT");
         return nullptr;
     }
     const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();

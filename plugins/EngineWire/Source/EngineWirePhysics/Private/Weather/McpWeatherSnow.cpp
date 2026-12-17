@@ -12,7 +12,7 @@
 // snow does not pour through the table onto the ground under it). Rain: a water film filled by what each site catches
 // and emptied by drying, its fill the wetness. The neighbour paths are traced while the game thread waits for them, as
 // the sky test is, and the paths and the settling both answer to the request's deadline: snow that could not be routed
-// or settled in time is not laid (TIMEOUT).
+// or settled in time is not laid (WEATHER_TIMEOUT).
 
 #include "Weather/McpWeather.h"
 
