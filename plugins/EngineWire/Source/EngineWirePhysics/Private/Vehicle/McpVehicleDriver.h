@@ -6,8 +6,8 @@
 #include "Dom/JsonObject.h"
 
 class AActor;
-class FMcpBridgeWebSocket;
-class UEngineWireSubsystem;
+class UClass;
+class UWorld;
 
 // The vehicle driver (McpVehicleDriver.cpp, McpVehicleDrive.cpp): an Actor Blueprint whose graph drives a placed Chaos
 // car through its own movement component, as a player would, so the game shows the handling the model predicts:
@@ -17,7 +17,8 @@ class UEngineWireSubsystem;
 //     positive), the lateral acceleration u r over the world's gravity (g) and the sideslip angle (deg) are written each tick, smoothed over
 //     0.3 s, to variables a Play test reads.
 // compile_vehicle with keepPlayTest places it and keeps a Play test: in each step's last part the measured lateral
-// acceleration and yaw rate match the steady turn the model predicts for that input, at the Play test's own step.
+// acceleration and yaw rate match the steady turn the model predicts for that input, at the Play test's own step. The
+// schedule is written as the driver Blueprint's class defaults, so each car's driver has a Blueprint of its own.
 namespace McpVehicle
 {
 inline const TCHAR* const DriverTag = TEXT("EngineWire vehicle driver");
@@ -52,8 +53,27 @@ struct FDrive
 /** The driver's recipe for McpBlueprintBehaviour::Author. */
 TSharedPtr<FJsonObject> DriverRecipe(const FDrive& Drive);
 
-/** compile_vehicle's keepPlayTest: the driver written and placed for Car (Written, as read back), its schedule chosen
- *  from the steady-turn limit, and the Play test kept into Report (playTest, drive). False with Why, Code on a fault. */
-bool KeepDriveTest(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const TSharedPtr<FJsonObject>& Payload,
-                   AActor& Car, const FCar& Written, double Speed, FJsonObject& Report, FString& Why, FString& Code);
+/** Which driver and Blueprint compile_vehicle's keepPlayTest writes, settled before anything is written. */
+struct FDriverPlace
+{
+    FString Name;             // driverName, else the car's one driver, else <car>_Driver
+    FString Path;             // driverBlueprintPath, else the Blueprint that driver runs, else one of its own
+    AActor* Driver = nullptr; // the placed driver of that name, when there is one
+};
+
+/** False with Why and Code, writing nothing: NOT_AN_ACTOR_BLUEPRINT or a path code for the Blueprint, ACTOR_NAME_TAKEN
+ *  (another actor answers to the name), DIRECTOR_IN_USE (the named driver drives another car), CAR_ALREADY_DRIVEN
+ *  (another driver drives this car), BLUEPRINT_IN_USE (the Blueprint serves another actor). */
+bool PlanDriver(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const AActor& Car, FDriverPlace& Out, FString& Why, FString& Code);
+
+/** The schedule a driver runs at Speed (cm/s): playTestSteer, else along Car's handling curve up to most of its grip. */
+FDrive DriveSchedule(const TSharedPtr<FJsonObject>& Payload, const FCar& Car, double Speed, double Gravity);
+
+/** The driver of Place (placed when there is none, as an instance of Class) pointed at Car and its Movement, with the
+ *  schedule on its variables; null when it could not be placed. */
+AActor* PlaceDriver(const FDriverPlace& Place, UClass* Class, AActor& Car, UObject* Movement, const FDrive& Drive);
+
+/** The Play test's facts: in each step's last part the driver's measured lateral acceleration and yaw rate match the
+ *  steady turn Written (the car as read back) makes for that input at the Play test's own step; the plan as drive. */
+TArray<FString> DriveFacts(const TSharedPtr<FJsonObject>& Payload, const FCar& Written, const FDrive& Drive, const FString& Driver, const FString& BlueprintPath, FJsonObject& Report);
 } // namespace McpVehicle

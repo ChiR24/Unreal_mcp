@@ -3,6 +3,8 @@
 
 #include "Vehicle/McpVehicleRead.h"
 
+class UClass;
+
 // compile_vehicle's tuning (McpVehicleTune.cpp) of a read Chaos car, by axle:
 //   the understeer gradient at a speed, by Levenberg-Marquardt on dual numbers over the front and rear cornering
 //   stiffness scales together with the steady turn's own sideslip velocity and yaw rate: the residuals are Chaos's own
@@ -40,4 +42,30 @@ FCar Tuned(const FCar& Car, const FTuning& Tuning);
 
 /** Each axle's grip limit in g: its lateral capacity over its share of the car's weight (statics or measured loads). */
 void AxleLimits(const FVehicle& V, double& OutFrontG, double& OutRearG);
+
+// The tuned wheel classes (McpVehicleWheels.cpp).
+
+/** A tuned value at the precision its class name carries, so a class reused by name holds exactly the value asked. */
+double NamePrecision(double Value);
+
+/** Where a tuned wheel's Blueprint goes: Folder/Name, a child of Parent (the class a tuned wheel was tuned from). */
+struct FTunedWheelPlace
+{
+    UClass* Parent = nullptr;
+    FString Name;
+    FString PackagePath;
+};
+FTunedWheelPlace PlaceTunedWheel(UClass& Parent, const FString& Folder, const FWheel& W);
+
+/** Whether the Blueprint can be there, writing nothing: a wheel made from Parent already there (reused), or room for a
+ *  new one; false with Why and Code (ENGINE_CONTENT, PATH_NOT_PERMITTED, INVALID_PATH, ASSET_ALREADY_EXISTS). */
+bool CanHoldTunedWheel(const FTunedWheelPlace& Place, FString& Why, FString& Code);
+
+/** The tuned wheel W's class at Place, its slip force (cornering stiffness, or graph) and friction on its defaults,
+ *  saved: the one already there, else a new one. Null with Why and Code (the package's own refusal, PACKAGE_ERROR,
+ *  CREATE_FAILED, SAVE_FAILED). */
+UClass* TunedWheel(const FTunedWheelPlace& Place, const FWheel& W, bool& bOutMade, FString& Why, FString& Code);
+
+/** Points wheel setup Index of Movement at Class. */
+void SetWheelClass(UActorComponent& Movement, int32 Index, UClass* Class);
 } // namespace McpVehicle
