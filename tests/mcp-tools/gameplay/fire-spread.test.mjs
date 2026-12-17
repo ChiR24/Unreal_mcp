@@ -233,7 +233,8 @@ const testCases = [
     { path: `${R}.playTest.kept`, equals: true, label: 'Play test kept' }] },
   { scenario: 'Setup: the ranch saved with its fire', toolName: 'manage_level', arguments: { action: 'save' }, expected: 'success' },
   // the copy's director runs the ranch's Blueprint, which the ranch's saved level places too
-  { scenario: 'Setup: the ranch saved as a copy, which the editor then holds', toolName: 'manage_level', arguments: { action: 'save_as', savePath: `${DIR}/${RANCH_COPY}` }, expected: 'success' },
+  { scenario: 'Setup: the ranch saved as a copy (the editor keeps the ranch open)', toolName: 'manage_level', arguments: { action: 'save_as', savePath: `${DIR}/${RANCH_COPY}` }, expected: 'success' },
+  { scenario: 'Setup: the copy opened', toolName: 'manage_level', arguments: { action: 'load', levelPath: `${DIR}/${RANCH_COPY}`, streaming: false, saveDirtyPackages: true }, expected: 'success' },
   { scenario: 'COMPILE: in the copy, every default: a Blueprint and a look of the copy\'s own, the copied director replaced', toolName: 'animation_physics', arguments: { action: 'compile_fire_spread', center: { x: 0, y: 0, z: 0 }, sizeCm: { x: 2400, y: 2400 }, cellCm: 200, fuels: [{ actorName: BARN, fuelModel: 0 }], ignitions: [{ x: -1000, y: 0, z: 0 }], watch: [{ x: -200, y: 0, z: 0 }, { x: 200, y: 0, z: 0 }], windMs: [1, 3], windTowardDeg: [-15, 15], budgetMs: 60000, keepPlayTest: true }, expected: 'success', timeoutMs: 900000, captureResult: { key: 'copyTest', fromField: 'result.playTest.id' }, assertions: [
     { path: `${R}.blueprintPath`, equals: `${COPY_BP}.BP_FireDirector`, label: 'not the ranch\'s Blueprint' },
     { path: `${R}.director`, equals: 'FireDirector', label: 'under the same name' },
