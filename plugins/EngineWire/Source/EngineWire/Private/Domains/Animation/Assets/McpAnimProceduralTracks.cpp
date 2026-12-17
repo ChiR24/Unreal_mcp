@@ -58,7 +58,6 @@ namespace {
 // and a new sequence starts at 30 fps: 24 was refused and the clip silently stayed at 30. A common multiple of the
 // two is accepted coming from either side, so an incompatible rate is reached through it.
 void SetFrameRateVia(UAnimSequence *Sequence, const FFrameRate &Target) {
-  const int32 FrameRate = Target.Denominator == 1 ? Target.Numerator : 0;
   const FFrameRate Current = Sequence->GetDataModel()->GetFrameRate();
 #if MCP_HAS_ANIM_DATA_FRAME_COUNT
   // A fractional rate (29.97 is 30000/1001): first a length both grids hold exactly (1001 frames at 30 are 1000 at
@@ -69,17 +68,17 @@ void SetFrameRateVia(UAnimSequence *Sequence, const FFrameRate &Target) {
     Sequence->GetController().SetNumberOfFrames(FFrameNumber(static_cast<int32>(Across / FMath::Max<int64>(1, Shared))));
   }
 #endif
-  if (FrameRate > 0 && Current.Denominator > 0 && Current.Numerator > 0 && !Target.IsMultipleOf(Current) && !Target.IsFactorOf(Current)) {
-    // A fractional current rate (an imported 29.97 fps clip is 30000/1001) meets a whole one too: reduced to A/B, the
-    // least common multiple of A/B and FrameRate is lcm(A, FrameRate) fps (29.97 and 120 meet at 30000).
+  // A fractional current rate (an imported 29.97 fps clip is 30000/1001) meets a whole one too, at the rate
+  // McpFrameRateBridge gives (the caller has checked it fits: McpCanReachFrameRate).
+  const int64 Bridge = McpFrameRateBridge(Current, Target);
+  if (Bridge > 0) {
     const int32 A = Current.Numerator / FMath::Max(1, FMath::GreatestCommonDivisor(Current.Numerator, Current.Denominator));
-    const int32 Shared = FMath::Max(1, FMath::GreatestCommonDivisor(A, FrameRate));
 #if MCP_HAS_ANIM_DATA_FRAME_COUNT
     // One second converts exactly at every whole rate (B is 1); the new clip's single 1/30 s frame does not and warned.
     // At a fractional rate the length both grids hold is A / gcd(A, FrameRate) of its frames (250 at 29.97 for 120 fps).
-    Sequence->GetController().SetNumberOfFrames(FFrameNumber(static_cast<int64>(A) * Current.Denominator == Current.Numerator ? A : A / Shared));
+    Sequence->GetController().SetNumberOfFrames(FFrameNumber(static_cast<int64>(A) * Current.Denominator == Current.Numerator ? A : static_cast<int32>(Bridge / Target.Numerator)));
 #endif
-    Sequence->GetController().SetFrameRate(FFrameRate(A / Shared * FrameRate, 1));
+    Sequence->GetController().SetFrameRate(FFrameRate(static_cast<int32>(Bridge), 1));
   }
   Sequence->GetController().SetFrameRate(Target);
   // The sequence samples (and compresses) at its target rate, which a new sequence takes from the project default
@@ -117,9 +116,10 @@ FMcpAnimModelEdit::FMcpAnimModelEdit(UAnimSequence &Sequence, const TCHAR *What)
 
 FMcpAnimModelEdit::~FMcpAnimModelEdit() { Controller.CloseBracket(); }
 
-void SetAnimSequenceFrames(UAnimSequence *Sequence, int32 NumFrames, int32 FrameRate) { SetAnimSequenceFrames(Sequence, NumFrames, FFrameRate(FrameRate, 1)); }
+bool SetAnimSequenceFrames(UAnimSequence *Sequence, int32 NumFrames, int32 FrameRate, FString *OutError) { return SetAnimSequenceFrames(Sequence, NumFrames, FFrameRate(FrameRate, 1), OutError); }
 
-void SetAnimSequenceFrames(UAnimSequence *Sequence, int32 NumFrames, const FFrameRate &FrameRate) {
+bool SetAnimSequenceFrames(UAnimSequence *Sequence, int32 NumFrames, const FFrameRate &FrameRate, FString *OutError) {
+  if (!McpCanReachFrameRate(Sequence, FrameRate, OutError)) return false; // refused before the model is touched
   // Up to four model changes (frames, two rates, populated): each one unbracketed started a compression the next waited on.
   FMcpAnimModelEdit Edit(*Sequence, TEXT("Set Sequence Length"));
   SetFrameRateVia(Sequence, FrameRate);
@@ -130,6 +130,7 @@ void SetAnimSequenceFrames(UAnimSequence *Sequence, int32 NumFrames, const FFram
   // a sequence of no keys indexed key 0 of nothing (the editor asserted).
   Sequence->GetController().SetPlayLength(static_cast<float>(FrameRate.AsSeconds(FFrameNumber(NumFrames))));
 #endif
+  return true;
 }
 
 namespace {
