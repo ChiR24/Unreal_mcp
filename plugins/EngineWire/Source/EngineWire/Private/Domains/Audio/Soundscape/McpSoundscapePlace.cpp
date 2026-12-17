@@ -2,21 +2,10 @@
 
 #include "Domains/Audio/Soundscape/McpSoundscapeShared.h"
 
-#include "Foundation/Solvers/CpSat/McpCpSat.h"
-
 namespace McpSoundscape
 {
 namespace
 {
-// The program over the candidates, built once and solved phase by phase.
-struct FProgram
-{
-    McpCpSat::FModel M;
-    TArray<TArray<int32>> X;       // per candidate, per volume
-    TArray<TArray<int32>> Covered; // per layer, per listener: the band holds (INDEX_NONE outside its zone)
-    McpCpSat::FExpr Target, Coverage, Leaks, Count;
-};
-
 void Build(const FOptions& Options, const FSite& Site, const TArray<FCandidate>& Candidates, FProgram& P)
 {
     // x[c][k] plays candidate c at volume k (at most one per candidate); covered[l][s] holds layer l's level at s within
@@ -156,7 +145,7 @@ void Build(const FOptions& Options, const FSite& Site, const TArray<FCandidate>&
 }
 } // namespace
 
-bool Place(UWorld* World, const FOptions& Options, const FSite& Site, FPlacement& Out, FString& OutError, FString& OutCode)
+bool Plan(UWorld* World, const FOptions& Options, const FSite& Site, TSharedPtr<FPlanned, ESPMode::ThreadSafe>& Out, FString& OutError, FString& OutCode)
 {
     FString Why;
     if (!McpCpSat::Available(Why))
@@ -165,14 +154,21 @@ bool Place(UWorld* World, const FOptions& Options, const FSite& Site, FPlacement
         OutCode = TEXT("SOLVER_UNAVAILABLE");
         return false;
     }
-    TArray<FCandidate> Spots;
-    if (!Candidates(World, Options, Site, Spots, OutError, OutCode))
+    const TSharedRef<FPlanned, ESPMode::ThreadSafe> Planned = MakeShared<FPlanned, ESPMode::ThreadSafe>();
+    if (!Candidates(World, Options, Site, Planned->Spots, OutError, OutCode))
     {
         return false;
     }
+    Build(Options, Site, Planned->Spots, Planned->P);
+    Out = Planned;
+    return true;
+}
+
+bool Solve(const FOptions& Options, const FSite& Site, FPlanned& Planned, FPlacement& Out, FString& OutError, FString& OutCode)
+{
+    const TArray<FCandidate>& Spots = Planned.Spots;
+    FProgram& P = Planned.P;
     Out.Candidates = Spots.Num();
-    FProgram P;
-    Build(Options, Site, Spots, P);
 
     // Lexicographic, phase by phase: each layer's coverage up to its share; then, holding it, the fewest leaks; then
     // the rest of the coverage; then the fewest emitters. Each phase holds what the last reached and starts from it.

@@ -159,8 +159,16 @@ bool Survey(UWorld* World, const FOptions& Options, FSite& Out, FString& OutErro
 /** An emitter's amplitude at a listener by the engine's rules; false when out of its reach (no voice). */
 bool Gain(UWorld* World, const FVoice& Voice, const FVector& Listener, double& OutGain);
 
-/** Candidates, their gains at every listener, and the CP-SAT program. */
-bool Place(UWorld* World, const FOptions& Options, const FSite& Site, FPlacement& Out, FString& OutError, FString& OutCode);
+/** A placement under way: the candidate spots and their CP-SAT program. */
+struct FPlanned;
+
+/** Candidates, their gains at every listener (traced in World, on the game thread), and the CP-SAT program, into Out;
+ *  SOLVER_UNAVAILABLE in a build without CP-SAT. */
+bool Plan(UWorld* World, const FOptions& Options, const FSite& Site, TSharedPtr<FPlanned, ESPMode::ThreadSafe>& Out, FString& OutError, FString& OutCode);
+
+/** The program solved phase by phase within Options.Seconds, the placement into Out (TIMEOUT or NO_PLACEMENT when none
+ *  is found): reads only the numbers of Options, Site and Planned (no object, no world), so it runs off the game thread. */
+bool Solve(const FOptions& Options, const FSite& Site, FPlanned& Planned, FPlacement& Out, FString& OutError, FString& OutCode);
 
 /** What every listener hears of the voices. */
 FHeard Hear(UWorld* World, const FOptions& Options, const FSite& Site, const TArray<FVoice>& Voices);

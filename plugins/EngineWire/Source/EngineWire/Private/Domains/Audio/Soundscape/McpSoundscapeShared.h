@@ -3,6 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "Domains/Audio/Soundscape/McpSoundscape.h"
+#include "Foundation/Solvers/CpSat/McpCpSat.h"
 
 // What the soundscape's parts share: levels in dB and intensity, the air grid's standing points and cells, and the
 // zones a listener or a candidate spot falls in.
@@ -67,6 +68,21 @@ struct FCandidate
     int32 Layer = INDEX_NONE;
     FVector At = FVector::ZeroVector;
     TArray<TPair<int32, double>> Reach; // listener, gain
+};
+
+// The program over the candidates, built once (Plan) and solved phase by phase (Solve).
+struct FProgram
+{
+    McpCpSat::FModel M;
+    TArray<TArray<int32>> X;       // per candidate, per volume
+    TArray<TArray<int32>> Covered; // per layer, per listener: the band holds (INDEX_NONE outside its zone)
+    McpCpSat::FExpr Target, Coverage, Leaks, Count;
+};
+
+struct FPlanned
+{
+    TArray<FCandidate> Spots;
+    FProgram P;
 };
 
 /** Every layer's candidate spots, with their gains by the engine's rules; INVALID_ARGUMENT, before the gains are worked
