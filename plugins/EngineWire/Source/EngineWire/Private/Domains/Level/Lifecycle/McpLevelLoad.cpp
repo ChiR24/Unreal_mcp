@@ -79,7 +79,8 @@ bool HandleLoadLevelAction(UEngineWireSubsystem& Subsystem, const FString& Reque
       FlushRenderingCommands();
 
       // The counts are the truth in every mode. They read 0 in an interactive editor, because only the headless path
-      // counted, while get_summary listed the open level under unsavedPackages.
+      // counted, while get_summary listed the open level under unsavedPackages. A caller held to paths counts only its own:
+      // another team's unsaved level is refused below (McpRefuseLoadOverUnsavedLevels) in words that do not count it.
       int32 DirtyWorldPackagesBeforeLoad = 0;
       int32 DirtyContentPackagesBeforeLoad = 0;
       McpSafeOperations::McpCountBlockingDirtyPackages(DirtyWorldPackagesBeforeLoad, DirtyContentPackagesBeforeLoad);
