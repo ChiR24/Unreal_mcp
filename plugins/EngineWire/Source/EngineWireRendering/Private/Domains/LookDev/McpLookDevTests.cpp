@@ -176,7 +176,10 @@ bool FMcpLookDevModelTest::RunTest(const FString &) {
     const FQuat Turn(FVector::UpVector, 1.1);
     return Fixture.Eval(Turn.RotateVector(L), Turn.RotateVector(H * (2 * (L | H)) - L), Out);
   };
-  const auto Centre = [](int32 Ih, int32 Id, double Ip) { return FVector3d(FMath::Square((Ih + 0.5) / 90) * HALF_PI, (Id + 0.5) / 90 * HALF_PI, (Ip + 0.5) / 180 * PI); };
+  // Bin centres at the database's exact angles: the engine's PI is a float, 3e-8 off, which puts a centre a millionth of a
+  // bin beside it and blends in a little of the flat half around it.
+  constexpr double Pi = 3.141592653589793238462643383279502884, HalfPi = Pi / 2;
+  const auto Centre = [](int32 Ih, int32 Id, double Ip) { return FVector3d(FMath::Square((Ih + 0.5) / 90) * HalfPi, (Id + 0.5) / 90 * HalfPi, (Ip + 0.5) / 180 * Pi); };
   const TPair<FVector3d, FVector3d> Cases[3] = {{Centre(10, 20, 30), FVector3d(0.11, 0.12, 0.13)}, {Centre(40, 5, 100), FVector3d(0.21, 0.22, 0.23)},
                                                 {Centre(30, 30, 179.25), FVector3d(0.41, 0.42, 0.43)}}; // a quarter of the way across the seam
   for (const TPair<FVector3d, FVector3d> &Case : Cases) {
