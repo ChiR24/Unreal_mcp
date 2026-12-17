@@ -5,6 +5,7 @@
 
 #include "Dom/JsonObject.h"
 #include "Templates/Function.h"
+#include "UObject/WeakObjectPtrTemplates.h"
 
 class AActor;
 class UEngineWireSubsystem;
@@ -50,6 +51,19 @@ struct FAuditRun
 /** The aircraft Director flies (ReadDirector) with the call's category, gustCms, proofSeconds and speedCms; false with
  *  Why when it holds none (McpFlightDirectors.cpp). */
 bool ReadAudit(const AActor& Director, const TSharedPtr<FJsonObject>& Payload, TCHAR Category, FAuditInput& Out, FString& Why);
+
+/** A director and the aircraft it flies, as a latent reply finds them again: by weak pointer, else by label in the
+ *  same editor world, since a Blueprint compile while the proof runs reinstances placed actors (McpFlightDirectors.cpp). */
+struct FFlightAgain
+{
+    FFlightAgain(AActor& InDirector, AActor& InAircraft);
+    /** The director, still flying the aircraft (OutAircraft); null when either left the level or another one is open. */
+    AActor* Find(AActor*& OutAircraft) const;
+
+    TWeakObjectPtr<UWorld> World;
+    TWeakObjectPtr<AActor> Director, Aircraft;
+    FString DirectorLabel, AircraftLabel;
+};
 
 /** AuditAircraft on Input off the game thread, then Then on it as the request's latent reply. */
 void AuditLatent(UEngineWireSubsystem& Bridge, const FString& RequestId, const TCHAR* Action, const FAuditInput& Input, TFunction<void(UEngineWireSubsystem&, FAuditRun&)> Then);

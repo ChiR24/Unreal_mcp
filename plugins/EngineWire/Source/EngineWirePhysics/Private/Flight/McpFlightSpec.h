@@ -2,9 +2,11 @@
 #pragma once
 
 #include "Flight/McpFlight.h"
+#include "McpPhysicsDirector.h"
+
+#include "UObject/WeakObjectPtrTemplates.h"
 
 class AActor;
-class UPrimitiveComponent;
 class UWorld;
 
 // compile_flight's request (McpFlightSpec.cpp).
@@ -12,8 +14,10 @@ namespace McpFlight
 {
 struct FSpec
 {
-    AActor* Aircraft = nullptr;
-    UPrimitiveComponent* Body = nullptr;
+    /** The aircraft, held weakly and never its body: an undo or a construction script rerun of a Blueprint aircraft
+     *  makes its root anew, so the body is read from the aircraft whenever it is needed (BodyOf). */
+    TWeakObjectPtr<AActor> Aircraft;
+    FString AircraftLabel;    // to find it again by name (a Blueprint compile reinstances placed actors)
     FAircraft Model;          // mass and inertia from the body, or the overrides below
     double Speed = 0.0;       // trim speed, cm/s
     TCHAR Category = TEXT('B');
@@ -27,26 +31,22 @@ struct FSpec
 /** The whole request; false with Why and Code (ACTOR_NOT_FOUND, NO_PHYSICS_BODY, INVALID_ARGUMENT). */
 bool ReadFlightSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, FSpec& Out, FString& Why, FString& Code);
 
-/** Where compile_flight writes and places its director, settled before anything is written (McpFlightDirectors.cpp). */
-struct FPlacement
-{
-    FString Name;               // the director's label: actorName, else <aircraft label>_Flight
-    FString Path;               // blueprintPath, else a Blueprint of its own under /Game/Flight/<level>/
-    AActor* Director = nullptr; // the placed director of that name, of that Blueprint, when there is one (before it is compiled)
-};
-
-/** False with Why and Code, writing nothing: NOT_AN_ACTOR_BLUEPRINT or a path code (ENGINE_CONTENT, PATH_NOT_PERMITTED,
- *  INVALID_PATH, ASSET_ALREADY_EXISTS) for the Blueprint, ACTOR_NAME_TAKEN when another actor answers to the name,
- *  DIRECTOR_IN_USE when the director of that name flies another aircraft, BLUEPRINT_IN_USE when the Blueprint serves
- *  another actor (McpPhysicsDirector::Claim). */
-bool PlaceDirector(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const FSpec& Spec, FPlacement& Out, FString& Why, FString& Code);
+/** Plans the compile's director before anything is written (McpFlightDirectors.cpp): McpPhysicsDirector::PlanDirector
+ *  for the director named actorName, else <aircraft label>_Flight, running blueprintPath, else a Blueprint of its own
+ *  under /Game/Flight/<level>/, placed in the aircraft's level. False with Why and Code: PlanDirector's codes
+ *  (ACTOR_NAME_TAKEN, BLUEPRINT_IN_USE, PATH_NOT_PERMITTED, NOT_AN_ACTOR_BLUEPRINT and the path codes), DIRECTOR_IN_USE
+ *  when the director of that name flies another aircraft, AIRCRAFT_FLOWN when another placed flight director already
+ *  flies this aircraft (named only when the caller may see it). */
+bool PlanFlightDirector(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const FSpec& Spec, McpPhysicsDirector::FDirectorPlan& Out, FString& Why,
+                        FString& Code);
 
 /** The kept Play test's facts (at windows, judged in the running game only): steady level flight at game times 1, 2
  *  and 3 s: the height held within ToleranceCm, the pitch within a tenth of a degree, and the distance flown along the
  *  heading within ToleranceCm plus two frames of flight (the Play test steps at 20 fps). */
 TArray<FString> PlayFacts(const AActor& Aircraft, const FTrim& Trimmed, double ToleranceCm);
 
-/** Makes the body one Chaos flies as the model assumes: movable, simulating, gravity on, no damping, no inertia
- *  conditioning, and the mass and inertia overrides applied; then reads its mass and inertia back into Spec.Model. */
-bool PrepareBody(FSpec& Spec, FString& Why);
+/** Makes the body of Aircraft (the primitive at its root, read now) one Chaos flies as the model assumes: movable,
+ *  simulating, gravity on, no damping, no inertia conditioning, and the mass and inertia overrides applied; then reads
+ *  its mass and inertia back into Spec.Model. False with Why when it has no such body. */
+bool PrepareBody(AActor& Aircraft, FSpec& Spec, FString& Why);
 } // namespace McpFlight

@@ -1,8 +1,9 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// compile_flight's request read into an aircraft (McpFlightSpec.h): the actor and its physics body, the geometry, the
-// derivatives given over the defaults (a Navion-like light aircraft, Nelson, Flight Stability and Automatic Control,
-// appendix B), the trim speed and what to prove; and the body made one Chaos flies as the model assumes.
+// compile_flight's request read into an aircraft (McpFlightSpec.h): the actor (its physics body is read from it each
+// time it is needed, never kept), the geometry, the derivatives given over the defaults (a Navion-like light aircraft,
+// Nelson, Flight Stability and Automatic Control, appendix B), the trim speed and what to prove; and the body made one
+// Chaos flies as the model assumes.
 
 #include "Flight/McpFlightSpec.h"
 
@@ -32,17 +33,18 @@ double Radians(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Key, double 
 bool ReadFlightSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, FSpec& Out, FString& Why, FString& Code)
 {
     const FString Name = GetJsonStringField(Payload, TEXT("aircraft"));
-    Out.Aircraft = Name.IsEmpty() ? nullptr : FindActorByNameInWorldForMcp(&World, Name, false);
-    if (!Out.Aircraft)
+    AActor* Aircraft = Name.IsEmpty() ? nullptr : FindActorByNameInWorldForMcp(&World, Name, false);
+    if (!Aircraft)
     {
         return Refuse(Why, Code, Name.IsEmpty() ? FString(TEXT("aircraft must name the actor to fly.")) : FString::Printf(TEXT("No actor '%s' in the level."), *Name),
                       Name.IsEmpty() ? TEXT("INVALID_ARGUMENT") : TEXT("ACTOR_NOT_FOUND"));
     }
-    Out.Body = BodyOf(*Out.Aircraft);
-    if (!Out.Body)
+    if (!BodyOf(*Aircraft))
     {
-        return Refuse(Why, Code, FString::Printf(TEXT("%s has no primitive component at its root for Chaos to fly."), *Out.Aircraft->GetActorLabel()), TEXT("NO_PHYSICS_BODY"));
+        return Refuse(Why, Code, FString::Printf(TEXT("%s has no primitive component at its root for Chaos to fly."), *Aircraft->GetActorLabel()), TEXT("NO_PHYSICS_BODY"));
     }
+    Out.Aircraft = Aircraft;
+    Out.AircraftLabel = Aircraft->GetActorLabel();
     FAircraft& A = Out.Model;
     A.Area = Positive(Payload, TEXT("wingAreaCm2"));
     A.Chord = Positive(Payload, TEXT("chordCm"));
@@ -99,9 +101,16 @@ bool ReadFlightSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, FSpec
     return true;
 }
 
-bool PrepareBody(FSpec& Spec, FString& Why)
+bool PrepareBody(AActor& Aircraft, FSpec& Spec, FString& Why)
 {
-    UPrimitiveComponent& Body = *Spec.Body;
+    // read now: an undo since the last call may have rerun a Blueprint aircraft's construction script, making its root anew
+    UPrimitiveComponent* Root = BodyOf(Aircraft);
+    if (!Root)
+    {
+        Why = FString::Printf(TEXT("%s has no primitive component at its root for Chaos to fly."), *Aircraft.GetActorLabel());
+        return false;
+    }
+    UPrimitiveComponent& Body = *Root;
     Body.Modify();
     Body.SetMobility(EComponentMobility::Movable);
     Body.SetSimulatePhysics(true);
@@ -138,7 +147,7 @@ bool PrepareBody(FSpec& Spec, FString& Why)
             const FVector Held = FVector(Now.Iy + Now.Iz - Now.Ix, Now.Ix + Now.Iz - Now.Iy, Now.Ix + Now.Iy - Now.Iz) * 0.5;
             if (Held.GetMin() <= 0.0)
             {
-                Why = FString::Printf(TEXT("The collision of %s is flat along an axis, so its inertia cannot be scaled to inertiaKgCm2: give it thickness on every axis."), *Body.GetOwner()->GetActorLabel());
+                Why = FString::Printf(TEXT("The collision of %s is flat along an axis, so its inertia cannot be scaled to inertiaKgCm2: give it thickness on every axis."), *Aircraft.GetActorLabel());
                 return false;
             }
             const FVector Step(FMath::Sqrt(Share.X / Held.X), FMath::Sqrt(Share.Y / Held.Y), FMath::Sqrt(Share.Z / Held.Z));

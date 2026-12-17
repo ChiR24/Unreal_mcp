@@ -1,7 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// The aircraft a placed flight director flies, read back from its variables, its body and the world
-// (McpFlightDirector.h).
+// The aircraft a placed flight director flies, read back from its variables, the body of the aircraft it names and the
+// world (McpFlightDirector.h).
 
 #include "Flight/McpFlightDirector.h"
 
@@ -36,6 +36,18 @@ TConstArrayView<FField> Fields()
 }
 
 UPrimitiveComponent* BodyOf(const AActor& Actor) { return Cast<UPrimitiveComponent>(Actor.GetRootComponent()); }
+
+bool IsFlightDirector(const AActor& Actor)
+{
+    const UClass* Class = Actor.GetClass();
+    return Class->FindPropertyByName(Vars::Aircraft) && Class->FindPropertyByName(Vars::Body);
+}
+
+AActor* FlownBy(const AActor& Director)
+{
+    const FObjectPropertyBase* Slot = CastField<FObjectPropertyBase>(Director.GetClass()->FindPropertyByName(Vars::Aircraft));
+    return Slot ? Cast<AActor>(Slot->GetObjectPropertyValue_InContainer(&Director)) : nullptr;
+}
 
 bool MassOf(const UPrimitiveComponent& Body, FAircraft& Out, double& OutProductRatio, FString& Why)
 {
@@ -93,11 +105,13 @@ bool ReadDirector(const AActor& Director, FAircraft& Out, double& OutSpeed, doub
         Why = FString::Printf(TEXT("%s holds no trim speed (%s)."), *Director.GetActorLabel(), Vars::TrimSpeed);
         return false;
     }
-    const FObjectPropertyBase* Slot = CastField<FObjectPropertyBase>(Director.GetClass()->FindPropertyByName(Vars::Body));
-    const UPrimitiveComponent* Body = Slot ? Cast<UPrimitiveComponent>(Slot->GetObjectPropertyValue_InContainer(&Director)) : nullptr;
+    // the body of the aircraft as it stands now, never one held: the director reads it the same way when Play begins
+    const AActor* Aircraft = FlownBy(Director);
+    const UPrimitiveComponent* Body = Aircraft ? BodyOf(*Aircraft) : nullptr;
     if (!Body)
     {
-        Why = FString::Printf(TEXT("%s flies no physics body (%s is empty)."), *Director.GetActorLabel(), Vars::Body);
+        Why = Aircraft ? FString::Printf(TEXT("The aircraft %s flies has no primitive component at its root for Chaos to fly."), *Director.GetActorLabel())
+                       : FString::Printf(TEXT("%s flies no aircraft (%s is empty)."), *Director.GetActorLabel(), Vars::Aircraft);
         return false;
     }
     const UWorld* World = Director.GetWorld();
