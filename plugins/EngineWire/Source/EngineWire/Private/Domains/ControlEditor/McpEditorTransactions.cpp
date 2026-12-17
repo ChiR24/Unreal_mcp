@@ -2,6 +2,8 @@
 
 #include "Domains/ControlEditor/Checkpoint/McpEditorCheckpoint.h"
 #include "Editor/Transactor.h"
+#include "Engine/Blueprint.h"
+#include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 
 namespace {
@@ -61,6 +63,25 @@ void RunUndoRedo(UEngineWireSubsystem *Bridge, const FString &RequestId,
                               FString::Printf(TEXT("The editor refused to %s '%s'."), bUndo ? TEXT("undo") : TEXT("redo"), *Title),
                               Resp);
     return;
+  }
+  // A Blueprint the step changed is left needing a compile: until then its class and the actors placed from it are
+  // as before (a component taken back by undo stayed on placed actors). The engine compiles nothing on undo, and
+  // compiling here could clear the history redo needs, so the reply says which ones to compile.
+  TArray<UObject *> Touched;
+  Step->GetTransactionObjects(Touched);
+  TArray<FString> Stale;
+  for (UObject *Object : Touched) {
+    UBlueprint *Own = Cast<UBlueprint>(Object);
+    UBlueprint *Blueprint = Own ? Own : Object ? Object->GetTypedOuter<UBlueprint>() : nullptr;
+    if (Blueprint && Blueprint->Status == BS_Dirty) {
+      Stale.AddUnique(Blueprint->GetPathName());
+    }
+  }
+  if (Stale.Num() > 0) {
+    McpHandlerUtils::AppendWarning(Resp, FString::Printf(
+        TEXT("Not compiled since: %s. Until it is compiled (manage_blueprint compile), its class and the actors placed "
+             "from it are as they were before this %s."),
+        *FString::Join(Stale, TEXT(", ")), bUndo ? TEXT("undo") : TEXT("redo")));
   }
   Bridge->SendAutomationResponse(Socket, RequestId, true,
                                  FString::Printf(TEXT("%s: %s"), bUndo ? TEXT("Undid") : TEXT("Redid"), *Title), Resp,

@@ -194,8 +194,8 @@ void UEngineWireSubsystem::SendAutomationResponse(
         McpValidateDelta::AddWarnings(RequestId, EffectiveResult);
         McpChangeJournal::AddChangedPackages(RequestId, EffectiveResult);
         // A request that changed assets and left no undo step says so. Silent, its reply read as undoable like any
-        // other: a component added to a Blueprint is compiled and saved outside any transaction, and the undo sent
-        // after it took back the variable the call before had added.
+        // other: a component added to a Blueprint was once edited outside any transaction, and the undo sent after
+        // it took back the variable the call before had added. A new asset is the plain case: undo deletes none.
         if (bUndoKnown && EffectiveResult->HasField(TEXT("changedPackages")) && !EffectiveResult->HasField(TEXT("undo")))
         {
             const TSharedRef<FJsonObject> Undo = MakeShared<FJsonObject>();

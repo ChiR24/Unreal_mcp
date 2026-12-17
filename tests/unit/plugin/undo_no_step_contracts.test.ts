@@ -1,6 +1,7 @@
 // A reply's undo block says whether control_editor undo reverts the call. A call that changed assets outside any
-// transaction (a component added to a Blueprint: compiled and saved) carried no block, so it read as undoable like any
-// other, and the undo sent after it took back the call BEFORE it. Such a reply now says undoable false, NO_UNDO_STEP.
+// transaction (a new asset; then also a component added to a Blueprint) carried no block, so it read as undoable like
+// any other, and the undo sent after it took back the call BEFORE it. Such a reply now says undoable false,
+// NO_UNDO_STEP.
 
 import { readFileSync } from 'node:fs';
 

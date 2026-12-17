@@ -87,10 +87,16 @@ const testCases = [
   // === ADD: add_component (blueprintPath + componentClass + componentName) ===
   { scenario: 'ADD: add_component', toolName: 'manage_blueprint', arguments: { action: 'add_component', blueprintPath: BP_PATH, componentType: 'PointLightComponent', componentName: 'TestLight', attachTo: 'DefaultSceneRoot' }, expected: 'success|already exists' },
   { scenario: 'ADD: add_component placed with mesh and material', toolName: 'manage_blueprint', arguments: { action: 'add_component', blueprintPath: BP_PATH, componentClass: 'StaticMeshComponent', componentName: 'TestPlacedMesh', meshPath: ENGINE_CUBE_MESH, materialPath: ENGINE_BASIC_MATERIAL, location: { x: 0, y: 0, z: 80 }, rotation: { pitch: 0, yaw: 90, roll: 0 }, scale: { x: 0.5, y: 0.5, z: 0.5 } }, expected: 'success|already exists' },
-  // A component add is compiled and saved outside any transaction: its reply says undo would not revert it.
-  { scenario: 'ADD: add_component says it left no undo step', toolName: 'manage_blueprint', arguments: { action: 'add_component', blueprintPath: BP_PATH, componentClass: 'PointLightComponent', componentName: 'TestNoUndoLamp' }, expected: 'success', assertions: [
-    { path: 'structuredContent.result.undo.undoable', equals: false, label: 'not undoable' },
-    { path: 'structuredContent.result.undo.reasonCode', equals: 'NO_UNDO_STEP', label: 'and why' }] },
+  // A component add is one undo step, as the editor's own is: undo takes the component back, redo returns it, and
+  // a removal comes back with undo too.
+  { scenario: 'ADD: add_component leaves one undo step', toolName: 'manage_blueprint', arguments: { action: 'add_component', blueprintPath: BP_PATH, componentClass: 'PointLightComponent', componentName: 'TestUndoLamp' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.undo.undoable', equals: true, label: 'undoable' },
+    { path: 'structuredContent.result.undo.transactionScope', equals: 'Add Component', label: 'as its own step' }] },
+  { scenario: 'UPDATE: undo takes the added component back', toolName: 'control_editor', arguments: { action: 'undo' }, expected: 'success', assertions: [{ path: 'structuredContent.result.transaction', equals: 'Add Component', label: 'the add was the step undone' }] },
+  { scenario: 'UPDATE: redo returns it', toolName: 'control_editor', arguments: { action: 'redo' }, expected: 'success', assertions: [{ path: 'structuredContent.result.transaction', equals: 'Add Component', label: 'the add was the step redone' }] },
+  { scenario: 'DELETE: remove_scs_component leaves one undo step', toolName: 'manage_blueprint', arguments: { action: 'remove_scs_component', blueprintPath: BP_PATH, componentName: 'TestUndoLamp' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.undo.undoable', equals: true, label: 'undoable' },
+    { path: 'structuredContent.result.undo.transactionScope', equals: 'Remove Component', label: 'as its own step' }] },
   { scenario: 'ADD: add_scs_component overlap box placed and configured', toolName: 'manage_blueprint', arguments: { action: 'add_scs_component', blueprintPath: BP_PATH, componentClass: 'BoxComponent', componentName: 'TestOverlapBox', location: { x: 0, y: 0, z: 40 }, rotation: { pitch: 0, yaw: 0, roll: 0 }, scale: { x: 2, y: 2, z: 1 }, properties: { bGenerateOverlapEvents: true } }, expected: 'success|already exists' },
 
 // === CONFIG: set_default (blueprintPath + propertyName + value/propertyValue) ===

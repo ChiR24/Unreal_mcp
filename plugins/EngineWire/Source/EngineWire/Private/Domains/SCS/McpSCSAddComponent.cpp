@@ -22,6 +22,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Actor.h"
+#include "ScopedTransaction.h"
 #include "UObject/UnrealType.h"
 #include "Materials/MaterialInterface.h"
 
@@ -152,6 +153,15 @@ TSharedPtr<FJsonObject> FSCSHandlers::AddSCSComponent(
         bCanHold ? TEXT("ASSET_NOT_FOUND") : TEXT("INVALID_ARGUMENT"));
   }
 
+  // One undo step, as the editor's Add Component takes (and make_root here): the Blueprint, its construction script
+  // and the parent node are recorded before the node goes in, and the step closes before the compile and save below.
+  // Without it undo took back the call BEFORE this one, and a failed script's rollback left the component in place.
+  TUniquePtr<FScopedTransaction> Transaction = MakeUnique<FScopedTransaction>(FText::FromString(TEXT("Add Component")));
+  Blueprint->Modify();
+  SCS->Modify();
+  if (ParentNode) {
+    ParentNode->Modify();
+  }
   USCS_Node *NewNode = SCS->CreateNode(CompClass, FName(*ComponentName));
 
   NewNode->SetVariableName(FName(*ComponentName));
@@ -185,6 +195,7 @@ TSharedPtr<FJsonObject> FSCSHandlers::AddSCSComponent(
       bMaterialApplied = true;
     }
   }
+  Transaction.Reset();
 
   bool bCompiled = false;
   bool bSaved = false;

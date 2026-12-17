@@ -209,6 +209,9 @@ const testCases = [
 
   // === MATERIAL / MESH ACTIONS ===
   { scenario: 'CREATE: create_material', toolName: 'manage_asset', arguments: { action: 'create_material', name: `M_CreateAction_${ts}`, path: TEST_FOLDER }, expected: 'success|already exists' },
+  // A new asset is no undo step (undo deletes none): the reply says so, where it said nothing about undo at all.
+  { scenario: 'CREATE: a new asset says undo does not take it back', toolName: 'manage_asset', arguments: { action: 'create_material', name: `M_NoUndoStep_${ts}`, path: TEST_FOLDER }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.undo.undoable', equals: false, label: 'not undoable' }, { path: 'structuredContent.result.undo.reasonCode', equals: 'NO_UNDO_STEP', label: 'and why' }] },
   { scenario: 'CREATE: create_material_instance', toolName: 'manage_asset', arguments: { action: 'create_material_instance', name: `MI_AssetBase_${ts}`, parentMaterial: BASE_MATERIAL, savePath: TEST_FOLDER }, expected: 'success|already exists' },
   { scenario: 'OPTIONAL: create_material_instance via savePath', toolName: 'manage_asset', arguments: { action: 'create_material_instance', name: `MI_AssetSavePath_${ts}`, parentMaterial: BASE_MATERIAL, savePath: TEST_FOLDER }, expected: 'success|already exists' },
   // audit_project: the folder's facts and the audits as rules. The material nothing uses is unused; the instance made of

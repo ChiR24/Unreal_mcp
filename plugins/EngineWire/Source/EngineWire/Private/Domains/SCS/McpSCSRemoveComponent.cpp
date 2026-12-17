@@ -10,6 +10,7 @@
 #include "Engine/Blueprint.h"
 #include "Engine/SCS_Node.h"
 #include "Engine/SimpleConstructionScript.h"
+#include "ScopedTransaction.h"
 
 namespace {
 // Actor components (no transform) are SCS root nodes too, and so is a scene component hung on an
@@ -53,7 +54,14 @@ FSCSHandlers::RemoveSCSComponent(const FString &BlueprintPath,
   }
   // As the editor deletes: the children move up (the first scene child becomes the root), never
   // vanish with their parent; a plain RemoveNode put the default root back with the mesh still under it.
-  SCS->RemoveNodeAndPromoteChildren(NodeToRemove);
+  // One undo step, as the editor's delete takes (the engine call records the nodes it moves): undo puts the component
+  // back with its settings. Without it a removal could not be taken back, by undo or by a script's rollback.
+  {
+    const FScopedTransaction Transaction(FText::FromString(TEXT("Remove Component")));
+    Blueprint->Modify();
+    SCS->Modify();
+    SCS->RemoveNodeAndPromoteChildren(NodeToRemove);
+  }
 
   bool bCompiled = false;
   bool bSaved = false;
@@ -95,6 +103,10 @@ FSCSHandlers::RemoveSCSComponents(const FString &BlueprintPath,
   TArray<TSharedPtr<FJsonObject>> Rows;
   TArray<FString> Missing;
   int32 Removed = 0;
+  // One undo step for them all, closed before the compile and save, and cancelled when nothing was removed.
+  TUniquePtr<FScopedTransaction> Transaction = MakeUnique<FScopedTransaction>(FText::FromString(TEXT("Remove Components")));
+  Blueprint->Modify();
+  SCS->Modify();
   for (const FString &Name : ComponentNames) {
     USCS_Node *Node = FindScsNodeByName(SCS, Name);
     // The single removal's root rule, per name: the default root with no child comes straight back on compile.
@@ -112,6 +124,10 @@ FSCSHandlers::RemoveSCSComponents(const FString &BlueprintPath,
     }
     Rows.Add(One);
   }
+  if (Removed == 0) {
+    Transaction->Cancel();
+  }
+  Transaction.Reset();
   bool bCompiled = false;
   bool bSaved = false;
   if (Removed > 0) {
