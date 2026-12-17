@@ -155,7 +155,7 @@ bool FMcpPlayTestsAssertionNameTest::RunTest(const FString& Parameters)
     (void)Parameters;
     TestEqual(TEXT("a plain label stays as it is"), McpPlayTests::AssertionName(TEXT("OrbitDirector_2")), FString(TEXT("OrbitDirector_2")));
     TestEqual(TEXT("a label with a space is quoted"), McpPlayTests::AssertionName(TEXT("Fire Director")), FString(TEXT("\"Fire Director\"")));
-    for (const TCHAR* Label : {TEXT("Fire Director"), TEXT("Moon.1"), TEXT("Crate \"A\""), TEXT("Back\\slash"), TEXT("not"), TEXT("2nd Body"), TEXT("Soil_Director")})
+    for (const TCHAR* Label : {TEXT("Fire Director"), TEXT("Moon.1"), TEXT("Crate \"A\""), TEXT("Back\\slash"), TEXT("not"), TEXT("Logged"), TEXT("NoWarnings"), TEXT("In"), TEXT("within"), TEXT("And"), TEXT("2nd Body"), TEXT("Soil_Director")})
     {
         TSharedPtr<McpPratt::FNode> Root;
         FString Error;

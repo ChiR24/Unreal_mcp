@@ -3,8 +3,11 @@
 
 #include "CoreMinimal.h"
 #include "Templates/Function.h"
+#include "Templates/SharedPointer.h"
+#include "UObject/WeakObjectPtrTemplates.h"
 
 class AActor;
+class ULevel;
 class UBlueprint;
 class UClass;
 class UWorld;
@@ -12,6 +15,7 @@ class UWorld;
 namespace McpBlueprintBehaviour
 {
 struct FAuthorResult;
+struct FSnapshot;
 }
 
 // The director actors the Physics pack's compilers write and place (orbits, flight, fire, puzzle, soil, the vehicle
@@ -34,12 +38,79 @@ bool CanHoldActorBlueprint(const FString& Path, const TCHAR* Role, FString& Why,
  *  own code, or SAVE_FAILED when it was applied but not saved (the level would run a class the disk does not hold). */
 bool AuthoredAndSaved(const McpBlueprintBehaviour::FAuthorResult& Authored, const UBlueprint& Blueprint, FString& Why, FString& Code);
 
-/** The Blueprint one director gets when the call names none: <Root>/<level>/BP_<Name>, Name made a valid asset name. */
-FString OwnBlueprintPath(const UWorld& World, const FString& Root, const FString& Name);
+/** The Blueprint one director gets when the call names none: <Root>/<level>/BP_<Name>, Name made a valid asset name;
+ *  Nth > 1 gives the Nth choice, <Root>/<level>/BP_<Name>_<Nth>, for when the first already serves another actor. */
+FString OwnBlueprintPath(const UWorld& World, const FString& Root, const FString& Name, int32 Nth = 1);
+
+/** What a compile asks of its director. */
+struct FDirectorAsk
+{
+    /** The director's label (the compile's actorName, or its default). */
+    FString Name;
+    /** The Blueprint the call names; empty for the default (PlanDirector picks one of the director's own). */
+    FString GivenPath;
+    /** The folder defaults go in (OwnBlueprintPath's Root), e.g. /Game/Fire. */
+    FString Root;
+    /** Names the director in replies ("fire director"), and the inputs a refusal tells the caller to change. */
+    const TCHAR* Role = TEXT("director");
+    const TCHAR* PathParam = TEXT("blueprintPath");
+    const TCHAR* NameParam = TEXT("actorName");
+    /** Whether an actor is a director this compiler placed (its tag or its variables), whatever Blueprint it runs: one of
+     *  those answering to Name is this compile's to reuse or replace; any other actor answering to Name refuses. */
+    TFunction<bool(const AActor&)> IsKind;
+    /** The level a new director goes in when none is placed; null for the editor's current level. */
+    ULevel* Level = nullptr;
+};
+
+/** Where a compile's director comes from: PlanDirector's answer, all judged before the compile writes anything. */
+struct FDirectorPlan
+{
+    FString Name;
+    /** The director Blueprint: as given, else the one the placed director runs when it serves that director alone, else
+     *  the first OwnBlueprintPath choice that serves no other actor. */
+    FString Path;
+    /** The placed director answering to Name (this compiler's kind, in a level the caller may see), or null. */
+    TWeakObjectPtr<AActor> Existing;
+    /** Existing runs another Blueprint than Path: the level step takes it away and places one of Path's class instead. */
+    bool bReplace = false;
+    /** The level a new director goes in (Existing's when it is replaced). */
+    TWeakObjectPtr<ULevel> Level;
+    TFunction<bool(const AActor&)> IsKind;
+};
+
+/** Plans a compile's director before its first write: false with Why and Code ACTOR_NAME_TAKEN (an actor that is not
+ *  this compiler's director answers to Name, or one the caller may not see does), PATH_NOT_PERMITTED (the level a new
+ *  director goes in is outside the caller's paths), BLUEPRINT_IN_USE (Claim, for a given Blueprint), or
+ *  CanHoldActorBlueprint's codes. */
+bool PlanDirector(UWorld& World, const FDirectorAsk& Ask, FDirectorPlan& Out, FString& Why, FString& Code);
+
+/** The level step's director (call it inside the compile's transaction, after the Blueprint compiled to Class): the
+ *  placed one found again by name when it runs Class (a Blueprint compile replaces placed instances), else a new one of
+ *  Class labelled Plan.Name in Plan.Level at At, the director it replaces (bReplace) taken away first. Null when the
+ *  spawn failed. */
+AActor* PlaceDirector(UWorld& World, const FDirectorPlan& Plan, UClass* Class, const FTransform& At);
+
+/** A director Blueprint's recipe as it stood before a compile wrote it, so a step of the compile that fails after
+ *  Author can put it back: a refusal then leaves a placed director running what it ran. Nothing is held for a Blueprint
+ *  this call made (no actor runs it yet). */
+class FRecipeBefore
+{
+public:
+    explicit FRecipeBefore(UBlueprint* Blueprint);
+    /** The snapshot Author takes Before, so Author's own failure undoes the same; null when nothing is held. */
+    const McpBlueprintBehaviour::FSnapshot* Snapshot() const { return Held.Get(); }
+    /** Puts the recipe back and saves it; the sentence a refusal adds ("" when nothing was held). */
+    FString PutBack();
+
+private:
+    TWeakObjectPtr<UBlueprint> Blueprint;
+    TSharedPtr<McpBlueprintBehaviour::FSnapshot> Held;
+};
 
 /** False with Why and Code BLUEPRINT_IN_USE when Blueprint's class already serves an actor this compile does not own:
- *  a placed instance in any level loaded in World that IsOwn turns down, or a saved level that places one and is not
- *  loaded in World (the asset registry's referencers of the Blueprint). Instances and levels the caller may not see
+ *  a placed instance in any level loaded in World (hidden ones too) that IsOwn turns down, or a saved level that places
+ *  one and is not loaded in World (the asset registry's referencers of the Blueprint: a map, or an actor file of one
+ *  whose actor is not loaded, as in a World Partition region the editor has not loaded). Instances and levels the caller may not see
  *  are counted, never named. True for a Blueprint not yet compiled to a class. PathParam is the input the refusal tells
  *  the caller to change. */
 bool Claim(const UBlueprint& Blueprint, UWorld& World, TFunctionRef<bool(const AActor&)> IsOwn, const TCHAR* Role, FString& Why, FString& Code,
@@ -48,7 +119,8 @@ bool Claim(const UBlueprint& Blueprint, UWorld& World, TFunctionRef<bool(const A
 /** The placed actor of Class whose label (or object name) is Name, in a level the caller may see; null when none. */
 AActor* Placed(UWorld& World, UClass* Class, const FString& Name);
 
-/** The placed director a read means: the one named, else the only one of Class the caller may see. Null with Why and
- *  Code ACTOR_NOT_FOUND (none), or AMBIGUOUS_DIRECTOR (more than one and no name: the labels are listed). */
+/** The placed director a read means: the one named, else the only one of Class the caller may see (hidden sublevels
+ *  included). Null with Why and Code ACTOR_NOT_FOUND (none), or AMBIGUOUS_DIRECTOR (more than one and no name: the
+ *  labels are listed). */
 AActor* Find(UWorld& World, UClass* Class, const FString& Name, const TCHAR* Role, FString& Why, FString& Code);
 } // namespace McpPhysicsDirector

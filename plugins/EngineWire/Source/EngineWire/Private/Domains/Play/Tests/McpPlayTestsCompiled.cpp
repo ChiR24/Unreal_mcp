@@ -9,6 +9,7 @@
 #include "Domains/Play/Tests/McpPlayTests.h"
 
 #include "Algo/AllOf.h"
+#include "Algo/AnyOf.h"
 #include "Dom/JsonValue.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -43,9 +44,12 @@ TArray<FString> Subjects(UWorld& World, const UClass& Class)
 
 FString AssertionName(const FString& Label)
 {
-    const bool bPlain = !Label.IsEmpty() && McpPratt::Detail::IsNameChar(Label[0], true) &&
-        Algo::AllOf(Label, [](TCHAR Ch) { return McpPratt::Detail::IsNameChar(Ch, false); }) &&
-        !Label.Equals(TEXT("not"), ESearchCase::IgnoreCase) && !Label.Equals(TEXT("inPlay"), ESearchCase::IgnoreCase);
+    // every word the parser reads as a keyword (any case), wherever it may stand, is quoted
+    static const TCHAR* const Keywords[] = {TEXT("not"), TEXT("inPlay"), TEXT("noWarnings"), TEXT("logged"), TEXT("and"), TEXT("or"),
+                                            TEXT("in"), TEXT("within"), TEXT("at"), TEXT("during"), TEXT("eventually")};
+    const bool bKeyword = Algo::AnyOf(Keywords, [&Label](const TCHAR* Word) { return Label.Equals(Word, ESearchCase::IgnoreCase); });
+    const bool bPlain = !Label.IsEmpty() && !bKeyword && McpPratt::Detail::IsNameChar(Label[0], true) &&
+        Algo::AllOf(Label, [](TCHAR Ch) { return McpPratt::Detail::IsNameChar(Ch, false); });
     // the lexer reads a backslash as taking the next character as it is
     return bPlain ? Label : FString::Printf(TEXT("\"%s\""), *Label.Replace(TEXT("\\"), TEXT("\\\\")).Replace(TEXT("\""), TEXT("\\\"")));
 }

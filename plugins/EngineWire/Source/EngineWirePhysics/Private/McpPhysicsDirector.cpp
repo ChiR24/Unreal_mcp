@@ -36,12 +36,19 @@ FString DirAssetName(const FString& Name)
     return Out.IsEmpty() ? FString(TEXT("Director")) : Out;
 }
 
-/** Whether Package is a level loaded in World, or one of its one-file-per-actor packages. */
+/** Whether Package is a level loaded in World, or one of its one-file-per-actor packages whose actor is loaded (its
+ *  instances are then in World's levels). An actor file of a loaded map whose actor is not loaded (a World Partition
+ *  region the editor has not loaded) still places an instance on disk. */
 bool DirLoadedLevelPackage(const FString& Package, const TArray<FString>& Loaded)
 {
-    return Loaded.ContainsByPredicate([&Package](const FString& Map) {
-        return Package == Map || Package.StartsWith(ULevel::GetExternalActorsPath(Map) + TEXT("/"));
+    if (Loaded.Contains(Package))
+    {
+        return true;
+    }
+    const bool bOfLoadedMap = Loaded.ContainsByPredicate([&Package](const FString& Map) {
+        return Package.StartsWith(ULevel::GetExternalActorsPath(Map) + TEXT("/"));
     });
+    return bOfLoadedMap && FindPackage(nullptr, *Package) != nullptr;
 }
 
 /** The saved levels, not loaded in World, that place an instance of Blueprint: maps, or actor files of one. */
@@ -140,10 +147,11 @@ bool AuthoredAndSaved(const McpBlueprintBehaviour::FAuthorResult& Authored, cons
     return true;
 }
 
-FString OwnBlueprintPath(const UWorld& World, const FString& Root, const FString& Name)
+FString OwnBlueprintPath(const UWorld& World, const FString& Root, const FString& Name, int32 Nth)
 {
     const FString Level = DirAssetName(FPackageName::GetShortName(World.GetOutermost()->GetName()));
-    return FString::Printf(TEXT("%s/%s/BP_%s"), *Root, *Level, *DirAssetName(Name));
+    const FString Suffix = Nth > 1 ? FString::Printf(TEXT("_%d"), Nth) : FString();
+    return FString::Printf(TEXT("%s/%s/BP_%s%s"), *Root, *Level, *DirAssetName(Name), *Suffix);
 }
 
 bool Claim(const UBlueprint& Blueprint, UWorld& World, TFunctionRef<bool(const AActor&)> IsOwn, const TCHAR* Role, FString& Why, FString& Code,
@@ -156,7 +164,8 @@ bool Claim(const UBlueprint& Blueprint, UWorld& World, TFunctionRef<bool(const A
     }
     TArray<FString> Named;
     int32 Hidden = 0;
-    for (TActorIterator<AActor> It(&World, Class); It; ++It)
+    // every loaded level, hidden ones too: the default iterator skips a sublevel hidden in the editor, which still runs
+    for (TActorIterator<AActor> It(&World, Class, EActorIteratorFlags::SkipPendingKill); It; ++It)
     {
         if (!IsValid(*It) || IsOwn(**It))
         {
@@ -218,7 +227,7 @@ AActor* Find(UWorld& World, UClass* Class, const FString& Name, const TCHAR* Rol
         return Named;
     }
     TArray<AActor*> Seen;
-    for (TActorIterator<AActor> It(&World, Class); It; ++It)
+    for (TActorIterator<AActor> It(&World, Class, EActorIteratorFlags::SkipPendingKill); It; ++It)
     {
         if (IsValid(*It) && McpCapabilityPrincipal::ActiveRequestPermitsObject(*It))
         {
