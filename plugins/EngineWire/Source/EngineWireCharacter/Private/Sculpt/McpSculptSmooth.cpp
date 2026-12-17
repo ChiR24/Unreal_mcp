@@ -58,6 +58,8 @@ int32 UncrossSmoothing(McpSpatial::FMesh& Mesh, const TArray<FVector3d>& Extract
 
 void Smooth(TArray<FVector3d>& Positions, const TArray<TArray<int32>>& Rings, int32 Iterations, double Lambda, double Mu, const std::atomic<bool>* Stop)
 {
+	auto Stopped = [Stop]() { return Stop && Stop->load(std::memory_order_relaxed); };
+	if (Iterations <= 0 || Stopped()) return;
 	TArray<FVector3d> Next = Positions;
 	// One Jacobi step x' = x + F (mean of the ring - x), every vertex from the same old positions.
 	auto Step = [&](double F)
@@ -77,19 +79,21 @@ void Smooth(TArray<FVector3d>& Positions, const TArray<TArray<int32>>& Rings, in
 		}, McpCharLoops::Flags());
 		Swap(Positions, Next);
 	};
-	for (int32 I = 0; I < Iterations && !(Stop && Stop->load(std::memory_order_relaxed)); ++I)
+	for (int32 I = 0; I < Iterations && !Stopped(); ++I)
 	{
 		Step(Lambda);
-		if (Mu != 0.0) Step(Mu);
+		if (Mu != 0.0 && !Stopped()) Step(Mu);
 	}
 }
 
-void SetVertexNormals(McpSpatial::FMesh& Mesh)
+void SetVertexNormals(McpSpatial::FMesh& Mesh, const std::atomic<bool>* Stop)
 {
+	auto Stopped = [Stop]() { return Stop && Stop->load(std::memory_order_relaxed); };
 	TArray<FVector3d> Normals;
 	Normals.Init(FVector3d::ZeroVector, Mesh.Positions.Num());
 	for (int32 T = 0; T < Mesh.NumTriangles(); ++T)
 	{
+		if (T % 65536 == 0 && Stopped()) return;
 		const int32 A = Mesh.Indices[T * 3], B = Mesh.Indices[T * 3 + 1], C = Mesh.Indices[T * 3 + 2];
 		// The cross product's length is twice the area: an area-weighted sum.
 		const FVector3d N = (Mesh.Positions[B] - Mesh.Positions[A]) ^ (Mesh.Positions[C] - Mesh.Positions[A]);
@@ -102,6 +106,7 @@ void SetVertexNormals(McpSpatial::FMesh& Mesh)
 	Mesh.CornerProps.SetNumUninitialized(Mesh.Indices.Num() * 7);
 	for (int32 C = 0; C < Mesh.Indices.Num(); ++C)
 	{
+		if (C % 65536 == 0 && Stopped()) return;
 		const FVector3d N = Normals[Mesh.Indices[C]].GetSafeNormal();
 		double* P = &Mesh.CornerProps[C * 7];
 		P[0] = N.X;
@@ -111,11 +116,12 @@ void SetVertexNormals(McpSpatial::FMesh& Mesh)
 	}
 }
 
-double Volume(const McpSpatial::FMesh& Mesh)
+double Volume(const McpSpatial::FMesh& Mesh, const std::atomic<bool>* Stop)
 {
 	double V = 0.0;
 	for (int32 T = 0; T < Mesh.NumTriangles(); ++T)
 	{
+		if (T % 65536 == 0 && Stop && Stop->load(std::memory_order_relaxed)) return V;
 		const FVector3d& A = Mesh.Positions[Mesh.Indices[T * 3]];
 		const FVector3d& B = Mesh.Positions[Mesh.Indices[T * 3 + 1]];
 		const FVector3d& C = Mesh.Positions[Mesh.Indices[T * 3 + 2]];

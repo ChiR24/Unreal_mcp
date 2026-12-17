@@ -51,13 +51,14 @@ bool RunSculpt(FSculptWork& W, const McpCharWork::FRun& Run)
 		W.Code = TEXT("EMPTY_RESULT");
 		return false;
 	}
-	W.RawVolume = Volume(W.Mesh);
+	W.RawVolume = Volume(W.Mesh, Stop);
 	// Taubin lambda|mu, and the same steps of plain Laplacian smoothing on a copy for comparison.
 	Run.Progress(50.0f, FString::Printf(TEXT("smoothing %d vertices"), W.Mesh.Positions.Num()));
 	const TArray<TArray<int32>> Ring = Rings(W.Mesh);
 	if (Stopped()) return false;
 	TArray<FVector3d> Laplacian = W.Mesh.Positions;
 	Smooth(Laplacian, Ring, W.Iterations, W.Lambda, 0.0, Stop);
+	if (Stopped()) return false;
 	const TArray<FVector3d> Extracted = W.Mesh.Positions;
 	Smooth(W.Mesh.Positions, Ring, W.Iterations, W.Lambda, W.Mu, Stop);
 	if (Stopped()) return false;
@@ -75,7 +76,7 @@ bool RunSculpt(FSculptWork& W, const McpCharWork::FRun& Run)
 	McpSpatial::FMesh LaplacianMesh;
 	LaplacianMesh.Positions = MoveTemp(Laplacian);
 	LaplacianMesh.Indices = W.Mesh.Indices;
-	W.LaplacianVolume = Volume(LaplacianMesh);
+	W.LaplacianVolume = Volume(LaplacianMesh, Stop);
 	Run.Progress(75.0f, TEXT("proving the sculpt"));
 	// From here each stage ends at the stop flag, and a stopped run's partial proof and groups are dropped unanswered.
 	W.Rules = Prove(W.Mesh, W.Grid, W.Strokes, W.Tolerance, W.RawVolume, W.MaxVolumeChange, W.Failed, Stop);
@@ -99,8 +100,10 @@ bool RunSculpt(FSculptWork& W, const McpCharWork::FRun& Run)
 		W.Rules->SetObjectField(TEXT("paint"), McpCharJson::Rule(W.Paints, PaintMissed,
 			FString::Printf(TEXT("%d paint strokes, %d reaching no surface, %d painted over whole by later strokes"), W.Paints, PaintMissed, PaintCovered)));
 	}
-	SetVertexNormals(W.Mesh);
-	W.FinalVolume = Volume(W.Mesh);
-	return true;
+	// The last two passes over the whole surface each end at the flag; a stopped run's part-written normals are dropped.
+	SetVertexNormals(W.Mesh, Stop);
+	if (Stopped()) return false;
+	W.FinalVolume = Volume(W.Mesh, Stop);
+	return !Stopped();
 }
 } // namespace McpSculpt

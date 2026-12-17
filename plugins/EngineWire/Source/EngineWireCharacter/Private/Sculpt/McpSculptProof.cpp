@@ -88,13 +88,15 @@ TSharedPtr<FJsonObject> Prove(const McpSpatial::FMesh& Smoothed, const FGrid& Gr
 		FieldFailed += D > Tolerance ? 1 : 0;
 		Worst = FMath::Max(Worst, D);
 	}
+	if (Stopped()) return Rules;
 	Off.Sort();
 	const double P95 = Off.Num() ? Off[FMath::Min(Off.Num() - 1, int32(0.95 * Off.Num()))] : 0.0;
 	OutFailed += FieldFailed;
 	Rules->SetObjectField(TEXT("field"), McpCharJson::Rule(Off.Num(), FieldFailed, FString::Printf(TEXT("vertices off the sculpted surface: max %.4f cm, p95 %.4f cm, tolerance %.4f cm"), Worst, P95, Tolerance)));
 	// volume: what the smoothing kept of the extraction's volume.
 	if (Stopped()) return Rules;
-	const double Volume = McpSculpt::Volume(Smoothed);
+	const double Volume = McpSculpt::Volume(Smoothed, Stop);
+	if (Stopped()) return Rules;
 	const double Change = RawVolume != 0.0 ? FMath::Abs(Volume - RawVolume) / FMath::Abs(RawVolume) : 0.0;
 	const bool bVolume = Change <= MaxVolumeChange;
 	OutFailed += bVolume ? 0 : 1;

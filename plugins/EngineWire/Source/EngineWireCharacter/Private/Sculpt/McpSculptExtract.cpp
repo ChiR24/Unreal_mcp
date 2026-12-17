@@ -26,6 +26,8 @@ McpSpatial::FMesh Extract(FGrid& Grid, TFunctionRef<bool(int64 Triangles)> Admit
 	// The border is outside, and no node is exactly on the surface: the zero set is then a closed 2-manifold.
 	const float Nudge = float(1e-4 * Grid.Voxel);
 	for (int32 K = 0; K < D.Z; ++K)
+	{
+		if (Stopped()) return Out;
 		for (int32 J = 0; J < D.Y; ++J)
 			for (int32 I = 0; I < D.X; ++I)
 			{
@@ -33,6 +35,7 @@ McpSpatial::FMesh Extract(FGrid& Grid, TFunctionRef<bool(int64 Triangles)> Admit
 				if (I == 0 || J == 0 || K == 0 || I == D.X - 1 || J == D.Y - 1 || K == D.Z - 1) Phi = FMath::Max(Phi, Nudge);
 				else if (FMath::Abs(Phi) < Nudge) Phi = Phi < 0.0f ? -Nudge : Nudge;
 			}
+	}
 	// The triangles the zero set has, counted before the mesh grows: one for each tetrahedron with one or three corners
 	// inside, two for one with two. What holds them is asked for first (Admit), so a surface far larger than its grid's
 	// faces is refused before it is built.
@@ -54,7 +57,7 @@ McpSpatial::FMesh Extract(FGrid& Grid, TFunctionRef<bool(int64 Triangles)> Admit
 				}
 			}
 	}
-	if (!Admit(Triangles)) return Out;
+	if (Stopped() || !Admit(Triangles)) return Out;
 	Out.Indices.Reserve(int32(FMath::Min<int64>(Triangles * 3, MAX_int32)));
 	const uint64 Nodes = uint64(Grid.Phi.Num());
 	TMap<uint64, int32> EdgeVertex;

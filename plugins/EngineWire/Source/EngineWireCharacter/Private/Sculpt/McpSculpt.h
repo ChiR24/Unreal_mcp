@@ -120,10 +120,11 @@ inline double TaubinPeakGain(double Lambda, double Mu)
 }
 /** The most the whole smoothing may multiply a frequency by (TaubinPeakGain to the steps): past it, refused. */
 constexpr double MaxTaubinGrowth = 2.0;
-/** Area-weighted vertex normals written as the mesh's corner normals (with white colour, no UV channel). */
-void SetVertexNormals(McpSpatial::FMesh& Mesh);
-/** The signed volume (divergence theorem). */
-double Volume(const McpSpatial::FMesh& Mesh);
+/** Area-weighted vertex normals written as the mesh's corner normals (with white colour, no UV channel). Once Stop is set
+ *  it ends at the next block of triangles or corners, the corner normals left part written: a stopped run is not used. */
+void SetVertexNormals(McpSpatial::FMesh& Mesh, const std::atomic<bool>* Stop = nullptr);
+/** The signed volume (divergence theorem); once Stop is set it ends at the next block of triangles with a partial sum. */
+double Volume(const McpSpatial::FMesh& Mesh, const std::atomic<bool>* Stop = nullptr);
 
 bool HandleCompileSculpt(UEngineWireSubsystem& Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 } // namespace McpSculpt

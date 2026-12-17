@@ -80,8 +80,14 @@ void AnswerBake(UEngineWireSubsystem& Self, const FBakeWorkRef& W, const McpChar
 	FString Why, Code, ChangedPath;
 	// The texture paths again, as they are now: an asset may have been made there while the bake ran.
 	if (!CheckTexturePaths(W->Folder, W->Base, W->Options.SlotColors.Num() > 0, Why, Code)) return McpCharWork::Refused(Self, Run, Socket, Why + Repacked, Code, NotWritten);
-	// The meshes again: maps proved against a low mesh whose UVs have moved since would be published as a pass.
-	if (!InputsAsRead(*W, ChangedPath))
+	// The meshes again: maps proved against a low mesh whose UVs have moved since would be published as a pass. The high
+	// mesh is read again beside what the bake holds, so that read is asked of the shared memory first, and let go after.
+	const int64 Held = W->Hold->Bytes;
+	if (!McpCharWork::Need(W->Hold, Held + McpCharWork::MeshReadBytes(W->HighAsset.Get()), TEXT("This bake's check of its high mesh"), Why, Code))
+		return McpCharWork::Refused(Self, Run, Socket, Why + Repacked, Code, NotWritten);
+	const bool bAsRead = InputsAsRead(*W, ChangedPath);
+	McpCharWork::Need(W->Hold, Held, TEXT("This bake"), Why, Code); // lowered: always fits
+	if (!bAsRead)
 		return McpCharWork::Refused(Self, Run, Socket, McpCharRevision::Changed(ChangedPath, TEXT("the bake ran"), *(TEXT("No texture was written.") + Repacked)), TEXT("ASSET_CHANGED"), NotWritten);
 	// The writes cannot be stopped part way: a cancel accepted before this point writes nothing, one after it is told so.
 	if (!McpCharWork::Commit(Self, Run)) return McpCharWork::Cancelled(Self, Run, Socket, NotWritten);

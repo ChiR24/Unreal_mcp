@@ -51,11 +51,13 @@ int64 BakeBytes(int32 Resolution, int32 Tiles, bool bBaseColor, bool bCurvatureS
 	// Per texel: a tile's working maps (24 floats, 27 with BaseColor, and their filled flags), its low triangle and
 	// barycentrics, hit flags and the nearest-texel transform; per tile, its encoded bytes (16, 20 with BaseColor) and,
 	// while the curvature scale is found from the bake, its curvature and |H|; a texture's source and one block read
-	// back while it is written.
+	// back while it is written. Fixed, whatever the size: the proof's histogram of decoded normal angles, held through
+	// the whole bake, and beside it, while the curvature scale is found, the selection's counts for one 16-bit digit.
 	const int64 Texels = int64(Resolution) * Resolution;
 	const int64 Working = bBaseColor ? 173 : 160;
 	const int64 Kept = (bBaseColor ? 20 : 16) + (bCurvatureScaleGiven ? 0 : 8) + 4;
-	return Texels * (Working + Tiles * Kept + 4);
+	const int64 Fixed = int64(sizeof(int64)) * (BakeAngleBins + (bCurvatureScaleGiven ? 0 : 1 << 16));
+	return Texels * (Working + Tiles * Kept + 4) + Fixed;
 }
 
 bool BakeStream(const FLow& Low, const FHigh& High, const FOptions& O, int32 Tiles, double MaxNormalDegrees, const std::atomic<bool>* Stop,

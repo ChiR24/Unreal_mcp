@@ -130,7 +130,16 @@ bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, 
 			{
 				// The exact repair fills a hole of k edges with k - 2 triangles over its own corners: the memory of the
 				// repaired copies is asked for at that bound before it runs, then for the count it gave (Admit below).
-				const int64 Open = McpSpatial::Analyze(Local, 0.0, false, Stop).BoundaryEdges;
+				// A check that did not finish (stopped, out of memory, a mesh it cannot read) counts no edges: it ends the
+				// part here instead of admitting and repairing on a count of 0.
+				const McpSpatial::FTopology Checked = McpSpatial::Analyze(Local, 0.0, false, Stop);
+				if (!Checked.ErrorCode.IsEmpty())
+				{
+					OutError = FString::Printf(TEXT("%s (%s) could not be checked for its repair: %s"), *Part.Name, *Part.MeshPath, *Checked.Error);
+					OutCode = Checked.ErrorCode == TEXT("INVALID_ARGUMENT") ? FString(TEXT("OPERAND_UNREADABLE")) : Checked.ErrorCode;
+					return false;
+				}
+				const int64 Open = Checked.BoundaryEdges;
 				if (!Admit(Handed + int64(Part.Count) * Part.RadialCount * (Local.NumTriangles() + Open) + Rest[PartIndex + 1], OutError, OutCode)) return false;
 				McpSpatial::FRepairOptions Options;
 				Options.Mode = McpSpatial::ERepairMode::Exact;

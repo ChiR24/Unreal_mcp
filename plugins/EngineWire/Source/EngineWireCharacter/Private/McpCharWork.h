@@ -60,6 +60,11 @@ struct FRun
 		Reached->store(Percent, std::memory_order_relaxed);
 		if (IsInGameThread())
 		{
+			// A worker's older progress still kept would otherwise be sent after this newer one on the next tick.
+			{
+				FScopeLock Lock(&Posted->Lock);
+				Posted->bNew = false;
+			}
 			if (UEngineWireSubsystem* Bridge = Owner.Get()) Bridge->SendProgressUpdate(RequestId, Percent, Text);
 			return;
 		}
