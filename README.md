@@ -239,7 +239,7 @@ With the editor open, ask your assistant to *"list the actors in the current lev
 
 ## The `unreal` tool
 
-Both routes expose exactly **one** MCP tool, `unreal`, with four operations. Only the contract the model is about to use gets loaded, instead of hundreds of tool schemas:
+Both routes expose exactly **one** MCP tool, `unreal`, with four operations (an app signed in through remote access also gets `unreal_look`, its read-only twin). Only the contract the model is about to use gets loaded, instead of hundreds of tool schemas:
 
 | Operation | What it does |
 | --- | --- |
@@ -272,9 +272,9 @@ A typical exchange:
 ```
 
 - **Parameters are strict.** An undeclared name is refused with `UNDECLARED_PARAMETER` and the list of allowed names. Where the gateway can name the next step (an unknown name, a refused parameter, a policy refusal, an actor that was not found), the error carries an executable `nextCall`, with `suggestions` where it has some; a consent form you declined carries neither.
-- **Deletes need consent.** Every destructive capability, plus some risky writes, runs only with consent: the `consentGrant` from `describe`, passed back as a top-level `consent` field. A client that can show a form (MCP `2026-07-28` with `elicitation`) asks you instead when the grant is missing, and a consent window (off by default) stands in for it while it is open.
+- **Destructive work needs consent.** Every destructive capability, plus some risky writes, runs only with consent: the `consentGrant` from `describe`, passed back as a top-level `consent` field. A client that can show a form (MCP `2026-07-28` with `elicitation`) asks you instead when the grant is missing, and a consent window (off by default) stands in for it while it is open.
 - **Names.** A call names the `tool` + `action` pair or a capability id, such as `"capability": "control_actor.spawn"`.
-- **Options.** `options.expect` states what should hold after the call (`"Lamp on Table"`, `"/Game/BP_Door compiles"`), and each verdict comes back with what was found and, for a failure, the call that fixes it; `options.require` must hold before anything runs. `options.select`, `omit`, `aggregate` and `maxReplyChars` shape the reply for a small context.
+- **Options.** `options.expect` states what should hold after the call (`"Lamp on Table"`, `"/Game/BP_Door compiles"`), and each verdict comes back with what was found and, for a failure, the call that fixes it when one is known; `options.require` must hold before anything runs. `options.select`, `omit`, `aggregate` and `maxReplyChars` shape the reply for a small context.
 - **Long calls.** A call still open at 27 s answers a receipt whose task is still running, to read later with `manage_tools get_task_result`. A client that speaks MCP tasks gets a task instead (`tasks/get` and `tasks/cancel`, plus `tasks/result` and `tasks/list` on `2025-11-25`). Tasks are kept on disk, so a restart reports them.
 - **Local models.** `describe` with `grammar: "gbnf"` or `"json-schema"` returns a grammar of that capability's execute call, for llama.cpp, XGrammar, Outlines or vLLM. A model held to it cannot name an undeclared parameter, leave out a required one, or send a value of the wrong type or outside an enum. The gateway still checks every call: a few rules stay with it, such as what one variant of a family requires.
 
@@ -362,7 +362,7 @@ Most setups touch one setting: `UE_PROJECT_PATH` for Route B; Route A needs none
 - **Scoped tokens.** A token can be held to some scopes, folders and projects: a caller held to folders is judged by what each value names, and what it changed, saw or is told outside them is undone or withheld.
 - **Remote access** for cloud AI apps is off by default; each app signs in with OAuth and gets only what you allowed it, never `admin`, Python, C++ or a build.
 - **Receipt ledger.** Every `execute` through the gateway that reaches the editor, and every one the policy refuses, is kept in a tamper-evident log (`Saved/EngineWire/Ledger/receipts.log`) that holds no parameter values.
-- **Guard rails.** Asset paths are limited to `/Game`, `/Engine`, `/Script`, `/Temp` and `/Niagara`, and a content path may also sit under a mount the connected editor reports; arguments the server treats as files (such as `filePath`, and `outputPath` even where it names an asset) never use the reported mounts; console commands that chain or quit the editor are blocked; automation cannot change the plugin's own settings.
+- **Guard rails.** Asset paths are limited to `/Game`, `/Engine`, `/Script`, `/Temp` and `/Niagara`, and a content path may also sit under any content root the editor has mounted (a plugin's or a pack's); a file the plugin opens on disk is resolved inside the project folder, never under a content mount; console commands that chain or quit the editor are blocked; automation cannot change the plugin's own settings.
 
 Details: [Security](https://github.com/ChiR24/Unreal_mcp/wiki/Security). Please report vulnerabilities privately through [GitHub security advisories](https://github.com/ChiR24/Unreal_mcp/security/advisories/new).
 
@@ -408,7 +408,7 @@ The plugin declares its engine-plugin dependencies, so Unreal enables them toget
 | **Interchange**, **Interchange OpenUSD**, **Data Validation** | Import/export, validation (`lint_blueprint`'s rules as a validator) |
 | **Fab**, **Bridge** | Fab asset library access (optional `EngineWireFab` module) |
 
-Other engine plugins (Water, Iris, Online Services, Chooser, Pose Search, Model View ViewModel and more) are reached by reflection, so EngineWire does not list them: an action whose plugin is off is refused with that plugin's name (`<PLUGIN>_PLUGIN_NOT_ENABLED`), or reads unavailable when the classes it reaches are not there (`FEATURE_UNAVAILABLE`).
+Other engine plugins (Water, Iris, Online Services, Chooser, Pose Search, Model View ViewModel and more) are reached by reflection, so EngineWire does not list them: an action whose plugin is off is refused with a code that names it (`WATER_PLUGIN_NOT_ENABLED`, `IRIS_NOT_BUILT`, ...), or reads unavailable when the classes it reaches are not there (`FEATURE_UNAVAILABLE`: Chooser, Pose Search, Model View ViewModel).
 
 </details>
 
@@ -429,14 +429,14 @@ Other engine plugins (Water, Iris, Online Services, Chooser, Pose Search, Model 
 | `EngineWireLiveLink` | Live Link | `bind_live_link_subject`, `verify_live_link` |
 | `EngineWireMutable` | Mutable | `make_customizable_object`, `verify_customizable_object` |
 | `EngineWireNDisplay` | nDisplay | `make_ndisplay_config`, `verify_ndisplay_config` |
-| `EngineWirePlanarCut` | Planar Cut | The Voronoi cuts `make_destructible` makes (without it, pieces stay whole) |
+| `EngineWirePlanarCut` | Planar Cut | The Voronoi cuts `make_destructible` makes (without it a call asking for cells, the default, is refused `PLANARCUT_NOT_BUILT`; `cells` 0 keeps each piece whole) |
 | `EngineWireRigLogic` | RigLogic, DNA Calib, MetaHuman SDK, MetaHuman Core Tech | `compile_rig_profile`, `verify_rig_performance`, and `process_face_performance` (which also needs MetaHuman Animator) |
 | `EngineWireTextureGraph` | Texture Graph | `compile_texture_graph` |
 | `EngineWireUSD` | USD Core | `verify_usd` (the OpenUSD reader) |
 | `EngineWireUSDStage` | USD Importer | `open_usd_stage`, `sync_usd_stage` |
 | `EngineWireZoneGraph` | ZoneGraph (Mass for the agents) | `build_lane_graph`, `verify_lane_graph`, `simulate_traffic`, `populate_lanes`, `verify_lane_agents` |
 
-While a bridge is off, its actions answer `<NAME>_NOT_BUILT` (`DMX_NOT_BUILT` for `EngineWireDMX`).
+While a bridge is off, its actions answer `<NAME>_NOT_BUILT` (`DMX_NOT_BUILT` for `EngineWireDMX`), or `<PLUGIN>_PLUGIN_NOT_ENABLED` first where the engine plugin itself is off. The game feature actions answer `GAME_FEATURES_DISABLED` instead, and the Epic MCP bridge has no action of its own: it registers EngineWire's toolset with Epic's server.
 
 </details>
 
@@ -488,9 +488,9 @@ npm run ortools:fetch      # the OR-Tools CP-SAT libraries a source build loads
 npm test                   # integration suite (needs a live Unreal Editor serving /mcp)
 ```
 
-The capability records in `src/tools/catalog/capabilities/records/` are the single source of truth; every `*.generated.*` file, the plugin's `MCP/Generated/` shards and the action reference are generated from them. Never hand-edit generated files. How to add a capability: [Development](https://github.com/ChiR24/Unreal_mcp/wiki/Development) and [Extending the plugin](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/editor-plugin-extension.md).
+The capability records in `src/tools/catalog/capabilities/records/` are the single source of truth; the generated registry, the gateway manifest, the plugin's `MCP/Generated/` shards and the action reference are generated from them (the console policy header has its own rules file). Never hand-edit generated files. How to add a capability: [Development](https://github.com/ChiR24/Unreal_mcp/wiki/Development) and [Extending the plugin](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/editor-plugin-extension.md).
 
-**CI** runs on pushes and pull requests to `main` and `dev`, in order: ESLint (`npx eslint . --max-warnings=0`), type-check, unit tests, `registry:check`, `manifest:check`, `headers:check`, the OR-Tools pins for every platform, `tiers:check`, the strict parameter audit (`test:params`) and `eval:check`, then a blocking runtime dependency audit (`npm audit --omit=dev --audit-level=moderate`) and an informational full-tree audit. A Node 20.19 / 26 matrix adds `build`. Plugin packaging and the live integration suite run only where the repository configures an Unreal Engine root and a runner that owns an editor, because CI runners don't ship an engine. Release archives exclude `Binaries/`, `Intermediate/` and `Saved/`.
+**CI** runs on pushes and pull requests to `main` and `dev`, in order: ESLint (`npx eslint . --max-warnings=0`), type-check, unit tests, `registry:check`, `manifest:check`, `headers:check`, the OR-Tools pins for every platform, `tiers:check`, the strict parameter audit (`test:params`) and `eval:check`. A separate job runs a blocking runtime dependency audit (`npm audit --omit=dev --audit-level=moderate`) and an informational full-tree audit. A Node 20.19 / 26 matrix adds `build`. Plugin packaging runs only where the repository names an Unreal Engine root, and the live integration suite only where it also names a self-hosted runner that owns an editor, because CI runners don't ship an engine. Release archives exclude `Binaries/`, `Intermediate/` and `Saved/`.
 
 ## Community
 
