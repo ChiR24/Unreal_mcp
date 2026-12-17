@@ -4,7 +4,9 @@
 // judged by the audit's rules (McpVehicleAudit.h). The ground's friction is what Chaos would take: the physical
 // material under each wheel (its trace returns the material, else the engine's default). The physics step is the
 // async step where physics ticks async, else one frame at physicsFps. While Play runs with the car at rest, the
-// springs' forces are measured from Chaos's own wheel states (GetWheelState) instead of taken from statics.
+// springs' forces are measured from Chaos's own wheel states (GetWheelState) instead of taken from statics; only the
+// states Chaos holds are read, since it holds none for a car whose physics vehicle it never created. The car is read
+// on the game thread, and judged (with its spin proof, which can take minutes) off it.
 
 #include "Vehicle/McpVehicleAudit.h"
 
@@ -17,6 +19,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "GameFramework/Actor.h"
+#include "McpPhysicsLatent.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "PhysicsEngine/PhysicsSettings.h"
 #include "Vehicle/McpVehicleReflect.h"
@@ -25,8 +28,25 @@ namespace McpVehicle
 {
 namespace
 {
-/** Each wheel's state as Chaos reports it (GetWheelState) into Rows; with bAtRest the springs' forces become the
- *  static loads, where every wheel is in contact. */
+/** How many wheel states Chaos holds for GetWheelState to read, which indexes them unchecked: GetNumWheels (their own
+ *  count, sized when Chaos creates the physics vehicle in a game world), else the wheels Chaos made with them (the
+ *  reflected Wheels, never more than the states); -1 when neither can be read. */
+int32 WheelStateCount(UActorComponent& Movement)
+{
+    UFunction* Count = Movement.FindFunction(TEXT("GetNumWheels"));
+    const FNumericProperty* Result = Count ? CastField<FNumericProperty>(Count->GetReturnProperty()) : nullptr;
+    if (Result && Result->IsInteger() && Count->NumParms == 1)
+    {
+        TArray<uint8> Params;
+        Params.SetNumZeroed(Count->ParmsSize);
+        Movement.ProcessEvent(Count, Params.GetData());
+        return static_cast<int32>(Result->GetSignedIntPropertyValue(Result->ContainerPtrToValuePtr<void>(Params.GetData())));
+    }
+    const FArrayProperty* Made = CastField<FArrayProperty>(Movement.GetClass()->FindPropertyByName(TEXT("Wheels")));
+    return Made ? FScriptArrayHelper(Made, Made->ContainerPtrToValuePtr<void>(&Movement)).Num() : -1;
+}
+} // namespace
+
 bool ReadWheelStates(FCar& Car, bool bAtRest, TArray<TSharedPtr<FJsonValue>>& Rows, FString& Why)
 {
     UFunction* Get = Car.Movement ? Car.Movement->FindFunction(TEXT("GetWheelState")) : nullptr;
@@ -35,6 +55,14 @@ bool ReadWheelStates(FCar& Car, bool bAtRest, TArray<TSharedPtr<FJsonValue>>& Ro
     if (!Result || !Index)
     {
         Why = TEXT("the movement component has no GetWheelState");
+        return false;
+    }
+    const int32 Held = WheelStateCount(*Car.Movement);
+    if (Held < Car.Model.Wheels.Num())
+    {
+        Why = Held < 0 ? FString(TEXT("the movement component does not say how many wheel states it holds"))
+                       : FString::Printf(TEXT("Chaos holds %d wheel states for the car's %d wheels: it has not created the car's physics vehicle in this Play session (Chaos refuses one with a wheel that lacks a class or a bone, or with no body to move)"),
+                                         Held, Car.Model.Wheels.Num());
         return false;
     }
     TArray<double> Springs;
@@ -86,8 +114,6 @@ bool ReadWheelStates(FCar& Car, bool bAtRest, TArray<TSharedPtr<FJsonValue>>& Ro
     Car.bMeasuredLoads = true;
     return true;
 }
-
-} // namespace
 
 /** The mean friction of the physical materials under the wheels, as Chaos's suspension traces find them. */
 double GroundFriction(const AActor& Car, const FCar& Read)
@@ -161,19 +187,24 @@ bool HandleAuditVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId, 
     Options.ProofSeconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("proofSeconds"), 300.0), 1.0, 3600.0);
     Options.SteerMax = FMath::Clamp(GetJsonNumberField(Payload, TEXT("steerMax"), 1.0), 0.01, 1.0);
     Options.SideSlipMaxDeg = FMath::Clamp(GetJsonNumberField(Payload, TEXT("sideSlipMaxDeg"), 10.0), 0.5, 60.0);
-    const TSharedPtr<FJsonObject> Audit = AuditCar(Car, Options);
-    Audit->SetStringField(TEXT("actor"), Actor->GetActorLabel());
-    Audit->SetStringField(TEXT("world"), Play ? TEXT("play") : TEXT("editor"));
-    if (States.Num() > 0)
-    {
-        Audit->SetArrayField(TEXT("wheelStates"), States);
-    }
-    if (!Measured.IsEmpty() && !Car.bMeasuredLoads)
-    {
-        Audit->SetStringField(TEXT("loadsNotMeasured"), Measured);
-    }
-    McpHandlerUtils::MarkNoAssetsChanged(Audit);
-    Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Vehicle audited: %s."), *GetJsonStringField(Audit, TEXT("verdict"))), Audit);
+    FCar Plain = Car;
+    Plain.Movement = nullptr; // judged off the game thread on plain data
+    const FString Label = Actor->GetActorLabel();
+    McpPhysicsLatent::Run<TSharedPtr<FJsonObject>>(Bridge, RequestId, TEXT("animation_physics audit_vehicle"), [Plain, Options]() { return AuditCar(Plain, Options); },
+        [Socket, RequestId, Label, Play, States, Measured](UEngineWireSubsystem& Self, TSharedPtr<FJsonObject>& Audit) {
+            Audit->SetStringField(TEXT("actor"), Label);
+            Audit->SetStringField(TEXT("world"), Play ? TEXT("play") : TEXT("editor"));
+            if (States.Num() > 0)
+            {
+                Audit->SetArrayField(TEXT("wheelStates"), States);
+            }
+            if (!Measured.IsEmpty())
+            {
+                Audit->SetStringField(TEXT("loadsNotMeasured"), Measured);
+            }
+            McpHandlerUtils::MarkNoAssetsChanged(Audit);
+            Self.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Vehicle audited: %s."), *GetJsonStringField(Audit, TEXT("verdict"))), Audit);
+        });
     return true;
 }
 } // namespace McpVehicle
