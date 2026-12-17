@@ -10,9 +10,12 @@
 
 #include "HAL/FileManager.h"
 #include "HAL/PlatformMisc.h"
+#include "HAL/PlatformProcess.h"
+#include "Misc/ConfigCacheIni.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "Serialization/ArchiveProxy.h"
+#include "SourceControlHelpers.h"
 #include "UObject/ObjectResource.h"
 #include "UObject/PackageFileSummary.h"
 
@@ -111,15 +114,27 @@ bool PackageReferences(const FString& Filename, TArray<FString>& Out, FString& O
 
 FString SvnCommandLine()
 {
-	// looked up on each call: the PATH as it is now (a command line installed or taken away since counts)
+	// the svn the Subversion provider itself runs, looked up on each call the way it looks: the folder of the project's
+	// ExecutableLocation setting, then the PATH as it is now, then the engine's own copy and the usual install places
 	TArray<FString> Dirs;
-	FPlatformMisc::GetEnvironmentVariable(TEXT("PATH")).ParseIntoArray(Dirs, FPlatformMisc::GetPathVarDelimiter());
+	FString Location;
+	if (GConfig && GConfig->GetString(TEXT("SubversionSourceControl.SubversionSourceControlSettings"), TEXT("ExecutableLocation"), Location, SourceControlHelpers::GetSettingsIni()) &&
+		!Location.IsEmpty())
+	{
+		FPaths::NormalizeFilename(Location);
+		Dirs.Add(FPaths::GetPath(Location)); // a folder only: no executable but svn is run from it
+	}
+	TArray<FString> OnPath;
+	FPlatformMisc::GetEnvironmentVariable(TEXT("PATH")).ParseIntoArray(OnPath, FPlatformMisc::GetPathVarDelimiter());
+	Dirs.Append(OnPath);
+	const FString Bundled = FPaths::EngineDir() / TEXT("Binaries/ThirdParty/svn") / FPlatformProcess::GetBinariesSubdirectory();
+	Dirs.Append({Bundled, Bundled / TEXT("bin"), FString(TEXT("/usr/local/bin")), FString(TEXT("/usr/bin"))});
 	for (const FString& Dir : Dirs)
 	{
 		for (const TCHAR* Name : {TEXT("svn"), TEXT("svn.exe")})
 		{
 			const FString Path = FPaths::Combine(Dir, Name);
-			if (FPaths::FileExists(Path))
+			if (!Dir.IsEmpty() && FPaths::FileExists(Path))
 			{
 				return Path;
 			}
@@ -132,7 +147,7 @@ bool SvnHeadReferences(const FString& Svn, const FString& File, const FString& F
 {
 	if (Svn.IsEmpty())
 	{
-		OutWhy = TEXT("it is behind the server, and no svn command line is on the PATH to read the head with");
+		OutWhy = TEXT("it is behind the server, and no svn command line was found (the Subversion setting, the PATH, the engine's own) to read the head with");
 		return false;
 	}
 	const FString To = FPaths::CreateTempFilename(*Folder, TEXT("Head"), *FPaths::GetExtension(File, true));

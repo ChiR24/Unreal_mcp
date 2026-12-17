@@ -65,7 +65,7 @@ FRead CrateProject(bool bHeadRead)
 	Crate.Deps = {TEXT("/Game/Props/T_New")};
 	Crate.bHeadRead = bHeadRead;
 	Crate.HeadDeps = bHeadRead ? TArray<FString>{TEXT("/Game/Props/T_Old")} : TArray<FString>{};
-	Crate.HeadWhy = bHeadRead ? FString() : TEXT("it is behind the server, and no svn command line is on the PATH to read the head with");
+	Crate.HeadWhy = bHeadRead ? FString() : TEXT("it is behind the server, and no svn command line was found to read the head with");
 	Read.Packages.Add(Crate);
 	return Read;
 }
