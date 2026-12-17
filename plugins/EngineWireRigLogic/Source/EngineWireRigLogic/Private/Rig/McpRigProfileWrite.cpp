@@ -21,6 +21,8 @@
 #include "Safety/McpSafeOperationsAssetDelete.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
 #include "UObject/Linker.h"
+#include "UObject/Package.h"
+#include "UObject/UObjectIterator.h"
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
 #else
@@ -66,11 +68,13 @@ bool PutBackFile(const FKeptFile& Kept, bool bProjectFile)
 	return bWritten && FFileHelper::LoadFileToArray(Now, *Kept.Path) && Now == Kept.Bytes;
 }
 
-/** A package's file on disk, or empty when it has none. */
+/** A package's file: the one on disk, else the one a save would write (kept as absent, so a failure removes what a
+ *  save made there); empty only for a name with no file. */
 FString PackageFile(const FString& PackageName)
 {
 	FString File;
-	return FPackageName::DoesPackageExist(PackageName, &File) ? FPaths::ConvertRelativePathToFull(File) : FString();
+	if (FPackageName::DoesPackageExist(PackageName, &File)) return FPaths::ConvertRelativePathToFull(File);
+	return FPackageName::TryConvertLongPackageNameToFilename(PackageName, File, FPackageName::GetAssetPackageExtension()) ? FPaths::ConvertRelativePathToFull(File) : FString();
 }
 
 /** The package's file put back from Kept when it was saved over, its loaders let go first. */
@@ -141,6 +145,16 @@ TSet<FString> DirtyPackageNames()
 	return Names;
 }
 
+TSet<FString> LoadedPackageNames()
+{
+	TSet<FString> Names;
+	for (TObjectIterator<UPackage> It; It; ++It)
+	{
+		if (It->GetName().StartsWith(TEXT("/Game/"))) Names.Add(It->GetName());
+	}
+	return Names;
+}
+
 TArray<FString> PackagesChangedSince(const TSet<FString>& Before, const FString& First)
 {
 	TArray<FString> Changed;
@@ -153,13 +167,19 @@ TArray<FString> PackagesChangedSince(const TSet<FString>& Before, const FString&
 	return Changed;
 }
 
-FString PutBackPackages(const TArray<FString>& Names, const TSet<FString>& Saved)
+FString PutBackPackages(const TArray<FString>& Names, const TSet<FString>& Saved, const TSet<FString>& LoadedBefore)
 {
 	TArray<UPackage*> Reload;
 	TArray<FString> Left;
 	for (const FString& Name : Names)
 	{
 		UPackage* Package = FindPackage(nullptr, *Name);
+		if (!Saved.Contains(Name) && LoadedBefore.Contains(Name))
+		{
+			// In the editor before this call, with no saved file to read back: never deleted, and named.
+			Left.Add(FString::Printf(TEXT("%s (in the editor before this call with no saved file to read back: left as the build changed it)"), *Name));
+			continue;
+		}
 		if (!Saved.Contains(Name))
 		{
 			// Made by this call: removed.
@@ -203,9 +223,12 @@ UDNA* WriteProfileOutputs(const FProfileOutputs& Out, const TSharedPtr<IDNAReade
 		}
 		for (const FString& Name : MeshSaved)
 		{
-			if (MeshFiles[Name].bHad && !PutBackPackageFile(FindPackage(nullptr, *Name), MeshFiles[Name])) Left.Add(Name + TEXT(" (its saved file)"));
+			// The file it had written back; one a package in the editor before this call had not removed again (a package
+			// this call made goes with its file below).
+			const FKeptFile& Kept = MeshFiles[Name];
+			if ((Kept.bHad || Out.LoadedBefore.Contains(Name)) && !PutBackPackageFile(FindPackage(nullptr, *Name), Kept)) Left.Add(Name + TEXT(" (its saved file)"));
 		}
-		const FString Mesh = Out.MeshPackages.Num() ? PutBackPackages(Out.MeshPackages, WereSaved) : FString();
+		const FString Mesh = Out.MeshPackages.Num() ? PutBackPackages(Out.MeshPackages, WereSaved, Out.LoadedBefore) : FString();
 		if (!Mesh.IsEmpty()) Left.Add(Mesh);
 		if (bAssetTouched && bNew && !McpSafeOperations::McpDeleteAssetAndFile(Out.AssetPath)) Left.Add(Out.AssetPath + TEXT(" (made by this call, could not be deleted)"));
 		if (bAssetTouched && !bNew)

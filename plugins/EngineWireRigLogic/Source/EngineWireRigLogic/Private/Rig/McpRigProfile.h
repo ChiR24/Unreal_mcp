@@ -34,12 +34,13 @@ FCookProof ProveCooking(const TSharedPtr<IDNAReader>& Reader, const FRigLogicCon
 /** What the final step writes: the DNA asset at AssetPath, the .dna file at FileAbs (FilePath as the caller gave it,
  *  for messages; never the source DNA file SourceFile) and the skeletal mesh already built in the editor (null when
  *  none was asked), with every package its build made or changed (MeshPackages, the mesh's own first: its skeleton, the
- *  DNA asset it carries). */
+ *  DNA asset it carries), and of those the ones in the editor before the build (LoadedBefore: never removed). */
 struct FProfileOutputs
 {
 	FString AssetPath, FileAbs, FilePath, SourceFile;
 	USkeletalMesh* Mesh = nullptr;
 	TArray<FString> MeshPackages;
+	TSet<FString> LoadedBefore;
 };
 
 /** Refuses a DNA asset at AssetPath that this step could not put back on a failure: another kind of asset (ASSET_EXISTS),
@@ -58,12 +59,16 @@ bool SameFileOnDisk(const FString& A, const FString& B);
 /** The content packages with unsaved changes, by name. */
 TSet<FString> DirtyPackageNames();
 
+/** The project's packages in the editor now, by name. */
+TSet<FString> LoadedPackageNames();
+
 /** The project's packages changed since Before (dirty now, not then), First (the mesh's) leading when it exists. */
 TArray<FString> PackagesChangedSince(const TSet<FString>& Before, const FString& First);
 
-/** Packages a failed build or write changed, put back: those with a saved file (Saved) read back from disk, the rest,
- *  made by this call, deleted. Names what could not be, or empty. */
-FString PutBackPackages(const TArray<FString>& Names, const TSet<FString>& Saved);
+/** Packages a failed build or write changed, put back: those with a saved file (Saved) read back from disk, those made by
+ *  this call deleted; one in the editor before the call (LoadedBefore) with no saved file is never deleted, and is named
+ *  as left as the build changed it. Names what could not be put back, or empty. */
+FString PutBackPackages(const TArray<FString>& Names, const TSet<FString>& Saved, const TSet<FString>& LoadedBefore);
 
 /** The outputs written as one step: the .dna file (through the project-file writer, refused INVALID_ARGUMENT when it is
  *  the source DNA file by now), then the DNA asset (made, or replaced in place) with the pruned

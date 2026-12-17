@@ -157,6 +157,7 @@ bool HandleCompileRigProfile(UEngineWireSubsystem& Self, const FString& RequestI
 		// The skeletal mesh one to one with the pruned DNA, built in the editor; saved with the rest below, with every
 		// package the build made or changed (nothing is saved yet: those with a file are as they were on disk).
 		const TSet<FString> DirtyBefore = DirtyPackageNames();
+		Outputs.LoadedBefore = LoadedPackageNames();
 		Outputs.Mesh = BuildSkeletalMesh(Written, Back, MeshPath, Code, Why);
 		Outputs.MeshPackages = PackagesChangedSince(DirtyBefore, MeshPath);
 		if (!Outputs.Mesh)
@@ -166,7 +167,7 @@ bool HandleCompileRigProfile(UEngineWireSubsystem& Self, const FString& RequestI
 			{
 				if (FPackageName::DoesPackageExist(Name)) OnDisk.Add(Name);
 			}
-			const FString Left = PutBackPackages(Outputs.MeshPackages, OnDisk);
+			const FString Left = PutBackPackages(Outputs.MeshPackages, OnDisk, Outputs.LoadedBefore);
 			return Fail(Left.IsEmpty() ? Why + TEXT(". Nothing was changed.") : FString::Printf(TEXT("%s; these could not be put back and need recovering: %s."), *Why, *Left), Code);
 		}
 	}
