@@ -212,7 +212,8 @@ bool ReadOptions(const TSharedPtr<FJsonObject>& Payload, FOptions& Out, FString&
         }
         if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Layer.Sound)) // a redirector can lead outside the path asked
         {
-            OutError = FString::Printf(TEXT("%s (layer %s) is outside this caller's paths. Nothing was read or changed."), *Layer.Sound->GetPathName(), *Layer.Name);
+            // Named as asked: where a redirector at SoundPath leads may be a path the caller may not see.
+            OutError = FString::Printf(TEXT("The sound at %s (layer %s) leads outside this caller's paths. Nothing was read or changed."), *SoundPath, *Layer.Name);
             OutCode = TEXT("PATH_NOT_PERMITTED");
             return false;
         }
