@@ -211,22 +211,35 @@ describe('plugin security contracts', () => {
     const tlsIdx = server.indexOf("to non-loopback '%s' without TLS");
     expect(tlsIdx).toBeGreaterThan(retIdx);
     // It sits in that same branch, the one a LAN bind with Allow Non Loopback takes, not in the branch that falls
-    // back to loopback.
+    // back to loopback, and directly in it: no condition of its own wraps it (one on the token setting would let a
+    // listener with the token required start plain).
     const lanIdx = server.indexOf('else if (bAllowNonLoopback)');
     expect(lanIdx).toBeGreaterThan(-1);
     expect(lanIdx).toBeLessThan(secIdx);
     expect(server.slice(lanIdx, tlsIdx)).not.toMatch(/\}\s*else\b/u);
     const fallbackIdx = server.indexOf('is not a loopback address and bAllowNonLoopback is false');
     expect(fallbackIdx).toBeGreaterThan(tlsIdx);
+    const ifMatches = [...server.slice(0, tlsIdx).matchAll(/\bif\s*\(/gu)];
+    const tlsIf = ifMatches[ifMatches.length - 1];
+    expect(tlsIf).toBeDefined();
+    const tlsIfIdx = tlsIf?.index ?? -1;
+    const braces = (text: string): number => {
+      const code = text.replace(/"(?:[^"\\]|\\.)*"/gu, '""');
+      return (code.match(/\{/gu) ?? []).length - (code.match(/\}/gu) ?? []).length;
+    };
+    expect(braces(server.slice(server.indexOf('{', lanIdx), tlsIfIdx))).toBe(1);
     // The refusal is for TLS being off, and for that alone: joined to any other setting, a listener could start
-    // plain. Any spelling of "TLS is off" will do.
-    const tlsGuard = server.slice(server.lastIndexOf('if (', tlsIdx), tlsIdx);
-    const tlsCondition = tlsGuard
-      .slice(0, tlsGuard.indexOf('{'))
-      .trim()
-      .replace(/^if\s*\(\s*/u, '')
-      .replace(/\s*\)$/u, '');
-    expect(tlsCondition).toMatch(/^(?:!\s*bUseTls|bUseTls\s*==\s*false|false\s*==\s*bUseTls)$/u);
+    // plain. Any spelling of "TLS is off" will do, with or without spaces and parentheses.
+    const condStart = tlsIfIdx + (tlsIf?.[0].length ?? 0);
+    let depth = 1;
+    let condEnd = condStart;
+    while (condEnd < server.length && depth > 0) {
+      if (server[condEnd] === '(') depth += 1;
+      else if (server[condEnd] === ')') depth -= 1;
+      condEnd += 1;
+    }
+    const tlsCondition = server.slice(condStart, condEnd - 1).replace(/[\s()]/gu, '');
+    expect(tlsCondition).toMatch(/^(?:!bUseTls|bUseTls==false|false==bUseTls)$/u);
     expect(server.slice(tlsIdx, server.indexOf('}', tlsIdx))).toMatch(/DestroyListenSocket\(\);\s*return 0;\s*$/u);
   });
 
