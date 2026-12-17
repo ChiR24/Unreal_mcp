@@ -128,11 +128,19 @@ private:
 /** False with Why and Code BLUEPRINT_IN_USE when Blueprint's class already serves an actor this compile does not own:
  *  a placed instance in any level loaded in World (hidden ones too) that IsOwn turns down, or a saved level that places
  *  one and is not loaded in World (the asset registry's referencers of the Blueprint: a map, or an actor file of one
- *  whose actor is not loaded, as in a World Partition region the editor has not loaded). Instances and levels the caller may not see
- *  are counted, never named. True for a Blueprint not yet compiled to a class. PathParam is the input the refusal tells
- *  the caller to change. */
+ *  whose actor the editor does not hold, ActorFileHeld, as in a World Partition region the editor has not loaded or has
+ *  just unloaded). Instances and levels the caller may not see are counted, never named. True for a Blueprint not yet
+ *  compiled to a class. PathParam is the input the refusal tells the caller to change. */
 bool Claim(const UBlueprint& Blueprint, UWorld& World, TFunctionRef<bool(const AActor&)> IsOwn, const TCHAR* Role, FString& Why, FString& Code,
            const TCHAR* PathParam = TEXT("blueprintPath"));
+
+/** Whether the editor holds the actor of Package, a one-file-per-actor package, so the file places no instance beside
+ *  the level's own: the package is loaded and holds an actor its level lists (the list Claim's iterator reads), or one
+ *  deleted in the editor (its file goes when the level is saved). False for a file whose actor World Partition has
+ *  unloaded: ULevel::RemoveLoadedActors takes the actor out of its level's list at once but leaves it valid, its package
+ *  loaded, until the garbage collection forced on a later tick (or while anything still refers to it), and until then
+ *  the file alone places that actor. */
+bool ActorFileHeld(const FString& Package);
 
 /** The placed actor of Class whose label (or object name) is Name, in a level the caller may see; null when none. */
 AActor* Placed(UWorld& World, UClass* Class, const FString& Name);

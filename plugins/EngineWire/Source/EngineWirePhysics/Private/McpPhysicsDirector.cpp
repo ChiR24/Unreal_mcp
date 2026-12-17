@@ -4,7 +4,9 @@
 
 #include "McpPhysicsDirector.h"
 
+#include "Algo/AnyOf.h"
 #include "AssetRegistry/AssetRegistryModule.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
 #include "Engine/Blueprint.h"
 #include "Engine/Level.h"
@@ -20,6 +22,7 @@
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "Misc/PackageName.h"
 #include "UObject/Package.h"
+#include "UObject/UObjectHash.h"
 
 namespace McpPhysicsDirector
 {
@@ -36,9 +39,10 @@ FString DirAssetName(const FString& Name)
     return Out.IsEmpty() ? FString(TEXT("Director")) : Out;
 }
 
-/** Whether Package is a level loaded in World, or one of its one-file-per-actor packages whose actor is loaded (its
- *  instances are then in World's levels). An actor file of a loaded map whose actor is not loaded (a World Partition
- *  region the editor has not loaded) still places an instance on disk. */
+/** Whether Package is a level loaded in World, or one of its one-file-per-actor packages the editor holds the actor of
+ *  (ActorFileHeld: Claim's iterator then sees it, or it was deleted there). An actor file of a loaded map whose actor is
+ *  not loaded (a World Partition region the editor has not loaded, or has just unloaded) still places an instance on
+ *  disk. */
 bool DirLoadedLevelPackage(const FString& Package, const TArray<FString>& Loaded)
 {
     if (Loaded.Contains(Package))
@@ -48,7 +52,7 @@ bool DirLoadedLevelPackage(const FString& Package, const TArray<FString>& Loaded
     const bool bOfLoadedMap = Loaded.ContainsByPredicate([&Package](const FString& Map) {
         return Package.StartsWith(ULevel::GetExternalActorsPath(Map) + TEXT("/"));
     });
-    return bOfLoadedMap && FindPackage(nullptr, *Package) != nullptr;
+    return bOfLoadedMap && ActorFileHeld(Package);
 }
 
 /** The saved levels, not loaded in World, that place an instance of Blueprint: maps, or actor files of one. */
@@ -205,6 +209,23 @@ bool Claim(const UBlueprint& Blueprint, UWorld& World, TFunctionRef<bool(const A
                           *Blueprint.GetPathName(), *Users, Role, Role, PathParam, PathParam);
     Code = TEXT("BLUEPRINT_IN_USE");
     return false;
+}
+
+bool ActorFileHeld(const FString& Package)
+{
+    const UPackage* File = FindPackage(nullptr, *Package);
+    const AActor* Actor = nullptr;
+    if (File)
+    {
+        // the actor is the object the file is the external package of (its outer is its level)
+        ForEachObjectWithPackage(File, [&Actor](UObject* Object) {
+            Actor = Cast<AActor>(Object);
+            return Actor == nullptr;
+        }, MCP_GET_OBJECTS_NO_NESTED);
+    }
+    const ULevel* Level = Actor ? Actor->GetLevel() : nullptr;
+    // valid and out of its level's list is World Partition's unload: the actor waits for garbage collection, not the level
+    return Actor && (!IsValid(Actor) || (Level && Algo::AnyOf(Level->Actors, [Actor](const AActor* Each) { return Each == Actor; })));
 }
 
 AActor* Placed(UWorld& World, UClass* Class, const FString& Name)
