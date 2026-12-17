@@ -5,12 +5,15 @@
 //   65536 cells a side, whose square is 2^32 and so 0 in int32; 1250 km is 50001 a side, whose square wraps negative),
 //   as are a side past the cap, a non-finite or non-positive size and a cell size outside its range; regions at and
 //   under the cap are sized and centred.
+//   Slope: the grass at a barn's door (a 6 m roof, not burnable) lies level, not at a slope of 3; on a 30% hill the same
+//   cell keeps the hill's 0.3, from the side that is ground; with no barn the slope is the hill's, edge cells included.
 
 #include "Fire/McpFire.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpFireSlopeTest, "EngineWire.Physics.Fire.Slope", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpFireGridSizeTest, "EngineWire.Physics.Fire.GridSize", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FMcpFireGridSizeTest::RunTest(const FString& Parameters)
@@ -61,6 +64,49 @@ bool FMcpFireGridSizeTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("a long thin region under the cap is sized"), SizeGrid(FVector::ZeroVector, FVector(6398000.0, 1.0, 0.0), 2000.0, G, Why));
     TestEqual(TEXT("3200 cells long"), G.Nx, 3200);
     TestEqual(TEXT("and 2 wide (each side at least 2)"), G.Ny, 2);
+    return true;
+}
+
+namespace
+{
+/** 9 by 9 cells of short grass, 1 m a side, rising Rise cm a cell along +X; with bBarn a 6 m barn (not burnable) at
+ *  x 5 to 6, y 3 to 5. */
+McpFire::FGrid FireSlopeTestGrid(double Rise, bool bBarn)
+{
+    using namespace McpFire;
+    FGrid G;
+    G.Nx = 9, G.Ny = 9, G.CellCm = 100.0;
+    G.Beds.AddDefaulted();
+    FuelBed(1, G.Beds[0]);
+    G.Fuel.Init(0, G.Num()), G.Z.Init(0.0, G.Num());
+    for (int32 C = 0; C < G.Num(); ++C)
+    {
+        const int32 Ix = C % G.Nx, Iy = C / G.Nx;
+        G.Z[C] = Rise * Ix;
+        if (bBarn && Ix >= 5 && Ix <= 6 && Iy >= 3 && Iy <= 5)
+        {
+            G.Fuel[C] = -1, G.Z[C] += 600.0;
+        }
+    }
+    G.Ignitions.Add(4 * G.Nx + 1);
+    Connect(G);
+    return G;
+}
+} // namespace
+
+bool FMcpFireSlopeTest::RunTest(const FString& Parameters)
+{
+    using namespace McpFire;
+    const int32 Door = 4 * 9 + 4, Edge = 4 * 9;
+    const FGrid Flat = FireSlopeTestGrid(0.0, true);
+    TestTrue(FString::Printf(TEXT("the grass at the barn door lies level, not at %g"), Flat.Ground[Door].Gx), FMath::IsNearlyZero(Flat.Ground[Door].Gx) && FMath::IsNearlyZero(Flat.Ground[Door].Gy));
+    TestTrue(FString::Printf(TEXT("and has no slope factor, not %g"), Flat.Ground[Door].PhiS), FMath::IsNearlyZero(Flat.Ground[Door].PhiS));
+    const FGrid Hill = FireSlopeTestGrid(30.0, true);
+    TestTrue(FString::Printf(TEXT("on a 30%% hill the barn door keeps the hill's slope 0.3, not %g"), Hill.Ground[Door].Gx), FMath::IsNearlyEqual(Hill.Ground[Door].Gx, 0.3, 1e-9));
+    const FGrid Open = FireSlopeTestGrid(30.0, false);
+    TestTrue(TEXT("with no barn the hill's slope, central"), FMath::IsNearlyEqual(Open.Ground[Door].Gx, 0.3, 1e-9) && FMath::IsNearlyZero(Open.Ground[Door].Gy));
+    TestTrue(TEXT("and at the grid's edge, from its one side"), FMath::IsNearlyEqual(Open.Ground[Edge].Gx, 0.3, 1e-9));
+    TestTrue(TEXT("the hill's slope factor is the fuel's own at tan 0.3"), FMath::IsNearlyEqual(Open.Ground[Door].PhiS, Open.Beds[0].PhiSCoef * 0.09, 1e-9));
     return true;
 }
 #endif

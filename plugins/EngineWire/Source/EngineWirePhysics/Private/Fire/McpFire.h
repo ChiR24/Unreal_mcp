@@ -89,7 +89,9 @@ struct FGrid
  *  MaxCells (McpFireSpec.cpp). */
 bool SizeGrid(const FVector& Centre, const FVector& Size, double CellCm, FGrid& Grid, FString& Why);
 
-/** Ground (slope and upslope direction) and steps from Z and Fuel (McpFireGrid.cpp). */
+/** Ground (slope and upslope direction) and steps from Z and Fuel (McpFireGrid.cpp). A cell's slope is taken from the
+ *  neighbours of its own kind only: burnable ground no steeper than MaxSlope from it, so a wall, a roof or a prop beside
+ *  it gives no slope (a cell with none on a side takes the other side's, with none on either a level ground). */
 void Connect(FGrid& Grid);
 
 /** Every cell's rate along each direction under one weather (ft/min, cell * Dirs + direction). */

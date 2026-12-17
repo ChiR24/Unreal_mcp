@@ -50,10 +50,15 @@ void Connect(FGrid& G)
     G.HalfFt.Init(0.0, N * Dirs);
     G.Ex.Init(0.0, N * Dirs), G.Ey.Init(0.0, N * Dirs), G.Ez.Init(0.0, N * Dirs);
     auto Has = [&G](int32 Ix, int32 Iy) { return Ix >= 0 && Iy >= 0 && Ix < G.Nx && Iy < G.Ny && !FMath::IsNaN(G.Z[Iy * G.Nx + Ix]); };
-    // the slope along one axis: central where both sides have ground, else the side that has
-    auto Slope = [&G, &Has](int32 Ix, int32 Iy, int32 Dx, int32 Dy) {
+    // a neighbour of the same ground: burnable, and no steeper from Here than a step may climb (a wall, a roof or a
+    // prop met by the trace is no slope of the ground beside it)
+    auto Kin = [&G, &Has](int32 Ix, int32 Iy, double Here) {
+        return Has(Ix, Iy) && G.Fuel[Iy * G.Nx + Ix] >= 0 && FMath::Abs(G.Z[Iy * G.Nx + Ix] - Here) <= G.MaxSlope * G.CellCm;
+    };
+    // the slope along one axis: central where both sides are of the same ground, else the side that is
+    auto Slope = [&G, &Kin](int32 Ix, int32 Iy, int32 Dx, int32 Dy) {
         const double Here = G.Z[Iy * G.Nx + Ix];
-        const bool bAhead = Has(Ix + Dx, Iy + Dy), bBehind = Has(Ix - Dx, Iy - Dy);
+        const bool bAhead = Kin(Ix + Dx, Iy + Dy, Here), bBehind = Kin(Ix - Dx, Iy - Dy, Here);
         const double Ahead = bAhead ? G.Z[(Iy + Dy) * G.Nx + Ix + Dx] : Here, Behind = bBehind ? G.Z[(Iy - Dy) * G.Nx + Ix - Dx] : Here;
         const int32 Span = (bAhead ? 1 : 0) + (bBehind ? 1 : 0);
         return Span > 0 ? (Ahead - Behind) / (Span * G.CellCm) : 0.0;
