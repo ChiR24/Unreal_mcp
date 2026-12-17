@@ -1,4 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
+
+#if MCP_HAS_SUBMIX_CONVOLUTION_REVERB
 #pragma once
 
 #include "CoreMinimal.h"
@@ -35,3 +37,5 @@ FVerdict Judge(UWorld* World, const McpAcousticAnalysis::FResult& Result);
 /** A measure as JSON: t30, t30Measured, edt, c80 per band, levelDb, onsetMs, iacc. */
 TSharedPtr<FJsonObject> MeasureJson(const McpConvolutionPlay::FMeasure& Measure);
 } // namespace McpConvolutionJudge
+
+#endif

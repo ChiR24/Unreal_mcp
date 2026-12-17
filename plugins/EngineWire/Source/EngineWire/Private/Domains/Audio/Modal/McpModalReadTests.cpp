@@ -1,5 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#if MCP_HAS_EIGEN_HEADERS
+
 #include "Domains/Audio/Modal/McpModalMeasure.h"
 #include "Domains/Audio/Modal/McpModalSteps.h"
 #include "Domains/Audio/Modal/McpModalSynth.h"
@@ -230,4 +232,6 @@ bool FMcpModalSourceTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("naming the path given: ") + Error, Error.StartsWith(TEXT("The static mesh at /Engine/BasicShapes/Cube.Cube leads outside")));
     return true;
 }
+#endif
+
 #endif

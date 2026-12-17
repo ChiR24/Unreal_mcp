@@ -1,4 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
+
+#if MCP_HAS_EIGEN_HEADERS
 #pragma once
 
 #include "CoreMinimal.h"
@@ -45,3 +47,5 @@ FReading Measure(const FSpan& Span, double SampleRate, const TArray<McpModalSynt
 
 double PeakDb(const TArray<float>& Samples);
 } // namespace McpModalMeasure
+
+#endif
