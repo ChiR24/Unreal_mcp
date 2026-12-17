@@ -1,5 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#if MCP_HAS_EIGEN_HEADERS
+
 #include "Domains/Audio/Modal/McpModalMeasure.h"
 #include "Domains/Audio/McpAudioFft.h"
 
@@ -254,3 +256,5 @@ FReading Measure(const FSpan& In, double SampleRate, const TArray<McpModalSynth:
     return Reading;
 }
 } // namespace McpModalMeasure
+
+#endif

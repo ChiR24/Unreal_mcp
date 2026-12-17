@@ -1,5 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#if MCP_HAS_SUBMIX_CONVOLUTION_REVERB
+
 #include "Domains/Audio/Convolution/McpConvolutionWrite.h"
 
 #include "Domains/Audio/Convolution/McpConvolutionPlay.h"
@@ -105,3 +107,5 @@ void SendTo(AAudioVolume& Volume, USoundSubmix* Submix)
     Volume.SetSubmixSendSettings({Settings});
 }
 } // namespace McpConvolutionWrite
+
+#endif

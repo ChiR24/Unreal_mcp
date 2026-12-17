@@ -3,6 +3,7 @@
 #include "Domains/Audio/Soundscape/McpSweeteners.h"
 
 #if MCP_HAS_SWEETENERS
+#include "Core/Compatibility/McpMetaSoundCompat.h"
 #include "Domains/Audio/McpMetaSoundReader.h"
 #include "Domains/Audio/McpMetaSoundWriter.h"
 #include "Domains/Audio/Music/McpMusicGraphParts.h"
@@ -163,7 +164,7 @@ bool ReadBack(UMetaSoundSource& Sound, FWritten& Out, FString& OutError)
     {
         Out.bHasSeed = Input->TypeName == FName(TEXT("Int32"));
         int32 Default = -1;
-        const FMetasoundFrontendLiteral* Literal = Builder.GetGraphInputDefault(SeedInput);
+        const FMetasoundFrontendLiteral* Literal = McpMetaSoundCompat::GraphInputDefault(Builder, SeedInput);
         Out.SeedDefault = Literal && Literal->TryGet(Default) ? Default : -1;
     }
     // The replay reads each setting as the value set on its pin: a pin another node feeds has no value it can read, so

@@ -1,4 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
+
+#if MCP_HAS_EIGEN_HEADERS
 #pragma once
 
 #include "CoreMinimal.h"
@@ -62,3 +64,5 @@ struct FResult
 /** The lowest Count elastic modes of the voxels as a free body. */
 bool Solve(const FVoxels& Voxels, const FMaterial& Material, int32 Count, FResult& Out, FString& OutError);
 } // namespace McpModalFem
+
+#endif
