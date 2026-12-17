@@ -8,8 +8,11 @@
  *   Too shallow a soil is unbounded, a light body on stiff clay too stiff for a per-frame force: both refused.
  *   compile lays the heightfield, the bedrock and the director, and a Play test checks that in the running game each
  *   body comes to rest inside its proven sinkage and the rut under it is as deep; rebuilt on the one soil, the crate
- *   rests within 0.1 cm of the closed form. Compiling during Play is refused. A soil measured at n = 3 reports no Bekker
- *   closed form (its 3 - n divides).
+ *   rests within 0.1 cm of the closed form. The field's ground blocks as a dynamic object (BlockAllDynamic): each body
+ *   passes through it by a joint of its own, not by ignoring a collision channel. Compiling during Play is refused.
+ *   A slush patch beside it, its compile pointed at the snow field's director Blueprint, is refused BLUEPRINT_IN_USE and
+ *   leaves its crate Static with its own collision; compiled with its own Blueprint, undo puts the crate back.
+ *   A soil measured at n = 3 reports no Bekker closed form (its 3 - n divides).
  */
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -17,6 +20,9 @@ import { runToolTests } from '../../test-runner.mjs';
 const ts = Date.now();
 const DIR = `/Game/MCPTest/SoilSinkage_${ts}`;
 const GROUND = `SoilField_${ts}`, CRATE = `SoilCrate_${ts}`, WHEEL = `SoilWheel_${ts}`, PREFIX = `Soil_${ts}`;
+const SLUSH_CRATE = `SoilCrate2_${ts}`, SLUSH = `Slush_${ts}`, LEVEL = `SoilSinkage_${ts}`;
+const MESH = 'StaticMeshComponent0';
+const prop = (actorName, propertyName) => ({ toolName: 'control_actor', arguments: { action: 'get_component_property', actorName, componentName: MESH, propertyName }, expected: 'success' });
 const R = 'structuredContent.result';
 const spawn = (name, classPath, location, scale, extra = {}) => ({ scenario: `Setup: ${name}`, toolName: 'control_actor', arguments: { action: 'spawn', classPath, actorName: name, location, scale, ...extra }, options: { generateTest: false }, expected: 'success' });
 const BODIES = [{ actorName: CRATE, massKg: 400 }, { actorName: WHEEL, shape: 'wheel', massKg: 250 }];
@@ -25,10 +31,13 @@ const SOIL = { ground: GROUND, bodies: BODIES, soil: 'snow_us' };
 const SWEDISH = { soil: 'snow_us', kc: 10.55, kphi: 66.08, n: 1.44 };
 
 const testCases = [
-  { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: `SoilSinkage_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
+  { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: LEVEL, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
   spawn(GROUND, '/Engine/BasicShapes/Cube', { x: 0, y: 0, z: -50 }, [10, 10, 1]),
+  { scenario: 'Setup: the field blocks as a dynamic object, not a static one', toolName: 'control_actor', arguments: { action: 'set_component_properties', actorName: GROUND, componentName: MESH, properties: { CollisionProfileName: 'BlockAllDynamic' } }, options: { generateTest: false }, expected: 'success' },
   spawn(CRATE, '/Engine/BasicShapes/Cube', { x: -200, y: 0, z: 10 }, [0.6, 0.6, 0.2]),
   spawn(WHEEL, '/Engine/BasicShapes/Cylinder', { x: 200, y: 0, z: 40 }, [0.8, 0.8, 0.3], { rotation: { pitch: 0, yaw: 0, roll: 90 } }),
+  spawn(SLUSH_CRATE, '/Engine/BasicShapes/Cube', { x: 0, y: 250, z: 10 }, [0.6, 0.6, 0.2]),
+  { scenario: 'Setup: the slush crate a Static prop with its own collision', toolName: 'control_actor', arguments: { action: 'set_component_properties', actorName: SLUSH_CRATE, componentName: MESH, properties: { Mobility: 'Static', CollisionProfileName: 'BlockAll' } }, options: { generateTest: false }, expected: 'success' },
   { scenario: 'Setup: the player starts off the field', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Script/Engine.PlayerStart', actorName: `SoilStart_${ts}`, location: { x: 0, y: 2000, z: 200 } }, options: { generateTest: false }, expected: 'success' },
 
   { scenario: 'AUDIT: one soil, the plate at its closed form', toolName: 'animation_physics', arguments: { action: 'audit_soil_sinkage', ...SOIL }, expected: 'success', assertions: [
@@ -83,6 +92,8 @@ const testCases = [
     { path: `${R}.verdict`, equals: 'proven', label: 'proven' },
     { path: `${R}.director`, equals: `${PREFIX}_Director`, label: 'the director placed' },
     { path: `${R}.cellsActor`, equals: `${PREFIX}_Cells`, label: 'the heightfield placed' },
+    { path: `${R}.undo.undoable`, equals: true, label: 'the level\'s edits are one undo step' },
+    { path: `${R}.bodies.0.before.simulatePhysics`, equals: false, label: 'the crate did not simulate before' },
     { path: `${R}.playTest.kept`, equals: true, label: 'Play test kept' }] },
   { scenario: 'RUN: in the running game each body rests at its proven sinkage', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:soilTest}'] }, expected: 'success', timeoutMs: 900000, assertions: [
     { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
@@ -95,13 +106,40 @@ const testCases = [
     { path: `${R}.bodies.0.sinkageCm.1`, lte: 24.32, label: 'the plate proven at its closed form' }] },
   { scenario: 'RUN: the crate rests deeper in the softer snow, at the closed form', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:soilModuli}'] }, expected: 'success', timeoutMs: 900000, assertions: [
     { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
+  { scenario: 'ERROR: a slush patch compiled into the snow field\'s director Blueprint', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ground: GROUND, bodies: [{ actorName: SLUSH_CRATE, massKg: 400 }], soil: 'snow_us', blueprintPath: `${DIR}/BP_SoilDirector`, actorName: SLUSH, soilFolder: `${DIR}/Soil` }, expected: 'error|BLUEPRINT_IN_USE', assertions: [
+    { path: 'structuredContent.message', includes: `${PREFIX}_Director`, label: 'names the director the class serves' }] },
+  { scenario: 'VERIFY: the refused compile left the slush crate its own collision', ...prop(SLUSH_CRATE, 'BodyInstance.CollisionProfileName'), assertions: [
+    { path: `${R}.data.value`, equals: 'BlockAll', label: 'its own profile' }] },
+  { scenario: 'VERIFY: the refused compile left the slush crate Static', ...prop(SLUSH_CRATE, 'Mobility'), assertions: [
+    { path: `${R}.data.value`, includes: 'Static', label: 'still Static' }] },
+  { scenario: 'VERIFY: the refused compile left the slush crate not simulating', ...prop(SLUSH_CRATE, 'BodyInstance.bSimulatePhysics'), assertions: [
+    { path: `${R}.data.value`, equals: false, label: 'not simulating' }] },
+  { scenario: 'ERROR: the refused compile laid no slush', toolName: 'control_actor', arguments: { action: 'get_transform', actorName: `${SLUSH}_Cells` }, expected: 'error|ACTOR_NOT_FOUND' },
+  { scenario: 'COMPILE: the slush patch with a director Blueprint of its own', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ground: GROUND, bodies: [{ actorName: SLUSH_CRATE, massKg: 400 }], soil: 'snow_us', actorName: SLUSH, soilFolder: `${DIR}/Soil` }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.blueprintPath`, equals: `/Game/Soil/${LEVEL}/BP_${SLUSH}_Director.BP_${SLUSH}_Director`, label: 'a Blueprint of the slush\'s own' },
+    { path: `${R}.undo.undoable`, equals: true, label: 'one undo step' },
+    { path: `${R}.bodies.0.before.mobility`, equals: 'Static', label: 'the crate was Static' },
+    { path: `${R}.bodies.0.before.collisionProfile`, equals: 'BlockAll', label: 'with its own profile' },
+    { path: `${R}.bodies.0.before.simulatePhysics`, equals: false, label: 'and did not simulate' }] },
+  { scenario: 'VERIFY: the slush crate now simulates', ...prop(SLUSH_CRATE, 'BodyInstance.bSimulatePhysics'), assertions: [
+    { path: `${R}.data.value`, equals: true, label: 'simulating' }] },
+  { scenario: 'UNDO: one undo takes the slush patch back', toolName: 'control_editor', arguments: { action: 'undo' }, expected: 'success', assertions: [
+    { path: `${R}.transaction`, equals: 'Compile Soil Sinkage', label: 'the compile\'s step' }] },
+  { scenario: 'VERIFY: undo gave the slush crate its own collision back', ...prop(SLUSH_CRATE, 'BodyInstance.CollisionProfileName'), assertions: [
+    { path: `${R}.data.value`, equals: 'BlockAll', label: 'its own profile' }] },
+  { scenario: 'VERIFY: undo made the slush crate Static again', ...prop(SLUSH_CRATE, 'Mobility'), assertions: [
+    { path: `${R}.data.value`, includes: 'Static', label: 'Static' }] },
+  { scenario: 'VERIFY: undo stopped the slush crate simulating', ...prop(SLUSH_CRATE, 'BodyInstance.bSimulatePhysics'), assertions: [
+    { path: `${R}.data.value`, equals: false, label: 'not simulating' }] },
+  { scenario: 'ERROR: undo took the slush\'s director away', toolName: 'control_actor', arguments: { action: 'get_transform', actorName: `${SLUSH}_Director` }, expected: 'error|ACTOR_NOT_FOUND' },
   { scenario: 'Setup: start Play', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success' },
   { scenario: 'ERROR: compiling during Play', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ...SOIL }, expected: 'error|EDITOR_STATE_MISMATCH|PIE_ACTIVE' },
   { scenario: 'Cleanup: stop Play', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
 
   ...['soilTest', 'soilTight', 'soilModuli'].map(key => ({ scenario: `Cleanup: the kept test ${key}`, toolName: 'control_editor', arguments: { action: 'delete_play_test', id: `${'$'}{captured:${key}}` }, expected: 'success|not found' })),
   { scenario: 'Cleanup: the soil', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: 'EngineWire physics soil' }, expected: 'success|not found' },
-  ...[GROUND, CRATE, WHEEL, `SoilStart_${ts}`].map(name => ({ scenario: `Cleanup: ${name}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: name }, expected: 'success|not found' })),
+  ...[GROUND, CRATE, WHEEL, SLUSH_CRATE, `SoilStart_${ts}`].map(name => ({ scenario: `Cleanup: ${name}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: name }, expected: 'success|not found' })),
+  { scenario: 'Cleanup: the directors\' own Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', path: `/Game/Soil/${LEVEL}`, force: true }, expected: 'success|not found' },
   { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', path: DIR, force: true }, expected: 'success|not found' },
 ];
 

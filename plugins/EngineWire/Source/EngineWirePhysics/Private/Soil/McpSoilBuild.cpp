@@ -1,8 +1,9 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // The soil placed in the level (McpSoilDirector.h): one instanced cell per heightfield cell, its top a hair over the
-// ground's; a bedrock slab, colliding with bodies but not drawn in game, under the soil's depth; and each body made a
-// simulating physics body at the mass the proof used.
+// ground's; a bedrock slab, colliding with bodies but not drawn in game, under the soil's depth; each body made a
+// simulating physics body at the mass the proof used, with a joint of its own to the ground that only turns their
+// collision off. All of it runs inside the compile's undo step, so undo puts the bodies' own settings back.
 
 #include "Soil/McpSoilDirector.h"
 
@@ -13,10 +14,12 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
-#include "EngineUtils.h"
 #include "Foundation/BridgeHelpers/Actors/McpActorSpawnHelpers.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Materials/Material.h"
 #include "Misc/PackageName.h"
+#include "PhysicsEngine/PhysicsConstraintActor.h"
+#include "PhysicsEngine/PhysicsConstraintComponent.h"
 
 namespace McpSoil
 {
@@ -29,17 +32,77 @@ FVector SoilColour(const FString& Name)
     return Name.StartsWith(TEXT("snow")) ? FVector(0.85, 0.88, 0.92) : Name.Contains(TEXT("sand")) ? FVector(0.62, 0.5, 0.32) : FVector(0.32, 0.22, 0.14);
 }
 
-UMaterial* SoilMaterial(UEngineWireSubsystem& Bridge, const FString& RequestId, const FString& Folder, const FString& Soil, FString& Why, FString& Code)
+UMaterial* SoilLoad(const FString& Path) { return LoadObject<UMaterial>(nullptr, *(Path + TEXT(".") + FPackageName::GetShortName(Path)), nullptr, LOAD_NoWarn | LOAD_Quiet); }
+
+/** One of Prefix's own build: its cells, its bedrock or a body's pass (Prefix_Pass and digits). */
+bool SoilBuilt(const FString& Prefix, const FString& Label)
 {
-    const FString Name = McpPhysicsLook::AssetName(TEXT("M_Soil_") + Soil), Path = Folder / Name;
-    auto Load = [&Path]() { return LoadObject<UMaterial>(nullptr, *(Path + TEXT(".") + FPackageName::GetShortName(Path)), nullptr, LOAD_NoWarn | LOAD_Quiet); };
-    if (UMaterial* Made = Load())
+    const FString Pass = Prefix + TEXT("_Pass");
+    return Label == Prefix + TEXT("_Cells") || Label == Prefix + TEXT("_Bedrock") || (Label.StartsWith(Pass, ESearchCase::CaseSensitive) && Label.Len() > Pass.Len() && Label.RightChop(Pass.Len()).IsNumeric());
+}
+
+FString SoilMobility(const UPrimitiveComponent& Prim)
+{
+    return Prim.Mobility == EComponentMobility::Movable ? TEXT("Movable") : Prim.Mobility == EComponentMobility::Stationary ? TEXT("Stationary") : TEXT("Static");
+}
+
+/** A body made to simulate at its mass, its settings as they were kept for the reply. */
+TSharedPtr<FJsonObject> SoilSimulate(const FBody& B, UPrimitiveComponent& Prim)
+{
+    const TSharedPtr<FJsonObject> Was = MakeShared<FJsonObject>();
+    Was->SetStringField(TEXT("mobility"), SoilMobility(Prim));
+    Was->SetStringField(TEXT("collisionProfile"), Prim.GetCollisionProfileName().ToString());
+    Was->SetBoolField(TEXT("simulatePhysics"), Prim.BodyInstance.bSimulatePhysics);
+    if (Prim.BodyInstance.bOverrideMass)
+    {
+        Was->SetNumberField(TEXT("massKg"), Prim.BodyInstance.GetMassOverride());
+    }
+    B.Actor->Modify();
+    Prim.Modify();
+    Prim.SetMobility(EComponentMobility::Movable);
+    Prim.SetCollisionProfileName(TEXT("PhysicsActor"));
+    Prim.SetSimulatePhysics(true);
+    Prim.SetMassOverrideInKg(NAME_None, static_cast<float>(B.MassKg), true);
+    return Was;
+}
+
+/** The body's pass through the ground: a joint free on every axis, collision between its ends off. */
+bool SoilPass(const FSpec& Spec, const FBody& B, const FString& Label)
+{
+    APhysicsConstraintActor* Pass = SpawnActorInEditorWorld<APhysicsConstraintActor>(APhysicsConstraintActor::StaticClass(), B.Start, FRotator::ZeroRotator, Label);
+    UPhysicsConstraintComponent* Joint = Pass ? Pass->GetConstraintComp() : nullptr;
+    if (!Joint)
+    {
+        return false;
+    }
+    Pass->Tags.AddUnique(FName(Tag));
+    Joint->Modify();
+    Joint->ConstraintActor1 = B.Actor;
+    Joint->ConstraintActor2 = Spec.Ground;
+    Joint->SetLinearXLimit(ELinearConstraintMotion::LCM_Free, 0.0f);
+    Joint->SetLinearYLimit(ELinearConstraintMotion::LCM_Free, 0.0f);
+    Joint->SetLinearZLimit(ELinearConstraintMotion::LCM_Free, 0.0f);
+    Joint->SetAngularSwing1Limit(EAngularConstraintMotion::ACM_Free, 0.0f);
+    Joint->SetAngularSwing2Limit(EAngularConstraintMotion::ACM_Free, 0.0f);
+    Joint->SetAngularTwistLimit(EAngularConstraintMotion::ACM_Free, 0.0f);
+    Joint->ConstraintInstance.SetDisableCollision(true);
+    return true;
+}
+} // namespace
+
+FString SoilMaterialName(const FString& Soil) { return McpPhysicsLook::AssetName(TEXT("M_Soil_") + Soil); }
+
+UMaterial* SoilMaterial(UEngineWireSubsystem& Bridge, const FString& RequestId, const FSoilPlan& Plan, const FString& Soil, FString& Why, FString& Code)
+{
+    // Plan.MaterialPath lies inside the caller's paths (PlanSoil); one made before is kept, a user's edits to it stand
+    const FString& Path = Plan.MaterialPath;
+    if (UMaterial* Made = SoilLoad(Path))
     {
         return Made;
     }
     const TSharedPtr<FJsonObject> Create = MakeShared<FJsonObject>();
-    Create->SetStringField(TEXT("subAction"), TEXT("create_material")), Create->SetStringField(TEXT("name"), Name), Create->SetStringField(TEXT("path"), Folder);
-    Create->SetBoolField(TEXT("save"), true);
+    Create->SetStringField(TEXT("subAction"), TEXT("create_material")), Create->SetStringField(TEXT("name"), FPackageName::GetShortName(Path));
+    Create->SetStringField(TEXT("path"), Plan.Folder), Create->SetBoolField(TEXT("save"), true);
     const TSharedPtr<FJsonObject> Graph = MakeShared<FJsonObject>();
     Graph->SetStringField(TEXT("subAction"), TEXT("build_material_graph")), Graph->SetStringField(TEXT("materialPath"), Path), Graph->SetBoolField(TEXT("save"), true);
     Graph->SetArrayField(TEXT("operations"), {McpPhysicsLook::Colour(TEXT("tint"), TEXT("Tint"), SoilColour(Soil)), McpPhysicsLook::Scalar(TEXT("rough"), TEXT("Roughness"), 0.9),
@@ -47,41 +110,48 @@ UMaterial* SoilMaterial(UEngineWireSubsystem& Bridge, const FString& RequestId, 
     const TSharedPtr<FJsonObject> Usage = MakeShared<FJsonObject>();
     Usage->SetStringField(TEXT("subAction"), TEXT("set_material_usage")), Usage->SetStringField(TEXT("assetPath"), Path);
     Usage->SetStringField(TEXT("usage"), TEXT("InstancedStaticMeshes")), Usage->SetBoolField(TEXT("save"), true);
-    const bool bOk = McpPhysicsLook::Run(Bridge, RequestId + TEXT("#soil_material"), Create, LookFailed, Why, Code) &&
-                     McpPhysicsLook::Run(Bridge, RequestId + TEXT("#soil_graph"), Graph, LookFailed, Why, Code) &&
-                     McpPhysicsLook::Run(Bridge, RequestId + TEXT("#soil_usage"), Usage, LookFailed, Why, Code);
-    return bOk ? Load() : nullptr;
+    if (!McpPhysicsLook::Run(Bridge, RequestId + TEXT("#soil_material"), Create, LookFailed, Why, Code) || !McpPhysicsLook::Run(Bridge, RequestId + TEXT("#soil_graph"), Graph, LookFailed, Why, Code) ||
+        !McpPhysicsLook::Run(Bridge, RequestId + TEXT("#soil_usage"), Usage, LookFailed, Why, Code))
+    {
+        return nullptr;
+    }
+    // a save the caller's paths or the disk refused leaves the package dirty
+    UMaterial* Made = SoilLoad(Path);
+    if (!Made || Made->GetOutermost()->IsDirty())
+    {
+        Why = FString::Printf(TEXT("the soil material %s was made but %s"), *Path, Made ? TEXT("could not be saved") : TEXT("does not load"));
+        Code = Made ? TEXT("SAVE_FAILED") : LookFailed;
+        return nullptr;
+    }
+    return Made;
 }
-} // namespace
 
-bool BuildSoil(UEngineWireSubsystem& Bridge, const FString& RequestId, UWorld& World, const FSpec& Spec, const FString& Prefix, const FString& Folder, FBuilt& Out,
-               FString& Why, FString& Code)
+bool BuildSoil(UWorld& World, const FSpec& Spec, const FSoilPlan& Plan, UMaterial& Material, FBuilt& Out, FString& Why, FString& Code)
 {
-    TArray<AActor*> Old;
-    for (TActorIterator<AActor> It(&World); It; ++It)
-    {
-        if (It->Tags.Contains(FName(Tag)) && (It->GetActorLabel() == Prefix + TEXT("_Cells") || It->GetActorLabel() == Prefix + TEXT("_Bedrock")))
-        {
-            Old.Add(*It);
-        }
-    }
-    for (AActor* Actor : Old)
-    {
-        World.EditorDestroyActor(Actor, true);
-    }
-    UMaterial* Material = SoilMaterial(Bridge, RequestId, Folder, Spec.Soil.Name, Why, Code);
     UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-    if (!Material || !Cube)
+    if (!Cube)
     {
-        Why = Material ? TEXT("the engine's cube mesh does not load") : Why, Code = Material ? FString(LookFailed) : Code;
+        Why = TEXT("the engine's cube mesh does not load"), Code = LookFailed;
         return false;
     }
-    Out.Material = Material->GetPathName();
+    TArray<AActor*> Old;
+    for (AActor* Each : McpHandlerUtils::GetAllLevelActors())
+    {
+        if (Each && Each->GetWorld() == &World && Each->Tags.Contains(FName(Tag)) && SoilBuilt(Plan.Prefix, Each->GetActorLabel()))
+        {
+            Old.Add(Each);
+        }
+    }
+    for (AActor* Each : Old)
+    {
+        World.EditorDestroyActor(Each, true);
+    }
+    Code = TEXT("SPAWN_FAILED");
     const FVector Corner(Spec.Min.X, Spec.Min.Y, Spec.Top);
-    Out.Cells = SpawnActorInEditorWorld<AActor>(AActor::StaticClass(), Corner, FRotator::ZeroRotator, Prefix + TEXT("_Cells"));
+    Out.Cells = SpawnActorInEditorWorld<AActor>(AActor::StaticClass(), Corner, FRotator::ZeroRotator, Plan.Prefix + TEXT("_Cells"));
     if (!Out.Cells)
     {
-        Why = TEXT("the soil's cells could not be placed in the level"), Code = TEXT("SPAWN_FAILED");
+        Why = TEXT("the soil's cells could not be placed in the level");
         return false;
     }
     Out.Cells->Tags.AddUnique(FName(Tag));
@@ -91,7 +161,7 @@ bool BuildSoil(UEngineWireSubsystem& Bridge, const FString& RequestId, UWorld& W
     Out.Cells->AddInstanceComponent(Out.Ism);
     Out.Ism->RegisterComponent();
     Out.Ism->SetStaticMesh(Cube);
-    Out.Ism->SetMaterial(0, Material);
+    Out.Ism->SetMaterial(0, &Material);
     Out.Ism->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Out.Cells->SetActorLocation(Corner);
     const FVector Scale(Spec.CellCm / 100.0, Spec.CellCm / 100.0, CellThicknessCm / 100.0);
@@ -104,11 +174,11 @@ bool BuildSoil(UEngineWireSubsystem& Bridge, const FString& RequestId, UWorld& W
     // the bedrock: under the soil's depth, as wide as the ground; bodies collide with it (they pass the ground itself)
     const FVector2D Size = FVector2D(Spec.Nx, Spec.Ny) * Spec.CellCm;
     const FVector Mid(Spec.Min.X + 0.5 * Size.X, Spec.Min.Y + 0.5 * Size.Y, Spec.Top - Spec.DepthCm - 50.0);
-    AStaticMeshActor* Rock = SpawnActorInEditorWorld<AStaticMeshActor>(AStaticMeshActor::StaticClass(), Mid, FRotator::ZeroRotator, Prefix + TEXT("_Bedrock"));
+    AStaticMeshActor* Rock = SpawnActorInEditorWorld<AStaticMeshActor>(AStaticMeshActor::StaticClass(), Mid, FRotator::ZeroRotator, Plan.Prefix + TEXT("_Bedrock"));
     UStaticMeshComponent* RockMesh = Rock ? Rock->GetStaticMeshComponent() : nullptr;
     if (!RockMesh)
     {
-        Why = TEXT("the soil's bedrock could not be placed in the level"), Code = TEXT("SPAWN_FAILED");
+        Why = TEXT("the soil's bedrock could not be placed in the level");
         return false;
     }
     Rock->Tags.AddUnique(FName(Tag));
@@ -117,15 +187,17 @@ bool BuildSoil(UEngineWireSubsystem& Bridge, const FString& RequestId, UWorld& W
     Rock->SetActorScale3D(FVector(Size.X / 100.0, Size.Y / 100.0, 1.0));
     Rock->SetActorHiddenInGame(true);
     Out.Bedrock = Rock;
-    for (const FBody& B : Spec.Bodies)
+    for (int32 K = 0; K < Spec.Bodies.Num(); ++K)
     {
-        UPrimitiveComponent* Prim = Cast<UPrimitiveComponent>(B.Actor->GetRootComponent());
-        B.Actor->Modify();
-        Prim->SetMobility(EComponentMobility::Movable);
-        Prim->SetCollisionProfileName(TEXT("PhysicsActor"));
-        Prim->SetSimulatePhysics(true);
-        Prim->SetMassOverrideInKg(NAME_None, static_cast<float>(B.MassKg), true);
+        const FBody& B = Spec.Bodies[K];
+        Out.Before.Add(SoilSimulate(B, *CastChecked<UPrimitiveComponent>(B.Actor->GetRootComponent())));
+        if (!SoilPass(Spec, B, FString::Printf(TEXT("%s_Pass%d"), *Plan.Prefix, K)))
+        {
+            Why = FString::Printf(TEXT("'%s''s pass through the ground could not be placed in the level"), *B.Name);
+            return false;
+        }
     }
+    Code.Reset();
     return true;
 }
 } // namespace McpSoil

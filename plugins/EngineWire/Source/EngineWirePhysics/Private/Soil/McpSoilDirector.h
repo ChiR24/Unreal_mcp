@@ -3,12 +3,14 @@
 
 #include "Soil/McpSoil.h"
 
-// The soil's director Blueprint (McpSoilRecipe.cpp), plain engine nodes. BeginPlay: kc, kphi and n drawn from the box; the ground hidden (the cells show the soil);
-// each body set to pass through the ground's own collision (the soil holds it up instead; a bedrock slab under the
-// soil's depth still stops it). Tick, per body: its sinkage below the soil's top; while it is in the soil, Bekker's
-// force (the same formula, McpSoilModel.h) less a settling damping, pushed up through its centre; and the cells under
-// it lowered to the rut it leaves (deepest so far: the soil does not spring back). SoilSink<k> and SoilRut<k> keep the
-// body's sinkage and the rut's depth under its centre for the Play test.
+// The soil's director Blueprint (McpSoilRecipe.cpp), plain engine nodes. BeginPlay: kc, kphi and n drawn once from the
+// box for the Play; the ground hidden (the cells show the soil). Each body passes through the ground's own collision
+// by a joint placed with it, free on every axis with collision between its two ends off (<prefix>_Pass<k>): the soil
+// holds it up instead, everything else in the level still stops it, and a bedrock slab under the soil's depth too.
+// Tick, per body: its sinkage below the soil's top; while it is in the soil, Bekker's force (the same formula,
+// McpSoilModel.h) less a settling damping, pushed up through its centre; and the cells under it lowered to the rut it
+// leaves (deepest so far: the soil does not spring back). SoilSink<k> and SoilRut<k> keep the body's sinkage and the
+// rut's depth under its centre for the Play test.
 namespace McpSoil
 {
 namespace Vars
@@ -34,15 +36,32 @@ inline double CellZ(const FSpec& Spec, double Depth) { return Spec.Top + CellLif
 
 TSharedPtr<FJsonObject> DirectorRecipe(const FSpec& Spec, const TArray<FSinkage>& Sink);
 
+/** compile_soil_sinkage's names and paths (McpSoilCompile.cpp), every refusal made before its first write. */
+struct FSoilPlan
+{
+    FString Prefix, Name, BlueprintPath, Folder, MaterialPath; // Name: the director's label, Prefix_Director
+};
+bool PlanSoil(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const FSpec& Spec, FSoilPlan& Out, FString& Why, FString& Code);
+/** The proven soil written and the reply sent: the assets first (the director Blueprint, the soil's material, each
+ *  saved), then the level's edits as one undo step, taken back on a failure. */
+void CompileSoil(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const TSharedPtr<FJsonObject>& Payload, UWorld& World,
+                 const FSoilPlan& Plan, const FSpec& Spec, const TArray<FSinkage>& Sink, const TSharedPtr<FJsonObject>& Report);
+
+/** The soil-coloured material's asset name for a soil. */
+FString SoilMaterialName(const FString& Soil);
+/** The material at Plan.MaterialPath (made once with the material tools and kept), checked saved when made now. */
+class UMaterial* SoilMaterial(UEngineWireSubsystem& Bridge, const FString& RequestId, const FSoilPlan& Plan, const FString& Soil, FString& Why, FString& Code);
+
 struct FBuilt
 {
     AActor* Cells = nullptr;
     class UInstancedStaticMeshComponent* Ism = nullptr;
     AActor* Bedrock = nullptr;
-    FString Material;
+    TArray<TSharedPtr<FJsonObject>> Before; // per body: what the compile changed, as it was
 };
-/** The heightfield's cells (Prefix_Cells, a soil-coloured material made with the material tools in Folder), the bedrock
- *  slab under the soil's depth (Prefix_Bedrock) and the bodies set to simulate at their mass. */
-bool BuildSoil(UEngineWireSubsystem& Bridge, const FString& RequestId, UWorld& World, const FSpec& Spec, const FString& Prefix, const FString& Folder, FBuilt& Out,
-               FString& Why, FString& Code);
+/** Inside the compile's undo step: the last build of Plan.Prefix taken away (its own actors: the soil tag and its exact
+ *  labels, in levels the caller may see), the heightfield's cells (Prefix_Cells), the bedrock slab under the soil's
+ *  depth (Prefix_Bedrock) and each body's pass through the ground (Prefix_Pass<k>) placed, and the bodies set to
+ *  simulate at their mass. */
+bool BuildSoil(UWorld& World, const FSpec& Spec, const FSoilPlan& Plan, class UMaterial& Material, FBuilt& Out, FString& Why, FString& Code);
 } // namespace McpSoil
