@@ -1,4 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
+
+#if MCP_HAS_SUBMIX_CONVOLUTION_REVERB
 #pragma once
 
 #include "CoreMinimal.h"
@@ -32,3 +34,5 @@ void Apply(USubmixEffectConvolutionReverbPreset& Preset);
 /** Volume sends to Submix before distance attenuation while the listener is inside it, its plate reverb off. */
 void SendTo(AAudioVolume& Volume, USoundSubmix* Submix);
 } // namespace McpConvolutionWrite
+
+#endif

@@ -1,5 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#if MCP_HAS_SUBMIX_CONVOLUTION_REVERB
+
 #include "Domains/Audio/Convolution/McpConvolutionPlay.h"
 #include "Domains/Audio/Convolution/McpConvolutionSynth.h"
 #include "Math/RandomStream.h"
@@ -160,4 +162,6 @@ bool FMcpConvolutionDecaySpanTest::RunTest(const FString& Parameters)
     TestTrue(FString::Printf(TEXT("the slower decay reads %.3f s over the room's span"), SlowerOver[2]), SlowerOver[2] >= 1.08 * Room.T30[2]);
     return true;
 }
+#endif
+
 #endif

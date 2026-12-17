@@ -5,6 +5,7 @@
 #include "Domains/Audio/McpAudioPrivate.h"
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
 #include "Domains/Audio/Modal/McpAudioNumbers.h"
+#include "Domains/Audio/Music/McpAudioWaveRate.h"
 #include "Domains/Audio/Music/McpBeatTrack.h"
 #include "Domains/Audio/Music/McpMusicCheck.h"
 #include "Domains/Audio/Music/McpMusicGraph.h"
@@ -38,9 +39,10 @@ bool ReadStem(const FString& Path, double& HeldFrames, McpMusicScore::FStem& Out
         return false;
     }
     // Its length from the import, known before it is decoded; then what was decoded.
+    const double ImportedFrames = double(Wave->Duration) * McpAudioWaveRate::Imported(*Wave);
     const FString TooLong = FString::Printf(TEXT("With %s the sounds run past %.0f million sample frames in all (about 46 minutes at 48 kHz), more than one request ")
                                             TEXT("decodes: give fewer or shorter ones."), *Wave->GetPathName(), MaxHeldFrames / 1e6);
-    if (HeldFrames + double(Wave->Duration) * Wave->GetImportedSampleRate() > MaxHeldFrames)
+    if (HeldFrames + ImportedFrames > MaxHeldFrames)
     {
         OutError = TooLong;
         return false;

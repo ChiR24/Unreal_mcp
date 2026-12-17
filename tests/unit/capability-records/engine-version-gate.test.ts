@@ -27,6 +27,9 @@ describe('availability.compiled', () => {
     for (const action of ['compile_impact_sound', 'audit_impact_sound']) {
       expect(compiled(`manage_audio.${action}`)).toEqual(['MODAL_GRAPH']);
     }
+    for (const action of ['bake_impulse_response', 'audit_impulse_response']) {
+      expect(compiled(`manage_audio.${action}`)).toEqual(['CONVOLUTION_REVERB']);
+    }
     for (const action of ['compile_adaptive_music', 'audit_adaptive_music', 'play_adaptive_music', 'set_music_state']) {
       expect(compiled(`manage_audio.${action}`)).toEqual(['MUSIC_GRAPH']);
     }

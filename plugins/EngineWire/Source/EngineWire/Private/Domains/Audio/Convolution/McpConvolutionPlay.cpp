@@ -1,5 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#if MCP_HAS_SUBMIX_CONVOLUTION_REVERB
+
 #include "Domains/Audio/Convolution/McpConvolutionPlay.h"
 #include "Domains/Audio/Convolution/McpConvolutionSynth.h"
 
@@ -261,3 +263,5 @@ FMeasure MeasureTraced(const TArray<McpAcousticTrace::FResponse>& Responses, dou
     return FromCurve(Curve, Broadband, BinSeconds);
 }
 } // namespace McpConvolutionPlay
+
+#endif

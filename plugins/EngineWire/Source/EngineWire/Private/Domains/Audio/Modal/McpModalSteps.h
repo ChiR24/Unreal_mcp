@@ -1,4 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
+
+#if MCP_HAS_EIGEN_HEADERS
 #pragma once
 
 #include "CoreMinimal.h"
@@ -95,3 +97,5 @@ void Audit(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcp
 /** The reply: what was solved and made, and the verdict when the sound was judged. */
 TSharedPtr<FJsonObject> Report(const FInputs& In, const FDerived& Derived, const FJudged* Judged);
 } // namespace McpModalSteps
+
+#endif

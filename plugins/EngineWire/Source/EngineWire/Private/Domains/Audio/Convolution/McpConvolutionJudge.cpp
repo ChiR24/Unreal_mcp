@@ -1,5 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#if MCP_HAS_SUBMIX_CONVOLUTION_REVERB
+
 #include "Domains/Audio/Convolution/McpConvolutionJudge.h"
 
 #include "Dom/JsonValue.h"
@@ -240,3 +242,5 @@ FVerdict Judge(UWorld* World, const McpAcousticAnalysis::FResult& Result)
     return Verdict;
 }
 } // namespace McpConvolutionJudge
+
+#endif

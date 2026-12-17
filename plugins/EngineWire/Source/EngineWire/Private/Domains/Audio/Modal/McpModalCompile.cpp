@@ -1,5 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#if MCP_HAS_EIGEN_HEADERS
+
 // compile_impact_sound and audit_impact_sound once the modes are solved: the MetaSound played offline from the core
 // ticker (McpMetaSoundRender), so the game thread is free while its graph builds, and the reply sent once it has
 // played, in the request's brackets (McpAudioLatentReply). A compile plays the bank on a probe with the asset's rates
@@ -258,4 +260,6 @@ void Audit(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcp
     }
 }
 } // namespace McpModalSteps
+#endif
+
 #endif
