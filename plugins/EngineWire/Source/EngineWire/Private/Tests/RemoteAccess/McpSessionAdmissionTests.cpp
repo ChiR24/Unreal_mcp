@@ -213,6 +213,29 @@ bool FMcpSessionEvenShareTest::RunTest(const FString& Parameters)
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FMcpCallAdmissionTest,
+	"EngineWire.RemoteAccess.SessionAdmission.PendingCalls",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// The pending tool calls (16, 4 a session): apps signed in from outside hold at most half, so a client on this machine
+// always finds a place while they fill theirs.
+bool FMcpCallAdmissionTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	const auto Admit = [](int32 Pending, int32 Session, int32 Remote, bool bRemote)
+	{
+		return McpSessionAdmission::AdmitCall(Pending, Session, Remote, bRemote, 16, 4);
+	};
+	TestTrue(TEXT("a remote app's call joins while the remote apps hold 7"), Admit(7, 3, 7, true) == EMcpCallAdmission::Admit);
+	TestTrue(TEXT("not once they hold 8, half the places"), Admit(8, 3, 8, true) == EMcpCallAdmission::RemoteFull);
+	TestTrue(TEXT("while a local client's call still joins"), Admit(8, 0, 8, false) == EMcpCallAdmission::Admit);
+	TestTrue(TEXT("up to the cap"), Admit(15, 0, 8, false) == EMcpCallAdmission::Admit);
+	TestTrue(TEXT("and no further, for anyone"), Admit(16, 0, 8, false) == EMcpCallAdmission::Full);
+	TestTrue(TEXT("a session holds at most 4"), Admit(5, 4, 0, false) == EMcpCallAdmission::SessionFull);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FMcpSessionPrincipalTest,
 	"EngineWire.RemoteAccess.SessionPrincipal",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

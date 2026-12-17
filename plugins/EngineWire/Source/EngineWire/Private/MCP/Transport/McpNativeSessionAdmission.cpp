@@ -64,6 +64,15 @@ FString LeastRecentlyActive(const TArray<FMcpSessionSlot>& Sessions, uint64 Snap
 
 namespace McpSessionAdmission
 {
+EMcpCallAdmission AdmitCall(int32 Pending, int32 SessionPending, int32 RemotePending, bool bRemote, int32 MaxPending,
+	int32 MaxPerSession)
+{
+	return Pending >= MaxPending ? EMcpCallAdmission::Full
+		: SessionPending >= MaxPerSession ? EMcpCallAdmission::SessionFull
+		: bRemote && RemotePending >= MaxPending / 2 ? EMcpCallAdmission::RemoteFull
+		: EMcpCallAdmission::Admit;
+}
+
 FMcpSessionAdmissionDecision Decide(const TArray<FMcpSessionSlot>& Sessions, bool bRemote, const FString& Owner,
 	uint64 SnapshotSeq, double Now)
 {

@@ -6,13 +6,11 @@
 
 namespace
 {
-// The identity of a call's owner (McpCapabilityPrincipal::CallOwner) that came in through the remote door; empty for a
-// caller on this machine.
+// The identity of a call's owner (McpNativeCallOwner) that came in through the remote door; empty for a caller on this
+// machine.
 FString RemoteIdentityOf(const FString& Owner)
 {
-	FMcpCapabilityPrincipal Remote;
-	Remote.bRemote = true;
-	const FString Mark = McpNativeCallOwner(Remote);  // the remote door's mark, with no identity after it
+	const FString Mark = McpRemoteCallOwnerMark();
 	return Owner.StartsWith(Mark, ESearchCase::CaseSensitive) ? Owner.RightChop(Mark.Len()) : FString();
 }
 }

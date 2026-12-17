@@ -1,4 +1,5 @@
-// McpNativeSessionAdmission.h — whether a new native MCP session may open, and which open session leaves to make room.
+// McpNativeSessionAdmission.h — whether a new native MCP session may open, and which open session leaves to make room;
+// whether a tool call may join the pending ones.
 //
 // Pure: the transport reads its session table into slots under SessionMutex and applies the answer in the same lock
 // (FMcpNativeTransport::OpenSession), so a session is counted, replaced and opened in one step.
@@ -47,6 +48,15 @@ struct FMcpSessionAdmissionDecision
 	bool bRemoteShare = false;
 };
 
+// Whether a tool call may join the pending ones (McpSessionAdmission::AdmitCall).
+enum class EMcpCallAdmission : uint8
+{
+	Admit,
+	Full,
+	SessionFull,
+	RemoteFull,
+};
+
 namespace McpSessionAdmission
 {
 constexpr int32 MaxSessions = 16;
@@ -59,6 +69,13 @@ constexpr double AbandonedGraceSeconds = 5.0;
 // the hour of inactivity that ends a session: a client that exits without DELETE (a crash, Ctrl-C, a container stop)
 // would otherwise hold its slot for that hour, and once every slot was held that way nobody could initialize.
 constexpr double IdleReclaimSeconds = 120.0;
+
+// Pending in all, SessionPending of its session, RemotePending of apps signed in from outside (a call answered as still
+// running keeps its place until its work ends): a tool call joins them under MaxPending, under MaxPerSession, and for an
+// app signed in from outside under half of MaxPending, so the remote apps never take the places this machine's clients
+// need.
+EMcpCallAdmission AdmitCall(int32 Pending, int32 SessionPending, int32 RemotePending, bool bRemote, int32 MaxPending,
+	int32 MaxPerSession);
 
 // The admission of a new session for Owner (bRemote: an app signed in from outside). A remote app at its share takes
 // the least recently active session, with no call running, of the app holding the most sessions when that app holds at

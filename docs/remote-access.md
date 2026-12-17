@@ -176,11 +176,12 @@ code, query strings, tokens, session ids, a search's words and a call's paramete
   app or workspace policy that allows the tool, lets later changes run without a prompt. The scopes and folder above
   are what the editor itself enforces. A change sent to `unreal_look` is refused with `READ_ONLY_TOOL` and the same call
   to send to `unreal`. Clients on this machine keep the one `unreal` tool.
-- Remote apps hold at most half of the editor's sessions (8 of 16) and notification streams (8 of 16), so they never
-  lock out the clients on this machine. At that share, a new remote session ends the least recently used session without
-  a call running of the app holding the most sessions, when it holds at least two more than the new session's app, else
-  one of that app's own (the app whose session ended gets HTTP 404 and starts a new session, as MCP says). The share
-  splits evenly between apps: none can push another below its own count.
+- Remote apps hold at most half of the editor's sessions (8 of 16), notification streams (8 of 16) and pending tool
+  calls (8 of 16, calls still running as tasks included), so they never lock out the clients on this machine. At the
+  session share, a new remote session ends the least recently used session without a call running of the app holding
+  the most sessions, when it holds at least two more than the new session's app, else one of that app's own (the app
+  whose session ended gets HTTP 404 and starts a new session, as MCP says). The share splits evenly between apps: none
+  can push another below its own count.
 
 ## How it is secured
 
