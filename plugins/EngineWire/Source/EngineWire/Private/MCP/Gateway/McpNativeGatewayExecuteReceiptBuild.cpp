@@ -39,7 +39,7 @@ bool ChangesSomething(const FString& CapabilityId)
 // keeps); then the capability's own filters: on a read, an optional parameter whose name carries a narrowing word.
 // A write's parameters say what to write and a required one names the subject, and neither narrows what comes back:
 // a rig builder's refusal named its mesh path and its output path.
-TSharedPtr<FJsonObject> NarrowingGuidance(const FString& CapabilityId)
+TSharedPtr<FJsonObject> NarrowingGuidance(const FString& CapabilityId, const TSharedPtr<FJsonObject>& OutputSchema)
 {
 	TSharedPtr<FJsonObject> Guidance = DescribeGuidance(CapabilityId);
 	const FMcpCapabilityRecord* Record = FMcpCanonicalRecordIndex::Get().FindById(CapabilityId);
@@ -54,8 +54,10 @@ TSharedPtr<FJsonObject> NarrowingGuidance(const FString& CapabilityId)
 		TEXT("summary"), TEXT("filter"), TEXT("name"), TEXT("path"), TEXT("kind"), TEXT("type"), TEXT("limit"),
 		TEXT("offset"), TEXT("page"), TEXT("cursor"), TEXT("count"), TEXT("max"), TEXT("top"), TEXT("depth")};
 	TArray<TSharedPtr<FJsonValue>> Suggestions;
-	Suggestions.Add(MakeShared<FJsonValueString>(TEXT("keep only the fields you read: options.select [\"field\", \"list.field\"]")));
-	Suggestions.Add(MakeShared<FJsonValueString>(TEXT("count a list instead of reading it: options.aggregate {\"groupBy\": \"class\"}")));
+	for (const FString& Way : McpExecuteBudget::FitSuggestions(OutputSchema))
+	{
+		Suggestions.Add(MakeShared<FJsonValueString>(Way));
+	}
 	const TArray<TSharedPtr<FJsonValue>>* Required = nullptr;
 	Record->InputSchema->TryGetArrayField(TEXT("required"), Required);
 	for (const auto& Pair : (*Properties)->Values)
@@ -210,7 +212,7 @@ TSharedPtr<FJsonObject> McpBuildGatewayExecuteReceipt(
 					: FString::Printf(TEXT("Result exceeded the gateway safety limit (%lld chars). Keep only the fields you read with options.select, count a list with options.aggregate, or narrow the request with one of this capability's own filter parameters."), SerializedChars));
 				TooLarge.bHasResultChars = true;
 				TooLarge.ResultChars = SerializedChars;
-				return McpBuildErrorReceipt(CapabilityId, TooLarge, Context, NarrowingGuidance(CapabilityId));
+				return McpBuildErrorReceipt(CapabilityId, TooLarge, Context, NarrowingGuidance(CapabilityId, OutputSchema));
 			}
 		}
 	}

@@ -35,4 +35,8 @@ bool CutStrings(TSharedPtr<FJsonObject>& Payload, int32 Budget, TArray<FString>&
  *  field left out is named in OutCuts with its size. False when what must stay is too large by itself. Refused, such
  *  a call read as a write that had failed, and sent again it ran twice or met what its first run had made. */
 bool DropLargest(TSharedPtr<FJsonObject>& Payload, const TSharedPtr<FJsonObject>& OutputSchema, int32 Limit, TArray<FString>& OutCuts);
+/** What brings any call under a limit, for a refusal to suggest: keeping fields with options.select, and counting a
+ *  list with options.aggregate where the output has one. Each names real fields of OutputSchema: a made-up name in an
+ *  example is sent as it stands. */
+TArray<FString> FitSuggestions(const TSharedPtr<FJsonObject>& OutputSchema);
 } // namespace McpExecuteBudget

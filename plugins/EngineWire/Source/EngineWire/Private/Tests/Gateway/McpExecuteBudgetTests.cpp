@@ -7,6 +7,7 @@
 #include "Dom/JsonValue.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 #include "MCP/Execute/McpNativeReceiptRedaction.h"
+#include "MCP/Gateway/McpNativeGatewayExecuteReceiptBuild.h"
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
@@ -81,6 +82,62 @@ bool FMcpExecuteBudgetTest::RunTest(const FString& Parameters)
     TSharedPtr<FJsonObject> Stuck = MakeShared<FJsonObject>();
     Stuck->SetStringField(TEXT("assetPath"), FString::ChrN(5000, TEXT('p')));
     TestFalse(TEXT("what must stay and is too large by itself still refuses"), McpExecuteBudget::DropLargest(Stuck, Contract, 1000, Left));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FMcpExecuteBudgetReceiptTest,
+    "EngineWire.Gateway.ReplyBudget.Receipt",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpExecuteBudgetReceiptTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    // A reply no rung shrinks (2000 numbers under one object, no list to page) under a 1000-character ceiling, through
+    // the receipt builder itself: a read is refused, naming real fields to keep; a call that changes something ran,
+    // so it is answered without the field that did not fit.
+    auto Typed = [](const TCHAR* Type)
+    {
+        const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
+        Out->SetStringField(TEXT("type"), Type);
+        return Out;
+    };
+    const TSharedPtr<FJsonObject> Properties = MakeShared<FJsonObject>();
+    Properties->SetObjectField(TEXT("assetPath"), Typed(TEXT("string")));
+    Properties->SetObjectField(TEXT("chains"), Typed(TEXT("number")));
+    Properties->SetObjectField(TEXT("modules"), Typed(TEXT("array")));
+    Properties->SetObjectField(TEXT("proof"), Typed(TEXT("object")));
+    const TSharedPtr<FJsonObject> Schema = Typed(TEXT("object"));
+    Schema->SetObjectField(TEXT("properties"), Properties);
+    TArray<TSharedPtr<FJsonValue>> Numbers;
+    for (int32 Index = 0; Index < 2000; ++Index)
+    {
+        Numbers.Add(MakeShared<FJsonValueNumber>(Index));
+    }
+    const TSharedPtr<FJsonObject> Proof = MakeShared<FJsonObject>();
+    Proof->SetArrayField(TEXT("samples"), Numbers);
+    const TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
+    Result->SetBoolField(TEXT("success"), true);
+    Result->SetStringField(TEXT("assetPath"), TEXT("/Game/Rigs/CR_Hero"));
+    Result->SetNumberField(TEXT("chains"), 18);
+    Result->SetObjectField(TEXT("proof"), Proof);
+    FMcpReceiptContext Context;
+    Context.Shape = MakeShared<FJsonObject>();
+    Context.Shape->SetNumberField(TEXT("maxReplyChars"), 1000);
+    const TSharedPtr<FJsonObject> Read = McpBuildGatewayExecuteReceipt(TEXT("asset.query_asset"), Schema, Context, true, TEXT("read"), Result, FString());
+    FString Code;
+    Read->TryGetStringField(TEXT("errorCode"), Code);
+    TestEqual(TEXT("a read that cannot fit is refused"), Code, FString(TEXT("RESULT_TOO_LARGE")));
+    const TArray<TSharedPtr<FJsonValue>>* Suggestions = nullptr;
+    if (TestTrue(TEXT("with suggestions"), Read->TryGetArrayField(TEXT("suggestions"), Suggestions) && Suggestions && Suggestions->Num() >= 2))
+    {
+        TestTrue(TEXT("the first names real fields to keep"), (*Suggestions)[0]->AsString().Contains(TEXT("options.select [\"assetPath\", \"chains\"]")));
+        TestTrue(TEXT("the second a real list to count"), (*Suggestions)[1]->AsString().Contains(TEXT("{\"field\": \"modules\"}")));
+    }
+    const TSharedPtr<FJsonObject> Wrote = McpBuildGatewayExecuteReceipt(TEXT("animation_physics.assemble_modular_rig"), Schema, Context, true, TEXT("built"), Result, FString());
+    TestTrue(TEXT("a call that changes something is answered"), McpReceiptSucceeded(Wrote));
+    const TArray<TSharedPtr<FJsonValue>>* Cuts = nullptr;
+    TestTrue(TEXT("with what it left out named"), Wrote->TryGetArrayField(TEXT("cuts"), Cuts) && Cuts && Cuts->Num() == 1 && (*Cuts)[0]->AsString().StartsWith(TEXT("left out proof (")));
     return true;
 }
 

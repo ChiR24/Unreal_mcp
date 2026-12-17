@@ -46,6 +46,31 @@ TSharedPtr<FJsonValue> Cut(const TSharedPtr<FJsonValue>& Value, int32 Limit, con
     }
     return Value;
 }
+
+// The first names of an output schema's fields of one kind: values (text, numbers, switches) or lists. A suggestion
+// names real fields with them: a made-up name in an example is sent as it stands.
+TArray<FString> OutputFields(const TSharedPtr<FJsonObject>& OutputSchema, bool bLists, int32 Max)
+{
+    TArray<FString> Names;
+    const TSharedPtr<FJsonObject>* Properties = nullptr;
+    if (!OutputSchema.IsValid() || !OutputSchema->TryGetObjectField(TEXT("properties"), Properties) || Properties == nullptr)
+    {
+        return Names;
+    }
+    for (const auto& Pair : (*Properties)->Values)
+    {
+        const FString Key(*Pair.Key);
+        const TSharedPtr<FJsonObject>* Property = nullptr;
+        FString Type;
+        const bool bTyped = Pair.Value.IsValid() && Pair.Value->TryGetObject(Property) && Property && (*Property)->TryGetStringField(TEXT("type"), Type);
+        const bool bKind = bLists ? Type == TEXT("array") : (Type == TEXT("string") || Type == TEXT("number") || Type == TEXT("integer") || Type == TEXT("boolean"));
+        if (bTyped && bKind && Names.Num() < Max && Key != TEXT("success") && Key != TEXT("message"))
+        {
+            Names.Add(Key);
+        }
+    }
+    return Names;
+}
 } // namespace
 
 namespace McpExecuteBudget
@@ -168,5 +193,20 @@ bool DropLargest(TSharedPtr<FJsonObject>& Payload, const TSharedPtr<FJsonObject>
     }
     Payload = Out;
     return true;
+}
+
+TArray<FString> FitSuggestions(const TSharedPtr<FJsonObject>& OutputSchema)
+{
+    const TArray<FString> Fields = OutputFields(OutputSchema, false, 3);
+    const TArray<FString> Lists = OutputFields(OutputSchema, true, 1);
+    TArray<FString> Ways;
+    Ways.Add(Fields.Num() > 0
+        ? FString::Printf(TEXT("keep only the fields you read, such as options.select [\"%s\"]"), *FString::Join(Fields, TEXT("\", \"")))
+        : FString(TEXT("keep only the fields you read with options.select (describe lists their names under outputSchema)")));
+    if (Lists.Num() > 0)
+    {
+        Ways.Add(FString::Printf(TEXT("count a list instead of reading it, such as options.aggregate {\"field\": \"%s\"}"), *Lists[0]));
+    }
+    return Ways;
 }
 } // namespace McpExecuteBudget
