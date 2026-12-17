@@ -28,7 +28,9 @@ int32 UncrossSmoothing(McpSpatial::FMesh& Mesh, const TArray<FVector3d>& Extract
 	for (;;)
 	{
 		if (Stop && Stop->load(std::memory_order_relaxed)) return Restored;
-		const TArray<TPair<int32, int32>> Pairs = McpSpatial::CrossingTriangles(Mesh, WeldTolerance);
+		// A stopped scan answers nothing: that is not "nothing crosses", so the flag is read again before the answer is used.
+		const TArray<TPair<int32, int32>> Pairs = McpSpatial::CrossingTriangles(Mesh, WeldTolerance, 100000, Stop);
+		if (Stop && Stop->load(std::memory_order_relaxed)) return Restored;
 		const int32 Before = Restored;
 		auto Restore = [&](int32 V)
 		{

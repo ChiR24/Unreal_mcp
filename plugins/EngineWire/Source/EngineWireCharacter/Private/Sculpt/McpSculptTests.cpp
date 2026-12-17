@@ -50,6 +50,12 @@ bool FMcpSculptTest::RunTest(const FString& Parameters)
 	Holed.Init(Ball.Bounds(), Voxel, 4, float(Band));
 	ApplyStroke(Ball, Band, Holed);
 	ApplyStroke(Drill, Band, Holed);
+	// A stop flag already set: the stroke leaves every node as it was.
+	FGrid Halted;
+	Halted.Init(Ball.Bounds(), Voxel, 4, float(Band));
+	const std::atomic<bool> Stop{true};
+	ApplyStroke(Ball, Band, Halted, &Stop);
+	TestTrue(TEXT("a stopped stroke changes no node"), !Halted.Phi.ContainsByPredicate([Band](float V) { return V != float(Band); }));
 	TestTrue(TEXT("the drill's axis is empty"), Holed.Sample(FVector3d(0, 0, 0)) > 0.0);
 	TestTrue(TEXT("the ball's side is solid"), Holed.Sample(FVector3d(20, 0, 0)) < 0.0);
 	const McpSpatial::FMesh Ring2 = Extract(Holed);

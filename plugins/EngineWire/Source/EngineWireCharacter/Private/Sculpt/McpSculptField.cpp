@@ -87,7 +87,7 @@ int64 Solidify(const McpSpatial::FMesh& Source, double Band, FGrid& Grid, const 
 	auto Stopped = [Stop]() { return Stop && Stop->load(std::memory_order_relaxed); };
 	if (Stopped()) return 0;
 	McpSpatial::FWindingNumber Tree;
-	Tree.Build(Source.Positions, Source.Indices);
+	Tree.Build(Source.Positions, Source.Indices, 2.0, 2, Stop);
 	// The grid's nodes in batches of whole slabs, each queried, signed and let go before the next: a cancel ends the pass
 	// at the next batch, and the nodes and winding numbers held never pass one batch.
 	const int64 Slab = int64(Grid.Dims.X) * Grid.Dims.Y;
@@ -121,7 +121,7 @@ int64 Solidify(const McpSpatial::FMesh& Source, double Band, FGrid& Grid, const 
 	return Inside;
 }
 
-void ApplyStroke(const FStroke& Stroke, double Band, FGrid& Grid)
+void ApplyStroke(const FStroke& Stroke, double Band, FGrid& Grid, const std::atomic<bool>* Stop)
 {
 	const FBox3d Box = Stroke.Bounds().ExpandBy(Band);
 	const FIntVector Lo(FMath::Max(0, FMath::FloorToInt32((Box.Min.X - Grid.Origin.X) / Grid.Voxel)), FMath::Max(0, FMath::FloorToInt32((Box.Min.Y - Grid.Origin.Y) / Grid.Voxel)),
@@ -133,6 +133,8 @@ void ApplyStroke(const FStroke& Stroke, double Band, FGrid& Grid)
 	{
 		const int32 K = Lo.Z + Slab;
 		for (int32 J = Lo.Y; J <= Hi.Y; ++J)
+		{
+			if (Stop && Stop->load(std::memory_order_relaxed)) return;
 			for (int32 I = Lo.X; I <= Hi.X; ++I)
 			{
 				float& Phi = Grid.Phi[Grid.Index(I, J, K)];
@@ -150,6 +152,7 @@ void ApplyStroke(const FStroke& Stroke, double Band, FGrid& Grid)
 				}
 				Phi = float(FMath::Clamp(V, -Band, Band));
 			}
+		}
 	}, McpCharLoops::Flags());
 }
 } // namespace McpSculpt

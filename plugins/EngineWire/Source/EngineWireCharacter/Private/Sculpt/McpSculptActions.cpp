@@ -184,8 +184,9 @@ bool HandleCompileSculpt(UEngineWireSubsystem& Self, const FString& RequestId, c
 	// The nodes the grid allocates, each axis rounded up as FGrid::DimsFor does, worked out in doubles: a side past 512
 	// (or not finite) is refused before any count is narrowed to an integer.
 	const double PadVoxels = FMath::CeilToDouble(W->Band / W->Voxel) + 1.0;
-	const FVector3d Size = W->Box.GetSize() / W->Voxel;
-	const FVector3d Across(FMath::CeilToDouble(Size.X) + 2.0 * PadVoxels + 1.0, FMath::CeilToDouble(Size.Y) + 2.0 * PadVoxels + 1.0, FMath::CeilToDouble(Size.Z) + 2.0 * PadVoxels + 1.0);
+	const FVector3d Extent = W->Box.GetSize();
+	const FVector3d Across(FMath::CeilToDouble(Extent.X / W->Voxel) + 2.0 * PadVoxels + 1.0, FMath::CeilToDouble(Extent.Y / W->Voxel) + 2.0 * PadVoxels + 1.0,
+		FMath::CeilToDouble(Extent.Z / W->Voxel) + 2.0 * PadVoxels + 1.0);
 	const bool bSides = FMath::IsFinite(Across.X) && FMath::IsFinite(Across.Y) && FMath::IsFinite(Across.Z) && Across.GetMax() <= 512.0;
 	const int64 Nodes = bSides ? int64(Across.X) * int64(Across.Y) * int64(Across.Z) : 0;
 	if (!bSides || Nodes > 64000000)

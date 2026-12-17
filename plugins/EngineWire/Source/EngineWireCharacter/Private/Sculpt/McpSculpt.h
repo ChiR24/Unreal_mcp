@@ -72,8 +72,9 @@ inline constexpr int64 SolidifyBatchNodes = 1 << 20;
  *  Band, a batch of whole slabs (at most SolidifyBatchNodes nodes, or one slab) at a time. Returns the nodes the winding
  *  number put inside. Once Stop is set the rest of the nodes are left as they are, from the next node or batch on. */
 int64 Solidify(const McpSpatial::FMesh& Source, double Band, FGrid& Grid, const std::atomic<bool>* Stop = nullptr);
-/** Applies a stroke to the nodes within its reach. */
-void ApplyStroke(const FStroke& Stroke, double Band, FGrid& Grid);
+/** Applies a stroke to the nodes within its reach; once Stop is set the rest are left as they are, from the next row of
+ *  nodes on (the caller drops a stroke cut short). */
+void ApplyStroke(const FStroke& Stroke, double Band, FGrid& Grid, const std::atomic<bool>* Stop = nullptr);
 
 /** The zero set of Grid by Kuhn tetrahedra: positions, outward counter-clockwise triangles. */
 McpSpatial::FMesh Extract(FGrid& Grid);

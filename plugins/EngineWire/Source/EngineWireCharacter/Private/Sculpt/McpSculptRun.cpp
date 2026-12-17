@@ -21,12 +21,13 @@ bool RunSculpt(FSculptWork& W, const McpCharWork::FRun& Run)
 		return true;
 	};
 	Run.Progress(5.0f, TEXT("solidifying the source"));
+	if (Stopped()) return false;
 	W.Grid.Init(W.Box, W.Voxel, W.Pad, float(W.Band));
 	W.Inside = W.Source.NumTriangles() > 0 ? Solidify(W.Source, W.Band, W.Grid, Stop) : 0;
 	for (const FStrokeSpec& S : W.Strokes)
 	{
 		if (Stopped()) return false;
-		if (S.Stroke.Op != FStroke::EOp::Paint) ApplyStroke(S.Stroke, W.Band, W.Grid);
+		if (S.Stroke.Op != FStroke::EOp::Paint) ApplyStroke(S.Stroke, W.Band, W.Grid, Stop);
 	}
 	if (Stopped()) return false;
 	Run.Progress(35.0f, TEXT("extracting the surface"));
