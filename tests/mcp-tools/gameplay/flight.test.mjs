@@ -32,7 +32,7 @@ const testCases = [
   // A level of its own, saved: a kept Play test opens it again.
   { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: `Flight_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
   spawn(PLANE, 0), spawn(OTHER, 5000), spawn(STALL, 10000), spawn(WING, 15000), spawn(GLIDER, 20000),
-  { scenario: 'COMPILE: a light aircraft, trimmed, judged and gust-proved', toolName: 'animation_physics', arguments: { action: 'compile_flight', aircraft: PLANE, blueprintPath: BP, actorName: `Flight_${ts}`, ...NAVION, category: 'B', gustCms: 300, proofSeconds: 120, keepPlayTest: true, playTestHoldSeconds: 3.5, toleranceCm: 10 }, expected: 'success', timeoutMs: 300000, captureResult: { key: 'flightTest', fromField: 'result.playTest.id' }, assertions: [
+  { scenario: 'COMPILE: a light aircraft, trimmed, judged and gust-proved', toolName: 'animation_physics', arguments: { action: 'compile_flight', aircraft: PLANE, blueprintPath: BP, actorName: `Flight_${ts}`, ...NAVION, category: 'B', gustCms: 300, proofSeconds: 280, keepPlayTest: true, playTestHoldSeconds: 3.5, toleranceCm: 10 }, expected: 'success', timeoutMs: 330000, captureResult: { key: 'flightTest', fromField: 'result.playTest.id' }, assertions: [
     { path: 'structuredContent.result.verdict', equals: 'ok', label: 'proved' },
     { path: 'structuredContent.result.director', equals: `Flight_${ts}`, label: 'placed' },
     { path: 'structuredContent.result.undo.undoable', equals: true, label: 'one undo step for the level (the Blueprint saved outside it)' },
