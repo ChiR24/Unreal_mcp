@@ -7,18 +7,85 @@
  * finder or asks McpCapabilityPrincipal::ActiveRequestPermitsObject itself, and its private loop is gone.
  */
 
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const privateRoot = resolve(process.cwd(), 'plugins/EngineWire/Source/EngineWire/Private');
+const plugins = resolve(process.cwd(), 'plugins');
+const privateRoot = resolve(plugins, 'EngineWire/Source/EngineWire/Private');
 const code = (file: string): string =>
   readFileSync(resolve(privateRoot, file), 'utf8')
     .replace(/\/\*[\s\S]*?\*\//gu, '')
     .replace(/^[ \t]*\/\/.*$/gmu, '');
 const RULE = 'McpCapabilityPrincipal::ActiveRequestPermitsObject';
 
+// The character pack's sources and the bridge plugins it drives (the modular rig, RigLogic and Texture Graph bridges),
+// tests left out.
+const CHARACTER_ROOTS = [
+  'EngineWire/Source/EngineWireCharacter/',
+  'EngineWire/Source/EngineWireModularRig/',
+  'EngineWireRigLogic/Source/',
+  'EngineWireTextureGraph/Source/',
+];
+const characterSources = (): string[] =>
+  readdirSync(plugins, { recursive: true, encoding: 'utf8' })
+    .map((file) => file.replaceAll('\\', '/'))
+    .filter((file) => CHARACTER_ROOTS.some((root) => file.startsWith(root)))
+    .filter((file) => /\.(cpp|h)$/u.test(file))
+    .filter((file) => !/\/(Intermediate|Binaries|ThirdParty|Generated)\//u.test(file))
+    .filter((file) => !/\/Tests\/|Tests\.cpp$/u.test(file));
+const stripAll = (source: string): string => source.replace(/\/\*[\s\S]*?\*\//gu, ' ').replace(/\/\/[^\n]*/gu, ' ');
+
+// The loops a TActorIterator drives: each for header with its body (a braced block, or one statement).
+const actorLoops = (text: string): string[] => {
+  const loops: string[] = [];
+  for (const found of text.matchAll(/for\s*\(\s*TActorIterator<[^;]*?>\s+It\b/gu)) {
+    let at = text.indexOf('(', found.index);
+    for (let depth = 0; at < text.length; at++) {
+      if (text[at] === '(') depth++;
+      else if (text[at] === ')' && --depth === 0) break;
+    }
+    let end = at + 1;
+    while (/\s/u.test(text[end] ?? '')) end++;
+    const braced = text[end] === '{';
+    for (let depth = 0; end < text.length; end++) {
+      const c = text[end];
+      if (c === '(' || c === '{') depth++;
+      else if ((c === ')' || c === '}') && --depth === 0 && braced) break;
+      else if (c === ';' && depth === 0 && !braced) break;
+    }
+    loops.push(text.slice(found.index, end + 1));
+  }
+  return loops;
+};
+
+// An actor matched by its label or name: what a caller names it by.
+const NAME_MATCH = new RegExp(
+  [
+    String.raw`(?:It->(?:GetActorLabel|GetActorNameOrLabel|GetName|GetFName|GetPathName)\(\)|LabelOf\(\*\*It\))\s*(?:==|!=|\.Equals\()`,
+    String.raw`(?:==|!=)\s*It->(?:GetActorLabel|GetActorNameOrLabel|GetName|GetFName|GetPathName)\(\)`,
+    String.raw`Contains\(\s*It->(?:GetActorLabel|GetActorNameOrLabel|GetName|GetFName)\(\)\s*\)`,
+  ].join('|'),
+  'u',
+);
+
 describe('actor finders keep a path-restricted caller inside its prefixes', () => {
+  it('the character pack and its bridges match a named actor only through the finders or the rule', () => {
+    // A loop over the world's actors that picks one by its label or name hands a caller an actor of any level, and
+    // answers "not found" only for those missing from every level: the character pack and the bridge plugins it drives
+    // are held to the shared finders (FindActorByNameInWorldForMcp, FindActorOfClassForMcp) as the core module is, or
+    // ask the rule inside the loop.
+    const raw: string[] = [];
+    const files = characterSources();
+    expect(files.length).toBeGreaterThan(100);
+    for (const file of files) {
+      const text = stripAll(readFileSync(join(plugins, file), 'utf8'));
+      const unchecked = actorLoops(text).filter((loop) => NAME_MATCH.test(loop) && !loop.includes(RULE));
+      if (unchecked.length > 0) raw.push(`${file}: ${unchecked.length}`);
+    }
+    expect(raw).toEqual([]);
+  });
+
   it('Geometry finds its actors through the shared class finder', () => {
     expect(code('Domains/Geometry/McpGeometryHandlers.h')).not.toContain('FindGeometryActor');
     for (const file of [
