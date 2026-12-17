@@ -1,5 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#if MCP_HAS_SUBMIX_CONVOLUTION_REVERB
+
 #include "Domains/Audio/Convolution/McpConvolutionRoute.h"
 
 #include "EffectConvolutionReverb.h"
@@ -155,3 +157,5 @@ FString PastBudget(const FRoute& Route)
                            Ir->SampleRate > 0 ? double(Frames) / Ir->SampleRate : 0.0, MaxPlayFrames);
 }
 } // namespace McpConvolutionRoute
+
+#endif

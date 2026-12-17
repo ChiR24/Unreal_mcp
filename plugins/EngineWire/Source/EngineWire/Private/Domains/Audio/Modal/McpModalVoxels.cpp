@@ -1,5 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#if MCP_HAS_EIGEN_HEADERS
+
 #include "Domains/Audio/Modal/McpModalVoxels.h"
 
 #include "DynamicMesh/DynamicMesh3.h"
@@ -240,3 +242,5 @@ bool VoxelizeAt(UStaticMesh* Mesh, const FVector& Scale, double EdgeCm, FShape& 
     return true;
 }
 } // namespace McpModalVoxels
+
+#endif

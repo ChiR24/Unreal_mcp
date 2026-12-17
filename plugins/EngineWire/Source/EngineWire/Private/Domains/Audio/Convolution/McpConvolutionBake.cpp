@@ -1,5 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#if MCP_HAS_SUBMIX_CONVOLUTION_REVERB
+
 #include "Domains/Audio/Acoustics/McpAcousticAnalysis.h"
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
 #include "Domains/Audio/Outputs/McpAudioOutputs.h"
@@ -13,6 +15,11 @@
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "Sound/SoundSubmix.h"
 #include "SubmixEffects/SubmixEffectConvolutionReverb.h"
+#include "Core/Compatibility/McpCompiledFeatures.h"
+
+// bake_impulse_response and audit_impulse_response write and play the convolution reverb: a build without its
+// effect classes reads them unavailable (their records' availability.compiled).
+MCP_COMPILED_FEATURE(CONVOLUTION_REVERB)
 
 namespace McpAudioHandlers
 {
@@ -232,3 +239,25 @@ bool HandleConvolutionActions(UEngineWireSubsystem* Self, const FString& Request
     return true;
 }
 } // namespace McpAudioHandlers
+
+#else
+#include "Domains/Audio/McpAudioPrivate.h"
+
+namespace McpAudioHandlers
+{
+// The convolution reverb's effect classes are public in the Synthesis plugin of UE 5.1 and later; a build without
+// them reads the actions unavailable (their records' availability.compiled) and is answered here.
+bool HandleConvolutionActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload,
+                              TSharedPtr<FMcpBridgeWebSocket> Socket)
+{
+    if (Lower != TEXT("bake_impulse_response") && Lower != TEXT("audit_impulse_response"))
+    {
+        return false;
+    }
+    Self->SendAutomationError(Socket, RequestId,
+        FString::Printf(TEXT("%s needs the convolution reverb of UE 5.1 or later; this build has none. Nothing was done."), *Lower),
+        TEXT("NOT_SUPPORTED_IN_VERSION"));
+    return true;
+}
+} // namespace McpAudioHandlers
+#endif

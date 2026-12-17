@@ -37,10 +37,26 @@ bool ReadStem(const FString& Path, double& HeldFrames, McpMusicScore::FStem& Out
         OutCode = TEXT("PATH_NOT_PERMITTED");
         return false;
     }
-    // Its length from the import, known before it is decoded; then what was decoded.
+    // Its length from the import, known before it is decoded; then what was decoded. The engine before
+    // GetImportedSampleRate answers the same count only with the imported PCM itself, copied here once rather than
+    // decoded into floats below.
+    double ImportedFrames = 0.0;
+#if MCP_HAS_SOUNDWAVE_IMPORTED_SAMPLE_RATE_GETTER
+    ImportedFrames = double(Wave->Duration) * double(Wave->GetImportedSampleRate());
+#else
+    {
+        TArray<uint8> Pcm;
+        uint32 Rate = 0;
+        uint16 Channels = 0;
+        if (Wave->GetImportedSoundWaveData(Pcm, Rate, Channels) && Channels > 0)
+        {
+            ImportedFrames = double(Pcm.Num()) / double(sizeof(int16)) / double(Channels);
+        }
+    }
+#endif
     const FString TooLong = FString::Printf(TEXT("With %s the sounds run past %.0f million sample frames in all (about 46 minutes at 48 kHz), more than one request ")
                                             TEXT("decodes: give fewer or shorter ones."), *Wave->GetPathName(), MaxHeldFrames / 1e6);
-    if (HeldFrames + double(Wave->Duration) * Wave->GetImportedSampleRate() > MaxHeldFrames)
+    if (HeldFrames + ImportedFrames > MaxHeldFrames)
     {
         OutError = TooLong;
         return false;

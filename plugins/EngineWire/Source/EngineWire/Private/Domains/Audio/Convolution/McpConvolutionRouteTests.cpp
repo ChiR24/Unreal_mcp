@@ -1,5 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#if MCP_HAS_SUBMIX_CONVOLUTION_REVERB
+
 // What audit_impulse_response measures of a volume's route, and what a bake changes before it stands: a route whose
 // submix plays at other than the engine's default levels, or whose chain the volume overrides, is not measured as a
 // whole; a bake writes its preset's fields only, and the running audio device hears them once Apply passes them on.
@@ -102,4 +104,6 @@ bool FMcpConvolutionWriteHeldTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("until Apply passes the write on"), Preset->GetSettings().WetVolumeDb, 0.0f);
     return true;
 }
+#endif
+
 #endif

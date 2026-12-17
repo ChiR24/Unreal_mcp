@@ -1,4 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
+
+#if MCP_HAS_SUBMIX_CONVOLUTION_REVERB
 #pragma once
 
 #include "CoreMinimal.h"
@@ -28,3 +30,5 @@ TArray<float> DiracSequence(int32 Samples, double SampleRate, double DirectSecon
 // Each ratio held within 1/4 to 4.
 void Correct(TArray<double>& Gain, const TArray<double>& Target, const TArray<double>& Heard, bool bDecay);
 } // namespace McpConvolutionSynth
+
+#endif

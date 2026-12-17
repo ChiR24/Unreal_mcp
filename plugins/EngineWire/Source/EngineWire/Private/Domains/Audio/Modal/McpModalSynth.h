@@ -1,4 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
+
+#if MCP_HAS_EIGEN_HEADERS
 #pragma once
 
 #include "CoreMinimal.h"
@@ -75,3 +77,5 @@ double PulseSpectrum(double Hz, double ContactS, double SampleRate, double Decay
 /** The half-sine contact force's spectrum magnitude (per unit peak force, s). */
 double ContactSpectrum(double Hz, double ContactS);
 } // namespace McpModalSynth
+
+#endif

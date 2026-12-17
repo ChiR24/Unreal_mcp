@@ -1,5 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#if MCP_HAS_SUBMIX_CONVOLUTION_REVERB
+
 #include "Domains/Audio/Convolution/McpConvolutionPlay.h"
 #include "Domains/Audio/Convolution/McpConvolutionRoute.h"
 #include "Domains/Audio/Convolution/McpConvolutionSynth.h"
@@ -168,4 +170,6 @@ bool FMcpConvolutionBudgetTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("9 s is past the budget"), McpConvolutionRoute::PastBudget(Route).Contains(TEXT("past the")));
     return true;
 }
+#endif
+
 #endif
