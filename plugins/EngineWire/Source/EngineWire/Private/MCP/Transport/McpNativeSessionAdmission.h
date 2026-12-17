@@ -18,6 +18,8 @@ struct FMcpSessionSlot
 	uint64 LastCallSeq = 0;
 	// Its principal came through the remote door.
 	bool bRemote = false;
+	// Whose it is (McpCapabilityPrincipal::CallOwner of its principal): an app's sessions are counted together.
+	FString Owner;
 	// A request came after its initialize.
 	bool bUsed = false;
 	// A tools/call of it was open when the transport listed the open calls.
@@ -29,7 +31,8 @@ struct FMcpSessionSlot
 enum class EMcpSessionAdmission : uint8
 {
 	Open,
-	// The apps signed in from outside hold their share, each with a call running.
+	// The apps signed in from outside hold their share, and none of it may make room for this app: its own sessions
+	// each have a call running, and no other app holds two more than it does with one free.
 	RemoteFull,
 	// Every session is in use or streaming.
 	Full,
@@ -57,10 +60,13 @@ constexpr double AbandonedGraceSeconds = 5.0;
 // would otherwise hold its slot for that hour, and once every slot was held that way nobody could initialize.
 constexpr double IdleReclaimSeconds = 120.0;
 
-// The admission of a new session (bRemote: for an app signed in from outside). A remote app at its share replaces its
-// own least recently active session that has no call running; any client at the cap replaces an abandoned session,
-// else one idle for IdleReclaimSeconds, never one with a call or stream open. SnapshotSeq is the call admission number
-// read before the open calls were listed: a session whose LastCallSeq is above it admitted a call that list may have
-// missed, so it is never replaced, and with nothing else to replace the new session is refused.
-FMcpSessionAdmissionDecision Decide(const TArray<FMcpSessionSlot>& Sessions, bool bRemote, uint64 SnapshotSeq, double Now);
+// The admission of a new session for Owner (bRemote: an app signed in from outside). A remote app at its share takes
+// the least recently active session, with no call running, of the app holding the most sessions when that app holds at
+// least two more than it does, else replaces its own least recently active one: the share splits evenly between the
+// apps, and none can push another below its own count or keep it out. Any client at the cap replaces an abandoned
+// session, else one idle for IdleReclaimSeconds, never one with a call or stream open. SnapshotSeq is the call
+// admission number read before the open calls were listed: a session whose LastCallSeq is above it admitted a call that
+// list may have missed, so it is never replaced, and with nothing else to replace the new session is refused.
+FMcpSessionAdmissionDecision Decide(const TArray<FMcpSessionSlot>& Sessions, bool bRemote, const FString& Owner,
+	uint64 SnapshotSeq, double Now);
 }

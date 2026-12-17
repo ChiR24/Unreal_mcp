@@ -8,6 +8,42 @@ bool IsNewlyBusy(const FMcpSessionSlot& Slot, uint64 SnapshotSeq)
 	return Slot.LastCallSeq > SnapshotSeq;
 }
 
+// The remote sessions Owner holds (owners compared exactly: an id differing only in letter case is another app's).
+int32 HeldBy(const TArray<FMcpSessionSlot>& Sessions, const FString& Owner)
+{
+	int32 Held = 0;
+	for (const FMcpSessionSlot& Slot : Sessions)
+	{
+		Held += Slot.bRemote && Slot.Owner.Equals(Owner, ESearchCase::CaseSensitive) ? 1 : 0;
+	}
+	return Held;
+}
+
+// At the remote share, the session another app gives up for Owner: of the app holding the most, when it holds at least
+// two more than Owner does, its least recently active with no call running; empty when no app holds that many.
+FString TakenFromLargerApp(const TArray<FMcpSessionSlot>& Sessions, const FString& Owner, uint64 SnapshotSeq)
+{
+	const int32 Mine = HeldBy(Sessions, Owner);
+	FString Taken;
+	int32 TakenHeld = 0;
+	double TakenActivity = TNumericLimits<double>::Max();
+	for (const FMcpSessionSlot& Slot : Sessions)
+	{
+		if (!Slot.bRemote || Slot.bCallInFlight || IsNewlyBusy(Slot, SnapshotSeq) || Slot.Owner.Equals(Owner, ESearchCase::CaseSensitive))
+		{
+			continue;
+		}
+		const int32 Held = HeldBy(Sessions, Slot.Owner);
+		if (Held > Mine + 1 && (Held > TakenHeld || (Held == TakenHeld && Slot.LastActivity < TakenActivity)))
+		{
+			Taken = Slot.Id;
+			TakenHeld = Held;
+			TakenActivity = Slot.LastActivity;
+		}
+	}
+	return Taken;
+}
+
 // The least recently active session Pick takes; empty when it takes none.
 template <typename FPick>
 FString LeastRecentlyActive(const TArray<FMcpSessionSlot>& Sessions, uint64 SnapshotSeq, FPick&& Pick)
@@ -28,7 +64,8 @@ FString LeastRecentlyActive(const TArray<FMcpSessionSlot>& Sessions, uint64 Snap
 
 namespace McpSessionAdmission
 {
-FMcpSessionAdmissionDecision Decide(const TArray<FMcpSessionSlot>& Sessions, bool bRemote, uint64 SnapshotSeq, double Now)
+FMcpSessionAdmissionDecision Decide(const TArray<FMcpSessionSlot>& Sessions, bool bRemote, const FString& Owner,
+	uint64 SnapshotSeq, double Now)
 {
 	FMcpSessionAdmissionDecision Decision;
 	if (bRemote)
@@ -41,9 +78,16 @@ FMcpSessionAdmissionDecision Decide(const TArray<FMcpSessionSlot>& Sessions, boo
 		if (RemoteSessions >= MaxRemoteSessions)
 		{
 			// A chat app opens a session per conversation and seldom ends one (and keeps a notification stream open on
-			// each): its oldest without a call running makes room for its newest, which leaves the table under the cap.
-			Decision.Replaced = LeastRecentlyActive(Sessions, SnapshotSeq,
-				[](const FMcpSessionSlot& Slot) { return Slot.bRemote && !Slot.bCallInFlight; });
+			// each): an app holding two more than this one gives up its oldest without a call running, else this app's
+			// own oldest makes room for its newest. Either leaves the table under the cap.
+			Decision.Replaced = TakenFromLargerApp(Sessions, Owner, SnapshotSeq);
+			if (Decision.Replaced.IsEmpty())
+			{
+				Decision.Replaced = LeastRecentlyActive(Sessions, SnapshotSeq, [&Owner](const FMcpSessionSlot& Slot)
+				{
+					return Slot.bRemote && !Slot.bCallInFlight && Slot.Owner.Equals(Owner, ESearchCase::CaseSensitive);
+				});
+			}
 			Decision.Result = Decision.Replaced.IsEmpty() ? EMcpSessionAdmission::RemoteFull : EMcpSessionAdmission::Open;
 			Decision.bRemoteShare = !Decision.Replaced.IsEmpty();
 			return Decision;
