@@ -144,7 +144,9 @@ bool FMcpPathGateWorldsTest::RunTest(const FString& Parameters)
 
 	UPhysicalMaterial* Asset = Fixture.Make<UPhysicalMaterial>(Fixture.TeamB, TEXT("PM_WorldsFocus"));
 	UAssetEditorSubsystem* Editors = GEditor->GetEditorSubsystem<UAssetEditorSubsystem>();
-	if (!FSlateApplication::IsInitialized() || !Editors || !Editors->OpenEditorForAsset(Asset))
+	// Where an asset editor cannot close again (an editor that never renders, on an engine that ends the process then),
+	// none is opened, as EngineWire opens none there.
+	if (!FSlateApplication::IsInitialized() || !McpHandlerUtils::CanOpenEditorWindows() || !Editors || !Editors->OpenEditorForAsset(Asset))
 	{
 		AddWarning(TEXT("No asset editor opens here; get_editor_focus is proven where one does."));
 		return true;
