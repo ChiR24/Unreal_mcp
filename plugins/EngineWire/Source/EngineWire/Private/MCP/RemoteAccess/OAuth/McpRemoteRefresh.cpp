@@ -77,7 +77,7 @@ bool MintLocked(FState& S, FMcpRemoteGrant& Grant, const TArray<FString>& Scopes
 	{
 		S.Access.Remove(S.Access.CreateConstIterator().Key());
 	}
-	S.Access.Add(OutAccessHash, FAccess{ Grant.Id, Scopes, FPlatformTime::Seconds() + Config.AccessTokenSeconds });
+	S.Access.Add(OutAccessHash, FAccess{ Grant.Id, Scopes, FDeadline::In(Config.AccessTokenSeconds) });
 	if (Grant.RefreshKey.IsEmpty() && !Grant.RefreshHash.IsEmpty())
 	{
 		// The token this replaces was made unsigned (a grant saved before refresh tokens were): only its hash knows it.

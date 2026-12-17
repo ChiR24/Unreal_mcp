@@ -26,7 +26,7 @@ void SweepSignInsLocked(FState& S)
 	}
 	for (auto It = S.Links.CreateIterator(); It; ++It)
 	{
-		if (It.Value().ExpiresAt < Now)
+		if (It.Value().Expires.Passed())
 		{
 			It.RemoveCurrent();
 		}
@@ -158,7 +158,7 @@ bool Approve(const FString& Id, const FString& ApprovedBy, const FMcpRemoteChoic
 	Issued.Resource = Found->Resource;
 	Issued.ApprovedBy = ApprovedBy;
 	Issued.Choice = Choice;
-	Issued.ExpiresAt = FPlatformTime::Seconds() + CodeLifeSeconds;
+	Issued.Expires = FDeadline::In(CodeLifeSeconds);
 	S.Codes.Add(CodeHash, MoveTemp(Issued));
 	Found->Choice = Choice;
 	Found->Code = Code;
@@ -208,12 +208,12 @@ FString CreateLink(const FMcpRemoteChoice& Choice, int32 Seconds)
 		double SoonestAt = TNumericLimits<double>::Max();
 		for (const TPair<FString, FLink>& Pair : S.Links)
 		{
-			Soonest = Pair.Value.ExpiresAt < SoonestAt ? Pair.Key : Soonest;
-			SoonestAt = FMath::Min(SoonestAt, Pair.Value.ExpiresAt);
+			Soonest = Pair.Value.Expires.Mono < SoonestAt ? Pair.Key : Soonest;
+			SoonestAt = FMath::Min(SoonestAt, Pair.Value.Expires.Mono);
 		}
 		S.Links.Remove(Soonest);
 	}
-	S.Links.Add(CodeHash, FLink{ Choice, FPlatformTime::Seconds() + FMath::Clamp(Seconds, 60, 3600) });
+	S.Links.Add(CodeHash, FLink{ Choice, FDeadline::In(FMath::Clamp(Seconds, 60, 3600)) });
 	return Code;
 }
 

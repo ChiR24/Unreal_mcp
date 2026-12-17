@@ -37,18 +37,17 @@ bool RedirectAgrees(const FCode& Issued, const FString& Presented)
 
 void SweepTokensLocked(FState& S)
 {
-	const double Now = FPlatformTime::Seconds();
 	for (auto It = S.Codes.CreateIterator(); It; ++It)
 	{
 		// A used code is remembered 10 minutes past its life, so a replay can still be caught and answered.
-		if (It.Value().ExpiresAt + 600.0 < Now)
+		if (It.Value().Expires.Passed(600.0))
 		{
 			It.RemoveCurrent();
 		}
 	}
 	for (auto It = S.Access.CreateIterator(); It; ++It)
 	{
-		if (It.Value().ExpiresAt < Now)
+		if (It.Value().Expires.Passed())
 		{
 			It.RemoveCurrent();
 		}
@@ -75,7 +74,7 @@ bool RedeemCode(const FString& Code, const FString& ClientId, const FString& Red
 		return Refuse(OutError, EKind::Unavailable, TEXT("the editor could not compute a digest; try again"));
 	}
 	FCode* Found = S.Codes.Find(CodeHash);
-	if (!Found || (Found->ExpiresAt < FPlatformTime::Seconds() && !Found->bUsed))
+	if (!Found || (Found->Expires.Passed() && !Found->bUsed))
 	{
 		return Refuse(OutError, EKind::InvalidGrant, TEXT("the authorization code is unknown or expired"));
 	}
@@ -220,7 +219,7 @@ FMcpCapabilityPrincipal ResolveAccess(const FString& AccessToken, const FString&
 	FScopeLock Lock(&S.Mutex);
 	EnsureLoadedLocked(S);
 	const FAccess* Access = S.Access.Find(Hash);
-	FMcpRemoteGrant* Grant = Access && Access->ExpiresAt >= FPlatformTime::Seconds() ? S.Grants.Find(Access->GrantId) : nullptr;
+	FMcpRemoteGrant* Grant = Access && !Access->Expires.Passed() ? S.Grants.Find(Access->GrantId) : nullptr;
 	if (!Grant || !Grant->Resource.Equals(Resource, ESearchCase::CaseSensitive))
 	{
 		return Principal;

@@ -7,6 +7,7 @@
 #include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "MCP/RemoteAccess/Net/McpRemoteCrypto.h"
 #include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
+#include "MCP/RemoteAccess/OAuth/McpRemoteStorePrivate.h"
 #include "Tests/RemoteAccess/McpRemoteSignInTesting.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -115,6 +116,25 @@ bool FMcpRemoteSignInRedirectTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("a code taken for another resource is refused"), McpRemoteStore::RedeemCode(ApprovedCode(Client, Resource,
 		Choice), Client, Redirect, RfcVerifier, Resource + TEXT("/"), Tokens, Error));
 	TestTrue(TEXT("as invalid_target"), Error.Kind == FMcpRemoteTokenError::EKind::InvalidTarget);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpRemoteSignInLifetimeTest, "EngineWire.RemoteAccess.SignIn.Lifetime",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpRemoteSignInLifetimeTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	// A 10-minute link made at editor clock 0 and wall clock 400 (codes and access tokens end the same way).
+	const McpRemoteStoreDetail::FDeadline Link{ 600.0, 1000 };
+	TestFalse(TEXT("halfway through its life it is live"), Link.PassedAt(300.0, 700));
+	TestTrue(TEXT("after the machine slept 8 hours (the editor's clock stood still) it has ended"), Link.PassedAt(300.0, 700 + 28800));
+	TestTrue(TEXT("with the wall clock set back a day, it still ends on the editor's clock"), Link.PassedAt(700.0, 700 - 86400));
+	TestFalse(TEXT("a used code kept 10 minutes past its life to catch a replay is kept"), Link.PassedAt(900.0, 1300, 600.0));
+	TestTrue(TEXT("and then goes"), Link.PassedAt(1300.0, 1700, 600.0));
+	const McpRemoteStoreDetail::FDeadline Fresh = McpRemoteStoreDetail::FDeadline::In(600.0);
+	TestFalse(TEXT("one made now is live"), Fresh.Passed());
+	TestTrue(TEXT("on both clocks"), Fresh.Wall >= McpRemoteStoreDetail::UnixNow() + 599 && Fresh.Mono > FPlatformTime::Seconds() + 599.0);
 	return true;
 }
 

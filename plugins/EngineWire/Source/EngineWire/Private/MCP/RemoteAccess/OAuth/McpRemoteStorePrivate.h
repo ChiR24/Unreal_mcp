@@ -7,12 +7,38 @@
 #include "CoreMinimal.h"
 #include "Internationalization/LocKeyFuncs.h"
 #include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
+#include "HAL/PlatformTime.h"
 #include "Misc/DateTime.h"
 #include "Misc/ScopeLock.h"
 
 namespace McpRemoteStoreDetail
 {
 	constexpr double PendingLifeSeconds = 600.0;   // a sign-in in progress lasts 10 minutes
+
+	inline int64 UnixNow()
+	{
+		return FDateTime::UtcNow().ToUnixTimestamp();
+	}
+
+	/** When a code, access token or link ends: once either the editor's own clock (FPlatformTime, which on Linux and
+	 *  macOS stands still while the machine sleeps) or the wall clock (which can be set back) says its life is over, so
+	 *  neither a sleep nor a clock change stretches it. */
+	struct FDeadline
+	{
+		double Mono = 0.0;
+		int64 Wall = 0;
+
+		static FDeadline In(double Seconds)
+		{
+			return { FPlatformTime::Seconds() + Seconds, UnixNow() + static_cast<int64>(FMath::CeilToDouble(Seconds)) };
+		}
+		/** Whether it ended at least Grace seconds ago, at these clocks' readings (by default, now). */
+		bool Passed(double Grace = 0.0) const { return PassedAt(FPlatformTime::Seconds(), UnixNow(), Grace); }
+		bool PassedAt(double MonoNow, int64 WallNow, double Grace = 0.0) const
+		{
+			return MonoNow > Mono + Grace || static_cast<double>(WallNow) > static_cast<double>(Wall) + Grace;
+		}
+	};
 
 	struct FCode
 	{
@@ -24,7 +50,7 @@ namespace McpRemoteStoreDetail
 		FString Resource;
 		FString ApprovedBy;
 		FMcpRemoteChoice Choice;
-		double ExpiresAt = 0.0;
+		FDeadline Expires;
 		bool bUsed = false;
 		FString GrantId;     // the grant its first use made: revoked if the code comes again
 	};
@@ -33,13 +59,13 @@ namespace McpRemoteStoreDetail
 	{
 		FString GrantId;
 		TArray<FString> Scopes;
-		double ExpiresAt = 0.0;
+		FDeadline Expires;
 	};
 
 	struct FLink
 	{
 		FMcpRemoteChoice Choice;
-		double ExpiresAt = 0.0;
+		FDeadline Expires;
 	};
 
 	// Codes, token hashes and ids are base64url, where case matters: keys compare exactly (an FString key ignores case).
@@ -66,11 +92,6 @@ namespace McpRemoteStoreDetail
 	/** The test store in place of the owner's on this thread; null outside an FTestScope. */
 	McpRemoteStore::FTestStore*& TestStoreSlot();
 #endif
-
-	inline int64 UnixNow()
-	{
-		return FDateTime::UtcNow().ToUnixTimestamp();
-	}
 
 	inline bool Refuse(FMcpRemoteTokenError& Out, FMcpRemoteTokenError::EKind Kind, const FString& Text)
 	{
