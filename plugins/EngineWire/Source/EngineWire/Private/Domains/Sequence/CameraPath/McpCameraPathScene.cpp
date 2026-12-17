@@ -4,7 +4,9 @@
 #include "Domains/Sequence/CameraPath/McpCameraPathScene.h"
 
 #include "CineCameraComponent.h"
+#include "Components/MeshComponent.h"
 #include "Components/PrimitiveComponent.h"
+#include "Components/SplineMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Domains/ControlActor/Placement/McpPlacementMount.h"
 #include "Domains/Sequence/Cinematics/McpSeqCine.h"
@@ -47,19 +49,20 @@ bool SequenceMovesActor(ULevelSequence& Sequence, AActor& Actor, UWorld& World)
     return false;
 }
 
-// A visible collision primitive the clearance reader cannot turn into triangles (skeletal, procedural or landscape
-// geometry, for instance). Decals and invisible helper primitives are not obstacles.
-bool HasUnsupportedCollisionGeometry(const AActor& Actor)
-{
+// A visible mesh the clearance reader cannot turn into the triangles it draws (a skeletal or procedural mesh, for
+// instance, or a spline-deformed static mesh). Decals and invisible helper primitives are not solid obstacles.
+bool HasUnsupportedRenderedMesh(const AActor& Actor) {
     TInlineComponentArray<UPrimitiveComponent*> Components(&Actor);
     for (const UPrimitiveComponent* Component : Components)
     {
+        if (!Component || !Component->IsRegistered() || !Component->IsVisible() || Component->bHiddenInGame) continue;
+        if (Cast<USplineMeshComponent>(Component)) return true; // its static mesh is drawn spline-deformed, which ReadActor does not reproduce
         const bool bReadable = Cast<UStaticMeshComponent>(Component) != nullptr
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
                                || Cast<UDynamicMeshComponent>(Component) != nullptr
 #endif
             ;
-        if (!bReadable && Component && Component->IsRegistered() && Component->IsVisible() && Component->GetCollisionEnabled() != ECollisionEnabled::NoCollision) return true;
+        if (!bReadable && Cast<UMeshComponent>(Component)) return true;
     }
     return false;
 }
@@ -126,7 +129,7 @@ int32 FScene::BuildClearance(const FBox& Region)
     {
         AActor* Actor = *It;
         const bool bReadableMesh = Actor && (Actor->FindComponentByClass<UStaticMeshComponent>() || Actor->FindComponentByClass<UDynamicMeshComponent>());
-        const bool bUnsupported = Actor && HasUnsupportedCollisionGeometry(*Actor);
+        const bool bUnsupported = Actor && HasUnsupportedRenderedMesh(*Actor);
         if (!Actor || Skipped.Contains(Actor) || (!bReadableMesh && !bUnsupported))
         {
             continue;
