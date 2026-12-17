@@ -13,6 +13,8 @@
  *   A slush patch beside it, its compile pointed at the snow field's director Blueprint, is refused BLUEPRINT_IN_USE and
  *   leaves its crate Static with its own collision; compiled with its own Blueprint, the Static lamp attached on the crate
  *   is carried to Movable with it and listed, and undo puts the crate and the lamp back.
+ *   Rebuilt on coarser cells into the same Blueprint and undone, the level holds the Swedish build while the Blueprint
+ *   holds the coarse one: the director sees the two differ and does nothing, so the coarse build's Play test fails.
  *   Recompiled into another director Blueprint, the snow field's director is replaced, not joined by a second one under
  *   the same label: one director answers to it and the crate rests at its proven sinkage again. A second soil over the
  *   snow field's crate under another actorName is refused BODY_IN_USE, naming the director that holds it up.
@@ -132,6 +134,16 @@ const testCases = [
     { path: `${R}.bodies.0.sinkageCm.1`, lte: 24.32, label: 'the plate proven at its closed form' }] },
   { scenario: 'RUN: the crate rests deeper in the softer snow, at the closed form', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:soilModuli}'] }, expected: 'success', timeoutMs: 900000, assertions: [
     { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
+  // The director Blueprint is saved before the level's undo step: undone, the level holds the Swedish build again while the
+  // class holds the coarse one. The director sees its level holds another build and does nothing, so the coarse
+  // compile's Play test fails rather than the coarse grid running over the Swedish cells.
+  { scenario: 'COMPILE: the snow field rebuilt on coarser cells into the same Blueprint', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ...SOIL, cellCm: 50, blueprintPath: `${DIR}/BP_SoilDirector`, actorName: PREFIX, soilFolder: `${DIR}/Soil`, keepPlayTest: true }, expected: 'success', timeoutMs: 900000, captureResult: { key: 'soilCoarse', fromField: 'result.playTest.id' }, assertions: [
+    { path: `${R}.director`, equals: `${PREFIX}_Director`, label: 'the same director' },
+    { path: `${R}.undo.undoable`, equals: true, label: 'one undo step' }] },
+  { scenario: 'UNDO: the coarse rebuild taken back in the level', toolName: 'control_editor', arguments: { action: 'undo' }, expected: 'success', assertions: [
+    { path: `${R}.transaction`, equals: 'Compile Soil Sinkage', label: 'the compile\'s step' }] },
+  { scenario: 'RUN: undone, the director refuses the coarse build over the Swedish cells and holds nothing up', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:soilCoarse}'] }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.results.0.verdict`, equals: 'fail', label: 'the coarse build does not run' }] },
   { scenario: 'ERROR: a slush patch compiled into the snow field\'s director Blueprint', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ground: GROUND, bodies: [{ actorName: SLUSH_CRATE, massKg: 400 }], soil: 'snow_us', blueprintPath: `${DIR}/BP_SoilDirector`, actorName: SLUSH, soilFolder: `${DIR}/Soil` }, expected: 'error|BLUEPRINT_IN_USE', assertions: [
     { path: 'structuredContent.message', includes: `${PREFIX}_Director`, label: 'names the director the class serves' }] },
   { scenario: 'VERIFY: the refused compile left the slush crate its own collision', ...prop(SLUSH_CRATE, 'BodyInstance.CollisionProfileName'), assertions: [
@@ -185,7 +197,7 @@ const testCases = [
   { scenario: 'ERROR: compiling during Play', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ...SOIL }, expected: 'error|EDITOR_STATE_MISMATCH|PIE_ACTIVE' },
   { scenario: 'Cleanup: stop Play', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
 
-  ...['soilTest', 'soilTight', 'soilModuli', 'soilMoved', 'soilPallet'].map(key => ({ scenario: `Cleanup: the kept test ${key}`, toolName: 'control_editor', arguments: { action: 'delete_play_test', id: `${'$'}{captured:${key}}` }, expected: 'success|not found' })),
+  ...['soilTest', 'soilTight', 'soilModuli', 'soilCoarse', 'soilMoved', 'soilPallet'].map(key => ({ scenario: `Cleanup: the kept test ${key}`, toolName: 'control_editor', arguments: { action: 'delete_play_test', id: `${'$'}{captured:${key}}` }, expected: 'success|not found' })),
   { scenario: 'Cleanup: the soil', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: 'EngineWire physics soil' }, expected: 'success|not found' },
   ...[GROUND, CRATE, WHEEL, LAMP, SLUSH_CRATE, BAY, PALLET, `SoilStart_${ts}`].map(name => ({ scenario: `Cleanup: ${name}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: name }, expected: 'success|not found' })),
   { scenario: 'Cleanup: the directors\' own Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', path: `/Game/Soil/${LEVEL}`, force: true }, expected: 'success|not found' },
