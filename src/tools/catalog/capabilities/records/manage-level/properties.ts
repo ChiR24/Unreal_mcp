@@ -75,5 +75,5 @@ export const UNSAVED_BY = {
     required: ['package', 'kind', 'journalled', 'clients', 'byUser'],
     additionalProperties: false,
   },
-  description: 'One row per package of unsavedPackages, in the same order: whose unsaved change it holds. A package another client or the user changed (byYou false) is theirs to save or drop: saveDirtyPackages and discardUnsaved act on it too.',
+  description: 'One row per package of unsavedPackages, in the same order: whose unsaved change it holds. A package another client or the user changed (byYou false) is theirs to save or drop: saveDirtyPackages and discardUnsaved act on it too, except for a caller held to content paths, which is told of, saves and drops only its own (another team\'s unsaved level still refuses its load).',
 } as const;

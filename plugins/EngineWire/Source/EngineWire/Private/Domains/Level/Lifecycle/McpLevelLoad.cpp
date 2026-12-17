@@ -174,8 +174,9 @@ bool HandleLoadLevelAction(UEngineWireSubsystem& Subsystem, const FString& Reque
 
       TSharedPtr<FJsonObject> LossDetails;
       // The level's /Game path, which the reply names: the file path it loads from is not the caller's to see.
-      const FString Loss = bDiscardUnsaved ? FString() : McpSafeOperations::McpRefuseLoadOverUnsavedLevels(
-          ExpectedLoadedPath, TEXT("Pass saveDirtyPackages true to save them first, or discardUnsaved true to drop them."), LossDetails);
+      const FString Loss = McpSafeOperations::McpRefuseLoadOverUnsavedLevels(
+          ExpectedLoadedPath, TEXT("Pass saveDirtyPackages true to save them first, or discardUnsaved true to drop them."), LossDetails,
+          bDiscardUnsaved);
       if (!Loss.IsEmpty()) {
         Subsystem.SendAutomationResponse(RequestingSocket, RequestId, false, Loss, LossDetails, TEXT("DIRTY_PACKAGES"));
         return true;

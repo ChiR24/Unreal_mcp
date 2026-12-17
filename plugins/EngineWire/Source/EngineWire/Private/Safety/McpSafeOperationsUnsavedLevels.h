@@ -72,8 +72,10 @@ inline bool McpUntitledLevelHasEdits(const UPackage* Package)
 
 // Loading another map over levels with unsaved changes drops that work without a word: FEditorFileUtils::LoadMap never
 // asks (only the editor's Open Level dialog does), so one session's load threw away another's edits. Empty when the
-// load loses nothing; otherwise the refusal text ending in WayOut, with the packages in OutDetails.
-inline FString McpRefuseLoadOverUnsavedLevels(const FString& MapPath, const TCHAR* WayOut, TSharedPtr<FJsonObject>& OutDetails)
+// load loses nothing; otherwise the refusal text ending in WayOut, with the packages in OutDetails. bDiscardUnsaved is the
+// caller's word that its own may go (discardUnsaved): a caller held to paths still never drops another team's.
+inline FString McpRefuseLoadOverUnsavedLevels(const FString& MapPath, const TCHAR* WayOut, TSharedPtr<FJsonObject>& OutDetails,
+                                              bool bDiscardUnsaved = false)
 {
     UWorld* OpenWorld = McpHandlerUtils::GetEditorWorldUnheld();
     FString Target;
@@ -103,6 +105,10 @@ inline FString McpRefuseLoadOverUnsavedLevels(const FString& MapPath, const TCHA
         if (!McpToldOfDirtyPackage(Package))
         {
             bOthersLost = true;
+            continue;
+        }
+        if (bDiscardUnsaved)
+        {
             continue;
         }
         Names.Add(MakeShared<FJsonValueString>(Package->GetName()));

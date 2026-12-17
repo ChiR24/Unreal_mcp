@@ -7,6 +7,7 @@
 #include "Editor.h"
 #include "Engine/World.h"
 #include "EngineWireSubsystem.h"
+#include "FileHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/PackageName.h"
@@ -30,15 +31,18 @@ FMcpCapturedResponse Current(UEngineWireSubsystem& Bridge, const FMcpCapabilityP
 	return McpCaptureResponse(Id, [&Bridge, Id, &Body]() { Bridge.RunHandlerInProcess(Id, TEXT("manage_level"), Body, nullptr); }, false);
 }
 
-// What a level load over the open level would refuse, as Caller is told it: the refusal text and its details, one string.
-FString Loss(const FMcpCapabilityPrincipal* Caller, const FString& MapPath)
+// What a level load over the open level would refuse, as Caller is told it (bDiscard: with discardUnsaved): the refusal
+// text and its details, one string; "\n" when the load would go ahead.
+FString Loss(const FMcpCapabilityPrincipal* Caller, const FString& MapPath, bool bDiscard = false)
 {
 	const McpCapabilityPrincipal::FActiveRequestScope Scope(Caller);
 	TSharedPtr<FJsonObject> Details;
-	FString Out = McpSafeOperations::McpRefuseLoadOverUnsavedLevels(MapPath, TEXT("Save them first."), Details) + TEXT("\n");
+	FString Out = McpSafeOperations::McpRefuseLoadOverUnsavedLevels(MapPath, TEXT("Save them first."), Details, bDiscard) + TEXT("\n");
 	if (Details.IsValid())
 	{
-		FJsonSerializer::Serialize(Details.ToSharedRef(), TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Out));
+		FString Json; // the writer replaces what its string held
+		FJsonSerializer::Serialize(Details.ToSharedRef(), TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Json));
+		Out += Json;
 	}
 	return Out;
 }
@@ -49,7 +53,9 @@ FString Whole(const FMcpCapturedResponse& Reply)
 	FString Out = Reply.ErrorCode + TEXT("\n") + Reply.Message + TEXT("\n");
 	if (Reply.Result.IsValid())
 	{
-		FJsonSerializer::Serialize(Reply.Result.ToSharedRef(), TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Out));
+		FString Json; // the writer replaces what its string held
+		FJsonSerializer::Serialize(Reply.Result.ToSharedRef(), TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Json));
+		Out += Json;
 	}
 	return Out;
 }
@@ -72,7 +78,7 @@ UWorld* MakeLevel(FMcpPathGateFixture& Fixture, const FString& Folder, const TCH
 // levels of its own unsaved. How many levels another team left unsaved moved each count Team A was told (its unsaved
 // packages, and how many level packages a load would discard): now Team A's reply is the same each time, names nothing of
 // Team B's, and counts only its own. A load is still refused over Team B's unsaved levels alone, in words that count none
-// of them. The owner's replies still name and count every one.
+// of them, and discardUnsaved drops only Team A's own. The owner's replies still name and count every one.
 bool FMcpPathGateUnsavedCountTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -113,11 +119,24 @@ bool FMcpPathGateUnsavedCountTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("naming nothing of Team B's"), NamesTheirs(OnlyTheirsTwo));
 	const FString OwnerLoss = Loss(nullptr, Elsewhere);
 	TestTrue(TEXT("the owner is told of both"), OwnerLoss.Contains(Fixture.PathOf(TheirsOne)) && OwnerLoss.Contains(Fixture.PathOf(TheirsTwo)));
+	// discardUnsaved is the caller's word for its own unsaved levels only: Team B's still refuse Team A's load.
+	TestEqual(TEXT("discardUnsaved does not let Team A drop Team B's unsaved levels"), Loss(&Fixture.A, Elsewhere, true), OnlyTheirsTwo);
+	TestEqual(TEXT("the owner's discardUnsaved drops them"), Loss(nullptr, Elsewhere, true), FString(TEXT("\n")));
 
 	// Team A's own level unsaved: what it is told is the same whether Team B leaves 0, 1 or 2 levels unsaved.
 	TheirsOne->GetOutermost()->SetDirtyFlag(false);
 	TheirsTwo->GetOutermost()->SetDirtyFlag(false);
 	Ours->GetOutermost()->SetDirtyFlag(true);
+	TArray<UPackage*> DirtyLevels;
+	FEditorFileUtils::GetDirtyWorldPackages(DirtyLevels);
+	if (DirtyLevels.Num() == 1 && DirtyLevels[0] == Ours->GetOutermost())
+	{
+		TestEqual(TEXT("Team A's discardUnsaved drops its own unsaved level"), Loss(&Fixture.A, Elsewhere, true), FString(TEXT("\n")));
+	}
+	else
+	{
+		AddInfo(TEXT("Other levels are unsaved in this editor; discardUnsaved over Team A's own level alone is not checked."));
+	}
 	const FMcpCapturedResponse None = Current(*Bridge, &Own, TEXT("path-gate-unsaved-none"));
 	const FString LossNone = Loss(&Fixture.A, Elsewhere);
 	TheirsOne->GetOutermost()->SetDirtyFlag(true);
