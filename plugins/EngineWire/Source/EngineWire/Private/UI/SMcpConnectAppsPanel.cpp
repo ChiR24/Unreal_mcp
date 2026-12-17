@@ -76,7 +76,7 @@ void SMcpConnectAppsPanel::Construct(const FArguments& InArgs)
 				"never get Python, C++ or these settings, whatever access you give them."))) ]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 4.f)
 			[ ConnectAppsCheck(TEXT("Let AI apps in the cloud use this editor"),
-				[]() { return GetDefault<UEngineWireRemoteAccessSettings>()->bAllowRemoteClients; },
+				[]() { return GetDefault<UEngineWireRemoteAccessSettings>()->AllowsRemoteClients(); },
 				[this](bool bOn) { SetAllowed(bOn); }) ]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 12.f)
 			[ ConnectAppsText(TAttribute<FText>::CreateLambda([this]()
@@ -201,9 +201,11 @@ void SMcpConnectAppsPanel::RebuildApps(const TArray<TSharedPtr<FJsonValue>>& App
 
 void SMcpConnectAppsPanel::SetAllowed(bool bAllowed)
 {
-	// As Project Settings would: into the project's DefaultGame.ini, picked up by the remote door within a second.
+	// As Project Settings would: into the project's DefaultGame.ini, picked up by the remote door within a second. The
+	// owner's choice takes over from ENGINEWIRE_REMOTE_URL's for the rest of the run.
 	UEngineWireRemoteAccessSettings* Settings = GetMutableDefault<UEngineWireRemoteAccessSettings>();
 	Settings->bAllowRemoteClients = bAllowed;
+	Settings->bAllowRemoteClientsThisRun = false;
 	Settings->TryUpdateDefaultConfigFile();
 	McpRemoteConfig::NoteSettingsEdited();
 	Link.Reset();

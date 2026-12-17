@@ -29,12 +29,13 @@ namespace McpRemoteConfig
 	 *  MCP port, cheap otherwise. */
 	FMcpRemoteConfig Get();
 
-	/** Called after each edit of the settings (Project Settings, the Connect AI Apps window). An edit that leaves Allow
-	 *  Remote Clients off ends every connect link not used yet. */
+	/** Called after each edit of the settings (Project Settings, the Connect AI Apps window). An edit that leaves remote
+	 *  clients not allowed (Allow Remote Clients off, and not on for this run) ends every connect link not used yet. */
 	void NoteSettingsEdited();
 
-	/** Called once when the editor starts serving: ENGINEWIRE_REMOTE_URL set to a URL switches Allow Remote Clients on
-	 *  for this run (not saved), so the switch shows it and switching it off still turns remote access off. */
+	/** Called once when the editor starts serving: ENGINEWIRE_REMOTE_URL set to a URL allows remote clients for this run
+	 *  only (Allow Remote Clients For This Run, never saved), and leaves the saved Allow Remote Clients as it is, so no
+	 *  settings save made during the run can carry it into the next start. */
 	void ApplyEnvironment();
 
 	/** The address the built-in tunnel was given (an origin), used when Public URL is empty; empty once it stops. */
