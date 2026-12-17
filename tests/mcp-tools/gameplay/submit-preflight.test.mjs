@@ -18,6 +18,7 @@ const R = 'structuredContent.result';
 const SVN = 'Setup: the Subversion provider';
 
 const testCases = [
+  { scenario: 'Setup: note the provider in use', toolName: 'manage_asset', arguments: { action: 'source_control', sourceControlOp: 'enable' }, expected: 'success', captureResult: { key: 'priorProvider', fromField: 'result.provider' } },
   { scenario: SVN, toolName: 'manage_asset', arguments: { action: 'source_control', sourceControlOp: 'enable', provider: 'Subversion' }, expected: 'success' },
   { scenario: 'Setup: a material', toolName: 'manage_asset', arguments: { action: 'create_material', name: 'M_Pf', path: DIR }, expected: 'success' },
   { scenario: 'Setup: an instance of it', toolName: 'manage_asset', arguments: { action: 'create_material_instance', name: 'MI_Pf', parentMaterial: `${DIR}/M_Pf`, savePath: DIR }, expected: 'success' },
@@ -44,6 +45,7 @@ const testCases = [
     { path: 'structuredContent.message', includes: `${DIR}/M_Pf lies outside paths (${DIR}/Empty)`, label: 'names the package and the roots' }] },
 
   { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', path: DIR, force: true }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the provider in use before', dependsOn: SVN, toolName: 'manage_asset', arguments: { action: 'source_control', sourceControlOp: 'enable', provider: '${captured:priorProvider}' }, expected: 'success' },
 ];
 
 await runToolTests('submit-preflight', testCases);
