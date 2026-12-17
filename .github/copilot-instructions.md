@@ -19,21 +19,21 @@
 - `npm run dev`: run the proxy from TypeScript.
 - `npm run build:core`: compile the TypeScript.
 - `npm run automation:sync`: sync the Unreal plugin into a target project.
-- `npm run test:unit`: run Vitest unit tests without Unreal. No mocks or fakes.
+- `npm run test:unit`: run Vitest unit tests without Unreal. No fake upstream, mock connection or in-memory server.
 - `npm test`: run the MCP integration suite. This requires Unreal Editor serving `/mcp`.
 
 ## Connection and runtime behavior
-- The plugin listens on loopback by default: native MCP on `3000` (on by default). The WebSocket bridge (`8090`, `8091`) starts only with **Always Listen** on, and remote access for cloud AI apps only when switched on in **Tools > Connect AI Apps**.
-- The proxy talks HTTP to `UNREAL_MCP_URL` when set, else to the port the editor wrote in `<UE_PROJECT_PATH>/Saved/MCP/endpoint.json`, else `http://127.0.0.1:3000/mcp`, and reads the capability token from `UE_PROJECT_PATH` (or `MCP_AUTOMATION_CAPABILITY_TOKEN`). While the editor is down every call answers `NOT_CONNECTED`.
+- The plugin listens on loopback by default: native MCP on `3000` (on by default). The WebSocket bridge (`8090`, `8091`) starts only with **Always Listen** on, and remote access for cloud AI apps only when switched on (**Tools > Connect AI Apps**, its project setting, or `ENGINEWIRE_REMOTE_URL` in the editor's environment).
+- The proxy talks HTTP to `UNREAL_MCP_URL` when set, else to the port the editor wrote in `<UE_PROJECT_PATH>/Saved/MCP/endpoint.json`, else `http://127.0.0.1:3000/mcp`, and reads the capability token from `MCP_AUTOMATION_CAPABILITY_TOKEN`, else from the token file under `UE_PROJECT_PATH`. While the editor is down every tool call answers `NOT_CONNECTED` (the proxy answers `initialize` and `ping` itself, and lists from its cache).
 
 ## Tooling conventions
-- Tool contracts are the capability records under `src/tools/catalog/capabilities/records/`; every `*.generated.*` file derives from them. Never hand-edit generated files.
-- Every execute result is validated against its record's declared output schema, in the plugin.
+- Tool contracts are the capability records under `src/tools/catalog/capabilities/records/`; the registry, the gateway manifest, the native shards and the action reference derive from them (the console policy header comes from its own rules file). Never hand-edit generated files.
+- Every execute result the native gateway returns is validated against its record's declared output schema, in the plugin.
 - Console commands are safety-filtered in the plugin by the policy generated from `src/utils/commands/console-command-policy-rules.ts`; do not add bypasses.
 
 ## Making changes
 - New MCP action flow:
-	1. Author a capability record under `src/tools/catalog/capabilities/records/<parent>/` (the eight gameplay parents under `records/gameplay/`, the three world parents as files under `records/world/`) declaring exactly the params the handler reads, then run `npm run registry:generate`.
+	1. Author a capability record under `src/tools/catalog/capabilities/records/<parent>/` (the eight gameplay parents under `records/gameplay/`, the three world parents as files under `records/world/`) declaring exactly the params the handler reads, then run `npm run generate` (the registry, then the gateway manifest the parameter audit reads).
 	2. Implement the Unreal side under `plugins/EngineWire/Source/EngineWire/Private/Domains/<Domain>/` and make sure its parent tool reaches it in `Core/Subsystem/...HandlerRegistration.cpp`.
 	3. Add an integration case under `tests/mcp-tools/` covering every optional param (`npm run test:params` is strict).
 - Keep TypeScript strict. Avoid `as any` in runtime code.

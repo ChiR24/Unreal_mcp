@@ -90,7 +90,7 @@ verifier first: it is the generator's acceptance test.
 4. **Ship the generator.** It runs its verifier on what it built and returns that proof in its reply (for example,
    `generate_dungeon` checks each layout with a search over the grid, builds it, then runs `verify_lock_and_key` on
    the level's collision). A request that cannot be met returns why, such as the rules that conflict, not a
-   best effort. Solver-backed features use `McpAsp` (the EngineWireASP module, over EngineWireClingo): guard each rule with `rule(Name)`
+   best effort. Solver-backed generators use `McpAsp` (the EngineWireASP module, over EngineWireClingo): guard each rule with `rule(Name)`
    and solve with every rule assumed, so an impossible request comes back as the rules in conflict.
 5. **Register it and add integration cases.** Add the capability record under
    `src/tools/catalog/capabilities/records/`, update `ALL_CAPABILITY_RECORD_COUNT`, and regenerate with
@@ -131,7 +131,7 @@ refactor: simplify blueprint graph handler
 ### Review Process
 
 1. All PRs require at least one approval
-2. CI must pass (lint, unit tests, CodeQL)
+2. CI must pass (the lint job with its checks and unit tests, and the build matrix; CodeQL runs on pushes and pull requests to `main`)
 3. Maintainers may request changes
 
 ## Coding Standards
