@@ -1,7 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// Launch sites (McpWeather.h): each surface triangle cut to the site size, then cut again where the exposure its corners
-// and middle see differs (Fearing's importance-driven refinement), each piece one site carrying its exposure. The base
+// Launch sites (McpWeather.h): each surface triangle cut to the site size, then cut again where the exposure points
+// across it see differs (Fearing's importance-driven refinement), each piece one site carrying its exposure. The base
 // cut is counted before any piece is made (a triangle cut to side s makes 4^depth pieces, however thin it is), and the
 // site size raised until the count holds maxSites, so a thin road strip costs a count, not a cut thrown away. The sky
 // test runs on the pieces while the game thread waits for it (its traces read the level's collision, which nothing may
@@ -120,8 +120,8 @@ struct FCutter
         Out.Add({A, B, C, Tri, bFaces});
     }
 
-    // A base piece sampled, and cut again while the exposure its corners and middle see differs by more than Refine,
-    // the time holds and the budget holds the three sites each cut adds.
+    // A base piece sampled, and cut again while the exposure its middle and three points inside it see differs by more
+    // than Refine, the time holds and the budget holds the three sites each cut adds.
     void Refine(const FVector& A, const FVector& B, const FVector& C, const FTri& T, bool bFaces, TArray<FSite>& Out) const
     {
         FSite Site;
@@ -131,12 +131,16 @@ struct FCutter
         Site.Component = T.Component;
         if (bFaces)
         {
-            // the middle counts half, each corner a sixth: exact for exposure varying linearly over the piece
+            // the piece's exposure is the mean of three points inside it, each halfway from the middle to a corner
+            // (exact for exposure varying quadratically over the piece); the middle joins them only to say whether the
+            // exposure varies. Not the corners: a corner lies on the piece's edge, where the surface meets whatever
+            // stands on it, so a piece under a wall standing on the floor's edge would be sampled in the wall's outer
+            // face, where tilted particles graze past it, and read partly open though every point of it is covered.
             double E[4], K[4];
             Sample(Site.Pos, T.N, E[0], K[0]);
-            Sample(A, T.N, E[1], K[1]);
-            Sample(B, T.N, E[2], K[2]);
-            Sample(C, T.N, E[3], K[3]);
+            Sample(0.5 * (A + Site.Pos), T.N, E[1], K[1]);
+            Sample(0.5 * (B + Site.Pos), T.N, E[2], K[2]);
+            Sample(0.5 * (C + Site.Pos), T.N, E[3], K[3]);
             const double Spread = FMath::Max(FMath::Max(E[0], E[1]), FMath::Max(E[2], E[3])) - FMath::Min(FMath::Min(E[0], E[1]), FMath::Min(E[2], E[3]));
             const bool bFiner = Spread > Sampling.Refine && 0.5 * Longest(A, B, C) >= Sampling.MinSiteCm;
             if (bFiner && Deadline.Passed())
@@ -156,8 +160,8 @@ struct FCutter
             {
                 SiteStops.Increment();
             }
-            Site.Exposure = 0.5 * E[0] + (E[1] + E[2] + E[3]) / 6.0;
-            Site.Catch = 0.5 * K[0] + (K[1] + K[2] + K[3]) / 6.0;
+            Site.Exposure = (E[1] + E[2] + E[3]) / 3.0;
+            Site.Catch = (K[1] + K[2] + K[3]) / 3.0;
         }
         Out.Add(Site);
     }

@@ -4,9 +4,10 @@
 // as the engine cooks them): a street, a roof facing up over one end of it and a ceiling facing down over the other,
 // with nothing over it. A trace meets a one-sided plane only on its face, so the ceiling is passed from above and met
 // from below; each flake is traced down from the sky plane and back up from the site, so the roof and the ceiling both
-// shelter the street under them, and the probe's flight, traced the same two ways, agrees. A plane facing down over all
-// the rest is a sky dome: passed through, the sky plane inside it, nested ones found outermost first; one that does not
-// hold every other actor's footprint is none and covers the street, as does a solid lid, met from above.
+// shelter the street under them, and the probe's flight, traced the same two ways, agrees. A sky box's inside, five
+// planes facing in round all the rest, is a sky dome: passed through, the sky plane inside it, nested ones found
+// outermost first; one that does not hold every other actor's footprint is none and covers the street, as do a plane
+// facing down over all the rest (a ceiling: nothing round its sides) and a solid lid, met from above.
 
 #include "Weather/McpWeather.h"
 #include "Weather/McpWeatherProbe.h"
@@ -17,6 +18,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
+#include "Math/RotationMatrix.h"
 #include "Misc/AutomationTest.h"
 #include "UObject/Package.h"
 
@@ -77,6 +79,26 @@ struct FWeatherTestWorld
         return Actor;
     }
 
+    /** A sky box's inside: one actor of five of the planes facing in, a cube Half cm from its middle At to each face,
+     *  open below. */
+    AActor* Shell(const FVector& At, double Half) const
+    {
+        const FVector Scale(Half / 50.0, Half / 50.0, 1.0);
+        AActor* Box = Place(Plane, At + FVector(0.0, 0.0, Half), FRotator(0.0, 0.0, 180.0), Scale);
+        if (!Box)
+        {
+            return nullptr;
+        }
+        for (const FVector& In : {FVector(-1.0, 0.0, 0.0), FVector(1.0, 0.0, 0.0), FVector(0.0, -1.0, 0.0), FVector(0.0, 1.0, 0.0)})
+        {
+            UStaticMeshComponent* Side = NewObject<UStaticMeshComponent>(Box, NAME_None, RF_Transient);
+            Side->SetStaticMesh(Plane);
+            Side->SetWorldTransform(FTransform(FRotationMatrix::MakeFromZ(In).Rotator(), At - In * Half, Scale));
+            Side->RegisterComponent();
+        }
+        return Box;
+    }
+
     /** The exposure of an upward site at At under the snow's default cone (64 directions), and the traces it took. */
     double Exposure(const FVector& At, double SkyZ, const TArray<const AActor*>& Ignore, int32& Traces) const
     {
@@ -133,27 +155,40 @@ bool FMcpWeatherSkyDomeTest::RunTest(const FString& Parameters)
     int32 Traces = 0;
     {
         const FWeatherTestWorld T;
-        const AActor* Sky = T.Place(T.Plane, FVector(0.0, 0.0, 4000.0), FRotator(0.0, 0.0, 180.0), FVector(100.0, 100.0, 1.0));
-        if (!TestTrue(TEXT("a world of its own under a plane 100 m square facing down"), T.Ready() && Sky))
+        const AActor* Over = T.Place(T.Plane, FVector(0.0, 0.0, 4000.0), FRotator(0.0, 0.0, 180.0), FVector(100.0, 100.0, 1.0));
+        if (!TestTrue(TEXT("a world of its own under a plane 100 m square facing down"), T.Ready() && Over))
+        {
+            return false;
+        }
+        TestEqual(TEXT("a plane facing down over all the rest is a ceiling, no sky dome: nothing round its sides"), McpWeather::SkyDomes(*T.World, ECC_Visibility, {}).Num(), 0);
+        const double SkyZ = McpWeather::SkyTop(*T.World, ECC_Visibility, 0.0, {}, By);
+        TestTrue(TEXT("it sets the sky plane"), By == Over);
+        TestEqual(TEXT("100 cm over it"), SkyZ, 4100.0, 1.0);
+        TestEqual(TEXT("and covers the open street, each flake traced back up into it"), T.Exposure(WeatherTestOpen, SkyZ, {}, Traces), 0.0);
+    }
+    {
+        const FWeatherTestWorld T;
+        const AActor* Sky = T.Shell(FVector(0.0, 0.0, 2000.0), 3000.0);
+        if (!TestTrue(TEXT("a world of its own inside a sky box 60 m wide, five planes facing in"), T.Ready() && Sky))
         {
             return false;
         }
         TArray<const AActor*> Domes = McpWeather::SkyDomes(*T.World, ECC_Visibility, {});
-        TestTrue(TEXT("a one-sided plane facing down over all the rest is a sky dome"), Domes.Num() == 1 && Domes[0] == Sky);
+        TestTrue(TEXT("a one-sided shell round all the rest is a sky dome"), Domes.Num() == 1 && Domes[0] == Sky);
         double SkyZ = McpWeather::SkyTop(*T.World, ECC_Visibility, 0.0, Domes, By);
         TestEqual(TEXT("the sky plane lies inside it, 100 cm over the roof and the ceiling"), SkyZ, 400.0, 1.0);
         TestEqual(TEXT("every flake reaches the open street under it"), T.Exposure(WeatherTestOpen, SkyZ, Domes, Traces), 1.0);
         TestEqual(TEXT("the ceiling still shelters the street under it"), T.Exposure(WeatherTestUnderCeiling, SkyZ, Domes, Traces), 0.0);
         TestEqual(TEXT("the probe's flights start inside the dome and all land on the open street"), T.Probe(WeatherTestOpen, SkyZ), 1.0);
-        const AActor* Cloud = T.Place(T.Plane, FVector(0.0, 0.0, 6000.0), FRotator(0.0, 0.0, 180.0), FVector(200.0, 200.0, 1.0));
+        const AActor* Outer = T.Shell(FVector(0.0, 0.0, 3000.0), 6000.0);
         Domes = McpWeather::SkyDomes(*T.World, ECC_Visibility, {});
-        TestTrue(TEXT("nested domes, outermost first"), Cloud && Domes.Num() == 2 && Domes[0] == Cloud && Domes[1] == Sky);
-        TestTrue(TEXT("a cube outside the first"), T.Place(T.Cube, FVector(6000.0, 0.0, 50.0), FRotator::ZeroRotator, FVector(1.0)) != nullptr);
+        TestTrue(TEXT("nested domes, outermost first"), Outer && Domes.Num() == 2 && Domes[0] == Outer && Domes[1] == Sky);
+        TestTrue(TEXT("a cube outside the inner one"), T.Place(T.Cube, FVector(4500.0, 0.0, 50.0), FRotator::ZeroRotator, FVector(1.0)) != nullptr);
         Domes = McpWeather::SkyDomes(*T.World, ECC_Visibility, {});
-        TestTrue(TEXT("a plane that does not hold every other actor's footprint is no dome"), Domes.Num() == 1 && Domes[0] == Cloud);
+        TestTrue(TEXT("a shell that does not hold every other actor's footprint is no dome"), Domes.Num() == 1 && Domes[0] == Outer);
         SkyZ = McpWeather::SkyTop(*T.World, ECC_Visibility, 0.0, Domes, By);
         TestTrue(TEXT("it sets the sky plane"), By == Sky);
-        TestEqual(TEXT("100 cm over it"), SkyZ, 4100.0, 1.0);
+        TestEqual(TEXT("100 cm over its top"), SkyZ, 5100.0, 1.0);
         TestEqual(TEXT("and covers the open street"), T.Exposure(WeatherTestOpen, SkyZ, Domes, Traces), 0.0);
     }
     const FWeatherTestWorld T;

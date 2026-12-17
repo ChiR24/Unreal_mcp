@@ -6,6 +6,7 @@
 
 #include "Weather/McpWeather.h"
 
+#include "Algo/AllOf.h"
 #include "CollisionQueryParams.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/Level.h"
@@ -84,21 +85,29 @@ TArray<FBlocker> Blockers(const UWorld& World, ECollisionChannel Traced, const T
     return Out;
 }
 
-// Whether a trace from Start to End meets Actor's own collision, as the sky test's traces would (complex, one-sided).
-bool Meets(const AActor& Actor, ECollisionChannel Traced, const FVector& Start, const FVector& End)
+// Whether a trace from Start to End meets Actor's own collision, as the sky test's traces would (complex, one-sided),
+// and where first: OutTime its share of the way from Start to End.
+bool Meets(const AActor& Actor, ECollisionChannel Traced, const FVector& Start, const FVector& End, double* OutTime = nullptr)
 {
     const FCollisionQueryParams Params(SCENE_QUERY_STAT(McpWeatherDome), true);
     TInlineComponentArray<UPrimitiveComponent*> Parts;
     Actor.GetComponents(Parts);
+    bool bMet = false;
+    double First = 1.0;
     for (UPrimitiveComponent* Part : Parts)
     {
         FHitResult Hit;
         if (Part && Stops(*Part, Traced) && Part->LineTraceComponent(Hit, Start, End, Params))
         {
-            return true;
+            bMet = true;
+            First = FMath::Min(First, static_cast<double>(Hit.Time));
         }
     }
-    return false;
+    if (OutTime)
+    {
+        *OutTime = First;
+    }
+    return bMet;
 }
 
 // Whether Own's footprint holds Of's.
@@ -107,9 +116,12 @@ bool Holds(const FBox& Own, const FBox& Of)
     return Own.Min.X <= Of.Min.X && Own.Min.Y <= Of.Min.Y && Own.Max.X >= Of.Max.X && Own.Max.Y >= Of.Max.Y;
 }
 
-// Whether Rest[K], whose footprint holds all the others', is a sky dome over them: it rises above them, and over their
-// middle a trace up meets its collision while the same trace down does not. That is the inside of a one-sided shell
-// around them; a solid lid or a sky box with simple collision is met from above too, and stays shelter.
+// Whether Rest[K], whose footprint holds all the others', is a sky dome round them: it rises above them; over their
+// middle a trace up meets its collision some way above them while the same trace down does not; and level traces from
+// halfway up that gap meet it on every side, out past its footprint. That is the inside of a one-sided shell round
+// them, a sky sphere or a sky box. A solid lid or a sky box with simple collision is met from above too, and a plane
+// facing down over them (a ceiling, a lone room's with nothing else in the level) is met by no level trace from under
+// it, so each stays shelter.
 bool IsDome(const TArray<FBlocker>& Rest, int32 K, ECollisionChannel Traced)
 {
     FBox Others(ForceInit);
@@ -125,8 +137,22 @@ bool IsDome(const TArray<FBlocker>& Rest, int32 K, ECollisionChannel Traced)
     {
         return false;
     }
+    const AActor& Shell = *Rest[K].Actor;
     const FVector Low(Others.GetCenter().X, Others.GetCenter().Y, Others.Max.Z), High(Low.X, Low.Y, Own.Max.Z + SkyMarginCm);
-    return Meets(*Rest[K].Actor, Traced, Low, High) && !Meets(*Rest[K].Actor, Traced, High, Low);
+    double Up = 0.0;
+    if (!Meets(Shell, Traced, Low, High, &Up) || Meets(Shell, Traced, High, Low))
+    {
+        return false;
+    }
+    const double TopZ = FMath::Lerp(Low.Z, High.Z, Up);
+    if (TopZ <= Low.Z)
+    {
+        return false; // resting on them, as a ceiling on its walls
+    }
+    const FVector Mid(Low.X, Low.Y, 0.5 * (Low.Z + TopZ));
+    const FVector Sides[4] = {FVector(Own.Max.X + SkyMarginCm, Mid.Y, Mid.Z), FVector(Own.Min.X - SkyMarginCm, Mid.Y, Mid.Z),
+                              FVector(Mid.X, Own.Max.Y + SkyMarginCm, Mid.Z), FVector(Mid.X, Own.Min.Y - SkyMarginCm, Mid.Z)};
+    return Algo::AllOf(Sides, [&](const FVector& Side) { return Meets(Shell, Traced, Mid, Side); });
 }
 } // namespace
 
