@@ -93,7 +93,8 @@ bool PlanDriver(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const AAc
     Out.Name = !Out.Name.IsEmpty() ? Out.Name : bOneSeen ? Drivers[0]->GetActorLabel() : Car.GetActorLabel() + TEXT("_Driver");
     // the Blueprint: as given, else the one the driver of that name already runs, else one of its own
     AActor* Named = McpActorAnsweringTo(&World, Out.Name);
-    const UBlueprint* Running = Named && DrivenBy(*Named) ? UBlueprint::GetBlueprintFromClass(Named->GetClass()) : nullptr;
+    const bool bNamedSeen = Named && McpCapabilityPrincipal::ActiveRequestPermitsObject(Named);
+    const UBlueprint* Running = bNamedSeen && DrivenBy(*Named) ? UBlueprint::GetBlueprintFromClass(Named->GetClass()) : nullptr;
     Out.Path = GetJsonStringField(Payload, TEXT("driverBlueprintPath"));
     Out.Path = !Out.Path.IsEmpty() ? Out.Path : Running ? Running->GetPathName() : McpPhysicsDirector::OwnBlueprintPath(World, TEXT("/Game/Vehicles"), Out.Name);
     if (!McpPhysicsDirector::CanHoldActorBlueprint(Out.Path, DriverRole, Why, Code))
@@ -103,7 +104,7 @@ bool PlanDriver(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const AAc
     FString Missing, MissingCode;
     const UBlueprint* Existing = McpPhysicsDirector::ActorBlueprint(Out.Path, false, DriverRole, Missing, MissingCode);
     UClass* Class = Existing ? Existing->GeneratedClass : nullptr;
-    if (Named && (!Class || !Named->IsA(Class) || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Named)))
+    if (Named && (!Class || !Named->IsA(Class) || !bNamedSeen))
     {
         Why = FString::Printf(TEXT("%s. For the driver, that is driverName; a placed driver keeps the Blueprint it runs."), *McpActorNameTakenMessage(Out.Name, *Named));
         Code = TEXT("ACTOR_NAME_TAKEN");
@@ -113,8 +114,9 @@ bool PlanDriver(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const AAc
     const AActor* Other = Out.Driver ? DrivenBy(*Out.Driver) : nullptr;
     if (Other && Other != &Car)
     {
+        const FString OtherCar = McpCapabilityPrincipal::ActiveRequestPermitsObject(Other) ? Other->GetActorLabel() : FString(TEXT("another car"));
         Why = FString::Printf(TEXT("%s already drives %s: keeping %s's Play test with it would take that car's driver away. Name another driver (driverName)."), *Out.Name,
-                              *Other->GetActorLabel(), *Car.GetActorLabel());
+                              *OtherCar, *Car.GetActorLabel());
         Code = TEXT("DIRECTOR_IN_USE");
         return false;
     }

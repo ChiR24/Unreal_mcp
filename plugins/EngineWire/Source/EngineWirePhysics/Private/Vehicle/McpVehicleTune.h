@@ -57,8 +57,9 @@ struct FTunedWheelPlace
 };
 FTunedWheelPlace PlaceTunedWheel(UClass& Parent, const FString& Folder, const FWheel& W);
 
-/** Whether the Blueprint can be there, writing nothing: a wheel made from Parent already there (reused), or room for a
- *  new one; false with Why and Code (ENGINE_CONTENT, PATH_NOT_PERMITTED, INVALID_PATH, ASSET_ALREADY_EXISTS). */
+/** Whether the Blueprint can be there, writing nothing: inside the caller's paths, a wheel made from Parent already
+ *  there (reused) or room for a new one; false with Why and Code (PATH_NOT_PERMITTED, ENGINE_CONTENT, INVALID_PATH,
+ *  ASSET_ALREADY_EXISTS). */
 bool CanHoldTunedWheel(const FTunedWheelPlace& Place, FString& Why, FString& Code);
 
 /** The tuned wheel W's class at Place, its slip force (cornering stiffness, or graph) and friction on its defaults,

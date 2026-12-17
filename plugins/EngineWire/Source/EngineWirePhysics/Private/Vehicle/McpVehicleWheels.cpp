@@ -15,6 +15,7 @@
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Foundation/BridgeHelpers/Responses/McpFindings.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Misc/PackageName.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
 
@@ -84,6 +85,13 @@ FTunedWheelPlace PlaceTunedWheel(UClass& InParent, const FString& Folder, const 
 
 bool CanHoldTunedWheel(const FTunedWheelPlace& Place, FString& Why, FString& Code)
 {
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(Place.PackagePath))
+    {
+        // looked at only inside the caller's paths: a wheel there is neither reused nor rewritten
+        Why = FString::Printf(TEXT("%s is outside the caller's allowed paths; name a folder inside them (wheelClassPath)."), *Place.PackagePath);
+        Code = TEXT("PATH_NOT_PERMITTED");
+        return false;
+    }
     if (const UBlueprint* Found = LoadObject<UBlueprint>(nullptr, *(Place.PackagePath + TEXT(".") + Place.Name), nullptr, LOAD_NoWarn | LOAD_Quiet))
     {
         if (Found->GeneratedClass && Found->GeneratedClass->IsChildOf(Place.Parent))
