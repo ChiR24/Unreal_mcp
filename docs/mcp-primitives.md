@@ -22,7 +22,7 @@ What the server offers beyond `tools`, all served by the plugin's native `/mcp`:
 | `ue://changes` | yes: where the change journal stands (`{cursor}`); read what changed with `inspect changes_since` |
 | `ue://assets`, `ue://actors`, `ue://editor`, `ue://selection` | no (`RESOURCE_UNAVAILABLE`) |
 
-Templates: `ue://capability/{capabilityId}`, `ue://knowledge/{topic}`, `ue://asset/{assetPath}`.
+Templates: `ue://capability/{capabilityId}`, `ue://knowledge/{topic}`, `ue://asset/{assetPath}`. They are listed, and `completion/complete` completes their variables, but a read of one answers `RESOURCE_UNAVAILABLE` (`McpResourceCatalog::MatchesKnownTemplate`): `describe` gives a capability's record, and the asset tools an asset.
 
 The four live-state URIs are only valid to read on the game thread. Native answers `resources/read` on the socket thread, where it may not block on editor work, so it neither lists nor serves them (`McpResourceCatalog::IsNativeUnservedUri`, the same list the read classifier uses). The same data comes from tools: `control_actor` find, `manage_asset` list, `control_editor` and `inspect`.
 
