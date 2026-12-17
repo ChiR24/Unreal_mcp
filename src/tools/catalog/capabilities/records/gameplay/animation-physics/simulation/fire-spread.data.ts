@@ -18,7 +18,7 @@ const RANGE = (description: string, minimum: number, maximum: number): JsonObjec
 
 const FIRE_IN: Record<string, JsonObject> = {
   center: XYZ('The region\'s centre, cm (default the origin); z is ignored.'),
-  sizeCm: XYZ('The region\'s extent along X and Y, cm (default 4000 by 4000).'),
+  sizeCm: XYZ('The region\'s extent along X and Y, cm (default 4000 by 4000), above 0. The cells it makes at cellCm (each side at least 2) are counted before any is made: more than 6400 is refused INVALID_ARGUMENT naming the count.'),
   cellCm: { type: 'number', minimum: 25, maximum: 2000, description: 'A cell\'s side, cm (default 100); at most 6400 cells.' },
   maxSlope: { type: 'number', minimum: 0.05, maximum: 10, description: 'A step climbing or dropping more than this over its run is not crossed, as a wall or a cliff (default 1: 45 degrees).' },
   fuelModel: { type: 'integer', minimum: 0, maximum: 13, description: 'Anderson (1982) fuel model for ground on an actor not named in fuels (default 1, short grass; 0 not burnable). 1-3 grass, 4-7 shrub, 8-10 timber litter, 11-13 logging slash.' },

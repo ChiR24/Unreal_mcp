@@ -19,7 +19,6 @@ namespace McpFire
 {
 namespace
 {
-constexpr int32 MaxCells = 6400;
 constexpr int32 MaxWatch = 8;
 
 /** Axis A of the box from Payload's Name: a number or [low, high], times Scale, inside [Least, Most]. */
@@ -74,20 +73,41 @@ bool ReadCells(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Field, const
 }
 } // namespace
 
+bool SizeGrid(const FVector& Centre, const FVector& Size, double CellCm, FGrid& G, FString& Why)
+{
+    if (!FMath::IsFinite(CellCm) || CellCm < MinCellCm || CellCm > MaxCellCm)
+    {
+        Why = FString::Printf(TEXT("cellCm must lie in [%g, %g], not %g."), MinCellCm, MaxCellCm, CellCm);
+        return false;
+    }
+    if (!FMath::IsFinite(Centre.X) || !FMath::IsFinite(Centre.Y) || !FMath::IsFinite(Centre.Z) || !FMath::IsFinite(Size.X) || !FMath::IsFinite(Size.Y) || !(Size.X > 0.0) || !(Size.Y > 0.0))
+    {
+        Why = TEXT("center must be finite and sizeCm's x and y finite sizes above 0.");
+        return false;
+    }
+    // counted as doubles: a count past int32 (65536 a side squares to 2^32, 0 in int32) never reaches an integer
+    const double Sx = FMath::Max(2.0, FMath::RoundToDouble(Size.X / CellCm) + 1.0), Sy = FMath::Max(2.0, FMath::RoundToDouble(Size.Y / CellCm) + 1.0);
+    if (Sx * Sy > MaxCells)
+    {
+        Why = FString::Printf(TEXT("sizeCm %.10g by %.10g at cellCm %g makes %.0f by %.0f cells; at most %d in all (each side at least 2): use a larger cellCm or a smaller sizeCm."),
+                              Size.X, Size.Y, CellCm, Sx, Sy, MaxCells);
+        return false;
+    }
+    G.CellCm = CellCm, G.Nx = static_cast<int32>(Sx), G.Ny = static_cast<int32>(Sy);
+    G.Origin = FVector(Centre.X - 0.5 * (G.Nx - 1) * G.CellCm, Centre.Y - 0.5 * (G.Ny - 1) * G.CellCm, Centre.Z);
+    return true;
+}
+
 bool ReadSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const TArray<const AActor*>& Ignore, FSpec& Out, FString& Why, FString& Code)
 {
     Code = TEXT("INVALID_ARGUMENT");
     FGrid& G = Out.Grid;
     const FVector Centre = ExtractVectorField(Payload, TEXT("center"), FVector::ZeroVector);
     const FVector Size = ExtractVectorField(Payload, TEXT("sizeCm"), FVector(4000.0, 4000.0, 0.0));
-    G.CellCm = FMath::Clamp(GetJsonNumberField(Payload, TEXT("cellCm"), 100.0), 25.0, 2000.0);
-    G.Nx = FMath::Max(2, FMath::RoundToInt(Size.X / G.CellCm) + 1), G.Ny = FMath::Max(2, FMath::RoundToInt(Size.Y / G.CellCm) + 1);
-    if (G.Num() > MaxCells)
+    if (!SizeGrid(Centre, Size, GetJsonNumberField(Payload, TEXT("cellCm"), 100.0), G, Why))
     {
-        Why = FString::Printf(TEXT("%d by %d cells is more than %d: use a larger cellCm or a smaller sizeCm."), G.Nx, G.Ny, MaxCells);
         return false;
     }
-    G.Origin = FVector(Centre.X - 0.5 * (G.Nx - 1) * G.CellCm, Centre.Y - 0.5 * (G.Ny - 1) * G.CellCm, Centre.Z);
     G.MaxSlope = FMath::Clamp(GetJsonNumberField(Payload, TEXT("maxSlope"), 1.0), 0.05, 10.0);
     // fuel models: the default and those named per actor
     const int32 Default = GetJsonIntField(Payload, TEXT("fuelModel"), 1);

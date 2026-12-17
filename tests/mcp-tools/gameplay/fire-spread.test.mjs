@@ -74,6 +74,15 @@ const testCases = [
     { path: `${R}.proof.boxes`, gte: 2, label: 'the box was cut' }] },
   { scenario: 'ERROR: a fuel on no actor', toolName: 'animation_physics', arguments: { action: 'audit_fire_spread', ...REGION, fuels: [{ actorName: `Nothing_${ts}`, fuelModel: 2 }] }, expected: 'error|ACTOR_NOT_FOUND' },
   { scenario: 'ERROR: too many cells', toolName: 'animation_physics', arguments: { action: 'audit_fire_spread', center: REGION.center, sizeCm: { x: 100000, y: 100000 }, cellCm: 25 }, expected: 'error|INVALID_ARGUMENT' },
+  // 16.4 km at 25 cm cells is 65536 cells a side: their count, 2^32, is 0 in a 32-bit integer, which once passed the cap
+  { scenario: 'ERROR: a 16.4 km valley at 25 cm cells is refused, its cells counted', toolName: 'animation_physics', arguments: { action: 'audit_fire_spread', center: REGION.center, sizeCm: { x: 1638375, y: 1638375 }, cellCm: 25 }, expected: 'error|INVALID_ARGUMENT', assertions: [
+    { path: 'structuredContent.message', includes: '65536 by 65536 cells', label: 'the real count, not a wrapped one' }] },
+  { scenario: 'ERROR: compiling a 12.5 km valley at 25 cm cells is refused before anything is written', toolName: 'animation_physics', arguments: { action: 'compile_fire_spread', center: REGION.center, sizeCm: { x: 1250000, y: 1250000 }, cellCm: 25, blueprintPath: `${DIR}/BP_HugeFire`, actorName: `HugeFire_${ts}` }, expected: 'error|INVALID_ARGUMENT', assertions: [
+    { path: 'structuredContent.message', includes: '50001 by 50001 cells', label: 'a count past 2^31, named as it is' }] },
+  { scenario: 'VERIFY: the editor still answers, the floor where it was', toolName: 'control_actor', arguments: { action: 'get_transform', actorName: FLOOR }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.data.location.2', approximately: -50, tolerance: 0.001, label: 'the level as it was' }] },
+  { scenario: 'VERIFY: the refused compile wrote no Blueprint', toolName: 'manage_asset', arguments: { action: 'exists', assetPath: `${DIR}/BP_HugeFire` }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.exists', equals: false, label: 'nothing written' }] },
 
   { scenario: 'Setup: a 3 m raised planter of grass, 6 m square', toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: PLANTER, location: { x: -1500, y: Y - 1500, z: 150 }, scale: [6, 6, 3] }, expected: 'success' },
   { scenario: 'AUDIT: the fire does not climb the planter\'s 3 m wall', toolName: 'animation_physics', arguments: { action: 'audit_fire_spread', ...REGION, fuels: FUELS, ignitions: [IGNITE], watch: [ON_PLANTER] }, expected: 'success', timeoutMs: 300000, assertions: [

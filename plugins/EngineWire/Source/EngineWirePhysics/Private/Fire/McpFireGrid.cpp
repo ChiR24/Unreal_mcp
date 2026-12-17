@@ -37,8 +37,9 @@ TWeather<FInterval> BoxWeather(const FWeatherBox& Box)
 
 int32 FGrid::CellAt(double X, double Y) const
 {
-    const int32 Ix = FMath::RoundToInt((X - Origin.X) / CellCm), Iy = FMath::RoundToInt((Y - Origin.Y) / CellCm);
-    return Ix >= 0 && Iy >= 0 && Ix < Nx && Iy < Ny ? Iy * Nx + Ix : -1;
+    // compared as doubles: a point far outside the region (or not a number) never reaches an integer conversion
+    const double Fx = FMath::RoundToDouble((X - Origin.X) / CellCm), Fy = FMath::RoundToDouble((Y - Origin.Y) / CellCm);
+    return Fx >= 0.0 && Fy >= 0.0 && Fx < Nx && Fy < Ny ? static_cast<int32>(Fy) * Nx + static_cast<int32>(Fx) : -1;
 }
 
 void Connect(FGrid& G)

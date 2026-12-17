@@ -29,6 +29,8 @@ inline constexpr double CmPerFt = 30.48;
 inline constexpr double FtMinPerMs = 196.850393700787; // 1 m/s in ft/min
 inline constexpr double NoRate = 1e-6;                  // ft/min: a step with a rate at or below this is not crossed
 inline constexpr double Never = 1e9;                    // minutes: not reached
+inline constexpr int32 MaxCells = 6400;                 // a grid's cells, each side at least 2
+inline constexpr double MinCellCm = 25.0, MaxCellCm = 2000.0;
 /** The stencil: the 8 neighbours and the 8 knight's moves, counterclockwise from +X. */
 inline constexpr int32 StepX[Dirs] = {1, 2, 1, 1, 0, -1, -1, -2, -1, -2, -1, -1, 0, 1, 1, 2};
 inline constexpr int32 StepY[Dirs] = {0, 1, 1, 2, 1, 2, 1, 1, 0, -1, -1, -2, -1, -2, -1, -1};
@@ -75,11 +77,17 @@ struct FGrid
     TArray<double> Ex, Ey, Ez;        // the step's direction on the cell's slope plane
     TArray<int32> Ignitions;
 
-    int32 Num() const { return Nx * Ny; }
+    int32 Num() const { return Nx * Ny; } // at most MaxCells: SizeGrid sizes every grid a call makes
     FVector Centre(int32 Cell) const { return FVector(Origin.X + (Cell % Nx) * CellCm, Origin.Y + (Cell / Nx) * CellCm, Z.IsValidIndex(Cell) ? Z[Cell] : Origin.Z); }
     /** The cell under a point, or -1 outside the grid. */
     int32 CellAt(double X, double Y) const;
 };
+
+/** The cells of a region Size (cm, along X and Y) centred on Centre, CellCm a side: Nx, Ny and Origin set. Every size
+ *  is checked as a double before it becomes a count, so no side or product can wrap: false with Why when CellCm is not
+ *  in [MinCellCm, MaxCellCm], Centre or Size is not finite, Size is not above 0, or the cells would be more than
+ *  MaxCells (McpFireSpec.cpp). */
+bool SizeGrid(const FVector& Centre, const FVector& Size, double CellCm, FGrid& Grid, FString& Why);
 
 /** Ground (slope and upslope direction) and steps from Z and Fuel (McpFireGrid.cpp). */
 void Connect(FGrid& Grid);
