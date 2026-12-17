@@ -22,16 +22,17 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
 
 // Whether the caller being served may apply Step (undo, redo or roll it back). The editor keeps one undo history for
 // every caller: a caller held to paths applies only a step its own calls made (NotCallers otherwise, and is told nothing
-// of it) and only when the step changes nothing outside its paths (Outside: OutOutside counts those objects; an actor or
-// its component counts as its level's, and the transient package, where the selection lives, is no one's). Any other
-// caller may apply any step.
+// of it) and only when the step changes nothing outside its paths (Outside; an actor or its component counts as its
+// level's, and the transient package, where the selection lives, is no one's). How many objects lie outside is not
+// counted: the caller's own step can change another team's objects as a side effect (a component that reads its mesh),
+// and their number is that team's. Any other caller may apply any step.
 enum class EStepAccess : uint8
 {
     Allowed,
     NotCallers,
     Outside,
 };
-EStepAccess StepAccess(const FTransaction* Step, int32* OutOutside = nullptr);
+EStepAccess StepAccess(const FTransaction* Step);
 
 // Closes an open restore point and unbinds its engine delegates: a module unload (Live Coding) must leave none behind.
 void Shutdown();
