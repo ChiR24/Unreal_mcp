@@ -76,7 +76,7 @@ Each builder writes its result; most also answer the verdict of the matching aud
 - **Replies**: a missing asset names up to five near ones (`similarAssets`); `list_content_sources` says why each missing root is missing (`missingRootReasons`); long replies page at about 5,000 characters, every list in turn when one list is not enough; writes answer `before`; `options.select`, `omit`, `maxReplyChars` and richer `expect` terms; `reprove` re-runs only the audits a change touched; a call that failed the same way three times is refused `REPEATED_FAILURE`.
 - **Subscriptions**: `subscriptions/listen` and `resources/subscribe` deliver `ue://changes` updates.
 - **Capabilities from other plugins**: `IEngineWireCapabilityProvider`, for plugins listed under **Trusted Extension Providers**; `samples/extension-provider` shows how.
-- **ChatGPT and claude.ai**: remote access, off by default (**Tools > Connect AI Apps**, the **EngineWire Remote Access** settings or `ENGINEWIRE_REMOTE_URL`), gives the editor a public https address through a built-in tunnel or your own (**Public URL**). An app signs in with OAuth 2.1 through a one-time connect link or your approval, or sends a scoped token as Bearer. It is also listed `unreal_look`, which runs only reads (`READ_ONLY_TOOL`). `manage_tools` adds `get_remote_access`, `create_connect_link`, `list_remote_apps` and `revoke_remote_app` (`docs/remote-access.md`).
+- **ChatGPT and claude.ai**: remote access, off by default (**Tools > Connect AI Apps**, the **EngineWire Remote Access** settings, or `ENGINEWIRE_REMOTE_URL` for one run only, never saved), gives the editor a public https address through a built-in tunnel or your own (**Public URL**). An app signs in with OAuth 2.1 through a one-time connect link or your approval, or sends a scoped token as Bearer. It is also listed `unreal_look`, which runs only reads (`READ_ONLY_TOOL`). `manage_tools` adds `get_remote_access`, `create_connect_link`, `list_remote_apps` and `revoke_remote_app` (`docs/remote-access.md`).
 - **Editor tooling**: opt-in consent windows, `get_playbook`, recipes proposed from your last calls and tested before saving, `list_capability_gaps` for what `execute_python` did, `endpoint.json` and crash reports for the stdio proxy and `doctor`, `epic_mcp_status`, and `read_output_file`, which hands back a picture (as PNG) or text file the MCP saved, credentials masked; the output-file actions also reach texture exports and video captures.
 
 </details>
@@ -121,7 +121,7 @@ Each builder writes its result; most also answer the verdict of the matching aud
 <summary><b>🔧 Fixed</b></summary>
 
 - **Builds**: zero errors and zero warnings on every engine from UE 5.0.0 to 5.8.4 and on UE 5.9.0, including the old include order on UE 5.2 (#727), clang before 5.8 (#716) and Windows links on 5.3 and 5.4. On UE 5.0, whose Eigen ships no sparse solver headers, `solve_skin_weights` refuses `FEATURE_UNAVAILABLE`.
-- **Long work**: packages, cooks and lighting builds are no longer cut off at 60 minutes, and `build_lighting` no longer holds the editor; `/mcp` handles its connections and sends its replies on threads of its own instead of the engine's shared thread pool.
+- **Long work**: packages, cooks and lighting builds are no longer cut off at 60 minutes, and `build_lighting` no longer holds the editor; `/mcp` handles its connections (remote apps' too) and sends its replies on threads of its own instead of the engine's shared thread pool.
 - **Log subscriptions**: a client killed without closing its WebSocket is dropped with its log subscription, and failed sends to it no longer count as a call's engine errors (#688).
 - **Deletes stay fast all session**, and level deletes clean the levels that stream them; an asset used only in memory (an unsaved material instance, an actor in the open level) counts as referenced, a folder delete names what outside it broke (`brokenReferences`) and the open level it closed (`closedLevel`, `openLevel`), and `bulk_delete` names each asset the engine kept in `held`.
 - **Crashes**: dozens of editor crashes fixed, among them `-nullrhi` lighting builds and exports, oversized landscapes, long names, Niagara user parameters, widget animations, recursive subsequences, a component's property keyed in a sequence from its actor, procedural animation, retargeting, a generated texture written over a loaded one at another size, a texture saved right after a level change, and a WebSocket bridge connection dropped while its thread still runs.
@@ -170,10 +170,10 @@ Each builder writes its result; most also answer the verdict of the matching aud
 | Metric | Count |
 |--------|-------|
 | Diff range | `v0.6.1-beta-b..dev` |
-| Commits | 1,007 (768 without merge commits) |
-| Files changed | 4,871 (4,547 hand-written, not counting generated files, vendored third-party source or the search model files) |
-| Insertions / deletions | 540,009 / 241,190 (hand-written: 352,993 / 59,000; vendored clingo and Manifold: 152,503 / 0; search model files: 30,797 / 0; generated files: 3,716 / 182,190, nearly all of it the TypeScript registry that is no longer tracked) |
-| Hand-written C++ in the plugins | 270,554 / 39,522 in 3,423 files, plus 34,807 / 281 in 353 C++ test files |
+| Commits | 1,013 (772 without merge commits) |
+| Files changed | 4,874 (4,550 hand-written, not counting generated files, vendored third-party source or the search model files) |
+| Insertions / deletions | 540,239 / 241,190 (hand-written: 353,223 / 59,000; vendored clingo and Manifold: 152,503 / 0; search model files: 30,797 / 0; generated files: 3,716 / 182,190, nearly all of it the TypeScript registry that is no longer tracked) |
+| Hand-written C++ in the plugins | 270,584 / 39,522 in 3,423 files, plus 35,006 / 281 in 356 C++ test files |
 | Capability records | 767 (was 489; 279 new, 1 folded into another) |
 | Callable `{tool, action}` pairs | 1,951 (was 1,658) |
 | C++ domain directories | 55 in the core module, 11 in the domain packs |
