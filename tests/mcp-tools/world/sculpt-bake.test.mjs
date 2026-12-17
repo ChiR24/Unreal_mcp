@@ -144,8 +144,13 @@ const testCases = [
   { scenario: 'AUDIT: the high mesh is still the sculpt', toolName: 'manage_geometry', arguments: { action: 'audit_hard_surface', meshPath: `${DIR}/SM_Ball_High` }, expected: 'success', timeoutMs: 180000, assertions: [
     { path: `${R}.triangles`, gte: 20000, label: 'the sculpt\'s triangles, not the sphere\'s' },
   ] },
-  { scenario: 'ERROR: ten 4096 tiles are over the bake\'s memory budget, refused before the repack', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: `${DIR}/SM_Ball_High`, outputMeshPath: `${DIR}/SM_Ball_Huge`, outputPath: `${DIR}/Huge`, tiles: 10, resolution: 4096 }, expected: 'error|BUDGET_EXCEEDED' },
-  { scenario: 'ERROR: the refused bake wrote no mesh', toolName: 'manage_geometry', arguments: { action: 'audit_hard_surface', meshPath: `${DIR}/SM_Ball_Huge` }, expected: 'error|ASSET_NOT_FOUND' },
+  { scenario: 'ERROR: a cube\'s six charts packed over six of ten 4096 tiles are over the bake\'s memory budget, refused before the repacked mesh is written', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: CUBE, highMeshPath: `${DIR}/SM_Ball_High`, outputMeshPath: `${DIR}/SM_Cube_Huge`, outputPath: `${DIR}/Huge`, tiles: 10, resolution: 4096 }, expected: 'error|BUDGET_EXCEEDED' },
+  { scenario: 'ERROR: the refused bake wrote no mesh', toolName: 'manage_geometry', arguments: { action: 'audit_hard_surface', meshPath: `${DIR}/SM_Cube_Huge` }, expected: 'error|ASSET_NOT_FOUND' },
+  { scenario: 'LONG: a one-chart sphere allowed ten 4096 tiles is charted for the one tile its plan uses, and bakes', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: `${DIR}/SM_Ball_High`, outputMeshPath: `${DIR}/SM_Ball_Huge`, outputPath: `${DIR}/Huge`, name: 'Huge', tiles: 10, resolution: 4096, aoRays: 1 }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.tiles`, equals: 1, label: 'one tile used of the ten allowed' },
+    { path: `${R}.resolution`, equals: 4096, label: 'at 4096' },
+    { path: `${R}.verdict`, equals: 'pass', label: 'every rule held' },
+  ] },
   { scenario: 'LONG: a 2048 bake with 128 AO rays outlasts the answer window: answered as a task, its result read', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: `${DIR}/SM_Ball_High`, outputMeshPath: `${DIR}/SM_Ball_Long`, outputPath: `${DIR}/Long`, name: 'Long', resolution: 2048, aoRays: 128 }, expected: 'success', timeoutMs: 900000, assertions: [
     { path: `${R}.verdict`, equals: 'pass', label: 'every rule held' },
     { path: `${R}.resolution`, equals: 2048, label: 'at 2048' },
