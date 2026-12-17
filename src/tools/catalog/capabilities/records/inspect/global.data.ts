@@ -287,7 +287,7 @@ export const GLOBAL_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildCoreRecord({
     parentTool: 'inspect', action: 'audit_style', dispatchAction: 'audit_style', domain: D, family: 'global',
-    topics: ['style outliers', 'scale outlier', 'inconsistent scale', 'mis-scaled prop', 'level consistency', 'too saturated prop', 'colour that does not fit'],
+    topics: ['style outliers', 'scale outlier', 'inconsistent scale', 'mis-scaled prop', 'level consistency', 'too saturated prop', 'colour that does not fit', 'props that look out of place', 'out of place compared to the rest of the level'],
     summary: 'Find placed props that stand out in the open level, judged against the level itself: a copy of a static mesh scaled unlike the other copies of that mesh (a crate at 3x among forty at 1x), and a prop whose own material colour (the colour parameter its material instance sets) is far more or less saturated, or far lighter or darker, than the other props with one (OKLab). Each outlier names its statistic (scale, saturation or lightness), its value, the typical value and how far apart in robust standard deviations.',
     whenToUse: [
       'A dressed level should be checked for props scaled unlike their siblings before review.',

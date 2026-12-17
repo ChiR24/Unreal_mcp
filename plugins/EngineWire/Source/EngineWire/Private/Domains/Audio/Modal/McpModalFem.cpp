@@ -1,5 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#if MCP_HAS_EIGEN_HEADERS
+
 #include "Domains/Audio/Modal/McpModalFem.h"
 #include "Domains/Audio/Modal/McpModalElement.h"
 
@@ -246,3 +248,5 @@ bool Solve(const FVoxels& Voxels, const FMaterial& Material, int32 Count, FResul
     return true;
 }
 } // namespace McpModalFem
+
+#endif
