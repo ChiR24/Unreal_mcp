@@ -1,11 +1,15 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// The system a placed orbit director runs, read back from its variables (McpOrbitDirector.h).
+// The system a placed orbit director runs, read back from its variables, and the director a read means (McpOrbitDirector.h).
 
 #include "Orbits/McpOrbitDirector.h"
 
 #include "Domains/BlueprintGraph/Behaviour/McpBPRecipeWriter.h"
+#include "Engine/Blueprint.h"
+#include "EngineUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
+#include "McpPhysicsDirector.h"
 
 namespace McpOrbit
 {
@@ -45,6 +49,49 @@ bool ReadFail(FString& Why, const FString& Message)
     return false;
 }
 } // namespace
+
+bool IsOrbitDirector(const UClass& Class)
+{
+    return CastField<FArrayProperty>(Class.FindPropertyByName(Vars::Bodies)) && CastField<FArrayProperty>(Class.FindPropertyByName(Vars::Parent))
+        && CastField<FArrayProperty>(Class.FindPropertyByName(Vars::A));
+}
+
+AActor* FindDirector(UWorld& World, const FString& BlueprintPath, const FString& Name, FString& Why, FString& Code)
+{
+    if (!BlueprintPath.IsEmpty())
+    {
+        const UBlueprint* Blueprint = McpPhysicsDirector::ActorBlueprint(BlueprintPath, false, Role, Why, Code);
+        if (Blueprint && !Blueprint->GeneratedClass)
+        {
+            Why = FString::Printf(TEXT("%s is not compiled: no orbit director of it is placed."), *BlueprintPath);
+            Code = TEXT("ACTOR_NOT_FOUND");
+            return nullptr;
+        }
+        return Blueprint ? McpPhysicsDirector::Find(World, Blueprint->GeneratedClass, Name, Role, Why, Code) : nullptr;
+    }
+    TArray<AActor*> Seen;
+    for (TActorIterator<AActor> It(&World); It; ++It)
+    {
+        if (IsValid(*It) && IsOrbitDirector(*It->GetClass()) && McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)
+            && (Name.IsEmpty() || It->GetActorLabel().Equals(Name, ESearchCase::IgnoreCase) || It->GetName().Equals(Name, ESearchCase::IgnoreCase)))
+        {
+            Seen.Add(*It);
+        }
+    }
+    if (Seen.Num() == 1)
+    {
+        return Seen[0];
+    }
+    TArray<FString> Labels;
+    for (const AActor* Each : Seen)
+    {
+        Labels.Add(Each->GetActorLabel());
+    }
+    Why = Seen.IsEmpty() ? FString::Printf(TEXT("No placed %s%s in the level."), Role, Name.IsEmpty() ? TEXT("") : *(TEXT(" named ") + Name))
+                         : FString::Printf(TEXT("%d %ss are placed (%s): name one with actorName."), Seen.Num(), Role, *FString::Join(Labels, TEXT(", ")));
+    Code = Seen.IsEmpty() ? TEXT("ACTOR_NOT_FOUND") : TEXT("AMBIGUOUS_DIRECTOR");
+    return nullptr;
+}
 
 bool ReadDirector(const AActor& Director, FSystem& Out, FString& Why)
 {

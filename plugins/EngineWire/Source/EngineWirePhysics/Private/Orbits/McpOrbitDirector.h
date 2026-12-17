@@ -9,10 +9,13 @@ class UWorld;
 
 // The orbit director: an Actor Blueprint whose graph (McpOrbitRecipe.cpp) moves the bodies, and whose variables hold
 // the system it moves. compile_orbits writes it; audit_orbits reads the system back from the placed director, so the
-// proof is of what the game will run, not of what was asked.
+// proof is of what the game will run, not of what was asked. The system is the Blueprint's class defaults, so each
+// director has a Blueprint of its own: by default <BlueprintRoot>/<level>/BP_<director> (McpPhysicsDirector).
 namespace McpOrbit
 {
 inline const TCHAR* const Tag = TEXT("EngineWire orbits");
+inline const TCHAR* const Role = TEXT("orbit director");
+inline const TCHAR* const BlueprintRoot = TEXT("/Game/Orbits");
 
 namespace Vars
 {
@@ -48,4 +51,12 @@ TSharedPtr<FJsonObject> DirectorRecipe(const FSystem& System);
  *  the mean motion. False with Why when the director holds no consistent system: an empty slot, a value that is not
  *  finite, a timeScale not above 0, or arrays that are not one Kepler ellipse to rounding (edited by hand). */
 bool ReadDirector(const AActor& Director, FSystem& Out, FString& Why);
+
+/** Whether Class holds an orbit system (the director's arrays). */
+bool IsOrbitDirector(const UClass& Class);
+
+/** The director a read means: with BlueprintPath, the one of that class named Name, else its only one
+ *  (McpPhysicsDirector::Find); without, the orbit director named Name, else the only orbit director the caller may see.
+ *  Null with Why and Code (BLUEPRINT_NOT_FOUND, NOT_AN_ACTOR_BLUEPRINT, ACTOR_NOT_FOUND, AMBIGUOUS_DIRECTOR). */
+AActor* FindDirector(UWorld& World, const FString& BlueprintPath, const FString& Name, FString& Why, FString& Code);
 } // namespace McpOrbit

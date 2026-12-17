@@ -12,7 +12,8 @@
 // error is proved by the mean value theorem: g(E) = E - e sin E - M has g' >= 1 - e, so |E - E_p| <= |g(E_p)| / (1 - e),
 // with g(E_p) bounded as a Taylor model. Positions follow as models of time from the director's arrays (a, e, b, n, M0,
 // P and Q, what the game evaluates; a moon's added to its parent's), and so does the squared distance between two
-// bodies; a segment whose bound does not settle the claim is halved (branch and bound), down to MaxDepth halvings.
+// bodies; a segment whose bound does not settle the claim is halved (branch and bound), down to MaxDepth halvings, within
+// MaxSegments segments and the request's deadline.
 
 #include "Orbits/McpOrbitProof.h"
 
@@ -112,12 +113,13 @@ FApses ApsesOverBox(const FBody& Body, double PositionErrorCm, double VelocityEr
     return Out;
 }
 
-FClearance ProveClearance(const FSystem& System, int32 A, int32 B, double T0, double T1, double Needed, int32 MaxDepth)
+FClearance ProveClearance(const FSystem& System, int32 A, int32 B, double T0, double T1, double Needed, int32 MaxDepth, int32 MaxSegments,
+                          const McpPhysicsLatent::FDeadline& Deadline)
 {
     FClearance Out;
     Out.LeastLo = HUGE_VAL;
     Out.AtDistance = HUGE_VAL;
-    // the first cut: no segment longer than an eighth of the faster body's period
+    // the first cut: no segment longer than an eighth of the fastest period involved
     double Shortest = T1 - T0;
     for (const int32 Index : {A, B})
     {
@@ -126,52 +128,59 @@ FClearance ProveClearance(const FSystem& System, int32 A, int32 B, double T0, do
             Shortest = FMath::Min(Shortest, 2.0 * McpValidated::Pi / System.Bodies[Walk].N / 8.0);
         }
     }
-    const int32 First = FMath::Max(1, FMath::CeilToInt((T1 - T0) / Shortest));
+    // clamped while still a double: past MaxSegments no cut is reached anyway
+    const int64 Cuts = static_cast<int64>(FMath::Clamp(FMath::CeilToDouble((T1 - T0) / Shortest), 1.0, double(MaxSegments) + 1.0));
     struct FSegment
     {
         double From, To;
         int32 Depth;
     };
-    TArray<FSegment> Stack;
-    for (int32 Index = First - 1; Index >= 0; --Index)
-    {
-        Stack.Add({T0 + (T1 - T0) * Index / First, T0 + (T1 - T0) * (Index + 1) / First, 0});
-    }
+    TArray<FSegment> Stack; // one cut's halvings, depth first: at most MaxDepth + 1 at a time
     const double Needed2 = Needed * Needed;
-    bool bUnproved = false;
-    while (Stack.Num() > 0)
+    bool bDeep = false;
+    for (int64 Cut = 0; Cut < Cuts; ++Cut)
     {
-        const FSegment Seg = Stack.Pop();
-        ++Out.Segments;
-        // a computed point first: a real approach closer than Needed ends the proof with a counterexample
-        const double Mid = 0.5 * (Seg.From + Seg.To);
-        const double Here = Norm(At(System, A, Mid) - At(System, B, Mid));
-        if (Here < Out.AtDistance)
+        Stack.Add({T0 + (T1 - T0) * (double(Cut) / double(Cuts)), T0 + (T1 - T0) * (double(Cut + 1) / double(Cuts)), 0});
+        while (Stack.Num() > 0)
         {
-            Out.AtDistance = Here;
-            Out.AtTime = Mid;
+            if (Out.Segments >= MaxSegments || Deadline.Passed())
+            {
+                Out.Limit = Out.Segments >= MaxSegments ? FClearance::ELimit::Segments : FClearance::ELimit::Time;
+                return Out;
+            }
+            const FSegment Seg = Stack.Pop();
+            ++Out.Segments;
+            // a computed point first: a real approach closer than Needed ends the proof with a counterexample
+            const double Mid = 0.5 * (Seg.From + Seg.To);
+            const double Here = Norm(At(System, A, Mid) - At(System, B, Mid));
+            if (Here < Out.AtDistance)
+            {
+                Out.AtDistance = Here;
+                Out.AtTime = Mid;
+            }
+            if (Here < Needed)
+            {
+                Out.Verdict = FClearance::EVerdict::Violated;
+                return Out;
+            }
+            const FTV D = OverSegment(System, A, Seg.From, Seg.To) - OverSegment(System, B, Seg.From, Seg.To);
+            const FInterval Dist2 = Dot(D, D).Bound();
+            if (Dist2.IsFinite() && Dist2.Lo >= Needed2)
+            {
+                Out.LeastLo = FMath::Min(Out.LeastLo, McpValidated::Down(FMath::Sqrt(Dist2.Lo), 4));
+                continue;
+            }
+            if (Seg.Depth >= MaxDepth)
+            {
+                bDeep = true;
+                continue;
+            }
+            Stack.Add({Mid, Seg.To, Seg.Depth + 1});
+            Stack.Add({Seg.From, Mid, Seg.Depth + 1});
         }
-        if (Here < Needed)
-        {
-            Out.Verdict = FClearance::EVerdict::Violated;
-            return Out;
-        }
-        const FTV D = OverSegment(System, A, Seg.From, Seg.To) - OverSegment(System, B, Seg.From, Seg.To);
-        const FInterval Dist2 = Dot(D, D).Bound();
-        if (Dist2.IsFinite() && Dist2.Lo >= Needed2)
-        {
-            Out.LeastLo = FMath::Min(Out.LeastLo, McpValidated::Down(FMath::Sqrt(Dist2.Lo), 4));
-            continue;
-        }
-        if (Seg.Depth >= MaxDepth)
-        {
-            bUnproved = true;
-            continue;
-        }
-        Stack.Add({Mid, Seg.To, Seg.Depth + 1});
-        Stack.Add({Seg.From, Mid, Seg.Depth + 1});
     }
-    Out.Verdict = bUnproved ? FClearance::EVerdict::Unproved : FClearance::EVerdict::Proved;
+    Out.Verdict = bDeep ? FClearance::EVerdict::Unproved : FClearance::EVerdict::Proved;
+    Out.Limit = bDeep ? FClearance::ELimit::Depth : FClearance::ELimit::None;
     return Out;
 }
 } // namespace McpOrbit
