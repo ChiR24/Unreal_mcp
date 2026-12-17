@@ -9,7 +9,9 @@
 
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
+#include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "Orbits/McpOrbitDirector.h"
 #include "Domains/BlueprintGraph/Behaviour/McpBPRecipeWriter.h"
@@ -18,6 +20,10 @@ namespace McpOrbit
 {
 namespace
 {
+/** How far a body may stand from where it stood when its proof started and still be the level proved (far below any
+ *  move, far above the rounding of a location read twice). */
+constexpr double StillCm = 0.01;
+
 /** A whole-number option, clamped while it is still a double (no huge value overflows the integer). */
 int32 RequestInt(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Field, double Default, double Lo, double Hi)
 {
@@ -26,13 +32,20 @@ int32 RequestInt(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Field, dou
 }
 } // namespace
 
-UWorld* OrbitWorld(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FMcpBridgeWebSocket>& Socket)
+UWorld* OrbitWorld(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FMcpBridgeWebSocket>& Socket, bool bChanges)
 {
     UWorld* World = McpHandlerUtils::GetEditorWorld();
-    if (!World || McpHandlerUtils::IsPlaySessionRunning())
+    if (!World)
     {
-        Bridge.SendAutomationError(Socket, RequestId, World ? TEXT("Stop Play first: the orbits are read from the editor level.") : TEXT("No editor world."),
-                                   World ? TEXT("PIE_ACTIVE") : TEXT("EDITOR_NOT_READY"));
+        Bridge.SendAutomationError(Socket, RequestId, TEXT("No editor world."), TEXT("EDITOR_NOT_READY"));
+        return nullptr;
+    }
+    if (McpHandlerUtils::IsPlaySessionRunning())
+    {
+        Bridge.SendAutomationError(Socket, RequestId,
+                                   bChanges ? TEXT("Play started before the call ran: the orbits are compiled into the editor level, only outside Play. Call again once Play has ended.")
+                                            : TEXT("Stop Play first: the orbits are read from the editor level."),
+                                   bChanges ? TEXT("EDITOR_STATE_MISMATCH") : TEXT("PIE_ACTIVE"));
         return nullptr;
     }
     return World;
@@ -78,6 +91,39 @@ void ProveOffThread(UEngineWireSubsystem& Bridge, const FString& RequestId, cons
             Audit->SetNumberField(TEXT("elapsedMs"), FMath::RoundToDouble(Deadline.Spent() * 1000.0));
             Reply(Self, Audit);
         });
+}
+
+const AActor* FindProved(const FProved& Proved, FString& Why, FString& Code)
+{
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
+    if (!World || World != Proved.World.Get())
+    {
+        Why = TEXT("another level was opened while the proof ran"), Code = TEXT("LEVEL_CHANGED");
+        return nullptr;
+    }
+    const AActor* Again = FindActorByNameInWorldForMcp(World, Proved.Director, true);
+    if (!Again || !IsOrbitDirector(*Again->GetClass()))
+    {
+        Why = TEXT("the director left the level while its proof ran (undone or deleted)"), Code = TEXT("ACTOR_NOT_FOUND");
+        return nullptr;
+    }
+    FSystem Now;
+    FString Unread, UnreadCode;
+    const TArray<TOptional<TV3<double>>> Standing = PlacedOf(*Again);
+    bool bStill = ReadDirector(*Again, Now, Unread, UnreadCode) && SameSystem(Now, Proved.System) && Standing.Num() == Proved.Placed.Num();
+    for (int32 Index = 0; bStill && Index < Standing.Num(); ++Index)
+    {
+        const TOptional<TV3<double>>& Is = Standing[Index];
+        const TOptional<TV3<double>>& Was = Proved.Placed[Index];
+        bStill = Is.IsSet() == Was.IsSet() && (!Is.IsSet() || Norm(Is.GetValue() - Was.GetValue()) <= StillCm);
+    }
+    if (!bStill)
+    {
+        Why = TEXT("the level changed while the proof ran (an undo, an edit or another compile): the director no longer holds the system proved, or a body moved");
+        Code = TEXT("LEVEL_CHANGED");
+        return nullptr;
+    }
+    return Again;
 }
 
 FString ProofSentence(const TSharedPtr<FJsonObject>& Audit)

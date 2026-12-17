@@ -7,7 +7,8 @@
 // set to the class defaults just written and handed the bodies and the centre, each body set Movable where its orbit
 // starts; what the director now holds is read back and must be the system asked for, else the level is put back. With
 // keepPlayTest a Play test of where each body must be at three game times is kept. Last, the system read back is
-// proved by the audit (McpOrbitAudit.h) off the game thread, within the request's budget, and the reply follows.
+// proved by the audit (McpOrbitAudit.h) off the game thread, within the request's budget, and the reply follows for the
+// system the level still holds then (FindProved).
 
 #include "McpPhysicsDirector.h"
 #include "McpPhysicsFindings.h"
@@ -18,6 +19,7 @@
 #include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
 #include "Domains/Play/Tests/McpPlayTests.h"
 #include "Engine/Blueprint.h"
+#include "Engine/World.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Actors/McpActorSpawnHelpers.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
@@ -127,7 +129,7 @@ bool NameIsFree(UWorld& World, const FString& Name, const FString& Path, FString
 
 bool HandleCompileOrbits(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-    UWorld* World = OrbitWorld(Bridge, RequestId, Socket);
+    UWorld* World = OrbitWorld(Bridge, RequestId, Socket, true);
     FString Why, Code;
     FAuditOptions Options;
     FSpec Spec;
@@ -212,24 +214,27 @@ bool HandleCompileOrbits(UEngineWireSubsystem& Bridge, const FString& RequestId,
         }
         Transaction.DescribeInto(Report);
     }
-    Options.Placed = PlacedOf(*Director);
+    FProved Proved;
+    Proved.World = World;
+    Proved.Director = Director->GetPathName();
+    Proved.System = Held;
+    Proved.Placed = Options.Placed = PlacedOf(*Director);
     Report->SetStringField(TEXT("blueprintPath"), Blueprint->GetPathName());
     Report->SetStringField(TEXT("director"), Director->GetActorLabel());
     Report->SetArrayField(TEXT("transfers"), TransferRows(Spec));
     McpPlayTests::KeepCompiledInto(*Report, Payload, TEXT("animation_physics.compile_orbits"), PlayFacts(Held, FMath::Max(1.0, Options.ToleranceCm)), 3.5);
     const FString Done = FString::Printf(TEXT("Orbits compiled: %d bodies about %s in %s, %d transfer(s)"), Spec.Actors.Num(),
                                          Spec.System.Centre.IsEmpty() ? TEXT("a fixed centre") : *Spec.System.Centre, *Director->GetActorLabel(), Spec.Transfers.Num());
-    const TWeakObjectPtr<AActor> Kept(Director);
     ProveOffThread(Bridge, RequestId, TEXT("animation_physics compile_orbits"), Held, Options, Deadline,
-                   [Socket, RequestId, Report, Done, Kept](UEngineWireSubsystem& Self, const TSharedPtr<FJsonObject>& Proof) {
-                       if (!Kept.IsValid())
+                   [Socket, RequestId, Report, Done, Proved](UEngineWireSubsystem& Self, const TSharedPtr<FJsonObject>& Proof) {
+                       FString Lost, LostCode;
+                       const AActor* Again = FindProved(Proved, Lost, LostCode);
+                       if (!Again)
                        {
-                           Self.SendAutomationResponse(Socket, RequestId, false,
-                                                       Done + TEXT(", but the director left the level while its proof ran (undone or deleted): compile again."), Report,
-                                                       TEXT("ACTOR_NOT_FOUND"));
+                           Self.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("%s, but %s: compile again."), *Done, *Lost), Report, LostCode);
                            return;
                        }
-                       Proof->SetStringField(TEXT("director"), Kept->GetActorLabel());
+                       Proof->SetStringField(TEXT("director"), Again->GetActorLabel());
                        Report->SetStringField(TEXT("verdict"), GetJsonStringField(Proof, TEXT("verdict")));
                        Report->SetObjectField(TEXT("proof"), Proof);
                        Self.SendAutomationResponse(Socket, RequestId, true, Done + TEXT("; proof ") + ProofSentence(Proof) + TEXT(". Press Play to run them."), Report);
