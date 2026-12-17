@@ -32,7 +32,8 @@ bool ReadStem(const FString& Path, double& HeldFrames, McpMusicScore::FStem& Out
     }
     if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Wave))
     {
-        OutError = FString::Printf(TEXT("%s is outside this caller's paths. Nothing was read or changed."), *Wave->GetPathName());
+        // Named as asked: a redirector at Path can lead to a wave whose path the caller may not see.
+        OutError = FString::Printf(TEXT("The Sound Wave at %s leads outside this caller's paths. Nothing was read or changed."), *Path);
         OutCode = TEXT("PATH_NOT_PERMITTED");
         return false;
     }
