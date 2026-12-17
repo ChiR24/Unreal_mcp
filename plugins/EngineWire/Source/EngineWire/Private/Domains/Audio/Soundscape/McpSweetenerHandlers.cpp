@@ -78,9 +78,9 @@ bool GraphTick(const McpSweeteners::FWritten& Written, FString& OutError)
 }
 
 #endif
-} // namespace
 
-bool HandleSweetenerActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
+// The three actions; bClockRead: a play that has given a stopped clock its time to start (AwaitClock).
+bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket, bool bClockRead)
 {
     const bool bCompile = Lower == TEXT("compile_sweeteners"), bAudit = Lower == TEXT("audit_sweeteners"), bPlay = Lower == TEXT("play_sweeteners");
     if (!bCompile && !bAudit && !bPlay)
@@ -208,6 +208,13 @@ bool HandleSweetenerActions(UEngineWireSubsystem* Self, const FString& RequestId
     }
     if (bPlay)
     {
+        // A clock started just before this call reads stopped until the audio renderer takes its start: the call waits for
+        // it, then runs again with everything read anew, and only a clock still stopped is refused (PlaySweeteners).
+        if (!bClockRead &&
+            McpSweetenerSteps::AwaitClock(Self, RequestId, *World, Payload, [RequestId, Lower, Payload, Socket](UEngineWireSubsystem& Owner) { Handle(&Owner, RequestId, Lower, Payload, Socket, true); }))
+        {
+            return true;
+        }
         PlaySweeteners(Self, RequestId, World, Payload, Prefix, Written.PeriodS, Socket);
         return true;
     }
@@ -233,5 +240,11 @@ bool HandleSweetenerActions(UEngineWireSubsystem* Self, const FString& RequestId
     Self->SendAutomationError(Socket, RequestId, TEXT("Sweeteners are written and played with the MetaSound document builder of UE 5.5 or later."), TEXT("NOT_SUPPORTED_IN_VERSION"));
     return true;
 #endif
+}
+} // namespace
+
+bool HandleSweetenerActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
+{
+    return Handle(Self, RequestId, Lower, Payload, Socket, false);
 }
 } // namespace McpAudioHandlers

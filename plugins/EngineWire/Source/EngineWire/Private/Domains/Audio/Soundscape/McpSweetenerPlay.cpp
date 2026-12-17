@@ -7,9 +7,46 @@
 #include "Domains/Audio/Soundscape/McpSweetenerSteps.h"
 
 #include "Components/AudioComponent.h"
+#include "Containers/Ticker.h"
 #include "Quartz/AudioMixerClockHandle.h"
 #include "Quartz/QuartzSubsystem.h"
 #include "Sound/AmbientSound.h"
+
+namespace
+{
+// The clock play_sweeteners starts on when the request names none: the adaptive music's.
+const TCHAR* const DefaultSweetenerClock = TEXT("MCP_Music");
+} // namespace
+
+namespace McpSweetenerSteps
+{
+bool AwaitClock(UEngineWireSubsystem* Self, const FString& RequestId, UWorld& World, const TSharedPtr<FJsonObject>& Payload, TFunction<void(UEngineWireSubsystem&)> Again)
+{
+    FString ClockName = DefaultSweetenerClock;
+    Payload->TryGetStringField(TEXT("clockName"), ClockName);
+    UQuartzSubsystem* Quartz = UQuartzSubsystem::Get(&World);
+    UQuartzClockHandle* Clock = Quartz ? Quartz->GetHandleForClock(&World, FName(*ClockName)) : nullptr;
+    if (!Clock || Clock->IsClockRunning(&World))
+    {
+        return false;
+    }
+    // Read again every tick through the one handle, held meanwhile, until it runs or the time is up.
+    const TSharedRef<TStrongObjectPtr<UQuartzClockHandle>> Held = MakeShared<TStrongObjectPtr<UQuartzClockHandle>>(Clock);
+    const TWeakObjectPtr<UWorld> Where(&World);
+    const TWeakObjectPtr<UEngineWireSubsystem> Owner(Self);
+    const double Until = FPlatformTime::Seconds() + ClockSettleSeconds;
+    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Held, Where, Owner, RequestId, Until, Again](float)
+    {
+        if (Where.IsValid() && !(*Held)->IsClockRunning(Where.Get()) && FPlatformTime::Seconds() < Until)
+        {
+            return true;
+        }
+        McpAudioHandlers::McpAudioLatentReply(Owner, RequestId, TEXT("manage_audio play_sweeteners"), Again);
+        return false;
+    }));
+    return true;
+}
+} // namespace McpSweetenerSteps
 
 namespace McpAudioHandlers
 {
@@ -35,13 +72,14 @@ void PlaySweeteners(UEngineWireSubsystem* Self, const FString& RequestId, UWorld
                                   Quartz ? TEXT("ACTOR_NOT_FOUND") : TEXT("NOT_AVAILABLE"));
         return;
     }
-    FString ClockName = TEXT("MCP_Music");
+    FString ClockName = DefaultSweetenerClock;
     Payload->TryGetStringField(TEXT("clockName"), ClockName);
     const double TickS = double(float(PeriodS));
     UQuartzClockHandle* Clock = Quartz->GetHandleForClock(World, FName(*ClockName));
     const bool bShared = Clock != nullptr;
     // A clock of that name that is paused or stopped would hold the emitters' start for as long as it stands: refused,
-    // naming it, before any emitter is stopped (its owner starts it again; this call does not take it over).
+    // naming it, before any emitter is stopped (its owner starts it again; this call does not take it over). One started
+    // just before the call has had ClockSettleSeconds to read running (McpSweetenerSteps::AwaitClock, in the handler).
     if (Clock && !Clock->IsClockRunning(World))
     {
         Self->SendAutomationError(Socket, RequestId,

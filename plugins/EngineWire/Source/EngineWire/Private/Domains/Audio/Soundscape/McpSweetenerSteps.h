@@ -20,6 +20,13 @@ namespace McpSweetenerSteps
 {
 FName SceneTag(const FString& Prefix);
 
+/** play_sweeteners' clock (the payload's clockName) as the audio renderer last reported it: a start queued just before the
+ *  call (play_adaptive_music's) is applied on the renderer's next buffers, and the clock reads stopped until then. True
+ *  when that clock exists and reads stopped: Again then runs in the request's brackets once it reads running, or once
+ *  ClockSettleSeconds have passed, so the call reads everything again and refuses only a clock still stopped. */
+constexpr double ClockSettleSeconds = 0.5;
+bool AwaitClock(UEngineWireSubsystem* Self, const FString& RequestId, UWorld& World, const TSharedPtr<FJsonObject>& Payload, TFunction<void(UEngineWireSubsystem&)> Again);
+
 /** The owner a compile of Prefix in World writes into its MetaSound (McpAudioOutputs): a rerun of that prefix in that
  *  map rewrites it, and an asset at assetPath made by hand or by another owner is refused (ASSET_EXISTS). */
 FString OutputOwner(const UWorld& World, const FString& Prefix);
