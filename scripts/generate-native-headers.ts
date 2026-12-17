@@ -15,7 +15,10 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { reportDrift, writeGeneratedFiles } from './lib/generated-files.js';
-import { CONSOLE_COMMAND_POLICY_RULES } from '../src/utils/commands/console-command-policy-rules.js';
+import {
+  CONSOLE_COMMAND_FORWARDERS,
+  CONSOLE_COMMAND_POLICY_RULES,
+} from '../src/utils/commands/console-command-policy-rules.js';
 import {
   TELEMETRY_ACTION_CLASSES,
   TELEMETRY_FAILURE_CLASSES,
@@ -111,6 +114,12 @@ function buildNativeContent(): string {
     emitNativeArray('FORBIDDEN_COMMAND_NAMES', forbiddenNames) +
     '\n' +
     emitNativeArray('FORBIDDEN_TOKENS', forbiddenTokens) +
+    '\n' +
+    '    // Commands that run the rest of their line, after Args words, as a console command of their own.\n' +
+    '    struct FForwarder\n    {\n        const TCHAR* Name;\n        int32 Args;\n    };\n' +
+    '    static const FForwarder FORWARDERS[] = {\n' +
+    CONSOLE_COMMAND_FORWARDERS.map((f) => `        {TEXT(${JSON.stringify(f.name)}), ${f.args}}`).join(',\n') +
+    ',\n    };\n' +
     '}\n'
   );
 }

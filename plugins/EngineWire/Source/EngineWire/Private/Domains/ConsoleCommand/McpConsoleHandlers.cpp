@@ -204,7 +204,9 @@ namespace ConsoleCommandSecurity
             }
         }
 
-        return false;
+        // ServerExec py ... runs py: a command another one hands on is held to the same rules.
+        FString Forwarded;
+        return ForwardedCommand(Command, Forwarded) && IsBlockedCommand(Forwarded);
     }
 }
 

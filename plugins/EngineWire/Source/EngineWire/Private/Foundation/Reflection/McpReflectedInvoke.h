@@ -58,10 +58,17 @@ TSharedPtr<FJsonObject> McpReadParamOutputs(UFunction *Function,
                                             const uint8 *ParamBlock);
 
 /**
+ * Why Function may not be called by name, or empty. An exec function is a console command, and called by name it
+ * skips the console's rules: ServerExec and SendToConsole run any command they are given, blocked ones included.
+ */
+FString McpConsoleFunctionRefusal(const UFunction *Function);
+
+/**
  * Call Function on Target with Args bound by name (call_actor_function, sample_motion's calls). The editor's script
  * guard is on for the call: AActor::ProcessEvent drops every call on an actor whose world has not begun play unless
  * it is, so a Blueprint event "ran" and changed nothing. OutOutputs gets the out and return parameters, OutUnset the
- * inputs the caller left out. False with OutError when an argument does not convert; nothing is called then.
+ * inputs the caller left out. False with OutError when an argument does not convert, or Function is a console command
+ * (McpConsoleFunctionRefusal); nothing is called then.
  */
 bool McpInvokeWithArgs(UObject *Target, UFunction *Function, const TSharedPtr<FJsonObject> &Args,
                        TSharedPtr<FJsonObject> &OutOutputs, TArray<TSharedPtr<FJsonValue>> &OutUnset, FString &OutError);

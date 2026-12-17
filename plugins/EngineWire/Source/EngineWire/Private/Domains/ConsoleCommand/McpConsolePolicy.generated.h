@@ -93,4 +93,16 @@ namespace McpGeneratedConsoleCommandPolicy
         TEXT("obj list"),
         TEXT("memreport"),
     };
+
+    // Commands that run the rest of their line, after Args words, as a console command of their own.
+    struct FForwarder
+    {
+        const TCHAR* Name;
+        int32 Args;
+    };
+    static const FForwarder FORWARDERS[] = {
+        {TEXT("serverexec"), 0},
+        {TEXT("sendtoconsole"), 0},
+        {TEXT("setbind"), 1},
+    };
 }
