@@ -122,7 +122,7 @@ Each builder writes its result; most also answer the verdict of the matching aud
 <details>
 <summary><b>🔧 Fixed</b></summary>
 
-- **Builds**: zero errors and zero warnings on every engine from UE 5.0.0 to 5.8.4 and on UE 5.9.0, including the old include order on UE 5.2 (#727), clang before 5.8 (#716) and Windows links on 5.3 and 5.4. On UE 5.0, whose Eigen ships no sparse solver headers, `solve_skin_weights` refuses `FEATURE_UNAVAILABLE`.
+- **Builds**: zero errors and zero warnings on every engine from UE 5.0.0 to 5.8.4 and on UE 5.9.0, including the old include order on UE 5.2 (#727), clang before 5.8 (#716) and Windows links on 5.3 and 5.4. On UE 5.0, whose Eigen ships no sparse solver headers, `solve_skin_weights` refuses `FEATURE_UNAVAILABLE`, `compile_impact_sound` and `audit_impact_sound` refuse `NOT_SUPPORTED_IN_VERSION`, and `bake_impulse_response` and `audit_impulse_response` are unavailable (the convolution reverb arrived in UE 5.1).
 - **Long work**: packages, cooks and lighting builds are no longer cut off at 60 minutes, and `build_lighting` no longer holds the editor; `/mcp` handles its connections (remote apps' too) and sends its replies on threads of its own instead of the engine's shared thread pool.
 - **Log subscriptions**: a client killed without closing its WebSocket is dropped with its log subscription, one that stops reading (over TLS too) is dropped after 2 s instead of holding the editor, and failed sends to it no longer count as a call's engine errors (#688).
 - **Deletes stay fast all session**, and level deletes clean the levels that stream them; an asset used only in memory (an unsaved material instance, an actor in the open level) counts as referenced, a folder delete names what outside it broke (`brokenReferences`) and the open level it closed (`closedLevel`, `openLevel`), and `bulk_delete` names each asset the engine kept in `held`.
@@ -153,8 +153,8 @@ Each builder writes its result; most also answer the verdict of the matching aud
 <details>
 <summary><b>🔄 Dependencies</b></summary>
 
-- **npm (dev only)**: eslint 10, `@typescript-eslint/*` 8.74.0, vitest 4.1, zod 4.6 and `@modelcontextprotocol/client` 2.4.0. The package still has no runtime dependencies.
-- **GitHub Actions**: minor and patch updates to CodeQL, action-gh-release, semantic pull request, dependency review and release drafter.
+- **npm (dev only)**: eslint 10, `@typescript-eslint/*` 8.75.0, vitest 4.1, zod 4.6 and `@modelcontextprotocol/client` 2.4.0. The package still has no runtime dependencies.
+- **GitHub Actions**: minor and patch updates to CodeQL, action-gh-release, setup-node, semantic pull request, dependency review and release drafter.
 - **Bundled with the plugin**: clingo 5.8.3 (MIT) and Manifold 3.5.5 (Apache 2.0) as source, Google OR-Tools 9.12 (Apache 2.0) fetched and checked by SHA-256, and the bge-small-en-v1.5 (MIT) and ms-marco-MiniLM-L-6-v2 (Apache 2.0) search weights.
 
 </details>
@@ -172,10 +172,10 @@ Each builder writes its result; most also answer the verdict of the matching aud
 | Metric | Count |
 |--------|-------|
 | Diff range | `v0.6.1-beta-b..dev` |
-| Commits | 1,164 (907 without merge commits) |
-| Files changed | 5,038 (4,713 hand-written, not counting generated files, vendored third-party source or the search model files) |
-| Insertions / deletions | 565,607 / 241,257 (hand-written: 378,519 / 59,065; vendored clingo and Manifold: 152,503 / 0; search model files: 30,797 / 0; generated files: 3,788 / 182,192, nearly all of it the TypeScript registry that is no longer tracked) |
-| Hand-written C++ in the plugins | 289,945 / 39,577 in 3,547 files, plus 39,249 / 281 in 378 C++ test files |
+| Commits | 1,181 (916 without merge commits) |
+| Files changed | 5,041 (4,716 hand-written, not counting generated files, vendored third-party source or the search model files) |
+| Insertions / deletions | 565,908 / 241,276 (hand-written: 378,820 / 59,084; vendored clingo and Manifold: 152,503 / 0; search model files: 30,797 / 0; generated files: 3,788 / 182,192, nearly all of it the TypeScript registry that is no longer tracked) |
+| Hand-written C++ in the plugins | 290,177 / 39,577 in 3,548 files, plus 39,273 / 281 in 378 C++ test files |
 | Capability records | 783 (was 489; 295 new, 1 folded into another) |
 | Callable `{tool, action}` pairs | 1,967 (was 1,658) |
 | C++ domain directories | 55 in the core module, 11 in the domain packs |
