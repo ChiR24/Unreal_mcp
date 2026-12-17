@@ -16,6 +16,7 @@
 //   Packages: MapOfExternal finds a one-file-per-actor package's map; such a package is judged as its map (JudgedAs),
 //   so it lies under its map's root and no other; RootFolders reads a root's own folder and its actors' mirror (only
 //   where it exists and no root holds it already).
+//   Providers: Git fetches a revision as Synchronous, which it supports off the game thread; the others as Asynchronous.
 
 #include "Preflight/McpPreflight.h"
 
@@ -250,6 +251,11 @@ bool FMcpPreflightTest::RunTest(const FString& Parameters)
 	{
 		IFileManager::Get().DeleteDirectory(*Actors, false, false);
 	}
+	// what each provider does, as its source does it
+	TestTrue(TEXT("providers: Git fetches a revision as Synchronous"), McpPreflight::TraitsOf(TEXT("Git")).FetchConcurrency == EConcurrency::Synchronous);
+	TestTrue(TEXT("providers: the others fetch as Asynchronous off the game thread"),
+		McpPreflight::TraitsOf(TEXT("Subversion")).FetchConcurrency == EConcurrency::Asynchronous && McpPreflight::TraitsOf(TEXT("Perforce")).FetchConcurrency == EConcurrency::Asynchronous
+			&& McpPreflight::TraitsOf(TEXT("Plastic SCM")).FetchConcurrency == EConcurrency::Asynchronous);
 	return true;
 }
 #endif

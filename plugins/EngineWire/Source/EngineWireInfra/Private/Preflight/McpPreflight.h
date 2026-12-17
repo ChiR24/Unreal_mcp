@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Foundation/Datalog/McpDatalog.h"
+#include "ISourceControlProvider.h"
 #include "Locks/McpLocks.h"
 #include "UObject/WeakObjectPtrTemplates.h"
 
@@ -138,6 +139,16 @@ bool CallerMaySee(const FString& Package);
  *  __ExternalObjects__ mirrors (<mount>/__ExternalActors__/<path under the mount>), where the maps under it keep their
  *  actors' and objects' own files; a mirror only where it exists and lies under no root already. */
 TArray<FString> RootFolders(const TArray<FString>& Roots);
+
+/** What the reading of the change leans on that the editor's source control providers do differently. */
+struct FProviderTraits
+{
+	EConcurrency::Type FetchConcurrency = EConcurrency::Asynchronous; // what a worker thread passes to ISourceControlRevision::Get
+};
+
+/** The traits of the provider named Provider (ISourceControlProvider::GetName). Git fetches a revision the same way
+ *  whatever the concurrency, but warns at any but Synchronous. */
+FProviderTraits TraitsOf(const FString& Provider);
 
 bool HandlePreflightSubmit(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 } // namespace McpPreflight

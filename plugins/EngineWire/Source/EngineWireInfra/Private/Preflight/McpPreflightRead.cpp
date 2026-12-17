@@ -112,6 +112,16 @@ TArray<FString> RootFolders(const TArray<FString>& Roots)
 	return Dirs;
 }
 
+FProviderTraits TraitsOf(const FString& Provider)
+{
+	FProviderTraits Traits;
+	if (Provider == TEXT("Git"))
+	{
+		Traits.FetchConcurrency = EConcurrency::Synchronous;
+	}
+	return Traits;
+}
+
 TSet<FString> PackageFilesUnder(const TArray<FString>& Dirs)
 {
 	TSet<FString> Files;

@@ -43,13 +43,13 @@ void PfEndBatchesAtExit()
 }
 
 // A provider's revision fetched to a temporary file and its references read. Worker thread.
-bool PfProviderHead(const ISourceControlRevision& Head, const FString& File, const FString& Folder, TArray<FString>& OutDeps, FString& OutWhy)
+bool PfProviderHead(const FHeadJob& Job, const FString& Folder, TArray<FString>& OutDeps, FString& OutWhy)
 {
-	FString Fetched = FPaths::CreateTempFilename(*Folder, TEXT("Head"), *FPaths::GetExtension(File, true));
+	FString Fetched = FPaths::CreateTempFilename(*Folder, TEXT("Head"), *FPaths::GetExtension(Job.File, true));
 	bool bRead = false;
-	if (!Head.Get(Fetched, EConcurrency::Asynchronous) || !FPaths::FileExists(Fetched))
+	if (!Job.Revision->Get(Fetched, Job.Concurrency) || !FPaths::FileExists(Fetched))
 	{
-		OutWhy = FString::Printf(TEXT("revision %s could not be fetched"), *Head.GetRevision());
+		OutWhy = FString::Printf(TEXT("revision %s could not be fetched"), *Job.Revision->GetRevision());
 	}
 	else
 	{
@@ -72,7 +72,7 @@ void PfReadBatch(FHeadBatch& Batch, const TArray<FHeadJob>& Jobs, double Deadlin
 		}
 		FHeadRead Head;
 		Head.Index = Job.Index;
-		Head.bRead = Job.Revision.IsValid() ? PfProviderHead(*Job.Revision, Job.File, Folder, Head.Deps, Head.Why)
+		Head.bRead = Job.Revision.IsValid() ? PfProviderHead(Job, Folder, Head.Deps, Head.Why)
 											: SvnHeadReferences(Svn, Job.File, Folder, Left, Head.Deps, Head.Why);
 		Head.Deps.Remove(Job.Package);
 		FScopeLock Guard(&Batch.Lock);

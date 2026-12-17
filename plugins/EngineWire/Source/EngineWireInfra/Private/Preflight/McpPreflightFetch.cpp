@@ -62,6 +62,7 @@ void PfFetchDrain(FPfFetch& Fetch)
 void PfFetchReady(FPfFetch& Fetch)
 {
 	ISourceControlProvider& Provider = ISourceControlModule::Get().GetProvider();
+	const EConcurrency::Type Concurrency = TraitsOf(Fetch.Call->Read.Provider).FetchConcurrency;
 	TArray<FHeadJob> Jobs;
 	for (const int32 Index : Fetch.Ready)
 	{
@@ -73,7 +74,7 @@ void PfFetchReady(FPfFetch& Fetch)
 			P.HeadWhy = TEXT("the provider gave no history for it");
 			continue;
 		}
-		Jobs.Add({Index, P.File.File, P.Package, MoveTemp(Head)});
+		Jobs.Add({Index, P.File.File, P.Package, MoveTemp(Head), Concurrency});
 	}
 	Fetch.Ready.Reset();
 	if (!Jobs.IsEmpty())
