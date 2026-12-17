@@ -215,6 +215,7 @@ bool HandleCompileVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId
     Report->SetArrayField(TEXT("writtenBlueprints"), Written);
     Report->SetStringField(TEXT("actor"), Actor->GetActorLabel());
     FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Vehicle")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
+    Actor->Modify();
     Car.Movement->Modify();
     for (int32 I = 0; I < Classes.Num(); ++I)
     {
