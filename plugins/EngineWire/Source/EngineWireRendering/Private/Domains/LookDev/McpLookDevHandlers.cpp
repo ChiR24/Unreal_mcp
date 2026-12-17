@@ -212,7 +212,7 @@ bool McpLookDevHandlers::HandleLookDev(UEngineWireSubsystem &Bridge, const FStri
   const FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Measured Material")), EMcpMutationDurability::DurablePackageWrite, {Mi});
   FSlab Before;
   const bool bHadSlab = ReadSlab(*Mi, Before); // a durable write opens no undo: the values a failed save strands in memory go back by hand
-  UMaterial *const BeforeParent = Mi->Parent;
+  UMaterialInterface *const BeforeParent = Mi->Parent;
   WriteSlab(*Mi, Fitted.Slab);
   if (!McpSafeAssetSave(Mi)) {
     if (bHadSlab) {

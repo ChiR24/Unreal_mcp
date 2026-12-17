@@ -4,6 +4,7 @@
 
 #include "Safety/McpSafeOperationsAssetSave.h"
 
+#include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
 #include "UObject/Package.h"
