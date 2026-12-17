@@ -2,8 +2,10 @@
 //
 // Known answers for the fire model and its proof.
 //   Rates: the 13 Anderson models at 1 h 6%, 10 h 7%, 100 h 8%, live herbaceous 60% and woody 90%, under five winds
-//   and slopes, from an independent reference written from Andrews (2018, RMRS-GTR-371)'s equations (no-wind rate,
-//   head rate in m/min and length to width), to 1e-6.
+//   and slopes, and under a wind blowing up and down a 30% and a 100% slope (BehavePlus takes the midflame wind as
+//   given and adds phi_w and phi_s as vectors, so straight up the slope phi = phi_w + phi_s and straight down
+//   |phi_w - phi_s|), from an independent reference written from Andrews (2018, RMRS-GTR-371)'s equations (no-wind
+//   rate, head rate in m/min and length to width), to 1e-6.
 //   Published: Anderson (1982, INT-GTR-122)'s rates of spread at 8% dead and 100% live moisture under a 5 mi/h midflame
 //   wind (chains per hour): 11 of the 13 within 10%; models 5 and 7 (18 and 20 ch/h published) within 35%, as Albini's
 //   1976 weights move them.
@@ -17,7 +19,7 @@
 #include "Math/RandomStream.h"
 #include "Misc/AutomationTest.h"
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpFireTest, "EngineWire.Physics.Fire", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpFireTest, "EngineWire.Physics.Fire.Model", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace
 {
@@ -49,6 +51,19 @@ const FKnown Known[] = {
     {12, 0.0, 0.3, 0.0, 0.4596249087, 1.149481465, 1.088334437}, {12, 10.0, 0.3, 90.0, 0.4596249087, 9.25961588, 2.789769027}, {12, 20.0, 0, 0.0, 0.4596249087, 19.69588261, 8},
     {13, 0.0, 0, 0.0, 0.6174472496, 0.6174472496, 1}, {13, 5.0, 0, 0.0, 0.6174472496, 5.383507713, 1.590064209}, {13, 0.0, 0.3, 0.0, 0.6174472496, 1.476244126, 1.093233424},
     {13, 10.0, 0.3, 90.0, 0.6174472496, 11.15847647, 2.790413933}, {13, 20.0, 0, 0.0, 0.6174472496, 23.77614734, 8},
+    // the wind up and down the slope: phi_w of the midflame wind as given, added to or taken from phi_s along the head
+    {1, 5.0, 0.3, 0.0, 1.40369678, 36.67782627, 1.659143855}, {1, 5.0, 0.3, 180.0, 1.40369678, 26.2817468, 1.518770068}, {2, 5.0, 0.3, 0.0, 0.8712948296, 15.59130711, 1.659544362},
+    {2, 5.0, 0.3, 180.0, 0.8712948296, 11.70300723, 1.51979698}, {3, 5.0, 0.3, 0.0, 1.511029933, 44.33013896, 1.673229249}, {3, 5.0, 0.3, 180.0, 1.511029933, 34.65334916, 1.509961195},
+    {4, 5.0, 0.3, 0.0, 1.49246584, 31.10311171, 1.677366918}, {4, 5.0, 0.3, 180.0, 1.49246584, 23.58123185, 1.50520111}, {5, 5.0, 0.3, 0.0, 0.410204654, 10.02627093, 1.674988275},
+    {5, 5.0, 0.3, 180.0, 0.410204654, 7.680412597, 1.507654542}, {6, 5.0, 0.3, 0.0, 0.5795216631, 12.85479251, 1.679400069}, {6, 5.0, 0.3, 180.0, 0.5795216631, 9.840267331, 1.50398792},
+    {7, 5.0, 0.3, 0.0, 0.4703301067, 11.29245328, 1.677399204}, {7, 5.0, 0.3, 180.0, 0.4703301067, 8.687797486, 1.50585463}, {8, 5.0, 0.3, 0.0, 0.07951022554, 0.7822605109, 1.687757283},
+    {8, 5.0, 0.3, 180.0, 0.07951022554, 0.5774965151, 1.494714686}, {9, 5.0, 0.3, 0.0, 0.28049256, 3.336334676, 1.66409597}, {9, 5.0, 0.3, 180.0, 0.28049256, 2.530892601, 1.515864469},
+    {10, 5.0, 0.3, 0.0, 0.28378972, 3.507438022, 1.688142462}, {10, 5.0, 0.3, 180.0, 0.28378972, 2.596571168, 1.49493289}, {11, 5.0, 0.3, 0.0, 0.1892316716, 2.359915499, 1.715153536},
+    {11, 5.0, 0.3, 180.0, 0.1892316716, 1.744742753, 1.4743632}, {12, 5.0, 0.3, 0.0, 0.4596249087, 5.150464412, 1.723494397}, {12, 5.0, 0.3, 180.0, 0.4596249087, 3.770751299, 1.467616239},
+    {13, 5.0, 0.3, 0.0, 0.6174472496, 6.242304589, 1.728715738}, {13, 5.0, 0.3, 180.0, 0.6174472496, 4.524710837, 1.463085959}, {1, 3.0, 1, 0.0, 1.40369678, 69.600156, 2.072015945},
+    {1, 8.0, 1, 180.0, 1.40369678, 23.2640966, 1.476012863}, {4, 3.0, 1, 0.0, 1.49246584, 55.79695198, 2.322814696}, {4, 8.0, 1, 180.0, 1.49246584, 10.08505739, 1.214932601},
+    {8, 3.0, 1, 0.0, 0.07951022554, 1.49833147, 2.456724758}, {8, 8.0, 1, 180.0, 0.07951022554, 0.1481748724, 1.097684562}, {10, 3.0, 1, 0.0, 0.28378972, 6.676985489, 2.471022097},
+    {10, 8.0, 1, 180.0, 0.28378972, 0.6466717578, 1.102179549},
 };
 
 struct FHeadRate
@@ -97,9 +112,9 @@ bool FMcpFireTest::RunTest(const FString& Parameters)
     {
         const FHeadRate R = HeadRate(K.Model, K.Mph, K.Slope, K.WindDeg, Std);
         auto Near = [](double A, double B) { return FMath::Abs(A - B) <= 1e-6 * FMath::Max(1.0, FMath::Abs(B)); };
-        TestTrue(FString::Printf(TEXT("FM%d at %g mi/h, slope %g: no-wind rate %.8g near %.8g"), K.Model, K.Mph, K.Slope, R.R0, K.R0), Near(R.R0, K.R0));
-        TestTrue(FString::Printf(TEXT("FM%d at %g mi/h, slope %g: head rate %.8g near %.8g"), K.Model, K.Mph, K.Slope, R.Rmax, K.Rmax), Near(R.Rmax, K.Rmax));
-        TestTrue(FString::Printf(TEXT("FM%d at %g mi/h, slope %g: length to width %.8g near %.8g"), K.Model, K.Mph, K.Slope, R.LW, K.LW), Near(R.LW, K.LW));
+        TestTrue(FString::Printf(TEXT("FM%d at %g mi/h toward %g deg, slope %g: no-wind rate %.8g near %.8g"), K.Model, K.Mph, K.WindDeg, K.Slope, R.R0, K.R0), Near(R.R0, K.R0));
+        TestTrue(FString::Printf(TEXT("FM%d at %g mi/h toward %g deg, slope %g: head rate %.8g near %.8g"), K.Model, K.Mph, K.WindDeg, K.Slope, R.Rmax, K.Rmax), Near(R.Rmax, K.Rmax));
+        TestTrue(FString::Printf(TEXT("FM%d at %g mi/h toward %g deg, slope %g: length to width %.8g near %.8g"), K.Model, K.Mph, K.WindDeg, K.Slope, R.LW, K.LW), Near(R.LW, K.LW));
     }
     // Anderson 1982's published rates, ch/h (66 ft per chain)
     const double Published[13] = {78, 35, 104, 75, 18, 32, 20, 1.6, 7.5, 7.9, 6.0, 13.0, 13.5};
