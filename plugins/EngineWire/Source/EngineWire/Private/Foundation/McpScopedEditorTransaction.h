@@ -138,7 +138,7 @@ private:
  * One undo step for an edit of an asset and its subobjects: the transaction opened and each object Modify'd before
  * the change, the undo block written into the reply as the scope closes. Refuse before opening one; save after it
  * closes. A subobject (a socket) must carry RF_Transactional, as the gate refuses one that does not. Exported, as the
- * pack modules edit their assets through it too.
+ * pack and bridge modules (the Texture Graph bridge) edit their assets through it too.
  */
 struct ENGINEWIRE_API FMcpAssetEdit
 {
