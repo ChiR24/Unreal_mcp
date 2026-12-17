@@ -3,6 +3,7 @@
 
 #include "MCP/Execute/Request/McpExecuteSelectPage.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
+#include "MCP/Execute/McpNativeReceiptRedaction.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
@@ -45,6 +46,21 @@ bool FMcpExecuteSelectPageTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("never past the safety limit"), Labels <= McpReplyCharBudget);
 	const int32 Small = McpExecuteSelect::PageCharsFor(SelectPageOptions(TEXT("actors.label")), SelectPageRows(200, 10), 5000);
 	TestTrue(TEXT("a page widens by how much select leaves out"), Small > 5000 && Small < Labels);
+	// A reply too large whole is not too large when what the caller keeps of it fits the limit.
+	TestTrue(TEXT("the rows as a whole are over the limit"), McpSerializedResultExceeds(Rows, 6000));
+	const int64 LabelChars = McpExecuteSelect::CharsAsRead(SelectPageOptions(TEXT("actors.label")), Rows);
+	TestTrue(TEXT("their labels alone fit it"), LabelChars > 0 && LabelChars <= 6000);
+	TestTrue(TEXT("every field of them does not"), McpExecuteSelect::CharsAsRead(SelectPageOptions(TEXT("actors")), Rows) > 6000);
+	TestEqual(TEXT("with no options nothing is judged as read"), McpExecuteSelect::CharsAsRead(nullptr, SelectPageRows(1, 1)), static_cast<int64>(-1));
+	const TSharedPtr<FJsonObject> CeilingOnly = MakeShared<FJsonObject>();
+	CeilingOnly->SetNumberField(TEXT("maxReplyChars"), 6000);
+	TestEqual(TEXT("a ceiling alone trims nothing, so the reply is judged whole"), McpExecuteSelect::CharsAsRead(CeilingOnly, SelectPageRows(1, 1)), static_cast<int64>(-1));
+	// What the call for the next page repeats: the select and omit, and nothing else of the options.
+	const TSharedPtr<FJsonObject> Mixed = SelectPageOptions(TEXT("actors.label"));
+	Mixed->SetNumberField(TEXT("maxReplyChars"), 6000);
+	const TSharedPtr<FJsonObject> Repeated = McpExecuteSelect::TrimOptions(Mixed);
+	TestTrue(TEXT("the next page's call repeats the select alone"), Repeated.IsValid() && Repeated->HasField(TEXT("select")) && Repeated->Values.Num() == 1);
+	TestFalse(TEXT("and repeats nothing where nothing trims"), McpExecuteSelect::TrimOptions(CeilingOnly).IsValid());
 	return true;
 }
 

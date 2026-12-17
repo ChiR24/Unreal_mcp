@@ -133,10 +133,17 @@ TSharedPtr<FJsonObject> McpBuildGatewayExecuteReceipt(
 	// options.maxReplyChars (Request/McpExecuteBudget.h): details and examples go first, then the pager below, then strings.
 	const int32 Budget = McpExecuteBudget::Of(Context.Shape);
 	TArray<FString> Cuts;
+	// Under options.select / omit the reply is what the caller reads, and every limit is held against that: when the
+	// fields it keeps fit, nothing is dropped, cut, paged or refused for the ones it leaves out (the data as the
+	// receipt will carry it, less room for the verdict and message it adds). ReadChars is -1 when nothing trims.
+	const int32 ReadLimit = (Budget > 0 && Budget < ResultCharBudget ? Budget : ResultCharBudget) - Message.Len() - 64;
+	const int64 ReadChars = McpExecuteSelect::Trims(Context.Shape)
+		? McpExecuteSelect::CharsAsRead(Context.Shape, McpProjectCanonicalOutput(Published, OutputSchema)) : -1;
+	const bool bFitsAsRead = ReadChars >= 0 && ReadChars <= ReadLimit;
 	if (Budget > 0 && Budget < ResultCharBudget)
 	{
 		ResultCharBudget = Budget;
-		Published = McpExecuteBudget::DropExtras(Published, OutputSchema, Budget, Cuts);
+		if (!bFitsAsRead) Published = McpExecuteBudget::DropExtras(Published, OutputSchema, Budget, Cuts);
 	}
 	// A payload reporting a failure is never paged.
 	bool bPayloadOk = true;
@@ -145,7 +152,10 @@ TSharedPtr<FJsonObject> McpBuildGatewayExecuteReceipt(
 	// cannot page (no such list, an image) goes on to the safety limit below whole. Under options.select / omit the size
 	// is what the caller reads, so a page of a few fields per row holds as many rows as that many characters do.
 	const int32 PageChars = Budget == 0 ? McpExecuteSelect::PageCharsFor(Context.Shape, Published, McpReplyPageChars) : McpReplyPageChars;
-	if (Budget == 0 && ImageBase64.IsEmpty() && bPayloadOk && Context.PageOwner.IsValid() && McpSerializedResultExceeds(Published, PageChars))
+	// Kept fields that fit one page are not paged: a count selected from a list past the safety limit came with a page
+	// block whose pages held nothing the caller had asked for.
+	const bool bPageAsRead = ReadChars < 0 || ReadChars > McpReplyPageChars;
+	if (Budget == 0 && bPageAsRead && ImageBase64.IsEmpty() && bPayloadOk && Context.PageOwner.IsValid() && McpSerializedResultExceeds(Published, PageChars))
 	{
 		FMcpResultPage Paged;
 		if (McpFirstResultPage(Published, PageChars, *Context.PageOwner, Paged, false, OutputSchema))
@@ -154,7 +164,7 @@ TSharedPtr<FJsonObject> McpBuildGatewayExecuteReceipt(
 			PageBlock = Paged.Page;
 		}
 	}
-	if (!PageBlock.IsValid() && McpSerializedResultExceeds(Published, ResultCharBudget, &SerializedChars))
+	if (!PageBlock.IsValid() && !bFitsAsRead && McpSerializedResultExceeds(Published, ResultCharBudget, &SerializedChars))
 	{
 		// The top-level array that carries the size goes out a page at a time instead, or every array in turn when the
 		// others alone are too large (McpNativeResultPages.cpp). Under options.maxReplyChars, when an item alone is too

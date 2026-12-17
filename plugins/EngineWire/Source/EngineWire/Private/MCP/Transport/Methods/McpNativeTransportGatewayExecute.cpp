@@ -12,6 +12,7 @@
 #include "MCP/Execute/McpNativeGatewayAuthorization.h"
 #include "MCP/Execute/Request/McpExecuteAggregate.h"
 #include "MCP/Execute/Request/McpExecuteSelect.h"
+#include "MCP/Execute/Request/McpExecuteSelectPage.h"
 #include "MCP/Execute/Request/McpExecuteContractOptions.h"
 #include "MCP/Execute/McpNativeGatewayCanonicalRecords.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
@@ -112,6 +113,7 @@ void FMcpNativeTransport::HandleGatewayExecute(
 			Context.PageOwner->Call->SetField(Key, Value);
 		}
 	}
+	Context.PageOwner->ReadAs = McpExecuteSelect::TrimOptions(ExecOptions); // a later page is trimmed as this one is
 
 	// A page cursor reads on through a result too large for one reply (McpNativeResultPages.cpp). Nothing runs again:
 	// scope still holds for every page, but consent was the first call's and is not asked twice.

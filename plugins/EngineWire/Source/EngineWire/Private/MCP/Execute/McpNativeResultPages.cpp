@@ -72,13 +72,14 @@ int64 McpObjectChars(const TSharedPtr<FJsonObject>& Object)
 	return Chars;
 }
 
-// The page block and its continuation call (the first call's own routing and params, a cursor and the field name), kept
+// The page block and its continuation call (the first call's own routing, params, select and omit, a cursor and the field name), kept
 // out of the items' share of the budget. A fixed 2000 left no room at all under a small options.maxReplyChars. With
 // several arrays paged, each also costs its name twice: an array a page has no items of goes out empty, and the lists
 // block has a row for it, with the list's own handle.
 int64 McpPageOverheadChars(const FMcpKeptResult& Entry)
 {
-	int64 Chars = 600 + (Entry.Owner.Call.IsValid() ? McpObjectChars(Entry.Owner.Call) : 0);
+	int64 Chars = 600 + (Entry.Owner.Call.IsValid() ? McpObjectChars(Entry.Owner.Call) : 0)
+		+ (Entry.Owner.ReadAs.IsValid() ? McpObjectChars(Entry.Owner.ReadAs) : 0);
 	for (int32 List = 0; Entry.Fields.Num() > 1 && List < Entry.Fields.Num(); ++List)
 	{
 		Chars += 2 * Entry.Fields[List].Len() + 130;
@@ -161,7 +162,10 @@ void McpSlicePage(FMcpKeptResult& Entry, const FString& Id, int32 Offset, int64 
 		// The same call with the cursor reads the next page; params are checked against the first call's.
 		const FString Cursor = Id + TEXT(":") + FString::FromInt(End);
 		Entry.Issued.Add(End);
+		// With the first call's select and omit: sent as it stands, the continuation call read whole rows, on a page
+		// sized for the few fields the first page kept of each (a list read by name came back 141 names, then 141 rows).
 		TSharedPtr<FJsonObject> Options = MakeShared<FJsonObject>();
+		if (Entry.Owner.ReadAs.IsValid()) Options->Values = Entry.Owner.ReadAs->Values;
 		Options->SetStringField(TEXT("pageCursor"), Cursor);
 		TSharedPtr<FJsonObject> NextCall = MakeShared<FJsonObject>();
 		NextCall->SetStringField(TEXT("operation"), TEXT("execute"));

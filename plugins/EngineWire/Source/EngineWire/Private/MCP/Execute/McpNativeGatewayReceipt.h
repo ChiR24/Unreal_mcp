@@ -59,6 +59,9 @@ struct FMcpPageOwner
 	FString Fingerprint;
 	/** The call's own routing (capability, or tool and action) and params, for the page block's continuation call. */
 	TSharedPtr<FJsonObject> Call;
+	/** The call's options.select and options.omit, when it had any: the continuation call repeats them, so a page read
+	 *  with the page block's own call is trimmed as the first was (McpExecuteSelect::TrimOptions). */
+	TSharedPtr<FJsonObject> ReadAs;
 };
 
 /** The characters one execute reply may hold before it is paged or refused (an image's own length is added to it). */

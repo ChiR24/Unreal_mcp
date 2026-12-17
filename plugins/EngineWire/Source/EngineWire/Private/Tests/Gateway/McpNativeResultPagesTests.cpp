@@ -54,7 +54,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 bool FMcpNativeResultPagesReadThroughTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
-	const FMcpPageOwner Owner = PagesTestOwner(TEXT("scoped:reader"));
+	FMcpPageOwner Owner = PagesTestOwner(TEXT("scoped:reader"));
+	Owner.ReadAs = MakeShared<FJsonObject>();
+	Owner.ReadAs->SetArrayField(TEXT("select"), {MakeShared<FJsonValueString>(TEXT("assets.index"))});
 	FMcpResultPage Page;
 	if (!TestTrue(TEXT("an oversized array pages"), McpFirstResultPage(PagesTestResult(60, 300), PagesTestBudget, Owner, Page)))
 	{
@@ -76,6 +78,9 @@ bool FMcpNativeResultPagesReadThroughTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("a cursor names the next page"), !Cursor.IsEmpty() && Page.Page->HasField(TEXT("nextCall")));
 	TestEqual(TEXT("the next call repeats the call's own routing"),
 		Page.Page->GetObjectField(TEXT("nextCall"))->GetStringField(TEXT("action")), FString(TEXT("list")));
+	const TSharedPtr<FJsonObject> NextOptions = Page.Page->GetObjectField(TEXT("nextCall"))->GetObjectField(TEXT("options"));
+	TestTrue(TEXT("with the cursor and the first call's select, so the next page is trimmed as this one"),
+		NextOptions->GetStringField(TEXT("pageCursor")) == Cursor && NextOptions->HasField(TEXT("select")) && NextOptions->Values.Num() == 2);
 
 	FMcpResultPage Wrong;
 	TestEqual(TEXT("another principal is refused"),
