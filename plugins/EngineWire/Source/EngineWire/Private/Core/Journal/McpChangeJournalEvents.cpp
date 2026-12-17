@@ -40,6 +40,7 @@ FDelegateHandle GAssetAddedHandle;
 FDelegateHandle GAssetRemovedHandle;
 FDelegateHandle GAssetRenamedHandle;
 FDelegateHandle GSavedHandle;
+FDelegateHandle GMarkedDirtyHandle;
 FDelegateHandle GMapOpenedHandle;
 FDelegateHandle GReplacedHandle;
 
@@ -92,6 +93,25 @@ void OnSaved(const FString& /*Filename*/, UPackage* Package, FObjectPostSaveCont
         Entry.bLevel = Entry.bLevel || Package->HasAnyPackageFlags(PKG_ContainsMap);
     }
     NoteClean(Package->GetFName());
+}
+
+// A handler that edits an asset without Modify() (every material graph edit) still marks its package dirty, and the
+// journal heard of that nowhere: the call's reply named no changed package and so said nothing about undo, while the
+// next undo took back the call before it. Inside a request of this server an asset package marked dirty is one the
+// call changed. Levels and the actors' own packages are left to the rows their actors already get; undo and redo set
+// dirty flags their own way, as for Modify.
+void OnMarkedDirty(UPackage* Package, bool /*bWasDirty*/)
+{
+    if (!IsInGameThread() || !Package || CurrentBy() != JournalByMcp || GIsTransacting ||
+        Package->HasAnyPackageFlags(PKG_PlayInEditor | PKG_ContainsMap))
+    {
+        return;
+    }
+    const FString Name = Package->GetName();
+    if (IsJournalledPackage(Name) && !Name.Contains(TEXT("/__External")))
+    {
+        Touch(PackageEntry(Package->GetFName()), JournalModified);
+    }
 }
 
 // A compile replaces each placed instance of the Blueprint with a new actor at the same path, and the row follows it: a
@@ -172,6 +192,7 @@ void Start()
     BindObjectEvents();
     BindValueEvents();
     GSavedHandle = UPackage::PackageSavedWithContextEvent.AddStatic(&OnSaved);
+    GMarkedDirtyHandle = UPackage::PackageMarkedDirtyEvent.AddStatic(&OnMarkedDirty);
     GMapOpenedHandle = FEditorDelegates::OnMapOpened.AddStatic(&OnMapOpened);
     GReplacedHandle = FCoreUObjectDelegates::OnObjectsReplaced.AddStatic(&OnObjectsReplaced);
     IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
@@ -187,6 +208,7 @@ void Stop()
     UnbindObjectEvents();
     UnbindValueEvents();
     UPackage::PackageSavedWithContextEvent.Remove(GSavedHandle);
+    UPackage::PackageMarkedDirtyEvent.Remove(GMarkedDirtyHandle);
     FEditorDelegates::OnMapOpened.Remove(GMapOpenedHandle);
     FCoreUObjectDelegates::OnObjectsReplaced.Remove(GReplacedHandle);
     if (FAssetRegistryModule* Module = FModuleManager::GetModulePtr<FAssetRegistryModule>(TEXT("AssetRegistry")))
