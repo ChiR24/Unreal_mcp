@@ -145,7 +145,9 @@ UMaterial *Shared(const TCHAR *Name, bool bProbe, bool bBuild, FString &OutWhy) 
     Build(*Material, bProbe);
     bChanged = true;
   }
-  if (bChanged) {
+  // A retry after a failed save finds the rebuilt graph already in memory (bChanged stays false) but still unsaved:
+  // the dirty package is what says the disk copy is not this graph, so saving must not be skipped then.
+  if (bChanged || (Material->GetOutermost() && Material->GetOutermost()->IsDirty())) {
     Material->PreEditChange(nullptr);
     Material->PostEditChange();
     if (!McpSafeAssetSave(Material)) {

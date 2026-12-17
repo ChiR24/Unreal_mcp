@@ -204,11 +204,17 @@ template <typename T> T *Kept(const FString &AssetName, FString &OutWhy, bool &b
 UMaterial *GlassParent(FString &OutWhy) { return Parent(TEXT("M_Glass"), &BuildGlass, OutWhy); }
 UMaterial *CausticParent(FString &OutWhy) {
   // The parameter's default must be a linear float texture as the instances' are (the sampler type follows it): a dark
-  // one, so a light function without its own texture draws no caustic.
+  // one, so a light function without its own texture draws no caustic. The default's bytes are the same on every
+  // compile, so saving it here rolls nothing back: no per-compile state is in it.
   FCaustic None;
   None.Texels = 4;
   None.Share.Init(FLinearColor(0, 0, 0, 0), 16);
-  return WriteTexture(TEXT("None"), None, OutWhy) ? Parent(TEXT("M_GlassCaustic"), &BuildCaustic, OutWhy) : nullptr;
+  UTexture2D *Tex = WriteTexture(TEXT("None"), None, OutWhy);
+  if (Tex && !McpSafeAssetSave(Tex)) {
+    OutWhy = FString::Printf(TEXT("%s could not be saved"), *Tex->GetPathName());
+    Tex = nullptr;
+  }
+  return Tex ? Parent(TEXT("M_GlassCaustic"), &BuildCaustic, OutWhy) : nullptr;
 }
 
 UMaterialInstanceConstant *Instance(const FString &AssetName, UMaterial &ParentMaterial, FString &OutWhy) {
@@ -256,11 +262,7 @@ UTexture2D *WriteTexture(const FString &Name, const FCaustic &Caustic, FString &
     FAssetRegistryModule::AssetCreated(Tex);
   }
   FTextureCompilingManager::Get().FinishCompilation({Tex});
-  if (!McpSafeAssetSave(Tex)) {
-    OutWhy = FString::Printf(TEXT("%s could not be saved"), *Tex->GetPathName());
-    return nullptr;
-  }
-  return Tex;
+  return Tex; // unsaved: the caller saves it, so a compile can roll every asset of its own back as one
 }
 
 void WriteGlassParams(UMaterialInstanceConstant &Mi, const FVector3d &Index, const FLinearColor &Transmittance) {

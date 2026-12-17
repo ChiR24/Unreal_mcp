@@ -210,9 +210,18 @@ bool McpLookDevHandlers::HandleLookDev(UEngineWireSubsystem &Bridge, const FStri
   }
   // The instance is saved to disk, which editor undo cannot take back: declared so, and said so in the answer.
   const FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Measured Material")), EMcpMutationDurability::DurablePackageWrite, {Mi});
+  FSlab Before;
+  const bool bHadSlab = ReadSlab(*Mi, Before); // a durable write opens no undo: the values a failed save strands in memory go back by hand
+  UMaterial *const BeforeParent = Mi->Parent;
   WriteSlab(*Mi, Fitted.Slab);
   if (!McpSafeAssetSave(Mi)) {
-    return Fail(FString::Printf(TEXT("%s could not be saved"), *Mi->GetPathName()), TEXT("SAVE_FAILED"));
+    if (bHadSlab) {
+      WriteSlab(*Mi, Before);
+    }
+    if (BeforeParent && Mi->Parent != BeforeParent) {
+      Mi->SetParentEditorOnly(BeforeParent);
+    }
+    return Fail(FString::Printf(TEXT("%s could not be saved; its previous values were kept in memory"), *Mi->GetPathName()), TEXT("SAVE_FAILED"));
   }
   const TSharedPtr<FJsonObject> Asked = MakeShared<FJsonObject>();
   Asked->Values = Payload->Values;

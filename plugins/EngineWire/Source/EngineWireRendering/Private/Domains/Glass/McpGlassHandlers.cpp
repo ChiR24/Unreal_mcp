@@ -3,6 +3,7 @@
 // sun, gives the actor its glass instance, writes the caustic texture and its three lights, puts the surfaces the light
 // lands on onto lighting channel 1, and proves the result with the audit (McpGlass.h).
 #include "Domains/Glass/McpGlass.h"
+#include "Domains/Glass/McpGlassRollback.h"
 #include "Domains/Lighting/Mood/McpLightingMood.h"
 #include "Domains/Inspect/Look/McpLook.h"
 #include "Domains/Play/Tests/McpPlayTests.h"
@@ -11,7 +12,6 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpScopedEditorTransaction.h"
-#include "Safety/McpSafeOperationsAssetSave.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
@@ -21,8 +21,6 @@
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceConstant.h"
 #include "Misc/App.h"
-
-using McpSafeOperations::McpSafeAssetSave;
 
 namespace McpGlass {
 namespace {
@@ -201,11 +199,11 @@ bool McpGlassHandlers::HandleGlass(UEngineWireSubsystem &Bridge, const FString &
     WriteCausticParams(*Functions[C], Caustic, *Texture, C);
     Functions[C]->PostEditChange();
   }
-  for (UMaterialInstanceConstant *Asset : {Mi, Functions[0], Functions[1], Functions[2]}) {
-    if (!McpSafeAssetSave(Asset)) {
-      Transaction.TakeBack(); // the instances' new numbers and any light made: an earlier glass keeps the look it had
-      return Fail(FString::Printf(TEXT("%s could not be saved"), *Asset->GetPathName()), TEXT("SAVE_FAILED"));
-    }
+  // Durable writes, which undo cannot take back: the package bytes are captured inside and a failed save is rolled
+  // back on disk before the in-memory undo runs, so an earlier glass keeps the look it had on disk too.
+  if (!SaveAssetsWithRollback({Texture, Mi, Functions[0], Functions[1], Functions[2]}, Why)) {
+    Transaction.TakeBack();
+    return Fail(Why, TEXT("SAVE_FAILED"));
   }
   for (UStaticMeshComponent *M : Meshes) {
     M->Modify();
