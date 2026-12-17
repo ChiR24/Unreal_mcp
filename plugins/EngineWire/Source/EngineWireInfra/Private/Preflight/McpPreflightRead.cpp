@@ -5,8 +5,9 @@
 // cache, the asset registry's references of each, the map of each one-file-per-actor package, and the packages the
 // editor holds unsaved; only what the caller may see. A package kept in a file of its own beside a level (World
 // Partition, one file per actor) is the level's map's: it lies under a root, and is the caller's, when its map is, and
-// each root's __ExternalActors__ and __ExternalObjects__ mirrors are read with the root. A provider that gives a state
-// for none of the files is refused: nothing was judged.
+// each root's __ExternalActors__ and __ExternalObjects__ mirrors are read with the root, also when gone from disk. A
+// file gone from disk is in the change while the provider reported it in this call and still holds it. A provider that
+// gives a state for none of the files is refused: nothing was judged.
 
 #include "Preflight/McpPreflight.h"
 
@@ -103,7 +104,7 @@ TArray<FString> RootFolders(const TArray<FString>& Roots)
 		for (const TCHAR* Mirror : {TEXT("/__ExternalActors__"), TEXT("/__ExternalObjects__")})
 		{
 			const FString Path = Root.Left(Slash + 1) + Mirror + Root.Mid(Slash + 1);
-			if (!PfUnder(Path, Roots) && IFileManager::Get().DirectoryExists(*PfFolderOf(Path)))
+			if (!PfUnder(Path, Roots))
 			{
 				Dirs.AddUnique(PfFolderOf(Path));
 			}
@@ -115,11 +116,20 @@ TArray<FString> RootFolders(const TArray<FString>& Roots)
 FProviderTraits TraitsOf(const FString& Provider)
 {
 	FProviderTraits Traits;
-	if (Provider == TEXT("Git"))
+	if (Provider == TEXT("Subversion") || Provider == TEXT("Perforce"))
 	{
-		Traits.FetchConcurrency = EConcurrency::Synchronous;
+		Traits.bStatusesGoneFolders = true;
+	}
+	else if (Provider == TEXT("Git"))
+	{
+		Traits.bStampsStates = false, Traits.FetchConcurrency = EConcurrency::Synchronous;
 	}
 	return Traits;
+}
+
+bool GoneFileCounts(const McpLocks::FState& State, const FDateTime& Stamp, const FDateTime& Asked, bool bStampsStates)
+{
+	return (!bStampsStates || Stamp >= Asked) && (State.bControlled || State.bAdded);
 }
 
 TSet<FString> PackageFilesUnder(const TArray<FString>& Dirs)
@@ -172,10 +182,11 @@ bool ReadChange(FCall& Call, FString& OutWhy, FString& OutCode)
 		OutCode = TEXT("SOURCE_CONTROL_UNAVAILABLE");
 		return false;
 	}
-	// a file gone from disk that the provider no longer reported is a stale cache entry (committed or reverted since)
-	Rows.RemoveAll([&Provider, &Call](const McpLocks::FFile& Row) {
+	// a file gone from disk that the provider no longer reported, or no longer holds, is a stale cache entry
+	const bool bStamps = TraitsOf(Out.Provider).bStampsStates;
+	Rows.RemoveAll([&Provider, &Call, bStamps](const McpLocks::FFile& Row) {
 		const FSourceControlStatePtr State = Provider.GetState(Row.File, EStateCacheUsage::Use);
-		return !Row.State.bOnDisk && (!State.IsValid() || State->GetTimeStamp() < Call.Asked);
+		return !Row.State.bOnDisk && (!State.IsValid() || !GoneFileCounts(Row.State, State->GetTimeStamp(), Call.Asked, bStamps));
 	});
 	// unsaved: packages the editor holds changed
 	TSet<FString> Dirty;

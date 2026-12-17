@@ -60,7 +60,7 @@ struct FCall
 	FString RequestId;
 	TSharedPtr<FMcpBridgeWebSocket> Socket;
 	TArray<FString> Named;   // the packages named as the change
-	TArray<FString> Dirs;    // the roots' folders on disk
+	TArray<FString> Dirs;    // the roots' folders (RootFolders), on disk or gone from it
 	TArray<FString> Files;   // the package files there: on disk, and those the provider reports gone from disk
 	TSet<FString> OnDisk;    // the package files on disk under Dirs (the walk)
 	FDateTime Asked;         // when the status pass was asked for
@@ -135,20 +135,29 @@ bool UnderRoots(const FString& Package, const TArray<FString>& Roots);
 /** Whether the active request's caller may see Package, judged as JudgedAs judges it. */
 bool CallerMaySee(const FString& Package);
 
-/** The folders on disk the packages under Roots are in: each root's own, and its __ExternalActors__ and
- *  __ExternalObjects__ mirrors (<mount>/__ExternalActors__/<path under the mount>), where the maps under it keep their
- *  actors' and objects' own files; a mirror only where it exists and lies under no root already. */
+/** The folders the packages under Roots are in: each root's own, and its __ExternalActors__ and __ExternalObjects__
+ *  mirrors (<mount>/__ExternalActors__/<path under the mount>), where the maps under it keep their actors' and objects'
+ *  own files; a mirror whether or not it is on disk (its files may all be deleted, and the folder with them), unless it
+ *  lies under a root already. */
 TArray<FString> RootFolders(const TArray<FString>& Roots);
 
 /** What the reading of the change leans on that the editor's source control providers do differently. */
 struct FProviderTraits
 {
+	bool bStatusesGoneFolders = false; // a status pass of a folder gone from disk reports the files deleted in it
+	bool bStampsStates = true;         // a status pass stamps each state it leaves in the cache (GetTimeStamp)
 	EConcurrency::Type FetchConcurrency = EConcurrency::Asynchronous; // what a worker thread passes to ISourceControlRevision::Get
 };
 
-/** The traits of the provider named Provider (ISourceControlProvider::GetName). Git fetches a revision the same way
- *  whatever the concurrency, but warns at any but Synchronous. */
+/** The traits of the provider named Provider (ISourceControlProvider::GetName). Subversion and Perforce status a folder
+ *  gone from disk (Perforce through its client view, as a path ending in a separator). Git stamps no state its status
+ *  pass updates, and fetches a revision the same way whatever the concurrency but warns at any but Synchronous. */
 FProviderTraits TraitsOf(const FString& Provider);
+
+/** Whether a file gone from disk is in the change, from its cached state: the provider reported it in this call (its
+ *  state is stamped at or after Asked, or the provider stamps none and was asked about it by name) and still holds it
+ *  (controlled, or marked for add). Otherwise it is a stale entry: committed or reverted since. */
+bool GoneFileCounts(const McpLocks::FState& State, const FDateTime& Stamp, const FDateTime& Asked, bool bStampsStates);
 
 bool HandlePreflightSubmit(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 } // namespace McpPreflight
