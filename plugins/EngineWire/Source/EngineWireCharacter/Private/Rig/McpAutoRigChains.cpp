@@ -259,6 +259,7 @@ TArray<FChain> ClassifyChains(const FSkeleton& Skeleton, const TArray<bool>& bIn
 		for (int32 B = I; T.Next[B] != INDEX_NONE && !Used.Contains(T.Next[B]);) Path.Add(B = T.Next[B]);
 		Add(TEXT("chain"), Path, Owner);
 	}
+	if (Mirror.Axis == INDEX_NONE) SideChainsWithoutMirror(Skeleton, Out, T.Reach[Hips]);
 	return Out;
 }
 } // namespace McpAutoRig

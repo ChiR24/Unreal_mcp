@@ -68,7 +68,7 @@ struct FChain
 	FString Kind;               // spine, neck, shoulder, arm, leg, finger, tail, chain
 	TArray<int32> Bones;        // from its start to its end
 	int32 Parent = INDEX_NONE;  // the chain it hangs from
-	int32 Side = 0;             // -1, 0, 1 across the mirror plane (0: on it, or no plane)
+	int32 Side = 0;             // -1, 0, 1 across the mirror plane, or between paired limbs where the mesh has none (0: midline)
 };
 
 /** A Modular Control Rig to assemble at OutPath for Mesh, one module per chain under a root module. */

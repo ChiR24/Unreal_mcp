@@ -189,9 +189,17 @@ TSharedPtr<FJsonObject> AuditSkin(const FSurface& Surface, const FSkeleton& Skel
  * that reach down are legs and the rest are tails. The spine runs to the first bone it branches at (the chest); from
  * there the subtree reaching farthest along the spine is the neck, the others arms (or front legs when the spine
  * lies level). An arm starting with a short bone gets it as a shoulder; the bones a hand branches into are fingers.
- * Along a chain the longest path is taken, so short leaf side bones (twist, corrective) stay out.
+ * Along a chain the longest path is taken, so short leaf side bones (twist, corrective) stay out. Sides come from Mirror,
+ * or without one from SideChainsWithoutMirror.
  */
 TArray<FChain> ClassifyChains(const FSkeleton& Skeleton, const TArray<bool>& bInside, const FMirror& Mirror);
+
+/**
+ * Sides for chains a mirror plane did not give one (the mesh is not mirror-exact): limbs hanging in a group from one bone
+ * (legs at the hips, shoulders or arms at the chest) split across the axis the groups spread along most, against their
+ * group's centre; a chain with no side of its own takes its parent chain's. Body scales the midline tolerance.
+ */
+void SideChainsWithoutMirror(const FSkeleton& Skeleton, TArray<FChain>& Chains, double Body);
 
 /** Linear blend skinning of Surface under bone component transforms Posed (reference pose in Skeleton). */
 void Skin(const FSurface& Surface, const FSkeleton& Skeleton, const TArray<TArray<FInfluence>>& Weights, const TArray<FTransform>& Posed, TArray<FVector3d>& Out);
