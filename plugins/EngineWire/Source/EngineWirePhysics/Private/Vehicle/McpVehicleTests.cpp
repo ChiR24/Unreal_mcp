@@ -13,8 +13,14 @@
 // A softer front stretches the peak along the slip axis: a graph whose last key is at 10 degrees, softened to 0.6,
 // loses its peak cut off at its own range (7.6 % here), and keeps it to Chaos's sampling (0.5 %) over the range the
 // tuning's span stretches it to, keyed where Chaos's own float steps land.
+//
+// The driver's recipe (McpVehicleDriver.h) reads the car's body and wheeled movement from DriveCar when Play begins,
+// never holding them in the editor (a Blueprint car's construction script makes its components anew whenever it reruns):
+// BeginPlay, and nothing else, sets DriveBody from the car's root cast to a primitive and DriveMovement from the car's
+// ChaosWheeledVehicleMovementComponent, and neither is a variable a placed driver keeps a value of its own for.
 
 #include "Vehicle/McpVehicleAudit.h"
+#include "Vehicle/McpVehicleDriver.h"
 #include "Vehicle/McpVehicleTune.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -24,6 +30,7 @@
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpVehicleWheelStatesTest, "EngineWire.Physics.Vehicle.WheelStates", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpVehicleGraphTuningTest, "EngineWire.Physics.Vehicle.GraphTuning", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpVehicleDriverReadsCarTest, "EngineWire.Physics.Vehicle.DriverReadsCar", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FMcpVehicleWheelStatesTest::RunTest(const FString& Parameters)
 {
@@ -130,6 +137,128 @@ bool FMcpVehicleGraphTuningTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("the peak kept, to Chaos's sampling"), GraphPeak(Kept), ShortPeak, 0.005 * ShortPeak);
     const double ShortSlope = GraphSlope(Short.Model.Wheels[0]);
     TestEqual(TEXT("its slope at no slip the stiffness scale's, to the read graph's segments"), GraphSlope(Kept), 0.6 * ShortSlope, 1e-3 * ShortSlope);
+    return true;
+}
+
+namespace
+{
+/** A recipe's event graph: its nodes by id and its links, "$id.Pin" to "$id.Pin". */
+struct FRecipeGraph
+{
+    TMap<FString, TSharedPtr<FJsonObject>> Nodes;
+    TArray<TPair<FString, FString>> Links;
+
+    explicit FRecipeGraph(const FJsonObject& Recipe)
+    {
+        for (const TSharedPtr<FJsonValue>& Each : Recipe.GetArrayField(TEXT("eventGraph")))
+        {
+            const TSharedPtr<FJsonObject> Step = Each->AsObject();
+            if (Step->GetStringField(TEXT("edit")) == TEXT("create_node"))
+            {
+                Nodes.Add(Step->GetStringField(TEXT("id")), Step);
+            }
+            else
+            {
+                Links.Emplace(Step->GetStringField(TEXT("from")), Step->GetStringField(TEXT("to")));
+            }
+        }
+    }
+    static FString NodeOf(const FString& Pin)
+    {
+        FString Id, Name;
+        return Pin.Mid(1).Split(TEXT("."), &Id, &Name) ? Id : FString();
+    }
+    /** The ids of the nodes of Type on Member (a variable's or a function's name). */
+    TArray<FString> Of(const TCHAR* Type, const TCHAR* Member) const
+    {
+        TArray<FString> Out;
+        for (const TPair<FString, TSharedPtr<FJsonObject>>& Each : Nodes)
+        {
+            FString Named;
+            if (Each.Value->GetStringField(TEXT("nodeType")) == Type && Each.Value->TryGetStringField(TEXT("memberName"), Named) && Named == Member)
+            {
+                Out.Add(Each.Key);
+            }
+        }
+        return Out;
+    }
+    /** The output, "$id.Pin", that feeds the pin To. */
+    FString From(const FString& To) const
+    {
+        const TPair<FString, FString>* Link = Links.FindByPredicate([&To](const TPair<FString, FString>& Each) { return Each.Value == To; });
+        return Link ? Link->Key : FString();
+    }
+    FString Field(const FString& Id, const TCHAR* Name) const
+    {
+        const TSharedPtr<FJsonObject>* Node = Nodes.Find(Id);
+        FString Out;
+        return Node && (*Node)->TryGetStringField(Name, Out) ? Out : FString();
+    }
+    /** The nodes an event runs: those its exec output reaches. */
+    TSet<FString> RunBy(const FString& Event) const
+    {
+        TSet<FString> Run = {Event};
+        for (bool bGrew = true; bGrew;)
+        {
+            bGrew = false;
+            for (const TPair<FString, FString>& Each : Links)
+            {
+                if (Each.Value.EndsWith(TEXT(".execute")) && Run.Contains(NodeOf(Each.Key)) && !Run.Contains(NodeOf(Each.Value)))
+                {
+                    Run.Add(NodeOf(Each.Value));
+                    bGrew = true;
+                }
+            }
+        }
+        return Run;
+    }
+};
+
+bool InstanceEditable(const FJsonObject& Recipe, const TCHAR* Variable)
+{
+    for (const TSharedPtr<FJsonValue>& Each : Recipe.GetArrayField(TEXT("variables")))
+    {
+        if (Each->AsObject()->GetStringField(TEXT("variableName")) == Variable)
+        {
+            return Each->AsObject()->GetBoolField(TEXT("instanceEditable"));
+        }
+    }
+    return true;
+}
+} // namespace
+
+bool FMcpVehicleDriverReadsCarTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    using namespace McpVehicle;
+    const TSharedPtr<FJsonObject> Recipe = DriverRecipe(FDrive());
+    const FRecipeGraph Graph(*Recipe);
+    TestFalse(TEXT("DriveBody is no value a placed driver keeps"), InstanceEditable(*Recipe, DriverVars::Body));
+    TestFalse(TEXT("nor is DriveMovement"), InstanceEditable(*Recipe, DriverVars::Movement));
+    TestTrue(TEXT("DriveCar is the placed driver's own"), InstanceEditable(*Recipe, DriverVars::Car));
+    const TSet<FString> Begin = Graph.RunBy(TEXT("drive_begin"));
+    const TArray<FString> SetBody = Graph.Of(TEXT("VariableSet"), DriverVars::Body), SetMovement = Graph.Of(TEXT("VariableSet"), DriverVars::Movement);
+    if (!TestTrue(TEXT("DriveBody and DriveMovement are each set once, by BeginPlay"),
+                  SetBody.Num() == 1 && SetMovement.Num() == 1 && Begin.Contains(SetBody[0]) && Begin.Contains(SetMovement[0])))
+    {
+        return false;
+    }
+    // DriveMovement: the car's wheeled movement
+    const FString Movement = FRecipeGraph::NodeOf(Graph.From(FString::Printf(TEXT("$%s.%s"), *SetMovement[0], DriverVars::Movement)));
+    TestEqual(TEXT("DriveMovement is the car's component"), Graph.Field(Movement, TEXT("memberName")), FString(TEXT("GetComponentByClass")));
+    const TSharedPtr<FJsonObject>* Defaults = nullptr;
+    const TSharedPtr<FJsonObject>* Node = Graph.Nodes.Find(Movement);
+    FString Named;
+    TestTrue(TEXT("of the wheeled movement's class"), Node && (*Node)->TryGetObjectField(TEXT("pinDefaults"), Defaults) && (*Defaults)->TryGetStringField(TEXT("ComponentClass"), Named) &&
+                                                          Named == TEXT("/Script/ChaosVehicles.ChaosWheeledVehicleMovementComponent"));
+    TestTrue(TEXT("asked of DriveCar"), Graph.From(FString::Printf(TEXT("$%s.self"), *Movement)).EndsWith(FString(TEXT(".")) + DriverVars::Car));
+    // DriveBody: the car's root, cast to a primitive
+    const FString ToPrimitive = FRecipeGraph::NodeOf(Graph.From(FString::Printf(TEXT("$%s.%s"), *SetBody[0], DriverVars::Body)));
+    TestTrue(TEXT("DriveBody is a cast to a primitive"),
+             Graph.Field(ToPrimitive, TEXT("nodeType")) == TEXT("Cast") && Graph.Field(ToPrimitive, TEXT("targetClass")) == TEXT("/Script/Engine.PrimitiveComponent"));
+    const FString Root = FRecipeGraph::NodeOf(Graph.From(FString::Printf(TEXT("$%s.Object"), *ToPrimitive)));
+    TestEqual(TEXT("of the root component"), Graph.Field(Root, TEXT("memberName")), FString(TEXT("K2_GetRootComponent")));
+    TestTrue(TEXT("of DriveCar"), Graph.From(FString::Printf(TEXT("$%s.self"), *Root)).EndsWith(FString(TEXT(".")) + DriverVars::Car));
     return true;
 }
 #endif
