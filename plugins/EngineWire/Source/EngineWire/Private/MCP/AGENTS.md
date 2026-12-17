@@ -14,7 +14,7 @@ Direct plugin MCP implementation for Streamable HTTP/SSE at `/mcp`. This subtree
 | `Ledger/` (7) | The receipt ledger: every execute that reaches the editor and every call the gate refuses, one line in `Saved/EngineWire/Ledger/receipts.log`, folded into a BLAKE3 Merkle tree; parameters kept only as a commitment over a nonce the caller alone receives; a torn tail set aside on load (`read_ledger`, `verify_ledger`, `prove_ledger`) |
 | `Primitives/` (8) | Prompts (catalog, playbooks, rendering), completions, resource revision |
 | `Protocol/` (12) | JSON-RPC parse/build helpers, MCP tool-result envelopes, and the 2026-07-28 request pieces (`McpModernRequest`, `McpModernConsent`); no transport members |
-| `Registry/` (5) | Canonical-name gate, `FMcpToolDefinition` (name/description/category), `McpSchemaBuilder`, cached schemas |
+| `Registry/` (5) | `FMcpToolDefinition` (name/description/category), `FMcpToolRegistry` (the names registered, a duplicate ignored), `McpSchemaBuilder` |
 | `RemoteAccess/` (10; `Net/` 12, `OAuth/` 21, `Tunnel/` 13) | Cloud AI apps (`docs/remote-access.md`): the remote door (`McpRemoteDoor`, a second loopback port; every request on it is `McpRemoteDoor::IsRemoteRequest` and ends with one `LogMcpRemoteAccess` line, `McpRemoteDoorScope.cpp`), its router (OAuth endpoints, Bearer admission, Host check), the config from `UEngineWireRemoteAccessSettings`, the owner tools on `manage_tools` (`McpRemoteTools`); `OAuth/` the authorization server (grants in `Saved/MCP/remote-access.json`, secrets stored as SHA-256, CIMD/DCR clients, private_key_jwt); `Net/` its HTTP, outbound TLS fetch, crypto and JWS; `Tunnel/` the built-in OpenTunnel client (TLS ends in the editor) |
 | `Resources/` (8) | `ue://` resource catalog and readers |
 | `Tools/` (1) | `McpGeneratedParentRegistry.cpp`: **GENERATED** from the capability records; registers one `FMcpToolDefinition` per parent |
@@ -22,7 +22,7 @@ Direct plugin MCP implementation for Streamable HTTP/SSE at `/mcp`. This subtree
 | `Transport/Methods/` (15) | The JSON-RPC methods and streams it answers: initialize and discovery, tools/call through the gateway (`McpNativeTransportGateway`, `...GatewayExecute`, `...GatewayStream`, `...PendingRequests`), local tool calls, primitives, cancellation, notification streams, the 2026-07-28 path (`McpNativeTransportModern.cpp`) and subscriptions (`McpNativeTransportListen.cpp`) |
 
 ## CANONICAL SURFACE
-`FMcpToolRegistry::Register()` accepts exactly these 23 names:
+The generated registrar (`Tools/McpGeneratedParentRegistry.cpp`) registers exactly these 23 parent tools; a trusted extension provider adds its `ext_<plugin>` parents beside them:
 
 ```text
 manage_tools, manage_asset, manage_blueprint, control_actor, control_editor, manage_level
@@ -31,19 +31,19 @@ manage_audio, manage_geometry, manage_effect, manage_gas, manage_character, mana
 manage_ai, manage_inventory, manage_interaction, manage_networking, manage_level_structure, manage_pcg
 ```
 
-- Registration is generated (`Tools/McpGeneratedParentRegistry.cpp`); `Registry/McpToolRegistry.cpp` accepts only canonical names and ignores duplicates.
-- Adding a canonical registrar entry alone cannot expose a new parent tool. Update the canonical gate deliberately (the records generate both the TypeScript definitions and the native shards), and justify context growth.
-- `tools/list` filters accepted registry entries by dynamic enabled state; `tools/call` enforces the same state before dispatch.
+- Registration is generated (`Tools/McpGeneratedParentRegistry.cpp`); `Registry/McpToolRegistry.cpp` takes any name once and ignores a duplicate.
+- A registrar entry alone exposes nothing: what a caller can reach is the capability store, built from the records' generated shards. A new parent tool is its records, regenerated (they generate both the TypeScript definitions and the native shards); justify the context it adds.
+- `tools/list` is the static gateway tool whatever is enabled (DYNAMIC TOOLS, below); execute holds a call to its parent tool's enabled state before dispatch (`CAPABILITY_DISABLED`).
 
 ## TOOL DEFINITIONS
-- `FMcpToolDefinition` is pure data (name, description, category); every tool dispatches on its own name and the handler reads the concrete action from `action`.
+- `FMcpToolDefinition` is pure data (name, description, category); only `unreal` (and `unreal_look`) is called by name, any other name answering `DIRECT_TOOL_CALL_REMOVED`; the handler table is keyed by parent tool, and a dispatcher reads the action from `subAction`, else `action`.
 - Execute mirrors `action` into `subAction` for handlers that still read the older field. Do not spread additional alias normalization.
 - `manage_tools` is intercepted locally and returns a one-shot response; other tool calls queue through `UEngineWireSubsystem` and complete over SSE.
 
 ## DYNAMIC TOOLS
 - Startup enables all accepted tools when `bLoadAllToolsOnStart` is true; otherwise it enables the `core` category.
 - `manage_tools` and `inspect` are protected tools. The `core` category cannot be disabled.
-- `DynamicTools` owns the internal tool visibility state (enabled tools/categories) consumed by `unreal.execute`. The public `tools/list` is permanently a single static `unreal` tool, so visibility never changes its shape: `OnToolsListChanged()` returns early and `notifications/tools/list_changed` is suppressed. Preserve locking around tool/category state and cached registry schemas. There is no setting for a 23-tool direct listing: the gateway is the only surface.
+- `DynamicTools` owns the internal tool visibility state (enabled tools/categories) consumed by `unreal.execute`. The public `tools/list` is permanently a single static `unreal` tool, so visibility never changes its shape and `notifications/tools/list_changed` is never sent (`initialize` offers no `listChanged`). Preserve locking around tool/category state. There is no setting for a 23-tool direct listing: the gateway is the only surface.
 
 ## TRANSPORT LIFECYCLE
 - `POST /mcp` handles JSON-RPC; `GET /mcp` opens the persistent notification SSE stream; `DELETE /mcp` terminates a session and its streams.

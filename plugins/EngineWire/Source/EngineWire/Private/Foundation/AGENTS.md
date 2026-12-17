@@ -26,7 +26,7 @@ domain-local copy of reflection, path, JSON, or response helpers.
 | `Spatial/` | 4 files | planar geometry with a known-answer test: `McpPlanarRegions` (a triangle soup grouped into planes by a normal-and-offset hash, largest first; the exact overlap area of two coplanar triangle sets by polygon clipping, gridded past 1024 pairs) |
 | `Viewport/` | 10 files | the level viewport and the editor windows: the active viewport client, frame reads and settling, the window list and restore, screenshot receipts; `McpViewPin.h`, a viewport client latent work keeps across ticks with the world it was judged in (`Still()` is false once a level load replaced it) |
 | `BridgeHelpers/` | umbrella, the editor include set + 7 groups | asset/actor/BP/property/response/security facade |
-| root | 24 files | `McpSecureTokenCompare.h` (constant-time token equality), capability authorization predicates and the path scan, the request principal and its quota, the idempotency ledger, compensation receipts, live-state revisions, readiness, the scoped editor transaction, screenshot resampling, the telemetry registry |
+| root | 24 files | `McpSecureTokenCompare.h` (constant-time token equality), capability authorization predicates and the path scan, the request principal and its quota, the idempotency ledger, compensation receipts, live-state revisions, readiness, the scoped editor transaction (`McpOwnTransaction.h`), the telemetry registry (screenshot resampling is in `Viewport/`) |
 
 `Foundation` is split finely (<=25 files/folder, 250 pure-line ceiling) so
 `tests/unit/plugin/source_structure*.test.ts` passes. Keep it that way.
@@ -36,8 +36,8 @@ domain-local copy of reflection, path, JSON, or response helpers.
 | Need | Use this header |
 |------|-----------------|
 | Serialize a UObject/UProperty to JSON | `Reflection/McpPropertyReflection.h` (`McpPropertyReflection`) |
-| Apply JSON onto a property/object | `Reflection/McpPropertyReflection.h` `ApplyJsonValueToProperty` / `ApplyJsonObjectToObject` |
-| Property type name / support check | `Reflection/McpPropertyReflection.h` `GetPropertyTypeName` / `IsPropertyTypeSupported` |
+| Apply JSON onto a property/object | `Reflection/McpPropertyReflection.h` `ApplyJsonValueToProperty` / `ApplyJsonValueToAnyProperty` |
+| Property type name | `Reflection/McpPropertyReflection.h` `GetPropertyTypeName` (a type the write cannot take is said by the write itself) |
 | Dispatch an action in a handler | Resolve with `HandlerUtils/McpHandlerUtilsActionsPaths.h` `NormalizeAction`, then an explicit compare chain (see `../Domains/AGENTS.md`) |
 | Build an error response | `SendAutomationError(Socket, RequestId, Message, Code)` on the subsystem |
 | Normalize/sanitize action + path strings | `HandlerUtils/McpHandlerUtilsActionsPaths.h` |
@@ -87,7 +87,7 @@ Every domain that touches properties funnels through it.
   the full UTF-8 span, folds length, no early exit. Called by BOTH the WebSocket
   bridge and native `/mcp`. Never replace with `==` / `Equals` (contract test fails).
 - `BridgeHelpers/Security/McpProjectPaths.h`: confines paths
-  to project roots (`/Game/...`, mount points), rejects `..`, `:`, `//`.
+  to project roots (`/Game/...`, mount points), rejects `..` and a drive letter, and collapses doubled slashes (the file path sanitizer refuses any `:`).
   `McpResolveProjectFilePath` is the one resolver for a file the plugin writes (containment, device names, no
   link on the way); `McpFileNameCase` is how this platform compares names (case-sensitive on Linux).
 - `BridgeHelpers/Security/McpProjectFileWrite.h`: `McpWriteProjectFile` / `McpWriteProjectText` write a file the
@@ -132,7 +132,9 @@ Every domain that touches properties funnels through it.
   a secret-named key's whole value) mask credentials before a reply, receipt or log line leaves; the key-name
   classifiers live in `McpSecretKeys.cpp`. Mask through these, never a local keyword list.
 - `BridgeHelpers/Security/McpCommandValidate.h`: blocklist
-  of `&&`, `||`, `;`, `|`, backtick, `<`, `>`, newline, CR for console/UBT args.
+  of `&&`, `||`, `;`, `|`, backtick, newline, CR for an argument handed to a tool (trace channels, a build), with `<` and
+  `>` as well for a UBT argument. A console command is judged by the generated policy instead
+  (`Domains/ConsoleCommand/McpConsolePolicy.generated.h`).
 - `BridgeHelpers/Security/McpSafeReflectionTarget.h`: `IsAddressable` refuses an object in a `/Script` package
   (a native class or CDO, the plugin's own settings among them) and one outside a path-restricted caller's
   prefixes; the generic property handlers ask it before they read or write and refuse with `DenyCode()`.
@@ -157,5 +159,5 @@ Every domain that touches properties funnels through it.
   that already lives here. Reuse it.
 - Reimplementing `McpConstantTimeTokenEquals` with `==` / `FString::Equals`.
 - Hand-rolling `/Game` path validation instead of `McpProjectPaths.h`.
-- Skipping `McpCommandValidate.h` on console-command strings.
+- Running a console command past the generated policy (`ConsoleCommandSecurity::IsBlockedCommand`), or handing a tool an argument `McpCommandValidate.h` has not seen.
 - Building responses by hand when `McpHandlerUtilsResponses.h` exists.

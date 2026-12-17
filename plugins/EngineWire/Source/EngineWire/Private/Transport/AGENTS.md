@@ -9,7 +9,7 @@ Two subdirs, 24 source files (`WebSocket/` 13, `Connection/` 11). The plugin onl
 WebSocket/
 - `McpBridgeWebSocket.cpp` / `.h` / `McpBridgeWebSocketPrivate.h` — socket core, recv/send loop, listen socket lifecycle.
 - `McpBridgeWebSocketServer.cpp` — listen bind + **loopback gate** (fail-closed).
-- `McpBridgeWebSocketServerHandshake.cpp` — HTTP upgrade, **origin rejection (close 4403)**, subprotocol, frame-size limits.
+- `McpBridgeWebSocketServerHandshake.cpp` — HTTP upgrade, **origin rejection (close 4403)**, subprotocol, the handshake header cap (8192 bytes); the frame and message size limits are in `McpBridgeWebSocketFrameReceive.cpp`.
 - `McpBridgeWebSocketServerClients.cpp` — connected client registry.
 - `McpBridgeWebSocketClient.cpp` — `RunClient()`: the per-accepted-connection loop (server side, despite the name).
 - `McpBridgeWebSocketFrameReceive.cpp` (rejects unmasked client frames) / `McpBridgeWebSocketFrameSend.cpp` / `McpBridgeWebSocketRawIO.cpp` / `McpBridgeWebSocketUtilities.cpp` — frame encode/decode, raw socket IO, helpers.
@@ -29,7 +29,7 @@ Connection/
 
 ## CONNECTION LIFECYCLE
 
-1. **Bind gate** — `McpBridgeWebSocketServer.cpp` computes `bIsLoopback` (127.0.0.1 / ::1; `localhost` normalizes to 127.0.0.1). Loopback binds. Non-loopback binds ONLY if `bAllowNonLoopback` AND `bRequireCapabilityToken` AND `bEnableTls` are set (the token travels in `bridge_hello`); else destroys the listen socket and returns 0. No implicit `0.0.0.0` fallback. The listener's own loopback-ness rides on each client socket (`IsListenerLoopback`): the authority hop reads that, never the peer address. At most `MaxWebSocketClients` (32) at once.
+1. **Bind gate** — `McpBridgeWebSocketServer.cpp` computes `bIsLoopback` (127.0.0.1 / ::1; `localhost` normalizes to 127.0.0.1). Loopback binds. Non-loopback binds ONLY if `bAllowNonLoopback` AND `bRequireCapabilityToken` AND `bEnableTls` are set (the token travels in `bridge_hello`): with `bAllowNonLoopback` on and either of the other two off it destroys the listen socket and returns 0, and with it off a non-loopback `ListenHost` falls back to 127.0.0.1 with a warning. No implicit `0.0.0.0` fallback. The listener's own loopback-ness rides on each client socket (`IsListenerLoopback`): the authority hop reads that, never the peer address. At most `MaxWebSocketClients` (32) at once.
 2. **Upgrade / origin** — `ServerHandshake` validates the HTTP upgrade. Any non-empty `Origin` header is rejected with close 4403 BEFORE `101 Switching Protocols`.
 3. **bridge_hello** — client MUST send `bridge_hello` first. Missing `capabilityToken` when required => `INVALID_CAPABILITY_TOKEN`, close 4005. Socket joins `AuthenticatedSockets`. The `bridge_ack` also carries `contentRoots` (the editor's mount table); mounts and dismounts are pushed as a `content_roots_changed` automation_event from the ticker, never from inside the engine's mount callback.
 4. **Token** — compared with `McpConstantTimeTokenEquals` (full UTF-8 span, XOR-accumulate, length folded in, no early exit).

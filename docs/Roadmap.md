@@ -889,7 +889,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 - [x] `add_image`, `add_button`
 - [x] `add_check_box`, `add_slider`
 - [x] `add_progress_bar`
-- [x] `add_text_input` (editable_text, editable_text_box)
+- [x] `add_text_input` (`inputType` single: an editable text box; multi: a multi-line one)
 - [x] `add_combo_box`, `add_spin_box`
 - [x] `add_list_view`, `add_tree_view`
 
@@ -907,13 +907,13 @@ The following phases represent the comprehensive expansion to enable **full proj
 
 ### 19.6 Widget Animations
 - [x] `create_widget_animation`
-- [x] `add_animation_track` (transform, color, opacity, material)
+- [x] `add_animation_track` (transform, translation, scale, angle, shear, color, opacity)
 - [x] `add_animation_keyframe`
 - [ ] `set_animation_loop`
 
 ### 19.7 UI Templates
 - [x] `create_main_menu`, `create_pause_menu`
-- [x] `create_settings_menu` (video, audio, controls, gameplay)
+- [x] `create_settings_menu` (`settingsType`: all, graphics, audio, controls)
 - [x] `create_loading_screen`
 - [x] `create_hud_widget`
 - [x] `add_health_bar`, `add_ammo_counter`, `add_minimap`
@@ -1176,7 +1176,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 - [x] `set_spline_point_position`
 - [x] `set_spline_point_tangents`
 - [x] `set_spline_point_rotation`, `set_spline_point_scale`
-- [x] `set_spline_type` (linear, curve, constant, clamped_curve)
+- [x] `set_spline_type` (Linear, Curve, Constant, CurveClamped, CurveCustomTangent)
 
 ### 26.2 Spline Mesh
 - [x] `create_spline_mesh_component`
@@ -1258,7 +1258,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 ### 28.1 Landscape (Expanded)
 - [x] `create_landscape`
 - [x] `import_heightmap`, `export_heightmap`
-- [x] `sculpt_landscape` (raise, lower, smooth, flatten, erosion)
+- [x] `sculpt_landscape` (Raise, Lower, Flatten; erosion is `erode_landscape`)
 - [x] `paint_landscape_layer`
 - [x] `create_landscape_layer_info`
 - [x] `configure_landscape_material`
@@ -1340,7 +1340,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 - [x] `configure_reflection_capture_resolution`, `configure_capture_offset`
 - [x] `recapture_scene`
 - [x] `create_planar_reflection`
-- [x] `configure_planar_reflection` (resolution, clip_plane)
+- [x] `configure_planar_reflection` (`settings`: the component's own properties, `ScreenPercentage` 1 to 200 among them)
 - [x] `configure_ssr_settings`
 - [x] `configure_lumen_reflection_settings`
 
@@ -1373,7 +1373,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 
 **Tool**: `manage_sequence` expanded with movie-render and media actions.
 
-**Status**: Complete. The expanded cinematic, Movie Render Queue, media, take-recorder, and replay surface is documented and catalog-backed through `manage_sequence` (TypeScript schemas, native C++ handlers, native `/mcp` metadata), with a recorded live headless Unreal acceptance run. Acceptance includes real one-frame MRQ output over both WebSocket and native `/mcp`, file-backed media playback, Take Recorder, and direct stdio PIE replay recording/playback/killcam. The historical UE 5.7 run also exercised allowlisted loopback HTTP media before network-backed media was disabled because redirect destinations cannot be pinned by the Unreal media backend. MRQ timeouts request deferred editor-safe cancellation, wait for executor settlement within a bounded cancellation window, and report whether rendering is still active without using unsafe same-stack PIE teardown. The live harness captures package-form Take Recorder outputs, deletes the sequence and subscene folder with read-back receipts, and independently removes its render output, replay, and owned media fixture. The recorded live acceptance run covers UE 5.7.4 only; UE 5.0-5.8 remain source-compatibility targets until separately compiled and tested.
+**Status**: Complete. The expanded cinematic, Movie Render Queue, media, take-recorder, and replay surface is documented and catalog-backed through `manage_sequence` (TypeScript schemas, native C++ handlers, native `/mcp` metadata), with a recorded live headless Unreal acceptance run. Acceptance includes real one-frame MRQ output over both WebSocket and native `/mcp`, file-backed media playback, Take Recorder, and direct stdio PIE replay recording/playback/killcam. The historical UE 5.7 run also exercised allowlisted loopback HTTP media before network-backed media was disabled because redirect destinations cannot be pinned by the Unreal media backend. MRQ timeouts request deferred editor-safe cancellation, wait for executor settlement within a bounded cancellation window, and report whether rendering is still active without using unsafe same-stack PIE teardown. The live suites stop a take with `stop_recording` and delete their `/Game` test folder, the recorded sequence with it; the files a render or a replay writes under `Saved/` stay on disk. The recorded live acceptance run covers UE 5.7.4 only; UE 5.0-5.8 remain source-compatibility targets until separately compiled and tested.
 
 ### 30.1 Sequencer (Expanded)
 - [x] `create_master_sequence`
@@ -1396,7 +1396,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 
 ### 30.3 Media Framework
 - [x] `create_media_player`
-- [x] `create_media_source` (file, stream, platform)
+- [x] `create_media_source` (file, image_sequence, platform; a network stream is refused)
 - [x] `create_media_texture`
 - [x] `create_media_sound_component`
 - [x] `create_media_playlist`
