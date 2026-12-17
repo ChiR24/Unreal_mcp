@@ -1,12 +1,14 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// The kept Play test's facts for a compiled puzzle (McpPuzzleDirector.h), judged as the plan's replay ends: each jump's
-// probe came down on its platform, each gate stands open or shut as the plan's last state leaves its plates, and each
-// bridge rests at its proven pitch once dropped, or still stands.
+// The kept Play test of a compiled puzzle (McpPuzzleDirector.h): the probes are spawned high above the level, parked,
+// and launched in turn as the plan replays; its facts are judged as the replay ends: each jump's probe came down on its
+// platform, each gate stands open or shut as the plan's last state leaves its plates, and each bridge rests at its
+// proven pitch once dropped, or still stands. A test that would stop holding before the replay ends is not kept.
 
 #include "Puzzle/McpPuzzleDirector.h"
 
 #include "Domains/Play/Tests/McpPlayTests.h"
+#include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 
 namespace McpPuzzle
 {
@@ -74,5 +76,29 @@ TArray<FString> PlayFacts(const FSpec& Spec, const FPlan& Plan, const FLayout& L
         Facts.Add(At + (bDropped ? PuzzleWithin(Pitch, Rest.Lo - 1.5, Rest.Hi + 1.5) : PuzzleWithin(Pitch, 80.0, 90.0)));
     }
     return Facts;
+}
+
+void KeepPlayTest(FJsonObject& Out, const TSharedPtr<FJsonObject>& Payload, const FSpec& Spec, const FPlan& Plan, const FLayout& Layout, const FString& Director,
+                  const FString& Probe)
+{
+    const double Hold = Layout.Data.EndsAt + 1.0;
+    const double Asked = GetJsonNumberField(Payload, TEXT("playTestHoldSeconds"), Hold);
+    if (GetJsonBoolField(Payload, TEXT("keepPlayTest"), false) && (Hold > 60.0 || Asked < Hold))
+    {
+        const TSharedPtr<FJsonObject> NotKept = MakeShared<FJsonObject>();
+        NotKept->SetBoolField(TEXT("kept"), false);
+        NotKept->SetStringField(TEXT("why"), Hold > 60.0 ? FString::Printf(TEXT("the plan's replay takes %.1f game seconds, more than the 60 a Play test holds"), Hold)
+                                                         : FString::Printf(TEXT("playTestHoldSeconds (%g) ends before the plan's replay (%.1f game seconds)"), Asked, Hold));
+        Out.SetObjectField(TEXT("playTest"), NotKept);
+        return;
+    }
+    TArray<McpPlayTests::FSpawn> Spawns;
+    for (const FVector& Park : Layout.Parks)
+    {
+        McpPlayTests::FSpawn Spawn;
+        Spawn.Class = Probe, Spawn.Location = Park;
+        Spawns.Add(Spawn);
+    }
+    McpPlayTests::KeepCompiledInto(Out, Payload, TEXT("animation_physics.compile_physics_puzzle"), PlayFacts(Spec, Plan, Layout, Director, Hold), Hold, Spawns);
 }
 } // namespace McpPuzzle

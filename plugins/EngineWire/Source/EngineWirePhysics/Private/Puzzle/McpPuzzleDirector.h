@@ -2,8 +2,10 @@
 #pragma once
 
 #include "Puzzle/McpPuzzlePlan.h"
+#include "UObject/WeakObjectPtrTemplates.h"
 
 class AActor;
+class UBlueprint;
 class UMaterialInterface;
 class UPrimitiveComponent;
 
@@ -108,9 +110,15 @@ bool PlaceLayout(UWorld& World, const FLayout& Layout, const TArray<UMaterialInt
 
 /** The Play test's facts at Hold, read from Director's probe variables and the placed elements. */
 TArray<FString> PlayFacts(const FSpec& Spec, const FPlan& Plan, const FLayout& Layout, const FString& Director, double Hold);
+/** The compiled puzzle's Play test kept into Out when Payload asks (McpPuzzleFacts.cpp): characters of the Probe class
+ *  spawned at the park points and launched in turn as the plan replays; one that would stop holding before the replay
+ *  ends is not kept, and Out says why. */
+void KeepPlayTest(FJsonObject& Out, const TSharedPtr<FJsonObject>& Payload, const FSpec& Spec, const FPlan& Plan, const FLayout& Layout, const FString& Director,
+                  const FString& Probe);
 
-/** Where the compile keeps its assets, each checked before anything is written (McpPuzzleAssets.cpp): the elements'
- *  materials in Folder, shared by the puzzles there, and the puzzle's own probe character Blueprint. */
+/** Where the compile keeps its assets, each checked before anything is written: the elements' materials in Folder,
+ *  shared by the puzzles there (McpPuzzleAssets.cpp), and the director's probe character Blueprint, next to the
+ *  director's (McpPuzzleProbe.cpp). */
 struct FAssets
 {
     FString Looks[LookCount];
@@ -119,13 +127,34 @@ struct FAssets
     UBlueprint* ProbeFound = nullptr;
     UClass* ProbeParent = nullptr;
 };
-/** False with Why and Code when an asset path cannot be used: outside the caller's paths, engine content, not a package
- *  name, or holding an asset of another kind; or the body's class no longer loads. */
-bool CheckAssets(const FSpec& Spec, const FString& Folder, const FString& Prefix, FAssets& Out, FString& Why, FString& Code);
+/** Whether PackagePath may hold the asset of Class the compile keeps there: room for a new one (Found null), or one of
+ *  that class the caller may change (Found it); false with Why and Code otherwise, Change saying which input to change. */
+bool PuzzleAssetSlot(const FString& PackagePath, const UClass& Class, const TCHAR* Change, UObject*& Found, FString& Why, FString& Code);
+/** False with Why and Code when a material path cannot be used: outside the caller's paths, engine content, not a
+ *  package name, or holding an asset of another kind. */
+bool CheckAssets(const FString& Folder, FAssets& Out, FString& Why, FString& Code);
+/** The probe of the director Blueprint at DirectorPath, <its package>_Probe: false with Why and Code when that path
+ *  cannot be used (CheckAssets' reasons, or a Blueprint that is not a character's), when the probe there already serves
+ *  a placed actor, a saved level or any asset but that director's (BLUEPRINT_IN_USE), or when the body's class no
+ *  longer loads or derives from the probe. */
+bool CheckProbe(const FSpec& Spec, UWorld& World, const FString& DirectorPath, FAssets& Out, FString& Why, FString& Code);
 /** The materials, made and saved where missing (Saved lists each package written); false with Why and Code. */
 bool MakeLooks(UEngineWireSubsystem& Bridge, const FString& RequestId, const FAssets& Assets, TArray<UMaterialInterface*>& Looks, TArray<FString>& Saved,
                FString& Why, FString& Code);
-/** The probe character class: Assets.Probe made, or kept, as a child of the body's class whose movement in the air is the
- *  model's (the heaviest gravity, the slowest run, the air control and falling braking proven with), saved. */
-UClass* MakeProbe(const FSpec& Spec, UWorld& World, const FAssets& Assets, TArray<FString>& Saved, FString& Why, FString& Code);
+
+/** A probe as it stood before MakeProbe changed it (its parent class and its tuning), so a step of the compile that
+ *  fails later can put it back: a refusal then leaves the puzzle in the level testing with the body it was compiled
+ *  for. Nothing is held for a probe MakeProbe made, or left as it was. */
+struct FProbeBefore
+{
+    TWeakObjectPtr<UBlueprint> Blueprint;
+    TWeakObjectPtr<UClass> Parent;
+    TArray<double> Tune;
+    /** Puts the probe back and saves it; the sentence a refusal adds ("" when nothing was held). */
+    FString PutBack();
+};
+/** The probe character class: Assets.Probe made, or kept, as a child of the body's class whose movement in the air is
+ *  the model's (the heaviest gravity, the slowest run, the air control and falling braking proven with), and saved only
+ *  where it differs; what it was is kept in Before. */
+UClass* MakeProbe(const FSpec& Spec, UWorld& World, const FAssets& Assets, FProbeBefore& Before, TArray<FString>& Saved, FString& Why, FString& Code);
 } // namespace McpPuzzle

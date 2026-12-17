@@ -1,27 +1,30 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // animation_physics compile_physics_puzzle (McpPuzzle.h). The search runs off the game thread as the audit's does
-// (McpPuzzleHandlers.cpp); back on it, the level is read again and must still be the one searched. A puzzle with no
-// replayed plan, or with a bridge whose plank is not proven to fit, is refused; every asset path, the director Blueprint
-// (one of the puzzle's own unless blueprintPath names one, which then may serve no other actor) and every label the
-// puzzle places is checked. All of that comes before the first write. Then the assets are made and saved
-// (McpPuzzleAssets.cpp: the materials and the probe character; the director Blueprint by McpBlueprintBehaviour::Author),
-// and the level changes in one undo step: the puzzle's own earlier actors (those wearing its tag) removed, its elements
-// and director placed. A failure once that step is open takes it back; every refusal says which assets were already
-// saved and that the level was left as it was. A kept Play test replays the plan with probe characters.
+// (McpPuzzleHandlers.cpp); back on it, the level is read again and must still be the one searched. Everything that can
+// refuse is checked before the first write: a replayed plan, and a proven fit for every bridge's plank; the director
+// (McpPhysicsDirector::PlanDirector: the Blueprint it runs, and the placed one reused or replaced); the editor's
+// current level, where the elements go, and every level holding the puzzle's earlier actors, inside the caller's paths;
+// every label the puzzle places told apart and free; the materials' folder and the director's probe (McpPuzzleProbe.cpp).
+// Then the assets are made and saved (the materials, the probe, the director Blueprint by McpBlueprintBehaviour::Author),
+// and the level changes in one undo step: the puzzle's earlier elements (those wearing its tag) removed, its elements
+// placed, its director reused or placed (PlaceDirector). A failure after the probe or the director's recipe was written
+// puts them back as they were and takes the level step back; every refusal says which assets were saved and that the
+// level was left as it was. A kept Play test replays the plan with probe characters (McpPuzzleFacts.cpp).
 
 #include "Puzzle/McpPuzzleDirector.h"
 
 #include "Components/PrimitiveComponent.h"
 #include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
-#include "Domains/Play/Tests/McpPlayTests.h"
 #include "Engine/Blueprint.h"
+#include "Engine/Level.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "EngineWireSubsystem.h"
-#include "Foundation/BridgeHelpers/Actors/McpActorSpawnHelpers.h"
 #include "Foundation/BridgeHelpers/Responses/McpFindings.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
-#include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "GameFramework/Actor.h"
 #include "McpPhysicsDirector.h"
@@ -36,9 +39,9 @@ constexpr const TCHAR* CompileRole = TEXT("puzzle director");
 /** What one compile writes, each name and path checked before the first write. */
 struct FCompileTargets
 {
-    FString Prefix, Folder, DirectorName, BlueprintPath;
-    FName Own;                       // the tag every actor of this puzzle wears, so a recompile finds exactly its own
-    UBlueprint* Blueprint = nullptr; // the director Blueprint, when one is there already
+    FString Prefix, Folder;
+    FName Own; // the tag every actor of this puzzle wears, so a recompile finds exactly its own
+    McpPhysicsDirector::FDirectorPlan Plan;
     FAssets Assets;
 };
 
@@ -66,8 +69,57 @@ void CompileSetObjects(AActor& Director, const TCHAR* Name, const TArray<UObject
     }
 }
 
+/** The puzzle's earlier actors (those wearing Own) in every loaded level, hidden ones too. */
+TArray<AActor*> CompileEarlier(UWorld& World, FName Own)
+{
+    TArray<AActor*> Out;
+    for (TActorIterator<AActor> It(&World, AActor::StaticClass(), EActorIteratorFlags::SkipPendingKill); It; ++It)
+    {
+        if (IsValid(*It) && It->ActorHasTag(Own))
+        {
+            Out.Add(*It);
+        }
+    }
+    return Out;
+}
+
+/** The level step's own checks: the editor's current level (the elements go there) and every level holding one of
+ *  the puzzle's earlier actors (they are removed) inside the caller's paths, and every label the puzzle places told
+ *  apart from the others and the director's, and answering to no actor the puzzle did not place. */
+bool CompileLevelReady(UWorld& World, const FLayout& Layout, const FCompileTargets& T, FString& Why, FString& Code)
+{
+    bool bPermitted = World.GetCurrentLevel() && McpCapabilityPrincipal::ActiveRequestPermitsObject(World.GetCurrentLevel());
+    for (const AActor* Earlier : CompileEarlier(World, T.Own))
+    {
+        bPermitted = bPermitted && McpCapabilityPrincipal::ActiveRequestPermitsObject(Earlier);
+    }
+    if (!bPermitted)
+    {
+        Why = TEXT("the editor's current level, where the puzzle's elements go, or a level holding this puzzle's earlier actors is outside this caller's paths.");
+        Code = TEXT("PATH_NOT_PERMITTED");
+        return false;
+    }
+    TSet<FString> Taken{T.Plan.Name};
+    for (const FString& Label : Layout.Labels())
+    {
+        bool bAgain = false;
+        Taken.Add(Label, &bAgain);
+        const AActor* Named = bAgain ? nullptr : McpActorAnsweringTo(&World, Label);
+        if (bAgain || (Named && !Named->ActorHasTag(T.Own)))
+        {
+            Why = bAgain ? FString::Printf(TEXT("two of the puzzle's actors would be labelled %s: name its crates, plates, gates and bridges apart (a bridge's hinge takes "
+                                                "<name>_Hinge, the director Director)."),
+                                           *Label)
+                         : FString::Printf(TEXT("%s."), *McpActorNameTakenMessage(Label, *Named));
+            Code = bAgain ? TEXT("INVALID_ARGUMENT") : TEXT("ACTOR_NAME_TAKEN");
+            return false;
+        }
+    }
+    return true;
+}
+
 /** Every check a compile makes before it writes: the level still the one searched, a replayed plan, every bridge
- *  proven, and every asset path, the director Blueprint and every label usable. False with Why and Code. */
+ *  proven, the director planned, the levels and labels usable, and every asset path usable. False with Why and Code. */
 bool CompileReady(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const FSearch& S, const FLayout& Layout, FCompileTargets& T, FString& Why, FString& Code)
 {
     FSpec Now;
@@ -101,35 +153,13 @@ bool CompileReady(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const F
             return false;
         }
     }
-    if (!McpPhysicsDirector::CanHoldActorBlueprint(T.BlueprintPath, CompileRole, Why, Code))
-    {
-        return false;
-    }
-    FString Absent, AbsentCode;
-    T.Blueprint = McpPhysicsDirector::ActorBlueprint(T.BlueprintPath, false, CompileRole, Absent, AbsentCode);
-    const FName Own = T.Own;
-    if (T.Blueprint && !McpPhysicsDirector::Claim(*T.Blueprint, World, [Own](const AActor& Actor) { return Actor.ActorHasTag(Own); }, CompileRole, Why, Code))
-    {
-        return false;
-    }
-    if (!CheckAssets(S.Spec, T.Folder, T.Prefix, T.Assets, Why, Code))
-    {
-        return false;
-    }
-    // no label the puzzle places may name an actor it did not place (one the caller may see; others are never named)
-    TArray<FString> Labels = Layout.Labels();
-    Labels.Add(T.DirectorName);
-    for (const FString& Label : Labels)
-    {
-        const AActor* Named = FindActorByNameInWorldForMcp(&World, Label, true);
-        if (Named && !Named->ActorHasTag(T.Own))
-        {
-            Why = FString::Printf(TEXT("%s already names an actor this puzzle did not place: give actorName another prefix, or rename that actor."), *Label);
-            Code = TEXT("ACTOR_NAME_TAKEN");
-            return false;
-        }
-    }
-    return true;
+    McpPhysicsDirector::FDirectorAsk Director;
+    Director.Name = T.Prefix + TEXT("_Director"), Director.GivenPath = GetJsonStringField(Payload, TEXT("blueprintPath"), FString());
+    Director.Root = TEXT("/Game/Puzzle"), Director.Role = CompileRole;
+    // a director this compiler placed wears the puzzles' tag and holds their gates, whatever Blueprint it runs
+    Director.IsKind = [](const AActor& Actor) { return Actor.ActorHasTag(FName(Tag)) && Actor.GetClass()->FindPropertyByName(Vars::Gates) != nullptr; };
+    return McpPhysicsDirector::PlanDirector(World, Director, T.Plan, Why, Code) && CompileLevelReady(World, Layout, T, Why, Code) &&
+           CheckAssets(T.Folder, T.Assets, Why, Code) && CheckProbe(S.Spec, World, T.Plan.Path, T.Assets, Why, Code);
 }
 
 void CompileSearched(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket, FSearch& S)
@@ -142,11 +172,9 @@ void CompileSearched(UEngineWireSubsystem& Bridge, const FString& RequestId, con
     const TSharedPtr<FJsonObject> Out = Report(S);
     FCompileTargets T;
     T.Prefix = GetJsonStringField(Payload, TEXT("actorName"), TEXT("Puzzle"));
-    T.DirectorName = T.Prefix + TEXT("_Director");
     T.Own = FName(*FString::Printf(TEXT("%s:%s"), Tag, *T.Prefix.Left(200)));
-    const FString OwnPath = McpPhysicsDirector::OwnBlueprintPath(*World, TEXT("/Game/Puzzle"), T.DirectorName);
-    T.BlueprintPath = GetJsonStringField(Payload, TEXT("blueprintPath"), OwnPath);
-    T.Folder = GetJsonStringField(Payload, TEXT("puzzleFolder"), FPackageName::GetLongPackagePath(OwnPath));
+    const FString OwnFolder = FPackageName::GetLongPackagePath(McpPhysicsDirector::OwnBlueprintPath(*World, TEXT("/Game/Puzzle"), T.Prefix + TEXT("_Director")));
+    T.Folder = GetJsonStringField(Payload, TEXT("puzzleFolder"), OwnFolder);
     FLayout Layout = LayoutOf(S.Spec, S.M, S.Plan, T.Prefix, FMath::Abs(World->GetGravityZ()));
     FString Why, Code;
     const bool bNamed = !T.Prefix.IsEmpty() && T.Prefix.Len() <= 200;
@@ -157,22 +185,28 @@ void CompileSearched(UEngineWireSubsystem& Bridge, const FString& RequestId, con
         return;
     }
     TArray<FString> Saved;
+    FProbeBefore ProbeBefore;
+    McpPhysicsDirector::FRecipeBefore RecipeBefore(nullptr); // holds the director's recipe once Author is about to write it
     auto Refuse = [&](const FString& What, const FString& WhatCode) {
+        // what was rewritten is put back first, so the puzzle in the level runs and tests as it did
+        const FString Back = RecipeBefore.PutBack() + ProbeBefore.PutBack();
         Out->SetArrayField(TEXT("saved"), CompileNames(Saved));
         const FString Kept = Saved.Num() > 0 ? FString::Printf(TEXT(" Saved before it stopped: %s."), *FString::Join(Saved, TEXT(", "))) : FString(TEXT(" Nothing was saved."));
-        Bridge.SendAutomationResponse(Socket, RequestId, false, What + Kept + TEXT(" The level was left as it was."), Out, WhatCode);
+        Bridge.SendAutomationResponse(Socket, RequestId, false, What + Back + Kept + TEXT(" The level was left as it was."), Out, WhatCode);
     };
     // the assets first, each saved: no save may fall inside the level's undo step
     TArray<UMaterialInterface*> Looks;
-    UClass* Probe = MakeLooks(Bridge, RequestId, T.Assets, Looks, Saved, Why, Code) ? MakeProbe(S.Spec, *World, T.Assets, Saved, Why, Code) : nullptr;
-    UBlueprint* Blueprint = !Probe ? nullptr : T.Blueprint ? T.Blueprint : McpPhysicsDirector::ActorBlueprint(T.BlueprintPath, true, CompileRole, Why, Code);
+    UClass* Probe = MakeLooks(Bridge, RequestId, T.Assets, Looks, Saved, Why, Code) ? MakeProbe(S.Spec, *World, T.Assets, ProbeBefore, Saved, Why, Code) : nullptr;
+    UBlueprint* Blueprint = Probe ? McpPhysicsDirector::ActorBlueprint(T.Plan.Path, true, CompileRole, Why, Code) : nullptr;
     if (!Blueprint)
     {
         Refuse(Why, Code);
         return;
     }
     Layout.Data.ProbeClass = Probe->GetPathName();
-    const McpBlueprintBehaviour::FAuthorResult Written = McpBlueprintBehaviour::Author(Bridge, RequestId, Socket, Blueprint->GetPathName(), DirectorRecipe(Layout.Data));
+    RecipeBefore = McpPhysicsDirector::FRecipeBefore(Blueprint);
+    const McpBlueprintBehaviour::FAuthorResult Written =
+        McpBlueprintBehaviour::Author(Bridge, RequestId, Socket, Blueprint->GetPathName(), DirectorRecipe(Layout.Data), RecipeBefore.Snapshot());
     if (!McpPhysicsDirector::AuthoredAndSaved(Written, *Blueprint, Why, Code))
     {
         Out->SetObjectField(TEXT("authoring"), Written.Report);
@@ -180,28 +214,34 @@ void CompileSearched(UEngineWireSubsystem& Bridge, const FString& RequestId, con
         return;
     }
     Saved.Add(Blueprint->GetOutermost()->GetName());
-    // the level, in one undo step: the puzzle's own earlier actors removed, its elements and director placed
+    // the level, in one undo step: the puzzle's earlier elements removed, its elements placed and its director reused
+    // or placed (found again by name: the Blueprint's compile reinstanced a director running it)
     FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Physics Puzzle")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
     const FPlatform& First = S.Spec.Platforms[S.Spec.Start];
-    FVector DirectorAt(First.Min.X, First.Min.Y, First.Top + 300.0);
+    const AActor* Was = McpActorAnsweringTo(World, T.Plan.Name);
+    const FTransform DirectorAt = Was ? Was->GetActorTransform() : FTransform(FVector(First.Min.X, First.Min.Y, First.Top + 300.0));
     TArray<FString> Removed;
-    for (AActor* Actor : McpHandlerUtils::GetAllLevelActors())
+    for (AActor* Earlier : CompileEarlier(*World, T.Own))
     {
-        if (IsValid(Actor) && Actor->ActorHasTag(T.Own))
+        if (Earlier != Was)
         {
-            DirectorAt = Actor->GetActorLabel() == T.DirectorName ? Actor->GetActorLocation() : DirectorAt;
-            Removed.Add(Actor->GetActorLabel());
-            World->EditorDestroyActor(Actor, true);
+            Removed.Add(Earlier->GetActorLabel());
+            Earlier->Modify();
+            World->EditorDestroyActor(Earlier, true);
         }
     }
     FBuilt Built;
     const bool bPlaced = PlaceLayout(*World, Layout, Looks, T.Own, Built, Why);
-    AActor* Director = bPlaced ? McpSpawnActorInWorld<AActor>(World, Blueprint->GeneratedClass, DirectorAt, FRotator::ZeroRotator, T.DirectorName) : nullptr;
+    AActor* Director = bPlaced ? McpPhysicsDirector::PlaceDirector(*World, T.Plan, Blueprint->GeneratedClass, DirectorAt) : nullptr;
     if (!Director)
     {
         Transaction.TakeBack();
         Refuse(bPlaced ? FString(TEXT("The director could not be placed in the level.")) : Why, TEXT("SPAWN_FAILED"));
         return;
+    }
+    if (T.Plan.bReplace)
+    {
+        Removed.Add(T.Plan.Name);
     }
     Director->Modify();
     Director->Tags.AddUnique(FName(Tag)), Director->Tags.AddUnique(T.Own);
@@ -226,33 +266,11 @@ void CompileSearched(UEngineWireSubsystem& Bridge, const FString& RequestId, con
     Out->SetArrayField(TEXT("removed"), CompileNames(Removed));
     Out->SetArrayField(TEXT("saved"), CompileNames(Saved));
     Out->SetNumberField(TEXT("replaySeconds"), McpFindings::Round(Layout.Data.EndsAt, 0.01));
-    // the Play test: the probes are spawned high above the level, parked, and launched in turn as the plan replays; a
-    // test that would stop holding before the replay ends is not kept
-    const double Hold = Layout.Data.EndsAt + 1.0;
-    const double Asked = GetJsonNumberField(Payload, TEXT("playTestHoldSeconds"), Hold);
-    if (GetJsonBoolField(Payload, TEXT("keepPlayTest"), false) && (Hold > 60.0 || Asked < Hold))
-    {
-        const TSharedPtr<FJsonObject> NotKept = MakeShared<FJsonObject>();
-        NotKept->SetBoolField(TEXT("kept"), false);
-        NotKept->SetStringField(TEXT("why"), Hold > 60.0 ? FString::Printf(TEXT("the plan's replay takes %.1f game seconds, more than the 60 a Play test holds"), Hold)
-                                                         : FString::Printf(TEXT("playTestHoldSeconds (%g) ends before the plan's replay (%.1f game seconds)"), Asked, Hold));
-        Out->SetObjectField(TEXT("playTest"), NotKept);
-    }
-    else
-    {
-        TArray<McpPlayTests::FSpawn> Spawns;
-        for (const FVector& Park : Layout.Parks)
-        {
-            McpPlayTests::FSpawn Spawn;
-            Spawn.Class = Probe->GetPathName(), Spawn.Location = Park;
-            Spawns.Add(Spawn);
-        }
-        McpPlayTests::KeepCompiledInto(*Out, Payload, TEXT("animation_physics.compile_physics_puzzle"), PlayFacts(S.Spec, S.Plan, Layout, T.DirectorName, Hold), Hold, Spawns);
-    }
+    KeepPlayTest(*Out, Payload, S.Spec, S.Plan, Layout, T.Plan.Name, Probe->GetPathName());
     Bridge.SendAutomationResponse(Socket, RequestId, true,
                                   FString::Printf(TEXT("Puzzle compiled: %d steps to %s over %d platforms, %d crates, %d plates, %d gates and %d bridges, driven by %s."), S.Plan.Steps.Num(),
                                                   *S.Spec.Platforms[S.Spec.Goal].Name, S.Spec.Platforms.Num(), S.Spec.Crates.Num(), S.Spec.Plates.Num(), S.Spec.Gates.Num(),
-                                                  S.Spec.Bridges.Num(), *T.DirectorName),
+                                                  S.Spec.Bridges.Num(), *T.Plan.Name),
                                   Out);
 }
 } // namespace
