@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
+#include "Foundation/BridgeHelpers/Responses/McpJsonNumbers.h"
 
 // A vector-like JSON value: an object carrying the three Keys (FJsonObject field
 // lookup ignores case, so "X" matches "x"; a missing key keeps InOut's value) or
@@ -126,17 +127,8 @@ static inline TArray<FString> McpGetStringListField(const TSharedPtr<FJsonObject
     return Out;
 }
 
-// A scalar as tag text: a string as-is, a bool as "true"/"false", a number via %g; false for null, arrays and objects.
-// A JSON number as a literal: whole numbers without a fraction ("150", which int pins and properties need), others
-// through SanitizeFloat.
-static inline FString McpJsonNumberToString(double Number)
-{
-    const double Rounded = FMath::RoundToDouble(Number);
-    return FMath::IsNearlyEqual(Number, Rounded) && FMath::Abs(Number) < 1.0e15
-        ? FString::Printf(TEXT("%lld"), static_cast<long long>(Rounded))
-        : FString::SanitizeFloat(Number);
-}
-
+// A scalar as tag text: a string as-is, a bool as "true"/"false", a number as McpJsonNumberToString writes it; false for
+// null, arrays and objects.
 static inline bool McpJsonScalarToString(const TSharedPtr<FJsonValue>& Value, FString& Out)
 {
     if (!Value.IsValid())

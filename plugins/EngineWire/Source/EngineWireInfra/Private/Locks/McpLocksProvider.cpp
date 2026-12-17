@@ -20,6 +20,7 @@
 #include "SourceControlOperations.h"
 #include "UObject/UObjectHash.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpLocks
 {
@@ -143,7 +144,7 @@ TArray<FFile> Closure(const TArray<FString>& Packages, const TArray<FString>& Ac
 			LkReferencers(Registry, Package, Out, Seen, OutRefused);
 		}
 	}
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	for (const FString& Name : Actors)
 	{
 		AActor* Actor = World ? LkActor(World, Name) : nullptr;

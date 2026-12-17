@@ -21,6 +21,7 @@
 #include "GameFramework/WorldSettings.h"
 #include "HAL/PlatformTime.h"
 #include "Traversal/McpTraversal.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpPlaytest
 {
@@ -95,7 +96,7 @@ bool HandleRunBotPlaytest(UEngineWireSubsystem& Bridge, const FString& RequestId
 		Bridge.SendAutomationError(Socket, RequestId, Message, Code);
 		return true;
 	};
-	UWorld* World = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+	UWorld* World = McpHandlerUtils::GetPlayWorld();
 	if (!World)
 	{
 		return Refuse(TEXT("NOT_PLAYING"), TEXT("The bot plays a running Play In Editor session: start one (control_editor play) first."));
@@ -113,7 +114,7 @@ bool HandleRunBotPlaytest(UEngineWireSubsystem& Bridge, const FString& RequestId
 	}
 	// A World Partition level streams in only the cells near a player, so an actor named may be absent from Play
 	// though placed in the level: the editor's level, which Play copies, places it then.
-	UWorld* Placed = GEditor->GetEditorWorldContext().World();
+	UWorld* Placed = McpHandlerUtils::GetEditorWorld();
 	FString Error;
 	const auto Locate = [&](const TSharedPtr<FJsonValue>& Value, McpTraversal::FMark& Out)
 	{

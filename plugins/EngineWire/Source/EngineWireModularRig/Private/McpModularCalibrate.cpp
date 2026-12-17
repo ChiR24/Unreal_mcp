@@ -42,7 +42,13 @@ bool FModularAssembly::SetConfig(FName Module, UClass* Class, const FString& Var
 		if (!Field) return false;
 	}
 	const FString Path = Field ? Prop->GetName() + FControlRigOverrideValue::PathSeparator + Field->GetName() : Prop->GetName();
-	return Controller->SetConfigValueInModule(Module, FControlRigOverrideValue(Path, Class, Value), false);
+#if MCP_HAS_CONTROL_RIG_OVERRIDE_OWNER_MEMORY
+	// No owner memory: the path is read against the module class, as the engine's own module model makes its overrides.
+	const FControlRigOverrideValue Override(Path, Class, nullptr, Value);
+#else
+	const FControlRigOverrideValue Override(Path, Class, Value);
+#endif
+	return Controller->SetConfigValueInModule(Module, Override, false);
 }
 
 void FModularAssembly::Calibrate(FName Module, UClass* Class, const FChain& C, const TSharedPtr<FJsonObject>& Row)

@@ -12,9 +12,24 @@
 #if MCP_EPIC_HAS_TOOLSET_REGISTRY
 #include "ToolsetRegistry/Toolset.h"
 
+namespace UE::ToolsetRegistry
+{
+class FToolsetRegistry;
+}
+
 class FMcpEngineWireToolset final : public UE::ToolsetRegistry::FToolset
 {
 public:
+#if MCP_EPIC_HAS_TOOLSET_JSON_SCHEMA
+	using FSchema = UE::ToolsetRegistry::FToolsetJsonSchema;
+#else
+	using FSchema = FString;
+#endif
+
+	/** The registry the editor's toolsets live in, or null while there is none (its module unloaded, or the editor
+	 *  not started where an editor subsystem holds it). */
+	static UE::ToolsetRegistry::FToolsetRegistry* LiveRegistry();
+
 	virtual FString GetToolsetName() const override;
 	virtual FString GetToolsetVersion() const override;
 	virtual FString GetToolsetDescription() const override;
@@ -30,7 +45,14 @@ public:
 	static TValueOrError<FString, FString> ReadToolResponse(const FString& Body, const FString& ContentType);
 
 protected:
+#if MCP_EPIC_HAS_TOOL_CALL_CONTEXT
+	/** The call's context (its id, cancellation, undo capture) is not used: the call runs as a request to EngineWire's
+	 *  own /mcp, which keeps its own receipt and undo, and answers a call still running at 27 s with its task's receipt. */
+	virtual TFuture<TValueOrError<FString, FString>> ExecuteToolInternal(const FString& ToolName, const FString& JsonInput,
+		UE::ToolsetRegistry::FToolCallContext Context) override;
+#else
 	virtual TFuture<TValueOrError<FString, FString>> ExecuteToolInternal(const FString& ToolName, const FString& JsonInput) override;
-	virtual FString GetJsonSchemaInternal() const override;
+#endif
+	virtual FSchema GetJsonSchemaInternal() const override;
 };
 #endif

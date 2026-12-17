@@ -19,7 +19,7 @@ bool HandleVerifyWater(UEngineWireSubsystem& Bridge, const FString& RequestId, c
 	TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
 	const double Began = FPlatformTime::Seconds();
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	McpWater::FScene Scene;
 	if (!World)
 	{

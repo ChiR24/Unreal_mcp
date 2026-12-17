@@ -1,6 +1,7 @@
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 #include "Foundation/HandlerUtils/McpOptionalModule.h"
 #include "Foundation/BridgeHelpers/Security/McpAssetPathCanonical.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "Domains/Sequence/Media/McpSeqMedia.h"
 #include "Domains/Sequence/McpSeqPathSecurity.h"
 
@@ -98,7 +99,12 @@ bool ResolveMediaAssetIdentity(const TSharedPtr<FJsonObject> &Payload,
   Folder.ReplaceInline(TEXT("\\"), TEXT("/"));
   McpAssetPathCanonical::MapContentRootInline(Folder);
   if (!Folder.StartsWith(TEXT("/"))) {
-    Folder = McpRootedContentPath(Folder.TrimChar(TEXT('/')));
+    const FString Given = Folder;
+    Folder = McpRootedContentPath(Given.TrimChar(TEXT('/')));
+    if (Folder.IsEmpty()) {
+      OutError = McpPathRefusalMessage(TEXT("path"), Given);
+      return false;
+    }
   }
   Name = Name.TrimStartAndEnd();
   if (Name.IsEmpty() || Name.Contains(TEXT("/")) || Name.Contains(TEXT("."))) {

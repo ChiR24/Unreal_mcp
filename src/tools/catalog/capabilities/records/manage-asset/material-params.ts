@@ -4,7 +4,7 @@
 // The material reads and the compile read BOTH (assetPath, then materialPath), so they declare both.
 
 import type { RecordSpec } from './builder.js';
-import { arr, arrObj, BLEND_MODE, bool, ex, LOW, MATERIAL_DOMAIN, num, READ, READ_POLICY, r, refObj, SHADING_MODEL, str, WRITE, WRITE_POLICY } from './builder.js';
+import { arr, arrObj, BLEND_MODE, bool, ex, LOW, MATERIAL_DOMAIN, num, READ, READ_POLICY, r, refObj, SHADING_MODEL, str, TRANSLUCENCY_LIGHTING_MODE, WRITE, WRITE_POLICY } from './builder.js';
 import { schema } from '../shared/record-presets.js';
 
 const MAT = str('Material /Game asset path.');
@@ -75,6 +75,10 @@ export const MATERIAL_PARAMS_RECORDS: readonly RecordSpec[] = [
     { whenToUse: ['A surface needs a different shading model, such as DefaultLit, Unlit, Subsurface, ClearCoat or Hair.'],
       whenNotToUse: ['Only a parameter of a material instance must change (use material.set_material_parameter).', 'A new material is being created with the shading model already known (use material.create_material with shadingModel).'],
       examples: [ex('Use the default lit shading model', { assetPath: M, shadingModel: 'DefaultLit' }, DONE)] }),
+  r('set_translucency_lighting_mode', 'material', 'Set how a translucent material is lit.', schema({ assetPath: MAT, translucencyLightingMode: TRANSLUCENCY_LIGHTING_MODE, save: SAVE }, ['assetPath', 'translucencyLightingMode']), OK, WRITE, WRITE_POLICY, LOW,
+    { whenToUse: ['A translucent surface (glass, water, a wet film, an overlay) must show specular highlights and per-pixel lighting (SurfacePerPixelLighting) instead of the flat volumetric lighting translucency gets by default.'],
+      whenNotToUse: ['The material is opaque or masked: the mode only lights translucency.', 'The target is a material instance: the mode belongs to its parent material.'],
+      examples: [ex('Light a glass material per pixel', { assetPath: M, translucencyLightingMode: 'SurfacePerPixelLighting' }, DONE)] }),
   r('set_material_domain', 'material', 'Set the material domain of a material.', schema({ assetPath: MAT, materialDomain: MATERIAL_DOMAIN, save: SAVE }, ['assetPath', 'materialDomain']), OK, WRITE, WRITE_POLICY, LOW,
     { whenToUse: ['A material must change domain, for example between Surface, DeferredDecal, PostProcess and UI.'],
       whenNotToUse: ['The target is a material instance: the domain belongs to its parent material (find it with material.get_material_info).', 'A new material is being created with the domain already known (use material.create_material with materialDomain).'],

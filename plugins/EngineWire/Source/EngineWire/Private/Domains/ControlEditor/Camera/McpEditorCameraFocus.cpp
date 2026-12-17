@@ -16,7 +16,7 @@ bool UEngineWireSubsystem::HandleControlEditorFocusActor(
   }
 
   AActor *Target = FindActorByNameInWorldForMcp(
-      GEditor->GetEditorWorldContext().World(), ActorName, true);
+      McpHandlerUtils::GetEditorWorld(), ActorName, true);
 
   if (!Target) {
     SendStandardErrorResponse(
@@ -25,7 +25,8 @@ bool UEngineWireSubsystem::HandleControlEditorFocusActor(
     return true;
   }
 
-  GEditor->SelectNone(true, true, false);
+  // The target becomes the selection as far as this caller reaches: another team's selected actors stay selected.
+  McpHandlerUtils::DeselectReachableActors(true, true, false);
   GEditor->SelectActor(Target, true, true, true);
   GEditor->MoveViewportCamerasToActor(*Target, false);
 

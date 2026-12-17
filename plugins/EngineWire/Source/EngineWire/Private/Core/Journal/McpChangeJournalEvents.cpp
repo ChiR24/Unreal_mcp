@@ -19,6 +19,7 @@
 #include "UObject/UObjectGlobals.h"
 
 #include <atomic>
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpChangeJournal
 {
@@ -121,7 +122,7 @@ void OnObjectsReplaced(const TMap<UObject*, UObject*>& Replaced)
 // is one yet. The event comes last in the editor's LoadMap, after every fix-up.
 void OnMapOpened(const FString& Filename, bool bAsTemplate)
 {
-    ForgetActorsOf(GEditor ? GEditor->GetEditorWorldContext().World() : nullptr);
+    ForgetActorsOf(McpHandlerUtils::GetEditorWorldUnheld());
     FString PackageName;
     if (!bAsTemplate && FPackageName::TryConvertFilenameToLongPackageName(Filename, PackageName) &&
         IsJournalledPackage(PackageName))
@@ -177,10 +178,12 @@ void Start()
     GAssetAddedHandle = Registry.OnAssetAdded().AddLambda([](const FAssetData& Data) { OnAssetEvent(Data, JournalAdded, FString()); });
     GAssetRemovedHandle = Registry.OnAssetRemoved().AddLambda([](const FAssetData& Data) { OnAssetEvent(Data, JournalRemoved, FString()); });
     GAssetRenamedHandle = Registry.OnAssetRenamed().AddStatic(&OnAssetRenamed);
+    StartRunRecord();
 }
 
 void Stop()
 {
+    StopRunRecord(true);
     UnbindObjectEvents();
     UnbindValueEvents();
     UPackage::PackageSavedWithContextEvent.Remove(GSavedHandle);

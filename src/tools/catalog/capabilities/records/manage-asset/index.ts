@@ -8,6 +8,7 @@ import { applyFolds } from '../shared/fold.js';
 import { ASSET_ADVANCED_RECORDS } from './asset-advanced.js';
 import { ASSET_LIFECYCLE_RECORDS } from './asset-lifecycle.js';
 import { ASSET_LOCK_RECORDS } from './asset-locks.js';
+import { SUBMIT_PREFLIGHT_RECORDS } from './submit-preflight.js';
 import { ASSET_QUERY_RECORDS } from './asset-query.js';
 import { ASSET_RETRIEVAL_RECORDS } from './asset-retrieval.js';
 import type { RecordSpec } from './builder.js';
@@ -36,7 +37,8 @@ export const MANAGE_ASSET_RECORD_SPECS: readonly RecordSpec[] = [
   ...MATERIAL_CREATE_RECORDS, ...MATERIAL_NODES_RECORDS, ...MATERIAL_GRAPH_RECORDS, ...MATERIAL_PARAMS_RECORDS,
   ...TEXTURE_CREATE_RECORDS, ...TEXTURE_ADJUST_RECORDS, ...TEXTURE_CONFIG_RECORDS,
   ...STRUCT_RECORDS, ...DATATABLE_RECORDS, ...DATA_REGISTRY_RECORDS, ...DATA_ASSET_RECORDS, ...ENUM_RECORDS, ...EXTERNAL_MESH_RECORDS,
-  ...ASSET_LOCK_RECORDS
+  ...ASSET_LOCK_RECORDS,
+  ...SUBMIT_PREFLIGHT_RECORDS
 ];
 
 /** The authored records before folding; per-action contract tests pin these. */

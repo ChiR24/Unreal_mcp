@@ -28,7 +28,8 @@ bool BuildSanitizedAssetPath(
 
   OutDirectory = SanitizeProjectRelativePath(Directory);
   if (OutDirectory.IsEmpty()) {
-    OutError = McpPathRefusalMessage(TEXT("path"), Directory);
+    // An empty Directory from a non-empty one was held back by the rooting: the message reads what was sent.
+    OutError = McpPathRefusalMessage(TEXT("path"), Directory.IsEmpty() ? InDirectory.TrimStartAndEnd() : Directory);
     return false;
   }
   const FString FullPath = FString::Printf(TEXT("%s/%s"), *OutDirectory, *AssetName);

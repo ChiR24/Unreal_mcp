@@ -70,6 +70,7 @@ bool HandleSaveLevelAsAction(UEngineWireSubsystem& Subsystem, const FString& Req
     }
 
     bool bSaved = false;
+    FString SaveFailure;
     if (UWorld *World = McpHandlerUtils::GetEditorWorld()) {
       if (McpSafeOperations::McpIsUnsavedWorldPartitionTemplate(World)) {
         Subsystem.SendAutomationError(RequestingSocket, RequestId,
@@ -79,7 +80,7 @@ bool HandleSaveLevelAsAction(UEngineWireSubsystem& Subsystem, const FString& Req
       }
       // Use McpSafeLevelSave to prevent Intel GPU driver crashes
       // Explicitly use 5 retries for Intel GPU resilience (max 7.75s total retry time)
-      bSaved = McpSafeOperations::McpSafeLevelSave(World->PersistentLevel, SavePath);
+      bSaved = McpSafeOperations::McpSafeLevelSave(World->PersistentLevel, SavePath, 5, &SaveFailure);
     }
     if (bSaved) {
       // The registry hears of the saved level at once, so rename and duplicate find it.
@@ -98,10 +99,12 @@ bool HandleSaveLevelAsAction(UEngineWireSubsystem& Subsystem, const FString& Req
       // A failed save is answered (it used to send nothing, so the caller hung)
       TSharedPtr<FJsonObject> ErrorDetail = McpHandlerUtils::CreateResultObject();
       ErrorDetail->SetStringField(TEXT("attemptedPath"), SavePath);
-      ErrorDetail->SetStringField(TEXT("reason"), TEXT("Save operation failed - check Output Log for details"));
+      // The engine's own refusal, so the caller can act on it; "check Output Log for details" told it nothing.
+      const FString Reason = SaveFailure.IsEmpty() ? FString(TEXT("the engine logged no reason")) : SaveFailure;
+      ErrorDetail->SetStringField(TEXT("reason"), Reason);
       Subsystem.SendAutomationResponse(
           RequestingSocket, RequestId, false,
-          FString::Printf(TEXT("Failed to save level as: %s"), *SavePath),
+          FString::Printf(TEXT("Failed to save level as %s: %s"), *SavePath, *Reason),
           ErrorDetail, TEXT("SAVE_FAILED"));
     }
     return true;

@@ -18,10 +18,21 @@
 
 namespace McpPlayTests
 {
-void FStallWatch::Start(double Real)
+void FStallWatch::Start(double Real, double WorldReal)
 {
     LastNow = 0.0;
     LastAdvanceReal = Real;
+    LastWorldReal = WorldReal;
+}
+
+bool FStallWatch::Stepped(double WorldReal)
+{
+    if (WorldReal <= LastWorldReal)
+    {
+        return false;
+    }
+    LastWorldReal = WorldReal;
+    return true;
 }
 
 FString FStallWatch::Check(double Now, double Real, int32 Frames, double End, double Fps)
@@ -84,8 +95,9 @@ FString DescribeStillTime(const UWorld* World)
         return FString();
     }
     // The editor ticks Play only while Slate allows expensive tasks: in responsive mode (an asset compile the engine
-    // holds it for, a menu, a drag, a notification fading in) it skips the game's tick, and the world never steps.
-    if (World->DeltaRealTimeSeconds <= 0.f && !FSlateThrottleManager::Get().IsAllowingExpensiveTasks())
+    // holds it for, a menu, a drag, a notification fading in) it skips the game's tick, and the world does not step,
+    // whether or not it stepped before the hold began (its last step's DeltaRealTimeSeconds stays).
+    if (!FSlateThrottleManager::Get().IsAllowingExpensiveTasks())
     {
         FString Compiling;
 #if MCP_HAS_ASSET_COMPILING_MANAGER_LIST

@@ -14,7 +14,7 @@ uint32 FMcpBridgeWebSocket::RunClient() {
 
   bConnected = true;
   UE_LOG(LogEngineWireSubsystem, Log, TEXT("FMcpBridgeWebSocket connection established."));
-  McpBridgeWebSocket::DispatchOnGameThread([WeakThis = AsWeak()] {
+  McpBridgeWebSocket::DispatchOnGameThread([WeakThis = WorkerSelf] {
     if (TSharedPtr<FMcpBridgeWebSocket> Pinned = WeakThis.Pin()) {
       Pinned->ConnectedDelegate.Broadcast(Pinned);
     }

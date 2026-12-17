@@ -3,6 +3,7 @@
 #include "AssetRegistry/AssetData.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/BridgeHelpers/Security/McpAssetPathCanonical.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "CoreMinimal.h"
 #include "EditorAssetLibrary.h"
@@ -67,6 +68,12 @@ static inline UBlueprint *LoadBlueprintAsset(const FString &Req,
     FString AssetName = FPaths::GetBaseFilename(Path);
     ObjectPath = Path + TEXT(".") + AssetName;
   }
+  // A path-restricted caller's name or relative path roots at /Game: what it reaches outside the caller's prefixes is
+  // absent to it, neither found in memory nor loaded (McpCapabilityPrincipal::ActiveRequestPermitsReference).
+  if (!McpCapabilityPrincipal::ActiveRequestPermitsReference(PackagePath)) {
+    OutError = FString::Printf(TEXT("Blueprint asset not found: %s"), *Req);
+    return nullptr;
+  }
 
   // In memory first: by object path, then any Blueprint in that package (a
   // just-created one the registry has not indexed yet).
@@ -112,7 +119,8 @@ static inline UBlueprint *LoadBlueprintAsset(const FString &Req,
   const FName Wanted(*FPaths::GetBaseFilename(PackagePath));
   TArray<FString> Elsewhere;
   for (const FAssetData &Each : Blueprints) {
-    if (Each.AssetName == Wanted && Elsewhere.Num() < 5) {
+    if (Each.AssetName == Wanted && Elsewhere.Num() < 5 &&
+        McpCapabilityPrincipal::ActiveRequestPermitsReference(Each.PackageName.ToString())) {
       Elsewhere.Add(Each.PackageName.ToString());
     }
   }

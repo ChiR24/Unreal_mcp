@@ -3,8 +3,7 @@
 #include "Domains/AssetWorkflow/Operations/McpImportIntoFolder.h"
 
 #include "AssetImportTask.h"
-
-#define MCP_IMPORT_INTO_FOLDER (MCP_HAS_INTERCHANGE_STACK_FROM_SOURCE && MCP_HAS_IMPORT_TASK_PIPELINE_OVERRIDE)
+#include "Misc/Paths.h"
 
 #if MCP_IMPORT_INTO_FOLDER
 #include "InterchangeManager.h"
@@ -49,12 +48,26 @@ FMcpImportIntoFolder::FMcpImportIntoFolder(UAssetImportTask& Task)
         Override->OverridePipelines.Add(FSoftObjectPath(Pipeline));
     }
     // No stack for the file (Interchange does not take it): the import chooses as it always did.
-    if (Override->OverridePipelines.Num() > 0)
+    if (Override->OverridePipelines.Num() == 0)
     {
-        Held.Emplace(Override);
-        Task.Options = Override;
+        return;
     }
+    // Last, once the file's own pipelines have named everything the import makes.
+    UMcpImportNamesPipeline* Last = NewObject<UMcpImportNamesPipeline>();
+    Last->SourceFile = FPaths::ConvertRelativePathToFull(Task.Filename);
+    Last->PrimaryName = Task.DestinationName.IsEmpty() ? FPaths::GetBaseFilename(Task.Filename) : Task.DestinationName;
+    Last->bOverwrite = Task.bReplaceExisting;
+    Last->Report = NewObject<UMcpImportClashes>();
+    Found = Last->Report;
+    Held.Emplace(Last->Report);
+    Held.Emplace(Last);
+    Override->OverridePipelines.Add(FSoftObjectPath(Last));
+    Held.Emplace(Override);
+    Task.Options = Override;
 #endif
 }
 
-#undef MCP_IMPORT_INTO_FOLDER
+TArray<FMcpImportClash> FMcpImportIntoFolder::Clashes() const
+{
+    return Found.IsValid() ? Found->Clashes : TArray<FMcpImportClash>();
+}

@@ -14,6 +14,7 @@
 #include "Templates/SharedPointer.h"
 
 class AActor;
+struct FMcpCapabilityPrincipal;
 class FMcpBridgeWebSocket;
 class FMcpNativeTransport;
 class UBlueprint;
@@ -72,8 +73,10 @@ public:
   virtual void Initialize(FSubsystemCollectionBase& Collection) override;
   virtual void Deinitialize() override;
 
-  /** Fan a log automation_event out to the log subscribers on both transports. */
-  void BroadcastAutomationEvent(const TSharedPtr<FJsonObject>& Event);
+  /** Fan a log automation_event out to the log subscribers on both transports that may read it: MayRead is asked with
+   *  each subscriber's principal (a bridge socket's, a /mcp session's). */
+  void BroadcastAutomationEvent(const TSharedPtr<FJsonObject>& Event,
+                                TFunctionRef<bool(const FMcpCapabilityPrincipal&)> MayRead);
 
   void SendAutomationResponse(
       TSharedPtr<FMcpBridgeWebSocket> TargetSocket,

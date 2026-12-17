@@ -2,8 +2,10 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/Property/McpPropCdoPropagation.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpPropCdoComponents.h"
 #include "Foundation/BridgeHelpers/Properties/McpPropApply.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Foundation/McpCapabilityAuthorization.h"
 
 #include "Engine/Blueprint.h"
 #include "Kismet2/BlueprintEditorUtils.h"
@@ -25,11 +27,99 @@ void FollowDefault(UObject *CDO, const FProperty *Property, const TArray<UObject
     Follower->PostEditChange();
   }
 }
+
+// The followers the new default changes. One that already holds it (the compile gave a new variable's scalar default
+// to every copy) is left alone: writing it again marked its level changed, and a level outside a held caller's paths
+// had that caller's add_variable refused after the variable was made.
+TArray<UObject *> Changing(UObject *CDO, const FProperty *Property, const TArray<UObject *> &Followers) {
+  return Followers.FilterByPredicate([CDO, Property](const UObject *Follower) { return !Property->Identical_InContainer(Follower, CDO); });
+}
+
+// The class default's value before the write, put back when the write is refused.
+struct FKept {
+  const FProperty *Property;
+  UObject *CDO;
+  void *Value;
+  FKept(const FProperty *InProperty, UObject *InCDO)
+      : Property(InProperty), CDO(InCDO), Value(FMemory::Malloc(InProperty->GetSize(), InProperty->GetMinAlignment())) {
+    Property->InitializeValue(Value);
+    Property->CopyCompleteValue(Value, Property->ContainerPtrToValuePtr<void>(CDO));
+  }
+  ~FKept() {
+    Property->DestroyValue(Value);
+    FMemory::Free(Value);
+  }
+  // A held caller's write that would change a copy outside its paths is refused, the class default as it was
+  // (McpPropertyCdoComponents::ReachesOutsideCaller), as set_property and set_default refuse it.
+  bool Refuses(const TArray<UObject *> &Changed, FString &OutError, const TCHAR **OutCode) const {
+    if (!McpPropertyCdoComponents::ReachesOutsideCaller(Changed)) {
+      return false;
+    }
+    Property->CopyCompleteValue(Property->ContainerPtrToValuePtr<void>(CDO), Value);
+    OutError = McpPropertyCdoComponents::OutsideCopiesRefusal;
+    if (OutCode) {
+      *OutCode = McpAuthorizationCodes::PathNotPermitted;
+    }
+    return true;
+  }
+};
+
+bool IsReal(const FProperty *Property) { return Property->IsA<FDoubleProperty>() || Property->IsA<FFloatProperty>(); }
+
+// A struct of numbers only (FVector, FRotator, FLinearColor, FVector2D, ...): written field by field below.
+bool IsNumberStruct(const FProperty *Property) {
+  const FStructProperty *Struct = CastField<FStructProperty>(Property);
+  if (!Struct || !Struct->Struct) {
+    return false;
+  }
+  for (TFieldIterator<FProperty> It(Struct->Struct); It; ++It) {
+    if (!It->IsA<FNumericProperty>() || It->ArrayDim != 1) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Value as default text with every real at full precision. The engine exports a float or double with %f, six
+// decimals, and the compile rebuilds the class default from this text, so a mean motion of 0.1118033988 came back
+// 0.111803 and 1e-7 came back 0. Reals, structs of numbers and arrays of either are written here; anything else is the
+// engine's own export (bExact false).
+FString ExactText(const FProperty *Property, void *Value, bool &bExact) {
+  if (const FDoubleProperty *Double = CastField<FDoubleProperty>(Property)) {
+    return McpJsonNumberToString(Double->GetPropertyValue(Value));
+  }
+  if (const FFloatProperty *Float = CastField<FFloatProperty>(Property)) {
+    return McpJsonNumberToString(Float->GetPropertyValue(Value));
+  }
+  if (IsNumberStruct(Property)) {
+    TArray<FString> Fields;
+    for (TFieldIterator<FProperty> It(CastField<FStructProperty>(Property)->Struct); It; ++It) {
+      Fields.Add(It->GetName() + TEXT("=") + ExactText(*It, It->ContainerPtrToValuePtr<void>(Value), bExact));
+    }
+    return TEXT("(") + FString::Join(Fields, TEXT(",")) + TEXT(")");
+  }
+  const FArrayProperty *Array = CastField<FArrayProperty>(Property);
+  if (Array && (IsReal(Array->Inner) || IsNumberStruct(Array->Inner))) {
+    FScriptArrayHelper Helper(Array, Value);
+    TArray<FString> Items;
+    for (int32 Item = 0; Item < Helper.Num(); ++Item) {
+      Items.Add(ExactText(Array->Inner, Helper.GetRawPtr(Item), bExact));
+    }
+    return TEXT("(") + FString::Join(Items, TEXT(",")) + TEXT(")");
+  }
+  if (const FNumericProperty *Numeric = CastField<FNumericProperty>(Property)) {
+    if (!Numeric->IsFloatingPoint() && !Numeric->IsEnum()) {
+      return FString::Printf(TEXT("%lld"), static_cast<long long>(Numeric->GetSignedIntPropertyValue(Value)));
+    }
+  }
+  bExact = false;
+  return FString();
+}
 } // namespace
 
 bool McpApplyVariableDefault(UBlueprint *Blueprint, FName VarName,
                              const TSharedPtr<FJsonValue> &Value,
-                             FString &OutError) {
+                             FString &OutError, const TCHAR **OutCode) {
   UObject *CDO = Blueprint && Blueprint->GeneratedClass
                      ? Blueprint->GeneratedClass->GetDefaultObject()
                      : nullptr;
@@ -42,6 +132,7 @@ bool McpApplyVariableDefault(UBlueprint *Blueprint, FName VarName,
     return false;
   }
   const TArray<UObject *> Followers = McpPropertyCdoPropagation::CollectFollowers(CDO, VarName.ToString());
+  const FKept Kept(Property, CDO);
   FString Text;
   if (McpJsonScalarToString(Value, Text)) {
     // Empty text is the zero value. The compiler skips an empty default and keeps the class default object's value,
@@ -53,21 +144,31 @@ bool McpApplyVariableDefault(UBlueprint *Blueprint, FName VarName,
                                  *VarName.ToString(), *Property->GetCPPType());
       return false;
     }
+    const TArray<UObject *> Changed = Changing(CDO, Property, Followers);
+    if (Kept.Refuses(Changed, OutError, OutCode)) {
+      return false;
+    }
     Blueprint->NewVariables[Index].DefaultValue = Text;
-    FollowDefault(CDO, Property, Followers);
+    FollowDefault(CDO, Property, Changed);
     return true;
   }
   CDO->Modify();
   if (!ApplyJsonValueToProperty(CDO, Property, Value, OutError)) {
     return false;
   }
-  FString DefaultText;
-  MCP_PROPERTY_EXPORT_TEXT(Property, DefaultText,
-                           Property->ContainerPtrToValuePtr<void>(CDO), nullptr,
-                           nullptr, PPF_None);
+  const TArray<UObject *> Changed = Changing(CDO, Property, Followers);
+  if (Kept.Refuses(Changed, OutError, OutCode)) {
+    return false;
+  }
+  bool bExact = true;
+  FString DefaultText = ExactText(Property, Property->ContainerPtrToValuePtr<void>(CDO), bExact);
+  if (!bExact) {
+    DefaultText.Reset();
+    MCP_PROPERTY_EXPORT_TEXT(Property, DefaultText, Property->ContainerPtrToValuePtr<void>(CDO), nullptr, nullptr, PPF_None);
+  }
   Blueprint->NewVariables[Index].DefaultValue = DefaultText;
   // Before the compile: it replaces the placed actors, and the followers would be the ones it threw away.
-  FollowDefault(CDO, Property, Followers);
+  FollowDefault(CDO, Property, Changed);
   FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
   McpSafeCompileBlueprint(Blueprint);
   return true;

@@ -14,6 +14,7 @@
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "ScopedTransaction.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpSwarm
 {
@@ -133,7 +134,7 @@ TArray<FString> MergeReattaches(const FShelf& Shelf)
 
 TSharedPtr<FJsonObject> MergeShelf(const FShelf& Shelf, const FString& Prefer, int32& OutSet, int32& OutConflicts)
 {
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "MergeBranch", "Merge an agent's branch"));
 	const FReplaying Replaying(Shelf.Agent);
 	FPlan Merged = Plan(Shelf);

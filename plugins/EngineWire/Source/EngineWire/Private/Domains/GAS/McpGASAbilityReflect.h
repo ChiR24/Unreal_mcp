@@ -34,6 +34,9 @@ static bool SetAbilityPropertyValue(UGameplayAbility* Ability, const FName& Prop
         return false;
     }
 
+    // Every ability-CDO write goes through here: Modify() first marks the package dirty and tells editor listeners. The
+    // CDO is not transactional (no undo entry) and the change journal skips default objects.
+    Ability->Modify();
     *static_cast<T*>(ValuePtr) = Value;
     return true;
 }

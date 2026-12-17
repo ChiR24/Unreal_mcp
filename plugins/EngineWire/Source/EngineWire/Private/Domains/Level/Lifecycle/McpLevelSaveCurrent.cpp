@@ -53,7 +53,8 @@ bool HandleSaveCurrentLevelAction(UEngineWireSubsystem& Subsystem, const FString
     // Use McpSafeLevelSave to prevent Intel GPU driver crashes during save
     // FlushRenderingCommands prevents MONZA DdiThreadingContext exceptions
     // Explicitly use 5 retries for Intel GPU resilience (max 7.75s total retry time)
-    bool bSaved = McpSafeOperations::McpSafeLevelSave(World->PersistentLevel, PackageName);
+    FString SaveFailure;
+    bool bSaved = McpSafeOperations::McpSafeLevelSave(World->PersistentLevel, PackageName, 5, &SaveFailure);
     if (bSaved) {
       TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
       FString LevelPath = World->GetOutermost()->GetName();
@@ -82,8 +83,11 @@ bool HandleSaveCurrentLevelAction(UEngineWireSubsystem& Subsystem, const FString
           ErrorDetail->SetStringField(TEXT("directory"),
                                       FPaths::GetPath(Filename));
         } else {
-          ErrorReason =
-              TEXT("Save operation failed - check Output Log for details");
+          // The engine's own refusal (e.g. an illegal reference to an object in another map), so the caller can act;
+          // "check Output Log for details" told it nothing it could reach.
+          ErrorReason = SaveFailure.IsEmpty()
+              ? FString(TEXT("Save operation failed and the engine logged no reason"))
+              : SaveFailure;
           ErrorDetail->SetStringField(TEXT("filename"), Filename);
         }
       } else {

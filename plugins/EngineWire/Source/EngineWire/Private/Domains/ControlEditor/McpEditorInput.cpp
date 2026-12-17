@@ -1,5 +1,6 @@
 #include "Domains/ControlEditor/McpEditorSupport.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Foundation/McpCapabilityAuthorization.h"
 
 // A raw key reaches Enhanced Input only through a mapping context that maps
 // it. An action no key is mapped to (or an analog value) has to be injected as
@@ -33,7 +34,7 @@ void CancelKeyReleaseForMcp(const FString &Key) {
 // so a key pressed into the game is not let go into the editor panel that has focus once Play has stopped.
 void ScheduleKeyReleaseForMcp(const FString &Key, double HoldSeconds, bool bPressRouted) {
   CancelKeyReleaseForMcp(Key);
-  UWorld *World = GEditor != nullptr ? GEditor->PlayWorld.Get() : nullptr;
+  UWorld *World = GEditor != nullptr ? McpHandlerUtils::GetPlayWorld() : nullptr;
   const TWeakObjectPtr<UWorld> HoldWorld(World);
   const bool bGameTime = World != nullptr;
   const double EndGameTime = bGameTime ? World->GetTimeSeconds() + HoldSeconds : 0.0;
@@ -46,7 +47,7 @@ void ScheduleKeyReleaseForMcp(const FString &Key, double HoldSeconds, bool bPres
   McpKeyReleases().Add(Key, FTSTicker::GetCoreTicker().AddTicker(
       FTickerDelegate::CreateLambda([Key, HoldWorld, bGameTime, EndGameTime, EndHoldWall,
                                      EndWallTime, MinReleaseFrame, bPressRouted](float) -> bool {
-        UWorld *Live = GEditor != nullptr ? GEditor->PlayWorld.Get() : nullptr;
+        UWorld *Live = GEditor != nullptr ? McpHandlerUtils::GetPlayWorld() : nullptr;
         const bool bWorldGone = bGameTime && (Live == nullptr || Live != HoldWorld.Get());
         // The game's own pause (a title or pause menu) keeps game time still, so a key tapped on its menu stayed
         // down for the whole 600 s grace and the focused button, which clicks on key up, never clicked. The
@@ -94,7 +95,7 @@ void StopActionHoldForMcp(const FString &ActionPath) {
 }
 
 UEnhancedInputLocalPlayerSubsystem *ResolveInputSubsystemForMcp() {
-  UWorld *PlayWorld = GEditor != nullptr ? GEditor->PlayWorld.Get() : nullptr;
+  UWorld *PlayWorld = GEditor != nullptr ? McpHandlerUtils::GetPlayWorld() : nullptr;
   if (PlayWorld == nullptr) {
     return nullptr;
   }
@@ -172,7 +173,7 @@ void InjectActionForMcp(const TSharedPtr<FJsonObject> &Payload,
   // that kept a hard reference would hold a dead world alive and keep pushing
   // input into it.
   TWeakObjectPtr<UInputAction> WeakAction(Action);
-  UWorld *HoldWorld = GEditor != nullptr ? GEditor->PlayWorld.Get() : nullptr;
+  UWorld *HoldWorld = GEditor != nullptr ? McpHandlerUtils::GetPlayWorld() : nullptr;
   const double EndGameTime =
       (HoldWorld != nullptr ? HoldWorld->GetTimeSeconds() : 0.0) + HoldSeconds;
   const double EndRealTime =
@@ -182,7 +183,7 @@ void InjectActionForMcp(const TSharedPtr<FJsonObject> &Payload,
       FTickerDelegate::CreateLambda([WeakAction, Value, EndGameTime,
                                      EndRealTime, ActionPath](float) -> bool {
         UEnhancedInputLocalPlayerSubsystem *Live = ResolveInputSubsystemForMcp();
-        UWorld *LiveWorld = GEditor != nullptr ? GEditor->PlayWorld.Get() : nullptr;
+        UWorld *LiveWorld = GEditor != nullptr ? McpHandlerUtils::GetPlayWorld() : nullptr;
         const bool bExpired =
             LiveWorld == nullptr ||
             LiveWorld->GetTimeSeconds() >= EndGameTime ||
@@ -230,6 +231,7 @@ bool UEngineWireSubsystem::HandleControlEditorSimulateInput(
   bool bHandledBySlate = false;
   FString Message;
   FString InjectedAction;
+  bool bGiven = true;
 
   FString ActionPath;
   Payload->TryGetStringField(TEXT("inputAction"), ActionPath);
@@ -257,15 +259,17 @@ bool UEngineWireSubsystem::HandleControlEditorSimulateInput(
     if (bTap && HoldSeconds <= 0.0) {
       HoldSeconds = 0.1;
     }
-    if (!bPress) {
+    bGiven = SimulateEditorInputForMcp(bTap ? FString(TEXT("key_down")) : InputType, Key, Payload,
+                                       bSuccess, bRoutedToPIE, bHandledByPIE, bHandledBySlate, Message);
+    // Only a key_up that was sent ends the pending release: one refused leaves the press it did not let go to the
+    // release scheduled for it, so no key stays down.
+    if (bSuccess && !bPress) {
       CancelKeyReleaseForMcp(Key);
     }
-    SimulateEditorInputForMcp(bTap ? FString(TEXT("key_down")) : InputType, Key, Payload,
-                              bSuccess, bRoutedToPIE, bHandledByPIE, bHandledBySlate, Message);
     if (bSuccess && bPress && HoldSeconds > 0.0) {
       ScheduleKeyReleaseForMcp(Key, HoldSeconds, bRoutedToPIE);
       // The release is scheduled, not waited for: this reply leaves with the key still down.
-      const UWorld *PlayWorld = GEditor->PlayWorld.Get();
+      const UWorld *PlayWorld = McpHandlerUtils::GetPlayWorld();
       Message += PlayWorld && PlayWorld->bDebugPauseExecution
                      ? FString::Printf(TEXT(", released after %.2fs of game time, which stands still under the "
                                             "editor's pause until step_frame or resume runs it"), HoldSeconds)
@@ -292,7 +296,9 @@ bool UEngineWireSubsystem::HandleControlEditorSimulateInput(
   }
   AddInputPawnForMcp(Resp);
 
-  if (bSuccess) {
+  if (!bGiven) {
+    SendAutomationError(Socket, RequestId, Message, McpAuthorizationCodes::PathNotPermitted);
+  } else if (bSuccess) {
     SendAutomationResponse(Socket, RequestId, true, Message, Resp, FString());
   } else {
     SendStandardErrorResponse(this, Socket, RequestId, TEXT("INPUT_FAILED"),

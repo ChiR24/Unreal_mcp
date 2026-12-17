@@ -113,6 +113,10 @@ struct FMcpAuthorizationDecision
 struct FMcpPayloadPathScan
 {
 	TArray<FString> Paths;
+	// How many of Paths a value named as a whole (a path, export text, a relative value under a path key). The rest are
+	// paths written inside a longer value (a type spec, a list, a command, prose): checked like the others, but not
+	// targets, so they never count as the in-prefix target path coverage asks for.
+	int32 Targets = 0;
 	bool bTruncated = false;
 };
 

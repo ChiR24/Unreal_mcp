@@ -141,7 +141,7 @@ uint32 FMcpNativeTransport::Run()
 				// Lifetime safety: ActiveConnectionCount is incremented before dispatch,
 				// and Shutdown waits for it to drain before destroying this transport.
 				FMcpNativeTransport* Transport = this;
-				Async(EAsyncExecution::ThreadPool, [Transport, ClientSocket]()
+				IOPool.Run([Transport, ClientSocket]()
 				{
 					Transport->HandleConnection(ClientSocket);
 					Transport->ActiveConnectionCount.fetch_sub(1);

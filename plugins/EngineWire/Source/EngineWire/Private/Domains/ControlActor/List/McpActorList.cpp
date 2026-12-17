@@ -87,14 +87,17 @@ bool UEngineWireSubsystem::HandleControlActorList(
   UWorld *SourceWorld = nullptr;
   bool bUsingPieWorld = false;
 
-  if (GEditor->PlayWorld) {
-    SourceWorld = GEditor->PlayWorld.Get();
+  if (McpHandlerUtils::IsPlaySessionRunning()) {
+    SourceWorld = McpHandlerUtils::GetPlayWorld();
     bUsingPieWorld = true;
-    for (TActorIterator<AActor> It(SourceWorld); It; ++It) {
-      if (McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)) AllActors.Add(*It);
+    // A withheld play world lists nothing, as a withheld editor world does below.
+    if (SourceWorld) {
+      for (TActorIterator<AActor> It(SourceWorld); It; ++It) {
+        if (McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)) AllActors.Add(*It);
+      }
     }
   } else {
-    SourceWorld = GEditor->GetEditorWorldContext().World();
+    SourceWorld = McpHandlerUtils::GetEditorWorld();
     UEditorActorSubsystem *ActorSS =
         GEditor->GetEditorSubsystem<UEditorActorSubsystem>();
     if (!ActorSS) {
@@ -103,7 +106,7 @@ bool UEngineWireSubsystem::HandleControlActorList(
       return true;
     }
 
-    AllActors = ActorSS->GetAllLevelActors().FilterByPredicate([](const AActor *A) { return McpCapabilityPrincipal::ActiveRequestPermitsObject(A); });
+    AllActors = McpHandlerUtils::GetAllLevelActors().FilterByPredicate([](const AActor *A) { return McpCapabilityPrincipal::ActiveRequestPermitsObject(A); });
   }
 
   // GetAllLevelActors deliberately hides templates, transient actors, the

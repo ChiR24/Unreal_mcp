@@ -37,7 +37,7 @@ static AActor* FindFadeActor(const FString& SoundName, FString& OutComponentName
     {
         return nullptr;
     }
-    for (UWorld* World : {GEditor->PlayWorld.Get(), GEditor->GetEditorWorldContext().World()})
+    for (UWorld* World : {McpHandlerUtils::GetPlayWorld(), McpHandlerUtils::GetEditorWorld()})
     {
         if (!World)
         {

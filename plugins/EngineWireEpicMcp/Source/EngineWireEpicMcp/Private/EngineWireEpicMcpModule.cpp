@@ -16,7 +16,7 @@
 #include "Editor.h"
 #include "EngineWireSettings.h"
 #include "Misc/CoreDelegates.h"
-#include "ToolsetRegistry/ToolsetRegistrySubsystem.h"
+#include "ToolsetRegistry/ToolsetRegistry.h"
 #if MCP_EPIC_HAS_MCP_SERVER
 #include "IModelContextProtocolModule.h"
 #include "ModelContextProtocolServer.h"
@@ -27,12 +27,6 @@ DEFINE_LOG_CATEGORY_STATIC(LogEngineWireEpicMcp, Log, All);
 
 namespace
 {
-UE::ToolsetRegistry::FToolsetRegistry* LiveRegistry()
-{
-	UToolsetRegistrySubsystem* Subsystem = GEditor ? GEditor->GetEditorSubsystem<UToolsetRegistrySubsystem>() : nullptr;
-	return Subsystem ? &Subsystem->ToolsetRegistry : nullptr;
-}
-
 class FMcpEpicMcpProvider final : public IMcpEpicMcpProvider
 {
 public:
@@ -41,8 +35,11 @@ public:
 		FMcpEpicMcpServerState State;
 #if MCP_EPIC_HAS_MCP_SERVER
 		// The Toolset Registry can be on without the server's plugin: its modules are touched only once loaded.
-		if (!FModuleManager::Get().IsModuleLoaded(TEXT("ModelContextProtocol")) ||
-			!FModuleManager::Get().IsModuleLoaded(TEXT("ModelContextProtocolEngine")))
+		if (!FModuleManager::Get().IsModuleLoaded(TEXT("ModelContextProtocol"))
+#if !MCP_EPIC_SETTINGS_IN_SERVER_MODULE
+			|| !FModuleManager::Get().IsModuleLoaded(TEXT("ModelContextProtocolEngine"))
+#endif
+			)
 		{
 			return State;
 		}
@@ -50,8 +47,13 @@ public:
 		if (IModelContextProtocolModule* Module = IModelContextProtocolModule::Get())
 		{
 			const FModelContextProtocolServer* Server = Module->GetServer();
+#if MCP_EPIC_HAS_SERVER_IS_RUNNING
+			State.bRunning = Server && Server->IsRunning();
+			State.LivePort = State.bRunning ? static_cast<int32>(Server->GetPort()) : 0;
+#else
 			State.bRunning = Server && Server->IsServerRunning();
 			State.LivePort = State.bRunning ? static_cast<int32>(Server->GetServerPort()) : 0;
+#endif
 		}
 		State.ConfiguredPort = static_cast<int32>(UE::ModelContextProtocol::GetServerPortNumber());
 		State.UrlPath = UE::ModelContextProtocol::GetServerUrlPath();
@@ -64,7 +66,7 @@ public:
 	virtual FMcpEpicToolsetState GetToolsetState() const override
 	{
 		FMcpEpicToolsetState State;
-		State.bRegistryLoaded = LiveRegistry() != nullptr;
+		State.bRegistryLoaded = FMcpEngineWireToolset::LiveRegistry() != nullptr;
 		State.bRegistered = Registered.IsValid();
 		State.Profile = GetDefault<UEngineWireSettings>()->EpicMcpToolsetProfile;
 		State.Reason = Reason;
@@ -75,7 +77,7 @@ public:
 	// takes it out when any of them goes away. Game thread.
 	void Refresh()
 	{
-		UE::ToolsetRegistry::FToolsetRegistry* Registry = LiveRegistry();
+		UE::ToolsetRegistry::FToolsetRegistry* Registry = FMcpEngineWireToolset::LiveRegistry();
 		FString Why;
 		const bool bOn = McpEpicMcp::IntegrationOn();
 		const bool bWanted = bOn && Registry && !FMcpEngineWireToolset::ResolveProfileToken(Why).IsEmpty();
@@ -86,7 +88,7 @@ public:
 		}
 		else if (!Registry)
 		{
-			Why = TEXT("the Toolset Registry subsystem is not running.");
+			Why = TEXT("the Toolset Registry is not running.");
 		}
 		Reason = bWanted ? FString() : Why;
 		if (bWanted && !Registered.IsValid())
@@ -118,7 +120,7 @@ public:
 	{
 		if (Registered.IsValid())
 		{
-			if (UE::ToolsetRegistry::FToolsetRegistry* Registry = LiveRegistry())
+			if (UE::ToolsetRegistry::FToolsetRegistry* Registry = FMcpEngineWireToolset::LiveRegistry())
 			{
 				Registry->UnregisterToolset(Registered);
 			}
@@ -138,7 +140,8 @@ public:
 	virtual void StartupModule() override
 	{
 		IModularFeatures::Get().RegisterModularFeature(IMcpEpicMcpProvider::FeatureName(), &Provider);
-		// The registry is an editor subsystem: it exists once the editor has started.
+		// The registry is there once the editor has started (an editor subsystem holds it where the engine has no
+		// process-wide one).
 		if (GEditor)
 		{
 			Provider.Refresh();

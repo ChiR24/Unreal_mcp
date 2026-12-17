@@ -41,12 +41,16 @@ struct FBdProbe
 bool HandleVerifyBuildDistribution(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
 	TWeakObjectPtr<UEngineWireSubsystem> Owner(&Bridge);
+	// Sent at once, or from the Horde probe's HTTP callback after the dispatch ended: inside the request's brackets either
+	// way (principal, change watch, undo block, journal), which a reply sent straight from the callback would skip.
 	auto Send = [Owner, Socket, RequestId](const FFacts& Done) {
-		if (Owner.IsValid())
+		if (UEngineWireSubsystem* Self = Owner.Get())
 		{
-			const TSharedPtr<FJsonObject> Result = Verify(Done);
-			Owner->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Build distribution checked (Horde %s, shaders through %s): %s."), Done.bHordeEnabled ? TEXT("enabled") : TEXT("off"),
-				Done.ShaderController.IsEmpty() ? TEXT("local workers") : *Done.ShaderController, *Result->GetStringField(TEXT("verdict"))), Result);
+			Self->RunLatentReply(RequestId, TEXT("system_control verify_build_distribution"), [Self, Socket, RequestId, Done]() {
+				const TSharedPtr<FJsonObject> Result = Verify(Done);
+				Self->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Build distribution checked (Horde %s, shaders through %s): %s."), Done.bHordeEnabled ? TEXT("enabled") : TEXT("off"),
+					Done.ShaderController.IsEmpty() ? TEXT("local workers") : *Done.ShaderController, *Result->GetStringField(TEXT("verdict"))), Result);
+			});
 		}
 	};
 	FFacts Facts = ReadFacts();

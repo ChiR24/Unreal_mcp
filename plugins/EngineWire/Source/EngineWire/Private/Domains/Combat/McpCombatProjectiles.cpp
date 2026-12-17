@@ -112,6 +112,11 @@ bool FCombatActionContext::HandleProjectileActions() const
                 TEXT("Projectile Movement")), TEXT("INVALID_BLUEPRINT"));
             return true;
         }
+        // Modify() before the writes, as the GAS ASC template edit does, inside one step (a request opens none, and
+        // Modify() records only into an open one): without it the change has no undo entry. The change journal skips
+        // templates; the compile and save are what it records.
+        FMcpOwnTransaction Step(FText::FromString(TEXT("Configure Projectile Movement")));
+        MovementComp->Modify();
         // Only what was sent changes: the defaults of the fields left out (5000, 0, 5 s) overwrote the projectile's own.
         if (Payload->HasField(TEXT("projectileSpeed")))
         {
@@ -122,15 +127,19 @@ bool FCombatActionContext::HandleProjectileActions() const
         {
             MovementComp->ProjectileGravityScale = static_cast<float>(GetJsonNumberField(Payload, TEXT("projectileGravityScale"), 0.0));
         }
+        Step.Keep();
 
         McpSafeCompileBlueprint(Blueprint);
         // projectileLifespan was read into a dead local and then echoed back as
         // applied, so a projectile asked to live 1.5s still lived the class
         // default forever. Lifespan belongs to the ACTOR, not the movement
-        // component -- UProjectileMovementComponent has no such property.
+        // component -- UProjectileMovementComponent has no such property. Written on the compiled default object, in a
+        // step of its own.
         AActor* ProjectileCdo = Blueprint->GeneratedClass ? Cast<AActor>(Blueprint->GeneratedClass->GetDefaultObject()) : nullptr;
         if (ProjectileCdo && Payload->HasField(TEXT("projectileLifespan")))
         {
+            FMcpOwnTransaction LifespanStep(FText::FromString(TEXT("Set Projectile Lifespan")));
+            ProjectileCdo->Modify();
             ProjectileCdo->InitialLifeSpan = static_cast<float>(GetJsonNumberField(Payload, TEXT("projectileLifespan"), 5.0));
         }
         if (!SaveOrReply(Blueprint))
@@ -169,19 +178,26 @@ bool FCombatActionContext::HandleProjectileActions() const
                 TEXT("collision sphere")), TEXT("INVALID_BLUEPRINT"));
             return true;
         }
-        // Only what was sent changes: a radius alone used to switch bouncing off.
+        // Only what was sent changes: a radius alone used to switch bouncing off. Each template is Modify()'d before
+        // its write, inside one step closed before the compile, so the edit gets an undo entry (the journal skips
+        // templates).
+        FMcpOwnTransaction Step(FText::FromString(TEXT("Configure Projectile Collision")));
         if (Payload->HasField(TEXT("collisionRadius")))
         {
+            CollisionComp->Modify();
             CollisionComp->SetSphereRadius(static_cast<float>(GetJsonNumberField(Payload, TEXT("collisionRadius"), 5.0)));
         }
         if (Payload->HasField(TEXT("bounceEnabled")))
         {
+            MovementComp->Modify();
             MovementComp->bShouldBounce = GetJsonBoolField(Payload, TEXT("bounceEnabled"), false);
         }
         if (Payload->HasField(TEXT("bounceVelocityRatio")))
         {
+            MovementComp->Modify();
             MovementComp->Bounciness = static_cast<float>(GetJsonNumberField(Payload, TEXT("bounceVelocityRatio"), 0.6));
         }
+        Step.Keep();
 
         McpSafeCompileBlueprint(Blueprint);
         if (!SaveOrReply(Blueprint))
@@ -214,12 +230,16 @@ bool FCombatActionContext::HandleProjectileActions() const
                 TEXT("Projectile Movement")), TEXT("INVALID_BLUEPRINT"));
             return true;
         }
+        // Before the writes, in one step closed before the compile: the undo entry hangs off Modify().
+        FMcpOwnTransaction Step(FText::FromString(TEXT("Configure Projectile Homing")));
+        MovementComp->Modify();
         MovementComp->bIsHomingProjectile = GetJsonBoolField(Payload, TEXT("homingEnabled"), true);
         // The acceleration changes only when sent; its default overwrote a tuned one.
         if (Payload->HasField(TEXT("homingAcceleration")))
         {
             MovementComp->HomingAccelerationMagnitude = static_cast<float>(GetJsonNumberField(Payload, TEXT("homingAcceleration"), 20000.0));
         }
+        Step.Keep();
 
         McpSafeCompileBlueprint(Blueprint);
         if (!SaveOrReply(Blueprint))

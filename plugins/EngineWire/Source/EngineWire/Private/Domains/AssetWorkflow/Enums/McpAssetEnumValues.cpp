@@ -214,8 +214,9 @@ bool HandleEnumValueActions(
         }
 
         // On the entry itself (<name>.<key>, as UEnum keeps a ToolTip): a Value_<name>_<key> key on the enum was read
-        // by nothing, and a name the enum lacks was answered as set.
-        Enum->Modify();
+        // by nothing, and a name the enum lacks was answered as set. Metadata is kept with the package, not in the enum's
+        // saved state, so the enum is not Modified: inside an open transaction that would record the saved state, whose
+        // undo crashes UE 5.7 and later. FinalizeEnum marks the package dirty.
         Enum->SetMetaData(*Key, *Value, Index);
         FinalizeEnum(Enum, EnumSaveRequested(Params));
 

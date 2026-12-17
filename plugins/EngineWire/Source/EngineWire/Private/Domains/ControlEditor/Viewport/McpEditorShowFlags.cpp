@@ -48,7 +48,7 @@ bool McpEditorShowFlags::Handle(UEngineWireSubsystem* Bridge, const FString& Req
         return true;
     }
     // While the player plays, the game viewport is on screen and the level viewport these flags belong to is behind it.
-    if (GEditor && GEditor->PlayWorld && !GetEjectedPieViewportClientForMcp())
+    if (McpHandlerUtils::IsPlaySessionRunning() && !GetEjectedPieViewportClientForMcp())
     {
         Bridge->SendAutomationError(Socket, RequestId,
                                     TEXT("Play In Editor is running and the game viewport is on screen; show flags are "

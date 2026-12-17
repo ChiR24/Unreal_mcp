@@ -2,6 +2,7 @@
 
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Core/Security/McpPrequeueGate.h"
+#include "Core/Security/McpWriteBarrier.h"
 #include "Domains/Inspect/Look/McpLook.h"
 #include "EngineWireSubsystem.h"
 #include "HAL/PlatformTime.h"
@@ -124,9 +125,10 @@ bool FRunner::Dispatch(int32 Line, const FMcpGatewayExecutePlan& Plan, const FSt
     EngineWire::ReportInFlightProgress(RequestId, -1.0f, FString::Printf(TEXT("script step %d (line %d): %s"), Steps.Num(), Line, *Plan.CapabilityId));
     const int32 ErrorsBefore = Subsystem.GetCapturedErrorCount();
     FMcpResponseCaptureRegistry& Capture = FMcpResponseCaptureRegistry::Get();
-    // The caller's principal under the step's id too: work a step does later in a bracket of its own (RunLatentReply, as
-    // an import does) is held to the caller's paths there, as the direct call's is.
-    if (!McpPrequeueGate::RememberRequestPrincipal(StepId, Principal))
+    // The caller's principal under the step's id too, as this request's step: work a step does later in a bracket of its
+    // own (RunLatentReply, as an import does) is held to the caller's paths there, as the direct call's is, and work it
+    // does while this request's brackets are open runs in them.
+    if (!McpPrequeueGate::RememberStepPrincipal(StepId, RequestId, Principal))
     {
         Steps.Last().ErrorCode = TEXT("AUTOMATION_QUEUE_FULL");
         Steps.Last().Message = TEXT("too many calls are open in the editor to start it; nothing ran");
@@ -152,7 +154,8 @@ bool FRunner::Dispatch(int32 Line, const FMcpGatewayExecutePlan& Plan, const FSt
         Steps.Last().Message = TEXT("no handler takes it");
         return Fail(Line, Steps.Last().ErrorCode, FString::Printf(TEXT("%s: %s."), *Plan.CapabilityId, *Steps.Last().Message));
     }
-    return Settle(Reply, Subsystem.GetCapturedErrorCount() - ErrorsBefore, Subsystem.GetCapturedErrorMessages(), Plan.OutputSchema, Out);
+    return Settle(Reply, Subsystem.GetCapturedErrorCount() - ErrorsBefore, Subsystem.GetCapturedErrorMessages(), Plan.OutputSchema, Out) &&
+           Contained();
 }
 
 bool FRunner::Resume(const FMcpCapturedResponse& Reply)
@@ -189,7 +192,7 @@ bool FRunner::Resume(const FMcpCapturedResponse& Reply)
     }
     // Judged by the errors the engine logged in the brackets the reply came in, as an in-process step is by this one's.
     TSharedPtr<FJsonValue> Out;
-    if (!Settle(Reply, Reply.LoggedErrors.Num(), Reply.LoggedErrors, WaitSchema, Out))
+    if (!Settle(Reply, Reply.LoggedErrors.Num(), Reply.LoggedErrors, WaitSchema, Out) || !Contained())
     {
         return false;
     }
@@ -211,6 +214,21 @@ bool FRunner::ResumeFrame(bool bCame)
     bWaitingFrame = false;
     return bCame || Fail(FrameLine, TEXT("SCRIPT_DEADLINE"),
                          TEXT("the script ran past its deadline (deadlineMs) waiting for an engine frame to draw a look in; nothing further ran."));
+}
+
+// A step that changed content outside the caller's paths (McpWriteBarrier) stops the run there: no later step is stacked
+// on what it changed, and the script's reply, which goes next, is the refusal that undoes it.
+bool FRunner::Contained()
+{
+    if (!McpWriteBarrier::Breached(RequestId))
+    {
+        return true;
+    }
+    FStep& Step = Steps.Last();
+    Step.bSuccess = false;
+    Step.ErrorCode = McpAuthorizationCodes::PathNotPermitted;
+    Step.Message = TEXT("it changed content outside the paths this caller may use");
+    return Fail(Step.Line, Step.ErrorCode, FString::Printf(TEXT("%s: %s, so the script stopped here."), *Step.Capability, *Step.Message));
 }
 
 // A step's reply, at once or later: an error the engine logged turns a success into ENGINE_ERROR, as it would for a direct

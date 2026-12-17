@@ -13,6 +13,7 @@
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "GameFramework/Actor.h"
 
@@ -31,7 +32,13 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
             "The selection is as it was."), TEXT("INVALID_ARGUMENT"));
         return true;
     }
-    UWorld* World = GEditor->GetEditorWorldContext().World();
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
+    if (!World)
+    {
+        // Withheld from a caller held to paths when the open level lies outside them: its selection is not this call's.
+        Self->SendAutomationError(Socket, RequestId, TEXT("No editor level is open to select in. The selection is as it was."), TEXT("NO_WORLD"));
+        return true;
+    }
     TArray<AActor*> Actors;
     for (const FString& Name : Names)
     {
@@ -47,11 +54,12 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
     USelection* Selection = GEditor->GetSelectedActors();
     TArray<AActor*> Before;
     Selection->GetSelectedObjects(Before);
-    // What the selection becomes: a call that leaves it as it is opens no undo step.
+    // What the selection becomes: a call that leaves it as it is opens no undo step. replace keeps selected what this
+    // caller may not reach (another team's actors in a sublevel of its open level), as DeselectReachableActors does.
     TSet<AActor*> Wanted;
     for (AActor* Actor : Before)
     {
-        if (!bReplace)
+        if (!bReplace || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor))
         {
             Wanted.Add(Actor);
         }
@@ -76,8 +84,7 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
             TArray<UObject*>{Selection});
         if (bReplace)
         {
-            // Actors only: deselecting BSP surfaces too would modify each level's model and mark the level unsaved.
-            GEditor->SelectNone(false, false, false);
+            McpHandlerUtils::DeselectReachableActors(false, false, false);
         }
         for (AActor* Actor : Actors)
         {
@@ -90,8 +97,8 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
         GEditor->NoteSelectionChange();
         Transaction.DescribeInto(Result);
     }
-    TArray<AActor*> After;
-    Selection->GetSelectedObjects(After);
+    // What the reply lists: the selection as this caller may see it.
+    const TArray<AActor*> After = McpHandlerUtils::GetSelectedActors();
     TArray<TSharedPtr<FJsonValue>> Labels;
     for (AActor* Actor : After)
     {

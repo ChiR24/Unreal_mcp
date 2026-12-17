@@ -27,6 +27,7 @@
 #if MCP_IRIS_STRUCT_CHECK
 #include "Iris/ReplicationState/PropertyNetSerializerInfoRegistry.h"
 #include "Iris/ReplicationState/ReplicationStateDescriptorConfig.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #endif
 
 namespace McpIris
@@ -206,8 +207,9 @@ FFacts ReadFacts(const TArray<FString>& Paths, const TArray<FString>& ClassPaths
 	}
 	if (GEngine)
 	{
-		for (const FWorldContext& Context : GEngine->GetWorldContexts())
+		for (const FWorldContext* ContextHeld : McpHandlerUtils::GetEngineWorldContexts())
 		{
+			const FWorldContext& Context = *ContextHeld;
 			const UNetDriver* Driver = Context.World() && Context.WorldType != EWorldType::Editor ? Context.World()->GetNetDriver() : nullptr;
 			if (Driver)
 			{

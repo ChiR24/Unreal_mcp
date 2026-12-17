@@ -20,26 +20,57 @@ bool FMcpConnectionManager::HasLogSubscribers() const {
   return LogSubscriberSockets.Num() > 0;
 }
 
-bool FMcpConnectionManager::SendRawMessageToLogSubscribers(
-    const FString &Message) {
-  if (Message.IsEmpty()) {
-    return false;
-  }
-
+TArray<TSharedPtr<FMcpBridgeWebSocket>> FMcpConnectionManager::LogRecipients(
+    TFunctionRef<bool(const FMcpCapabilityPrincipal &)> MayRead) {
   TArray<TSharedPtr<FMcpBridgeWebSocket>> Subscribers;
   {
     FScopeLock Lock(&LogSubscribersMutex);
     for (const TSharedPtr<FMcpBridgeWebSocket> &Sock : ActiveSockets) {
-      if (Sock.IsValid() && Sock->IsConnected() &&
-          LogSubscriberSockets.Contains(Sock.Get())) {
+      if (Sock.IsValid() && LogSubscriberSockets.Contains(Sock.Get())) {
         Subscribers.Add(Sock);
       }
     }
   }
+  if (Subscribers.IsEmpty()) {
+    return Subscribers;
+  }
+  // Each socket is sent only what its own principal may read (every subscriber was sent every line, so a socket held
+  // to /Game/TeamA heard what Team B did), and one with no principal on record nothing (outside the subscribers' lock:
+  // AuthSocketsMutex is taken alone). One whose authority changed since it authenticated (a narrowed profile, a
+  // replaced token file) is sent nothing either, as its request is refused (AuthorizeAutomationRequest), and its
+  // subscription ends as that refusal ends it: it was heard under the old prefixes until it next sent a request. The
+  // recent revision, not a request's: a request's reads the token file, and this runs once per log line. A file
+  // replaced more than RecentAuthorityWindowSeconds before this line is seen all the same.
+  const uint32 Current = McpCapabilityPrincipal::RecentAuthorityRevision(*GetDefault<UEngineWireSettings>());
+  TArray<FMcpBridgeWebSocket *> Stale;
+  Subscribers.RemoveAll([this, MayRead, Current, &Stale](const TSharedPtr<FMcpBridgeWebSocket> &Sock) {
+    FMcpCapabilityPrincipal Principal;
+    if (!FindLiveSocketPrincipal(Sock.Get(), Principal)) {
+      return true;
+    }
+    if (Principal.AuthorityRevision != Current) {
+      Stale.Add(Sock.Get());
+      return true;
+    }
+    return !MayRead(Principal);
+  });
+  if (!Stale.IsEmpty()) {
+    FScopeLock Lock(&LogSubscribersMutex);
+    for (FMcpBridgeWebSocket *Sock : Stale) {
+      LogSubscriberSockets.Remove(Sock);
+    }
+  }
+  return Subscribers;
+}
 
+bool FMcpConnectionManager::SendRawMessageToLogSubscribers(
+    const FString &Message, TFunctionRef<bool(const FMcpCapabilityPrincipal &)> MayRead) {
+  if (Message.IsEmpty()) {
+    return false;
+  }
   bool bSent = false;
-  for (const TSharedPtr<FMcpBridgeWebSocket> &Sock : Subscribers) {
-    if (Sock->Send(Message)) {
+  for (const TSharedPtr<FMcpBridgeWebSocket> &Sock : LogRecipients(MayRead)) {
+    if (Sock->IsConnected() && Sock->Send(Message)) {
       bSent = true;
     }
   }
@@ -54,7 +85,7 @@ void FMcpConnectionManager::RegisterRequestSocket(
   }
 }
 
-void FMcpConnectionManager::SendAutomationResponse(
+bool FMcpConnectionManager::SendAutomationResponse(
     TSharedPtr<FMcpBridgeWebSocket> TargetSocket, const FString &RequestId,
     bool bSuccess, const FString &Message,
     const TSharedPtr<FJsonObject> &Result, const FString &ErrorCode) {
@@ -128,6 +159,7 @@ void FMcpConnectionManager::SendAutomationResponse(
     FScopeLock Lock(&PendingRequestsMutex);
     PendingRequestsToSockets.Remove(RequestId);
   }
+  return bSent;
 }
 
 void FMcpConnectionManager::SendProgressUpdate(

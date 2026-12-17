@@ -24,6 +24,7 @@
 #include "Safety/McpSafeOperations.h"
 #include "ScopedTransaction.h"
 #include "Components/CapsuleComponent.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpCrowd
 {
@@ -36,13 +37,13 @@ const FName AgentTag(TEXT("McpCrowdAgent"));
 bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
 	TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	const auto Refuse = [&](const FString& Code, const FString& Message)
 	{
 		Bridge.SendAutomationError(Socket, RequestId, Message, Code);
 		return true;
 	};
-	if (!World || GEditor->PlayWorld)
+	if (!World || McpHandlerUtils::IsPlaySessionRunning())
 	{
 		return Refuse(World ? TEXT("PIE_ACTIVE") : TEXT("NO_WORLD"), World ? TEXT("Stop Play In Editor first: the level cannot change while it plays.") : TEXT("No editor level is open."));
 	}
@@ -70,6 +71,12 @@ bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& Reques
 		if (FPackageName::ObjectPathToPackageName(PlanPath) == SeatObstaclePath(Agent->GetPathName()))
 		{
 			return Refuse(TEXT("INVALID_ARGUMENT"), FString::Printf(TEXT("blueprintPath %s is where agentBlueprint's seat obstacle is kept: name another plan Blueprint."), *PlanPath));
+		}
+		// An asset of the project's own where the obstacle is kept is refused here, before anything is written.
+		FString ObstacleCode;
+		if (!CheckSeatObstacle(Agent, ObstacleCode, Error))
+		{
+			return Refuse(ObstacleCode, Error);
 		}
 		Walk = Default->GetCharacterMovement() ? Default->GetCharacterMovement()->MaxWalkSpeed : Walk;
 		Radius = Default->GetCapsuleComponent() ? Default->GetCapsuleComponent()->GetUnscaledCapsuleRadius() : 0.0;
@@ -132,6 +139,13 @@ bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& Reques
 	{
 		return Refuse(TEXT("INVALID_ARGUMENT"), Error);
 	}
+	// The seat obstacle before the plan is authored and placed: a failure to compile or save it leaves no plan actor in
+	// the level and no plan Blueprint saved.
+	const UBlueprint* Obstacle = Agent ? SeatObstacleBlueprint(Agent, Error) : nullptr;
+	if (Agent && !Obstacle)
+	{
+		return Refuse(TEXT("WRITE_FAILED"), Error);
+	}
 	const TSharedPtr<FJsonObject> PlanReport = MakeShared<FJsonObject>();
 	if (!McpBlueprintBehaviour::AuthorRecipeFile(Bridge, RequestId, Socket, PlanBlueprint, TEXT("AI"), TEXT("CrowdSchedule"), {}, PlanReport))
 	{
@@ -157,11 +171,6 @@ bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& Reques
 	if (Agent)
 	{
 		const FString ClassPath = PlanBlueprint->GeneratedClass->GetPathName();
-		const UBlueprint* Obstacle = SeatObstacleBlueprint(Agent, Error);
-		if (!Obstacle)
-		{
-			return Refuse(TEXT("WRITE_FAILED"), Error);
-		}
 		const TMap<FString, TSharedPtr<FJsonValue>> Values = {
 			{TEXT("ScheduleType"), MakeShared<FJsonValueString>(TEXT("Object:") + ClassPath)},
 			{TEXT("ScheduleClass"), MakeShared<FJsonValueString>(ClassPath)},

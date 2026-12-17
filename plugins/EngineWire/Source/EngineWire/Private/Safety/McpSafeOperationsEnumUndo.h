@@ -4,6 +4,7 @@
 
 #include "CoreGlobals.h"
 #include "CoreMinimal.h"
+#include "Editor/Transactor.h"
 #include "Misc/Change.h"
 #include "Misc/ITransaction.h"
 #include "UObject/Class.h"
@@ -127,3 +128,22 @@ private:
     FMcpEnumState Before;
 };
 } // namespace McpSafeOperations
+
+// From UE 5.7 applying an undo step that holds an enum's saved state crashes the editor: restoring the enum loads its
+// values over the ones it holds, which UEnum::FNameData::Initialize asserts against. The enum editor makes such a step
+// for each of its edits; every undo across steps refuses it instead: control_editor undo and redo, a restore point's
+// rollback and the write barrier's (McpWriteBarrier). An edit through this server records the enum as a change it can
+// apply (McpSafeOperations::FMcpEnumUndo), and its step passes.
+inline bool McpStepRestoresEnum(const FTransaction* Step)
+{
+#if MCP_UNDO_ENUM_RESTORE_CRASHES
+    TArray<UObject*> Objects;
+    if (Step && !McpSafeOperations::McpEnumChangeSteps().Contains(Step->GetContext().TransactionId))
+    {
+        Step->GetTransactionObjects(Objects);
+    }
+    return Objects.ContainsByPredicate([](const UObject* Object) { return Object && Object->IsA<UEnum>(); });
+#else
+    return false;
+#endif
+}

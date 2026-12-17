@@ -1,0 +1,95 @@
+/**
+ * animation_physics soil records
+ * (plugins/EngineWire/Source/EngineWirePhysics/Private/Soil/): compile_soil_sinkage, audit_soil_sinkage.
+ */
+import type { CapabilityRecordSource, JsonObject } from '../../../../model.js';
+import { PLAY_TEST_IN, PLAY_TEST_OUT } from '../../../shared/play-test-props.js';
+import { buildRecord } from '../../helpers.js';
+
+const T = 'animation_physics';
+const F = 'soil_sinkage';
+const ROWS = (description: string): JsonObject => ({ type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description });
+const OBJ = (description: string): JsonObject => ({ type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description });
+const RANGE = (description: string, minimum: number, maximum: number): JsonObject => ({
+  type: ['number', 'array'], items: { type: 'number', minimum, maximum }, minItems: 2, maxItems: 2, minimum, maximum,
+  description: `${description} A number, or [low, high]: the sinkage is proven for every soil in the range.`,
+});
+const SOILS = ['dry_sand', 'sandy_loam', 'sandy_loam_michigan', 'clayey_soil', 'heavy_clay', 'lean_clay', 'snow_us', 'snow_sweden'];
+
+const SOIL_IN: Record<string, JsonObject> = {
+  ground: { type: 'string', description: 'The actor whose top is the soil\'s surface; its footprint is the heightfield\'s.' },
+  bodies: {
+    type: 'array', minItems: 1, maxItems: 8,
+    items: {
+      type: 'object', additionalProperties: false, required: ['actorName'],
+      properties: {
+        actorName: { type: 'string', description: 'An actor in the level with a mesh at its root, standing on or above the ground.' },
+        shape: { type: 'string', enum: ['plate', 'wheel'], description: 'plate (default): a flat footprint, its bounds in plan; wheel: a rigid cylinder lying with its axle along its narrower side in plan, radius from its half height.' },
+        massKg: { type: 'number', minimum: 0.001, description: 'Default: the actor\'s own physics mass.' },
+      },
+    },
+    description: 'The bodies that sink, 1 to 8.',
+  },
+  soil: { type: 'string', enum: SOILS, description: 'A soil of Wong\'s Bekker table, by name (default snow_us).' },
+  soilSpread: { type: 'number', minimum: 0, maximum: 0.9, description: 'Widen kc, kphi and n each by this fraction around the named soil\'s (default 0): the soil box proven over.' },
+  kc: RANGE('Cohesive modulus kc, kN/m^(n+1).', 0, 100000),
+  kphi: RANGE('Frictional modulus kphi, kN/m^(n+2).', 0, 1000000),
+  n: RANGE('Sinkage exponent n.', 0.05, 3),
+  cellCm: { type: 'number', minimum: 2, maximum: 500, description: 'The heightfield\'s cell side (default 25); at most 6400 cells over the ground.' },
+  depthCm: { type: 'number', minimum: 1, maximum: 2000, description: 'How deep the soil is over the bedrock (default 100).' },
+  samples: { type: 'integer', minimum: 1, maximum: 512, description: 'Soils drawn from the box (besides its corners) whose sinkage must fall inside the proven interval (default 64).' },
+};
+
+const SOIL_OUT: Record<string, JsonObject> = {
+  verdict: { type: 'string', enum: ['proven', 'unbounded', 'fault'] },
+  settlesInGame: { type: 'boolean', description: 'Every body\'s settle rate times a 1/30 s frame is at most 0.5, so a per-frame soil force with damping brings it to rest.' },
+  soil: OBJ('The soil box: name, kc, kphi, n as [low, high].'),
+  heightfield: OBJ('nx, ny, cellCm, topCm, depthCm.'),
+  bodies: ROWS('Per body: name, shape, massKg, footprintCm or radiusCm and widthCm, pressureKPa (the plate\'s), sinkageCm (the proven [low, high] over the soil box), seenCm (the range the sampled soils gave), deepestCm (the most it can sink on the way down: the soil\'s work up to there cannot pass the weight\'s, as damping only takes energy; the rut keeps the deepest), nominalCm (the named soil\'s), bounded and why, settleRateRadS, settlesInGame, samplesOutside, and for a wheel bekkerRollingCm (Bekker\'s closed form for a towed wheel, for comparison).'),
+};
+
+const SUMMARY_MODEL = 'Each body\'s static sinkage z is proven over the whole soil box, not sampled: the Bekker pressure-sinkage law p = (kc/b + kphi) z^n with b the least side of a plate\'s footprint or a wheel\'s width; a plate carries p A, and a rigid wheel resting at sinkage z carries the integral 2 b R k of (R (cos t - cos t0))^n cos t over its contact arc, bracketed by left and right sums over 16 slices. Bisection in outward-rounded interval arithmetic narrows the z where the load meets the body\'s weight for every soil of the box, and the box\'s corners and seeded sampled soils, solved by plain root finding, must fall inside it or the proof is at fault. A body that could sink past a wheel\'s axle or through the soil\'s depth is unbounded.';
+
+export const SOIL_SINKAGE_RECORDS: readonly CapabilityRecordSource[] = [
+  buildRecord({
+    parentTool: T, id: `${T}.compile_soil_sinkage`, action: 'compile_soil_sinkage', family: F,
+    topics: ['deformable terrain', 'soil sinkage', 'snow sinking', 'mud', 'tire ruts', 'wheel tracks', 'bekker', 'terramechanics', 'footprints in snow', 'runtime heightfield'],
+    summary: `Make bodies sink into soft soil in the running game, as deep as terramechanics says. ${SUMMARY_MODEL} Refuses (nothing written) PROOF_FAULT, SOIL_UNBOUNDED, and SOIL_TOO_STIFF when a body's settle rate is too high for a per-frame force. Lays a heightfield of instanced cells over the ground (actorName_Cells, material in soilFolder) on a hidden bedrock slab under depthCm, hides the ground in game, sets each body simulating with its mass and passing through the ground, and writes a director Actor Blueprint of plain engine nodes (blueprintPath) that each frame draws the soil from the box, applies the soil law as an upward force less damping of 0.7 of critical under each body, and lowers the cells under it to its sinkage (a rut, plastic: it only deepens). With keepPlayTest, a Play test checks that each body comes to rest inside its proven sinkage and the rut under it lies between that and its proven deepest. Refused: ACTOR_NOT_FOUND, INVALID_ARGUMENT, PIE_ACTIVE, EDITOR_NOT_READY, SPAWN_FAILED.`,
+    whenToUse: ['Vehicles, crates or characters\' weights should sink into snow, sand, mud or clay and leave ruts, at the depth the soil really gives.', 'A soft ground whose sinkage must be known before Play.'],
+    whenNotToUse: ['Only the numbers, nothing written (audit_soil_sinkage).', 'Snow or wetness cover on surfaces (compile_weather_surfaces).', 'Sculpting a landscape in the editor (manage_landscape).'],
+    inputProps: {
+      ...SOIL_IN,
+      blueprintPath: { type: 'string', description: 'The director Actor Blueprint (default /Game/Soil/BP_SoilDirector, made when absent).' },
+      actorName: { type: 'string', description: 'The prefix of every placed actor\'s label (default Soil); the director is <prefix>_Director. A rebuild removes what the last build with this prefix placed.' },
+      soilFolder: { type: 'string', description: 'Content folder for the soil material (default /Game/Soil/<level name>).' },
+      ...PLAY_TEST_IN,
+    },
+    required: ['ground', 'bodies'],
+    outputProps: {
+      ...SOIL_OUT,
+      blueprintPath: { type: 'string' },
+      director: { type: 'string', description: 'The placed director\'s label.' },
+      cellsActor: { type: 'string', description: 'The heightfield\'s label.' },
+      bedrock: { type: 'string', description: 'The bedrock slab\'s label.' },
+      material: { type: 'string' },
+      ...PLAY_TEST_OUT,
+    },
+    outputRequired: ['verdict'],
+    effect: 'write', latency: 'interactive', resources: 'medium', editorStates: ['edit'],
+    exampleInput: { action: 'compile_soil_sinkage', ground: 'SnowField', bodies: [{ actorName: 'Crate', massKg: 400 }, { actorName: 'Wheel_FL', shape: 'wheel', massKg: 250 }], soil: 'snow_us', soilSpread: 0.1, keepPlayTest: true },
+    exampleOutput: { success: true, message: 'Soil compiled: 2 bodies on snow_us over 40 x 40 cells, driven by Soil_Director. Press Play to let them sink.', verdict: 'proven' },
+  }),
+  buildRecord({
+    parentTool: T, id: `${T}.audit_soil_sinkage`, action: 'audit_soil_sinkage', family: F,
+    topics: ['how deep will it sink', 'ground pressure', 'will the vehicle get stuck', 'soil bearing', 'sinkage check'],
+    summary: `Work out, changing nothing, how deep bodies sink into a soft soil. ${SUMMARY_MODEL} Refused: ACTOR_NOT_FOUND, INVALID_ARGUMENT, PIE_ACTIVE, EDITOR_NOT_READY.`,
+    whenToUse: ['Checking how far a body sinks in snow, sand or clay, or whether it sinks without bound, before building the soil.'],
+    whenNotToUse: ['Building the soil in the level (compile_soil_sinkage).'],
+    inputProps: SOIL_IN,
+    required: ['ground', 'bodies'],
+    outputProps: SOIL_OUT, outputRequired: ['verdict'],
+    effect: 'read', latency: 'interactive', resources: 'low', editorStates: ['edit'],
+    exampleInput: { action: 'audit_soil_sinkage', ground: 'SnowField', bodies: [{ actorName: 'Crate', massKg: 400 }], soil: 'snow_us' },
+    exampleOutput: { success: true, message: 'Sinkage proven for 1 bodies on snow_us (nothing written).', verdict: 'proven' },
+  }),
+];

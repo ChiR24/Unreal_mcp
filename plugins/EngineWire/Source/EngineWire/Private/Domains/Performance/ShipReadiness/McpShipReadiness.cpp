@@ -138,7 +138,7 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     {
         for (const TCHAR* Platform : Platforms) Asked.Add(Platform);
     }
-    UWorld* World = GEditor && GEditor->PlayWorld ? GEditor->PlayWorld.Get() : McpHandlerUtils::GetEditorWorld();
+    UWorld* World = McpHandlerUtils::GetPlayOrEditorWorld();
     if (!World)
     {
         Bridge.SendAutomationError(Socket, RequestId, TEXT("No level is loaded to audit."), TEXT("NO_WORLD"));

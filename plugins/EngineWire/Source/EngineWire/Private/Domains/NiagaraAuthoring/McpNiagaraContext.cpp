@@ -239,8 +239,8 @@ bool LoadSystemAndEmitter(FActionContext& Context, UNiagaraSystem*& System, FNia
 void MarkDirtyAndVerify(FActionContext& Context, UNiagaraSystem* System)
 {
     // A module, renderer, event handler or simulation stage added to the stack ran nowhere until something compiled
-    // the system, and a save wrote the old scripts; a user parameter is written straight into the system's store with
-    // no Modify, so without the dirty mark save false left nothing to save: the graph edits' own step does both.
+    // the system, and a save wrote the old scripts, so the graph edits' own step does both. The dirty mark also covers a
+    // write that only changes a store (a user parameter); its handler calls Modify on the system itself, for undo.
     SaveNiagaraGraphEdit(System, Context.Payload, Context.Result);
     McpHandlerUtils::AddVerification(Context.Result, System);
 }

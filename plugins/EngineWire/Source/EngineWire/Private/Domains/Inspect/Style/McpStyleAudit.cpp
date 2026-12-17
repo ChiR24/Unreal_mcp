@@ -14,6 +14,7 @@
 #include "Engine/StaticMesh.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Materials/MaterialInstance.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpStyleOutliers
 {
@@ -43,10 +44,15 @@ bool HandleAuditStyle(UEngineWireSubsystem* Self, const FString& RequestId, cons
                       TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
     using namespace AuditDetail;
-    UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
+    if (!World)
+    {
+        Self->SendAutomationError(Socket, RequestId, TEXT("No editor world available"), TEXT("NO_WORLD"));
+        return true;
+    }
     TArray<FSample> Scale, Saturation, Lightness;
     TMap<FString, FString> MeshOf;
-    for (TActorIterator<AActor> It(World); World && It; ++It)
+    for (TActorIterator<AActor> It(World); It; ++It)
     {
         const UStaticMeshComponent* Mesh = Cast<UStaticMeshComponent>(It->GetRootComponent());
         // A path-restricted caller is judged on, and shown, only actors in levels inside its prefixes.

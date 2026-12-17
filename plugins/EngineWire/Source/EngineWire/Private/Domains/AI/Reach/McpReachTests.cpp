@@ -13,6 +13,7 @@
 #include "Generators/MinimalBoxMeshGenerator.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpReachMathTest, "EngineWire.AI.ReachMath",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -119,7 +120,7 @@ bool FMcpReachColumnsTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
     UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-    UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
     if (!TestNotNull(TEXT("engine cube"), Cube) || !TestNotNull(TEXT("a test world"), World))
     {
         return false;

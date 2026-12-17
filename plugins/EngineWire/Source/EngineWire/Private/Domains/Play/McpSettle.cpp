@@ -26,7 +26,7 @@ bool GSettling = false;          // one run at a time: a second would read, and 
 // editor while the bodies fell, or physics took none of them.
 bool Fail(UEngineWireSubsystem& Bridge, const FRun& Run, const FString& RequestId, const TSharedPtr<FMcpBridgeWebSocket>& Socket)
 {
-    UWorld* World = GEditor ? GEditor->PlayWorld.Get() : nullptr;
+    UWorld* World = McpHandlerUtils::GetPlayWorld();
     if (GEditor && GEditor->IsPlaySessionRequestQueued())
     {
         GEditor->CancelRequestPlaySession();
@@ -69,7 +69,7 @@ bool Step(UEngineWireSubsystem& Bridge, const TSharedRef<FRun>& Shared, const FS
         GSettling = false;
         return false;
     }
-    UWorld* World = GEditor->PlayWorld.Get();
+    UWorld* World = McpHandlerUtils::GetPlayWorld();
     const double Elapsed = FPlatformTime::Seconds() - Run.StartReal;
     if (Run.Phase == EPhase::Starting && World && World->HasBegunPlay())
     {

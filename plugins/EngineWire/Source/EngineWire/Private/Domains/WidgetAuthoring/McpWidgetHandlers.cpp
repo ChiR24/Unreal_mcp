@@ -1,5 +1,7 @@
 #include "Domains/WidgetAuthoring/McpWidgetActions.h"
 #include "Foundation/BridgeHelpers/Security/McpAssetPathCanonical.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
+#include "Foundation/McpCapabilityAuthorization.h"
 
 #include "Dom/JsonObject.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
@@ -30,7 +32,13 @@ bool UEngineWireSubsystem::HandleManageWidgetAuthoringAction(
             }
             if (!TemplateFolder.IsEmpty())
             {
-                TemplateFolder = McpRootedContentPath(TemplateFolder);
+                const FString Given = TemplateFolder;
+                TemplateFolder = McpRootedContentPath(Given);
+                if (TemplateFolder.IsEmpty())
+                {
+                    SendAutomationError(RequestingSocket, RequestId, McpPathRefusalMessage(TEXT("path"), Given), McpAuthorizationCodes::PathNotPermitted);
+                    return true;
+                }
             }
             if (!TemplateFolder.IsEmpty())
             {

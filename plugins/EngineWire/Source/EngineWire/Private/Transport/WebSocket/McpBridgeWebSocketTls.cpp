@@ -3,6 +3,7 @@
 #include "EngineWireSubsystem.h"
 #include "Misc/EngineVersion.h"
 #include "Misc/Paths.h"
+#include "Misc/ScopeLock.h"
 #include "SocketSubsystem.h"
 #include "Sockets.h"
 #include "Transport/WebSocket/McpBridgeWebSocketOpenSsl.h"
@@ -14,6 +15,8 @@
 #include <winsock2.h>
 #include "Windows/HideWindowsPlatformTypes.h"
 #else
+#include <cerrno>
+#include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
 #endif
@@ -41,7 +44,8 @@ bool FMcpBridgeWebSocket::InitializeTlsContext() {
   }
 
   SSL_CTX_set_min_proto_version(SslContext, TLS1_2_VERSION);
-  SSL_CTX_set_options(SslContext, SSL_OP_NO_COMPRESSION);
+  // No renegotiation: under TLS 1.2 a client could otherwise make a write wait for a read the worker is doing.
+  SSL_CTX_set_options(SslContext, SSL_OP_NO_COMPRESSION | SSL_OP_NO_RENEGOTIATION);
 
   if (TlsCertificatePath.IsEmpty() || TlsPrivateKeyPath.IsEmpty()) {
     UE_LOG(LogEngineWireSubsystem, Error,
@@ -102,10 +106,20 @@ bool FMcpBridgeWebSocket::EstablishTls() {
     return false;
   }
 
-  NativeSocketHandle = Socket->ReleaseNativeSocket();
-  bNativeSocketReleased = true;
-  ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM)->DestroySocket(Socket);
-  Socket = nullptr;
+  {
+    // Close from another thread shuts the socket down under SendMutex: the hand-over goes under it too, so Close finds
+    // the FSocket or the native handle, never an FSocket being freed. Non-blocking from here on: no SSL call holds
+    // SslMutex while it waits, and every wait is bounded (a write 2 s, see SendFrame; a read 50 ms at a time).
+    FScopeLock Guard(&SendMutex);
+    if (!Socket || !Socket->SetNonBlocking(true)) {
+      UE_LOG(LogEngineWireSubsystem, Error, TEXT("TLS requested without a valid socket."));
+      return false;
+    }
+    NativeSocketHandle = Socket->ReleaseNativeSocket();
+    bNativeSocketReleased = true;
+    ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM)->DestroySocket(Socket);
+    Socket = nullptr;
+  }
 
   if (NativeSocketHandle == 0) {
     UE_LOG(LogEngineWireSubsystem, Error,
@@ -113,19 +127,34 @@ bool FMcpBridgeWebSocket::EstablishTls() {
     return false;
   }
 
-  SslHandle = SSL_new(SslContext);
-  if (!SslHandle) {
+  // The handshake runs on an SSL object of its own, published once it completes: a close frame sent meanwhile (Close on
+  // the game thread) finds no SslHandle and sends nothing, rather than writing into the handshake.
+  SSL *Handshake = SSL_new(SslContext);
+  if (!Handshake) {
     UE_LOG(LogEngineWireSubsystem, Error,
            TEXT("Failed to create SSL connection state."));
     return false;
   }
-
-  SSL_set_fd(SslHandle, static_cast<int>(NativeSocketHandle));
-  if (SSL_accept(SslHandle) <= 0) {
-    UE_LOG(LogEngineWireSubsystem, Error, TEXT("TLS handshake failed."));
-    return false;
+  SSL_set_fd(Handshake, static_cast<int>(NativeSocketHandle.load()));
+  for (;;) {
+    ERR_clear_error();
+    const int Result = SSL_accept(Handshake);
+    if (Result == 1) {
+      break;
+    }
+    const int Error = SSL_get_error(Handshake, Result);
+    if (bStopping || (Error != SSL_ERROR_WANT_READ && Error != SSL_ERROR_WANT_WRITE) ||
+        WaitNativeSocket(Error == SSL_ERROR_WANT_WRITE, 0.05) < 0) {
+      if (!bStopping) {
+        UE_LOG(LogEngineWireSubsystem, Error, TEXT("TLS handshake failed."));
+      }
+      SSL_free(Handshake);
+      return false;
+    }
   }
-
+  FScopeLock Guard(&SendMutex);
+  FScopeLock SslGuard(&SslMutex);
+  SslHandle = Handshake;
   return true;
 #else
   UE_LOG(LogEngineWireSubsystem, Error,
@@ -149,27 +178,54 @@ void FMcpBridgeWebSocket::ShutdownTls() {
 }
 
 void FMcpBridgeWebSocket::CloseNativeSocket() {
-  if (NativeSocketHandle == 0) {
+  const UPTRINT Handle = NativeSocketHandle.exchange(0);
+  if (Handle == 0) {
     return;
   }
 #if PLATFORM_WINDOWS
-  closesocket(static_cast<SOCKET>(NativeSocketHandle));
+  closesocket(static_cast<SOCKET>(Handle));
 #else
-  close(static_cast<int>(NativeSocketHandle));
+  close(static_cast<int>(Handle));
 #endif
-  NativeSocketHandle = 0;
 }
 
-// Wakes a worker blocked in SSL_read on the native socket without freeing anything it is using.
+// Wakes a worker or a writer waiting on the native socket without freeing anything they are using: their wait returns,
+// and their next SSL call fails.
 void FMcpBridgeWebSocket::InterruptNativeSocket() {
-  if (NativeSocketHandle == 0) {
+  const UPTRINT Handle = NativeSocketHandle.load();
+  if (Handle == 0) {
     return;
   }
 #if PLATFORM_WINDOWS
-  shutdown(static_cast<SOCKET>(NativeSocketHandle), SD_BOTH);
+  shutdown(static_cast<SOCKET>(Handle), SD_BOTH);
 #else
-  shutdown(static_cast<int>(NativeSocketHandle), SHUT_RDWR);
+  shutdown(static_cast<int>(Handle), SHUT_RDWR);
 #endif
+}
+
+// Waits up to Seconds for the native socket to take a write (bForWrite) or to have something to read: 1 when it does (or
+// has ended: the next SSL call says how), 0 when the time ran out, -1 when there is no socket or the wait failed.
+int32 FMcpBridgeWebSocket::WaitNativeSocket(const bool bForWrite, const double Seconds) const {
+  const UPTRINT Handle = NativeSocketHandle.load();
+  if (Handle == 0) {
+    return -1;
+  }
+  const int Milliseconds = static_cast<int>(Seconds * 1000.0);
+#if PLATFORM_WINDOWS
+  WSAPOLLFD Poll = {};
+  Poll.fd = static_cast<SOCKET>(Handle);
+  Poll.events = bForWrite ? POLLWRNORM : POLLRDNORM;
+  const int Result = WSAPoll(&Poll, 1, Milliseconds);
+#else
+  pollfd Poll = {};
+  Poll.fd = static_cast<int>(Handle);
+  Poll.events = bForWrite ? POLLOUT : POLLIN;
+  int Result = 0;
+  do {
+    Result = poll(&Poll, 1, Milliseconds);
+  } while (Result < 0 && errno == EINTR);
+#endif
+  return Result < 0 ? -1 : Result > 0 ? 1 : 0;
 }
 
 #else
@@ -196,5 +252,7 @@ void FMcpBridgeWebSocket::ShutdownTls() {}
 void FMcpBridgeWebSocket::CloseNativeSocket() {}
 
 void FMcpBridgeWebSocket::InterruptNativeSocket() {}
+
+int32 FMcpBridgeWebSocket::WaitNativeSocket(const bool, const double) const { return -1; }
 
 #endif

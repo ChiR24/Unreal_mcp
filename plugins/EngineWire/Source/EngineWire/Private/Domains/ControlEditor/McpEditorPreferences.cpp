@@ -236,7 +236,7 @@ bool UEngineWireSubsystem::HandleControlEditorSetFixedDeltaTime(
     }
   }
 
-  if (!GEditor || !GEditor->PlayWorld) {
+  if (!McpHandlerUtils::IsPlaySessionRunning()) {
     SendStandardErrorResponse(this, Socket, RequestId, TEXT("NO_ACTIVE_SESSION"),
                               TEXT("set_fixed_delta_time steps a running game; start Play In Editor first (control_editor play)."), nullptr);
     return true;

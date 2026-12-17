@@ -1,6 +1,7 @@
 #include "EngineWireSubsystem.h"
 
-#include "Editor.h"
+#include "Engine/World.h"
+#include "UObject/Package.h"
 #include "MCP/Transport/McpNativeTransport.h"
 #include "Foundation/BridgeHelpers/Security/McpSecretMask.h"
 #include "Core/Journal/McpChangeJournal.h"
@@ -10,9 +11,12 @@
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Core/Requests/McpUndoLedger.h"
 #include "Core/Security/McpPrequeueGate.h"
+#include "Core/Security/McpReplyScope.h"
+#include "Core/Security/McpWriteBarrier.h"
 #include "Core/Subsystem/EngineWireSubsystemResponseEnrichment.h"
 #include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
 #include "Domains/Debug/Contracts/McpContracts.h"
+#include "Domains/Debug/WriteContracts/McpWriteContracts.h"
 #include "Core/Journal/McpValidateDelta.h"
 #include "Foundation/Diagnostics/McpDiagnosticsSnapshot.h"
 #include "Foundation/McpTelemetryRegistry.h"
@@ -21,6 +25,7 @@
 #include "McpConnectionManager.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace
 {
@@ -38,14 +43,12 @@ bool LooksLikeErrorCode(const FString& Candidate)
 
 }
 
-void UEngineWireSubsystem::BroadcastAutomationEvent(const TSharedPtr<FJsonObject>& Event)
+void UEngineWireSubsystem::BroadcastAutomationEvent(const TSharedPtr<FJsonObject>& Event,
+                                                    TFunctionRef<bool(const FMcpCapabilityPrincipal&)> MayRead)
 {
     if (!Event.IsValid())
     {
-        UE_LOG(
-            LogEngineWireSubsystem,
-            Warning,
-            TEXT("Automation event broadcast skipped because the event object was invalid"));
+        UE_LOG(LogEngineWireSubsystem, Warning, TEXT("Automation event broadcast skipped because the event object was invalid"));
         return;
     }
 
@@ -63,12 +66,12 @@ void UEngineWireSubsystem::BroadcastAutomationEvent(const TSharedPtr<FJsonObject
 
     if (ConnectionManager.IsValid())
     {
-        ConnectionManager->SendRawMessageToLogSubscribers(SerializedEvent);
+        ConnectionManager->SendRawMessageToLogSubscribers(SerializedEvent, MayRead);
     }
 
     if (NativeTransport)
     {
-        NativeTransport->BroadcastLogEventNotification(Event);
+        NativeTransport->BroadcastLogEventNotification(Event, MayRead);
     }
 }
 
@@ -82,6 +85,20 @@ void UEngineWireSubsystem::SendAutomationResponse(
     ERequestOrigin Origin)
 {
     using namespace EngineWireSubsystemResponse;
+    // A path-restricted caller's reply is read on the game thread, where content can be looked up (McpReplyScope).
+    if (McpReplyScope::MovedToGameThread(RequestId, [Self = TWeakObjectPtr<UEngineWireSubsystem>(this), TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin]()
+        { if (Self.IsValid()) { Self->SendAutomationResponse(TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin); } })) { return; }
+    // A reply sent inside the handler's still-open transaction waits until the handler returns (McpUndoLedger::Hold).
+    if (McpUndoLedger::Hold(RequestId, [this, TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin]()
+        { SendAutomationResponse(TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin); })) { return; }
+    // From here until it is sent, a path-restricted caller's reply is built as that caller, however late it comes (held
+    // until its handler returned, from a ticker or a task, or as the refusal below): what it is told is judged for it.
+    const McpReplyScope::FHeldReply HeldReply(RequestId);
+    const FMcpCapabilityPrincipal* const HeldCaller = HeldReply.Caller();
+    // A path-restricted caller's call that changed content outside its paths: its steps undone, its reply a refusal. A
+    // step's reply too, before a batch or script takes it: the refusal is what that caller reads.
+    if (McpWriteBarrier::Rollback(RequestId, [&](const FString& Why, const TSharedPtr<FJsonObject>& Undone, const FString& Code)
+        { SendAutomationResponse(TargetSocket, RequestId, false, Why, Undone, Code, Origin); })) { return; }
     // A batch running this handler in-process wants the reply as data, not on a wire. A script awaiting a step that
     // answers later also learns whether it came inside a request's brackets (what made it was attributed) and the errors
     // the engine logged in them, and the warnings when those brackets are its own: in its script's, the script's reply
@@ -89,19 +106,43 @@ void UEngineWireSubsystem::SendAutomationResponse(
     FMcpResponseCaptureRegistry& Capture = FMcpResponseCaptureRegistry::Get();
     // A step its script stopped waiting for at the deadline answers now: the call ends here, unread, and the caller kept
     // for it until now (its late work stayed held to that caller's paths) goes with it.
-    if (Capture.DropAbandoned(RequestId)) { McpPrequeueGate::ForgetRequestPrincipal(RequestId); return; }
+    // Either way the step's own touch records (a latent step's brackets keep them under its id) go with its reply; the
+    // parent's stay, under the parent's id.
+    if (Capture.DropAbandoned(RequestId))
+    {
+        McpPrequeueGate::ForgetRequestPrincipal(RequestId);
+        McpReplyScope::Forget(RequestId);
+        McpChangeJournal::ForgetTouches(RequestId);
+        return;
+    }
     if (Capture.IsCapturing(RequestId))
     {
+        // A step run for a path-restricted caller (a script's, a recipe's, a reprove audit's) is handed what the same
+        // call made directly would be told: confined to that caller's paths, so nothing the run builds from it (a value,
+        // a count, a branch) can say what was left out. A batch's step has no caller of its own and is taken as it is.
+        FString StepMessage = Message;
+        TSharedPtr<FJsonObject> StepResult = Result;
+        if (HeldCaller) { McpReplyScope::Confine(*HeldCaller, RequestId, StepMessage, StepResult); }
         const bool bOwnBrackets = bProcessingAutomationRequest && McpChangeJournal::JournalState().RequestId == RequestId;
-        if (Capture.TryCapture(RequestId, bSuccess, Message, Result, ErrorCode, bProcessingAutomationRequest,
+        if (Capture.TryCapture(RequestId, bSuccess, StepMessage, StepResult, ErrorCode, bProcessingAutomationRequest,
                                bProcessingAutomationRequest ? GetCapturedErrorMessages() : TArray<FString>(),
-                               bOwnBrackets ? GetCapturedWarningMessages() : TArray<FString>())) { return; }
+                               bOwnBrackets ? GetCapturedWarningMessages() : TArray<FString>()))
+        {
+            McpChangeJournal::ForgetTouches(RequestId);
+            return;
+        }
     }
-    // A reply sent inside the handler's still-open transaction waits until the handler returns (McpUndoLedger::Hold).
-    if (McpUndoLedger::Hold(RequestId, [this, TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin]()
-        { SendAutomationResponse(TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin); })) { return; }
 
     ClearAutomationRequestCancellation(RequestId);
+
+    // A write whose state breaks a contract mined for its capability answers CONTRACT_VIOLATED (McpWriteContracts.h).
+    TSharedPtr<FJsonObject> Judged;
+    FString Broken;
+    if (McpWriteContracts::SettleReply(RequestId, bSuccess && bProcessingAutomationRequest, Result, Judged, Broken))
+    {
+        SendAutomationResponse(TargetSocket, RequestId, false, Broken, Judged, TEXT("CONTRACT_VIOLATED"), Origin);
+        return;
+    }
 
     // The gate burns the caller's single-use consent grant BEFORE the handler
     // runs, so a handler that refuses -- a misspelled component name, a path
@@ -111,6 +152,7 @@ void UEngineWireSubsystem::SendAutomationResponse(
     // that succeeded keeps the burn, so replay protection is unchanged.
     if (bSuccess) { McpPrequeueGate::ForgetConsentForRequest(RequestId); }
     else { McpPrequeueGate::RefundConsentForRequest(RequestId); }
+    const bool bWithheld = McpPrequeueGate::IsRequestWithheld(RequestId); // kept on the request's record, which goes now
     McpPrequeueGate::ForgetRequestPrincipal(RequestId);
 
     FString EffectiveMessage = Message;
@@ -131,22 +173,12 @@ void UEngineWireSubsystem::SendAutomationResponse(
         // Name the world this request ran against. An actor mutation reports success for
         // whichever world was current at that instant; if a level load then replaces it, the actor is
         // unreachable and the receipt gives no hint. Reporting the world (and flagging a transient
-        // /Temp one) makes that detectable. PIE context wins when present, since that is the world an
-        // actor-facing request actually touched.
+        // /Temp one) makes that detectable. The play world wins while Play runs, since that is the world an
+        // actor-facing request actually touched. A world a path-restricted caller is not given adds nothing,
+        // not even whether its game is paused.
         FString WorldName;
         bool bTransientWorld = false;
-        UWorld* ContextWorld = nullptr;
-        if (GEditor)
-        {
-            if (const FWorldContext* PieContext = GEditor->GetPIEWorldContext())
-            {
-                ContextWorld = PieContext->World();
-            }
-            if (!ContextWorld)
-            {
-                ContextWorld = GEditor->GetEditorWorldContext().World();
-            }
-        }
+        UWorld* const ContextWorld = McpHandlerUtils::GetPlayOrEditorWorld();
         if (ContextWorld)
         {
             const UPackage* WorldPackage = ContextWorld->GetOutermost();
@@ -158,6 +190,7 @@ void UEngineWireSubsystem::SendAutomationResponse(
         McpChangeWatch::AddWarnings(RequestId, EffectiveResult);
         McpUndoLedger::Describe(RequestId, EffectiveResult);
         McpChangeJournal::AddUserChangeWarning(RequestId, EffectiveResult);
+        McpChangeJournal::AddRestartNotice(RequestId, EffectiveResult);
         McpValidateDelta::AddWarnings(RequestId, EffectiveResult);
         McpChangeJournal::AddChangedPackages(RequestId, EffectiveResult);
         // A play world paused by the game (a title screen, a pause menu) or by control_editor pause moves nothing: a
@@ -167,6 +200,10 @@ void UEngineWireSubsystem::SendAutomationResponse(
             EffectiveResult->SetBoolField(TEXT("gamePaused"), true);
         }
     }
+    // A reply sent after its handler returned (explore_level's, from a ticker) can be the client's first successful one too.
+    else if (bSuccess) { EffectiveResult = McpChangeJournal::WithRestartNotice(RequestId, EffectiveResult); }
+    // A client this reply tells of an editor restart is told once it reaches it: a cancelled or expired call's never does.
+    const TFunction<void(bool)> NoticeReached = McpChangeJournal::RestartNoticeOutcome(RequestId);
     // What the call expects (options.expect) is judged once its own warnings are in; a failed call judges nothing.
     if (bSuccess) { McpContracts::AddExpectations(RequestId, EffectiveResult); }
     else { McpContracts::Forget(RequestId); }
@@ -185,8 +222,12 @@ void UEngineWireSubsystem::SendAutomationResponse(
     {
         EffectiveMessage = SanitizeEngineErrorForResponse(EffectiveMessage);
         FScopeLock Lock(&ErrorCaptureMutex);
-        McpAppendPieRefusalHint(EffectiveMessage, bProcessingAutomationRequest && GEditor && GEditor->PlayWorld, CurrentErrorCapture.ErrorMessages);
+        McpAppendPieRefusalHint(EffectiveMessage, bProcessingAutomationRequest && McpHandlerUtils::IsPlaySessionRunning(), CurrentErrorCapture.ErrorMessages);
     }
+    // A path-restricted caller not given the level open in the editor, or the editor's windows, is told why.
+    if (bWithheld) { McpWriteBarrier::ExplainWithheld(bSuccess, EffectiveMessage, EffectiveErrorCode, EffectiveResult); }
+    // What a path-restricted caller is told stays inside its paths, whatever the handler and the enrichment above put in.
+    if (HeldCaller) { McpReplyScope::Confine(*HeldCaller, RequestId, EffectiveMessage, EffectiveResult); }
 
     // The registry wins over CurrentRequestOrigin because it is the only source
     // still true for a DEFERRED reply: ProcessAutomationRequest's ON_SCOPE_EXIT
@@ -238,7 +279,7 @@ void UEngineWireSubsystem::SendAutomationResponse(
                 bSuccess,
                 EffectiveMessage,
                 EffectiveResult,
-                EffectiveErrorCode))
+                EffectiveErrorCode, NoticeReached))
         {
             UE_LOG(
                 LogEngineWireSubsystem,
@@ -248,12 +289,13 @@ void UEngineWireSubsystem::SendAutomationResponse(
         }
         return;
     }
+    bool bSent = false; // whether a socket took the reply: a client gone before it came hears of the restart later
     if (ConnectionManager.IsValid())
     {
         // The masking native receipts get (McpNativeReceiptRedaction): a credential a handler echoed never leaves on
         // the bridge either.
         if (EffectiveResult.IsValid()) { McpMaskSecretsDeep(EffectiveResult); }
-        ConnectionManager->SendAutomationResponse(
+        bSent = ConnectionManager->SendAutomationResponse(
             TargetSocket,
             RequestId,
             bSuccess,
@@ -261,6 +303,7 @@ void UEngineWireSubsystem::SendAutomationResponse(
             EffectiveResult,
             EffectiveErrorCode);
     }
+    if (NoticeReached) { NoticeReached(bSent); }
 }
 
 void UEngineWireSubsystem::SendAutomationError(
@@ -278,55 +321,6 @@ void UEngineWireSubsystem::SendAutomationError(
                *ResolvedError, *EngineWireSubsystemResponse::SanitizeForLog(Message));
     }
     SendAutomationResponse(TargetSocket, RequestId, false, Message, nullptr, ResolvedError);
-}
-
-void UEngineWireSubsystem::SendAutomationRejection(
-    TSharedPtr<FMcpBridgeWebSocket> TargetSocket,
-    const FString& RequestId,
-    EAutomationQueueRejection Reason)
-{
-    FString Code;
-    FString Message;
-    DescribeQueueRejection(Reason, Code, Message);
-    SendAutomationError(TargetSocket, RequestId, Message, Code);
-}
-
-void UEngineWireSubsystem::DescribeQueueRejection(
-    EAutomationQueueRejection Reason, FString& Code, FString& Message)
-{
-    Code = TEXT("AUTOMATION_REQUEST_REJECTED");
-    Message = TEXT("Automation request rejected");
-    switch (Reason)
-    {
-        case EAutomationQueueRejection::NotAccepting:
-            Code = TEXT("AUTOMATION_NOT_ACCEPTING");
-            Message = TEXT("Automation request rejected: subsystem is not accepting requests");
-            break;
-        case EAutomationQueueRejection::AlreadyCanceled:
-            Code = TEXT("AUTOMATION_ALREADY_CANCELED");
-            Message = TEXT("Automation request rejected: request was already canceled");
-            break;
-        case EAutomationQueueRejection::QueueFull:
-            Code = TEXT("AUTOMATION_QUEUE_FULL");
-            Message = TEXT("Automation request rejected: queue is full");
-            break;
-        case EAutomationQueueRejection::GameThreadStalled:
-        {
-            // Say what holds the editor and how far it has got (read off the game thread), not only that it is held.
-            Code = TEXT("EDITOR_BLOCKED");
-            const FString Work = EngineWire::DescribeEditorWork();
-            Message = Work.IsEmpty()
-                ? FString::Printf(TEXT("Automation request rejected: the editor game thread has not ticked for over %d s (a modal dialog or a blocking operation is holding it); dismiss it and retry"), GameThreadStallSeconds)
-                : FString::Printf(TEXT("Not run: Unreal is %s. Send this call again once that is done; until then every call answers with its progress."), *Work);
-            break;
-        }
-        case EAutomationQueueRejection::SessionQueueFull:
-            Code = TEXT("AUTOMATION_SESSION_QUEUE_FULL");
-            Message = TEXT("Automation request rejected: this session already has the maximum number of queued requests; retry after your queued work drains");
-            break;
-        default:
-            break;
-    }
 }
 
 void UEngineWireSubsystem::SendProgressUpdate(

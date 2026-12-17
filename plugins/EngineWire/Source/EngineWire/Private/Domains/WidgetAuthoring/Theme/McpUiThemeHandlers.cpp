@@ -6,6 +6,8 @@
 #include "Domains/WidgetAuthoring/Support/McpWidgetBPLoading.h"
 #include "Domains/Play/Tests/McpPlayTests.h"
 #include "Domains/WidgetAuthoring/Theme/McpUiTheme.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
+#include "Foundation/McpCapabilityAuthorization.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPAssetLoad.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
@@ -88,7 +90,11 @@ bool HandleWidgetAuthoringTheme(UEngineWireSubsystem &Bridge, const FString &Req
     Bridge.SendAutomationError(Socket, RequestId, Why, Code);
     return true;
   };
-  const FString ThemePath = McpRootedContentPath(GetJsonStringField(Payload, TEXT("themePath"), TEXT("/Game/UI/BP_UITheme")));
+  const FString ThemeGiven = GetJsonStringField(Payload, TEXT("themePath"), TEXT("/Game/UI/BP_UITheme"));
+  const FString ThemePath = McpRootedContentPath(ThemeGiven);
+  if (ThemePath.IsEmpty()) {
+    return Fail(McpPathRefusalMessage(TEXT("themePath"), ThemeGiven), McpAuthorizationCodes::PathNotPermitted);
+  }
   TArray<UWidgetBlueprint *> Widgets;
   FString Why, Code, Normalized;
   if (!LoadWidgets(Payload, Widgets, Why)) {

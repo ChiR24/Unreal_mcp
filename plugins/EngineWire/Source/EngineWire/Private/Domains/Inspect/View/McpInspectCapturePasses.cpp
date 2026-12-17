@@ -93,7 +93,7 @@ bool HandleInspectCapturePassesAction(
         Bridge.SendAutomationError(RequestingSocket, RequestId, Message, Code);
         return true;
     };
-    if (GEditor->PlayWorld && !GEditor->bIsSimulatingInEditor)
+    if (McpHandlerUtils::IsPlaySessionRunning() && !GEditor->bIsSimulatingInEditor)
     {
         return Fail(TEXT("capture_passes reads the level viewport, which does not show the running game; stop Play In Editor first (Simulate is fine)."), TEXT("PIE_ACTIVE"));
     }

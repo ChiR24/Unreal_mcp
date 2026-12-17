@@ -18,6 +18,7 @@
 #include "GameFramework/PlayerStart.h"
 #include "LevelEditorViewport.h"
 #include "Misc/ScopeExit.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpBudgetAllocate
 {
@@ -58,7 +59,7 @@ bool ReadTriple(const TSharedPtr<FJsonObject>& Json, const TCHAR* Key, FVector& 
 
 bool ViewportView(TArray<FView>& Out)
 {
-	FLevelEditorViewportClient* Client = GCurrentLevelEditingViewportClient;
+	FLevelEditorViewportClient* Client = McpHandlerUtils::GetLevelEditingViewportClient();
 	if (!Client || !Client->IsPerspective() || !Client->Viewport)
 	{
 		return false;

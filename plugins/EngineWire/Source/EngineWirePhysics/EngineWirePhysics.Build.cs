@@ -13,6 +13,10 @@ using UnrealBuildTool;
  * EngineWireFlesh and EngineWireCloth bridge plugins, each listing its plugin; this pack refuses them with
  * CHAOSCACHE_NOT_BUILT, FLESH_NOT_BUILT and CLOTH_NOT_BUILT while that bridge is off.
  *
+ * Orbital mechanics (compile_orbits, audit_orbits) needs no plugin: Kepler orbits, Lambert transfers and the validated
+ * clearance proofs are EngineWire's own math (Foundation/Solvers/Validated), and the orbits run in the game as a
+ * director Blueprint of plain engine nodes.
+ *
  * Geometry collections are engine modules (GeometryCollectionEngine, Chaos), linked always; the facades that keep a
  * structure's anchors and connection graph are detected from the engine's files (GC_STRUCTURE), and where they are
  * missing the destruction actions are refused with DESTRUCTION_NOT_BUILT. Voronoi cutting runs in the EngineWirePlanarCut
@@ -29,10 +33,11 @@ public class EngineWirePhysics : ModuleRules
         PrivateIncludePaths.Add(Path.Combine(ModuleDirectory, "Private"));
         PrivateDependencyModuleNames.AddRange(new string[] {
             "Core", "CoreUObject", "Engine", "Json", "Projects", "UnrealEd", "AssetRegistry", "AssetTools", "EditorScriptingUtilities", "EngineWire", "RenderCore",
-            "PhysicsCore", "Chaos", "ChaosCore", "GeometryCore", "GeometryCollectionEngine"
+            "PhysicsCore", "Chaos", "ChaosCore", "ChaosVehiclesCore", "GeometryCore", "GeometryCollectionEngine", "EngineWireASP"
         });
 
         string EngineDir = Path.GetFullPath(Target.RelativeEnginePath);
+        PrivateDefinitions.Add(Detect(EngineDir, "BODY_INERTIA_CONDITIONING") ? "MCP_HAS_BODY_INERTIA_CONDITIONING=1" : "MCP_HAS_BODY_INERTIA_CONDITIONING=0");
         // The destruction pack builds on the connection graph with contact areas and the damage model (5.3 on).
         bool bHasStructure = Detect(EngineDir, "GC_STRUCTURE") && Detect(EngineDir, "GC_DAMAGE_MODEL") && Detect(EngineDir, "GC_CONTACT_AREA_METHOD");
         PrivateDefinitions.Add(bHasStructure ? "MCP_HAS_DESTRUCTION=1" : "MCP_HAS_DESTRUCTION=0");

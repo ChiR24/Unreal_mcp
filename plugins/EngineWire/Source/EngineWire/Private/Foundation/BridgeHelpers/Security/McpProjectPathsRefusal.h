@@ -72,6 +72,8 @@ static inline FString McpDescribePathRejection(const TCHAR *Label, const FString
   }
   case EMcpPathRejection::InvalidName:
     return FString::Printf(TEXT("Invalid %s '%s': %s"), Label, *RawPath, *Detail.ToString());
+  case EMcpPathRejection::OutsideCallerPaths:
+    return FString::Printf(TEXT("%s '%s' names content outside the paths this caller may use."), Label, *RawPath);
   default:
     return FString::Printf(TEXT("Invalid %s '%s'."), Label, *RawPath);
   }

@@ -155,6 +155,7 @@ private:
     bool Dispatch(int32 Line, const FMcpGatewayExecutePlan& Plan, const FString& StepId, TSharedPtr<FJsonValue>& Out);
     bool Settle(const FMcpCapturedResponse& Reply, int32 NewErrors, const TArray<FString>& Logged,
                 const TSharedPtr<FJsonObject>& OutputSchema, TSharedPtr<FJsonValue>& Out);
+    bool Contained(); // false, the last step failed, once the request changed content outside the caller's paths
 };
 
 // A trial run (save_recipe's tests, McpRecipes.cpp): the script runs as run_script runs it, then Expect is judged on the

@@ -180,8 +180,10 @@ void FMcpNativeTransport::ServeRemote(FSocket* ClientSocket)
 		ActiveConnectionCount.fetch_sub(1);
 		return;
 	}
+	// On the server's own threads, as a local connection is: the engine's shared workers stay out of reach of anyone on
+	// the internet holding connections open, and a long job on them cannot stall a remote app's calls.
 	FMcpNativeTransport* Transport = this;
-	Async(EAsyncExecution::ThreadPool, [Transport, ClientSocket]()
+	IOPool.Run([Transport, ClientSocket]()
 	{
 		Transport->HandleConnection(ClientSocket, true);
 		Transport->ActiveRemoteCount.fetch_sub(1);

@@ -22,6 +22,8 @@ static bool AddUserParameter(FActionContext& Context)
     {
         return true;
     }
+    // Modify first: the user store is the system's own member, so the add was otherwise neither undoable nor journaled.
+    System->Modify();
     System->GetExposedParameters().AddParameter(FNiagaraVariable(Type, FName(*ParamName)), true);
     MarkDirtyAndVerify(Context, System);
     Context.Result->SetStringField(TEXT("parameterName"), ParamName);

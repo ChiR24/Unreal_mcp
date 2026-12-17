@@ -1,6 +1,9 @@
 #include "Domains/Blueprint/McpBPActionContext.h"
 #include "Domains/Blueprint/Components/McpBPScsOpFields.h"
 #include "Domains/SCS/McpSCSHandlers.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpBPAssetLoad.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpPropCdoComponents.h"
+#include "Foundation/McpCapabilityAuthorization.h"
 #include "Domains/ControlActor/Placement/McpPartPlacement.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
@@ -40,6 +43,19 @@ bool HandleScsAddComponent(const FBlueprintActionContext &Context) {
     return true;
   }
 
+  // A transform or properties are set after the component is added and compiled, so every placed copy has it and
+  // follows them: refused before the add when a placed copy lies outside the caller's paths (a mesh or material is set
+  // on the template before the compile, which each copy takes as it is rebuilt). An empty properties object sets none.
+  const TSharedPtr<FJsonValue> Properties = Payload.IsValid() ? Payload->TryGetField(TEXT("properties")) : nullptr;
+  const bool bSetsValues = Payload.IsValid() && (Payload->HasField(TEXT("location")) || Payload->HasField(TEXT("rotation")) ||
+      Payload->HasField(TEXT("scale")) ||
+      (Properties.IsValid() && Properties->Type == EJson::Object && Properties->AsObject()->Values.Num() > 0));
+  FString LoadedPath, LoadError;
+  if (bSetsValues && McpPropertyCdoComponents::PlacedOutsideCaller(LoadBlueprintAsset(BlueprintPath, LoadedPath, LoadError))) {
+    Bridge.SendAutomationError(RequestingSocket, RequestId, McpPropertyCdoComponents::OutsideCopiesRefusal,
+                               McpAuthorizationCodes::PathNotPermitted);
+    return true;
+  }
   TSharedPtr<FJsonObject> Result = FSCSHandlers::AddSCSComponent(
       BlueprintPath, ComponentClass, ComponentName, ParentName, MeshPath, MaterialPath);
 

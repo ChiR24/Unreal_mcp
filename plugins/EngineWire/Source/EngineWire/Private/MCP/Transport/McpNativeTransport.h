@@ -7,6 +7,7 @@
 #include "MCP/Tasks/McpTaskStore.h"
 #include "Async/Future.h"
 #include <atomic>
+#include "MCP/Transport/McpNativeTransportIOPool.h"
 #include "MCP/Transport/McpNativeTransportConnectionTypes.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpLiveStateRevisions.h"
@@ -60,9 +61,11 @@ public:
 	 * Writes final JSON-RPC result as SSE event, then closes the connection.
 	 * Called from Subsystem::SendAutomationResponse when Socket==nullptr.
 	 * Returns true if a pending request was found and completed.
+	 * OnReached (a reply that told its client of an editor restart) learns, on the game thread, whether the reply reached
+	 * the client: written to its stream or kept as its task's result, or not (the call cancelled, expired or its stream gone).
 	 */
 	bool CompletePendingRequest(const FString& RequestId, bool bSuccess, const FString& Message,
-		const TSharedPtr<FJsonObject>& Result, const FString& ErrorCode);
+		const TSharedPtr<FJsonObject>& Result, const FString& ErrorCode, TFunction<void(bool)> OnReached = nullptr);
 
 	/** Stream progress notification via SSE to the client. */
 	void SendSSEProgressUpdate(const FString& RequestId, float Percent, const FString& Message);
@@ -71,7 +74,9 @@ public:
 
 	bool HasLogEventSubscribers() const;
 
-	int32 BroadcastLogEventNotification(const TSharedPtr<FJsonObject>& Params);
+	// A log event to each of its LogEventRecipients' streams; the number of streams written.
+	int32 BroadcastLogEventNotification(const TSharedPtr<FJsonObject>& Params,
+		TFunctionRef<bool(const FMcpCapabilityPrincipal&)> MayRead);
 
 	/** Clean up requests that have exceeded the timeout. Called from Tick. */
 	void CleanupStaleRequests();
@@ -102,6 +107,13 @@ public:
 	virtual void Stop() override;
 
 private:
+	friend class FMcpPathGateLogReachTest;
+
+	// The subscribed sessions a log event goes to: each with a principal on record (GetSessionPrincipal) that MayRead
+	// allows. A session with none (one closing as the event is sent) is sent nothing, never read as one held to no path;
+	// one whose principal predates the current authority (RecentAuthorityRevision) nothing until its next request.
+	TSet<FString> LogEventRecipients(TFunctionRef<bool(const FMcpCapabilityPrincipal&)> MayRead);
+
 	enum class ESessionValidationResult
 	{
 		Valid,
@@ -227,7 +239,9 @@ private:
 	// re-verified on every later request so a client can never present one token at initialize and a different one
 	// afterwards, nor use the session through the other door. GetSessionPrincipal answers the request this thread
 	// serves with its own principal (FMcpNativeRequestScope), never with what a concurrent request stored.
-	FMcpCapabilityPrincipal GetSessionPrincipal(const FString& SessionId);
+	// bOutOnRecord, when given, says whether the session has one (the request this thread serves on it, or the one bound
+	// to it): what a stream sent to sessions reads, so a session with none is never taken for one held to no path.
+	FMcpCapabilityPrincipal GetSessionPrincipal(const FString& SessionId, bool* bOutOnRecord = nullptr);
 	bool VerifySessionPrincipal(const FString& SessionId, const FMcpCapabilityPrincipal& Presented);
 
 	ESessionValidationResult ValidateSession(
@@ -316,6 +330,7 @@ private:
 	FSocket* ListenSocket = nullptr;
 	FRunnableThread* Thread = nullptr;
 	TFuture<void> KeepaliveLoopFuture;  // background keepalive thread (joined in Shutdown)
+	FMcpNativeTransportIOPool IOPool; // connection handlers and socket writes (McpNativeTransportIOPool.h)
 	FEvent* StopEvent = nullptr;
 	FEvent* BindCompleteEvent = nullptr;
 	std::atomic<bool> bStopping{false};

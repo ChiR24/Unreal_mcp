@@ -15,6 +15,7 @@
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 #include "Engine/Level.h"
 #include "Engine/LevelScriptBlueprint.h"
 #include "GameFramework/GameModeBase.h"
@@ -34,7 +35,8 @@ namespace
 {
 constexpr int32 MaxContexts = 200;
 
-// The mapping contexts under /Game that map Action (to Key, when one is given); with no Action, every one.
+// The mapping contexts under /Game the caller may see that map Action (to Key, when one is given); with no Action,
+// every one. A context is named by its short name, which the reply funnel cannot judge, so another team's is never read.
 TArray<UInputMappingContext*> ContextsMapping(const UInputAction* Action, const FKey& Key)
 {
     FARFilter Filter;
@@ -42,7 +44,7 @@ TArray<UInputMappingContext*> ContextsMapping(const UInputAction* Action, const 
     Filter.bRecursivePaths = true;
     MCP_AR_FILTER_ADD_CLASS(Filter, UInputMappingContext::StaticClass());
     TArray<FAssetData> Assets;
-    FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get().GetAssets(Filter, Assets);
+    McpHandlerUtils::GetHeldAssets(FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get(), Filter, Assets);
     TArray<UInputMappingContext*> Out;
     for (int32 Index = 0; Index < Assets.Num() && Index < MaxContexts; ++Index)
     {

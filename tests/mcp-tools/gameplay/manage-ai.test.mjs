@@ -734,6 +734,19 @@ const testCases = [
     ] },
     { scenario: 'ERROR: plan_crowd_schedule on the plan Blueprint where the walker\'s obstacle is kept', toolName: 'manage_ai', arguments: { action: 'plan_crowd_schedule', schedule: CROWD_DAY, home: CROWD_HOME, objects: CROWD_OBJECTS, name: CROWD,
       blueprintPath: `${TEST_FOLDER}/BP_CrowdWalker_${ts}_Obstacle`, agentBlueprint: `${TEST_FOLDER}/BP_CrowdWalker_${ts}` }, expected: 'error|INVALID_ARGUMENT' },
+    // A project's own Blueprint where an agent's seat obstacle would be kept (here a guard's barricade, named like it) is
+    // never taken over: the plan is refused before anything is written, and the barricade keeps its mesh and gets no
+    // nav modifier.
+    { scenario: 'Setup: a guard Character', toolName: 'manage_blueprint', arguments: { action: 'create', name: `BP_CrowdGuard_${ts}`, savePath: TEST_FOLDER, parentClass: 'Character' }, expected: 'success' },
+    { scenario: 'Setup: the project\'s own barricade named like the guard\'s obstacle', toolName: 'manage_blueprint', arguments: { action: 'create', name: `BP_CrowdGuard_${ts}_Obstacle`, savePath: TEST_FOLDER, parentClass: 'Actor' }, expected: 'success' },
+    { scenario: 'Setup: the barricade\'s barrier mesh', toolName: 'manage_blueprint', arguments: { action: 'add_component', blueprintPath: `${TEST_FOLDER}/BP_CrowdGuard_${ts}_Obstacle`, componentClass: 'StaticMeshComponent', componentName: 'Barrier' }, expected: 'success' },
+    { scenario: 'ERROR: plan_crowd_schedule for guards whose obstacle would take over the barricade', toolName: 'manage_ai', arguments: { action: 'plan_crowd_schedule', schedule: CROWD_DAY, home: CROWD_HOME, objects: CROWD_OBJECTS, name: `${CROWD}Guards`,
+      blueprintPath: `${TEST_FOLDER}/BP_CrowdSchedule`, agentBlueprint: `${TEST_FOLDER}/BP_CrowdGuard_${ts}` }, expected: 'error|ASSET_EXISTS' },
+    { scenario: 'ERROR: the barricade was given no nav modifier', toolName: 'inspect', arguments: { action: 'get_component_details', blueprintPath: `${TEST_FOLDER}/BP_CrowdGuard_${ts}_Obstacle`,
+      componentName: 'CrowdObstacle' }, expected: 'error|COMPONENT_NOT_FOUND' },
+    { scenario: 'READ: the barricade keeps its barrier mesh', toolName: 'inspect', arguments: { action: 'get_component_details', blueprintPath: `${TEST_FOLDER}/BP_CrowdGuard_${ts}_Obstacle`,
+      componentName: 'Barrier' }, expected: 'success' },
+    { scenario: 'ERROR: the refused plan placed no plan actor', toolName: 'control_actor', arguments: { action: 'get_transform', actorName: `CrowdSchedule_${CROWD}Guards` }, expected: 'error|ACTOR_NOT_FOUND' },
     { scenario: 'ERROR: verify_crowd_schedule with home high above the floor', toolName: 'manage_ai', arguments: { action: 'verify_crowd_schedule', schedule: CROWD_DAY, home: [CO, CO + 1500, 3000], objects: CROWD_OBJECTS }, expected: 'error|HOME_OFF_NAVMESH' },
     { scenario: 'ERROR: verify_crowd_schedule on an actor that holds no plan', toolName: 'manage_ai', arguments: { action: 'verify_crowd_schedule', plan: crowdName('Floor') }, expected: 'error|NOT_A_CROWD_SCHEDULE' },
     { scenario: 'ERROR: plan_crowd_schedule with an agent that is no Character', toolName: 'manage_ai', arguments: { action: 'plan_crowd_schedule', schedule: CROWD_DAY, home: CROWD_HOME, agentBlueprint: `${TEST_FOLDER}/BP_CrowdSchedule` }, expected: 'error|NOT_A_CHARACTER' },
@@ -741,6 +754,7 @@ const testCases = [
     { scenario: 'Cleanup: the crowd scene', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: CROWD_TAG }, expected: 'success|not found' },
     { scenario: 'Cleanup: the crowd plan', toolName: 'control_actor', arguments: { action: 'delete', actorName: `CrowdSchedule_${CROWD}` }, expected: 'success|not found' },
     { scenario: 'Cleanup: the ogres\' plan', toolName: 'control_actor', arguments: { action: 'delete', actorName: `CrowdSchedule_${CROWD}Ogres` }, expected: 'success|not found' },
+    { scenario: 'Cleanup: the guards\' plan', toolName: 'control_actor', arguments: { action: 'delete', actorName: `CrowdSchedule_${CROWD}Guards` }, expected: 'success|not found' },
     ...[0, 1, 2, 3].map((index) => ({ scenario: `Cleanup: crowd agent ${index}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: `Crowd_${CROWD}_${index}` }, expected: 'success|not found' })),
     { scenario: 'Cleanup: the crowd nav bounds', toolName: 'control_actor', arguments: { action: 'delete', actorName: crowdName('Bounds') }, expected: 'success|not found' },
 

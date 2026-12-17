@@ -105,6 +105,8 @@ bool HandleBuildSnapshotAndDeletionAction(const FString &LowerSub, FEnvironmentB
 bool HandleBuildSnapshotAction(const FString &LowerSub, FEnvironmentBuildContext &Context);
 bool HandleBuildLandscapeAndFoliageAction(const FString &LowerSub, FEnvironmentBuildContext &Context);
 bool HandleBuildSkyWeatherAction(const FString &LowerSub, FEnvironmentBuildContext &Context);
+// create_sky_sphere: the sky atmosphere, sun and sky light rig (the level's own atmosphere and sky light reused).
+bool CreateSkySphereRig(FEnvironmentBuildContext &Context);
 bool HandleBuildWaterAction(const FString &LowerSub, FEnvironmentBuildContext &Context);
 
 }

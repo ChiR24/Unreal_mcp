@@ -187,6 +187,9 @@ ALandscape *McpFindLandscape(const TSharedPtr<FJsonObject> &Payload, FString *Ou
   LandscapePath.TrimStartAndEndInline();
   if (!LandscapePath.IsEmpty()) {
     LandscapePath = McpRootedContentPath(LandscapePath);
+    if (LandscapePath.IsEmpty()) {
+      return nullptr; // a relative path outside the caller's paths names no landscape it may reach, not one by name
+    }
   }
   return FindLandscapeBy(LandscapeName, LandscapePath, OutAmbiguous);
 }

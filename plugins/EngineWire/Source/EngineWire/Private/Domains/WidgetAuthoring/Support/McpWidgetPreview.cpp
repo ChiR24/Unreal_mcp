@@ -213,9 +213,13 @@ bool HandleWidgetAuthoringPreview(
     if (McpDeferForShaderCompile(Payload, [Weak = TWeakObjectPtr<UEngineWireSubsystem>(&Subsystem), RequestId,
                                            RequestingSocket, ResultJson](const TSharedPtr<FJsonObject>& Resumed)
         {
+            // Drawn again from the core ticker, after the dispatch ended: inside the request's brackets again.
             if (UEngineWireSubsystem* Self = Weak.Get())
             {
-                HandleWidgetAuthoringPreview(*Self, RequestId, TEXT("preview_widget"), Resumed, RequestingSocket, ResultJson);
+                Self->RunLatentReply(RequestId, TEXT("manage_widget_authoring preview_widget"), [Self, RequestId, Resumed, RequestingSocket, ResultJson]()
+                {
+                    HandleWidgetAuthoringPreview(*Self, RequestId, TEXT("preview_widget"), Resumed, RequestingSocket, ResultJson);
+                });
             }
         }))
     {

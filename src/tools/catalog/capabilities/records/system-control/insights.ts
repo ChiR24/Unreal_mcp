@@ -146,7 +146,7 @@ export const INSIGHTS_RECORDS: readonly CapabilityRecordSource[] = [
     family: FAM,
     summary: 'Stop the active trace session.',
     whenToUse: ['The trace session must be terminated.'],
-    whenNotToUse: ['The session should only be paused (use pause_session).'],
+    whenNotToUse: ['The session should only be paused (use pause_session).', 'Answers status stopped once the trace has closed; still connected 2 s after the stop, it fails TRACE_STOP_PENDING with status stopping (call again).'],
     inputProps: {},
     required: [],
     effect: 'write',

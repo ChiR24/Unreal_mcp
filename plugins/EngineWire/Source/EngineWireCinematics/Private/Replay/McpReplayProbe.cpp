@@ -25,10 +25,11 @@
 #include "NetworkReplayStreaming.h"
 #include "ReplaySubsystem.h"
 #include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpReplay
 {
-UWorld* PlayWorld() { return GEditor ? GEditor->PlayWorld.Get() : nullptr; }
+UWorld* PlayWorld() { return McpHandlerUtils::GetPlayWorld(); }
 
 UReplaySubsystem* ReplayOf(UWorld* World)
 {
@@ -81,6 +82,7 @@ void FProbe::Start(UWorld& World)
 		Finish(false, FString::Printf(TEXT("No movable actor named %s in Play."), *FString::Join(Unknown, TEXT(", "))), TEXT("NOT_FOUND"));
 		return;
 	}
+	Game = World.GetGameInstance();
 	ReplayOf(&World)->RecordReplay(Name, Name, {}, nullptr);
 	Deadline = FPlatformTime::Seconds() + Interval * Samples * 2.0 + 15.0;
 	// The ticker holds the probe until it answers (Finish removes it).
@@ -92,24 +94,28 @@ void FProbe::Finish(bool bOk, const FString& Message, const TCHAR* Code, const T
 	FTSTicker::GetCoreTicker().RemoveTicker(Handle);
 	if (UEngineWireSubsystem* Live = Bridge.Get())
 	{
-		if (bOk)
-		{
-			Live->SendAutomationResponse(Socket, RequestId, true, Message, Result);
-		}
-		else
-		{
-			Live->SendAutomationError(Socket, RequestId, Message, Code);
-		}
+		// Mostly answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal,
+		// change watch, undo block, journal), which a reply sent straight from here would skip. From Start, still inside
+		// the dispatch, it runs at once.
+		Live->RunLatentReply(RequestId, TEXT("manage_sequence verify_replay"),
+			[Live, Socket = Socket, RequestId = RequestId, bOk, Message, Result, ErrorCode = FString(Code ? Code : TEXT(""))]()
+			{
+				if (bOk) { Live->SendAutomationResponse(Socket, RequestId, true, Message, Result); }
+				else { Live->SendAutomationError(Socket, RequestId, Message, ErrorCode); }
+			});
 	}
 }
 
 bool FProbe::Tick(float)
 {
 	const TSharedRef<FProbe> Keep = AsShared();
-	UWorld* World = PlayWorld();
+	// The ticker runs with no caller, so PlayWorld() judges nothing here: only a world of the session the probe started
+	// in is read (the replay loads one of its own), and one of any other session ends the probe as Play stopped.
+	UWorld* const Seen = PlayWorld();
+	UWorld* World = Seen && Seen->GetGameInstance() == Game.Get() ? Seen : nullptr;
 	UReplaySubsystem* Replay = ReplayOf(World);
 	const bool bLate = FPlatformTime::Seconds() > Deadline;
-	if ((!World || !Replay) && Stage == EStage::Loading && !bLate)
+	if (Seen == World && (!World || !Replay) && Stage == EStage::Loading && !bLate)
 	{
 		return true;  // the replay's level is loading in place of the session's
 	}

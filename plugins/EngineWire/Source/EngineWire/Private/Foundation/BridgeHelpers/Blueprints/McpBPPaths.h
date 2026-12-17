@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Misc/PackageName.h"
 #include "Foundation/BridgeHelpers/Security/McpAssetPathCanonical.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 #include "AssetRegistry/AssetData.h"
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -33,10 +34,13 @@ static inline bool McpAssetExists(const FString &Path, FAssetData *OutData = nul
 
 // The asset at this path, loaded when it is not in memory yet; nullptr when there
 // is none. UEditorAssetLibrary::LoadAsset refuses the same way during PIE, so a
-// sound, class or Blueprint path used while the game ran read as missing.
+// sound, class or Blueprint path used while the game ran read as missing. Nor is
+// one the active caller may not reach (McpCapabilityPrincipal::ActiveRequestPermitsReference)
+// loaded: to a path-restricted caller another team's asset is absent.
 static inline UObject *McpLoadAsset(const FString &Path) {
   FAssetData Data;
-  UObject *Asset = McpAssetExists(Path, &Data) ? Data.GetAsset() : nullptr;
+  const bool bHeld = McpAssetExists(Path, &Data) && McpCapabilityPrincipal::ActiveRequestPermitsReference(Data.PackageName.ToString());
+  UObject *Asset = bHeld ? Data.GetAsset() : nullptr;
   return IsValid(Asset) ? Asset : nullptr;
 }
 

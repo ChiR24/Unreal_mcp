@@ -20,8 +20,22 @@ const relativeImportSource = `Saved/mcp-manage-asset-${ts}.obj`;
 const CONFIG_NAMED_MATERIAL = `M_ConfigNamed_${ts}`;
 const configFixture = path.join(projectDir, 'Saved', 'Config', 'MCPTest', 'ConfigRefs.ini');
 
+// Two glTF files exported from one Blender scene each: a mesh named after the file and a second one both call "Lid".
+const CLASH_A = `ClashA_${ts}`;
+const CLASH_B = `ClashB_${ts}`;
+const CLASH_DIR = `${TEST_FOLDER}/Clash_${ts}`;
+const clashGltf = (main) => JSON.stringify({
+  asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0, 1] }],
+  nodes: [{ name: main, mesh: 0 }, { name: 'Lid', mesh: 1, translation: [0, 0, 100] }],
+  meshes: [main, 'Lid'].map((name) => ({ name, primitives: [{ attributes: { POSITION: 0 } }] })),
+  accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [100, 100, 0] }],
+  bufferViews: [{ buffer: 0, byteLength: 36 }],
+  buffers: [{ byteLength: 36, uri: `data:application/octet-stream;base64,${Buffer.from(new Float32Array([0, 0, 0, 0, 100, 0, 100, 0, 0]).buffer).toString('base64')}` }],
+});
+
 // The parameter audit imports this suite only to read its cases; it must not write the fixture.
-if (!Array.isArray(globalThis.__capturedToolSuites)) {
+const writesFixtures = !Array.isArray(globalThis.__capturedToolSuites);
+if (writesFixtures) {
   fs.mkdirSync(path.dirname(projectImportSource), { recursive: true });
   fs.writeFileSync(projectImportSource, [
     'o MCPManageAssetImport',
@@ -33,6 +47,7 @@ if (!Array.isArray(globalThis.__capturedToolSuites)) {
   ].join('\n'));
   fs.mkdirSync(path.dirname(configFixture), { recursive: true });
   fs.writeFileSync(configFixture, `[MCPTest]\nMaterial=${TEST_FOLDER}/${CONFIG_NAMED_MATERIAL}.${CONFIG_NAMED_MATERIAL}\n`);
+  for (const file of [CLASH_A, CLASH_B]) fs.writeFileSync(path.join(projectDir, 'Saved', `${file}.gltf`), clashGltf(file));
 }
 
 const asset = (name) => `${TEST_FOLDER}/${name}`;
@@ -112,6 +127,13 @@ const testCases = [
   { scenario: 'ERROR: reimport engine content', toolName: 'manage_asset', arguments: { action: 'reimport', assetPaths: ['/Engine/BasicShapes/Cube'] }, consent: { capability: 'asset.reimport', acknowledge: 'explicit' }, expected: 'error|ENGINE_CONTENT' },
   { scenario: 'ERROR: one sourceFile for two assets', toolName: 'manage_asset', arguments: { action: 'reimport', assetPaths: [IMPORTED_MESH, BASE_MATERIAL], sourceFile: relativeImportSource }, consent: { capability: 'asset.reimport', acknowledge: 'explicit' }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'SECURITY: reimport refuses a source file outside the project', toolName: 'manage_asset', arguments: { action: 'reimport', assetPaths: [IMPORTED_MESH], sourceFile: '/etc/passwd' }, consent: { capability: 'asset.reimport', acknowledge: 'explicit' }, expected: 'error|SECURITY_VIOLATION' },
+  // The second file's Lid is made beside the first's, which stays the first file's (UE 5.7 and later: on an older engine
+  // the file's assets do not all land in the one folder, and none is renamed).
+  { scenario: 'SETUP: import a glTF with a second mesh called Lid', minEngine: '5.7', toolName: 'manage_asset', arguments: { action: 'import', sourcePath: `Saved/${CLASH_A}.gltf`, destinationPath: CLASH_DIR, save: true }, expected: 'success' },
+  { scenario: 'ACTION: import another glTF with a mesh called Lid into the same folder', minEngine: '5.7', toolName: 'manage_asset', arguments: { action: 'import', sourcePath: `Saved/${CLASH_B}.gltf`, destinationPath: CLASH_DIR, save: true }, expected: 'success', assertions: [
+    { path: 'structuredContent.receipt.warnings', includes: `The file's StaticMesh Lid was imported as ${CLASH_DIR}/${CLASH_B}_Lid: ${CLASH_DIR}/Lid is already there and was left as it was.`, label: 'the warning names the Lid made beside the first' }] },
+  { scenario: 'INFO: the first file\'s Lid is still its own', minEngine: '5.7', foldTwin: false, toolName: 'manage_asset', arguments: { action: 'get_metadata', assetPath: `${CLASH_DIR}/Lid` }, expected: 'success', assertions: [{ path: 'structuredContent.result.tags.AssetImportData', includes: `${CLASH_A}.gltf`, label: 'imported from the first file' }] },
+  { scenario: 'INFO: the second file\'s Lid came in beside it', minEngine: '5.7', foldTwin: false, toolName: 'manage_asset', arguments: { action: 'get_metadata', assetPath: `${CLASH_DIR}/${CLASH_B}_Lid` }, expected: 'success', assertions: [{ path: 'structuredContent.result.tags.AssetImportData', includes: `${CLASH_B}.gltf`, label: 'imported from the second file' }] },
   { scenario: 'ACTION: import with importAnimations on a mesh-only source', toolName: 'manage_asset', arguments: { action: 'import', sourcePath: relativeImportSource, destinationPath: asset(`SM_ImportedAnim_${ts}.SM_ImportedAnim_${ts}`), importAnimations: true, save: false }, expected: 'error|NO_ANIMATION_TAKE' },
   { scenario: 'ACTION: import refuses an unresolvable skeletonPath', toolName: 'manage_asset', arguments: { action: 'import', sourcePath: relativeImportSource, destinationPath: asset(`SM_ImportedSkel_${ts}`), skeletonPath: '/Game/DoesNotExist/SK_Missing', save: false }, expected: 'error|skeleton' },
   { scenario: 'SECURITY: import rejects absolute host path', toolName: 'manage_asset', arguments: { action: 'import', sourcePath: '/etc/passwd', destinationPath: asset(`T_AbsoluteImport_${ts}`) }, expected: 'error|SECURITY_VIOLATION' },
@@ -249,9 +271,9 @@ const testCases = [
   // held one such asset. The held one is kept and named with its holder, and the rest go.
   { scenario: 'Setup: a cube of the open level that uses the held material', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: `MCP_BulkHolder_${ts}`, location: { x: 0, y: 0, z: 100 } }, expected: 'success' },
   { scenario: 'Setup: the cube wears it', toolName: 'control_actor', arguments: { action: 'set_material', actorName: `MCP_BulkHolder_${ts}`, materialPath: asset(`M_BulkHeld_${ts}`), materialSlot: 0 }, expected: 'success' },
-  { scenario: 'ACTION: bulk_delete keeps an asset something loaded holds and deletes the rest', toolName: 'manage_asset', arguments: { action: 'bulk_delete', assetPaths: [asset(`M_BulkHeld_${ts}`), asset(`M_BulkFree_${ts}`)], fixupRedirectors: false }, expected: 'success', assertions: [
-    { path: 'structuredContent.result.held', length: 1, label: 'the worn material is kept' },
-    { path: 'structuredContent.result.held.0.heldBy', minLength: 1, label: 'with what holds it' },
+  { scenario: 'ACTION: bulk_delete keeps an asset an actor in the open level uses and deletes the rest', toolName: 'manage_asset', arguments: { action: 'bulk_delete', assetPaths: [asset(`M_BulkHeld_${ts}`), asset(`M_BulkFree_${ts}`)], fixupRedirectors: false }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.referenced', length: 1, label: 'the worn material is kept' },
+    { path: 'structuredContent.result.referenced.0.referencedBy', minLength: 1, label: 'with the level that uses it' },
   ] },
   { scenario: 'READ: the material beside it is gone', toolName: 'manage_asset', arguments: { action: 'exists', assetPath: asset(`M_BulkFree_${ts}`) }, expected: 'success', assertions: [{ path: 'structuredContent.result.exists', equals: false, label: 'the free one was deleted' }] },
   { scenario: 'READ: the held material is still there', toolName: 'manage_asset', arguments: { action: 'exists', assetPath: asset(`M_BulkHeld_${ts}`) }, expected: 'success', assertions: [{ path: 'structuredContent.result.exists', equals: true, label: 'the held one was kept' }] },
@@ -325,6 +347,8 @@ const testCases = [
     { scenario: 'CONFIG: set_blend_mode', toolName: 'manage_asset', arguments: { action: 'set_blend_mode', assetPath: MATERIAL_PATH, blendMode: 'Masked' }, expected: 'success' },
     { scenario: 'CONFIG: set_shading_model', toolName: 'manage_asset', arguments: { action: 'set_shading_model', assetPath: MATERIAL_PATH, shadingModel: 'DefaultLit' }, expected: 'success' },
     { scenario: 'CONFIG: set_material_domain', toolName: 'manage_asset', arguments: { action: 'set_material_domain', assetPath: MATERIAL_PATH, materialDomain: 'Surface' }, expected: 'success' },
+    { scenario: 'CONFIG: set_translucency_lighting_mode lights translucency per pixel', toolName: 'manage_asset', arguments: { action: 'set_translucency_lighting_mode', assetPath: MATERIAL_PATH, translucencyLightingMode: 'SurfacePerPixelLighting' }, expected: 'success', assertions: [{ path: 'structuredContent.result.translucencyLightingMode', equals: 'SurfacePerPixelLighting', label: 'the mode written' }] },
+    { scenario: 'ERROR: an unknown translucency lighting mode', toolName: 'manage_asset', arguments: { action: 'set_translucency_lighting_mode', assetPath: MATERIAL_PATH, translucencyLightingMode: 'Glowing' }, expected: 'error|INVALID_ENUM' },
     { scenario: 'CONFIG: set_two_sided', toolName: 'manage_asset', arguments: { action: 'set_two_sided', assetPath: MATERIAL_PATH, value: true, save: false }, expected: 'success', assertions: [{ path: 'structuredContent.result.twoSided', equals: true, label: 'two-sided on' }] },
     { scenario: 'CONFIG: set_two_sided false turns it off', toolName: 'manage_asset', arguments: { action: 'set_two_sided', assetPath: MATERIAL_PATH, value: false, save: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.twoSided', equals: false, label: 'value false is honoured' }] },
 
@@ -617,4 +641,10 @@ const testCases = [
 
 // An editor started with -nullrhi draws no text into a texture (create_text_texture: NO_RENDERER) and exports no skinned
 // FBX (RENDERING_UNAVAILABLE): those cases are skipped there, and run in an editor that renders.
-runToolTests('manage-asset', testCases, { absentOn: ['NO_RENDERER', 'RENDERING_UNAVAILABLE'] });
+const run = runToolTests('manage-asset', testCases, { absentOn: ['NO_RENDERER', 'RENDERING_UNAVAILABLE'] });
+// The two glTF files are the suite's alone (named for this run): deleted once it has run, whatever the outcome.
+if (writesFixtures) {
+  run.finally(() => {
+    for (const file of [CLASH_A, CLASH_B]) fs.rmSync(path.join(projectDir, 'Saved', `${file}.gltf`), { force: true });
+  });
+}

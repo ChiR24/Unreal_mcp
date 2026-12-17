@@ -137,7 +137,11 @@ private:
 			}
 			else
 			{
+#if MCP_HAS_MUTABLE_ENUM_PARAMETER_SETTER
+				Instance->SetEnumParameterSelectedOption(Choices[Choice].Name, Choices[Choice].Options[Picks[Choice]]);
+#else
 				Instance->SetIntParameterSelectedOption(Choices[Choice].Name, Choices[Choice].Options[Picks[Choice]]);
+#endif
 			}
 		}
 		bWaiting = true;
@@ -206,8 +210,16 @@ private:
 				Result->SetField(Field.Key, Field.Value);
 			}
 		}
-		Live->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%s: %d instances of %d choices; %s."), *Object->GetName(), Outcomes.Num(), Choices.Num(),
-			*Result->GetStringField(TEXT("verdict"))), Result);
+		// Answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal, change
+		// watch, undo block, journal), which a reply sent straight from here would skip. make_customizable_object sweeps
+		// with its own fields (Extra), verify_customizable_object without.
+		const FString Message = FString::Printf(TEXT("%s: %d instances of %d choices; %s."), *Object->GetName(), Outcomes.Num(), Choices.Num(),
+			*Result->GetStringField(TEXT("verdict")));
+		Live->RunLatentReply(RequestId, Extra ? TEXT("animation_physics make_customizable_object") : TEXT("animation_physics verify_customizable_object"),
+			[Live, Socket = Socket, RequestId = RequestId, Message, Result]()
+			{
+				Live->SendAutomationResponse(Socket, RequestId, true, Message, Result);
+			});
 		Instance.Reset();
 	}
 };
@@ -261,13 +273,23 @@ void StartSweep(UEngineWireSubsystem& Bridge, const FString& RequestId, const TS
 		const EMutableParameterType Type = Object.GetParameterTypeByName(Name);
 		FChoice Choice;
 		Choice.Name = Name;
-		if (Type == EMutableParameterType::Bool && !Object.IsParameterMultidimensional(Name))
+#if MCP_HAS_MUTABLE_PARAMETER_RANGES
+		const bool bRanged = Object.IsParameterMultidimensional(Name);
+#else
+		const bool bRanged = false;
+#endif
+#if MCP_HAS_MUTABLE_ENUM_PARAMETER_TYPE
+		const EMutableParameterType EnumType = EMutableParameterType::Enum;
+#else
+		const EMutableParameterType EnumType = EMutableParameterType::Int;
+#endif
+		if (Type == EMutableParameterType::Bool && !bRanged)
 		{
 			Choice.bBool = true;
 			Choice.Options = {TEXT("false"), TEXT("true")};
 			Choice.Default = Object.GetBoolParameterDefaultValue(Name) ? 1 : 0;
 		}
-		else if (Type == EMutableParameterType::Int && !Object.IsParameterMultidimensional(Name))
+		else if (Type == EnumType && !bRanged)
 		{
 			for (int32 Value = 0; Value < Object.GetEnumParameterNumValues(Name); ++Value)
 			{

@@ -38,7 +38,7 @@ McpSpawnActorInWorld(UWorld *TargetWorld, UClass *ActorClass, const FVector &Loc
   SpawnParams.SpawnCollisionHandlingOverride =
       ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
   SpawnParams.ObjectFlags |= RF_Transactional;
-  if (TargetWorld != GEditor->PlayWorld) {
+  if (!TargetWorld->IsPlayInEditor()) {
     SpawnParams.OverrideLevel = TargetWorld->GetCurrentLevel();
     TargetWorld->Modify();
   }
