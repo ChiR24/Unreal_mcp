@@ -1,10 +1,10 @@
 # EngineWire
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Unreal Engine](https://img.shields.io/badge/Unreal%20Engine-5.0--5.8-orange)](https://www.unrealengine.com/)
+[![Unreal Engine](https://img.shields.io/badge/Unreal%20Engine-5.0--5.9-orange)](https://www.unrealengine.com/)
 [![GitHub](https://img.shields.io/badge/GitHub-ChiR24/Unreal__mcp-blueviolet?logo=github)](https://github.com/ChiR24/Unreal_mcp)
 
-An Unreal Editor plugin that lets AI assistants (Claude, Cursor, VS Code, Windsurf and any other MCP client) drive the editor through the Model Context Protocol. It exposes **one** MCP tool, `unreal`, that reaches nearly 400 editor capabilities, and it does all the work itself, on the editor's game thread.
+An Unreal Editor plugin that lets AI assistants (Claude, Cursor, VS Code, Windsurf and any other MCP client) drive the editor through the Model Context Protocol. It exposes **one** MCP tool, `unreal`, that reaches over 750 editor capabilities (453 in the 0.6.0 release), and it does all the work itself, on the editor's game thread.
 
 Clients reach it in one of two ways:
 
@@ -24,7 +24,10 @@ Clients reach it in one of two ways:
 | **Materials and worlds** | Material graphs and instances, textures, lighting, landscapes, foliage, Niagara, PCG |
 | **Gameplay** | Characters, animation, Control Rig, Gameplay Ability System, AI (Behavior Trees, State Trees, EQS), Enhanced Input, networking |
 | **Cinematics and audio** | Level Sequences, cameras, Movie Render Queue, Take Recorder, Sound Cues, MetaSounds |
-| **Play and verify** | Play-In-Editor with synthetic input, screenshots, logs, profiling, Python, packaging |
+| **Play and verify** | Play-In-Editor with synthetic input, runs judged as they play, video capture, screenshots, logs, profiling, Python, packaging |
+| **Build it, then prove it** | Levels proved reachable and finishable, dungeons solved so they can be played, buildings, interiors and lighting moods judged by matching audits, play tests kept from what a call expects |
+| **Engines inside** | A Datalog engine, an e-graph, OR-Tools CP-SAT, the clingo answer set solver and a spatial core over Manifold |
+| **Agents and evidence** | Several agents in one editor (leases, per-agent rollback, branches), a tamper-evident receipt ledger, long calls as MCP tasks |
 
 The full list is the generated [Action Reference](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/action-reference.generated.md).
 
@@ -32,7 +35,7 @@ The full list is the generated [Action Reference](https://github.com/ChiR24/Unre
 
 ## Requirements
 
-- **Unreal Engine** 5.0 to 5.8
+- **Unreal Engine** 5.0 to 5.9
 - **Platforms:** Win64, macOS and Linux editors. The plugin is editor-only and never ships in a packaged game.
 - **A project with C++ code** to build the plugin from source. Installing from [Fab](https://www.fab.com/listings/9407137f-14b3-44a8-af0e-e9c6a9c9f6fc) or from [prebuilt binaries](https://github.com/ChiR24/Unreal_mcp/wiki/Installation#option-c-prebuilt-binaries) needs no compiler and works in Blueprint-only projects.
 - **Node.js 20.19+**, only for the stdio route
@@ -52,17 +55,20 @@ Fab updates follow Epic's review, so the Fab build can trail the newest [release
 
 ### Install from source
 
-1. Copy this `EngineWire` folder into your project:
+1. Copy this `EngineWire` folder into your project, with the `EngineWire*` bridge plugin folders that come beside it (each holds the actions that link one optional engine plugin, and stays off until `system_control enable_plugin` turns that engine plugin on and the editor restarts):
 
    ```text
    YourProject/Plugins/EngineWire/
+   YourProject/Plugins/EngineWireDMX/   (and the other EngineWire* folders)
    ```
 
-   Using a clone of the repository instead? You can reference the plugin in place, so `git pull` updates it, by adding the repository's `plugins` folder to your `.uproject`:
+   Using a clone of the repository instead? You can reference the plugins in place, so `git pull` updates them, by adding the repository's `plugins` folder to your `.uproject`:
 
    ```json
    "AdditionalPluginDirectories": ["C:/Path/To/Unreal_mcp/plugins"]
    ```
+
+   A clone does not carry the OR-Tools CP-SAT libraries the layout engine loads: run `npm run ortools:fetch` in it first (release archives already hold them).
 
 2. Open the project. When Unreal asks to rebuild the missing modules, answer **Yes**. If it says *"Engine modules cannot be compiled at runtime"*, generate project files (right-click the `.uproject`), build the Editor target once in Visual Studio, Rider or Xcode, and reopen.
 3. Check the status bar at the bottom-right of the level editor: **`MCP :3000 (0)`** means the plugin is loaded and serving MCP on port `3000`; **`MCP off`** means it is loaded with the native server off.
@@ -72,7 +78,7 @@ The plugin declares the engine plugins it uses, so Unreal enables them with it:
 - **Always enabled:** Python Editor Script Plugin, Editor Scripting Utilities, Niagara, Gameplay Abilities, Smart Objects, MetaSound, Movie Render Queue and its Additional Render Passes, Takes
 - **Optional**, used when present: Sequencer, Control Rig, IK Rig, Niagara Editor, Behavior Tree and EQS editors, StateTree, Enhanced Input, Geometry Scripting, PCG, Interchange, Online Subsystem, Fab and others. The full table is in [Installation](https://github.com/ChiR24/Unreal_mcp/wiki/Installation#engine-plugins-it-uses).
 
-A capability whose engine plugin is missing returns an error; everything else keeps working.
+A capability whose engine plugin is missing returns an error naming it; everything else keeps working.
 
 ---
 
@@ -80,7 +86,7 @@ A capability whose engine plugin is missing returns an error; everything else ke
 
 ### Route A: native HTTP (no Node.js)
 
-1. In **Edit › Project Settings › Plugins › EngineWire**, tick **Enable Native MCP Server** (port `3000` by default) and restart the editor. The status bar now reads **`MCP :3000 (0)`**.
+1. **Enable Native MCP Server** is on by default (**Edit › Project Settings › Plugins › EngineWire**, port `3000`); the status bar reads **`MCP :3000 (0)`**. Fab's 0.6.0 build ships with it off: tick it and restart the editor.
 2. Read the capability token the plugin generated at `<YourProject>/Saved/MCP/capability-token`. Treat it like a password.
 3. Add the server to your client, sending the token in the `X-MCP-Capability-Token` header.
 
@@ -125,7 +131,11 @@ Add this to your client's MCP configuration, for example Claude Desktop's `claud
 }
 ```
 
-`UE_PROJECT_PATH` (the project folder or its `.uproject`) is how the proxy finds the capability token (`MCP_AUTOMATION_CAPABILITY_TOKEN` overrides it). `UNREAL_MCP_URL` points it at another endpoint (default `http://127.0.0.1:3000/mcp`). Pair it with a 0.6 plugin; a 0.5.x plugin serves its 23 separate tools instead of the `unreal` gateway.
+`UE_PROJECT_PATH` (the project folder or its `.uproject`) is how the proxy finds the capability token (`MCP_AUTOMATION_CAPABILITY_TOKEN` overrides it) and, on `dev` (not yet in a released package), from `Saved/MCP/endpoint.json`, the port the editor listens on. `UNREAL_MCP_URL` points it at a fixed endpoint instead (default `http://127.0.0.1:3000/mcp`). Pair it with a 0.6 plugin; a 0.5.30 plugin serves its 23 separate tools instead of the `unreal` gateway, and an older one has no native server to reach.
+
+### Cloud AI apps
+
+ChatGPT, claude.ai and other apps that run in the cloud cannot reach `127.0.0.1`. **Tools › Connect AI Apps** gives the editor a public https address through a tunnel and an OAuth sign-in per app; it is off by default, and such an app never gets `admin`, Python, C++ or a build. See [Remote access](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/remote-access.md).
 
 ### Try it
 
@@ -157,11 +167,15 @@ Both routes negotiate MCP protocol versions `2025-11-25`, `2025-06-18` and `2025
 | **Always Listen** | off | Start the WebSocket listener when the editor starts, for a client of that protocol (`bridge_hello`, then `automation_request`), such as another plugin's client of actions it registered with `RegisterHandler`; neither route uses it |
 | **Listen Ports** | `8090,8091` | The WebSocket listener's ports |
 | **Require Capability Token** | on | Both routes refuse clients without the token |
-| **Capability Token** | empty | Your own token. When empty, the plugin generates one in `Saved/MCP/capability-token`. |
-| **Allow Non Loopback** | off | Let the WebSocket listener bind a LAN **Listen Host** (with **Require Capability Token** and **Enable Tls** on). The native server never leaves this machine: with a LAN **Listen Host** it does not start, so keep **Listen Host** on loopback to use native MCP |
+| **Capability Token** | empty | Your own token; the stdio proxy does not read the settings, so give it the same value as `MCP_AUTOMATION_CAPABILITY_TOKEN`. When empty, the plugin generates one in `Saved/MCP/capability-token`. |
+| **Allow Non Loopback** | off | Let the WebSocket listener bind a LAN **Listen Host** (with **Require Capability Token** and **Enable Tls** on). The native server never leaves this machine: with a LAN **Listen Host** it falls back to `127.0.0.1` while this is off and does not start while it is on, so keep **Listen Host** on loopback to use native MCP |
 | **Enable TLS** | off | `wss://` for the WebSocket listener, from PEM certificate and key files. UE 5.7 and later; on earlier engines a TLS listener refuses every connection |
 | **Max Client Requests / Tool Calls Per Minute** | `600` / `120` | Native HTTP limits per session; `0` disables |
 | **Max Messages / Automation Requests Per Minute** | `0` (off) | WebSocket limits per client |
+| **Scoped Capability Tokens** | none | More tokens, each held to some scopes (read, write, destructive), folders and projects, with per-minute quotas; a caller held to folders sees and changes only what lies inside them |
+| **Allow Consent Windows** | off | Let the consent form allow a capability under one folder for a few calls or minutes (never elevated consent or Admin), confirmed in the editor by default |
+| **Trusted Extension Providers** | empty | Plugins whose capabilities may join the catalog |
+| **Use Epic's Unreal MCP** | off | Epic's editor toolsets in EngineWire's catalog, and, with the EngineWireEpicMcp bridge on and **EngineWire Toolset Profile** naming a scoped-token profile, an EngineWire toolset in Epic's Toolset Registry (UE 5.8 and later; `ENGINEWIRE_EPIC_MCP` overrides it). Takes effect at once |
 
 Every setting, including the Movie Render Queue and Take Recorder limits: [Configuration](https://github.com/ChiR24/Unreal_mcp/wiki/Configuration).
 
@@ -170,18 +184,20 @@ Every setting, including the Movie Render Queue and Take Recorder limits: [Confi
 | Variable | Default | |
 |----------|---------|---|
 | `UE_PROJECT_PATH` | unset | Project folder or `.uproject`; used to find the token |
-| `MCP_AUTOMATION_CAPABILITY_TOKEN` | read from the token file | Token to present, when the server can't read the project folder |
-| `UNREAL_MCP_URL` | `http://127.0.0.1:3000/mcp` | The editor's `/mcp` endpoint; change it with **Native MCP Port** |
+| `MCP_AUTOMATION_CAPABILITY_TOKEN` | read from the token file | Token to present, when the server can't read the project folder, or when you typed your own **Capability Token** into the settings |
+| `UNREAL_MCP_URL` | `http://127.0.0.1:3000/mcp` (on `dev`, the port in `Saved/MCP/endpoint.json` first) | A fixed `/mcp` endpoint; on `dev`, setting it turns the endpoint file off |
+| `UNREAL_MCP_ALLOW_REMOTE_TOKEN` | unset | From 0.6.1-beta-a: `1` sends the token to an endpoint on another machine, over plain HTTP |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`; logs go to stderr |
 
 ---
 
 ## Security
 
-- **Loopback by default.** Both listeners, the WebSocket bridge and the native HTTP server, bind `127.0.0.1`. The native HTTP server never binds off-loopback: it has no TLS, so a remote client comes in through an SSH tunnel or a TLS proxy. The WebSocket bridge binds a LAN address only with **Allow Non Loopback**, **Require Capability Token** and **Enable Tls** all on.
-- **Capability token, on by default.** The plugin generates a random 32-byte token per project at `<Project>/Saved/MCP/capability-token` and compares it in constant time on both routes. A token typed into **Capability Token** overrides the file. Delete the file and restart the editor to rotate it.
+- **Loopback by default.** Both listeners, the native HTTP server and the WebSocket bridge (which starts only with **Always Listen**), bind `127.0.0.1`. The native HTTP server never binds off-loopback: it has no TLS, so a remote client comes in through an SSH tunnel or a TLS proxy. The WebSocket bridge binds a LAN address only with **Allow Non Loopback**, **Require Capability Token** and **Enable Tls** all on. Remote access for cloud AI apps is off until you switch it on.
+- **Capability token, on by default.** The plugin generates a random 32-byte token per project at `<Project>/Saved/MCP/capability-token` and compares it in constant time on both routes. A token typed into **Capability Token** overrides the file. Delete the file and restart the editor to rotate it. Scoped tokens hold a caller to some scopes, folders and projects.
 - **Consent for destructive work.** Deletes and some other writes need a per-call consent grant, which the plugin checks itself.
-- **Guard rails.** Asset paths are limited to `/Game`, `/Engine`, `/Script`, `/Temp`, `/Niagara` and the content mounts the editor reports; console commands that chain or quit the editor are blocked; file paths are checked for traversal and symbolic links; the plugin's own settings are out of reach of automation.
+- **Receipt ledger.** Every `execute` through the gateway that reaches the editor, and every one the policy refuses, is kept in a tamper-evident log under `Saved/EngineWire/Ledger` that holds no parameter values. A failed append does not fail the call, so a call can go unrecorded when the log cannot be written.
+- **Guard rails.** Asset paths are limited to `/Game`, `/Engine`, `/Script`, `/Temp`, `/Niagara` and the content mounts the editor reports; console commands that chain or quit the editor are blocked; file paths are checked for traversal and symbolic links; automation cannot change the plugin's own settings.
 - **TLS** for the WebSocket listener, and **rate limits** on both routes.
 
 Local file paths are checked for traversal and symbolic-link components when accepted and again immediately before media open or render start. The trusted boundary is the editor's operating-system user: a process that can change that user's project files is already able to alter editor inputs, and is outside the threat model of a remote client.
@@ -198,7 +214,7 @@ More: [Security](https://github.com/ChiR24/Unreal_mcp/wiki/Security). Report vul
 | *"Engine modules cannot be compiled at runtime"* | Build the Editor target once in your IDE, then reopen the project |
 | Status bar reads **`MCP off`** | The native HTTP server is off (Fab's 0.6.0 build ships that way): tick **Enable Native MCP Server** and restart the editor |
 | **401** from the native server | The `X-MCP-Capability-Token` header is missing or wrong. Copy `Saved/MCP/capability-token` again, without a trailing newline. |
-| stdio server answers `NOT_CONNECTED` | Keep the editor open with the plugin loaded and the native server on. If the message ends in `initialize answered HTTP 401`, point `UE_PROJECT_PATH` at the open project |
+| stdio server answers `NOT_CONNECTED` or `TOKEN_REFUSED` | `NOT_CONNECTED`: keep the editor open with the plugin loaded and the native server on. `TOKEN_REFUSED` (on a released 0.6 package, `NOT_CONNECTED` ending in `initialize answered HTTP 401`): the editor refused the token the server sent; point `UE_PROJECT_PATH` at the open project |
 | Build errors after an update | Close the editor, delete the plugin's `Binaries/` and `Intermediate/` folders, regenerate project files and rebuild |
 
 More cases: [Troubleshooting](https://github.com/ChiR24/Unreal_mcp/wiki/Troubleshooting).
@@ -226,14 +242,14 @@ LogEngineWireSubsystem: execute_python begin: executionId=<guid> requestId=<id> 
 Tools & Plugins
 ---------------------
 - **Features:** Editor automation bridge for Model Context Protocol clients. Includes a native MCP Streamable HTTP server (the optional Node.js stdio server is a proxy in front of it), a WebSocket listener, a single gateway tool with search, describe, execute and configure, asset/actor/editor/level automation, Blueprint and graph authoring, Niagara/material/audio/AI/PCG/Sequencer helpers, project and system controls, and security settings for loopback binding, capability tokens, consent, TLS and rate limits.
-- **Code Modules:** `EngineWire` - Editor module; `EngineWireFab` - Editor module (delay-loaded Fab asset-store adapter, optional); `EngineWireValidation` - Editor module (Blueprint lint rules as a Data Validation validator); `EngineWireGameFeatures` - Editor module (game feature plugin actions, loaded only where the GameFeatures plugin is on).
+- **Code Modules (19, all Editor):** `EngineWire` (the core: native MCP server, gateway, security, most editor actions); `EngineWireFab` (Fab asset-store adapter, optional); `EngineWireValidation` (Blueprint lint rules as a Data Validation validator, loaded only where DataValidation is on); the domain packs `EngineWireWorld`, `EngineWireGameplayAI`, `EngineWirePhysics`, `EngineWireCinematics`, `EngineWireCharacter`, `EngineWireRendering`, `EngineWireOnline`, `EngineWireInfra` (loaded in every project; an action whose engine plugin is off is refused) and `EngineWirePCG`, `EngineWireOnlineSessions` (loaded only where PCG or the Online Subsystem is on); `EngineWireModularRig`, `EngineWireFullBodyIK` (rig solvers, loaded only where Control Rig or IK Rig is on); `EngineWireASP` and `EngineWireSpatial` (answer set solving and the spatial core) over `EngineWireClingo` and `EngineWireManifold` (clingo 5.8.3 and Manifold 3.5.5, built from source). The bridge plugins (`EngineWire<Name>`, off by default) ship beside it in the release archives.
 - **Number of Blueprints:** 0.
 - **Network Replicated:** No. This is an editor-only automation and MCP transport plugin; it does not add gameplay replication.
 - **Supported Development Platforms:** Windows: Yes. Mac: Yes. Linux: Yes.
 - **Supported Target Build Platforms:** Editor-only plugin for Win64, Mac, and Linux editor targets. It is not intended to be included in packaged game runtime builds.
 - **Documentation Link:** https://github.com/ChiR24/Unreal_mcp/tree/main/plugins/EngineWire#readme
 - **Example Project:** Not included. The plugin can be enabled in any Unreal Engine C++ project; see the documentation link for setup steps.
-- **Important/Additional Notes:** Requires Unreal Engine 5.0-5.8. Required engine plugins are `PythonScriptPlugin`, `EditorScriptingUtilities`, `Niagara`, `GameplayAbilities`, `SmartObjects`, `Metasound`, `MovieRenderPipeline`, `MoviePipelineMaskRenderPass`, and `Takes`. Other integration references are enabled but marked optional so compatible installed engine plugins can support their matching features without becoming hard distribution dependencies. These integrations include `LevelSequenceEditor`, `ElectraPlayer`, `NiagaraEditor`, `BehaviorTreeEditor`, `EnvironmentQueryEditor`, `ControlRig`, `RigVM`, `IKRig`, `ChaosVehiclesPlugin`, `AnimationData`, `ProceduralMeshComponent`, `Interchange`, `InterchangeOpenUSD`, `DataValidation`, `EnhancedInput`, `GeometryScripting`, `GeometryProcessing`, `MeshModelingToolset`, `ChaosCloth`, `StructUtils`, `StateTree`, `MassGameplay`, `OnlineSubsystem`, `OnlineSubsystemUtils`, `Synthesis`, `PCG`, `Fab`, and `Bridge`. The native MCP server does not require Node.js. The optional stdio route uses the separately distributed `unreal-engine-mcp-server` Node.js package.
+- **Important/Additional Notes:** Requires Unreal Engine 5.0-5.9. Required engine plugins are `PythonScriptPlugin`, `EditorScriptingUtilities`, `Niagara`, `GameplayAbilities`, `SmartObjects`, `Metasound`, `MovieRenderPipeline`, `MoviePipelineMaskRenderPass`, and `Takes`. Other integration references are enabled but marked optional so compatible installed engine plugins can support their matching features without becoming hard distribution dependencies. These integrations include `LevelSequenceEditor`, `NiagaraEditor`, `BehaviorTreeEditor`, `EnvironmentQueryEditor`, `ControlRig`, `RigVM`, `IKRig`, `ChaosVehiclesPlugin`, `AnimationData`, `ProceduralMeshComponent`, `Interchange`, `InterchangeOpenUSD`, `DataValidation`, `EnhancedInput`, `GeometryScripting`, `GeometryProcessing`, `MeshModelingToolset`, `ChaosCloth`, `StateTree`, `GameplayStateTree`, `MassGameplay`, `OnlineSubsystem`, `OnlineSubsystemUtils`, `Synthesis`, `PCG`, `ElectraPlayer`, `VPxDecoderElectra`, `OpusDecoderElectra`, `Fab`, and `Bridge`. The native MCP server does not require Node.js. The optional stdio route uses the separately distributed `unreal-engine-mcp-server` Node.js package.
 
 ---
 

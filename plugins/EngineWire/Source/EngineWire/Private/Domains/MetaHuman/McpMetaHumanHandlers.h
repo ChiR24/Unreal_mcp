@@ -3,7 +3,7 @@
 // MetaHuman Creator authoring, driven entirely by UObject reflection.
 //
 // The MetaHuman Creator plugin (Engine/Plugins/MetaHuman/MetaHumanCharacter)
-// only exists on UE 5.6+, while this plugin advertises 5.0-5.8. Its modules
+// only exists on UE 5.6+, while this plugin advertises 5.0-5.9. Its modules
 // also carry no _API export we could link against. Both problems disappear if
 // the surface is reached reflectively: every entry point we need is a
 // BlueprintCallable UFUNCTION on UMetaHumanCharacterEditorSubsystem, so

@@ -15,7 +15,7 @@ tools/
 ## WHERE TO LOOK
 | Task | Location |
 |------|----------|
-| Change a contract (actions, schemas, cost, policy) | `catalog/capabilities/records/<parent>/`, then `npm run registry:generate` |
+| Change a contract (actions, schemas, cost, policy) | `catalog/capabilities/records/<parent>/` (the eight gameplay parents under `gameplay/`, the three world parents as files under `world/`), then `npm run generate` |
 | Parent name/category/description | `catalog/capabilities/records/parent-metadata.ts` |
 | Fold a family into one record | `catalog/capabilities/records/folds/<parent>.folds.ts` |
 | Execute routing | `plugins/EngineWire/Source/EngineWire/Private/MCP/Execute/` |
@@ -26,6 +26,8 @@ tools/
 - World: `build_environment`, `manage_geometry`, `manage_pcg`, `manage_level_structure`.
 - Gameplay: `animation_physics`, `manage_effect`, `manage_gas`, `manage_character`, `manage_combat`, `manage_ai`, `manage_inventory`, `manage_interaction`.
 - Utility: `manage_sequence`, `manage_audio`, `manage_networking`.
+
+Another editor plugin can add capabilities under its own `ext_<plugin>` parents through `IEngineWireCapabilityProvider` (`plugins/EngineWire/Source/EngineWire/Public/`); they join only once the plugin is listed in **Trusted Extension Providers**, and their records live in that plugin, not here (`docs/editor-plugin-extension.md`, `samples/extension-provider/`).
 
 ## CONVENTIONS
 - Records are the single source of truth; everything under `generated/` and the native registry shards derive from them. Run `registry:check` and `manifest:check` after a record change.
