@@ -164,14 +164,14 @@ bool HandleCompileVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId
     for (int32 I = 0; I < Places.Num(); ++I)
     {
         const FWheel& W = Planned.Model.Wheels[I];
-        bool bMade = false;
-        UClass* Class = TunedWheel(Places[I], W, bMade, Why, Code);
+        bool bMade = false, bSaved = false;
+        UClass* Class = TunedWheel(Places[I], W, bMade, bSaved, Why, Code);
         if (!Class)
         {
             return Refuse(Why, Code);
         }
         Classes.Add(Class);
-        if (bMade)
+        if (bSaved)
         {
             Written.Add(MakeShared<FJsonValueString>(Places[I].PackagePath));
         }

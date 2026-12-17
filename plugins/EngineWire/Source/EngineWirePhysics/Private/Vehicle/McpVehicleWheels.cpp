@@ -3,7 +3,8 @@
 // compile_vehicle's tuned wheel classes (McpVehicleTune.h). Chaos keeps a wheel's cornering stiffness and friction on
 // its wheel class, which other vehicles may share, so each tuned wheel gets a child Blueprint of its own class
 // (BPW_..._C<stiffness>_F<friction>, or _G<graph tag>_F<friction> for a wheel with a LateralSlipGraph, every other
-// setting inherited), made once and reused as it is: one there is never written again, since other cars may run it.
+// setting inherited), made once and reused as it is: one there is never written again, since other cars may run it,
+// only saved when the disk does not hold it as it is (an earlier compile could not save it).
 // Where each one goes is settled for every wheel before the first is made, so a folder the caller may not write, a name
 // the engine takes as no package name, or a Blueprint there that is not that wheel refuses the compile with nothing
 // written. Nothing is looked up at a path before its name is checked, and an absent path is looked up without loading:
@@ -22,6 +23,7 @@
 #include "Foundation/BridgeHelpers/Responses/McpFindings.h"
 #include "Misc/PackageName.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
+#include "UObject/Package.h"
 
 namespace McpVehicle
 {
@@ -162,15 +164,31 @@ bool CanHoldTunedWheel(const FTunedWheelPlace& Place, const FWheel& W, FString& 
     return true;
 }
 
-UClass* TunedWheel(const FTunedWheelPlace& Place, const FWheel& W, bool& bOutMade, FString& Why, FString& Code)
+UClass* TunedWheel(const FTunedWheelPlace& Place, const FWheel& W, bool& bOutMade, bool& bOutSaved, FString& Why, FString& Code)
 {
     Why.Reset(), Code.Reset();
     UClass& Parent = *Place.Parent;
-    bOutMade = false;
-    if (const UBlueprint* Found = ExistingTunedWheel(Place))
+    bOutMade = false, bOutSaved = false;
+    if (UBlueprint* Found = ExistingTunedWheel(Place))
     {
         // reused as it is (CanHoldTunedWheel judged it), or one made by an earlier wheel of this compile
-        return IsTunedWheel(Found, Place, W, Why, Code) ? Found->GeneratedClass.Get() : nullptr;
+        if (!IsTunedWheel(Found, Place, W, Why, Code))
+        {
+            return nullptr;
+        }
+        // one the disk does not hold as it is here (an earlier compile's save failed, or it changed since) is saved, so
+        // the car never runs a wheel class that would load otherwise, or not at all
+        const UPackage* Package = Found->GetOutermost();
+        if (Package->IsDirty() || !McpSafeOperations::McpPackageHasBackingFile(Package->GetName()))
+        {
+            if (!McpSafeOperations::McpSafeAssetSave(Found))
+            {
+                Why = FString::Printf(TEXT("The tuned wheel %s, made before and never saved as it is, could not be saved."), *Place.PackagePath), Code = TEXT("SAVE_FAILED");
+                return nullptr;
+            }
+            bOutSaved = true;
+        }
+        return Found->GeneratedClass;
     }
     UPackage* Package = McpCreatePackageForNewAsset(Place.PackagePath, Why, Code);
     UBlueprint* Blueprint = Package ? McpNewBlueprint(Package, *Place.Name, &Parent) : nullptr;
@@ -200,6 +218,7 @@ UClass* TunedWheel(const FTunedWheelPlace& Place, const FWheel& W, bool& bOutMad
         Why = FString::Printf(TEXT("The tuned wheel %s could not be saved."), *Place.PackagePath), Code = TEXT("SAVE_FAILED");
         return nullptr;
     }
+    bOutSaved = true;
     return Blueprint->GeneratedClass;
 }
 
