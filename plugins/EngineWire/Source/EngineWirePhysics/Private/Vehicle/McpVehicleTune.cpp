@@ -52,10 +52,15 @@ void ScaleTunedWheel(FWheel& W, double Stiffness, double Friction)
     }
     else if (!W.Graph.IsEmpty())
     {
-        for (double& Y : W.Graph.Y)
+        // a read graph the same way, at Chaos's sample points: first its force times the friction over its slip axis
+        // stretched by one over it (the peak moves with the friction, the slope at no slip stays), then its slip axis
+        // stretched by the stiffness (SlipForce's own scale, so the tuning sees exactly the graph written)
+        const TArray<double> Gripped = StretchedGraph(W.Graph, 1.0 / Friction);
+        for (int32 K = 0; K < W.Graph.Y.Num(); ++K)
         {
-            Y *= Stiffness;
+            W.Graph.Y[K] = Friction * Gripped[K];
         }
+        W.Graph.Y = StretchedGraph(W.Graph, Stiffness);
     }
     else
     {
@@ -78,8 +83,8 @@ FTuning TuneCar(const FCar& Car, const FTuneTargets& Targets)
 {
     FTuning Out;
     const double U = Targets.Speed;
-    // the grip first: each axle's limit (FrictionForceMultiplier, a Magic Formula's peak D) does not move with the
-    // stiffness; a LateralSlipGraph read off the wheel scales with it, so the limits are read again once it is tuned
+    // the grip first: each axle's limit (FrictionForceMultiplier, a graph's peak) moves with the friction and not with
+    // the stiffness, up to where Chaos's samples of a reshaped graph fall, so the limits are read again once it is tuned
     double Front = 0.0, Rear = 0.0;
     AxleLimits(ModelAt(Car, U), Front, Rear);
     if (Front <= 0.0 || Rear <= 0.0)

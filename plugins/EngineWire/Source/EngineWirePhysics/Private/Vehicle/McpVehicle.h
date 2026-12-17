@@ -48,8 +48,23 @@ T SlipForce(const FWheel& W, const T& Slip)
     return W.Graph.IsEmpty() ? Slip * W.Stiffness : GraphAt(W.Graph.X, W.Graph.Y, Slip * (180.0 / UE_DOUBLE_PI));
 }
 
-/** The same with a tuning's Scale (double or dual): on the cornering stiffness; on a Magic Formula's stiffness factor B,
- *  the graph rebuilt from it at Chaos's sample points; on a read graph's force. */
+/** Graph's values at its own sample points with its slip axis stretched by Scale (double or dual), Chaos's sampling of
+ *  the graph whose force at slip angle a is Graph's at Scale a: the slope at no slip times Scale, the peak kept where
+ *  the stretched graph still reaches it. */
+template <typename T>
+TArray<T> StretchedGraph(const FGraph& Graph, const T& Scale)
+{
+    TArray<T> Y;
+    for (const double Deg : Graph.X)
+    {
+        Y.Add(GraphAt(Graph.X, Graph.Y, Scale * Deg));
+    }
+    return Y;
+}
+
+/** The same with a tuning's Scale (double or dual) on the slope at no slip: on the cornering stiffness; on a Magic
+ *  Formula's stiffness factor B, the graph rebuilt from it at Chaos's sample points; on a read graph's slip axis
+ *  (StretchedGraph), so a graph's peak, and with it the axle's grip, does not move with the stiffness. */
 template <typename T>
 T SlipForce(const FWheel& W, const T& Slip, const T& Scale)
 {
@@ -58,7 +73,7 @@ T SlipForce(const FWheel& W, const T& Slip, const T& Scale)
         return Slip * W.Stiffness * Scale;
     }
     const T Deg = Slip * (180.0 / UE_DOUBLE_PI);
-    return W.bTyre ? GraphAt(W.Graph.X, TyreGraph(W.Tyre, W.TyreLoad, W.Graph.X, Scale), Deg) : GraphAt(W.Graph.X, W.Graph.Y, Deg) * Scale;
+    return W.bTyre ? GraphAt(W.Graph.X, TyreGraph(W.Tyre, W.TyreLoad, W.Graph.X, Scale), Deg) : GraphAt(W.Graph.X, StretchedGraph(W.Graph, Scale), Deg);
 }
 
 /** The slip force's slope at no slip, per radian (the cornering stiffness, or the graph's first segment). */
