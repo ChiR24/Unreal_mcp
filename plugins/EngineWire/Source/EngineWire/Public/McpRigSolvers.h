@@ -87,7 +87,8 @@ struct FModularRigRequest
 	TSharedPtr<FJsonObject> Payload;
 };
 
-/** The assembled rig's answer (Result and Message), or why there is none (Error and Code). */
+/** The assembled rig's answer (Result and Message), or why there is none (Error and Code; with Result too when the rig
+ *  was assembled and then discarded, its module rows and proof as the error's detail). */
 struct FModularRigResult
 {
 	TSharedPtr<FJsonObject> Result;
@@ -101,7 +102,8 @@ class IModularRigSolver : public IModularFeature
 public:
 	static FName FeatureName() { return FName(TEXT("McpModularRigSolver")); }
 	virtual ~IModularRigSolver() = default;
-	/** Assembles, proves and saves the rig; false with Out.Error and Out.Code when it cannot. */
+	/** Assembles, proves and saves the rig; false with Out.Error and Out.Code, and nothing left at OutPath, when it
+	 *  cannot. */
 	virtual bool Assemble(const FModularRigRequest& In, FModularRigResult& Out) = 0;
 };
 

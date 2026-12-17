@@ -2,9 +2,9 @@
 #pragma once
 
 // assemble_modular_rig's pieces, in the EngineWireModularRig module (the only one linking Control Rig's modular rig
-// controller): the assembly (McpModularAssemble), the modules wired to their chains (McpModularWire, McpModularParent),
-// their settings calibrated against the reference pose (McpModularCalibrate), and the headless proof of the built rig
-// (McpModularProof).
+// controller): the assembly (McpModularAssemble), the rig asset made and discarded (McpModularCreate), the modules wired
+// to their chains (McpModularWire, McpModularParent), their settings calibrated against the reference pose
+// (McpModularCalibrate), and the headless proof of the built rig (McpModularProof).
 
 #include "CoreMinimal.h"
 #include "McpRigSolvers.h"
@@ -133,8 +133,9 @@ struct FModularAssembly
 
 	/** Wires a module to its chain. The connectors resolve by the module's own rules (type, tag, child-of-primary)
 	 *  against its live instance: the rig the controller itself validates against, the one being debugged, else the
-	 *  generated class's default object. */
-	void Wire(FName Module, const TArray<int32>& Bones, const TSharedPtr<FJsonObject>& Row, int32 Side, const TArray<FString>& Aliases);
+	 *  generated class's default object. Answers the module's primary and required connectors left without a target
+	 *  (a primary also when the controller refused the element picked for it): such a module cannot construct. */
+	TArray<FString> Wire(FName Module, const TArray<int32>& Bones, const TSharedPtr<FJsonObject>& Row, int32 Side, const TArray<FString>& Aliases);
 	/** Sets one of a module's settings: a variable, or a member of a struct variable (Variable->Member, by the member's
 	 *  authored name), from its value as text. */
 	bool SetConfig(FName Module, UClass* Class, const FString& Variable, const FString& Member, const FString& Value);
@@ -146,14 +147,28 @@ struct FModularAssembly
 	void ApplyOverrides(const TSharedPtr<FJsonObject>& Payload, FName Module, UClass* Class, const FString& Kind, const TSharedPtr<FJsonObject>& Row);
 
 private:
-	void WirePrimary(const FWireAt& W, const FRigElementKey& Key);
+	bool WirePrimary(const FWireAt& W, const FRigElementKey& Key);
 	void WireByRole(const FWireAt& W, const TArray<FRigElementKey>& Secondary);
 	void WireParent(const FWireAt& W, const TArray<FRigElementKey>& Secondary);
-	void ConnectorRows(const FWireAt& W, const TArray<FRigElementKey>& Connectors);
+	TArray<FString> ConnectorRows(const FWireAt& W, const TArray<FRigElementKey>& Connectors);
 };
 
-/** assemble_modular_rig past the Character pack's reading of the mesh: the rig asset made from the mesh at In.OutPath, a
- *  root module and one module per chain wired, calibrated and set from the request, then proved and saved. */
+/** The blueprint's modular rig model (its modules and their connections). */
+FModularRigModel& ModularRigModelOf(UControlRigBlueprint* Blueprint);
+/** The module classes the rig needs (the root's and each chain kind's), by kind, loaded before anything is made; false
+ *  with OutWhy naming each kind whose module asset is missing or does not compile. */
+bool LoadModuleClasses(const TArray<FChain>& Chains, TMap<FString, TSubclassOf<UControlRig>>& OutClasses, FString& OutWhy);
+/** A new, empty Modular Control Rig at OutPath holding the mesh's bones and curves; null with OutError and OutCode (and
+ *  nothing left at OutPath) when the engine does not make one there. */
+UControlRigBlueprint* CreateRigAt(USkeletalMesh* Mesh, const FString& OutPath, FString& OutError, FString& OutCode);
+/** Takes a rig this assembly made, never saved, out of its package so nothing is left at its path; answers the
+ *  sentence that says so, for the reply. */
+FString DiscardRig(UControlRigBlueprint* BP);
+
+/** assemble_modular_rig past the Character pack's reading of the mesh: every module class loaded, then the rig asset
+ *  made at In.OutPath, a root module and one module per chain wired, calibrated and set from the request, then proved
+ *  and saved. A module whose connectors do not resolve is taken out with the modules under it; a rig the proof finds
+ *  short of modules, connectors or controls is discarded, false with its result (ASSEMBLY_INCOMPLETE). */
 bool Assemble(const McpRig::FModularRigRequest& In, McpRig::FModularRigResult& Out);
 
 /** The headless proof on a fresh instance: every module built (the root and one per chain; NotBuilt says why each

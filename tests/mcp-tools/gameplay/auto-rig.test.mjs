@@ -5,7 +5,7 @@
 // range-of-motion sweep. Both get a Modular Control Rig built from their own skeletons: the biped's arms whole with
 // their fingers on the hand, the dog's legs read as legs from the clavicle and thigh, every connector resolved, every
 // module driving its own bones, and the untouched rig holding the reference pose (the biped exactly; the dog to the
-// residual of the engine's AnimalSpine spline). Bad inputs are refused.
+// residual of the engine's AnimalSpine spline). Bad inputs and taken output paths are refused with nothing made.
 // (tests/mcp-tools/gameplay/auto-rig.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -81,6 +81,15 @@ const testCases = [
     { path: 'structuredContent.result.modules.1.settingsApplied.0.set', equals: true, label: 'the spine took the setting asked' },
     { path: 'structuredContent.result.proof.rules.connectors.failed', equals: 0, label: 'every required connector resolved' },
     { path: 'structuredContent.result.saved', equals: false, label: 'not saved' },
+  ] },
+  { scenario: 'READ: the biped\'s rig was made at outputPath itself, nothing beside the mesh', toolName: 'manage_asset', arguments: { action: 'exists', assetPath: `${DIR}/SKM_Biped_CtrlRig` }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.exists', equals: false, label: 'no rig at the engine\'s default place for a mesh\'s rig' },
+  ] },
+  { scenario: 'ERROR: a rig over the biped\'s saved one', toolName: 'animation_physics', arguments: { action: 'assemble_modular_rig', skeletalMeshPath: BIPED, outputPath: `${DIR}/CR_Biped` }, expected: 'error|ASSET_ALREADY_EXISTS' },
+  { scenario: 'ERROR: a rig over the dog\'s unsaved one', toolName: 'animation_physics', arguments: { action: 'assemble_modular_rig', skeletalMeshPath: DOG, outputPath: `${DIR}/CR_Dog_Settings` }, expected: 'error|ASSET_ALREADY_EXISTS' },
+  { scenario: 'ERROR: a rig outside /Game', toolName: 'animation_physics', arguments: { action: 'assemble_modular_rig', skeletalMeshPath: BIPED, outputPath: `/Engine/MCPTest_${ts}/CR_Biped` }, expected: 'error|INVALID_PATH' },
+  { scenario: 'READ: nothing was made outside /Game', toolName: 'manage_asset', arguments: { action: 'exists', assetPath: `/Engine/MCPTest_${ts}/CR_Biped` }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.exists', equals: false, label: 'nothing created' },
   ] },
   { scenario: 'ERROR: a rig for a mesh that is not there', toolName: 'animation_physics', arguments: { action: 'assemble_modular_rig', skeletalMeshPath: `${DIR}/Missing`, outputPath: `${DIR}/CR_Missing` }, expected: 'error|ASSET_NOT_FOUND' },
   { scenario: 'ERROR: weights for a mesh that is not there', toolName: 'animation_physics', arguments: { action: 'solve_skin_weights', skeletalMeshPath: `${DIR}/Missing` }, expected: 'error|ASSET_NOT_FOUND' },
