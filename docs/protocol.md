@@ -12,7 +12,7 @@ It is the source of truth for the contract tests in `tests/unit/plugin/` and
 | Path | `node dist/cli.js` → HTTP → the plugin's `/mcp` | Plugin Streamable HTTP/SSE, no Node.js |
 | Public surface | Whatever `/mcp` lists: the single `unreal` gateway tool | Permanent single `unreal` gateway tool (no opt-out) |
 | Capability token | Read from `UE_PROJECT_PATH`, sent as `X-MCP-Capability-Token` | `X-MCP-Capability-Token` header |
-| Requires | Node.js 20.19.0+, `unreal-engine-mcp-server` | UE 5.0–5.8, no Node.js |
+| Requires | Node.js 20.19.0+, `unreal-engine-mcp-server` | UE 5.0–5.9, no Node.js |
 
 The proxy (`src/proxy/native-proxy.ts`) answers `initialize` and `ping` itself
 and relays every other message. While the editor is down a `tools/call` answers
@@ -23,6 +23,18 @@ session (the token changed since it opened) opens one with the current token and
 resends once; a 401 at `initialize` answers `TOKEN_REFUSED`: the editor runs and
 refused the token, with which one was sent and what to change. SSE notifications
 reach the client as they stream.
+
+The proxy sends to `UNREAL_MCP_URL` when set; otherwise, with `UE_PROJECT_PATH`, to
+the port the editor wrote in `Saved/MCP/endpoint.json` (`src/proxy/endpoint.ts`),
+and to `http://127.0.0.1:3000/mcp` when there is no project path or no endpoint file. An endpoint file whose editor
+closed or died gives no upstream at all (that port may have a new owner, which must
+not get the token), and `NOT_CONNECTED` then names how the editor ended and, from
+`inflight.json` or `last-crash.json`, the call it was running. On a cold cache the
+first `initialize` waits up to 3 s for the editor's instructions; a session call the
+editor's rate limit refused is sent again after the wait it asked for (up to 5 times
+and 60 s, reported as progress when the call carries a progress token; a `2026-07-28`
+request is relayed once, as it is); and when its client goes, the proxy ends its editor
+session with `DELETE`, so short-lived clients do not hold the editor's session slots.
 
 The plugin binds loopback by default. The native MCP HTTP/SSE transport never
 binds anything else: it has no TLS, so a capability token would cross the
@@ -77,21 +89,29 @@ each guided error.
 ## Progressive gateway discovery
 
 Discovery is **never a full schema dump**; `describe` drills down one level per
-call, and `perActionSchemas` is `false` only on the `{ tool }` summary:
+call, and `perActionSchemas: false` marks the `{ tool }` summary alone (no other
+reply carries the field):
 
-1. `describe {}` -> the domains; `{ domain }` -> its families;
-   `{ domain?, family }` -> its capabilities.
+1. `describe {}` -> the 12 intent families, then the domains; `{ intent }` -> that
+   family's capabilities; `{ domain }` -> its families; `{ domain?, family }` -> its
+   capabilities.
 2. `describe { tool }` -> tool summary + its action names (all of them unless
    `limit` is sent, no `inputSchema` body), plus a `browse` call: `search`
    filtered to that tool, whose rows carry per-action summaries.
 3. `describe { capability }` or `{ tool, action }` -> the exact contract of that
-   capability: only the parameters the action declares
-   (`perActionSchemas: true`), never a parent-tool union.
+   capability: only the parameters the action declares, never a parent-tool
+   union.
 4. `describe { ..., param }` -> exactly one parameter's full schema.
 
 `search` returns capability rows (`capability`, `parentTool`, `action`,
-`domain`, `family`, `summary`, `effect`, `availability`, `policy`, `outputs`,
-`runnable` and a `describe` `nextCall`) without `inputSchema` bodies. A
+`domain`, `family`, `intent`, a one-line `summary`, `effect`, `runnable` and a
+`describe` `nextCall`; `availability` only when the capability does not run here,
+`policy` only when it needs consent) without `inputSchema` bodies. A clear first hit
+that needs no consent also carries `signature` and `executeCall`, so describe may be
+skipped. The envelope says how it ranked (`ranking`: `lexical` until the dense
+encoder has loaded, then `hybrid`), pages with `nextCursor`, ranks the caller's whole
+task when `goal` is sent (`forGoal`), and lists this project's saved recipes that fit
+(`recipes`: on an unfiltered first page, for a caller that may read the project). A
 capability whose handler this build compiles out (a feature its
 `availability.compiled` lists that the build left out) reads
 `status: "unavailable"` with reason `not_compiled`, `missingFeature` and
@@ -101,9 +121,12 @@ needs (`availability.roles`: ids from `Resources/EngineRoles/*.json`, or a
 table's domain); where nothing plays one on the running engine it reads reason
 `engine_role` with `missingRole` and `missingRoleWhy`, and `execute` refuses it
 `FEATURE_UNAVAILABLE` too. `inspect` `describe_engine_roles` lists every role
-and what plays it here. No record names an engine version. Every
-invalid `search` or `describe` call returns a structured, **guided error**:
-closest-match `suggestions` plus an executable `nextCall` payload. Discovery is
+and what plays it here. No record is gated by an engine version (a summary may
+still say which engines have a feature). Every
+invalid `search` or `describe` call returns a structured, **guided error** with
+an executable `nextCall` payload, and closest-match `suggestions` where a name
+was not recognised (a missing action, a bad cursor or an unknown grammar carries
+the `nextCall` alone; a catalog that failed to load carries neither). Discovery is
 served from the generated capability store
 (`Private/MCP/Gateway/McpNativeGatewayCapabilityStore.cpp` over the
 `Private/MCP/Generated/` shards, generated from the capability records).
@@ -124,14 +147,11 @@ Behavior:
   itself with the same three versions and the same rule, so a client pinned to
   a legacy version (`2024-11-05`, `2024-10-07`) is answered with `2025-11-25`.
 - `McpLatestProtocolVersion()` returns `2025-11-25`.
-- `McpDefaultProtocolVersion()` returns `2025-03-26`, used when a
-  post-initialize request omits `MCP-Protocol-Version` and no session version
-  is known.
 - `FMcpNativeTransport::GuardProtocolVersionHeader()` validates the
   `MCP-Protocol-Version` header on every post-initialize request. A request
-  that **omits** the header is **NOT rejected** — it resolves to the negotiated
-  session version if known, otherwise `McpDefaultProtocolVersion()`
-  (`2025-03-26`); **no HTTP 400 is returned for an absent header**. Only a
+  that **omits** the header is **NOT rejected**: it is taken as it is (the
+  transport keeps no version per session and has no default to fall back on),
+  so **no HTTP 400 is returned for an absent header**. Only a
   **present but unsupported** (or malformed) header returns HTTP 400; the
   response is sent through `SendAndClose(ClientSocket, 400, ...)`.
 
@@ -156,7 +176,8 @@ proxy sends such a request on its own, outside its session, with the headers bel
 filled from the body. The native transport:
 
 - requires `MCP-Protocol-Version`, `Mcp-Method` and (for `tools/call`,
-  `resources/read`, `prompts/get`, `tasks/*`) `Mcp-Name` headers that match the body
+  `resources/read`, `prompts/get`, `tasks/get`, `tasks/update` and `tasks/cancel`)
+  `Mcp-Name` headers that match the body
   (HTTP 400, `-32020`; a `=?base64?…?=` name is decoded first), and answers an
   unsupported version with HTTP 400, `-32022` and the supported list;
 - stamps `resultType` on every result and `ttlMs`/`cacheScope` on listings and reads;
@@ -183,9 +204,13 @@ proxy relays it on its session. It maps to the queued operation and, once
 cancelled, a late response for that operation is suppressed (the SSE socket
 closes without a result). A queued request is dropped before it runs. Work that
 registered a way to stop (`RegisterAutomationRequestCancellation`: `package_project`
-and its cook, `run_ubt`, a Movie Render Queue render, a take recording) is stopped;
-any other in-flight editor operation cannot be interrupted, so it runs to completion
-and only its late response is suppressed. The behavior is **session-scoped and
+and its cook, `run_ubt`, lighting and HLOD builds, a Movie Render Queue render, a
+take recording, the wait for a media player to open and for a replay to seek,
+frame-budget and budget-allocation measurements, write-contract mining, a sim cache
+recording, a lane-agent verification) is stopped. A destruction collapse test registers
+one too, but cancelling it only ends the watch: the piece it took out is already
+released and the collapse keeps simulating. Any other in-flight editor operation cannot
+be interrupted, so it runs to completion and only its late response is suppressed. The behavior is **session-scoped and
 bounded**:
 
 - Cancellation correlates only to the caller's in-flight request, keyed by the
@@ -205,8 +230,10 @@ Not covered by an automated test; verified against a live editor.
 ## Progress tokens
 
 A client-supplied `_meta.progressToken` is preserved and echoed verbatim
-(type-preserving) in the corresponding notification. The server does not
-invent or rewrite progress tokens.
+(type-preserving) in the corresponding notification, never rewritten. A call
+sent without one still receives `notifications/progress` (the 8-second pings of
+an open call among them), carrying as the token an id the plugin made for the
+call (a GUID, not the JSON-RPC id); send a `progressToken` to correlate them.
 
 ## Task support
 
@@ -268,7 +295,8 @@ asserts these sources agree:
 
 - `package.json` (`version`) and `package-lock.json` (`version`)
 - `server.json` (`version` and the npm package `version`)
-- `plugins/EngineWire/EngineWire.uplugin` (`VersionName`)
+- every `plugins/EngineWire*/EngineWire*.uplugin` (`VersionName`, and the numeric
+  `Version` in step with it): EngineWire, its bridge plugins and EngineWireRuntime
 
 The proxy reports its version from `package.json` at runtime and the native
 server from the `.uplugin` `VersionName`, so neither carries a copy.

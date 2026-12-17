@@ -13,6 +13,27 @@ const privateSource = (...parts: string[]): string =>
     'utf8',
   );
 
+// The C++ with each line's // comment removed (a // inside a string literal stays), so a commented-out statement
+// does not count as code.
+const withoutLineComments = (source: string): string =>
+  source
+    .split('\n')
+    .map((line) => {
+      let inString = false;
+      for (let i = 0; i < line.length; i += 1) {
+        const ch = line[i];
+        if (inString && ch === '\\') {
+          i += 1;
+        } else if (ch === '"') {
+          inString = !inString;
+        } else if (!inString && ch === '/' && line[i + 1] === '/') {
+          return line.slice(0, i);
+        }
+      }
+      return line;
+    })
+    .join('\n');
+
 describe('plugin security contracts', () => {
   it('never delivers an automation response to an unrelated active socket', () => {
     const source = privateSource(
@@ -155,11 +176,11 @@ describe('plugin security contracts', () => {
   });
 
   it('refuses non-loopback WebSocket startup unless capability token is required and destroys the listen socket before returning (fail-closed)', () => {
-    const server = privateSource(
+    const server = withoutLineComments(privateSource(
       'Transport',
       'WebSocket',
       'McpBridgeWebSocketServer.cpp',
-    );
+    ));
     // The non-loopback bind branch couples LAN exposure to token auth and
     // refuses to start the listener (return 0) when the token is not required.
     // There is NO unauthenticated loopback fallback for the unsafe explicit
@@ -184,6 +205,42 @@ describe('plugin security contracts', () => {
     expect(destroyIdx).toBeGreaterThan(secIdx);
     expect(retIdx).toBeGreaterThan(secIdx);
     expect(destroyIdx).toBeLessThan(retIdx);
+
+    // The same branch refuses a LAN bind without TLS: the token travels in bridge_hello, which anyone on the network
+    // reads from a plain socket. It destroys the listen socket and returns as the token refusal does.
+    const tlsIdx = server.indexOf("to non-loopback '%s' without TLS");
+    expect(tlsIdx).toBeGreaterThan(retIdx);
+    // It sits in that same branch, the one a LAN bind with Allow Non Loopback takes, not in the branch that falls
+    // back to loopback, and directly in it: no condition of its own wraps it (one on the token setting would let a
+    // listener with the token required start plain).
+    const lanIdx = server.indexOf('else if (bAllowNonLoopback)');
+    expect(lanIdx).toBeGreaterThan(-1);
+    expect(lanIdx).toBeLessThan(secIdx);
+    expect(server.slice(lanIdx, tlsIdx)).not.toMatch(/\}\s*else\b/u);
+    const fallbackIdx = server.indexOf('is not a loopback address and bAllowNonLoopback is false');
+    expect(fallbackIdx).toBeGreaterThan(tlsIdx);
+    const ifMatches = [...server.slice(0, tlsIdx).matchAll(/\bif\s*\(/gu)];
+    const tlsIf = ifMatches[ifMatches.length - 1];
+    expect(tlsIf).toBeDefined();
+    const tlsIfIdx = tlsIf?.index ?? -1;
+    const braces = (text: string): number => {
+      const code = text.replace(/"(?:[^"\\]|\\.)*"/gu, '""');
+      return (code.match(/\{/gu) ?? []).length - (code.match(/\}/gu) ?? []).length;
+    };
+    expect(braces(server.slice(server.indexOf('{', lanIdx), tlsIfIdx))).toBe(1);
+    // The refusal is for TLS being off, and for that alone: joined to any other setting, a listener could start
+    // plain. Any spelling of "TLS is off" will do, with or without spaces and parentheses.
+    const condStart = tlsIfIdx + (tlsIf?.[0].length ?? 0);
+    let depth = 1;
+    let condEnd = condStart;
+    while (condEnd < server.length && depth > 0) {
+      if (server[condEnd] === '(') depth += 1;
+      else if (server[condEnd] === ')') depth -= 1;
+      condEnd += 1;
+    }
+    const tlsCondition = server.slice(condStart, condEnd - 1).replace(/[\s()]/gu, '');
+    expect(tlsCondition).toMatch(/^(?:!bUseTls|bUseTls==false|false==bUseTls)$/u);
+    expect(server.slice(tlsIdx, server.indexOf('}', tlsIdx))).toMatch(/DestroyListenSocket\(\);\s*return 0;\s*$/u);
   });
 
   it('sets the WebSocket TLS up without the engine SSL manager, whose answer is false in every editor build', () => {
