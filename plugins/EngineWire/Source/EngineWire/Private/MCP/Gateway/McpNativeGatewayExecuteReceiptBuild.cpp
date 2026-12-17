@@ -27,6 +27,13 @@ TSharedPtr<FJsonObject> DescribeGuidance(const FString& CapabilityId)
 	return GatewaySchemaGuidance(Record->Parent, McpCapabilityPublicAction(*Record), FString());
 }
 
+// True for a capability that changes something: its call ran, whatever became of its reply.
+bool ChangesSomething(const FString& CapabilityId)
+{
+	const FMcpCapabilityRecord* Record = FMcpCanonicalRecordIndex::Get().FindById(CapabilityId);
+	return Record != nullptr && Record->Effect != TEXT("read");
+}
+
 // RESULT_TOO_LARGE says how to come under the limit. The refusal only pointed at describe, so the same oversized call
 // was simply sent again. What works on every capability comes first (the limit is held against the fields a call
 // keeps); then the capability's own filters: on a read, an optional parameter whose name carries a narrowing word.
@@ -187,14 +194,24 @@ TSharedPtr<FJsonObject> McpBuildGatewayExecuteReceipt(
 				: TEXT("paged the largest list (page.nextCall reads on)"));
 			return true;
 		};
+		const TSharedPtr<FJsonObject> Uncut = Published; // CutStrings leaves a cut copy behind even where it does not fit
+		const int32 CutsBefore = Cuts.Num();
 		if (!Page() && !(Budget > 0 && bPayloadOk && (McpExecuteBudget::CutStrings(Published, Budget, Cuts) || Page())))
 		{
-			FMcpSemanticError TooLarge = McpOutputError(TEXT("RESULT_TOO_LARGE"), Budget > 0
-				? FString::Printf(TEXT("Result is %lld chars, over options.maxReplyChars %d even with its details dropped and long strings cut. Raise it, keep only the fields you read with options.select, or count a list with options.aggregate."), SerializedChars, Budget)
-				: FString::Printf(TEXT("Result exceeded the gateway safety limit (%lld chars). Keep only the fields you read with options.select, count a list with options.aggregate, or narrow the request with one of this capability's own filter parameters."), SerializedChars));
-			TooLarge.bHasResultChars = true;
-			TooLarge.ResultChars = SerializedChars;
-			return McpBuildErrorReceipt(CapabilityId, TooLarge, Context, NarrowingGuidance(CapabilityId));
+			// A call that changed something is answered all the same, without its largest fields (cuts names them): refused,
+			// it read as a write that had failed, and sent again it ran twice or met what its first run had made. The
+			// fields it keeps are whole: strings cut in a field that is then left out are no cut the caller sees.
+			Published = Uncut;
+			Cuts.SetNum(CutsBefore);
+			if (!(bPayloadOk && ChangesSomething(CapabilityId) && McpExecuteBudget::DropLargest(Published, OutputSchema, ResultCharBudget, Cuts)))
+			{
+				FMcpSemanticError TooLarge = McpOutputError(TEXT("RESULT_TOO_LARGE"), Budget > 0
+					? FString::Printf(TEXT("Result is %lld chars, over options.maxReplyChars %d even with its details dropped and long strings cut. Raise it, keep only the fields you read with options.select, or count a list with options.aggregate."), SerializedChars, Budget)
+					: FString::Printf(TEXT("Result exceeded the gateway safety limit (%lld chars). Keep only the fields you read with options.select, count a list with options.aggregate, or narrow the request with one of this capability's own filter parameters."), SerializedChars));
+				TooLarge.bHasResultChars = true;
+				TooLarge.ResultChars = SerializedChars;
+				return McpBuildErrorReceipt(CapabilityId, TooLarge, Context, NarrowingGuidance(CapabilityId));
+			}
 		}
 	}
 

@@ -8,8 +8,9 @@ struct FMcpSemanticError;
 // options.maxReplyChars (McpExecuteBudget.cpp): the caller's ceiling on one reply's size, for a client with a small
 // context. Over it, the reply shrinks in a fixed order: its details and examples go, then its largest list goes out a
 // page at a time, or every list in turn when the others alone are too large (the gateway's own pager, so nothing is
-// lost), then its longest strings are cut, each marked. Every cut
-// is named in the reply's cuts. Measured on the result as the handler sent it, before select and omit.
+// lost), then its longest strings are cut, each marked. A call that changed something is not refused when that is
+// not enough: it ran, so its largest fields are left out last. Every cut is named in the reply's cuts. With select
+// or omit the ceiling is held against what they keep (McpExecuteSelectPage.h), and these steps work on the rest.
 namespace McpExecuteBudget
 {
 inline constexpr int32 MinChars = 1000;
@@ -29,4 +30,9 @@ TSharedPtr<FJsonObject> DropExtras(const TSharedPtr<FJsonObject>& Payload, const
 /** Last rung: Payload becomes a copy whose longest strings are cut, at 4000 characters, then 1000, then 200, until it
  *  fits; each cut string ends with the number of characters cut. True when it fits Budget. */
 bool CutStrings(TSharedPtr<FJsonObject>& Payload, int32 Budget, TArray<FString>& OutCuts);
+/** For a call that ran (one that changes something): Payload becomes a copy without its largest top-level fields,
+ *  taken one at a time until it fits Limit; the verdict, the message and what the output schema requires stay. Each
+ *  field left out is named in OutCuts with its size. False when what must stay is too large by itself. Refused, such
+ *  a call read as a write that had failed, and sent again it ran twice or met what its first run had made. */
+bool DropLargest(TSharedPtr<FJsonObject>& Payload, const TSharedPtr<FJsonObject>& OutputSchema, int32 Limit, TArray<FString>& OutCuts);
 } // namespace McpExecuteBudget

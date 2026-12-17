@@ -127,4 +127,46 @@ bool CutStrings(TSharedPtr<FJsonObject>& Payload, int32 Budget, TArray<FString>&
     }
     return !McpSerializedResultExceeds(Payload, Budget);
 }
+
+bool DropLargest(TSharedPtr<FJsonObject>& Payload, const TSharedPtr<FJsonObject>& OutputSchema, int32 Limit, TArray<FString>& OutCuts)
+{
+    if (!Payload.IsValid())
+    {
+        return false;
+    }
+    TArray<FString> Kept = {TEXT("success"), TEXT("message"), TEXT("error"), TEXT("errorCode")};
+    TArray<FString> Required;
+    if (OutputSchema.IsValid() && OutputSchema->TryGetStringArrayField(TEXT("required"), Required))
+    {
+        Kept.Append(Required);
+    }
+    const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
+    Out->Values = Payload->Values;
+    while (McpSerializedResultExceeds(Out, Limit))
+    {
+        FString Largest;
+        int64 LargestChars = 0;
+        for (const auto& Pair : Out->Values)
+        {
+            const FString Key(*Pair.Key); // FString on every engine: 5.8 keys the map by another string type
+            const TSharedPtr<FJsonObject> Alone = MakeShared<FJsonObject>();
+            Alone->SetField(Key, Pair.Value);
+            int64 Chars = 0;
+            McpSerializedResultExceeds(Alone, 0, &Chars);
+            if (!Kept.Contains(Key) && Chars > LargestChars)
+            {
+                Largest = Key;
+                LargestChars = Chars;
+            }
+        }
+        if (Largest.IsEmpty())
+        {
+            return false;
+        }
+        Out->RemoveField(Largest);
+        OutCuts.Add(FString::Printf(TEXT("left out %s (%lld characters): the call ran, so do not send it again for it"), *Largest, LargestChars));
+    }
+    Payload = Out;
+    return true;
+}
 } // namespace McpExecuteBudget

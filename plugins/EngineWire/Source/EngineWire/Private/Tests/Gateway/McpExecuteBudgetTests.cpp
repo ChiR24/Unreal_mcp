@@ -56,6 +56,31 @@ bool FMcpExecuteBudgetTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("the cut string says how much went"), Trimmed->GetStringField(TEXT("code")).EndsWith(TEXT("[29000 more characters cut]")));
     TestTrue(TEXT("the cut is named with its field"), Cuts.Num() == 2 && Cuts[1].Contains(TEXT("code (30000 characters)")));
     TestEqual(TEXT("the original is untouched"), Reply->GetStringField(TEXT("code")).Len(), 30000);
+    // The rung for a call that ran, when nothing else fits it: its largest fields go, never one the contract requires.
+    TArray<TSharedPtr<FJsonValue>> Numbers; // no string to cut: 2000 numbers come to some 9000 characters
+    for (int32 Index = 0; Index < 2000; ++Index)
+    {
+        Numbers.Add(MakeShared<FJsonValueNumber>(Index));
+    }
+    const TSharedPtr<FJsonObject> Proof = MakeShared<FJsonObject>();
+    Proof->SetArrayField(TEXT("samples"), Numbers);
+    TSharedPtr<FJsonObject> Wrote = MakeShared<FJsonObject>();
+    Wrote->SetBoolField(TEXT("success"), true);
+    Wrote->SetStringField(TEXT("assetPath"), TEXT("/Game/Rigs/CR_Hero"));
+    Wrote->SetObjectField(TEXT("proof"), Proof);
+    Wrote->SetArrayField(TEXT("modules"), TArray<TSharedPtr<FJsonValue>>(Numbers.GetData(), 400));
+    const TSharedPtr<FJsonObject> Contract = MakeShared<FJsonObject>();
+    Contract->SetArrayField(TEXT("required"), {MakeShared<FJsonValueString>(TEXT("assetPath"))});
+    const TSharedPtr<FJsonObject> Before = Wrote;
+    TArray<FString> Left;
+    TestTrue(TEXT("a reply fits once its largest fields are left out"), McpExecuteBudget::DropLargest(Wrote, Contract, 1000, Left));
+    TestTrue(TEXT("the verdict and what the contract requires stay"), Wrote->HasField(TEXT("success")) && Wrote->HasField(TEXT("assetPath")) && Wrote->Values.Num() == 2);
+    TestTrue(TEXT("the largest went first, each named with its size"),
+        Left.Num() == 2 && Left[0].StartsWith(TEXT("left out proof (")) && Left[1].StartsWith(TEXT("left out modules (")));
+    TestTrue(TEXT("on a copy, as the other rungs"), Before->HasField(TEXT("proof")));
+    TSharedPtr<FJsonObject> Stuck = MakeShared<FJsonObject>();
+    Stuck->SetStringField(TEXT("assetPath"), FString::ChrN(5000, TEXT('p')));
+    TestFalse(TEXT("what must stay and is too large by itself still refuses"), McpExecuteBudget::DropLargest(Stuck, Contract, 1000, Left));
     return true;
 }
 
