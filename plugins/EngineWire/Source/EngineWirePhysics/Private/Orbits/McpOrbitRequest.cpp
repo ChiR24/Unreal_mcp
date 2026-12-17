@@ -50,7 +50,7 @@ bool ReadProofOptions(const TSharedPtr<FJsonObject>& Payload, FAuditOptions& Out
     Out.VelocityErrorFraction = FMath::Clamp(GetJsonNumberField(Payload, TEXT("velocityErrorFraction"), 0.0), 0.0, 0.5);
     Out.MaxDepth = RequestInt(Payload, TEXT("maxDepth"), 12.0, 0.0, 20.0);
     Out.MaxSegments = RequestInt(Payload, TEXT("maxSegments"), 20000.0, 1.0, 1000000.0);
-    Out.BudgetMs = RequestInt(Payload, TEXT("budgetMs"), 15000.0, 100.0, 60000.0);
+    Out.BudgetMs = RequestInt(Payload, TEXT("budgetMs"), 120000.0, 100.0, 600000.0);
     Out.ToleranceCm = FMath::Max(0.0, GetJsonNumberField(Payload, TEXT("toleranceCm"), 1.0));
     return true;
 }

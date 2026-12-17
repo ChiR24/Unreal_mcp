@@ -27,7 +27,7 @@ struct FAuditOptions
     double VelocityErrorFraction = 0.0;
     int32 MaxDepth = 12;                 // halvings a clearance segment may take
     int32 MaxSegments = 20000;           // time segments all the clearance proofs together may take
-    int32 BudgetMs = 15000;              // the request's deadline, from its start (reported; the deadline itself is passed)
+    int32 BudgetMs = 120000;             // the request's deadline, from its start (reported; the deadline itself is passed)
     double ToleranceCm = 1.0;            // placement
     TArray<TOptional<TV3<double>>> Placed; // each body's actor location in the level (world space), when known
 };

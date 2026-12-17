@@ -29,7 +29,7 @@ const PROOF_IN: Record<string, JsonObject> = {
   velocityErrorFraction: { type: 'number', minimum: 0, maximum: 0.5, description: 'Each start velocity component may be off by this fraction of the speed (default 0).' },
   maxDepth: { type: 'integer', minimum: 0, maximum: 20, description: 'Halvings a clearance time segment may take before the pair is left unproved (default 12).' },
   maxSegments: { type: 'integer', minimum: 1, maximum: 1000000, description: 'Time segments all the clearance proofs together may take (default 20000), shared out evenly among the pairs proved in time; a pair still open when its share is spent is unproved, naming maxSegments.' },
-  budgetMs: { type: 'integer', minimum: 100, maximum: 60000, description: 'Milliseconds for the whole call from its start, the proof included (default 15000). The proof runs off the game thread; a pair still open when they are spent is unproved, naming budgetMs.' },
+  budgetMs: { type: 'integer', minimum: 100, maximum: 600000, description: 'Milliseconds for the whole call from its start, the proof included (default 120000). The proof runs off the game thread; a pair still open when they are spent is unproved, naming budgetMs.' },
   toleranceCm: { type: 'number', minimum: 0, description: 'placement: how far an actor may stand from where its orbit starts (default 1); the kept Play test allows this plus two frames of motion.' },
 };
 
