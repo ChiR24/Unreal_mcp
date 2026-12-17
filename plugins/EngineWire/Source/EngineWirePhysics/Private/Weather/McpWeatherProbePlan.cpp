@@ -18,8 +18,8 @@ namespace McpWeather
 {
 namespace
 {
-/** Up to Count of Pool, each the farthest from those already taken (the first the largest). */
-TArray<int32> ProbeSpread(const FField& Field, TArray<int32> Pool, int32 Count)
+/** Up to Count of Pool, each the farthest from those already taken (the first the largest) of those whose patch Fits. */
+TArray<int32> ProbeSpread(const FField& Field, TArray<int32> Pool, int32 Count, TFunctionRef<bool(const FSite&)> Fits)
 {
     TArray<int32> Out;
     Pool.Sort([&Field](int32 A, int32 B) { return Field.Sites[A].Area > Field.Sites[B].Area; });
@@ -39,7 +39,10 @@ TArray<int32> ProbeSpread(const FField& Field, TArray<int32> Pool, int32 Count)
                 Best = K, BestD = D;
             }
         }
-        Out.Add(Pool[Best]);
+        if (Fits(Field.Sites[Pool[Best]]))
+        {
+            Out.Add(Pool[Best]);
+        }
         Pool.RemoveAtSwap(Best);
     }
     return Out;
@@ -66,7 +69,8 @@ int32 ProbeIndex(const FString& Label, const FString& Prefix)
     return FCString::Atoi(*Label + From);
 }
 
-bool PlanProbes(const TSharedPtr<FJsonObject>& Payload, UWorld& World, const FField& Field, FProbeTest& Test, FString& Why, FString& Code)
+bool PlanProbes(const TSharedPtr<FJsonObject>& Payload, UWorld& World, const FSampling& Sampling, const FField& Field, FProbeTest& Test, FString& Why,
+                FString& Code)
 {
     Test.bKeep = GetJsonBoolField(Payload, TEXT("keepPlayTest"), false);
     if (!Test.bKeep)
@@ -86,12 +90,14 @@ bool PlanProbes(const TSharedPtr<FJsonObject>& Payload, UWorld& World, const FFi
     }
     Partial.Sort([&Field](int32 A, int32 B) { return FMath::Abs(Field.Sites[A].Exposure - 0.5) < FMath::Abs(Field.Sites[B].Exposure - 0.5); });
     Partial.SetNum(FMath::Min(Partial.Num(), 64));
-    Test.Chosen = ProbeSpread(Field, Covered, FMath::Clamp(GetJsonIntField(Payload, TEXT("probesCovered"), 2), 0, 6));
-    Test.Chosen.Append(ProbeSpread(Field, Partial, FMath::Clamp(GetJsonIntField(Payload, TEXT("probesPartial"), 2), 0, 6)));
-    Test.Chosen.Append(ProbeSpread(Field, Open, 1));
+    // a patch that hangs past its surface's edge has flakes aimed at nothing: they would count as stopped
+    const auto Fits = [&World, &Field, &Sampling](const FSite& Site) { return PatchOnSurface(World, Field, Site, Sampling.Channel); };
+    Test.Chosen = ProbeSpread(Field, Covered, FMath::Clamp(GetJsonIntField(Payload, TEXT("probesCovered"), 2), 0, 6), Fits);
+    Test.Chosen.Append(ProbeSpread(Field, Partial, FMath::Clamp(GetJsonIntField(Payload, TEXT("probesPartial"), 2), 0, 6), Fits));
+    Test.Chosen.Append(ProbeSpread(Field, Open, 1, Fits));
     if (Test.Chosen.Num() == 0)
     {
-        Why = TEXT("no upward-facing site is large enough to hold a probe patch"), Code = TEXT("NO_PROBES");
+        Why = TEXT("no upward-facing site is large enough to hold a probe patch wholly on its surface"), Code = TEXT("NO_PROBES");
         return false;
     }
     Test.Flakes = FMath::Clamp(GetJsonIntField(Payload, TEXT("probeFlakes"), 100), 10, 1000);

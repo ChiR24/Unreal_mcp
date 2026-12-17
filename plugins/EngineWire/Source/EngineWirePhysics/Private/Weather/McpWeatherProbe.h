@@ -51,6 +51,14 @@ struct FProbe
     bool bCovered = false;
 };
 
+/** The half side of the probe patch on Site: from the site's own size, 3 to 10 cm. */
+inline double ProbeHalfCm(const FSite& Site) { return FMath::Clamp(0.3 * FMath::Sqrt(Site.Area), 3.0, 10.0); }
+
+/** Whether the probe patch on Site lies wholly on Site's own surface: every point its flakes are aimed at has that
+ *  surface straight below or above it, along the normal, within LandCm (a patch at a mesh's edge hangs past it, and
+ *  the flakes aimed past the edge would count as stopped). */
+bool PatchOnSurface(const UWorld& World, const FField& Field, const FSite& Site, int32 Channel);
+
 /** The share of flakes aimed at Probe's patch that land on their point, by the same flight the probe flies. */
 void PredictProbe(const UWorld& World, const FPrecip& Precip, double SkyZ, int32 Channel, FProbe& Probe);
 
@@ -74,11 +82,13 @@ struct FProbeTest
     TArray<FString> Facts;
 };
 
-/** Before anything is written: with keepPlayTest the probe sites, chosen on covered and exposed sites, the probe
+/** Before anything is written: with keepPlayTest the probe sites, chosen on covered and exposed sites whose patch lies
+ *  wholly on their surface (traced on Sampling's channel), the probe
  *  Blueprint's path (probeBlueprintPath, else the prefix's own) checked, and an existing one claimed: none of its
  *  placed instances may be anything but this prefix's probes. False with Why, Code (NO_PROBES, NOT_AN_ACTOR_BLUEPRINT,
  *  BLUEPRINT_IN_USE, the path's refusals). */
-bool PlanProbes(const TSharedPtr<FJsonObject>& Payload, UWorld& World, const FField& Field, FProbeTest& Test, FString& Why, FString& Code);
+bool PlanProbes(const TSharedPtr<FJsonObject>& Payload, UWorld& World, const FSampling& Sampling, const FField& Field, FProbeTest& Test, FString& Why,
+                FString& Code);
 
 /** With keepPlayTest the probe Blueprint written and saved (its package added to Saved). False with Why, Code. */
 bool WriteProbes(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, FProbeTest& Test, TArray<FString>& Saved,

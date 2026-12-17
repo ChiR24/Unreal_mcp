@@ -29,6 +29,13 @@ constexpr int32 PatchGrid = 16, PatchRays = 64;
 
 FRotator PatchRotation(const FVector& Normal) { return FRotationMatrix::MakeFromZ(Normal).Rotator(); }
 
+/** The middle of the patch's Cell (of PatchGrid x PatchGrid) on a patch of half side Half about Pos. */
+FVector PatchCell(const FVector& Pos, const FVector& Fwd, const FVector& Right, double Half, int32 Cell)
+{
+    const double U = ((Cell % PatchGrid) + 0.5) / PatchGrid * 2.0 - 1.0, V = ((Cell / PatchGrid) + 0.5) / PatchGrid * 2.0 - 1.0;
+    return Pos + Fwd * (U * Half) + Right * (V * Half);
+}
+
 void SetProbeNumber(AActor& Actor, const TCHAR* Name, double Value)
 {
     if (const FDoubleProperty* P = CastField<FDoubleProperty>(Actor.GetClass()->FindPropertyByName(Name)))
@@ -51,6 +58,26 @@ void SetProbeVector(AActor& Actor, const TCHAR* Name, const FVector& Value)
 }
 } // namespace
 
+bool PatchOnSurface(const UWorld& World, const FField& Field, const FSite& Site, int32 Channel)
+{
+    const UPrimitiveComponent* Own = Field.Components.IsValidIndex(Site.Component) ? Field.Components[Site.Component] : nullptr;
+    const FRotationMatrix Frame(PatchRotation(Site.Normal));
+    const FVector Fwd = Frame.GetScaledAxis(EAxis::X), Right = Frame.GetScaledAxis(EAxis::Y);
+    const FCollisionQueryParams Params(SCENE_QUERY_STAT(McpWeatherProbeFit), true);
+    for (int32 Cell = 0; Own && Cell < PatchGrid * PatchGrid; ++Cell)
+    {
+        // each point a flake is aimed at is on the site's own surface: straight below it along the normal, within LandCm
+        const FVector Point = PatchCell(Site.Pos, Fwd, Right, ProbeHalfCm(Site), Cell);
+        FHitResult Hit;
+        if (!World.LineTraceSingleByChannel(Hit, Point + Site.Normal * LandCm, Point - Site.Normal * LandCm, static_cast<ECollisionChannel>(Channel), Params)
+            || Hit.GetComponent() != Own || FVector::Dist(Hit.Location, Point) >= LandCm)
+        {
+            return false;
+        }
+    }
+    return Own != nullptr;
+}
+
 void PredictProbe(const UWorld& World, const FPrecip& Precip, double SkyZ, int32 Channel, FProbe& Probe)
 {
     const FRotationMatrix Frame(PatchRotation(Probe.Normal));
@@ -59,8 +86,7 @@ void PredictProbe(const UWorld& World, const FPrecip& Precip, double SkyZ, int32
     TArray<double> Share;
     Share.SetNumZeroed(PatchGrid * PatchGrid);
     ParallelFor(Share.Num(), [&](int32 Cell) {
-        const double U = ((Cell % PatchGrid) + 0.5) / PatchGrid * 2.0 - 1.0, V = ((Cell / PatchGrid) + 0.5) / PatchGrid * 2.0 - 1.0;
-        const FVector Point = Probe.Pos + Fwd * (U * Probe.HalfCm) + Right * (V * Probe.HalfCm);
+        const FVector Point = PatchCell(Probe.Pos, Fwd, Right, Probe.HalfCm, Cell);
         const FCollisionQueryParams Params(SCENE_QUERY_STAT(McpWeatherProbe), true);
         int32 Landed = 0;
         for (const FVector& Dir : Dirs)
@@ -146,7 +172,7 @@ bool PlaceProbes(UWorld& World, const FPrecip& Precip, const FSampling& Sampling
         const FSite& Site = Field.Sites[Test.Chosen[K]];
         FProbe Probe;
         Probe.Pos = Site.Pos, Probe.Normal = Site.Normal, Probe.SiteExposure = Site.Exposure;
-        Probe.HalfCm = FMath::Clamp(0.3 * FMath::Sqrt(Site.Area), 3.0, 10.0);
+        Probe.HalfCm = ProbeHalfCm(Site);
         PredictProbe(World, Precip, Field.SkyZ, Sampling.Channel, Probe);
         const FString Label = FString::Printf(TEXT("%s_%d"), *Test.Prefix, K);
         AActor* Actor = McpPhysicsDirector::Placed(World, Class, Label);
