@@ -3,6 +3,8 @@
 
 #include "Vehicle/McpVehicleRead.h"
 
+#include "Dom/JsonObject.h"
+
 class UClass;
 
 // compile_vehicle's tuning (McpVehicleTune.cpp) of a read Chaos car, by axle:
@@ -64,15 +66,22 @@ struct FTunedWheelPlace
 };
 FTunedWheelPlace PlaceTunedWheel(UClass& Parent, const FString& Folder, const FWheel& W);
 
-/** Whether the Blueprint can be there, writing nothing: inside the caller's paths, a wheel made from Parent already
- *  there (reused) or room for a new one; false with Why and Code (PATH_NOT_PERMITTED, ENGINE_CONTENT, INVALID_PATH,
- *  ASSET_ALREADY_EXISTS). */
-bool CanHoldTunedWheel(const FTunedWheelPlace& Place, FString& Why, FString& Code);
+/** Whether the Blueprint can be there, writing nothing and looking nothing up before the path is judged: inside the
+ *  caller's paths and a package name the engine takes, and there a wheel made from Parent holding W's slip force and
+ *  friction (reused as it is) or room for a new one; false with Why and Code (PATH_NOT_PERMITTED, ENGINE_CONTENT,
+ *  INVALID_PATH, ASSET_ALREADY_EXISTS: something else there, or that wheel changed since it was made). */
+bool CanHoldTunedWheel(const FTunedWheelPlace& Place, const FWheel& W, FString& Why, FString& Code);
 
-/** The tuned wheel W's class at Place, its slip force (cornering stiffness, or graph) and friction on its defaults,
- *  saved: the one already there, else a new one. Null with Why and Code (the package's own refusal, PACKAGE_ERROR,
- *  CREATE_FAILED, SAVE_FAILED). */
+/** The tuned wheel W's class at Place: the one already there as it is (never written again: other cars may run it),
+ *  else a new one with W's slip force (cornering stiffness, or graph) and friction on its defaults, saved (bOutMade).
+ *  Null with Why and Code (the package's own refusal, PACKAGE_ERROR, CREATE_FAILED, SAVE_FAILED, or
+ *  ASSET_ALREADY_EXISTS for what CanHoldTunedWheel refuses). */
 UClass* TunedWheel(const FTunedWheelPlace& Place, const FWheel& W, bool& bOutMade, FString& Why, FString& Code);
+
+/** Where each of Car's tuned wheels goes (wheelClassPath, else its class's own folder), Planned (Car tuned) holding
+ *  each wheel's values at the precision its class name carries: every place judged by CanHoldTunedWheel before any
+ *  Blueprint is made, false with Why and Code at the first refused (CREATE_FAILED: a wheel class not loaded). */
+bool PlanTunedWheels(const TSharedPtr<FJsonObject>& Payload, const FCar& Car, FCar& Planned, TArray<FTunedWheelPlace>& Places, FString& Why, FString& Code);
 
 /** Points wheel setup Index of Movement at Class. */
 void SetWheelClass(UActorComponent& Movement, int32 Index, UClass* Class);

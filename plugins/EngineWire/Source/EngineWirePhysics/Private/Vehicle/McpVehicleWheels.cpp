@@ -3,19 +3,23 @@
 // compile_vehicle's tuned wheel classes (McpVehicleTune.h). Chaos keeps a wheel's cornering stiffness and friction on
 // its wheel class, which other vehicles may share, so each tuned wheel gets a child Blueprint of its own class
 // (BPW_..._C<stiffness>_F<friction>, or _G<graph tag>_F<friction> for a wheel with a LateralSlipGraph, every other
-// setting inherited), made once and reused. Where each one goes is settled for every wheel before the first is made,
-// so a folder the caller may not write refuses the compile with nothing written.
+// setting inherited), made once and reused as it is: one there is never written again, since other cars may run it.
+// Where each one goes is settled for every wheel before the first is made, so a folder the caller may not write, a name
+// the engine takes as no package name, or a Blueprint there that is not that wheel refuses the compile with nothing
+// written. Nothing is looked up at a path before its name is checked, and an absent path is looked up without loading:
+// LoadObject makes a package for a path that holds none, and CreatePackage stops the editor on a name holding "//".
 
 #include "Vehicle/McpVehicleFit.h"
 #include "Vehicle/McpVehicleTune.h"
 
+#include "AssetRegistry/AssetData.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Components/ActorComponent.h"
+#include "Dom/JsonObject.h"
 #include "Engine/Blueprint.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Foundation/BridgeHelpers/Responses/McpFindings.h"
-#include "Foundation/McpCapabilityPrincipal.h"
 #include "Misc/PackageName.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
 
@@ -57,6 +61,61 @@ bool IsTunedName(const FString& Name)
     }
     return true;
 }
+
+/** Whether a numeric default of a wheel class holds Value as SetNumber writes it (a float field holds its float). */
+bool HoldsWheelNumber(const UObject& Defaults, const TCHAR* Name, double Value)
+{
+    const FNumericProperty* Field = CastField<FNumericProperty>(Defaults.GetClass()->FindPropertyByName(Name));
+    if (!Field)
+    {
+        return true; // SetNumber writes nothing there either
+    }
+    const double Held = Field->GetFloatingPointPropertyValue(Field->ContainerPtrToValuePtr<void>(&Defaults));
+    return Field->IsA<FFloatProperty>() ? static_cast<float>(Held) == static_cast<float>(Value) : Held == Value;
+}
+
+/** Whether a wheel class's defaults hold W's slip force (cornering stiffness, or graph) and friction as TunedWheel
+ *  writes them. */
+bool HoldsTunedWheel(const UObject& Defaults, const FWheel& W)
+{
+    const bool bSlip = W.Graph.IsEmpty() ? HoldsWheelNumber(Defaults, TEXT("CorneringStiffness"), W.Stiffness * 1e-4) : HoldsGraph(Defaults, W.Graph);
+    return bSlip && HoldsWheelNumber(Defaults, TEXT("FrictionForceMultiplier"), W.Friction);
+}
+
+/** The Blueprint at Place when one is there: in memory, else through the asset registry and loaded only then. */
+UBlueprint* ExistingTunedWheel(const FTunedWheelPlace& Place)
+{
+    if (UBlueprint* InMemory = FindObject<UBlueprint>(nullptr, *(Place.PackagePath + TEXT(".") + Place.Name)))
+    {
+        return InMemory;
+    }
+    TArray<FAssetData> Assets;
+    FAssetRegistryModule::GetRegistry().GetAssetsByPackageName(FName(*Place.PackagePath), Assets);
+    for (const FAssetData& Each : Assets)
+    {
+        if (Each.AssetName.ToString().Equals(Place.Name, ESearchCase::IgnoreCase))
+        {
+            return Cast<UBlueprint>(Each.GetAsset());
+        }
+    }
+    return nullptr;
+}
+
+/** Whether Found is the wheel Place names, made from its parent, holding W's slip force and friction as TunedWheel
+ *  writes them; false with Why and Code ASSET_ALREADY_EXISTS otherwise. */
+bool IsTunedWheel(const UBlueprint* Found, const FTunedWheelPlace& Place, const FWheel& W, FString& Why, FString& Code)
+{
+    const bool bWheel = Found && Found->GeneratedClass && Found->GeneratedClass->IsChildOf(Place.Parent);
+    if (bWheel && HoldsTunedWheel(*Found->GeneratedClass->GetDefaultObject(), W))
+    {
+        return true;
+    }
+    Why = bWheel ? FString::Printf(TEXT("%s holds a wheel made from %s whose slip force or friction is not what its name says (it was changed after it was made), and other cars may run it; name another folder (wheelClassPath)."),
+                                   *Place.PackagePath, *Place.Parent->GetPathName())
+                 : FString::Printf(TEXT("%s holds an asset that is not a wheel made from %s; name another folder (wheelClassPath)."), *Place.PackagePath, *Place.Parent->GetPathName());
+    Code = TEXT("ASSET_ALREADY_EXISTS");
+    return false;
+}
 } // namespace
 
 double NamePrecision(double Value)
@@ -83,50 +142,47 @@ FTunedWheelPlace PlaceTunedWheel(UClass& InParent, const FString& Folder, const 
     return Out;
 }
 
-bool CanHoldTunedWheel(const FTunedWheelPlace& Place, FString& Why, FString& Code)
+bool CanHoldTunedWheel(const FTunedWheelPlace& Place, const FWheel& W, FString& Why, FString& Code)
 {
-    if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(Place.PackagePath))
+    // the name first, looked at only inside the caller's paths: engine content, another team's folder and a name the
+    // engine takes as no package name refuse before anything there is looked up
+    if (McpCheckNewAssetPath(Place.PackagePath, Why, Code))
     {
-        // looked at only inside the caller's paths: a wheel there is neither reused nor rewritten
-        Why = FString::Printf(TEXT("%s is outside the caller's allowed paths; name a folder inside them (wheelClassPath)."), *Place.PackagePath);
-        Code = TEXT("PATH_NOT_PERMITTED");
+        return true; // room for a new one
+    }
+    if (Code != TEXT("ASSET_ALREADY_EXISTS"))
+    {
         return false;
     }
-    if (const UBlueprint* Found = LoadObject<UBlueprint>(nullptr, *(Place.PackagePath + TEXT(".") + Place.Name), nullptr, LOAD_NoWarn | LOAD_Quiet))
+    if (!IsTunedWheel(ExistingTunedWheel(Place), Place, W, Why, Code))
     {
-        if (Found->GeneratedClass && Found->GeneratedClass->IsChildOf(Place.Parent))
-        {
-            return true; // made by an earlier compile: reused
-        }
-        Why = FString::Printf(TEXT("%s holds a Blueprint that is not a wheel made from %s."), *Place.PackagePath, *Place.Parent->GetPathName());
-        Code = TEXT("ASSET_ALREADY_EXISTS");
         return false;
     }
-    return McpCheckNewAssetPath(Place.PackagePath, Why, Code);
+    Why.Reset(), Code.Reset(); // made by an earlier compile: reused as it is
+    return true;
 }
 
 UClass* TunedWheel(const FTunedWheelPlace& Place, const FWheel& W, bool& bOutMade, FString& Why, FString& Code)
 {
     Why.Reset(), Code.Reset();
     UClass& Parent = *Place.Parent;
-    UBlueprint* Blueprint = LoadObject<UBlueprint>(nullptr, *(Place.PackagePath + TEXT(".") + Place.Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
-    bOutMade = Blueprint == nullptr;
-    if (!Blueprint)
+    bOutMade = false;
+    if (const UBlueprint* Found = ExistingTunedWheel(Place))
     {
-        UPackage* Package = McpCreatePackageForNewAsset(Place.PackagePath, Why, Code);
-        Blueprint = Package ? McpNewBlueprint(Package, *Place.Name, &Parent) : nullptr;
-        if (Blueprint)
-        {
-            FAssetRegistryModule::AssetCreated(Blueprint);
-        }
+        // reused as it is (CanHoldTunedWheel judged it), or one made by an earlier wheel of this compile
+        return IsTunedWheel(Found, Place, W, Why, Code) ? Found->GeneratedClass.Get() : nullptr;
     }
+    UPackage* Package = McpCreatePackageForNewAsset(Place.PackagePath, Why, Code);
+    UBlueprint* Blueprint = Package ? McpNewBlueprint(Package, *Place.Name, &Parent) : nullptr;
     if (!Blueprint || !Blueprint->GeneratedClass || !Blueprint->GeneratedClass->IsChildOf(&Parent))
     {
-        // the package's own refusal (a path code, PACKAGE_ERROR) as it gave it, else the Blueprint is not one
-        Why = Why.IsEmpty() ? FString::Printf(TEXT("%s is not a wheel Blueprint made from %s."), *Place.PackagePath, *Parent.GetPathName()) : Why;
+        // the package's own refusal (a path code, PACKAGE_ERROR) as it gave it, else the Blueprint could not be made
+        Why = Why.IsEmpty() ? FString::Printf(TEXT("A wheel Blueprint made from %s could not be made at %s."), *Parent.GetPathName(), *Place.PackagePath) : Why;
         Code = Code.IsEmpty() ? TEXT("CREATE_FAILED") : Code;
         return nullptr;
     }
+    FAssetRegistryModule::AssetCreated(Blueprint);
+    bOutMade = true;
     UObject* Defaults = Blueprint->GeneratedClass->GetDefaultObject();
     Defaults->Modify();
     if (W.Graph.IsEmpty())
@@ -145,6 +201,29 @@ UClass* TunedWheel(const FTunedWheelPlace& Place, const FWheel& W, bool& bOutMad
         return nullptr;
     }
     return Blueprint->GeneratedClass;
+}
+
+bool PlanTunedWheels(const TSharedPtr<FJsonObject>& Payload, const FCar& Car, FCar& Planned, TArray<FTunedWheelPlace>& Places, FString& Why, FString& Code)
+{
+    for (int32 I = 0; I < Car.Model.Wheels.Num(); ++I)
+    {
+        FWheel& W = Planned.Model.Wheels[I];
+        W.Stiffness = NamePrecision(W.Stiffness * 1e-4) * 1e4, W.Friction = NamePrecision(W.Friction); // what the class's name holds
+        UClass* Parent = FindObject<UClass>(nullptr, *Car.WheelClasses[I]); // in memory: the car was just read on it
+        if (!Parent)
+        {
+            Why = FString::Printf(TEXT("Wheel %d's class %s is not loaded."), I, *Car.WheelClasses[I]), Code = TEXT("CREATE_FAILED");
+            return false;
+        }
+        const FString Folder = Payload->HasTypedField<EJson::String>(TEXT("wheelClassPath")) ? Payload->GetStringField(TEXT("wheelClassPath"))
+                                                                                             : FPackageName::GetLongPackagePath(Parent->GetOutermost()->GetName());
+        Places.Add(PlaceTunedWheel(*Parent, Folder, W));
+        if (!CanHoldTunedWheel(Places.Last(), W, Why, Code))
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 void SetWheelClass(UActorComponent& Movement, int32 Index, UClass* Class)

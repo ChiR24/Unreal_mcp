@@ -30,7 +30,6 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "GameFramework/Actor.h"
-#include "Misc/PackageName.h"
 
 namespace McpVehicle
 {
@@ -142,20 +141,7 @@ bool HandleCompileVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId
     FDriverPlace DriverPlace;
     FCar Planned = Tuned(Car, Tuning);
     TArray<FTunedWheelPlace> Places;
-    bool bPlanned = !bKeep || PlanDriver(*World, Payload, *Actor, DriverPlace, Why, Code);
-    for (int32 I = 0; bPlanned && I < Car.Model.Wheels.Num(); ++I)
-    {
-        FWheel& W = Planned.Model.Wheels[I];
-        W.Stiffness = NamePrecision(W.Stiffness * 1e-4) * 1e4, W.Friction = NamePrecision(W.Friction); // what the class's name holds
-        UClass* Parent = LoadObject<UClass>(nullptr, *Car.WheelClasses[I]);
-        const FString Folder = Payload->HasTypedField<EJson::String>(TEXT("wheelClassPath")) ? Payload->GetStringField(TEXT("wheelClassPath"))
-                                                                                             : FPackageName::GetLongPackagePath(Parent ? Parent->GetOutermost()->GetName() : TEXT("/Game/Vehicles/Wheels"));
-        Places.Add(Parent ? PlaceTunedWheel(*Parent, Folder, W) : FTunedWheelPlace());
-        bPlanned = Parent && CanHoldTunedWheel(Places.Last(), Why, Code);
-        Why = Parent ? Why : FString::Printf(TEXT("Wheel %d's class %s did not load."), I, *Car.WheelClasses[I]);
-        Code = Parent ? Code : TEXT("CREATE_FAILED");
-    }
-    if (!bPlanned)
+    if ((bKeep && !PlanDriver(*World, Payload, *Actor, DriverPlace, Why, Code)) || !PlanTunedWheels(Payload, Car, Planned, Places, Why, Code))
     {
         Bridge.SendAutomationError(Socket, RequestId, Why + TEXT(" Nothing was written: the car was left as it was."), Code);
         return true;
@@ -181,7 +167,7 @@ bool HandleCompileVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId
             return Refuse(Why, Code);
         }
         Classes.Add(Class);
-        if (!Written.ContainsByPredicate([&](const TSharedPtr<FJsonValue>& Each) { return Each->AsString() == Places[I].PackagePath; }))
+        if (bMade)
         {
             Written.Add(MakeShared<FJsonValueString>(Places[I].PackagePath));
         }
