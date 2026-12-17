@@ -108,6 +108,9 @@ const ALLOWED: Record<string, Partial<Record<Direct, string>>> = {
   'EngineWireRuntime/Source/EngineWireRuntime/Private/McpRuntimeReads.cpp': {
     worldContexts: 'a running game: no editor, no caller',
   },
+  'EngineWire/Source/EngineWirePhysics/Private/McpPhysicsRecipeBefore.cpp': {
+    worldContexts: 'whether any world is in its tick, whoever\'s, before a Blueprint is read back from disk; no world reaches a reply',
+  },
 };
 
 // The plugins' sources are listed once and each is read once: every case below scans all of them.
