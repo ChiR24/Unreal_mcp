@@ -75,6 +75,10 @@ struct FBoolOperand
 {
     const FMesh* Mesh = nullptr;
     EBoolOp Op = EBoolOp::Union; // how it combines with everything before it; the first operand's is ignored
+    // Where the mesh is placed, or null where it is used as it is: its positions are moved, and its normal attribute
+    // turned, as the boolean reads them, so copies of one mesh need no copy each. Its scale must keep the winding
+    // (every axis positive), or the operand is refused.
+    const FTransform* Placement = nullptr;
 };
 
 struct FResult

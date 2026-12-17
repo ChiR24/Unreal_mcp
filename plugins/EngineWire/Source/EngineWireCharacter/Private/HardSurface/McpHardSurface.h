@@ -4,8 +4,9 @@
 #include "CoreMinimal.h"
 #include "McpSpatialCore.h"
 
+#include <atomic>
+
 class FJsonObject;
-class UStaticMesh;
 
 // Hard-surface modeling (manage_geometry compile_hard_surface, audit_hard_surface). A model is a program: parts
 // (boxes with rounded edges, cylinders, spheres, capsules, extruded profiles, subdivision cages, existing meshes), each
@@ -54,9 +55,10 @@ struct FPart
 	TArray<FCrease> Creases;
 	TMap<int32, double> Corners; // vertex sharpness
 	int32 Levels = 2;
-	// Mesh
+	// Mesh: the asset's LOD 0 as read on the game thread (ReadMeshPart), and its package, which the compile never writes.
 	FString MeshPath;
-	UStaticMesh* StaticMesh = nullptr;
+	FString MeshPackage;
+	TSharedPtr<const McpSpatial::FMesh, ESPMode::ThreadSafe> MeshData;
 	// Repetition: Count copies Step apart, then RadialCount copies turned evenly about RadialAxis through RadialCenter.
 	int32 Count = 1;
 	FVector3d Step = FVector3d::ZeroVector;
@@ -76,22 +78,43 @@ struct FProgram
 	bool bRepair = true;        // collapse or turn the degenerate and sliver triangles the booleans leave
 };
 
-/** One placed copy of a part (repetitions expanded), with its tessellated mesh in model space. */
+/** One placed copy of a part (repetitions expanded): the part's mesh, tessellated once in its own space and shared by
+ *  every copy, and where this copy puts it. */
 struct FInstance
 {
 	int32 Part = 0;
-	FTransform Placement;
-	McpSpatial::FMesh Mesh;
+	FTransform Placement = FTransform::Identity;
+	TSharedPtr<const McpSpatial::FMesh, ESPMode::ThreadSafe> Local;
 	double ChordError = 0.0; // the most the tessellation lies from the exact surface
 	// For a cage or mesh part: its surface as a winding-number tree, for the signed distance.
-	TSharedPtr<McpSpatial::FWindingNumber> Surface;
+	TSharedPtr<McpSpatial::FWindingNumber, ESPMode::ThreadSafe> Surface;
+	/** The copy's mesh in model space, made only where a consumer needs one of its own (the engine kernel). */
+	McpSpatial::FMesh Placed() const;
+	/** The copy's model-space bounds added to Box. */
+	void AddBounds(FBox3d& Box) const;
 };
 
-/** Reads a program from JSON ({parts, tolerance, hardAngle, uvScale}); false with OutError on a bad one. */
+/** A program's ceiling, checked before anything is tessellated: the copies of its parts, and the triangles those copies
+ *  hand the booleans (every copy is converted and held by Manifold at once, some 600 bytes a triangle). */
+constexpr int32 MaxProgramCopies = 4096;
+constexpr int64 MaxProgramTriangles = 2000000;
+
+/** Reads a program from JSON ({parts, tolerance, hardAngle, uvScale}), on the game thread (mesh parts are read there);
+ *  false with OutError on a bad one, BUDGET_EXCEEDED past the ceiling. */
 bool ParseProgram(const TSharedPtr<FJsonObject>& Json, FProgram& Out, FString& OutError, FString& OutCode);
 
-/** The parts tessellated and repetitions expanded; false with an error when a cage is not a closed oriented surface. */
-bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, FString& OutCode);
+/** A mesh part's asset loaded and its LOD 0 read into Part.MeshData (game thread); ASSET_NOT_FOUND or OPERAND_UNREADABLE. */
+bool ReadMeshPart(FPart& Part, int32 Index, FString& OutError, FString& OutCode);
+
+/** The triangles a part's own mesh has, by the same segment rule the shapes are tessellated with. */
+int64 PartTriangles(const FPart& Part, double Tolerance);
+
+/** BUDGET_EXCEEDED when the program makes more copies or triangles than the ceiling. */
+bool CheckBudget(const FProgram& Program, FString& OutError, FString& OutCode);
+
+/** The parts tessellated and repetitions expanded; false with an error when a cage is not a closed oriented surface, or
+ *  CANCELLED once Stop is set. Off the game thread: it reads no object. */
+bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, FString& OutCode, const std::atomic<bool>* Stop = nullptr);
 
 /** Circle segments that keep a circle of Radius within Tolerance of its polygon (the sagitta). */
 int32 SegmentsFor(double Radius, double Tolerance);
@@ -170,11 +193,13 @@ struct FAuditOptions
  * The checks of a built mesh (model space, corner normals in props 0-2): manifold (closed, oriented, no crossing
  * triangles), program (surface within tolerance of the program's surface, solid where the program is solid),
  * hard_edges (split normals across edges sharper than the hard angle, shared across gentle ones), slivers, thickness.
- * Program and Instances may be null/empty: the program rules are then not checked.
+ * Program and Instances may be null/empty: the program rules are then not checked. Null once Stop is set.
  */
-TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Program, TArrayView<const FInstance> Instances, const FAuditOptions& Options);
+TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Program, TArrayView<const FInstance> Instances, const FAuditOptions& Options,
+	const std::atomic<bool>* Stop = nullptr);
 
-/** The chain through Manifold (or, with bEngineKernel, through the engine's own mesh boolean), materials by group. */
+/** The chain through Manifold (or, with bEngineKernel, through the engine's own mesh boolean, which makes objects and so
+ *  runs on the game thread), materials by group; CANCELLED once Stop is set. */
 bool Evaluate(const FProgram& Program, TArray<FInstance>& Instances, bool bEngineKernel, McpSpatial::FMesh& OutMesh, TSharedPtr<FJsonObject>& OutStats,
-	FString& OutError, FString& OutCode);
+	FString& OutError, FString& OutCode, const std::atomic<bool>* Stop = nullptr);
 } // namespace McpHardSurface

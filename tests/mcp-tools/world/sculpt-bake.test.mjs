@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 // Sculpt and bake: the engine's sphere solidified by winding number and sculpted with strokes (a tapering horn,
 // a drilled hole, an inflated bump), extracted over Kuhn tetrahedra and Taubin-smoothed, proved closed and true to the
-// sculpt while plain Laplacian smoothing would have shrunk it.
+// sculpt while plain Laplacian smoothing would have shrunk it. Maps baked from sculpts onto the engine's sphere and cube;
+// a bake long enough to outlast the answer window is answered as a task and its result read. Refused, with their
+// sources left as they were: a sculpt or a repacked mesh over its own source, smoothing that would grow the finest
+// wrinkles, a bake over its memory budget.
 // (tests/mcp-tools/world/sculpt-bake.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -85,6 +88,12 @@ const testCases = [
     { path: `${R}.painted.0`, equals: 0, label: 'and holds none of it' },
     { path: `${R}.painted.1`, gte: 1, label: 'the later stroke holds its triangles' },
   ] },
+  { scenario: 'ERROR: a sculpt written over its own source is refused', toolName: 'manage_geometry', arguments: { action: 'compile_sculpt', meshPath: `${DIR}/SM_Gap`, strokes: [{ points: [{ x: 0, y: 0, z: 30 }], radius: 5 }], voxelSize: 1, outputPath: `${DIR}/SM_Gap` }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'AUDIT: the source is still the two bars', toolName: 'manage_geometry', arguments: { action: 'audit_hard_surface', meshPath: `${DIR}/SM_Gap` }, expected: 'success', timeoutMs: 180000, assertions: [
+    { path: `${R}.topology.shells`, equals: 2, label: 'two shells, no ball added' },
+  ] },
+  { scenario: 'ERROR: lambda 1 would grow the finest wrinkles each step', toolName: 'manage_geometry', arguments: { action: 'compile_sculpt', strokes: [{ points: [{ x: 0, y: 0, z: 0 }], radius: 20 }], voxelSize: 1, lambda: 1, outputPath: `${DIR}/SM_Unstable` }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: a pass band of 1 over 10 steps would swell the waves under it about 3 times', toolName: 'manage_geometry', arguments: { action: 'compile_sculpt', strokes: [{ points: [{ x: 0, y: 0, z: 0 }], radius: 20 }], voxelSize: 1, lambda: 0.5, passBand: 1, smoothIterations: 10, outputPath: `${DIR}/SM_Swell` }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'unit: atlas packing, curvature, hemisphere rays, dilation', toolName: 'system_control', arguments: { action: 'run_tests', filter: 'EngineWire.Character.Bake', maxTests: 5, timeoutSeconds: 60 }, expected: 'success', timeoutMs: 100000, assertions: [{ path: `${R}.allPassed`, equals: true, label: 'every check passed' }] },
   { scenario: 'Setup: the high mesh to bake from', toolName: 'manage_geometry', arguments: { action: 'compile_sculpt', meshPath: SPHERE, strokes: HIGH_STROKES, resolution: 160, outputPath: `${DIR}/SM_Ball_High` }, expected: 'success', timeoutMs: 600000, assertions: [{ path: `${R}.verdict`, equals: 'pass', label: 'a proved sculpt' }] },
   { scenario: 'BAKE: six maps onto the sphere, its chart repacked at one texel density', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: `${DIR}/SM_Ball_High`, name: 'Ball', outputPath: DIR, resolution: 256, padding: 4, aoRays: 16 }, expected: 'success', timeoutMs: 900000, assertions: [
@@ -122,6 +131,17 @@ const testCases = [
     { path: `${R}.verdict`, equals: 'pass', label: 'every rule held' },
     { path: `${R}.tiles`, equals: 1, label: 'one tile' },
     { path: `${R}.lowMeshPath`, equals: `${DIR}/SM_Ball_One.SM_Ball_One`, label: 'the mesh path asked for' },
+  ] },
+  { scenario: 'ERROR: the repacked low mesh written over the high mesh is refused', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: `${DIR}/SM_Ball_High`, outputMeshPath: `${DIR}/SM_Ball_High`, outputPath: `${DIR}/Over`, resolution: 64 }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'AUDIT: the high mesh is still the sculpt', toolName: 'manage_geometry', arguments: { action: 'audit_hard_surface', meshPath: `${DIR}/SM_Ball_High` }, expected: 'success', timeoutMs: 180000, assertions: [
+    { path: `${R}.triangles`, gte: 20000, label: 'the sculpt\'s triangles, not the sphere\'s' },
+  ] },
+  { scenario: 'ERROR: ten 4096 tiles are over the bake\'s memory budget, refused before the repack', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: `${DIR}/SM_Ball_High`, outputMeshPath: `${DIR}/SM_Ball_Huge`, outputPath: `${DIR}/Huge`, tiles: 10, resolution: 4096 }, expected: 'error|BUDGET_EXCEEDED' },
+  { scenario: 'ERROR: the refused bake wrote no mesh', toolName: 'manage_geometry', arguments: { action: 'audit_hard_surface', meshPath: `${DIR}/SM_Ball_Huge` }, expected: 'error|ASSET_NOT_FOUND' },
+  { scenario: 'LONG: a 2048 bake with 128 AO rays outlasts the answer window: answered as a task, its result read', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: `${DIR}/SM_Ball_High`, outputMeshPath: `${DIR}/SM_Ball_Long`, outputPath: `${DIR}/Long`, name: 'Long', resolution: 2048, aoRays: 128 }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.verdict`, equals: 'pass', label: 'every rule held' },
+    { path: `${R}.resolution`, equals: 2048, label: 'at 2048' },
+    { path: `${R}.textures.Normal`, equals: `${DIR}/Long/T_Long_Normal.T_Long_Normal`, label: 'the normal map written' },
   ] },
   { scenario: 'ERROR: padding too wide for the tile', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: `${DIR}/SM_Ball_High`, outputPath: DIR, resolution: 64, padding: 64 }, expected: 'error|ATLAS_FULL' },
   { scenario: 'ERROR: no high mesh', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: '/Game/Nope/SM_Nope' }, expected: 'error|ASSET_NOT_FOUND' },

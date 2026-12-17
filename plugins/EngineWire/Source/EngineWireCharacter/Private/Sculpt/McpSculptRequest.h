@@ -4,8 +4,15 @@
 // compile_sculpt's request: the strokes as the payload gives them, and the rules its answer proves.
 
 #include "Sculpt/McpSculpt.h"
+#include "UObject/WeakObjectPtrTemplates.h"
 
 class FJsonValue;
+class UMaterialInterface;
+
+namespace McpCharWork
+{
+struct FRun;
+}
 
 namespace McpSculpt
 {
@@ -32,4 +39,30 @@ void AssignGroups(McpSpatial::FMesh& Mesh, const McpSpatial::FMesh* Source, TArr
  *  volume), strokes (each added chain's points solid, each carved one's empty, where the voxels resolve its radius). */
 TSharedPtr<FJsonObject> Prove(const McpSpatial::FMesh& Smoothed, const FGrid& Grid, TArrayView<const FStrokeSpec> Strokes, double Tolerance, double RawVolume, double MaxVolumeChange,
 	int32& OutFailed);
+
+/** One compile_sculpt, carried between its steps: what the game thread read, then what the worker made of it. Only the
+ *  game thread resolves SourceMaterials. */
+struct FSculptWork
+{
+	TArray<FStrokeSpec> Strokes;
+	McpSpatial::FMesh Source;
+	FString AssetPath, SourcePackage, Collision;
+	TArray<TWeakObjectPtr<UMaterialInterface>> SourceMaterials;
+	FBox3d Box = FBox3d(ForceInit);
+	double Voxel = 1.0, Band = 1.0, Lambda = 0.5, Mu = 0.0, Tolerance = 1.0, MaxVolumeChange = 0.01;
+	int32 Pad = 0, Iterations = 10;
+	FGrid Grid;
+	int64 Inside = 0;
+	McpSpatial::FMesh Mesh;
+	double RawVolume = 0.0, LaplacianVolume = 0.0, FinalVolume = 0.0;
+	int32 Unsmoothed = 0, Failed = 0, Paints = 0;
+	TArray<int32> Painted, Reached;
+	TSharedPtr<FJsonObject> Rules;
+	FString Why, Code;
+	bool bOk = false;
+};
+
+/** The sculpt off the game thread: the field, the strokes, the extraction, the smoothing and the proof, the grid freed
+ *  once proved. False with Why and Code: EMPTY_RESULT, NON_FINITE_RESULT, or CANCELLED once the run is stopped. */
+bool RunSculpt(FSculptWork& Work, const McpCharWork::FRun& Run);
 } // namespace McpSculpt

@@ -21,6 +21,8 @@
 #include "CoreMinimal.h"
 #include "McpSpatialCore.h"
 
+#include <atomic>
+
 class FJsonObject;
 class FMcpBridgeWebSocket;
 class UEngineWireSubsystem;
@@ -62,8 +64,8 @@ struct FStroke
 double SmoothMin(double A, double B, double K);
 
 /** The source's signed distance at each node: winding number for the sign, nearest triangle for the size, clamped to
- *  Band. Returns the nodes the winding number put inside. */
-int64 Solidify(const McpSpatial::FMesh& Source, double Band, FGrid& Grid);
+ *  Band. Returns the nodes the winding number put inside. Once Stop is set the rest of the nodes are left as they are. */
+int64 Solidify(const McpSpatial::FMesh& Source, double Band, FGrid& Grid, const std::atomic<bool>* Stop = nullptr);
 /** Applies a stroke to the nodes within its reach. */
 void ApplyStroke(const FStroke& Stroke, double Band, FGrid& Grid);
 
@@ -72,14 +74,31 @@ McpSpatial::FMesh Extract(FGrid& Grid);
 
 /** The vertex-to-vertex rings of a triangle mesh. */
 TArray<TArray<int32>> Rings(const McpSpatial::FMesh& Mesh);
-/** Iterations of Taubin lambda|mu smoothing (Mu = 0: plain Laplacian steps of Lambda). */
-void Smooth(TArray<FVector3d>& Positions, const TArray<TArray<int32>>& Rings, int32 Iterations, double Lambda, double Mu);
+/** Iterations of Taubin lambda|mu smoothing (Mu = 0: plain Laplacian steps of Lambda); stops between steps once Stop is set. */
+void Smooth(TArray<FVector3d>& Positions, const TArray<TArray<int32>>& Rings, int32 Iterations, double Lambda, double Mu, const std::atomic<bool>* Stop = nullptr);
 /** Puts back where Extracted had them the vertices of every pair of faces the smoothing made cross (with their rings),
  *  round after round until none crosses: the extraction itself never crosses, each tetrahedron's piece staying inside
  *  it, so this ends at worst there. Returns the vertices put back. */
 int32 UncrossSmoothing(McpSpatial::FMesh& Mesh, const TArray<FVector3d>& Extracted, const TArray<TArray<int32>>& Rings, double WeldTolerance);
 /** Mu for a pass band: 1/lambda + 1/mu = kPB. */
 inline double TaubinMu(double Lambda, double PassBand) { return 1.0 / (PassBand - 1.0 / Lambda); }
+/** What one lambda|mu step multiplies the highest frequency by, |(1 - 2 lambda)(1 - 2 mu)|: the umbrella Laplacian's
+ *  frequencies k lie in [0, 2], and the step's gain (1 - lambda k)(1 - mu k) falls from 1 at the pass band to its value
+ *  at 2, so above the pass band nothing grows exactly when this is at most 1. Over 1 the finest wrinkles grow every
+ *  step until the surface comes apart. (Inside the pass band the gain tops 1 a little by design: that is what keeps
+ *  Taubin's filter from shrinking the shape.) */
+inline double TaubinHighGain(double Lambda, double Mu) { return FMath::Abs((1.0 - 2.0 * Lambda) * (1.0 - 2.0 * Mu)); }
+/** The most one lambda|mu step multiplies any frequency by: the gain peaks inside the pass band, at k = (lambda + mu) /
+ *  (2 lambda mu), a little over 1. Raised to the number of steps it is what the smoothing does to the surface's waves
+ *  there; a wide pass band, or many steps, compounds it until the shape swells and ripples. */
+inline double TaubinPeakGain(double Lambda, double Mu)
+{
+	if (Mu == 0.0) return 1.0;
+	const double K = FMath::Clamp((Lambda + Mu) / (2.0 * Lambda * Mu), 0.0, 2.0);
+	return FMath::Max(1.0, (1.0 - Lambda * K) * (1.0 - Mu * K));
+}
+/** The most the whole smoothing may multiply a frequency by (TaubinPeakGain to the steps): past it, refused. */
+constexpr double MaxTaubinGrowth = 2.0;
 /** Area-weighted vertex normals written as the mesh's corner normals (with white colour, no UV channel). */
 void SetVertexNormals(McpSpatial::FMesh& Mesh);
 /** The signed volume (divergence theorem). */

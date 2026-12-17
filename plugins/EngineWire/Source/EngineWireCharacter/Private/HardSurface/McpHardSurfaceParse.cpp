@@ -4,12 +4,6 @@
 #include "HardSurface/McpHardSurface.h"
 
 #include "Dom/JsonObject.h"
-#include "Domains/Geometry/Spatial/McpSpatialMeshes.h"
-#include "Engine/StaticMesh.h"
-#include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
-#include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
-#include "Foundation/HandlerUtils/McpHandlerUtils.h"
-
 
 namespace McpHardSurface
 {
@@ -99,7 +93,9 @@ bool ParseProgram(const TSharedPtr<FJsonObject>& Json, FProgram& Out, FString& O
 		}
 		P.Placement = FTransform(ReadRot(J).Quaternion(), ReadVec(J, TEXT("location"), FVector3d::ZeroVector));
 		P.Size = ReadVec(J, TEXT("size"), FVector3d(100.0));
-		P.Bevel = FMath::Max(0.0, Num(J, TEXT("bevel"), 0.0));
+		// The bevel as the box is built with it (below its smallest half extent), so the mesh and the exact distance the
+		// audit holds it to describe one shape.
+		P.Bevel = FMath::Clamp(Num(J, TEXT("bevel"), 0.0), 0.0, 0.999 * 0.5 * FMath::Max(0.0, P.Size.GetMin()));
 		P.Radius = Num(J, TEXT("radius"), 50.0);
 		P.Height = Num(J, TEXT("height"), 100.0);
 		P.Levels = FMath::Clamp(static_cast<int32>(Num(J, TEXT("levels"), 2.0)), 0, 5);
@@ -209,16 +205,10 @@ bool ParseProgram(const TSharedPtr<FJsonObject>& Json, FProgram& Out, FString& O
 		if (P.Shape == EShape::Mesh)
 		{
 			P.MeshPath = J->HasField(TEXT("meshPath")) ? J->GetStringField(TEXT("meshPath")) : FString();
-			P.StaticMesh = P.MeshPath.IsEmpty() ? nullptr : Cast<UStaticMesh>(McpLoadAsset(SanitizeProjectRelativePath(P.MeshPath)));
-			if (!P.StaticMesh)
-			{
-				OutError = FString::Printf(TEXT("parts[%d] (mesh): static mesh not found: %s"), I, *P.MeshPath);
-				OutCode = TEXT("ASSET_NOT_FOUND");
-				return false;
-			}
+			if (!ReadMeshPart(P, I, OutError, OutCode)) return false;
 		}
 		Out.Parts.Add(MoveTemp(P));
 	}
-	return true;
+	return CheckBudget(Out, OutError, OutCode);
 }
 } // namespace McpHardSurface

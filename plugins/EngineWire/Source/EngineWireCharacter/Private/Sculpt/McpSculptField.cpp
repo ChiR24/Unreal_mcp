@@ -76,7 +76,7 @@ FBox3d FStroke::Bounds() const
 	return Box;
 }
 
-int64 Solidify(const McpSpatial::FMesh& Source, double Band, FGrid& Grid)
+int64 Solidify(const McpSpatial::FMesh& Source, double Band, FGrid& Grid, const std::atomic<bool>* Stop)
 {
 	McpSpatial::FWindingNumber Tree;
 	Tree.Build(Source.Positions, Source.Indices);
@@ -90,6 +90,7 @@ int64 Solidify(const McpSpatial::FMesh& Source, double Band, FGrid& Grid)
 	Tree.QueryMany(Nodes, Winding);
 	ParallelFor(Nodes.Num(), [&](int32 N)
 	{
+		if (Stop && Stop->load(std::memory_order_relaxed)) return;
 		int32 Tri = INDEX_NONE;
 		FVector3d Bary;
 		double D = Tree.NearestDistance(Nodes[N], Tri, Bary, Band);

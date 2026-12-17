@@ -52,7 +52,7 @@ int32 UncrossSmoothing(McpSpatial::FMesh& Mesh, const TArray<FVector3d>& Extract
 	}
 }
 
-void Smooth(TArray<FVector3d>& Positions, const TArray<TArray<int32>>& Rings, int32 Iterations, double Lambda, double Mu)
+void Smooth(TArray<FVector3d>& Positions, const TArray<TArray<int32>>& Rings, int32 Iterations, double Lambda, double Mu, const std::atomic<bool>* Stop)
 {
 	TArray<FVector3d> Next = Positions;
 	// One Jacobi step x' = x + F (mean of the ring - x), every vertex from the same old positions.
@@ -73,7 +73,7 @@ void Smooth(TArray<FVector3d>& Positions, const TArray<TArray<int32>>& Rings, in
 		});
 		Swap(Positions, Next);
 	};
-	for (int32 I = 0; I < Iterations; ++I)
+	for (int32 I = 0; I < Iterations && !(Stop && Stop->load(std::memory_order_relaxed)); ++I)
 	{
 		Step(Lambda);
 		if (Mu != 0.0) Step(Mu);

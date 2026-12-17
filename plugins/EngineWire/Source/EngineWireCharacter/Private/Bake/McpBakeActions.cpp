@@ -1,48 +1,68 @@
 // Copyright (c) 2025 EngineWire Contributors
+// manage_geometry bake_mesh_maps. Its meshes, options and outputs are read and checked on the game thread (the low mesh
+// repacked and written there when asked); the bake runs on a worker thread (RunBake); the textures are written, read
+// back and answered on the game thread (AnswerBake).
 
-#include "Bake/McpBakeProof.h"
+#include "Bake/McpBakeWork.h"
 
 #include "Dom/JsonObject.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetOutputs.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "Domains/Geometry/Spatial/McpSpatialMeshes.h"
 #include "EngineWireSubsystem.h"
 #include "McpCharJson.h"
+#include "McpCharWork.h"
 
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
-#include "EditorAssetLibrary.h"
 #include "Engine/StaticMesh.h"
-#include "Engine/Texture2D.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/PackageName.h"
+#include "UObject/Package.h"
 #endif
 
 namespace McpBake
 {
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
+namespace
+{
+/** Why a bake of Tiles tiles is refused for memory (BUDGET_EXCEEDED), before anything is baked or written; empty when it fits. */
+FString BakeOverBudget(const FOptions& O, int32 Tiles)
+{
+	const int64 Bytes = BakeBytes(O.Resolution, Tiles, O.SlotColors.Num() > 0, O.CurvatureScale > 0.0);
+	if (Bytes <= MaxBakeBytes) return FString();
+	return FString::Printf(TEXT("A bake of %d tile(s) at %d x %d would hold about %.1f GB while it runs (one tile's working maps, every tile's encoded maps, a texture as it is written); a bake is held to %.0f GB: lower resolution or tiles. Nothing was baked or written."),
+		Tiles, O.Resolution, O.Resolution, double(Bytes) / double(1 << 30), double(MaxBakeBytes) / double(1 << 30));
+}
+} // namespace
+
 bool HandleBakeMeshMaps(UEngineWireSubsystem& Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-	const double Start = FPlatformTime::Seconds();
+	const FBakeWorkRef W = MakeShared<FBakeWork, ESPMode::ThreadSafe>();
+	W->Start = FPlatformTime::Seconds();
 	FString Why, Code;
-	auto Fail = [&](const FString& Message, const TCHAR* ErrorCode)
+	auto Fail = [&](const FString& Message, const FString& ErrorCode)
 	{
 		Self.SendAutomationError(Socket, RequestId, Message, ErrorCode);
 		return true;
 	};
-	auto Load = [&](const TCHAR* Field) { return Cast<UStaticMesh>(UEditorAssetLibrary::LoadAsset(McpCharJson::String(Payload, Field, TEXT("")))); };
+	auto Load = [&](const TCHAR* Field) { return Cast<UStaticMesh>(McpLoadAsset(SanitizeProjectRelativePath(McpCharJson::String(Payload, Field, TEXT(""))))); };
 	UStaticMesh* Low = Load(TEXT("lowMeshPath"));
 	UStaticMesh* HighAsset = Load(TEXT("highMeshPath"));
 	if (!Low || !HighAsset) return Fail(FString::Printf(TEXT("No static mesh at %s '%s'."), Low ? TEXT("highMeshPath") : TEXT("lowMeshPath"), *McpCharJson::String(Payload, Low ? TEXT("highMeshPath") : TEXT("lowMeshPath"), TEXT(""))), TEXT("ASSET_NOT_FOUND"));
-	FString Folder = McpCharJson::String(Payload, TEXT("outputPath"), TEXT("/Game/Baked"));
+	FString& Folder = W->Folder;
+	Folder = McpCharJson::String(Payload, TEXT("outputPath"), TEXT("/Game/Baked"));
 	Folder.RemoveFromEnd(TEXT("/"));
 	if (!Folder.StartsWith(TEXT("/Game/")) || !FPackageName::IsValidLongPackageName(Folder))
 		return Fail(FString::Printf(TEXT("outputPath %s is not a folder under /Game: baked maps are written to the project"), *Folder), TEXT("INVALID_PATH"));
-	const FString Base = McpCharJson::String(Payload, TEXT("name"), *Low->GetName().Replace(TEXT("SM_"), TEXT("")));
+	const FString Base = W->Base = McpCharJson::String(Payload, TEXT("name"), *Low->GetName().Replace(TEXT("SM_"), TEXT("")));
 	if (Base.IsEmpty() || Base.Len() > 64 || Base.Contains(TEXT("/")) || Base.Contains(TEXT(".")) || Base.Contains(TEXT(" "))) return Fail(FString::Printf(TEXT("name '%s' is not a plain asset name"), *Base), TEXT("INVALID_ARGUMENT"));
-	McpSpatial::FMesh HighMesh;
-	if (!McpSpatialMeshes::ReadStaticMesh(HighAsset, FTransform::Identity, HighMesh, Why)) return Fail(Why, TEXT("READ_FAILED"));
-	const FHigh High(HighMesh);
-	const double Diagonal = High.Bounds.GetSize().Size();
-	FOptions O;
+	// The high mesh is read here; its BVH and curvature are built on the worker.
+	if (!McpSpatialMeshes::ReadStaticMesh(HighAsset, FTransform::Identity, W->HighMesh, Why)) return Fail(Why, TEXT("READ_FAILED"));
+	FBox3d HighBox(ForceInit);
+	for (const FVector3d& P : W->HighMesh.Positions) HighBox += P;
+	const double Diagonal = HighBox.GetSize().Size();
+	FOptions& O = W->Options;
 	O.Resolution = FMath::RoundUpToPowerOfTwo(uint32(McpCharJson::Number(Payload, TEXT("resolution"), 512, 64, 4096)));
 	O.Padding = int32(McpCharJson::Number(Payload, TEXT("padding"), FMath::Max(4, O.Resolution / 128), 0, 64));
 	O.Front = McpCharJson::Number(Payload, TEXT("front"), 0.03 * Diagonal, 0.0, 1e5);
@@ -56,7 +76,7 @@ bool HandleBakeMeshMaps(UEngineWireSubsystem& Self, const FString& RequestId, co
 	if (Payload->TryGetArrayField(TEXT("slotColors"), Colors) && Colors->Num())
 	{
 		int32 Slots = 1;
-		for (const int32 Group : High.Groups) Slots = FMath::Max(Slots, Group + 1);
+		for (const int32 Group : W->HighMesh.TriGroups) Slots = FMath::Max(Slots, Group + 1);
 		for (const TSharedPtr<FJsonValue>& Value : *Colors)
 		{
 			FString Hex;
@@ -71,69 +91,48 @@ bool HandleBakeMeshMaps(UEngineWireSubsystem& Self, const FString& RequestId, co
 		if (O.SlotColors.Num() < Slots)
 			return Fail(FString::Printf(TEXT("slotColors gives %d colours but the high mesh uses slots 0 to %d: give one per slot"), O.SlotColors.Num(), Slots - 1), TEXT("INVALID_ARGUMENT"));
 	}
-	const TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
+	W->MinCoverage = McpCharJson::Number(Payload, TEXT("minCoverage"), 0.99, 0.0, 1.0);
+	W->MaxNormalDegrees = McpCharJson::Number(Payload, TEXT("maxNormalError"), 2.0, 0.01, 90.0);
+	W->Result = MakeShared<FJsonObject>();
 	UStaticMesh* Baked = Low;
-	const bool bRepack = McpCharJson::Flag(Payload, TEXT("repack"), true);
+	W->bRepacked = McpCharJson::Flag(Payload, TEXT("repack"), true);
 	// Every output checked before anything is written: a texture or static mesh there is refilled or replaced, any other
-	// asset there refused, and so is the low mesh itself as the repacked mesh's path.
+	// asset there refused, and so are the low and high meshes themselves as the repacked mesh's path.
 	FString MeshPath, PathCode;
-	if (!CheckTexturePaths(Folder, Base, O.SlotColors.Num() > 0, Why, PathCode)) return Fail(Why, *PathCode);
-	if (bRepack)
+	if (!CheckTexturePaths(Folder, Base, O.SlotColors.Num() > 0, Why, PathCode)) return Fail(Why, PathCode);
+	if (W->bRepacked)
 	{
+		// The memory a bake holds, refused before the repack writes anything (for the tiles asked for, at most those used).
+		const FString Over = BakeOverBudget(O, Tiles);
+		if (!Over.IsEmpty()) return Fail(Over, TEXT("BUDGET_EXCEEDED"));
 		const FString DefaultMesh = FString::Printf(TEXT("SM_%s_Low"), *Base);
 		const TSharedPtr<FJsonObject> MeshPayload = MakeShared<FJsonObject>();
 		MeshPayload->SetStringField(TEXT("outputPath"), McpCharJson::String(Payload, TEXT("outputMeshPath"), *(Folder / DefaultMesh)));
 		if (!McpCharJson::OutputPath(MeshPayload, TEXT("/Game/Baked/"), *DefaultMesh, MeshPath, Why)) return Fail(Why, TEXT("INVALID_PATH"));
+		const TArray<FString> Sources = {Low->GetOutermost()->GetName(), HighAsset->GetOutermost()->GetName()};
+		if (McpCharWork::ReadsFrom(MeshPath, Sources, Why, PathCode)) return Fail(Why, PathCode);
 		UObject* Existing = nullptr;
-		if (!McpCheckOwnOutputPath(MeshPath, UStaticMesh::StaticClass(), Low, Existing, Why, PathCode)) return Fail(Why, *PathCode);
-		Baked = Repack(Low, Tiles, O.Resolution, O.Padding, MeshPath, Result, Code, Why);
-		if (!Baked) return Fail(Why, *Code);
+		if (!McpCheckOwnOutputPath(MeshPath, UStaticMesh::StaticClass(), Low, Existing, Why, PathCode)) return Fail(Why, PathCode);
+		Baked = Repack(Low, Tiles, O.Resolution, O.Padding, MeshPath, W->Result, Code, Why);
+		if (!Baked) return Fail(Why, Code);
 	}
-	FLow Render;
-	if (!ReadLow(Baked, Render, Why)) return Fail(Why, TEXT("READ_FAILED"));
+	if (!ReadLow(Baked, W->Low, Why)) return Fail(Why, TEXT("READ_FAILED"));
 	// The tiles the UVs reach, along one row of UDIMs (1001 + u).
 	int32 Used = 1;
-	for (const FVector2d& Uv : Render.Uvs)
+	for (const FVector2d& Uv : W->Low.Uvs)
 	{
 		if (Uv.Y < -1e-6 || Uv.Y > 1.0 + 1e-6 || Uv.X < -1e-6 || Uv.X > 10.0)
 			return Fail(FString::Printf(TEXT("The low mesh's UV (%.3f, %.3f) lies off the first row of UDIM tiles (u 0 to 10, v 0 to 1): bake with repack true."), Uv.X, Uv.Y), TEXT("UV_OUTSIDE_TILES"));
 		Used = FMath::Max(Used, FMath::Min(10, FMath::FloorToInt32(Uv.X - 1e-9) + 1));
 	}
-	TArray<FTileMaps> Maps = BakeTiles(Render, High, O, Used);
-	const double CurvatureScale = O.CurvatureScale > 0.0 ? O.CurvatureScale : CurvatureRange(Maps);
-	const double HeightRange = FMath::Max3(O.Front, O.Rear, 1e-6);
-	TArray<UTexture2D*> Textures;
-	TArray<TArray<FBakeImage>> Stored;
-	if (!WriteTextures(Maps, Folder, Base, HeightRange, CurvatureScale, Textures, Stored, Why)) return Fail(Why, TEXT("WRITE_FAILED"));
-	int32 Failed = 0;
-	const TSharedPtr<FJsonObject> Rules = Prove(Render, Maps, Stored, bRepack, HeightRange, McpCharJson::Number(Payload, TEXT("minCoverage"), 0.99, 0.0, 1.0),
-		McpCharJson::Number(Payload, TEXT("maxNormalError"), 2.0, 0.01, 90.0), Result, Failed);
-	TArray<TSharedPtr<FJsonValue>> Changed, Names;
-	TSharedPtr<FJsonObject> ByMap = MakeShared<FJsonObject>();
-	for (UTexture2D* T : Textures)
-	{
-		Changed.Add(MakeShared<FJsonValueString>(T->GetPathName()));
-		ByMap->SetStringField(T->GetName().RightChop(Base.Len() + 3), T->GetPathName());
-	}
-	if (Baked != Low) Changed.Add(MakeShared<FJsonValueString>(Baked->GetPathName()));
-	Result->SetStringField(TEXT("verdict"), Failed == 0 ? TEXT("pass") : TEXT("fail"));
-	Result->SetNumberField(TEXT("failed"), Failed);
-	Result->SetObjectField(TEXT("rules"), Rules);
-	Result->SetObjectField(TEXT("textures"), ByMap);
-	Result->SetNumberField(TEXT("tiles"), Used);
-	Result->SetNumberField(TEXT("resolution"), O.Resolution);
-	Result->SetNumberField(TEXT("heightRange"), HeightRange);
-	Result->SetNumberField(TEXT("curvatureScale"), CurvatureScale);
-	Result->SetNumberField(TEXT("front"), O.Front);
-	Result->SetNumberField(TEXT("rear"), O.Rear);
-	Result->SetNumberField(TEXT("highTriangles"), High.Indices.Num() / 3);
-	Result->SetNumberField(TEXT("lowTriangles"), Render.NumTriangles());
-	Result->SetStringField(TEXT("lowMeshPath"), Baked->GetPathName());
-	Result->SetArrayField(TEXT("changedAssets"), Changed);
-	Result->SetNumberField(TEXT("seconds"), FPlatformTime::Seconds() - Start);
-	const FString Verdict = Failed == 0 ? FString(TEXT("every rule held")) : FString::Printf(TEXT("%d check%s did not hold"), Failed, Failed == 1 ? TEXT("") : TEXT("s"));
-	Self.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Baked %d maps of %s onto %s over %d UDIM tile(s) at %d, %s."), Textures.Num(), *HighAsset->GetName(), *Baked->GetName(), Used,
-		O.Resolution, *Verdict), Result);
+	const FString Over = BakeOverBudget(O, Used);
+	if (!Over.IsEmpty()) return Fail(Over, TEXT("BUDGET_EXCEEDED"));
+	W->Tiles = Used;
+	W->LowPath = Baked->GetPathName();
+	W->LowName = Baked->GetName();
+	W->HighName = HighAsset->GetName();
+	const McpCharWork::FRun Run = McpCharWork::Begin(Self, RequestId, TEXT("manage_geometry bake_mesh_maps"));
+	McpCharWork::Then(Run, [W, Run]() { W->bDone = RunBake(*W, Run); }, [W, Run, Socket](UEngineWireSubsystem& Owner) { AnswerBake(Owner, W, Run, Socket); });
 	return true;
 }
 #else

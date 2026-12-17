@@ -1,9 +1,13 @@
 // Copyright (c) 2025 EngineWire Contributors
-// manage_geometry compile_hard_surface and audit_hard_surface.
+// manage_geometry compile_hard_surface. The program and everything the compile reads are taken on the game thread as
+// plain data; the parts are tessellated and the chain run through Manifold on a worker thread (the engine kernel's
+// chain makes objects, so it runs on the game thread); the asset is written and read back on the game thread; the
+// stored mesh is proved on a worker thread; the actor is placed and the answer sent on the game thread.
 
-#include "HardSurface/McpHardSurface.h"
 #include "HardSurface/McpHardSurfaceActions.h"
+#include "HardSurface/McpHardSurfaceRequest.h"
 #include "McpCharJson.h"
+#include "McpCharWork.h"
 
 #include "Dom/JsonObject.h"
 #include "Domains/Geometry/Spatial/McpSpatialMeshes.h"
@@ -11,233 +15,197 @@
 #include "Foundation/BridgeHelpers/Assets/McpAssetOutputs.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
-#include "Foundation/HandlerUtils/McpHandlerUtils.h"
 
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
-#include "Components/StaticMeshComponent.h"
-#include "Editor.h"
 #include "Engine/StaticMesh.h"
-#include "Engine/StaticMeshActor.h"
-#include "EngineUtils.h"
 #include "Materials/MaterialInterface.h"
 #endif
 
 namespace McpHardSurface
 {
+#if MCP_HAS_FULL_GEOMETRY_SCRIPT
 namespace
 {
-FAuditOptions ReadAuditOptions(const TSharedPtr<FJsonObject>& Payload, const FProgram* Program)
-{
-	FAuditOptions O;
-	double V = 0.0;
-	if (Payload->TryGetNumberField(TEXT("surfaceSamples"), V)) O.SurfaceSamples = FMath::Clamp(static_cast<int32>(V), 16, 200000);
-	if (Payload->TryGetNumberField(TEXT("volumeSamples"), V)) O.VolumeSamples = FMath::Clamp(static_cast<int32>(V), 100, 1000000);
-	if (Payload->TryGetNumberField(TEXT("auditTolerance"), V)) O.Tolerance = FMath::Max(1e-6, V);
-	O.HardAngleDeg = Program ? Program->HardAngleDeg : 30.0;
-	if (Payload->TryGetNumberField(TEXT("hardAngle"), V)) O.HardAngleDeg = FMath::Clamp(V, 1.0, 179.0);
-	if (Payload->TryGetNumberField(TEXT("minThickness"), V)) O.MinThickness = FMath::Max(0.0, V);
-	if (Payload->TryGetNumberField(TEXT("minAngle"), V)) O.MinAngleDeg = FMath::Clamp(V, 0.0, 30.0);
-	if (Payload->TryGetNumberField(TEXT("maxSliverShare"), V)) O.MaxSliverShare = FMath::Clamp(V, 0.0, 1.0);
-	return O;
-}
-
-} // namespace
-
-#if MCP_HAS_FULL_GEOMETRY_SCRIPT
-bool HandleCompileHardSurface(UEngineWireSubsystem& Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
+/** One compile, carried between its steps. Only the game-thread steps touch Written. */
+struct FHsCompile
 {
 	FProgram Program;
-	FString Why, Code;
-	if (!ParseProgram(Payload, Program, Why, Code))
-	{
-		Self.SendAutomationError(Socket, RequestId, Why, Code);
-		return true;
-	}
-	const FString Kernel = Payload->HasField(TEXT("kernel")) ? Payload->GetStringField(TEXT("kernel")).ToLower() : FString(TEXT("manifold"));
-	if (Kernel != TEXT("manifold") && Kernel != TEXT("engine"))
-	{
-		Self.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("kernel '%s' is not manifold or engine"), *Kernel), TEXT("INVALID_ARGUMENT"));
-		return true;
-	}
-	const FString Collision = Payload->HasField(TEXT("collision")) ? Payload->GetStringField(TEXT("collision")).ToLower() : FString(TEXT("complex"));
-	if (Collision != TEXT("box") && Collision != TEXT("complex") && Collision != TEXT("none"))
-	{
-		Self.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("collision '%s' is not box, complex or none"), *Collision), TEXT("INVALID_ARGUMENT"));
-		return true;
-	}
-	FString AssetPath;
-	if (!McpCharJson::OutputPath(Payload, TEXT("/Game/GeneratedMeshes/"), TEXT("SM_HardSurface"), AssetPath, Why))
-	{
-		Self.SendAutomationError(Socket, RequestId, Why, TEXT("INVALID_PATH"));
-		return true;
-	}
-	// A static mesh there is replaced in place; any other asset there is refused before anything is built.
-	UObject* Existing = nullptr;
-	if (!McpCheckOwnOutputPath(AssetPath, UStaticMesh::StaticClass(), nullptr, Existing, Why, Code))
-	{
-		Self.SendAutomationError(Socket, RequestId, Why, Code);
-		return true;
-	}
-	int32 Slots = 1;
-	for (const FPart& Part : Program.Parts) Slots = FMath::Max(Slots, Part.Material + 1);
-	TArray<UMaterialInterface*> Materials;
-	Materials.Init(nullptr, Slots);
-	const TArray<TSharedPtr<FJsonValue>>* MaterialPaths = nullptr;
-	if (Payload->TryGetArrayField(TEXT("materials"), MaterialPaths) && MaterialPaths)
-	{
-		for (int32 I = 0; I < MaterialPaths->Num() && I < 64; ++I)
-		{
-			const FString Path = (*MaterialPaths)[I]->AsString();
-			UMaterialInterface* Material = Path.IsEmpty() ? nullptr : Cast<UMaterialInterface>(McpLoadAsset(SanitizeProjectRelativePath(Path)));
-			if (!Path.IsEmpty() && !Material)
-			{
-				Self.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("materials[%d]: no material at %s"), I, *Path), TEXT("ASSET_NOT_FOUND"));
-				return true;
-			}
-			if (I >= Materials.Num()) Materials.SetNum(I + 1);
-			Materials[I] = Material;
-		}
-	}
+	bool bEngine = false;
+	FString Collision, AssetPath;
+	TArray<FString> Sources;       // the mesh parts' packages: never the output
+	TArray<FString> MaterialPaths; // per slot, empty for none
+	FAuditOptions Options;
+	FPlaceRequest Place;
 	TArray<FInstance> Instances;
-	if (!Expand(Program, Instances, Why, Code))
-	{
-		Self.SendAutomationError(Socket, RequestId, Why, Code);
-		return true;
-	}
-	McpSpatial::FMesh Built;
-	TSharedPtr<FJsonObject> Stats;
-	if (!Evaluate(Program, Instances, Kernel == TEXT("engine"), Built, Stats, Why, Code))
-	{
-		Self.SendAutomationError(Socket, RequestId, Why, Code);
-		return true;
-	}
-	if (Built.NumTriangles() == 0)
-	{
-		Self.SendAutomationResponse(Socket, RequestId, false, TEXT("The program leaves no solid (every part is cut away or the intersections are empty). Nothing was written."),
-			Stats, TEXT("EMPTY_RESULT"));
-		return true;
-	}
-	const bool bReplacing = Existing != nullptr;
-	UStaticMesh* Written = McpWriteStaticMesh(Built, Materials, AssetPath, FVector::ZeroVector, Collision, Code, Why);
-	if (!Written)
-	{
-		Self.SendAutomationError(Socket, RequestId, Why, Code);
-		return true;
-	}
-	// The proof reads the asset back as the engine stored it, not the mesh in memory.
-	McpSpatial::FMesh Stored;
-	if (!McpSpatialMeshes::ReadStaticMesh(Written, FTransform::Identity, Stored, Why))
-	{
-		Self.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s was written but could not be read back: %s"), *Written->GetPathName(), *Why), TEXT("READ_BACK_FAILED"));
-		return true;
-	}
-	const TSharedPtr<FJsonObject> Proof = Audit(Stored, &Program, Instances, ReadAuditOptions(Payload, &Program));
-	TSharedPtr<FJsonObject> Result = Stats;
-	Result->SetStringField(TEXT("assetPath"), Written->GetPathName());
-	Result->SetBoolField(TEXT("replaced"), bReplacing);
-	Result->SetNumberField(TEXT("parts"), Program.Parts.Num());
-	Result->SetNumberField(TEXT("materialSlots"), Materials.Num());
-	Result->SetArrayField(TEXT("changedAssets"), {MakeShared<FJsonValueString>(Written->GetPathName())});
-	if (Payload->HasField(TEXT("placeActor")) && Payload->GetBoolField(TEXT("placeActor")))
-	{
-		UWorld* World = McpHandlerUtils::GetEditorWorld();
-		FVector Location = FVector::ZeroVector;
-		const TSharedPtr<FJsonObject>* L = nullptr;
-		if (Payload->TryGetObjectField(TEXT("location"), L) && L)
-		{
-			(*L)->TryGetNumberField(TEXT("x"), Location.X);
-			(*L)->TryGetNumberField(TEXT("y"), Location.Y);
-			(*L)->TryGetNumberField(TEXT("z"), Location.Z);
-		}
-		const FString Label = Payload->HasField(TEXT("actorLabel")) ? Payload->GetStringField(TEXT("actorLabel")) : Written->GetName();
-		AStaticMeshActor* Placed = nullptr;
-		if (World)
-		{
-			for (TActorIterator<AStaticMeshActor> It(World); It; ++It)
-			{
-				if (It->GetActorLabel() == Label) Placed = *It; // a rerun moves the same actor
-			}
-			if (!Placed) Placed = World->SpawnActor<AStaticMeshActor>(Location, FRotator::ZeroRotator);
-		}
-		if (Placed)
-		{
-			Placed->Modify();
-			Placed->SetActorLocation(Location);
-			Placed->GetStaticMeshComponent()->SetStaticMesh(Written);
-			Placed->SetActorLabel(Label);
-			Result->SetStringField(TEXT("actorName"), Placed->GetActorLabel());
-		}
-	}
-	const FString Verdict = Proof->GetStringField(TEXT("verdict"));
-	Result->SetStringField(TEXT("verdict"), Verdict);
-	Result->SetObjectField(TEXT("proof"), Proof);
-	Self.SendAutomationResponse(Socket, RequestId, true,
-		FString::Printf(TEXT("Built %s through %s: %d triangles from %d copies of %d parts; proof %s."), *Written->GetPathName(), *Kernel, Built.NumTriangles(), Instances.Num(),
-			Program.Parts.Num(), *Verdict),
-		Result);
+	McpSpatial::FMesh Built, Stored;
+	TSharedPtr<FJsonObject> Stats, Proof;
+	FString Why, Code;
+	bool bOk = false, bReplacing = false;
+	int32 Triangles = 0, Slots = 0;
+	TWeakObjectPtr<UStaticMesh> Written;
+};
+using FHsCompileRef = TSharedRef<FHsCompile, ESPMode::ThreadSafe>;
+using FHsSocket = TSharedPtr<FMcpBridgeWebSocket>;
+
+/** Whether the compile may write its asset: not a package it reads, and nothing there but a static mesh (replaced). */
+bool HsCheckOutput(FHsCompile& C, FString& Why, FString& Code)
+{
+	if (McpCharWork::ReadsFrom(C.AssetPath, C.Sources, Why, Code)) return false;
+	UObject* Existing = nullptr;
+	if (!McpCheckOwnOutputPath(C.AssetPath, UStaticMesh::StaticClass(), nullptr, Existing, Why, Code)) return false;
+	C.bReplacing = Existing != nullptr;
 	return true;
 }
 
-bool HandleAuditHardSurface(UEngineWireSubsystem& Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
+/** The material of every slot the parts use, loaded by path (on the game thread, at each step that needs them). */
+bool HsLoadMaterials(const FHsCompile& C, TArray<UMaterialInterface*>& Out, FString& Why)
 {
-	UStaticMesh* Mesh = nullptr;
-	const FString MeshPath = Payload->HasField(TEXT("meshPath")) ? Payload->GetStringField(TEXT("meshPath")) : FString();
-	const FString ActorName = Payload->HasField(TEXT("actorName")) ? Payload->GetStringField(TEXT("actorName")) : FString();
-	if (!MeshPath.IsEmpty()) Mesh = Cast<UStaticMesh>(McpLoadAsset(SanitizeProjectRelativePath(MeshPath)));
-	else if (!ActorName.IsEmpty())
+	int32 Slots = 1;
+	for (const FPart& Part : C.Program.Parts) Slots = FMath::Max(Slots, Part.Material + 1);
+	Out.Init(nullptr, FMath::Max(Slots, C.MaterialPaths.Num()));
+	for (int32 I = 0; I < C.MaterialPaths.Num(); ++I)
 	{
-		if (UWorld* World = McpHandlerUtils::GetEditorWorld())
+		if (C.MaterialPaths[I].IsEmpty()) continue;
+		Out[I] = Cast<UMaterialInterface>(McpLoadAsset(SanitizeProjectRelativePath(C.MaterialPaths[I])));
+		if (!Out[I])
 		{
-			for (TActorIterator<AActor> It(World); It && !Mesh; ++It)
-			{
-				if (It->GetActorLabel() != ActorName && It->GetName() != ActorName) continue;
-				if (UStaticMeshComponent* Component = It->FindComponentByClass<UStaticMeshComponent>()) Mesh = Component->GetStaticMesh();
-			}
+			Why = FString::Printf(TEXT("materials[%d]: no material at %s"), I, *C.MaterialPaths[I]);
+			return false;
 		}
 	}
-	if (!Mesh)
+	return true;
+}
+
+/** Worker: the parts tessellated and, through Manifold, the chain run. */
+void HsBuild(FHsCompile& C, const McpCharWork::FRun& Run)
+{
+	Run.Progress(5.0f, TEXT("tessellating the parts"));
+	if (!Expand(C.Program, C.Instances, C.Why, C.Code, Run.Flag())) return;
+	if (C.bEngine)
 	{
-		Self.SendAutomationError(Socket, RequestId,
-			MeshPath.IsEmpty() && ActorName.IsEmpty() ? TEXT("Name the mesh: meshPath (a static mesh asset) or actorName (a static mesh actor)")
-				: FString::Printf(TEXT("No static mesh at %s"), MeshPath.IsEmpty() ? *ActorName : *MeshPath),
-			MeshPath.IsEmpty() && ActorName.IsEmpty() ? TEXT("INVALID_ARGUMENT") : TEXT("ASSET_NOT_FOUND"));
-		return true;
+		C.bOk = true;
+		return;
+	}
+	Run.Progress(20.0f, FString::Printf(TEXT("running the chain of %d copies through Manifold"), C.Instances.Num()));
+	C.bOk = Evaluate(C.Program, C.Instances, false, C.Built, C.Stats, C.Why, C.Code, Run.Flag());
+}
+
+TSharedPtr<FJsonObject> HsWrittenResult(const FHsCompile& C, const FString& Path)
+{
+	const TSharedPtr<FJsonObject> Result = C.Stats.IsValid() ? C.Stats : TSharedPtr<FJsonObject>(MakeShared<FJsonObject>());
+	Result->SetStringField(TEXT("assetPath"), Path);
+	Result->SetBoolField(TEXT("replaced"), C.bReplacing);
+	Result->SetNumberField(TEXT("parts"), C.Program.Parts.Num());
+	Result->SetArrayField(TEXT("changedAssets"), {MakeShared<FJsonValueString>(Path)});
+	return Result;
+}
+
+/** Game thread, last: the actor placed and the answer sent. */
+void HsAnswer(UEngineWireSubsystem& Self, const FHsCompileRef& C, const McpCharWork::FRun& Run, const FHsSocket& Socket)
+{
+	UStaticMesh* Mesh = C->Written.Get();
+	const TSharedPtr<FJsonObject> Result = HsWrittenResult(*C, Mesh ? Mesh->GetPathName() : C->AssetPath);
+	if (!C->Proof.IsValid())
+	{
+		return McpCharWork::Cancelled(Self, Run, Socket, FString::Printf(TEXT("%s was written and saved; its proof was stopped, so it carries no verdict."), *C->AssetPath), Result);
 	}
 	FString Why, Code;
-	McpSpatial::FMesh Stored;
-	if (!McpSpatialMeshes::ReadStaticMesh(Mesh, FTransform::Identity, Stored, Why))
+	Result->SetNumberField(TEXT("materialSlots"), C->Slots);
+	if (C->Place.bPlace && (!Mesh || !PlaceActor(C->Place, Mesh, Run.RequestId, Result, Why, Code)))
 	{
-		Self.SendAutomationError(Socket, RequestId, Why, TEXT("READ_FAILED"));
-		return true;
+		McpCharWork::End(Self, Run);
+		Self.SendAutomationResponse(Socket, Run.RequestId, false, Mesh ? Why : FString::Printf(TEXT("%s was deleted while it was proved; nothing was placed"), *C->AssetPath), Result,
+			Mesh ? Code : FString(TEXT("ASSET_NOT_FOUND")));
+		return;
 	}
-	FProgram Program;
-	TArray<FInstance> Instances;
-	const bool bProgram = Payload->HasField(TEXT("parts"));
-	if (bProgram && (!ParseProgram(Payload, Program, Why, Code) || !Expand(Program, Instances, Why, Code)))
+	const FString Verdict = C->Proof->GetStringField(TEXT("verdict"));
+	Result->SetStringField(TEXT("verdict"), Verdict);
+	Result->SetObjectField(TEXT("proof"), C->Proof);
+	McpCharWork::End(Self, Run);
+	Self.SendAutomationResponse(Socket, Run.RequestId, true,
+		FString::Printf(TEXT("Built %s through %s: %d triangles from %d copies of %d parts; proof %s."), *Result->GetStringField(TEXT("assetPath")), C->bEngine ? TEXT("engine") : TEXT("manifold"),
+			C->Triangles, C->Instances.Num(), C->Program.Parts.Num(), *Verdict),
+		Result);
+}
+
+/** Game thread, after the chain: the asset written and read back as stored, then proved on a worker thread. */
+void HsWrite(UEngineWireSubsystem& Self, const FHsCompileRef& C, const McpCharWork::FRun& Run, const FHsSocket& Socket)
+{
+	if (Run.Stopped()) return McpCharWork::Cancelled(Self, Run, Socket, TEXT("the program was not finished and nothing was written."));
+	if (!C->bOk) return McpCharWork::Failed(Self, Run, Socket, C->Why, C->Code);
+	if (C->bEngine && !Evaluate(C->Program, C->Instances, true, C->Built, C->Stats, C->Why, C->Code)) return McpCharWork::Failed(Self, Run, Socket, C->Why, C->Code);
+	if (C->Built.NumTriangles() == 0)
 	{
-		Self.SendAutomationError(Socket, RequestId, Why, Code);
-		return true;
+		McpCharWork::End(Self, Run);
+		Self.SendAutomationResponse(Socket, Run.RequestId, false, TEXT("The program leaves no solid (every part is cut away or the intersections are empty). Nothing was written."),
+			C->Stats, TEXT("EMPTY_RESULT"));
+		return;
 	}
-	const TSharedPtr<FJsonObject> Proof = Audit(Stored, bProgram ? &Program : nullptr, Instances, ReadAuditOptions(Payload, bProgram ? &Program : nullptr));
-	Proof->SetStringField(TEXT("mesh"), Mesh->GetPathName());
-	Proof->SetBoolField(TEXT("programChecked"), bProgram);
-	int32 Broken = 0;
-	for (const auto& Rule : Proof->GetObjectField(TEXT("rules"))->Values) Broken += Rule.Value->AsObject()->GetNumberField(TEXT("failed")) > 0;
-	Self.SendAutomationResponse(Socket, RequestId, true,
-		FString::Printf(TEXT("Hard-surface audit of %s: %s (%d of %d rules broken)"), *Mesh->GetPathName(), *Proof->GetStringField(TEXT("verdict")), Broken,
-			Proof->GetObjectField(TEXT("rules"))->Values.Num()),
-		Proof);
+	// The output and the materials again, as they are now: either may have changed while the chain ran.
+	FString Why, Code;
+	TArray<UMaterialInterface*> Materials;
+	if (!HsCheckOutput(*C, Why, Code)) return McpCharWork::Failed(Self, Run, Socket, Why, Code);
+	if (!HsLoadMaterials(*C, Materials, Why)) return McpCharWork::Failed(Self, Run, Socket, Why, TEXT("ASSET_NOT_FOUND"));
+	UStaticMesh* Mesh = McpWriteStaticMesh(C->Built, Materials, C->AssetPath, FVector::ZeroVector, C->Collision, Code, Why);
+	if (!Mesh) return McpCharWork::Failed(Self, Run, Socket, Why, Code);
+	C->Written = Mesh;
+	C->Slots = Materials.Num();
+	C->Triangles = C->Built.NumTriangles();
+	C->Built = McpSpatial::FMesh();
+	// The proof reads the asset back as the engine stored it, not the mesh in memory.
+	if (!McpSpatialMeshes::ReadStaticMesh(Mesh, FTransform::Identity, C->Stored, Why))
+	{
+		return McpCharWork::Failed(Self, Run, Socket, FString::Printf(TEXT("%s was written but could not be read back: %s"), *Mesh->GetPathName(), *Why), TEXT("READ_BACK_FAILED"));
+	}
+	Run.Progress(60.0f, TEXT("proving the stored mesh against the program"));
+	McpCharWork::Then(Run, [C, Run]() { C->Proof = Audit(C->Stored, &C->Program, C->Instances, C->Options, Run.Flag()); },
+		[C, Run, Socket](UEngineWireSubsystem& Owner) { HsAnswer(Owner, C, Run, Socket); });
+}
+} // namespace
+
+bool HandleCompileHardSurface(UEngineWireSubsystem& Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
+{
+	const FHsCompileRef C = MakeShared<FHsCompile, ESPMode::ThreadSafe>();
+	FString Why, Code;
+	auto Fail = [&](const FString& Message, const FString& ErrorCode)
+	{
+		Self.SendAutomationError(Socket, RequestId, Message, ErrorCode);
+		return true;
+	};
+	if (!ParseProgram(Payload, C->Program, Why, Code)) return Fail(Why, Code);
+	const FString Kernel = McpCharJson::String(Payload, TEXT("kernel"), TEXT("manifold")).ToLower();
+	if (Kernel != TEXT("manifold") && Kernel != TEXT("engine")) return Fail(FString::Printf(TEXT("kernel '%s' is not manifold or engine"), *Kernel), TEXT("INVALID_ARGUMENT"));
+	C->bEngine = Kernel == TEXT("engine");
+	C->Collision = McpCharJson::String(Payload, TEXT("collision"), TEXT("complex")).ToLower();
+	if (C->Collision != TEXT("box") && C->Collision != TEXT("complex") && C->Collision != TEXT("none"))
+		return Fail(FString::Printf(TEXT("collision '%s' is not box, complex or none"), *C->Collision), TEXT("INVALID_ARGUMENT"));
+	if (!McpCharJson::OutputPath(Payload, TEXT("/Game/GeneratedMeshes/"), TEXT("SM_HardSurface"), C->AssetPath, Why)) return Fail(Why, TEXT("INVALID_PATH"));
+	for (const FPart& Part : C->Program.Parts)
+	{
+		if (!Part.MeshPackage.IsEmpty()) C->Sources.AddUnique(Part.MeshPackage);
+	}
+	// A static mesh there is replaced in place; a mesh part's own asset, or any other asset there, is refused before
+	// anything is built.
+	if (!HsCheckOutput(*C, Why, Code)) return Fail(Why, Code);
+	const TArray<TSharedPtr<FJsonValue>>* MaterialPaths = nullptr;
+	if (Payload->TryGetArrayField(TEXT("materials"), MaterialPaths) && MaterialPaths)
+	{
+		for (int32 I = 0; I < MaterialPaths->Num() && I < 64; ++I) C->MaterialPaths.Add((*MaterialPaths)[I]->AsString());
+	}
+	TArray<UMaterialInterface*> Materials;
+	if (!HsLoadMaterials(*C, Materials, Why)) return Fail(Why, TEXT("ASSET_NOT_FOUND"));
+	C->Place = ReadPlaceRequest(Payload, C->AssetPath);
+	AStaticMeshActor* Reused = nullptr;
+	if (C->Place.bPlace && !FindPlacedActor(C->Place, C->AssetPath, Reused, Why, Code)) return Fail(Why, Code);
+	C->Options = ReadAuditOptions(Payload, &C->Program);
+	const McpCharWork::FRun Run = McpCharWork::Begin(Self, RequestId, TEXT("manage_geometry compile_hard_surface"));
+	McpCharWork::Then(Run, [C, Run]() { HsBuild(*C, Run); }, [C, Run, Socket](UEngineWireSubsystem& Owner) { HsWrite(Owner, C, Run, Socket); });
 	return true;
 }
 #else
 bool HandleCompileHardSurface(UEngineWireSubsystem& Self, const FString& RequestId, const TSharedPtr<FJsonObject>&, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
 	Self.SendAutomationError(Socket, RequestId, TEXT("compile_hard_surface needs Geometry Script, which this engine lacks"), TEXT("GEOMETRY_SCRIPT_UNAVAILABLE"));
-	return true;
-}
-bool HandleAuditHardSurface(UEngineWireSubsystem& Self, const FString& RequestId, const TSharedPtr<FJsonObject>&, TSharedPtr<FMcpBridgeWebSocket> Socket)
-{
-	Self.SendAutomationError(Socket, RequestId, TEXT("audit_hard_surface needs Geometry Script, which this engine lacks"), TEXT("GEOMETRY_SCRIPT_UNAVAILABLE"));
 	return true;
 }
 #endif

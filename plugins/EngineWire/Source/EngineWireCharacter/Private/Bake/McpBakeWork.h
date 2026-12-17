@@ -1,0 +1,38 @@
+// Copyright (c) 2025 EngineWire Contributors
+#pragma once
+
+// bake_mesh_maps' run: what the game thread read for the bake, what the worker baked from it, and the answer the game
+// thread writes and sends.
+
+#include "Bake/McpBakeProof.h"
+
+class FMcpBridgeWebSocket;
+class UEngineWireSubsystem;
+namespace McpCharWork { struct FRun; }
+
+namespace McpBake
+{
+struct FBakeWork
+{
+	FLow Low;
+	McpSpatial::FMesh HighMesh;
+	FOptions Options;
+	int32 Tiles = 1;
+	bool bRepacked = false;
+	double MinCoverage = 0.99, MaxNormalDegrees = 2.0;
+	FString Folder, Base, HighName, LowName, LowPath;
+	TSharedPtr<FJsonObject> Result;
+	double Start = 0.0;
+	// Filled by the worker.
+	FBakeStream Stream;
+	TSharedPtr<FJsonObject> Rules;
+	int32 Failed = 0, HighTriangles = 0;
+	bool bDone = false;
+};
+using FBakeWorkRef = TSharedRef<FBakeWork, ESPMode::ThreadSafe>;
+
+/** Worker thread: the high mesh's BVH, the bake tile by tile and its proof; false once the run is stopped. */
+bool RunBake(FBakeWork& W, const McpCharWork::FRun& Run);
+/** Game thread, after the bake: the textures written and read back, and the answer. */
+void AnswerBake(UEngineWireSubsystem& Self, const FBakeWorkRef& W, const McpCharWork::FRun& Run, const TSharedPtr<FMcpBridgeWebSocket>& Socket);
+} // namespace McpBake

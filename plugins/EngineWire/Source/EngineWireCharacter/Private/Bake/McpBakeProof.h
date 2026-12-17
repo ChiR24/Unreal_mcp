@@ -11,10 +11,13 @@ namespace McpBake
  *  gets charts, tilesUsed, texelsPerCm, densityCvBefore/After. Null (Code, Why) when it cannot. */
 UStaticMesh* Repack(UStaticMesh* Low, int32 Tiles, int32 Resolution, int32 Padding, const FString& AssetPath, const TSharedPtr<FJsonObject>& Report, FString& Code, FString& Why);
 
-/** The rules on the bake: texel_density (charts at one density, when repacked), no_overlap (no texel in two charts),
- *  coverage (rays that found the high), normal_decode (the stored normal map, decoded in the engine's frame, gives
- *  the high's normal), height_decode (the stored height gives the baked one), stored (a block per tile). Stored is
- *  per map in the order Normal, AO, Curvature, BentNormal, Height, ID. */
-TSharedPtr<FJsonObject> Prove(const FLow& Low, const TArray<FTileMaps>& Maps, const TArray<TArray<FBakeImage>>& Stored, bool bRepacked, double HeightRange, double MinCoverage,
-	double MaxNormalDegrees, const TSharedPtr<FJsonObject>& Report, int32& OutFailed);
+/** The rules on the bake, from the low mesh and what the stream gathered: texel_density (charts at one density, when
+ *  repacked), no_overlap (no texel in two charts), coverage (rays that found the high), normal_decode (the encoded
+ *  normal map, decoded in the engine's frame, gives the high's normal), height_decode (the encoded height gives the
+ *  baked one). Runs off the game thread. */
+TSharedPtr<FJsonObject> Prove(const FLow& Low, const FBakeStream& Stream, bool bRepacked, double MinCoverage, double MaxNormalDegrees, const TSharedPtr<FJsonObject>& Report,
+	int32& OutFailed);
+/** The stored rule: Textures textures written, Bad of them read back without a block per tile or not holding the bytes
+ *  encoded. */
+void ProveStored(const TSharedPtr<FJsonObject>& Rules, int32 Textures, int32 Bad, int32 Tiles, int32& InOutFailed);
 } // namespace McpBake

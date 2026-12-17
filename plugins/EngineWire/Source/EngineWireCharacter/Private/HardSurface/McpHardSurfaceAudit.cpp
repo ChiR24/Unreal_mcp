@@ -52,8 +52,11 @@ void SampleSurface(const McpSpatial::FMesh& Mesh, int32 Count, TArray<FVector3d>
 }
 } // namespace
 
-TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Program, TArrayView<const FInstance> Instances, const FAuditOptions& Options)
+TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Program, TArrayView<const FInstance> Instances, const FAuditOptions& Options,
+	const std::atomic<bool>* Stop)
 {
+	// A cancel is read between the checks and inside the sampled ones, whose probes are the audit's long loops.
+	auto Stopped = [Stop]() { return Stop && Stop->load(std::memory_order_relaxed); };
 	const double Start = FPlatformTime::Seconds();
 	TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
 	FMcpRuleJudge Judge;
@@ -100,7 +103,8 @@ TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Pro
 		int32 Off = 0;
 		TArray<double> Field;
 		Field.SetNum(Points.Num());
-		ParallelFor(Points.Num(), [&](int32 I) { Field[I] = ProgramDistance(*Program, Instances, Points[I]); });
+		ParallelFor(Points.Num(), [&](int32 I) { Field[I] = Stopped() ? 0.0 : ProgramDistance(*Program, Instances, Points[I]); });
+		if (Stopped()) return nullptr;
 		for (int32 I = 0; I < Points.Num(); ++I)
 		{
 			const double D = FMath::Abs(Field[I]);
@@ -117,10 +121,7 @@ TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Pro
 
 		// Solid: points spread over the bounds of the mesh and of every part.
 		FBox3d Space = Box;
-		for (const FInstance& I : Instances)
-		{
-			for (const FVector3d& P : I.Mesh.Positions) Space += P;
-		}
+		for (const FInstance& I : Instances) I.AddBounds(Space);
 		Space = Space.ExpandBy(0.02 * Space.GetSize().Size() + 1e-3);
 		McpSpatial::FWindingNumber Winding;
 		Winding.Build(Mesh.Positions, Mesh.Indices);
@@ -134,7 +135,8 @@ TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Pro
 		W.SetNum(N);
 		F.SetNum(N);
 		Winding.QueryMany(Probe, W);
-		ParallelFor(N, [&](int32 I) { F[I] = ProgramDistance(*Program, Instances, Probe[I]); });
+		ParallelFor(N, [&](int32 I) { F[I] = Stopped() ? 0.0 : ProgramDistance(*Program, Instances, Probe[I]); });
+		if (Stopped()) return nullptr;
 		int32 Mismatch = 0, Proven = 0, InsideMesh = 0, InsideProgram = 0;
 		for (int32 I = 0; I < N; ++I)
 		{
@@ -162,6 +164,7 @@ TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Pro
 		Out->SetNumberField(TEXT("tolerance"), Tolerance);
 		Out->SetNumberField(TEXT("chordError"), Chord);
 	}
+	if (Stopped()) return nullptr;
 	// hard_edges: each wedge of faces between hard edges shares one normal, and adjacent wedges differ.
 	AuditHardEdges(Mesh, Options, Judge, Out);
 	// slivers: needles thinner than a thousandth of the model's size across (what a boolean leaves along its seams).

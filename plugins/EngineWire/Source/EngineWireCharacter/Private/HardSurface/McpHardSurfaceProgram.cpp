@@ -4,12 +4,6 @@
 #include "HardSurface/McpHardSurface.h"
 
 #include "Dom/JsonObject.h"
-#include "Domains/Geometry/Spatial/McpSpatialMeshes.h"
-#include "Engine/StaticMesh.h"
-#include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
-#include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
-#include "Foundation/HandlerUtils/McpHandlerUtils.h"
-
 
 namespace McpHardSurface
 {
@@ -40,24 +34,23 @@ double Extrude(double Planar, double Axial)
 	const double OX = FMath::Max(Planar, 0.0), OY = FMath::Max(Axial, 0.0);
 	return FMath::Min(FMath::Max(Planar, Axial), 0.0) + FMath::Sqrt(OX * OX + OY * OY);
 }
-
-McpSpatial::FMesh Placed(const McpSpatial::FMesh& Local, const FTransform& Placement)
-{
-	McpSpatial::FMesh Out = Local;
-	for (FVector3d& P : Out.Positions) P = Placement.TransformPosition(P);
-	return Out;
-}
 } // namespace
 
-bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, FString& OutCode)
+bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, FString& OutCode, const std::atomic<bool>* Stop)
 {
 	Out.Reset();
 	for (int32 PartIndex = 0; PartIndex < Program.Parts.Num(); ++PartIndex)
 	{
+		if (Stop && Stop->load(std::memory_order_relaxed))
+		{
+			OutError = TEXT("the program was cancelled before its parts were tessellated");
+			OutCode = TEXT("CANCELLED");
+			return false;
+		}
 		const FPart& Part = Program.Parts[PartIndex];
 		McpSpatial::FMesh Local;
 		double Chord = 0.0;
-		TSharedPtr<McpSpatial::FWindingNumber> Surface;
+		TSharedPtr<McpSpatial::FWindingNumber, ESPMode::ThreadSafe> Surface;
 		switch (Part.Shape)
 		{
 		case EShape::Box: Local = MakeBox(Part.Size, Part.Bevel, Program.Tolerance, Chord); break;
@@ -100,20 +93,20 @@ bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, 
 				return false;
 			}
 			Local = SubdivideCage(Cage, Part.Levels);
-			Surface = MakeShared<McpSpatial::FWindingNumber>();
+			Surface = MakeShared<McpSpatial::FWindingNumber, ESPMode::ThreadSafe>();
 			Surface->Build(Local.Positions, Local.Indices);
 			break;
 		}
 		case EShape::Mesh:
 		{
-#if MCP_HAS_FULL_GEOMETRY_SCRIPT
-			FString Why;
-			if (!McpSpatialMeshes::ReadStaticMesh(Part.StaticMesh, FTransform::Identity, Local, Why))
+			// Read on the game thread when the program was parsed (ReadMeshPart): no object is touched here.
+			if (!Part.MeshData.IsValid())
 			{
-				OutError = FString::Printf(TEXT("%s: %s"), *Part.Name, *Why);
+				OutError = FString::Printf(TEXT("%s: %s was not read"), *Part.Name, *Part.MeshPath);
 				OutCode = TEXT("OPERAND_UNREADABLE");
 				return false;
 			}
+			Local = *Part.MeshData;
 			const McpSpatial::FResult Valid = McpSpatial::Validate(Local);
 			if (!Valid.bOk || Valid.Volume <= 0.0)
 			{
@@ -136,17 +129,14 @@ bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, 
 			Bare.Indices = Local.Indices;
 			Local = MoveTemp(Bare);
 			FillCornerProps(Local);
-			Surface = MakeShared<McpSpatial::FWindingNumber>();
+			Surface = MakeShared<McpSpatial::FWindingNumber, ESPMode::ThreadSafe>();
 			Surface->Build(Local.Positions, Local.Indices);
-#else
-			OutError = TEXT("mesh parts need Geometry Script");
-			OutCode = TEXT("GEOMETRY_SCRIPT_UNAVAILABLE");
-			return false;
-#endif
 			break;
 		}
 		}
 		Local.TriGroups.Init(Part.Material, Local.NumTriangles());
+		// Tessellated once: every copy shares it and says only where it goes (the booleans place it as they read it).
+		const TSharedPtr<const McpSpatial::FMesh, ESPMode::ThreadSafe> Shared = MakeShared<McpSpatial::FMesh, ESPMode::ThreadSafe>(MoveTemp(Local));
 		for (int32 R = 0; R < Part.RadialCount; ++R)
 		{
 			const FQuat Turn(FVector(Part.RadialAxis), 2.0 * PI * R / Part.RadialCount);
@@ -158,7 +148,7 @@ bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, 
 				// Turn the linear copy about the radial axis through the radial centre.
 				const FTransform About = FTransform(-Part.RadialCenter) * FTransform(Turn) * FTransform(Part.RadialCenter);
 				Instance.Placement = Linear * About;
-				Instance.Mesh = Placed(Local, Instance.Placement);
+				Instance.Local = Shared;
 				Instance.ChordError = Chord;
 				Instance.Surface = Surface;
 				Out.Add(MoveTemp(Instance));

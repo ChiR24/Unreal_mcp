@@ -6,6 +6,8 @@
 #include "Bake/McpBake.h"
 #include "McpSpatialCore.h"
 
+#include <atomic>
+
 class UStaticMesh;
 class UTexture2D;
 
@@ -50,7 +52,8 @@ struct FOptions
 
 /** One tile's maps, linear floats, before quantization: Normal (3, tangent space), Height (1, cm signed), AO (1),
  *  BentNormal (3, tangent space), Curvature (1, 1/cm signed), ID (3, linear colour), with slot colours BaseColor (3,
- *  linear: the colour of the high slot the ray found; empty without them); HitNormal (3, world) for the proof. */
+ *  linear: the colour of the high slot the ray found; empty without them); HitNormal (3, world) and Frame (9: the
+ *  engine's tangent, bitangent and normal at the texel, unnormalized as its pixel shader has them) for the proof. */
 struct FTileMaps
 {
 	FBakeImage Normal, Height, Ao, Bent, Curvature, Id, Color, HitNormal, Frame;
@@ -59,17 +62,48 @@ struct FTileMaps
 
 /** The low mesh as rendered (its LOD 0 render data: positions, UV0 and the tangent frames the engine built). */
 bool ReadLow(UStaticMesh* Mesh, FLow& Out, FString& Why);
-/** Bakes every tile's maps; Tiles from the UVs (u in [t, t + 1), v in [0, 1]). */
-TArray<FTileMaps> BakeTiles(const FLow& Low, const FHigh& High, const FOptions& Options, int32 Tiles);
-/** The curvature scale (98th percentile |H| over the baked texels) when the options leave it 0. */
-double CurvatureRange(const TArray<FTileMaps>& Maps);
+/** Bakes one tile's maps (u in [Tile, Tile + 1), v in [0, 1]) into M; once Stop is set the rest is left unbaked. */
+void BakeTile(const FLow& Low, const FHigh& High, const FOptions& Options, int32 Tile, FTileMaps& M, const std::atomic<bool>* Stop = nullptr);
+/** The curvature scale (98th percentile of Abs, the baked texels' |H|; Abs is sorted) when the options leave it 0. */
+double CurvatureRange(TArray<float>& Abs);
+
+/** The maps a bake writes, in texture order: Normal, AO, Curvature, BentNormal, Height, ID, and BaseColor with slot
+ *  colours. */
+enum class EBakeMap : uint8 { Normal, Ao, Curvature, Bent, Height, Id, Color };
+constexpr int32 BakeMapCount = 7;
+/** A tile's image of a map. */
+const FBakeImage& MapImage(const FTileMaps& M, EBakeMap Map);
+/** A map's texels as its texture source stores them (Range scales Height and Curvature: Range maps to 1). */
+TArray<uint8> EncodeMap(EBakeMap Map, const FBakeImage& Image, double Range);
+/** One stored texel back to linear values (C of them), inverting EncodeMap. */
+void DecodeTexel(EBakeMap Map, const uint8* Bytes, double Range, float* Out);
+
+/** A bake streamed one tile at a time: each map's encoded block per tile (bake, encode, prove, free; no decoded copy
+ *  of a map is kept), and what the proof gathers on the way. */
+struct FBakeStream
+{
+	TArray<TArray<uint8>> Blocks[BakeMapCount]; // per map, per tile; none for a map not baked
+	int32 Resolution = 0, Tiles = 0;
+	double HeightRange = 0.0, CurvatureScale = 0.0;
+	int64 Texels = 0, Hits = 0, Decoded = 0, OverMax = 0;
+	TArray<int64> AngleBins; // decoded normal error per thousandth of a degree
+	double WorstAngle = 0.0, HeightError = 0.0, AoSum = 0.0;
+};
+/** Peak bytes of a bake: a tile's working maps, every tile's encoded blocks (and its curvature while the scale is found
+ *  from the bake), a texture's source while it is written. */
+int64 BakeBytes(int32 Resolution, int32 Tiles, bool bBaseColor, bool bCurvatureScaleGiven);
+constexpr int64 MaxBakeBytes = int64(4) << 30;
+/** Bakes Tiles tiles into Out, each proved from its own encoded bytes (normal and height decode, MaxNormalDegrees for
+ *  the normal error) before it is freed; false once the run is stopped. */
+bool BakeStream(const FLow& Low, const FHigh& High, const FOptions& Options, int32 Tiles, double MaxNormalDegrees, const std::atomic<bool>* Stop,
+	TFunctionRef<void(float, const FString&)> Progress, FBakeStream& Out);
 
 /** Whether every texture WriteTextures would write in Folder (the six maps, and BaseColor with slot colours) may be:
  *  a texture there is refilled, any other asset there refused (ASSET_EXISTS), before anything is baked or written. */
 bool CheckTexturePaths(const FString& Folder, const FString& Base, bool bBaseColor, FString& Why, FString& Code);
 
-/** The six maps as UDIM textures (one block per tile, blocks along a row) in Folder, named T_<Base>_<Map>. Stored
- *  values come back in OutStored (per map, per tile, linear) as read from the saved sources. */
-bool WriteTextures(const TArray<FTileMaps>& Maps, const FString& Folder, const FString& Base, double HeightRange, double CurvatureScale, TArray<UTexture2D*>& OutTextures,
-	TArray<TArray<FBakeImage>>& OutStored, FString& Why);
+/** The maps as UDIM textures (one block per tile, blocks along a row) in Folder, named T_<Base>_<Map>, from the
+ *  stream's encoded blocks, each map's blocks freed once its texture holds them. Each saved source is read back block
+ *  by block; OutBad counts the textures whose blocks are missing or not the bytes encoded. */
+bool WriteTextures(FBakeStream& Stream, const FString& Folder, const FString& Base, TArray<UTexture2D*>& OutTextures, int32& OutBad, FString& Why);
 } // namespace McpBake

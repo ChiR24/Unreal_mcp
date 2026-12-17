@@ -1,0 +1,122 @@
+// Copyright (c) 2025 EngineWire Contributors
+// manage_geometry audit_hard_surface: the mesh and its program read on the game thread, the program's parts tessellated
+// and the mesh audited on a worker thread, the answer sent from the game thread.
+
+#include "HardSurface/McpHardSurfaceActions.h"
+#include "HardSurface/McpHardSurfaceRequest.h"
+#include "McpCharWork.h"
+
+#include "Dom/JsonObject.h"
+#include "Domains/Geometry/Spatial/McpSpatialMeshes.h"
+#include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
+
+#if MCP_HAS_FULL_GEOMETRY_SCRIPT
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#endif
+
+namespace McpHardSurface
+{
+FAuditOptions ReadAuditOptions(const TSharedPtr<FJsonObject>& Payload, const FProgram* Program)
+{
+	FAuditOptions O;
+	double V = 0.0;
+	if (Payload->TryGetNumberField(TEXT("surfaceSamples"), V)) O.SurfaceSamples = FMath::Clamp(static_cast<int32>(V), 16, 200000);
+	if (Payload->TryGetNumberField(TEXT("volumeSamples"), V)) O.VolumeSamples = FMath::Clamp(static_cast<int32>(V), 100, 1000000);
+	if (Payload->TryGetNumberField(TEXT("auditTolerance"), V)) O.Tolerance = FMath::Max(1e-6, V);
+	O.HardAngleDeg = Program ? Program->HardAngleDeg : 30.0;
+	if (Payload->TryGetNumberField(TEXT("hardAngle"), V)) O.HardAngleDeg = FMath::Clamp(V, 1.0, 179.0);
+	if (Payload->TryGetNumberField(TEXT("minThickness"), V)) O.MinThickness = FMath::Max(0.0, V);
+	if (Payload->TryGetNumberField(TEXT("minAngle"), V)) O.MinAngleDeg = FMath::Clamp(V, 0.0, 30.0);
+	if (Payload->TryGetNumberField(TEXT("maxSliverShare"), V)) O.MaxSliverShare = FMath::Clamp(V, 0.0, 1.0);
+	return O;
+}
+
+#if MCP_HAS_FULL_GEOMETRY_SCRIPT
+namespace
+{
+/** One audit, carried between its steps as plain data. */
+struct FHsAuditWork
+{
+	McpSpatial::FMesh Stored;
+	FString MeshName;
+	FProgram Program;
+	bool bProgram = false;
+	FAuditOptions Options;
+	TArray<FInstance> Instances;
+	TSharedPtr<FJsonObject> Proof;
+	FString Why, Code;
+};
+
+void HsAnswerAudit(UEngineWireSubsystem& Self, const TSharedRef<FHsAuditWork, ESPMode::ThreadSafe>& W, const McpCharWork::FRun& Run, const TSharedPtr<FMcpBridgeWebSocket>& Socket)
+{
+	if (Run.Stopped()) return McpCharWork::Cancelled(Self, Run, Socket, TEXT("the audit was stopped; it changes nothing."));
+	if (!W->Proof.IsValid()) return McpCharWork::Failed(Self, Run, Socket, W->Why, W->Code);
+	const TSharedPtr<FJsonObject> Proof = W->Proof;
+	Proof->SetStringField(TEXT("mesh"), W->MeshName);
+	Proof->SetBoolField(TEXT("programChecked"), W->bProgram);
+	int32 Broken = 0;
+	for (const auto& Rule : Proof->GetObjectField(TEXT("rules"))->Values) Broken += Rule.Value->AsObject()->GetNumberField(TEXT("failed")) > 0;
+	McpCharWork::End(Self, Run);
+	Self.SendAutomationResponse(Socket, Run.RequestId, true,
+		FString::Printf(TEXT("Hard-surface audit of %s: %s (%d of %d rules broken)"), *W->MeshName, *Proof->GetStringField(TEXT("verdict")), Broken,
+			Proof->GetObjectField(TEXT("rules"))->Values.Num()),
+		Proof);
+}
+} // namespace
+
+bool HandleAuditHardSurface(UEngineWireSubsystem& Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
+{
+	UStaticMesh* Mesh = nullptr;
+	const FString MeshPath = Payload->HasField(TEXT("meshPath")) ? Payload->GetStringField(TEXT("meshPath")) : FString();
+	const FString ActorName = Payload->HasField(TEXT("actorName")) ? Payload->GetStringField(TEXT("actorName")) : FString();
+	if (!MeshPath.IsEmpty()) Mesh = Cast<UStaticMesh>(McpLoadAsset(SanitizeProjectRelativePath(MeshPath)));
+	else if (!ActorName.IsEmpty())
+	{
+		// Through the finder a path-restricted caller goes through: an actor in a level outside its paths is not found.
+		const AActor* Actor = FindActorByNameInWorldForMcp(McpHandlerUtils::GetEditorWorld(), ActorName, true);
+		const UStaticMeshComponent* Component = Actor ? Actor->FindComponentByClass<UStaticMeshComponent>() : nullptr;
+		Mesh = Component ? Component->GetStaticMesh() : nullptr;
+	}
+	if (!Mesh)
+	{
+		Self.SendAutomationError(Socket, RequestId,
+			MeshPath.IsEmpty() && ActorName.IsEmpty() ? TEXT("Name the mesh: meshPath (a static mesh asset) or actorName (a static mesh actor)")
+				: FString::Printf(TEXT("No static mesh at %s"), MeshPath.IsEmpty() ? *ActorName : *MeshPath),
+			MeshPath.IsEmpty() && ActorName.IsEmpty() ? TEXT("INVALID_ARGUMENT") : TEXT("ASSET_NOT_FOUND"));
+		return true;
+	}
+	const TSharedRef<FHsAuditWork, ESPMode::ThreadSafe> W = MakeShared<FHsAuditWork, ESPMode::ThreadSafe>();
+	W->MeshName = Mesh->GetPathName();
+	FString Why, Code;
+	if (!McpSpatialMeshes::ReadStaticMesh(Mesh, FTransform::Identity, W->Stored, Why))
+	{
+		Self.SendAutomationError(Socket, RequestId, Why, TEXT("READ_FAILED"));
+		return true;
+	}
+	W->bProgram = Payload->HasField(TEXT("parts"));
+	if (W->bProgram && !ParseProgram(Payload, W->Program, Why, Code))
+	{
+		Self.SendAutomationError(Socket, RequestId, Why, Code);
+		return true;
+	}
+	W->Options = ReadAuditOptions(Payload, W->bProgram ? &W->Program : nullptr);
+	const McpCharWork::FRun Run = McpCharWork::Begin(Self, RequestId, TEXT("manage_geometry audit_hard_surface"));
+	McpCharWork::Then(Run, [W, Run]()
+	{
+		if (W->bProgram && !Expand(W->Program, W->Instances, W->Why, W->Code, Run.Flag())) return;
+		W->Proof = Audit(W->Stored, W->bProgram ? &W->Program : nullptr, W->Instances, W->Options, Run.Flag());
+	}, [W, Run, Socket](UEngineWireSubsystem& Owner) { HsAnswerAudit(Owner, W, Run, Socket); });
+	return true;
+}
+#else
+bool HandleAuditHardSurface(UEngineWireSubsystem& Self, const FString& RequestId, const TSharedPtr<FJsonObject>&, TSharedPtr<FMcpBridgeWebSocket> Socket)
+{
+	Self.SendAutomationError(Socket, RequestId, TEXT("audit_hard_surface needs Geometry Script, which this engine lacks"), TEXT("GEOMETRY_SCRIPT_UNAVAILABLE"));
+	return true;
+}
+#endif
+} // namespace McpHardSurface
