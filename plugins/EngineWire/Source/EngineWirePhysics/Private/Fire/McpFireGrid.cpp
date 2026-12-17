@@ -123,10 +123,12 @@ template <typename T> void RatesOf(const FGrid& G, const TWeather<T>& W, TFuncti
         TGround<T> Gr;
         Gr.Gx = T(Gd.Gx), Gr.Gy = T(Gd.Gy), Gr.PhiS = T(Gd.PhiS), Gr.Ux = T(Gd.Ux), Gr.Uy = T(Gd.Uy), Gr.Uz = T(Gd.Uz);
         const T B(Bed.B), CoverF(Bed.C / Bed.F), InvB(1.0 / Bed.B), FoverC(Bed.F / Bed.C);
+        // the cell's head (its wind and slope factors and ellipse) once; each direction only reads it
+        const THead<T> Head = HeadOf(States[G.Fuel[C]], B, CoverF, InvB, FoverC, W.ToX, W.ToY, Gr);
         for (int32 K = 0; K < Dirs; ++K)
         {
             const int32 I = C * Dirs + K;
-            Put(I, SpreadRate(States[G.Fuel[C]], B, CoverF, InvB, FoverC, W.ToX, W.ToY, Gr, T(G.Ex[I]), T(G.Ey[I]), T(G.Ez[I])));
+            Put(I, RateAlong(States[G.Fuel[C]], Head, T(G.Ex[I]), T(G.Ey[I]), T(G.Ez[I])));
         }
     }
 }

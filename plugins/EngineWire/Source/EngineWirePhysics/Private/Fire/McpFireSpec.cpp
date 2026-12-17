@@ -217,6 +217,7 @@ bool ReadSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const TArra
     Out.MaxBoxes = FMath::Clamp(GetJsonIntField(Payload, TEXT("maxBoxes"), 32), 1, 256);
     Out.MaxSamples = FMath::Clamp(GetJsonIntField(Payload, TEXT("samples"), 64), 1, 512);
     Out.Tolerance = FMath::Clamp(GetJsonNumberField(Payload, TEXT("tolerance"), 0.02), 1e-4, 1.0);
+    Out.BudgetMs = FMath::Clamp(GetJsonIntField(Payload, TEXT("budgetMs"), 30000), 1000, 300000);
     Code.Reset();
     return true;
 }

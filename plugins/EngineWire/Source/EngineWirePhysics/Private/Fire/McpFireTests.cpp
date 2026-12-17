@@ -17,6 +17,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Math/RandomStream.h"
+#include "McpPhysicsLatent.h"
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpFireTest, "EngineWire.Physics.Fire.Model", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -174,7 +175,7 @@ bool FMcpFireTest::RunTest(const FString& Parameters)
         const double Expected = 10.0 * 100.0 / CmPerFt / R0;
         TestTrue(FString::Printf(TEXT("calm arrival %.6g min near %.6g"), T[10 * 21 + 20], Expected), FMath::Abs(T[10 * 21 + 20] - Expected) <= 1e-9 * Expected);
         Box.Hi[AxisM1] = 0.09, Box.Hi[AxisWind] = 3.0, Box.Lo[AxisToward] = -20.0, Box.Hi[AxisToward] = 20.0;
-        const FBounds B = Prove(G, Box, {10 * 21 + 20, 20 * 21 + 10}, 16, 0.01, 40);
+        const FBounds B = Prove(G, Box, {10 * 21 + 20, 20 * 21 + 10}, 16, 0.01, 40, McpPhysicsLatent::FDeadline(600.0));
         TestEqual(TEXT("every sampled arrival inside the proof"), B.Outside, 0);
         TestTrue(TEXT("the downwind watch is bounded"), B.Hi[10 * 21 + 20] < Never && B.Lo[10 * 21 + 20] > 0.0);
         TestTrue(TEXT("and its samples fill part of the proven range"), B.SeenHi[10 * 21 + 20] > B.SeenLo[10 * 21 + 20]);

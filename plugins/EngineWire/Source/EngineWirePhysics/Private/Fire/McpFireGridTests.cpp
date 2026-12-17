@@ -5,14 +5,19 @@
 //   65536 cells a side, whose square is 2^32 and so 0 in int32; 1250 km is 50001 a side, whose square wraps negative),
 //   as are a side past the cap, a non-finite or non-positive size and a cell size outside its range; regions at and
 //   under the cap are sized and centred.
+//   Proof: a box across short grass's moisture of extinction (12%) is settled in one box (its wettest weather never
+//   reaches the watch, so no cut can bound it) instead of cut to maxBoxes; a spent budget leaves the whole box's proof
+//   and its centre's sample, stopped by budgetMs; given time, the box is cut and every sample lies inside the proof.
 //   Slope: the grass at a barn's door (a 6 m roof, not burnable) lies level, not at a slope of 3; on a 30% hill the same
 //   cell keeps the hill's 0.3, from the side that is ground; with no barn the slope is the hill's, edge cells included.
 
 #include "Fire/McpFire.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "McpPhysicsLatent.h"
 #include "Misc/AutomationTest.h"
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpFireProofTest, "EngineWire.Physics.Fire.Proof", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpFireSlopeTest, "EngineWire.Physics.Fire.Slope", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpFireGridSizeTest, "EngineWire.Physics.Fire.GridSize", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -107,6 +112,36 @@ bool FMcpFireSlopeTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("with no barn the hill's slope, central"), FMath::IsNearlyEqual(Open.Ground[Door].Gx, 0.3, 1e-9) && FMath::IsNearlyZero(Open.Ground[Door].Gy));
     TestTrue(TEXT("and at the grid's edge, from its one side"), FMath::IsNearlyEqual(Open.Ground[Edge].Gx, 0.3, 1e-9));
     TestTrue(TEXT("the hill's slope factor is the fuel's own at tan 0.3"), FMath::IsNearlyEqual(Open.Ground[Door].PhiS, Open.Beds[0].PhiSCoef * 0.09, 1e-9));
+    return true;
+}
+
+bool FMcpFireProofTest::RunTest(const FString& Parameters)
+{
+    using namespace McpFire;
+    const FGrid G = FireSlopeTestGrid(0.0, false);
+    const int32 Watch = 4 * 9 + 7;
+    // short grass from 6% to 20% dead moisture: past 12% it does not burn
+    FWeatherBox Wet;
+    Wet.Lo[AxisM1] = 0.06, Wet.Hi[AxisM1] = 0.20;
+    const FBounds Settled = Prove(G, Wet, {Watch}, 64, 0.01, 16, McpPhysicsLatent::FDeadline(600.0));
+    TestTrue(TEXT("the dry part of the box may bring the fire to the watch"), Settled.Lo[Watch] < Never);
+    TestTrue(TEXT("the wet part never does"), Settled.Hi[Watch] >= Never);
+    TestEqual(TEXT("settled in one box: no cut bounds a weather that never burns"), Settled.Boxes, 1);
+    TestEqual(TEXT("stopped by the tolerance, not by maxBoxes"), FString(Settled.StoppedBy), FString(TEXT("tolerance")));
+    TestEqual(TEXT("every sample inside the proof"), Settled.Outside, 0);
+
+    FWeatherBox Range;
+    Range.Lo[AxisM1] = 0.04, Range.Hi[AxisM1] = 0.09, Range.Hi[AxisWind] = 4.0;
+    const FBounds Spent = Prove(G, Range, {Watch}, 64, 1e-4, 64, McpPhysicsLatent::FDeadline(0.0));
+    TestEqual(TEXT("a spent budget: the whole box only"), Spent.Boxes, 1);
+    TestEqual(TEXT("and its centre's sample only"), Spent.Samples, 1);
+    TestEqual(TEXT("stopped by the budget"), FString(Spent.StoppedBy), FString(TEXT("budgetMs")));
+    TestTrue(TEXT("still a proof: the watch bounded"), Spent.Hi[Watch] < Never && Spent.Outside == 0);
+    const FBounds Given = Prove(G, Range, {Watch}, 64, 1e-4, 64, McpPhysicsLatent::FDeadline(600.0));
+    TestEqual(TEXT("given time, cut to maxBoxes"), Given.Boxes, 64);
+    TestEqual(TEXT("every sample run"), Given.Samples, 64);
+    TestEqual(TEXT("each inside the proof"), Given.Outside, 0);
+    TestTrue(TEXT("whose bounds are no wider than the whole box's"), Given.Lo[Watch] >= Spent.Lo[Watch] && Given.Hi[Watch] <= Spent.Hi[Watch]);
     return true;
 }
 #endif

@@ -17,7 +17,9 @@
  * made with the material tools, and keeps a Play test that each watched cell burns inside its proven bounds in the
  * running game; again over seven fuels at once, its graph one loop over the fuels, with a Play test of its own. A
  * missing fuel actor, too many cells, a timeScale of 0 (before anything is written) and Play are refused. A mesa 1.5 km
- * up is found once center.z says where to look.
+ * up is found once center.z says where to look; a fine grid's proof stops at its budget, still a proof. A ranch fire
+ * and a canyon fire, compiled in two levels with every default, get a director Blueprint each: back in the ranch its
+ * kept Play test still passes on the ranch's grid, and naming the ranch's Blueprint from the canyon is refused.
  */
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -43,6 +45,10 @@ const CHAPARRAL = 1.49246584, CHAPARRAL_DROUGHT = 1.78031132;
 const GRASS_UNDER_DRY = 0.87216146, GRASS_UNDER_WET = 0.70739869, GRASS_UNDER_MID = 0.78199185;
 const MOIST_RANGE = { tenHourPct: [6, 9], hundredHourPct: [8, 12], liveHerbPct: [60, 120] };
 const MESA = `FMesa_${ts}`, MESA_AT = { x: 300000, y: Y, z: 0 };
+// two levels, each with a fire compiled with every default: /Game/Fire/<level>/BP_FireDirector each
+const RANCH = `FireRanch_${ts}`, CANYON = `FireCanyon_${ts}`;
+const RANCH_FLOOR = `RFloor_${ts}`, BARN = `RBarn_${ts}`, CANYON_FLOOR = `CFloor_${ts}`;
+const RANCH_BP = `/Game/Fire/${RANCH}/BP_FireDirector`, CANYON_BP = `/Game/Fire/${CANYON}/BP_FireDirector`;
 
 const testCases = [
   { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: `FireSpread_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
@@ -110,6 +116,16 @@ const testCases = [
     { path: `${R}.watch.0.seenLoMinutes`, approximately: 4 / 1.40369678, tolerance: 0.001, label: 'four cells at the no-wind rate' }] },
   { scenario: 'Cleanup: the mesa', toolName: 'control_actor', arguments: { action: 'delete', actorName: MESA }, expected: 'success' },
 
+  // 6400 cells of 50 cm under a moisture and wind range, asking for far more than a second allows
+  { scenario: 'AUDIT: a fine grid\'s proof stops at its budget, still a proof', toolName: 'animation_physics', arguments: { action: 'audit_fire_spread', center: REGION.center, sizeCm: { x: 3950, y: 3950 }, cellCm: 50, fuels: FUELS, ignitions: [IGNITE], watch: [EAST], oneHourPct: [4, 9], windMs: [0, 4], maxBoxes: 256, samples: 512, tolerance: 0.0001, budgetMs: 1000 }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: `${R}.grid.cells`, equals: 6400, label: 'the cap' },
+    { path: `${R}.proof.stoppedBy`, equals: 'budgetMs', label: 'stopped by the budget' },
+    { path: `${R}.proof.budgetMs`, equals: 1000, label: 'the budget as given' },
+    { path: `${R}.proof.ms`, gte: 1000, label: 'which was spent' },
+    { path: `${R}.proof.samples`, gte: 1, label: 'the centre at least was sampled' },
+    { path: `${R}.proof.samplesOutside`, equals: 0, label: 'and inside the proof' },
+    { path: `${R}.watch.0.bounded`, equals: true, label: 'the downwind watch is still proven to burn' }] },
+
   { scenario: 'AUDIT: chaparral by default, at the default moisture', toolName: 'animation_physics', arguments: { action: 'audit_fire_spread', ...REGION, fuels: [{ actorName: ROAD, fuelModel: 0 }], fuelModel: 4, ignitions: [IGNITE], watch: [EAST] }, expected: 'success', timeoutMs: 300000, assertions: [
     { path: `${R}.verdict`, equals: 'proven', label: 'proven' },
     { path: `${R}.grid.fuels.0.fuelModel`, equals: 4, label: 'the floor, named in no fuel, is chaparral' },
@@ -151,7 +167,9 @@ const testCases = [
     { path: `${R}.previewBurntCells`, gte: 1, label: 'the editor shows a fire under way' },
     { path: `${R}.timeScale`, gte: 0.1, label: 'fire minutes per game second' },
     { path: `${R}.playTest.kept`, equals: true, label: 'Play test kept' },
-    { path: `${R}.playTest.expect`, length: 4, label: 'two cells in their bounds, the upwind one not yet at 0.5 s, the one across the road never' }] },
+    { path: `${R}.playTest.expect`, length: 4, label: 'two cells in their bounds, the upwind one not yet at 0.5 s, the one across the road never' },
+    { path: `${R}.undo.undoable`, equals: true, label: 'the director and its cells are one undo step' },
+    { path: `${R}.proof.budgetMs`, equals: 30000, label: 'proven within the default budget' }] },
   { scenario: 'RUN: in the running game each watched cell burns inside its proven bounds', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:fireTest}'] }, expected: 'success', timeoutMs: 900000, assertions: [
     { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
   { scenario: 'COMPILE: again over the same director, calm, the floor chaparral in a drought', toolName: 'animation_physics', arguments: { action: 'compile_fire_spread', ...REGION, cellCm: 200, fuels: [{ actorName: ROAD, fuelModel: 0 }], fuelModel: 4, ignitions: [IGNITE], watch: [EAST], liveWoodyPct: 70, liveHerbPct: 60, tenHourPct: [6, 8], hundredHourPct: 8, maxSlope: 1.5, maxBoxes: 8, tolerance: 0.05, blueprintPath: `${DIR}/BP_FireDirector`, actorName: DIRECTOR, fireFolder: `${DIR}/Fire` }, expected: 'success', timeoutMs: 900000, assertions: [
@@ -173,6 +191,37 @@ const testCases = [
   { scenario: 'Cleanup: the kept test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:fireTest}' }, expected: 'success|not found' },
   { scenario: 'Cleanup: the seven-fuel test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:manyFuelTest}' }, expected: 'success|not found' },
   ...[DIRECTOR, `${DIRECTOR}_Cells`, PLANTER, FLOOR, ROAD, ...PATCHES.map(p => p.name)].map(name => ({ scenario: `Cleanup: ${name}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: name }, expected: 'success|not found' })),
+
+  // a ranch and a canyon, each with a fire compiled with every default
+  { scenario: 'Setup: the ranch level', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: RANCH, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
+  { scenario: 'Setup: the ranch\'s 30 m paddock', toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: RANCH_FLOOR, location: { x: 0, y: 0, z: -50 }, scale: [30, 30, 1] }, expected: 'success' },
+  { scenario: 'Setup: a 6 m barn in it', toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: BARN, location: { x: 600, y: 0, z: 300 }, scale: [4, 6, 6] }, expected: 'success' },
+  { scenario: 'Setup: the ranch saved', toolName: 'manage_level', arguments: { action: 'save' }, expected: 'success' },
+  { scenario: 'COMPILE: the ranch fire, every default, toward the barn door', toolName: 'animation_physics', arguments: { action: 'compile_fire_spread', center: { x: 0, y: 0, z: 0 }, sizeCm: { x: 2400, y: 2400 }, cellCm: 200, fuels: [{ actorName: BARN, fuelModel: 0 }], ignitions: [{ x: -1000, y: 0, z: 0 }], watch: [{ x: -200, y: 0, z: 0 }, { x: 200, y: 0, z: 0 }], windMs: [1, 3], windTowardDeg: [-15, 15], budgetMs: 60000, keepPlayTest: true }, expected: 'success', timeoutMs: 900000, captureResult: { key: 'ranchTest', fromField: 'result.playTest.id' }, assertions: [
+    { path: `${R}.blueprintPath`, equals: `${RANCH_BP}.BP_FireDirector`, label: 'a Blueprint of the ranch\'s own' },
+    { path: `${R}.director`, equals: 'FireDirector', label: 'the default director' },
+    { path: `${R}.grid.nx`, equals: 13, label: '13 cells across 24 m' },
+    { path: `${R}.watch.1.bounded`, equals: true, label: 'the barn door burns' },
+    { path: `${R}.undo.undoable`, equals: true, label: 'one undo step' },
+    { path: `${R}.playTest.kept`, equals: true, label: 'Play test kept' }] },
+  { scenario: 'Setup: the ranch saved with its fire', toolName: 'manage_level', arguments: { action: 'save' }, expected: 'success' },
+  { scenario: 'Setup: the canyon level', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: CANYON, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
+  { scenario: 'Setup: the canyon\'s 40 m floor', toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: CANYON_FLOOR, location: { x: 0, y: 0, z: -50 }, scale: [40, 10, 1] }, expected: 'success' },
+  { scenario: 'Setup: the canyon saved', toolName: 'manage_level', arguments: { action: 'save' }, expected: 'success' },
+  { scenario: 'ERROR: the canyon fire naming the ranch\'s Blueprint is refused, nothing written', toolName: 'animation_physics', arguments: { action: 'compile_fire_spread', center: { x: 0, y: 0, z: 0 }, sizeCm: { x: 3600, y: 800 }, cellCm: 200, fuelModel: 2, ignitions: [{ x: -1600, y: 0, z: 0 }], blueprintPath: RANCH_BP }, expected: 'error|BLUEPRINT_IN_USE', timeoutMs: 300000, assertions: [
+    { path: 'structuredContent.message', includes: `${DIR}/${RANCH}`, label: 'the ranch level that places it named' }] },
+  { scenario: 'COMPILE: the canyon fire, every default, a grid of its own', toolName: 'animation_physics', arguments: { action: 'compile_fire_spread', center: { x: 0, y: 0, z: 0 }, sizeCm: { x: 3600, y: 800 }, cellCm: 200, fuelModel: 2, ignitions: [{ x: -1600, y: 0, z: 0 }], watch: [{ x: 1600, y: 0, z: 0 }], windMs: 4, keepPlayTest: true }, expected: 'success', timeoutMs: 900000, captureResult: { key: 'canyonTest', fromField: 'result.playTest.id' }, assertions: [
+    { path: `${R}.blueprintPath`, equals: `${CANYON_BP}.BP_FireDirector`, label: 'a Blueprint of the canyon\'s own' },
+    { path: `${R}.grid.nx`, equals: 19, label: '19 cells along 36 m' },
+    { path: `${R}.playTest.kept`, equals: true, label: 'Play test kept' }] },
+  { scenario: 'Setup: the canyon saved with its fire', toolName: 'manage_level', arguments: { action: 'save' }, expected: 'success' },
+  { scenario: 'Setup: back to the ranch', toolName: 'manage_level', arguments: { action: 'load', levelPath: `${DIR}/${RANCH}`, streaming: false, saveDirtyPackages: true }, expected: 'success' },
+  { scenario: 'RUN: the ranch still burns its own grid: its kept Play test passes', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:ranchTest}'] }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
+  { scenario: 'Cleanup: the ranch test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:ranchTest}' }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the canyon test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:canyonTest}' }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the ranch\'s fire assets', toolName: 'manage_asset', arguments: { action: 'delete', path: `/Game/Fire/${RANCH}`, force: true }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the canyon\'s fire assets', toolName: 'manage_asset', arguments: { action: 'delete', path: `/Game/Fire/${CANYON}`, force: true }, expected: 'success|not found' },
   { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', path: DIR, force: true }, expected: 'success|not found' },
 ];
 

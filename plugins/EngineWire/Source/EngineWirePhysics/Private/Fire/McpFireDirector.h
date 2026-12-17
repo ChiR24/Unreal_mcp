@@ -4,6 +4,7 @@
 #include "Fire/McpFire.h"
 
 class UInstancedStaticMeshComponent;
+class UMaterial;
 class UMaterialParameterCollection;
 
 // The fire director: an Actor Blueprint of plain engine nodes (McpFireRecipe.cpp) whose class defaults hold the grid.
@@ -68,17 +69,54 @@ inline const TCHAR* const ToY = TEXT("FireToY");
 /** The recipe that writes Grid and Box into a director Blueprint, watching Watch. */
 TSharedPtr<FJsonObject> DirectorRecipe(const FGrid& Grid, const FWeatherBox& Box, double TimeScale, const TArray<int32>& Watch);
 
-/** The look (McpFireLook.cpp): the fire clock's parameter collection and the cells' material, made through the
- *  material tools in Folder; the cells' actor (Label) placed with an instance per cell, its custom data the cell's
- *  ignition on the fire clock (Preview: arrivals in fire minutes, shown at PreviewSeconds of the clock). False with
- *  Why, Code. */
+/** The look's assets (McpFireLook.cpp), made through the material tools in Folder and saved before the level is
+ *  touched: the fire clock's parameter collection, its default the preview time (PreviewSeconds of the clock), and the
+ *  cells' material, each named after the cells' actor Label. False with Why, Code (SAVE_FAILED when one did not save). */
+struct FLookAssets
+{
+    UMaterialParameterCollection* Clock = nullptr;
+    UMaterial* Material = nullptr;
+};
+FString ClockAssetName(const FString& Label);
+FString MaterialAssetName(const FString& Label);
+bool MakeLookAssets(UEngineWireSubsystem& Bridge, const FString& RequestId, const FString& Folder, const FString& Label, double PreviewSeconds, FLookAssets& Out, FString& Why,
+                    FString& Code);
+
+/** The cells' actor in World: the one this caller may see that carries the fire's Tag and is labelled Label, else a new
+ *  one; its instanced plane rebuilt with an instance per cell, its custom data the cell's ignition on the fire clock
+ *  (Preview: arrivals in fire minutes). The actor and its component are Modify'd first: call inside the compile's
+ *  transaction. False with Why, Code. */
 struct FLook
 {
     AActor* Actor = nullptr;
     UInstancedStaticMeshComponent* Cells = nullptr;
-    UMaterialParameterCollection* Clock = nullptr;
-    FString Material;
 };
-bool ApplyLook(UEngineWireSubsystem& Bridge, const FString& RequestId, UWorld& World, const FGrid& Grid, const FString& Folder, const FString& Label,
-               const TArray<double>& Preview, double TimeScale, double PreviewSeconds, FLook& Out, FString& Why, FString& Code);
+bool PlaceCells(UWorld& World, const FGrid& Grid, const FString& Label, const TArray<double>& Preview, double TimeScale, const FLookAssets& Assets, FLook& Out, FString& Why,
+                FString& Code);
+
+/** What a compile settles on the game thread before its proof runs, every check that can refuse made (McpFireCompile.cpp):
+ *  the level it read, the director's label and its own Blueprint (OwnBlueprintPath when the call names none), the look's
+ *  folder, each inside the caller's paths, and the Blueprint claimed for this director alone. */
+struct FCompilePlan
+{
+    FString Level;
+    FString Name;
+    FString BlueprintPath;
+    FString Folder;
+};
+bool PlanCompile(UWorld& World, const TSharedPtr<FJsonObject>& Payload, FCompilePlan& Out, FString& Why, FString& Code);
+
+/** The proof's answer, worked off the game thread: the bounds and the arrivals under the box's centre weather (a
+ *  compile's preview). */
+struct FProved
+{
+    FBounds Bounds;
+    TArray<double> Preview;
+};
+
+/** The compile's writes, back on the game thread once the proof is in: Plan checked again (the level may have changed
+ *  meanwhile), the director Blueprint written, the look's assets saved, then the level's edits in one undo step, taken
+ *  back on a failure; the reply sent. */
+void FinishCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const TSharedPtr<FJsonObject>& Payload, const FCompilePlan& Plan,
+                   const FSpec& Spec, const FProved& Proved);
 } // namespace McpFire

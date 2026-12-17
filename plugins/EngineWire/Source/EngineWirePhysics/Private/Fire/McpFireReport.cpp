@@ -119,6 +119,9 @@ TSharedPtr<FJsonObject> Report(const FSpec& Spec, const FBounds& B)
     Proof->SetNumberField(TEXT("worstRelativeWidth"), FMath::IsFinite(B.WorstWidth) ? McpFindings::Round(B.WorstWidth, 1e-4) : -1.0);
     Proof->SetNumberField(TEXT("reachedCells"), Reached);
     Proof->SetNumberField(TEXT("mayBeReachedCells"), MaybeReached);
+    Proof->SetStringField(TEXT("stoppedBy"), B.StoppedBy);
+    Proof->SetNumberField(TEXT("budgetMs"), Spec.BudgetMs);
+    Proof->SetNumberField(TEXT("ms"), FMath::RoundToDouble(B.Seconds * 1000.0));
     Out->SetObjectField(TEXT("proof"), Proof);
     // a sample outside the proof is a fault of this action; a watched cell some weather in the box never reaches is
     // unbounded, which is an answer

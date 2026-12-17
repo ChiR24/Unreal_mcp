@@ -3,7 +3,8 @@
 // The fire's look (McpFireDirector.h): one instance per cell of an instanced plane laid on the ground, its custom
 // data 0 the cell's ignition on the fire clock (game seconds; 1e9 for not yet). The clock is a Material Parameter
 // Collection's scalar, so the editor shows the fire as it stands at a preview time and the running game moves it.
-// The collection and the material are made through EngineWire's own material actions:
+// The collection and the material are made through EngineWire's own material actions, and saved, before the level is
+// touched; the cells' actor is then placed or rebuilt inside the compile's undo step:
 //   age     = FireClock - ignition
 //   front   = saturate(age * Rise)                     (the flame arriving)
 //   out     = saturate((age - FlameSeconds) / FadeSeconds)  (the flame dying back)
@@ -16,8 +17,8 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
-#include "EngineUtils.h"
 #include "Foundation/BridgeHelpers/Actors/McpActorSpawnHelpers.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "GameFramework/Actor.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialParameterCollection.h"
@@ -29,15 +30,24 @@ namespace
 {
 const TCHAR* const FireLookFailed = TEXT("FIRE_LOOK_FAILED");
 
+/** The look's asset at Path (a package the compile's plan found inside the caller's paths), or null. */
 template <typename TAsset> TAsset* LoadMade(const FString& Path) { return LoadObject<TAsset>(nullptr, *(Path + TEXT(".") + FPackageName::GetShortName(Path)), nullptr, LOAD_NoWarn | LOAD_Quiet); }
+
+/** Whether Asset, just written, loads and was saved (a save that failed leaves its package dirty). */
+bool FireLookSaved(const UObject* Asset, const TCHAR* What, const FString& Path, FString& Why, FString& Code)
+{
+    if (Asset && !Asset->GetOutermost()->IsDirty())
+    {
+        return true;
+    }
+    Why = FString::Printf(TEXT("the %s %s was made but %s"), What, *Path, Asset ? TEXT("could not be saved") : TEXT("does not load"));
+    Code = Asset ? TEXT("SAVE_FAILED") : FireLookFailed;
+    return false;
+}
 
 bool FireMaterial(UEngineWireSubsystem& Bridge, const FString& RequestId, const FString& Folder, const FString& Name, UMaterialParameterCollection& Clock, FString& Why, FString& Code)
 {
     const FString Path = Folder / Name;
-    if (LoadMade<UMaterial>(Path))
-    {
-        return true;
-    }
     const TSharedPtr<FJsonObject> Create = MakeShared<FJsonObject>();
     Create->SetStringField(TEXT("subAction"), TEXT("create_material"));
     Create->SetStringField(TEXT("name"), Name);
@@ -97,10 +107,13 @@ bool FireMaterial(UEngineWireSubsystem& Bridge, const FString& RequestId, const 
 }
 } // namespace
 
-bool ApplyLook(UEngineWireSubsystem& Bridge, const FString& RequestId, UWorld& World, const FGrid& G, const FString& Folder, const FString& Label, const TArray<double>& Preview,
-               double TimeScale, double PreviewSeconds, FLook& Out, FString& Why, FString& Code)
+FString ClockAssetName(const FString& Label) { return McpPhysicsLook::AssetName(TEXT("MPC_Fire_") + Label); }
+FString MaterialAssetName(const FString& Label) { return McpPhysicsLook::AssetName(TEXT("M_Fire_") + Label); }
+
+bool MakeLookAssets(UEngineWireSubsystem& Bridge, const FString& RequestId, const FString& Folder, const FString& Label, double PreviewSeconds, FLookAssets& Out, FString& Why,
+                    FString& Code)
 {
-    const FString ClockName = McpPhysicsLook::AssetName(TEXT("MPC_Fire_") + Label), MaterialName = McpPhysicsLook::AssetName(TEXT("M_Fire_") + Label);
+    const FString ClockName = ClockAssetName(Label), MaterialName = MaterialAssetName(Label);
     // the clock, its default the preview time, so the editor shows the fire as it stands then
     const TSharedPtr<FJsonObject> Collection = MakeShared<FJsonObject>();
     Collection->SetStringField(TEXT("subAction"), TEXT("create_parameter_collection"));
@@ -116,23 +129,41 @@ bool ApplyLook(UEngineWireSubsystem& Bridge, const FString& RequestId, UWorld& W
         return false;
     }
     Out.Clock = LoadMade<UMaterialParameterCollection>(Folder / ClockName);
-    if (!Out.Clock || !FireMaterial(Bridge, RequestId, Folder, MaterialName, *Out.Clock, Why, Code))
+    if (!FireLookSaved(Out.Clock, TEXT("fire clock"), Folder / ClockName, Why, Code))
     {
-        Why = Out.Clock ? Why : TEXT("the fire clock's collection was made but does not load"), Code = Out.Clock ? Code : FString(FireLookFailed);
         return false;
     }
-    UMaterial* Material = LoadMade<UMaterial>(Folder / MaterialName);
+    // the material is made once and kept (a user's later edits to it stand)
+    const bool bHad = LoadMade<UMaterial>(Folder / MaterialName) != nullptr;
+    if (!bHad && !FireMaterial(Bridge, RequestId, Folder, MaterialName, *Out.Clock, Why, Code))
+    {
+        return false;
+    }
+    Out.Material = LoadMade<UMaterial>(Folder / MaterialName);
+    if (bHad && Out.Material)
+    {
+        return true;
+    }
+    return FireLookSaved(Out.Material, TEXT("fire material"), Folder / MaterialName, Why, Code);
+}
+
+bool PlaceCells(UWorld& World, const FGrid& G, const FString& Label, const TArray<double>& Preview, double TimeScale, const FLookAssets& Assets, FLook& Out, FString& Why,
+                FString& Code)
+{
     UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
-    if (!Material || !Plane)
+    if (!Plane)
     {
-        Why = Material ? TEXT("the engine's plane mesh does not load") : TEXT("the fire material was built but does not load"), Code = FireLookFailed;
+        Why = TEXT("the engine's plane mesh does not load"), Code = FireLookFailed;
         return false;
     }
-    Out.Material = Material->GetPathName();
-    // the cells' actor: found by its label, else placed; its instanced mesh rebuilt
-    for (TActorIterator<AActor> It(&World); It && !Out.Actor; ++It)
+    // the cells' actor: this fire's own (its tag and label, in a level the caller may see), else a new one; an actor
+    // that only shares the label is someone else's and is left alone
+    for (AActor* Each : McpHandlerUtils::GetAllLevelActors())
     {
-        Out.Actor = It->GetActorLabel() == Label ? *It : nullptr;
+        if (!Out.Actor && Each && Each->GetWorld() == &World && Each->Tags.Contains(FName(Tag)) && Each->GetActorLabel() == Label)
+        {
+            Out.Actor = Each;
+        }
     }
     Out.Actor = Out.Actor ? Out.Actor : SpawnActorInEditorWorld<AActor>(AActor::StaticClass(), G.Origin, FRotator::ZeroRotator, Label);
     if (!Out.Actor)
@@ -154,7 +185,7 @@ bool ApplyLook(UEngineWireSubsystem& Bridge, const FString& RequestId, UWorld& W
     Out.Cells->Modify();
     Out.Cells->ClearInstances();
     Out.Cells->SetStaticMesh(Plane);
-    Out.Cells->SetMaterial(0, Material);
+    Out.Cells->SetMaterial(0, Assets.Material);
     Out.Cells->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Out.Cells->SetCastShadow(false);
 #if MCP_HAS_ISM_SET_NUM_CUSTOM_DATA_FLOATS

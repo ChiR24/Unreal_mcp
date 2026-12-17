@@ -5,6 +5,10 @@
 
 class AActor;
 class FJsonObject;
+namespace McpPhysicsLatent
+{
+struct FDeadline;
+}
 class FMcpBridgeWebSocket;
 class UEngineWireSubsystem;
 class UWorld;
@@ -17,10 +21,11 @@ class UWorld;
 // 2002). The weather is a box of ranges, not a point: the proof (McpFireBounds.cpp) evaluates the model in outward-
 // rounded intervals over sub-boxes of it, and the least travel time with every rate at its proven upper bound is a lower
 // bound on arrival (and the upper bounds' at their lower bounds an upper bound), since least travel time only grows
-// as a step's time grows. Sub-boxes are cut where the enclosure is widest. The compile writes a director Blueprint of
-// plain engine nodes (McpFireRecipe.cpp) that draws a weather from the box when Play starts, computes the same rates,
-// burns the grid as game time passes and shows it on instanced cells (McpFireLook.cpp); its kept Play test checks that
-// every watched cell burns at a time inside the proven bounds.
+// as a step's time grows. Sub-boxes are cut where the enclosure is widest. The proof runs off the game thread under one
+// deadline (budgetMs, McpPhysicsLatent.h), from what the call and the level gave as plain data. The compile writes a
+// director Blueprint of plain engine nodes (McpFireRecipe.cpp) that draws a weather from the box when Play starts,
+// computes the same rates, burns the grid as game time passes and shows it on instanced cells (McpFireLook.cpp); its
+// kept Play test checks that every watched cell burns at a time inside the proven bounds.
 namespace McpFire
 {
 inline const TCHAR* const Tag = TEXT("EngineWire fire spread");
@@ -114,10 +119,16 @@ struct FBounds
 {
     TArray<double> Lo, Hi;              // proven arrival bounds, minutes
     TArray<double> SeenLo, SeenHi;      // the range the sampled weathers gave (inside the proven one)
-    int32 Boxes = 0, Samples = 0, Outside = 0; // Outside: sampled arrivals outside the proof (a fault if ever > 0)
+    int32 Boxes = 0, Samples = 0, Outside = 0; // Outside: cells a sampled weather burns outside the proof (a fault if ever > 0)
     double WorstWidth = 0.0;            // the widest relative enclosure left over the focus cells
+    const TCHAR* StoppedBy = TEXT("tolerance"); // what ended the cutting: tolerance, maxBoxes, budgetMs, or point (nothing to cut)
+    double Seconds = 0.0;               // wall time from the deadline's start to the proof's end
 };
-FBounds Prove(const FGrid& Grid, const FWeatherBox& Box, const TArray<int32>& Focus, int32 MaxBoxes, double Tolerance, int32 MaxSamples);
+/** The box proven and sampled: the whole box's enclosure and its centre's sample always; then the other samples, then the
+ *  cuts, each only while Deadline has not passed. A focus cell some weather of a sub-box truly leaves unreached (its
+ *  wettest corner, McpFireBounds.cpp) is settled there: no cut can bound it. */
+FBounds Prove(const FGrid& Grid, const FWeatherBox& Box, const TArray<int32>& Focus, int32 MaxBoxes, double Tolerance, int32 MaxSamples,
+              const McpPhysicsLatent::FDeadline& Deadline);
 
 /** What a call asks for, read and the grid built by the level's traces (McpFireSpec.cpp). */
 struct FSpec
@@ -129,6 +140,7 @@ struct FSpec
     int32 Hidden = 0;                  // actors the ground traces passed through: outside the caller's paths, never named
     int32 MaxBoxes = 32, MaxSamples = 64;
     double Tolerance = 0.02;
+    int32 BudgetMs = 30000;            // the proof's wall-clock budget
 };
 bool ReadSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const TArray<const AActor*>& Ignore, FSpec& Out, FString& Why, FString& Code);
 
