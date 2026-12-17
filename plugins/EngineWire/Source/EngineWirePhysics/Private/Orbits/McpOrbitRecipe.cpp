@@ -11,7 +11,9 @@
 //     the centre; the body is moved there (teleport). The parent read takes index max(parent, 0), so a body about the
 //     centre reads no index outside the list.
 //   OrbitRecipe: RecipeVersion, which audit_orbits checks before it proves a director (McpOrbitDirector.h).
+//   BeginPlay: the tick turned off when the level holds another build than the class (McpPhysicsDirector::AddBuildCheck).
 #include "Domains/BlueprintGraph/Behaviour/McpBPRecipeWriter.h"
+#include "McpPhysicsDirector.h"
 #include "Orbits/McpOrbitDirector.h"
 
 namespace McpOrbit
@@ -145,8 +147,7 @@ TSharedPtr<FJsonObject> DirectorRecipe(const FSystem& System)
     const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
     Out->SetStringField(TEXT("description"), TEXT("Orbit director: bodies on Kepler orbits about a centre or about one another, moved every tick."));
     Out->SetStringField(TEXT("tag"), Tag);
-    Out->SetArrayField(TEXT("variables"),
-                       {Variable(Vars::Recipe, TEXT("Int"), FString::FromInt(RecipeVersion), false, Category),
+    TArray<TSharedPtr<FJsonValue>> Variables = {Variable(Vars::Recipe, TEXT("Int"), FString::FromInt(RecipeVersion), false, Category),
                         Variable(Vars::Bodies, TEXT("Array:Object:/Script/Engine.Actor"), FString(), true, Category),
                         Variable(Vars::Centre, TEXT("Object:/Script/Engine.Actor"), FString(), true, Category),
                         Variable(Vars::CentreAt, TEXT("Vector"),
@@ -157,7 +158,9 @@ TSharedPtr<FJsonObject> DirectorRecipe(const FSystem& System)
                         Variable(Vars::Clock, TEXT("Double"), TEXT("0.0"), false, Category), Ints(Vars::Parent, Parents, Category), Reals(Vars::A, A, Category),
                         Reals(Vars::E, E, Category), Reals(Vars::B, B, Category), Reals(Vars::N, N, Category), Reals(Vars::M0, M0, Category),
                         Reals(Vars::Px, Px, Category), Reals(Vars::Py, Py, Category), Reals(Vars::Pz, Pz, Category), Reals(Vars::Qx, Qx, Category),
-                        Reals(Vars::Qy, Qy, Category), Reals(Vars::Qz, Qz, Category)});
+                        Reals(Vars::Qy, Qy, Category), Reals(Vars::Qz, Qz, Category)};
+    McpPhysicsDirector::AddBuildVariables(Variables, Vars::Build, Category);
+    Out->SetArrayField(TEXT("variables"), Variables);
     const TSharedPtr<FJsonValue> Step = Function(TEXT("fos"), TEXT("OrbitStep"), {Pin(TEXT("Index"), TEXT("Int")), Pin(TEXT("Time"), TEXT("Double"))}, {}, false, StepSteps());
     Step->AsObject()->SetArrayField(TEXT("localVariables"), {Local(Vars::LocalM, TEXT("Double")), Local(Vars::LocalE, TEXT("Double"))});
     Step->AsObject()->SetBoolField(TEXT("isPublic"), true);
@@ -165,8 +168,17 @@ TSharedPtr<FJsonObject> DirectorRecipe(const FSystem& System)
     const TSharedPtr<FJsonObject> Hook = MakeShared<FJsonObject>();
     Hook->SetStringField(TEXT("id"), TEXT("orbit_tick"));
     Hook->SetStringField(TEXT("event"), TEXT("ReceiveTick"));
-    Out->SetArrayField(TEXT("hooks"), {MakeShared<FJsonValueObject>(Hook)});
-    Out->SetArrayField(TEXT("eventGraph"), TickSteps().Out);
+    const TSharedPtr<FJsonObject> Begin = MakeShared<FJsonObject>();
+    Begin->SetStringField(TEXT("id"), TEXT("orbit_begin"));
+    Begin->SetStringField(TEXT("event"), TEXT("ReceiveBeginPlay"));
+    Out->SetArrayField(TEXT("hooks"), {MakeShared<FJsonValueObject>(Hook), MakeShared<FJsonValueObject>(Begin)});
+    FWriter Check(TEXT("ob"), TEXT("$orbit_begin.then"));
+    McpPhysicsDirector::AddBuildCheck(Check, Vars::Build,
+                                      TEXT("Orbit director: this level does not hold the bodies its Blueprint's system was compiled for (that compile's level step was "
+                                           "undone, or the level was not saved after it), so it moves nothing. Run compile_orbits again."));
+    TArray<TSharedPtr<FJsonValue>> Graph = TickSteps().Out;
+    Graph.Append(Check.S.Out);
+    Out->SetArrayField(TEXT("eventGraph"), Graph);
     return Out;
 }
 } // namespace McpOrbit

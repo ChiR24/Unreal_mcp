@@ -4,9 +4,11 @@
 // (McpPuzzleDirector.h). Tick: each plate's pressed flag from the crates' places; each gate sunk or raised; each
 // bridge's plank set simulating once its plate is down; and, with probes in the world, the plan's replay. Each probe's
 // movement ticks after the director (a tick prerequisite), so a launch and the input held with it reach the probe's
-// very next movement step, as a player's jump and held input do.
+// very next movement step, as a player's jump and held input do. BeginPlay turns the tick off when the level holds
+// another build than the class (McpPhysicsDirector::AddBuildCheck): the graph bakes the layout.
 
 #include "Domains/BlueprintGraph/Behaviour/McpBPRecipeWriter.h"
+#include "McpPhysicsDirector.h"
 #include "Puzzle/McpPuzzleDirector.h"
 
 namespace McpPuzzle
@@ -223,12 +225,19 @@ TSharedPtr<FJsonObject> DirectorRecipe(const FDirectorData& D)
             Variables.Add(PuzzleScalar(FString::Printf(TEXT("%s%d%s"), Vars::ProbePrefix, P, Axis), TEXT("Double"), TEXT("-1000000000.0")));
         }
     }
+    McpPhysicsDirector::AddBuildVariables(Variables, Vars::Build, PuzzleCategory);
     const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
     Out->SetStringField(TEXT("description"), TEXT("Puzzle director: pressure plates read from the crates on them open their gates and drop their bridges."));
     Out->SetStringField(TEXT("tag"), Tag);
     Out->SetArrayField(TEXT("variables"), Variables);
-    Out->SetArrayField(TEXT("hooks"), {PuzzleHook(TEXT("puzzle_tick"), TEXT("ReceiveTick"))});
-    Out->SetArrayField(TEXT("eventGraph"), TickSteps(D).Out);
+    Out->SetArrayField(TEXT("hooks"), {PuzzleHook(TEXT("puzzle_tick"), TEXT("ReceiveTick")), PuzzleHook(TEXT("puzzle_begin"), TEXT("ReceiveBeginPlay"))});
+    FWriter Check(TEXT("pb"), TEXT("$puzzle_begin.then"));
+    McpPhysicsDirector::AddBuildCheck(Check, Vars::Build,
+                                      TEXT("Puzzle director: this level does not hold the plates, gates and bridges its Blueprint was compiled for (that compile's "
+                                           "level step was undone, or the level was not saved after it), so it moves nothing. Run compile_physics_puzzle again."));
+    TArray<TSharedPtr<FJsonValue>> Graph = TickSteps(D).Out;
+    Graph.Append(Check.S.Out);
+    Out->SetArrayField(TEXT("eventGraph"), Graph);
     return Out;
 }
 } // namespace McpPuzzle

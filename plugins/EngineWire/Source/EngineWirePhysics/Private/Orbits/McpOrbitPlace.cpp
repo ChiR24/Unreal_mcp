@@ -4,8 +4,8 @@
 // (McpPhysicsDirector::PlanDirector: reused when it runs that Blueprint, replaced when it runs another, refused when the
 // name is another actor's), and that no other placed orbit director already moves one of the bodies (nor one the
 // editor has not loaded refers to it). Then, after the Blueprint was written and saved, the level as one undo step:
-// the director placed, set to the class defaults just written and handed the bodies and the centre, each body set
-// Movable where its orbit starts, and what the director then holds read back.
+// the director placed, set to the class defaults just written, handed the bodies and the centre and stamped with the
+// build, each body set Movable where its orbit starts, and what the director then holds read back.
 
 #include "Orbits/McpOrbitDirector.h"
 #include "Orbits/McpOrbitSpec.h"
@@ -144,6 +144,7 @@ AActor* PlaceSystem(UWorld& World, const McpPhysicsDirector::FDirectorPlan& Plan
     Director->Modify();
     ResetOrbitDefaults(*Director);
     SetOrbitActors(*Director, Spec.Actors, Spec.Centre);
+    McpPhysicsDirector::StampLevelBuild(*Director, Vars::Build);
     Director->MarkPackageDirty();
     const TArray<TV3<double>> Start = Positions(Spec.System, 0.0);
     for (int32 Index = 0; Index < Spec.Actors.Num(); ++Index)

@@ -35,6 +35,7 @@ constexpr const TCHAR* Done = TEXT("PuzzleDone");
 constexpr const TCHAR* Best = TEXT("PuzzleBest");
 constexpr const TCHAR* BestDist = TEXT("PuzzleBestDist");
 constexpr const TCHAR* ProbePrefix = TEXT("PuzzleProbe");
+constexpr const TCHAR* Build = TEXT("Puzzle"); // PuzzleBuild and PuzzleLevelBuild (McpPhysicsDirector::AddBuildVariables)
 } // namespace Vars
 
 struct FReplayStep

@@ -8,6 +8,7 @@
 #include "UObject/WeakObjectPtrTemplates.h"
 
 class AActor;
+class FJsonValue;
 class ULevel;
 class UBlueprint;
 class UClass;
@@ -17,6 +18,10 @@ namespace McpBlueprintBehaviour
 {
 struct FAuthorResult;
 struct FSnapshot;
+}
+namespace McpRecipeSteps
+{
+struct FWriter;
 }
 
 // The director actors the Physics pack's compilers write and place (orbits, flight, fire, puzzle, soil, the vehicle
@@ -141,6 +146,30 @@ bool Claim(const UBlueprint& Blueprint, UWorld& World, TFunctionRef<bool(const A
  *  stays empty when the caller may not see its file. False in a level without World Partition, and before 5.4, where
  *  only loaded actors are judged. */
 bool UnloadedReferrer(UWorld& World, const AActor& Target, TFunctionRef<bool(const UClass&, const TArray<FName>&)> IsKind, FString& Name);
+
+// A compile's build, kept on both sides of the level's undo step (McpPhysicsDirectorBuild.cpp). The Blueprint, its graph
+// and class defaults, is saved before the level's undo step, which an undo cannot take back: undone, the level holds the
+// earlier build (its cells, bodies and the director's references) while the class runs the later one. So the recipe
+// holds <Prefix>Build, a new id per compile, as a class default no instance overrides, and the level step sets the
+// placed director's <Prefix>LevelBuild (class default empty) to it. A Blueprint compile keeps an instance's value only
+// where it differs from the old class default, so <Prefix>Build always follows the class and <Prefix>LevelBuild always
+// stays the level's. When Play begins the director runs only when the two agree; else it prints why and turns its tick
+// off, so it never runs one build against another's level.
+
+/** Adds <Prefix>Build (this compile's new id) and <Prefix>LevelBuild (empty) to a recipe's variables. */
+void AddBuildVariables(TArray<TSharedPtr<FJsonValue>>& Variables, const TCHAR* Prefix, const FString& Category);
+
+/** BeginPlay's check, written where W's flow stands (first, before anything the director does when Play begins): the
+ *  flow goes on when the level holds the class's build; else Message is printed and the director's tick turned off. */
+void AddBuildCheck(McpRecipeSteps::FWriter& W, const TCHAR* Prefix, const FString& Message);
+
+/** Sets the placed Director's <Prefix>LevelBuild to its class's <Prefix>Build: inside the level's undo step, after
+ *  Director->Modify(), so an undo puts back the build the level held before. */
+void StampLevelBuild(AActor& Director, const TCHAR* Prefix);
+
+/** Whether the level holds the build Director's class was compiled for: true for a class with no <Prefix>Build (a recipe
+ *  written before the check). False with Why otherwise, for a read that proves what the director runs. */
+bool LevelHoldsBuild(const AActor& Director, const TCHAR* Prefix, FString& Why);
 
 /** The placed actor of Class whose label (or object name) is Name, in a level the caller may see; null when none. */
 AActor* Placed(UWorld& World, UClass* Class, const FString& Name);

@@ -30,6 +30,7 @@ inline const TCHAR* const Throttle = TEXT("FlightThrottle");
 inline const TCHAR* const TrimSpeed = TEXT("FlightTrimSpeed");
 inline const TCHAR* const TrimAlpha = TEXT("FlightTrimAlpha");
 inline const TCHAR* const StartInTrim = TEXT("FlightStartInTrim");
+inline const TCHAR* const Build = TEXT("Flight"); // FlightBuild and FlightLevelBuild (McpPhysicsDirector::AddBuildVariables)
 } // namespace Vars
 
 /** One number of the aircraft: its key in the request's derivatives (or geometry) and its director variable. */

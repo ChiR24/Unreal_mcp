@@ -31,6 +31,7 @@ constexpr const TCHAR* Ground = TEXT("SoilGround");
 constexpr const TCHAR* Depth = TEXT("SoilDepth");
 constexpr const TCHAR* SinkPrefix = TEXT("SoilSink");
 constexpr const TCHAR* RutPrefix = TEXT("SoilRut");
+constexpr const TCHAR* Build = TEXT("Soil"); // SoilBuild and SoilLevelBuild (McpPhysicsDirector::AddBuildVariables)
 } // namespace Vars
 
 constexpr double CellThicknessCm = 20.0;

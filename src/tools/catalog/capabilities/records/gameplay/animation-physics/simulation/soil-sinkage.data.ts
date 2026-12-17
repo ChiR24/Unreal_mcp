@@ -72,7 +72,7 @@ export const SOIL_SINKAGE_RECORDS: readonly CapabilityRecordSource[] = [
       cellsActor: { type: 'string', description: 'The heightfield\'s label.' },
       bedrock: { type: 'string', description: 'The bedrock slab\'s label.' },
       material: { type: 'string' },
-      undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: {undoable, transactionScope} for the level\'s edits (the soil\'s actors, the director placed or replaced, the bodies\' mobility, collision profile, physics and mass, and the mobility of what is attached under them), one step. The saved assets stay: undoing a recompile into the same director Blueprint puts the earlier build back in the level, but its director then runs this compile\'s soil, so compile again instead.' },
+      undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: {undoable, transactionScope} for the level\'s edits (the soil\'s actors, the director placed or replaced, the bodies\' mobility, collision profile, physics and mass, and the mobility of what is attached under them), one step. The saved assets stay: undoing a recompile into the same director Blueprint puts the earlier build back in the level while the Blueprint keeps this compile\'s soil, so the director, which keeps both builds\' ids (its class\'s SoilBuild, the level\'s SoilLevelBuild), prints so when Play begins and holds no body up: compile again instead.' },
       ...PLAY_TEST_OUT,
     },
     outputRequired: ['verdict'],

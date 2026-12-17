@@ -188,6 +188,7 @@ void FinishCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, TShar
         Director->Tags.AddUnique(FName(Tag));
         FireSetObject(*Director, Vars::Cells, Look.Cells);
         FireSetObject(*Director, Vars::Clock, Assets.Clock);
+        McpPhysicsDirector::StampLevelBuild(*Director, Vars::Build);
         Director->MarkPackageDirty();
         Transaction.DescribeInto(Out);
     }
