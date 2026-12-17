@@ -20,6 +20,7 @@ import { sliceBetween } from './plugin-contract-fixtures.js';
 const privateRoot = resolve(process.cwd(), 'plugins/EngineWire/Source/EngineWire/Private');
 const code = (file: string): string =>
   readFileSync(resolve(privateRoot, file), 'utf8')
+    .replace(/\r\n/gu, '\n') // a Windows checkout holds the sources with CRLF line endings
     .replace(/\/\*[\s\S]*?\*\//gu, '')
     .replace(/^[ \t]*\/\/.*$/gmu, '')
     .replace(/\/\/[^\n"]*$/gmu, '');

@@ -23,7 +23,8 @@ describe('search model files', () => {
     expect(apache).toContain('Apache License');
     expect(apache).toContain('TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION');
     expect(apache).toContain('END OF TERMS AND CONDITIONS');
-    const mit = readFileSync(resolve(`${search}/bge-small-en-v1.5/LICENSE`), 'utf8');
+    // a Windows checkout holds the text files with CRLF line endings
+    const mit = readFileSync(resolve(`${search}/bge-small-en-v1.5/LICENSE`), 'utf8').replace(/\r\n/gu, '\n');
     expect(mit).toMatch(/^MIT License\n\nCopyright \(c\) BAAI\n/u);
     expect(mit).toContain('The above copyright notice and this permission notice shall be included in all');
   });
