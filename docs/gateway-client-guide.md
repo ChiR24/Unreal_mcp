@@ -514,7 +514,9 @@ of a list keeps its place, as an empty object when it has none of the fields.
 Paths name what `data` holds as the reply shows it, so a field folded into
 `details` is `details.<field>`. The receipt (its `warnings` included) is never
 trimmed, the `undo` block stays in `data` whatever the paths say, and a path
-that matched nothing adds a warning saying so. A picture the call returns
+that matched nothing adds a warning that names the fields found where it
+stops (`Each 'actors' row holds: name, class, box.`), so the path can be put
+right without a second look at the reply. A picture the call returns
 (`imageBase64`, sent as an image content block) stays under `select` without
 being named; `omit: ["imageBase64"]` leaves it out. Both run after `aggregate` and after the output contract is checked.
 A reply's size is judged on what it keeps: kept fields that fit one page are

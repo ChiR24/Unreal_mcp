@@ -49,4 +49,87 @@ void KeepPicture(const TSharedPtr<FJsonObject>& Data, const TSharedPtr<FJsonObje
         }
     }
 }
+
+namespace
+{
+// The field names of an object, or of the first rows of a list of objects, each once in the order met.
+void NamesOf(const TSharedPtr<FJsonValue>& Value, TArray<FString>& Out)
+{
+    if (Value.IsValid() && Value->Type == EJson::Object)
+    {
+        for (const auto& Pair : Value->AsObject()->Values)
+        {
+            Out.AddUnique(FString(*Pair.Key));
+        }
+    }
+    else if (Value.IsValid() && Value->Type == EJson::Array)
+    {
+        const TArray<TSharedPtr<FJsonValue>>& Rows = Value->AsArray();
+        for (int32 Index = 0; Index < Rows.Num() && Index < 8; ++Index)
+        {
+            if (Rows[Index].IsValid() && Rows[Index]->Type == EJson::Object) NamesOf(Rows[Index], Out);
+        }
+    }
+}
+
+// Segment's value in an object, or in the first row of a list that has it: select crosses a list the same way.
+TSharedPtr<FJsonValue> Step(const TSharedPtr<FJsonValue>& Value, const FString& Segment)
+{
+    if (Value.IsValid() && Value->Type == EJson::Object)
+    {
+        const TSharedPtr<FJsonValue>* Field = Value->AsObject()->Values.Find(*Segment);
+        return Field ? *Field : nullptr;
+    }
+    if (Value.IsValid() && Value->Type == EJson::Array)
+    {
+        for (const TSharedPtr<FJsonValue>& Row : Value->AsArray())
+        {
+            if (const TSharedPtr<FJsonValue> Found = Step(Row, Segment)) return Found;
+        }
+    }
+    return nullptr;
+}
+} // namespace
+
+FString FieldsAt(const TSharedPtr<FJsonObject>& Data, const FString& Path)
+{
+    if (!Data.IsValid())
+    {
+        return FString();
+    }
+    TArray<FString> Parts;
+    Path.ParseIntoArray(Parts, TEXT("."), false);
+    TSharedPtr<FJsonValue> Here = MakeShared<FJsonValueObject>(Data);
+    FString Where;
+    for (const FString& Part : Parts)
+    {
+        const TSharedPtr<FJsonValue> Next = Step(Here, Part);
+        if (!Next.IsValid())
+        {
+            break;
+        }
+        Here = Next;
+        Where = Where.IsEmpty() ? Part : Where + TEXT(".") + Part;
+    }
+    TArray<FString> Names;
+    NamesOf(Here, Names);
+    if (Where.IsEmpty())
+    {
+        Names.Remove(TEXT("success")); // the reply's own verdict and message: they ride at its top level, not in data
+        Names.Remove(TEXT("message"));
+    }
+    if (Names.Num() == 0)
+    {
+        return FString(); // the path stops at a plain value or an empty list: nothing to name
+    }
+    const int32 More = FMath::Max(0, Names.Num() - 12);
+    Names.SetNum(Names.Num() - More);
+    const FString Listed = FString::Join(Names, TEXT(", ")) + (More > 0 ? FString::Printf(TEXT(" and %d more"), More) : FString());
+    if (Where.IsEmpty())
+    {
+        return FString::Printf(TEXT(" The data holds: %s."), *Listed);
+    }
+    return Here->Type == EJson::Array ? FString::Printf(TEXT(" Each '%s' row holds: %s."), *Where, *Listed)
+                                      : FString::Printf(TEXT(" '%s' holds: %s."), *Where, *Listed);
+}
 } // namespace McpExecuteSelect

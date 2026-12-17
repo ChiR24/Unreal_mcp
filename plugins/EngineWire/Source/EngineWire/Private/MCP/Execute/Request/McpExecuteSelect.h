@@ -30,4 +30,10 @@ TSharedPtr<FJsonObject> Apply(const TSharedPtr<FJsonObject>& Options, const TSha
  *  (imageBase64 with its mimeType). */
 void KeepUndo(const TSharedPtr<FJsonObject>& Data, const TSharedPtr<FJsonObject>& Out);
 void KeepPicture(const TSharedPtr<FJsonObject>& Data, const TSharedPtr<FJsonObject>& Out);
+
+/** For a select or omit path that matched nothing in Data: " <where> holds: a, b, c." naming the fields that are
+ *  there where the path stops (the data itself, an object, or the rows of a list the path crosses), at most twelve;
+ *  empty when nothing can be named (a plain value, an empty list). A caller that guessed actors.label reads that the
+ *  rows hold name, class and box, without a second call. */
+FString FieldsAt(const TSharedPtr<FJsonObject>& Data, const FString& Path);
 } // namespace McpExecuteSelect

@@ -73,6 +73,29 @@ bool FMcpExecuteSelectTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("an omitted top field is gone"), Pruned->HasField(TEXT("count")));
 	TestTrue(TEXT("the data given is left alone"), Item(Data, 0)->HasField(TEXT("z")) && Data->HasField(TEXT("count")));
 	TestEqual(TEXT("a path that matched nothing is one warning"), Warnings.Num(), 1);
+	TestTrue(TEXT("which names the fields the data does hold"),
+		Warnings[0].EndsWith(TEXT("matched nothing in the reply's data. The data holds: actors, count, undo.")));
+
+	// A caller that guessed a row's field reads which fields the rows hold, without a second call.
+	Warnings.Reset();
+	McpExecuteSelect::Apply(Options(TEXT("select"), {TEXT("actors.name"), TEXT("undo.steps"), TEXT("count.total")}), Data, Warnings);
+	TestEqual(TEXT("three paths that matched nothing are three warnings"), Warnings.Num(), 3);
+	TestTrue(TEXT("a list's rows are named"), Warnings[0].EndsWith(TEXT(" Each 'actors' row holds: label, class, z.")));
+	TestTrue(TEXT("an object's fields are named"), Warnings[1].EndsWith(TEXT(" 'undo' holds: undoable.")));
+	TestTrue(TEXT("a path past a plain value says nothing more"), Warnings[2].EndsWith(TEXT("in the reply's data.")));
+	// omit reads what select left, so its warning names those fields and not the ones select took out.
+	TSharedPtr<FJsonObject> Both = Options(TEXT("select"), {TEXT("actors.label")});
+	Both->SetArrayField(TEXT("omit"), Options(TEXT("omit"), {TEXT("actors.class")})->GetArrayField(TEXT("omit")));
+	Warnings.Reset();
+	McpExecuteSelect::Apply(Both, Data, Warnings);
+	TestTrue(TEXT("omit names what select left"), Warnings.Num() == 1 && Warnings[0].EndsWith(TEXT(" Each 'actors' row holds: label.")));
+	TSharedPtr<FJsonObject> Envelope = MakeShared<FJsonObject>();
+	Envelope->SetBoolField(TEXT("success"), true);
+	Envelope->SetStringField(TEXT("message"), TEXT("Done"));
+	Envelope->SetNumberField(TEXT("count"), 1.0);
+	TestEqual(TEXT("the reply's own success and message are not named as data"),
+		McpExecuteSelect::FieldsAt(Envelope, TEXT("rows")), FString(TEXT(" The data holds: count.")));
+	Warnings.Reset();
 
 	// A picture rides in its own content block, so select keeps one it did not name; omit is how it is left out.
 	Data->SetStringField(TEXT("imageBase64"), TEXT("QUJD"));

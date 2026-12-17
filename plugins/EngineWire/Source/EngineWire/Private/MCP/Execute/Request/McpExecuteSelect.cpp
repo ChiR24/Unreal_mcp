@@ -160,13 +160,16 @@ TSharedPtr<FJsonValue> Prune(const TSharedPtr<FJsonValue>& Value, const FPathNod
     return MakeShared<FJsonValueObject>(Copy);
 }
 
-void WarnUnmatched(const TCHAR* Key, const TArray<FString>& Paths, const TSet<int32>& Matched, TArray<FString>& OutWarnings)
+// Data: what the paths were read against, so a path that matched nothing can say which fields are there instead.
+void WarnUnmatched(const TCHAR* Key, const TArray<FString>& Paths, const TSet<int32>& Matched, const TSharedPtr<FJsonObject>& Data,
+                   TArray<FString>& OutWarnings)
 {
     for (int32 Index = 0; Index < Paths.Num(); ++Index)
     {
         if (!Matched.Contains(Index))
         {
-            OutWarnings.AddUnique(FString::Printf(TEXT("options.%s path '%s' matched nothing in the reply's data."), Key, *Paths[Index]));
+            OutWarnings.AddUnique(FString::Printf(TEXT("options.%s path '%s' matched nothing in the reply's data.%s"), Key, *Paths[Index],
+                                                  *FieldsAt(Data, Paths[Index])));
         }
     }
 }
@@ -241,14 +244,15 @@ TSharedPtr<FJsonObject> Apply(const TSharedPtr<FJsonObject>& Options, const TSha
         Shaped = Pick(Shaped, *BuildTrie(Selected), Matched);
         if (!Shaped.IsValid()) Shaped = MakeShared<FJsonValueObject>(MakeShared<FJsonObject>());
         KeepPicture(Data, Shaped->AsObject()); // before omit, which is how a caller leaves a picture out
-        WarnUnmatched(TEXT("select"), Selected, Matched, OutWarnings);
+        WarnUnmatched(TEXT("select"), Selected, Matched, Data, OutWarnings);
     }
     const TArray<FString> Omitted = UniquePaths(Options, TEXT("omit"));
     if (Omitted.Num() > 0)
     {
         TSet<int32> Matched;
+        const TSharedPtr<FJsonObject> Before = Shaped->AsObject(); // what omit read: the data, or what select left of it
         Shaped = Prune(Shaped, *BuildTrie(Omitted), Matched);
-        WarnUnmatched(TEXT("omit"), Omitted, Matched, OutWarnings);
+        WarnUnmatched(TEXT("omit"), Omitted, Matched, Before, OutWarnings);
     }
     const TSharedPtr<FJsonObject> Out = Shaped->AsObject();
     KeepUndo(Data, Out);
