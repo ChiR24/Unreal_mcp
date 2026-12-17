@@ -55,7 +55,7 @@ struct FPart
 	TArray<FCrease> Creases;
 	TMap<int32, double> Corners; // vertex sharpness
 	int32 Levels = 2;
-	// Mesh: the asset's LOD 0 as read on the game thread (ReadMeshPart), and its package, which the compile never writes.
+	// Mesh: the asset's LOD 0 as read on the game thread (ReadMeshParts), and its package, which the compile never writes.
 	FString MeshPath;
 	FString MeshPackage;
 	TSharedPtr<const McpSpatial::FMesh, ESPMode::ThreadSafe> MeshData;
@@ -95,21 +95,31 @@ struct FInstance
 };
 
 /** A program's ceiling, checked before anything is tessellated: the copies of its parts, and the triangles those copies
- *  hand the booleans (every copy is converted and held by Manifold at once, some 600 bytes a triangle). */
+ *  hand the booleans (every copy is converted and held by Manifold at once, some HeldTriangleBytes a triangle, as are a
+ *  proof's trees over the mesh it checks). */
 constexpr int32 MaxProgramCopies = 4096;
 constexpr int64 MaxProgramTriangles = 2000000;
+constexpr int64 HeldTriangleBytes = 600;
 
-/** Reads a program from JSON ({parts, tolerance, hardAngle, uvScale}), on the game thread (mesh parts are read there);
- *  false with OutError on a bad one, BUDGET_EXCEEDED past the ceiling. */
+/** Reads a program from JSON ({parts, tolerance, hardAngle, uvScale}), on the game thread: a mesh part's asset is found
+ *  and its package noted, not yet read. False with OutError on a bad one, BUDGET_EXCEEDED past the ceiling of copies or
+ *  of the other parts' triangles. ReadMeshParts follows before the program is expanded. */
 bool ParseProgram(const TSharedPtr<FJsonObject>& Json, FProgram& Out, FString& OutError, FString& OutCode);
 
-/** A mesh part's asset loaded and its LOD 0 read into Part.MeshData (game thread); ASSET_NOT_FOUND or OPERAND_UNREADABLE. */
-bool ReadMeshPart(FPart& Part, int32 Index, FString& OutError, FString& OutCode);
+/** A mesh part's asset found and its package noted (game thread); ASSET_NOT_FOUND. */
+bool LoadMeshPart(FPart& Part, int32 Index, FString& OutError, FString& OutCode);
+
+/** Every mesh part's LOD 0 read into Part.MeshData (game thread), each asset once, shared by the parts that name it;
+ *  BUDGET_EXCEEDED as soon as the triangles read pass the ceiling, OPERAND_UNREADABLE, ASSET_NOT_FOUND. */
+bool ReadMeshParts(FProgram& Program, FString& OutError, FString& OutCode);
 
 /** The triangles a part's own mesh has, by the same segment rule the shapes are tessellated with. */
 int64 PartTriangles(const FPart& Part, double Tolerance);
 
-/** BUDGET_EXCEEDED when the program makes more copies or triangles than the ceiling. */
+/** The triangles the program's copies hand the booleans (mesh parts count once read). */
+int64 ProgramTriangles(const FProgram& Program);
+
+/** BUDGET_EXCEEDED when the program makes more copies or triangles than the ceiling (mesh parts count once read). */
 bool CheckBudget(const FProgram& Program, FString& OutError, FString& OutCode);
 
 /** The parts tessellated and repetitions expanded; false with an error when a cage is not a closed oriented surface, or

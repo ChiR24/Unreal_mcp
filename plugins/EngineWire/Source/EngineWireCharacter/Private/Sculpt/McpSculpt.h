@@ -42,6 +42,8 @@ struct FGrid
 	double Sample(const FVector3d& P) const;
 	/** Covers Box grown by Pad voxels, at Voxel, every node at Value. */
 	void Init(const FBox3d& Box, double InVoxel, int32 Pad, float Value);
+	/** The nodes per axis Init allocates for Box, Voxel and Pad. */
+	static FIntVector DimsFor(const FBox3d& Box, double Voxel, int32 Pad);
 };
 
 /** A stroke: a chain of points with a radius each, added, carved or inflated with blend Blend (cm), or painted: the

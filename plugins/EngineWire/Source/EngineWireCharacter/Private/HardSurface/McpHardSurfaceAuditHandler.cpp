@@ -53,7 +53,7 @@ struct FHsAuditWork
 
 void HsAnswerAudit(UEngineWireSubsystem& Self, const TSharedRef<FHsAuditWork, ESPMode::ThreadSafe>& W, const McpCharWork::FRun& Run, const TSharedPtr<FMcpBridgeWebSocket>& Socket)
 {
-	if (Run.Stopped()) return McpCharWork::Cancelled(Self, Run, Socket, TEXT("the audit was stopped; it changes nothing."));
+	if (!McpCharWork::Commit(Self, Run)) return McpCharWork::Cancelled(Self, Run, Socket, TEXT("the audit was stopped; it changes nothing."));
 	if (!W->Proof.IsValid()) return McpCharWork::Failed(Self, Run, Socket, W->Why, W->Code);
 	const TSharedPtr<FJsonObject> Proof = W->Proof;
 	Proof->SetStringField(TEXT("mesh"), W->MeshName);
@@ -98,14 +98,16 @@ bool HandleAuditHardSurface(UEngineWireSubsystem& Self, const FString& RequestId
 		return true;
 	}
 	W->bProgram = Payload->HasField(TEXT("parts"));
-	if (W->bProgram && !ParseProgram(Payload, W->Program, Why, Code))
+	if (W->bProgram && (!ParseProgram(Payload, W->Program, Why, Code) || !ReadMeshParts(W->Program, Why, Code)))
 	{
 		Self.SendAutomationError(Socket, RequestId, Why, Code);
 		return true;
 	}
 	W->Options = ReadAuditOptions(Payload, W->bProgram ? &W->Program : nullptr);
 	const McpCharWork::FRun Run = McpCharWork::Begin(Self, RequestId, TEXT("manage_geometry audit_hard_surface"));
-	McpCharWork::Then(Run, [W, Run]()
+	// What the proof holds: the program's copies tessellated, and its trees over the mesh.
+	const int64 Bytes = HeldTriangleBytes * ((W->bProgram ? ProgramTriangles(W->Program) : 0) + W->Stored.NumTriangles());
+	McpCharWork::Then(Run, Bytes, [W, Run]()
 	{
 		if (W->bProgram && !Expand(W->Program, W->Instances, W->Why, W->Code, Run.Flag())) return;
 		W->Proof = Audit(W->Stored, W->bProgram ? &W->Program : nullptr, W->Instances, W->Options, Run.Flag());

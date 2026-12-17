@@ -5,8 +5,10 @@
 // thread writes and sends.
 
 #include "Bake/McpBakeProof.h"
+#include "UObject/WeakObjectPtrTemplates.h"
 
 class FMcpBridgeWebSocket;
+class UStaticMesh;
 class UEngineWireSubsystem;
 namespace McpCharWork { struct FRun; }
 
@@ -20,7 +22,11 @@ struct FBakeWork
 	int32 Tiles = 1;
 	bool bRepacked = false;
 	double MinCoverage = 0.99, MaxNormalDegrees = 2.0;
-	FString Folder, Base, HighName, LowName, LowPath;
+	FString Folder, Base, HighName, HighPath, LowName, LowPath;
+	// The two meshes as the bake read them, for the game thread to see before it publishes whether either was edited
+	// while the bake ran: the low mesh by its copy (Low), the high one by its fingerprint (the worker drops its copy).
+	TWeakObjectPtr<UStaticMesh> LowAsset, HighAsset;
+	uint64 HighFingerprint = 0;
 	TSharedPtr<FJsonObject> Result;
 	double Start = 0.0;
 	// Filled by the worker.

@@ -205,7 +205,7 @@ bool ParseProgram(const TSharedPtr<FJsonObject>& Json, FProgram& Out, FString& O
 		if (P.Shape == EShape::Mesh)
 		{
 			P.MeshPath = J->HasField(TEXT("meshPath")) ? J->GetStringField(TEXT("meshPath")) : FString();
-			if (!ReadMeshPart(P, I, OutError, OutCode)) return false;
+			if (!LoadMeshPart(P, I, OutError, OutCode)) return false;
 		}
 		Out.Parts.Add(MoveTemp(P));
 	}

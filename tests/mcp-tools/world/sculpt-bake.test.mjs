@@ -68,6 +68,14 @@ const testCases = [
     { path: `${R}.painted.0`, equals: 0, label: 'it painted no triangle' },
     { path: `${R}.reached.0`, equals: 0, label: 'and reached none' },
   ] },
+  { scenario: 'SCULPT: two inflates stacked 15 cm off a ball move empty space 12 cm and leave it empty', toolName: 'manage_geometry', arguments: { action: 'compile_sculpt', strokes: [
+    { points: [{ x: 0, y: 0, z: 0 }], radius: 5 },
+    { op: 'inflate', points: [{ x: 20, y: 0, z: 0 }], radius: 8, amount: 6 },
+    { op: 'inflate', points: [{ x: 20, y: 0, z: 0 }], radius: 8, amount: 6 },
+  ], voxelSize: 1, smoothIterations: 0, outputPath: `${DIR}/SM_StackedInflate` }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.verdict`, equals: 'pass', label: 'every rule held' },
+    { path: `${R}.volume`, approximately: 523.6, tolerance: 26, label: 'the ball alone (4/3 pi 5^3 within 5%): no solid where the inflates met' },
+  ] },
   { scenario: 'SCULPT: two bars 0.6 voxel apart: smoothing does not pull the sheets of the gap through each other', toolName: 'manage_geometry', arguments: { action: 'compile_sculpt', strokes: [
     { points: [{ x: -10, y: 0, z: 0 }, { x: 10, y: 0, z: 0 }], radius: 3 },
     { points: [{ x: -10, y: 0, z: 6.6 }, { x: 10, y: 0, z: 6.6 }], radius: 3 },

@@ -7,6 +7,7 @@
 #include "HardSurface/McpHardSurfaceActions.h"
 #include "HardSurface/McpHardSurfaceRequest.h"
 #include "McpCharJson.h"
+#include "McpCharRevision.h"
 #include "McpCharWork.h"
 
 #include "Dom/JsonObject.h"
@@ -100,27 +101,42 @@ TSharedPtr<FJsonObject> HsWrittenResult(const FHsCompile& C, const FString& Path
 	return Result;
 }
 
-/** Game thread, last: the actor placed and the answer sent. */
+/** Game thread, last: the mesh checked to be the one proved, the actor placed and the answer sent. */
 void HsAnswer(UEngineWireSubsystem& Self, const FHsCompileRef& C, const McpCharWork::FRun& Run, const FHsSocket& Socket)
 {
 	UStaticMesh* Mesh = C->Written.Get();
 	const TSharedPtr<FJsonObject> Result = HsWrittenResult(*C, Mesh ? Mesh->GetPathName() : C->AssetPath);
+	const TCHAR* Unplaced = C->Place.bPlace ? TEXT(" Nothing was placed.") : TEXT("");
 	if (!C->Proof.IsValid())
 	{
-		return McpCharWork::Cancelled(Self, Run, Socket, FString::Printf(TEXT("%s was written and saved; its proof was stopped, so it carries no verdict."), *C->AssetPath), Result);
+		return McpCharWork::Cancelled(Self, Run, Socket, FString::Printf(TEXT("%s was written and saved; its proof was stopped, so it carries no verdict.%s"), *C->AssetPath, Unplaced), Result);
 	}
+	// The asset again, as it is now: a verdict is reported, and the asset placed, only for the version it was proved on.
+	McpSpatial::FMesh Now;
 	FString Why, Code;
-	Result->SetNumberField(TEXT("materialSlots"), C->Slots);
-	if (C->Place.bPlace && (!Mesh || !PlaceActor(C->Place, Mesh, Run.RequestId, Result, Why, Code)))
+	if (!Mesh || !McpSpatialMeshes::ReadStaticMesh(Mesh, FTransform::Identity, Now, Why) || !McpCharRevision::Same(Now, C->Stored))
 	{
 		McpCharWork::End(Self, Run);
-		Self.SendAutomationResponse(Socket, Run.RequestId, false, Mesh ? Why : FString::Printf(TEXT("%s was deleted while it was proved; nothing was placed"), *C->AssetPath), Result,
-			Mesh ? Code : FString(TEXT("ASSET_NOT_FOUND")));
+		const FString Kept = FString::Printf(TEXT("It keeps no verdict from this call.%s"), Unplaced);
+		Self.SendAutomationResponse(Socket, Run.RequestId, false, Mesh ? McpCharRevision::Changed(C->AssetPath, TEXT("it was proved"), *Kept)
+			: FString::Printf(TEXT("%s was deleted while it was proved. %s"), *C->AssetPath, *Kept), Result, Mesh ? TEXT("ASSET_CHANGED") : TEXT("ASSET_NOT_FOUND"));
 		return;
 	}
 	const FString Verdict = C->Proof->GetStringField(TEXT("verdict"));
 	Result->SetStringField(TEXT("verdict"), Verdict);
 	Result->SetObjectField(TEXT("proof"), C->Proof);
+	Result->SetNumberField(TEXT("materialSlots"), C->Slots);
+	// The level edit and the answer cannot be taken back by a cancel: one accepted before this point places nothing.
+	if (!McpCharWork::Commit(Self, Run))
+	{
+		return McpCharWork::Cancelled(Self, Run, Socket, FString::Printf(TEXT("%s was written, saved and proved (%s) before the cancel came.%s"), *C->AssetPath, *Verdict, Unplaced), Result);
+	}
+	if (C->Place.bPlace && !PlaceActor(C->Place, Mesh, Run.RequestId, Result, Why, Code))
+	{
+		McpCharWork::End(Self, Run);
+		Self.SendAutomationResponse(Socket, Run.RequestId, false, Why, Result, Code);
+		return;
+	}
 	McpCharWork::End(Self, Run);
 	Self.SendAutomationResponse(Socket, Run.RequestId, true,
 		FString::Printf(TEXT("Built %s through %s: %d triangles from %d copies of %d parts; proof %s."), *Result->GetStringField(TEXT("assetPath")), C->bEngine ? TEXT("engine") : TEXT("manifold"),
@@ -131,7 +147,8 @@ void HsAnswer(UEngineWireSubsystem& Self, const FHsCompileRef& C, const McpCharW
 /** Game thread, after the chain: the asset written and read back as stored, then proved on a worker thread. */
 void HsWrite(UEngineWireSubsystem& Self, const FHsCompileRef& C, const McpCharWork::FRun& Run, const FHsSocket& Socket)
 {
-	if (Run.Stopped()) return McpCharWork::Cancelled(Self, Run, Socket, TEXT("the program was not finished and nothing was written."));
+	const TCHAR* NotWritten = TEXT("the program was not finished and nothing was written.");
+	if (McpCharWork::Cancelling(Self, Run)) return McpCharWork::Cancelled(Self, Run, Socket, NotWritten);
 	if (!C->bOk) return McpCharWork::Failed(Self, Run, Socket, C->Why, C->Code);
 	if (C->bEngine && !Evaluate(C->Program, C->Instances, true, C->Built, C->Stats, C->Why, C->Code)) return McpCharWork::Failed(Self, Run, Socket, C->Why, C->Code);
 	if (C->Built.NumTriangles() == 0)
@@ -146,6 +163,8 @@ void HsWrite(UEngineWireSubsystem& Self, const FHsCompileRef& C, const McpCharWo
 	TArray<UMaterialInterface*> Materials;
 	if (!HsCheckOutput(*C, Why, Code)) return McpCharWork::Failed(Self, Run, Socket, Why, Code);
 	if (!HsLoadMaterials(*C, Materials, Why)) return McpCharWork::Failed(Self, Run, Socket, Why, TEXT("ASSET_NOT_FOUND"));
+	// The write cannot be stopped part way: a cancel accepted before this point writes nothing, one during it is told so.
+	if (!McpCharWork::Commit(Self, Run)) return McpCharWork::Cancelled(Self, Run, Socket, NotWritten);
 	UStaticMesh* Mesh = McpWriteStaticMesh(C->Built, Materials, C->AssetPath, FVector::ZeroVector, C->Collision, Code, Why);
 	if (!Mesh) return McpCharWork::Failed(Self, Run, Socket, Why, Code);
 	C->Written = Mesh;
@@ -157,8 +176,10 @@ void HsWrite(UEngineWireSubsystem& Self, const FHsCompileRef& C, const McpCharWo
 	{
 		return McpCharWork::Failed(Self, Run, Socket, FString::Printf(TEXT("%s was written but could not be read back: %s"), *Mesh->GetPathName(), *Why), TEXT("READ_BACK_FAILED"));
 	}
+	// The proof may be stopped again: the asset then stays written, with no verdict.
+	McpCharWork::Reopen(Self, Run);
 	Run.Progress(60.0f, TEXT("proving the stored mesh against the program"));
-	McpCharWork::Then(Run, [C, Run]() { C->Proof = Audit(C->Stored, &C->Program, C->Instances, C->Options, Run.Flag()); },
+	McpCharWork::Then(Run, HeldTriangleBytes * (ProgramTriangles(C->Program) + C->Stored.NumTriangles()), [C, Run]() { C->Proof = Audit(C->Stored, &C->Program, C->Instances, C->Options, Run.Flag()); },
 		[C, Run, Socket](UEngineWireSubsystem& Owner) { HsAnswer(Owner, C, Run, Socket); });
 }
 } // namespace
@@ -197,9 +218,11 @@ bool HandleCompileHardSurface(UEngineWireSubsystem& Self, const FString& Request
 	C->Place = ReadPlaceRequest(Payload, C->AssetPath);
 	AStaticMeshActor* Reused = nullptr;
 	if (C->Place.bPlace && !FindPlacedActor(C->Place, C->AssetPath, Reused, Why, Code)) return Fail(Why, Code);
+	// The mesh parts read last, once everything cheaper has been checked, each asset once and within the ceiling.
+	if (!ReadMeshParts(C->Program, Why, Code)) return Fail(Why, Code);
 	C->Options = ReadAuditOptions(Payload, &C->Program);
 	const McpCharWork::FRun Run = McpCharWork::Begin(Self, RequestId, TEXT("manage_geometry compile_hard_surface"));
-	McpCharWork::Then(Run, [C, Run]() { HsBuild(*C, Run); }, [C, Run, Socket](UEngineWireSubsystem& Owner) { HsWrite(Owner, C, Run, Socket); });
+	McpCharWork::Then(Run, HeldTriangleBytes * ProgramTriangles(C->Program), [C, Run]() { HsBuild(*C, Run); }, [C, Run, Socket](UEngineWireSubsystem& Owner) { HsWrite(Owner, C, Run, Socket); });
 	return true;
 }
 #else

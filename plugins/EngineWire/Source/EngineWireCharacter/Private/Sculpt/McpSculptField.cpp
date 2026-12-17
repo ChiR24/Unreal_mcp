@@ -10,9 +10,14 @@ void FGrid::Init(const FBox3d& Box, double InVoxel, int32 Pad, float Value)
 {
 	Voxel = InVoxel;
 	Origin = Box.Min - FVector3d(Pad * Voxel);
-	const FVector3d Size = Box.GetSize();
-	Dims = FIntVector(FMath::CeilToInt32(Size.X / Voxel) + 2 * Pad + 1, FMath::CeilToInt32(Size.Y / Voxel) + 2 * Pad + 1, FMath::CeilToInt32(Size.Z / Voxel) + 2 * Pad + 1);
+	Dims = DimsFor(Box, Voxel, Pad);
 	Phi.Init(Value, int64(Dims.X) * Dims.Y * Dims.Z);
+}
+
+FIntVector FGrid::DimsFor(const FBox3d& Box, double Voxel, int32 Pad)
+{
+	const FVector3d Size = Box.GetSize();
+	return FIntVector(FMath::CeilToInt32(Size.X / Voxel) + 2 * Pad + 1, FMath::CeilToInt32(Size.Y / Voxel) + 2 * Pad + 1, FMath::CeilToInt32(Size.Z / Voxel) + 2 * Pad + 1);
 }
 
 double FGrid::Sample(const FVector3d& P) const

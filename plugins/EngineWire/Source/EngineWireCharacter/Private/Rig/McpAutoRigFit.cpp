@@ -203,6 +203,10 @@ bool FitSkeleton(const FSurface& Surface, const FSkeleton& Skeleton, const FFitO
 		Out.Radius[I] = MaxD;
 		Out.bFitted[I] = true;
 	}
+	// Mirror pairs are placed whole, as exact images within both caps; the cap of every other joint holds for its own
+	// final move.
+	TArray<bool> bPaired;
+	bPaired.Init(false, NB);
 	if (Options.bSymmetric)
 	{
 		const FMirror Mirror = FindMirror(Surface, Skeleton);
@@ -210,27 +214,29 @@ bool FitSkeleton(const FSurface& Surface, const FSkeleton& Skeleton, const FFitO
 		{
 			// With bones named, a pair is mirrored only when both sides are named: an unnamed side is never moved.
 			const auto Listed = [&Options, &Skeleton](int32 Bone) { return Options.Only.Num() == 0 || Options.Only.Contains(Skeleton.Bones[Bone].Name); };
+			const double Eps = 1e-9 * FMath::Max(1.0, Grid.H);
 			TArray<FVector3d> Sym = Out.Joints;
 			for (int32 I = 0; I < NB; ++I)
 			{
 				const int32 M = Mirror.Bone[I];
-				if (M == INDEX_NONE || !Listed(I) || !Listed(M) || (!Out.bFitted[I] && !Out.bFitted[M])) continue;
+				if (M == INDEX_NONE || M < I || !Listed(I) || !Listed(M) || (!Out.bFitted[I] && !Out.bFitted[M])) continue;
 				if (!Out.bFitted[I]) CapOf[I] = CapOf[M];
-				if (M == I)
-				{
-					Sym[I][Mirror.Axis] = Mirror.Plane; // a bone on the plane stays on it
-					continue;
-				}
-				Sym[I] = 0.5 * (Out.Joints[I] + Mirror.Reflect(Out.Joints[M]));
+				if (!Out.bFitted[M]) CapOf[M] = CapOf[I];
+				bPaired[I] = bPaired[M] = true;
+				if (PlaceMirrorPair(Mirror, I, M, Joints, CapOf, Out.Joints, Eps, Sym)) continue;
+				// Defined for a pair no placement mirrors within both caps: both stay where they were, and are named.
+				Sym[I] = Joints[I];
+				Sym[M] = Joints[M];
+				Out.Unmirrored.Add(I);
+				if (M != I) Out.Unmirrored.Add(M);
 			}
 			Out.Joints = Sym;
 		}
 	}
 	for (int32 I = 0; I < NB; ++I)
 	{
-		// The cap holds for the final move, after symmetry and the snap onto the plane, not only for the fit's own.
 		const FVector3d Move = Out.Joints[I] - Joints[I];
-		if (Move.Size() > CapOf[I]) Out.Joints[I] = Joints[I] + Move.GetSafeNormal() * CapOf[I];
+		if (!bPaired[I] && Move.Size() > CapOf[I]) Out.Joints[I] = Joints[I] + Move.GetSafeNormal() * CapOf[I];
 		Out.Moved[I] = FVector3d::Dist(Out.Joints[I], Joints[I]);
 	}
 	return true;

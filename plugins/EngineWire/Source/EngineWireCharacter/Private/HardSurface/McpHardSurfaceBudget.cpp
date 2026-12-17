@@ -1,7 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
-// What a hard-surface program reads and what it costs, settled on the game thread before anything is built: its mesh
-// parts read into plain meshes, and the copies and triangles it hands the booleans, counted by the rules the shapes are
-// tessellated with.
+// What a hard-surface program reads and what it costs, settled on the game thread before anything is built: the copies
+// and triangles it hands the booleans, counted by the rules the shapes are tessellated with, and its mesh parts read
+// into plain meshes, each asset once, and only while the triangles read stay under the ceiling.
 
 #include "HardSurface/McpHardSurface.h"
 
@@ -13,9 +13,26 @@
 
 namespace McpHardSurface
 {
-bool ReadMeshPart(FPart& Part, int32 Index, FString& OutError, FString& OutCode)
+namespace
 {
-	UStaticMesh* Asset = Part.MeshPath.IsEmpty() ? nullptr : Cast<UStaticMesh>(McpLoadAsset(SanitizeProjectRelativePath(Part.MeshPath)));
+UStaticMesh* LoadPartAsset(const FPart& Part) { return Part.MeshPath.IsEmpty() ? nullptr : Cast<UStaticMesh>(McpLoadAsset(SanitizeProjectRelativePath(Part.MeshPath))); }
+
+/** The copies a part makes. */
+int64 CopiesOf(const FPart& Part) { return int64(Part.Count) * Part.RadialCount; }
+
+bool OverTriangles(int64 Copies, int64 Triangles, const TCHAR* Read, FString& OutError, FString& OutCode)
+{
+	if (Triangles <= MaxProgramTriangles) return false;
+	OutError = FString::Printf(TEXT("The program's %lld copies hand the booleans %lld triangles%s; at most %lld a program, which the booleans hold at once: raise tolerance, lower a cage's levels, or repeat fewer parts. Nothing was built."),
+		Copies, Triangles, Read, MaxProgramTriangles);
+	OutCode = TEXT("BUDGET_EXCEEDED");
+	return true;
+}
+} // namespace
+
+bool LoadMeshPart(FPart& Part, int32 Index, FString& OutError, FString& OutCode)
+{
+	const UStaticMesh* Asset = LoadPartAsset(Part);
 	if (!Asset)
 	{
 		OutError = FString::Printf(TEXT("parts[%d] (mesh): static mesh not found: %s"), Index, *Part.MeshPath);
@@ -23,21 +40,54 @@ bool ReadMeshPart(FPart& Part, int32 Index, FString& OutError, FString& OutCode)
 		return false;
 	}
 	Part.MeshPackage = Asset->GetOutermost()->GetName();
-#if MCP_HAS_FULL_GEOMETRY_SCRIPT
-	const TSharedRef<McpSpatial::FMesh, ESPMode::ThreadSafe> Read = MakeShared<McpSpatial::FMesh, ESPMode::ThreadSafe>();
-	FString Why;
-	if (!McpSpatialMeshes::ReadStaticMesh(Asset, FTransform::Identity, *Read, Why))
+	return true;
+}
+
+bool ReadMeshParts(FProgram& Program, FString& OutError, FString& OutCode)
+{
+	int64 Copies = 0, Triangles = 0;
+	for (const FPart& Part : Program.Parts)
 	{
-		OutError = FString::Printf(TEXT("%s: %s"), *Part.Name, *Why);
-		OutCode = TEXT("OPERAND_UNREADABLE");
+		Copies += CopiesOf(Part);
+		if (Part.Shape != EShape::Mesh) Triangles += CopiesOf(Part) * PartTriangles(Part, Program.Tolerance);
+	}
+#if MCP_HAS_FULL_GEOMETRY_SCRIPT
+	// Each asset is converted once and shared by every part that names it, and the reads stop as soon as the triangles
+	// read so far pass the ceiling: the geometry of a program over budget is never all held.
+	TMap<FString, TSharedPtr<const McpSpatial::FMesh, ESPMode::ThreadSafe>> Read;
+	for (int32 I = 0; I < Program.Parts.Num(); ++I)
+	{
+		FPart& Part = Program.Parts[I];
+		if (Part.Shape != EShape::Mesh) continue;
+		UStaticMesh* Asset = LoadPartAsset(Part);
+		if (!Asset) return LoadMeshPart(Part, I, OutError, OutCode);
+		TSharedPtr<const McpSpatial::FMesh, ESPMode::ThreadSafe>& Shared = Read.FindOrAdd(Asset->GetPathName());
+		if (!Shared.IsValid())
+		{
+			const TSharedRef<McpSpatial::FMesh, ESPMode::ThreadSafe> Mesh = MakeShared<McpSpatial::FMesh, ESPMode::ThreadSafe>();
+			FString Why;
+			if (!McpSpatialMeshes::ReadStaticMesh(Asset, FTransform::Identity, *Mesh, Why))
+			{
+				OutError = FString::Printf(TEXT("%s: %s"), *Part.Name, *Why);
+				OutCode = TEXT("OPERAND_UNREADABLE");
+				return false;
+			}
+			Shared = Mesh;
+		}
+		Part.MeshData = Shared;
+		Triangles += CopiesOf(Part) * PartTriangles(Part, Program.Tolerance);
+		if (OverTriangles(Copies, Triangles, TEXT(" in the parts read so far"), OutError, OutCode)) return false;
+	}
+	return CheckBudget(Program, OutError, OutCode);
+#else
+	for (const FPart& Part : Program.Parts)
+	{
+		if (Part.Shape != EShape::Mesh) continue;
+		OutError = TEXT("mesh parts need Geometry Script");
+		OutCode = TEXT("GEOMETRY_SCRIPT_UNAVAILABLE");
 		return false;
 	}
-	Part.MeshData = Read;
-	return true;
-#else
-	OutError = TEXT("mesh parts need Geometry Script");
-	OutCode = TEXT("GEOMETRY_SCRIPT_UNAVAILABLE");
-	return false;
+	return CheckBudget(Program, OutError, OutCode);
 #endif
 }
 
@@ -60,10 +110,12 @@ int64 PartTriangles(const FPart& Part, double Tolerance)
 	case EShape::Sphere:
 	case EShape::Capsule:
 	{
-		// SphereLike: a fan at each pole and a band of quads between each pair of rings, the equator shared on a sphere.
+		// SphereLike: a fan at each pole and a band of quads between each pair of rings, the equator shared on a sphere
+		// and on a capsule with no wall between its halves (height at most twice the radius).
 		const int64 N = SegmentsFor(Part.Radius, Tolerance);
 		const int64 Rings = FMath::Max<int64>(2, N / 4);
-		const int64 Loops = Part.Shape == EShape::Sphere ? 2 * Rings - 1 : 2 * Rings;
+		const bool bSharedEquator = Part.Shape == EShape::Sphere || Part.Height * 0.5 - Part.Radius <= 0.0;
+		const int64 Loops = bSharedEquator ? 2 * Rings - 1 : 2 * Rings;
 		return 2 * N + 2 * N * (Loops - 1);
 	}
 	case EShape::Prism: return FMath::Max<int64>(0, 4 * int64(Part.Profile.Num()) - 4);
@@ -84,27 +136,26 @@ int64 PartTriangles(const FPart& Part, double Tolerance)
 	return 0;
 }
 
+int64 ProgramTriangles(const FProgram& Program)
+{
+	int64 Triangles = 0;
+	for (const FPart& Part : Program.Parts) Triangles += CopiesOf(Part) * PartTriangles(Part, Program.Tolerance);
+	return Triangles;
+}
+
 bool CheckBudget(const FProgram& Program, FString& OutError, FString& OutCode)
 {
-	int64 Copies = 0, Triangles = 0;
-	for (const FPart& Part : Program.Parts)
-	{
-		const int64 N = int64(Part.Count) * Part.RadialCount;
-		Copies += N;
-		Triangles += N * PartTriangles(Part, Program.Tolerance);
-	}
-	OutCode = TEXT("BUDGET_EXCEEDED");
+	int64 Copies = 0;
+	for (const FPart& Part : Program.Parts) Copies += CopiesOf(Part);
+	const int64 Triangles = ProgramTriangles(Program);
 	if (Copies > MaxProgramCopies)
 	{
 		OutError = FString::Printf(TEXT("The program makes %lld copies of its parts; at most %d a program: lower count or radialCount. Nothing was built."), Copies, MaxProgramCopies);
+		OutCode = TEXT("BUDGET_EXCEEDED");
 		return false;
 	}
-	if (Triangles > MaxProgramTriangles)
-	{
-		OutError = FString::Printf(TEXT("The program's %lld copies hand the booleans %lld triangles; at most %lld a program, which the booleans hold at once: raise tolerance, lower a cage's levels, or repeat fewer parts. Nothing was built."),
-			Copies, Triangles, MaxProgramTriangles);
-		return false;
-	}
+	// Mesh parts not read yet count no triangles here: ReadMeshParts adds them as it reads.
+	if (OverTriangles(Copies, Triangles, TEXT(""), OutError, OutCode)) return false;
 	OutCode.Reset();
 	return true;
 }

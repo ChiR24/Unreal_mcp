@@ -11,6 +11,7 @@
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
+#include "Engine/World.h"
 #include "Foundation/BridgeHelpers/Actors/McpActorSpawnHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
@@ -51,6 +52,12 @@ FPlaceRequest ReadPlaceRequest(const TSharedPtr<FJsonObject>& Payload, const FSt
 		(*Location)->TryGetNumberField(TEXT("z"), Request.Location.Z);
 	}
 	Request.Label = McpCharJson::String(Payload, TEXT("actorLabel"), *FPackageName::GetShortName(AssetPath));
+	if (UWorld* World = Request.bPlace ? McpHandlerUtils::GetEditorWorld() : nullptr)
+	{
+		Request.World = World;
+		Request.Level = World->GetCurrentLevel();
+		Request.WorldName = World->GetOutermost()->GetName();
+	}
 	return Request;
 }
 
@@ -81,6 +88,16 @@ bool FindPlacedActor(const FPlaceRequest& Request, const FString& AssetPath, ASt
 bool PlaceActor(const FPlaceRequest& Request, UStaticMesh* Written, const FString& RequestId, const TSharedPtr<FJsonObject>& Result, FString& OutError, FString& OutCode)
 {
 	const FString AssetPath = Written->GetOutermost()->GetName();
+	// The level the call began in, still open and still taking new actors: the editor may have opened another while
+	// the asset was built and proved.
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
+	if (!World || World != Request.World.Get() || !Request.Level.IsValid() || World->GetCurrentLevel() != Request.Level.Get())
+	{
+		OutError = FString::Printf(TEXT("%s was written and saved, but the editor's level changed while it was built (%s was open when the call began), so no actor was placed: open that level and compile again with placeActor."),
+			*AssetPath, *Request.WorldName);
+		OutCode = TEXT("WORLD_CHANGED");
+		return false;
+	}
 	AStaticMeshActor* Actor = nullptr;
 	if (!FindPlacedActor(Request, AssetPath, Actor, OutError, OutCode)) return false;
 	// One undo step for the spawn, or for the reused actor's mesh and move; a batch's step is inside the batch's own.

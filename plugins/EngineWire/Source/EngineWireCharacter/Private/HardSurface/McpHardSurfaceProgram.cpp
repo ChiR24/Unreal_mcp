@@ -39,6 +39,7 @@ double Extrude(double Planar, double Axial)
 bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, FString& OutCode, const std::atomic<bool>* Stop)
 {
 	Out.Reset();
+	int64 Handed = 0;
 	for (int32 PartIndex = 0; PartIndex < Program.Parts.Num(); ++PartIndex)
 	{
 		if (Stop && Stop->load(std::memory_order_relaxed))
@@ -99,7 +100,7 @@ bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, 
 		}
 		case EShape::Mesh:
 		{
-			// Read on the game thread when the program was parsed (ReadMeshPart): no object is touched here.
+			// Read on the game thread before the work began (ReadMeshParts): no object is touched here.
 			if (!Part.MeshData.IsValid())
 			{
 				OutError = FString::Printf(TEXT("%s: %s was not read"), *Part.Name, *Part.MeshPath);
@@ -135,6 +136,15 @@ bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, 
 		}
 		}
 		Local.TriGroups.Init(Part.Material, Local.NumTriangles());
+		// The budget once more on what the booleans are handed: an exact repair can give a mesh part more triangles.
+		Handed += int64(Part.Count) * Part.RadialCount * Local.NumTriangles();
+		if (Handed > MaxProgramTriangles)
+		{
+			OutError = FString::Printf(TEXT("The program hands the booleans %lld triangles by %s, its mesh parts as repaired; at most %lld a program, which the booleans hold at once: raise tolerance, lower a cage's levels, or repeat fewer parts. Nothing was built."),
+				Handed, *Part.Name, MaxProgramTriangles);
+			OutCode = TEXT("BUDGET_EXCEEDED");
+			return false;
+		}
 		// Tessellated once: every copy shares it and says only where it goes (the booleans place it as they read it).
 		const TSharedPtr<const McpSpatial::FMesh, ESPMode::ThreadSafe> Shared = MakeShared<McpSpatial::FMesh, ESPMode::ThreadSafe>(MoveTemp(Local));
 		for (int32 R = 0; R < Part.RadialCount; ++R)

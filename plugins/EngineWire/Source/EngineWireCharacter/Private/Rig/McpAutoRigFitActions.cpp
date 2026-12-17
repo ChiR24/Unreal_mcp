@@ -99,6 +99,9 @@ bool HandleFitSkeleton(UEngineWireSubsystem& Self, const FString& RequestId, con
 		if (R.bJunction[I]) Junctions.Add(MakeShared<FJsonValueString>(T.Skeleton.Bones[I].Name.ToString()));
 	}
 	Result->SetArrayField(TEXT("junctions"), Junctions);
+	TArray<TSharedPtr<FJsonValue>> Unmirrored;
+	for (const int32 I : R.Unmirrored) Unmirrored.Add(MakeShared<FJsonValueString>(T.Skeleton.Bones[I].Name.ToString()));
+	Result->SetArrayField(TEXT("unmirrored"), Unmirrored);
 	Result->SetNumberField(TEXT("fitted"), Fitted);
 	Result->SetNumberField(TEXT("maxMoved"), MaxMoved);
 	Result->SetNumberField(TEXT("cells"), R.Cells);

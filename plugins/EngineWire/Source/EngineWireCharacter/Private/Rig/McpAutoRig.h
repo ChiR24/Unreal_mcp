@@ -97,8 +97,18 @@ struct FFitResult
 	TArray<bool> bFitted;
 	TArray<bool> bJunction;           // per bone: its cross-section is a slice of the trunk, not a limb's
 	TArray<FVector3d> Section;        // per bone: the section's roundness, inscribed radius, and area over the limb's halfway down
+	TArray<int32> Unmirrored;         // mirror joints left where they were: the pair cannot be mirrored within both caps
 	int32 Cells = 0;
 };
+
+/** The point nearest S where the balls about A (radius Ra) and B (radius Rb) overlap, within Eps; false when they do not. */
+bool NearestInLens(const FVector3d& S, const FVector3d& A, double Ra, const FVector3d& B, double Rb, double Eps, FVector3d& Out);
+
+/** A mirror pair (Bone and Pair, the same bone on the plane) placed in Out as exact mirror images, each within its cap
+ *  (Caps) of where it was (From), nearest the average of their fits (Fit); false, Out untouched, when no placement keeps
+ *  both caps (the pair lies further from mirror images than the caps together allow). */
+bool PlaceMirrorPair(const FMirror& Mirror, int32 Bone, int32 Pair, const TArray<FVector3d>& From, const TArray<double>& Caps, const TArray<FVector3d>& Fit, double Eps,
+	TArray<FVector3d>& Out);
 
 /** Moves each joint inside the solid to the medial axis of its cross-section. */
 bool FitSkeleton(const FSurface& Surface, const FSkeleton& Skeleton, const FFitOptions& Options, FFitResult& Out, FString& OutError);

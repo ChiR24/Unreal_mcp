@@ -5,9 +5,12 @@
 // places the written asset in the level or reuses the actor an earlier compile of that asset placed there.
 
 #include "HardSurface/McpHardSurface.h"
+#include "UObject/WeakObjectPtrTemplates.h"
 
 class AStaticMeshActor;
+class ULevel;
 class UStaticMesh;
+class UWorld;
 
 namespace McpHardSurface
 {
@@ -21,6 +24,11 @@ struct FPlaceRequest
 	bool bLocation = false;
 	FVector Location = FVector::ZeroVector;
 	FString Label;
+	/** The editor level open when the call began, and the level in it that takes new actors: the actor goes there or
+	 *  nowhere. */
+	TWeakObjectPtr<UWorld> World;
+	TWeakObjectPtr<ULevel> Level;
+	FString WorldName;
 };
 
 /** placeActor, location and actorLabel as the payload gives them, for the asset at AssetPath (a package path). */
@@ -33,6 +41,7 @@ bool FindPlacedActor(const FPlaceRequest& Request, const FString& AssetPath, ASt
 
 /** Places Written as one undo step: a static mesh actor spawned at the location (the origin when none is given) and
  *  tagged with the asset, or the reused one given the mesh and moved only when a location is given. Result gets
- *  actorName and actorSpawned. */
+ *  actorName and actorSpawned. Only in the level the request was read in: WORLD_CHANGED, nothing placed, when another
+ *  map or current level is open now. */
 bool PlaceActor(const FPlaceRequest& Request, UStaticMesh* Written, const FString& RequestId, const TSharedPtr<FJsonObject>& Result, FString& OutError, FString& OutCode);
 } // namespace McpHardSurface

@@ -51,4 +51,39 @@ bool FMcpAutoRigSidesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("all four fingers take their hand's side"), Sided.FindRef(TEXT("finger")), 4);
 	return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAutoRigMirrorCapsTest, "EngineWire.Character.AutoRigMirrorCaps", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpAutoRigMirrorCapsTest::RunTest(const FString& Parameters)
+{
+	using namespace McpAutoRig;
+	FMirror Mirror;
+	Mirror.Axis = 0;
+	Mirror.Plane = 0.0;
+	const double Eps = 1e-9;
+	auto Near = [this](const TCHAR* What, const FVector3d& Got, const FVector3d& Want) { TestTrue(FString::Printf(TEXT("%s: (%.4f, %.4f, %.4f)"), What, Got.X, Got.Y, Got.Z), Got.Equals(Want, 1e-6)); };
+	// A pair 0.5 cm off mirror images (-11 and 10.5), each capped at 0.25 cm: fitted to -10.75 and 10.5, the only
+	// placement keeping both caps is -10.75 and 10.75, exact images (capping each after averaging gave -10.75 and 10.5).
+	const TArray<FVector3d> From = {FVector3d(-11, 0, 0), FVector3d(10.5, 0, 0), FVector3d(0.2, 3, 0)};
+	TArray<FVector3d> Out = From;
+	const TArray<FVector3d> Fit = {FVector3d(-10.75, 0, 0), FVector3d(10.5, 0, 0), FVector3d(0.2, 3.5, 0)};
+	TestTrue(TEXT("the pair can be mirrored within its caps"), PlaceMirrorPair(Mirror, 0, 1, From, {0.25, 0.25, 0.3}, Fit, Eps, Out));
+	Near(TEXT("the left joint at its cap"), Out[0], FVector3d(-10.75, 0, 0));
+	Near(TEXT("the right joint its exact image"), Out[1], FVector3d(10.75, 0, 0));
+	TestTrue(TEXT("each within its cap"), FVector3d::Dist(Out[0], From[0]) <= 0.25 + 1e-9 && FVector3d::Dist(Out[1], From[1]) <= 0.25 + 1e-9);
+	// Farther apart than the caps allow: refused, nothing moved.
+	TArray<FVector3d> Kept = From;
+	TestFalse(TEXT("a pair 0.6 cm off images under two 0.25 caps cannot be mirrored"),
+		PlaceMirrorPair(Mirror, 0, 1, {FVector3d(-11, 0, 0), FVector3d(10.4, 0, 0), From[2]}, {0.25, 0.25, 0.3}, Fit, Eps, Kept));
+	TestTrue(TEXT("and is left as it was"), Kept == From);
+	// A bone 0.2 cm off the plane under a 0.3 cap: onto the plane, along it no farther than the rest of its cap.
+	TestTrue(TEXT("a bone on the plane is placed"), PlaceMirrorPair(Mirror, 2, 2, From, {0.25, 0.25, 0.3}, Fit, Eps, Out));
+	Near(TEXT("onto the plane, sqrt(0.3^2 - 0.2^2) along it"), Out[2], FVector3d(0, 3 + FMath::Sqrt(0.05), 0));
+	// Both bounds binding: the nearest point of the circle where the spheres cross.
+	FVector3d P;
+	TestTrue(TEXT("two unit balls 1.5 apart meet"), NearestInLens(FVector3d(0.75, 5, 0), FVector3d::ZeroVector, 1.0, FVector3d(1.5, 0, 0), 1.0, Eps, P));
+	Near(TEXT("on their circle, nearest the point"), P, FVector3d(0.75, FMath::Sqrt(1.0 - 0.5625), 0));
+	TestFalse(TEXT("two unit balls 2.1 apart do not"), NearestInLens(FVector3d::ZeroVector, FVector3d::ZeroVector, 1.0, FVector3d(2.1, 0, 0), 1.0, Eps, P));
+	return true;
+}
 #endif

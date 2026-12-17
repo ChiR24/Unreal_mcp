@@ -93,6 +93,9 @@ struct FBakeStream
  *  from the bake), a texture's source while it is written. */
 int64 BakeBytes(int32 Resolution, int32 Tiles, bool bBaseColor, bool bCurvatureScaleGiven);
 constexpr int64 MaxBakeBytes = int64(4) << 30;
+/** What the high mesh holds for the rays, a triangle: its corner normals, slot and indices, its share of the welded
+ *  positions and curvature and of the BVH, and the copy it was read into until the BVH is built. */
+constexpr int64 HighTriangleBytes = 300;
 /** Bakes Tiles tiles into Out, each proved from its own encoded bytes (normal and height decode, MaxNormalDegrees for
  *  the normal error) before it is freed; false once the run is stopped. */
 bool BakeStream(const FLow& Low, const FHigh& High, const FOptions& Options, int32 Tiles, double MaxNormalDegrees, const std::atomic<bool>* Stop,
@@ -104,6 +107,7 @@ bool CheckTexturePaths(const FString& Folder, const FString& Base, bool bBaseCol
 
 /** The maps as UDIM textures (one block per tile, blocks along a row) in Folder, named T_<Base>_<Map>, from the
  *  stream's encoded blocks, each map's blocks freed once its texture holds them. Each saved source is read back block
- *  by block; OutBad counts the textures whose blocks are missing or not the bytes encoded. */
+ *  by block; OutBad counts the textures whose blocks are missing or not the bytes encoded, and a block that cannot be
+ *  read back whole is false with Why naming the texture and block. */
 bool WriteTextures(FBakeStream& Stream, const FString& Folder, const FString& Base, TArray<UTexture2D*>& OutTextures, int32& OutBad, FString& Why);
 } // namespace McpBake

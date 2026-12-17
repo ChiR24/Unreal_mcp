@@ -40,14 +40,13 @@ void AssignGroups(McpSpatial::FMesh& Mesh, const McpSpatial::FMesh* Source, TArr
 TSharedPtr<FJsonObject> Prove(const McpSpatial::FMesh& Smoothed, const FGrid& Grid, TArrayView<const FStrokeSpec> Strokes, double Tolerance, double RawVolume, double MaxVolumeChange,
 	int32& OutFailed);
 
-/** One compile_sculpt, carried between its steps: what the game thread read, then what the worker made of it. Only the
- *  game thread resolves SourceMaterials. */
+/** One compile_sculpt, carried between its steps: what the game thread read, then what the worker made of it. Holds no
+ *  object: the source's materials are held by the game thread's part alone (it may outlive the worker's). */
 struct FSculptWork
 {
 	TArray<FStrokeSpec> Strokes;
 	McpSpatial::FMesh Source;
 	FString AssetPath, SourcePackage, Collision;
-	TArray<TWeakObjectPtr<UMaterialInterface>> SourceMaterials;
 	FBox3d Box = FBox3d(ForceInit);
 	double Voxel = 1.0, Band = 1.0, Lambda = 0.5, Mu = 0.0, Tolerance = 1.0, MaxVolumeChange = 0.01;
 	int32 Pad = 0, Iterations = 10;

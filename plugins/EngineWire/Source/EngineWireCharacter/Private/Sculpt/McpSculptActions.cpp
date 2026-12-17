@@ -18,6 +18,7 @@
 #include "HAL/PlatformTime.h"
 #include "Materials/MaterialInterface.h"
 #include "UObject/Package.h"
+#include "UObject/StrongObjectPtr.h"
 #endif
 
 namespace McpSculpt
@@ -26,6 +27,8 @@ namespace McpSculpt
 namespace
 {
 using FScWorkRef = TSharedRef<FSculptWork, ESPMode::ThreadSafe>;
+/** The source's materials, held from the read to the write by the game thread's part alone. */
+using FScMaterials = TSharedRef<TArray<TStrongObjectPtr<UMaterialInterface>>>;
 
 /** Whether the sculpt may write its asset: not its source, and nothing there but a static mesh (replaced in place). */
 bool ScCheckOutput(const FSculptWork& W, const UObject* Source, FString& Why, FString& Code)
@@ -36,18 +39,21 @@ bool ScCheckOutput(const FSculptWork& W, const UObject* Source, FString& Why, FS
 }
 
 /** Game thread, after the sculpt: the asset written, read back as stored and answered. */
-void ScAnswer(UEngineWireSubsystem& Self, const FScWorkRef& W, const McpCharWork::FRun& Run, const TSharedPtr<FMcpBridgeWebSocket>& Socket, double Start)
+void ScAnswer(UEngineWireSubsystem& Self, const FScWorkRef& W, const FScMaterials& SourceMaterials, const McpCharWork::FRun& Run, const TSharedPtr<FMcpBridgeWebSocket>& Socket, double Start)
 {
-	if (Run.Stopped()) return McpCharWork::Cancelled(Self, Run, Socket, TEXT("the sculpt was not finished and nothing was written."));
+	const TCHAR* NotWritten = TEXT("the sculpt was not finished and nothing was written.");
+	if (McpCharWork::Cancelling(Self, Run)) return McpCharWork::Cancelled(Self, Run, Socket, NotWritten);
 	if (!W->bOk) return McpCharWork::Failed(Self, Run, Socket, W->Why, W->Code);
 	FString Why, Code;
 	// The output again, as it is now: the asset there may have changed while the sculpt ran.
 	if (!ScCheckOutput(*W, nullptr, Why, Code)) return McpCharWork::Failed(Self, Run, Socket, Why, Code);
+	// The write cannot be stopped part way: a cancel accepted before this point writes nothing, one after it is told so.
+	if (!McpCharWork::Commit(Self, Run)) return McpCharWork::Cancelled(Self, Run, Socket, NotWritten);
 	int32 Slots = 1;
 	for (const int32 G : W->Mesh.TriGroups) Slots = FMath::Max(Slots, G + 1);
 	TArray<UMaterialInterface*> Materials;
 	Materials.Init(nullptr, Slots);
-	for (int32 I = 0; I < W->SourceMaterials.Num() && I < Slots; ++I) Materials[I] = W->SourceMaterials[I].Get();
+	for (int32 I = 0; I < SourceMaterials->Num() && I < Slots; ++I) Materials[I] = (*SourceMaterials)[I].Get();
 	UStaticMesh* Written = McpWriteStaticMesh(W->Mesh, Materials, W->AssetPath, FVector::ZeroVector, W->Collision, Code, Why);
 	if (!Written) return McpCharWork::Failed(Self, Run, Socket, Why, Code);
 	// stored: the asset as the engine built it is still the closed solid that was proved.
@@ -129,51 +135,74 @@ bool HandleCompileSculpt(UEngineWireSubsystem& Self, const FString& RequestId, c
 	W->Collision = McpCharJson::String(Payload, TEXT("collision"), TEXT("none")).ToLower();
 	if (W->Collision != TEXT("box") && W->Collision != TEXT("complex") && W->Collision != TEXT("none"))
 		return Fail(FString::Printf(TEXT("collision '%s' is not box, complex or none"), *W->Collision), TEXT("INVALID_ARGUMENT"));
+	const FScMaterials SourceMaterials = MakeShared<TArray<TStrongObjectPtr<UMaterialInterface>>>();
 	if (SourceAsset)
 	{
 		if (!McpSpatialMeshes::ReadStaticMesh(SourceAsset, FTransform::Identity, W->Source, Why)) return Fail(Why, TEXT("READ_FAILED"));
-		for (const FStaticMaterial& Slot : SourceAsset->GetStaticMaterials())
-		{
-			UMaterialInterface* Material = Slot.MaterialInterface;
-			W->SourceMaterials.Add(Material);
-		}
+		for (const FStaticMaterial& Slot : SourceAsset->GetStaticMaterials()) SourceMaterials->Emplace(Slot.MaterialInterface);
 	}
 	for (const FVector3d& P : W->Source.Positions) W->Box += P;
-	double MaxBlend = 0.0, MaxInflate = 0.0;
+	double MaxBlend = 0.0;
 	bool bAdds = W->Source.NumTriangles() > 0;
+	TArray<FBox3d> Reach;
 	for (const FStrokeSpec& S : W->Strokes)
 	{
-		if (S.Stroke.Op != FStroke::EOp::Carve && S.Stroke.Op != FStroke::EOp::Paint) W->Box += S.Stroke.Bounds();
+		Reach.Add(S.Stroke.Bounds());
+		if (S.Stroke.Op != FStroke::EOp::Carve && S.Stroke.Op != FStroke::EOp::Paint) W->Box += Reach.Last();
 		bAdds |= S.Stroke.Op == FStroke::EOp::Add;
 		MaxBlend = FMath::Max(MaxBlend, S.Stroke.Blend);
-		if (S.Stroke.Op == FStroke::EOp::Inflate) MaxInflate = FMath::Max(MaxInflate, FMath::Abs(S.Stroke.Amount));
+	}
+	// Inflate strokes that overlap move one node by the sum of their amounts. The strokes reaching a node all reach
+	// within each other's bounds, so the largest sum over a stroke and those whose bounds meet its own bounds every
+	// node's total.
+	double MaxInflate = 0.0;
+	for (int32 A = 0; A < W->Strokes.Num(); ++A)
+	{
+		if (W->Strokes[A].Stroke.Op != FStroke::EOp::Inflate) continue;
+		double Sum = 0.0;
+		for (int32 B = 0; B < W->Strokes.Num(); ++B)
+		{
+			if (W->Strokes[B].Stroke.Op == FStroke::EOp::Inflate && Reach[A].Intersect(Reach[B])) Sum += FMath::Abs(W->Strokes[B].Stroke.Amount);
+		}
+		MaxInflate = FMath::Max(MaxInflate, Sum);
 	}
 	if (!bAdds) return Fail(TEXT("Nothing to sculpt: give meshPath (a static mesh to solidify) or at least one add stroke."), TEXT("INVALID_ARGUMENT"));
 	const double Longest = W->Box.GetSize().GetMax();
 	const int32 Resolution = int32(McpCharJson::Number(Payload, TEXT("resolution"), 128, 16, 384));
 	W->Voxel = McpCharJson::Number(Payload, TEXT("voxelSize"), Longest / Resolution, 1e-3, 1e5);
-	// The narrow band holds the true distance three voxels out, past the widest blend, so smooth unions see true values,
-	// and past the deepest inflate: a node clamped at the band, lowered by the inflate, must stay on its own side.
-	W->Band = FMath::Max3(3.0 * W->Voxel, MaxBlend + 2.0 * W->Voxel, MaxInflate + 2.0 * W->Voxel);
+	// The narrow band holds the true distance three voxels out, and past the widest blend once every inflate that can
+	// reach a node has moved it: a node clamped at the band stays on its own side, and smooth unions after the inflates
+	// still see true values.
+	W->Band = FMath::Max(3.0 * W->Voxel, MaxBlend + MaxInflate + 2.0 * W->Voxel);
 	W->Pad = FMath::CeilToInt32(W->Band / W->Voxel) + 1;
-	const FVector3d Cells = W->Box.GetSize() / W->Voxel + FVector3d(2 * W->Pad + 1);
-	if (Cells.GetMax() > 512 || Cells.X * Cells.Y * Cells.Z > 64e6)
-		return Fail(FString::Printf(TEXT("A %.0f x %.0f x %.0f grid is too large (512 per side, 64 million nodes): raise voxelSize or lower resolution."), Cells.X, Cells.Y, Cells.Z), TEXT("GRID_TOO_LARGE"));
+	// The nodes the grid allocates, as FGrid::Init rounds each axis up (counted once each side is known to fit).
+	const FVector3d Across = W->Box.GetSize() / W->Voxel + FVector3d(2 * W->Pad + 1);
+	const FIntVector Cells = Across.GetMax() < 1024 ? FGrid::DimsFor(W->Box, W->Voxel, W->Pad) : FIntVector(int32(FMath::Min(Across.GetMax(), 1e9)));
+	const int64 Nodes = int64(Cells.X) * Cells.Y * Cells.Z;
+	if (Cells.GetMax() > 512 || Nodes > 64000000)
+		return Fail(FString::Printf(TEXT("A %.0f x %.0f x %.0f grid is too large (512 per side, 64 million nodes): raise voxelSize or lower resolution."), FMath::CeilToDouble(Across.X), FMath::CeilToDouble(Across.Y),
+			FMath::CeilToDouble(Across.Z)), TEXT("GRID_TOO_LARGE"));
 	W->Iterations = int32(McpCharJson::Number(Payload, TEXT("smoothIterations"), 10, 0, 500));
 	W->Lambda = McpCharJson::Number(Payload, TEXT("lambda"), 0.5, 0.01, 1.0);
 	const double PassBand = McpCharJson::Number(Payload, TEXT("passBand"), 0.1, 0.01, 1.0 / W->Lambda - 0.01);
 	W->Mu = TaubinMu(W->Lambda, PassBand);
-	if (TaubinHighGain(W->Lambda, W->Mu) > 1.0)
+	// The filter's gains, checked only when it runs: no step is taken with smoothIterations 0.
+	if (W->Iterations > 0 && TaubinHighGain(W->Lambda, W->Mu) > 1.0)
 		return Fail(FString::Printf(TEXT("lambda %g with passBand %g gives mu %g, whose steps grow the finest wrinkles %.3f times each (|(1 - 2 lambda)(1 - 2 mu)| must be at most 1): lower lambda or passBand."),
 			W->Lambda, PassBand, W->Mu, TaubinHighGain(W->Lambda, W->Mu)), TEXT("INVALID_ARGUMENT"));
-	const double Growth = FMath::Pow(TaubinPeakGain(W->Lambda, W->Mu), double(W->Iterations));
+	const double Growth = W->Iterations > 0 ? FMath::Pow(TaubinPeakGain(W->Lambda, W->Mu), double(W->Iterations)) : 1.0;
 	if (Growth > MaxTaubinGrowth)
 		return Fail(FString::Printf(TEXT("lambda %g with passBand %g over %d steps would grow the surface's waves near the pass band %.3g times (at most %g): lower passBand or smoothIterations."),
 			W->Lambda, PassBand, W->Iterations, Growth, MaxTaubinGrowth), TEXT("INVALID_ARGUMENT"));
 	W->Tolerance = McpCharJson::Number(Payload, TEXT("tolerance"), W->Voxel, 1e-6, 1e5);
 	W->MaxVolumeChange = McpCharJson::Number(Payload, TEXT("maxVolumeChange"), 0.01, 0.0, 1.0);
+	// What the sculpt holds: the field, 4 bytes a node, 32 more while a source is solidified (its nodes and winding
+	// numbers), and the surface taken from it, about 2,400 bytes a cell of the grid's faces (its vertices, triangles,
+	// corner normals, rings and the smoothing's copies).
+	const int64 Faces = int64(Cells.X) * Cells.Y + int64(Cells.Y) * Cells.Z + int64(Cells.Z) * Cells.X;
+	const int64 Bytes = Nodes * (W->Source.NumTriangles() > 0 ? 36 : 4) + Faces * 2400;
 	const McpCharWork::FRun Run = McpCharWork::Begin(Self, RequestId, TEXT("manage_geometry compile_sculpt"));
-	McpCharWork::Then(Run, [W, Run]() { W->bOk = RunSculpt(*W, Run); }, [W, Run, Socket, Start](UEngineWireSubsystem& Owner) { ScAnswer(Owner, W, Run, Socket, Start); });
+	McpCharWork::Then(Run, Bytes, [W, Run]() { W->bOk = RunSculpt(*W, Run); }, [W, SourceMaterials, Run, Socket, Start](UEngineWireSubsystem& Owner) { ScAnswer(Owner, W, SourceMaterials, Run, Socket, Start); });
 	return true;
 }
 #else

@@ -102,9 +102,6 @@ bool HandleBakeMeshMaps(UEngineWireSubsystem& Self, const FString& RequestId, co
 	if (!CheckTexturePaths(Folder, Base, O.SlotColors.Num() > 0, Why, PathCode)) return Fail(Why, PathCode);
 	if (W->bRepacked)
 	{
-		// The memory a bake holds, refused before the repack writes anything (for the tiles asked for, at most those used).
-		const FString Over = BakeOverBudget(O, Tiles);
-		if (!Over.IsEmpty()) return Fail(Over, TEXT("BUDGET_EXCEEDED"));
 		const FString DefaultMesh = FString::Printf(TEXT("SM_%s_Low"), *Base);
 		const TSharedPtr<FJsonObject> MeshPayload = MakeShared<FJsonObject>();
 		MeshPayload->SetStringField(TEXT("outputPath"), McpCharJson::String(Payload, TEXT("outputMeshPath"), *(Folder / DefaultMesh)));
@@ -113,7 +110,8 @@ bool HandleBakeMeshMaps(UEngineWireSubsystem& Self, const FString& RequestId, co
 		if (McpCharWork::ReadsFrom(MeshPath, Sources, Why, PathCode)) return Fail(Why, PathCode);
 		UObject* Existing = nullptr;
 		if (!McpCheckOwnOutputPath(MeshPath, UStaticMesh::StaticClass(), Low, Existing, Why, PathCode)) return Fail(Why, PathCode);
-		Baked = Repack(Low, Tiles, O.Resolution, O.Padding, MeshPath, W->Result, Code, Why);
+		// The memory a bake holds is checked against the tiles the packing plan uses, before the repack writes anything.
+		Baked = Repack(Low, Tiles, O.Resolution, O.Padding, MeshPath, [&O](int32 TilesUsed) { return BakeOverBudget(O, TilesUsed); }, W->Result, Code, Why);
 		if (!Baked) return Fail(Why, Code);
 	}
 	if (!ReadLow(Baked, W->Low, Why)) return Fail(Why, TEXT("READ_FAILED"));
@@ -131,8 +129,12 @@ bool HandleBakeMeshMaps(UEngineWireSubsystem& Self, const FString& RequestId, co
 	W->LowPath = Baked->GetPathName();
 	W->LowName = Baked->GetName();
 	W->HighName = HighAsset->GetName();
+	W->HighPath = HighAsset->GetPathName();
+	W->LowAsset = Baked;
+	W->HighAsset = HighAsset;
 	const McpCharWork::FRun Run = McpCharWork::Begin(Self, RequestId, TEXT("manage_geometry bake_mesh_maps"));
-	McpCharWork::Then(Run, [W, Run]() { W->bDone = RunBake(*W, Run); }, [W, Run, Socket](UEngineWireSubsystem& Owner) { AnswerBake(Owner, W, Run, Socket); });
+	const int64 Bytes = BakeBytes(O.Resolution, Used, O.SlotColors.Num() > 0, O.CurvatureScale > 0.0) + HighTriangleBytes * W->HighMesh.NumTriangles();
+	McpCharWork::Then(Run, Bytes, [W, Run]() { W->bDone = RunBake(*W, Run); }, [W, Run, Socket](UEngineWireSubsystem& Owner) { AnswerBake(Owner, W, Run, Socket); });
 	return true;
 }
 #else
