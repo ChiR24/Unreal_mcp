@@ -36,10 +36,15 @@ const characterSources = (): string[] =>
     .filter((file) => !/\/Tests\/|Tests\.cpp$/u.test(file));
 const stripAll = (source: string): string => source.replace(/\/\*[\s\S]*?\*\//gu, ' ').replace(/\/\/[^\n]*/gu, ' ');
 
-// The loops a TActorIterator drives: each for header with its body (a braced block, or one statement).
-const actorLoops = (text: string): string[] => {
-  const loops: string[] = [];
-  for (const found of text.matchAll(/for\s*\(\s*TActorIterator<[^;]*?>\s+It\b/gu)) {
+// The loops a TActorIterator drives: each for header with its body (a braced block, or one statement), and the name of
+// its iterator.
+interface ActorLoop {
+  loop: string;
+  it: string;
+}
+const actorLoops = (text: string): ActorLoop[] => {
+  const loops: ActorLoop[] = [];
+  for (const found of text.matchAll(/for\s*\(\s*(?:const\s+)?TActorIterator<[^;]*?>\s+(\w+)\b/gu)) {
     let at = text.indexOf('(', found.index);
     for (let depth = 0; at < text.length; at++) {
       if (text[at] === '(') depth++;
@@ -54,20 +59,34 @@ const actorLoops = (text: string): string[] => {
       else if ((c === ')' || c === '}') && --depth === 0 && braced) break;
       else if (c === ';' && depth === 0 && !braced) break;
     }
-    loops.push(text.slice(found.index, end + 1));
+    loops.push({ loop: text.slice(found.index, end + 1), it: found[1] ?? 'It' });
   }
   return loops;
 };
 
-// An actor matched by its label or name: what a caller names it by.
-const NAME_MATCH = new RegExp(
-  [
-    String.raw`(?:It->(?:GetActorLabel|GetActorNameOrLabel|GetName|GetFName|GetPathName)\(\)|LabelOf\(\*\*It\))\s*(?:==|!=|\.Equals\()`,
-    String.raw`(?:==|!=)\s*It->(?:GetActorLabel|GetActorNameOrLabel|GetName|GetFName|GetPathName)\(\)`,
-    String.raw`Contains\(\s*It->(?:GetActorLabel|GetActorNameOrLabel|GetName|GetFName)\(\)\s*\)`,
-  ].join('|'),
-  'u',
-);
+// An actor matched by its label or name through the loop's iterator It: what a caller names it by.
+const nameMatch = (it: string): RegExp =>
+  new RegExp(
+    [
+      String.raw`(?:\b${it}->(?:GetActorLabel|GetActorNameOrLabel|GetName|GetFName|GetPathName)\(\)|LabelOf\(\*\*${it}\))\s*(?:==|!=|\.Equals\()`,
+      String.raw`(?:==|!=)\s*\b${it}->(?:GetActorLabel|GetActorNameOrLabel|GetName|GetFName|GetPathName)\(\)`,
+      String.raw`Contains\(\s*\b${it}->(?:GetActorLabel|GetActorNameOrLabel|GetName|GetFName)\(\)\s*\)`,
+    ].join('|'),
+    'u',
+  );
+
+// The rule's answer leaving the iterator's actor out before the loop picks it: `if (!Rule(*It)) continue;` (other
+// conditions may follow, OR'ed), ahead of any name match. A call whose answer is ignored guards nothing.
+const ruleSkips = (it: string): RegExp =>
+  new RegExp(String.raw`if\s*\(\s*!\s*McpCapabilityPrincipal::ActiveRequestPermitsObject\(\s*\*${it}\s*\)\s*(?:\|\|[^;{]*)?\)\s*continue\s*;`, 'u');
+
+// A loop that picks an actor by name without the rule's answer leaving out the actors the caller may not touch.
+const unchecked = ({ loop, it }: ActorLoop): boolean => {
+  const named = nameMatch(it).exec(loop);
+  if (!named) return false;
+  const guard = ruleSkips(it).exec(loop);
+  return !guard || guard.index > named.index;
+};
 
 describe('actor finders keep a path-restricted caller inside its prefixes', () => {
   it('the character pack and its bridges match a named actor only through the finders or the rule', () => {
@@ -80,10 +99,21 @@ describe('actor finders keep a path-restricted caller inside its prefixes', () =
     expect(files.length).toBeGreaterThan(100);
     for (const file of files) {
       const text = stripAll(readFileSync(join(plugins, file), 'utf8'));
-      const unchecked = actorLoops(text).filter((loop) => NAME_MATCH.test(loop) && !loop.includes(RULE));
-      if (unchecked.length > 0) raw.push(`${file}: ${unchecked.length}`);
+      const open = actorLoops(text).filter(unchecked);
+      if (open.length > 0) raw.push(`${file}: ${open.length}`);
     }
     expect(raw).toEqual([]);
+  });
+
+  it('the loop check refuses an unchecked loop whatever its iterator is called, and a rule call whose answer is ignored', () => {
+    const verdicts = (source: string): boolean[] => actorLoops(source).map(unchecked);
+    const pick = 'if (Actor->GetActorLabel() == Name) return *Actor;';
+    expect(verdicts(`for (TActorIterator<AActor> Actor(World); Actor; ++Actor) { ${pick} }`)).toEqual([true]);
+    expect(verdicts(`for (TActorIterator<AActor> It(World); It; ++It) { ${RULE}(*It); if (It->GetActorLabel() == Name) return *It; }`)).toEqual([true]);
+    expect(verdicts(`for (TActorIterator<AActor> It(World); It; ++It) { if (It->GetActorLabel() == Name) { if (!${RULE}(*It)) continue; return *It; } }`)).toEqual([true]);
+    expect(verdicts(`for (TActorIterator<AActor> Actor(World); Actor; ++Actor) { if (!${RULE}(*Actor)) continue; ${pick} }`)).toEqual([false]);
+    expect(verdicts(`for (TActorIterator<AActor> It(World); It; ++It) { if (!${RULE}(*It) || !It->IsA(AStaticMeshActor::StaticClass())) continue; if (It->GetActorLabel() == Name) return *It; }`)).toEqual([false]);
+    expect(verdicts('for (TActorIterator<AActor> It(World); It; ++It) Count++;')).toEqual([false]);
   });
 
   it('Geometry finds its actors through the shared class finder', () => {
