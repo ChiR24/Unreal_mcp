@@ -75,37 +75,42 @@ bool FMcpBridgeSocketTlsCloseWhileWriteWaitsTest::RunTest(const FString& Paramet
 	// and the write ends with it.
 	std::atomic<double> WaitingSince{0.0};
 	std::atomic<double> WriterEnded{0.0};
+	std::atomic<bool> bLastRefused{false};
 	const FString Reply = FString::ChrN(256 * 1024, TEXT('r'));
-	TFuture<void> Writer = Async(EAsyncExecution::Thread, [&Tls, &Reply, &WaitingSince, &WriterEnded] {
+	TFuture<void> Writer = Async(EAsyncExecution::Thread, [&Tls, &Reply, &WaitingSince, &WriterEnded, &bLastRefused] {
 		for (int32 Count = 0; Count < 128; ++Count)
 		{
 			WaitingSince = FPlatformTime::Seconds();
 			const bool bSent = Tls.Connection->Send(Reply);
+			WriterEnded = FPlatformTime::Seconds();
 			WaitingSince = 0.0;
 			if (!bSent)
 			{
+				bLastRefused = true;
 				break;
 			}
 		}
-		WriterEnded = FPlatformTime::Seconds();
 	});
-	// A send that has not returned for 0.3 s waits on the peer: each one that goes takes a few milliseconds.
+	// A send that has not returned for 0.3 s waits on the peer in the socket wait (WaitToSend, which ends it at 2 s): each
+	// one that goes takes a few milliseconds. The close must find that same send still waiting, so the send has to end
+	// after the close begins, refused.
 	const double GiveUp = FPlatformTime::Seconds() + 10.0;
 	double Since = 0.0;
 	while (FPlatformTime::Seconds() < GiveUp && !((Since = WaitingSince) > 0.0 && FPlatformTime::Seconds() - Since > 0.3))
 	{
 		FPlatformProcess::Sleep(0.01f);
 	}
-	const bool bWriteWaits = WaitingSince > 0.0;
 	const double CloseAt = FPlatformTime::Seconds();
+	const bool bWriteWaits = Since > 0.0 && WaitingSince == Since && CloseAt - Since < 1.5;
 	Tls.Connection->Close();
 	const double CloseTook = FPlatformTime::Seconds() - CloseAt;
 	Writer.Wait();
 	const double WriteEndedAfter = WriterEnded - CloseAt;
 
-	TestTrue(TEXT("a write waits on the peer"), bWriteWaits);
+	TestTrue(FString::Printf(TEXT("a write waits on the peer when the close begins (for %.2f s)"), CloseAt - Since), bWriteWaits);
 	TestTrue(FString::Printf(TEXT("the close does not wait for it (%.2f s)"), CloseTook), CloseTook < 0.5);
-	TestTrue(FString::Printf(TEXT("and the write ends with the close (%.2f s after it)"), WriteEndedAfter), WriteEndedAfter < 0.5);
+	TestTrue(FString::Printf(TEXT("and that write ends with the close, refused (%.2f s after it)"), WriteEndedAfter),
+		bLastRefused && WriteEndedAfter >= 0.0 && WriteEndedAfter < 0.5);
 	return true;
 }
 

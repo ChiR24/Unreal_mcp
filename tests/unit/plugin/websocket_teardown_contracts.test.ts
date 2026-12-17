@@ -91,22 +91,25 @@ describe('WebSocket connection teardown contract', () => {
     const frame = sliceBetween(send, 'bool FMcpBridgeWebSocket::SendFrame(', '\n}\n');
     expect(frame.indexOf('WaitToSend(Seconds)')).toBeGreaterThan(-1);
     expect(frame.indexOf('WaitToSend(Seconds)')).toBeLessThan(frame.indexOf('SendRaw('));
-    expect(read('McpBridgeWebSocket.h')).toMatch(/bool SendFrame\(const TArray<uint8>& Frame, double Seconds = 2\.0\);/u);
+    // Every write waits 2 s at most unless its caller says otherwise.
+    expect(read('McpBridgeWebSocket.h')).toMatch(/bool\s+SendFrame\(\s*const\s+TArray<uint8>\s*&\s*\w+\s*,\s*double\s+\w+\s*=\s*2(?:\.0)?\s*\)/u);
     const wait = sliceBetween(send, 'int32 FMcpBridgeWebSocket::WaitToSend(', '\n}\n');
     expect(wait).toContain('WaitNativeSocket(!bTlsSendWantsRead, Seconds)');
     // The upgrade's 101 response is written through the same bounded write.
     const upgrade = sliceBetween(read('McpBridgeWebSocketServerHandshake.cpp'), 'Switching Protocols', 'Server handshake completed');
-    expect(upgrade).toContain('SendFrame(ResponseBytes)');
+    expect(upgrade).toMatch(/SendFrame\(\s*\w+\s*\)/u);
     expect(upgrade).not.toContain('SendRaw(');
   });
 
   it('closes without waiting on a write that holds the send lock, and ends a held connection on the wire', () => {
     const socket = read('McpBridgeWebSocket.cpp');
     const close = sliceBetween(socket, 'void FMcpBridgeWebSocket::Close(', '\n}\n');
-    expect(close).toMatch(/SendCloseFrame\(StatusCode, Reason, true\);[\s\S]*InterruptNativeSocket\(\);/u);
+    expect(close).toMatch(/SendCloseFrame\([^;]*,\s*true\s*\)\s*;[\s\S]*InterruptNativeSocket\(\)/u);
     const control = sliceBetween(read('McpBridgeWebSocketFrameSend.cpp'), 'bool FMcpBridgeWebSocket::SendControlFrame(', '\n}\n');
-    expect(control).toMatch(/if \(bOnlyIfFree\) \{[\s\S]*FScopeTryLock Guard\(&SendMutex\);[\s\S]*SendFrame\(Frame, 0\.0\)/u);
+    expect(control).toMatch(/if\s*\(\s*bOnlyIfFree\s*\)\s*\{[\s\S]*FScopeTryLock\s+\w+\s*\(\s*&SendMutex\s*\)\s*;[\s\S]*SendFrame\(\s*\w+\s*,\s*0(?:\.0)?\s*\)/u);
     const teardown = sliceBetween(socket, 'void FMcpBridgeWebSocket::TearDown(', '\n}\n');
-    expect(teardown).toMatch(/FScopeLock Guard\(&SendMutex\);[\s\S]*InterruptNativeSocket\(\);/u);
+    expect(teardown).toMatch(/FScopeLock\s+\w+\s*\(\s*&SendMutex\s*\)\s*;[\s\S]*InterruptNativeSocket\(\)/u);
+    // A Close that begins while Connect starts the worker leaves the worker stopped: Connect never clears bStopping.
+    expect(sliceBetween(socket, 'void FMcpBridgeWebSocket::Connect(', '\n}\n')).not.toMatch(/bStopping\s*=\s*false/u);
   });
 });
