@@ -113,6 +113,16 @@ void TransferAttributes(const AttributedMesh& source, const FastWindingNumber& s
 /** The remesh (thickness 0) or solidify (thickness > 0) of one shell as a level set through Manifold. */
 bool RemeshShell(const AttributedMesh& source, const RepairOptions& options, double thickness, ShellOutcome& outcome, double& edgeLength);
 
+/**
+ * The repaired shells unioned into output, at most maxTriangles, bounded before the union runs and checked before
+ * anything measures its result: RESULT_TOO_LARGE when the shells alone, or with the pairs of their triangles that cross
+ * (counted only up to what fits: a union adds at most 12 triangles a crossing pair, its cut ending at two edge-face
+ * crossings, each a new vertex on at most three faces that each take two more triangles a vertex), could make more,
+ * and when the union made more; UNION_FAILED when Manifold refused them.
+ */
+bool UnionWithin(const std::vector<AttributedMesh>& shells, size_t maxTriangles, const ParallelForFn& parallelFor, AttributedMesh& output,
+                 std::string& errorCode, std::string& error);
+
 /** The remesh, its grid doubled from options.resolution up to options.maxResolution (and the memory cap) until its
  *  deviation from the source is at most allowed; with shellThickness > 0 (an open surface), a shell around the
  *  surface at least two cells thick is tried at each grid too. The closest result is kept (its tier says which). */

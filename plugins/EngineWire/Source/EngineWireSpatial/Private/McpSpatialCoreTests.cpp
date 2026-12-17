@@ -9,6 +9,7 @@
 #include <atomic>
 #include <new>
 #include <stdexcept>
+#include <thread>
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpSpatialCoreTest, "EngineWire.Spatial.Core", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -75,6 +76,33 @@ bool FMcpSpatialCoreTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("left clear, Analyze counts the crossing faces"), Crossed.ErrorCode.IsEmpty() && Crossed.SelfIntersections > 0);
     TestTrue(TEXT("the scan names them"), McpSpatial::CrossingTriangles(Two, 1e-6, 100000, &Stop).Num() > 0);
     TestTrue(TEXT("and the tree is built"), Halted.Build(Two.Positions, Two.Indices, 2.0, 2, &Stop) && !Halted.IsEmpty());
+    // The exact repair unions the two within MaxOutputTriangles, refused before the union runs when they cross too much.
+    McpSpatial::FRepairOptions Bounded;
+    Bounded.Mode = McpSpatial::ERepairMode::Exact;
+    Bounded.MaxOutputTriangles = 30;
+    McpSpatial::FMesh Joined;
+    McpSpatial::FRepairReport Joining;
+    TestTrue(TEXT("their union is refused past 30 triangles"), !McpSpatial::Repair(Two, Bounded, Joined, Joining) && Joining.ErrorCode == TEXT("RESULT_TOO_LARGE"));
+    Bounded.MaxOutputTriangles = 4000000;
+    TestTrue(TEXT("and made within the default"), McpSpatial::Repair(Two, Bounded, Joined, Joining) && Joining.ErrorCode.IsEmpty() && Joined.NumTriangles() > 0);
+    // Raised while the scan runs (60000 parallel triangles: every box overlaps every other, no pair crosses, so the sweep
+    // alone would take seconds), the stop ends it within a moment, with no pair.
+    McpSpatial::FMesh Stack;
+    for (int32 I = 0; I < 60000; ++I)
+    {
+        Stack.Positions.Append({FVector3d(0, 0, I * 1e-5), FVector3d(10, 0, I * 1e-5 + 5), FVector3d(0, 10, I * 1e-5 + 5)});
+        Stack.Indices.Append({3 * I, 3 * I + 1, 3 * I + 2});
+    }
+    std::atomic<bool> Late{false};
+    std::atomic<double> Ended{0.0};
+    int32 Found = -1;
+    std::thread Scan([&Stack, &Late, &Ended, &Found] { Found = McpSpatial::CrossingTriangles(Stack, -1.0, 100000, &Late).Num(); Ended = FPlatformTime::Seconds(); });
+    FPlatformProcess::Sleep(0.3f);
+    const bool bRunning = Ended.load() == 0.0;
+    const double Raised = FPlatformTime::Seconds();
+    Late = true;
+    Scan.join();
+    TestTrue(FString::Printf(TEXT("a stop raised mid-scan ends it (%.1f ms after) with no pair"), (Ended.load() - Raised) * 1000.0), bRunning && Found == 0 && Ended.load() - Raised < 0.1);
 
     McpSpatial::FMesh Partial = Cube();
     Partial.Indices.Pop();
