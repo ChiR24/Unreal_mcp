@@ -186,13 +186,13 @@ FString ReplaceAt(const FString& Root, const FString& Relative, TArrayView<const
 	// Made only where no file is, readable by this user alone until it has the access of the file it replaces.
 	const FString Made = BesideName(Leaf, TEXT("mcp-new"));
 	const int File = openat(Folder, TCHAR_TO_UTF8(*Made), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
-	const bool bWritten = File >= 0 && WriteAll(File, Bytes);
+	const bool bOwn = File >= 0 && OwnOnly(File), bWritten = bOwn && WriteAll(File, Bytes);
 	struct stat Stat;
 	const FMcpProjectFileStamp New = File >= 0 && fstat(File, &Stat) == 0 ? StampOf(Stat) : FMcpProjectFileStamp();
 	FString Aside, Why;
 	int Held = -1;
 	bool bPut = false;
-	if (!bWritten) Why = File < 0 ? NotOpened : TEXT("the write failed");
+	if (!bWritten) Why = File < 0 ? NotOpened : !bOwn ? TEXT("its new file could not be closed to other users, so nothing was changed") : TEXT("the write failed");
 	else if (!MoveAside(Folder, Leaf, Aside, Held, Error)) Why = Error == ENOENT ? Gone : Error == EPERM ? OtherFile : TEXT("it could not be moved aside to be checked");
 	else if (const TCHAR* Other = NotExpected(Held, Expected)) Why = MoveBack(Folder, Aside, Leaf, Other);
 	else if (const TCHAR* Access = KeepAccess(Held, File)) Why = MoveBack(Folder, Aside, Leaf, Access);

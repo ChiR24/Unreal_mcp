@@ -9,6 +9,7 @@
 
 #if !PLATFORM_WINDOWS
 #include "Foundation/BridgeHelpers/Security/McpProjectFileOpen.h"
+#include <errno.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -276,6 +277,13 @@ bool FMcpProjectFileAccessTest::RunTest(const FString& Parameters)
 		const ssize_t Got = bPut ? getxattr(TCHAR_TO_UTF8(*File), "system.posix_acl_access", After.GetData(), After.Num()) : -1;
 		After.SetNum(FMath::Max(0, int32(Got)));
 		TestTrue(TEXT("the access list is kept by the new bytes"), bPut && Load(File) == Ours && After == Acl);
+		// A file with no list of its own, in a folder whose default list names user 1234: the new bytes take none from it.
+		const FString Plain = Folder / TEXT("plain.dna");
+		const bool bDefault = setxattr(TCHAR_TO_UTF8(*Folder), "system.posix_acl_default", Acl.GetData(), Acl.Num(), 0) == 0 && McpWriteProjectFile(Plain, Theirs, Why);
+		TestTrue(TEXT("set up"), bDefault && removexattr(TCHAR_TO_UTF8(*Plain), "system.posix_acl_access") == 0 && chmod(TCHAR_TO_UTF8(*Plain), 0640) == 0 && McpReadProjectFile(Plain, Read, Kept, Why));
+		const bool bPlain = McpReplaceProjectFile(Plain, Ours, Kept, Put, Why) && Load(Plain) == Ours && stat(TCHAR_TO_UTF8(*Plain), &Stat) == 0 && (Stat.st_mode & 07777) == 0640;
+		TestTrue(FString::Printf(TEXT("no access list is passed down to the new bytes (%s)"), *Why), bPlain && getxattr(TCHAR_TO_UTF8(*Plain), "system.posix_acl_access", nullptr, 0) < 0 && errno == ENODATA);
+		removexattr(TCHAR_TO_UTF8(*Folder), "system.posix_acl_default");
 	}
 #endif
 

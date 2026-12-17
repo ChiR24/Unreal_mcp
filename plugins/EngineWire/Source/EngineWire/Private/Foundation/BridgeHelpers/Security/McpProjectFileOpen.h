@@ -30,7 +30,7 @@
 #include <sys/syscall.h>
 #include <sys/xattr.h>
 #elif PLATFORM_APPLE
-#include <copyfile.h>
+#include <sys/acl.h>
 #endif
 #endif
 
@@ -255,6 +255,23 @@ inline const TCHAR* NotExpected(int Held, const FMcpProjectFileStamp& Expected)
 	return StampOf(Stat) == Expected ? nullptr : OtherFile;
 }
 
+// The new file open, before any byte is in it, closed to all but this user: an access list it took from its folder's
+// default one goes (on Linux the mode set later would open its entries, on Apple they apply at once). False when it
+// cannot be.
+inline bool OwnOnly(int File)
+{
+#if PLATFORM_LINUX
+	return fremovexattr(File, "system.posix_acl_access") == 0 || errno == ENODATA || errno == ENOTSUP;
+#elif PLATFORM_APPLE
+	const acl_t None = acl_init(0);
+	const bool bCleared = None && (acl_set_fd_np(File, None, ACL_TYPE_EXTENDED) == 0 || errno == ENOTSUP);
+	if (None) acl_free(None);
+	return bCleared;
+#else
+	return true;
+#endif
+}
+
 // Who may read and write the file held as From (its owner and group, its mode bits, and its access list where the
 // file system keeps one) given to the file To before To takes its place: nullptr, or why it could not be all of it.
 inline const TCHAR* KeepAccess(int From, int To)
@@ -273,7 +290,11 @@ inline const TCHAR* KeepAccess(int From, int To)
 	const ssize_t Got = fgetxattr(From, Acl, Entries.GetData(), Entries.Num());
 	if (Got < 0 || fsetxattr(To, Acl, Entries.GetData(), size_t(Got), 0) != 0) return Refused;
 #elif PLATFORM_APPLE
-	if (fcopyfile(From, To, nullptr, COPYFILE_ACL) != 0) return Refused;
+	const acl_t Entries = acl_get_fd_np(From, ACL_TYPE_EXTENDED);
+	if (!Entries) return errno == ENOENT || errno == ENOTSUP ? nullptr : Refused; // none beyond the mode bits
+	const bool bSet = acl_set_fd_np(To, Entries, ACL_TYPE_EXTENDED) == 0;
+	acl_free(Entries);
+	if (!bSet) return Refused;
 #endif
 	return nullptr;
 }
@@ -290,10 +311,11 @@ inline FString MoveBack(int Folder, const FString& Aside, const FString& Leaf, c
 inline FString CopyBeside(int Folder, const FString& Leaf, int Held)
 {
 	const FString Name = BesideName(Leaf, TEXT("mcp-kept"));
-	const int Out = openat(Folder, TCHAR_TO_UTF8(*Name), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0664);
+	// The copy has the access of the file it copies before a byte of it is written.
+	const int Out = openat(Folder, TCHAR_TO_UTF8(*Name), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
 	TArray<uint8> Buffer;
 	Buffer.SetNumUninitialized(1 << 16);
-	ssize_t Got = 1;
+	ssize_t Got = Out >= 0 && OwnOnly(Out) && !KeepAccess(Held, Out) ? 1 : -1;
 	for (off_t At = 0; Out >= 0 && Got > 0; At += Got)
 	{
 		Got = pread(Held, Buffer.GetData(), Buffer.Num(), At);
