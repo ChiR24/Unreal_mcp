@@ -357,6 +357,21 @@ describe('applyFolds position math and throw paths', () => {
     expect(() => createCapabilityRecord(record)).not.toThrow();
   });
 
+  it('reads a plain alias member as the default variant\'s twin, and refuses one that dispatches as another variant', () => {
+    const says = (record: CapabilityRecordSource, line: string): CapabilityRecordSource =>
+      ({ ...record, discovery: { ...record.discovery, whenToUse: [line] } });
+    const one = says(member('q_one', {}, []), 'One is wanted.');
+    const two = says(member('q_two', {}, []), 'Two is wanted.');
+    const old = says(member('legacy_extra', {}, []), 'Callers know the old name.');
+    const spec: FoldSpec = { primary: 'q_one', selector: 'which', summary: 's', members: { one: 'q_one', two: 'q_two' }, aliasMembers: ['legacy_extra'] };
+    // Its line is the default variant's: left bare, it showed in the other variant's own describe too.
+    const record = applyFolds([one, two, old], [spec], 'system_control')[0] as CapabilityRecordSource;
+    expect(record.discovery.whenToUse).toEqual(['which=one: One is wanted.', 'which=two: Two is wanted.', 'which=one: Callers know the old name.']);
+    // An old name that runs what the other variant runs must say so (the map form), or it reads as the default.
+    const twin: CapabilityRecordSource = { ...old, routing: { ...old.routing, dispatchAction: two.routing.dispatchAction } };
+    expect(() => applyFolds([one, two, twin], [spec], 'system_control')).toThrow(/dispatches as 'q_two' does/);
+  });
+
   it('lets a pinned alias member with no record of its own stand in with the member its pin selects', () => {
     // A name callers invent for one variant (connect_nodes for edit_graph's connect_pins) has no authored record.
     const record = foldTwo({}, {}, [], { ...FOLD, aliasMembers: { two: 'invented_name' } });

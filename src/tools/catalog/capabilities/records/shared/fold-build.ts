@@ -207,6 +207,16 @@ export function buildFolded(
   }
   // The value an omitted selector takes: the primary's own, else the one the spec names (the gateway applies it).
   const primaryValue = entries[primaryIndex]?.value ?? spec.selectorDefault;
+  // An old name kept with no pin is taken for the twin of the variant an omitted selector runs: its lines and examples
+  // are shown as that variant's. One that dispatches as another variant does (save_level_as, the twin of save_as)
+  // must carry that variant's value, which aliasMembers' map form gives it.
+  entries.forEach((entry, index) => {
+    if (selector === undefined || entry.value !== undefined || entry.pin !== undefined) return;
+    const twin = selected.find((other) => members[entries.indexOf(other)]?.routing.dispatchAction === members[index]?.routing.dispatchAction);
+    if (twin !== undefined && twin.value !== primaryValue) {
+      throw new Error(`fold ${spec.primary}: old name '${entry.action}' dispatches as '${twin.action}' does: list it under aliasMembers as { ${twin.value}: '${entry.action}' }`);
+    }
+  });
   const memberActions = new Set(entries.map((entry) => entry.action));
 
   const inputProperties: Record<string, JsonValue> = {
@@ -283,11 +293,14 @@ export function buildFolded(
   // ("press play", "actor position", "create actor") out of search.
   const topics = unique([spec.primary, ...(spec.topics ?? []), ...derivedTopics]);
   // A member's line holds for its own variant: "PIE is already running" is why play refuses, not
-  // stop. A line every variant carries stays bare; the rest name the variants they are about.
+  // stop. A line every variant carries stays bare; the rest name the variants they are about. An old name kept with
+  // no pin (aliasMembers) is checked as the variant an omitted selector runs and is that variant's twin (the check
+  // above), so its lines are that variant's: left bare, "use the destroy_actor verb" showed under delete_by_tag's
+  // own describe.
   const variantLines = (pick: (member: CapabilityRecordSource) => readonly string[]): string[] => {
     const owners = new Map<string, Set<string>>();
     members.forEach((member, index) => {
-      const value = entries[index]?.value ?? entries[index]?.pin;
+      const value = entries[index]?.value ?? entries[index]?.pin ?? primaryValue;
       for (const line of pick(member)) {
         const values = owners.get(line) ?? new Set<string>();
         if (value !== undefined) values.add(value);
