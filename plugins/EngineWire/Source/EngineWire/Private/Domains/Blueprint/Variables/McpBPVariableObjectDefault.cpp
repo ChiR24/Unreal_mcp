@@ -9,6 +9,7 @@
 
 #include "Engine/Blueprint.h"
 #include "Kismet2/BlueprintEditorUtils.h"
+#include "Misc/Optional.h"
 #include "UObject/UnrealType.h"
 
 namespace McpBlueprintHandlers {
@@ -132,7 +133,9 @@ bool McpApplyVariableDefault(UBlueprint *Blueprint, FName VarName,
     return false;
   }
   const TArray<UObject *> Followers = McpPropertyCdoPropagation::CollectFollowers(CDO, VarName.ToString());
-  const FKept Kept(Property, CDO);
+  // Freed through the property, so it is let go before a compile below rebuilds the class and frees that property.
+  TOptional<FKept> Kept;
+  Kept.Emplace(Property, CDO);
   FString Text;
   if (McpJsonScalarToString(Value, Text)) {
     // Empty text is the zero value. The compiler skips an empty default and keeps the class default object's value,
@@ -145,7 +148,7 @@ bool McpApplyVariableDefault(UBlueprint *Blueprint, FName VarName,
       return false;
     }
     const TArray<UObject *> Changed = Changing(CDO, Property, Followers);
-    if (Kept.Refuses(Changed, OutError, OutCode)) {
+    if (Kept->Refuses(Changed, OutError, OutCode)) {
       return false;
     }
     Blueprint->NewVariables[Index].DefaultValue = Text;
@@ -157,9 +160,10 @@ bool McpApplyVariableDefault(UBlueprint *Blueprint, FName VarName,
     return false;
   }
   const TArray<UObject *> Changed = Changing(CDO, Property, Followers);
-  if (Kept.Refuses(Changed, OutError, OutCode)) {
+  if (Kept->Refuses(Changed, OutError, OutCode)) {
     return false;
   }
+  Kept.Reset();
   bool bExact = true;
   FString DefaultText = ExactText(Property, Property->ContainerPtrToValuePtr<void>(CDO), bExact);
   if (!bExact) {
