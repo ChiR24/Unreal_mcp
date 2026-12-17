@@ -105,4 +105,6 @@ namespace McpGeneratedConsoleCommandPolicy
         {TEXT("sendtoconsole"), 0},
         {TEXT("setbind"), 1},
     };
+    // How many of them one command may nest; a command that nests more is refused.
+    static constexpr int32 MAX_FORWARDS = 4;
 }

@@ -240,3 +240,7 @@ export const CONSOLE_COMMAND_FORWARDERS = [
   { name: 'sendtoconsole', args: 0 },
   { name: 'setbind', args: 1 },
 ] as const satisfies readonly { readonly name: string; readonly args: number }[];
+
+// How many of them one command may nest (SetBind K SendToConsole ServerExec stat fps nests three). A command that nests
+// more is refused, so a check never follows an unbounded chain.
+export const CONSOLE_COMMAND_MAX_FORWARDS = 4;

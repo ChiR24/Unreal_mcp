@@ -78,6 +78,7 @@ inline bool McpConsoleRefusal(const FString& Command, FString& OutWhy, FString& 
         OutWhy = TEXT("Command blocked for security");
         OutCode = TEXT("COMMAND_BLOCKED");
     }
+    // A command IsBlockedCommand lets through nests at most MAX_FORWARDS forwarders, so this ends.
     for (FString Each = Command, Next; OutCode.IsEmpty(); Each = MoveTemp(Next))
     {
         if (const FString Remote = McpRemoteConsoleRefusal(Each); !Remote.IsEmpty())

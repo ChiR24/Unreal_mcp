@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { reportDrift, writeGeneratedFiles } from './lib/generated-files.js';
 import {
   CONSOLE_COMMAND_FORWARDERS,
+  CONSOLE_COMMAND_MAX_FORWARDS,
   CONSOLE_COMMAND_POLICY_RULES,
 } from '../src/utils/commands/console-command-policy-rules.js';
 import {
@@ -120,6 +121,8 @@ function buildNativeContent(): string {
     '    static const FForwarder FORWARDERS[] = {\n' +
     CONSOLE_COMMAND_FORWARDERS.map((f) => `        {TEXT(${JSON.stringify(f.name)}), ${f.args}}`).join(',\n') +
     ',\n    };\n' +
+    '    // How many of them one command may nest; a command that nests more is refused.\n' +
+    `    static constexpr int32 MAX_FORWARDS = ${CONSOLE_COMMAND_MAX_FORWARDS};\n` +
     '}\n'
   );
 }

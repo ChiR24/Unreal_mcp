@@ -8,6 +8,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Dom/JsonObject.h"
+#include "Domains/ConsoleCommand/McpConsolePolicy.generated.h"
 #include "Domains/ConsoleCommand/McpConsolePrivate.h"
 #include "Domains/ConsoleCommand/McpConsoleRefusal.h"
 #include "Editor.h"
@@ -15,6 +16,7 @@
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/Reflection/McpReflectedInvoke.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
 
 namespace McpRemoteCodeRefusalTest
@@ -141,6 +143,22 @@ bool FMcpRemoteForwardedCommandTest::RunTest(const FString& Parameters)
 	{
 		TestFalse(FString::Printf(TEXT("'%s' is not blocked"), Command), ConsoleCommandSecurity::IsBlockedCommand(Command));
 	}
+	FString Nested = TEXT("stat fps");
+	for (int32 Each = 0; Each < McpGeneratedConsoleCommandPolicy::MAX_FORWARDS; ++Each)
+	{
+		Nested = FString(TEXT("ServerExec ")) + Nested;
+	}
+	TestFalse(TEXT("as many forwarders as the policy allows"), ConsoleCommandSecurity::IsBlockedCommand(Nested));
+	TestTrue(TEXT("one more is refused"), ConsoleCommandSecurity::IsBlockedCommand(FString(TEXT("SendToConsole ")) + Nested));
+	FString Deep;
+	for (int32 Each = 0; Each < 100000; ++Each)
+	{
+		Deep += TEXT("serverexec ");
+	}
+	Deep += TEXT("stat fps");
+	const double Start = FPlatformTime::Seconds();
+	TestTrue(TEXT("a chain of 100,000 is refused"), ConsoleCommandSecurity::IsBlockedCommand(Deep));
+	TestTrue(TEXT("at once"), FPlatformTime::Seconds() - Start < 1.0);
 	const TCHAR* const Compiles[] = { TEXT("ServerExec Module load MyGame"), TEXT("SendToConsole LiveCoding.Compile"), TEXT("SetBind F2 livecoding") };
 	const FMcpCapabilityPrincipal Remote = Caller(true);
 	{

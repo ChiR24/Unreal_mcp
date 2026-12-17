@@ -35,4 +35,28 @@ bool ForwardedCommand(const FString& Command, FString& OutForwarded)
 	}
 	return false;
 }
+
+bool IsBlockedCommand(const FString& Command)
+{
+	// ServerExec py ... runs py: a command another one hands on is held to the same rules, and a command that nests more
+	// forwarders than MAX_FORWARDS is refused, so the check (which also runs before a request is queued) stays bounded.
+	FString Each = Command;
+	for (int32 Forwards = 0;; ++Forwards)
+	{
+		if (IsBlockedAlone(Each))
+		{
+			return true;
+		}
+		FString Next;
+		if (!ForwardedCommand(Each, Next))
+		{
+			return false;
+		}
+		if (Forwards == McpGeneratedConsoleCommandPolicy::MAX_FORWARDS)
+		{
+			return true;
+		}
+		Each = MoveTemp(Next);
+	}
+}
 }
