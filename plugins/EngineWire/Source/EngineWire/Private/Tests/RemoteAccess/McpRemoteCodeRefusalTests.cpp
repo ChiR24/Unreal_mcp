@@ -55,6 +55,32 @@ FString ConsoleCode(const TCHAR* Command)
 	McpConsoleRefusal(Command, Why, Code);
 	return Code;
 }
+
+// describe_reflected_api's isConsoleFunction for each PlayerController function whose name holds Filter.
+TMap<FString, bool> ConsoleFlags(UEngineWireSubsystem& Subsystem, const TCHAR* Filter)
+{
+	const TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("action"), TEXT("describe_reflected_api"));
+	Body->SetStringField(TEXT("className"), TEXT("PlayerController"));
+	Body->SetStringField(TEXT("filter"), Filter);
+	const FString Id = TEXT("remote-code-refusal-describe");
+	const FMcpCapturedResponse Reply = McpCaptureResponse(Id, [&]() { Subsystem.RunHandlerInProcess(Id, TEXT("control_editor"), Body, nullptr); }, false);
+	TMap<FString, bool> Flags;
+	const TArray<TSharedPtr<FJsonValue>>* Functions = nullptr;
+	if (Reply.bSuccess && Reply.Result.IsValid() && Reply.Result->TryGetArrayField(TEXT("functions"), Functions))
+	{
+		for (const TSharedPtr<FJsonValue>& Each : *Functions)
+		{
+			FString Name;
+			bool bConsole = false;
+			if (Each->AsObject()->TryGetStringField(TEXT("name"), Name) && Each->AsObject()->TryGetBoolField(TEXT("isConsoleFunction"), bConsole))
+			{
+				Flags.Add(Name, bConsole);
+			}
+		}
+	}
+	return Flags;
+}
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
@@ -181,6 +207,18 @@ bool FMcpRemoteForwardedCommandTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("ServerExec is not called by name"), McpConsoleFunctionRefusal(Controller->FindFunctionByName(TEXT("ServerExec"))).IsEmpty());
 	TestFalse(TEXT("nor SendToConsole"), McpConsoleFunctionRefusal(Controller->FindFunctionByName(TEXT("SendToConsole"))).IsEmpty());
 	TestTrue(TEXT("a function that is no console command is"), McpConsoleFunctionRefusal(Controller->FindFunctionByName(TEXT("IsLocalController"))).IsEmpty());
+
+	// describe_reflected_api says which functions those are, before a call is tried.
+	UEngineWireSubsystem* Subsystem = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
+	if (!Subsystem)
+	{
+		AddError(TEXT("No EngineWire subsystem."));
+		return false;
+	}
+	const McpCapabilityPrincipal::FActiveRequestScope Scope(&Local);
+	const TMap<FString, bool> Flags = ConsoleFlags(*Subsystem, TEXT("ServerExec"));
+	TestTrue(TEXT("describe_reflected_api marks ServerExec a console function"), Flags.Contains(TEXT("ServerExec")) && Flags.FindRef(TEXT("ServerExec")));
+	TestTrue(TEXT("and not ServerExecRPC, a server call"), Flags.Contains(TEXT("ServerExecRPC")) && !Flags.FindRef(TEXT("ServerExecRPC")));
 	return true;
 }
 
