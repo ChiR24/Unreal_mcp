@@ -71,7 +71,8 @@ struct FDriverPlace
 /** False with Why and Code, writing nothing: PlanDirector's (ACTOR_NAME_TAKEN: an actor that is no driver, or one the
  *  caller may not see, answers to the name; BLUEPRINT_IN_USE: the Blueprint serves another actor; PATH_NOT_PERMITTED:
  *  the car's level is outside the caller's paths; NOT_AN_ACTOR_BLUEPRINT and the path codes for the Blueprint),
- *  DIRECTOR_IN_USE (the named driver drives another car), CAR_ALREADY_DRIVEN (another driver drives this car). */
+ *  DIRECTOR_IN_USE (the named driver drives another car), CAR_ALREADY_DRIVEN (another driver drives this car, named
+ *  where the caller may see it), INVALID_ARGUMENT (the driver's name, <car>_Driver by default, past what a name holds). */
 bool PlanDriver(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const AActor& Car, FDriverPlace& Out, FString& Why, FString& Code);
 
 /** The schedule a driver runs at Speed (cm/s): playTestSteer, else along Car's handling curve up to most of its grip. */

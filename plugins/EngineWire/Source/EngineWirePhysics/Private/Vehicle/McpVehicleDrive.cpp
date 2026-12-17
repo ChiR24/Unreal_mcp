@@ -101,6 +101,13 @@ bool PlanDriver(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const AAc
     Ask.Name = GetJsonStringField(Payload, TEXT("driverName"));
     const bool bOneSeen = Drivers.Num() == 1 && McpCapabilityPrincipal::ActiveRequestPermitsObject(Drivers[0]);
     Ask.Name = !Ask.Name.IsEmpty() ? Ask.Name : bOneSeen ? Drivers[0]->GetActorLabel() : Car.GetActorLabel() + TEXT("_Driver");
+    if (Ask.Name.Len() >= NAME_SIZE)
+    {
+        // a label names the actor's object too, and the engine stops on a name past what an FName holds
+        Why = FString::Printf(TEXT("The driver's name (%s...) is longer than the 1023 characters a name holds: give it one (driverName)."), *Ask.Name.Left(64));
+        Code = TEXT("INVALID_ARGUMENT");
+        return false;
+    }
     Ask.GivenPath = GetJsonStringField(Payload, TEXT("driverBlueprintPath"));
     Ask.Root = TEXT("/Game/Vehicles");
     Ask.Role = DriverRole;
@@ -122,11 +129,19 @@ bool PlanDriver(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const AAc
         Code = TEXT("DIRECTOR_IN_USE");
         return false;
     }
-    const int32 Rivals = Drivers.FilterByPredicate([Mine](const AActor* Each) { return Each != Mine; }).Num();
-    if (Rivals > 0)
+    // the car's other drivers, named where the caller may see them
+    TArray<FString> Others;
+    for (const AActor* Each : Drivers)
     {
-        Why = FString::Printf(TEXT("%s already has %d driver%s other than %s: two drivers would fight over its inputs in Play. Leave driverName out to use its driver, or delete the other first."),
-                              *Car.GetActorLabel(), Rivals, Rivals == 1 ? TEXT("") : TEXT("s"), *Ask.Name);
+        if (Each != Mine)
+        {
+            Others.Add(McpCapabilityPrincipal::ActiveRequestPermitsObject(Each) ? Each->GetActorLabel() : FString(TEXT("a driver outside this caller's paths")));
+        }
+    }
+    if (Others.Num() > 0)
+    {
+        Why = FString::Printf(TEXT("%s is already driven by %s, not %s: two drivers would fight over its inputs in Play. Leave driverName out to use its driver, or delete the other first."),
+                              *Car.GetActorLabel(), *FString::Join(Others, TEXT(", ")), *Ask.Name);
         Code = TEXT("CAR_ALREADY_DRIVEN");
         return false;
     }
