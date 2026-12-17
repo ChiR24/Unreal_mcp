@@ -1,8 +1,8 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // animation_physics audit_orbits: the director the call means (FindDirector), its system read back as the game will run
-// it (ReadDirector) with where each body's actor stands, then the audit (McpOrbitAudit.h) off the game thread within
-// the request's budget. Nothing in the level changes.
+// it (ReadDirector: refused when its graph is another recipe's) with where each body's actor stands, then the audit
+// (McpOrbitAudit.h) off the game thread within the request's budget. Nothing in the level changes.
 
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
@@ -35,9 +35,9 @@ bool HandleAuditOrbits(UEngineWireSubsystem& Bridge, const FString& RequestId, c
         return true;
     }
     FSystem System;
-    if (!ReadDirector(*Director, System, Why))
+    if (!ReadDirector(*Director, System, Why, Code))
     {
-        Bridge.SendAutomationError(Socket, RequestId, Why, TEXT("NOT_AN_ORBIT_DIRECTOR"));
+        Bridge.SendAutomationError(Socket, RequestId, Why, Code);
         return true;
     }
     Options.Placed = PlacedOf(*Director);

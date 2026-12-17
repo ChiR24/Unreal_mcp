@@ -62,26 +62,6 @@ void ResetToDefaults(AActor& Director)
     }
 }
 
-/** Whether Held, read back from the director, is the system Asked (to rounding). */
-bool SameSystem(const FSystem& Held, const FSystem& Asked)
-{
-    const auto Near = [](double A, double B) { return FMath::Abs(A - B) <= 1e-12 * FMath::Max(1.0, FMath::Max(FMath::Abs(A), FMath::Abs(B))); };
-    if (Held.Bodies.Num() != Asked.Bodies.Num() || !Near(Held.TimeScale, Asked.TimeScale))
-    {
-        return false;
-    }
-    for (int32 Index = 0; Index < Held.Bodies.Num(); ++Index)
-    {
-        const FBody& H = Held.Bodies[Index];
-        const FBody& S = Asked.Bodies[Index];
-        if (H.Parent != S.Parent || !Near(H.El.A, S.El.A) || !Near(H.El.E, S.El.E) || !Near(H.El.M0, S.El.M0) || !Near(H.N, S.N) || !Near(H.B, S.B))
-        {
-            return false;
-        }
-    }
-    return true;
-}
-
 /** Whether Actor is the director this compile owns: the one named Name. */
 bool IsNamed(const AActor& Actor, const FString& Name)
 {
@@ -220,7 +200,7 @@ bool HandleCompileOrbits(UEngineWireSubsystem& Bridge, const FString& RequestId,
             const TV3<double> At = Spec.System.CentreAt + Start[Index];
             Body->SetActorLocation(FVector(At.X, At.Y, At.Z), false, nullptr, ETeleportType::TeleportPhysics);
         }
-        if (!ReadDirector(*Director, Held, Why) || !SameSystem(Held, Spec.System))
+        if (!ReadDirector(*Director, Held, Why, Code) || !SameSystem(Held, Spec.System))
         {
             // what was written does not read back as the system asked for: a fault of this action, never a verdict
             Transaction.TakeBack();

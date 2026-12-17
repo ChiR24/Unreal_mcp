@@ -10,6 +10,7 @@
 //     position a (cos E - e), b sin E along the axes P and Q; plus the parent's location (a body earlier in the list) or
 //     the centre; the body is moved there (teleport). The parent read takes index max(parent, 0), so a body about the
 //     centre reads no index outside the list.
+//   OrbitRecipe: RecipeVersion, which audit_orbits checks before it proves a director (McpOrbitDirector.h).
 #include "Domains/BlueprintGraph/Behaviour/McpBPRecipeWriter.h"
 #include "Orbits/McpOrbitDirector.h"
 
@@ -145,7 +146,8 @@ TSharedPtr<FJsonObject> DirectorRecipe(const FSystem& System)
     Out->SetStringField(TEXT("description"), TEXT("Orbit director: bodies on Kepler orbits about a centre or about one another, moved every tick."));
     Out->SetStringField(TEXT("tag"), Tag);
     Out->SetArrayField(TEXT("variables"),
-                       {Variable(Vars::Bodies, TEXT("Array:Object:/Script/Engine.Actor"), FString(), true, Category),
+                       {Variable(Vars::Recipe, TEXT("Int"), FString::FromInt(RecipeVersion), false, Category),
+                        Variable(Vars::Bodies, TEXT("Array:Object:/Script/Engine.Actor"), FString(), true, Category),
                         Variable(Vars::Centre, TEXT("Object:/Script/Engine.Actor"), FString(), true, Category),
                         Variable(Vars::CentreAt, TEXT("Vector"),
                                  FString::Printf(TEXT("(X=%s,Y=%s,Z=%s)"), *Num(System.CentreAt.X), *Num(System.CentreAt.Y), *Num(System.CentreAt.Z)), true, Category),
