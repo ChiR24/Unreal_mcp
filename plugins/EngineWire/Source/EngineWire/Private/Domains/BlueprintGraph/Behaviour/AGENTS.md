@@ -264,7 +264,7 @@ a VariableGet's output is the variable's name.
 | `VariableGet`, `VariableSet` | `memberName`, `memberClass` | Another class's property with memberClass (`MaxWalkSpeed` on `CharacterMovementComponent`, fed through `self`) |
 | `Event` | `eventName` | An existing event is reused. For shared events use HOOKS |
 | `Branch`, `Sequence`, `Select`, `Self`, `MakeArray`, `Literal`... | | Aliases of K2Node classes; any `K2Node_<Name>` class name works |
-| `ForEachLoop`, `ForEachLoopWithBreak`, `ForLoop`, `ForLoopWithBreak`, `WhileLoop`, `DoOnce`, `DoN`, `Gate`, `FlipFlop`, `IsValid` | | StandardMacros instances (the engine has no K2Node class for them) |
+| `ForEachLoop`, `ForEachLoopWithBreak`, `ForLoop`, `ForLoopWithBreak`, `WhileLoop`, `DoOnce`, `DoN`, `Gate`, `FlipFlop`, `K2Node_IsValid` | | StandardMacros instances (the engine has no K2Node class for them). Bare `IsValid` is KismetSystemLibrary's pure function, with no exec pins |
 | `Cast` | `targetClass` | `pure: true` for a pure cast |
 | `K2Node_GetSubsystemFromPC` | `targetClass` | Typed subsystem getter, pin `PlayerController` |
 | `SpawnActorFromClass` | `targetClass` | Exposed-on-spawn variables become pins |

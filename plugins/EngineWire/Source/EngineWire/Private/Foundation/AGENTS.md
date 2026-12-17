@@ -36,7 +36,7 @@ domain-local copy of reflection, path, JSON, or response helpers.
 | Need | Use this header |
 |------|-----------------|
 | Serialize a UObject/UProperty to JSON | `Reflection/McpPropertyReflection.h` (`McpPropertyReflection`) |
-| Apply JSON onto a property/object | `Reflection/McpPropertyReflection.h` `ApplyJsonValueToProperty` / `ApplyJsonValueToAnyProperty` |
+| Apply JSON onto a property | `Reflection/McpPropertyReflection.h` `ApplyJsonValueToProperty` / `ApplyJsonValueToAnyProperty`, one `FProperty` at a time: for several fields of an object, find each property first, then apply each value (`EngineWirePCG/Private/McpPCGSettings.cpp`) |
 | Property type name | `Reflection/McpPropertyReflection.h` `GetPropertyTypeName` (a type the write cannot take is said by the write itself) |
 | Dispatch an action in a handler | Resolve with `HandlerUtils/McpHandlerUtilsActionsPaths.h` `NormalizeAction`, then an explicit compare chain (see `../Domains/AGENTS.md`) |
 | Build an error response | `SendAutomationError(Socket, RequestId, Message, Code)` on the subsystem |

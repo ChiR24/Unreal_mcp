@@ -38,4 +38,4 @@ The four live-state URIs are only valid to read on the game thread. Native answe
 
 ## Progress
 
-A client that sends `_meta.progressToken` on `tools/call` receives `notifications/progress` for that request, correlated from Unreal's own progress events, with the token echoed as it was sent. A call without a token still receives progress (and the pings that keep an open call alive), under the call's own request id. The stream ends before the result is sent, and on cancellation.
+A client that sends `_meta.progressToken` on `tools/call` receives `notifications/progress` for that request, correlated from Unreal's own progress events, with the token echoed as it was sent. A call without a token still receives progress (and the pings that keep an open call alive), under an id the plugin made for the call (a GUID, not the JSON-RPC id): send a `progressToken` to tell the notifications of several calls apart. The stream ends before the result is sent, and on cancellation.

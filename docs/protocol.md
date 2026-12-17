@@ -232,7 +232,8 @@ Not covered by an automated test; verified against a live editor.
 A client-supplied `_meta.progressToken` is preserved and echoed verbatim
 (type-preserving) in the corresponding notification, never rewritten. A call
 sent without one still receives `notifications/progress` (the 8-second pings of
-an open call among them), carrying the call's own request id as the token.
+an open call among them), carrying as the token an id the plugin made for the
+call (a GUID, not the JSON-RPC id); send a `progressToken` to correlate them.
 
 ## Task support
 

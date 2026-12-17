@@ -256,9 +256,12 @@ UIKRetargeter* Retargeter;
 // The asset is edited through its controller (IKRigEditor module, RetargetEditor/IKRetargeterController.h)
 UIKRetargeterController* RetargetController = UIKRetargeterController::GetController(Retargeter);
 
-// Set source/target IK rigs (UE 5.0: SetSourceIKRig(SourceIKRig) and SetTargetIKRig(TargetIKRig))
+// Set source/target IK rigs (UE 5.2 and later)
 RetargetController->SetIKRig(ERetargetSourceOrTarget::Source, SourceIKRig);
 RetargetController->SetIKRig(ERetargetSourceOrTarget::Target, TargetIKRig);
+// UE 5.0 and 5.1 have no SetIKRig: SetSourceIKRig(SourceIKRig) sets the source, and nothing public sets the
+// target (5.0's SetTargetIKRig only remaps the chains, 5.1 has none), so the plugin writes the retargeter's
+// TargetIKRigAsset through its UPROPERTY (McpSetRetargetTargetRig, used by MCP_IKRETARGETER_SET_TARGET_IKRIG).
 
 // Map chains (UE 5.0: SetSourceChainForTargetChain)
 RetargetController->SetSourceChain(SourceChainName, TargetChainName);
