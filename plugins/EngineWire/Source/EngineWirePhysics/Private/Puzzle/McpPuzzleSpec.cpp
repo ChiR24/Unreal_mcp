@@ -214,8 +214,8 @@ bool ReadSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, FSpec& Out,
         const int32 Third = WallMeets(Out, G.A, G.B);
         if (Third >= 0)
         {
-            Why = FString::Printf(TEXT("gate %s: its wall must span the whole facing edges of %s and %s and a capsule beyond, so no hop gets around it, and it would stand on "
-                                       "or within a capsule of %s, blocking that platform's moves too: gate another pair, or move %s clear of that edge."),
+            Why = FString::Printf(TEXT("gate %s: its wall spans the whole extent of %s and %s across their gap and a capsule beyond, so no hop gets around it, and it would "
+                                       "stand within a capsule of %s, blocking that platform's moves too: gate another pair, or move %s clear of the wall."),
                                   *G.Name, *Out.Platforms[G.A].Name, *Out.Platforms[G.B].Name, *Out.Platforms[Third].Name, *Out.Platforms[Third].Name);
             return false;
         }
