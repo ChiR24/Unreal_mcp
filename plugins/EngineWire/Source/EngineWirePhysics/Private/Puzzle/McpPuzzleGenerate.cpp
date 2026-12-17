@@ -5,7 +5,8 @@
 // placement is then planned for real (Solve) and kept only when its plan is proven shortest, replays, and shoves every
 // crate, presses every plate, passes every gate and crosses every bridge; otherwise the placement is cut off by a
 // constraint, the reason kept, and the search goes on (counterexample-guided, up to MaxRounds placements), every call
-// under the request's one deadline. A gate stands only between platforms that face each other across an edge or a gap.
+// under the request's one deadline. A gate stands only between platforms that face each other across an edge or a gap,
+// and whose wall comes near no other platform (WallMeets), as a given gate must.
 // What stands in a jump's way depends on where the plates and crates go, so the program is told, for each count of
 // plates a platform may hold, which spots on it would be in each jump's way.
 
@@ -181,7 +182,7 @@ FString GenerateProgram(const FSpec& Spec, const FMoves& M, const FAsk& Ask)
         for (int32 B = A + 1; B < N; ++B)
         {
             const bool bLinked = M.Walk[A * N + B] || M.Walk[B * N + A] || M.Jump[A * N + B].Reach == EReach::All || M.Jump[B * N + A].Reach == EReach::All;
-            if (bLinked && M.G(A, B).Dist >= 0.0 && M.G(A, B).Facing > 0.0)
+            if (bLinked && M.G(A, B).Dist >= 0.0 && M.G(A, B).Facing > 0.0 && WallMeets(Spec, A, B) < 0)
             {
                 Out += FString::Printf(TEXT("gateable(%d,%d).\n"), A, B);
             }
@@ -231,7 +232,8 @@ FGenerated Generate(FSpec& Spec, const FMoves& M, const FAsk& Ask, const McpPhys
                           ? FString(TEXT("no placement satisfies every rule"))
                           // unsatisfiable with no rule assumed: the counts themselves have no place on these platforms
                           : FString(TEXT("these counts cannot be placed on these platforms under any rules: each gate needs a plate and two linked platforms facing "
-                                         "each other, each bridge a plate and two platforms out of each other's reach that a plank spans, each plate a top with room for it"));
+                                         "each other whose wall comes near no other platform, each bridge a plate and two platforms out of each other's reach that a "
+                                         "plank spans, each plate a top with room for it"));
             const FShrunk Shrunk = bUnsat && bFirst ? Shrink(Text, R.Core, Deadline, Options) : FShrunk{{}, false, 0.0};
             Out.Seconds += Shrunk.Seconds, Out.bMinimal = Shrunk.bMinimal;
             for (const FString& Atom : Shrunk.Core)

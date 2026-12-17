@@ -7,8 +7,12 @@
 // on it when it has room for one: the earliest the fastest body reaches it and the latest the slowest leaves it
 // (McpPuzzleAir.cpp); the arc is concave, so its least height over that while is at an end. A platform the arc does
 // not clear leaves the jump unproven. A gate's wall that meets the strip shuts the jump while the gate is shut, as it
-// shuts its own pair. A gate's wall fills its pair's gap, spans both facing edges and a capsule with its margin beyond
-// each end, and stands higher than any body jumps from the higher top, a crate on it included, so it truly shuts.
+// shuts its own pair. A gate's wall fills its pair's gap and spans both platforms' whole extent across it and a capsule
+// with its margin beyond each end: a shorter one leaves a hop from the longer platform's overhang around its end. It
+// stands from below the lowest top to above the highest any body jumps from the highest top with a crate on it, so it
+// stops whatever crosses its footprint in plan, and sinks below the lowest top when open, so it stops nothing then. A
+// gate whose wall comes within a capsule with its margin of a third platform is refused (WallMeets): the wall would
+// stand in that platform's walks, shoves and landings, which no move of the plan knows to shut with the gate.
 
 #include "Puzzle/McpPuzzleStrip.h"
 
@@ -63,9 +67,9 @@ void ExtentAlong(const FPlatform& P, const FGap& G, double& Lo, double& Hi)
     }
 }
 
-void GateWall(const FSpec& Spec, const FMoves& M, int32 A, int32 B, FVector2D& Centre, FVector2D& Dir, FVector2D& Size)
+void GateWall(const FSpec& Spec, int32 A, int32 B, FVector2D& Centre, FVector2D& Dir, FVector2D& Size)
 {
-    const FGap& G = M.G(A, B);
+    const FGap G = GapOf(Spec.Platforms[A], Spec.Platforms[B]);
     const FVector2D Across(-G.Dir.Y, G.Dir.X);
     double Lo = HUGE_VAL, Hi = -HUGE_VAL;
     for (const FPlatform* P : {&Spec.Platforms[A], &Spec.Platforms[B]})
@@ -81,20 +85,40 @@ void GateWall(const FSpec& Spec, const FMoves& M, int32 A, int32 B, FVector2D& C
     Size = FVector2D(FMath::Max(20.0, G.Dist), Hi - Lo + 2.0 * R);
 }
 
-double GateHeight(const FSpec& Spec, int32 A, int32 B)
+void GateSpan(const FSpec& Spec, double& Bottom, double& Top)
 {
-    const double TopA = Spec.Platforms[A].Top, TopB = Spec.Platforms[B].Top;
+    Bottom = HUGE_VAL, Top = -HUGE_VAL;
+    for (const FPlatform& P : Spec.Platforms)
+    {
+        Bottom = FMath::Min(Bottom, P.Top), Top = FMath::Max(Top, P.Top);
+    }
     const double Apex = (Sqr(FInterval(Spec.Body.Jump.Hi)) / (FInterval(2.0) * FInterval(Spec.Body.Gravity.Lo))).Hi;
-    return FMath::Abs(TopA - TopB) + Spec.CrateCm + Apex + Spec.Body.MarginCm;
+    Bottom -= 20.0;
+    Top += Spec.CrateCm + Apex + Spec.Body.MarginCm;
 }
 
-FStrip WallOf(const FSpec& Spec, const FMoves& M, int32 GA, int32 GB)
+FStrip WallOf(const FSpec& Spec, int32 GA, int32 GB)
 {
     FStrip Wall;
     FVector2D Size;
-    GateWall(Spec, M, GA, GB, Wall.Centre, Wall.Dir, Size);
+    GateWall(Spec, GA, GB, Wall.Centre, Wall.Dir, Size);
     Wall.HalfLen = 0.5 * Size.X, Wall.HalfWide = 0.5 * Size.Y;
     return Wall;
+}
+
+int32 WallMeets(const FSpec& Spec, int32 A, int32 B)
+{
+    FStrip Near = WallOf(Spec, A, B);
+    const double R = Spec.Body.Radius + Spec.Body.MarginCm;
+    Near.HalfLen += R, Near.HalfWide += R;
+    for (int32 P = 0; P < Spec.Platforms.Num(); ++P)
+    {
+        if (P != A && P != B && StripsMeet(Footprint(Spec.Platforms[P]), Near))
+        {
+            return P;
+        }
+    }
+    return -1;
 }
 
 double ArcLowestOver(const FSpec& Spec, const FJump& J, double S0, double S1)
@@ -141,7 +165,7 @@ bool PlankMeetsWall(const FSpec& Spec, const FMoves& M, int32 A, int32 B, double
     {
         return false;
     }
-    return StripsMeet(AlongGap(M.G(A, B), 0.0, Reach, 0.5 * Spec.PlankWidthCm), WallOf(Spec, M, GA, GB));
+    return StripsMeet(AlongGap(M.G(A, B), 0.0, Reach, 0.5 * Spec.PlankWidthCm), WallOf(Spec, GA, GB));
 }
 
 bool Crosses(const FSpec& Spec, const FMoves& M, int32 A, int32 B, bool bStep, int32 GA, int32 GB)
@@ -151,6 +175,6 @@ bool Crosses(const FSpec& Spec, const FMoves& M, int32 A, int32 B, bool bStep, i
     {
         return false;
     }
-    return StripsMeet(SweptBy(Spec, M, A, B, bStep), WallOf(Spec, M, GA, GB));
+    return StripsMeet(SweptBy(Spec, M, A, B, bStep), WallOf(Spec, GA, GB));
 }
 } // namespace McpPuzzle

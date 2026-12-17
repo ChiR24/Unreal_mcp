@@ -3,7 +3,8 @@
 // What a puzzle call asks for (McpPuzzlePlan.h): the platforms (actors named by label; each one's footprint and top from
 // its colliding bounds), where the body starts and must get to, the body (a character class's own movement and capsule,
 // or numbers; each of jump speed, gravity, run speed and acceleration a number or a [low, high] range; its air control
-// and falling braking), and the elements: given, or to be generated (counts and a seed).
+// and falling braking), and the elements: given, or to be generated (counts and a seed). A gate is refused between
+// platforms that do not face each other along an edge, and where its wall would come near a third platform (WallMeets).
 
 #include "Puzzle/McpPuzzlePlan.h"
 
@@ -206,6 +207,16 @@ bool ReadSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, FSpec& Out,
             // a gate's wall stands across the span two edges share: corner to corner, or one over the other, there is none
             Why = FString::Printf(TEXT("gate %s: %s and %s do not face each other along an edge, so no wall can stand between them."), *G.Name,
                                   *Out.Platforms[G.A].Name, *Out.Platforms[G.B].Name);
+            return false;
+        }
+        // the wall spans both platforms' whole edges and a capsule beyond, or a hop gets around its end: it may come near
+        // no other platform, whose walks and shoves it would block
+        const int32 Third = WallMeets(Out, G.A, G.B);
+        if (Third >= 0)
+        {
+            Why = FString::Printf(TEXT("gate %s: its wall must span the whole facing edges of %s and %s and a capsule beyond, so no hop gets around it, and it would stand on "
+                                       "or within a capsule of %s, blocking that platform's moves too: gate another pair, or move %s clear of that edge."),
+                                  *G.Name, *Out.Platforms[G.A].Name, *Out.Platforms[G.B].Name, *Out.Platforms[Third].Name, *Out.Platforms[Third].Name);
             return false;
         }
         const TArray<TSharedPtr<FJsonValue>>* Plates = nullptr;

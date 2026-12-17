@@ -1,11 +1,12 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // The puzzle placed in the level (McpPuzzleDirector.h): crates (simulating cubes tagged for the plates to find),
-// plates (thin pads on their platform's spots), gates (the walls GateWall and GateHeight prove shut their pair, standing
-// from the lower top) and bridges (a plank held upright at A's edge, hinged there by a physics constraint whose one free
-// axis is level and across the gap, so once it simulates it falls toward B and comes to rest as BridgeOf proved). The
-// layout and the replay of the plan are worked out first, from plain data, so every label is known before the level is
-// touched; the placing itself runs inside the compile's one undo step.
+// plates (thin pads on their platform's spots), gates (the walls GateWall and GateSpan prove shut their pair, standing
+// over every height a body moves at, and sunk below every top while open) and bridges (a plank held upright at A's
+// edge, hinged there by a physics constraint whose one free axis is level and across the gap, so once it simulates it
+// falls toward B and comes to rest as BridgeOf proved). The layout and the replay of the plan are worked out first,
+// from plain data, so every label is known before the level is touched; the placing itself runs inside the compile's
+// one undo step.
 
 #include "Puzzle/McpPuzzleDirector.h"
 
@@ -146,14 +147,16 @@ FLayout LayoutOf(const FSpec& Spec, const FMoves& M, const FPlan& Plan, const FS
         L.Data.PlateTop.Add(Top + FVector(0.0, 0.0, PlateCm));
     }
     L.Data.PlateHalf = 0.5 * Pad, L.Data.CrateHalf = 0.5 * Spec.CrateCm;
+    double WallBottom = 0.0, WallTop = 0.0;
+    GateSpan(Spec, WallBottom, WallTop);
     for (const FGate& G : Spec.Gates)
     {
         FVector2D Mid, Dir, WallSize;
-        GateWall(Spec, M, G.A, G.B, Mid, Dir, WallSize);
-        const double Height = GateHeight(Spec, G.A, G.B), Base = FMath::Min(Spec.Platforms[G.A].Top, Spec.Platforms[G.B].Top);
-        const FVector At(Mid.X, Mid.Y, Base + 0.5 * Height);
-        L.Gates.Add(FBlock{Label(G.Name), At, FRotator(0.0, FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)), 0.0), FVector(WallSize.X, WallSize.Y, Height)});
-        L.Data.GateClosed.Add(At), L.Data.GateDrop.Add(Height + 20.0), L.Data.GatePlates.Add(G.Plates);
+        GateWall(Spec, G.A, G.B, Mid, Dir, WallSize);
+        const FVector At(Mid.X, Mid.Y, 0.5 * (WallBottom + WallTop));
+        L.Gates.Add(FBlock{Label(G.Name), At, FRotator(0.0, FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)), 0.0), FVector(WallSize.X, WallSize.Y, WallTop - WallBottom)});
+        // open, its top sinks 20 cm below its bottom, so below every platform's top
+        L.Data.GateClosed.Add(At), L.Data.GateDrop.Add(WallTop - WallBottom + 20.0), L.Data.GatePlates.Add(G.Plates);
     }
     for (const FBridge& R : Spec.Bridges)
     {

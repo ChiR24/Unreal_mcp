@@ -149,10 +149,19 @@ FJump JumpOf(const FBody& Body, double Dist, double Rise, double Room, double De
 FBridgeFit BridgeOf(const FSpec& Spec, int32 A, int32 B, double Length);
 
 // --- what a jump flies over and lands among (McpPuzzleCorridor.cpp)
-/** A gate's wall between A and B in plan: its centre, the direction across it (A to B) and its thickness by width. */
-void GateWall(const FSpec& Spec, const FMoves& M, int32 A, int32 B, FVector2D& Centre, FVector2D& Dir, FVector2D& Size);
-/** How tall a gate's wall stands above its pair's lower top, so no body jumps over it. */
-double GateHeight(const FSpec& Spec, int32 A, int32 B);
+/** A gate's wall between A and B in plan: its centre, the direction across it (A to B) and its thickness by width. It
+ *  fills their gap and spans both platforms' whole extent across it and a capsule with its margin beyond each end, so
+ *  no hop gets around its end. */
+void GateWall(const FSpec& Spec, int32 A, int32 B, FVector2D& Centre, FVector2D& Dir, FVector2D& Size);
+/** The heights every gate's wall stands over while shut: from below the lowest platform top to above the highest any
+ *  body jumps from the highest top with a crate on it. A body's feet are never below the lowest top (an arc lies above
+ *  its ends), so a shut wall stops whatever crosses its footprint in plan, and an open one, sunk below that span, stops
+ *  nothing. */
+void GateSpan(const FSpec& Spec, double& Bottom, double& Top);
+/** A platform other than A and B that comes within a capsule with its margin of the wall a gate between them stands as;
+ *  -1 when none does. Such a gate is refused: its wall would stand in that platform's moves, and only its own pair's
+ *  passage and the jumps across its footprint are known to shut with it. */
+int32 WallMeets(const FSpec& Spec, int32 A, int32 B);
 /** A platform other than A and B that the proven jump's lowest arc does not clear (a crate's height on it when it has
  *  room for one), Floor the top it leaves from; -1 when it clears every one. */
 int32 Obstacle(const FSpec& Spec, const FMoves& M, int32 A, int32 B, const FGap& G, const FJump& J, double Floor);

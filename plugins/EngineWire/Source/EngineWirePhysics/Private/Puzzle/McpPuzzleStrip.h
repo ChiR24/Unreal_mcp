@@ -22,7 +22,7 @@ FStrip AlongGap(const FGap& G, double S0, double S1, double HalfWide);
 /** How far along G (from A's edge) P's footprint begins and ends. */
 void ExtentAlong(const FPlatform& P, const FGap& G, double& Lo, double& Hi);
 /** The wall of a gate between GA and GB (GateWall). */
-FStrip WallOf(const FSpec& Spec, const FMoves& M, int32 GA, int32 GB);
+FStrip WallOf(const FSpec& Spec, int32 GA, int32 GB);
 /** The lowest the feet of the proven jump J may be, above the ground it left, while the capsule's centre may be over
  *  S0 to S1 cm past A's edge: the earliest the fastest body reaches it to the latest the slowest leaves it, the takeoff
  *  anywhere in its window (the arc is concave, so the least is at an end of that while). */

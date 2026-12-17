@@ -8,8 +8,9 @@
 //   no placement satisfies is unplaceable (its rules named, minimal), counts with no place at all are named as such,
 //   one whose deadline passed is a timeout, and the
 //   report of either says so, not that the puzzle is unsolvable, and names no conflict or reach of a solve never run.
-//   Ways: a crate on the far top between its near edge and where the body comes down is in the jump's way when the
-//   arc passes lower than its top.
+//   Ways: a gate between a hub and one of two rooms on the same edge of it would stand its wall in the other room's
+//   way, so no gate is placed there; a row's gates stand in no other platform's way; a crate on the far top between its
+//   near edge and where the body comes down is in the jump's way when the arc passes lower than its top.
 
 #include "Puzzle/McpPuzzlePlan.h"
 
@@ -24,10 +25,10 @@ namespace McpPuzzle
 {
 namespace
 {
-FPlatform PlanBox(const TCHAR* Name, double X0, double X1, double Top)
+FPlatform PlanBox(const TCHAR* Name, double X0, double X1, double Top, double Y0 = 0.0, double Y1 = 400.0)
 {
     FPlatform P;
-    P.Name = Name, P.Min = FVector2D(X0, 0.0), P.Max = FVector2D(X1, 400.0), P.Top = Top;
+    P.Name = Name, P.Min = FVector2D(X0, Y0), P.Max = FVector2D(X1, Y1), P.Top = Top;
     return P;
 }
 
@@ -154,6 +155,20 @@ bool FMcpPuzzleGenerationTest::RunTest(const FString& Parameters)
 bool FMcpPuzzleWaysTest::RunTest(const FString& Parameters)
 {
     using namespace McpPuzzle;
+    using McpPhysicsLatent::FDeadline;
+    // a hub with two rooms on its +X edge: a wall shutting one room off spans the hub's whole edge, the other room's too
+    FSpec Hub;
+    Hub.Platforms = {PlanBox(TEXT("Hub"), 0.0, 400.0, 0.0, 0.0, 1000.0), PlanBox(TEXT("B"), 400.0, 800.0, 0.0, 0.0, 300.0), PlanBox(TEXT("C"), 400.0, 800.0, 0.0, 500.0, 1000.0)};
+    Hub.Start = 0, Hub.Goal = 1, Hub.Horizon = 8;
+    TestEqual(TEXT("the wall between the hub and B stands in C's way"), WallMeets(Hub, 0, 1), 2);
+    TestEqual(TEXT("the wall between the hub and C stands in B's way"), WallMeets(Hub, 0, 2), 1);
+    FAsk OneGate;
+    OneGate.Crates = 1, OneGate.Plates = 1, OneGate.Gates = 1;
+    const FGenerated Hubbed = Generate(Hub, MovesOf(Hub), OneGate, FDeadline(15.0));
+    TestTrue(FString::Printf(TEXT("so no gate is placed on the hub (%s)"), *Hubbed.Why), Hubbed.Outcome == FGenerated::Unplaceable);
+    const FSpec Row = PlanRow();
+    TestTrue(TEXT("a row's gates stand in no other platform's way"), WallMeets(Row, 0, 1) < 0 && WallMeets(Row, 1, 2) < 0 && WallMeets(Row, 2, 3) < 0);
+
     // C to D over 1.5 m: a crate at D's middle lies before where the body comes down, under an arc lower than its top
     FSpec Gap;
     Gap.Platforms = {PlanBox(TEXT("C"), 0.0, 400.0, 0.0), PlanBox(TEXT("D"), 550.0, 950.0, 0.0)};
