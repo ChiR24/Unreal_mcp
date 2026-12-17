@@ -4,7 +4,7 @@ Reads of a running game, and key presses in it, for an MCP client, in Developmen
 
 ## Use
 
-1. Copy `EngineWireRuntime` into the project's `Plugins/` folder and enable it (it is off by default).
+1. Copy `EngineWireRuntime` into the project's `Plugins/` folder and enable it (it is off by default). Each release carries it as `EngineWireRuntime-plugin-<version>.zip`, apart from the editor plugins; a clone has it at `plugins/EngineWireRuntime/`.
 2. Start the game (a Development or Test build, or `UnrealEditor.exe <project> -game`) with `-EngineWireRuntime`; `-EngineWireRuntimePort=N` picks the port (3100 by default).
 3. Point the client at `http://127.0.0.1:<port>/mcp` with the header `X-MCP-Capability-Token`: the token in the project's `Saved/MCP/capability-token` (made there when the editor plugin has not written one).
 
