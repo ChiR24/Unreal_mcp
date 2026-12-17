@@ -3,7 +3,8 @@
 // The weather laid (McpWeather.h), for audit_weather_surfaces and compile_weather_surfaces alike: the surfaces gathered
 // (the actors named, or every static mesh of the level the caller may see, each actor judged by its own level), the
 // launch sites built and their sky tested, the snow or wetness laid, all under one deadline (budgetSeconds), and the
-// report of it. A surface only says where the weather is laid: what shelters it is whatever blocks the traces.
+// report of it. A surface only says where the weather is laid: what shelters it is whatever blocks the traces, but the
+// actors skyIgnore names (a sky dome), which the sky test passes through.
 
 #include "Weather/McpWeather.h"
 
@@ -65,6 +66,22 @@ bool Gather(UWorld& World, const TSharedPtr<FJsonObject>& Payload, FField& Field
         Why = TEXT("No static mesh that blocks visibility traces to lay weather on (instanced meshes are not laid)."), Code = TEXT("NO_SURFACES");
         return false;
     }
+    // the actors the sky test passes through, as the surfaces are found: only one in a level the caller may see
+    const TArray<TSharedPtr<FJsonValue>>* Ignored = nullptr;
+    if (!Payload->TryGetArrayField(TEXT("skyIgnore"), Ignored))
+    {
+        return true;
+    }
+    for (const TSharedPtr<FJsonValue>& Each : *Ignored)
+    {
+        const AActor* Found = FindActorByNameInWorldForMcp(&World, Each->AsString(), false);
+        if (!Found)
+        {
+            Why = FString::Printf(TEXT("No actor %s in the editor level (skyIgnore)."), *Each->AsString()), Code = TEXT("ACTOR_NOT_FOUND");
+            return false;
+        }
+        Field.SkyIgnore.AddUnique(Found);
+    }
     return true;
 }
 } // namespace
@@ -115,11 +132,11 @@ TSharedPtr<FJsonObject> Lay(UWorld& World, const TSharedPtr<FJsonObject>& Payloa
     Out->SetNumberField(TEXT("sites"), Field.Sites.Num());
     Out->SetNumberField(TEXT("siteCm"), McpFindings::Round(Field.Spacing, 0.01));
     Out->SetNumberField(TEXT("traces"), static_cast<double>(Field.Traces));
-    Out->SetNumberField(TEXT("skyZ"), McpFindings::Round(Field.SkyZ, 0.01));
     Out->SetStringField(TEXT("refinement"), Field.Refinement);
     Out->SetNumberField(TEXT("budgetSeconds"), Sampling.BudgetSeconds);
     Out->SetNumberField(TEXT("seconds"), McpFindings::Round(Deadline.Spent(), 0.01));
     Out->SetNumberField(TEXT("coveredUpwardPct"), McpFindings::Round(UpArea > 0.0 ? 100.0 * CoveredArea / UpArea : 0.0, 1e-2));
+    ReportShelter(World, Precip, Sampling, Field, *Out);
     if (Precip.bSnow)
     {
         const TSharedPtr<FJsonObject> Snow = MakeShared<FJsonObject>();

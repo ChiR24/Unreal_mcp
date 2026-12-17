@@ -15,8 +15,8 @@ class UBlueprint;
 // the running game's own collision; ProbeLanded counts those that reach their point (within LandCm), ProbeFraction is
 // landed over launched. compile_weather_surfaces with keepPlayTest places probes on covered and exposed sites and keeps
 // a Play test: a covered patch never gets a flake, an exposed one gets the share the compile predicts. A probe's flakes
-// start on the same sky plane the compile's sky test reaches (above every level's blocking geometry), so the Play test
-// judges the same shelter. The probes of a compile are labelled <probePrefix>_<n> and planned as
+// start on the same sky plane the compile's particles fall from (above every level's blocking geometry but the actors
+// the call left out of the sky test, which the running game still has), so the Play test judges the same shelter. The probes of a compile are labelled <probePrefix>_<n> and planned as
 // McpPhysicsDirector::PlanDirector plans a director (McpWeatherProbeOwn.cpp): each probe set's flake count is its
 // Blueprint's class default, so by default the prefix's probes keep the Blueprint they run when it serves them alone,
 // else get one of their own (/Game/Weather/<level>/BP_<probePrefix>, then _2, _3...), and a Blueprint that serves any

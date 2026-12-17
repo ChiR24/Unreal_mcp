@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "Dom/JsonObject.h"
 
+class AActor;
 class FMcpBridgeWebSocket;
 class UEngineWireSubsystem;
 namespace McpPhysicsLatent { struct FDeadline; }
@@ -14,11 +15,14 @@ class UWorld;
 
 // Weather on surfaces (animation_physics compile_weather_surfaces, audit_weather_surfaces): snow and wetness laid on a
 // level's static meshes by how much of the falling precipitation reaches each part of them, after Fearing, "Computer
-// Modelling of Fallen Snow" (SIGGRAPH 2000). Each surface is cut into launch sites, finer where exposure changes; from
-// each, particles are sent up against the fall through the flakes' flutter cone (tilted by the wind) and the share
-// that reaches the sky is its exposure, so a covered site gets none (McpWeatherSky.cpp, McpWeatherSites.cpp). The sky
-// lies above every loaded level's geometry that blocks the traces, whether it is laid or not: the surfaces gathered
-// only say where the weather is laid, and a bridge, tree or roof over them shelters them all the same. Snow is
+// Modelling of Fallen Snow" (SIGGRAPH 2000). Each surface is cut into launch sites, finer where exposure changes; for
+// each, particles fall onto it from the sky plane along the flakes' flutter cone (tilted by the wind) and the share
+// that reaches it is its exposure, so a covered site gets none (McpWeatherSky.cpp, McpWeatherSites.cpp). They are
+// traced the way they fall, from the sky down, so geometry meets them as the running game's collision meets a falling
+// flake: a one-sided mesh stops what falls onto its face and lets through what meets it from behind (the inside of a
+// sky dome). The sky lies above every loaded level's geometry that blocks the traces, whether it is laid or not, but
+// the actors the call leaves out (skyIgnore): the surfaces gathered only say where the weather is laid, and a bridge,
+// tree or roof over them shelters them all the same. The reply names what covers the sites (McpWeatherShelter.cpp). Snow is
 // the precipitation's water equivalent caught there, at the snow's density; snow on a slope past its angle of repose
 // slides to the site below it, or falls off an edge onto what lies under it, and neighbouring snow surfaces steeper
 // than that angle level out (McpWeatherSnow.cpp). Wetness is a water film filled by the rain caught and emptied by
@@ -27,6 +31,10 @@ class UWorld;
 namespace McpWeather
 {
 inline constexpr double SkyMarginCm = 100.0; // the sky plane above the highest geometry that blocks the traces
+inline constexpr double SiteLiftCm = 0.5;    // a flake's aim: this far off the site along its normal, clear of its own triangles
+
+/** Where a flake falling onto From along Dir (pointing up, to the sky) starts: on the sky plane SkyZ. */
+inline FVector SkyStart(const FVector& From, const FVector& Dir, double SkyZ) { return From + Dir * (FMath::Max(0.0, SkyZ - From.Z) / Dir.Z); }
 
 /** The precipitation: what falls, from where, how hard and for how long. */
 struct FPrecip
@@ -112,6 +120,8 @@ struct FField
     TArray<UStaticMeshComponent*> Components;
     TArray<FSite> Sites;
     double SkyZ = 0.0;
+    const AActor* SkyBy = nullptr;    // the actor whose geometry sets SkyZ; null when the laid surfaces' own top does
+    TArray<const AActor*> SkyIgnore;  // the actors the sky test passes through (skyIgnore)
     double Spacing = 50.0;      // the base site side used (raised to stay within MaxSites)
     double FallenCm3 = 0.0;     // snow volume laid before stability
     double SlidCm3 = 0.0;       // moved by stability
@@ -128,12 +138,19 @@ FSampling SamplingOf(const TSharedPtr<FJsonObject>& Payload);
 TArray<FVector> SkyDirections(const FPrecip& Precip, int32 Count);
 
 /** The sky plane: SkyMarginCm above the highest of Top and every loaded level's registered geometry that blocks traces
- *  on Channel, whoever's level it lies in (a sky test meets all of it, and names none of it). */
-double SkyTop(const UWorld& World, int32 Channel, double Top);
+ *  on Channel, whoever's level it lies in (a sky test meets all of it), but Ignore's actors. OutBy is the actor whose
+ *  geometry is highest, when it reaches Top (null when Top stands). */
+double SkyTop(const UWorld& World, int32 Channel, double Top, const TArray<const AActor*>& Ignore, const AActor*& OutBy);
 
-/** The share of Dirs that reach SkyZ from Pos (offset along Normal), and the water caught per gauge unit. */
+/** The share of Dirs whose flake, falling from SkyZ, reaches Pos (offset along Normal) with nothing but Ignore's actors
+ *  in its way, and the water caught per gauge unit. */
 void ExposureAt(const UWorld& World, const FVector& Pos, const FVector& Normal, const TArray<FVector>& Dirs, double SkyZ, int32 Channel,
                 const TArray<const AActor*>& Ignore, double& OutExposure, double& OutCatch);
+
+/** What covers the laid surfaces, into Out (McpWeatherShelter.cpp): skyZ, skySetBy (the actor whose geometry sets the
+ *  sky plane), and shelter: over each fully covered upward site, the first thing a flake falling onto it meets, its
+ *  area summed by actor, largest first. Only actors in levels the caller may see are named. */
+void ReportShelter(const UWorld& World, const FPrecip& Precip, const FSampling& Sampling, const FField& Field, FJsonObject& Out);
 
 /** The base cut's depth for a triangle whose longest side is Longest: it is cut into four (each side halved) until no
  *  side is longer than SiteCm, so it makes 4^depth pieces (McpWeatherSites.cpp). At most MaxBaseDepth. */
@@ -155,7 +172,8 @@ bool BuildSites(UWorld& World, const FPrecip& Precip, const FSampling& Sampling,
 bool Accumulate(UWorld& World, const FPrecip& Precip, const FSampling& Sampling, const McpPhysicsLatent::FDeadline& Deadline, FField& Field, FString& Why);
 
 /** The weather over Payload's surfaces (the actors named, or every static mesh of the level the caller may see) laid
- *  into Field, and the report of it (McpWeatherLay.cpp). Null with Why, Code on a refusal. */
+ *  into Field, the sky test passing through skyIgnore's actors, and the report of it (McpWeatherLay.cpp). Null with
+ *  Why, Code on a refusal (ACTOR_NOT_FOUND: an actor named in actorNames or skyIgnore). */
 TSharedPtr<FJsonObject> Lay(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const FPrecip& Precip, const FSampling& Sampling, FField& Field,
                             FString& Why, FString& Code);
 

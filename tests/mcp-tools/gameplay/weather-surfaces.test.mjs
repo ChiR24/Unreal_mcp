@@ -18,6 +18,12 @@
  * Shelter is whatever blocks the traces, laid or not: the floor laid alone stays dry under the roof, and a street laid
  * alone under a bridge deck 5 m up (not laid) gets no snow under it, while its open stretch gets the open 4 cm; a
  * compile of the street alone keeps a Play test whose covered probe under the bridge gets no flake in the running game.
+ * The sky test meets geometry as a falling flake does: the street stays bare under a one-sided plane facing up (a roof)
+ * and gets the open depth under one facing down (as the inside of a sky dome faces). The reply names what sets the sky
+ * plane and what covers the street (the bridge, then the plane roof). A 200 m lid 20 m up over everything covers every
+ * site and is named for it; left out with skyIgnore, the street's own shelter comes back, and a compile of the street
+ * that leaves it out keeps a Play test that passes in the running game with the lid still there (the probes' flakes
+ * start on the sky plane, under it).
  * Each probe prefix gets a probe Blueprint of its own: the overnight compile's probes leave the first compile's
  * Blueprint and its Play test as they were (it still passes), and a compile naming the first compile's probe Blueprint
  * for probes of another prefix is refused (BLUEPRINT_IN_USE) before anything is written, as is a compile whose first
@@ -35,6 +41,8 @@ const FLOOR = `WFloor_${ts}`, ROOF = `WRoof_${ts}`, BOX = `WBox_${ts}`, SLAB = `
 const STREET = `WStreet_${ts}`, BRIDGE = `WBridge_${ts}`;
 // a cube that holds the first label of the probe prefix PROBE_TAKEN, and the Blueprint the street's probes move to
 const PROBE_TAKEN = `WProbeN_${ts}`, STREET_PROBES = `${DIR}/BP_StreetProbes`;
+// one-sided planes over the street (the engine's Plane faces up), and a lid over the whole test area
+const PLANE_UP = `WPlaneUp_${ts}`, PLANE_DOWN = `WPlaneDown_${ts}`, LID = `WLid_${ts}`;
 // where each probe prefix's own probe Blueprint goes by default: /Game/Weather/<level name>/BP_<probePrefix>
 const PROBE_DIR = `/Game/Weather/WeatherSurfaces_${ts}`;
 const ALL = [FLOOR, ROOF, BOX, SLAB];
@@ -47,6 +55,7 @@ const AT = {
   underRoof: { x: 0, y: Y, z: 0 }, open: { x: 0, y: Y + 700, z: 0 }, roof: { x: 0, y: Y, z: 310 }, boxTop: { x: 800, y: Y, z: 100 },
   boxSide: { x: 850, y: Y, z: 50 }, slab: { x: -800, y: Y, z: 160 }, windward: { x: -150, y: Y, z: 0 }, leeward: { x: 150, y: Y, z: 0 }, shade45: { x: 300, y: Y, z: 0 },
   underBridge: { x: 0, y: Y - 4000, z: 0 }, openStreet: { x: 1200, y: Y - 4000, z: 0 },
+  underPlaneUp: { x: -1000, y: Y - 4000, z: 0 }, underPlaneDown: { x: 600, y: Y - 4000, z: 0 },
 };
 const SNOW_POINTS = [AT.underRoof, AT.open, AT.roof, AT.boxTop, AT.boxSide, AT.slab];
 
@@ -121,7 +130,15 @@ const testCases = [
   // a street laid alone under a bridge deck that is not laid: the deck shelters it all the same
   { scenario: 'Setup: a street 30 m long and 6 m wide, off by itself', toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: STREET, location: { x: 0, y: Y - 4000, z: -10 }, scale: [30, 6, 0.2] }, expected: 'success' },
   { scenario: 'Setup: a bridge deck 4 m wide across it, 5 m up', toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: BRIDGE, location: { x: 0, y: Y - 4000, z: 515 }, scale: [4, 10, 0.3] }, expected: 'success' },
-  { scenario: 'AUDIT: snow on the street alone, within a 120 s budget: none under the bridge, which is not laid, and the open depth beside it', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: [STREET], precipitation: 'snow', rateMmH: 2, hours: 2, ...SAMPLE, budgetSeconds: 120, points: [AT.underBridge, AT.openStreet] }, expected: 'success', timeoutMs: 600000, assertions: [
+  { scenario: 'Setup: a one-sided plane facing up, a roof 3 m up over the street\'s west end', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Plane', actorName: PLANE_UP, location: { x: -1000, y: Y - 4000, z: 300 }, scale: [3, 3, 1] }, expected: 'success' },
+  { scenario: 'Setup: a one-sided plane facing down, as the inside of a sky dome faces, 3 m up over the street\'s east part', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Plane', actorName: PLANE_DOWN, location: { x: 600, y: Y - 4000, z: 300 }, rotation: { pitch: 0, yaw: 0, roll: 180 }, scale: [3, 3, 1] }, expected: 'success' },
+  { scenario: 'AUDIT: snow on the street alone, within a 120 s budget: none under the bridge, which is not laid, and the open depth beside it', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: [STREET], precipitation: 'snow', rateMmH: 2, hours: 2, ...SAMPLE, budgetSeconds: 120, points: [AT.underBridge, AT.openStreet, AT.underPlaneUp, AT.underPlaneDown] }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.skySetBy`, equals: BRIDGE, label: 'the bridge deck sets the sky plane' },
+    { path: `${R}.shelter.0.actor`, equals: BRIDGE, label: 'and covers the most street' },
+    { path: `${R}.shelter.1.actor`, equals: PLANE_UP, label: 'then the plane roof' },
+    { path: `${R}.points.2.snowCm`, equals: 0, label: 'a plane facing up stops the falling snow: none under it' },
+    { path: `${R}.points.3.exposure`, equals: 1, label: 'a plane facing down lets it through, as the game\'s traces do' },
+    { path: `${R}.points.3.snowCm`, approximately: 4, tolerance: 0.02, label: 'the open depth under it' },
     { path: `${R}.surfaces`, length: 1, label: 'only the street is laid' },
     { path: `${R}.skyZ`, gte: 629, label: 'the sky lies above the bridge deck (its top 530 cm up)' },
     { path: `${R}.points.0.exposure`, equals: 0, label: 'the street under the bridge sees no sky' },
@@ -131,6 +148,30 @@ const testCases = [
     { path: `${R}.budgetSeconds`, equals: 120, label: 'the budget asked for' },
     { path: `${R}.refinement`, notIncludes: 'budgetSeconds', label: 'refinement was not cut short by the time' },
     { path: `${R}.seconds`, gte: 0, label: 'the time it took' }] },
+  { scenario: 'Cleanup: the plane facing up', toolName: 'control_actor', arguments: { action: 'delete', actorName: PLANE_UP }, expected: 'success' },
+  { scenario: 'Cleanup: the plane facing down', toolName: 'control_actor', arguments: { action: 'delete', actorName: PLANE_DOWN }, expected: 'success' },
+  { scenario: 'Setup: a 200 m lid 20 m up over the whole test area', toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: LID, location: { x: 0, y: Y, z: 2000 }, scale: [200, 200, 0.1] }, expected: 'success' },
+  { scenario: 'AUDIT: under the lid no snow reaches the street anywhere, and the reply says what covers it', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: [STREET], precipitation: 'snow', ...SAMPLE, points: [AT.openStreet] }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.points.0.exposure`, equals: 0, label: 'the open street is covered' },
+    { path: `${R}.coveredUpwardPct`, equals: 100, label: 'all of it' },
+    { path: `${R}.skySetBy`, equals: LID, label: 'the lid sets the sky plane' },
+    { path: `${R}.shelter.0.actor`, equals: LID, label: 'and is what covers the street' },
+    { path: `${R}.shelter.0.coveredPct`, gte: 99.9, label: 'all of it' }] },
+  { scenario: 'AUDIT: the lid left out of the sky test: the street\'s own shelter comes back', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: [STREET], precipitation: 'snow', rateMmH: 2, hours: 2, ...SAMPLE, skyIgnore: [LID], points: [AT.underBridge, AT.openStreet] }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.skySetBy`, equals: BRIDGE, label: 'the bridge deck sets the sky plane again' },
+    { path: `${R}.skyZ`, gte: 629, label: 'just above it' },
+    { path: `${R}.points.0.exposure`, equals: 0, label: 'the street under the bridge sees no sky' },
+    { path: `${R}.points.1.exposure`, equals: 1, label: 'the open street sees all of it' },
+    { path: `${R}.points.1.snowCm`, approximately: 4, tolerance: 0.02, label: 'and gets the open depth' }] },
+  { scenario: 'COMPILE: the street under the lid, the lid left out, with a Play test', toolName: 'animation_physics', arguments: { action: 'compile_weather_surfaces', actorNames: [STREET], precipitation: 'snow', rateMmH: 2, hours: 2, ...SAMPLE, skyIgnore: [LID], weatherFolder: `${DIR}/Lidded`, keepPlayTest: true, probePrefix: `WProbeL_${ts}`, probesCovered: 1, probesPartial: 1 }, expected: 'success', timeoutMs: 600000, captureResult: { key: 'liddedTest', fromField: 'result.playTest.id' }, assertions: [
+    { path: `${R}.written.0.maxSnowCm`, approximately: 4, tolerance: 0.05, label: 'the open street carries the open depth' },
+    { path: `${R}.probes`, length: 3, label: 'one covered, one partly exposed and one open probe' },
+    { path: `${R}.probes.0.covered`, equals: true, label: 'a covered patch, under the bridge' },
+    { path: `${R}.probes.2.predictedShare`, gte: 0.95, label: 'the open patch gets nearly every flake: they start under the lid' }] },
+  { scenario: 'RUN: in the running game, with the lid still there, the street\'s probes get what the compile predicts', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:liddedTest}'] }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
+  { scenario: 'ERROR: a skyIgnore actor that does not exist', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: [STREET], skyIgnore: [`Nothing_${ts}`] }, expected: 'error|ACTOR_NOT_FOUND' },
+  { scenario: 'Cleanup: the lid', toolName: 'control_actor', arguments: { action: 'delete', actorName: LID }, expected: 'success' },
   { scenario: 'ERROR: a one-second budget for 4096 rays a sample over 2 cm sites runs out, and nothing is laid', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: [FLOOR], precipitation: 'snow', rays: 4096, siteCm: 2, minSiteCm: 1, maxSites: 400000, budgetSeconds: 1 }, expected: 'error|WEATHER_TIMEOUT', timeoutMs: 600000, assertions: [
     { path: 'structuredContent.message', includes: 'budgetSeconds', label: 'names the limit' }] },
 
@@ -218,10 +259,12 @@ const testCases = [
   { scenario: 'Cleanup: the overnight test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:heavyTest}' }, expected: 'success|not found' },
   ...[0, 1, 2, 3, 4].map(i => ({ scenario: `Cleanup: overnight probe ${i}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: `WProbeH_${ts}_${i}` }, expected: 'success|not found' })),
   { scenario: 'Cleanup: the street\'s test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:streetTest}' }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the lidded street\'s test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:liddedTest}' }, expected: 'success|not found' },
+  ...[0, 1, 2].map(i => ({ scenario: `Cleanup: lidded street probe ${i}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: `WProbeL_${ts}_${i}` }, expected: 'success|not found' })),
   { scenario: 'Cleanup: the replaced street probes\' test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:movedTest}' }, expected: 'success|not found' },
   { scenario: 'Cleanup: the kept street probes\' test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:keptTest}' }, expected: 'success|not found' },
   ...[0, 1, 2].map(i => ({ scenario: `Cleanup: street probe ${i}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: `WProbeS_${ts}_${i}` }, expected: 'success|not found' })),
-  ...[...ALL, BALL, TABLE, SHED, PORCH, STREET, BRIDGE, `${PROBE_TAKEN}_0`].map(name => ({ scenario: `Cleanup: ${name}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: name }, expected: 'success|not found' })),
+  ...[...ALL, BALL, TABLE, SHED, PORCH, STREET, BRIDGE, `${PROBE_TAKEN}_0`, PLANE_UP, PLANE_DOWN, LID].map(name => ({ scenario: `Cleanup: ${name}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: name }, expected: 'success|not found' })),
   { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', path: DIR, force: true }, expected: 'success|not found' },
   { scenario: 'Cleanup: the probe Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', path: PROBE_DIR, force: true }, expected: 'success|not found' },
 ];

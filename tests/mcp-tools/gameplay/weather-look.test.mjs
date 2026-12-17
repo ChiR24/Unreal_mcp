@@ -8,7 +8,8 @@
  * the floor sees it, at eye height with the sky in frame and mirrored in the film: seen straight down with nothing else
  * in frame, a camera's eye adaptation brightens a floor that went darker all over back towards its dry look, so from
  * there the light off the floor is judged instead, before the tone mapper. A compile into another folder replaces the
- * overlay an earlier one set, and says which (replacedOverlay). Needs an editor that renders.
+ * overlay an earlier one set, and says which (replacedOverlay). The snow compile's reply names the roof as what sets
+ * the sky plane and what covers the floor. Needs an editor that renders.
  */
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -48,7 +49,10 @@ const testCases = [
 
   { scenario: 'COMPILE: snow, baked and shown on the floor and the roof', toolName: 'animation_physics', arguments: { action: 'compile_weather_surfaces', precipitation: 'snow', rateMmH: 2, hours: 2, ...SAMPLE }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: `${R}.written`, length: 2, label: 'both meshes' },
-    { path: `${R}.written.0.overlay`, equals: true, label: 'the floor shows it' }] },
+    { path: `${R}.written.0.overlay`, equals: true, label: 'the floor shows it' },
+    { path: `${R}.skySetBy`, equals: ROOF, label: 'the roof sets the sky plane (the lights and cameras block nothing)' },
+    { path: `${R}.shelter.0.actor`, equals: ROOF, label: 'and is what covers the floor under it' },
+    { path: `${R}.shelter`, length: 1, label: 'nothing else covers it' }] },
   diff('WeatherOpen', OPEN, 'changed', 'the open floor looks snowed on'),
   diff('WeatherCovered', COVERED, 'same', 'the floor under the roof looks as it was'),
   diff('WeatherWide', WIDE, 'changed', 'the whole scene snowed on, but under the roof'),

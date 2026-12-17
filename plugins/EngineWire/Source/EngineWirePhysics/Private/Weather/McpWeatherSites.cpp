@@ -89,6 +89,7 @@ struct FCutter
     const TArray<FVector>& Dirs;
     const McpPhysicsLatent::FDeadline& Deadline;
     double SkyZ;
+    const TArray<const AActor*>& Ignore; // the actors the sky test passes through
     FThreadSafeCounter& Budget;    // sites refinement may still add
     FThreadSafeCounter64& Traces;
     FThreadSafeCounter& SiteStops; // pieces refinement left whole for want of sites
@@ -96,7 +97,7 @@ struct FCutter
 
     void Sample(const FVector& P, const FVector& N, double& E, double& C) const
     {
-        ExposureAt(World, P, N, Dirs, SkyZ, Sampling.Channel, {}, E, C);
+        ExposureAt(World, P, N, Dirs, SkyZ, Sampling.Channel, Ignore, E, C);
         Traces.Add(Dirs.Num());
     }
 
@@ -226,7 +227,7 @@ bool BuildSites(UWorld& World, const FPrecip& Precip, const FSampling& Sampling,
         Why = TEXT("none of the surfaces has a static mesh with render data to lay weather on"), Code = TEXT("NO_SURFACES");
         return false;
     }
-    Field.SkyZ = SkyTop(World, Sampling.Channel, Bounds.Max.Z);
+    Field.SkyZ = SkyTop(World, Sampling.Channel, Bounds.Max.Z, Field.SkyIgnore, Field.SkyBy);
     const TArray<FVector> Dirs = SkyDirections(Precip, Sampling.Rays);
     // a triangle no fall direction reaches (it faces away from the whole cone) catches nothing: it stays one piece
     TArray<double> Longest;
@@ -248,7 +249,7 @@ bool BuildSites(UWorld& World, const FPrecip& Precip, const FSampling& Sampling,
     }
     FThreadSafeCounter Budget(Sampling.MaxSites - Cut.Num()), SiteStops(0), TimeStops(0), Unsampled(0);
     FThreadSafeCounter64 Traces(0);
-    const FCutter Cutter{World, Sampling, Dirs, Deadline, Field.SkyZ, Budget, Traces, SiteStops, TimeStops};
+    const FCutter Cutter{World, Sampling, Dirs, Deadline, Field.SkyZ, Field.SkyIgnore, Budget, Traces, SiteStops, TimeStops};
     TArray<TArray<FSite>> Per;
     Per.SetNum(Cut.Num());
     ParallelFor(Cut.Num(), [&](int32 I) {
