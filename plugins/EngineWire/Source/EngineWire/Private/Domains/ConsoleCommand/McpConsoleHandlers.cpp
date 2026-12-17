@@ -173,7 +173,7 @@ namespace ConsoleCommandSecurity
         return false;
     }
 
-    bool IsBlockedCommand(const FString& Command)
+    bool IsBlockedAlone(const FString& Command)
     {
         FString LowerCommand = Command.TrimStartAndEnd().ToLower();
         if (LowerCommand.IsEmpty())

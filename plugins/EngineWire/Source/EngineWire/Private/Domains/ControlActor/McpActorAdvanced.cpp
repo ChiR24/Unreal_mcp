@@ -240,6 +240,10 @@ bool UEngineWireSubsystem::HandleControlActorCallFunction(
     SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Function not found on %s: %s"), *Target->GetClass()->GetName(), *FunctionName), TEXT("FUNCTION_NOT_FOUND"));
     return true;
   }
+  if (const FString Console = McpConsoleFunctionRefusal(Function); !Console.IsEmpty()) {
+    SendAutomationError(Socket, RequestId, Console, TEXT("CONSOLE_FUNCTION"));
+    return true;
+  }
 
   const TSharedPtr<FJsonObject> *ArgsPtr = nullptr;
   Payload->TryGetObjectField(TEXT("arguments"), ArgsPtr);
