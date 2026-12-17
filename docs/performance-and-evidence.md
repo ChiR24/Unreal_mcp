@@ -1,29 +1,59 @@
 # Performance and evidence
 
-Every number on this page was copied from a recorded evidence file under
-`.omo/evidence/`, except the engine matrix, which states how and at which
-commit it was run. Those evidence files are not part of this repository.
-Where no evidence exists, the gap is named rather than filled.
+What is gated today, what was measured once, and what is not measured. The
+search floors in the first section are asserted by tests in this repository on
+every CI run. The historical figures after them were copied from evidence files
+under `.omo/evidence/`, which are not part of this repository, and describe the
+code as it was then; the engine matrix states how and at which commit it was
+run. Where no evidence exists, the gap is named rather than filled.
 
 **How to read this page.** A figure with an evidence path behind it was
 measured. A row marked **BLOCKED** was *not* measured — it is not a pending
 optimization, an estimate, or a near-miss. Do not quote a BLOCKED row as a
 result.
 
-## Retrieval, latency, memory and payload budgets
+## Search ranking: gated in CI
+
+`npm run eval:check` runs in CI and holds the gateway's search to these floors,
+each asserted by a test under `tests/eval/`:
+
+| Gate | Floor | Test |
+| --- | --- | --- |
+| Top-1 accuracy on the retrieval corpus | 90% | `native-gate.test.ts` |
+| Top-K recall on the retrieval corpus | 98% | `native-gate.test.ts` |
+| Plain-language requests that rank an accepted capability first | 1,173 | `plain-probe.test.ts` |
+| Requests in a user's own words: an accepted capability first / on the first page | 227 / 274 | `wording-probe.test.ts` |
+| Plain-language requests with an answer on the first page | 1,197 | `wording-probe.test.ts` |
+| Precision of a first row that carries `signature` and `executeCall` | 95%, on the corpus and on the plain probe (over at least 60 and 519 such rows) | `confident-hit.test.ts` |
+| Multi-property writes found as one call: first / on the first page | 6 / 10 | `multi-write-probe.test.ts` |
+
+The floors that are counts are measured values: a change that gains cases
+raises them, and none is lowered to make a change pass.
+
+Limits that travel with those numbers:
+
+- The tests rank with TypeScript copies of the plugin's match rules and lexical
+  reranking (`tests/eval/native-ranker.ts`, `native-rerank.ts`), whose constants
+  `native-gate.test.ts` holds to the C++; no test in hosted CI runs the compiled ranker (the plugin's own automation
+  tests do, in an editor: the rerank tests and the held-out floors).
+- The dense encoder and the cross-encoder, which join the ranking once they have
+  loaded in the editor (`ranking: "hybrid"`), are not mirrored: the floors
+  measure the lexical ranking a search gets before then.
+- No model is involved. The gates say that the right capability ranks first
+  for a request, not that a given model picks it.
+
+## Retrieval, latency, memory and payload budgets (historical)
 
 Source: `.omo/evidence/task-48-pure-unreal-mcp-implementation.json`
 (status `PASS`, 13 declared budgets, 13 passed, 0 failed).
 
-Measured in-process against the working tree on Node 22.22.2 / linux-x64. The
-figures in the table below are historical: they were taken when the catalog
-held 1,335 AUTHORED RECORDS (a count that has since moved — the catalog now
-ships **380 folded records** (`ALL_CAPABILITY_RECORD_COUNT`) built from
-1,385 authored capability sources, each still callable by its own
-`{tool, action}` name, and `npm run eval:check` re-measures `retrieval.top1Accuracy` at
-**0.9643 = 54/56** against it, a higher pass than the recorded 0.9107). Read
-the table as the recorded Task-48 result, not as a re-measurement of the
-current tree.
+Measured in-process against the working tree of the time on Node 22.22.2 /
+linux-x64, when the catalog held 1,335 authored records and before the
+TypeScript gateway was removed. The catalog now ships **783 folded records**
+(`ALL_CAPABILITY_RECORD_COUNT`) built from 1,784 authored capability sources,
+each still callable by its own `{tool, action}` name, and search runs in the
+plugin. Read the table as the recorded Task-48 result, not as a measurement of
+the current tree; the gate that holds search today is the one above.
 
 | Budget | Observed | Threshold | Direction |
 | --- | --- | --- | --- |
@@ -50,8 +80,7 @@ Stated in the same evidence file's `honestLimitations`, not softened here:
 
 - **Top-1 cleared the gate by one case at the time.** 51/56 = 0.9107 against a
   0.90 threshold; 50/56 = 0.8929 would fail. That was not a comfortable pass,
-  and a single catalog change could cross back under. (The current tree
-  re-measures 54/56 = 0.9643 — see the table note above.)
+  and a single catalog change could cross back under.
 - Five residual top-1 misses remained at the time. Two (`c.C22`, `c.C40`) were
   declared **permanent honest misses**, not deferred work — neither is fixable
   by the ranker without encoding the expected answer.
@@ -70,9 +99,13 @@ model arm is opt-in and was not enabled: **no model was contacted and no
 model accuracy is claimed.** Any statement about model-selection accuracy for
 this build would be unbacked.
 
-## Load, soak and residue
+## Load, soak and residue (historical, the TypeScript server)
 
 Source: `.omo/evidence/task-51-pure-unreal-mcp-implementation.json`.
+
+These figures measured the Node.js server that 0.6.0 replaced with a stdio
+proxy in front of the plugin's native `/mcp`. No load, soak, memory or residue
+figures are recorded for the native `/mcp` or for the proxy.
 
 ### Closed and measured
 
@@ -113,18 +146,21 @@ flat.
   distributions recorded, but they are executed only by the native driver
   against a live editor, which is blocked. Their counts are evidence of corpus
   construction, not of server behavior.
-- Consent, scope and revision refusals are exercised as corpus shapes and
+- Consent, scope and revision refusals were exercised as corpus shapes and
   through the TypeScript envelope, **not end-to-end through the plugin's
-  authorization stack.**
+  authorization stack.** In-editor automation tests have driven that stack
+  since (`EngineWire.Core.Security.*`, `EngineWire.PathGate.*`; see
+  [`security-and-receipts.md`](security-and-receipts.md)); they test behaviour,
+  not load.
 - Execute paths were exercised only in their fail-closed form. No editor
   mutation was performed or attempted.
 
 ## Engine support and certification
 
-This matrix was recorded in commit `d4c6e0453` (2026-11-22) and describes the
-plugin as it was at that commit. No evidence file was kept for it, and it has
-not been re-run since: the plugin source has changed a great deal after that
-commit, so the table does not show that the current tree builds or passes its
+This matrix was measured on 2026-11-22 and describes the plugin as it was then.
+The commit it was recorded against (`d4c6e0453`) is not in this repository's
+history, and no evidence file was kept for it. It has not been re-run since: the
+plugin source has changed a great deal after that day, so the table does not show that the current tree builds or passes its
 automation tests on any engine. Run it again on the current tree before relying
 on it.
 
@@ -166,7 +202,7 @@ engine error logged. On 5.2.1, `inspect.describe_engine_roles` resolved
 
 ### What these runs do not cover
 
-- The plugin after commit `d4c6e0453`.
+- The plugin after 2026-11-22.
 - Windows and macOS builds, and packaged (cooked) games. Every run above is a
   Linux editor build.
 - The integration suite (`npm test`), which needs a live editor and an MCP
@@ -177,21 +213,25 @@ engine error logged. On 5.2.1, `inspect.describe_engine_roles` resolved
 
 ## Catalog determinism
 
-The capability records generate every published contract artifact (TS
-definitions, gateway manifest, native registry and shards, and
-[`action-reference.generated.md`](action-reference.generated.md)). The
-generator is byte-deterministic (byte-order sorting, no locale), and
-`npm run registry:check` / `npm run manifest:check` fail CI when any committed
-artifact differs from a fresh build.
+The capability records generate every published contract artifact (the
+TypeScript registry and gateway manifest, which `npm install` generates and git
+does not track; the native registry and shards,
+[`action-reference.generated.md`](action-reference.generated.md) and
+`extension-records.schema.generated.json`, which are committed). The generator is
+byte-deterministic (byte-order sorting, no locale), and `npm run registry:check`
+fails CI when a committed artifact differs from a fresh build. The gateway
+manifest has nothing committed to differ from: `npm run manifest:check` builds it
+again and fails only if it cannot be built.
 
 ## Gates that are NOT in CI
 
-CI runs, in order: `eslint --max-warnings=0`, `type-check`, `test:unit`,
-`registry:check`, `manifest:check`, `headers:check`, `test:params`,
-`eval:check`. A separate `dependency-audit`
+CI runs on pushes and pull requests to `main` and `dev`, in order:
+`eslint --max-warnings=0`, `type-check`, `test:unit`, `registry:check`,
+`manifest:check`, `headers:check`, the OR-Tools pins for every platform,
+`tiers:check`, `test:params`, `eval:check`. A separate `dependency-audit`
 job runs `npm audit --omit=dev --audit-level=moderate` (blocking) and
 `npm audit --audit-level=moderate` (`continue-on-error`, informational); a
-second matrix job adds `build`.
+second matrix job (Node 20.19 and 26) adds `build`.
 
 The blocking audit is runtime-only, so a green run proves the production
 dependency tree is advisory-free at moderate and above — not the whole tree.
@@ -200,6 +240,12 @@ in their own `dependency-audit` job, so an advisory published upstream fails on
 its own rather than taking the deterministic gates with it. See
 [`security-and-receipts.md`](security-and-receipts.md#dependency-advisory-posture).
 
-Not in CI, and therefore not proven by a green run:
-`npm test` (integration — needs a live editor) and `lint:cpp`.
-Plugin packaging runs only when `UNREAL_ENGINE_ROOT` is set.
+Not in hosted CI, and therefore not proven by a green run: `npm test`
+(integration — needs a live editor), the plugin's own automation tests
+(`npm run native:check -- -EngineRoots <root>`, on Windows: it builds the plugin
+against that engine root and runs them headless; it skips a root that holds no
+engine and still passes, so read its output for `SKIP` before taking a pass as
+evidence), and `lint:cpp`. Two opt-in jobs need an engine:
+plugin packaging runs only when `UNREAL_ENGINE_ROOT` is set, and the live
+integration suite only on a self-hosted runner switched on by
+`UNREAL_LIVE_TESTS`.

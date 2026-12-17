@@ -24,8 +24,9 @@ public:
     UPROPERTY(config, EditAnywhere, Category = "Connection")
     bool bAlwaysListen;
 
-    /** Host to bind the listening sockets. Default: 127.0.0.1 (loopback).
-     * To bind to LAN addresses (e.g., 0.0.0.0 or 192.168.x.x), enable bAllowNonLoopback in Security settings.
+    /** Host to bind the listening sockets. Default: 127.0.0.1 (loopback). Native MCP only ever binds loopback: a LAN
+     * host makes it fall back to 127.0.0.1, or not start when Allow Non Loopback is on. The WebSocket listener binds a
+     * LAN address only with Allow Non Loopback, Require Capability Token and Enable Tls.
      */
     UPROPERTY(config, EditAnywhere, Category = "Connection")
     FString ListenHost;
@@ -34,13 +35,17 @@ public:
     UPROPERTY(config, EditAnywhere, Category = "Connection")
     FString ListenPorts;
 
+    // The capability token clients must send (the X-MCP-Capability-Token header on native MCP, bridge_hello on the
+    // WebSocket). Empty by default: the plugin then makes one for this project in Saved/MCP/capability-token, which the
+    // stdio proxy reads. A token set here is used instead of that file, and the proxy does not see it: give the proxy
+    // the same value as MCP_AUTOMATION_CAPABILITY_TOKEN. It carries every scope, Admin included.
     UPROPERTY(config, EditAnywhere, Category = "Security")
     FString CapabilityToken;
 
-    /** Scoped capability tokens for the documented migration window. Each narrows
-     * authority and never widens it; a scoped token may list only
-     * Read/Write/Destructive, never Admin. The legacy CapabilityToken above maps
-     * explicitly to Admin. Configured settings remain the only durable storage. */
+    /** Scoped capability tokens. Each narrows authority and never widens it: its own
+     * scopes (Read/Write/Destructive, never Admin), content path prefixes, projects
+     * and per-minute quotas. The CapabilityToken above carries Admin. These settings
+     * are the only place a scoped token is stored. */
     UPROPERTY(config, EditAnywhere, Category = "Security|Scoped Tokens")
     TArray<FMcpScopedCapabilityToken> ScopedCapabilityTokens;
 
@@ -130,6 +135,7 @@ public:
     UPROPERTY(config, EditAnywhere, Category = "Security|Movie Render Queue")
     TArray<FString> MovieRenderBurnInClassAllowlist;
 
+    // Maximum enabled jobs the Movie Render Queue may hold when a render is checked.
     UPROPERTY(config, EditAnywhere, Category = "Security|Movie Render Queue",
         meta = (ClampMin = "1"))
     int32 MaxMovieRenderEnabledJobs;
@@ -139,6 +145,7 @@ public:
         meta = (ClampMin = "1"))
     int32 MaxMovieRenderQueueJobs;
 
+    // Maximum render work over the queue's enabled jobs, each counted as pixels x frames x anti-aliasing samples.
     UPROPERTY(config, EditAnywhere, Category = "Security|Movie Render Queue",
         meta = (ClampMin = "1"))
     int64 MaxMovieRenderAggregateWork;
@@ -148,10 +155,12 @@ public:
         meta = (ClampMin = "1"))
     int32 MaxMovieRenderZeroPadFrameNumbers;
 
+    // Maximum folder entries read when a render's output folder is scanned for the files it wrote.
     UPROPERTY(config, EditAnywhere, Category = "Security|Movie Render Queue",
         meta = (ClampMin = "1"))
     int32 MaxMovieRenderOutputScanFiles;
 
+    // Exact Take Recorder source class paths a recording request may add; any other class is refused.
     UPROPERTY(config, EditAnywhere, Category = "Security|Take Recorder")
     TArray<FString> TakeRecorderSourceClassAllowlist;
 
