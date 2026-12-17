@@ -99,8 +99,10 @@ void FMcpBridgeWebSocket::Connect() {
   }
 
   {
-    // A server's Close can reach an accepted connection on the game thread while its listener's worker connects it:
-    // once Close has begun nothing starts, and from here on Close wakes the worker rather than freeing the socket.
+    // A server's Close can reach an accepted connection on the game thread while its listener's worker connects it: a
+    // Close begun before this check starts nothing, and from here on Close wakes the worker rather than freeing the
+    // socket. bStopping is not cleared here (a connection starts with it clear and never connects again once closed),
+    // so a Close that begins between this check and the thread's start leaves it set for the worker to find.
     FScopeLock Guard(&SendMutex);
     if (bCloseStarted) {
       return;
@@ -108,7 +110,6 @@ void FMcpBridgeWebSocket::Connect() {
     bWorkerOwnsSocket = true;
   }
   // No StopEvent: a connection's worker waits on its socket, which Close wakes (InterruptNativeSocket, Shutdown).
-  bStopping = false;
   WorkerSelf = AsWeak();
   Thread = FRunnableThread::Create(this, TEXT("FMcpBridgeWebSocketWorker"), 0,
                                    TPri_Normal);
