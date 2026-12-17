@@ -7,10 +7,11 @@ namespace McpMusicCheck
 {
 namespace
 {
-// The latency: the lag (within a few blocks) at which the predicted mix best matches a second of the output where the
-// predicted mix is loud.
-int32 FindLag(const FPlayback& Play)
+// The latency: the lag (within a few blocks) at which the predicted mix best matches a quarter second of the output
+// from the eighth block; bOutMeasured false when the predicted mix is silent there at every lag (nothing to match).
+int32 FindLag(const FPlayback& Play, bool& bOutMeasured)
 {
+    bOutMeasured = false;
     const int32 BlockFrames = Play.BlockFrames, Frames = Play.Frames;
     const int32 Span = FMath::Min(Frames / 4, FMath::RoundToInt(0.25 * Play.SR));
     const int32 From = FMath::Min(Frames - Span - 1, 8 * BlockFrames);
@@ -34,6 +35,7 @@ int32 FindLag(const FPlayback& Play)
             Energy += Mix * Mix;
         }
         const double Match = Energy > 0.0 ? Dot / FMath::Sqrt(Energy) : -1e300;
+        bOutMeasured = bOutMeasured || Energy > 0.0;
         if (Match > Best)
         {
             Best = Match;
@@ -213,7 +215,8 @@ FAudit Audit(const FWritten& Written, const McpMusicScore::FScore& Score, int32 
         Out.Checked.Add(TEXT("played"), false, FString::Printf(TEXT("the %.1f s render is silent: nothing was measured"), Frames / SR));
         return Out;
     }
-    Play.Lag = FindLag(Play);
+    bool bLagRead = false;
+    Play.Lag = FindLag(Play, bLagRead);
     const int32 Lag = Play.Lag;
     Out.LatencyFrames = Lag;
     const FGainRead Gains = ReadGains(Play);
@@ -233,13 +236,29 @@ FAudit Audit(const FWritten& Written, const McpMusicScore::FScore& Score, int32 
     Out.SeamsCrossed = Seams;
 
     FChecked& C = Out.Checked;
-    C.Add(TEXT("latency"), FMath::Abs(Lag) <= BlockFrames, FMath::Abs(Lag) <= BlockFrames ? FString::Printf(TEXT("the stems play from the first block (lag %d frames)"), Lag)
-                                                                                       : FString::Printf(TEXT("the stems lag the graph by %d frames (%.1f ms)"), Lag, 1000.0 * Lag / SR));
+    if (!bLagRead)
+    {
+        // The stems as mixed are silent where the lag is read: a lag of 0 is assumed, not measured.
+        C.AddInconclusive(TEXT("latency"), TEXT("inconclusive: the model's mix is silent where the lag is read (a quarter second from the eighth block), so the stems are read with none"));
+    }
+    else
+    {
+        C.Add(TEXT("latency"), FMath::Abs(Lag) <= BlockFrames, FMath::Abs(Lag) <= BlockFrames ? FString::Printf(TEXT("the stems play from the first block (lag %d frames)"), Lag)
+                                                                                           : FString::Printf(TEXT("the stems lag the graph by %d frames (%.1f ms)"), Lag, 1000.0 * Lag / SR));
+    }
     C.Add(TEXT("transitions"), Landings.bAll, Landings.Details.Num() ? FString::Join(Landings.Details, TEXT("; ")) : TEXT("no state change in the score to play"));
     const FString Aliased = Gains.Aliased ? FString::Printf(TEXT("; in %d of %d windows stems play one signal, so their gains there are not read"), Gains.Aliased, Gains.Windows)
                                           : FString();
-    C.Add(TEXT("gains"), Gains.Rms <= 0.02, FString::Printf(TEXT("the stems' gains, window by window (%d blocks), %.4f RMS from the model (precision weighted); worst read to 0.01: %.3f, %s at %.2f s%s"),
-                                                         Gains.PerWindow, Gains.Rms, Gains.Worst, *StemName(Score, Gains.WorstStem), Gains.WorstAtS, *Aliased));
+    if (!Gains.bMeasured)
+    {
+        // No window read a gain: an RMS of nothing is no measurement.
+        C.AddInconclusive(TEXT("gains"), FString::Printf(TEXT("inconclusive: no window reads a stem's gain%s"), *Aliased));
+    }
+    else
+    {
+        C.Add(TEXT("gains"), Gains.Rms <= 0.02, FString::Printf(TEXT("the stems' gains, window by window (%d blocks), %.4f RMS from the model (precision weighted); worst read to 0.01: %.3f, %s at %.2f s%s"),
+                                                             Gains.PerWindow, Gains.Rms, Gains.Worst, *StemName(Score, Gains.WorstStem), Gains.WorstAtS, *Aliased));
+    }
     C.Add(TEXT("residual"), Out.ResidualShare <= 0.01, FString::Printf(TEXT("the stems at their loop positions explain all but %.4f%% of the output's energy over %.1f s, across %d loop seams"),
                                                                        100.0 * Out.ResidualShare, Frames / SR, Seams));
     // Advisory: what the beat tracker hears in the stems as mixed and how loud they play are the stems' own (a beatless

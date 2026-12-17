@@ -252,7 +252,8 @@ FGainRead ReadGains(const FPlayback& Play)
             }
         }
     }
-    Out.Rms = SumW > 0.0 ? FMath::Sqrt(SumSq / SumW) : 1.0;
+    Out.bMeasured = SumW > 0.0;
+    Out.Rms = Out.bMeasured ? FMath::Sqrt(SumSq / SumW) : 1.0;
     Out.Worst = WorstGain;
     Out.WorstStem = WorstStem;
     Out.WorstAtS = WorstAt;
