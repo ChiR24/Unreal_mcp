@@ -152,7 +152,16 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpRigMadeFileTest, "EngineWire.Character.RigP
 bool FMcpRigMadeFileTest::RunTest(const FString&)
 {
 	const FString Dir = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("EngineWire/Tests/RigMadeFile"));
-	IFileManager::Get().DeleteDirectory(*Dir, false, true);
+	const FString Real = Dir / TEXT("Real"), Link = Dir / TEXT("Link");
+	// The link goes first: the engine's tree delete cannot tell what a link to a removed folder is, and leaves it.
+	const auto Clean = [&]()
+	{
+#if !PLATFORM_WINDOWS
+		unlink(TCHAR_TO_UTF8(*Link));
+#endif
+		IFileManager::Get().DeleteDirectory(*Dir, false, true);
+	};
+	Clean();
 	const FString File = Dir / TEXT("Out.dna");
 	FString Why;
 	const TArray<uint8> Ours = {1, 2, 3}, Theirs = {4, 5, 6, 7};
@@ -173,14 +182,14 @@ bool FMcpRigMadeFileTest::RunTest(const FString&)
 	TestFalse(TEXT("a file outside the project is never removed"), McpRemoveProjectFile(FPaths::ConvertRelativePathToFull(FPaths::EngineDir() / TEXT("Out.dna")), Again, Why));
 #if !PLATFORM_WINDOWS
 	// A link on the way leads elsewhere: the file it reaches is not removed, whatever its stamp.
-	const FString Real = Dir / TEXT("Real"), Link = Dir / TEXT("Link");
 	TestTrue(TEXT("a real file"), McpWriteProjectFile(Real / TEXT("In.dna"), Ours, Why));
 	const FMcpProjectFileStamp RealMade = McpStampProjectFile(Real / TEXT("In.dna"));
 	TestTrue(TEXT("a folder link"), symlink(TCHAR_TO_UTF8(*Real), TCHAR_TO_UTF8(*Link)) == 0);
 	TestFalse(TEXT("a link on the way is not followed"), McpRemoveProjectFile(Link / TEXT("In.dna"), RealMade, Why));
 	TestTrue(TEXT("and the file it reaches stays"), FPaths::FileExists(Real / TEXT("In.dna")));
 #endif
-	IFileManager::Get().DeleteDirectory(*Dir, false, true);
+	Clean();
+	TestFalse(TEXT("nothing is left behind"), IFileManager::Get().DirectoryExists(*Dir));
 	return true;
 }
 #endif
