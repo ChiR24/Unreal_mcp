@@ -142,7 +142,7 @@ export const ADVANCED_RECORDS: readonly CapabilityRecordSource[] = [
     domain: DOMAIN,
     family: FAMILY_FUNCTION,
     summary:
-      'Call a named function on an actor, or while Play In Editor runs on the game\'s GameInstance, GameMode or another framework object, with optional arguments; normalizes to call_function.',
+      'Call a named function on an actor, or while Play In Editor runs on the game\'s GameInstance, GameMode or another framework object, with optional arguments; normalizes to call_function. A console (exec) function such as the player controller\'s ServerExec is refused (CONSOLE_FUNCTION): run it with system_control console_command.',
     whenToUse: [
       'A Blueprint or native function on an actor must be invoked.',
       'A function of the running game\'s GameInstance (save, score, reset) must be called during Play In Editor: actorName GameInstance.',

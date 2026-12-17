@@ -70,7 +70,7 @@ inline FString McpRemoteConsoleRefusal(const FString& Command)
 
 // Whether console_command refuses Command before it runs: blocked for security, a read-only variable assigned, a
 // command that compiles or loads native code sent by a remote app, or a command a path-limited caller may not run.
-// OutWhy and OutCode say which.
+// A command Command hands on (ServerExec, SendToConsole, SetBind) is held to the same rules. OutWhy and OutCode say which.
 inline bool McpConsoleRefusal(const FString& Command, FString& OutWhy, FString& OutCode)
 {
     if (ConsoleCommandSecurity::IsBlockedCommand(Command))
@@ -78,20 +78,28 @@ inline bool McpConsoleRefusal(const FString& Command, FString& OutWhy, FString& 
         OutWhy = TEXT("Command blocked for security");
         OutCode = TEXT("COMMAND_BLOCKED");
     }
-    else if (const FString Remote = McpRemoteConsoleRefusal(Command); !Remote.IsEmpty())
+    // A command IsBlockedCommand lets through nests at most MAX_FORWARDS forwarders, so this ends.
+    for (FString Each = Command, Next; OutCode.IsEmpty(); Each = MoveTemp(Next))
     {
-        OutWhy = Remote;
-        OutCode = TEXT("REMOTE_NOT_PERMITTED");
-    }
-    else if (const FString ReadOnly = McpReadOnlyCvarRefusal(Command); !ReadOnly.IsEmpty())
-    {
-        OutWhy = ReadOnly;
-        OutCode = TEXT("CVAR_READ_ONLY");
-    }
-    else if (const FString Outside = McpPathLimitedConsoleRefusal(Command); !Outside.IsEmpty())
-    {
-        OutWhy = Outside;
-        OutCode = TEXT("PATH_NOT_PERMITTED");
+        if (const FString Remote = McpRemoteConsoleRefusal(Each); !Remote.IsEmpty())
+        {
+            OutWhy = Remote;
+            OutCode = TEXT("REMOTE_NOT_PERMITTED");
+        }
+        else if (const FString ReadOnly = McpReadOnlyCvarRefusal(Each); !ReadOnly.IsEmpty())
+        {
+            OutWhy = ReadOnly;
+            OutCode = TEXT("CVAR_READ_ONLY");
+        }
+        else if (const FString Outside = McpPathLimitedConsoleRefusal(Each); !Outside.IsEmpty())
+        {
+            OutWhy = Outside;
+            OutCode = TEXT("PATH_NOT_PERMITTED");
+        }
+        else if (!ConsoleCommandSecurity::ForwardedCommand(Each, Next))
+        {
+            break;
+        }
     }
     return !OutCode.IsEmpty();
 }
