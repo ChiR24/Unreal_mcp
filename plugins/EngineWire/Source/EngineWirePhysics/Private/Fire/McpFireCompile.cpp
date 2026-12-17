@@ -10,6 +10,7 @@
 
 #include "Fire/McpFireDirector.h"
 
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
 #include "Domains/Play/Tests/McpPlayTests.h"
 #include "Engine/Blueprint.h"
