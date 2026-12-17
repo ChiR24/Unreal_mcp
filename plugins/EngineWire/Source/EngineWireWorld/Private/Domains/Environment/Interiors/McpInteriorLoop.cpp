@@ -15,7 +15,6 @@
 #include "Domains/Environment/Interiors/McpInteriorNav.h"
 
 #include "Engine/StaticMesh.h"
-
 #include "Foundation/Solvers/Anytime/McpAnytime.h"
 #include "Misc/ScopeExit.h"
 #include "Foundation/McpScopedEditorTransaction.h"
