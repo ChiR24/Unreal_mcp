@@ -34,7 +34,7 @@ struct FOut
 // The map a package answers to: a play-in-editor copy (UEDPIE_<n>_<Map>) its source map's; an actor or object kept in
 // a file of its own beside a level (/<Mount>/__ExternalActors__/<map>/<X>/<YY>/<id>) that level's map, and a folder of
 // such files the folder of the map it mirrors. Any other package itself.
-FString AnswersTo(const FString& Package);
+ENGINEWIRE_API FString AnswersTo(const FString& Package);
 
 // A list field an object lost entries of: how long it was and how long it is now.
 struct FCut
