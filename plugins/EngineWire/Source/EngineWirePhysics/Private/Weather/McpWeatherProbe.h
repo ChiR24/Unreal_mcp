@@ -96,7 +96,8 @@ struct FProbeTest
 };
 
 /** Before anything is written: with keepPlayTest the probe sites, chosen on covered and exposed sites whose patch lies
- *  wholly on their surface (traced on Sampling's channel), then PlanProbePlaces. False with Why, Code (NO_PROBES, and
+ *  wholly on their surface (traced on Sampling's channel), then PlanProbePlaces. False with Why, Code (PATH_NOT_PERMITTED:
+ *  geometry in a level the caller may not see sets the sky plane, whose height every probe would hold; NO_PROBES; and
  *  PlanProbePlaces's). */
 bool PlanProbes(const TSharedPtr<FJsonObject>& Payload, UWorld& World, const FSampling& Sampling, const FField& Field, FProbeTest& Test, FString& Why,
                 FString& Code);

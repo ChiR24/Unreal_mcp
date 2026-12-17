@@ -1,12 +1,15 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// compile_weather_surfaces's keepPlayTest planned before anything is written (McpWeatherProbe.h): probe patches chosen
-// on covered and exposed sites, then the probes' labels, Blueprint and places (McpWeatherProbeOwn.cpp).
+// compile_weather_surfaces's keepPlayTest planned before anything is written (McpWeatherProbe.h): refused for a caller
+// that may not see what sets the sky plane (the probes would hold its height), probe patches chosen on covered and
+// exposed sites, then the probes' labels, Blueprint and places (McpWeatherProbeOwn.cpp).
 
 #include "Weather/McpWeatherProbe.h"
 
 #include "Engine/World.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+#include "GameFramework/Actor.h"
 
 namespace McpWeather
 {
@@ -70,6 +73,14 @@ bool PlanProbes(const TSharedPtr<FJsonObject>& Payload, UWorld& World, const FSa
     if (!Test.bKeep)
     {
         return true;
+    }
+    // each probe starts its flakes on the sky plane and holds its height, the top of what sets it: a caller that may not
+    // see that geometry is not given it
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Field.SkyBy))
+    {
+        Why = TEXT("geometry outside this caller's paths sets the sky plane the probes' flakes would start on, and each probe would hold its height: compile without keepPlayTest");
+        Code = TEXT("PATH_NOT_PERMITTED");
+        return false;
     }
     // covered and exposed patches facing up, spread over the level: the exposed ones those with most of a share to get
     // wrong (nearest half exposed) and the most exposed

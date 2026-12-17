@@ -4,7 +4,9 @@
 // over each fully covered upward site the first thing a flake falling onto it meets, along the first direction of the
 // cone that faces the site, its area summed by actor. A mesh that encloses the level from above and blocks what falls
 // onto it (a sky box, a sky dome with two-sided or simple collision) covers every site, and is named here so the call
-// can leave it out (skyIgnore). Geometry in a level the caller may not see is never named: it is counted.
+// can leave it out (skyIgnore). Geometry in a level the caller may not see shelters all the same (the running game
+// meets it), but the reply never names or places it: it is counted in one row, and the sky plane's height, which is its
+// top, is given only when geometry the caller may see sets it.
 
 #include "Weather/McpWeather.h"
 
@@ -54,10 +56,14 @@ TSharedPtr<FJsonObject> ShelterRow(double Area, double UpArea)
 
 void ReportShelter(const UWorld& World, const FPrecip& Precip, const FSampling& Sampling, const FField& Field, FJsonObject& Out)
 {
-    Out.SetNumberField(TEXT("skyZ"), McpFindings::Round(Field.SkyZ, 0.01));
-    if (Field.SkyBy && McpCapabilityPrincipal::ActiveRequestPermitsObject(Field.SkyBy))
+    // the sky plane lies 100 cm over the top of what sets it: given, with what that is, only when the caller may see it
+    if (McpCapabilityPrincipal::ActiveRequestPermitsObject(Field.SkyBy))
     {
-        Out.SetStringField(TEXT("skySetBy"), Field.SkyBy->GetActorLabel());
+        Out.SetNumberField(TEXT("skyZ"), McpFindings::Round(Field.SkyZ, 0.01));
+        if (Field.SkyBy)
+        {
+            Out.SetStringField(TEXT("skySetBy"), Field.SkyBy->GetActorLabel());
+        }
     }
     // the upward sites no flake reaches (coveredUpwardPct's), each traced once while the game thread waits
     TArray<int32> Covered;

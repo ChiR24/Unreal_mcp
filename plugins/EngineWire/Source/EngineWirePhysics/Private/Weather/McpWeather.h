@@ -147,9 +147,10 @@ double SkyTop(const UWorld& World, int32 Channel, double Top, const TArray<const
 void ExposureAt(const UWorld& World, const FVector& Pos, const FVector& Normal, const TArray<FVector>& Dirs, double SkyZ, int32 Channel,
                 const TArray<const AActor*>& Ignore, double& OutExposure, double& OutCatch);
 
-/** What covers the laid surfaces, into Out (McpWeatherShelter.cpp): skyZ, skySetBy (the actor whose geometry sets the
- *  sky plane), and shelter: over each fully covered upward site, the first thing a flake falling onto it meets, its
- *  area summed by actor, largest first. Only actors in levels the caller may see are named. */
+/** What covers the laid surfaces, into Out (McpWeatherShelter.cpp): skyZ and skySetBy (the actor whose geometry sets
+ *  the sky plane), only when that actor is in a level the caller may see, and shelter: over each fully covered upward
+ *  site, the first thing a flake falling onto it meets, its area summed by actor, largest first; actors in levels the
+ *  caller may not see are counted in one row (outsidePaths), never named or placed. */
 void ReportShelter(const UWorld& World, const FPrecip& Precip, const FSampling& Sampling, const FField& Field, FJsonObject& Out);
 
 /** The base cut's depth for a triangle whose longest side is Longest: it is cut into four (each side halved) until no
