@@ -77,7 +77,7 @@ void FMcpNativeTransport::HandleGatewayExecute(
 		// What the editor is doing refused it, as a policy refusal is recorded: it never reaches the handler.
 		if (ValidationError == Plan.EditorStateRefusal)
 		{
-			McpLedgerRecord(Plan.CapabilityId, Context.Caller, Plan.Arguments, TEXT("refused"), ValidationError);
+			McpLedgerRecord(Plan.CapabilityId, Context.Caller, Plan.Arguments, TEXT("refused"), ValidationError, Context.IsCallerHeld());
 		}
 		SendReceipt(ValidationError);
 		return;
@@ -253,7 +253,7 @@ void FMcpNativeTransport::HandleGatewayExecute(
 			Guidance->SetObjectField(TEXT("nextCall"), Next);
 			const TSharedPtr<FJsonObject> Refusal = McpBuildErrorReceipt(Plan.CapabilityId, McpAuthorizationSemanticError(Decision), Context,
 				Asked.Declined.IsEmpty() ? Guidance : TSharedPtr<FJsonObject>());
-			McpLedgerRecord(Plan.CapabilityId, McpNativeCallOwner(GetSessionPrincipal(SessionId)), Plan.Arguments, TEXT("refused"), Refusal);
+			McpLedgerRecord(Plan.CapabilityId, Context.Caller, Plan.Arguments, TEXT("refused"), Refusal, Context.IsCallerHeld());
 			SendReceipt(Refusal);
 			return;
 		}
@@ -308,7 +308,7 @@ void FMcpNativeTransport::HandleGatewayExecute(
 		{
 			if (Answer == Plan.EditorStateRefusal)
 			{
-				McpLedgerRecord(Plan.CapabilityId, Context.Caller, Plan.Arguments, TEXT("refused"), Answer);
+				McpLedgerRecord(Plan.CapabilityId, Context.Caller, Plan.Arguments, TEXT("refused"), Answer, Context.IsCallerHeld());
 			}
 			SendReceipt(Answer);
 			return;

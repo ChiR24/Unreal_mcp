@@ -126,6 +126,8 @@ struct FMcpReceiptContext
 		Client = Principal.Client;
 		CallerPathPrefixes = Principal.AllowedPathPrefixes;
 	}
+	/** Whether the caller is held to content paths. */
+	bool IsCallerHeld() const { return CallerPathPrefixes.Num() > 0; }
 	FString IdempotencyId;
 	FString IdempotencySlot;
 	double StartTimeSeconds = 0.0;

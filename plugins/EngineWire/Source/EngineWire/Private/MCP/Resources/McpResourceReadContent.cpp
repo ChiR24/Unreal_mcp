@@ -107,11 +107,11 @@ namespace McpResourceRead
 		}
 		else if (Uri == McpResourceCatalog::HealthUri())
 		{
-			Data = McpResourceHealth::BuildHealthData();
+			Data = McpResourceHealth::BuildHealthData(CallerPathPrefixes.Num() > 0);
 		}
 		else if (Uri == AutomationBridgeUri)
 		{
-			Data = McpResourceBridge::BuildAutomationBridgeData();
+			Data = McpResourceBridge::BuildAutomationBridgeData(CallerPathPrefixes.Num() > 0);
 		}
 		else if (Uri == McpResourceCatalog::LiveStateRevisionUri())
 		{

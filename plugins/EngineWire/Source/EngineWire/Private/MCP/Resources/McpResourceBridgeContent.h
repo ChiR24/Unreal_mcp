@@ -8,5 +8,7 @@
 
 namespace McpResourceBridge
 {
-	TSharedRef<FJsonObject> BuildAutomationBridgeData();
+	/** A caller held to content paths (bCallerHeld) is given no in-flight count and no session summary: they count
+	 *  every caller's requests. */
+	TSharedRef<FJsonObject> BuildAutomationBridgeData(bool bCallerHeld);
 }

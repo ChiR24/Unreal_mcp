@@ -306,10 +306,8 @@ void UEngineWireSubsystem::ProcessPendingAutomationRequests()
         EMcpStateKind StaleKind = EMcpStateKind::Selection;
         int64 StaleExpected = 0;
         int64 StaleCurrent = 0;
-        FMcpCapabilityPrincipal Pinner;
-        const bool bKnownPinner = McpPrequeueGate::FindRequestPrincipal(Req.RequestId, Pinner);
         if (Req.ExpectedRevisions.Num() > 0 &&
-            !FMcpLiveStateRevisions::Get().CheckPreconditionsFor(bKnownPinner ? Pinner.AllowedPathPrefixes : TArray<FString>(),
+            !FMcpLiveStateRevisions::Get().CheckPreconditionsFor(McpPrequeueGate::RequestPathPrefixes(Req.RequestId),
                 Req.ExpectedRevisions, StaleKind, StaleExpected, StaleCurrent))
         {
             Refuse(FString::Printf(

@@ -319,6 +319,19 @@ The open level's facts are held the same way: an actor of its own that uses anot
 </details>
 
 <details>
+<summary><b>Where the editor stands: revisions, change cursors and what every caller asked</b></summary>
+
+How often these move counts what every caller does, so they are held the same way:
+
+- **Live state revisions** (`ue://state/revisions`, a reply's and a receipt's `liveRevisions`, and the `expectedRevisions` a call pins) are counted for its prefixes alone (`FMcpLiveStateRevisions::SnapshotFor`). Its selection revision moves only when what of the selection lies inside them changes, its package and asset registry revisions only with packages inside them (an actor's own file as its level's map), and its level revision when a new map opens or one of its levels becomes or stops being current. Another team's edits neither move what it reads nor refuse its pinned call with `STALE_STATE`.
+- **The change journal's number** counts every caller's changes, so such a caller is never given it. Its cursor (`changes_since`, `ue://changes`, the bridge's `changesCursor`) is the number of the latest change inside its prefixes, sealed under a key of this editor run and its prefixes, which it hands back but cannot read. A plain number or another caller's cursor is refused (`INVALID_ARGUMENT`), and its cursor expires only when the journal drops one of its own rows.
+- **What a subscription hears** (`ue://changes`' revision, `notifications/resources/updated`, the bridge's `changes_moved`, each at most once a second on its own clock) moves only with changes inside its prefixes.
+- **`system_control reprove`** runs its audit again only for a change to its own content or to what its content uses (an audit naming no folder reads its prefixes), counts only its own dropped rows, and gives it no `journalSeq`.
+- **How many requests every caller made** is not told it: its receipts' `ledger` carries `paramsNonce` alone (the log's `index`, `size` and `root` count every call), `system_control verify_ledger` is refused to it as `read_ledger` and `prove_ledger` are, `ue://health` gives it readiness alone (no diagnostics, sessions or metrics), and `ue://automation-bridge` no `pendingRequests` or session summary.
+
+</details>
+
+<details>
 <summary><b>What is added to a reply on its way out</b></summary>
 
 Such a reply is built as its caller from the moment its handler returns until it is sent, however late it comes (held until the handler returned, from a ticker or a task, or turned into a refusal). So what the funnel adds to it is what that caller may see:

@@ -168,8 +168,8 @@ bool FMcpNativeTransport::CompletePendingRequest(
 		ReportedErrorCode.Reset();
 		ReportedResult->TryGetStringField(TEXT("errorCode"), ReportedErrorCode);
 		// Before the idempotency ledger keeps the receipt, so a replay carries the entry of the call that ran.
-		McpLedgerRecord(Conn->CapabilityId, Conn->Principal,
-			Conn->Params.IsValid() ? Conn->Params : Conn->Arguments, bReportedSuccess ? TEXT("ok") : TEXT("error"), ReportedResult);
+		McpLedgerRecord(Conn->CapabilityId, Conn->Principal, Conn->Params.IsValid() ? Conn->Params : Conn->Arguments,
+			bReportedSuccess ? TEXT("ok") : TEXT("error"), ReportedResult, Caller && Caller->IsPathRestricted());
 		McpSettleIdempotency(Conn->IdempotencySlot, bReportedSuccess, ReportedResult);
 		McpLoopGuardNote(Conn->PageOwner, bReportedSuccess, ReportedErrorCode);
 		McpRecipeInduce::Note(Conn->PageOwner, bReportedSuccess, ReportedResult); // what propose_recipe reads

@@ -133,7 +133,9 @@ private:
     TUniquePtr<FBlake3> VerifiedDigest;
 };
 
-/** Record one finished or refused execute in the ledger and stamp its receipt with `ledger` {index, size, root}. Tool,
- *  action and effect come from the capability's record; Status is ok, error or refused. */
+/** Record one finished or refused execute in the ledger and stamp its receipt with `ledger` {index, size, root,
+ *  paramsNonce}. Tool, action and effect come from the capability's record; Status is ok, error or refused. A caller
+ *  held to content paths (bCallerHeld) is given paramsNonce alone: the log's index, size and root count every caller's
+ *  calls. */
 void McpLedgerRecord(const FString& CapabilityId, const FString& Principal, const TSharedPtr<FJsonObject>& Params,
-                     const FString& Status, const TSharedPtr<FJsonObject>& Receipt);
+                     const FString& Status, const TSharedPtr<FJsonObject>& Receipt, bool bCallerHeld);

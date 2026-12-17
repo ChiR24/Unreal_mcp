@@ -26,7 +26,7 @@ namespace
 
 namespace McpResourceBridge
 {
-	TSharedRef<FJsonObject> BuildAutomationBridgeData()
+	TSharedRef<FJsonObject> BuildAutomationBridgeData(bool bCallerHeld)
 	{
 		const UEngineWireSettings* Settings = GetDefault<UEngineWireSettings>();
 		const FMcpReadinessState& Readiness = FMcpReadinessState::Get();
@@ -38,8 +38,10 @@ namespace McpResourceBridge
 		Summary->SetNumberField(TEXT("port"), FirstListenPort(Settings));
 		Summary->SetBoolField(TEXT("capabilityTokenRequired"),
 			Settings ? Settings->bRequireCapabilityToken : false);
-		Summary->SetNumberField(TEXT("pendingRequests"),
-			FMcpTelemetryRegistry::Get().InFlightCount());
+		if (!bCallerHeld)
+		{
+			Summary->SetNumberField(TEXT("pendingRequests"), FMcpTelemetryRegistry::Get().InFlightCount());
+		}
 
 		// The four connection timestamps, the last disconnect and the last two
 		// failures are a bridge CLIENT's to track: it owns
@@ -61,7 +63,10 @@ namespace McpResourceBridge
 		Data->SetField(TEXT("lastHandshakeFailure"), MakeShared<FJsonValueNull>());
 		Data->SetField(TEXT("lastError"), MakeShared<FJsonValueNull>());
 		Data->SetBoolField(TEXT("listening"), Readiness.IsTransportReady());
-		FMcpDiagnosticsSnapshot::Get().SetSessionFields(Data);
+		if (!bCallerHeld)
+		{
+			FMcpDiagnosticsSnapshot::Get().SetSessionFields(Data);
+		}
 		return Data;
 	}
 }  // namespace McpResourceBridge
