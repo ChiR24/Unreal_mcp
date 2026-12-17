@@ -39,8 +39,27 @@ ENGINEWIRE_API bool McpWriteProjectFileStamped(const FString& AbsolutePath, TArr
  *  on the way, none at the end); unset otherwise. Taken right after a write that made the file, it names what it made. */
 ENGINEWIRE_API FMcpProjectFileStamp McpStampProjectFile(const FString& AbsolutePath);
 
+/** The bytes (with MaxBytes > 0, only the first MaxBytes) and stamp of the plain file at AbsolutePath inside the
+ *  project, reached as McpWriteProjectFile reaches it and read through the one open the stamp is taken from (Windows:
+ *  no other program writes it meanwhile): what a step keeps before it writes, so a later replace tells whether the file
+ *  is still that one. True with OutStamp unset when no file is there; false with OutError when one is there and cannot
+ *  be read whole, or the path leaves the project. */
+ENGINEWIRE_API bool McpReadProjectFile(const FString& AbsolutePath, TArray<uint8>& OutBytes, FMcpProjectFileStamp& OutStamp, FString& OutError, int64 MaxBytes = 0);
+
+/** Puts Bytes at AbsolutePath inside the project only while the file there is still the one Expected stamps (Expected
+ *  unset: only where no file is), compared and replaced as one step. POSIX: the bytes go to a file of their own beside
+ *  it, the file there is moved aside within its folder (where no other writer reaches it) and compared, and the new
+ *  file is put at the name only where none is; a file that is not Expected goes back. Windows: compared and written
+ *  through one handle that lets no other program write, rename or remove it meanwhile. OutWritten stamps the file
+ *  put there. False with OutError, changing nothing another writer made, otherwise: another file there now, none there
+ *  any more, a file put there meanwhile (the one that was there kept beside it, named). What a step uses to write over
+ *  a file it kept, and to put a kept file back over its own. */
+ENGINEWIRE_API bool McpReplaceProjectFile(const FString& AbsolutePath, TArrayView<const uint8> Bytes, const FMcpProjectFileStamp& Expected, FMcpProjectFileStamp& OutWritten, FString& OutError);
+
 /** Removes the file at AbsolutePath inside the project only while it is still the file Made stamps, reached the same
- *  way (a link on the way or at the end is never followed): true when it was removed or nothing is there; false with
- *  OutError, removing nothing, when another file is there now (another writer's: left as it is) or the path leaves the
- *  project. What a step undoes when it made a file where there was none. */
+ *  way (a link on the way or at the end is never followed), compared and removed as one step (POSIX: moved aside
+ *  within its folder first and compared there, put back when it is not Made; Windows: through one handle that lets no
+ *  other program write it meanwhile): true when it was removed or nothing is there; false with OutError, removing
+ *  nothing, when another file is there now (another writer's: left as it is) or the path leaves the project. What a
+ *  step undoes when it made a file where there was none. */
 ENGINEWIRE_API bool McpRemoveProjectFile(const FString& AbsolutePath, const FMcpProjectFileStamp& Made, FString& OutError);
