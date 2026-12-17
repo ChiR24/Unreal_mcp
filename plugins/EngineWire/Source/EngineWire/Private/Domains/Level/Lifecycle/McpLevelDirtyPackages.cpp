@@ -1,6 +1,7 @@
 #include "Domains/Level/Lifecycle/McpLevelDirtyPackageLoad.h"
 
 #include "Core/Journal/McpChangeJournal.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
@@ -35,6 +36,10 @@ FString FirstPackageName(const TArray<UPackage*>& Packages) {
 void AddUnsavedState(const TSharedPtr<FJsonObject>& Result, const ULevel* Level) {
   // "Is the level saved?" had no read answer; restart_editor validateOnly was the only one.
   const TArray<UPackage*> Packages = AddBlockingDirtyPackages(Result);
+  // A level outside a held caller's paths (another team's, made current) is not told of: whether it is saved is theirs.
+  if (Level && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Level)) {
+    return;
+  }
   // A one-file-per-actor (World Partition) level keeps its actors in external packages:
   // moving one dirties that package, not the level's.
   bool bUnsaved = Level && Level->GetOutermost()->IsDirty();

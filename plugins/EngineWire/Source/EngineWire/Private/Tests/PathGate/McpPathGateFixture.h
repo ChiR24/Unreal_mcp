@@ -4,6 +4,8 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "AssetRegistry/AssetRegistryModule.h"
+#include "Engine/Level.h"
+#include "Engine/World.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Misc/Guid.h"
@@ -91,4 +93,34 @@ struct FMcpPathGateFixture
 	TArray<UPackage*> Packages;
 	TArray<UObject*> Made;
 };
+// Level's persistent level streamed into Open as the engine streams a sublevel in (UWorld::AddToWorld): among Open's
+// levels and in its level collection, owned by Open, its components registered there, so Open's actor iterators, its
+// overlaps and its actors' worlds find what it holds. McpPathGateStreamOut gives it back to its own world.
+inline void McpPathGateStreamIn(UWorld& Open, UWorld& Level)
+{
+	ULevel* Loaded = Level.PersistentLevel;
+	Loaded->ClearLevelComponents();
+	if (FLevelCollection* Own = Loaded->GetCachedLevelCollection())
+	{
+		Own->RemoveLevel(Loaded);
+	}
+	Open.FindOrAddCollectionByType(ELevelCollectionType::DynamicSourceLevels).AddLevel(Loaded);
+	Loaded->OwningWorld = &Open;
+	Open.AddLevel(Loaded);
+	Loaded->UpdateLevelComponents(false);
+}
+
+inline void McpPathGateStreamOut(UWorld& Open, UWorld& Level)
+{
+	ULevel* Loaded = Level.PersistentLevel;
+	Loaded->ClearLevelComponents();
+	Open.RemoveLevel(Loaded);
+	if (FLevelCollection* Now = Loaded->GetCachedLevelCollection())
+	{
+		Now->RemoveLevel(Loaded);
+	}
+	Level.FindOrAddCollectionByType(ELevelCollectionType::DynamicSourceLevels).AddLevel(Loaded);
+	Loaded->OwningWorld = &Level;
+	Loaded->UpdateLevelComponents(false);
+}
 #endif

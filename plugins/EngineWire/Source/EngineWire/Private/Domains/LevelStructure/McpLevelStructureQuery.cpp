@@ -1,5 +1,7 @@
 #include "Domains/LevelStructure/McpLevelStructureActions.h"
 #include "Foundation/McpCapabilityPrincipal.h"
+#include "Core/Security/McpReplyJudge.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 #include "Domains/LevelStructure/McpLevelStructureEditorWorld.h"
 
 #include "Engine/LODActor.h"
@@ -47,13 +49,18 @@ bool HandleGetLevelStructureInfo(
     InfoJson->SetStringField(TEXT("currentLevel"), World->GetMapName());
 
     const TArray<ULevelStreaming*>& StreamingLevels = World->GetStreamingLevels();
-    InfoJson->SetNumberField(TEXT("sublevelCount"), StreamingLevels.Num());
+    // A sublevel outside a held caller's paths is neither listed nor counted.
+    const auto Told = [](const ULevelStreaming* Streaming)
+    {
+        return !Streaming || McpHandlerUtils::HeldPackage(McpReplyJudge::AnswersTo(Streaming->GetWorldAssetPackageName()));
+    };
+    InfoJson->SetNumberField(TEXT("sublevelCount"), StreamingLevels.FilterByPredicate(Told).Num());
 
     // Structured streaming-level report beside the bare name list.
     TArray<TSharedPtr<FJsonValue>> StreamingArray;
     for (const ULevelStreaming* StreamingLevel : StreamingLevels)
     {
-        if (!StreamingLevel) { continue; }
+        if (!StreamingLevel || !Told(StreamingLevel)) { continue; }
         const FString PackageName = StreamingLevel->GetWorldAssetPackageName();
         TSharedPtr<FJsonObject> LevelJson = McpHandlerUtils::CreateResultObject();
         LevelJson->SetStringField(TEXT("name"), FPackageName::GetShortName(PackageName));

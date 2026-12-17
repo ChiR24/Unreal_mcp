@@ -1,6 +1,9 @@
 #include "Domains/Inspect/McpInspectShared.h"
 #include "Domains/Level/World/McpLevelFileRead.h"
+#include "Core/Security/McpReplyJudge.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 #include "Engine/Level.h"
 #include "Engine/LevelStreaming.h"
@@ -45,10 +48,12 @@ void McpAppendLevelDetails(UWorld *World, TSharedPtr<FJsonObject> Resp)
     ULevel *Persistent = World->PersistentLevel;
     Resp->SetStringField(TEXT("persistentLevel"), Persistent ? Persistent->GetName() : TEXT(""));
     Resp->SetNumberField(TEXT("persistentLevelActorCount"), McpCountLevelActors(Persistent));
+    // Counted, listed and told as a caller held to paths may see them: another team's level streamed into its world adds
+    // no actor, sublevel or unbuilt light to what it is told.
     int32 TotalActors = 0;
     for (TActorIterator<AActor> It(World); It; ++It)
     {
-        ++TotalActors;
+        TotalActors += McpCapabilityPrincipal::ActiveRequestPermitsObject(*It) ? 1 : 0;
     }
     Resp->SetNumberField(TEXT("actorCount"), TotalActors);
 
@@ -56,7 +61,7 @@ void McpAppendLevelDetails(UWorld *World, TSharedPtr<FJsonObject> Resp)
     int32 LoadedCount = 0;
     for (ULevelStreaming *Streaming : World->GetStreamingLevels())
     {
-        if (!Streaming)
+        if (!Streaming || !McpHandlerUtils::HeldPackage(McpReplyJudge::AnswersTo(Streaming->GetWorldAssetPackageName())))
         {
             continue;
         }
@@ -96,9 +101,15 @@ void McpAppendLevelDetails(UWorld *World, TSharedPtr<FJsonObject> Resp)
     Resp->SetObjectField(TEXT("worldSettings"), Settings);
     // NumLightingUnbuiltObjects is the counter behind the "LIGHTING NEEDS TO BE
     // REBUILT" viewport warning; zero means the static lighting build is current.
-    const int32 UnbuiltLighting = static_cast<int32>(World->NumLightingUnbuiltObjects);
-    Resp->SetNumberField(TEXT("unbuiltLightingObjects"), UnbuiltLighting);
-    Resp->SetBoolField(TEXT("lightingBuilt"), UnbuiltLighting == 0);
+    // It counts every level loaded in the world, another team's streamed levels included, and cannot be split by level,
+    // so a caller held to paths is never told it: told it only while every level was its own, whether it was there said
+    // whether another team's level was loaded.
+    if (!McpCapabilityPrincipal::ActiveRequestIsPathRestricted())
+    {
+        const int32 UnbuiltLighting = static_cast<int32>(World->NumLightingUnbuiltObjects);
+        Resp->SetNumberField(TEXT("unbuiltLightingObjects"), UnbuiltLighting);
+        Resp->SetBoolField(TEXT("lightingBuilt"), UnbuiltLighting == 0);
+    }
 }
 
 bool HandleInspectLevelDetailsAction(

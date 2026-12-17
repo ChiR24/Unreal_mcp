@@ -11,6 +11,7 @@
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/BridgeHelpers/Responses/McpResponseVerify.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpExplain
 {
@@ -94,7 +95,17 @@ bool ExplainLit(UEngineWireSubsystem& Self, const FString& RequestId, const TSha
     {
         Tree.Pass(TEXT("intensity"), FString::Printf(TEXT("Its intensity is %.1f."), Light->Intensity));
     }
-    if (Light->Mobility == EComponentMobility::Static && Actor->GetWorld() && Actor->GetWorld()->NumLightingUnbuiltObjects > 0)
+    // The world's unbuilt count takes in every level, another team's streamed levels included: a caller held to paths is
+    // told only whether this light's own built lighting is there.
+    if (Light->Mobility == EComponentMobility::Static && McpCapabilityPrincipal::ActiveRequestIsPathRestricted())
+    {
+        if (!Light->IsPrecomputedLightingValid())
+        {
+            Tree.Fail(TEXT("built"), TEXT("UNBUILT_LIGHTING"),
+                      TEXT("It is a Static light whose lighting is not built: a static light lights nothing until lighting is built."));
+        }
+    }
+    else if (Light->Mobility == EComponentMobility::Static && Actor->GetWorld() && Actor->GetWorld()->NumLightingUnbuiltObjects > 0)
     {
         Tree.Fail(TEXT("built"), TEXT("UNBUILT_LIGHTING"),
                   FString::Printf(TEXT("It is a Static light and %d object(s) have unbuilt lighting: a static light lights nothing until lighting is built."), Actor->GetWorld()->NumLightingUnbuiltObjects));
