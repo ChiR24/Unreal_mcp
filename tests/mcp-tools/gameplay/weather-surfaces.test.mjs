@@ -15,6 +15,13 @@
  * 60 cm site size) keeps its 4 cm, and the floor under it stays bare: snow moves only where no solid lies between.
  * Missing actors and Play are refused, and a probe Blueprint that is no actor is refused before anything is written
  * (no map baked). A compile's level changes (the overlays, the probes) are one undo step.
+ * Shelter is whatever blocks the traces, laid or not: the floor laid alone stays dry under the roof, and a street laid
+ * alone under a bridge deck 5 m up (not laid) gets no snow under it, while its open stretch gets the open 4 cm; a
+ * compile of the street alone keeps a Play test whose covered probe under the bridge gets no flake in the running game.
+ * Each probe prefix gets a probe Blueprint of its own: the overnight compile's probes leave the first compile's
+ * Blueprint and its Play test as they were (it still passes), and a compile naming the first compile's probe Blueprint
+ * for probes of another prefix is refused (BLUEPRINT_IN_USE) before anything is written. A one-second budgetSeconds for
+ * a sky test of 4096 rays over 2 cm sites runs out (TIMEOUT), with nothing laid.
  */
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -22,6 +29,9 @@ import { runToolTests } from '../../test-runner.mjs';
 const ts = Date.now();
 const DIR = `/Game/MCPTest/WeatherSurfaces_${ts}`;
 const FLOOR = `WFloor_${ts}`, ROOF = `WRoof_${ts}`, BOX = `WBox_${ts}`, SLAB = `WSlab_${ts}`, BALL = `WBall_${ts}`, TABLE = `WTable_${ts}`, SHED = `WShed_${ts}`, PORCH = `WPorch_${ts}`;
+const STREET = `WStreet_${ts}`, BRIDGE = `WBridge_${ts}`;
+// where each probe prefix's own probe Blueprint goes by default: /Game/Weather/<level name>/BP_<probePrefix>
+const PROBE_DIR = `/Game/Weather/WeatherSurfaces_${ts}`;
 const ALL = [FLOOR, ROOF, BOX, SLAB];
 const Y = 60000;
 const R = 'structuredContent.result';
@@ -31,6 +41,7 @@ const SAMPLE = { rays: 96, siteCm: 50 };
 const AT = {
   underRoof: { x: 0, y: Y, z: 0 }, open: { x: 0, y: Y + 700, z: 0 }, roof: { x: 0, y: Y, z: 310 }, boxTop: { x: 800, y: Y, z: 100 },
   boxSide: { x: 850, y: Y, z: 50 }, slab: { x: -800, y: Y, z: 160 }, windward: { x: -150, y: Y, z: 0 }, leeward: { x: 150, y: Y, z: 0 }, shade45: { x: 300, y: Y, z: 0 },
+  underBridge: { x: 0, y: Y - 4000, z: 0 }, openStreet: { x: 1200, y: Y - 4000, z: 0 },
 };
 const SNOW_POINTS = [AT.underRoof, AT.open, AT.roof, AT.boxTop, AT.boxSide, AT.slab];
 
@@ -60,6 +71,12 @@ const testCases = [
     { path: `${R}.points.1.exposure`, equals: 0, label: 'the leeward part is not' }] },
   { scenario: 'AUDIT: rain wets what it reaches', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: ALL, precipitation: 'rain', rateMmH: 5, hours: 1, ...SAMPLE, points: [AT.underRoof, AT.open] }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: `${R}.points.0.wetness`, equals: 0, label: 'the covered floor stays dry' },
+    { path: `${R}.points.1.wetness`, equals: 1, label: 'the open floor is fully wet' }] },
+  { scenario: 'AUDIT: rain on the floor alone: the roof over it is not laid, and the floor under it stays dry all the same', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: [FLOOR], precipitation: 'rain', rateMmH: 5, hours: 1, ...SAMPLE, points: [AT.underRoof, AT.open] }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.surfaces`, length: 1, label: 'only the floor is laid' },
+    { path: `${R}.skyZ`, gte: 410, label: 'the sky lies above the roof, which is not laid' },
+    { path: `${R}.points.0.exposure`, equals: 0, label: 'the floor under the roof sees no sky' },
+    { path: `${R}.points.0.wetness`, equals: 0, label: 'and stays dry' },
     { path: `${R}.points.1.wetness`, equals: 1, label: 'the open floor is fully wet' }] },
   { scenario: 'AUDIT: a drizzle below the drying rate', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: ALL, precipitation: 'rain', rateMmH: 0.1, hours: 3, ...SAMPLE, points: [AT.open] }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: `${R}.points.0.wetness`, equals: 0, label: 'it dries as fast as it falls' }] },
@@ -96,18 +113,37 @@ const testCases = [
     { path: `${R}.points.0.wetness`, equals: 0, label: 'still dry under the roof' },
     { path: `${R}.points.1.wetness`, equals: 1, label: 'and wet in the open' }] },
 
+  // a street laid alone under a bridge deck that is not laid: the deck shelters it all the same
+  { scenario: 'Setup: a street 30 m long and 6 m wide, off by itself', toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: STREET, location: { x: 0, y: Y - 4000, z: -10 }, scale: [30, 6, 0.2] }, expected: 'success' },
+  { scenario: 'Setup: a bridge deck 4 m wide across it, 5 m up', toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: BRIDGE, location: { x: 0, y: Y - 4000, z: 515 }, scale: [4, 10, 0.3] }, expected: 'success' },
+  { scenario: 'AUDIT: snow on the street alone, within a 120 s budget: none under the bridge, which is not laid, and the open depth beside it', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: [STREET], precipitation: 'snow', rateMmH: 2, hours: 2, ...SAMPLE, budgetSeconds: 120, points: [AT.underBridge, AT.openStreet] }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.surfaces`, length: 1, label: 'only the street is laid' },
+    { path: `${R}.skyZ`, gte: 629, label: 'the sky lies above the bridge deck (its top 530 cm up)' },
+    { path: `${R}.points.0.exposure`, equals: 0, label: 'the street under the bridge sees no sky' },
+    { path: `${R}.points.0.snowCm`, equals: 0, label: 'and gets no snow' },
+    { path: `${R}.points.1.exposure`, equals: 1, label: 'the open street sees all of it' },
+    { path: `${R}.points.1.snowCm`, approximately: 4, tolerance: 0.02, label: 'and gets the open depth' },
+    { path: `${R}.budgetSeconds`, equals: 120, label: 'the budget asked for' },
+    { path: `${R}.refinement`, notIncludes: 'budgetSeconds', label: 'refinement was not cut short by the time' },
+    { path: `${R}.seconds`, gte: 0, label: 'the time it took' }] },
+  { scenario: 'ERROR: a one-second budget for 4096 rays a sample over 2 cm sites runs out, and nothing is laid', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: [FLOOR], precipitation: 'snow', rays: 4096, siteCm: 2, minSiteCm: 1, maxSites: 400000, budgetSeconds: 1 }, expected: 'error|TIMEOUT', timeoutMs: 600000, assertions: [
+    { path: 'structuredContent.message', includes: 'budgetSeconds', label: 'names the limit' }] },
+
   { scenario: 'Setup: an interface that is no actor', toolName: 'manage_blueprint', arguments: { action: 'create', blueprintPath: NOT_ACTOR, blueprintType: 'Interface' }, expected: 'success' },
   { scenario: 'ERROR: a probe Blueprint that is no actor, refused before any write', toolName: 'animation_physics', arguments: { action: 'compile_weather_surfaces', actorNames: ALL, precipitation: 'snow', ...SAMPLE, weatherFolder: `${DIR}/Refused`, keepPlayTest: true, probeBlueprintPath: NOT_ACTOR }, expected: 'error|NOT_AN_ACTOR_BLUEPRINT', timeoutMs: 600000, assertions: [
     { path: 'structuredContent.message', includes: 'nothing was written', label: 'says so' }] },
-  { scenario: 'VERIFY: the refused compile baked no map', toolName: 'manage_asset', arguments: { action: 'exists', assetPath: `${DIR}/Refused/T_Weather_${FLOOR}_StaticMeshComponent0` }, expected: 'success', assertions: [
-    { path: `${R}.exists`, equals: false, label: 'no map written' }] },
-  { scenario: 'COMPILE: snow written to the meshes, with a Play test', toolName: 'animation_physics', arguments: { action: 'compile_weather_surfaces', actorNames: ALL, precipitation: 'snow', rateMmH: 2, hours: 2, ...SAMPLE, weatherFolder: `${DIR}/Weather`, keepPlayTest: true, probeBlueprintPath: `${DIR}/BP_Probe`, probePrefix: `WProbe_${ts}` }, expected: 'success', timeoutMs: 600000, captureResult: { key: 'probeTest', fromField: 'result.playTest.id' }, assertions: [
+  { scenario: 'VERIFY: the refused compile baked no map and made no look', toolName: 'manage_asset', arguments: { action: 'list', path: DIR, recursive: true, filter: '_Weather_' }, expected: 'success', assertions: [
+    { path: `${R}.totalCount`, equals: 0, label: 'no T_Weather_ map, no MI_Weather_ look' }] },
+  { scenario: 'COMPILE: snow written to the meshes, with a Play test', toolName: 'animation_physics', arguments: { action: 'compile_weather_surfaces', actorNames: ALL, precipitation: 'snow', rateMmH: 2, hours: 2, ...SAMPLE, weatherFolder: `${DIR}/Weather`, keepPlayTest: true, probePrefix: `WProbe_${ts}` }, expected: 'success', timeoutMs: 600000, captureResult: [{ key: 'probeTest', fromField: 'result.playTest.id' }, { key: 'probeBp', fromField: 'result.probeBlueprint' }], assertions: [
     { path: `${R}.written`, length: 4, label: 'every mesh written' },
+    { path: `${R}.probeBlueprint`, includes: `${PROBE_DIR}/BP_WProbe_${ts}`, label: 'the probes\' own Blueprint, beside the level\'s weather' },
+    { path: `${R}.saved`, includes: `${PROBE_DIR}/BP_WProbe_${ts}`, label: 'listed among the assets saved' },
     { path: `${R}.written.1.maxSnowCm`, approximately: 4, tolerance: 0.05, label: 'the roof carries the open depth' },
     { path: `${R}.written.0.overlay`, equals: true, label: 'the floor shows it' },
     { path: `${R}.undo.undoable`, equals: true, label: 'the overlays and probes are one undo step' },
     { path: `${R}.written.0.uvChannel`, equals: 1, label: 'over the lightmap UVs' },
     { path: `${R}.written.0.material`, includes: 'MI_Weather_', label: 'its own instance' },
+    { path: `${R}.written.0.map`, includes: `T_Weather_${FLOOR}_StaticMeshComponent0_`, label: 'a map named by the mesh and its own key' },
     { path: `${R}.depthScaleCm`, equals: 50, label: 'R stands for 50 cm' },
     { path: `${R}.probes`, length: 5, label: 'two covered, two partly exposed and one open probe' },
     { path: `${R}.probes.0.covered`, equals: true, label: 'a covered patch' },
@@ -117,7 +153,13 @@ const testCases = [
     { path: `${R}.playTest.expect`, length: 5, label: 'one assertion per probe' }] },
   { scenario: 'RUN: in the running game, no flake reaches a covered patch and the exposed ones get their share', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:probeTest}'] }, expected: 'success', timeoutMs: 900000, assertions: [
     { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
-  { scenario: 'COMPILE: a heavy wet snowfall overnight, written at a 30 cm scale, with one covered and three partly exposed probes', toolName: 'animation_physics', arguments: { action: 'compile_weather_surfaces', actorNames: ALL, precipitation: 'snow', rateMmH: 6, hours: 12, snowDensity: 300, reposeDeg: 45, fallSpeedMs: 1.5, coneDeg: 10, depthScaleCm: 30, rays: 96, siteCm: 50, maxSites: 20000, minSiteCm: 10, refine: 0.25, weatherFolder: `${DIR}/Weather`, keepPlayTest: true, probeBlueprintPath: `${DIR}/BP_Probe`, probePrefix: `WProbeH_${ts}`, probesCovered: 1, probesPartial: 3, probeFlakes: 200 }, expected: 'success', timeoutMs: 600000, captureResult: { key: 'heavyTest', fromField: 'result.playTest.id' }, assertions: [
+  { scenario: 'ERROR: probes of another prefix on the first compile\'s probe Blueprint, whose class defaults are that compile\'s, refused before any write', toolName: 'animation_physics', arguments: { action: 'compile_weather_surfaces', actorNames: ALL, precipitation: 'snow', ...SAMPLE, weatherFolder: `${DIR}/InUse`, keepPlayTest: true, probeBlueprintPath: '${captured:probeBp}', probePrefix: `WProbeX_${ts}` }, expected: 'error|BLUEPRINT_IN_USE', timeoutMs: 600000, assertions: [
+    { path: 'structuredContent.message', includes: 'nothing was written', label: 'says so' }] },
+  { scenario: 'VERIFY: the refused compile wrote nothing in its folder', toolName: 'manage_asset', arguments: { action: 'list', path: DIR, recursive: true, filter: 'InUse' }, expected: 'success', assertions: [
+    { path: `${R}.totalCount`, equals: 0, label: 'no asset' },
+    { path: `${R}.folderCount`, equals: 0, label: 'not even its folder' }] },
+  { scenario: 'COMPILE: a heavy wet snowfall overnight, written at a 30 cm scale, with one covered and three partly exposed probes', toolName: 'animation_physics', arguments: { action: 'compile_weather_surfaces', actorNames: ALL, precipitation: 'snow', rateMmH: 6, hours: 12, snowDensity: 300, reposeDeg: 45, fallSpeedMs: 1.5, coneDeg: 10, depthScaleCm: 30, rays: 96, siteCm: 50, maxSites: 20000, minSiteCm: 10, refine: 0.25, weatherFolder: `${DIR}/Weather`, keepPlayTest: true, probePrefix: `WProbeH_${ts}`, probesCovered: 1, probesPartial: 3, probeFlakes: 200 }, expected: 'success', timeoutMs: 600000, captureResult: { key: 'heavyTest', fromField: 'result.playTest.id' }, assertions: [
+    { path: `${R}.probeBlueprint`, includes: `${PROBE_DIR}/BP_WProbeH_${ts}`, label: 'a probe Blueprint of its own, the first compile\'s left as it was' },
     { path: `${R}.written.1.maxSnowCm`, approximately: 24, tolerance: 0.3, label: '72 mm of water at 300 kg/m^3 lies 24 cm on the roof' },
     { path: `${R}.depthScaleCm`, equals: 30, label: 'R stands for 30 cm' },
     { path: `${R}.probes`, length: 5, label: 'one covered, three partly exposed and one open probe' },
@@ -126,6 +168,17 @@ const testCases = [
     { path: `${R}.probeFlakesPerTick`, equals: 200, label: '200 flakes a tick each' },
     { path: `${R}.playTest.expect`, length: 5, label: 'one assertion per probe' }] },
   { scenario: 'RUN: the overnight snowfall\'s probes in the running game', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:heavyTest}'] }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
+  { scenario: 'RUN: the first compile\'s Play test still passes after the overnight compile wrote probes of its own', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:probeTest}'] }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
+  { scenario: 'COMPILE: the street alone, with a Play test whose covered probe lies under the bridge', toolName: 'animation_physics', arguments: { action: 'compile_weather_surfaces', actorNames: [STREET], precipitation: 'snow', rateMmH: 2, hours: 2, ...SAMPLE, weatherFolder: `${DIR}/Street`, keepPlayTest: true, probePrefix: `WProbeS_${ts}`, probesCovered: 1, probesPartial: 1, budgetSeconds: 300 }, expected: 'success', timeoutMs: 600000, captureResult: { key: 'streetTest', fromField: 'result.playTest.id' }, assertions: [
+    { path: `${R}.written`, length: 1, label: 'the street written' },
+    { path: `${R}.budgetSeconds`, equals: 300, label: 'within the budget asked for' },
+    { path: `${R}.probes`, length: 3, label: 'one covered, one partly exposed and one open probe' },
+    { path: `${R}.probes.0.covered`, equals: true, label: 'a covered patch, under the bridge' },
+    { path: `${R}.probes.0.predictedShare`, equals: 0, label: 'that no flake reaches' },
+    { path: `${R}.probes.2.predictedShare`, gte: 0.95, label: 'the open patch gets nearly every flake' }] },
+  { scenario: 'RUN: in the running game no flake reaches the street under the bridge, and the open street gets its share', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:streetTest}'] }, expected: 'success', timeoutMs: 900000, assertions: [
     { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
   { scenario: 'COMPILE: rain into the same maps and materials, on stone holding a 1 mm film and drying at 0.5 mm/h', toolName: 'animation_physics', arguments: { action: 'compile_weather_surfaces', actorNames: ALL, precipitation: 'rain', rateMmH: 5, hours: 1, filmMm: 1, dryingMmH: 0.5, ...SAMPLE, weatherFolder: `${DIR}/Weather` }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: `${R}.written`, length: 4, label: 'every mesh rewritten' },
@@ -140,8 +193,11 @@ const testCases = [
   ...[0, 1, 2, 3, 4].map(i => ({ scenario: `Cleanup: probe ${i}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: `WProbe_${ts}_${i}` }, expected: 'success|not found' })),
   { scenario: 'Cleanup: the overnight test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:heavyTest}' }, expected: 'success|not found' },
   ...[0, 1, 2, 3, 4].map(i => ({ scenario: `Cleanup: overnight probe ${i}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: `WProbeH_${ts}_${i}` }, expected: 'success|not found' })),
-  ...[...ALL, BALL, TABLE, SHED, PORCH].map(name => ({ scenario: `Cleanup: ${name}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: name }, expected: 'success|not found' })),
+  { scenario: 'Cleanup: the street\'s test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:streetTest}' }, expected: 'success|not found' },
+  ...[0, 1, 2].map(i => ({ scenario: `Cleanup: street probe ${i}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: `WProbeS_${ts}_${i}` }, expected: 'success|not found' })),
+  ...[...ALL, BALL, TABLE, SHED, PORCH, STREET, BRIDGE].map(name => ({ scenario: `Cleanup: ${name}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: name }, expected: 'success|not found' })),
   { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', path: DIR, force: true }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the probe Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', path: PROBE_DIR, force: true }, expected: 'success|not found' },
 ];
 
 await runToolTests('weather-surfaces', testCases, { absentOn: ['FEATURE_UNAVAILABLE'] });
