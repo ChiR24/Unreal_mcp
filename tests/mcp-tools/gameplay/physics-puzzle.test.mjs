@@ -66,7 +66,7 @@ const testCases = [
   { scenario: 'Setup: an Actor Blueprint whose PuzzleGates is a Boolean', toolName: 'manage_blueprint', arguments: { action: 'create', name: 'BP_Conflicted', savePath: DIR, parentClass: 'Actor' }, expected: 'success' },
   { scenario: 'Setup: its PuzzleGates variable', toolName: 'manage_blueprint', arguments: { action: 'add_variable', blueprintPath: `${DIR}/BP_Conflicted`, variableName: 'PuzzleGates', variableType: 'Boolean' }, expected: 'success' },
 
-  { scenario: 'AUDIT: a crate, a plate and the gate it opens', toolName: 'animation_physics', arguments: { action: 'audit_physics_puzzle', ...GATED, crates: [{ platform: A }] }, expected: 'success', timeoutMs: 300000, assertions: [
+  { scenario: 'AUDIT: a crate, a plate and the gate it opens', toolName: 'animation_physics', arguments: { action: 'audit_physics_puzzle', ...GATED, crates: [{ platform: A }] }, options: { maxReplyChars: 30000 }, expected: 'success', timeoutMs: 300000, assertions: [
     { path: `${R}.verdict`, equals: 'solvable', label: 'solvable' },
     { path: `${R}.shortest`, equals: true, label: 'shortest' },
     { path: `${R}.replayed`, equals: true, label: 'replayed' },
