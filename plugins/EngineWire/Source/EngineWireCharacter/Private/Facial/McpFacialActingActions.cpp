@@ -11,10 +11,20 @@
 
 namespace McpFacial
 {
+namespace
+{
+/** A whole number from the payload, held to [Lo, Hi] while still a double: 1e300 is Hi rather than an overflow. */
+int32 FaIntField(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Field, int32 Default, int32 Lo, int32 Hi)
+{
+	const double V = GetJsonNumberField(Payload, Field, double(Default));
+	return V >= double(Hi) ? Hi : V > double(Lo) ? int32(V) : Lo;
+}
+} // namespace
+
 void MeasureActing(const TArray<FSegment>& Segments, const TArray<int32>& Viseme, const TArray<FViseme>& Visemes, const FTake& Take, FActingReport& Report)
 {
 	auto Track = [&](const TCHAR* Name) { return Take.Tracks.FindByPredicate([Name](const FTrack& T) { return T.Name == Name; }); };
-	auto At = [&](const FTrack& T, double Time) { return T.Values[FMath::Clamp(FMath::RoundToInt(Time * Take.FrameRate), 0, Take.Frames - 1)]; };
+	auto At = [&](const FTrack& T, double Time) { return T.Values[FrameAt(Time, Take.FrameRate, EFrameRound::Nearest, 0, Take.Frames - 1)]; };
 	const FTrack* Pucker = Track(TEXT("mouthPucker"));
 	double Share = 0.0;
 	for (int32 S = 0; S < Segments.Num(); ++S)
@@ -36,7 +46,9 @@ void MeasureActing(const TArray<FSegment>& Segments, const TArray<int32>& Viseme
 		const float* Round = V.Target.Find(TEXT("mouthPucker"));
 		if (!Pucker || !Round || *Round < 0.5f || S == 0 || Visemes[Viseme[S - 1]].Target.Contains(TEXT("mouthPucker"))) continue;
 		float Peak = 0.f;
-		for (double T = Segments[S].Start; T <= Segments[S].End; T += 1.0 / Take.FrameRate) Peak = FMath::Max(Peak, At(*Pucker, T));
+		// A frame step at a time over the vowel, counted as a whole number so a span far from 0 still ends.
+		const int32 Steps = FrameAt(Segments[S].End - Segments[S].Start, Take.FrameRate, EFrameRound::Down, 0, Take.Frames);
+		for (int32 I = 0; I <= Steps; ++I) Peak = FMath::Max(Peak, At(*Pucker, Segments[S].Start + I / Take.FrameRate));
 		if (Peak <= 0.f) continue;
 		++Report.Rounded;
 		Share += At(*Pucker, 0.5 * (Segments[S - 1].Start + Segments[S - 1].End)) / Peak;
@@ -55,25 +67,43 @@ bool HandleBakeFacialLayers(UEngineWireSubsystem& Bridge, const FString& Request
 	TArray<FSegment> Segments;
 	TArray<int32> Viseme;
 	double Seconds = 0.0;
-	for (const TSharedPtr<FJsonValue>& V : Payload->HasTypedField<EJson::Array>(TEXT("phonemes")) ? Payload->GetArrayField(TEXT("phonemes")) : TArray<TSharedPtr<FJsonValue>>())
+	// The work grows with the segments, the layers and the take's length, so each is bounded before any is baked.
+	const TArray<TSharedPtr<FJsonValue>> Phonemes = Payload->HasTypedField<EJson::Array>(TEXT("phonemes")) ? Payload->GetArrayField(TEXT("phonemes")) : TArray<TSharedPtr<FJsonValue>>();
+	if (Phonemes.Num() > MaxActingSegments) return Request.Fail(FString::Printf(TEXT("phonemes: %d segments, past the %d one bake takes; bake a longer line in parts."), Phonemes.Num(), MaxActingSegments), TEXT("INVALID_ARGUMENT"));
+	for (const TSharedPtr<FJsonValue>& V : Phonemes)
 	{
 		const TSharedPtr<FJsonObject> O = V->AsObject();
 		FSegment S{GetJsonStringField(O, TEXT("phoneme")), GetJsonNumberField(O, TEXT("start"), 0.0), GetJsonNumberField(O, TEXT("end"), 0.0)};
 		const int32 I = VisemeOf(Visemes, S.Phoneme);
-		if (I == INDEX_NONE) return Request.Fail(FString::Printf(TEXT("phonemes: '%s' is neither an ARPAbet phoneme nor a viseme (sil PP FF TH DD kk CH SS nn RR aa E ih oh ou)."), *S.Phoneme), TEXT("INVALID_ARGUMENT"));
-		if (S.End <= S.Start || (Segments.Num() && S.Start < Segments.Last().Start)) return Request.Fail(FString::Printf(TEXT("phonemes: '%s' at %.3f-%.3f s must end after it starts and start no earlier than the one before."), *S.Phoneme, S.Start, S.End), TEXT("INVALID_ARGUMENT"));
+		if (I == INDEX_NONE) return Request.Fail(FString::Printf(TEXT("phonemes: '%s' is neither an ARPAbet phoneme nor a viseme (sil PP FF TH DD kk CH SS nn RR aa E ih oh ou)."), *S.Phoneme.Left(64)), TEXT("INVALID_ARGUMENT"));
+		// One after another, as an aligner gives them: the segments' spans then add up to no more than the take.
+		const double Earliest = Segments.Num() ? Segments.Last().End : 0.0;
+		if (!(S.Start >= Earliest) || !(S.End > S.Start))
+			return Request.Fail(FString::Printf(TEXT("phonemes: '%s' at %.3f-%.3f s must start at 0 or later and no earlier than the one before ends (%.3f s), and end after it starts."), *S.Phoneme.Left(64), S.Start, S.End, Earliest),
+				TEXT("INVALID_ARGUMENT"));
 		Segments.Add(S);
 		Viseme.Add(I);
 		Seconds = FMath::Max(Seconds, S.End);
 	}
 	if (Segments.IsEmpty()) return Request.Fail(TEXT("phonemes: give the timed segments [{phoneme, start, end}] (a forced aligner's output)."), TEXT("MISSING_PARAMETER"));
 	TArray<FLayer> Layers;
-	for (const TSharedPtr<FJsonValue>& V : Payload->HasTypedField<EJson::Array>(TEXT("layers")) ? Payload->GetArrayField(TEXT("layers")) : TArray<TSharedPtr<FJsonValue>>())
+	const TArray<TSharedPtr<FJsonValue>> LayerValues = Payload->HasTypedField<EJson::Array>(TEXT("layers")) ? Payload->GetArrayField(TEXT("layers")) : TArray<TSharedPtr<FJsonValue>>();
+	if (LayerValues.Num() > MaxActingLayers) return Request.Fail(FString::Printf(TEXT("layers: %d, past the %d one bake takes."), LayerValues.Num(), MaxActingLayers), TEXT("INVALID_ARGUMENT"));
+	int32 CurveValues = 0;
+	for (const TSharedPtr<FJsonValue>& V : LayerValues)
 	{
 		const TSharedPtr<FJsonObject> O = V->AsObject();
 		FLayer L;
 		const TSharedPtr<FJsonObject>* Curves = nullptr;
-		if (O->TryGetObjectField(TEXT("curves"), Curves)) for (const auto& C : (*Curves)->Values) L.Curves.Add(FString(*C.Key), float(C.Value->AsNumber()));
+		if (O->TryGetObjectField(TEXT("curves"), Curves))
+			for (const auto& C : (*Curves)->Values)
+			{
+				// A curve's name becomes an engine name in the take, which holds 1023 characters.
+				const FString Name(*C.Key);
+				if (Name.IsEmpty() || Name.Len() >= NAME_SIZE || ++CurveValues > MaxActingLayerCurves)
+					return Request.Fail(FString::Printf(TEXT("layers: curve names of 1 to 1023 characters, and at most %d curve values over all layers."), MaxActingLayerCurves), TEXT("INVALID_ARGUMENT"));
+				L.Curves.Add(Name, float(C.Value->AsNumber()));
+			}
 		L.Start = GetJsonNumberField(O, TEXT("start"), 0.0);
 		L.End = GetJsonNumberField(O, TEXT("end"), Seconds);
 		L.BlendIn = GetJsonNumberField(O, TEXT("blendIn"), L.BlendIn);
@@ -82,12 +112,14 @@ bool HandleBakeFacialLayers(UEngineWireSubsystem& Bridge, const FString& Request
 		Layers.Add(L);
 		Seconds = FMath::Max(Seconds, L.End);
 	}
+	const FString TooLong = TakeRefusal(Seconds);
+	if (!TooLong.IsEmpty()) return Request.Fail(TooLong, TEXT("TAKE_TOO_LONG"));
 	FActing Options;
-	Options.FrameRate = FMath::Clamp(GetJsonNumberField(Payload, TEXT("frameRate"), Options.FrameRate), 10.0, 240.0);
+	Options.FrameRate = FMath::Clamp(GetJsonNumberField(Payload, TEXT("frameRate"), Options.FrameRate), 10.0, MaxActingFrameRate);
 	Options.Weak = FMath::Clamp(GetJsonNumberField(Payload, TEXT("weakDominance"), Options.Weak), 0.0, 1.0);
 	Options.bEnforceClosure = GetJsonBoolField(Payload, TEXT("enforceClosure"), true);
-	Options.BlinksPerMinute = FMath::Clamp(int32(GetJsonNumberField(Payload, TEXT("blinksPerMinute"), Options.BlinksPerMinute)), 0, 60);
-	Options.Seed = int32(GetJsonNumberField(Payload, TEXT("seed"), Options.Seed));
+	Options.BlinksPerMinute = FaIntField(Payload, TEXT("blinksPerMinute"), Options.BlinksPerMinute, 0, 60);
+	Options.Seed = FaIntField(Payload, TEXT("seed"), Options.Seed, MIN_int32, MAX_int32);
 	FActingReport Report;
 	FTake Take = BakeActing(Segments, Viseme, Visemes, Layers, Seconds + 0.3, Options, Report);
 	// Onto the rig's own names (ARKit names matched as retarget_facial_animation matches them); unmatched ones kept.
