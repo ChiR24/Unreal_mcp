@@ -2,28 +2,34 @@
 /**
  * audit_physics_puzzle and compile_physics_puzzle on platforms built from EngineWire's own tools, in a level of their
  * own: A, B and C in a row (4 m squares, edge to edge, walked between), D 1.5 m past C (a jump every body of the range
- * makes) and F 5 m past D (too far to jump: only a bridge reaches it); and a second row A2 to D2 the same, 15 m aside.
+ * makes) and F 5 m past D (too far to jump: only a bridge reaches it); a second row A2 to D2 the same, 15 m aside; and a
+ * hub H (4 m by 10 m) with two rooms on its +X edge, H1 and H2, 2 m apart.
  *   A crate and a plate on A and a gate between B and C opened by the plate: solvable, and the shortest plan shoves the
  *   crate onto the plate first. With no crate the goal and the gate are the minimal conflict, and F is never reached.
- *   A jump only the strongest bodies of a wider range make is reported as partial and not planned with.
+ *   A jump only the strongest bodies of a wider range make is reported as partial and not planned with. A crate in
+ *   the middle of D stands under the arc from C and shuts that jump.
  *   The jump C to D has a band of takeoff points 3 m wide: proven with a takeoff tolerance of 1 m, not of 1.6 m. A body
  *   that brakes in the air (falling braking 1500) makes it only with air control and its input held forward, and falls
  *   short with none; falling friction is read too; a Third-Person-like Character Blueprint's own numbers are read.
  *   Generated puzzles (a crate, two plates, a gate and a bridge to F) are solvable for each seed tried. A generation that
  *   keeps no placement says so (unplaceable, with the rules in conflict and what the body reaches without elements),
  *   and counts that have no place at all are told apart from rules in conflict. A long search keeps to budgetSeconds.
+ *   A gate between the hub and one room would stand its wall across the other room's edge with the hub too: given, it
+ *   is refused, naming that room; generated, no gate is placed on the hub.
  *   compile writes the elements, the director and a Play test that replays the plan with probe characters: each jump's
  *   probe lands on its platform, the gate stands as the plan leaves it, and the dropped bridge rests at its proven
- *   pitch in the running game. Each puzzle gets a director Blueprint and a probe of its own: a second puzzle on the
- *   second row, solved by the Third-Person-like character, keeps its own director, and the first puzzle's Play test
- *   still passes after it; a third puzzle may not take over the first one's director. A recompile refused before it
- *   writes (a folder in engine content), and one that fails half-way (its director Blueprint cannot take the recipe,
- *   after its probe was saved), leave the level as it was and the first puzzle's test still passes. A plank from D
- *   across the 5 m gap to F, dropped once the crate is shoved onto the plate on A, is planned, written and replayed the
- *   same way; within 3 actions it has no plan; rebuilt, it removes exactly its own actors, and a Play test that would
- *   stop holding before its replay ends is not kept. A gate between platforms that do not face each other and a bridge
- *   that does not fit are refused before anything is written. A search of a minute or more answers, and the editor
- *   answers other calls meanwhile. Play and a generate given with elements are refused.
+ *   pitch in the running game. Each puzzle gets a director Blueprint and a probe of its own beside it: a second puzzle
+ *   on the second row, solved by the Third-Person-like character, keeps its own director and probe, and the first
+ *   puzzle's Play test still passes after it; a third puzzle may not take over the first one's director, and the first
+ *   one is not recompiled while its probe stands placed in the level. A recompile refused before it writes (a folder
+ *   in engine content, two of its actors labelled alike), and one that fails half-way (its director Blueprint cannot
+ *   take the recipe, after that Blueprint's probe was saved), leave the level as it was and the first puzzle's test
+ *   still passes. A plank from D across the 5 m gap to F, dropped once the crate is shoved onto the plate on A, is
+ *   planned, written and replayed the same way; within 3 actions it has no plan; rebuilt on the same Blueprint, it
+ *   keeps its director and removes exactly its own elements, and a Play test that would stop holding before its replay
+ *   ends is not kept; rebuilt on another Blueprint, its director is replaced. A gate between platforms that do not face
+ *   each other and a bridge that does not fit are refused before anything is written. A search of a minute or more
+ *   answers, and the editor answers other calls meanwhile. Play and a generate given with elements are refused.
  *   Platforms are named by label or by their index in platforms (an index past the list is refused); a jump speed
  *   as low as the record allows is taken.
  */
@@ -37,12 +43,13 @@ const OWN = `/Game/Puzzle/${LEVEL}`; // where a puzzle's director Blueprint goes
 const P = (n) => `PZ${n}_${ts}`;
 const [A, B, C, D, F] = ['A', 'B', 'C', 'D', 'F'].map(P);
 const [A2, B2, C2, D2] = ['A2', 'B2', 'C2', 'D2'].map(P);
+const [H, H1, H2] = ['H', 'H1', 'H2'].map(P);
 const PREFIX = `PZ_${ts}`;
 const TP = `${DIR}/BP_ThirdPersonLike`;
 const R = 'structuredContent.result';
 const E = 'structuredContent.typedError.unrealDetail'; // a refusal's own report
 const CUBE = '/Engine/BasicShapes/Cube';
-const platform = (name, x, y = 0) => ({ scenario: `Setup: platform ${name}`, toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: name, location: { x, y, z: -50 }, scale: [4, 4, 1] }, options: { generateTest: false }, expected: 'success' });
+const platform = (name, x, y = 0, wide = 4) => ({ scenario: `Setup: platform ${name}`, toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: name, location: { x, y, z: -50 }, scale: [4, wide, 1] }, options: { generateTest: false }, expected: 'success' });
 const ROW = [A, B, C, D, F];
 // a plank across the 5 m gap from D to F, dropped once a crate is shoved onto the plate beside it on A
 const SPANNED = { platforms: ROW, start: A, goal: F, crates: [{ platform: A }], plates: [{ platform: A, name: 'P1' }], bridges: [{ between: [D, F], plate: 'P1', name: 'Plank' }], minOverlapCm: 40, crateCm: 60 };
@@ -53,11 +60,15 @@ const FIRST = { action: 'compile_physics_puzzle', platforms: ROW, start: A, goal
 // more crates, plates and gates than five platforms take: no placement, after a search that takes a while
 const CROWDED = { platforms: ROW, start: A, goal: F, generate: { crates: 6, plates: 8, gates: 6, bridges: 0, seed: 1 }, horizon: 60 };
 const C_TO_D = { from: C, to: D, kind: 'jump' };
+// the hub, x -200..200 and y 5500..6500; H1 (y 5500..5800) and H2 (y 6000..6500) on its +X edge, x 200..600
+const HUB = { platforms: [H, H1, H2], start: H, goal: H2 };
+const PROBE = `${OWN}/BP_${PREFIX}_Director_Probe`; // the first puzzle's probe, beside its director Blueprint
 
 const testCases = [
   { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: LEVEL, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
   platform(A, 0), platform(B, 400), platform(C, 800), platform(D, 1350), platform(F, 2250),
   platform(A2, 0, 1500), platform(B2, 400, 1500), platform(C2, 800, 1500), platform(D2, 1350, 1500),
+  platform(H, 0, 6000, 10), platform(H1, 400, 5650, 3), platform(H2, 400, 6250, 5),
   { scenario: 'Setup: the player starts away from the puzzle', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Script/Engine.PlayerStart', actorName: P('Start'), location: { x: 0, y: 4000, z: 200 } }, options: { generateTest: false }, expected: 'success' },
   { scenario: 'Setup: a Third-Person-like character (falling braking 1500, air control 0.35)', toolName: 'manage_blueprint', arguments: { action: 'create', name: 'BP_ThirdPersonLike', savePath: DIR, parentClass: '/Script/Engine.Character', properties: {
     'CollisionCylinder.CapsuleRadius': 42, 'CollisionCylinder.CapsuleHalfHeight': 96, 'CharacterMovement.JumpZVelocity': 700, 'CharacterMovement.MaxWalkSpeed': 500,
@@ -89,6 +100,11 @@ const testCases = [
     { path: `${R}.verdict`, equals: 'unsolvable', label: 'not planned with' },
     { path: `${R}.partialJumps`, includesObject: { from: C, to: D, reach: 'some bodies' }, label: 'reported as partial' },
     { path: `${R}.partialJumps.0.why`, includes: 'short', label: 'with why' }] },
+  { scenario: 'AUDIT: a crate in the middle of D stands under the arc from C', toolName: 'animation_physics', arguments: { action: 'audit_physics_puzzle', platforms: [C, D], start: C, goal: D, crates: [{ platform: D }] }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: `${R}.moves`, includesObject: { ...C_TO_D, reach: 'proven' }, label: 'the jump itself proven' },
+    { path: `${R}.verdict`, equals: 'unsolvable', label: 'but shut by the crate it would come down past' },
+    { path: `${R}.conflict`, length: 1, label: 'the goal alone in conflict' },
+    { path: `${R}.conflict.0`, equals: 'goal', label: 'no gate in it' }] },
   { scenario: 'AUDIT: a takeoff tolerance of 1 m is inside C to D\'s 3 m band', toolName: 'animation_physics', arguments: { action: 'audit_physics_puzzle', platforms: [C, D], takeoffToleranceCm: 100 }, expected: 'success', timeoutMs: 300000, assertions: [
     { path: `${R}.verdict`, equals: 'solvable', label: 'solvable' },
     { path: `${R}.moves`, includesObject: { ...C_TO_D, reach: 'proven' }, label: 'proven' },
@@ -141,6 +157,13 @@ const testCases = [
     { path: 'structuredContent.message', includes: 'seed', label: 'the seed named' }] },
   { scenario: 'ERROR: a gate between platforms set diagonally apart', toolName: 'animation_physics', arguments: { action: 'audit_physics_puzzle', platforms: [A, C2], plates: [{ platform: A, name: 'P1' }], gates: [{ between: [A, C2], plates: ['P1'], name: 'Corner' }] }, expected: 'error|INVALID_ARGUMENT', assertions: [
     { path: 'structuredContent.message', includes: 'do not face each other', label: 'refused, not built at the origin' }] },
+  { scenario: 'ERROR: a gate between the hub and one room would wall off the other room too', toolName: 'animation_physics', arguments: { action: 'audit_physics_puzzle', ...HUB, crates: [{ platform: H }], plates: [{ platform: H, name: 'P1' }], gates: [{ between: [H, H1], plates: ['P1'], name: 'Hub' }] }, expected: 'error|INVALID_ARGUMENT', assertions: [
+    { path: 'structuredContent.message', includes: H2, label: 'the room it would block named' },
+    { path: 'structuredContent.message', includes: 'gate another pair', label: 'and what to do' }] },
+  { scenario: 'AUDIT: generated on the hub, no gate is placed where its wall would stand in a room\'s way', toolName: 'animation_physics', arguments: { action: 'audit_physics_puzzle', ...HUB, generate: { crates: 1, plates: 1, gates: 1, bridges: 0 } }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: `${R}.verdict`, equals: 'unplaceable', label: 'unplaceable' },
+    { path: `${R}.generated.why`, includes: 'whose wall comes near no other platform', label: 'the gate\'s rule named' },
+    { path: `${R}.generated.conflictingRules`, length: 0, label: 'the counts, not a rule' }] },
   { scenario: 'AUDIT: the gated puzzle with its platforms named by index', toolName: 'animation_physics', arguments: { action: 'audit_physics_puzzle', platforms: ROW, start: 0, goal: 3, crates: [{ platform: 0 }], plates: [{ platform: 0, name: 'P1' }], gates: [{ between: [1, 2], plates: ['P1'], name: 'G1' }] }, expected: 'success', timeoutMs: 300000, assertions: [
     { path: `${R}.verdict`, equals: 'solvable', label: 'solvable, as by label' },
     { path: `${R}.plan`, length: 4, label: 'shove, walk, walk, jump' },
@@ -173,7 +196,8 @@ const testCases = [
     { path: `${R}.verdict`, equals: 'solvable', label: 'solvable' },
     { path: `${R}.director`, equals: `${PREFIX}_Director`, label: 'the director placed' },
     { path: `${R}.blueprintPath`, equals: `${OWN}/BP_${PREFIX}_Director.BP_${PREFIX}_Director`, label: 'a director Blueprint of its own' },
-    { path: `${R}.probeClass`, includes: `${DIR}/Puzzle/BP_${PREFIX}_Probe`, label: 'a probe of its own' },
+    { path: `${R}.probeClass`, includes: PROBE, label: 'a probe of its own, beside its director Blueprint' },
+    { path: `${R}.saved`, includes: PROBE, label: 'the probe saved' },
     { path: `${R}.placed`, length: 5, label: 'a crate, two plates, a gate and a plank placed' },
     { path: `${R}.saved`, includes: `${OWN}/BP_${PREFIX}_Director`, label: 'the director Blueprint saved' },
     { path: `${R}.undo`, exists: true, label: 'the level\'s change one undo step' },
@@ -183,6 +207,7 @@ const testCases = [
   { scenario: 'COMPILE: a second puzzle, on the second row, for the Third-Person-like character', toolName: 'animation_physics', arguments: { action: 'compile_physics_puzzle', ...GATED2, character: { classPath: TP }, actorName: `${PREFIX}_TP`, puzzleFolder: `${DIR}/Puzzle`, keepPlayTest: true }, expected: 'success', timeoutMs: 900000, captureResult: { key: 'thirdPersonTest', fromField: 'result.playTest.id' }, assertions: [
     { path: `${R}.verdict`, equals: 'solvable', label: 'solvable' },
     { path: `${R}.blueprintPath`, equals: `${OWN}/BP_${PREFIX}_TP_Director.BP_${PREFIX}_TP_Director`, label: 'its own director Blueprint, not the first puzzle\'s' },
+    { path: `${R}.probeClass`, includes: `${OWN}/BP_${PREFIX}_TP_Director_Probe`, label: 'its own probe, not the first puzzle\'s' },
     { path: `${R}.removed`, length: 0, label: 'nothing of the first puzzle removed' },
     { path: `${R}.placed`, length: 3, label: 'a crate, a plate and a gate placed' },
     { path: `${R}.moves`, includesObject: { from: C2, to: D2, kind: 'jump', reach: 'proven', input: 'forward' }, label: 'its jump needs the input held' },
@@ -195,14 +220,23 @@ const testCases = [
     { path: 'structuredContent.message', includes: 'Nothing was written', label: 'refused before any write' }] },
   { scenario: 'ERROR: a bridge not proven to fit is not built', toolName: 'animation_physics', arguments: { action: 'compile_physics_puzzle', ...GATED, crates: [{ platform: A }], bridges: [{ between: [C, F], plate: 'P1', lengthCm: 300, name: 'Short' }], actorName: `${PREFIX}_Short`, puzzleFolder: `${DIR}/Puzzle` }, expected: 'error|BRIDGE_UNPROVEN', timeoutMs: 300000, assertions: [
     { path: 'structuredContent.message', includes: 'Nothing was written', label: 'refused before any write' }] },
+  { scenario: 'Setup: the first puzzle\'s probe placed in the level', toolName: 'control_actor', arguments: { action: 'spawn', classPath: PROBE, actorName: P('ProbeSeen'), location: { x: 0, y: 9000, z: 300 } }, expected: 'success' },
+  { scenario: 'ERROR: a recompile of the first puzzle while its probe stands in the level is refused before it writes', toolName: 'animation_physics', arguments: FIRST, expected: 'error|BLUEPRINT_IN_USE', timeoutMs: 300000, assertions: [
+    { path: 'structuredContent.message', includes: P('ProbeSeen'), label: 'the placed probe named' },
+    { path: 'structuredContent.message', includes: 'Nothing was written', label: 'nothing written' }] },
+  { scenario: 'Cleanup: the placed probe', toolName: 'control_actor', arguments: { action: 'delete', actorName: P('ProbeSeen') }, expected: 'success' },
+  { scenario: 'ERROR: two of a puzzle\'s actors labelled alike', toolName: 'animation_physics', arguments: { action: 'compile_physics_puzzle', ...GATED, crates: [{ platform: A }], plates: [{ platform: A, name: 'Director' }], gates: [{ between: [B, C], plates: ['Director'], name: 'G1' }], actorName: `${PREFIX}_Dup`, puzzleFolder: `${DIR}/Puzzle` }, expected: 'error|INVALID_ARGUMENT', timeoutMs: 300000, assertions: [
+    { path: 'structuredContent.message', includes: `${PREFIX}_Dup_Director`, label: 'the plate and the director named alike' },
+    { path: 'structuredContent.message', includes: 'Nothing was written', label: 'nothing written' }] },
   { scenario: 'ERROR: a recompile of the first puzzle into engine content is refused before it writes', toolName: 'animation_physics', arguments: { ...FIRST, puzzleFolder: `/Engine/EngineWirePuzzle_${ts}` }, expected: 'error|ENGINE_CONTENT', timeoutMs: 300000, assertions: [
     { path: 'structuredContent.message', includes: 'Nothing was written', label: 'nothing written' }] },
   { scenario: 'ERROR: a recompile of the first puzzle that fails half-way, its director Blueprint unable to take the recipe', toolName: 'animation_physics', arguments: { ...FIRST, blueprintPath: `${DIR}/BP_Conflicted` }, expected: 'error|VARIABLE_TYPE_CONFLICT', timeoutMs: 300000, assertions: [
     { path: 'structuredContent.message', includes: 'The level was left as it was', label: 'the level untouched' },
-    { path: `${E}.saved`, includes: `${DIR}/Puzzle/BP_${PREFIX}_Probe`, label: 'and the probe saved before it stopped named' },
+    { path: `${E}.saved`, includes: `${DIR}/BP_Conflicted_Probe`, label: 'and that Blueprint\'s probe, saved before it stopped, named' },
+    { path: `${E}.saved`, notIncludes: PROBE, label: 'the first puzzle\'s probe untouched' },
     { path: `${E}.authoring`, exists: true, label: 'the recipe\'s report' }] },
   { scenario: 'VERIFY: the first puzzle\'s director is still in the level', toolName: 'control_actor', arguments: { action: 'get_transform', actorName: `${PREFIX}_Director` }, expected: 'success' },
-  { scenario: 'RUN: the first puzzle still replays as proven after both refused recompiles', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:puzzleTest}'] }, expected: 'success', timeoutMs: 900000, assertions: [
+  { scenario: 'RUN: the first puzzle still replays as proven after the refused recompiles', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:puzzleTest}'] }, expected: 'success', timeoutMs: 900000, assertions: [
     { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
   { scenario: 'COMPILE: a search of a minute or more answers, and the editor answers meanwhile', toolName: 'animation_physics', arguments: { action: 'compile_physics_puzzle', ...CROWDED, budgetSeconds: 120, actorName: `${PREFIX}_Crowded`, puzzleFolder: `${DIR}/Puzzle` }, expected: 'error|PUZZLE_UNPLACEABLE', timeoutMs: 300000,
     alongside: { afterMs: 1500, toolName: 'control_actor', arguments: { action: 'get_transform', actorName: A }, expected: 'success' }, assertions: [
@@ -218,11 +252,18 @@ const testCases = [
     { path: `${R}.playTest.kept`, equals: true, label: 'Play test kept' }] },
   { scenario: 'RUN: in the running game the crate drops the plank, and it rests at its proven pitch', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:plankTest}'] }, expected: 'success', timeoutMs: 900000, assertions: [
     { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
-  { scenario: 'COMPILE: the plank puzzle rebuilt removes its own actors, and a test that stops before its replay ends is not kept', toolName: 'animation_physics', arguments: { action: 'compile_physics_puzzle', ...SPANNED, horizon: 12, budgetSeconds: 30, blueprintPath: `${DIR}/BP_PlankDirector`, actorName: `${PREFIX}_Plank`, puzzleFolder: `${DIR}/Puzzle`, keepPlayTest: true, playTestHoldSeconds: 2 }, expected: 'success', timeoutMs: 900000, assertions: [
-    { path: `${R}.removed`, includes: `${PREFIX}_Plank_Director`, label: 'its earlier director removed' },
+  { scenario: 'COMPILE: the plank puzzle rebuilt on its Blueprint keeps its director and removes its own elements, and a test that stops before its replay ends is not kept', toolName: 'animation_physics', arguments: { action: 'compile_physics_puzzle', ...SPANNED, horizon: 12, budgetSeconds: 30, blueprintPath: `${DIR}/BP_PlankDirector`, actorName: `${PREFIX}_Plank`, puzzleFolder: `${DIR}/Puzzle`, keepPlayTest: true, playTestHoldSeconds: 2 }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.removed`, includes: `${PREFIX}_Plank_Plank`, label: 'its earlier plank removed' },
+    { path: `${R}.removed`, notIncludes: `${PREFIX}_Plank_Director`, label: 'its director kept' },
+    { path: `${R}.director`, equals: `${PREFIX}_Plank_Director`, label: 'and driving the rebuilt puzzle' },
     { path: `${R}.removed`, notIncludes: `${PREFIX}_TP_Director`, label: 'not the other puzzle\'s' },
     { path: `${R}.playTest.kept`, equals: false, label: 'not kept' },
     { path: `${R}.playTest.why`, includes: 'ends before the plan\'s replay', label: 'and why' }] },
+  { scenario: 'COMPILE: the plank puzzle rebuilt on another Blueprint replaces its director', toolName: 'animation_physics', arguments: { action: 'compile_physics_puzzle', ...SPANNED, horizon: 12, budgetSeconds: 30, blueprintPath: `${DIR}/BP_PlankDirector2`, actorName: `${PREFIX}_Plank`, puzzleFolder: `${DIR}/Puzzle` }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.removed`, includes: `${PREFIX}_Plank_Director`, label: 'the director on the old Blueprint taken away' },
+    { path: `${R}.director`, equals: `${PREFIX}_Plank_Director`, label: 'one placed under the same name' },
+    { path: `${R}.blueprintPath`, equals: `${DIR}/BP_PlankDirector2.BP_PlankDirector2`, label: 'running the new Blueprint' },
+    { path: `${R}.probeClass`, includes: `${DIR}/BP_PlankDirector2_Probe`, label: 'with a probe beside it' }] },
   { scenario: 'Setup: start Play', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success' },
   { scenario: 'ERROR: compiling during Play', toolName: 'animation_physics', arguments: { action: 'compile_physics_puzzle', ...GATED }, expected: 'error|EDITOR_STATE_MISMATCH|PIE_ACTIVE' },
   { scenario: 'Cleanup: stop Play', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
@@ -231,7 +272,7 @@ const testCases = [
   { scenario: 'Cleanup: the Third-Person-like puzzle\'s test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:thirdPersonTest}' }, expected: 'success|not found' },
   { scenario: 'Cleanup: the plank puzzle\'s test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:plankTest}' }, expected: 'success|not found' },
   { scenario: 'Cleanup: the puzzles', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: 'EngineWire physics puzzle' }, expected: 'success|not found' },
-  ...[...ROW, A2, B2, C2, D2, P('Start')].map(name => ({ scenario: `Cleanup: ${name}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: name }, expected: 'success|not found' })),
+  ...[...ROW, A2, B2, C2, D2, H, H1, H2, P('Start')].map(name => ({ scenario: `Cleanup: ${name}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: name }, expected: 'success|not found' })),
   { scenario: 'Cleanup: the puzzles\' own director Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', path: OWN, force: true }, expected: 'success|not found' },
   { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', path: DIR, force: true }, expected: 'success|not found' },
 ];
