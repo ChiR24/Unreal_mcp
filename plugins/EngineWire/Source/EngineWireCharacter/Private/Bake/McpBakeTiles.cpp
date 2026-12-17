@@ -3,6 +3,7 @@
 #include "Bake/McpBakeRequest.h"
 
 #include "Async/ParallelFor.h"
+#include "McpCharLoops.h"
 #include "Engine/StaticMesh.h"
 #include "StaticMeshResources.h"
 
@@ -158,7 +159,7 @@ void BakeTile(const FLow& Low, const FHigh& High, const FOptions& O, int32 Tile,
 		Ph[0] = float(Nh.X), Ph[1] = float(Nh.Y), Ph[2] = float(Nh.Z);
 		float* Pf = M.Frame.At(I % R, I / R);
 		for (int32 K = 0; K < 3; ++K) Pf[K] = float(Tf[K]), Pf[3 + K] = float(Bf[K]), Pf[6 + K] = float(Nf[K]);
-	});
+	}, McpCharLoops::Flags());
 	if (Stopped()) return;
 	for (int32 I = 0; I < R * R; ++I)
 	{

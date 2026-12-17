@@ -3,6 +3,7 @@
 #include "Sculpt/McpSculpt.h"
 
 #include "Async/ParallelFor.h"
+#include "McpCharLoops.h"
 
 namespace McpSculpt
 {
@@ -70,7 +71,7 @@ void Smooth(TArray<FVector3d>& Positions, const TArray<TArray<int32>>& Rings, in
 			for (const int32 N : Ring) Mean += Positions[N];
 			Mean /= double(Ring.Num());
 			Next[V] = Positions[V] + (Mean - Positions[V]) * F;
-		});
+		}, McpCharLoops::Flags());
 		Swap(Positions, Next);
 	};
 	for (int32 I = 0; I < Iterations && !(Stop && Stop->load(std::memory_order_relaxed)); ++I)

@@ -3,6 +3,7 @@
 #include "Sculpt/McpSculpt.h"
 
 #include "Async/ParallelFor.h"
+#include "McpCharLoops.h"
 
 namespace McpSculpt
 {
@@ -101,7 +102,7 @@ int64 Solidify(const McpSpatial::FMesh& Source, double Band, FGrid& Grid, const 
 		double D = Tree.NearestDistance(Nodes[N], Tri, Bary, Band);
 		if (Tri == INDEX_NONE || D > Band) D = Band;
 		Grid.Phi[N] = float(Winding[N] >= 0.5 ? -D : D);
-	});
+	}, McpCharLoops::Flags());
 	int64 Inside = 0;
 	for (const double W : Winding) Inside += W >= 0.5 ? 1 : 0;
 	return Inside;
@@ -136,6 +137,6 @@ void ApplyStroke(const FStroke& Stroke, double Band, FGrid& Grid)
 				}
 				Phi = float(FMath::Clamp(V, -Band, Band));
 			}
-	});
+	}, McpCharLoops::Flags());
 }
 } // namespace McpSculpt

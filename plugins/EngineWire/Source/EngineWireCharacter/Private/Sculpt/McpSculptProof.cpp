@@ -3,6 +3,7 @@
 #include "Sculpt/McpSculptRequest.h"
 
 #include "Async/ParallelFor.h"
+#include "McpCharLoops.h"
 #include "HAL/PlatformAtomics.h"
 #include "Dom/JsonObject.h"
 #include "McpCharJson.h"
@@ -48,7 +49,7 @@ void AssignGroups(McpSpatial::FMesh& Mesh, const McpSpatial::FMesh* Source, TArr
 				FPlatformAtomics::InterlockedIncrement(&OutReached[S]);
 			}
 		}
-	});
+	}, McpCharLoops::Flags());
 	OutPainted.Init(0, Strokes.Num());
 	for (const int32 S : PaintedBy)
 	{
@@ -73,7 +74,7 @@ TSharedPtr<FJsonObject> Prove(const McpSpatial::FMesh& Smoothed, const FGrid& Gr
 	// field: how far each smoothed vertex lies from the sculpted zero set, by the field's own value there.
 	TArray<double> Off;
 	Off.SetNumUninitialized(Smoothed.Positions.Num());
-	ParallelFor(Off.Num(), [&](int32 V) { Off[V] = FMath::Abs(Grid.Sample(Smoothed.Positions[V])); });
+	ParallelFor(Off.Num(), [&](int32 V) { Off[V] = FMath::Abs(Grid.Sample(Smoothed.Positions[V])); }, McpCharLoops::Flags());
 	int32 FieldFailed = 0;
 	double Worst = 0.0;
 	for (const double D : Off)

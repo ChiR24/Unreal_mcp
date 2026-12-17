@@ -9,6 +9,7 @@
 #include "Foundation/BridgeHelpers/Responses/McpRuleJudge.h"
 #include "Algo/BinarySearch.h"
 #include "Async/ParallelFor.h"
+#include "McpCharLoops.h"
 #include "Math/RandomStream.h"
 #include "Dom/JsonValue.h"
 
@@ -103,7 +104,7 @@ TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Pro
 		int32 Off = 0;
 		TArray<double> Field;
 		Field.SetNum(Points.Num());
-		ParallelFor(Points.Num(), [&](int32 I) { Field[I] = Stopped() ? 0.0 : ProgramDistance(*Program, Instances, Points[I]); });
+		ParallelFor(Points.Num(), [&](int32 I) { Field[I] = Stopped() ? 0.0 : ProgramDistance(*Program, Instances, Points[I]); }, McpCharLoops::Flags());
 		if (Stopped()) return nullptr;
 		for (int32 I = 0; I < Points.Num(); ++I)
 		{
@@ -135,7 +136,7 @@ TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Pro
 		W.SetNum(N);
 		F.SetNum(N);
 		Winding.QueryMany(Probe, W);
-		ParallelFor(N, [&](int32 I) { F[I] = Stopped() ? 0.0 : ProgramDistance(*Program, Instances, Probe[I]); });
+		ParallelFor(N, [&](int32 I) { F[I] = Stopped() ? 0.0 : ProgramDistance(*Program, Instances, Probe[I]); }, McpCharLoops::Flags());
 		if (Stopped()) return nullptr;
 		int32 Mismatch = 0, Proven = 0, InsideMesh = 0, InsideProgram = 0;
 		for (int32 I = 0; I < N; ++I)

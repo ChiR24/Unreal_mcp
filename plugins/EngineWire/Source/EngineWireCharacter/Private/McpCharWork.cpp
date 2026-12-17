@@ -99,7 +99,8 @@ bool Then(const FRun& Run, TFunction<void()> Work, TFunction<void(UEngineWireSub
 	};
 	if (Slots.bDraining) Run.Stop->store(true);
 	FSlot& Kept = *Slots.Live.Add(Id, MoveTemp(Slot));
-	Kept.Thread.Reset(FRunnableThread::Create(&Kept.Worker, TEXT("McpCharWork"), 0, TPri_Normal));
+	// Below the game thread, as the engine's background workers are: the editor keeps its frame while a compile runs.
+	Kept.Thread.Reset(FRunnableThread::Create(&Kept.Worker, TEXT("McpCharWork"), 0, TPri_BelowNormal));
 	if (Kept.Thread) return true;
 	// No thread to be had: nothing was started, and the caller answers.
 	Slots.Live.Remove(Id);
