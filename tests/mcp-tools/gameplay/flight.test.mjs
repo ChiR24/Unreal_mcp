@@ -177,7 +177,7 @@ const testCases = [
   { scenario: 'Cleanup: the first aircraft\'s kept test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:wingTest}' }, expected: 'success' },
   { scenario: 'Cleanup: the second aircraft\'s kept test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:gliderTest}' }, expected: 'success' },
   { scenario: 'Cleanup: the Blueprint aircraft\'s kept test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:craftTest}' }, expected: 'success' },
-  { scenario: 'Cleanup: the moved aircraft\'s kept test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:wingSubTest}' }, expected: 'success' },
+  // the moved aircraft's kept test is the first aircraft's again (a kept test's id comes from what it checks), deleted above
   { scenario: 'Cleanup: the actors', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [`Flight_${ts}`, `Loose_${ts}d`, `${WING}_Flight`, `${GLIDER}_Flight`, `${CRAFT}_Flight`, PLANE, OTHER, STALL, WING, GLIDER, CRAFT] }, expected: 'success' },
   { scenario: 'Cleanup: the sublevel', toolName: 'manage_level', arguments: { action: 'remove_sublevel', subLevelPath: `${DIR}/${SUB}`, discardUnsaved: true }, expected: 'success' },
   { scenario: 'Cleanup: the Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR, OWN] }, expected: 'success' },
