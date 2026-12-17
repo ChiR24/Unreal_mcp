@@ -48,6 +48,7 @@ struct FLimits
     double DutchRollMin = 0.19, DutchRollZetaOmega = 0.35, DutchRollOmega = 1.0;
     double RollTauMax = 1.0;
     double SpiralDoubleMin = 12.0; // seconds to double, for a divergent spiral
+    double RollSpiralZetaOmega = 0.0; // a coupled roll-spiral oscillation's least damping x frequency; 0: not permitted
 };
 FLimits LimitsFor(TCHAR Category);
 
@@ -58,6 +59,15 @@ struct FQualities
     TArray<FString> Failed;
 };
 FQualities Judge(const FModes& Modes, const FLimits& Limits);
+
+/** The longest frame step at which the director's forces, applied once a frame, keep every decaying mode decaying, and
+ *  the mode that sets it (HUGE_VAL and no mode when none decays). */
+struct FFrameBound
+{
+    double Seconds = HUGE_VAL;
+    FString Mode;
+};
+FFrameBound FrameBound(const FModes& Modes);
 
 /** Levenberg-Marquardt on the tuned derivatives (each within its bounds) so every mode meets the limits with margin,
  *  staying near where it started; the mode gradients come from ModesAt. */

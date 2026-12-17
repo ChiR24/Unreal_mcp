@@ -121,15 +121,24 @@ struct FTrim
 FTrim Trim(const FAircraft& Aircraft, double Speed);
 TState<double> TrimState(const FTrim& Trim);
 
-/** A mode of the linearized motion: an eigenvalue (or pair) of the longitudinal or lateral Jacobian at trim. */
+/** A mode of the linearized motion: a factor of the longitudinal or lateral Jacobian's characteristic polynomial at
+ *  trim, named by what its eigenvectors move (McpFlightModeShapes.cpp). A second-order mode (short_period, phugoid,
+ *  dutch_roll, roll_spiral) is a factor x^2 + a x + b: a conjugate pair, or two real roots once its pair has split. A
+ *  first-order mode (roll, spiral, directional) is one real root. */
 struct FMode
 {
-    FString Name; // short_period, phugoid, dutch_roll, roll, spiral (or longitudinal_real, lateral_oscillation)
-    double Re = 0.0, Im = 0.0;
-    double Damping = 1.0;   // zeta, for a pair; 1 for a real root
-    double Frequency = 0.0; // omega_n = |lambda|
-    double Gradient[NumTuned] = {}; // d(zeta or Re) / d(tuned derivative), for tuning
+    FString Name;
+    bool bSecondOrder = false;
+    double Re = 0.0, Im = 0.0; // a root: the upper one of a pair, else the faster real root
+    double Re2 = 0.0;           // the other root's real part: Re for a pair or a first-order mode, the slower split root
+    double Damping = 1.0;   // a / (2 sqrt b): zeta, or a split pair's equivalent damping; 1 for a first-order mode, 0 when b <= 0
+    double Frequency = 0.0; // sqrt b (omega_n), 0 when b <= 0; |lambda| for a first-order mode
+    /** d(Damping) / d(tuned derivative), for tuning; where there is no damping (a first-order mode, or b <= 0) the
+     *  gradient of the mode's larger real part, max(Re, Re2). */
+    double Gradient[NumTuned] = {};
     double FreqGradient[NumTuned] = {};
+    double Divergence() const { return FMath::Max(Re, Re2); }
+    bool HasDamping() const { return bSecondOrder && Frequency > 0.0; }
 };
 struct FModes
 {
@@ -141,6 +150,10 @@ FModes ModesAt(const FAircraft& Aircraft, const FTrim& Trim);
 
 /** The roots of the monic polynomial x^n + C[n-1] x^(n-1) + ... + C[0] (Durand-Kerner, then Newton polish). */
 void PolyRoots(const TArray<double>& C, TArray<double>& OutRe, TArray<double>& OutIm);
+
+/** The named modes of one 4 x 4 Jacobian M (longitudinal u, w, q, theta or lateral v, p, r, phi, at trim speed U0),
+ *  from its characteristic polynomial x^4 + C[3] x^3 + ... + C[0] (C's derivatives by the tuned derivatives) and roots. */
+void NameModes(const double M[4][4], const FDual C[4], const TArray<double>& Re, const TArray<double>& Im, bool bLateral, double U0, TArray<FMode>& Out);
 
 bool HandleCompileFlight(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 bool HandleAuditFlight(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);

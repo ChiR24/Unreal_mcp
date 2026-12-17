@@ -2,7 +2,7 @@
 //
 // MIL-F-8785C Level 1 limits (Military Specification, Flying Qualities of Piloted Airplanes, 1980: 3.2.2.1.2 short
 // period damping, 3.2.1.2 phugoid, 3.3.1.1 Dutch roll for Classes I and IV, 3.3.1.2 roll mode time constant, 3.3.1.3
-// spiral), and the tuning that moves the damping and weathercock derivatives until every mode meets them (McpFlightProof.h).
+// spiral, 3.3.1.4 coupled roll-spiral oscillation), and the tuning that moves the damping and weathercock derivatives until every mode meets them (McpFlightProof.h).
 
 #include "Flight/McpFlightProof.h"
 
@@ -37,33 +37,57 @@ void Hinge(TArray<FResidual>& Out, double Value, const double* Grad, double Edge
 TArray<FResidual> Misses(const FModes& Modes, const FLimits& L)
 {
     TArray<FResidual> Out;
-    if (const FMode* Sp = Modes.Find(TEXT("short_period")))
+    for (const FMode& Mode : Modes.Modes)
     {
-        Hinge(Out, Sp->Damping, Sp->Gradient, L.ShortPeriodMin + 0.1, false, 0.05);
-        Hinge(Out, Sp->Damping, Sp->Gradient, L.ShortPeriodMax - 0.1, true, 0.05);
-    }
-    if (const FMode* Ph = Modes.Find(TEXT("phugoid")))
-    {
-        Hinge(Out, Ph->Damping, Ph->Gradient, L.PhugoidMin + 0.02, false, 0.01);
-    }
-    if (const FMode* Dr = Modes.Find(TEXT("dutch_roll")))
-    {
-        Hinge(Out, Dr->Damping, Dr->Gradient, L.DutchRollMin + 0.05, false, 0.02);
-        double SigmaGrad[NumTuned];
-        for (int32 K = 0; K < NumTuned; ++K)
+        if (Mode.bSecondOrder && !Mode.HasDamping())
         {
-            SigmaGrad[K] = Dr->Gradient[K] * Dr->Frequency + Dr->Damping * Dr->FreqGradient[K];
+            // a root at or past zero: the divergent root moves back first, then the mode's damping is tuned
+            Hinge(Out, Mode.Divergence(), Mode.Gradient, -0.02, true, 0.01);
         }
-        Hinge(Out, Dr->Damping * Dr->Frequency, SigmaGrad, L.DutchRollZetaOmega + 0.05, false, 0.02);
-        Hinge(Out, Dr->Frequency, Dr->FreqGradient, L.DutchRollOmega + 0.1, false, 0.05);
-    }
-    if (const FMode* Roll = Modes.Find(TEXT("roll")))
-    {
-        Hinge(Out, Roll->Re, Roll->Gradient, -1.0 / FMath::Max(0.1, L.RollTauMax - 0.2), true, 0.2);
-    }
-    if (const FMode* Spiral = Modes.Find(TEXT("spiral")))
-    {
-        Hinge(Out, Spiral->Re, Spiral->Gradient, FMath::Loge(2.0) / (1.2 * L.SpiralDoubleMin), true, 0.002);
+        else if (Mode.Name == TEXT("short_period"))
+        {
+            Hinge(Out, Mode.Damping, Mode.Gradient, L.ShortPeriodMin + 0.1, false, 0.05);
+            Hinge(Out, Mode.Damping, Mode.Gradient, L.ShortPeriodMax - 0.1, true, 0.05);
+        }
+        else if (Mode.Name == TEXT("phugoid"))
+        {
+            Hinge(Out, Mode.Damping, Mode.Gradient, L.PhugoidMin + 0.02, false, 0.01);
+        }
+        else if (Mode.Name == TEXT("dutch_roll") || Mode.Name == TEXT("roll_spiral"))
+        {
+            double SigmaGrad[NumTuned];
+            for (int32 K = 0; K < NumTuned; ++K)
+            {
+                SigmaGrad[K] = Mode.Gradient[K] * Mode.Frequency + Mode.Damping * Mode.FreqGradient[K];
+            }
+            if (Mode.Name == TEXT("dutch_roll"))
+            {
+                Hinge(Out, Mode.Damping, Mode.Gradient, L.DutchRollMin + 0.05, false, 0.02);
+                Hinge(Out, Mode.Damping * Mode.Frequency, SigmaGrad, L.DutchRollZetaOmega + 0.05, false, 0.02);
+                Hinge(Out, Mode.Frequency, Mode.FreqGradient, L.DutchRollOmega + 0.1, false, 0.05);
+            }
+            else if (L.RollSpiralZetaOmega > 0.0)
+            {
+                Hinge(Out, Mode.Damping * Mode.Frequency, SigmaGrad, L.RollSpiralZetaOmega + 0.05, false, 0.02);
+            }
+            else
+            {
+                // not permitted at all: damped past critical, the pair splits into the roll and spiral roots
+                Hinge(Out, Mode.Damping, Mode.Gradient, 1.05, false, 0.02);
+            }
+        }
+        else if (Mode.Name == TEXT("roll"))
+        {
+            Hinge(Out, Mode.Re, Mode.Gradient, -1.0 / FMath::Max(0.1, L.RollTauMax - 0.2), true, 0.2);
+        }
+        else if (Mode.Name == TEXT("spiral"))
+        {
+            Hinge(Out, Mode.Re, Mode.Gradient, FMath::Loge(2.0) / (1.2 * L.SpiralDoubleMin), true, 0.002);
+        }
+        else
+        {
+            Hinge(Out, Mode.Divergence(), Mode.Gradient, -0.02, true, 0.01);
+        }
     }
     return Out;
 }
@@ -77,6 +101,7 @@ FLimits LimitsFor(TCHAR Category)
         L.ShortPeriodMin = 0.30, L.ShortPeriodMax = 2.00;
         L.DutchRollMin = 0.08, L.DutchRollZetaOmega = 0.15, L.DutchRollOmega = 0.4;
         L.RollTauMax = 1.4, L.SpiralDoubleMin = 20.0;
+        L.RollSpiralZetaOmega = 0.5;
     }
     else if (Category == TEXT('C') || Category == TEXT('c'))
     {
