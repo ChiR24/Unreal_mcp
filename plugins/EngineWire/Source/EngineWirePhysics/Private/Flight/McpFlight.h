@@ -144,7 +144,9 @@ struct FModes
 {
     bool bFound = false;
     TArray<FMode> Modes;
-    const FMode* Find(const TCHAR* Name) const { return Modes.FindByPredicate([Name](const FMode& M) { return M.Name == Name; }); }
+    const FMode* Find(const TCHAR* Name) const& { return Modes.FindByPredicate([Name](const FMode& M) { return M.Name == Name; }); }
+    /** Refused on a temporary: the pointer would outlive the modes it points into. */
+    const FMode* Find(const TCHAR* Name) const&& = delete;
 };
 FModes ModesAt(const FAircraft& Aircraft, const FTrim& Trim);
 

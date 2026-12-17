@@ -92,8 +92,9 @@ bool FMcpFlightModesTest::RunTest(const FString& Parameters)
         const double H = 1e-4;
         FAircraft Up = Over, Down = Over;
         Up.Cmq += H, Down.Cmq -= H;
-        const FMode* SpUp = ModesAt(Up, Trim(Up, 5364.0)).Find(TEXT("short_period"));
-        const FMode* SpDown = ModesAt(Down, Trim(Down, 5364.0)).Find(TEXT("short_period"));
+        const FModes ModesUp = ModesAt(Up, Trim(Up, 5364.0)), ModesDown = ModesAt(Down, Trim(Down, 5364.0));
+        const FMode* SpUp = ModesUp.Find(TEXT("short_period"));
+        const FMode* SpDown = ModesDown.Find(TEXT("short_period"));
         if (SpUp && SpDown)
         {
             const double Difference = (SpUp->Damping - SpDown->Damping) / (2.0 * H);
