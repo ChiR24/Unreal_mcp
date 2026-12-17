@@ -60,11 +60,13 @@ TSharedPtr<FJsonObject> ProveModularRig(UControlRigBlueprint* BP, const FSkeleto
 				for (const FName& Name : H->GetMetadataNames(Key))
 				{
 					if (!Name.ToString().Contains(TEXT("Mirror")) && !Name.ToString().Contains(TEXT("Axis"))) continue;
-					// Read off the element through exported calls. The hierarchy's GetVectorMetadata is inline and reads a data
-					// member of the Control Rig DLL (FRigName::EmptyName); this module is linked with that DLL delay-loaded,
-					// as every module that depends on the core is, and Windows refuses a data import there (LNK1194).
+					// Read through the hierarchy's exported lookup. Its GetVectorMetadata is inline and reads a data member of
+					// the Control Rig DLL (FRigName::EmptyName); this module is linked with that DLL delay-loaded, as every
+					// module that depends on the core is, and Windows refuses a data import there (LNK1194). The element's
+					// own GetMetadata is no way round it: from UE 5.9 it is a stub that answers nothing and trips an ensure.
+					// FindMetadataForElement is public and exported on every engine this module is built for (5.6 on).
 					const FRigBaseElement* Element = H->Find(Key);
-					const FRigBaseMetadata* Held = Element ? Element->GetMetadata(Name, ERigMetadataType::Vector) : nullptr;
+					const FRigBaseMetadata* Held = Element ? H->FindMetadataForElement(Element, Name, ERigMetadataType::Vector) : nullptr;
 					const FVector V = Held ? *static_cast<const FVector*>(Held->GetValueData()) : FVector(-9, -9, -9);
 					SideRows.Add(MakeShared<FJsonValueString>(FString::Printf(TEXT("%s %s %s"), *Key.ToString(), *Name.ToString(), *V.ToString())));
 				}
