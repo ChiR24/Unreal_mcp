@@ -1,10 +1,10 @@
 // =============================================================================
 // McpVersionCompatibility.h
 // =============================================================================
-// UE 5.0 - 5.8+ API Compatibility Macros
+// UE 5.0 - 5.9 API Compatibility Macros
 //
 // These macros abstract API differences between UE versions to allow the same
-// code to compile across UE 5.0, 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, and 5.8.
+// code to compile across UE 5.0, 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, and 5.9.
 //
 // REFACTORING NOTES:
 // - Extracted from McpHelpers.h for better organization
@@ -130,7 +130,7 @@ uint32 GetTypeHash(const TArray<InElementType, InAllocatorType>& A)
 //
 // Five files included the StructUtils/ paths unconditionally, which cannot
 // resolve on 5.0-5.4 — so the plugin could not compile there at all, despite
-// claiming 5.0-5.8 support. Probing with __has_include rather than
+// claiming 5.0-5.9 support. Probing with __has_include rather than
 // ENGINE_MINOR_VERSION keeps this correct if a path moves again, and mirrors
 // the MCP_MOVIE_PIPELINE_CONFIG_HEADER pattern below.
 #if __has_include("StructUtils/UserDefinedStruct.h")

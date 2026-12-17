@@ -12,7 +12,7 @@ It is the source of truth for the contract tests in `tests/unit/plugin/` and
 | Path | `node dist/cli.js` → HTTP → the plugin's `/mcp` | Plugin Streamable HTTP/SSE, no Node.js |
 | Public surface | Whatever `/mcp` lists: the single `unreal` gateway tool | Permanent single `unreal` gateway tool (no opt-out) |
 | Capability token | Read from `UE_PROJECT_PATH`, sent as `X-MCP-Capability-Token` | `X-MCP-Capability-Token` header |
-| Requires | Node.js 20.19.0+, `unreal-engine-mcp-server` | UE 5.0–5.8, no Node.js |
+| Requires | Node.js 20.19.0+, `unreal-engine-mcp-server` | UE 5.0–5.9, no Node.js |
 
 The proxy (`src/proxy/native-proxy.ts`) answers `initialize` and `ping` itself
 and relays every other message. While the editor is down a `tools/call` answers

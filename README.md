@@ -8,7 +8,7 @@
   <a href="https://opensource.org/licenses/MIT"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-yellow.svg"></a>
   <a href="https://www.npmjs.com/package/unreal-engine-mcp-server"><img alt="npm" src="https://img.shields.io/npm/v/unreal-engine-mcp-server"></a>
   <a href="https://www.fab.com/listings/9407137f-14b3-44a8-af0e-e9c6a9c9f6fc"><img alt="Get it on Fab" src="https://img.shields.io/badge/Fab-Get%20EngineWire-0a0a0a"></a>
-  <a href="https://www.unrealengine.com/"><img alt="Unreal Engine 5.0-5.8" src="https://img.shields.io/badge/Unreal%20Engine-5.0--5.8-orange"></a>
+  <a href="https://www.unrealengine.com/"><img alt="Unreal Engine 5.0-5.9" src="https://img.shields.io/badge/Unreal%20Engine-5.0--5.9-orange"></a>
   <a href="https://registry.modelcontextprotocol.io/"><img alt="MCP Registry" src="https://img.shields.io/badge/MCP%20Registry-Published-green"></a>
   <a href="https://github.com/ChiR24/Unreal_mcp/wiki"><img alt="Documentation: wiki" src="https://img.shields.io/badge/Docs-Wiki-2f81f7?logo=github"></a>
   <a href="https://github.com/users/ChiR24/projects/3"><img alt="Project Board" src="https://img.shields.io/badge/Project-Roadmap-blueviolet?logo=github"></a>
@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <sub>🧭 One tool, over 750 capabilities &nbsp;·&nbsp; ⚙️ Native C++ editor plugin &nbsp;·&nbsp; 🌐 HTTP or stdio &nbsp;·&nbsp; 🔐 Local and token-protected by default &nbsp;·&nbsp; 🎮 Unreal Engine 5.0 – 5.8</sub>
+  <sub>🧭 One tool, over 750 capabilities &nbsp;·&nbsp; ⚙️ Native C++ editor plugin &nbsp;·&nbsp; 🌐 HTTP or stdio &nbsp;·&nbsp; 🔐 Local and token-protected by default &nbsp;·&nbsp; 🎮 Unreal Engine 5.0 – 5.9</sub>
 </p>
 
 <p align="center">
@@ -131,7 +131,7 @@ Everything listens on `127.0.0.1` and requires the project's capability token un
 
 ## Quick start
 
-The [Quick Start](https://github.com/ChiR24/Unreal_mcp/wiki/Quick-Start) page walks through this with screenshots. You need Unreal Engine 5.0 to 5.8. Installing from Fab needs nothing else; building the plugin from source needs a project with C++ code (a Blueprint-only project can install from Fab or use [prebuilt binaries](https://github.com/ChiR24/Unreal_mcp/wiki/Installation#option-c-prebuilt-binaries)).
+The [Quick Start](https://github.com/ChiR24/Unreal_mcp/wiki/Quick-Start) page walks through this with screenshots. You need Unreal Engine 5.0 to 5.9. Installing from Fab needs nothing else; building the plugin from source needs a project with C++ code (a Blueprint-only project can install from Fab or use [prebuilt binaries](https://github.com/ChiR24/Unreal_mcp/wiki/Installation#option-c-prebuilt-binaries)).
 
 ### 1. Add the plugin
 
@@ -168,7 +168,7 @@ Build the plugin once on a machine with the engine and a compiler, then hand out
 node scripts/package-plugin.mjs "C:/Program Files/Epic Games/UE_5.7"
 ```
 
-It fetches the OR-Tools libraries for the platform it builds, checks they are in the built plugin, and writes `build/EngineWire-v<version>-UE5.7-<Platform>.zip`, where `<version>` is the plugin's `VersionName` in `EngineWire.uplugin` (currently `0.6.1-beta-b`, kept equal to the `package.json` version). Unzip it into `YourProject/Plugins/`. Binaries only work with the engine minor and platform they were built for: a 5.6 build won't load in 5.5, 5.7 or 5.8.
+It fetches the OR-Tools libraries for the platform it builds, checks they are in the built plugin, and writes `build/EngineWire-v<version>-UE5.7-<Platform>.zip`, where `<version>` is the plugin's `VersionName` in `EngineWire.uplugin` (currently `0.6.1-beta-b`, kept equal to the `package.json` version). Unzip it into `YourProject/Plugins/`. Binaries only work with the engine minor and platform they were built for: a 5.6 build won't load in 5.5, 5.7, 5.8 or 5.9.
 
 </details>
 
@@ -440,7 +440,7 @@ While a bridge is off, its actions answer `<NAME>_NOT_BUILT` (`DMX_NOT_BUILT` fo
 
 </details>
 
-The plugin targets every Unreal Engine minor from 5.0 to 5.8. If it fails to build on yours, please [open an issue](https://github.com/ChiR24/Unreal_mcp/issues/new/choose) with the build log.
+The plugin targets every Unreal Engine minor from 5.0 to 5.9. If it fails to build on yours, please [open an issue](https://github.com/ChiR24/Unreal_mcp/issues/new/choose) with the build log.
 
 ## Docker
 

@@ -19,7 +19,7 @@ Please be respectful and constructive in all interactions. We're building someth
 ### Prerequisites
 
 - **Node.js** 20.19+
-- **Unreal Engine** 5.0-5.8 (for live testing and for building the plugin)
+- **Unreal Engine** 5.0-5.9 (for live testing and for building the plugin)
 - **Git**
 
 ### Setup

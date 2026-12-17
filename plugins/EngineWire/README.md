@@ -1,7 +1,7 @@
 # EngineWire
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Unreal Engine](https://img.shields.io/badge/Unreal%20Engine-5.0--5.8-orange)](https://www.unrealengine.com/)
+[![Unreal Engine](https://img.shields.io/badge/Unreal%20Engine-5.0--5.9-orange)](https://www.unrealengine.com/)
 [![GitHub](https://img.shields.io/badge/GitHub-ChiR24/Unreal__mcp-blueviolet?logo=github)](https://github.com/ChiR24/Unreal_mcp)
 
 An Unreal Editor plugin that lets AI assistants (Claude, Cursor, VS Code, Windsurf and any other MCP client) drive the editor through the Model Context Protocol. It exposes **one** MCP tool, `unreal`, that reaches over 750 editor capabilities (453 in the 0.6.0 release), and it does all the work itself, on the editor's game thread.
@@ -35,7 +35,7 @@ The full list is the generated [Action Reference](https://github.com/ChiR24/Unre
 
 ## Requirements
 
-- **Unreal Engine** 5.0 to 5.8
+- **Unreal Engine** 5.0 to 5.9
 - **Platforms:** Win64, macOS and Linux editors. The plugin is editor-only and never ships in a packaged game.
 - **A project with C++ code** to build the plugin from source. Installing from [Fab](https://www.fab.com/listings/9407137f-14b3-44a8-af0e-e9c6a9c9f6fc) or from [prebuilt binaries](https://github.com/ChiR24/Unreal_mcp/wiki/Installation#option-c-prebuilt-binaries) needs no compiler and works in Blueprint-only projects.
 - **Node.js 20.19+**, only for the stdio route
@@ -249,7 +249,7 @@ Tools & Plugins
 - **Supported Target Build Platforms:** Editor-only plugin for Win64, Mac, and Linux editor targets. It is not intended to be included in packaged game runtime builds.
 - **Documentation Link:** https://github.com/ChiR24/Unreal_mcp/tree/main/plugins/EngineWire#readme
 - **Example Project:** Not included. The plugin can be enabled in any Unreal Engine C++ project; see the documentation link for setup steps.
-- **Important/Additional Notes:** Requires Unreal Engine 5.0-5.8. Required engine plugins are `PythonScriptPlugin`, `EditorScriptingUtilities`, `Niagara`, `GameplayAbilities`, `SmartObjects`, `Metasound`, `MovieRenderPipeline`, `MoviePipelineMaskRenderPass`, and `Takes`. Other integration references are enabled but marked optional so compatible installed engine plugins can support their matching features without becoming hard distribution dependencies. These integrations include `LevelSequenceEditor`, `NiagaraEditor`, `BehaviorTreeEditor`, `EnvironmentQueryEditor`, `ControlRig`, `RigVM`, `IKRig`, `ChaosVehiclesPlugin`, `AnimationData`, `ProceduralMeshComponent`, `Interchange`, `InterchangeOpenUSD`, `DataValidation`, `EnhancedInput`, `GeometryScripting`, `GeometryProcessing`, `MeshModelingToolset`, `ChaosCloth`, `StateTree`, `GameplayStateTree`, `MassGameplay`, `OnlineSubsystem`, `OnlineSubsystemUtils`, `Synthesis`, `PCG`, `ElectraPlayer`, `VPxDecoderElectra`, `OpusDecoderElectra`, `Fab`, and `Bridge`. The native MCP server does not require Node.js. The optional stdio route uses the separately distributed `unreal-engine-mcp-server` Node.js package.
+- **Important/Additional Notes:** Requires Unreal Engine 5.0-5.9. Required engine plugins are `PythonScriptPlugin`, `EditorScriptingUtilities`, `Niagara`, `GameplayAbilities`, `SmartObjects`, `Metasound`, `MovieRenderPipeline`, `MoviePipelineMaskRenderPass`, and `Takes`. Other integration references are enabled but marked optional so compatible installed engine plugins can support their matching features without becoming hard distribution dependencies. These integrations include `LevelSequenceEditor`, `NiagaraEditor`, `BehaviorTreeEditor`, `EnvironmentQueryEditor`, `ControlRig`, `RigVM`, `IKRig`, `ChaosVehiclesPlugin`, `AnimationData`, `ProceduralMeshComponent`, `Interchange`, `InterchangeOpenUSD`, `DataValidation`, `EnhancedInput`, `GeometryScripting`, `GeometryProcessing`, `MeshModelingToolset`, `ChaosCloth`, `StateTree`, `GameplayStateTree`, `MassGameplay`, `OnlineSubsystem`, `OnlineSubsystemUtils`, `Synthesis`, `PCG`, `ElectraPlayer`, `VPxDecoderElectra`, `OpusDecoderElectra`, `Fab`, and `Bridge`. The native MCP server does not require Node.js. The optional stdio route uses the separately distributed `unreal-engine-mcp-server` Node.js package.
 
 ---
 
