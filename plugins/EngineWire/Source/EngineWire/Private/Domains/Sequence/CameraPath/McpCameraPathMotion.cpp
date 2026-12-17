@@ -20,7 +20,7 @@ namespace
 {
 // Whether Bound is the actor's own binding or a component binding beneath it. Component possessables can nest, so the
 // parent chain is followed rather than only the first parent.
-bool BindingIsUnderActor(const UMovieScene& MovieScene, const FMovieSceneBinding& Bound, const FGuid& ActorBinding)
+bool BindingIsUnderActor(UMovieScene& MovieScene, const FMovieSceneBinding& Bound, const FGuid& ActorBinding)
 {
     if (Bound.GetObjectGuid() == ActorBinding)
     {
