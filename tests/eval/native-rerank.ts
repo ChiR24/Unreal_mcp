@@ -5,18 +5,18 @@
 // combined by the learned weights McpSearchRerank.cpp holds. Its weights and constants are read from the C++ source,
 // so a value changed on one side only fails native-gate.test.ts.
 
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compareAscii } from '../../src/utils/serialization/ordering.js';
+import { readSource } from './fixtures.js';
 import type { GatewayRanker } from './measure-retrieval.js';
 import {
   type NativeRecord, RETRIEVAL_FUNCTION_WORDS, lastSegment, nativeReadQuery, nativeRecords, nativeRuleScored, nativeSplitCamelCase, searchWords,
 } from './native-ranker.js';
 
 const SEARCH = join('plugins', 'EngineWire', 'Source', 'EngineWire', 'Private', 'MCP', 'Gateway', 'Search');
-const bm25Source = readFileSync(join(SEARCH, 'McpSearchBm25.h'), 'utf8');
-const rerankSource = readFileSync(join(SEARCH, 'McpSearchRerank.cpp'), 'utf8');
-const intentSource = readFileSync(join(SEARCH, 'McpSearchIntent.cpp'), 'utf8');
+const bm25Source = readSource(join(SEARCH, 'McpSearchBm25.h'));
+const rerankSource = readSource(join(SEARCH, 'McpSearchRerank.cpp'));
+const intentSource = readSource(join(SEARCH, 'McpSearchIntent.cpp'));
 
 const constant = (source: string, name: string): number => {
   const value = Number(source.match(new RegExp(`constexpr double ${name} = (-?[0-9.]+);`, 'u'))?.[1]);
