@@ -5,13 +5,18 @@
 //   short period -2.51 +- 2.59i (with Cm_alphadot = -4.36), phugoid -0.0171 +- 0.213i,
 //   Dutch roll -0.487 +- 2.335i, roll -8.43, spiral -0.0088.
 // The model has no alpha-dot terms, so its short period is checked on its real part and a band for the frequency.
+// Then the modes named by what they move, whatever their roots: a short period damped past critical (two real roots,
+// equivalent damping 1.6) is still the short period and fails category A's maximum of 1.30, and a small weathercock
+// derivative that splits the Dutch roll leaves four real lateral roots: the fastest the roll mode, the one moving
+// sideslip least the spiral, the other two the split Dutch roll, judged by its equivalent damping and frequency.
 
 #include "Flight/McpFlightProof.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpFlightTest, "EngineWire.Physics.Flight", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpFlightTest, "EngineWire.Physics.Flight.Navion", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpFlightModesTest, "EngineWire.Physics.Flight.Modes", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace
 {
@@ -64,6 +69,64 @@ bool FMcpFlightTest::RunTest(const FString& Parameters)
     const FTuning Tuned = TuneModes(Loose, 5364.0, LimitsFor(TEXT('B')), {Cmq, Clp, Cnr, Cnb, Clb});
     TestTrue(TEXT("tuned back inside Level 1"), Tuned.bMet);
     TestTrue(TEXT("by moving derivatives"), Tuned.Changed.Num() > 0);
+    const FFrameBound Frame = FrameBound(M);
+    TestEqual(TEXT("the roll mode sets the frame step bound"), Frame.Mode, FString(TEXT("roll")));
+    TestTrue(FString::Printf(TEXT("the bound %.4g s is 2 / 8.43"), Frame.Seconds), FMath::Abs(Frame.Seconds - 2.0 / 8.4315) <= 0.01 * Frame.Seconds);
+    return true;
+}
+
+bool FMcpFlightModesTest::RunTest(const FString& Parameters)
+{
+    using namespace McpFlight;
+    // Cmq -99.31184: short period roots -20.217 and -2.491, equivalent damping 1.600
+    FAircraft Over = Navion();
+    Over.Cmq = -99.31184;
+    const FModes M = ModesAt(Over, Trim(Over, 5364.0));
+    const FMode* Sp = M.Find(TEXT("short_period"));
+    if (TestNotNull(TEXT("the overdamped short period is still the short period"), Sp))
+    {
+        TestTrue(TEXT("a second-order mode of two real roots"), Sp->bSecondOrder && Sp->Im == 0.0);
+        TestTrue(FString::Printf(TEXT("roots %.4g and %.4g"), Sp->Re, Sp->Re2), FMath::Abs(Sp->Re + 20.217) < 0.02 && FMath::Abs(Sp->Re2 + 2.4907) < 0.01);
+        TestTrue(FString::Printf(TEXT("equivalent damping %.5g is 1.6"), Sp->Damping), FMath::Abs(Sp->Damping - 1.6) < 1e-3);
+        // its damping gradient against a central difference of the model itself
+        const double H = 1e-4;
+        FAircraft Up = Over, Down = Over;
+        Up.Cmq += H, Down.Cmq -= H;
+        const FModes ModesUp = ModesAt(Up, Trim(Up, 5364.0)), ModesDown = ModesAt(Down, Trim(Down, 5364.0));
+        const FMode* SpUp = ModesUp.Find(TEXT("short_period"));
+        const FMode* SpDown = ModesDown.Find(TEXT("short_period"));
+        if (SpUp && SpDown)
+        {
+            const double Difference = (SpUp->Damping - SpDown->Damping) / (2.0 * H);
+            TestTrue(FString::Printf(TEXT("d(damping)/dCmq %.6g matches the difference %.6g"), Sp->Gradient[Cmq], Difference), FMath::Abs(Sp->Gradient[Cmq] - Difference) <= 1e-3 * FMath::Abs(Difference));
+        }
+    }
+    const FMode* Phugoid = M.Find(TEXT("phugoid"));
+    TestTrue(TEXT("and the phugoid stays the speed pair"), Phugoid && Phugoid->Im > 0.0 && Phugoid->Frequency < 0.2);
+    const FQualities OverA = Judge(M, LimitsFor(TEXT('A')));
+    TestTrue(TEXT("category A fails the short period's maximum damping"), OverA.Failed.ContainsByPredicate([](const FString& Each) { return Each.StartsWith(TEXT("short_period damping")); }));
+    TestEqual(TEXT("and nothing else"), OverA.Failed.Num(), 1);
+    FAircraft Tuned = Over;
+    TestTrue(TEXT("tuning Cmq brings the split short period back inside category A"), TuneModes(Tuned, 5364.0, LimitsFor(TEXT('A')), {Cmq}).bMet);
+
+    // Cnb 0.002, Cnr -0.2, Clb -0.01: lateral roots -8.309, -1.025, -0.4104, -0.1226
+    FAircraft Split = Navion();
+    Split.Cnb = 0.002, Split.Cnr = -0.2, Split.Clb = -0.01;
+    const FModes L = ModesAt(Split, Trim(Split, 5364.0));
+    TestEqual(TEXT("five modes"), L.Modes.Num(), 5);
+    const FMode* Roll = L.Find(TEXT("roll"));
+    TestTrue(TEXT("the roll mode is the fastest real root"), Roll && FMath::Abs(Roll->Re + 8.3087) < 0.01);
+    const FMode* Spiral = L.Find(TEXT("spiral"));
+    TestTrue(TEXT("the spiral is the slowest, the one moving sideslip least"), Spiral && FMath::Abs(Spiral->Re + 0.12256) < 0.001);
+    const FMode* Dutch = L.Find(TEXT("dutch_roll"));
+    if (TestNotNull(TEXT("the split Dutch roll"), Dutch))
+    {
+        TestTrue(FString::Printf(TEXT("roots %.4g and %.4g"), Dutch->Re, Dutch->Re2), FMath::Abs(Dutch->Re + 1.02537) < 0.002 && FMath::Abs(Dutch->Re2 + 0.41042) < 0.001);
+        TestTrue(FString::Printf(TEXT("equivalent damping %.4g and frequency %.4g"), Dutch->Damping, Dutch->Frequency), FMath::Abs(Dutch->Damping - 1.1066) < 0.002 && FMath::Abs(Dutch->Frequency - 0.6487) < 0.002);
+    }
+    const FQualities CatA = Judge(L, LimitsFor(TEXT('A')));
+    TestTrue(TEXT("category A fails the Dutch roll's frequency"), CatA.Failed.ContainsByPredicate([](const FString& Each) { return Each.StartsWith(TEXT("dutch_roll frequency")); }));
+    TestEqual(TEXT("category B passes every mode"), Judge(L, LimitsFor(TEXT('B'))).Failed.Num(), 0);
     return true;
 }
 #endif

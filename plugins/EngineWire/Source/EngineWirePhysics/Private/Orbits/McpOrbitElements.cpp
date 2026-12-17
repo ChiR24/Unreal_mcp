@@ -22,11 +22,12 @@ double MeanFromTrue(double NuDeg, double E)
     return Ecc - E * FMath::Sin(Ecc);
 }
 
-int32 IndexOf(const FSpec& Spec, const FString& Name, int32 Before)
+/** The body before Before whose actor is Name, by label or object name (as a parent is found). */
+int32 IndexOf(const TArray<AActor*>& Actors, const FString& Name, int32 Before)
 {
-    for (int32 Index = 0; Index < Before; ++Index)
+    for (int32 Index = 0; Index < Before && Index < Actors.Num(); ++Index)
     {
-        if (Spec.System.Bodies[Index].Actor == Name)
+        if (Actors[Index]->GetActorLabel() == Name || Actors[Index]->GetName() == Name)
         {
             return Index;
         }
@@ -34,7 +35,7 @@ int32 IndexOf(const FSpec& Spec, const FString& Name, int32 Before)
     return INDEX_NONE;
 }
 
-bool FromTransfer(const TSharedPtr<FJsonObject>& T, int32 Slot, FSpec& Out, FString& Why, FString& Code)
+bool FromTransfer(const TSharedPtr<FJsonObject>& T, const TArray<AActor*>& Actors, int32 Slot, FSpec& Out, FString& Why, FString& Code)
 {
     FBody& Craft = Out.System.Bodies[Slot];
     FTransfer Note;
@@ -43,12 +44,15 @@ bool FromTransfer(const TSharedPtr<FJsonObject>& T, int32 Slot, FSpec& Out, FStr
     Note.To = GetJsonStringField(T, TEXT("to"));
     Note.DepartSeconds = GetJsonNumberField(T, TEXT("departSeconds"), 0.0);
     Note.FlightSeconds = GetJsonNumberField(T, TEXT("flightSeconds"), 0.0);
-    const int32 From = IndexOf(Out, Note.From, Slot);
-    const int32 To = IndexOf(Out, Note.To, Slot);
+    const int32 From = IndexOf(Actors, Note.From, Slot);
+    const int32 To = IndexOf(Actors, Note.To, Slot);
     if (From == INDEX_NONE || To == INDEX_NONE || From == To || Note.FlightSeconds <= 0.0)
     {
-        return Refuse(Why, Code, TEXT("A transfer names two other bodies listed before the craft (from, to) and flightSeconds above 0."), TEXT("INVALID_ARGUMENT"));
+        return Refuse(Why, Code, TEXT("A transfer's from and to name two other bodies listed before the craft (by label or object name), and flightSeconds is above 0."),
+                      TEXT("INVALID_ARGUMENT"));
     }
+    Note.From = Out.System.Bodies[From].Actor;
+    Note.To = Out.System.Bodies[To].Actor;
     if (Craft.Parent != INDEX_NONE || Out.System.Bodies[From].Parent != Craft.Parent || Out.System.Bodies[To].Parent != Craft.Parent)
     {
         return Refuse(Why, Code, TEXT("A transfer runs about the centre between two bodies that orbit the centre; the craft names no parent."), TEXT("INVALID_ARGUMENT"));
@@ -62,23 +66,24 @@ bool FromTransfer(const TSharedPtr<FJsonObject>& T, int32 Slot, FSpec& Out, FStr
         return Refuse(Why, Code, FString::Printf(TEXT("No elliptic transfer from %s to %s in %g s (Lambert found none, or it is not bound)."), *Note.From, *Note.To, Note.FlightSeconds),
                     TEXT("NO_SOLUTION"));
     }
+    Shape(Craft); // its arrays, for the arrival below
     TV3<double> Pos, Vel, FromPos, FromVel;
-    StateAt(Out.System.Bodies[From].El, Craft.ParentMu, Note.DepartSeconds, FromPos, FromVel);
+    StateAt(Out.System.Bodies[From], Note.DepartSeconds, FromPos, FromVel);
     Note.DeltaVCmS = Norm(V1 - FromVel);
-    StateAt(Craft.El, Craft.ParentMu, Note.DepartSeconds + Note.FlightSeconds, Pos, Vel);
+    StateAt(Craft, Note.DepartSeconds + Note.FlightSeconds, Pos, Vel);
     Note.ArrivalMissCm = Norm(Pos - R2);
     Out.Transfers.Add(Note);
     return true;
 }
-} // namespace
 
-bool ReadOrbitOf(const TSharedPtr<FJsonObject>& Body, const TArray<AActor*>& Actors, int32 Slot, FSpec& Out, FString& Why, FString& Code)
+/** Body's elements into Out.System.Bodies[Slot].El. */
+bool ElementsOf(const TSharedPtr<FJsonObject>& Body, const TArray<AActor*>& Actors, int32 Slot, FSpec& Out, FString& Why, FString& Code)
 {
     FBody& B = Out.System.Bodies[Slot];
     const TSharedPtr<FJsonObject>* Transfer = nullptr;
     if (Body->TryGetObjectField(TEXT("transfer"), Transfer) && Transfer && Transfer->IsValid())
     {
-        return FromTransfer(*Transfer, Slot, Out, Why, Code);
+        return FromTransfer(*Transfer, Actors, Slot, Out, Why, Code);
     }
     if (GetJsonBoolField(Body, TEXT("fromPlacement"), false))
     {
@@ -129,6 +134,17 @@ bool ReadOrbitOf(const TSharedPtr<FJsonObject>& Body, const TArray<AActor*>& Act
     B.El.ArgP = GetJsonNumberField(Body, TEXT("argPeriapsisDeg"), 0.0) * Deg;
     B.El.M0 = Body->HasField(TEXT("meanAnomalyDeg")) ? GetJsonNumberField(Body, TEXT("meanAnomalyDeg"), 0.0) * Deg
                                                      : MeanFromTrue(GetJsonNumberField(Body, TEXT("trueAnomalyDeg"), 0.0), E);
+    return true;
+}
+} // namespace
+
+bool ReadOrbitOf(const TSharedPtr<FJsonObject>& Body, const TArray<AActor*>& Actors, int32 Slot, FSpec& Out, FString& Why, FString& Code)
+{
+    if (!ElementsOf(Body, Actors, Slot, Out, Why, Code))
+    {
+        return false;
+    }
+    Shape(Out.System.Bodies[Slot]);
     return true;
 }
 } // namespace McpOrbit

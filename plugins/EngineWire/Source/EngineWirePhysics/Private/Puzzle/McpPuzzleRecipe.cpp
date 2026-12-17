@@ -2,7 +2,9 @@
 //
 // The puzzle director as a behaviour recipe (McpBlueprintBehaviour::Author), plain engine nodes only
 // (McpPuzzleDirector.h). Tick: each plate's pressed flag from the crates' places; each gate sunk or raised; each
-// bridge's plank set simulating once its plate is down; and, with probes in the world, the plan's replay.
+// bridge's plank set simulating once its plate is down; and, with probes in the world, the plan's replay. Each probe's
+// movement ticks after the director (a tick prerequisite), so a launch and the input held with it reach the probe's
+// very next movement step, as a player's jump and held input do.
 
 #include "Domains/BlueprintGraph/Behaviour/McpBPRecipeWriter.h"
 #include "Puzzle/McpPuzzleDirector.h"
@@ -116,7 +118,9 @@ FSteps TickSteps(const FDirectorData& D)
         W.Set(Vars::Start, Clock);
         W.ForEach(Probes, [&W](const FString& Probe) {
             FString Character;
-            W.Call(TEXT("DisableMovement"), MoveClass, {{TEXT("self"), PuzzleMovement(W, Probe, Character)}});
+            const FString Move = PuzzleMovement(W, Probe, Character);
+            W.Call(TEXT("DisableMovement"), MoveClass, {{TEXT("self"), Move}});
+            W.Call(TEXT("AddTickPrerequisiteActor"), TEXT("/Script/Engine.ActorComponent"), {{TEXT("self"), Move}, {TEXT("PrerequisiteActor"), W.Self()}});
         });
     });
     const FString T = W.Op(TEXT("Subtract_DoubleDouble"), Clock, W.Get(Vars::Start));
@@ -148,26 +152,38 @@ FSteps TickSteps(const FDirectorData& D)
         });
     }
     // where each launched probe is, until the tick it lands (step K then 2): the landing point the jump proof bounds,
-    // not where it slides to after
+    // not where it slides to after; once down it is parked again, out of the way of the jumps after it. Until then a
+    // jump proven with the input held forward holds it.
     for (int32 K = 0; K < D.Steps.Num(); ++K)
     {
-        if (!D.Steps[K].bJump)
+        const FReplayStep& S = D.Steps[K];
+        if (!S.bJump)
         {
             continue;
         }
-        const int32 P = D.Steps[K].Probe;
-        PuzzleMaybe(W, PuzzleIs(W, W.At(Vars::Done, PuzzleNum(K)), 1), [&W, P, K]() {
-            const FString Probe = W.At(TEXT("PuzzleProbes"), PuzzleNum(P));
+        PuzzleMaybe(W, PuzzleIs(W, W.At(Vars::Done, PuzzleNum(K)), 1), [&W, &S, K]() {
+            const FString Probe = W.At(TEXT("PuzzleProbes"), PuzzleNum(S.Probe));
             const FString At = W.Id();
             W.S.Call(At, TEXT("BreakVector"), MathLib);
             W.S.Link(PuzzleWhere(W, Probe), FWriter::PinOf(At, TEXT("InVec")));
             for (const TCHAR* Axis : {TEXT("X"), TEXT("Y"), TEXT("Z")})
             {
-                W.Set(FString::Printf(TEXT("%s%d%s"), Vars::ProbePrefix, P, Axis), FWriter::PinOf(At, Axis));
+                W.Set(FString::Printf(TEXT("%s%d%s"), Vars::ProbePrefix, S.Probe, Axis), FWriter::PinOf(At, Axis));
             }
             FString Character;
             const FString Move = PuzzleMovement(W, Probe, Character);
-            PuzzleMaybe(W, W.Pure(TEXT("IsMovingOnGround"), MoveClass, {{TEXT("self"), Move}}), [&W, K]() { PuzzleStore(W, Vars::Done, PuzzleNum(K), TEXT("2")); });
+            PuzzleMaybe(W, W.Pure(TEXT("IsMovingOnGround"), MoveClass, {{TEXT("self"), Move}}), [&W, &S, &Probe, &Move, K]() {
+                PuzzleStore(W, Vars::Done, PuzzleNum(K), TEXT("2"));
+                PuzzlePlace(W, Probe, PuzzleVector(W, S.Park));
+                W.Call(TEXT("DisableMovement"), MoveClass, {{TEXT("self"), Move}});
+            });
+            if (S.bHold)
+            {
+                PuzzleMaybe(W, PuzzleIs(W, W.At(Vars::Done, PuzzleNum(K)), 1), [&W, &S, &Character]() {
+                    W.Call(TEXT("AddMovementInput"), TEXT("/Script/Engine.Pawn"),
+                           {{TEXT("self"), Character}, {TEXT("WorldDirection"), PuzzleVector(W, S.Facing)}, {TEXT("ScaleValue"), TEXT("1.0")}, {TEXT("bForce"), TEXT("true")}});
+                });
+            }
         });
     }
     return W.S;

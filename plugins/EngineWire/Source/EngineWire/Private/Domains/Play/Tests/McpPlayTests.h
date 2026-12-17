@@ -90,6 +90,7 @@ struct FResult
     TArray<FString> ScriptErrors;
     double GameSeconds = 0.0;
     int32 Frames = 0; // the Play frames sampled (FStallWatch::Stepped)
+    double Fps = 0.0; // the step it ran at: the spec's fps, or the physics clock's when finer (SteppedFps)
 };
 
 /** The spec a call makes: requirements whose post-call verdict was ok become invariants, the others are dropped (they
@@ -135,6 +136,9 @@ bool WindowSpan(const TArray<TSharedPtr<McpPratt::FNode>>& Roots, double& OutFir
 /** What a compiler's Play test judges of Class: each actor of it placed in World, by label, and "player" when the
  *  level's game mode (World Settings) gives the player a pawn of it. */
 ENGINEWIRE_API TArray<FString> Subjects(UWorld& World, const UClass& Class);
+/** An actor label as an assertion names it (McpPratt.h): as it is where it is a plain name, else in quotes (a label
+ *  with a space or a '.', and not or inPlay, which would read as the keyword), so a compiler's fact holds any label. */
+ENGINEWIRE_API FString AssertionName(const FString& Label);
 /** A compiler's own Play test (McpPlayTestsCompiled.cpp): when Payload asks (keepPlayTest true), Expect (what the
  *  compiler's model says holds in the running game, in execute's expect language; inPlay for what only the game shows)
  *  kept as a test of the open level, with Spawns brought into Play only and HoldSeconds (playTestHoldSeconds) of

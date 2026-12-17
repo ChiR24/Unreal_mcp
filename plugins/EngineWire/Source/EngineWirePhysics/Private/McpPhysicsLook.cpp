@@ -54,9 +54,18 @@ bool Run(UEngineWireSubsystem& Bridge, const FString& Id, const TSharedPtr<FJson
     // the material actions live under manage_asset, routed by subAction as a call's are
     bool bTaken = false;
     const FMcpCapturedResponse Reply = McpCaptureResponse(Id, [&] { bTaken = Bridge.RunHandlerInProcess(Id, TEXT("manage_asset"), Payload, nullptr); }, false);
-    if (Reply.bSuccess)
+    // every look action is called with save true: one that answers success but says its asset was not saved left the
+    // asset in memory only, which a compile reporting what it wrote must not count as written
+    bool bSaved = true;
+    if (Reply.bSuccess && (!Reply.Result.IsValid() || !Reply.Result->TryGetBoolField(TEXT("saved"), bSaved) || bSaved))
     {
         return true;
+    }
+    if (Reply.bSuccess)
+    {
+        Why = FString::Printf(TEXT("%s, but its asset was not saved"), *Reply.Message);
+        Code = TEXT("SAVE_FAILED");
+        return false;
     }
     Why = Reply.bCaptured ? Reply.Message : bTaken ? FString(TEXT("the material action gave no answer")) : FString(TEXT("no handler took the material action"));
     Code = Reply.ErrorCode.IsEmpty() ? FailCode : Reply.ErrorCode;

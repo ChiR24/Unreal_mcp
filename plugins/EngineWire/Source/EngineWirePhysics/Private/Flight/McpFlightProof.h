@@ -5,6 +5,11 @@
 
 class FJsonValue;
 
+namespace McpPhysicsLatent
+{
+struct FDeadline;
+}
+
 // The flight proofs and flying-quality rules (McpFlightProof.cpp, McpFlightTune.cpp, McpFlightQualities.cpp).
 namespace McpFlight
 {
@@ -16,6 +21,7 @@ struct FGustBox
     int32 MaxDepth = 24;    // halvings a surface patch may take
     int32 MaxPatches = 100000;
     double Margin = 0.01;   // the decay rate of V (1/s) the ellipsoid's shape must keep; half, 2 and 4 times it are tried too
+    const McpPhysicsLatent::FDeadline* Deadline = nullptr; // the wall-clock budget: past it the proof stops, unproved
 };
 
 struct FGustProof
@@ -33,6 +39,8 @@ struct FGustProof
     double AlphaLoDeg = 0.0;
     double SpeedBandCms = 0.0;   // the proved bound on |u - u_trim|
     int32 Patches = 0;           // surface patches the proof took
+    double Seconds = 0.0;        // the wall-clock time it took
+    bool bOutOfTime = false;     // unproved because the budget ran out
     double SampledTan = -HUGE_VAL; // the highest |tan(alpha)| a flown worst gust reached
     double SampledAt = 0.0;
     FString Why;
@@ -48,6 +56,7 @@ struct FLimits
     double DutchRollMin = 0.19, DutchRollZetaOmega = 0.35, DutchRollOmega = 1.0;
     double RollTauMax = 1.0;
     double SpiralDoubleMin = 12.0; // seconds to double, for a divergent spiral
+    double RollSpiralZetaOmega = 0.0; // a coupled roll-spiral oscillation's least damping x frequency; 0: not permitted
 };
 FLimits LimitsFor(TCHAR Category);
 
@@ -58,6 +67,15 @@ struct FQualities
     TArray<FString> Failed;
 };
 FQualities Judge(const FModes& Modes, const FLimits& Limits);
+
+/** The longest frame step at which the director's forces, applied once a frame, keep every decaying mode decaying, and
+ *  the mode that sets it (HUGE_VAL and no mode when none decays). */
+struct FFrameBound
+{
+    double Seconds = HUGE_VAL;
+    FString Mode;
+};
+FFrameBound FrameBound(const FModes& Modes);
 
 /** Levenberg-Marquardt on the tuned derivatives (each within its bounds) so every mode meets the limits with margin,
  *  staying near where it started; the mode gradients come from ModesAt. */
