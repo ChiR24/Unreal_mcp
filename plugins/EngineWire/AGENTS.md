@@ -22,7 +22,7 @@ Editor-only UE 5.0-5.8 plugin, 19 modules. It owns the native `/mcp` HTTP/SSE se
 | Native MCP | `Private/MCP/` (292) | Registry/session/transport, gateway and search, execute, receipt ledger, tasks, remote access, extensions, generated shards — nested `AGENTS.md` |
 | Hazardous UE ops | `Private/Safety/` (25) | Save/load/delete wrappers — nested `AGENTS.md` |
 | WebSocket transport | `Private/Transport/` (24) | Auth, sockets, framing, TLS, rate limits — nested `AGENTS.md` |
-| Native C++ tests | `Private/Tests/` (112) | Automation tests (`EngineWire.*`); more sit beside the code they test, in `Core/`, `Domains/`, `Foundation/`, `Transport/` and the packs |
+| Native C++ tests | `Private/Tests/` (112) | Automation tests (`EngineWire.*`); more sit beside the code they test, in `Core/`, `Domains/`, `Foundation/`, `MCP/` and the packs |
 | Editor UI | `Private/UI/` (4) | Thin Slate presentation: the status bar item, Tools > Connect AI Apps (remote access) |
 
 ## CROSS-SURFACE RULES
