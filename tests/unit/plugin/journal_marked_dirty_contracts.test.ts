@@ -1,5 +1,5 @@
 // The change journal learned of an asset change from Modify(), a property event, a save or the asset registry. A
-// handler that edits an asset without Modify() (every material graph edit) reaches none of them: its reply named no
+// handler that edits an asset without Modify() (the material graph edits, until they recorded an undo step) reaches none of them: its reply named no
 // changed package and so said nothing about undo, while the next undo took back the call before it. Such a handler
 // still marks its package dirty, and inside a request of this server the journal now takes that as the call's change.
 

@@ -292,7 +292,13 @@ uint32 GetTypeHash(const TArray<InElementType, InAllocatorType>& A)
     (Function)->GetEditorOnlyData()->ExpressionCollection.Expressions
   #define MCP_GET_MATERIAL_INPUT(Material, InputName) \
     (Material)->GetEditorOnlyData()->InputName
+  // The object a material's or a material function's graph lives in beside the host itself (none on 5.0): an undo
+  // step records it with the host.
+  #define MCP_MATERIAL_GRAPH_HOLDER(Host) \
+    static_cast<UObject*>((Host)->GetEditorOnlyData())
 #else
+  #define MCP_MATERIAL_GRAPH_HOLDER(Host) \
+    static_cast<UObject*>(nullptr)
   #define MCP_GET_MATERIAL_EXPRESSIONS(Material) \
     (Material)->Expressions
   #define MCP_GET_FUNCTION_EXPRESSIONS(Function) \

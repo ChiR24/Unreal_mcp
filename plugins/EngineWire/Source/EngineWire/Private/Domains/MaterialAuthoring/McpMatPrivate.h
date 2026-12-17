@@ -7,6 +7,7 @@
 #include "Foundation/BridgeHelpers/Assets/McpMaterialRecompile.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
+#include "Domains/MaterialAuthoring/McpMatEditStep.h"
 #include "Domains/MaterialAuthoring/McpMatMainInputs.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
 
@@ -292,11 +293,13 @@ inline bool McpRefuseNameHoldingNul(UEngineWireSubsystem* Bridge, const FString&
   if (!Payload->TryGetNumberField(TEXT("y"), Y))                               \
     Payload->TryGetNumberField(TEXT("posY"), Y)
 
-// LOAD_MATERIAL_OR_FUNCTION_OR_RETURN for an edit: engine content is refused (McpRefuseEngineMaterialEdit).
+// LOAD_MATERIAL_OR_FUNCTION_OR_RETURN for an edit: engine content is refused (McpRefuseEngineMaterialEdit), and the
+// edit is one undo step from here to the end of the handler (FMcpMaterialEditStep).
 #define LOAD_EDITABLE_MATERIAL_OR_FUNCTION_OR_RETURN()                         \
   LOAD_MATERIAL_OR_FUNCTION_OR_RETURN();                                       \
   if (McpRefuseEngineMaterialEdit(Bridge, RequestId, Socket, HostOuter))       \
-    return true
+    return true;                                                               \
+  const FMcpMaterialEditStep MaterialEditStep(HostOuter, Payload)
 
 // Find an expression in either container by GUID / name / parameter name.
 #define FIND_EXPR_IN_HOST(NodeIdOrName)                                      \

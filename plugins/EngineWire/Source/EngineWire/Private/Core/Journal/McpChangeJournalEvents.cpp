@@ -95,11 +95,11 @@ void OnSaved(const FString& /*Filename*/, UPackage* Package, FObjectPostSaveCont
     NoteClean(Package->GetFName());
 }
 
-// A handler that edits an asset without Modify() (every material graph edit) still marks its package dirty, and the
-// journal heard of that nowhere: the call's reply named no changed package and so said nothing about undo, while the
-// next undo took back the call before it. Inside a request of this server an asset package marked dirty is one the
-// call changed. Levels and the actors' own packages are left to the rows their actors already get; undo and redo set
-// dirty flags their own way, as for Modify.
+// A handler that edits an asset without Modify() (the material graph edits, until they recorded an undo step) still
+// marks its package dirty, and the journal heard of that nowhere: the call's reply named no changed package and so
+// said nothing about undo, while the next undo took back the call before it. Inside a request of this server an asset
+// package marked dirty is one the call changed. Levels and the actors' own packages are left to the rows their actors
+// already get; undo and redo set dirty flags their own way, as for Modify.
 void OnMarkedDirty(UPackage* Package, bool /*bWasDirty*/)
 {
     if (!IsInGameThread() || !Package || CurrentBy() != JournalByMcp || GIsTransacting ||

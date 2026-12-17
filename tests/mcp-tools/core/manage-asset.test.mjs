@@ -302,9 +302,10 @@ const testCases = [
   { scenario: 'Cleanup: source control off after init', toolName: 'manage_asset', arguments: { action: 'source_control_enable', provider: 'None' }, expected: 'success', assertions: [{ path: 'structuredContent.result.provider', equals: 'None', label: 'revision control is off again' }] },
 
   // === MATERIAL GRAPH ACTIONS ===
-  // A material graph edit leaves no undo step, and the reply says so: it named no changed asset before and said nothing.
-  { scenario: 'ADD: a material node says undo does not take it back', toolName: 'manage_asset', arguments: { action: 'add_material_node', materialPath: BASE_MATERIAL, type: 'Constant', defaultValue: 0.5, x: -200, y: 160 }, expected: 'success', assertions: [
-    { path: 'structuredContent.result.undo.undoable', equals: false, label: 'not undoable' }, { path: 'structuredContent.result.undo.reasonCode', equals: 'NO_UNDO_STEP', label: 'and why' }] },
+  // A material graph edit is one undo step, as the material editor's own is: it left none before, and said nothing.
+  { scenario: 'ADD: a material node is one undo step', toolName: 'manage_asset', arguments: { action: 'add_material_node', materialPath: BASE_MATERIAL, type: 'Constant', defaultValue: 0.5, x: -200, y: 160 }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.undo.undoable', equals: true, label: 'undoable' }, { path: 'structuredContent.result.undo.transactionScope', equals: 'Material: add_material_node', label: 'named by its action' }] },
+  { scenario: 'UPDATE: undo takes the material node back', toolName: 'control_editor', arguments: { action: 'undo' }, expected: 'success', assertions: [{ path: 'structuredContent.result.transaction', equals: 'Material: add_material_node', label: 'the node add was the step undone' }] },
   { scenario: 'ADD: add_material_node constant', toolName: 'manage_asset', arguments: { action: 'add_material_node', materialPath: BASE_MATERIAL, type: 'Constant', defaultValue: 0.25, x: -200, y: 0 }, expected: 'success|already exists', captureResult: { key: 'constantNodeId', fromField: 'result.nodeId' } },
   { scenario: 'ADD: add_material_node multiply', toolName: 'manage_asset', arguments: { action: 'add_material_node', materialPath: BASE_MATERIAL, nodeType: 'Multiply', posX: 0, posY: 0 }, expected: 'success|already exists', captureResult: { key: 'multiplyNodeId', fromField: 'result.nodeId' } },
   { scenario: 'CONNECT: connect_material_pins', toolName: 'manage_asset', arguments: { action: 'connect_material_pins', assetPath: BASE_MATERIAL, sourceNodeId: '${captured:constantNodeId}', sourcePin: '0', targetNodeId: '${captured:multiplyNodeId}', targetPin: 'A' }, expected: 'success' },
