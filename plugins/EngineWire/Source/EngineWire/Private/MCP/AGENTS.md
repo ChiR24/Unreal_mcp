@@ -32,7 +32,7 @@ manage_ai, manage_inventory, manage_interaction, manage_networking, manage_level
 ```
 
 - Registration is generated (`Tools/McpGeneratedParentRegistry.cpp`); `Registry/McpToolRegistry.cpp` takes any name once and ignores a duplicate.
-- A registrar entry alone exposes nothing: what a caller can reach is the capability store, built from the records' generated shards. A new parent tool is its records, regenerated (they generate both the TypeScript definitions and the native shards); justify the context it adds.
+- A registrar entry alone exposes nothing: what a caller can reach is the capability store, built from the records' generated shards. A new parent tool is an entry in `records/parent-metadata.ts` (the record schema takes no other `routing.parentTool`) and its records, regenerated (they generate both the TypeScript definitions and the native shards); justify the context it adds.
 - `tools/list` is the static gateway tool whatever is enabled (DYNAMIC TOOLS, below); execute holds a call to its parent tool's enabled state before dispatch (`CAPABILITY_DISABLED`).
 
 ## TOOL DEFINITIONS

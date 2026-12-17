@@ -6,8 +6,9 @@ uses, an Enhanced Input binding, and event-graph nodes. Every edit is an ordinar
 `blueprint.build_graph` step run in process, so the result is plain engine nodes that run in a
 packaged game with no plugin code. All or nothing, and re-runnable.
 
-Every restored action whose promise is gameplay behaviour (sprint, slide, reload, ammo, inventory
-and equipment functions, trigger events, hit pause, interaction events...) is built on it: the
+Every action whose promise is gameplay behaviour is built on it (the `add_behaviour` family: health,
+sprint, pickup, patrol, dash, a HUD piece and the rest; an interactable's logic; a projectile's hit;
+the `compile_*` compilers): the
 domain handler validates its own parameters, fills a recipe file's placeholders and calls `Author`.
 Never hand-roll graph nodes in a domain handler, never answer "configured" for logic that was not
 authored, and never add a second mechanism for something this folder does (hooks, input, rollback).
@@ -91,7 +92,10 @@ constexpr const TCHAR* HubTag = TEXT("MCP event hub");            // shared node
 constexpr const TCHAR* InputContextTag = TEXT("MCP input context");
 ```
 
-`Detail::` is internal to this folder. Domain handlers use only the names above.
+`Detail::` is internal to this folder. Domain handlers use only the names above, and two more the header
+exports for code that puts a Blueprint back itself: `RestoreSnapshot` (a Blueprint back to an earlier
+snapshot, saved unless its package was already dirty) and `UndoBatch` (the same after a failed build_graph
+batch, with the sentence the reply carries).
 
 ## THE HANDLER PATTERN
 
@@ -178,8 +182,9 @@ Top level (anything else is `INVALID_RECIPE`):
   kept; its `defaultValue` is re-applied unless `keepExisting` is true (report status `added`,
   `redefaulted` or `kept`).
 - `defaultValue`: a JSON scalar is the value's export text (`30`, `true`, `"Idle"`); a JSON array
-  sets an array. A map or set default is its export text as a string, the form get_property
-  returns, e.g. `"((Potion, 0.5),(Sword, 3.0))"` for `Map:Name,Float`. A default the property
+  sets an array. A map or set default is its export text as a string, the form inspect_object
+  prints (get_property returns a map as a JSON object and a set as a JSON array instead), e.g.
+  `"((\"Potion\", 0.5),(\"Sword\", 3.0))"` for `Map:Name,Float`. A default the property
   cannot import, on a new variable (checked by add_variable itself, which then adds nothing) or an
   existing one, is `DEFAULT_NOT_APPLIED` and rolls back. The compiler alone would only warn and
   keep the zero value.
@@ -258,8 +263,8 @@ a VariableGet's output is the variable's name.
 | `CallFunction` | `memberName`, `memberClass` | Without memberClass: the Blueprint's own class and parents, the recipe's functions and custom events, and KismetSystemLibrary, GameplayStatics, KismetMathLibrary, KismetStringLibrary, KismetTextLibrary. Array functions become array nodes, pure functions get no exec pins |
 | `VariableGet`, `VariableSet` | `memberName`, `memberClass` | Another class's property with memberClass (`MaxWalkSpeed` on `CharacterMovementComponent`, fed through `self`) |
 | `Event` | `eventName` | An existing event is reused. For shared events use HOOKS |
-| `Branch`, `Sequence`, `Select`, `DoOnce`, `FlipFlop`, `Gate`, `Self`, `MakeArray`, `Literal`... | | Aliases of K2Node classes; any `K2Node_<Name>` class name works |
-| `ForEachLoop`, `ForLoop`, `WhileLoop`... | | StandardMacros instances |
+| `Branch`, `Sequence`, `Select`, `Self`, `MakeArray`, `Literal`... | | Aliases of K2Node classes; any `K2Node_<Name>` class name works |
+| `ForEachLoop`, `ForEachLoopWithBreak`, `ForLoop`, `ForLoopWithBreak`, `WhileLoop`, `DoOnce`, `DoN`, `Gate`, `FlipFlop`, `IsValid` | | StandardMacros instances (the engine has no K2Node class for them) |
 | `Cast` | `targetClass` | `pure: true` for a pure cast |
 | `K2Node_GetSubsystemFromPC` | `targetClass` | Typed subsystem getter, pin `PlayerController` |
 | `SpawnActorFromClass` | `targetClass` | Exposed-on-spawn variables become pins |
@@ -379,7 +384,7 @@ comment bubble, every pin's links and defaults, member graphs by object, NewVari
 defaults), the SCS node set, whether it compiled, whether its package was dirty.
 
 Any failure after planning (a step, a variable default, a Blueprint that compiled before and does not
-now, the key mapping) restores it: new graphs, nodes, variables and SCS nodes are removed, pins grown
+now, a new node nothing runs, the key mapping) restores it: new graphs, nodes, variables and SCS nodes are removed, pins grown
 on nodes that were there (a hub's `then_N`, a switch's case, a Make Array's input) are taken off by
 each node's own remover, so its pin count or case list goes back too, links, defaults, node states,
 a variable node's reference and variables are put back, the Blueprint is recompiled
@@ -421,7 +426,8 @@ Not covered:
    followed by its body, the input node, the registration, the eventGraph steps. The batch pre-checks
    every function, variable, dispatcher and async factory a step names before running any step.
 6. Variable flags and re-defaults; compile; a Blueprint that compiled before and does not now fails
-   with `BEHAVIOUR_BREAKS_COMPILE` and the compiler's first error.
+   with `BEHAVIOUR_BREAKS_COMPILE` and the compiler's first error, and a new node whose exec input
+   nothing runs with `BEHAVIOUR_STEP_NEVER_RUNS`.
 7. New nodes tagged (owner or shared); key mapping.
 8. One save. On any failure from step 3 on: Restore, then save the restored state (not after a
    replace removed the previous version; see Not covered).
@@ -464,17 +470,18 @@ Each member step compiles once (variables, dispatchers, functions), plus the fin
 | `ENHANCEDINPUT_PLUGIN_NOT_ENABLED`, `ENHANCED_INPUT_NOT_DEFAULT`, `INPUT_NOT_SUPPORTED`, `INVALID_ARGUMENT`, `ASSET_NOT_FOUND`, `INPUT_ASSET_FAILED` | INPUT |
 | the failing step's code (`FUNCTION_NOT_FOUND`, `VARIABLE_NOT_FOUND`, `DISPATCHER_NOT_FOUND`, `PIN_DEFAULT_FAILED`, `LATENT_NODE_IN_FUNCTION`, ...), else `STEP_FAILED` | A build_graph step failed; `failedStep` names it |
 | `DEFAULT_NOT_APPLIED` | A variable's default (new or existing) does not import |
-| `PATH_NOT_PERMITTED` | A new default would change a placed copy outside a path-restricted caller's paths |
+| `PATH_NOT_PERMITTED` | A new default would change a placed copy, or the input section's mapping context or input action lies, outside a path-restricted caller's paths |
 | `BEHAVIOUR_BREAKS_COMPILE` | The Blueprint compiled before and would not with the behaviour |
+| `BEHAVIOUR_STEP_NEVER_RUNS` | A node the recipe made has an exec input nothing runs: the compiler would drop it, and what reads its outputs would read defaults |
 | `KEY_MAPPING_FAILED` | The key mapping could not be added |
 
 ## LIMITS
 
 - At most 4000 steps per Author (MaxAuthorSteps: room for the largest compiled recipe, the fire director at about 1,100); the public build_graph keeps 200.
 - PIE is refused. One event graph page per recipe. Custom events take no parameters.
-- Not authored here: timelines, macro definitions, interface implementations, function overrides
-  with a return value (hooks cover events), Get Class Defaults nodes, AnimGraph logic, widget
-  bindings (their own handlers do those).
+- Not authored here: timelines, macro definitions, interface implementations, Get Class Defaults
+  nodes, AnimGraph logic, widget bindings (their own handlers do those). A parent function with
+  outputs is overridden through `functions` (RECIPE SCHEMA); one without is an event, which a hook covers.
 - Recipe files are cached for the editor session: restart the editor after editing one.
 - Engine pin spellings can drift across 5.0 to 5.8: every action's integration case must run it and
   assert `compiled == true`.
@@ -488,65 +495,63 @@ Each member step compiles once (variables, dispatchers, functions), plus the fin
 - Live check (the main session, in PIE): play, drive the input or call the function, read the
   property that changed.
 
-## WORKED EXAMPLE: configure_sprint (Character)
+## WORKED EXAMPLE: add_sprint (Character)
 
+`manage_blueprint` `add_sprint` (the `sprint` behaviour of `add_behaviour`) authors
 `Resources/Recipes/Character/Sprint.json`:
 
 ```json
 {
-  "description": "Sprint toggle on a Character: ToggleSprint flips bIsSprinting and sets CharacterMovement.MaxWalkSpeed to SprintSpeed or WalkSpeed; an Enhanced Input action calls it.",
+  "description": "Sprint for a Character: while the key is held, the CharacterMovement component's MaxWalkSpeed is SprintSpeed; on release it goes back to the walk speed the character had at BeginPlay. The key gets its own Input Action and mapping, and the context is registered when the character is possessed.",
   "tag": "Sprint",
   "placeholders": {
-    "WalkSpeed": "Walk speed in cm/s: the caller's, else the class default CharacterMovement MaxWalkSpeed.",
-    "SprintSpeed": "Sprint speed in cm/s.",
-    "InputAction": "Input Action object path, or empty for <BlueprintFolder>/Input/IA_Sprint.",
-    "MappingContext": "Input Mapping Context object path, or empty for the resolver's choice.",
-    "Key": "Key name, e.g. LeftShift."
+    "Key": "Key held to sprint, e.g. LeftShift.",
+    "SprintSpeed": "MaxWalkSpeed while sprinting, in cm/s.",
+    "InputAction": "Input Action asset to use, or empty for IA_Sprint next to the Blueprint.",
+    "MappingContext": "Input Mapping Context the key goes in, or empty for the one the character registers (else /Game/Input/IMC_MCP)."
   },
   "variables": [
-    { "variableName": "bIsSprinting", "variableType": "Bool", "defaultValue": false, "category": "Sprint" },
-    { "variableName": "WalkSpeed", "variableType": "Float", "defaultValue": "{{WalkSpeed}}", "category": "Sprint", "instanceEditable": true },
-    { "variableName": "SprintSpeed", "variableType": "Float", "defaultValue": "{{SprintSpeed}}", "category": "Sprint", "instanceEditable": true }
+    { "variableName": "SprintSpeed", "variableType": "Float", "defaultValue": "{{SprintSpeed}}", "category": "Sprint", "instanceEditable": true },
+    { "variableName": "WalkSpeed", "variableType": "Float", "defaultValue": 0, "category": "Sprint" }
   ],
-  "functions": [
-    { "id": "toggle", "functionName": "ToggleSprint", "operations": [
-      { "edit": "create_node", "id": "isSprint", "nodeType": "VariableGet", "memberName": "bIsSprinting" },
-      { "edit": "create_node", "id": "flip", "nodeType": "CallFunction", "memberName": "Not_PreBool" },
-      { "edit": "create_node", "id": "setFlag", "nodeType": "VariableSet", "memberName": "bIsSprinting" },
-      { "edit": "create_node", "id": "sprint", "nodeType": "VariableGet", "memberName": "SprintSpeed" },
-      { "edit": "create_node", "id": "walk", "nodeType": "VariableGet", "memberName": "WalkSpeed" },
-      { "edit": "create_node", "id": "pick", "nodeType": "CallFunction", "memberName": "SelectFloat" },
-      { "edit": "create_node", "id": "move", "nodeType": "VariableGet", "memberName": "CharacterMovement" },
-      { "edit": "create_node", "id": "setSpeed", "nodeType": "VariableSet", "memberName": "MaxWalkSpeed", "memberClass": "CharacterMovementComponent" },
-      { "edit": "connect_pins", "from": "$toggle.then", "to": "$setFlag.execute" },
-      { "edit": "connect_pins", "from": "$isSprint.bIsSprinting", "to": "$flip.A" },
-      { "edit": "connect_pins", "from": "$flip.ReturnValue", "to": "$setFlag.bIsSprinting" },
-      { "edit": "connect_pins", "from": "$sprint.SprintSpeed", "to": "$pick.A" },
-      { "edit": "connect_pins", "from": "$walk.WalkSpeed", "to": "$pick.B" },
-      { "edit": "connect_pins", "from": "$setFlag.Output_Get", "to": "$pick.bPickA" },
-      { "edit": "connect_pins", "from": "$move.CharacterMovement", "to": "$setSpeed.self" },
-      { "edit": "connect_pins", "from": "$pick.ReturnValue", "to": "$setSpeed.MaxWalkSpeed" },
-      { "edit": "connect_pins", "from": "$setFlag.then", "to": "$setSpeed.execute" }
-    ] }
+  "hooks": [
+    { "id": "sprintBegin", "event": "BeginPlay" }
   ],
-  "input": { "inputActionPath": "{{InputAction}}", "mappingContextPath": "{{MappingContext}}", "key": "{{Key}}" },
+  "input": { "id": "sprintInput", "key": "{{Key}}", "inputActionPath": "{{InputAction}}", "mappingContextPath": "{{MappingContext}}" },
   "eventGraph": [
-    { "edit": "create_node", "id": "call", "nodeType": "CallFunction", "memberName": "ToggleSprint" },
-    { "edit": "connect_pins", "from": "$input.Started", "to": "$call.execute" }
+    { "edit": "create_node", "id": "sbMove", "nodeType": "VariableGet", "memberName": "CharacterMovement", "memberClass": "/Script/Engine.Character" },
+    { "edit": "create_node", "id": "sbSpeed", "nodeType": "VariableGet", "memberName": "MaxWalkSpeed", "memberClass": "/Script/Engine.CharacterMovementComponent" },
+    { "edit": "create_node", "id": "sbSave", "nodeType": "VariableSet", "memberName": "WalkSpeed" },
+    { "edit": "connect_pins", "from": "$sbMove.CharacterMovement", "to": "$sbSpeed.self" },
+    { "edit": "connect_pins", "from": "$sbSpeed.MaxWalkSpeed", "to": "$sbSave.WalkSpeed" },
+    { "edit": "connect_pins", "from": "$sprintBegin.then", "to": "$sbSave.execute" },
+
+    { "edit": "create_node", "id": "ssMove", "nodeType": "VariableGet", "memberName": "CharacterMovement", "memberClass": "/Script/Engine.Character" },
+    { "edit": "create_node", "id": "ssSpeed", "nodeType": "VariableGet", "memberName": "SprintSpeed" },
+    { "edit": "create_node", "id": "ssSet", "nodeType": "VariableSet", "memberName": "MaxWalkSpeed", "memberClass": "/Script/Engine.CharacterMovementComponent" },
+    { "edit": "connect_pins", "from": "$ssMove.CharacterMovement", "to": "$ssSet.self" },
+    { "edit": "connect_pins", "from": "$ssSpeed.SprintSpeed", "to": "$ssSet.MaxWalkSpeed" },
+    { "edit": "connect_pins", "from": "$sprintInput.Started", "to": "$ssSet.execute" },
+
+    { "edit": "create_node", "id": "scMove", "nodeType": "VariableGet", "memberName": "CharacterMovement", "memberClass": "/Script/Engine.Character" },
+    { "edit": "create_node", "id": "scWalk", "nodeType": "VariableGet", "memberName": "WalkSpeed" },
+    { "edit": "create_node", "id": "scSet", "nodeType": "VariableSet", "memberName": "MaxWalkSpeed", "memberClass": "/Script/Engine.CharacterMovementComponent" },
+    { "edit": "connect_pins", "from": "$scMove.CharacterMovement", "to": "$scSet.self" },
+    { "edit": "connect_pins", "from": "$scWalk.WalkSpeed", "to": "$scSet.MaxWalkSpeed" },
+    { "edit": "connect_pins", "from": "$sprintInput.Completed", "to": "$scSet.execute" }
   ]
 }
 ```
 
-Handler (Domains/Character): refuse a Blueprint that is not a Character (`LoadBlueprintAsset`, then
-`ParentClass->IsChildOf(ACharacter::StaticClass())`) and a speed <= 0 before anything else; fill
-WalkSpeed with the caller's value, else the class default object's CharacterMovement MaxWalkSpeed (so
-the toggle returns to the real walk speed); pass `""` for InputAction and MappingContext the caller
-left out (the resolver picks them); remove `input` and `eventGraph` when neither key nor action was
-given (ToggleSprint stays callable); then Author and reply as in THE HANDLER PATTERN.
+Handler (`Domains/Blueprint/Gameplay/McpBPBehaviourPlans.cpp`, the last branch of `PlanBehaviour`, run by
+`McpBPAddBehaviour.cpp`): refuse a Blueprint that is not a Character and a `sprintSpeed` of 0 or less before
+anything else; default `key` to LeftShift; fill SprintSpeed; pass `""` for InputAction and MappingContext
+the caller left out (the input section then makes IA_Sprint beside the Blueprint and uses the context the
+character registers); then load the recipe, Author and reply as in THE HANDLER PATTERN.
 
-What one call does: 3 variables (added, or re-defaulted on a re-run), the function ToggleSprint
-(rebuilt on a re-run), one input node, the registration when the Character has none, the key mapping:
-24 build_graph steps, 32 with the registration, one compile check, one save. The report shows `compiled: true`,
-`variables`, `functions: ["ToggleSprint"]`, `input.keyMapped`, `input.registrationAdded`. In PIE,
-pressing the key flips `bIsSprinting` and the possessed pawn's `CharacterMovement.MaxWalkSpeed`
-between the two speeds.
+What one call does: 2 variables (added, or re-defaulted on a re-run), a BeginPlay hook that keeps the walk
+speed the character starts with, one input node, the registration when the Character has none, the key
+mapping: 21 build_graph steps, 34 with the registration, a compile for each new variable and the final one,
+one save. The report shows `compiled: true`, `variables`, `functions: []`, `input.keyMapped`,
+`input.registrationAdded`. In PIE, holding the key sets the possessed pawn's
+`CharacterMovement.MaxWalkSpeed` to SprintSpeed, and releasing it puts the walk speed back.
