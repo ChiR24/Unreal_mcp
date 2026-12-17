@@ -2,7 +2,8 @@
 //
 // The build check every director recipe whose class depends on its level's build runs first when Play begins
 // (McpPhysicsDirector.h), read off the recipes the soil, fire, flight, orbit and puzzle compilers write:
-//   <Prefix>Build holds a new id each compile and <Prefix>LevelBuild none, neither instance editable; the BeginPlay
+//   <Prefix>Build holds a new id each compile and is not instance editable (each construction script sets a placed
+//   copy's back to the class's); <Prefix>LevelBuild holds none and is (the engine keeps it through one); the BeginPlay
 //   hook's flow goes first into a Branch on the two being equal, whose else prints and turns the tick off, and the
 //   director's own BeginPlay steps hang off its then pin alone. Two compiles of the same input get different ids.
 
@@ -110,7 +111,8 @@ void BuildTestCheck(FAutomationTestBase& Test, const TCHAR* Who, const TSharedPt
     Build = Class->GetStringField(TEXT("defaultValue"));
     Test.TestTrue(*FString::Printf(TEXT("%s: the class holds an id"), Who), Build.Len() == 32);
     Test.TestFalse(*FString::Printf(TEXT("%s: the level's starts empty"), Who), Level->HasField(TEXT("defaultValue")));
-    Test.TestFalse(*FString::Printf(TEXT("%s: neither is instance editable"), Who), Class->GetBoolField(TEXT("instanceEditable")) || Level->GetBoolField(TEXT("instanceEditable")));
+    Test.TestFalse(*FString::Printf(TEXT("%s: the class's is not editable per placed copy"), Who), Class->GetBoolField(TEXT("instanceEditable")));
+    Test.TestTrue(*FString::Printf(TEXT("%s: the level's is, so a construction script keeps it"), Who), Level->GetBoolField(TEXT("instanceEditable")));
     FString Hook;
     for (const TSharedPtr<FJsonValue>& Each : Recipe->GetArrayField(TEXT("hooks")))
     {

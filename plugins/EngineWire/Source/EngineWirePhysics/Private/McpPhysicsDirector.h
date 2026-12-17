@@ -162,10 +162,12 @@ bool UnloadedReferrer(UWorld& World, const AActor& Target, TFunctionRef<bool(con
 // and class defaults, is saved before the level's undo step, which an undo cannot take back: undone, the level holds the
 // earlier build (its cells, bodies and the director's references) while the class runs the later one. So the recipe
 // holds <Prefix>Build, a new id per compile, as a class default no instance overrides, and the level step sets the
-// placed director's <Prefix>LevelBuild (class default empty) to it. A Blueprint compile keeps an instance's value only
-// where it differs from the old class default, so <Prefix>Build always follows the class and <Prefix>LevelBuild always
-// stays the level's. When Play begins the director runs only when the two agree; else it prints why and turns its tick
-// off, so it never runs one build against another's level.
+// placed director's <Prefix>LevelBuild (class default empty) to it. Before each construction script (a recompile, a
+// move in the editor, the level opened again) the engine sets a variable that is not editable per placed copy back to
+// the class's and keeps one that is (AActor::ResetPropertiesForConstruction): <Prefix>Build is the first kind, so it
+// always follows the class, and <Prefix>LevelBuild the second, so it always stays the level's. When Play begins the
+// director runs only when the two agree; else it prints why and turns its tick off, so it never runs one build against
+// another's level.
 
 /** Adds <Prefix>Build (this compile's new id) and <Prefix>LevelBuild (empty) to a recipe's variables. */
 void AddBuildVariables(TArray<TSharedPtr<FJsonValue>>& Variables, const TCHAR* Prefix, const FString& Category);

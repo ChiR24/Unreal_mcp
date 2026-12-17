@@ -31,10 +31,14 @@ bool BuildRead(const UClass& Class, const void* Object, const FString& Name, FSt
 
 void AddBuildVariables(TArray<TSharedPtr<FJsonValue>>& Variables, const TCHAR* Prefix, const FString& Category)
 {
-    // a new id each compile: two compiles of the same numbers are still two level steps an undo tells apart
+    // a new id each compile: two compiles of the same numbers are still two level steps an undo tells apart. Not
+    // editable per placed copy, so before each construction script the engine sets a copy's back to the class's
+    // (AActor::ResetPropertiesForConstruction): a placed director always holds its class's id.
     Variables.Add(McpRecipeSteps::Variable(BuildVar(Prefix), TEXT("String"), FGuid::NewGuid().ToString(EGuidFormats::Digits), false, Category));
-    // no default: the class's stays empty, so the value the level step sets is never one a Blueprint compile replaces
-    Variables.Add(McpRecipeSteps::Variable(LevelBuildVar(Prefix), TEXT("String"), FString(), false, Category));
+    // the level's value, so editable per placed copy: the engine keeps such a value through a construction script (a
+    // recompile, a move in the editor, the level opened again) where it would set any other back to the class's. No
+    // default: the class's stays empty, so a level step's value is never the class's.
+    Variables.Add(McpRecipeSteps::Variable(LevelBuildVar(Prefix), TEXT("String"), FString(), true, Category));
 }
 
 void AddBuildCheck(McpRecipeSteps::FWriter& W, const TCHAR* Prefix, const FString& Message)
