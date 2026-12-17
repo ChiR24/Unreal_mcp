@@ -1,5 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#include "Domains/AssetWorkflow/Optimization/McpAssetNanite.h"
 #include "EngineWireSubsystem.h"
 #include "Domains/AssetWorkflow/Optimization/McpMeshEditStep.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
@@ -7,6 +8,7 @@
 #include "Safety/McpSafeOperationsAssetClassification.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 #include "Dom/JsonObject.h"
 #include "Misc/EngineVersionComparison.h"
@@ -34,14 +36,17 @@ void McpNaniteSetFlag(UMaterialInterface *Owner) {
 }
 #endif
 
-// Read before the build, which can set the flag itself: the materials the mesh draws with (its slots, and what its
-// placed copies in the open level override them with) whose flag owner lacks it.
-TArray<UMaterialInterface *> McpNaniteUnflagged(const UStaticMesh *StaticMesh) {
+} // namespace
+
+// Read before the build, which can set the flag itself. A copy in another team's level streamed into the caller's (its
+// component's world is the caller's) is not the caller's to read: what it overrides a slot with would be flagged, saved
+// and counted for the caller.
+TArray<UMaterialInterface *> McpAssetNanite::UnflaggedMaterials(const UStaticMesh *StaticMesh) {
   TArray<UMaterialInterface *> Used;
   for (const FStaticMaterial &Slot : StaticMesh->GetStaticMaterials()) Used.AddUnique(Slot.MaterialInterface);
   const UWorld *World = McpHandlerUtils::GetEditorWorld();
   for (TObjectIterator<UStaticMeshComponent> It; It && World; ++It) {
-    if (It->GetStaticMesh() != StaticMesh || It->GetWorld() != World) continue;
+    if (It->GetStaticMesh() != StaticMesh || It->GetWorld() != World || !McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)) continue;
     for (int32 Index = 0; Index < It->GetNumMaterials(); ++Index) Used.AddUnique(It->GetMaterial(Index));
   }
   TArray<UMaterialInterface *> Unflagged;
@@ -51,6 +56,8 @@ TArray<UMaterialInterface *> McpNaniteUnflagged(const UStaticMesh *StaticMesh) {
   }
   return Unflagged;
 }
+
+namespace {
 
 // After the build: gives each of them the flag (unless the build already did) and saves it.
 TArray<TSharedPtr<FJsonValue>> McpNaniteFlagMaterials(const TArray<UMaterialInterface *> &Unflagged) {
@@ -91,7 +98,7 @@ FString McpNaniteRebuildOne(const FString &Given, bool bEnable, double TriangleP
                            *StaticMesh->GetName(), *Slot.MaterialSlotName.ToString(), *Slot.MaterialInterface->GetName());
   }
 
-  const TArray<UMaterialInterface *> Unflagged = bEnable ? McpNaniteUnflagged(StaticMesh) : TArray<UMaterialInterface *>();
+  const TArray<UMaterialInterface *> Unflagged = bEnable ? McpAssetNanite::UnflaggedMaterials(StaticMesh) : TArray<UMaterialInterface *>();
 
   const FMcpMeshHandOver Step(StaticMesh, TEXT("set Nanite"));
   // Only bEnabled and the kept share change; the mesh's other Nanite settings stay as they are.
