@@ -73,8 +73,8 @@ export function withFoldTwins(cases) {
     const tool = testCase?.toolName;
     const action = testCase?.arguments?.action;
     const fold = typeof tool === 'string' && typeof action === 'string' ? index.get(tool)?.get(action) : undefined;
-    // A case whose call cannot be repeated (it opens something a second call is refused for) opts out with
-    // foldTwin: false, and the twin comes from the next case naming a member.
+    // A case whose call cannot be repeated (it opens something a second call is refused for), or that runs only from
+    // some engine on (minEngine), opts out with foldTwin: false, and the twin comes from the next case naming a member.
     if (fold === undefined || testCase.foldTwin === false || covered.has(caseKey(tool, fold.primary))) continue;
     covered.add(caseKey(tool, fold.primary));
     out.push({

@@ -9,6 +9,7 @@
 #include "EditorFramework/AssetImportData.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
+#include "InterchangeAssetImportData.h"
 #include "InterchangeFactoryBase.h"
 #include "InterchangeHelper.h"
 #include "InterchangeManager.h"
@@ -65,10 +66,11 @@ static bool Taken(const FString& Package)
     return InMemory && IsValid(InMemory->FindAssetInPackage());
 }
 
-// The asset at a place, of the node's class, that an import of SourceFile made: what overwrite may replace beside the
-// destination. Its import data names the files it came from (meshes, textures and materials keep one; an asset with
-// none, or of another class, which Interchange cannot import over anyway, is never the file's own).
-static bool MadeFromFile(const FPlace& Place, const FString& SourceFile)
+// The asset at a place that this node made in an import of SourceFile: what overwrite may replace beside the
+// destination. Interchange's import data names the files the asset came from and the factory node that made it (the
+// node's uid, the same each time the file is translated); an asset with none, of another class (which Interchange
+// cannot import over anyway), or made by another node of the file is never this node's own.
+static bool MadeByNode(const FPlace& Place, const FString& SourceFile)
 {
     const FString Package = Place.Package();
     UPackage* Pkg = FindPackage(nullptr, *Package);
@@ -80,10 +82,10 @@ static bool MadeFromFile(const FPlace& Place, const FString& SourceFile)
         return false;
     }
     const FObjectProperty* Property = FindFProperty<FObjectProperty>(Existing->GetClass(), TEXT("AssetImportData"));
-    const UAssetImportData* ImportData = Property ? Cast<UAssetImportData>(Property->GetObjectPropertyValue_InContainer(Existing)) : nullptr;
-    return ImportData && ImportData->ExtractFilenames().ContainsByPredicate([&SourceFile](const FString& File) {
-        return FPaths::IsSamePath(File, SourceFile);
-    });
+    const UInterchangeAssetImportData* ImportData =
+        Property ? Cast<UInterchangeAssetImportData>(Property->GetObjectPropertyValue_InContainer(Existing)) : nullptr;
+    return ImportData && ImportData->NodeUniqueID == Place.Node->GetUniqueID() &&
+           ImportData->ExtractFilenames().ContainsByPredicate([&SourceFile](const FString& File) { return FPaths::IsSamePath(File, SourceFile); });
 }
 
 // The Attempt-th free name tried for an asset of the file whose place is taken: Wanted, then Wanted_2, Wanted_3 ...
@@ -166,7 +168,7 @@ void UMcpImportNamesPipeline::ExecutePipeline(UInterchangeBaseNodeContainer* Bas
     }
     auto Keeps = [this, &Claimed](const FPlace& Place) {
         const FString Package = Place.Package();
-        return !Claimed.Contains(Package) && (!McpImportNames::Taken(Package) || (bOverwrite && McpImportNames::MadeFromFile(Place, SourceFile)));
+        return !Claimed.Contains(Package) && (!McpImportNames::Taken(Package) || (bOverwrite && McpImportNames::MadeByNode(Place, SourceFile)));
     };
     // Both, as Interchange's own clash renaming does: a texture node's asset name, any other node's label.
     auto Rename = [&Claimed](FPlace& Place, const FString& Name) {
@@ -178,9 +180,15 @@ void UMcpImportNamesPipeline::ExecutePipeline(UInterchangeBaseNodeContainer* Bas
     auto Wanted = [this](const FPlace& Place) { return PrimaryName + TEXT("_") + Place.Node->GetAssetName(); };
     // With overwrite, the free name an earlier import of this same file gave the asset (its own place was taken then):
     // the asset goes back there, replacing that one in place where what uses it points, even where its own place has
-    // come free since, rather than being made a second time. Empty when there is none.
+    // come free since, rather than being made a second time. Empty when there is none. Every asset's own place is
+    // its own and never another's earlier name, whichever of them is matched first.
+    TSet<FString> OwnPlaces;
+    for (const FPlace& Place : Places)
+    {
+        OwnPlaces.Add(Place.Package());
+    }
     TMap<FString, TSet<FString>> FolderNames;
-    auto Earlier = [this, &Claimed, &FolderNames, &Wanted](const FPlace& Place) {
+    auto Earlier = [this, &Claimed, &OwnPlaces, &FolderNames, &Wanted](const FPlace& Place) {
         if (!bOverwrite)
         {
             return FString();
@@ -191,7 +199,8 @@ void UMcpImportNamesPipeline::ExecutePipeline(UInterchangeBaseNodeContainer* Bas
         for (int32 Attempt = 1; Attempt <= 1000; ++Attempt)
         {
             Candidate.Name = McpImportNames::FreeName(Place.Folder, Wanted(Place), Attempt);
-            if (Names->Contains(Candidate.Name) && !Claimed.Contains(Candidate.Package()) && McpImportNames::MadeFromFile(Candidate, SourceFile))
+            const FString Package = Candidate.Package();
+            if (Names->Contains(Candidate.Name) && !OwnPlaces.Contains(Package) && !Claimed.Contains(Package) && McpImportNames::MadeByNode(Candidate, SourceFile))
             {
                 return Candidate.Name;
             }
@@ -233,11 +242,14 @@ void UMcpImportNamesPipeline::ExecutePipeline(UInterchangeBaseNodeContainer* Bas
         const FString Taken = Place.Package();
         const FString InFile = Place.Node->GetDisplayLabel();
         FPlace Free = Place;
+        // A name that is taken yet kept holds what this node made in an earlier import of the file: it goes back there.
+        bool bBack = false;
         for (int32 Attempt = 1; Attempt <= 1000; ++Attempt)
         {
             Free.Name = McpImportNames::FreeName(Place.Folder, Wanted(Place), Attempt);
             if (Keeps(Free))
             {
+                bBack = McpImportNames::Taken(Free.Package());
                 break;
             }
             Free.Name.Reset();
@@ -253,7 +265,9 @@ void UMcpImportNamesPipeline::ExecutePipeline(UInterchangeBaseNodeContainer* Bas
         }
         if (Report != nullptr)
         {
-            Report->Clashes.Add({Place.Node->GetObjectClass()->GetName(), InFile, Taken, Free.Name.IsEmpty() ? FString() : Place.Package()});
+            FMcpImportClash Clash{Place.Node->GetObjectClass()->GetName(), InFile, Taken, Free.Name.IsEmpty() ? FString() : Place.Package()};
+            Clash.bEarlier = bBack;
+            Report->Clashes.Add(Clash);
         }
     }
 }

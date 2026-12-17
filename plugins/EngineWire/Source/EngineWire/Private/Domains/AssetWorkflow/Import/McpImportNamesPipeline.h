@@ -43,10 +43,11 @@ public:
  * <destination name>_<its name>. With every asset of a file in the destination folder, a second mesh named like one
  * already there (Blender's "Cube", or the user's own SM_Table) was written over and saved, and a texture named like one
  * already there was dropped, its material taking the old one. A taken place is kept only for the destination asset
- * itself, which the caller judges (DESTINATION_OCCUPIED, or overwrite), and with overwrite for an asset of the same class
- * that an earlier import of this same file made there; with overwrite an asset an earlier import of the file made under a
- * free name is replaced there too, even once its own name is free. A material the file's material pipeline matched by name to one
- * already there (Interchange's Reuse Existing Materials) is not made at all, and is only reported. All goes to Report.
+ * itself, which the caller judges (DESTINATION_OCCUPIED, or overwrite), and with overwrite for an asset that the same
+ * node of an earlier import of this same file made there; with overwrite an asset an earlier import of the file made
+ * under a free name is replaced there too, even once its own name is free, never at another asset's own place. A
+ * material the file's material pipeline matched by name to one already there (Interchange's Reuse Existing Materials)
+ * is not made at all, and is only reported. All goes to Report.
  */
 UCLASS(Transient, NotBlueprintable, HideDropdown)
 class UMcpImportNamesPipeline : public UInterchangePipelineBase
