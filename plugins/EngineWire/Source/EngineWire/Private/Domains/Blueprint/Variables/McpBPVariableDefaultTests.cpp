@@ -60,16 +60,14 @@ bool FMcpVariableArrayDefaultTest::RunTest(const FString &Parameters) {
   Real.ContainerType = EPinContainerType::Array;
   FBlueprintEditorUtils::AddMemberVariable(Blueprint, TEXT("Weights"), Real);
   McpSafeCompileBlueprint(Blueprint);
-  const int32 Index = FBlueprintEditorUtils::FindNewVariableIndex(Blueprint, TEXT("Weights"));
 
   FString Error;
   TestTrue(TEXT("an array default is written"),
            McpBlueprintHandlers::McpApplyVariableDefault(Blueprint, TEXT("Weights"), Numbers({1.5, 9.0}), Error));
   TestEqual(TEXT("with no error"), Error, FString());
-  TestTrue(TEXT("the variable keeps it as its default text"),
-           Index != INDEX_NONE && Blueprint->NewVariables[Index].DefaultValue.StartsWith(TEXT("(1.5,")));
   TArray<double> Weights = CompiledWeights(Blueprint);
-  TestTrue(TEXT("and the compiled class default holds both items"), Weights.Num() == 2 && Weights[1] == 9.0);
+  // Read from the class default: a full compile moves a variable's default text there and clears it.
+  TestTrue(TEXT("and the compiled class default holds both items"), Weights.Num() == 2 && Weights[0] == 1.5 && Weights[1] == 9.0);
 
   TestTrue(TEXT("a second array default on the rebuilt class is written"),
            McpBlueprintHandlers::McpApplyVariableDefault(Blueprint, TEXT("Weights"), Numbers({0.25, 0.5, 0.125}), Error));
