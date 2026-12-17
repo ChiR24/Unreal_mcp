@@ -7,7 +7,9 @@
 // as are the first three seconds alone (seconds), and the left of the line only with the screen points swapped (with the
 // hero framed left it is refused). A flight flown again through another lens is undone in one step, lens and all, and a
 // camera that is one of the subjects is refused. A wall the sequence moves into the shot is judged where it plays, and
-// a drawn dynamic mesh with no collision is measured.
+// a drawn dynamic mesh with no collision is measured. A cable laid on a spline across the walkers' way with no collision
+// is drawn but not read, and a pillar the sequence hides and shows is not played: both leave the proof inconclusive,
+// named in why.
 // (tests/mcp-tools/utility/compile-camera-path.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -22,6 +24,7 @@ const PILLAR = `MCP_PathPillar_${ts}`;
 const CAM = `MCP_PathCam_${ts}`;
 const WALL = `MCP_PathWall_${ts}`;
 const SHELL = `MCP_PathShell_${ts}`;
+const CABLE = `MCP_PathCable_${ts}`;
 const FOLDER = '/Game/MCPTest/AuthoringAssets';
 const SEQ_NAME = `SEQ_Path_${ts}`;
 const SEQ = `${FOLDER}/${SEQ_NAME}`;
@@ -147,6 +150,18 @@ const testCases = [
     { path: `${R}.trace`, length: 1, label: 'from the first frame' },
   ] },
   { scenario: 'DELETE: the box', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [SHELL] }, expected: 'success' },
+  // A cable on the floor across the walkers' way, drawn by spline meshes and colliding with nothing: no query sees it and
+  // the clearance read takes each mesh as modelled, not as the spline bends it, so the audit cannot call the path safe.
+  { scenario: 'Setup: a cable laid on the floor across the walkers\' way', toolName: 'build_environment', arguments: { action: 'create_cable_spline', name: CABLE, location: { x: X - 200, y: Y + 300, z: 6 }, points: [{ position: { x: 0, y: 0, z: 0 } }, { position: { x: 350, y: 0, z: 0 } }, { position: { x: 700, y: 0, z: 0 } }] }, expected: 'success', assertions: [
+    { path: `${R}.meshSegments`, equals: 2, label: 'two spans drawn' },
+  ] },
+  { scenario: 'Setup: the cable collides with nothing', toolName: 'control_actor', arguments: { action: 'set_actor_collision', actorName: CABLE, collisionEnabled: false }, expected: 'success' },
+  { scenario: 'AUDIT: a spline-drawn cable with no collision near the path is not measured, so the proof is inconclusive', toolName: 'manage_sequence', arguments: { action: 'audit_camera_path', sequencePath: SEQ, camera: CAM, subjects: WALKERS, drift: 0 }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: `${R}.verdict`, equals: 'inconclusive', label: 'inconclusive, not safe' },
+    { path: `${R}.why`, includes: CABLE, label: 'why names the cable' },
+    { path: `${R}.why`, includes: 'SplineMeshComponent', label: 'and its spline mesh' },
+  ] },
+  { scenario: 'DELETE: the cable', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [CABLE] }, expected: 'success' },
   { scenario: 'AUDIT: a clearance the floor breaks fails at once', toolName: 'manage_sequence', arguments: { action: 'audit_camera_path', sequencePath: SEQ, camera: CAM, subjects: WALKERS, clearanceCm: 500, drift: 0 }, expected: 'success', assertions: [
     { path: `${R}.verdict`, equals: 'unsafe', label: 'unsafe' },
     { path: `${R}.failure.kind`, equals: 'clip', label: 'clipping' },
@@ -166,6 +181,15 @@ const testCases = [
   { scenario: 'AUDIT: with drift the crate is found no later', toolName: 'manage_sequence', arguments: { action: 'audit_camera_path', sequencePath: SEQ, camera: CAM, subjects: WALKERS, drift: 4 }, expected: 'success', timeoutMs: 300000, assertions: [
     { path: `${R}.verdict`, equals: 'unsafe', label: 'still unsafe' },
     { path: `${R}.failure.kind`, equals: 'occluded', label: 'a walker hidden' },
+  ] },
+  // The sequence hides the pillar for two seconds and shows it again. The check does not play visibility, so with any
+  // hiding allowed (the crate no longer fails it) the play is neither safe nor failing: inconclusive, naming the pillar.
+  { scenario: 'Setup: the pillar bound to the sequence', toolName: 'manage_sequence', arguments: { action: 'add_actors', path: SEQ, actorNames: [PILLAR] }, expected: 'success' },
+  { scenario: 'Setup: the sequence hides the pillar from frame 48 and shows it again at frame 96', toolName: 'manage_sequence', arguments: { action: 'add_keyframe', path: SEQ, actorName: PILLAR, property: 'Visibility', keys: [{ frame: 0, value: true }, { frame: 48, value: false }, { frame: 96, value: true }] }, expected: 'success' },
+  { scenario: 'AUDIT: a pillar the sequence hides and shows near the path is not played, so the proof is inconclusive', toolName: 'manage_sequence', arguments: { action: 'audit_camera_path', sequencePath: SEQ, camera: CAM, subjects: WALKERS, drift: 0, maxOccluded: 1 }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: `${R}.verdict`, equals: 'inconclusive', label: 'inconclusive, not safe' },
+    { path: `${R}.why`, includes: PILLAR, label: 'why names the pillar' },
+    { path: `${R}.why`, includes: 'shows or hides', label: 'as shown or hidden by the sequence' },
   ] },
   { scenario: 'Cleanup: delete the sequence', toolName: 'manage_asset', arguments: { action: 'delete', path: SEQ, force: true }, expected: 'success|not found' },
   { scenario: 'DELETE: the scene by its tag', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: TAG }, expected: 'success' },
