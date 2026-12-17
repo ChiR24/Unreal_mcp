@@ -7,7 +7,9 @@
  * wet (changed again from the dry look) while the covered floor still looks dry. Wet is judged as a person standing on
  * the floor sees it, at eye height with the sky in frame and mirrored in the film: seen straight down with nothing else
  * in frame, a camera's eye adaptation brightens a floor that went darker all over back towards its dry look, so from
- * there the light off the floor is judged instead, before the tone mapper. Needs an editor that renders.
+ * there the light off the floor is judged instead, before the tone mapper. A compile into another folder replaces the
+ * overlay an earlier one set, and says which (replacedOverlay). The snow compile's reply names the roof as what sets
+ * the sky plane and what covers the floor. Needs an editor that renders.
  */
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -47,16 +49,21 @@ const testCases = [
 
   { scenario: 'COMPILE: snow, baked and shown on the floor and the roof', toolName: 'animation_physics', arguments: { action: 'compile_weather_surfaces', precipitation: 'snow', rateMmH: 2, hours: 2, ...SAMPLE }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: `${R}.written`, length: 2, label: 'both meshes' },
-    { path: `${R}.written.0.overlay`, equals: true, label: 'the floor shows it' }] },
+    { path: `${R}.written.0.overlay`, equals: true, label: 'the floor shows it' },
+    { path: `${R}.skySetBy`, equals: ROOF, label: 'the roof sets the sky plane (the lights and cameras block nothing)' },
+    { path: `${R}.shelter.0.actor`, equals: ROOF, label: 'and is what covers the floor under it' },
+    { path: `${R}.shelter`, length: 1, label: 'nothing else covers it' }] },
   diff('WeatherOpen', OPEN, 'changed', 'the open floor looks snowed on'),
   diff('WeatherCovered', COVERED, 'same', 'the floor under the roof looks as it was'),
   diff('WeatherWide', WIDE, 'changed', 'the whole scene snowed on, but under the roof'),
 
   { scenario: 'COMPILE: rain into the same maps', toolName: 'animation_physics', arguments: { action: 'compile_weather_surfaces', precipitation: 'rain', rateMmH: 5, hours: 1, ...SAMPLE }, expected: 'success', timeoutMs: 600000, assertions: [
-    { path: `${R}.written.0.maxWetness`, equals: 1, label: 'the open floor is wet' }] },
+    { path: `${R}.written.0.maxWetness`, equals: 1, label: 'the open floor is wet' },
+    { path: `${R}.written.0.replacedOverlay`, exists: false, label: 'the floor\'s own look set again: no other overlay replaced' }] },
   // the snow channel was kept, so snow over the wet film; a fresh map for rain alone comes from a new folder
   { scenario: 'COMPILE: rain alone', toolName: 'animation_physics', arguments: { action: 'compile_weather_surfaces', precipitation: 'rain', rateMmH: 5, hours: 1, ...SAMPLE, weatherFolder: `${DIR}/Rain` }, expected: 'success', timeoutMs: 600000, assertions: [
-    { path: `${R}.written.0.material`, includes: `${DIR}/Rain/`, label: 'its own instance' }] },
+    { path: `${R}.written.0.material`, includes: `${DIR}/Rain/`, label: 'its own instance' },
+    { path: `${R}.written.0.replacedOverlay`, includes: `${DIR}/Weather/`, label: 'says it replaced the overlay the snow compile set' }] },
   diff('WeatherEye', EYE, 'changed', 'the open floor looks wet from eye height'),
   diff('WeatherOpenLight', OPEN, 'changed', 'the light off the open floor changed, seen from above'),
   diff('WeatherCovered', COVERED, 'same', 'the floor under the roof still looks dry'),

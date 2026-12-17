@@ -2,8 +2,11 @@
 #pragma once
 
 #include "Fire/McpFire.h"
+#include "McpPhysicsDirector.h"
 
+class ULevel;
 class UInstancedStaticMeshComponent;
+class UMaterial;
 class UMaterialParameterCollection;
 
 // The fire director: an Actor Blueprint of plain engine nodes (McpFireRecipe.cpp) whose class defaults hold the grid.
@@ -68,17 +71,76 @@ inline const TCHAR* const ToY = TEXT("FireToY");
 /** The recipe that writes Grid and Box into a director Blueprint, watching Watch. */
 TSharedPtr<FJsonObject> DirectorRecipe(const FGrid& Grid, const FWeatherBox& Box, double TimeScale, const TArray<int32>& Watch);
 
-/** The look (McpFireLook.cpp): the fire clock's parameter collection and the cells' material, made through the
- *  material tools in Folder; the cells' actor (Label) placed with an instance per cell, its custom data the cell's
- *  ignition on the fire clock (Preview: arrivals in fire minutes, shown at PreviewSeconds of the clock). False with
- *  Why, Code. */
+/** Whether Actor is a fire director, whatever Blueprint it runs (a level saved as a copy, a director of an earlier
+ *  version on the shared /Game/Fire/BP_FireDirector, another blueprintPath): its class declares the director's own
+ *  variables (FireCells, FireTimeScale). The tag alone does not tell: the cells' actor carries it too. */
+bool IsFireDirector(const AActor& Actor);
+/** Whether Actor is a fire's cells actor: it carries the fire's Tag and is no director. */
+bool IsFireCells(const AActor& Actor);
+
+/** Where the look's assets go (McpFireCompilePlan.cpp): Folder, the fire clock's parameter collection Clock and the
+ *  cells' material Material (asset names, as made). */
+struct FLookHome
+{
+    FString Folder;
+    FString Clock;
+    FString Material;
+};
+/** The look's asset names for a key: MPC_Fire_<Key> and M_Fire_<Key>, as asset creation keeps them. */
+FString ClockAssetName(const FString& Key);
+FString MaterialAssetName(const FString& Key);
+
+/** The look's assets (McpFireLook.cpp), made through the material tools in Home and saved before the level is touched:
+ *  the fire clock's parameter collection, its default the preview time (PreviewSeconds of the clock), and the cells'
+ *  material, which reads that clock. False with Why, Code (SAVE_FAILED when one did not save). */
+struct FLookAssets
+{
+    UMaterialParameterCollection* Clock = nullptr;
+    UMaterial* Material = nullptr;
+};
+bool MakeLookAssets(UEngineWireSubsystem& Bridge, const FString& RequestId, const FLookHome& Home, double PreviewSeconds, FLookAssets& Out, FString& Why, FString& Code);
+
+/** The cells' actor, in Level (the director's, so the two are saved and streamed together and the director's reference
+ *  to the cells never crosses levels): the fire's cells actor answering to Label when it is in Level, else a new one
+ *  there, one in another level taken away; its instanced plane rebuilt with an instance per cell, its custom data the
+ *  cell's ignition on the fire clock (Preview: arrivals in fire minutes). The actors and the component are Modify'd
+ *  first: call inside the compile's transaction. False with Why, Code (ACTOR_NAME_TAKEN when another actor answers to
+ *  Label, SPAWN_FAILED, FIRE_LOOK_FAILED). */
 struct FLook
 {
     AActor* Actor = nullptr;
     UInstancedStaticMeshComponent* Cells = nullptr;
-    UMaterialParameterCollection* Clock = nullptr;
-    FString Material;
 };
-bool ApplyLook(UEngineWireSubsystem& Bridge, const FString& RequestId, UWorld& World, const FGrid& Grid, const FString& Folder, const FString& Label,
-               const TArray<double>& Preview, double TimeScale, double PreviewSeconds, FLook& Out, FString& Why, FString& Code);
+bool PlaceCells(UWorld& World, ULevel& Level, const FGrid& Grid, const FString& Label, const TArray<double>& Preview, double TimeScale, const FLookAssets& Assets, FLook& Out,
+                FString& Why, FString& Code);
+
+/** What a compile settles on the game thread, every check that can refuse made before anything is written
+ *  (McpFireCompilePlan.cpp): before its proof runs, and again once the proof is in (the level may have changed meanwhile).
+ *  The level it read; the director (McpPhysicsDirector::PlanDirector: the placed fire director under actorName reused or
+ *  replaced, the Blueprint the call names or one of the director's own); the cells' label, <actorName>_Cells, no other
+ *  actor's; and the look's home, fireFolder's, else where a director compiled again keeps its fire's clock, else beside
+ *  the director Blueprint and named after it (so each director has its own); each inside the caller's paths. */
+struct FCompilePlan
+{
+    FString Level;
+    McpPhysicsDirector::FDirectorPlan Director;
+    FString Cells;
+    FLookHome Look;
+};
+bool PlanCompile(UWorld& World, const TSharedPtr<FJsonObject>& Payload, FCompilePlan& Out, FString& Why, FString& Code);
+
+/** The proof's answer, worked off the game thread: the bounds and the arrivals under the box's centre weather (a
+ *  compile's preview). */
+struct FProved
+{
+    FBounds Bounds;
+    TArray<double> Preview;
+};
+
+/** The compile's writes, back on the game thread once the proof is in, for the level Level it read: planned again
+ *  (PlanCompile), the timeScale checked against the kept Play test's hold, the director Blueprint written, the look's
+ *  assets saved, then the level's edits in one undo step, taken back on a failure, and the Blueprint's recipe put back
+ *  on any failure after it was written; the reply sent. */
+void FinishCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const TSharedPtr<FJsonObject>& Payload, const FString& Level,
+                   const FSpec& Spec, const FProved& Proved);
 } // namespace McpFire

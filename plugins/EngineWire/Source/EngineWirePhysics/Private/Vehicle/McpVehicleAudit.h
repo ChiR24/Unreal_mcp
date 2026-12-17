@@ -18,7 +18,8 @@ class UEngineWireSubsystem;
 //                 sets the handling, so it changes with the frame rate
 //   spin          every steering input held from straight running at proveKmh keeps the sideslip angle inside
 //                 sideSlipMaxDeg for all time (McpVehicleProof.h: proved, violated by a flown input, or unproved)
-//   unmodelled    what the car does that the model leaves out (a LateralSlipGraph, arcade controls)
+//   unmodelled    what the car does that the model leaves out: arcade torque controls it has on (longitudinal slip under
+//                 drive and braking is never modelled, and not listed per car)
 namespace McpVehicle
 {
 struct FAuditOptions
@@ -55,6 +56,12 @@ double GroundFriction(const AActor& Car, const FCar& Read);
 
 /** The step Chaos's vehicle simulation takes: the async physics step, else one frame at Fps. */
 double PhysicsStep(double Fps, bool& bOutAsync);
+
+/** Each wheel's state as Chaos reports it in Play (GetWheelState on Car.Movement) into Rows; with bAtRest the springs'
+ *  forces become the static loads, where every wheel is in contact (Car.bMeasuredLoads). False with Why where nothing
+ *  was measured, reading nothing when Chaos holds fewer wheel states than the car has wheels (it never created the
+ *  car's physics vehicle), since GetWheelState does not check its index. */
+bool ReadWheelStates(FCar& Car, bool bAtRest, TArray<TSharedPtr<FJsonValue>>& Rows, FString& Why);
 
 bool HandleCompileVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 bool HandleAuditVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);

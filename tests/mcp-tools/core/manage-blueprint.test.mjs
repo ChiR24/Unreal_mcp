@@ -1070,6 +1070,26 @@ const testCases = [
   { scenario: 'VERIFY: the failed step left no node behind', toolName: 'manage_blueprint', arguments: { action: 'get_graph_details', blueprintPath: BP_PATH, graphName: 'BatchPassThrough', filter: 'Print' }, expected: 'success', assertions: [{ path: 'structuredContent.result.totalCount', equals: 0, label: 'the PrintString node of the failed step is gone' }] },
   // A failed batch is all or nothing: the add_variable step before the failing one is undone too.
   { scenario: 'VERIFY: the failed batch took back the variable its first step added', toolName: 'manage_blueprint', arguments: { action: 'get_blueprint', blueprintPath: BP_PATH, propertyName: 'BatchStopFlag' }, expected: 'error|PROPERTY_NOT_FOUND' },
+  // A pin still a wildcard when its node is made (Array_Set's Item) takes its literal after the last step, once the
+  // links typed it: each node keeps its own, and a literal that fails then names the step that made its node.
+  { scenario: 'BATCH: two Array_Set nodes take their Item literals once their array typed them', toolName: 'manage_blueprint', arguments: { action: 'build_graph', blueprintPath: BP_PATH, graphName: 'EventGraph', operations: [
+    { edit: 'add_variable', variableName: 'BatchInts', variableType: 'Array<Int>' },
+    { edit: 'create_node', id: 'ints', nodeType: 'VariableGet', memberName: 'BatchInts' },
+    { edit: 'create_node', id: 'setA', nodeType: 'CallFunction', memberClass: 'KismetArrayLibrary', memberName: 'Array_Set', pinDefaults: { Item: 4 } },
+    { edit: 'create_node', id: 'setB', nodeType: 'CallFunction', memberClass: 'KismetArrayLibrary', memberName: 'Array_Set', pinDefaults: { Item: 9 } },
+    { edit: 'connect_pins', from: '$ints.BatchInts', to: '$setA.TargetArray' },
+    { edit: 'connect_pins', from: '$ints.BatchInts', to: '$setB.TargetArray' },
+  ] }, expected: 'success', captureResult: { key: 'batchSetB', fromField: 'result.nodeIds.setB' }, assertions: [{ path: 'structuredContent.result.succeeded', equals: 6, label: 'every step ran' }] },
+  { scenario: 'VERIFY: the second Array_Set keeps its own Item literal', toolName: 'manage_blueprint', arguments: { action: 'get_node_details', blueprintPath: BP_PATH, nodeGuid: '${captured:batchSetB}', graphName: 'EventGraph' }, expected: 'success', assertions: [{ path: 'structuredContent.result.pins', includesObject: { pinName: 'Item', defaultValue: '9' }, label: 'Item 9, not the first node\'s 4' }] },
+  { scenario: 'ERROR: build_graph whose wildcard literal fails after the last step names the step that made its node', toolName: 'manage_blueprint', arguments: { action: 'build_graph', blueprintPath: BP_PATH, graphName: 'EventGraph', operations: [
+    { edit: 'add_variable', variableName: 'BatchActors', variableType: 'Array<Actor>' },
+    { edit: 'create_node', id: 'actors', nodeType: 'VariableGet', memberName: 'BatchActors' },
+    { edit: 'create_node', id: 'put', nodeType: 'CallFunction', memberClass: 'KismetArrayLibrary', memberName: 'Array_Set', pinDefaults: { Item: '/Game/NoSuchAsset_Batch.NoSuchAsset_Batch' } },
+    { edit: 'connect_pins', from: '$actors.BatchActors', to: '$put.TargetArray' },
+  ] }, expected: 'error|PIN_DEFAULT_FAILED', assertions: [
+    { path: 'structuredContent.typedError.unrealDetail.failedIndex', equals: 2, label: 'the Array_Set step, not the last' },
+    { path: 'structuredContent.message', includes: 'operations[2]', label: 'the message names it too' }] },
+  { scenario: 'VERIFY: that failed batch took back its variable too', toolName: 'manage_blueprint', arguments: { action: 'get_blueprint', blueprintPath: BP_PATH, propertyName: 'BatchActors' }, expected: 'error|PROPERTY_NOT_FOUND' },
 
   // === NODE: create_node CustomEvent with typed parameters ===
   { scenario: 'NODE: create_node custom event with parameters', toolName: 'manage_blueprint', arguments: { action: 'create_node', blueprintPath: BP_PATH, graphName: 'EventGraph', nodeType: 'CustomEvent', eventName: 'AddScore', parameters: [{ name: 'Points', type: 'int' }], posX: 2400, posY: 1200 }, expected: 'success' },

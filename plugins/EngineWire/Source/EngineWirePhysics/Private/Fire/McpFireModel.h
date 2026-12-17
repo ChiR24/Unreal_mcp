@@ -182,10 +182,11 @@ template <typename T> struct THead
 template <typename T> THead<T> HeadOf(const TFuelState<T>& S, const T& B, const T& CoverF, const T& InvB, const T& FoverC, const T& ToX, const T& ToY, const TGround<T>& G)
 {
     THead<T> H;
-    // the wind on the slope's plane: (x, y, x gx + y gy), its length 1/cos of its climb times the speed
+    // phi_w of the midflame wind as given (BehavePlus scales no wind by the slope), along the wind's direction lifted
+    // onto the slope's plane: (x, y, x gx + y gy) over its length
     const T Climb = ToX * G.Gx + ToY * G.Gy;
     const T Lift = FireSqrt(1.0 + Climb * Climb);
-    const T PhiW = CoverF * FirePow(S.Midflame * Lift, B);
+    const T PhiW = CoverF * FirePow(S.Midflame, B);
     H.Px = PhiW * (ToX / Lift) + G.PhiS * G.Ux;
     H.Py = PhiW * (ToY / Lift) + G.PhiS * G.Uy;
     H.Pz = PhiW * (Climb / Lift) + G.PhiS * G.Uz;
@@ -196,14 +197,17 @@ template <typename T> THead<T> HeadOf(const TFuelState<T>& S, const T& B, const 
     return H;
 }
 
-/** The spread rate (ft/min) along the unit direction (Ex, Ey, Ez) on the ground's plane: the head rate R0 (1 + phi)
- *  times the elliptical front's share at that direction's angle from the head. */
-template <typename T> T SpreadRate(const TFuelState<T>& S, const T& B, const T& CoverF, const T& InvB, const T& FoverC, const T& ToX, const T& ToY, const TGround<T>& G,
-                                   const T& Ex, const T& Ey, const T& Ez)
+/** The spread rate (ft/min) along the unit direction (Ex, Ey, Ez) on the ground's plane under the cell's head H: the
+ *  head rate R0 (1 + phi) times the elliptical front's share at that direction's angle from the head. */
+template <typename T> T RateAlong(const TFuelState<T>& S, const THead<T>& H, const T& Ex, const T& Ey, const T& Ez)
 {
-    const THead<T> H = HeadOf(S, B, CoverF, InvB, FoverC, ToX, ToY, G);
     // with no wind or slope the front is a circle (Ecc 0) and the direction does not matter
     const T Cos = Clamp((H.Px * Ex + H.Py * Ey + H.Pz * Ez) / Max(H.PhiE, T(1e-9)), T(-1.0), T(1.0));
     return S.R0 * (1.0 + H.Phi) * EllipseFactor(H.Ecc, Cos);
+}
+template <typename T> T SpreadRate(const TFuelState<T>& S, const T& B, const T& CoverF, const T& InvB, const T& FoverC, const T& ToX, const T& ToY, const TGround<T>& G,
+                                   const T& Ex, const T& Ey, const T& Ez)
+{
+    return RateAlong(S, HeadOf(S, B, CoverF, InvB, FoverC, ToX, ToY, G), Ex, Ey, Ez);
 }
 } // namespace McpFire

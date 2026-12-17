@@ -110,6 +110,10 @@ namespace McpCapabilityPrincipal
 	// none of them, so a handler that rewrites one refuses such a caller.
 	ENGINEWIRE_API bool ActiveRequestIsPathRestricted();
 
+	// The active principal's path prefixes as configured (empty when it is held to none, or none is active): for a
+	// handler in another module that judges the caller's own content when the call names no path. A copy.
+	ENGINEWIRE_API TArray<FString> ActiveRequestPathPrefixes();
+
 	// Whether the active principal came in from outside this machine (bRemote).
 	ENGINEWIRE_API bool ActiveRequestIsRemote();
 

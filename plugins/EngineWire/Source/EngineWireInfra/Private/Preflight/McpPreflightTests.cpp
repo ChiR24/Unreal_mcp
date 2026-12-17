@@ -7,17 +7,26 @@
 //   Clean: the same changes made whole (the dependency added, the referencer in, a redirector left, the map in), an
 //   actor's own file while another holds the map (one file per actor), and a break already on the server are not
 //   blocked.
+//   Unchecked: a file the provider gave no state for, or the unread head of a file outside a change that deletes a
+//   package, leaves the verdict unchecked (never clean) with its warning. An unread head that cannot hide a conflict
+//   (the change's own, which can only add one, or another's while nothing is deleted) is warned and leaves it as judged.
 //   Random: on 300 random projects (packages here and on the server, changed, behind, deleted, with references here
 //   and at head), the breaks the rules find are exactly those an independent replay of the head before and after the
 //   submit finds, and the verdict is blocked exactly when one exists or a file of the change is held elsewhere.
-//   Packages: MapOfExternal finds a one-file-per-actor package's map.
+//   Packages: MapOfExternal finds a one-file-per-actor package's map; such a package is judged as its map (JudgedAs),
+//   so it lies under its map's root and no other; RootFolders reads a root's own folder and its actors' mirror (only
+//   where it exists and no root holds it already).
 
 #include "Preflight/McpPreflight.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Foundation/Datalog/McpRuleSets.h"
+#include "HAL/FileManager.h"
+#include "HAL/PlatformTime.h"
 #include "Math/RandomStream.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/PackageName.h"
+#include "Misc/Paths.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreflightTest, "EngineWire.Infra.Preflight", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -143,6 +152,21 @@ bool FMcpPreflightTest::RunTest(const FString& Parameters)
 		FWorld V; V.Pkg(M, true, true, TEXT("edit"), TEXT("lockable"));
 		Expect(TEXT("edited without the lock"), V, TEXT("clean"), {}, {TEXT("edited_unlocked:/Game/M_Rock:")});
 	}
+	{
+		// a file the provider gave no state for: nothing blocks, not clean
+		FWorld W; W.Pkg(M, true, true, TEXT("edit"), TEXT("held")); W.Pkg(T, true, true, TEXT(""), TEXT("unknown"));
+		Expect(TEXT("a file the provider did not report"), W, TEXT("unchecked"), {}, {TEXT("unreported:/Game/T_Rock:")});
+		// a head the server did not give: the change's own, or another's while nothing is deleted, hides no conflict
+		FWorld V; V.Pkg(M, true, true, TEXT("edit"), TEXT("held")); V.Fact(TEXT("differs"), M), V.Fact(TEXT("head_unread"), M);
+		Expect(TEXT("the change's own head unread"), V, TEXT("clean"), {}, {TEXT("head_unread:/Game/M_Rock:")});
+		V.Fact(TEXT("dep"), M, T), V.Fact(TEXT("managed"), T);
+		Expect(TEXT("the change's own head unread, a break the server may have"), V, TEXT("blocked"), {TEXT("broken_reference:/Game/M_Rock:/Game/T_Rock")}, {TEXT("head_unread:/Game/M_Rock:")});
+		FWorld U; U.Pkg(M, true, true, TEXT("edit"), TEXT("held")); U.Pkg(MI, true, true, TEXT(""), TEXT("not_at_head")); U.Fact(TEXT("differs"), MI), U.Fact(TEXT("head_unread"), MI);
+		Expect(TEXT("another's head unread, nothing deleted"), U, TEXT("clean"), {}, {TEXT("head_unread:/Game/MI_Rock:")});
+		// another's head unread while the change deletes: it may still refer to the deleted package
+		FWorld D; D.Pkg(M, true, false, TEXT("delete"), TEXT("held")); D.Pkg(MI, true, true, TEXT(""), TEXT("not_at_head")); D.Fact(TEXT("differs"), M), D.Fact(TEXT("differs"), MI), D.Fact(TEXT("head_unread"), MI);
+		Expect(TEXT("another's head unread while the change deletes"), D, TEXT("unchecked"), {}, {TEXT("head_unread:/Game/MI_Rock:")});
+	}
 	// random projects against an independent replay of the head before and after
 	FRandomStream Random(9);
 	for (int32 Round = 0; Round < 300; ++Round)
@@ -203,6 +227,29 @@ bool FMcpPreflightTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("an actor's map"), McpPreflight::MapOfExternal(Actor, [&Known](const FString& P) { return Known.Contains(P); }), Map);
 	TestEqual(TEXT("an external object's map"), McpPreflight::MapOfExternal(TEXT("/Game/__ExternalObjects__/Maps/Dock/9/AB/X"), [&Known](const FString& P) { return Known.Contains(P); }), Map);
 	TestEqual(TEXT("not external"), McpPreflight::MapOfExternal(M, [](const FString&) { return true; }), FString());
+	// an actor's own file is judged as its map: under the map's root, never under another's
+	const TArray<FString> MapsRoot{TEXT("/Game/Maps")};
+	TestEqual(TEXT("an actor's file judged as its map"), McpPreflight::JudgedAs(Actor), Map);
+	TestTrue(TEXT("an actor's file under its map's root"), McpPreflight::UnderRoots(Actor, MapsRoot));
+	TestTrue(TEXT("an external object's file under its map's root"), McpPreflight::UnderRoots(TEXT("/Game/__ExternalObjects__/Maps/Dock/9/AB/X"), MapsRoot));
+	TestFalse(TEXT("another map's actor not under it"), McpPreflight::UnderRoots(TEXT("/Game/__ExternalActors__/Other/Dock/A/B1/C2D3"), MapsRoot));
+	TestTrue(TEXT("a package under its root"), McpPreflight::UnderRoots(TEXT("/Game/Maps/Dock"), MapsRoot) && !McpPreflight::UnderRoots(M, MapsRoot));
+	// a root's folders: its own, and its actors' mirror where it exists and no root holds it already
+	const FString Root = FString::Printf(TEXT("/Game/PreflightRootTest_%u"), FPlatformTime::Cycles());
+	const FString Mirror = FPaths::ConvertRelativePathToFull(FPackageName::LongPackageNameToFilename(TEXT("/Game/__ExternalActors__") + Root.Mid(5) + TEXT("/")));
+	const FString Actors = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("__ExternalActors__"));
+	const bool bActorsWere = IFileManager::Get().DirectoryExists(*Actors);
+	TestEqual(TEXT("root folders: no mirror on disk, the root's own"), McpPreflight::RootFolders({Root}).Num(), 1);
+	IFileManager::Get().MakeDirectory(*Mirror, true);
+	const TArray<FString> Folders = McpPreflight::RootFolders({Root});
+	TestTrue(FString::Printf(TEXT("root folders: the root's and its actors' mirror (%s)"), *FString::Join(Folders, TEXT(" "))), Folders.Num() == 2 && Folders.Contains(Mirror));
+	TestEqual(TEXT("root folders: a mirror /Game holds already"), McpPreflight::RootFolders({TEXT("/Game"), Root}).Num(), 2);
+	TestEqual(TEXT("root folders: a mount root"), McpPreflight::RootFolders({TEXT("/Game")}).Num(), 1);
+	IFileManager::Get().DeleteDirectory(*Mirror, false, true);
+	if (!bActorsWere)
+	{
+		IFileManager::Get().DeleteDirectory(*Actors, false, false);
+	}
 	return true;
 }
 #endif

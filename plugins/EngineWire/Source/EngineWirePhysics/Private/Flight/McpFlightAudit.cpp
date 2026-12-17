@@ -7,6 +7,7 @@
 
 #include "Flight/McpFlightProof.h"
 #include "McpPhysicsFindings.h"
+#include "McpPhysicsLatent.h"
 
 namespace McpFlight
 {
@@ -26,6 +27,7 @@ TSharedPtr<FJsonObject> GustRow(const FGustProof& Proof, double GustCms)
     Row->SetNumberField(TEXT("flownWorstAlphaDeg"), Deg(FMath::Atan(Proof.SampledTan)));
     Row->SetNumberField(TEXT("flownAtSeconds"), Round(Proof.SampledAt, 1e-3));
     Row->SetNumberField(TEXT("patches"), Proof.Patches);
+    Row->SetNumberField(TEXT("seconds"), Round(Proof.Seconds, 1e-2));
     if (Proof.Verdict == FGustProof::EVerdict::Proved)
     {
         Row->SetNumberField(TEXT("alphaHiDeg"), Round(Proof.AlphaHiDeg, 1e-3));
@@ -39,6 +41,29 @@ TSharedPtr<FJsonObject> GustRow(const FGustProof& Proof, double GustCms)
         Row->SetStringField(TEXT("why"), Proof.Why);
     }
     return Row;
+}
+
+/** frame: the step bound and the mode that sets it; frame_rate when the game's frame reaches it, a note past half. */
+void JudgeFrame(FJsonObject& Out, TArray<TSharedPtr<FJsonValue>>& Problems, TArray<TSharedPtr<FJsonValue>>& Notes, const FFrameBound& Bound, double FrameSeconds)
+{
+    const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
+    if (FMath::IsFinite(Bound.Seconds))
+    {
+        Row->SetNumberField(TEXT("stepBoundSeconds"), Round(Bound.Seconds, 1e-5));
+        Row->SetStringField(TEXT("mode"), Bound.Mode);
+    }
+    if (FrameSeconds > 0.0)
+    {
+        Row->SetNumberField(TEXT("frameSeconds"), Round(FrameSeconds, 1e-5));
+    }
+    Out.SetObjectField(TEXT("frame"), Row);
+    const bool bJudged = FrameSeconds > 0.0 && FMath::IsFinite(Bound.Seconds);
+    Finding(Problems, TEXT("frame_rate"), bJudged && FrameSeconds >= Bound.Seconds ? 1 : 0,
+            FString::Printf(TEXT("The director applies its forces once a frame, and at a %.4f s frame the %s mode diverges in the game though the model decays: the frame must stay below %.4f s, so run the game at a higher fixed frame rate or slow the mode down."),
+                            FrameSeconds, *Bound.Mode, Bound.Seconds));
+    Finding(Notes, TEXT("frame_rate"), bJudged && FrameSeconds < Bound.Seconds && 2.0 * FrameSeconds >= Bound.Seconds ? 1 : 0,
+            FString::Printf(TEXT("At a %.4f s frame the %s mode stays stable in the game but overshoots where the model's decays smoothly: frames below %.4f s follow the model."), FrameSeconds,
+                            *Bound.Mode, 0.5 * Bound.Seconds));
 }
 } // namespace
 
@@ -71,10 +96,13 @@ TSharedPtr<FJsonObject> AuditAircraft(const FAircraft& A, double Speed, const FA
         Out->SetArrayField(TEXT("modes"), Q.Rows);
         Finding(Problems, TEXT("flying_qualities"), Q.Failed.Num(), FString::Printf(TEXT("Modes outside MIL-F-8785C Level 1 for category %c (compile with tune to move the damping and weathercock derivatives)."), Options.Category),
                 Q.Failed);
+        JudgeFrame(*Out, Problems, Notes, FrameBound(Modes), Options.FrameSeconds);
         if (Options.GustCms > 0.0)
         {
+            const McpPhysicsLatent::FDeadline Deadline(Options.ProofSeconds);
             FGustBox Box;
             Box.GustCms = Options.GustCms;
+            Box.Deadline = &Deadline;
             const FGustProof Proof = ProveGust(A, OutTrim, Box);
             Out->SetObjectField(TEXT("gust"), GustRow(Proof, Options.GustCms));
             Finding(Problems, TEXT("gust"), Proof.Verdict == FGustProof::EVerdict::Violated ? 1 : 0,

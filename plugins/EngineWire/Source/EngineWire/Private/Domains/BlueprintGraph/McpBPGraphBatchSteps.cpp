@@ -97,7 +97,7 @@ FString ApplyPinDefaults(const FActionContext& Parent, FBatchState& State, int32
         const UEdGraphPin* Pin = Node ? Node->FindPin(PairKey) : nullptr;
         if (Pin && Pin->PinType.PinCategory == UEdGraphSchema_K2::PC_Wildcard && Index < State.LastIndex)
         {
-            State.Deferred.Add({Index, Guid, PairKey, StepId, NodeStepPayload(StepPayload, Guid), Pair.Value});
+            State.Deferred.Add({Index, Guid, PairKey, StepId, NodeStepPayload(StepPayload, Guid), Pair.Value, Entry});
             continue;
         }
         const FString Error = SetOnePinDefault(Parent, NodeStepPayload(StepPayload, Guid), PairKey, Pair.Value, StepId, Applied);
@@ -107,16 +107,22 @@ FString ApplyPinDefaults(const FActionContext& Parent, FBatchState& State, int32
     return FString();
 }
 
-// After the last step: the wildcard pins' literals, each named by the step that made its node.
-FString ApplyDeferredDefaults(const FActionContext& Parent, FBatchState& State, const TSharedPtr<FJsonObject>& Entry)
+// After the last step: the wildcard pins' literals, each stored literal that differs reported in the pinDefaults of
+// the row of the step that made its node (so two nodes' Item pins never meet), and a failure laid on that step.
+FString ApplyDeferredDefaults(const FActionContext& Parent, FBatchState& State)
 {
-    const TSharedPtr<FJsonObject> Applied = MakeShared<FJsonObject>();
     for (const FBatchState::FDeferredDefault& D : State.Deferred)
     {
+        const TSharedPtr<FJsonObject>* Own = nullptr;
+        const TSharedPtr<FJsonObject> Applied = D.Entry->TryGetObjectField(TEXT("pinDefaults"), Own) ? *Own : MakeShared<FJsonObject>();
         const FString Error = SetOnePinDefault(Parent, D.Payload, D.Pin, D.Value, D.StepId, Applied);
-        if (!Error.IsEmpty()) return FString::Printf(TEXT("operations[%d].%s (set once the batch's links typed it)"), D.Index, *Error);
+        if (!Error.IsEmpty())
+        {
+            State.FailedIndex = D.Index;
+            return Error + TEXT(" (set once the batch's links typed it, after its last step)");
+        }
+        if (Applied->Values.Num() > 0) D.Entry->SetObjectField(TEXT("pinDefaults"), Applied);
     }
-    if (Applied->Values.Num() > 0) Entry->SetObjectField(TEXT("deferredPinDefaults"), Applied);
     State.Deferred.Reset();
     return FString();
 }
@@ -222,9 +228,22 @@ FString RunBatchStep(const FActionContext& Context, FBatchState& State,
     if (Error.IsEmpty() && Index == State.LastIndex && State.Deferred.Num() > 0)
     {
         OutErrorCode = TEXT("PIN_DEFAULT_FAILED");
-        Error = ApplyDeferredDefaults(Context, State, Entry);
+        Error = ApplyDeferredDefaults(Context, State);
     }
     return Error;
+}
+
+int32 FailStep(const FBatchState& State, int32 Index, const FString& Error, TArray<TSharedPtr<FJsonValue>>& Results)
+{
+    const int32 Failed = State.FailedIndex == INDEX_NONE ? Index : State.FailedIndex;
+    // operations[Index] itself ran when an earlier step's literal failed after it
+    Results[Index]->AsObject()->SetBoolField(TEXT("success"), Failed != Index);
+    const TSharedPtr<FJsonValue> Row = Results[Failed];
+    Results.RemoveAt(Failed);
+    Results.Add(Row);
+    Row->AsObject()->SetBoolField(TEXT("success"), false);
+    Row->AsObject()->SetStringField(TEXT("error"), Error);
+    return Failed;
 }
 
 FString DescribeUnbatchableEdit(const FString& Edit)

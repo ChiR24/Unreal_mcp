@@ -5,6 +5,10 @@
 
 class AActor;
 class FJsonObject;
+namespace McpPhysicsLatent
+{
+struct FDeadline;
+}
 class FMcpBridgeWebSocket;
 class UEngineWireSubsystem;
 class UWorld;
@@ -17,10 +21,11 @@ class UWorld;
 // 2002). The weather is a box of ranges, not a point: the proof (McpFireBounds.cpp) evaluates the model in outward-
 // rounded intervals over sub-boxes of it, and the least travel time with every rate at its proven upper bound is a lower
 // bound on arrival (and the upper bounds' at their lower bounds an upper bound), since least travel time only grows
-// as a step's time grows. Sub-boxes are cut where the enclosure is widest. The compile writes a director Blueprint of
-// plain engine nodes (McpFireRecipe.cpp) that draws a weather from the box when Play starts, computes the same rates,
-// burns the grid as game time passes and shows it on instanced cells (McpFireLook.cpp); its kept Play test checks that
-// every watched cell burns at a time inside the proven bounds.
+// as a step's time grows. Sub-boxes are cut where the enclosure is widest. The proof runs off the game thread under one
+// deadline (budgetMs, McpPhysicsLatent.h), from what the call and the level gave as plain data. The compile writes a
+// director Blueprint of plain engine nodes (McpFireRecipe.cpp) that draws a weather from the box when Play starts,
+// computes the same rates, burns the grid as game time passes and shows it on instanced cells (McpFireLook.cpp); its
+// kept Play test checks that every watched cell burns at a time inside the proven bounds.
 namespace McpFire
 {
 inline const TCHAR* const Tag = TEXT("EngineWire fire spread");
@@ -29,6 +34,8 @@ inline constexpr double CmPerFt = 30.48;
 inline constexpr double FtMinPerMs = 196.850393700787; // 1 m/s in ft/min
 inline constexpr double NoRate = 1e-6;                  // ft/min: a step with a rate at or below this is not crossed
 inline constexpr double Never = 1e9;                    // minutes: not reached
+inline constexpr int32 MaxCells = 6400;                 // a grid's cells, each side at least 2
+inline constexpr double MinCellCm = 25.0, MaxCellCm = 2000.0;
 /** The stencil: the 8 neighbours and the 8 knight's moves, counterclockwise from +X. */
 inline constexpr int32 StepX[Dirs] = {1, 2, 1, 1, 0, -1, -1, -2, -1, -2, -1, -1, 0, 1, 1, 2};
 inline constexpr int32 StepY[Dirs] = {0, 1, 1, 2, 1, 2, 1, 1, 0, -1, -1, -2, -1, -2, -1, -1};
@@ -75,13 +82,21 @@ struct FGrid
     TArray<double> Ex, Ey, Ez;        // the step's direction on the cell's slope plane
     TArray<int32> Ignitions;
 
-    int32 Num() const { return Nx * Ny; }
+    int32 Num() const { return Nx * Ny; } // at most MaxCells: SizeGrid sizes every grid a call makes
     FVector Centre(int32 Cell) const { return FVector(Origin.X + (Cell % Nx) * CellCm, Origin.Y + (Cell / Nx) * CellCm, Z.IsValidIndex(Cell) ? Z[Cell] : Origin.Z); }
     /** The cell under a point, or -1 outside the grid. */
     int32 CellAt(double X, double Y) const;
 };
 
-/** Ground (slope and upslope direction) and steps from Z and Fuel (McpFireGrid.cpp). */
+/** The cells of a region Size (cm, along X and Y) centred on Centre, CellCm a side: Nx, Ny and Origin set. Every size
+ *  is checked as a double before it becomes a count, so no side or product can wrap: false with Why when CellCm is not
+ *  in [MinCellCm, MaxCellCm], Centre or Size is not finite, Size is not above 0, or the cells would be more than
+ *  MaxCells (McpFireSpec.cpp). */
+bool SizeGrid(const FVector& Centre, const FVector& Size, double CellCm, FGrid& Grid, FString& Why);
+
+/** Ground (slope and upslope direction) and steps from Z and Fuel (McpFireGrid.cpp). A cell's slope is taken from the
+ *  neighbours of its own kind only: burnable ground no steeper than MaxSlope from it, so a wall, a roof or a prop beside
+ *  it gives no slope (a cell with none on a side takes the other side's, with none on either a level ground). */
 void Connect(FGrid& Grid);
 
 /** Every cell's rate along each direction under one weather (ft/min, cell * Dirs + direction). */
@@ -104,10 +119,16 @@ struct FBounds
 {
     TArray<double> Lo, Hi;              // proven arrival bounds, minutes
     TArray<double> SeenLo, SeenHi;      // the range the sampled weathers gave (inside the proven one)
-    int32 Boxes = 0, Samples = 0, Outside = 0; // Outside: sampled arrivals outside the proof (a fault if ever > 0)
+    int32 Boxes = 0, Samples = 0, Outside = 0; // Outside: cells a sampled weather burns outside the proof (a fault if ever > 0)
     double WorstWidth = 0.0;            // the widest relative enclosure left over the focus cells
+    const TCHAR* StoppedBy = TEXT("tolerance"); // what ended the cutting: tolerance, maxBoxes, budgetMs, or point (nothing to cut)
+    double Seconds = 0.0;               // wall time from the call's start, its ground traces included, to the proof's end (set by the handler)
 };
-FBounds Prove(const FGrid& Grid, const FWeatherBox& Box, const TArray<int32>& Focus, int32 MaxBoxes, double Tolerance, int32 MaxSamples);
+/** The box proven and sampled: the whole box's enclosure and its centre's sample always; then the other samples, then the
+ *  cuts, each only while Deadline has not passed. A focus cell some weather of a sub-box truly leaves unreached (its
+ *  wettest corner, McpFireBounds.cpp) is settled there: no cut can bound it. */
+FBounds Prove(const FGrid& Grid, const FWeatherBox& Box, const TArray<int32>& Focus, int32 MaxBoxes, double Tolerance, int32 MaxSamples,
+              const McpPhysicsLatent::FDeadline& Deadline);
 
 /** What a call asks for, read and the grid built by the level's traces (McpFireSpec.cpp). */
 struct FSpec
@@ -116,10 +137,20 @@ struct FSpec
     FWeatherBox Box;
     TArray<int32> Watch;               // cells the report and Play test follow
     TArray<FString> Unmapped;          // actors whose fuel came from the default
+    int32 Hidden = 0;                  // actors the ground traces passed through: outside the caller's paths, never named
     int32 MaxBoxes = 32, MaxSamples = 64;
     double Tolerance = 0.02;
+    int32 BudgetMs = 30000;            // the proof's wall-clock budget
 };
 bool ReadSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const TArray<const AActor*>& Ignore, FSpec& Out, FString& Why, FString& Code);
+
+/** The ground under every cell by the level's own visibility traces straight down, from TraceSpanCm above Grid.Origin.Z
+ *  to as far below (McpFireGround.cpp): Grid.Z (NaN where nothing was met) and each cell's fuel model Number (the one
+ *  ByActor gives the actor met, else Default); Unmapped the actors met that ByActor names not. An actor the caller may
+ *  not see is passed through, as if absent, and counted in Hidden. */
+inline constexpr double TraceSpanCm = 1e5;
+void TraceGround(UWorld& World, const TArray<const AActor*>& Ignore, const TMap<const AActor*, int32>& ByActor, int32 Default, FGrid& Grid, TArray<int32>& Number,
+                 TArray<FString>& Unmapped, int32& Hidden);
 
 /** The report of a proof: per watched cell, totals, and the weather box. */
 TSharedPtr<FJsonObject> Report(const FSpec& Spec, const FBounds& Bounds);

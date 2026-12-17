@@ -20,16 +20,20 @@ struct FBatchState
     /** Guids of the nodes placed on that grid, for SettleAutoPlacedNodes. */
     TArray<FString> AutoPlacedGuids;
     /** pinDefaults on a pin still a wildcard when its node was made (Array_Set's Item): set once the batch's links
-     *  have given it a type, after the last step (LastIndex). */
+     *  have given it a type, after the last step (LastIndex), and reported on the row (Entry) of the step that made
+     *  its node. */
     struct FDeferredDefault
     {
         int32 Index = 0;
         FString Guid, Pin, StepId;
         TSharedPtr<FJsonObject> Payload;
         TSharedPtr<FJsonValue> Value;
+        TSharedPtr<FJsonObject> Entry;
     };
     TArray<FDeferredDefault> Deferred;
     int32 LastIndex = -1;
+    /** The step whose deferred literal failed, after the last step ran; INDEX_NONE while none has. */
+    int32 FailedIndex = INDEX_NONE;
 };
 
 /**
@@ -60,6 +64,11 @@ TSharedPtr<FJsonObject> BuildStepPayload(const TSharedPtr<FJsonObject>& Batch, c
 /** Replaces each "$id" node reference in Payload with what State knows for it; false, with OutError listing the
  *  ids defined so far, for one no earlier step defined. */
 bool ResolveStepAliases(const FBatchState& State, const TSharedPtr<FJsonObject>& Payload, FString& OutError);
+
+/** The step a failed RunBatchStep (operations[Index]) stopped the batch at: Index, or the earlier step whose deferred
+ *  literal failed after the last step. Its row in Results, one per step that ran, is moved last and given success
+ *  false and Error, so the batch's undo and its reply read it as the failing one. */
+int32 FailStep(const FBatchState& State, int32 Index, const FString& Error, TArray<TSharedPtr<FJsonValue>>& Results);
 
 /** Runs PrecheckSteps and sends its refusal (marked dryRun when bDryRun); true when the batch may go on. */
 bool PassesPrecheck(const FActionContext& Context, const TArray<TSharedPtr<FJsonValue>>& Steps, bool bDryRun);

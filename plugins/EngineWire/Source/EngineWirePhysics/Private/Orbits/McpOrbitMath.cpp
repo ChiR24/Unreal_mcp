@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// Kepler orbits (McpOrbit.h): the perifocal axes, the state at a time, the elements of a state, and Lambert's problem.
+// Kepler orbits (McpOrbit.h): the perifocal axes, the elements of a state, and Lambert's problem (the state at a time is
+// in McpOrbitKepler.cpp).
 
 #include "Orbits/McpOrbit.h"
 
@@ -68,18 +69,6 @@ void Axes(const FElements& El, TV3<double>& P, TV3<double>& Q)
     const double CI = FMath::Cos(El.I), SI = FMath::Sin(El.I);
     P = {CO * CW - SO * SW * CI, SO * CW + CO * SW * CI, SW * SI};
     Q = {-CO * SW - SO * CW * CI, -SO * SW + CO * CW * CI, CW * SI};
-}
-
-void StateAt(const FElements& El, double Mu, double Time, TV3<double>& Pos, TV3<double>& Vel)
-{
-    const double N = MeanMotion(El.A, Mu);
-    const double E = EccentricAnomaly<double>(El.M0 + N * Time, El.E);
-    const double B = El.A * FMath::Sqrt(1.0 - El.E * El.E);
-    const double Denominator = 1.0 - El.E * FMath::Cos(E);
-    TV3<double> P, Q;
-    Axes(El, P, Q);
-    Pos = Scale(P, El.A * (FMath::Cos(E) - El.E)) + Scale(Q, B * FMath::Sin(E));
-    Vel = Scale(P, -El.A * N * FMath::Sin(E) / Denominator) + Scale(Q, B * N * FMath::Cos(E) / Denominator);
 }
 
 bool ElementsFromState(const TV3<double>& Pos, const TV3<double>& Vel, double Mu, double Time, FElements& Out)
@@ -190,17 +179,5 @@ bool Lambert(const TV3<double>& R1, const TV3<double>& R2, double TimeOfFlight, 
     OutV1 = Scale(R2 - Scale(R1, F), 1.0 / G);
     OutV2 = Scale(Scale(R2, GDot) - R1, 1.0 / G);
     return true;
-}
-
-TArray<TV3<double>> Positions(const FSystem& System, double Time)
-{
-    TArray<TV3<double>> Out;
-    for (const FBody& Body : System.Bodies)
-    {
-        TV3<double> Pos, Vel;
-        StateAt(Body.El, Body.ParentMu, Time, Pos, Vel);
-        Out.Add(Body.Parent == INDEX_NONE || !Out.IsValidIndex(Body.Parent) ? Pos : Out[Body.Parent] + Pos);
-    }
-    return Out;
 }
 } // namespace McpOrbit

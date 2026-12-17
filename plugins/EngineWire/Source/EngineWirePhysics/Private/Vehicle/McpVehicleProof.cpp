@@ -10,6 +10,7 @@
 #include "Foundation/Solvers/Validated/McpTaylorFlow.h"
 #include "Async/ParallelFor.h"
 #include "HAL/PlatformTime.h"
+#include "McpPhysicsLatent.h"
 
 namespace McpVehicle
 {
@@ -22,10 +23,11 @@ struct FBoxResult
     bool bProved = false;
     double SideSlipDeg = 0.0;
     double SettledBy = 0.0;
+    bool bOutOfTime = false; // the proof's budget ran out inside this box
     FString Why;
 };
 
-FBoxResult ProveBox(const FVehicle& V, const FSpinBox& Box, const FInputs& In, bool bFromStart)
+FBoxResult ProveBox(const FVehicle& V, const FSpinBox& Box, const FInputs& In, bool bFromStart, const McpPhysicsLatent::FDeadline& Deadline)
 {
     FBoxResult Out;
     const double U = Box.Speed;
@@ -59,6 +61,11 @@ FBoxResult ProveBox(const FVehicle& V, const FSpinBox& Box, const FInputs& In, b
         // steady turns leave the chord the centre follows, and only an ellipse that holds them all can be inward
         for (double Grow = 1.05; Grow < 1e6; Grow *= 2.0)
         {
+            if (Deadline.Passed())
+            {
+                Out.bOutOfTime = true;
+                return false;
+            }
             const double C = C0 * Grow;
             const double Reach = FMath::Max(FMath::Abs(E.Hat[0] + (In.Lo - E.Mid) * E.Grad[0]), FMath::Abs(E.Hat[0] + (In.Hi - E.Mid) * E.Grad[0])) * SV
                 + SV * FMath::Sqrt(C * E.PinvVV);
@@ -66,7 +73,7 @@ FBoxResult ProveBox(const FVehicle& V, const FSpinBox& Box, const FInputs& In, b
             {
                 return false;
             }
-            if (Inwards(V, U, In, E, FMath::Sqrt(C), Box.bAffine, Box.MaxPatches))
+            if (Inwards(V, U, In, E, FMath::Sqrt(C), Box.bAffine, Box.MaxPatches, Deadline))
             {
                 Worst = FMath::Max(Worst, Reach);
                 Out.SettledBy = At;
@@ -85,6 +92,11 @@ FBoxResult ProveBox(const FVehicle& V, const FSpinBox& Box, const FInputs& In, b
         },
         Box.Settle, Settings,
         [&](const McpValidated::FFlowStep& Step) {
+            if (Deadline.Passed())
+            {
+                Out.bOutOfTime = true;
+                return false;
+            }
             Worst = FMath::Max(Worst, Step.Enclosure[0].Mag());
             if (Worst > MaxLat)
             {
@@ -103,6 +115,10 @@ FBoxResult ProveBox(const FVehicle& V, const FSpinBox& Box, const FInputs& In, b
             }
             return !Certify(End, Step.T1);
         });
+    if (Out.bOutOfTime)
+    {
+        return Out; // unproved for want of time, not of a certificate
+    }
     if (!bSettled && bFromStart)
     {
         // The flow did not settle (its enclosure grew through the transient): from straight running itself, an
@@ -125,21 +141,6 @@ FBoxResult ProveBox(const FVehicle& V, const FSpinBox& Box, const FInputs& In, b
         Out.Why = Run.bProved ? FString::Printf(TEXT("not settled into an invariant ellipse by %.3g s"), Box.Settle) : Run.Why;
     }
     return Out;
-}
-/** Where the steady turn of a held input keeps a wheel at its grip edge (within 3%), the sideslip there is restored by
- *  nothing past it (a clipped wheel's force does not grow), so no ellipse about it is inward: said, for the why. */
-FString EdgeOf(const FVehicle& V, double U, const TArray<double>& Delta)
-{
-    const FSteady Turn = SteadyTurn(V, U, Delta);
-    FString Wheels;
-    for (int32 I = 0; Turn.bFound && I < Turn.GripUse.Num(); ++I)
-    {
-        if (FMath::Abs(Turn.GripUse[I] - 1.0) < 0.03)
-        {
-            Wheels += FString::Printf(TEXT("%s%d (%s)"), Wheels.IsEmpty() ? TEXT("") : TEXT(", "), I, V.Wheels[I].Axle == 0 ? TEXT("front") : TEXT("rear"));
-        }
-    }
-    return Wheels.IsEmpty() ? FString() : FString::Printf(TEXT("; its steady turn holds wheels %s at their grip edge, where a clipped tyre's force no longer restores the sideslip"), *Wheels);
 }
 } // namespace
 
@@ -193,7 +194,8 @@ FSpinProof ProveSpin(const FVehicle& Vehicle, const FSpinBox& Box, FSteerLaw Ste
     }
     struct FTodo { double Lo, Hi; int32 Depth; };
     TArray<FTodo> Todo = {{-Box.InputMax, 0.0, 0}, {0.0, Box.InputMax, 0}};
-    const double Began = FPlatformTime::Seconds();
+    // one wall-clock budget for the whole proof, checked inside every box's flow and boundary search too
+    const McpPhysicsLatent::FDeadline Deadline(Box.MaxSeconds);
     // in rounds: every box of a round is proved at once (they are independent), the unproved ones split for the next
     while (Todo.Num() > 0)
     {
@@ -207,10 +209,10 @@ FSpinProof ProveSpin(const FVehicle& Vehicle, const FSpinBox& Box, FSteerLaw Ste
         TArray<bool> bRan;
         bRan.Init(false, Todo.Num());
         ParallelFor(Todo.Num(), [&](int32 Index) {
-            if (FPlatformTime::Seconds() - Began <= Box.MaxSeconds)
+            if (!Deadline.Passed())
             {
                 // the flow first, for the tightest bound; at the finest split, also straight from the start
-                Results[Index] = ProveBox(Vehicle, Box, Inputs[Index], Todo[Index].Depth >= Box.MaxDepth);
+                Results[Index] = ProveBox(Vehicle, Box, Inputs[Index], Todo[Index].Depth >= Box.MaxDepth, Deadline);
                 bRan[Index] = true;
             }
         });
@@ -220,7 +222,7 @@ FSpinProof ProveSpin(const FVehicle& Vehicle, const FSpinBox& Box, FSteerLaw Ste
         {
             const FTodo& Each = Todo[Index];
             const FBoxResult& Result = Results[Index];
-            if (!bRan[Index])
+            if (!bRan[Index] || Result.bOutOfTime)
             {
                 ++Skipped;
                 continue;
@@ -252,7 +254,7 @@ FSpinProof ProveSpin(const FVehicle& Vehicle, const FSpinBox& Box, FSteerLaw Ste
                 Out.Why = FString::Printf(TEXT("inputs %.4g to %.4g: %s%s"), Each.Lo, Each.Hi, *Result.Why, *EdgeOf(Vehicle, Box.Speed, Delta));
             }
         }
-        if (Skipped > 0 || (Next.Num() > 0 && FPlatformTime::Seconds() - Began > Box.MaxSeconds))
+        if (Skipped > 0 || (Next.Num() > 0 && Deadline.Passed()))
         {
             // out of time: the boxes not run and every split left are unproved
             const int32 Left = Skipped + Next.Num();

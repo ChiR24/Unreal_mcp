@@ -1,8 +1,9 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// compile_flight's request read into an aircraft (McpFlightSpec.h): the actor and its physics body, the geometry, the
-// derivatives given over the defaults (a Navion-like light aircraft, Nelson, Flight Stability and Automatic Control,
-// appendix B), the trim speed and what to prove; and the body made one Chaos flies as the model assumes.
+// compile_flight's request read into an aircraft (McpFlightSpec.h): the actor (its physics body is read from it each
+// time it is needed, never kept), the geometry, the derivatives given over the defaults (a Navion-like light aircraft,
+// Nelson, Flight Stability and Automatic Control, appendix B), the trim speed and what to prove; and the body made one
+// Chaos flies as the model assumes.
 
 #include "Flight/McpFlightSpec.h"
 
@@ -32,17 +33,18 @@ double Radians(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Key, double 
 bool ReadFlightSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, FSpec& Out, FString& Why, FString& Code)
 {
     const FString Name = GetJsonStringField(Payload, TEXT("aircraft"));
-    Out.Aircraft = Name.IsEmpty() ? nullptr : FindActorByNameInWorldForMcp(&World, Name, false);
-    if (!Out.Aircraft)
+    AActor* Aircraft = Name.IsEmpty() ? nullptr : FindActorByNameInWorldForMcp(&World, Name, false);
+    if (!Aircraft)
     {
         return Refuse(Why, Code, Name.IsEmpty() ? FString(TEXT("aircraft must name the actor to fly.")) : FString::Printf(TEXT("No actor '%s' in the level."), *Name),
                       Name.IsEmpty() ? TEXT("INVALID_ARGUMENT") : TEXT("ACTOR_NOT_FOUND"));
     }
-    Out.Body = BodyOf(*Out.Aircraft);
-    if (!Out.Body)
+    if (!BodyOf(*Aircraft))
     {
-        return Refuse(Why, Code, FString::Printf(TEXT("%s has no primitive component at its root for Chaos to fly."), *Out.Aircraft->GetActorLabel()), TEXT("NO_PHYSICS_BODY"));
+        return Refuse(Why, Code, FString::Printf(TEXT("%s has no primitive component at its root for Chaos to fly."), *Aircraft->GetActorLabel()), TEXT("NO_PHYSICS_BODY"));
     }
+    Out.Aircraft = Aircraft;
+    Out.AircraftLabel = Aircraft->GetActorLabel();
     FAircraft& A = Out.Model;
     A.Area = Positive(Payload, TEXT("wingAreaCm2"));
     A.Chord = Positive(Payload, TEXT("chordCm"));
@@ -91,12 +93,24 @@ bool ReadFlightSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, FSpec
     {
         return Refuse(Why, Code, TEXT("inertiaKgCm2 is three moments above 0, about the body's x, y and z."), TEXT("INVALID_ARGUMENT"));
     }
+    const FVector& I = Out.Inertia;
+    if (!I.IsZero() && FMath::Min3(I.Y + I.Z - I.X, I.X + I.Z - I.Y, I.X + I.Y - I.Z) <= 0.0)
+    {
+        return Refuse(Why, Code, TEXT("inertiaKgCm2 breaks the triangle inequality (each moment must be less than the sum of the other two), as no rigid body can."), TEXT("INVALID_ARGUMENT"));
+    }
     return true;
 }
 
-bool PrepareBody(FSpec& Spec, FString& Why)
+bool PrepareBody(AActor& Aircraft, FSpec& Spec, FString& Why)
 {
-    UPrimitiveComponent& Body = *Spec.Body;
+    // read now: an undo since the last call may have rerun a Blueprint aircraft's construction script, making its root anew
+    UPrimitiveComponent* Root = BodyOf(Aircraft);
+    if (!Root)
+    {
+        Why = FString::Printf(TEXT("%s has no primitive component at its root for Chaos to fly."), *Aircraft.GetActorLabel());
+        return false;
+    }
+    UPrimitiveComponent& Body = *Root;
     Body.Modify();
     Body.SetMobility(EComponentMobility::Movable);
     Body.SetSimulatePhysics(true);
@@ -117,13 +131,9 @@ bool PrepareBody(FSpec& Spec, FString& Why)
         // d_i = (Ix + Iy + Iz) / 2 - I_i (the m s_i^2 / 12 of the equivalent box) goes as the scale squared, with or
         // without the mass scaling some versions add. Each round reads the moments back and moves the scale by
         // sqrt(target share / held share); without the mass term one round is exact, with it the rounds contract.
+        // each share above 0: ReadFlightSpec refused moments breaking the triangle inequality
         const FVector Target = Spec.Inertia;
         const FVector Share = FVector(Target.Y + Target.Z - Target.X, Target.X + Target.Z - Target.Y, Target.X + Target.Y - Target.Z) * 0.5;
-        if (Share.GetMin() <= 0.0)
-        {
-            Why = TEXT("inertiaKgCm2 breaks the triangle inequality (each moment must be less than the sum of the other two), as no rigid body can.");
-            return false;
-        }
         Body.BodyInstance.InertiaTensorScale = FVector::OneVector;
         Body.RecreatePhysicsState();
         for (int32 Round = 0; Round < 8; ++Round)
@@ -137,7 +147,7 @@ bool PrepareBody(FSpec& Spec, FString& Why)
             const FVector Held = FVector(Now.Iy + Now.Iz - Now.Ix, Now.Ix + Now.Iz - Now.Iy, Now.Ix + Now.Iy - Now.Iz) * 0.5;
             if (Held.GetMin() <= 0.0)
             {
-                Why = FString::Printf(TEXT("The collision of %s is flat along an axis, so its inertia cannot be scaled to inertiaKgCm2: give it thickness on every axis."), *Body.GetOwner()->GetActorLabel());
+                Why = FString::Printf(TEXT("The collision of %s is flat along an axis, so its inertia cannot be scaled to inertiaKgCm2: give it thickness on every axis."), *Aircraft.GetActorLabel());
                 return false;
             }
             const FVector Step(FMath::Sqrt(Share.X / Held.X), FMath::Sqrt(Share.Y / Held.Y), FMath::Sqrt(Share.Z / Held.Z));

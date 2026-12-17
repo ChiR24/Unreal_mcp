@@ -108,22 +108,48 @@ bool ApplyTyres(const TSharedPtr<FJsonObject>& Payload, FCar& Car, TSharedPtr<FJ
     return true;
 }
 
-void WriteGraph(UObject& Defaults, const FGraph& Graph)
+namespace
+{
+/** The LateralSlipGraph field of a wheel class's defaults; null when the class has none of the curve type. */
+const FStructProperty* SlipGraphField(const UObject& Defaults)
 {
     const FStructProperty* Field = CastField<FStructProperty>(Defaults.GetClass()->FindPropertyByName(TEXT("LateralSlipGraph")));
-    if (!Field || Field->Struct != FRuntimeFloatCurve::StaticStruct())
-    {
-        return;
-    }
-    FRuntimeFloatCurve& Curve = *Field->ContainerPtrToValuePtr<FRuntimeFloatCurve>(&Defaults);
-    Curve.ExternalCurve = nullptr;
-    FRichCurve& Keys = Curve.EditorCurveData;
+    return Field && Field->Struct == FRuntimeFloatCurve::StaticStruct() ? Field : nullptr;
+}
+
+/** Graph's keys as a wheel holds them: one at each sample point, force / 10000, linear between. */
+void SlipGraphKeys(const FGraph& Graph, FRichCurve& Keys)
+{
     Keys.Reset();
     for (int32 K = 0; K < Graph.Y.Num(); ++K)
     {
         const FKeyHandle Key = Keys.AddKey(static_cast<float>(Graph.X[K]), static_cast<float>(Graph.Y[K] / 10000.0));
         Keys.SetKeyInterpMode(Key, RCIM_Linear);
     }
+}
+} // namespace
+
+void WriteGraph(UObject& Defaults, const FGraph& Graph)
+{
+    if (const FStructProperty* Field = SlipGraphField(Defaults))
+    {
+        FRuntimeFloatCurve& Curve = *Field->ContainerPtrToValuePtr<FRuntimeFloatCurve>(&Defaults);
+        Curve.ExternalCurve = nullptr;
+        SlipGraphKeys(Graph, Curve.EditorCurveData);
+    }
+}
+
+bool HoldsGraph(const UObject& Defaults, const FGraph& Graph)
+{
+    const FStructProperty* Field = SlipGraphField(Defaults);
+    if (!Field)
+    {
+        return true; // WriteGraph writes nothing there either
+    }
+    const FRuntimeFloatCurve& Curve = *Field->ContainerPtrToValuePtr<FRuntimeFloatCurve>(&Defaults);
+    FRichCurve Keys;
+    SlipGraphKeys(Graph, Keys);
+    return !Curve.ExternalCurve && Curve.EditorCurveData.Keys == Keys.Keys;
 }
 
 FString GraphTag(const FGraph& Graph)
