@@ -3,6 +3,7 @@
 // Chaos's lateral slip graph and the Magic Formula fit (McpVehicleTyre.h).
 
 #include "Vehicle/McpVehicleTyre.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 
 #include "Foundation/Solvers/Validated/McpDualTune.h"
 

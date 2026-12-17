@@ -5,6 +5,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 
 #include "Dom/JsonObject.h"
+#include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -99,7 +100,10 @@ bool UEngineWireSubsystem::HandleImportAsset(
 
           IAssetTools &AssetTools = FModuleManager::LoadModuleChecked<FAssetToolsModule>("AssetTools").Get();
           UAutomatedAssetImportData *ImportData = NewObject<UAutomatedAssetImportData>();
-          ImportData->bReplaceExisting = true;
+          // The importer writes over an asset only with overwrite: on every engine it otherwise keeps what stands at a
+          // place (a second mesh of the file named like one already in the folder), and where the stack can be set the
+          // file's asset takes a free name instead (UMcpImportNamesPipeline).
+          ImportData->bReplaceExisting = bOverwrite;
           ImportData->DestinationPath = DestPath;
           ImportData->Filenames = {ResolvedSourcePath};
           FString SetupError, SetupCode;
@@ -116,9 +120,10 @@ bool UEngineWireSubsystem::HandleImportAsset(
           }
           TArray<FString> ImporterLines;
           TArray<UObject *> ImportedAssets;
+          TArray<FMcpImportClash> Clashes;
           {
             FMcpImportLogCapture Capture;
-            ImportedAssets = McpImportAndCollect(AssetTools, ImportData, DestPath, DestName);
+            ImportedAssets = McpImportAndCollect(AssetTools, ImportData, DestPath, DestName, Clashes);
             ImporterLines = Capture.Take();
           }
 
@@ -131,6 +136,10 @@ bool UEngineWireSubsystem::HandleImportAsset(
             FString Code;
             FString Problem = McpTakeProblem(FbxOptions, *Asset, ImportedAssets, Code);
             FString FinalAssetPath = Asset->GetPathName();
+            // What the import made, by package, before the rename below: the clash warnings are judged by it.
+            const TSet<FString> MadePackages = McpPackagesOf(ImportedAssets);
+            const FString PrimaryWas = Asset->GetOutermost()->GetName();
+            FString PrimaryIs;
             if (Problem.IsEmpty() && Asset->GetName() != DestName) {
               FAssetRenameData RenameData(Asset, DestPath, DestName);
               // After a rename the Asset pointer may be stale, so the path comes from the destination.
@@ -139,6 +148,7 @@ bool UEngineWireSubsystem::HandleImportAsset(
               Problem = bRenamed ? Problem : FString::Printf(TEXT("The import came in as %s but could not take the name %s; it keeps its own."),
                                                                *FinalAssetPath, *(DestPath / DestName));
               FinalAssetPath = bRenamed ? McpToObjectPath(DestPath / DestName) : FinalAssetPath;
+              PrimaryIs = bRenamed ? FString(FPackageName::ObjectPathToPackageName(FinalAssetPath)) : FString();
             }
 
             TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
@@ -151,6 +161,7 @@ bool UEngineWireSubsystem::HandleImportAsset(
             McpDescribeImport(ImportedAssets, Asset, ImportedAsset, Resp);
             // After McpDescribeImport, which sets the warnings: a mesh wound inside out is added to them.
             McpMeshCheck::AppendInsideOutWarnings(ImportedAssets, Resp);
+            McpAppendClashWarnings(Clashes, MadePackages, PrimaryWas, PrimaryIs, Resp);
             Resp->SetBoolField(TEXT("saved"), bSave && McpSaveImports(ImportedAsset, Asset, ImportedAssets));
             StrongThis->SendAutomationResponse(Socket, RequestId, Problem.IsEmpty(),
                                                Problem.IsEmpty() ? FString(TEXT("Asset imported")) : Problem, Resp, Code);

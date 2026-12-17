@@ -130,7 +130,7 @@ bool Bake(const FField& Field, const FPrecip& Precip, double DepthScaleCm, const
                     }
                     double Sum = 0.0;
                     int32 Count = 0;
-                    for (const FIntPoint D : {FIntPoint(1, 0), FIntPoint(-1, 0), FIntPoint(0, 1), FIntPoint(0, -1)})
+                    for (const FIntPoint& D : {FIntPoint(1, 0), FIntPoint(-1, 0), FIntPoint(0, 1), FIntPoint(0, -1)})
                     {
                         const int32 Xn = X + D.X, Yn = Y + D.Y;
                         if (Xn >= 0 && Yn >= 0 && Xn < N && Yn < N && Was[Yn * N + Xn])

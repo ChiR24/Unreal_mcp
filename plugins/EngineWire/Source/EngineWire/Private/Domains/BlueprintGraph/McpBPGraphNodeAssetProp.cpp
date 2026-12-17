@@ -1,6 +1,7 @@
 #include "Domains/BlueprintGraph/McpBPGraphPrivate.h"
 
 #include "AnimGraphNode_Base.h"
+#include "Core/Compatibility/McpAnimGraphNodeCompat.h"
 #include "UObject/UnrealType.h"
 
 namespace McpBlueprintGraphHandlers
@@ -61,7 +62,7 @@ bool McpTrySetNodeAssetPropertyForMcp(UEdGraphNode* TargetNode,
         return true;
     }
     const UAnimGraphNode_Base* AnimNode = Cast<UAnimGraphNode_Base>(TargetNode);
-    FStructProperty* NodeStruct = AnimNode ? AnimNode->GetFNodeProperty() : nullptr;
+    FStructProperty* NodeStruct = McpAnimNodeProperty(AnimNode);
     FProperty* Member = NodeStruct && NodeStruct->Struct ? NodeStruct->Struct->FindPropertyByName(Wanted) : nullptr;
     if (!Member)
     {
