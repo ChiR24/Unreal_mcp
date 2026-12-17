@@ -41,8 +41,13 @@ describe('undo and redo of a step that changed a Blueprint', () => {
   const transactions = readFileSync('plugins/EngineWire/Source/EngineWire/Private/Domains/ControlEditor/McpEditorTransactions.cpp', 'utf8').replace(/\r\n/gu, '\n');
 
   it('warn which Blueprints are left needing a compile', () => {
-    const after = transactions.slice(transactions.indexOf('const bool bDone = bUndo ? GEditor->UndoTransaction() : GEditor->RedoTransaction();'));
-    expect(after).toContain('Step->GetTransactionObjects(Touched);');
+    const applied = transactions.indexOf('const bool bDone = bUndo ? GEditor->UndoTransaction() : GEditor->RedoTransaction();');
+    const after = transactions.slice(applied);
+    // The step's Blueprints are read before it is applied (applying it can clear the history it lives in), and kept
+    // weakly: nothing is read from the step afterwards.
+    expect(transactions.slice(0, applied)).toMatch(/if \(Step\) \{\s*TArray<UObject \*> Touched;\s*Step->GetTransactionObjects\(Touched\);/u);
+    expect(transactions.slice(0, applied)).toContain('TArray<TWeakObjectPtr<UBlueprint>> StepBlueprints;');
+    expect(after).not.toContain('Step->');
     expect(after).toContain('if (Blueprint && Blueprint->Status == BS_Dirty)');
     expect(after).toContain('Not compiled since: %s.');
     // Named, never compiled here: a compile could clear the history redo needs.

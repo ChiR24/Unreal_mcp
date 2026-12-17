@@ -54,6 +54,19 @@ void RunUndoRedo(UEngineWireSubsystem *Bridge, const FString &RequestId,
                               nullptr);
     return;
   }
+  // The Blueprints the step touches, read before it is applied: applying a step can clear the history it lives in
+  // (the step is then gone), and what it touched may be collected.
+  TArray<TWeakObjectPtr<UBlueprint>> StepBlueprints;
+  if (Step) {
+    TArray<UObject *> Touched;
+    Step->GetTransactionObjects(Touched);
+    for (UObject *Object : Touched) {
+      UBlueprint *Own = Cast<UBlueprint>(Object);
+      if (UBlueprint *Blueprint = Own ? Own : Object ? Object->GetTypedOuter<UBlueprint>() : nullptr) {
+        StepBlueprints.AddUnique(Blueprint);
+      }
+    }
+  }
   const bool bDone = bUndo ? GEditor->UndoTransaction() : GEditor->RedoTransaction();
   TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
   Resp->SetStringField(TEXT("command"), bUndo ? TEXT("Undo") : TEXT("Redo"));
@@ -67,12 +80,9 @@ void RunUndoRedo(UEngineWireSubsystem *Bridge, const FString &RequestId,
   // A Blueprint the step changed is left needing a compile: until then its class and the actors placed from it are
   // as before (a component taken back by undo stayed on placed actors). The engine compiles nothing on undo, and
   // compiling here could clear the history redo needs, so the reply says which ones to compile.
-  TArray<UObject *> Touched;
-  Step->GetTransactionObjects(Touched);
   TArray<FString> Stale;
-  for (UObject *Object : Touched) {
-    UBlueprint *Own = Cast<UBlueprint>(Object);
-    UBlueprint *Blueprint = Own ? Own : Object ? Object->GetTypedOuter<UBlueprint>() : nullptr;
+  for (const TWeakObjectPtr<UBlueprint> &Touched : StepBlueprints) {
+    const UBlueprint *Blueprint = Touched.Get();
     if (Blueprint && Blueprint->Status == BS_Dirty) {
       Stale.AddUnique(Blueprint->GetPathName());
     }
