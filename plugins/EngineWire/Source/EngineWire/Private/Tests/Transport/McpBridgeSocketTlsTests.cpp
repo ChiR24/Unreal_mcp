@@ -49,11 +49,63 @@ bool FMcpBridgeSocketTlsStoppedReadingTest::RunTest(const FString& Parameters)
 	bDone = true;
 	GivesUp.Wait();
 	PumpGameThread([&Tls] { return Tls.Closed > 0; }, 5.0);
+	// The fixture still holds the connection, as a caller may: its peer sees it end all the same.
+	const bool bPeerSeesEnd = bPeerThere && Tls.Peer.EndsWithin(10.0);
 
 	TestTrue(TEXT("a reply the peer does not read is refused"), bRefused);
 	TestTrue(FString::Printf(TEXT("while the peer still holds its connection (longest send %.2f s, %d replies went)"), Longest, Sent),
 		bPeerThere && Longest < 10.0);
 	TestEqual(TEXT("and the connection ends"), Tls.Closed, 1);
+	TestTrue(TEXT("its peer seeing it end while the connection is still held"), bPeerSeesEnd);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpBridgeSocketTlsCloseWhileWriteWaitsTest, "EngineWire.Transport.SocketTls.CloseWhileWriteWaits",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpBridgeSocketTlsCloseWhileWriteWaitsTest::RunTest(const FString& Parameters)
+{
+	using namespace McpBridgeSocketTls;
+	FTlsConnection Tls;
+	if (!Tls.Open(*this))
+	{
+		return false;
+	}
+	// The peer reads nothing. A writer on another thread sends replies until one waits on the full socket, holding the
+	// connection's send lock for up to 2 s; the owner then closes the connection. The close does not wait for that write,
+	// and the write ends with it.
+	std::atomic<double> WaitingSince{0.0};
+	std::atomic<double> WriterEnded{0.0};
+	const FString Reply = FString::ChrN(256 * 1024, TEXT('r'));
+	TFuture<void> Writer = Async(EAsyncExecution::Thread, [&Tls, &Reply, &WaitingSince, &WriterEnded] {
+		for (int32 Count = 0; Count < 128; ++Count)
+		{
+			WaitingSince = FPlatformTime::Seconds();
+			const bool bSent = Tls.Connection->Send(Reply);
+			WaitingSince = 0.0;
+			if (!bSent)
+			{
+				break;
+			}
+		}
+		WriterEnded = FPlatformTime::Seconds();
+	});
+	// A send that has not returned for 0.3 s waits on the peer: each one that goes takes a few milliseconds.
+	const double GiveUp = FPlatformTime::Seconds() + 10.0;
+	double Since = 0.0;
+	while (FPlatformTime::Seconds() < GiveUp && !((Since = WaitingSince) > 0.0 && FPlatformTime::Seconds() - Since > 0.3))
+	{
+		FPlatformProcess::Sleep(0.01f);
+	}
+	const bool bWriteWaits = WaitingSince > 0.0;
+	const double CloseAt = FPlatformTime::Seconds();
+	Tls.Connection->Close();
+	const double CloseTook = FPlatformTime::Seconds() - CloseAt;
+	Writer.Wait();
+	const double WriteEndedAfter = WriterEnded - CloseAt;
+
+	TestTrue(TEXT("a write waits on the peer"), bWriteWaits);
+	TestTrue(FString::Printf(TEXT("the close does not wait for it (%.2f s)"), CloseTook), CloseTook < 0.5);
+	TestTrue(FString::Printf(TEXT("and the write ends with the close (%.2f s after it)"), WriteEndedAfter), WriteEndedAfter < 0.5);
 	return true;
 }
 

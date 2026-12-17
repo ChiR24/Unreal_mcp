@@ -121,6 +121,27 @@ struct FPeer
 		return Error == SSL_ERROR_WANT_READ || Error == SSL_ERROR_WANT_WRITE;
 	}
 
+	// Reads, and drops, what arrives until the connection ends: true when it ends within Seconds.
+	bool EndsWithin(const double Seconds)
+	{
+		const double Deadline = FPlatformTime::Seconds() + Seconds;
+		while (FPlatformTime::Seconds() < Deadline)
+		{
+			const bool bOpen = ReadSome();
+			const bool bRead = Received.Num() > 0;
+			Received.Reset();
+			if (!bOpen)
+			{
+				return true;
+			}
+			if (!bRead)
+			{
+				FPlatformProcess::Sleep(0.001f);
+			}
+		}
+		return false;
+	}
+
 	// TLS over the pair's client end, then the WebSocket upgrade, its 101 response read.
 	bool Open(FSocket*& Client)
 	{
