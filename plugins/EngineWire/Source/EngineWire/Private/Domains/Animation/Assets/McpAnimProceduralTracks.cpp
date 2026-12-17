@@ -66,13 +66,17 @@ void SetFrameRateVia(UAnimSequence *Sequence, const FFrameRate &Target) {
     Sequence->GetController().SetNumberOfFrames(FFrameNumber(static_cast<int32>(Across / FMath::Max<int64>(1, Shared))));
   }
 #endif
-  if (FrameRate > 0 && Current.Denominator == 1 && Current.Numerator > 0 &&
-      !Target.IsMultipleOf(Current) && !Target.IsFactorOf(Current)) {
+  if (FrameRate > 0 && Current.Denominator > 0 && Current.Numerator > 0 && !Target.IsMultipleOf(Current) && !Target.IsFactorOf(Current)) {
+    // A fractional current rate (an imported 29.97 fps clip is 30000/1001) meets a whole one too: reduced to A/B, the
+    // least common multiple of A/B and FrameRate is lcm(A, FrameRate) fps (29.97 and 120 meet at 30000).
+    const int32 A = Current.Numerator / FMath::Max(1, FMath::GreatestCommonDivisor(Current.Numerator, Current.Denominator));
+    const int32 Shared = FMath::Max(1, FMath::GreatestCommonDivisor(A, FrameRate));
 #if MCP_HAS_ANIM_DATA_FRAME_COUNT
-    // One second converts exactly at every whole rate; the new clip's single 1/30 s frame does not and warned.
-    Sequence->GetController().SetNumberOfFrames(FFrameNumber(Current.Numerator));
+    // One second converts exactly at every whole rate (B is 1); the new clip's single 1/30 s frame does not and warned.
+    // At a fractional rate the length both grids hold is A / gcd(A, FrameRate) of its frames (250 at 29.97 for 120 fps).
+    Sequence->GetController().SetNumberOfFrames(FFrameNumber(static_cast<int64>(A) * Current.Denominator == Current.Numerator ? A : A / Shared));
 #endif
-    Sequence->GetController().SetFrameRate(FFrameRate(FMath::LeastCommonMultiplier(Current.Numerator, FrameRate), 1));
+    Sequence->GetController().SetFrameRate(FFrameRate(A / Shared * FrameRate, 1));
   }
   Sequence->GetController().SetFrameRate(Target);
   // The sequence samples (and compresses) at its target rate, which a new sequence takes from the project default
