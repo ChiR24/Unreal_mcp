@@ -218,6 +218,40 @@ bool FMcpBakeTest::RunTest(const FString& Parameters)
 	const bool bUnder = UnderHigh.NearestAlong(At, Up, 3.0, 3.0, Height, Tri, Bary);
 	TestTrue(FString::Printf(TEXT("a surface under the low reads negative (h %.4f)"), Height), bUnder && FMath::IsNearlyEqual(Height, -0.3, 1e-9));
 	TestFalse(TEXT("nothing within the front and rear distances"), UnderHigh.NearestAlong(At, Up, 3.0, 0.2, Height, Tri, Bary));
+	// The BVH a part at a time: hits over many parts are those of one BVH over all, and a stop while the parts are built
+	// leaves it unbuilt with no part built after it.
+	McpSpatial::FMesh Layers;
+	for (int32 Layer = 0; Layer < 2; ++Layer)
+	{
+		const int32 B = Layers.Positions.Num();
+		for (int32 V = 0; V < 21 * 21; ++V) Layers.Positions.Add(FVector3d(V % 21 * 0.5 - 5.0, V / 21 * 0.5 - 5.0, -Layer + 0.01 * FMath::Sin(V % 21 + 3.0 * (V / 21))));
+		for (int32 Y = 0; Y < 20; ++Y)
+			for (int32 X = 0; X < 20; ++X)
+			{
+				const int32 C = B + Y * 21 + X;
+				Layers.Indices.Append({C, C + 1, C + 22, C, C + 22, C + 21});
+				Layers.TriGroups.Append({Layer, Layer});
+			}
+	}
+	int32 PartsBuilt = 0, PartsOf = 0, BuiltBeforeStop = 0;
+	const FHigh InParts(Layers, nullptr, [&PartsBuilt, &PartsOf](int32 Built, int32 Parts) { PartsBuilt = Built; PartsOf = Parts; }, 100);
+	const FHigh InOne(Layers);
+	TestTrue(FString::Printf(TEXT("built in %d parts of at most 100 triangles"), PartsOf), InParts.Built() && PartsOf == 16 && PartsBuilt == PartsOf);
+	bool bSame = true;
+	for (int32 R = 0; R < 64; ++R)
+	{
+		const FVector3d From(FMath::Sin(R * 1.7) * 3.0, FMath::Cos(R * 2.3) * 3.0, R % 2 ? 3.0 : -4.0);
+		const FVector3d Dir = FVector3d(FMath::Sin(R * 0.9) * 0.4, FMath::Cos(R * 1.1) * 0.4, R % 2 ? -1.0 : 1.0).GetSafeNormal();
+		double TParts = 0.0, TOne = 0.0;
+		int32 TriParts = INDEX_NONE, TriOne = INDEX_NONE;
+		FVector3d BParts, BOne;
+		const bool bParts = InParts.Hit(From, Dir, 10.0, TParts, TriParts, BParts), bOne = InOne.Hit(From, Dir, 10.0, TOne, TriOne, BOne);
+		bSame &= bParts && bOne && FMath::IsNearlyEqual(TParts, TOne, 1e-12) && InParts.Point(TriParts, BParts).Equals(InOne.Point(TriOne, BOne), 1e-9);
+	}
+	TestTrue(TEXT("64 rays hit the same nearest point over the parts as over one BVH"), bSame);
+	std::atomic<bool> StopAtPart{false};
+	const FHigh Halted(Layers, &StopAtPart, [&StopAtPart, &BuiltBeforeStop](int32 Built, int32) { BuiltBeforeStop = Built; StopAtPart = true; }, 100);
+	TestTrue(TEXT("a stop while the BVH is built leaves it unbuilt, no part built after it"), !Halted.Built() && BuiltBeforeStop == 1);
 	// A two-tile bake stopped once its second tile begins: false, and nothing of that tile is encoded.
 	FLow Quads;
 	for (int32 Tile = 0; Tile < 2; ++Tile)

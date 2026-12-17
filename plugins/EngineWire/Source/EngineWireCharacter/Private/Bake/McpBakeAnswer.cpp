@@ -60,7 +60,10 @@ bool RunBake(FBakeWork& W, const McpCharWork::FRun& Run)
 	Run.Progress(1.0f, TEXT("indexing the high mesh"));
 	if (Run.Stopped()) return false;
 	W.HighFingerprint = McpCharRevision::Fingerprint(W.HighMesh);
-	const FHigh High(W.HighMesh, Run.Flag());
+	const FHigh High(W.HighMesh, Run.Flag(), [&Run](int32 Built, int32 Parts)
+	{
+		Run.Progress(1.0f + 3.0f * Built / Parts, FString::Printf(TEXT("indexing the high mesh, part %d of %d"), Built, Parts));
+	});
 	W.HighTriangles = High.Indices.Num() / 3;
 	W.HighMesh = McpSpatial::FMesh(); // the BVH holds its own copy of what the rays need
 	if (Run.Stopped() || !High.Built()) return false;

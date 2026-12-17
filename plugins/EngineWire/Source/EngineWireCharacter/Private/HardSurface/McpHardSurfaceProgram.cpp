@@ -144,12 +144,18 @@ bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, 
 				McpSpatial::FRepairOptions Options;
 				Options.Mode = McpSpatial::ERepairMode::Exact;
 				Options.SolidifyThickness = 0.0;
+				// What the program can still take of this part's copies bounds the repair's union of shells that pass
+				// through each other, before the union runs and before its result is measured.
+				Options.MaxOutputTriangles = int32(FMath::Clamp<int64>((MaxProgramTriangles - Handed) / (int64(Part.Count) * Part.RadialCount), 1, MAX_int32));
 				McpSpatial::FMesh Repaired;
 				McpSpatial::FRepairReport Report;
 				if (!McpSpatial::Repair(Local, Options, Repaired, Report))
 				{
-					OutError = FString::Printf(TEXT("%s (%s) is not a closed manifold and the exact repair could not close it: %s"), *Part.Name, *Part.MeshPath, *Report.Error);
-					OutCode = TEXT("NOT_REPAIRABLE_EXACTLY");
+					const bool bLarge = Report.ErrorCode == TEXT("RESULT_TOO_LARGE");
+					OutError = bLarge ? FString::Printf(TEXT("%s (%s) is not a closed manifold, and its exact repair would hand the booleans more than the program can take (at most %lld triangles a program): %s. Nothing was built."),
+						*Part.Name, *Part.MeshPath, MaxProgramTriangles, *Report.Error)
+						: FString::Printf(TEXT("%s (%s) is not a closed manifold and the exact repair could not close it: %s"), *Part.Name, *Part.MeshPath, *Report.Error);
+					OutCode = bLarge ? TEXT("BUDGET_EXCEEDED") : TEXT("NOT_REPAIRABLE_EXACTLY");
 					return false;
 				}
 				Local = MoveTemp(Repaired);

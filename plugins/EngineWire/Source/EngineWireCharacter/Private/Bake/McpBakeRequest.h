@@ -18,8 +18,10 @@ class FHigh
 {
 public:
 	/** The high mesh welded, with its normals, curvature and BVH; with Stop set while it is built (read every 65536
-	 *  vertices or triangles, and before the BVH, which the engine builds to its end once begun), it is left unbuilt. */
-	FHigh(const McpSpatial::FMesh& Mesh, const std::atomic<bool>* Stop = nullptr);
+	 *  vertices or triangles, at each split of the triangles into parts and after each part's BVH, which the engine
+	 *  builds to its end once begun), it is left unbuilt. The BVH is built a part of at most PartTriangles at a time
+	 *  (tests use fewer), OnPart told after each part with how many are built of how many. */
+	FHigh(const McpSpatial::FMesh& Mesh, const std::atomic<bool>* Stop = nullptr, TFunction<void(int32 Built, int32 Parts)> OnPart = nullptr, int32 PartTriangles = 1 << 18);
 	~FHigh();
 	/** Whether it was built to its end (false: stopped, and nothing may be asked of it). */
 	bool Built() const { return Tree.IsValid(); }
@@ -101,8 +103,9 @@ int64 BakeBytes(int32 Resolution, int32 Tiles, bool bBaseColor, bool bCurvatureS
 constexpr int64 MaxBakeBytes = int64(4) << 30;
 /** What the rays' copy of the high mesh holds beside the mesh as read (both are held while it is built), a triangle: its
  *  weld table, welded positions, vertex normals and curvature (at most three vertices a triangle), its indices, slots
- *  and corner normals, and its BVH. */
-constexpr int64 HighRayBytes = 464;
+ *  and corner normals, and its BVH with its parts' triangle order (the centres the parts are split by, 24 bytes, are
+ *  let go before the BVH is built). */
+constexpr int64 HighRayBytes = 468;
 /** What the low mesh as the bake reads it holds, a triangle: at most three vertices of position, UV and tangent frame,
  *  and its indices. */
 constexpr int64 LowTriangleBytes = 348;
