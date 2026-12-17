@@ -133,7 +133,9 @@ bool HandleCompileFlight(UEngineWireSubsystem& Bridge, const FString& RequestId,
     }
     Report->SetStringField(TEXT("blueprintPath"), Blueprint->GetPathName());
     FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Flight")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
-    AActor* Director = Place.Director ? Place.Director : SpawnActorInEditorWorld<AActor>(Blueprint->GeneratedClass, Spec.Aircraft->GetActorLocation(), FRotator::ZeroRotator, Place.Name);
+    // found again by name: the compile above replaced the placed instances of the Blueprint, Place.Director among them
+    AActor* Director = Place.Director ? McpPhysicsDirector::Placed(*World, Blueprint->GeneratedClass, Place.Name) : nullptr;
+    Director = Director ? Director : SpawnActorInEditorWorld<AActor>(Blueprint->GeneratedClass, Spec.Aircraft->GetActorLocation(), FRotator::ZeroRotator, Place.Name);
     const bool bPlaced = Director && PrepareBody(Spec, Why);
     if (!bPlaced)
     {

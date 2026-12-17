@@ -32,7 +32,7 @@ struct FPlacement
 {
     FString Name;               // the director's label: actorName, else <aircraft label>_Flight
     FString Path;               // blueprintPath, else a Blueprint of its own under /Game/Flight/<level>/
-    AActor* Director = nullptr; // the placed director of that name, of that Blueprint, when there is one
+    AActor* Director = nullptr; // the placed director of that name, of that Blueprint, when there is one (before it is compiled)
 };
 
 /** False with Why and Code, writing nothing: NOT_AN_ACTOR_BLUEPRINT or a path code (ENGINE_CONTENT, PATH_NOT_PERMITTED,

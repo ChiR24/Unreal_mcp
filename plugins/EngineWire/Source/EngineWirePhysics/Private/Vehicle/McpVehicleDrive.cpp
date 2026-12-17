@@ -155,7 +155,9 @@ FDrive DriveSchedule(const TSharedPtr<FJsonObject>& Payload, const FCar& Car, do
 
 AActor* PlaceDriver(const FDriverPlace& Place, UClass* Class, AActor& Car, UObject* Movement, const FDrive& Drive)
 {
-    AActor* Driver = Place.Driver ? Place.Driver : Class ? SpawnActorInEditorWorld<AActor>(Class, Car.GetActorLocation(), FRotator::ZeroRotator, Place.Name) : nullptr;
+    // found again by name: the driver Blueprint's compile replaced its placed instances, Place.Driver among them
+    AActor* Driver = Place.Driver && Class && Car.GetWorld() ? McpPhysicsDirector::Placed(*Car.GetWorld(), Class, Place.Name) : nullptr;
+    Driver = Driver ? Driver : Class ? SpawnActorInEditorWorld<AActor>(Class, Car.GetActorLocation(), FRotator::ZeroRotator, Place.Name) : nullptr;
     if (!Driver)
     {
         return nullptr;

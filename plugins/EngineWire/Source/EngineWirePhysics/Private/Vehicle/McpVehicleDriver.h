@@ -58,7 +58,7 @@ struct FDriverPlace
 {
     FString Name;             // driverName, else the car's one driver, else <car>_Driver
     FString Path;             // driverBlueprintPath, else the Blueprint that driver runs, else one of its own
-    AActor* Driver = nullptr; // the placed driver of that name, when there is one
+    AActor* Driver = nullptr; // the placed driver of that name, when there is one (before the Blueprint is compiled)
 };
 
 /** False with Why and Code, writing nothing: NOT_AN_ACTOR_BLUEPRINT or a path code for the Blueprint, ACTOR_NAME_TAKEN
