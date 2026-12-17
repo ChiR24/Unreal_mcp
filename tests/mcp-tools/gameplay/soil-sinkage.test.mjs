@@ -12,7 +12,10 @@
  *   passes through it by a joint of its own, not by ignoring a collision channel. Compiling during Play is refused.
  *   A slush patch beside it, its compile pointed at the snow field's director Blueprint, is refused BLUEPRINT_IN_USE and
  *   leaves its crate Static with its own collision; compiled with its own Blueprint, undo puts the crate back.
- *   A soil measured at n = 3 reports no Bekker closed form (its 3 - n divides).
+ *   In a loading bay of its own, a 3 t pallet on 1 m^2 of Swedish snow known only to 60% has a soil in its box 7.8 s
+ *   slow to settle (an independent run of the director's tick): its Play test holds 13 s and passes; at 70% and 4 t a
+ *   corner takes 44.6 s, too slow for a Play test, refused SOIL_TOO_SLOW. A soil measured at n = 3 reports no Bekker
+ *   closed form (its 3 - n divides).
  */
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -20,7 +23,7 @@ import { runToolTests } from '../../test-runner.mjs';
 const ts = Date.now();
 const DIR = `/Game/MCPTest/SoilSinkage_${ts}`;
 const GROUND = `SoilField_${ts}`, CRATE = `SoilCrate_${ts}`, WHEEL = `SoilWheel_${ts}`, PREFIX = `Soil_${ts}`;
-const SLUSH_CRATE = `SoilCrate2_${ts}`, SLUSH = `Slush_${ts}`, LEVEL = `SoilSinkage_${ts}`;
+const SLUSH_CRATE = `SoilCrate2_${ts}`, SLUSH = `Slush_${ts}`, PALLET = `SoilPallet_${ts}`, BAY = `SoilBay_${ts}`, LEVEL = `SoilSinkage_${ts}`;
 const MESH = 'StaticMeshComponent0';
 const prop = (actorName, propertyName) => ({ toolName: 'control_actor', arguments: { action: 'get_component_property', actorName, componentName: MESH, propertyName }, expected: 'success' });
 const R = 'structuredContent.result';
@@ -38,6 +41,8 @@ const testCases = [
   spawn(WHEEL, '/Engine/BasicShapes/Cylinder', { x: 200, y: 0, z: 40 }, [0.8, 0.8, 0.3], { rotation: { pitch: 0, yaw: 0, roll: 90 } }),
   spawn(SLUSH_CRATE, '/Engine/BasicShapes/Cube', { x: 0, y: 250, z: 10 }, [0.6, 0.6, 0.2]),
   { scenario: 'Setup: the slush crate a Static prop with its own collision', toolName: 'control_actor', arguments: { action: 'set_component_properties', actorName: SLUSH_CRATE, componentName: MESH, properties: { Mobility: 'Static', CollisionProfileName: 'BlockAll' } }, options: { generateTest: false }, expected: 'success' },
+  spawn(BAY, '/Engine/BasicShapes/Cube', { x: 2000, y: 0, z: -50 }, [3, 3, 1]),
+  spawn(PALLET, '/Engine/BasicShapes/Cube', { x: 2000, y: 0, z: 15 }, [1, 1, 0.3]),
   { scenario: 'Setup: the player starts off the field', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Script/Engine.PlayerStart', actorName: `SoilStart_${ts}`, location: { x: 0, y: 2000, z: 200 } }, options: { generateTest: false }, expected: 'success' },
 
   { scenario: 'AUDIT: one soil, the plate at its closed form', toolName: 'animation_physics', arguments: { action: 'audit_soil_sinkage', ...SOIL }, expected: 'success', assertions: [
@@ -86,6 +91,16 @@ const testCases = [
     { path: `${R}.bodies.1.bekkerRollingCm`, exists: false, label: 'no closed form where 3 - n is 0 (never inf)' },
     { path: `${R}.bodies.1.nominalCm`, gte: 23.3, label: 'the wheel rests about 23.8 cm down by the contact integral' },
     { path: `${R}.bodies.1.nominalCm`, lte: 24.3, label: 'the wheel rests about 23.8 cm down (above)' }] },
+  { scenario: 'AUDIT: a 3 t pallet in Swedish snow known to 60% settles slower than a fixed 6 s hold', toolName: 'animation_physics', arguments: { action: 'audit_soil_sinkage', ground: BAY, bodies: [{ actorName: PALLET, massKg: 3000 }], soil: 'snow_sweden', soilSpread: 0.6, depthCm: 300 }, expected: 'success', assertions: [
+    { path: `${R}.verdict`, equals: 'proven', label: 'proven' },
+    { path: `${R}.settlesInGame`, equals: true, label: 'it settles in game' },
+    { path: `${R}.bodies.0.settleSeconds`, gte: 7.7, label: 'the slowest soil in 7.8 s, the independent run (below)' },
+    { path: `${R}.bodies.0.settleSeconds`, lte: 7.9, label: 'the slowest soil in 7.8 s (above)' }] },
+  { scenario: 'AUDIT: a 4 t pallet in Swedish snow known to 70% settles too slowly for any Play test', toolName: 'animation_physics', arguments: { action: 'audit_soil_sinkage', ground: BAY, bodies: [{ actorName: PALLET, massKg: 4000 }], soil: 'snow_sweden', soilSpread: 0.7, depthCm: 600 }, expected: 'success', assertions: [
+    { path: `${R}.verdict`, equals: 'proven', label: 'proven' },
+    { path: `${R}.settlesInGame`, equals: false, label: 'not settled within 39.3 s' },
+    { path: `${R}.bodies.0.settleSeconds`, exists: false, label: 'no settling time' }] },
+  { scenario: 'ERROR: compiling the 4 t pallet', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ground: BAY, bodies: [{ actorName: PALLET, massKg: 4000 }], soil: 'snow_sweden', soilSpread: 0.7, depthCm: 600, actorName: `Pallet_${ts}`, soilFolder: `${DIR}/Soil` }, expected: 'error|SOIL_TOO_SLOW' },
   { scenario: 'ERROR: a body that is not there', toolName: 'animation_physics', arguments: { action: 'audit_soil_sinkage', ground: GROUND, bodies: [{ actorName: `Nobody_${ts}` }] }, expected: 'error|ACTOR_NOT_FOUND' },
 
   { scenario: 'COMPILE: the snow field, with a Play test', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ...SOIL, soilSpread: 0.1, blueprintPath: `${DIR}/BP_SoilDirector`, actorName: PREFIX, soilFolder: `${DIR}/Soil`, keepPlayTest: true }, expected: 'success', timeoutMs: 900000, captureResult: { key: 'soilTest', fromField: 'result.playTest.id' }, assertions: [
@@ -94,6 +109,7 @@ const testCases = [
     { path: `${R}.cellsActor`, equals: `${PREFIX}_Cells`, label: 'the heightfield placed' },
     { path: `${R}.undo.undoable`, equals: true, label: 'the level\'s edits are one undo step' },
     { path: `${R}.bodies.0.before.simulatePhysics`, equals: false, label: 'the crate did not simulate before' },
+    { path: `${R}.playTest.holdSeconds`, equals: 6, label: 'held 6 s: every soil settles within about a second' },
     { path: `${R}.playTest.kept`, equals: true, label: 'Play test kept' }] },
   { scenario: 'RUN: in the running game each body rests at its proven sinkage', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:soilTest}'] }, expected: 'success', timeoutMs: 900000, assertions: [
     { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
@@ -132,13 +148,18 @@ const testCases = [
   { scenario: 'VERIFY: undo stopped the slush crate simulating', ...prop(SLUSH_CRATE, 'BodyInstance.bSimulatePhysics'), assertions: [
     { path: `${R}.data.value`, equals: false, label: 'not simulating' }] },
   { scenario: 'ERROR: undo took the slush\'s director away', toolName: 'control_actor', arguments: { action: 'get_transform', actorName: `${SLUSH}_Director` }, expected: 'error|ACTOR_NOT_FOUND' },
+  { scenario: 'COMPILE: the 3 t pallet, its Play test held for its slowest soil', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ground: BAY, bodies: [{ actorName: PALLET, massKg: 3000 }], soil: 'snow_sweden', soilSpread: 0.6, depthCm: 300, actorName: `Pallet_${ts}`, soilFolder: `${DIR}/Soil`, keepPlayTest: true }, expected: 'success', timeoutMs: 900000, captureResult: { key: 'soilPallet', fromField: 'result.playTest.id' }, assertions: [
+    { path: `${R}.playTest.holdSeconds`, equals: 13, label: 'held 1.5 x 7.8 s + 1 s, past the old fixed 6 s' },
+    { path: `${R}.playTest.kept`, equals: true, label: 'Play test kept' }] },
+  { scenario: 'RUN: whichever soil the game draws, the pallet rests in its proven sinkage by the hold', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:soilPallet}'] }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
   { scenario: 'Setup: start Play', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success' },
   { scenario: 'ERROR: compiling during Play', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ...SOIL }, expected: 'error|EDITOR_STATE_MISMATCH|PIE_ACTIVE' },
   { scenario: 'Cleanup: stop Play', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
 
-  ...['soilTest', 'soilTight', 'soilModuli'].map(key => ({ scenario: `Cleanup: the kept test ${key}`, toolName: 'control_editor', arguments: { action: 'delete_play_test', id: `${'$'}{captured:${key}}` }, expected: 'success|not found' })),
+  ...['soilTest', 'soilTight', 'soilModuli', 'soilPallet'].map(key => ({ scenario: `Cleanup: the kept test ${key}`, toolName: 'control_editor', arguments: { action: 'delete_play_test', id: `${'$'}{captured:${key}}` }, expected: 'success|not found' })),
   { scenario: 'Cleanup: the soil', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: 'EngineWire physics soil' }, expected: 'success|not found' },
-  ...[GROUND, CRATE, WHEEL, SLUSH_CRATE, `SoilStart_${ts}`].map(name => ({ scenario: `Cleanup: ${name}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: name }, expected: 'success|not found' })),
+  ...[GROUND, CRATE, WHEEL, SLUSH_CRATE, BAY, PALLET, `SoilStart_${ts}`].map(name => ({ scenario: `Cleanup: ${name}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: name }, expected: 'success|not found' })),
   { scenario: 'Cleanup: the directors\' own Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', path: `/Game/Soil/${LEVEL}`, force: true }, expected: 'success|not found' },
   { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', path: DIR, force: true }, expected: 'success|not found' },
 ];

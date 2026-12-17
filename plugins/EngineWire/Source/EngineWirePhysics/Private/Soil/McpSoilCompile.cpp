@@ -64,8 +64,8 @@ TArray<FString> SoilFacts(const FSpec& Spec, const TArray<FSinkage>& Sink, const
         const FBody& B = Spec.Bodies[K];
         const double Off = 0.5 * UE_SQRT_2 * Spec.CellCm;
         const double Sag = B.Shape == EShape::Wheel ? B.RadiusCm - FMath::Sqrt(FMath::Max(0.0, B.RadiusCm * B.RadiusCm - Off * Off)) : 0.0;
-        Facts.Add(FString::Printf(TEXT("at %g: "), Hold) + SoilWithin(FString::Printf(TEXT("%s.%s%d"), *Named, Vars::SinkPrefix, K), Sink[K].Z.Lo - 0.05, Sink[K].Z.Hi + 0.05));
-        Facts.Add(FString::Printf(TEXT("at %g: "), Hold) + SoilWithin(FString::Printf(TEXT("%s.%s%d"), *Named, Vars::RutPrefix, K), Sink[K].Z.Lo - Sag - 0.05, Sink[K].DeepestCm + 0.05));
+        Facts.Add(FString::Printf(TEXT("at %g: "), Hold) + SoilWithin(FString::Printf(TEXT("%s.%s%d"), *Named, Vars::SinkPrefix, K), Sink[K].Z.Lo - SettleCm, Sink[K].Z.Hi + SettleCm));
+        Facts.Add(FString::Printf(TEXT("at %g: "), Hold) + SoilWithin(FString::Printf(TEXT("%s.%s%d"), *Named, Vars::RutPrefix, K), Sink[K].Z.Lo - Sag - SettleCm, Sink[K].DeepestCm + SettleCm));
     }
     return Facts;
 }
@@ -170,7 +170,10 @@ void CompileSoil(UEngineWireSubsystem& Bridge, const FString& RequestId, TShared
     {
         (*Rows)[K]->AsObject()->SetObjectField(TEXT("before"), Built.Before[K]);
     }
-    const double Hold = FMath::Clamp(GetJsonNumberField(Payload, TEXT("playTestHoldSeconds"), 6.0), 2.0, 60.0);
+    // held until the slowest sampled soil of every body has settled (McpSoilProof.cpp), unless the call says how long
+    double Slowest = 0.0;
+    for (const FSinkage& S : Sink) Slowest = FMath::Max(Slowest, S.SettleSeconds);
+    const double Hold = Payload->HasField(TEXT("playTestHoldSeconds")) ? FMath::Clamp(GetJsonNumberField(Payload, TEXT("playTestHoldSeconds"), 6.0), 2.0, MaxHoldSeconds) : HoldFor(Slowest);
     McpPlayTests::KeepCompiledInto(*Report, Payload, TEXT("animation_physics.compile_soil_sinkage"), SoilFacts(Spec, Sink, Label, Hold), Hold);
     Bridge.SendAutomationResponse(Socket, RequestId, true,
                                   FString::Printf(TEXT("Soil compiled: %d bodies on %s over %d x %d cells, driven by %s. Press Play to let them sink."), Spec.Bodies.Num(), *Spec.Soil.Name,

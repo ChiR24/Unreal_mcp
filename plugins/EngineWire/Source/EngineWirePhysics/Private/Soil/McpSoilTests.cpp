@@ -12,6 +12,11 @@
 //   random plate's closed form; a load the soil cannot carry is unbounded.
 // Rolling (EngineWire.Physics.Soil.Rolling): Bekker's closed form divides by 3 - n, so at n = 3 a wheel's report leaves
 //   it out and the reply holds no inf (UE's JSON writer prints %.17g, so an inf would make the reply unreadable).
+// Settle (EngineWire.Physics.Soil.Settle): the game's settling, run as the director runs it, against an independent
+//   simulation of the same tick (Python, from rest, a 1/30 s frame, the soil's force less the damping): the 400 kg
+//   crate on US snow is within 0.05 cm of its rest after 0.70 s; a 3 t pallet on 1 m^2 of Swedish snow known only to
+//   60% has a corner soil 7.8 s slow, past the 6 s a fixed hold gave, so its hold is 13 s; at 70% one corner takes
+//   44.6 s, past the 39.3 s a 60 s hold can see, and it does not settle in game.
 // Grid (EngineWire.Physics.Soil.Grid): the cell count is taken as doubles: a 268 km strip at 25 cm is 4 x 1073741849
 //   cells, whose int32 product wraps to 100 and was taken for a small field.
 
@@ -25,6 +30,7 @@
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpSoilTest, "EngineWire.Physics.Soil.Sinkage", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpSoilRollingTest, "EngineWire.Physics.Soil.Rolling", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpSoilSettleTest, "EngineWire.Physics.Soil.Settle", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpSoilGridTest, "EngineWire.Physics.Soil.Grid", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace McpSoil::SoilTesting
@@ -185,6 +191,40 @@ bool FMcpSoilRollingTest::RunTest(const FString& Parameters)
         TestTrue(*FString::Printf(TEXT("n %g: Bekker's closed form %s"), N, N < 3.0 ? TEXT("given") : TEXT("left out")), bHas == (N < 3.0));
         TestTrue(*FString::Printf(TEXT("n %g: %g finite or -1"), N, S.BekkerRollingCm), N < 3.0 ? FMath::IsFinite(S.BekkerRollingCm) && S.BekkerRollingCm > 0.0 : S.BekkerRollingCm == -1.0);
     }
+    return true;
+}
+
+bool FMcpSoilSettleTest::RunTest(const FString& Parameters)
+{
+    using namespace McpSoil::SoilTesting;
+    struct FSettleRow
+    {
+        const TCHAR* Name;
+        double MassKg, SideCm, Kc, Kphi, N, Spread, Seconds; // Seconds -1: not by the horizon
+    };
+    const FSettleRow Rows[] = {{TEXT("400 kg crate, US snow"), 400.0, 60.0, 4.37, 196.72, 1.6, 0.0, 0.70},
+                               {TEXT("3 t pallet, Swedish snow 60%"), 3000.0, 100.0, 10.55, 66.08, 1.44, 0.6, 7.80},
+                               {TEXT("4 t pallet, Swedish snow 70%"), 4000.0, 100.0, 10.55, 66.08, 1.44, 0.7, -1.0}};
+    for (const FSettleRow& Row : Rows)
+    {
+        McpSoil::FSpec Spec = SoilBox(Row.Kc, Row.Kphi, Row.N, Row.Spread, 1000.0);
+        Spec.Bodies.Add(SoilPlate(Row.MassKg, Row.SideCm, Row.SideCm));
+        const McpSoil::FSinkage S = McpSoil::Prove(Spec, Spec.Bodies[0]);
+        const TSharedPtr<FJsonObject> Out = McpSoil::Report(Spec, {S});
+        TestTrue(*FString::Printf(TEXT("%s: bounded and no ringing"), Row.Name), S.bBounded && !McpSoil::Rings(S));
+        if (Row.Seconds < 0.0)
+        {
+            TestEqual(*FString::Printf(TEXT("%s: does not settle by %.2f s"), Row.Name, McpSoil::SettleHorizon()), S.SettleSeconds, -1.0);
+            TestFalse(*FString::Printf(TEXT("%s: settlesInGame false"), Row.Name), Out->GetBoolField(TEXT("settlesInGame")));
+            continue;
+        }
+        // within two frames of the independent run
+        TestTrue(*FString::Printf(TEXT("%s: settles in %.4f s, %.2f by the independent run"), Row.Name, S.SettleSeconds, Row.Seconds), FMath::Abs(S.SettleSeconds - Row.Seconds) <= 2.0 * McpSoil::FrameSeconds + 1e-9);
+        TestTrue(*FString::Printf(TEXT("%s: settlesInGame"), Row.Name), Out->GetBoolField(TEXT("settlesInGame")));
+    }
+    TestEqual(TEXT("hold for 0.7 s: the 6 s floor"), McpSoil::HoldFor(0.7), 6.0);
+    TestEqual(TEXT("hold for 7.8 s: 1.5 x 7.8 + 1, up to 13"), McpSoil::HoldFor(7.8), 13.0);
+    TestEqual(TEXT("hold for the horizon: 60 s"), McpSoil::HoldFor(McpSoil::SettleHorizon()), 60.0);
     return true;
 }
 

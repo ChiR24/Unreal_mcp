@@ -2,10 +2,11 @@
 //
 // animation_physics audit_soil_sinkage and compile_soil_sinkage (McpSoil.h). The audit reads the call
 // (McpSoilSpec.cpp), proves each body's sinkage over the soil box (McpSoilProof.cpp) and reports, writing nothing. The
-// compile refuses a proof at fault, a body that may sink without bound and one too stiff to settle under a per-frame
-// force; then it plans its writes, refusing before the first (McpSoilCompile.cpp), and writes the director
-// (McpSoilRecipe.cpp), the soil's material and the level's soil (McpSoilBuild.cpp) and keeps a Play test: each body
-// comes to rest inside its proven sinkage, and the rut under it is as deep.
+// compile refuses a proof at fault, a body that may sink without bound, one too stiff to settle under a per-frame force
+// and one some soil in the box brings to rest too slowly for a Play test to see; then it plans its writes, refusing
+// before the first (McpSoilCompile.cpp), and writes the director (McpSoilRecipe.cpp), the soil's material and the
+// level's soil (McpSoilBuild.cpp) and keeps a Play test: each body comes to rest inside its proven sinkage, and the rut
+// under it is as deep.
 
 #include "Soil/McpSoilDirector.h"
 
@@ -69,12 +70,15 @@ bool HandleCompileSoil(UEngineWireSubsystem& Bridge, const FString& RequestId, c
     const FString Verdict = GetJsonStringField(Report, TEXT("verdict"));
     if (Verdict != TEXT("proven") || !Report->GetBoolField(TEXT("settlesInGame")))
     {
-        const bool bFault = Verdict == TEXT("fault"), bUnbounded = Verdict == TEXT("unbounded");
-        Bridge.SendAutomationResponse(Socket, RequestId, false,
-                                      bFault ? TEXT("A sampled soil sank a body outside the proven interval; nothing was written.")
-                                      : bUnbounded ? TEXT("A body may sink past its axle or through the soil's depth (see bodies[].why); nothing was written.")
-                                                   : TEXT("A body would ring instead of settling under a per-frame soil force (settleRateRadS too high): give it more mass or a softer soil; nothing was written."),
-                                      Report, bFault ? TEXT("PROOF_FAULT") : bUnbounded ? TEXT("SOIL_UNBOUNDED") : TEXT("SOIL_TOO_STIFF"));
+        bool bRings = false;
+        for (const FSinkage& S : Sink) bRings |= Rings(S);
+        const FString Code = Verdict == TEXT("fault") ? TEXT("PROOF_FAULT") : Verdict == TEXT("unbounded") ? TEXT("SOIL_UNBOUNDED") : bRings ? TEXT("SOIL_TOO_STIFF") : TEXT("SOIL_TOO_SLOW");
+        const TCHAR* Message = Code == TEXT("PROOF_FAULT") ? TEXT("A sampled soil sank a body outside the proven interval; nothing was written.")
+                               : Code == TEXT("SOIL_UNBOUNDED") ? TEXT("A body may sink past its axle or through the soil's depth (see bodies[].why); nothing was written.")
+                               : bRings ? TEXT("A body would ring instead of settling under a per-frame soil force (settleRateRadS too high): give it more mass or a softer soil; nothing was written.")
+                                        : TEXT("Some soil in the box brings a body to rest too slowly for a Play test to see (bodies[].settleSeconds left out): the director damps every soil as "
+                                               "it does the box's centre, and the soft end creeps; narrow the soil's ranges or soilSpread. Nothing was written.");
+        Bridge.SendAutomationResponse(Socket, RequestId, false, Message, Report, Code);
         return true;
     }
     FSoilPlan Plan;
