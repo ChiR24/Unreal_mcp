@@ -13,6 +13,7 @@
 #include "Domains/Audio/Music/McpMusicGraph.h"
 #include "Domains/Audio/Music/McpMusicScore.h"
 #include "Domains/Audio/Music/McpMusicSteps.h"
+#include "Foundation/McpScopedEditorTransaction.h"
 
 #include "Components/AudioComponent.h"
 #include "Quartz/AudioMixerClockHandle.h"
@@ -159,19 +160,28 @@ bool HandleMusicActions(UEngineWireSubsystem* Self, const FString& RequestId, co
         FQuartzQuantizationBoundary Now(EQuartzCommandQuantization::None);
         Clock->SetBeatsPerMinute(World, Now, FOnQuartzCommandEventBP(), Clock, float(Bpm));
         Clock->StartClock(World, Clock);
-        // The actor's component that plays an adaptive score already, else its first, else a new actor's.
+        // The actor's component that plays an adaptive score already; an actor that plays none is given a new audio
+        // component for it (the sound and settings it has are its own, and left as they are), and no actor a new one.
+        // Undo takes back the component or actor made and what was set on it.
+        FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Play Adaptive Music")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
         McpMusicCheck::FWritten Before;
         UAudioComponent* Music = Host ? FindMusic(*Host, Before) : nullptr;
-        Music = Music ? Music : Host ? Host->FindComponentByClass<UAudioComponent>() : nullptr;
-        if (!Music)
+        if (!Music && Host)
+        {
+            Host->Modify();
+            Music = CreateRegisteredAudioComponent(Host, Sound, FVector::ZeroVector, FRotator::ZeroRotator);
+        }
+        else if (!Music)
         {
             Music = CreateAudioComponentAtEditorLocation(World, Sound, FVector::ZeroVector, FRotator::ZeroRotator, ActorName);
         }
         if (!Music)
         {
+            Transaction.TakeBack(); // an actor or root made before the component failed goes with it
             Self->SendAutomationError(Socket, RequestId, TEXT("Could not create the music's audio component."), TEXT("CREATE_FAILED"));
             return true;
         }
+        Music->Modify();
         Music->Stop();
         Music->SetSound(Sound);
         Music->bAllowSpatialization = false;
@@ -196,7 +206,9 @@ bool HandleMusicActions(UEngineWireSubsystem* Self, const FString& RequestId, co
         Resp->SetStringField(TEXT("actorName"), Music->GetOwner() ? Music->GetOwner()->GetActorLabel() : ActorName);
         Resp->SetStringField(TEXT("startsOn"), TEXT("the next bar of the clock"));
         Resp->SetNumberField(TEXT("state"), StartState);
+        // The score is played, not changed; what changed in the level is the transaction's to describe.
         McpHandlerUtils::MarkNoAssetsChanged(Resp);
+        Transaction.DescribeInto(Resp);
         const FString Message = FString::Printf(TEXT("%s plays on Quartz clock %s at %.3f BPM from its next bar; set_music_state changes the score on its quantum."), *Sound->GetName(), *ClockName,
                                                 double(float(Bpm)));
         Resp->SetStringField(TEXT("message"), Message);

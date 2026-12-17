@@ -4,7 +4,7 @@
 // imported. The beat tracker finds the tempo and the downbeat at the start, each stem loops whole; the score compiles
 // to a MetaSound whose model check and render pass, the audit passes for the same score and fails for other states and
 // for another quantum, a louder score compiles with its headroom only advised, and it plays on a Quartz clock at its
-// tempo, from the state asked or its initial one.
+// tempo, from the state asked or its initial one, in one undo step.
 // (tests/mcp-tools/core/adaptive-music.test.mjs)
 
 import fs from 'node:fs';
@@ -133,6 +133,7 @@ const testCases = [
     { path: 'structuredContent.result.bpm', lte: 112.01, label: 'to a hundredth' },
     { path: 'structuredContent.result.quartzDriftMsPerHour', lte: 1, label: 'Quartz and the score keep together' },
     { path: 'structuredContent.result.state', equals: 0, label: 'it starts in Explore' },
+    { path: 'structuredContent.result.undo.undoable', equals: true, label: 'one undo step takes back the actor made' },
   ] },
   { scenario: 'WRITE: play it again from Tension, by the object path compile returns', toolName: 'manage_audio', arguments: { action: 'play_adaptive_music', assetPath: `${SOUND}.MS_Score`, actorName: ACTOR, clockName: CLOCK, state: 1 }, expected: 'success', assertions: [
     { path: 'structuredContent.result.state', equals: 1, label: 'it starts in Tension' },
