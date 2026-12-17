@@ -172,7 +172,7 @@ FDrive DriveSchedule(const TSharedPtr<FJsonObject>& Payload, const FCar& Car, do
     return Drive;
 }
 
-AActor* PlaceDriver(const FDriverPlace& Place, UClass* Class, AActor& Car, UObject* Movement, const FDrive& Drive)
+AActor* PlaceDriver(const FDriverPlace& Place, UClass* Class, AActor& Car, const FDrive& Drive)
 {
     AActor* Driver = Car.GetWorld() ? McpPhysicsDirector::PlaceDirector(*Car.GetWorld(), Place.Plan, Class, Place.At) : nullptr;
     if (!Driver)
@@ -181,8 +181,10 @@ AActor* PlaceDriver(const FDriverPlace& Place, UClass* Class, AActor& Car, UObje
     }
     Driver->Modify();
     SetDriverObject(*Driver, DriverVars::Car, &Car);
-    SetDriverObject(*Driver, DriverVars::Body, Car.GetRootComponent());
-    SetDriverObject(*Driver, DriverVars::Movement, Movement);
+    // the driver reads the car's body and movement when Play begins: components held here would go stale the first
+    // time a Blueprint car's construction script reruns (moved in the editor, the level reopened)
+    SetDriverObject(*Driver, DriverVars::Body, nullptr);
+    SetDriverObject(*Driver, DriverVars::Movement, nullptr);
     SetDriverNumber(*Driver, DriverVars::Speed, Drive.Speed);
     SetDriverNumber(*Driver, DriverVars::StartSeconds, Drive.StartSeconds);
     SetDriverNumber(*Driver, DriverVars::StepSeconds, Drive.StepSeconds);

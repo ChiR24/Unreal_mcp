@@ -12,7 +12,9 @@ class UWorld;
 
 // The vehicle driver (McpVehicleDriver.cpp, McpVehicleDrive.cpp): an Actor Blueprint whose graph drives a placed Chaos
 // car through its own movement component, as a player would, so the game shows the handling the model predicts:
-//   BeginPlay: the car's body starts at the held speed along its heading, and its inputs need no controller;
+//   BeginPlay: DriveBody and DriveMovement become the primitive at DriveCar's root and its wheeled movement (read here,
+//     never held in the editor: a Blueprint car's construction script makes its components anew whenever it reruns);
+//     the body starts at the held speed along its heading, and its inputs need no controller;
 //   Tick: throttle and brake hold the forward speed, and the steering input steps through a schedule (none before
 //     DriveStartSeconds, then each entry for DriveStepSeconds); the forward speed, the yaw rate (deg/s, right
 //     positive), the lateral acceleration u r over the world's gravity (g) and the sideslip angle (deg) are written each tick, smoothed over
@@ -79,10 +81,11 @@ bool PlanDriver(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const AAc
 /** The schedule a driver runs at Speed (cm/s): playTestSteer, else along Car's handling curve up to most of its grip. */
 FDrive DriveSchedule(const TSharedPtr<FJsonObject>& Payload, const FCar& Car, double Speed, double Gravity);
 
-/** The driver of Place (McpPhysicsDirector::PlaceDirector: the placed one found again by name when it runs Class, else
- *  a new instance of Class in its place) pointed at Car and its Movement, with the schedule on its variables; null when
- *  it could not be placed. Call it inside the compile's transaction, after the driver Blueprint compiled to Class. */
-AActor* PlaceDriver(const FDriverPlace& Place, UClass* Class, AActor& Car, UObject* Movement, const FDrive& Drive);
+/** The driver of Place (McpPhysicsDirector::PlaceDirector: the placed one found again by name when it runs Class and
+ *  is not replaced, else a new instance of Class in its place, in the car's level) pointed at Car, with the schedule
+ *  on its variables; null when it could not be placed. Call it inside the compile's transaction, after the driver
+ *  Blueprint compiled to Class. */
+AActor* PlaceDriver(const FDriverPlace& Place, UClass* Class, AActor& Car, const FDrive& Drive);
 
 /** The Play test's facts: in each step's last part the driver's measured lateral acceleration and yaw rate match the
  *  steady turn Written (the car as read back) makes for that input at the Play test's own step; the plan as drive. */

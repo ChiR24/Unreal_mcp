@@ -232,7 +232,7 @@ bool HandleCompileVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId
         Transaction.TakeBack();
         return Refuse(FString::Printf(TEXT("The car does not read back on its tuned wheels: %s"), *Why), TEXT("READBACK_FAILED"));
     }
-    AActor* Driver = bKeep ? PlaceDriver(DriverPlace, DriverBlueprint->GeneratedClass, *Actor, Read.Movement, Drive) : nullptr;
+    AActor* Driver = bKeep ? PlaceDriver(DriverPlace, DriverBlueprint->GeneratedClass, *Actor, Drive) : nullptr;
     if (bKeep && !Driver)
     {
         Transaction.TakeBack();
