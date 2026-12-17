@@ -131,7 +131,7 @@ Add this to your client's MCP configuration, for example Claude Desktop's `claud
 }
 ```
 
-`UE_PROJECT_PATH` (the project folder or its `.uproject`) is how the proxy finds the capability token (`MCP_AUTOMATION_CAPABILITY_TOKEN` overrides it) and, on `dev` (not yet in a released package), from `Saved/MCP/endpoint.json`, the port the editor listens on. `UNREAL_MCP_URL` points it at a fixed endpoint instead (default `http://127.0.0.1:3000/mcp`). Pair it with a 0.6 plugin; a 0.5.x plugin serves its 23 separate tools instead of the `unreal` gateway.
+`UE_PROJECT_PATH` (the project folder or its `.uproject`) is how the proxy finds the capability token (`MCP_AUTOMATION_CAPABILITY_TOKEN` overrides it) and, on `dev` (not yet in a released package), from `Saved/MCP/endpoint.json`, the port the editor listens on. `UNREAL_MCP_URL` points it at a fixed endpoint instead (default `http://127.0.0.1:3000/mcp`). Pair it with a 0.6 plugin; a 0.5.30 plugin serves its 23 separate tools instead of the `unreal` gateway, and an older one has no native server to reach.
 
 ### Cloud AI apps
 
@@ -175,7 +175,7 @@ Both routes negotiate MCP protocol versions `2025-11-25`, `2025-06-18` and `2025
 | **Scoped Capability Tokens** | none | More tokens, each held to some scopes (read, write, destructive), folders and projects, with per-minute quotas; a caller held to folders sees and changes only what lies inside them |
 | **Allow Consent Windows** | off | Let the consent form allow a capability under one folder for a few calls or minutes (never elevated consent or Admin), confirmed in the editor by default |
 | **Trusted Extension Providers** | empty | Plugins whose capabilities may join the catalog |
-| **Use Epic's Unreal MCP** | off | Epic's editor toolsets in EngineWire's catalog, and an EngineWire toolset in Epic's Toolset Registry (UE 5.8 and later; `ENGINEWIRE_EPIC_MCP` overrides it). Takes effect at once |
+| **Use Epic's Unreal MCP** | off | Epic's editor toolsets in EngineWire's catalog, and, with the EngineWireEpicMcp bridge on and **EngineWire Toolset Profile** naming a scoped-token profile, an EngineWire toolset in Epic's Toolset Registry (UE 5.8 and later; `ENGINEWIRE_EPIC_MCP` overrides it). Takes effect at once |
 
 Every setting, including the Movie Render Queue and Take Recorder limits: [Configuration](https://github.com/ChiR24/Unreal_mcp/wiki/Configuration).
 
@@ -214,7 +214,7 @@ More: [Security](https://github.com/ChiR24/Unreal_mcp/wiki/Security). Report vul
 | *"Engine modules cannot be compiled at runtime"* | Build the Editor target once in your IDE, then reopen the project |
 | Status bar reads **`MCP off`** | The native HTTP server is off (Fab's 0.6.0 build ships that way): tick **Enable Native MCP Server** and restart the editor |
 | **401** from the native server | The `X-MCP-Capability-Token` header is missing or wrong. Copy `Saved/MCP/capability-token` again, without a trailing newline. |
-| stdio server answers `NOT_CONNECTED` | Keep the editor open with the plugin loaded and the native server on. If the message ends in `initialize answered HTTP 401`, point `UE_PROJECT_PATH` at the open project |
+| stdio server answers `NOT_CONNECTED` or `TOKEN_REFUSED` | `NOT_CONNECTED`: keep the editor open with the plugin loaded and the native server on. `TOKEN_REFUSED`: the editor refused the token the server sent (the message says which, and where it came from); point `UE_PROJECT_PATH` at the open project |
 | Build errors after an update | Close the editor, delete the plugin's `Binaries/` and `Intermediate/` folders, regenerate project files and rebuild |
 
 More cases: [Troubleshooting](https://github.com/ChiR24/Unreal_mcp/wiki/Troubleshooting).
