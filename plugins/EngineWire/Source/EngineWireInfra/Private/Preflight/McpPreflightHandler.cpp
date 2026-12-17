@@ -1,7 +1,8 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// manage_asset preflight_submit (McpPreflight.h): the change read, the heads that differ read from the server, the
-// facts handed to rule set submit.dl, and the conflicts, warnings and blast radius it derives reported.
+// manage_asset preflight_submit (McpPreflight.h): the call read and checked, its work started (McpPreflightStart.cpp),
+// and, once the heads are in, the facts handed to rule set submit.dl and the conflicts, warnings and blast radius it
+// derives reported as the request's latent reply.
 
 #include "Preflight/McpPreflight.h"
 
@@ -10,6 +11,12 @@
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/Datalog/McpRuleSets.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+#include "HAL/PlatformTime.h"
+#include "ISourceControlModule.h"
+#include "ISourceControlProvider.h"
+#include "Misc/PackageName.h"
+#include "Misc/Paths.h"
 
 namespace McpPreflight
 {
@@ -17,48 +24,11 @@ namespace
 {
 using McpDatalog::FValue;
 
-FValue PfSym(const FString& Text) { return FValue::Symbol(Text); }
-
-McpDatalog::FFactSet PfFacts(const FRead& Read)
-{
-	McpDatalog::FFactSet Facts;
-	auto Managed = [&Read](const FString& Package) {
-		return Read.Roots.ContainsByPredicate([&Package](const FString& Root) { return Package.StartsWith(Root + TEXT("/")); });
-	};
-	TSet<FString> Judged;
-	auto Manage = [&](const FString& Package) {
-		if (Managed(Package) && !Judged.Contains(Package))
-		{
-			Judged.Add(Package);
-			Facts.Add(TEXT("managed"), {PfSym(Package)});
-		}
-	};
-	for (const FPackage& P : Read.Packages)
-	{
-		const FValue Name = PfSym(P.Package);
-		Manage(P.Package);
-		if (!P.Op.IsEmpty()) Facts.Add(TEXT("change"), {Name, PfSym(P.Op)});
-		Facts.Add(TEXT("state"), {Name, PfSym(P.File.Class), PfSym(P.File.State.Who)});
-		if (P.bOnServer) Facts.Add(TEXT("on_server"), {Name});
-		if (P.bLocal) Facts.Add(TEXT("local"), {Name});
-		if (P.bModified) Facts.Add(TEXT("modified"), {Name});
-		if (P.bDiffers) Facts.Add(TEXT("differs"), {Name});
-		if (P.bUnsaved) Facts.Add(TEXT("unsaved"), {Name});
-		if (!P.Map.IsEmpty()) Facts.Add(TEXT("actor_of"), {Name, PfSym(P.Map)});
-		if (P.bDiffers && !P.bHeadRead) Facts.Add(TEXT("head_unread"), {Name});
-		for (const FString& Dep : P.Deps)
-		{
-			Facts.Add(TEXT("dep"), {Name, PfSym(Dep)});
-			Manage(Dep);
-		}
-		for (const FString& Dep : P.HeadDeps)
-		{
-			Facts.Add(TEXT("head_dep"), {Name, PfSym(Dep)});
-			Manage(Dep);
-		}
-	}
-	return Facts;
-}
+// budgetSeconds: its default, and the most one call may ask for.
+constexpr double PfDefaultBudget = 20.0;
+constexpr double PfMaxBudget = 120.0;
+// head_unread warnings listed (headsUnread counts them all).
+constexpr int32 PfUnreadListed = 200;
 
 const TCHAR* PfDetail(const FString& Kind)
 {
@@ -75,7 +45,7 @@ const TCHAR* PfDetail(const FString& Kind)
 		: Kind == TEXT("fix_left_out") ? TEXT("its copy here no longer refers to the deleted package (a rename's fixup): it belongs in the change")
 		: Kind == TEXT("edited_unlocked") ? TEXT("changed here without holding its lock: another user could take it meanwhile")
 		: Kind == TEXT("orphaned_actor") ? TEXT("the change deletes the map, and this actor's own file stays on the server")
-		: Kind == TEXT("head_unread") ? TEXT("its head revision could not be read from the server: references from it are not judged")
+		: Kind == TEXT("head_unread") ? TEXT("its head revision was not read from the server (why says why): what it refers to is not judged, so the verdict is not clean")
 		: Kind == TEXT("unreported") ? TEXT("the provider gave no state for it: whether it is held, changed or behind the server is not judged")
 		: Kind == TEXT("affects_held") ? TEXT("in the blast radius, and held by another user")
 																	 : TEXT("");
@@ -83,54 +53,51 @@ const TCHAR* PfDetail(const FString& Kind)
 
 TArray<TSharedPtr<FJsonValue>> PfRows(const McpDatalog::FEngine& Rules, const TCHAR* Relation, const FRead& Read)
 {
+	TMap<FString, const FPackage*> ByName;
+	for (const FPackage& P : Read.Packages)
+	{
+		ByName.Add(P.Package, &P);
+	}
 	TArray<TSharedPtr<FJsonValue>> Out;
+	int32 Unread = 0;
 	for (const TArray<FValue>& Row : McpRuleSets::Sorted(Rules, Relation))
 	{
+		const bool bUnread = Row[0].Text == TEXT("head_unread");
+		if (bUnread && ++Unread > PfUnreadListed)
+		{
+			continue;
+		}
 		const TSharedPtr<FJsonObject> Item = MakeShared<FJsonObject>();
 		Item->SetStringField(TEXT("kind"), Row[0].Text);
 		Item->SetStringField(TEXT("package"), Row[1].Text);
 		if (!Row[2].Text.IsEmpty()) Item->SetStringField(TEXT("other"), Row[2].Text);
 		if (!Row[3].Text.IsEmpty()) Item->SetStringField(TEXT("who"), Row[3].Text);
 		Item->SetStringField(TEXT("detail"), PfDetail(Row[0].Text));
-		if (const FPackage* P = Read.Packages.FindByPredicate([&Row](const FPackage& Each) { return Each.Package == Row[1].Text; }); P && !P->HeadWhy.IsEmpty() && Row[0].Text == TEXT("head_unread"))
+		const FPackage* const* P = ByName.Find(Row[1].Text);
+		if (bUnread && P && !(*P)->HeadWhy.IsEmpty())
 		{
-			Item->SetStringField(TEXT("why"), P->HeadWhy);
+			Item->SetStringField(TEXT("why"), (*P)->HeadWhy);
 		}
 		Out.Add(MakeShared<FJsonValueObject>(Item));
 	}
 	return Out;
 }
-} // namespace
 
-bool HandlePreflightSubmit(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
+// The reply, judged now: as the request's latent reply, so only what its caller may see is counted or named.
+void PfAnswer(UEngineWireSubsystem& Self, FCall& Call)
 {
-	TArray<FString> Roots = McpGetStringListField(Payload, TEXT("paths"), TEXT("path"));
-	for (FString& Root : Roots)
-	{
-		Root.TrimStartAndEndInline(), Root.RemoveFromEnd(TEXT("/"));
-	}
-	Roots = Roots.IsEmpty() ? TArray<FString>{TEXT("/Game")} : Roots;
-	if (Roots.ContainsByPredicate([](const FString& Root) { return !FPackageName::IsValidLongPackageName(Root + TEXT("/X")); }))
-	{
-		Bridge.SendAutomationError(Socket, RequestId, TEXT("paths are content roots such as /Game or /Game/Maps."), TEXT("INVALID_ARGUMENT"));
-		return true;
-	}
-	FRead Read;
-	FString Why, Code;
-	if (!ReadChange(Roots, McpGetStringListField(Payload, TEXT("packages"), TEXT("package")), Read, Why, Code))
-	{
-		Bridge.SendAutomationError(Socket, RequestId, Why, Code);
-		return true;
-	}
-	ReadHeads(Read);
+	FRead& Read = Call.Read;
+	KeepPermitted(Read, [](const FString& Package) { return McpCapabilityPrincipal::ActiveRequestPermitsPath(Package); });
 	McpDatalog::FEngine Rules;
-	if (!McpRuleSets::Run(TEXT("submit"), PfFacts(Read), Rules, Why))
+	FString Why;
+	if (!McpRuleSets::Run(TEXT("submit"), Facts(Read), Rules, Why))
 	{
-		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The submit rules did not run: %s"), *Why), TEXT("RULES_FAILED"));
-		return true;
+		Self.SendAutomationError(Call.Socket, Call.RequestId, FString::Printf(TEXT("The submit rules did not run: %s"), *Why), TEXT("RULES_FAILED"));
+		return;
 	}
 	const TSharedPtr<FJsonObject> Out = McpHandlerUtils::CreateResultObject();
-	const FString Verdict = McpRuleSets::Sorted(Rules, TEXT("verdict")).Num() > 0 ? McpRuleSets::Sorted(Rules, TEXT("verdict"))[0][0].Text : TEXT("clean");
+	const TArray<TArray<FValue>> Verdicts = McpRuleSets::Sorted(Rules, TEXT("verdict"));
+	const FString Verdict = Verdicts.Num() > 0 ? Verdicts[0][0].Text : TEXT("clean");
 	Out->SetStringField(TEXT("verdict"), Verdict);
 	Out->SetStringField(TEXT("provider"), Read.Provider);
 	TArray<TSharedPtr<FJsonValue>> Change, Blast;
@@ -148,6 +115,11 @@ bool HandlePreflightSubmit(UEngineWireSubsystem& Bridge, const FString& RequestI
 		if (!P.Map.IsEmpty()) Item->SetStringField(TEXT("actorOf"), P.Map);
 		Change.Add(MakeShared<FJsonValueObject>(Item));
 	}
+	int32 HeadsUnread = 0;
+	for (const TArray<FValue>& Row : McpRuleSets::Sorted(Rules, TEXT("warning")))
+	{
+		HeadsUnread += Row[0].Text == TEXT("head_unread") ? 1 : 0;
+	}
 	for (const TArray<FValue>& Row : McpRuleSets::Sorted(Rules, TEXT("blast")))
 	{
 		Blast.Add(MakeShared<FJsonValueString>(Row[0].Text));
@@ -155,7 +127,8 @@ bool HandlePreflightSubmit(UEngineWireSubsystem& Bridge, const FString& RequestI
 	Out->SetArrayField(TEXT("change"), Change);
 	Out->SetArrayField(TEXT("conflicts"), PfRows(Rules, TEXT("conflict"), Read));
 	Out->SetArrayField(TEXT("warnings"), PfRows(Rules, TEXT("warning"), Read));
-	Out->SetNumberField(TEXT("blastRadiusCount"), Blast.Num());
+	const int32 BlastCount = Blast.Num();
+	Out->SetNumberField(TEXT("blastRadiusCount"), BlastCount);
 	if (Blast.Num() > 200) Blast.SetNum(200);
 	Out->SetArrayField(TEXT("blastRadius"), Blast);
 	TArray<TSharedPtr<FJsonValue>> Unchanged;
@@ -164,12 +137,88 @@ bool HandlePreflightSubmit(UEngineWireSubsystem& Bridge, const FString& RequestI
 	Out->SetNumberField(TEXT("packagesJudged"), Read.Packages.Num());
 	Out->SetNumberField(TEXT("headsDiffering"), HeadsDiffer);
 	Out->SetNumberField(TEXT("headsRead"), HeadsRead);
+	Out->SetNumberField(TEXT("headsUnread"), HeadsUnread);
+	Out->SetNumberField(TEXT("budgetSeconds"), Call.Budget);
+	const double Spent = FPlatformTime::Seconds() - Call.Start;
+	Out->SetNumberField(TEXT("secondsSpent"), FMath::RoundToDouble(Spent * 1000.0) / 1000.0);
 	McpHandlerUtils::MarkNoAssetsChanged(Out);
 	const int32 Conflicts = Out->GetArrayField(TEXT("conflicts")).Num();
-	Bridge.SendAutomationResponse(Socket, RequestId, true,
-		Change.IsEmpty() ? FString::Printf(TEXT("Nothing to submit under %s (%s)."), *FString::Join(Roots, TEXT(", ")), *Read.Provider)
-			: FString::Printf(TEXT("%d files in the change, %s: %d conflicts, blast radius %d packages (%s)."), Change.Num(), *Verdict, Conflicts, Blast.Num() > 0 ? Out->GetIntegerField(TEXT("blastRadiusCount")) : 0, *Read.Provider),
+	const FString Unread = HeadsUnread > 0 ? FString::Printf(TEXT(", %d head revisions unread (head_unread)"), HeadsUnread) : FString();
+	Self.SendAutomationResponse(Call.Socket, Call.RequestId, true,
+		Change.IsEmpty() ? FString::Printf(TEXT("Nothing to submit under %s (%s)."), *FString::Join(Read.Roots, TEXT(", ")), *Read.Provider)
+			: FString::Printf(TEXT("%d files in the change, %s: %d conflicts, blast radius %d packages%s (%s, %.1f s)."), Change.Num(), *Verdict, Conflicts, BlastCount, *Unread, *Read.Provider, Spent),
 		Out);
+}
+
+bool PfRefuse(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FMcpBridgeWebSocket>& Socket, const FString& Why, const FString& Code)
+{
+	Bridge.SendAutomationError(Socket, RequestId, Why, Code);
+	return true;
+}
+} // namespace
+
+void Answer(const TSharedRef<FCall>& Call)
+{
+	UEngineWireSubsystem* Self = Call->Bridge.Get();
+	if (!Self || Call->bDone)
+	{
+		return;
+	}
+	Call->bDone = true;
+	Self->RunLatentReply(Call->RequestId, TEXT("manage_asset preflight_submit"), [Self, Call]() { PfAnswer(*Self, *Call); });
+}
+
+bool HandlePreflightSubmit(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
+{
+	TArray<FString> Roots = McpGetStringListField(Payload, TEXT("paths"), TEXT("path"));
+	const bool bRootsSent = !Roots.IsEmpty();
+	// a caller held to paths judges its own content when it names no roots: those of its prefixes that are content paths
+	Roots = bRootsSent ? Roots : McpCapabilityPrincipal::ActiveRequestPathPrefixes();
+	for (FString& Root : Roots)
+	{
+		Root.TrimStartAndEndInline(), Root.RemoveFromEnd(TEXT("/"));
+	}
+	const auto NotContent = [](const FString& Root) { return !FPackageName::IsValidLongPackageName(Root + TEXT("/X")); };
+	if (!bRootsSent)
+	{
+		Roots.RemoveAll(NotContent);
+	}
+	Roots = !Roots.IsEmpty() ? Roots : TArray<FString>{TEXT("/Game")};
+	if (Roots.ContainsByPredicate(NotContent))
+	{
+		return PfRefuse(Bridge, RequestId, Socket, TEXT("paths are content roots such as /Game or /Game/Maps."), TEXT("INVALID_ARGUMENT"));
+	}
+	const double Budget = GetJsonNumberField(Payload, TEXT("budgetSeconds"), PfDefaultBudget);
+	if (!FMath::IsFinite(Budget) || Budget < 0.0 || Budget > PfMaxBudget)
+	{
+		return PfRefuse(Bridge, RequestId, Socket, FString::Printf(TEXT("budgetSeconds is 0 to %g seconds."), PfMaxBudget), TEXT("INVALID_ARGUMENT"));
+	}
+	const TArray<FString> Named = McpGetStringListField(Payload, TEXT("packages"), TEXT("package"));
+	for (const FString& Each : Named)
+	{
+		const FString Package = FPackageName::ObjectPathToPackageName(Each.TrimStartAndEnd());
+		if (!Roots.ContainsByPredicate([&Package](const FString& Root) { return Package == Root || Package.StartsWith(Root + TEXT("/")); }))
+		{
+			return PfRefuse(Bridge, RequestId, Socket, FString::Printf(TEXT("%s lies outside paths (%s): the change is judged under its roots, so name a root that holds it."),
+				*Package, *FString::Join(Roots, TEXT(", "))), TEXT("INVALID_ARGUMENT"));
+		}
+	}
+	ISourceControlModule& Module = ISourceControlModule::Get();
+	if (!Module.IsEnabled() || !Module.GetProvider().IsAvailable())
+	{
+		return PfRefuse(Bridge, RequestId, Socket, TEXT("Source control is off or not connected: turn it on with manage_asset source_control (sourceControlOp enable) and a provider (Perforce, Subversion, Git)."),
+			TEXT("SOURCE_CONTROL_DISABLED"));
+	}
+	const TSharedRef<FCall> Call = MakeShared<FCall>();
+	Call->Bridge = &Bridge, Call->RequestId = RequestId, Call->Socket = Socket, Call->Named = Named;
+	Call->Start = FPlatformTime::Seconds(), Call->Budget = Budget;
+	Call->Read.Roots = Roots, Call->Read.Provider = Module.GetProvider().GetName().ToString();
+	for (const FString& Root : Roots)
+	{
+		Call->Dirs.Add(FPaths::ConvertRelativePathToFull(FPackageName::LongPackageNameToFilename(Root + TEXT("/"))));
+	}
+	// the states, the change and the heads come back later; the call answers as its latent reply
+	Begin(Call);
 	return true;
 }
 } // namespace McpPreflight
