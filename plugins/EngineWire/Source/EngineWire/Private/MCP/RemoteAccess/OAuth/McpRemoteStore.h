@@ -51,6 +51,7 @@ struct FMcpRemotePending
 	bool bSelfRegistered = false;
 	bool bSpentLink = false;  // it came through a connect link that was already used or has expired
 	bool bThroughLink = false;  // it came through a live connect link: the owner approved it in the editor
+	bool bAskedDestructive = false;  // the app asked for destructive, which the page leaves for the owner to tick
 	EState Status = EState::Open;
 	FString Code;           // the authorization code once approved, until the page hands it to the redirect
 	double CreatedAt = 0.0;

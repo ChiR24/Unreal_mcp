@@ -9,7 +9,6 @@
 #include "MCP/RemoteAccess/OAuth/McpRemoteEndpoints.h"
 #include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
 #include "MCP/Transport/McpNativeTransportConnectionTypes.h"
-#include "Misc/App.h"
 
 DEFINE_LOG_CATEGORY(LogMcpRemoteAccess);
 
@@ -47,7 +46,7 @@ FMcpRemoteReply ProtectedResource(const FMcpRemoteConfig& Config, const FString&
 	}
 	Out->SetArrayField(TEXT("scopes_supported"), JsonWords({ TEXT("read"), TEXT("write"), TEXT("destructive") }));
 	Out->SetArrayField(TEXT("bearer_methods_supported"), JsonWords({ TEXT("header") }));
-	Out->SetStringField(TEXT("resource_name"), FString::Printf(TEXT("EngineWire: Unreal Editor (%s)"), FApp::GetProjectName()));
+	Out->SetStringField(TEXT("resource_name"), TEXT("EngineWire: Unreal Editor"));  // no project name: anyone may read this
 	return McpRemoteHttp::Json(200, Out);
 }
 

@@ -139,6 +139,9 @@ The notification an app without a working link brings up in the editor:
 
 <img src="../Public/remote-access/editor-approve.png" alt="Editor notification: ChatGPT wants to use this editor: look. Code NSE-3HV: approve only if your browser shows the same code, with Approve and Deny" width="352">
 
+The sign-in page ticks the scopes the app asked for except `destructive`, which you tick yourself to give it. It does not
+name the project, since anyone who can reach the address can open it.
+
 The editor shows at most 3 such notifications a minute, and one a minute for each app, since anyone who can reach the
 address can ask for one. Past that, or in an editor without a window, the sign-in page says so, and you ask again or use
 the token.

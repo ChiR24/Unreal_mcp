@@ -6,7 +6,6 @@
 #include "MCP/RemoteAccess/Net/McpRemoteHttp.h"
 #include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
 #include "MCP/Transport/McpNativeTransportConnectionTypes.h"
-#include "Misc/App.h"
 
 namespace
 {
@@ -76,8 +75,9 @@ FString Consent(const FMcpRemotePending& Pending, bool bSelfRegistered, const FS
 	{
 		Body += TEXT("<p class=\"warn\">It returns to a program on this computer, not to a cloud service.</p>");
 	}
-	Body += FString::Printf(TEXT("<dl><dt>App</dt><dd>%s</dd><dt>Returns to</dt><dd>%s</dd><dt>Project</dt><dd>%s</dd>")
-		TEXT("<dt>Code</dt><dd class=\"code\">%s</dd></dl>"), *Esc(HostOf(Pending.ClientId)), *Esc(HostOf(Pending.RedirectUri)), *Esc(FApp::GetProjectName()), *Esc(Pending.PairCode));
+	// No project name: anyone who reaches the address can open this page, and a project's name may be a secret.
+	Body += FString::Printf(TEXT("<dl><dt>App</dt><dd>%s</dd><dt>Returns to</dt><dd>%s</dd><dt>Code</dt>")
+		TEXT("<dd class=\"code\">%s</dd></dl>"), *Esc(HostOf(Pending.ClientId)), *Esc(HostOf(Pending.RedirectUri)), *Esc(Pending.PairCode));
 	if (!Error.IsEmpty())
 	{
 		Body += TEXT("<p class=\"error\">") + Esc(Error) + TEXT("</p>");
@@ -86,7 +86,9 @@ FString Consent(const FMcpRemotePending& Pending, bool bSelfRegistered, const FS
 		+ TEXT("\"><fieldset><legend>It may</legend>")
 		+ ScopeBox(Pending, TEXT("read"), TEXT("<b>Read</b>: look at levels, assets, settings and logs"))
 		+ ScopeBox(Pending, TEXT("write"), TEXT("<b>Write</b>: create and change things"))
-		+ ScopeBox(Pending, TEXT("destructive"), TEXT("<b>Destructive</b>: delete and overwrite"))
+		+ ScopeBox(Pending, TEXT("destructive"), Pending.bAskedDestructive && !Pending.Choice.Scopes.Contains(TEXT("destructive"))
+			? TEXT("<b>Destructive</b>: delete and overwrite <span class=\"muted\">(the app asked for this: tick it to allow)</span>")
+			: TEXT("<b>Destructive</b>: delete and overwrite"))
 		+ TEXT("<label>Only in these folders (comma-separated; empty for the whole project)<input type=\"text\" ")
 		+ TEXT("name=\"paths\" placeholder=\"/Game/MyLevel, /Game/Props\" value=\"")
 		+ Esc(FString::Join(Pending.Choice.Paths, TEXT(", "))) + TEXT("\"></label></fieldset>")
@@ -117,10 +119,10 @@ FString Message(const FString& Title, const FString& Text)
 
 FString Home(const FMcpRemoteConfig& Config)
 {
-	const FString Body = FString::Printf(TEXT("<h1>Unreal Editor: %s</h1><p>This address is an Unreal editor that AI apps ")
+	const FString Body = FString::Printf(TEXT("<h1>Unreal Editor</h1><p>This address is an Unreal editor that AI apps ")
 		TEXT("can use through EngineWire.</p><p>To connect ChatGPT or Claude, open <b>Tools &gt; Connect AI Apps</b> in the ")
 		TEXT("editor and paste the link it gives into the app's custom connector.</p><p class=\"muted\">MCP ")
-		TEXT("endpoint: %s/mcp (sign-in required)</p>"), *Esc(FApp::GetProjectName()), *Esc(Config.Origin));
+		TEXT("endpoint: %s/mcp (sign-in required)</p>"), *Esc(Config.Origin));
 	return Page(TEXT("EngineWire"), Body);
 }
 

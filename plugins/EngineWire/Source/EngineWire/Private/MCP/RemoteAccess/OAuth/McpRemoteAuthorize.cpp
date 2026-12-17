@@ -134,7 +134,10 @@ FMcpRemoteReply Authorize(const FParsedHttpRequest& Request)
 			{ TEXT("error_description"), TEXT("resource must be this editor's MCP endpoint") } });
 	}
 	const TArray<FString> Asked = McpRemoteStore::ScopeWords(Params.FindRef(TEXT("scope")));
-	Pending.Choice.Scopes = Asked.Num() > 0 ? Asked : TArray<FString>{ TEXT("read"), TEXT("write") };
+	// What the page ticks for the owner: never destructive, which an app has only once the owner ticks it.
+	Pending.bAskedDestructive = Asked.Contains(TEXT("destructive"));
+	Pending.Choice.Scopes = Asked.Num() > 0 ? Asked.FilterByPredicate([](const FString& S) { return S != TEXT("destructive"); })
+		: TArray<FString>{ TEXT("read"), TEXT("write") };
 	// A connect link is the owner's approval, made in the editor before the app asked: the first sign-in through it is
 	// approved with the link's choice (narrowed to what the app asked for), and the link is spent then, only once the
 	// sign-in is approved: one refused on the way leaves it for the next try. A spent or expired link is no approval: the
