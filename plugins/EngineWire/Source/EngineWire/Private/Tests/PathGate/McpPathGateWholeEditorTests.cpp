@@ -3,7 +3,7 @@
 // refuses, an extension record that changes something and declares no stance or content path, and a console command that
 // compiles or loads native code. The same calls from a caller not held to paths, and a confined record's other actions,
 // are not refused for that reason. A held caller audits its own SaveGame classes, never every caller's save files, and is
-// refused a stats capture by console.
+// refused a stats capture, and switching which stat groups are collected, by console.
 
 #include "Core/Security/McpPrequeueGate.h"
 
@@ -144,6 +144,33 @@ bool FMcpPathGateWholeEditorTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("positive control: configure_upscaler with persist false is not"),
 		Code(Native(Fixture.A, TEXT("build_environment.configure_upscaler"), TEXT("configure_upscaler"), Upscaler)), Allowed);
 
+	// A record whose content path only scopes its reply, or names a Blueprint beside what it writes: the replication
+	// system's variables, the project's default game mode and the net driver's limits are every caller's.
+	const TSharedPtr<FJsonObject> Iris = MakeShared<FJsonObject>();
+	TArray<TSharedPtr<FJsonValue>> OwnPaths;
+	OwnPaths.Add(MakeShared<FJsonValueString>(Fixture.TeamA));
+	Iris->SetArrayField(TEXT("paths"), OwnPaths);
+	TestEqual(TEXT("configure_iris is refused to a held caller naming its own paths (native)"),
+		Code(Native(Fixture.A, TEXT("manage_networking.configure_iris"), TEXT("configure_iris"), Iris)), Refused);
+	TestEqual(TEXT("positive control: verify_iris on the same paths is not"),
+		Code(Native(Fixture.A, TEXT("manage_networking.verify_iris"), TEXT("verify_iris"), Iris)), Allowed);
+	TestEqual(TEXT("positive control: configure_iris is not refused for that to a caller not held to paths"),
+		Code(Native(Owner, TEXT("manage_networking.configure_iris"), TEXT("configure_iris"), Iris)), Allowed);
+	Iris->SetStringField(TEXT("subAction"), TEXT("configure_iris"));
+	TestEqual(TEXT("configure_iris is refused to a held caller (bridge)"), Code(Bridge(Fixture.A, TEXT("manage_networking"), Iris)), Refused);
+	const TSharedPtr<FJsonObject> Mode = McpTestFields({ { TEXT("blueprintPath"), Fixture.TeamA + TEXT("/BP_Mode") },
+		{ TEXT("setting"), TEXT("hud_class") }, { TEXT("hudClass"), TEXT("/Script/Engine.HUD") } });
+	TestEqual(TEXT("positive control: a held caller sets a class on its own game mode"),
+		Code(Native(Fixture.A, TEXT("manage_networking.configure_game_mode"), TEXT("set_hud_class"), Mode)), Allowed);
+	Mode->SetBoolField(TEXT("makeDefault"), true);
+	TestEqual(TEXT("but does not make it the project's default"),
+		Code(Native(Fixture.A, TEXT("manage_networking.configure_game_mode"), TEXT("set_hud_class"), Mode)), Refused);
+	const TSharedPtr<FJsonObject> Net = McpTestFields({ { TEXT("blueprintPath"), Fixture.TeamA + TEXT("/BP_Net") } });
+	TestEqual(TEXT("the net driver's limits are refused to a held caller"),
+		Code(Native(Fixture.A, TEXT("manage_networking.configure_replication"), TEXT("configure_net_driver"), Net)), Refused);
+	TestEqual(TEXT("positive control: its own Blueprint's replication is not"),
+		Code(Native(Fixture.A, TEXT("manage_networking.configure_replication"), TEXT("set_always_relevant"), Net)), Allowed);
+
 	// An extension record from before the field: refused when it changes something and names no content path.
 	const TArray<FString> NoActions;
 	TestEqual(TEXT("an extension record with no stance and no content path is refused"),
@@ -155,14 +182,20 @@ bool FMcpPathGateWholeEditorTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("positive control: a confined one is not"),
 		McpPrequeueRecordPolicy::HeldCallerRefusal(Extension(TEXT("confined"), TEXT("name")), NoActions, nullptr).IsEmpty());
 
-	// Console variables stay the caller's to set; Live Coding and Module compile or load native code.
+	// Console variables stay the caller's to read (EngineWire.PathGate.ConsoleVariables); Live Coding and Module compile or
+	// load native code.
 	TestEqual(TEXT("Live Coding is refused to a held caller"), ConsoleCode(&Fixture.A, TEXT("LiveCoding.Compile")), Refused);
 	TestEqual(TEXT("Module is refused to a held caller"), ConsoleCode(&Fixture.A, TEXT("module load MyGame")), Refused);
-	TestTrue(TEXT("positive control: a console variable is not refused for that"),
-		ConsoleCode(&Fixture.A, TEXT("r.ScreenPercentage 100")).IsEmpty());
+	TestTrue(TEXT("positive control: reading a console variable is not refused"), ConsoleCode(&Fixture.A, TEXT("r.ScreenPercentage")).IsEmpty());
 	// A stats capture is a file outside content, and stopfile ends whichever capture runs; a stat group only draws.
 	TestEqual(TEXT("stat startfile is refused to a held caller"), ConsoleCode(&Fixture.A, TEXT("stat  StartFile")), Refused);
 	TestEqual(TEXT("stat stopfile is refused to a held caller"), ConsoleCode(&Fixture.A, TEXT("stat stopfile")), Refused);
+	// group switches which stat groups are collected for every caller; a group whose name only starts with it still shows.
+	TestEqual(TEXT("stat group none is refused to a held caller"), ConsoleCode(&Fixture.A, TEXT("stat group none")), Refused);
+	TestEqual(TEXT("stat Group enable X is too"), ConsoleCode(&Fixture.A, TEXT("STAT  Group enable Anim")), Refused);
+	TestTrue(TEXT("positive control: a stat group named GroupMovement is not"), ConsoleCode(&Fixture.A, TEXT("stat GroupMovement")).IsEmpty());
+	TestNotEqual(TEXT("positive control: stat group none is not refused for that to a caller not held to paths"),
+		ConsoleCode(&Owner, TEXT("stat group none")), Refused);
 	TestTrue(TEXT("positive control: stat fps is not"), ConsoleCode(&Fixture.A, TEXT("stat fps")).IsEmpty());
 	TestNotEqual(TEXT("positive control: stat startfile is not refused for that to a caller not held to paths"),
 		ConsoleCode(&Owner, TEXT("stat startfile")), Refused);

@@ -43,6 +43,7 @@ constexpr FCodeRunningFunction Functions[] = {
 	{TEXT("ConsoleVariablesEditorFunctionLibrary"), TEXT("SetConsoleVariableByName_Float"), SetsConsoleVariable},
 	{TEXT("ConsoleVariablesEditorFunctionLibrary"), TEXT("SetConsoleVariableByName_Int"), SetsConsoleVariable},
 	{TEXT("ConsoleVariablesEditorFunctionLibrary"), TEXT("SetConsoleVariableByName_String"), SetsConsoleVariable},
+	{TEXT("MovieSceneCVarSection"), TEXT("SetFromString"), SetsConsoleVariable},
 	{TEXT("ToolsetRegistry"), TEXT("ExecuteTool"), TEXT("runs any tool registered for AI assistants, outside this editor's rules,")},
 };
 

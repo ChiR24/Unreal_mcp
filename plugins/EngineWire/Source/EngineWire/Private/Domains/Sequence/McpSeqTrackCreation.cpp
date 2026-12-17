@@ -1,6 +1,9 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "MovieSceneNameableTrack.h"
 #include "Domains/Sequence/McpSeqEditorSupport.h"
+#include "Foundation/BridgeHelpers/Properties/McpPropConsoleVariables.h"
+#include "Foundation/McpCapabilityAuthorization.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 
 namespace McpSequenceTracks {
@@ -64,6 +67,13 @@ bool HandleAddTrack(UEngineWireSubsystem *Subsystem,
     Subsystem->SendAutomationError(RequestingSocket, RequestId,
         FString::Printf(TEXT("Track class '%s' is abstract: list_track_types gives the names add_track takes"), *TrackClass->GetName()),
         TEXT("INVALID_CLASS_TYPE"));
+    return true;
+  }
+  if (McpPropConsoleVariables::IsTrackType(TrackClass) && McpCapabilityPrincipal::ActiveRequestIsPathRestricted()) {
+    Subsystem->SendAutomationError(RequestingSocket, RequestId,
+        TEXT("A console variable track sets the variables its sections name while the sequence plays: every caller's settings, "
+             "which a caller held to paths reads but does not set. A caller not held to paths can add one. Nothing was changed."),
+        McpAuthorizationCodes::PathNotPermitted);
     return true;
   }
   if (TrackClass && TrackClass->IsChildOf(UMovieSceneTrack::StaticClass())) {

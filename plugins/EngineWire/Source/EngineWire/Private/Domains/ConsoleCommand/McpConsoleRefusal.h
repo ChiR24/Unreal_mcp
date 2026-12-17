@@ -1,11 +1,14 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // The editor's console commands act on its content without a path: TRANSACTION UNDO takes back another team's step,
-// ACTOR and SET change actors in any level. A caller held to paths runs only what changes no content: console variables
-// (read or set) and the display commands.
+// ACTOR and SET change actors in any level. A caller held to paths runs only what changes no content: the display
+// commands, and console variables to read. A variable it names is every caller's setting, and some name the files,
+// programs or hosts the editor then uses (r.DumpGPU.Directory, renderdoc.BinaryPath,
+// http.UrlPatternsToMockResponse), so it sets only the display settings an action names (McpConsoleNamedSetting.h).
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Domains/ConsoleCommand/McpConsoleNamedSetting.h"
 #include "Domains/ConsoleCommand/McpConsolePrivate.h"
 #include "Domains/ConsoleCommand/McpConsoleReadOnly.h"
 #include "Foundation/McpCapabilityPrincipal.h"
@@ -54,7 +57,15 @@ inline FString McpPathLimitedConsoleRefusal(const FString& Command)
     }
     if (IConsoleManager::Get().FindConsoleVariable(*Name))
     {
-        return FString();
+        FString Assigned;
+        if (!McpConsoleAssignedVariable(Trimmed, Assigned) || FMcpConsoleNamedSetting::Names(Trimmed))
+        {
+            return FString();
+        }
+        return FString::Printf(TEXT("'%s' sets a console variable: every caller's setting, and some name the files, programs or hosts the ")
+                               TEXT("editor then uses. A caller held to paths reads them (the name alone) and changes the display through ")
+                               TEXT("configure_display and configure_performance. A caller not held to paths can set it. Nothing was run."),
+                               *Name);
     }
     return FString::Printf(TEXT("'%s' is not a console variable or a display command (stat, show, viewmode), and a caller held to ")
                            TEXT("paths runs only those: other console commands change the editor's content without its paths. Use ")

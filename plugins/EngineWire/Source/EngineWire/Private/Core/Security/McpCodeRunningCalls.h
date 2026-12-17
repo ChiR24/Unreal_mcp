@@ -3,7 +3,8 @@
 // Blueprint calls that make the editor run code of the caller's choosing on this computer: Python (Execute Python
 // Command, its advanced form, Execute Python Script and its node, Force Enable Python At Runtime), a console command or
 // variable (Execute Console Command, whose text can be "py ..." or any command console_command refuses, and the Console
-// Variables Editor's calls that run or set them), a program or file (Launch URL, Launch External Url) and the AI
+// Variables Editor's calls that run or set them, and Set From String of a Level Sequence's console variable section, which
+// names what the sequence sets while it plays), a program or file (Launch URL, Launch External Url) and the AI
 // assistant toolsets (Execute Tool). A Blueprint holding one runs that code whenever the Blueprint runs, a construction
 // script as soon as its actor is placed. So placing such a call, pointing a node at one, or giving one its inputs (a value or a wire) takes
 // what running that code directly takes, as execute_python does: a caller on this machine, not held to paths, with the

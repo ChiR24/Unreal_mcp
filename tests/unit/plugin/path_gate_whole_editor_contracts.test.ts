@@ -99,6 +99,9 @@ describe('a caller held to paths is refused what acts on the whole editor or pro
     // Before the display commands, stat among them, are let through.
     expect(verbAt).toBeLessThan(refusal.search(/TEXT\s*\(\s*"viewmode"\s*\)/u));
     expect(sliceBetween(code('Domains/Performance/McpPerfProfiling.cpp'), 'bool IsValidStatCategory(', '\n}\n')).toMatch(/McpIsStatVerb\s*\(/u);
+    // group is the whole word: a stat group whose name starts with it still shows.
+    const verbs = sliceBetween(code('Foundation/Render/McpViewportStats.h'), 'inline bool McpIsStatVerb(', '\n}\n');
+    expect(verbs).toMatch(/return\s+Name\s*\.\s*Equals\s*\(\s*TEXT\s*\(\s*"group"\s*\)\s*,\s*ESearchCase::IgnoreCase\s*\)\s*;/u);
   });
 
   it("tells a held caller nothing of other callers' leases outside its paths, and leases it only by path", () => {

@@ -1,5 +1,7 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/Sequence/McpSeqEditorSupport.h"
+#include "Foundation/BridgeHelpers/Properties/McpPropConsoleVariables.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Sections/MovieSceneSkeletalAnimationSection.h"
 #include "Tracks/MovieSceneCameraCutTrack.h"
 
@@ -7,10 +9,13 @@ namespace McpSequenceTracks {
 bool HandleListTrackTypes(UEngineWireSubsystem *Subsystem,
                           const FString &RequestId,
                           TSharedPtr<FMcpBridgeWebSocket> RequestingSocket) {
-  // add_track's short names first, then every concrete track class.
+  // add_track's short names first, then every concrete track class it takes from this caller: a caller held to paths
+  // adds no console variable track.
+  const bool bHeld = McpCapabilityPrincipal::ActiveRequestIsPathRestricted();
   TArray<FString> Names = {TEXT("transform"), TEXT("3dtransform"), TEXT("audio"), TEXT("event")};
   for (TObjectIterator<UClass> It; It; ++It) {
-    if (It->IsChildOf(UMovieSceneTrack::StaticClass()) && !It->HasAnyClassFlags(CLASS_Abstract))
+    if (It->IsChildOf(UMovieSceneTrack::StaticClass()) && !It->HasAnyClassFlags(CLASS_Abstract) &&
+        !(bHeld && McpPropConsoleVariables::IsTrackType(*It)))
       Names.AddUnique(It->GetName());
   }
   TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();

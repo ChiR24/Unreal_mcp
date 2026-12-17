@@ -179,7 +179,7 @@ since each makes the editor run or compile code with your rights:
 | C++ classes | `create_cpp_class`, `edit_cpp_class` and `remove_cpp_class` |
 | Builds and packages | `run_ubt` and `package_project`: UnrealBuildTool and the Automation Tool compile the project's C++ and compile and run its C# build rules, `.Build.cs` and `.Target.cs` |
 | Console commands that compile or load native code | `LiveCoding` and its `LiveCoding.*` commands and variables, `Module` |
-| Blueprint calls that run code of its choosing | Python's `Execute Python Command`, its advanced form, `Execute Python Script` and its node, `Force Enable Python At Runtime`; `Execute Console Command` and the Console Variables Editor's calls that run commands or set variables by name; `Launch URL` and `Launch External Url`; and `Execute Tool` of the AI assistant toolsets |
+| Blueprint calls that run code of its choosing | Python's `Execute Python Command`, its advanced form, `Execute Python Script` and its node, `Force Enable Python At Runtime`; `Execute Console Command` and the Console Variables Editor's calls that run commands or set variables by name; `Set From String` of a Level Sequence's console variable section; `Launch URL` and `Launch External Url`; and `Execute Tool` of the AI assistant toolsets |
 | Python's own settings | Startup scripts, script folders and remote execution, in `set_project_setting` and `set_preferences`. Neither sets a `LiveCoding` or `Module` console variable for a remote app either, as `console_command` does not |
 
 Blueprints and materials it edits still compile in the editor, as they do for any client.
