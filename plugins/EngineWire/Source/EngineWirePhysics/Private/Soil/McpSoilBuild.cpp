@@ -3,7 +3,8 @@
 // The soil placed in the level (McpSoilDirector.h): one instanced cell per heightfield cell, its top a hair over the
 // ground's; a bedrock slab, colliding with bodies but not drawn in game, under the soil's depth; each body made a
 // simulating physics body at the mass the proof used, with a joint of its own to the ground that only turns their
-// collision off. All of it runs inside the compile's undo step, so undo puts the bodies' own settings back.
+// collision off. All of it runs inside the compile's undo step, so undo puts the bodies' own settings back, and the
+// mobility of every component their change to Movable carried along.
 
 #include "Soil/McpSoilDirector.h"
 
@@ -39,12 +40,14 @@ bool SoilBuilt(const FString& Prefix, const FString& Label)
     return Label == Prefix + TEXT("_Cells") || Label == Prefix + TEXT("_Bedrock") || (Label.StartsWith(Pass, ESearchCase::CaseSensitive) && Label.Len() > Pass.Len() && Label.RightChop(Pass.Len()).IsNumeric());
 }
 
-FString SoilMobility(const UPrimitiveComponent& Prim)
+FString SoilMobility(const USceneComponent& Comp)
 {
-    return Prim.Mobility == EComponentMobility::Movable ? TEXT("Movable") : Prim.Mobility == EComponentMobility::Stationary ? TEXT("Stationary") : TEXT("Static");
+    return Comp.Mobility == EComponentMobility::Movable ? TEXT("Movable") : Comp.Mobility == EComponentMobility::Stationary ? TEXT("Stationary") : TEXT("Static");
 }
 
-/** A body made to simulate at its mass, its settings as they were kept for the reply. */
+/** A body made to simulate at its mass, its settings as they were kept for the reply. Making it Movable makes Movable
+ *  every component attached under it that is not yet (MobilityReach) and records none of them: each is recorded here,
+ *  so undo and a take-back put it back too, and listed in attached. */
 TSharedPtr<FJsonObject> SoilSimulate(const FBody& B, UPrimitiveComponent& Prim)
 {
     const TSharedPtr<FJsonObject> Was = MakeShared<FJsonObject>();
@@ -54,6 +57,20 @@ TSharedPtr<FJsonObject> SoilSimulate(const FBody& B, UPrimitiveComponent& Prim)
     if (Prim.BodyInstance.bOverrideMass)
     {
         Was->SetNumberField(TEXT("massKg"), Prim.BodyInstance.GetMassOverride());
+    }
+    TArray<TSharedPtr<FJsonValue>> Carried;
+    for (USceneComponent* Each : MobilityReach(Prim))
+    {
+        const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
+        Row->SetStringField(TEXT("actor"), Each->GetOwner() ? Each->GetOwner()->GetActorLabel() : FString());
+        Row->SetStringField(TEXT("component"), Each->GetName());
+        Row->SetStringField(TEXT("mobility"), SoilMobility(*Each));
+        Carried.Add(MakeShared<FJsonValueObject>(Row));
+        Each->Modify();
+    }
+    if (Carried.Num() > 0)
+    {
+        Was->SetArrayField(TEXT("attached"), Carried);
     }
     B.Actor->Modify();
     Prim.Modify();
@@ -91,6 +108,30 @@ bool SoilPass(const FSpec& Spec, const FBody& B, const FString& Label)
 FString SoilMaterialName(const FString& Soil) { return McpPhysicsLook::AssetName(TEXT("M_Soil_") + Soil); }
 
 UMaterial* SoilMaterialAt(const FString& Path) { return LoadObject<UMaterial>(nullptr, *(Path + TEXT(".") + FPackageName::GetShortName(Path)), nullptr, LOAD_NoWarn | LOAD_Quiet); }
+
+TArray<USceneComponent*> MobilityReach(USceneComponent& Root)
+{
+    // as SetMobility walks them: a component that changes passes the change on to its attach children
+    TArray<USceneComponent*> Out;
+    TArray<USceneComponent*> Open;
+    if (Root.Mobility != EComponentMobility::Movable)
+    {
+        Open.Add(&Root);
+    }
+    while (Open.Num() > 0)
+    {
+        const USceneComponent* Parent = Open.Pop();
+        for (USceneComponent* Child : Parent->GetAttachChildren())
+        {
+            if (Child && Child->Mobility != EComponentMobility::Movable && !Out.Contains(Child))
+            {
+                Out.Add(Child);
+                Open.Add(Child);
+            }
+        }
+    }
+    return Out;
+}
 
 UMaterial* SoilMaterial(UEngineWireSubsystem& Bridge, const FString& RequestId, const FSoilPlan& Plan, const FString& Soil, bool& bMade, FString& Why, FString& Code)
 {

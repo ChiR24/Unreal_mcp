@@ -5,6 +5,7 @@
 #include "Soil/McpSoil.h"
 
 class UMaterial;
+class USceneComponent;
 
 // The soil's director Blueprint (McpSoilRecipe.cpp), plain engine nodes. BeginPlay: kc, kphi and n drawn once from the
 // box for the Play; the ground hidden (the cells show the soil). Each body passes through the ground's own collision
@@ -45,6 +46,10 @@ constexpr const TCHAR* SoilCubePath = TEXT("/Engine/BasicShapes/Cube.Cube");
 /** Whether Actor is a soil director this compiler placed, whatever Blueprint it runs: the soil tag, and a class that
  *  holds SoilBodies (the soil's cells, bedrock and passes carry the tag too, never the variable). */
 bool IsSoilDirector(const AActor& Actor);
+/** The components USceneComponent::SetMobility(Movable) on Root changes besides Root, recording none of them: while Root
+ *  is not Movable, each component attached under it that is not Movable yet, and those under each of them (an
+ *  attached actor's root and its own children among them). */
+TArray<USceneComponent*> MobilityReach(USceneComponent& Root);
 
 /** compile_soil_sinkage's plan (McpSoilPlan.cpp), every refusal made before its first write. */
 struct FSoilPlan
@@ -75,11 +80,11 @@ struct FBuilt
     AActor* Cells = nullptr;
     class UInstancedStaticMeshComponent* Ism = nullptr;
     AActor* Bedrock = nullptr;
-    TArray<TSharedPtr<FJsonObject>> Before; // per body: what the compile changed, as it was
+    TArray<TSharedPtr<FJsonObject>> Before; // per body: what the compile changed, as it was (attached: what its mobility carried)
 };
 /** Inside the compile's undo step: the last build of Plan.Prefix taken away (its own actors: the soil tag and its exact
  *  labels, in levels the caller may see), the heightfield's cells (Prefix_Cells), the bedrock slab under the soil's
  *  depth (Prefix_Bedrock) and each body's pass through the ground (Prefix_Pass<k>) placed, and the bodies set to
- *  simulate at their mass. */
+ *  simulate at their mass, every component their change to Movable reaches recorded for undo (MobilityReach). */
 bool BuildSoil(UWorld& World, const FSpec& Spec, const FSoilPlan& Plan, class UMaterial& Material, FBuilt& Out, FString& Why, FString& Code);
 } // namespace McpSoil

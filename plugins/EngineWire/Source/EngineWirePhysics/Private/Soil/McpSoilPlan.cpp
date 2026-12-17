@@ -5,11 +5,13 @@
 // for it (a material made before is kept); the level the soil is laid in, inside the caller's paths; the director
 // (McpPhysicsDirector::PlanDirector: its label, its own Blueprint unless the call names one, never a class that serves
 // another actor, and the placed soil director of that label reused, or replaced when it runs another Blueprint); each
-// body held up by no other soil director.
+// body held up by no other soil director; and every component a body's change to Movable reaches, inside the caller's
+// paths.
 
 #include "Soil/McpSoilDirector.h"
 
 #include "Components/PrimitiveComponent.h"
+#include "Components/SceneComponent.h"
 #include "Engine/Level.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -105,6 +107,23 @@ bool SoilMaterialPlan(UWorld& World, const TSharedPtr<FJsonObject>& Payload, con
                                                : TEXT("soilFolder: ") + Why;
     return false;
 }
+
+/** PATH_NOT_PERMITTED when making a body Movable would change a component in a level outside the caller's paths. */
+bool SoilReachPermitted(const FBody& B, FString& Why, FString& Code)
+{
+    for (const USceneComponent* Each : MobilityReach(*B.Actor->GetRootComponent()))
+    {
+        if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Each))
+        {
+            Why = FString::Printf(TEXT("bodies: '%s' carries an attached component in a level outside the paths this caller may write, which making it Movable would make Movable too; "
+                                       "nothing was written."),
+                                  *B.Actor->GetActorLabel());
+            Code = TEXT("PATH_NOT_PERMITTED");
+            return false;
+        }
+    }
+    return true;
+}
 } // namespace
 
 bool IsSoilDirector(const AActor& Actor)
@@ -157,7 +176,7 @@ bool PlanSoil(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const FSpec
     }
     for (const FBody& B : Spec.Bodies)
     {
-        if (!SoilBodyFree(World, B, Out.Director.Existing.Get(), Why, Code))
+        if (!SoilBodyFree(World, B, Out.Director.Existing.Get(), Why, Code) || !SoilReachPermitted(B, Why, Code))
         {
             return false;
         }
