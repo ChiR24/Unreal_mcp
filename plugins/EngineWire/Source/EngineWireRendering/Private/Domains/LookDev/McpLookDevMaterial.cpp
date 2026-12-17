@@ -88,8 +88,10 @@ FShading PlatformShading() {
     return Var ? Var->GetInt() : Default;
   };
   FShading Out;
-#if MCP_HAS_SUBSTRATE_SLAB_HAZE
+#if MCP_HAS_SUBSTRATE_BLENDABLE_GBUFFER
   Out.GBuffer = Substrate::IsSubstrateBlendableGBufferEnabled(GMaxRHIShaderPlatform) ? EGBuffer::Blendable : EGBuffer::Adaptive;
+#elif MCP_HAS_SUBSTRATE_COLORED_TRANSMITTANCE
+  Out.GBuffer = Substrate::IsSubstrateEnabled() ? EGBuffer::Adaptive : EGBuffer::Blendable; // before the blendable GBuffer existed, substrate always took the adaptive path
 #else
   Out.GBuffer = EGBuffer::Blendable;
 #endif
