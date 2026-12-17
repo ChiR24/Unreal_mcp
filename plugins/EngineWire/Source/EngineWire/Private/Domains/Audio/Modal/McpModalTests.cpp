@@ -1,5 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#if MCP_HAS_EIGEN_HEADERS
+
 #include "Domains/Audio/Modal/McpModalFem.h"
 #include "Domains/Audio/Modal/McpModalMeasure.h"
 #include "Domains/Audio/Modal/McpModalSteps.h"
@@ -258,4 +260,6 @@ bool FMcpModalFarStrikeTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("a surface node struck"), Fem.Nodes.IsValidIndex(Bank.StrikeNode));
     return true;
 }
+#endif
+
 #endif

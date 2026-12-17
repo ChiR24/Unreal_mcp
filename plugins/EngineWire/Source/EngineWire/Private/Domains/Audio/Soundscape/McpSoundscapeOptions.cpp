@@ -4,6 +4,7 @@
 
 #include "AudioDefines.h"
 #include "Domains/Audio/McpAudioFft.h"
+#include "Domains/Audio/Music/McpAudioWaveRate.h"
 #include "Dom/JsonObject.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Sound/SoundBase.h"
@@ -47,7 +48,8 @@ bool PowerSpectrum(USoundBase* Sound, TSharedPtr<const TArray<double>>& OutSpect
     {
         return true;
     }
-    const double Samples = double(Wave->Duration) * Wave->GetImportedSampleRate() * FMath::Max(1, int32(Wave->NumChannels));
+    // Counted from the import before the PCM is read, so a wave over the cap is refused without loading it.
+    const double Samples = double(Wave->Duration) * McpAudioWaveRate::Imported(*Wave) * FMath::Max(1, int32(Wave->NumChannels));
     if (!(Samples <= MaxSpectrumSamples)) // mcp-cap: input the layer is refused; nothing is cut
     {
         OutError = FString::Printf(TEXT("%s holds %.0f million samples; a layer's sound is read for its spectrum up to %.0f million (about 11 minutes of 48 kHz stereo)."),

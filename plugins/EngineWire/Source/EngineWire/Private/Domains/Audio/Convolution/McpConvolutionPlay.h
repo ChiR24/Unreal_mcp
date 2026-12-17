@@ -1,4 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
+
+#if MCP_HAS_SUBMIX_CONVOLUTION_REVERB
 #pragma once
 
 #include "CoreMinimal.h"
@@ -48,3 +50,5 @@ McpAcoustic::FBands T30Over(const FMeasure& Played, const FMeasure& Room);
  *  bands of a response at SampleRate hear them (McpConvolutionSynth::BandSmear). */
 FMeasure MeasureTraced(const TArray<McpAcousticTrace::FResponse>& Responses, double SampleRate = 48000.0);
 } // namespace McpConvolutionPlay
+
+#endif
