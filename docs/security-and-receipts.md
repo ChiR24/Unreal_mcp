@@ -551,7 +551,9 @@ The native validation stage order is normative
 8. availability: an integration switched off (`SWITCHED_OFF`), a compiled feature
    this build left out or an engine role nothing plays on this engine
    (`FEATURE_UNAVAILABLE`), then the editor state a change needs (Live Coding
-   compiling, Play running, a world it needs)
+   compiling, Play running, a world it needs). Under an idempotency key that
+   refusal is held until the key's earlier call has been looked up (a finished
+   one is replayed whatever the editor is doing now), so stage 9 can answer first
 9. a pinned `options.expectedCatalogRevision`: malformed is `INVALID_OPTIONS`, one the
    live catalog has moved past is `STALE_STATE`
 

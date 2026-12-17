@@ -136,7 +136,7 @@ TSharedPtr<FJsonObject> BuildUnrealGatewayToolDefinition()
 			"A first row that carries signature may skip describe: fill params from its signature and send its executeCall. "
 			"(3) execute: send describe's nextCall with params filled in, using ONLY the parameter names describe listed. "
 			"(4) read warnings[] on a successful reply: they name what the call left wrong (an actor it placed now sunk, floating, intersecting or z-fighting; a default grid material; placeholder text; a pasted duplicate), so fix those before the next step. "
-			"Rules: never guess capability ids, tool names, action names or parameter names; never put action or subAction inside params; a failed call returns errorCode and message, and an executable nextCall (with suggestions where it has some) wherever the gateway can name the next step: send that nextCall instead of retrying blindly. "
+			"Rules: never guess capability ids, tool names, action names or parameter names; never put action or subAction inside params; a failed call names its errorCode and message, and carries an executable nextCall (with suggestions where it has some) wherever the gateway can name the next step: send that nextCall instead of retrying blindly. "
 			"A building of several storeys with stairs between them, from any mesh (even a flat plane), is one build_environment compile_floor_plan; "
 			"any other structure of parts placed from given meshes (rooms of floor tiles, walls and doors on one level; a street; rows of props) is one control_actor spawn_batch with attachTo and repeat; a sequence of capability calls is one run_script. "
 			"To browse instead of search, call describe with no selector and follow the nextCall on each row one level down. "

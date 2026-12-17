@@ -3,7 +3,9 @@
 // Stage order is normative: resolve form and alias, with the options checked there -> read-only tool (unreal_look
 // runs reads only) -> registry -> dynamic enabled state -> defaults -> exact per-action
 // input schema and string lengths -> availability (build gate, editor state) -> a pinned
-// expectedCatalogRevision. Nothing reaches the subsystem queue until every stage passes.
+// expectedCatalogRevision. Under an idempotency key the editor-state refusal is held until the key's earlier call
+// has been looked up (it answers first), so a stale catalog pin is answered before it. Nothing reaches the subsystem
+// queue until every stage passes.
 
 #pragma once
 

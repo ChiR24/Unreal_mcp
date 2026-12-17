@@ -43,7 +43,7 @@ manage_ai, manage_inventory, manage_interaction, manage_networking, manage_level
 ## DYNAMIC TOOLS
 - Startup enables all accepted tools when `bLoadAllToolsOnStart` is true; otherwise it enables the `core` category.
 - `manage_tools` and `inspect` are protected tools. The `core` category cannot be disabled.
-- `DynamicTools` owns the internal tool visibility state (enabled tools/categories) consumed by `unreal.execute`. The public `tools/list` is permanently a single static `unreal` tool, so visibility never changes its shape and `notifications/tools/list_changed` is never sent (`initialize` offers no `listChanged`). Preserve locking around tool/category state. There is no setting for a 23-tool direct listing: the gateway is the only surface.
+- `DynamicTools` owns the internal tool visibility state (enabled tools/categories) consumed by `unreal.execute`. The public `tools/list` is static: the single `unreal` tool for a local session, and `unreal` with its read-only twin `unreal_look` for an app signed in through remote access, so visibility never changes its shape and `notifications/tools/list_changed` is never sent (`initialize` offers no `listChanged`). Preserve locking around tool/category state. There is no setting for a 23-tool direct listing: the gateway is the only surface.
 
 ## TRANSPORT LIFECYCLE
 - `POST /mcp` handles JSON-RPC; `GET /mcp` opens the persistent notification SSE stream; `DELETE /mcp` terminates a session and its streams.
