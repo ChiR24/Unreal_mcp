@@ -147,8 +147,16 @@ bool JudgeObjects(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FJudged
 
 /** Where an agent Blueprint's seat obstacle is kept: beside it, <agent>_Obstacle (AgentPath an asset or object path). */
 FString SeatObstaclePath(const FString& AgentPath);
+/** Whether Blueprint holds nothing but a seat obstacle: an Actor Blueprint whose only component is the CrowdObstacle nav
+ *  modifier, with no variables, functions or graph nodes of its own. Only such a Blueprint is reused as an agent's obstacle. */
+bool HoldsOnlySeatObstacle(const UBlueprint* Blueprint);
+/** Before anything is written: the agent's seat obstacle can be made or reused at SeatObstaclePath (a path the caller may
+ *  write, holding nothing or a Blueprint that HoldsOnlySeatObstacle). False with Code and Error otherwise; an asset of the
+ *  project's own there is ASSET_EXISTS, left as it is. */
+bool CheckSeatObstacle(const UBlueprint* Agent, FString& Code, FString& Error);
 /** The agent's seat obstacle Blueprint (at SeatObstaclePath: a CrowdObstacle nav modifier, Null area, the agent capsule's
- *  size), made or updated, compiled and saved; FollowCrowdSchedule spawns one where its agent settles. Null, Error. */
+ *  size), made or updated, compiled and saved; FollowCrowdSchedule spawns one where its agent settles. Null, Error (also
+ *  when CheckSeatObstacle refuses). */
 UBlueprint* SeatObstacleBlueprint(const UBlueprint* Agent, FString& Error);
 /** Switches each Static navmesh of the level to Dynamic Modifiers Only, so those holes are cut in the game; returns
  *  each navmesh's mode by label. */

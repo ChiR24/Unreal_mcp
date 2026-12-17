@@ -10,16 +10,22 @@
 #include "Crowd/McpCrowd.h"
 
 #include "Components/CapsuleComponent.h"
+#include "EdGraph/EdGraph.h"
+#include "EdGraphSchema_K2.h"
 #include "Engine/Blueprint.h"
 #include "Engine/SimpleConstructionScript.h"
 #include "Engine/SCS_Node.h"
 #include "EngineUtils.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpScsLookup.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Character.h"
 #include "Common/McpActorStore.h"
+#include "K2Node_FunctionEntry.h"
 #include "Kismet2/KismetEditorUtilities.h"
+#include "Misc/PackageName.h"
 #include "NavAreas/NavArea_Null.h"
 #include "Safety/McpSafeOperations.h"
+#include "Safety/McpSafeOperationsAssetClassification.h"
 #include "NavModifierComponent.h"
 #include "NavigationData.h"
 #include "AbstractNavData.h"
@@ -31,10 +37,99 @@ FString SeatObstaclePath(const FString& AgentPath)
 	return FPackageName::ObjectPathToPackageName(AgentPath) + TEXT("_Obstacle");
 }
 
+bool HoldsOnlySeatObstacle(const UBlueprint* Blueprint)
+{
+	if (!Blueprint || Blueprint->ParentClass != AActor::StaticClass() || !Blueprint->SimpleConstructionScript
+		|| Blueprint->NewVariables.Num() > 0 || Blueprint->MacroGraphs.Num() > 0 || Blueprint->DelegateSignatureGraphs.Num() > 0
+		|| Blueprint->ImplementedInterfaces.Num() > 0 || Blueprint->Timelines.Num() > 0)
+	{
+		return false;
+	}
+	// Components: the CrowdObstacle nav modifier, and the scene root every Actor Blueprint is given while it has none. The
+	// modifier is the engine's own class, as the obstacle is made with: a project's subclass of it is the project's.
+	const USimpleConstructionScript* SCS = Blueprint->SimpleConstructionScript;
+	const USCS_Node* SceneRoot = SCS->GetDefaultSceneRootNode();
+	for (const USCS_Node* Node : SCS->GetAllNodes())
+	{
+		const bool bObstacle = Node && Node->GetVariableName() == TEXT("CrowdObstacle")
+			&& Node->ComponentClass.Get() == UNavModifierComponent::StaticClass();
+		if (Node != SceneRoot && !bObstacle)
+		{
+			return false;
+		}
+	}
+	// Graphs: only the event graph's placeholder events (the greyed-out BeginPlay, Tick and overlap a new Blueprint
+	// shows) and the construction script's entry.
+	for (const UEdGraph* Graph : Blueprint->UbergraphPages)
+	{
+		if (!Graph)
+		{
+			continue;
+		}
+		for (const UEdGraphNode* Node : Graph->Nodes)
+		{
+			if (Node && !Node->IsAutomaticallyPlacedGhostNode())
+			{
+				return false;
+			}
+		}
+	}
+	for (const UEdGraph* Graph : Blueprint->FunctionGraphs)
+	{
+		if (!Graph || Graph->GetFName() != UEdGraphSchema_K2::FN_UserConstructionScript)
+		{
+			return false;
+		}
+		for (const UEdGraphNode* Node : Graph->Nodes)
+		{
+			if (Node && !Node->IsA<UK2Node_FunctionEntry>())
+			{
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+bool CheckSeatObstacle(const UBlueprint* Agent, FString& Code, FString& Error)
+{
+	const FString Path = SeatObstaclePath(Agent->GetPathName());
+	if (McpSafeOperations::IsEngineContentPackage(Path) || !McpCapabilityPrincipal::ActiveRequestPermitsPath(Path))
+	{
+		Code = TEXT("INVALID_ARGUMENT");
+		Error = FString::Printf(TEXT("%s, where %s's seat obstacle is kept, is engine content or outside the caller's allowed paths: "
+			"keep the agent Blueprint in a /Game folder you may write. Nothing was changed."), *Path, *Agent->GetName());
+		return false;
+	}
+	const FString ObjectPath = Path + TEXT(".") + FPackageName::GetLongPackageAssetName(Path);
+	const bool bOnDisk = FPackageName::DoesPackageExist(Path);
+	const UObject* Existing = FindObject<UObject>(nullptr, *ObjectPath);
+	if (!Existing && bOnDisk)
+	{
+		Existing = LoadObject<UObject>(nullptr, *ObjectPath);
+	}
+	// What sits there is the project's own unless it holds nothing but a seat obstacle: it is never taken over, given a
+	// nav modifier and saved, or spawned where agents sit.
+	if ((Existing || bOnDisk) && !HoldsOnlySeatObstacle(Cast<UBlueprint>(Existing)))
+	{
+		Code = TEXT("ASSET_EXISTS");
+		Error = FString::Printf(TEXT("%s, where %s's seat obstacle is kept, is already another asset (a seat obstacle is an Actor "
+			"Blueprint with nothing but a CrowdObstacle nav modifier). It is left as it is and nothing was changed: rename or move "
+			"that asset, or keep the agent Blueprint in another folder."), *Path, *Agent->GetName());
+		return false;
+	}
+	return true;
+}
+
 UBlueprint* SeatObstacleBlueprint(const UBlueprint* Agent, FString& Error)
 {
 	const ACharacter* Default = Agent && Agent->GeneratedClass ? Cast<ACharacter>(Agent->GeneratedClass->GetDefaultObject()) : nullptr;
 	const FString Path = Default ? SeatObstaclePath(Agent->GetPathName()) : FString();
+	FString Code;
+	if (Default && !CheckSeatObstacle(Agent, Code, Error))
+	{
+		return nullptr;
+	}
 	UBlueprint* Obstacle = Default ? McpActorStore::ActorBlueprint(Path, TEXT("a seated agent's nav obstacle"), Error) : nullptr;
 	USimpleConstructionScript* SCS = Obstacle ? Obstacle->SimpleConstructionScript : nullptr;
 	if (!SCS)

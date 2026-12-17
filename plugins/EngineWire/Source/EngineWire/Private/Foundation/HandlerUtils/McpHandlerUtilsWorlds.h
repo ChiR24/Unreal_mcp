@@ -97,6 +97,16 @@ ENGINEWIRE_API FViewport* GetActiveViewport();
 // The viewport Play In Editor draws the game into; null without a session or when its world is withheld.
 ENGINEWIRE_API FViewport* GetPlayViewport();
 
+// Whether an editor window opened here (an asset editor, Sequencer, a tab) can close again. In an editor that never
+// renders (-nullrhi) every window Slate makes is the engine's generic one, and closing a docked window asks it for its
+// restored size, which ends the process on an engine without MCP_HAS_HEADLESS_WINDOW_CLOSE. There EngineWire opens none:
+// closing it (close_asset, close_tab, a delete, a rename, the editor's own exit) would end the editor.
+ENGINEWIRE_API bool CanOpenEditorWindows();
+
+// What a refusal says where CanOpenEditorWindows is false (code NO_RENDERER).
+inline constexpr const TCHAR* EditorWindowsRefused = TEXT("This editor does not render (-nullrhi), and on this engine an "
+	"editor window closing there ends the editor: none is opened. Run it in an editor that renders.");
+
 // An edit made in the editor as it may run now (EditorEdit): Code null when it may, World then the editor world for an
 // edit in the level, null for one that only makes assets; else Code and Message say why not.
 struct FEditorEdit
