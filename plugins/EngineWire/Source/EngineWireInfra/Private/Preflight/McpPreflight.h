@@ -19,8 +19,8 @@
 // completion comes back on the game thread), the walk of the roots' folders runs on a worker thread, every head
 // revision is downloaded on a worker thread (McpPreflightFetchWorker.h: svn exports, and the provider's revision fetches
 // made as a caller off the game thread), and the call answers later, as its latent reply. Head revisions are fetched
-// until one deadline (budgetSeconds from the call) and at most MaxHeads of them; a head not fetched is unread, and the
-// verdict is then never clean.
+// until one deadline (budgetSeconds from the call) and at most MaxHeads of them; a head not fetched is unread, and when
+// it can hide a conflict (a file outside the change, while the change deletes a package) the verdict is never clean.
 namespace McpPreflight
 {
 /** The most head revisions one call fetches. */
@@ -83,8 +83,9 @@ void Begin(const TSharedRef<FCall>& Call);
  *  the roots (ASSET_NOT_FOUND). */
 bool ReadChange(FCall& Call, FString& OutWhy, FString& OutCode);
 
-/** The packages whose head revisions the rules need, in the order they are fetched (the change's files first) and at
- *  most Cap of them; each one past the cap is given that as its reason. */
+/** The packages whose head revisions the rules need, in the order they are fetched (those that can change the verdict
+ *  first: the files outside the change when it deletes a package, else the change's own) and at most Cap of them; each
+ *  one past the cap is given that as its reason. */
 TArray<int32> HeadsToFetch(FRead& Read, int32 Cap);
 
 /** Every head the rules need that was neither read nor given a reason gets Why (the deadline came first). */

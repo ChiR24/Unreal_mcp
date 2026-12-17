@@ -4,11 +4,15 @@
 //   Unread: a teammate's newer M_Crate (behind here, not in the change) whose head was not read while the change
 //   deletes T_Old is unchecked with head_unread, never clean; read, it is blocked by deleted_while_referenced. A head
 //   unread is warned with its reason wherever it lies under the roots, and blocked still wins over unchecked.
-//   Needed: a file the change deletes needs no head, and with nothing to submit no head matters; on 300 random projects
-//   every needed head left unread makes the verdict not clean and is warned, and a deleted file's head facts change no
-//   conflict, warning, blast radius or verdict.
-//   Plan: HeadsToFetch takes the change's files first, gives each head past the cap its reason, and MarkUnfetched gives
-//   the rest the budget's.
+//   Needed: a file the change deletes needs no head, and with nothing to submit no head matters. On 300 random projects,
+//   each judged with a random part of its needed heads unread and again with all of them read: every unread one is
+//   warned; the verdict is unchecked exactly when nothing blocks and one outside the change is unread while the change
+//   deletes a package; otherwise every conflict of the full reading is found and any other is on a file of the change
+//   whose head was unread, so clean is never wrong. A deleted file's head facts change no conflict, warning, blast
+//   radius or verdict.
+//   Plan: HeadsToFetch takes first the heads that can change the verdict (the files outside the change while it deletes
+//   a package, else the change's own), gives each head past the cap its reason, and MarkUnfetched gives the rest the
+//   budget's; without a delete, unread heads leave the verdict clean and are warned.
 //   Caller: KeepPermitted leaves a caller held to /Game/TeamA its own packages only, with no reference to another's,
 //   so another team's held file, unsubmitted texture and held actor file neither block nor show; the caller's own
 //   map's actor file (under /Game/__ExternalActors__/TeamA) is its own and stays.
@@ -107,7 +111,7 @@ bool FMcpPreflightHeadsTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("nothing to submit: none given a reason"), Idle.Packages.Last().HeadWhy.IsEmpty());
 	}
 	{
-		// the plan: the change's files first, the cap, then the budget
+		// the plan, while the change deletes C_Gone: B_Other's head first (it may still refer to C_Gone), the cap, then the budget
 		FRead Read;
 		Read.Roots = {TEXT("/Game")};
 		for (const TCHAR* Name : {TEXT("/Game/B_Other"), TEXT("/Game/A_Edit"), TEXT("/Game/C_Gone"), TEXT("/Game/D_Same")})
@@ -117,16 +121,26 @@ bool FMcpPreflightHeadsTest::RunTest(const FString& Parameters)
 			P.Op = FString(Name) == TEXT("/Game/A_Edit") ? TEXT("edit") : FString(Name) == TEXT("/Game/C_Gone") ? TEXT("delete") : TEXT("");
 			Read.Packages.Add(P);
 		}
+		FRead NoDelete = Read;
 		const TArray<int32> Order = HeadsToFetch(Read, 1);
-		TestTrue(TEXT("plan: the change's file first, within the cap"), Order.Num() == 1 && Order[0] == 1);
-		TestEqual(TEXT("plan: past the cap, its reason"), Read.Packages[0].HeadWhy, FString(TEXT("past the 1 head revisions one call fetches")));
+		TestTrue(TEXT("plan: the file outside the change first while it deletes, within the cap"), Order.Num() == 1 && Order[0] == 0);
+		TestEqual(TEXT("plan: past the cap, its reason"), Read.Packages[1].HeadWhy, FString(TEXT("past the 1 head revisions one call fetches")));
 		TestTrue(TEXT("plan: the deleted and the unchanged need none"), Read.Packages[2].HeadWhy.IsEmpty() && Read.Packages[3].HeadWhy.IsEmpty());
 		MarkUnfetched(Read, TEXT("not fetched within budget (budgetSeconds 0)"));
-		TestEqual(TEXT("plan: the budget's reason for the one not reached"), Read.Packages[1].HeadWhy, FString(TEXT("not fetched within budget (budgetSeconds 0)")));
-		TestEqual(TEXT("plan: the cap's reason kept"), Read.Packages[0].HeadWhy, FString(TEXT("past the 1 head revisions one call fetches")));
+		TestEqual(TEXT("plan: the budget's reason for the one not reached"), Read.Packages[0].HeadWhy, FString(TEXT("not fetched within budget (budgetSeconds 0)")));
+		TestEqual(TEXT("plan: the cap's reason kept"), Read.Packages[1].HeadWhy, FString(TEXT("past the 1 head revisions one call fetches")));
 		const FJudgedHeads J = JudgeHeads(Read);
-		TestEqual(TEXT("plan: unchecked"), J.Verdict, FString(TEXT("unchecked")));
+		TestEqual(TEXT("plan: B_Other unread while C_Gone is deleted: unchecked"), J.Verdict, FString(TEXT("unchecked")));
 		TestTrue(TEXT("plan: both unread warned, the deleted not"), J.Warnings.Contains(TEXT("head_unread:/Game/A_Edit:")) && J.Warnings.Contains(TEXT("head_unread:/Game/B_Other:")) && !J.Warnings.Contains(TEXT("head_unread:/Game/C_Gone:")));
+		// without the delete: the change's own head first, and no unread head can hide a conflict
+		NoDelete.Packages.RemoveAt(2);
+		const TArray<int32> Own = HeadsToFetch(NoDelete, 1);
+		TestTrue(TEXT("plan without a delete: the change's file first"), Own.Num() == 1 && Own[0] == 1);
+		TestEqual(TEXT("plan without a delete: the other past the cap"), NoDelete.Packages[0].HeadWhy, FString(TEXT("past the 1 head revisions one call fetches")));
+		MarkUnfetched(NoDelete, TEXT("not fetched within budget (budgetSeconds 0)"));
+		const FJudgedHeads N = JudgeHeads(NoDelete);
+		TestEqual(TEXT("plan without a delete: clean, though both are unread"), N.Verdict, FString(TEXT("clean")));
+		TestTrue(TEXT("plan without a delete: both still warned"), N.Warnings.Contains(TEXT("head_unread:/Game/A_Edit:")) && N.Warnings.Contains(TEXT("head_unread:/Game/B_Other:")));
 	}
 	{
 		// a caller held to /Game/TeamA: another team's held file and its unsubmitted texture neither block nor show
@@ -157,14 +171,14 @@ bool FMcpPreflightHeadsTest::RunTest(const FString& Parameters)
 		const FString All = FString::Join(J.Conflicts.Array(), TEXT(" ")) + FString::Join(J.Warnings.Array(), TEXT(" ")) + FString::Join(J.Blast.Array(), TEXT(" "));
 		TestFalse(FString::Printf(TEXT("caller: nothing of TeamB judged (%s)"), *All), All.Contains(TEXT("TeamB")));
 	}
-	// random projects: an unread needed head is never clean and always warned; a deleted file's head changes nothing
+	// random projects, judged with a random part of the needed heads unread and with every head read
 	FRandomStream Random(17);
 	for (int32 Round = 0; Round < 300; ++Round)
 	{
 		const int32 Count = Random.RandRange(2, 8);
 		auto Name = [](int32 K) { return FString::Printf(TEXT("/Game/P%d"), K); };
-		FRead Read;
-		Read.Roots = {TEXT("/Game")};
+		FRead Full;
+		Full.Roots = {TEXT("/Game")};
 		for (int32 K = 0; K < Count; ++K)
 		{
 			const bool bServer = Random.FRand() < 0.7f;
@@ -172,27 +186,51 @@ bool FMcpPreflightHeadsTest::RunTest(const FString& Parameters)
 			const FString Op = bServer ? (Pick < 0.25f ? TEXT("delete") : Pick < 0.5f ? TEXT("edit") : TEXT("")) : (Pick < 0.5f ? TEXT("add") : TEXT(""));
 			FPackage P = Pkg(Name(K), bServer, Op != TEXT("delete"), Op, Random.FRand() < 0.1f ? TEXT("locked_by_other") : TEXT("held"));
 			P.bDiffers = bServer && (!Op.IsEmpty() || Random.FRand() < 0.4f);
-			P.bHeadRead = P.bDiffers && Random.FRand() < 0.6f;
-			Read.Packages.Add(P);
+			P.bHeadRead = P.bDiffers;
+			Full.Packages.Add(P);
 		}
-		for (FPackage& P : Read.Packages)
+		for (FPackage& P : Full.Packages)
 		{
 			for (int32 J = 0; J < Count; ++J)
 			{
 				if (Name(J) != P.Package && P.bLocal && Random.FRand() < 0.3f) P.Deps.Add(Name(J));
-				if (Name(J) != P.Package && P.bDiffers && (P.bHeadRead || !P.NeedsHead()) && Random.FRand() < 0.3f) P.HeadDeps.Add(Name(J));
+				if (Name(J) != P.Package && P.bDiffers && Random.FRand() < 0.3f) P.HeadDeps.Add(Name(J));
 			}
 		}
-		const bool bChanging = Read.Packages.ContainsByPredicate([](const FPackage& P) { return !P.Op.IsEmpty(); });
-		const FJudgedHeads J = JudgeHeads(Read);
-		bool bUnread = false;
+		const bool bChanging = Full.Packages.ContainsByPredicate([](const FPackage& P) { return !P.Op.IsEmpty(); });
+		const bool bDeletes = Full.Packages.ContainsByPredicate([](const FPackage& P) { return P.Op == TEXT("delete"); });
+		FRead Read = Full;
+		bool bHides = false;
+		TSet<FString> UnreadInChange;
+		for (FPackage& P : Read.Packages)
+		{
+			if (P.NeedsHead() && Random.FRand() < 0.4f)
+			{
+				P.bHeadRead = false;
+				P.HeadDeps.Reset();
+				bHides |= bDeletes && P.Op.IsEmpty();
+				if (!P.Op.IsEmpty()) UnreadInChange.Add(P.Package);
+			}
+		}
+		const FJudgedHeads Truth = JudgeHeads(Full), J = JudgeHeads(Read);
 		for (const FPackage& P : Read.Packages)
 		{
 			const bool bNeeded = bChanging && P.NeedsHead() && !P.bHeadRead;
-			bUnread |= bNeeded;
 			TestTrue(FString::Printf(TEXT("random %d: %s warned unread exactly when needed and unread"), Round, *P.Package), J.Warnings.Contains(TEXT("head_unread:") + P.Package + TEXT(":")) == bNeeded);
 		}
-		TestTrue(FString::Printf(TEXT("random %d: an unread head is never clean (%s)"), Round, *J.Verdict), !bUnread || J.Verdict != TEXT("clean"));
+		const FString Expected = J.Conflicts.Num() > 0 ? TEXT("blocked") : bHides ? TEXT("unchecked") : TEXT("clean");
+		TestEqual(*FString::Printf(TEXT("random %d: unchecked exactly when an unread head can hide a conflict"), Round), J.Verdict, Expected);
+		TestTrue(FString::Printf(TEXT("random %d: clean only when clean with every head read (%s)"), Round, *Truth.Verdict), J.Verdict != TEXT("clean") || Truth.Verdict == TEXT("clean"));
+		if (!bHides)
+		{
+			TestTrue(FString::Printf(TEXT("random %d: every conflict of the full reading found"), Round), J.Conflicts.Includes(Truth.Conflicts));
+			for (const FString& Extra : J.Conflicts.Difference(Truth.Conflicts))
+			{
+				TArray<FString> Parts;
+				Extra.ParseIntoArray(Parts, TEXT(":"));
+				TestTrue(FString::Printf(TEXT("random %d: %s is on a file of the change whose head was unread"), Round, *Extra), Parts.Num() > 1 && UnreadInChange.Contains(Parts[1]));
+			}
+		}
 		FRead Without = Read;
 		for (FPackage& P : Without.Packages)
 		{

@@ -175,8 +175,12 @@ TArray<int32> HeadsToFetch(FRead& Read, int32 Cap)
 	{
 		return Order;
 	}
-	// the change's own files first (whether a reference it makes is new), then the others' (what a delete breaks)
-	for (const bool bInChange : {true, false})
+	// first the heads that can change the verdict (submit.dl). While the change deletes a package, the head of a file
+	// outside it may still refer to that package, and only reading it tells (deleted_while_referenced); the change's
+	// own heads can only show a break the server already has. Without a delete the change's own come first, and the
+	// others' only fill the blast radius.
+	const bool bDeletes = Read.Packages.ContainsByPredicate([](const FPackage& P) { return P.Op == TEXT("delete"); });
+	for (const bool bInChange : {!bDeletes, bDeletes})
 	{
 		for (int32 Index = 0; Index < Read.Packages.Num(); ++Index)
 		{

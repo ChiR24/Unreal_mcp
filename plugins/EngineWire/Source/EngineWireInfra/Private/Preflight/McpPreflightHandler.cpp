@@ -44,14 +44,25 @@ const TCHAR* PfDetail(const FString& Kind)
 		: Kind == TEXT("fix_left_out") ? TEXT("its copy here no longer refers to the deleted package (a rename's fixup): it belongs in the change")
 		: Kind == TEXT("edited_unlocked") ? TEXT("changed here without holding its lock: another user could take it meanwhile")
 		: Kind == TEXT("orphaned_actor") ? TEXT("the change deletes the map, and this actor's own file stays on the server")
-		: Kind == TEXT("head_unread") ? TEXT("its head revision was not read from the server (why says why): what it refers to is not judged, so the verdict is not clean")
+		: Kind == TEXT("head_unread") ? TEXT("its head revision was not read from the server (why says why): what it refers to at head is not judged")
 		: Kind == TEXT("unreported") ? TEXT("the provider gave no state for it: whether it is held, changed or behind the server is not judged")
 		: Kind == TEXT("affects_held") ? TEXT("in the blast radius, and held by another user")
 																	 : TEXT("");
 }
 
+// What an unread head leaves unjudged (submit.dl): one outside the change, while the change deletes a package, can hide
+// a conflict; one of the change's own files can only make a break the server already has look new; any other only
+// leaves the blast radius short.
+const TCHAR* PfUnreadDetail(const FPackage& P, bool bDeletes)
+{
+	return !P.Op.IsEmpty() ? TEXT("its head revision was not read from the server (why says why): a conflict on it may be a break the server's head already has, which would not block")
+		: bDeletes ? TEXT("its head revision was not read from the server (why says why): whether it still refers to a package the change deletes is not judged, so the verdict is unchecked")
+				   : TEXT("its head revision was not read from the server (why says why): the blast radius may miss it; the verdict does not depend on it");
+}
+
 TArray<TSharedPtr<FJsonValue>> PfRows(const McpDatalog::FEngine& Rules, const TCHAR* Relation, const FRead& Read)
 {
+	const bool bDeletes = Read.Packages.ContainsByPredicate([](const FPackage& P) { return P.Op == TEXT("delete"); });
 	TMap<FString, const FPackage*> ByName;
 	for (const FPackage& P : Read.Packages)
 	{
@@ -71,8 +82,8 @@ TArray<TSharedPtr<FJsonValue>> PfRows(const McpDatalog::FEngine& Rules, const TC
 		Item->SetStringField(TEXT("package"), Row[1].Text);
 		if (!Row[2].Text.IsEmpty()) Item->SetStringField(TEXT("other"), Row[2].Text);
 		if (!Row[3].Text.IsEmpty()) Item->SetStringField(TEXT("who"), Row[3].Text);
-		Item->SetStringField(TEXT("detail"), PfDetail(Row[0].Text));
 		const FPackage* const* P = ByName.Find(Row[1].Text);
+		Item->SetStringField(TEXT("detail"), bUnread && P ? PfUnreadDetail(**P, bDeletes) : PfDetail(Row[0].Text));
 		if (bUnread && P && !(*P)->HeadWhy.IsEmpty())
 		{
 			Item->SetStringField(TEXT("why"), (*P)->HeadWhy);

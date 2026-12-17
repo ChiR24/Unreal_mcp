@@ -78,11 +78,18 @@ warning("fix_left_out", a, b, "") :- conflict("deleted_while_referenced", a, b, 
 warning("edited_unlocked", p, "", "") :- change(p, "edit"), state(p, "lockable", _).
 warning("orphaned_actor", a, m, "") :- actor_of(a, m), change(m, "delete"), after(a).
 // A head revision the rules need and could not read (no svn command line, the server's refusal, the call's budget or
-// cap): what it refers to is unknown, so whether the submit breaks it (another user's newer revision using a package
-// the change deletes) or puts it in the blast radius cannot be judged. Every one under the roots is warned, not only
-// those already known to reach the change, which an unread head never is. With nothing to submit no head matters.
+// cap): what it refers to is unknown. Every one under the roots is warned, not only those already known to reach the
+// change, which an unread head never is. With nothing to submit no head matters. An unread head takes away head(a, _)
+// and nothing else, so it can hide a conflict only through after_dep(a, b) of a file outside the change, and that
+// breaks only where b is not after the submit while it was on the server: a package the change deletes. One of a file
+// of the change can only take away broken_before(a, _), so it adds conflicts (a break the server may already have)
+// and hides none; any other unread head leaves only the blast radius short.
 .decl changing()
+.decl deleting()
+.decl hides(a: symbol)
 changing() :- in(_).
+deleting() :- change(_, "delete").
+hides(a) :- head_unread(a), managed(a), !in(a), deleting().
 warning("head_unread", a, "", "") :- head_unread(a), managed(a), changing().
 // A file the provider gave no state for: whether it is held, changed or behind the server is not known.
 warning("unreported", p, "", "") :- state(p, "unknown", _).
@@ -94,13 +101,13 @@ blast(a) :- blast(b), after_dep(a, b).
 blast(a) :- blast(b), before_dep(a, b).
 warning("affects_held", a, "", w) :- blast(a), !in(a), state(a, "locked_by_other", w).
 
-// Nothing blocks, but part of the change was not judged (a state the provider did not give, a head revision the rules
-// need and did not get): not clean, unchecked.
+// Nothing blocks, but part of the change was not judged (a state the provider did not give, a head revision that can
+// hide a conflict and was not read): not clean, unchecked.
 .decl blocked()
 .decl unchecked()
 blocked() :- conflict(_, _, _, _).
 unchecked() :- warning("unreported", _, _, _).
-unchecked() :- warning("head_unread", _, _, _).
+unchecked() :- hides(_).
 verdict("blocked") :- blocked().
 verdict("unchecked") :- !blocked(), unchecked().
 verdict("clean") :- !blocked(), !unchecked().

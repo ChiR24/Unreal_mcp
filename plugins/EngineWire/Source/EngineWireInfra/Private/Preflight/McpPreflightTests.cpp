@@ -7,8 +7,9 @@
 //   Clean: the same changes made whole (the dependency added, the referencer in, a redirector left, the map in), an
 //   actor's own file while another holds the map (one file per actor), and a break already on the server are not
 //   blocked.
-//   Unchecked: a file the provider gave no state for, or a change's head revision the server did not give, leaves the
-//   verdict unchecked (never clean) with its warning.
+//   Unchecked: a file the provider gave no state for, or the unread head of a file outside a change that deletes a
+//   package, leaves the verdict unchecked (never clean) with its warning. An unread head that cannot hide a conflict
+//   (the change's own, which can only add one, or another's while nothing is deleted) is warned and leaves it as judged.
 //   Random: on 300 random projects (packages here and on the server, changed, behind, deleted, with references here
 //   and at head), the breaks the rules find are exactly those an independent replay of the head before and after the
 //   submit finds, and the verdict is blocked exactly when one exists or a file of the change is held elsewhere.
@@ -152,11 +153,19 @@ bool FMcpPreflightTest::RunTest(const FString& Parameters)
 		Expect(TEXT("edited without the lock"), V, TEXT("clean"), {}, {TEXT("edited_unlocked:/Game/M_Rock:")});
 	}
 	{
-		// a file the provider gave no state for, and a head revision the server did not give: nothing blocks, not clean
+		// a file the provider gave no state for: nothing blocks, not clean
 		FWorld W; W.Pkg(M, true, true, TEXT("edit"), TEXT("held")); W.Pkg(T, true, true, TEXT(""), TEXT("unknown"));
 		Expect(TEXT("a file the provider did not report"), W, TEXT("unchecked"), {}, {TEXT("unreported:/Game/T_Rock:")});
+		// a head the server did not give: the change's own, or another's while nothing is deleted, hides no conflict
 		FWorld V; V.Pkg(M, true, true, TEXT("edit"), TEXT("held")); V.Fact(TEXT("differs"), M), V.Fact(TEXT("head_unread"), M);
-		Expect(TEXT("a head the server did not give"), V, TEXT("unchecked"), {}, {TEXT("head_unread:/Game/M_Rock:")});
+		Expect(TEXT("the change's own head unread"), V, TEXT("clean"), {}, {TEXT("head_unread:/Game/M_Rock:")});
+		V.Fact(TEXT("dep"), M, T), V.Fact(TEXT("managed"), T);
+		Expect(TEXT("the change's own head unread, a break the server may have"), V, TEXT("blocked"), {TEXT("broken_reference:/Game/M_Rock:/Game/T_Rock")}, {TEXT("head_unread:/Game/M_Rock:")});
+		FWorld U; U.Pkg(M, true, true, TEXT("edit"), TEXT("held")); U.Pkg(MI, true, true, TEXT(""), TEXT("not_at_head")); U.Fact(TEXT("differs"), MI), U.Fact(TEXT("head_unread"), MI);
+		Expect(TEXT("another's head unread, nothing deleted"), U, TEXT("clean"), {}, {TEXT("head_unread:/Game/MI_Rock:")});
+		// another's head unread while the change deletes: it may still refer to the deleted package
+		FWorld D; D.Pkg(M, true, false, TEXT("delete"), TEXT("held")); D.Pkg(MI, true, true, TEXT(""), TEXT("not_at_head")); D.Fact(TEXT("differs"), M), D.Fact(TEXT("differs"), MI), D.Fact(TEXT("head_unread"), MI);
+		Expect(TEXT("another's head unread while the change deletes"), D, TEXT("unchecked"), {}, {TEXT("head_unread:/Game/MI_Rock:")});
 	}
 	// random projects against an independent replay of the head before and after
 	FRandomStream Random(9);
