@@ -379,7 +379,8 @@ Rules the resolver enforces:
   (`system_control` + `restart_editor`) resolves to that record on `describe`
   and `execute` alike, and the reply says so (`resolvedFromAlias`, `migratedFrom`).
 - Unknown selectors return `UNKNOWN_CAPABILITY` / `UNKNOWN_TOOL` /
-  `UNKNOWN_ACTION`, each with `suggestions` and an executable `nextCall`.
+  `UNKNOWN_ACTION`, each with an executable `nextCall`, and `suggestions` for an
+  unknown capability or action (an unknown tool has none to offer).
 
 ### A success can carry warnings
 
@@ -449,7 +450,7 @@ counts by its `classPath` or `className` (an asset row names its class
 `aggregate.note` names the fields an item can be counted by. It counts what
 the call returned: a paged list counts its page, and `aggregate.note` says so,
 so raise the call's own `limit` to count everything at once (the actor list
-takes 1000). A reply without that list keeps its data and `aggregate.note` says
+returns 100 unless told more, and has no cap). A reply without that list keeps its data and `aggregate.note` says
 so. The aggregate is part of the idempotency fingerprint, as `expect` is.
 
 ### Reading only some fields: `select` and `omit`
@@ -464,7 +465,9 @@ Paths name what `data` holds as the reply shows it, so a field folded into
 `details` is `details.<field>`. The receipt (its `warnings` included) is never
 trimmed, the `undo` block stays in `data` whatever the paths say, and a path
 that matched nothing adds a warning saying so. Both run after `aggregate` and after the output contract is checked; a reply
-too large for one message is still paged, and each page is trimmed alike. Both
+too large for one message is still paged and its first page trimmed alike;
+`page.nextCall` carries the cursor alone, so repeat `select` or `omit` beside it
+to trim the later pages. Both
 are part of the idempotency fingerprint. An element index (`actors[2]`) is
 refused with `INVALID_OPTIONS`.
 
@@ -477,7 +480,8 @@ small model's context still holds the rest. The reply's `page` block (`field`,
 `offset`, `returned`, `total`, and `cursor` with `nextCall` while rows remain)
 reads on; `options.maxReplyChars` up to 100000 takes larger pages. A result that
 cannot be paged (no such list, an image) is sent whole up to the 100k safety
-limit.
+limit, to which an image's own `imageBase64` (up to 6,000,000 characters) is
+added.
 
 ### A ceiling on one reply: `maxReplyChars`
 
@@ -495,9 +499,10 @@ page has rows of. A list the output schema holds to a length (a `[width, height]
 pair) is never cut: it comes whole on every page, as every other field does. The
 same holds for a reply over the 100k safety limit. When one item alone is too
 large for a page, its longest strings are cut to 4000, 1000 or 200 characters,
-each ending with how many characters were cut, and the cut reply is paged. The
+each ending with how many characters were cut; the cut reply goes out whole when
+it now fits, and in pages when it does not. The
 reply's `cuts` names every step taken. A reply that cannot fit is
-refused `RESULT_TOO_LARGE`, naming the ceiling. The size is measured on the
+refused `RESULT_TOO_LARGE`, with its size in `resultChars`. The size is measured on the
 result as the handler sent it, before `select` and `omit`, and the ceiling is
 part of the idempotency fingerprint.
 
@@ -526,7 +531,9 @@ diff. Beside the `value` read back, a write that changed the value carries
 `before`, the value it replaced, and a write of the value the target already
 held carries `unchanged: true` instead. With `properties` (several writes on
 one target) every row of `properties` is such a diff, `{propertyName, applied,
-value, before | unchanged}`, and with `objectPaths` every row of `targets` is,
+value, before | unchanged}`, and with `objectPaths` every row of `targets` is one
+under `objectPath` (`{objectPath, applied, value, before | unchanged}`, or its
+own `properties` rows when both are sent),
 so one call both makes several writes and says which of them did anything,
 with no read before it. A value that cannot be compared (an instanced object,
 which reads back under a new name each time) has neither.
@@ -547,8 +554,9 @@ through a restore point, as far as editor undo reaches (a Blueprint compile or a
 level load clears the history; the reply says what was not undone).
 
 A script that worked can be kept as a **recipe**: `save_recipe { name, summary,
-script, paramNames }` checks it as `run_script` would and stores it under
-`Saved/EngineWire/Recipes/`, and `run_recipe { name, args }` runs it as
+script, paramNames, tests }` checks it as `run_script` would, runs its `tests`
+(1 to 8 runs of `{args, expect}`; none is refused `RECIPE_UNTESTED`) and, once
+they pass, stores it under `Saved/EngineWire/Recipes/`, and `run_recipe { name, args }` runs it as
 `run_script` runs one. Search lists matching recipes beside the capabilities, under
 `recipes` (at most three, only on an unfiltered first page, and only for a caller whose token holds the read scope, as `list_recipes` needs): each is `{ name,
 summary, paramNames, verified?, nextCall }`, listed when its name and summary
@@ -557,9 +565,9 @@ describes `run_recipe`, which hands over the consent grant.
 
 ## Deprecation and removal behavior
 
-Three distinct removal behaviors exist. They are not interchangeable.
+One removal behaviour exists: a direct call to a tool name other than the gateway's.
 
-### 1. A direct call to a canonical tool name
+### A direct call to a canonical tool name
 
 A `tools/call` whose `name` is neither `unreal` nor `unreal_look` is **not
 routed**. It returns a bounded, copy-paste-executable `DIRECT_TOOL_CALL_REMOVED`
@@ -587,13 +595,18 @@ wrapper flattened (top-level keys win) and the control fields `action`,
 | `READ_ONLY_TOOL` | `unreal_look` asked for `configure` or a capability whose effect is not `read` |
 | `SWITCHED_OFF`, `FEATURE_UNAVAILABLE` | an opt-in integration that is off; a feature this build left out, or an engine role nothing plays here |
 | `UNDECLARED_PARAMETER`, `MISSING_REQUIRED_PARAMETER`, `MISSING_REQUIRED_ONEOF`, `INVALID_PARAMETER_TYPE`, `INVALID_PARAMETER_VALUE`, `OUT_OF_RANGE` | schema validation (`pointer` names the field, `allowedParameters` lists the declared ones) |
-| `EDITOR_STATE_MISMATCH` | the editor is in a state the record does not run in (an edit while Play runs) |
-| `REPEATED_FAILURE` | the same call failed the same way three times in a row within a minute; it was not run |
-| `PRECONDITION_FAILED` | an `options.require` assertion did not hold; nothing ran |
+| `TOOL_DISABLED` | the capability's parent tool was switched off through `configure` |
+| `INVALID_OPTIONS`, `UNSUPPORTED_OPTION`, `INVALID_PARAMS` | `options` is malformed or holds a value out of form; a key execute does not take; `params` is not an object |
+| `STALE_STATE` | `options.expectedCatalogRevision` or `options.expectedRevisions` no longer matches |
+| `IDEMPOTENCY_CONFLICT` | `options.idempotencyKey` was already used for a different request |
+| `EDITOR_STATE_MISMATCH`, `LIVE_CODING_ACTIVE` | the editor is in a state the record does not run in (an edit while Play runs); a change asked for while a Live Coding compile runs |
+| `EDITOR_MODAL_ACTIVE`, `EDITOR_BLOCKED`, `AUTOMATION_QUEUE_FULL` | a dialog is open in the editor; its game thread has not ticked for 15 s; the request queue is full |
+| `REPEATED_FAILURE` | the same call (same capability and params) failed three times in a row, each within a minute of the one before; it was not run |
+| `PRECONDITION_FAILED` | an `options.require` assertion did not hold; nothing ran (a handler may answer the same code for a precondition of its own, as `build_metahuman` does) |
 | `CONTRACT_VIOLATED` | a write broke a contract mined for its capability (**Check Write Contracts**) |
 | `NOT_CONNECTED` | the editor is unreachable |
 | `TOKEN_REFUSED` | the stdio proxy: the editor runs and refused its capability token (HTTP 401); the text names the token sent and where it came from |
-| `UNREAL_EXECUTION_ERROR` (or the handler's own code), `OUTPUT_SCHEMA_VIOLATION`, `RESULT_TOO_LARGE` | dispatch and output validation; a result over 100k chars comes in pages instead, its largest top-level list or every list in turn (over about 5,000 when the call sets no `maxReplyChars` and its size is one list), each reply's `page.nextCall` reading the next |
+| `UNREAL_EXECUTION_ERROR` (or the handler's own code), `OUTPUT_SCHEMA_VIOLATION`, `RESULT_TOO_LARGE` | dispatch and output validation; a result whose size is one top-level list comes in pages past about 5,000 chars when the call sets no `maxReplyChars`, and a result over the 100k limit (or the call's `maxReplyChars`) in pages of its largest list or of every list in turn, each reply's `page.nextCall` reading the next; `RESULT_TOO_LARGE` is for one that cannot be paged to fit |
 | `PAGE_CURSOR_EXPIRED`, `PAGE_CURSOR_MISMATCH` | `options.pageCursor` unread for 5 minutes or never issued; or sent with another capability or params |
 | `DIRECT_TOOL_CALL_REMOVED` | a `tools/call` on a name other than `unreal` and `unreal_look` |
 
@@ -614,4 +627,5 @@ The pre-queue gate's authorization refusal codes (`SCOPE_NOT_GRANTED`,
 A request past the native transport's per-client rate limit (the plugin settings
 `MaxClientRequestsPerMinute` and `MaxClientToolCallsPerMinute`) is answered with
 JSON-RPC error `-32000`, `data.errorCode` `RATE_LIMITED` and `data.retryAfterSeconds`,
-and a `Retry-After` header.
+and a `Retry-After` header (an `initialize` refused this way carries the body
+alone).
