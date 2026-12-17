@@ -5,6 +5,7 @@
 
 #include "Components/DirectionalLightComponent.h"
 #include "Engine/DirectionalLight.h"
+#include "Engine/HitResult.h"
 #include "Engine/World.h"
 #include "Algo/Accumulate.h"
 

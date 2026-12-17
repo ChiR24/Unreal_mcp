@@ -7,6 +7,7 @@
 #include "Domains/Inspect/Look/McpLookCamera.h"
 #include "Domains/Inspect/Look/McpLookReply.h"
 #include "Domains/Inspect/Store/McpStoreSpec.h"
+#include "Engine/HitResult.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "EngineWireSubsystem.h"

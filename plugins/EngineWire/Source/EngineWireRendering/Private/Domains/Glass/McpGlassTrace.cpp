@@ -3,6 +3,7 @@
 #include "Domains/Glass/McpGlass.h"
 
 #include "Components/PrimitiveComponent.h"
+#include "Engine/HitResult.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "HAL/PlatformTime.h"
