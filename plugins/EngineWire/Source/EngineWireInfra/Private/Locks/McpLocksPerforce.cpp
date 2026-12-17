@@ -7,6 +7,7 @@
 
 #include "Locks/McpLocks.h"
 
+#include "CoreGlobals.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
@@ -52,7 +53,8 @@ bool RunWithTimeLimit(const FString& Exe, const FString& Args, double Seconds, F
 		while (FPlatformProcess::IsProcRunning(Proc))
 		{
 			OutStdOut += FPlatformProcess::ReadPipe(ReadPipe);
-			if (FPlatformTime::Seconds() > Deadline)
+			// the editor quitting ends it too: the module shuts down while a worker waits for it
+			if (FPlatformTime::Seconds() > Deadline || IsEngineExitRequested())
 			{
 				FPlatformProcess::TerminateProc(Proc, true);
 				bInTime = false;

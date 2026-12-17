@@ -16,10 +16,11 @@
 // break that was whole before, the change's files others hold or changed, and the blast radius.
 //
 // Nothing of it holds the game thread for long: the provider's status and history updates run asynchronously (their
-// completion comes back on the game thread), the walk of the roots' folders and the svn exports run on worker threads,
-// the provider's own revision fetches (synchronous in every engine provider) run one per editor tick, and the call
-// answers later, as its latent reply. Head revisions are fetched until one deadline (budgetSeconds from the call) and at
-// most MaxHeads of them; a head not fetched is unread, and the verdict is then never clean.
+// completion comes back on the game thread), the walk of the roots' folders runs on a worker thread, every head
+// revision is downloaded on a worker thread (McpPreflightFetchWorker.h: svn exports, and the provider's revision fetches
+// made as a caller off the game thread), and the call answers later, as its latent reply. Head revisions are fetched
+// until one deadline (budgetSeconds from the call) and at most MaxHeads of them; a head not fetched is unread, and the
+// verdict is then never clean.
 namespace McpPreflight
 {
 /** The most head revisions one call fetches. */
@@ -110,7 +111,7 @@ FString SvnCommandLine();
 
 /** File's head revision at the server through `svn export -r HEAD` with Svn into a temporary file in Folder, in at
  *  most Seconds, and its references. False with OutWhy when it could not be read; false with OutWhy empty when the time
- *  ran out first. Blocks: a worker thread calls it. */
+ *  ran out (or the editor began to quit) first. Blocks: a worker thread calls it. */
 bool SvnHeadReferences(const FString& Svn, const FString& File, const FString& Folder, double Seconds, TArray<FString>& OutDeps, FString& OutWhy);
 
 /** The folder fetched head revisions are written to (one temporary file each, deleted once read), made if missing. */

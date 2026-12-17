@@ -2,9 +2,10 @@
 //
 // A package's head revision as the server has it (McpPreflight.h), read off a fetched file without loading it: the
 // package file summary, the name table, the import table (the outermost imports are the packages it imports) and the
-// soft package references. Subversion's provider reads a working copy file's history only up to the copy's own
-// revision (svn log on a working copy path), so a file behind the server is exported at HEAD through the svn command
-// line instead, as a plain process a worker thread runs and ends at the call's deadline.
+// soft package references. Subversion's heads are exported at HEAD through the svn command line, as a plain process a
+// worker thread runs and ends at the call's deadline: the provider reads a working copy file's history only up to the
+// copy's own revision (svn log on a working copy path), and its revision fetch reports a failure to the editor's message
+// log, which only the game thread may write to.
 
 #include "Preflight/McpPreflight.h"
 
@@ -147,7 +148,7 @@ bool SvnHeadReferences(const FString& Svn, const FString& File, const FString& F
 {
 	if (Svn.IsEmpty())
 	{
-		OutWhy = TEXT("it is behind the server, and no svn command line was found (the Subversion setting, the PATH, the engine's own) to read the head with");
+		OutWhy = TEXT("no svn command line was found (the Subversion setting, the PATH, the engine's own) to read its head with");
 		return false;
 	}
 	const FString To = FPaths::CreateTempFilename(*Folder, TEXT("Head"), *FPaths::GetExtension(File, true));
