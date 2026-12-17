@@ -36,6 +36,17 @@ FVector PatchCell(const FVector& Pos, const FVector& Fwd, const FVector& Right, 
     return Pos + Fwd * (U * Half) + Right * (V * Half);
 }
 
+/** The points the patch fit checks, half a cell apart over the whole patch, its edges included: the patch's four
+ *  corners first, then every cell's corners, edge middles and middle ((2 PatchGrid + 1)^2 points). */
+constexpr int32 FitSide = 2 * PatchGrid + 1;
+FVector PatchFitPoint(const FVector& Pos, const FVector& Fwd, const FVector& Right, double Half, int32 Index)
+{
+    static constexpr int32 Corners[4][2] = {{0, 0}, {FitSide - 1, 0}, {0, FitSide - 1}, {FitSide - 1, FitSide - 1}};
+    const int32 I = Index < 4 ? Corners[Index][0] : (Index - 4) % FitSide, J = Index < 4 ? Corners[Index][1] : (Index - 4) / FitSide;
+    const double U = double(I) / PatchGrid - 1.0, V = double(J) / PatchGrid - 1.0;
+    return Pos + Fwd * (U * Half) + Right * (V * Half);
+}
+
 void SetProbeNumber(AActor& Actor, const TCHAR* Name, double Value)
 {
     if (const FDoubleProperty* P = CastField<FDoubleProperty>(Actor.GetClass()->FindPropertyByName(Name)))
@@ -64,10 +75,13 @@ bool PatchOnSurface(const UWorld& World, const FField& Field, const FSite& Site,
     const FRotationMatrix Frame(PatchRotation(Site.Normal));
     const FVector Fwd = Frame.GetScaledAxis(EAxis::X), Right = Frame.GetScaledAxis(EAxis::Y);
     const FCollisionQueryParams Params(SCENE_QUERY_STAT(McpWeatherProbeFit), true);
-    for (int32 Cell = 0; Own && Cell < PatchGrid * PatchGrid; ++Cell)
+    // the probe aims its flakes anywhere on the patch, edges included, so the fit covers them: a straight edge of the
+    // surface that crosses the patch leaves one of its corners off it, and what lies between the points is a cell's
+    // quarter, too small to move the share the Play test checks
+    for (int32 Index = 0; Own && Index < 4 + FitSide * FitSide; ++Index)
     {
         // each point a flake is aimed at is on the site's own surface: straight below it along the normal, within LandCm
-        const FVector Point = PatchCell(Site.Pos, Fwd, Right, ProbeHalfCm(Site), Cell);
+        const FVector Point = PatchFitPoint(Site.Pos, Fwd, Right, ProbeHalfCm(Site), Index);
         FHitResult Hit;
         if (!World.LineTraceSingleByChannel(Hit, Point + Site.Normal * LandCm, Point - Site.Normal * LandCm, static_cast<ECollisionChannel>(Channel), Params)
             || Hit.GetComponent() != Own || FVector::Dist(Hit.Location, Point) >= LandCm)

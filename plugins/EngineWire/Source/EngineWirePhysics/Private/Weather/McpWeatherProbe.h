@@ -59,9 +59,10 @@ struct FProbe
 /** The half side of the probe patch on Site: from the site's own size, 3 to 10 cm. */
 inline double ProbeHalfCm(const FSite& Site) { return FMath::Clamp(0.3 * FMath::Sqrt(Site.Area), 3.0, 10.0); }
 
-/** Whether the probe patch on Site lies wholly on Site's own surface: every point its flakes are aimed at has that
- *  surface straight below or above it, along the normal, within LandCm (a patch at a mesh's edge hangs past it, and
- *  the flakes aimed past the edge would count as stopped). */
+/** Whether the probe patch on Site lies wholly on Site's own surface: the points its flakes are aimed at, checked half
+ *  a cell apart over the whole patch with its corners and edges, have that surface straight below or above them, along
+ *  the normal, within LandCm (a patch at a mesh's edge hangs past it, and the flakes aimed past the edge would count as
+ *  stopped). */
 bool PatchOnSurface(const UWorld& World, const FField& Field, const FSite& Site, int32 Channel);
 
 /** The share of flakes aimed at Probe's patch that land on their point, by the same flight the probe flies. */
