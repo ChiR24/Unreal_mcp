@@ -4,9 +4,9 @@
 // (McpSoilSpec.cpp), proves each body's sinkage over the soil box (McpSoilProof.cpp) and reports, writing nothing. The
 // compile refuses a proof at fault, a body that may sink without bound, one too stiff to settle under a per-frame force
 // and one some soil in the box brings to rest too slowly for a Play test to see; then it plans its writes, refusing
-// before the first (McpSoilCompile.cpp), and writes the director (McpSoilRecipe.cpp), the soil's material and the
-// level's soil (McpSoilBuild.cpp) and keeps a Play test: each body comes to rest inside its proven sinkage, and the rut
-// under it is as deep.
+// before the first (McpSoilPlan.cpp), and writes (McpSoilCompile.cpp) the soil's material, the director
+// (McpSoilRecipe.cpp) and the level's soil (McpSoilBuild.cpp) and keeps a Play test: each body comes to rest inside its
+// proven sinkage, and the rut under it is as deep.
 
 #include "Soil/McpSoilDirector.h"
 

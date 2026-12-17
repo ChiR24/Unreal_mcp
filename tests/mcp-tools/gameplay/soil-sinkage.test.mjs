@@ -12,6 +12,9 @@
  *   passes through it by a joint of its own, not by ignoring a collision channel. Compiling during Play is refused.
  *   A slush patch beside it, its compile pointed at the snow field's director Blueprint, is refused BLUEPRINT_IN_USE and
  *   leaves its crate Static with its own collision; compiled with its own Blueprint, undo puts the crate back.
+ *   Recompiled into another director Blueprint, the snow field's director is replaced, not joined by a second one under
+ *   the same label: one director answers to it and the crate rests at its proven sinkage again. A second soil over the
+ *   snow field's crate under another actorName is refused BODY_IN_USE, naming the director that holds it up.
  *   In a loading bay of its own, a 3 t pallet on 1 m^2 of Swedish snow known only to 60% has a soil in its box 7.8 s
  *   slow to settle (an independent run of the director's tick): its Play test holds 13 s and passes; at 70% and 4 t a
  *   corner takes 44.6 s, too slow for a Play test, refused SOIL_TOO_SLOW. A soil measured at n = 3 reports no Bekker
@@ -24,6 +27,7 @@ const ts = Date.now();
 const DIR = `/Game/MCPTest/SoilSinkage_${ts}`;
 const GROUND = `SoilField_${ts}`, CRATE = `SoilCrate_${ts}`, WHEEL = `SoilWheel_${ts}`, PREFIX = `Soil_${ts}`;
 const SLUSH_CRATE = `SoilCrate2_${ts}`, SLUSH = `Slush_${ts}`, PALLET = `SoilPallet_${ts}`, BAY = `SoilBay_${ts}`, LEVEL = `SoilSinkage_${ts}`;
+const OTHER = `SoilOther_${ts}`;
 const MESH = 'StaticMeshComponent0';
 const prop = (actorName, propertyName) => ({ toolName: 'control_actor', arguments: { action: 'get_component_property', actorName, componentName: MESH, propertyName }, expected: 'success' });
 const R = 'structuredContent.result';
@@ -150,6 +154,18 @@ const testCases = [
   { scenario: 'VERIFY: undo stopped the slush crate simulating', ...prop(SLUSH_CRATE, 'BodyInstance.bSimulatePhysics'), assertions: [
     { path: `${R}.data.value`, equals: false, label: 'not simulating' }] },
   { scenario: 'ERROR: undo took the slush\'s director away', toolName: 'control_actor', arguments: { action: 'get_transform', actorName: `${SLUSH}_Director` }, expected: 'error|ACTOR_NOT_FOUND' },
+  { scenario: 'COMPILE: the snow field recompiled into another director Blueprint, with a Play test', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ...SOIL, blueprintPath: `${DIR}/BP_SoilDirectorMoved`, actorName: PREFIX, soilFolder: `${DIR}/Soil`, keepPlayTest: true }, expected: 'success', timeoutMs: 900000, captureResult: { key: 'soilMoved', fromField: 'result.playTest.id' }, assertions: [
+    { path: `${R}.blueprintPath`, equals: `${DIR}/BP_SoilDirectorMoved.BP_SoilDirectorMoved`, label: 'the Blueprint named' },
+    { path: `${R}.director`, equals: `${PREFIX}_Director`, label: 'under the same label' },
+    { path: `${R}.undo.undoable`, equals: true, label: 'one undo step' }] },
+  { scenario: 'VERIFY: one director answers to the label, running the new Blueprint', toolName: 'control_actor', arguments: { action: 'find_by_name', name: `${PREFIX}_Director` }, expected: 'success', assertions: [
+    { path: `${R}.actors`, length: 1, label: 'the old director was taken away, not left beside the new one' },
+    { path: `${R}.actors.0.class`, includes: 'BP_SoilDirectorMoved', label: 'the one left runs the Blueprint named' }] },
+  { scenario: 'RUN: one director pushes the crate, which rests at its proven sinkage', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:soilMoved}'] }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
+  { scenario: 'ERROR: a second soil over the snow field\'s crate, under another actorName', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ground: GROUND, bodies: [{ actorName: CRATE, massKg: 400 }], soil: 'snow_us', actorName: OTHER, soilFolder: `${DIR}/Soil` }, expected: 'error|BODY_IN_USE', assertions: [
+    { path: 'structuredContent.message', includes: `${PREFIX}_Director`, label: 'names the director that holds the crate up' }] },
+  { scenario: 'ERROR: the refused second soil placed no director', toolName: 'control_actor', arguments: { action: 'get_transform', actorName: `${OTHER}_Director` }, expected: 'error|ACTOR_NOT_FOUND' },
   { scenario: 'COMPILE: the 3 t pallet, its Play test held for its slowest soil', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ground: BAY, bodies: [{ actorName: PALLET, massKg: 3000 }], soil: 'snow_sweden', soilSpread: 0.6, depthCm: 300, actorName: `Pallet_${ts}`, soilFolder: `${DIR}/Soil`, keepPlayTest: true }, expected: 'success', timeoutMs: 900000, captureResult: { key: 'soilPallet', fromField: 'result.playTest.id' }, assertions: [
     { path: `${R}.playTest.holdSeconds`, equals: 13, label: 'held 1.5 x 7.8 s + 1 s, past the old fixed 6 s' },
     { path: `${R}.playTest.kept`, equals: true, label: 'Play test kept' }] },
@@ -159,7 +175,7 @@ const testCases = [
   { scenario: 'ERROR: compiling during Play', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ...SOIL }, expected: 'error|EDITOR_STATE_MISMATCH|PIE_ACTIVE' },
   { scenario: 'Cleanup: stop Play', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
 
-  ...['soilTest', 'soilTight', 'soilModuli', 'soilPallet'].map(key => ({ scenario: `Cleanup: the kept test ${key}`, toolName: 'control_editor', arguments: { action: 'delete_play_test', id: `${'$'}{captured:${key}}` }, expected: 'success|not found' })),
+  ...['soilTest', 'soilTight', 'soilModuli', 'soilMoved', 'soilPallet'].map(key => ({ scenario: `Cleanup: the kept test ${key}`, toolName: 'control_editor', arguments: { action: 'delete_play_test', id: `${'$'}{captured:${key}}` }, expected: 'success|not found' })),
   { scenario: 'Cleanup: the soil', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: 'EngineWire physics soil' }, expected: 'success|not found' },
   ...[GROUND, CRATE, WHEEL, SLUSH_CRATE, BAY, PALLET, `SoilStart_${ts}`].map(name => ({ scenario: `Cleanup: ${name}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: name }, expected: 'success|not found' })),
   { scenario: 'Cleanup: the directors\' own Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', path: `/Game/Soil/${LEVEL}`, force: true }, expected: 'success|not found' },

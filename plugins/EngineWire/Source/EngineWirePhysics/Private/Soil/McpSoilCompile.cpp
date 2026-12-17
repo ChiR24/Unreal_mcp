@@ -1,12 +1,11 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// compile_soil_sinkage's writes (McpSoilDirector.h). The plan, before any write: the director's label, its own
-// Blueprint (one per level and director unless the call names one), the soil's material, each inside the caller's
-// paths; room for the Blueprint, and the claim (a class that already serves another director is never rewritten, since
-// every instance reads the soil from its graph and defaults); a ground with a mesh at its root for the bodies to pass.
-// Then the assets (the director Blueprint, the soil's material, each saved), then the level's edits as one undo step
-// (the last build of this prefix taken away, the cells, bedrock and passes placed, the bodies made to simulate, the
-// director placed and given them), taken back on a failure; the reply says what was written.
+// compile_soil_sinkage's writes (McpSoilDirector.h), after its plan refused everything it could (McpSoilPlan.cpp): the
+// soil's material first (kept when made before, else made and saved: nothing uses it yet), then the director
+// Blueprint (written and saved; a later failure puts its recipe back, so a placed director runs what it ran), then the
+// level's edits as one undo step (the last build of this prefix taken away, the cells, bedrock and passes placed, the
+// bodies made to simulate, the director reused, or placed in place of one that runs another Blueprint, and given them),
+// taken back on a failure; the reply says what was written.
 
 #include "Soil/McpSoilDirector.h"
 
@@ -17,21 +16,16 @@
 #include "Engine/Blueprint.h"
 #include "Engine/World.h"
 #include "EngineWireSubsystem.h"
-#include "Foundation/BridgeHelpers/Actors/McpActorSpawnHelpers.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
-#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "GameFramework/Actor.h"
 #include "Materials/Material.h"
 #include "McpPhysicsDirector.h"
-#include "Misc/PackageName.h"
 
 namespace McpSoil
 {
 namespace
 {
-const TCHAR* const SoilRole = TEXT("soil director");
-
 void SetSoilObjects(AActor& Director, const TCHAR* Name, const TArray<UObject*>& Items)
 {
     if (const FArrayProperty* Array = CastField<FArrayProperty>(Director.GetClass()->FindPropertyByName(Name)))
@@ -71,72 +65,36 @@ TArray<FString> SoilFacts(const FSpec& Spec, const TArray<FSinkage>& Sink, const
 }
 } // namespace
 
-bool PlanSoil(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const FSpec& Spec, FSoilPlan& Out, FString& Why, FString& Code)
-{
-    Out.Prefix = GetJsonStringField(Payload, TEXT("actorName"));
-    Out.Prefix = Out.Prefix.IsEmpty() ? FString(TEXT("Soil")) : Out.Prefix;
-    Out.Name = Out.Prefix + TEXT("_Director");
-    Out.BlueprintPath = GetJsonStringField(Payload, TEXT("blueprintPath"));
-    Out.BlueprintPath = Out.BlueprintPath.IsEmpty() ? McpPhysicsDirector::OwnBlueprintPath(World, TEXT("/Game/Soil"), Out.Name) : Out.BlueprintPath;
-    Out.Folder = GetJsonStringField(Payload, TEXT("soilFolder"), TEXT("/Game/Soil/") + FPackageName::GetShortName(World.GetOutermost()->GetName()));
-    Out.MaterialPath = Out.Folder / SoilMaterialName(Spec.Soil.Name);
-    if (!Cast<UPrimitiveComponent>(Spec.Ground->GetRootComponent()))
-    {
-        // each body's pass joins it to the ground's root: the collision the soil stands in for
-        Why = FString::Printf(TEXT("ground: '%s' has no mesh at its root for the bodies to pass through (the soil holds them up instead); nothing was written."),
-                              *Spec.Ground->GetActorLabel());
-        Code = TEXT("INVALID_ARGUMENT");
-        return false;
-    }
-    for (const FString& Package : {FPackageName::ObjectPathToPackageName(Out.BlueprintPath), Out.MaterialPath})
-    {
-        if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(Package))
-        {
-            Why = FString::Printf(TEXT("%s lies outside the paths this caller may write; nothing was written."), *Package), Code = TEXT("PATH_NOT_PERMITTED");
-            return false;
-        }
-    }
-    if (!McpPhysicsDirector::CanHoldActorBlueprint(Out.BlueprintPath, SoilRole, Why, Code))
-    {
-        return false;
-    }
-    FString NoWhy, NoCode;
-    const UBlueprint* Found = McpPhysicsDirector::ActorBlueprint(Out.BlueprintPath, false, SoilRole, NoWhy, NoCode);
-    const FString& Name = Out.Name;
-    return !Found || McpPhysicsDirector::Claim(*Found, World, [&Name](const AActor& Each) { return Each.GetActorLabel() == Name || Each.GetName() == Name; }, SoilRole, Why, Code);
-}
-
 void CompileSoil(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const TSharedPtr<FJsonObject>& Payload, UWorld& World,
                  const FSoilPlan& Plan, const FSpec& Spec, const TArray<FSinkage>& Sink, const TSharedPtr<FJsonObject>& Report)
 {
     FString Why, Code;
-    UBlueprint* Blueprint = McpPhysicsDirector::ActorBlueprint(Plan.BlueprintPath, true, SoilRole, Why, Code);
-    if (!Blueprint)
+    // the material first: a new one is used by nothing yet, so a failure here leaves the level and its director as they were
+    bool bMade = false;
+    UMaterial* Material = SoilMaterial(Bridge, RequestId, Plan, Spec.Soil.Name, bMade, Why, Code);
+    if (!Material)
     {
-        Bridge.SendAutomationResponse(Socket, RequestId, false, Why + TEXT(" Nothing was written."), Report, Code);
+        Why.RemoveFromEnd(TEXT("."));
+        Bridge.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("Making the soil's material %s failed: %s. The director Blueprint and the level were left as they were."), *Plan.MaterialPath, *Why), Report, Code);
         return;
     }
-    const McpBlueprintBehaviour::FAuthorResult Written = McpBlueprintBehaviour::Author(Bridge, RequestId, Socket, Blueprint->GetPathName(), DirectorRecipe(Spec, Sink));
-    if (!Written.bApplied)
+    Report->SetStringField(TEXT("material"), Material->GetPathName());
+    const FString Kept = bMade ? FString::Printf(TEXT(" The soil's material %s was made and saved; it stays."), *Material->GetPathName()) : FString();
+    UBlueprint* Blueprint = McpPhysicsDirector::ActorBlueprint(Plan.Director.Path, true, SoilDirectorRole, Why, Code);
+    if (!Blueprint)
     {
-        Bridge.SendAutomationResponse(Socket, RequestId, false, Written.Message, Written.Report, Written.ErrorCode);
+        Bridge.SendAutomationResponse(Socket, RequestId, false, Why + TEXT(" The director Blueprint and the level were not written.") + Kept, Report, Code);
         return;
     }
     Report->SetStringField(TEXT("blueprintPath"), Blueprint->GetPathName());
-    if (!GetJsonBoolField(Written.Report, TEXT("saved")))
+    McpPhysicsDirector::FRecipeBefore Before(Blueprint);
+    const McpBlueprintBehaviour::FAuthorResult Written =
+        McpBlueprintBehaviour::Author(Bridge, RequestId, Socket, Blueprint->GetPathName(), DirectorRecipe(Spec, Sink), Before.Snapshot());
+    if (!McpPhysicsDirector::AuthoredAndSaved(Written, *Blueprint, Why, Code))
     {
-        Bridge.SendAutomationResponse(Socket, RequestId, false,
-                                      FString::Printf(TEXT("The soil director Blueprint %s was written but could not be saved (it stays changed in the editor, unsaved); the level was left as it was."),
-                                                      *Blueprint->GetPathName()),
-                                      Report, TEXT("SAVE_FAILED"));
-        return;
-    }
-    UMaterial* Material = SoilMaterial(Bridge, RequestId, Plan, Spec.Soil.Name, Why, Code);
-    if (!Material)
-    {
-        Bridge.SendAutomationResponse(Socket, RequestId, false,
-                                      FString::Printf(TEXT("The soil director Blueprint %s was written, but the soil's material was not: %s. The level was left as it was."), *Blueprint->GetPathName(), *Why),
-                                      Report, Code);
+        // Author put its own failure back; a recipe applied but not saved is put back here
+        const FString Back = Written.bApplied ? Before.PutBack() : FString();
+        Bridge.SendAutomationResponse(Socket, RequestId, false, Why + Back + TEXT(" The level was left as it was.") + Kept, Written.bApplied ? Report : Written.Report, Code);
         return;
     }
     FBuilt Built;
@@ -145,34 +103,42 @@ void CompileSoil(UEngineWireSubsystem& Bridge, const FString& RequestId, TShared
         FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Soil Sinkage")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
         if (BuildSoil(World, Spec, Plan, *Material, Built, Why, Code))
         {
-            Director = McpPhysicsDirector::Placed(World, Blueprint->GeneratedClass, Plan.Name);
-            Director = Director ? Director : SpawnActorInEditorWorld<AActor>(Blueprint->GeneratedClass, FVector(Spec.Min.X, Spec.Min.Y, Spec.Top + 300.0), FRotator::ZeroRotator, Plan.Name);
+            // reused when it runs this Blueprint (found again by name: the compile replaced placed instances), else
+            // placed, the director of this label that runs another Blueprint taken away first
+            Director = McpPhysicsDirector::PlaceDirector(World, Plan.Director, Blueprint->GeneratedClass, FTransform(FVector(Spec.Min.X, Spec.Min.Y, Spec.Top + 300.0)));
             Why = Director ? Why : FString(TEXT("the director could not be placed in the level")), Code = Director ? Code : FString(TEXT("SPAWN_FAILED"));
         }
-        if (!Director)
+        if (Director)
+        {
+            Director->Modify();
+            Director->Tags.AddUnique(FName(Tag));
+            TArray<UObject*> Bodies;
+            for (const FBody& B : Spec.Bodies) Bodies.Add(B.Actor->GetRootComponent());
+            SetSoilObjects(*Director, Vars::Bodies, Bodies);
+            SetSoilObjects(*Director, Vars::Cells, {Built.Ism});
+            SetSoilObjects(*Director, Vars::Ground, {Spec.Ground});
+            Director->MarkPackageDirty();
+            Transaction.DescribeInto(Report);
+        }
+        else
         {
             Transaction.TakeBack();
-            Bridge.SendAutomationResponse(Socket, RequestId, false,
-                                          FString::Printf(TEXT("The soil director Blueprint %s and the material %s were written, but %s; the level and its bodies were left as they were."),
-                                                          *Blueprint->GetPathName(), *Material->GetPathName(), *Why),
-                                          Report, Code);
-            return;
         }
-        Director->Modify();
-        Director->Tags.AddUnique(FName(Tag));
-        TArray<UObject*> Bodies;
-        for (const FBody& B : Spec.Bodies) Bodies.Add(B.Actor->GetRootComponent());
-        SetSoilObjects(*Director, Vars::Bodies, Bodies);
-        SetSoilObjects(*Director, Vars::Cells, {Built.Ism});
-        SetSoilObjects(*Director, Vars::Ground, {Spec.Ground});
-        Director->MarkPackageDirty();
-        Transaction.DescribeInto(Report);
+    }
+    if (!Director)
+    {
+        // the level's edits taken back, the Blueprint is put back too, so a placed director runs what it ran
+        const FString Back = Before.PutBack();
+        Bridge.SendAutomationResponse(Socket, RequestId, false,
+                                      FString::Printf(TEXT("The soil director Blueprint %s was written, but %s; the level and its bodies were left as they were.%s%s"), *Blueprint->GetPathName(), *Why,
+                                                      Back.IsEmpty() ? TEXT(" The Blueprint was made by this compile; nothing placed runs it.") : *Back, *Kept),
+                                      Report, Code);
+        return;
     }
     const FString Label = Director->GetActorLabel();
     Report->SetStringField(TEXT("director"), Label);
     Report->SetStringField(TEXT("cellsActor"), Built.Cells->GetActorLabel());
     Report->SetStringField(TEXT("bedrock"), Built.Bedrock->GetActorLabel());
-    Report->SetStringField(TEXT("material"), Material->GetPathName());
     const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
     for (int32 K = 0; Report->TryGetArrayField(TEXT("bodies"), Rows) && K < Rows->Num() && K < Built.Before.Num(); ++K)
     {

@@ -32,8 +32,6 @@ FVector SoilColour(const FString& Name)
     return Name.StartsWith(TEXT("snow")) ? FVector(0.85, 0.88, 0.92) : Name.Contains(TEXT("sand")) ? FVector(0.62, 0.5, 0.32) : FVector(0.32, 0.22, 0.14);
 }
 
-UMaterial* SoilLoad(const FString& Path) { return LoadObject<UMaterial>(nullptr, *(Path + TEXT(".") + FPackageName::GetShortName(Path)), nullptr, LOAD_NoWarn | LOAD_Quiet); }
-
 /** One of Prefix's own build: its cells, its bedrock or a body's pass (Prefix_Pass and digits). */
 bool SoilBuilt(const FString& Prefix, const FString& Label)
 {
@@ -92,13 +90,17 @@ bool SoilPass(const FSpec& Spec, const FBody& B, const FString& Label)
 
 FString SoilMaterialName(const FString& Soil) { return McpPhysicsLook::AssetName(TEXT("M_Soil_") + Soil); }
 
-UMaterial* SoilMaterial(UEngineWireSubsystem& Bridge, const FString& RequestId, const FSoilPlan& Plan, const FString& Soil, FString& Why, FString& Code)
+UMaterial* SoilMaterialAt(const FString& Path) { return LoadObject<UMaterial>(nullptr, *(Path + TEXT(".") + FPackageName::GetShortName(Path)), nullptr, LOAD_NoWarn | LOAD_Quiet); }
+
+UMaterial* SoilMaterial(UEngineWireSubsystem& Bridge, const FString& RequestId, const FSoilPlan& Plan, const FString& Soil, bool& bMade, FString& Why, FString& Code)
 {
-    // Plan.MaterialPath lies inside the caller's paths (PlanSoil); one made before is kept, a user's edits to it stand
+    // Plan.MaterialPath lies inside the caller's paths with room for a material (PlanSoil); one made before is kept, a
+    // user's edits to it stand
     const FString& Path = Plan.MaterialPath;
-    if (UMaterial* Made = SoilLoad(Path))
+    bMade = false;
+    if (UMaterial* Kept = SoilMaterialAt(Path))
     {
-        return Made;
+        return Kept;
     }
     const TSharedPtr<FJsonObject> Create = MakeShared<FJsonObject>();
     Create->SetStringField(TEXT("subAction"), TEXT("create_material")), Create->SetStringField(TEXT("name"), FPackageName::GetShortName(Path));
@@ -115,8 +117,9 @@ UMaterial* SoilMaterial(UEngineWireSubsystem& Bridge, const FString& RequestId, 
     {
         return nullptr;
     }
+    bMade = true;
     // a save the caller's paths or the disk refused leaves the package dirty
-    UMaterial* Made = SoilLoad(Path);
+    UMaterial* Made = SoilMaterialAt(Path);
     if (!Made || Made->GetOutermost()->IsDirty())
     {
         Why = FString::Printf(TEXT("the soil material %s was made but %s"), *Path, Made ? TEXT("could not be saved") : TEXT("does not load"));
@@ -128,7 +131,7 @@ UMaterial* SoilMaterial(UEngineWireSubsystem& Bridge, const FString& RequestId, 
 
 bool BuildSoil(UWorld& World, const FSpec& Spec, const FSoilPlan& Plan, UMaterial& Material, FBuilt& Out, FString& Why, FString& Code)
 {
-    UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+    UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, SoilCubePath);
     if (!Cube)
     {
         Why = TEXT("the engine's cube mesh does not load"), Code = LookFailed;

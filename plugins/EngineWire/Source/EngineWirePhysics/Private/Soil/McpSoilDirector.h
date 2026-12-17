@@ -1,7 +1,10 @@
 // Copyright (c) 2025 EngineWire Contributors
 #pragma once
 
+#include "McpPhysicsDirector.h"
 #include "Soil/McpSoil.h"
+
+class UMaterial;
 
 // The soil's director Blueprint (McpSoilRecipe.cpp), plain engine nodes. BeginPlay: kc, kphi and n drawn once from the
 // box for the Play; the ground hidden (the cells show the soil). Each body passes through the ground's own collision
@@ -36,21 +39,36 @@ inline double CellZ(const FSpec& Spec, double Depth) { return Spec.Top + CellLif
 
 TSharedPtr<FJsonObject> DirectorRecipe(const FSpec& Spec, const TArray<FSinkage>& Sink);
 
-/** compile_soil_sinkage's names and paths (McpSoilCompile.cpp), every refusal made before its first write. */
+constexpr const TCHAR* SoilDirectorRole = TEXT("soil director");
+constexpr const TCHAR* SoilCubePath = TEXT("/Engine/BasicShapes/Cube.Cube");
+
+/** Whether Actor is a soil director this compiler placed, whatever Blueprint it runs: the soil tag, and a class that
+ *  holds SoilBodies (the soil's cells, bedrock and passes carry the tag too, never the variable). */
+bool IsSoilDirector(const AActor& Actor);
+
+/** compile_soil_sinkage's plan (McpSoilPlan.cpp), every refusal made before its first write. */
 struct FSoilPlan
 {
-    FString Prefix, Name, BlueprintPath, Folder, MaterialPath; // Name: the director's label, Prefix_Director
+    FString Prefix;
+    /** soilFolder as the material tools root it, and the soil's material in it. */
+    FString Folder, MaterialPath;
+    /** The director: its label (Prefix_Director), its Blueprint, and the placed one reused or replaced. */
+    McpPhysicsDirector::FDirectorPlan Director;
 };
 bool PlanSoil(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const FSpec& Spec, FSoilPlan& Out, FString& Why, FString& Code);
-/** The proven soil written and the reply sent: the assets first (the director Blueprint, the soil's material, each
- *  saved), then the level's edits as one undo step, taken back on a failure. */
+/** The proven soil written and the reply sent: the soil's material (made when absent, saved), then the director
+ *  Blueprint (saved), then the level's edits as one undo step; a failure after the Blueprint was written takes the
+ *  level's edits back and puts the Blueprint's recipe back. */
 void CompileSoil(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const TSharedPtr<FJsonObject>& Payload, UWorld& World,
                  const FSoilPlan& Plan, const FSpec& Spec, const TArray<FSinkage>& Sink, const TSharedPtr<FJsonObject>& Report);
 
 /** The soil-coloured material's asset name for a soil. */
 FString SoilMaterialName(const FString& Soil);
-/** The material at Plan.MaterialPath (made once with the material tools and kept), checked saved when made now. */
-class UMaterial* SoilMaterial(UEngineWireSubsystem& Bridge, const FString& RequestId, const FSoilPlan& Plan, const FString& Soil, FString& Why, FString& Code);
+/** The material at the package Path, or null when none loads there. */
+class UMaterial* SoilMaterialAt(const FString& Path);
+/** The material at Plan.MaterialPath (made once with the material tools and kept), checked saved when made now; bMade
+ *  says whether this call made it. */
+class UMaterial* SoilMaterial(UEngineWireSubsystem& Bridge, const FString& RequestId, const FSoilPlan& Plan, const FString& Soil, bool& bMade, FString& Why, FString& Code);
 
 struct FBuilt
 {
