@@ -32,6 +32,11 @@ public:
     /** Whether the call is listed: dispatched and not answered yet. */
     bool IsOpen(const FString& RequestId);
 
+    /** The waiting call dispatched last (its handler returned, its reply is still to come) and how long ago it was
+     *  sent; false when none waits. Its work goes on outside any handler (a test run, an import), so it is what a
+     *  caller refused by a stalled editor is told about when no handler is running. Safe off the game thread. */
+    bool NewestWaiting(FString& OutCapability, double& OutSeconds);
+
     /**
      * At startup, before the first call: entries another editor process left in inflight.json (it ended while running
      * them) move into last-crash.json with that process's id and, when the crash reporter wrote one, its report; then

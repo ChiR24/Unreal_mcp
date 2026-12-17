@@ -127,6 +127,23 @@ bool FMcpInflightLedger::IsOpen(const FString& RequestId)
     return Entries.ContainsByPredicate([&RequestId](const FEntry& Entry) { return Entry.RequestId == RequestId; });
 }
 
+bool FMcpInflightLedger::NewestWaiting(FString& OutCapability, double& OutSeconds)
+{
+    FScopeLock Guard(&Mutex);
+    for (int32 Index = Entries.Num() - 1; Index >= 0; --Index)
+    {
+        if (Entries[Index].bLatent)
+        {
+            FDateTime Started;
+            OutCapability = Entries[Index].Capability;
+            OutSeconds = FDateTime::ParseIso8601(*Entries[Index].StartedAtUtc, Started)
+                ? FMath::Max(0.0, (FDateTime::UtcNow() - Started).GetTotalSeconds()) : 0.0;
+            return true;
+        }
+    }
+    return false;
+}
+
 int32 FMcpInflightLedger::Start()
 {
     FScopeLock Guard(&Mutex);

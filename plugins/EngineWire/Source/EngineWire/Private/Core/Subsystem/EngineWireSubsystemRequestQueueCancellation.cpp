@@ -1,5 +1,6 @@
 #include "EngineWireSubsystem.h"
 
+#include "Core/Requests/McpInflightLedger.h"
 #include "Core/Security/McpPrequeueGate.h"
 
 #include "Async/Async.h"
@@ -272,6 +273,16 @@ void UEngineWireSubsystem::DescribeQueueRejection(
             // Say what holds the editor and how far it has got (read off the game thread), not only that it is held.
             Code = TEXT("EDITOR_BLOCKED");
             const FString Work = EngineWire::DescribeEditorWork();
+            // No handler is running, yet a call that answers later is open: its work runs outside any handler (a test
+            // run held the editor for minutes and every other call was told of "a modal dialog or a blocking operation").
+            FString Waiting;
+            double WaitingSeconds = 0.0;
+            if (Work.IsEmpty() && FMcpInflightLedger::Get().NewestWaiting(Waiting, WaitingSeconds))
+            {
+                Message = FString::Printf(TEXT("Not run: the editor game thread has not ticked for over %d s while %s, a call that answers later, is still running (sent %.0f s ago). If its work holds the editor, send this call again once it has answered; otherwise a modal dialog or a blocking operation holds it."),
+                    GameThreadStallSeconds, *Waiting, WaitingSeconds);
+                break;
+            }
             Message = Work.IsEmpty()
                 ? FString::Printf(TEXT("Automation request rejected: the editor game thread has not ticked for over %d s (a modal dialog or a blocking operation is holding it); dismiss it and retry"), GameThreadStallSeconds)
                 : FString::Printf(TEXT("Not run: Unreal is %s. Send this call again once that is done; until then every call answers with its progress."), *Work);

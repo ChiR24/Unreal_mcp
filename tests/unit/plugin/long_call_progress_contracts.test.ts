@@ -143,6 +143,20 @@ describe('every call says what the editor is busy with', () => {
     expect(stalled.slice(0, stalled.indexOf('break;'))).toContain('EngineWire::DescribeEditorWork()');
   });
 
+  // A test run answers later and then holds the editor for minutes outside any handler: a call refused meanwhile was
+  // told of "a modal dialog or a blocking operation". It is told which call is still running.
+  it('names a call that answers later when no handler is running', () => {
+    const rejection = code('Private/Core/Subsystem/EngineWireSubsystemRequestQueueCancellation.cpp');
+    const stalled = rejection.slice(rejection.indexOf('case EAutomationQueueRejection::GameThreadStalled:'));
+    expect(stalled).toContain('if (Work.IsEmpty() && FMcpInflightLedger::Get().NewestWaiting(Waiting, WaitingSeconds))');
+    expect(stalled).toContain('a call that answers later, is still running (sent %.0f s ago)');
+    const ledger = code('Private/Core/Requests/McpInflightLedger.cpp');
+    const newest = ledger.slice(ledger.indexOf('bool FMcpInflightLedger::NewestWaiting('));
+    const newestBody = newest.slice(0, newest.indexOf('\n}\n'));
+    expect(newestBody).toContain('FScopeLock Guard(&Mutex);');
+    expect(newestBody).toContain('if (Entries[Index].bLatent)');
+  });
+
   it('records progress for the work in flight and sends it to whichever transport holds the call', () => {
     const send = responses.slice(responses.indexOf('void UEngineWireSubsystem::SendProgressUpdate('));
     expect(send).toContain('EngineWire::ReportInFlightProgress(RequestId, Percent, Message);');
