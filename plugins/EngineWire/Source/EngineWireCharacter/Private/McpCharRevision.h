@@ -38,6 +38,6 @@ inline bool Same(const McpSpatial::FMesh& A, const McpSpatial::FMesh& B)
 /** The refusal of a result whose asset changed while the work ran (ASSET_CHANGED). */
 inline FString Changed(const FString& Path, const TCHAR* While, const TCHAR* Kept)
 {
-	return FString::Printf(TEXT("%s changed while %s (it was edited or replaced), so the result was proved against a version that is gone. %s Run it again."), *Path, While, Kept);
+	return FString::Printf(TEXT("%s changed while %s (it was edited, renamed or replaced), so the result was proved against a version that is gone. %s Run it again."), *Path, While, Kept);
 }
 } // namespace McpCharRevision

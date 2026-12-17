@@ -9,6 +9,8 @@
 #include "HAL/Runnable.h"
 #include "HAL/RunnableThread.h"
 #include "TimerManager.h"
+#include "UObject/GarbageCollection.h"
+#include "UObject/UObjectGlobals.h"
 
 namespace McpCharWork
 {
@@ -34,7 +36,6 @@ struct FSlot
 	FWorker Worker;
 	TUniquePtr<FRunnableThread> Thread;
 	TFunction<void(UEngineWireSubsystem&)> Next;
-	FHoldPtr Hold;
 	FTimerHandle Later;
 };
 
@@ -51,8 +52,15 @@ struct FSlots
 	}
 };
 
+/** Whether the editor is somewhere an asset must not be written: a package being saved or loaded, or the garbage
+ *  collector running (the bridge holds its requests back then too). */
+bool Unsettled()
+{
+	return UE::IsSavingPackage() || IsGarbageCollecting() || IsAsyncLoading();
+}
+
 /** Game thread: the slot's worker is done (joined), and its Next runs inside the request's brackets, now or, when another
- *  request's dispatch is open (an engine wait ran this), on the editor's next tick; once drained, at once. */
+ *  request's dispatch is open (an engine wait ran this) or the editor is unsettled, on a later tick; once drained, at once. */
 void Finish(uint64 Id)
 {
 	FSlots& Slots = FSlots::Get();
@@ -60,7 +68,7 @@ void Finish(uint64 Id)
 	if (!Found) return;
 	FSlot& Slot = **Found;
 	UEngineWireSubsystem* Owner = Slot.Run.Owner.Get();
-	if (Owner && Owner->IsProcessingAutomationRequest() && !Slots.bDraining && GEditor)
+	if (Owner && (Owner->IsProcessingAutomationRequest() || Unsettled()) && !Slots.bDraining && GEditor)
 	{
 		// Waiting here, not inside the bridge's own deferral, keeps this module's code where Drain can reach it.
 		Slot.Later = GEditor->GetTimerManager()->SetTimerForNextTick([Id]() { Finish(Id); });
@@ -72,44 +80,37 @@ void Finish(uint64 Id)
 	if (!Owner) return; // the bridge is gone (the editor shut down): nothing to answer
 	if (Owner->IsProcessingAutomationRequest()) Done->Next(*Owner); // drained inside a dispatch: answered there
 	else Owner->RunLatentReply(Done->Run.RequestId, Done->Run.Action, [Owner, Next = MoveTemp(Done->Next)]() { Next(*Owner); });
-	// The share goes back with the slot, once Next has answered.
 }
 } // namespace
 
-void Then(const FRun& Run, int64 Bytes, TFunction<void()> Work, TFunction<void(UEngineWireSubsystem&)> Next)
+bool Then(const FRun& Run, TFunction<void()> Work, TFunction<void(UEngineWireSubsystem&)> Next)
 {
 	FSlots& Slots = FSlots::Get();
 	const uint64 Id = Slots.NextId++;
-	TUniquePtr<FSlot>& Slot = Slots.Live.Add(Id, MakeUnique<FSlot>());
+	TUniquePtr<FSlot> Slot = MakeUnique<FSlot>();
 	Slot->Run = Run;
 	Slot->Next = MoveTemp(Next);
-	// The worker's part holds no object and nothing of the game thread's: the share it reserves goes back through the
-	// game thread, to be released after Next.
-	Slot->Worker.Body = [Run, Bytes, Id, Work = MoveTemp(Work)]() mutable
+	// The worker's part holds no object and nothing of the game thread's.
+	Slot->Worker.Body = [Id, Work = MoveTemp(Work)]() mutable
 	{
-		const FHoldPtr Hold = Reserve(Run, Bytes);
-		if (Hold.IsValid()) Work();
+		Work();
 		Work.Reset();
-		AsyncTask(ENamedThreads::GameThread, [Id, Hold]()
-		{
-			if (TUniquePtr<FSlot>* Found = FSlots::Get().Live.Find(Id)) (*Found)->Hold = Hold;
-			Finish(Id);
-		});
+		AsyncTask(ENamedThreads::GameThread, [Id]() { Finish(Id); });
 	};
 	if (Slots.bDraining) Run.Stop->store(true);
-	Slot->Thread.Reset(FRunnableThread::Create(&Slot->Worker, TEXT("McpCharWork"), 0, TPri_Normal));
-	if (!Slot->Thread)
-	{
-		// No thread to be had: the work runs here, as the caller would have waited for it.
-		Slot->Worker.Run();
-	}
+	FSlot& Kept = *Slots.Live.Add(Id, MoveTemp(Slot));
+	Kept.Thread.Reset(FRunnableThread::Create(&Kept.Worker, TEXT("McpCharWork"), 0, TPri_Normal));
+	if (Kept.Thread) return true;
+	// No thread to be had: nothing was started, and the caller answers.
+	Slots.Live.Remove(Id);
+	return false;
 }
 
 void Drain()
 {
 	FSlots& Slots = FSlots::Get();
 	Slots.bDraining = true;
-	// Every run stopped: its work ends at its next check, and a run still waiting for memory gives up its place.
+	// Every run stopped: its work ends at its next check.
 	for (const TPair<uint64, TUniquePtr<FSlot>>& Pair : Slots.Live) Pair.Value->Run.Stop->store(true);
 	while (Slots.Live.Num() > 0)
 	{

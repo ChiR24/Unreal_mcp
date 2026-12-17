@@ -5,12 +5,12 @@
 // thread writes and sends.
 
 #include "Bake/McpBakeProof.h"
+#include "McpCharWork.h"
 #include "UObject/WeakObjectPtrTemplates.h"
 
 class FMcpBridgeWebSocket;
 class UStaticMesh;
 class UEngineWireSubsystem;
-namespace McpCharWork { struct FRun; }
 
 namespace McpBake
 {
@@ -29,6 +29,8 @@ struct FBakeWork
 	uint64 HighFingerprint = 0;
 	TSharedPtr<FJsonObject> Result;
 	double Start = 0.0;
+	// The bake's part of the memory the compiles share, from before its inputs are read until it has answered.
+	McpCharWork::FHoldRef Hold = MakeShared<McpCharWork::FHold, ESPMode::ThreadSafe>();
 	// Filled by the worker.
 	FBakeStream Stream;
 	TSharedPtr<FJsonObject> Rules;

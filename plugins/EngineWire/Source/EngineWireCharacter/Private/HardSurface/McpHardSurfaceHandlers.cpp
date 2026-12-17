@@ -44,6 +44,8 @@ struct FHsCompile
 	bool bOk = false, bReplacing = false;
 	int32 Triangles = 0, Slots = 0;
 	TWeakObjectPtr<UStaticMesh> Written;
+	// The compile's part of the memory the compiles share, from before its mesh parts are read until it has answered.
+	McpCharWork::FHoldRef Hold = MakeShared<McpCharWork::FHold, ESPMode::ThreadSafe>();
 };
 using FHsCompileRef = TSharedRef<FHsCompile, ESPMode::ThreadSafe>;
 using FHsSocket = TSharedPtr<FMcpBridgeWebSocket>;
@@ -51,7 +53,13 @@ using FHsSocket = TSharedPtr<FMcpBridgeWebSocket>;
 /** Whether the compile may write its asset: not a package it reads, and nothing there but a static mesh (replaced). */
 bool HsCheckOutput(FHsCompile& C, FString& Why, FString& Code)
 {
-	if (McpCharWork::ReadsFrom(C.AssetPath, C.Sources, Why, Code)) return false;
+	// A mesh part by its package as named, and by its asset wherever it went since (renamed or moved to the output path).
+	TArray<TWeakObjectPtr<UObject>> Parts;
+	for (const FPart& Part : C.Program.Parts)
+	{
+		if (Part.MeshAsset.IsValid()) Parts.Add(Part.MeshAsset.Get());
+	}
+	if (McpCharWork::ReadsFrom(C.AssetPath, C.Sources, Why, Code) || McpCharWork::NowReadsFrom(C.AssetPath, Parts, Why, Code)) return false;
 	UObject* Existing = nullptr;
 	if (!McpCheckOwnOutputPath(C.AssetPath, UStaticMesh::StaticClass(), nullptr, Existing, Why, Code)) return false;
 	C.bReplacing = Existing != nullptr;
@@ -179,8 +187,15 @@ void HsWrite(UEngineWireSubsystem& Self, const FHsCompileRef& C, const McpCharWo
 	// The proof may be stopped again: the asset then stays written, with no verdict.
 	McpCharWork::Reopen(Self, Run);
 	Run.Progress(60.0f, TEXT("proving the stored mesh against the program"));
-	McpCharWork::Then(Run, HeldTriangleBytes * (ProgramTriangles(C->Program) + C->Stored.NumTriangles()), [C, Run]() { C->Proof = Audit(C->Stored, &C->Program, C->Instances, C->Options, Run.Flag()); },
-		[C, Run, Socket](UEngineWireSubsystem& Owner) { HsAnswer(Owner, C, Run, Socket); });
+	// The compile keeps its part of the memory across the stages: now what the proof holds, counted at once (the asset is
+	// written, so the proof is not refused for memory).
+	McpCharWork::Settle(C->Hold, C->Program.MeshBytes + HeldTriangleBytes * (ProgramTriangles(C->Program) + C->Stored.NumTriangles()));
+	if (!McpCharWork::Then(Run, [C, Run]() { C->Proof = Audit(C->Stored, &C->Program, C->Instances, C->Options, Run.Flag()); },
+			[C, Run, Socket](UEngineWireSubsystem& Owner) { HsAnswer(Owner, C, Run, Socket); }))
+	{
+		McpCharWork::Failed(Self, Run, Socket, FString::Printf(TEXT("%s was written and saved, but its proof did not start: %s. It carries no verdict and was not placed."), *C->AssetPath, McpCharWork::NoWorker()),
+			TEXT("WORKER_UNAVAILABLE"));
+	}
 }
 } // namespace
 
@@ -218,11 +233,17 @@ bool HandleCompileHardSurface(UEngineWireSubsystem& Self, const FString& Request
 	C->Place = ReadPlaceRequest(Payload, C->AssetPath);
 	AStaticMeshActor* Reused = nullptr;
 	if (C->Place.bPlace && !FindPlacedActor(C->Place, C->AssetPath, Reused, Why, Code)) return Fail(Why, Code);
-	// The mesh parts read last, once everything cheaper has been checked, each asset once and within the ceiling.
-	if (!ReadMeshParts(C->Program, Why, Code)) return Fail(Why, Code);
+	// The mesh parts read last, once everything cheaper has been checked, each asset once and within the ceiling, their
+	// memory taken before each is read (MEMORY_BUSY while other compiles hold it), then the chain's.
+	auto Need = [&C, &Why, &Code](int64 Bytes) { return McpCharWork::Need(C->Hold, Bytes, TEXT("This compile"), Why, Code); };
+	if (!ReadMeshParts(C->Program, Need, Why, Code)) return Fail(Why, Code);
+	if (!Need(C->Program.MeshBytes + HeldTriangleBytes * ProgramTriangles(C->Program))) return Fail(Why, Code);
 	C->Options = ReadAuditOptions(Payload, &C->Program);
 	const McpCharWork::FRun Run = McpCharWork::Begin(Self, RequestId, TEXT("manage_geometry compile_hard_surface"));
-	McpCharWork::Then(Run, HeldTriangleBytes * ProgramTriangles(C->Program), [C, Run]() { HsBuild(*C, Run); }, [C, Run, Socket](UEngineWireSubsystem& Owner) { HsWrite(Owner, C, Run, Socket); });
+	if (!McpCharWork::Then(Run, [C, Run]() { HsBuild(*C, Run); }, [C, Run, Socket](UEngineWireSubsystem& Owner) { HsWrite(Owner, C, Run, Socket); }))
+	{
+		McpCharWork::Failed(Self, Run, Socket, FString::Printf(TEXT("The compile did not start: %s. Nothing was written."), McpCharWork::NoWorker()), TEXT("WORKER_UNAVAILABLE"));
+	}
 	return true;
 }
 #else

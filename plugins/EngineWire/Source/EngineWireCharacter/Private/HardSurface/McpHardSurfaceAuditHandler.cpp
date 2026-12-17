@@ -49,6 +49,8 @@ struct FHsAuditWork
 	TArray<FInstance> Instances;
 	TSharedPtr<FJsonObject> Proof;
 	FString Why, Code;
+	// The audit's part of the memory the compiles share, from before the mesh is read until it has answered.
+	McpCharWork::FHoldRef Hold = MakeShared<McpCharWork::FHold, ESPMode::ThreadSafe>();
 };
 
 void HsAnswerAudit(UEngineWireSubsystem& Self, const TSharedRef<FHsAuditWork, ESPMode::ThreadSafe>& W, const McpCharWork::FRun& Run, const TSharedPtr<FMcpBridgeWebSocket>& Socket)
@@ -92,26 +94,36 @@ bool HandleAuditHardSurface(UEngineWireSubsystem& Self, const FString& RequestId
 	const TSharedRef<FHsAuditWork, ESPMode::ThreadSafe> W = MakeShared<FHsAuditWork, ESPMode::ThreadSafe>();
 	W->MeshName = Mesh->GetPathName();
 	FString Why, Code;
-	if (!McpSpatialMeshes::ReadStaticMesh(Mesh, FTransform::Identity, W->Stored, Why))
+	// The memory the audit holds is taken before what it holds is read (MEMORY_BUSY while other compiles hold it).
+	auto Need = [&W, &Why, &Code](int64 Bytes) { return McpCharWork::Need(W->Hold, Bytes, TEXT("This audit"), Why, Code); };
+	if (!Need(McpCharWork::MeshReadBytes(Mesh)) || !McpSpatialMeshes::ReadStaticMesh(Mesh, FTransform::Identity, W->Stored, Why) || !Need(McpCharWork::MeshBytes(W->Stored)))
 	{
-		Self.SendAutomationError(Socket, RequestId, Why, TEXT("READ_FAILED"));
+		Self.SendAutomationError(Socket, RequestId, Why, Code.IsEmpty() ? TEXT("READ_FAILED") : *Code);
 		return true;
 	}
+	const int64 StoredHeld = McpCharWork::MeshBytes(W->Stored);
 	W->bProgram = Payload->HasField(TEXT("parts"));
-	if (W->bProgram && (!ParseProgram(Payload, W->Program, Why, Code) || !ReadMeshParts(W->Program, Why, Code)))
+	if (W->bProgram && (!ParseProgram(Payload, W->Program, Why, Code) || !ReadMeshParts(W->Program, [&Need, StoredHeld](int64 Bytes) { return Need(StoredHeld + Bytes); }, Why, Code)))
+	{
+		Self.SendAutomationError(Socket, RequestId, Why, Code);
+		return true;
+	}
+	// What the proof holds: the program's copies tessellated, and its trees over the mesh.
+	if (!Need(StoredHeld + W->Program.MeshBytes + HeldTriangleBytes * ((W->bProgram ? ProgramTriangles(W->Program) : 0) + W->Stored.NumTriangles())))
 	{
 		Self.SendAutomationError(Socket, RequestId, Why, Code);
 		return true;
 	}
 	W->Options = ReadAuditOptions(Payload, W->bProgram ? &W->Program : nullptr);
 	const McpCharWork::FRun Run = McpCharWork::Begin(Self, RequestId, TEXT("manage_geometry audit_hard_surface"));
-	// What the proof holds: the program's copies tessellated, and its trees over the mesh.
-	const int64 Bytes = HeldTriangleBytes * ((W->bProgram ? ProgramTriangles(W->Program) : 0) + W->Stored.NumTriangles());
-	McpCharWork::Then(Run, Bytes, [W, Run]()
+	if (!McpCharWork::Then(Run, [W, Run]()
 	{
 		if (W->bProgram && !Expand(W->Program, W->Instances, W->Why, W->Code, Run.Flag())) return;
 		W->Proof = Audit(W->Stored, W->bProgram ? &W->Program : nullptr, W->Instances, W->Options, Run.Flag());
-	}, [W, Run, Socket](UEngineWireSubsystem& Owner) { HsAnswerAudit(Owner, W, Run, Socket); });
+	}, [W, Run, Socket](UEngineWireSubsystem& Owner) { HsAnswerAudit(Owner, W, Run, Socket); }))
+	{
+		McpCharWork::Failed(Self, Run, Socket, FString::Printf(TEXT("The audit did not start: %s."), McpCharWork::NoWorker()), TEXT("WORKER_UNAVAILABLE"));
+	}
 	return true;
 }
 #else

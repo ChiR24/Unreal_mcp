@@ -3,10 +3,12 @@
 
 #include "CoreMinimal.h"
 #include "McpSpatialCore.h"
+#include "UObject/WeakObjectPtrTemplates.h"
 
 #include <atomic>
 
 class FJsonObject;
+class UStaticMesh;
 
 // Hard-surface modeling (manage_geometry compile_hard_surface, audit_hard_surface). A model is a program: parts
 // (boxes with rounded edges, cylinders, spheres, capsules, extruded profiles, subdivision cages, existing meshes), each
@@ -55,9 +57,11 @@ struct FPart
 	TArray<FCrease> Creases;
 	TMap<int32, double> Corners; // vertex sharpness
 	int32 Levels = 2;
-	// Mesh: the asset's LOD 0 as read on the game thread (ReadMeshParts), and its package, which the compile never writes.
+	// Mesh: the asset's LOD 0 as read on the game thread (ReadMeshParts), and its package, which the compile never writes,
+	// and the asset itself (wherever it is renamed or moved to meanwhile; touched on the game thread only).
 	FString MeshPath;
 	FString MeshPackage;
+	TWeakObjectPtr<UStaticMesh> MeshAsset;
 	TSharedPtr<const McpSpatial::FMesh, ESPMode::ThreadSafe> MeshData;
 	// Repetition: Count copies Step apart, then RadialCount copies turned evenly about RadialAxis through RadialCenter.
 	int32 Count = 1;
@@ -76,6 +80,7 @@ struct FProgram
 	double UvScale = 100.0;     // cm per UV unit of the box projection
 	double Precision = -1.0;    // the booleans' tolerance in cm (< 0: 2e-6 of the model's size)
 	bool bRepair = true;        // collapse or turn the degenerate and sliver triangles the booleans leave
+	int64 MeshBytes = 0;        // what its mesh parts hold as read (ReadMeshParts)
 };
 
 /** One placed copy of a part (repetitions expanded): the part's mesh, tessellated once in its own space and shared by
@@ -110,8 +115,10 @@ bool ParseProgram(const TSharedPtr<FJsonObject>& Json, FProgram& Out, FString& O
 bool LoadMeshPart(FPart& Part, int32 Index, FString& OutError, FString& OutCode);
 
 /** Every mesh part's LOD 0 read into Part.MeshData (game thread), each asset once, shared by the parts that name it;
- *  BUDGET_EXCEEDED as soon as the triangles read pass the ceiling, OPERAND_UNREADABLE, ASSET_NOT_FOUND. */
-bool ReadMeshParts(FProgram& Program, FString& OutError, FString& OutCode);
+ *  BUDGET_EXCEEDED as soon as the triangles read pass the ceiling, OPERAND_UNREADABLE, ASSET_NOT_FOUND. Hold is asked
+ *  for what the parts will hold before each asset is read (by its render data), then as read (Program.MeshBytes), and
+ *  stops the reads when it refuses (having set OutError and OutCode). */
+bool ReadMeshParts(FProgram& Program, TFunctionRef<bool(int64 Bytes)> Hold, FString& OutError, FString& OutCode);
 
 /** The triangles a part's own mesh has, by the same segment rule the shapes are tessellated with. */
 int64 PartTriangles(const FPart& Part, double Tolerance);

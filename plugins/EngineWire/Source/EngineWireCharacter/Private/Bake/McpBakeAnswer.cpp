@@ -28,8 +28,10 @@ bool InputsAsRead(const FBakeWork& W, FString& OutPath)
 {
 	FString Ignored;
 	FLow Low;
+	// Each by the object baked, still at the path the bake reads it by (a mesh renamed away, or another put at its path,
+	// is not the one baked), and by its geometry.
 	UStaticMesh* LowAsset = W.LowAsset.Get();
-	if (!LowAsset || !ReadLow(LowAsset, Low, Ignored) || Low.Positions != W.Low.Positions || Low.Uvs != W.Low.Uvs || Low.TangentX != W.Low.TangentX
+	if (!LowAsset || LowAsset->GetPathName() != W.LowPath || !ReadLow(LowAsset, Low, Ignored) || Low.Positions != W.Low.Positions || Low.Uvs != W.Low.Uvs || Low.TangentX != W.Low.TangentX
 		|| Low.TangentY != W.Low.TangentY || Low.TangentZ != W.Low.TangentZ || Low.Indices != W.Low.Indices)
 	{
 		OutPath = W.LowPath;
@@ -37,7 +39,7 @@ bool InputsAsRead(const FBakeWork& W, FString& OutPath)
 	}
 	McpSpatial::FMesh High;
 	UStaticMesh* HighAsset = W.HighAsset.Get();
-	if (!HighAsset || !McpSpatialMeshes::ReadStaticMesh(HighAsset, FTransform::Identity, High, Ignored) || McpCharRevision::Fingerprint(High) != W.HighFingerprint)
+	if (!HighAsset || HighAsset->GetPathName() != W.HighPath || !McpSpatialMeshes::ReadStaticMesh(HighAsset, FTransform::Identity, High, Ignored) || McpCharRevision::Fingerprint(High) != W.HighFingerprint)
 	{
 		OutPath = W.HighPath;
 		return false;

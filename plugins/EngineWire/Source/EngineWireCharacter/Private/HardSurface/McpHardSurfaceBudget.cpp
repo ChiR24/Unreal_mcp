@@ -6,6 +6,7 @@
 #include "HardSurface/McpHardSurface.h"
 
 #include "Domains/Geometry/Spatial/McpSpatialMeshes.h"
+#include "McpCharWork.h"
 #include "Engine/StaticMesh.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
@@ -40,10 +41,11 @@ bool LoadMeshPart(FPart& Part, int32 Index, FString& OutError, FString& OutCode)
 		return false;
 	}
 	Part.MeshPackage = Asset->GetOutermost()->GetName();
+	Part.MeshAsset = const_cast<UStaticMesh*>(Asset);
 	return true;
 }
 
-bool ReadMeshParts(FProgram& Program, FString& OutError, FString& OutCode)
+bool ReadMeshParts(FProgram& Program, TFunctionRef<bool(int64 Bytes)> Hold, FString& OutError, FString& OutCode)
 {
 	int64 Copies = 0, Triangles = 0;
 	for (const FPart& Part : Program.Parts)
@@ -61,9 +63,12 @@ bool ReadMeshParts(FProgram& Program, FString& OutError, FString& OutCode)
 		if (Part.Shape != EShape::Mesh) continue;
 		UStaticMesh* Asset = LoadPartAsset(Part);
 		if (!Asset) return LoadMeshPart(Part, I, OutError, OutCode);
+		Part.MeshAsset = Asset;
 		TSharedPtr<const McpSpatial::FMesh, ESPMode::ThreadSafe>& Shared = Read.FindOrAdd(Asset->GetPathName());
 		if (!Shared.IsValid())
 		{
+			// Its memory taken before it is read, then as read.
+			if (!Hold(Program.MeshBytes + McpCharWork::MeshReadBytes(Asset))) return false;
 			const TSharedRef<McpSpatial::FMesh, ESPMode::ThreadSafe> Mesh = MakeShared<McpSpatial::FMesh, ESPMode::ThreadSafe>();
 			FString Why;
 			if (!McpSpatialMeshes::ReadStaticMesh(Asset, FTransform::Identity, *Mesh, Why))
@@ -72,6 +77,8 @@ bool ReadMeshParts(FProgram& Program, FString& OutError, FString& OutCode)
 				OutCode = TEXT("OPERAND_UNREADABLE");
 				return false;
 			}
+			Program.MeshBytes += McpCharWork::MeshBytes(*Mesh);
+			if (!Hold(Program.MeshBytes)) return false;
 			Shared = Mesh;
 		}
 		Part.MeshData = Shared;

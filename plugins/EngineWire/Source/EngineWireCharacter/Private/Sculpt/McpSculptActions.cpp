@@ -46,7 +46,8 @@ void ScAnswer(UEngineWireSubsystem& Self, const FScWorkRef& W, const FScMaterial
 	if (!W->bOk) return McpCharWork::Failed(Self, Run, Socket, W->Why, W->Code);
 	FString Why, Code;
 	// The output again, as it is now: the asset there may have changed while the sculpt ran.
-	if (!ScCheckOutput(*W, nullptr, Why, Code)) return McpCharWork::Failed(Self, Run, Socket, Why, Code);
+	// The source by its package as named and by the asset itself, wherever it went while the sculpt ran.
+	if (!ScCheckOutput(*W, W->SourceAsset.Get(), Why, Code)) return McpCharWork::Failed(Self, Run, Socket, Why, Code);
 	// The write cannot be stopped part way: a cancel accepted before this point writes nothing, one after it is told so.
 	if (!McpCharWork::Commit(Self, Run)) return McpCharWork::Cancelled(Self, Run, Socket, NotWritten);
 	int32 Slots = 1;
@@ -128,6 +129,7 @@ bool HandleCompileSculpt(UEngineWireSubsystem& Self, const FString& RequestId, c
 		SourceAsset = Cast<UStaticMesh>(McpLoadAsset(SanitizeProjectRelativePath(SourcePath)));
 		if (!SourceAsset) return Fail(FString::Printf(TEXT("No static mesh at '%s'."), *SourcePath), TEXT("ASSET_NOT_FOUND"));
 		W->SourcePackage = SourceAsset->GetOutermost()->GetName();
+		W->SourceAsset = SourceAsset;
 	}
 	// A static mesh there is replaced in place; the source itself, or any other asset there, is refused before the
 	// sculpt runs.
@@ -136,9 +138,14 @@ bool HandleCompileSculpt(UEngineWireSubsystem& Self, const FString& RequestId, c
 	if (W->Collision != TEXT("box") && W->Collision != TEXT("complex") && W->Collision != TEXT("none"))
 		return Fail(FString::Printf(TEXT("collision '%s' is not box, complex or none"), *W->Collision), TEXT("INVALID_ARGUMENT"));
 	const FScMaterials SourceMaterials = MakeShared<TArray<TStrongObjectPtr<UMaterialInterface>>>();
+	// The memory the sculpt holds is taken before its source is read (MEMORY_BUSY while other compiles hold it): as the
+	// source's render data gives it, then as read, then with the grid once it is sized.
+	auto Need = [&W, &Why, &Code](int64 Bytes) { return McpCharWork::Need(W->Hold, Bytes, TEXT("This sculpt"), Why, Code); };
 	if (SourceAsset)
 	{
+		if (!Need(McpCharWork::MeshReadBytes(SourceAsset))) return Fail(Why, Code);
 		if (!McpSpatialMeshes::ReadStaticMesh(SourceAsset, FTransform::Identity, W->Source, Why)) return Fail(Why, TEXT("READ_FAILED"));
+		if (!Need(McpCharWork::MeshBytes(W->Source))) return Fail(Why, Code);
 		for (const FStaticMaterial& Slot : SourceAsset->GetStaticMaterials()) SourceMaterials->Emplace(Slot.MaterialInterface);
 	}
 	for (const FVector3d& P : W->Source.Positions) W->Box += P;
@@ -174,14 +181,18 @@ bool HandleCompileSculpt(UEngineWireSubsystem& Self, const FString& RequestId, c
 	// reach a node has moved it: a node clamped at the band stays on its own side, and smooth unions after the inflates
 	// still see true values.
 	W->Band = FMath::Max(3.0 * W->Voxel, MaxBlend + MaxInflate + 2.0 * W->Voxel);
-	W->Pad = FMath::CeilToInt32(W->Band / W->Voxel) + 1;
-	// The nodes the grid allocates, as FGrid::Init rounds each axis up (counted once each side is known to fit).
-	const FVector3d Across = W->Box.GetSize() / W->Voxel + FVector3d(2 * W->Pad + 1);
-	const FIntVector Cells = Across.GetMax() < 1024 ? FGrid::DimsFor(W->Box, W->Voxel, W->Pad) : FIntVector(int32(FMath::Min(Across.GetMax(), 1e9)));
-	const int64 Nodes = int64(Cells.X) * Cells.Y * Cells.Z;
-	if (Cells.GetMax() > 512 || Nodes > 64000000)
-		return Fail(FString::Printf(TEXT("A %.0f x %.0f x %.0f grid is too large (512 per side, 64 million nodes): raise voxelSize or lower resolution."), FMath::CeilToDouble(Across.X), FMath::CeilToDouble(Across.Y),
-			FMath::CeilToDouble(Across.Z)), TEXT("GRID_TOO_LARGE"));
+	// The nodes the grid allocates, each axis rounded up as FGrid::DimsFor does, worked out in doubles: a side past 512
+	// (or not finite) is refused before any count is narrowed to an integer.
+	const double PadVoxels = FMath::CeilToDouble(W->Band / W->Voxel) + 1.0;
+	const FVector3d Size = W->Box.GetSize() / W->Voxel;
+	const FVector3d Across(FMath::CeilToDouble(Size.X) + 2.0 * PadVoxels + 1.0, FMath::CeilToDouble(Size.Y) + 2.0 * PadVoxels + 1.0, FMath::CeilToDouble(Size.Z) + 2.0 * PadVoxels + 1.0);
+	const bool bSides = FMath::IsFinite(Across.X) && FMath::IsFinite(Across.Y) && FMath::IsFinite(Across.Z) && Across.GetMax() <= 512.0;
+	const int64 Nodes = bSides ? int64(Across.X) * int64(Across.Y) * int64(Across.Z) : 0;
+	if (!bSides || Nodes > 64000000)
+		return Fail(FString::Printf(TEXT("A %.0f x %.0f x %.0f grid is too large (512 per side, 64 million nodes): raise voxelSize or lower resolution."), FMath::Min(Across.X, 1e18), FMath::Min(Across.Y, 1e18),
+			FMath::Min(Across.Z, 1e18)), TEXT("GRID_TOO_LARGE"));
+	W->Pad = int32(PadVoxels);
+	const FIntVector Cells = FGrid::DimsFor(W->Box, W->Voxel, W->Pad);
 	W->Iterations = int32(McpCharJson::Number(Payload, TEXT("smoothIterations"), 10, 0, 500));
 	W->Lambda = McpCharJson::Number(Payload, TEXT("lambda"), 0.5, 0.01, 1.0);
 	const double PassBand = McpCharJson::Number(Payload, TEXT("passBand"), 0.1, 0.01, 1.0 / W->Lambda - 0.01);
@@ -201,8 +212,13 @@ bool HandleCompileSculpt(UEngineWireSubsystem& Self, const FString& RequestId, c
 	// corner normals, rings and the smoothing's copies).
 	const int64 Faces = int64(Cells.X) * Cells.Y + int64(Cells.Y) * Cells.Z + int64(Cells.Z) * Cells.X;
 	const int64 Bytes = Nodes * (W->Source.NumTriangles() > 0 ? 36 : 4) + Faces * 2400;
+	if (!Need(McpCharWork::MeshBytes(W->Source) + Bytes)) return Fail(Why, Code);
 	const McpCharWork::FRun Run = McpCharWork::Begin(Self, RequestId, TEXT("manage_geometry compile_sculpt"));
-	McpCharWork::Then(Run, Bytes, [W, Run]() { W->bOk = RunSculpt(*W, Run); }, [W, SourceMaterials, Run, Socket, Start](UEngineWireSubsystem& Owner) { ScAnswer(Owner, W, SourceMaterials, Run, Socket, Start); });
+	if (!McpCharWork::Then(Run, [W, Run]() { W->bOk = RunSculpt(*W, Run); },
+			[W, SourceMaterials, Run, Socket, Start](UEngineWireSubsystem& Owner) { ScAnswer(Owner, W, SourceMaterials, Run, Socket, Start); }))
+	{
+		McpCharWork::Failed(Self, Run, Socket, FString::Printf(TEXT("The sculpt did not start: %s. Nothing was written."), McpCharWork::NoWorker()), TEXT("WORKER_UNAVAILABLE"));
+	}
 	return true;
 }
 #else

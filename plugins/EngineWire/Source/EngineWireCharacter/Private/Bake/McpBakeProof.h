@@ -8,10 +8,9 @@
 namespace McpBake
 {
 /** The low mesh with its UV0 charts texel-equalized and packed onto at most Tiles UDIM tiles, written to AssetPath;
- *  Report gets charts, tilesUsed, texelsPerCm, densityCvBefore/After. The plan is made first and OverBudget asked with
- *  the tiles it uses before anything is written (BUDGET_EXCEEDED with its answer when not empty). Null (Code, Why) when
- *  it cannot. */
-UStaticMesh* Repack(UStaticMesh* Low, int32 Tiles, int32 Resolution, int32 Padding, const FString& AssetPath, TFunctionRef<FString(int32 TilesUsed)> OverBudget,
+ *  Report gets charts, tilesUsed, texelsPerCm, densityCvBefore/After. The plan is made first and Admit asked with the
+ *  tiles it uses before anything is written (false refuses with its Code and Why). Null (Code, Why) when it cannot. */
+UStaticMesh* Repack(UStaticMesh* Low, int32 Tiles, int32 Resolution, int32 Padding, const FString& AssetPath, TFunctionRef<bool(int32 TilesUsed, FString& Code, FString& Why)> Admit,
 	const TSharedPtr<FJsonObject>& Report, FString& Code, FString& Why);
 
 /** The rules on the bake, from the low mesh and what the stream gathered: texel_density (charts at one density, when

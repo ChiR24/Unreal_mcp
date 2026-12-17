@@ -9,14 +9,18 @@
 // running at the transport's answer window is answered with its task, and a cancel of the request sets the run's stop
 // flag, which the work reads between its steps and inside its long loops. Before a write that a cancel can no longer
 // take back, the run commits (Commit): a cancel accepted first stops it with nothing written, one after it is told the
-// work cannot be stopped.
+// work cannot be stopped. Before it reads its inputs a run takes its part of the memory the runs share (Need), and is
+// refused rather than made to wait while holding them.
 
 #include "CoreMinimal.h"
 #include "Async/Async.h"
 #include "Dom/JsonObject.h"
+#include "Domains/Geometry/Spatial/McpSpatialDynamic.h"
+#include "Engine/StaticMesh.h"
 #include "EngineWireSubsystem.h"
 #include "HAL/PlatformMemory.h"
-#include "HAL/PlatformProcess.h"
+#include "McpSpatialCore.h"
+#include "UObject/Package.h"
 #include "UObject/WeakObjectPtrTemplates.h"
 
 #include <atomic>
@@ -76,8 +80,6 @@ struct FShare
 {
 	FCriticalSection Lock;
 	int64 Held = 0;
-	TArray<uint64> Waiting; // tickets, in the order the runs asked
-	uint64 NextTicket = 0;
 	static FShare& Get()
 	{
 		static FShare Share;
@@ -86,11 +88,11 @@ struct FShare
 	static int64 Cap() { return int64(FPlatformMemory::GetStats().TotalPhysical / 2); }
 };
 
-/** A run's part of the share, given back when the last copy goes: with its workspace, once its answer is sent. */
+/** A run's part of the share: kept in its workspace from before it reads its inputs until it has answered, across its
+ *  stages, and given back as the workspace goes. */
 struct FHold
 {
 	int64 Bytes = 0;
-	explicit FHold(int64 InBytes) : Bytes(InBytes) {}
 	~FHold()
 	{
 		FShare& Share = FShare::Get();
@@ -98,51 +100,64 @@ struct FHold
 		Share.Held -= Bytes;
 	}
 };
-using FHoldPtr = TSharedPtr<FHold, ESPMode::ThreadSafe>;
+using FHoldRef = TSharedRef<FHold, ESPMode::ThreadSafe>;
 
-/** Worker thread: waits until Bytes fit in the share beside what the running compiles hold (first come, first served;
- *  a run alone always fits), saying so in its progress. Null once the run is stopped while it waits. */
-inline FHoldPtr Reserve(const FRun& Run, int64 Bytes)
+/** Game thread, before a run reads or allocates what it will hold: its part set to Bytes in all. Never waits: raised
+ *  only when it fits beside what the other runs hold now (a run the others leave the share to always fits), else false
+ *  with the refusal (MEMORY_BUSY, nothing read or written) and the part as it was. Lowered always. */
+inline bool Need(const FHoldRef& Hold, int64 Bytes, const TCHAR* What, FString& OutError, FString& OutCode)
 {
 	FShare& Share = FShare::Get();
-	uint64 Ticket = 0;
+	FScopeLock Lock(&Share.Lock);
+	const int64 Others = Share.Held - Hold->Bytes;
+	if (Bytes > Hold->Bytes && Others > 0 && Others + Bytes > FShare::Cap())
 	{
-		FScopeLock Lock(&Share.Lock);
-		Ticket = Share.NextTicket++;
-		Share.Waiting.Add(Ticket);
+		OutError = FString::Printf(TEXT("%s needs about %.2f GB, and the compiles running now hold %.2f GB of the %.2f GB they share: run it again once they have answered. Nothing was written."),
+			What, double(Bytes) / double(1 << 30), double(Others) / double(1 << 30), double(FShare::Cap()) / double(1 << 30));
+		OutCode = TEXT("MEMORY_BUSY");
+		return false;
 	}
-	for (int32 Polls = 0;; ++Polls)
-	{
-		int64 Held = 0;
-		{
-			FScopeLock Lock(&Share.Lock);
-			if (Run.Stopped())
-			{
-				Share.Waiting.Remove(Ticket);
-				return nullptr;
-			}
-			if (Share.Waiting[0] == Ticket && (Share.Held == 0 || Share.Held + Bytes <= FShare::Cap()))
-			{
-				Share.Waiting.RemoveAt(0);
-				Share.Held += Bytes;
-				return MakeShared<FHold, ESPMode::ThreadSafe>(Bytes);
-			}
-			Held = Share.Held;
-		}
-		if (Polls == 20) // said once it has waited a second: a run's earlier stage gives its share back as it answers
-		{
-			Run.Progress(Run.Reached->load(std::memory_order_relaxed), FString::Printf(TEXT("waiting for memory: it needs about %.2f GB, and the compiles running now hold %.2f GB of the %.2f GB they share"),
-				double(Bytes) / double(1 << 30), double(Held) / double(1 << 30), double(FShare::Cap()) / double(1 << 30)));
-		}
-		FPlatformProcess::Sleep(0.05f);
-	}
+	Share.Held += Bytes - Hold->Bytes;
+	Hold->Bytes = Bytes;
+	return true;
 }
 
-/** Game thread: Work on a worker thread of its own once the about Bytes it holds fit in the share (Reserve), then Next
- *  on the game thread inside the request's brackets; the share is held until Next has answered. Work touches no object
- *  and does not run once the run is stopped while it waits; Next stays on the game thread (it may hold objects) and does
- *  not run once the bridge is gone (the editor shut down meanwhile). The module keeps both until they end (Drain). */
-void Then(const FRun& Run, int64 Bytes, TFunction<void()> Work, TFunction<void(UEngineWireSubsystem&)> Next);
+/** Game thread, for a later stage of a run already admitted: its part set to what that stage holds, at once (it
+ *  neither waits nor refuses: what it counts is already held, or the stage's own need), so runs not yet admitted see it. */
+inline void Settle(const FHoldRef& Hold, int64 Bytes)
+{
+	FShare& Share = FShare::Get();
+	FScopeLock Lock(&Share.Lock);
+	Share.Held += Bytes - Hold->Bytes;
+	Hold->Bytes = Bytes;
+}
+
+/** What a mesh read into plain data holds, by its arrays as allocated. */
+inline int64 MeshBytes(const McpSpatial::FMesh& Mesh)
+{
+	return int64(Mesh.Positions.GetAllocatedSize() + Mesh.Indices.GetAllocatedSize() + Mesh.CornerProps.GetAllocatedSize() + Mesh.TriGroups.GetAllocatedSize());
+}
+
+/** What reading a static mesh into plain data will hold, from its render data before it is read: positions, indices
+ *  and groups, and every corner's normal, colour and UVs as doubles (McpSpatialMeshes's layout). A first estimate,
+ *  checked against MeshBytes once read. */
+inline int64 MeshReadBytes(const UStaticMesh* Mesh)
+{
+	if (!Mesh) return 0;
+	const int64 Triangles = FMath::Max(0, Mesh->GetNumTriangles(0));
+	const int32 Props = McpSpatialMeshes::PropsFor(FMath::Clamp(Mesh->GetNumUVChannels(0), 0, McpSpatialMeshes::MaxUvLayers));
+	return Triangles * (3 * 24 + 12 + 4 + 3 * 8 * int64(Props));
+}
+
+/** Game thread: Work on a worker thread of its own, then Next on the game thread inside the request's brackets, once
+ *  no package is being saved or loaded and the garbage collector is not running. Work touches no object; Next stays on
+ *  the game thread (it may hold objects) and does not run once the bridge is gone (the editor shut down meanwhile).
+ *  The module keeps both until they end (Drain). False, with nothing started, when no thread can be had: the caller
+ *  answers (WORKER_UNAVAILABLE). The memory both hold is the run's part, taken before (Need). */
+bool Then(const FRun& Run, TFunction<void()> Work, TFunction<void(UEngineWireSubsystem&)> Next);
+
+/** The answer to a run whose worker could not be started. */
+inline const TCHAR* NoWorker() { return TEXT("no worker thread could be started for it"); }
 
 /** Module shutdown, on the game thread: every run stopped, its worker joined and each completion still to come answered
  *  at once (a stopped run answers CANCELLED, having written nothing), so no code of the module runs after it unloads. */
@@ -192,6 +207,25 @@ inline bool ReadsFrom(const FString& OutputPackage, TArrayView<const FString> So
 		if (!Source.IsEmpty() && Source.Equals(OutputPackage, ESearchCase::IgnoreCase))
 		{
 			OutError = FString::Printf(TEXT("%s is the asset this compile reads from; give another output path. Nothing was changed."), *OutputPackage);
+			OutCode = TEXT("INVALID_ARGUMENT");
+			return true;
+		}
+	}
+	return false;
+}
+
+/** Whether the asset at OutputPackage is now one of the objects a compile read (Sources), wherever each was when it was
+ *  read: one renamed or moved to the output path while the work ran is never replaced by what is made from it
+ *  (INVALID_ARGUMENT). Game thread. */
+inline bool NowReadsFrom(const FString& OutputPackage, TArrayView<const TWeakObjectPtr<UObject>> Sources, FString& OutError, FString& OutCode)
+{
+	const UPackage* Output = FindPackage(nullptr, *OutputPackage);
+	for (const TWeakObjectPtr<UObject>& Source : Sources)
+	{
+		const UObject* Object = Source.Get();
+		if (Output && Object && Object->GetOutermost() == Output)
+		{
+			OutError = FString::Printf(TEXT("%s is now the asset this compile reads from (it was renamed or moved there); give another output path. Nothing was changed."), *OutputPackage);
 			OutCode = TEXT("INVALID_ARGUMENT");
 			return true;
 		}

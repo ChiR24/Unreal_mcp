@@ -93,9 +93,13 @@ struct FBakeStream
  *  from the bake), a texture's source while it is written. */
 int64 BakeBytes(int32 Resolution, int32 Tiles, bool bBaseColor, bool bCurvatureScaleGiven);
 constexpr int64 MaxBakeBytes = int64(4) << 30;
-/** What the high mesh holds for the rays, a triangle: its corner normals, slot and indices, its share of the welded
- *  positions and curvature and of the BVH, and the copy it was read into until the BVH is built. */
-constexpr int64 HighTriangleBytes = 300;
+/** What the rays' copy of the high mesh holds beside the mesh as read (both are held while it is built), a triangle: its
+ *  weld table, welded positions, vertex normals and curvature (at most three vertices a triangle), its indices, slots
+ *  and corner normals, and its BVH. */
+constexpr int64 HighRayBytes = 464;
+/** What the low mesh as the bake reads it holds, a triangle: at most three vertices of position, UV and tangent frame,
+ *  and its indices. */
+constexpr int64 LowTriangleBytes = 348;
 /** Bakes Tiles tiles into Out, each proved from its own encoded bytes (normal and height decode, MaxNormalDegrees for
  *  the normal error) before it is freed; false once the run is stopped. */
 bool BakeStream(const FLow& Low, const FHigh& High, const FOptions& Options, int32 Tiles, double MaxNormalDegrees, const std::atomic<bool>* Stop,

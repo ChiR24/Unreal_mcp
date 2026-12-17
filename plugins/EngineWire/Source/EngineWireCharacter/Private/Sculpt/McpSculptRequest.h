@@ -3,16 +3,12 @@
 
 // compile_sculpt's request: the strokes as the payload gives them, and the rules its answer proves.
 
+#include "McpCharWork.h"
 #include "Sculpt/McpSculpt.h"
 #include "UObject/WeakObjectPtrTemplates.h"
 
 class FJsonValue;
 class UMaterialInterface;
-
-namespace McpCharWork
-{
-struct FRun;
-}
 
 namespace McpSculpt
 {
@@ -47,6 +43,7 @@ struct FSculptWork
 	TArray<FStrokeSpec> Strokes;
 	McpSpatial::FMesh Source;
 	FString AssetPath, SourcePackage, Collision;
+	TWeakObjectPtr<UObject> SourceAsset; // the source mesh, wherever it is renamed to meanwhile (game thread only)
 	FBox3d Box = FBox3d(ForceInit);
 	double Voxel = 1.0, Band = 1.0, Lambda = 0.5, Mu = 0.0, Tolerance = 1.0, MaxVolumeChange = 0.01;
 	int32 Pad = 0, Iterations = 10;
@@ -59,6 +56,8 @@ struct FSculptWork
 	TSharedPtr<FJsonObject> Rules;
 	FString Why, Code;
 	bool bOk = false;
+	// The sculpt's part of the memory the compiles share, from before its source is read until it has answered.
+	McpCharWork::FHoldRef Hold = MakeShared<McpCharWork::FHold, ESPMode::ThreadSafe>();
 };
 
 /** The sculpt off the game thread: the field, the strokes, the extraction, the smoothing and the proof, the grid freed
