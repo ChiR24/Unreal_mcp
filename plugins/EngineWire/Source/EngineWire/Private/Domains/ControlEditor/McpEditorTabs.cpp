@@ -3,6 +3,7 @@
 #include "Domains/ControlEditor/McpEditorSupport.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Foundation/Reflection/McpReflectedInvoke.h"
 
 #include "Dom/JsonObject.h"
@@ -63,6 +64,12 @@ bool UEngineWireSubsystem::HandleOpenEditorTab(
     return true;
   }
 
+  // A tab with no place in an open layout (Fab, a nomad tab) opens in a window of its own, and on the engines
+  // CanOpenEditorWindows refuses, closing that window ends a -nullrhi editor.
+  if (!McpHandlerUtils::CanOpenEditorWindows()) {
+    SendAutomationError(Socket, RequestId, McpHandlerUtils::EditorWindowsRefused, TEXT("NO_RENDERER"));
+    return true;
+  }
   const FName TabName(*TabId);
   // Through the level editor first: it puts a tab back where its layout keeps it closed and hands any other nomad tab
   // to the global manager. Invoked globally, a docked Output Log closed by id came back as a floating window.

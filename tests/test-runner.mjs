@@ -386,6 +386,19 @@ export async function repeatWhileOutcome(call, response, repeatWhile, deadlineMs
   return latest;
 }
 
+/**
+ * A case's minEngine ('5.7') names the oldest engine whose behaviour it judges: on an older editor it is skipped, with
+ * what depends on it. engineVersion is what inspect get_project_settings answers (5.8.3-58210709+UE5); one that cannot
+ * be read is not older, and the case is judged as usual.
+ */
+export function engineBefore(engineVersion, minEngine) {
+  const parts = (text) => String(text ?? '').match(/^(\d+)\.(\d+)/)?.slice(1).map(Number);
+  const have = parts(engineVersion);
+  const want = parts(minEngine);
+  if (!have || !want) return false;
+  return have[0] < want[0] || (have[0] === want[0] && have[1] < want[1]);
+}
+
 function getTestCaseTimeoutMs(testCase) {
   return Number(process.env.UNREAL_MCP_TEST_CASE_TIMEOUT_MS ?? testCase.timeoutMs ?? testCase.arguments?.timeoutMs ?? '5000');
 }
@@ -1593,6 +1606,7 @@ export async function runToolTests(toolName, suiteCases, { folder, absentOn = []
       (candidate?.toolName === 'manage_geometry' ? candidate.arguments?.action || '' : '');
 
     const skippedScenarios = new Set();
+    let engineVersion; // read once, by the first case with a minEngine
     for (let i = 0; i < testCases.length; i++) {
       const testCase = testCases[i];
       const testCaseTimeoutMs = getTestCaseTimeoutMs(testCase);
@@ -1606,6 +1620,20 @@ export async function runToolTests(toolName, suiteCases, { folder, absentOn = []
           status: 'skipped', durationMs: 0, detail: `depends on "${testCase.dependsOn}", which was skipped` });
         skippedScenarios.add(testCase.scenario); // what depends on this case is skipped with it
         continue;
+      }
+
+      if (testCase.minEngine) {
+        if (engineVersion === undefined) {
+          const settings = await callToolOnce({ name: 'inspect', arguments: { action: 'get_project_settings' } }, 30000).catch(() => undefined);
+          engineVersion = String(resolveResponsePath(normalizeMcpResponse(settings), 'structuredContent.result.engineVersion') ?? '');
+        }
+        if (engineBefore(engineVersion, testCase.minEngine)) {
+          console.log(`[SKIPPED] ${testCase.scenario} => judges UE ${testCase.minEngine} and later; this editor runs ${engineVersion}`);
+          results.push({ scenario: testCase.scenario, toolName: testCase.toolName, arguments: testCase.arguments, expected: testCase.expected,
+            status: 'skipped', durationMs: 0, detail: `judges UE ${testCase.minEngine} and later; this editor runs ${engineVersion}` });
+          skippedScenarios.add(testCase.scenario);
+          continue;
+        }
       }
 
       // Reset BEFORE the high-impact op runs. This used to sit at the bottom of the
