@@ -69,7 +69,7 @@ export const AUTO_RIG_RECORDS: readonly CapabilityRecordSource[] = [
       dropRenderOnlyMorphs: { type: 'boolean', description: 'The write rebuilds the mesh from its source data, which deletes morph targets only its render data has. Without true, a mesh with any is refused with RENDER_ONLY_MORPHS naming them before the solve, and nothing changes (default false). dryRun never asks.' },
       againstPrevious: { type: 'boolean', description: 'When the mesh already has a skin, a swept bone also passes a range-of-motion rule by deforming no worse than that skin does in the same poses (default true). Each rom row then carries the previous skin\'s reference measures.' },
       audit: { type: 'boolean', description: 'Prove the result (default true).' },
-      save: { type: 'boolean', description: 'Save the mesh after writing (default true).' },
+      save: { type: 'boolean', description: 'Save the mesh after writing (default true). A save that fails is SAVE_FAILED, with the proof; the weights stay in the editor, unsaved.' },
       ...SWEEP_INPUT,
     },
     required: ['skeletalMeshPath'],
@@ -115,7 +115,7 @@ export const AUTO_RIG_RECORDS: readonly CapabilityRecordSource[] = [
       bones: NAMES('Fit only these joints; no other joint moves.'),
       updateSkeleton: { type: 'boolean', description: 'Update the skeleton asset\'s reference pose from the mesh too (default true). A skeleton that is engine content or outside the caller\'s paths is refused before anything changes (ENGINE_CONTENT, PATH_NOT_PERMITTED); false fits the mesh alone.' },
       dryRun: { type: 'boolean', description: 'Report the fit without writing (default false).' },
-      save: { type: 'boolean', description: 'Save after writing (default true).' },
+      save: { type: 'boolean', description: 'Save the mesh and skeleton after writing (default true). A save that fails is SAVE_FAILED, naming the asset not saved; the fit stays in the editor, one undo step.' },
     },
     required: ['skeletalMeshPath'],
     outputProps: {

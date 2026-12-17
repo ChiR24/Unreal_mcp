@@ -105,6 +105,7 @@ bool HandleFitSkeleton(UEngineWireSubsystem& Self, const FString& RequestId, con
 	Result->SetNumberField(TEXT("fitted"), Fitted);
 	Result->SetNumberField(TEXT("maxMoved"), MaxMoved);
 	Result->SetNumberField(TEXT("cells"), R.Cells);
+	TArray<FString> Saved, Unsaved;
 	if (!bDryRun && MaxMoved > 0.0)
 	{
 		const TArray<FTransform> Locals = LocalsForJoints(T.Skeleton, R.Joints);
@@ -126,8 +127,15 @@ bool HandleFitSkeleton(UEngineWireSubsystem& Self, const FString& RequestId, con
 			if (Skeleton) Skeleton->UpdateReferencePoseFromMesh(T.Mesh);
 		}
 		Result->SetBoolField(TEXT("skeletonUpdated"), Skeleton != nullptr);
-		Result->SetBoolField(TEXT("skeletonSaved"), Skeleton && McpCharJson::Flag(Payload, TEXT("save"), true) && McpSafeOperations::McpSafeAssetSave(Skeleton));
-		SaveMesh(T.Mesh, Payload, Result);
+		const bool bSave = McpCharJson::Flag(Payload, TEXT("save"), true);
+		const bool bSkeletonSaved = Skeleton && bSave && McpSafeOperations::McpSafeAssetSave(Skeleton);
+		Result->SetBoolField(TEXT("skeletonSaved"), bSkeletonSaved);
+		const bool bMeshSaved = SaveMesh(T.Mesh, Payload, Result);
+		if (bSave)
+		{
+			(bMeshSaved ? Saved : Unsaved).Add(T.Mesh->GetPathName());
+			if (Skeleton) (bSkeletonSaved ? Saved : Unsaved).Add(Skeleton->GetPathName());
+		}
 		// Read back: where the mesh's joints now are.
 		double Worst = 0.0;
 		const FReferenceSkeleton& Ref = T.Mesh->GetRefSkeleton();
@@ -145,6 +153,14 @@ bool HandleFitSkeleton(UEngineWireSubsystem& Self, const FString& RequestId, con
 		Result->SetNumberField(TEXT("readBackError"), Worst);
 	}
 	Result->SetBoolField(TEXT("written"), !bDryRun && MaxMoved > 0.0);
+	if (Unsaved.Num())
+	{
+		// A save the caller asked for that fails fails the fit: a mesh and skeleton saved apart hold different reference poses on disk.
+		const FString Apart = Saved.Num() ? FString::Printf(TEXT(", while %s was saved: on disk the two now hold different reference poses"), *FString::Join(Saved, TEXT(" and "))) : FString();
+		Self.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("%d joints of %s were fitted, but %s could not be saved%s. The fit stays in the editor, one undo step, and the unsaved asset stays modified there."),
+			Fitted, *T.Mesh->GetName(), *FString::Join(Unsaved, TEXT(" and ")), *Apart), Result, TEXT("SAVE_FAILED"));
+		return true;
+	}
 	Self.SendAutomationResponse(Socket, RequestId, true,
 		FString::Printf(TEXT("%d joints of %s fitted to the medial axis (largest move %.2f cm)"), Fitted, *T.Mesh->GetName(), MaxMoved), Result);
 	return true;

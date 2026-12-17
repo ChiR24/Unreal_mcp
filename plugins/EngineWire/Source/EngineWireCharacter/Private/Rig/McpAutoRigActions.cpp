@@ -204,6 +204,7 @@ bool HandleSolveSkinWeights(UEngineWireSubsystem& Self, const FString& RequestId
 	for (int32 B : R.Handles) Handles.Add(MakeShared<FJsonValueString>(T.Skeleton.Bones[B].Name.ToString()));
 	Result->SetArrayField(TEXT("handles"), Handles);
 	TArray<TArray<FInfluence>> Proved = R.Vertices;
+	bool bUnsaved = false;
 	if (!bDryRun)
 	{
 		McpSkinSource::FSourceMesh Write = T.Source;
@@ -228,7 +229,7 @@ bool HandleSolveSkinWeights(UEngineWireSubsystem& Self, const FString& RequestId
 			return true;
 		}
 		Proved = WeightsOf(Back);
-		SaveMesh(T.Mesh, Payload, Result);
+		bUnsaved = !SaveMesh(T.Mesh, Payload, Result) && McpCharJson::Flag(Payload, TEXT("save"), true);
 	}
 	Result->SetBoolField(TEXT("written"), !bDryRun);
 	if (McpCharJson::Flag(Payload, TEXT("audit"), true))
@@ -245,6 +246,13 @@ bool HandleSolveSkinWeights(UEngineWireSubsystem& Self, const FString& RequestId
 		Result->SetStringField(TEXT("verdict"), Proof->GetStringField(TEXT("verdict")));
 	}
 	Result->SetNumberField(TEXT("seconds"), FPlatformTime::Seconds() - Start);
+	if (bUnsaved)
+	{
+		// A save the caller asked for that fails fails the solve, with its proof.
+		Self.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("Bounded biharmonic weights for %d bones were written to %s, but it could not be saved. The weights stay in the editor and the mesh stays modified there."),
+			R.Handles.Num(), *T.Mesh->GetPathName()), Result, TEXT("SAVE_FAILED"));
+		return true;
+	}
 	Self.SendAutomationResponse(Socket, RequestId, true,
 		FString::Printf(TEXT("Bounded biharmonic weights for %d bones over %d cells of %s%s"), R.Handles.Num(), R.Unknowns + R.ConstrainedCells, *T.Mesh->GetName(),
 			Result->HasField(TEXT("verdict")) ? *FString::Printf(TEXT(": %s"), *Result->GetStringField(TEXT("verdict"))) : TEXT("")),
