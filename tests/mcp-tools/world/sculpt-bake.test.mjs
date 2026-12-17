@@ -166,6 +166,7 @@ const testCases = [
   ] },
   { scenario: 'CANCEL: the same bake cancelled once its tile is baking stops within seconds, with no texture written', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: `${DIR}/SM_Ball_High`, outputMeshPath: `${DIR}/SM_Ball_Stopped`, outputPath: `${DIR}/Stopped`, name: 'Stopped', resolution: 2048, aoRays: 128 }, cancelTask: { atProgress: 0.05, pollMs: 1000 }, expected: 'error|CANCELLED', timeoutMs: 900000, assertions: [
     { path: 'answeredAsTask.cancelledAtProgress', gte: 0.05, label: 'cancelled once the tile was baking, not before the bake began' },
+    { path: 'answeredAsTask.cancelledAtProgress', lte: 0.89, label: 'cancelled while the tile was baking (below 0.90), not once its proof had begun' },
     { path: 'answeredAsTask.stoppedWithinMs', lte: 30000, label: 'the stopped work answered within 30 s of the cancel (the whole bake takes minutes)' },
     { path: 'structuredContent.message', includes: 'no texture was written', label: 'the stopped work says no texture was written' },
     { path: 'structuredContent.message', includes: `${DIR}/SM_Ball_Stopped`, label: 'and names the repacked low mesh that stays' },

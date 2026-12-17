@@ -9,6 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { sliceBetween } from './plugin-contract-fixtures.js';
 
 const bridge = resolve(process.cwd(), 'plugins/EngineWire/Source/EngineWire');
 /** Comment bodies explain the rules, so rule checks ignore them. */
@@ -197,7 +198,10 @@ describe('a Character compile commits before a write a cancel cannot take back',
     before(read('Bake/McpBakeAnswer.cpp'), 'McpCharWork::Commit(Self, Run)', 'WriteTextures(');
     before(read('Sculpt/McpSculptActions.cpp'), 'McpCharWork::Commit(Self, Run)', 'McpWriteStaticMesh(');
     const hard = read('HardSurface/McpHardSurfaceHandlers.cpp');
-    const write = hard.slice(hard.indexOf('void HsWrite('));
+    // The write past the empty-result branch, whose own commit only answers EMPTY_RESULT: the commit that guards the
+    // write must be on this path.
+    const write = sliceBetween(sliceBetween(hard, 'void HsWrite(', 'bool HandleCompileHardSurface('), 'HsCheckOutput(*C', 'McpCharWork::Then(');
+    expect(write, 'HsWrite past its empty result').toContain('McpWriteStaticMesh(');
     before(write, 'McpCharWork::Commit(Self, Run)', 'McpWriteStaticMesh(');
     before(write, 'McpWriteStaticMesh(', 'McpCharWork::Reopen(Self, Run)');
     const answer = hard.slice(hard.indexOf('void HsAnswer('), hard.indexOf('void HsWrite('));
