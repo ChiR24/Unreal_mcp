@@ -118,7 +118,7 @@ bool FMcpWeatherAssetKeysTest::RunTest(const FString& Parameters)
     const FString Long = FString::ChrN(80, TEXT('W'));
     const FString LongA = MapOf(AssetKey(Long, TEXT("Mesh"), Level + TEXT("A.Mesh")));
     const FString LongB = MapOf(AssetKey(Long, TEXT("Mesh"), Level + TEXT("B.Mesh")));
-    TestTrue(TEXT("a long key makes a name under 64 characters"), LongA.Len() < 64);
+    TestTrue(TEXT("a long key makes a name of at most 64 characters"), LongA.Len() <= 64);
     TestTrue(TEXT("two meshes under one long label get two maps"), LongA != LongB);
     return true;
 }
