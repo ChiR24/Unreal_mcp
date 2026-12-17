@@ -11,11 +11,15 @@
 // body is horizontally comes from McpPuzzleAir.cpp: at most X+(t), at least X-(t). The capsule (radius r with the
 // margin) then
 //   clears B's edge rising when X+(a') + r <= u (only when the top is above the chord's start),
-//   lands wholly on B when X-(b') - r >= u, and does not pass B (Depth deep) when X+(b'') + r - Depth <= u,
+//   lands wholly on B when X-(b') - k r >= u, and does not pass B (Depth deep) when X+(b'') + r - Depth <= u,
 //   and, on a drop, is wholly past A's edge (Dist behind B's) by the earliest its feet may be down at A's top again,
-// and the run-up of V^2 / (2 accel) fits behind the takeoff point. Each bound holds for every body of the box at once,
-// so the takeoff points u that meet them all form one band. A jump is proven when, at one launch speed, that band is at
-// least twice the takeoff tolerance wide: every takeoff within the tolerance of its proven point then works.
+// and the run-up of V^2 / (2 accel) fits behind the takeoff point. Across an edge k is 1. Across a corner the jump runs
+// along the diagonal from A's corner to B's: a point d past B's corner is d cx and d cy inside B's two near edges (cx,
+// cy the diagonal's components), so k is 1 / min(cx, cy) and the capsule lands clear of both; before B's corner and
+// past A's the nearest point of either is the corner itself, so r along the diagonal clears them. Each bound holds for
+// every body of the box at once, so the takeoff points u that meet them all form one band. A jump is proven when, at
+// one launch speed, that band is at least twice the takeoff tolerance wide: every takeoff within the tolerance of its
+// proven point then works.
 // The speed is the one where the band is widest (a scan, then a golden-section search; the band at the speed found
 // is evaluated in intervals, so the search only picks the speed and proves nothing). The band is first sought with the
 // input free (no input, or any held forward), then with the input held forward to the landing.
@@ -30,6 +34,7 @@ struct FReachTimes
 {
     double Dist = 0.0, Rise = 0.0, Room = 0.0, DepthB = 0.0, Near = 0.0;
     double Up = 0.0, Early = 0.0, Late = 0.0; // a', b', b'' over the box
+    double Inset = 1.0;                        // k: how many r past B's near edge the centre comes down
     double Back = -1.0;                        // a drop: the earliest the feet may be down at A's top again (-1: B's first)
     bool bClear = false;                       // the top is above the chord's start: B's edge must be cleared rising
 };
@@ -64,7 +69,7 @@ FInterval ReachBand(const FBody& Body, const FReachTimes& In, double V, bool bHa
     double Lo = FMath::Max((FInterval(In.Dist) + FInterval(In.Near)).Hi, (FInterval(AirMost(Air, In.Late)) - FInterval(In.DepthB) + R).Hi);
     Lo = In.bClear ? FMath::Max(Lo, (FInterval(AirMost(Air, In.Up)) + R).Hi) : Lo;
     const FInterval RunUp = Sqr(FInterval(V)) / (FInterval(2.0) * FInterval(Body.Accel.Lo));
-    double Hi = FMath::Min((FInterval(In.Dist) + FInterval(In.Near) + FInterval(In.Room) - RunUp).Lo, (FInterval(AirLeast(Air, In.Early)) - R).Lo);
+    double Hi = FMath::Min((FInterval(In.Dist) + FInterval(In.Near) + FInterval(In.Room) - RunUp).Lo, (FInterval(AirLeast(Air, In.Early)) - R * FInterval(In.Inset)).Lo);
     // a drop: by the time the feet may be down at A's top again, the whole capsule is past A's edge
     Hi = In.Back >= 0.0 ? FMath::Min(Hi, (FInterval(AirLeast(Air, In.Back)) - R + FInterval(In.Dist)).Lo) : Hi;
     return FInterval(Lo, Hi);
@@ -101,7 +106,7 @@ EReach ReachSome(const FBody& Body, const FReachTimes& In, double Tol)
     FBody Strong = Body;
     Strong.Jump = FInterval(Body.Jump.Hi), Strong.Gravity = FInterval(Body.Gravity.Lo), Strong.Speed = FInterval(Body.Speed.Hi), Strong.Accel = FInterval(Body.Accel.Hi);
     const bool bPoint = Body.Jump.Lo == Body.Jump.Hi && Body.Gravity.Lo == Body.Gravity.Hi && Body.Speed.Lo == Body.Speed.Hi && Body.Accel.Lo == Body.Accel.Hi;
-    return !bPoint && JumpOf(Strong, In.Dist, In.Rise, In.Room, In.DepthB, In.Near, Tol).Reach == EReach::All ? EReach::Some : EReach::None;
+    return !bPoint && JumpOf(Strong, In.Dist, In.Rise, In.Room, In.DepthB, In.Near, Tol, In.Inset).Reach == EReach::All ? EReach::Some : EReach::None;
 }
 } // namespace
 
@@ -144,13 +149,13 @@ FGap GapOf(const FPlatform& A, const FPlatform& B)
     return Out;
 }
 
-FJump JumpOf(const FBody& Body, double Dist, double Rise, double Room, double DepthB, double Near, double Tol)
+FJump JumpOf(const FBody& Body, double Dist, double Rise, double Room, double DepthB, double Near, double Tol, double Inset)
 {
     FJump Out;
     const double R = Body.Radius + Body.MarginCm;
-    Out.Need = Dist + R;
+    Out.Need = Dist + Inset * R;
     FReachTimes In;
-    In.Dist = Dist, In.Rise = Rise, In.Room = Room, In.DepthB = DepthB, In.Near = Near;
+    In.Dist = Dist, In.Rise = Rise, In.Room = Room, In.DepthB = DepthB, In.Near = Near, In.Inset = Inset;
     const double Dz = (FInterval(Body.Gravity.Hi) * Sqr(FInterval(Body.StepSeconds)) / FInterval(8.0)).Hi;
     const double Lifted = McpValidated::Up(Rise + Dz);
     double Unused = 0.0;
@@ -175,8 +180,10 @@ FJump JumpOf(const FBody& Body, double Dist, double Rise, double Room, double De
         }
     }
     const double VLo = FMath::Max(Body.BoostBelow, 1.0), VHi = Body.Speed.Lo;
+    const FString Narrow = Inset > 1.0 ? FString::Printf(TEXT("the far top (%.0f cm along the jump) has no room for the capsule with its margins clear of both edges at its near corner"), DepthB)
+                                       : FString::Printf(TEXT("the far top (%.0f cm) is narrower than the capsule with its margins (%.0f cm)"), DepthB, 2.0 * R);
     Out.Why = Fall > Body.Terminal * Body.Terminal ? FString::Printf(TEXT("the fall reaches the terminal speed (%.0f cm/s) before it lands"), Body.Terminal)
-              : DepthB < 2.0 * R                   ? FString::Printf(TEXT("the far top (%.0f cm) is narrower than the capsule with its margins (%.0f cm)"), DepthB, 2.0 * R)
+              : DepthB < (1.0 + Inset) * R         ? Narrow
               : VHi <= VLo ? FString::Printf(TEXT("the run speed (%.0f cm/s) is below the air control boost threshold (%.0f cm/s)"), VHi, VLo) : FString();
     double Widest = -HUGE_VAL, WidestAt = 0.0;
     // first hands-free, then with the input held forward (no other pass when air control gives the input no push)

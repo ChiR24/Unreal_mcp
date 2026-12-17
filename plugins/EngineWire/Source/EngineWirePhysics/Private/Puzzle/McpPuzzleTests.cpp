@@ -7,7 +7,8 @@
 // substeps when let go.
 //   Jumps: a proven jump's band is the widest over the launch speeds, at least twice the takeoff tolerance, and every
 //   drawn body of the box taking off anywhere in its takeoff span comes down wholly on the far top; a crate is not
-//   climbed by the engine's own capsule with its margins (the reason given), and is with none.
+//   climbed by the engine's own capsule with its margins (the reason given), and is with none; a jump from corner to
+//   corner needs the capsule with its margins clear of both of the far top's near edges, not a radius along the diagonal.
 //   Falling: a Third Person template character (falling braking 1500, air control 0.35) is proven over 1.5 m with its
 //   input held forward, not let go, and flies as proven; with no air control the held input does not save a braking
 //   body; with no input the least distance holds through braking and friction, and with it held forward the least
@@ -184,6 +185,17 @@ bool FMcpPuzzleJumpsTest::RunTest(const FString& Parameters)
     FBody Bare = Stock;
     Bare.MarginCm = 0.0;
     PuzzleProven(*this, TEXT("with no margin, the climb onto the crate"), Bare, 0.0, 80.0, 160.0, 80.0, Bare.Radius, 3.0);
+
+    // corner to corner, a metre each way: the capsule comes down at least its radius with its margin past both near edges
+    FSpec Corner;
+    Corner.Platforms = {PuzzleBox(TEXT("A"), 0.0, 400.0, 0.0), PuzzleBox(TEXT("B"), 500.0, 900.0, 0.0, 900.0)};
+    Corner.Platforms[1].Min.Y = 500.0;
+    const FMoves CornerMoves = MovesOf(Corner);
+    const FJump& Diagonal = CornerMoves.Jump[1];
+    const FVector2D Along = CornerMoves.G(0, 1).Dir;
+    const double Clear = Diagonal.Land.Lo * FMath::Min(FMath::Abs(Along.X), FMath::Abs(Along.Y)), Inset = Stock.Radius + Stock.MarginCm;
+    TestTrue(FString::Printf(TEXT("a corner jump is proven, coming down %.1f cm clear of both near edges (%s)"), Clear, *Diagonal.Why), Diagonal.Reach == EReach::All && Clear >= Inset - 1e-6);
+    TestTrue(TEXT("and it needs that inset along the diagonal"), Diagonal.Need >= CornerMoves.G(0, 1).Dist + Inset * FMath::Sqrt(2.0) - 1e-6);
 
     // what a jump flies over: a level platform between two others (room for a crate on it), and a pit
     FSpec Row3;

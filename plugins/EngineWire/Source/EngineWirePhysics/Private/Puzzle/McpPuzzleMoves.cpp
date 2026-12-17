@@ -5,7 +5,10 @@
 // top (the run along the jump's line, A as deep as it reaches); a step jump leaves the top of a crate standing
 // CrateEdgeGapCm behind A's edge (the crate's top is its run); a climb leaves the floor in front of a crate for its top.
 // Each is proven by JumpOf with the call's takeoff tolerance, and a jump whose lowest arc meets a platform between is
-// left unproven (Obstacle). A platform's spots for crates lie along its longer side: the free spot, then one per plate.
+// left unproven (Obstacle). The capsule comes down clear of every near edge of B: across a corner, far enough along the
+// diagonal to clear both (JumpOf's inset); across an edge, on the facing span's middle line, which must lie a capsule
+// with its margin inside B's sides. A platform's spots for crates lie along its longer side: the free spot, then one
+// per plate.
 
 #include "Puzzle/McpPuzzle.h"
 
@@ -14,6 +17,19 @@ namespace McpPuzzle
 namespace
 {
 FVector2D MovesAcross(const FPlatform& P) { return (P.Max - P.Min).X >= (P.Max - P.Min).Y ? FVector2D(0.0, 1.0) : FVector2D(1.0, 0.0); }
+
+/** How far inside P's sides the facing span's middle line lies, where a jump across an edge comes down on P. */
+double MovesSideRoom(const FPlatform& P, const FGap& G)
+{
+    const FVector2D Across(-G.Dir.Y, G.Dir.X);
+    const double Mid = FVector2D::DotProduct(G.To, Across);
+    double Lo = HUGE_VAL, Hi = -HUGE_VAL;
+    for (const FVector2D& Corner : {P.Min, P.Max, FVector2D(P.Min.X, P.Max.Y), FVector2D(P.Max.X, P.Min.Y)})
+    {
+        Lo = FMath::Min(Lo, FVector2D::DotProduct(Corner, Across)), Hi = FMath::Max(Hi, FVector2D::DotProduct(Corner, Across));
+    }
+    return FMath::Min(Mid - Lo, Hi - Mid);
+}
 } // namespace
 
 FMoves MovesOf(const FSpec& Spec)
@@ -51,15 +67,20 @@ FMoves MovesOf(const FSpec& Spec)
             const bool bSide = G.Facing > 0.0;
             M.Walk[A * N + B] = G.Dist <= 1.0 && bSide && G.Facing >= 2.0 * Body.Radius && FMath::Abs(Rise) <= Body.StepCm;
             M.Push[A * N + B] = G.Dist <= 1.0 && bSide && G.Facing >= Spec.CrateCm + 10.0 && Rise <= 1.0;
-            M.Jump[A * N + B] = JumpOf(Body, G.Dist, Rise, DepthAlong(Pa, G.Dir), DepthAlong(Pb, G.Dir), 0.0, Tol);
-            M.Step[A * N + B] = JumpOf(Body, G.Dist, Rise - Spec.CrateCm, Spec.CrateCm, DepthAlong(Pb, G.Dir), CrateEdgeGapCm, Tol);
-            // a platform in the way, too high for the lowest arc, leaves the jump unproven
+            const double Inset = bSide ? 1.0 : 1.0 / FMath::Max(FMath::Min(FMath::Abs(G.Dir.X), FMath::Abs(G.Dir.Y)), 1e-9);
+            M.Jump[A * N + B] = JumpOf(Body, G.Dist, Rise, DepthAlong(Pa, G.Dir), DepthAlong(Pb, G.Dir), 0.0, Tol, Inset);
+            M.Step[A * N + B] = JumpOf(Body, G.Dist, Rise - Spec.CrateCm, Spec.CrateCm, DepthAlong(Pb, G.Dir), CrateEdgeGapCm, Tol, Inset);
+            const double Sides = bSide ? MovesSideRoom(Pb, G) : HUGE_VAL, R = Body.Radius + Body.MarginCm;
+            // a platform in the way, too high for the lowest arc, leaves the jump unproven, as does a landing line too
+            // near B's side for the capsule
             for (FJump* J : {&M.Jump[A * N + B], &M.Step[A * N + B]})
             {
                 const double Floor = Pa.Top + (J == &M.Step[A * N + B] ? Spec.CrateCm : 0.0);
                 J->Over = J->Reach == EReach::All ? Obstacle(Spec, M, A, B, G, *J, Floor) : -1;
-                J->Reach = J->Over >= 0 ? EReach::None : J->Reach;
-                J->Why = J->Over >= 0 ? FString::Printf(TEXT("its lowest arc does not clear %s"), *Spec.Platforms[J->Over].Name) : J->Why;
+                J->Reach = J->Over >= 0 || Sides < R ? EReach::None : J->Reach;
+                J->Why = J->Over >= 0 ? FString::Printf(TEXT("its lowest arc does not clear %s"), *Spec.Platforms[J->Over].Name)
+                         : Sides < R  ? FString::Printf(TEXT("it comes down %.0f cm inside %s's side, less than the capsule with its margins (%.0f cm)"), Sides, *Pb.Name, R)
+                                      : J->Why;
             }
         }
     }

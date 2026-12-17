@@ -84,7 +84,7 @@ struct FJump
 {
     EReach Reach = EReach::None;
     bool bHandsFree = false;              // proven with no input as well as with the input held forward
-    double Need = 0.0;                    // edge to edge plus a radius: what landing the whole capsule on the far top takes
+    double Need = 0.0;                    // edge to edge plus the landing's inset: what landing the whole capsule on the far top takes
     double LaunchSpeed = 0.0;             // one run speed every body in the box can leave with (cm/s)
     double BackCm = 0.0;                  // the proven takeoff point behind A's edge: the tolerance past Band's near end
     FInterval Band = FInterval(0.0);      // every takeoff point that works for every body at that speed, cm behind the edge
@@ -141,8 +141,10 @@ double DepthAlong(const FPlatform& P, const FVector2D& Dir);
 /** The jump over Dist (edge to edge) to a top Rise above and DepthB deep, taking off from ground Near to Near + Room
  *  behind A's edge: proven when one run speed and one takeoff point, give or take Tol, make every body in the box clear
  *  the far edge rising and land its whole capsule on the far top, neither short nor past it, after a run-up that fits
- *  behind the takeoff point. */
-FJump JumpOf(const FBody& Body, double Dist, double Rise, double Room, double DepthB, double Near, double Tol);
+ *  behind the takeoff point. Inset is how far past B's near edge the capsule's centre must come down, in capsule radii
+ *  with the margin: 1 across an edge; across a corner, along the diagonal, 1 over the diagonal's lesser component, so
+ *  the capsule clears both of B's near edges. */
+FJump JumpOf(const FBody& Body, double Dist, double Rise, double Room, double DepthB, double Near, double Tol, double Inset = 1.0);
 
 FBridgeFit BridgeOf(const FSpec& Spec, int32 A, int32 B, double Length);
 
