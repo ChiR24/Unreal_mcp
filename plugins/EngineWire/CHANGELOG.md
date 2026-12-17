@@ -60,7 +60,7 @@ Plugin-side changes since the `v0.6.1-beta-b` tag, from the code diff. The serve
 - **Epic MCP**: turn on Use Epic's Unreal MCP to keep Epic's toolsets in the catalog.
 - **Generated sources**: the TypeScript registry and gateway manifest are made by `npm install` (`npm run generate`); the C++ capability shards under `Private/MCP/Generated` stay tracked.
 - **WebSocket clients**: a client of the listener's own protocol needs Always Listen turned on.
-- **Write contracts**: a write that breaks a mined contract answers `CONTRACT_VIOLATED` after it has run, and the write stays; `options.verify: false` skips the check for a call.
+- **Write contracts**: a write that breaks a mined contract answers `CONTRACT_VIOLATED` after it has run, and the write stays; `options.verify: false` skips the check for a call, and with it that write's read-back verdict (`receipt.verified` and `mismatches`).
 
 ## [0.6.1-beta-b] - 2026-11-08
 

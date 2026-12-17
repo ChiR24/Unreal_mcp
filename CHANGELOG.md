@@ -176,7 +176,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Repeated failures**: a client that retries a failing call unchanged gets `REPEATED_FAILURE` from the fourth try within a minute; change the call, its options or its consent.
 - **WebSocket listener**: a client of the listener's own protocol (`bridge_hello`) turns **Always Listen** on in Project Settings.
 - **Callers held to folders**: a scoped token with allowed path prefixes is refused, rolled back or told less wherever a value, a change or a reply reaches outside them; widen its prefixes for a caller that needs more.
-- **Write contracts**: a write that breaks a contract answers `CONTRACT_VIOLATED` after it has run, and the write stays; send `options.verify: false` to skip the check for a call, or turn off **Check Write Contracts**.
+- **Write contracts**: a write that breaks a contract answers `CONTRACT_VIOLATED` after it has run, and the write stays; send `options.verify: false` to skip the check for a call (which also leaves out that write's read-back verdict, `receipt.verified` and `mismatches`), or turn off **Check Write Contracts**.
 
 </details>
 
