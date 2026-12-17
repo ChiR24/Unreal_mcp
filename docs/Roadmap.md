@@ -46,7 +46,7 @@ This roadmap outlines the comprehensive development plan for expanding the Unrea
 
 - [x] **Native C++ Bridge**: Replace Python-based bridge with native C++ WebSocket plugin.
 - [x] **Consolidated Tools**: Unify disparate tools into cohesive domains (`manage_asset`, `control_actor`, etc.).
-- [x] **Modular Server**: Refactor monolithic `index.ts` into specialized subsystems (`ServerSetup`, `HealthMonitor`, `ResourceHandler`).
+- [x] **Modular Server**: Refactor monolithic `index.ts` into specialized subsystems (`ServerSetup`, `HealthMonitor`, `ResourceHandler`). The TypeScript runtime they belonged to has since been removed: the package is the stdio proxy.
 - [x] **Performance Optimization**: Pure TypeScript implementation for all math/JSON operations (WASM removed - FFI overhead made it 4-33x slower).
 - [x] **Offline Capabilities**: Implement file-based fallback for project settings (`DefaultEngine.ini`).
 
@@ -70,7 +70,7 @@ This roadmap outlines the comprehensive development plan for expanding the Unrea
 <a id="phase-04"></a>
 ## Phase 4: System & Developer Experience (Completed)
 
-- [x] **Pipeline Integration**: Direct UBT execution with output streaming.
+- [x] **Pipeline Integration**: Direct UBT execution, answered when it ends with its return code, its error lines and the last 120 lines of output.
 - [x] **Documentation**: Comprehensive handler mappings and API references.
 - [x] **Metrics Dashboard**: `ue://health` view backed by bridge/server metrics.
 - [x] **UE 5.7 Support**: Full compatibility with Unreal Engine 5.7 (Control Rig, Subobject Data); implemented and working.
@@ -81,10 +81,10 @@ This roadmap outlines the comprehensive development plan for expanding the Unrea
 - [x] **Native MCP Streaming Transport**: Optional native `/mcp` HTTP/SSE transport supports SSE sessions and streamed `tools/call` responses.
 - [x] **Baseline Observability Routes**: `system_control` dispatches `run_tests`, log `subscribe`/`unsubscribe`, and Unreal Insights `start_session`.
 - [x] **Real-time Test/Log Streams**: Editor automation/log events stream through WebSocket notifications and native `/mcp` SSE notification streams.
-- [x] **Extensibility Framework**: Dynamic handler registration supports lower-snake-case C++ handlers and JSON-configured action aliases.
+- [x] **Extensibility Framework**: Dynamic handler registration supports lower-snake-case C++ handlers (the JSON-configured action aliases were removed later).
 - [x] **Remote Profiling**: Unreal Insights workflows cover trace status, capture, pause/resume, snapshot write/send, stop, and local trace metadata analysis.
 - [x] **Restart-proof native sessions**: `unreal-engine-mcp-server proxy` fronts the plugin's `/mcp` over stdio, answering `NOT_CONNECTED` while the editor is down and reconnecting by itself.
-- [x] **Discovery and version checks**: `server/discover` answers on both transports without a session, and a server and plugin from different releases name the mismatch and its fix.
+- [x] **Discovery and version checks**: `server/discover` answers on native `/mcp` without a session (the stdio proxy relays it), and `unreal-engine-mcp-server doctor` names a proxy and a plugin from different releases and says to update the older.
 
 ## Context Reduction Initiative (Completed Workstream)
 
@@ -112,7 +112,7 @@ This roadmap outlines the comprehensive development plan for expanding the Unrea
 
 **Results**: ~8,000 token reduction
 
-- [x] Move repeated parameters to `commonSchemas` in `tool-definition-utils.ts`
+- [x] Move repeated parameters to `commonSchemas` in `tool-definition-utils.ts` (since replaced by the capability records)
 - [x] Extract: `assetPath`, `actorName`, `location`, `rotation`, `scale`, `save`, `overwrite`
 - [x] Define `standardResponse` schema for `success` and `message`
 - [x] Update all tools to reference `commonSchemas`
@@ -129,7 +129,7 @@ This roadmap outlines the comprehensive development plan for expanding the Unrea
 - [x] Add `manage_tools` tool with `list_tools`, `list_categories`, enable/disable, status, and reset actions
 - [x] Define tool categories: `core`, `world`, `gameplay`, `utility`, `all`
 - [x] Filter tools by category in `ListToolsRequestSchema` handler
-- [x] Client capability detection via `mcp-client-capabilities` package
+- [x] Client capability detection via `mcp-client-capabilities` package (removed with the TypeScript runtime: `tools/list` is the one static tool)
 - [x] Backward compatibility: clients without `listChanged` support get ALL tools
 
 ---
@@ -216,7 +216,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 
 ### 6.6 UV Operations
 - [x] `auto_uv` (XAtlas)
-- [x] `project_uv` (box, planar, cylindrical)
+- [x] `project_uv` (box projection)
 - [x] `unwrap_uv`, `pack_uv_islands`
 - [x] `transform_uvs`, ~~`scale_uvs`~~, ~~`rotate_uvs`~~
 
@@ -243,7 +243,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 - [x] `morphology` (fillets through a voxel grid)
 
 ### 6.11 Additions on `dev` (not in 0.6.0)
-- [x] `check_manifold`, `repair_manifold` (exact, remesh or solidify) and `winding_number`, over Manifold
+- [x] `check_manifold`, `repair_manifold` (`mode` auto, exact or remesh; an open sheet is given `solidifyThickness`) and `winding_number`, in the spatial core
 - [x] `mesh_boolean`: several operands chained into a new static mesh asset
 - [x] `compile_hard_surface`, `audit_hard_surface`: a CSG and subdivision program, proved against its exact SDF
 - [x] `compile_sculpt`: add, carve, inflate and paint strokes on a signed distance field
@@ -276,12 +276,12 @@ The following phases represent the comprehensive expansion to enable **full proj
 - [ ] `normalize_weights` (rebuilds mesh)
 - [x] `prune_weights` (rebuilds mesh with threshold)
 - [x] `auto_skin_weights` (triggers mesh rebuild)
-- [x] `set_vertex_weights` (uses FSkinWeightProfileData)
-- [x] `copy_weights`, `mirror_weights` (skin weight profile operations)
+- [x] `set_vertex_weights` (writes a named skin weight profile into the mesh's source data)
+- [x] `copy_weights`, `mirror_weights` (the mesh's base skin weights, from another mesh or from its mirrored side)
 
 ### 7.3 Physics Asset
 - [x] `create_physics_asset`, `list_physics_bodies`
-- [x] `add_physics_body` (capsule, sphere, box, convex)
+- [x] `add_physics_body` (capsule, sphere, box)
 - [x] `configure_physics_body` (mass, damping, collision)
 - [x] `add_physics_constraint`
 - [x] `configure_constraint_limits`
@@ -295,7 +295,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 ### 7.5 Morph Targets
 - [x] `create_morph_target`
 - [x] `set_morph_target_deltas`
-- [x] `import_morph_targets` (lists targets; FBX import via asset pipeline)
+- [x] `import_morph_targets` (copies morph targets from another skeletal mesh)
 
 ---
 
@@ -359,10 +359,10 @@ The following phases represent the comprehensive expansion to enable **full proj
 **Status**: Every action listed in this phase is documented and catalog-backed. This is a contract-level claim, not a live-test record for every engine version.
 
 ### 9.1 Procedural Generation
-- [x] `create_noise_texture` (perlin, simplex, worley, voronoi)
+- [x] `create_noise_texture` (Perlin or FBM, ridged, billow)
 - [x] `create_gradient_texture` (linear, radial, angular)
-- [x] `create_pattern_texture` (checker, grid, brick, tile, dots, stripes)
-- [x] `create_normal_from_height` (Sobel, Prewitt, Scharr algorithms)
+- [x] `create_pattern_texture` (checker, grid, brick, dots, stripes)
+- [x] `create_normal_from_height` (a Sobel gradient)
 - [x] `create_ao_from_mesh`
 - [x] `create_text_texture` (`create_texture` `kind: text`): words in any Font asset and face, fitted to the texture
 
@@ -532,7 +532,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 - [x] `add_camera_offset_module`
 
 ### 12.3 Parameters & Data Interfaces
-- [x] `add_user_parameter` (float, vector, color, texture, mesh, etc.)
+- [x] `add_user_parameter` (float, int, bool, vector, color)
 - [x] `set_parameter_value`, `bind_parameter_to_source`
 - [x] `add_skeletal_mesh_data_interface`
 - [x] `add_static_mesh_data_interface`
@@ -561,7 +561,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 
 ### 13.1 Components & Attributes
 - [x] `add_ability_system_component`
-- [x] `configure_asc` (replication_mode, owner)
+- [x] `configure_asc` (replication mode: Full, Mixed or Minimal)
 - [x] `create_attribute_set`
 - [x] `add_attribute` (health, mana, stamina, damage, armor, etc.)
 - [x] `set_attribute_base_value`, ~~`set_attribute_clamping`~~
@@ -578,7 +578,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 - [x] `create_gameplay_effect`
 - [x] `set_effect_duration` (instant, infinite, duration)
 - [x] `add_effect_modifier` (attribute, operation, magnitude)
-- [x] `set_modifier_magnitude` (scalable, attribute_based, set_by_caller)
+- [x] `set_modifier_magnitude` (ScalableFloat or SetByCaller)
 - [x] `add_effect_execution_calculation`
 - [x] `add_effect_cue`
 - [x] `set_effect_stacking`
@@ -613,7 +613,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 - [x] `configure_camera_component`
 
 ### 14.2 Movement Component
-- [x] `configure_movement_speeds` (walk, run, sprint, crouch, swim, fly)
+- [x] `configure_movement_speeds` (walk, run, crouch, swim, fly; a sprint is game logic)
 - [x] `configure_jump` (height, air_control, double_jump)
 - [x] `configure_rotation` (orient_to_movement, use_controller_rotation)
 - [ ] `add_custom_movement_mode`
@@ -724,8 +724,8 @@ The following phases represent the comprehensive expansion to enable **full proj
 
 ### 16.4 Environment Query System (EQS)
 - [x] `create_eqs_query`
-- [x] `add_eqs_generator` (actors_of_class, current_location, donut, grid, on_circle, pathing_grid, points)
-- [x] `add_eqs_context` (querier, item, target)
+- [x] `add_eqs_generator` (ActorsOfClass, CurrentLocation, Donut, OnCircle, PathingGrid, SimpleGrid, Composite)
+- [x] `add_eqs_context` (Querier, Item, or Custom with a context class)
 - [x] `add_eqs_test` (distance, dot, overlap, pathfinding, project, random, trace, gameplay_tags)
 - [x] `configure_test_scoring`
 

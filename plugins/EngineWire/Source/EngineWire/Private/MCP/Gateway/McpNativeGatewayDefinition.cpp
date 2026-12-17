@@ -140,7 +140,8 @@ TSharedPtr<FJsonObject> BuildUnrealGatewayToolDefinition()
 			"A building of several storeys with stairs between them, from any mesh (even a flat plane), is one build_environment compile_floor_plan; "
 			"any other structure of parts placed from given meshes (rooms of floor tiles, walls and doors on one level; a street; rows of props) is one control_actor spawn_batch with attachTo and repeat; a sequence of capability calls is one run_script. "
 			"To browse instead of search, call describe with no selector and follow the nextCall on each row one level down. "
-			"configure only enables or disables internal tool groups; it never performs editor work."));
+			"configure is the server's own switchboard (which internal tool groups are on, its status and listings); "
+			"it never performs editor work."));
 	Tool->SetStringField(TEXT("category"), TEXT("core"));
 	Tool->SetObjectField(TEXT("inputSchema"), InputSchema);
 	return Tool;
