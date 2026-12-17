@@ -73,13 +73,25 @@ bool HandleAnimationCreateProceduralAnimAction(FActionContext &Context,
                                  *GetPathNameSafe(Sequence->GetSkeleton()), *TargetSkeleton->GetPathName()));
     return false;
   }
+  // The rate is checked before anything is changed: a rate the clip cannot reach leaves an existing clip as it was, and
+  // a clip this call made is removed.
+  FString RateError;
+  if (!McpCanReachFrameRate(Sequence, FFrameRate(FrameRate, 1), &RateError)) {
+    if (!bExisting) McpSafeOperations::McpDeleteAssetAndFile(Sequence->GetOutermost()->GetName());
+    Context.Fail(TEXT("INVALID_FRAME_RATE"), RateError);
+    return false;
+  }
   Context.bSuccess = true;
   if (bExisting) {
     Sequence->Modify();
     Sequence->GetController().RemoveAllBoneTracks();
   }
 
-  SetAnimSequenceFrames(Sequence, NumFrames, FrameRate);
+  if (!SetAnimSequenceFrames(Sequence, NumFrames, FrameRate, &RateError)) {
+    Context.bSuccess = false;
+    Context.Fail(TEXT("INVALID_FRAME_RATE"), RateError);
+    return false;
+  }
   const int32 AppliedTrackCount = ApplyProceduralBoneTracks(Sequence, TargetSkeleton, *BoneTracksArray, NumFrames);
   Sequence->PostEditChange();
   Sequence->MarkPackageDirty();
