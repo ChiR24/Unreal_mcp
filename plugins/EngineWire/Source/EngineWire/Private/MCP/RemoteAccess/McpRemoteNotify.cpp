@@ -52,14 +52,29 @@ FString UnchangedText(const FString& Id)
 
 namespace McpRemoteEndpoints
 {
+bool TakeOwnerNotification(const FMcpRemotePending& Pending, FString& OutWhyNot)
+{
+	if (!FSlateApplication::IsInitialized())
+	{
+		OutWhyNot = TEXT("This editor runs without a window, so it cannot show a notification. Approve with the ")
+			TEXT("capability token instead.");
+	}
+	else if (!TakeNotificationSlot())
+	{
+		OutWhyNot = TEXT("The editor already showed 3 approval requests this minute, so it cannot show this one. Try again ")
+			TEXT("in a minute, or approve with the capability token.");
+	}
+	else
+	{
+		return true;
+	}
+	UE_LOG(LogMcpRemoteAccess, Warning, TEXT("Remote access: no notification shown for %s's sign-in (code %s): %s"),
+		*Pending.ClientName, *Pending.PairCode, *OutWhyNot);
+	return false;
+}
+
 void AskOwnerInEditor(const FMcpRemotePending& Pending)
 {
-	if (!TakeNotificationSlot())
-	{
-		UE_LOG(LogMcpRemoteAccess, Warning, TEXT("Remote access: sign-in for %s (code %s) waits; too many approval requests ")
-			TEXT("this minute to show it"), *Pending.ClientName, *Pending.PairCode);
-		return;
-	}
 	UE_LOG(LogMcpRemoteAccess, Log, TEXT("Remote access: %s asks to connect (code %s, scopes %s)"), *Pending.ClientName,
 		*Pending.PairCode, *FString::Join(Pending.Choice.Scopes, TEXT(", ")));
 	const FString Id = Pending.Id;

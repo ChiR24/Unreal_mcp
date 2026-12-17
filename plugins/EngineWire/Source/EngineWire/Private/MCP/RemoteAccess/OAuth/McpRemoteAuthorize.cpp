@@ -246,6 +246,13 @@ FMcpRemoteReply Decide(const FParsedHttpRequest& Request)
 		}
 		return Finish(Id);
 	}
+	// The waiting page says the editor shows a notification, so the sign-in waits only once one is taken; otherwise this
+	// page says why, and the owner can ask again or use the token.
+	FString WhyNot;
+	if (!TakeOwnerNotification(Pending, WhyNot))
+	{
+		return ConsentReply(Pending, WhyNot);
+	}
 	// Answered in the editor since the page was read, or ended: this changes nothing.
 	if (!McpRemoteStore::AskOwner(Id, Pending.Choice))
 	{

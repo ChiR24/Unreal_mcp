@@ -139,6 +139,9 @@ The notification an app without a working link brings up in the editor:
 
 <img src="../Public/remote-access/editor-approve.png" alt="Editor notification: ChatGPT wants to use this editor: look. Code NSE-3HV: approve only if your browser shows the same code, with Approve and Deny" width="352">
 
+The editor shows at most 3 such notifications a minute, since anyone who can reach the address can ask for one. Past
+that, or in an editor without a window, the sign-in page says so, and you ask again or use the token.
+
 The Output Log (category `LogMcpRemoteAccess`) has one line for each request from the internet, whether the editor
 answers it itself (sign-in, metadata, a refusal) or serves it at `/mcp`, and one for each finished sign-in. A line says
 what came in, for `/mcp` the call by name, the app it came as, and the status it was answered with, such as
