@@ -36,7 +36,7 @@
 #define MCP_HAS_METASOUND_FRONTEND_V2 0
 #endif
 
-#if MCP_HAS_METASOUND_FRONTEND
+#if MCP_HAS_METASOUND_FRONTEND_V2
 namespace McpMetaSoundCompat
 {
 // A graph input's default literal: the builder's GetGraphInputDefault where the engine has it (UE 5.6 and later),
