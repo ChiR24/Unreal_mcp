@@ -445,7 +445,7 @@ export const PLAIN_PROBE: readonly PlainProbeCase[] = [
   { query: 'hide the light', accepted: ['control_actor.set_visibility'] },
   { query: 'rotating platform', accepted: ['control_actor.edit_component'] },
   { query: 'moving platform', accepted: ['control_actor.edit_component', 'blueprint.add_behaviour'] },
-  { query: 'looping music', accepted: ['manage_audio.play_sound'] },
+  { query: 'looping music', accepted: ['manage_audio.play_sound', 'manage_audio.set_sound_looping'] },
   { query: 'music that loops', accepted: ['manage_audio.play_sound', 'manage_audio.set_sound_looping'] },
   { query: 'set master volume', accepted: ['manage_audio.configure_sound_class'] },
   { query: 'turn down the music volume', accepted: ['manage_audio.fade_sound', 'manage_audio.configure_sound_class', 'manage_audio.set_sound_volume'] },

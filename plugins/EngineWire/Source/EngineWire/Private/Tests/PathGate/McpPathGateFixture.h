@@ -7,6 +7,8 @@
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Misc/Guid.h"
+#include "Misc/RedirectCollector.h"
+#include "UObject/ObjectRedirector.h"
 #include "UObject/Package.h"
 
 // Two teams' folders under a /Game folder of their own, with content made in memory (never saved) and a principal for
@@ -31,7 +33,12 @@ struct FMcpPathGateFixture
 	{
 		for (UObject* Object : Made)
 		{
-			FAssetRegistryModule::AssetDeleted(Object);
+			// The registry drops a deleted redirector's redirection, and on some engines fails an ensure for one it never
+			// registered: those read every redirector once, when their first scan ends, and none made after.
+			if (!Object->IsA<UObjectRedirector>() || IsRedirectionRegistered(*Object))
+			{
+				FAssetRegistryModule::AssetDeleted(Object);
+			}
 			Object->ClearFlags(RF_Public | RF_Standalone);
 			Object->MarkAsGarbage();
 		}
@@ -58,6 +65,16 @@ struct FMcpPathGateFixture
 	{
 		FAssetRegistryModule::AssetCreated(Object);
 		Made.Add(Object);
+	}
+
+	// Whether the engine's redirect collector holds Redirector's redirection.
+	static bool IsRedirectionRegistered(const UObject& Redirector)
+	{
+#if MCP_HAS_REDIRECT_COLLECTOR_SOFT_PATHS
+		return GRedirectCollector.GetAssetPathRedirection(FSoftObjectPath(&Redirector)).IsValid();
+#else
+		return GRedirectCollector.GetAssetPathRedirection(FName(*Redirector.GetPathName())) != NAME_None;
+#endif
 	}
 
 	// The package path of what Make made, as a caller names it.
