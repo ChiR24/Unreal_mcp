@@ -11,7 +11,8 @@
 #include "Domains/ControlActor/Placement/McpPlacementMount.h"
 #include "Domains/Sequence/CameraPath/McpCameraPathMotion.h"
 #include "Engine/StaticMeshActor.h"
-#include "Engine/HitResult.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
+#include MCP_HIT_RESULT_HEADER
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "LevelSequence.h"

@@ -9,7 +9,8 @@
 #include "Algo/Accumulate.h"
 #include "Async/Async.h"
 #include "Editor.h"
-#include "Engine/HitResult.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
+#include MCP_HIT_RESULT_HEADER
 #include "Engine/World.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"

@@ -5,7 +5,8 @@
 #include "Components/PrimitiveComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
-#include "Engine/HitResult.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
+#include MCP_HIT_RESULT_HEADER
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "MeshDescription.h"

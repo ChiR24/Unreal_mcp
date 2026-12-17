@@ -3,7 +3,8 @@
 #include "Domains/Glass/McpGlass.h"
 
 #include "Components/PrimitiveComponent.h"
-#include "Engine/HitResult.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
+#include MCP_HIT_RESULT_HEADER
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "HAL/PlatformTime.h"
