@@ -97,7 +97,8 @@ struct FFitResult
 	TArray<bool> bFitted;
 	TArray<bool> bJunction;           // per bone: its cross-section is a slice of the trunk, not a limb's
 	TArray<FVector3d> Section;        // per bone: the section's roundness, inscribed radius, and area over the limb's halfway down
-	TArray<int32> Unmirrored;         // mirror joints left where they were: the pair cannot be mirrored within both caps
+	TArray<int32> Unmirrored;         // mirror joints left where they were: the pair cannot be mirrored within both caps, or the
+	                                  // joint's nearest image is paired with another joint
 	int32 Cells = 0;
 };
 
@@ -109,6 +110,13 @@ bool NearestInLens(const FVector3d& S, const FVector3d& A, double Ra, const FVec
  *  both caps (the pair lies further from mirror images than the caps together allow). */
 bool PlaceMirrorPair(const FMirror& Mirror, int32 Bone, int32 Pair, const TArray<FVector3d>& From, const TArray<double>& Caps, const TArray<FVector3d>& Fit, double Eps,
 	TArray<FVector3d>& Out);
+
+/** Every mirror pair among the Listed joints placed in Joints (their fits on entry) by PlaceMirrorPair, one to one: a
+ *  pair is two joints each the other's nearest image; a joint whose nearest image is paired with another joint, and
+ *  both joints of a pair no placement mirrors within both caps, stay where they were (From) and go to Unmirrored. A
+ *  joint placed or kept so is marked in bPaired (its own cap is not applied again); an unfitted side takes its pair's cap. */
+void MirrorJoints(const FMirror& Mirror, TFunctionRef<bool(int32 Bone)> Listed, const TArray<bool>& bFitted, const TArray<FVector3d>& From, double Eps, TArray<double>& Caps,
+	TArray<FVector3d>& Joints, TArray<bool>& bPaired, TArray<int32>& Unmirrored);
 
 /** Moves each joint inside the solid to the medial axis of its cross-section. */
 bool FitSkeleton(const FSurface& Surface, const FSkeleton& Skeleton, const FFitOptions& Options, FFitResult& Out, FString& OutError);

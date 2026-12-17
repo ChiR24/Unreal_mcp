@@ -109,7 +109,7 @@ export const AUTO_RIG_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: {
       skeletalMeshPath: MESH,
       resolution: { type: 'integer', minimum: 16, maximum: 200, description: 'Cells along the solid\'s longest side (default 96).' },
-      maxMove: { type: 'number', minimum: 0, description: 'The farthest a joint may move in all, after mirroring, in cm (default the solid\'s radius there). A mirror pair is placed as exact images within both caps, nearest the average of its two fits; a pair no placement mirrors within both (it lies further from mirror images than the caps together allow) stays where it was and is listed in unmirrored.' },
+      maxMove: { type: 'number', minimum: 0, description: 'The farthest a joint may move in all, after mirroring, in cm (default the solid\'s radius there). A mirror pair is placed as exact images within both caps, nearest the average of its two fits; a pair no placement mirrors within both (it lies further from mirror images than the caps together allow) stays where it was and is listed in unmirrored, as does a joint whose nearest image is paired with another joint (pairs are one to one).' },
       maxSectionRatio: { type: 'number', minimum: 1, maximum: 100, description: 'A joint whose cross-section is less round than this (RMS radius over an equal-area disk\'s), or has an area over its square times the limb\'s own section halfway down, is a junction (where a limb meets the trunk), fitted to the limb\'s extended axis instead (default 1.3).' },
       symmetric: { type: 'boolean', description: 'Keep mirror joints mirror images (default true); with bones, only pairs whose both sides are named.' },
       bones: NAMES('Fit only these joints; no other joint moves.'),
@@ -122,7 +122,7 @@ export const AUTO_RIG_RECORDS: readonly CapabilityRecordSource[] = [
       skeletalMeshPath: STR('The mesh fitted.'),
       bones: ROWS('Each joint fitted: bone, moved (cm), radius (the medial ball there), joint {x, y, z} in the mesh\'s space, section {roundness, inscribedRadius, areaOverLimb (its area over the limb\'s own section halfway down), junction}.'),
       junctions: NAMES('Junction joints (their cross-section is a slice of the trunk): moved onto their limb\'s axis extended, or left in place when no limb hangs from them.'),
-      unmirrored: NAMES('Mirror joints left where they were: no placement keeps the pair exact mirror images within both caps.'),
+      unmirrored: NAMES('Mirror joints left where they were: no placement keeps the pair exact mirror images within both caps, or the joint\'s nearest image is paired with another joint.'),
       fitted: NUM('Joints fitted.'),
       maxMoved: NUM('The largest move, in cm.'),
       cells: NUM('Cells of the solid.'),

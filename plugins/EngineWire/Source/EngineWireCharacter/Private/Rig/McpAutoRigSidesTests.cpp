@@ -84,6 +84,20 @@ bool FMcpAutoRigMirrorCapsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("two unit balls 1.5 apart meet"), NearestInLens(FVector3d(0.75, 5, 0), FVector3d::ZeroVector, 1.0, FVector3d(1.5, 0, 0), 1.0, Eps, P));
 	Near(TEXT("on their circle, nearest the point"), P, FVector3d(0.75, FMath::Sqrt(1.0 - 0.5625), 0));
 	TestFalse(TEXT("two unit balls 2.1 apart do not"), NearestInLens(FVector3d::ZeroVector, FVector3d::ZeroVector, 1.0, FVector3d(2.1, 0, 0), 1.0, Eps, P));
+	// Two joints on one side whose nearest image is the same joint (0 and 1 both nearest 2, 2 nearest 0): 0 and 2 are the
+	// pair, placed as images; 1 has no mirror of its own, stays where it was and is named, and no pair moves it.
+	Mirror.Bone = {2, 2, 0};
+	const TArray<FVector3d> Three = {FVector3d(-10, 0, 0), FVector3d(-10.3, 0.2, 0), FVector3d(10.1, 0, 0)};
+	TArray<FVector3d> Joints = {FVector3d(-10.05, 0, 0), FVector3d(-10.5, 0.5, 0), FVector3d(10.1, 0, 0)};
+	TArray<double> Caps = {0.5, 0.5, 0.5};
+	TArray<bool> bPaired = {false, false, false};
+	TArray<int32> Unmirrored;
+	MirrorJoints(Mirror, [](int32) { return true; }, {true, true, true}, Three, Eps, Caps, Joints, bPaired, Unmirrored);
+	Near(TEXT("the pair's left joint at the average of the two fits"), Joints[0], FVector3d(-10.075, 0, 0));
+	Near(TEXT("its pair the exact image"), Joints[2], FVector3d(10.075, 0, 0));
+	Near(TEXT("the joint without a mirror of its own where it was"), Joints[1], Three[1]);
+	TestTrue(TEXT("and named alone in unmirrored"), Unmirrored == TArray<int32>{1});
+	TestTrue(TEXT("each marked, so no later cap moves it"), bPaired[0] && bPaired[1] && bPaired[2]);
 	return true;
 }
 #endif

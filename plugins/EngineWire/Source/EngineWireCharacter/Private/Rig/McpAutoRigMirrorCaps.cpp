@@ -70,4 +70,36 @@ bool PlaceMirrorPair(const FMirror& Mirror, int32 Bone, int32 Pair, const TArray
 	Out[Pair] = Mirror.Reflect(P);
 	return true;
 }
+
+void MirrorJoints(const FMirror& Mirror, TFunctionRef<bool(int32 Bone)> Listed, const TArray<bool>& bFitted, const TArray<FVector3d>& From, double Eps, TArray<double>& Caps,
+	TArray<FVector3d>& Joints, TArray<bool>& bPaired, TArray<int32>& Unmirrored)
+{
+	TArray<FVector3d> Sym = Joints;
+	for (int32 I = 0; I < Mirror.Bone.Num(); ++I)
+	{
+		const int32 M = Mirror.Bone[I];
+		if (M == INDEX_NONE || !Listed(I) || (!bFitted[I] && !bFitted[M])) continue;
+		if (Mirror.Bone[M] != I)
+		{
+			// One to one: a pair is two joints, each the other's nearest image. A joint whose nearest image is paired with
+			// another joint (two joints on one side near one on the other) has no mirror to keep: it stays where it was,
+			// and is named, so no pair ever places it.
+			bPaired[I] = true;
+			Sym[I] = From[I];
+			Unmirrored.AddUnique(I);
+			continue;
+		}
+		if (M < I || !Listed(M)) continue;
+		if (!bFitted[I]) Caps[I] = Caps[M];
+		if (!bFitted[M]) Caps[M] = Caps[I];
+		bPaired[I] = bPaired[M] = true;
+		if (PlaceMirrorPair(Mirror, I, M, From, Caps, Joints, Eps, Sym)) continue;
+		// Defined for a pair no placement mirrors within both caps: both stay where they were, and are named.
+		Sym[I] = From[I];
+		Sym[M] = From[M];
+		Unmirrored.AddUnique(I);
+		Unmirrored.AddUnique(M);
+	}
+	Joints = Sym;
+}
 } // namespace McpAutoRig

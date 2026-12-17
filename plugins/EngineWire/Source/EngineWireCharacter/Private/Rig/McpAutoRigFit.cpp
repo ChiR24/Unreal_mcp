@@ -215,22 +215,7 @@ bool FitSkeleton(const FSurface& Surface, const FSkeleton& Skeleton, const FFitO
 			// With bones named, a pair is mirrored only when both sides are named: an unnamed side is never moved.
 			const auto Listed = [&Options, &Skeleton](int32 Bone) { return Options.Only.Num() == 0 || Options.Only.Contains(Skeleton.Bones[Bone].Name); };
 			const double Eps = 1e-9 * FMath::Max(1.0, Grid.H);
-			TArray<FVector3d> Sym = Out.Joints;
-			for (int32 I = 0; I < NB; ++I)
-			{
-				const int32 M = Mirror.Bone[I];
-				if (M == INDEX_NONE || M < I || !Listed(I) || !Listed(M) || (!Out.bFitted[I] && !Out.bFitted[M])) continue;
-				if (!Out.bFitted[I]) CapOf[I] = CapOf[M];
-				if (!Out.bFitted[M]) CapOf[M] = CapOf[I];
-				bPaired[I] = bPaired[M] = true;
-				if (PlaceMirrorPair(Mirror, I, M, Joints, CapOf, Out.Joints, Eps, Sym)) continue;
-				// Defined for a pair no placement mirrors within both caps: both stay where they were, and are named.
-				Sym[I] = Joints[I];
-				Sym[M] = Joints[M];
-				Out.Unmirrored.Add(I);
-				if (M != I) Out.Unmirrored.Add(M);
-			}
-			Out.Joints = Sym;
+			MirrorJoints(Mirror, Listed, Out.bFitted, Joints, Eps, CapOf, Out.Joints, bPaired, Out.Unmirrored);
 		}
 	}
 	for (int32 I = 0; I < NB; ++I)
