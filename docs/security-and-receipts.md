@@ -1,11 +1,12 @@
 # Security model, scopes, consent, receipts and errors
 
-Every automation request is gated **before it reaches the editor queue**. The
-TypeScript layer fails fast; the plugin re-enforces independently.
+Every automation request is gated **before it reaches the editor queue**, by the
+plugin, on every door: native `/mcp`, the remote-access door and the WebSocket
+listener.
 
-> **The plugin is the sole authority.** A TypeScript-side check is a
-> convenience, never a proof. Do not design a client on the assumption that
-> passing the TS gate means the plugin will accept the request.
+> **The plugin is the sole authority.** The npm package is a stdio proxy that
+> relays JSON-RPC and checks nothing of its own, so no client should assume that
+> a request it sent through the proxy, or checked itself, will be accepted.
 
 ## Network posture
 
@@ -20,7 +21,8 @@ no socket of its own: it is an HTTP client of the native `/mcp`.
 | Remote access door (cloud AI apps) | Allow Remote Clients (off by default) | a second loopback port (3001) that a tunnel forwards to: TLS ends in the editor (built-in tunnel) or at your own tunnel; only OAuth access tokens or scoped tokens as Bearer, never the capability token; never `admin`, Python or C++. See [`remote-access.md`](remote-access.md) |
 
 The fail-closed coupling means a LAN-exposed surface can never start
-unauthenticated, and no token crosses a network in clear text.
+unauthenticated, and no token crosses a network in clear text unless the proxy
+is told to send it there (`UNREAL_MCP_ALLOW_REMOTE_TOKEN=1`).
 
 The WebSocket listener accepts at most 32 clients; a client that stops reading (over TLS or not)
 is disconnected after a 2 s write stall instead of holding the game thread, and
@@ -87,13 +89,18 @@ Consent arrives as an **execute-envelope sibling — never a handler parameter**
 {
   "operation": "execute",
   "tool": "manage_asset",
-  "action": "delete_asset",
+  "action": "delete",
   "params": { "assetPath": "/Game/Old/mesh" },
-  "consent": { "capability": "manage_asset.delete_asset", "acknowledge": "explicit" }
+  "consent": { "capability": "asset.delete", "acknowledge": "elevated", "nonce": "<from describe's consentGrant>" }
 }
 ```
 
-A grant is honored **only when it names that capability**. Consent is
+Send the `consentGrant` that `describe` returned, unchanged: its `acknowledge` is
+the capability's mode (an `elevated` capability such as `asset.delete` refuses an
+`explicit` acknowledgement; an `explicit` one takes either), and on native `/mcp`
+its single-use `nonce` must be one describe (or the 2026-07-28 consent ask) minted for that capability
+(`CONSENT_REUSED`, `CONSENT_NOT_ISSUED`). A grant is honored **only when it names
+that capability**. Consent is
 re-validated plugin-side. A record can name parameters that raise its demand
 when a call sends them: `policy.raisedBy` adds a scope, and
 `policy.consentRaisedBy` a stricter consent. `sample_motion` is a read, but its
@@ -102,7 +109,9 @@ when a call sends them: `policy.raisedBy` adds a scope, and
 `param: "calls"` mints that grant, and the refusal's `nextCall` says so. A request refused before its handler starts (an unmet
 `options.require`, a dialog in the way) gives its nonce back; once the handler
 starts, the nonce is spent whatever the reply says, since a handler can write a
-file or run a script that no change journal records.
+file or run a script that no change journal records. The one exception is a
+handler that itself vouches it changed nothing (`RefundUnchangedConsent`: a
+refused folder move, editor restart or graph write).
 
 > Never infer consent from loopback, from a prior call, from an idempotency
 > key, or from a preview. None of those are consent.
@@ -124,7 +133,7 @@ A window is explicit, bounded user consent, never inferred:
   A client can answer its own forms (an auto-approving elicitation hook does);
   this setting is what keeps such a client from opening a window alone.
 - It covers one capability, one caller (the token's principal) and the native
-  `/mcp` door only; never elevated consent (`run_script`, `execute_python`,
+  `/mcp` door only; never elevated consent (`run_script`, `run_recipe`,
   `call_actor_function`) and never an Admin-scope capability. A covered call's
   payload must pass the strict path scan complete, with at least one path,
   every one canonical and inside the folder.
@@ -138,13 +147,15 @@ A window is explicit, bounded user consent, never inferred:
 
 ## Path gating
 
-The permitted asset roots are `/Game`, `/Engine`, `/Script`, `/Temp`,
-`/Niagara`, the content mounts the connected editor reports
-(`bridge_ack.contentRoots`, kept current by `content_roots_changed`), plus
-sanitized `MCP_ADDITIONAL_PATH_PREFIXES` entries. A key the plugin opens as a
-file on disk keeps the static roots plus `/Saved` and `/tmp`, and never gets the
-editor-reported mounts; a `/`-rooted path starting with two separators
-(`//host/share`, `/\host\share`) is refused.
+A content path must sit under `/Game`, `/Engine`, `/Script` or another content
+root the editor has mounted, such as `/Temp`, `/Niagara` or an enabled plugin's
+content (`Private/Foundation/BridgeHelpers/Security/McpProjectPaths.h`; a
+WebSocket client is told the mounts in `bridge_ack.contentRoots`, kept current by
+`content_roots_changed`). A drive-letter path and a `..` segment are refused;
+backslashes become slashes and doubled separators are collapsed
+(`McpNormalizeSlashes`) before a path is judged. A path the plugin opens as a
+file on disk is resolved inside the project folder (`McpResolveProjectFilePath`,
+`McpProjectPathsResolve.h`), never under a content mount.
 
 The gate **scans request values, not an allowlist of key names**, canonicalizing
 first so it sees the same string the handler will resolve. The `/Content` alias
@@ -471,21 +482,33 @@ tool-call quotas.
 
 ## Refusal codes
 
-These six strings are shared verbatim by both surfaces — each one is present in
-both `src/` and the plugin source, so parity holds by construction. Add a code
-to both surfaces or to neither.
+The pre-queue gate (`Private/Core/Security/McpPrequeueGate.cpp`) refuses in this
+order, so a call is told the first rule it broke:
 
 | Code | Meaning |
 | --- | --- |
 | `SCOPE_NOT_GRANTED` | the principal does not hold the capability's exact required scope |
-| `CONSENT_REQUIRED` | the capability declares `explicit`/`elevated` and no matching envelope grant was supplied |
-| `PATH_NOT_PERMITTED` | a target path fell outside the permitted prefixes, or coverage could not be proven |
+| `CONSENT_REQUIRED` | the capability declares `explicit`/`elevated` and no matching envelope grant was supplied (an open consent window stands in for the grant) |
 | `PROJECT_NOT_PERMITTED` | the request targeted a project outside the token's allowed set |
-| `QUOTA_EXCEEDED` | the principal's per-minute request or tool-call quota was exhausted |
+| `PATH_NOT_PERMITTED` | a target path fell outside the permitted prefixes, or coverage could not be proven |
 | `COMMAND_BLOCKED` | a console command matched the block policy |
+| `LEASE_HELD` | a write names a folder, asset or actor another caller holds a lease on (`system_control lease`); retryable |
+| `CONSENT_REUSED`, `CONSENT_NOT_ISSUED` | the grant's single-use nonce was spent already, or was not minted for this capability (by describe or the 2026-07-28 consent ask) |
+| `QUOTA_EXCEEDED` | the principal's per-minute request or tool-call quota was exhausted; retryable once the window rolls |
+| `AUTOMATION_QUEUE_FULL` | too many calls are still open in the editor; this one was not started; retryable |
 
-Console commands are filtered by `src/utils/commands/command-validator.ts` on
-the TypeScript side and by the generated native policy on the plugin side.
+Elsewhere: native execute refuses `REPEATED_FAILURE` before the gate (the same
+call, by capability and params, failed three times in a row, each within a
+minute of the one before,
+`MCP/Execute/Request/McpNativeGatewayLoopGuard.cpp`); `PATH_NOT_PERMITTED` also
+comes from the game-thread value stage and the write barrier described under
+Path gating; and a call that runs code (Python, a build or packaging, a C++ class
+edit, the console's `LiveCoding` and `Module` commands) from an app signed in through remote access is
+`REMOTE_NOT_PERMITTED`.
+
+Console commands are filtered by the native policy generated from
+`src/utils/commands/console-command-policy-rules.ts` (`npm run headers:generate`
+writes `McpConsolePolicy.generated.h`); the plugin enforces it.
 
 ## Execute idempotency
 
@@ -494,13 +517,14 @@ A principal-scoped ledger in the plugin, `Private/Foundation/McpIdempotencyLedge
 
 Properties that are load-bearing, not incidental:
 
-- **The raw idempotency key never enters the map.** The slot is
-  `SHA-256(principal ‖ capabilityId ‖ key)`, so the key cannot reach a log line,
-  a receipt, or an evidence file.
+- **The raw idempotency key is never the map's key.** The slot is
+  `SHA-256(principal ‖ capabilityId ‖ key)`, so the key reaches no log line and
+  no ledger or evidence file. The caller's own receipt echoes it as
+  `idempotencyId`, and the receipt ledger keeps that receipt as a digest only.
 - **A failure is never cached.** `abandon` deletes the entry so the key stays
   retryable, and a refusal — which never reaches `begin` — can never be replayed
   as a success.
-- **Eviction removes only COMPLETED entries** (`evictCompletedOverCap`).
+- **Eviction removes only COMPLETED entries** (`EvictCompletedOverCap`).
   Evicting an in-flight entry would admit a concurrent duplicate as a second
   real mutation, which is the exact thing the ledger exists to prevent.
 - A key replayed with a different request fingerprint is a `conflict` that
@@ -509,28 +533,39 @@ Properties that are load-bearing, not incidental:
 ## Native execute stage order
 
 The native validation stage order is normative
-(`Private/MCP/Execute/McpNativeGatewayValidation.h`) and matches the TypeScript
-reference:
+(`Private/MCP/Execute/McpNativeGatewayValidation.h`):
 
-1. resolve request form and alias
-2. registry lookup
-3. dynamic enabled state
-4. options
-5. declared defaults
+1. resolve request form and alias, find the record and check `options`
+2. read-only tool: `unreal_look` runs reads only (`READ_ONLY_TOOL`)
+3. registry lookup
+4. dynamic enabled state
+5. a folded name's pinned values, then declared defaults
 6. the exact per-action input schema
 7. string lengths: every string and object key the call sends, inside free-form
    (reflection-boundary) objects too, is at most its schema's `maxLength`, or
    1023 characters where none applies, the most an `FName` holds; one more
    asserts in the engine and closes the editor
    (`Private/MCP/Execute/Request/McpNativeGatewayStringLimits.h`). A parameter
-   that carries code or prose declares a larger `maxLength`. Replies are not
-   held to it.
+   that carries code or prose declares a larger `maxLength`; one that declares
+   none is held to the default. Replies are not held to it.
+8. availability: an integration switched off (`SWITCHED_OFF`), a compiled feature
+   this build left out or an engine role nothing plays on this engine
+   (`FEATURE_UNAVAILABLE`), then the editor state a change needs (Live Coding
+   compiling, Play running, a world it needs). Under an idempotency key that
+   refusal is held until the key's earlier call has been looked up (a finished
+   one is replayed whatever the editor is doing now), so stage 9 can answer first
+9. a pinned `options.expectedCatalogRevision`: malformed is `INVALID_OPTIONS`, one the
+   live catalog has moved past is `STALE_STATE`
+
+Then the loop guard (`REPEATED_FAILURE`) and the pre-queue gate (Refusal codes, above).
 
 **Nothing reaches the subsystem queue until every stage passes.**
 
-On the way out, `McpProjectCanonicalOutput` keeps only the capability's declared
-output properties, so a real success payload can never violate its closed output
-schema; a violation returns an error receipt that preserves the raw handler
+On the way out, `McpProjectCanonicalOutput` keeps the capability's declared
+output properties and, where the schema has a `details` object, folds the
+handler's other fields into it, so an undeclared field alone never breaks the
+closed output schema. The result is still validated (a required field missing,
+a wrong type): a violation returns an error receipt that preserves the raw handler
 payload as structured detail rather than discarding what Unreal reported.
 
 ## Editor safety
@@ -559,37 +594,34 @@ package. Both live in the `dependency-audit` job rather than inside `lint`,
 so an advisory published upstream cannot take the deterministic gates red with
 it.
 
-This section previously recorded `GHSA-frvp-7c67-39w9` — path traversal in
-`serve-static` on Windows via an encoded backslash (`%5C`) — on the production
-path through `@modelcontextprotocol/sdk` (pinned at exactly 1.29.0) →
-`@hono/node-server`, with its exploitability in this product explicitly
-unassessed, and the blocking gate narrowed to `high` to tolerate it. It no
-longer reports against this lockfile; the SDK pin is unchanged, so the resolved
-transitive versions are what moved, not this project's direct dependencies. The
-gate is back at `moderate`.
+The package has no runtime dependencies (the stdio proxy is Node's own `http`),
+so the production tree the blocking gate audits is the package alone; the MCP SDK
+is a dev dependency of the tests. This section previously recorded
+`GHSA-frvp-7c67-39w9` — path traversal in `serve-static` on Windows via an
+encoded backslash (`%5C`) — on the production path through
+`@modelcontextprotocol/sdk` → `@hono/node-server`, when the SDK was a runtime
+dependency; that path is gone with it, and the gate is at `moderate`.
 
 ## Known security posture gaps
 
 Gaps are carried openly rather than closed when closing one requires a decision
-this project is not authorized to take alone. They are recorded in
-`.omo/evidence/task-64-pure-unreal-mcp-implementation.json`. Remediated
-advisories are recorded below rather than deleted, so the remediation stays on
-the record.
+this project is not authorized to take alone. Remediated advisories are
+recorded below rather than deleted, so the remediation stays on the record.
 
-### Advisory GHSA-x982-3jx2-x6q3 — loopback WS → Admin → `execute_python` / `console_command` RCE (patched 0.5.30)
+### Advisory GHSA-x982-3jx2-x6q3 — loopback WS → Admin → `execute_python` / `console_command` RCE (patched in 0.6.0-beta-a; 0.5.30 and earlier are affected)
 
 A crafty LAN client with loopback access to the WebSocket bridge could invoke an
-`Admin`-scoped action — `execute_python` or `console_command` — without presenting
+action that runs code — `execute_python` or `console_command` — without presenting
 a capability token. Because loopback is the default binding and no token was
 required by default, any user on the same machine could reach the bridge and
 escalate to arbitrary Python execution or console command invocation inside the
 editor process.
 
-**Fix (0.5.30):** `bRequireCapabilityToken` is now **on by default**. A 32-byte
+**Fix (0.6.0-beta-a and every release since):** `bRequireCapabilityToken` is **on by default**. A 32-byte
 random token (64 lowercase hex chars) is auto-generated by the plugin on first
 use and persisted at `<ProjectRoot>/Saved/MCP/capability-token`. The stdio
 proxy reads the same file on every request via `UE_PROJECT_PATH`, so the stdio
-setup requires zero extra configuration. A manually configured
+setup needs that path and no copy of the token. A manually configured
 `CapabilityToken` in Project Settings wins over the generated file. Existing
 projects that never touched the setting are automatically protected; projects
 that explicitly disabled `Require Capability Token` retain the opt-out (and the
@@ -599,11 +631,11 @@ documented risk).
 editor — a new token is generated. The same effect is achieved by clearing
 `CapabilityToken` in Project Settings and restarting.
 
-Rotation pickup differs by transport. The WebSocket bridge resolves the token
-once at connection-manager initialization, so it honors restart-scoped rotation
-(delete + restart). The native `/mcp` transport re-resolves on every request, so
-it picks up a rotated file mid-session; until the editor restarts, WebSocket
-clients authenticated under the previous token are refused (fail closed).
+Rotation pickup: the native `/mcp` transport resolves the token on every
+request, so it picks up a rotated file mid-session. The WebSocket bridge resolves
+it at every `bridge_hello`, and a socket authenticated under the previous token
+is refused `REAUTHENTICATION_REQUIRED` until it says hello again with the new
+one (fail closed).
 
 The token file is created with the editor's default file permissions and is
 readable by the editor's operating-system user, which matches the trusted
@@ -619,15 +651,14 @@ by default, because the npm package is now only a stdio proxy in front of
 `/mcp`. The token value is never logged, never
 appears in health or telemetry bodies, and is never emitted in a receipt.
 
-### The plugin authorization stack was not exercised end-to-end live
+### The authorization stack is tested in an editor, not in hosted CI
 
-Scope, consent and revision refusals are exercised as corpus shapes and through
-the TypeScript envelope. They are **not** driven end-to-end through the
-plugin's own authorization stack against a running editor, because that lane is
-blocked on engine availability — see
-[`performance-and-evidence.md`](performance-and-evidence.md).
-
-Native accept/reject parity is likewise decided against a *mirror* of the
-plugin gate — its generated header parsed at run time, plus a source contract
-on `IsBlockedCommand` — not against the compiled binary. Treat the refusal-code
-parity above as a contract-level guarantee, not as a live one.
+The gate's predicates are pure (`Private/Foundation/McpCapabilityAuthorization.h`),
+and in-editor automation tests drive the composed stack as requests do:
+`EngineWire.Core.Security.*` (consent nonces, consent windows, the principal kept
+per request) and `EngineWire.PathGate.*` (a caller held to paths: values, name
+resolvers, the write barrier and when it settles, replies and their counts, the
+open level and Play, the undo history and restore points, the log). Those need a
+running editor (`npm run native:check`, or the Session Frontend), so hosted CI
+runs none of them; what it runs are the source contracts in `tests/unit/plugin/`,
+which fail when a piece stops being wired, not when its behaviour changes.

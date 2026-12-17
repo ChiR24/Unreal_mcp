@@ -4,7 +4,7 @@
  * Grounded in the native MetaHuman domain
  * (plugins/.../Private/Domains/MetaHuman/), which reaches MetaHuman through
  * UObject reflection rather than a link dependency — the plugin advertises UE
- * 5.0-5.8 and MetaHuman exists only on 5.6+, so on an older engine these
+ * 5.0-5.9 and MetaHuman exists only on 5.6+, so on an older engine these
  * actions answer FEATURE_UNAVAILABLE instead of failing the build.
  *
  * Two prerequisites sit outside the editor and are the usual reason a build

@@ -48,15 +48,16 @@ it calls anything is treated as part of the contract:
   setting); the proxy hands the same text on and adds one line about itself.
   Most hosts inject it into the model's system prompt once per session, so it
   holds the longer version: workflow, error-code recovery and path conventions.
-- **Every response carries a next step** — search rows, describe replies and
-  guided errors all include an executable `nextCall`; an empty search page says
-  how to rephrase and points at `describe {}`; a `{ tool }` summary points at a
-  filtered `search` via `browse`.
+- **Discovery carries a next step** — search rows, a capability's describe and
+  guided errors include an executable `nextCall`, and a browse listing carries
+  one on each row; an empty search page says how to rephrase and points at
+  `describe {}`; a `{ tool }` summary points at a filtered `search` via `browse`
+  and at its first action via `drillDown`. A one-parameter describe carries none.
 - **Search vocabulary lives on the records** — `discovery.topics` is the
   highest-weighted free-text ranking field, so a capability declares the
   phrases a caller types (`topics: ['spawn actor', 'place actor']` on a builder
-  spec, or `withTopics()` from `records/utility/helpers.ts` for the positional
-  builders). `tests/eval/plain-probe.data.ts` lists the plain-language phrasings
+  spec, or `withTopics()` from `records/utility/utility-record-builders.ts` for the
+  positional builders). `tests/eval/plain-probe.data.ts` lists the plain-language phrasings
   that must rank the intended capability first.
 - **A verb the action name does not carry is a declared alias** — `topics` alone
   cannot outrank a record whose action name IS the verb (`asset.move` beats
@@ -80,12 +81,19 @@ it calls anything is treated as part of the contract:
 
 The plugin serves MCP directly, on by default (**Enable Native MCP Server**).
 `GET /mcp` opens SSE, `POST /mcp` carries JSON-RPC, `DELETE /mcp` tears down a
-session. Default port `3000`, overridable with `MCP_NATIVE_PORT`.
+session. Default port `3000` (**Native MCP Port**, or the editor's
+`MCP_NATIVE_PORT`; `0` gives the project a port of its own), written to
+`Saved/MCP/endpoint.json` once it listens. Every request carries the project's
+capability token (`Saved/MCP/capability-token`) in `X-MCP-Capability-Token`:
 
 ```json
 {
   "mcpServers": {
-    "unreal-engine": { "type": "url", "url": "http://localhost:3000/mcp" }
+    "unreal-engine": {
+      "type": "http",
+      "url": "http://127.0.0.1:3000/mcp",
+      "headers": { "X-MCP-Capability-Token": "<token>" }
+    }
   }
 }
 ```
@@ -94,9 +102,11 @@ session. Default port `3000`, overridable with `MCP_NATIVE_PORT`.
 
 `node dist/cli.js` (or `npx unreal-engine-mcp-server`) speaks MCP over stdio and
 relays to the same `/mcp` (`src/proxy/native-proxy.ts`). While the editor is
-down every call answers `NOT_CONNECTED`; the first call after it is back opens
+down every tool call answers `NOT_CONNECTED`; the first call after it is back opens
 a new upstream session, so the client never reconnects. It reads the capability
-token from `UE_PROJECT_PATH` and points at `UNREAL_MCP_URL`. An editor that
+token from `MCP_AUTOMATION_CAPABILITY_TOKEN` when set, else from the token file
+under `UE_PROJECT_PATH`, and sends to `UNREAL_MCP_URL` when set, else to the
+port in that project's `Saved/MCP/endpoint.json`, else port `3000`. An editor that
 refuses the token answers `TOKEN_REFUSED`, saying which token was sent (none,
 `MCP_AUTOMATION_CAPABILITY_TOKEN` or the token file) and what to change.
 
@@ -112,16 +122,19 @@ refuses the token answers `TOKEN_REFUSED`, saying which token was sent (none,
 }
 ```
 
-The plugin binds loopback-first. Non-loopback requires `bAllowNonLoopback` and,
-on the native transport, `bRequireCapabilityToken` as well — the native
-transport refuses to bind non-loopback without it. See [`security-and-receipts.md`](security-and-receipts.md).
+The plugin binds loopback only. The native transport never binds anything else
+(it has no TLS): reach it from another machine through an SSH tunnel or a TLS
+proxy to loopback. The WebSocket bridge, off unless **Always Listen** is on, binds
+a LAN host only with `bAllowNonLoopback`, `bRequireCapabilityToken` and
+`bEnableTls`. Cloud AI apps come in through remote access
+([`remote-access.md`](remote-access.md)). See [`security-and-receipts.md`](security-and-receipts.md).
 
 ### Which engine you can actually run this against
 
-The plugin targets every UE minor from 5.0 to 5.8. A build and automation-test
-matrix across those minors (Linux editor builds, one run each) was recorded at
-commit `d4c6e0453` and has not been re-run on the current tree, so it shows
-what that commit did, not what this one does. Windows, macOS and packaged games
+The plugin targets every UE minor from 5.0 to 5.9. A build and automation-test
+matrix across those minors (Linux editor builds, one run each) was measured on
+2026-11-22 and has not been re-run on the current tree, so it shows what the
+plugin did then, not what this tree does. Windows, macOS and packaged games
 were not covered by those runs.
 
 Read the per-engine table and its limits in
@@ -152,23 +165,30 @@ capability and required: the same grant sent again is refused with
 capability (missing, made up, or too old) with `CONSENT_NOT_ISSUED`. Nonces
 live in the editor's memory, so an editor restart ends every grant; the refusal
 says which case it is (no nonce, minted for another capability, minted before
-the editor last started, no longer held, never minted here), and every consent
-refusal's `nextCall` is the small `describe { capability, param }` for the
-capability that was sent (`McpConsentLedger.cpp`). A call
+the editor last started, no longer held, never minted here)
+(`McpConsentLedger.cpp`). An execute's consent refusal carries as `nextCall` the
+small `describe { capability, param }` for the capability that was sent: the
+parameter that raised the consent, else one the call sent, else no `param`
+(`McpNativeTransportGatewayExecute.cpp`). A consent form the user declined and
+a refused `configure` carry no `nextCall`. A call
 refused before its handler runs (an unmet `options.require`, a dialog in the
-way) gets its grant back; once the handler starts, the grant is spent whatever
-the call answers. A fresh grant needs no full contract: `describe { capability,
-param }`, with any one parameter the capability takes, returns `consentGrant`
-beside that one parameter's schema, a reply a fraction of a full describe's
-size (`McpNativeGatewayDescribe.cpp`). A refused execute carries its typed
-error as `typedError`, and `maxBytes` counts the result rows.
+way) gets its grant back; once the handler starts, the grant is spent, unless
+the handler itself reports that it changed nothing (a refused folder move,
+editor restart or graph write hands it back). A fresh grant needs no full
+contract: `describe { capability, param }`, with any one parameter the
+capability takes, returns `consentGrant` beside that one parameter's schema, a
+reply a fraction of a full describe's size (`McpNativeGatewayDescribe.cpp`). A
+capability that asks only when one parameter is sent (`replace`, `calls`,
+`destructive`) returns the grant for that parameter, not for another. A refused
+execute carries its typed error as `typedError`. `maxBytes` is a search field:
+a ceiling on the serialized reply, met by dropping rows from the end.
 
 ## Discovery is progressive, never a schema dump
 
 `describe` drills exactly one level per call
-(`Private/MCP/Gateway/McpNativeGatewayDescribe*.cpp`). `perActionSchemas` is
-`false` only on the `{ tool }` summary; every capability-level answer reports
-`true`:
+(`Private/MCP/Gateway/McpNativeGatewayDescribe*.cpp`). `perActionSchemas: false`
+marks the `{ tool }` summary, which lists action names without their schemas;
+no other answer carries the field:
 
 | Call | Returns |
 | --- | --- |
@@ -220,8 +240,8 @@ and their cosine and rank are features of the same learned reranker
 a background thread when the MCP server starts (a minute or two on first start) and
 cached under `Saved/EngineWire/Search`, keyed by the encoder and each record's
 text; until they are ready, search ranks by words alone. Each search reply says which
-in `ranking` (`hybrid` or `lexical`, with `rankingDetail` when the encoder is
-still warming or failed to load).
+in `ranking` (`hybrid` or `lexical`, with `rankingDetail` saying why when the
+encoder failed to load).
 A request of five words or more, one that describes what it wants rather than
 naming it, takes the reranker's own weights for such requests, which lean more
 on the encoder's cosine and less on the match rules.
@@ -249,7 +269,8 @@ request is the whole job, describe and execute the planner instead.
 
 When search's first row is clear (the runner-up scores at most 30% of it when
 search ranks by words alone, 3% when it ranks `hybrid`) and needs no consent, it
-also carries `signature` and `executeCall`. `signature`
+also carries `signature` and `executeCall` (on a first page, for a tool that is
+enabled and a capability this engine can run). `signature`
 holds the `required` parameters' types (or values), an `oneOf` group, a
 family's `selector` (`name`, `values`, `default`) and one `example`;
 `executeCall` is the execute call describe would hand over. Fill `params` from
@@ -274,7 +295,8 @@ first hit right in 95% of them (33% uncorrected).
 
 ### Folded families
 
-Most capabilities are **families**: one record advertising one action whose
+About a third of the records are **families**, and they hold most of the
+callable `{tool, action}` pairs: one record advertising one action whose
 selector parameter (`kind`, `edit`, `setting`, `info`, ...) picks the
 operation, so `manage_asset.create_texture { kind: "noise" }` is what the
 catalog used to call `create_noise_texture`. Nothing was retired:
@@ -284,24 +306,35 @@ catalog used to call `create_noise_texture`. Nothing was retired:
   runs the old handler, because the pair pins the selector value it implied
   (`kind: "noise"`). A caller-supplied value is never overridden.
 - The former capability ids (`texture.create_noise_texture`) are declared
-  aliases of the family, so the canonical form accepts them too. So are the
+  aliases of the family, so the canonical form accepts them too (a record may
+  withhold some: the three trigger shapes of
+  `manage_level_structure.create_volume` answer only as `{tool, action}` pairs
+  or through the selector). So are the
   aliases a member declared, and each runs that member as its old pair does
   (`blueprint.add_component_to_blueprint` is `add_scs_component`, with
   `edit: "add_scs_component"` pinned).
 - A family whose primary is one of its members keeps the selector optional and
   defaults it to that member (`manage_asset.list` without `kind` still lists
-  assets). A family under a new name requires the selector; `describe` shows
-  it as required with its enum.
-- The selector parameter's description lists every variant with what it does,
-  its defaults, replies and refusals included, one line each as
-  `value: summary`; a sibling action named there appears as the selector value
-  to send (`setting=vsync`).
+  assets). A family under a new name requires the selector, and `describe` shows
+  it as required with its enum, unless the family names a default
+  (`inspect.get_editor_state` without `editorState` reads `world_settings`).
+- The selector parameter's description lists each variant whose summary differs
+  from the family's with what it does, its defaults, replies and refusals
+  included, one line each as `value: summary`; a sibling action named there
+  appears as the selector value to send (`setting=vsync`). A few hand-written
+  families describe the selector in one sentence instead
+  (`manage_level_structure.create_volume`).
 - A consent grant may name the capability by its canonical id, an alias, or a
-  folded `tool.action` pair; `describe` always returns the canonical grant.
+  folded `tool.action` pair; `describe` always returns the canonical grant. A
+  grant that names a folded pair covers that one variant; the canonical id or an
+  alias covers the family.
 
-Every invalid selector returns a structured guided error carrying closest-match
-`suggestions` (at most 3) plus an executable `nextCall` that drills one level
-deeper (`Private/MCP/Gateway/McpNativeGatewayGuidance.cpp`).
+Every unknown tool, action or capability name returns a structured guided error
+carrying closest-match `suggestions` (at most 3) plus an executable `nextCall`
+that drills one level deeper (`Private/MCP/Gateway/McpNativeGatewayGuidance.cpp`).
+A selector value outside the family's list is a schema refusal
+(`INVALID_PARAMETER_VALUE`): its message names the allowed values, and its
+`nextCall` describes the parameter.
 
 ## The two execute request forms
 
@@ -313,10 +346,13 @@ forms, and **neither wins by precedence**.
 ```json
 {
   "operation": "execute",
-  "capability": "manage_asset.import_asset",
-  "params": { "sourcePath": "/tmp/mesh.fbx", "destinationPath": "/Game/Imported/mesh" }
+  "capability": "asset.import",
+  "params": { "sourcePath": "Saved/Imports/mesh.fbx", "destinationPath": "/Game/Imported/mesh" }
 }
 ```
+
+`sourcePath` names a file inside the project folder (`<Project>/Saved/Imports/mesh.fbx` here); a path outside it is
+refused with `SECURITY_VIOLATION`.
 
 **Legacy** — the pre-gateway `{tool, action}` spelling, generated from each
 record's `legacyIds`:
@@ -325,8 +361,8 @@ record's `legacyIds`:
 {
   "operation": "execute",
   "tool": "manage_asset",
-  "action": "import_asset",
-  "params": { "sourcePath": "/tmp/mesh.fbx", "destinationPath": "/Game/Imported/mesh" }
+  "action": "import",
+  "params": { "sourcePath": "Saved/Imports/mesh.fbx", "destinationPath": "/Game/Imported/mesh" }
 }
 ```
 
@@ -334,14 +370,17 @@ Rules the resolver enforces:
 
 - Supplying **both** forms is allowed only when they designate the same
   capability. Disagreement is a `FORM_CONFLICT` refusal, never a silent pick.
-- Supplying **neither** is `MISSING_SELECTOR`.
+- Supplying **neither** is `UNKNOWN_CAPABILITY` with a `describe` nextCall; a
+  `tool` with no `action` gets `describe { tool }`, or the contract of the one
+  action its `params` fit.
 - An alias resolves visibly; an alias owned by more than one capability is
   `ALIAS_CONFLICT` rather than a guess. A `{tool, action}` that names none of
   that tool's actions but one record's alias written `tool.action`
   (`system_control` + `restart_editor`) resolves to that record on `describe`
   and `execute` alike, and the reply says so (`resolvedFromAlias`, `migratedFrom`).
 - Unknown selectors return `UNKNOWN_CAPABILITY` / `UNKNOWN_TOOL` /
-  `UNKNOWN_ACTION`, each with `suggestions` and an executable `nextCall`.
+  `UNKNOWN_ACTION`, each with an executable `nextCall`, and `suggestions` for an
+  unknown capability or action (an unknown tool has none to offer).
 
 ### A success can carry warnings
 
@@ -352,8 +391,10 @@ it, has those actors checked in the plugin before it replies
 face plane with one (z-fighting), a mesh slot on the engine's default grid
 material, a text still reading "Text", a copy pasted onto its original. Play
 In Editor caveats and engine warnings logged during the call land there too.
-A reply sent after its handler returned (a long-running task) carries no
-placement checks; `control_actor audit_placement` sweeps the whole level.
+A reply sent after its handler returned is checked only when its later work
+runs inside the request's brackets again (`RunLatentReply`, as `settle_physics`,
+an import and a playtest do); other long-running work carries no placement
+checks. `control_actor audit_placement` sweeps the whole level.
 
 ### Stating what should hold: `expect` and `require`
 
@@ -409,7 +450,7 @@ counts by its `classPath` or `className` (an asset row names its class
 `aggregate.note` names the fields an item can be counted by. It counts what
 the call returned: a paged list counts its page, and `aggregate.note` says so,
 so raise the call's own `limit` to count everything at once (the actor list
-takes 1000). A reply without that list keeps its data and `aggregate.note` says
+returns 100 unless told more, and has no cap). A reply without that list keeps its data and `aggregate.note` says
 so. The aggregate is part of the idempotency fingerprint, as `expect` is.
 
 ### Reading only some fields: `select` and `omit`
@@ -424,7 +465,9 @@ Paths name what `data` holds as the reply shows it, so a field folded into
 `details` is `details.<field>`. The receipt (its `warnings` included) is never
 trimmed, the `undo` block stays in `data` whatever the paths say, and a path
 that matched nothing adds a warning saying so. Both run after `aggregate` and after the output contract is checked; a reply
-too large for one message is still paged, and each page is trimmed alike. Both
+too large for one message is still paged and its first page trimmed alike;
+`page.nextCall` carries the cursor alone, so repeat `select` or `omit` beside it
+to trim the later pages. Both
 are part of the idempotency fingerprint. An element index (`actors[2]`) is
 refused with `INVALID_OPTIONS`.
 
@@ -437,7 +480,8 @@ small model's context still holds the rest. The reply's `page` block (`field`,
 `offset`, `returned`, `total`, and `cursor` with `nextCall` while rows remain)
 reads on; `options.maxReplyChars` up to 100000 takes larger pages. A result that
 cannot be paged (no such list, an image) is sent whole up to the 100k safety
-limit.
+limit, to which an image's own `imageBase64` (up to 6,000,000 characters) is
+added.
 
 ### A ceiling on one reply: `maxReplyChars`
 
@@ -455,9 +499,10 @@ page has rows of. A list the output schema holds to a length (a `[width, height]
 pair) is never cut: it comes whole on every page, as every other field does. The
 same holds for a reply over the 100k safety limit. When one item alone is too
 large for a page, its longest strings are cut to 4000, 1000 or 200 characters,
-each ending with how many characters were cut, and the cut reply is paged. The
+each ending with how many characters were cut; the cut reply goes out whole when
+it now fits, and in pages when it does not. The
 reply's `cuts` names every step taken. A reply that cannot fit is
-refused `RESULT_TOO_LARGE`, naming the ceiling. The size is measured on the
+refused `RESULT_TOO_LARGE`, with its size in `resultChars`. The size is measured on the
 result as the handler sent it, before `select` and `omit`, and the ceiling is
 part of the idempotency fingerprint.
 
@@ -486,7 +531,9 @@ diff. Beside the `value` read back, a write that changed the value carries
 `before`, the value it replaced, and a write of the value the target already
 held carries `unchanged: true` instead. With `properties` (several writes on
 one target) every row of `properties` is such a diff, `{propertyName, applied,
-value, before | unchanged}`, and with `objectPaths` every row of `targets` is,
+value, before | unchanged}`, and with `objectPaths` every row of `targets` is one
+under `objectPath` (`{objectPath, applied, value, before | unchanged}`, or its
+own `properties` rows when both are sent),
 so one call both makes several writes and says which of them did anything,
 with no read before it. A value that cannot be compared (an instanced object,
 which reads back under a new name each time) has neither.
@@ -507,8 +554,9 @@ through a restore point, as far as editor undo reaches (a Blueprint compile or a
 level load clears the history; the reply says what was not undone).
 
 A script that worked can be kept as a **recipe**: `save_recipe { name, summary,
-script, paramNames }` checks it as `run_script` would and stores it under
-`Saved/EngineWire/Recipes/`, and `run_recipe { name, args }` runs it as
+script, paramNames, tests }` checks it as `run_script` would, runs its `tests`
+(1 to 8 runs of `{args, expect}`; none is refused `RECIPE_UNTESTED`) and, once
+they pass, stores it under `Saved/EngineWire/Recipes/`, and `run_recipe { name, args }` runs it as
 `run_script` runs one. Search lists matching recipes beside the capabilities, under
 `recipes` (at most three, only on an unfiltered first page, and only for a caller whose token holds the read scope, as `list_recipes` needs): each is `{ name,
 summary, paramNames, verified?, nextCall }`, listed when its name and summary
@@ -517,9 +565,9 @@ describes `run_recipe`, which hands over the consent grant.
 
 ## Deprecation and removal behavior
 
-Three distinct removal behaviors exist. They are not interchangeable.
+One removal behaviour exists: a direct call to a tool name other than the gateway's.
 
-### 1. A direct call to a canonical tool name
+### A direct call to a canonical tool name
 
 A `tools/call` whose `name` is neither `unreal` nor `unreal_look` is **not
 routed**. It returns a bounded, copy-paste-executable `DIRECT_TOOL_CALL_REMOVED`
@@ -542,12 +590,24 @@ wrapper flattened (top-level keys win) and the control fields `action`,
 
 | Code | Raised by |
 | --- | --- |
-| `FORM_CONFLICT`, `MISSING_SELECTOR`, `ALIAS_CONFLICT` | form resolution |
-| `UNKNOWN_CAPABILITY`, `UNKNOWN_TOOL`, `UNKNOWN_ACTION` | selector lookup |
-| `UNDECLARED_PARAMETER`, `MISSING_REQUIRED_PARAMETER`, `INVALID_PARAMETER_VALUE` | schema validation |
+| `FORM_CONFLICT`, `ALIAS_CONFLICT` | form resolution |
+| `UNKNOWN_CAPABILITY`, `UNKNOWN_TOOL`, `UNKNOWN_ACTION` | selector lookup (also a call that names no capability and no tool) |
+| `READ_ONLY_TOOL` | `unreal_look` asked for `configure` or a capability whose effect is not `read` |
+| `SWITCHED_OFF`, `FEATURE_UNAVAILABLE` | an opt-in integration that is off; a feature this build left out, or an engine role nothing plays here |
+| `UNDECLARED_PARAMETER`, `MISSING_REQUIRED_PARAMETER`, `MISSING_REQUIRED_ONEOF`, `INVALID_PARAMETER_TYPE`, `INVALID_PARAMETER_VALUE`, `OUT_OF_RANGE` | schema validation (`pointer` names the field, `allowedParameters` lists the declared ones) |
+| `TOOL_DISABLED` | the capability's parent tool was switched off through `configure` |
+| `INVALID_OPTIONS`, `UNSUPPORTED_OPTION`, `INVALID_PARAMS` | `options` is malformed or holds a value out of form; a key execute does not take; `params` is not an object |
+| `STALE_STATE` | `options.expectedCatalogRevision` or `options.expectedRevisions` no longer matches |
+| `IDEMPOTENCY_CONFLICT` | `options.idempotencyKey` was already used for a different request |
+| `EDITOR_STATE_MISMATCH`, `LIVE_CODING_ACTIVE` | the editor is in a state the record does not run in (an edit while Play runs); a change asked for while a Live Coding compile runs |
+| `EDITOR_MODAL_ACTIVE`, `EDITOR_BLOCKED`, `AUTOMATION_QUEUE_FULL`, `AUTOMATION_SESSION_QUEUE_FULL`, `AUTOMATION_NOT_ACCEPTING` | a dialog is open in the editor; its game thread has not ticked for 15 s; the request queue is full (64 requests), or holds 16 of this session's already; the editor is shutting down |
+| `INVALID_SESSION`, `NOT_AVAILABLE`, `CANONICAL_RECORDS_UNAVAILABLE`, `UNSUPPORTED_SCHEMA_KEYWORD` | the session ended while the call waited; the editor's automation subsystem is not up; the capability records did not load; a record's schema uses a keyword execute cannot check (a defect in that record) |
+| `REPEATED_FAILURE` | the same call (same capability and params) failed three times in a row, each within a minute of the one before; it was not run |
+| `PRECONDITION_FAILED` | an `options.require` assertion did not hold; nothing ran (a handler may answer the same code for a precondition of its own, as `build_metahuman` does) |
+| `CONTRACT_VIOLATED` | a write broke a contract mined for its capability (**Check Write Contracts**) |
 | `NOT_CONNECTED` | the editor is unreachable |
 | `TOKEN_REFUSED` | the stdio proxy: the editor runs and refused its capability token (HTTP 401); the text names the token sent and where it came from |
-| `UNREAL_EXECUTION_ERROR` (or the handler's own code), `OUTPUT_SCHEMA_VIOLATION`, `RESULT_TOO_LARGE` | dispatch and output validation; a result over 100k chars comes in pages instead, its largest top-level list or every list in turn (over about 5,000 when the call sets no `maxReplyChars` and its size is one list), each reply's `page.nextCall` reading the next |
+| `UNREAL_EXECUTION_ERROR` (or the handler's own code), `OUTPUT_SCHEMA_VIOLATION`, `RESULT_TOO_LARGE` | dispatch and output validation; a result whose size is one top-level list comes in pages past about 5,000 chars when the call sets no `maxReplyChars`, and a result over the 100k limit (or the call's `maxReplyChars`) in pages of its largest list or of every list in turn, each reply's `page.nextCall` reading the next; `RESULT_TOO_LARGE` is for one that cannot be paged to fit |
 | `PAGE_CURSOR_EXPIRED`, `PAGE_CURSOR_MISMATCH` | `options.pageCursor` unread for 5 minutes or never issued; or sent with another capability or params |
 | `DIRECT_TOOL_CALL_REMOVED` | a `tools/call` on a name other than `unreal` and `unreal_look` |
 
@@ -561,10 +621,12 @@ different codes, so do not infer `code` from `kind`; match on `errorCode`. The
 handler's code is `typedError.handlerCode`, left out of a reply where it would
 only repeat `errorCode`.
 
-Authorization refusal codes are shared verbatim with the plugin and are
-documented in [`security-and-receipts.md`](security-and-receipts.md).
+The pre-queue gate's authorization refusal codes (`SCOPE_NOT_GRANTED`,
+`CONSENT_REQUIRED`, `PATH_NOT_PERMITTED`, `LEASE_HELD`, ...) are documented in
+[`security-and-receipts.md`](security-and-receipts.md).
 
 A request past the native transport's per-client rate limit (the plugin settings
 `MaxClientRequestsPerMinute` and `MaxClientToolCallsPerMinute`) is answered with
 JSON-RPC error `-32000`, `data.errorCode` `RATE_LIMITED` and `data.retryAfterSeconds`,
-and a `Retry-After` header.
+and a `Retry-After` header (an `initialize` refused this way carries the body
+alone).

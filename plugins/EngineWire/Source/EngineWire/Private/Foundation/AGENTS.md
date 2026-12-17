@@ -8,19 +8,25 @@ domain-local copy of reflection, path, JSON, or response helpers.
 
 | Subdir | Count | Gives you |
 |--------|-------|-----------|
-| `Reflection/` | 12 files | UE property <-> JSON serialization boundary (`McpPropertyReflection*`), calls by reflection (`McpReflectedInvoke`), `McpInstancedStructView.h` |
-| `Reflect/` | 6 files | the engine adapter (`McpEngineRoles`): what plays each role of `Resources/EngineRoles/*.json` on the running engine (exact name, engine rename, the same native name in another module, the one member whose type fits, closest name by a margin); `.compat/check-roles.mjs` runs the same stages over the 5.0-5.9 header trees into `resolved.generated.json` |
+| `Reflection/` | 13 files | UE property <-> JSON serialization boundary (`McpPropertyReflection*`), calls by reflection (`McpReflectedInvoke`), `McpInstancedStructView.h` |
+| `Reflect/` | 6 files | the engine adapter (`McpEngineRoles`): what plays each role of `Resources/EngineRoles/*.json` on the running engine (exact name, engine rename, the same native name in another module, the one member whose type fits, closest name by a margin); `.compat/check-roles.mjs` (a maintainers' script, not in this repository) runs the same stages over the 5.0-5.9 header trees into `resolved.generated.json` |
 | `HandlerUtils/` | 9 .h, 7 .cpp | action normalization, JSON/path/response/transform helpers, actor lookup by name, project config reads, the held worlds and the held asset registry |
-| `Blueprint/` | 5 .cpp, 1 .h | BP pin/type introspection and struct nodes, declared in `McpBlueprintUtils.h`; `McpBlueprintUndoHistory.cpp`, whether the editor's undo history holds an object a compile replaced (declared in `BridgeHelpers/Blueprints/McpBPDiag.h`) |
+| `Blueprint/` | 5 .cpp, 1 .h (6) | BP pin/type introspection and struct nodes, declared in `McpBlueprintUtils.h`; `McpBlueprintUndoHistory.cpp`, whether the editor's undo history holds an object a compile replaced (declared in `BridgeHelpers/Blueprints/McpBPDiag.h`) |
 | `Diagnostics/` | 8 files | diagnostics snapshot capture/load/rotation + file-name/schema helpers, `McpWorldTickTimer` |
 | `GraphLayout/` | 6 files | graph node extent geometry, overlap tests, the layered layout (`McpLayered`) with its known-answer test |
-| `Solvers/` | 16 files + `LockKey/`, `Pratt/` | general algorithms, one per file (a long one split), each with a known-answer test: `Pratt/` `McpPratt` (the assertion language of execute's `expect`/`require`, with value terms over the Play clock `t` and the time windows `at`, `during`, `eventually`), `McpBoxSat` (boxes turned about Z: separation, depth, containment), `McpKMeans` (weighted k-means, fixed seed), `McpWatershed` (basins of a height over a graph, merged across high saddles), `McpBetweenness` (Brandes route shares of weighted nodes and edges), `McpCassowary` (linear constraints, required or preferred by strength, solved by the incremental simplex Kiwi builds), `McpUnionFind` (the root of a union-find set, halving the path; checked through `McpWatershed`'s test); `LockKey/` (5 files) `McpLockKey` (lock-and-key reachability: an exhaustive search over room, locks opened, keys taken and goals reached for the shortest play reaching every goal, and a soft-lock proof with its shortest trace) |
-| `Optimize/` | 12 files | minimizers of a caller's cost, each with a known-answer test: `McpNelderMead` (the downhill simplex, for a cost of a few variables with no gradient: a camera judged by traces), `McpMinSnap` (the minimum-snap path through points, Richter et al.'s closed form), `McpAnneal` (Metropolis annealing over a caller's state), `McpChoiceKnapsack` (at most one option per group: the cheapest pick whose gains reach what is needed) |
+| `Solvers/` | 16 files + `LockKey/`, `Pratt/`, `CpSat/`, `Linear/`, `ModelCheck/`, `Validated/` (54 in all) | general algorithms, one per file (a long one split), each with a known-answer test: `Pratt/` `McpPratt` (the assertion language of execute's `expect`/`require`, with value terms over the Play clock `t` and the time windows `at`, `during`, `eventually`), `McpBoxSat` (boxes turned about Z: separation, depth, containment), `McpKMeans` (weighted k-means, fixed seed), `McpWatershed` (basins of a height over a graph, merged across high saddles), `McpBetweenness` (Brandes route shares of weighted nodes and edges), `McpCassowary` (linear constraints, required or preferred by strength, solved by the incremental simplex Kiwi builds), `McpUnionFind` (the root of a union-find set, halving the path; checked through `McpWatershed`'s test); `LockKey/` (5 files) `McpLockKey` (lock-and-key reachability: an exhaustive search over room, locks opened, keys taken and goals reached for the shortest play reaching every goal, and a soft-lock proof with its shortest trace); `CpSat/` (6) `McpCpSat` (Google OR-Tools CP-SAT through its C API, the library loaded on first use from what `scripts/fetch-ortools.mjs` fetched); `Linear/` (3) `McpSimplex` (a linear program, one-phase simplex); `ModelCheck/` (4) `McpModelCheck` (explicit-state model checking: every state a finite system reaches, judged by a rule set); `Validated/` (13) dual numbers, intervals and Taylor models (forward-mode differentiation and validated bounds) |
+| `Optimize/` | 18 files | minimizers of a caller's cost, each with a known-answer test: `McpNelderMead` (the downhill simplex, for a cost of a few variables with no gradient: a camera judged by traces), `McpMinSnap` (the minimum-snap path through points, Richter et al.'s closed form), `McpAnneal` (Metropolis annealing over a caller's state), `McpChoiceKnapsack` (at most one option per group: the cheapest pick whose gains reach what is needed), `McpLagrangeChoice` (one option per group under several budgets at once: a Lagrangian relaxation finished by branch and bound, with a lower bound on what any pick could lose) |
+| `Datalog/` | 22 files + `Souffle/` (13) | `McpDatalog`: an incremental Datalog engine (stratified, semi-naive, kept current as facts change by Delete and Rederive; aggregates) in clingo's syntax or Soufflé's (`Souffle/`); the audits' rule sets are `Resources/Rules/*.dl` |
+| `Image/` | 8 files | `McpFlip`: FLIP perceptual image difference (Andersson et al. 2020, HDR-FLIP) between a reference and a test frame, with its statistics |
+| `Ledger/` | 6 files | `McpMerkle`: the receipt ledger's Merkle tree over an append-only log (RFC 6962 hashing, BLAKE3), inclusion and consistency proofs; the ledger itself is `../MCP/Ledger/` |
+| `SceneCrdt/` | 4 files | `McpSceneCrdt`: a scene graph that copies change apart and merge in any order to one result (add-wins nodes, a tree move operation, a last-writer-wins register per property), behind `system_control branch` |
+| `Budget/` | 5 files | `McpBudgetManifest`: the project's budget manifest, `enginewire.manifest.json` beside the `.uproject` (frame time, texture memory, texel density, platform caps) |
+| `Data/` | 3 files | `McpTableFields`: a Data Table read as plain rows by field name, for the verifiers of game-specific tables (quests, dialogue, trades) |
 | `Render/` | 7 files | post-process volume resolution, console variable writes, stat overlay state, why a mesh slot draws the default grid (`McpDrawnMaterial`: no material, the grid itself, a domain a mesh cannot draw, shaders that failed to compile) |
 | `Spatial/` | 4 files | planar geometry with a known-answer test: `McpPlanarRegions` (a triangle soup grouped into planes by a normal-and-offset hash, largest first; the exact overlap area of two coplanar triangle sets by polygon clipping, gridded past 1024 pairs) |
 | `Viewport/` | 10 files | the level viewport and the editor windows: the active viewport client, frame reads and settling, the window list and restore, screenshot receipts; `McpViewPin.h`, a viewport client latent work keeps across ticks with the world it was judged in (`Still()` is false once a level load replaced it) |
 | `BridgeHelpers/` | umbrella, the editor include set + 7 groups | asset/actor/BP/property/response/security facade |
-| root | 25 files (at cap) | `McpSecureTokenCompare.h` (constant-time token equality), capability authorization predicates and the path scan, the request principal and its quota, the idempotency ledger, compensation receipts, live-state revisions, readiness, the scoped editor transaction, screenshot resampling, the telemetry registry |
+| root | 24 files | `McpSecureTokenCompare.h` (constant-time token equality), capability authorization predicates and the path scan, the request principal and its quota, the idempotency ledger, compensation receipts, live-state revisions, readiness, the scoped editor transaction (`McpOwnTransaction.h`), the telemetry registry (screenshot resampling is in `Viewport/`) |
 
 `Foundation` is split finely (<=25 files/folder, 250 pure-line ceiling) so
 `tests/unit/plugin/source_structure*.test.ts` passes. Keep it that way.
@@ -30,8 +36,8 @@ domain-local copy of reflection, path, JSON, or response helpers.
 | Need | Use this header |
 |------|-----------------|
 | Serialize a UObject/UProperty to JSON | `Reflection/McpPropertyReflection.h` (`McpPropertyReflection`) |
-| Apply JSON onto a property/object | `Reflection/McpPropertyReflection.h` `ApplyJsonValueToProperty` / `ApplyJsonObjectToObject` |
-| Property type name / support check | `Reflection/McpPropertyReflection.h` `GetPropertyTypeName` / `IsPropertyTypeSupported` |
+| Apply JSON onto a property | `Reflection/McpPropertyReflection.h` `ApplyJsonValueToProperty` / `ApplyJsonValueToAnyProperty`, one `FProperty` at a time: for several fields of an object, find each property first, then apply each value (`EngineWirePCG/Private/McpPCGSettings.cpp`) |
+| Property type name | `Reflection/McpPropertyReflection.h` `GetPropertyTypeName` (a type the write cannot take is said by the write itself) |
 | Dispatch an action in a handler | Resolve with `HandlerUtils/McpHandlerUtilsActionsPaths.h` `NormalizeAction`, then an explicit compare chain (see `../Domains/AGENTS.md`) |
 | Build an error response | `SendAutomationError(Socket, RequestId, Message, Code)` on the subsystem |
 | Normalize/sanitize action + path strings | `HandlerUtils/McpHandlerUtilsActionsPaths.h` |
@@ -60,7 +66,7 @@ domain-local copy of reflection, path, JSON, or response helpers.
 | Read/apply a property (scalar/object/array) | `BridgeHelpers/Properties/{McpNestedPropPath,McpComponentLookup,McpPropApply*}.h` (export: `Reflection/McpPropertyReflection.h`) |
 | Refuse a number outside a property's ClampMin/ClampMax | `Reflection/McpPropertyReflection.h` `CheckRange` |
 | Resolve a UClass by name | `BridgeHelpers/Reflection/McpClassResolve.h` |
-| A class, struct, property or function whose name differs between engines (or a plugin reached only by reflection) | add a role to `Resources/EngineRoles/<Domain>.json`, read it with `Reflect/McpEngineRoles.h` (`TypeOf` / `PropertyOf` / `FunctionOf`), then run `.compat/check-roles.mjs --write` |
+| A class, struct, property or function whose name differs between engines (or a plugin reached only by reflection) | add a role to `Resources/EngineRoles/<Domain>.json`, read it with `Reflect/McpEngineRoles.h` (`TypeOf` / `PropertyOf` / `FunctionOf`), then run `.compat/check-roles.mjs --write` (the maintainers' script, not in this repository: it writes the role's row of `resolved.generated.json`, which the engine-roles automation test checks) |
 | An enumerator's short name for a reply | `BridgeHelpers/Reflection/McpEnumName.h` `McpEnumName(Value)` |
 | An enumerator from a caller's word (its full or short name or its display label, case, spaces, `_` and `-` aside) | `BridgeHelpers/Reflection/McpEnumName.h` `McpParseEnum<TEnum>`, `McpParseEnumToken` for a `UEnum` |
 | Build / verify response, capture output, JSON fields | `BridgeHelpers/Responses/{McpResponses,McpResponseVerify,McpOutputCapture,McpJsonFields}.h` |
@@ -81,7 +87,7 @@ Every domain that touches properties funnels through it.
   the full UTF-8 span, folds length, no early exit. Called by BOTH the WebSocket
   bridge and native `/mcp`. Never replace with `==` / `Equals` (contract test fails).
 - `BridgeHelpers/Security/McpProjectPaths.h`: confines paths
-  to project roots (`/Game/...`, mount points), rejects `..`, `:`, `//`.
+  to project roots (`/Game/...`, mount points), rejects `..` and a drive letter, and collapses doubled slashes (the file path sanitizer refuses any `:`).
   `McpResolveProjectFilePath` is the one resolver for a file the plugin writes (containment, device names, no
   link on the way); `McpFileNameCase` is how this platform compares names (case-sensitive on Linux).
 - `BridgeHelpers/Security/McpProjectFileWrite.h`: `McpWriteProjectFile` / `McpWriteProjectText` write a file the
@@ -126,7 +132,9 @@ Every domain that touches properties funnels through it.
   a secret-named key's whole value) mask credentials before a reply, receipt or log line leaves; the key-name
   classifiers live in `McpSecretKeys.cpp`. Mask through these, never a local keyword list.
 - `BridgeHelpers/Security/McpCommandValidate.h`: blocklist
-  of `&&`, `||`, `;`, `|`, backtick, `<`, `>`, newline, CR for console/UBT args.
+  of `&&`, `||`, `;`, `|`, backtick, newline, CR for an argument handed to a tool (trace channels, a build), with `<` and
+  `>` as well for a UBT argument. A console command is judged by the generated policy instead
+  (`Domains/ConsoleCommand/McpConsolePolicy.generated.h`).
 - `BridgeHelpers/Security/McpSafeReflectionTarget.h`: `IsAddressable` refuses an object in a `/Script` package
   (a native class or CDO, the plugin's own settings among them) and one outside a path-restricted caller's
   prefixes; the generic property handlers ask it before they read or write and refuse with `DenyCode()`.
@@ -136,9 +144,10 @@ Every domain that touches properties funnels through it.
 
 ## CONVENTIONS
 
-- SCS rule: Blueprint component templates must be owned by SCS nodes via
-  `SCS->CreateNode()` / `SCS->AddNode()`. Relevant to `Blueprint/` and
-  `BridgeHelpers/Blueprints/McpScsLookup.h`. Do not attach templates ad hoc.
+- SCS rule: Blueprint component templates must be owned by SCS nodes:
+  `SCS->CreateNode()`, then `SCS->AddNode()` for a root or the parent node's
+  `AddChildNode()` for a child (`McpAddScsNode` in
+  `BridgeHelpers/Blueprints/McpScsLookup.h` does both). Do not attach templates ad hoc.
 - Adding a handler is a Core/Domains concern; the registration flow lives in
   `../Core/AGENTS.md` and `../Domains/AGENTS.md`.
 - Every local `Mcp*` include must resolve (contract test). Include the umbrella
@@ -150,5 +159,5 @@ Every domain that touches properties funnels through it.
   that already lives here. Reuse it.
 - Reimplementing `McpConstantTimeTokenEquals` with `==` / `FString::Equals`.
 - Hand-rolling `/Game` path validation instead of `McpProjectPaths.h`.
-- Skipping `McpCommandValidate.h` on console-command strings.
+- Running a console command past the generated policy (`ConsoleCommandSecurity::IsBlockedCommand`), or handing a tool an argument `McpCommandValidate.h` has not seen.
 - Building responses by hand when `McpHandlerUtilsResponses.h` exists.

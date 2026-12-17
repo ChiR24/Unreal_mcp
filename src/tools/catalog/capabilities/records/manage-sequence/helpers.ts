@@ -43,7 +43,7 @@ export const P = {
   mapPath: str('Canonical /Game map path.'),
   jobId: str('Render job identifier.'),
   renderJobName: str('Render job name: names a new job, or selects an existing job (alternative to jobId; with neither, the queue\'s last job).'),
-  outputDirectory: str('Output directory for rendered frames.'),
+  outputDirectory: str('Folder for the rendered frames, under the project\'s Saved folder: {project_dir}/Saved/MovieRenders, /Saved/MovieRenders or Saved/MovieRenders. A folder outside it is refused (MRQ_OUTPUT_PATH_NOT_ALLOWED).'),
   fileNameFormat: str('Output file name format string.'),
   mrqResolution: str('Output resolution in WIDTHxHEIGHT format, such as 1920x1080.'),
   width: int('Output width in pixels (positive; paired with height).'),
