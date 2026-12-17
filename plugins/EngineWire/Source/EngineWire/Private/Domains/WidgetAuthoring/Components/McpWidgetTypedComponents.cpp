@@ -41,7 +41,8 @@ bool HandleWidgetAuthoringTypedComponents(
 {
     using namespace WidgetAuthoringHelpers;
     // isEnabled is declared for most typed adds; it is applied here once instead of per widget.
-    const auto Add = [&](UClass* Class, const TCHAR* DefaultSlot, const TCHAR* Label, TFunctionRef<void(UWidget*)> Configure)
+    const auto Add = [&](UClass* Class, const TCHAR* DefaultSlot, const TCHAR* Label, TFunctionRef<void(UWidget*)> Configure,
+                         const TFunction<void()>& BeforeConstruct = TFunction<void()>())
     {
         return AddConfiguredWidget(Subsystem, RequestId, Payload, RequestingSocket, ResultJson, Class, DefaultSlot, Label,
             [&](UWidget* Widget)
@@ -51,7 +52,7 @@ bool HandleWidgetAuthoringTypedComponents(
                 {
                     Widget->SetIsEnabled(GetJsonBoolField(Payload, TEXT("isEnabled"), true));
                 }
-            });
+            }, BeforeConstruct);
     };
     const auto ReadColor = [&Payload](const TCHAR* Field, const FLinearColor& Default, TFunctionRef<void(const FLinearColor&)> Apply)
     {
@@ -174,8 +175,8 @@ bool HandleWidgetAuthoringTypedComponents(
                 Orientation->SetPropertyValue_InContainer(Widget, static_cast<uint8>(
                     Wanted.Equals(TEXT("Horizontal"), ESearchCase::IgnoreCase) ? Orient_Horizontal : Orient_Vertical));
             }
-            McpSetListEntryClass(Widget, Entry, ResultJson);
-        });
+            McpSetListEntryClass(Widget, Entry);
+        }, [&]() { McpPrepareListEntryClass(Entry, ResultJson); });
     }
     if (SubAction.Equals(TEXT("add_rich_text_block"), ESearchCase::IgnoreCase))
     {

@@ -118,18 +118,22 @@ bool HandleWidgetAuthoringGenericComponent(
                 return true;
             }
         }
-        UWidget* NewWidget = WidgetBP->WidgetTree->ConstructWidget<UWidget>(WidgetClass, *ComponentName);
-        if (!SafeAddWidgetToTree(WidgetBP, NewWidget, ParentSlot, Payload))
-        {
-            UnregisterWidgetGuid(WidgetBP, NewWidget);
-            WidgetBP->WidgetTree->RemoveWidget(NewWidget);
-            Subsystem.SendAutomationError(RequestingSocket, RequestId, TEXT("Failed to add widget component to widget tree"), TEXT("TREE_ERROR"));
-            return true;
-        }
-
+        // The entry Blueprint is given its interface, compiled and saved before the list is made: see AddConfiguredWidget.
         if (EntryClass)
         {
-            McpSetListEntryClass(NewWidget, EntryClass, ResultJson);
+            McpPrepareListEntryClass(EntryClass, ResultJson);
+        }
+        McpReleaseWidgetName(WidgetBP->WidgetTree, FName(*ComponentName));
+        UWidget* NewWidget = WidgetBP->WidgetTree->ConstructWidget<UWidget>(WidgetClass, *ComponentName);
+        if (EntryClass)
+        {
+            McpSetListEntryClass(NewWidget, EntryClass);
+        }
+        if (!SafeAddWidgetToTree(WidgetBP, NewWidget, ParentSlot, Payload))
+        {
+            McpDiscardNewWidget(WidgetBP, NewWidget);
+            Subsystem.SendAutomationError(RequestingSocket, RequestId, TEXT("Failed to add widget component to widget tree"), TEXT("TREE_ERROR"));
+            return true;
         }
         if (UTextBlock* TextWidget = Cast<UTextBlock>(NewWidget))
         {

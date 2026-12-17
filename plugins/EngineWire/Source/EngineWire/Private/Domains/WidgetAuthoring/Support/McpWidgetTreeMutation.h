@@ -25,6 +25,11 @@ bool SafeAddWidgetToTree(UWidgetBlueprint* WidgetBlueprint, UWidget* NewWidget, 
     const TSharedPtr<FJsonObject>& Payload = TSharedPtr<FJsonObject>());
 void ClearWidgetTreeForRebuild(UWidgetBlueprint* WidgetBlueprint);
 
+
+// A widget an add made and could not keep. The call's undo step is taken back, so the refused call leaves nothing in
+// the history; inside another's open transaction the widget comes out of the tree by hand. Its name is free either way.
+void McpDiscardNewWidget(UWidgetBlueprint* WidgetBlueprint, UWidget* Widget);
+
 // After renaming a widget: property bindings, animation bindings, navigation rules and the desired focus follow the new
 // name, as the editor's rename does. Returns the animation bindings renamed.
 int32 McpRenameWidgetReferences(UWidgetBlueprint* WidgetBP, FName OldName, FName NewName);
@@ -38,6 +43,7 @@ T* CreateAndRegisterWidget(UWidgetBlueprint* WidgetBlueprint, UWidgetTree* Widge
         return nullptr;
     }
 
+    McpReleaseWidgetName(WidgetTree, WidgetName);
     T* Widget = WidgetTree->ConstructWidget<T>(T::StaticClass(), WidgetName);
     if (Widget)
     {

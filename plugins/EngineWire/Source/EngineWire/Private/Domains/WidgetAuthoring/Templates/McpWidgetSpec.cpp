@@ -6,6 +6,7 @@
 #include "Domains/WidgetAuthoring/Support/McpWidgetValidate.h"
 #include "Engine/Texture2D.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
+#include "Foundation/McpOwnTransaction.h"
 #include "Materials/MaterialInterface.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -52,6 +53,7 @@ UWidget* BuildNode(UWidgetBlueprint* WidgetBP, const TSharedPtr<FJsonObject>& No
         OutError = NameConflict.Left(1).ToUpper() + NameConflict.Mid(1);
         return nullptr;
     }
+    McpReleaseWidgetName(WidgetBP->WidgetTree, FName(*Name));
     UWidget* Widget = WidgetBP->WidgetTree->ConstructWidget<UWidget>(Class, FName(*Name));
     if (!Widget)
     {
@@ -176,6 +178,10 @@ UWidget* McpBuildWidgetSpec(UWidgetBlueprint* WidgetBP, const TSharedPtr<FJsonOb
 
 void McpRollbackWidgetSpec(UWidgetBlueprint* WidgetBP, const TArray<UWidget*>& Created)
 {
+    // The call's undo step is taken back whole, so the refused build leaves nothing in the history: left to close, the
+    // step kept the widgets it had made and undo took back a build that had added nothing. With no step to take back
+    // (a new Blueprint, another's open transaction) the widgets come out of the tree by hand.
+    const bool bTakenBack = FMcpOwnTransaction::TakeBackHanded();
     for (int32 Index = Created.Num() - 1; Index >= 0; --Index)
     {
         UWidget* Widget = Created[Index];
@@ -183,10 +189,13 @@ void McpRollbackWidgetSpec(UWidgetBlueprint* WidgetBP, const TArray<UWidget*>& C
         {
             continue;
         }
-        UnregisterWidgetGuid(WidgetBP, Widget);
-        WidgetBP->WidgetTree->RemoveWidget(Widget);
+        if (!bTakenBack)
+        {
+            UnregisterWidgetGuid(WidgetBP, Widget);
+            WidgetBP->WidgetTree->RemoveWidget(Widget);
+        }
         // Freeing the name keeps a retry from re-initialising an orphan the compiler would trip on.
-        Widget->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors | REN_NonTransactional);
+        Widget->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors | REN_NonTransactional | REN_DoNotDirty);
     }
 }
 }

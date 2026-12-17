@@ -215,11 +215,16 @@ bool HandleWidgetAuthoringPropertyBindings(
     FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(WidgetBP);
     if (!McpCompileBlueprintWithDiagnostics(WidgetBP, ResultJson, Error))
     {
-        // Leave nothing behind that keeps the Widget Blueprint from compiling.
-        WidgetBP->Bindings.Remove(Binding);
-        if (Generated)
+        // Leave nothing behind that keeps the Widget Blueprint from compiling. The undo step the binding left is taken
+        // back whole, so the failed call leaves none in the history; with no step to take back (inside another's open
+        // transaction) the binding and its function are removed by hand.
+        if (!FMcpOwnTransaction::TakeBackHanded())
         {
-            FBlueprintEditorUtils::RemoveGraph(WidgetBP, Generated);
+            WidgetBP->Bindings.Remove(Binding);
+            if (Generated)
+            {
+                FBlueprintEditorUtils::RemoveGraph(WidgetBP, Generated);
+            }
         }
         McpSafeCompileBlueprint(WidgetBP);
         Subsystem.SendAutomationError(RequestingSocket, RequestId, bWasBroken

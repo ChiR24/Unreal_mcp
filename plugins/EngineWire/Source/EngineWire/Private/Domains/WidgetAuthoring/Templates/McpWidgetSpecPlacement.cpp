@@ -212,6 +212,7 @@ UWidgetBlueprint* McpCreateTemplateWidgetBlueprint(UEngineWireSubsystem& Subsyst
 UWidgetAnimation* McpAddOpacityAnimation(UWidgetBlueprint* WidgetBP, const FString& AnimationName, UWidget* Target,
                                          const TArray<FVector2D>& Keys)
 {
+    McpReleaseAnimationName(WidgetBP, FName(*AnimationName));
     if (!WidgetBP || !Target || Keys.Num() == 0 || FindWidgetAnimation(WidgetBP, AnimationName) ||
         FindObject<UObject>(WidgetBP, *AnimationName))
     {

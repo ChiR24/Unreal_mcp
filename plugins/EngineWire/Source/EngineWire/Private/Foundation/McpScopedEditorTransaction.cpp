@@ -1,4 +1,5 @@
 #include "Foundation/McpScopedEditorTransaction.h"
+#include "Foundation/McpOwnTransaction.h"
 
 #include "HAL/CriticalSection.h"
 #include "UObject/Package.h"
@@ -9,6 +10,12 @@
 #include "UObject/ObjectSaveContext.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogMcpScopedTransaction, Log, All);
+
+FMcpOwnTransaction::FHanded& FMcpOwnTransaction::Handed()
+{
+	static FHanded State;
+	return State;
+}
 
 namespace McpDurableWrites
 {

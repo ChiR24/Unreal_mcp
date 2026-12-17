@@ -101,6 +101,32 @@ UWidgetAnimation* McpCreateWidgetAnimation(UWidgetBlueprint* WidgetBP, const FSt
     return Animation;
 }
 
+namespace
+{
+void MoveOutOfTheWay(UObject* Left)
+{
+    Left->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors | REN_NonTransactional | REN_DoNotDirty);
+}
+} // namespace
+
+void McpReleaseWidgetName(UWidgetTree* WidgetTree, const FName Name)
+{
+    UObject* Left = WidgetTree && !Name.IsNone() ? StaticFindObjectFast(nullptr, WidgetTree, Name) : nullptr;
+    if (Left && Left != WidgetTree->FindWidget(Name))
+    {
+        MoveOutOfTheWay(Left);
+    }
+}
+
+void McpReleaseAnimationName(UWidgetBlueprint* WidgetBP, const FName Name)
+{
+    UWidgetAnimation* Left = WidgetBP && !Name.IsNone() ? Cast<UWidgetAnimation>(StaticFindObjectFast(nullptr, WidgetBP, Name)) : nullptr;
+    if (Left && !WidgetBP->Animations.Contains(Left))
+    {
+        MoveOutOfTheWay(Left);
+    }
+}
+
 void RemoveWidgetAnimation(UWidgetBlueprint* WidgetBP, UWidgetAnimation* Animation)
 {
     if (!WidgetBP || !Animation)

@@ -45,6 +45,31 @@ const testCases = [
   { scenario: 'Setup: add vertical box as a reparent target', toolName: 'manage_blueprint', arguments: widgetArgs('add_vertical_box', { slotName: 'MenuColumn' }), expected: 'success|already exists' },
   { scenario: 'Setup: add text block to rename', toolName: 'manage_blueprint', arguments: widgetArgs('add_text_block', { slotName: 'RenameMe', text: 'Rename' }), expected: 'success|already exists' },
   { scenario: 'Setup: add text block to remove', toolName: 'manage_blueprint', arguments: widgetArgs('add_text_block', { slotName: 'RemoveMe', text: 'Remove' }), expected: 'success|already exists' },
+  // A widget edit is one undo step, as the designer's is. These left none before: undo took back the call before it.
+  { scenario: 'ADD: add_text_block leaves one undo step', toolName: 'manage_blueprint', arguments: widgetArgs('add_text_block', { slotName: 'UndoMe', text: 'Undo' }), expected: 'success', assertions: [
+    { path: 'structuredContent.result.undo.undoable', equals: true, label: 'undoable' }, { path: 'structuredContent.result.undo.transactionScope', equals: 'Widget: add_text_block', label: 'named by its action' }, { path: 'structuredContent.result.undo.steps', equals: 1, label: 'one step' }] },
+  { scenario: 'UPDATE: undo takes the added widget back', toolName: 'control_editor', arguments: { action: 'undo' }, expected: 'success', assertions: [{ path: 'structuredContent.result.transaction', equals: 'Widget: add_text_block', label: 'the add was the step undone' }] },
+  { scenario: 'ERROR: the widget is gone after the undo', toolName: 'manage_blueprint', arguments: widgetArgs('get_widget_slot_info', { slotName: 'UndoMe' }), expected: 'error|WIDGET_NOT_FOUND' },
+  { scenario: 'UPDATE: redo returns the widget', toolName: 'control_editor', arguments: { action: 'redo' }, expected: 'success', assertions: [{ path: 'structuredContent.result.transaction', equals: 'Widget: add_text_block', label: 'the add was the step redone' }] },
+  { scenario: 'DELETE: remove_widget leaves one undo step', toolName: 'manage_blueprint', arguments: widgetArgs('remove_widget', { slotName: 'UndoMe' }), expected: 'success', assertions: [
+    { path: 'structuredContent.result.undo.undoable', equals: true, label: 'undoable' }, { path: 'structuredContent.result.undo.transactionScope', equals: 'Widget: remove_widget', label: 'named by its action' }] },
+  { scenario: 'UPDATE: undo brings the removed widget back', toolName: 'control_editor', arguments: { action: 'undo' }, expected: 'success', assertions: [{ path: 'structuredContent.result.transaction', equals: 'Widget: remove_widget', label: 'the removal was the step undone' }] },
+  { scenario: 'INFO: the widget is back after the undo', toolName: 'manage_blueprint', arguments: widgetArgs('get_widget_slot_info', { slotName: 'UndoMe' }), expected: 'success' },
+  { scenario: 'DELETE: remove the undo widget again', toolName: 'manage_blueprint', arguments: widgetArgs('remove_widget', { slotName: 'UndoMe' }), expected: 'success' },
+  // Undo keeps an added widget's object, marked garbage, under its name: a widget of another class made under that
+  // name was a Fatal log ("Cannot replace existing object of a different class") that took the editor down.
+  { scenario: 'ADD: a text block whose add is undone', toolName: 'manage_blueprint', arguments: widgetArgs('add_text_block', { slotName: 'UndoName', text: 'Undo' }), expected: 'success' },
+  { scenario: 'UPDATE: undo takes that text block back', toolName: 'control_editor', arguments: { action: 'undo' }, expected: 'success', assertions: [{ path: 'structuredContent.result.transaction', equals: 'Widget: add_text_block', label: 'the add was the step undone' }] },
+  { scenario: 'ADD: a button takes the name the undone text block had', toolName: 'manage_blueprint', arguments: widgetArgs('add_button', { slotName: 'UndoName' }), expected: 'success', assertions: [{ path: 'structuredContent.result.undo.transactionScope', equals: 'Widget: add_button', label: 'a step of its own' }] },
+  { scenario: 'DELETE: remove that button', toolName: 'manage_blueprint', arguments: widgetArgs('remove_widget', { slotName: 'UndoName' }), expected: 'success' },
+  // An animation edit is one undo step too. It left none: undo took back the call before it, and the animation went
+  // with that call's undo. Its name is free again once its create is undone.
+  { scenario: 'CREATE: create_widget_animation leaves one undo step', toolName: 'manage_blueprint', arguments: widgetArgs('create_widget_animation', { animationName: 'Anim_Undo', duration: 0.5 }), expected: 'success', assertions: [
+    { path: 'structuredContent.result.undo.undoable', equals: true, label: 'undoable' }, { path: 'structuredContent.result.undo.transactionScope', equals: 'Widget: create_widget_animation', label: 'named by its action' }] },
+  { scenario: 'UPDATE: undo takes the animation back', toolName: 'control_editor', arguments: { action: 'undo' }, expected: 'success', assertions: [{ path: 'structuredContent.result.transaction', equals: 'Widget: create_widget_animation', label: 'the create was the step undone' }] },
+  { scenario: 'ERROR: the animation is gone after the undo', toolName: 'manage_blueprint', arguments: widgetArgs('get_widget_animation', { animationName: 'Anim_Undo' }), expected: 'error|NOT_FOUND' },
+  { scenario: 'CREATE: the animation is made again under its name', toolName: 'manage_blueprint', arguments: widgetArgs('create_widget_animation', { animationName: 'Anim_Undo', duration: 0.5 }), expected: 'success' },
+  { scenario: 'DELETE: delete_animation leaves one undo step', toolName: 'manage_blueprint', arguments: widgetArgs('delete_animation', { animationName: 'Anim_Undo' }), expected: 'success', assertions: [{ path: 'structuredContent.result.undo.transactionScope', equals: 'Widget: delete_animation', label: 'named by its action' }] },
   { scenario: 'Setup: create widget animation to delete', toolName: 'manage_blueprint', arguments: widgetArgs('create_widget_animation', { animationName: 'Anim_Doomed' }), expected: 'success|already exists' },
 
   // === PANELS: layout containers ===
@@ -84,7 +109,7 @@ const testCases = [
   { scenario: 'PANEL: add_widget_tree refuses a typeface the font lacks and adds nothing', toolName: 'manage_blueprint', arguments: widgetArgs('add_widget_tree', { parentSlot: 'RootCanvas', sizeX: 200, sizeY: 40, tree: { type: 'TextBlock', name: 'FaceLabel', typeface: 'Gothic' } }), expected: 'error|not a face' },
 
   // === COMPONENTS ===
-  { scenario: 'COMPONENT: add_widget_component placed on the canvas', toolName: 'manage_blueprint', arguments: widgetArgs('add_widget_component', { componentType: 'TextBlock', slotName: 'ScoreCaption', parentSlot: 'RootCanvas', positionX: 32, positionY: 64, sizeX: 200, sizeY: 40, text: 'Score' }), expected: 'success' },
+  { scenario: 'COMPONENT: add_widget_component placed on the canvas', toolName: 'manage_blueprint', arguments: widgetArgs('add_widget_component', { componentType: 'TextBlock', slotName: 'ScoreCaption', parentSlot: 'RootCanvas', positionX: 32, positionY: 64, sizeX: 200, sizeY: 40, text: 'Score' }), expected: 'success', assertions: [{ path: 'structuredContent.result.undo.transactionScope', equals: 'Widget: add_widget_component', label: 'one undo step, as the typed adds leave' }] },
   { scenario: 'COMPONENT: add_widget_component names itself when unnamed', toolName: 'manage_blueprint', arguments: widgetArgs('add_widget_component', { componentType: 'Button' }), expected: 'success' },
 
   // === NAMES: a widget compiles to a member, so a taken name is refused before anything is built ===

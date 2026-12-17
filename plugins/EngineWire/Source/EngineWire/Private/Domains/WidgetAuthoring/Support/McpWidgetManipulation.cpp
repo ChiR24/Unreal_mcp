@@ -114,6 +114,7 @@ bool HandleWidgetAuthoringManipulation(
         const FName NewFName(*NewName);
         WidgetBP->Modify();
         TargetWidget->Modify();
+        McpReleaseWidgetName(WidgetBP->WidgetTree, NewFName);
         TargetWidget->Rename(*NewName, nullptr, REN_DontCreateRedirectors);
         TargetWidget->SetDisplayLabel(NewName);
 #if MCP_HAS_WIDGET_VARIABLE_GUID_MAP

@@ -18,9 +18,12 @@ bool HandleWidgetAuthoringTypedPanels(UEngineWireSubsystem& Subsystem, const FSt
 // The one add_<widget> flow: construct WidgetClass in the widget blueprint at
 // `widgetPath`, let Configure apply the payload's properties, insert it through
 // SafeAddWidgetToTree (rolled back on failure), save, validate and reply.
+// BeforeConstruct runs once every refusal is past and before the widget is made: the place for what the add needs
+// compiled or saved first, which must not come between making a widget and seating it.
 bool AddConfiguredWidget(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket, TSharedPtr<FJsonObject> ResultJson, UClass* WidgetClass,
-    const TCHAR* DefaultSlotName, const TCHAR* Label, TFunctionRef<void(UWidget*)> Configure);
+    const TCHAR* DefaultSlotName, const TCHAR* Label, TFunctionRef<void(UWidget*)> Configure,
+    const TFunction<void()>& BeforeConstruct = TFunction<void()>());
 bool HandleWidgetAuthoringInfo(UEngineWireSubsystem& Subsystem, const FString& RequestId, const FString& SubAction, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket, TSharedPtr<FJsonObject> ResultJson);
 bool HandleWidgetAuthoringCanvasSlotGeometry(UEngineWireSubsystem& Subsystem, const FString& RequestId, const FString& SubAction, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket, TSharedPtr<FJsonObject> ResultJson);
 bool HandleWidgetAuthoringSlotAppearance(UEngineWireSubsystem& Subsystem, const FString& RequestId, const FString& SubAction, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket, TSharedPtr<FJsonObject> ResultJson);

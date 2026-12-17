@@ -6,6 +6,7 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
+#include "Foundation/McpOwnTransaction.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "Dom/JsonObject.h"
 #include "Foundation/McpCapabilityPrincipal.h"
@@ -62,12 +63,15 @@ FString McpResolveListEntryClass(const FString& EntryPath, UClass*& OutClass, FS
     return FString();
 }
 
-void McpSetListEntryClass(UWidget* List, UClass* EntryClass, const TSharedPtr<FJsonObject>& Result)
+void McpPrepareListEntryClass(UClass*& EntryClass, const TSharedPtr<FJsonObject>& Result)
 {
     bool bInterfaceAdded = false;
     UWidgetBlueprint* EntryBP = Cast<UWidgetBlueprint>(EntryClass->ClassGeneratedBy);
     if (EntryBP && !EntryClass->ImplementsInterface(UUserListEntry::StaticClass()))
     {
+        // Another Blueprint's change, compiled and saved here: it is kept out of the undo step of the edit that needs
+        // it (one handed over is paused), so undoing the list view does not take the interface off a saved Blueprint.
+        const FMcpOwnTransaction::FPause StepPause;
         EntryBP->Modify();
         if (FBlueprintEditorUtils::ImplementNewInterface(EntryBP, MCP_CLASS_ID(UUserObjectListEntry::StaticClass())))
         {
@@ -78,6 +82,10 @@ void McpSetListEntryClass(UWidget* List, UClass* EntryClass, const TSharedPtr<FJ
         }
     }
     Result->SetBoolField(TEXT("entryInterfaceAdded"), bInterfaceAdded);
+}
+
+void McpSetListEntryClass(UWidget* List, UClass* EntryClass)
+{
     // EntryWidgetClass is protected, with no setter outside the designer.
     if (FClassProperty* Property = FindFProperty<FClassProperty>(UListViewBase::StaticClass(), TEXT("EntryWidgetClass")))
     {

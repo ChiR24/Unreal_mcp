@@ -55,11 +55,142 @@ public:
 		return Top && Top != Before && GEditor->Trans->GetUndoCount() == 0 && Top->GetTitle().EqualTo(Title) && GEditor->UndoTransaction(false);
 	}
 
+	/**
+	 * A step handed over for a request whose handlers compile and save as they go, so that each need not scope its own
+	 * (the widget dispatcher hands one). A Blueprint compile must not run inside an open step: it records the
+	 * replacement of the Blueprint's placed actors in it, and undoing such a step took them out of the level. A save is
+	 * nothing undo takes back. So the safe wrappers (McpCompileBlueprint, McpSafeAssetSave) hold an FPause across their
+	 * work: the step so far ends before it, and the next begins after it with Record run again, so what the handler
+	 * changes next is recorded too. A step that recorded no change leaves nothing in the history; a handler that
+	 * changes, compiles and changes again leaves two.
+	 *
+	 * An object a handler makes (RF_Transactional) is recorded as made by the step open at that moment, and undo then
+	 * marks it garbage. A step that only made an object counts as no change and is discarded with that record: so a
+	 * handler makes an object in the stretch that puts it to use, after whatever it has compiled first.
+	 */
+	struct FHanded
+	{
+		TUniquePtr<FMcpOwnTransaction> Step;
+		FText Title;
+		/** Records what the request may change (Modify(false) on each object), run as every step opens. */
+		TFunction<void()> Record;
+		/** The steps kept so far, oldest first. */
+		TArray<FGuid> Kept;
+	};
+
+	// One for the editor, kept in the core module (McpScopedEditorTransaction.cpp): the wrappers are inline in every
+	// module that saves or compiles, and each would otherwise hold a step of its own.
+	ENGINEWIRE_API static FHanded& Handed();
+
+	static bool IsHanded()
+	{
+		return static_cast<bool>(Handed().Record);
+	}
+
+	/** Opens the first step. Not inside another open transaction, nor while a step is handed: check both first. */
+	static void Hand(const FText& InTitle, TFunction<void()> InRecord)
+	{
+		FHanded& State = Handed();
+		State.Title = InTitle;
+		State.Record = MoveTemp(InRecord);
+		State.Kept.Reset();
+		OpenHanded();
+	}
+
+	/** Ends the open step and the hand-over: called by whoever handed it, when its handler has returned. */
+	static void EndHanded()
+	{
+		CloseHanded();
+		Handed().Record = nullptr;
+		Handed().Kept.Reset();
+	}
+
+	/**
+	 * For a handler whose change turned out wrong (a binding that does not compile, a widget that cannot be seated):
+	 * the steps handed so far, the open one with them, are undone, newest first, and none can be redone, so the failed
+	 * call leaves nothing in the history. False when there is no hand-over or a step is no longer the newest: the
+	 * caller then cleans up by hand.
+	 */
+	static bool TakeBackHanded()
+	{
+		FHanded& State = Handed();
+		if (!State.Record || !GEditor || !GEditor->Trans)
+		{
+			return false;
+		}
+		CloseHanded();
+		bool bAll = true;
+		while (bAll && State.Kept.Num() > 0)
+		{
+			const FTransaction* Top = TopStep();
+			bAll = Top && GEditor->Trans->GetUndoCount() == 0 && Top->GetContext().TransactionId == State.Kept.Last() &&
+				GEditor->UndoTransaction(false);
+			State.Kept.Pop();
+		}
+		State.Kept.Reset();
+		OpenHanded();
+		return bAll;
+	}
+
+	/** Held by the safe wrappers across a compile or a save. */
+	struct FPause
+	{
+		FPause()
+			: bPaused(Handed().Step.IsValid())
+		{
+			if (bPaused)
+			{
+				CloseHanded();
+			}
+		}
+		~FPause()
+		{
+			if (bPaused && Handed().Record)
+			{
+				OpenHanded();
+			}
+		}
+		FPause(const FPause&) = delete;
+		FPause& operator=(const FPause&) = delete;
+
+	private:
+		bool bPaused;
+	};
+
 private:
 	static const FTransaction* TopStep()
 	{
 		const int32 Last = GEditor->Trans->GetQueueLength() - 1;
 		return Last >= 0 ? GEditor->Trans->GetTransaction(Last) : nullptr;
+	}
+
+	static void OpenHanded()
+	{
+		FHanded& State = Handed();
+		if (!State.Step) // one at a time: a second would nest in the first and be no step of its own
+		{
+			State.Step = MakeUnique<FMcpOwnTransaction>(State.Title);
+			State.Record();
+		}
+	}
+
+	/** Ends the open handed step and notes it when the buffer kept it (a step that changed nothing is dropped). */
+	static void CloseHanded()
+	{
+		FHanded& State = Handed();
+		if (!State.Step)
+		{
+			return;
+		}
+		const FTransaction* Was = State.Step->Before;
+		const bool bOwn = State.Step->bOutermost;
+		State.Step->Keep();
+		State.Step.Reset();
+		const FTransaction* Top = bOwn && GEditor && GEditor->Trans ? TopStep() : nullptr;
+		if (Top && Top != Was)
+		{
+			State.Kept.Add(Top->GetContext().TransactionId);
+		}
 	}
 
 	FText Title;

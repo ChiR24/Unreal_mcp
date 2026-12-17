@@ -54,6 +54,8 @@ bool HandleWidgetAuthoringAnimationCore(
             return true;
         }
 
+        // An animation an undone create left is marked garbage and still holds its name under the Blueprint.
+        McpReleaseAnimationName(WidgetBP, FName(*AnimationName));
         // The editor's own check of a new member name (an empty one, characters a member cannot hold, a name a variable
         // or function has), then any object the Blueprint holds under it (EventGraph, WidgetTree, a function graph):
         // NewObject over one of another class is a Fatal log.

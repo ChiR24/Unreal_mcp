@@ -25,6 +25,8 @@ namespace
 FName McpFreeCopyName(UWidgetBlueprint* WidgetBP, const FString& Wanted)
 {
     FName Name(*Wanted);
+    // A copy whose add was undone still holds its name: freed, the copy made again is named as the first was.
+    WidgetAuthoringHelpers::McpReleaseWidgetName(WidgetBP->WidgetTree, Name);
     for (int32 Suffix = 1; StaticFindObjectFast(nullptr, WidgetBP->WidgetTree, Name) || !WidgetAuthoringHelpers::McpWidgetNameConflict(WidgetBP, Name).IsEmpty();
          ++Suffix)
     {

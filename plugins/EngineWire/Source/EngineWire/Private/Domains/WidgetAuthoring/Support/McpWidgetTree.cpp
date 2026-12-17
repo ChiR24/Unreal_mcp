@@ -5,6 +5,7 @@
 #include "Components/Widget.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "EngineWireLog.h"
+#include "Foundation/McpOwnTransaction.h"
 #include "UObject/Package.h"
 
 namespace WidgetAuthoringHelpers
@@ -227,6 +228,17 @@ bool SafeAddWidgetToTree(UWidgetBlueprint* WidgetBP, UWidget* NewWidget, const F
     // rather than in each caller — every add path funnels through this function.
     ApplyCanvasSlotGeometry(Payload, NewWidget);
     return true;
+}
+
+
+void McpDiscardNewWidget(UWidgetBlueprint* WidgetBP, UWidget* Widget)
+{
+    if (!FMcpOwnTransaction::TakeBackHanded())
+    {
+        UnregisterWidgetGuid(WidgetBP, Widget);
+        WidgetBP->WidgetTree->RemoveWidget(Widget);
+    }
+    Widget->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors | REN_NonTransactional | REN_DoNotDirty);
 }
 
 void ClearWidgetTreeForRebuild(UWidgetBlueprint* WidgetBP)

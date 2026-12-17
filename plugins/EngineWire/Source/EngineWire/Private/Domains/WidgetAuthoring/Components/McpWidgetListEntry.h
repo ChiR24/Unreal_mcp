@@ -14,10 +14,13 @@ namespace WidgetAuthoringHandlers
 // OutCode.
 FString McpResolveListEntryClass(const FString& EntryPath, UClass*& OutClass, FString& OutCode);
 
-// Sets List's entry class. A Widget Blueprint that is not yet a list entry is made one as the Details panel's
-// Interfaces list does (UserObjectListEntry) and compiled; returns whether it was.
-// Sets the list's entry class. An entry Widget Blueprint without User Object List Entry is given it (in the open undo
-// step), compiled and saved, so the list's Blueprint still compiles after a restart: entryInterfaceAdded and, then,
-// entryBlueprintSaved go into Result.
-void McpSetListEntryClass(UWidget* List, UClass* EntryClass, const TSharedPtr<FJsonObject>& Result);
+// Makes EntryClass fit to draw a list's entries, before the list is made. An entry Widget Blueprint that is not yet a
+// list entry is made one as the Details panel's Interfaces list does (UserObjectListEntry), then compiled and saved,
+// so the list's Blueprint still compiles after a restart: entryInterfaceAdded and, then, entryBlueprintSaved go into
+// Result, and EntryClass is the class to set. It is another asset's change and stays out of the list's undo step (a
+// step handed over is paused across it), which is why it runs before the list widget exists: see AddConfiguredWidget.
+void McpPrepareListEntryClass(UClass*& EntryClass, const TSharedPtr<FJsonObject>& Result);
+
+// Sets List's entry class, which McpPrepareListEntryClass has made fit.
+void McpSetListEntryClass(UWidget* List, UClass* EntryClass);
 }

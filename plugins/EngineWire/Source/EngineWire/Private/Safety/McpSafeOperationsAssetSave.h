@@ -2,6 +2,7 @@
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/McpOwnTransaction.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
 #include "Safety/McpSafeOperationsLog.h"
 #include "Safety/McpMissingReferences.h"
@@ -160,6 +161,8 @@ inline bool McpSafeAssetSave(UObject* Asset)
     {
         return false;
     }
+    // A step handed over for the request ends before the save, and the next begins after it (FMcpOwnTransaction).
+    const FMcpOwnTransaction::FPause StepPause;
 
     UObject* AssetToSave = Asset;
     UPackage* Package = Cast<UPackage>(Asset);

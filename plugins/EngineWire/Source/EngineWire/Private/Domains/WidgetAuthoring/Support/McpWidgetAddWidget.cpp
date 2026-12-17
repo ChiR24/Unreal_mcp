@@ -21,7 +21,8 @@ bool AddConfiguredWidget(
     UClass* WidgetClass,
     const TCHAR* DefaultSlotName,
     const TCHAR* Label,
-    TFunctionRef<void(UWidget*)> Configure)
+    TFunctionRef<void(UWidget*)> Configure,
+    const TFunction<void()>& BeforeConstruct)
 {
     using namespace WidgetAuthoringHelpers;
     const FString WidgetPath = GetJsonStringField(Payload, TEXT("widgetPath"));
@@ -53,6 +54,15 @@ bool AddConfiguredWidget(
         return true;
     }
 
+    // What the add needs compiled or saved first (a list view's entry Blueprint) happens before the widget is made. The
+    // undo step records a widget as it is made, and a compile ends the step so far: a step that only made an object is
+    // one the editor discards, and undoing the add then left the widget alive under the tree, where the next compile
+    // renamed it away and a redo brought back that renamed copy.
+    if (BeforeConstruct)
+    {
+        BeforeConstruct();
+    }
+    McpReleaseWidgetName(WidgetBP->WidgetTree, FName(*SlotName));
     UWidget* Widget = WidgetBP->WidgetTree->ConstructWidget<UWidget>(WidgetClass, FName(*SlotName));
 
     // Registering the GUID first keeps compilation from tripping the
@@ -64,8 +74,7 @@ bool AddConfiguredWidget(
     // a failed insert rolls the widget back out.
     if (!SafeAddWidgetToTree(WidgetBP, Widget, ResolveParentSlotName(Payload), Payload))
     {
-        UnregisterWidgetGuid(WidgetBP, Widget);
-        WidgetBP->WidgetTree->RemoveWidget(Widget);
+        McpDiscardNewWidget(WidgetBP, Widget);
         Subsystem.SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("Failed to add %s to widget tree"), Label), TEXT("TREE_ERROR"));
         return true;
     }
@@ -83,8 +92,7 @@ bool AddConfiguredWidget(
     if (!ValidateWidgetCreation(WidgetBP, SlotName, ValidationError))
     {
         // The widget comes back out, so a failed compile does not leave the Blueprint broken.
-        UnregisterWidgetGuid(WidgetBP, Widget);
-        WidgetBP->WidgetTree->RemoveWidget(Widget);
+        McpDiscardNewWidget(WidgetBP, Widget);
         MarkWidgetBlueprintModifiedAndSave(WidgetBP);
         ValidationError += TEXT(" The widget was removed again.");
         Subsystem.SendAutomationError(RequestingSocket, RequestId, ValidationError, TEXT("ENGINE_ERROR"));
