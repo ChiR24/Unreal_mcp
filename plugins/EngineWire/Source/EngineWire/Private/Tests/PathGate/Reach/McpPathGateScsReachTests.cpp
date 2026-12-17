@@ -28,8 +28,6 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPathGateScsReachTest, "EngineWire.PathGate.
 
 namespace McpPathGateScsReach
 {
-const TCHAR* const Cube = TEXT("/Engine/BasicShapes/Cube.Cube");
-
 // A Blueprint of Team A's made from AActor, with a SceneComponent node for each of Parts and an Extra node when given,
 // compiled.
 UBlueprint* MakeBlueprint(FMcpPathGateFixture& Fixture, const FString& Name, const TArray<const TCHAR*>& Parts, UClass* Extra = nullptr)
@@ -163,13 +161,13 @@ TSharedPtr<FJsonObject> Fields(const TCHAR* First, double FirstValue, const TCHA
 } // namespace McpPathGateScsReach
 
 // A held caller's component edits are refused only for a placed copy outside its paths that would take what the call
-// writes, and both ways of adding a component agree on what that is. A mesh set as a component is added (modify_scs and
-// add_scs_component alike) goes on the template before the compile, so another team's copy takes it as its class is
-// rebuilt and the call goes through; a placement on a new component is refused on the batch route as on add_scs_component
-// (FollowedDefaults). An edit of a part another team's copy no longer follows (moved by hand) goes through and leaves that
-// copy where it is; one it follows is refused before anything changes. Attaching, reparenting and removing change only
-// the class, with nothing written to another team's copy outside the compile, and so does the overlap setting each of
-// them gives the caller's own copies of a Blueprint that floats.
+// writes, and both ways of adding a component agree on what that is. A mesh of its own set as a component is added
+// (modify_scs and add_scs_component alike) goes on the template before the compile, so another team's copy takes it as
+// its class is rebuilt and the call goes through; a placement on a new component is refused on the batch route as on
+// add_scs_component (FollowedDefaults). An edit of a part another team's copy no longer follows (moved by hand) goes
+// through and leaves that copy where it is; one it follows is refused before anything changes. Attaching, reparenting and
+// removing change only the class, with nothing written to another team's copy outside the compile, and so does the
+// overlap setting each of them gives the caller's own copies of a Blueprint that floats.
 bool FMcpPathGateScsReachTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -216,18 +214,21 @@ bool FMcpPathGateScsReachTest::RunTest(const FString& Parameters)
 		TestFalse(FString(What) + TEXT(" naming nothing of Team B's"), NamesTheirs(Reply));
 	};
 
-	// A mesh given as a component is added: on the template before the compile, by both routes.
+	// A mesh given as a component is added: on the template before the compile, by both routes. The mesh is Team A's own,
+	// since a caller held to paths names content by its full path only inside them (the engine's own is refused by that
+	// name before anything runs, on every route).
+	const UStaticMesh* Mesh = Fixture.Make<UStaticMesh>(Fixture.TeamA, TEXT("SM_ScsReachBody"));
+	const FString MeshPath = Mesh->GetPathName();
 	const TSharedPtr<FJsonObject> Body = Op(TEXT("add_component"), TEXT("Body"));
 	Body->SetStringField(TEXT("componentClass"), TEXT("StaticMeshComponent"));
-	Body->SetStringField(TEXT("meshPath"), Cube);
+	Body->SetStringField(TEXT("meshPath"), MeshPath);
 	WentThrough(TEXT("modify_scs adding a component with a mesh"), RunWatched(*Bridge, Fixture.A, Batch(Path, Body)));
-	const UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, Cube);
 	const UStaticMeshComponent* TheirBody = PartOf<UStaticMeshComponent>(CopyIn(Theirs, Class), TEXT("Body"));
 	const UStaticMesh* TheirMesh = TheirBody ? TheirBody->GetStaticMesh() : nullptr;
-	TestTrue(TEXT("Team B's copy has the new component and its mesh, from its rebuilt class"), Mesh && TheirMesh == Mesh);
+	TestTrue(TEXT("Team B's copy has the new component and its mesh, from its rebuilt class"), TheirMesh == Mesh);
 	const TSharedPtr<FJsonObject> Shell = Call(TEXT("add_scs_component"), Path, TEXT("Shell"));
 	Shell->SetStringField(TEXT("componentClass"), TEXT("StaticMeshComponent"));
-	Shell->SetStringField(TEXT("meshPath"), Cube);
+	Shell->SetStringField(TEXT("meshPath"), MeshPath);
 	Shell->SetObjectField(TEXT("properties"), MakeShared<FJsonObject>());
 	WentThrough(TEXT("add_scs_component with a mesh and an empty properties object"), RunWatched(*Bridge, Fixture.A, Shell));
 
