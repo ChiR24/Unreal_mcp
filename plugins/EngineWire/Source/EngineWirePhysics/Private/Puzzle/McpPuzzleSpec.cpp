@@ -1,18 +1,21 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// What a puzzle call asks for (McpPuzzle.h): the platforms (actors named by label; each one's footprint and top from its
-// colliding bounds), where the body starts and must get to, the body (a character class's own movement and capsule,
-// or numbers; each of jump speed, gravity, run speed and acceleration a number or a [low, high] range), and the
-// elements: given, or to be generated (counts and a seed).
+// What a puzzle call asks for (McpPuzzlePlan.h): the platforms (actors named by label; each one's footprint and top from
+// its colliding bounds), where the body starts and must get to, the body (a character class's own movement and capsule,
+// or numbers; each of jump speed, gravity, run speed and acceleration a number or a [low, high] range; its air control
+// and falling braking), and the elements: given, or to be generated (counts and a seed).
 
-#include "Puzzle/McpPuzzle.h"
+#include "Puzzle/McpPuzzlePlan.h"
 
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
+#include "Foundation/BridgeHelpers/Reflection/McpClassResolve.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/WorldSettings.h"
+#include "PhysicsEngine/PhysicsSettings.h"
 
 namespace McpPuzzle
 {
@@ -49,10 +52,11 @@ bool ReadRange(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Name, double
 bool ReadBody(UWorld& World, const TSharedPtr<FJsonObject>& Given, FBody& Out, FString& Why)
 {
     const FString ClassPath = Given.IsValid() ? GetJsonStringField(Given, TEXT("classPath")) : FString();
+    Out.Terminal = UPhysicsSettings::Get()->DefaultTerminalVelocity;
     if (!ClassPath.IsEmpty())
     {
-        UClass* Class = LoadClass<ACharacter>(nullptr, *(ClassPath.EndsWith(TEXT("_C")) || ClassPath.StartsWith(TEXT("/Script/")) ? ClassPath : ClassPath + TEXT("_C")));
-        const ACharacter* Cdo = Class ? Class->GetDefaultObject<ACharacter>() : nullptr;
+        UClass* Class = ResolveClassByName(ClassPath);
+        const ACharacter* Cdo = Class && Class->IsChildOf(ACharacter::StaticClass()) ? Class->GetDefaultObject<ACharacter>() : nullptr;
         const UCharacterMovementComponent* Move = Cdo ? Cdo->GetCharacterMovement() : nullptr;
         if (!Move || !Cdo->GetCapsuleComponent())
         {
@@ -64,6 +68,16 @@ bool ReadBody(UWorld& World, const TSharedPtr<FJsonObject>& Given, FBody& Out, F
         Out.Gravity = FInterval(FMath::Abs(World.GetGravityZ()) * Move->GravityScale);
         Out.Radius = Cdo->GetCapsuleComponent()->GetUnscaledCapsuleRadius(), Out.HalfHeight = Cdo->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
         Out.StepCm = Move->MaxStepHeight, Out.WalkableDeg = Move->GetWalkableFloorAngle();
+        // in the air: the push a held input gives, and the braking with none (ApplyVelocityBraking's friction is the
+        // falling friction, or BrakingFriction when kept separate, times BrakingFrictionFactor)
+        Out.AirControl = Move->AirControl, Out.AirBrake = FMath::Max(0.0f, Move->BrakingDecelerationFalling);
+        Out.AirFriction = FMath::Max(0.0f, Move->bUseSeparateBrakingFriction ? Move->BrakingFriction : Move->FallingLateralFriction) * FMath::Max(0.0f, Move->BrakingFrictionFactor);
+        Out.BoostBelow = Move->AirControlBoostMultiplier > 0.0f ? FMath::Max(0.0f, Move->AirControlBoostVelocityThreshold) : 0.0;
+        // the longest step a frame is moved in: MaxSimulationTimeStep, but the last of MaxSimulationIterations takes
+        // what is left of the longest frame the world runs
+        const AWorldSettings* Settings = World.GetWorldSettings();
+        const double Frame = Settings ? Settings->MaxUndilatedFrameTime : 0.4;
+        Out.StepSeconds = FMath::Max<double>(Move->MaxSimulationTimeStep, Frame - (FMath::Max(1, Move->MaxSimulationIterations) - 1) * Move->MaxSimulationTimeStep);
     }
     if (!Given.IsValid())
     {
@@ -72,6 +86,9 @@ bool ReadBody(UWorld& World, const TSharedPtr<FJsonObject>& Given, FBody& Out, F
     Out.Radius = GetJsonNumberField(Given, TEXT("radiusCm"), Out.Radius), Out.HalfHeight = GetJsonNumberField(Given, TEXT("halfHeightCm"), Out.HalfHeight);
     Out.StepCm = GetJsonNumberField(Given, TEXT("stepCm"), Out.StepCm), Out.WalkableDeg = GetJsonNumberField(Given, TEXT("walkableDeg"), Out.WalkableDeg);
     Out.MarginCm = GetJsonNumberField(Given, TEXT("marginCm"), Out.MarginCm);
+    Out.AirControl = FMath::Clamp(GetJsonNumberField(Given, TEXT("airControl"), Out.AirControl), 0.0, 10.0);
+    Out.AirBrake = FMath::Clamp(GetJsonNumberField(Given, TEXT("brakingDecelerationFalling"), Out.AirBrake), 0.0, 100000.0);
+    Out.AirFriction = FMath::Clamp(GetJsonNumberField(Given, TEXT("fallingLateralFriction"), Out.AirFriction), 0.0, 100.0);
     // the ranges the record gives each
     return ReadRange(Given, TEXT("jumpZVelocity"), 1.0, 5000.0, Out.Jump, Why) && ReadRange(Given, TEXT("gravity"), 1.0, 20000.0, Out.Gravity, Why) &&
            ReadRange(Given, TEXT("runSpeed"), 1.0, 10000.0, Out.Speed, Why) && ReadRange(Given, TEXT("acceleration"), 1.0, 100000.0, Out.Accel, Why);
@@ -164,6 +181,7 @@ bool ReadSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, FSpec& Out,
     Out.Horizon = FMath::Clamp(static_cast<int32>(GetJsonNumberField(Payload, TEXT("horizon"), 20.0)), 2, 60);
     Out.CrateCm = FMath::Clamp(GetJsonNumberField(Payload, TEXT("crateCm"), 80.0), 30.0, 300.0);
     Out.ToleranceCm = FMath::Clamp(GetJsonNumberField(Payload, TEXT("toleranceCm"), 2.0), 0.0, 50.0);
+    Out.TakeoffCm = FMath::Clamp(GetJsonNumberField(Payload, TEXT("takeoffToleranceCm"), 5.0), 1.0, 100.0);
     Out.MinOverlapCm = FMath::Clamp(GetJsonNumberField(Payload, TEXT("minOverlapCm"), 30.0), 5.0, 500.0);
     Out.BudgetSeconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("budgetSeconds"), 20.0), 1.0, 120.0);
     for (const TSharedPtr<FJsonObject>& Row : Rows(Payload, TEXT("crates")))
@@ -183,6 +201,13 @@ bool ReadSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, FSpec& Out,
         FGate G;
         G.Name = GetJsonStringField(Row, TEXT("name"), FString::Printf(TEXT("Gate%d"), Out.Gates.Num() + 1));
         if (!Between(Out, Row, TEXT("gates"), G.A, G.B, Why)) return false;
+        if (GapOf(Out.Platforms[G.A], Out.Platforms[G.B]).Facing <= 0.0)
+        {
+            // a gate's wall stands across the span two edges share: corner to corner, or one over the other, there is none
+            Why = FString::Printf(TEXT("gate %s: %s and %s do not face each other along an edge, so no wall can stand between them."), *G.Name,
+                                  *Out.Platforms[G.A].Name, *Out.Platforms[G.B].Name);
+            return false;
+        }
         const TArray<TSharedPtr<FJsonValue>>* Plates = nullptr;
         for (const TSharedPtr<FJsonValue>& Q : Row->TryGetArrayField(TEXT("plates"), Plates) ? *Plates : TArray<TSharedPtr<FJsonValue>>())
         {
@@ -218,7 +243,13 @@ bool ReadSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, FSpec& Out,
         Ask.Plates = FMath::Clamp(static_cast<int32>(GetJsonNumberField(G, TEXT("plates"), 1.0)), 0, 8);
         Ask.Gates = FMath::Clamp(static_cast<int32>(GetJsonNumberField(G, TEXT("gates"), 1.0)), 0, 6);
         Ask.Bridges = FMath::Clamp(static_cast<int32>(GetJsonNumberField(G, TEXT("bridges"), 0.0)), 0, 4);
-        Ask.Seed = static_cast<int32>(GetJsonNumberField(G, TEXT("seed"), 1.0));
+        const double Seed = GetJsonNumberField(G, TEXT("seed"), 1.0);
+        if (Seed < 0.0 || Seed > MAX_int32 || Seed != FMath::FloorToDouble(Seed))
+        {
+            Why = TEXT("generate.seed takes a whole number from 0.");
+            return false;
+        }
+        Ask.Seed = static_cast<int32>(Seed);
         if (Out.Crates.Num() + Out.Plates.Num() + Out.Gates.Num() + Out.Bridges.Num() > 0)
         {
             Why = TEXT("generate places every element itself: give it counts, or give the elements without it.");
