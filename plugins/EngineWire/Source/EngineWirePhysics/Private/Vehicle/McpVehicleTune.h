@@ -12,9 +12,13 @@ class UClass;
 //   (r / delta = 1 / (L / u + K u / g)), and the mean stiffness kept (so the tuning changes the balance, not the
 //   overall response);
 //   the grip limit and which axle reaches it first, from each axle's lateral capacity (the sum of its wheels' load x
-//   surface x FrictionForceMultiplier, Chaos's own loads, the lateral load transfer cancelling within an axle) against
-//   its share of the car's weight: the front kept (or set to limitG), the rear raised until it holds out a margin
-//   longer, so at the limit the car runs wide rather than spins.
+//   surface x FrictionForceMultiplier, or a graph's highest sample where that is lower; Chaos's own loads, the lateral
+//   load transfer cancelling within an axle) against its share of the car's weight: the front kept (or set to limitG),
+//   the rear raised until it holds out a margin longer, so at the limit the car runs wide rather than spins.
+// A graph wheel's friction scale moves its peak force and its stiffness scale its slope at no slip, which moves the peak
+// along the slip axis (by the friction over the stiffness): its graph is written over a slip range stretched as far, so
+// the peak stays in what Chaos samples. Each axle's limit is then read from the graphs as written (Chaos samples a
+// reshaped graph at other points than its peak) and the friction pass run again until both are what was asked.
 namespace McpVehicle
 {
 struct FTuneTargets
@@ -31,13 +35,16 @@ struct FTuning
     FString Why;
     double FrontStiffness = 1.0, RearStiffness = 1.0; // scales
     double FrontFriction = 1.0, RearFriction = 1.0;   // scales
+    double FrontSpan = 1.0, RearSpan = 1.0;           // a graph's slip range, times the range it had
     double FrontLimitG = 0.0, RearLimitG = 0.0;       // after
-    int32 Iterations = 0;
+    int32 Iterations = 0;                             // Levenberg-Marquardt's, over every friction pass
+    int32 Passes = 0;                                 // the friction passes
 };
 
 FTuning TuneCar(const FCar& Car, const FTuneTargets& Targets);
 
-/** The car with a tuning's scales on each wheel's cornering stiffness and friction. */
+/** The car with a tuning's scales on each wheel's cornering stiffness (or graph) and friction, a graph sampled over
+ *  its slip range times the axle's span (GraphSpanDeg) where that is above one. */
 FCar Tuned(const FCar& Car, const FTuning& Tuning);
 
 /** Each axle's grip limit in g: its lateral capacity over its share of the car's weight (statics or measured loads). */

@@ -6,11 +6,13 @@
 // GetWheelState call: nothing measured, no load taken, and the reason counts the states held against the car's wheels.
 //
 // compile_vehicle's tuning of a LateralSlipGraph read off a wheel (McpVehicleTune.h, Tuned): the stiffness scale moves
-// the graph's slope at no slip and not its peak, and the friction scale its peak and not its slope, so an axle whose
-// grip the graph's peak caps keeps the limit the friction pass gave it whatever the stiffness balance. The graph rises
-// to 3000 at 8 degrees and falls to 2400 at 20, sampled where Chaos samples it; the peaks are met to Chaos's sampling
-// (1 % here), the stretched slope exactly where the stretch stays on the first segment. The tuning's own model of a
-// stiffness scale on the friction-tuned graph (SlipForce with a scale) is the graph that is written, to rounding.
+// the graph's slope at no slip and not its peak's force, and the friction scale its peak and not its slope. The graph
+// rises to 3000 at 8 degrees and falls to 2400 at 20, sampled where Chaos samples it; the peaks are met to Chaos's
+// sampling (1 % here), the stretched slope exactly where the stretch stays on the first segment. The tuning's own model
+// of a stiffness scale on the friction-tuned graph (SlipForce with a scale) is the graph that is written, to rounding.
+// A softer front stretches the peak along the slip axis: a graph whose last key is at 10 degrees, softened to 0.6,
+// loses its peak cut off at its own range (7.6 % here), and keeps it to Chaos's sampling (0.5 %) over the range the
+// tuning's span stretches it to, keyed where Chaos's own float steps land.
 
 #include "Vehicle/McpVehicleAudit.h"
 #include "Vehicle/McpVehicleTune.h"
@@ -59,6 +61,20 @@ double GraphSlope(const McpVehicle::FWheel& W)
 {
     return (W.Graph.Y[1] - W.Graph.Y[0]) / (W.Graph.X[1] - W.Graph.X[0]);
 }
+
+/** A front wheel whose graph peaks at 3000 at 8 degrees and falls to 2400 at its last key, 10 degrees. */
+McpVehicle::FCar ShortGraphCar()
+{
+    McpVehicle::FCar Car;
+    Car.Model.Wheels.SetNum(1);
+    McpVehicle::FWheel& W = Car.Model.Wheels[0];
+    W.Graph.X = McpVehicle::ChaosSamplePoints(10.0);
+    for (const double Deg : W.Graph.X)
+    {
+        W.Graph.Y.Add(Deg <= 8.0 ? 3000.0 * FMath::Sin(Deg / 8.0 * UE_DOUBLE_HALF_PI) : 3000.0 - 300.0 * (Deg - 8.0));
+    }
+    return Car;
+}
 } // namespace
 
 bool FMcpVehicleGraphTuningTest::RunTest(const FString& Parameters)
@@ -102,6 +118,18 @@ bool FMcpVehicleGraphTuningTest::RunTest(const FString& Parameters)
                      FMath::Abs(Modelled - Wrote) <= 1e-6 * Peak);
         }
     }
+    const FCar Short = ShortGraphCar();
+    const double ShortPeak = GraphPeak(Short.Model.Wheels[0]);
+    FTuning Soft;
+    Soft.FrontStiffness = 0.6;
+    TestTrue(TEXT("softened and cut off at its own last key, the graph loses its peak"), GraphPeak(Tuned(Short, Soft).Model.Wheels[0]) < 0.95 * ShortPeak);
+    Soft.FrontSpan = 1.0 / 0.6;
+    const FWheel Kept = Tuned(Short, Soft).Model.Wheels[0];
+    TestTrue(TEXT("sampled over its range stretched by the span"), Kept.Graph.X.Last() >= 10.0 / 0.6);
+    TestTrue(TEXT("keyed where Chaos samples a curve whose last key is there"), ChaosSamplePoints(Kept.Graph.X.Last()) == Kept.Graph.X);
+    TestEqual(TEXT("the peak kept, to Chaos's sampling"), GraphPeak(Kept), ShortPeak, 0.005 * ShortPeak);
+    const double ShortSlope = GraphSlope(Short.Model.Wheels[0]);
+    TestEqual(TEXT("its slope at no slip the stiffness scale's, to the read graph's segments"), GraphSlope(Kept), 0.6 * ShortSlope, 1e-3 * ShortSlope);
     return true;
 }
 #endif

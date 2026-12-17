@@ -72,6 +72,7 @@ TSharedPtr<FJsonObject> TuningRow(const FTuning& Tuning)
     Row->SetNumberField(TEXT("frontLimitG"), McpFindings::Round(Tuning.FrontLimitG, 1e-3));
     Row->SetNumberField(TEXT("rearLimitG"), McpFindings::Round(Tuning.RearLimitG, 1e-3));
     Row->SetNumberField(TEXT("iterations"), Tuning.Iterations);
+    Row->SetNumberField(TEXT("frictionPasses"), Tuning.Passes);
     return Row;
 }
 
@@ -130,7 +131,7 @@ bool HandleCompileVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId
         Bridge.SendAutomationError(Socket, RequestId, Why, TEXT("INVALID_ARGUMENT"));
         return true;
     }
-    const FTuning Tuning = TuneCar(Car, Targets);
+    FTuning Tuning = TuneCar(Car, Targets);
     if (!Tuning.bOk)
     {
         Bridge.SendAutomationError(Socket, RequestId, Tuning.Why, TEXT("NO_TUNING"));
@@ -159,6 +160,8 @@ bool HandleCompileVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId
         Bridge.SendAutomationError(Socket, RequestId, Why + TEXT(" Nothing was written: the car was left as it was."), Code);
         return true;
     }
+    // the limits as written: each wheel's friction to the precision its class name holds
+    AxleLimits(ModelAt(Planned, Targets.Speed), Tuning.FrontLimitG, Tuning.RearLimitG);
     // the Blueprints, made and saved before the car's undo step opens
     const TSharedPtr<FJsonObject> Report = MakeShared<FJsonObject>();
     TArray<TSharedPtr<FJsonValue>> Written, Wheels;
@@ -189,6 +192,10 @@ bool HandleCompileVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId
         Row->SetNumberField(TEXT("corneringStiffness"), W.Stiffness * 1e-4);
         Row->SetNumberField(TEXT("frictionForceMultiplier"), W.Friction);
         Row->SetBoolField(TEXT("lateralSlipGraph"), !W.Graph.IsEmpty());
+        if (!W.Graph.IsEmpty())
+        {
+            Row->SetNumberField(TEXT("graphMaxDeg"), McpFindings::Round(W.Graph.X.Last(), 1e-4));
+        }
         Wheels.Add(MakeShared<FJsonValueObject>(Row));
     }
     FDrive Drive;

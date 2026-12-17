@@ -91,6 +91,11 @@ TArray<double> ChaosSamplePoints(double MaxTime)
     return Out;
 }
 
+double GraphSpanDeg(double MinDeg)
+{
+    return FMath::CeilToDouble(FMath::Max(MinDeg, 0.0) * 64.0 / 20.0) * 20.0 / 64.0;
+}
+
 FTyreFit FitMagicFormula(const TArray<FVector2D>& Samples, const FPacejka& Start)
 {
     using McpValidated::FDual;
