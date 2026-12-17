@@ -2,8 +2,10 @@
 // the refusal is about (records/manage-audio, refusals.ts for the phrases they share). The table is each action's
 // handler path read through (Domains/Audio): the world it reads (McpAudioEditorWorldOrReply, McpAudioOwnLevelOrReply),
 // its inputs, the outputs it writes (McpAudioOutputs over McpCheckOwnOutputPath) and the renders it plays
-// (McpMetaSoundRender). Every code a handler folder holds is in its actions' rows, so a new refusal fails here until
-// the record names it.
+// (McpMetaSoundRender). Every code a handler folder holds, and every code of a shared helper file its actions call (the
+// render, the stem reader), is in its actions' rows, so a new refusal fails here until the record names it. Two helpers
+// are read by hand, as their files also serve other actions: McpAudioResolve (the world rows, WORLD and LEVELS) and
+// Foundation's McpCheckOwnOutputPath (OUTPUT).
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -52,8 +54,15 @@ const FOLDERS: readonly { readonly files: RegExp; readonly actions: readonly str
   { files: /^Soundscape\/McpSoundscape(?!.*Tests\.cpp$).*\.cpp$/u, actions: ['compile_soundscape', 'audit_soundscape'] },
   { files: /^Soundscape\/McpSweetener(?!.*Tests\.cpp$).*\.cpp$/u, actions: ['compile_sweeteners', 'audit_sweeteners', 'play_sweeteners'] },
   { files: /^Outputs\/(?!.*Tests\.cpp$).*\.cpp$/u, actions: ['compile_acoustics', 'bake_impulse_response', 'compile_impact_sound', 'compile_adaptive_music', 'compile_soundscape', 'compile_sweeteners'] },
+  // Shared helpers, with the actions that call them: the offline render (and its voices), and the stem reader the
+  // sweeteners read their one-shots with.
+  { files: /^(?:McpMetaSoundRender|Render\/)(?!.*Tests\.cpp$).*\.cpp$/u, actions: ['compile_impact_sound', 'audit_impact_sound', 'compile_adaptive_music', 'audit_adaptive_music', 'compile_sweeteners', 'audit_sweeteners'] },
+  { files: /^Music\/McpMusicRead(?!.*Tests\.cpp$).*\.cpp$/u, actions: ['compile_sweeteners', 'audit_sweeteners'] },
 ];
 const COMPILED_OUT = 'NOT_SUPPORTED_IN_VERSION';
+// A code is a TEXT literal of capitals, digits and underscores (TIMEOUT as well as NO_WORLD); these are the ones the
+// folders hold that are not codes: the acoustic measures a convolution rule names.
+const NOT_CODES = new Set(['EDT', 'C80']);
 
 // The record's summary and every description in its input schema (the field a refusal is about).
 function recordText(record: CapabilityRecord): string {
@@ -95,9 +104,9 @@ describe('audio compiler records', () => {
       const read = files.filter((file) => folder.files.test(file));
       expect(read.length, String(folder.files)).toBeGreaterThan(0);
       for (const file of read) {
-        for (const match of readFileSync(join(AUDIO, file), 'utf8').matchAll(/TEXT\("([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)"\)/gu)) {
+        for (const match of readFileSync(join(AUDIO, file), 'utf8').matchAll(/TEXT\("([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*)"\)/gu)) {
           const code = match[1] ?? '';
-          if (code !== COMPILED_OUT && !listed.has(code)) unlisted.push(`${file}: ${code}`);
+          if (code.length > 2 && code !== COMPILED_OUT && !NOT_CODES.has(code) && !listed.has(code)) unlisted.push(`${file}: ${code}`);
         }
       }
     }
