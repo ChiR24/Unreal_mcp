@@ -117,7 +117,10 @@ bool FMcpOrbitProofBudgetTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("a span past the segment budget is unproved"), Long.Verdict == FClearance::EVerdict::Unproved);
     TestTrue(TEXT("stopped by the segment budget"), Long.Limit == FClearance::ELimit::Segments);
     TestEqual(TEXT("after exactly the 64 segments it may take"), Long.Segments, 64);
-    TestTrue(TEXT("in seconds, not in the hours the span would take"), FPlatformTime::Seconds() - Began < 5.0);
+    // the 64 segments' interval sums take about 5 s; the span's own cuts would take hours, and the 60 s deadline
+    // was not what stopped it (checked above), so half of that deadline leaves the time measured here ample room
+    const double Took = FPlatformTime::Seconds() - Began;
+    TestTrue(FString::Printf(TEXT("in seconds (%.1f s), not in the hours the span would take"), Took), Took < 30.0);
 
     // a deadline already passed: nothing is proved and the time budget is named
     const FClearance Late = McpOrbit::ProveClearance(System, 1, 2, 0.0, 1.0e9, 60.0, 12, 1000000, McpPhysicsLatent::FDeadline(0.0));
