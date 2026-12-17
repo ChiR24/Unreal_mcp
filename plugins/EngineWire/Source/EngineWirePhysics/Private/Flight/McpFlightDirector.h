@@ -48,7 +48,7 @@ TSharedPtr<FJsonObject> DirectorRecipe(const FAircraft& Aircraft, const FTrim& T
  *  Blueprint it runs. */
 bool IsFlightDirector(const AActor& Actor);
 
-/** The aircraft a director's FlightAircraft names, if any. */
+/** The aircraft a director's FlightAircraft names, if any is live. */
 AActor* FlownBy(const AActor& Director);
 
 /** The aircraft a placed director flies: its numbers from the director's variables, mass and inertia from the body of

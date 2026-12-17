@@ -14,7 +14,10 @@
 // An aircraft made as a Blueprint (an Actor Blueprint whose root is a mesh it adds, made with manage_blueprint) is
 // compiled and flies; an edit of its hull taken back reruns its construction script, which makes its root anew, and it
 // still flies, since the director takes its body from the aircraft when Play begins. A second director for an aircraft
-// another director flies is refused before anything is written. (tests/mcp-tools/gameplay/flight.test.mjs)
+// another director flies is refused before anything is written. The first aircraft moved into a sublevel, its director
+// left in the persistent level, is compiled again: its director is replaced in the aircraft's level under its name (the
+// engine will not save a level whose actor refers to an actor of another level), the open level then saves, and the
+// aircraft flies there. (tests/mcp-tools/gameplay/flight.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
 
@@ -25,6 +28,7 @@ const LOOSE = `${DIR}/BP_Loose`, LOOSE2 = `${DIR}/BP_Loose2`;
 const CRAFT_BP = `${DIR}/BP_Craft`; // an aircraft made as a Blueprint: its root is a mesh the Blueprint adds
 const PLANE = `Plane_${ts}`, OTHER = `Loose_${ts}`, STALL = `Stall_${ts}`, WING = `Wing_${ts}`, GLIDER = `Glider_${ts}`, CRAFT = `Craft_${ts}`;
 const OWN = `/Game/Flight/Flight_${ts}`; // the default Blueprints' folder: /Game/Flight/<level>
+const SUB = `FlightSub_${ts}`; // a sublevel the first aircraft is moved into
 const spawn = (name, y) => ({ scenario: `Setup: ${name}`, toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: name, location: { x: 0, y, z: 20000 }, scale: { x: 8, y: 1, z: 1 } }, expected: 'success' });
 const NAVION = {
   speedCms: 5364, wingAreaCm2: 170940, chordCm: 173.7, spanCm: 1018, maxThrustN: 3000, airDensityKgM3: 1.225, massKg: 1247.4,
@@ -112,6 +116,21 @@ const testCases = [
   { scenario: 'ERROR: an audit naming no director, with several placed', toolName: 'animation_physics', arguments: { action: 'audit_flight' }, expected: 'error|AMBIGUOUS_DIRECTOR' },
   { scenario: 'ERROR: the first aircraft\'s director taken for another aircraft', toolName: 'animation_physics', arguments: { action: 'compile_flight', aircraft: GLIDER, actorName: `${WING}_Flight`, blueprintPath: `${OWN}/BP_${WING}_Flight`, ...NAVION }, expected: 'error|DIRECTOR_IN_USE' },
   { scenario: 'ERROR: a Blueprint that already serves another director', toolName: 'animation_physics', arguments: { action: 'compile_flight', aircraft: PLANE, actorName: `Shared_${ts}`, blueprintPath: `${OWN}/BP_${WING}_Flight`, ...NAVION }, expected: 'error|BLUEPRINT_IN_USE' },
+  // The first aircraft moved into a sublevel, its director left in the persistent level.
+  { scenario: 'Setup: a sublevel, always loaded', toolName: 'manage_level_structure', arguments: { action: 'create_sublevel', sublevelName: SUB, sublevelPath: DIR, streamingMethod: 'AlwaysLoaded', save: true }, expected: 'success' },
+  { scenario: 'Setup: the first aircraft moved into it, its director left in the persistent level', toolName: 'manage_level', arguments: { action: 'move_actors_to_level', actorNames: [WING], levelPath: `${DIR}/${SUB}` }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.moved', includes: WING, label: 'the aircraft moved, its label kept' }] },
+  { scenario: 'COMPILE: the moved aircraft, its director replaced in the aircraft\'s level', toolName: 'animation_physics', arguments: { action: 'compile_flight', aircraft: WING, ...NAVION, keepPlayTest: true, playTestHoldSeconds: 3.5 }, expected: 'success', timeoutMs: 120000, captureResult: { key: 'wingSubTest', fromField: 'result.playTest.id' }, assertions: [
+    { path: 'structuredContent.result.director', equals: `${WING}_Flight`, label: 'under its own name' },
+    { path: 'structuredContent.result.blueprintPath', equals: `${OWN}/BP_${WING}_Flight.BP_${WING}_Flight`, label: 'on its own Blueprint' },
+    { path: 'structuredContent.result.undo.undoable', equals: true, label: 'one undo step' }] },
+  { scenario: 'VERIFY: one director, standing in the aircraft\'s sublevel', toolName: 'control_actor', arguments: { action: 'find_by_name', name: `${WING}_Flight` }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.actors', length: 1, label: 'the old director taken away, not left beside the new one' },
+    { path: 'structuredContent.result.actors.0.path', includes: `/${SUB}.${SUB}:PersistentLevel.`, label: 'in the sublevel' }] },
+  { scenario: 'ACTION: the open level saves, no actor of it referring to one in the sublevel', toolName: 'manage_level', arguments: { action: 'save' }, expected: 'success' },
+  { scenario: 'RUN: the moved aircraft holds steady level flight in the running game', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:wingSubTest}'] }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: 'structuredContent.result.results.0.verdict', equals: 'pass', label: 'pass' },
+  ] },
   // An aircraft made as a Blueprint: an Actor Blueprint whose root is a mesh it adds, placed stretched like the boxes.
   { scenario: 'Setup: an aircraft Blueprint', toolName: 'manage_blueprint', arguments: { action: 'create', blueprintPath: CRAFT_BP, blueprintType: 'Actor' }, expected: 'success' },
   { scenario: 'Setup: its hull, a cube the Blueprint adds', toolName: 'manage_blueprint', arguments: { action: 'add_component', blueprintPath: CRAFT_BP, componentClass: 'StaticMeshComponent', componentName: 'Hull', meshPath: '/Engine/BasicShapes/Cube.Cube' }, expected: 'success' },
@@ -158,7 +177,9 @@ const testCases = [
   { scenario: 'Cleanup: the first aircraft\'s kept test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:wingTest}' }, expected: 'success' },
   { scenario: 'Cleanup: the second aircraft\'s kept test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:gliderTest}' }, expected: 'success' },
   { scenario: 'Cleanup: the Blueprint aircraft\'s kept test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:craftTest}' }, expected: 'success' },
+  { scenario: 'Cleanup: the moved aircraft\'s kept test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:wingSubTest}' }, expected: 'success' },
   { scenario: 'Cleanup: the actors', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [`Flight_${ts}`, `Loose_${ts}d`, `${WING}_Flight`, `${GLIDER}_Flight`, `${CRAFT}_Flight`, PLANE, OTHER, STALL, WING, GLIDER, CRAFT] }, expected: 'success' },
+  { scenario: 'Cleanup: the sublevel', toolName: 'manage_level', arguments: { action: 'remove_sublevel', subLevelPath: `${DIR}/${SUB}`, discardUnsaved: true }, expected: 'success' },
   { scenario: 'Cleanup: the Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR, OWN] }, expected: 'success' },
 ];
 

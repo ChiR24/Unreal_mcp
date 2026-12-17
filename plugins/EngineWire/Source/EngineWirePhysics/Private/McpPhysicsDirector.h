@@ -59,7 +59,9 @@ struct FDirectorAsk
     /** Whether an actor is a director this compiler placed (its tag or its variables), whatever Blueprint it runs: one of
      *  those answering to Name is this compile's to reuse or replace; any other actor answering to Name refuses. */
     TFunction<bool(const AActor&)> IsKind;
-    /** The level a new director goes in when none is placed; null for the editor's current level. */
+    /** The level the director stands in: its subject's (the engine refuses to save a level whose actor refers to an
+     *  actor of another level), so a placed one standing elsewhere is replaced there. Null: a new director goes in the
+     *  editor's current level, and a placed one stays where it stands. */
     ULevel* Level = nullptr;
 };
 
@@ -72,23 +74,24 @@ struct FDirectorPlan
     FString Path;
     /** The placed director answering to Name (this compiler's kind, in a level the caller may see), or null. */
     TWeakObjectPtr<AActor> Existing;
-    /** Existing runs another Blueprint than Path: the level step takes it away and places one of Path's class instead. */
+    /** Existing runs another Blueprint than Path, or stands in another level than Level: the level step takes it away
+     *  and places one of Path's class in Level instead. */
     bool bReplace = false;
-    /** The level a new director goes in (Existing's when it is replaced). */
+    /** The level the director stands in (FDirectorAsk::Level, else Existing's, else the editor's current level). */
     TWeakObjectPtr<ULevel> Level;
     TFunction<bool(const AActor&)> IsKind;
 };
 
 /** Plans a compile's director before its first write: false with Why and Code ACTOR_NAME_TAKEN (an actor that is not
- *  this compiler's director answers to Name, or one the caller may not see does), PATH_NOT_PERMITTED (the level a new
- *  director goes in is outside the caller's paths), BLUEPRINT_IN_USE (Claim, for a given Blueprint), or
+ *  this compiler's director answers to Name, or one the caller may not see does), PATH_NOT_PERMITTED (the level the
+ *  director would stand in is outside the caller's paths), BLUEPRINT_IN_USE (Claim, for a given Blueprint), or
  *  CanHoldActorBlueprint's codes. */
 bool PlanDirector(UWorld& World, const FDirectorAsk& Ask, FDirectorPlan& Out, FString& Why, FString& Code);
 
 /** The level step's director (call it inside the compile's transaction, after the Blueprint compiled to Class): the
- *  placed one found again by name when it runs Class (a Blueprint compile replaces placed instances), else a new one of
- *  Class labelled Plan.Name in Plan.Level at At, the director it replaces (bReplace) taken away first. Null when the
- *  spawn failed. */
+ *  placed one found again by name when it runs Class (a Blueprint compile replaces placed instances) and is not to be
+ *  replaced, else a new one of Class labelled Plan.Name in Plan.Level at At, the director it replaces (bReplace) taken
+ *  away first. Null when the spawn failed. */
 AActor* PlaceDirector(UWorld& World, const FDirectorPlan& Plan, UClass* Class, const FTransform& At);
 
 /** A director Blueprint as it stood before a compile wrote its recipe, so a step of the compile that fails after
@@ -144,6 +147,21 @@ bool ActorFileHeld(const FString& Package);
 
 /** The placed actor of Class whose label (or object name) is Name, in a level the caller may see; null when none. */
 AActor* Placed(UWorld& World, UClass* Class, const FString& Name);
+
+/** A placed actor a latent reply finds again: by its weak pointer, else (a Blueprint compile replaced it meanwhile) by
+ *  its class and label as the caller may see it (Placed), and only in the world it was placed in, so a namesake in a
+ *  level opened since is never taken for it. */
+struct FPlacedAgain
+{
+    explicit FPlacedAgain(AActor* Actor);
+    /** The actor in Now, the editor's world as the reply runs; null when it left the level, or Now is another world. */
+    AActor* Find(UWorld* Now) const;
+
+    TWeakObjectPtr<UWorld> World;
+    TWeakObjectPtr<AActor> Weak;
+    TWeakObjectPtr<UClass> Class;
+    FString Label;
+};
 
 /** The placed director a read means: the one named, else the only one of Class the caller may see (hidden sublevels
  *  included). Null with Why and Code ACTOR_NOT_FOUND (none), or AMBIGUOUS_DIRECTOR (more than one and no name: the

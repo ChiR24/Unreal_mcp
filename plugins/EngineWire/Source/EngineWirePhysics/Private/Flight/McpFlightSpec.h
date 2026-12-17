@@ -33,7 +33,8 @@ bool ReadFlightSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, FSpec
 
 /** Plans the compile's director before anything is written (McpFlightDirectors.cpp): McpPhysicsDirector::PlanDirector
  *  for the director named actorName, else <aircraft label>_Flight, running blueprintPath, else a Blueprint of its own
- *  under /Game/Flight/<level>/, placed in the aircraft's level. False with Why and Code: PlanDirector's codes
+ *  under /Game/Flight/<level>/, standing in the aircraft's level (a placed one running another Blueprint, or standing
+ *  in another level, is replaced there). False with Why and Code: PlanDirector's codes
  *  (ACTOR_NAME_TAKEN, BLUEPRINT_IN_USE, PATH_NOT_PERMITTED, NOT_AN_ACTOR_BLUEPRINT and the path codes), DIRECTOR_IN_USE
  *  when the director of that name flies another aircraft, AIRCRAFT_FLOWN when another placed flight director already
  *  flies this aircraft (named only when the caller may see it). */

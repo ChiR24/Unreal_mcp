@@ -238,6 +238,20 @@ AActor* Placed(UWorld& World, UClass* Class, const FString& Name)
     return Named && Named->IsA(Class) ? Named : nullptr;
 }
 
+FPlacedAgain::FPlacedAgain(AActor* Actor)
+    : World(Actor ? Actor->GetWorld() : nullptr), Weak(Actor), Class(Actor ? Actor->GetClass() : nullptr), Label(Actor ? Actor->GetActorLabel() : FString())
+{
+}
+
+AActor* FPlacedAgain::Find(UWorld* Now) const
+{
+    if (!Now || Now != World.Get())
+    {
+        return nullptr; // another level is open: the one compiled is no longer what the editor holds
+    }
+    return Weak.IsValid() ? Weak.Get() : Placed(*Now, Class.Get(), Label);
+}
+
 AActor* Find(UWorld& World, UClass* Class, const FString& Name, const TCHAR* Role, FString& Why, FString& Code)
 {
     if (!Name.IsEmpty())

@@ -72,11 +72,12 @@ FTunedWheelPlace PlaceTunedWheel(UClass& Parent, const FString& Folder, const FW
  *  INVALID_PATH, ASSET_ALREADY_EXISTS: something else there, or that wheel changed since it was made). */
 bool CanHoldTunedWheel(const FTunedWheelPlace& Place, const FWheel& W, FString& Why, FString& Code);
 
-/** The tuned wheel W's class at Place: the one already there as it is (never written again: other cars may run it),
- *  else a new one with W's slip force (cornering stiffness, or graph) and friction on its defaults, saved (bOutMade).
- *  Null with Why and Code (the package's own refusal, PACKAGE_ERROR, CREATE_FAILED, SAVE_FAILED, or
+/** The tuned wheel W's class at Place: the one already there as it is (never written again: other cars may run it;
+ *  saved when its package has unsaved changes or no file, as a compile whose save failed leaves it), else a new one
+ *  with W's slip force (cornering stiffness, or graph) and friction on its defaults, saved (bOutMade). bOutSaved: this
+ *  call saved it. Null with Why and Code (the package's own refusal, PACKAGE_ERROR, CREATE_FAILED, SAVE_FAILED, or
  *  ASSET_ALREADY_EXISTS for what CanHoldTunedWheel refuses). */
-UClass* TunedWheel(const FTunedWheelPlace& Place, const FWheel& W, bool& bOutMade, FString& Why, FString& Code);
+UClass* TunedWheel(const FTunedWheelPlace& Place, const FWheel& W, bool& bOutMade, bool& bOutSaved, FString& Why, FString& Code);
 
 /** Where each of Car's tuned wheels goes (wheelClassPath, else its class's own folder), Planned (Car tuned) holding
  *  each wheel's values at the precision its class name carries: every place judged by CanHoldTunedWheel before any
