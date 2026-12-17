@@ -12,7 +12,7 @@ namespace
 {
 // A texture parameter also says what it samples by default and how: the default texture's path ("" while none
 // is set) and the sampler type (Color, Normal, Masks...). A runtime virtual texture parameter names its virtual
-// texture. Any other parameter kind adds nothing.
+// texture. A scalar, vector or static switch parameter says its default. Any other parameter kind adds nothing.
 void AddTextureParameterFields(UMaterialExpression* Expr, const TSharedPtr<FJsonObject>& Row)
 {
   if (const UMaterialExpressionTextureBase* Sampled = Cast<UMaterialExpressionTextureBase>(Expr))
@@ -23,6 +23,20 @@ void AddTextureParameterFields(UMaterialExpression* Expr, const TSharedPtr<FJson
   else if (const UMaterialExpressionRuntimeVirtualTextureSampleParameter* Rvt = Cast<UMaterialExpressionRuntimeVirtualTextureSampleParameter>(Expr))
   {
     Row->SetStringField(TEXT("texture"), Rvt->VirtualTexture ? Rvt->VirtualTexture->GetPathName() : FString());
+  }
+  // The value every instance starts from, written as an instance's override of it is (parameterOverrides): the list
+  // named each parameter without it, so learning a material's defaults took one node read per parameter.
+  else if (const UMaterialExpressionScalarParameter* Scalar = Cast<UMaterialExpressionScalarParameter>(Expr))
+  {
+    Row->SetNumberField(TEXT("defaultValue"), McpHandlerUtils::ReadableFloat(Scalar->DefaultValue));
+  }
+  else if (const UMaterialExpressionVectorParameter* Vector = Cast<UMaterialExpressionVectorParameter>(Expr))
+  {
+    Row->SetObjectField(TEXT("defaultValue"), McpHandlerUtils::LinearColorToJson(Vector->DefaultValue));
+  }
+  else if (const UMaterialExpressionStaticBoolParameter* Switch = Cast<UMaterialExpressionStaticBoolParameter>(Expr))
+  {
+    Row->SetBoolField(TEXT("defaultValue"), Switch->DefaultValue != 0);
   }
 }
 
