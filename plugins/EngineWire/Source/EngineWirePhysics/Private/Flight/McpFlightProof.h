@@ -5,6 +5,11 @@
 
 class FJsonValue;
 
+namespace McpPhysicsLatent
+{
+struct FDeadline;
+}
+
 // The flight proofs and flying-quality rules (McpFlightProof.cpp, McpFlightTune.cpp, McpFlightQualities.cpp).
 namespace McpFlight
 {
@@ -16,6 +21,7 @@ struct FGustBox
     int32 MaxDepth = 24;    // halvings a surface patch may take
     int32 MaxPatches = 100000;
     double Margin = 0.01;   // the decay rate of V (1/s) the ellipsoid's shape must keep; half, 2 and 4 times it are tried too
+    const McpPhysicsLatent::FDeadline* Deadline = nullptr; // the wall-clock budget: past it the proof stops, unproved
 };
 
 struct FGustProof
@@ -33,6 +39,8 @@ struct FGustProof
     double AlphaLoDeg = 0.0;
     double SpeedBandCms = 0.0;   // the proved bound on |u - u_trim|
     int32 Patches = 0;           // surface patches the proof took
+    double Seconds = 0.0;        // the wall-clock time it took
+    bool bOutOfTime = false;     // unproved because the budget ran out
     double SampledTan = -HUGE_VAL; // the highest |tan(alpha)| a flown worst gust reached
     double SampledAt = 0.0;
     FString Why;

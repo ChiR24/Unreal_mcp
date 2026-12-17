@@ -4,6 +4,11 @@
 #include "Flight/McpFlight.h"
 
 #include "Dom/JsonObject.h"
+#include "Templates/Function.h"
+
+class AActor;
+class UEngineWireSubsystem;
+class UWorld;
 
 // audit_flight's rules over an aircraft (McpFlightAudit.cpp), shared by compile_flight's own proof:
 //   trim             steady wings-level flight exists at the speed: below the stall, throttle 0..1, elevator in range
@@ -11,16 +16,46 @@
 //   gust             every sharp-edged vertical gust up to gustCms keeps the angle of attack below the stall for all
 //                    time (ProveGust: proved, violated by a flown gust, or unproved)
 //   principal_axes   the body's products of inertia about its own axes are small (the model has none)
+//   frame_rate       the director applies its forces once a frame: every decaying mode stays decaying at the frame the
+//                    game is stepped at (FrameBound); a frame past half that bound is a note (the response overshoots)
+// Plain data in and out, so it runs off the game thread (McpPhysicsLatent::Run).
 namespace McpFlight
 {
 struct FAuditOptions
 {
     TCHAR Category = TEXT('B');
     double GustCms = 0.0;      // 0: no gust proof
+    double ProofSeconds = 60.0; // the gust proof's wall-clock budget
     double ProductRatio = 0.0; // the largest |I_ij| / sqrt(I_ii I_jj) about the body's own axes (from the physics body)
+    double FrameSeconds = 0.0; // the frame the game steps the director at; 0: not judged
 };
 
 /** The audit's report: verdict ok, problems (a rule fails) or unproved (no failure, but the gust proof found no
- *  certificate), problems[], notes[], trim, modes[], gust and mass. OutTrim gets the trim found. */
+ *  certificate), problems[], notes[], trim, modes[], frame, gust and mass. OutTrim gets the trim found. */
 TSharedPtr<FJsonObject> AuditAircraft(const FAircraft& Aircraft, double Speed, const FAuditOptions& Options, FTrim& OutTrim);
+
+/** What an audit of a placed director runs on, read on the game thread: the aircraft and the options. */
+struct FAuditInput
+{
+    FAircraft Aircraft;
+    double Speed = 0.0;
+    FAuditOptions Options;
+};
+struct FAuditRun
+{
+    TSharedPtr<FJsonObject> Report;
+    FTrim Trimmed;
+};
+
+/** The aircraft Director flies (ReadDirector) with the call's category, gustCms, proofSeconds and speedCms; false with
+ *  Why when it holds none (McpFlightDirectors.cpp). */
+bool ReadAudit(const AActor& Director, const TSharedPtr<FJsonObject>& Payload, TCHAR Category, FAuditInput& Out, FString& Why);
+
+/** AuditAircraft on Input off the game thread, then Then on it as the request's latent reply. */
+void AuditLatent(UEngineWireSubsystem& Bridge, const FString& RequestId, const TCHAR* Action, const FAuditInput& Input, TFunction<void(UEngineWireSubsystem&, FAuditRun&)> Then);
+
+/** The director audit_flight means: of blueprintPath when given, by actorName when given, else the only flight
+ *  director the caller may see. Null with Why and Code: BLUEPRINT_NOT_FOUND, NOT_AN_ACTOR_BLUEPRINT, ACTOR_NOT_FOUND,
+ *  AMBIGUOUS_DIRECTOR. */
+AActor* AuditedDirector(UWorld& World, const TSharedPtr<FJsonObject>& Payload, FString& Why, FString& Code);
 } // namespace McpFlight
