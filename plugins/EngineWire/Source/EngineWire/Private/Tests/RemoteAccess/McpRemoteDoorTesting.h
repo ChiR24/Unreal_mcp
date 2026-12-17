@@ -46,9 +46,10 @@ inline void Release(FSocket* Socket)
 	}
 }
 
-/** Asks the door for its protected resource metadata and reads until the door ends the connection: true when this
- *  editor's door answered within three seconds (another program on the port is not it). The door closes first, so the
- *  port keeps that connection for about a minute after (TIME_WAIT), as it does after any app's call. */
+/** Asks the door for its protected resource metadata and reads until the door ends the connection, for up to three
+ *  seconds however slowly the answer comes: true when this editor's door answered (another program on the port is not
+ *  it). The door closes first, so the port keeps that connection for about a minute after (TIME_WAIT), as it does after
+ *  any app's call. */
 inline bool Answers(int32 Port, const FString& Authority)
 {
 	FSocket* Socket = Connect(Port);
@@ -64,9 +65,13 @@ inline bool Answers(int32 Port, const FString& Authority)
 	const double Until = FPlatformTime::Seconds() + 3.0;
 	uint8 Buffer[512];
 	int32 Read = 0;
-	while (FPlatformTime::Seconds() < Until && Socket->Wait(ESocketWaitConditions::WaitForRead, FTimespan::FromMilliseconds(200)))
+	while (FPlatformTime::Seconds() < Until)
 	{
-		if (!Socket->Recv(Buffer, sizeof(Buffer), Read))
+		if (!Socket->Wait(ESocketWaitConditions::WaitForRead, FTimespan::FromMilliseconds(200)))
+		{
+			continue;   // nothing yet: keep waiting until the deadline
+		}
+		if (!Socket->Recv(Buffer, sizeof(Buffer), Read) || Read <= 0)
 		{
 			break;   // the door ended the connection
 		}

@@ -28,7 +28,8 @@ public:
 
     /** On when the editor started with ENGINEWIRE_REMOTE_URL set to a URL: remote clients are allowed for this run only.
      *  It is never saved, so the next start without the variable has remote access as Allow Remote Clients says.
-     *  Untick it to turn remote access off for the rest of this run. */
+     *  Unticking it ends only this run's allowance: remote access stays on while Allow Remote Clients is on too, so
+     *  switch that off (here or in Tools > Connect AI Apps) to turn remote access off. */
     UPROPERTY(Transient, EditAnywhere, Category = "Remote Access",
         meta = (DisplayName = "Allow Remote Clients For This Run", EditCondition = "bAllowRemoteClientsThisRun", EditConditionHides))
     bool bAllowRemoteClientsThisRun = false;
