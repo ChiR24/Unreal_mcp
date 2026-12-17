@@ -156,6 +156,24 @@ bool HandleSolveSkinWeights(UEngineWireSubsystem& Self, const FString& RequestId
 			return true;
 		}
 	}
+	const bool bDryRun = McpCharJson::Flag(Payload, TEXT("dryRun"), false);
+	// The write rebuilds LOD 0 from its source data, which deletes the morph targets only its render data holds. They are
+	// asked about before the solve, as every other source-data writer asks, so a refusal costs no solve.
+	TArray<TSharedPtr<FJsonValue>> Dropped;
+	if (!bDryRun)
+	{
+		McpSkinSource::FSourceMesh WithMorphs;
+		if (!McpSkinSource::Read(T.Mesh, 0, true, WithMorphs, Code, Why))
+		{
+			Self.SendAutomationError(Socket, RequestId, Why, Code);
+			return true;
+		}
+		if (!McpSkinSource::CheckRenderOnlyMorphs(T.Mesh, WithMorphs, McpCharJson::Flag(Payload, TEXT("dropRenderOnlyMorphs"), false), Dropped, Why))
+		{
+			Self.SendAutomationError(Socket, RequestId, Why, TEXT("RENDER_ONLY_MORPHS"));
+			return true;
+		}
+	}
 	const double Start = FPlatformTime::Seconds();
 	FWeightResult R;
 	if (!SolveWeights(T.Surface, T.Skeleton, O, R, Why, Code))
@@ -185,7 +203,6 @@ bool HandleSolveSkinWeights(UEngineWireSubsystem& Self, const FString& RequestId
 	TArray<TSharedPtr<FJsonValue>> Handles;
 	for (int32 B : R.Handles) Handles.Add(MakeShared<FJsonValueString>(T.Skeleton.Bones[B].Name.ToString()));
 	Result->SetArrayField(TEXT("handles"), Handles);
-	const bool bDryRun = McpCharJson::Flag(Payload, TEXT("dryRun"), false);
 	TArray<TArray<FInfluence>> Proved = R.Vertices;
 	if (!bDryRun)
 	{
@@ -202,6 +219,7 @@ bool HandleSolveSkinWeights(UEngineWireSubsystem& Self, const FString& RequestId
 			Self.SendAutomationError(Socket, RequestId, Why, TEXT("WRITE_FAILED"));
 			return true;
 		}
+		Result->SetArrayField(TEXT("morphTargetsDropped"), Dropped);
 		// Proved on what the mesh now holds (quantized and capped by its own build).
 		FTarget Back;
 		if (!LoadTarget(Payload, false, Back, Why, Code))

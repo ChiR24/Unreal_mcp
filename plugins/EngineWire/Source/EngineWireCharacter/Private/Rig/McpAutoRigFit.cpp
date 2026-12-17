@@ -45,6 +45,9 @@ bool FitSkeleton(const FSurface& Surface, const FSkeleton& Skeleton, const FFitO
 	Out.bJunction.Init(false, NB);
 	Out.Section.Init(FVector3d::ZeroVector, NB);
 	Out.Cells = Grid.Cells.Num();
+	// The most each joint may move: the cap it was fitted under, a mirror partner's for a joint moved only by symmetry.
+	TArray<double> CapOf;
+	CapOf.Init(0.0, NB);
 	TArray<FVector3d> Joints;
 	for (int32 I = 0; I < NB; ++I) Joints.Add(Skeleton.Bones[I].Component.GetLocation());
 	Out.Joints = Joints;
@@ -196,6 +199,7 @@ bool FitSkeleton(const FSurface& Surface, const FSkeleton& Skeleton, const FFitO
 		const double Cap = Options.MaxMove >= 0.0 ? Options.MaxMove : MaxD;
 		if (Move.Size() > Cap) Move = Move.GetSafeNormal() * Cap;
 		Out.Joints[I] = Joints[I] + Move;
+		CapOf[I] = Cap;
 		Out.Radius[I] = MaxD;
 		Out.bFitted[I] = true;
 	}
@@ -204,11 +208,14 @@ bool FitSkeleton(const FSurface& Surface, const FSkeleton& Skeleton, const FFitO
 		const FMirror Mirror = FindMirror(Surface, Skeleton);
 		if (Mirror.Axis != INDEX_NONE)
 		{
+			// With bones named, a pair is mirrored only when both sides are named: an unnamed side is never moved.
+			const auto Listed = [&Options, &Skeleton](int32 Bone) { return Options.Only.Num() == 0 || Options.Only.Contains(Skeleton.Bones[Bone].Name); };
 			TArray<FVector3d> Sym = Out.Joints;
 			for (int32 I = 0; I < NB; ++I)
 			{
 				const int32 M = Mirror.Bone[I];
-				if (M == INDEX_NONE || (!Out.bFitted[I] && !Out.bFitted[M])) continue;
+				if (M == INDEX_NONE || !Listed(I) || !Listed(M) || (!Out.bFitted[I] && !Out.bFitted[M])) continue;
+				if (!Out.bFitted[I]) CapOf[I] = CapOf[M];
 				if (M == I)
 				{
 					Sym[I][Mirror.Axis] = Mirror.Plane; // a bone on the plane stays on it
@@ -219,7 +226,13 @@ bool FitSkeleton(const FSurface& Surface, const FSkeleton& Skeleton, const FFitO
 			Out.Joints = Sym;
 		}
 	}
-	for (int32 I = 0; I < NB; ++I) Out.Moved[I] = FVector3d::Dist(Out.Joints[I], Joints[I]);
+	for (int32 I = 0; I < NB; ++I)
+	{
+		// The cap holds for the final move, after symmetry and the snap onto the plane, not only for the fit's own.
+		const FVector3d Move = Out.Joints[I] - Joints[I];
+		if (Move.Size() > CapOf[I]) Out.Joints[I] = Joints[I] + Move.GetSafeNormal() * CapOf[I];
+		Out.Moved[I] = FVector3d::Dist(Out.Joints[I], Joints[I]);
+	}
 	return true;
 }
 } // namespace McpAutoRig
