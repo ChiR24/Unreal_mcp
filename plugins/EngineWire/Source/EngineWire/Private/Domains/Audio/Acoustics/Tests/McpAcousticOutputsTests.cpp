@@ -11,6 +11,7 @@
 #include "GameFramework/Actor.h"
 #include "GameFramework/WorldSettings.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/Guid.h"
 #include "Sound/ReverbEffect.h"
 #include "Tests/PathGate/McpPathGateFixture.h"
 #include "UObject/Package.h"
@@ -126,6 +127,37 @@ bool FMcpAcousticOutputsMakerTest::RunTest(const FString& Parameters)
     Made->GetOutermost()->SetDirtyFlag(false);
     Made->ClearFlags(RF_Public | RF_Standalone);
     Made->MarkAsGarbage();
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAcousticOutputsUnsavedMapTest, "EngineWire.Audio.AcousticOutputs.UnsavedMap", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A map not saved yet owns its outputs for this editor run: a rerun in it keeps them, and a new map that a later run gives
+// the same /Temp name is refused them (told an earlier run made them), never handed them; a saved map's owner is its name.
+bool FMcpAcousticOutputsUnsavedMapTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    const FString Map = FString::Printf(TEXT("/Temp/Untitled_%s"), *FGuid::NewGuid().ToString(EGuidFormats::Digits));
+    UPackage* Unsaved = CreatePackage(*Map);
+    const FString Mine = McpAudioOutputs::OwnerOf(TEXT("test:a"), *Unsaved);
+    TestTrue(TEXT("an unsaved map's owner names this run: ") + Mine, Mine.StartsWith(TEXT("test:a@") + Map + TEXT("#")) && Mine.Len() > Map.Len() + 8);
+    TestEqual(TEXT("the same in a rerun"), McpAudioOutputs::OwnerOf(TEXT("test:a"), *Unsaved), Mine);
+    TestEqual(TEXT("a saved map's is its name"), McpAudioOutputs::OwnerOf(TEXT("test:a"), *GetTransientPackage()), FString(TEXT("test:a@/Engine/Transient")));
+    const FString Folder = TEXT("/Temp/EngineWireTests/AcousticOutputs"), Name = TEXT("RE_Unsaved_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
+    FString Error, Code;
+    McpAudioOutputs::FOutputs Earlier(TEXT("test:a@") + Map + TEXT("#") + FGuid::NewGuid().ToString(EGuidFormats::Digits));
+    UReverbEffect* Made = Earlier.Take<UReverbEffect>(Folder, Name, Error, Code);
+    if (!TestNotNull(FString::Printf(TEXT("an output an earlier run made for a map of that name (%s)"), *Error), Made))
+    {
+        return false;
+    }
+    Earlier.Keep();
+    Made->GetOutermost()->SetDirtyFlag(false);
+    TestFalse(TEXT("this run's map is refused it"), McpAudioOutputs::FOutputs(Mine).Check(Folder, Name, UReverbEffect::StaticClass(), Error, Code));
+    TestTrue(TEXT("as ASSET_EXISTS, saying an earlier run made it: ") + Error, Code == TEXT("ASSET_EXISTS") && Error.Contains(TEXT("earlier editor run")));
+    Made->ClearFlags(RF_Public | RF_Standalone);
+    Made->MarkAsGarbage();
+    Unsaved->MarkAsGarbage();
     return true;
 }
 

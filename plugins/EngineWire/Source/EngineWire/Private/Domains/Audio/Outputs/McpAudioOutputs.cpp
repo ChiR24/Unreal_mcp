@@ -8,6 +8,7 @@
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetOutputs.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
+#include "Misc/App.h"
 #include "Misc/PackageName.h"
 #include "Safety/McpSafeOperations.h"
 #include "Serialization/ObjectReader.h"
@@ -60,21 +61,41 @@ void PutBackAsUndone(UObject& Asset)
     }
 #endif
 }
+// The editor run an unsaved map's outputs belong to, after its package in their owner.
+FString ThisRun() { return FApp::GetInstanceId().ToString(EGuidFormats::Digits); }
+
 // Who made an output another owner holds, for a refusal: its owner when the caller may see where it was made (the map or
 // source after its tag), else only that another compile made it.
 FString MakerText(const FString& Made)
 {
-    FString Tag, Where;
+    FString Tag, Where, Path, Run;
     if (Made.IsEmpty())
     {
         return FString();
     }
-    const bool bWhere = Made.Split(TEXT("@"), &Tag, &Where);
-    return !bWhere || McpCapabilityPrincipal::ActiveRequestPermitsPath(Where) ? FString::Printf(TEXT(" (%s made it)"), *Made) : FString(TEXT(" (another compile made it)"));
+    // A package name holds neither @ nor #: the last @ starts where it was made, and a # the run of an unsaved map.
+    if (!Made.Split(TEXT("@"), &Tag, &Where, ESearchCase::CaseSensitive, ESearchDir::FromEnd))
+    {
+        return FString::Printf(TEXT(" (%s made it)"), *Made);
+    }
+    if (!Where.Split(TEXT("#"), &Path, &Run))
+    {
+        Path = Where;
+    }
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(Path))
+    {
+        return FString(TEXT(" (another compile made it)"));
+    }
+    return Run.IsEmpty() || Run == ThisRun() ? FString::Printf(TEXT(" (%s@%s made it)"), *Tag, *Path)
+                                             : FString::Printf(TEXT(" (%s@%s, a map not saved in an earlier editor run, made it)"), *Tag, *Path);
 }
 } // namespace
 
-FString OwnerOf(const FString& Tag, const UWorld& World) { return FString::Printf(TEXT("%s@%s"), *Tag, *World.GetOutermost()->GetName()); }
+FString OwnerOf(const FString& Tag, const UObject& Source)
+{
+    const FString Package = Source.GetOutermost()->GetName();
+    return FPackageName::IsTempPackage(Package) ? FString::Printf(TEXT("%s@%s#%s"), *Tag, *Package, *ThisRun()) : FString::Printf(TEXT("%s@%s"), *Tag, *Package);
+}
 
 FString FolderFor(const TSharedPtr<FJsonObject>& Payload, const FString& Base, const UWorld& World)
 {

@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "Dom/JsonObject.h"
 
+class UObject;
 class UWorld;
 
 // What the audio compilers write (compile_acoustics, bake_impulse_response, compile_soundscape, compile_sweeteners,
@@ -16,8 +17,10 @@ class UWorld;
 // deletes each it made.
 namespace McpAudioOutputs
 {
-/** The owner a compile writes into its outputs: Tag (compiler and prefix) in the map World holds. */
-FString OwnerOf(const FString& Tag, const UWorld& World);
+/** The owner a compile writes into its outputs: Tag (compiler and prefix) for the map (or asset) Source belongs to, by its
+ *  package; a map not saved yet (/Temp/Untitled_N, a name a later editor run gives another new map) by this editor run
+ *  too, so a later run's new map never takes its outputs for its own. */
+FString OwnerOf(const FString& Tag, const UObject& Source);
 
 /** The payload's folder, or when it names none Base/<the map's name>, so two maps' default outputs never share a path. */
 FString FolderFor(const TSharedPtr<FJsonObject>& Payload, const FString& Base, const UWorld& World);
