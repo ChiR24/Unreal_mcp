@@ -15,6 +15,10 @@
 #include "Quartz/QuartzSubsystem.h"
 #include "Sound/SoundWave.h"
 
+#if MCP_HAS_MUSIC_GRAPH
+static_assert(McpMusicCheck::MaxProofBytes == McpMetaSoundRender::HeldBudget, "a proof's renders are bounded by the shared render budget");
+#endif
+
 namespace McpMusicSteps
 {
 TArray<TSharedPtr<FJsonValue>> RulesJson(const TArray<McpMusicCheck::FRule>& Rules)

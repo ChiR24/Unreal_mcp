@@ -124,8 +124,9 @@ bool FMcpMusicQuantumTest::RunTest(const FString& Parameters)
     return true;
 }
 
-// A proof is refused before it plays when its schedule's last change and fade end past the one render it plays, or
-// (compiling) when the crossfade does not end a block before the next change can land.
+// A proof is refused before it plays when its schedule's last change and fade end past the one render it plays (150 s,
+// or less where the score's render and one per stem would hold more than 1 GiB of samples), worked out before any frame
+// count becomes an int32, or (compiling) when the crossfade does not end a block before the next change can land.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMusicProvableTest, "EngineWire.Audio.Music.Provable", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FMcpMusicProvableTest::RunTest(const FString& Parameters)
 {
@@ -136,6 +137,34 @@ bool FMcpMusicProvableTest::RunTest(const FString& Parameters)
         Ten.Score.States.Add({FString::Printf(TEXT("S%d"), S), {0.1 * S}});
     }
     TestTrue(TEXT("ten states on 2 s quanta fit"), McpMusicCheck::Provable(Ten.Score, 480, true, Error));
+    // The renders' bytes bound them too: the score and sixteen stems at 192 kHz hold 1 GiB of samples in about 41 s.
+    McpMusicReadCases::FCase Dense = Ten;
+    Dense.Score.SampleRate = 192000.0;
+    Dense.Score.BarFrames = 384000.0; // still a 2 s bar
+    const McpMusicScore::FStem First = Dense.Score.Stems[0]; // a copy: an element is never added to its own array
+    while (Dense.Score.Stems.Num() < 16)
+    {
+        Dense.Score.Stems.Add(First);
+    }
+    TestFalse(TEXT("sixteen stems at 192 kHz cannot hold ten states' changes"), McpMusicCheck::Provable(Dense.Score, 480, false, Error));
+    TestTrue(TEXT("and the refusal says the samples run past 1 GiB"), Error.Contains(TEXT("1 GiB")));
+    int32 Frames = 0;
+    McpMusicCheck::Schedule(Dense.Score, 480, Frames);
+    TestTrue(TEXT("the render is held to the bytes"), int64(Frames) * 17 * 2 * int64(sizeof(float)) <= McpMusicCheck::MaxProofBytes);
+    Dense.Score.SampleRate = 48000.0;
+    Dense.Score.BarFrames = 96000.0;
+    TestTrue(TEXT("but they fit at 48 kHz"), McpMusicCheck::Provable(Dense.Score, 480, false, Error));
+    // Phrases of 64 bars of 16 slow beats, 64 states: the last change lies past an int32 of frames, and is refused, not
+    // wrapped.
+    McpMusicReadCases::FCase Vast = Ten;
+    Vast.Score.BeatsPerBar = 16;
+    Vast.Score.QuantumBeats = 16 * 64;
+    Vast.Score.BarFrames = 32.0 * 48000.0;
+    while (Vast.Score.States.Num() < 64)
+    {
+        Vast.Score.States.Add({FString::Printf(TEXT("S%d"), Vast.Score.States.Num()), {0.5}});
+    }
+    TestFalse(TEXT("a schedule past an int32 of frames is refused"), McpMusicCheck::Provable(Vast.Score, 480, false, Error));
     McpMusicReadCases::FCase Many = Ten;
     while (Many.Score.States.Num() < 64)
     {

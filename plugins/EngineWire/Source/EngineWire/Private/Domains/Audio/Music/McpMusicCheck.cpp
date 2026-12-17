@@ -183,6 +183,15 @@ double EnginePeriodFrames(double PeriodS, double SampleRate)
     return double(float(PeriodS)) * SampleRate; // the literal is a float; FTime holds it as double seconds
 }
 
+int32 MaxProofFrames(const McpMusicScore::FScore& Score, int32 BlockFrames)
+{
+    // mcp-cap: bound proofSeconds (one render's output is held whole, beside one per stem: at most MaxProofSeconds and
+    // MaxProofBytes; Provable refuses a schedule past it, and the seams past it are reported as crossed or not)
+    const double Bytes = double(MaxProofBytes) / ((1.0 + Score.Stems.Num()) * 2.0 * sizeof(float));
+    const int32 Block = FMath::Max(1, BlockFrames);
+    return int32(FMath::FloorToDouble(FMath::Min(MaxProofSeconds * Score.SampleRate, Bytes) / Block)) * Block;
+}
+
 TArray<FRequest> Schedule(const McpMusicScore::FScore& Score, int32 BlockFrames, int32& OutFrames)
 {
     TArray<FRequest> Out;
@@ -211,11 +220,10 @@ TArray<FRequest> Schedule(const McpMusicScore::FScore& Score, int32 BlockFrames,
         Longest = FMath::Max(Longest, Stem.LoopFrames);
     }
     const int32 AfterLast = Out.Num() ? Out.Last().Frame + FMath::RoundToInt(2.0 * Q) : FMath::RoundToInt(2.0 * Q);
-    // Long enough to cross every loop's seam once, at most two and a half minutes (Provable refuses a schedule whose
-    // last change does not fit).
-    // mcp-cap: bound proofSeconds (one render's output is held whole; the seams past it are reported as crossed or not)
-    OutFrames = FMath::Min(FMath::Max(AfterLast, Longest + FMath::RoundToInt(Q)), FMath::RoundToInt(MaxProofSeconds * Score.SampleRate));
-    OutFrames = (OutFrames + BlockFrames - 1) / BlockFrames * BlockFrames;
+    // Long enough to cross every loop's seam once, at most MaxProofFrames (Provable refuses a schedule whose last change
+    // does not fit).
+    const int32 Wanted = FMath::Max(AfterLast, Longest + FMath::RoundToInt(Q));
+    OutFrames = FMath::Min((Wanted + BlockFrames - 1) / BlockFrames * BlockFrames, MaxProofFrames(Score, BlockFrames));
     return Out;
 }
 
@@ -229,13 +237,19 @@ bool Provable(const McpMusicScore::FScore& Score, int32 BlockFrames, bool bFade,
                                    Score.FadeSeconds(), BlockFrames, Q / SR, BeatS > 0.0 ? Room / BeatS : 0.0);
         return false;
     }
-    int32 Frames = 0;
-    const TArray<FRequest> Requests = Schedule(Score, BlockFrames, Frames);
-    const double LastEnds = Requests.Num() ? (Requests.Last().Frame + 2.0 * Q) / SR : 0.0;
-    if (LastEnds > MaxProofSeconds)
+    // The last request as Schedule places it (every state but the first, then the first again), in double: a quantum of
+    // phrases times 64 states runs past an int32 of frames, which Schedule then never sees.
+    const int32 Requests = Score.States.Num() > 1 ? Score.States.Num() : 0;
+    const double Block = FMath::Max(1, BlockFrames);
+    const double LastEnds = Requests > 0 ? FMath::RoundToDouble((2.0 * Requests - 0.63) * Q / Block) * Block + 2.0 * Q : 0.0;
+    const int32 Most = MaxProofFrames(Score, BlockFrames);
+    if (LastEnds > Most)
     {
-        OutError = FString::Printf(TEXT("The proof requests each of the %d states two quanta (%.1f s) apart, so its last change and fade end %.1f s in, past the %.0f s one render plays: ")
-                                   TEXT("give fewer states or a shorter quantum."), Score.States.Num(), 2.0 * Q / SR, LastEnds, MaxProofSeconds);
+        const bool bBytes = Most < FMath::FloorToDouble(MaxProofSeconds * SR / Block) * Block;
+        OutError = FString::Printf(TEXT("The proof requests each of the %d states two quanta (%.1f s) apart, so its last change and fade end %.1f s in, past the %.1f s one render plays%s: ")
+                                   TEXT("give fewer states or a shorter quantum%s."), Score.States.Num(), 2.0 * Q / SR, LastEnds / SR, Most / SR,
+                                   bBytes ? *FString::Printf(TEXT(" (the score and its %d stems at %.0f Hz hold 1 GiB of samples by then)"), Score.Stems.Num(), SR) : TEXT(""),
+                                   bBytes ? TEXT(", or fewer stems or a lower sample rate") : TEXT(""));
         return false;
     }
     return true;

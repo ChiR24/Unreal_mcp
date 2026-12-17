@@ -104,13 +104,21 @@ struct FRequest
 /** The longest render a proof plays, s: two and a half minutes of stereo output. */
 constexpr double MaxProofSeconds = 150.0;
 
+/** The samples a proof's renders hold at once (the score's and each stem's, stereo floats), at most: the shared render's
+ *  budget (McpMetaSoundRender::HeldBudget), so a proof never runs past it alone. */
+constexpr int64 MaxProofBytes = int64(1) << 30;
+
+/** The longest render, in whole blocks, a proof of Score may play: MaxProofSeconds, or less when the score's render and
+ *  one per stem would hold more than MaxProofBytes at Score's rate (many stems at a high rate). */
+int32 MaxProofFrames(const McpMusicScore::FScore& Score, int32 BlockFrames);
+
 /** State requests off the quantum: every state once, then back to the first, two quanta apart; OutFrames the render
- *  that hears the last change and its fade and crosses every loop's seam once, at most MaxProofSeconds. */
+ *  that hears the last change and its fade and crosses every loop's seam once, at most MaxProofFrames. */
 TArray<FRequest> Schedule(const McpMusicScore::FScore& Score, int32 BlockFrames, int32& OutFrames);
 
-/** Whether Score can be proved at BlockFrames: its last scheduled change and its fade end within MaxProofSeconds, and
- *  (bFade, a compile) its crossfade ends a block before the next change can land; false with OutError before anything
- *  plays. */
+/** Whether Score can be proved at BlockFrames: its last scheduled change and its fade end within MaxProofFrames (worked
+ *  out in double, before any frame becomes an int32), and (bFade, a compile) its crossfade ends a block before the next
+ *  change can land; false with OutError before anything plays. */
 bool Provable(const McpMusicScore::FScore& Score, int32 BlockFrames, bool bFade, FString& OutError);
 
 struct FAudit

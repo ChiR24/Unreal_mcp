@@ -23,7 +23,7 @@ const PLAY_QUANTUM = {
 const SCORE = {
   stems: STEMS,
   states: {
-    type: 'array', maxItems: 64, description: 'The states, up to 64: each {name, gains}, gains one linear number per stem (0 silences it, 1 plays it as recorded, up to 4; a state whose gains are not one a stem is refused, INVALID_ARGUMENT). The proof requests each state two quanta apart in one render of at most 150 s, so a score whose last change and fade end past that is refused (INVALID_ARGUMENT): give fewer states or a shorter quantum.',
+    type: 'array', maxItems: 64, description: 'The states, up to 64: each {name, gains}, gains one linear number per stem (0 silences it, 1 plays it as recorded, up to 4; a state whose gains are not one a stem is refused, INVALID_ARGUMENT). The proof requests each state two quanta apart in one render of at most 150 s (less with many stems at a high sample rate: the score\'s render and one per stem hold at most 1 GiB of samples), so a score whose last change and fade end past that is refused (INVALID_ARGUMENT): give fewer states or a shorter quantum.',
     items: { type: 'object', additionalProperties: false, properties: { name: { type: 'string' }, gains: { type: 'array', items: { type: 'number', minimum: 0, maximum: 4 } } } },
   },
   initialState: { type: ['string', 'integer'], description: 'The state it starts in, by name or by index (a whole number); default the first. A name or index that is no state is refused.' },
