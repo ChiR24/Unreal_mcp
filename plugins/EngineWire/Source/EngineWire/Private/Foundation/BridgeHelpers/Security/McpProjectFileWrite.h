@@ -29,6 +29,12 @@ struct FMcpProjectFileStamp
 	}
 };
 
+/** McpWriteProjectFile that names what it wrote: OutWritten stamps the file this write opened, taken through that open
+ *  as the write ends (also when it failed part way), so a caller tells its own bytes from another writer's; unset when
+ *  nothing was opened. bCreate: only where no file is, so the file stamped is one this write made (a file there by then,
+ *  another writer's, is refused and left as it is, and nothing is stamped). */
+ENGINEWIRE_API bool McpWriteProjectFileStamped(const FString& AbsolutePath, TArrayView<const uint8> Bytes, bool bCreate, FMcpProjectFileStamp& OutWritten, FString& OutError);
+
 /** The stamp of the plain file at AbsolutePath inside the project, reached as McpWriteProjectFile reaches it (no link
  *  on the way, none at the end); unset otherwise. Taken right after a write that made the file, it names what it made. */
 ENGINEWIRE_API FMcpProjectFileStamp McpStampProjectFile(const FString& AbsolutePath);

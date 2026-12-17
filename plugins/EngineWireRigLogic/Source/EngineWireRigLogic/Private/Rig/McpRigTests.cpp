@@ -108,6 +108,7 @@ bool FMcpRigPruneTest::RunTest(const FString&)
 
 #if MCP_HAS_RIGLOGIC
 #include "HAL/FileManager.h"
+#include "HAL/PlatformFileManager.h"
 #include "Misc/FileHelper.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
 #include "Misc/Paths.h"
@@ -180,6 +181,20 @@ bool FMcpRigMadeFileTest::RunTest(const FString&)
 	TestTrue(TEXT("nothing there is done"), McpRemoveProjectFile(File, Again, Why));
 	TestFalse(TEXT("no stamp removes nothing"), McpWriteProjectFile(File, Ours, Why) && McpRemoveProjectFile(File, FMcpProjectFileStamp(), Why));
 	TestFalse(TEXT("a file outside the project is never removed"), McpRemoveProjectFile(FPaths::ConvertRelativePathToFull(FPaths::EngineDir() / TEXT("Out.dna")), Again, Why));
+	// Where there was none, the write makes the file itself and names it: one put there since, read-only or not, is
+	// refused and left as it is, with nothing stamped to remove.
+	IFileManager::Get().Delete(*File);
+	FMcpProjectFileStamp Written;
+	TestTrue(TEXT("made where none was"), McpWriteProjectFileStamped(File, Ours, true, Written, Why));
+	TestTrue(TEXT("and the write names the file it made"), Written.bValid && Written == McpStampProjectFile(File));
+	TestTrue(TEXT("which is removed"), McpRemoveProjectFile(File, Written, Why) && !FPaths::FileExists(File));
+	TestTrue(TEXT("another writer's file"), FFileHelper::SaveArrayToFile(Theirs, *File) && FPlatformFileManager::Get().GetPlatformFile().SetReadOnly(*File, true));
+	TestFalse(TEXT("is never written over where none was"), McpWriteProjectFileStamped(File, Ours, true, Written, Why));
+	TestTrue(TEXT("the refusal says another file is there"), Why.Contains(TEXT("put there since")));
+	TestFalse(TEXT("and nothing is stamped"), Written.bValid);
+	TArray<uint8> There;
+	TestTrue(TEXT("it stays as it was"), FFileHelper::LoadFileToArray(There, *File) && There == Theirs);
+	IFileManager::Get().Delete(*File, false, true);
 #if !PLATFORM_WINDOWS
 	// A link on the way leads elsewhere: the file it reaches is not removed, whatever its stamp.
 	TestTrue(TEXT("a real file"), McpWriteProjectFile(Real / TEXT("In.dna"), Ours, Why));

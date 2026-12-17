@@ -17,6 +17,7 @@ namespace
 const TCHAR* const LinkOnTheWay = TEXT("a link on the way leads somewhere else");
 const TCHAR* const NotOpened = TEXT("it could not be opened for writing");
 const TCHAR* const OtherFile = TEXT("another file is there now, not the one that was made, and it is left as it is");
+const TCHAR* const Taken = TEXT("a file was put there since it was checked, and it is left as it is");
 
 #if PLATFORM_WINDOWS
 // The path Windows opened, every link and junction on the way followed, with forward slashes; empty when unknown.
@@ -43,21 +44,24 @@ FString OpenedFolder(const FString& Folder)
 	return Path;
 }
 
+FMcpProjectFileStamp StampOf(HANDLE Handle);
+
 // The project folder may itself sit behind a link, so the file is compared with the opened project folder plus the
 // part under it, which must have none. ponytail: the folders are made by path, so a link swapped in between can leave
-// an empty folder outside; the file is checked as opened and never lands there.
-const TCHAR* Write(const FString& Root, const FString& Relative, TArrayView<const uint8> Bytes)
+// an empty folder outside; the file is checked as opened and never lands there. bCreate: only where no file is.
+const TCHAR* Write(const FString& Root, const FString& Relative, TArrayView<const uint8> Bytes, bool bCreate, FMcpProjectFileStamp& OutWritten)
 {
 	const FString File = Root + Relative;
 	IFileManager::Get().MakeDirectory(*FPaths::GetPath(File), true);
 	const FString RootOpened = OpenedFolder(Root);
-	const HANDLE Handle = CreateFileW(*File, GENERIC_WRITE | DELETE, FILE_SHARE_READ, nullptr, OPEN_ALWAYS,
-		FILE_ATTRIBUTE_NORMAL, nullptr);
+	const DWORD Disposition = bCreate ? DWORD(CREATE_NEW) : DWORD(OPEN_ALWAYS);
+	const HANDLE Handle = CreateFileW(*File, GENERIC_WRITE | DELETE | FILE_WRITE_ATTRIBUTES | FILE_READ_ATTRIBUTES, FILE_SHARE_READ, nullptr,
+		Disposition, FILE_ATTRIBUTE_NORMAL, nullptr);
 	if (Handle == INVALID_HANDLE_VALUE)
 	{
-		return NotOpened;
+		return bCreate && GetLastError() == ERROR_FILE_EXISTS ? Taken : NotOpened;
 	}
-	const bool bCreated = GetLastError() != ERROR_ALREADY_EXISTS;
+	const bool bCreated = bCreate || GetLastError() != ERROR_ALREADY_EXISTS;
 	if (RootOpened.IsEmpty() || !OpenedPath(Handle).Equals(RootOpened / Relative, ESearchCase::IgnoreCase))
 	{
 		FILE_DISPOSITION_INFO Remove = {1}; // the file this open made out there goes with the handle
@@ -72,6 +76,12 @@ const TCHAR* Write(const FString& Root, const FString& Relative, TArrayView<cons
 	const DWORD Size = static_cast<DWORD>(Bytes.Num());
 	const bool bWritten = SetEndOfFile(Handle) && WriteFile(Handle, Bytes.GetData(), Size, &Written, nullptr)
 		&& Written == Size;
+	// The file as this write leaves it, part written too, stamped through its own handle: its write time set through
+	// that handle, which closing it then leaves as it is.
+	FILETIME Now;
+	GetSystemTimeAsFileTime(&Now);
+	SetFileTime(Handle, nullptr, nullptr, &Now);
+	OutWritten = StampOf(Handle);
 	CloseHandle(Handle);
 	return bWritten ? nullptr : TEXT("the write failed");
 }
@@ -192,7 +202,8 @@ const TCHAR* RemoveIfMade(const FString& Root, const FString& Relative, const FM
 	return Why;
 }
 
-const TCHAR* Write(const FString& Root, const FString& Relative, TArrayView<const uint8> Bytes)
+// bCreate: only where no file is (O_EXCL: one there by then, a link too, is refused).
+const TCHAR* Write(const FString& Root, const FString& Relative, TArrayView<const uint8> Bytes, bool bCreate, FMcpProjectFileStamp& OutWritten)
 {
 	TArray<FString> Names;
 	Relative.ParseIntoArray(Names, TEXT("/"), true);
@@ -205,13 +216,13 @@ const TCHAR* Write(const FString& Root, const FString& Relative, TArrayView<cons
 	int File = -1;
 	if (Folder >= 0)
 	{
-		File = openat(Folder, TCHAR_TO_UTF8(*Names.Last()), O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0664);
+		File = openat(Folder, TCHAR_TO_UTF8(*Names.Last()), O_WRONLY | O_CREAT | (bCreate ? O_EXCL : O_TRUNC) | O_NOFOLLOW | O_CLOEXEC, 0664);
 		Error = File < 0 ? errno : 0;
 		close(Folder);
 	}
 	if (File < 0)
 	{
-		return Error == ELOOP || Error == ENOTDIR ? LinkOnTheWay : NotOpened;
+		return bCreate && Error == EEXIST ? Taken : Error == ELOOP || Error == ENOTDIR ? LinkOnTheWay : NotOpened;
 	}
 	const uint8* Next = Bytes.GetData();
 	int64 Left = Bytes.Num();
@@ -225,6 +236,9 @@ const TCHAR* Write(const FString& Root, const FString& Relative, TArrayView<cons
 		Next += Wrote;
 		Left -= Wrote;
 	}
+	// The file as this write leaves it, part written too, stamped through the descriptor that wrote it.
+	struct stat Stat;
+	if (fstat(File, &Stat) == 0) OutWritten = StampOf(Stat);
 	close(File);
 	return Left == 0 ? nullptr : TEXT("the write failed");
 }
@@ -244,16 +258,23 @@ FString UnderProject(const FString& AbsolutePath, const FString& Root)
 const TCHAR* const NotInProject = TEXT("it is not a file inside the project");
 } // namespace
 
-bool McpWriteProjectFile(const FString& AbsolutePath, TArrayView<const uint8> Bytes, FString& OutError)
+bool McpWriteProjectFileStamped(const FString& AbsolutePath, TArrayView<const uint8> Bytes, bool bCreate, FMcpProjectFileStamp& OutWritten, FString& OutError)
 {
+	OutWritten = FMcpProjectFileStamp();
 	const FString Root = McpProjectRootDir();
 	const FString Relative = UnderProject(AbsolutePath, Root);
-	const TCHAR* Why = Relative.IsEmpty() ? NotInProject : Write(Root, Relative, Bytes);
+	const TCHAR* Why = Relative.IsEmpty() ? NotInProject : Write(Root, Relative, Bytes, bCreate, OutWritten);
 	if (Why)
 	{
 		OutError = FString::Printf(TEXT("'%s' was not written: %s."), *AbsolutePath, Why);
 	}
 	return Why == nullptr;
+}
+
+bool McpWriteProjectFile(const FString& AbsolutePath, TArrayView<const uint8> Bytes, FString& OutError)
+{
+	FMcpProjectFileStamp Written;
+	return McpWriteProjectFileStamped(AbsolutePath, Bytes, false, Written, OutError);
 }
 
 FMcpProjectFileStamp McpStampProjectFile(const FString& AbsolutePath)
