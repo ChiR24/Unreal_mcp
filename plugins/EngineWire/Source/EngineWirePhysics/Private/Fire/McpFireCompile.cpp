@@ -151,6 +151,14 @@ void FinishCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, TShar
         return;
     }
     Out->SetStringField(TEXT("blueprintPath"), Blueprint->GetPathName());
+    if (!GetJsonBoolField(Written.Report, TEXT("saved")))
+    {
+        Bridge.SendAutomationResponse(Socket, RequestId, false,
+                                      FString::Printf(TEXT("The fire director Blueprint %s was written but could not be saved (it stays changed in the editor, unsaved); the level was left as it was."),
+                                                      *Blueprint->GetPathName()),
+                                      Out, TEXT("SAVE_FAILED"));
+        return;
+    }
     const FString Label = Plan.Name + TEXT("_Cells");
     FLookAssets Assets;
     if (!MakeLookAssets(Bridge, RequestId, Plan.Folder, Label, PreviewMinutes / TimeScale, Assets, Why, Code))

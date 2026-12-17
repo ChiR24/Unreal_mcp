@@ -123,6 +123,14 @@ void CompileSoil(UEngineWireSubsystem& Bridge, const FString& RequestId, TShared
         return;
     }
     Report->SetStringField(TEXT("blueprintPath"), Blueprint->GetPathName());
+    if (!GetJsonBoolField(Written.Report, TEXT("saved")))
+    {
+        Bridge.SendAutomationResponse(Socket, RequestId, false,
+                                      FString::Printf(TEXT("The soil director Blueprint %s was written but could not be saved (it stays changed in the editor, unsaved); the level was left as it was."),
+                                                      *Blueprint->GetPathName()),
+                                      Report, TEXT("SAVE_FAILED"));
+        return;
+    }
     UMaterial* Material = SoilMaterial(Bridge, RequestId, Plan, Spec.Soil.Name, Why, Code);
     if (!Material)
     {
