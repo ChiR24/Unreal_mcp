@@ -4,9 +4,12 @@
 #include "Domains/Audio/Modal/McpModalSteps.h"
 #include "Domains/Audio/Modal/McpModalSynth.h"
 #include "Dom/JsonObject.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Tests/PathGate/McpPathGateFixture.h"
+
 namespace McpModalReadTestCases
 {
 // Damped sinusoids at Rate: each {Hz, decay per s, amplitude}, from the first sample.
@@ -192,6 +195,39 @@ bool FMcpModalInputsTest::RunTest(const FString& Parameters)
     McpModalSteps::FInputs Mirrored;
     TestTrue(TEXT("a mirrored mesh reads: ") + Error, Read([](FJsonObject& P) { P.SetObjectField(TEXT("scale"), Vector(1, 1, -2)); }, Mirrored, Error, Code));
     TestTrue(FString::Printf(TEXT("struck by default at %s, the top of the scaled bounds"), *Mirrored.Strike.PointCm.ToString()), Mirrored.Strike.PointCm.Equals(FVector(0, 0, 100), 1e-6));
+    return true;
+}
+// A mesh asset's sound is owned for that mesh (another mesh whose default lands on the same path is not its owner), its
+// struck point is reported in strikeAt's space (the mesh's own, unscaled), and a caller held to other paths is refused
+// the mesh by the path it gave, never by where the mesh is.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpModalSourceTest, "EngineWire.Audio.Modal.Source",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpModalSourceTest::RunTest(const FString& Parameters)
+{
+    using namespace McpModalReadTestCases;
+    McpModalSteps::FInputs In;
+    FString Error, Code;
+    if (!TestTrue(TEXT("a scaled strike reads: ") + Error, Read([](FJsonObject& P)
+    {
+        P.SetObjectField(TEXT("scale"), Vector(2, 1, 1));
+        P.SetObjectField(TEXT("strikeAt"), Vector(10, 0, 0));
+    }, In, Error, Code)))
+    {
+        return false;
+    }
+    TestEqual(TEXT("owned for the mesh"), In.Owner, FString(TEXT("compile_impact_sound@/Engine/BasicShapes/Cube")));
+    McpModalSteps::FDerived Derived;
+    Derived.Bank.StrikeAtCm = In.Strike.PointCm;
+    const TSharedPtr<FJsonObject> Reply = McpModalSteps::Report(In, Derived, nullptr);
+    const TSharedPtr<FJsonObject> Struck = Reply->GetObjectField(TEXT("body"))->GetObjectField(TEXT("struckAt"));
+    const FVector At(Struck->GetNumberField(TEXT("x")), Struck->GetNumberField(TEXT("y")), Struck->GetNumberField(TEXT("z")));
+    TestTrue(FString::Printf(TEXT("struckAt %s is strikeAt, in the mesh's own space"), *At.ToString()), At.Equals(FVector(10, 0, 0), 1e-6));
+    FMcpPathGateFixture Fixture;
+    const McpCapabilityPrincipal::FActiveRequestScope Caller(&Fixture.A);
+    McpModalSteps::FInputs Outside;
+    TestFalse(TEXT("a mesh outside the caller's paths is refused"), Read([](FJsonObject&) {}, Outside, Error, Code));
+    TestEqual(TEXT("as PATH_NOT_PERMITTED"), Code, FString(TEXT("PATH_NOT_PERMITTED")));
+    TestTrue(TEXT("naming the path given: ") + Error, Error.StartsWith(TEXT("The static mesh at /Engine/BasicShapes/Cube.Cube leads outside")));
     return true;
 }
 #endif

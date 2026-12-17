@@ -3,7 +3,8 @@
 // off-centre. Its modes are solved on its voxels and written as a MetaSound bank, which the engine plays offline and
 // which must ring every mode at its pitch, decay and level; the audit then passes for the plank as wood, fails for the
 // same plank as plywood (other modes) and for a strike elsewhere (other levels), and an engine cube of steel struck
-// at its centre gives its first bending mode as beam theory does.
+// at its centre gives its first bending mode as beam theory does (struck where a mesh asset's strikeAt would name it);
+// a compile for another source is refused the plank's sound.
 // (tests/mcp-tools/core/impact-sound.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -39,8 +40,11 @@ const testCases = [
   { scenario: 'WRITE: a 1 m steel bar 2.5 cm square struck at its middle', toolName: 'manage_audio', arguments: { action: 'compile_impact_sound', meshPath: '/Engine/BasicShapes/Cube', scale: { x: 1, y: 0.025, z: 0.025 }, material: 'steel', modes: 12, voxels: 2000, assetPath: `${FOLDER}/MS_Bar` }, expected: 'success', assertions: [
     { path: 'structuredContent.result.modes.0.hz', gte: 128.8, label: 'first bending mode near Euler-Bernoulli\'s 130.1 Hz (shear lowers it a little)' },
     { path: 'structuredContent.result.modes.0.hz', lte: 130.5, label: 'and not above it' },
+    { path: 'structuredContent.result.body.struckAt.z', gte: 40, label: 'struck at its top, given in the cube\'s own space (50 cm), not the bar\'s scaled 1.25 cm' },
+    { path: 'structuredContent.result.body.struckAt.z', lte: 60, label: 'and no higher' },
     { path: 'structuredContent.result.proof.verdict', equals: 'pass', label: 'played as solved' },
   ] },
+  { scenario: 'ERROR: a compile refuses the sound it made for another source (the plank) at the same path', toolName: 'manage_audio', arguments: { action: 'compile_impact_sound', meshPath: '/Engine/BasicShapes/Cube', scale: { x: 1, y: 0.025, z: 0.025 }, material: 'steel', modes: 4, voxels: 200, assetPath: SOUND }, expected: 'error|ASSET_EXISTS' },
   { scenario: 'WRITE: the same bar with its modes shortened to 1 s', toolName: 'manage_audio', arguments: { action: 'compile_impact_sound', meshPath: '/Engine/BasicShapes/Cube', scale: { x: 1, y: 0.025, z: 0.025 }, material: 'steel', modes: 12, voxels: 2000, maxSeconds: 1, assetPath: `${FOLDER}/MS_BarShort` }, expected: 'success', assertions: [
     { path: 'structuredContent.result.body.decayCapped', equals: true, label: 'steel rings longer than 1 s, so its decays are shortened' },
     { path: 'structuredContent.result.body.seconds', lte: 1.01, label: 'the sound lasts the contact and 1 s' },

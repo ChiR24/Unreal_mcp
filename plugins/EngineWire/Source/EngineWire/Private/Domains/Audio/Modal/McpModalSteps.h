@@ -26,7 +26,9 @@ struct FInputs
     UStaticMesh* Mesh = nullptr;
     FVector Scale = FVector::OneVector;
     FTransform ToWorld = FTransform::Identity; // the actor's component, for a strike point given in the world
+    bool bInWorld = false; // strikeAt (and struckAt) in the world (an actor), else in the mesh's own space, unscaled
     FString SourceName;
+    FString Owner; // the compile and the source its sound is of: the actor in its level, or the mesh
     McpModalFem::FMaterial Material;
     McpModalSynth::FStrike Strike;
     int32 Modes = 24;

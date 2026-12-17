@@ -5,7 +5,9 @@
 #include "Domains/Audio/McpAudioPrivate.h"
 #include "Domains/Audio/Modal/McpAudioNumbers.h"
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
+#include "Domains/Audio/Outputs/McpAudioOutputs.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/Level.h"
 #include "Engine/StaticMesh.h"
 #include "EngineDefines.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
@@ -21,7 +23,6 @@ bool ReadInputs(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FInputs& 
     FString ActorName, MeshPath;
     Payload->TryGetStringField(TEXT("actorName"), ActorName);
     Payload->TryGetStringField(TEXT("meshPath"), MeshPath);
-    bool bWorldStrike = false;
     if (!ActorName.IsEmpty())
     {
         AActor* Actor = World ? FindActorByNameInWorldForMcp(World, ActorName, false) : nullptr;
@@ -37,7 +38,9 @@ bool ReadInputs(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FInputs& 
         Out.ToWorld = Component->GetComponentTransform();
         Out.ToWorld.SetScale3D(FVector::OneVector); // the voxels carry the scale
         Out.SourceName = Actor->GetActorLabel();
-        bWorldStrike = true;
+        const UObject* Level = Actor->GetLevel();
+        Out.Owner = McpAudioOutputs::OwnerOf(FString(TEXT("compile_impact_sound:")) + Actor->GetName(), Level ? *Level : *static_cast<const UObject*>(World));
+        Out.bInWorld = true;
     }
     else if (!MeshPath.IsEmpty())
     {
@@ -50,6 +53,7 @@ bool ReadInputs(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FInputs& 
         }
         Out.Scale = ExtractVectorField(Payload, TEXT("scale"), FVector::OneVector);
         Out.SourceName = Out.Mesh->GetName();
+        Out.Owner = McpAudioOutputs::OwnerOf(TEXT("compile_impact_sound"), *Out.Mesh);
     }
     else
     {
@@ -61,10 +65,12 @@ bool ReadInputs(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FInputs& 
         OutError = FString::Printf(TEXT("The scale %s has no volume: each axis must be finite and not zero."), *Out.Scale.ToString());
         return false;
     }
-    // The actor's level is the caller's; its mesh need not be (nor the mesh a redirector at meshPath leads to).
+    // The actor's level is the caller's; its mesh need not be (nor the mesh a redirector at meshPath leads to), so the
+    // refusal names only what the caller gave.
     if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Out.Mesh))
     {
-        OutError = FString::Printf(TEXT("%s is outside this caller's paths. Nothing was read or changed."), *Out.Mesh->GetPathName());
+        OutError = Out.bInWorld ? FString::Printf(TEXT("The static mesh of '%s' is outside this caller's paths. Nothing was read or changed."), *ActorName)
+                                : FString::Printf(TEXT("The static mesh at %s leads outside this caller's paths. Nothing was read or changed."), *MeshPath);
         OutCode = TEXT("PATH_NOT_PERMITTED");
         return false;
     }
@@ -127,7 +133,7 @@ bool ReadInputs(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FInputs& 
     if (Payload->HasField(TEXT("strikeAt")))
     {
         const FVector At = ExtractVectorField(Payload, TEXT("strikeAt"), FVector::ZeroVector);
-        Out.Strike.PointCm = bWorldStrike ? Out.ToWorld.InverseTransformPosition(At) : At * Out.Scale;
+        Out.Strike.PointCm = Out.bInWorld ? Out.ToWorld.InverseTransformPosition(At) : At * Out.Scale;
         if (Out.Strike.PointCm.ContainsNaN() || Out.Strike.PointCm.GetAbsMax() > UE_LARGE_WORLD_MAX)
         {
             OutError = TEXT("strikeAt must be a point inside the world's bounds.");
@@ -137,15 +143,16 @@ bool ReadInputs(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FInputs& 
     if (Payload->HasField(TEXT("strikeDirection")))
     {
         const FVector Along = ExtractVectorField(Payload, TEXT("strikeDirection"), FVector(0, 0, -1));
-        Out.Strike.Direction = bWorldStrike ? Out.ToWorld.InverseTransformVector(Along) : Along * Out.Scale;
+        Out.Strike.Direction = Out.bInWorld ? Out.ToWorld.InverseTransformVector(Along) : Along * Out.Scale;
     }
     if (Out.Strike.Direction.ContainsNaN() || Out.Strike.Direction.IsNearlyZero())
     {
         OutError = TEXT("strikeDirection must be finite and not zero.");
         return false;
     }
-    // An actor's sound is its level's (two maps' actors of one name do not share it); a mesh asset's is the mesh's.
-    const FString Folder = bWorldStrike ? FString::Printf(TEXT("/Game/Audio/Impacts/%s"), *FPaths::MakeValidFileName(FPackageName::GetShortName(World->GetOutermost()), TEXT('_')))
+    // An actor's sound is in its map's folder, a mesh asset's in one folder; the owner names the source, so another source
+    // whose default lands on the same path (two maps named Cave, two meshes named SM_Plate) is refused, not written over.
+    const FString Folder = Out.bInWorld ? FString::Printf(TEXT("/Game/Audio/Impacts/%s"), *FPaths::MakeValidFileName(FPackageName::GetShortName(World->GetOutermost()), TEXT('_')))
                                         : FString(TEXT("/Game/Audio/Impacts"));
     Out.AssetPath = FString::Printf(TEXT("%s/MS_%s_%s"), *Folder, *FPaths::MakeValidFileName(Out.SourceName, TEXT('_')), *FPaths::MakeValidFileName(Out.Material.Name, TEXT('_')));
     Payload->TryGetStringField(TEXT("assetPath"), Out.AssetPath);

@@ -119,7 +119,9 @@ TSharedPtr<FJsonObject> Report(const FInputs& In, const FDerived& Derived, const
     Body->SetNumberField(TEXT("degreesOfFreedom"), Derived.Fem.Dofs);
     Body->SetNumberField(TEXT("massKg"), McpRoundTo(Derived.Fem.MassKg, 1000.0));
     Body->SetNumberField(TEXT("solveSeconds"), McpRoundTo(Derived.FemSeconds, 100.0));
-    Body->SetObjectField(TEXT("struckAt"), McpHandlerUtils::VectorToJson(In.ToWorld.TransformPosition(Derived.Bank.StrikeAtCm)));
+    // In strikeAt's space: the world for an actor; the mesh's own, unscaled, for a mesh asset (the solve's is scaled).
+    const FVector& Struck = Derived.Bank.StrikeAtCm;
+    Body->SetObjectField(TEXT("struckAt"), McpHandlerUtils::VectorToJson(In.bInWorld ? In.ToWorld.TransformPosition(Struck) : Struck / In.Scale));
     Body->SetNumberField(TEXT("contactMs"), In.Strike.ContactMs);
     Body->SetNumberField(TEXT("seconds"), McpRoundTo(Derived.Bank.Seconds, 100.0));
     Body->SetBoolField(TEXT("decayCapped"), Derived.Bank.bCapped);

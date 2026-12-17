@@ -22,7 +22,7 @@ const INPUTS = {
   modes: { type: 'integer', minimum: 1, maximum: 64, description: 'Vibration modes solved (default 24, a whole number from 1 to 64).' },
   voxels: { type: 'integer', minimum: 200, maximum: 20000, description: 'Solid voxels the mesh is first solved on (default 3000, a whole number from 200 to 20000; made finer, to 20000, while the estimated error is over 2%): more resolves thin parts and high modes, slower.' },
   maxSeconds: { type: 'number', minimum: 0.2, maximum: 20, description: 'The longest a mode may ring, s (default 4, 0.2 to 20): a slower one is shortened to this and the reply says so.' },
-  assetPath: { type: 'string', description: 'The MetaSound source, a package or object path (default /Game/Audio/Impacts/<map>/MS_<actor>_<material> for an actor, /Game/Audio/Impacts/MS_<mesh>_<material> for a mesh asset); a recompile replaces the graph of one compile_impact_sound made, and a MetaSound there made by hand or by another compiler is refused (ASSET_EXISTS).' },
+  assetPath: { type: 'string', description: 'The MetaSound source, a package or object path (default /Game/Audio/Impacts/<map>/MS_<actor>_<material> for an actor, /Game/Audio/Impacts/MS_<mesh>_<material> for a mesh asset); a recompile replaces the graph of one compile_impact_sound made for the same source (that actor in its level, or that mesh), and a MetaSound there made by hand, by another compiler or for another source is refused (ASSET_EXISTS).' },
 };
 // What audit_impact_sound plays: an existing MetaSound, not an output.
 const AUDIT_INPUTS = {
@@ -35,7 +35,7 @@ const MODE = {
 };
 const BODY = {
   type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true,
-  description: 'The solid solved: source, material, voxels, voxelCm, droppedVoxels (outside the largest face-connected body), degreesOfFreedom, massKg, solveSeconds, struckAt, contactMs, seconds (the sound\'s length: the contact, then the slowest mode 60 dB down), decayCapped, modesDropped (under 20 Hz, above the band pass\'s top frequency or 60 dB below the loudest).',
+  description: 'The solid solved: source, material, voxels, voxelCm, droppedVoxels (outside the largest face-connected body), degreesOfFreedom, massKg, solveSeconds, struckAt (the surface point struck, in strikeAt\'s space), contactMs, seconds (the sound\'s length: the contact, then the slowest mode 60 dB down), decayCapped, modesDropped (under 20 Hz, above the band pass\'s top frequency or 60 dB below the loudest).',
 };
 const RULES = {
   type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true,

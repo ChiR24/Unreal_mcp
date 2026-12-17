@@ -23,10 +23,6 @@ namespace McpModalSteps
 {
 namespace
 {
-// The owner a compile writes into its MetaSound (McpAudioOutputs): a recompile rewrites an asset only this compiler
-// made, and one made by hand or by another compiler at assetPath is refused (ASSET_EXISTS).
-const TCHAR* const ImpactOwner = TEXT("compile_impact_sound");
-
 struct FRun
 {
     TWeakObjectPtr<UEngineWireSubsystem> Self;
@@ -83,7 +79,7 @@ void Write(UEngineWireSubsystem& Self, FRun& Run)
     FString Error, Code;
     // Checked again: edits made to the asset while the bank played would be saved with the write (or lost if it is put
     // back), and an asset made there meanwhile is not this compile's.
-    McpAudioOutputs::FOutputs Outputs(ImpactOwner);
+    McpAudioOutputs::FOutputs Outputs(Run.In.Owner);
     if (!Outputs.Check(Folder, Name, UMetaSoundSource::StaticClass(), Error, Code))
     {
         Self.SendAutomationError(Run.Socket, Run.RequestId, Error, Code.IsEmpty() ? FString(TEXT("CREATE_FAILED")) : Code);
@@ -211,8 +207,8 @@ void Compile(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FM
     const FString Name = FPackageName::GetShortName(In.AssetPath);
     FString Error, Code;
     // Refused before anything plays: engine content, the caller's paths, another kind of asset there, a MetaSound this
-    // compiler did not make (ASSET_EXISTS), unsaved changes (UNSAVED_CHANGES).
-    if (!McpAudioOutputs::FOutputs(ImpactOwner).Check(FPackageName::GetLongPackagePath(In.AssetPath), Name, UMetaSoundSource::StaticClass(), Error, Code))
+    // compiler did not make for this source (In.Owner: ASSET_EXISTS), unsaved changes (UNSAVED_CHANGES).
+    if (!McpAudioOutputs::FOutputs(In.Owner).Check(FPackageName::GetLongPackagePath(In.AssetPath), Name, UMetaSoundSource::StaticClass(), Error, Code))
     {
         Self->SendAutomationError(Socket, RequestId, Error, Code.IsEmpty() ? FString(TEXT("CREATE_FAILED")) : Code);
         return;
