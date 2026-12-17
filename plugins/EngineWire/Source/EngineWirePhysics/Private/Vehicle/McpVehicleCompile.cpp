@@ -30,6 +30,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "GameFramework/Actor.h"
+#include "Misc/Optional.h"
 
 namespace McpVehicle
 {
@@ -152,9 +153,12 @@ bool HandleCompileVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId
     const TSharedPtr<FJsonObject> Report = MakeShared<FJsonObject>();
     TArray<TSharedPtr<FJsonValue>> Written, Wheels;
     TArray<UClass*> Classes;
+    TOptional<McpPhysicsDirector::FRecipeBefore> DriverBefore;
     auto Refuse = [&](const FString& What, const FString& WhatCode) {
+        // a driver Blueprint authored again is put back, so a driver placed before keeps running what it ran
+        const FString Back = DriverBefore.IsSet() ? DriverBefore.GetValue().PutBack() : FString();
         Report->SetArrayField(TEXT("writtenBlueprints"), Written);
-        Bridge.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("%s %s The car was left as it was."), *What, *WrittenSentence(Written)), Report, WhatCode);
+        Bridge.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("%s %s%s The car was left as it was."), *What, *WrittenSentence(Written), *Back), Report, WhatCode);
         return true;
     };
     for (int32 I = 0; I < Places.Num(); ++I)
@@ -191,10 +195,19 @@ bool HandleCompileVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId
         // the schedule from the car as it is being written (its wheels hold exactly what their classes' names say)
         Drive = DriveSchedule(Payload, Planned, Targets.Speed, FMath::Abs(World->GetGravityZ()));
         DriverBlueprint = McpPhysicsDirector::ActorBlueprint(DriverPlace.Plan.Path, true, TEXT("vehicle driver"), Why, Code);
-        const McpBlueprintBehaviour::FAuthorResult Authored = DriverBlueprint ? McpBlueprintBehaviour::Author(Bridge, RequestId, Socket, DriverBlueprint->GetPathName(), DriverRecipe(Drive))
-                                                                              : McpBlueprintBehaviour::FAuthorResult();
-        if (!DriverBlueprint || !McpPhysicsDirector::AuthoredAndSaved(Authored, *DriverBlueprint, Why, Code))
+        if (!DriverBlueprint)
         {
+            return Refuse(Why, Code);
+        }
+        DriverBefore.Emplace(DriverBlueprint);
+        const McpBlueprintBehaviour::FAuthorResult Authored =
+            McpBlueprintBehaviour::Author(Bridge, RequestId, Socket, DriverBlueprint->GetPathName(), DriverRecipe(Drive), DriverBefore.GetValue().Snapshot());
+        if (!McpPhysicsDirector::AuthoredAndSaved(Authored, *DriverBlueprint, Why, Code))
+        {
+            if (!Authored.bApplied)
+            {
+                DriverBefore.Reset(); // Author put back what it changed, from the same snapshot
+            }
             return Refuse(Why, Code);
         }
         Written.Add(MakeShared<FJsonValueString>(DriverBlueprint->GetOutermost()->GetName()));
