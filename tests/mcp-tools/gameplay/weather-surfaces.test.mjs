@@ -179,7 +179,8 @@ const testCases = [
   { scenario: 'ERROR: a probe Blueprint that is no actor, refused before any write', toolName: 'animation_physics', arguments: { action: 'compile_weather_surfaces', actorNames: ALL, precipitation: 'snow', ...SAMPLE, weatherFolder: `${DIR}/Refused`, keepPlayTest: true, probeBlueprintPath: NOT_ACTOR }, expected: 'error|NOT_AN_ACTOR_BLUEPRINT', timeoutMs: 600000, assertions: [
     { path: 'structuredContent.message', includes: 'nothing was written', label: 'says so' }] },
   { scenario: 'VERIFY: the refused compile baked no map and made no look', toolName: 'manage_asset', arguments: { action: 'list', path: DIR, recursive: true, filter: '_Weather_' }, expected: 'success', assertions: [
-    { path: `${R}.totalCount`, equals: 0, label: 'no T_Weather_ map, no MI_Weather_ look' }] },
+    { path: `${R}.assets`, notIncludesObject: { packagePath: `${DIR}/Refused` }, label: 'no T_Weather_ map, no MI_Weather_ look in its folder' },
+    { path: `${R}.totalCount`, equals: 2, label: 'only the lidded street\'s map and look' }] },
   { scenario: 'COMPILE: snow written to the meshes, with a Play test', toolName: 'animation_physics', arguments: { action: 'compile_weather_surfaces', actorNames: ALL, precipitation: 'snow', rateMmH: 2, hours: 2, ...SAMPLE, weatherFolder: `${DIR}/Weather`, keepPlayTest: true, probePrefix: `WProbe_${ts}` }, expected: 'success', timeoutMs: 600000, captureResult: [{ key: 'probeTest', fromField: 'result.playTest.id' }, { key: 'probeBp', fromField: 'result.probeBlueprint' }], assertions: [
     { path: `${R}.written`, length: 4, label: 'every mesh written' },
     { path: `${R}.probeBlueprint`, includes: `${PROBE_DIR}/BP_WProbe_${ts}`, label: 'the probes\' own Blueprint, beside the level\'s weather' },
