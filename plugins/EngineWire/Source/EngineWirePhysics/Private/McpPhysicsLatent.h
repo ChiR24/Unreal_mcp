@@ -5,9 +5,12 @@
 #include "CoreMinimal.h"
 #include "EngineWireSubsystem.h"
 #include "Async/TaskGraphInterfaces.h"
+#include "Containers/Ticker.h"
 #include "CoreGlobals.h"
 #include "HAL/PlatformTime.h"
 #include "Templates/SharedPointer.h"
+#include "UObject/GarbageCollection.h"
+#include "UObject/UObjectGlobals.h"
 #include "UObject/WeakObjectPtrTemplates.h"
 
 // Long proofs and searches of the Physics pack (an orbit clearance proof, a puzzle's answer set search) run off the
@@ -15,6 +18,10 @@
 // the level on the game thread, hands the worker plain data only (no UObject, no engine state), and answers when the
 // worker is done, back on the game thread as the request's latent reply: the caller's paths, the undo ledger and the
 // change journal hold for whatever that reply then writes, as for a direct one. The handler returns true at once.
+// The reply runs where every call's dispatch runs, in the core ticker after the engine's tick, never as a game-thread
+// task: the game thread runs its queued tasks whenever it waits on the task graph, the middle of a world's tick
+// included, and a reply that recompiles a Blueprint or reads one back from disk there destroys (and collects) actors
+// whose ticks that frame has already queued.
 namespace McpPhysicsLatent
 {
 /** A wall-clock deadline that one request's whole work shares (every round, solve and shrink step of it). It also
@@ -44,13 +51,18 @@ void Run(UEngineWireSubsystem& Bridge, const FString& RequestId, const FString& 
         {
             return; // the editor is quitting: no game thread will run a reply
         }
-        AsyncTask(ENamedThreads::GameThread, [Owner, RequestId, Action, Then, Result]()
+        FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Owner, RequestId, Action, Then, Result](float)
         {
+            if (UE::IsSavingPackage() || IsGarbageCollecting() || IsAsyncLoading())
+            {
+                return true; // as the subsystem's own drain does: not while a save, a collection or a load is under way
+            }
             if (UEngineWireSubsystem* Self = Owner.Get())
             {
                 Self->RunLatentReply(RequestId, Action, [Self, Then, Result]() { Then(*Self, *Result); });
             }
-        });
+            return false; // once
+        }));
     });
 }
 } // namespace McpPhysicsLatent

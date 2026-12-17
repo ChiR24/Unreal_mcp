@@ -11,8 +11,10 @@
 #include "EdGraph/EdGraphNode.h"
 #include "Editor.h"
 #include "Engine/Blueprint.h"
+#include "Engine/Engine.h"
 #include "Engine/SCS_Node.h"
 #include "Engine/SimpleConstructionScript.h"
+#include "Engine/World.h"
 #include "HAL/FileManager.h"
 #include "Misc/Guid.h"
 #include "Misc/PackageName.h"
@@ -81,6 +83,20 @@ bool HoldsAllOf(UBlueprint& Blueprint, const McpBlueprintBehaviour::FSnapshot& B
     }
     return true;
 }
+
+/** Whether a world is in its tick: reading a package back collects garbage, which must never free an actor whose tick
+ *  that frame has queued. */
+bool AnyWorldTicking()
+{
+    for (const FWorldContext& Context : GEngine ? GEngine->GetWorldContexts() : TIndirectArray<FWorldContext>())
+    {
+        if (Context.World() && Context.World()->bInTick)
+        {
+            return true;
+        }
+    }
+    return false;
+}
 } // namespace
 
 FRecipeBefore::FSavedFile::~FSavedFile()
@@ -130,10 +146,10 @@ FString FRecipeBefore::PutBack()
         bOnDisk = IFileManager::Get().Copy(*File->File, *File->Aside) == COPY_OK;
     }
     // with no unsaved change before, the saved file is all it was: read back, the replaced recipe returns with it (a
-    // reload ends every transaction, so never inside one a caller still holds open)
+    // reload ends every transaction, so never inside one a caller still holds open, nor inside a world's tick)
     FText Error;
     TArray<UPackage*> Reload{Package};
-    if (bOnDisk && bCleanBefore && !(GEditor && GEditor->IsTransactionActive()) &&
+    if (bOnDisk && bCleanBefore && !(GEditor && GEditor->IsTransactionActive()) && !AnyWorldTicking() &&
         UPackageTools::ReloadPackages(Reload, Error, EReloadPackagesInteractionMode::AssumePositive))
     {
         return FString::Printf(TEXT(" %s was read back from disk as it was before this compile (reading it back cleared the editor's undo history)."), *Path);
