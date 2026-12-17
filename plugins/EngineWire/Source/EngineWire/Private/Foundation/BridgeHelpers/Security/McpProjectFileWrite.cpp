@@ -108,20 +108,6 @@ FString RemoveIfMade(const FString& Root, const FString& Relative, const FMcpPro
 	return !bMade ? OtherFile : bRemoved ? TEXT("") : TEXT("it could not be removed");
 }
 #else
-bool WriteAll(int File, TArrayView<const uint8> Bytes)
-{
-	const uint8* Next = Bytes.GetData();
-	int64 Left = Bytes.Num();
-	while (Left > 0)
-	{
-		const ssize_t Wrote = write(File, Next, Left);
-		if (Wrote <= 0) return false;
-		Next += Wrote;
-		Left -= Wrote;
-	}
-	return true;
-}
-
 // bCreate: only where no file is (O_EXCL: one there by then, a link too, is refused). The file as this write leaves
 // it, part written too, is stamped through the descriptor that wrote it.
 const TCHAR* WriteNew(const FString& Root, const FString& Relative, TArrayView<const uint8> Bytes, bool bCreate, FMcpProjectFileStamp& OutWritten)
@@ -176,9 +162,10 @@ FString ReadAt(const FString& Root, const FString& Relative, int64 MaxBytes, TAr
 	return bRead ? TEXT("") : TEXT("it could not be read whole");
 }
 
-// The new bytes written to a file of their own beside it first; the file there is then moved aside, where no other
-// writer reaches it, compared there, and the new file put in its place only where none is: nothing another writer put
-// at the name is replaced, and a file there that is not Expected goes back.
+// The new bytes written to a file of their own beside it first; the file there is then moved aside, where no writer
+// that opens it by its name reaches it, compared there through a descriptor held on it, and the new file put in its
+// place only where none is: nothing another writer put at the name is replaced, a file there that is not Expected goes
+// back, and one a program that had it open writes while it is replaced is kept beside it.
 FString ReplaceAt(const FString& Root, const FString& Relative, TArrayView<const uint8> Bytes, const FMcpProjectFileStamp& Expected, FMcpProjectFileStamp& OutWritten)
 {
 	if (!Expected.bValid)
@@ -197,28 +184,43 @@ FString ReplaceAt(const FString& Root, const FString& Relative, TArrayView<const
 	const FMcpProjectFileStamp New = File >= 0 && fstat(File, &Stat) == 0 ? StampOf(Stat) : FMcpProjectFileStamp();
 	if (File >= 0) close(File);
 	FString Aside, Why;
+	int Held = -1;
+	bool bPut = false;
 	if (!bWritten) Why = File < 0 ? NotOpened : TEXT("the write failed");
-	else if (!MoveAside(Folder, Leaf, Aside, Error)) Why = Error == ENOENT ? Gone : Error == EPERM ? OtherFile : TEXT("it could not be moved aside to be checked");
-	else if (!(StampIn(Folder, Aside, Error) == Expected)) Why = MoveBack(Folder, Aside, Leaf, OtherFile);
-	else if (!PutWhereNone(Folder, Made, Leaf)) Why = FString::Printf(TEXT("%s; the one that was there is kept beside it as %s"), Taken, *Aside);
-	else unlinkat(Folder, TCHAR_TO_UTF8(*Aside), 0); // Expected, now replaced
-	if (Why.IsEmpty()) OutWritten = New;
+	else if (!MoveAside(Folder, Leaf, Aside, Held, Error)) Why = Error == ENOENT ? Gone : Error == EPERM ? OtherFile : TEXT("it could not be moved aside to be checked");
+	else if (const TCHAR* Other = NotExpected(Held, Expected)) Why = MoveBack(Folder, Aside, Leaf, Other);
+	else
+	{
+		Step(TEXT("checked"), Aside);
+		bPut = MoveWhereNone(Folder, Made, Leaf);
+		if (!bPut) Why = errno == EEXIST ? FString::Printf(TEXT("%s; the one that was there is kept beside it as %s"), Taken, *Aside) : MoveBack(Folder, Aside, Leaf, TEXT("it could not be put in place"));
+		else Why = RemoveAside(Folder, Leaf, Aside, Held, Expected, false);
+		if (bPut && !Why.IsEmpty()) Why = TEXT("the new bytes are in place, but ") + Why;
+	}
+	if (bPut) OutWritten = New;
 	else unlinkat(Folder, TCHAR_TO_UTF8(*Made), 0);
+	if (Held >= 0) close(Held);
 	close(Folder);
 	return Why;
 }
 
-// Moved aside first, where no other writer reaches it, compared there, and only then removed; a file that is not the
-// one made goes back (and stays beside it when another was put at the name meanwhile).
+// Moved aside first, where no writer that opens it by its name reaches it, compared there through a descriptor held on
+// it, and only then removed; a file that is not the one made goes back (and stays beside it when another was put at
+// the name meanwhile), and what a program that had it open writes as it goes is kept beside it.
 FString RemoveIfMade(const FString& Root, const FString& Relative, const FMcpProjectFileStamp& Made)
 {
 	FString Leaf, Aside, Why;
-	int Error = 0;
+	int Error = 0, Held = -1;
 	const int Folder = FolderFor(Root, Relative, false, Leaf, Error);
 	if (Folder < 0) return Error == ENOENT ? TEXT("") : FolderRefusal(Error);
-	if (!MoveAside(Folder, Leaf, Aside, Error)) Why = Error == ENOENT ? TEXT("") : Error == EPERM ? OtherFile : TEXT("it could not be moved aside to be checked");
-	else if (!(StampIn(Folder, Aside, Error) == Made)) Why = MoveBack(Folder, Aside, Leaf, OtherFile);
-	else if (unlinkat(Folder, TCHAR_TO_UTF8(*Aside), 0) != 0) Why = MoveBack(Folder, Aside, Leaf, TEXT("it could not be removed"));
+	if (!MoveAside(Folder, Leaf, Aside, Held, Error)) Why = Error == ENOENT ? TEXT("") : Error == EPERM ? OtherFile : TEXT("it could not be moved aside to be checked");
+	else if (const TCHAR* Other = NotExpected(Held, Made)) Why = MoveBack(Folder, Aside, Leaf, Other);
+	else
+	{
+		Step(TEXT("checked"), Aside);
+		Why = RemoveAside(Folder, Leaf, Aside, Held, Made, true);
+	}
+	if (Held >= 0) close(Held);
 	close(Folder);
 	return Why;
 }

@@ -8,6 +8,8 @@
 #include "Misc/Paths.h"
 
 #if !PLATFORM_WINDOWS
+#include "Foundation/BridgeHelpers/Security/McpProjectFileOpen.h"
+#include <fcntl.h>
 #include <unistd.h>
 #endif
 
@@ -83,4 +85,144 @@ bool FMcpProjectFileWriteTest::RunTest(const FString& Parameters)
 	Files.DeleteDirectory(*Outside, false, true);
 	return true;
 }
+
+#if !PLATFORM_WINDOWS
+namespace
+{
+TArray<uint8> Bytes(const char* Text) { return TArray<uint8>(reinterpret_cast<const uint8*>(Text), int32(FCStringAnsi::Strlen(Text))); }
+
+TArray<uint8> Load(const FString& File)
+{
+	TArray<uint8> Out;
+	FFileHelper::LoadFileToArray(Out, *File, FILEREAD_Silent);
+	return Out;
+}
+
+// The names beside Leaf in Folder that start with ".<Leaf>.<Kind>" (what a replace or remove left there).
+TArray<FString> Beside(const FString& Folder, const FString& Leaf, const TCHAR* Kind)
+{
+	TArray<FString> Out;
+	const FString Prefix = FString::Printf(TEXT(".%s.%s"), *Leaf, Kind);
+	IFileManager::Get().IterateDirectory(*Folder, [&Out, &Prefix](const TCHAR* Path, bool bFolder)
+	{
+		if (!bFolder && FPaths::GetCleanFilename(Path).StartsWith(Prefix)) Out.Add(FPaths::GetCleanFilename(Path));
+		return true;
+	});
+	return Out;
+}
+
+// Another program that opened the file before a step began, and appends to it when the step reaches When.
+struct FEarlyWriter
+{
+	int File = -1;
+	FEarlyWriter(const FString& Path, const TCHAR* When)
+	{
+		File = open(TCHAR_TO_UTF8(*Path), O_WRONLY | O_APPEND | O_CLOEXEC);
+		McpProjectFileOpen::BetweenSteps = [this, When](const TCHAR* Step, const FString&)
+		{
+			if (File >= 0 && FCString::Strcmp(Step, When) == 0) (void)!write(File, "late", 4);
+		};
+	}
+	~FEarlyWriter()
+	{
+		McpProjectFileOpen::BetweenSteps = nullptr;
+		if (File >= 0) close(File);
+	}
+};
+} // namespace
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FMcpProjectFileRacesTest,
+	"EngineWire.Foundation.ProjectFileRaces",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// The replace and remove steps with another program acting between them: at a name beside the file, at the file's own
+// name, and through a descriptor it opened before the step began. Nothing another program wrote is replaced or lost.
+bool FMcpProjectFileRacesTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	IFileManager& Files = IFileManager::Get();
+	const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("McpFileRaceTest"));
+	const FString File = Folder / TEXT("race.dna");
+	Files.DeleteDirectory(*Folder, false, true);
+	const TArray<uint8> Theirs = Bytes("theirs"), Ours = Bytes("ours"), Planted = Bytes("planted");
+	FString Why, Name;
+	FMcpProjectFileStamp Kept, Put;
+	TArray<uint8> Read;
+	auto Fresh = [&](const TArray<uint8>& Content)
+	{
+		Files.Delete(*File, false, true, true);
+		TestTrue(TEXT("set up"), McpWriteProjectFile(File, Content, Why) && McpReadProjectFile(File, Read, Kept, Why) && Kept.bValid);
+	};
+	auto Plant = [&](const TCHAR* When, const TArray<uint8>& Content)
+	{
+		McpProjectFileOpen::BetweenSteps = [&, When, Content](const TCHAR* Step, const FString& At)
+		{
+			if (FCString::Strcmp(Step, When) != 0) return;
+			Name = At;
+			FFileHelper::SaveArrayToFile(Content, *(FCString::Strcmp(When, TEXT("aside")) == 0 ? Folder / At : File));
+		};
+	};
+
+	// A file at the name the step moves the file aside to is never replaced: the step is refused, both stay.
+	Fresh(Theirs);
+	Plant(TEXT("aside"), Planted);
+	TestFalse(TEXT("replace: refused when the aside name is taken"), McpReplaceProjectFile(File, Ours, Kept, Put, Why));
+	TestTrue(TEXT("replace: the file stays"), Load(File) == Theirs);
+	TestTrue(TEXT("replace: the file at the aside name stays"), !Name.IsEmpty() && Load(Folder / Name) == Planted);
+	TestEqual(TEXT("replace: no new file is left beside it"), Beside(Folder, TEXT("race.dna"), TEXT("mcp-new")).Num(), 0);
+	Files.Delete(*(Folder / Name), false, true, true);
+	TestFalse(TEXT("remove: refused when the aside name is taken"), McpRemoveProjectFile(File, Kept, Why));
+	TestTrue(TEXT("remove: the file and the file at the aside name stay"), Load(File) == Theirs && Load(Folder / Name) == Planted);
+	Files.Delete(*(Folder / Name), false, true, true);
+
+	// A file put at the name while the file there is checked is never replaced: the replace is refused, and the file
+	// that was there is kept beside it, named.
+	Fresh(Theirs);
+	Name.Reset();
+	Plant(TEXT("checked"), Planted);
+	TestFalse(TEXT("replace: refused when a file is put at the name meanwhile"), McpReplaceProjectFile(File, Ours, Kept, Put, Why));
+	TestTrue(TEXT("replace: the file put there stays"), Load(File) == Planted);
+	TestTrue(TEXT("replace: the one that was there is kept beside it, named"), !Name.IsEmpty() && Load(Folder / Name) == Theirs && Why.Contains(Name));
+	TestFalse(TEXT("replace: nothing is stamped as put"), Put.bValid);
+	McpProjectFileOpen::BetweenSteps = nullptr;
+	Files.Delete(*(Folder / Name), false, true, true);
+
+	// A program that had the file open writes to it after it was checked: a remove puts it back, a replace keeps it beside
+	// the new file, named, and a write as the file is removed is copied beside it, named.
+	Fresh(Ours);
+	{
+		FEarlyWriter Writer(File, TEXT("checked"));
+		TestFalse(TEXT("remove: refused when an early writer writes after the check"), McpRemoveProjectFile(File, Kept, Why));
+	}
+	TestTrue(TEXT("remove: the file is put back with what it wrote"), Load(File) == Bytes("ourslate"));
+	Fresh(Theirs);
+	{
+		FEarlyWriter Writer(File, TEXT("checked"));
+		TestFalse(TEXT("replace: reported when an early writer writes after the check"), McpReplaceProjectFile(File, Ours, Kept, Put, Why));
+	}
+	const TArray<FString> Aside = Beside(Folder, TEXT("race.dna"), TEXT("mcp-aside"));
+	TestTrue(TEXT("replace: the new bytes are in place and stamped"), Load(File) == Ours && Put.bValid && Put == McpStampProjectFile(File));
+	TestTrue(TEXT("replace: what the early writer wrote is kept beside it, named"), Aside.Num() == 1 && Load(Folder / Aside[0]) == Bytes("theirslate") && Why.Contains(Aside[0]));
+	for (const FString& Left : Aside) Files.Delete(*(Folder / Left), false, true, true);
+	Fresh(Ours);
+	{
+		FEarlyWriter Writer(File, TEXT("removed"));
+		TestFalse(TEXT("remove: reported when an early writer writes as the file goes"), McpRemoveProjectFile(File, Kept, Why));
+	}
+	const TArray<FString> Copied = Beside(Folder, TEXT("race.dna"), TEXT("mcp-kept"));
+	TestFalse(TEXT("remove: the file is removed"), FPaths::FileExists(File));
+	TestTrue(TEXT("remove: what the early writer wrote is copied beside it, named"), Copied.Num() == 1 && Load(Folder / Copied[0]) == Bytes("ourslate") && Why.Contains(Copied[0]));
+
+	// Without another program the steps leave nothing beside the file.
+	Files.DeleteDirectory(*Folder, false, true);
+	Fresh(Theirs);
+	TestTrue(TEXT("control: replaced"), McpReplaceProjectFile(File, Ours, Kept, Put, Why) && Load(File) == Ours);
+	TestTrue(TEXT("control: removed"), McpRemoveProjectFile(File, Put, Why) && !FPaths::FileExists(File));
+	TestEqual(TEXT("control: nothing left beside it"), Beside(Folder, TEXT("race.dna"), TEXT("mcp-")).Num(), 0);
+	McpProjectFileOpen::BetweenSteps = nullptr;
+	Files.DeleteDirectory(*Folder, false, true);
+	return true;
+}
+#endif
 #endif

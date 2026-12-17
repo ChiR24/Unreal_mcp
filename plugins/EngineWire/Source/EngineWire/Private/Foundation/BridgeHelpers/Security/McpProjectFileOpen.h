@@ -3,9 +3,11 @@
 // How the project-file writer reaches a file inside the project, shared by its write, read, replace and remove: never
 // through a link put on the way after the resolver's check (POSIX: each folder opened inside the one before it, the
 // file named inside the last; Windows: the path the system opened compared with the opened project folder), and a file
-// told apart from another by its stamp. POSIX also moves a file aside and back within its folder: a rename takes the
-// file at a name and a link puts one only where none is, so a file is checked where no other writer reaches it and
-// nothing another writer put at the name is ever replaced.
+// told apart from another by its stamp. POSIX also moves a file aside and back within its folder, each move one step
+// that never replaces a file (renameat2 RENAME_NOREPLACE, renameatx_np RENAME_EXCL), so a file is checked where no
+// writer that opens it by its name reaches it, through a descriptor held on it, and nothing another writer put at a
+// name is ever replaced. The names made beside a file (.<leaf>.mcp-aside-, -new-, -kept-<process>-<n>) are this
+// writer's own: another program never writes them (one that renames onto them could as well remove the file itself).
 
 #include "CoreMinimal.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
@@ -19,8 +21,12 @@
 #else
 #include <errno.h>
 #include <fcntl.h>
+#include <stdio.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#if PLATFORM_LINUX
+#include <sys/syscall.h>
+#endif
 #endif
 
 namespace McpProjectFileOpen
@@ -31,6 +37,19 @@ inline const TCHAR* const OtherFile = TEXT("the file there now is another writer
 inline const TCHAR* const Taken = TEXT("a file was put there since it was checked, and it is left as it is");
 inline const TCHAR* const Gone = TEXT("the file was removed since it was checked, and nothing was put there");
 inline const TCHAR* const InUse = TEXT("another program has it open for writing, and it is left as it is");
+
+#if WITH_DEV_AUTOMATION_TESTS
+// Tests only: called at the steps of a replace or remove (POSIX), with the name beside the file it acts on there, so a
+// test acts as another program would: "aside" (about to move the file there), "checked" (moved there and compared,
+// about to be put in place or removed) and "removed" (just removed).
+inline TFunction<void(const TCHAR* Step, const FString& Name)> BetweenSteps;
+#endif
+inline void Step(const TCHAR* Name, const FString& At)
+{
+#if WITH_DEV_AUTOMATION_TESTS
+	if (BetweenSteps) BetweenSteps(Name, At);
+#endif
+}
 
 #if PLATFORM_WINDOWS
 // The path Windows opened, every link and junction on the way followed, with forward slashes; empty when unknown.
@@ -155,42 +174,115 @@ inline FString BesideName(const FString& Leaf, const TCHAR* Kind)
 	return FString::Printf(TEXT(".%s.%s-%u-%u"), *Leaf, Kind, uint32(FPlatformProcess::GetCurrentProcessId()), Next.fetch_add(1) + 1);
 }
 
-// The file at From put at To only where none is: a link, which never replaces a file, then From's name removed. A file
-// system without hard links puts it by renaming, which replaces one put at To in that instant. False (errno EEXIST)
-// when another file is at To: From then stays as it is.
-inline bool PutWhereNone(int Folder, const FString& From, const FString& To)
+#if PLATFORM_LINUX
+// renameat2's number, for a toolchain whose headers name none (its libc has no wrapper either).
+#if defined(SYS_renameat2)
+inline constexpr long RenameAt2 = SYS_renameat2;
+#elif defined(__x86_64__)
+inline constexpr long RenameAt2 = 316;
+#elif defined(__aarch64__)
+inline constexpr long RenameAt2 = 276;
+#endif
+#endif
+
+// The file at From moved to To within Folder only where nothing is at To, as one step that never replaces: false
+// (errno EEXIST) when a file is at To, From then left as it is. A file system that cannot move without replacing
+// refuses the move (errno), so nothing is replaced there either.
+inline bool MoveWhereNone(int Folder, const FString& From, const FString& To)
 {
 	const FTCHARToUTF8 Source(*From), Target(*To);
-	if (linkat(Folder, Source.Get(), Folder, Target.Get(), 0) == 0)
-	{
-		unlinkat(Folder, Source.Get(), 0); // the file stays at To under the link's name
-		return true;
-	}
-	if (errno == EEXIST) return false;
-	return (errno == EPERM || errno == EOPNOTSUPP || errno == EMLINK) && renameat(Folder, Source.Get(), Folder, Target.Get()) == 0;
+#if PLATFORM_LINUX
+	return syscall(RenameAt2, Folder, Source.Get(), Folder, Target.Get(), 1u /* RENAME_NOREPLACE */) == 0;
+#elif PLATFORM_APPLE
+	return renameatx_np(Folder, Source.Get(), Folder, Target.Get(), RENAME_EXCL) == 0;
+#else
+	errno = ENOTSUP;
+	return false;
+#endif
 }
 
-// The file at Leaf moved aside within its folder, so no other writer reaches it while it is checked: OutAside names
-// where it now is. False with Error ENOENT when nothing is at Leaf; a link or a folder there is never moved (EPERM).
-inline bool MoveAside(int Folder, const FString& Leaf, FString& OutAside, int& Error)
+// All of Bytes written to File from where it stands.
+inline bool WriteAll(int File, TArrayView<const uint8> Bytes)
 {
+	const uint8* Next = Bytes.GetData();
+	int64 Left = Bytes.Num();
+	while (Left > 0)
+	{
+		const ssize_t Wrote = write(File, Next, Left);
+		if (Wrote <= 0) return false;
+		Next += Wrote;
+		Left -= Wrote;
+	}
+	return true;
+}
+
+// The file at Leaf moved aside within its folder to a name no file has (Step "aside"), where no writer that opens it
+// by its name reaches it, and opened there: OutHeld (-1 when it could not be) is what the checks go through, so they
+// compare the file itself, not whatever has the name then. False with Error ENOENT when nothing is at Leaf; a link or a
+// folder there is never moved (EPERM).
+inline bool MoveAside(int Folder, const FString& Leaf, FString& OutAside, int& OutHeld, int& Error)
+{
+	OutHeld = -1;
 	if (!StampIn(Folder, Leaf, Error).bValid)
 	{
 		Error = Error == ENOENT ? ENOENT : EPERM;
 		return false;
 	}
 	OutAside = BesideName(Leaf, TEXT("mcp-aside"));
-	const bool bMoved = renameat(Folder, TCHAR_TO_UTF8(*Leaf), Folder, TCHAR_TO_UTF8(*OutAside)) == 0;
+	Step(TEXT("aside"), OutAside);
+	const bool bMoved = MoveWhereNone(Folder, Leaf, OutAside);
 	Error = bMoved ? 0 : errno;
+	if (bMoved) OutHeld = openat(Folder, TCHAR_TO_UTF8(*OutAside), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
 	return bMoved;
 }
 
-// A file moved aside that is not this call's put back at Leaf: Why, and when another file was put at Leaf meanwhile,
-// that the one moved aside stays beside it, and where.
+// Why the file held open is not Expected, compared through its descriptor (nullptr when it is).
+inline const TCHAR* NotExpected(int Held, const FMcpProjectFileStamp& Expected)
+{
+	struct stat Stat;
+	if (Held < 0 || fstat(Held, &Stat) != 0) return TEXT("it could not be opened to be checked, and it is left as it is");
+	return StampOf(Stat) == Expected ? nullptr : OtherFile;
+}
+
+// A file moved aside put back at Leaf: Why, and when another file was put at Leaf meanwhile, that the one moved aside
+// stays beside it, and where.
 inline FString MoveBack(int Folder, const FString& Aside, const FString& Leaf, const TCHAR* Why)
 {
-	if (PutWhereNone(Folder, Aside, Leaf)) return Why;
-	return FString::Printf(TEXT("%s; another file was put there meanwhile, and the one that was there is kept beside it as %s"), Why, *Aside);
+	if (MoveWhereNone(Folder, Aside, Leaf)) return Why;
+	return FString::Printf(TEXT("%s; %s, so it is kept beside it as %s"), Why, errno == EEXIST ? TEXT("another file was put there meanwhile") : TEXT("it could not be put back"), *Aside);
+}
+
+// What the file held open holds now copied to a file of its own beside Leaf: its name, or empty when it could not be.
+inline FString CopyBeside(int Folder, const FString& Leaf, int Held)
+{
+	const FString Name = BesideName(Leaf, TEXT("mcp-kept"));
+	const int Out = openat(Folder, TCHAR_TO_UTF8(*Name), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0664);
+	TArray<uint8> Buffer;
+	Buffer.SetNumUninitialized(1 << 16);
+	ssize_t Got = 1;
+	for (off_t At = 0; Out >= 0 && Got > 0; At += Got)
+	{
+		Got = pread(Held, Buffer.GetData(), Buffer.Num(), At);
+		if (Got > 0 && !WriteAll(Out, TArrayView<const uint8>(Buffer.GetData(), int32(Got)))) Got = -1;
+	}
+	if (Out >= 0) close(Out);
+	if (Out >= 0 && Got < 0) unlinkat(Folder, TCHAR_TO_UTF8(*Name), 0); // a part copy is not what was written
+	return Out >= 0 && Got == 0 ? Name : FString();
+}
+
+// The file moved aside (Aside, held open as Held) removed while it is still Expected: a program that had it open
+// before it was moved can still write it, so it is compared again right before it goes (changed: put back at Leaf
+// with bPutBack, else kept at Aside, and the text says so) and right after (changed as it went: what was written is
+// copied beside Leaf first). Empty when it went unchanged.
+inline FString RemoveAside(int Folder, const FString& Leaf, const FString& Aside, int Held, const FMcpProjectFileStamp& Expected, bool bPutBack)
+{
+	const TCHAR* const Wrote = TEXT("another program wrote to it since it was checked, and it is left as it is");
+	if (NotExpected(Held, Expected)) return bPutBack ? MoveBack(Folder, Aside, Leaf, Wrote) : FString::Printf(TEXT("another program wrote to the file that was there since it was checked, and it is kept beside it as %s"), *Aside);
+	if (unlinkat(Folder, TCHAR_TO_UTF8(*Aside), 0) != 0) return bPutBack ? MoveBack(Folder, Aside, Leaf, TEXT("it could not be removed")) : FString::Printf(TEXT("the file that was there could not be removed, and is kept beside it as %s"), *Aside);
+	Step(TEXT("removed"), Aside);
+	if (!NotExpected(Held, Expected)) return FString();
+	const FString Kept = CopyBeside(Folder, Leaf, Held);
+	return FString::Printf(TEXT("another program wrote to the file that was there as it was removed, and what it wrote %s"), Kept.IsEmpty() ? TEXT("could not be kept") : *(TEXT("is kept beside it as ") + Kept));
 }
 #endif
 
