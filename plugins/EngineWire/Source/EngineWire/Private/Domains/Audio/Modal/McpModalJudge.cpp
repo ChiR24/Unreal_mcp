@@ -1,5 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#if MCP_HAS_EIGEN_HEADERS
+
 #include "Domains/Audio/Modal/McpModalSteps.h"
 
 #include "Domains/Audio/McpAudioPrivate.h"
@@ -153,3 +155,5 @@ TSharedPtr<FJsonObject> Report(const FInputs& In, const FDerived& Derived, const
     return Out;
 }
 } // namespace McpModalSteps
+
+#endif

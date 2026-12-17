@@ -1,5 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#if MCP_HAS_EIGEN_HEADERS
+
 // compile_impact_sound and audit_impact_sound: what a static mesh made of a material sounds like when struck, from the
 // vibration modes of the mesh itself (McpModalFem on McpModalVoxels), written as a MetaSound bank of the engine's own
 // band passes (McpModalGraph) and judged from the MetaSound played offline through the engine's generator, from the core
@@ -84,3 +86,25 @@ bool HandleModalActions(UEngineWireSubsystem* Self, const FString& RequestId, co
 #endif
 }
 } // namespace McpAudioHandlers
+
+#else
+#include "Domains/Audio/McpAudioPrivate.h"
+
+namespace McpAudioHandlers
+{
+// The modal solver's Eigen umbrella headers ship with UE 5.5 and later; a build without them reads the actions
+// unavailable (their records' availability.compiled) and is answered here.
+bool HandleModalActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload,
+                        TSharedPtr<FMcpBridgeWebSocket> Socket)
+{
+    if (Lower != TEXT("compile_impact_sound") && Lower != TEXT("audit_impact_sound"))
+    {
+        return false;
+    }
+    Self->SendAutomationError(Socket, RequestId,
+        FString::Printf(TEXT("%s needs the Eigen headers an engine of UE 5.5 or later ships; this build has none. Nothing was done."), *Lower),
+        TEXT("NOT_SUPPORTED_IN_VERSION"));
+    return true;
+}
+} // namespace McpAudioHandlers
+#endif

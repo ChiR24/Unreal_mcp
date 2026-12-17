@@ -47,19 +47,21 @@ bool PowerSpectrum(USoundBase* Sound, TSharedPtr<const TArray<double>>& OutSpect
     {
         return true;
     }
-    const double Samples = double(Wave->Duration) * Wave->GetImportedSampleRate() * FMath::Max(1, int32(Wave->NumChannels));
-    if (!(Samples <= MaxSpectrumSamples)) // mcp-cap: input the layer is refused; nothing is cut
-    {
-        OutError = FString::Printf(TEXT("%s holds %.0f million samples; a layer's sound is read for its spectrum up to %.0f million (about 11 minutes of 48 kHz stereo)."),
-                                   *Wave->GetPathName(), Samples / 1e6, MaxSpectrumSamples / 1e6);
-        return false;
-    }
     TArray<uint8> Pcm;
     uint32 Rate = 0;
     uint16 Channels = 0;
     if (!Wave->GetImportedSoundWaveData(Pcm, Rate, Channels) || Rate == 0 || Channels == 0)
     {
         return true;
+    }
+    // The samples across every channel, counted on the PCM itself: GetImportedSampleRate is absent before the engine
+    // that adds it, and the imported data answers the same count in every version.
+    const double Samples = double(Pcm.Num()) / double(sizeof(int16));
+    if (!(Samples <= MaxSpectrumSamples)) // mcp-cap: input the layer is refused; nothing is cut
+    {
+        OutError = FString::Printf(TEXT("%s holds %.0f million samples; a layer's sound is read for its spectrum up to %.0f million (about 11 minutes of 48 kHz stereo)."),
+                                   *Wave->GetPathName(), Samples / 1e6, MaxSpectrumSamples / 1e6);
+        return false;
     }
     constexpr int32 N = 4096;
     const int16* Data = reinterpret_cast<const int16*>(Pcm.GetData());

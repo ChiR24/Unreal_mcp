@@ -1,5 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#if MCP_HAS_EIGEN_HEADERS
+
 #include "Domains/Audio/Modal/McpModalSynth.h"
 
 namespace McpModalSynth
@@ -205,3 +207,5 @@ bool Model(const McpModalVoxels::FShape& Shape, const McpModalFem::FResult& Fem,
     return true;
 }
 } // namespace McpModalSynth
+
+#endif

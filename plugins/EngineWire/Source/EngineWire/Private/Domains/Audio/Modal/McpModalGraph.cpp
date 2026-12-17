@@ -1,5 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#if MCP_HAS_EIGEN_HEADERS
+
 #include "Domains/Audio/Modal/McpModalGraph.h"
 
 #if MCP_HAS_GRAPH_IR_METASOUND
@@ -96,4 +98,6 @@ McpMetaSoundRender::FJob Job(UMetaSoundSource& Sound, double SampleRate, double 
     return Out;
 }
 } // namespace McpModalGraph
+#endif
+
 #endif

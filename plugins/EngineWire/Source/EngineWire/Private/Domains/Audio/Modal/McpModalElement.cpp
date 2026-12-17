@@ -1,5 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#if MCP_HAS_EIGEN_HEADERS
+
 #include "Domains/Audio/Modal/McpModalElement.h"
 
 namespace McpModalFem
@@ -107,3 +109,5 @@ Eigen::MatrixXd RigidBasis(const TArray<FIntVector>& Nodes, const Eigen::VectorX
     return Factored.householderQ() * Eigen::MatrixXd::Identity(3 * Count, 6);
 }
 } // namespace McpModalFem
+
+#endif
