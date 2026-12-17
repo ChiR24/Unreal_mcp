@@ -136,9 +136,9 @@ FMcpProjectFileStamp StampAt(const FString& Root, const FString& Relative)
 	return Out;
 }
 
-// Stamped and read through one descriptor, so the bytes are those of the file the stamp names; a change made while it
-// is read moves its write time past the stamp, which a later compare then refuses. Opened without waiting (a pipe or a
-// device there is refused through the descriptor, never read).
+// Stamped before and after the read through one descriptor, so the bytes are those of the file the stamp names: a change
+// made while it is read moves its write time past the first stamp, and the read is refused. Opened without waiting (a
+// pipe or a device there is refused through the descriptor, never read).
 FString ReadAt(const FString& Root, const FString& Relative, int64 MaxBytes, TArray<uint8>& OutBytes, FMcpProjectFileStamp& OutStamp)
 {
 	FString Leaf;
@@ -150,13 +150,8 @@ FString ReadAt(const FString& Root, const FString& Relative, int64 MaxBytes, TAr
 	if (File < 0) return Error == ENOENT ? TEXT("") : FolderRefusal(Error);
 	struct stat Stat;
 	OutStamp = fstat(File, &Stat) == 0 ? StampOf(Stat) : FMcpProjectFileStamp();
-	if (!OutStamp.bValid)
-	{
-		close(File);
-		return TEXT("it is not a plain file, and it is left as it is");
-	}
 	const int64 Want = MaxBytes > 0 ? FMath::Min(MaxBytes, OutStamp.Size) : OutStamp.Size;
-	bool bRead = Want <= MAX_int32;
+	bool bRead = OutStamp.bValid && Want <= MAX_int32;
 	if (bRead) OutBytes.SetNumUninitialized(int32(Want));
 	for (int64 Done = 0; bRead && Done < Want;)
 	{
@@ -164,8 +159,11 @@ FString ReadAt(const FString& Root, const FString& Relative, int64 MaxBytes, TAr
 		bRead = Got > 0;
 		Done += bRead ? Got : 0;
 	}
+	Step(TEXT("read"), Leaf);
+	const bool bSteady = bRead && fstat(File, &Stat) == 0 && StampOf(Stat) == OutStamp;
 	close(File);
-	return bRead ? TEXT("") : TEXT("it could not be read whole");
+	return !OutStamp.bValid ? TEXT("it is not a plain file, and it is left as it is") : !bRead ? TEXT("it could not be read whole")
+		: bSteady ? TEXT("") : TEXT("it changed while it was read, so it is left as it is");
 }
 
 // The new bytes written to a file of their own beside it first; the file there is then moved aside, where no writer
@@ -194,13 +192,13 @@ FString ReplaceAt(const FString& Root, const FString& Relative, TArrayView<const
 	bool bPut = false;
 	if (!bWritten) Why = File < 0 ? NotOpened : !bOwn ? TEXT("its new file could not be closed to other users, so nothing was changed") : TEXT("the write failed");
 	else if (!MoveAside(Folder, Leaf, Aside, Held, Error)) Why = Error == ENOENT ? Gone : Error == EPERM ? OtherFile : TEXT("it could not be moved aside to be checked");
-	else if (const TCHAR* Other = NotExpected(Held, Expected)) Why = MoveBack(Folder, Aside, Leaf, Other);
-	else if (const TCHAR* Access = KeepAccess(Held, File)) Why = MoveBack(Folder, Aside, Leaf, Access);
+	else if (const TCHAR* Other = NotExpected(Held, Expected)) Why = MoveBack(Folder, Held, Aside, Leaf, Other);
+	else if (const TCHAR* Access = KeepAccess(Held, File)) Why = MoveBack(Folder, Held, Aside, Leaf, Access);
 	else
 	{
 		Step(TEXT("checked"), Aside);
 		bPut = MoveWhereNone(Folder, Made, Leaf);
-		if (!bPut) Why = errno == EEXIST ? FString::Printf(TEXT("%s; the one that was there is kept beside it as %s"), Taken, *Aside) : MoveBack(Folder, Aside, Leaf, TEXT("it could not be put in place"));
+		if (!bPut) Why = errno == EEXIST ? FString::Printf(TEXT("%s; the one that was there is kept beside it as %s"), Taken, *Aside) : MoveBack(Folder, Held, Aside, Leaf, TEXT("it could not be put in place"));
 		else Why = RemoveAside(Folder, Leaf, Aside, Held, Expected, false);
 		if (bPut && !Why.IsEmpty()) Why = TEXT("the new bytes are in place, but ") + Why;
 	}
@@ -222,7 +220,7 @@ FString RemoveIfMade(const FString& Root, const FString& Relative, const FMcpPro
 	const int Folder = FolderFor(Root, Relative, false, Leaf, Error);
 	if (Folder < 0) return Error == ENOENT ? TEXT("") : FolderRefusal(Error);
 	if (!MoveAside(Folder, Leaf, Aside, Held, Error)) Why = Error == ENOENT ? TEXT("") : Error == EPERM ? OtherFile : TEXT("it could not be moved aside to be checked");
-	else if (const TCHAR* Other = NotExpected(Held, Made)) Why = MoveBack(Folder, Aside, Leaf, Other);
+	else if (const TCHAR* Other = NotExpected(Held, Made)) Why = MoveBack(Folder, Held, Aside, Leaf, Other);
 	else
 	{
 		Step(TEXT("checked"), Aside);

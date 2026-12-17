@@ -44,9 +44,10 @@ inline const TCHAR* const Gone = TEXT("the file was removed since it was checked
 inline const TCHAR* const InUse = TEXT("another program has it open for writing, and it is left as it is");
 
 #if WITH_DEV_AUTOMATION_TESTS
-// Tests only: called at the steps of a replace or remove (POSIX), with the name beside the file it acts on there, so a
-// test acts as another program would: "aside" (about to move the file there), "checked" (moved there and compared,
-// about to be put in place or removed) and "removed" (just removed).
+// Tests only: called at the steps of a read, replace or remove (POSIX), with the name beside the file it acts on there,
+// so a test acts as another program would: "read" (the bytes read, about to stamp the file again), "aside" (about to
+// move the file there), "checked" (moved there and compared, about to be put in place or removed) and "removed" (just
+// removed).
 inline TFunction<void(const TCHAR* Step, const FString& Name)> BetweenSteps;
 #endif
 inline void Step(const TCHAR* Name, const FString& At)
@@ -299,10 +300,26 @@ inline const TCHAR* KeepAccess(int From, int To)
 	return nullptr;
 }
 
-// A file moved aside put back at Leaf: Why, and when another file was put at Leaf meanwhile, that the one moved aside
-// stays beside it, and where.
-inline FString MoveBack(int Folder, const FString& Aside, const FString& Leaf, const TCHAR* Why)
+// Whether Name in Folder still names the file held as Held (its device and inode), so a file another program put at a
+// name this step moved a file to is never moved or removed for it. One put there between this check and the move or
+// removal right after it is not seen: no POSIX call moves or removes a name only while it names a given file.
+inline bool StillAt(int Folder, const FString& Name, int Held)
 {
+	struct stat At, Was;
+	return fstatat(Folder, TCHAR_TO_UTF8(*Name), &At, AT_SYMLINK_NOFOLLOW) == 0 && fstat(Held, &Was) == 0 && At.st_dev == Was.st_dev && At.st_ino == Was.st_ino;
+}
+
+// What a step says when the name it moved a file aside to names another program's file now, left as it is.
+inline FString AsideTaken(const FString& Aside)
+{
+	return FString::Printf(TEXT("another program put a file at %s, where it was moved aside, and that file is left as it is"), *Aside);
+}
+
+// A file moved aside (held open as Held, or -1 when it could not be opened there) put back at Leaf: Why, and when
+// another file was put at Leaf meanwhile, that the one moved aside stays beside it, and where.
+inline FString MoveBack(int Folder, int Held, const FString& Aside, const FString& Leaf, const TCHAR* Why)
+{
+	if (Held >= 0 && !StillAt(Folder, Aside, Held)) return FString::Printf(TEXT("%s; %s"), Why, *AsideTaken(Aside));
 	if (MoveWhereNone(Folder, Aside, Leaf)) return Why;
 	return FString::Printf(TEXT("%s; %s, so it is kept beside it as %s"), Why, errno == EEXIST ? TEXT("another file was put there meanwhile") : TEXT("it could not be put back"), *Aside);
 }
@@ -326,18 +343,25 @@ inline FString CopyBeside(int Folder, const FString& Leaf, int Held)
 	return Out >= 0 && Got == 0 ? Name : FString();
 }
 
-// The file moved aside (Aside, held open as Held) removed while it is still Expected: a program that had it open
-// before it was moved can still write it, so it is compared again right before it goes (changed: put back at Leaf
-// with bPutBack, else kept at Aside, and the text says so) and right after (changed as it went: what was written is
-// copied beside Leaf first). Empty when it went unchanged.
+// The file moved aside (Aside, held open as Held) removed while it is still Expected and still at Aside: a program that
+// had it open before it was moved can still write it, so it is compared again right before it goes (changed: put back
+// at Leaf with bPutBack, else kept at Aside, and the text says so) and right after (changed as it went: what was written
+// is kept beside Leaf, named); a file another program put at Aside is left as it is. Before it goes it gets a second
+// name beside Leaf (a hard link: the same file, its access too), so what is written into it as it goes keeps a name
+// until the check after; on a file system with no hard links it is copied then instead. Empty when it went unchanged.
 inline FString RemoveAside(int Folder, const FString& Leaf, const FString& Aside, int Held, const FMcpProjectFileStamp& Expected, bool bPutBack)
 {
 	const TCHAR* const Wrote = TEXT("another program wrote to it since it was checked, and it is left as it is");
-	if (NotExpected(Held, Expected)) return bPutBack ? MoveBack(Folder, Aside, Leaf, Wrote) : FString::Printf(TEXT("another program wrote to the file that was there since it was checked, and it is kept beside it as %s"), *Aside);
-	if (unlinkat(Folder, TCHAR_TO_UTF8(*Aside), 0) != 0) return bPutBack ? MoveBack(Folder, Aside, Leaf, TEXT("it could not be removed")) : FString::Printf(TEXT("the file that was there could not be removed, and is kept beside it as %s"), *Aside);
+	if (NotExpected(Held, Expected)) return bPutBack ? MoveBack(Folder, Held, Aside, Leaf, Wrote) : FString::Printf(TEXT("another program wrote to the file that was there since it was checked, and it is kept beside it as %s"), *Aside);
+	if (!StillAt(Folder, Aside, Held)) return FString::Printf(TEXT("%s not removed: %s"), bPutBack ? TEXT("it was") : TEXT("the file that was there was"), *AsideTaken(Aside));
+	const FString Spare = BesideName(Leaf, TEXT("mcp-kept"));
+	const bool bSpare = linkat(Folder, TCHAR_TO_UTF8(*Aside), Folder, TCHAR_TO_UTF8(*Spare), 0) == 0;
+	// Why, the second name gone first (when it still names the file).
+	const auto DropSpare = [&](const FString& Why) { if (bSpare && StillAt(Folder, Spare, Held)) unlinkat(Folder, TCHAR_TO_UTF8(*Spare), 0); return Why; };
+	if (unlinkat(Folder, TCHAR_TO_UTF8(*Aside), 0) != 0) return DropSpare(bPutBack ? MoveBack(Folder, Held, Aside, Leaf, TEXT("it could not be removed")) : FString::Printf(TEXT("the file that was there could not be removed, and is kept beside it as %s"), *Aside));
 	Step(TEXT("removed"), Aside);
-	if (!NotExpected(Held, Expected)) return FString();
-	const FString Kept = CopyBeside(Folder, Leaf, Held);
+	if (!NotExpected(Held, Expected)) return DropSpare(FString());
+	const FString Kept = bSpare ? Spare : CopyBeside(Folder, Leaf, Held);
 	return FString::Printf(TEXT("another program wrote to the file that was there as it was removed, and what it wrote %s"), Kept.IsEmpty() ? TEXT("could not be kept") : *(TEXT("is kept beside it as ") + Kept));
 }
 #endif

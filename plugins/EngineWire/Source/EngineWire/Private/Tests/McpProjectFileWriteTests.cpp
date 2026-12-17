@@ -63,17 +63,13 @@ bool FMcpProjectFileWriteTest::RunTest(const FString& Parameters)
 	Files.DeleteDirectory(*Outside, false, true);
 	Files.MakeDirectory(*Outside, true);
 
-	FString Error;
-	FString Read;
-	TestTrue(TEXT("control: a file in a new folder inside the project is written"),
-		McpWriteProjectText(Folder / TEXT("New/plain.txt"), TEXT("plain"), Error));
-	TestTrue(TEXT("control: it holds the text"),
-		FFileHelper::LoadFileToString(Read, *(Folder / TEXT("New/plain.txt"))) && Read == TEXT("plain"));
+	FString Error, Read;
+	TestTrue(TEXT("control: a file in a new folder inside the project is written"), McpWriteProjectText(Folder / TEXT("New/plain.txt"), TEXT("plain"), Error));
+	TestTrue(TEXT("control: it holds the text"), FFileHelper::LoadFileToString(Read, *(Folder / TEXT("New/plain.txt"))) && Read == TEXT("plain"));
 	TestTrue(TEXT("control: it is overwritten, not appended to"),
 		McpWriteProjectText(Folder / TEXT("New/plain.txt"), TEXT("p"), Error)
 			&& FFileHelper::LoadFileToString(Read, *(Folder / TEXT("New/plain.txt"))) && Read == TEXT("p"));
-	TestFalse(TEXT("a file outside the project is refused"),
-		McpWriteProjectText(Outside / TEXT("direct.txt"), TEXT("x"), Error));
+	TestFalse(TEXT("a file outside the project is refused"), McpWriteProjectText(Outside / TEXT("direct.txt"), TEXT("x"), Error));
 	TestFalse(TEXT("nothing was written there"), FPaths::FileExists(Outside / TEXT("direct.txt")));
 
 	if (TestTrue(TEXT("a folder link out of the project is made"), MakeFolderLink(Link, Outside)))
@@ -83,10 +79,7 @@ bool FMcpProjectFileWriteTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("nothing reached the folder the link points at"), FPaths::FileExists(Outside / TEXT("escaped.txt")));
 		RemoveFolderLink(Link);
 	}
-	if (!Files.DirectoryExists(*Link))
-	{
-		Files.DeleteDirectory(*Folder, false, true);
-	}
+	if (!Files.DirectoryExists(*Link)) Files.DeleteDirectory(*Folder, false, true);
 	Files.DeleteDirectory(*Outside, false, true);
 	return true;
 }
@@ -141,8 +134,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	"EngineWire.Foundation.ProjectFileRaces",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
-// The replace and remove steps with another program acting between them: at a name beside the file, at the file's own
-// name, and through a descriptor it opened before the step began. Nothing another program wrote is replaced or lost.
+// The read, replace and remove steps with another program acting between them: at a name beside the file, at the
+// file's own name, and through a descriptor it opened before the step began. Nothing another program wrote is replaced or lost.
 bool FMcpProjectFileRacesTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -190,11 +183,21 @@ bool FMcpProjectFileRacesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("replace: the file put there stays"), Load(File) == Planted);
 	TestTrue(TEXT("replace: the one that was there is kept beside it, named"), !Name.IsEmpty() && Load(Folder / Name) == Theirs && Why.Contains(Name));
 	TestFalse(TEXT("replace: nothing is stamped as put"), Put.bValid);
+	Files.Delete(*(Folder / Name), false, true, true);
+
+	// A file another program puts at the aside name after the check (a new file moved over it) is never moved or removed
+	// for the one that was there: a remove is refused and a replace reported, and that file stays, named.
+	McpProjectFileOpen::BetweenSteps = [&, Swap = Folder / TEXT("swap.tmp")](const TCHAR* Step, const FString& At) { if (FCString::Strcmp(Step, TEXT("checked")) == 0 && FFileHelper::SaveArrayToFile(Planted, *Swap)) Name = rename(TCHAR_TO_UTF8(*Swap), TCHAR_TO_UTF8(*(Folder / At))) == 0 ? At : FString(); };
+	Fresh(Theirs);
+	TestTrue(TEXT("remove: refused when a file is put at the aside name, which stays"), !McpRemoveProjectFile(File, Kept, Why) && !Name.IsEmpty() && Load(Folder / Name) == Planted && Why.Contains(Name));
+	Files.Delete(*(Folder / Name), false, true, true);
+	Fresh(Theirs);
+	TestTrue(TEXT("replace: reported when a file is put at the aside name, which stays"), !McpReplaceProjectFile(File, Ours, Kept, Put, Why) && Load(File) == Ours && Load(Folder / Name) == Planted && Why.Contains(Name));
 	McpProjectFileOpen::BetweenSteps = nullptr;
 	Files.Delete(*(Folder / Name), false, true, true);
 
 	// A program that had the file open writes to it after it was checked: a remove puts it back, a replace keeps it beside
-	// the new file, named, and a write as the file is removed is copied beside it, named.
+	// the new file, named, and a write as the file is removed is kept beside it, named (a second name it got first).
 	Fresh(Ours);
 	{
 		FEarlyWriter Writer(File, TEXT("checked"));
@@ -217,7 +220,12 @@ bool FMcpProjectFileRacesTest::RunTest(const FString& Parameters)
 	}
 	const TArray<FString> Copied = Beside(Folder, TEXT("race.dna"), TEXT("mcp-kept"));
 	TestFalse(TEXT("remove: the file is removed"), FPaths::FileExists(File));
-	TestTrue(TEXT("remove: what the early writer wrote is copied beside it, named"), Copied.Num() == 1 && Load(Folder / Copied[0]) == Bytes("ourslate") && Why.Contains(Copied[0]));
+	TestTrue(TEXT("remove: what the early writer wrote is kept beside it, named"), Copied.Num() == 1 && Load(Folder / Copied[0]) == Bytes("ourslate") && Why.Contains(Copied[0]));
+
+	// A program that had the file open writes to it while it is read: the read is refused, so no backup mixes two versions.
+	Fresh(Theirs);
+	const bool bReadMixed = [&] { FEarlyWriter Writer(File, TEXT("read")); return McpReadProjectFile(File, Read, Put, Why); }();
+	TestTrue(TEXT("read: refused, saying the file changed, when an early writer writes while it is read"), !bReadMixed && Why.Contains(TEXT("changed while it was read")) && Load(File) == Bytes("theirslate"));
 
 	// Without another program the steps leave nothing beside the file.
 	Files.DeleteDirectory(*Folder, false, true);
