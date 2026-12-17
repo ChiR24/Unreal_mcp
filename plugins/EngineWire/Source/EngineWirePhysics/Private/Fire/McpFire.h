@@ -126,10 +126,19 @@ struct FSpec
     FWeatherBox Box;
     TArray<int32> Watch;               // cells the report and Play test follow
     TArray<FString> Unmapped;          // actors whose fuel came from the default
+    int32 Hidden = 0;                  // actors the ground traces passed through: outside the caller's paths, never named
     int32 MaxBoxes = 32, MaxSamples = 64;
     double Tolerance = 0.02;
 };
 bool ReadSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const TArray<const AActor*>& Ignore, FSpec& Out, FString& Why, FString& Code);
+
+/** The ground under every cell by the level's own visibility traces straight down, from TraceSpanCm above Grid.Origin.Z
+ *  to as far below (McpFireGround.cpp): Grid.Z (NaN where nothing was met) and each cell's fuel model Number (the one
+ *  ByActor gives the actor met, else Default); Unmapped the actors met that ByActor names not. An actor the caller may
+ *  not see is passed through, as if absent, and counted in Hidden. */
+inline constexpr double TraceSpanCm = 1e5;
+void TraceGround(UWorld& World, const TArray<const AActor*>& Ignore, const TMap<const AActor*, int32>& ByActor, int32 Default, FGrid& Grid, TArray<int32>& Number,
+                 TArray<FString>& Unmapped, int32& Hidden);
 
 /** The report of a proof: per watched cell, totals, and the weather box. */
 TSharedPtr<FJsonObject> Report(const FSpec& Spec, const FBounds& Bounds);

@@ -75,6 +75,10 @@ TSharedPtr<FJsonObject> Report(const FSpec& Spec, const FBounds& B)
         }
         Out->SetArrayField(TEXT("defaultFuelOn"), Names);
     }
+    if (Spec.Hidden > 0)
+    {
+        Out->SetNumberField(TEXT("actorsOutsidePaths"), Spec.Hidden); // passed through by the ground traces, never named
+    }
     const TSharedPtr<FJsonObject> Weather = MakeShared<FJsonObject>();
     for (int32 A = 0; A < AxisCount; ++A)
     {

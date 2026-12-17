@@ -16,7 +16,8 @@
  * is met. compile writes the fire director Blueprint and its cells, shows the fire through a material
  * made with the material tools, and keeps a Play test that each watched cell burns inside its proven bounds in the
  * running game; again over seven fuels at once, its graph one loop over the fuels, with a Play test of its own. A
- * missing fuel actor, too many cells, a timeScale of 0 (before anything is written) and Play are refused.
+ * missing fuel actor, too many cells, a timeScale of 0 (before anything is written) and Play are refused. A mesa 1.5 km
+ * up is found once center.z says where to look.
  */
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -41,6 +42,7 @@ const ON_PLANTER = { x: -1500, y: Y - 1500, z: 0 };
 const CHAPARRAL = 1.49246584, CHAPARRAL_DROUGHT = 1.78031132;
 const GRASS_UNDER_DRY = 0.87216146, GRASS_UNDER_WET = 0.70739869, GRASS_UNDER_MID = 0.78199185;
 const MOIST_RANGE = { tenHourPct: [6, 9], hundredHourPct: [8, 12], liveHerbPct: [60, 120] };
+const MESA = `FMesa_${ts}`, MESA_AT = { x: 300000, y: Y, z: 0 };
 
 const testCases = [
   { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: `FireSpread_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
@@ -97,6 +99,16 @@ const testCases = [
     { path: `${R}.watch.0.loMinutes`, gte: 12.7 / 1.40369678, label: 'no sooner than the 12.7 m to the planter\'s near corner at the no-wind rate' },
     { path: `${R}.watch.0.tightness`, equals: 1, label: 'a point weather' }] },
   { scenario: 'Cleanup: the planter', toolName: 'control_actor', arguments: { action: 'delete', actorName: PLANTER }, expected: 'success' },
+
+  { scenario: 'Setup: a 12 m mesa top 1.5 km up, far east', toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: MESA, location: { x: MESA_AT.x, y: MESA_AT.y, z: 150000 }, scale: [12, 12, 1] }, expected: 'success' },
+  { scenario: 'ERROR: looked for at the origin\'s height, the mesa is out of the traces\' reach, and the refusal says so', toolName: 'animation_physics', arguments: { action: 'audit_fire_spread', center: MESA_AT, sizeCm: { x: 1000, y: 1000 } }, expected: 'error|INVALID_ARGUMENT', timeoutMs: 120000, assertions: [
+    { path: 'structuredContent.message', includes: 'No ground under the region', label: 'the cause named' },
+    { path: 'structuredContent.message', includes: 'center.z', label: 'and what to give' }] },
+  { scenario: 'AUDIT: with center.z at the mesa, its top burns', toolName: 'animation_physics', arguments: { action: 'audit_fire_spread', center: { ...MESA_AT, z: 150000 }, sizeCm: { x: 1000, y: 1000 }, watch: [{ x: MESA_AT.x + 400, y: MESA_AT.y, z: 0 }] }, expected: 'success', timeoutMs: 120000, assertions: [
+    { path: `${R}.verdict`, equals: 'proven', label: 'proven' },
+    { path: `${R}.watch.0.z`, approximately: 150050, tolerance: 1, label: 'on the mesa\'s top' },
+    { path: `${R}.watch.0.seenLoMinutes`, approximately: 4 / 1.40369678, tolerance: 0.001, label: 'four cells at the no-wind rate' }] },
+  { scenario: 'Cleanup: the mesa', toolName: 'control_actor', arguments: { action: 'delete', actorName: MESA }, expected: 'success' },
 
   { scenario: 'AUDIT: chaparral by default, at the default moisture', toolName: 'animation_physics', arguments: { action: 'audit_fire_spread', ...REGION, fuels: [{ actorName: ROAD, fuelModel: 0 }], fuelModel: 4, ignitions: [IGNITE], watch: [EAST] }, expected: 'success', timeoutMs: 300000, assertions: [
     { path: `${R}.verdict`, equals: 'proven', label: 'proven' },

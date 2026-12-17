@@ -17,7 +17,7 @@ const RANGE = (description: string, minimum: number, maximum: number): JsonObjec
 });
 
 const FIRE_IN: Record<string, JsonObject> = {
-  center: XYZ('The region\'s centre, cm (default the origin); z is ignored.'),
+  center: XYZ('The region\'s centre, cm (default the origin). z is the height the ground is looked for around: each cell\'s ground is the first surface a trace straight down from 1 km above z to 1 km below meets; a region whose traces meet nothing is refused INVALID_ARGUMENT naming that window.'),
   sizeCm: XYZ('The region\'s extent along X and Y, cm (default 4000 by 4000), above 0. The cells it makes at cellCm (each side at least 2) are counted before any is made: more than 6400 is refused INVALID_ARGUMENT naming the count.'),
   cellCm: { type: 'number', minimum: 25, maximum: 2000, description: 'A cell\'s side, cm (default 100); at most 6400 cells.' },
   maxSlope: { type: 'number', minimum: 0.05, maximum: 10, description: 'A step climbing or dropping more than this over its run is not crossed, as a wall or a cliff (default 1: 45 degrees).' },
@@ -41,13 +41,14 @@ const FIRE_OUT: Record<string, JsonObject> = {
   verdict: { type: 'string', enum: ['proven', 'unbounded', 'fault'], description: 'proven: every watched cell burns, under any weather in the box, between its bounds; unbounded: some weather in the box may never bring the fire to a watched cell (its moisture reaches extinction, or a firebreak holds); fault: a sampled weather fell outside the proof (an error of this action).' },
   grid: OBJ('nx, ny, cellCm, cells, burnable, fuels (per model in use: fuelModel, name, cells, baseRateMMin and reactionIntensityKWM2 at the box\'s centre weather, no wind or slope).'),
   defaultFuelOn: { type: 'array', items: { type: 'string' }, description: 'Actors the ground lay on that fuels did not name: they took fuelModel.' },
+  actorsOutsidePaths: { type: 'integer', description: 'Actors outside the paths this caller may see that the ground traces met: passed through as if absent, counted and never named (absent when none).' },
   weather: OBJ('The weather box, each axis [low, high] in the units it was given.'),
   ignitions: ROWS('The ignition cells\' centres, {x, y, z}.'),
   watch: ROWS('Per watched cell: x, y, z, fuelModel, bounded, loMinutes and hiMinutes (the proven arrival bounds, rounded outward; -1 where none), seenLoMinutes and seenHiMinutes (the sampled weathers\' range), tightness (the sampled range over the proven one).'),
   proof: OBJ('boxes, samples, samplesOutside (0 unless the action is at fault), worstRelativeWidth, reachedCells (proven to burn), mayBeReachedCells.'),
 };
 
-const SUMMARY_MODEL = 'The region\'s ground is cut into square cells by straight-down visibility traces, each cell given the fuel model of the actor it lies on. Each cell\'s spread rate along 16 directions is Rothermel\'s surface fire model (1972, with Albini\'s 1976 changes, as Andrews 2018 and BehavePlus run it: moisture and mineral damping, the live moisture of extinction, the wind factor with its wind limit and the slope factor added as vectors on the cell\'s slope plane, and the elliptical front of Anderson\'s 1983 length to width with the ignition at its rear focus). The fire\'s arrival at every cell is the least travel time over a 16-neighbour stencil, each step\'s time half its length over each end cell\'s rate (minimum travel time, Finney 2002). The weather is a box of ranges: the model is evaluated in outward-rounded interval arithmetic over sub-boxes of it (cut where the enclosure is widest), and the least travel time with each rate at its proven upper bound is a lower bound on every weather\'s arrival, and at its lower bound an upper bound, since least travel time only grows with a step\'s time; sampled weathers give the range actually seen beside it.';
+const SUMMARY_MODEL = 'The region\'s ground is cut into square cells by straight-down visibility traces around center.z, each cell given the fuel model of the actor it lies on and the slope of the burnable ground around it. Each cell\'s spread rate along 16 directions is Rothermel\'s surface fire model (1972, with Albini\'s 1976 changes, as Andrews 2018 and BehavePlus run it: moisture and mineral damping, the live moisture of extinction, the wind factor with its wind limit and the slope factor added as vectors on the cell\'s slope plane, and the elliptical front of Anderson\'s 1983 length to width with the ignition at its rear focus). The fire\'s arrival at every cell is the least travel time over a 16-neighbour stencil, each step\'s time half its length over each end cell\'s rate (minimum travel time, Finney 2002). The weather is a box of ranges: the model is evaluated in outward-rounded interval arithmetic over sub-boxes of it (cut where the enclosure is widest), and the least travel time with each rate at its proven upper bound is a lower bound on every weather\'s arrival, and at its lower bound an upper bound, since least travel time only grows with a step\'s time; sampled weathers give the range actually seen beside it.';
 
 export const FIRE_SPREAD_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
@@ -86,7 +87,7 @@ export const FIRE_SPREAD_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
     parentTool: T, id: `${T}.audit_fire_spread`, action: 'audit_fire_spread', family: F,
     topics: ['fire spread time', 'how fast fire spreads', 'fire arrival time', 'rate of spread', 'firebreak check', 'will the fire reach'],
-    summary: `Work out, changing nothing, how a fire would spread over a level's ground and prove when it reaches each watched place. ${SUMMARY_MODEL} Refused: ACTOR_NOT_FOUND, INVALID_ARGUMENT, PIE_ACTIVE, EDITOR_NOT_READY.`,
+    summary: `Work out, changing nothing, how a fire would spread over a level's ground and prove when it reaches each watched place. ${SUMMARY_MODEL} The fire's own cells are no ground; an actor outside the caller's paths is passed through, counted (actorsOutsidePaths) and never named. Refused: ACTOR_NOT_FOUND, INVALID_ARGUMENT, PIE_ACTIVE, EDITOR_NOT_READY.`,
     whenToUse: ['Checking how soon a fire reaches a place, or whether a firebreak holds, under a range of weather, before making it.'],
     whenNotToUse: ['Making the fire in the level (compile_fire_spread).'],
     inputProps: FIRE_IN,
