@@ -89,8 +89,9 @@ bool PlaceDirector(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const 
     const AActor* Flown = Out.Director ? FlownBy(*Out.Director) : nullptr;
     if (Flown && Flown != Spec.Aircraft)
     {
+        const FString Other = McpCapabilityPrincipal::ActiveRequestPermitsObject(Flown) ? Flown->GetActorLabel() : FString(TEXT("another aircraft"));
         Why = FString::Printf(TEXT("%s already flies %s: compiling %s into it would take that aircraft's director away. Name another director (actorName), or leave actorName out for one of its own."),
-                              *Out.Name, *Flown->GetActorLabel(), *Spec.Aircraft->GetActorLabel());
+                              *Out.Name, *Other, *Spec.Aircraft->GetActorLabel());
         Code = TEXT("DIRECTOR_IN_USE");
         return false;
     }
