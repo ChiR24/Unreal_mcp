@@ -18,8 +18,9 @@
  * refused); the first car's kept test, run again after it, still drives the first car at its own 60 km/h. A driver
  * whose Blueprint also serves another actor (as drivers placed before each car got a Blueprint of its own all shared
  * one) is replaced, under its own name, by one on a Blueprint of its own, the shared Blueprint left as it was. Wheel
- * Blueprints asked into engine content, or into a folder whose name holds "//", refuse the compile before anything is
- * written or looked up, and the car keeps the wheels it had. Audited in Play, a car whose body does not simulate and a
+ * Blueprints asked into engine content, or into a folder whose name holds "//", and a driver named after a car whose
+ * label leaves no room for "_Driver" in a name, refuse the compile before anything is written or looked up, and the car
+ * keeps the wheels it had. Audited in Play, a car whose body does not simulate and a
  * car Chaos made no physics vehicle for (a wheel setup with no bone) answer with their loads from statics, no wheel
  * states, and say why.
  */
@@ -30,6 +31,8 @@ const ts = Date.now();
 const DIR = `/Game/MCPTest/VehicleAudit_${ts}`;
 const CAR = `AuditCar_${ts}`;
 const CAR_B = `AuditCarB_${ts}`;
+// a label 1018 characters long: <label>_Driver would be past the 1023 characters a name holds
+const CAR_B_LONG = `${'B'.repeat(1004)}_${ts}`;
 // where a driver Blueprint of its own goes: /Game/Vehicles/<level>/BP_<driver>
 const OWN = `/Game/Vehicles/VehicleAudit_${ts}`;
 const BODY = `AuditBody_${ts}`;
@@ -146,7 +149,8 @@ const testCases = [
     { path: `${R}.playTest.expect`, length: 3, label: 'one window per input' }] },
   { scenario: 'RUN: driven in the running game, the car follows the handling curve the model predicts', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:driveTest}'] }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
-  { scenario: 'ERROR: a second driver for a car that has one (two would fight over its inputs)', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: 1.5, speedKmh: 80, staticLoadsN: '${captured:loads}', wheelClassPath: `${DIR}/Tyred`, keepPlayTest: true, driverName: `${CAR}_Other` }, expected: 'error|CAR_ALREADY_DRIVEN' },
+  { scenario: 'ERROR: a second driver for a car that has one (two would fight over its inputs)', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: 1.5, speedKmh: 80, staticLoadsN: '${captured:loads}', wheelClassPath: `${DIR}/Tyred`, keepPlayTest: true, driverName: `${CAR}_Other` }, expected: 'error|CAR_ALREADY_DRIVEN', assertions: [
+    { path: 'structuredContent.message', includes: `${CAR}_Driver`, label: 'naming the driver it has' }] },
   { scenario: 'PROVE: the graph tyres, no held input up to a tenth of the full steering input spins it at 80 km/h', toolName: 'animation_physics', arguments: { action: 'audit_vehicle', actorName: CAR, speedsKmh: [80], proveKmh: 80, steerMax: 0.1, proofSeconds: 900 }, expected: 'success', timeoutMs: 1200000, assertions: [
     { path: `${R}.car.wheels.0.lateralSlipGraph`, equals: true, label: 'the graph modelled' },
     { path: `${R}.car.wheels.3.lateralSlipGraph`, equals: true, label: 'on every wheel' },
@@ -207,6 +211,11 @@ const testCases = [
     { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
   { scenario: 'ERROR: tuned wheel Blueprints asked into engine content, refused before anything is written', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR_B, understeerDegPerG: 2, speedKmh: 80, wheelClassPath: `/Engine/MCPTest_${ts}` }, expected: 'error|ENGINE_CONTENT' },
   { scenario: 'ERROR: tuned wheel Blueprints asked into a folder whose name holds "//", refused before anything there is looked up', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR_B, understeerDegPerG: 2, speedKmh: 80, wheelClassPath: `${DIR}//Tuned` }, expected: 'error|INVALID_PATH' },
+  { scenario: 'Setup: the second car\'s driver removed, so a new one would be named after the car', toolName: 'control_actor', arguments: { action: 'delete', actorName: `${CAR_B}_Driver` }, expected: 'success' },
+  { scenario: 'Setup: the second car relabelled with a 1018-character name', toolName: 'control_actor', arguments: { action: 'rename', actorName: CAR_B, newName: CAR_B_LONG }, expected: 'success' },
+  { scenario: 'ERROR: its driver\'s default name, <car>_Driver, past the 1023 characters a name holds, refused before anything is written', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR_B_LONG, understeerDegPerG: 1.5, speedKmh: 80, staticLoadsN: '${captured:loads}', wheelClassPath: `${DIR}/TunedB`, keepPlayTest: true }, expected: 'error|INVALID_ARGUMENT', assertions: [
+    { path: 'structuredContent.message', includes: 'driverName', label: 'asking for a driver name' }] },
+  { scenario: 'Setup: the second car\'s own label back', toolName: 'control_actor', arguments: { action: 'rename', actorName: CAR_B_LONG, newName: CAR_B }, expected: 'success' },
   { scenario: 'AUDIT: the second car keeps the wheels it had', toolName: 'animation_physics', arguments: { action: 'audit_vehicle', actorName: CAR_B, speedsKmh: [80] }, expected: 'success', timeoutMs: 60000, assertions: [
     { path: `${R}.car.wheels.0.wheelClass`, includes: `${DIR}/TunedB/`, label: 'the front on its tuned wheels' },
     { path: `${R}.car.wheels.3.wheelClass`, includes: `${DIR}/TunedB/`, label: 'and the rear' }] },
