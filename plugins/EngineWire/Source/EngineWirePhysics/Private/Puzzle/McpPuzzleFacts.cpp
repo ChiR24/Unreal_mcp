@@ -7,7 +7,6 @@
 #include "Puzzle/McpPuzzleDirector.h"
 
 #include "Domains/Play/Tests/McpPlayTests.h"
-#include "GameFramework/Actor.h"
 
 namespace McpPuzzle
 {
@@ -37,14 +36,14 @@ FString PuzzleWithin(const FString& Var, double Lo, double Hi) { return FString:
 } // namespace
 
 /** The Play test's facts at Hold (McpPuzzleDirector.h). */
-TArray<FString> PlayFacts(const FSpec& Spec, const FPlan& Plan, const FBuilt& Built, const FString& Director, double Hold)
+TArray<FString> PlayFacts(const FSpec& Spec, const FPlan& Plan, const FLayout& Layout, const FString& Director, double Hold)
 {
     TArray<FString> Facts;
     const FString At = FString::Printf(TEXT("at %g: "), Hold);
     // every jump's probe came down with its whole capsule on the platform it jumped to, standing on its top
-    for (int32 K = 0; K < Plan.Steps.Num() && K < Built.Data.Steps.Num(); ++K)
+    for (int32 K = 0; K < Plan.Steps.Num() && K < Layout.Data.Steps.Num(); ++K)
     {
-        const FReplayStep& S = Built.Data.Steps[K];
+        const FReplayStep& S = Layout.Data.Steps[K];
         if (!S.bJump)
         {
             continue;
@@ -62,15 +61,15 @@ TArray<FString> PlayFacts(const FSpec& Spec, const FPlan& Plan, const FBuilt& Bu
     {
         bool bOpen = true;
         for (const int32 Q : Spec.Gates[G].Plates) bOpen &= Down.Contains(Q);
-        const double Z = Built.Data.GateClosed[G].Z - (bOpen ? Built.Data.GateDrop[G] : 0.0);
-        Facts.Add(At + PuzzleWithin(McpPlayTests::AssertionName(Built.Gates[G]->GetActorLabel()) + TEXT(".location.z"), Z - 2.0, Z + 2.0));
+        const double Z = Layout.Data.GateClosed[G].Z - (bOpen ? Layout.Data.GateDrop[G] : 0.0);
+        Facts.Add(At + PuzzleWithin(McpPlayTests::AssertionName(Layout.Gates[G].Label) + TEXT(".location.z"), Z - 2.0, Z + 2.0));
     }
     // every bridge the plan dropped (its plate pressed at any step: it stays down) rests at its proven pitch, one the plan
     // never dropped still stands
     for (int32 R = 0; R < Spec.Bridges.Num(); ++R)
     {
-        const FString Pitch = McpPlayTests::AssertionName(Built.Planks[R]->GetActorLabel()) + TEXT(".rotation.pitch");
-        const FInterval& Rest = Built.Fits[R].PitchDeg;
+        const FString Pitch = McpPlayTests::AssertionName(Layout.Planks[R].Label) + TEXT(".rotation.pitch");
+        const FInterval& Rest = Layout.Fits[R].PitchDeg;
         const bool bDropped = Plan.Steps.ContainsByPredicate([&](const FAction& A) { return A.Kind == FAction::Shove && A.bToPlate && A.To == Spec.Bridges[R].Plate; });
         Facts.Add(At + (bDropped ? PuzzleWithin(Pitch, Rest.Lo - 1.5, Rest.Hi + 1.5) : PuzzleWithin(Pitch, 80.0, 90.0)));
     }
