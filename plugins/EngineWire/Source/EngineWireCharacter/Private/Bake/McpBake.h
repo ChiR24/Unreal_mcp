@@ -104,14 +104,15 @@ struct FBakeImage
  *  texels; texel row y at v = (y + 0.5) / R). Once Stop is set it ends at the next row. */
 void Rasterize(const FVector2d& A, const FVector2d& B, const FVector2d& C, int32 R, TFunctionRef<void(int32, int32, const FVector3d&)> Texel, const std::atomic<bool>* Stop = nullptr);
 /** Rings rings of dilation: an empty texel next to filled ones takes their mean (bNearest: the first one's value).
- *  Once Stop is set it ends at the next row, the image part dilated (its caller drops it). */
+ *  Once Stop is set it ends at the next row it scans or fills, the image part dilated (its caller drops it). */
 void Dilate(FBakeImage& Image, int32 Rings, bool bNearest, const std::atomic<bool>* Stop = nullptr);
 
 /** For every texel, the index of the nearest filled one (exact Euclidean feature transform), or INDEX_NONE when none is.
  *  Once Stop is set it ends at the next column or row, the transform part done (its caller drops the tile). */
 TArray<int32> NearestFilled(const FBakeImage& Image, const std::atomic<bool>* Stop = nullptr);
-/** Every empty texel takes the value of the filled texel Nearest names; the filled flags stay. */
-void FillEmpty(FBakeImage& Image, TArrayView<const int32> Nearest);
+/** Every empty texel takes the value of the filled texel Nearest names; the filled flags stay. Once Stop is set it ends
+ *  at the next row, the image part filled (its caller drops the tile). */
+void FillEmpty(FBakeImage& Image, TArrayView<const int32> Nearest, const std::atomic<bool>* Stop = nullptr);
 
 /** Mean curvature per vertex of a welded triangle mesh by the cotangent Laplacian over mixed Voronoi areas, positive
  *  where the surface bulges along Normals. */

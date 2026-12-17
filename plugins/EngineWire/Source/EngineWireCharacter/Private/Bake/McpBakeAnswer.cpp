@@ -25,8 +25,8 @@ namespace
 {
 /** Whether the meshes the bake read are still as it read them (game thread): the low mesh value for value, the high
  *  one by its fingerprint. OutPath names the first that changed or is gone. Each is read again only once its size is
- *  the size the bake read (a mesh reimported larger is changed before any of it is copied), so the copies stay within
- *  what the bake holds memory for: the low mesh as read, and the high one the worker let go. */
+ *  the size the bake read (a mesh reimported larger, or with more UV layers, is changed before any of it is copied), so
+ *  the copies stay within what the bake holds memory for: the low mesh as read, and the high one the worker let go. */
 bool InputsAsRead(const FBakeWork& W, FString& OutPath)
 {
 	FString Ignored;
@@ -45,7 +45,7 @@ bool InputsAsRead(const FBakeWork& W, FString& OutPath)
 	}
 	McpSpatial::FMesh High;
 	UStaticMesh* HighAsset = W.HighAsset.Get();
-	if (!HighAsset || HighAsset->GetPathName() != W.HighPath || McpCharWork::MeshReadTriangles(HighAsset) != W.HighReadTriangles
+	if (!HighAsset || HighAsset->GetPathName() != W.HighPath || McpCharWork::MeshReadBytes(HighAsset) != W.HighReadBytes
 		|| !McpSpatialMeshes::ReadStaticMesh(HighAsset, FTransform::Identity, High, Ignored) || McpCharRevision::Fingerprint(High) != W.HighFingerprint)
 	{
 		OutPath = W.HighPath;

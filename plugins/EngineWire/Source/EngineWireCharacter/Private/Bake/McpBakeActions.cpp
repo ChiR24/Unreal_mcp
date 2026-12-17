@@ -152,7 +152,7 @@ bool HandleBakeMeshMaps(UEngineWireSubsystem& Self, const FString& RequestId, co
 	W->LowName = Baked->GetName();
 	W->HighName = HighAsset->GetName();
 	W->HighPath = HighAsset->GetPathName();
-	W->HighReadTriangles = McpCharWork::MeshReadTriangles(HighAsset);
+	W->HighReadBytes = McpCharWork::MeshReadBytes(HighAsset);
 	W->LowAsset = Baked;
 	W->HighAsset = HighAsset;
 	const McpCharWork::FRun Run = McpCharWork::Begin(Self, RequestId, TEXT("manage_geometry bake_mesh_maps"));

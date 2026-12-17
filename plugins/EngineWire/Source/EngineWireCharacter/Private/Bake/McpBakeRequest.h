@@ -64,8 +64,9 @@ struct FTileMaps
 bool ReadLow(UStaticMesh* Mesh, FLow& Out, FString& Why);
 /** Bakes one tile's maps (u in [Tile, Tile + 1), v in [0, 1]) into M; once Stop is set the rest is left unbaked. */
 void BakeTile(const FLow& Low, const FHigh& High, const FOptions& Options, int32 Tile, FTileMaps& M, const std::atomic<bool>* Stop = nullptr);
-/** The curvature scale (98th percentile of Abs, the baked texels' |H|; Abs is reordered) when the options leave it 0. */
-double CurvatureRange(TArray<float>& Abs);
+/** The curvature scale (98th percentile of Abs, the baked texels' |H|) when the options leave it 0. Once Stop is set it
+ *  ends within 65536 texels and answers 1 (its caller drops the bake). */
+double CurvatureRange(TArrayView<const float> Abs, const std::atomic<bool>* Stop = nullptr);
 
 /** The maps a bake writes, in texture order: Normal, AO, Curvature, BentNormal, Height, ID, and BaseColor with slot
  *  colours. */

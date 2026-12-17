@@ -48,8 +48,11 @@ void Dilate(FBakeImage& Image, int32 Rings, bool bNearest, const std::atomic<boo
 		}
 		if (Grow.Num() == 0) return;
 		// Values come from texels filled before this ring (flag 1); the new ones are flagged 2 until the ring ends.
-		for (const int32 I : Grow)
+		for (int32 G = 0; G < Grow.Num(); ++G)
 		{
+			// A row's worth of texels between checks of the stop flag.
+			if (G % Image.W == 0 && Stop && Stop->load(std::memory_order_relaxed)) return;
+			const int32 I = Grow[G];
 			const int32 X = I % Image.W, Y = I / Image.W;
 			float* Out = &Image.Data[I * Image.C];
 			int32 Count = 0;
@@ -124,11 +127,15 @@ TArray<int32> NearestFilled(const FBakeImage& Image, const std::atomic<bool>* St
 	return Out;
 }
 
-void FillEmpty(FBakeImage& Image, TArrayView<const int32> Nearest)
+void FillEmpty(FBakeImage& Image, TArrayView<const int32> Nearest, const std::atomic<bool>* Stop)
 {
-	for (int32 I = 0; I < Image.W * Image.H; ++I)
-		if (!Image.Filled[I] && Nearest[I] != INDEX_NONE)
-			for (int32 C = 0; C < Image.C; ++C) Image.Data[I * Image.C + C] = Image.Data[Nearest[I] * Image.C + C];
+	for (int32 Y = 0; Y < Image.H; ++Y)
+	{
+		if (Stop && Stop->load(std::memory_order_relaxed)) return;
+		for (int32 I = Y * Image.W; I < (Y + 1) * Image.W; ++I)
+			if (!Image.Filled[I] && Nearest[I] != INDEX_NONE)
+				for (int32 C = 0; C < Image.C; ++C) Image.Data[I * Image.C + C] = Image.Data[Nearest[I] * Image.C + C];
+	}
 }
 
 TArray<double> MeanCurvature(TArrayView<const FVector3d> P, TArrayView<const int32> Indices, TArrayView<const FVector3d> Normals)

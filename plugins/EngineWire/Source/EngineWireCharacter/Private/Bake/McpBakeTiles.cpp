@@ -7,8 +7,6 @@
 #include "Engine/StaticMesh.h"
 #include "StaticMeshResources.h"
 
-#include <algorithm>
-
 namespace McpBake
 {
 bool ReadLow(UStaticMesh* Mesh, FLow& Out, FString& Why)
@@ -184,16 +182,42 @@ void BakeTile(const FLow& Low, const FHigh& High, const FOptions& O, int32 Tile,
 	for (FBakeImage* Image : {&M.Normal, &M.Height, &M.Ao, &M.Bent, &M.Curvature, &M.Id, &M.Color})
 	{
 		if (Stopped()) return;
-		if (Image->W) FillEmpty(*Image, Nearest);
+		if (Image->W) FillEmpty(*Image, Nearest, Stop);
 	}
 }
 
-double CurvatureRange(TArray<float>& Abs)
+double CurvatureRange(TArrayView<const float> Abs, const std::atomic<bool>* Stop)
 {
 	if (Abs.Num() == 0) return 1.0;
-	// The 98th percentile by selection (linear in the texels, where sorting every tile's texels took seconds).
-	const int32 K = FMath::Min(Abs.Num() - 1, int32(0.98 * Abs.Num()));
-	std::nth_element(Abs.GetData(), Abs.GetData() + K, Abs.GetData() + Abs.Num());
-	return FMath::Max(1e-6, double(Abs[K]));
+	// The 98th percentile by a two-pass radix selection on the floats' bits, which order as the values do (none is
+	// negative): the texel of rank K found by its high 16 bits, then by its low 16 among those sharing them. Linear in
+	// the texels like a selection in place, but it reorders nothing and can stop between blocks of texels.
+	const int64 K = FMath::Min<int64>(Abs.Num() - 1, int64(0.98 * Abs.Num()));
+	TArray<int64> Count;
+	int64 Below = 0; // texels ranked before the bucket found so far
+	uint32 High = 0;
+	for (int32 Pass = 0; Pass < 2; ++Pass)
+	{
+		Count.Init(0, 1 << 16);
+		for (int32 I = 0; I < Abs.Num(); ++I)
+		{
+			if ((I & 0xFFFF) == 0 && Stop && Stop->load(std::memory_order_relaxed)) return 1.0;
+			uint32 Bits = 0;
+			FMemory::Memcpy(&Bits, &Abs[I], sizeof(Bits));
+			if (Pass == 0) ++Count[Bits >> 16];
+			else if ((Bits >> 16) == High) ++Count[Bits & 0xFFFF];
+		}
+		int32 Bucket = 0;
+		while (Below + Count[Bucket] <= K) Below += Count[Bucket++];
+		if (Pass == 0) High = uint32(Bucket);
+		else
+		{
+			const uint32 Bits = (High << 16) | uint32(Bucket);
+			float Value = 0.0f;
+			FMemory::Memcpy(&Value, &Bits, sizeof(Value));
+			return FMath::Max(1e-6, double(Value));
+		}
+	}
+	return 1.0;
 }
 } // namespace McpBake

@@ -27,7 +27,7 @@ struct FBakeWork
 	// while the bake ran: the low mesh by its copy (Low), the high one by its fingerprint (the worker drops its copy).
 	TWeakObjectPtr<UStaticMesh> LowAsset, HighAsset;
 	uint64 HighFingerprint = 0;
-	int64 HighReadTriangles = 0; // what reading the high mesh copied (MeshReadTriangles), to see a larger one before it is read again
+	int64 HighReadBytes = 0; // what reading the high mesh holds (MeshReadBytes: its triangles and UV layers), to see a larger one before it is read again
 	TSharedPtr<FJsonObject> Result;
 	double Start = 0.0;
 	// The bake's part of the memory the compiles share, from before its inputs are read until it has answered.

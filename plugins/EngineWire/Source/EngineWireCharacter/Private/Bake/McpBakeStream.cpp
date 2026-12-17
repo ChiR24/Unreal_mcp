@@ -100,8 +100,9 @@ bool BakeStream(const FLow& Low, const FHigh& High, const FOptions& O, int32 Til
 	if (bDerive)
 	{
 		if (Stopped()) return false;
-		Out.CurvatureScale = CurvatureRange(Abs);
+		Out.CurvatureScale = CurvatureRange(Abs, Stop);
 		Abs.Empty();
+		if (Stopped()) return false;
 		FBakeImage Image;
 		Image.W = Image.H = O.Resolution;
 		Image.C = 1;

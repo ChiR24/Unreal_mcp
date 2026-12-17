@@ -146,6 +146,29 @@ bool FMcpBakeTest::RunTest(const FString& Parameters)
 	for (int32 I = 0; I < Gutter.W * Gutter.H; ++I)
 		bCopied &= Gutter.Data[I * 2] == float(Nearest[I]) && Gutter.Data[I * 2 + 1] == 1.0f;
 	TestTrue(TEXT("every empty texel holds its nearest filled texel's value"), bCopied);
+	// A stop already set: the dilation, the fill and the curvature selection end before their work.
+	const std::atomic<bool> Stopped(true);
+	FBakeImage Held;
+	Held.Init(4, 3, 1);
+	Held.Filled[0] = 1;
+	*Held.At(0, 0) = 5.0f;
+	Dilate(Held, 2, false, &Stopped);
+	TestTrue(TEXT("a stopped dilation fills nothing"), Held.Filled[1] == 0 && *Held.At(1, 0) == 0.0f);
+	FillEmpty(Held, NearestFilled(Held), &Stopped);
+	TestTrue(TEXT("a stopped fill copies nothing"), *Held.At(1, 0) == 0.0f && *Held.At(3, 2) == 0.0f);
+	// The curvature scale is the 98th percentile a selection in place finds, over zeros, ties and values spread across
+	// nine decades, past one block of 65536 texels.
+	FRandomStream Spread(11);
+	for (const int32 N : {1, 7, 1000, 70000})
+	{
+		TArray<float> Abs;
+		for (int32 I = 0; I < N; ++I) Abs.Add(I % 5 == 0 ? 0.0f : I % 7 == 0 ? 0.25f : Spread.FRand() * FMath::Pow(10.0f, Spread.FRandRange(-6.0f, 3.0f)));
+		TArray<float> Sorted = Abs;
+		Sorted.Sort();
+		const double Expected = FMath::Max(1e-6, double(Sorted[FMath::Min(N - 1, int32(0.98 * N))]));
+		TestEqual(FString::Printf(TEXT("the 98th percentile of %d texels"), N), CurvatureRange(Abs), Expected);
+		if (N == 70000) TestEqual(TEXT("a stopped selection answers 1"), CurvatureRange(Abs, &Stopped), 1.0);
+	}
 	FBakeImage Blank;
 	Blank.Init(4, 3, 1);
 	TestTrue(TEXT("an image with nothing filled names no texel"), !NearestFilled(Blank).ContainsByPredicate([](int32 J) { return J != INDEX_NONE; }));
