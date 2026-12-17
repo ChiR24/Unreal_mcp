@@ -89,6 +89,25 @@ FAuditOptions CompileOptions(const TSharedPtr<FJsonObject>& Payload, const FTune
     return Options;
 }
 
+/** A placed actor a latent reply finds again: by its weak pointer, else (a Blueprint compile replaced it) by its class
+ *  and label in the editor level, as the caller may see it. */
+struct FPlacedNow
+{
+    explicit FPlacedNow(const AActor* Actor) : Weak(Actor), Class(Actor ? Actor->GetClass() : nullptr), Label(Actor ? Actor->GetActorLabel() : FString()) {}
+    bool Held() const
+    {
+        if (Weak.IsValid())
+        {
+            return true;
+        }
+        UWorld* World = McpHandlerUtils::GetEditorWorld();
+        return World && McpPhysicsDirector::Placed(*World, Class.Get(), Label);
+    }
+    TWeakObjectPtr<const AActor> Weak;
+    TWeakObjectPtr<UClass> Class;
+    FString Label;
+};
+
 /** "Written before it: a, b." or "No Blueprint was written." */
 FString WrittenSentence(const TArray<TSharedPtr<FJsonValue>>& Written)
 {
@@ -246,12 +265,14 @@ bool HandleCompileVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId
     FCar Plain = Read;
     Plain.Movement = nullptr; // the proof runs off the game thread on plain data
     const FAuditOptions Options = CompileOptions(Payload, Targets, bAsync);
-    const TWeakObjectPtr<AActor> WeakCar(Actor), WeakDriver(Driver);
+    // the car and its driver by class and name too: a Blueprint compile while the proof runs (the car's, or the driver's
+    // by another compile) replaces the placed actors, and the reply finds them again
+    const FPlacedNow CarNow(Actor), DriverNow(Driver);
     const double Hold = Drive.StartSeconds + Drive.Steer.Num() * Drive.StepSeconds + 0.5;
     const FString Message = FString::Printf(TEXT("Vehicle compiled: %s tuned to %g deg/g at %.0f km/h"), *Actor->GetActorLabel(), Targets.UndersteerDegPerG, Targets.Speed * 0.036);
     McpPhysicsLatent::Run<TSharedPtr<FJsonObject>>(Bridge, RequestId, TEXT("animation_physics compile_vehicle"), [Plain, Options]() { return AuditCar(Plain, Options); },
-        [Socket, RequestId, Payload, Report, Facts, WeakCar, WeakDriver, bKeep, Hold, Message](UEngineWireSubsystem& Self, TSharedPtr<FJsonObject>& Proof) {
-            if (!WeakCar.IsValid() || (bKeep && !WeakDriver.IsValid()))
+        [Socket, RequestId, Payload, Report, Facts, CarNow, DriverNow, bKeep, Hold, Message](UEngineWireSubsystem& Self, TSharedPtr<FJsonObject>& Proof) {
+            if (!CarNow.Held() || (bKeep && !DriverNow.Held()))
             {
                 Self.SendAutomationResponse(Socket, RequestId, false, TEXT("The car was tuned, but it or its driver left the level before the proof finished: compile again."), Report, TEXT("ACTOR_NOT_FOUND"));
                 return;
