@@ -27,9 +27,14 @@ namespace McpMusicSteps
 {
 namespace
 {
-// The owner a compile writes into its MetaSound (McpAudioOutputs): a recompile rewrites an asset only this compiler
-// made, and one made by hand or by another compiler at assetPath is refused (ASSET_EXISTS).
-const TCHAR* const MusicOwner = TEXT("compile_adaptive_music");
+// The owner a compile writes into its MetaSound (McpAudioOutputs), keyed on the score's first stem: a recompile rewrites
+// an asset only this compiler made for a score that starts with the same Sound Wave, and one made by hand, by another
+// compiler or for another score at assetPath is refused (ASSET_EXISTS). Two scores whose first stems share a name (the
+// same default assetPath) never take each other's MetaSound.
+FString MusicOwner(const McpMusicScore::FScore& Score)
+{
+    return McpAudioOutputs::OwnerOf(TEXT("compile_adaptive_music"), *Score.Stems[0].Wave);
+}
 
 // What the worker reads and writes: the proof (the score, the graph as it began, the requests), the renders with their
 // share of the budget (kept as long as the run: its stems keep samples moved out of them), and what they measured. It
@@ -91,7 +96,7 @@ void Write(UEngineWireSubsystem& Self, FRun& Run)
     FString Error, Code;
     // Checked again: edits made to the asset while the proof played would be saved with the write (or lost if it is put
     // back), and an asset made there meanwhile is not this compile's.
-    McpAudioOutputs::FOutputs Outputs(MusicOwner);
+    McpAudioOutputs::FOutputs Outputs(MusicOwner(Run.Measured->Proving.Score));
     if (!SameStems(Run.Stems, Error, Code) || !Outputs.Check(Folder, Name, UMetaSoundSource::StaticClass(), Error, Code))
     {
         Self.SendAutomationError(Run.Socket, Run.RequestId, Error + Run.Untouched, Code.IsEmpty() ? FString(TEXT("CREATE_FAILED")) : Code);
@@ -197,7 +202,7 @@ void ProveLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr
     UMetaSoundSource* Existing = LoadObject<UMetaSoundSource>(nullptr, *(AssetPath + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
     // Refused before anything plays: engine content, the caller's paths, another kind of asset there, a MetaSound this
     // compiler did not make (ASSET_EXISTS), unsaved changes (UNSAVED_CHANGES).
-    if (bCompile && !McpAudioOutputs::FOutputs(MusicOwner).Check(FPackageName::GetLongPackagePath(AssetPath), Name, UMetaSoundSource::StaticClass(), Error, Code))
+    if (bCompile && !McpAudioOutputs::FOutputs(MusicOwner(Score)).Check(FPackageName::GetLongPackagePath(AssetPath), Name, UMetaSoundSource::StaticClass(), Error, Code))
     {
         Self->SendAutomationError(Socket, RequestId, Error, Code.IsEmpty() ? FString(TEXT("CREATE_FAILED")) : Code);
         return;

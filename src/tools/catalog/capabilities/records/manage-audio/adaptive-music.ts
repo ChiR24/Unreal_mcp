@@ -30,7 +30,7 @@ const SCORE = {
   bpm: { type: 'number', minimum: 30, maximum: 300, description: 'The tempo when known (30 to 300); otherwise it is found, and a piece whose beat the tracker hears at double or half speed can be given its own.' },
   crossfadeBeats: { type: 'number', minimum: 0, description: 'How long a change crossfades, beats (default 1, or half a beat on a beat quantum): shorter than the quantum, and when compiling it must end a block before the next change can land, or it is refused (INVALID_ARGUMENT).' },
   ...QUANTUM,
-  assetPath: { type: 'string', description: 'The MetaSound source, by package or object path (default /Game/Audio/Music/MS_<first stem>_Adaptive); a recompile replaces the graph of one compile_adaptive_music made, a MetaSound there made by hand or by another compiler is refused (ASSET_EXISTS), and one with unsaved edits too (UNSAVED_CHANGES).' },
+  assetPath: { type: 'string', description: 'The MetaSound source, by package or object path (default /Game/Audio/Music/MS_<first stem>_Adaptive); a recompile replaces the graph of one compile_adaptive_music made for a score with the same first stem, and a MetaSound there made by hand, by another compiler or for a score with another first stem is refused (ASSET_EXISTS), and one with unsaved edits too (UNSAVED_CHANGES).' },
 };
 // What compile_adaptive_music writes: assetPath is its output.
 const COMPILE_SCORE = { ...SCORE, assetPath: { ...SCORE.assetPath, description: `${SCORE.assetPath.description} ${OUTPUT_PATH}` } };
