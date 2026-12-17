@@ -94,7 +94,7 @@ void ReadPolicy(const FMcpCapabilityRecord& Record, EMcpCapabilityScope& OutScop
 }
 
 using McpPrequeueRecordPolicy::AsksFor;
-using McpPrequeueRecordPolicy::DeclaresPathParameter;
+using McpPrequeueRecordPolicy::NoteDispatchedParams;
 
 // A parameter the record lists under policy.raisedBy turns the call into more than its own scope: sample_motion
 // watches (read), but its inputs press keys in the game, and Escape stops Play. Sending one that asks for something
@@ -167,8 +167,8 @@ void CollectConsentNames(const FMcpCapabilityRecord& Record, TArray<FString>& Ou
 	}
 }
 
-const FMcpCapabilityRecord* FindById(const FString& Id, const TSharedPtr<FJsonObject>& Payload, const FMcpCapabilityStore& Store,
-                                     FMcpCapabilityDemand& OutDemand)
+const FMcpCapabilityRecord* FindById(const FString& Id, const TSharedPtr<FJsonObject>& Payload, const TArray<FString>& Actions,
+                                     const FMcpCapabilityStore& Store, FMcpCapabilityDemand& OutDemand)
 {
 	for (const FMcpCapabilityRecord& Record : Store.GetRecords())
 	{
@@ -179,7 +179,7 @@ const FMcpCapabilityRecord* FindById(const FString& Id, const TSharedPtr<FJsonOb
 			RaiseConsentForPayload(Record, Payload, OutDemand.ConsentMode, OutDemand.ConsentRaisedBy);
 			OutDemand.CapabilityId = Record.Id;
 			CollectConsentNames(Record, OutDemand.ConsentNames);
-			OutDemand.bDeclaresPathParameter = DeclaresPathParameter(Record);
+			NoteDispatchedParams(Record, Actions, true, OutDemand);
 			return &Record;
 		}
 	}
@@ -201,8 +201,9 @@ FMcpCapabilityDemand ResolveDemand(const FMcpPrequeueRequest& Request)
 
 	if (!Request.CapabilityId.IsEmpty())
 	{
-		const FMcpCapabilityRecord* Record = FindById(Request.CapabilityId, Request.Payload, Store, Demand);
-		if (Record) Demand.HeldRefusedBy = McpPrequeueRecordPolicy::HeldCallerRefusal(*Record, NamedActions(Request), Request.Payload);
+		const TArray<FString> Actions = NamedActions(Request);
+		const FMcpCapabilityRecord* Record = FindById(Request.CapabilityId, Request.Payload, Actions, Store, Demand);
+		if (Record) Demand.HeldRefusedBy = McpPrequeueRecordPolicy::HeldCallerRefusal(*Record, Actions, Request.Payload);
 		return Demand;
 	}
 
@@ -262,11 +263,10 @@ FMcpCapabilityDemand ResolveDemand(const FMcpPrequeueRequest& Request)
 	int32 BestConsent = -1;
 	// Only now may this leave its fail-closed default: one candidate declaring a
 	// path parameter is enough to demand a provable target from every candidate.
-	Demand.bDeclaresPathParameter = false;
 	const TArray<FString> Actions = NamedActions(Request);
 	for (const FMcpCapabilityRecord* Record : Candidates)
 	{
-		Demand.bDeclaresPathParameter |= DeclaresPathParameter(*Record);
+		NoteDispatchedParams(*Record, Actions, Record == Candidates[0], Demand);
 		if (Demand.HeldRefusedBy.IsEmpty()) Demand.HeldRefusedBy = McpPrequeueRecordPolicy::HeldCallerRefusal(*Record, Actions, Request.Payload);
 		EMcpCapabilityScope Scope = EMcpCapabilityScope::Admin;
 		FString Consent;

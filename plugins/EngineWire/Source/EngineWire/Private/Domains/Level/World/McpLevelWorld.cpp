@@ -4,6 +4,7 @@
 #include "Engine/LevelStreaming.h"
 #include "Engine/World.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "UObject/Package.h"
 
 namespace McpLevelHandlers {
@@ -33,6 +34,10 @@ TArray<ULevelStreaming*> FindStreamingLevels(UWorld* World, const FString& Name)
   TArray<ULevelStreaming*> Matches;
   for (ULevelStreaming* Streaming : World->GetStreamingLevels()) {
     const FString Package = Streaming ? UWorld::RemovePIEPrefix(Streaming->GetWorldAssetPackageName()) : FString();
+    // A bare name says nothing to the gate of whose level it is: another caller's is not found by it.
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(Package)) {
+      continue;
+    }
     if (!Package.IsEmpty() && Package.Equals(Name, ESearchCase::IgnoreCase)) {
       return {Streaming};
     }
@@ -52,7 +57,9 @@ ULevelStreaming* FindOneStreamingLevel(UWorld* World, const FString& Wanted, con
   const TArray<ULevelStreaming*> Matches = FindStreamingLevels(World, Wanted);
   TArray<FString> Loaded;
   for (const ULevel* Level : GetAllLevelsFromWorld(World)) {
-    Loaded.Add(Level->GetOutermost()->GetName());
+    if (McpCapabilityPrincipal::ActiveRequestPermitsObject(Level)) {
+      Loaded.Add(Level->GetOutermost()->GetName());
+    }
   }
   OutLevels = McpHandlerUtils::CreateResultObject();
   OutLevels->SetArrayField(TEXT("levels"), McpHandlerUtils::ToJsonStringArray(Loaded));

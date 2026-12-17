@@ -41,8 +41,8 @@ inline bool IsValidLevelName(const FString& Name, FText& OutReason)
 // The editor world's streaming level LevelName names (its package, object path or short name, as manage_level finds a
 // sublevel: McpLevelHandlers::FindStreamingLevels); when none does, bAddFromDisk is set and the package exists at
 // LevelName, under the persistent level's folder, or under /Game, a ULevelStreamingDynamic is added for it. Null once the
-// refusal is sent:
-// LEVEL_NOT_FOUND, or AMBIGUOUS_LEVEL for a short name two sublevels share.
+// refusal is sent: LEVEL_NOT_FOUND, or AMBIGUOUS_LEVEL for a short name two sublevels share. To a caller held to content
+// paths a level outside them is not found, whether it is streamed in, on disk or neither.
 ULevelStreaming* FindOrAddStreamingLevelOrReply(UEngineWireSubsystem* Subsystem, const FString& RequestId,
                                                 TSharedPtr<FMcpBridgeWebSocket> Socket, UWorld* World, const FString& LevelName,
                                                 bool bAddFromDisk = true);

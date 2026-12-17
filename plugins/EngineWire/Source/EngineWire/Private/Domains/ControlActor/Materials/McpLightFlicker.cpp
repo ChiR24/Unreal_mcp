@@ -7,6 +7,7 @@
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "GameFramework/Actor.h"
 #include "HAL/IConsoleManager.h"
@@ -147,6 +148,16 @@ bool Handle(UEngineWireSubsystem* Bridge, const FString& RequestId, const TShare
                                         TEXT("LIGHT_IS_STATIC"));
             return true;
         }
+    }
+    // The flicker's material lies in a folder of its own, named by no parameter. A caller held to other paths may neither
+    // make it there nor learn from the reply that another caller has.
+    if (bOn && !McpCapabilityPrincipal::ActiveRequestPermitsPath(FString(Folder) + BaseName))
+    {
+        Bridge->SendAutomationError(Socket, RequestId,
+                                    FString::Printf(TEXT("A flicker needs its light function material under %s, outside the paths this "
+                                                         "caller may use; nothing was changed. enabled false still takes one off."), Folder),
+                                    TEXT("PATH_NOT_PERMITTED"));
+        return true;
     }
     FString Error;
     UMaterialInterface* Flicker = bOn ? FindOrMakeInstance(Speed, Depth, Error) : nullptr;

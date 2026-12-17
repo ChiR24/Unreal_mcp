@@ -9,7 +9,9 @@
  * folded action looked up by the name the server resolved (never a client field), the record table reading content-path
  * keys as the gate does, the lease replies shown to a held caller through McpLeases::ShownTo, cancel_render judged by
  * who began the render, and run_recipe stamping the shared recipe file only for a caller not held to paths. A look is
- * kept only for the keepLook values the gate refuses a held caller, by one rule in every compiler that keeps one.
+ * kept only for the keepLook values the gate refuses a held caller, by one rule in every compiler that keeps one. The
+ * last block holds the confined variants that name no content path to the caller's own (EngineWire.PathGate.LevelName,
+ * .WorldEffect and .DispatchedParams prove them).
  */
 
 import { readFileSync } from 'node:fs';
@@ -59,7 +61,8 @@ describe('a caller held to paths is refused what acts on the whole editor or pro
   it('reads the stance fail closed: no policy, an unknown stance, or none where one is needed refuses', () => {
     const refusal = sliceBetween(policy, 'FString HeldCallerRefusal(', '\n}\n');
     expect(refusal).toMatch(/if\s*\(\s*!\s*\w+\s*\.\s*Policy\s*\.\s*IsValid\s*\(\s*\)\s*\)\s*\{?\s*return\s+\w+\s*\.\s*Id\s*;/u);
-    expect(refusal).toMatch(/return\s+NeedsStance\s*\(\s*\w+\s*\)\s*\?\s*\w+\s*\.\s*Id\s*:\s*FString\s*\(\s*\)\s*;/u);
+    // Judged by the action that runs: a folded family's variant reads only the parameters it declares.
+    expect(refusal).toMatch(/return\s+NeedsStance\s*\(\s*\w+\s*,\s*DispatchedParams\s*\(\s*\w+\s*,\s*Actions\s*\)\s*\)\s*\?\s*\w+\s*\.\s*Id\s*:\s*FString\s*\(\s*\)\s*;/u);
     expect(refusal).toMatch(/if\s*\(\s*\w+\s*!=\s*TEXT\s*\(\s*"confined"\s*\)\s*\)\s*\{?\s*return\s+\w+\s*\.\s*Id\s*;/u);
     // A folded family named with its selector is looked up by the member the selector picks, as execute dispatches it.
     expect(refusal).toMatch(/McpResolveDispatchAction\s*\(/u);
@@ -178,5 +181,47 @@ describe('a caller held to paths is refused what acts on the whole editor or pro
     expect([...CONTENT_PATH_KEYS]).toEqual(quotedIn(scan, 'PathKeys'));
     expect([...NOT_CONTENT_PATH_KEYS]).toEqual(quotedIn(scan, 'NotContent'));
     expect(scan, 'the gate excludes by suffix, as isContentPathKey does').toMatch(/\.\s*EndsWith\s*\(/u);
+  });
+});
+
+describe("a confined variant that names no content path reaches nothing past the caller's own", () => {
+  it('judges a level it roots by hand before the disk is asked, and passes over a streamed level outside', () => {
+    const world = code('Domains/LevelStructure/McpLevelStructureEditorWorld.cpp');
+    const may = sliceBetween(world, 'bool MayLookForLevelAt(', '\n}\n');
+    for (const asked of [/ActiveRequestPermitsPath\s*\(\s*Package\s*\)/u, /Contains\s*\(\s*TEXT\s*\(\s*"\.\."\s*\)\s*\)/u, /McpRedirectChain::Follow\s*\(/u]) {
+      expect(may).toMatch(asked);
+    }
+    const find = sliceBetween(world, 'ULevelStreaming* FindOrAddStreamingLevelOrReply(', '\n}\n');
+    const judgedAt = find.search(/MayLookForLevelAt\s*\(\s*Candidate\s*\)/u);
+    expect(judgedAt).toBeGreaterThan(-1);
+    expect(judgedAt).toBeLessThan(find.search(/DoesPackageExist\s*\(/u));
+    expect(sliceBetween(code('Domains/Level/World/McpLevelWorld.cpp'), 'TArray<ULevelStreaming*> FindStreamingLevels(', '\n}\n')).toMatch(
+      /if\s*\(\s*!\s*McpCapabilityPrincipal::ActiveRequestPermitsPath\s*\(\s*Package\s*\)\s*\)\s*\{\s*continue;/u);
+  });
+
+  it("refuses the PCG world grid before anything is set, and leaves one component's open", () => {
+    const grid = sliceBetween(code('../../EngineWirePCG/Private/McpPCGComponentActions.cpp'), 'bool HandleSetPCGPartitionGridSize(', '\n}\n');
+    const componentAt = grid.search(/return\s+HandleSetComponentGridSize\s*\(/u);
+    const refusedAt = grid.search(/ActiveRequestIsPathRestricted\s*\(\s*\)/u);
+    expect(componentAt).toBeGreaterThan(-1);
+    expect(refusedAt).toBeGreaterThan(componentAt);
+    expect(refusedAt).toBeLessThan(grid.search(/HandleSetWorldGridSize\s*\(/u));
+  });
+
+  it("refuses a flicker whose materials lie outside the caller's paths before it looks for them", () => {
+    const flicker = sliceBetween(code('Domains/ControlActor/Materials/McpLightFlicker.cpp'), 'bool Handle(', '\n}\n');
+    const refusedAt = flicker.search(/bOn\s*&&\s*!\s*McpCapabilityPrincipal::ActiveRequestPermitsPath\s*\(/u);
+    expect(refusedAt).toBeGreaterThan(-1);
+    expect(refusedAt).toBeLessThan(flicker.search(/FindOrMakeInstance\s*\(/u));
+  });
+
+  it("judges an old name a family took in as the variant it pins, or the selector's default", () => {
+    const policy = code('Core/Security/Records/McpPrequeueRecordPolicy.cpp');
+    const variants = sliceBetween(policy, 'void AddVariantsOf(', '\n}\n');
+    expect(variants).toMatch(/McpFindLegacyPair\s*\(/u);
+    expect(variants).toMatch(/FoldedPins\s*->\s*TryGetStringField\s*\(\s*Record\s*\.\s*DispatchBySelector\b/u);
+    expect(variants).toMatch(/TEXT\s*\(\s*"default"\s*\)/u);
+    expect(sliceBetween(policy, 'FDispatchedParams DispatchedParams(', '\n}\n')).toMatch(/AddVariantsOf\s*\(/u);
+    expect(sliceBetween(policy, 'FString HeldCallerRefusal(', '\n}\n')).toMatch(/AddVariantsOf\s*\(/u);
   });
 });

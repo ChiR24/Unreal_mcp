@@ -24,6 +24,19 @@ describe('held callers: what a caller held to paths may do with a capability tha
     expect(missing, 'add each to REFUSED, NARROWED or CONFINED in records/held-callers.ts').toEqual([]);
   });
 
+  it('a folded family one of whose variants names no content path says which it is', () => {
+    // queue_render reads jobId, never the sequencePath create_render_job declares: the gate judges the variant that runs.
+    const mrq = byId.get('sequence.mrq.create_render_job');
+    expect(mrq && needsHeldStance(mrq)).toBe(true);
+    expect(mrq?.policy.heldCallers).toBe('confined');
+    // The net driver's rates go to the engine ini, whatever blueprintPath the family's other variants read.
+    const replication = byId.get('manage_networking.configure_replication');
+    expect(replication?.policy.heldRefusedActions).toContain('configure_net_driver');
+    // A fold every variant of which names a content path needs none.
+    const folds = CANONICAL_CAPABILITY_RECORDS.filter((record) => record.routing.dispatchBy?.declaredBy !== undefined);
+    expect(folds.some((record) => record.policy.requiredScope === 'write' && !needsHeldStance(record))).toBe(true);
+  });
+
   it('every entry of the table names a shipped record', () => {
     expect(HELD_CALLER_IDS.filter((id) => !byId.has(id))).toEqual([]);
     for (const id of HELD_CALLER_IDS) {
