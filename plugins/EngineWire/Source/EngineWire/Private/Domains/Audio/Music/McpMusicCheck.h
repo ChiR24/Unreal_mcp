@@ -119,6 +119,10 @@ bool ClockDrives(const FWritten& Written, FString& OutError);
 /** The model check of a read-back graph against the score (Score's stems in the graph's order). */
 FChecked ModelCheck(const FWritten& Written, const McpMusicScore::FScore& Score, int32 BlockFrames);
 
+/** Whether two graphs read back alike in everything the model check and the audit read (the proof of one is the proof
+ *  of the other). */
+bool SameGraph(const FWritten& A, const FWritten& B);
+
 struct FRequest
 {
     int32 Frame = 0; // block aligned

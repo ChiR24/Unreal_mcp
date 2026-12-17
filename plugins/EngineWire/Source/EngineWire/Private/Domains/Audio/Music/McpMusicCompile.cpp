@@ -1,14 +1,17 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 // compile_adaptive_music and audit_adaptive_music once the score is planned: the proof's renders run from the core ticker
-// (McpMetaSoundRender), so the game thread is free while the graphs build, and the call answers once they are in, in its
-// request's brackets (McpAudioLatentReply). A compile renders the score written into a probe with the asset's rates and
-// writes the asset in its last step only, as generate_dungeon builds what it solved: a proof that cannot run leaves the
-// asset as it was, and no step is ever taken back after the handler returned.
+// (McpMetaSoundRender), so the game thread is free while the graphs build, and the model check and the audit of what
+// they played are worked out on a worker (Measure reads only what the run owns, as the sweeteners' proof does); the
+// call answers once that is in, in its request's brackets (McpAudioLatentReply). A compile renders the score written
+// into a probe with the asset's rates and writes the asset in its last step only, once its proof passed, as
+// generate_dungeon builds what it solved: a proof that cannot run, or fails, leaves the asset as it was, and no step is
+// ever taken back after the handler returned.
 
 #include "Domains/Audio/Music/McpMusicSteps.h"
 
 #if MCP_HAS_MUSIC_GRAPH
+#include "Async/Async.h"
 #include "Core/Compatibility/McpCompiledFeatures.h"
 #include "Domains/Audio/McpAudioPrivate.h"
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
@@ -28,6 +31,18 @@ namespace
 // made, and one made by hand or by another compiler at assetPath is refused (ASSET_EXISTS).
 const TCHAR* const MusicOwner = TEXT("compile_adaptive_music");
 
+// What the worker reads and writes: the proof (the score, the graph as it began, the requests), the renders with their
+// share of the budget (kept as long as the run: its stems keep samples moved out of them), and what they measured. It
+// holds no object the engine collects, so it may be let go on any thread.
+struct FMeasured
+{
+    FProving Proving;
+    TSharedPtr<McpMetaSoundRender::FOutput, ESPMode::ThreadSafe> Out;
+    FPlayed Played;
+    FString Short; // a render that came back short
+    bool bMeasured = false;
+};
+
 struct FRun
 {
     TWeakObjectPtr<UEngineWireSubsystem> Self;
@@ -35,16 +50,15 @@ struct FRun
     TSharedPtr<FMcpBridgeWebSocket> Socket;
     TSharedPtr<FJsonObject> Payload, Resp;
     bool bCompile = false;
-    FProving Proving;
+    TSharedRef<FMeasured, ESPMode::ThreadSafe> Measured = MakeShared<FMeasured, ESPMode::ThreadSafe>();
     TStrongObjectPtr<UMetaSoundSource> Sound; // what renders: the probe (a compile) or the asset (an audit)
-    TSharedPtr<McpMetaSoundRender::FOutput, ESPMode::ThreadSafe> Out; // the renders and their share of the budget, kept as long as
-                                                                      // the run (its stems keep samples moved out of them)
     FString Untouched; // what a refusal before the write says of the asset
 };
 
-void Reply(UEngineWireSubsystem& Self, FRun& Run, const UMetaSoundSource& Sound, const FPlayed& Played)
+void Reply(UEngineWireSubsystem& Self, FRun& Run, const UMetaSoundSource& Sound)
 {
-    const McpMusicScore::FScore& Score = Run.Proving.Score;
+    const McpMusicScore::FScore& Score = Run.Measured->Proving.Score;
+    const FPlayed& Played = Run.Measured->Played;
     Run.Resp->SetObjectField(Run.bCompile ? TEXT("proof") : TEXT("audit"), ProofJson(Played));
     Run.Resp->SetStringField(TEXT("assetPath"), Sound.GetPathName());
     Run.Resp->SetStringField(TEXT("stateInput"), TEXT("State"));
@@ -54,12 +68,24 @@ void Reply(UEngineWireSubsystem& Self, FRun& Run, const UMetaSoundSource& Sound,
     Self.SendAutomationResponse(Run.Socket, Run.RequestId, true, Message, Run.Resp);
 }
 
-// The compile's last step: the score written into the asset, the model checked on the asset read back, its timing kept
-// (in its package metadata), and saved. A write, a proof or a save that fails here puts the asset back as it was before
-// the call, its kept timing too (one it made is deleted), whatever undo holds: a score whose proof fails is not kept
-// (PROOF_FAILED, the proof in the reply).
+// The compile's last step, once its proof is in: a score whose proof fails is not written (PROOF_FAILED, the proof in
+// the reply), nor one whose stems changed meanwhile; else the score is written into the asset, which must read back
+// as the graph proven at the rates proven (StillProved), its timing kept (in its package metadata), and saved. A write,
+// read-back or save that fails puts the asset back as it was before the call, its kept timing too (one it made is
+// deleted), whatever undo holds.
 void Write(UEngineWireSubsystem& Self, FRun& Run)
 {
+    const FProving& Proving = Run.Measured->Proving;
+    const FPlayed& Played = Run.Measured->Played;
+    const int32 Failed = Played.Model.Failed + Played.Audit.Checked.Failed;
+    if (Failed > 0)
+    {
+        Run.Resp->SetObjectField(TEXT("proof"), ProofJson(Played));
+        const FString Message = FString::Printf(TEXT("The score's proof fails %s, so it was not written.%s"), *MissedText(Played), *Run.Untouched);
+        Run.Resp->SetStringField(TEXT("message"), Message);
+        Self.SendAutomationResponse(Run.Socket, Run.RequestId, false, Message, Run.Resp, TEXT("PROOF_FAILED"));
+        return;
+    }
     const FString Folder = FPackageName::GetLongPackagePath(Run.AssetPath), Name = FPackageName::GetShortName(Run.AssetPath);
     FString Error, Code;
     // Checked again: edits made to the asset while the proof played would be saved with the write (or lost if it is put
@@ -67,7 +93,7 @@ void Write(UEngineWireSubsystem& Self, FRun& Run)
     McpAudioOutputs::FOutputs Outputs(MusicOwner);
     if (!Outputs.Check(Folder, Name, UMetaSoundSource::StaticClass(), Error, Code))
     {
-        Self.SendAutomationError(Run.Socket, Run.RequestId, Error, Code.IsEmpty() ? FString(TEXT("CREATE_FAILED")) : Code);
+        Self.SendAutomationError(Run.Socket, Run.RequestId, Error + Run.Untouched, Code.IsEmpty() ? FString(TEXT("CREATE_FAILED")) : Code);
         return;
     }
     FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Adaptive Music")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
@@ -84,25 +110,14 @@ void Write(UEngineWireSubsystem& Self, FRun& Run)
         Builder.InitDocument();
         FAssetRegistryModule::AssetCreated(Sound);
     }
-    FPlayed Played;
-    const bool bWritten = McpMusicGraph::Write(*Sound, Run.Proving.Score, Error);
-    if (!bWritten || !EndProve(*Sound, Run.Proving, MoveTemp(Run.Out->Rendered), Played, Error))
+    Code = TEXT("WRITE_FAILED");
+    if (!McpMusicGraph::Write(*Sound, Proving.Score, Error) || !StillProved(*Sound, Proving, true, Error, Code))
     {
         const FString Undone = McpAcousticPlace::TakeBack(Transaction, Outputs);
-        Self.SendAutomationError(Run.Socket, Run.RequestId, Error + Undone, bWritten ? TEXT("RENDER_FAILED") : TEXT("WRITE_FAILED"));
+        Self.SendAutomationError(Run.Socket, Run.RequestId, Error + Undone, Code);
         return;
     }
-    const int32 Failed = Played.Model.Failed + Played.Audit.Checked.Failed;
-    if (Failed > 0)
-    {
-        const FString Undone = McpAcousticPlace::TakeBack(Transaction, Outputs);
-        Run.Resp->SetObjectField(TEXT("proof"), ProofJson(Played));
-        const FString Message = FString::Printf(TEXT("The score's proof fails %s, so it was not kept.%s"), *MissedText(Played), *Undone);
-        Run.Resp->SetStringField(TEXT("message"), Message);
-        Self.SendAutomationResponse(Run.Socket, Run.RequestId, false, Message, Run.Resp, TEXT("PROOF_FAILED"));
-        return;
-    }
-    KeepTiming(*Sound, Run.Payload, Run.Proving.Score);
+    KeepTiming(*Sound, Run.Payload, Proving.Score);
     if (!Outputs.Save(Error))
     {
         const FString Undone = McpAcousticPlace::TakeBack(Transaction, Outputs);
@@ -111,44 +126,62 @@ void Write(UEngineWireSubsystem& Self, FRun& Run)
     }
     Outputs.Keep();
     Transaction.DescribeInto(Run.Resp);
-    Reply(Self, Run, *Sound, Played);
+    Reply(Self, Run, *Sound);
 }
 
-// The renders are in (or one failed): the probe let go, and the answer given in the request's brackets.
+// Once measured, in the request's brackets: a render cut short refused, a compile's last step, or an audit answered
+// for the asset as it still is.
+void Finish(UEngineWireSubsystem& Self, FRun& Run)
+{
+    FString Error, Code;
+    if (!Run.Measured->bMeasured)
+    {
+        Self.SendAutomationError(Run.Socket, Run.RequestId, Run.Measured->Short + Run.Untouched, TEXT("RENDER_FAILED"));
+        return;
+    }
+    if (Run.bCompile)
+    {
+        Write(Self, Run);
+        return;
+    }
+    UMetaSoundSource* Sound = Run.Sound.Get();
+    if (!IsValid(Sound))
+    {
+        Self.SendAutomationError(Run.Socket, Run.RequestId, FString::Printf(TEXT("%s was deleted while it played."), *Run.AssetPath), TEXT("ASSET_NOT_FOUND"));
+        return;
+    }
+    if (!StillProved(*Sound, Run.Measured->Proving, false, Error, Code))
+    {
+        Self.SendAutomationError(Run.Socket, Run.RequestId, Error, Code);
+        return;
+    }
+    Reply(Self, Run, *Sound);
+}
+
+// The renders are in (or one failed): a compile's probe let go, the proof measured on a worker over what the run owns,
+// and the answer given back on the game thread, in the request's brackets. The continuation that holds the run (and
+// the objects it keeps) is moved to the game thread before the worker lets go of anything, so none of them goes there.
 void Proved(const TSharedRef<FRun>& Run, const McpMetaSoundRender::FOutputRef& Output, const FString& Failed)
 {
-    Run->Out = Output;
     if (Run->bCompile && Run->Sound)
     {
         Run->Sound->MarkAsGarbage();
         Run->Sound.Reset();
     }
-    McpAudioHandlers::McpAudioLatentReply(Run->Self, Run->RequestId, Run->Action, [Run, Failed](UEngineWireSubsystem& Self)
+    if (!Failed.IsEmpty())
     {
-        if (!Failed.IsEmpty())
-        {
-            Self.SendAutomationError(Run->Socket, Run->RequestId, Failed + Run->Untouched, TEXT("RENDER_FAILED"));
-            return;
-        }
-        if (Run->bCompile)
-        {
-            Write(Self, *Run);
-            return;
-        }
-        UMetaSoundSource* Sound = Run->Sound.Get();
-        FPlayed Played;
-        FString Error;
-        if (!IsValid(Sound))
-        {
-            Self.SendAutomationError(Run->Socket, Run->RequestId, FString::Printf(TEXT("%s was deleted while it played."), *Run->AssetPath), TEXT("ASSET_NOT_FOUND"));
-            return;
-        }
-        if (!EndProve(*Sound, Run->Proving, MoveTemp(Run->Out->Rendered), Played, Error))
-        {
-            Self.SendAutomationError(Run->Socket, Run->RequestId, Error, TEXT("RENDER_FAILED"));
-            return;
-        }
-        Reply(Self, *Run, *Sound, Played);
+        McpAudioHandlers::McpAudioLatentReply(Run->Self, Run->RequestId, Run->Action, [Run, Failed](UEngineWireSubsystem& Self)
+        { Self.SendAutomationError(Run->Socket, Run->RequestId, Failed + Run->Untouched, TEXT("RENDER_FAILED")); });
+        return;
+    }
+    const TSharedRef<FMeasured, ESPMode::ThreadSafe> Measured = Run->Measured;
+    Measured->Out = Output;
+    TUniqueFunction<void()> Then = [Run]()
+    { McpAudioHandlers::McpAudioLatentReply(Run->Self, Run->RequestId, Run->Action, [Run](UEngineWireSubsystem& Self) { Finish(Self, *Run); }); };
+    Async(EAsyncExecution::ThreadPool, [Measured, Then = MoveTemp(Then)]() mutable
+    {
+        Measured->bMeasured = Measure(Measured->Proving, MoveTemp(Measured->Out->Rendered), Measured->Played, Measured->Short);
+        AsyncTask(ENamedThreads::GameThread, MoveTemp(Then));
     });
 }
 } // namespace
@@ -192,12 +225,13 @@ void ProveLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr
     Run->Payload = Payload;
     Run->Resp = Resp;
     Run->bCompile = bCompile;
-    Run->Proving.Score = MoveTemp(Score);
+    FProving& Proving = Run->Measured->Proving;
+    Proving.Score = MoveTemp(Score);
     if (bCompile)
     {
         Run->Untouched = Existing ? FString::Printf(TEXT(" %s was left as it was."), *Existing->GetPathName()) : FString(TEXT(" Nothing was created."));
         Run->Sound.Reset(McpMetaSoundRender::MakeProbe(TEXT("AdaptiveMusicProbe"), Existing));
-        if (!McpMusicGraph::Write(*Run->Sound, Run->Proving.Score, Error))
+        if (!McpMusicGraph::Write(*Run->Sound, Proving.Score, Error))
         {
             Run->Sound->MarkAsGarbage();
             Self->SendAutomationError(Socket, RequestId, Error + Run->Untouched, TEXT("WRITE_FAILED"));
@@ -210,7 +244,7 @@ void ProveLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr
     }
     // Refused before anything plays: a compile's crossfade that would not end a block before the next change can land,
     // and a proof whose last change and its fade the longest render cannot hold.
-    if (!McpMusicCheck::Provable(Run->Proving.Score, McpMetaSoundRender::RatesOf(*Run->Sound, Run->Proving.Score.SampleRate).BlockFrames, bCompile, Error))
+    if (!McpMusicCheck::Provable(Proving.Score, McpMetaSoundRender::RatesOf(*Run->Sound, Proving.Score.SampleRate).BlockFrames, bCompile, Error))
     {
         if (bCompile)
         {
@@ -221,8 +255,7 @@ void ProveLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr
     }
     TArray<McpMetaSoundRender::FJob> Jobs;
     const McpMetaSoundRender::FDone Done = [Run](const McpMetaSoundRender::FOutputRef& Output, const FString& Failed) { Proved(Run, Output, Failed); };
-    Code = TEXT("RENDER_FAILED");
-    if (!BeginProve(*Run->Sound, Run->Proving, Jobs, Error) || !McpMetaSoundRender::Start(MoveTemp(Jobs), Done, McpMetaSoundRender::CallerNow(), Error, Code))
+    if (!BeginProve(*Run->Sound, Proving, Jobs, Error, Code) || !McpMetaSoundRender::Start(MoveTemp(Jobs), Done, McpMetaSoundRender::CallerNow(), Error, Code))
     {
         for (const McpMetaSoundRender::FJob& Job : Jobs)
         {

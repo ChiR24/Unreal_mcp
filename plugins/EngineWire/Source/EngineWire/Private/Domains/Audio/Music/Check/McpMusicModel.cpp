@@ -188,4 +188,27 @@ FChecked ModelCheck(const FWritten& Written, const McpMusicScore::FScore& Score,
     CheckTiming(Written, Score, BlockFrames, Out);
     return Out;
 }
+
+bool SameGraph(const FWritten& A, const FWritten& B)
+{
+    const auto SameStem = [](const FWrittenStem& X, const FWrittenStem& Y)
+    {
+        return X.WavePath == Y.WavePath && X.bPlayOnPlay == Y.bPlayOnPlay && X.bLoop == Y.bLoop && X.bMaintainSync == Y.bMaintainSync && X.StartTimeS == Y.StartTimeS &&
+               X.LoopStartS == Y.LoopStartS && X.LoopDurationS == Y.LoopDurationS && X.PitchShift == Y.PitchShift && X.Gains == Y.Gains && X.bIndexFromState == Y.bIndexFromState &&
+               X.IndexDefault == Y.IndexDefault && X.bLatchOnClock == Y.bLatchOnClock && X.FadeS == Y.FadeS && X.bLeft == Y.bLeft && X.bRight == Y.bRight;
+    };
+    if (A.bStereo != B.bStereo || A.bOneShot != B.bOneShot || A.bHasState != B.bHasState || A.StateDefault != B.StateDefault || A.bClockOnPlay != B.bClockOnPlay ||
+        A.Clocks != B.Clocks || A.PeriodS != B.PeriodS || A.Notes != B.Notes || A.Stems.Num() != B.Stems.Num())
+    {
+        return false;
+    }
+    for (int32 I = 0; I < A.Stems.Num(); ++I)
+    {
+        if (!SameStem(A.Stems[I], B.Stems[I]))
+        {
+            return false;
+        }
+    }
+    return true;
+}
 } // namespace McpMusicCheck

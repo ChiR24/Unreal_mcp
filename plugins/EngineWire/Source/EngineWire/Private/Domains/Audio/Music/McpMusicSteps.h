@@ -59,33 +59,44 @@ FString MissedText(const FPlayed& Played);
 const TCHAR* ProofVerdict(const FPlayed& Played);
 
 #if MCP_HAS_MUSIC_GRAPH
-// A proof under way: the score, and the requests its render scripts.
+// A proof under way: the score, the graph read back from what renders as the proof began, and the requests its render
+// scripts. It holds no object the engine collects, so the measurement (Measure) reads it on a worker.
 struct FProving
 {
     McpMusicScore::FScore Score;
+    McpMusicCheck::FWritten Written; // the score's Wave Players in the score's order (ReadPlayers)
     TArray<McpMusicCheck::FRequest> Requests;
     int32 Block = 0;
     int32 Frames = 0;
-    McpMetaSoundRender::FRates Rates; // what the score played at: EndProve's asset must render at them too
+    McpMetaSoundRender::FRates Rates; // what the score played at: the asset must render at them too (StillProved)
 };
 
 // The proof's renders (McpMetaSoundRender), the score's first: Sound with requests of every state off the quantum, then
-// each stem alone through a probe of its Wave Player. Refused at once when Sound's graph cannot be read back. The
-// stems' imported PCM is let go once the renders are made: the audit reads them as played.
-bool BeginProve(UMetaSoundSource& Sound, FProving& Proving, TArray<McpMetaSoundRender::FJob>& OutJobs, FString& OutError);
+// each stem alone through a probe of its Wave Player. Refused at once when Sound's graph does not read back as a score
+// (INVALID_ARGUMENT, as play refuses it) or a stem cannot be probed (RENDER_FAILED). The stems' imported PCM is let go
+// once the renders are made: the audit reads them as played.
+bool BeginProve(UMetaSoundSource& Sound, FProving& Proving, TArray<McpMetaSoundRender::FJob>& OutJobs, FString& OutError, FString& OutCode);
 
-// Once the renders are in: the model check of Asset's graph read back and the render's audit. The stems are taken as
-// their Wave Players played them (bAsPlayed), as the sweeteners' proof does: no copy of the PCM is held. Refused when
-// Asset no longer renders at the rates the score played at (its settings changed while it played).
-bool EndProve(UMetaSoundSource& Asset, FProving& Proving, TArray<McpMetaSoundRender::FRendered>&& Rendered, FPlayed& Out, FString& OutError);
+// Once the renders are in: the model check of the graph read back as the proof began and the render's audit. Reads and
+// writes only Proving, Rendered and Out, so it runs on a worker (the audit reads every sample of every stem for every
+// window and every landing). The stems are taken as their Wave Players played them (bAsPlayed), as the sweeteners'
+// proof does: no copy of the PCM is held. False with OutError when a render came back short.
+bool Measure(FProving& Proving, TArray<McpMetaSoundRender::FRendered>&& Rendered, FPlayed& Out, FString& OutError);
+
+// On the game thread, before Asset is answered for (an audit) or kept (a compile, bWritten once the score is written
+// into it): it still renders at the rates the proof played at and reads back as the graph measured, so the proof
+// describes it; else false with OutError and OutCode (RENDER_FAILED for settings or a graph changed while it played,
+// WRITE_FAILED for a write that reads back otherwise).
+bool StillProved(UMetaSoundSource& Asset, const FProving& Proving, bool bWritten, FString& OutError, FString& OutCode);
 
 /** The proof as a reply: the model check and the render's audit. */
 TSharedPtr<FJsonObject> ProofJson(const FPlayed& Played);
 
 /** compile_adaptive_music (bCompile) or audit_adaptive_music once the score is planned (Resp holds the plan): the proof's
- *  renders run from the core ticker and the call answers once they are in, in its brackets. A compile proves the score
- *  written into a probe with the asset's rates, then writes the asset, checks the model on the asset read back, keeps
- *  its timing (KeepTiming) and saves it, in its last step: a proof that cannot run leaves the asset as it was. */
+ *  renders run from the core ticker, the proof is measured on a worker, and the call answers once it is in, in its
+ *  brackets. A compile proves the score written into a probe with the asset's rates, then, once the proof misses no
+ *  rule, writes the asset, checks that it reads back as the graph proven, keeps its timing (KeepTiming) and saves it, in
+ *  its last step: a proof that cannot run, or fails, leaves the asset as it was. */
 void ProveLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& Action, bool bCompile, const FString& AssetPath,
                 const TSharedPtr<FJsonObject>& Payload, const TSharedPtr<FJsonObject>& Resp, McpMusicScore::FScore&& Score);
 

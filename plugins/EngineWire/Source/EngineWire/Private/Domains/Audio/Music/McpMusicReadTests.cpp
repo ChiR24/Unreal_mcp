@@ -179,7 +179,7 @@ bool FMcpMusicProvableTest::RunTest(const FString& Parameters)
 }
 
 // A graph keeps time only with one clock, started by On Play, on a finite positive period set on it (not fed), and every
-// gain table State indexes latched on it.
+// gain table State indexes latched on it. Two graphs share a proof only when they read back alike.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMusicClockDrivesTest, "EngineWire.Audio.Music.ClockDrives", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FMcpMusicClockDrivesTest::RunTest(const FString& Parameters)
 {
@@ -202,6 +202,14 @@ bool FMcpMusicClockDrivesTest::RunTest(const FString& Parameters)
     Bad = Good.Written;
     Bad.Stems[1].bLatchOnClock = false;
     TestFalse(TEXT("a gain table off the clock"), McpMusicCheck::ClockDrives(Bad, Error));
+    // The proof of one graph is the proof of another only when they read back alike.
+    TestTrue(TEXT("a graph reads back as itself"), McpMusicCheck::SameGraph(Good.Written, Good.Written));
+    Bad = Good.Written;
+    Bad.Stems[0].FadeS = 0.25;
+    TestFalse(TEXT("one stem's fade apart"), McpMusicCheck::SameGraph(Good.Written, Bad));
+    Bad = Good.Written;
+    Bad.Notes.Add(TEXT("the clock's Period is fed by another node"));
+    TestFalse(TEXT("one note apart"), McpMusicCheck::SameGraph(Good.Written, Bad));
     return true;
 }
 

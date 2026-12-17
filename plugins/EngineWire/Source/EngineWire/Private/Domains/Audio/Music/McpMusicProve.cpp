@@ -64,14 +64,15 @@ bool ReadPlayers(UMetaSoundSource& Sound, const McpMusicScore::FScore& Score, Mc
 }
 } // namespace
 
-bool BeginProve(UMetaSoundSource& Sound, FProving& Proving, TArray<McpMetaSoundRender::FJob>& OutJobs, FString& OutError)
+bool BeginProve(UMetaSoundSource& Sound, FProving& Proving, TArray<McpMetaSoundRender::FJob>& OutJobs, FString& OutError, FString& OutCode)
 {
     McpMusicScore::FScore& Score = Proving.Score;
-    McpMusicCheck::FWritten Written;
-    if (!ReadPlayers(Sound, Score, Written, OutError))
+    OutCode = TEXT("INVALID_ARGUMENT"); // no adaptive score to play, as play_adaptive_music refuses one
+    if (!ReadPlayers(Sound, Score, Proving.Written, OutError))
     {
         return false;
     }
+    OutCode = TEXT("RENDER_FAILED");
     Proving.Rates = McpMetaSoundRender::RatesOf(Sound, Score.SampleRate);
     Proving.Block = Proving.Rates.BlockFrames;
     Proving.Requests = McpMusicCheck::Schedule(Score, Proving.Block, Proving.Frames);
@@ -102,20 +103,12 @@ bool BeginProve(UMetaSoundSource& Sound, FProving& Proving, TArray<McpMetaSoundR
     return true;
 }
 
-bool EndProve(UMetaSoundSource& Asset, FProving& Proving, TArray<McpMetaSoundRender::FRendered>&& Rendered, FPlayed& Out, FString& OutError)
+bool Measure(FProving& Proving, TArray<McpMetaSoundRender::FRendered>&& Rendered, FPlayed& Out, FString& OutError)
 {
     McpMusicScore::FScore& Score = Proving.Score;
-    McpMusicCheck::FWritten Written;
-    if (Rendered.Num() != Score.Stems.Num() + 1 || !ReadPlayers(Asset, Score, Written, OutError))
+    if (Rendered.Num() != Score.Stems.Num() + 1)
     {
-        OutError = OutError.IsEmpty() ? FString(TEXT("The proof's renders did not all come back.")) : OutError;
-        return false;
-    }
-    const McpMetaSoundRender::FRates Now = McpMetaSoundRender::RatesOf(Asset, Score.SampleRate);
-    if (Now != Proving.Rates)
-    {
-        OutError = FString::Printf(TEXT("%s now renders at %d Hz in %d-frame blocks, not at the %d Hz in %d-frame blocks the score was proved at: its settings changed while it played. Run the call again."),
-                                   *Asset.GetPathName(), Now.SampleRate, Now.BlockFrames, Proving.Rates.SampleRate, Proving.Rates.BlockFrames);
+        OutError = TEXT("The proof's renders did not all come back.");
         return false;
     }
     // Every render must hold all the frames asked of it: one cut short is not padded with silence and read as music.
@@ -131,15 +124,38 @@ bool EndProve(UMetaSoundSource& Asset, FProving& Proving, TArray<McpMetaSoundRen
     Rendered[0].Left.SetNum(Proving.Frames);
     Rendered[0].Right.SetNum(Proving.Frames);
     Out.Block = Proving.Block;
-    Out.Model = McpMusicCheck::ModelCheck(Written, Score, Out.Block);
+    Out.Model = McpMusicCheck::ModelCheck(Proving.Written, Score, Out.Block);
     const TArray<float> Left = MoveTemp(Rendered[0].Left), Right = MoveTemp(Rendered[0].Right);
     Out.Seconds = Left.Num() / Score.SampleRate;
     for (int32 I = 0; I < Score.Stems.Num(); ++I)
     {
         McpMusicGraph::TakeAsPlayed(Score.Stems[I], MoveTemp(Rendered[I + 1]), Left.Num());
     }
-    Out.Audit = McpMusicCheck::Audit(Written, Score, Out.Block, Proving.Requests, Left, Right);
+    Out.Audit = McpMusicCheck::Audit(Proving.Written, Score, Out.Block, Proving.Requests, Left, Right);
     return true;
+}
+
+bool StillProved(UMetaSoundSource& Asset, const FProving& Proving, bool bWritten, FString& OutError, FString& OutCode)
+{
+    OutCode = TEXT("RENDER_FAILED");
+    const McpMetaSoundRender::FRates Now = McpMetaSoundRender::RatesOf(Asset, Proving.Score.SampleRate);
+    if (Now != Proving.Rates)
+    {
+        OutError = FString::Printf(TEXT("%s now renders at %d Hz in %d-frame blocks, not at the %d Hz in %d-frame blocks the score was proved at: its settings changed while it played. Run the call again."),
+                                   *Asset.GetPathName(), Now.SampleRate, Now.BlockFrames, Proving.Rates.SampleRate, Proving.Rates.BlockFrames);
+        return false;
+    }
+    McpMusicCheck::FWritten Written;
+    FString Why;
+    if (ReadPlayers(Asset, Proving.Score, Written, Why) && McpMusicCheck::SameGraph(Written, Proving.Written))
+    {
+        return true;
+    }
+    Why = Why.IsEmpty() ? FString() : FString::Printf(TEXT(" (%s)"), *Why);
+    OutCode = bWritten ? TEXT("WRITE_FAILED") : TEXT("RENDER_FAILED");
+    OutError = bWritten ? FString::Printf(TEXT("%s, once written, reads back unlike the graph the proof played%s: its document keeps something the write does not replace."), *Asset.GetPathName(), *Why)
+                        : FString::Printf(TEXT("%s's graph changed while it played%s: the proof no longer describes it. Run the call again."), *Asset.GetPathName(), *Why);
+    return false;
 }
 
 UAudioComponent* FindMusic(AActor& Host, McpMusicCheck::FWritten& OutWritten)
