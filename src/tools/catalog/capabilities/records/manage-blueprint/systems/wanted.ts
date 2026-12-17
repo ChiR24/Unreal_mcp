@@ -32,7 +32,7 @@ export const WANTED_RECORDS: readonly CapabilityRecordSource[] = [
     action: 'audit_wanted_system',
     family: FAMILY,
     domain: DOMAIN,
-    topics: ['check a wanted level', 'audit police heat', 'wanted level stuck high', 'wanted stars flicker', 'crime system bug'],
+    topics: ['check a wanted level', 'audit police heat', 'wanted level never goes down', 'wanted stars flicker', 'crime system bug'],
     summary: 'Prove a wanted system, writing nothing: a transient instance of the compiled class, at its class defaults, is driven by its own ReportCrime, SetSeen and AdvanceWanted through every state reachable from rest (heat, level, time out of sight, seen), each crime witnessed and not, sight gained and lost, and stepSeconds passing. Rules: bounds (heat within 0 to MaxHeat, level within its levels), band (the level is the thresholds the heat has reached, held until DropMargin below, so it never flickers), unwitnessed (a crime no one sees changes nothing), escalation (a seen crime never lowers heat or level; a worse crime never a lower level), seen_holds (in sight the heat holds), decay (time never raises heat or level), reachable (every level), escape (out of sight, time brings every state back to 0) and response (GetResponseUnits gives each level a count, never fewer than a lower level). Each violation carries the actions from rest that reach it. Refused: NOT_A_WANTED_SYSTEM, INVALID_ARGUMENT.',
     whenToUse: ['A wanted or heat system should be checked for a level that never falls, flickers, cannot be reached or ignores witnesses.'],
     whenNotToUse: ['Making one: compile_wanted_system.', 'General Blueprint graph checks: lint_graph.'],
