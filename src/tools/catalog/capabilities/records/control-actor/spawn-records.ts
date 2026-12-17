@@ -18,6 +18,9 @@ const SPAWN_UNDO = {
   description: 'Whether editor undo takes the spawn back: {undoable: true, transactionScope: "Spawn Actors"} (control_editor undo removes every actor the call made), or {undoable: false, reasonCode, reason}.',
 } as const;
 
+// The name the reply gives the new actor, as later calls take it.
+const SPAWNED_ACTOR_NAME = str('The new actor\'s label, which later calls take as actorName (its object name when another actor shares that label).');
+
 // Outliner folder and actor tags, as a spawn_batch item takes them; a single spawn refused folder.
 const SPAWN_ORGANISATION = {
   folder: str('Outliner folder path for the new actor (Level/Signs), made when missing.'),
@@ -57,7 +60,7 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
     required: [],
     // The handler places a mesh actor for a bare meshPath; the schema refused that call before it got there.
     requiredOneOf: ['classPath', 'actorClass', 'meshPath'],
-    outputProps: { name: P.actorName, undo: SPAWN_UNDO, ...PLACEMENT_FACTS },
+    outputProps: { actorName: SPAWNED_ACTOR_NAME, undo: SPAWN_UNDO, ...PLACEMENT_FACTS },
     outputRequired: [],
     effect: 'write',
     costLatency: 'interactive',
@@ -69,8 +72,8 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
     },
     exampleOutput: {
       success: true,
-      message: 'Spawned actor: MyLight',
-      name: 'MyLight',
+      message: 'Actor spawned',
+      actorName: 'MyLight',
     },
   }),
   buildCoreRecord({
@@ -104,7 +107,7 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
     // classPath/actorClass, so a bare spawn is refused by the schema instead
     // of by the handler.
     requiredOneOf: ['blueprintPath'],
-    outputProps: { name: P.actorName, undo: SPAWN_UNDO, ...PLACEMENT_FACTS },
+    outputProps: { actorName: SPAWNED_ACTOR_NAME, undo: SPAWN_UNDO, ...PLACEMENT_FACTS },
     outputRequired: [],
     effect: 'write',
     costLatency: 'interactive',
@@ -115,8 +118,8 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
     },
     exampleOutput: {
       success: true,
-      message: 'Spawned blueprint: Lamp1',
-      name: 'Lamp1',
+      message: 'Blueprint spawned',
+      actorName: 'Lamp1',
     },
   }),
   buildCoreRecord({

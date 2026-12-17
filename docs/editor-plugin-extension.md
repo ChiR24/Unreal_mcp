@@ -5,27 +5,27 @@ How to add editor behaviour to the plugin in `plugins/EngineWire/`. Every capabi
 ## How a request reaches a handler
 
 1. **Transport.** The native MCP server (`Private/MCP/`, whose gateway validates calls against the generated records in `Private/MCP/Generated/`; the stdio server is a proxy in front of it), or the WebSocket listener (`Private/Transport/`, which nothing in this repository uses any more).
-2. **Pre-queue gate.** `Private/Core/Security/McpPrequeueGate` checks scope, consent, paths and quota on both transports before anything is queued. The plugin is the security authority; the TypeScript side only fails fast.
+2. **Pre-queue gate.** `Private/Core/Security/McpPrequeueGate` checks scope, consent, paths and quota on both transports before anything is queued. The plugin is the security authority; the TypeScript side relays and checks nothing of its own.
 3. **Queue.** `QueueAutomationRequest()` appends the request, and the game thread drains up to 16 per tick in `ProcessPendingAutomationRequests()`. There is exactly one dequeuer.
-4. **Handler table.** `InitializeHandlers()` in `Private/Core/Subsystem/EngineWireSubsystemHandlerRegistration.cpp` maps each of the 23 parent tools, plus `console_command`, to a domain handler. `Route(Parent, Fallback, { FSubRoute... })` sends the sub-actions a sibling domain claims to that domain.
-5. **Domain dispatcher.** `Handle<Domain>Action` in `Private/Domains/<Domain>/Mcp<Tag>Handlers.cpp` reads `subAction` first, then `action`, and calls the leaf handler through a compare chain or a table of action names.
-6. **Leaf handler.** It does the work and replies with `SendAutomationResponse` or `SendAutomationError`. The gateway projects the reply onto the record's declared output schema and returns it with a receipt.
+4. **Handler table.** `InitializeHandlers()` in `Private/Core/Subsystem/EngineWireSubsystemHandlerRegistration.cpp` maps 22 of the 23 parent tools, plus `console_command`, to a domain handler (`manage_tools` is answered by the native server itself, before the queue). `Route(Parent, Fallback, { FSubRoute... })` sends the sub-actions a sibling domain claims to that domain.
+5. **Domain dispatcher.** `Handle<Domain>Action` in `Private/Domains/<Domain>/Mcp<Tag>Handlers.cpp` reads the action from `subAction` or `action` (the gateway stamps both, and dispatchers differ in which they read) and calls the leaf handler through a compare chain or a table of action names.
+6. **Leaf handler.** It does the work and replies with `SendAutomationResponse` or `SendAutomationError`. The native gateway projects the reply onto the record's declared output schema, validates it and returns it with a receipt (a `run_script` step is projected only, and the WebSocket route does neither).
 
 ## Adding an action
 
 ### 1. Write the capability record
 
-In `src/tools/catalog/capabilities/records/<tool>/`, usually through `buildCoreRecord()`. Declare exactly the parameters the handler reads and the fields it returns (the gateway refuses anything undeclared), plus effect, scope, consent, cost, and 3 to 6 search topics phrased the way people ask. Its intent family (`discovery.intent`, one of the 12 that search and describe group by) is derived from the parent tool and effect (`records/intents.ts`); name one in the record only where those rules would place it wrongly. A variant of an existing action belongs in `records/folds/<tool>.folds.ts` as a new selector value.
+In `src/tools/catalog/capabilities/records/<tool>/` (the eight gameplay parents under `records/gameplay/`, the three world parents as files under `records/world/`), usually through `buildCoreRecord()` or that parent's builder. Declare exactly the parameters the handler reads and the fields it returns (the gateway refuses anything undeclared), plus effect, scope, consent, cost, and 3 to 6 search topics phrased the way people ask. Its intent family (`discovery.intent`, one of the 12 that search and describe group by) is derived from the parent tool and effect (`records/intents.ts`); name one in the record only where those rules would place it wrongly. A variant of an existing action belongs in `records/folds/<tool>.folds.ts` as a new selector value.
 
 Then regenerate:
 
 ```bash
-npm run registry:generate
+npm run generate        # registry:generate, then manifest:generate
 npm run registry:check
 npm run manifest:check
 ```
 
-This rewrites the TypeScript definitions, the gateway manifest, the native registry and schema shards under `Private/MCP/Generated/`, and the action reference. Never hand-edit a generated file.
+This rewrites the TypeScript registry and the gateway manifest (both untracked; `npm install` makes them too), the native registry and schema shards under `Private/MCP/Generated/`, and the action reference. Never hand-edit a generated file.
 
 ### 2. Declare the handler
 
@@ -80,6 +80,13 @@ if (LowerSub == TEXT("add_tag"))
 
 If the action belongs to a domain other than its parent tool's default one, add an `FSubRoute` for it in `InitializeHandlers()`.
 
+#### An action that needs an optional engine plugin
+
+The core module links no plugin it does not list in `EngineWire.uplugin`. An action whose engine plugin may be off goes elsewhere, and the parent tool's route asks those first (`Public/McpDomainPack.h`):
+
+- **In a domain pack** (`Source/EngineWire<Pack>/`: World, GameplayAI, Physics, Cinematics, Character, Rendering, Online, Infra), when the handler can reach the plugin by reflection: add an entry to the pack's `FMcpActionPack` for that parent tool, naming the plugins it needs (`Public/McpActionPack.h`). The pack refuses the action `<PLUGIN>_PLUGIN_NOT_ENABLED` while one is off, before the handler runs, so the handler may assume its classes are loaded. Name a class or member that differs between engines as an engine role (`plugins/EngineWire/Resources/EngineRoles/<Domain>.json`, `Foundation/Reflect/McpEngineRoles.h`) and list it in the record's `availability.roles`.
+- **In a bridge plugin** (`plugins/EngineWire<Name>/`, `EnabledByDefault` false, depending on EngineWire and the engine plugin), when the code must link the plugin. List that engine plugin first after `EngineWire` in the bridge's `.uplugin`: `enable_plugin` switches a bridge with its first other dependency. The pack keeps the action's entry with `Bridge` set and no handler: it answers `<PLUGIN>_PLUGIN_NOT_ENABLED` while an engine plugin the entry names is off, else `<NAME>_NOT_BUILT` while the bridge is off, and the bridge's own pack answers once `enable_plugin` turns the engine plugin, and with it the bridge, on and the editor has restarted. Never list such a plugin in `EngineWire.uplugin`, even disabled; `npm run tiers:check -- --engine <root>` checks the module rules.
+
 ### 5. Test it
 
 - An integration case under `tests/mcp-tools/<category>/`; `npm run test:params` fails until every action and parameter is covered. See the [Testing Guide](testing-guide.md).
@@ -94,13 +101,13 @@ If the action belongs to a domain other than its parent tool's default one, add 
 | **Game thread only** | Editor work runs through the queue. Never call editor APIs from a socket thread, and never add a second drain path (`Public/McpQueueFairness.h`). |
 | **Safe save, load and delete** | `McpSafeAssetSave`, `McpSafeLevelSave`, `McpSafeLoadMap` and `McpSafeDeleteFolder` instead of `UPackage::SavePackage()`, `FEditorFileUtils::SaveMap` or `UEditorAssetLibrary::DeleteDirectory` (`Private/Safety/`). |
 | **Honest undo** | Wrap editor-state changes in `FMcpScopedEditorTransaction` (`Private/Foundation/`) with the right `EMcpMutationDurability`, and call `DescribeInto()` so the reply says whether undo reverts the change. Only `EditorStateOnly` opens a transaction; disk writes, builds and renders are not undoable. |
-| **Blueprint components** | Owned by SCS nodes created with `SCS->CreateNode()` and `SCS->AddNode()` |
-| **Promised behaviour is authored** | An action that promises gameplay logic writes it into the Blueprint with `McpBlueprintBehaviour::Author` and a recipe under `Resources/Recipes/<Domain>/`. See `Private/Domains/BlueprintGraph/Behaviour/AGENTS.md`. |
+| **Blueprint components** | Owned by SCS nodes created with `SCS->CreateNode()` and added with `SCS->AddNode()` (a root) or the parent node's `AddChildNode()` (a child) |
+| **Promised behaviour is authored** | An action that promises gameplay logic writes it into the Blueprint with `McpBlueprintBehaviour::Author` and a recipe under `plugins/EngineWire/Resources/Recipes/<Domain>/`. See `Private/Domains/BlueprintGraph/Behaviour/AGENTS.md`. |
 | **Thin dispatchers** | The dispatcher owns the unknown-action error. A leaf handler returns `false` instead of reporting one itself. |
-| **Every engine from 5.0 to 5.8** | Detect, don't compare versions: a feature an engine may lack is a `MCP_HAS_*` macro decided from the engine's own files (`Source/EngineWire/FeatureDetection.json`), and a signature difference is a shim in `Private/Core/Compatibility/`; `tests/unit/plugin/no_version_checks.test.ts` fails on a new version comparison anywhere else. No `ANY_PACKAGE`. A capability whose whole handler compiles out of some builds registers a name with `MCP_COMPILED_FEATURE(NAME)` inside that guard (`Private/Core/Compatibility/McpCompiledFeatures.h`) and lists it in its record's `compiled` (`buildCoreRecord`), so search and describe read it unavailable in a build without it and execute refuses it `FEATURE_UNAVAILABLE`. |
-| **Optional engine plugins** | Code that needs one compiles away through the `MCP_HAS_*` defines from `EngineWire.Build.cs` (`MCP_HAS_PCG`, `MCP_HAS_MOVIE_RENDER_PIPELINE`, `MCP_HAS_TAKE_RECORDER`, ...). A missing module must never break the build. |
+| **Every engine from 5.0 to 5.9** | Detect, don't compare versions: a feature an engine may lack is a `MCP_HAS_*` macro decided from the engine's own files (`Source/EngineWire/FeatureDetection.json`), and a signature difference is a shim in `Private/Core/Compatibility/`; `tests/unit/plugin/no_version_checks.test.ts` fails on a new version comparison anywhere else. No `ANY_PACKAGE`. A capability whose whole handler compiles out of some builds registers a name with `MCP_COMPILED_FEATURE(NAME)` inside that guard (`Private/Core/Compatibility/McpCompiledFeatures.h`) and lists it in its record's `compiled` (`buildCoreRecord`), so search and describe read it unavailable in a build without it and execute refuses it `FEATURE_UNAVAILABLE`. |
+| **Optional engine plugins** | An action that needs one lives in a domain pack or a bridge plugin (see *An action that needs an optional engine plugin*). Code in a module that lists the plugin compiles away through the `MCP_HAS_*` defines its `Build.cs` sets (`MCP_HAS_MOVIE_RENDER_PIPELINE`, `MCP_HAS_TAKE_RECORDER`, `MCP_HAS_PCG` in `EngineWirePCG`, ...), and a handler that only exists in some builds registers `MCP_COMPILED_FEATURE` for the record's `availability.compiled`. A missing module must never break the build. |
 | **Include what you use** | Non-unity and no-PCH builds compile each file alone, so each file includes what it uses, and every local `Mcp*` include must resolve |
-| **Size ceilings** | At most 250 lines of code per file and 25 files per folder, with no `Common*` or `Part<N>` split files. Split by responsibility into a subfolder instead. |
+| **Size ceilings** | At most 250 lines of code per file under `plugins/EngineWire/Source`, and 25 files per folder under the core module's `Private/`, with no `Common*` or `Part<N>` split files. Split by responsibility into a subfolder instead. |
 | **Reuse Foundation** | Reflection, path, Blueprint, JSON, response and object-resolution helpers live in `Private/Foundation/`. Don't grow domain-local copies. |
 
 ## Capabilities from another plugin
@@ -120,7 +127,7 @@ All paths are under `plugins/EngineWire/Source/EngineWire/`.
 
 | Folder | Holds |
 |--------|-------|
-| `Public/` | The subsystem, settings, connection manager and handler declarations |
+| `Public/` | The subsystem, settings, connection manager and handler declarations; the interfaces other modules build on (`IEngineWireCapabilityProvider.h`, `McpDomainPack.h`, `McpActionPack.h`, the bridge interfaces) |
 | `Private/Core/` | Request queue, game-thread drain, handler table, pre-queue gate |
 | `Private/Domains/` | The editor work, one folder per domain |
 | `Private/Foundation/` | Shared helpers: reflection, paths, auth predicates, responses, transactions |
@@ -129,7 +136,7 @@ All paths are under `plugins/EngineWire/Source/EngineWire/`.
 | `Private/Transport/` | WebSocket listener, TLS, token auth, rate limits |
 | `Private/Tests/` | Native automation tests |
 
-The optional Fab adapter is a separate, delay-loaded module in `Source/EngineWireFab/`. `Source/EngineWireValidation/` registers lint_blueprint's rules as a Data Validation validator, so Validate Assets, saves and validation commandlets report them too.
+Beside it in `plugins/EngineWire/Source/`: the domain packs (`EngineWire<Pack>/`); the optional Fab adapter (`EngineWireFab/`); `EngineWireValidation/`, which registers lint_blueprint's rules as a Data Validation validator, so Validate Assets, saves and validation commandlets report them too; the Character pack's rig solvers (`EngineWireModularRig/`, `EngineWireFullBodyIK/`); and the answer set solver and spatial core (`EngineWireASP/`, `EngineWireSpatial/`) over the vendored `EngineWireClingo/` and `EngineWireManifold/`. The bridge plugins are folders of their own beside the plugin (`plugins/EngineWire<Name>/`). Each module's role is in `plugins/EngineWire/AGENTS.md`.
 
 ## Related documents
 

@@ -19,7 +19,7 @@ TSharedPtr<FJsonObject> HandleBlueprintNodeValueActions(const FString& SubAction
 
         if (NodeName.IsEmpty() || PropertyName.IsEmpty())
         {
-            ANIM_ERROR_RESPONSE(TEXT("nodeName (or nodeId) and propertyName are required"), TEXT("MISSING_PARAMETERS"));
+            ANIM_ERROR_RESPONSE(TEXT("nodeName (or nodeId) and propertyName are required"), TEXT("MISSING_PARAMETER"));
         }
 
         UAnimBlueprint* AnimBP = LoadAnimBlueprintOrFail(BlueprintPath, Response);

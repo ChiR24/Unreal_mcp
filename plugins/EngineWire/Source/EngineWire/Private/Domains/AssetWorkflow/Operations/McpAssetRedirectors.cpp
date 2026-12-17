@@ -30,7 +30,7 @@ bool UEngineWireSubsystem::HandleFixupRedirectors(
   if (DirectoryPath.IsEmpty()) {
     SendAutomationError(RequestingSocket, RequestId,
                         TEXT("directoryPath or path is required for fixup_redirectors"),
-                        TEXT("MISSING_ARGUMENT"));
+                        TEXT("MISSING_PARAMETER"));
     return true;
   }
 
