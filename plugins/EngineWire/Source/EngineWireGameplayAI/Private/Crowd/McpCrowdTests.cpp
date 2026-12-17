@@ -162,7 +162,9 @@ bool FMcpCrowdSeatObstacleOwnTest::RunTest(const FString& Parameters)
 	UBlueprint* Barricade = Make(AActor::StaticClass(), TEXT("BP_Barricade"));
 	UBlueprint* Counter = Make(AActor::StaticClass(), TEXT("BP_Counter"));
 	UBlueprint* Guard = Make(ACharacter::StaticClass(), TEXT("BP_Guard"));
-	if (!TestTrue(TEXT("four Blueprints"), Obstacle && Barricade && Counter && Guard))
+	UBlueprint* Modifier = Make(UNavModifierComponent::StaticClass(), TEXT("BP_GateModifier"));
+	UBlueprint* Gate = Make(AActor::StaticClass(), TEXT("BP_Gate"));
+	if (!TestTrue(TEXT("six Blueprints"), Obstacle && Barricade && Counter && Guard && Modifier && Modifier->GeneratedClass && Gate))
 	{
 		Package->MarkAsGarbage();
 		return false;
@@ -182,7 +184,10 @@ bool FMcpCrowdSeatObstacleOwnTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("own: an Actor Blueprint with a variable is the project's"), HoldsOnlySeatObstacle(Counter));
 	TestFalse(TEXT("own: a Character is no seat obstacle"), HoldsOnlySeatObstacle(Guard));
 
-	for (UBlueprint* Each : {Obstacle, Barricade, Counter, Guard})
+	McpAddScsNode(Gate->SimpleConstructionScript, Modifier->GeneratedClass, TEXT("CrowdObstacle"));
+	TestFalse(TEXT("own: a CrowdObstacle of the project's own nav modifier Blueprint is the project's"), HoldsOnlySeatObstacle(Gate));
+
+	for (UBlueprint* Each : {Obstacle, Barricade, Counter, Guard, Gate, Modifier})
 	{
 		Each->MarkAsGarbage();
 	}

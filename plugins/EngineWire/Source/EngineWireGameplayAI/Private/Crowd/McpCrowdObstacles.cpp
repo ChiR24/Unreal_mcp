@@ -45,13 +45,14 @@ bool HoldsOnlySeatObstacle(const UBlueprint* Blueprint)
 	{
 		return false;
 	}
-	// Components: the CrowdObstacle nav modifier, and the scene root every Actor Blueprint is given while it has none.
+	// Components: the CrowdObstacle nav modifier, and the scene root every Actor Blueprint is given while it has none. The
+	// modifier is the engine's own class, as the obstacle is made with: a project's subclass of it is the project's.
 	const USimpleConstructionScript* SCS = Blueprint->SimpleConstructionScript;
 	const USCS_Node* SceneRoot = SCS->GetDefaultSceneRootNode();
 	for (const USCS_Node* Node : SCS->GetAllNodes())
 	{
-		const bool bObstacle = Node && Node->GetVariableName() == TEXT("CrowdObstacle") && Node->ComponentClass
-			&& Node->ComponentClass->IsChildOf(UNavModifierComponent::StaticClass());
+		const bool bObstacle = Node && Node->GetVariableName() == TEXT("CrowdObstacle")
+			&& Node->ComponentClass.Get() == UNavModifierComponent::StaticClass();
 		if (Node != SceneRoot && !bObstacle)
 		{
 			return false;
