@@ -27,7 +27,8 @@ FWindingNumber::~FWindingNumber() = default;
 FWindingNumber::FWindingNumber(FWindingNumber&&) = default;
 FWindingNumber& FWindingNumber::operator=(FWindingNumber&&) = default;
 
-bool FWindingNumber::Build(TArrayView<const FVector3d> Positions, TArrayView<const int32> Indices, double Beta, int32 Order)
+bool FWindingNumber::Build(TArrayView<const FVector3d> Positions, TArrayView<const int32> Indices, double Beta, int32 Order,
+    const std::atomic<bool>* Stop)
 {
     Impl.Reset();
     if (Indices.Num() % 3 != 0) return false;
@@ -38,6 +39,7 @@ bool FWindingNumber::Build(TArrayView<const FVector3d> Positions, TArrayView<con
     ewspatial::FastWindingNumber::Options O;
     O.beta = FMath::Max(0.5, Beta);
     O.order = FMath::Clamp(Order, 0, 2);
+    O.stop = Stop;
     try
     {
         Impl = MakeUnique<ewspatial::FastWindingNumber>(ToCoreSoup(Positions, Indices), O);

@@ -114,8 +114,9 @@ bool CrossBeyond(const Mesh& mesh, size_t a, size_t b, double epsilon)
 }
 } // namespace
 
-std::vector<std::pair<int32_t, int32_t>> FindSelfIntersections(const Mesh& mesh, size_t maxPairs, const ParallelForFn& parallelFor)
+std::vector<std::pair<int32_t, int32_t>> FindSelfIntersections(const Mesh& mesh, size_t maxPairs, const ParallelForFn& parallelFor, StopFlag stop)
 {
+    CheckStop(stop);
     const size_t n = mesh.NumTris();
     std::vector<Box> boxes(n);
     for (size_t t = 0; t < n; ++t)
@@ -124,8 +125,10 @@ std::vector<std::pair<int32_t, int32_t>> FindSelfIntersections(const Mesh& mesh,
         for (int c = 0; c < 3; ++c) b.Add(mesh.V(t, c));
         boxes[t] = b;
     }
+    CheckStop(stop);
     BoxTree tree;
     tree.Build(boxes);
+    CheckStop(stop);
     double scale = 0.0;
     for (const Vec3& p : mesh.positions) scale = std::max(scale, std::max(std::fabs(p.x), std::max(std::fabs(p.y), std::fabs(p.z))));
     const double epsilon = 1e-12 * scale; // Manifold's precision (kPrecision of the largest coordinate)
@@ -133,6 +136,7 @@ std::vector<std::pair<int32_t, int32_t>> FindSelfIntersections(const Mesh& mesh,
     std::mutex lock;
     std::atomic<size_t> found{0};
     parallelFor(n, [&](size_t t) {
+        CheckStop(stop);
         if (found.load(std::memory_order_relaxed) >= maxPairs) return;
         const int32_t* ti = &mesh.indices[t * 3];
         tree.Overlapping(boxes[t], [&](int32_t o) {

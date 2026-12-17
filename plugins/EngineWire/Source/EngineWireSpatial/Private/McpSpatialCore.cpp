@@ -162,7 +162,7 @@ bool RepairCore(const FMesh& Input, const FRepairOptions& Options, FMesh& Output
 }
 } // namespace
 
-FTopology Analyze(const FMesh& Mesh, double WeldTolerance, bool bCheckSelfIntersections)
+FTopology Analyze(const FMesh& Mesh, double WeldTolerance, bool bCheckSelfIntersections, const std::atomic<bool>* Stop)
 {
     const FString Problem = Guard::MeshProblem(Mesh, false);
     if (!Problem.IsEmpty())
@@ -175,7 +175,7 @@ FTopology Analyze(const FMesh& Mesh, double WeldTolerance, bool bCheckSelfInters
     try
     {
         const ewspatial::AttributedMesh Core = ToCore(Mesh);
-        return FromCore(ewspatial::AnalyzeTopology(Core.AsMesh(), WeldTolerance, bCheckSelfIntersections, Guard::ParallelFor));
+        return FromCore(ewspatial::AnalyzeTopology(Core.AsMesh(), WeldTolerance, bCheckSelfIntersections, Guard::ParallelFor, Stop));
     }
     catch (...)
     {

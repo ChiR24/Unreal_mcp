@@ -6,6 +6,7 @@
 #include "McpSpatialGuard.h"
 #include "Misc/AutomationTest.h"
 
+#include <atomic>
 #include <new>
 #include <stdexcept>
 
@@ -58,6 +59,22 @@ bool FMcpSpatialCoreTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("the winding numbers are not built over it"), Tree.Build(Stray.Positions, Stray.Indices));
     TestTrue(TEXT("and the tree stays empty"), Tree.IsEmpty());
     TestTrue(TEXT("over the sound cube they are"), Tree.Build(Sound.Positions, Sound.Indices) && FMath::IsNearlyEqual(Tree.Query(FVector3d(50.0)), 1.0, 1e-6));
+
+    // Two cubes passing through each other, and a stop flag: set, nothing is taken for a finished measurement.
+    McpSpatial::FMesh Two = Cube();
+    for (int32 V = 0; V < 8; ++V) Two.Positions.Add(Two.Positions[V] + FVector3d(50.0, 30.0, 20.0));
+    for (int32 I = 0; I < 36; ++I) Two.Indices.Add(Two.Indices[I] + 8);
+    std::atomic<bool> Stop{true};
+    TestEqual(TEXT("a stopped Analyze answers CANCELLED"), McpSpatial::Analyze(Two, 1e-6, true, &Stop).ErrorCode, FString(TEXT("CANCELLED")));
+    TestEqual(TEXT("a stopped crossing scan answers no pair"), McpSpatial::CrossingTriangles(Two, 1e-6, 100000, &Stop).Num(), 0);
+    McpSpatial::FWindingNumber Halted;
+    TestFalse(TEXT("a stopped tree is not built"), Halted.Build(Two.Positions, Two.Indices, 2.0, 2, &Stop));
+    TestTrue(TEXT("and stays empty"), Halted.IsEmpty());
+    Stop = false;
+    const McpSpatial::FTopology Crossed = McpSpatial::Analyze(Two, 1e-6, true, &Stop);
+    TestTrue(TEXT("left clear, Analyze counts the crossing faces"), Crossed.ErrorCode.IsEmpty() && Crossed.SelfIntersections > 0);
+    TestTrue(TEXT("the scan names them"), McpSpatial::CrossingTriangles(Two, 1e-6, 100000, &Stop).Num() > 0);
+    TestTrue(TEXT("and the tree is built"), Halted.Build(Two.Positions, Two.Indices, 2.0, 2, &Stop) && !Halted.IsEmpty());
 
     McpSpatial::FMesh Partial = Cube();
     Partial.Indices.Pop();
