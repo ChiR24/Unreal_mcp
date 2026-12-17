@@ -74,7 +74,7 @@ struct FSinkage
     double Damping = 0.0;           // kg/s: the director's settling damping
     double Omega = 0.0;             // rad/s, the stiffest soil's settle rate
     double DeepestCm = 0.0;         // the most it can sink on the way down (energy: the soil's work cannot pass the weight's)
-    double BekkerRollingCm = -1.0;  // wheels: Bekker's closed form for a rolling wheel's sinkage, for comparison
+    double BekkerRollingCm = -1.0;  // wheels: Bekker's closed form for a rolling wheel's sinkage, for comparison (-1: none, n of 3 or more)
     int32 Outside = 0;              // sampled soils whose sinkage fell outside Z (an error of this action)
     bool bBounded = true;           // false: it may sink past its axle or through the soil's depth
     FString Why;

@@ -8,7 +8,8 @@
  *   Too shallow a soil is unbounded, a light body on stiff clay too stiff for a per-frame force: both refused.
  *   compile lays the heightfield, the bedrock and the director, and a Play test checks that in the running game each
  *   body comes to rest inside its proven sinkage and the rut under it is as deep; rebuilt on the one soil, the crate
- *   rests within 0.1 cm of the closed form. Compiling during Play is refused.
+ *   rests within 0.1 cm of the closed form. Compiling during Play is refused. A soil measured at n = 3 reports no Bekker
+ *   closed form (its 3 - n divides).
  */
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -70,6 +71,12 @@ const testCases = [
   { scenario: 'ERROR: compile on too shallow a soil', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ...SOIL, depthCm: 5 }, expected: 'error|SOIL_UNBOUNDED' },
   { scenario: 'ERROR: a light crate on lean clay rings', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ground: GROUND, bodies: [{ actorName: CRATE, massKg: 20 }], soil: 'lean_clay' }, expected: 'error|SOIL_TOO_STIFF' },
   { scenario: 'ERROR: an unknown soil', toolName: 'animation_physics', arguments: { action: 'audit_soil_sinkage', ...SOIL, soil: 'moon_dust' }, expected: 'error|INVALID_PARAMETER_VALUE' },
+  { scenario: 'AUDIT: a soil measured at n = 3, the top of Bekker\'s range, gives no closed form for the wheel', toolName: 'animation_physics', arguments: { action: 'audit_soil_sinkage', ground: GROUND, bodies: BODIES, kc: 30, kphi: 1500, n: 3 }, expected: 'success', assertions: [
+    { path: `${R}.verdict`, equals: 'proven', label: 'proven' },
+    { path: `${R}.bodies.1.shape`, equals: 'wheel', label: 'the wheel' },
+    { path: `${R}.bodies.1.bekkerRollingCm`, exists: false, label: 'no closed form where 3 - n is 0 (never inf)' },
+    { path: `${R}.bodies.1.nominalCm`, gte: 23.3, label: 'the wheel rests about 23.8 cm down by the contact integral' },
+    { path: `${R}.bodies.1.nominalCm`, lte: 24.3, label: 'the wheel rests about 23.8 cm down (above)' }] },
   { scenario: 'ERROR: a body that is not there', toolName: 'animation_physics', arguments: { action: 'audit_soil_sinkage', ground: GROUND, bodies: [{ actorName: `Nobody_${ts}` }] }, expected: 'error|ACTOR_NOT_FOUND' },
 
   { scenario: 'COMPILE: the snow field, with a Play test', toolName: 'animation_physics', arguments: { action: 'compile_soil_sinkage', ...SOIL, soilSpread: 0.1, blueprintPath: `${DIR}/BP_SoilDirector`, actorName: PREFIX, soilFolder: `${DIR}/Soil`, keepPlayTest: true }, expected: 'success', timeoutMs: 900000, captureResult: { key: 'soilTest', fromField: 'result.playTest.id' }, assertions: [

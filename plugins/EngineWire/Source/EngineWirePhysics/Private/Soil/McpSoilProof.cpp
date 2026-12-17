@@ -130,11 +130,13 @@ FSinkage Prove(const FSpec& Spec, const FBody& B)
     }
     else
     {
-        // contact chord at the nominal sinkage, and Bekker's rolling-wheel closed form (small sinkage, front arc only)
+        // contact chord at the nominal sinkage, and Bekker's rolling-wheel closed form (small sinkage, front arc only;
+        // its 3 - n divides, so it has no value from n = 3 on)
         const double Chord = 2.0 * FMath::Sqrt(FMath::Max(0.0, Out.Nominal * (2.0 * B.RadiusCm - Out.Nominal)));
         Out.PressureKPa = Chord > 0.0 ? W * 1e-5 / (B.WidthCm * Chord * 1e-4) : 0.0;
         const double D = 2.0 * B.RadiusCm / 100.0, Bm = B.WidthCm / 100.0;
-        Out.BekkerRollingCm = 100.0 * FMath::Pow(3.0 * W * 1e-5 / ((3.0 - N0) * (Kc0 + Bm * Kphi0) * FMath::Sqrt(D)), 2.0 / (2.0 * N0 + 1.0));
+        const double Rolling = N0 < 3.0 ? 100.0 * FMath::Pow(3.0 * W * 1e-5 / ((3.0 - N0) * (Kc0 + Bm * Kphi0) * FMath::Sqrt(D)), 2.0 / (2.0 * N0 + 1.0)) : -1.0;
+        Out.BekkerRollingCm = FMath::IsFinite(Rolling) && Rolling >= 0.0 ? Rolling : -1.0;
     }
     return Out;
 }

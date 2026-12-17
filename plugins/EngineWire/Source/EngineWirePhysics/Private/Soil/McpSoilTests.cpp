@@ -10,6 +10,8 @@
 //   Deepest: undamped from rest a plate turns at (n + 1)^(1/n) times its rest sinkage, and the energy bound holds it.
 //   Boxes: on random soil boxes every sampled soil's sinkage falls inside the proof (none outside), and so does every
 //   random plate's closed form; a load the soil cannot carry is unbounded.
+// Rolling (EngineWire.Physics.Soil.Rolling): Bekker's closed form divides by 3 - n, so at n = 3 a wheel's report leaves
+//   it out and the reply holds no inf (UE's JSON writer prints %.17g, so an inf would make the reply unreadable).
 // Grid (EngineWire.Physics.Soil.Grid): the cell count is taken as doubles: a 268 km strip at 25 cm is 4 x 1073741849
 //   cells, whose int32 product wraps to 100 and was taken for a small field.
 
@@ -19,7 +21,10 @@
 #include "Math/RandomStream.h"
 #include "Misc/AutomationTest.h"
 
+#include "Serialization/JsonSerializer.h"
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpSoilTest, "EngineWire.Physics.Soil.Sinkage", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpSoilRollingTest, "EngineWire.Physics.Soil.Rolling", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpSoilGridTest, "EngineWire.Physics.Soil.Grid", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace McpSoil::SoilTesting
@@ -161,6 +166,25 @@ bool FMcpSoilTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("2 t on a 30 cm plate in 5 cm of snow is unbounded"), Deep.bBounded);
     const FSinkage Axle = Prove(SoilBox(4.37, 196.72, 1.6, 0.0, 1000.0), SoilWheel(3000.0, 20.0, 10.0));
     TestFalse(TEXT("3 t on a small wheel in snow sinks past its axle"), Axle.bBounded);
+    return true;
+}
+
+bool FMcpSoilRollingTest::RunTest(const FString& Parameters)
+{
+    using namespace McpSoil::SoilTesting;
+    for (const double N : {3.0, 2.9})
+    {
+        McpSoil::FSpec Spec = SoilBox(30.0, 1500.0, N, 0.0, 10000.0);
+        Spec.Bodies.Add(SoilWheel(250.0, 40.0, 30.0));
+        const McpSoil::FSinkage S = McpSoil::Prove(Spec, Spec.Bodies[0]);
+        FString Text;
+        FJsonSerializer::Serialize(McpSoil::Report(Spec, {S}).ToSharedRef(), TJsonWriterFactory<>::Create(&Text));
+        const bool bHas = Text.Contains(TEXT("\"bekkerRollingCm\""));
+        TestFalse(*FString::Printf(TEXT("n %g: the reply holds no inf or nan"), N), Text.Contains(TEXT("inf")) || Text.Contains(TEXT("nan")));
+        TestTrue(*FString::Printf(TEXT("n %g: the proof holds the wheel up"), N), S.bBounded && S.Z.Lo > 0.0);
+        TestTrue(*FString::Printf(TEXT("n %g: Bekker's closed form %s"), N, N < 3.0 ? TEXT("given") : TEXT("left out")), bHas == (N < 3.0));
+        TestTrue(*FString::Printf(TEXT("n %g: %g finite or -1"), N, S.BekkerRollingCm), N < 3.0 ? FMath::IsFinite(S.BekkerRollingCm) && S.BekkerRollingCm > 0.0 : S.BekkerRollingCm == -1.0);
+    }
     return true;
 }
 

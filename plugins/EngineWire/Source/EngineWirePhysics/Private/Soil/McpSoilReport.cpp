@@ -1,7 +1,8 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // The report of a soil (McpSoil.h): the soil box, the heightfield, and per body its load, its proven sinkage interval
-// beside the range the sampled soils gave, and whether the game's per-frame force settles it.
+// beside the range the sampled soils gave, and whether the game's per-frame force settles it. A value with no meaning
+// for the body (Bekker's closed form from n = 3 on) is left out, never written as a number JSON cannot hold.
 
 #include "Soil/McpSoil.h"
 
@@ -47,7 +48,10 @@ TSharedPtr<FJsonObject> Report(const FSpec& Spec, const TArray<FSinkage>& Sink)
         else
         {
             Row->SetNumberField(TEXT("radiusCm"), McpFindings::Round(B.RadiusCm, 0.01)), Row->SetNumberField(TEXT("widthCm"), McpFindings::Round(B.WidthCm, 0.01));
-            Row->SetNumberField(TEXT("bekkerRollingCm"), McpFindings::Round(S.BekkerRollingCm, 1e-3));
+            if (S.BekkerRollingCm >= 0.0)
+            {
+                Row->SetNumberField(TEXT("bekkerRollingCm"), McpFindings::Round(S.BekkerRollingCm, 1e-3));
+            }
         }
         Row->SetNumberField(TEXT("pressureKPa"), McpFindings::Round(S.PressureKPa, 1e-4));
         Row->SetBoolField(TEXT("bounded"), S.bBounded);
