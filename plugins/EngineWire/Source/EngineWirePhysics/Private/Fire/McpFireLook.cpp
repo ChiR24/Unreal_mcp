@@ -4,7 +4,7 @@
 // data 0 the cell's ignition on the fire clock (game seconds; 1e9 for not yet). The clock is a Material Parameter
 // Collection's scalar, so the editor shows the fire as it stands at a preview time and the running game moves it.
 // The collection and the material are made through EngineWire's own material actions, and saved, before the level is
-// touched; the cells' actor is then placed or rebuilt inside the compile's undo step:
+// touched; the cells' actor is then placed or rebuilt inside the compile's undo step, in the director's level:
 //   age     = FireClock - ignition
 //   front   = saturate(age * Rise)                     (the flame arriving)
 //   out     = saturate((age - FlameSeconds) / FadeSeconds)  (the flame dying back)
@@ -15,10 +15,11 @@
 #include "McpPhysicsLook.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/Level.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
-#include "Foundation/BridgeHelpers/Actors/McpActorSpawnHelpers.h"
-#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialParameterCollection.h"
@@ -105,15 +106,52 @@ bool FireMaterial(UEngineWireSubsystem& Bridge, const FString& RequestId, const 
     Usage->SetBoolField(TEXT("save"), true);
     return McpPhysicsLook::Run(Bridge, RequestId + TEXT("#fire_usage"), Usage, FireLookFailed, Why, Code);
 }
+
+/** The fire's cells actor for Label in Level: the one answering to Label when it is there, else a new one, a cells actor
+ *  of this fire in another level taken away (a director's reference to its cells never crosses levels). Null with Why
+ *  and Code when another actor answers to Label (PlanCompile refused that before anything was written) or the spawn
+ *  failed. */
+AActor* FireCellsActor(UWorld& World, ULevel& Level, const FString& Label, const FVector& At, FString& Why, FString& Code)
+{
+    AActor* Found = McpActorAnsweringTo(&World, Label);
+    if (Found && (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Found) || !IsFireCells(*Found)))
+    {
+        Why = McpActorNameTakenMessage(Label, *Found), Code = TEXT("ACTOR_NAME_TAKEN");
+        return nullptr;
+    }
+    if (Found && Found->GetLevel() == &Level)
+    {
+        return Found;
+    }
+    if (Found)
+    {
+        Found->Modify();
+        World.EditorDestroyActor(Found, true);
+    }
+    FActorSpawnParameters Params;
+    Params.OverrideLevel = &Level;
+    Params.ObjectFlags |= RF_Transactional;
+    Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    Level.Modify();
+    AActor* Made = World.SpawnActor(AActor::StaticClass(), &At, nullptr, Params);
+    if (!Made)
+    {
+        Why = TEXT("the fire's cells could not be placed in the level"), Code = TEXT("SPAWN_FAILED");
+        return nullptr;
+    }
+    Made->SetActorLabel(Label);
+    return Made;
+}
 } // namespace
 
-FString ClockAssetName(const FString& Label) { return McpPhysicsLook::AssetName(TEXT("MPC_Fire_") + Label); }
-FString MaterialAssetName(const FString& Label) { return McpPhysicsLook::AssetName(TEXT("M_Fire_") + Label); }
+FString ClockAssetName(const FString& Key) { return McpPhysicsLook::AssetName(TEXT("MPC_Fire_") + Key); }
+FString MaterialAssetName(const FString& Key) { return McpPhysicsLook::AssetName(TEXT("M_Fire_") + Key); }
 
-bool MakeLookAssets(UEngineWireSubsystem& Bridge, const FString& RequestId, const FString& Folder, const FString& Label, double PreviewSeconds, FLookAssets& Out, FString& Why,
-                    FString& Code)
+bool MakeLookAssets(UEngineWireSubsystem& Bridge, const FString& RequestId, const FLookHome& Home, double PreviewSeconds, FLookAssets& Out, FString& Why, FString& Code)
 {
-    const FString ClockName = ClockAssetName(Label), MaterialName = MaterialAssetName(Label);
+    const FString& Folder = Home.Folder;
+    const FString& ClockName = Home.Clock;
+    const FString& MaterialName = Home.Material;
     // the clock, its default the preview time, so the editor shows the fire as it stands then
     const TSharedPtr<FJsonObject> Collection = MakeShared<FJsonObject>();
     Collection->SetStringField(TEXT("subAction"), TEXT("create_parameter_collection"));
@@ -147,8 +185,8 @@ bool MakeLookAssets(UEngineWireSubsystem& Bridge, const FString& RequestId, cons
     return FireLookSaved(Out.Material, TEXT("fire material"), Folder / MaterialName, Why, Code);
 }
 
-bool PlaceCells(UWorld& World, const FGrid& G, const FString& Label, const TArray<double>& Preview, double TimeScale, const FLookAssets& Assets, FLook& Out, FString& Why,
-                FString& Code)
+bool PlaceCells(UWorld& World, ULevel& Level, const FGrid& G, const FString& Label, const TArray<double>& Preview, double TimeScale, const FLookAssets& Assets, FLook& Out,
+                FString& Why, FString& Code)
 {
     UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
     if (!Plane)
@@ -156,19 +194,9 @@ bool PlaceCells(UWorld& World, const FGrid& G, const FString& Label, const TArra
         Why = TEXT("the engine's plane mesh does not load"), Code = FireLookFailed;
         return false;
     }
-    // the cells' actor: this fire's own (its tag and label, in a level the caller may see), else a new one; an actor
-    // that only shares the label is someone else's and is left alone
-    for (AActor* Each : McpHandlerUtils::GetAllLevelActors())
-    {
-        if (!Out.Actor && Each && Each->GetWorld() == &World && Each->Tags.Contains(FName(Tag)) && Each->GetActorLabel() == Label)
-        {
-            Out.Actor = Each;
-        }
-    }
-    Out.Actor = Out.Actor ? Out.Actor : SpawnActorInEditorWorld<AActor>(AActor::StaticClass(), G.Origin, FRotator::ZeroRotator, Label);
+    Out.Actor = FireCellsActor(World, Level, Label, G.Origin, Why, Code);
     if (!Out.Actor)
     {
-        Why = TEXT("the fire's cells could not be placed in the level"), Code = TEXT("SPAWN_FAILED");
         return false;
     }
     Out.Actor->Modify();

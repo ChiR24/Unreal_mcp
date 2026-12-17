@@ -4,8 +4,8 @@
 // the game thread (McpFireSpec.cpp) into plain data, then prove the arrival bounds over the weather box off it under
 // one deadline, budgetMs (McpFireBounds.cpp, McpPhysicsLatent.h), so the editor keeps drawing meanwhile; proof.ms is
 // the wall time from the call's start, its ground traces included, until the proof is done. The audit reports them,
-// writing nothing. The compile settles and checks everything it will write before the proof
-// (McpFireCompile.cpp), and writes once the proof is in: the director Blueprint (McpFireRecipe.cpp), the look's assets,
+// writing nothing. The compile checks everything it will write before the proof (McpFireCompilePlan.cpp), and again
+// once the proof is in, then writes (McpFireCompile.cpp): the director Blueprint (McpFireRecipe.cpp), the look's assets,
 // then the level's edits as one undo step (McpFireLook.cpp: the editor shows the fire at previewMinutes under the
 // box's centre weather), and keeps a Play test: every watched cell burns inside its proven bounds, and those proven
 // not to burn early have not burnt half a second in.
@@ -123,8 +123,9 @@ bool HandleCompileFire(UEngineWireSubsystem& Bridge, const FString& RequestId, c
         Bridge.SendAutomationError(Socket, RequestId, Why, Code);
         return true;
     }
-    ProveThen(Bridge, RequestId, TEXT("animation_physics compile_fire_spread"), Spec, true, Began, [RequestId, Socket, Payload, Plan, Spec](UEngineWireSubsystem& Self, FProved& Proved) {
-        FinishCompile(Self, RequestId, Socket, Payload, Plan, *Spec, Proved);
+    // the reply plans again from the level it finds then: only the level read is carried across the proof
+    ProveThen(Bridge, RequestId, TEXT("animation_physics compile_fire_spread"), Spec, true, Began, [RequestId, Socket, Payload, Level = Plan.Level, Spec](UEngineWireSubsystem& Self, FProved& Proved) {
+        FinishCompile(Self, RequestId, Socket, Payload, Level, *Spec, Proved);
     });
     return true;
 }
