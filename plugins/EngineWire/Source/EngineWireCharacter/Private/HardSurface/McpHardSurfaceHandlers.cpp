@@ -228,6 +228,13 @@ void HsWrite(UEngineWireSubsystem& Self, const FHsCompileRef& C, const McpCharWo
 	if (!McpCharWork::Then(Run, [C, Run]() { C->Proof = Audit(C->Stored, &C->Program, C->Instances, C->Options, Run.Flag()); },
 			[C, Run, Socket](UEngineWireSubsystem& Owner) { HsAnswer(Owner, C, Run, Socket); }))
 	{
+		// A cancel accepted since the stage reopened is answered as one, under the lock the transport accepts it under.
+		const TCHAR* Unplaced = C->Place.bPlace ? TEXT(" Nothing was placed.") : TEXT("");
+		if (!McpCharWork::Commit(Self, Run))
+		{
+			return McpCharWork::Cancelled(Self, Run, Socket, FString::Printf(TEXT("%s was written and saved; the cancel came before its proof started, so it carries no verdict.%s"), *C->AssetPath, Unplaced),
+				HsWrittenResult(*C, C->WrittenPath));
+		}
 		McpCharWork::Failed(Self, Run, Socket, FString::Printf(TEXT("%s was written and saved, but its proof did not start: %s. It carries no verdict and was not placed."), *C->AssetPath, McpCharWork::NoWorker()),
 			TEXT("WORKER_UNAVAILABLE"));
 	}
