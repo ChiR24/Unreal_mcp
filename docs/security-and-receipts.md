@@ -21,7 +21,8 @@ no socket of its own: it is an HTTP client of the native `/mcp`.
 | Remote access door (cloud AI apps) | Allow Remote Clients (off by default) | a second loopback port (3001) that a tunnel forwards to: TLS ends in the editor (built-in tunnel) or at your own tunnel; only OAuth access tokens or scoped tokens as Bearer, never the capability token; never `admin`, Python or C++. See [`remote-access.md`](remote-access.md) |
 
 The fail-closed coupling means a LAN-exposed surface can never start
-unauthenticated, and no token crosses a network in clear text.
+unauthenticated, and no token crosses a network in clear text unless the proxy
+is told to send it there (`UNREAL_MCP_ALLOW_REMOTE_TOKEN=1`).
 
 The WebSocket listener accepts at most 32 clients; a client that stops reading
 is disconnected after a 2 s write stall instead of holding the game thread, and
@@ -97,7 +98,7 @@ Consent arrives as an **execute-envelope sibling — never a handler parameter**
 Send the `consentGrant` that `describe` returned, unchanged: its `acknowledge` is
 the capability's mode (an `elevated` capability such as `asset.delete` refuses an
 `explicit` acknowledgement; an `explicit` one takes either), and on native `/mcp`
-its single-use `nonce` must be one describe minted for that capability
+its single-use `nonce` must be one describe (or the 2026-07-28 consent ask) minted for that capability
 (`CONSENT_REUSED`, `CONSENT_NOT_ISSUED`). A grant is honored **only when it names
 that capability**. Consent is
 re-validated plugin-side. A record can name parameters that raise its demand
@@ -108,7 +109,9 @@ when a call sends them: `policy.raisedBy` adds a scope, and
 `param: "calls"` mints that grant, and the refusal's `nextCall` says so. A request refused before its handler starts (an unmet
 `options.require`, a dialog in the way) gives its nonce back; once the handler
 starts, the nonce is spent whatever the reply says, since a handler can write a
-file or run a script that no change journal records.
+file or run a script that no change journal records. The one exception is a
+handler that itself vouches it changed nothing (`RefundUnchangedConsent`: a
+refused folder move, editor restart or graph write).
 
 > Never infer consent from loopback, from a prior call, from an idempotency
 > key, or from a preview. None of those are consent.
@@ -130,7 +133,7 @@ A window is explicit, bounded user consent, never inferred:
   A client can answer its own forms (an auto-approving elicitation hook does);
   this setting is what keeps such a client from opening a window alone.
 - It covers one capability, one caller (the token's principal) and the native
-  `/mcp` door only; never elevated consent (`run_script`, `execute_python`,
+  `/mcp` door only; never elevated consent (`run_script`, `run_recipe`,
   `call_actor_function`) and never an Admin-scope capability. A covered call's
   payload must pass the strict path scan complete, with at least one path,
   every one canonical and inside the folder.
@@ -490,16 +493,17 @@ order, so a call is told the first rule it broke:
 | `PATH_NOT_PERMITTED` | a target path fell outside the permitted prefixes, or coverage could not be proven |
 | `COMMAND_BLOCKED` | a console command matched the block policy |
 | `LEASE_HELD` | a write names a folder, asset or actor another caller holds a lease on (`system_control lease`); retryable |
-| `CONSENT_REUSED`, `CONSENT_NOT_ISSUED` | the grant's single-use nonce was spent already, or was not minted by describe for this capability |
+| `CONSENT_REUSED`, `CONSENT_NOT_ISSUED` | the grant's single-use nonce was spent already, or was not minted for this capability (by describe or the 2026-07-28 consent ask) |
 | `QUOTA_EXCEEDED` | the principal's per-minute request or tool-call quota was exhausted; retryable once the window rolls |
 | `AUTOMATION_QUEUE_FULL` | too many calls are still open in the editor; this one was not started; retryable |
 
 Elsewhere: native execute refuses `REPEATED_FAILURE` before the gate (the same
-call failed the same way three times in a row within a minute,
+call, by capability and params, failed three times in a row, each within a
+minute of the one before,
 `MCP/Execute/Request/McpNativeGatewayLoopGuard.cpp`); `PATH_NOT_PERMITTED` also
 comes from the game-thread value stage and the write barrier described under
-Path gating; and a call that runs code (Python, a console command, a build, a
-C++ class edit) from an app signed in through remote access is
+Path gating; and a call that runs code (Python, a build or packaging, a C++ class
+edit, the console's `LiveCoding` and `Module` commands) from an app signed in through remote access is
 `REMOTE_NOT_PERMITTED`.
 
 Console commands are filtered by the native policy generated from
@@ -513,9 +517,10 @@ A principal-scoped ledger in the plugin, `Private/Foundation/McpIdempotencyLedge
 
 Properties that are load-bearing, not incidental:
 
-- **The raw idempotency key never enters the map.** The slot is
-  `SHA-256(principal ‖ capabilityId ‖ key)`, so the key cannot reach a log line,
-  a receipt, or an evidence file.
+- **The raw idempotency key is never the map's key.** The slot is
+  `SHA-256(principal ‖ capabilityId ‖ key)`, so the key reaches no log line and
+  no ledger or evidence file. The caller's own receipt echoes it as
+  `idempotencyId`, and the receipt ledger keeps that receipt as a digest only.
 - **A failure is never cached.** `abandon` deletes the entry so the key stays
   retryable, and a refusal — which never reaches `begin` — can never be replayed
   as a success.
@@ -530,28 +535,29 @@ Properties that are load-bearing, not incidental:
 The native validation stage order is normative
 (`Private/MCP/Execute/McpNativeGatewayValidation.h`):
 
-1. resolve request form and alias
+1. resolve request form and alias, find the record and check `options`
 2. read-only tool: `unreal_look` runs reads only (`READ_ONLY_TOOL`)
 3. registry lookup
 4. dynamic enabled state
-5. options
-6. declared defaults
-7. the exact per-action input schema
-8. string lengths: every string and object key the call sends, inside free-form
+5. a folded name's pinned values, then declared defaults
+6. the exact per-action input schema
+7. string lengths: every string and object key the call sends, inside free-form
    (reflection-boundary) objects too, is at most its schema's `maxLength`, or
    1023 characters where none applies, the most an `FName` holds; one more
    asserts in the engine and closes the editor
    (`Private/MCP/Execute/Request/McpNativeGatewayStringLimits.h`). A parameter
-   that carries code or prose declares a larger `maxLength`. Replies are not
-   held to it.
+   that carries code or prose declares a larger `maxLength`; one that declares
+   none is held to the default. Replies are not held to it.
 
 Then the loop guard (`REPEATED_FAILURE`) and the pre-queue gate (Refusal codes, above).
 
 **Nothing reaches the subsystem queue until every stage passes.**
 
-On the way out, `McpProjectCanonicalOutput` keeps only the capability's declared
-output properties, so a real success payload can never violate its closed output
-schema; a violation returns an error receipt that preserves the raw handler
+On the way out, `McpProjectCanonicalOutput` keeps the capability's declared
+output properties and, where the schema has a `details` object, folds the
+handler's other fields into it, so an undeclared field alone never breaks the
+closed output schema. The result is still validated (a required field missing,
+a wrong type): a violation returns an error receipt that preserves the raw handler
 payload as structured detail rather than discarding what Unreal reported.
 
 ## Editor safety
@@ -597,7 +603,7 @@ recorded below rather than deleted, so the remediation stays on the record.
 ### Advisory GHSA-x982-3jx2-x6q3 — loopback WS → Admin → `execute_python` / `console_command` RCE (patched in 0.6.0-beta-a; 0.5.30 and earlier are affected)
 
 A crafty LAN client with loopback access to the WebSocket bridge could invoke an
-`Admin`-scoped action — `execute_python` or `console_command` — without presenting
+action that runs code — `execute_python` or `console_command` — without presenting
 a capability token. Because loopback is the default binding and no token was
 required by default, any user on the same machine could reach the bridge and
 escalate to arbitrary Python execution or console command invocation inside the
@@ -607,7 +613,7 @@ editor process.
 random token (64 lowercase hex chars) is auto-generated by the plugin on first
 use and persisted at `<ProjectRoot>/Saved/MCP/capability-token`. The stdio
 proxy reads the same file on every request via `UE_PROJECT_PATH`, so the stdio
-setup requires zero extra configuration. A manually configured
+setup needs that path and no copy of the token. A manually configured
 `CapabilityToken` in Project Settings wins over the generated file. Existing
 projects that never touched the setting are automatically protected; projects
 that explicitly disabled `Require Capability Token` retain the opt-out (and the
@@ -617,11 +623,11 @@ documented risk).
 editor — a new token is generated. The same effect is achieved by clearing
 `CapabilityToken` in Project Settings and restarting.
 
-Rotation pickup differs by transport. The WebSocket bridge resolves the token
-once at connection-manager initialization, so it honors restart-scoped rotation
-(delete + restart). The native `/mcp` transport re-resolves on every request, so
-it picks up a rotated file mid-session; until the editor restarts, WebSocket
-clients authenticated under the previous token are refused (fail closed).
+Rotation pickup: the native `/mcp` transport resolves the token on every
+request, so it picks up a rotated file mid-session. The WebSocket bridge resolves
+it at every `bridge_hello`, and a socket authenticated under the previous token
+is refused `REAUTHENTICATION_REQUIRED` until it says hello again with the new
+one (fail closed).
 
 The token file is created with the editor's default file permissions and is
 readable by the editor's operating-system user, which matches the trusted

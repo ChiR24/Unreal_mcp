@@ -89,11 +89,11 @@ Every automation request is gated **before it reaches the editor queue**.
 
 ### Execute Idempotency
 - Principal-scoped ledger: `Private/Foundation/McpIdempotencyLedger.{h,cpp}` (cap **4096**). Default TTL 24h.
-- The slot is `SHA-256(principal ∥ capabilityId ∥ key)` — the **raw idempotency key never enters the map**, so it cannot reach a log line, receipt, or evidence file. Keep it that way.
+- The slot is `SHA-256(principal ∥ capabilityId ∥ key)` — the **raw idempotency key is never the map's key**, so it cannot reach a log line, the receipt ledger or an evidence file (the caller's own receipt echoes it as `idempotencyId`). Keep it that way.
 - **A failure is never cached**: `abandon` deletes the entry so the key stays retryable, and a refusal (which never reaches `begin`) can never be replayed as a success.
 - **Eviction only removes COMPLETED entries.** Evicting an in-flight entry would admit a concurrent duplicate as a second real mutation — the exact thing the ledger exists to prevent.
 - A key replayed with a different request fingerprint is a `conflict` that discloses no prior receipt.
-- Native execute stage order is normative (`MCP/Execute/McpNativeGatewayValidation.h`): resolve form/alias -> read-only tool (`unreal_look` runs reads only) -> registry -> dynamic enabled state -> options -> defaults -> exact per-action input schema -> string lengths (`maxLength`, else the 1023 characters an `FName` holds, boundary interiors and keys included; a long-text param declares its own). Then the loop guard and the pre-queue gate. Nothing reaches the subsystem queue until every stage passes.
+- Native execute stage order is normative (`MCP/Execute/McpNativeGatewayValidation.h`): resolve form/alias and check options -> read-only tool (`unreal_look` runs reads only) -> registry -> dynamic enabled state -> defaults -> exact per-action input schema -> string lengths (`maxLength`, else the 1023 characters an `FName` holds, boundary interiors and keys included; a long-text param declares its own). Then the loop guard and the pre-queue gate. Nothing reaches the subsystem queue until every stage passes.
 
 ### UE Safety
 - Do not call `UPackage::SavePackage()` directly. Use `McpSafeAssetSave`, `McpSafeLevelSave`, or `McpSafeLoadMap` wrappers.

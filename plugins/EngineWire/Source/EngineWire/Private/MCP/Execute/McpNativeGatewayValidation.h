@@ -1,7 +1,7 @@
 // McpNativeGatewayValidation.h — canonical execute validation for the unreal gateway
 //
-// Stage order is normative: resolve form and alias -> read-only tool (unreal_look runs reads only) ->
-// registry -> dynamic enabled state -> options -> defaults -> exact per-action
+// Stage order is normative: resolve form and alias, with the options checked there -> read-only tool (unreal_look
+// runs reads only) -> registry -> dynamic enabled state -> defaults -> exact per-action
 // input schema. Nothing reaches the subsystem queue until every stage passes.
 
 #pragma once
