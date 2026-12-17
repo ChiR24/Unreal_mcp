@@ -3,8 +3,11 @@
  * preflight_submit integration tests. With the Subversion provider on (the project inside a working copy), new assets
  * made with the tools are marked for add and make the change: a material and its instance added together are clean,
  * the instance's parent in its blast radius; the instance alone, named as the change, is blocked by its parent left
- * out; the parent alone, named as one package, is clean. Roots that are not content paths, a budget past the most, and
- * named packages that do not exist or lie outside paths are refused.
+ * out; the parent alone, named as one package, is clean. A World Partition map under the root keeps its actors in
+ * files of their own under /Game/__ExternalActors__: they are read with the root and are in the change as the map's
+ * (actorOf); one of them named alone lies under the root through its map and is blocked by the new map left out. Roots
+ * that are not content paths, a budget past the most, and named packages that do not exist or lie outside paths are
+ * refused.
  *
  * A teammate's newer revision on the server and a lock another user holds need a second user, so they run outside
  * this suite.
@@ -37,6 +40,24 @@ const testCases = [
     { path: `${R}.verdict`, equals: 'clean', label: 'clean' },
     { path: `${R}.change`, length: 1, label: 'one file' },
     { path: `${R}.change`, includesObject: { package: `${DIR}/M_Pf`, op: 'add' }, label: 'the parent added' }] },
+  // One file per actor: the map's actors are saved beside it, under /Game/__ExternalActors__/<the map's path>.
+  // A saved level of its own first: what an earlier suite left open may be an unsaved one (/Temp/Untitled), which
+  // cannot be saved in place, and the World Partition map below loads only over a level with nothing unsaved.
+  { scenario: 'Setup: a saved level of its own', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: 'L_PfStart', levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success', timeoutMs: 60000 },
+  { scenario: 'Setup: a World Partition map', toolName: 'manage_level_structure', arguments: { action: 'create_level', levelName: 'L_PfWorld', levelPath: DIR.slice(1), bCreateWorldPartition: true, save: true, loadAfterCreate: true }, expected: 'success', timeoutMs: 60000 },
+  { scenario: 'Setup: an actor in it', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: `PfCube_${ts}`, location: { x: 0, y: 0, z: 100 } }, expected: 'success' },
+  { scenario: 'Setup: save the map and its actor files', toolName: 'manage_level', arguments: { action: 'save' }, expected: 'success', timeoutMs: 60000 },
+  { scenario: 'PREFLIGHT: the map\'s actor files are read with the root, as the map\'s', dependsOn: SVN, toolName: 'manage_asset', arguments: { action: 'preflight_submit', paths: [DIR] }, expected: 'success', timeoutMs: 30000, assertions: [
+    { path: `${R}.verdict`, equals: 'clean', label: 'the map and its actors added together: clean' },
+    { path: `${R}.change`, includesObject: { package: `${DIR}/L_PfWorld`, op: 'add' }, label: 'the map added' },
+    { path: `${R}.change`, includesObject: { actorOf: `${DIR}/L_PfWorld`, op: 'add' }, label: 'an actor file of the map added, under /Game/__ExternalActors__' }],
+    captureResult: { key: 'actorFile', fromField: 'result.change', where: { path: 'actorOf', equals: `${DIR}/L_PfWorld` }, selectField: 'package' } },
+  { scenario: 'PREFLIGHT: an actor file named alone lies under the root through its map, which it leaves out', dependsOn: SVN, toolName: 'manage_asset', arguments: { action: 'preflight_submit', paths: [DIR], packages: ['${captured:actorFile}'] }, expected: 'success', timeoutMs: 30000, assertions: [
+    { path: `${R}.verdict`, equals: 'blocked', label: 'blocked' },
+    { path: `${R}.change`, length: 1, label: 'the actor file only' },
+    { path: `${R}.conflicts`, includesObject: { kind: 'map_left_out', other: `${DIR}/L_PfWorld` }, label: 'its new map left out' }] },
+  { scenario: 'Cleanup: leave the World Partition map', toolName: 'manage_level', arguments: { action: 'create_level', levelPath: `/Game/PreflightTestAfter_${ts}/L_After`, levelName: 'L_After' }, expected: 'success', timeoutMs: 60000 },
+
   { scenario: 'ERROR: a root that is not a content path', toolName: 'manage_asset', arguments: { action: 'preflight_submit', paths: ['Game Stuff'] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a budget past the most (the schema refuses it)', toolName: 'manage_asset', arguments: { action: 'preflight_submit', paths: [DIR], budgetSeconds: 121 }, expected: 'error|OUT_OF_RANGE', assertions: [
     { path: 'structuredContent.message', includes: 'budgetSeconds must be <= ', label: 'names the budget' }] },

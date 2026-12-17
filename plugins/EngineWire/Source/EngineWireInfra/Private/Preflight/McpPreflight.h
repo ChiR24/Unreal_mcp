@@ -93,7 +93,9 @@ void MarkUnfetched(FRead& Read, const FString& Why);
 /** Fetches the heads Call.Read needs within its deadline and cap, then answers (Answer). */
 void FetchHeads(const TSharedRef<FCall>& Call);
 
-/** What the caller may not see taken out: its packages, and references to such packages (here and at head). */
+/** What the caller may not see taken out: its packages, and references to such packages (here and at head). Permits
+ *  judges a path (the caller's: McpCapabilityPrincipal::ActiveRequestPermitsPath); each package is judged as JudgedAs
+ *  judges it. */
 void KeepPermitted(FRead& Read, TFunctionRef<bool(const FString&)> Permits);
 
 /** The facts rule set submit.dl judges. */
@@ -119,6 +121,22 @@ FString HeadsFolder();
 
 /** The map a one-file-per-actor (or external object) package belongs to: the longest package path Known says exists. */
 FString MapOfExternal(const FString& Package, TFunctionRef<bool(const FString&)> Known);
+
+/** The path Package is judged by, against the caller's paths and the roots: for a package kept in a file of its own
+ *  beside a level (/<mount>/__ExternalActors__/<map>/<X>/<YY>/<id>, or __ExternalObjects__), the level's map, as the
+ *  plugin's write barrier and reply judge count it (McpReplyJudge::AnswersTo); any other package itself. */
+FString JudgedAs(const FString& Package);
+
+/** Whether Package lies under Roots: itself, or as JudgedAs judges it (an actor's own file under its map's root). */
+bool UnderRoots(const FString& Package, const TArray<FString>& Roots);
+
+/** Whether the active request's caller may see Package, judged as JudgedAs judges it. */
+bool CallerMaySee(const FString& Package);
+
+/** The folders on disk the packages under Roots are in: each root's own, and its __ExternalActors__ and
+ *  __ExternalObjects__ mirrors (<mount>/__ExternalActors__/<path under the mount>), where the maps under it keep their
+ *  actors' and objects' own files; a mirror only where it exists and lies under no root already. */
+TArray<FString> RootFolders(const TArray<FString>& Roots);
 
 bool HandlePreflightSubmit(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 } // namespace McpPreflight

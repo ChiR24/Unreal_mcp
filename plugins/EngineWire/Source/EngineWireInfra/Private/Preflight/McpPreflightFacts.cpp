@@ -1,9 +1,10 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // What rule set submit.dl is told (McpPreflight.h): each package's state, place in the change and references here and
-// at head, every package under the roots marked managed (references into the roots are judged), and each head the
-// rules need that was not read. A caller held to paths is told about its own packages only: the others, and every
-// reference to one, are taken out first, so no verdict, count or conflict comes from content it may not see.
+// at head, every package under the roots marked managed (references into the roots are judged; an actor's own file is
+// under the root its map is under), and each head the rules need that was not read. A caller held to paths is told
+// about its own packages only (an actor's own file is its map's): the others, and every reference to one, are taken
+// out first, so no verdict, count or conflict comes from content it may not see.
 
 #include "Preflight/McpPreflight.h"
 
@@ -16,13 +17,14 @@ McpDatalog::FValue PfFactSym(const FString& Text) { return McpDatalog::FValue::S
 
 void KeepPermitted(FRead& Read, TFunctionRef<bool(const FString&)> Permits)
 {
-	Read.Packages.RemoveAll([&Permits](const FPackage& P) { return !Permits(P.Package); });
-	Read.Unchanged.RemoveAll([&Permits](const FString& Package) { return !Permits(Package); });
+	auto Hidden = [&Permits](const FString& Package) { return !Permits(JudgedAs(Package)); };
+	Read.Packages.RemoveAll([&Hidden](const FPackage& P) { return Hidden(P.Package); });
+	Read.Unchanged.RemoveAll(Hidden);
 	for (FPackage& P : Read.Packages)
 	{
-		P.Deps.RemoveAll([&Permits](const FString& Dep) { return !Permits(Dep); });
-		P.HeadDeps.RemoveAll([&Permits](const FString& Dep) { return !Permits(Dep); });
-		if (!P.Map.IsEmpty() && !Permits(P.Map))
+		P.Deps.RemoveAll(Hidden);
+		P.HeadDeps.RemoveAll(Hidden);
+		if (!P.Map.IsEmpty() && Hidden(P.Map))
 		{
 			P.Map.Reset();
 		}
@@ -32,12 +34,9 @@ void KeepPermitted(FRead& Read, TFunctionRef<bool(const FString&)> Permits)
 McpDatalog::FFactSet Facts(const FRead& Read)
 {
 	McpDatalog::FFactSet Out;
-	auto Managed = [&Read](const FString& Package) {
-		return Read.Roots.ContainsByPredicate([&Package](const FString& Root) { return Package.StartsWith(Root + TEXT("/")); });
-	};
 	TSet<FString> Judged;
 	auto Manage = [&](const FString& Package) {
-		if (Managed(Package) && !Judged.Contains(Package))
+		if (!Judged.Contains(Package) && UnderRoots(Package, Read.Roots))
 		{
 			Judged.Add(Package);
 			Out.Add(TEXT("managed"), {PfFactSym(Package)});

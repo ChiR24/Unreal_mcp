@@ -3,12 +3,15 @@
 // The change and its surroundings (McpPreflight.h): every package file under the content roots (on disk, and those the
 // provider reports gone from disk), their states as the status pass (McpPreflightStart.cpp) left them in the provider's
 // cache, the asset registry's references of each, the map of each one-file-per-actor package, and the packages the
-// editor holds unsaved; only what the caller may see. A provider that gives a state for none of the files is refused:
-// nothing was judged.
+// editor holds unsaved; only what the caller may see. A package kept in a file of its own beside a level (World
+// Partition, one file per actor) is the level's map's: it lies under a root, and is the caller's, when its map is, and
+// each root's __ExternalActors__ and __ExternalObjects__ mirrors are read with the root. A provider that gives a state
+// for none of the files is refused: nothing was judged.
 
 #include "Preflight/McpPreflight.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
+#include "Core/Security/McpReplyJudge.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "HAL/FileManager.h"
 #include "ISourceControlModule.h"
@@ -23,9 +26,14 @@ namespace McpPreflight
 {
 namespace
 {
-bool PfUnder(const FString& Package, const TArray<FString>& Roots)
+bool PfUnder(const FString& Path, const TArray<FString>& Roots)
 {
-	return Roots.ContainsByPredicate([&Package](const FString& Root) { return Package == Root || Package.StartsWith(Root + TEXT("/")); });
+	return Roots.ContainsByPredicate([&Path](const FString& Root) { return Path == Root || Path.StartsWith(Root + TEXT("/")); });
+}
+
+FString PfFolderOf(const FString& Path)
+{
+	return FPaths::ConvertRelativePathToFull(FPackageName::LongPackageNameToFilename(Path + TEXT("/")));
 }
 
 FString PfPackageOf(const FString& File)
@@ -65,6 +73,45 @@ FString MapOfExternal(const FString& Package, TFunctionRef<bool(const FString&)>
 	return FString();
 }
 
+FString JudgedAs(const FString& Package)
+{
+	return McpReplyJudge::AnswersTo(Package);
+}
+
+bool UnderRoots(const FString& Package, const TArray<FString>& Roots)
+{
+	return PfUnder(Package, Roots) || PfUnder(JudgedAs(Package), Roots);
+}
+
+bool CallerMaySee(const FString& Package)
+{
+	return McpCapabilityPrincipal::ActiveRequestPermitsPath(JudgedAs(Package));
+}
+
+TArray<FString> RootFolders(const TArray<FString>& Roots)
+{
+	TArray<FString> Dirs;
+	for (const FString& Root : Roots)
+	{
+		Dirs.AddUnique(PfFolderOf(Root));
+		// a mount root's folder holds its mirrors already, and a root inside a mirror has none
+		int32 Slash = INDEX_NONE;
+		if (!Root.Mid(1).FindChar(TEXT('/'), Slash) || JudgedAs(Root) != Root)
+		{
+			continue;
+		}
+		for (const TCHAR* Mirror : {TEXT("/__ExternalActors__"), TEXT("/__ExternalObjects__")})
+		{
+			const FString Path = Root.Left(Slash + 1) + Mirror + Root.Mid(Slash + 1);
+			if (!PfUnder(Path, Roots) && IFileManager::Get().DirectoryExists(*PfFolderOf(Path)))
+			{
+				Dirs.AddUnique(PfFolderOf(Path));
+			}
+		}
+	}
+	return Dirs;
+}
+
 TSet<FString> PackageFilesUnder(const TArray<FString>& Dirs)
 {
 	TSet<FString> Files;
@@ -100,7 +147,7 @@ bool ReadChange(FCall& Call, FString& OutWhy, FString& OutCode)
 	{
 		McpLocks::FFile Row;
 		Row.File = File, Row.Package = PfPackageOf(File);
-		if (!Row.Package.IsEmpty() && PfIsPackageFile(File) && McpCapabilityPrincipal::ActiveRequestPermitsPath(Row.Package))
+		if (!Row.Package.IsEmpty() && PfIsPackageFile(File) && CallerMaySee(Row.Package))
 		{
 			Rows.Add(Row);
 		}
@@ -124,7 +171,7 @@ bool ReadChange(FCall& Call, FString& OutWhy, FString& OutCode)
 	TSet<FString> Dirty;
 	for (TObjectIterator<UPackage> It; It; ++It)
 	{
-		if (It->IsDirty() && PfUnder(It->GetName(), Out.Roots))
+		if (It->IsDirty() && UnderRoots(It->GetName(), Out.Roots))
 		{
 			Dirty.Add(It->GetName());
 		}
@@ -168,7 +215,7 @@ bool ReadChange(FCall& Call, FString& OutWhy, FString& OutCode)
 			for (const FName Dep : Deps)
 			{
 				const FString Name = Dep.ToString();
-				if (Name != Row.Package && !FPackageName::IsScriptPackage(Name) && McpCapabilityPrincipal::ActiveRequestPermitsPath(Name))
+				if (Name != Row.Package && !FPackageName::IsScriptPackage(Name) && CallerMaySee(Name))
 				{
 					P.Deps.Add(Name);
 				}

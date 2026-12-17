@@ -16,7 +16,6 @@
 #include "ISourceControlModule.h"
 #include "ISourceControlProvider.h"
 #include "Misc/PackageName.h"
-#include "Misc/Paths.h"
 
 namespace McpPreflight
 {
@@ -87,7 +86,7 @@ TArray<TSharedPtr<FJsonValue>> PfRows(const McpDatalog::FEngine& Rules, const TC
 void PfAnswer(UEngineWireSubsystem& Self, FCall& Call)
 {
 	FRead& Read = Call.Read;
-	KeepPermitted(Read, [](const FString& Package) { return McpCapabilityPrincipal::ActiveRequestPermitsPath(Package); });
+	KeepPermitted(Read, [](const FString& Path) { return McpCapabilityPrincipal::ActiveRequestPermitsPath(Path); });
 	McpDatalog::FEngine Rules;
 	FString Why;
 	if (!McpRuleSets::Run(TEXT("submit"), Facts(Read), Rules, Why))
@@ -197,7 +196,7 @@ bool HandlePreflightSubmit(UEngineWireSubsystem& Bridge, const FString& RequestI
 	for (const FString& Each : Named)
 	{
 		const FString Package = FPackageName::ObjectPathToPackageName(Each.TrimStartAndEnd());
-		if (!Roots.ContainsByPredicate([&Package](const FString& Root) { return Package == Root || Package.StartsWith(Root + TEXT("/")); }))
+		if (!UnderRoots(Package, Roots))
 		{
 			return PfRefuse(Bridge, RequestId, Socket, FString::Printf(TEXT("%s lies outside paths (%s): the change is judged under its roots, so name a root that holds it."),
 				*Package, *FString::Join(Roots, TEXT(", "))), TEXT("INVALID_ARGUMENT"));
@@ -213,10 +212,7 @@ bool HandlePreflightSubmit(UEngineWireSubsystem& Bridge, const FString& RequestI
 	Call->Bridge = &Bridge, Call->RequestId = RequestId, Call->Socket = Socket, Call->Named = Named;
 	Call->Start = FPlatformTime::Seconds(), Call->Budget = Budget;
 	Call->Read.Roots = Roots, Call->Read.Provider = Module.GetProvider().GetName().ToString();
-	for (const FString& Root : Roots)
-	{
-		Call->Dirs.Add(FPaths::ConvertRelativePathToFull(FPackageName::LongPackageNameToFilename(Root + TEXT("/"))));
-	}
+	Call->Dirs = RootFolders(Roots);
 	// the states, the change and the heads come back later; the call answers as its latent reply
 	Begin(Call);
 	return true;

@@ -10,7 +10,8 @@
 //   Plan: HeadsToFetch takes the change's files first, gives each head past the cap its reason, and MarkUnfetched gives
 //   the rest the budget's.
 //   Caller: KeepPermitted leaves a caller held to /Game/TeamA its own packages only, with no reference to another's,
-//   so another team's held file and unsubmitted texture neither block nor show.
+//   so another team's held file, unsubmitted texture and held actor file neither block nor show; the caller's own
+//   map's actor file (under /Game/__ExternalActors__/TeamA) is its own and stays.
 
 #include "Preflight/McpPreflight.h"
 
@@ -140,11 +141,17 @@ bool FMcpPreflightHeadsTest::RunTest(const FString& Parameters)
 		Read.Packages.Add(Pkg(TEXT("/Game/TeamA/T_Wall"), true, true, TEXT(""), TEXT("lockable")));
 		Read.Packages.Add(Pkg(TEXT("/Game/TeamB/M_Door"), true, true, TEXT("edit"), TEXT("locked_by_other")));
 		Read.Packages.Add(Pkg(TEXT("/Game/TeamB/T_Secret"), false, true, TEXT(""), TEXT("new")));
+		// each team's World Partition map keeps its actors in files of their own, outside the team's folder
+		const FString MyActor = TEXT("/Game/__ExternalActors__/TeamA/Maps/Arena/A/B1/C2D3"), TheirActor = TEXT("/Game/__ExternalActors__/TeamB/Maps/Dock/0/F9/77AA");
+		Read.Packages.Add(Pkg(MyActor, true, true, TEXT("edit"), TEXT("held")));
+		Read.Packages.Last().Map = TEXT("/Game/TeamA/Maps/Arena");
+		Read.Packages.Add(Pkg(TheirActor, true, true, TEXT("edit"), TEXT("locked_by_other")));
 		Read.Unchanged = {TEXT("/Game/TeamB/M_Door")};
 		TestEqual(TEXT("caller: all of it blocks"), JudgeHeads(Read).Verdict, FString(TEXT("blocked")));
-		KeepPermitted(Read, [](const FString& Package) { return Package.StartsWith(TEXT("/Game/TeamA/")); });
+		KeepPermitted(Read, [](const FString& Path) { return Path.StartsWith(TEXT("/Game/TeamA/")); });
 		const FJudgedHeads J = JudgeHeads(Read);
-		TestEqual(TEXT("caller: its own packages only"), Read.Packages.Num(), 2);
+		TestEqual(TEXT("caller: its own packages only, its map's actor file with them"), Read.Packages.Num(), 3);
+		TestTrue(TEXT("caller: its own actor's file kept, with its map"), Read.Packages.ContainsByPredicate([&MyActor](const FPackage& P) { return P.Package == MyActor && !P.Map.IsEmpty(); }));
 		TestEqual(TEXT("caller: no other's name left"), Read.Unchanged.Num() + Read.Packages[0].Deps.Num() + Read.Packages[0].HeadDeps.Num(), 2);
 		TestEqual(TEXT("caller: clean"), J.Verdict, FString(TEXT("clean")));
 		const FString All = FString::Join(J.Conflicts.Array(), TEXT(" ")) + FString::Join(J.Warnings.Array(), TEXT(" ")) + FString::Join(J.Blast.Array(), TEXT(" "));

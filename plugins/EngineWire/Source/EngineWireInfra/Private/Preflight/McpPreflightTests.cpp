@@ -12,14 +12,20 @@
 //   Random: on 300 random projects (packages here and on the server, changed, behind, deleted, with references here
 //   and at head), the breaks the rules find are exactly those an independent replay of the head before and after the
 //   submit finds, and the verdict is blocked exactly when one exists or a file of the change is held elsewhere.
-//   Packages: MapOfExternal finds a one-file-per-actor package's map.
+//   Packages: MapOfExternal finds a one-file-per-actor package's map; such a package is judged as its map (JudgedAs),
+//   so it lies under its map's root and no other; RootFolders reads a root's own folder and its actors' mirror (only
+//   where it exists and no root holds it already).
 
 #include "Preflight/McpPreflight.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Foundation/Datalog/McpRuleSets.h"
+#include "HAL/FileManager.h"
+#include "HAL/PlatformTime.h"
 #include "Math/RandomStream.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/PackageName.h"
+#include "Misc/Paths.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreflightTest, "EngineWire.Infra.Preflight", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -212,6 +218,29 @@ bool FMcpPreflightTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("an actor's map"), McpPreflight::MapOfExternal(Actor, [&Known](const FString& P) { return Known.Contains(P); }), Map);
 	TestEqual(TEXT("an external object's map"), McpPreflight::MapOfExternal(TEXT("/Game/__ExternalObjects__/Maps/Dock/9/AB/X"), [&Known](const FString& P) { return Known.Contains(P); }), Map);
 	TestEqual(TEXT("not external"), McpPreflight::MapOfExternal(M, [](const FString&) { return true; }), FString());
+	// an actor's own file is judged as its map: under the map's root, never under another's
+	const TArray<FString> MapsRoot{TEXT("/Game/Maps")};
+	TestEqual(TEXT("an actor's file judged as its map"), McpPreflight::JudgedAs(Actor), Map);
+	TestTrue(TEXT("an actor's file under its map's root"), McpPreflight::UnderRoots(Actor, MapsRoot));
+	TestTrue(TEXT("an external object's file under its map's root"), McpPreflight::UnderRoots(TEXT("/Game/__ExternalObjects__/Maps/Dock/9/AB/X"), MapsRoot));
+	TestFalse(TEXT("another map's actor not under it"), McpPreflight::UnderRoots(TEXT("/Game/__ExternalActors__/Other/Dock/A/B1/C2D3"), MapsRoot));
+	TestTrue(TEXT("a package under its root"), McpPreflight::UnderRoots(TEXT("/Game/Maps/Dock"), MapsRoot) && !McpPreflight::UnderRoots(M, MapsRoot));
+	// a root's folders: its own, and its actors' mirror where it exists and no root holds it already
+	const FString Root = FString::Printf(TEXT("/Game/PreflightRootTest_%u"), FPlatformTime::Cycles());
+	const FString Mirror = FPaths::ConvertRelativePathToFull(FPackageName::LongPackageNameToFilename(TEXT("/Game/__ExternalActors__") + Root.Mid(5) + TEXT("/")));
+	const FString Actors = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("__ExternalActors__"));
+	const bool bActorsWere = IFileManager::Get().DirectoryExists(*Actors);
+	TestEqual(TEXT("root folders: no mirror on disk, the root's own"), McpPreflight::RootFolders({Root}).Num(), 1);
+	IFileManager::Get().MakeDirectory(*Mirror, true);
+	const TArray<FString> Folders = McpPreflight::RootFolders({Root});
+	TestTrue(FString::Printf(TEXT("root folders: the root's and its actors' mirror (%s)"), *FString::Join(Folders, TEXT(" "))), Folders.Num() == 2 && Folders.Contains(Mirror));
+	TestEqual(TEXT("root folders: a mirror /Game holds already"), McpPreflight::RootFolders({TEXT("/Game"), Root}).Num(), 2);
+	TestEqual(TEXT("root folders: a mount root"), McpPreflight::RootFolders({TEXT("/Game")}).Num(), 1);
+	IFileManager::Get().DeleteDirectory(*Mirror, false, true);
+	if (!bActorsWere)
+	{
+		IFileManager::Get().DeleteDirectory(*Actors, false, false);
+	}
 	return true;
 }
 #endif
