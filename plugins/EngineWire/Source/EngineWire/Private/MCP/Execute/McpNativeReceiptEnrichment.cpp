@@ -97,10 +97,12 @@ static void McpCollectResultWarnings(const TSharedPtr<FJsonObject>& Source,
 	const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
 	if (Source->TryGetArrayField(TEXT("warnings"), Values) && Values)
 	{
+		// a handler's structured warnings (objects, as preflight_submit's) stay in their own field: AsString on one
+		// logged a JSON type error into the request's engine log
 		for (const TSharedPtr<FJsonValue>& Value : *Values)
 		{
-			const FString Text = Value.IsValid() ? Value->AsString() : FString();
-			if (!Text.IsEmpty())
+			FString Text;
+			if (Value.IsValid() && Value->TryGetString(Text) && !Text.IsEmpty())
 			{
 				Out.AddUnique(Text);
 			}
