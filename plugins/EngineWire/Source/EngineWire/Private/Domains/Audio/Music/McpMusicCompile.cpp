@@ -52,6 +52,7 @@ struct FRun
     bool bCompile = false;
     TSharedRef<FMeasured, ESPMode::ThreadSafe> Measured = MakeShared<FMeasured, ESPMode::ThreadSafe>();
     TStrongObjectPtr<UMetaSoundSource> Sound; // what renders: the probe (a compile) or the asset (an audit)
+    TArray<FHeldStem> Stems;                  // the stems the renders play and a compile writes, held to the reply
     FString Untouched; // what a refusal before the write says of the asset
 };
 
@@ -91,7 +92,7 @@ void Write(UEngineWireSubsystem& Self, FRun& Run)
     // Checked again: edits made to the asset while the proof played would be saved with the write (or lost if it is put
     // back), and an asset made there meanwhile is not this compile's.
     McpAudioOutputs::FOutputs Outputs(MusicOwner);
-    if (!Outputs.Check(Folder, Name, UMetaSoundSource::StaticClass(), Error, Code))
+    if (!SameStems(Run.Stems, Error, Code) || !Outputs.Check(Folder, Name, UMetaSoundSource::StaticClass(), Error, Code))
     {
         Self.SendAutomationError(Run.Socket, Run.RequestId, Error + Run.Untouched, Code.IsEmpty() ? FString(TEXT("CREATE_FAILED")) : Code);
         return;
@@ -130,7 +131,7 @@ void Write(UEngineWireSubsystem& Self, FRun& Run)
 }
 
 // Once measured, in the request's brackets: a render cut short refused, a compile's last step, or an audit answered
-// for the asset as it still is.
+// for the asset and the stems as they still are.
 void Finish(UEngineWireSubsystem& Self, FRun& Run)
 {
     FString Error, Code;
@@ -150,7 +151,7 @@ void Finish(UEngineWireSubsystem& Self, FRun& Run)
         Self.SendAutomationError(Run.Socket, Run.RequestId, FString::Printf(TEXT("%s was deleted while it played."), *Run.AssetPath), TEXT("ASSET_NOT_FOUND"));
         return;
     }
-    if (!StillProved(*Sound, Run.Measured->Proving, false, Error, Code))
+    if (!SameStems(Run.Stems, Error, Code) || !StillProved(*Sound, Run.Measured->Proving, false, Error, Code))
     {
         Self.SendAutomationError(Run.Socket, Run.RequestId, Error, Code);
         return;
@@ -227,6 +228,9 @@ void ProveLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr
     Run->bCompile = bCompile;
     FProving& Proving = Run->Measured->Proving;
     Proving.Score = MoveTemp(Score);
+    // The stems are held from here to the reply (the renders name them, and a compile writes them), and checked to be the
+    // ones planned before the reply describes them (SameStems).
+    Run->Stems = HoldStems(Proving.Score);
     if (bCompile)
     {
         Run->Untouched = Existing ? FString::Printf(TEXT(" %s was left as it was."), *Existing->GetPathName()) : FString(TEXT(" Nothing was created."));

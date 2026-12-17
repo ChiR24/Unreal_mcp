@@ -6,6 +6,7 @@
 #include "Domains/Audio/Music/McpMusicCheck.h"
 #include "Domains/Audio/Music/McpMusicGraph.h"
 #include "Domains/Audio/Music/McpMusicScore.h"
+#include "UObject/StrongObjectPtr.h"
 
 class FMcpBridgeWebSocket;
 class UAudioComponent;
@@ -91,6 +92,21 @@ bool StillProved(UMetaSoundSource& Asset, const FProving& Proving, bool bWritten
 
 /** The proof as a reply: the model check and the render's audit. */
 TSharedPtr<FJsonObject> ProofJson(const FPlayed& Played);
+
+/** A stem a proof plays (and a compile writes into its asset), held from the call to its reply (the probes that play it
+ *  go once the renders end), where it must still be the very wave that was planned and proven. */
+struct FHeldStem
+{
+    TStrongObjectPtr<USoundWave> Wave;
+    FString Path;
+    FGuid Data; // its compressed data's id as planned: a reimport, or an edit to how it plays, changes it
+};
+TArray<FHeldStem> HoldStems(const McpMusicScore::FScore& Score);
+
+/** Whether the held stems are still the waves planned and proven, before a write names them or a reply describes them:
+ *  one deleted (ASSET_NOT_FOUND), or reloaded, replaced, reimported or changed in how it plays (RENDER_FAILED) refuses
+ *  the step. */
+bool SameStems(const TArray<FHeldStem>& Stems, FString& OutError, FString& OutCode);
 
 /** compile_adaptive_music (bCompile) or audit_adaptive_music once the score is planned (Resp holds the plan): the proof's
  *  renders run from the core ticker, the proof is measured on a worker, and the call answers once it is in, in its

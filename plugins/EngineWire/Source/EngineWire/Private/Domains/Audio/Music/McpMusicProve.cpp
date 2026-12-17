@@ -158,6 +158,36 @@ bool StillProved(UMetaSoundSource& Asset, const FProving& Proving, bool bWritten
     return false;
 }
 
+TArray<FHeldStem> HoldStems(const McpMusicScore::FScore& Score)
+{
+    TArray<FHeldStem> Out;
+    for (const McpMusicScore::FStem& Stem : Score.Stems)
+    {
+        FHeldStem& Held = Out.AddDefaulted_GetRef();
+        Held.Wave.Reset(Stem.Wave);
+        Held.Path = Stem.Wave ? Stem.Wave->GetPathName() : Stem.Path;
+        Held.Data = Stem.Wave ? Stem.Wave->CompressedDataGuid : FGuid();
+    }
+    return Out;
+}
+
+bool SameStems(const TArray<FHeldStem>& Stems, FString& OutError, FString& OutCode)
+{
+    for (const FHeldStem& Each : Stems)
+    {
+        const USoundWave* Now = FindObject<USoundWave>(nullptr, *Each.Path);
+        const bool bGone = !IsValid(Now), bOther = !bGone && Now != Each.Wave.Get();
+        if (bGone || bOther || Now->CompressedDataGuid != Each.Data)
+        {
+            OutError = FString::Printf(TEXT("%s was %s while the proof played: the proof no longer describes it. Run the call again."), *Each.Path,
+                                       bGone ? TEXT("deleted") : bOther ? TEXT("reloaded or replaced") : TEXT("reimported or changed"));
+            OutCode = bGone ? TEXT("ASSET_NOT_FOUND") : TEXT("RENDER_FAILED");
+            return false;
+        }
+    }
+    return true;
+}
+
 UAudioComponent* FindMusic(AActor& Host, McpMusicCheck::FWritten& OutWritten)
 {
     TInlineComponentArray<UAudioComponent*> Components(&Host);
