@@ -181,7 +181,7 @@ bool ReadSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, FSpec& Out,
     Out.Horizon = FMath::Clamp(static_cast<int32>(GetJsonNumberField(Payload, TEXT("horizon"), 20.0)), 2, 60);
     Out.CrateCm = FMath::Clamp(GetJsonNumberField(Payload, TEXT("crateCm"), 80.0), 30.0, 300.0);
     Out.ToleranceCm = FMath::Clamp(GetJsonNumberField(Payload, TEXT("toleranceCm"), 2.0), 0.0, 50.0);
-    Out.TakeoffCm = FMath::Clamp(GetJsonNumberField(Payload, TEXT("takeoffToleranceCm"), 5.0), 1.0, 100.0);
+    Out.TakeoffCm = FMath::Clamp(GetJsonNumberField(Payload, TEXT("takeoffToleranceCm"), 5.0), 1.0, 1000.0);
     Out.MinOverlapCm = FMath::Clamp(GetJsonNumberField(Payload, TEXT("minOverlapCm"), 30.0), 5.0, 500.0);
     Out.BudgetSeconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("budgetSeconds"), 20.0), 1.0, 120.0);
     for (const TSharedPtr<FJsonObject>& Row : Rows(Payload, TEXT("crates")))

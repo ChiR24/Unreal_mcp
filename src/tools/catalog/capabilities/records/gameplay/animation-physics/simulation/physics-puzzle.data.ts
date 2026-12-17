@@ -48,7 +48,7 @@ const PUZZLE_IN: Record<string, JsonObject> = {
   horizon: { type: 'integer', minimum: 2, maximum: 60, description: 'The most actions a plan may take (default 20).' },
   crateCm: { type: 'number', minimum: 30, maximum: 300, description: 'A crate\'s side (default 80).' },
   toleranceCm: { type: 'number', minimum: 0, maximum: 50, description: 'How far a plank\'s length and hinge may be off and the bridge still proven (default 2).' },
-  takeoffToleranceCm: { type: 'number', minimum: 1, maximum: 100, description: 'How far a jump\'s takeoff point may be off and the jump still proven: its band of takeoff points must be at least twice this wide, and the replay takes off this far inside the band (default 5).' },
+  takeoffToleranceCm: { type: 'number', minimum: 1, maximum: 1000, description: 'How far a jump\'s takeoff point may be off and the jump still proven: its band of takeoff points must be at least twice this wide, and the replay takes off this far inside the band (default 5).' },
   minOverlapCm: { type: 'number', minimum: 5, maximum: 500, description: 'How far a dropped plank must reach past the far edge (default 30).' },
   budgetSeconds: { type: 'number', minimum: 1, maximum: 120, description: 'The whole search\'s time, shared by every clingo call of it: each generation round, the plan, and the shrinking of a conflict (default 20). The search runs off the game thread, so the editor keeps answering meanwhile.' },
 };
