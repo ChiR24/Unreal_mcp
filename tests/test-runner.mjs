@@ -1640,6 +1640,18 @@ export async function runToolTests(toolName, suiteCases, { folder, absentOn = []
             `Missing captured test values: ${Array.from(new Set(missingCaptures)).join(', ')}`
           );
         }
+        // `alongside: { afterMs, toolName, arguments, expected, assertions, timeoutMs }` sends a second call afterMs
+        // into this case's own and judges it by its own expectation: it must answer while the case's call is still
+        // running, as a client sees an editor that keeps answering during a long search.
+        let ownAnswered = false;
+        const alongside = testCase.alongside
+          ? (async () => {
+            await new Promise((resolve) => setTimeout(resolve, testCase.alongside.afterMs ?? 1000));
+            const reply = await callToolOnce({ name: testCase.alongside.toolName, arguments: resolveCapturedValues(testCase.alongside.arguments, capturedValues) },
+              testCase.alongside.timeoutMs ?? 30000);
+            return { reply: normalizeResponseForEvaluation(reply), beforeOwn: !ownAnswered };
+          })().catch((error) => ({ error }))
+          : undefined;
         const firstResponse = await callToolOnce(
           {
             name: testCase.toolName,
@@ -1648,7 +1660,7 @@ export async function runToolTests(toolName, suiteCases, { folder, absentOn = []
             ...(testCase.options === undefined ? {} : { options: testCase.options })
           },
           testCaseTimeoutMs
-        );
+        ).finally(() => { ownAnswered = true; });
         const remainingDeadline = () => Date.now() + testCaseTimeoutMs - (performance.now() - startTime);
         const callAgain = () => callToolOnce({ name: testCase.toolName, arguments: resolvedArgs }, testCaseTimeoutMs);
         const response = testCase.repeatWhile
@@ -1668,6 +1680,18 @@ export async function runToolTests(toolName, suiteCases, { folder, absentOn = []
           if (!assertionResult.passed) {
             passed = false;
             reason = assertionResult.reason;
+          }
+        }
+        if (passed && alongside) {
+          const side = await alongside;
+          const judged = side.error ? { passed: false, reason: String(side.error?.message ?? side.error) } : evaluateExpectation(testCase.alongside, side.reply);
+          const asserted = judged.passed && testCase.alongside.assertions ? evaluateAssertions(testCase.alongside, side.reply) : judged;
+          if (!asserted.passed) {
+            passed = false;
+            reason = `alongside ${testCase.alongside.toolName}: ${asserted.reason}`;
+          } else if (!side.beforeOwn) {
+            passed = false;
+            reason = `alongside ${testCase.alongside.toolName} answered only after this case's own call did`;
           }
         }
         const absentCode = !passed && !getResponseOutcome(normalizedResponse).actualSuccess
