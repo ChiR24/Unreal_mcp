@@ -68,8 +68,15 @@ struct FKeptFile
 	FMcpProjectFileStamp Kept, Written, BeforeSave;
 	bool bUnsure = false;   // a save failed and the file changed meanwhile: whether it holds this call's bytes is not known
 	bool bUnproved = false; // a save succeeded, but the file there now cannot be shown to be the one it wrote
-	/** Around a save the engine writes (its own file moved into place): whether it wrote, and what. */
-	void Saving() { BeforeSave = Path.IsEmpty() ? FMcpProjectFileStamp() : McpStampProjectFile(Path); }
+	/** Around a save the engine writes (its own file moved into place): whether it wrote, and what. Before it: false
+	 *  when the file there is no longer Was (none there both times counts as the same), so the save never displaces an
+	 *  update another writer made since the file was kept (one made between this check and the engine's own move into
+	 *  place is not seen: the engine's save replaces whatever is there). */
+	bool Saving(const FMcpProjectFileStamp& Was)
+	{
+		BeforeSave = Path.IsEmpty() ? FMcpProjectFileStamp() : McpStampProjectFile(Path);
+		return Path.IsEmpty() || BeforeSave == Was || (!BeforeSave.bValid && !Was.bValid);
+	}
 	void Saved(bool bOk, const UPackage* Package)
 	{
 		if (Path.IsEmpty()) return;
@@ -361,7 +368,8 @@ UDNA* WriteProfileOutputs(const FProfileOutputs& Out, const TSharedPtr<IDNAReade
 	Asset->bUseOptimizedCooking = true;
 	Asset->SetDNAReader(Written);
 	Asset->MarkPackageDirty();
-	AssetFile.Saving();
+	const auto SavedSince = [](const FString& Name) { return FString::Printf(TEXT("%s was saved by another writer since this compile kept it, so it was not saved over"), *Name); };
+	if (!AssetFile.Saving(AssetFile.Kept)) return Fail(SavedSince(Out.AssetPath), TEXT("ASSET_CHANGED"));
 	const bool bAssetWritten = McpSafeOperations::McpSafeAssetSave(Asset);
 	AssetFile.Saved(bAssetWritten, Asset->GetOutermost());
 	if (!bAssetWritten) return Fail(FString::Printf(TEXT("%s could not be saved"), *Out.AssetPath), TEXT("SAVE_FAILED"));
@@ -372,8 +380,10 @@ UDNA* WriteProfileOutputs(const FProfileOutputs& Out, const TSharedPtr<IDNAReade
 	{
 		const FString& Name = Out.MeshPackages[I];
 		UPackage* Package = FindPackage(nullptr, *Name);
+		// The file as kept, or as the asset's save above left it when it is that file.
+		FKeptFile& File = MeshFiles[Name];
+		if (!File.Saving(File.Path == AssetFile.Path ? AssetFile.Written : File.Kept)) return Fail(SavedSince(Name), TEXT("ASSET_CHANGED"));
 		MeshSaved.Add(Name);
-		MeshFiles[Name].Saving();
 		const bool bMeshWritten = Package && McpSafeOperations::McpSafeAssetSave(Package);
 		MeshFiles[Name].Saved(bMeshWritten, Package);
 		if (!bMeshWritten) return Fail(FString::Printf(TEXT("%s could not be saved"), *Name), TEXT("SAVE_FAILED"));
