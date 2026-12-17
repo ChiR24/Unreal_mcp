@@ -184,6 +184,10 @@ void HsWrite(UEngineWireSubsystem& Self, const FHsCompileRef& C, const McpCharWo
 	TArray<UMaterialInterface*> Materials;
 	if (!HsCheckOutput(*C, Why, Code)) return McpCharWork::Refused(Self, Run, Socket, Why, Code);
 	if (!HsLoadMaterials(*C, Materials, Why)) return McpCharWork::Refused(Self, Run, Socket, Why, TEXT("ASSET_NOT_FOUND"));
+	// The compile's part of the memory, kept across its stages, asked for once more before anything is written: the
+	// stored mesh it reads back and proves beside the copies has the triangles it writes.
+	const auto ProofBytes = [&C](int64 Stored) { return C->Program.MeshBytes + HeldTriangleBytes * (C->Handed + Stored); };
+	if (!McpCharWork::Need(C->Hold, ProofBytes(C->Built.NumTriangles()), TEXT("This compile's proof"), Why, Code)) return McpCharWork::Refused(Self, Run, Socket, Why, Code);
 	// The write cannot be stopped part way: a cancel accepted before this point writes nothing, one during it is told so.
 	if (!McpCharWork::Commit(Self, Run)) return McpCharWork::Cancelled(Self, Run, Socket, NotWritten);
 	UStaticMesh* Mesh = McpWriteStaticMesh(C->Built, Materials, C->AssetPath, FVector::ZeroVector, C->Collision, Code, Why);
@@ -198,12 +202,15 @@ void HsWrite(UEngineWireSubsystem& Self, const FHsCompileRef& C, const McpCharWo
 	{
 		return McpCharWork::Failed(Self, Run, Socket, FString::Printf(TEXT("%s was written but could not be read back: %s"), *Mesh->GetPathName(), *Why), TEXT("READ_BACK_FAILED"));
 	}
+	// The part again for the mesh as stored, never raised past what the others leave: a refusal keeps the asset, unproved.
+	if (!McpCharWork::Need(C->Hold, ProofBytes(C->Stored.NumTriangles()), TEXT("This compile's proof"), Why, Code))
+	{
+		Why.RemoveFromEnd(TEXT(" Nothing was written."));
+		return McpCharWork::Failed(Self, Run, Socket, FString::Printf(TEXT("%s was written and saved, but its proof was not run: %s It carries no verdict and was not placed."), *C->AssetPath, *Why), Code);
+	}
 	// The proof may be stopped again: the asset then stays written, with no verdict.
 	McpCharWork::Reopen(Self, Run);
 	Run.Progress(60.0f, TEXT("proving the stored mesh against the program"));
-	// The compile keeps its part of the memory across the stages: now what the proof holds, counted at once (the asset is
-	// written, so the proof is not refused for memory).
-	McpCharWork::Settle(C->Hold, C->Program.MeshBytes + HeldTriangleBytes * (C->Handed + C->Stored.NumTriangles()));
 	if (!McpCharWork::Then(Run, [C, Run]() { C->Proof = Audit(C->Stored, &C->Program, C->Instances, C->Options, Run.Flag()); },
 			[C, Run, Socket](UEngineWireSubsystem& Owner) { HsAnswer(Owner, C, Run, Socket); }))
 	{

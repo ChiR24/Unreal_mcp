@@ -139,16 +139,6 @@ inline bool Need(const FHoldRef& Hold, int64 Bytes, const TCHAR* What, FString& 
 	return true;
 }
 
-/** Game thread, for a later stage of a run already admitted: its part set to what that stage holds, at once (it
- *  neither waits nor refuses: what it counts is already held, or the stage's own need), so runs not yet admitted see it. */
-inline void Settle(const FHoldRef& Hold, int64 Bytes)
-{
-	FShare& Share = FShare::Get();
-	FScopeLock Lock(&Share.Lock);
-	Share.Held += Bytes - Hold->Bytes;
-	Hold->Bytes = Bytes;
-}
-
 /** What a mesh read into plain data holds, by its arrays as allocated. */
 inline int64 MeshBytes(const McpSpatial::FMesh& Mesh)
 {

@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "HardSurface/McpHardSurface.h"
+#include "McpCharWork.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Dom/JsonObject.h"
@@ -195,6 +196,27 @@ bool FMcpHardSurfaceTest::RunTest(const FString& Parameters)
 	};
 	TestFalse(TEXT("a refusal before the repair stops the expansion"), Expand(Opened, OpenedInstances, Why, Code, nullptr, Refuse));
 	TestEqual(TEXT("with the refusal's code"), Code, FString(TEXT("MEMORY_BUSY")));
+
+	// The memory the compiles share (the proof's part is asked for before the write and again as stored): a part grows
+	// only within what the other runs leave, is kept as it was when refused, and is lowered always.
+	{
+		McpCharWork::FShare& Share = McpCharWork::FShare::Get();
+		int64 Base = 0;
+		{
+			FScopeLock Lock(&Share.Lock);
+			Base = Share.Held;
+		}
+		const McpCharWork::FHoldRef Other = MakeShared<McpCharWork::FHold, ESPMode::ThreadSafe>();
+		const McpCharWork::FHoldRef Mine = MakeShared<McpCharWork::FHold, ESPMode::ThreadSafe>();
+		TestTrue(TEXT("another run takes all but 1000 bytes"), McpCharWork::Need(Other, McpCharWork::FShare::Cap() - Base - 1000, TEXT("Another compile"), Why, Code));
+		TestTrue(TEXT("a part that fits beside it"), McpCharWork::Need(Mine, 1000, TEXT("This compile's proof"), Why, Code));
+		Code.Reset();
+		TestFalse(TEXT("a part raised past what the other leaves"), McpCharWork::Need(Mine, 1001, TEXT("This compile's proof"), Why, Code));
+		TestEqual(TEXT("is refused as busy"), Code, FString(TEXT("MEMORY_BUSY")));
+		TestTrue(TEXT("saying nothing was written"), Why.EndsWith(TEXT(" Nothing was written.")));
+		TestEqual(TEXT("and keeps the part it had"), Mine->Bytes, int64(1000));
+		TestTrue(TEXT("a part is lowered always"), McpCharWork::Need(Mine, 10, TEXT("This compile's proof"), Why, Code) && Mine->Bytes == 10);
+	}
 	return true;
 }
 #endif
