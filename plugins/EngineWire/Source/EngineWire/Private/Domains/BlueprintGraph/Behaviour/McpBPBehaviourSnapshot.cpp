@@ -77,14 +77,14 @@ void SnapshotNode(UEdGraphNode& Node, FSnapshot& Out)
 }
 } // namespace
 
-bool RestoreSnapshot(UBlueprint* Blueprint, const FSnapshot& Before)
+bool RestoreSnapshot(UBlueprint* Blueprint, const FSnapshot& Before, bool bSave)
 {
     if (!Blueprint)
     {
         return false;
     }
     Detail::Restore(Blueprint, Before, MakeShared<FJsonObject>());
-    return Before.bPackageDirty || SaveLoadedAssetThrottled(Blueprint, true);
+    return !bSave || Before.bPackageDirty || SaveLoadedAssetThrottled(Blueprint, true);
 }
 
 FSnapshot TakeSnapshot(UBlueprint* Blueprint)

@@ -141,18 +141,20 @@ void FinishCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, TShar
     McpPhysicsDirector::FRecipeBefore Before(Blueprint);
     const McpBlueprintBehaviour::FAuthorResult Written =
         McpBlueprintBehaviour::Author(Bridge, RequestId, Socket, Blueprint->GetPathName(), DirectorRecipe(Spec.Grid, Spec.Box, TimeScale, Spec.Watch), Before.Snapshot());
+    const FString Path = Blueprint->GetPathName(); // read first: putting it back may read the Blueprint back from disk
     if (!Written.bApplied)
     {
-        Bridge.SendAutomationResponse(Socket, RequestId, false, Written.Message, Written.Report, Written.ErrorCode);
+        // Author takes its own failure back in the open Blueprint, but a replaced recipe is only on disk: put back either way
+        Bridge.SendAutomationResponse(Socket, RequestId, false, Written.Message + Before.PutBack(), Written.Report, Written.ErrorCode);
         return;
     }
-    Out->SetStringField(TEXT("blueprintPath"), Blueprint->GetPathName());
+    Out->SetStringField(TEXT("blueprintPath"), Path);
     // a step that fails from here on leaves the level as it was and puts the Blueprint's recipe back as it was before
     const auto Refuse = [&](const FString& What, const FString& WhatCode) {
         const FString Back = Before.PutBack();
         Bridge.SendAutomationResponse(Socket, RequestId, false,
                                       What + TEXT(" The level was left as it was.") +
-                                          (Back.IsEmpty() ? FString::Printf(TEXT(" The fire director Blueprint %s keeps this compile's recipe."), *Blueprint->GetPathName()) : Back),
+                                          (Back.IsEmpty() ? FString::Printf(TEXT(" The fire director Blueprint %s keeps this compile's recipe."), *Path) : Back),
                                       Out, WhatCode);
     };
     if (!McpPhysicsDirector::AuthoredAndSaved(Written, *Blueprint, Why, Code))
@@ -163,7 +165,7 @@ void FinishCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, TShar
     FLookAssets Assets;
     if (!MakeLookAssets(Bridge, RequestId, Plan.Look, PreviewMinutes / TimeScale, Assets, Why, Code))
     {
-        Refuse(FString::Printf(TEXT("The fire director Blueprint %s was written, but the fire's look was not: %s."), *Blueprint->GetPathName(), *Why), Code);
+        Refuse(FString::Printf(TEXT("The fire director Blueprint %s was written, but the fire's look was not: %s."), *Path, *Why), Code);
         return;
     }
     FLook Look;
@@ -178,7 +180,7 @@ void FinishCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, TShar
         if (!Home || !PlaceCells(*World, *Home, Spec.Grid, Plan.Cells, Proved.Preview, TimeScale, Assets, Look, Why, Code))
         {
             Transaction.TakeBack();
-            Refuse(FString::Printf(TEXT("The fire director Blueprint %s and the fire's clock and material in %s were written, but %s."), *Blueprint->GetPathName(), *Plan.Look.Folder, *Why),
+            Refuse(FString::Printf(TEXT("The fire director Blueprint %s and the fire's clock and material in %s were written, but %s."), *Path, *Plan.Look.Folder, *Why),
                    Code);
             return;
         }

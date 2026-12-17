@@ -1,18 +1,16 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// Where a Physics compile's director comes from (McpPhysicsDirector.h): the Blueprint it runs, the placed actor reused
-// or replaced, and the recipe put back when a later step of the compile fails.
+// Where a Physics compile's director comes from (McpPhysicsDirector.h): the Blueprint it runs, and the placed actor
+// reused or replaced.
 
 #include "McpPhysicsDirector.h"
 
-#include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
 #include "Engine/Blueprint.h"
 #include "Engine/Level.h"
 #include "Engine/World.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
-#include "Misc/PackageName.h"
 #include "UObject/Package.h"
 
 namespace McpPhysicsDirector
@@ -159,27 +157,5 @@ AActor* PlaceDirector(UWorld& World, const FDirectorPlan& Plan, UClass* Class, c
         Made->SetActorLabel(Plan.Name);
     }
     return Made;
-}
-
-FRecipeBefore::FRecipeBefore(UBlueprint* InBlueprint) : Blueprint(InBlueprint)
-{
-    // a Blueprint not yet on disk was made by this call: no placed actor runs it, so nothing needs putting back
-    if (InBlueprint && InBlueprint->GeneratedClass && FPackageName::DoesPackageExist(InBlueprint->GetOutermost()->GetName()))
-    {
-        Held = MakeShared<McpBlueprintBehaviour::FSnapshot>(McpBlueprintBehaviour::TakeSnapshot(InBlueprint));
-    }
-}
-
-FString FRecipeBefore::PutBack()
-{
-    UBlueprint* Target = Blueprint.Get();
-    if (!Target || !Held)
-    {
-        return FString();
-    }
-    const bool bBack = McpBlueprintBehaviour::RestoreSnapshot(Target, *Held);
-    Held.Reset();
-    return bBack ? FString::Printf(TEXT(" %s was put back as it was."), *Target->GetPathName())
-                 : FString::Printf(TEXT(" %s could not be put back: it holds this compile's recipe."), *Target->GetPathName());
 }
 } // namespace McpPhysicsDirector

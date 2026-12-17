@@ -77,8 +77,9 @@ struct FSnapshot
 ENGINEWIRE_API FSnapshot TakeSnapshot(UBlueprint* Blueprint);
 
 /** Puts the Blueprint back to Before (a TakeSnapshot taken before a caller's edits and Author calls, which a later
- *  step of the caller's own then failed) and saves it, unless its package was already dirty at Before. */
-ENGINEWIRE_API bool RestoreSnapshot(UBlueprint* Blueprint, const FSnapshot& Before);
+ *  step of the caller's own then failed) and, with bSave, saves it, unless its package was already dirty at Before.
+ *  It takes out what was added since Before; what a replace removed since then is not brought back. */
+ENGINEWIRE_API bool RestoreSnapshot(UBlueprint* Blueprint, const FSnapshot& Before, bool bSave = true);
 
 /** Puts a Blueprint back after a build_graph batch failed (Before taken before step 0), and saves it when its package
  *  was clean before, so the disk matches too. Results holds a row per step that ran, the failed one last (each row's

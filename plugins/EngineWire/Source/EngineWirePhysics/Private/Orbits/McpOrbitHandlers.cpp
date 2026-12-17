@@ -106,8 +106,8 @@ bool HandleCompileOrbits(UEngineWireSubsystem& Bridge, const FString& RequestId,
     const TSharedPtr<FJsonObject> Report = Written.Report;
     if (!McpPhysicsDirector::AuthoredAndSaved(Written, *Blueprint, Why, Code))
     {
-        // Author's own failure already undid its writes; one that applied but did not save is put back here
-        const FString Back = Written.bApplied ? Before.PutBack() : FString();
+        // Author takes its own failure back in the open Blueprint, but a replaced recipe is only on disk: put back either way
+        const FString Back = Before.PutBack();
         Bridge.SendAutomationResponse(Socket, RequestId, false, Why + Back + TEXT(" The level was left as it was."), Report, Code);
         return true;
     }
@@ -119,9 +119,10 @@ bool HandleCompileOrbits(UEngineWireSubsystem& Bridge, const FString& RequestId,
     AActor* Director = PlaceSystem(*World, Plan, Blueprint->GeneratedClass, Spec, Held, Report, Why, Code);
     if (!Director)
     {
+        const FString Path = Blueprint->GetPathName(); // read first: putting it back may read the Blueprint back from disk
+        const FString Back = Before.PutBack();
         Bridge.SendAutomationResponse(Socket, RequestId, false,
-                                      FString::Printf(TEXT("The director Blueprint %s was written and saved, but %s: the level was left as it was.%s"), *Blueprint->GetPathName(), *Why,
-                                                      *Before.PutBack()),
+                                      FString::Printf(TEXT("The director Blueprint %s was written and saved, but %s: the level was left as it was.%s"), *Path, *Why, *Back),
                                       Report, Code);
         return true;
     }

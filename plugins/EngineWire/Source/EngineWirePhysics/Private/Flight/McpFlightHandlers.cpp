@@ -170,8 +170,8 @@ bool HandleCompileFlight(UEngineWireSubsystem& Bridge, const FString& RequestId,
         McpBlueprintBehaviour::Author(Bridge, RequestId, Socket, Blueprint->GetPathName(), DirectorRecipe(Spec.Model, Trimmed), Before.Snapshot());
     if (!McpPhysicsDirector::AuthoredAndSaved(Written, *Blueprint, Why, Code))
     {
-        // Author undoes its own failure; a recipe it applied but could not save is put back here
-        const FString Back = Written.bApplied ? Before.PutBack() : FString();
+        // Author takes its own failure back in the open Blueprint, but a replaced recipe is only on disk: put back either way
+        const FString Back = Before.PutBack();
         Bridge.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("%s The level was left as it was.%s"), *Why, *Back), Written.Report, Code);
         return true;
     }
@@ -191,9 +191,10 @@ bool HandleCompileFlight(UEngineWireSubsystem& Bridge, const FString& RequestId,
     if (!bPlaced || !ReadAudit(*Director, Payload, Spec.Category, Input, Unread))
     {
         Transaction.TakeBack();
+        const FString Path = Blueprint->GetPathName(); // read first: putting it back may read the Blueprint back from disk
         const FString Back = Before.PutBack();
         const FString What = bPlaced ? FString::Printf(TEXT("the placed director does not read back: %s"), *Unread) : Why;
-        Bridge.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("The director Blueprint %s was written, but %s The level was left as it was.%s"), *Blueprint->GetPathName(), *What, *Back),
+        Bridge.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("The director Blueprint %s was written, but %s The level was left as it was.%s"), *Path, *What, *Back),
                                       Report, bPlaced ? FString(TEXT("READBACK_FAILED")) : Code);
         return true;
     }

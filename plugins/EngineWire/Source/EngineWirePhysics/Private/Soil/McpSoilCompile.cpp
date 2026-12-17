@@ -92,8 +92,8 @@ void CompileSoil(UEngineWireSubsystem& Bridge, const FString& RequestId, TShared
         McpBlueprintBehaviour::Author(Bridge, RequestId, Socket, Blueprint->GetPathName(), DirectorRecipe(Spec, Sink), Before.Snapshot());
     if (!McpPhysicsDirector::AuthoredAndSaved(Written, *Blueprint, Why, Code))
     {
-        // Author put its own failure back; a recipe applied but not saved is put back here
-        const FString Back = Written.bApplied ? Before.PutBack() : FString();
+        // Author takes its own failure back in the open Blueprint, but a replaced recipe is only on disk: put back either way
+        const FString Back = Before.PutBack();
         Bridge.SendAutomationResponse(Socket, RequestId, false, Why + Back + TEXT(" The level was left as it was.") + Kept, Written.bApplied ? Report : Written.Report, Code);
         return;
     }
@@ -128,9 +128,10 @@ void CompileSoil(UEngineWireSubsystem& Bridge, const FString& RequestId, TShared
     if (!Director)
     {
         // the level's edits taken back, the Blueprint is put back too, so a placed director runs what it ran
+        const FString Path = Blueprint->GetPathName(); // read first: putting it back may read the Blueprint back from disk
         const FString Back = Before.PutBack();
         Bridge.SendAutomationResponse(Socket, RequestId, false,
-                                      FString::Printf(TEXT("The soil director Blueprint %s was written, but %s; the level and its bodies were left as they were.%s%s"), *Blueprint->GetPathName(), *Why,
+                                      FString::Printf(TEXT("The soil director Blueprint %s was written, but %s; the level and its bodies were left as they were.%s%s"), *Path, *Why,
                                                       Back.IsEmpty() ? TEXT(" The Blueprint was made by this compile; nothing placed runs it.") : *Back, *Kept),
                                       Report, Code);
         return;

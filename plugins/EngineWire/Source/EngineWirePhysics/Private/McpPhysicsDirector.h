@@ -2,6 +2,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Misc/SecureHash.h"
 #include "Templates/Function.h"
 #include "Templates/SharedPointer.h"
 #include "UObject/WeakObjectPtrTemplates.h"
@@ -90,21 +91,37 @@ bool PlanDirector(UWorld& World, const FDirectorAsk& Ask, FDirectorPlan& Out, FS
  *  spawn failed. */
 AActor* PlaceDirector(UWorld& World, const FDirectorPlan& Plan, UClass* Class, const FTransform& At);
 
-/** A director Blueprint's recipe as it stood before a compile wrote it, so a step of the compile that fails after
- *  Author can put it back: a refusal then leaves a placed director running what it ran. Nothing is held for a Blueprint
- *  this call made (no actor runs it yet). */
+/** A director Blueprint as it stood before a compile wrote its recipe, so a step of the compile that fails after
+ *  Author can put it back (McpPhysicsRecipeBefore.cpp): a refusal then leaves a placed director running what it ran.
+ *  A recompile's Author removes the recipe it replaces before writing the new one, and no snapshot brings that back, so
+ *  the Blueprint's saved file is copied aside first: PutBack copies it back over what the compile saved and, when the
+ *  Blueprint had no unsaved change, reads it back from disk, recipe, graphs and class defaults alike (which clears the
+ *  editor's undo history, as any reload does). One that had unsaved changes keeps them, with this compile's own writes
+ *  taken out. Nothing is held for a Blueprint not yet on disk: this call made it and no actor runs it yet. */
 class FRecipeBefore
 {
 public:
     explicit FRecipeBefore(UBlueprint* Blueprint);
     /** The snapshot Author takes Before, so Author's own failure undoes the same; null when nothing is held. */
     const McpBlueprintBehaviour::FSnapshot* Snapshot() const { return Held.Get(); }
-    /** Puts the recipe back and saves it; the sentence a refusal adds ("" when nothing was held). */
+    /** Puts the Blueprint back; the sentence a refusal adds ("" when nothing was held). It may read the Blueprint back
+     *  from disk, which replaces the Blueprint object and its class: read what the reply needs of them first. */
     FString PutBack();
+
+    /** The saved file and its copy aside, deleted with the last holder. */
+    struct FSavedFile
+    {
+        FString File, Aside;
+        FMD5Hash Hash;
+        ~FSavedFile();
+    };
 
 private:
     TWeakObjectPtr<UBlueprint> Blueprint;
     TSharedPtr<McpBlueprintBehaviour::FSnapshot> Held;
+    TSharedPtr<FSavedFile> Saved;
+    FString Path;              // the Blueprint's object path, for the reply
+    bool bCleanBefore = false; // no unsaved change: the saved file is all it was
 };
 
 /** False with Why and Code BLUEPRINT_IN_USE when Blueprint's class already serves an actor this compile does not own:

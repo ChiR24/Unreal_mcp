@@ -223,10 +223,7 @@ bool HandleCompileVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId
             McpBlueprintBehaviour::Author(Bridge, RequestId, Socket, DriverBlueprint->GetPathName(), DriverRecipe(Drive), DriverBefore.GetValue().Snapshot());
         if (!McpPhysicsDirector::AuthoredAndSaved(Authored, *DriverBlueprint, Why, Code))
         {
-            if (!Authored.bApplied)
-            {
-                DriverBefore.Reset(); // Author put back what it changed, from the same snapshot
-            }
+            // Author takes its own failure back in the open Blueprint, but a replaced recipe is only on disk: Refuse puts it back
             return Refuse(Why, Code);
         }
         Written.Add(MakeShared<FJsonValueString>(DriverBlueprint->GetOutermost()->GetName()));

@@ -154,8 +154,8 @@ bool WriteProbes(UEngineWireSubsystem& Bridge, const FString& RequestId, TShared
     }
     if (!McpPhysicsDirector::AuthoredAndSaved(Authored, *Test.Blueprint, Why, Code))
     {
-        // Author put its own failure back; a recipe applied but not saved is put back here
-        Why += Authored.bApplied ? Test.Before->PutBack() : FString();
+        // Author takes its own failure back in the open Blueprint, but a replaced recipe is only on disk: put back either way
+        Why += Test.Before->PutBack();
         return false;
     }
     return true;
