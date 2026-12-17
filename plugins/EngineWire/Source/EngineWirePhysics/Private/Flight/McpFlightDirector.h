@@ -4,6 +4,7 @@
 #include "Flight/McpFlight.h"
 
 class AActor;
+class UClass;
 class UPrimitiveComponent;
 
 // The flight director: an Actor Blueprint whose graph (McpFlightRecipe.cpp) applies the aerodynamic forces and
@@ -29,6 +30,7 @@ inline const TCHAR* const Throttle = TEXT("FlightThrottle");
 inline const TCHAR* const TrimSpeed = TEXT("FlightTrimSpeed");
 inline const TCHAR* const TrimAlpha = TEXT("FlightTrimAlpha");
 inline const TCHAR* const StartInTrim = TEXT("FlightStartInTrim");
+inline const TCHAR* const Build = TEXT("Flight"); // FlightBuild and FlightLevelBuild (McpPhysicsDirector::AddBuildVariables)
 } // namespace Vars
 
 /** One number of the aircraft: its key in the request's derivatives (or geometry) and its director variable. */
@@ -45,8 +47,9 @@ TConstArrayView<FField> Fields();
 TSharedPtr<FJsonObject> DirectorRecipe(const FAircraft& Aircraft, const FTrim& Trim);
 
 /** Whether Actor is a flight director (its class holds the director's FlightAircraft and FlightBody), whatever
- *  Blueprint it runs. */
+ *  Blueprint it runs; the class alone for an actor the editor has not loaded. */
 bool IsFlightDirector(const AActor& Actor);
+bool IsFlightDirector(const UClass& Class);
 
 /** The aircraft a director's FlightAircraft names, if any is live. */
 AActor* FlownBy(const AActor& Director);

@@ -2,7 +2,8 @@
 //
 // The flight director as a behaviour recipe (McpBlueprintBehaviour::Author), with plain engine nodes only, so the
 // aircraft flies in a packaged game with no plugin code:
-//   BeginPlay: FlightBody becomes the primitive at FlightAircraft's root (read here, never held in the editor: a
+//   BeginPlay: nothing when the level holds another build than the class (McpPhysicsDirector::AddBuildCheck: the trim
+//     is for the aircraft's body and attitude as the compile left them); else FlightBody becomes the primitive at FlightAircraft's root (read here, never held in the editor: a
 //     Blueprint aircraft's construction script makes its root anew whenever it reruns); with FlightStartInTrim, the
 //     body starts at the trim speed along its flight path, not rotating.
 //   Tick: while the body simulates and moves forward faster than 1 m/s, its velocity and rotation rate are read in body
@@ -12,6 +13,7 @@
 //     and integrates the rigid body.
 #include "Domains/BlueprintGraph/Behaviour/McpBPRecipeWriter.h"
 #include "Flight/McpFlightDirector.h"
+#include "McpPhysicsDirector.h"
 
 namespace McpFlight
 {
@@ -73,6 +75,9 @@ FString World(FWriter& W, const FAxes& Ax, const FString& A, const FString& B, c
 FSteps BeginSteps()
 {
     FWriter W(TEXT("fb"), TEXT("$flight_begin.then"));
+    McpPhysicsDirector::AddBuildCheck(W, Vars::Build,
+                                      TEXT("Flight director: this level does not hold the aircraft its Blueprint was trimmed for (that compile's level step was undone, "
+                                           "or the level was not saved after it), so it applies no force. Run compile_flight again."));
     const FString Aircraft = W.Get(Vars::Aircraft);
     W.If(W.Pure(TEXT("IsValid"), SystemLib, {{TEXT("Object"), Aircraft}}));
     // the aircraft's root as a primitive (a pure cast: a root that is none leaves FlightBody empty and the director idle)
@@ -158,6 +163,7 @@ TSharedPtr<FJsonObject> DirectorRecipe(const FAircraft& A, const FTrim& T)
     {
         Variables.Add(Variable(F.Var, TEXT("Double"), Num(A.*F.Member), true, VariableCategory));
     }
+    McpPhysicsDirector::AddBuildVariables(Variables, Vars::Build, VariableCategory);
     const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
     Out->SetStringField(TEXT("description"), TEXT("Flight director: the aerodynamic forces and moments of a 6-DOF stability-derivative model applied to the aircraft's physics body every tick."));
     Out->SetStringField(TEXT("tag"), Tag);

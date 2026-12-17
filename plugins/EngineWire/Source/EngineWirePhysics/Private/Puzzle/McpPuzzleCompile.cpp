@@ -252,6 +252,7 @@ void CompileSearched(UEngineWireSubsystem& Bridge, const FString& RequestId, con
         Bodies.Add(Body);
     }
     CompileSetObjects(*Director, Vars::Planks, Bodies);
+    McpPhysicsDirector::StampLevelBuild(*Director, Vars::Build);
     Director->MarkPackageDirty();
     Transaction.DescribeInto(Out);
     TArray<FString> Placed;

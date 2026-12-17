@@ -2,10 +2,10 @@
 //
 // compile_orbits' director (McpOrbitSpec.h). Before anything is written: which director and which Blueprint
 // (McpPhysicsDirector::PlanDirector: reused when it runs that Blueprint, replaced when it runs another, refused when the
-// name is another actor's), and that no other placed orbit director already moves one of the bodies. Then, after the
-// Blueprint was written and saved, the level as one undo step: the director placed, set to the class defaults just
-// written and handed the bodies and the centre, each body set Movable where its orbit starts, and what the director
-// then holds read back.
+// name is another actor's), and that no other placed orbit director already moves one of the bodies (nor one the
+// editor has not loaded refers to it). Then, after the Blueprint was written and saved, the level as one undo step:
+// the director placed, set to the class defaults just written, handed the bodies and the centre and stamped with the
+// build, each body set Movable where its orbit starts, and what the director then holds read back.
 
 #include "Orbits/McpOrbitDirector.h"
 #include "Orbits/McpOrbitSpec.h"
@@ -26,7 +26,8 @@ namespace
 /** False with Why when one of Spec's bodies is already in the body list of a placed orbit director other than Mine (the
  *  one this compile reuses or replaces): both would move it every tick in Play, the last to tick winning, and each one's
  *  audit would prove motion the game does not show. Directors in every loaded level count, hidden sublevels too; one
- *  the caller may not see is counted, never named. */
+ *  the caller may not see is counted, never named. An orbit director the editor has not loaded that refers to a body
+ *  refuses too, since what World Partition keeps of it does not say whether the body is one it moves or its centre. */
 bool OrbitBodiesFree(UWorld& World, const FSpec& Spec, const AActor* Mine, FString& Why)
 {
     for (TActorIterator<AActor> It(&World, AActor::StaticClass(), EActorIteratorFlags::SkipPendingKill); It; ++It)
@@ -50,6 +51,22 @@ bool OrbitBodiesFree(UWorld& World, const FSpec& Spec, const AActor* Mine, FStri
                 : FString::Printf(TEXT("%s is already one of the bodies an orbit director outside the paths this caller may see moves: two directors would both "
                                        "move it every tick in Play, the last to tick winning. Leave it out. Nothing was written."),
                                   *Label);
+            return false;
+        }
+    }
+    for (const AActor* Body : Spec.Actors)
+    {
+        // an unloaded director's descriptor names the actors it refers to, its bodies and its centre alike
+        FString Unloaded;
+        if (Body && McpPhysicsDirector::UnloadedReferrer(World, *Body, [](const UClass& Class, const TArray<FName>&) { return IsOrbitDirector(Class); }, Unloaded))
+        {
+            const FString Label = Body->GetActorLabel();
+            const FString Director = Unloaded.IsEmpty() ? FString(TEXT("an orbit director outside the paths this caller may see")) : TEXT("the orbit director ") + Unloaded;
+            const FString Next = Unloaded.IsEmpty() ? FString(TEXT("Leave it out")) : FString::Printf(TEXT("Load %s and compile again, or leave it out"), *Unloaded);
+            Why = FString::Printf(TEXT("%s is a body or the centre of %s, in a part of the level the editor has not loaded (a World Partition region or data layer), "
+                                       "and what the editor keeps of an unloaded actor names the actors it refers to, not which. Were it a body, two directors would "
+                                       "both move it every tick in Play. %s. Nothing was written."),
+                                  *Label, *Director, *Next);
             return false;
         }
     }
@@ -127,6 +144,7 @@ AActor* PlaceSystem(UWorld& World, const McpPhysicsDirector::FDirectorPlan& Plan
     Director->Modify();
     ResetOrbitDefaults(*Director);
     SetOrbitActors(*Director, Spec.Actors, Spec.Centre);
+    McpPhysicsDirector::StampLevelBuild(*Director, Vars::Build);
     Director->MarkPackageDirty();
     const TArray<TV3<double>> Start = Positions(Spec.System, 0.0);
     for (int32 Index = 0; Index < Spec.Actors.Num(); ++Index)

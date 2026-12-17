@@ -117,6 +117,7 @@ void CompileSoil(UEngineWireSubsystem& Bridge, const FString& RequestId, TShared
             SetSoilObjects(*Director, Vars::Bodies, Bodies);
             SetSoilObjects(*Director, Vars::Cells, {Built.Ism});
             SetSoilObjects(*Director, Vars::Ground, {Spec.Ground});
+            McpPhysicsDirector::StampLevelBuild(*Director, Vars::Build);
             Director->MarkPackageDirty();
             Transaction.DescribeInto(Report);
         }

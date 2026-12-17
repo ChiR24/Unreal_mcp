@@ -71,6 +71,7 @@ bool PlaceFlight(UWorld& World, const McpPhysicsDirector::FDirectorPlan& Plan, U
     // the director reads its body from the aircraft when Play begins: a body held here would go stale the first time a
     // Blueprint aircraft's construction script reruns (moved in the editor, the level reopened)
     SetObject(*Director, Vars::Body, nullptr);
+    McpPhysicsDirector::StampLevelBuild(*Director, Vars::Build);
     Director->MarkPackageDirty();
     // the trim attitude: wings level, the nose up by the trim angle of attack (the flight path is level)
     Aircraft->Modify();
@@ -92,6 +93,12 @@ bool HandleAuditFlight(UEngineWireSubsystem& Bridge, const FString& RequestId, c
     FString Why, Code;
     AActor* Director = AuditedDirector(*World, Payload, Why, Code);
     FAuditInput Input;
+    // a director whose level holds another build does nothing in Play: there is no flight to prove
+    if (Director && !McpPhysicsDirector::LevelHoldsBuild(*Director, Vars::Build, Why))
+    {
+        Bridge.SendAutomationError(Socket, RequestId, Why, TEXT("BUILD_MISMATCH"));
+        return true;
+    }
     if (!Director || !ReadAudit(*Director, Payload, Category, Input, Why))
     {
         Bridge.SendAutomationError(Socket, RequestId, Why, Director ? FString(TEXT("NOT_A_FLIGHT_DIRECTOR")) : Code);

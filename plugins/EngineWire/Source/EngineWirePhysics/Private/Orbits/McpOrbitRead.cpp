@@ -102,6 +102,12 @@ AActor* FindDirector(UWorld& World, const FString& BlueprintPath, const FString&
 
 bool ReadDirector(const AActor& Director, FSystem& Out, FString& Why, FString& Code)
 {
+    // first: undone, the level's bodies and this class's arrays may not even agree in number
+    FString Mismatch;
+    if (!McpPhysicsDirector::LevelHoldsBuild(Director, Vars::Build, Mismatch))
+    {
+        return ReadFail(Why, Code, Mismatch, TEXT("BUILD_MISMATCH"));
+    }
     const McpRecipeSteps::FVars V(*Director.GetClass(), &Director);
     const TArray<UObject*> Bodies = V.Objects(Vars::Bodies);
     TArray<int32> Parents;

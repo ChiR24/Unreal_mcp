@@ -49,6 +49,7 @@ inline const TCHAR* const Qy = TEXT("OrbitQy");
 inline const TCHAR* const Qz = TEXT("OrbitQz");
 inline const TCHAR* const LocalM = TEXT("M");
 inline const TCHAR* const LocalE = TEXT("E");
+inline const TCHAR* const Build = TEXT("Orbit"); // OrbitBuild and OrbitLevelBuild (McpPhysicsDirector::AddBuildVariables)
 } // namespace Vars
 
 /** The recipe that writes System into a director Blueprint. */
@@ -56,9 +57,11 @@ TSharedPtr<FJsonObject> DirectorRecipe(const FSystem& System);
 
 /** The system a placed director runs, read from its variables as stored: a, e, b, the mean motion, M0 and the axes P
  *  and Q are what the game evaluates and what is proved; the angles are recovered from P and Q, the parents' mu from
- *  the mean motion. False with Why and Code DIRECTOR_OUTDATED when its class runs another graph than this plugin's
- *  (RecipeVersion), or NOT_AN_ORBIT_DIRECTOR when it holds no consistent system: an empty slot, a value that is not
- *  finite, a timeScale not above 0, or arrays that are not one Kepler ellipse to rounding (edited by hand). */
+ *  the mean motion. False with Why and Code BUILD_MISMATCH when the level holds another compile than its class
+ *  (McpPhysicsDirector::LevelHoldsBuild: in Play it moves nothing), DIRECTOR_OUTDATED when its class runs another
+ *  graph than this plugin's (RecipeVersion), or NOT_AN_ORBIT_DIRECTOR when it holds no consistent system: an empty
+ *  slot, a value that is not finite, a timeScale not above 0, or arrays that are not one Kepler ellipse to rounding
+ *  (edited by hand). */
 bool ReadDirector(const AActor& Director, FSystem& Out, FString& Why, FString& Code);
 
 /** Whether A and B are one system to rounding: every value the game evaluates and the proof uses (the centre, its

@@ -13,7 +13,8 @@
 // (the old Blueprint then runs none). A Blueprint another director runs, an actorName another actor holds, a body
 // another director already moves (BODY_IN_USE, naming it, nothing written), and an audit that names no director among
 // several are refused. A director whose Blueprint lacks the recipe marker (as one compiled before the recipe was
-// versioned, with the old Newton graph) is refused by the audit until it is compiled again. Bodies whose labels hold
+// versioned, with the old Newton graph) is refused by the audit until it is compiled again, and so is one whose
+// recompile was undone (the level holds the earlier build, its saved Blueprint the later: BUILD_MISMATCH). Bodies whose labels hold
 // spaces are kept in their Play test (quoted) and found there too. Bad requests are refused.
 // (tests/mcp-tools/gameplay/orbits.test.mjs)
 
@@ -123,6 +124,28 @@ const testCases = [
     { path: 'structuredContent.result.replaced', equals: false, label: 'in place' },
   ] },
   { scenario: 'AUDIT: the transfer director compiled again is audited', toolName: 'animation_physics', arguments: { action: 'audit_orbits', actorName: `Ship_${ts}` }, expected: 'success', timeoutMs: 240000, assertions: [
+    { path: 'structuredContent.result.bodies', length: 3, label: 'its three bodies' },
+  ] },
+  // Undone, the level's director holds the three bodies again while its saved Blueprint holds the two-body system: the
+  // director sees the level holds another build than its class, so the audit refuses it (and in Play it moves nothing).
+  { scenario: 'COMPILE: the transfer director again, in place, without the craft', toolName: 'animation_physics', arguments: { action: 'compile_orbits', blueprintPath: SHIP, actorName: `Ship_${ts}`, centre: SUN, mu: MU, bodies: [
+    { actor: FROM, semiMajorAxisCm: 3000, eccentricity: 0.1, radiusCm: 50 },
+    { actor: TO, semiMajorAxisCm: 6000, eccentricity: 0.05, inclinationDeg: 10, trueAnomalyDeg: 120, radiusCm: 50 },
+  ] }, expected: 'success', timeoutMs: 240000, assertions: [
+    { path: 'structuredContent.result.replaced', equals: false, label: 'in place' },
+  ] },
+  { scenario: 'UNDO: the two-body recompile taken back in the level', toolName: 'control_editor', arguments: { action: 'undo' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.transaction', equals: 'Compile Orbits', label: 'the compile\'s step' },
+  ] },
+  { scenario: 'ERROR: an audit of a director whose level holds another compile than its Blueprint', toolName: 'animation_physics', arguments: { action: 'audit_orbits', actorName: `Ship_${ts}` }, expected: 'error|BUILD_MISMATCH', assertions: [
+    { path: 'structuredContent.message', includes: 'Compile it again', label: 'says to compile it again' },
+  ] },
+  { scenario: 'COMPILE: the three-body transfer once more, in place', toolName: 'animation_physics', arguments: { action: 'compile_orbits', blueprintPath: SHIP, actorName: `Ship_${ts}`, centre: SUN, mu: MU, bodies: [
+    { actor: FROM, semiMajorAxisCm: 3000, eccentricity: 0.1, radiusCm: 50 },
+    { actor: TO, semiMajorAxisCm: 6000, eccentricity: 0.05, inclinationDeg: 10, trueAnomalyDeg: 120, radiusCm: 50 },
+    { actor: CRAFT, transfer: { from: FROM, to: TO, departSeconds: 0, flightSeconds: 25 }, radiusCm: 10 },
+  ] }, expected: 'success', timeoutMs: 240000 },
+  { scenario: 'AUDIT: compiled again, the level and the Blueprint hold one build', toolName: 'animation_physics', arguments: { action: 'audit_orbits', actorName: `Ship_${ts}` }, expected: 'success', timeoutMs: 240000, assertions: [
     { path: 'structuredContent.result.bodies', length: 3, label: 'its three bodies' },
   ] },
   // A sungrazer: periapsis 1500 cm, apoapsis 600000 cm (e = 0.995), its Blueprint and director made for it. At timeScale 32

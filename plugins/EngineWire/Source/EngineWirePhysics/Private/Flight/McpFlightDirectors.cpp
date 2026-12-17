@@ -5,7 +5,8 @@
 // (<aircraft>_Flight), plans it with McpPhysicsDirector::PlanDirector (a Blueprint of its own under /Game/Flight/<level>/
 // unless the call names one; a director of that name running another Blueprint is replaced), and refuses, before it
 // writes anything, a director that flies another aircraft and an aircraft another director already flies (both would
-// apply their forces to it every frame). audit_flight reads the director named, or the only one the caller may see.
+// apply their forces to it every frame), a director in a part of the level the editor has not loaded among them (read
+// from its World Partition descriptor). audit_flight reads the director named, or the only one the caller may see.
 // The audit itself runs off the game thread on the numbers read from the director (McpPhysicsLatent::Run), and its
 // reply, like compile_flight's, finds the director again by name before it answers.
 
@@ -110,6 +111,21 @@ bool PlanFlightDirector(UWorld& World, const TSharedPtr<FJsonObject>& Payload, c
                   : FString::Printf(TEXT("A flight director outside the paths this caller may see already flies %s, and a second one would add its forces to that one's "
                                          "every frame. Nothing was changed."),
                                     *Spec.AircraftLabel);
+        Code = TEXT("AIRCRAFT_FLOWN");
+        return false;
+    }
+    // a director the editor has not loaded refers to no actor but the aircraft it flies (FlightBody is set in Play)
+    FString Unloaded;
+    if (McpPhysicsDirector::UnloadedReferrer(World, Aircraft, [](const UClass& Class, const TArray<FName>&) { return IsFlightDirector(Class); }, Unloaded))
+    {
+        Why = Unloaded.IsEmpty()
+                  ? FString::Printf(TEXT("A flight director outside the paths this caller may see, in a part of the level the editor has not loaded (a World Partition "
+                                         "region or data layer), already flies %s, and a second one would add its forces to that one's every frame. Nothing was changed."),
+                                    *Spec.AircraftLabel)
+                  : FString::Printf(TEXT("%s already flies %s from a part of the level the editor has not loaded (a World Partition region or data layer), and a "
+                                         "second flight director would add its forces to that one's every frame. Load it and compile that director again (actorName "
+                                         "%s), or delete it first. Nothing was changed."),
+                                    *Unloaded, *Spec.AircraftLabel, *Unloaded);
         Code = TEXT("AIRCRAFT_FLOWN");
         return false;
     }
