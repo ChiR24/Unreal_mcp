@@ -7,7 +7,7 @@
 // so a platform whose top (a crate's height on it when it has room for one) reaches that line over the plank's span
 // would stop it; one below the line does not.
 
-#include "Puzzle/McpPuzzleStrip.h"
+#include "Puzzle/McpPuzzle.h"
 
 namespace McpPuzzle
 {

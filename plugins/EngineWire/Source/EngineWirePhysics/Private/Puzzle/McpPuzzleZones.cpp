@@ -9,7 +9,7 @@
 // plan. A crate's place on its platform is the free spot, or the edge it was stepped from (CrateSpots), so a crate
 // there is in the way when any of those is.
 
-#include "Puzzle/McpPuzzleStrip.h"
+#include "Puzzle/McpPuzzle.h"
 
 namespace McpPuzzle
 {

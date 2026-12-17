@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// What a jump flies over and through (McpPuzzle.h, McpPuzzleStrip.h). In plan, a jump's capsule sweeps a strip along
+// What a jump flies over and through (McpPuzzle.h). In plan (rectangles, FStrip), a jump's capsule sweeps a strip along
 // the jump, from behind its run-up to beyond where it lands, as wide as the capsule. A platform other than the two
 // whose footprint meets that strip between their edges must lie below the lowest arc of the body box (the least jump
 // speed under the most gravity, less a step's chord) for as long as the capsule may be over it, with a crate's height
@@ -14,7 +14,7 @@
 // gate whose wall comes within a capsule with its margin of a third platform is refused (WallMeets): the wall would
 // stand in that platform's walks, shoves and landings, which no move of the plan knows to shut with the gate.
 
-#include "Puzzle/McpPuzzleStrip.h"
+#include "Puzzle/McpPuzzle.h"
 
 #include "Puzzle/McpPuzzleAir.h"
 
