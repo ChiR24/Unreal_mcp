@@ -349,7 +349,7 @@ function responseDetail(response) {
  * With cancel ({ atProgress, send }), the task is cancelled once (send(taskId): manage_tools cancel_task) when a read
  * finds it running at atProgress (0-1) or past it, so the work is stopped part way, not before it began; it is then
  * followed until the stopped work's own reply arrives (a cancelled task keeps it as its outcome), and answeredAsTask
- * adds cancelledAtProgress and stoppedWithinMs, the time from the cancel to that reply.
+ * adds cancelledAtProgress and, when the task ended cancelled, stoppedWithinMs, the time from the cancel to that reply.
  */
 export async function followTask(readTask, response, deadlineMs, pollMs = 3000, cancel) {
   const task = response?.structuredContent?.receipt?.task;
@@ -377,7 +377,8 @@ export async function followTask(readTask, response, deadlineMs, pollMs = 3000, 
     const outcome = found.outcome;
     // The cancel ends the task at once; the stopped work's own reply comes once it has stopped.
     if (cancelledAt !== undefined && found.state === 'cancelled' && !isRecord(outcome)) continue;
-    if (cancelledAt !== undefined) answeredAsTask.stoppedWithinMs = Date.now() - cancelledAt;
+    // Only a task the cancel ended was stopped; one that ran on to its end (the cancel came too late) was not.
+    if (cancelledAt !== undefined && found.state === 'cancelled') answeredAsTask.stoppedWithinMs = Date.now() - cancelledAt;
     if (isRecord(outcome)) {
       const structuredContent = { ...outcome, operation: 'execute' };
       const text = `${outcome.message ?? ''}\n\n${JSON.stringify(structuredContent)}`;

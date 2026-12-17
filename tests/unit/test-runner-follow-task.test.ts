@@ -83,6 +83,18 @@ describe('following a call answered with its task', () => {
     expect(judged.answeredAsTask.stoppedWithinMs).toBeGreaterThanOrEqual(0);
   });
 
+  it('reports no stop time when the cancel came too late and the task ran to its end', async () => {
+    const readTask = vi.fn()
+      .mockResolvedValueOnce(taskRead({ state: 'running', progress: 0.95 }))
+      .mockResolvedValueOnce(taskRead({ state: 'done', outcome: { success: true, message: 'Baked.' } }));
+    const send = vi.fn().mockResolvedValue({ structuredContent: { success: false, errorCode: 'NOT_CANCELLABLE' } });
+    const judged = await followTask(readTask, stillRunning('running'), Date.now() + 5000, 1, { atProgress: 0.9, send });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(judged.isError).toBe(false);
+    expect(judged.answeredAsTask).toMatchObject({ taskId: 'T1', cancelledAtProgress: 0.95 });
+    expect(judged.answeredAsTask).not.toHaveProperty('stoppedWithinMs');
+  });
+
   it('does not cancel a task that ends before it reaches the progress asked', async () => {
     const readTask = vi.fn()
       .mockResolvedValueOnce(taskRead({ state: 'running', progress: 0.01 }))
