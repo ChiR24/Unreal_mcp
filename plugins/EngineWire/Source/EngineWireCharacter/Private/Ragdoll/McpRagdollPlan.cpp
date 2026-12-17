@@ -195,12 +195,9 @@ TArray<FProfile> PlanProfiles(double Dt)
 		const double W = 2.0 * PI * P.Used;
 		P.OrientationStrength = W * W / Scale.AngularStiffness;
 		P.AngularVelocityStrength = 2.0 * P.Damping * W / Scale.AngularDamping;
-		// Only the stiff profile holds positions too (a combat stance keeps its body where the animation puts it).
-		if (P.Name == TEXT("CombatStiff"))
-		{
-			P.PositionStrength = W * W / Scale.LinearStiffness;
-			P.VelocityStrength = 2.0 * P.Damping * W / Scale.LinearDamping;
-		}
+		// Every profile is a local drive, which turns each body to the clip's pose relative to its parent; the component
+		// gives a local drive no linear part (UPhysicalAnimationComponent zeroes it: linear drives act in world space
+		// only), so none is written.
 		Out.Add(P);
 	}
 	return Out;
