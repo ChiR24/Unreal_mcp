@@ -72,7 +72,6 @@ bool HandleFixCoplanar(UEngineWireSubsystem* Bridge, const FString& RequestId,
     // nothing; the fix repeats (at most four passes) for what a plan cannot see, such as a placed copy of a Blueprint
     // that keeps a part where it was. Moved actors are kept by name: fixing a Blueprint compiles it, which replaces its
     // placed actors.
-    const FScopedTransaction Transaction(NSLOCTEXT("McpCoplanar", "FixCoplanar", "Fix Coplanar Faces"), !bDryRun);
     TArray<TSharedPtr<FJsonValue>> Skipped;
     TSet<FString> SkippedSeen;
     TArray<FString> Order;
@@ -102,6 +101,12 @@ bool HandleFixCoplanar(UEngineWireSubsystem* Bridge, const FString& RequestId,
             break;
         }
         ++Passes;
+        // One undo step per pass for the actors and instances it moves, ended before a Blueprint's part is moved. That
+        // compiles the Blueprint, and a compile inside an open step made the replacement of its placed actors part of
+        // the step: undoing the fix took every placed copy of that Blueprint out of the level. A part's move is a step
+        // of its own (Set Component Transform), which undo takes back with the copies that followed it.
+        TUniquePtr<FScopedTransaction> PassStep =
+            bDryRun ? nullptr : MakeUnique<FScopedTransaction>(NSLOCTEXT("McpCoplanar", "FixCoplanar", "Fix Coplanar Faces"));
         const FMcpCoplanarSettle Settle = SettleCoplanar(Pieces, Targets, Distance);
         Left.Reset();
         for (const TPair<int32, FString>& Entry : Settle.Left)
@@ -171,6 +176,7 @@ bool HandleFixCoplanar(UEngineWireSubsystem* Bridge, const FString& RequestId,
             }
         }
         // After the actor moves: from here on, the actors of every Blueprint that changes are new ones.
+        PassStep.Reset();
         TArray<FString> BlueprintSkips;
         MovePartsInBlueprints(PartMoves, bDryRun, PinnedBlueprints, BlueprintsFixed, BlueprintSkips);
         for (const FString& Line : BlueprintSkips)
