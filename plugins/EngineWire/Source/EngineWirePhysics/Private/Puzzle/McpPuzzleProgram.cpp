@@ -98,11 +98,11 @@ void InWayFacts(FString& Out, const FSpec& Spec, const FMoves& M)
             {
                 for (const int32 P : {A, B})
                 {
-                    Out += CrateBlocks(Spec, M, A, B, bStep, C, P) ? FString::Printf(TEXT("%screate(%d,%d,%d,pl(%d)).\n"), Kind, A, B, C, P) : FString();
+                    Out += CrateBlocks(Spec, M, A, B, bStep, C, P) ? FString::Printf(TEXT("%scrate(%d,%d,%d,pl(%d)).\n"), Kind, A, B, C, P) : FString();
                 }
                 for (int32 Q = 0; Q < Spec.Plates.Num(); ++Q)
                 {
-                    Out += CrateBlocks(Spec, M, A, B, bStep, C, -1 - Q) ? FString::Printf(TEXT("%screate(%d,%d,%d,pt(%d)).\n"), Kind, A, B, C, Q) : FString();
+                    Out += CrateBlocks(Spec, M, A, B, bStep, C, -1 - Q) ? FString::Printf(TEXT("%scrate(%d,%d,%d,pt(%d)).\n"), Kind, A, B, C, Q) : FString();
                 }
             }
             Out += PadBlocks(Spec, M, A, B, bStep) ? FString::Printf(TEXT("%spad(%d,%d).\n"), Kind, A, B) : FString();

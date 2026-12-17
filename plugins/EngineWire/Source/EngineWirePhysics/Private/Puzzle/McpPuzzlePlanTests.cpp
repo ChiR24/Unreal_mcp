@@ -181,6 +181,10 @@ bool FMcpPuzzleWaysTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("a crate in D's middle is in its way"), CrateInWay(Gap, GapMoves, 0, 1, false, Middle));
     TestTrue(TEXT("one at D's far side, behind where it lands, is not"), !CrateInWay(Gap, GapMoves, 0, 1, false, FVector(910.0, 360.0, Middle.Z)));
     TestTrue(TEXT("so the crate on D shuts the jump in the plan's facts"), CrateBlocks(Gap, GapMoves, 0, 1, false, 0, 1));
+    TestTrue(TEXT("under the name the planning rules read"), Program(Gap, GapMoves).Contains(TEXT("jcrate(0,1,0,pl(1)).")));
+    Gap.Start = 0, Gap.Goal = 1, Gap.Horizon = 4;
+    const FPlan Shut = Solve(Gap, GapMoves, FDeadline(10.0));
+    TestTrue(TEXT("and the planner finds no way to D past it"), Shut.Verdict == FPlan::Unsolvable && Shut.Conflict.Num() == 1 && Shut.Conflict.Contains(TEXT("goal")));
     return true;
 }
 #endif
