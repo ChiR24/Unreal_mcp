@@ -1,9 +1,9 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // compile_weather_surfaces's keepPlayTest (McpWeatherProbe.h), once it is planned (McpWeatherProbePlan.cpp): the probe
-// Blueprint written, then the share of flakes each patch should get predicted by the same flight the probe flies, the
-// probes placed (each reused, replaced or new, as McpPhysicsDirector::PlaceDirector places a director), and the Play
-// test's facts. Only probes in levels the caller may see are found or removed.
+// Blueprint written, then the share of flakes each patch should get predicted by the same flight the probe flies (down
+// and back up), the probes placed (each reused, replaced or new, as McpPhysicsDirector::PlaceDirector places a
+// director), and the Play test's facts. Only probes in levels the caller may see are found or removed.
 
 #include "Weather/McpWeatherProbe.h"
 
@@ -102,13 +102,16 @@ void PredictProbe(const UWorld& World, const FPrecip& Precip, double SkyZ, int32
     ParallelFor(Share.Num(), [&](int32 Cell) {
         const FVector Point = PatchCell(Probe.Pos, Fwd, Right, Probe.HalfCm, Cell);
         const FCollisionQueryParams Params(SCENE_QUERY_STAT(McpWeatherProbe), true);
+        const ECollisionChannel Traced = static_cast<ECollisionChannel>(Channel);
         int32 Landed = 0;
         for (const FVector& Dir : Dirs)
         {
+            // down from the sky plane to its point, then back up from where it landed to where it started: a ceiling
+            // facing down, passed on its back on the way down, stops it on the way up
             FHitResult Hit;
             const FVector Start = Point + Dir * ((SkyZ - Point.Z) / FMath::Max(Dir.Z, 0.001));
-            Landed += World.LineTraceSingleByChannel(Hit, Start, Point - Dir * 5.0, static_cast<ECollisionChannel>(Channel), Params)
-                && FVector::Dist(Hit.Location, Point) < LandCm ? 1 : 0;
+            Landed += World.LineTraceSingleByChannel(Hit, Start, Point - Dir * 5.0, Traced, Params) && FVector::Dist(Hit.Location, Point) < LandCm
+                && !World.LineTraceTestByChannel(Hit.Location + Hit.ImpactNormal * SiteLiftCm, Start, Traced, Params) ? 1 : 0;
         }
         Share[Cell] = double(Landed) / Dirs.Num();
     });
