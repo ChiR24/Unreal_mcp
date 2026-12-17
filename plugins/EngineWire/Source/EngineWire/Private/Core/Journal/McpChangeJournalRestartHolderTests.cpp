@@ -4,7 +4,8 @@
 // (another program holds it; Linux and Mac, where a file's mode makes it so). One whose taker's record cannot be read
 // stays as it is, its clients told nothing yet, until that record can be read and tells them. One that cannot be read
 // as the record holding it is taken is held in turn by the record of the editor that took that one, so no later run
-// tells its clients again. The editor's own record, its calls in flight with it, is as it was after.
+// tells its clients again. A client held to paths is told within them, and its reply's confinement keeps the notice whole.
+// The editor's own record, its calls in flight with it, is as it was after.
 
 #include "Core/Journal/McpChangeJournal.h"
 
@@ -12,13 +13,18 @@
 #include "Core/Journal/McpChangeJournalRestartRecord.h"
 #include "Core/Journal/McpChangeJournalRestartTestRecords.h"
 #include "Core/Journal/McpChangeJournalState.h"
+#include "Core/Security/McpReplyScope.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "HAL/FileManager.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Guid.h"
 #include "Misc/Paths.h"
+#include "Serialization/JsonSerializer.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpChangeJournalRestartHolderTest, "EngineWire.Core.ChangeJournal.RestartHolder",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpChangeJournalRestartHeldTest, "EngineWire.Core.ChangeJournal.RestartHeldCaller",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FMcpChangeJournalRestartHolderTest::RunTest(const FString& Parameters)
@@ -100,6 +106,71 @@ bool FMcpChangeJournalRestartHolderTest::RunTest(const FString& Parameters)
     State.RequestId = RequestId;
     State.Action = Action;
 #endif
+    return true;
+}
+
+bool FMcpChangeJournalRestartHeldTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    using namespace McpChangeJournal;
+    using namespace McpRestartTestRecords;
+    FJournalState& State = JournalState();
+    const int32 Depth = State.RequestDepth;
+    const FString RequestId = State.RequestId;
+    const FString Action = State.Action;
+    State.RequestDepth = 0;
+    State.RequestId.Reset();
+    RestartParts::FRunRecord LiveRun = RestartParts::SetAside(); // written, and put back whole at the end
+    FJournalState Live = MoveTemp(State);
+    State = FJournalState();
+    const FString Dir = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("MCP"), TEXT("Tests"),
+        FString::Printf(TEXT("restart-held-%s"), *FGuid::NewGuid().ToString(EGuidFormats::Digits)));
+
+    // A client held to /Game/McpHeldTeam left a place there unsaved, and one outside it (its paths were wider then).
+    Record(Dir, TEXT("2147483644.json"), 2147483644u, Row(TEXT("scoped:held-a"),
+        TEXT("\"/Game/McpHeldTeam/M_HeldKept\",\"/Game/McpHeldOther/M_HeldOther\""), 2));
+    StartRunRecord(Dir);
+    Start(TEXT("scoped:held-a"), TEXT("held-a1"));
+    FMcpCapabilityPrincipal Held;
+    Held.Identity = TEXT("scoped:held-a");
+    Held.AllowedPathPrefixes = {TEXT("/Game/McpHeldTeam")};
+    FString Message = TEXT("done");
+    TSharedPtr<FJsonObject> Reply;
+    bool bConfined = false;
+    {
+        // As the reply funnel builds it (McpReplyScope::FHeldReply): the held caller is the active one.
+        const McpCapabilityPrincipal::FActiveRequestScope Scope(&Held);
+        Reply = WithRestartNotice(TEXT("held-a1"), MakeShared<FJsonObject>());
+        bConfined = McpReplyScope::Confine(Held, TEXT("held-a1"), Message, Reply);
+    }
+    TArray<FString> Warnings;
+    Reply->TryGetStringArrayField(TEXT("warnings"), Warnings);
+    const FString Told = Warnings.Num() == 1 ? Warnings[0] : FString();
+    TestTrue(TEXT("a client held to paths is told of the restart, and its reply's confinement leaves nothing out"),
+        Told.StartsWith(RestartParts::NoticeOpening) && !bConfined);
+    TestTrue(TEXT("the notice names its own place"), Told.Contains(TEXT("/Game/McpHeldTeam/M_HeldKept (never saved: gone)")));
+    TestTrue(TEXT("and no place outside its paths"), !Told.Contains(TEXT("McpHeldOther")) && Told.Contains(McpReplyScope::Placeholder));
+    TestTrue(TEXT("a level withheld from it is one outside its paths, not none"), !McpHandlerUtils::GetEditorWorldUnheld()
+        || Told.Contains(TEXT("The open level is now a level outside your paths")));
+    // The reply as it goes out: what the WebSocket bridge judges reached by (a notice left out on the way never told).
+    FString Sent;
+    FJsonSerializer::Serialize(Reply.ToSharedRef(), TJsonWriterFactory<>::Create(&Sent));
+    TestTrue(TEXT("the reply as sent carries the notice"), CarriesRestartNotice(Sent));
+    if (const TFunction<void(bool)> Reached = RestartNoticeOutcome(TEXT("held-a1")))
+    {
+        Reached(CarriesRestartNotice(Sent));
+    }
+    Start(TEXT("scoped:held-a"), TEXT("held-a2"));
+    TestTrue(TEXT("and it is told once"), Notice(TEXT("held-a2")).IsEmpty());
+
+    StopRunRecord(true);
+    IFileManager::Get().DeleteDirectory(*Dir, false, true);
+    State = MoveTemp(Live);
+    PublishSeq(State.Seq);
+    RestartParts::PutBack(MoveTemp(LiveRun));
+    State.RequestDepth = Depth;
+    State.RequestId = RequestId;
+    State.Action = Action;
     return true;
 }
 #endif

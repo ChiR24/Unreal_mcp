@@ -131,6 +131,7 @@ const sourceOf = (file: string): string => {
 // inside the caller's paths, a branch merge's outside[]).
 const UNHELD_USERS = [
   'Core/Journal/McpChangeJournalEvents.cpp', // forgets the actors of the level just opened
+  'Core/Journal/McpChangeJournalRestartReplay.cpp', // whether a level withheld is open, never its name
   'Core/Journal/McpChangeJournalUnsaved.cpp', // which open level an unsaved actor file belongs to
   'Core/Security/McpWriteBarrier.cpp', // the open levels a write is judged against
   'Core/Swarm/McpSwarmBranch.cpp', // refuses a branch whose copies would land in a level outside the caller's paths

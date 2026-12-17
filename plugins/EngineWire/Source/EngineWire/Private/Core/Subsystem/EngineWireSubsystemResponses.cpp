@@ -289,7 +289,8 @@ void UEngineWireSubsystem::SendAutomationResponse(
         }
         return;
     }
-    bool bSent = false; // whether a socket took the reply: a client gone before it came hears of the restart later
+    // Whether a socket took the reply with the notice in it: a client gone before it came hears of the restart later.
+    bool bSent = false;
     if (ConnectionManager.IsValid())
     {
         // The masking native receipts get (McpNativeReceiptRedaction): a credential a handler echoed never leaves on
@@ -303,7 +304,7 @@ void UEngineWireSubsystem::SendAutomationResponse(
             EffectiveResult,
             EffectiveErrorCode);
     }
-    if (NoticeReached) { NoticeReached(bSent); }
+    if (NoticeReached) { NoticeReached(bSent && McpChangeJournal::CarriesRestartNotice(EffectiveResult)); }
 }
 
 void UEngineWireSubsystem::SendAutomationError(

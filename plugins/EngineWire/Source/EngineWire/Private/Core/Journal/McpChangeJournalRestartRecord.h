@@ -85,6 +85,13 @@ TSharedPtr<FJsonObject> TakerRecord(const FString& Dir, uint32 Taker, const FStr
 void LoadFolder(FRunRecord& Run, const FString& Dir);
 /** Writes the run's record now when it changed, or when forced (McpChangeJournalRestart.cpp). */
 void Flush(bool bForce);
+/** The level open in the editor as the active caller may be told of it (McpChangeJournalRestartReplay.cpp): its package,
+ *  "an untitled level" for one never saved, "a level outside your paths" for one withheld from a caller held to paths
+ *  (McpHandlerUtils::HeldWorld), "none" when no level is open. */
+FString OpenLevelForCaller();
+/** Notice as the active caller may read it: for a caller held to paths, each path outside them replaced as the reply
+ *  funnel's confinement replaces it (McpReplyScope::Placeholder), so that confinement keeps the notice whole. */
+FString AsCallerMayRead(const FString& Notice);
 /** For tests: the editor's record set aside whole (written, its ticker stopped) while a test runs one of its own, and put
  *  back as it was, its calls in flight with it, with its ticker. */
 FRunRecord SetAside();

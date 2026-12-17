@@ -5,16 +5,23 @@
 // its client once, on the reply it rode, and the open level it names is the one of that moment. A client the notice never
 // reached hears it on its next reply, as the reply that carried it reports. A reply kept as a task's result (its call
 // already answered with the task's id) leaves it out too: the client may never read it, so its next live reply tells it.
+// A caller held to paths reads the notice within them: the open level and any place outside them are not named, so the
+// reply's confinement, which leaves out a warning naming other content, keeps it, and the reply as sent is what tells.
 
 #include "Core/Journal/McpChangeJournal.h"
 
 #include "Core/Journal/McpChangeJournalRestartRecord.h"
+#include "Core/Security/McpReplyJudge.h"
 
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
+#include "Engine/World.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Policies/CondensedJsonPrintPolicy.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "UObject/Package.h"
 
 namespace McpChangeJournal
 {
@@ -50,6 +57,31 @@ void DropNotice(const TSharedPtr<FJsonObject>& Json)
         }
     }
 }
+
+FString OpenLevelForCaller()
+{
+    // Under the reply funnel the active caller is the reply's own (McpReplyScope::FHeldReply), so a level withheld from a
+    // caller held to paths comes back null here: it is one outside them, not no level at all.
+    const UWorld* Open = McpHandlerUtils::GetEditorWorld();
+    const FString Level = Open ? Open->GetOutermost()->GetName() : FString();
+    return !Open ? FString(McpHandlerUtils::GetEditorWorldUnheld() ? TEXT("a level outside your paths") : TEXT("none"))
+        : Level.StartsWith(TEXT("/Temp/")) ? FString(TEXT("an untitled level")) : Level;
+}
+
+FString AsCallerMayRead(const FString& Notice)
+{
+    const FMcpCapabilityPrincipal* Caller = McpCapabilityPrincipal::ActiveRequestPrincipal();
+    if (!Caller || !Caller->IsPathRestricted())
+    {
+        return Notice;
+    }
+    // Nothing the request named is said back: the notice is of the earlier run, not of this call.
+    const TSet<FString> Named;
+    McpReplyJudge::FJudge Judge(*Caller, Named);
+    uint8 Reach = McpReplyJudge::ReachNone;
+    int32 Replaced = 0;
+    return Judge.Text(Notice, Reach, Replaced);
+}
 } // namespace RestartParts
 
 FString WithoutRestartNotice(const FString& ReplyJson)
@@ -77,5 +109,12 @@ void DropRestartNotice(const TSharedPtr<FJsonObject>& Reply)
 bool CarriesRestartNotice(const FString& ReplyJson)
 {
     return ReplyJson.Contains(RestartParts::NoticeOpening);
+}
+
+bool CarriesRestartNotice(const TSharedPtr<FJsonObject>& Reply)
+{
+    FString Json;
+    return Reply.IsValid() && FJsonSerializer::Serialize(Reply.ToSharedRef(),
+        TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Json)) && CarriesRestartNotice(Json);
 }
 } // namespace McpChangeJournal
