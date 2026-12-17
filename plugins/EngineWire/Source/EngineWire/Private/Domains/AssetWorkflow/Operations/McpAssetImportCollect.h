@@ -69,7 +69,6 @@ inline TArray<UObject *> McpImportAndCollect(IAssetTools &AssetTools, UAutomated
   return Imported;
 }
 
-// One warning per asset of the file whose place was taken: what became of it, and that what was there is unchanged.
 // The packages of what an import returned, by long package name.
 inline TSet<FString> McpPackagesOf(const TArray<UObject *> &Objects) {
   TSet<FString> Packages;
@@ -79,25 +78,31 @@ inline TSet<FString> McpPackagesOf(const TArray<UObject *> &Objects) {
   return Packages;
 }
 
-// The names pipeline plans names before anything is made: each is judged by what the import made (MadePackages, the
+// One warning per asset of the file whose place was taken: what became of it, and what became of what was there. The
+// names pipeline plans names before anything is made: each is judged by what the import made (MadePackages, the
 // packages of what it returned, before the call renamed the asset its reply is about from PrimaryWas to PrimaryIs). An
-// asset planned under a free name that the importer did not make (its image file missing) is said not imported.
+// asset planned under a free name that the importer did not make (its image file missing) is said not imported, and a
+// taken place this import itself wrote (another of the file's assets named alike, or sent back over its earlier copy)
+// is not said unchanged.
 inline void McpAppendClashWarnings(const TArray<FMcpImportClash> &Clashes, const TSet<FString> &MadePackages,
                                    const FString &PrimaryWas, const FString &PrimaryIs, const TSharedPtr<FJsonObject> &Resp) {
   for (const FMcpImportClash &Each : Clashes) {
     const FString Made = !PrimaryIs.IsEmpty() && Each.Made == PrimaryWas ? PrimaryIs : Each.Made;
     const bool bMade = !Each.Made.IsEmpty() && MadePackages.Contains(Each.Made);
+    const FString Held = MadePackages.Contains(Each.Taken)
+        ? FString::Printf(TEXT("%s holds another of the file's assets, which this import put there"), *Each.Taken)
+        : FString::Printf(TEXT("%s is already there and was left as it was"), *Each.Taken);
     McpHandlerUtils::AppendWarning(Resp, Each.bReused
         ? FString::Printf(TEXT("The file's material %s was not imported: what uses it uses %s, which was already there under that name (Interchange reuses a material of the same name)."), *Each.Name, *Each.Taken)
         : Each.Made.IsEmpty()
-        ? FString::Printf(TEXT("The file's %s %s was not imported: %s and a thousand names beside it are taken, and nothing there was changed."), *Each.Kind, *Each.Name, *Each.Taken)
+        ? FString::Printf(TEXT("The file's %s %s was not imported: %s, and a thousand names beside it are taken."), *Each.Kind, *Each.Name, *Held)
         : Each.bEarlier && bMade
         ? FString::Printf(TEXT("The file's %s %s replaced %s, which an earlier import of this same file made for it."), *Each.Kind, *Each.Name, *Made)
         : Each.bEarlier
         ? FString::Printf(TEXT("The file's %s %s was not imported: the importer made nothing over %s, which an earlier import of this same file made for it and which was left as it was."), *Each.Kind, *Each.Name, *Made)
         : bMade
-        ? FString::Printf(TEXT("The file's %s %s was imported as %s: %s is already there and was left as it was."), *Each.Kind, *Each.Name, *Made, *Each.Taken)
-        : FString::Printf(TEXT("The file's %s %s was not imported: %s is already there and was left as it was, and the importer made nothing at %s instead."), *Each.Kind, *Each.Name, *Each.Taken, *Made));
+        ? FString::Printf(TEXT("The file's %s %s was imported as %s: %s."), *Each.Kind, *Each.Name, *Made, *Held)
+        : FString::Printf(TEXT("The file's %s %s was not imported: %s, and the importer made nothing at %s instead."), *Each.Kind, *Each.Name, *Held, *Made));
   }
 }
 
