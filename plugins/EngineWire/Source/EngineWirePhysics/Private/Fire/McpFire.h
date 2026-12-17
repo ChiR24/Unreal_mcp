@@ -122,7 +122,7 @@ struct FBounds
     int32 Boxes = 0, Samples = 0, Outside = 0; // Outside: cells a sampled weather burns outside the proof (a fault if ever > 0)
     double WorstWidth = 0.0;            // the widest relative enclosure left over the focus cells
     const TCHAR* StoppedBy = TEXT("tolerance"); // what ended the cutting: tolerance, maxBoxes, budgetMs, or point (nothing to cut)
-    double Seconds = 0.0;               // wall time from the deadline's start to the proof's end
+    double Seconds = 0.0;               // wall time from the call's start, its ground traces included, to the proof's end (set by the handler)
 };
 /** The box proven and sampled: the whole box's enclosure and its centre's sample always; then the other samples, then the
  *  cuts, each only while Deadline has not passed. A focus cell some weather of a sub-box truly leaves unreached (its

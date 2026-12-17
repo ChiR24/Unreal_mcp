@@ -163,7 +163,6 @@ FBounds Prove(const FGrid& G, const FWeatherBox& Box, const TArray<int32>& Focus
     {
         Out.Outside += Out.SeenLo[C] < Out.Lo[C] || Out.SeenHi[C] > Out.Hi[C] ? 1 : 0;
     }
-    Out.Seconds = Deadline.Spent();
     return Out;
 }
 } // namespace McpFire

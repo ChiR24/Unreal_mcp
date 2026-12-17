@@ -2,8 +2,9 @@
 //
 // animation_physics audit_fire_spread and compile_fire_spread (McpFire.h). Both read the call and the level's ground on
 // the game thread (McpFireSpec.cpp) into plain data, then prove the arrival bounds over the weather box off it under
-// one deadline, budgetMs (McpFireBounds.cpp, McpPhysicsLatent.h), so the editor keeps drawing meanwhile. The audit
-// reports them, writing nothing. The compile settles and checks everything it will write before the proof
+// one deadline, budgetMs (McpFireBounds.cpp, McpPhysicsLatent.h), so the editor keeps drawing meanwhile; proof.ms is
+// the wall time from the call's start, its ground traces included, until the proof is done. The audit reports them,
+// writing nothing. The compile settles and checks everything it will write before the proof
 // (McpFireCompile.cpp), and writes once the proof is in: the director Blueprint (McpFireRecipe.cpp), the look's assets,
 // then the level's edits as one undo step (McpFireLook.cpp: the editor shows the fire at previewMinutes under the
 // box's centre weather), and keeps a Play test: every watched cell burns inside its proven bounds, and those proven
@@ -16,6 +17,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "GameFramework/Actor.h"
+#include "HAL/PlatformTime.h"
 #include "McpPhysicsLatent.h"
 
 namespace McpFire
@@ -57,13 +59,14 @@ bool ReadFire(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr
 }
 
 /** The proof (and with bPreview the centre weather's arrivals) on a worker under the spec's budget, then Then on the
- *  game thread as the request's reply. */
-void ProveThen(UEngineWireSubsystem& Bridge, const FString& RequestId, const TCHAR* Action, const FFireSpecRef& Spec, bool bPreview, TFunction<void(UEngineWireSubsystem&, FProved&)> Then)
+ *  game thread as the request's reply; the bounds' Seconds counted from Began, the call's start. */
+void ProveThen(UEngineWireSubsystem& Bridge, const FString& RequestId, const TCHAR* Action, const FFireSpecRef& Spec, bool bPreview, double Began,
+               TFunction<void(UEngineWireSubsystem&, FProved&)> Then)
 {
     const McpPhysicsLatent::FDeadline Deadline(Spec->BudgetMs / 1000.0);
     McpPhysicsLatent::Run<FProved>(
         Bridge, RequestId, Action,
-        [Spec, bPreview, Deadline]() {
+        [Spec, bPreview, Deadline, Began]() {
             FProved Out;
             Out.Bounds = Prove(Spec->Grid, Spec->Box, Spec->Watch, Spec->MaxBoxes, Spec->Tolerance, Spec->MaxSamples, Deadline);
             if (bPreview)
@@ -77,6 +80,7 @@ void ProveThen(UEngineWireSubsystem& Bridge, const FString& RequestId, const TCH
                 PointRates(Spec->Grid, PointWeather(Centre), Rate);
                 Arrivals(Spec->Grid, Rate, ERound::Nearest, Out.Preview);
             }
+            Out.Bounds.Seconds = FPlatformTime::Seconds() - Began;
             return Out;
         },
         MoveTemp(Then));
@@ -85,13 +89,14 @@ void ProveThen(UEngineWireSubsystem& Bridge, const FString& RequestId, const TCH
 
 bool HandleAuditFire(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
+    const double Began = FPlatformTime::Seconds();
     UWorld* World = FireWorld(Bridge, RequestId, Socket);
     const FFireSpecRef Spec = MakeShared<FSpec, ESPMode::ThreadSafe>();
     if (!World || !ReadFire(Bridge, RequestId, Socket, *World, Payload, *Spec))
     {
         return true;
     }
-    ProveThen(Bridge, RequestId, TEXT("animation_physics audit_fire_spread"), Spec, false, [RequestId, Socket, Spec](UEngineWireSubsystem& Self, FProved& Proved) {
+    ProveThen(Bridge, RequestId, TEXT("animation_physics audit_fire_spread"), Spec, false, Began, [RequestId, Socket, Spec](UEngineWireSubsystem& Self, FProved& Proved) {
         const TSharedPtr<FJsonObject> Out = Report(*Spec, Proved.Bounds);
         McpHandlerUtils::MarkNoAssetsChanged(Out);
         Self.SendAutomationResponse(Socket, RequestId, true,
@@ -104,6 +109,7 @@ bool HandleAuditFire(UEngineWireSubsystem& Bridge, const FString& RequestId, con
 
 bool HandleCompileFire(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
+    const double Began = FPlatformTime::Seconds();
     UWorld* World = FireWorld(Bridge, RequestId, Socket);
     const FFireSpecRef Spec = MakeShared<FSpec, ESPMode::ThreadSafe>();
     if (!World || !ReadFire(Bridge, RequestId, Socket, *World, Payload, *Spec))
@@ -117,7 +123,7 @@ bool HandleCompileFire(UEngineWireSubsystem& Bridge, const FString& RequestId, c
         Bridge.SendAutomationError(Socket, RequestId, Why, Code);
         return true;
     }
-    ProveThen(Bridge, RequestId, TEXT("animation_physics compile_fire_spread"), Spec, true, [RequestId, Socket, Payload, Plan, Spec](UEngineWireSubsystem& Self, FProved& Proved) {
+    ProveThen(Bridge, RequestId, TEXT("animation_physics compile_fire_spread"), Spec, true, Began, [RequestId, Socket, Payload, Plan, Spec](UEngineWireSubsystem& Self, FProved& Proved) {
         FinishCompile(Self, RequestId, Socket, Payload, Plan, *Spec, Proved);
     });
     return true;
