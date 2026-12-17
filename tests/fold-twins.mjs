@@ -85,8 +85,10 @@ export function withFoldTwins(cases) {
       ...(testCase.timeoutMs === undefined ? {} : { timeoutMs: testCase.timeoutMs }),
       ...(testCase.consent === undefined ? {} : { consent: testCase.consent }),
       ...(testCase.repeatWhile === undefined ? {} : { repeatWhile: testCase.repeatWhile }),
-      // The twin reads what its source reads, so it is skipped with the case its source depends on.
+      // The twin reads what its source reads, so it is skipped with the case its source depends on, and on an engine
+      // older than its source's minEngine.
       ...(testCase.dependsOn === undefined ? {} : { dependsOn: testCase.dependsOn }),
+      ...(testCase.minEngine === undefined ? {} : { minEngine: testCase.minEngine }),
       foldTwinOf: action
     });
   }
