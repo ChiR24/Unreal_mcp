@@ -43,8 +43,9 @@ inline const TCHAR* const LocalE = TEXT("E");
 /** The recipe that writes System into a director Blueprint. */
 TSharedPtr<FJsonObject> DirectorRecipe(const FSystem& System);
 
-/** The system a placed director runs, read from its variables: the elements are recovered from the stored arrays (a,
- *  e, mean motion, M0 and the axes P and Q), the parents' mu from the mean motion. False with Why when the director
- *  holds no consistent system. Report gets each body's stored row for the audit. */
+/** The system a placed director runs, read from its variables as stored: a, e, b, the mean motion, M0 and the axes P
+ *  and Q are what the game evaluates and what is proved; the angles are recovered from P and Q, the parents' mu from
+ *  the mean motion. False with Why when the director holds no consistent system: an empty slot, a value that is not
+ *  finite, a timeScale not above 0, or arrays that are not one Kepler ellipse to rounding (edited by hand). */
 bool ReadDirector(const AActor& Director, FSystem& Out, FString& Why);
 } // namespace McpOrbit

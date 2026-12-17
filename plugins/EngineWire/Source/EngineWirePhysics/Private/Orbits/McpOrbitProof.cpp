@@ -7,10 +7,12 @@
 // provided the energy v^2/2 - mu/r is negative over the whole box.
 //
 // Clearance: over a time segment, the mean anomaly is a Taylor model in time; Kepler's equation is solved by Newton's
-// method on the polynomials, and the solution's error is proved by the mean value theorem: g(E) = E - e sin E - M has
-// g' >= 1 - e, so |E - E_p| <= |g(E_p)| / (1 - e), with g(E_p) bounded as a Taylor model. Positions follow as models of
-// time (a moon's added to its parent's), and so does the squared distance between two bodies; a segment whose bound
-// does not settle the claim is halved (branch and bound), down to MaxDepth halvings.
+// method on the polynomials, started from the point solution at the segment's middle carried along M by its slope (a
+// start that converges for every e < 1, where M + e sin M does not near periapsis above e = 0.99), and the solution's
+// error is proved by the mean value theorem: g(E) = E - e sin E - M has g' >= 1 - e, so |E - E_p| <= |g(E_p)| / (1 - e),
+// with g(E_p) bounded as a Taylor model. Positions follow as models of time from the director's arrays (a, e, b, n, M0,
+// P and Q, what the game evaluates; a moon's added to its parent's), and so does the squared distance between two
+// bodies; a segment whose bound does not settle the claim is halved (branch and bound), down to MaxDepth halvings.
 
 #include "Orbits/McpOrbitProof.h"
 
@@ -30,12 +32,15 @@ using FTV = TV3<FTaylorModel>;
 /** A body's position relative to its parent over [T0, T1], as models of time. */
 FTV RelativeOverSegment(const FBody& Body, double T0, double T1)
 {
-    const double N = MeanMotion(Body.El.A, Body.ParentMu);
     const double Mid = 0.5 * (T0 + T1);
     const double Half = 0.5 * (T1 - T0);
     const double E = Body.El.E;
-    const FTaylorModel M = FTaylorModel::Variable(1, TimeOrder, 0, Body.El.M0 + N * Mid, N * Half);
-    FTaylorModel Ecc = (M + McpValidated::Sin(M) * E).Polynomial();
+    const double MeanMid = Body.El.M0 + Body.N * Mid;
+    const FTaylorModel M = FTaylorModel::Variable(1, TimeOrder, 0, MeanMid, Body.N * Half);
+    // the start: E = M + e sin E at the middle, and dE/dM - 1 = e cos E / (1 - e cos E) along the segment
+    const double EccMid = EccentricAnomaly(MeanMid, E);
+    const double ECosMid = E * FMath::Cos(EccMid);
+    FTaylorModel Ecc = (M + E * FMath::Sin(EccMid) + (M - MeanMid) * (ECosMid / (1.0 - ECosMid))).Polynomial();
     for (int32 Step = 0; Step < 8; ++Step)
     {
         Ecc = (Ecc - (Ecc - McpValidated::Sin(Ecc) * E - M) * McpValidated::Inverse(1.0 - McpValidated::Cos(Ecc) * E)).Polynomial();
@@ -43,10 +48,10 @@ FTV RelativeOverSegment(const FBody& Body, double T0, double T1)
     const double Residual = (Ecc - McpValidated::Sin(Ecc) * E - M).Bound().Mag();
     const double Slack = McpValidated::Up(Residual / McpValidated::Down(1.0 - E));
     Ecc = McpValidated::AddInterval(Ecc, FInterval(-Slack, Slack));
-    TV3<double> P, Q;
-    Axes(Body.El, P, Q);
+    const TV3<double>& P = Body.P;
+    const TV3<double>& Q = Body.Q;
     const FTaylorModel X = (McpValidated::Cos(Ecc) - E) * Body.El.A;
-    const FTaylorModel Y = McpValidated::Sin(Ecc) * (Body.El.A * FMath::Sqrt(1.0 - E * E));
+    const FTaylorModel Y = McpValidated::Sin(Ecc) * Body.B;
     return {X * P.X + Y * Q.X, X * P.Y + Y * Q.Y, X * P.Z + Y * Q.Z};
 }
 
@@ -77,7 +82,7 @@ FApses ApsesOverBox(const FBody& Body, double PositionErrorCm, double VelocityEr
 {
     FApses Out;
     TV3<double> R0, V0;
-    StateAt(Body.El, Body.ParentMu, 0.0, R0, V0);
+    StateAt(Body, 0.0, R0, V0);
     const double Speed = Norm(V0);
     constexpr int32 Vars = 6, Order = 4;
     auto Var = [&](int32 Index, double Centre, double Radius) { return FTaylorModel::Variable(Vars, Order, Index, Centre, Radius); };
@@ -118,8 +123,7 @@ FClearance ProveClearance(const FSystem& System, int32 A, int32 B, double T0, do
     {
         for (int32 Walk = Index; System.Bodies.IsValidIndex(Walk); Walk = System.Bodies[Walk].Parent)
         {
-            const FBody& Body = System.Bodies[Walk];
-            Shortest = FMath::Min(Shortest, 2.0 * McpValidated::Pi / MeanMotion(Body.El.A, Body.ParentMu) / 8.0);
+            Shortest = FMath::Min(Shortest, 2.0 * McpValidated::Pi / System.Bodies[Walk].N / 8.0);
         }
     }
     const int32 First = FMath::Max(1, FMath::CeilToInt((T1 - T0) / Shortest));

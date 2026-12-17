@@ -47,19 +47,11 @@ struct FElements
 /** The perifocal axes in the parent's frame: P toward periapsis, Q 90 degrees ahead in the orbit's plane. */
 void Axes(const FElements& El, TV3<double>& P, TV3<double>& Q);
 
-/** Kepler's equation by Newton's method from E = M + e sin M (quadratic convergence for e < 1). */
-template <typename T> T EccentricAnomaly(const T& M, const T& E, int32 Iterations = 12)
-{
-    T Ecc = M + E * McpValidated::Sin(M);
-    for (int32 Step = 0; Step < Iterations; ++Step)
-    {
-        Ecc = Ecc - (Ecc - E * McpValidated::Sin(Ecc) - M) / (1.0 - E * McpValidated::Cos(Ecc));
-    }
-    return Ecc;
-}
-
-/** Position and velocity relative to the parent at time T. */
-void StateAt(const FElements& El, double Mu, double Time, TV3<double>& Pos, TV3<double>& Vel);
+/** Kepler's equation M = E - e sin E for any mean anomaly and every 0 <= e < 1, without iteration: Markley's starter
+ *  ("Kepler equation solver", Celestial Mechanics 63, 1995: the root of a cubic) on M reduced to [-pi, pi], then one
+ *  fifth-order correction from a residual computed free of cancellation. E is in [-pi, pi], the position it gives
+ *  within about 6e-16 of the semi-major axis. */
+double EccentricAnomaly(double MeanAnomaly, double Ecc);
 
 /** The elements of the orbit through Pos with velocity Vel (elliptic only); false for e >= 1 or a degenerate state. */
 bool ElementsFromState(const TV3<double>& Pos, const TV3<double>& Vel, double Mu, double Time, FElements& Out);
@@ -84,7 +76,19 @@ struct FBody
     double Mu = 0.0;           // this body's own gravitational parameter, when others orbit it
     double RadiusCm = 0.0;     // its bounding radius, for clearance
     double ParentMu = 0.0;     // what it orbits
+    // What the director's arrays hold and the game evaluates (with El's a, e and M0): the semi-minor axis b, the mean
+    // motion n and the perifocal axes P (toward periapsis) and Q. Every position here is made from these.
+    double B = 0.0;
+    double N = 0.0;
+    TV3<double> P = {1.0, 0.0, 0.0};
+    TV3<double> Q = {0.0, 1.0, 0.0};
 };
+
+/** Body's B, N, P and Q from its elements and ParentMu: b = a sqrt(1 - e^2), n = sqrt(mu / a^3), Axes. */
+void Shape(FBody& Body);
+
+/** Position and velocity relative to the parent at time T, by the director's arrays. */
+void StateAt(const FBody& Body, double Time, TV3<double>& Pos, TV3<double>& Vel);
 
 /** The system a director holds. */
 struct FSystem

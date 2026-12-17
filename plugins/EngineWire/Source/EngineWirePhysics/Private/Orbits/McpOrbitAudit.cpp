@@ -20,7 +20,7 @@ TArray<TSharedPtr<FJsonValue>> Vector(const TV3<double>& V)
     return {MakeShared<FJsonValueNumber>(Round(V.X)), MakeShared<FJsonValueNumber>(Round(V.Y)), MakeShared<FJsonValueNumber>(Round(V.Z))};
 }
 
-double Period(const FBody& Body) { return 2.0 * McpValidated::Pi / MeanMotion(Body.El.A, Body.ParentMu); }
+double Period(const FBody& Body) { return 2.0 * McpValidated::Pi / Body.N; }
 
 /** The least distance from its parent's centre that Body's periapsis must keep. */
 double FloorOf(const FSystem& System, const FBody& Body)
