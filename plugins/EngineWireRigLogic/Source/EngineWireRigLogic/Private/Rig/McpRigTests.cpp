@@ -109,6 +109,7 @@ bool FMcpRigPruneTest::RunTest(const FString&)
 #if MCP_HAS_RIGLOGIC
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
 #include "Misc/Paths.h"
 #include "Rig/McpRigProfile.h"
 #if PLATFORM_WINDOWS
@@ -140,6 +141,45 @@ bool FMcpRigSameFileTest::RunTest(const FString&)
 	TestFalse(TEXT("a copy is another file"), McpRig::SameFileOnDisk(Copy, Source));
 	TestFalse(TEXT("a path with no file is no file"), McpRig::SameFileOnDisk(Dir / TEXT("None.dna"), Source));
 	TestFalse(TEXT("no source"), McpRig::SameFileOnDisk(Source, FString()));
+	IFileManager::Get().DeleteDirectory(*Dir, false, true);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpRigMadeFileTest, "EngineWire.Character.RigProfileMadeFile", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A failed compile removes only the file its own write made where there was none: another file put there since stays,
+// and the removal never follows a link out of the folder.
+bool FMcpRigMadeFileTest::RunTest(const FString&)
+{
+	const FString Dir = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("EngineWire/Tests/RigMadeFile"));
+	IFileManager::Get().DeleteDirectory(*Dir, false, true);
+	const FString File = Dir / TEXT("Out.dna");
+	FString Why;
+	const TArray<uint8> Ours = {1, 2, 3}, Theirs = {4, 5, 6, 7};
+	TestTrue(TEXT("written"), McpWriteProjectFile(File, Ours, Why));
+	const FMcpProjectFileStamp Made = McpStampProjectFile(File);
+	TestTrue(TEXT("the file made is stamped"), Made.bValid);
+	// Another writer's file in its place: not the one made, so it stays.
+	IFileManager::Get().Delete(*File);
+	TestTrue(TEXT("replaced"), FFileHelper::SaveArrayToFile(Theirs, *File));
+	TestFalse(TEXT("another file there is not removed"), McpRemoveProjectFile(File, Made, Why));
+	TestTrue(TEXT("and stays"), FPaths::FileExists(File));
+	TestTrue(TEXT("the refusal says so"), Why.Contains(TEXT("another file")));
+	// The file made, unchanged: removed; then nothing there is nothing to remove.
+	const FMcpProjectFileStamp Again = McpStampProjectFile(File);
+	TestTrue(TEXT("the file made is removed"), McpRemoveProjectFile(File, Again, Why) && !FPaths::FileExists(File));
+	TestTrue(TEXT("nothing there is done"), McpRemoveProjectFile(File, Again, Why));
+	TestFalse(TEXT("no stamp removes nothing"), McpWriteProjectFile(File, Ours, Why) && McpRemoveProjectFile(File, FMcpProjectFileStamp(), Why));
+	TestFalse(TEXT("a file outside the project is never removed"), McpRemoveProjectFile(FPaths::ConvertRelativePathToFull(FPaths::EngineDir() / TEXT("Out.dna")), Again, Why));
+#if !PLATFORM_WINDOWS
+	// A link on the way leads elsewhere: the file it reaches is not removed, whatever its stamp.
+	const FString Real = Dir / TEXT("Real"), Link = Dir / TEXT("Link");
+	TestTrue(TEXT("a real file"), McpWriteProjectFile(Real / TEXT("In.dna"), Ours, Why));
+	const FMcpProjectFileStamp RealMade = McpStampProjectFile(Real / TEXT("In.dna"));
+	TestTrue(TEXT("a folder link"), symlink(TCHAR_TO_UTF8(*Real), TCHAR_TO_UTF8(*Link)) == 0);
+	TestFalse(TEXT("a link on the way is not followed"), McpRemoveProjectFile(Link / TEXT("In.dna"), RealMade, Why));
+	TestTrue(TEXT("and the file it reaches stays"), FPaths::FileExists(Real / TEXT("In.dna")));
+#endif
 	IFileManager::Get().DeleteDirectory(*Dir, false, true);
 	return true;
 }

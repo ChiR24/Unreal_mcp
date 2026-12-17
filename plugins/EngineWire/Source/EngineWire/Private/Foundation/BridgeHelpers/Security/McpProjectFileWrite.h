@@ -13,3 +13,28 @@ ENGINEWIRE_API bool McpWriteProjectFile(const FString& AbsolutePath, TArrayView<
 
 /** McpWriteProjectFile for text, written as UTF-8 without a byte-order mark. */
 ENGINEWIRE_API bool McpWriteProjectText(const FString& AbsolutePath, const FString& Text, FString& OutError);
+
+/** What names a file itself on disk: its volume and index (device and inode), size and last write time. Unset (bValid
+ *  false) where no plain file is. Equal only when both are set and every field agrees. */
+struct FMcpProjectFileStamp
+{
+	bool bValid = false;
+	uint64 Volume = 0;
+	uint64 Index = 0;
+	int64 Size = 0;
+	int64 Modified = 0;
+	bool operator==(const FMcpProjectFileStamp& Other) const
+	{
+		return bValid && Other.bValid && Volume == Other.Volume && Index == Other.Index && Size == Other.Size && Modified == Other.Modified;
+	}
+};
+
+/** The stamp of the plain file at AbsolutePath inside the project, reached as McpWriteProjectFile reaches it (no link
+ *  on the way, none at the end); unset otherwise. Taken right after a write that made the file, it names what it made. */
+ENGINEWIRE_API FMcpProjectFileStamp McpStampProjectFile(const FString& AbsolutePath);
+
+/** Removes the file at AbsolutePath inside the project only while it is still the file Made stamps, reached the same
+ *  way (a link on the way or at the end is never followed): true when it was removed or nothing is there; false with
+ *  OutError, removing nothing, when another file is there now (another writer's: left as it is) or the path leaves the
+ *  project. What a step undoes when it made a file where there was none. */
+ENGINEWIRE_API bool McpRemoveProjectFile(const FString& AbsolutePath, const FMcpProjectFileStamp& Made, FString& OutError);
