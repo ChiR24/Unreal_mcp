@@ -751,6 +751,29 @@ const testCases = [
     ] },
     { scenario: 'ERROR: plan_crowd_schedule on the plan Blueprint where the walker\'s obstacle is kept', toolName: 'manage_ai', arguments: { action: 'plan_crowd_schedule', schedule: CROWD_DAY, home: CROWD_HOME, objects: CROWD_OBJECTS, name: CROWD,
       blueprintPath: `${TEST_FOLDER}/BP_CrowdWalker_${ts}_Obstacle`, agentBlueprint: `${TEST_FOLDER}/BP_CrowdWalker_${ts}` }, expected: 'error|INVALID_ARGUMENT' },
+    // Another crowd's seat obstacle is never made a plan Blueprint: the ogres' obstacle stays theirs, and they plan again.
+    { scenario: 'ERROR: plan_crowd_schedule for walkers on the ogres\' seat obstacle', toolName: 'manage_ai', arguments: { action: 'plan_crowd_schedule', schedule: CROWD_DAY, home: CROWD_HOME, objects: CROWD_OBJECTS, name: CROWD,
+      blueprintPath: `${TEST_FOLDER}/BP_CrowdOgre_${ts}_Obstacle`, agentBlueprint: `${TEST_FOLDER}/BP_CrowdWalker_${ts}`, spawnAgents: false }, expected: 'error|INVALID_ARGUMENT' },
+    { scenario: 'CREATE: plan_crowd_schedule the ogres again on their own seat obstacle', toolName: 'manage_ai', arguments: { action: 'plan_crowd_schedule', schedule: CROWD_DAY, home: CROWD_HOME, objects: CROWD_OBJECTS, name: `${CROWD}Ogres`,
+      blueprintPath: `${TEST_FOLDER}/BP_CrowdSchedule`, agentBlueprint: `${TEST_FOLDER}/BP_CrowdOgre_${ts}`, spawnAgents: false }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.agent.obstacle', includes: `/BP_CrowdOgre_${ts}_Obstacle.`, label: 'the ogres keep their seat obstacle' },
+    ] },
+    // A plan refused after the seat obstacle step puts the obstacle back: the town's own schedule Blueprint holds
+    // CrowdAgents as text, so no plan can be written into it.
+    { scenario: 'Setup: the town\'s own schedule Blueprint', toolName: 'manage_blueprint', arguments: { action: 'create', name: `BP_TownSchedule_${ts}`, savePath: TEST_FOLDER, parentClass: 'Actor' }, expected: 'success' },
+    { scenario: 'Setup: its CrowdAgents is text', toolName: 'manage_blueprint', arguments: { action: 'add_variable', blueprintPath: `${TEST_FOLDER}/BP_TownSchedule_${ts}`, variableName: 'CrowdAgents', variableType: 'String' }, expected: 'success' },
+    { scenario: 'Setup: a clerk Character never planned', toolName: 'manage_blueprint', arguments: { action: 'create', name: `BP_CrowdClerk_${ts}`, savePath: TEST_FOLDER, parentClass: 'Character' }, expected: 'success' },
+    { scenario: 'ERROR: plan_crowd_schedule for clerks into the town\'s schedule Blueprint', toolName: 'manage_ai', arguments: { action: 'plan_crowd_schedule', schedule: CROWD_DAY, home: CROWD_HOME, objects: CROWD_OBJECTS, name: `${CROWD}Clerks`,
+      blueprintPath: `${TEST_FOLDER}/BP_TownSchedule_${ts}`, agentBlueprint: `${TEST_FOLDER}/BP_CrowdClerk_${ts}`, spawnAgents: false }, expected: 'error|VARIABLE_TYPE_CONFLICT' },
+    { scenario: 'ERROR: the refused plan left the clerk no seat obstacle', toolName: 'inspect', arguments: { action: 'get_component_details', blueprintPath: `${TEST_FOLDER}/BP_CrowdClerk_${ts}_Obstacle`,
+      componentName: 'CrowdObstacle' }, expected: 'error' },
+    { scenario: 'Setup: the walker grows', toolName: 'manage_blueprint', arguments: { action: 'set_default', blueprintPath: `${TEST_FOLDER}/BP_CrowdWalker_${ts}`, propertyName: 'CollisionCylinder.CapsuleRadius', propertyValue: 50 }, expected: 'success' },
+    { scenario: 'ERROR: plan_crowd_schedule for the grown walkers into the town\'s schedule Blueprint', toolName: 'manage_ai', arguments: { action: 'plan_crowd_schedule', schedule: CROWD_DAY, home: CROWD_HOME, objects: CROWD_OBJECTS, name: CROWD,
+      blueprintPath: `${TEST_FOLDER}/BP_TownSchedule_${ts}`, agentBlueprint: `${TEST_FOLDER}/BP_CrowdWalker_${ts}`, spawnAgents: false }, expected: 'error|VARIABLE_TYPE_CONFLICT' },
+    { scenario: 'READ: the walkers\' seat obstacle keeps the size their placed plan was made with', toolName: 'inspect', arguments: { action: 'get_component_details', blueprintPath: `${TEST_FOLDER}/BP_CrowdWalker_${ts}_Obstacle`,
+      componentName: 'CrowdObstacle', propertyNames: ['FailsafeExtent'] }, expected: 'success', assertions: [
+      { path: 'structuredContent.result.properties.FailsafeExtent', equals: '(X=34.000000,Y=34.000000,Z=88.000000)', label: 'still 34 x 88: the refused plan put it back' },
+    ] },
     // A project's own Blueprint where an agent's seat obstacle would be kept (here a guard's barricade, named like it) is
     // never taken over: the plan is refused before anything is written, and the barricade keeps its mesh and gets no
     // nav modifier.

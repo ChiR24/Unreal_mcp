@@ -154,10 +154,28 @@ bool HoldsOnlySeatObstacle(const UBlueprint* Blueprint);
  *  write, holding nothing or a Blueprint that HoldsOnlySeatObstacle). False with Code and Error otherwise; an asset of the
  *  project's own there is ASSET_EXISTS, left as it is. */
 bool CheckSeatObstacle(const UBlueprint* Agent, FString& Code, FString& Error);
+/** Whether Blueprint is some agent's seat obstacle: it HoldsOnlySeatObstacle and carries its CrowdObstacle nav modifier. */
+bool IsSeatObstacle(const UBlueprint* Blueprint);
+/** Whether the asset at Path (an asset or object path) is some agent's seat obstacle; nothing is made or changed. */
+bool IsSeatObstacleAt(const FString& Path);
+/** What SeatObstacleBlueprint changed in one plan call, so that a later step of the call that fails puts it back. */
+struct FSeatObstacleBefore
+{
+	TWeakObjectPtr<UBlueprint> Obstacle;     // the obstacle Blueprint, once found or made
+	bool bMade = false;                      // the call made the asset
+	bool bChanged = false;                   // the call changed and saved an asset that was there
+	bool bHadModifier = false;               // it carried its CrowdObstacle nav modifier before the call
+	FVector Extent = FVector::ZeroVector;    // that modifier's failsafe box before the call
+	TWeakObjectPtr<UClass> Area;             // and its area class
+};
 /** The agent's seat obstacle Blueprint (at SeatObstaclePath: a CrowdObstacle nav modifier, Null area, the agent capsule's
- *  size), made or updated, compiled and saved; FollowCrowdSchedule spawns one where its agent settles. Null, Error (also
- *  when CheckSeatObstacle refuses). */
-UBlueprint* SeatObstacleBlueprint(const UBlueprint* Agent, FString& Error);
+ *  size), made or updated, compiled and saved; one already that size is left unwritten. FollowCrowdSchedule spawns one
+ *  where its agent settles. Null, Error (also when CheckSeatObstacle refuses). Before, when given, records what the call
+ *  changed for PutBackSeatObstacle. */
+UBlueprint* SeatObstacleBlueprint(const UBlueprint* Agent, FString& Error, FSeatObstacleBefore* Before = nullptr);
+/** Puts back what SeatObstacleBlueprint changed (Before): an obstacle the call made is deleted, one it changed gets its
+ *  earlier nav modifier back and is saved again. */
+void PutBackSeatObstacle(FSeatObstacleBefore& Before);
 /** Switches each Static navmesh of the level to Dynamic Modifiers Only, so those holes are cut in the game; returns
  *  each navmesh's mode by label. */
 FString CrowdNavmeshCutsObstacles(UWorld* World);

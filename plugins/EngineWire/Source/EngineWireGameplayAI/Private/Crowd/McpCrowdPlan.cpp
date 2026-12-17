@@ -59,6 +59,12 @@ bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& Reques
 	const FString AgentPath = GetJsonStringField(Payload, TEXT("agentBlueprint"));
 	const FString PlanPath = GetJsonStringField(Payload, TEXT("blueprintPath"), TEXT("/Game/AI/BP_CrowdSchedule"));
 	double Walk = 600.0, Radius = 0.0, HalfHeight = 0.0;
+	// Another crowd's seat obstacle is never made a plan Blueprint: the plan's variables and graph would make it that
+	// crowd's obstacle no more, and its next plan would be refused.
+	if (IsSeatObstacleAt(PlanPath))
+	{
+		return Refuse(TEXT("INVALID_ARGUMENT"), FString::Printf(TEXT("blueprintPath %s is a crowd's seat obstacle (an Actor Blueprint holding only its CrowdObstacle nav modifier): name another plan Blueprint. Nothing was changed."), *PlanPath));
+	}
 	if (!AgentPath.IsEmpty())
 	{
 		Agent = LoadObject<UBlueprint>(nullptr, *AgentPath);
@@ -141,20 +147,26 @@ bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& Reques
 	}
 	// The seat obstacle before the plan is authored and placed: a failure to compile or save it leaves no plan actor in
 	// the level and no plan Blueprint saved.
-	const UBlueprint* Obstacle = Agent ? SeatObstacleBlueprint(Agent, Error) : nullptr;
+	// A later step of this call that fails puts the obstacle back as it was: one it made is deleted, one it resized gets
+	// its earlier size again, so the agents planned before keep the obstacle they were planned with.
+	FSeatObstacleBefore ObstacleBefore;
+	const UBlueprint* Obstacle = Agent ? SeatObstacleBlueprint(Agent, Error, &ObstacleBefore) : nullptr;
 	if (Agent && !Obstacle)
 	{
+		PutBackSeatObstacle(ObstacleBefore);
 		return Refuse(TEXT("WRITE_FAILED"), Error);
 	}
 	const TSharedPtr<FJsonObject> PlanReport = MakeShared<FJsonObject>();
 	if (!McpBlueprintBehaviour::AuthorRecipeFile(Bridge, RequestId, Socket, PlanBlueprint, TEXT("AI"), TEXT("CrowdSchedule"), {}, PlanReport))
 	{
+		PutBackSeatObstacle(ObstacleBefore);
 		return true;
 	}
 	const FString Label = TEXT("CrowdSchedule_") + Name;
 	AActor* PlanActor = PlanBlueprint->GeneratedClass ? McpActorStore::Place(World, PlanBlueprint->GeneratedClass, PlanTag, Label) : nullptr;
 	if (!PlanActor)
 	{
+		PutBackSeatObstacle(ObstacleBefore);
 		return Refuse(TEXT("SPAWN_FAILED"), FString::Printf(TEXT("Could not place a %s in the level."), *PlanBlueprint->GetName()));
 	}
 	WritePlan(PlanActor, Site, Schedule, Day, SecondsPerHour, StartHour, ArrivePercent);
@@ -179,6 +191,7 @@ bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& Reques
 		const TSharedPtr<FJsonObject> AgentReport = MakeShared<FJsonObject>();
 		if (!McpBlueprintBehaviour::AuthorRecipeFile(Bridge, RequestId, Socket, Agent, TEXT("AI"), TEXT("FollowCrowdSchedule"), Values, AgentReport))
 		{
+			PutBackSeatObstacle(ObstacleBefore);
 			return true;
 		}
 		AgentReport->SetStringField(TEXT("blueprint"), Agent->GetPathName());
