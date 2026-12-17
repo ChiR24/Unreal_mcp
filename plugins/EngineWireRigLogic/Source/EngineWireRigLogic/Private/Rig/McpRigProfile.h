@@ -65,17 +65,20 @@ TSet<FString> LoadedPackageNames();
 /** The project's packages changed since Before (dirty now, not then), First (the mesh's) leading when it exists. */
 TArray<FString> PackagesChangedSince(const TSet<FString>& Before, const FString& First);
 
-/** Packages a failed build or write changed, put back: those with a saved file (Saved) read back from disk, those made by
- *  this call deleted; one in the editor before the call (LoadedBefore) with no saved file is never deleted, and is named
- *  as left as the build changed it. Names what could not be put back, or empty. */
-FString PutBackPackages(const TArray<FString>& Names, const TSet<FString>& Saved, const TSet<FString>& LoadedBefore);
+/** Packages a failed build or write changed, put back: those with a saved file (Saved) read back from disk; those made
+ *  by this call let go from the editor without touching a file by the package's name, their saved file removed first
+ *  through RemoveMadeFile (only while it is the one this call saved); one in the editor before the call (LoadedBefore)
+ *  with no saved file is never removed, and is named as left as the build changed it. Names what could not be put back,
+ *  or empty. */
+FString PutBackPackages(const TArray<FString>& Names, const TSet<FString>& Saved, const TSet<FString>& LoadedBefore, TFunctionRef<bool(const FString&, FString&)> RemoveMadeFile);
 
 /** The outputs written as one step: the .dna file (through the project-file writer, refused INVALID_ARGUMENT when it is
  *  the source DNA file by now), then the DNA asset (made, or replaced in place) with the pruned
  *  reader and bUseOptimizedCooking, saved, then the mesh's packages saved. Each is kept as it is on disk first. When a
  *  step fails, what the earlier ones wrote is put back from what was kept: the file's old bytes (or the file removed),
- *  the asset's old reader, config and cooking flag in the editor and its old file on disk (or the new asset deleted),
- *  the mesh's packages read back from disk (or deleted when new); each is read again, and Why names any that could not
+ *  the asset's old reader, config and cooking flag in the editor and its old file on disk (or the new asset let go and its file removed),
+ *  the mesh's packages read back from disk (or let go and their files removed when new), only where the file there is
+ *  the one this call left; each is read again, and Why names any that could not
  *  be put back. Null then, with Code. bOutReplaced: the asset held DNA before. */
 UDNA* WriteProfileOutputs(const FProfileOutputs& Outputs, const TSharedPtr<IDNAReader>& Written, const TArray<uint8>& Bytes, bool& bOutReplaced, FString& Code, FString& Why);
 } // namespace McpRig

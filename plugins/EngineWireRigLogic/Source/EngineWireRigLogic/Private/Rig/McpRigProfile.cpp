@@ -167,7 +167,8 @@ bool HandleCompileRigProfile(UEngineWireSubsystem& Self, const FString& RequestI
 			{
 				if (FPackageName::DoesPackageExist(Name)) OnDisk.Add(Name);
 			}
-			const FString Left = PutBackPackages(Outputs.MeshPackages, OnDisk, Outputs.LoadedBefore);
+			// Nothing was saved yet: a package the build made has no file of this call's to remove.
+			const FString Left = PutBackPackages(Outputs.MeshPackages, OnDisk, Outputs.LoadedBefore, [](const FString&, FString&) { return true; });
 			return Fail(Left.IsEmpty() ? Why + TEXT(". Nothing was changed.") : FString::Printf(TEXT("%s; these could not be put back and need recovering: %s."), *Why, *Left), Code);
 		}
 	}

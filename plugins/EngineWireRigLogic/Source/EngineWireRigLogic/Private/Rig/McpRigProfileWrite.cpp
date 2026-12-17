@@ -2,16 +2,22 @@
 // compile_rig_profile's outputs written as one step: the .dna file, the DNA asset and the skeletal mesh with every
 // package its build made or changed. Each is kept as it is on disk before it is written; when a step fails, every
 // earlier one is put back from what was kept (never by saving the editor's copy, which may hold unsaved edits) and read
-// again to prove it, and the reply names anything that could not be.
+// again to prove it, and the reply names anything that could not be. Only a file this call is shown to have left is
+// ever put back or removed: its own write stamps the .dna file, and a package's file is this call's only when the hash
+// the save gave the package is the one in the file's header, read through the open its stamp is taken from. The put
+// back and the removal compare and change the file as one step (McpReplaceProjectFile, McpRemoveProjectFile).
 
 #include "Rig/McpRigProfile.h"
 
 #if MCP_HAS_RIGLOGIC
+#include "Core/Compatibility/McpPackageCompat.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "DNA.h"
 #include "DNAReader.h"
 #include "Engine/SkeletalMesh.h"
 #include "FileHelpers.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
+#include "AssetRegistry/AssetRegistryModule.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
@@ -21,6 +27,7 @@
 #include "Safety/McpSafeOperationsAssetSave.h"
 #include "UObject/Linker.h"
 #include "UObject/Package.h"
+#include "UObject/UObjectHash.h"
 #include "UObject/UObjectIterator.h"
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
@@ -38,57 +45,84 @@ UDNA* LoadProfileDnaAsset(const FString& Path)
 	return LoadObject<UDNA>(nullptr, *(Path + TEXT(".") + FPackageName::GetShortName(Path)), nullptr, LOAD_NoWarn | LOAD_Quiet);
 }
 
-/** A file as it was before a step wrote it, and the file as the step left it (Written: stamped by the write itself, or
- *  right after a save that wrote it; unset when the step wrote nothing): only a file still as this call left it is ever
- *  put back or removed again, so another writer's file or update there since stays. */
+/** The stamp of the package file at Path when it is the file the package's last save wrote: the hash that save gave
+ *  the package is the one in the file's header, read through the open the stamp is taken from (so an independent save
+ *  that replaced the file since is never taken for this call's). Unset when it is not, or cannot be shown. */
+FMcpProjectFileStamp SavedStamp(const FString& Path, const UPackage* Package)
+{
+	TArray<uint8> Head;
+	FMcpProjectFileStamp Stamp;
+	FString Error;
+	if (!Package || !McpReadProjectFile(Path, Head, Stamp, Error, 1 << 20) || !Stamp.bValid) return FMcpProjectFileStamp();
+	return McpPackageFileIsLastSave(Head, *Package) ? Stamp : FMcpProjectFileStamp();
+}
+
+/** A file as it was before a step wrote it (its bytes and stamp, read through one open), and the file as the step left
+ *  it (Written: stamped by the write itself, or by a save shown to be this call's; unset when the step wrote nothing).
+ *  Only a file still as this call left it is ever put back or removed, so another writer's file or update stays. */
 struct FKeptFile
 {
 	FString Path;
 	bool bHad = false;
 	TArray<uint8> Bytes;
-	FMcpProjectFileStamp Written, Before;
-	bool bUnsure = false; // a save failed and the file changed meanwhile: whether it holds this call's bytes is not known
-	/** Around a save the engine writes (its own file moved into place): whether it wrote, told by the file's stamps. */
-	void Saving() { Before = Path.IsEmpty() ? FMcpProjectFileStamp() : McpStampProjectFile(Path); }
-	void Saved(bool bOk)
+	FMcpProjectFileStamp Kept, Written, BeforeSave;
+	bool bUnsure = false;   // a save failed and the file changed meanwhile: whether it holds this call's bytes is not known
+	bool bUnproved = false; // a save succeeded, but the file there now cannot be shown to be the one it wrote
+	/** Around a save the engine writes (its own file moved into place): whether it wrote, and what. */
+	void Saving() { BeforeSave = Path.IsEmpty() ? FMcpProjectFileStamp() : McpStampProjectFile(Path); }
+	void Saved(bool bOk, const UPackage* Package)
 	{
-		const FMcpProjectFileStamp Now = Path.IsEmpty() ? FMcpProjectFileStamp() : McpStampProjectFile(Path);
-		Written = bOk ? Now : FMcpProjectFileStamp();
-		bUnsure = !bOk && (Now.bValid || Before.bValid) && !(Now == Before);
+		if (Path.IsEmpty()) return;
+		Written = bOk ? SavedStamp(Path, Package) : FMcpProjectFileStamp();
+		bUnproved = bOk && !Written.bValid;
+		const FMcpProjectFileStamp Now = bOk ? Written : McpStampProjectFile(Path);
+		bUnsure = !bOk && (Now.bValid || BeforeSave.bValid) && !(Now == BeforeSave);
 	}
 };
 
-bool KeepFile(const FString& Path, FKeptFile& Out)
+bool KeepFile(const FString& Path, FKeptFile& Out, FString& OutWhy)
 {
 	Out.Path = Path;
-	Out.bHad = !Path.IsEmpty() && FPaths::FileExists(Path);
-	return !Out.bHad || FFileHelper::LoadFileToArray(Out.Bytes, *Path);
+	if (Path.IsEmpty()) return true;
+	const bool bRead = McpReadProjectFile(Path, Out.Bytes, Out.Kept, OutWhy);
+	Out.bHad = Out.Kept.bValid;
+	return bRead;
 }
 
-/** The file put back as it was and read again: true only when it now is. One still as kept is left alone, and so is
- *  one this call did not leave there (never written by it, or changed by another writer since: false, OutWhy says so).
- *  Where there was none, the file the step made is removed, reached without a link and only while it is still that
- *  file. bProjectFile: written through the project-file writer, which refuses a link put there. */
-bool PutBackFile(const FKeptFile& Kept, bool bProjectFile, FString& OutWhy)
+/** The file put back as it was and read again: true only when it now is, or when this call left nothing there. One
+ *  this call is not shown to have left (another writer's file, or an update since) stays as it is: false, OutWhy says
+ *  so. Where there was none, the file the step made is removed while it is still that file. */
+bool PutBackFile(const FKeptFile& Kept, FString& OutWhy)
 {
-	if (Kept.Path.IsEmpty()) return true;
-	if (Kept.bUnsure)
-	{
-		OutWhy = TEXT("its save failed and the file there changed meanwhile, by this call or another writer: left as it is");
-		return false;
-	}
-	if (!Kept.bHad) return !Kept.Written.bValid || McpRemoveProjectFile(Kept.Path, Kept.Written, OutWhy);
+	if (Kept.bUnsure) OutWhy = TEXT("its save failed and the file there changed meanwhile, by this call or another writer: left as it is");
+	if (Kept.bUnproved) OutWhy = TEXT("it was saved, but the file there now cannot be shown to be the one this call saved (another writer may have saved over it): left as it is");
+	if (Kept.bUnsure || Kept.bUnproved) return false;
+	if (Kept.Path.IsEmpty() || !Kept.Written.bValid) return true;
+	if (!Kept.bHad) return McpRemoveProjectFile(Kept.Path, Kept.Written, OutWhy);
+	FMcpProjectFileStamp Restored;
+	if (!McpReplaceProjectFile(Kept.Path, Kept.Bytes, Kept.Written, Restored, OutWhy)) return false;
 	TArray<uint8> Now;
-	if (FFileHelper::LoadFileToArray(Now, *Kept.Path) && Now == Kept.Bytes) return true;
-	if (!(McpStampProjectFile(Kept.Path) == Kept.Written))
+	FMcpProjectFileStamp Read;
+	return McpReadProjectFile(Kept.Path, Now, Read, OutWhy) && Read == Restored && Now == Kept.Bytes;
+}
+
+/** A package this call made let go from the editor without touching any file (its file, when this call saved one, is
+ *  removed before through PutBackFile, and only while it is that file): its assets leave the registry, which then reads
+ *  the folder again, so a file another writer put at the name is listed. True when it is gone from the editor. */
+bool UnloadMadePackage(UPackage* Package)
+{
+	if (!Package) return true;
+	const FString Name = Package->GetName();
+	TArray<UObject*> Objects;
+	GetObjectsWithPackage(Package, Objects, MCP_GET_OBJECTS_NO_NESTED);
+	for (UObject* Object : Objects)
 	{
-		OutWhy = Kept.Written.bValid ? TEXT("another writer changed it after this call wrote it: left as it is") : TEXT("changed since it was kept, not by this call: left as it is");
-		return false;
+		if (Object && Object->IsAsset()) FAssetRegistryModule::AssetDeleted(Object);
 	}
-	FString Error;
-	const bool bWritten = bProjectFile ? McpWriteProjectFile(Kept.Path, Kept.Bytes, Error) : FFileHelper::SaveArrayToFile(Kept.Bytes, *Kept.Path);
-	Now.Reset();
-	return bWritten && FFileHelper::LoadFileToArray(Now, *Kept.Path) && Now == Kept.Bytes;
+	FText Error;
+	UPackageTools::UnloadPackages({Package}, Error, true);
+	McpSafeOperations::ScanPathSynchronous(FPaths::GetPath(Name), false);
+	return FindPackage(nullptr, *Name) == nullptr;
 }
 
 /** A package's file: the one on disk, else the one a save would write (kept as absent, so a failure removes what a
@@ -105,7 +139,7 @@ void PutBackPackageFile(UPackage* Package, const FKeptFile& Kept, const FString&
 {
 	if (Package) ResetLoaders(Package);
 	FString Why;
-	if (!PutBackFile(Kept, false, Why)) Left.Add(FString::Printf(TEXT("%s (its saved file%s%s)"), *Name, Why.IsEmpty() ? TEXT("") : TEXT(": "), *Why));
+	if (!PutBackFile(Kept, Why)) Left.Add(FString::Printf(TEXT("%s (its saved file%s%s)"), *Name, Why.IsEmpty() ? TEXT("") : TEXT(": "), *Why));
 }
 } // namespace
 
@@ -191,7 +225,7 @@ TArray<FString> PackagesChangedSince(const TSet<FString>& Before, const FString&
 	return Changed;
 }
 
-FString PutBackPackages(const TArray<FString>& Names, const TSet<FString>& Saved, const TSet<FString>& LoadedBefore)
+FString PutBackPackages(const TArray<FString>& Names, const TSet<FString>& Saved, const TSet<FString>& LoadedBefore, TFunctionRef<bool(const FString&, FString&)> RemoveMadeFile)
 {
 	TArray<UPackage*> Reload;
 	TArray<FString> Left;
@@ -206,8 +240,11 @@ FString PutBackPackages(const TArray<FString>& Names, const TSet<FString>& Saved
 		}
 		if (!Saved.Contains(Name))
 		{
-			// Made by this call: removed.
-			if (Package && !McpSafeOperations::McpDeleteAssetAndFile(Name)) Left.Add(FString::Printf(TEXT("%s (made by this call, could not be deleted)"), *Name));
+			// Made by this call: the file it saved removed while it is that file, never by the package's name, then the
+			// package let go from the editor.
+			FString Why;
+			if (!RemoveMadeFile(Name, Why)) Left.Add(FString::Printf(TEXT("%s (made by this call; its saved file: %s)"), *Name, *Why));
+			if (!UnloadMadePackage(Package)) Left.Add(FString::Printf(TEXT("%s (made by this call, still in the editor)"), *Name));
 			continue;
 		}
 		if (Package) Reload.Add(Package);
@@ -244,8 +281,9 @@ UDNA* WriteProfileOutputs(const FProfileOutputs& Out, const TSharedPtr<IDNAReade
 	const bool bWasDirty = Asset && Asset->GetOutermost()->IsDirty();
 	FKeptFile DnaFile, AssetFile;
 	TMap<FString, FKeptFile> MeshFiles;
-	bool bKept = KeepFile(Out.FileAbs, DnaFile) && KeepFile(bNew ? FString() : PackageFile(Out.AssetPath), AssetFile);
-	for (const FString& Name : Out.MeshPackages) bKept = KeepFile(PackageFile(Name), MeshFiles.Add(Name)) && bKept;
+	FString KeepWhy;
+	bool bKept = KeepFile(Out.FileAbs, DnaFile, KeepWhy) && KeepFile(PackageFile(Out.AssetPath), AssetFile, KeepWhy);
+	for (const FString& Name : Out.MeshPackages) bKept = KeepFile(PackageFile(Name), MeshFiles.Add(Name), KeepWhy) && bKept;
 	TArray<FString> MeshSaved;
 	bool bFileTouched = false, bAssetTouched = false, bAssetSaved = false;
 	// Puts back what the steps before the failing one wrote, each proved, and names what could not be.
@@ -264,35 +302,43 @@ UDNA* WriteProfileOutputs(const FProfileOutputs& Out, const TSharedPtr<IDNAReade
 			const FKeptFile& Kept = MeshFiles[Name];
 			if (Kept.bHad || Out.LoadedBefore.Contains(Name)) PutBackPackageFile(FindPackage(nullptr, *Name), Kept, Name, Left);
 		}
-		const FString Mesh = Out.MeshPackages.Num() ? PutBackPackages(Out.MeshPackages, WereSaved, Out.LoadedBefore) : FString();
+		const auto RemoveMeshFile = [&MeshFiles](const FString& Name, FString& Why) { return PutBackFile(MeshFiles[Name], Why); };
+		const FString Mesh = Out.MeshPackages.Num() ? PutBackPackages(Out.MeshPackages, WereSaved, Out.LoadedBefore, RemoveMeshFile) : FString();
 		if (!Mesh.IsEmpty()) Left.Add(Mesh);
-		if (bAssetTouched && bNew && !McpSafeOperations::McpDeleteAssetAndFile(Out.AssetPath)) Left.Add(Out.AssetPath + TEXT(" (made by this call, could not be deleted)"));
+		FString AssetWhy;
+		if (bAssetTouched && bNew && !PutBackFile(AssetFile, AssetWhy)) Left.Add(FString::Printf(TEXT("%s (made by this call; its saved file: %s)"), *Out.AssetPath, *AssetWhy));
+		if (bAssetTouched && bNew && !UnloadMadePackage(Asset ? Asset->GetOutermost() : nullptr)) Left.Add(Out.AssetPath + TEXT(" (made by this call, still in the editor)"));
 		if (bAssetTouched && !bNew)
 		{
 			// The editor's copy as it was (unsaved edits too), and on disk the file as it was: never the editor's copy saved.
 			Asset->SetDNAReader(OldReader, EDNACopyPolicy::Alias);
 			Asset->DNAConfig = OldConfig;
 			Asset->bUseOptimizedCooking = bOldCooking;
-			if (bAssetSaved) PutBackPackageFile(Asset->GetOutermost(), AssetFile, Out.AssetPath, Left);
+			if (bAssetSaved || AssetFile.bUnsure) PutBackPackageFile(Asset->GetOutermost(), AssetFile, Out.AssetPath, Left);
 			Asset->GetOutermost()->SetDirtyFlag(bWasDirty);
 		}
 		FString FileWhy;
-		if (bFileTouched && !PutBackFile(DnaFile, true, FileWhy)) Left.Add(FileWhy.IsEmpty() ? Out.FilePath : FString::Printf(TEXT("%s (%s)"), *Out.FilePath, *FileWhy));
+		if (bFileTouched && !PutBackFile(DnaFile, FileWhy)) Left.Add(FileWhy.IsEmpty() ? Out.FilePath : FString::Printf(TEXT("%s (%s)"), *Out.FilePath, *FileWhy));
 		Code = ErrorCode;
 		const bool bTouched = bFileTouched || Out.MeshPackages.Num() > 0;
 		Why = Left.Num() ? FString::Printf(TEXT("%s; these could not be put back as they were and need recovering: %s."), *Message, *FString::Join(Left, TEXT(", ")))
 			: FString::Printf(TEXT("%s%s."), *Message, bTouched ? TEXT("; everything this call had written or rebuilt was put back as it was saved, and read back") : TEXT(""));
 		return nullptr;
 	};
-	if (!bKept) return Fail(TEXT("an output's file is there and could not be read to keep"), TEXT("WRITE_FAILED"));
+	if (!bKept)
+	{
+		KeepWhy.RemoveFromEnd(TEXT("."));
+		return Fail(FString::Printf(TEXT("an output's file could not be kept to put back (%s)"), *KeepWhy), TEXT("WRITE_FAILED"));
+	}
 	// The file first, through the project-file writer (a link put at the path since it was checked is refused), and
 	// never over the source DNA, whatever path or link names it now.
 	if (SameFileOnDisk(Out.FileAbs, Out.SourceFile))
 		return Fail(FString::Printf(TEXT("dnaFile %s is now the file this compile reads from; give another dnaFile"), *Out.FilePath), TEXT("INVALID_ARGUMENT"));
 	bFileTouched = true;
 	FString WriteError;
-	// The write names the file it left (where none was, only one it made: a file put there since is refused and stays).
-	const bool bWritten = McpWriteProjectFileStamped(Out.FileAbs, Bytes, !DnaFile.bHad, DnaFile.Written, WriteError);
+	// The write names the file it left, and writes only over the file kept (where none was, only where none is): a file
+	// put there or changed since it was kept is refused and stays.
+	const bool bWritten = McpReplaceProjectFile(Out.FileAbs, Bytes, DnaFile.Kept, DnaFile.Written, WriteError);
 	if (!bWritten)
 	{
 		WriteError.RemoveFromEnd(TEXT("."));
@@ -313,7 +359,7 @@ UDNA* WriteProfileOutputs(const FProfileOutputs& Out, const TSharedPtr<IDNAReade
 	Asset->MarkPackageDirty();
 	AssetFile.Saving();
 	const bool bAssetWritten = McpSafeOperations::McpSafeAssetSave(Asset);
-	AssetFile.Saved(bAssetWritten);
+	AssetFile.Saved(bAssetWritten, Asset->GetOutermost());
 	if (!bAssetWritten) return Fail(FString::Printf(TEXT("%s could not be saved"), *Out.AssetPath), TEXT("SAVE_FAILED"));
 	bAssetSaved = true;
 	// Last the mesh, built before this step began, with every package its build made or changed (its skeleton, the DNA
@@ -325,7 +371,7 @@ UDNA* WriteProfileOutputs(const FProfileOutputs& Out, const TSharedPtr<IDNAReade
 		MeshSaved.Add(Name);
 		MeshFiles[Name].Saving();
 		const bool bMeshWritten = Package && McpSafeOperations::McpSafeAssetSave(Package);
-		MeshFiles[Name].Saved(bMeshWritten);
+		MeshFiles[Name].Saved(bMeshWritten, Package);
 		if (!bMeshWritten) return Fail(FString::Printf(TEXT("%s could not be saved"), *Name), TEXT("SAVE_FAILED"));
 	}
 	return Asset;
