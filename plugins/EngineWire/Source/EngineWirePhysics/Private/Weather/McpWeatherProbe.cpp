@@ -99,9 +99,9 @@ bool WriteProbes(UEngineWireSubsystem& Bridge, const FString& RequestId, TShared
         return false;
     }
     const McpBlueprintBehaviour::FAuthorResult Authored = McpBlueprintBehaviour::Author(Bridge, RequestId, Socket, Test.Blueprint->GetPathName(), ProbeRecipe(Test.Flakes));
-    // Author saves the Blueprint once: applied, or put back as it was after a failure
-    bool bSaved = Authored.bApplied;
-    if (!bSaved && Authored.Report.IsValid())
+    // Author saves the Blueprint once: applied, or put back as it was after a failure; its report says whether it was
+    bool bSaved = false;
+    if (Authored.Report.IsValid())
     {
         Authored.Report->TryGetBoolField(TEXT("saved"), bSaved);
     }
@@ -109,9 +109,8 @@ bool WriteProbes(UEngineWireSubsystem& Bridge, const FString& RequestId, TShared
     {
         Saved.Add(Test.Blueprint->GetOutermost()->GetName());
     }
-    if (!Authored.bApplied)
+    if (!McpPhysicsDirector::AuthoredAndSaved(Authored, *Test.Blueprint, Why, Code))
     {
-        Why = Authored.Message, Code = Authored.ErrorCode;
         return false;
     }
     return true;

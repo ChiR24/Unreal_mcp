@@ -200,9 +200,9 @@ bool HandleCompileVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId
         DriverBlueprint = McpPhysicsDirector::ActorBlueprint(DriverPlace.Path, true, TEXT("vehicle driver"), Why, Code);
         const McpBlueprintBehaviour::FAuthorResult Authored = DriverBlueprint ? McpBlueprintBehaviour::Author(Bridge, RequestId, Socket, DriverBlueprint->GetPathName(), DriverRecipe(Drive))
                                                                               : McpBlueprintBehaviour::FAuthorResult();
-        if (!Authored.bApplied)
+        if (!DriverBlueprint || !McpPhysicsDirector::AuthoredAndSaved(Authored, *DriverBlueprint, Why, Code))
         {
-            return Refuse(DriverBlueprint ? Authored.Message : Why, DriverBlueprint ? Authored.ErrorCode : Code);
+            return Refuse(Why, Code);
         }
         Written.Add(MakeShared<FJsonValueString>(DriverBlueprint->GetOutermost()->GetName()));
     }

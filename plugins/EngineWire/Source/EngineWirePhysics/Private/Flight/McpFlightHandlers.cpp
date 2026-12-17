@@ -121,9 +121,9 @@ bool HandleCompileFlight(UEngineWireSubsystem& Bridge, const FString& RequestId,
         return true;
     }
     McpBlueprintBehaviour::FAuthorResult Written = McpBlueprintBehaviour::Author(Bridge, RequestId, Socket, Blueprint->GetPathName(), DirectorRecipe(Spec.Model, Trimmed));
-    if (!Written.bApplied)
+    if (!McpPhysicsDirector::AuthoredAndSaved(Written, *Blueprint, Why, Code))
     {
-        Bridge.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("%s The level was left as it was."), *Written.Message), Written.Report, Written.ErrorCode);
+        Bridge.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("%s The level was left as it was."), *Why), Written.Report, Code);
         return true;
     }
     const TSharedPtr<FJsonObject> Report = Written.Report;

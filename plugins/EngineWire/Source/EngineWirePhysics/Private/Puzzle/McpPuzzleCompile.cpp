@@ -173,10 +173,10 @@ void CompileSearched(UEngineWireSubsystem& Bridge, const FString& RequestId, con
     }
     Layout.Data.ProbeClass = Probe->GetPathName();
     const McpBlueprintBehaviour::FAuthorResult Written = McpBlueprintBehaviour::Author(Bridge, RequestId, Socket, Blueprint->GetPathName(), DirectorRecipe(Layout.Data));
-    if (!Written.bApplied)
+    if (!McpPhysicsDirector::AuthoredAndSaved(Written, *Blueprint, Why, Code))
     {
         Out->SetObjectField(TEXT("authoring"), Written.Report);
-        Refuse(FString::Printf(TEXT("The director Blueprint %s was not written: %s"), *Blueprint->GetPathName(), *Written.Message), Written.ErrorCode);
+        Refuse(FString::Printf(TEXT("The director Blueprint %s was not written: %s"), *Blueprint->GetPathName(), *Why), Code);
         return;
     }
     Saved.Add(Blueprint->GetOutermost()->GetName());

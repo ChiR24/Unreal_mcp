@@ -5,6 +5,7 @@
 #include "McpPhysicsDirector.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
+#include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
 #include "Engine/Blueprint.h"
 #include "Engine/Level.h"
 #include "Engine/World.h"
@@ -12,6 +13,7 @@
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPAssetLoad.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
+#include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
@@ -122,13 +124,30 @@ bool CanHoldActorBlueprint(const FString& Path, const TCHAR* Role, FString& Why,
     return true;
 }
 
+bool AuthoredAndSaved(const McpBlueprintBehaviour::FAuthorResult& Authored, const UBlueprint& Blueprint, FString& Why, FString& Code)
+{
+    if (!Authored.bApplied)
+    {
+        Why = Authored.Message, Code = Authored.ErrorCode;
+        return false;
+    }
+    if (!GetJsonBoolField(Authored.Report, TEXT("saved")))
+    {
+        Why = FString::Printf(TEXT("%s was written but could not be saved."), *Blueprint.GetPathName());
+        Code = TEXT("SAVE_FAILED");
+        return false;
+    }
+    return true;
+}
+
 FString OwnBlueprintPath(const UWorld& World, const FString& Root, const FString& Name)
 {
     const FString Level = DirAssetName(FPackageName::GetShortName(World.GetOutermost()->GetName()));
     return FString::Printf(TEXT("%s/%s/BP_%s"), *Root, *Level, *DirAssetName(Name));
 }
 
-bool Claim(const UBlueprint& Blueprint, UWorld& World, TFunctionRef<bool(const AActor&)> IsOwn, const TCHAR* Role, FString& Why, FString& Code)
+bool Claim(const UBlueprint& Blueprint, UWorld& World, TFunctionRef<bool(const AActor&)> IsOwn, const TCHAR* Role, FString& Why, FString& Code,
+           const TCHAR* PathParam)
 {
     UClass* Class = Blueprint.GeneratedClass;
     if (!Class)
@@ -173,8 +192,8 @@ bool Claim(const UBlueprint& Blueprint, UWorld& World, TFunctionRef<bool(const A
         Users += FString::Printf(TEXT("%s%d more outside the paths this caller may see"), Users.IsEmpty() ? TEXT("") : TEXT(", and "), Hidden);
     }
     Why = FString::Printf(TEXT("%s already serves %s. The %s's data is written as that class's defaults, so this compile would change those too: "
-                               "give this %s a Blueprint of its own (blueprintPath), or leave blueprintPath out for one made for it."),
-                          *Blueprint.GetPathName(), *Users, Role, Role);
+                               "give this %s a Blueprint of its own (%s), or leave %s out for one made for it."),
+                          *Blueprint.GetPathName(), *Users, Role, Role, PathParam, PathParam);
     Code = TEXT("BLUEPRINT_IN_USE");
     return false;
 }

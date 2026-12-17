@@ -110,7 +110,7 @@ bool PlanProbes(const TSharedPtr<FJsonObject>& Payload, UWorld& World, const FFi
     const FString Prefix = Test.Prefix;
     if (Existing && !McpPhysicsDirector::Claim(*Existing, World, [&Prefix](const AActor& Actor) {
             return ProbeIndex(Actor.GetActorLabel(), Prefix) >= 0 && McpCapabilityPrincipal::ActiveRequestPermitsObject(&Actor);
-        }, TEXT("weather probe"), Why, Code))
+        }, TEXT("weather probe"), Why, Code, TEXT("probeBlueprintPath")))
     {
         return false;
     }
