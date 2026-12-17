@@ -80,6 +80,14 @@ bool FMcpBakeTest::RunTest(const FString& Parameters)
 				bApart &= !(W0 > 1e-6 && W1 > 1e-6 && 1.0 - W0 - W1 > 1e-6);
 			}
 	TestTrue(TEXT("no packed triangle reaches into another"), bApart);
+	// A strip a thousand times longer than wide: at the scales where it spans many tiles no turn of it fits (each is
+	// refused before its columns are made), and it packs lying along the tile at the scale that fits.
+	TArray<FVector3d> StripPos = {FVector3d(0, 0, 0), FVector3d(1000, 0, 0), FVector3d(1000, 1, 0), FVector3d(0, 0, 0), FVector3d(1000, 1, 0), FVector3d(0, 1, 0)};
+	TArray<FVector2d> StripUv = {FVector2d(0, 0), FVector2d(1, 0), FVector2d(1, 0.001), FVector2d(0, 0), FVector2d(1, 0.001), FVector2d(0, 0.001)};
+	TArray<FChart> Strip = FindCharts(StripPos, StripUv);
+	TestFalse(TEXT("a strip 100 tiles long fits no turn"), Pack(Strip, 0.1, 1, 2.0 / 512, 512));
+	const double StripScale = FitScale(Strip, 1, 2.0 / 512, 512);
+	TestTrue(FString::Printf(TEXT("the strip packs at %.6f, nearly a tile long"), StripScale), StripScale * 1000.0 > 0.9 && StripScale * 1000.0 <= 1.0);
 	// Mean curvature of a radius-30 sphere is 1/30 with the normal outward.
 	McpSculpt::FStroke Ball;
 	Ball.Points = {FVector3d::ZeroVector};
@@ -156,6 +164,18 @@ bool FMcpBakeTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("a stopped dilation fills nothing"), Held.Filled[1] == 0 && *Held.At(1, 0) == 0.0f);
 	FillEmpty(Held, NearestFilled(Held), &Stopped);
 	TestTrue(TEXT("a stopped fill copies nothing"), *Held.At(1, 0) == 0.0f && *Held.At(3, 2) == 0.0f);
+	TestEqual(TEXT("a stopped encode keeps no part of its block"), EncodeMap(EBakeMap::Ao, Held, 1.0, &Stopped).Num(), 0);
+	TestEqual(TEXT("an encode runs to its end"), EncodeMap(EBakeMap::Ao, Held, 1.0).Num(), 12);
+	// A stop set once the work has begun: a triangle over the whole tile ends with the row it was set in.
+	std::atomic<bool> Midway(false);
+	int32 Rows = 0, LastRow = -1;
+	Rasterize(FVector2d(-1, -1), FVector2d(130, -1), FVector2d(-1, 130), 64, [&](int32, int32 Y, const FVector3d&)
+	{
+		Rows += Y != LastRow ? 1 : 0;
+		LastRow = Y;
+		if (Y == 3) Midway = true;
+	}, &Midway);
+	TestEqual(TEXT("a rasterization stopped in its fourth row covers four of 64 rows"), Rows, 4);
 	// The curvature scale is the 98th percentile a selection in place finds, over zeros, ties and values spread across
 	// nine decades, past one block of 65536 texels.
 	FRandomStream Spread(11);
@@ -190,12 +210,40 @@ bool FMcpBakeTest::RunTest(const FString& Parameters)
 	FVector3d Bary;
 	const FVector3d At(0.5, 0.25, 0.0), Up(0, 0, 1);
 	const FHigh CreaseHigh(Crease), UnderHigh(Under);
+	TestTrue(TEXT("an index built to its end"), CreaseHigh.Built());
+	TestFalse(TEXT("a stopped index is left unbuilt"), FHigh(Crease, &Stopped).Built());
 	const bool bCrease = CreaseHigh.NearestAlong(At, Up, 3.0, 3.0, Height, Tri, Bary);
 	TestTrue(FString::Printf(TEXT("the crease under the bump is the nearest (h %.4f)"), Height), bCrease && FMath::IsNearlyEqual(Height, 0.2, 1e-9));
 	TestEqual(TEXT("the crease's slot"), CreaseHigh.Group(Tri), 0);
 	const bool bUnder = UnderHigh.NearestAlong(At, Up, 3.0, 3.0, Height, Tri, Bary);
 	TestTrue(FString::Printf(TEXT("a surface under the low reads negative (h %.4f)"), Height), bUnder && FMath::IsNearlyEqual(Height, -0.3, 1e-9));
 	TestFalse(TEXT("nothing within the front and rear distances"), UnderHigh.NearestAlong(At, Up, 3.0, 0.2, Height, Tri, Bary));
+	// A two-tile bake stopped once its second tile begins: false, and nothing of that tile is encoded.
+	FLow Quads;
+	for (int32 Tile = 0; Tile < 2; ++Tile)
+	{
+		const int32 B = Quads.Positions.Num();
+		for (const FVector2d& C : {FVector2d(0, 0), FVector2d(1, 0), FVector2d(1, 1), FVector2d(0, 1)})
+		{
+			Quads.Positions.Add(FVector3d(C.X * 4.0 - 2.0 + Tile * 5.0, C.Y * 4.0 - 2.0, 0.0));
+			Quads.Uvs.Add(FVector2d(C.X + Tile, C.Y));
+			Quads.TangentX.Add(FVector3d(1, 0, 0));
+			Quads.TangentY.Add(FVector3d(0, 1, 0));
+			Quads.TangentZ.Add(FVector3d(0, 0, 1));
+		}
+		for (const int32 I : {0, 1, 2, 0, 2, 3}) Quads.Indices.Add(B + I);
+	}
+	FOptions Small;
+	Small.Resolution = 32;
+	Small.Front = Small.Rear = 3.0;
+	Small.AoRays = 2;
+	Small.AoDistance = 1.0;
+	Small.Padding = 2;
+	std::atomic<bool> Second(false);
+	FBakeStream Stream;
+	const bool bBaked = BakeStream(Quads, CreaseHigh, Small, 2, 2.0, &Second, [&Second](float, const FString& Text) { Second = Second || Text.Contains(TEXT("tile 2")); }, Stream);
+	TestFalse(TEXT("a bake stopped at its second tile is not done"), bBaked);
+	TestEqual(TEXT("its first tile was encoded and its second never"), Stream.Blocks[int32(EBakeMap::Normal)].Num(), 1);
 	return true;
 }
 #endif

@@ -115,8 +115,8 @@ TArray<int32> NearestFilled(const FBakeImage& Image, const std::atomic<bool>* St
 void FillEmpty(FBakeImage& Image, TArrayView<const int32> Nearest, const std::atomic<bool>* Stop = nullptr);
 
 /** Mean curvature per vertex of a welded triangle mesh by the cotangent Laplacian over mixed Voronoi areas, positive
- *  where the surface bulges along Normals. */
-TArray<double> MeanCurvature(TArrayView<const FVector3d> Positions, TArrayView<const int32> Indices, TArrayView<const FVector3d> Normals);
+ *  where the surface bulges along Normals; empty once Stop is set (read every 65536 triangles). */
+TArray<double> MeanCurvature(TArrayView<const FVector3d> Positions, TArrayView<const int32> Indices, TArrayView<const FVector3d> Normals, const std::atomic<bool>* Stop = nullptr);
 
 /** The i-th of N stratified cosine-weighted directions about +Z (Hammersley points), turned by Rotation radians. */
 FVector3d CosineDirection(int32 I, int32 N, double Rotation);

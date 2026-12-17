@@ -86,7 +86,12 @@ bool BakeStream(const FLow& Low, const FHigh& High, const FOptions& O, int32 Til
 			const FBakeImage& Image = MapImage(M, Kind);
 			if (Image.W == 0) continue;
 			if (Kind == EBakeMap::Curvature && bDerive) Out.Blocks[Map].AddDefaulted();
-			else Out.Blocks[Map].Add(EncodeMap(Kind, Image, Kind == EBakeMap::Height ? Out.HeightRange : Out.CurvatureScale));
+			else
+			{
+				TArray<uint8> Block = EncodeMap(Kind, Image, Kind == EBakeMap::Height ? Out.HeightRange : Out.CurvatureScale, Stop);
+				if (Stopped()) return false; // the tile's blocks are dropped with the run
+				Out.Blocks[Map].Add(MoveTemp(Block));
+			}
 		}
 		ProveTile(M, MaxNormalDegrees, Out, Stop);
 		if (Stopped()) return false;
@@ -110,7 +115,7 @@ bool BakeStream(const FLow& Low, const FHigh& High, const FOptions& O, int32 Til
 		{
 			if (Stopped()) return false;
 			Image.Data = MoveTemp(Curvature[Tile]);
-			Out.Blocks[int32(EBakeMap::Curvature)][Tile] = EncodeMap(EBakeMap::Curvature, Image, Out.CurvatureScale);
+			Out.Blocks[int32(EBakeMap::Curvature)][Tile] = EncodeMap(EBakeMap::Curvature, Image, Out.CurvatureScale, Stop);
 			Image.Data.Empty();
 		}
 	}

@@ -69,7 +69,11 @@ void Dilate(FBakeImage& Image, int32 Rings, bool bNearest, const std::atomic<boo
 			for (int32 C = 0; C < Image.C; ++C) Out[C] /= float(FMath::Max(1, Count));
 			Image.Filled[I] = 2;
 		}
-		for (const int32 I : Grow) Image.Filled[I] = 1;
+		for (int32 G = 0; G < Grow.Num(); ++G)
+		{
+			if (G % Image.W == 0 && Stop && Stop->load(std::memory_order_relaxed)) return;
+			Image.Filled[Grow[G]] = 1;
+		}
 	}
 }
 
@@ -138,7 +142,7 @@ void FillEmpty(FBakeImage& Image, TArrayView<const int32> Nearest, const std::at
 	}
 }
 
-TArray<double> MeanCurvature(TArrayView<const FVector3d> P, TArrayView<const int32> Indices, TArrayView<const FVector3d> Normals)
+TArray<double> MeanCurvature(TArrayView<const FVector3d> P, TArrayView<const int32> Indices, TArrayView<const FVector3d> Normals, const std::atomic<bool>* Stop)
 {
 	TArray<FVector3d> K;
 	K.Init(FVector3d::ZeroVector, P.Num());
@@ -146,6 +150,7 @@ TArray<double> MeanCurvature(TArrayView<const FVector3d> P, TArrayView<const int
 	Area.Init(0.0, P.Num());
 	for (int32 T = 0; T + 2 < Indices.Num(); T += 3)
 	{
+		if (T % (3 << 16) == 0 && Stop && Stop->load(std::memory_order_relaxed)) return TArray<double>();
 		const int32 V[3] = {Indices[T], Indices[T + 1], Indices[T + 2]};
 		const double TriArea = 0.5 * ((P[V[1]] - P[V[0]]) ^ (P[V[2]] - P[V[0]])).Size();
 		if (TriArea <= 1e-14) continue;

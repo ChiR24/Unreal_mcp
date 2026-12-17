@@ -2,7 +2,8 @@
 // Sculpt and bake: the engine's sphere solidified by winding number and sculpted with strokes (a tapering horn,
 // a drilled hole, an inflated bump), extracted over Kuhn tetrahedra and Taubin-smoothed, proved closed and true to the
 // sculpt while plain Laplacian smoothing would have shrunk it. Maps baked from sculpts onto the engine's sphere and cube;
-// a bake long enough to outlast the answer window is answered as a task and its result read. Refused, with their
+// a bake long enough to outlast the answer window is answered as a task and its result read, and the same bake cancelled
+// while it bakes stops within seconds with no texture written. Refused, with their
 // sources left as they were: a sculpt or a repacked mesh over its own source, smoothing that would grow the finest
 // wrinkles, a bake over its memory budget.
 // (tests/mcp-tools/world/sculpt-bake.test.mjs)
@@ -140,7 +141,13 @@ const testCases = [
     { path: `${R}.tiles`, equals: 1, label: 'one tile' },
     { path: `${R}.lowMeshPath`, equals: `${DIR}/SM_Ball_One.SM_Ball_One`, label: 'the mesh path asked for' },
   ] },
-  { scenario: 'ERROR: the repacked low mesh written over the high mesh is refused', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: `${DIR}/SM_Ball_High`, outputMeshPath: `${DIR}/SM_Ball_High`, outputPath: `${DIR}/Over`, resolution: 64 }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: the repacked low mesh written over the high mesh is refused', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: `${DIR}/SM_Ball_High`, outputMeshPath: `${DIR}/SM_Ball_High`, outputPath: `${DIR}/Over`, resolution: 64 }, expected: 'error|INVALID_ARGUMENT', assertions: [
+    { path: 'structuredContent.message', includes: 'is the asset this compile reads from', label: 'refused as the bake\'s own source, not for another reason' },
+  ] },
+  { scenario: 'ERROR: the repacked low mesh written where the bake writes its normal map is refused', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: `${DIR}/SM_Ball_High`, outputMeshPath: `${DIR}/Clash/T_Clash_Normal`, outputPath: `${DIR}/Clash`, name: 'Clash', resolution: 64 }, expected: 'error|INVALID_ARGUMENT', assertions: [
+    { path: 'structuredContent.message', includes: 'is where this bake writes its Normal map', label: 'refused as the normal map\'s path' },
+  ] },
+  { scenario: 'ERROR: the refused bake wrote no mesh where the normal map goes', toolName: 'manage_geometry', arguments: { action: 'audit_hard_surface', meshPath: `${DIR}/Clash/T_Clash_Normal` }, expected: 'error|ASSET_NOT_FOUND' },
   { scenario: 'AUDIT: the high mesh is still the sculpt', toolName: 'manage_geometry', arguments: { action: 'audit_hard_surface', meshPath: `${DIR}/SM_Ball_High` }, expected: 'success', timeoutMs: 180000, assertions: [
     { path: `${R}.triangles`, gte: 20000, label: 'the sculpt\'s triangles, not the sphere\'s' },
   ] },
@@ -157,6 +164,15 @@ const testCases = [
     { path: `${R}.resolution`, equals: 2048, label: 'at 2048' },
     { path: `${R}.textures.Normal`, equals: `${DIR}/Long/T_Long_Normal.T_Long_Normal`, label: 'the normal map written' },
   ] },
+  { scenario: 'CANCEL: the same bake cancelled once its tile is baking stops within seconds, with no texture written', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: `${DIR}/SM_Ball_High`, outputMeshPath: `${DIR}/SM_Ball_Stopped`, outputPath: `${DIR}/Stopped`, name: 'Stopped', resolution: 2048, aoRays: 128 }, cancelTask: { atProgress: 0.05, pollMs: 1000 }, expected: 'error|CANCELLED', timeoutMs: 900000, assertions: [
+    { path: 'answeredAsTask.cancelledAtProgress', gte: 0.05, label: 'cancelled once the tile was baking, not before the bake began' },
+    { path: 'answeredAsTask.stoppedWithinMs', lte: 30000, label: 'the stopped work answered within 30 s of the cancel (the whole bake takes minutes)' },
+    { path: 'structuredContent.message', includes: 'no texture was written', label: 'the stopped work says no texture was written' },
+    { path: 'structuredContent.message', includes: `${DIR}/SM_Ball_Stopped`, label: 'and names the repacked low mesh that stays' },
+  ] },
+  { scenario: 'VERIFY: the cancelled bake wrote no normal map', toolName: 'manage_asset', arguments: { action: 'exists', assetPath: `${DIR}/Stopped/T_Stopped_Normal` }, expected: 'success', assertions: [{ path: `${R}.exists`, equals: false, label: 'no T_Stopped_Normal' }] },
+  { scenario: 'VERIFY: the cancelled bake wrote no AO map', toolName: 'manage_asset', arguments: { action: 'exists', assetPath: `${DIR}/Stopped/T_Stopped_AO` }, expected: 'success', assertions: [{ path: `${R}.exists`, equals: false, label: 'no T_Stopped_AO' }] },
+  { scenario: 'VERIFY: the repacked low mesh, written before the bake, stays', toolName: 'manage_asset', arguments: { action: 'exists', assetPath: `${DIR}/SM_Ball_Stopped` }, expected: 'success', assertions: [{ path: `${R}.exists`, equals: true, label: 'SM_Ball_Stopped stays' }] },
   { scenario: 'ERROR: padding too wide for the tile', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: `${DIR}/SM_Ball_High`, outputPath: DIR, resolution: 64, padding: 64 }, expected: 'error|ATLAS_FULL' },
   { scenario: 'ERROR: no high mesh', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: '/Game/Nope/SM_Nope' }, expected: 'error|ASSET_NOT_FOUND' },
   { scenario: 'ERROR: maps outside the project', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: `${DIR}/SM_Ball_High`, outputPath: '/Engine/Baked' }, expected: 'error|INVALID_PATH' },

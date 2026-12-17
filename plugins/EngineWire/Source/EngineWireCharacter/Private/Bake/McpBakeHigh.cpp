@@ -15,14 +15,16 @@ struct FHigh::FTree
 	UE::Geometry::TMeshAABBTree3<FAdapter> Bvh;
 };
 
-FHigh::FHigh(const McpSpatial::FMesh& Mesh)
+FHigh::FHigh(const McpSpatial::FMesh& Mesh, const std::atomic<bool>* Stop)
 {
+	auto Stopped = [Stop](int32 Index) { return Index % 65536 == 0 && Stop && Stop->load(std::memory_order_relaxed); };
 	// Weld coincident vertices (Unreal splits them at seams) so curvature sees one surface.
 	TMap<FIntVector, int32> Weld;
 	TArray<int32> Remap;
 	Remap.SetNumUninitialized(Mesh.Positions.Num());
 	for (int32 V = 0; V < Mesh.Positions.Num(); ++V)
 	{
+		if (Stopped(V)) return;
 		const FVector3d& P = Mesh.Positions[V];
 		const FIntVector Key(FMath::RoundToInt32(P.X * 1e4), FMath::RoundToInt32(P.Y * 1e4), FMath::RoundToInt32(P.Z * 1e4));
 		int32& Id = Weld.FindOrAdd(Key, INDEX_NONE);
@@ -37,18 +39,21 @@ FHigh::FHigh(const McpSpatial::FMesh& Mesh)
 	VertexNormals.Init(FVector3d::ZeroVector, Positions.Num());
 	for (int32 T = 0; T * 3 < Indices.Num(); ++T)
 	{
+		if (Stopped(T)) return;
 		const FVector3d Face = (Positions[Indices[T * 3 + 1]] - Positions[Indices[T * 3]]) ^ (Positions[Indices[T * 3 + 2]] - Positions[Indices[T * 3]]);
 		for (int32 C = 0; C < 3; ++C) VertexNormals[Indices[T * 3 + C]] += Face;
 	}
 	for (FVector3d& N : VertexNormals) N = N.GetSafeNormal();
 	for (int32 C = 0; C < Indices.Num(); ++C)
 	{
+		if (Stopped(C)) return;
 		const bool bProp = Mesh.NormalProp >= 0 && Mesh.CornerProps.Num() >= (C + 1) * Mesh.NumCornerProps;
 		const double* Props = bProp ? &Mesh.CornerProps[C * Mesh.NumCornerProps + Mesh.NormalProp] : nullptr;
 		const FVector3d N = Props ? FVector3d(Props[0], Props[1], Props[2]).GetSafeNormal() : FVector3d::ZeroVector;
 		CornerNormals[C] = N.IsNearlyZero() ? VertexNormals[Indices[C]] : N;
 	}
-	VertexCurvature = MeanCurvature(Positions, Indices, VertexNormals);
+	VertexCurvature = MeanCurvature(Positions, Indices, VertexNormals, Stop);
+	if (Stopped(0)) return;
 	Bounds = FBox3d(Positions);
 	Tree = MakeUnique<FTree>();
 	Tree->Adapter.SetSources(&Positions, &Indices);

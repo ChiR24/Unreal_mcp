@@ -42,7 +42,7 @@ const FMap& MapOf(EBakeMap Map) { return MapTable[int32(Map)]; }
 
 const FBakeImage& MapImage(const FTileMaps& M, EBakeMap Map) { return M.*MapOf(Map).Image; }
 
-TArray<uint8> EncodeMap(EBakeMap Map, const FBakeImage& Image, double Range)
+TArray<uint8> EncodeMap(EBakeMap Map, const FBakeImage& Image, double Range, const std::atomic<bool>* Stop)
 {
 	const EEncoding E = MapOf(Map).Encoding;
 	TArray<uint8> Out;
@@ -50,6 +50,7 @@ TArray<uint8> EncodeMap(EBakeMap Map, const FBakeImage& Image, double Range)
 	Out.Reserve(N * BytesPerTexel(E));
 	for (int32 I = 0; I < N; ++I)
 	{
+		if (I % 65536 == 0 && Stop && Stop->load(std::memory_order_relaxed)) return TArray<uint8>();
 		const float* V = &Image.Data[I * Image.C];
 		if (E == EEncoding::Vector) Out.Append({Byte(V[2] * 0.5 + 0.5), Byte(V[1] * 0.5 + 0.5), Byte(V[0] * 0.5 + 0.5), 255});
 		else if (E == EEncoding::Srgb)
@@ -92,6 +93,13 @@ bool CheckTexturePaths(const FString& Folder, const FString& Base, bool bBaseCol
 		if (!McpCheckOwnOutputPath(Folder / FString::Printf(TEXT("T_%s_%s"), *Base, Map.Name), UTexture2D::StaticClass(), nullptr, Existing, Why, Code)) return false;
 	}
 	return true;
+}
+
+FString TextureAt(const FString& Folder, const FString& Base, bool bBaseColor, const FString& Package)
+{
+	for (const FMap& Map : MapTable)
+		if ((Map.Image != &FTileMaps::Color || bBaseColor) && (Folder / FString::Printf(TEXT("T_%s_%s"), *Base, Map.Name)).Equals(Package, ESearchCase::IgnoreCase)) return Map.Name;
+	return FString();
 }
 
 bool WriteTextures(FBakeStream& Stream, const FString& Folder, const FString& Base, TArray<UTexture2D*>& OutTextures, int32& OutBad, FString& Why)
@@ -144,11 +152,13 @@ bool WriteTextures(FBakeStream& Stream, const FString& Folder, const FString& Ba
 		}
 		OutTextures.Add(Texture);
 		// The stored source read back block by block: every block there, holding the bytes encoded (the decode of
-		// those bytes was proved as each tile was baked). A block that cannot be read back whole stops the write; one
-		// read back with other bytes counts against the stored rule. The map's blocks are freed once compared.
-		bool bSame = Texture->Source.GetNumBlocks() == Encoded.Num();
+		// those bytes was proved as each tile was baked). A missing block, or one read back with other bytes, counts
+		// against the stored rule; a block there that cannot be read back whole stops the write, also after an earlier
+		// block of the map read back with other bytes. The map's blocks are freed once compared.
+		const int32 Stored = Texture->Source.GetNumBlocks();
+		bool bSame = Stored == Encoded.Num();
 		const int64 Needed = int64(R) * R * BytesPerTexel(Map.Encoding);
-		for (int32 T = 0; bSame && T < Encoded.Num(); ++T)
+		for (int32 T = 0; T < FMath::Min(Stored, Encoded.Num()); ++T)
 		{
 			TArray64<uint8> Bytes;
 			if (!Texture->Source.GetMipData(Bytes, T, 0, 0) || Bytes.Num() < Needed)
@@ -157,7 +167,7 @@ bool WriteTextures(FBakeStream& Stream, const FString& Folder, const FString& Ba
 					*Path, T, 1001 + T, int64(Bytes.Num()), Needed);
 				return false;
 			}
-			bSame = FMemory::Memcmp(Bytes.GetData(), Encoded[T].GetData(), Encoded[T].Num()) == 0;
+			bSame = bSame && FMemory::Memcmp(Bytes.GetData(), Encoded[T].GetData(), Encoded[T].Num()) == 0;
 		}
 		OutBad += bSame ? 0 : 1;
 		Encoded.Empty();

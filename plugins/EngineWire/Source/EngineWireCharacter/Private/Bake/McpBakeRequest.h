@@ -17,8 +17,12 @@ namespace McpBake
 class FHigh
 {
 public:
-	FHigh(const McpSpatial::FMesh& Mesh);
+	/** The high mesh welded, with its normals, curvature and BVH; with Stop set while it is built (read every 65536
+	 *  vertices or triangles, and before the BVH, which the engine builds to its end once begun), it is left unbuilt. */
+	FHigh(const McpSpatial::FMesh& Mesh, const std::atomic<bool>* Stop = nullptr);
 	~FHigh();
+	/** Whether it was built to its end (false: stopped, and nothing may be asked of it). */
+	bool Built() const { return Tree.IsValid(); }
 	/** The first hit along Origin + t Dir for t in (0, MaxT]: the triangle and barycentrics, or false. */
 	bool Hit(const FVector3d& Origin, const FVector3d& Dir, double MaxT, double& OutT, int32& OutTri, FVector3d& OutBary) const;
 	/** The surface nearest P on the line P + h N, h in [-Rear, Front]: OutHeight is that h (out along N positive). */
@@ -74,8 +78,9 @@ enum class EBakeMap : uint8 { Normal, Ao, Curvature, Bent, Height, Id, Color };
 constexpr int32 BakeMapCount = 7;
 /** A tile's image of a map. */
 const FBakeImage& MapImage(const FTileMaps& M, EBakeMap Map);
-/** A map's texels as its texture source stores them (Range scales Height and Curvature: Range maps to 1). */
-TArray<uint8> EncodeMap(EBakeMap Map, const FBakeImage& Image, double Range);
+/** A map's texels as its texture source stores them (Range scales Height and Curvature: Range maps to 1); empty once
+ *  Stop is set (read every 65536 texels), so no part of a block is kept. */
+TArray<uint8> EncodeMap(EBakeMap Map, const FBakeImage& Image, double Range, const std::atomic<bool>* Stop = nullptr);
 /** One stored texel back to linear values (C of them), inverting EncodeMap. */
 void DecodeTexel(EBakeMap Map, const uint8* Bytes, double Range, float* Out);
 
@@ -105,6 +110,12 @@ constexpr int64 LowTriangleBytes = 348;
  *  the chart finder's corner keys, corner ids, edge map and union-find (at most about 430), and the charts' triangles and
  *  corner UVs (52). */
 constexpr int64 RepackTriangleBytes = 600;
+/** What the worker holds for the low mesh beside BakeBytes' maps, at the larger of its two stages, which do not overlap:
+ *  while a tile is baked, each vertex's tangent as the engine rebuilds it and its handedness (32 bytes a vertex); while
+ *  the bake is proved, its corners copied out, the chart finder's tables and the charts, as repacking holds them
+ *  (RepackTriangleBytes a triangle), with a tile's texel owners (4 bytes a texel, under the tile's working maps BakeBytes
+ *  counts, which are freed by then). */
+inline int64 LowWorkBytes(int64 LowTriangles, int64 LowVertices) { return FMath::Max(RepackTriangleBytes * LowTriangles, 32 * LowVertices); }
 /** Bakes Tiles tiles into Out, each proved from its own encoded bytes (normal and height decode, MaxNormalDegrees for
  *  the normal error) before it is freed; false once the run is stopped. */
 bool BakeStream(const FLow& Low, const FHigh& High, const FOptions& Options, int32 Tiles, double MaxNormalDegrees, const std::atomic<bool>* Stop,
@@ -113,6 +124,10 @@ bool BakeStream(const FLow& Low, const FHigh& High, const FOptions& Options, int
 /** Whether every texture WriteTextures would write in Folder (the six maps, and BaseColor with slot colours) may be:
  *  a texture there is refilled, any other asset there refused (ASSET_EXISTS), before anything is baked or written. */
 bool CheckTexturePaths(const FString& Folder, const FString& Base, bool bBaseColor, FString& Why, FString& Code);
+
+/** The map whose texture WriteTextures would write at Package (a package path, case ignored), empty when none: the
+ *  repacked low mesh is never written where the bake writes one of its maps. */
+FString TextureAt(const FString& Folder, const FString& Base, bool bBaseColor, const FString& Package);
 
 /** The maps as UDIM textures (one block per tile, blocks along a row) in Folder, named T_<Base>_<Map>, from the
  *  stream's encoded blocks, each map's blocks freed once its texture holds them. Each saved source is read back block

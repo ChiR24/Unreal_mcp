@@ -58,11 +58,12 @@ bool InputsAsRead(const FBakeWork& W, FString& OutPath)
 bool RunBake(FBakeWork& W, const McpCharWork::FRun& Run)
 {
 	Run.Progress(1.0f, TEXT("indexing the high mesh"));
+	if (Run.Stopped()) return false;
 	W.HighFingerprint = McpCharRevision::Fingerprint(W.HighMesh);
-	const FHigh High(W.HighMesh);
+	const FHigh High(W.HighMesh, Run.Flag());
 	W.HighTriangles = High.Indices.Num() / 3;
 	W.HighMesh = McpSpatial::FMesh(); // the BVH holds its own copy of what the rays need
-	if (Run.Stopped()) return false;
+	if (Run.Stopped() || !High.Built()) return false;
 	if (!BakeStream(W.Low, High, W.Options, W.Tiles, W.MaxNormalDegrees, Run.Flag(), [&Run](float Percent, const FString& Text) { Run.Progress(Percent, Text); }, W.Stream))
 		return false;
 	Run.Progress(92.0f, TEXT("proving the bake"));
@@ -78,10 +79,10 @@ void AnswerBake(UEngineWireSubsystem& Self, const FBakeWorkRef& W, const McpChar
 	if (McpCharWork::Cancelling(Self, Run) || !W->bDone) return McpCharWork::Cancelled(Self, Run, Socket, NotWritten);
 	FString Why, Code, ChangedPath;
 	// The texture paths again, as they are now: an asset may have been made there while the bake ran.
-	if (!CheckTexturePaths(W->Folder, W->Base, W->Options.SlotColors.Num() > 0, Why, Code)) return McpCharWork::Refused(Self, Run, Socket, Why + Repacked, Code);
+	if (!CheckTexturePaths(W->Folder, W->Base, W->Options.SlotColors.Num() > 0, Why, Code)) return McpCharWork::Refused(Self, Run, Socket, Why + Repacked, Code, NotWritten);
 	// The meshes again: maps proved against a low mesh whose UVs have moved since would be published as a pass.
 	if (!InputsAsRead(*W, ChangedPath))
-		return McpCharWork::Refused(Self, Run, Socket, McpCharRevision::Changed(ChangedPath, TEXT("the bake ran"), *(TEXT("No texture was written.") + Repacked)), TEXT("ASSET_CHANGED"));
+		return McpCharWork::Refused(Self, Run, Socket, McpCharRevision::Changed(ChangedPath, TEXT("the bake ran"), *(TEXT("No texture was written.") + Repacked)), TEXT("ASSET_CHANGED"), NotWritten);
 	// The writes cannot be stopped part way: a cancel accepted before this point writes nothing, one after it is told so.
 	if (!McpCharWork::Commit(Self, Run)) return McpCharWork::Cancelled(Self, Run, Socket, NotWritten);
 	TArray<UTexture2D*> Textures;
