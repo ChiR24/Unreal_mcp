@@ -27,8 +27,11 @@ TSharedPtr<FJsonObject> DescribeGuidance(const FString& CapabilityId)
 	return GatewaySchemaGuidance(Record->Parent, McpCapabilityPublicAction(*Record), FString());
 }
 
-// RESULT_TOO_LARGE names the capability's own narrowing parameters. The refusal only pointed
-// at describe, so the same oversized call was simply sent again.
+// RESULT_TOO_LARGE says how to come under the limit. The refusal only pointed at describe, so the same oversized call
+// was simply sent again. What works on every capability comes first (the limit is held against the fields a call
+// keeps); then the capability's own filters: on a read, an optional parameter whose name carries a narrowing word.
+// A write's parameters say what to write and a required one names the subject, and neither narrows what comes back:
+// a rig builder's refusal named its mesh path and its output path.
 TSharedPtr<FJsonObject> NarrowingGuidance(const FString& CapabilityId)
 {
 	TSharedPtr<FJsonObject> Guidance = DescribeGuidance(CapabilityId);
@@ -44,13 +47,19 @@ TSharedPtr<FJsonObject> NarrowingGuidance(const FString& CapabilityId)
 		TEXT("summary"), TEXT("filter"), TEXT("name"), TEXT("path"), TEXT("kind"), TEXT("type"), TEXT("limit"),
 		TEXT("offset"), TEXT("page"), TEXT("cursor"), TEXT("count"), TEXT("max"), TEXT("top"), TEXT("depth")};
 	TArray<TSharedPtr<FJsonValue>> Suggestions;
+	Suggestions.Add(MakeShared<FJsonValueString>(TEXT("keep only the fields you read: options.select [\"field\", \"list.field\"]")));
+	Suggestions.Add(MakeShared<FJsonValueString>(TEXT("count a list instead of reading it: options.aggregate {\"groupBy\": \"class\"}")));
+	const TArray<TSharedPtr<FJsonValue>>* Required = nullptr;
+	Record->InputSchema->TryGetArrayField(TEXT("required"), Required);
 	for (const auto& Pair : (*Properties)->Values)
 	{
 		const FString PairKey(*Pair.Key);
 		const FString Lower = PairKey.ToLower();
+		const bool bNamesTheSubject = Record->Effect != TEXT("read") || (Required && Required->ContainsByPredicate(
+			[&PairKey](const TSharedPtr<FJsonValue>& Name) { return Name.IsValid() && Name->AsString() == PairKey; }));
 		for (const TCHAR* Word : NarrowingWords)
 		{
-			if (Lower.Contains(Word))
+			if (!bNamesTheSubject && Lower.Contains(Word))
 			{
 				Suggestions.Add(MakeShared<FJsonValueString>(FString::Printf(TEXT("narrow with '%s'"), *PairKey)));
 				break;
@@ -61,10 +70,7 @@ TSharedPtr<FJsonObject> NarrowingGuidance(const FString& CapabilityId)
 			break;
 		}
 	}
-	if (Suggestions.Num() > 0)
-	{
-		Guidance->SetArrayField(TEXT("suggestions"), Suggestions);
-	}
+	Guidance->SetArrayField(TEXT("suggestions"), Suggestions);
 	return Guidance;
 }
 }
@@ -150,15 +156,14 @@ TSharedPtr<FJsonObject> McpBuildGatewayExecuteReceipt(
 	if (Result.IsValid()) Result->TryGetBoolField(TEXT("success"), bPayloadOk);
 	// With no options.maxReplyChars, a result past McpReplyPageChars pages its largest list at that size; one that
 	// cannot page (no such list, an image) goes on to the safety limit below whole. Under options.select / omit the size
-	// is what the caller reads, so a page of a few fields per row holds as many rows as that many characters do.
-	const int32 PageChars = Budget == 0 ? McpExecuteSelect::PageCharsFor(Context.Shape, Published, McpReplyPageChars) : McpReplyPageChars;
-	// Kept fields that fit one page are not paged: a count selected from a list past the safety limit came with a page
-	// block whose pages held nothing the caller had asked for.
-	const bool bPageAsRead = ReadChars < 0 || ReadChars > McpReplyPageChars;
-	if (Budget == 0 && bPageAsRead && ImageBase64.IsEmpty() && bPayloadOk && Context.PageOwner.IsValid() && McpSerializedResultExceeds(Published, PageChars))
+	// is what the caller reads: kept fields that fit one page are not paged (a count selected from a list past the
+	// safety limit came with a page block whose pages held nothing the caller had asked for), and the pager sizes
+	// each row by the fields the page owner's select and omit keep of it.
+	const bool bOverAPage = ReadChars >= 0 ? ReadChars > McpReplyPageChars : McpSerializedResultExceeds(Published, McpReplyPageChars);
+	if (Budget == 0 && bOverAPage && ImageBase64.IsEmpty() && bPayloadOk && Context.PageOwner.IsValid())
 	{
 		FMcpResultPage Paged;
-		if (McpFirstResultPage(Published, PageChars, *Context.PageOwner, Paged, false, OutputSchema))
+		if (McpFirstResultPage(Published, McpReplyPageChars, *Context.PageOwner, Paged, false, OutputSchema))
 		{
 			Published = Paged.Result;
 			PageBlock = Paged.Page;
@@ -185,8 +190,8 @@ TSharedPtr<FJsonObject> McpBuildGatewayExecuteReceipt(
 		if (!Page() && !(Budget > 0 && bPayloadOk && (McpExecuteBudget::CutStrings(Published, Budget, Cuts) || Page())))
 		{
 			FMcpSemanticError TooLarge = McpOutputError(TEXT("RESULT_TOO_LARGE"), Budget > 0
-				? FString::Printf(TEXT("Result is %lld chars, over options.maxReplyChars %d even with its details dropped and long strings cut. Raise it, or narrow the request with this capability's own filter parameters."), SerializedChars, Budget)
-				: FString::Printf(TEXT("Result exceeded the gateway safety limit (%lld chars). Narrow the request with one of this capability's own filter parameters, then retry."), SerializedChars));
+				? FString::Printf(TEXT("Result is %lld chars, over options.maxReplyChars %d even with its details dropped and long strings cut. Raise it, keep only the fields you read with options.select, or count a list with options.aggregate."), SerializedChars, Budget)
+				: FString::Printf(TEXT("Result exceeded the gateway safety limit (%lld chars). Keep only the fields you read with options.select, count a list with options.aggregate, or narrow the request with one of this capability's own filter parameters."), SerializedChars));
 			TooLarge.bHasResultChars = true;
 			TooLarge.ResultChars = SerializedChars;
 			return McpBuildErrorReceipt(CapabilityId, TooLarge, Context, NarrowingGuidance(CapabilityId));

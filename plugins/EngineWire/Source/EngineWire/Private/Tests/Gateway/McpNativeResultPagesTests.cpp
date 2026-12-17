@@ -56,7 +56,7 @@ bool FMcpNativeResultPagesReadThroughTest::RunTest(const FString& Parameters)
 	(void)Parameters;
 	FMcpPageOwner Owner = PagesTestOwner(TEXT("scoped:reader"));
 	Owner.ReadAs = MakeShared<FJsonObject>();
-	Owner.ReadAs->SetArrayField(TEXT("select"), {MakeShared<FJsonValueString>(TEXT("assets.index"))});
+	Owner.ReadAs->SetArrayField(TEXT("select"), {MakeShared<FJsonValueString>(TEXT("assets.path"))}); // the long field: it still pages
 	FMcpResultPage Page;
 	if (!TestTrue(TEXT("an oversized array pages"), McpFirstResultPage(PagesTestResult(60, 300), PagesTestBudget, Owner, Page)))
 	{
@@ -256,6 +256,33 @@ bool FMcpNativeResultPagesSeveralListsTest::RunTest(const FString& Parameters)
 	{
 		TestEqual(TEXT("every row of every list is read"), Read.FindRef(Field), 20);
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FMcpNativeResultPagesAsReadTest,
+	"EngineWire.Gateway.ResultPages.AsRead",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpNativeResultPagesAsReadTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	// 60 rows of some 320 characters. Under the first call's select a page holds what the caller reads of them.
+	FMcpPageOwner Trimmed = PagesTestOwner(TEXT("scoped:reader"));
+	Trimmed.ReadAs = MakeShared<FJsonObject>();
+	Trimmed.ReadAs->SetArrayField(TEXT("select"), {MakeShared<FJsonValueString>(TEXT("assets.index"))});
+	FMcpResultPage Whole;
+	FMcpResultPage AsRead;
+	TestTrue(TEXT("whole rows page"), McpFirstResultPage(PagesTestResult(60, 300), PagesTestBudget, PagesTestOwner(TEXT("scoped:reader")), Whole));
+	TestTrue(TEXT("trimmed rows page"), McpFirstResultPage(PagesTestResult(60, 300), PagesTestBudget, Trimmed, AsRead));
+	TestTrue(TEXT("a page of whole rows holds some of them"), PagesTestNumber(Whole.Page, TEXT("returned")) < 30);
+	TestEqual(TEXT("read by index alone, one page holds them all"), PagesTestNumber(AsRead.Page, TEXT("returned")), 60);
+	TestEqual(TEXT("and the page still carries the whole rows for the receipt to trim"),
+		AsRead.Result->GetArrayField(TEXT("assets"))[0]->AsObject()->GetStringField(TEXT("path")).Len(), 300);
+	// A row too large for a page whole still pages when what is read of it fits.
+	FMcpResultPage Big;
+	TestFalse(TEXT("a row over the budget does not page whole"), McpFirstResultPage(PagesTestResult(3, 9000), PagesTestBudget, PagesTestOwner(TEXT("scoped:reader")), Big));
+	TestTrue(TEXT("it pages when only its index is read"), McpFirstResultPage(PagesTestResult(3, 9000), PagesTestBudget, Trimmed, Big));
 	return true;
 }
 

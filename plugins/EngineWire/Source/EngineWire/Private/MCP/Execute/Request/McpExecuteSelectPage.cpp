@@ -1,31 +1,11 @@
-// The page size for a reply under options.select / omit (see the header).
+// A reply's size as the caller reads it under options.select / omit (see the header).
 
 #include "MCP/Execute/Request/McpExecuteSelectPage.h"
 #include "MCP/Execute/Request/McpExecuteSelect.h"
-#include "MCP/Execute/McpNativeGatewayReceipt.h"
 #include "MCP/Execute/McpNativeReceiptRedaction.h"
 
 namespace McpExecuteSelect
 {
-int32 PageCharsFor(const TSharedPtr<FJsonObject>& Options, const TSharedPtr<FJsonObject>& Data, int32 PageChars)
-{
-	if (!Wants(Options) || !Data.IsValid())
-	{
-		return PageChars;
-	}
-	TArray<FString> Ignored; // the warnings come once, when the receipt applies select itself
-	int64 Whole = 0;
-	int64 Selected = 0;
-	McpSerializedResultExceeds(Data, 0, &Whole);
-	McpSerializedResultExceeds(Apply(Options, Data, Ignored), 0, &Selected);
-	if (Selected <= 0 || Whole <= Selected)
-	{
-		return PageChars;
-	}
-	const int64 Scaled = static_cast<int64>(PageChars) * Whole / Selected;
-	return static_cast<int32>(FMath::Clamp<int64>(Scaled, PageChars, McpReplyCharBudget));
-}
-
 bool Trims(const TSharedPtr<FJsonObject>& Options)
 {
 	return Options.IsValid() && (Options->HasField(TEXT("select")) || Options->HasField(TEXT("omit")));
@@ -58,5 +38,27 @@ int64 CharsAsRead(const TSharedPtr<FJsonObject>& Options, const TSharedPtr<FJson
 	int64 Chars = 0;
 	McpSerializedResultExceeds(Apply(Options, Data, Ignored), 0, &Chars);
 	return Chars;
+}
+
+int64 CharsRead(const TSharedPtr<FJsonObject>& Options, const TSharedPtr<FJsonObject>& Data)
+{
+	int64 Whole = 0;
+	McpSerializedResultExceeds(Data, 0, &Whole);
+	if (!Trims(Options) || !Data.IsValid())
+	{
+		return Whole;
+	}
+	const TSharedPtr<FJsonObject> Folded = MakeShared<FJsonObject>();
+	Folded->SetObjectField(TEXT("details"), Data);
+	// {"details": } around the part is 12 characters, which are not the part's own.
+	return FMath::Min(Whole, CharsAsRead(Options, Data) + FMath::Max<int64>(0, CharsAsRead(Options, Folded) - 12));
+}
+
+int64 ItemCharsRead(const TSharedPtr<FJsonObject>& Options, const FString& Field, const TSharedPtr<FJsonValue>& Item)
+{
+	// The item inside its list, as a path names it; {"<field>":[ ]} around it is the field's length and 7 characters.
+	const TSharedPtr<FJsonObject> Holder = MakeShared<FJsonObject>();
+	Holder->SetArrayField(Field, {Item});
+	return FMath::Max<int64>(0, CharsRead(Options, Holder) - Field.Len() - 7);
 }
 } // namespace McpExecuteSelect

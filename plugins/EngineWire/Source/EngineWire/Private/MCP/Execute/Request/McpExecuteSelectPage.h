@@ -3,17 +3,12 @@
 #include "CoreMinimal.h"
 #include "Dom/JsonObject.h"
 
-// The default page (McpReplyPageChars) is meant to hold that much of what the caller reads. With options.select or
-// options.omit the reply keeps only part of each row, so a page measured on the whole rows held a fraction of it: a
-// level read as label, location and bounds came back 10 actors a page. McpExecuteSelectPage.cpp.
+// A reply under options.select / options.omit is judged on what the caller reads of it: its limits (the receipt
+// builder holds them against CharsAsRead) and its pages (the pager sizes every row with ItemCharsRead). Measured on
+// the whole rows, a page held a fraction of what was asked for: a level read as label, location and bounds came back
+// 10 actors a page. McpExecuteSelectPage.cpp.
 namespace McpExecuteSelect
 {
-/**
- * The page size, in characters of Data's whole rows, whose rows come to about PageChars once select and omit are
- * applied: PageChars without select or omit, else PageChars scaled by the whole size over the selected size, never
- * below PageChars and never past McpReplyCharBudget (a page of whole rows must still pass the safety limit).
- */
-int32 PageCharsFor(const TSharedPtr<FJsonObject>& Options, const TSharedPtr<FJsonObject>& Data, int32 PageChars);
 /** True when the options carry select or omit: the reply is trimmed to what the caller asked to read. (Wants is also
  *  true for the options that only ride to the receipt with them.) */
 bool Trims(const TSharedPtr<FJsonObject>& Options);
@@ -27,4 +22,13 @@ TSharedPtr<FJsonObject> TrimOptions(const TSharedPtr<FJsonObject>& Options);
  * it had asked not to be sent.
  */
 int64 CharsAsRead(const TSharedPtr<FJsonObject>& Options, const TSharedPtr<FJsonObject>& Data);
+/**
+ * The room a part of a result takes in a reply, for the pager, which holds the result as the handler sent it: its
+ * whole size, or under select and omit what they keep of it. A path names the data as the reply shows it, where a
+ * field the output schema does not declare sits under details, so the part is read in both places and the two
+ * readings are added: an upper bound, never more than the whole.
+ */
+int64 CharsRead(const TSharedPtr<FJsonObject>& Options, const TSharedPtr<FJsonObject>& Data);
+/** One item of the top-level list Field, sized the same way: its own characters, without the list around it. */
+int64 ItemCharsRead(const TSharedPtr<FJsonObject>& Options, const FString& Field, const TSharedPtr<FJsonValue>& Item);
 } // namespace McpExecuteSelect

@@ -1,5 +1,5 @@
-// McpExecuteSelectPageTests.cpp — under options.select the default page is sized on what the caller reads
-// (McpExecuteSelectPage.cpp).
+// McpExecuteSelectPageTests.cpp — under options.select a reply's limits and its pages are sized on what the caller
+// reads (McpExecuteSelectPage.cpp).
 
 #include "MCP/Execute/Request/McpExecuteSelectPage.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
@@ -39,13 +39,16 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpExecuteSelectPageTest, "EngineWire.Gateway.
 bool FMcpExecuteSelectPageTest::RunTest(const FString& Parameters)
 {
 	const TSharedPtr<FJsonObject> Rows = SelectPageRows(200, 300);
-	TestEqual(TEXT("without select the page is the default"), McpExecuteSelect::PageCharsFor(nullptr, Rows, 5000), 5000);
-	TestEqual(TEXT("selecting every field keeps the default"), McpExecuteSelect::PageCharsFor(SelectPageOptions(TEXT("actors")), Rows, 5000), 5000);
-	const int32 Labels = McpExecuteSelect::PageCharsFor(SelectPageOptions(TEXT("actors.label")), Rows, 5000);
-	TestTrue(TEXT("selecting the labels widens the page in whole-row characters"), Labels > 5000 * 10);
-	TestTrue(TEXT("never past the safety limit"), Labels <= McpReplyCharBudget);
-	const int32 Small = McpExecuteSelect::PageCharsFor(SelectPageOptions(TEXT("actors.label")), SelectPageRows(200, 10), 5000);
-	TestTrue(TEXT("a page widens by how much select leaves out"), Small > 5000 && Small < Labels);
+	// A row takes the room the caller reads of it: {"label":"Actor0","wide":"www..."} whole, {"label":"Actor0"} by label.
+	const TSharedPtr<FJsonValue> Row = Rows->GetArrayField(TEXT("actors"))[0];
+	const int64 WholeRow = McpExecuteSelect::ItemCharsRead(nullptr, TEXT("actors"), Row);
+	TestEqual(TEXT("without select a row is sized whole"), WholeRow, static_cast<int64>(328)); // 28 around its 300 w's
+	TestEqual(TEXT("under select, by the fields kept of it"), McpExecuteSelect::ItemCharsRead(SelectPageOptions(TEXT("actors.label")), TEXT("actors"), Row), static_cast<int64>(18));
+	TestEqual(TEXT("selecting every field is the whole row"), McpExecuteSelect::ItemCharsRead(SelectPageOptions(TEXT("actors")), TEXT("actors"), Row), WholeRow);
+	TestEqual(TEXT("a row the select reads nothing of takes no room"), McpExecuteSelect::ItemCharsRead(SelectPageOptions(TEXT("count")), TEXT("actors"), Row), static_cast<int64>(0));
+	// A list the output schema does not declare is shown under details, and a path names it there.
+	const int64 Folded = McpExecuteSelect::ItemCharsRead(SelectPageOptions(TEXT("details.actors.label")), TEXT("actors"), Row);
+	TestTrue(TEXT("a path under details sizes the row it would read there"), Folded >= 18 && Folded < 40);
 	// A reply too large whole is not too large when what the caller keeps of it fits the limit.
 	TestTrue(TEXT("the rows as a whole are over the limit"), McpSerializedResultExceeds(Rows, 6000));
 	const int64 LabelChars = McpExecuteSelect::CharsAsRead(SelectPageOptions(TEXT("actors.label")), Rows);

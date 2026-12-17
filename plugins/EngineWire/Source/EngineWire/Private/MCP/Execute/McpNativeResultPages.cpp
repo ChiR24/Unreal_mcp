@@ -10,6 +10,7 @@
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "MCP/Execute/McpNativeReceiptRedaction.h"
+#include "MCP/Execute/Request/McpExecuteSelectPage.h"
 #include "MCP/Execute/Results/McpResultPageTables.h"
 
 #include "HAL/CriticalSection.h"
@@ -32,7 +33,7 @@ struct FMcpKeptResult
 	TArray<FString> Fields; // the arrays paged, in the result's order: the largest alone, or every one
 	TArray<int32> Starts; // where each of them begins in Items
 	TArray<TSharedPtr<FJsonValue>> Items; // their items, one array after another
-	TArray<int64> Sizes;
+	TArray<int64> Sizes; // each item's characters as the caller reads it: whole, or what the owner's select and omit keep
 	TSet<int32> Issued; // the offsets this result's pages handed out
 	double Expires = 0.0;
 	int64 Budget = 0; // the first page's: a later page never takes more, so options.maxReplyChars holds to the end
@@ -88,6 +89,8 @@ int64 McpPageOverheadChars(const FMcpKeptResult& Entry)
 }
 
 // Keeps Fields of Result (Rest is everything else); false when the rest alone, or one item alone, is too large for a reply.
+// Sizes are what the caller reads (McpExecuteSelectPage.h): under select and omit a page holds as many rows as their
+// kept fields fill, under options.maxReplyChars too, where a page of whole rows held one asset name at 1,200.
 // The first page also names each list's columns (First), so an item has to fit beside them.
 bool McpKeepArrays(const TSharedPtr<FJsonObject>& Result, const TArray<FString>& Fields, int64 Budget, const FMcpPageOwner& Owner,
                    FMcpKeptResult& Entry, McpResultPageTables::FFirstPage& First)
@@ -103,10 +106,12 @@ bool McpKeepArrays(const TSharedPtr<FJsonObject>& Result, const TArray<FString>&
 		Entry.Items.Append(Result->GetArrayField(Field));
 		Entry.Rest->RemoveField(Field);
 	}
-	const int64 Room = Budget - McpObjectChars(Entry.Rest) - McpPageOverheadChars(Entry) - First.Name(Entry.Items, Entry.Starts, Budget);
-	for (const TSharedPtr<FJsonValue>& Item : Entry.Items)
+	const int64 Room = Budget - McpExecuteSelect::CharsRead(Owner.ReadAs, Entry.Rest) - McpPageOverheadChars(Entry)
+		- First.Name(Entry.Items, Entry.Starts, Budget);
+	for (int32 Index = 0, List = 0; Index < Entry.Items.Num(); ++Index)
 	{
-		const int64 Chars = McpArrayChars(TArray<TSharedPtr<FJsonValue>>({Item})) - 2;
+		while (List + 1 < Entry.Starts.Num() && Index >= Entry.Starts[List + 1]) ++List;
+		const int64 Chars = McpExecuteSelect::ItemCharsRead(Owner.ReadAs, Fields[List], Entry.Items[Index]);
 		if (Chars + 1 > Room)
 		{
 			return false;
@@ -120,7 +125,7 @@ bool McpKeepArrays(const TSharedPtr<FJsonObject>& Result, const TArray<FString>&
 // Extra: what the page carries beyond a later one's share (the first page's columns and queryCall).
 void McpSlicePage(FMcpKeptResult& Entry, const FString& Id, int32 Offset, int64 Budget, double Now, FMcpResultPage& Out, int64 Extra = 0)
 {
-	const int64 Room = Budget - McpObjectChars(Entry.Rest) - McpPageOverheadChars(Entry) - Extra;
+	const int64 Room = Budget - McpExecuteSelect::CharsRead(Entry.Owner.ReadAs, Entry.Rest) - McpPageOverheadChars(Entry) - Extra;
 	int64 Used = 0;
 	int32 End = Offset;
 	while (End < Entry.Items.Num() && (End == Offset || Used + Entry.Sizes[End] + 1 <= Room))
@@ -246,7 +251,13 @@ bool McpFirstResultPage(const TSharedPtr<FJsonObject>& Result, int64 Budget, con
 	// counted in its head while the handle sat unused, since nothing in the reply said what reads it.
 	const FString Id = FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphens);
 	First.OfferQuery(McpResultPageTables::Handle(Id, Entry.Fields.Num(), 0),
-	                 Budget - McpObjectChars(Entry.Rest) - McpPageOverheadChars(Entry) - First.Chars, Entry.Sizes);
+	                 Budget - McpExecuteSelect::CharsRead(Owner.ReadAs, Entry.Rest) - McpPageOverheadChars(Entry) - First.Chars, Entry.Sizes);
+	// The tables hold whole rows inside a budget of their own: under select and omit Sizes say only what is read of them.
+	TArray<int64> Whole;
+	for (int32 Index = 0; Owner.ReadAs.IsValid() && Index < Entry.Items.Num(); ++Index)
+	{
+		Whole.Add(McpArrayChars(TArray<TSharedPtr<FJsonValue>>({Entry.Items[Index]})) - 2);
+	}
 
 	const double Now = FPlatformTime::Seconds();
 	FScopeLock Lock(&McpPagesMutex());
@@ -269,7 +280,7 @@ bool McpFirstResultPage(const TSharedPtr<FJsonObject>& Result, int64 Budget, con
 	// Each paged list is also kept whole as a typed table under its handle: system_control query_result filters,
 	// groups, aggregates or diffs it without the call running again. Kept before the page is cut, which names a handle
 	// (and the first page the call that queries it) only for a table that is held.
-	if (!McpResultPageTables::Keep(Id, Owner, Stored.Fields, Stored.Starts, Stored.Items, Stored.Sizes)) First.QueryCall.Reset();
+	if (!McpResultPageTables::Keep(Id, Owner, Stored.Fields, Stored.Starts, Stored.Items, Whole.Num() > 0 ? Whole : Stored.Sizes)) First.QueryCall.Reset();
 	McpSlicePage(Stored, Id, 0, Budget, Now, Out, First.Chars);
 	First.Put(Out);
 	// The image goes out once, with the first page: later pages have the flat budget, and an image kept in Rest left
