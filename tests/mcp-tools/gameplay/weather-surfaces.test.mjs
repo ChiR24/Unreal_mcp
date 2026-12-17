@@ -238,8 +238,9 @@ const testCases = [
     { path: `${R}.undo.undoable`, equals: true, label: 'the replacement is one undo step' }] },
   { scenario: 'VERIFY: three street probes still, not six', toolName: 'control_actor', arguments: { action: 'find_by_name', name: `WProbeS_${ts}_` }, expected: 'success', assertions: [
     { path: `${R}.count`, equals: 3, label: 'each old probe was taken away' }] },
-  { scenario: 'VERIFY: the first street probe runs the Blueprint named', toolName: 'control_actor', arguments: { action: 'get', actorName: `WProbeS_${ts}_0` }, expected: 'success', assertions: [
-    { path: `${R}.class`, includes: 'BP_StreetProbes', label: 'its class' }] },
+  { scenario: 'VERIFY: the first street probe runs the Blueprint named', toolName: 'control_actor', arguments: { action: 'find_by_name', name: `WProbeS_${ts}_0` }, expected: 'success', assertions: [
+    { path: `${R}.actors`, length: 1, label: 'one probe answers to the label' },
+    { path: `${R}.actors.0.class`, includes: 'BP_StreetProbes', label: 'its class' }] },
   { scenario: 'RUN: the replaced street probes in the running game', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:movedTest}'] }, expected: 'success', timeoutMs: 900000, assertions: [
     { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
   { scenario: 'COMPILE: the street again, naming no probe Blueprint: its probes keep the one they run', toolName: 'animation_physics', arguments: { action: 'compile_weather_surfaces', actorNames: [STREET], precipitation: 'snow', rateMmH: 2, hours: 2, ...SAMPLE, weatherFolder: `${DIR}/Street`, keepPlayTest: true, probePrefix: `WProbeS_${ts}`, probesCovered: 1, probesPartial: 1 }, expected: 'success', timeoutMs: 600000, captureResult: { key: 'keptTest', fromField: 'result.playTest.id' }, assertions: [
