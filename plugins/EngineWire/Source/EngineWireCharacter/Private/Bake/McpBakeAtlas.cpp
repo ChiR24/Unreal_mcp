@@ -29,8 +29,9 @@ void Bounds(TArrayView<const FVector2d> Points, double Angle, FVector2d& OutMin,
 }
 } // namespace
 
-double MinAreaRect(TArrayView<const FVector2d> Points, FVector2d& OutMin, FVector2d& OutSize)
+double MinAreaRect(TArrayView<const FVector2d> Points, FVector2d& OutMin, FVector2d& OutSize, const std::atomic<bool>* Stop)
 {
+	auto Stopped = [Stop]() { return Stop && Stop->load(std::memory_order_relaxed); };
 	// The convex hull (Andrew's monotone chain), then every hull edge as a side of the rectangle: the smallest one has a
 	// side on the hull (Freeman and Shapira).
 	TArray<FVector2d> Sorted(Points.GetData(), Points.Num());
@@ -41,6 +42,7 @@ double MinAreaRect(TArrayView<const FVector2d> Points, FVector2d& OutMin, FVecto
 		const int32 Base = Hull.Num();
 		for (int32 I = 0; I < Sorted.Num(); ++I)
 		{
+			if ((I & 65535) == 0 && Stopped()) return 0.0;
 			const FVector2d& P = Sorted[Pass == 0 ? I : Sorted.Num() - 1 - I];
 			while (Hull.Num() >= Base + 2 && Cross(Hull[Hull.Num() - 2], Hull.Last(), P) <= 0.0) Hull.Pop();
 			Hull.Add(P);
@@ -50,6 +52,7 @@ double MinAreaRect(TArrayView<const FVector2d> Points, FVector2d& OutMin, FVecto
 	double Best = 0.0, BestArea = TNumericLimits<double>::Max();
 	for (int32 I = 0; I < Hull.Num(); ++I)
 	{
+		if (Stopped()) return 0.0; // each side tried reads the whole hull
 		const FVector2d E = Hull[(I + 1) % Hull.Num()] - Hull[I];
 		if (E.SizeSquared() <= 0.0) continue;
 		const double Angle = -FMath::Atan2(E.Y, E.X);
@@ -116,9 +119,14 @@ TArray<FChart> FindCharts(TArrayView<const FVector3d> Pos, TArrayView<const FVec
 	}
 	for (FChart& Chart : Charts)
 	{
+		for (int32 I = 0; I < Chart.Triangles.Num(); ++I)
+		{
+			if (Stopped(I)) return {};
+			const int32 T = Chart.Triangles[I];
+			Chart.Points.Append({Uv[T * 3], Uv[T * 3 + 1], Uv[T * 3 + 2]});
+		}
+		Chart.Angle = Chart.Angle0 = MinAreaRect(Chart.Points, Chart.RectMin, Chart.RectSize, Stop);
 		if (Stopped(0)) return {};
-		for (const int32 T : Chart.Triangles) Chart.Points.Append({Uv[T * 3], Uv[T * 3 + 1], Uv[T * 3 + 2]});
-		Chart.Angle = Chart.Angle0 = MinAreaRect(Chart.Points, Chart.RectMin, Chart.RectSize);
 	}
 	return Charts;
 }

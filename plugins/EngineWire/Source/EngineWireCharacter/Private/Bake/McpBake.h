@@ -70,10 +70,13 @@ struct FChart
 };
 
 /** Charts of triangles over corner UVs Uv (3 per triangle) and corner positions Pos (3 per triangle). Once Stop is set
- *  it ends at its next check (every 65536 corners or triangles, and every chart) with no chart: the caller drops it. */
+ *  it ends at its next check (every 65536 corners or triangles, inside each chart too, and every side MinAreaRect tries)
+ *  with no chart: the caller drops it. */
 TArray<FChart> FindCharts(TArrayView<const FVector3d> Pos, TArrayView<const FVector2d> Uv, const std::atomic<bool>* Stop = nullptr);
-/** The angle that turns Points (a chart's UVs) to their smallest-area bounding rectangle, and that rectangle. */
-double MinAreaRect(TArrayView<const FVector2d> Points, FVector2d& OutMin, FVector2d& OutSize);
+/** The angle that turns Points (a chart's UVs) to their smallest-area bounding rectangle, and that rectangle. Once Stop
+ *  is set it ends at its next check (every 65536 points of the hull, every hull side tried) with the best so far, which
+ *  the caller drops. */
+double MinAreaRect(TArrayView<const FVector2d> Points, FVector2d& OutMin, FVector2d& OutSize, const std::atomic<bool>* Stop = nullptr);
 /** Packs the charts' shapes (each density-scaled by Scale) onto at most Tiles unit tiles of Cells x Cells cells, with
  *  Margin (UV) clear round each; false when they do not fit. */
 bool Pack(TArray<FChart>& Charts, double Scale, int32 Tiles, double Margin, int32 Cells);
