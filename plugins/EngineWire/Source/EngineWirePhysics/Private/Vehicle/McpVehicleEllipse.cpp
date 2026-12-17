@@ -5,6 +5,7 @@
 #include "Vehicle/McpVehicleEllipse.h"
 
 #include "Foundation/Solvers/Validated/McpDualTune.h"
+#include "McpPhysicsLatent.h"
 
 namespace McpVehicle::Spin
 {
@@ -101,11 +102,12 @@ struct FBoundary
     bool bAffine;
     int32 Patches = 0;
     int32 MaxPatches = 0;
+    const McpPhysicsLatent::FDeadline& Deadline;
 
     /** dV/dt < 0 on the boundary for angles [A0, A1] and inputs [S0, S1]. */
     bool Inwards(double A0, double A1, double S0, double S1, int32 Depth)
     {
-        if (++Patches > MaxPatches)
+        if (++Patches > MaxPatches || Deadline.Passed())
         {
             return false;
         }
@@ -244,9 +246,25 @@ FTaylorModel Level(const FEllipse& E, const FTaylorModel& Lat, const FTaylorMode
     return D0 * D0 * E.P[0][0] + D0 * D1 * (2.0 * E.P[0][1]) + D1 * D1 * E.P[1][1];
 }
 
-bool Inwards(const FVehicle& V, double U, const FInputs& In, const FEllipse& E, double Root, bool bAffine, int32 MaxPatches)
+bool Inwards(const FVehicle& V, double U, const FInputs& In, const FEllipse& E, double Root, bool bAffine, int32 MaxPatches, const McpPhysicsLatent::FDeadline& Deadline)
 {
-    FBoundary Boundary{V, U, In, E, Root, bAffine, 0, MaxPatches};
+    FBoundary Boundary{V, U, In, E, Root, bAffine, 0, MaxPatches, Deadline};
     return Boundary.Inwards(0.0, 2.0 * PI, In.Lo, In.Hi, 16);
+}
+
+/** Where the steady turn of a held input keeps a wheel at its grip edge (within 3%), the sideslip there is restored by
+ *  nothing past it (a clipped wheel's force does not grow), so no ellipse about it is inward: said, for the why. */
+FString EdgeOf(const FVehicle& V, double U, const TArray<double>& Delta)
+{
+    const FSteady Turn = SteadyTurn(V, U, Delta);
+    FString Wheels;
+    for (int32 I = 0; Turn.bFound && I < Turn.GripUse.Num(); ++I)
+    {
+        if (FMath::Abs(Turn.GripUse[I] - 1.0) < 0.03)
+        {
+            Wheels += FString::Printf(TEXT("%s%d (%s)"), Wheels.IsEmpty() ? TEXT("") : TEXT(", "), I, V.Wheels[I].Axle == 0 ? TEXT("front") : TEXT("rear"));
+        }
+    }
+    return Wheels.IsEmpty() ? FString() : FString::Printf(TEXT("; its steady turn holds wheels %s at their grip edge, where a clipped tyre's force no longer restores the sideslip"), *Wheels);
 }
 } // namespace McpVehicle::Spin

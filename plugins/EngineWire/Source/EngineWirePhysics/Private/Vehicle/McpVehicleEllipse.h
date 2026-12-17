@@ -3,6 +3,11 @@
 
 #include "Vehicle/McpVehicleProof.h"
 
+namespace McpPhysicsLatent
+{
+struct FDeadline;
+}
+
 // The spin proof's invariant ellipse (McpVehicleEllipse.cpp): about a box of held inputs' steady turns, with its boundary
 // checked inward by Taylor-model branch and bound.
 namespace McpVehicle::Spin
@@ -42,6 +47,9 @@ bool EllipseAt(const FVehicle& V, double U, const FInputs& In, FEllipse& Out);
 FTaylorModel Level(const FEllipse& E, const FTaylorModel& Lat, const FTaylorModel& Yaw, const FTaylorModel& S);
 
 /** Whether the level set V = Root^2 moves inwards everywhere on it, for every input of the box (at most MaxPatches
- *  patches of boundary angle and input). */
-bool Inwards(const FVehicle& V, double U, const FInputs& In, const FEllipse& E, double Root, bool bAffine, int32 MaxPatches);
+ *  patches of boundary angle and input, and none once Deadline has passed). */
+bool Inwards(const FVehicle& V, double U, const FInputs& In, const FEllipse& E, double Root, bool bAffine, int32 MaxPatches, const McpPhysicsLatent::FDeadline& Deadline);
+
+/** Where the steady turn of the held steer Delta keeps a wheel at its grip edge: said, for an unproved box's why. */
+FString EdgeOf(const FVehicle& V, double U, const TArray<double>& Delta);
 } // namespace McpVehicle::Spin
