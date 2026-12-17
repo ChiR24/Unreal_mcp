@@ -36,6 +36,9 @@
 #define MCP_HAS_METASOUND_FRONTEND_V2 0
 #endif
 
+// Only where its callers compile (the music and sweetener read-backs, on the UE 5.5+ builder): UE 5.3 and 5.4 have the
+// builder too, but neither the getter nor per-page defaults, so a body naming them would break every file that
+// includes this header there.
 #if MCP_HAS_METASOUND_FRONTEND_V2
 namespace McpMetaSoundCompat
 {
