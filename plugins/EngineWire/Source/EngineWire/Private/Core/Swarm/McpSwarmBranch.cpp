@@ -13,7 +13,6 @@
 #include "Engine/Level.h"
 #include "EngineUtils.h"
 #include "EngineWireSubsystem.h"
-#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
 #include "ScopedTransaction.h"
@@ -240,11 +239,13 @@ bool HandleBranch(UEngineWireSubsystem& Subsystem, const FString& RequestId, con
 		}
 		const TSharedPtr<FShelf> Shelf = Branch->Shelf;
 		const TArray<FString> Outside = Op == TEXT("merge") ? OutsideCaller(*Shelf) : TArray<FString>();
+		// Only a caller held to paths gets here (OutsideCaller), and what lies outside is another team's: neither named
+		// nor counted.
 		if (!Outside.IsEmpty())
 		{
-			Out->SetArrayField(TEXT("outside"), McpHandlerUtils::ToJsonStringArray(Outside));
-			Subsystem.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("Merging %s would write %d object(s) outside your allowed paths (outside[] names them). Nothing was merged; the branch stays shelved."),
-				*Name, Outside.Num()), Out, TEXT("PATH_NOT_PERMITTED"));
+			Subsystem.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("Merging %s would write outside your allowed paths (an object "
+				"it changed, or the current level its spawned actors are pasted into); what lies outside is neither named nor counted. Nothing was merged; "
+				"the branch stays shelved."), *Name), Out, TEXT("PATH_NOT_PERMITTED"));
 			return true;
 		}
 		Logs.RemoveAll([&](const FAgentLog& Log) { return Log.Branch == Name; });

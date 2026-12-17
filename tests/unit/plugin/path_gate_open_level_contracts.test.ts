@@ -134,9 +134,9 @@ const sourceOf = (file: string): string => {
   return text;
 };
 
-// Bookkeeping and safety checks that must see the level whoever's it is. None puts the world in a reply: what two of
-// them add are paths McpReplyScope confines (the unsaved list's level and its inOpenLevel flag on a row it keeps only
-// inside the caller's paths, a branch merge's outside[]).
+// Bookkeeping and safety checks that must see the level whoever's it is. None puts the world in a reply: what one of
+// them adds is a path McpReplyScope confines (the unsaved list's level and its inOpenLevel flag on a row it keeps only
+// inside the caller's paths).
 const UNHELD_USERS = [
   'Core/Journal/McpChangeJournalEvents.cpp', // forgets the actors of the level just opened
   'Core/Journal/McpChangeJournalRestartReplay.cpp', // whether a level withheld is open, never its name
