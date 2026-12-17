@@ -9,7 +9,6 @@
 
 #include "Engine/Blueprint.h"
 #include "Kismet2/BlueprintEditorUtils.h"
-#include "Misc/Optional.h"
 #include "UObject/UnrealType.h"
 
 namespace McpBlueprintHandlers {
@@ -46,9 +45,15 @@ struct FKept {
     Property->InitializeValue(Value);
     Property->CopyCompleteValue(Value, Property->ContainerPtrToValuePtr<void>(CDO));
   }
-  ~FKept() {
-    Property->DestroyValue(Value);
-    FMemory::Free(Value);
+  ~FKept() { Release(); }
+  // Frees the kept value through the property. Done before a compile that rebuilds the class: the compile frees the
+  // property, and the value freed through it afterwards crashed the editor.
+  void Release() {
+    if (Value) {
+      Property->DestroyValue(Value);
+      FMemory::Free(Value);
+      Value = nullptr;
+    }
   }
   // A held caller's write that would change a copy outside its paths is refused, the class default as it was
   // (McpPropertyCdoComponents::ReachesOutsideCaller), as set_property and set_default refuse it.
@@ -133,9 +138,7 @@ bool McpApplyVariableDefault(UBlueprint *Blueprint, FName VarName,
     return false;
   }
   const TArray<UObject *> Followers = McpPropertyCdoPropagation::CollectFollowers(CDO, VarName.ToString());
-  // Freed through the property, so it is let go before a compile below rebuilds the class and frees that property.
-  TOptional<FKept> Kept;
-  Kept.Emplace(Property, CDO);
+  FKept Kept(Property, CDO);
   FString Text;
   if (McpJsonScalarToString(Value, Text)) {
     // Empty text is the zero value. The compiler skips an empty default and keeps the class default object's value,
@@ -148,7 +151,7 @@ bool McpApplyVariableDefault(UBlueprint *Blueprint, FName VarName,
       return false;
     }
     const TArray<UObject *> Changed = Changing(CDO, Property, Followers);
-    if (Kept->Refuses(Changed, OutError, OutCode)) {
+    if (Kept.Refuses(Changed, OutError, OutCode)) {
       return false;
     }
     Blueprint->NewVariables[Index].DefaultValue = Text;
@@ -160,10 +163,9 @@ bool McpApplyVariableDefault(UBlueprint *Blueprint, FName VarName,
     return false;
   }
   const TArray<UObject *> Changed = Changing(CDO, Property, Followers);
-  if (Kept->Refuses(Changed, OutError, OutCode)) {
+  if (Kept.Refuses(Changed, OutError, OutCode)) {
     return false;
   }
-  Kept.Reset();
   bool bExact = true;
   FString DefaultText = ExactText(Property, Property->ContainerPtrToValuePtr<void>(CDO), bExact);
   if (!bExact) {
@@ -173,6 +175,7 @@ bool McpApplyVariableDefault(UBlueprint *Blueprint, FName VarName,
   Blueprint->NewVariables[Index].DefaultValue = DefaultText;
   // Before the compile: it replaces the placed actors, and the followers would be the ones it threw away.
   FollowDefault(CDO, Property, Changed);
+  Kept.Release();
   FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
   McpSafeCompileBlueprint(Blueprint);
   return true;

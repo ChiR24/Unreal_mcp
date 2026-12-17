@@ -153,6 +153,14 @@ describe('a write to a default its copies follow is refused before anything chan
     expect(code('Domains/Blueprint/Variables/McpBPAddVariable.cpp')).toMatch(/McpApplyVariableDefault\(Blueprint, NewVar\.VarName, DefaultVal, DefaultError, &DefaultCode\)/u);
   });
 
+  it('a variable\'s kept default is freed before the compile that rebuilds its class and frees its property', () => {
+    const apply = sliceBetween(code('Domains/Blueprint/Variables/McpBPVariableObjectDefault.cpp'), 'bool McpApplyVariableDefault(', '\n}\n');
+    const release = apply.indexOf('Kept.Release();');
+    expect(release).toBeGreaterThan(apply.lastIndexOf('Kept.Refuses('));
+    expect(release).toBeLessThan(apply.indexOf('MarkBlueprintAsStructurallyModified(Blueprint)'));
+    expect(release).toBeLessThan(apply.indexOf('McpSafeCompileBlueprint(Blueprint)'));
+  });
+
   it('edit_scs set_property and set_transform check the placed components before the template is written', () => {
     const prop = code('Domains/SCS/McpSCSSetProp.cpp');
     const collision = prop.indexOf('Defaults.CaptureCollision();');
