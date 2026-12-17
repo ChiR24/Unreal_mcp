@@ -77,6 +77,11 @@ FMcpTunnel::EEnd FMcpTunnel::RunSession(FString& OutError, bool& bOutAttached)
 		}
 		QuietSpins = bMoved ? 0 : QuietSpins + 1;
 		KeepCertificate(Now);
+		if (Identity.HasExpired(FDateTime::UtcNow()))
+		{
+			OutError = TEXT("the tunnel's certificate expired and no renewal came");
+			return EEnd::Retry;
+		}
 	}
 	return bDone ? End : EEnd::Stop;
 }

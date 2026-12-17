@@ -194,7 +194,9 @@ code, query strings, tokens, session ids, a search's words and a call's paramete
   certificate, so it appears in no certificate transparency log. TLS ends inside the editor: the tunnel service relays
   ciphertext only. The tunnel's key, token and name are kept in `Saved/MCP/tunnel/<server>/` (each file created readable
   by your account only, on Windows too) and survive restarts, so the address stays the same. For a new address, delete
-  that folder while the editor is closed; connected apps then sign in again.
+  that folder while the editor is closed; connected apps then sign in again. The tunnel service renews the certificate;
+  one that expires before a renewal arrives is never served: the editor withdraws the public address and the tunnel shows
+  as failed until a newer certificate comes.
 - **Two doors**: the tunnel forwards only to the **Remote Access Port** (3001, loopback). Everything that arrives there is
   treated as the internet: an MCP request (`/mcp`, or the `/connect/<code>` address an app paired through) needs a
   Bearer token (an OAuth access token, or a scoped token as an API key), the capability token is refused there, and a

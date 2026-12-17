@@ -1,12 +1,18 @@
 // McpTunnelCertificateTests.cpp — the built-in tunnel's certificate rules, on keys and certificates made here: the
 // expiry is read from the certificate itself, a chain with a certificate that does not parse makes no TLS context (an
-// empty chain and a whole one do), and a certificate the server reports ready replaces the one in use only when it
-// differs, has not expired and loads with the key.
+// empty chain and a whole one do), a certificate the server reports ready replaces the one in use only when it
+// differs, has not expired and loads with the key, and a running tunnel whose certificate expires says it failed and
+// withdraws its address.
 
 #include "MCP/RemoteAccess/Tunnel/McpTunnelIdentity.h"
 
 #if WITH_DEV_AUTOMATION_TESTS && WITH_SSL
+#include "HAL/FileManager.h"
+#include "HAL/PlatformProcess.h"
+#include "HAL/PlatformTime.h"
+#include "MCP/RemoteAccess/Tunnel/McpTunnel.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
 
 #define UI OSSL_UI
 #if PLATFORM_WINDOWS
@@ -125,6 +131,64 @@ bool FMcpTunnelCertificateTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("an expired certificate is not taken"), McpTunnelKeys::ShouldTake(Candidate, Current, Now));
 	Candidate.CertificatePem = OtherKeys;
 	TestFalse(TEXT("nor one for another key"), McpTunnelKeys::ShouldTake(Candidate, Current, Now));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FMcpTunnelExpiryTest,
+	"EngineWire.RemoteAccess.TunnelExpiry",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpTunnelExpiryTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	if (FMcpTunnel::GetStatus().State != TEXT("off"))
+	{
+		AddInfo(TEXT("This editor runs its own tunnel, whose state this test would overwrite: checked where none runs."));
+		return true;
+	}
+	// A tunnel saved with a certificate 40 seconds from expiry, for a tunnel server nobody answers for (a closed port
+	// on this machine), so no renewal can come. Each start asks that server for a newer certificate first, for up to
+	// 16 seconds of retries.
+	const FString Api = TEXT("https://127.0.0.1:9");
+	const FString Directory = McpTunnelStore::Directory(Api);
+	ON_SCOPE_EXIT { IFileManager::Get().DeleteDirectory(*Directory, false, true); };
+	FMcpTunnelIdentity Saved;
+	Saved.Id = TEXT("expirytest");
+	Saved.Hostname = TEXT("tunnel-expiry.example.test");
+	Saved.Token = TEXT("expiry-test-token");
+	const bool bKey = McpTunnelKeys::MakeKeyAndCsr(Saved.Hostname, Saved.PrivateKeyPem, Saved.CsrPem);
+	Saved.CertificatePem = bKey ? TunnelTestCertificate(Saved.PrivateKeyPem, "tunnel-expiry.example.test", 6, -86400, 40)
+		: FString();
+	if (!TestTrue(TEXT("the tunnel is saved"), McpTunnelKeys::CertificateExpiry(Saved.CertificatePem, Saved.CertificateExpiry)
+		&& McpTunnelStore::SavePending(Directory, Saved) && McpTunnelStore::SaveCertificate(Directory, Saved)
+		&& McpTunnelStore::EnsureRoute(Directory, Saved)))
+	{
+		return false;
+	}
+	FMcpTunnelStatus Valid, Expired;
+	{
+		FMcpTunnel Tunnel(Api, [] { return 0; });
+		const double ServedBy = FPlatformTime::Seconds() + 30.0;
+		while (FPlatformTime::Seconds() < ServedBy && FMcpTunnel::GetStatus().Origin.IsEmpty())
+		{
+			FPlatformProcess::Sleep(0.1f);
+		}
+		Valid = FMcpTunnel::GetStatus();
+		const double FailedBy = FPlatformTime::Seconds() + 120.0;
+		while (FPlatformTime::Seconds() < FailedBy
+			&& !(FMcpTunnel::GetStatus().State == TEXT("failed") && Saved.CertificateExpiry <= FDateTime::UtcNow()))
+		{
+			FPlatformProcess::Sleep(0.25f);
+		}
+		Expired = FMcpTunnel::GetStatus();
+	}
+	TestTrue(TEXT("a saved certificate that has not expired is served at the tunnel's address while the server is away"),
+		Valid.Origin.EndsWith(TEXT(".tunnel-expiry.example.test")) && Valid.State != TEXT("failed"));
+	TestEqual(TEXT("once it has expired, the tunnel says it failed"), Expired.State, FString(TEXT("failed")));
+	TestTrue(TEXT("and why"), Expired.Error.Contains(TEXT("certificate expired")));
+	TestTrue(TEXT("and withdraws its address"), Expired.Origin.IsEmpty());
+	TestEqual(TEXT("the test's tunnel leaves no state behind"), FMcpTunnel::GetStatus().State, FString(TEXT("off")));
 	return true;
 }
 

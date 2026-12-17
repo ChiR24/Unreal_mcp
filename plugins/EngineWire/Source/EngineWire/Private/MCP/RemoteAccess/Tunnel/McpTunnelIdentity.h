@@ -23,6 +23,8 @@ struct FMcpTunnelIdentity
 	FString Route;
 
 	bool HasCertificate() const { return !CertificatePem.IsEmpty() && !PrivateKeyPem.IsEmpty(); }
+	/** Whether its certificate's leaf has expired at Now: no visitor's TLS handshake succeeds with it then. */
+	bool HasExpired(const FDateTime& Now) const { return CertificateExpiry <= Now; }
 };
 
 // OpenTunnel's provisioning (docs/protocol.md): a tunnel from the server, a P-256 key and CSR made here, the server's
