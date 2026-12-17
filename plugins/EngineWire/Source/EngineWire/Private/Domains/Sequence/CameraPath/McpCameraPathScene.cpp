@@ -9,13 +9,12 @@
 #include "Components/SplineMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Domains/ControlActor/Placement/McpPlacementMount.h"
-#include "Domains/Sequence/Planner/McpAutoEditPose.h"
+#include "Domains/Sequence/CameraPath/McpCameraPathMotion.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "LevelSequence.h"
 #include "MovieScene.h"
-#include "Sections/MovieScene3DTransformSection.h"
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
 #include "Domains/Geometry/Spatial/McpSpatialMeshes.h"
 #include "Components/DynamicMeshComponent.h"
@@ -26,26 +25,6 @@ namespace McpCameraPath
 namespace
 {
 constexpr int32 MaxClearanceMeshes = 96;
-
-// Whether an active transform section of the actor or an attach parent overlaps playback. Such an actor cannot be left
-// in the proof as its editor pose: clearance is baked once and the physics scene does not play the sequence.
-bool PoseMovesInPlayback(const McpAutoEdit::FPoseTrack& Pose, const TRange<FFrameNumber>& Playback)
-{
-    for (const UMovieScene3DTransformSection* Section : Pose.Sections)
-    {
-        if (Section && Section->IsActive() && !TRange<FFrameNumber>::Intersection(Section->GetRange(), Playback).IsEmpty())
-        {
-            return true;
-        }
-    }
-    return Pose.Parent && PoseMovesInPlayback(*Pose.Parent, Playback);
-}
-
-bool SequenceMovesActor(ULevelSequence& Sequence, AActor& Actor)
-{
-    const TRange<FFrameNumber> Playback = Sequence.GetMovieScene()->GetPlaybackRange();
-    return PoseMovesInPlayback(McpAutoEdit::TrackOf(Sequence, Actor), Playback);
-}
 
 // A visible mesh the clearance reader cannot turn into the triangles it draws (a skeletal or procedural mesh, for
 // instance, or a spline-deformed static mesh). Decals and invisible helper primitives are not solid obstacles.
@@ -176,9 +155,9 @@ int32 FScene::BuildClearance(const FBox& Region)
     }
     if (Animated.Num() > 0)
     {
-        Why.Add(FString::Printf(TEXT("%d mesh actor(s) move in the sequence, and moving obstacles are not part of the proof: %s"), Animated.Num(), *FString::Join(Animated, TEXT(", "))));
+        Why.Add(FString::Printf(TEXT("%d mesh actor(s) move, appear or vanish in the sequence, and changing obstacles are not part of the proof: %s"), Animated.Num(), *FString::Join(Animated, TEXT(", "))));
     }
-    if (Unsupported.Num() > 0) Why.Add(FString::Printf(TEXT("%d visible collision actor(s) are not static or dynamic meshes, so their surfaces are not part of the proof: %s"), Unsupported.Num(), *FString::Join(Unsupported, TEXT(", "))));
+    if (Unsupported.Num() > 0) Why.Add(FString::Printf(TEXT("%d visible mesh actor(s) have surfaces the proof cannot read, so those surfaces are not part of it: %s"), Unsupported.Num(), *FString::Join(Unsupported, TEXT(", "))));
     NotMeasured = FString::Join(Why, TEXT("; "));
     return Meshes.Num();
 #else
