@@ -8,6 +8,9 @@
 #if MCP_HAS_ANIM_SEQUENCE_FINISH_ASYNC_TASKS
 #include "AssetCompilingManager.h"
 #endif
+#if MCP_HAS_ANIM_SEQUENCE_COMPILING_MANAGER
+#include "Animation/IAnimationSequenceCompiler.h"
+#endif
 #include "Animation/Skeleton.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "EditorAssetLibrary.h"
@@ -89,19 +92,26 @@ void SetFrameRateVia(UAnimSequence *Sequence, const FFrameRate &Target) {
 
 namespace {
 void McpFinishAnimCompression(UAnimSequence *Sequence) {
+  if (!Sequence) { return; }
 #if MCP_HAS_ANIM_SEQUENCE_FINISH_ASYNC_TASKS
   // A new or edited sequence compresses in the background. Each model change clears its cached data and drops the
   // running compression task, and on UE 5.2 that drop waited forever on the task (the game thread hung): finish it.
-  if (Sequence) {
-    UObject *const Objects[] = {Sequence};
-    FAssetCompilingManager::Get().FinishCompilationForObjects(Objects);
-  }
+  UObject *const Objects[] = {Sequence};
+  FAssetCompilingManager::Get().FinishCompilationForObjects(Objects);
+#endif
+#if MCP_HAS_ANIM_SEQUENCE_COMPILING_MANAGER
+  // Where the engine has an animation compiling manager, only it reaches a sequence's compression. Left running, a
+  // compression a duplicated sequence started sampled the length it had then at the rate the edit gave it (a 6.27 s,
+  // 30 fps copy rekeyed to 100 Hz fell between samples, and compression asserted), and read the model mid-edit.
+  UE::Anim::IAnimSequenceCompilingManager::FinishCompilation({Sequence});
 #endif
 }
 } // namespace
 
 FMcpAnimModelEdit::FMcpAnimModelEdit(UAnimSequence &Sequence, const TCHAR *What)
-    : Controller((McpFinishAnimCompression(&Sequence), Sequence.GetController())) {
+    : Controller(Sequence.GetController()) {
+  // Finished once the controller is there, which can itself start a compression of a sequence just duplicated.
+  McpFinishAnimCompression(&Sequence);
   Controller.OpenBracket(FText::FromString(What));
 }
 
@@ -237,9 +247,7 @@ int32 ApplyProceduralBoneTracks(UAnimSequence *NewSequence,
     PositionKeys.Init(RefLocal.GetTranslation(), NumKeys);
     RotationKeys.Init(RefLocal.GetRotation(), NumKeys);
     ScaleKeys.Init(RefLocal.GetScale3D(), NumKeys);
-    TArray<int32> PositionKeyed;
-    TArray<int32> RotationKeyed;
-    TArray<int32> ScaleKeyed;
+    TArray<int32> PositionKeyed, RotationKeyed, ScaleKeyed;
 
     const TArray<TSharedPtr<FJsonValue>> *FramesArray = nullptr;
     if (TrackObject->TryGetArrayField(TEXT("frames"), FramesArray) &&
