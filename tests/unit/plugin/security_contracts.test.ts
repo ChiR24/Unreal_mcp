@@ -13,6 +13,27 @@ const privateSource = (...parts: string[]): string =>
     'utf8',
   );
 
+// The C++ with each line's // comment removed (a // inside a string literal stays), so a commented-out statement
+// does not count as code.
+const withoutLineComments = (source: string): string =>
+  source
+    .split('\n')
+    .map((line) => {
+      let inString = false;
+      for (let i = 0; i < line.length; i += 1) {
+        const ch = line[i];
+        if (inString && ch === '\\') {
+          i += 1;
+        } else if (ch === '"') {
+          inString = !inString;
+        } else if (!inString && ch === '/' && line[i + 1] === '/') {
+          return line.slice(0, i);
+        }
+      }
+      return line;
+    })
+    .join('\n');
+
 describe('plugin security contracts', () => {
   it('never delivers an automation response to an unrelated active socket', () => {
     const source = privateSource(
@@ -155,11 +176,11 @@ describe('plugin security contracts', () => {
   });
 
   it('refuses non-loopback WebSocket startup unless capability token is required and destroys the listen socket before returning (fail-closed)', () => {
-    const server = privateSource(
+    const server = withoutLineComments(privateSource(
       'Transport',
       'WebSocket',
       'McpBridgeWebSocketServer.cpp',
-    );
+    ));
     // The non-loopback bind branch couples LAN exposure to token auth and
     // refuses to start the listener (return 0) when the token is not required.
     // There is NO unauthenticated loopback fallback for the unsafe explicit
@@ -189,12 +210,23 @@ describe('plugin security contracts', () => {
     // reads from a plain socket. It destroys the listen socket and returns as the token refusal does.
     const tlsIdx = server.indexOf("to non-loopback '%s' without TLS");
     expect(tlsIdx).toBeGreaterThan(retIdx);
-    // The refusal is for TLS being off, and for that alone: joined to the token setting, a listener with the token
-    // required could start plain. Any spelling of "TLS is off" will do.
+    // It sits in that same branch, the one a LAN bind with Allow Non Loopback takes, not in the branch that falls
+    // back to loopback.
+    const lanIdx = server.indexOf('else if (bAllowNonLoopback)');
+    expect(lanIdx).toBeGreaterThan(-1);
+    expect(lanIdx).toBeLessThan(secIdx);
+    expect(server.slice(lanIdx, tlsIdx)).not.toMatch(/\}\s*else\b/u);
+    const fallbackIdx = server.indexOf('is not a loopback address and bAllowNonLoopback is false');
+    expect(fallbackIdx).toBeGreaterThan(tlsIdx);
+    // The refusal is for TLS being off, and for that alone: joined to any other setting, a listener could start
+    // plain. Any spelling of "TLS is off" will do.
     const tlsGuard = server.slice(server.lastIndexOf('if (', tlsIdx), tlsIdx);
-    const tlsCondition = tlsGuard.slice(0, tlsGuard.indexOf('{'));
-    expect(tlsCondition).toMatch(/!\s*bUseTls\b|\bbUseTls\s*==\s*false\b|\bfalse\s*==\s*bUseTls\b/u);
-    expect(tlsCondition).not.toContain('RequireCapabilityToken');
+    const tlsCondition = tlsGuard
+      .slice(0, tlsGuard.indexOf('{'))
+      .trim()
+      .replace(/^if\s*\(\s*/u, '')
+      .replace(/\s*\)$/u, '');
+    expect(tlsCondition).toMatch(/^(?:!\s*bUseTls|bUseTls\s*==\s*false|false\s*==\s*bUseTls)$/u);
     expect(server.slice(tlsIdx, server.indexOf('}', tlsIdx))).toMatch(/DestroyListenSocket\(\);\s*return 0;\s*$/u);
   });
 
