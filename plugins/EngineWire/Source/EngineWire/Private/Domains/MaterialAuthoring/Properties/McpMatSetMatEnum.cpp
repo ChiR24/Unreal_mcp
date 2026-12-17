@@ -175,11 +175,15 @@ bool HandleSetMaterialEnumProperty(UEngineWireSubsystem* Bridge, const FString& 
     return true;
   }
 
-  Target->Modify();
-  if (Instance) {
-    Setter->Override(Instance, Value);
-  } else {
-    Setter->Apply(Cast<UMaterial>(Target), Value);
+  {
+    // One undo step, ended before the recompile and the save: the Modify below recorded nothing without one.
+    const FMcpMaterialEditStep EditStep(Target, Payload);
+    Target->Modify();
+    if (Instance) {
+      Setter->Override(Instance, Value);
+    } else {
+      Setter->Apply(Cast<UMaterial>(Target), Value);
+    }
   }
   TSharedPtr<FJsonObject> Result = FinishPropertyEdit(RequestId, Payload, Target);
   Result->SetStringField(Setter->Field, Value);
@@ -204,12 +208,15 @@ bool HandleSetTwoSided(UEngineWireSubsystem* Bridge, const FString& RequestId, c
   // The contract declares `value`; `twoSided` stays as the spelling build_material_graph steps may carry.
   bool bTwoSided = true;
   if (!Payload->TryGetBoolField(TEXT("value"), bTwoSided)) { Payload->TryGetBoolField(TEXT("twoSided"), bTwoSided); }
-  Target->Modify();
-  if (UMaterialInstanceConstant* Instance = Cast<UMaterialInstanceConstant>(Target)) {
-    Instance->BasePropertyOverrides.bOverride_TwoSided = true;
-    Instance->BasePropertyOverrides.TwoSided = bTwoSided ? 1 : 0;
-  } else {
-    Cast<UMaterial>(Target)->TwoSided = bTwoSided ? 1 : 0;
+  {
+    const FMcpMaterialEditStep EditStep(Target, Payload); // one undo step, ended before the recompile and the save
+    Target->Modify();
+    if (UMaterialInstanceConstant* Instance = Cast<UMaterialInstanceConstant>(Target)) {
+      Instance->BasePropertyOverrides.bOverride_TwoSided = true;
+      Instance->BasePropertyOverrides.TwoSided = bTwoSided ? 1 : 0;
+    } else {
+      Cast<UMaterial>(Target)->TwoSided = bTwoSided ? 1 : 0;
+    }
   }
   TSharedPtr<FJsonObject> Result = FinishPropertyEdit(RequestId, Payload, Target);
   Result->SetBoolField(TEXT("twoSided"), Target->IsTwoSided());

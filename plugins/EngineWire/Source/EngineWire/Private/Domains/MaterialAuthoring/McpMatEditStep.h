@@ -14,7 +14,8 @@
 // rollback left the nodes in place. A batch opens one step and its steps nest in it, so the batch is one undo.
 struct FMcpMaterialEditStep
 {
-    /** Host: the loaded UMaterial or UMaterialFunction. Payload names the action the step is titled by. */
+    /** Host: the loaded UMaterial or UMaterialFunction, or a material instance whose overrides are about to change
+     *  (recorded by itself). Payload names the action the step is titled by. */
     FMcpMaterialEditStep(UObject* Host, const TSharedPtr<FJsonObject>& Payload);
 
 private:

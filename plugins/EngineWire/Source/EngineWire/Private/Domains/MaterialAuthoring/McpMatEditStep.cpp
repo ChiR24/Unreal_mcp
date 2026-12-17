@@ -22,13 +22,18 @@ FText Title(const TSharedPtr<FJsonObject>& Payload)
 FMcpMaterialEditStep::FMcpMaterialEditStep(UObject* Host, const TSharedPtr<FJsonObject>& Payload)
     : Transaction(McpMatEditStepParts::Title(Payload))
 {
+    if (!Host)
+    {
+        return;
+    }
+    Host->Modify(false);
+    // A material instance holds its overrides itself: there is no graph to record with it.
     UMaterial* Material = Cast<UMaterial>(Host);
     UMaterialFunction* Function = Cast<UMaterialFunction>(Host);
     if (!Material && !Function)
     {
         return;
     }
-    Host->Modify(false);
     if (UObject* Data = Material ? MCP_MATERIAL_GRAPH_HOLDER(Material) : MCP_MATERIAL_GRAPH_HOLDER(Function))
     {
         Data->Modify(false);

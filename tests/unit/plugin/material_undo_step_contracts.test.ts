@@ -36,3 +36,32 @@ describe('an edit of a material or material function graph', () => {
     expect(step).toContain('TEXT("Material: ") + Action');
   });
 });
+
+// A parameter's value (a material's default or an instance's override) and a material property (blend mode, shading
+// model, two-sided) were written with no undo step either: the property writers called Modify(), which records
+// nothing outside a transaction. Each is now a step that ends before the recompile and the save.
+describe('a material parameter value or property edit', () => {
+  it('records a material instance by itself: it has no graph', () => {
+    const step = read('McpMatEditStep.cpp');
+    const guard = step.indexOf('if (!Host)');
+    const record = step.indexOf('Host->Modify(false);');
+    const graphOnly = step.indexOf('if (!Material && !Function)');
+    expect(guard).toBeGreaterThan(-1);
+    expect(record).toBeGreaterThan(guard);
+    expect(graphOnly).toBeGreaterThan(record);
+  });
+
+  it('is a step around a parameter default on a material and around an override on an instance', () => {
+    const values = read('Parameters/McpMatParamValue.cpp');
+    expect(values).toMatch(/const FMcpMaterialEditStep EditStep\(BaseMaterial, Payload\);\s*bDefaultSet = Writer\.SetDefault\(BaseMaterial, Name, Available\);\s*\}/u);
+    expect(values).toMatch(/const FMcpMaterialEditStep EditStep\(Instance, Payload\);\s*Writer\.SetOverride\(Instance, Name\);\s*Instance->PostEditChange\(\);\s*\}/u);
+    // Ended before the save.
+    expect(values.indexOf('const FMcpMaterialEditStep EditStep(Instance, Payload);')).toBeLessThan(values.indexOf('bSave && McpSafeAssetSave(Instance)'));
+  });
+
+  it('is a step around a property edit, ended before the recompile and the save', () => {
+    const properties = read('Properties/McpMatSetMatEnum.cpp');
+    expect(properties.match(/const FMcpMaterialEditStep EditStep\(Target, Payload\);/gu)).toHaveLength(2);
+    expect(properties).toMatch(/const FMcpMaterialEditStep EditStep\(Target, Payload\);[^\n]*\n\s*Target->Modify\(\);\s*if \(Instance\) \{\s*Setter->Override\(Instance, Value\);\s*\} else \{\s*Setter->Apply\(Cast<UMaterial>\(Target\), Value\);\s*\}\s*\}\s*TSharedPtr<FJsonObject> Result = FinishPropertyEdit\(/u);
+  });
+});

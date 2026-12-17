@@ -53,7 +53,14 @@ void SetMaterialParameterValue(UEngineWireSubsystem* Bridge, const FString& Requ
       return;
     }
     TArray<FString> Available;
-    if (!Writer.SetDefault(BaseMaterial, Name, Available)) {
+    bool bDefaultSet = false;
+    {
+      // One undo step, ended before the recompile and the save: a parameter's value left none, so undo took back the
+      // call before it. A name that is not there changes nothing, and the buffer keeps no step for it.
+      const FMcpMaterialEditStep EditStep(BaseMaterial, Payload);
+      bDefaultSet = Writer.SetDefault(BaseMaterial, Name, Available);
+    }
+    if (!bDefaultSet) {
       Bridge->SendAutomationError(Socket, RequestId,
           FString::Printf(TEXT("%s parameter '%s' not found on base material. Available: [%s]"),
                           Writer.Kind, *ParamName, *FString::Join(Available, TEXT(", "))),
@@ -90,8 +97,12 @@ void SetMaterialParameterValue(UEngineWireSubsystem* Bridge, const FString& Requ
         TEXT("PARAMETER_NOT_FOUND"));
     return;
   }
-  Writer.SetOverride(Instance, Name);
-  Instance->PostEditChange();
+  {
+    // One undo step, as the instance editor's own edit is, ended before the save.
+    const FMcpMaterialEditStep EditStep(Instance, Payload);
+    Writer.SetOverride(Instance, Name);
+    Instance->PostEditChange();
+  }
   Instance->MarkPackageDirty();
   const bool bSaved = bSave && McpSafeAssetSave(Instance);
   TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
