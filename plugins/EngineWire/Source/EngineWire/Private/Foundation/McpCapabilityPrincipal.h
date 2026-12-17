@@ -91,6 +91,14 @@ namespace McpCapabilityPrincipal
 	// a dependent asset), so the shared save, delete and property-walk sinks ask this before they act.
 	ENGINEWIRE_API bool ActiveRequestPermitsPath(const FString& PackageName);
 
+	// Whether PackageName lies under one of Prefixes, outside any request: the rule ActiveRequestPermitsPath applies to
+	// the active principal's prefixes (an empty list permits nothing).
+	ENGINEWIRE_API bool PathWithinAny(const TArray<FString>& Prefixes, const FString& PackageName);
+
+	// One key for a set of prefixes, whatever order a caller's grant lists them in: what is counted per reach (live state
+	// revisions, the change journal's cursor) is kept by it, so callers held to the same paths share one count.
+	ENGINEWIRE_API FString PrefixSetKey(const TArray<FString>& Prefixes);
+
 	// The same for an object: an actor, or a component of one, counts as its level's map package (a World Partition
 	// actor's own package is under /Game/__ExternalActors__); anything else as its outermost package. True for null.
 	ENGINEWIRE_API bool ActiveRequestPermitsObject(const UObject* Object);

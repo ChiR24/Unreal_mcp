@@ -56,8 +56,33 @@ public:
 	/** Process-wide registry; the counters outlive any one session or reconnect. */
 	static FMcpLiveStateRevisions& Get();
 
-	/** Bump one state's revision. Called from editor/asset delegates on the game thread. */
+	/** Bump one state's revision, the whole editor's and every reach's (a change every caller sees). Called from
+	 *  editor/asset delegates on the game thread. */
 	void Advance(EMcpStateKind Kind);
+
+	/** Bump one state's revision for the whole editor, and for each reach whose prefixes Sees accepts (a change inside
+	 *  them). A caller held to content paths is told and pinned against its reach's revisions only, so another
+	 *  team's edits neither move what it reads nor refuse its pinned calls. */
+	void AdvanceWithin(EMcpStateKind Kind, TFunctionRef<bool(const TArray<FString>& Prefixes)> Sees);
+
+	/** The selection changed: the whole editor's revision moves, and a reach's only when Print, its own share of the
+	 *  selection, reads differently than at the last change. Game thread. */
+	void AdvanceSelection(TFunctionRef<uint32(const TArray<FString>& Prefixes)> Print);
+
+	/** How a new reach reads its share of the selection (the tracker's); called on the game thread only. */
+	void SetSelectionPrinter(TFunction<uint32(const TArray<FString>& Prefixes)> Printer);
+
+	/** The revisions a caller held to Prefixes reads and pins: its reach's, counted from the first time a caller holding
+	 *  them read or pinned (from McpInitialStateRevision). Empty Prefixes: the whole editor's, as Snapshot. */
+	FMcpLiveStateRevisionSnapshot SnapshotFor(const TArray<FString>& Prefixes);
+
+	/** CheckPreconditions against the revisions SnapshotFor gives Prefixes. */
+	bool CheckPreconditionsFor(
+		const TArray<FString>& Prefixes,
+		const TMap<EMcpStateKind, int64>& Expected,
+		EMcpStateKind& OutKind,
+		int64& OutExpected,
+		int64& OutCurrent);
 
 	/** Current revision for one state. Starts at McpInitialStateRevision. */
 	int64 Current(EMcpStateKind Kind) const;
@@ -97,6 +122,32 @@ public:
 	static constexpr int64 McpInitialStateRevision = 1;
 
 private:
+	// One set of path prefixes' own counters (McpLiveStateReach.cpp).
+	struct FReach
+	{
+		TArray<FString> Prefixes;
+		TMap<EMcpStateKind, int64> Revisions;
+		uint32 SelectionPrint = 0;
+		bool bPrinted = false;
+	};
+
+	/** The reach for Prefixes, made on first use. Mutex held. */
+	FReach& ReachFor(const TArray<FString>& Prefixes);
+
+	/** Reads the selection share of every reach made off the game thread since. Game thread. */
+	void PrintNewReaches();
+
+	static int64 Read(const TMap<EMcpStateKind, int64>& From, EMcpStateKind Kind);
+	static FMcpLiveStateRevisionSnapshot SnapshotOf(const TMap<EMcpStateKind, int64>& From);
+	static bool FirstStale(
+		const TMap<EMcpStateKind, int64>& Live,
+		const TMap<EMcpStateKind, int64>& Expected,
+		EMcpStateKind& OutKind,
+		int64& OutExpected,
+		int64& OutCurrent);
+
 	mutable FCriticalSection Mutex;
 	TMap<EMcpStateKind, int64> Revisions;
+	TMap<FString, FReach> Reaches;
+	TFunction<uint32(const TArray<FString>& Prefixes)> SelectionPrinter;
 };

@@ -39,8 +39,7 @@ void FMcpNativeTransport::HandleGatewayExecute(
 	Context.CorrelationId = FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphens);
 	Context.RequestId = McpCanonicalizeRequestId(Id);
 	Context.QueueRequestId = FGuid::NewGuid().ToString();
-	Context.Caller = McpNativeCallOwner(GetSessionPrincipal(SessionId));
-	Context.Client = GetSessionPrincipal(SessionId).Client;
+	Context.SetCaller(GetSessionPrincipal(SessionId));
 	Context.StartTimeSeconds = FPlatformTime::Seconds();
 	TSharedPtr<FJsonObject> ExecOptions;
 	{

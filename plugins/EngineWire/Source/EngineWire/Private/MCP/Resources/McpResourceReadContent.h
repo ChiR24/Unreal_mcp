@@ -36,7 +36,10 @@ namespace McpResourceRead
 
 	FString UnavailableMessage(const FString& Uri);
 
-	FReadBody BuildReadBody(const FString& Uri, FMcpResourceRevision Revision);
+	/** CallerPathPrefixes: the reading session's grant. Where the editor stands (ue://state/revisions, ue://changes) moves
+	 *  for a caller held to paths only with changes inside them. */
+	FReadBody BuildReadBody(const FString& Uri, FMcpResourceRevision Revision,
+		const TArray<FString>& CallerPathPrefixes = TArray<FString>());
 
 
 	TSharedPtr<FJsonValue> ListEntry(const FMcpResourceDefinition& Def);

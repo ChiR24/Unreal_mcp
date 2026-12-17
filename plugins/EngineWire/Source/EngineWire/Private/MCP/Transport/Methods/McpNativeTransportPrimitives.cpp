@@ -39,8 +39,8 @@ bool FMcpNativeTransport::HandlePrimitiveMethod(
 	// the session principal. Before this, only tools/call consulted the
 	// principal, so a write-only or path-confined token could still read actor,
 	// asset and level state outside its grant.
+	const FMcpCapabilityPrincipal Principal = GetSessionPrincipal(SessionId);
 	{
-		const FMcpCapabilityPrincipal Principal = GetSessionPrincipal(SessionId);
 		const FString Refusal = McpAuthorizePrimitiveRead(Principal, Uri, Id);
 		if (!Refusal.IsEmpty())
 		{
@@ -99,7 +99,7 @@ bool FMcpNativeTransport::HandlePrimitiveMethod(
 			return true;
 		}
 		const McpResourceRead::FReadBody ReadBody =
-			McpResourceRead::BuildReadBody(Uri, McpInitialResourceRevision);
+			McpResourceRead::BuildReadBody(Uri, McpInitialResourceRevision, Principal.AllowedPathPrefixes);
 		auto Content = MakeShared<FJsonObject>();
 		Content->SetStringField(TEXT("uri"), Uri);
 		Content->SetStringField(TEXT("mimeType"), McpResourceCatalog::JsonMimeType());

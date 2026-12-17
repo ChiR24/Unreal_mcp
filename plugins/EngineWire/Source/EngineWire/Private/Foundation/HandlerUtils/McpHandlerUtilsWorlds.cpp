@@ -67,7 +67,18 @@ bool HasLevelOutsideCaller(const UWorld* World)
 
 UWorld* GetEditorWorldUnheld()
 {
-	return GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	// None before the editor makes its world (early in startup), where asking for its context is fatal.
+	if (GEditor)
+	{
+		for (const FWorldContext& Context : GEditor->GetWorldContexts())
+		{
+			if (Context.WorldType == EWorldType::Editor)
+			{
+				return Context.World();
+			}
+		}
+	}
+	return nullptr;
 }
 
 UWorld* GetEditorWorld()

@@ -97,7 +97,7 @@ namespace McpResourceRead
 		return TEXT("RESOURCE_UNAVAILABLE: editor-state resource is not readable from the transport thread");
 	}
 
-	FReadBody BuildReadBody(const FString& Uri, FMcpResourceRevision Revision)
+	FReadBody BuildReadBody(const FString& Uri, FMcpResourceRevision Revision, const TArray<FString>& CallerPathPrefixes)
 	{
 		auto Root = MakeShared<FJsonObject>();
 		TSharedRef<FJsonObject> Data = MakeShared<FJsonObject>();
@@ -115,7 +115,7 @@ namespace McpResourceRead
 		}
 		else if (Uri == McpResourceCatalog::LiveStateRevisionUri())
 		{
-			const FMcpLiveStateRevisionSnapshot Snapshot = FMcpLiveStateRevisions::Get().Snapshot();
+			const FMcpLiveStateRevisionSnapshot Snapshot = FMcpLiveStateRevisions::Get().SnapshotFor(CallerPathPrefixes);
 			Revision = Snapshot.Max();
 			Data = Snapshot.ToJson();
 		}
