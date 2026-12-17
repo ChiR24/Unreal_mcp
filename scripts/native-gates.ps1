@@ -23,7 +23,7 @@ param(
     # actually register today; raise it when tests are added.
     [int]$MinTests = 90,
 
-    # Engine roots to validate against. The plugin advertises 5.0-5.8, so a
+    # Engine roots to validate against. The plugin advertises 5.0-5.9, so a
     # green run on one version proves nothing about the range.
     [Parameter(Mandatory)]
     [string[]]$EngineRoots,

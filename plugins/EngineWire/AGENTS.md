@@ -1,6 +1,6 @@
 # MCP AUTOMATION BRIDGE PLUGIN
 
-Editor-only UE 5.0-5.8 plugin, 19 modules. It owns the native `/mcp` HTTP/SSE server (the only gateway; the npm package is a stdio proxy in front of it), remote access for cloud AI apps (off by default), the WebSocket automation bridge (off unless **Always Listen**), the Fab adapter module, a Data Validation module that runs lint_blueprint's rules, the domain packs, and the solver modules over vendored clingo and Manifold. The bridge plugins beside it (`../EngineWire<Name>/`) hold the actions that link an optional engine plugin. It is the sole authority on security. Version: the `VersionName` of `EngineWire.uplugin` (every plugin beside it carries the same), rewritten by the `bump-version.yml` workflow with the other version files.
+Editor-only UE 5.0-5.9 plugin, 19 modules. It owns the native `/mcp` HTTP/SSE server (the only gateway; the npm package is a stdio proxy in front of it), remote access for cloud AI apps (off by default), the WebSocket automation bridge (off unless **Always Listen**), the Fab adapter module, a Data Validation module that runs lint_blueprint's rules, the domain packs, and the solver modules over vendored clingo and Manifold. The bridge plugins beside it (`../EngineWire<Name>/`) hold the actions that link an optional engine plugin. It is the sole authority on security. Version: the `VersionName` of `EngineWire.uplugin` (every plugin beside it carries the same), rewritten by the `bump-version.yml` workflow with the other version files.
 
 ## SCOPE MAP
 | Area | Owner | Notes |

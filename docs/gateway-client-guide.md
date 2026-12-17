@@ -131,7 +131,7 @@ a LAN host only with `bAllowNonLoopback`, `bRequireCapabilityToken` and
 
 ### Which engine you can actually run this against
 
-The plugin targets every UE minor from 5.0 to 5.8. A build and automation-test
+The plugin targets every UE minor from 5.0 to 5.9. A build and automation-test
 matrix across those minors (Linux editor builds, one run each) was measured on
 2026-11-22 and has not been re-run on the current tree, so it shows what the
 plugin did then, not what this tree does. Windows, macOS and packaged games

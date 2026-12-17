@@ -26,7 +26,7 @@ The public surface is the single `unreal` gateway tool. Integration cases still 
 
 ### Prerequisites
 
-1. An Unreal Editor (5.0 to 5.8) running with the EngineWire plugin loaded and **Enable Native MCP Server** on (the default). The runner waits for `/mcp` at `UNREAL_MCP_URL` (default `http://127.0.0.1:3000/mcp`). A plugin used from a clone needs the OR-Tools CP-SAT libraries fetched once (`npm run ortools:fetch`), or calls that use the layout engine's solver answer that OR-Tools is not installed.
+1. An Unreal Editor (5.0 to 5.9) running with the EngineWire plugin loaded and **Enable Native MCP Server** on (the default). The runner waits for `/mcp` at `UNREAL_MCP_URL` (default `http://127.0.0.1:3000/mcp`). A plugin used from a clone needs the OR-Tools CP-SAT libraries fetched once (`npm run ortools:fetch`), or calls that use the layout engine's solver answer that OR-Tools is not installed.
 2. `UE_PROJECT_PATH` set to that project's folder or `.uproject`. The runner launches the stdio proxy with its own environment, and the proxy needs the path to read the capability token (on by default). Alternatively, set `MCP_AUTOMATION_CAPABILITY_TOKEN`.
 3. A built server. The runner runs `npm run build` itself when `dist/cli.js` is missing, and when it is older than the source; `UNREAL_MCP_NO_AUTO_BUILD=1` turns off only the rebuild of an older `dist/`.
 

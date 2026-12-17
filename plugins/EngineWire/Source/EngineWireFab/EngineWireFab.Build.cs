@@ -13,7 +13,7 @@ using UnrealBuildTool;
  * with ERROR_MOD_NOT_FOUND, taking every unrelated MCP tool down with it. The
  * blast radius of a Fab problem is now this module alone.
  *
- * The plugin advertises UE 5.0-5.8 and Fab does not exist across that whole
+ * The plugin advertises UE 5.0-5.9 and Fab does not exist across that whole
  * range, so the dependencies stay probed rather than assumed: on an engine
  * without them this still compiles, still loads, and reports the capability as
  * unavailable instead of refusing to start.
@@ -35,7 +35,7 @@ public class EngineWireFab : ModuleRules
         // Slate for walking the live tab hierarchy, WebBrowser for the public
         // ExecuteJavascript/BindUObject surface on the widget Fab already built.
         // All three are engine Runtime modules present across the advertised
-        // 5.0-5.8 range, so unlike Fab itself they need no probing.
+        // 5.0-5.9 range, so unlike Fab itself they need no probing.
         PrivateDependencyModuleNames.AddRange(new string[] {
             "Slate", "SlateCore", "WebBrowser"
         });

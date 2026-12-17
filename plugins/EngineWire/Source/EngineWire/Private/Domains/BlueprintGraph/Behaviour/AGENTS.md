@@ -483,7 +483,7 @@ Each member step compiles once (variables, dispatchers, functions), plus the fin
   nodes, AnimGraph logic, widget bindings (their own handlers do those). A parent function with
   outputs is overridden through `functions` (RECIPE SCHEMA); one without is an event, which a hook covers.
 - Recipe files are cached for the editor session: restart the editor after editing one.
-- Engine pin spellings can drift across 5.0 to 5.8: every action's integration case must run it and
+- Engine pin spellings can drift across 5.0 to 5.9: every action's integration case must run it and
   assert `compiled == true`.
 
 ## TESTS FOR AN ACTION BUILT ON THIS
