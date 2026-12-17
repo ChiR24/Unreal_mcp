@@ -631,7 +631,10 @@ consent: `run_script` asks for elevated consent, and every capability the
 script calls that asks for consent must be listed in `destructive`, which that
 one grant then covers. A failed call or expectation rolls the script back
 through a restore point, as far as editor undo reaches (a Blueprint compile or a
-level load clears the history; the reply says what was not undone).
+level load clears the history; the reply says what was not undone). Undo
+reaches only the steps that left an undo step: the assets a step changed
+without one are listed in `notUndone`, `rolledBack` is then false, and the
+assets the script created are in `cleanupCall`.
 
 A script that worked can be kept as a **recipe**: `save_recipe { name, summary,
 script, paramNames, tests }` checks it as `run_script` would, runs its `tests`

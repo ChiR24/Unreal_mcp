@@ -3,8 +3,10 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Core/Security/McpPrequeueGate.h"
+#include "Components/SceneComponent.h"
 #include "Editor.h"
 #include "Engine/World.h"
+#include "ScopedTransaction.h"
 #include "EngineWireSubsystem.h"
 #include "GameFramework/Actor.h"
 #include "Misc/AutomationTest.h"
@@ -126,6 +128,25 @@ bool FMcpScriptTest::RunTest(const FString& Parameters)
         Doubling += FString::Printf(TEXT("(let a%d (+ a%d a%d))\n"), Step, Step - 1, Step - 1);
     }
     TestEqual(TEXT("a list doubled past the limit stops the script"), Picks(*(Doubling + TEXT("(return 1)"))), -1.0);
+
+    // What a rollback does not reach: the assets a step changed with no undo step, less those the run created (those
+    // are the cleanupCall's). A step that leaves an undo step moves the stack's top, which is how it is told apart.
+    FRunner Left(*Subsystem, TEXT("script-test-left"), nullptr, FMcpCapabilityPrincipal(), None, Limits);
+    Left.NotUndone = {TEXT("/Game/Kept/BP_Door"), TEXT("/Game/Made/M_New")};
+    const TSharedPtr<FJsonObject> UndoneReply = MakeShared<FJsonObject>();
+    UndoneReply->SetArrayField(TEXT("assetsCreatedByRun"), {MakeShared<FJsonValueString>(TEXT("/Game/Made/M_New.M_New"))});
+    const TSharedPtr<FJsonObject> FailReply = MakeShared<FJsonObject>();
+    TestTrue(TEXT("a created asset is not listed as not undone"),
+             LeftByRollback(Left, UndoneReply, FailReply) == TArray<FString>{TEXT("/Game/Kept/BP_Door")});
+    TestEqual(TEXT("the rest goes on the reply"), FailReply->GetArrayField(TEXT("notUndone")).Num(), 1);
+    const FGuid TopBefore = UndoTop();
+    {
+        FScopedTransaction Transaction(FText::FromString(TEXT("Mcp Script Test")));
+        USceneComponent* Probe = NewObject<USceneComponent>(GetTransientPackage(), NAME_None, RF_Transactional);
+        Probe->Modify();
+        Probe->ComponentTags.Add(TEXT("McpScriptUndoTop"));
+    }
+    TestTrue(TEXT("a kept undo step moves the stack's top"), UndoTop().IsValid() && UndoTop() != TopBefore);
 
     // A pass after a wait on a step goes again from the first form: run twice, the runner rebuilds its values and
     // returns what it did the first time.

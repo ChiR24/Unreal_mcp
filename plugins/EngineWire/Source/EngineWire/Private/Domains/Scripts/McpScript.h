@@ -123,6 +123,9 @@ public:
     bool bWaitingFrame = false; // what it waits for is an engine frame that captured the sky a look is lit by
     bool bDeferred = false; // that step still ran at the deadline: what it does is past any rollback
     bool bOutside = false;  // a step answered later outside any request's brackets: undo may not reach what it made
+    // Assets a step changed while leaving no undo step (not every handler records a transaction), as packages: a
+    // rollback does not reach them (McpScriptRollback.cpp).
+    TArray<FString> NotUndone;
 
 private:
     UEngineWireSubsystem& Subsystem;
@@ -157,7 +160,18 @@ private:
     bool Settle(const FMcpCapturedResponse& Reply, int32 NewErrors, const TArray<FString>& Logged,
                 const TSharedPtr<FJsonObject>& OutputSchema, TSharedPtr<FJsonValue>& Out);
     bool Contained(); // false, the last step failed, once the request changed content outside the caller's paths
+    // McpScriptRollback.cpp: after a step that answered at once, given the journal's count and the undo stack's top
+    // from before it: the assets it changed are kept in NotUndone when it left no undo step.
+    void NoteOutsideUndo(uint64 SeqBefore, const FGuid& TopBefore);
 };
+
+// McpScriptRollback.cpp
+/** The transaction on top of the editor's undo stack; none when the stack is empty. */
+FGuid UndoTop();
+/** After a rollback (Undone: the restore point's reply): the assets steps changed outside any undo step, less those the
+ *  run created (cleanupCall names those). Not empty: they are put on Result as notUndone, and the script was not
+ *  rolled back. */
+TArray<FString> LeftByRollback(const FRunner& Runner, const TSharedPtr<FJsonObject>& Undone, const TSharedPtr<FJsonObject>& Result);
 
 // A trial run (save_recipe's tests, McpRecipes.cpp): the script runs as run_script runs it, then Expect is judged on the
 // editor it left, and then everything is taken back whatever the outcome: the restore point rolls back and the assets

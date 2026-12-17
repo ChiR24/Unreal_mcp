@@ -1,5 +1,6 @@
 #include "Domains/Scripts/McpScript.h"
 
+#include "Core/Journal/McpChangeJournalState.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Core/Security/McpPrequeueGate.h"
 #include "Core/Security/McpWriteBarrier.h"
@@ -138,6 +139,8 @@ bool FRunner::Dispatch(int32 Line, const FMcpGatewayExecutePlan& Plan, const FSt
     }
     // Captured but no batch step: the handler opens its own undo step and recompiles, as for a direct call; placement
     // is checked once for the whole script by this request's change watch.
+    const uint64 SeqBefore = McpChangeJournal::JournalState().Seq;
+    const FGuid TopBefore = UndoTop();
     Capture.Begin(StepId, false);
     const bool bTaken = Subsystem.RunHandlerInProcess(StepId, Plan.DispatchAction, Plan.Arguments, Socket);
     if (bTaken && !Capture.HasReply(StepId))
@@ -149,6 +152,7 @@ bool FRunner::Dispatch(int32 Line, const FMcpGatewayExecutePlan& Plan, const FSt
         return false;
     }
     McpPrequeueGate::ForgetRequestPrincipal(StepId);
+    NoteOutsideUndo(SeqBefore, TopBefore); // what it changed with no undo step is past a rollback (McpScriptRollback.cpp)
     const FMcpCapturedResponse Reply = Capture.End(StepId);
     if (!Reply.bCaptured)
     {

@@ -38,6 +38,7 @@ export const SCRIPT_RECORDS: readonly CapabilityRecordSource[] = [
       rolledBack: { type: 'boolean', description: 'On a failure: whether everything the script changed was undone.' },
       rollback: { type: 'string', description: 'On a failure: what undoing the script did, or why it could not undo everything.' },
       cleanupCall: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'On a failure: the manage_asset bulk_delete call that removes the assets the script created, which undo does not remove.' },
+      notUndone: { type: 'array', items: { type: 'string' }, description: 'On a failure: the assets a step changed without leaving an undo step (not every capability records one; a direct call of such a one answers undo reasonCode NO_UNDO_STEP), as packages. The rollback does not reach them: they stay as the script left them, rolledBack is false, and they are the ones to read back or put right by hand.' },
     },
     outputRequired: ['steps'],
     effect: 'destructive',
