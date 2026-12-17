@@ -14,15 +14,16 @@
 //   and at head), the breaks the rules find are exactly those an independent replay of the head before and after the
 //   submit finds, and the verdict is blocked exactly when one exists or a file of the change is held elsewhere.
 //   Packages: MapOfExternal finds a one-file-per-actor package's map; such a package is judged as its map (JudgedAs),
-//   so it lies under its map's root and no other; RootFolders reads a root's own folder and its actors' mirror (only
-//   where it exists and no root holds it already).
+//   so it lies under its map's root and no other; RootFolders reads a root's own folder and its actors' and objects'
+//   mirrors, also where none is on disk (a level whose actors were all deleted, the folder with them), unless a root
+//   holds them already.
+//   Providers: Subversion and Perforce status a folder gone from disk, Git stamps no state and fetches a revision as
+//   Synchronous; a file gone from disk counts while its provider reported it in this call and still holds it.
 
 #include "Preflight/McpPreflight.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Foundation/Datalog/McpRuleSets.h"
-#include "HAL/FileManager.h"
-#include "HAL/PlatformTime.h"
 #include "Math/RandomStream.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/PackageName.h"
@@ -234,22 +235,38 @@ bool FMcpPreflightTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("an external object's file under its map's root"), McpPreflight::UnderRoots(TEXT("/Game/__ExternalObjects__/Maps/Dock/9/AB/X"), MapsRoot));
 	TestFalse(TEXT("another map's actor not under it"), McpPreflight::UnderRoots(TEXT("/Game/__ExternalActors__/Other/Dock/A/B1/C2D3"), MapsRoot));
 	TestTrue(TEXT("a package under its root"), McpPreflight::UnderRoots(TEXT("/Game/Maps/Dock"), MapsRoot) && !McpPreflight::UnderRoots(M, MapsRoot));
-	// a root's folders: its own, and its actors' mirror where it exists and no root holds it already
-	const FString Root = FString::Printf(TEXT("/Game/PreflightRootTest_%u"), FPlatformTime::Cycles());
-	const FString Mirror = FPaths::ConvertRelativePathToFull(FPackageName::LongPackageNameToFilename(TEXT("/Game/__ExternalActors__") + Root.Mid(5) + TEXT("/")));
-	const FString Actors = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("__ExternalActors__"));
-	const bool bActorsWere = IFileManager::Get().DirectoryExists(*Actors);
-	TestEqual(TEXT("root folders: no mirror on disk, the root's own"), McpPreflight::RootFolders({Root}).Num(), 1);
-	IFileManager::Get().MakeDirectory(*Mirror, true);
+	// a root's folders: its own, and its mirrors whether or not they are on disk, unless a root holds them already
+	const FString Root = TEXT("/Game/PreflightRootTest_NeverOnDisk");
+	const auto FolderOf = [](const FString& Path) { return FPaths::ConvertRelativePathToFull(FPackageName::LongPackageNameToFilename(Path + TEXT("/"))); };
 	const TArray<FString> Folders = McpPreflight::RootFolders({Root});
-	TestTrue(FString::Printf(TEXT("root folders: the root's and its actors' mirror (%s)"), *FString::Join(Folders, TEXT(" "))), Folders.Num() == 2 && Folders.Contains(Mirror));
-	TestEqual(TEXT("root folders: a mirror /Game holds already"), McpPreflight::RootFolders({TEXT("/Game"), Root}).Num(), 2);
+	TestTrue(FString::Printf(TEXT("root folders: the root's and both mirrors, none on disk (%s)"), *FString::Join(Folders, TEXT(" "))),
+		Folders.Num() == 3 && Folders.Contains(FolderOf(Root)) && Folders.Contains(FolderOf(TEXT("/Game/__ExternalActors__/PreflightRootTest_NeverOnDisk")))
+			&& Folders.Contains(FolderOf(TEXT("/Game/__ExternalObjects__/PreflightRootTest_NeverOnDisk"))));
+	// the status pass tells a folder by its ending separator (Perforce reads one gone from disk through its client view)
+	TestFalse(TEXT("root folders: each ends in a separator"), Folders.ContainsByPredicate([](const FString& Dir) { return !Dir.EndsWith(TEXT("/")); }));
+	TestEqual(TEXT("root folders: mirrors /Game holds already"), McpPreflight::RootFolders({TEXT("/Game"), Root}).Num(), 2);
 	TestEqual(TEXT("root folders: a mount root"), McpPreflight::RootFolders({TEXT("/Game")}).Num(), 1);
-	IFileManager::Get().DeleteDirectory(*Mirror, false, true);
-	if (!bActorsWere)
-	{
-		IFileManager::Get().DeleteDirectory(*Actors, false, false);
-	}
+	TestEqual(TEXT("root folders: a root inside a mirror has none"), McpPreflight::RootFolders({TEXT("/Game/__ExternalActors__/Maps/Dock")}).Num(), 1);
+	// what each provider does, as its source does it
+	const McpPreflight::FProviderTraits Git = McpPreflight::TraitsOf(TEXT("Git")), Svn = McpPreflight::TraitsOf(TEXT("Subversion"));
+	const McpPreflight::FProviderTraits P4 = McpPreflight::TraitsOf(TEXT("Perforce")), Plastic = McpPreflight::TraitsOf(TEXT("Plastic SCM"));
+	TestTrue(TEXT("providers: Git fetches as Synchronous, stamps no state, reports nothing in a folder gone from disk"),
+		Git.FetchConcurrency == EConcurrency::Synchronous && !Git.bStampsStates && !Git.bStatusesGoneFolders);
+	TestTrue(TEXT("providers: Subversion and Perforce status a folder gone from disk and stamp their states"),
+		Svn.bStatusesGoneFolders && P4.bStatusesGoneFolders && Svn.bStampsStates && P4.bStampsStates);
+	TestTrue(TEXT("providers: the others fetch as Asynchronous off the game thread"),
+		Svn.FetchConcurrency == EConcurrency::Asynchronous && P4.FetchConcurrency == EConcurrency::Asynchronous && Plastic.FetchConcurrency == EConcurrency::Asynchronous && !Plastic.bStatusesGoneFolders);
+	// a file gone from disk: in the change while reported in this call and still held, else a stale entry
+	const FDateTime Asked = FDateTime(2026, 12, 1, 10, 0, 0), Now = Asked + FTimespan::FromSeconds(2.0), Before = Asked - FTimespan::FromHours(1.0);
+	McpLocks::FState Deleted;
+	Deleted.bKnown = true, Deleted.bControlled = true, Deleted.bDeleted = true, Deleted.bOnDisk = false;
+	McpLocks::FState Gone;
+	Gone.bKnown = true, Gone.bOnDisk = false;
+	TestTrue(TEXT("gone: an svn delete reported now counts"), McpPreflight::GoneFileCounts(Deleted, Now, Asked, true));
+	TestFalse(TEXT("gone: an svn delete not reported since the call began (committed) is stale"), McpPreflight::GoneFileCounts(Deleted, Before, Asked, true));
+	TestFalse(TEXT("gone: a file deleted at head and here, reported now, is in no change"), McpPreflight::GoneFileCounts(Gone, Now, Asked, true));
+	TestTrue(TEXT("gone: a git rm, its state never stamped, counts"), McpPreflight::GoneFileCounts(Deleted, FDateTime(0), Asked, false));
+	TestFalse(TEXT("gone: a git rm committed since (asked by name: not controlled) is stale"), McpPreflight::GoneFileCounts(Gone, FDateTime(0), Asked, false));
 	return true;
 }
 #endif
