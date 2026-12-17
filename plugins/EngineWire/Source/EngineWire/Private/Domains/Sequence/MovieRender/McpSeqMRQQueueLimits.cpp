@@ -2,6 +2,7 @@
 
 #if MCP_HAS_MOVIE_RENDER_PIPELINE
 
+#include "Domains/Sequence/MovieRender/McpSeqMRQInternal.h"
 #include "Domains/Sequence/MovieRender/McpSeqMRQResourceLimits.h"
 
 #include "LevelSequence.h"
@@ -157,8 +158,10 @@ bool ValidateQueueResourceLimits(UMoviePipelineQueue *Queue,
   const int32 MaxJobs = FMath::Max(1, Settings->MaxMovieRenderEnabledJobs);
   const int32 MaxQueueJobs =
       FMath::Max(MaxJobs, Settings->MaxMovieRenderQueueJobs);
+  // The jobs this caller reaches: a held caller's own are judged alone, as its render runs them alone (HoldRenderToReach).
+  const TArray<UMoviePipelineExecutorJob *> Jobs = JobsInReach(Queue);
   // mcp-cap: input (refused with an error that names the limit)
-  if (Queue->GetJobs().Num() > MaxQueueJobs)
+  if (Jobs.Num() > MaxQueueJobs)
     return ResourceLimitExceeded(
         FString::Printf(TEXT("The Movie Render Queue holds more than %d jobs (its limit). Remove finished "
                              "ones with create_render_job control remove (allJobs clears the queue)."),
@@ -168,7 +171,7 @@ bool ValidateQueueResourceLimits(UMoviePipelineQueue *Queue,
       FMath::Max<int64>(1, Settings->MaxMovieRenderAggregateWork);
   int32 EnabledJobs = 0;
   int64 AggregateWork = 0;
-  for (UMoviePipelineExecutorJob *Job : Queue->GetJobs()) {
+  for (UMoviePipelineExecutorJob *Job : Jobs) {
     if (!Job || !Job->IsEnabled())
       continue;
     if (++EnabledJobs > MaxJobs)
