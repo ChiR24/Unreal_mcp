@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// The soil director as a behaviour recipe (McpSoilDirector.h).
+// The soil director as a behaviour recipe (McpSoilDirector.h). Each body passes through the ground by a joint of its
+// own placed with it (McpSoilBuild.cpp), so the director changes no collision.
 
 #include "Soil/McpSoilDirector.h"
 #include "Soil/McpSoilModel.h"
@@ -32,7 +33,7 @@ FString SoilCellOf(FWriter& W, const FString& Centre, double Shift, double Origi
     return W.Pure(TEXT("Clamp"), MathLib, {{TEXT("Value"), Raw}, {TEXT("Min"), TEXT("0")}, {TEXT("Max"), SoilInt(Count - 1)}});
 }
 
-void BeginSteps(FWriter& W, const FSpec& Spec)
+void BeginSteps(FWriter& W)
 {
     const TCHAR* const Names[] = {Vars::Kc, Vars::Kphi, Vars::N};
     for (int32 A = 0; A < 3; ++A)
@@ -40,10 +41,6 @@ void BeginSteps(FWriter& W, const FSpec& Spec)
         W.Set(Names[A], W.Pure(TEXT("RandomFloatInRange"), MathLib, {{TEXT("Min"), W.At(Vars::Lo, SoilInt(A))}, {TEXT("Max"), W.At(Vars::Hi, SoilInt(A))}}));
     }
     W.Call(TEXT("SetActorHiddenInGame"), TEXT("/Script/Engine.Actor"), {{TEXT("self"), W.Get(Vars::Ground)}, {TEXT("bNewHidden"), TEXT("true")}});
-    for (int32 K = 0; K < Spec.Bodies.Num(); ++K)
-    {
-        W.Call(TEXT("SetCollisionResponseToChannel"), PrimClass, {{TEXT("self"), W.At(Vars::Bodies, SoilInt(K))}, {TEXT("Channel"), TEXT("ECC_WorldStatic")}, {TEXT("NewResponse"), TEXT("ECR_Ignore")}});
-    }
 }
 
 /** One body's tick: force while in the soil, and the rut under it. */
@@ -113,7 +110,7 @@ TSharedPtr<FJsonValue> SoilHook(const TCHAR* Id, const TCHAR* Event)
 TSharedPtr<FJsonObject> DirectorRecipe(const FSpec& Spec, const TArray<FSinkage>& Sink)
 {
     FWriter Begin(TEXT("sb"), TEXT("$soil_begin.then"));
-    BeginSteps(Begin, Spec);
+    BeginSteps(Begin);
     FWriter Tick(TEXT("st"), TEXT("$soil_tick.then"));
     for (int32 K = 0; K < Spec.Bodies.Num(); ++K)
     {

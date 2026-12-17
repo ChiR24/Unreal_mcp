@@ -241,16 +241,16 @@ bool RunGraphBatch(FActionContext& Context, int32 MaxSteps, bool bCompile)
         {
             continue;
         }
-        Entry->SetStringField(TEXT("error"), Error);
+        const int32 Failed = FailStep(State, Index, Error, Results);
         // Author (bCompile false) puts the Blueprint back itself and reads every step's result.
         const FString Outcome = bCompile ? McpBlueprintBehaviour::UndoBatch(Context.Blueprint, Before, *Steps, Results)
                                          : FString(TEXT("Its caller undoes the steps before it."));
         TSharedPtr<FJsonObject> Details = McpHandlerUtils::CreateResultObject();
         Details->SetArrayField(TEXT("results"), Results);
         Details->SetNumberField(TEXT("succeeded"), 0);
-        Details->SetNumberField(TEXT("failedIndex"), Index);
+        Details->SetNumberField(TEXT("failedIndex"), Failed);
         // The outcome first: the message is cut at 512 characters, and the step's own error is in results.
-        Context.SendErrorWithDetails(FString::Printf(TEXT("build_graph stopped at operations[%d]. %s %s"), Index,
+        Context.SendErrorWithDetails(FString::Printf(TEXT("build_graph stopped at operations[%d]. %s %s"), Failed,
                                                      *Outcome, *Error), ErrorCode, Details);
         return true;
     }

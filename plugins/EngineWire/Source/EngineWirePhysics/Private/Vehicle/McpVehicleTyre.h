@@ -74,6 +74,11 @@ McpValidated::FTaylorModel GraphModel(const FGraph& G, const McpValidated::FTayl
 /** The points Chaos samples a curve whose last key is at MaxTime (degrees) at, in its own float steps. */
 TArray<double> ChaosSamplePoints(double MaxTime);
 
+/** The least slip range from MinDeg on that a written graph keeps its own samples at: a multiple of 20 / 64 degree, so
+ *  Chaos's float steps (a twentieth of it each) are exact and the last lands on it, and a graph keyed at
+ *  ChaosSamplePoints(of it) is sampled by Chaos at its keys. */
+double GraphSpanDeg(double MinDeg);
+
 /** A Magic Formula fitted to measured (slip angle in degrees, Fy / Fz) samples by Levenberg-Marquardt on dual numbers
  *  (McpValidated::Tune), from Start. Rms is the fit's root-mean-square error in Fy / Fz. */
 struct FTyreFit

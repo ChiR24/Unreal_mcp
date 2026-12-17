@@ -37,8 +37,9 @@ TWeather<FInterval> BoxWeather(const FWeatherBox& Box)
 
 int32 FGrid::CellAt(double X, double Y) const
 {
-    const int32 Ix = FMath::RoundToInt((X - Origin.X) / CellCm), Iy = FMath::RoundToInt((Y - Origin.Y) / CellCm);
-    return Ix >= 0 && Iy >= 0 && Ix < Nx && Iy < Ny ? Iy * Nx + Ix : -1;
+    // compared as doubles: a point far outside the region (or not a number) never reaches an integer conversion
+    const double Fx = FMath::RoundToDouble((X - Origin.X) / CellCm), Fy = FMath::RoundToDouble((Y - Origin.Y) / CellCm);
+    return Fx >= 0.0 && Fy >= 0.0 && Fx < Nx && Fy < Ny ? static_cast<int32>(Fy) * Nx + static_cast<int32>(Fx) : -1;
 }
 
 void Connect(FGrid& G)
@@ -49,10 +50,15 @@ void Connect(FGrid& G)
     G.HalfFt.Init(0.0, N * Dirs);
     G.Ex.Init(0.0, N * Dirs), G.Ey.Init(0.0, N * Dirs), G.Ez.Init(0.0, N * Dirs);
     auto Has = [&G](int32 Ix, int32 Iy) { return Ix >= 0 && Iy >= 0 && Ix < G.Nx && Iy < G.Ny && !FMath::IsNaN(G.Z[Iy * G.Nx + Ix]); };
-    // the slope along one axis: central where both sides have ground, else the side that has
-    auto Slope = [&G, &Has](int32 Ix, int32 Iy, int32 Dx, int32 Dy) {
+    // a neighbour of the same ground: burnable, and no steeper from Here than a step may climb (a wall, a roof or a
+    // prop met by the trace is no slope of the ground beside it)
+    auto Kin = [&G, &Has](int32 Ix, int32 Iy, double Here) {
+        return Has(Ix, Iy) && G.Fuel[Iy * G.Nx + Ix] >= 0 && FMath::Abs(G.Z[Iy * G.Nx + Ix] - Here) <= G.MaxSlope * G.CellCm;
+    };
+    // the slope along one axis: central where both sides are of the same ground, else the side that is
+    auto Slope = [&G, &Kin](int32 Ix, int32 Iy, int32 Dx, int32 Dy) {
         const double Here = G.Z[Iy * G.Nx + Ix];
-        const bool bAhead = Has(Ix + Dx, Iy + Dy), bBehind = Has(Ix - Dx, Iy - Dy);
+        const bool bAhead = Kin(Ix + Dx, Iy + Dy, Here), bBehind = Kin(Ix - Dx, Iy - Dy, Here);
         const double Ahead = bAhead ? G.Z[(Iy + Dy) * G.Nx + Ix + Dx] : Here, Behind = bBehind ? G.Z[(Iy - Dy) * G.Nx + Ix - Dx] : Here;
         const int32 Span = (bAhead ? 1 : 0) + (bBehind ? 1 : 0);
         return Span > 0 ? (Ahead - Behind) / (Span * G.CellCm) : 0.0;
@@ -117,10 +123,12 @@ template <typename T> void RatesOf(const FGrid& G, const TWeather<T>& W, TFuncti
         TGround<T> Gr;
         Gr.Gx = T(Gd.Gx), Gr.Gy = T(Gd.Gy), Gr.PhiS = T(Gd.PhiS), Gr.Ux = T(Gd.Ux), Gr.Uy = T(Gd.Uy), Gr.Uz = T(Gd.Uz);
         const T B(Bed.B), CoverF(Bed.C / Bed.F), InvB(1.0 / Bed.B), FoverC(Bed.F / Bed.C);
+        // the cell's head (its wind and slope factors and ellipse) once; each direction only reads it
+        const THead<T> Head = HeadOf(States[G.Fuel[C]], B, CoverF, InvB, FoverC, W.ToX, W.ToY, Gr);
         for (int32 K = 0; K < Dirs; ++K)
         {
             const int32 I = C * Dirs + K;
-            Put(I, SpreadRate(States[G.Fuel[C]], B, CoverF, InvB, FoverC, W.ToX, W.ToY, Gr, T(G.Ex[I]), T(G.Ey[I]), T(G.Ez[I])));
+            Put(I, RateAlong(States[G.Fuel[C]], Head, T(G.Ex[I]), T(G.Ey[I]), T(G.Ez[I])));
         }
     }
 }

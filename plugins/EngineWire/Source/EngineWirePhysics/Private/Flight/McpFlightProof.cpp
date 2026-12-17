@@ -16,6 +16,7 @@
 
 #include "Flight/McpFlightEllipsoid.h"
 #include "Foundation/Solvers/Validated/McpTaylorModel.h"
+#include "McpPhysicsLatent.h"
 
 #include "Async/ParallelFor.h"
 
@@ -95,12 +96,18 @@ struct FSurface
     TState<double> At;
     std::atomic<int32> Patches{0};
     std::atomic<bool> bFailed{false};
+    std::atomic<bool> bOutOfTime{false};
 
     bool Patch(int32 Face, const double Lo[3], const double Hi[3], int32 Depth, int32& Count)
     {
         if (bFailed.load(std::memory_order_relaxed))
         {
-            return false; // another face already failed this level
+            return false; // another face already failed this level, or the budget ran out
+        }
+        if (Box.Deadline && Box.Deadline->Passed())
+        {
+            bOutOfTime = true;
+            return false;
         }
         ++Count;
         constexpr int32 Nv = 3, Order = 3;
@@ -176,9 +183,9 @@ struct FSurface
         return !bFailed;
     }
 };
-} // namespace
 
-FGustProof ProveGust(const FAircraft& Ac, const FTrim& T, const FGustBox& Box)
+/** The proof itself; ProveGust times it. */
+FGustProof ProveGustWithin(const FAircraft& Ac, const FTrim& T, const FGustBox& Box)
 {
     FGustProof Out;
     const double Limit = FMath::Tan(Ac.StallAlpha);
@@ -236,6 +243,12 @@ FGustProof ProveGust(const FAircraft& Ac, const FTrim& T, const FGustBox& Box)
             }
             const bool bHolds = Surface.Holds();
             Out.Patches += Surface.Patches;
+            if (Surface.bOutOfTime)
+            {
+                Out.bOutOfTime = true;
+                Out.Why = FString::Printf(TEXT("the proof's %.0f s budget (proofSeconds) ran out after %d surface patches, before a level settled"), Box.Deadline->End - Box.Deadline->Start, Out.Patches);
+                return Out;
+            }
             if (bHolds)
             {
                 Out.Verdict = FGustProof::EVerdict::Proved;
@@ -253,6 +266,15 @@ FGustProof ProveGust(const FAircraft& Ac, const FTrim& T, const FGustBox& Box)
     {
         Out.Why = TEXT("no level settled the sign of dV/dt on every patch at the finest split");
     }
+    return Out;
+}
+} // namespace
+
+FGustProof ProveGust(const FAircraft& Ac, const FTrim& T, const FGustBox& Box)
+{
+    const double Started = FPlatformTime::Seconds();
+    FGustProof Out = ProveGustWithin(Ac, T, Box);
+    Out.Seconds = FPlatformTime::Seconds() - Started;
     return Out;
 }
 } // namespace McpFlight

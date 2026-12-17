@@ -1,19 +1,24 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // The change and its surroundings (McpPreflight.h): every package file under the content roots (on disk, and those the
-// provider knows that are gone from disk), their states in one batched status update, the asset registry's references
-// of each, the map of each one-file-per-actor package, and the packages the editor holds unsaved.
+// provider reports gone from disk), their states as the status pass (McpPreflightStart.cpp) left them in the provider's
+// cache, the asset registry's references of each, the map of each one-file-per-actor package, and the packages the
+// editor holds unsaved; only what the caller may see. A package kept in a file of its own beside a level (World
+// Partition, one file per actor) is the level's map's: it lies under a root, and is the caller's, when its map is, and
+// each root's __ExternalActors__ and __ExternalObjects__ mirrors are read with the root. A provider that gives a state
+// for none of the files is refused: nothing was judged.
 
 #include "Preflight/McpPreflight.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
+#include "Core/Security/McpReplyJudge.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "HAL/FileManager.h"
 #include "ISourceControlModule.h"
 #include "ISourceControlProvider.h"
 #include "ISourceControlState.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
-#include "SourceControlOperations.h"
 #include "UObject/Package.h"
 #include "UObject/UObjectIterator.h"
 
@@ -21,9 +26,14 @@ namespace McpPreflight
 {
 namespace
 {
-bool PfUnder(const FString& Package, const TArray<FString>& Roots)
+bool PfUnder(const FString& Path, const TArray<FString>& Roots)
 {
-	return Roots.ContainsByPredicate([&Package](const FString& Root) { return Package == Root || Package.StartsWith(Root + TEXT("/")); });
+	return Roots.ContainsByPredicate([&Path](const FString& Root) { return Path == Root || Path.StartsWith(Root + TEXT("/")); });
+}
+
+FString PfFolderOf(const FString& Path)
+{
+	return FPaths::ConvertRelativePathToFull(FPackageName::LongPackageNameToFilename(Path + TEXT("/")));
 }
 
 FString PfPackageOf(const FString& File)
@@ -63,28 +73,47 @@ FString MapOfExternal(const FString& Package, TFunctionRef<bool(const FString&)>
 	return FString();
 }
 
-bool ReadChange(const TArray<FString>& Roots, const TArray<FString>& Named, FRead& Out, FString& OutWhy, FString& OutCode)
+FString JudgedAs(const FString& Package)
 {
-	ISourceControlModule& Module = ISourceControlModule::Get();
-	if (!Module.IsEnabled() || !Module.GetProvider().IsAvailable())
-	{
-		OutWhy = TEXT("Source control is off or not connected: turn it on with manage_asset source_control (sourceControlOp enable) and a provider (Perforce, Subversion, Git).");
-		OutCode = TEXT("SOURCE_CONTROL_DISABLED");
-		return false;
-	}
-	ISourceControlProvider& Provider = Module.GetProvider();
-	Out.Roots = Roots;
-	// the files: every package file on disk under the roots, and every one the provider reports there (a delete is
-	// gone from disk, still known to the provider)
+	return McpReplyJudge::AnswersTo(Package);
+}
+
+bool UnderRoots(const FString& Package, const TArray<FString>& Roots)
+{
+	return PfUnder(Package, Roots) || PfUnder(JudgedAs(Package), Roots);
+}
+
+bool CallerMaySee(const FString& Package)
+{
+	return McpCapabilityPrincipal::ActiveRequestPermitsPath(JudgedAs(Package));
+}
+
+TArray<FString> RootFolders(const TArray<FString>& Roots)
+{
 	TArray<FString> Dirs;
 	for (const FString& Root : Roots)
 	{
-		Dirs.Add(FPaths::ConvertRelativePathToFull(FPackageName::LongPackageNameToFilename(Root + TEXT("/"))));
+		Dirs.AddUnique(PfFolderOf(Root));
+		// a mount root's folder holds its mirrors already, and a root inside a mirror has none
+		int32 Slash = INDEX_NONE;
+		if (!Root.Mid(1).FindChar(TEXT('/'), Slash) || JudgedAs(Root) != Root)
+		{
+			continue;
+		}
+		for (const TCHAR* Mirror : {TEXT("/__ExternalActors__"), TEXT("/__ExternalObjects__")})
+		{
+			const FString Path = Root.Left(Slash + 1) + Mirror + Root.Mid(Slash + 1);
+			if (!PfUnder(Path, Roots) && IFileManager::Get().DirectoryExists(*PfFolderOf(Path)))
+			{
+				Dirs.AddUnique(PfFolderOf(Path));
+			}
+		}
 	}
-	const FDateTime Asked = FDateTime::Now();
-	TSharedRef<FUpdateStatus, ESPMode::ThreadSafe> Update = ISourceControlOperation::Create<FUpdateStatus>();
-	Update->SetUpdateModifiedState(true);
-	Provider.Execute(Update, Dirs, EConcurrency::Synchronous);
+	return Dirs;
+}
+
+TSet<FString> PackageFilesUnder(const TArray<FString>& Dirs)
+{
 	TSet<FString> Files;
 	for (const FString& Dir : Dirs)
 	{
@@ -98,42 +127,57 @@ bool ReadChange(const TArray<FString>& Roots, const TArray<FString>& Named, FRea
 			}
 		}
 	}
-	for (const FSourceControlStateRef& State : Provider.GetCachedStateByPredicate([&Dirs](const FSourceControlStateRef& S) {
-			 return Dirs.ContainsByPredicate([&S](const FString& Dir) { return S->GetFilename().StartsWith(Dir); });
-		 }))
+	return Files;
+}
+
+bool ReadChange(FCall& Call, FString& OutWhy, FString& OutCode)
+{
+	FRead& Out = Call.Read;
+	ISourceControlModule& Module = ISourceControlModule::Get();
+	if (!Module.IsEnabled() || !Module.GetProvider().IsAvailable() || Module.GetProvider().GetName().ToString() != Out.Provider)
 	{
-		if (PfIsPackageFile(State->GetFilename()))
-		{
-			Files.Add(FPaths::ConvertRelativePathToFull(State->GetFilename()));
-		}
+		OutWhy = FString::Printf(TEXT("%s was turned off, disconnected or replaced while the states were read, so nothing could be judged: run this again."), *Out.Provider);
+		OutCode = TEXT("SOURCE_CONTROL_UNAVAILABLE");
+		return false;
 	}
+	ISourceControlProvider& Provider = Module.GetProvider();
+	// only the files the caller may see: whether a package outside its paths exists is not this caller's to learn
 	TArray<McpLocks::FFile> Rows;
-	for (const FString& File : Files)
+	for (const FString& File : Call.Files)
 	{
 		McpLocks::FFile Row;
 		Row.File = File, Row.Package = PfPackageOf(File);
-		if (!Row.Package.IsEmpty() && PfIsPackageFile(File))
+		if (!Row.Package.IsEmpty() && PfIsPackageFile(File) && CallerMaySee(Row.Package))
 		{
 			Rows.Add(Row);
 		}
 	}
-	McpLocks::ReadStates(Rows, Out.Provider);
+	// the status pass has just updated these files: their states are read from the provider's cache, not asked again
+	McpLocks::ReadCachedStates(Rows);
+	// a provider that answered for none of the files judged nothing: no state is not "not controlled"
+	if (Rows.Num() > 0 && !Rows.ContainsByPredicate([](const McpLocks::FFile& Row) { return Row.State.bKnown; }))
+	{
+		OutWhy = FString::Printf(TEXT("%s reported no state for any of the %d package files under %s, so nothing could be judged: check its connection and run this again."),
+			*Out.Provider, Rows.Num(), *FString::Join(Out.Roots, TEXT(", ")));
+		OutCode = TEXT("SOURCE_CONTROL_UNAVAILABLE");
+		return false;
+	}
 	// a file gone from disk that the provider no longer reported is a stale cache entry (committed or reverted since)
-	Rows.RemoveAll([&Provider, &Asked](const McpLocks::FFile& Row) {
+	Rows.RemoveAll([&Provider, &Call](const McpLocks::FFile& Row) {
 		const FSourceControlStatePtr State = Provider.GetState(Row.File, EStateCacheUsage::Use);
-		return !Row.State.bOnDisk && (!State.IsValid() || State->GetTimeStamp() < Asked);
+		return !Row.State.bOnDisk && (!State.IsValid() || State->GetTimeStamp() < Call.Asked);
 	});
 	// unsaved: packages the editor holds changed
 	TSet<FString> Dirty;
 	for (TObjectIterator<UPackage> It; It; ++It)
 	{
-		if (It->IsDirty() && PfUnder(It->GetName(), Roots))
+		if (It->IsDirty() && UnderRoots(It->GetName(), Out.Roots))
 		{
 			Dirty.Add(It->GetName());
 		}
 	}
 	TSet<FString> NamedSet;
-	for (const FString& Each : Named)
+	for (const FString& Each : Call.Named)
 	{
 		NamedSet.Add(FPackageName::ObjectPathToPackageName(Each.TrimStartAndEnd()));
 	}
@@ -171,7 +215,7 @@ bool ReadChange(const TArray<FString>& Roots, const TArray<FString>& Named, FRea
 			for (const FName Dep : Deps)
 			{
 				const FString Name = Dep.ToString();
-				if (Name != Row.Package && !FPackageName::IsScriptPackage(Name))
+				if (Name != Row.Package && !FPackageName::IsScriptPackage(Name) && CallerMaySee(Name))
 				{
 					P.Deps.Add(Name);
 				}
@@ -184,12 +228,12 @@ bool ReadChange(const TArray<FString>& Roots, const TArray<FString>& Named, FRea
 	{
 		P.Map = MapOfExternal(P.Package, [&](const FString& Map) { return KnownNames.Contains(Map) || FPackageName::DoesPackageExist(Map); });
 	}
-	// a named package with no file here or on the server
+	// a named package (under the roots: the handler refused one outside them) with no file here or on the server
 	for (const FString& Each : NamedSet)
 	{
 		if (!KnownNames.Contains(Each))
 		{
-			OutWhy = FString::Printf(TEXT("%s has no file here and none the provider knows."), *Each), OutCode = TEXT("ASSET_NOT_FOUND");
+			OutWhy = FString::Printf(TEXT("%s has no file under %s here and none the provider knows there."), *Each, *FString::Join(Out.Roots, TEXT(", "))), OutCode = TEXT("ASSET_NOT_FOUND");
 			return false;
 		}
 	}

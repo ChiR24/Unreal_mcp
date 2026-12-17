@@ -1,22 +1,28 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// The puzzle as an answer set program (McpPuzzle.h). Platforms are numbers; a crate stands on a platform (pl(P), off
-// its plates, where it serves as a step at whichever edge the body pushes it to) or on a plate (pt(Q)). At each time
-// step the body makes one move along a proven link, or shoves a crate it stands beside: between a platform's free spot
-// and its plates, or over a shared edge onto a level or lower platform. A plate is pressed while a crate is on it; a
-// gate shuts its pair of platforms while any of its plates is up; a bridge drops for good once its plate is pressed.
+// The puzzle as an answer set program (McpPuzzlePlan.h). Platforms are numbers; a crate stands on a platform (pl(P),
+// off its plates, where it serves as a step at whichever edge the body pushes it to) or on a plate (pt(Q)). At each
+// time step the body makes one move along a proven link, or shoves a crate it stands beside: between a platform's free
+// spot and its plates, or over a shared edge onto a level or lower platform. A plate is pressed while a crate is on it;
+// a gate shuts its pair of platforms while any of its plates is up; a bridge drops for good once its plate is pressed.
+// A jump is shut while a shut gate's wall, a crate where it runs, takes off, flies too low or lands, or a plank still
+// standing is in its way, and never made where a plate lies under its takeoff or landing (McpPuzzleZones.cpp). A gate's
+// wall comes near no platform but its own pair (WallMeets), so of the walks and shoves it shuts only its pair's.
+// The actions follow one another from the start with no idle step between (an idle step changes nothing, so every plan
+// has a gapless twin, and without the gaps proving a plan shortest does not try every way of spacing it out).
 // Solving minimises the actions, so the plan is a shortest one (and of those, one with the fewest jumps); with the goal
 // and each gate as assumptions, an unsatisfiable answer names the ones that cannot all hold. The generator chooses where
 // the elements go under named rules, each a constraint guarded by rule(Name), so a request nothing satisfies names the
-// rules in conflict.
+// rules in conflict; what stands in a jump's way is known to it for every place it may put a plate or a crate.
 
-#include "Puzzle/McpPuzzle.h"
+#include "Puzzle/McpPuzzlePlan.h"
 
 namespace McpPuzzle
 {
 namespace
 {
 const TCHAR* const PlanAsp = TEXT(R"ASP(
+#defined jcrate/4. #defined scrate/4. #defined jpad/2. #defined spad/2. #defined jplank/3. #defined splank/3.
 time(0..h). step(T) :- time(T), T < h.
 base(pl(P),P) :- platform(P).  base(pt(Q),P) :- on(Q,P).
 player(P,0) :- start(P).
@@ -30,8 +36,10 @@ standing(P,T) :- at(_,pl(P),T).
 go(A,B,walk,T) :- walk(A,B), time(T), not blocked(A,B,T).
 jshut(A,B,T) :- jcross(A,B,GA,GB), gside(G,GA,GB), shut(G,T).  jshut(A,B,T) :- jcross(A,B,GA,GB), gside(G,GB,GA), shut(G,T).
 sshut(A,B,T) :- scross(A,B,GA,GB), gside(G,GA,GB), shut(G,T).  sshut(A,B,T) :- scross(A,B,GA,GB), gside(G,GB,GA), shut(G,T).
-go(A,B,jump,T) :- jump(A,B), time(T), not blocked(A,B,T), not jshut(A,B,T).
-go(A,B,step,T) :- sjump(A,B), climb(A), standing(A,T), not blocked(A,B,T), not sshut(A,B,T).
+jshut(A,B,T) :- jcrate(A,B,C,L), at(C,L,T).  sshut(A,B,T) :- scrate(A,B,C,L), at(C,L,T).
+jshut(A,B,T) :- jplank(A,B,R), time(T), not down(R,T).  sshut(A,B,T) :- splank(A,B,R), time(T), not down(R,T).
+go(A,B,jump,T) :- jump(A,B), time(T), not blocked(A,B,T), not jshut(A,B,T), not jpad(A,B).
+go(A,B,step,T) :- sjump(A,B), climb(A), standing(A,T), not blocked(A,B,T), not sshut(A,B,T), not spad(A,B).
 go(A,B,bridge,T) :- bside(R,A,B), down(R,T), not blocked(A,B,T).
 go(B,A,bridge,T) :- bside(R,A,B), down(R,T), not blocked(B,A,T).
 taken(Q,T) :- at(_,pt(Q),T).
@@ -46,6 +54,7 @@ at(C,L,T+1) :- shove(C,L,T).
 shoved(C,T) :- shove(C,_,T).
 at(C,L,T+1) :- at(C,L,T), step(T), not shoved(C,T).
 acted(T) :- moved(T).  acted(T) :- shoved(_,T).
+:- acted(T), T > 0, not acted(T-1).
 reached(T) :- player(P,T), goal(P).
 done :- reached(T).
 :- acted(T), reached(T0), T0 <= T.
@@ -60,38 +69,6 @@ const TCHAR* const AuditAsp = TEXT(R"ASP(
 #minimize { 1@1,T : move(_,jump,T) ; 1@1,T : move(_,step,T) }.
 )ASP");
 
-// The generator's choices and rules. A gate and a bridge each take one plate, and each plate drives one of them.
-const TCHAR* const MakeAsp = TEXT(R"ASP(
-active(G) :- gate(G).
-1 { cstart(C,P) : platform(P) } 1 :- crate(C).
-1 { on(Q,P) : platform(P), slots(P,K), K >= 2 } 1 :- plate(Q).
-1 { gside(G,A,B) : gateable(A,B) } 1 :- gate(G).
-1 { gplate(G,Q) : plate(Q) } 1 :- gate(G).
-1 { bside(R,A,B) : bridgeable(A,B) } 1 :- bridge(R).
-1 { bplate(R,Q) : plate(Q) } 1 :- bridge(R).
-:- rule(solvable), not done.
-gated(A,B) :- gside(_,A,B).  gated(A,B) :- gside(_,B,A).
-triv(P) :- start(P).
-triv(B) :- triv(A), walk(A,B), not gated(A,B).
-jgated(A,B) :- jcross(A,B,GA,GB), gated(GA,GB).
-triv(B) :- triv(A), jump(A,B), not gated(A,B), not jgated(A,B).
-:- rule(needs_elements), goal(P), triv(P).
-pressedever(Q) :- pressed(Q,_).
-:- rule(every_plate_used), plate(Q), not pressedever(Q).
-crossed(G) :- gside(G,A,B), player(A,T), move(B,_,T).
-crossed(G) :- gside(G,A,B), player(B,T), move(A,_,T).
-:- rule(every_gate_passed), gate(G), not crossed(G).
-bcrossed(R) :- bside(R,A,B), player(A,T), move(B,bridge,T).
-bcrossed(R) :- bside(R,A,B), player(B,T), move(A,bridge,T).
-:- rule(every_bridge_crossed), bridge(R), not bcrossed(R).
-:- rule(every_crate_moved), crate(C), not shoved(C,_).
-:- rule(plates_fit), platform(P), slots(P,K), #count{ Q : on(Q,P) } >= K.
-:- rule(plates_wired), plate(Q), #count{ g,G : gplate(G,Q) ; b,R : bplate(R,Q) } != 1.
-:- rule(one_gate_per_pair), gside(G1,A,B), gside(G2,A,B), G1 < G2.
-{ rule(R) } :- name(R).
-#show cstart/2. #show on/2. #show gside/3. #show gplate/2. #show bside/3. #show bplate/2.
-)ASP");
-
 void Fact(FString& Out, const TCHAR* Name, std::initializer_list<int32> Args)
 {
     Out += Name;
@@ -104,21 +81,43 @@ void Fact(FString& Out, const TCHAR* Name, std::initializer_list<int32> Args)
     Out += TEXT(").\n");
 }
 
-/** The gate walls (of any pair a gate may stand between) in the way of a bridge plank falling from A to B. */
-void PlankFacts(FString& Out, const FSpec& Spec, const FMoves& M, int32 A, int32 B, double Length)
+/** What of the given elements stands in each proven jump's way: crates by where they may stand, plates, planks. */
+void InWayFacts(FString& Out, const FSpec& Spec, const FMoves& M)
 {
-    const FBridgeFit Fit = BridgeOf(Spec, A, B, Length);
-    for (int32 GA = 0; GA < M.N; ++GA)
+    for (int32 I = 0; I < M.N * M.N; ++I)
     {
-        for (int32 GB = GA + 1; GB < M.N; ++GB)
+        const int32 A = I / M.N, B = I % M.N;
+        for (const bool bStep : {false, true})
         {
-            if (Fit.bFits && PlankMeetsWall(Spec, M, A, B, M.G(A, B).Dist + Fit.Overlap.Hi, GA, GB)) Fact(Out, TEXT("bblock"), {A, B, GA, GB});
+            if (A == B || (bStep ? M.Step[I] : M.Jump[I]).Reach != EReach::All)
+            {
+                continue;
+            }
+            const TCHAR* Kind = bStep ? TEXT("s") : TEXT("j");
+            for (int32 C = 0; C < Spec.Crates.Num(); ++C)
+            {
+                for (const int32 P : {A, B})
+                {
+                    Out += CrateBlocks(Spec, M, A, B, bStep, C, P) ? FString::Printf(TEXT("%scrate(%d,%d,%d,pl(%d)).\n"), Kind, A, B, C, P) : FString();
+                }
+                for (int32 Q = 0; Q < Spec.Plates.Num(); ++Q)
+                {
+                    Out += CrateBlocks(Spec, M, A, B, bStep, C, -1 - Q) ? FString::Printf(TEXT("%scrate(%d,%d,%d,pt(%d)).\n"), Kind, A, B, C, Q) : FString();
+                }
+            }
+            Out += PadBlocks(Spec, M, A, B, bStep) ? FString::Printf(TEXT("%spad(%d,%d).\n"), Kind, A, B) : FString();
+            for (int32 R = 0; R < Spec.Bridges.Num(); ++R)
+            {
+                const FBridge& Br = Spec.Bridges[R];
+                const FBridgeFit Fit = BridgeOf(Spec, Br.A, Br.B, Br.Length);
+                Out += Fit.bFits && PlankInWay(Spec, M, A, B, bStep, Br.A, Br.B, Fit.Length) ? FString::Printf(TEXT("%splank(%d,%d,%d).\n"), Kind, A, B, R) : FString();
+            }
         }
     }
 }
+} // namespace
 
-/** The platforms and every proven move, shared by the audit and the generator. */
-FString Ground(const FSpec& Spec, const FMoves& M)
+FString GroundFacts(const FSpec& Spec, const FMoves& M)
 {
     const int32 N = M.N;
     FString Out = FString::Printf(TEXT("#const h=%d.\nplatform(0..%d).\nstart(%d). goal(%d).\n"), Spec.Horizon, N - 1, Spec.Start, Spec.Goal);
@@ -153,18 +152,24 @@ FString Ground(const FSpec& Spec, const FMoves& M)
     }
     return Out;
 }
-} // namespace
 
-const TArray<FString>& GenerateRules()
+FString PlanRules() { return PlanAsp; }
+
+void PlankWallFacts(FString& Out, const FSpec& Spec, const FMoves& M, int32 A, int32 B, double Length)
 {
-    static const TArray<FString> Names = {TEXT("solvable"), TEXT("needs_elements"), TEXT("every_plate_used"), TEXT("every_gate_passed"), TEXT("every_bridge_crossed"),
-                                          TEXT("every_crate_moved"), TEXT("plates_fit"), TEXT("plates_wired"), TEXT("one_gate_per_pair")};
-    return Names;
+    const FBridgeFit Fit = BridgeOf(Spec, A, B, Length);
+    for (int32 GA = 0; GA < M.N; ++GA)
+    {
+        for (int32 GB = GA + 1; GB < M.N; ++GB)
+        {
+            if (Fit.bFits && PlankMeetsWall(Spec, M, A, B, M.G(A, B).Dist + Fit.Overlap.Hi, GA, GB)) Fact(Out, TEXT("bblock"), {A, B, GA, GB});
+        }
+    }
 }
 
 FString Program(const FSpec& Spec, const FMoves& M)
 {
-    FString Out = Ground(Spec, M);
+    FString Out = GroundFacts(Spec, M);
     for (int32 C = 0; C < Spec.Crates.Num(); ++C)
     {
         Fact(Out, TEXT("cstart"), {C, Spec.Crates[C].Platform});
@@ -190,38 +195,10 @@ FString Program(const FSpec& Spec, const FMoves& M)
         {
             Fact(Out, TEXT("bside"), {R, Spec.Bridges[R].A, Spec.Bridges[R].B});
             Fact(Out, TEXT("bplate"), {R, Spec.Bridges[R].Plate});
-            PlankFacts(Out, Spec, M, Spec.Bridges[R].A, Spec.Bridges[R].B, Spec.Bridges[R].Length);
+            PlankWallFacts(Out, Spec, M, Spec.Bridges[R].A, Spec.Bridges[R].B, Spec.Bridges[R].Length);
         }
     }
+    InWayFacts(Out, Spec, M);
     return Out + PlanAsp + AuditAsp;
-}
-
-FString GenerateProgram(const FSpec& Spec, const FMoves& M, const FAsk& Ask)
-{
-    FString Out = Ground(Spec, M);
-    const int32 N = M.N;
-    for (int32 A = 0; A < N; ++A)
-    {
-        for (int32 B = A + 1; B < N; ++B)
-        {
-            const bool bLinked = M.Walk[A * N + B] || M.Walk[B * N + A] || M.Jump[A * N + B].Reach == EReach::All || M.Jump[B * N + A].Reach == EReach::All;
-            if (bLinked)
-            {
-                Fact(Out, TEXT("gateable"), {A, B});
-            }
-            else if (BridgeOf(Spec, A, B, 0.0).bFits)
-            {
-                Fact(Out, TEXT("bridgeable"), {A, B});
-                PlankFacts(Out, Spec, M, A, B, 0.0);
-            }
-        }
-    }
-    auto Count = [&Out](const TCHAR* Name, int32 K) { Out += K > 0 ? FString::Printf(TEXT("%s(0..%d).\n"), Name, K - 1) : FString(); };
-    Count(TEXT("crate"), Ask.Crates), Count(TEXT("plate"), Ask.Plates), Count(TEXT("gate"), Ask.Gates), Count(TEXT("bridge"), Ask.Bridges);
-    for (const FString& Name : GenerateRules())
-    {
-        Out += FString::Printf(TEXT("name(%s).\n"), *Name);
-    }
-    return Out + PlanAsp + MakeAsp;
 }
 } // namespace McpPuzzle

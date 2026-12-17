@@ -1,57 +1,120 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// What the body can do between platforms (McpPuzzle.h), proven over the body's box in outward-rounded intervals.
+// A jump between platforms (McpPuzzle.h), proven over the body's box in outward-rounded intervals.
 //
-// A jump leaves the ground u from B's near edge with run speed V and jump speed J under gravity g. Its height
-// z(t) = J t - g t^2 / 2 is at or above the far top (Rise above) from (J - s)/g to (J + s)/g, s = sqrt(J^2 - 2 g Rise),
-// so it covers V a while still below the top and V b before it falls below it again, a = (J - s)/g, b = (J + s)/g.
-// The capsule (radius r, with the margin kept clear) clears B's edge rising when V a <= u - r, lands wholly on B when V b >= u + r, and does not
-// pass B (Depth deep) when V b <= u + Depth - r. a grows with g and b shrinks with it (db/dg = -(J + s)^2 / (2 s g^2));
-// both are monotone in J, so their extremes over the box are at its corners, each corner computed in intervals. One
-// speed serves every body: V* = max(2r / (b - a), (Dist + r) / b) at their least, reached by a run of V*^2 / (2 accel)
-// behind the takeoff point; one takeoff band [max(Dist, V* a + r, V* b - Depth + r), min(Dist + Room - run, V* b - r)]
-// with a and b at their worst serves them all, so a jump is proven when that band is not empty.
+// The body leaves the ground with run speed V and jump speed J under gravity g, u cm before B's near edge. Its height
+// z(t) = J t - g t^2 / 2 is at or above the far top (Rise above) from a = (J - s)/g to b = (J + s)/g,
+// s = sqrt(J^2 - 2 g Rise): a grows with g and falls with J, b the other way round, so their extremes over the box are
+// at its corners. A stepped flight is swept in chords that lie up to dz = g dt^2 / 8 below the parabola, so it is
+// over the top no earlier than a' (a for Rise + dz) and comes down on it from b' (b for Rise + dz) to b'' (b for
+// Rise - FloorGapCm: a walking capsule stands up to that far above its floor, so it may leave that much higher). Where the
+// body is horizontally comes from McpPuzzleAir.cpp: at most X+(t), at least X-(t). The capsule (radius r with the
+// margin) then
+//   clears B's edge rising when X+(a') + r <= u (only when the top is above the chord's start),
+//   lands wholly on B when X-(b') - k r >= u, and does not pass B (Depth deep) when X+(b'') + r - Depth <= u,
+//   and, on a drop, is wholly past A's edge (Dist behind B's) by the earliest its feet may be down at A's top again,
+// and the run-up of V^2 / (2 accel) fits behind the takeoff point. Across an edge k is 1. Across a corner the jump runs
+// along the diagonal from A's corner to B's: a point d past B's corner is d cx and d cy inside B's two near edges (cx,
+// cy the diagonal's components), so k is 1 / min(cx, cy) and the capsule lands clear of both; before B's corner and
+// past A's the nearest point of either is the corner itself, so r along the diagonal clears them. Each bound holds for
+// every body of the box at once, so the takeoff points u that meet them all form one band. A jump is proven when, at
+// one launch speed, that band is at least twice the takeoff tolerance wide: every takeoff within the tolerance of its
+// proven point then works.
+// The speed is the one where the band is widest (a scan, then a golden-section search; the band at the speed found
+// is evaluated in intervals, so the search only picks the speed and proves nothing). The band is first sought with the
+// input free (no input, or any held forward), then with the input held forward to the landing.
 
-#include "Puzzle/McpPuzzle.h"
+#include "Puzzle/McpPuzzleAir.h"
 
 namespace McpPuzzle
 {
 namespace
 {
-struct FArc
+struct FReachTimes
 {
-    bool bOk = false;
-    FInterval Q, R;
+    double Dist = 0.0, Rise = 0.0, Room = 0.0, DepthB = 0.0, Near = 0.0;
+    double Up = 0.0, Early = 0.0, Late = 0.0; // a', b', b'' over the box
+    double Inset = 1.0;                        // k: how many r past B's near edge the centre comes down
+    double Back = -1.0;                        // a drop: the earliest the feet may be down at A's top again (-1: B's first)
+    bool bClear = false;                       // the top is above the chord's start: B's edge must be cleared rising
 };
 
-FArc ArcOf(double J, double G, double V, double Rise)
+/** The latest rising crossing and the earliest and latest landing on a top Rise above, over the box's corners. */
+bool ReachCross(const FBody& Body, double Rise, double& RiseHi, double& LandLo, double& LandHi)
 {
-    FArc Out;
-    const FInterval Disc = Sqr(FInterval(J)) - FInterval(2.0) * FInterval(G) * FInterval(Rise);
-    if (Disc.Lo < 0.0)
+    RiseHi = -HUGE_VAL, LandLo = HUGE_VAL, LandHi = -HUGE_VAL;
+    for (const double J : {Body.Jump.Lo, Body.Jump.Hi})
     {
-        return Out;
+        for (const double G : {Body.Gravity.Lo, Body.Gravity.Hi})
+        {
+            const FInterval Disc = Sqr(FInterval(J)) - FInterval(2.0) * FInterval(G) * FInterval(Rise);
+            if (Disc.Lo < 0.0)
+            {
+                return false;
+            }
+            const FInterval S = Sqrt(Disc);
+            RiseHi = FMath::Max(RiseHi, ((FInterval(J) - S) / FInterval(G)).Hi);
+            LandLo = FMath::Min(LandLo, ((FInterval(J) + S) / FInterval(G)).Lo);
+            LandHi = FMath::Max(LandHi, ((FInterval(J) + S) / FInterval(G)).Hi);
+        }
     }
-    const FInterval S = Sqrt(Disc), Over = FInterval(V) / FInterval(G);
-    Out.bOk = true;
-    Out.Q = Over * (FInterval(J) - S);
-    Out.R = Over * (FInterval(J) + S);
-    return Out;
+    return true;
 }
 
-double Depth(const FPlatform& P, const FVector2D& Dir)
+/** The band of takeoff points u (cm before B's near edge) that work for every body at launch speed V. */
+FInterval ReachBand(const FBody& Body, const FReachTimes& In, double V, bool bHandsFree)
+{
+    const FInterval R = FInterval(Body.Radius) + FInterval(Body.MarginCm);
+    const FAir Air = AirOf(Body, V, bHandsFree);
+    double Lo = FMath::Max((FInterval(In.Dist) + FInterval(In.Near)).Hi, (FInterval(AirMost(Air, In.Late)) - FInterval(In.DepthB) + R).Hi);
+    Lo = In.bClear ? FMath::Max(Lo, (FInterval(AirMost(Air, In.Up)) + R).Hi) : Lo;
+    const FInterval RunUp = Sqr(FInterval(V)) / (FInterval(2.0) * FInterval(Body.Accel.Lo));
+    double Hi = FMath::Min((FInterval(In.Dist) + FInterval(In.Near) + FInterval(In.Room) - RunUp).Lo, (FInterval(AirLeast(Air, In.Early)) - R * FInterval(In.Inset)).Lo);
+    // a drop: by the time the feet may be down at A's top again, the whole capsule is past A's edge
+    Hi = In.Back >= 0.0 ? FMath::Min(Hi, (FInterval(AirLeast(Air, In.Back)) - R + FInterval(In.Dist)).Lo) : Hi;
+    return FInterval(Lo, Hi);
+}
+
+/** The launch speed in [VLo, VHi] where the band is widest. */
+double ReachSpeed(const FBody& Body, const FReachTimes& In, double VLo, double VHi, bool bHandsFree)
+{
+    auto Width = [&Body, &In, bHandsFree](double V) { const FInterval U = ReachBand(Body, In, V, bHandsFree); return U.Hi - U.Lo; };
+    constexpr int32 Scan = 64;
+    int32 Best = 0;
+    double BestWidth = -HUGE_VAL;
+    for (int32 I = 0; I <= Scan; ++I)
+    {
+        const double W = Width(FMath::Lerp(VLo, VHi, double(I) / Scan));
+        Best = W > BestWidth ? I : Best, BestWidth = FMath::Max(W, BestWidth);
+    }
+    double Lo = FMath::Lerp(VLo, VHi, double(FMath::Max(0, Best - 1)) / Scan), Hi = FMath::Lerp(VLo, VHi, double(FMath::Min(Scan, Best + 1)) / Scan);
+    const double Golden = 0.5 * (FMath::Sqrt(5.0) - 1.0);
+    for (int32 I = 0; I < 40; ++I)
+    {
+        const double M1 = Hi - Golden * (Hi - Lo), M2 = Lo + Golden * (Hi - Lo);
+        const bool bRight = Width(M1) < Width(M2);
+        (bRight ? Lo : Hi) = bRight ? M1 : M2;
+    }
+    const double Mid = 0.5 * (Lo + Hi);
+    return Width(Mid) >= BestWidth ? Mid : FMath::Lerp(VLo, VHi, double(Best) / Scan);
+}
+
+/** Some: the jump is proven for the strongest body of the box (the most jump, run speed and acceleration, the least
+ *  gravity); None when not, or when the box is that one body. */
+EReach ReachSome(const FBody& Body, const FReachTimes& In, double Tol)
+{
+    FBody Strong = Body;
+    Strong.Jump = FInterval(Body.Jump.Hi), Strong.Gravity = FInterval(Body.Gravity.Lo), Strong.Speed = FInterval(Body.Speed.Hi), Strong.Accel = FInterval(Body.Accel.Hi);
+    const bool bPoint = Body.Jump.Lo == Body.Jump.Hi && Body.Gravity.Lo == Body.Gravity.Hi && Body.Speed.Lo == Body.Speed.Hi && Body.Accel.Lo == Body.Accel.Hi;
+    return !bPoint && JumpOf(Strong, In.Dist, In.Rise, In.Room, In.DepthB, In.Near, Tol, In.Inset).Reach == EReach::All ? EReach::Some : EReach::None;
+}
+} // namespace
+
+double DepthAlong(const FPlatform& P, const FVector2D& Dir)
 {
     const FVector2D Size = P.Max - P.Min;
     return FMath::Abs(Dir.X) > 0.99 ? Size.X : FMath::Abs(Dir.Y) > 0.99 ? Size.Y : FMath::Min(Size.X, Size.Y);
 }
-
-/** The span [Lo, Hi] two intervals of a line share. */
-bool Shared(double ALo, double AHi, double BLo, double BHi, double& Lo, double& Hi)
-{
-    Lo = FMath::Max(ALo, BLo), Hi = FMath::Min(AHi, BHi);
-    return Hi >= Lo;
-}
-} // namespace
 
 FGap GapOf(const FPlatform& A, const FPlatform& B)
 {
@@ -59,18 +122,17 @@ FGap GapOf(const FPlatform& A, const FPlatform& B)
     const double Dx = B.Min.X >= A.Max.X ? B.Min.X - A.Max.X : A.Min.X >= B.Max.X ? A.Min.X - B.Max.X : -1.0;
     const double Dy = B.Min.Y >= A.Max.Y ? B.Min.Y - A.Max.Y : A.Min.Y >= B.Max.Y ? A.Min.Y - B.Max.Y : -1.0;
     const double Sx = B.Min.X >= A.Max.X ? 1.0 : -1.0, Sy = B.Min.Y >= A.Max.Y ? 1.0 : -1.0;
-    double Lo = 0.0, Hi = 0.0;
-    if (Dx >= 0.0 && Dy < 0.0 && Shared(A.Min.Y, A.Max.Y, B.Min.Y, B.Max.Y, Lo, Hi))
+    const double YLo = FMath::Max(A.Min.Y, B.Min.Y), YHi = FMath::Min(A.Max.Y, B.Max.Y);
+    const double XLo = FMath::Max(A.Min.X, B.Min.X), XHi = FMath::Min(A.Max.X, B.Max.X);
+    if (Dx >= 0.0 && Dy < 0.0 && YHi >= YLo)
     {
-        const double Mid = 0.5 * (Lo + Hi);
-        Out.From = FVector2D(Sx > 0.0 ? A.Max.X : A.Min.X, Mid), Out.To = FVector2D(Sx > 0.0 ? B.Min.X : B.Max.X, Mid);
-        Out.Dir = FVector2D(Sx, 0.0), Out.Dist = Dx, Out.Facing = Hi - Lo;
+        Out.From = FVector2D(Sx > 0.0 ? A.Max.X : A.Min.X, 0.5 * (YLo + YHi)), Out.To = FVector2D(Sx > 0.0 ? B.Min.X : B.Max.X, 0.5 * (YLo + YHi));
+        Out.Dir = FVector2D(Sx, 0.0), Out.Dist = Dx, Out.Facing = YHi - YLo;
     }
-    else if (Dy >= 0.0 && Dx < 0.0 && Shared(A.Min.X, A.Max.X, B.Min.X, B.Max.X, Lo, Hi))
+    else if (Dy >= 0.0 && Dx < 0.0 && XHi >= XLo)
     {
-        const double Mid = 0.5 * (Lo + Hi);
-        Out.From = FVector2D(Mid, Sy > 0.0 ? A.Max.Y : A.Min.Y), Out.To = FVector2D(Mid, Sy > 0.0 ? B.Min.Y : B.Max.Y);
-        Out.Dir = FVector2D(0.0, Sy), Out.Dist = Dy, Out.Facing = Hi - Lo;
+        Out.From = FVector2D(0.5 * (XLo + XHi), Sy > 0.0 ? A.Max.Y : A.Min.Y), Out.To = FVector2D(0.5 * (XLo + XHi), Sy > 0.0 ? B.Min.Y : B.Max.Y);
+        Out.Dir = FVector2D(0.0, Sy), Out.Dist = Dy, Out.Facing = XHi - XLo;
     }
     else if (Dx >= 0.0 && Dy >= 0.0)
     {
@@ -87,166 +149,67 @@ FGap GapOf(const FPlatform& A, const FPlatform& B)
     return Out;
 }
 
-FJump JumpOf(const FBody& Body, double Dist, double Rise, double Room, double DepthB)
+FJump JumpOf(const FBody& Body, double Dist, double Rise, double Room, double DepthB, double Near, double Tol, double Inset)
 {
     FJump Out;
     const double R = Body.Radius + Body.MarginCm;
-    Out.Need = Dist + R;
-    double ALo = HUGE_VAL, AHi = -HUGE_VAL, BLo = HUGE_VAL, BHi = -HUGE_VAL;
-    bool bAll = true, bSome = false;
+    Out.Need = Dist + Inset * R;
+    FReachTimes In;
+    In.Dist = Dist, In.Rise = Rise, In.Room = Room, In.DepthB = DepthB, In.Near = Near, In.Inset = Inset;
+    const double Dz = (FInterval(Body.Gravity.Hi) * Sqr(FInterval(Body.StepSeconds)) / FInterval(8.0)).Hi;
+    const double Lifted = McpValidated::Up(Rise + Dz);
+    double Unused = 0.0;
+    In.bClear = Lifted > 0.0;
+    if (!ReachCross(Body, Lifted, In.Up, In.Early, Unused) || !ReachCross(Body, McpValidated::Down(Rise - FloorGapCm), Unused, Unused, In.Late))
+    {
+        Out.Why = FString::Printf(TEXT("the weakest jump of the box peaks %.1f cm up, below the far top (%.1f cm up, with a step's chord)"),
+                                  Body.Jump.Lo * Body.Jump.Lo / (2.0 * Body.Gravity.Hi), Lifted);
+        Out.Reach = ReachSome(Body, In, Tol);
+        return Out;
+    }
+    if (Rise <= Dz)
+    {
+        ReachCross(Body, Dz, Unused, In.Back, Unused);
+    }
+    double Fall = 0.0;
     for (const double J : {Body.Jump.Lo, Body.Jump.Hi})
     {
         for (const double G : {Body.Gravity.Lo, Body.Gravity.Hi})
         {
-            const FArc Arc = ArcOf(J, G, 1.0, Rise);
-            bAll &= Arc.bOk, bSome |= Arc.bOk && Arc.R.Hi * Body.Speed.Hi >= Dist + R;
-            ALo = Arc.bOk ? FMath::Min(ALo, Arc.Q.Lo) : ALo, AHi = Arc.bOk ? FMath::Max(AHi, Arc.Q.Hi) : AHi;
-            BLo = Arc.bOk ? FMath::Min(BLo, Arc.R.Lo) : BLo, BHi = Arc.bOk ? FMath::Max(BHi, Arc.R.Hi) : BHi;
+            Fall = FMath::Max(Fall, (Sqr(FInterval(J)) - FInterval(2.0) * FInterval(G) * FInterval(Rise)).Hi);
         }
     }
-    if (!bAll || BLo - AHi <= 0.0)
+    const double VLo = FMath::Max(Body.BoostBelow, 1.0), VHi = Body.Speed.Lo;
+    const FString Narrow = Inset > 1.0 ? FString::Printf(TEXT("the far top (%.0f cm along the jump) has no room for the capsule with its margins clear of both edges at its near corner"), DepthB)
+                                       : FString::Printf(TEXT("the far top (%.0f cm) is narrower than the capsule with its margins (%.0f cm)"), DepthB, 2.0 * R);
+    Out.Why = Fall > Body.Terminal * Body.Terminal ? FString::Printf(TEXT("the fall reaches the terminal speed (%.0f cm/s) before it lands"), Body.Terminal)
+              : DepthB < (1.0 + Inset) * R         ? Narrow
+              : VHi <= VLo ? FString::Printf(TEXT("the run speed (%.0f cm/s) is below the air control boost threshold (%.0f cm/s)"), VHi, VLo) : FString();
+    double Widest = -HUGE_VAL, WidestAt = 0.0;
+    // first hands-free, then with the input held forward (no other pass when air control gives the input no push)
+    for (int32 Pass = 0; Pass < (Body.AirControl > 0.0 ? 2 : 1) && Out.Why.IsEmpty(); ++Pass)
     {
-        Out.Reach = bSome ? EReach::Some : EReach::None;
+        const bool bHandsFree = Pass == 0;
+        const double V = ReachSpeed(Body, In, VLo, VHi, bHandsFree);
+        const FInterval U = ReachBand(Body, In, V, bHandsFree);
+        const double End = (FInterval(U.Lo) + FInterval(2.0 * Tol)).Hi;
+        if (End > U.Hi)
+        {
+            WidestAt = U.Hi - U.Lo > Widest ? V : WidestAt, Widest = FMath::Max(Widest, U.Hi - U.Lo);
+            continue;
+        }
+        const FAir Air = AirOf(Body, V, bHandsFree);
+        Out.Reach = EReach::All, Out.bHandsFree = Air.bHandsFree, Out.LaunchSpeed = V;
+        Out.Band = FInterval(U.Lo - Dist, U.Hi - Dist);
+        Out.Takeoff = FInterval(U.Lo - Dist, End - Dist), Out.BackCm = U.Lo + Tol - Dist;
+        Out.Land = FInterval(McpValidated::Down(AirLeast(Air, In.Early) - End), McpValidated::Up(AirMost(Air, In.Late) - U.Lo));
+        Out.RunCm = McpValidated::Up(V * V / (2.0 * Body.Accel.Lo), 4), Out.FlightSeconds = In.Late;
         return Out;
     }
-    const FInterval V = Hull(FInterval(2.0 * R) / (FInterval(BLo) - FInterval(AHi)), FInterval(Dist + R) / FInterval(BLo));
-    const double Speed = V.Hi;
-    const double Run = McpValidated::Up(Speed * Speed / (2.0 * Body.Accel.Lo), 4);
-    const FInterval Va = FInterval(Speed) * FInterval(AHi), VbLo = FInterval(Speed) * FInterval(BLo), VbHi = FInterval(Speed) * FInterval(BHi);
-    const double Lo = FMath::Max3(Dist, Va.Hi + R, VbHi.Hi - DepthB + R);
-    const double Hi = FMath::Min(Dist + Room - Run, VbLo.Lo - R);
-    Out.LaunchSpeed = Speed;
-    Out.Band = FInterval(Lo - Dist, Hi - Dist);
-    Out.BackCm = 0.5 * (Lo + Hi) - Dist;
-    Out.Reach = Speed <= Body.Speed.Lo && Lo <= Hi ? EReach::All : bSome ? EReach::Some : EReach::None;
+    Out.Why = !Out.Why.IsEmpty() ? Out.Why
+              : Widest < 0.0     ? FString::Printf(TEXT("no launch speed works for the whole box: the best (%.0f cm/s) falls %.1f cm short"), WidestAt, -Widest)
+                                 : FString::Printf(TEXT("the widest takeoff band (%.1f cm, at %.0f cm/s) is narrower than twice the takeoff tolerance"), Widest, WidestAt);
+    Out.Reach = ReachSome(Body, In, Tol);
     return Out;
-}
-
-FBridgeFit BridgeOf(const FSpec& Spec, int32 A, int32 B, double Length)
-{
-    FBridgeFit Out;
-    const FPlatform& Pa = Spec.Platforms[A];
-    const FPlatform& Pb = Spec.Platforms[B];
-    const FGap G = GapOf(Pa, Pb);
-    const double Delta = Pb.Top - Pa.Top, Tol = Spec.ToleranceCm;
-    if (G.Dist <= 0.0 || G.Facing < Spec.PlankWidthCm + 20.0)
-    {
-        Out.Why = G.Dist <= 0.0 ? TEXT("no gap to bridge") : TEXT("the facing edges are narrower than the plank");
-        return Out;
-    }
-    const FInterval D(FMath::Max(1.0, G.Dist - Tol), G.Dist + Tol), Dz(Delta);
-    if (Length <= 0.0)
-    {
-        const double Span = G.Dist + Spec.MinOverlapCm + 2.0 * Tol + 20.0;
-        Length = FMath::Sqrt(FMath::Square(Span) + FMath::Square(Delta));
-    }
-    const FInterval L(Length - Tol, Length + Tol);
-    FInterval Pitch, Overlap;
-    if (Delta >= 0.0)
-    {
-        // it falls from upright onto B's near corner: at rest along the line from the hinge to the corner
-        Pitch = McpValidated::Atan(Dz / D);
-        Overlap = L - Sqrt(Sqr(D) + Sqr(Dz));
-    }
-    else
-    {
-        // it falls below level until its tip meets B's top: sin(pitch) = Delta / L, the tip Sqrt(L^2 - Delta^2) out
-        if (L.Lo <= -Delta)
-        {
-            Out.Why = TEXT("the plank is shorter than the drop");
-            return Out;
-        }
-        const double S0 = Delta / L.Lo, S1 = Delta / L.Hi;
-        Pitch = FInterval(McpValidated::Down(std::asin(FMath::Min(S0, S1)), 4), McpValidated::Up(std::asin(FMath::Max(S0, S1)), 4));
-        Overlap = Sqrt(Sqr(L) - Sqr(Dz)) - D;
-    }
-    Out.PitchDeg = Pitch * FInterval(McpValidated::Down(180.0 / PI), McpValidated::Up(180.0 / PI));
-    Out.Overlap = Overlap;
-    Out.Length = Length;
-    Out.Hinge = FVector(G.From.X, G.From.Y, Pa.Top);
-    Out.YawDeg = FMath::RadiansToDegrees(FMath::Atan2(G.Dir.Y, G.Dir.X));
-    const double DepthB = Depth(Pb, G.Dir);
-    Out.bFits = Overlap.Lo >= Spec.MinOverlapCm && Overlap.Hi <= DepthB - 10.0 && FMath::Abs(Out.PitchDeg.Lo) <= Spec.Body.WalkableDeg &&
-                FMath::Abs(Out.PitchDeg.Hi) <= Spec.Body.WalkableDeg;
-    Out.Why = Out.bFits ? FString() : Overlap.Lo < Spec.MinOverlapCm ? TEXT("the plank may not reach far enough onto the far top")
-                                    : Overlap.Hi > DepthB - 10.0 ? TEXT("the plank may reach past the far top")
-                                                                 : TEXT("the plank may rest steeper than the body can walk");
-    // nothing else may lie in the plank's way as it falls
-    const int32 Under = Out.bFits ? UnderPlank(Spec, A, B, G, G.Dist + Overlap.Hi) : -1;
-    Out.bFits = Out.bFits && Under < 0;
-    Out.Why = Under >= 0 ? FString::Printf(TEXT("the plank would come down on %s"), *Spec.Platforms[Under].Name) : Out.Why;
-    return Out;
-}
-
-FMoves MovesOf(const FSpec& Spec)
-{
-    FMoves M;
-    const int32 N = M.N = Spec.Platforms.Num();
-    const FBody& Body = Spec.Body;
-    M.Gap.SetNum(N * N), M.Jump.SetNum(N * N), M.Step.SetNum(N * N), M.Walk.Init(false, N * N), M.Push.Init(false, N * N);
-    M.Climb.SetNum(N), M.Slots.Init(0, N);
-    for (int32 P = 0; P < N; ++P)
-    {
-        const FVector2D Size = Spec.Platforms[P].Max - Spec.Platforms[P].Min;
-        const double Long = FMath::Max(Size.X, Size.Y), Short = FMath::Min(Size.X, Size.Y);
-        M.Slots[P] = Short >= Spec.CrateCm + 40.0 ? FMath::FloorToInt32(Long / (Spec.CrateCm + 60.0)) : 0;
-        // onto a crate from the floor around it, the run along the platform's longer side
-        M.Climb[P] = JumpOf(Body, 0.0, Spec.CrateCm, FMath::Max(0.0, Long - Spec.CrateCm) * 0.5, Spec.CrateCm);
-    }
-    for (int32 A = 0; A < N; ++A)
-    {
-        for (int32 B = 0; B < N; ++B)
-        {
-            if (A == B)
-            {
-                continue;
-            }
-            const FPlatform& Pa = Spec.Platforms[A];
-            const FPlatform& Pb = Spec.Platforms[B];
-            const FGap G = M.Gap[A * N + B] = GapOf(Pa, Pb);
-            if (G.Dist < 0.0)
-            {
-                continue;
-            }
-            const double Rise = Pb.Top - Pa.Top;
-            const bool bSide = G.Facing > 0.0;
-            M.Walk[A * N + B] = G.Dist <= 1.0 && bSide && G.Facing >= 2.0 * Body.Radius && FMath::Abs(Rise) <= Body.StepCm;
-            M.Push[A * N + B] = G.Dist <= 1.0 && bSide && G.Facing >= Spec.CrateCm + 10.0 && Rise <= 1.0;
-            M.Jump[A * N + B] = JumpOf(Body, G.Dist, Rise, Depth(Pa, G.Dir), Depth(Pb, G.Dir));
-            // from a crate's top flush with A's edge: the run is the crate's top
-            M.Step[A * N + B] = JumpOf(Body, G.Dist, Rise - Spec.CrateCm, Spec.CrateCm, Depth(Pb, G.Dir));
-            // a platform in the way, too high for the lowest arc, leaves the jump unproven
-            for (FJump* J : {&M.Jump[A * N + B], &M.Step[A * N + B]})
-            {
-                J->Over = J->Reach == EReach::All ? Obstacle(Spec, M, A, B, G, *J, Pa.Top + (J == &M.Step[A * N + B] ? Spec.CrateCm : 0.0)) : -1;
-                J->Reach = J->Over >= 0 ? EReach::None : J->Reach;
-            }
-        }
-    }
-    return M;
-}
-
-int32 SlotOf(const FSpec& Spec, int32 Plate)
-{
-    int32 Slot = 1;
-    for (int32 Q = 0; Q < Plate; ++Q)
-    {
-        Slot += Spec.Plates[Q].Platform == Spec.Plates[Plate].Platform ? 1 : 0;
-    }
-    return Slot;
-}
-
-FVector SlotPoint(const FSpec& Spec, int32 Platform, int32 Slot)
-{
-    const FPlatform& P = Spec.Platforms[Platform];
-    int32 Used = 1;
-    for (const FPlate& Q : Spec.Plates)
-    {
-        Used += Q.Platform == Platform ? 1 : 0;
-    }
-    const FVector2D Size = P.Max - P.Min, Mid = 0.5 * (P.Min + P.Max);
-    const double T = (Slot + 0.5) / Used - 0.5;
-    const FVector2D At = Size.X >= Size.Y ? FVector2D(Mid.X + T * Size.X, Mid.Y) : FVector2D(Mid.X, Mid.Y + T * Size.Y);
-    return FVector(At.X, At.Y, P.Top);
 }
 } // namespace McpPuzzle

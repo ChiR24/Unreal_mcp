@@ -3,12 +3,10 @@
 // The flying-quality modes (McpFlight.h). At trim the longitudinal states (u, w, q, theta) and the lateral ones (v, p,
 // r, phi) decouple, so each 4 x 4 Jacobian is taken exactly by running the model on nested dual numbers: the inner
 // derivatives are by the four states, the outer ones by the tuned derivatives. Each Jacobian's characteristic
-// polynomial (Faddeev-LeVerrier) then carries its coefficients' sensitivities, its roots are the modes, and a simple
-// root moves by d(lambda) = -(dP/dp)(lambda) / P'(lambda), which gives each mode's damping and frequency gradients.
+// polynomial (Faddeev-LeVerrier) then carries its coefficients' sensitivities, and its roots are named into the modes
+// with their damping and frequency gradients (McpFlightModeShapes.cpp).
 
 #include "Flight/McpFlight.h"
-
-#include <complex>
 
 namespace McpFlight
 {
@@ -133,48 +131,21 @@ void CharPoly(const FDual M[4][4], FDual C[4])
     }
 }
 
-void AddModes(const FDual M[4][4], bool bLateral, TArray<FMode>& Out)
+void AddModes(const FDual M[4][4], bool bLateral, double U0, TArray<FMode>& Out)
 {
-    using FC = std::complex<double>;
     FDual C[4];
     CharPoly(M, C);
     TArray<double> Re, Im;
     PolyRoots({C[0].V, C[1].V, C[2].V, C[3].V}, Re, Im);
-    TArray<FMode> Pairs, Reals;
-    for (int32 R = 0; R < Re.Num(); ++R)
+    double Values[4][4];
+    for (int32 I = 0; I < 4; ++I)
     {
-        if (Im[R] < 0.0)
+        for (int32 J = 0; J < 4; ++J)
         {
-            continue; // one of each conjugate pair
+            Values[I][J] = M[I][J].V;
         }
-        const FC L(Re[R], Im[R]);
-        const FC Slope = 4.0 * L * L * L + 3.0 * C[3].V * L * L + 2.0 * C[2].V * L + C[1].V;
-        FMode Mode;
-        Mode.Re = Re[R];
-        Mode.Im = Im[R];
-        Mode.Frequency = std::abs(L);
-        Mode.Damping = Im[R] > 0.0 ? -Re[R] / Mode.Frequency : 1.0;
-        for (int32 K = 0; K < NumTuned; ++K)
-        {
-            const FC Moved = -(C[3].D[K] * L * L * L + C[2].D[K] * L * L + C[1].D[K] * L + C[0].D[K]) / Slope;
-            const double A = Re[R], B = Im[R], W = Mode.Frequency;
-            Mode.FreqGradient[K] = W > 0.0 ? (A * Moved.real() + B * Moved.imag()) / W : 0.0;
-            Mode.Gradient[K] = Im[R] > 0.0 ? -B * (B * Moved.real() - A * Moved.imag()) / (W * W * W) : Moved.real();
-        }
-        (Im[R] > 0.0 ? Pairs : Reals).Add(Mode);
     }
-    Pairs.Sort([](const FMode& X, const FMode& Y) { return X.Frequency > Y.Frequency; });
-    Reals.Sort([](const FMode& X, const FMode& Y) { return FMath::Abs(X.Re) > FMath::Abs(Y.Re); });
-    for (int32 I = 0; I < Pairs.Num(); ++I)
-    {
-        Pairs[I].Name = bLateral ? (I == 0 ? TEXT("dutch_roll") : TEXT("lateral_oscillation")) : (I == 0 && Pairs.Num() == 2 ? TEXT("short_period") : TEXT("phugoid"));
-        Out.Add(Pairs[I]);
-    }
-    for (int32 I = 0; I < Reals.Num(); ++I)
-    {
-        Reals[I].Name = bLateral ? (I == 0 && Reals.Num() == 2 ? TEXT("roll") : TEXT("spiral")) : TEXT("longitudinal_real");
-        Out.Add(Reals[I]);
-    }
+    NameModes(Values, C, Re, Im, bLateral, U0, Out);
 }
 } // namespace
 
@@ -187,9 +158,9 @@ FModes ModesAt(const FAircraft& Aircraft, const FTrim& Trim)
     }
     FDual M[4][4];
     Jacobian(Aircraft, Trim, false, M);
-    AddModes(M, false, Out.Modes);
+    AddModes(M, false, Trim.Speed, Out.Modes);
     Jacobian(Aircraft, Trim, true, M);
-    AddModes(M, true, Out.Modes);
+    AddModes(M, true, Trim.Speed, Out.Modes);
     Out.bFound = true;
     return Out;
 }

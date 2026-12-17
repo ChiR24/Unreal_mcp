@@ -1,15 +1,12 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // What a fire call asks for (McpFire.h): the region (centre, size, cell size), cut into cells whose ground is found by
-// the level's own visibility traces straight down; each cell's fuel is the model given for the actor it lies on (0 for
-// not burnable, as a road or a rock), else the default fuel model; the weather box, each axis a number or a [low,
-// high] range; ignitions and watched points, each the cell under it.
+// the level's own visibility traces straight down around the centre's height (McpFireGround.cpp); each cell's fuel is
+// the model given for the actor it lies on (0 for not burnable, as a road or a rock), else the default fuel model; the
+// weather box, each axis a number or a [low, high] range; ignitions and watched points, each the cell under it.
 
 #include "Fire/McpFire.h"
 
-#include "CollisionQueryParams.h"
-#include "Core/Compatibility/McpVersionCompatibility.h"
-#include MCP_HIT_RESULT_HEADER
 #include "Engine/World.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
@@ -19,7 +16,6 @@ namespace McpFire
 {
 namespace
 {
-constexpr int32 MaxCells = 6400;
 constexpr int32 MaxWatch = 8;
 
 /** Axis A of the box from Payload's Name: a number or [low, high], times Scale, inside [Least, Most]. */
@@ -65,7 +61,8 @@ bool ReadCells(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Field, const
         const int32 C = FMath::IsNaN(P.X) ? -1 : G.CellAt(P.X, P.Y);
         if (C < 0 || G.Fuel[C] < 0)
         {
-            Why = FString::Printf(TEXT("%s: (%g, %g) is %s."), Field, P.X, P.Y, C < 0 ? TEXT("outside the region") : TEXT("on no burnable fuel"));
+            Why = FString::Printf(TEXT("%s: (%g, %g) is %s."), Field, P.X, P.Y,
+                                  C < 0 ? TEXT("outside the region") : FMath::IsNaN(G.Z[C]) ? TEXT("over no ground the traces met") : TEXT("on no burnable fuel"));
             return false;
         }
         Out.AddUnique(C);
@@ -74,20 +71,41 @@ bool ReadCells(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Field, const
 }
 } // namespace
 
+bool SizeGrid(const FVector& Centre, const FVector& Size, double CellCm, FGrid& G, FString& Why)
+{
+    if (!FMath::IsFinite(CellCm) || CellCm < MinCellCm || CellCm > MaxCellCm)
+    {
+        Why = FString::Printf(TEXT("cellCm must lie in [%g, %g], not %g."), MinCellCm, MaxCellCm, CellCm);
+        return false;
+    }
+    if (!FMath::IsFinite(Centre.X) || !FMath::IsFinite(Centre.Y) || !FMath::IsFinite(Centre.Z) || !FMath::IsFinite(Size.X) || !FMath::IsFinite(Size.Y) || !(Size.X > 0.0) || !(Size.Y > 0.0))
+    {
+        Why = TEXT("center must be finite and sizeCm's x and y finite sizes above 0.");
+        return false;
+    }
+    // counted as doubles: a count past int32 (65536 a side squares to 2^32, 0 in int32) never reaches an integer
+    const double Sx = FMath::Max(2.0, FMath::RoundToDouble(Size.X / CellCm) + 1.0), Sy = FMath::Max(2.0, FMath::RoundToDouble(Size.Y / CellCm) + 1.0);
+    if (Sx * Sy > MaxCells)
+    {
+        Why = FString::Printf(TEXT("sizeCm %.10g by %.10g at cellCm %g makes %.0f by %.0f cells; at most %d in all (each side at least 2): use a larger cellCm or a smaller sizeCm."),
+                              Size.X, Size.Y, CellCm, Sx, Sy, MaxCells);
+        return false;
+    }
+    G.CellCm = CellCm, G.Nx = static_cast<int32>(Sx), G.Ny = static_cast<int32>(Sy);
+    G.Origin = FVector(Centre.X - 0.5 * (G.Nx - 1) * G.CellCm, Centre.Y - 0.5 * (G.Ny - 1) * G.CellCm, Centre.Z);
+    return true;
+}
+
 bool ReadSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const TArray<const AActor*>& Ignore, FSpec& Out, FString& Why, FString& Code)
 {
     Code = TEXT("INVALID_ARGUMENT");
     FGrid& G = Out.Grid;
     const FVector Centre = ExtractVectorField(Payload, TEXT("center"), FVector::ZeroVector);
     const FVector Size = ExtractVectorField(Payload, TEXT("sizeCm"), FVector(4000.0, 4000.0, 0.0));
-    G.CellCm = FMath::Clamp(GetJsonNumberField(Payload, TEXT("cellCm"), 100.0), 25.0, 2000.0);
-    G.Nx = FMath::Max(2, FMath::RoundToInt(Size.X / G.CellCm) + 1), G.Ny = FMath::Max(2, FMath::RoundToInt(Size.Y / G.CellCm) + 1);
-    if (G.Num() > MaxCells)
+    if (!SizeGrid(Centre, Size, GetJsonNumberField(Payload, TEXT("cellCm"), 100.0), G, Why))
     {
-        Why = FString::Printf(TEXT("%d by %d cells is more than %d: use a larger cellCm or a smaller sizeCm."), G.Nx, G.Ny, MaxCells);
         return false;
     }
-    G.Origin = FVector(Centre.X - 0.5 * (G.Nx - 1) * G.CellCm, Centre.Y - 0.5 * (G.Ny - 1) * G.CellCm, Centre.Z);
     G.MaxSlope = FMath::Clamp(GetJsonNumberField(Payload, TEXT("maxSlope"), 1.0), 0.05, 10.0);
     // fuel models: the default and those named per actor
     const int32 Default = GetJsonIntField(Payload, TEXT("fuelModel"), 1);
@@ -132,33 +150,23 @@ bool ReadSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const TArra
             return false;
         }
     }
-    // the ground, by the level's own traces
-    FCollisionQueryParams Params(SCENE_QUERY_STAT(McpFireGround), false);
-    for (const AActor* Each : Ignore)
-    {
-        Params.AddIgnoredActor(Each);
-    }
-    G.Fuel.Init(-1, G.Num()), G.Z.Init(NAN, G.Num());
-    TSet<FString> Unmapped;
+    // the ground, by the level's own traces around the centre's height
+    TArray<int32> Number;
+    TraceGround(World, Ignore, ByActor, Default, G, Number, Out.Unmapped, Out.Hidden);
+    G.Fuel.Init(-1, G.Num());
+    bool bGround = false;
     for (int32 C = 0; C < G.Num(); ++C)
     {
-        const FVector At(G.Origin.X + (C % G.Nx) * G.CellCm, G.Origin.Y + (C / G.Nx) * G.CellCm, 0.0);
-        FHitResult Hit;
-        if (!World.LineTraceSingleByChannel(Hit, At + FVector(0, 0, 1e5), At - FVector(0, 0, 1e5), ECC_Visibility, Params))
-        {
-            continue;
-        }
-        G.Z[C] = Hit.ImpactPoint.Z;
-        const AActor* On = Hit.GetActor();
-        const int32* Given = On ? ByActor.Find(On) : nullptr;
-        if (!Given && On)
-        {
-            Unmapped.Add(On->GetActorLabel());
-        }
-        const int32 Number = Given ? *Given : Default;
-        G.Fuel[C] = Number == 0 ? -1 : SlotOf(Number);
+        bGround |= Number[C] >= 0;
+        G.Fuel[C] = Number[C] > 0 ? SlotOf(Number[C]) : -1;
     }
-    Out.Unmapped = Unmapped.Array();
+    if (!bGround)
+    {
+        Why = FString::Printf(TEXT("No ground under the region: no cell's trace straight down from z = %g to %g cm (center.z, %g, give or take %g) met anything%s. "
+                                   "Give center.z near the ground's height."),
+                              Centre.Z + TraceSpanCm, Centre.Z - TraceSpanCm, Centre.Z, TraceSpanCm, Out.Hidden > 0 ? TEXT(" this caller may see") : TEXT(""));
+        return false;
+    }
     Connect(G);
     // the weather box
     if (!ReadAxis(Payload, AxisM1, 0.01, 1.0, 60.0, Out.Box, Why) || !ReadAxis(Payload, AxisM10, 0.01, 1.0, 60.0, Out.Box, Why)
@@ -182,7 +190,7 @@ bool ReadSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const TArra
         const int32 Middle = G.CellAt(Centre.X, Centre.Y);
         if (Middle < 0 || G.Fuel[Middle] < 0)
         {
-            Why = TEXT("No ignitions given, and the region's centre is on no burnable fuel.");
+            Why = FString::Printf(TEXT("No ignitions given, and the region's centre is %s."), Middle >= 0 && FMath::IsNaN(G.Z[Middle]) ? TEXT("over no ground the traces met") : TEXT("on no burnable fuel"));
             return false;
         }
         G.Ignitions.Add(Middle);
@@ -209,6 +217,7 @@ bool ReadSpec(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const TArra
     Out.MaxBoxes = FMath::Clamp(GetJsonIntField(Payload, TEXT("maxBoxes"), 32), 1, 256);
     Out.MaxSamples = FMath::Clamp(GetJsonIntField(Payload, TEXT("samples"), 64), 1, 512);
     Out.Tolerance = FMath::Clamp(GetJsonNumberField(Payload, TEXT("tolerance"), 0.02), 1e-4, 1.0);
+    Out.BudgetMs = FMath::Clamp(GetJsonIntField(Payload, TEXT("budgetMs"), 30000), 1000, 300000);
     Code.Reset();
     return true;
 }

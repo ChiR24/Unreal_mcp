@@ -1,7 +1,8 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // The closure of an edit (from the asset registry and the editor level) and the files' states from the editor's
-// source control provider, read in one batched status update.
+// source control provider, read in one batched status update (or, for a caller that has just updated them, from the
+// provider's cache).
 
 #include "Locks/McpLocks.h"
 
@@ -188,6 +189,13 @@ bool ReadStates(TArray<FFile>& Files, FString& OutProvider)
 		Update->SetUpdateModifiedState(true);
 		Provider.Execute(Update, Paths, EConcurrency::Synchronous);
 	}
+	ReadCachedStates(Files);
+	return true;
+}
+
+void ReadCachedStates(TArray<FFile>& Files)
+{
+	ISourceControlProvider& Provider = ISourceControlModule::Get().GetProvider();
 	for (FFile& Each : Files)
 	{
 		const bool bOnDisk = FPaths::FileExists(Each.File);
@@ -221,7 +229,6 @@ bool ReadStates(TArray<FFile>& Files, FString& OutProvider)
 			}
 		}
 	}
-	return true;
 }
 
 bool RunOnFiles(const TArray<FFile>& Files, const TArray<int32>& Which, bool bCheckOut)

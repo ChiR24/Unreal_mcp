@@ -5,13 +5,24 @@
  * material. In the editor: the car as Chaos would run it (mass, wheel positions, loads from statics summing to its
  * weight, the ground's friction 0.7), the linear handling and grip limit at each speed, and Chaos's per-step stopping
  * cap below about 50 km/h at 60 fps, gone at 240 fps. compile_vehicle tunes it to understeer 1.5 deg/g at 80 km/h with
- * the front reaching its grip first, on tuned child wheel Blueprints read back by the audit and reused by a second compile. With more grip at the rear (so the front reaches its grip first and
+ * the front reaching its grip first, on tuned child wheel Blueprints read back by the audit and reused by a second compile, and a third proves the spin rule to a sideslip bound it gives. With more grip at the rear (so the front reaches its grip first and
  * the rear stays below its own), the spin proof at 80 km/h (Chaos's speed curve cutting the lock): no held steering input spins it, for all time. In Play, once the car has settled, the
  * spring forces come from Chaos's own wheel states: less than the weight's share, since Chaos's spring force is its rate
  * times compression while its PBD suspension constraint carries the rest, so the grip limit drops. Staggered tyres (front
  * and rear Magic Formulas of their own, graphs to 20 degrees) tuned to 2 deg/g at 60 km/h with the front held to 0.9 g:
  * a named driver steps through two given inputs, each held turn within 8% of the model in the running game. A missing
  * actor and an actor that is no vehicle are refused.
+ * Each car's driver has a Blueprint of its own, since its schedule is its class defaults: a second driver for a car that
+ * has one is refused, the staggered car's driver gets its own Blueprint under /Game/Vehicles/<level>/, and a second car
+ * built the same way is tuned to 80 km/h with a driver of its own (borrowing the first car's driver Blueprint is
+ * refused); the first car's kept test, run again after it, still drives the first car at its own 60 km/h. A driver
+ * whose Blueprint also serves another actor (as drivers placed before each car got a Blueprint of its own all shared
+ * one) is replaced, under its own name, by one on a Blueprint of its own, the shared Blueprint left as it was. Wheel
+ * Blueprints asked into engine content, or into a folder whose name holds "//", and a driver named after a car whose
+ * label leaves no room for "_Driver" in a name, refuse the compile before anything is written or looked up, and the car
+ * keeps the wheels it had. Audited in Play, a car whose body does not simulate and a
+ * car Chaos made no physics vehicle for (a wheel setup with no bone) answer with their loads from statics, no wheel
+ * states, and say why.
  */
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -19,6 +30,11 @@ import { runToolTests } from '../../test-runner.mjs';
 const ts = Date.now();
 const DIR = `/Game/MCPTest/VehicleAudit_${ts}`;
 const CAR = `AuditCar_${ts}`;
+const CAR_B = `AuditCarB_${ts}`;
+// a label 1018 characters long: <label>_Driver would be past the 1023 characters a name holds
+const CAR_B_LONG = `${'B'.repeat(1004)}_${ts}`;
+// where a driver Blueprint of its own goes: /Game/Vehicles/<level>/BP_<driver>
+const OWN = `/Game/Vehicles/VehicleAudit_${ts}`;
 const BODY = `AuditBody_${ts}`;
 const FLOOR = `AuditFloor_${ts}`;
 const R = 'structuredContent.result';
@@ -88,6 +104,9 @@ const testCases = [
   { scenario: 'COMPILE: again, to the same target, reuses the tuned wheels', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: 1.5, speedKmh: 80, rearMarginPct: 0, wheelClassPath: `${DIR}/Tuned` }, expected: 'success', timeoutMs: 60000, assertions: [
     { path: `${R}.tuning.frontStiffnessScale`, approximately: 1, tolerance: 0.002, label: 'nothing left to change' },
     { path: `${R}.wheels.0.wheelClassCreated`, equals: false, label: 'the same wheel, not a tuning of a tuning' }] },
+  { scenario: 'COMPILE: the spin proof on the tuned car, to a sideslip bound of its own', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: 1.5, speedKmh: 80, rearMarginPct: 0, wheelClassPath: `${DIR}/Tuned`, proveKmh: 80, steerMax: 0.02, sideSlipMaxDeg: 0.5, proofSeconds: 60 }, expected: 'success', timeoutMs: 180000, assertions: [
+    { path: `${R}.proof.spin.speedKmh`, equals: 80, label: 'proved at 80 km/h' },
+    { path: `${R}.proof.spin.sideSlipMaxDeg`, equals: 0.5, label: 'against the bound given, not the default 10' }] },
   { scenario: 'ERROR: oversteer past its critical speed cannot be tuned', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: -5, speedKmh: 80 }, expected: 'error|NO_TUNING' },
   { scenario: 'Setup: more grip at the rear, so the car understeers at its limit', toolName: 'animation_physics', arguments: { action: 'configure_vehicle', actorName: CAR, wheelClassPath: `${DIR}/Wheels`, wheels: [{ boneName: 'WheelFL', steering: true }, { boneName: 'WheelFR', steering: true }, { boneName: 'WheelRL', friction: 3, drive: true }, { boneName: 'WheelRR', friction: 3, drive: true }] }, expected: 'success' },
   { scenario: 'PROVE: no held steering input up to a tenth of the full steering input spins it at 80 km/h', toolName: 'animation_physics', arguments: { action: 'audit_vehicle', actorName: CAR, speedsKmh: [80], proveKmh: 80, steerMax: 0.1, sideSlipMaxDeg: 10, proofSeconds: 900 }, expected: 'success', timeoutMs: 1200000, assertions: [
@@ -123,17 +142,38 @@ const testCases = [
     { path: `${R}.proof.speeds.0.firstToClip`, equals: 'front', label: 'the front reaches its grip first' },
     { path: `${R}.drive.steps`, length: 3, label: 'three held inputs along the handling curve' },
     { path: `${R}.drive.physicsStepSeconds`, approximately: 0.0333, tolerance: 0.0001, label: 'predicted at the Play test\'s own step' },
+    { path: `${R}.drive.driver`, equals: `${CAR}_Driver`, label: 'the car\'s driver, <car>_Driver' },
+    { path: `${R}.drive.blueprintPath`, equals: `${DIR}/BP_Driver.BP_Driver`, label: 'on the driver Blueprint given' },
+    { path: `${R}.writtenBlueprints`, includes: `${DIR}/BP_Driver`, label: 'which the reply says it wrote' },
     { path: `${R}.playTest.kept`, equals: true, label: 'Play test kept' },
     { path: `${R}.playTest.expect`, length: 3, label: 'one window per input' }] },
   { scenario: 'RUN: driven in the running game, the car follows the handling curve the model predicts', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:driveTest}'] }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
+  { scenario: 'ERROR: a second driver for a car that has one (two would fight over its inputs)', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: 1.5, speedKmh: 80, staticLoadsN: '${captured:loads}', wheelClassPath: `${DIR}/Tyred`, keepPlayTest: true, driverName: `${CAR}_Other` }, expected: 'error|CAR_ALREADY_DRIVEN', assertions: [
+    { path: 'structuredContent.message', includes: `${CAR}_Driver`, label: 'naming the driver it has' }] },
   { scenario: 'PROVE: the graph tyres, no held input up to a tenth of the full steering input spins it at 80 km/h', toolName: 'animation_physics', arguments: { action: 'audit_vehicle', actorName: CAR, speedsKmh: [80], proveKmh: 80, steerMax: 0.1, proofSeconds: 900 }, expected: 'success', timeoutMs: 1200000, assertions: [
     { path: `${R}.car.wheels.0.lateralSlipGraph`, equals: true, label: 'the graph modelled' },
     { path: `${R}.car.wheels.3.lateralSlipGraph`, equals: true, label: 'on every wheel' },
     { path: `${R}.spin.verdict`, equals: 'proved', label: 'proved for all time' },
     { path: `${R}.spin.unprovedBoxes`, equals: 0, label: 'every input box' }] },
 
-  { scenario: 'COMPILE: staggered tyres (a sharper front, a grippier rear), the front held to 0.9 g, graphs to 20 degrees, a driver of its own', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: 2, speedKmh: 60, frontTyre: STAGGER.front, rearTyre: STAGGER.rear, graphMaxDeg: 20, limitG: 0.9, staticLoadsN: '${captured:loads}', wheelClassPath: `${DIR}/Staggered`, keepPlayTest: true, driverBlueprintPath: `${DIR}/BP_Driver`, driverName: `${CAR}_Staggered`, playTestSteer: [0.03, 0.06], playTestTolerancePct: 8 }, expected: 'success', timeoutMs: 300000, captureResult: { key: 'staggerTest', fromField: 'result.playTest.id' }, assertions: [
+  { scenario: 'Setup: the first driver\'s kept test retired', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:driveTest}' }, expected: 'success' },
+  { scenario: 'Setup: a second actor on the first driver\'s Blueprint, as two cars\' drivers shared one before', toolName: 'control_actor', arguments: { action: 'spawn', spawnKind: 'blueprint', blueprintPath: `${DIR}/BP_Driver`, actorName: `${CAR}_Shared`, location: { x: 0, y: 32000, z: 100 } }, expected: 'success' },
+  { scenario: 'COMPILE: at 70 km/h, the driver on a shared Blueprint replaced by one on a Blueprint of its own', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: 1.5, speedKmh: 70, tyre: { samples: SAMPLES }, staticLoadsN: '${captured:loads}', wheelClassPath: `${DIR}/Tyred`, keepPlayTest: true }, expected: 'success', timeoutMs: 300000, captureResult: { key: 'ownDriverTest', fromField: 'result.playTest.id' }, assertions: [
+    { path: `${R}.drive.driver`, equals: `${CAR}_Driver`, label: 'the car\'s driver, under its own name' },
+    { path: `${R}.drive.blueprintPath`, equals: `${OWN}/BP_${CAR}_Driver.BP_${CAR}_Driver`, label: 'now on a Blueprint of its own' },
+    { path: `${R}.drive.speedKmh`, approximately: 70, tolerance: 0.01, label: 'driven at 70 km/h' },
+    { path: `${R}.writtenBlueprints`, includes: `${OWN}/BP_${CAR}_Driver`, label: 'the new driver Blueprint written' },
+    { path: `${R}.writtenBlueprints`, notIncludes: `${DIR}/BP_Driver`, label: 'the shared one not' },
+    { path: `${R}.playTest.kept`, equals: true, label: 'Play test kept' }] },
+  { scenario: 'VERIFY: the shared Blueprint still holds the first compile\'s 80 km/h', toolName: 'inspect', arguments: { action: 'get_property', objectPath: `${DIR}/BP_Driver.Default__BP_Driver_C`, propertyName: 'DriveSpeed' }, expected: 'success', assertions: [
+    { path: `${R}.value`, approximately: 2222.2, tolerance: 0.1, label: '80 km/h in cm/s, untouched' }] },
+  { scenario: 'RUN: the replaced driver drives the car at 70 km/h in the running game', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:ownDriverTest}'] }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
+  { scenario: 'Setup: that test retired', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:ownDriverTest}' }, expected: 'success' },
+  { scenario: 'Setup: the other actor on the shared Blueprint removed', toolName: 'control_actor', arguments: { action: 'delete', actorName: `${CAR}_Shared` }, expected: 'success' },
+  { scenario: 'Setup: and the first driver, so the car can take another', toolName: 'control_actor', arguments: { action: 'delete', actorName: `${CAR}_Driver` }, expected: 'success' },
+  { scenario: 'COMPILE: staggered tyres (a sharper front, a grippier rear), the front held to 0.9 g, graphs to 20 degrees, a driver of its own', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: 2, speedKmh: 60, frontTyre: STAGGER.front, rearTyre: STAGGER.rear, graphMaxDeg: 20, limitG: 0.9, staticLoadsN: '${captured:loads}', wheelClassPath: `${DIR}/Staggered`, keepPlayTest: true, driverName: `${CAR}_Staggered`, playTestSteer: [0.03, 0.06], playTestTolerancePct: 8 }, expected: 'success', timeoutMs: 300000, captureResult: { key: 'staggerTest', fromField: 'result.playTest.id' }, assertions: [
     { path: `${R}.tyres.graphMaxDeg`, equals: 20, label: 'the graphs written to 20 degrees' },
     { path: `${R}.tyres.front.B`, approximately: STAGGER.front.B, tolerance: 1e-6, label: 'the front tyre as given' },
     { path: `${R}.tyres.front.corneringStiffnessPerDeg`, approximately: STAGGER.front.B * STAGGER.front.C * STAGGER.front.D * Math.PI / 180, tolerance: 1e-4, label: 'its cornering stiffness, B C D per radian' },
@@ -143,6 +183,8 @@ const testCases = [
     { path: `${R}.proof.speeds.0.understeerDegPerG`, approximately: 2, tolerance: 0.02, label: '2 deg/g at 60 km/h on the graphs Chaos runs (21 points to 20 degrees)' },
     { path: `${R}.proof.speeds.0.firstToClip`, equals: 'front', label: 'the front reaches its grip first' },
     { path: `${R}.drive.driver`, equals: `${CAR}_Staggered`, label: 'the driver named' },
+    { path: `${R}.drive.blueprintPath`, equals: `${OWN}/BP_${CAR}_Staggered.BP_${CAR}_Staggered`, label: 'on a driver Blueprint of its own' },
+    { path: `${R}.drive.speedKmh`, approximately: 60, tolerance: 0.01, label: 'driven at 60 km/h' },
     { path: `${R}.drive.steps`, length: 2, label: 'the two held inputs given' },
     { path: `${R}.drive.steps.1.input`, approximately: 0.06, tolerance: 1e-6, label: 'in order' },
     { path: `${R}.drive.steps.1.steady`, equals: true, label: 'a steady turn predicted' },
@@ -151,14 +193,61 @@ const testCases = [
   { scenario: 'RUN: the staggered car, driven in the running game, holds each predicted turn within 8%', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:staggerTest}'] }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
 
-  { scenario: 'Cleanup: the kept test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:driveTest}' }, expected: 'success|not found' },
-  { scenario: 'Cleanup: the driver', toolName: 'control_actor', arguments: { action: 'delete', actorName: `${CAR}_Driver` }, expected: 'success|not found' },
+  { scenario: 'Setup: a second car of the same Blueprint, 400 m to the side', toolName: 'control_actor', arguments: { action: 'spawn', spawnKind: 'blueprint', blueprintPath: `${DIR}/BP_Car`, actorName: CAR_B, location: { x: 0, y: -10000, z: 100 } }, expected: 'success' },
+  { scenario: 'Setup: the second car with the car mesh', toolName: 'inspect', arguments: { action: 'set_component_property', actorName: CAR_B, componentName: 'VehicleMesh', properties: { SkeletalMeshAsset: `${DIR}/SKM_Car.SKM_Car` } }, expected: 'success' },
+  { scenario: 'Setup: the second car simulating', toolName: 'inspect', arguments: { action: 'set_component_property', actorName: CAR_B, componentName: 'VehicleMesh', propertyPath: 'BodyInstance.bSimulatePhysics', value: true }, expected: 'success' },
+  { scenario: 'Setup: the second car on four wheels', toolName: 'animation_physics', arguments: { action: 'configure_vehicle', actorName: CAR_B, mass: 1200, wheelClassPath: `${DIR}/Wheels`, wheels: Object.keys(WHEELS).map(boneName => ({ boneName })) }, expected: 'success' },
+  { scenario: 'ERROR: the second car borrowing the first car\'s driver Blueprint (its class defaults are that driver\'s schedule)', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR_B, understeerDegPerG: 1.5, speedKmh: 80, staticLoadsN: '${captured:loads}', wheelClassPath: `${DIR}/TunedB`, keepPlayTest: true, driverBlueprintPath: `${OWN}/BP_${CAR}_Staggered` }, expected: 'error|BLUEPRINT_IN_USE' },
+  { scenario: 'COMPILE: the second car at 80 km/h, on the default driver path: a driver and a Blueprint of its own', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR_B, understeerDegPerG: 1.5, speedKmh: 80, staticLoadsN: '${captured:loads}', wheelClassPath: `${DIR}/TunedB`, keepPlayTest: true, playTestSteer: [0.03, 0.06] }, expected: 'success', timeoutMs: 300000, captureResult: { key: 'carBTest', fromField: 'result.playTest.id' }, assertions: [
+    { path: `${R}.proof.speeds.0.understeerDegPerG`, approximately: 1.5, tolerance: 0.01, label: 'the gradient reached' },
+    { path: `${R}.drive.driver`, equals: `${CAR_B}_Driver`, label: 'its own driver, <car>_Driver' },
+    { path: `${R}.drive.blueprintPath`, equals: `${OWN}/BP_${CAR_B}_Driver.BP_${CAR_B}_Driver`, label: 'on a driver Blueprint of its own' },
+    { path: `${R}.drive.speedKmh`, approximately: 80, tolerance: 0.01, label: 'driven at 80 km/h' },
+    { path: `${R}.writtenBlueprints`, includes: `${OWN}/BP_${CAR_B}_Driver`, label: 'the driver Blueprint written' },
+    { path: `${R}.playTest.kept`, equals: true, label: 'Play test kept' }] },
+  { scenario: 'RUN: the first car\'s kept test, after the second car\'s compile, still drives the first car at its own 60 km/h', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:staggerTest}'] }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
+  { scenario: 'RUN: the second car\'s kept test', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:carBTest}'] }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
+  { scenario: 'ERROR: tuned wheel Blueprints asked into engine content, refused before anything is written', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR_B, understeerDegPerG: 2, speedKmh: 80, wheelClassPath: `/Engine/MCPTest_${ts}` }, expected: 'error|ENGINE_CONTENT' },
+  { scenario: 'ERROR: tuned wheel Blueprints asked into a folder whose name holds "//", refused before anything there is looked up', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR_B, understeerDegPerG: 2, speedKmh: 80, wheelClassPath: `${DIR}//Tuned` }, expected: 'error|INVALID_PATH' },
+  { scenario: 'Setup: the second car\'s driver removed, so a new one would be named after the car', toolName: 'control_actor', arguments: { action: 'delete', actorName: `${CAR_B}_Driver` }, expected: 'success' },
+  { scenario: 'Setup: the second car relabelled with a 1018-character name', toolName: 'control_actor', arguments: { action: 'rename', actorName: CAR_B, newName: CAR_B_LONG }, expected: 'success' },
+  { scenario: 'ERROR: its driver\'s default name, <car>_Driver, past the 1023 characters a name holds, refused before anything is written', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR_B_LONG, understeerDegPerG: 1.5, speedKmh: 80, staticLoadsN: '${captured:loads}', wheelClassPath: `${DIR}/TunedB`, keepPlayTest: true }, expected: 'error|INVALID_ARGUMENT', assertions: [
+    { path: 'structuredContent.message', includes: 'driverName', label: 'asking for a driver name' }] },
+  { scenario: 'Setup: the second car\'s own label back', toolName: 'control_actor', arguments: { action: 'rename', actorName: CAR_B_LONG, newName: CAR_B }, expected: 'success' },
+  { scenario: 'AUDIT: the second car keeps the wheels it had', toolName: 'animation_physics', arguments: { action: 'audit_vehicle', actorName: CAR_B, speedsKmh: [80] }, expected: 'success', timeoutMs: 60000, assertions: [
+    { path: `${R}.car.wheels.0.wheelClass`, includes: `${DIR}/TunedB/`, label: 'the front on its tuned wheels' },
+    { path: `${R}.car.wheels.3.wheelClass`, includes: `${DIR}/TunedB/`, label: 'and the rear' }] },
+  { scenario: 'Setup: the second car\'s body no longer simulates', toolName: 'inspect', arguments: { action: 'set_component_property', actorName: CAR_B, componentName: 'VehicleMesh', propertyPath: 'BodyInstance.bSimulatePhysics', value: false }, expected: 'success' },
+  { scenario: 'Setup: Play again', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success', timeoutMs: 30000 },
+  { scenario: 'AUDIT: in Play, a car whose body does not simulate answers, its loads from statics and why', toolName: 'animation_physics', arguments: { action: 'audit_vehicle', actorName: CAR_B, speedsKmh: [80] }, expected: 'success', timeoutMs: 60000, assertions: [
+    { path: `${R}.world`, equals: 'play', label: 'read in Play' },
+    { path: `${R}.car.loads`, equals: 'statics', label: 'nothing measured' },
+    { path: `${R}.loadsNotMeasured`, includes: 'does not simulate', label: 'because the body does not simulate' },
+    { path: `${R}.wheelStates`, exists: false, label: 'and no wheel state read' }] },
+  { scenario: 'Cleanup: stop Play again', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
+  { scenario: 'Setup: the second car\'s body simulating again', toolName: 'inspect', arguments: { action: 'set_component_property', actorName: CAR_B, componentName: 'VehicleMesh', propertyPath: 'BodyInstance.bSimulatePhysics', value: true }, expected: 'success' },
+  { scenario: 'Setup: its last wheel setup without a bone, so Chaos makes no physics vehicle for it', toolName: 'inspect', arguments: { action: 'set_property', actorName: CAR_B, propertyName: 'VehicleMovementComp.WheelSetups[3].BoneName', value: 'None' }, expected: 'success' },
+  { scenario: 'Setup: Play a third time', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success', timeoutMs: 30000 },
+  { scenario: 'AUDIT: in Play, a car Chaos made no physics vehicle for answers, its loads from statics and why', toolName: 'animation_physics', arguments: { action: 'audit_vehicle', actorName: CAR_B, speedsKmh: [80] }, expected: 'success', timeoutMs: 60000, assertions: [
+    { path: `${R}.world`, equals: 'play', label: 'read in Play' },
+    { path: `${R}.car.loads`, equals: 'statics', label: 'nothing measured' },
+    { path: `${R}.loadsNotMeasured`, includes: 'wheel states for the car\'s 4 wheels', label: 'because Chaos holds no wheel state for some wheel' },
+    { path: `${R}.loadsNotMeasured`, includes: 'bone name', label: 'naming a missing bone among the reasons' },
+    { path: `${R}.wheelStates`, exists: false, label: 'and no wheel state read' }] },
+  { scenario: 'Cleanup: stop Play a third time', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
+
+  { scenario: 'Cleanup: the second car\'s test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:carBTest}' }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the second car\'s driver', toolName: 'control_actor', arguments: { action: 'delete', actorName: `${CAR_B}_Driver` }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the second car', toolName: 'control_actor', arguments: { action: 'delete', actorName: CAR_B }, expected: 'success|not found' },
   { scenario: 'Cleanup: the staggered car\'s test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:staggerTest}' }, expected: 'success|not found' },
   { scenario: 'Cleanup: its driver', toolName: 'control_actor', arguments: { action: 'delete', actorName: `${CAR}_Staggered` }, expected: 'success|not found' },
   { scenario: 'Cleanup: the car', toolName: 'control_actor', arguments: { action: 'delete', actorName: CAR }, expected: 'success|not found' },
   { scenario: 'Cleanup: the body', toolName: 'control_actor', arguments: { action: 'delete', actorName: BODY }, expected: 'success|not found' },
   { scenario: 'Cleanup: the floor', toolName: 'control_actor', arguments: { action: 'delete', actorName: FLOOR }, expected: 'success|not found' },
   { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', path: DIR, force: true }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the drivers\' own Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', path: OWN, force: true }, expected: 'success|not found' },
 ];
 
 await runToolTests('vehicle-audit', testCases, { absentOn: ['FEATURE_UNAVAILABLE'] });

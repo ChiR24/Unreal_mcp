@@ -82,8 +82,9 @@ bool IsExclusiveType(const FString& Type);
 /** The records of p4 -ztag output: one map per record, by field. */
 TArray<TMap<FString, FString>> ParseZtag(const FString& Output);
 
-/** Runs Exe with Args, its stdout and stderr into OutStdOut, ending it after Seconds. False: it was ended (OutCode -1);
- * a process that did not start answers true with OutCode -1. Blocks, so it runs off the game thread. */
+/** Runs Exe with Args, its stdout and stderr into OutStdOut, ending it after Seconds or once the editor is asked to quit.
+ * False: it was ended (OutCode -1); a process that did not start answers true with OutCode -1. Blocks, so it runs off
+ * the game thread. */
 bool RunWithTimeLimit(const FString& Exe, const FString& Args, double Seconds, FString& OutStdOut, int32& OutCode);
 
 /** Perforce: the provider's connection as p4 global options (none when it uses P4CONFIG). Game thread: reads its settings. */
@@ -99,6 +100,10 @@ TArray<FFile> Closure(const TArray<FString>& Packages, const TArray<FString>& Ac
 
 /** Reads every file's state from the provider in one batched update (Perforce: also its file type). False: provider off. */
 bool ReadStates(TArray<FFile>& Files, FString& OutProvider);
+
+/** Each file's state as the provider last reported it, with no update of its own: for a caller that has just had the
+ *  provider update these files (a status pass of their folders), so they are not asked about twice. Game thread. */
+void ReadCachedStates(TArray<FFile>& Files);
 
 /** Checks out (bCheckOut) or reverts the files at Which, in one batch. */
 bool RunOnFiles(const TArray<FFile>& Files, const TArray<int32>& Which, bool bCheckOut);

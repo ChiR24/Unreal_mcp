@@ -18,7 +18,8 @@ class UWorld;
 // the wheel's integral bounded by the left and right sums of its decreasing integrand, the root bracketed by
 // bisection. The compile lays a runtime heightfield over the ground (instanced cells a director Blueprint lowers under
 // each body: the rut) and runs the law in game as the force that holds each body up, so the body comes to rest where
-// the law says; a kept Play test checks each body's sinkage and the rut under it against the proven interval.
+// the law says; a kept Play test checks each body's sinkage and the rut under it against the proven interval, once
+// the slowest of the box's centre and corners has settled as the game runs it.
 namespace McpSoil
 {
 using McpValidated::FInterval;
@@ -26,6 +27,15 @@ using McpValidated::FInterval;
 constexpr const TCHAR* Tag = TEXT("EngineWire physics soil");
 constexpr int32 WheelSteps = 16; // the wheel integral's rectangles, in the proof and in game alike
 constexpr double FrameSeconds = 1.0 / 30.0, MaxOmegaDt = 0.5, Zeta = 0.7;
+constexpr double SettleCm = 0.05;       // the Play test's slack around a proven sinkage
+constexpr double MaxHoldSeconds = 60.0; // the longest a Play test holds
+constexpr int32 MaxCells = 6400;
+
+/** The Play test's hold for bodies whose slowest sampled soil settles in Seconds: half as long again and a second,
+ *  at least 6 and at most MaxHoldSeconds. A body that takes more than (MaxHoldSeconds - 1) / 1.5 does not settle in
+ *  game (FSinkage::SettleSeconds -1). */
+inline double HoldFor(double Seconds) { return FMath::Clamp(FMath::CeilToDouble(1.5 * Seconds + 1.0), 6.0, MaxHoldSeconds); }
+inline double SettleHorizon() { return (MaxHoldSeconds - 1.0) / 1.5; }
 
 /** Bekker's soil values: kc kN/m^(n+1), kphi kN/m^(n+2), n; each a range. */
 struct FSoil
@@ -73,11 +83,18 @@ struct FSinkage
     double Damping = 0.0;           // kg/s: the director's settling damping
     double Omega = 0.0;             // rad/s, the stiffest soil's settle rate
     double DeepestCm = 0.0;         // the most it can sink on the way down (energy: the soil's work cannot pass the weight's)
-    double BekkerRollingCm = -1.0;  // wheels: Bekker's closed form for a rolling wheel's sinkage, for comparison
+    double BekkerRollingCm = -1.0;  // wheels: Bekker's closed form for a rolling wheel's sinkage, for comparison (-1: none, n of 3 or more)
+    double SettleSeconds = -1.0;    // the slowest of the box's centre and corners to stay within SettleCm of its rest, in game (-1: not by SettleHorizon)
     int32 Outside = 0;              // sampled soils whose sinkage fell outside Z (an error of this action)
     bool bBounded = true;           // false: it may sink past its axle or through the soil's depth
     FString Why;
 };
+
+/** Whether the game's per-frame force makes the body ring instead of settling. */
+inline bool Rings(const FSinkage& S) { return S.Omega * FrameSeconds > MaxOmegaDt; }
+
+/** The heightfield over a ground of SizeCm at CellCm: false with Why past MaxCells (counted as doubles, so no size wraps). */
+bool SoilGrid(const FVector2D& SizeCm, double CellCm, int32& Nx, int32& Ny, FString& Why);
 
 /** The soil's force on the body at sinkage Z (cm), in engine units (kg cm/s^2), for one soil (Offset 0.5: the
  *  midpoint rule the game runs). */
