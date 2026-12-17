@@ -23,6 +23,14 @@
  * keeps the wheels it had. Audited in Play, a car whose body does not simulate and a
  * car Chaos made no physics vehicle for (a wheel setup with no bone) answer with their loads from statics, no wheel
  * states, and say why.
+ * A car Blueprint whose body and wheeled movement its construction script adds (a Pawn with both added as components)
+ * is compiled with a kept Play test, then moved in the editor, which reruns its construction script and makes both
+ * anew: it keeps its tuned wheels, and the kept test still drives it, since the driver reads the car's body and
+ * movement when Play begins. Moved into a sublevel, its driver left in the persistent level, the car is compiled with
+ * another driver Blueprint: the driver is replaced in the car's level under its own name, writing only that Blueprint
+ * (the tuned wheels already on disk are reused unwritten), and one undo takes the whole compile back. Compiled again
+ * on its own Blueprint, the driver standing in the persistent level is again replaced in the car's level, the open
+ * level then saves (no actor of it refers to one in the sublevel), and the kept test drives the car there.
  */
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -31,6 +39,11 @@ const ts = Date.now();
 const DIR = `/Game/MCPTest/VehicleAudit_${ts}`;
 const CAR = `AuditCar_${ts}`;
 const CAR_B = `AuditCarB_${ts}`;
+// a car Blueprint whose body and movement its construction script adds, and the sublevel it is moved into
+const SCS_CAR = `AuditScsCar_${ts}`;
+const SCS_BP = `${DIR}/BP_ScsCar`;
+const LEVEL = `VehicleAudit_${ts}`;
+const SUB = `VehicleAuditSub_${ts}`;
 // a label 1018 characters long: <label>_Driver would be past the 1023 characters a name holds
 const CAR_B_LONG = `${'B'.repeat(1004)}_${ts}`;
 // where a driver Blueprint of its own goes: /Game/Vehicles/<level>/BP_<driver>
@@ -238,11 +251,72 @@ const testCases = [
     { path: `${R}.wheelStates`, exists: false, label: 'and no wheel state read' }] },
   { scenario: 'Cleanup: stop Play a third time', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
 
+  // A car Blueprint whose construction script adds its body and its wheeled movement: every rerun of it (a move in the
+  // editor, the level opened again) makes both anew.
+  { scenario: 'Setup: a car Blueprint built from its own parts', toolName: 'manage_blueprint', arguments: { action: 'create', name: 'BP_ScsCar', savePath: DIR, parentClass: '/Script/Engine.Pawn' }, expected: 'success' },
+  { scenario: 'Setup: its body, the car mesh the Blueprint adds', toolName: 'manage_blueprint', arguments: { action: 'add_component', blueprintPath: SCS_BP, componentClass: 'SkeletalMeshComponent', componentName: 'Body', meshPath: `${DIR}/SKM_Car.SKM_Car` }, expected: 'success' },
+  { scenario: 'Setup: the body made its root', toolName: 'manage_blueprint', arguments: { action: 'reparent_scs_component', blueprintPath: SCS_BP, componentName: 'Body', makeRoot: true }, expected: 'success', foldTwin: false },
+  { scenario: 'Setup: its wheeled movement, which the Blueprint adds too', toolName: 'manage_blueprint', arguments: { action: 'add_component', blueprintPath: SCS_BP, componentClass: '/Script/ChaosVehicles.ChaosWheeledVehicleMovementComponent', componentName: 'Movement' }, expected: 'success' },
+  { scenario: 'Setup: the Blueprint car placed, 250 m to the side of the first', toolName: 'control_actor', arguments: { action: 'spawn', spawnKind: 'blueprint', blueprintPath: SCS_BP, actorName: SCS_CAR, location: { x: 0, y: 55000, z: 100 } }, expected: 'success' },
+  { scenario: 'Setup: the Blueprint car simulating', toolName: 'inspect', arguments: { action: 'set_component_property', actorName: SCS_CAR, componentName: 'Body', propertyPath: 'BodyInstance.bSimulatePhysics', value: true }, expected: 'success' },
+  { scenario: 'Setup: the Blueprint car on four wheels', toolName: 'animation_physics', arguments: { action: 'configure_vehicle', actorName: SCS_CAR, mass: 1200, wheelClassPath: `${DIR}/Wheels`, wheels: Object.keys(WHEELS).map(boneName => ({ boneName })) }, expected: 'success' },
+  { scenario: 'COMPILE: the Blueprint car at 60 km/h, with a driver and a kept Play test', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: SCS_CAR, understeerDegPerG: 1.5, speedKmh: 60, staticLoadsN: '${captured:loads}', wheelClassPath: `${DIR}/TunedScs`, keepPlayTest: true, playTestSteer: [0.03, 0.06] }, expected: 'success', timeoutMs: 300000, captureResult: { key: 'scsTest', fromField: 'result.playTest.id' }, assertions: [
+    { path: `${R}.proof.speeds.0.understeerDegPerG`, approximately: 1.5, tolerance: 0.01, label: 'the gradient reached' },
+    { path: `${R}.drive.driver`, equals: `${SCS_CAR}_Driver`, label: 'its own driver' },
+    { path: `${R}.drive.blueprintPath`, equals: `${OWN}/BP_${SCS_CAR}_Driver.BP_${SCS_CAR}_Driver`, label: 'on a driver Blueprint of its own' },
+    { path: `${R}.playTest.kept`, equals: true, label: 'Play test kept' }] },
+  { scenario: 'RUN: the Blueprint car, driven in the running game, holds each predicted turn', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:scsTest}'] }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
+  { scenario: 'Setup: the Blueprint car moved 2 m in the editor, its construction script making its body and movement anew', toolName: 'control_actor', arguments: { action: 'set_transform', actorName: SCS_CAR, location: { x: 0, y: 55200, z: 100 } }, expected: 'success' },
+  { scenario: 'AUDIT: the remade car keeps its tuned wheels', toolName: 'animation_physics', arguments: { action: 'audit_vehicle', actorName: SCS_CAR, speedsKmh: [60] }, expected: 'success', timeoutMs: 60000, assertions: [
+    { path: `${R}.car.wheels.0.wheelClass`, includes: `${DIR}/TunedScs/`, label: 'the front on its tuned wheels' },
+    { path: `${R}.car.wheels.3.wheelClass`, includes: `${DIR}/TunedScs/`, label: 'and the rear' }] },
+  { scenario: 'RUN: the kept test still drives the remade car, its driver reading the new body and movement when Play begins', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:scsTest}'] }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
+
+  // The car moved into a sublevel, its driver left in the persistent level: the engine will not save a level whose actor
+  // refers to an actor of another level, so the compile replaces the driver in the car's level.
+  { scenario: 'Setup: a sublevel, always loaded', toolName: 'manage_level_structure', arguments: { action: 'create_sublevel', sublevelName: SUB, sublevelPath: DIR, streamingMethod: 'AlwaysLoaded', save: true }, expected: 'success' },
+  { scenario: 'Setup: the Blueprint car moved into it, its driver left in the persistent level', toolName: 'manage_level', arguments: { action: 'move_actors_to_level', actorNames: [SCS_CAR], levelPath: `${DIR}/${SUB}` }, expected: 'success', assertions: [
+    { path: `${R}.moved`, includes: SCS_CAR, label: 'the car moved, its label kept' }] },
+  { scenario: 'COMPILE: the moved car with another driver Blueprint: the driver replaced in the car\'s level', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: SCS_CAR, understeerDegPerG: 1.5, speedKmh: 60, staticLoadsN: '${captured:loads}', wheelClassPath: `${DIR}/TunedScs`, keepPlayTest: true, playTestSteer: [0.03, 0.06], driverBlueprintPath: `${DIR}/BP_SubDriver` }, expected: 'success', timeoutMs: 300000, captureResult: { key: 'subDriverTest', fromField: 'result.playTest.id' }, assertions: [
+    { path: `${R}.drive.driver`, equals: `${SCS_CAR}_Driver`, label: 'the car\'s driver, under its own name' },
+    { path: `${R}.drive.blueprintPath`, equals: `${DIR}/BP_SubDriver.BP_SubDriver`, label: 'on the Blueprint named' },
+    { path: `${R}.wheels.0.wheelClassCreated`, equals: false, label: 'the tuned wheels reused' },
+    { path: `${R}.writtenBlueprints`, length: 1, label: 'only the driver Blueprint written: the wheels on disk are not written again' },
+    { path: `${R}.writtenBlueprints`, includes: `${DIR}/BP_SubDriver`, label: 'that one' },
+    { path: `${R}.undo.undoable`, equals: true, label: 'one undo step' }] },
+  { scenario: 'VERIFY: one driver, standing in the car\'s sublevel', toolName: 'control_actor', arguments: { action: 'find_by_name', name: `${SCS_CAR}_Driver` }, expected: 'success', assertions: [
+    { path: `${R}.actors`, length: 1, label: 'the old driver taken away, not left beside the new one' },
+    { path: `${R}.actors.0.path`, includes: `/${SUB}.${SUB}:PersistentLevel.`, label: 'in the sublevel' },
+    { path: `${R}.actors.0.class`, includes: 'BP_SubDriver', label: 'running the Blueprint named' }] },
+  { scenario: 'UNDO: the compile taken back in one step', toolName: 'control_editor', arguments: { action: 'undo' }, expected: 'success', assertions: [
+    { path: `${R}.transaction`, equals: 'Compile Vehicle', label: 'the compile' }] },
+  { scenario: 'VERIFY: the old driver back where it stood, in the persistent level', toolName: 'control_actor', arguments: { action: 'find_by_name', name: `${SCS_CAR}_Driver` }, expected: 'success', assertions: [
+    { path: `${R}.actors`, length: 1, label: 'one driver' },
+    { path: `${R}.actors.0.path`, includes: `/${LEVEL}.${LEVEL}:PersistentLevel.`, label: 'in the persistent level' },
+    { path: `${R}.actors.0.class`, includes: `BP_${SCS_CAR}_Driver`, label: 'on its own Blueprint' }] },
+  { scenario: 'COMPILE: the moved car on its driver\'s own Blueprint: the driver standing in the persistent level replaced in the car\'s', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: SCS_CAR, understeerDegPerG: 1.5, speedKmh: 60, staticLoadsN: '${captured:loads}', wheelClassPath: `${DIR}/TunedScs`, keepPlayTest: true, playTestSteer: [0.03, 0.06] }, expected: 'success', timeoutMs: 300000, captureResult: { key: 'subTest', fromField: 'result.playTest.id' }, assertions: [
+    { path: `${R}.drive.driver`, equals: `${SCS_CAR}_Driver`, label: 'the car\'s driver, under its own name' },
+    { path: `${R}.drive.blueprintPath`, equals: `${OWN}/BP_${SCS_CAR}_Driver.BP_${SCS_CAR}_Driver`, label: 'on its own Blueprint' }] },
+  { scenario: 'VERIFY: the driver now stands in the car\'s sublevel', toolName: 'control_actor', arguments: { action: 'find_by_name', name: `${SCS_CAR}_Driver` }, expected: 'success', assertions: [
+    { path: `${R}.actors`, length: 1, label: 'one driver' },
+    { path: `${R}.actors.0.path`, includes: `/${SUB}.${SUB}:PersistentLevel.`, label: 'in the sublevel' }] },
+  { scenario: 'ACTION: the open level saves, no actor of it referring to one in the sublevel', toolName: 'manage_level', arguments: { action: 'save' }, expected: 'success' },
+  { scenario: 'RUN: the car in the sublevel, driven by the driver beside it', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:subTest}'] }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
+
   { scenario: 'Cleanup: the second car\'s test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:carBTest}' }, expected: 'success|not found' },
   { scenario: 'Cleanup: the second car\'s driver', toolName: 'control_actor', arguments: { action: 'delete', actorName: `${CAR_B}_Driver` }, expected: 'success|not found' },
   { scenario: 'Cleanup: the second car', toolName: 'control_actor', arguments: { action: 'delete', actorName: CAR_B }, expected: 'success|not found' },
   { scenario: 'Cleanup: the staggered car\'s test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:staggerTest}' }, expected: 'success|not found' },
   { scenario: 'Cleanup: its driver', toolName: 'control_actor', arguments: { action: 'delete', actorName: `${CAR}_Staggered` }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the Blueprint car\'s first test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:scsTest}' }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the undone compile\'s test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:subDriverTest}' }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the sublevel compile\'s test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:subTest}' }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the Blueprint car\'s driver', toolName: 'control_actor', arguments: { action: 'delete', actorName: `${SCS_CAR}_Driver` }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the Blueprint car', toolName: 'control_actor', arguments: { action: 'delete', actorName: SCS_CAR }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the sublevel', toolName: 'manage_level', arguments: { action: 'remove_sublevel', subLevelPath: `${DIR}/${SUB}`, discardUnsaved: true }, expected: 'success|not found' },
   { scenario: 'Cleanup: the car', toolName: 'control_actor', arguments: { action: 'delete', actorName: CAR }, expected: 'success|not found' },
   { scenario: 'Cleanup: the body', toolName: 'control_actor', arguments: { action: 'delete', actorName: BODY }, expected: 'success|not found' },
   { scenario: 'Cleanup: the floor', toolName: 'control_actor', arguments: { action: 'delete', actorName: FLOOR }, expected: 'success|not found' },
