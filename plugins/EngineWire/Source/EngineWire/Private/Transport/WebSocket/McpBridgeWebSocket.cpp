@@ -175,7 +175,9 @@ void FMcpBridgeWebSocket::Close(int32 StatusCode, const FString &Reason) {
     }
   }
 
-  SendCloseFrame(StatusCode, Reason);
+  // The close frame goes only if no other write holds the connection and the socket takes it at once: a write waiting
+  // on a peer that stopped reading holds SendMutex for up to 2 s, and the interrupt below ends that wait.
+  SendCloseFrame(StatusCode, Reason, true);
 
   // A started worker may be inside Recv or SSL_read on this socket right now, or about to be: freeing it from this
   // thread (the game thread, on a refused request) freed it under that call. Wake the worker instead; its TearDown frees
@@ -255,13 +257,15 @@ void FMcpBridgeWebSocket::TearDown(const FString &Reason, bool bWasClean,
   }
   SendCloseFrame(StatusCode, Reason);
   {
-    // Send runs on the game thread under SendMutex, so the socket goes under it too. The TLS state waits for the
-    // destructor, which runs once the server and the connection manager drop this connection.
+    // Send runs on the game thread under SendMutex, so the socket goes under it too. The TLS state and its OS socket
+    // wait for the destructor, which runs once every holder drops this connection; the OS socket is shut down here, so
+    // the peer sees the connection end while one still holds it.
     FScopeLock Guard(&SendMutex);
     if (FSocket *LocalSocket = DetachSocket()) {
       LocalSocket->Close();
       ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM)->DestroySocket(LocalSocket);
     }
+    InterruptNativeSocket();
   }
 
   const bool bWasConnected = bConnected;

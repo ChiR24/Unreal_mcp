@@ -96,17 +96,19 @@ private:
     void HandleAcceptedClient(FSocket* ClientSocket);
     void TearDown(const FString& Reason, bool bWasClean, int32 StatusCode);
     bool PerformServerHandshake();
-    bool SendFrame(const TArray<uint8>& Frame);
+    // Writes Frame whole, each write waiting at most Seconds for the socket to take it (0: only what it takes now).
+    bool SendFrame(const TArray<uint8>& Frame, double Seconds = 2.0);
     bool SendTextFrame(const void* Data, SIZE_T Length);
-    bool SendControlFrame(uint8 ControlOpCode, const TArray<uint8>& Payload);
-    void SendCloseFrame(int32 StatusCode, const FString& Reason);
+    // bOnlyIfFree: sent only when no other write holds the connection, and only what the socket takes at once.
+    bool SendControlFrame(uint8 ControlOpCode, const TArray<uint8>& Payload, bool bOnlyIfFree = false);
+    void SendCloseFrame(int32 StatusCode, const FString& Reason, bool bOnlyIfFree = false);
     void HandleTextPayload(const TArray<uint8>& Payload);
     void ResetFragmentState();
     bool ReceiveFrame();
     bool ReceiveExact(uint8* Buffer, SIZE_T Length);
     bool SendRaw(const uint8* Data, int32 Length, int32& OutBytesSent);
     bool RecvRaw(uint8* Data, int32 Length, int32& OutBytesRead);
-    int32 WaitToSend();
+    int32 WaitToSend(double Seconds);
     int32 WaitNativeSocket(bool bForWrite, double Seconds) const;
     bool InitializeTlsContext();
     bool EstablishTls();
