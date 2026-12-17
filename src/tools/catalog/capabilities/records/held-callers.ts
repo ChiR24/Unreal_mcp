@@ -73,6 +73,9 @@ const NARROWED: Readonly<Record<string, Narrowed>> = {
   // Players in processes of their own start game processes that load the level and content from disk, so every
   // caller's unsaved package must be saved first: whether it may start, and what is left to save, are other teams'.
   'control_editor.play': { params: ['separateProcesses'] },
+  // all pauses, resumes or stops every sound the editor and a running game play, other teams' actors' among them,
+  // and counts them; soundPath alone covers the sounds play_sound started of the caller's own sound.
+  'manage_audio.stop_sound': { params: ['all'] },
   // A saved scenario is a file every caller shares; join starts a game process.
   'manage_level_structure.generate_scenario': { params: ['saveAs', 'replaceSaved', 'scenarioFile'] },
   'manage_networking.test_matchmaking': { params: ['join'] },
