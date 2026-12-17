@@ -1,10 +1,14 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+// The sweeteners' seeds and replay, and what a render at one seed is heard to hold against its replay (Hear): where each
+// predicted event starts, which one-shot fits it and at what gain, how much of the output the prediction explains, and
+// the silence before the first event. A rule with nothing in the render to read it from is not measured (FRules), not
+// passed and not missed.
+
 #include "Domains/Audio/Soundscape/McpSweeteners.h"
 
 #include "Domains/Audio/Music/Check/McpMusicCheckParts.h"
 #include "Math/RandomStream.h"
-#include "Sound/SoundWave.h"
 
 #if MCP_HAS_SWEETENERS
 #include "MetasoundArrayRandomNode.h"
@@ -39,36 +43,6 @@ TArray<int32> Seeds(int32 Base, int32 Count)
         }
     }
     return Out;
-}
-
-void CheckGraph(const FWritten& W, const FSpec& Spec, McpMusicCheck::FChecked& C)
-{
-    TArray<FString> Asked;
-    for (const McpMusicScore::FStem& Each : Spec.Sounds)
-    {
-        Asked.Add(Each.Wave ? Each.Wave->GetPathName() : Each.Path);
-    }
-    const float P = float(Spec.Probability());
-    C.Add(TEXT("source"), W.bStereo && !W.bOneShot, FString::Printf(TEXT("a %s %s source"), W.bStereo ? TEXT("stereo") : TEXT("non-stereo"), W.bOneShot ? TEXT("one-shot") : TEXT("looping")));
-    C.Add(TEXT("seed"), W.bHasSeed && W.bCoinSeeded && W.bPickSeeded && !W.bShared,
-          FString::Printf(TEXT("the Int32 input Seed %s the coin and %s the picker, whose shared state is %s"), W.bCoinSeeded ? TEXT("seeds") : TEXT("does not seed"),
-                          W.bPickSeeded ? TEXT("seeds") : TEXT("does not seed"), W.bShared ? TEXT("on (emitters would share one sequence)") : TEXT("off")));
-    C.Add(TEXT("clock"), W.Clocks == 1 && W.bClockOnPlay && float(W.PeriodS) == float(Spec.PeriodS),
-          FString::Printf(TEXT("%d Trigger Repeat%s, %s On Play, every %.6f s (asked %.6f)"), W.Clocks, W.Clocks == 1 ? TEXT("") : TEXT("s"), W.bClockOnPlay ? TEXT("started by") : TEXT("not started by"),
-                          W.PeriodS, Spec.PeriodS));
-    C.Add(TEXT("coin"), W.bCoinOnClock && float(W.Probability) == P,
-          FString::Printf(TEXT("a Trigger Filter %s the clock lets a tick through with p %.6f (asked %.6f, %.2f a minute)"), W.bCoinOnClock ? TEXT("on") : TEXT("off"), W.Probability, double(P), Spec.RatePerMinute));
-    const bool bWeights = Spec.Weights.Num() ? W.Weights == Spec.Weights : W.Weights.Num() == 0;
-    C.Add(TEXT("picker"), W.bPickOnHeads && W.Waves == Asked && bWeights && W.NoRepeats == Spec.NoRepeats,
-          FString::Printf(TEXT("a wave Random Get %s heads over %d one-shots (%d asked)%s, no-repeat order %d (asked %d)"), W.bPickOnHeads ? TEXT("on") : TEXT("off"), W.Waves.Num(), Asked.Num(),
-                          bWeights ? TEXT(", the weights asked") : TEXT(", other weights"), W.NoRepeats, Spec.NoRepeats));
-    C.Add(TEXT("player"), W.bPlayOnPick && W.bWaveFromPick && !W.bLoop && W.bLeft && W.bRight,
-          FString::Printf(TEXT("a Wave Player %s each pick and plays %s, %s, into %s"), W.bPlayOnPick ? TEXT("started by") : TEXT("not started by"), W.bWaveFromPick ? TEXT("the wave picked") : TEXT("another wave"),
-                          W.bLoop ? TEXT("looping") : TEXT("once"), W.bLeft && W.bRight ? TEXT("both outputs") : TEXT("not both outputs")));
-    if (W.Notes.Num())
-    {
-        C.Add(TEXT("reading"), false, FString::Join(W.Notes, TEXT("; ")));
-    }
 }
 
 #if MCP_HAS_SWEETENERS
@@ -115,8 +89,7 @@ TArray<FEvent> Replay(const FWritten& Written, int32 Count, int32 Seed, int32 Bl
 
 namespace
 {
-// The output against one one-shot from frame At over Length frames: its least-squares gain and
-// the energy it leaves.
+// The output against one one-shot from frame At over Length frames: its least-squares gain and the energy it leaves.
 void Fit(const TArray<float>& Left, const TArray<float>& Right, const McpMusicScore::FStem& Sound, int32 At, int32 Length, double& OutGain, double& OutLeft)
 {
     double Cross = 0.0, Own = 0.0, Energy = 0.0;
@@ -130,6 +103,8 @@ void Fit(const TArray<float>& Left, const TArray<float>& Right, const McpMusicSc
     OutGain = Own > 0.0 ? Cross / Own : 0.0;
     OutLeft = FMath::Max(0.0, Energy - OutGain * Cross);
 }
+
+bool Within(double Rest, double Best) { return Rest <= Best + 1e-6 * Best + 1e-12; }
 } // namespace
 
 FHeard Hear(const FWritten& Written, const FSpec& Spec, int32 Seed, int32 BlockFrames, const TArray<float>& Left, const TArray<float>& Right)
@@ -183,32 +158,32 @@ FHeard Hear(const FWritten& Written, const FSpec& Spec, int32 Seed, int32 BlockF
             }
         }
         Out.WorstOffsetFrames = FMath::Max(Out.WorstOffsetFrames, double(FMath::Abs(Offset)));
-        // Which it is: the one-shot that, at that offset and its best gain, leaves the least of the output. One that fits
-        // as well as the predicted one (two one-shots of the same audio) cannot be told from it: a tie, not a mishearing.
+        // Which it is: the predicted one-shot must fit as well as the best of all (the least of the output left at that
+        // offset and its best gain). Another that fits as well as the predicted one (the same audio) cannot be told from
+        // it, whichever of them is predicted: ambiguous, not misheard.
+        double Least = 1e300, PredictedRest = 1e300, PredictedGain = 0.0;
         int32 Heard = INDEX_NONE;
-        double Least = 1e300, HeardGain = 0.0, PredictedRest = 1e300, PredictedGain = 0.0;
+        TArray<double, TInlineAllocator<16>> Rests;
         for (int32 J = 0; J < K; ++J)
         {
             double Gain = 0.0, Rest = 0.0;
             Fit(Left, Right, Spec.Sounds[J], FMath::Max(0, Ev.Frame + Offset), Length, Gain, Rest);
-            if (J == Ev.Sound)
-            {
-                PredictedRest = Rest;
-                PredictedGain = Gain;
-            }
-            if (Rest < Least)
-            {
-                Least = Rest;
-                Heard = J;
-                HeardGain = Gain;
-            }
+            Rests.Add(Rest);
+            PredictedRest = J == Ev.Sound ? Rest : PredictedRest;
+            PredictedGain = J == Ev.Sound ? Gain : PredictedGain;
+            Heard = Rest < Least ? J : Heard;
+            Least = FMath::Min(Least, Rest);
         }
-        const bool bTie = Heard != Ev.Sound && PredictedRest <= Least + 1e-6 * Least + 1e-12;
-        if (Heard == Ev.Sound || bTie)
+        if (Within(PredictedRest, Least))
         {
+            bool bAmbiguous = false;
+            for (int32 J = 0; J < K; ++J)
+            {
+                bAmbiguous = bAmbiguous || (J != Ev.Sound && Within(Rests[J], PredictedRest));
+            }
             ++Out.Identified;
-            Out.Ambiguous += bTie ? 1 : 0;
-            Out.WorstGainError = FMath::Max(Out.WorstGainError, FMath::Abs((bTie ? PredictedGain : HeardGain) - 1.0));
+            Out.Ambiguous += bAmbiguous ? 1 : 0;
+            Out.WorstGainError = FMath::Max(Out.WorstGainError, FMath::Abs(PredictedGain - 1.0));
         }
         else if (Misheard.Num() < 4)
         {
@@ -231,23 +206,32 @@ FHeard Hear(const FWritten& Written, const FSpec& Spec, int32 Seed, int32 BlockF
     // A silent render of a silent prediction is explained whole; output the prediction lacks is not.
     Out.ResidualShare = Energy > 0.0 ? Rest / Energy : (Rest > 0.0 ? 1.0 : 0.0);
     Out.PeakDb = 20.0 * FMath::LogX(10.0, FMath::Max(Peak, 1e-12));
-    McpMusicCheck::FChecked& C = Out.Checked;
+    FRules& C = Out.Checked;
     const FString At = FString::Printf(TEXT("seed %d"), Seed);
-    // With no event at this seed in the render, identity, timing and gain are not measured: inconclusive (a longer render
-    // measures them), not contradicted; the residual and the silence still hold the render to the silent prediction.
+    // With no event at this seed in the render, events, identity, timing and gain are not measured (a longer render
+    // measures them), nor contradicted; the residual and the silence still hold the render to the silent prediction.
+    const auto Add = [&C](const TCHAR* Name, bool bRead, bool bPass, const FString& Detail)
+    {
+        if (bRead)
+        {
+            C.Add(Name, bPass, Detail);
+            return;
+        }
+        C.AddUnmeasured(Name, Detail);
+    };
     const bool bMeasured = Out.Events > 0;
     const FString None = FString::Printf(TEXT("%s: inconclusive, the replay places no event in %.1f s to measure (give a longer auditSeconds)"), *At, Frames / SR);
-    C.Add(TEXT("events"), bMeasured, bMeasured ? FString::Printf(TEXT("%s: the replay places %d events in %.1f s"), *At, Out.Events, Frames / SR) : None);
-    // Every event the best fit or tied with it; and at least one told apart from every other one-shot, so identity is measured.
-    C.Add(TEXT("identity"), bMeasured && Out.Identified == Out.Events && Out.Ambiguous < Out.Events,
-          !bMeasured        ? None
-          : Misheard.Num()  ? FString::Join(Misheard, TEXT("; "))
-                            : FString::Printf(TEXT("%s: each of %d events is heard as the one-shot predicted (the best fit of all %d)%s"), *At, Out.Events, K,
-                                              Out.Ambiguous ? *FString::Printf(TEXT("; %d of them fit another one-shot as well (the same audio), which no fit tells apart%s"), Out.Ambiguous,
-                                                                               Out.Ambiguous == Out.Events ? TEXT(": inconclusive") : TEXT(""))
-                                                            : TEXT("")));
-    C.Add(TEXT("timing"), bMeasured && Out.WorstOffsetFrames == 0.0, bMeasured ? FString::Printf(TEXT("%s: every event starts on its tick, worst %.0f frames off"), *At, Out.WorstOffsetFrames) : None);
-    C.Add(TEXT("gain"), bMeasured && Out.WorstGainError <= 0.01, bMeasured ? FString::Printf(TEXT("%s: each one-shot at unit gain, worst %.4f off"), *At, Out.WorstGainError) : None);
+    Add(TEXT("events"), bMeasured, true, bMeasured ? FString::Printf(TEXT("%s: the replay places %d events in %.1f s"), *At, Out.Events, Frames / SR) : None);
+    // Every event the best fit or tied with it; identity is measured once one of them is told apart from every other.
+    const bool bMisheard = Out.Identified < Out.Events, bTold = Out.Ambiguous < Out.Events;
+    Add(TEXT("identity"), bMeasured && (bMisheard || bTold), !bMisheard,
+        !bMeasured ? None
+        : bMisheard ? (Misheard.Num() ? FString::Join(Misheard, TEXT("; ")) : FString::Printf(TEXT("%s: %d of %d events not heard as predicted"), *At, Out.Events - Out.Identified, Out.Events))
+        : !bTold    ? FString::Printf(TEXT("%s: inconclusive, each of %d events fits another one-shot as well as the one predicted (the same audio), which no fit tells apart"), *At, Out.Events)
+                    : FString::Printf(TEXT("%s: each of %d events is heard as the one-shot predicted (the best fit of all %d)%s"), *At, Out.Events, K,
+                                      Out.Ambiguous ? *FString::Printf(TEXT("; %d of them fit another one-shot as well (the same audio)"), Out.Ambiguous) : TEXT("")));
+    Add(TEXT("timing"), bMeasured, Out.WorstOffsetFrames == 0.0, bMeasured ? FString::Printf(TEXT("%s: every event starts on its tick, worst %.0f frames off"), *At, Out.WorstOffsetFrames) : None);
+    Add(TEXT("gain"), bMeasured, Out.WorstGainError <= 0.01, bMeasured ? FString::Printf(TEXT("%s: each one-shot at unit gain, worst %.4f off"), *At, Out.WorstGainError) : None);
     C.Add(TEXT("residual"), Out.ResidualShare <= 0.01, FString::Printf(TEXT("%s: the replay explains all but %.4f%% of the output's energy"), *At, 100.0 * Out.ResidualShare));
     C.Add(TEXT("silence"), Before <= 1e-5, FString::Printf(TEXT("%s: before the first event (%.3f s) the output peaks at %.1f dBFS"), *At, First / SR, 20.0 * FMath::LogX(10.0, FMath::Max(Before, 1e-12))));
     C.Add(TEXT("headroom"), Out.PeakDb <= -1.0, FString::Printf(TEXT("%s: peak %.1f dBFS"), *At, Out.PeakDb));

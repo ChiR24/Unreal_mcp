@@ -44,9 +44,10 @@ struct FProof
 {
     McpMusicCheck::FChecked Graph;
     TArray<McpSweeteners::FHeard> Heard;
-    McpMusicCheck::FChecked Statistics;
+    McpSweeteners::FRules Statistics;
     McpMusicCheck::FChecked Emitters;
-    int32 Failed = 0;
+    int32 Failed = 0;       // rules missed
+    int32 Inconclusive = 0; // rules not measured (nothing to read them from): not missed, and no pass while any is
     int32 Block = 0;
 };
 
@@ -78,7 +79,7 @@ bool BeginProve(UMetaSoundSource& Sound, McpSweeteners::FSpec& Spec, const McpSw
 bool EndProve(McpSweeteners::FSpec& Spec, const McpSweeteners::FWritten& Written, double Hours, FProving& Proving, TArray<McpMetaSoundRender::FRendered>&& Rendered,
               FString& OutError);
 
-/** The rules Proof missed, counted into Proof.Failed. */
+/** The rules Proof missed, counted into Proof.Failed, and those it did not measure, into Proof.Inconclusive. */
 void Tally(FProof& Proof);
 
 /** What a compile writes and places once its proof has rendered on a probe. */
@@ -142,7 +143,13 @@ void AuditLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr
  *  the asset and the level as they were. Probe is let go once its renders end. */
 void CompileLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& Action, UMetaSoundSource& Probe, McpSweeteners::FSpec&& Spec,
                   const McpSweeteners::FWritten& Written, FPlan&& Plan, double AuditSeconds, double Hours, const TSharedPtr<FJsonObject>& Resp);
-#endif
 
+/** What the proof says as a whole: fail when a rule is missed, inconclusive when none is but one is not measured,
+ *  pass otherwise. */
+const TCHAR* Verdict(const FProof& Proof);
+
+/** The proof as the reply gives it: pass (no rule missed or unmeasured), verdict, rulesMissed, inconclusive, and each
+ *  group's rules, a rule not measured flagged inconclusive. */
 TSharedPtr<FJsonObject> ProofJson(const FProof& Proof);
+#endif
 } // namespace McpSweetenerSteps

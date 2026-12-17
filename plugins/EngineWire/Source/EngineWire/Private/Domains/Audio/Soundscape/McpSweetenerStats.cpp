@@ -44,9 +44,9 @@ double ChiSquareTail(const TArray<double>& Observed, const TArray<double>& Expec
 }
 } // namespace
 
-McpMusicCheck::FChecked Statistics(const FWritten& Written, const FSpec& Spec, const TArray<int32>& SeedList, double Hours)
+FRules Statistics(const FWritten& Written, const FSpec& Spec, const TArray<int32>& SeedList, double Hours)
 {
-    McpMusicCheck::FChecked C;
+    FRules C;
     const int32 K = Spec.Sounds.Num();
     // The horizon read is the one asked, whole: a call past what the statistics read is refused before it renders
     // (StatsTicks in the handler), and one that reaches here anyway is a rule missed, not a shorter read.
@@ -139,7 +139,20 @@ McpMusicCheck::FChecked Statistics(const FWritten& Written, const FSpec& Spec, c
     int32 Bins = 0;
     double Chi = 0.0;
     const double GapTail = ChiSquareTail(Gaps, Expected, 1, Bins, Chi);
-    C.Add(TEXT("gaps"), Pairs > 0 && GapTail >= 1e-3, FString::Printf(TEXT("%.0f gaps between events against the geometric law: chi-square %.2f on %d bins, p-value %.4f"), Pairs, Chi, Bins, GapTail));
+    // A rule with nothing in the replays to read it from (no gap, no pick, no pick that follows another, too few events
+    // for dependence to show) is not measured: listed, not passed and not missed.
+    const auto Add = [&C](const TCHAR* Name, bool bRead, bool bPass, const FString& Detail)
+    {
+        if (bRead)
+        {
+            C.Add(Name, bPass, Detail);
+            return;
+        }
+        C.AddUnmeasured(Name, Detail);
+    };
+    Add(TEXT("gaps"), Pairs > 0, GapTail >= 1e-3,
+        Pairs > 0 ? FString::Printf(TEXT("%.0f gaps between events against the geometric law: chi-square %.2f on %d bins, p-value %.4f"), Pairs, Chi, Bins, GapTail)
+                  : FString::Printf(TEXT("inconclusive: no seed plays two events in %d ticks, so no gap is read (give more statsHours)"), Ticks));
 
     // Picks: by weight when nothing is held back; with a no-repeat order the marginal shares are the picker's own, so
     // the engine's picker on another seed (four times the draws) is the reference, and the test is of homogeneity.
@@ -186,19 +199,21 @@ McpMusicCheck::FChecked Statistics(const FWritten& Written, const FSpec& Spec, c
     {
         Parts.Add(FString::Printf(TEXT("%s %.3f (%.3f)"), *FPaths::GetBaseFilename(Spec.Sounds[I].Path), Shares[I], Share[I]));
     }
-    C.Add(TEXT("picks"), Total > 0 && Tail >= 1e-3,
-          FString::Printf(TEXT("%.0f picks, shares heard (expected%s): %s; chi-square p-value %.4f"), Total, Order == 0 ? TEXT(", by weight") : TEXT(", the picker's own with its no-repeat order"),
-                          *FString::Join(Parts, TEXT(", ")), Tail));
-    // With an order to hold, the rule is read only on picks that follow another one.
+    Add(TEXT("picks"), Total > 0, Tail >= 1e-3,
+        Total > 0 ? FString::Printf(TEXT("%.0f picks, shares heard (expected%s): %s; chi-square p-value %.4f"), Total, Order == 0 ? TEXT(", by weight") : TEXT(", the picker's own with its no-repeat order"),
+                                    *FString::Join(Parts, TEXT(", ")), Tail)
+                  : FString::Printf(TEXT("inconclusive: no seed picks a one-shot in %d ticks (give more statsHours)"), Ticks));
+    // With an order to hold, the rule is read only on picks that follow another one (a repeat seen is read whatever).
     const bool bOrderRead = Order == 0 || Followed > 0;
-    C.Add(TEXT("no repeats"), bOrder && bOrderRead,
+    Add(TEXT("no repeats"), !bOrder || bOrderRead, bOrder,
           !bOrder       ? Repeat
           : bOrderRead  ? FString::Printf(TEXT("no one-shot comes again within %d picks (the order as the engine clamps %d for %d one-shots), over %lld picks that follow another"), Order,
                                           Written.NoRepeats, K, static_cast<int64>(Followed))
                         : FString::Printf(TEXT("inconclusive: no seed picked twice in %d ticks, so the order of %d is not read (give more statsHours)"), Ticks, Order));
     FString Detail;
-    const bool bIndependent = Independent(Fired, Ticks, P, Detail);
-    C.Add(TEXT("independence"), bIndependent, Detail);
+    bool bRead = true;
+    const bool bIndependent = Independent(Fired, Ticks, P, Detail, bRead);
+    Add(TEXT("independence"), bRead, bIndependent, Detail);
     return C;
 }
 #endif

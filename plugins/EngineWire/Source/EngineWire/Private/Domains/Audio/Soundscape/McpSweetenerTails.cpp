@@ -136,8 +136,9 @@ double BinomialAtMost(int64 N, double P, int64 K)
     return K < 0 ? 0.0 : K >= N ? 1.0 : IncompleteBeta(double(N - K), double(K + 1), 1.0 - P);
 }
 
-bool Independent(const TArray<TArray<uint64>>& Fired, int32 Ticks, double P, FString& OutDetail)
+bool Independent(const TArray<TArray<uint64>>& Fired, int32 Ticks, double P, FString& OutDetail, bool& bOutRead)
 {
+    bOutRead = true;
     const int32 Count = Fired.Num();
     if (Count < 2)
     {
@@ -155,6 +156,7 @@ bool Independent(const TArray<TArray<uint64>>& Fired, int32 Ticks, double P, FSt
     {
         OutDetail = FString::Printf(TEXT("inconclusive: over %d ticks at p %.5f an emitter plays about %lld events, too few for two that always play together to stand out from chance (give more statsHours)"),
                                     Ticks, P, static_cast<int64>(Together));
+        bOutRead = false;
         return false;
     }
     int32 Fewest = MAX_int32, Most = 0;

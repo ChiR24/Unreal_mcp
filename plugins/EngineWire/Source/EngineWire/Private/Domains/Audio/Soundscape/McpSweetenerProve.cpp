@@ -247,37 +247,12 @@ bool EndProve(McpSweeteners::FSpec& Spec, const McpSweeteners::FWritten& Written
 void Tally(FProof& Proof)
 {
     Proof.Failed = Proof.Graph.Failed + Proof.Statistics.Failed + Proof.Emitters.Failed;
+    Proof.Inconclusive = Proof.Statistics.Unmeasured.Num();
     for (const McpSweeteners::FHeard& Each : Proof.Heard)
     {
         Proof.Failed += Each.Checked.Failed;
+        Proof.Inconclusive += Each.Checked.Unmeasured.Num();
     }
 }
 #endif
-
-TSharedPtr<FJsonObject> ProofJson(const FProof& Proof)
-{
-    TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
-    Out->SetBoolField(TEXT("pass"), Proof.Failed == 0);
-    Out->SetNumberField(TEXT("rulesMissed"), Proof.Failed);
-    Out->SetNumberField(TEXT("blockFrames"), Proof.Block);
-    Out->SetArrayField(TEXT("graph"), McpMusicSteps::RulesJson(Proof.Graph.Rules));
-    TArray<TSharedPtr<FJsonValue>> Heard;
-    for (const McpSweeteners::FHeard& Each : Proof.Heard)
-    {
-        TSharedPtr<FJsonObject> J = MakeShared<FJsonObject>();
-        J->SetNumberField(TEXT("events"), Each.Events);
-        J->SetNumberField(TEXT("identified"), Each.Identified);
-        J->SetNumberField(TEXT("ambiguous"), Each.Ambiguous);
-        J->SetNumberField(TEXT("worstOffsetFrames"), Each.WorstOffsetFrames);
-        J->SetNumberField(TEXT("worstGainError"), McpMusicSteps::Round(Each.WorstGainError, 1e-6));
-        J->SetNumberField(TEXT("residualShare"), McpMusicSteps::Round(Each.ResidualShare, 1e-8));
-        J->SetNumberField(TEXT("peakDb"), McpMusicSteps::Round(Each.PeakDb, 0.01));
-        J->SetArrayField(TEXT("rules"), McpMusicSteps::RulesJson(Each.Checked.Rules));
-        Heard.Add(MakeShared<FJsonValueObject>(J));
-    }
-    Out->SetArrayField(TEXT("heard"), Heard);
-    Out->SetArrayField(TEXT("statistics"), McpMusicSteps::RulesJson(Proof.Statistics.Rules));
-    Out->SetArrayField(TEXT("emitters"), McpMusicSteps::RulesJson(Proof.Emitters.Rules));
-    return Out;
-}
 } // namespace McpSweetenerSteps

@@ -75,6 +75,8 @@ const testCases = [
     { path: 'structuredContent.result.proof.statistics.3.pass', equals: true, label: 'no one-shot twice in a row' },
     { path: 'structuredContent.result.proof.statistics.4.pass', equals: true, label: 'the emitters are independent' },
     { path: 'structuredContent.result.proof.pass', equals: true, label: 'proof pass' },
+    { path: 'structuredContent.result.proof.verdict', equals: 'pass', label: 'verdict pass' },
+    { path: 'structuredContent.result.proof.inconclusive', equals: 0, label: 'every rule measured' },
   ] },
   { scenario: 'READ: each emitter attenuates from the asked inner radius over the asked falloff', toolName: 'control_actor', arguments: { action: 'get_component_property', actorName: `${PREFIX}_02`, componentName: 'AudioComponent0', propertyPath: 'AttenuationOverrides.FalloffDistance' }, expected: 'success', assertions: [
     { path: 'structuredContent.result.data.value', equals: 2500, label: 'falloff 2500 cm' },

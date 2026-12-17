@@ -16,6 +16,36 @@ using McpMusicGraph::LeftOut;
 using McpMusicGraph::OnPlay;
 using McpMusicGraph::RightOut;
 
+void CheckGraph(const FWritten& W, const FSpec& Spec, McpMusicCheck::FChecked& C)
+{
+    TArray<FString> Asked;
+    for (const McpMusicScore::FStem& Each : Spec.Sounds)
+    {
+        Asked.Add(Each.Wave ? Each.Wave->GetPathName() : Each.Path);
+    }
+    const float P = float(Spec.Probability());
+    C.Add(TEXT("source"), W.bStereo && !W.bOneShot, FString::Printf(TEXT("a %s %s source"), W.bStereo ? TEXT("stereo") : TEXT("non-stereo"), W.bOneShot ? TEXT("one-shot") : TEXT("looping")));
+    C.Add(TEXT("seed"), W.bHasSeed && W.bCoinSeeded && W.bPickSeeded && !W.bShared,
+          FString::Printf(TEXT("the Int32 input Seed %s the coin and %s the picker, whose shared state is %s"), W.bCoinSeeded ? TEXT("seeds") : TEXT("does not seed"),
+                          W.bPickSeeded ? TEXT("seeds") : TEXT("does not seed"), W.bShared ? TEXT("on (emitters would share one sequence)") : TEXT("off")));
+    C.Add(TEXT("clock"), W.Clocks == 1 && W.bClockOnPlay && float(W.PeriodS) == float(Spec.PeriodS),
+          FString::Printf(TEXT("%d Trigger Repeat%s, %s On Play, every %.6f s (asked %.6f)"), W.Clocks, W.Clocks == 1 ? TEXT("") : TEXT("s"), W.bClockOnPlay ? TEXT("started by") : TEXT("not started by"),
+                          W.PeriodS, Spec.PeriodS));
+    C.Add(TEXT("coin"), W.bCoinOnClock && float(W.Probability) == P,
+          FString::Printf(TEXT("a Trigger Filter %s the clock lets a tick through with p %.6f (asked %.6f, %.2f a minute)"), W.bCoinOnClock ? TEXT("on") : TEXT("off"), W.Probability, double(P), Spec.RatePerMinute));
+    const bool bWeights = Spec.Weights.Num() ? W.Weights == Spec.Weights : W.Weights.Num() == 0;
+    C.Add(TEXT("picker"), W.bPickOnHeads && W.Waves == Asked && bWeights && W.NoRepeats == Spec.NoRepeats,
+          FString::Printf(TEXT("a wave Random Get %s heads over %d one-shots (%d asked)%s, no-repeat order %d (asked %d)"), W.bPickOnHeads ? TEXT("on") : TEXT("off"), W.Waves.Num(), Asked.Num(),
+                          bWeights ? TEXT(", the weights asked") : TEXT(", other weights"), W.NoRepeats, Spec.NoRepeats));
+    C.Add(TEXT("player"), W.bPlayOnPick && W.bWaveFromPick && !W.bLoop && W.bLeft && W.bRight,
+          FString::Printf(TEXT("a Wave Player %s each pick and plays %s, %s, into %s"), W.bPlayOnPick ? TEXT("started by") : TEXT("not started by"), W.bWaveFromPick ? TEXT("the wave picked") : TEXT("another wave"),
+                          W.bLoop ? TEXT("looping") : TEXT("once"), W.bLeft && W.bRight ? TEXT("both outputs") : TEXT("not both outputs")));
+    if (W.Notes.Num())
+    {
+        C.Add(TEXT("reading"), false, FString::Join(W.Notes, TEXT("; ")));
+    }
+}
+
 bool Write(UMetaSoundSource& Sound, const FSpec& Spec, int32 Seed, FString& OutError)
 {
     TScriptInterface<IMetaSoundDocumentInterface> Document(&Sound);

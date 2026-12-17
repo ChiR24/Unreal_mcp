@@ -5,7 +5,6 @@
 #include "Dom/JsonObject.h"
 #include "Math/RandomStream.h"
 #include "Misc/AutomationTest.h"
-#include "Sound/SoundWave.h"
 
 #include <cmath>
 
@@ -79,7 +78,7 @@ bool FMcpSweetenerMathTest::RunTest(const FString& Parameters)
             Most = FMath::Max(Most, Both);
         }
     }
-    const McpMusicCheck::FChecked Checked = McpSweeteners::Statistics(Written, Spec, Three, 0.5);
+    const McpSweeteners::FRules Checked = McpSweeteners::Statistics(Written, Spec, Three, 0.5);
     const McpMusicCheck::FRule* Independence = Checked.Rules.FindByPredicate([](const McpMusicCheck::FRule& Rule) { return Rule.Name == TEXT("independence"); });
     TestTrue(TEXT("coincidences counted from the fired ticks as from the draws"),
              Independence && Independence->Detail.Contains(FString::Printf(TEXT("coincide %d to %d times a pair over %d ticks"), Fewest, Most, Ticks)));
@@ -121,15 +120,16 @@ bool FMcpSweetenerTailsTest::RunTest(const FString& Parameters)
     }
     Fired[1][0] |= uint64(1); // one coincidence, on tick 0
     FString Detail;
-    TestTrue(TEXT("one coincidence at p 0.001 is chance"), McpSweeteners::Independent(Fired, N, 0.001, Detail));
+    bool bRead = false;
+    TestTrue(TEXT("one coincidence at p 0.001 is chance"), McpSweeteners::Independent(Fired, N, 0.001, Detail, bRead) && bRead);
     Fired[1] = Fired[0];
-    const bool bTogether = McpSweeteners::Independent(Fired, N, 0.001, Detail);
-    TestTrue(TEXT("emitters that always fire together are not independent"), !bTogether && !Detail.StartsWith(TEXT("inconclusive")));
+    const bool bTogether = McpSweeteners::Independent(Fired, N, 0.001, Detail, bRead);
+    TestTrue(TEXT("emitters that always fire together are not independent"), !bTogether && bRead && !Detail.StartsWith(TEXT("inconclusive")));
     // Ten ticks at p 0.3: two emitters firing together on all three of their events would be chance one time in 20.
-    TestFalse(TEXT("too few events is not a pass"), McpSweeteners::Independent(Fired, 10, 0.3, Detail));
-    TestTrue(TEXT("and says inconclusive"), Detail.StartsWith(TEXT("inconclusive")));
+    TestFalse(TEXT("too few events is not a pass"), McpSweeteners::Independent(Fired, 10, 0.3, Detail, bRead));
+    TestTrue(TEXT("and is not read, saying inconclusive"), !bRead && Detail.StartsWith(TEXT("inconclusive")));
     Fired.SetNum(1);
-    TestTrue(TEXT("one emitter"), McpSweeteners::Independent(Fired, N, 0.001, Detail));
+    TestTrue(TEXT("one emitter"), McpSweeteners::Independent(Fired, N, 0.001, Detail, bRead));
     return true;
 }
 
@@ -204,7 +204,7 @@ bool FMcpSweetenerHearTest::RunTest(const FString& Parameters)
     TArray<float> Left, Right;
     Left.Init(0.f, Frames);
     Right.Init(0.f, Frames);
-    int32 Seconds = 0;
+    int32 Twins = 0;
     for (int32 E = 0; E < Events.Num(); ++E)
     {
         const McpMusicScore::FStem& Stem = Spec.Sounds[Events[E].Sound];
@@ -214,13 +214,36 @@ bool FMcpSweetenerHearTest::RunTest(const FString& Parameters)
             Left[N] = Stem.Left[N - Events[E].Frame];
             Right[N] = Stem.Right[N - Events[E].Frame];
         }
-        Seconds += Events[E].Sound == 1 ? 1 : 0;
+        Twins += Events[E].Sound <= 1 ? 1 : 0;
     }
     const McpSweeteners::FHeard Heard = McpSweeteners::Hear(Written, Spec, Seed, Block, Left, Right);
     TestTrue(TEXT("events placed"), Heard.Events == Events.Num() && Heard.Events > 0);
     TestEqual(TEXT("each event identified"), Heard.Identified, Heard.Events);
-    TestEqual(TEXT("the second one-shot's events tie with the first's audio"), Heard.Ambiguous, Seconds);
+    // The first and second one-shots are the same audio: an event of either is ambiguous, whichever of them it predicts.
+    TestEqual(TEXT("the first and second one-shots' events are ambiguous both ways"), Heard.Ambiguous, Twins);
     TestTrue(TEXT("identity passes on a render that is the prediction"), Heard.Checked.Rules.ContainsByPredicate([](const McpMusicCheck::FRule& R) { return R.Name == TEXT("identity") && R.bPass; }));
+    TestTrue(TEXT("every onset on its tick"), Heard.WorstOffsetFrames == 0.0 && Heard.Checked.Failed == 0);
+    // A render of only the twins' events: none is told apart, so identity is not measured, not passed.
+    McpSweeteners::FSpec Twin = Spec;
+    Twin.Sounds.SetNum(2);
+    TArray<float> TL, TR;
+    TL.Init(0.f, Frames);
+    TR.Init(0.f, Frames);
+    const TArray<McpSweeteners::FEvent> TwinEvents = McpSweeteners::Replay(Written, 2, Seed, Block, 48000.0, Frames);
+    for (int32 E = 0; E < TwinEvents.Num(); ++E)
+    {
+        const McpMusicScore::FStem& Stem = Twin.Sounds[TwinEvents[E].Sound];
+        const int32 End = FMath::Min3(Frames, TwinEvents[E].Frame + Stem.Left.Num(), E + 1 < TwinEvents.Num() ? TwinEvents[E + 1].Frame : Frames);
+        for (int32 N = TwinEvents[E].Frame; N < End; ++N)
+        {
+            TL[N] = Stem.Left[N - TwinEvents[E].Frame];
+            TR[N] = Stem.Right[N - TwinEvents[E].Frame];
+        }
+    }
+    const McpSweeteners::FHeard Alike = McpSweeteners::Hear(Written, Twin, Seed, Block, TL, TR);
+    const int32 IdentityAt = Alike.Checked.Rules.IndexOfByPredicate([](const McpMusicCheck::FRule& R) { return R.Name == TEXT("identity"); });
+    TestTrue(TEXT("events of the same audio only"), Alike.Events > 0 && Alike.Ambiguous == Alike.Events);
+    TestTrue(TEXT("identity is not measured"), IdentityAt != INDEX_NONE && Alike.Checked.Unmeasured.Contains(IdentityAt) && Alike.Checked.Failed == 0);
     // A silent render at a coin that never falls heads: nothing contradicts the replay, and nothing is measured.
     Written.Probability = 0.0;
     TArray<float> Silent;
@@ -232,29 +255,16 @@ bool FMcpSweetenerHearTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("silence passes"), Rule(TEXT("silence")) && Rule(TEXT("silence"))->bPass);
     TestTrue(TEXT("events inconclusive"), Rule(TEXT("events")) && !Rule(TEXT("events"))->bPass && Rule(TEXT("events"))->Detail.Contains(TEXT("inconclusive")));
     TestTrue(TEXT("identity inconclusive, not misheard"), Rule(TEXT("identity")) && Rule(TEXT("identity"))->Detail.Contains(TEXT("inconclusive")));
-    return true;
-}
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpSweetenerHeldWavesTest, "EngineWire.Audio.Sweeteners.HeldWaves", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-bool FMcpSweetenerHeldWavesTest::RunTest(const FString& Parameters)
-{
-    // A compile's one-shots are held from the call to its write, which names them only as the waves proven: one
-    // reimported, or deleted, once the renders ended refuses the write, and the hold never dangles.
-    USoundWave* Wave = NewObject<USoundWave>(GetTransientPackage(), MakeUniqueObjectName(GetTransientPackage(), USoundWave::StaticClass(), TEXT("SW_SweetenerHeld")), RF_Transient);
-    McpSweeteners::FSpec Spec;
-    Spec.Sounds.AddDefaulted_GetRef().Wave = Wave;
-    TArray<McpSweetenerSteps::FHeldWave> Held = McpSweetenerSteps::HoldWaves(Spec);
-    McpSweetenerSteps::Proven(Held);
-    FString Error, Code;
-    TestTrue(TEXT("the wave proven is written"), McpSweetenerSteps::SameWaves(Held, Error, Code));
-    Wave->CompressedDataGuid = FGuid::NewGuid(); // what a reimport does to it
-    TestFalse(TEXT("a wave reimported since refuses the write"), McpSweetenerSteps::SameWaves(Held, Error, Code));
-    TestEqual(TEXT("as a proof that no longer describes it"), Code, FString(TEXT("RENDER_FAILED")));
-    McpSweetenerSteps::Proven(Held);
-    Wave->MarkAsGarbage();
-    TestFalse(TEXT("a wave deleted since refuses the write"), McpSweetenerSteps::SameWaves(Held, Error, Code));
-    TestEqual(TEXT("as not found"), Code, FString(TEXT("ASSET_NOT_FOUND")));
-    TestTrue(TEXT("the hold still names the wave it held"), Held[0].Wave.Get() == Wave);
+    TestTrue(TEXT("events, identity, timing and gain not measured, and none missed"), Quiet.Checked.Unmeasured.Num() == 4 && Quiet.Checked.Failed == 0);
+    // In the proof: no rule missed, four not measured, so the verdict is inconclusive and the proof does not pass.
+    McpSweetenerSteps::FProof Proof;
+    Proof.Heard.Add(Quiet);
+    McpSweetenerSteps::Tally(Proof);
+    const TSharedPtr<FJsonObject> Json = McpSweetenerSteps::ProofJson(Proof);
+    TestTrue(TEXT("rulesMissed 0, inconclusive 4"), Json->GetNumberField(TEXT("rulesMissed")) == 0.0 && Json->GetNumberField(TEXT("inconclusive")) == 4.0);
+    TestTrue(TEXT("verdict inconclusive, no pass"), Json->GetStringField(TEXT("verdict")) == TEXT("inconclusive") && !Json->GetBoolField(TEXT("pass")));
+    const TArray<TSharedPtr<FJsonValue>>& Rules = Json->GetArrayField(TEXT("heard"))[0]->AsObject()->GetArrayField(TEXT("rules"));
+    TestTrue(TEXT("the unmeasured rule is flagged"), Rules[0]->AsObject()->GetBoolField(TEXT("inconclusive")) && !Rules[4]->AsObject()->HasField(TEXT("inconclusive")));
     return true;
 }
 #endif

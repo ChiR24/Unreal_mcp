@@ -70,9 +70,9 @@ void Reply(UEngineWireSubsystem& Self, FRun& Run)
     Run.Resp->SetStringField(TEXT("seedInput"), McpSweeteners::SeedInput.ToString());
     Run.Resp->SetNumberField(TEXT("probability"), McpMusicSteps::Round(Run.Written.Probability, 1e-7));
     Run.Resp->SetNumberField(TEXT("tickSeconds"), McpMusicSteps::Round(Run.Written.PeriodS, 1e-6));
-    const FString Message = FString::Printf(TEXT("%s: %d one-shots, %.2f a minute on a %.3f s tick, %d emitters; %s %s (%d rules missed)."), *Run.AssetPath, Run.Spec.Sounds.Num(),
-                                            Run.Spec.RatePerMinute, Run.Spec.PeriodS, Run.Emitters, Run.bCompile ? TEXT("proof") : TEXT("audit"), Proof.Failed == 0 ? TEXT("pass") : TEXT("fail"),
-                                            Proof.Failed);
+    const FString Message = FString::Printf(TEXT("%s: %d one-shots, %.2f a minute on a %.3f s tick, %d emitters; %s %s (%d rules missed%s)."), *Run.AssetPath, Run.Spec.Sounds.Num(),
+                                            Run.Spec.RatePerMinute, Run.Spec.PeriodS, Run.Emitters, Run.bCompile ? TEXT("proof") : TEXT("audit"), Verdict(Proof), Proof.Failed,
+                                            Proof.Inconclusive ? *FString::Printf(TEXT(", %d not measured"), Proof.Inconclusive) : TEXT(""));
     Run.Resp->SetStringField(TEXT("message"), Message);
     Self.SendAutomationResponse(Run.Socket, Run.RequestId, true, Message, Run.Resp);
 }
@@ -223,6 +223,50 @@ bool SameWaves(const TArray<FHeldWave>& Waves, FString& OutError, FString& OutCo
     return true;
 }
 
+const TCHAR* Verdict(const FProof& Proof) { return Proof.Failed ? TEXT("fail") : Proof.Inconclusive ? TEXT("inconclusive") : TEXT("pass"); }
+
+namespace
+{
+// The rules as the reply lists them, each one not measured flagged inconclusive.
+TArray<TSharedPtr<FJsonValue>> RulesJson(const McpSweeteners::FRules& Rules)
+{
+    TArray<TSharedPtr<FJsonValue>> Out = McpMusicSteps::RulesJson(Rules.Rules);
+    for (const int32 Index : Rules.Unmeasured)
+    {
+        Out[Index]->AsObject()->SetBoolField(TEXT("inconclusive"), true);
+    }
+    return Out;
+}
+} // namespace
+
+TSharedPtr<FJsonObject> ProofJson(const FProof& Proof)
+{
+    TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
+    Out->SetBoolField(TEXT("pass"), Proof.Failed == 0 && Proof.Inconclusive == 0);
+    Out->SetStringField(TEXT("verdict"), Verdict(Proof));
+    Out->SetNumberField(TEXT("rulesMissed"), Proof.Failed);
+    Out->SetNumberField(TEXT("inconclusive"), Proof.Inconclusive);
+    Out->SetNumberField(TEXT("blockFrames"), Proof.Block);
+    Out->SetArrayField(TEXT("graph"), McpMusicSteps::RulesJson(Proof.Graph.Rules));
+    TArray<TSharedPtr<FJsonValue>> Heard;
+    for (const McpSweeteners::FHeard& Each : Proof.Heard)
+    {
+        TSharedPtr<FJsonObject> J = MakeShared<FJsonObject>();
+        J->SetNumberField(TEXT("events"), Each.Events);
+        J->SetNumberField(TEXT("identified"), Each.Identified);
+        J->SetNumberField(TEXT("ambiguous"), Each.Ambiguous);
+        J->SetNumberField(TEXT("worstOffsetFrames"), Each.WorstOffsetFrames);
+        J->SetNumberField(TEXT("worstGainError"), McpMusicSteps::Round(Each.WorstGainError, 1e-6));
+        J->SetNumberField(TEXT("residualShare"), McpMusicSteps::Round(Each.ResidualShare, 1e-8));
+        J->SetNumberField(TEXT("peakDb"), McpMusicSteps::Round(Each.PeakDb, 0.01));
+        J->SetArrayField(TEXT("rules"), RulesJson(Each.Checked));
+        Heard.Add(MakeShared<FJsonValueObject>(J));
+    }
+    Out->SetArrayField(TEXT("heard"), Heard);
+    Out->SetArrayField(TEXT("statistics"), RulesJson(Proof.Statistics));
+    Out->SetArrayField(TEXT("emitters"), McpMusicSteps::RulesJson(Proof.Emitters.Rules));
+    return Out;
+}
 void AuditLater(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& Action, UMetaSoundSource& Sound, McpSweeteners::FSpec&& Spec,
                 const McpSweeteners::FWritten& Written, const TArray<FEmitter>& Placed, double AuditSeconds, double Hours, const TSharedPtr<FJsonObject>& Resp)
 {

@@ -65,9 +65,6 @@ struct FEvent
 /** The Random Get's no-repeat order as the engine clamps it (none for two one-shots or fewer). */
 int32 EffectiveNoRepeats(int32 NoRepeats, int32 Count);
 
-/** The graph read back against the spec: the source, the seed's wiring, the clock, the coin, the picker, the player. */
-void CheckGraph(const FWritten& Written, const FSpec& Spec, McpMusicCheck::FChecked& Out);
-
 /** The emitter seeds from a base seed: distinct, non-negative (-1 would ask the engine for a random one). */
 TArray<int32> Seeds(int32 Base, int32 Count);
 
@@ -89,20 +86,35 @@ constexpr int32 MaxEmitters = 32;
 bool StatsTicks(double Hours, double PeriodS, int32& OutTicks, FString& OutError);
 
 /** Whether the emitters' events, a bit a tick (Fired), coincide as independent ones would (each pair's coincidences
- *  against Binomial(Ticks, P^2), two-sided at 0.001 over every pair); false, and OutDetail says inconclusive, when too few
- *  events for dependence to show. */
-bool Independent(const TArray<TArray<uint64>>& Fired, int32 Ticks, double P, FString& OutDetail);
+ *  against Binomial(Ticks, P^2), two-sided at 0.001 over every pair); false with bOutRead false, and OutDetail saying
+ *  inconclusive, when too few events for dependence to show. */
+bool Independent(const TArray<TArray<uint64>>& Fired, int32 Ticks, double P, FString& OutDetail, bool& bOutRead);
+
+/** Rules as a sweetener proof reads them: each passed, missed (counted in Failed), or not measured (nothing in the render
+ *  or the replay to read it from): one not measured is listed as not passed and flagged, and not counted as missed. */
+struct FRules : McpMusicCheck::FChecked
+{
+    TArray<int32> Unmeasured; // indices in Rules
+    void AddUnmeasured(const TCHAR* Name, const FString& Detail)
+    {
+        Unmeasured.Add(Rules.Num());
+        Rules.Add({Name, false, Detail});
+    }
+};
 
 /** What a render at one seed was heard to hold against its replay (Hear): a proof's reply reads it on every engine. */
 struct FHeard
 {
-    McpMusicCheck::FChecked Checked;
+    FRules Checked;
     int32 Events = 0, Identified = 0, Ambiguous = 0; // Ambiguous: identified events another one-shot fits as well
     double WorstOffsetFrames = 0.0, WorstGainError = 0.0, ResidualShare = 1.0, PeakDb = -200.0;
 };
 
 #if MCP_HAS_GRAPH_IR_METASOUND && __has_include("MetasoundArrayRandomNode.h")
 #define MCP_HAS_SWEETENERS 1
+/** The graph read back against the spec: the source, the seed's wiring, the clock, the coin, the picker, the player. */
+void CheckGraph(const FWritten& Written, const FSpec& Spec, McpMusicCheck::FChecked& Out);
+
 /** Tick by tick, the one-shot the graph plays at Seed (INDEX_NONE: the coin fell tails), by the engine's own coin
  * (FRandomStream, one draw a tick) and picker (Metasound::FArrayRandomGet, one draw an event). */
 TArray<int32> Draws(const FWritten& Written, int32 Count, int32 Seed, int32 Ticks);
@@ -113,8 +125,9 @@ TArray<FEvent> Replay(const FWritten& Written, int32 Count, int32 Seed, int32 Bl
 /** The render at Seed against its replay: identity, timing and gain per event, the residual, the silence before. */
 FHeard Hear(const FWritten& Written, const FSpec& Spec, int32 Seed, int32 BlockFrames, const TArray<float>& Left, const TArray<float>& Right);
 
-/** The replays over Hours of ticks, one per seed: rate, gaps, picks, no-repeat order, independence. */
-McpMusicCheck::FChecked Statistics(const FWritten& Written, const FSpec& Spec, const TArray<int32>& Seeds, double Hours);
+/** The replays over Hours of ticks, one per seed: rate, gaps, picks, no-repeat order, independence (a rule with nothing
+ *  in the replays to read it from is not measured). */
+FRules Statistics(const FWritten& Written, const FSpec& Spec, const TArray<int32>& Seeds, double Hours);
 
 bool Write(UMetaSoundSource& Sound, const FSpec& Spec, int32 Seed, FString& OutError);
 
