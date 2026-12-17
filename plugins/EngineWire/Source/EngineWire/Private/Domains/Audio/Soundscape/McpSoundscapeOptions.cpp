@@ -47,6 +47,24 @@ bool PowerSpectrum(USoundBase* Sound, TSharedPtr<const TArray<double>>& OutSpect
     {
         return true;
     }
+    // The samples across every channel; a sound past the limit is refused, the layer with it.
+    const auto Fits = [Wave, &OutError](double Samples)
+    {
+        if (!(Samples <= MaxSpectrumSamples)) // mcp-cap: input the layer is refused; nothing is cut
+        {
+            OutError = FString::Printf(TEXT("%s holds %.0f million samples; a layer's sound is read for its spectrum up to %.0f million (about 11 minutes of 48 kHz stereo)."),
+                                       *Wave->GetPathName(), Samples / 1e6, MaxSpectrumSamples / 1e6);
+            return false;
+        }
+        return true;
+    };
+#if MCP_HAS_SOUNDWAVE_IMPORTED_SAMPLE_RATE_GETTER
+    // Counted from the import before its PCM is copied, so a sound too long to read is never copied whole.
+    if (!Fits(double(Wave->Duration) * Wave->GetImportedSampleRate() * FMath::Max(1, int32(Wave->NumChannels))))
+    {
+        return false;
+    }
+#endif
     TArray<uint8> Pcm;
     uint32 Rate = 0;
     uint16 Channels = 0;
@@ -54,15 +72,13 @@ bool PowerSpectrum(USoundBase* Sound, TSharedPtr<const TArray<double>>& OutSpect
     {
         return true;
     }
-    // The samples across every channel, counted on the PCM itself: GetImportedSampleRate is absent before the engine
-    // that adds it, and the imported data answers the same count in every version.
-    const double Samples = double(Pcm.Num()) / double(sizeof(int16));
-    if (!(Samples <= MaxSpectrumSamples)) // mcp-cap: input the layer is refused; nothing is cut
+#if !MCP_HAS_SOUNDWAVE_IMPORTED_SAMPLE_RATE_GETTER
+    // An engine without the import's rate counts them on the PCM itself, once it is copied.
+    if (!Fits(double(Pcm.Num()) / double(sizeof(int16))))
     {
-        OutError = FString::Printf(TEXT("%s holds %.0f million samples; a layer's sound is read for its spectrum up to %.0f million (about 11 minutes of 48 kHz stereo)."),
-                                   *Wave->GetPathName(), Samples / 1e6, MaxSpectrumSamples / 1e6);
         return false;
     }
+#endif
     constexpr int32 N = 4096;
     const int16* Data = reinterpret_cast<const int16*>(Pcm.GetData());
     const int32 Frames = Pcm.Num() / int32(sizeof(int16)) / Channels;
