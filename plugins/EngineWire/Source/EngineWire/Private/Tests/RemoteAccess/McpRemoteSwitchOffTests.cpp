@@ -150,16 +150,23 @@ bool FMcpRemoteSwitchOffLinksTest::RunTest(const FString& Parameters)
 	{
 		AddInfo(TEXT("This editor's door does not answer here (another program may hold its port): only the link is checked."));
 	}
-	GetMutableDefault<UEngineWireRemoteAccessSettings>()->bAllowRemoteClients = false;
+	// Off as the owner switches it off (also what ENGINEWIRE_REMOTE_URL allowed for this run), then back as it was.
+	UEngineWireRemoteAccessSettings* Settings = GetMutableDefault<UEngineWireRemoteAccessSettings>();
+	const bool bWasAllowed = Settings->bAllowRemoteClients;
+	const bool bWasThisRun = Settings->bAllowRemoteClientsThisRun;
+	Settings->bAllowRemoteClients = false;
+	Settings->bAllowRemoteClientsThisRun = false;
 	McpRemoteConfig::NoteSettingsEdited();
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(3.0f));
-	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Store, Code, Port, Authority, bDoorUp]() {
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Store, Code, Port, Authority, bDoorUp, bWasAllowed, bWasThisRun]() {
 		const McpRemoteStore::FTestScope Step(Store);
 		if (bDoorUp)
 		{
 			TestFalse(TEXT("switched off, the door answers no one"), McpDoorAnswers(Port, Authority));
 		}
-		GetMutableDefault<UEngineWireRemoteAccessSettings>()->bAllowRemoteClients = true;
+		UEngineWireRemoteAccessSettings* Restored = GetMutableDefault<UEngineWireRemoteAccessSettings>();
+		Restored->bAllowRemoteClients = bWasAllowed;
+		Restored->bAllowRemoteClientsThisRun = bWasThisRun;
 		McpRemoteConfig::NoteSettingsEdited();
 		TestFalse(TEXT("switching remote access off ended the link"), McpRemoteStore::PeekLink(Code));
 		return true;

@@ -72,7 +72,7 @@ FMcpRemoteConfig BuildRemoteConfig(const FRemoteConfigKey& Key)
 		FScopeLock Lock(&GTunnelMutex);
 		Url = GTunnelOrigin;
 	}
-	const bool bAsked = Settings->bAllowRemoteClients;
+	const bool bAsked = Settings->AllowsRemoteClients();
 	Config.Port = Settings->RemoteAccessPort;
 	Config.bOAuth = Settings->bAllowOAuth;
 	Config.bDynamicRegistration = Settings->bAllowOAuth && Settings->bAllowDynamicRegistration;
@@ -139,7 +139,7 @@ void NoteSettingsEdited()
 	// Off, no link can be made; one made before must not sign anyone in when it is switched on again, whether or not
 	// the door ever listened (a port another program holds keeps it closed while links can still be made).
 	const UEngineWireRemoteAccessSettings* Settings = GetDefault<UEngineWireRemoteAccessSettings>();
-	if (Settings && !Settings->bAllowRemoteClients)
+	if (Settings && !Settings->AllowsRemoteClients())
 	{
 		McpRemoteStore::ClearLinks();
 	}
@@ -153,7 +153,8 @@ void ApplyEnvironment()
 	{
 		return;
 	}
-	GetMutableDefault<UEngineWireRemoteAccessSettings>()->bAllowRemoteClients = true;
+	// Held apart from Allow Remote Clients, which every settings save writes out: this run only.
+	GetMutableDefault<UEngineWireRemoteAccessSettings>()->bAllowRemoteClientsThisRun = true;
 	NoteSettingsEdited();
 }
 
