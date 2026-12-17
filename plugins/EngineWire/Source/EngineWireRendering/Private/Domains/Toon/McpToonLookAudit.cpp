@@ -122,8 +122,8 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, const TSharedPtr<FJsonObject> &Payl
   // receiving is the light the look was drawn with (a camera of its own builds Lumen's history a little differently).
   const TUniquePtr<McpLook::FFrameCamera> Eye = Camera(World, View, false), Exact = Camera(World, View, true);
   FProbe Probe;
-  if (!McpToonLook::Probe(World, *Volume, View, P, true, Probe, OutWhy, Exact.Get())) {
-    OutCode = TEXT("CAPTURE_FAILED");
+  OutCode = TEXT("CAPTURE_FAILED");
+  if (!McpToonLook::Probe(World, *Volume, View, P, true, Probe, OutWhy, Exact.Get(), &OutCode)) {
     return nullptr;
   }
   const TArray<FLinearColor> Final = Eye->Draw(SCS_FinalColorLDR, 4), Paint = Exact->Draw(SCS_FinalColorLDR, 2);

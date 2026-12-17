@@ -63,6 +63,7 @@ TSharedPtr<FJsonObject> CheckJson(const FCheck& Checked, int32 Drift, const FSce
 // A screen position field: true when absent (Out kept) or two numbers within 0.9 of the centre.
 bool ReadScreen(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Field, FVector2D& Out);
 
-// The keys: each sample's place, its rotation carried on from the one before so no key spins round.
-McpFlyThrough::FFlightKeys KeysOf(const FPath& Path);
+// The actor keys of the lens path: each sample carried back through the camera component's fixed offset, its rotation
+// carried on from the one before so no key spins round.
+McpFlyThrough::FFlightKeys KeysOf(const FPath& Path, const AActor* Camera);
 } // namespace McpCameraPath::Request

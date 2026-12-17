@@ -37,6 +37,8 @@ public:
      *  Geometry Script), empty when it is: a check over it that finds no failure is then no proof. */
     const FString& Unmeasured() const { return NotMeasured; }
 
+    /** Time held inside the playback range: before its start to its first frame, after it to its last display frame. */
+    FFrameTime ClampToPlayback(FFrameTime Time) const;
     /** The sequence time Seconds into the playback range, held at its last display frame. */
     FFrameTime TimeAt(double Seconds) const;
     double SecondsOf(FFrameTime Time) const;

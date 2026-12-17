@@ -189,7 +189,7 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     Camera.FocalLength = FocalLength; // set within the flight's undo step, as is its focus
     Camera.FocusOn = Request.A;
     FString Code;
-    if (!McpFlyThrough::WriteFlight(Sequence, Camera, KeysOf(Path), Result, Code, Error))
+    if (!McpFlyThrough::WriteFlight(Sequence, Camera, KeysOf(Path, Camera.Actor), Result, Code, Error))
     {
         Bridge.SendAutomationError(Socket, RequestId, Error, Code);
         return true;

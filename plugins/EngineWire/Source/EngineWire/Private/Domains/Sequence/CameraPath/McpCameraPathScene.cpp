@@ -4,15 +4,19 @@
 #include "Domains/Sequence/CameraPath/McpCameraPathScene.h"
 
 #include "CineCameraComponent.h"
+#include "Components/PrimitiveComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Domains/ControlActor/Placement/McpPlacementMount.h"
+#include "Domains/Sequence/Cinematics/McpSeqCine.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "LevelSequence.h"
 #include "MovieScene.h"
+#include "Tracks/MovieScene3DTransformTrack.h"
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
 #include "Domains/Geometry/Spatial/McpSpatialMeshes.h"
+#include "Components/DynamicMeshComponent.h"
 #endif
 
 namespace McpCameraPath
@@ -20,6 +24,45 @@ namespace McpCameraPath
 namespace
 {
 constexpr int32 MaxClearanceMeshes = 96;
+
+// Whether the sequence keys the actor's transform inside playback. Such an actor cannot be left in the proof as its
+// editor pose: the clearance mesh is baked once and the physics scene used for sight lines does not play the sequence.
+bool SequenceMovesActor(ULevelSequence& Sequence, AActor& Actor, UWorld& World)
+{
+    UMovieScene* Movie = Sequence.GetMovieScene();
+    const FGuid Binding = McpSequenceCinematics::FindExistingBinding(&Sequence, &Actor, &World);
+    const UMovieScene3DTransformTrack* Track = Binding.IsValid() && Movie ? Movie->FindTrack<UMovieScene3DTransformTrack>(Binding) : nullptr;
+    if (!Track || Track->IsEvalDisabled())
+    {
+        return false;
+    }
+    const TRange<FFrameNumber> Playback = Movie->GetPlaybackRange();
+    for (UMovieSceneSection* Section : Track->GetAllSections())
+    {
+        if (Section && Section->IsActive() && !TRange<FFrameNumber>::Intersection(Section->GetRange(), Playback).IsEmpty())
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// A visible collision primitive the clearance reader cannot turn into triangles (skeletal, procedural or landscape
+// geometry, for instance). Decals and invisible helper primitives are not obstacles.
+bool HasUnsupportedCollisionGeometry(const AActor& Actor)
+{
+    TInlineComponentArray<UPrimitiveComponent*> Components(&Actor);
+    for (const UPrimitiveComponent* Component : Components)
+    {
+        const bool bReadable = Cast<UStaticMeshComponent>(Component) != nullptr
+#if MCP_HAS_FULL_GEOMETRY_SCRIPT
+                               || Cast<UDynamicMeshComponent>(Component) != nullptr
+#endif
+            ;
+        if (!bReadable && Component && Component->IsRegistered() && Component->IsVisible() && Component->GetCollisionEnabled() != ECollisionEnabled::NoCollision) return true;
+    }
+    return false;
+}
 
 // The distance from Point to Box, negative inside (by the deepest axis).
 double BoxDistance(const FBox& Box, const FVector& Point)
@@ -78,11 +121,24 @@ int32 FScene::BuildClearance(const FBox& Region)
 {
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
     TArray<TPair<double, AActor*>> Near;
+    TArray<FString> Animated, Unsupported;
     for (TActorIterator<AActor> It(&World); It; ++It)
     {
         AActor* Actor = *It;
-        if (!Actor || Skipped.Contains(Actor) || !Actor->FindComponentByClass<UStaticMeshComponent>())
+        const bool bReadableMesh = Actor && (Actor->FindComponentByClass<UStaticMeshComponent>() || Actor->FindComponentByClass<UDynamicMeshComponent>());
+        const bool bUnsupported = Actor && HasUnsupportedCollisionGeometry(*Actor);
+        if (!Actor || Skipped.Contains(Actor) || (!bReadableMesh && !bUnsupported))
         {
+            continue;
+        }
+        if (SequenceMovesActor(Sequence, *Actor, World))
+        {
+            Animated.Add(Actor->GetActorLabel());
+            continue;
+        }
+        if (bUnsupported)
+        {
+            Unsupported.Add(Actor->GetActorLabel());
             continue;
         }
         // What is drawn, not what collides: a mesh with no collision is just what the sphere of the clearance misses.
@@ -117,6 +173,11 @@ int32 FScene::BuildClearance(const FBox& Region)
     {
         Why.Add(FString::Printf(TEXT("%d mesh(es) near the path could not be read: %s"), Unread.Num(), *FString::Join(Unread, TEXT(", "))));
     }
+    if (Animated.Num() > 0)
+    {
+        Why.Add(FString::Printf(TEXT("%d mesh actor(s) move in the sequence, and moving obstacles are not part of the proof: %s"), Animated.Num(), *FString::Join(Animated, TEXT(", "))));
+    }
+    if (Unsupported.Num() > 0) Why.Add(FString::Printf(TEXT("%d visible collision actor(s) are not static or dynamic meshes, so their surfaces are not part of the proof: %s"), Unsupported.Num(), *FString::Join(Unsupported, TEXT(", "))));
     NotMeasured = FString::Join(Why, TEXT("; "));
     return Meshes.Num();
 #else
@@ -125,10 +186,15 @@ int32 FScene::BuildClearance(const FBox& Region)
 #endif
 }
 
+FFrameTime FScene::ClampToPlayback(FFrameTime Time) const
+{
+    const FFrameTime First(Start);
+    return Time < First ? First : (Time > Last ? Last : Time);
+}
+
 FFrameTime FScene::TimeAt(double Seconds) const
 {
-    const FFrameTime Time = FFrameTime(Start) + Coverage.Ticks.AsFrameTime(Seconds);
-    return Time > Last ? Last : Time;
+    return ClampToPlayback(FFrameTime(Start) + Coverage.Ticks.AsFrameTime(Seconds));
 }
 
 double FScene::SecondsOf(FFrameTime Time) const

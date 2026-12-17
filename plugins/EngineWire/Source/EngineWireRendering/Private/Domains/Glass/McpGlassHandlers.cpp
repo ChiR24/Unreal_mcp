@@ -9,6 +9,7 @@
 #include "EngineWireSubsystem.h"
 #include "Core/Routing/McpConsolidatedActionRouting.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
 
@@ -155,6 +156,16 @@ bool McpGlassHandlers::HandleGlass(UEngineWireSubsystem &Bridge, const FString &
                                   "paths (outside[] names them). Nothing was changed."), *Spec.Name, Outside.Num()), Refused, TEXT("PATH_NOT_PERMITTED"));
     return true;
   }
+  const TArray<FString> AssetPaths = {
+      FString(Folder) / TEXT("M_Glass"), FString(Folder) / TEXT("M_GlassCaustic"), FString(Folder) / TEXT("T_Caustic_None"),
+      FString(Folder) / (TEXT("MI_Glass_") + Spec.Name), FString(Folder) / (TEXT("T_Caustic_") + Spec.Name),
+      FString(Folder) / (TEXT("MI_GlassCaustic_") + Spec.Name + TEXT("_R")), FString(Folder) / (TEXT("MI_GlassCaustic_") + Spec.Name + TEXT("_G")),
+      FString(Folder) / (TEXT("MI_GlassCaustic_") + Spec.Name + TEXT("_B"))};
+  for (const FString &AssetPath : AssetPaths) {
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(AssetPath)) {
+      return Fail(FString::Printf(TEXT("Compiling glass would change %s, outside your allowed paths. Nothing was changed."), *AssetPath), TEXT("PATH_NOT_PERMITTED"));
+    }
+  }
   UMaterial *GlassMaterial = GlassParent(Why);
   UMaterial *Function = GlassMaterial ? CausticParent(Why) : nullptr;
   if (!Function) {
@@ -172,6 +183,7 @@ bool McpGlassHandlers::HandleGlass(UEngineWireSubsystem &Bridge, const FString &
   }
   TArray<ADirectionalLight *> Lights;
   if (!Mi || !Texture || Functions.Contains(nullptr) || !CausticLights(*World, Spec.Name, true, Lights)) {
+    Transaction.TakeBack(); // a texture or light already changed in memory goes back too; saved asset files stay assets
     return Fail(Why.IsEmpty() ? FString(TEXT("the glass's assets or lights could not be made")) : Why, TEXT("SPAWN_FAILED"));
   }
   // Beer-Lambert over the mean chord: what the engine's single transmittance colour stands for across the whole glass.

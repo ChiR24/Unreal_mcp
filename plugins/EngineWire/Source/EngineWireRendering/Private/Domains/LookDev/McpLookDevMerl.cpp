@@ -37,6 +37,13 @@ bool FMerl::Read(TConstArrayView<uint8> Bytes, const FString &Path, FString &Out
   }
   Data.SetNumUninitialized(3 * Samples);
   FMemory::Memcpy(Data.GetData(), Bytes.GetData() + 12, 3 * int64(Samples) * sizeof(double));
+  for (const double Sample : Data) {
+    if (!FMath::IsFinite(Sample)) {
+      Data.Reset();
+      OutWhy = FString::Printf(TEXT("%s holds a non-finite sample, so it is not a usable BRDF measurement"), *Path);
+      return false;
+    }
+  }
   MaterialName = FPaths::GetBaseFilename(Path);
   return true;
 }

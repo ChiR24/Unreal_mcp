@@ -24,6 +24,7 @@
 namespace McpLookDev {
 namespace LookDevFrames {
 constexpr double Radius = 50, Distance = 400, Illuminance = PI;
+constexpr double OrthoWidth = 2 * Radius / 0.9; // the sphere fills 90% of the parallel-view frame across
 constexpr int32 Segments = 256, Rings = 128;
 
 UStaticMesh *Sphere() {
@@ -127,13 +128,16 @@ bool Judge(UMaterialInstanceConstant &Mi, const FMerl &Merl, const FSlab &Slab, 
   Light->LightSourceSoftAngle = 0.f;
   Light->SetAtmosphereSunLight(false);
   Scene.AddComponent(Light, FTransform(FRotationMatrix::MakeFromX(-Lw).Rotator()));
-  // The camera on -x looking at the sphere, which fills 90% of the frame across.
+  // An orthographic camera on -x looking at the sphere: every pixel reads the same view direction, so one frame really
+  // is the measurement's one theta_d slice. Fov is only the equivalent angular scale FLIP weighs pixels by.
   const FVector3d Eye(-Distance, 0, 0);
-  const double Half = FMath::Atan(FMath::Tan(FMath::Asin(Radius / Distance)) / 0.9);
+  const double Half = FMath::Atan((OrthoWidth / 2) / Distance);
   const float Fov = float(FMath::RadiansToDegrees(2 * Half));
   McpLook::FCameraOptions Options;
   Options.bTemporal = false;
   Options.bLensEffects = false;
+  Options.bOrthographic = true;
+  Options.OrthoWidth = float(OrthoWidth);
   Options.ManualExposureBias = 0.f; // pre-exposure 1: a white Lambertian surface reads 1
   McpLook::FFrameCamera Camera(*World, Eye, FRotator::ZeroRotator, Fov, FIntPoint(Size, Size), Options);
   const FIntPoint Frame = Camera.Size();
@@ -148,20 +152,22 @@ bool Judge(UMaterialInstanceConstant &Mi, const FMerl &Merl, const FSlab &Slab, 
   Model.Init(FLinearColor::Black, Engine.Num());
   TArray<bool> Mask;
   Mask.Init(false, Engine.Num());
-  const double TanX = FMath::Tan(Half), TanY = TanX * Frame.Y / Frame.X;
+  const double OrthoHeight = OrthoWidth * Frame.Y / Frame.X;
   double SumEngine = 0, SumModel = 0;
   Out = FFrameJudge();
   Out.Angle = Angle;
   for (int32 Y = 0; Y < Frame.Y; ++Y) {
     for (int32 X = 0; X < Frame.X; ++X) {
       const int32 I = Y * Frame.X + X;
-      const FVector3d D = FVector3d(1, (2 * (X + 0.5) / Frame.X - 1) * TanX, (1 - 2 * (Y + 0.5) / Frame.Y) * TanY).GetSafeNormal();
-      const double B = Eye | D, C = Eye.SizeSquared() - Radius * Radius, Disc = B * B - C;
-      if (Disc <= 0 || FMath::Sqrt(FMath::Max(0.0, (Eye ^ D).SizeSquared())) > 0.985 * Radius) {
+      const FVector3d D(1, 0, 0);
+      const FVector3d O = Eye + FVector3d(0, (2 * (X + 0.5) / Frame.X - 1) * OrthoWidth / 2,
+                                          (1 - 2 * (Y + 0.5) / Frame.Y) * OrthoHeight / 2);
+      const double B = O | D, C = O.SizeSquared() - Radius * Radius, Disc = B * B - C;
+      if (Disc <= 0 || FMath::Sqrt(FMath::Max(0.0, (O ^ D).SizeSquared())) > 0.985 * Radius) {
         Engine[I] = FLinearColor::Black;
         continue;
       }
-      const FVector3d N = (Eye + D * (-B - FMath::Sqrt(Disc))) / Radius;
+      const FVector3d N = (O + D * (-B - FMath::Sqrt(Disc))) / Radius;
       const FVector3d T = FMath::Abs(N.Z) < 0.999 ? (FVector3d(0, 0, 1) ^ N).GetSafeNormal() : FVector3d(1, 0, 0), Bt = N ^ T;
       const auto Local = [&](const FVector3d &W) { return FVector3d(W | T, W | Bt, W | N); };
       const FVector3d L = Local(Lw), V = Local(-D);

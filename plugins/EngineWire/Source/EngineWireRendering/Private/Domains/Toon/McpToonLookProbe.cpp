@@ -9,6 +9,7 @@
 #include "Engine/PostProcessVolume.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceConstant.h"
@@ -20,7 +21,26 @@ struct FStencilWas {
   UPrimitiveComponent *Component;
   bool bRender;
   int32 Value;
+  ERendererStencilMask Mask;
 };
+
+// Whether drawing the level would read a visible primitive in a level the active caller may not touch. The probe is a
+// whole-frame measurement: there is no lossless way to count another team's geometry out of the light reaching a pixel.
+bool VisibleOutsideCaller(UWorld &World) {
+  for (TActorIterator<AActor> It(&World); It; ++It) {
+    if (McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)) {
+      continue;
+    }
+    TArray<UPrimitiveComponent *> Prims;
+    It->GetComponents(Prims);
+    for (UPrimitiveComponent *P : Prims) {
+      if (P && P->IsRegistered() && P->IsVisible() && !P->bHiddenInGame) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 
 // Each actor whose primitives draw gets its own stencil (1..255, wrapping), every primitive of it drawn to custom depth.
 TArray<FStencilWas> StampStencils(UWorld &World) {
@@ -38,9 +58,10 @@ TArray<FStencilWas> StampStencils(UWorld &World) {
         Next = Next % 255 + 1;
         bAny = true;
       }
-      Was.Add({P, P->bRenderCustomDepth != 0, P->CustomDepthStencilValue});
+      Was.Add({P, P->bRenderCustomDepth != 0, P->CustomDepthStencilValue, P->CustomDepthStencilWriteMask});
       P->SetRenderCustomDepth(true);
       P->SetCustomDepthStencilValue(Next);
+      P->SetCustomDepthStencilWriteMask(ERendererStencilMask::ERSM_Default);
     }
   }
   World.SendAllEndOfFrameUpdates();
@@ -51,6 +72,7 @@ void Restore(UWorld &World, const TArray<FStencilWas> &Was) {
   for (const FStencilWas &W : Was) {
     if (IsValid(W.Component)) {
       W.Component->SetCustomDepthStencilValue(W.Value);
+      W.Component->SetCustomDepthStencilWriteMask(W.Mask);
       W.Component->SetRenderCustomDepth(W.bRender);
     }
   }
@@ -86,7 +108,14 @@ TUniquePtr<McpLook::FFrameCamera> Camera(UWorld &World, const FView &View, bool 
 }
 
 bool Probe(UWorld &World, APostProcessVolume &Volume, const FView &View, const FParams &Params, bool bStencil, FProbe &Out, FString &OutWhy,
-           McpLook::FFrameCamera *Eye) {
+           McpLook::FFrameCamera *Eye, FString *OutCode) {
+  if (VisibleOutsideCaller(World)) {
+    OutWhy = TEXT("the level holds visible geometry outside your allowed paths, and a whole-frame look cannot be measured without reading it");
+    if (OutCode) {
+      *OutCode = TEXT("PATH_NOT_PERMITTED");
+    }
+    return false;
+  }
   UMaterial *Material = InstalledMaterial(true, OutWhy); // compile_toon_look brought it up to date before probing
   if (!Material) {
     return false;

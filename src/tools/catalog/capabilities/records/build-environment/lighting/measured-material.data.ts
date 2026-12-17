@@ -9,7 +9,7 @@ import { int, num, str } from '../../shared/schema-props.js';
 
 const F = 'lighting';
 const BOUNDARY = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
-const ANGLES = { type: 'array', items: { type: 'number', minimum: 1, maximum: 160 }, minItems: 1 } as const;
+const ANGLES = { type: 'array', items: { type: 'number', minimum: 1, maximum: 160 }, minItems: 1, maxItems: 8 } as const;
 const MEASUREMENT = {
   measurement: str('The MERL BRDF to match: the path of its .binary file (90 x 90 x 180 samples of three channels, as the MERL database ships them) on the editor\'s machine.'),
 };

@@ -32,6 +32,9 @@ FPoseTrack TrackOf(ULevelSequence& Sequence, AActor& Actor)
     {
         Out.Local = Root->GetRelativeTransform();
         Out.Mount = Holder->GetSocketTransform(Root->GetAttachSocketName()).GetRelativeTransform(Parent->GetActorTransform());
+        Out.bAbsoluteLocation = Root->IsUsingAbsoluteLocation();
+        Out.bAbsoluteRotation = Root->IsUsingAbsoluteRotation();
+        Out.bAbsoluteScale = Root->IsUsingAbsoluteScale();
         Out.Parent = MakeShared<FPoseTrack>(TrackOf(Sequence, *Parent));
     }
     const FGuid Binding = McpSequenceCinematics::FindExistingBinding(&Sequence, &Actor, Actor.GetWorld());
@@ -76,7 +79,24 @@ FTransform PoseAt(const FPoseTrack& Track, FFrameTime Time)
         break;
     }
     const FTransform Pose(Rotation, Location, Scale);
-    return Track.Parent ? Pose * Track.Mount * PoseAt(*Track.Parent, Time) : Pose;
+    if (!Track.Parent)
+    {
+        return Pose;
+    }
+    FTransform World = Pose * Track.Mount * PoseAt(*Track.Parent, Time);
+    if (Track.bAbsoluteLocation)
+    {
+        World.CopyTranslation(Pose);
+    }
+    if (Track.bAbsoluteRotation)
+    {
+        World.CopyRotation(Pose);
+    }
+    if (Track.bAbsoluteScale)
+    {
+        World.CopyScale3D(Pose);
+    }
+    return World;
 }
 
 bool KeyedFloatAt(ULevelSequence& Sequence, AActor& Actor, FName Property, FFrameTime Time, double& OutValue)
@@ -96,7 +116,7 @@ bool KeyedFloatAt(ULevelSequence& Sequence, AActor& Actor, FName Property, FFram
         }
         for (const UMovieSceneTrack* Track : Bound.GetTracks())
         {
-            const UMovieSceneFloatTrack* Float = Cast<UMovieSceneFloatTrack>(Track);
+            const UMovieSceneFloatTrack* Float = Track && !Track->IsEvalDisabled() ? Cast<UMovieSceneFloatTrack>(Track) : nullptr;
             for (const UMovieSceneSection* Section : Float && Float->GetPropertyName() == Property ? Float->GetAllSections() : TArray<UMovieSceneSection*>())
             {
                 const FMovieSceneFloatChannel* Channel = Section && Section->IsActive() && Section->GetRange().Contains(Time.FrameNumber)

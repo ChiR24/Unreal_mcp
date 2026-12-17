@@ -21,6 +21,9 @@ struct FPoseTrack
      *  it hangs from that actor's own transform, and Parent is that actor's track: the sequence moving the parent moves it. */
     FTransform Local = FTransform::Identity;
     FTransform Mount = FTransform::Identity;
+    bool bAbsoluteLocation = false; // the root component's axes: absolute ones do not inherit the parent's
+    bool bAbsoluteRotation = false;
+    bool bAbsoluteScale = false;
     TSharedPtr<FPoseTrack> Parent;
 };
 

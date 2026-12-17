@@ -6,6 +6,7 @@
 #include "Domains/Sequence/Coverage/McpCoverage.h"
 
 #include "Domains/Sequence/Cinematics/McpSeqCine.h"
+#include "Domains/Sequence/Coverage/McpCoverageReport.h"
 #include "Domains/Sequence/Coverage/McpCoverageScene.h"
 #include "Domains/Sequence/Coverage/McpCoverageWrite.h"
 #include "Editor.h"
@@ -22,6 +23,7 @@ namespace CoverageHandler
 {
 constexpr int32 MaxSubjects = 4;
 constexpr int32 MaxBeats = 64;
+constexpr int64 MaxCutViews = 50000;
 
 // The beats, in order, within the playback range; their subjects among the scene's (all of them when not named).
 FString ReadBeats(const TSharedPtr<FJsonObject>& Payload, const ULevelSequence& Sequence, const TArray<AActor*>& Subjects,
@@ -83,51 +85,6 @@ FString ReadBeats(const TSharedPtr<FJsonObject>& Payload, const ULevelSequence& 
     return FString();
 }
 
-TSharedPtr<FJsonObject> DescribePlan(const FScene& Scene, const TArray<FBeat>& Beats, const TArray<FSetup>& Setups, const TArray<FRun>& Runs,
-                                     const FCoverPlan& Plan, const TMap<int32, AActor*>& Cameras, const FFrameRate& Display)
-{
-    const TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
-    const auto Frame = [&](FFrameNumber At) { return FFrameRate::TransformTime(FFrameTime(At), Scene.Ticks, Display).RoundToFrame().Value; };
-    TArray<TSharedPtr<FJsonValue>> Shots;
-    for (const FRun& Run : Runs)
-    {
-        const FSetup& S = Setups[Run.Setup];
-        const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
-        Row->SetStringField(TEXT("camera"), Cameras.Contains(Run.Setup) ? Cameras[Run.Setup]->GetActorLabel() : FString::Printf(TEXT("setup %d"), Plan.Used.IndexOfByKey(Run.Setup) + 1));
-        Row->SetStringField(TEXT("grammar"), S.Grammar);
-        if (S.Size != INDEX_NONE)
-        {
-            Row->SetStringField(TEXT("size"), ShotSizeName[S.Size]);
-        }
-        TArray<FString> Framed;
-        for (const int32 F : S.Framed)
-        {
-            Framed.Add(Scene.Subjects[F]->GetActorLabel());
-        }
-        Row->SetArrayField(TEXT("framed"), McpHandlerUtils::ToJsonStringArray(Framed));
-        Row->SetNumberField(TEXT("firstBeat"), Run.First);
-        Row->SetNumberField(TEXT("lastBeat"), Run.Last);
-        Row->SetNumberField(TEXT("startFrame"), Frame(Run.Start));
-        Row->SetNumberField(TEXT("endFrame"), Frame(Run.End));
-        Row->SetArrayField(TEXT("location"), McpHandlerUtils::RoundedVectorToJsonArray(S.Camera.GetLocation()));
-        Row->SetNumberField(TEXT("focalLength"), S.FocalLength);
-        Shots.Add(MakeShared<FJsonValueObject>(Row));
-    }
-    Result->SetArrayField(TEXT("shots"), Shots);
-    Result->SetNumberField(TEXT("cuts"), FMath::Max(Runs.Num() - 1, 0));
-    Result->SetNumberField(TEXT("setupsUsed"), Plan.Used.Num());
-    Result->SetNumberField(TEXT("setupsConsidered"), Setups.Num());
-    Result->SetNumberField(TEXT("side"), Plan.Side);
-    const TSharedPtr<FJsonObject> Solver = MakeShared<FJsonObject>();
-    Solver->SetStringField(TEXT("status"), Plan.bOptimal ? TEXT("optimal") : TEXT("feasible"));
-    Solver->SetNumberField(TEXT("objective"), Plan.Objective);
-    Solver->SetNumberField(TEXT("variables"), Plan.Variables);
-    Solver->SetNumberField(TEXT("constraints"), Plan.Constraints);
-    Solver->SetNumberField(TEXT("forbiddenCuts"), Plan.ForbiddenCuts);
-    Solver->SetNumberField(TEXT("seconds"), Plan.Seconds);
-    Result->SetObjectField(TEXT("solver"), Solver);
-    return Result;
-}
 } // namespace CoverageHandler
 
 bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
@@ -195,9 +152,17 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
             }
         }
     }
-    // Every cut the edit could make, judged in one run of the continuity rules.
-    TArray<McpSeqAudit::FCutView> Views;
-    TArray<FIntVector> Keys; // (beat, from, to)
+    // Every cut the edit could make, judged in one run of the continuity rules. Count them before the Cartesian
+    // product is held: a dense setup set over many beats can otherwise allocate gigabytes before the solver is reached.
+    int64 CutViews = 0;
+    for (int32 B = 0; B + 1 < Beats.Num(); ++B) { for (const int32 K : ByBeat[B]) { for (const int32 L : ByBeat[B + 1]) { CutViews += K != L; } } }
+    if (CutViews > MaxCutViews) {
+        Bridge.SendAutomationError(Socket, RequestId,
+            FString::Printf(TEXT("The setups cover consecutive beats in %lld possible cuts, over the %lld one call judges: use fewer beats or subjects."), CutViews, MaxCutViews),
+            TEXT("COVERAGE_TOO_LARGE"));
+        return true;
+    }
+    TArray<McpSeqAudit::FCutView> Views; TArray<FIntVector> Keys; // (beat, from, to)
     for (int32 B = 0; B + 1 < Beats.Num(); ++B)
     {
         for (const int32 K : ByBeat[B])
@@ -254,7 +219,7 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
         Bridge.SendAutomationError(Socket, RequestId, Error, Code);
         return true;
     }
-    const TSharedPtr<FJsonObject> Result = DescribePlan(Scene, Beats, Setups, Runs, Plan, Cameras, Display);
+    const TSharedPtr<FJsonObject> Result = CoverageReport::DescribePlan(Scene, Beats, Setups, Runs, Plan, Cameras, Display);
     if (Written->HasField(TEXT("undo")))
     {
         Result->SetField(TEXT("undo"), Written->TryGetField(TEXT("undo")));

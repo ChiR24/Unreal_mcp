@@ -11,6 +11,7 @@
 #include "Core/Routing/McpConsolidatedActionRouting.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
 
@@ -72,12 +73,21 @@ bool McpToonHandlers::HandleToonLook(UEngineWireSubsystem &Bridge, const FString
   if (!FApp::CanEverRender()) {
     return Fail(TEXT("This editor does not render (-nullrhi): a toon look is solved from the frame the view draws. Run with rendering."), TEXT("NO_RENDERER"));
   }
+  for (const FString &AssetPath : {FString(TEXT("/Game/EngineWire/Toon/M_ToonLook")), FString(TEXT("/Game/EngineWire/Toon/M_ToonProbe")),
+                                    FString(TEXT("/Game/EngineWire/Toon/MI_Toon_")) + Spec.Name}) {
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(AssetPath)) {
+      return Fail(FString::Printf(TEXT("Compiling the look would change %s, outside your allowed paths. Nothing was changed."), *AssetPath), TEXT("PATH_NOT_PERMITTED"));
+    }
+  }
   UMaterial *Look = LookMaterial(Why);
   if (!Look || !ProbeMaterial(Why)) {
     return Fail(Why, TEXT("MATERIAL_FAILED"));
   }
   bool bMade = false;
   APostProcessVolume *Found = FindVolume(*World, false, bMade);
+  if (!Found && !McpCapabilityPrincipal::ActiveRequestPermitsObject(World->PersistentLevel)) {
+    return Fail(TEXT("The look volume would be spawned in the persistent level, which is outside your allowed paths. Nothing was changed."), TEXT("PATH_NOT_PERMITTED"));
+  }
   TArray<UObject *> Touched = {World->PersistentLevel};
   if (Found) {
     Touched.Add(Found);
@@ -89,6 +99,7 @@ bool McpToonHandlers::HandleToonLook(UEngineWireSubsystem &Bridge, const FString
   APostProcessVolume *Volume = FindVolume(*World, true, bMade);
   UMaterialInstanceConstant *Mi = Volume ? KeptInstance(Spec.Name, *Look, Why) : nullptr;
   if (!Mi) {
+    Transaction.TakeBack(); // a volume made before the instance failed goes back too
     return Fail(Why.IsEmpty() ? FString(TEXT("the look's volume or instance could not be made")) : Why, TEXT("SPAWN_FAILED"));
   }
   Volume->Modify();
@@ -101,8 +112,10 @@ bool McpToonHandlers::HandleToonLook(UEngineWireSubsystem &Bridge, const FString
   P.Bands.Levels = {0};
   P.DepthThreshold = P.NormalThreshold = 1e10;
   FProbe Probe;
-  if (!McpToonLook::Probe(*World, *Volume, View, P, false, Probe, Why)) {
-    return Fail(Why, TEXT("CAPTURE_FAILED"));
+  Code = TEXT("CAPTURE_FAILED");
+  if (!McpToonLook::Probe(*World, *Volume, View, P, false, Probe, Why, nullptr, &Code)) {
+    Transaction.TakeBack(); // the proof failed before the write: no volume or tag is left as setup debris
+    return Fail(Why, Code);
   }
   TArray<float> Lit;
   for (int32 I = 0; I < Probe.S.Num(); ++I) {
@@ -121,7 +134,7 @@ bool McpToonHandlers::HandleToonLook(UEngineWireSubsystem &Bridge, const FString
   Mi->Modify();
   WriteParams(*Mi, P);
   Mi->PostEditChange();
-  SetLookWeight(*Volume, Mi, 1.f);
+  SetLookWeight(*Volume, Mi, 1.f, true);
   Volume->bUnbound = true;
 #if MCP_HAS_LOCAL_EXPOSURE_CONTRAST_SCALES
   // Local exposure (in the tone mapper, after the look) brightens shadows and dims highlights by the scene's light as it

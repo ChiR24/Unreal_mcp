@@ -3,6 +3,7 @@
 #include "Domains/Toon/McpToonLook.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -134,6 +135,10 @@ UMaterial *Shared(const TCHAR *Name, bool bProbe, bool bBuild, FString &OutWhy) 
     FAssetRegistryModule::AssetCreated(Material);
     bChanged = true;
   } else if (UMaterialExpressionCustom *Custom = FindCustom(*Material); !Custom || Custom->Code != ShaderCode(bProbe)) {
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Material)) {
+      OutWhy = FString::Printf(TEXT("%s is outside your allowed paths"), *PackageName);
+      return nullptr;
+    }
     // A material from another build: its graph rebuilt whole, since the inputs may have changed with the code.
     Material->Modify();
     MCP_GET_MATERIAL_EXPRESSIONS(Material).Empty();
@@ -223,10 +228,18 @@ bool ReadParams(const UMaterialInstanceConstant &Instance, FParams &Out) {
   return true;
 }
 
+UMaterialInstanceConstant *ToonInstance(UObject *Object) {
+  UMaterialInstanceConstant *I = Cast<UMaterialInstanceConstant>(Object);
+  return I && I->GetMaterial() && I->GetMaterial()->GetName() == TEXT("M_ToonLook") ? I : nullptr;
+}
+
 APostProcessVolume *FindVolume(UWorld &World, bool bCreate, bool &bOutMade) {
   bOutMade = false;
   APostProcessVolume *Unbound = nullptr;
   for (TActorIterator<APostProcessVolume> It(&World); It; ++It) {
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)) {
+      continue; // a volume in another team's level is absent to this caller, never read or reused
+    }
     if (It->Tags.Contains(VolumeTag)) {
       return *It;
     }
@@ -237,6 +250,10 @@ APostProcessVolume *FindVolume(UWorld &World, bool bCreate, bool &bOutMade) {
   }
   FActorSpawnParameters Params;
   Params.ObjectFlags |= RF_Transactional;
+  Params.OverrideLevel = World.PersistentLevel; // the world itself is held to the caller; a current sublevel may not be
+  if (World.PersistentLevel) {
+    World.PersistentLevel->Modify();
+  }
   APostProcessVolume *Made = World.SpawnActor<APostProcessVolume>(Params);
   if (Made) {
     Made->bUnbound = true;
@@ -248,15 +265,22 @@ APostProcessVolume *FindVolume(UWorld &World, bool bCreate, bool &bOutMade) {
 
 UMaterialInstanceConstant *InstanceOn(const APostProcessVolume &Volume) {
   for (const FWeightedBlendable &B : Volume.Settings.WeightedBlendables.Array) {
-    UMaterialInstanceConstant *I = Cast<UMaterialInstanceConstant>(B.Object);
-    if (I && I->GetMaterial() && I->GetMaterial()->GetName() == TEXT("M_ToonLook")) {
+    if (UMaterialInstanceConstant *I = ToonInstance(B.Object)) {
       return I;
     }
   }
   return nullptr;
 }
 
-void SetLookWeight(APostProcessVolume &Volume, UMaterialInstanceConstant *Instance, float Weight) {
+void SetLookWeight(APostProcessVolume &Volume, UMaterialInstanceConstant *Instance, float Weight, bool bReplaceOtherLooks) {
+  if (bReplaceOtherLooks) {
+    for (int32 I = Volume.Settings.WeightedBlendables.Array.Num() - 1; I >= 0; --I) {
+      UObject *Object = Volume.Settings.WeightedBlendables.Array[I].Object;
+      if (Object != Instance && ToonInstance(Object)) {
+        Volume.Settings.WeightedBlendables.Array.RemoveAt(I);
+      }
+    }
+  }
   for (FWeightedBlendable &B : Volume.Settings.WeightedBlendables.Array) {
     if (B.Object == Instance) {
       B.Weight = Weight;

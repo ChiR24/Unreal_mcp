@@ -223,8 +223,12 @@ bool CoverOf(const FScene& Scene, const FSetup& Setup, int32 BeatIndex, const FB
     double Cost = 0.0;
     for (const double U : Samples)
     {
-        // The end is the next beat's first tick: the last one played in this beat is the one before it.
-        const FFrameTime Time = FMath::Max(FFrameTime(Beat.Start), FFrameTime(Beat.Start) + (FFrameTime(Beat.End - 1) - FFrameTime(Beat.Start)) * static_cast<float>(U));
+        // The end is the next beat's first tick: the last one played in this beat is the one before it. The middle is
+        // the half-open span's own midpoint, not halfway to that last tick.
+        const FFrameTime Start(Beat.Start);
+        const FFrameTime Span = FFrameTime(Beat.End) - Start;
+        const FFrameTime Offset = U == 0.5 ? Span * static_cast<float>(U) : (FFrameTime(Beat.End - 1) - Start) * static_cast<float>(U);
+        const FFrameTime Time = FMath::Max(Start, Start + Offset);
         const FBox Box = Scene.BoxAt(Main, Time);
         FVector2D Screen;
         if (!McpFrameShot::Project(Box.GetCenter(), Setup.Camera.GetLocation(), Setup.Camera.Rotator(), Setup.Lens, Screen) ||

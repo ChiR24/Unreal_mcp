@@ -45,8 +45,8 @@ bool ReadAngles(const TSharedPtr<FJsonObject> &Payload, const TCHAR *Field, TArr
     }
     Out.Add(E);
   }
-  if (Out.IsEmpty()) {
-    OutWhy = FString::Printf(TEXT("%s: at least one elevation"), Field);
+  if (Out.IsEmpty() || Out.Num() > 8) {
+    OutWhy = FString::Printf(TEXT("%s: 1 to 8 elevations"), Field);
     return false;
   }
   return true;

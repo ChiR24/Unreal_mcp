@@ -161,13 +161,15 @@ FCheck CheckCamera(const FScene& Scene, ULevelSequence& Sequence, AActor& Camera
     FCheckModel Model;
     Model.Frames = Frames.Num();
     Model.Drift = Drift;
-    const int64 First = Frames.Num() > 0 ? Frames[0] : 0, Last = Frames.Num() > 0 ? Frames.Last() : 0;
-    // The camera and its lens as the sequence plays them at the frame; the subjects Drift frames off, within the frames.
-    Model.Judge = [&, First, Last](int32 Index, int32 DriftNow) {
+    for (int32 I = 0; I + 1 < Frames.Num(); ++I)
+    {
+        Model.Steps.Add(static_cast<int32>(FMath::Min<int64>(FMath::Max(1, Drift), FMath::Max<int64>(1, Frames[I + 1] - Frames[I]))));
+    }
+    // The camera and its lens as the sequence plays them at the frame; the subjects Drift frames off, inside playback.
+    Model.Judge = [&](int32 Index, int32 DriftNow) {
         const FFrameTime Time = TimeOf(Frames[Index]);
         const FTransform View = ViewAt(Sequence, Camera, Time);
-        const int64 SubjectFrame = FMath::Clamp<int64>(Frames[Index] + DriftNow, First, Last);
-        return Scene.Judge(View.GetLocation(), View.GetRotation(), LensAt(Sequence, Camera, Time), TimeOf(SubjectFrame));
+        return Scene.Judge(View.GetLocation(), View.GetRotation(), LensAt(Sequence, Camera, Time), Scene.ClampToPlayback(TimeOf(Frames[Index] + DriftNow)));
     };
     FCheck Out = Check(Model);
     for (FTraceStep& Step : Out.Trace)
@@ -179,14 +181,14 @@ FCheck CheckCamera(const FScene& Scene, ULevelSequence& Sequence, AActor& Camera
 
 FString VerdictOf(const FCheck& Checked, const FScene& Scene, FString& OutWhy)
 {
-    if (Checked.Trace.Num() > 0)
+    if (Checked.Trace.Num() > 0 && Scene.Unmeasured().IsEmpty())
     {
-        return TEXT("unsafe"); // a failing play stands, whatever the search or the clearance model left out
+        return TEXT("unsafe"); // a failing play in the whole measured scene is the counterexample
     }
     OutWhy = !Checked.Error.IsEmpty() ? Checked.Error
              : !Checked.bExhausted ? FString::Printf(TEXT("the search stopped at its limit of %d states before every frame and drift was reached"), Checked.States)
                                    : Scene.Unmeasured();
-    return OutWhy.IsEmpty() ? TEXT("safe") : TEXT("inconclusive");
+    return OutWhy.IsEmpty() ? (Checked.Trace.Num() > 0 ? TEXT("unsafe") : TEXT("safe")) : TEXT("inconclusive");
 }
 
 TSharedPtr<FJsonObject> CheckJson(const FCheck& Checked, int32 Drift, const FScene& Scene)
@@ -240,13 +242,17 @@ bool ReadScreen(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Field, FVec
     return FMath::Abs(Out.X) <= 0.9 && FMath::Abs(Out.Y) <= 0.9;
 }
 
-// The keys: each sample's place, its rotation carried on from the one before so no key spins round.
-McpFlyThrough::FFlightKeys KeysOf(const FPath& Path)
+// The actor keys of the lens path: the planner solves where the lens must be, while the track keys the actor.
+McpFlyThrough::FFlightKeys KeysOf(const FPath& Path, const AActor* Camera)
 {
+    const UCameraComponent* Lens = Camera ? Camera->FindComponentByClass<UCameraComponent>() : nullptr;
+    const FTransform LensOffset = Lens ? Lens->GetComponentTransform().GetRelativeTransform(Camera->GetActorTransform()) : FTransform::Identity;
+    const FTransform LensToActor = LensOffset.Inverse();
     McpFlyThrough::FFlightKeys Keys;
     for (const FPathSample& Sample : Path.Samples)
     {
-        FRotator Rotation = Sample.Rotation.Rotator();
+        const FTransform ActorPose = LensToActor * FTransform(Sample.Rotation, Sample.Location);
+        FRotator Rotation = ActorPose.GetRotation().Rotator();
         if (Keys.Rotations.Num() > 0)
         {
             const FRotator& Before = Keys.Rotations.Last();
@@ -255,7 +261,7 @@ McpFlyThrough::FFlightKeys KeysOf(const FPath& Path)
             Rotation.Pitch = Before.Pitch + FRotator::NormalizeAxis(Rotation.Pitch - Before.Pitch);
         }
         Keys.Times.Add(Sample.Seconds);
-        Keys.Locations.Add(Sample.Location);
+        Keys.Locations.Add(ActorPose.GetLocation());
         Keys.Rotations.Add(Rotation);
     }
     return Keys;

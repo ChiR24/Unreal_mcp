@@ -115,7 +115,12 @@ bool FMcpCameraPathTest::RunTest(const FString&)
             return V;
         };
         TestTrue(TEXT("two frames of drift cannot be reached by frame 1 (one a frame): safe"), Check(Model).bSafe);
+        Model.Frames = 2;
+        Model.Steps = {100}; // a cut gap: the subjects kept playing while the camera was not cut to
+        TestTrue(TEXT("a hundred elapsed frames carry two frames of drift across a cut gap"), !Check(Model).bSafe);
+        Model.Steps.Empty();
         // A search stopped at its limit before the frame that fails has no witness, and is no proof either.
+        Model.Frames = 20;
         Model.Judge = [](int32 Frame, int32) {
             FVerdict V;
             V.bSafe = Frame < 19;

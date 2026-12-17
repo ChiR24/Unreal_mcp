@@ -7,6 +7,7 @@
 #include "Core/Routing/McpConsolidatedActionRouting.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
 
@@ -39,6 +40,11 @@ TSharedPtr<FJsonObject> Audit(const TSharedPtr<FJsonObject> &Payload, FString &O
     Path += TEXT(".") + FPaths::GetBaseFilename(Path);
   }
   UMaterialInstanceConstant *Mi = LoadObject<UMaterialInstanceConstant>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+  if (Mi && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Mi)) {
+    OutWhy = FString::Printf(TEXT("material: %s is outside your allowed paths"), *Mi->GetPathName());
+    OutCode = TEXT("PATH_NOT_PERMITTED");
+    return nullptr;
+  }
   FSlab Slab;
   if (!Mi || !ReadSlab(*Mi, Slab)) {
     OutWhy = FString::Printf(TEXT("material: no look-dev slab instance at %s"), *Path);
@@ -192,6 +198,11 @@ bool McpLookDevHandlers::HandleLookDev(UEngineWireSubsystem &Bridge, const FStri
   FFitReport Fitted;
   if (!Fit(Merl, Options, Fitted, Why)) {
     return Fail(Why, TEXT("FIT_FAILED"));
+  }
+  for (const FString &AssetPath : {FString(Folder) / TEXT("M_LookDevSlab"), FString(Folder) / (TEXT("MI_Measured_") + Name)}) {
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(AssetPath)) {
+      return Fail(FString::Printf(TEXT("Compiling the measurement would change %s, outside your allowed paths. Nothing was changed."), *AssetPath), TEXT("PATH_NOT_PERMITTED"));
+    }
   }
   UMaterialInstanceConstant *Mi = SlabInstance(Name, Why);
   if (!Mi) {

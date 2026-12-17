@@ -4,6 +4,7 @@
 #include "Domains/LookDev/McpLookDev.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -125,6 +126,10 @@ UMaterial *SlabParent(FString &OutWhy) {
     FAssetRegistryModule::AssetCreated(M);
   }
   if (Version != GraphVersion) {
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(M)) {
+      OutWhy = FString::Printf(TEXT("%s is outside your allowed paths"), *PackageName);
+      return nullptr;
+    }
     M->Modify();
     MCP_GET_MATERIAL_EXPRESSIONS(M).Empty();
     Build(*M);
@@ -162,6 +167,10 @@ UMaterialInstanceConstant *SlabInstance(const FString &Name, FString &OutWhy) {
     bMade = Mi != nullptr;
   }
   if (Mi && (bMade || Mi->Parent != Parent)) {
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Mi)) {
+      OutWhy = FString::Printf(TEXT("%s is outside your allowed paths"), *PackageName);
+      return nullptr;
+    }
     Mi->SetParentEditorOnly(Parent);
   }
   if (bMade) {

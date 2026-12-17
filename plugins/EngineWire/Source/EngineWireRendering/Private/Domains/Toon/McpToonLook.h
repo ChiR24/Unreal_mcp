@@ -97,7 +97,7 @@ bool ReadParams(const UMaterialInstanceConstant &Instance, FParams &Out);
 inline const TCHAR *const VolumeTag = TEXT("MCP_ToonLook");
 APostProcessVolume *FindVolume(UWorld &World, bool bCreate, bool &bOutMade);
 UMaterialInstanceConstant *InstanceOn(const APostProcessVolume &Volume);
-void SetLookWeight(APostProcessVolume &Volume, UMaterialInstanceConstant *Instance, float Weight);
+void SetLookWeight(APostProcessVolume &Volume, UMaterialInstanceConstant *Instance, float Weight, bool bReplaceOtherLooks = false);
 
 // One probe frame: s (stops), the band each pixel falls in, and the two edge terms, per pixel; Surface false on sky.
 struct FProbe {
@@ -111,7 +111,7 @@ struct FProbe {
 // Draws the probe with Params (the look's own numbers) through the volume; false when nothing could be drawn. Through
 // Eye when given, so frames the caller draws after it carry the same history (Lumen's, eye adaptation) as the probe's.
 bool Probe(UWorld &World, APostProcessVolume &Volume, const FView &View, const FParams &Params, bool bStencil, FProbe &Out, FString &OutWhy,
-           McpLook::FFrameCamera *Eye = nullptr);
+           McpLook::FFrameCamera *Eye = nullptr, FString *OutCode = nullptr);
 // Otsu's split of an edge term in log10, over the pixels clearly above the flat surface's noise.
 double EdgeThreshold(const FProbe &Probe, const TArray<float> &Term);
 // Each band's light colour: the mean, at unit luminance, of the colour of the light its pixels received.

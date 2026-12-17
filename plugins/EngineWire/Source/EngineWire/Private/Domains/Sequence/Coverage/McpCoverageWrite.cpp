@@ -10,6 +10,7 @@
 #include "Foundation/BridgeHelpers/Actors/McpActorMove.h"
 #include "Foundation/BridgeHelpers/Actors/McpActorSpawnHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "LevelSequence.h"
 #include "MovieScene.h"
@@ -67,6 +68,13 @@ bool WriteCoverage(ULevelSequence& Sequence, const TArray<FSetup>& Setups, const
                    FString& OutError)
 {
     UMovieScene* MovieScene = Sequence.GetMovieScene();
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
+    if (World && !McpCapabilityPrincipal::ActiveRequestPermitsObject(World->GetCurrentLevel()))
+    {
+        OutCode = TEXT("PATH_NOT_PERMITTED");
+        OutError = TEXT("The cameras would be spawned in the current level, which is outside your allowed paths. Nothing was changed.");
+        return false;
+    }
     UMovieSceneCameraCutTrack* Cuts = Cast<UMovieSceneCameraCutTrack>(MovieScene->GetCameraCutTrack());
     TArray<UObject*> Touched = {&Sequence, MovieScene};
     if (Cuts)

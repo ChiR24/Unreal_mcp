@@ -4,6 +4,7 @@
 #include "Domains/Glass/McpGlass.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -160,6 +161,10 @@ UMaterial *Parent(const TCHAR *Name, void (*Build)(UMaterial &), FString &OutWhy
     FAssetRegistryModule::AssetCreated(M);
   }
   if (Version != GraphVersion) {
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(M)) {
+      OutWhy = FString::Printf(TEXT("%s is outside your allowed paths"), *PackageName);
+      return nullptr;
+    }
     M->Modify();
     MCP_GET_MATERIAL_EXPRESSIONS(M).Empty();
     Build(*M);
@@ -210,6 +215,10 @@ UMaterialInstanceConstant *Instance(const FString &AssetName, UMaterial &ParentM
   bool bMade = false;
   UMaterialInstanceConstant *Mi = Kept<UMaterialInstanceConstant>(AssetName, OutWhy, bMade);
   if (Mi && (bMade || Mi->Parent != &ParentMaterial)) {
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Mi)) {
+      OutWhy = FString::Printf(TEXT("%s is outside your allowed paths"), *Mi->GetPathName());
+      return nullptr;
+    }
     Mi->SetParentEditorOnly(&ParentMaterial);
   }
   if (bMade) {
@@ -222,6 +231,10 @@ UTexture2D *WriteTexture(const FString &Name, const FCaustic &Caustic, FString &
   bool bMade = false;
   UTexture2D *Tex = Kept<UTexture2D>(TEXT("T_Caustic_") + Name, OutWhy, bMade);
   if (!Tex) {
+    return nullptr;
+  }
+  if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Tex)) {
+    OutWhy = FString::Printf(TEXT("%s is outside your allowed paths"), *Tex->GetPathName());
     return nullptr;
   }
   Tex->Modify();
