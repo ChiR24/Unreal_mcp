@@ -55,13 +55,14 @@ public class EngineWire : ModuleRules {
                 RuntimeDependencies.Add(File);
             }
         }
-        PrivateDependencyModuleNames.Add("EngineWireSpatial");
+        // The modal sound compiler solves its finite element eigenproblem with Eigen (header only, in every 5.x).
+        PrivateDependencyModuleNames.AddRange(new string[] { "EngineWireSpatial", "Eigen" });
 
         PrivateDependencyModuleNames.AddRange(new string[] { "LandscapeEditor", "LandscapeEditorUtilities", "Foliage", "FoliageEdit", "AnimGraph", "AnimationBlueprintLibrary", "Persona", "ToolMenus", "EditorWidgets", "PropertyEditor", "LevelEditor", "RigVM", "RigVMDeveloper", "UMG", "UMGEditor", "MergeActors", "RenderCore", "RHI", "ImageWrapper", "AutomationController", "GameplayDebugger", "TraceLog", "TraceAnalysis", "TraceServices", "Localization", "AIGraph", "MeshUtilities", "MeshMergeUtilities", "MaterialUtilities", "PhysicsCore", "ClothingSystemRuntimeCommon", "ClothingSystemRuntimeInterface", "PhysicsUtilities", "GeometryCore", "GeometryFramework", "DynamicMesh", "MeshDescription", "StaticMeshDescription", "SkeletalMeshDescription", "NavigationSystem", "MeshConversion", "AnimationCore", "BSPUtils", "MessageLog", "CinematicCamera", "MediaAssets", "TypedElementFramework", "MovieSceneCapture", "SkeletalMeshUtilitiesCommon" });
 
         string EngineDir = Path.GetFullPath(Target.RelativeEnginePath);
         // PropertyBindingUtils (UE 5.6+) owns the base of the State Tree compiler log's message items, whose destructor the State Tree compile links against.
-        AddOptionalModules(Target, EngineDir, new string[] { "D|GameplayAbilities|GameplayAbilities", "D|MetasoundEngine|MetasoundEngine", "C|MetasoundFrontend|MetasoundFrontend", "D|MetasoundEditor|MetasoundEditor", "D|StateTreeModule|StateTreeModule", "D|StateTreeEditorModule|StateTreeEditorModule", "D|PropertyBindingUtils|PropertyBindingUtils", "D|SmartObjectsModule|SmartObjectsModule", "D|SmartObjectsEditorModule|SmartObjectsEditorModule", "D|MassEntity|MassEntity", "D|MassSpawner|MassSpawner", "D|MassActors|MassActors", "D|OnlineSubsystem|OnlineSubsystem", "D|OnlineSubsystemUtils|OnlineSubsystemUtils", "D|ControlRig|ControlRig", "D|ControlRigDeveloper|ControlRigDeveloper", "D|ControlRigEditor|ControlRigEditor", "D|ProceduralMeshComponent|ProceduralMeshComponent", "D|EnvironmentQueryEditor|EnvironmentQueryEditor", "D|GeometryScriptingCore|GeometryScriptingCore", "D|GeometryScriptingEditor|GeometryScriptingEditor" });
+        AddOptionalModules(Target, EngineDir, new string[] { "D|GameplayAbilities|GameplayAbilities", "D|MetasoundEngine|MetasoundEngine", "C|MetasoundFrontend|MetasoundFrontend", "D|MetasoundGraphCore|MetasoundGraphCore", "D|MetasoundGenerator|MetasoundGenerator", "D|MetasoundEditor|MetasoundEditor", "D|StateTreeModule|StateTreeModule", "D|StateTreeEditorModule|StateTreeEditorModule", "D|PropertyBindingUtils|PropertyBindingUtils", "D|SmartObjectsModule|SmartObjectsModule", "D|SmartObjectsEditorModule|SmartObjectsEditorModule", "D|MassEntity|MassEntity", "D|MassSpawner|MassSpawner", "D|MassActors|MassActors", "D|OnlineSubsystem|OnlineSubsystem", "D|OnlineSubsystemUtils|OnlineSubsystemUtils", "D|ControlRig|ControlRig", "D|ControlRigDeveloper|ControlRigDeveloper", "D|ControlRigEditor|ControlRigEditor", "D|ProceduralMeshComponent|ProceduralMeshComponent", "D|EnvironmentQueryEditor|EnvironmentQueryEditor", "D|GeometryScriptingCore|GeometryScriptingCore", "D|GeometryScriptingEditor|GeometryScriptingEditor" });
 
         // FInstancedStruct and the property bag live in the StructUtils plugin's module until CoreUObject takes them in (5.5,
         // FeatureDetection.json STRUCT_UTILS_IN_CORE_UOBJECT), which deprecates that plugin. The module is linked only before
@@ -108,8 +109,11 @@ public class EngineWire : ModuleRules {
         else if (!PrivateDependencyModuleNames.Contains("SubobjectData")) PrivateDependencyModuleNames.Add("SubobjectData");
         PublicDefinitions.Add(Detect(EngineDir, "WP_FOR_EACH_DATALAYER") ? "MCP_HAS_WP_FOR_EACH_DATALAYER=1" : "MCP_HAS_WP_FOR_EACH_DATALAYER=0");
         DefineDetectedFeatures(EngineDir);
-        // manage_asset import hands Interchange the file's own pipelines with their subfolders off (McpImportIntoFolder.cpp).
-        if (Detect(EngineDir, "INTERCHANGE_STACK_FROM_SOURCE") && Detect(EngineDir, "IMPORT_TASK_PIPELINE_OVERRIDE")) PrivateDependencyModuleNames.AddRange(new string[] { "InterchangeCore", "InterchangeEngine" });
+        // manage_asset import's own Interchange pipeline (UMcpImportNamesPipeline) is a class of this module on every engine;
+        // where the stack can be set, the import hands Interchange the file's own pipelines with their subfolders off, then
+        // that one (McpImportIntoFolder.cpp).
+        PrivateDependencyModuleNames.Add("InterchangeCore");
+        if (Detect(EngineDir, "INTERCHANGE_STACK_FROM_SOURCE") && Detect(EngineDir, "IMPORT_TASK_PIPELINE_OVERRIDE")) PrivateDependencyModuleNames.Add("InterchangeEngine");
 
         if (Target.Platform == UnrealTargetPlatform.Win64 && Target.Configuration == UnrealTargetConfiguration.Debug)
             PublicDefinitions.Add("MCP_ENABLE_EDIT_AND_CONTINUE=1");

@@ -6,9 +6,9 @@
 // ponytail: only constants are pinned; a change to the C++ scoring LOGIC must be
 // copied into native-ranker.ts by hand.
 
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { readSource } from './fixtures.js';
 import { measureRetrieval } from './measure-retrieval.js';
 import { BM25_FIELD_WEIGHTS, RERANK_WEIGHTS, nativeSearchRanker } from './native-rerank.js';
 import {
@@ -19,10 +19,10 @@ import {
 } from './native-ranker.js';
 
 const GATEWAY = join('plugins', 'EngineWire', 'Source', 'EngineWire', 'Private', 'MCP', 'Gateway');
-const nativeMatch = readFileSync(join(GATEWAY, 'McpNativeGatewaySearchMatch.cpp'), 'utf8');
-const nativeHeader = readFileSync(join(GATEWAY, 'McpNativeGatewaySearch.h'), 'utf8');
-const nativeTypos = readFileSync(join(GATEWAY, 'Search', 'McpSearchTypos.cpp'), 'utf8');
-const nativeIntent = readFileSync(join(GATEWAY, 'Search', 'McpSearchIntent.cpp'), 'utf8');
+const nativeMatch = readSource(join(GATEWAY, 'McpNativeGatewaySearchMatch.cpp'));
+const nativeHeader = readSource(join(GATEWAY, 'McpNativeGatewaySearch.h'));
+const nativeTypos = readSource(join(GATEWAY, 'Search', 'McpSearchTypos.cpp'));
+const nativeIntent = readSource(join(GATEWAY, 'Search', 'McpSearchIntent.cpp'));
 
 const headerConstant = (name: string): number => Number(nativeHeader.match(new RegExp(`constexpr int32 ${name} = (\\d+);`, 'u'))?.[1]);
 
@@ -72,9 +72,9 @@ describe('the TypeScript copy matches the native source', () => {
   });
 
   it('reads CamelCase under the same rules', () => {
-    const nativeSearch = readFileSync(join(GATEWAY, 'McpNativeGatewaySearch.cpp'), 'utf8');
-    const camelCase = readFileSync(join(GATEWAY, 'Search', 'McpSearchCamelCase.cpp'), 'utf8');
-    const camelHeader = readFileSync(join(GATEWAY, 'Search', 'McpSearchCamelCase.h'), 'utf8');
+    const nativeSearch = readSource(join(GATEWAY, 'McpNativeGatewaySearch.cpp'));
+    const camelCase = readSource(join(GATEWAY, 'Search', 'McpSearchCamelCase.cpp'));
+    const camelHeader = readSource(join(GATEWAY, 'Search', 'McpSearchCamelCase.h'));
     expect(nativeSearch).toContain('McpSplitCamelCase(Input.Query.Left(McpSearchMaxQueryChars).TrimStartAndEnd()).ToLower()');
     expect(camelCase).toContain('? !(LowerIn(Run, 0, At, true) && !LowerIn(Run, At, Run.Len(), false))');
     expect(camelCase).toContain(": IsUpper(Prev) && IsLower(Next) && At - Start > 1 && !(Next == TEXT('s') && At + 2 == Run.Len());");
@@ -114,9 +114,9 @@ describe('the TypeScript copy matches the native source', () => {
 
 describe('the reranker copy reads the native source', () => {
   const search = join(GATEWAY, 'Search');
-  const rerank = readFileSync(join(search, 'McpSearchRerank.cpp'), 'utf8');
-  const rerankHeader = readFileSync(join(search, 'McpSearchRerank.h'), 'utf8');
-  const bm25 = readFileSync(join(search, 'McpSearchBm25.cpp'), 'utf8');
+  const rerank = readSource(join(search, 'McpSearchRerank.cpp'));
+  const rerankHeader = readSource(join(search, 'McpSearchRerank.h'));
+  const bm25 = readSource(join(search, 'McpSearchBm25.cpp'));
 
   it('has one weight per feature and per field', () => {
     const features = rerankHeader.slice(rerankHeader.indexOf('enum class EMcpRerankFeature'), rerankHeader.indexOf('Count\n};'));

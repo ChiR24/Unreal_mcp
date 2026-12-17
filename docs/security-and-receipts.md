@@ -24,7 +24,7 @@ The fail-closed coupling means a LAN-exposed surface can never start
 unauthenticated, and no token crosses a network in clear text unless the proxy
 is told to send it there (`UNREAL_MCP_ALLOW_REMOTE_TOKEN=1`).
 
-The WebSocket listener accepts at most 32 clients; a client that stops reading
+The WebSocket listener accepts at most 32 clients; a client that stops reading (over TLS or not)
 is disconnected after a 2 s write stall instead of holding the game thread, and
 a heartbeat timeout closes only the socket that missed it. A connection whose
 token authority changed (a settings edit, a token file replaced) must say
