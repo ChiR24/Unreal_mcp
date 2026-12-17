@@ -5,6 +5,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 
 #include "Dom/JsonObject.h"
+#include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -135,6 +136,10 @@ bool UEngineWireSubsystem::HandleImportAsset(
             FString Code;
             FString Problem = McpTakeProblem(FbxOptions, *Asset, ImportedAssets, Code);
             FString FinalAssetPath = Asset->GetPathName();
+            // What the import made, by package, before the rename below: the clash warnings are judged by it.
+            const TSet<FString> MadePackages = McpPackagesOf(ImportedAssets);
+            const FString PrimaryWas = Asset->GetOutermost()->GetName();
+            FString PrimaryIs;
             if (Problem.IsEmpty() && Asset->GetName() != DestName) {
               FAssetRenameData RenameData(Asset, DestPath, DestName);
               // After a rename the Asset pointer may be stale, so the path comes from the destination.
@@ -143,6 +148,7 @@ bool UEngineWireSubsystem::HandleImportAsset(
               Problem = bRenamed ? Problem : FString::Printf(TEXT("The import came in as %s but could not take the name %s; it keeps its own."),
                                                                *FinalAssetPath, *(DestPath / DestName));
               FinalAssetPath = bRenamed ? McpToObjectPath(DestPath / DestName) : FinalAssetPath;
+              PrimaryIs = bRenamed ? FString(FPackageName::ObjectPathToPackageName(FinalAssetPath)) : FString();
             }
 
             TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
@@ -155,7 +161,7 @@ bool UEngineWireSubsystem::HandleImportAsset(
             McpDescribeImport(ImportedAssets, Asset, ImportedAsset, Resp);
             // After McpDescribeImport, which sets the warnings: a mesh wound inside out is added to them.
             McpMeshCheck::AppendInsideOutWarnings(ImportedAssets, Resp);
-            McpAppendClashWarnings(Clashes, Resp);
+            McpAppendClashWarnings(Clashes, MadePackages, PrimaryWas, PrimaryIs, Resp);
             Resp->SetBoolField(TEXT("saved"), bSave && McpSaveImports(ImportedAsset, Asset, ImportedAssets));
             StrongThis->SendAutomationResponse(Socket, RequestId, Problem.IsEmpty(),
                                                Problem.IsEmpty() ? FString(TEXT("Asset imported")) : Problem, Resp, Code);

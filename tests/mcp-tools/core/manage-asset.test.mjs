@@ -34,7 +34,8 @@ const clashGltf = (main) => JSON.stringify({
 });
 
 // The parameter audit imports this suite only to read its cases; it must not write the fixture.
-if (!Array.isArray(globalThis.__capturedToolSuites)) {
+const writesFixtures = !Array.isArray(globalThis.__capturedToolSuites);
+if (writesFixtures) {
   fs.mkdirSync(path.dirname(projectImportSource), { recursive: true });
   fs.writeFileSync(projectImportSource, [
     'o MCPManageAssetImport',
@@ -126,12 +127,13 @@ const testCases = [
   { scenario: 'ERROR: reimport engine content', toolName: 'manage_asset', arguments: { action: 'reimport', assetPaths: ['/Engine/BasicShapes/Cube'] }, consent: { capability: 'asset.reimport', acknowledge: 'explicit' }, expected: 'error|ENGINE_CONTENT' },
   { scenario: 'ERROR: one sourceFile for two assets', toolName: 'manage_asset', arguments: { action: 'reimport', assetPaths: [IMPORTED_MESH, BASE_MATERIAL], sourceFile: relativeImportSource }, consent: { capability: 'asset.reimport', acknowledge: 'explicit' }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'SECURITY: reimport refuses a source file outside the project', toolName: 'manage_asset', arguments: { action: 'reimport', assetPaths: [IMPORTED_MESH], sourceFile: '/etc/passwd' }, consent: { capability: 'asset.reimport', acknowledge: 'explicit' }, expected: 'error|SECURITY_VIOLATION' },
-  // The second file's Lid is made beside the first's, which stays the first file's (UE 5.7 and later).
-  { scenario: 'SETUP: import a glTF with a second mesh called Lid', toolName: 'manage_asset', arguments: { action: 'import', sourcePath: `Saved/${CLASH_A}.gltf`, destinationPath: CLASH_DIR, save: true }, expected: 'success' },
-  { scenario: 'ACTION: import another glTF with a mesh called Lid into the same folder', toolName: 'manage_asset', arguments: { action: 'import', sourcePath: `Saved/${CLASH_B}.gltf`, destinationPath: CLASH_DIR, save: true }, expected: 'success', assertions: [
+  // The second file's Lid is made beside the first's, which stays the first file's (UE 5.7 and later: on an older engine
+  // the file's assets do not all land in the one folder, and none is renamed).
+  { scenario: 'SETUP: import a glTF with a second mesh called Lid', minEngine: '5.7', toolName: 'manage_asset', arguments: { action: 'import', sourcePath: `Saved/${CLASH_A}.gltf`, destinationPath: CLASH_DIR, save: true }, expected: 'success' },
+  { scenario: 'ACTION: import another glTF with a mesh called Lid into the same folder', minEngine: '5.7', toolName: 'manage_asset', arguments: { action: 'import', sourcePath: `Saved/${CLASH_B}.gltf`, destinationPath: CLASH_DIR, save: true }, expected: 'success', assertions: [
     { path: 'structuredContent.receipt.warnings', includes: `The file's StaticMesh Lid was imported as ${CLASH_DIR}/${CLASH_B}_Lid: ${CLASH_DIR}/Lid is already there and was left as it was.`, label: 'the warning names the Lid made beside the first' }] },
-  { scenario: 'INFO: the first file\'s Lid is still its own', toolName: 'manage_asset', arguments: { action: 'get_metadata', assetPath: `${CLASH_DIR}/Lid` }, expected: 'success', assertions: [{ path: 'structuredContent.result.tags.AssetImportData', includes: `${CLASH_A}.gltf`, label: 'imported from the first file' }] },
-  { scenario: 'INFO: the second file\'s Lid came in beside it', toolName: 'manage_asset', arguments: { action: 'get_metadata', assetPath: `${CLASH_DIR}/${CLASH_B}_Lid` }, expected: 'success', assertions: [{ path: 'structuredContent.result.tags.AssetImportData', includes: `${CLASH_B}.gltf`, label: 'imported from the second file' }] },
+  { scenario: 'INFO: the first file\'s Lid is still its own', minEngine: '5.7', toolName: 'manage_asset', arguments: { action: 'get_metadata', assetPath: `${CLASH_DIR}/Lid` }, expected: 'success', assertions: [{ path: 'structuredContent.result.tags.AssetImportData', includes: `${CLASH_A}.gltf`, label: 'imported from the first file' }] },
+  { scenario: 'INFO: the second file\'s Lid came in beside it', minEngine: '5.7', toolName: 'manage_asset', arguments: { action: 'get_metadata', assetPath: `${CLASH_DIR}/${CLASH_B}_Lid` }, expected: 'success', assertions: [{ path: 'structuredContent.result.tags.AssetImportData', includes: `${CLASH_B}.gltf`, label: 'imported from the second file' }] },
   { scenario: 'ACTION: import with importAnimations on a mesh-only source', toolName: 'manage_asset', arguments: { action: 'import', sourcePath: relativeImportSource, destinationPath: asset(`SM_ImportedAnim_${ts}.SM_ImportedAnim_${ts}`), importAnimations: true, save: false }, expected: 'error|NO_ANIMATION_TAKE' },
   { scenario: 'ACTION: import refuses an unresolvable skeletonPath', toolName: 'manage_asset', arguments: { action: 'import', sourcePath: relativeImportSource, destinationPath: asset(`SM_ImportedSkel_${ts}`), skeletonPath: '/Game/DoesNotExist/SK_Missing', save: false }, expected: 'error|skeleton' },
   { scenario: 'SECURITY: import rejects absolute host path', toolName: 'manage_asset', arguments: { action: 'import', sourcePath: '/etc/passwd', destinationPath: asset(`T_AbsoluteImport_${ts}`) }, expected: 'error|SECURITY_VIOLATION' },
@@ -639,4 +641,10 @@ const testCases = [
 
 // An editor started with -nullrhi draws no text into a texture (create_text_texture: NO_RENDERER) and exports no skinned
 // FBX (RENDERING_UNAVAILABLE): those cases are skipped there, and run in an editor that renders.
-runToolTests('manage-asset', testCases, { absentOn: ['NO_RENDERER', 'RENDERING_UNAVAILABLE'] });
+const run = runToolTests('manage-asset', testCases, { absentOn: ['NO_RENDERER', 'RENDERING_UNAVAILABLE'] });
+// The two glTF files are the suite's alone (named for this run): deleted once it has run, whatever the outcome.
+if (writesFixtures) {
+  run.finally(() => {
+    for (const file of [CLASH_A, CLASH_B]) fs.rmSync(path.join(projectDir, 'Saved', `${file}.gltf`), { force: true });
+  });
+}

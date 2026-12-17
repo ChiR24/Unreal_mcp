@@ -4,6 +4,8 @@
 
 #if MCP_IMPORT_INTO_FOLDER
 #include "Animation/AnimSequence.h"
+#include "AssetRegistry/AssetData.h"
+#include "AssetRegistry/IAssetRegistry.h"
 #include "EditorFramework/AssetImportData.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
@@ -84,6 +86,29 @@ static bool MadeFromFile(const FPlace& Place, const FString& SourceFile)
     });
 }
 
+// The Attempt-th free name tried for an asset of the file whose place is taken: Wanted, then Wanted_2, Wanted_3 ...
+static FString FreeName(const FString& Folder, const FString& Wanted, int32 Attempt)
+{
+    return FPlace::NameIn(Folder, Attempt == 1 ? Wanted : FString::Printf(TEXT("%s_%d"), *Wanted, Attempt));
+}
+
+// The names of the assets in a folder (not below it), saved or made in this session and not saved yet.
+static TSet<FString> NamesIn(FString Folder)
+{
+    while (Folder.Len() > 1 && Folder.EndsWith(TEXT("/")))
+    {
+        Folder.LeftChopInline(1);
+    }
+    TArray<FAssetData> Assets;
+    IAssetRegistry::GetChecked().GetAssetsByPath(FName(*Folder), Assets, /*bRecursive=*/false, /*bIncludeOnlyOnDiskAssets=*/false);
+    TSet<FString> Names;
+    for (const FAssetData& Asset : Assets)
+    {
+        Names.Add(Asset.AssetName.ToString());
+    }
+    return Names;
+}
+
 // The destination asset among nodes landing at the destination's own place: a mesh before an animation before anything
 // else, as manage_asset import picks the asset its reply is about (McpPickPrimaryImport).
 static int32 Rank(const FPlace& Place)
@@ -143,12 +168,63 @@ void UMcpImportNamesPipeline::ExecutePipeline(UInterchangeBaseNodeContainer* Bas
         const FString Package = Place.Package();
         return !Claimed.Contains(Package) && (!McpImportNames::Taken(Package) || (bOverwrite && McpImportNames::MadeFromFile(Place, SourceFile)));
     };
+    // Both, as Interchange's own clash renaming does: a texture node's asset name, any other node's label.
+    auto Rename = [&Claimed](FPlace& Place, const FString& Name) {
+        Place.Name = Name;
+        Claimed.Add(Place.Package());
+        Place.Node->SetDisplayLabel(Name);
+        Place.Node->SetAssetName(Name);
+    };
+    auto Wanted = [this](const FPlace& Place) { return PrimaryName + TEXT("_") + Place.Node->GetAssetName(); };
+    // With overwrite, the free name an earlier import of this same file gave the asset (its own place was taken then):
+    // the asset goes back there, replacing that one in place where what uses it points, even where its own place has
+    // come free since, rather than being made a second time. Empty when there is none.
+    TMap<FString, TSet<FString>> FolderNames;
+    auto Earlier = [this, &Claimed, &FolderNames, &Wanted](const FPlace& Place) {
+        if (!bOverwrite)
+        {
+            return FString();
+        }
+        const TSet<FString>* Names = FolderNames.Find(Place.Folder);
+        Names = Names ? Names : &FolderNames.Add(Place.Folder, McpImportNames::NamesIn(Place.Folder));
+        FPlace Candidate = Place;
+        for (int32 Attempt = 1; Attempt <= 1000; ++Attempt)
+        {
+            Candidate.Name = McpImportNames::FreeName(Place.Folder, Wanted(Place), Attempt);
+            if (Names->Contains(Candidate.Name) && !Claimed.Contains(Candidate.Package()) && McpImportNames::MadeFromFile(Candidate, SourceFile))
+            {
+                return Candidate.Name;
+            }
+        }
+        return FString();
+    };
     TArray<int32> Moving;
     for (int32 Index = 0; Index < Places.Num(); ++Index)
     {
-        if (Index != Primary)
+        if (Index == Primary)
         {
-            Keeps(Places[Index]) ? (void)Claimed.Add(Places[Index].Package()) : (void)Moving.Add(Index);
+            continue;
+        }
+        FPlace& Place = Places[Index];
+        if (Keeps(Place) && (McpImportNames::Taken(Place.Package()) || Earlier(Place).IsEmpty()))
+        {
+            Claimed.Add(Place.Package());
+        }
+        else if (const FString Back = Earlier(Place); !Back.IsEmpty())
+        {
+            const FString Own = Place.Package();
+            const FString InFile = Place.Node->GetDisplayLabel();
+            Rename(Place, Back);
+            if (Report != nullptr)
+            {
+                FMcpImportClash Clash{Place.Node->GetObjectClass()->GetName(), InFile, Own, Place.Package()};
+                Clash.bEarlier = true;
+                Report->Clashes.Add(Clash);
+            }
+        }
+        else
+        {
+            Moving.Add(Index);
         }
     }
     for (const int32 Index : Moving)
@@ -156,11 +232,10 @@ void UMcpImportNamesPipeline::ExecutePipeline(UInterchangeBaseNodeContainer* Bas
         FPlace& Place = Places[Index];
         const FString Taken = Place.Package();
         const FString InFile = Place.Node->GetDisplayLabel();
-        const FString Wanted = PrimaryName + TEXT("_") + Place.Node->GetAssetName();
         FPlace Free = Place;
         for (int32 Attempt = 1; Attempt <= 1000; ++Attempt)
         {
-            Free.Name = FPlace::NameIn(Place.Folder, Attempt == 1 ? Wanted : FString::Printf(TEXT("%s_%d"), *Wanted, Attempt));
+            Free.Name = McpImportNames::FreeName(Place.Folder, Wanted(Place), Attempt);
             if (Keeps(Free))
             {
                 break;
@@ -174,14 +249,11 @@ void UMcpImportNamesPipeline::ExecutePipeline(UInterchangeBaseNodeContainer* Bas
         }
         else
         {
-            Claimed.Add(Free.Package());
-            // Both, as Interchange's own clash renaming does: a texture node's asset name, any other node's label.
-            Place.Node->SetDisplayLabel(Free.Name);
-            Place.Node->SetAssetName(Free.Name);
+            Rename(Place, Free.Name);
         }
         if (Report != nullptr)
         {
-            Report->Clashes.Add({Place.Node->GetObjectClass()->GetName(), InFile, Taken, Free.Name.IsEmpty() ? FString() : Free.Package()});
+            Report->Clashes.Add({Place.Node->GetObjectClass()->GetName(), InFile, Taken, Free.Name.IsEmpty() ? FString() : Place.Package()});
         }
     }
 }

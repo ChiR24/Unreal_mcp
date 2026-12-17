@@ -12,15 +12,18 @@
 #define MCP_IMPORT_INTO_FOLDER (MCP_HAS_INTERCHANGE_STACK_FROM_SOURCE && MCP_HAS_IMPORT_TASK_PIPELINE_OVERRIDE)
 #endif
 
-// An asset of the file whose place was taken: made under a free name (Made), not made (Made empty), or, for a material
-// the file's own material pipeline matched by name (Reused), not made because the file's meshes use the one there.
+// An asset of the file whose place was taken: to be made under a free name (Made), not made (Made empty), or, for a
+// material the file's own material pipeline matched by name (Reused), not made because the file's meshes use the one
+// there. With overwrite (Earlier), an asset sent back to the free name an earlier import of the same file gave it: Made
+// is that asset, Taken the asset's own place. Made is what the pipeline planned; the caller checks what the import made.
 struct FMcpImportClash
 {
     FString Kind;         // the asset's class, e.g. StaticMesh
     FString Name;         // its name in the file
     FString Taken;        // the package already there, left as it was
-    FString Made;         // the package the file's asset was made as
+    FString Made;         // the package the file's asset is to be made as
     bool bReused = false;
+    bool bEarlier = false;
 };
 
 /** What one import's names pipeline found, held by the call: Interchange runs a copy of the pipeline, and a reference
@@ -41,7 +44,8 @@ public:
  * already there (Blender's "Cube", or the user's own SM_Table) was written over and saved, and a texture named like one
  * already there was dropped, its material taking the old one. A taken place is kept only for the destination asset
  * itself, which the caller judges (DESTINATION_OCCUPIED, or overwrite), and with overwrite for an asset of the same class
- * that an earlier import of this same file made there. A material the file's material pipeline matched by name to one
+ * that an earlier import of this same file made there; with overwrite an asset an earlier import of the file made under a
+ * free name is replaced there too, even once its own name is free. A material the file's material pipeline matched by name to one
  * already there (Interchange's Reuse Existing Materials) is not made at all, and is only reported. All goes to Report.
  */
 UCLASS(Transient, NotBlueprintable, HideDropdown)
