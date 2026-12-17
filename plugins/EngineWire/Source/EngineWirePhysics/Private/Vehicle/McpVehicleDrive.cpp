@@ -114,7 +114,9 @@ bool PlanDriver(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const AAc
     Ask.PathParam = TEXT("driverBlueprintPath");
     Ask.NameParam = TEXT("driverName");
     Ask.IsKind = [](const AActor& Each) { return IsVehicleDriver(Each); };
-    Ask.Level = Car.GetLevel(); // a new driver goes where its car is, a level the car's lookup let this caller see
+    // the driver stands where its car is (DriveCar is a reference the engine will not save from another level), a
+    // level the car's lookup let this caller see
+    Ask.Level = Car.GetLevel();
     if (!McpPhysicsDirector::PlanDirector(World, Ask, Out.Plan, Why, Code))
     {
         return false;

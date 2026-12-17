@@ -62,7 +62,8 @@ struct FDriverPlace
     /** Plan.Name: driverName, else the car's one driver, else <car>_Driver. Plan.Path: driverBlueprintPath, else the
      *  Blueprint that driver runs when it serves that driver alone, else one of its own, /Game/Vehicles/<level>/BP_<driver>
      *  (numbered past one serving another actor). Plan.Existing: the placed driver of that name, reused, or replaced
-     *  (bReplace) when it runs another Blueprint; a new one goes in the car's level. */
+     *  (bReplace) when it runs another Blueprint or stands in another level than the car's. Plan.Level: the car's,
+     *  where a new or replacing driver goes. */
     McpPhysicsDirector::FDirectorPlan Plan;
     /** Where a new driver goes: the one it replaces stood there, else at the car. */
     FTransform At;

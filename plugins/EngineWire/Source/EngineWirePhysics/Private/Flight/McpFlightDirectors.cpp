@@ -83,7 +83,8 @@ bool PlanFlightDirector(UWorld& World, const TSharedPtr<FJsonObject>& Payload, c
     Ask.Root = TEXT("/Game/Flight");
     Ask.Role = DirectorRole;
     Ask.IsKind = [](const AActor& Each) { return IsFlightDirector(Each); };
-    // a new director goes in the aircraft's level: a reference from an actor of one level to one of another is not saved
+    // the director stands in the aircraft's level (FlightAircraft is a reference the engine will not save from another
+    // level): a new one goes there, and a placed one standing elsewhere is replaced there
     Ask.Level = Aircraft.GetLevel();
     if (!McpPhysicsDirector::PlanDirector(World, Ask, Out, Why, Code))
     {

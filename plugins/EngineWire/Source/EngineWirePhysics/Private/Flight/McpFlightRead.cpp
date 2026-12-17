@@ -46,7 +46,9 @@ bool IsFlightDirector(const AActor& Actor)
 AActor* FlownBy(const AActor& Director)
 {
     const FObjectPropertyBase* Slot = CastField<FObjectPropertyBase>(Director.GetClass()->FindPropertyByName(Vars::Aircraft));
-    return Slot ? Cast<AActor>(Slot->GetObjectPropertyValue_InContainer(&Director)) : nullptr;
+    // a deleted aircraft is none: one moved to another level is a copy, and the director still names the original
+    AActor* Aircraft = Slot ? Cast<AActor>(Slot->GetObjectPropertyValue_InContainer(&Director)) : nullptr;
+    return IsValid(Aircraft) ? Aircraft : nullptr;
 }
 
 bool MassOf(const UPrimitiveComponent& Body, FAircraft& Out, double& OutProductRatio, FString& Why)

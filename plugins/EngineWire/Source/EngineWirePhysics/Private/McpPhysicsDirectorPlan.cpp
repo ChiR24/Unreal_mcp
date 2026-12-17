@@ -1,7 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// Where a Physics compile's director comes from (McpPhysicsDirector.h): the Blueprint it runs, and the placed actor
-// reused or replaced.
+// Where a Physics compile's director comes from (McpPhysicsDirector.h): the Blueprint it runs, the placed actor reused
+// or replaced, and the level it stands in.
 
 #include "McpPhysicsDirector.h"
 
@@ -105,12 +105,11 @@ bool PlanDirector(UWorld& World, const FDirectorAsk& Ask, FDirectorPlan& Out, FS
         return false;
     }
     Out.Existing = Mine;
-    Out.bReplace = Mine && (!At || !At->GeneratedClass || !Mine->IsA(At->GeneratedClass));
-    if (Mine && !Out.bReplace)
-    {
-        return true;
-    }
-    ULevel* Level = Out.bReplace ? Mine->GetLevel() : Ask.Level ? Ask.Level : World.GetCurrentLevel();
+    // the level asked for (the subject's: the engine refuses to save a level whose actor refers to an actor of another
+    // level), else where the placed director stands, else the editor's current level
+    ULevel* Level = Ask.Level ? Ask.Level : Mine ? Mine->GetLevel() : World.GetCurrentLevel();
+    // a placed director running another Blueprint, or standing in another level, is replaced in that level
+    Out.bReplace = Mine && (!At || !At->GeneratedClass || !Mine->IsA(At->GeneratedClass) || Mine->GetLevel() != Level);
     if (!Level || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Level))
     {
         Why = FString::Printf(TEXT("The level the %s would be placed in is outside this caller's paths. Nothing was changed."), Ask.Role);
@@ -127,7 +126,10 @@ AActor* PlaceDirector(UWorld& World, const FDirectorPlan& Plan, UClass* Class, c
     {
         return nullptr;
     }
-    if (AActor* Again = Placed(World, Class, Plan.Name))
+    // found again by name when it runs Class (a Blueprint compile replaces placed instances), unless it is replaced
+    // because it stands in another level than the plan's
+    AActor* Again = Placed(World, Class, Plan.Name);
+    if (Again && (!Plan.bReplace || Again->GetLevel() == Plan.Level.Get()))
     {
         return Again;
     }
