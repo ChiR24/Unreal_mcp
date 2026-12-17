@@ -39,6 +39,13 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $uplugin = Join-Path $repoRoot 'plugins\EngineWire\EngineWire.uplugin'
 $failures = @()
+# `powershell -File`, which npm runs this with, hands "-EngineRoots a,b" over as the one string "a,b": split it,
+# or the two roots of the usage line above are read as a single path that holds no engine. A string that is itself
+# a folder is one root, whatever commas its path holds.
+$EngineRoots = @($EngineRoots | ForEach-Object { if (Test-Path -LiteralPath $_) { $_ } else { $_ -split ',' } } |
+    ForEach-Object { $_.Trim() } | Where-Object { $_ })
+# Gates that ran against an engine. A skipped root is no evidence, so a run that ran none fails.
+$ran = 0
 
 function Invoke-CompileGate {
     foreach ($root in $EngineRoots) {
@@ -49,6 +56,7 @@ function Invoke-CompileGate {
         }
         $out = Join-Path $env:TEMP ("McpBridgeBuild_" + (Split-Path $root -Leaf))
         Write-Host "GATE2 compile against $root"
+        $script:ran++
         & $uat BuildPlugin -Plugin="$uplugin" -Package="$out" -Rocket -TargetPlatforms=Win64 2>&1 |
             Select-Object -Last 6 | ForEach-Object { Write-Host "  $_" }
         if ($LASTEXITCODE -ne 0) {
@@ -149,6 +157,7 @@ function Invoke-SmokeGate {
             }
         }
         Write-Host "GATE3 smoke:$Mode against $root"
+        $script:ran++
         $log = Join-Path $env:TEMP ("McpBridgeSmoke_" + (Split-Path $root -Leaf) + "_$Mode.log")
         Remove-Item $log -ErrorAction SilentlyContinue
 
@@ -234,6 +243,11 @@ if ($failures.Count -gt 0) {
     Write-Host ''
     Write-Host 'NATIVE GATES FAILED:'
     $failures | ForEach-Object { Write-Host "  - $_" }
+    exit 1
+}
+if ($ran -eq 0) {
+    Write-Host ''
+    Write-Host 'NATIVE GATES RAN NOTHING: every root was skipped (the SKIP lines above say why), so nothing was built or tested.'
     exit 1
 }
 Write-Host 'native gates passed'
