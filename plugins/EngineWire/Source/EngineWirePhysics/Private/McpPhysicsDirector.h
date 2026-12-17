@@ -140,6 +140,21 @@ bool Claim(const UBlueprint& Blueprint, UWorld& World, TFunctionRef<bool(const A
 /** The placed actor of Class whose label (or object name) is Name, in a level the caller may see; null when none. */
 AActor* Placed(UWorld& World, UClass* Class, const FString& Name);
 
+/** A placed actor a latent reply finds again: by its weak pointer, else (a Blueprint compile replaced it meanwhile) by
+ *  its class and label as the caller may see it (Placed), and only in the world it was placed in, so a namesake in a
+ *  level opened since is never taken for it. */
+struct FPlacedAgain
+{
+    explicit FPlacedAgain(AActor* Actor);
+    /** The actor in Now, the editor's world as the reply runs; null when it left the level, or Now is another world. */
+    AActor* Find(UWorld* Now) const;
+
+    TWeakObjectPtr<UWorld> World;
+    TWeakObjectPtr<AActor> Weak;
+    TWeakObjectPtr<UClass> Class;
+    FString Label;
+};
+
 /** The placed director a read means: the one named, else the only one of Class the caller may see (hidden sublevels
  *  included). Null with Why and Code ACTOR_NOT_FOUND (none), or AMBIGUOUS_DIRECTOR (more than one and no name: the
  *  labels are listed). */
