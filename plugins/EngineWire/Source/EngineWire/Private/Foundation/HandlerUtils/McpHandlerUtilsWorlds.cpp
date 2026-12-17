@@ -7,6 +7,7 @@
 #include "Engine/Level.h"
 #include "Engine/Selection.h"
 #include "Engine/World.h"
+#include "Misc/App.h"
 #include "GameFramework/Actor.h"
 #include "LevelEditorViewport.h"
 #include "Model.h"
@@ -72,6 +73,15 @@ UWorld* GetPlayWorld()
 bool IsPlaySessionRunning()
 {
 	return GEditor && GEditor->PlayWorld;
+}
+
+bool CanOpenEditorWindows()
+{
+#if MCP_HAS_HEADLESS_WINDOW_CLOSE
+	return true;
+#else
+	return FApp::CanEverRender();
+#endif
 }
 
 UWorld* GetPlayOrEditorWorld()

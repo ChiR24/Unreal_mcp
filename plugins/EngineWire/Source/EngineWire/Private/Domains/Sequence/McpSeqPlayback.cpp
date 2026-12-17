@@ -1,6 +1,7 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Domains/Sequence/McpSeqEditorSupport.h"
 #include "ILevelSequenceEditorToolkit.h"
@@ -113,6 +114,11 @@ bool UEngineWireSubsystem::HandleSequencePlay(
   }
   if (!TimeError.IsEmpty() || (bHasStartTime && !McpSequenceFrameMath::CheckPlaybackTime(MovieScene, StartTime, TimeError))) {
     SendAutomationError(Socket, RequestId, TimeError, TEXT("INVALID_ARGUMENT"));
+    return true;
+  }
+  // Play runs in Sequencer, which it opens.
+  if (!McpHandlerUtils::CanOpenEditorWindows()) {
+    SendAutomationError(Socket, RequestId, McpHandlerUtils::EditorWindowsRefused, TEXT("NO_RENDERER"));
     return true;
   }
   if (ULevelSequenceEditorBlueprintLibrary::OpenLevelSequence(LevelSeq)) {
@@ -245,6 +251,10 @@ bool UEngineWireSubsystem::HandleSequencePause(
   }
   // Holding a frame needs Sequencer, so a closed sequence is opened the way play opens it.
   if (bHold && ULevelSequenceEditorBlueprintLibrary::GetCurrentLevelSequence() != LevelSeq) {
+    if (!McpHandlerUtils::CanOpenEditorWindows()) {
+      SendAutomationError(Socket, RequestId, McpHandlerUtils::EditorWindowsRefused, TEXT("NO_RENDERER"));
+      return true;
+    }
     ULevelSequenceEditorBlueprintLibrary::OpenLevelSequence(LevelSeq);
   }
   if (ULevelSequenceEditorBlueprintLibrary::GetCurrentLevelSequence() == LevelSeq) {

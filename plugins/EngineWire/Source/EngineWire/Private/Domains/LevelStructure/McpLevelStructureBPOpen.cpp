@@ -8,6 +8,7 @@
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Misc/App.h"
 #include "Misc/PackageName.h"
 #include "Subsystems/AssetEditorSubsystem.h"
@@ -66,7 +67,7 @@ bool HandleOpenLevelBlueprint(
     }
 
     bool bOpenedEditor = false;
-    const bool bCanOpenEditorUi = !FApp::IsUnattended() && !IsRunningCommandlet();
+    const bool bCanOpenEditorUi = !FApp::IsUnattended() && !IsRunningCommandlet() && McpHandlerUtils::CanOpenEditorWindows();
     if (bCanOpenEditorUi)
     {
         if (UAssetEditorSubsystem* AssetEditorSubsystem = GEditor->GetEditorSubsystem<UAssetEditorSubsystem>())
