@@ -2,8 +2,6 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Dom/JsonObject.h"
-#include "HAL/PlatformTime.h"
-#include "IPAddress.h"
 #include "MCP/RemoteAccess/McpRemoteAccess.h"
 #include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "MCP/RemoteAccess/OAuth/McpRemoteClients.h"
@@ -12,9 +10,8 @@
 #include "Misc/AutomationTest.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
-#include "SocketSubsystem.h"
-#include "Sockets.h"
 #include "Tests/AutomationCommon.h"
+#include "Tests/RemoteAccess/McpRemoteDoorTesting.h"
 
 // What an owner switches off holds at once: an app that registered itself can no longer sign in or renew, and a connect
 // link made before remote access was switched off no longer signs anyone in when it is switched on again.
@@ -65,60 +62,6 @@ bool FMcpRemoteSwitchOffSelfRegisteredTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-namespace
-{
-	/** Asks the door for its protected resource metadata and reads until the door ends the connection: true when this
-	 *  editor's door answered (another program on the port is not it). The door closes first, so the port keeps that
-	 *  connection for about a minute after (TIME_WAIT), as it does after any app's call. */
-	bool McpDoorAnswers(int32 Port, const FString& Authority)
-	{
-		ISocketSubsystem* Sockets = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM);
-		TSharedPtr<FInternetAddr> Address;
-		if (Sockets)
-		{
-			Address = Sockets->CreateInternetAddr();
-		}
-		bool bValid = false;
-		if (Address.IsValid())
-		{
-			Address->SetIp(TEXT("127.0.0.1"), bValid);
-			Address->SetPort(Port);
-		}
-		FSocket* Socket = bValid ? Sockets->CreateSocket(NAME_Stream, TEXT("McpDoorTest"), Address->GetProtocolType()) : nullptr;
-		if (!Socket)
-		{
-			return false;
-		}
-		TArray<uint8> Reply;
-		if (Socket->Connect(*Address))
-		{
-			const FTCHARToUTF8 Request(*FString::Printf(
-				TEXT("GET /.well-known/oauth-protected-resource/mcp HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n"), *Authority));
-			int32 Sent = 0;
-			Socket->Send(reinterpret_cast<const uint8*>(Request.Get()), Request.Length(), Sent);
-			const double Until = FPlatformTime::Seconds() + 3.0;
-			uint8 Buffer[512];
-			int32 Read = 0;
-			while (FPlatformTime::Seconds() < Until && Socket->Wait(ESocketWaitConditions::WaitForRead, FTimespan::FromMilliseconds(200)))
-			{
-				if (!Socket->Recv(Buffer, sizeof(Buffer), Read))
-				{
-					break;   // the door ended the connection
-				}
-				Reply.Append(Buffer, Read);
-			}
-		}
-		Socket->Close();
-		Sockets->DestroySocket(Socket);
-		if (Reply.Num() == 0)
-		{
-			return false;
-		}
-		const FUTF8ToTCHAR Text(reinterpret_cast<const ANSICHAR*>(Reply.GetData()), Reply.Num());
-		return FString(Text.Length(), Text.Get()).Contains(TEXT("bearer_methods_supported"));
-	}
-}
-
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpRemoteSwitchOffLinksTest, "EngineWire.RemoteAccess.SwitchOff.ConnectLinks",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -145,7 +88,7 @@ bool FMcpRemoteSwitchOffLinksTest::RunTest(const FString& Parameters)
 	}
 	const int32 Port = McpRemoteConfig::Get().Port;
 	const FString Authority = McpRemoteConfig::Get().Authority;
-	const bool bDoorUp = McpDoorAnswers(Port, Authority);
+	const bool bDoorUp = McpRemoteDoorTest::Answers(Port, Authority);
 	if (!bDoorUp)
 	{
 		AddInfo(TEXT("This editor's door does not answer here (another program may hold its port): only the link is checked."));
@@ -162,7 +105,7 @@ bool FMcpRemoteSwitchOffLinksTest::RunTest(const FString& Parameters)
 		const McpRemoteStore::FTestScope Step(Store);
 		if (bDoorUp)
 		{
-			TestFalse(TEXT("switched off, the door answers no one"), McpDoorAnswers(Port, Authority));
+			TestFalse(TEXT("switched off, the door answers no one"), McpRemoteDoorTest::Answers(Port, Authority));
 		}
 		UEngineWireRemoteAccessSettings* Restored = GetMutableDefault<UEngineWireRemoteAccessSettings>();
 		Restored->bAllowRemoteClients = bWasAllowed;
@@ -177,7 +120,7 @@ bool FMcpRemoteSwitchOffLinksTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("remote access is on again"), McpRemoteConfig::Get().bEnabled);
 		if (bDoorUp)
 		{
-			TestTrue(TEXT("and its door answers again"), McpDoorAnswers(Port, Authority));
+			TestTrue(TEXT("and its door answers again"), McpRemoteDoorTest::Answers(Port, Authority));
 		}
 		TestFalse(TEXT("and the old link stays ended"), McpRemoteStore::PeekLink(Code));
 		const FString Fresh = McpRemoteStore::CreateLink(FMcpRemoteChoice{ { TEXT("read") }, {} }, 60);
