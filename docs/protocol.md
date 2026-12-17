@@ -206,10 +206,11 @@ closes without a result). A queued request is dropped before it runs. Work that
 registered a way to stop (`RegisterAutomationRequestCancellation`: `package_project`
 and its cook, `run_ubt`, lighting and HLOD builds, a Movie Render Queue render, a
 take recording, the wait for a media player to open and for a replay to seek,
-frame-budget and budget-allocation measurements, write-contract mining, a destruction
-collapse test, a sim cache recording, a lane-agent verification) is stopped;
-any other in-flight editor operation cannot be interrupted, so it runs to completion
-and only its late response is suppressed. The behavior is **session-scoped and
+frame-budget and budget-allocation measurements, write-contract mining, a sim cache
+recording, a lane-agent verification) is stopped. A destruction collapse test registers
+one too, but cancelling it only ends the watch: the piece it took out is already
+released and the collapse keeps simulating. Any other in-flight editor operation cannot
+be interrupted, so it runs to completion and only its late response is suppressed. The behavior is **session-scoped and
 bounded**:
 
 - Cancellation correlates only to the caller's in-flight request, keyed by the
