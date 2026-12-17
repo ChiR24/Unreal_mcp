@@ -3,7 +3,8 @@
 // three stems of an eight-bar piece at 112 BPM (pad chords, drums, bass), written here as 48 kHz stereo WAV files and
 // imported. The beat tracker finds the tempo and the downbeat at the start, each stem loops whole; the score compiles
 // to a MetaSound whose model check and render pass, the audit passes for the same score and fails for other states and
-// for another quantum, and it plays on a Quartz clock at its tempo, from the state asked or its initial one.
+// for another quantum, a louder score compiles with its headroom only advised, and it plays on a Quartz clock at its
+// tempo, from the state asked or its initial one.
 // (tests/mcp-tools/core/adaptive-music.test.mjs)
 
 import fs from 'node:fs';
@@ -121,6 +122,10 @@ const testCases = [
   ] },
   { scenario: 'READ: the audit fails for beat quanta', toolName: 'manage_audio', arguments: { action: 'audit_adaptive_music', ...SCORE, quantum: 'beat' }, expected: 'success', timeoutMs: 180000, assertions: [
     { path: 'structuredContent.result.audit.verdict', equals: 'fail', label: 'its clock ticks on bars' },
+  ] },
+  { scenario: 'WRITE: a score four times as loud compiles, its headroom only advised', toolName: 'manage_audio', arguments: { action: 'compile_adaptive_music', stems: STEMS, states: [STATES[0], { name: 'Loud', gains: [4, 4, 4] }], assetPath: `${FOLDER}/MS_Loud` }, expected: 'success', timeoutMs: 180000, assertions: [
+    { path: 'structuredContent.result.proof.verdict', equals: 'pass', label: 'no rule that proves the score is missed' },
+    { path: 'structuredContent.result.proof.advisoriesMissed', gte: 1, label: 'every stem\'s peak at once runs past -1 dBFS: advised, not refused' },
   ] },
   { scenario: 'ERROR: a starting state the score has not', toolName: 'manage_audio', arguments: { action: 'play_adaptive_music', assetPath: SOUND, actorName: ACTOR, clockName: CLOCK, state: 3 }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'WRITE: play it on a Quartz clock', toolName: 'manage_audio', arguments: { action: 'play_adaptive_music', assetPath: SOUND, actorName: ACTOR, clockName: CLOCK }, expected: 'success', assertions: [

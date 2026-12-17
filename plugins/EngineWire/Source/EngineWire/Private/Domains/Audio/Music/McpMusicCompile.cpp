@@ -45,12 +45,11 @@ struct FRun
 void Reply(UEngineWireSubsystem& Self, FRun& Run, const UMetaSoundSource& Sound, const FPlayed& Played)
 {
     const McpMusicScore::FScore& Score = Run.Proving.Score;
-    const int32 Failed = Played.Model.Failed + Played.Audit.Checked.Failed;
     Run.Resp->SetObjectField(Run.bCompile ? TEXT("proof") : TEXT("audit"), ProofJson(Played));
     Run.Resp->SetStringField(TEXT("assetPath"), Sound.GetPathName());
     Run.Resp->SetStringField(TEXT("stateInput"), TEXT("State"));
-    const FString Message = FString::Printf(TEXT("%s: %d stems, %d states, %.3f BPM, changes on %d-beat quanta; %s %s (%d rules missed)."), *Sound.GetPathName(), Score.Stems.Num(),
-                                            Score.States.Num(), Score.Bpm(), Score.QuantumBeats, Run.bCompile ? TEXT("proof") : TEXT("audit"), Failed == 0 ? TEXT("pass") : TEXT("fail"), Failed);
+    const FString Message = FString::Printf(TEXT("%s: %d stems, %d states, %.3f BPM, changes on %d-beat quanta; %s %s %s."), *Sound.GetPathName(), Score.Stems.Num(), Score.States.Num(),
+                                            Score.Bpm(), Score.QuantumBeats, Run.bCompile ? TEXT("proof") : TEXT("audit"), ProofVerdict(Played), *MissedText(Played));
     Run.Resp->SetStringField(TEXT("message"), Message);
     Self.SendAutomationResponse(Run.Socket, Run.RequestId, true, Message, Run.Resp);
 }
@@ -98,7 +97,7 @@ void Write(UEngineWireSubsystem& Self, FRun& Run)
     {
         const FString Undone = McpAcousticPlace::TakeBack(Transaction, Outputs);
         Run.Resp->SetObjectField(TEXT("proof"), ProofJson(Played));
-        const FString Message = FString::Printf(TEXT("The score's proof fails (%d rules missed), so it was not kept.%s"), Failed, *Undone);
+        const FString Message = FString::Printf(TEXT("The score's proof fails %s, so it was not kept.%s"), *MissedText(Played), *Undone);
         Run.Resp->SetStringField(TEXT("message"), Message);
         Self.SendAutomationResponse(Run.Socket, Run.RequestId, false, Message, Run.Resp, TEXT("PROOF_FAILED"));
         return;

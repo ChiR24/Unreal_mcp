@@ -52,17 +52,25 @@ struct FWritten
     TArray<FString> Notes;    // what the reading could not place
 };
 
+/** A rule and what it found. Most rules prove the score and a miss fails the verdict; an advisory rule reads a property
+ *  of the stems' own audio (their levels, their beat), which the graph cannot change: a miss is reported and fails no
+ *  verdict (nor refuses a compile); an inconclusive one had nothing to measure: it never passes, and a verdict with one
+ *  and no miss is inconclusive, not pass. */
 struct FRule
 {
     FString Name;
     bool bPass = false;
     FString Detail;
+    bool bAdvisory = false;
+    bool bInconclusive = false; // never passed
 };
 
 struct FChecked
 {
     TArray<FRule> Rules;
-    int32 Failed = 0;
+    int32 Failed = 0;       // rules that prove the score, missed
+    int32 Advised = 0;      // advisory rules missed
+    int32 Inconclusive = 0; // rules with nothing to measure
     int32 Configurations = 0;
     double ClockDriftMsPerHour = 0.0;
     void Add(const TCHAR* Name, bool bPass, const FString& Detail)
@@ -70,7 +78,23 @@ struct FChecked
         Rules.Add({Name, bPass, Detail});
         Failed += bPass ? 0 : 1;
     }
+    void Advise(const TCHAR* Name, bool bPass, const FString& Detail)
+    {
+        Rules.Add({Name, bPass, Detail, true, false});
+        Advised += bPass ? 0 : 1;
+    }
+    void AddInconclusive(const TCHAR* Name, const FString& Detail)
+    {
+        Rules.Add({Name, false, Detail, false, true});
+        ++Inconclusive;
+    }
 };
+
+/** The verdict of rules Failed missed and Inconclusive could not measure: fail, else inconclusive, else pass. */
+inline const TCHAR* Verdict(int32 Failed, int32 Inconclusive)
+{
+    return Failed > 0 ? TEXT("fail") : Inconclusive > 0 ? TEXT("inconclusive") : TEXT("pass");
+}
 
 /** Engine frames of a stem's loop, as FSoundWaveProxyReader computes them from the float times. */
 struct FLoopFrames

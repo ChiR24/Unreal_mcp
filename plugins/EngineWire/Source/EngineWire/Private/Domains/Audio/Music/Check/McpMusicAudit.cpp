@@ -150,6 +150,7 @@ FLandings Land(const FPlayback& Play, const TArray<FRequest>& Requests, int32 Pe
 struct FTempo
 {
     double Bpm = 0.0, Wanted = 0.0, Level = 1.0, Error = 1.0, PhaseMs = 1e9;
+    bool bHeard = false; // the tracker found a beat
 };
 
 // The played tempo and phase, by the beat tracker on the render; the beats against the clock's grid in output time
@@ -170,6 +171,7 @@ FTempo PlayedTempo(const FPlayback& Play, double& OutPeakDb)
     Options.BeatsPerBar = Score.BeatsPerBar;
     const McpBeatTrack::FBeats Played = McpBeatTrack::Track(Mono, Play.SR, Options);
     FTempo Out;
+    Out.bHeard = Played.bValid;
     Out.Bpm = Played.Bpm;
     Out.Wanted = Score.Bpm();
     for (const double Each : {1.0, 2.0, 0.5, 1.5, 2.0 / 3.0})
@@ -240,10 +242,13 @@ FAudit Audit(const FWritten& Written, const McpMusicScore::FScore& Score, int32 
                                                          Gains.PerWindow, Gains.Rms, Gains.Worst, *StemName(Score, Gains.WorstStem), Gains.WorstAtS, *Aliased));
     C.Add(TEXT("residual"), Out.ResidualShare <= 0.01, FString::Printf(TEXT("the stems at their loop positions explain all but %.4f%% of the output's energy over %.1f s, across %d loop seams"),
                                                                        100.0 * Out.ResidualShare, Frames / SR, Seams));
-    C.Add(TEXT("tempo"), Tempo.Error <= 0.001 && Tempo.PhaseMs <= 5.0,
-          FString::Printf(TEXT("played at %.3f BPM by the beat tracker (the score's %.3f%s), beats a median %.2f ms off the clock's grid"), Tempo.Bpm, Tempo.Wanted,
-                          Tempo.Level == 1.0 ? TEXT("") : *FString::Printf(TEXT(" at %.2f times its metrical level"), Tempo.Level), Tempo.PhaseMs));
-    C.Add(TEXT("headroom"), Out.PeakDb <= -1.0, FString::Printf(TEXT("peak %.1f dBFS"), Out.PeakDb));
+    // Advisory: what the beat tracker hears in the stems as mixed and how loud they play are the stems' own (a beatless
+    // pad, stems mastered near full scale); the clock, the loops and every landing are proven above.
+    C.Advise(TEXT("tempo"), Tempo.Error <= 0.001 && Tempo.PhaseMs <= 5.0,
+             !Tempo.bHeard ? FString::Printf(TEXT("the beat tracker hears no beat in the render (the score's %.3f BPM)"), Tempo.Wanted)
+                           : FString::Printf(TEXT("played at %.3f BPM by the beat tracker (the score's %.3f%s), beats a median %.2f ms off the clock's grid"), Tempo.Bpm, Tempo.Wanted,
+                                             Tempo.Level == 1.0 ? TEXT("") : *FString::Printf(TEXT(" at %.2f times its metrical level"), Tempo.Level), Tempo.PhaseMs));
+    C.Advise(TEXT("headroom"), Out.PeakDb <= -1.0, FString::Printf(TEXT("peak %.1f dBFS"), Out.PeakDb));
     return Out;
 }
 } // namespace McpMusicCheck

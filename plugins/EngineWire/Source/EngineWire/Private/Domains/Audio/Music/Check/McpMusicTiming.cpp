@@ -133,6 +133,8 @@ void CheckTiming(const FWritten& Written, const McpMusicScore::FScore& Score, in
                 FString::Printf(TEXT("the score's crossfade %.3f s, to end before the next possible change %.3f s later: %s"), Score.FadeSeconds(), Room, *Each));
     }
     {
+        // Advisory: the stems' own peaks summed, a bound no mix need reach (and the stems' levels are theirs, not the
+        // graph's): reported, never failing the verdict; the render's peak is read as it plays.
         double Worst = 0.0;
         int32 WorstState = 0;
         for (int32 State = 0; State < S; ++State)
@@ -150,7 +152,7 @@ void CheckTiming(const FWritten& Written, const McpMusicScore::FScore& Score, in
             }
         }
         const double Db = 20.0 * FMath::LogX(10.0, FMath::Max(Worst, 1e-12));
-        Out.Add(TEXT("headroom"), Db <= -1.0, FString::Printf(TEXT("worst case (every stem's peak at once) %.1f dBFS in %s; a crossfade is a convex mix of its ends"), Db, *StateName(Score, WorstState)));
+        Out.Advise(TEXT("headroom"), Db <= -1.0, FString::Printf(TEXT("worst case (every stem's peak at once) %.1f dBFS in %s; a crossfade is a convex mix of its ends"), Db, *StateName(Score, WorstState)));
     }
 }
 } // namespace McpMusicCheck

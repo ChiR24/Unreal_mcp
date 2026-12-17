@@ -51,6 +51,13 @@ struct FPlayed
     double Seconds = 0.0;
 };
 
+/** The rules a proof missed, for its message: "(N rules missed)", with the advisory rules missed and the inconclusive
+ *  ones after when there are any. */
+FString MissedText(const FPlayed& Played);
+
+/** The proof's verdict over the model check and the render: fail, inconclusive or pass (McpMusicCheck::Verdict). */
+const TCHAR* ProofVerdict(const FPlayed& Played);
+
 #if MCP_HAS_MUSIC_GRAPH
 // A proof under way: the score, and the requests its render scripts.
 struct FProving

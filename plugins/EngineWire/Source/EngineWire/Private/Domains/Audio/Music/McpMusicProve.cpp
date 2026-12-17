@@ -21,74 +21,6 @@ static_assert(McpMusicCheck::MaxProofBytes == McpMetaSoundRender::HeldBudget, "a
 
 namespace McpMusicSteps
 {
-TArray<TSharedPtr<FJsonValue>> RulesJson(const TArray<McpMusicCheck::FRule>& Rules)
-{
-    TArray<TSharedPtr<FJsonValue>> Out;
-    for (const McpMusicCheck::FRule& Rule : Rules)
-    {
-        TSharedPtr<FJsonObject> Each = MakeShared<FJsonObject>();
-        Each->SetStringField(TEXT("rule"), Rule.Name);
-        Each->SetBoolField(TEXT("pass"), Rule.bPass);
-        Each->SetStringField(TEXT("detail"), Rule.Detail);
-        Out.Add(MakeShared<FJsonValueObject>(Each));
-    }
-    return Out;
-}
-
-double Round(double Value, double Step)
-{
-    return FMath::RoundToDouble(Value / Step) * Step;
-}
-
-TSharedPtr<FJsonObject> PlanJson(const McpMusicScore::FScore& Score)
-{
-    TSharedPtr<FJsonObject> Out = McpHandlerUtils::CreateResultObject();
-    const McpBeatTrack::FBeats& B = Score.Beats;
-    TSharedPtr<FJsonObject> Tempo = MakeShared<FJsonObject>();
-    Tempo->SetNumberField(TEXT("bpm"), Round(Score.BarFrames > 0.0 ? Score.Bpm() : B.Bpm, 1e-4));
-    Tempo->SetNumberField(TEXT("beatsBpm"), Round(B.Bpm, 1e-4));
-    Tempo->SetNumberField(TEXT("autocorrelationBpm"), Round(B.TempoBpm, 1e-3));
-    Tempo->SetBoolField(TEXT("triple"), B.bTriple);
-    Tempo->SetNumberField(TEXT("beatsPerBar"), Score.BeatsPerBar);
-    Tempo->SetNumberField(TEXT("beats"), B.Beats.Num());
-    Tempo->SetNumberField(TEXT("firstBeatS"), Round(B.FirstBeatS, 1e-5));
-    Tempo->SetNumberField(TEXT("firstDownbeatS"), Round(B.FirstDownbeatS, 1e-5));
-    Tempo->SetNumberField(TEXT("jitterMs"), Round(1000.0 * B.JitterS, 0.01));
-    Tempo->SetNumberField(TEXT("downbeatContrast"), Round(B.DownbeatContrast, 1e-3));
-    if (Score.BarFrames > 0.0)
-    {
-        Tempo->SetNumberField(TEXT("barSeconds"), Round(Score.BarFrames / Score.SampleRate, 1e-7));
-    }
-    Out->SetObjectField(TEXT("tempo"), Tempo);
-    TArray<TSharedPtr<FJsonValue>> Stems;
-    for (const McpMusicScore::FStem& Stem : Score.Stems)
-    {
-        TSharedPtr<FJsonObject> Each = MakeShared<FJsonObject>();
-        Each->SetStringField(TEXT("path"), Stem.Path);
-        Each->SetNumberField(TEXT("seconds"), Round(Stem.Frames / Score.SampleRate, 1e-4));
-        Each->SetNumberField(TEXT("loopStartS"), Round(Stem.StartFrame / Score.SampleRate, 1e-5));
-        Each->SetNumberField(TEXT("loopBars"), Stem.LoopBars);
-        Each->SetNumberField(TEXT("loopFrames"), Stem.LoopFrames);
-        Each->SetBoolField(TEXT("wholeFile"), Stem.bWholeFile);
-        if (!Stem.bWholeFile && Stem.bSeamMeasured)
-        {
-            Each->SetNumberField(TEXT("seamCorrelation"), Round(Stem.SeamCorrelation, 1e-4));
-        }
-        Stems.Add(MakeShared<FJsonValueObject>(Each));
-    }
-    Out->SetArrayField(TEXT("stems"), Stems);
-    Out->SetNumberField(TEXT("sampleRate"), Score.SampleRate);
-    if (Score.BarFrames > 0.0)
-    {
-        TSharedPtr<FJsonObject> Quantum = MakeShared<FJsonObject>();
-        Quantum->SetNumberField(TEXT("beats"), Score.QuantumBeats);
-        Quantum->SetNumberField(TEXT("seconds"), Round(Score.QuantumSeconds(), 1e-6));
-        Quantum->SetNumberField(TEXT("crossfadeSeconds"), Round(Score.FadeSeconds(), 1e-6));
-        Out->SetObjectField(TEXT("quantum"), Quantum);
-    }
-    return Out;
-}
-
 #if MCP_HAS_MUSIC_GRAPH
 namespace
 {
@@ -208,33 +140,6 @@ bool EndProve(UMetaSoundSource& Asset, FProving& Proving, TArray<McpMetaSoundRen
     }
     Out.Audit = McpMusicCheck::Audit(Written, Score, Out.Block, Proving.Requests, Left, Right);
     return true;
-}
-
-TSharedPtr<FJsonObject> ProofJson(const FPlayed& Played)
-{
-    TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
-    const int32 Failed = Played.Model.Failed + Played.Audit.Checked.Failed;
-    Out->SetStringField(TEXT("verdict"), Failed == 0 ? TEXT("pass") : TEXT("fail"));
-    TSharedPtr<FJsonObject> Model = MakeShared<FJsonObject>();
-    Model->SetStringField(TEXT("verdict"), Played.Model.Failed == 0 ? TEXT("pass") : TEXT("fail"));
-    Model->SetNumberField(TEXT("configurations"), Played.Model.Configurations);
-    Model->SetNumberField(TEXT("clockDriftMsPerHour"), Round(Played.Model.ClockDriftMsPerHour, 1e-4));
-    Model->SetArrayField(TEXT("rules"), RulesJson(Played.Model.Rules));
-    Out->SetObjectField(TEXT("modelCheck"), Model);
-    TSharedPtr<FJsonObject> Render = MakeShared<FJsonObject>();
-    Render->SetStringField(TEXT("verdict"), Played.Audit.Checked.Failed == 0 ? TEXT("pass") : TEXT("fail"));
-    Render->SetNumberField(TEXT("seconds"), Round(Played.Seconds, 1e-3));
-    Render->SetNumberField(TEXT("blockFrames"), Played.Block);
-    Render->SetNumberField(TEXT("latencyFrames"), Played.Audit.LatencyFrames);
-    Render->SetNumberField(TEXT("worstGainError"), Round(Played.Audit.WorstGainError, 1e-5));
-    Render->SetNumberField(TEXT("worstLandingMs"), Round(Played.Audit.WorstLandingMs, 1e-3));
-    Render->SetNumberField(TEXT("residualShare"), Played.Audit.ResidualShare);
-    Render->SetNumberField(TEXT("playedBpm"), Round(Played.Audit.PlayedBpm, 1e-4));
-    Render->SetNumberField(TEXT("peakDb"), Round(Played.Audit.PeakDb, 0.01));
-    Render->SetNumberField(TEXT("seamsCrossed"), Played.Audit.SeamsCrossed);
-    Render->SetArrayField(TEXT("rules"), RulesJson(Played.Audit.Checked.Rules));
-    Out->SetObjectField(TEXT("render"), Render);
-    return Out;
 }
 
 UAudioComponent* FindMusic(AActor& Host, McpMusicCheck::FWritten& OutWritten)

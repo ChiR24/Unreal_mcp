@@ -33,7 +33,7 @@ TArray<TArray<double>> PredictBlocks(const FWritten& Written, int32 BlockFrames,
 bool Solve(TArray<double> A, TArray<double> B, int32 N, TArray<double>& X);
 
 /** The model check's rules on the graph read back, apart from its transition system: wiring, clock, phase lock, fade
- *  and headroom. */
+ *  and headroom (advisory). */
 void CheckWiring(const FWritten& Written, const McpMusicScore::FScore& Score, FChecked& Out);
 void CheckTiming(const FWritten& Written, const McpMusicScore::FScore& Score, int32 BlockFrames, FChecked& Out);
 

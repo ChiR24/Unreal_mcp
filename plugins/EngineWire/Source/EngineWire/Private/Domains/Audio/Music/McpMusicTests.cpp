@@ -78,7 +78,8 @@ bool FMcpBeatTrackTest::RunTest(const FString& Parameters)
 
 // The model check on a written graph that is right, and on three that are not, each refuted with its counterexample:
 // a stem whose gain table is short (a state it never reaches), a stem latched on no clock (a request never lands), and
-// a clock period off the quantum (the loops drift), and one stem whose fade is cut short.
+// a clock period off the quantum (the loops drift), and one stem whose fade is cut short; loud stems miss only the
+// advisory headroom bound.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMusicModelCheckTest, "EngineWire.Audio.Music.ModelCheck", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FMcpMusicModelCheckTest::RunTest(const FString& Parameters)
 {
@@ -129,6 +130,18 @@ bool FMcpMusicModelCheckTest::RunTest(const FString& Parameters)
         TestTrue(FString::Printf(TEXT("%s: %s"), *Each.Name, *Each.Detail), Each.bPass);
     }
 
+    // Stems mastered to -3 dBFS: Combat's worst case (every peak at once) runs past full scale, which the stems' levels
+    // make, not the graph: the rule is advisory, reported, and the verdict stands.
+    McpMusicScore::FScore Loud = Score;
+    for (McpMusicScore::FStem& Stem : Loud.Stems)
+    {
+        Stem.PeakLinear = 0.708;
+    }
+    const McpMusicCheck::FChecked LoudChecked = McpMusicCheck::ModelCheck(Good, Loud, 480);
+    const McpMusicCheck::FRule* Headroom = Rule(LoudChecked, TEXT("headroom"));
+    TestTrue(TEXT("a loud worst case misses the advisory headroom rule"), Headroom && Headroom->bAdvisory && !Headroom->bPass);
+    TestTrue(TEXT("and fails no rule that proves the score"), LoudChecked.Failed == 0 && LoudChecked.Advised == 1);
+
     McpMusicCheck::FWritten Short = Good;
     Short.Stems[2].Gains.SetNum(2); // no gain for Combat: the stem keeps its last value
     const McpMusicCheck::FChecked ShortChecked = McpMusicCheck::ModelCheck(Short, Score, 480);
@@ -173,6 +186,28 @@ bool FMcpMusicModelCheckTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("one stem's short fade fails the fade rule"), Fade && !Fade->bPass && Fade->Detail.Contains(TEXT("0.100")));
     return true;
 }
+// A rule that does not count as a miss says so in the reply, and the message counts it apart: an advisory rule missed
+// leaves the verdict pass, an inconclusive one makes it inconclusive (never pass), and a miss makes it fail.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMusicProofReplyTest, "EngineWire.Audio.Music.ProofReply", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpMusicProofReplyTest::RunTest(const FString& Parameters)
+{
+    McpMusicSteps::FPlayed Played;
+    Played.Audit.Checked.Add(TEXT("residual"), true, TEXT("explained"));
+    Played.Audit.Checked.Advise(TEXT("headroom"), false, TEXT("peak -0.3 dBFS"));
+    TestEqual(TEXT("an advisory rule missed leaves the proof passed"), FString(McpMusicSteps::ProofVerdict(Played)), FString(TEXT("pass")));
+    Played.Audit.Checked.AddInconclusive(TEXT("gains"), TEXT("inconclusive: no window reads a stem's gain"));
+    TestEqual(TEXT("no rule that proves the score missed"), Played.Audit.Checked.Failed, 0);
+    const TArray<TSharedPtr<FJsonValue>> Rules = McpMusicSteps::RulesJson(Played.Audit.Checked.Rules);
+    TestTrue(TEXT("a proving rule carries no flag"), Rules.Num() == 3 && !Rules[0]->AsObject()->HasField(TEXT("advisory")) && !Rules[0]->AsObject()->HasField(TEXT("inconclusive")));
+    TestTrue(TEXT("the advisory rule says so"), Rules.Num() == 3 && Rules[1]->AsObject()->GetBoolField(TEXT("advisory")));
+    TestTrue(TEXT("the inconclusive rule says so, and did not pass"), Rules.Num() == 3 && Rules[2]->AsObject()->GetBoolField(TEXT("inconclusive")) && !Rules[2]->AsObject()->GetBoolField(TEXT("pass")));
+    TestEqual(TEXT("the message counts them apart"), McpMusicSteps::MissedText(Played), FString(TEXT("(0 rules missed; 1 advisory missed; 1 inconclusive)")));
+    TestEqual(TEXT("a rule not measured and none missed: inconclusive, not pass"), FString(McpMusicSteps::ProofVerdict(Played)), FString(TEXT("inconclusive")));
+    Played.Model.Add(TEXT("reach"), false, TEXT("a state never reached"));
+    TestEqual(TEXT("a rule missed fails the proof"), FString(McpMusicSteps::ProofVerdict(Played)), FString(TEXT("fail")));
+    return true;
+}
+
 #if MCP_HAS_MUSIC_GRAPH
 // The timing a score was compiled with, kept with its asset, is what it plays on: a score compiled in 3 with phrases of
 // two bars plays in 3 on 6-beat quanta when the call names none, and the call that names that timing again is let
