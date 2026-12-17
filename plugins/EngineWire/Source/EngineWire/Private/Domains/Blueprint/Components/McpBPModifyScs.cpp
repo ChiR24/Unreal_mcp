@@ -2,6 +2,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "HAL/PlatformTime.h"
 
+#include "Domains/SCS/McpSCSHandlers.h"
 #include "Domains/SCS/McpSCSPropagate.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpPropCdoComponents.h"
 #include "Foundation/McpCapabilityAuthorization.h"
@@ -40,6 +41,9 @@ bool HandleBlueprintModifyScs(const FBlueprintActionContext &Context) {
                                McpAuthorizationCodes::PathNotPermitted);
     return true;
   }
+  // The batch's undo step: without one a batch left only the steps the engine's own add and rename make, so undo
+  // took a node back and left every value, attachment and placed copy the batch had changed.
+  FMcpScsBatchStep::Begin(LocalBP);
   LocalBP->Modify();
   LocalSCS->Modify();
   McpScsPropagate::Pending().Reset();
@@ -57,6 +61,8 @@ bool HandleBlueprintModifyScs(const FBlueprintActionContext &Context) {
     State.FinalSummaries.Add(MakeShared<FJsonValueObject>(OpSummary));
   }
 
+  // Ended before the compile below, which must not run inside a step.
+  FMcpScsBatchStep::End();
   FinalizeModifyScsResponse(Context, State, LocalBP);
   UE_LOG(LogEngineWireSubsystem, Verbose,
          TEXT("blueprint_modify_scs completed in %.2f ms"),

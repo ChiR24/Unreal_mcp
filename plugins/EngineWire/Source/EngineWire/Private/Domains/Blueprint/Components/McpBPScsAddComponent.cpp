@@ -61,6 +61,8 @@ bool HandleScsAddComponent(const FBlueprintActionContext &Context) {
   // silently landed at the component origin, so bullets spawned inside the
   // grip. Apply them here rather than making every caller follow up with a
   // second set_transform they have no way to know they need.
+  // The values below go on the component this call added: undoing the add takes them back with it.
+  TGuardValue<bool> WithinAdd(FMcpScsEditStep::bWithinAdd, true);
   const bool bHasTransform = Payload.IsValid() &&
       (Payload->HasField(TEXT("location")) || Payload->HasField(TEXT("rotation")) ||
        Payload->HasField(TEXT("scale")));

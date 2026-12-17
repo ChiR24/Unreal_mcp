@@ -66,6 +66,8 @@ void EnableLoadOverlapsForBuoyancy(UBlueprint *Blueprint) {
 }
 
 bool FSCSHandlers::bSaveScsChanges = true;
+bool FMcpScsEditStep::bWithinAdd = false;
+bool FMcpScsEditStep::bOwnStepOpen = false;
 
 void FSCSHandlers::FinalizeBlueprintSCSChange(UBlueprint *Blueprint,
                                               bool &bOutCompiled,
@@ -90,14 +92,19 @@ void FSCSHandlers::FinalizeBlueprintSCSChange(UBlueprint *Blueprint,
   }
 }
 
-void FSCSHandlers::FinalizeTemplateEdit(UBlueprint *Blueprint, const McpScsPropagate::FDefaults &Defaults,
+void FSCSHandlers::FinalizeTemplateEdit(UBlueprint *Blueprint, const McpScsPropagate::FDefaults &Defaults, FMcpScsEditStep &Step,
                                         const TSharedPtr<FJsonObject> &Result, bool &bOutCompiled, bool &bOutSaved) {
   TArray<FString> UpdatedInstances;
   Defaults.Propagate(&UpdatedInstances);
+  // The step ends here, holding the template and the copies that followed it: a compile must not run inside one.
+  Step.Close();
   FinalizeBlueprintSCSChange(Blueprint, bOutCompiled, bOutSaved);
-  // The recompile re-creates the placed actors; one that still shows the old value takes the new one now.
+  // The recompile re-creates the placed actors; one that still shows the old value takes the new one now, in a step of
+  // its own (the buffer keeps none when no copy is written).
   TArray<FString> UpdatedAgain;
+  FMcpScsEditStep LateStep(TEXT("Update Placed Components"));
   Defaults.Propagate(&UpdatedAgain);
+  LateStep.Close();
   for (const FString &Path : UpdatedAgain) {
     UpdatedInstances.AddUnique(Path);
   }

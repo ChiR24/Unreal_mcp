@@ -5,6 +5,7 @@
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 
+#include "Domains/SCS/McpSCSHandlers.h"
 #include "Domains/SCS/McpSCSPropagate.h"
 #include "Domains/ControlActor/Placement/McpPartPlacement.h"
 #include "Domains/SCS/McpSCSSupport.h"
@@ -78,7 +79,10 @@ void FinalizeModifyScsResponse(const FBlueprintActionContext &Context,
     }
   }
   TArray<FString> RepropagateMissed;
+  // A copy that takes its value only now, re-created by the compile, is a step of its own (none when none is written).
+  FMcpScsEditStep LateStep(TEXT("Update Placed Components"));
   const int32 Repropagated = McpScsPropagate::RepropagatePending(&RepropagateMissed);
+  LateStep.Close();
   // The final say on every placed instance: one still holding the old value
   // after this last push is named, never counted as updated.
   for (const FString &Missed : RepropagateMissed) {

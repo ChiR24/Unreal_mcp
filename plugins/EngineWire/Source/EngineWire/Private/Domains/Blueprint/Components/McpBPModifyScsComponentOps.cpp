@@ -6,6 +6,7 @@
 #include "Domains/Blueprint/Components/McpBPScsOpFields.h"
 #include "Domains/Blueprint/Components/McpBPScsTemplateAssets.h"
 #include "Domains/MaterialAuthoring/Properties/McpMatUsage.h"
+#include "Domains/SCS/McpSCSHandlers.h"
 #include "Domains/SCS/McpSCSParentResolve.h"
 #include "Domains/SCS/McpSCSPropagate.h"
 #include "Domains/Blueprint/Components/McpBPScsPropBag.h"
@@ -68,6 +69,7 @@ if (!Template) {
   return;
 }
 bool bAnySuccess = false;
+FMcpScsEditStep::Record(Template);
 McpScsPropagate::FDefaults Defaults{Template, LocalBP, FName(*ComponentName)};
 // Every old value is read before the first write: two writes to one value (a location and RelativeLocation) change it
 // once for the copies, and what is refused here is what the writes would reach.
@@ -218,8 +220,11 @@ if (!ComponentClass) {
         }
         FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(LocalBP);
         // Compiled for the operations after it; saving is the batch's own step (save, applyAndSave): a save here
-        // wrote the Blueprint to disk under save:false while the reply said saved:false.
+        // wrote the Blueprint to disk under save:false while the reply said saved:false. A compile must not run inside
+        // the batch's undo step: the step so far ends here and the next begins after it.
+        FMcpScsBatchStep::End();
         McpSafeCompileBlueprint(LocalBP);
+        FMcpScsBatchStep::Begin(LocalBP);
         bAddedViaSubsystem = true;
       }
     }

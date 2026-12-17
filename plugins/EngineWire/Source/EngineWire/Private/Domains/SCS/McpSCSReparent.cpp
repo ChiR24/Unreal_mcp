@@ -34,6 +34,11 @@ FSCSHandlers::ReparentSCSComponent(const FString &BlueprintPath,
     return McpSCSHandlers::SCSFail(Result, FString::Printf(TEXT("Component not found: %s"), *ComponentName), TEXT("SCS_COMPONENT_NOT_FOUND"));
   }
 
+  // One undo step for the move, as the Components panel's drag is one: the node functions record the nodes and the
+  // construction script as they change them, and the step ends before each compile. A return before a compile (a
+  // refusal, or a part already under that parent) leaves none.
+  FMcpScsEditStep Step(TEXT("Reparent Component"));
+  Blueprint->Modify(false);
   USCS_Node *NewParentNode = nullptr;
   if (McpSCSHandlers::IsSCSRootAlias(SCS, NewParentName)) {
     // The engine's root: null when native or a parent Blueprint's, whose children sit at the top of the SCS, and the
@@ -60,6 +65,7 @@ FSCSHandlers::ReparentSCSComponent(const FString &BlueprintPath,
         // saved and did not survive a restart.
         bool bInheritedCompiled = false;
         bool bInheritedSaved = false;
+        Step.Close();
         FinalizeBlueprintSCSChange(Blueprint, bInheritedCompiled, bInheritedSaved);
         Result->SetBoolField(TEXT("success"), true);
         Result->SetStringField(TEXT("message"),
@@ -124,6 +130,7 @@ FSCSHandlers::ReparentSCSComponent(const FString &BlueprintPath,
   FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
   bool bCompiled = false;
   bool bSaved = false;
+  Step.Close();
   FinalizeBlueprintSCSChange(Blueprint, bCompiled, bSaved);
 
   USCS_Node *VerifiedNode = FindScsNodeByName(SCS, ComponentName);

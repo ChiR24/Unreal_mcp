@@ -194,7 +194,9 @@ describe('a write to a default its copies follow is refused before anything chan
     const transform = code('Domains/SCS/McpSCSSetTransform.cpp');
     const check = transform.indexOf('McpPropertyCdoComponents::ReachesOutsideCaller(Defaults.Followers())');
     expect(check).toBeGreaterThan(transform.indexOf('if (bScales) { Defaults.Capture(TEXT("RelativeScale3D")); }'));
-    expect(check).toBeLessThan(transform.indexOf('SceneComp->Modify();'));
+    // The template is recorded in the call's undo step (McpSCSHandlers.h) right before it is written.
+    expect(check).toBeLessThan(transform.indexOf('Step.Record(SceneComp);'));
+    expect(transform.indexOf('Step.Record(SceneComp);')).toBeLessThan(transform.indexOf('SceneComp->SetRelativeLocation('));
     // Only the fields the call changes are followed and written, each by its own setter.
     for (const [flag, path, setter] of [['bMoves', 'RelativeLocation', 'SetRelativeLocation('], ['bTurns', 'RelativeRotation', 'SetRelativeRotation('], ['bScales', 'RelativeScale3D', 'SetRelativeScale3D(']]) {
       expect(transform).toContain(`if (${flag}) { Defaults.Capture(TEXT("${path}")); }`);

@@ -69,6 +69,9 @@ inline TArray<FString> Apply(UActorComponent *Template, const TSharedPtr<FJsonOb
   const FVector Location = ExtractVectorField(*Transform, TEXT("location"), Scene->GetRelativeLocation());
   const FRotator Rotation = ExtractRotatorField(*Transform, TEXT("rotation"), Scene->GetRelativeRotation());
   const FVector Scale = ExtractVectorField(*Transform, TEXT("scale"), Scene->GetRelativeScale3D());
+  // The setters move by the difference from the cached world transform: brought up to date first, as
+  // set_scs_transform does (after an undo it still held the undone values, and the same values asked again moved nothing).
+  Scene->UpdateComponentToWorld();
   Scene->SetRelativeLocation(Location);
   Scene->SetRelativeRotation(Rotation);
   Scene->SetRelativeScale3D(Scale);

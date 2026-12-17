@@ -33,6 +33,9 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentTransform(
                      ? Blueprint->GeneratedClass->GetDefaultObject()
                      : nullptr;
   bool bFoundComponent = false;
+  // One undo step from here (an inherited component's override is made as the template is found) to the compile; a
+  // return before the compile leaves none.
+  FMcpScsEditStep Step(TEXT("Set Component Transform"));
   McpPropertyCdoComponents::FCreatedInheritedOverride CreatedOverride;
   UObject *ComponentTemplate = McpPropertyCdoComponents::FindCdoComponent(
       Blueprint, CDO, ComponentName, /*bCreateInheritedOverride=*/true,
@@ -93,7 +96,11 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentTransform(
       CreatedOverride.Rollback();
       return McpSCSHandlers::SCSFail(Result, McpPropertyCdoComponents::OutsidePlacedCopiesRefusal, McpAuthorizationCodes::PathNotPermitted);
     }
-    SceneComp->Modify();
+    Step.Record(SceneComp);
+    // The setters move by the difference from the template's cached world transform, which nothing refreshes when
+    // the relative values are written under it (an undo, a plain property write): asked for the value the cache
+    // still held, they moved nothing, and the call answered "Transform did not stick". Brought up to date first.
+    SceneComp->UpdateComponentToWorld();
     // Each changed field by its own setter, which leaves the others exactly as they were (a whole transform rebuilt the
     // rotation from a quaternion, so an unchanged one could come back a hair off and no longer match its copies).
     if (bMoves) { SceneComp->SetRelativeLocation(NewTransform.GetLocation()); }
@@ -101,7 +108,7 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentTransform(
     if (bScales) { SceneComp->SetRelativeScale3D(NewTransform.GetScale3D()); }
     bool bCompiled = false;
     bool bSaved = false;
-    FinalizeTemplateEdit(Blueprint, Defaults, Result, bCompiled, bSaved);
+    FinalizeTemplateEdit(Blueprint, Defaults, Step, Result, bCompiled, bSaved);
 
     // An inherited or native component has no SCS node of its own: the template is found again through the
     // resolver after the compile, as set_property does (the one written before it, for a native part the previous

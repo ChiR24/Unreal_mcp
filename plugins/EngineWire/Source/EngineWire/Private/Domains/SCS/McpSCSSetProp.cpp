@@ -44,6 +44,9 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentProperty(
   // undo it, or a *failed* call (one typo in propertyName) silently stops the child inheriting future parent
   // edits to that component — and the next successful bridge call on the Blueprint saves that to disk. Same
   // shape as upstream's own McpPropertyCdoComponents caller in ...\Domains\Property\...ObjectSet.cpp.
+  // One undo step from here (the override is made as the template is found) to the compile; a return before the
+  // compile leaves none.
+  FMcpScsEditStep Step(TEXT("Set Component Property"));
   McpPropertyCdoComponents::FCreatedInheritedOverride CreatedOverride;
   UObject *ComponentTemplate = McpPropertyCdoComponents::FindCdoComponent(
       Blueprint, CDO, ComponentName, /*bCreateInheritedOverride=*/true,
@@ -75,6 +78,7 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentProperty(
   }
 
   UActorComponent *TemplateComponent = Cast<UActorComponent>(ComponentTemplate);
+  Step.Record(ComponentTemplate);
   // Placed actors keep their old component values across the recompile unless the
   // change is pushed to them (McpScsPropagate); one someone overrode keeps its own.
   McpScsPropagate::FDefaults Defaults{ComponentTemplate, Blueprint, FName(*ComponentName)};
@@ -130,7 +134,7 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentProperty(
   FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
   bool bCompiled = false;
   bool bSaved = false;
-  FinalizeTemplateEdit(Blueprint, Defaults, Result, bCompiled, bSaved);
+  FinalizeTemplateEdit(Blueprint, Defaults, Step, Result, bCompiled, bSaved);
 
   // Re-resolve through the same resolver: an inherited or native component has no SCS node on this
   // Blueprint, so looking one up here would fail verification for exactly the cases the fix above

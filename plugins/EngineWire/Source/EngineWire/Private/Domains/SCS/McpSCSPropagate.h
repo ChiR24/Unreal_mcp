@@ -6,6 +6,7 @@
 #include "Components/SceneComponent.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
+#include "Domains/SCS/McpSCSHandlers.h"
 #include "Engine/Blueprint.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
@@ -36,6 +37,21 @@ inline bool ExportNested(UObject *Obj, const FString &Path, FString &Out)
   Out.Reset();
   MCP_PROPERTY_EXPORT_TEXT(Prop, Out, Prop->ContainerPtrToValuePtr<void>(Container), nullptr, Obj, PPF_None);
   return true;
+}
+
+// A placed copy recorded before it takes a new default, as the Blueprint editor records one
+// (FComponentEditorUtils::ApplyDefaultValueChange): a component a construction script made is not transactional and
+// must not be (an actor keeps such parts out of the buffer), so its owner is recorded and undo rebuilds the part from
+// its template; any other is recorded itself. Only in a step of the edit's own, which ends before the compile
+// (FMcpScsEditStep): in any other the copy's package is marked dirty and nothing is recorded, as before.
+inline void RecordCopy(UObject *Component)
+{
+  UActorComponent *Placed = FMcpScsEditStep::bOwnStepOpen ? Cast<UActorComponent>(Component) : nullptr;
+  if (Placed && !Placed->IsCreatedByConstructionScript())
+    Component->SetFlags(RF_Transactional);
+  Component->Modify();
+  if (AActor *Owner = Placed ? Placed->GetOwner() : nullptr)
+    Owner->Modify();
 }
 
 // Old values captured before the template changes, pushed out afterwards.
@@ -135,7 +151,7 @@ struct FDefaults
             !ExportNested(Component, Entry.Key, Current) || Current != Entry.Value)
           continue;
         if (Written.Num() == 0)
-          Component->Modify();
+          RecordCopy(Component);
         // A mesh through SetStaticMesh, as the JSON writer sets the template's: a raw copy left KnownStaticMesh stale.
         if (UStaticMeshComponent *Mesh = McpStaticMeshOwner(Prop, Container))
           Mesh->SetStaticMesh(McpStaticMeshOwner(TemplateProp, TemplateContainer)->GetStaticMesh());
