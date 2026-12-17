@@ -98,12 +98,25 @@ void FMcpBridgeWebSocket::Connect() {
     return;
   }
 
+  {
+    // A server's Close can reach an accepted connection on the game thread while its listener's worker connects it:
+    // once Close has begun nothing starts, and from here on Close wakes the worker rather than freeing the socket.
+    FScopeLock Guard(&SendMutex);
+    if (bCloseStarted) {
+      return;
+    }
+    bWorkerOwnsSocket = true;
+  }
+  // No StopEvent: a connection's worker waits on its socket, which Close wakes (InterruptNativeSocket, Shutdown).
   bStopping = false;
   WorkerSelf = AsWeak();
-  StopEvent = FPlatformProcess::GetSynchEventFromPool(true);
   Thread = FRunnableThread::Create(this, TEXT("FMcpBridgeWebSocketWorker"), 0,
                                    TPri_Normal);
   if (!Thread) {
+    {
+      FScopeLock Guard(&SendMutex);
+      bWorkerOwnsSocket = false;
+    }
     McpBridgeWebSocket::DispatchOnGameThread([WeakThis = WorkerSelf] {
       if (TSharedPtr<FMcpBridgeWebSocket> Pinned = WeakThis.Pin()) {
         Pinned->ConnectionErrorDelegate.Broadcast(
@@ -164,17 +177,22 @@ void FMcpBridgeWebSocket::Close(int32 StatusCode, const FString &Reason) {
 
   SendCloseFrame(StatusCode, Reason);
 
-  // A running worker may be inside Recv or SSL_read on this socket right now: freeing it from this thread (the game
-  // thread, on a refused request) freed it under that call. Wake the worker instead; its TearDown frees it there. A
-  // plain socket's worker waiting for the upgrade request blocks in Recv, so its socket is shut down to wake it.
-  // TLS takes the OS socket over from the FSocket under SendMutex (EstablishTls), so under it one of them is there.
-  if (bWorkerRunning && Thread && FPlatformTLS::GetCurrentThreadId() != Thread->GetThreadID()) {
+  // A started worker may be inside Recv or SSL_read on this socket right now, or about to be: freeing it from this
+  // thread (the game thread, on a refused request) freed it under that call. Wake the worker instead; its TearDown frees
+  // it there. A plain socket's worker waiting for the upgrade request blocks in Recv, so its socket is shut down to wake
+  // it. The TLS socket is woken first, without a lock: a write waiting on a peer that stopped reading holds SendMutex
+  // (at most 2 s) and ends at once. TLS takes the OS socket over from the FSocket under SendMutex (EstablishTls), so
+  // under it one of them is there; Connect marks the worker's under it too.
+  InterruptNativeSocket();
+  {
     FScopeLock Guard(&SendMutex);
-    InterruptNativeSocket();
-    if (Socket) {
-      Socket->Shutdown(ESocketShutdownMode::ReadWrite);
+    if (bWorkerOwnsSocket && !(Thread && FPlatformTLS::GetCurrentThreadId() == Thread->GetThreadID())) {
+      InterruptNativeSocket();
+      if (Socket) {
+        Socket->Shutdown(ESocketShutdownMode::ReadWrite);
+      }
+      return;
     }
-    return;
   }
 
   if (FSocket *LocalSocket = DetachSocket()) {

@@ -45,16 +45,20 @@ bool FMcpBridgeWebSocket::SendFrame(const TArray<uint8> &Frame) {
   // subscribers included) once its close lands. These lines are at Log level: the request running when a log line
   // went to a dead subscriber counted them as its own engine errors (#688).
   while (TotalBytesSent < TotalBytesToSend) {
-    // Sends run on the game thread (replies, log lines to subscribers). A peer that stops reading fills the send
-    // buffer, and a blocking send then held the editor until it read again: past a short wait the connection ends.
-    if (Socket && !Socket->Wait(ESocketWaitConditions::WaitForWrite, FTimespan::FromSeconds(2.0))) {
+    // Sends run on the game thread (replies, log lines to subscribers) and the worker (pongs, its close frame). A peer
+    // that stops reading fills the send buffer, and a blocking send then held the editor until it read again: past a
+    // short wait the connection ends, on a plain socket and under TLS alike.
+    const int32 Ready = WaitToSend();
+    if (Ready == 0) {
       UE_LOG(LogEngineWireSubsystem, Log, TEXT("A client stopped reading for 2 s; closing its connection."));
       bSendFailed = true;
       Stop();
       return false;
     }
     int32 BytesSent = 0;
-    if (!SendRaw(Frame.GetData() + TotalBytesSent, TotalBytesToSend - TotalBytesSent, BytesSent) || BytesSent <= 0) {
+    // A TLS write the socket could not take sends nothing and is tried again once WaitToSend says it can go.
+    if (Ready < 0 || !SendRaw(Frame.GetData() + TotalBytesSent, TotalBytesToSend - TotalBytesSent, BytesSent) ||
+        (BytesSent <= 0 && !bUseTls)) {
       UE_LOG(LogEngineWireSubsystem, Log, TEXT("A send to a client failed after %d of %d bytes; closing its connection."),
              TotalBytesSent, TotalBytesToSend);
       bSendFailed = true;
@@ -66,6 +70,16 @@ bool FMcpBridgeWebSocket::SendFrame(const TArray<uint8> &Frame) {
 
   return true;
 }
+// Under SendMutex: whether the socket takes a write within 2 s (1), not (0), or is gone (-1). Under TLS OpenSSL holds the
+// OS socket, waited on for what the last write that could not finish asked for.
+int32 FMcpBridgeWebSocket::WaitToSend() {
+  constexpr double Seconds = 2.0;
+  if (Socket) {
+    return Socket->Wait(ESocketWaitConditions::WaitForWrite, FTimespan::FromSeconds(Seconds)) ? 1 : 0;
+  }
+  return WaitNativeSocket(!bTlsSendWantsRead, Seconds);
+}
+
 bool FMcpBridgeWebSocket::SendTextFrame(const void *Data, SIZE_T Length) {
   const TArray<uint8> Frame =
       BuildServerFrame(McpBridgeWebSocket::OpCodeText, static_cast<const uint8 *>(Data), Length);

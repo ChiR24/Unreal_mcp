@@ -37,29 +37,62 @@ describe('WebSocket connection teardown contract', () => {
 
   it('wakes a worker blocked in its read when the connection is closed from another thread', () => {
     const close = sliceBetween(read('McpBridgeWebSocket.cpp'), 'void FMcpBridgeWebSocket::Close(', '\n}\n');
-    const workerBranch = sliceBetween(close, 'if (bWorkerRunning && Thread', 'return;');
-    // Both wake-ups go under SendMutex, the lock TLS takes the OS socket over under.
-    const lock = workerBranch.indexOf('FScopeLock Guard(&SendMutex);');
+    // The TLS socket is woken before any lock: a write waiting on a peer that stopped reading holds SendMutex.
+    const lock = close.indexOf('FScopeLock Guard(&SendMutex);');
     expect(lock).toBeGreaterThan(-1);
-    expect(workerBranch.indexOf('InterruptNativeSocket();')).toBeGreaterThan(lock);
-    expect(workerBranch.indexOf('Socket->Shutdown(ESocketShutdownMode::ReadWrite);')).toBeGreaterThan(lock);
+    expect(close.indexOf('InterruptNativeSocket();')).toBeLessThan(lock);
+    // Whether the worker owns the socket is decided under SendMutex, the lock Connect marks it under and TLS takes the
+    // OS socket over under; both wake-ups go under it too.
+    const workerBranch = sliceBetween(close.slice(lock), 'if (bWorkerOwnsSocket', 'return;');
+    expect(workerBranch).toContain('InterruptNativeSocket();');
+    expect(workerBranch).toContain('Socket->Shutdown(ESocketShutdownMode::ReadWrite);');
+    const connect = sliceBetween(read('McpBridgeWebSocket.cpp'), 'void FMcpBridgeWebSocket::Connect()', 'FRunnableThread::Create');
+    const marked = sliceBetween(connect, 'FScopeLock Guard(&SendMutex);', 'bWorkerOwnsSocket = true;');
+    expect(marked).toContain('if (bCloseStarted) {');
   });
 
   it('hands the OS socket over to TLS under the lock a closing thread shuts it down under', () => {
     const establish = sliceBetween(
       read('McpBridgeWebSocketTls.cpp'),
       'bool FMcpBridgeWebSocket::EstablishTls()',
-      'SslHandle = SSL_new(',
+      'SSL *Handshake = SSL_new(',
     );
     const lock = establish.indexOf('FScopeLock Guard(&SendMutex);');
     expect(lock).toBeGreaterThan(-1);
-    const handOver = establish.slice(lock, establish.indexOf('}', lock));
+    const handOver = sliceBetween(establish.slice(lock), 'FScopeLock Guard(&SendMutex);', 'Socket = nullptr;');
+    // The socket is looked at again under the lock, and goes non-blocking before OpenSSL gets it.
     for (const step of [
+      'if (!Socket || !Socket->SetNonBlocking(true)) {',
       'NativeSocketHandle = Socket->ReleaseNativeSocket();',
       'DestroySocket(Socket);',
-      'Socket = nullptr;',
     ]) {
       expect(handOver).toContain(step);
     }
+  });
+
+  it('uses the TLS state from one thread at a time, and never waits on the socket while it holds it', () => {
+    const rawIo = read('McpBridgeWebSocketRawIO.cpp');
+    for (const call of ['SSL_write(SslHandle', 'SSL_read(SslHandle']) {
+      const at = rawIo.indexOf(call);
+      expect(at).toBeGreaterThan(-1);
+      const before = rawIo.slice(0, at);
+      expect(before.lastIndexOf('FScopeLock SslGuard(&SslMutex);')).toBeGreaterThan(before.lastIndexOf('}'));
+    }
+    const recv = sliceBetween(rawIo, 'bool FMcpBridgeWebSocket::RecvRaw(', '\n}\n');
+    expect(recv.indexOf('WaitNativeSocket(')).toBeGreaterThan(recv.indexOf('FScopeLock SslGuard(&SslMutex);'));
+    // The handshake runs on an SSL object of its own, published under both locks once it completes.
+    const tls = read('McpBridgeWebSocketTls.cpp');
+    const publish = sliceBetween(tls, 'FScopeLock SslGuard(&SslMutex);', 'return true;');
+    expect(publish).toContain('SslHandle = Handshake;');
+  });
+
+  it('bounds every write on a peer that stopped reading, under TLS as on a plain socket', () => {
+    const send = read('McpBridgeWebSocketFrameSend.cpp');
+    const frame = sliceBetween(send, 'bool FMcpBridgeWebSocket::SendFrame(', '\n}\n');
+    expect(frame.indexOf('WaitToSend()')).toBeGreaterThan(-1);
+    expect(frame.indexOf('WaitToSend()')).toBeLessThan(frame.indexOf('SendRaw('));
+    const wait = sliceBetween(send, 'int32 FMcpBridgeWebSocket::WaitToSend()', '\n}\n');
+    expect(wait).toContain('constexpr double Seconds = 2.0;');
+    expect(wait).toContain('WaitNativeSocket(!bTlsSendWantsRead, Seconds)');
   });
 });
