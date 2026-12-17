@@ -4,7 +4,7 @@
 #include "Domains/Glass/McpGlass.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
-#include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetOutputs.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -32,7 +32,9 @@ using McpSafeOperations::McpSafeAssetSave;
 namespace McpGlass {
 namespace {
 // Bumped whenever a graph below changes: a parent saved by another build is rebuilt whole.
-constexpr float GraphVersion = 5;
+constexpr float GraphVersion = 6;
+// The light function's default texture: outside the T_Caustic_<name> names a glass's own texture takes.
+const TCHAR *const DarkName = TEXT("T_GlassNoCaustic");
 
 template <typename T> T *Add(UMaterial &M, int32 X, int32 Y) {
   T *E = NewObject<T>(&M, NAME_None, RF_Transactional);
@@ -133,7 +135,7 @@ void BuildCaustic(UMaterial &M) {
   In(TEXT("Box"), Vector(M, TEXT("Box"), FLinearColor(0, 0, 1), 300));
   UMaterialExpressionTextureSampleParameter2D *Tex = Add<UMaterialExpressionTextureSampleParameter2D>(M, -50, 0);
   Tex->ParameterName = TEXT("Caustic");
-  Tex->Texture = LoadObject<UTexture2D>(nullptr, *(FString(Folder) / TEXT("T_Caustic_None.T_Caustic_None")));
+  Tex->Texture = LoadObject<UTexture2D>(nullptr, *(FString(Folder) / DarkName + TEXT(".") + DarkName));
   Tex->SamplerType = SAMPLERTYPE_LinearColor;
   Tex->Coordinates.Connect(0, Uv);
   UMaterialExpressionDotProduct *Pick = Add<UMaterialExpressionDotProduct>(M, 150, 0);
@@ -161,16 +163,15 @@ UMaterial *Parent(const TCHAR *Name, void (*Build)(UMaterial &), FString &OutWhy
     FAssetRegistryModule::AssetCreated(M);
   }
   if (Version != GraphVersion) {
-    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(M)) {
-      OutWhy = FString::Printf(TEXT("%s is outside your allowed paths"), *PackageName);
-      return nullptr;
-    }
     M->Modify();
     MCP_GET_MATERIAL_EXPRESSIONS(M).Empty();
     Build(*M);
     Scalar(*M, TEXT("GraphVersion"), GraphVersion, 900); // read back above from the graph, drawn into nothing
     M->PreEditChange(nullptr);
     M->PostEditChange();
+  }
+  // A rebuild whose save failed is current in memory alone: it is saved on the next call, before an instance of it is.
+  if (M->GetOutermost()->IsDirty()) {
     if (!McpSafeAssetSave(M)) {
       OutWhy = FString::Printf(TEXT("%s could not be saved"), *PackageName);
       return nullptr;
@@ -187,83 +188,93 @@ UMaterial *Parent(const TCHAR *Name, void (*Build)(UMaterial &), FString &OutWhy
   return M;
 }
 
-template <typename T> T *Kept(const FString &AssetName, FString &OutWhy, bool &bOutMade) {
-  const FString PackageName = FString(Folder) / AssetName;
-  bOutMade = false;
-  if (T *Found = LoadObject<T>(nullptr, *(PackageName + TEXT(".") + AssetName), nullptr, LOAD_NoWarn | LOAD_Quiet)) {
-    return Found;
+// Whether Tex is the dark default as written below: 4 x 4 linear half-float zeros, one mip, read linear.
+bool IsDark(UTexture2D &Tex) {
+  TArray64<uint8> Data;
+  if (Tex.Source.GetSizeX() != 4 || Tex.Source.GetSizeY() != 4 || Tex.Source.GetNumMips() != 1 || Tex.Source.GetFormat() != TSF_RGBA16F || Tex.SRGB ||
+      Tex.CompressionSettings != TC_HDR || !Tex.Source.GetMipData(Data, 0) || Data.Num() != 16 * int64(sizeof(FFloat16Color))) {
+    return false;
   }
-  FString Code;
-  UPackage *Package = McpCreatePackageForNewAsset(PackageName, OutWhy, Code);
-  T *Made = Package ? NewObject<T>(Package, FName(*AssetName), RF_Public | RF_Standalone | RF_Transactional) : nullptr;
-  bOutMade = Made != nullptr;
-  return Made;
+  for (const uint8 Byte : Data) {
+    if (Byte != 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The light function's default texture, made when missing and written only when it is not the dark default (or its
+// write is not saved yet): a glass's own textures are never touched here. The parameter's default must be a linear float
+// texture as the instances' are (the sampler type follows it): a dark one, so a light function without its own texture
+// draws no caustic.
+UTexture2D *DarkTexture(FString &OutWhy) {
+  const FString PackageName = FString(Folder) / DarkName;
+  UTexture2D *Tex = LoadObject<UTexture2D>(nullptr, *(PackageName + TEXT(".") + DarkName), nullptr, LOAD_NoWarn | LOAD_Quiet);
+  const bool bMade = !Tex;
+  if (bMade) {
+    FString Code;
+    UPackage *Package = McpCreatePackageForNewAsset(PackageName, OutWhy, Code);
+    Tex = Package ? NewObject<UTexture2D>(Package, FName(DarkName), RF_Public | RF_Standalone | RF_Transactional) : nullptr;
+    if (!Tex) {
+      return nullptr;
+    }
+  }
+  if (bMade || !IsDark(*Tex)) {
+    TArray<FFloat16Color> Zero;
+    Zero.Init(FFloat16Color(FLinearColor(0, 0, 0, 0)), 16);
+    Tex->Modify();
+    Tex->Source.Init(4, 4, 1, 1, TSF_RGBA16F, reinterpret_cast<const uint8 *>(Zero.GetData()));
+    Tex->SRGB = false;
+    Tex->CompressionSettings = TC_HDR;
+    Tex->MipGenSettings = TMGS_NoMipmaps;
+    Tex->PostEditChange();
+    if (bMade) {
+      FAssetRegistryModule::AssetCreated(Tex);
+    }
+    FTextureCompilingManager::Get().FinishCompilation({Tex});
+  }
+  if (Tex->GetOutermost()->IsDirty() && !McpSafeAssetSave(Tex)) {
+    OutWhy = FString::Printf(TEXT("%s could not be saved"), *PackageName);
+    return nullptr;
+  }
+  return Tex;
 }
 } // namespace
 
-UMaterial *GlassParent(FString &OutWhy) { return Parent(TEXT("M_Glass"), &BuildGlass, OutWhy); }
-UMaterial *CausticParent(FString &OutWhy) {
-  // The parameter's default must be a linear float texture as the instances' are (the sampler type follows it): a dark
-  // one, so a light function without its own texture draws no caustic. The default's bytes are the same on every
-  // compile, so saving it here rolls nothing back: no per-compile state is in it.
-  FCaustic None;
-  None.Texels = 4;
-  None.Share.Init(FLinearColor(0, 0, 0, 0), 16);
-  UTexture2D *Tex = WriteTexture(TEXT("None"), None, OutWhy);
-  if (Tex && !McpSafeAssetSave(Tex)) {
-    OutWhy = FString::Printf(TEXT("%s could not be saved"), *Tex->GetPathName());
-    Tex = nullptr;
-  }
-  return Tex ? Parent(TEXT("M_GlassCaustic"), &BuildCaustic, OutWhy) : nullptr;
+FString GlassFolder(const UWorld &World) {
+  FString Map = World.GetOutermost()->GetName(); // /Game/Maps/Arena, /MyPlugin/Arena, /Temp/Untitled_1
+  Map.RemoveFromStart(TEXT("/"));
+  return FString(Folder) / Map;
 }
 
-UMaterialInstanceConstant *Instance(const FString &AssetName, UMaterial &ParentMaterial, FString &OutWhy) {
-  bool bMade = false;
-  UMaterialInstanceConstant *Mi = Kept<UMaterialInstanceConstant>(AssetName, OutWhy, bMade);
-  if (Mi && (bMade || Mi->Parent != &ParentMaterial)) {
-    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Mi)) {
-      OutWhy = FString::Printf(TEXT("%s is outside your allowed paths"), *Mi->GetPathName());
-      return nullptr;
+TArray<FString> AssetPackages(const FString &Dir, const FString &Name) {
+  TArray<FString> Out = {FString(Folder) / TEXT("M_Glass"), FString(Folder) / TEXT("M_GlassCaustic"), FString(Folder) / DarkName};
+  for (const FString &Asset : {TEXT("MI_Glass_") + Name, TEXT("T_Caustic_") + Name, TEXT("MI_GlassCaustic_") + Name + TEXT("_R"), TEXT("MI_GlassCaustic_") + Name + TEXT("_G"),
+                               TEXT("MI_GlassCaustic_") + Name + TEXT("_B")}) {
+    Out.Add(Dir / Asset);
+  }
+  return Out;
+}
+
+bool CheckOwnAssets(const FString &Dir, const FString &Name, FString &OutWhy, FString &OutCode) {
+  const TArray<FString> Packages = AssetPackages(Dir, Name);
+  for (int32 I = 3; I < Packages.Num(); ++I) {
+    UObject *Existing = nullptr;
+    const UClass *Kind = I == 4 ? UTexture2D::StaticClass() : UMaterialInstanceConstant::StaticClass();
+    if (!McpCheckOwnOutputPath(Packages[I], Kind, nullptr, Existing, OutWhy, OutCode)) {
+      return false;
     }
-    Mi->SetParentEditorOnly(&ParentMaterial);
+    if (Existing && Existing->GetOutermost()->IsDirty()) {
+      OutWhy = FString::Printf(TEXT("%s has unsaved changes, which saving the compile's would save too: save or revert it first. Nothing was changed."), *Packages[I]);
+      OutCode = TEXT("UNSAVED_CHANGES");
+      return false;
+    }
   }
-  if (bMade) {
-    FAssetRegistryModule::AssetCreated(Mi);
-  }
-  return Mi;
+  return true;
 }
 
-UTexture2D *WriteTexture(const FString &Name, const FCaustic &Caustic, FString &OutWhy) {
-  bool bMade = false;
-  UTexture2D *Tex = Kept<UTexture2D>(TEXT("T_Caustic_") + Name, OutWhy, bMade);
-  if (!Tex) {
-    return nullptr;
-  }
-  if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Tex)) {
-    OutWhy = FString::Printf(TEXT("%s is outside your allowed paths"), *Tex->GetPathName());
-    return nullptr;
-  }
-  Tex->Modify();
-  TArray<FFloat16Color> Texels;
-  Texels.Reserve(Caustic.Share.Num());
-  for (const FLinearColor &S : Caustic.Share) {
-    Texels.Add(FFloat16Color(FLinearColor(S.R, S.G, S.B, 0)));
-  }
-  Tex->Source.Init(Caustic.Texels, Caustic.Texels, 1, 1, TSF_RGBA16F, reinterpret_cast<const uint8 *>(Texels.GetData()));
-  Tex->SRGB = false;
-  Tex->CompressionSettings = TC_HDR;
-  Tex->MipGenSettings = TMGS_NoMipmaps;
-  Tex->AddressX = TA_Clamp;
-  Tex->AddressY = TA_Clamp;
-  Tex->Filter = TF_Bilinear;
-  Tex->LODGroup = TEXTUREGROUP_Pixels2D; // never streamed or biased down: the light function reads every texel
-  Tex->PostEditChange();
-  if (bMade) {
-    FAssetRegistryModule::AssetCreated(Tex);
-  }
-  FTextureCompilingManager::Get().FinishCompilation({Tex});
-  return Tex; // unsaved: the caller saves it, so a compile can roll every asset of its own back as one
-}
+UMaterial *GlassParent(FString &OutWhy) { return Parent(TEXT("M_Glass"), &BuildGlass, OutWhy); }
+UMaterial *CausticParent(FString &OutWhy) { return DarkTexture(OutWhy) ? Parent(TEXT("M_GlassCaustic"), &BuildCaustic, OutWhy) : nullptr; }
 
 void WriteGlassParams(UMaterialInstanceConstant &Mi, const FVector3d &Index, const FLinearColor &Transmittance) {
   // The engine's refraction is one index for all three channels: green's (532 nm), the middle of the visible.

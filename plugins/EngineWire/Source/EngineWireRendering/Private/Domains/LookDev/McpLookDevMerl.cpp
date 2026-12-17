@@ -6,18 +6,38 @@
 #include "Domains/LookDev/McpLookDev.h"
 
 #include "HAL/FileManager.h"
-#include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
 namespace McpLookDev {
 namespace LookDevMerl {
 constexpr int32 ThetaH = 90, ThetaD = 90, PhiD = 180, Samples = ThetaH * ThetaD * PhiD;
 constexpr double Scale[3] = {1.0 / 1500.0, 1.15 / 1500.0, 1.66 / 1500.0};
+// The database's angles in double precision: the engine's PI and HALF_PI are floats, 3e-8 off, which moved a slice at a
+// bin's centre (85 degrees: theta_d 42.5) 2e-6 of a bin off it and read the neighbouring bin too.
+constexpr double Pi = 3.141592653589793238462643383279502884, HalfPi = Pi / 2;
+constexpr int64 Expected = 3 * sizeof(int32) + 3 * int64(Samples) * sizeof(double);
+FString NotMerl(const FString &Path) {
+  return FString::Printf(TEXT("%s is not a MERL BRDF (90 x 90 x 180 samples of three channels: %lld bytes)"), *Path, static_cast<int64>(Expected));
+}
 } // namespace LookDevMerl
 
 bool FMerl::Load(const FString &Path, FString &OutWhy) {
+  using namespace LookDevMerl;
+  // Its size asked of the file opened, before anything is read: a file of another size is no measurement, however
+  // large, and is never read into memory.
+  const TUniquePtr<FArchive> Reader(IFileManager::Get().CreateFileReader(*Path));
+  if (!Reader) {
+    OutWhy = FString::Printf(TEXT("cannot read %s"), *Path);
+    return false;
+  }
+  if (Reader->TotalSize() != Expected) {
+    OutWhy = NotMerl(Path);
+    return false;
+  }
   TArray<uint8> Bytes;
-  if (!FFileHelper::LoadFileToArray(Bytes, *Path)) {
+  Bytes.SetNumUninitialized(static_cast<int32>(Expected));
+  Reader->Serialize(Bytes.GetData(), Expected);
+  if (!Reader->Close()) {
     OutWhy = FString::Printf(TEXT("cannot read %s"), *Path);
     return false;
   }
@@ -26,24 +46,26 @@ bool FMerl::Load(const FString &Path, FString &OutWhy) {
 
 bool FMerl::Read(TConstArrayView<uint8> Bytes, const FString &Path, FString &OutWhy) {
   using namespace LookDevMerl;
-  constexpr int64 Expected = 3 * sizeof(int32) + 3 * int64(Samples) * sizeof(double);
   int32 Dims[3] = {0, 0, 0};
   if (Bytes.Num() >= 12) {
     FMemory::Memcpy(Dims, Bytes.GetData(), sizeof(Dims));
   }
   if (Bytes.Num() != Expected || Dims[0] != ThetaH || Dims[1] != ThetaD || Dims[2] != PhiD) {
-    OutWhy = FString::Printf(TEXT("%s is not a MERL BRDF (90 x 90 x 180 samples of three channels: %lld bytes)"), *Path, Expected);
+    OutWhy = NotMerl(Path);
     return false;
   }
-  Data.SetNumUninitialized(3 * Samples);
-  FMemory::Memcpy(Data.GetData(), Bytes.GetData() + 12, 3 * int64(Samples) * sizeof(double));
-  for (const double Sample : Data) {
-    if (!FMath::IsFinite(Sample)) {
-      Data.Reset();
-      OutWhy = FString::Printf(TEXT("%s holds a non-finite sample, so it is not a usable BRDF measurement"), *Path);
+  TArray<double> Loaded;
+  Loaded.SetNumUninitialized(3 * Samples);
+  FMemory::Memcpy(Loaded.GetData(), Bytes.GetData() + 12, 3 * int64(Samples) * sizeof(double));
+  // A negative sample is the database's mark for one not measured (Eval leaves it out); one that is not a finite number
+  // would reach the fit as an infinite cost and be kept as a fitted slab.
+  for (int32 I = 0; I < Loaded.Num(); ++I) {
+    if (!FMath::IsFinite(Loaded[I])) {
+      OutWhy = FString::Printf(TEXT("%s holds a sample that is not a finite number (channel %d, sample %d)"), *Path, I / Samples, I % Samples);
       return false;
     }
   }
+  Data = MoveTemp(Loaded);
   MaterialName = FPaths::GetBaseFilename(Path);
   return true;
 }
@@ -62,12 +84,12 @@ bool FMerl::Eval(const FVector3d &L, const FVector3d &V, FVector3d &Out) const {
   const FVector3d D(A.X * Cy + A.Z * Sy, A.Y, -A.X * Sy + A.Z * Cy);
   const double Td = FMath::Acos(FMath::Clamp(D.Z, -1.0, 1.0));
   double Pd = FMath::Atan2(D.Y, D.X);
-  Pd = Pd < 0 ? Pd + PI : Pd; // reciprocity: phi_d and phi_d + pi are one sample
+  Pd = Pd < 0 ? Pd + Pi : Pd; // reciprocity: phi_d and phi_d + pi are one sample
   // Trilinear between bin centres: theta_h on a square-root scale (dense near the specular peak), theta_d and phi_d
   // linear, phi_d periodic over half a turn; corners the database marks missing are left out and the rest renormalised.
-  const double Uh = FMath::Clamp(FMath::Sqrt(FMath::Max(0.0, Th) / HALF_PI) * ThetaH - 0.5, 0.0, ThetaH - 1.0);
-  const double Ud = FMath::Clamp(Td / HALF_PI * ThetaD - 0.5, 0.0, ThetaD - 1.0);
-  const double Up = Pd / PI * PhiD - 0.5;
+  const double Uh = FMath::Clamp(FMath::Sqrt(FMath::Max(0.0, Th) / HalfPi) * ThetaH - 0.5, 0.0, ThetaH - 1.0);
+  const double Ud = FMath::Clamp(Td / HalfPi * ThetaD - 0.5, 0.0, ThetaD - 1.0);
+  const double Up = Pd / Pi * PhiD - 0.5;
   const int32 H0 = FMath::Min(int32(Uh), ThetaH - 2), D0 = FMath::Min(int32(Ud), ThetaD - 2), P0 = FMath::FloorToInt(Up);
   const double Fh = Uh - H0, Fd = Ud - D0, Fp = Up - P0;
   double Weight = 0;
@@ -90,27 +112,31 @@ bool FMerl::Eval(const FVector3d &L, const FVector3d &V, FVector3d &Out) const {
   Out /= Weight;
   return true;
 }
-FIntPoint FMerl::ThetaDBins(double LightAngle) {
+FIntPoint FMerl::ThetaDBins(double LightAngle, double Spread) {
   using namespace LookDevMerl;
-  // Eval's theta_d coordinate for the slice; a weight under a millionth (a bin centre up to rounding) is no read.
-  const double Ud = FMath::Clamp(FMath::DegreesToRadians(LightAngle) / 2 / HALF_PI * ThetaD - 0.5, 0.0, ThetaD - 1.0);
-  const int32 Nearest = FMath::RoundToInt32(Ud);
-  if (FMath::Abs(Ud - Nearest) < 1e-6) {
-    return FIntPoint(Nearest, Nearest);
-  }
-  const int32 D0 = FMath::Min(int32(Ud), ThetaD - 2);
-  return FIntPoint(D0, D0 + 1);
+  // Eval's theta_d coordinate for the slice; a weight under a millionth (a bin centre up to rounding) is no read. The
+  // bins rise with the angle, so a span reads from its least angle's first bin to its greatest angle's last.
+  const auto Bins = [](double Angle) {
+    const double Ud = FMath::Clamp(Angle / 2 / 90.0 * ThetaD - 0.5, 0.0, ThetaD - 1.0);
+    const int32 Nearest = FMath::RoundToInt32(Ud);
+    if (FMath::Abs(Ud - Nearest) < 1e-6) {
+      return FIntPoint(Nearest, Nearest);
+    }
+    const int32 D0 = FMath::Min(int32(Ud), ThetaD - 2);
+    return FIntPoint(D0, D0 + 1);
+  };
+  return FIntPoint(Bins(FMath::Max(0.0, LightAngle - Spread)).X, Bins(LightAngle + Spread).Y);
 }
 
 void FMerl::Tabulate(TFunctionRef<FVector3d(const FVector3d &L, const FVector3d &V)> Brdf, const FString &Name) {
   using namespace LookDevMerl;
   Data.SetNumUninitialized(3 * Samples);
   for (int32 Ih = 0; Ih < ThetaH; ++Ih) {
-    const double Th = FMath::Square((Ih + 0.5) / ThetaH) * HALF_PI;
+    const double Th = FMath::Square((Ih + 0.5) / ThetaH) * HalfPi;
     for (int32 Id = 0; Id < ThetaD; ++Id) {
-      const double Td = (Id + 0.5) / ThetaD * HALF_PI;
+      const double Td = (Id + 0.5) / ThetaD * HalfPi;
       for (int32 Ip = 0; Ip < PhiD; ++Ip) {
-        const double Pd = (Ip + 0.5) / PhiD * PI;
+        const double Pd = (Ip + 0.5) / PhiD * Pi;
         // The light in the half vector's frame, turned back by theta_h about y (phi_h = 0); the view its mirror about H.
         const FVector3d D(FMath::Sin(Td) * FMath::Cos(Pd), FMath::Sin(Td) * FMath::Sin(Pd), FMath::Cos(Td));
         const FVector3d L(D.X * FMath::Cos(Th) + D.Z * FMath::Sin(Th), D.Y, -D.X * FMath::Sin(Th) + D.Z * FMath::Cos(Th));

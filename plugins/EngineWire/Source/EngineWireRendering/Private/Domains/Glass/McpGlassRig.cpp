@@ -3,6 +3,7 @@
 #include "Domains/Glass/McpGlass.h"
 
 #include "Components/DirectionalLightComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -14,15 +15,36 @@ const TCHAR *const Channels[3] = {TEXT("R"), TEXT("G"), TEXT("B")};
 FName GlassTag(const FString &Name) { return FName(*(TEXT("MCP_Glass:") + Name)); }
 } // namespace
 
-bool CausticLights(UWorld &World, const FString &Name, bool bCreate, TArray<ADirectionalLight *> &Out) {
+bool CausticLights(UWorld &World, const FString &Name, bool bCreate, TArray<ADirectionalLight *> &Out, FString &OutAmbiguous) {
   Out.Init(nullptr, 3);
+  OutAmbiguous.Reset();
+  // One light per channel: a second light carrying a channel's tag would still light the level beside the one set, and
+  // one light carrying two would be set twice, keeping only the last; either is refused before anything is changed.
+  TArray<FString> Taken[3];
   for (TActorIterator<ADirectionalLight> It(&World); It; ++It) {
     if (!It->Tags.Contains(CausticTag) || !It->Tags.Contains(GlassTag(Name))) {
       continue;
     }
+    int32 Carried = 0;
     for (int32 C = 0; C < 3; ++C) {
-      Out[C] = It->Tags.Contains(FName(Channels[C])) ? *It : Out[C];
+      if (It->Tags.Contains(FName(Channels[C]))) {
+        Out[C] = *It;
+        Taken[C].Add(It->GetActorNameOrLabel());
+        ++Carried;
+      }
     }
+    if (Carried > 1) {
+      OutAmbiguous = FString::Printf(TEXT("%s carries the caustic tags of %d channels of glass %s: delete it and compile the glass again"), *It->GetActorNameOrLabel(), Carried, *Name);
+    }
+  }
+  for (int32 C = 0; C < 3 && OutAmbiguous.IsEmpty(); ++C) {
+    if (Taken[C].Num() > 1) {
+      OutAmbiguous = FString::Printf(TEXT("%s all carry the %s caustic tag of glass %s: keep one and compile the glass again"), *FString::Join(Taken[C], TEXT(", ")), Channels[C], *Name);
+    }
+  }
+  if (!OutAmbiguous.IsEmpty()) {
+    Out.Init(nullptr, 3);
+    return false;
   }
   for (int32 C = 0; C < 3 && bCreate; ++C) {
     if (Out[C]) {
@@ -39,6 +61,27 @@ bool CausticLights(UWorld &World, const FString &Name, bool bCreate, TArray<ADir
     Out[C] = L;
   }
   return Out[0] && Out[1] && Out[2];
+}
+
+AActor *OtherGlass(UWorld &World, const AActor &Glass, const FString &Dir, const FString &Name) {
+  const FString AssetName = TEXT("MI_Glass_") + Name;
+  // Loaded wherever a mesh in the level wears it: not loaded, nothing here does.
+  const UMaterialInterface *Mi = FindObject<UMaterialInstanceConstant>(nullptr, *(Dir / AssetName + TEXT(".") + AssetName));
+  for (TActorIterator<AActor> It(&World); It && Mi; ++It) {
+    if (*It == &Glass) {
+      continue;
+    }
+    TArray<UStaticMeshComponent *> Meshes;
+    It->GetComponents(Meshes);
+    for (const UStaticMeshComponent *M : Meshes) {
+      for (int32 S = 0; S < M->GetNumMaterials(); ++S) {
+        if (M->GetMaterial(S) == Mi) {
+          return *It;
+        }
+      }
+    }
+  }
+  return nullptr;
 }
 
 void AimCausticLights(const TArray<ADirectionalLight *> &Lights, const FSun &Sun, const FCaustic &Caustic, const TArray<UMaterialInstanceConstant *> &Functions) {

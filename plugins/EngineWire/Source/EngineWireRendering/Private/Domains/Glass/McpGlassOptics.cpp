@@ -95,15 +95,21 @@ FWalk Walk(const FBvh &Bvh, const FVector3d &Origin, const FVector3d &Dir, doubl
   FWalk W;
   FVector3d P = Origin, D = Dir;
   bool bInside = false;
-  constexpr double Eps = 1e-3; // cm: step off a surface before tracing again
-  for (W.Bounces = 0; W.Bounces < MaxBounces; ++W.Bounces) {
+  int32 On = -1; // the triangle the photon stands on
+  for (W.Bounces = 0;; ++W.Bounces) {
+    // Off the surface it stands on: its own triangle, and a neighbour of it met within the coordinates' rounding (through
+    // their shared edge), are not met again. That noise floor is some 1e-9 of the coordinates, far under any glass.
+    const double Noise = On < 0 ? 0 : 1e-9 * (1 + P.GetAbsMax());
     double T = 0;
     int32 Tri = -1;
-    if (!Bvh.Trace(P, D, Eps, T, Tri)) {
+    if (!Bvh.Trace(P, D, Noise, T, Tri, On)) {
       W.Exit = P;
       W.Dir = D;
       W.bLeft = !bInside;
       return W;
+    }
+    if (W.Bounces >= MaxBounces) {
+      break; // a surface still ahead with no interaction left: inside the glass, or about to meet it again
     }
     W.bHit = true;
     const FVector3d Hit = P + D * T;
@@ -125,8 +131,10 @@ FWalk Walk(const FBvh &Bvh, const FVector3d &Origin, const FVector3d &Dir, doubl
     } else {
       D = Next;
       bInside = bEntering;
+      W.bEntered |= bEntering;
     }
     P = Hit;
+    On = Tri;
   }
   W.Exit = P;
   W.Dir = D;

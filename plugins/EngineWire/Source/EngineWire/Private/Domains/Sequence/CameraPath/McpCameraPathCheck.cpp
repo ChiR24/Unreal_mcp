@@ -63,10 +63,10 @@ FCheck Check(const FCheckModel& Model)
             return; // an unsafe state ends the play: it is the counterexample
         }
         const int32 Now = DriftOf(State, Model.Drift);
-        const int32 Elapsed = Model.Steps.IsValidIndex(State.Loc) ? FMath::Max(1, Model.Steps[State.Loc]) : 1;
-        for (int32 Next = FMath::Max(-Model.Drift, Now - Elapsed); Next <= FMath::Min(Model.Drift, Now + Elapsed); ++Next)
+        const int32 Step = Model.Steps.IsValidIndex(State.Loc) ? FMath::Max(1, Model.Steps[State.Loc]) : 1; // frames played to the next
+        for (int32 Next = FMath::Max(-Model.Drift, Now - Step); Next <= FMath::Min(Model.Drift, Now + Step); ++Next)
         {
-            Moves.Add({Next - Now + 1, StateOf(State.Loc + 1, Next, Model.Drift, !VerdictAt(State.Loc + 1, Next).bSafe)});
+            Moves.Add({Next - Now + Step, StateOf(State.Loc + 1, Next, Model.Drift, !VerdictAt(State.Loc + 1, Next).bSafe)});
         }
     };
     Checked.IsTerminal = [&](const McpModelCheck::FState& State) { return State.Has(UnsafeBit) || State.Loc + 1 >= Model.Frames; };

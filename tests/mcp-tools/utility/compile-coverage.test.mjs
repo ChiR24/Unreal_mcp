@@ -5,7 +5,8 @@
 // each cut's frame matched to its own camera. Two posts facing each other, a post shut in a box no camera sees, and a
 // twelve-second sequence of this run's own, in a lit level of its own (a sun, a sky atmosphere and a real-time sky
 // light) under an afternoon lighting mood (its manual exposure is what the render and the read-back captures draw at).
-// Setups priced high keep the edit to one or two; free, each beat gets its own best.
+// Setups priced high keep the edit to one or two; free, each beat gets its own best. A run again replaces the cameras
+// of the first, and a camera name another actor answers to is ACTOR_NAME_TAKEN.
 // (tests/mcp-tools/utility/compile-coverage.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -21,8 +22,11 @@ const FOLDER = '/Game/MCPTest/AuthoringAssets';
 const SEQ_NAME = `SEQ_Cover_${ts}`;
 const SEQ = `${FOLDER}/${SEQ_NAME}`;
 const PREFIX = `MCP_Cover_${ts}`;
+const TAKEN = `MCP_CoverTaken_${ts}`;
 const JOB = `MCP_CoverRender_${ts}`;
-const FRAMES = `{project_dir}/Saved/MCPTest/CoverRender_${ts}`;
+const FRAMES_DIR = `Saved/MCPTest/CoverRender_${ts}`;
+const FRAMES = `{project_dir}/${FRAMES_DIR}`;
+const LEVEL = `/Game/MCPTest/CoverLevel_${ts}`;
 const BEATS = [
   { start: 0, end: 3 },
   { start: 3, end: 5, subjects: [RIVAL] },
@@ -41,8 +45,9 @@ const proved = (prefix) => [
 const testCases = [
   { scenario: 'Coverage set-cover unit test', toolName: 'system_control', arguments: { action: 'run_tests', filter: 'EngineWire.Sequence.Coverage', maxTests: 5, timeoutSeconds: 120 }, expected: 'success', assertions: [
     { path: `${R}.tests`, minLength: 1, label: 'ran' },
+    { path: `${R}.allPassed`, equals: true, label: 'passed' },
   ] },
-  { scenario: 'Setup: a lit level of its own', toolName: 'build_environment', arguments: { action: 'create_lighting_enabled_level', path: `/Game/MCPTest/CoverLevel_${ts}`, discardUnsaved: true }, expected: 'success' },
+  { scenario: 'Setup: a lit level of its own', toolName: 'build_environment', arguments: { action: 'create_lighting_enabled_level', path: LEVEL, discardUnsaved: true }, expected: 'success' },
   { scenario: 'Setup: two posts facing each other, and a post shut in a box', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Engine/BasicShapes/Cylinder', tags: [TAG] }, actors: [
     { actorName: HERO, location: { x: 70000, y: 69850, z: 100 }, rotation: { pitch: 0, yaw: 90, roll: 0 }, scale: [0.6, 0.6, 1.8] },
     { actorName: RIVAL, location: { x: 70000, y: 70150, z: 100 }, rotation: { pitch: 0, yaw: -90, roll: 0 }, scale: [0.6, 0.6, 1.8] },
@@ -56,13 +61,20 @@ const testCases = [
   ] },
   { scenario: 'Setup: a twelve-second sequence', toolName: 'manage_sequence', arguments: { action: 'create', name: SEQ_NAME, path: FOLDER, frameRate: 24, durationFrames: 288 }, expected: 'success' },
   { scenario: 'ERROR: a beat past the playback range', toolName: 'manage_sequence', arguments: { action: 'compile_coverage', sequencePath: SEQ, subjects: [HERO, RIVAL], beats: [{ start: 10, end: 14 }] }, expected: 'error|INVALID_ARGUMENT' },
+  // 0.01 s to 0.03 s lies between the first two frames at 24 fps: it plays no frame of its own to cut to.
+  { scenario: 'ERROR: a beat that plays no frame', toolName: 'manage_sequence', arguments: { action: 'compile_coverage', sequencePath: SEQ, subjects: [HERO, RIVAL], beats: [{ start: 0.01, end: 0.03 }] }, expected: 'error|INVALID_ARGUMENT', assertions: [
+    { path: 'structuredContent.message', includes: 'plays no frame', label: 'the reply says why' },
+  ] },
   { scenario: 'ERROR: a beat subject not in the scene', toolName: 'manage_sequence', arguments: { action: 'compile_coverage', sequencePath: SEQ, subjects: [HERO, RIVAL], beats: [{ start: 0, end: 2, subjects: [SHUT] }] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: an unknown subject', toolName: 'manage_sequence', arguments: { action: 'compile_coverage', sequencePath: SEQ, subjects: [HERO, `MCP_NoSuch_${ts}`], beats: [{ start: 0, end: 2 }] }, expected: 'error|ACTOR_NOT_FOUND' },
   { scenario: 'ERROR: a subject no camera sees', toolName: 'manage_sequence', arguments: { action: 'compile_coverage', sequencePath: SEQ, subjects: [SHUT], beats: [{ start: 0, end: 2 }] }, expected: 'error|NO_COVERAGE' },
   { scenario: 'READ: dryRun plans and proves without writing', toolName: 'manage_sequence', arguments: { action: 'compile_coverage', sequencePath: SEQ, subjects: [HERO, RIVAL], beats: BEATS, cameraPrefix: PREFIX, dryRun: true }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: `${R}.dryRun`, equals: true, label: 'nothing written' },
     { path: `${R}.solver.status`, equals: 'optimal', label: 'CP-SAT proved the edit optimal' },
-    { path: `${R}.setupsConsidered`, gte: 40, label: 'setups spread round the scene' },
+    // The posts hold still, so a shot two beats ask alike is one setup: 30 for the opening two-subject beat, the rival's
+    // six wide singles and the fourth beat's two two-shots with the rival first; the rest are shots asked before.
+    { path: `${R}.setupsConsidered`, gte: 30, label: 'setups spread round the scene' },
+    { path: `${R}.setupsConsidered`, lte: 38, label: 'each distinct shot placed once: the closing beat, posed as the opening one, adds none' },
     { path: `${R}.solver.forbiddenCuts`, gte: 1, label: 'cuts the rules forbid were excluded' },
     { path: `${R}.proof.asWritten`, equals: false, label: 'the plan judged' },
     ...proved(R),
@@ -85,6 +97,16 @@ const testCases = [
     { path: `${R}.undo.undoable`, equals: true, label: 'one undo step' },
     ...proved(R),
   ] },
+  { scenario: 'COMPILE: run again, the first run\'s cameras are replaced, not stacked beside the new ones', toolName: 'manage_sequence', arguments: { action: 'compile_coverage', sequencePath: SEQ, subjects: [HERO, RIVAL], beats: BEATS, cameraPrefix: PREFIX }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.replacedCameras`, minLength: 2, label: 'the earlier cameras went in the same step' },
+    { path: `${R}.replacedCameras.0`, includes: PREFIX, label: 'they were this sequence\'s coverage cameras' },
+    { path: `${R}.shots.0.camera`, includes: PREFIX, label: 'the new cameras under the same prefix' },
+    { path: `${R}.cuts`, equals: 2, label: 'the same edit' },
+    { path: `${R}.undo.undoable`, equals: true, label: 'one undo step' },
+    ...proved(R),
+  ] },
+  { scenario: 'Setup: another actor already labelled as a camera the coverage would spawn', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: `${TAKEN}_1`, location: { x: 72500, y: 72500, z: 50 }, tags: [TAG] }, expected: 'success' },
+  { scenario: 'ERROR: a camera name another actor answers to', toolName: 'manage_sequence', arguments: { action: 'compile_coverage', sequencePath: SEQ, subjects: [HERO, RIVAL], beats: [{ start: 0, end: 3 }], cameraPrefix: TAKEN }, expected: 'error|ACTOR_NAME_TAKEN', timeoutMs: 600000 },
   { scenario: 'AUDIT: audit_sequence finds the written cuts clean', toolName: 'manage_sequence', arguments: { action: 'audit_sequence', sequencePath: SEQ, subjects: [HERO, RIVAL], checks: ['continuity'] }, expected: 'success', assertions: [
     { path: `${R}.verdict`, equals: 'clean', label: 'no continuity defect' },
     { path: `${R}.cuts`, minLength: 1, label: 'cuts judged' },
@@ -116,6 +138,10 @@ const testCases = [
   { scenario: 'Cleanup: delete the sequence', toolName: 'manage_asset', arguments: { action: 'delete', path: SEQ, force: true }, expected: 'success|not found' },
   { scenario: 'DELETE: the scene by its tag', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: TAG }, expected: 'success' },
   { scenario: 'DELETE: the coverage cameras', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [1, 2, 3, 4, 5].map((i) => `${PREFIX}_${i}`) }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the rendered frames', toolName: 'system_control', arguments: { action: 'remove_build_output', directory: FRAMES_DIR }, expected: 'success' },
+  // An open level is never deleted: the engine's entry level opens in its place, the run's leftovers dropped with it.
+  { scenario: 'Cleanup: leave the run\'s level', toolName: 'control_editor', arguments: { action: 'open_level', levelPath: '/Engine/Maps/Entry', discardUnsaved: true }, expected: 'success' },
+  { scenario: 'Cleanup: the run\'s level', toolName: 'manage_level', arguments: { action: 'delete', levelPath: LEVEL }, expected: 'success' },
 ];
 
 runToolTests('compile-coverage', testCases, {});

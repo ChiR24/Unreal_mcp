@@ -6,7 +6,8 @@
 // any hiding is allowed. A steadier camera (15 deg/s, 2 degrees of roll, half-second keys, 10% hidden) is planned too,
 // as are the first three seconds alone (seconds), and the left of the line only with the screen points swapped (with the
 // hero framed left it is refused). A flight flown again through another lens is undone in one step, lens and all, and a
-// camera that is one of the subjects is refused.
+// camera that is one of the subjects is refused. A wall the sequence moves into the shot is judged where it plays, and
+// a drawn dynamic mesh with no collision is measured.
 // (tests/mcp-tools/utility/compile-camera-path.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -19,11 +20,15 @@ const RIVAL = `MCP_PathRival_${ts}`;
 const FLOOR = `MCP_PathFloor_${ts}`;
 const PILLAR = `MCP_PathPillar_${ts}`;
 const CAM = `MCP_PathCam_${ts}`;
+const WALL = `MCP_PathWall_${ts}`;
+const SHELL = `MCP_PathShell_${ts}`;
 const FOLDER = '/Game/MCPTest/AuthoringAssets';
 const SEQ_NAME = `SEQ_Path_${ts}`;
 const SEQ = `${FOLDER}/${SEQ_NAME}`;
 const X = 90000, Y = 90000;
 const WALKERS = [HERO, RIVAL];
+const WALL_AWAY = { x: X + 150, y: Y + 20000, z: 80 };
+const WALL_PLAYED = { x: X + 150, y: Y + 345, z: 80 };
 const CRATES = {
   name: `McpPathCrates_${ts}`,
   region: { min: { x: X + 120, y: Y + 330, z: 0 }, max: { x: X + 180, y: Y + 360, z: 300 } },
@@ -34,6 +39,7 @@ const CRATES = {
 const testCases = [
   { scenario: 'Camera path unit test', toolName: 'system_control', arguments: { action: 'run_tests', filter: 'EngineWire.Sequence.CameraPath', maxTests: 5, timeoutSeconds: 120 }, expected: 'success', assertions: [
     { path: `${R}.tests`, minLength: 1, label: 'ran' },
+    { path: `${R}.allPassed`, equals: true, label: 'passed' },
   ] },
   { scenario: 'Setup: a floor, two walkers and a pillar', toolName: 'control_actor', arguments: { action: 'spawn_batch', defaults: { classPath: '/Engine/BasicShapes/Cylinder', tags: [TAG] }, actors: [
     { actorName: FLOOR, classPath: '/Engine/BasicShapes/Cube', location: { x: X + 150, y: Y + 600, z: -10 }, scale: [60, 60, 0.2] },
@@ -110,9 +116,37 @@ const testCases = [
   { scenario: 'READ: and with it the lens', toolName: 'control_actor', arguments: { action: 'get_component_property', actorName: CAM, componentName: 'CameraComponent', propertyName: 'CurrentFocalLength' }, expected: 'success', assertions: [
     { path: `${R}.data.value`, equals: 35, label: 'back to 35 mm' },
   ] },
+  // The lens holds a focal length to its own range when set: a path planned through one it cannot take is refused.
+  { scenario: 'Setup: the camera\'s lens no longer than 40 mm', toolName: 'control_actor', arguments: { action: 'set_component_property', actorName: CAM, componentName: 'CameraComponent', propertyName: 'LensSettings.MaxFocalLength', value: 40 }, expected: 'success' },
+  { scenario: 'ERROR: a 50 mm path through a lens no longer than 40 mm', toolName: 'manage_sequence', arguments: { action: 'compile_camera_path', sequencePath: SEQ, subjects: WALKERS, side: 'right', camera: CAM, focalLength: 50, dryRun: true }, expected: 'error|INVALID_ARGUMENT', assertions: [
+    { path: 'structuredContent.message', includes: 'outside the lens', label: 'the lens range named' },
+  ] },
   { scenario: 'ERROR: a camera that is one of the subjects', toolName: 'manage_sequence', arguments: { action: 'compile_camera_path', sequencePath: SEQ, subjects: [HERO, CAM], camera: CAM, dryRun: true }, expected: 'error|INVALID_ARGUMENT', assertions: [
     { path: 'structuredContent.message', includes: 'one of the subjects', label: 'its own motion would be replaced' },
   ] },
+  // A wall the sequence moves: it stands far off in the editor, and the sequence holds it between the camera and the
+  // walkers, where the crate below stands. The audit judges it where the sequence has it, not where the editor has it.
+  { scenario: 'Setup: a wall far from the path in the editor', toolName: 'control_actor', arguments: { action: 'spawn', classPath: '/Engine/BasicShapes/Cube', actorName: WALL, location: WALL_AWAY, scale: [1.6, 1.6, 1.6], tags: [TAG] }, expected: 'success' },
+  { scenario: 'Setup: the wall bound to the sequence', toolName: 'manage_sequence', arguments: { action: 'add_actors', path: SEQ, actorNames: [WALL] }, expected: 'success' },
+  ...[0, 144].map((frame) => ({
+    scenario: `Setup: the sequence holds the wall between the camera and the walkers (frame ${frame})`, toolName: 'manage_sequence',
+    arguments: { action: 'add_keyframe', path: SEQ, actorName: WALL, property: 'Location', frame, value: WALL_PLAYED }, expected: 'success',
+  })),
+  { scenario: 'Setup: the wall back where it stands in the editor', toolName: 'control_actor', arguments: { action: 'set_transform', actorName: WALL, location: WALL_AWAY }, expected: 'success' },
+  { scenario: 'AUDIT: the wall the sequence moves into the shot fails it', toolName: 'manage_sequence', arguments: { action: 'audit_camera_path', sequencePath: SEQ, camera: CAM, subjects: WALKERS, drift: 0 }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: `${R}.verdict`, equals: 'unsafe', label: 'unsafe: judged where the sequence has it' },
+    { path: `${R}.failure`, exists: true, label: 'the failure named' },
+  ] },
+  { scenario: 'DELETE: the moving wall', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [WALL] }, expected: 'success' },
+  // A dynamic mesh with no collision round the whole scene: drawn, so the camera inside it clips, though no query sees it.
+  { scenario: 'Setup: a dynamic mesh box round the scene', toolName: 'manage_geometry', arguments: { action: 'create_box', name: SHELL, dimensions: { x: 8000, y: 8000, z: 2400 }, location: { x: X + 150, y: Y + 600, z: -400 } }, expected: 'success' },
+  { scenario: 'Setup: the box collides with nothing', toolName: 'control_actor', arguments: { action: 'set_actor_collision', actorName: SHELL, collisionEnabled: false }, expected: 'success' },
+  { scenario: 'AUDIT: a camera inside a drawn dynamic mesh with no collision clips', toolName: 'manage_sequence', arguments: { action: 'audit_camera_path', sequencePath: SEQ, camera: CAM, subjects: WALKERS, drift: 0 }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: `${R}.verdict`, equals: 'unsafe', label: 'unsafe: the dynamic mesh is measured' },
+    { path: `${R}.failure.kind`, equals: 'clip', label: 'clipping' },
+    { path: `${R}.trace`, length: 1, label: 'from the first frame' },
+  ] },
+  { scenario: 'DELETE: the box', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [SHELL] }, expected: 'success' },
   { scenario: 'AUDIT: a clearance the floor breaks fails at once', toolName: 'manage_sequence', arguments: { action: 'audit_camera_path', sequencePath: SEQ, camera: CAM, subjects: WALKERS, clearanceCm: 500, drift: 0 }, expected: 'success', assertions: [
     { path: `${R}.verdict`, equals: 'unsafe', label: 'unsafe' },
     { path: `${R}.failure.kind`, equals: 'clip', label: 'clipping' },

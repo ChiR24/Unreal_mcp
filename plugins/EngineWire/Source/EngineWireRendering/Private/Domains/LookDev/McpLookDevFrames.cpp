@@ -15,7 +15,6 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceConstant.h"
 #include "Misc/App.h"
-#include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "PreviewScene.h"
 #include "StaticMeshAttributes.h"
@@ -24,7 +23,7 @@
 namespace McpLookDev {
 namespace LookDevFrames {
 constexpr double Radius = 50, Distance = 400, Illuminance = PI;
-constexpr double OrthoWidth = 2 * Radius / 0.9; // the sphere fills 90% of the parallel-view frame across
+constexpr double Inside = 0.985; // the share of the sphere's radius judged, clear of the silhouette's facets
 constexpr int32 Segments = 256, Rings = 128;
 
 UStaticMesh *Sphere() {
@@ -79,8 +78,9 @@ UStaticMesh *Sphere() {
   Params.bFastBuild = true;
   return Mesh->BuildFromMeshDescriptions({&Desc}, Params) ? Mesh : nullptr;
 }
-// Portable float map: a text header, then rows bottom to top of little-endian RGB floats.
-bool WritePfm(const FString &Path, const TArray<FLinearColor> &Pixels, const FIntPoint &Size) {
+// Portable float map: a text header, then rows bottom to top of little-endian RGB floats. Path is inside the project
+// (Request::ReadFramesDir): written as the project's files are, so a link put on the way since cannot carry it out.
+bool WritePfm(const FString &Path, const TArray<FLinearColor> &Pixels, const FIntPoint &Size, FString &OutWhy) {
   const FTCHARToUTF8 Header(*FString::Printf(TEXT("PF\n%d %d\n-1.0\n"), Size.X, Size.Y));
   TArray<uint8> Bytes;
   Bytes.Append(reinterpret_cast<const uint8 *>(Header.Get()), Header.Length());
@@ -90,13 +90,19 @@ bool WritePfm(const FString &Path, const TArray<FLinearColor> &Pixels, const FIn
       Bytes.Append(reinterpret_cast<const uint8 *>(&C.R), 3 * sizeof(float));
     }
   }
-  FString Error;
-  return McpWriteProjectFile(Path, Bytes, Error);
+  return McpWriteProjectFile(Path, Bytes, OutWhy);
 }
 } // namespace LookDevFrames
 
-bool Judge(UMaterialInstanceConstant &Mi, const FMerl &Merl, const FSlab &Slab, const FShading &Sh, double Angle, double ExposureTolerance, int32 Size, const FString &FramesDir, FFrameJudge &Out, FString &OutWhy) {
+// A pixel judged is a ray from the eye that passes within Inside x Radius of the centre: at most asin(that / Distance)
+// off the camera's axis. Its view (back along the ray) is that far from the axis, the light none, so the light and the
+// view are the frame's angle apart give or take that much.
+double ProofSpread() { return FMath::RadiansToDegrees(FMath::Asin(LookDevFrames::Inside * LookDevFrames::Radius / LookDevFrames::Distance)); }
+
+bool Judge(UMaterialInstanceConstant &Mi, const FMerl &Merl, const FSlab &Slab, const FShading &Sh, int32 Index, const FJudgeOptions &Options, FFrameJudge &Out, FString &OutWhy) {
   using namespace LookDevFrames;
+  const double Angle = Options.Angles[Index], ExposureTolerance = Options.Tolerance;
+  const int32 Size = Options.Size;
   if (!FApp::CanEverRender()) {
     OutWhy = TEXT("this editor cannot render (started without rendering)");
     return false;
@@ -128,18 +134,15 @@ bool Judge(UMaterialInstanceConstant &Mi, const FMerl &Merl, const FSlab &Slab, 
   Light->LightSourceSoftAngle = 0.f;
   Light->SetAtmosphereSunLight(false);
   Scene.AddComponent(Light, FTransform(FRotationMatrix::MakeFromX(-Lw).Rotator()));
-  // An orthographic camera on -x looking at the sphere: every pixel reads the same view direction, so one frame really
-  // is the measurement's one theta_d slice. Fov is only the equivalent angular scale FLIP weighs pixels by.
+  // The camera on -x looking at the sphere, which fills 90% of the frame across.
   const FVector3d Eye(-Distance, 0, 0);
-  const double Half = FMath::Atan((OrthoWidth / 2) / Distance);
+  const double Half = FMath::Atan(FMath::Tan(FMath::Asin(Radius / Distance)) / 0.9);
   const float Fov = float(FMath::RadiansToDegrees(2 * Half));
-  McpLook::FCameraOptions Options;
-  Options.bTemporal = false;
-  Options.bLensEffects = false;
-  Options.bOrthographic = true;
-  Options.OrthoWidth = float(OrthoWidth);
-  Options.ManualExposureBias = 0.f; // pre-exposure 1: a white Lambertian surface reads 1
-  McpLook::FFrameCamera Camera(*World, Eye, FRotator::ZeroRotator, Fov, FIntPoint(Size, Size), Options);
+  McpLook::FCameraOptions Lens;
+  Lens.bTemporal = false;
+  Lens.bLensEffects = false;
+  Lens.ManualExposureBias = 0.f; // pre-exposure 1: a white Lambertian surface reads 1
+  McpLook::FFrameCamera Camera(*World, Eye, FRotator::ZeroRotator, Fov, FIntPoint(Size, Size), Lens);
   const FIntPoint Frame = Camera.Size();
   TArray<FLinearColor> Engine = Camera.Draw(SCS_SceneColorHDR, 3);
   if (Engine.IsEmpty()) {
@@ -152,22 +155,20 @@ bool Judge(UMaterialInstanceConstant &Mi, const FMerl &Merl, const FSlab &Slab, 
   Model.Init(FLinearColor::Black, Engine.Num());
   TArray<bool> Mask;
   Mask.Init(false, Engine.Num());
-  const double OrthoHeight = OrthoWidth * Frame.Y / Frame.X;
+  const double TanX = FMath::Tan(Half), TanY = TanX * Frame.Y / Frame.X;
   double SumEngine = 0, SumModel = 0;
   Out = FFrameJudge();
   Out.Angle = Angle;
   for (int32 Y = 0; Y < Frame.Y; ++Y) {
     for (int32 X = 0; X < Frame.X; ++X) {
       const int32 I = Y * Frame.X + X;
-      const FVector3d D(1, 0, 0);
-      const FVector3d O = Eye + FVector3d(0, (2 * (X + 0.5) / Frame.X - 1) * OrthoWidth / 2,
-                                          (1 - 2 * (Y + 0.5) / Frame.Y) * OrthoHeight / 2);
-      const double B = O | D, C = O.SizeSquared() - Radius * Radius, Disc = B * B - C;
-      if (Disc <= 0 || FMath::Sqrt(FMath::Max(0.0, (O ^ D).SizeSquared())) > 0.985 * Radius) {
+      const FVector3d D = FVector3d(1, (2 * (X + 0.5) / Frame.X - 1) * TanX, (1 - 2 * (Y + 0.5) / Frame.Y) * TanY).GetSafeNormal();
+      const double B = Eye | D, C = Eye.SizeSquared() - Radius * Radius, Disc = B * B - C;
+      if (Disc <= 0 || FMath::Sqrt(FMath::Max(0.0, (Eye ^ D).SizeSquared())) > Inside * Radius) {
         Engine[I] = FLinearColor::Black;
         continue;
       }
-      const FVector3d N = (O + D * (-B - FMath::Sqrt(Disc))) / Radius;
+      const FVector3d N = (Eye + D * (-B - FMath::Sqrt(Disc))) / Radius;
       const FVector3d T = FMath::Abs(N.Z) < 0.999 ? (FVector3d(0, 0, 1) ^ N).GetSafeNormal() : FVector3d(1, 0, 0), Bt = N ^ T;
       const auto Local = [&](const FVector3d &W) { return FVector3d(W | T, W | Bt, W | N); };
       const FVector3d L = Local(Lw), V = Local(-D);
@@ -192,11 +193,18 @@ bool Judge(UMaterialInstanceConstant &Mi, const FMerl &Merl, const FSlab &Slab, 
     return false;
   }
   Out.Ratio = SumModel > 0 ? SumEngine / SumModel : 0;
-  if (!FramesDir.IsEmpty()) {
-    const FString Stem = FPaths::Combine(FramesDir, FString::Printf(TEXT("%s_%02d_"), *Merl.Name(), FMath::RoundToInt32(Angle)));
-    if (!WritePfm(Stem + TEXT("engine.pfm"), Drawn, Frame) || !WritePfm(Stem + TEXT("measured.pfm"), Measured, Frame) || !WritePfm(Stem + TEXT("model.pfm"), Model, Frame)) {
-      OutWhy = FString::Printf(TEXT("framesDir: cannot write %s*.pfm"), *Stem);
-      return false;
+  if (!Options.FramesDir.IsEmpty()) {
+    // The frame's place in the list names its files with its angle, so no two frames of one call share a name.
+    const FString Stem = FPaths::Combine(Options.FramesDir, FString::Printf(TEXT("%s_%d_%g_"), *Merl.Name(), Index, Angle));
+    const TPair<const TCHAR *, const TArray<FLinearColor> *> Written[3] = {{TEXT("engine"), &Drawn}, {TEXT("measured"), &Measured}, {TEXT("model"), &Model}};
+    for (const TPair<const TCHAR *, const TArray<FLinearColor> *> &One : Written) {
+      const FString File = Stem + One.Key + TEXT(".pfm");
+      FString NotWritten;
+      if (!WritePfm(File, *One.Value, Frame, NotWritten)) {
+        OutWhy = FString::Printf(TEXT("framesDir: %s"), *NotWritten);
+        return false;
+      }
+      Out.Files.Add(File);
     }
   }
   const double Ppd = McpFlip::PixelsPerDegreeFromFov(Frame.X, Fov);

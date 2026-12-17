@@ -15,12 +15,14 @@
 //  - The fit: Levenberg-Marquardt (Marquardt 1963, diagonal scaling) over the slab's parameters, each mapped to its range
 //    by a logistic, from several starts, minimising per channel the difference of log(1 + f cos(theta_i) / Tau) between
 //    model and measurement over the pixels of sphere frames lit at the training light angles only (the angle between
-//    light and view: each frame is one theta_d slice of the measurement, so the held-out angles are slices the fit never
-//    saw), each sample weighted by the pixels it stands for.
+//    light and view: each such frame, seen from far away, is one theta_d slice of the measurement), each sample weighted
+//    by the pixels it stands for.
 //  - The proof: a sphere drawn by the engine with the fitted material under one directional light at each held-out
 //    light angle, in a preview scene with nothing else in it, against the measurement drawn per pixel (the sphere's
-//    normal and view known exactly), and against the model drawn the same way: HDR-FLIP of each. The threshold is the
-//    measurement's own: the FLIP of its frame against itself an exposure tolerance brighter.
+//    normal and view known exactly), and against the model drawn the same way: HDR-FLIP of each. The camera sees the
+//    sphere in perspective, so a proof frame reads theta_d over its angle +- ProofSpread / 2: held out means none of
+//    those bins is one a training slice reads. The threshold is the measurement's own: the FLIP of its frame against
+//    itself an exposure tolerance brighter.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -45,9 +47,10 @@ public:
   // measurement holds no sample there (either below the surface, or a sample the database marks missing).
   bool Eval(const FVector3d &L, const FVector3d &V, FVector3d &Out) const;
   const FString &Name() const { return MaterialName; }
-  // The theta_d bins Eval reads for a sphere frame lit LightAngle degrees from the view (the theta_d = LightAngle / 2
-  // slice): X to Y, one bin at a bin's centre, else the two either side. Frames whose bins overlap share measured data.
-  static FIntPoint ThetaDBins(double LightAngle);
+  // The theta_d bins Eval reads for light and view LightAngle degrees apart (the theta_d = LightAngle / 2 slice): X to
+  // Y, one bin at a bin's centre, else the two either side; Spread widens it to every angle within Spread of LightAngle.
+  // Frames whose bins overlap share measured data.
+  static FIntPoint ThetaDBins(double LightAngle, double Spread = 0);
   // A measurement tabulated from a BRDF at the centre of each of the database's bins (a synthetic material, for tests).
   void Tabulate(TFunctionRef<FVector3d(const FVector3d &L, const FVector3d &V)> Brdf, const FString &Name);
 
@@ -100,18 +103,32 @@ struct FFitOptions {
 struct FFitReport {
   FSlab Slab;
   double TrainError = 0, HeldOutError = 0; // RMS of the compressed residual
-  int32 Samples = 0, Iterations = 0, Starts = 0;
+  int32 Samples = 0, HeldOutSamples = 0, Iterations = 0, Starts = 0;
   double Seconds = 0;
 };
+// False, with why, when the fit has nothing to stand on or its best cost is not a finite number (nothing to keep).
 bool Fit(const FMerl &Merl, const FFitOptions &Options, FFitReport &Out, FString &OutWhy);
-// The compressed residual of a slab against the measurement, RMS over the pixels of frames at the given light angles.
+// The compressed residual of a slab against the measurement, RMS over the pixels of the frames at the given light angles
+// that hold measured samples (a frame with none is no measurement of zero error; OutSamples counts the samples).
 double Error(const FMerl &Merl, const FSlab &Slab, const TArray<double> &Angles, double Tau, const FShading &Sh, int32 *OutSamples = nullptr);
+// Every frame at Angles (Field names them) holds measured samples whose compressed values are finite numbers at Tau;
+// false with OutWhy naming the first angle that does not, as nothing measured there could be fitted or judged.
+bool FramesMeasured(const FMerl &Merl, const TArray<double> &Angles, double Tau, const TCHAR *Field, FString &OutWhy);
 
-// Materials: the shared slab parent (made or brought up to date) and the kept instance.
+// Materials: the shared slab parent (made or brought up to date) and the kept instance, MI_Measured_<Name, - as _>.
 // False, with why, where the engine has no Substrate slab with a haze lobe or the project has Substrate off.
 bool SlabAvailable(FString &OutWhy);
+FString SlabParentPackage();
+FString SlabInstancePackage(const FString &Name);
+// Whether compile may keep Name's instance: nothing at its path, or an instance of M_LookDevSlab an earlier compile
+// kept; anything else there is refused (OutCode ASSET_EXISTS, or McpCheckNewAssetPath's), never written over.
+bool SlabInstanceFree(const FString &Name, FString &OutWhy, FString &OutCode);
 UMaterial *SlabParent(FString &OutWhy);
-UMaterialInstanceConstant *SlabInstance(const FString &Name, FString &OutWhy);
+// The kept instance, made in memory when missing (bOutMade).
+UMaterialInstanceConstant *SlabInstance(const FString &Name, bool &bOutMade, FString &OutWhy);
+// The slab written to Mi as an instance of Parent and saved. When the save fails Mi is put back as it was (one bMade
+// is dropped again) and the answer is false.
+bool KeepSlab(UMaterialInstanceConstant &Mi, bool bMade, UMaterial &Parent, const FSlab &Slab);
 void WriteSlab(UMaterialInstanceConstant &Mi, const FSlab &Slab);
 bool ReadSlab(const UMaterialInstanceConstant &Mi, FSlab &Out);
 
@@ -123,10 +140,25 @@ struct FFrameJudge {
   double FlipModelVsMeasured = 0;           // the fit's own error, drawn
   double Ratio = 0;                         // engine over model radiance, summed over the sphere
   int32 Pixels = 0;
+  TArray<FString> Files;                    // the frames written, engine, measured and model
 };
-// FramesDir set: the three frames are written there as linear PFM (<measurement>_<angle>_engine/measured/model.pfm).
-bool Judge(UMaterialInstanceConstant &Mi, const FMerl &Merl, const FSlab &Slab, const FShading &Sh, double Angle, double ExposureTolerance, int32 Size, const FString &FramesDir, FFrameJudge &Out, FString &OutWhy);
+// The proof frame's camera sees the sphere in perspective: its pixels' views lie within this many degrees of the
+// camera's axis, so the light and the view of a frame at Angle are Angle +- ProofSpread() apart.
+double ProofSpread();
+// What the proof draws at each held-out light (McpLookDevRequest.cpp, ReadJudge).
+struct FJudgeOptions {
+  TArray<double> Angles = {15, 35, 55, 75};
+  double Tolerance = 0.1, Threshold = -1; // Threshold below 0: each frame's own (the measurement Tolerance brighter)
+  double Tau = 0.001;
+  int32 Size = 256;
+  FString FramesDir; // empty: no frame written
+};
+// FramesDir set: the three frames are written there as linear PFM, <measurement>_<Index>_<angle>_engine/measured/model.
+bool Judge(UMaterialInstanceConstant &Mi, const FMerl &Merl, const FSlab &Slab, const FShading &Sh, int32 Index, const FJudgeOptions &Options, FFrameJudge &Out, FString &OutWhy);
 
+// The audit of Payload's material against Merl, the measurement already loaded (compile proves the fit against the very
+// measurement it was fitted to); Audit loads Payload's measurement first.
+TSharedPtr<FJsonObject> AuditAgainst(const FMerl &Merl, const TSharedPtr<FJsonObject> &Payload, FString &OutWhy, FString &OutCode);
 TSharedPtr<FJsonObject> Audit(const TSharedPtr<FJsonObject> &Payload, FString &OutWhy, FString &OutCode);
 
 // McpLookDevRequest.cpp: what both actions read and report.
@@ -135,12 +167,23 @@ TSharedPtr<FJsonValue> Json3(const FVector3d &V);
 TSharedPtr<FJsonObject> DescribeSlab(const FSlab &S);
 // The renderer's path the model follows.
 void DescribeShading(FJsonObject &O, const FShading &Sh);
-// Field's light elevations in degrees (1 to 160), Out kept when it is absent.
+// At most this many light angles a list: the fit's samples, its Jacobian per start and the proof's renders grow with each.
+constexpr int32 MaxAngles = 16;
+// Field's light angles in degrees (1 to 160, each once, at most MaxAngles), Out kept when it is absent.
 bool ReadAngles(const TSharedPtr<FJsonObject> &Payload, const TCHAR *Field, TArray<double> &Out, FString &OutWhy);
+// The proof's options, each held to its range (refused, never clamped): exposureTolerance, flipThreshold, frameSize,
+// tau, heldOutLightAngles and framesDir. Both actions read them before anything is fitted, drawn or written.
+bool ReadJudge(const TSharedPtr<FJsonObject> &Payload, FJudgeOptions &Out, FString &OutWhy, FString &OutCode);
 // 1 to 64 letters, digits, '_' and '-'.
 bool ValidName(const FString &Name);
-// The MERL file named by measurement; OutCode says what is wrong with it.
+// The MERL file named by measurement; OutCode says what is wrong with it. A path-restricted caller reads only a file
+// inside the project folder (PATH_NOT_PERMITTED).
 bool LoadMeasurement(const TSharedPtr<FJsonObject> &Payload, FMerl &Out, FString &OutWhy, FString &OutCode);
+// framesDir as a folder in the project (project-relative, or absolute inside the project folder), empty when not given;
+// outside the project, false with OutWhy and OutCode SECURITY_VIOLATION. The frames' writer makes it when missing.
+bool ReadFramesDir(const TSharedPtr<FJsonObject> &Payload, FString &OutDir, FString &OutWhy, FString &OutCode);
+// Field as a whole number from Min to Max, InOut kept when it is absent; false with OutWhy otherwise.
+bool ReadWhole(const TSharedPtr<FJsonObject> &Payload, const TCHAR *Field, int32 Min, int32 Max, int32 &InOut, FString &OutWhy);
 } // namespace Request
 } // namespace McpLookDev
 

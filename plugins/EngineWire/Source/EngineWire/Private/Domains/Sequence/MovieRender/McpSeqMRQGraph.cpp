@@ -38,6 +38,8 @@
 #include "MoviePipelineOutputSetting.h"
 #include "MoviePipelineQueue.h"
 #include MCP_MOVIE_PIPELINE_CONFIG_HEADER
+#include "Misc/PackageName.h"
+#include "Safety/McpSafeOperationsAssetDelete.h"
 #include "UObject/Package.h"
 #include "UObject/SoftObjectPath.h"
 #include "UObject/UnrealType.h"
@@ -52,6 +54,22 @@ const TCHAR *const BranchName = TEXT("Beauty");
 template <typename T> T *NewNode(UMovieGraphConfig &Graph, UClass *Class = T::StaticClass()) {
   return Cast<T>(Graph.CreateNodeByClass(Class));
 }
+
+#if MCP_HAS_MOVIE_GRAPH_CVAR_LIST
+// The entry's typed value, set through the node's setter so its pins and dynamic properties follow.
+bool SetCVar(UMovieGraphSetCVarValueNode &Node, const FMoviePipelineConsoleVariableEntry &Entry) {
+  switch (Entry.ValueType) {
+  case EMoviePipelineConsoleVariableType::Int:
+    return Node.SetConsoleVariableInt(Entry.Name, Entry.IntValue);
+  case EMoviePipelineConsoleVariableType::Bool:
+    return Node.SetConsoleVariableBool(Entry.Name, Entry.bBoolValue);
+  case EMoviePipelineConsoleVariableType::String:
+    return Node.SetConsoleVariableString(Entry.Name, Entry.StringValue);
+  default:
+    return Node.SetConsoleVariableFloat(Entry.Name, Entry.Value);
+  }
+}
+#endif
 
 } // namespace
 
@@ -166,10 +184,21 @@ bool CompileRenderGraph(UMoviePipelineExecutorJob *Job, FString &OutMessage, FSt
     } else if (const UMoviePipelineConsoleVariableSetting *CVars = Cast<UMoviePipelineConsoleVariableSetting>(Setting)) {
       if (!CVars->StartConsoleCommands.IsEmpty() || !CVars->EndConsoleCommands.IsEmpty())
         Unsupported.Add(TEXT("start and end console commands"));
+#if MCP_HAS_MOVIE_GRAPH_CVAR_LIST
+      UMovieGraphSetCVarValueNode *Set = nullptr; // one node lists every console variable, each with its type
+#endif
       for (const FMoviePipelineConsoleVariableEntry &Entry : CVars->GetConsoleVariables()) {
         if (!Entry.bIsEnabled)
           continue;
-#if MCP_HAS_MOVIE_GRAPH_SET_CVAR_NODE
+#if MCP_HAS_MOVIE_GRAPH_CVAR_LIST
+        if (!Set) {
+          Set = NewNode<UMovieGraphSetCVarValueNode>(*Graph);
+          if (Set)
+            GlobalNodes.Add(Set);
+        }
+        if (!Set || !SetCVar(*Set, Entry))
+          Unsupported.Add(FString::Printf(TEXT("console variable %s (not a name the render graph accepts)"), *Entry.Name));
+#elif MCP_HAS_MOVIE_GRAPH_SET_CVAR_NODE
         UMovieGraphSetCVarValueNode *Set = NewNode<UMovieGraphSetCVarValueNode>(*Graph);
         Set->bOverride_Name = Set->bOverride_Value = true;
         Set->Name = Entry.Name;
@@ -255,9 +284,20 @@ bool CompileRenderGraph(UMoviePipelineExecutorJob *Job, FString &OutMessage, FSt
   }
   return true;
 }
+
+bool DeleteCompiledGraph(UMoviePipelineExecutorJob *Job, FString &OutLeft) {
+  const FString Package = GraphPackageOf(Job);
+  const FString Asset = Package + TEXT(".") + FPackageName::GetLongPackageAssetName(Package);
+  // Through the delete wrapper, as remove_render_job deletes a job's graph once the job is out of the queue.
+  if (!FPackageName::DoesPackageExist(Package) || McpSafeOperations::McpDeleteAssetAndFile(Asset))
+    return true;
+  OutLeft = Asset;
+  return false;
+}
 #else
 bool IsCompiledGraphJob(UMoviePipelineExecutorJob *) { return false; }
 FString CompiledGraphPath(UMoviePipelineExecutorJob *) { return FString(); }
+bool DeleteCompiledGraph(UMoviePipelineExecutorJob *, FString &) { return true; }
 bool CompileRenderGraph(UMoviePipelineExecutorJob *, FString &OutMessage, FString &OutCode) {
   OutMessage = TEXT("This engine's Movie Render Graph lacks what renderGraph compiles to (custom playback range bounds "
                     "on the global output settings); render without renderGraph.");

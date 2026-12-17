@@ -78,9 +78,13 @@ bool HandleCreateRenderJob(UEngineWireSubsystem *Subsystem,
                      TEXT("Failed to allocate Movie Render Queue job."),
                      TEXT("MRQ_JOB_CREATE_FAILED")),
            true;
-  const auto RollBackJob = [Queue, Job, bWasDirty]() {
+  // The job taken out again, and the render graph it compiled with it: a refusal leaves no asset behind.
+  const auto RollBackJob = [Queue, Job, bWasDirty, &Message]() {
     Queue->DeleteJob(Job);
     MCP_SET_MOVIE_PIPELINE_QUEUE_DIRTY(Queue, bWasDirty);
+    FString Left;
+    if (!DeleteCompiledGraph(Job, Left))
+      Message += FString::Printf(TEXT(" The render graph %s it compiled could not be deleted: delete it with manage_asset delete."), *Left);
   };
   UMoviePipelineEditorBlueprintLibrary::EnsureJobHasDefaultSettings(Job);
   if (!JobName.IsEmpty())
@@ -97,11 +101,13 @@ bool HandleCreateRenderJob(UEngineWireSubsystem *Subsystem,
   }
   // A note when the start frame had to move off the sequence's first frame: said in the receipt, as configure does.
   const FString Note = Message;
-  if (GetJsonBoolField(Payload, TEXT("renderGraph"), false) && !CompileRenderGraph(Job, Message, Code)) {
+  // The limits read the job's own settings, not its graph: judged before the graph is compiled and saved, so a job
+  // over them leaves no graph to take back.
+  if (!ValidateQueueResourceLimits(Queue, Message, Code)) {
     RollBackJob();
     return SendError(Subsystem, RequestId, Socket, Message, Code), true;
   }
-  if (!ValidateQueueResourceLimits(Queue, Message, Code)) {
+  if (GetJsonBoolField(Payload, TEXT("renderGraph"), false) && !CompileRenderGraph(Job, Message, Code)) {
     RollBackJob();
     return SendError(Subsystem, RequestId, Socket, Message, Code), true;
   }

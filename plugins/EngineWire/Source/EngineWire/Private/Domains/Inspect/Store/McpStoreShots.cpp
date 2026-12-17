@@ -71,19 +71,23 @@ bool HandleCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, const
         Bridge.SendAutomationError(Socket, RequestId, Error, TEXT("INVALID_ARGUMENT"));
         return true;
     }
-    const int32 Count = GetJsonIntField(Payload, TEXT("count"), 5);
-    const int32 Width = GetJsonIntField(Payload, TEXT("width"), 1920), Height = GetJsonIntField(Payload, TEXT("height"), 1080);
+    int64 Asked[4] = {5, 1920, 1080, 128}; // count, width, height, previewWidth: whole numbers, refused rather than cut to one
+    if (!ReadWhole(Payload, TEXT("count"), 1, MaxShots, Asked[0], Error) || !ReadWhole(Payload, TEXT("width"), 320, 3840, Asked[1], Error) ||
+        !ReadWhole(Payload, TEXT("height"), 180, 2160, Asked[2], Error) || !ReadWhole(Payload, TEXT("previewWidth"), 0, 512, Asked[3], Error))
+    {
+        Bridge.SendAutomationError(Socket, RequestId, Error, TEXT("INVALID_ARGUMENT"));
+        return true;
+    }
+    const int32 Count = int32(Asked[0]), Width = int32(Asked[1]), Height = int32(Asked[2]), PreviewWidth = int32(Asked[3]);
     const double Fov = GetJsonNumberField(Payload, TEXT("fov"), 60.0);
     const double Clearance = GetJsonNumberField(Payload, TEXT("clearanceCm"), 30.0);
-    const int32 PreviewWidth = GetJsonIntField(Payload, TEXT("previewWidth"), 128);
     const bool bDryRun = GetJsonBoolField(Payload, TEXT("dryRun"), false);
     FProblem Problem;
     Problem.Count = Count;
     Problem.Diversity = GetJsonNumberField(Payload, TEXT("diversity"), Problem.Diversity);
     Problem.Quality = PreviewWidth > 0 ? GetJsonNumberField(Payload, TEXT("quality"), Problem.Quality) : 0.0;
-    if (Count < 1 || Count > MaxShots || Width < 320 || Width > 3840 || Height < 180 || Height > 2160 || Width % 8 || Height % 8 ||
-        Fov < 10.0 || Fov > 120.0 || Clearance < 0.0 || Clearance > 500.0 || Problem.Diversity < 0.0 || Problem.Diversity > 10.0 ||
-        Problem.Quality < 0.0 || Problem.Quality > 10.0 || (PreviewWidth != 0 && (PreviewWidth < 64 || PreviewWidth > 512)))
+    if (Width % 8 || Height % 8 || Fov < 10.0 || Fov > 120.0 || Clearance < 0.0 || Clearance > 500.0 || Problem.Diversity < 0.0 ||
+        Problem.Diversity > 10.0 || Problem.Quality < 0.0 || Problem.Quality > 10.0 || (PreviewWidth != 0 && PreviewWidth < 64))
     {
         Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("count is 1-%d; width 320-3840 and height 180-2160, each a "
                                    "multiple of 8; fov 10-120; clearanceCm 0-500; diversity and quality 0-10; previewWidth 0 or 64-512."), MaxShots),
@@ -224,15 +228,16 @@ bool HandleCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, const
             const McpLook::FSettledCapture Settled = McpLook::CaptureSettled(World, ViewOf(View, Fov, Size), McpLook::DefaultWarmupFrames,
                                                                              McpFlip::PixelsPerDegreeFromFov(Width, Fov));
             FString Path;
-            if (Settled.Pixels.Num() == 0 ||
-                !McpLook::WriteCapture(Staging / FString::Printf(TEXT("%s_%02d"), *Name, K + 1), Settled.Pixels, Size, McpLook::ESource::Ldr, Path, Error))
+            const bool bWrote = Settled.Pixels.Num() > 0 &&
+                                McpLook::WriteCapture(Staging / FString::Printf(TEXT("%s_%02d"), *Name, K + 1), Settled.Pixels, Size, McpLook::ESource::Ldr, Path, Error);
+            Staged.Add(Path); // a write that failed part way leaves a file, which Unstage takes away with the rest
+            if (!bWrote)
             {
                 Unstage(Staging, Staged);
                 Bridge.SendAutomationError(Socket, RequestId, (Settled.Pixels.Num() == 0 ? FString(TEXT("A shot's capture came back empty")) : Error) +
                                            TEXT("; the earlier shots are kept."), TEXT("CAPTURE_FAILED"));
                 return true;
             }
-            Staged.Add(Path);
             Written.Add(Folder / FPaths::GetCleanFilename(Path));
             Shot->SetStringField(TEXT("file"), Written.Last());
             Shot->SetBoolField(TEXT("settled"), Settled.bSettled);
@@ -249,12 +254,10 @@ bool HandleCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, const
     int32 Findings = 0;
     if (!bDryRun)
     {
-        const FString Manifest = WriteManifest(Staging, Name, World->GetOutermost()->GetName(), Size, Shots, Error);
-        if (!Manifest.IsEmpty())
-        {
-            Staged.Add(Manifest);
-        }
-        if (Manifest.IsEmpty() || !PutInPlace(Folder, Name, Earlier, Staged, Error))
+        FString Manifest;
+        const bool bManifest = WriteManifest(Staging, Name, World->GetOutermost()->GetName(), Size, Shots, Manifest, Error);
+        Staged.Add(Manifest); // written or not: a manifest written part way goes with the rest
+        if (!bManifest || !PutInPlace(Folder, Name, Earlier, Staged, Error))
         {
             Unstage(Staging, Staged);
             Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The shots were drawn but not put in place: %s."), *Error), TEXT("CAPTURE_FAILED"));

@@ -7,10 +7,12 @@
 #include "Domains/Sequence/CameraPath/McpCameraPathRequest.h"
 
 #include "Camera/CameraComponent.h"
+#include "CineCameraActor.h"
 #include "CineCameraComponent.h"
 #include "Domains/Sequence/Cinematics/McpSeqCine.h"
 #include "Domains/Sequence/Planner/McpAutoEditPose.h"
 #include "Domains/Sequence/CameraPath/McpCameraPathScene.h"
+#include "Domains/Sequence/Coverage/McpCoverageWrite.h"
 #include "Domains/Sequence/Planner/McpFlyThroughKeys.h"
 #include "Editor.h"
 #include "EngineWireSubsystem.h"
@@ -96,7 +98,10 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
                                 bLeft ? TEXT("left") : TEXT("right"), bLeft ? TEXT("right") : TEXT("left"));
     }
     AActor* Existing = Find(CameraName);
-    if (Error.IsEmpty() && Existing && !Existing->FindComponentByClass<UCineCameraComponent>())
+    // The lens the flight is flown through: the named camera's, else the one a new cine camera is spawned with.
+    const UCineCameraComponent* Cine = Existing ? Existing->FindComponentByClass<UCineCameraComponent>()
+                                                : GetDefault<ACineCameraActor>()->GetCineCameraComponent();
+    if (Error.IsEmpty() && Existing && !Cine)
     {
         Error = FString::Printf(TEXT("'%s' is no cine camera: name one, or a new name to spawn a CineCameraActor under."), *CameraName);
     }
@@ -105,9 +110,24 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
         // Its track would be replaced by the camera's while the plan and the proof read the motion it had as a subject.
         Error = FString::Printf(TEXT("'%s' is one of the subjects: name another camera, or a new name to spawn one under."), *CameraName);
     }
+    else if (Error.IsEmpty() && Cine && McpAutoEdit::PlayedFocalLength(Cine->LensSettings, FocalLength) != FocalLength)
+    {
+        // The lens holds a focal length to its own range when set: the path would be planned and proved through a lens
+        // the camera never has.
+        Error = FString::Printf(TEXT("focalLength %.1f mm is outside the lens of %s, %.1f to %.1f mm: ask for one within it."), FocalLength,
+                                Existing ? *FString::Printf(TEXT("'%s'"), *CameraName) : TEXT("a new cine camera"),
+                                Cine->LensSettings.MinFocalLength, FMath::Max(Cine->LensSettings.MinFocalLength, Cine->LensSettings.MaxFocalLength));
+    }
     if (!Error.IsEmpty())
     {
         Bridge.SendAutomationError(Socket, RequestId, Error, TEXT("INVALID_ARGUMENT"));
+        return true;
+    }
+    if (!bDryRun && !Existing && !McpCoverage::CoverageReplace::MaySpawnCamera(*Request.World))
+    {
+        Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("No camera '%s' this caller may change: a new one would be spawned into the editor's "
+                                                                           "current level, which is outside its paths. Name a camera in a level inside them, or make "
+                                                                           "one current. Nothing changed."), *CameraName), TEXT("PATH_NOT_PERMITTED"));
         return true;
     }
     Problem.Side = Problem.ScreenA.X < Problem.ScreenB.X ? 1 : -1; // the one side the screens are seen upright from
@@ -135,7 +155,7 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     FWorld World;
     World.Subjects = [&Scene](double Seconds, FVector& OutA, FVector& OutB) { Scene.SubjectsAt(Scene.TimeAt(Seconds), OutA, OutB); };
     World.Judge = [&Scene, &Problem](const FVector& Location, const FQuat& Rotation, double Seconds) {
-        return Scene.Judge(Location, Rotation, Problem.Lens, Scene.TimeAt(Seconds));
+        return Scene.Judge(Location, Rotation, Problem.Lens, Scene.TimeAt(Seconds), Scene.TimeAt(Seconds));
     };
     const FPath Path = Plan(World, Problem);
     TSharedPtr<FJsonObject> Solver = MakeShared<FJsonObject>();
@@ -194,14 +214,14 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
         Bridge.SendAutomationError(Socket, RequestId, Error, Code);
         return true;
     }
-    // The proof: the camera as the sequence now plays it, every display frame, the subjects drifting.
-    const int64 First = FFrameRate::TransformTime(FFrameTime(Range.GetLowerBoundValue()), Ticks, Display).RoundToFrame().Value;
-    const int64 End = First + FMath::Max<int64>(1, FMath::RoundToInt64(Problem.Seconds * Display.AsDecimal()));
-    const FCheck Proof = CheckCamera(Scene, Sequence, *Camera.Actor, First, End, Request.Drift);
+    // The proof: the camera as the sequence now plays it, over each display frame its cut plays (those audit_camera_path
+    // judges), the subjects drifting.
+    const TArray<int64> Frames = PlayedFrames(Sequence, *Camera.Actor, Request.World);
+    const FCheck Proof = CheckCamera(Scene, Sequence, *Camera.Actor, Frames, Request.Drift);
     // How far the written framing strays from the asked one (keys are toric samples; Sequencer blends between them).
     double Stray = 0.0;
-    int64 StrayFrame = First;
-    for (int64 Frame = First; Frame < End; ++Frame)
+    int64 StrayFrame = Frames.Num() > 0 ? Frames[0] : 0;
+    for (const int64 Frame : Frames)
     {
         const FFrameTime Time = FFrameRate::TransformTime(FFrameTime(FFrameNumber(static_cast<int32>(Frame))), Display, Ticks);
         const FTransform View = ViewAt(Sequence, *Camera.Actor, Time);

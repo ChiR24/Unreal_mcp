@@ -165,10 +165,11 @@ bool ValidateJobForExecution(UMoviePipelineExecutorJob *Job,
     OutCode = TEXT("MRQ_FILENAME_FORMAT_NOT_ALLOWED");
     return false;
   }
-  // A renderGraph job renders what its settings say now: configure_* calls since the last compile are compiled in.
-  if (IsCompiledGraphJob(Job) && !CompileRenderGraph(Job, OutMessage, OutCode))
+  // The limits read the job's settings, not its graph: a job over them is refused before its graph is saved again.
+  if (!ValidateJobResourceLimits(Job, OutMessage, OutCode))
     return false;
-  return ValidateJobResourceLimits(Job, OutMessage, OutCode);
+  // A renderGraph job renders what its settings say now: configure_* calls since the last compile are compiled in.
+  return !IsCompiledGraphJob(Job) || CompileRenderGraph(Job, OutMessage, OutCode);
 }
 
 void EnsureEssentialSettings(UMoviePipelineExecutorJob *Job) {

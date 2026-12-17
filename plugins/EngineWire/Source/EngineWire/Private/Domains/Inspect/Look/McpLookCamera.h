@@ -26,8 +26,6 @@ struct FCaptureConsoleVariables;
 struct FCameraOptions {
   bool bTemporal = true; // anti-aliasing, motion blur and screen percentage (an upscale from a smaller frame)
   bool bLensEffects = true; // bloom, lens flares, grain, vignette, local exposure
-  bool bOrthographic = false; // parallel rays, OrthoWidth cm across (a measurement frame whose view direction must not vary)
-  float OrthoWidth = 0.f;
   // Set: manual exposure at this bias (stops, no physical camera) instead of the scene's, so frames compared across a
   // change of the light keep one exposure.
   TOptional<float> ManualExposureBias;

@@ -24,8 +24,45 @@ FBox3d TriBox(const FTriangles &T, int32 I) {
   return B;
 }
 
-// Möller-Trumbore; the distance or a negative on a miss.
-double HitTri(const FTriangles &T, int32 I, const FVector3d &O, const FVector3d &D) {
+// The ray as the slab test reads it: per axis the inverse direction, or flat (no motion along that axis at all).
+struct FSlabRay {
+  FVector3d O, InvD;
+  bool bFlat[3];
+  FSlabRay(const FVector3d &Origin, const FVector3d &D) : O(Origin) {
+    for (int32 A = 0; A < 3; ++A) {
+      // Below the smallest normal double the inverse would overflow: such a ray does not move along that axis.
+      bFlat[A] = FMath::Abs(D[A]) < TNumericLimits<double>::Min();
+      InvD[A] = bFlat[A] ? 0 : 1 / D[A];
+    }
+  }
+};
+
+// Slab test: the entry distance, or a negative on a miss within [0, MaxT]. Along a flat axis the ray stays at its origin,
+// so it is in the slab throughout (a ray along the box's face included) or never.
+double HitBox(const FBox3d &B, const FSlabRay &R, double MaxT) {
+  double T0 = 0, T1 = MaxT;
+  for (int32 A = 0; A < 3; ++A) {
+    if (R.bFlat[A]) {
+      if (R.O[A] < B.Min[A] || R.O[A] > B.Max[A]) {
+        return -1;
+      }
+      continue;
+    }
+    double Near = (B.Min[A] - R.O[A]) * R.InvD[A], Far = (B.Max[A] - R.O[A]) * R.InvD[A];
+    if (Near > Far) {
+      Swap(Near, Far);
+    }
+    T0 = FMath::Max(T0, Near);
+    T1 = FMath::Min(T1, Far);
+    if (T0 > T1) {
+      return -1;
+    }
+  }
+  return T0;
+}
+} // namespace
+
+double RayTriangle(const FTriangles &T, int32 I, const FVector3d &O, const FVector3d &D) {
   const FVector3d E1 = T.B[I] - T.A[I], E2 = T.C[I] - T.A[I];
   const FVector3d P = FVector3d::CrossProduct(D, E2);
   const double Det = FVector3d::DotProduct(E1, P);
@@ -45,24 +82,6 @@ double HitTri(const FTriangles &T, int32 I, const FVector3d &O, const FVector3d 
   }
   return FVector3d::DotProduct(E2, Q) * Inv;
 }
-
-// Slab test: the entry distance, or a negative on a miss within [0, MaxT].
-double HitBox(const FBox3d &B, const FVector3d &O, const FVector3d &InvD, double MaxT) {
-  double T0 = 0, T1 = MaxT;
-  for (int32 A = 0; A < 3; ++A) {
-    double Near = (B.Min[A] - O[A]) * InvD[A], Far = (B.Max[A] - O[A]) * InvD[A];
-    if (Near > Far) {
-      Swap(Near, Far);
-    }
-    T0 = FMath::Max(T0, Near);
-    T1 = FMath::Min(T1, Far);
-    if (T0 > T1) {
-      return -1;
-    }
-  }
-  return T0;
-}
-} // namespace
 
 void FBvh::Build(const FTriangles &InTris) {
   Tris = &InTris;
@@ -159,11 +178,11 @@ int32 FBvh::BuildNode(int32 First, int32 Count, const TArray<FVector3d> &Centroi
   return Index;
 }
 
-bool FBvh::Trace(const FVector3d &O, const FVector3d &D, double MinT, double &OutT, int32 &OutTri) const {
+bool FBvh::Trace(const FVector3d &O, const FVector3d &D, double MinT, double &OutT, int32 &OutTri, int32 SkipTri) const {
   if (!Nodes.Num()) {
     return false;
   }
-  const FVector3d InvD(1 / (FMath::Abs(D.X) > 1e-12 ? D.X : 1e-12), 1 / (FMath::Abs(D.Y) > 1e-12 ? D.Y : 1e-12), 1 / (FMath::Abs(D.Z) > 1e-12 ? D.Z : 1e-12));
+  const FSlabRay Ray(O, D);
   double BestT = TNumericLimits<double>::Max();
   int32 BestTri = -1;
   int32 Stack[2 * MaxDepth + 8];
@@ -171,12 +190,12 @@ bool FBvh::Trace(const FVector3d &O, const FVector3d &D, double MinT, double &Ou
   Stack[Sp++] = 0;
   while (Sp > 0) {
     const FNode &Node = Nodes[Stack[--Sp]];
-    if (HitBox(Node.Box, O, InvD, BestT) < 0) {
+    if (HitBox(Node.Box, Ray, BestT) < 0) {
       continue;
     }
     if (Node.Left < 0) {
       for (int32 I = Node.First; I < Node.First + Node.Count; ++I) {
-        const double T = HitTri(*Tris, Order[I], O, D);
+        const double T = Order[I] == SkipTri ? -1 : RayTriangle(*Tris, Order[I], O, D);
         if (T > MinT && T < BestT) {
           BestT = T;
           BestTri = Order[I];

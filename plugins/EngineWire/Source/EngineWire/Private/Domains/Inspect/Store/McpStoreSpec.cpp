@@ -4,8 +4,6 @@
 #include "Domains/Inspect/Store/McpStoreSpec.h"
 
 #include "Domains/Inspect/Look/McpLook.h"
-#include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
-#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "HAL/FileManager.h"
 #include "Misc/Paths.h"
 
@@ -13,7 +11,7 @@ namespace McpStoreShots
 {
 namespace
 {
-// The size near-duplicates are compared at: a frame's composition, not its fine detail.
+// The size near-duplicates are compared at: a frame's composition, not its fine detail (a smaller image at its own).
 const FIntPoint CompareSize(480, 270);
 
 double LumaOf(const FLinearColor& C)
@@ -91,52 +89,11 @@ TArray<FLinearColor> Shrink(const TArray<FLinearColor>& Pixels, const FIntPoint&
     return Out;
 }
 
-bool ReadSpec(const TSharedPtr<FJsonObject>& Payload, FSpec& Out, FString& OutError)
-{
-    Out.MinWidth = GetJsonIntField(Payload, TEXT("minWidth"), Out.MinWidth);
-    Out.MinHeight = GetJsonIntField(Payload, TEXT("minHeight"), Out.MinHeight);
-    Out.Aspect = GetJsonNumberField(Payload, TEXT("aspect"), Out.Aspect);
-    Out.AspectTolerance = GetJsonNumberField(Payload, TEXT("aspectTolerance"), Out.AspectTolerance);
-    Out.MinCount = GetJsonIntField(Payload, TEXT("minCount"), Out.MinCount);
-    Out.MaxCount = GetJsonIntField(Payload, TEXT("maxCount"), Out.MaxCount);
-    Out.MaxBytes = static_cast<int64>(GetJsonNumberField(Payload, TEXT("maxBytes"), static_cast<double>(Out.MaxBytes)));
-    Out.MinLuma = GetJsonNumberField(Payload, TEXT("minLuma"), Out.MinLuma);
-    Out.MaxLuma = GetJsonNumberField(Payload, TEXT("maxLuma"), Out.MaxLuma);
-    Out.MaxClipped = GetJsonNumberField(Payload, TEXT("maxClipped"), Out.MaxClipped);
-    Out.MinContrast = GetJsonNumberField(Payload, TEXT("minContrast"), Out.MinContrast);
-    Out.DuplicateFlip = GetJsonNumberField(Payload, TEXT("duplicateFlip"), Out.DuplicateFlip);
-    const TArray<FString> Formats = McpHandlerUtils::GetStringArrayField(Payload, TEXT("formats"));
-    if (Formats.Num() > 0)
-    {
-        Out.Formats.Reset();
-        for (const FString& Format : Formats)
-        {
-            Out.Formats.Add(Format.ToLower());
-        }
-    }
-    // A bound the caller sets moves the default of its pair to fit it ("at most three" lowers the default fewest to
-    // three, "at least 0.95 bright" raises the default brightest to 0.95); only two bounds the caller set can clash.
-    auto Given = [&Payload](const TCHAR* Field) { return Payload.IsValid() && Payload->HasField(Field); };
-    const bool bMinCount = Given(TEXT("minCount")), bMaxCount = Given(TEXT("maxCount"));
-    Out.MinCount = bMaxCount && !bMinCount ? FMath::Min(Out.MinCount, Out.MaxCount) : Out.MinCount;
-    Out.MaxCount = bMinCount && !bMaxCount ? FMath::Max(Out.MaxCount, Out.MinCount) : Out.MaxCount;
-    const bool bMinLuma = Given(TEXT("minLuma")), bMaxLuma = Given(TEXT("maxLuma"));
-    Out.MinLuma = bMaxLuma && !bMinLuma ? FMath::Min(Out.MinLuma, Out.MaxLuma) : Out.MinLuma;
-    Out.MaxLuma = bMinLuma && !bMaxLuma ? FMath::Max(Out.MaxLuma, Out.MinLuma) : Out.MaxLuma;
-    if (Out.MinWidth < 1 || Out.MinHeight < 1 || Out.Aspect <= 0.0 || Out.AspectTolerance < 0.0 || Out.MinCount < 0 ||
-        Out.MaxCount < Out.MinCount || Out.MaxBytes < 1 || Out.MinLuma > Out.MaxLuma || Out.DuplicateFlip < 0.0)
-    {
-        OutError = TEXT("The spec is not consistent: sizes, aspect, maxBytes and counts are positive, maxCount at least minCount, "
-                        "minLuma at most maxLuma (as given: a bound given alone moves its pair's default to fit).");
-        return false;
-    }
-    return true;
-}
-
 TSharedPtr<FJsonObject> AuditFiles(const TArray<FString>& Files, const FSpec& Spec, int32& OutFindings)
 {
     TArray<TSharedPtr<FJsonValue>> Images, Findings, Duplicates;
-    TArray<TArray<FLinearColor>> Small;
+    TArray<TArray<FLinearColor>> Small; // each image at CompareSize, or its own size where smaller
+    TArray<FIntPoint> SmallSizes;
     TArray<FString> SmallNames;
     for (const FString& File : Files)
     {
@@ -201,30 +158,41 @@ TSharedPtr<FJsonObject> AuditFiles(const TArray<FString>& Files, const FSpec& Sp
                 FString::Printf(TEXT("luma spread %.3f, under %.3f"), Exposure.Contrast, Spec.MinContrast))));
         }
         Images.Add(MakeShared<FJsonValueObject>(Row));
-        if (Size.X >= CompareSize.X && Size.Y >= CompareSize.Y)
-        {
-            Small.Add(Shrink(Pixels, Size, CompareSize));
-            SmallNames.Add(Name);
-        }
+        const FIntPoint Kept(FMath::Min(Size.X, CompareSize.X), FMath::Min(Size.Y, CompareSize.Y));
+        Small.Add(Shrink(Pixels, Size, Kept));
+        SmallSizes.Add(Kept);
+        SmallNames.Add(Name);
     }
     if (Files.Num() < Spec.MinCount || Files.Num() > Spec.MaxCount)
     {
         Findings.Add(MakeShared<FJsonValueObject>(Finding(FString(), TEXT("count"),
             FString::Printf(TEXT("%d images, not %d-%d"), Files.Num(), Spec.MinCount, Spec.MaxCount))));
     }
-    // Near duplicates: every pair, at the common size, by LDR-FLIP seen at the reference display.
-    double Ppd = 0.0;
-    FString PpdError;
-    McpLook::ReadPixelsPerDegree(MakeShared<FJsonObject>(), CompareSize, 60.f, Ppd, PpdError);
+    // Near duplicates: every pair of the images read, at the size they share (CompareSize, or the smaller of the two where
+    // one is smaller: no image is left out for being small), by LDR-FLIP seen at the reference display.
     double Closest = TNumericLimits<double>::Max();
     for (int32 I = 0; I < Small.Num(); ++I)
     {
         for (int32 J = I + 1; J < Small.Num(); ++J)
         {
-            McpFlip::FResult Flip;
+            const FIntPoint Common(FMath::Min(SmallSizes[I].X, SmallSizes[J].X), FMath::Min(SmallSizes[I].Y, SmallSizes[J].Y));
+            const bool bSame = SmallSizes[I] == Common && SmallSizes[J] == Common;
+            double Ppd = 0.0;
             FString Error;
-            if (!McpLook::Compare(Small[I], Small[J], CompareSize, McpLook::ESource::Ldr, Ppd, McpFlip::ETone::Aces, Flip, Error))
+            McpLook::ReadPixelsPerDegree(MakeShared<FJsonObject>(), Common, 60.f, Ppd, Error);
+            TArray<FLinearColor> ShrunkI, ShrunkJ; // only a pair of two sizes is brought to the one they share
+            if (!bSame)
             {
+                ShrunkI = Shrink(Small[I], SmallSizes[I], Common);
+                ShrunkJ = Shrink(Small[J], SmallSizes[J], Common);
+            }
+            McpFlip::FResult Flip;
+            if (!McpLook::Compare(bSame ? Small[I] : ShrunkI, bSame ? Small[J] : ShrunkJ, Common, McpLook::ESource::Ldr, Ppd, McpFlip::ETone::Aces, Flip, Error) ||
+                !FMath::IsFinite(Flip.Stats.Mean))
+            {
+                // A pair not compared is not known to be distinct: the set does not pass on it.
+                Findings.Add(MakeShared<FJsonValueObject>(Finding(SmallNames[J], TEXT("not_compared"),
+                    FString::Printf(TEXT("not compared with %s: %s"), *SmallNames[I], Error.IsEmpty() ? TEXT("the comparison is not a number") : *Error))));
                 continue;
             }
             Closest = FMath::Min(Closest, Flip.Stats.Mean);

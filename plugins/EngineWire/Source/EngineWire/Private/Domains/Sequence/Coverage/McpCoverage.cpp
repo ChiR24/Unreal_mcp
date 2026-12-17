@@ -1,12 +1,12 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// manage_sequence compile_coverage (McpCoverage.h): the beats read, setups placed and judged against every beat, the
-// continuity of every possible cut judged by the sequence rule set, the set cover solved by CP-SAT, the cameras and
-// cuts written as one undo step and proved.
+// manage_sequence compile_coverage (McpCoverage.h): setups placed and judged against every beat, the continuity of every
+// possible cut judged by the sequence rule set, the set cover solved by CP-SAT, the cameras and cuts written as one undo
+// step and proved (the beats read and the plan described in McpCoverageRequest.cpp).
 #include "Domains/Sequence/Coverage/McpCoverage.h"
 
+#include "Algo/BinarySearch.h"
 #include "Domains/Sequence/Cinematics/McpSeqCine.h"
-#include "Domains/Sequence/Coverage/McpCoverageReport.h"
 #include "Domains/Sequence/Coverage/McpCoverageScene.h"
 #include "Domains/Sequence/Coverage/McpCoverageWrite.h"
 #include "Editor.h"
@@ -19,73 +19,10 @@
 
 namespace McpCoverage
 {
-namespace CoverageHandler
+namespace
 {
-constexpr int32 MaxSubjects = 4;
-constexpr int32 MaxBeats = 64;
-constexpr int64 MaxCutViews = 50000;
-
-// The beats, in order, within the playback range; their subjects among the scene's (all of them when not named).
-FString ReadBeats(const TSharedPtr<FJsonObject>& Payload, const ULevelSequence& Sequence, const TArray<AActor*>& Subjects,
-                  TFunctionRef<AActor*(const FString&)> Find, TArray<FBeat>& Out)
-{
-    const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
-    if (!Payload->TryGetArrayField(TEXT("beats"), Rows) || Rows->Num() < 1 || Rows->Num() > MaxBeats)
-    {
-        return FString::Printf(TEXT("beats lists 1 to %d beats, each {start, end} in seconds from the playback start."), MaxBeats);
-    }
-    const UMovieScene* Scene = Sequence.GetMovieScene();
-    const FFrameRate Ticks = Scene->GetTickResolution();
-    const TRange<FFrameNumber> Range = Scene->GetPlaybackRange();
-    const FFrameNumber From = Range.GetLowerBoundValue(), To = Range.GetUpperBoundValue();
-    for (int32 I = 0; I < Rows->Num(); ++I)
-    {
-        const TSharedPtr<FJsonObject>* Row = nullptr;
-        double Start = 0, End = 0;
-        if (!(*Rows)[I]->TryGetObject(Row) || !(*Row)->TryGetNumberField(TEXT("start"), Start) || !(*Row)->TryGetNumberField(TEXT("end"), End) || End <= Start)
-        {
-            return FString::Printf(TEXT("beats[%d]: {start, end} in seconds, end after start."), I);
-        }
-        FBeat& Beat = Out.AddDefaulted_GetRef();
-        Beat.Start = From + Ticks.AsFrameNumber(Start);
-        Beat.End = From + Ticks.AsFrameNumber(End);
-        if (Beat.Start < From || Beat.End > To || (I > 0 && Beat.Start < Out[I - 1].End))
-        {
-            return FString::Printf(TEXT("beats[%d]: inside the playback range (%.2f s long), after the beat before."), I, Ticks.AsSeconds(To - From));
-        }
-        for (const FString& Name : McpHandlerUtils::GetStringArrayField(*Row, TEXT("subjects")))
-        {
-            const int32 S = Subjects.IndexOfByKey(Find(Name));
-            if (S == INDEX_NONE)
-            {
-                return FString::Printf(TEXT("beats[%d]: '%s' is not one of subjects."), I, *Name);
-            }
-            Beat.Subjects.AddUnique(S);
-        }
-        if (Beat.Subjects.IsEmpty())
-        {
-            for (int32 S = 0; S < Subjects.Num(); ++S)
-            {
-                Beat.Subjects.Add(S);
-            }
-        }
-        FString Size;
-        if ((*Row)->TryGetStringField(TEXT("size"), Size))
-        {
-            for (int32 Z = 0; Z < 3; ++Z)
-            {
-                Beat.Size = Size.Equals(ShotSizeName[Z], ESearchCase::IgnoreCase) ? Z : Beat.Size;
-            }
-            if (Beat.Size == INDEX_NONE)
-            {
-                return FString::Printf(TEXT("beats[%d]: size is close, medium or wide."), I);
-            }
-        }
-    }
-    return FString();
-}
-
-} // namespace CoverageHandler
+constexpr int64 MaxCutViews = 50000; // the cuts between the setups of consecutive beats one call judges
+} // namespace
 
 bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
             TSharedPtr<FMcpBridgeWebSocket> Socket, TFunctionRef<AActor*(const FString&)> Find)
@@ -132,6 +69,14 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
         Bridge.SendAutomationError(Socket, RequestId, Error, TEXT("INVALID_ARGUMENT"));
         return true;
     }
+    bool bDryRun = false;
+    Payload->TryGetBoolField(TEXT("dryRun"), bDryRun);
+    if (!bDryRun && !CoverageReplace::MaySpawnCamera(*World))
+    {
+        Bridge.SendAutomationError(Socket, RequestId, TEXT("The cameras would be spawned into the editor's current level, which is outside the paths this "
+                                                           "caller may change: make a level inside them current. Nothing changed."), TEXT("PATH_NOT_PERMITTED"));
+        return true;
+    }
     FScene Scene;
     BuildScene(*World, *Sequence, Subjects, Scene);
     const TArray<FSetup> Setups = MakeSetups(Scene, Beats);
@@ -152,28 +97,53 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
             }
         }
     }
-    // Every cut the edit could make, judged in one run of the continuity rules. Count them before the Cartesian
-    // product is held: a dense setup set over many beats can otherwise allocate gigabytes before the solver is reached.
+    // Every cut the edit could make, judged in one run of the continuity rules. A cut between the same two setups with
+    // the subjects where an earlier one had them is that cut again, judged once: a scene that holds still between beats
+    // has no more cuts to judge than its setups make pairs. They are counted before any is held: setups that cover many
+    // beats each would otherwise make a product of them past what one call can hold.
     int64 CutViews = 0;
-    for (int32 B = 0; B + 1 < Beats.Num(); ++B) { for (const int32 K : ByBeat[B]) { for (const int32 L : ByBeat[B + 1]) { CutViews += K != L; } } }
-    if (CutViews > MaxCutViews) {
-        Bridge.SendAutomationError(Socket, RequestId,
-            FString::Printf(TEXT("The setups cover consecutive beats in %lld possible cuts, over the %lld one call judges: use fewer beats or subjects."), CutViews, MaxCutViews),
-            TEXT("COVERAGE_TOO_LARGE"));
+    for (int32 B = 0; B + 1 < Beats.Num(); ++B)
+    {
+        CutViews += int64(ByBeat[B].Num()) * ByBeat[B + 1].Num();
+        for (const int32 K : ByBeat[B]) // each beat's setups ascending: a setup kept on is no cut
+        {
+            CutViews -= Algo::BinarySearch(ByBeat[B + 1], K) != INDEX_NONE ? 1 : 0;
+        }
+    }
+    if (CutViews > MaxCutViews)
+    {
+        Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The setups cover consecutive beats in %lld possible cuts, over the %lld one call judges: "
+                                                                           "use fewer beats or subjects. Nothing changed."), CutViews, MaxCutViews), TEXT("COVERAGE_TOO_LARGE"));
         return true;
     }
-    TArray<McpSeqAudit::FCutView> Views; TArray<FIntVector> Keys; // (beat, from, to)
+    TArray<McpSeqAudit::FCutView> Views;
+    TMap<FString, int32> Seen;
+    TArray<TPair<FIntVector, int32>> Keys; // (beat, from, to) and its view
     for (int32 B = 0; B + 1 < Beats.Num(); ++B)
     {
         for (const int32 K : ByBeat[B])
         {
             for (const int32 L : ByBeat[B + 1])
             {
-                if (K != L)
+                if (K == L)
                 {
-                    Views.Add(CutView(Scene, Setups[K].Camera, Setups[K].HorizontalFov(), Setups[L].Camera, Setups[L].HorizontalFov(), Beats[B + 1].Start));
-                    Keys.Add(FIntVector(B, K, L));
+                    continue;
                 }
+                const McpSeqAudit::FCutView View = CutView(Scene, Setups[K].Camera, Setups[K].HorizontalFov(), Setups[L].Camera, Setups[L].HorizontalFov(), Beats[B + 1].Start);
+                const FVector Second = View.Second.Get(FVector::ZeroVector); // set alike in every view: the scene's second subject
+                const FString Id = FString::Printf(TEXT("%d>%d|%.17g,%.17g,%.17g|%.17g,%.17g,%.17g|%.17g,%.17g,%.17g"), K, L, View.Main.X, View.Main.Y, View.Main.Z,
+                                                   Second.X, Second.Y, Second.Z, View.MainVelocity.X, View.MainVelocity.Y, View.MainVelocity.Z);
+                int32 Index = Views.Num();
+                if (const int32* Known = Seen.Find(Id))
+                {
+                    Index = *Known;
+                }
+                else
+                {
+                    Seen.Add(Id, Index);
+                    Views.Add(View);
+                }
+                Keys.Add({FIntVector(B, K, L), Index});
             }
         }
     }
@@ -185,11 +155,12 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
         return true;
     }
     TSet<FIntVector> Forbidden;
-    for (int32 I = 0; I < Judged.Num(); ++I)
+    for (const TPair<FIntVector, int32>& Key : Keys)
     {
-        if (Judged[I].bJump || Judged[I].bCrossed || Judged[I].bDirectionFlipped)
+        const McpSeqAudit::FCutJudgement& J = Judged[Key.Value];
+        if (J.bJump || J.bCrossed || J.bDirectionFlipped)
         {
-            Forbidden.Add(Keys[I]);
+            Forbidden.Add(Key.Key);
         }
     }
     Model.CutAllowed = [&Forbidden](int32 B, int32 From, int32 To) { return !Forbidden.Contains(FIntVector(B, From, To)); };
@@ -209,8 +180,6 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
         return true;
     }
     const TArray<FRun> Runs = RunsOf(Beats, Plan);
-    bool bDryRun = false;
-    Payload->TryGetBoolField(TEXT("dryRun"), bDryRun);
     TMap<int32, AActor*> Cameras;
     const FFrameRate Display = Sequence->GetMovieScene()->GetDisplayRate();
     TSharedPtr<FJsonObject> Written = McpHandlerUtils::CreateResultObject();
@@ -219,11 +188,8 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
         Bridge.SendAutomationError(Socket, RequestId, Error, Code);
         return true;
     }
-    const TSharedPtr<FJsonObject> Result = CoverageReport::DescribePlan(Scene, Beats, Setups, Runs, Plan, Cameras, Display);
-    if (Written->HasField(TEXT("undo")))
-    {
-        Result->SetField(TEXT("undo"), Written->TryGetField(TEXT("undo")));
-    }
+    const TSharedPtr<FJsonObject> Result = DescribePlan(Scene, Beats, Setups, Runs, Plan, Cameras, Display);
+    Result->Values.Append(Written->Values); // the undo block, and the cameras of an earlier run this one replaced
     Result->SetStringField(TEXT("sequencePath"), Sequence->GetOutermost()->GetName());
     Result->SetBoolField(TEXT("dryRun"), bDryRun);
     const bool bPass = Prove(Scene, Beats, Setups, Runs, bDryRun ? nullptr : &Cameras, Display, Result);

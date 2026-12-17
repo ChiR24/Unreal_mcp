@@ -3,7 +3,12 @@
 #include "Domains/LookDev/McpLookDev.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/Paths.h"
+
+#include <limits>
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpLookDevModelTest, "EngineWire.LookDev.Model", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpLookDevFitTest, "EngineWire.LookDev.Fit", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -124,7 +129,20 @@ bool FMcpLookDevModelTest::RunTest(const FString &) {
   TestTrue(TEXT("5 degrees reads bin 2 alone"), FMerl::ThetaDBins(5) == FIntPoint(2, 2));
   TestTrue(TEXT("5.1 degrees reads bins 2 and 3"), FMerl::ThetaDBins(5.1) == FIntPoint(2, 3));
   TestTrue(TEXT("15 degrees reads bin 7 alone"), FMerl::ThetaDBins(15) == FIntPoint(7, 7));
+  TestTrue(TEXT("85 degrees reads bin 42 alone (its centre in double precision)"), FMerl::ThetaDBins(85) == FIntPoint(42, 42));
   TestTrue(TEXT("160 degrees reads bins 79 and 80"), FMerl::ThetaDBins(160) == FIntPoint(79, 80));
+  // A proof frame sees the sphere in perspective: at 15 degrees its views lie 7.07 degrees either way, theta_d 3.96 to
+  // 11.04, bins 3 to 11; clear of the default training slices (5: bin 2, 25: bin 12), not of a training angle of 10.
+  TestTrue(FString::Printf(TEXT("the proof's views spread %.3f degrees"), ProofSpread()), FMath::Abs(ProofSpread() - 7.072) < 0.01);
+  TestTrue(TEXT("a proof frame at 15 degrees reads bins 3 to 11"), FMerl::ThetaDBins(15, ProofSpread()) == FIntPoint(3, 11));
+  TestTrue(TEXT("a training angle of 10 reads bins 4 and 5, inside it"), FMerl::ThetaDBins(10) == FIntPoint(4, 5));
+  const FFitOptions Defaults;
+  for (const double Held : Defaults.HeldOutAngles) {
+    for (const double Train : Defaults.TrainAngles) {
+      const FIntPoint H = FMerl::ThetaDBins(Held, ProofSpread()), T = FMerl::ThetaDBins(Train);
+      TestFalse(FString::Printf(TEXT("the default proof frame at %g shares no bin with training at %g"), Held, Train), H.X <= T.Y && T.X <= H.Y);
+    }
+  }
   // The lookup against a file laid out by hand, as the database publishes it (three int32 sizes 90, 90, 180, then every
   // red, every green and every blue double over its channel's scale, sample (theta_h, theta_d, phi_d) at
   // phi_d + 180 (theta_d + 90 theta_h)): a flat half everywhere but at four bins, so a lookup that read the axes in
@@ -166,6 +184,19 @@ bool FMcpLookDevModelTest::RunTest(const FString &) {
     const bool bRead = ReadAt(Case.Key.X, Case.Key.Y, Case.Key.Z, Got);
     TestTrue(FString::Printf(TEXT("the bin at %.4f %.4f %.4f reads %.2f %.2f %.2f (got %.4f %.4f %.4f)"), Case.Key.X, Case.Key.Y, Case.Key.Z, Case.Value.X, Case.Value.Y,
                              Case.Value.Z, Got.X, Got.Y, Got.Z), bRead && (Got - Case.Value).GetAbsMax() < 1e-6);
+  }
+  // A negative sample is the database's mark for one not measured and still reads; one that is not a finite number is
+  // refused, since the fit would turn it into an infinite cost and keep a slab from it.
+  Put(50, 50, 50, FVector3d(-1.0));
+  FMerl Marked;
+  TestTrue(TEXT("a sample marked not measured (negative) still reads"), Marked.Read(Bytes, TEXT("fixture.binary"), Why));
+  for (const double Bad : {std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+    Put(60, 10, 90, FVector3d(0.5, Bad, 0.5));
+    FMerl Refused;
+    FString RefusedWhy;
+    const bool bRead = Refused.Read(Bytes, TEXT("fixture.binary"), RefusedWhy);
+    TestTrue(FString::Printf(TEXT("a sample of %f is refused (%s)"), Bad, *RefusedWhy), !bRead && RefusedWhy.Contains(TEXT("not a finite number")));
+    Put(60, 10, 90, FVector3d(0.5));
   }
   return true;
 }

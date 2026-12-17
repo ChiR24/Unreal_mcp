@@ -44,8 +44,6 @@ FFrameCamera::FFrameCamera(UWorld &InWorld, const FVector &Location, const FRota
   Camera->bCaptureOnMovement = false;
   Camera->bAlwaysPersistRenderingState = true;
   Camera->FOVAngle = Fov;
-  Camera->ProjectionType = Options.bOrthographic ? ECameraProjectionMode::Orthographic : ECameraProjectionMode::Perspective;
-  Camera->OrthoWidth = Options.OrthoWidth;
   Camera->TextureTarget = Target.Get();
   // As show flag settings, which the component applies to its flags whenever it registers (UpdateShowFlags sets the
   // flags back to the archetype's and then applies these), so they hold through any re-registration; flags set on

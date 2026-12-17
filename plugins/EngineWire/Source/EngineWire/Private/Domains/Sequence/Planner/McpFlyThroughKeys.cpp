@@ -8,7 +8,6 @@
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Channels/MovieSceneDoubleChannel.h"
-#include "Channels/MovieSceneFloatChannel.h"
 #include "Domains/Sequence/Cinematics/McpSeqCine.h"
 #include "Domains/Sequence/McpSeqEditorSupport.h"
 #include "Foundation/BridgeHelpers/Actors/McpActorSpawnHelpers.h"
@@ -82,6 +81,30 @@ UMovieSceneCameraCutSection* CutTo(UMovieScene& MovieScene, const FGuid& Binding
     return Cut;
 }
 
+// The focal-length tracks on the camera's binding or a component's bound under it, which would play over the lens the
+// flight sets (as Sequencer plays a keyed lens over the component's): removed in the flight's step, as the flight's
+// transform track replaces the camera's own.
+void RemoveLensTracks(UMovieScene& MovieScene, const FGuid& Binding)
+{
+    TArray<UMovieSceneTrack*> Lens;
+    for (const FMovieSceneBinding& Bound : AsConst(MovieScene).GetBindings())
+    {
+        const FMovieScenePossessable* Possessable = MovieScene.FindPossessable(Bound.GetObjectGuid());
+        for (UMovieSceneTrack* Track : Bound.GetObjectGuid() == Binding || (Possessable && Possessable->GetParent() == Binding) ? Bound.GetTracks() : TArray<UMovieSceneTrack*>())
+        {
+            const UMovieSceneFloatTrack* Float = Cast<UMovieSceneFloatTrack>(Track);
+            if (Float && Float->GetPropertyName() == GET_MEMBER_NAME_CHECKED(UCineCameraComponent, CurrentFocalLength))
+            {
+                Lens.Add(Track);
+            }
+        }
+    }
+    for (UMovieSceneTrack* Track : Lens)
+    {
+        MovieScene.RemoveTrack(*Track);
+    }
+}
+
 void KeyFlight(UMovieScene3DTransformSection& Section, const FFlightKeys& Keys, FFrameRate Ticks, FFrameNumber Start)
 {
     TArrayView<FMovieSceneDoubleChannel*> Channels = Section.GetChannelProxy().GetChannels<FMovieSceneDoubleChannel>();
@@ -104,62 +127,12 @@ void KeyFlight(UMovieScene3DTransformSection& Section, const FFlightKeys& Keys, 
         Channels[Channel]->AutoSetTangents();
     }
 }
-// A focal-length track on the camera or one of its components wins over the component's lens at evaluation: a flight
-// planned at one focal length but played at the keyed one is not the framing that was planned. True when an active
-// such track keys a length other than the planned one (keys matching the plan are no conflict).
-bool ConflictingFocalTrack(UMovieScene& MovieScene, const FGuid& Binding, double FocalLength)
-{
-    if (!Binding.IsValid())
-    {
-        return false;
-    }
-    for (const FMovieSceneBinding& Bound : MovieScene.GetBindings())
-    {
-        const FMovieScenePossessable* Possessable = MovieScene.FindPossessable(Bound.GetObjectGuid());
-        if (Bound.GetObjectGuid() != Binding && !(Possessable && Possessable->GetParent() == Binding))
-        {
-            continue; // neither the camera nor one of its components
-        }
-        for (const UMovieSceneTrack* Track : Bound.GetTracks())
-        {
-            const UMovieSceneFloatTrack* Float = Track && !Track->IsEvalDisabled() ? Cast<UMovieSceneFloatTrack>(Track) : nullptr;
-            if (!Float || Float->GetPropertyName() != GET_MEMBER_NAME_CHECKED(UCineCameraComponent, CurrentFocalLength))
-            {
-                continue;
-            }
-            for (const UMovieSceneSection* Section : Float->GetAllSections())
-            {
-                const FMovieSceneFloatChannel* Channel = Section && Section->IsActive() ? Section->GetChannelProxy().GetChannel<FMovieSceneFloatChannel>(0) : nullptr;
-                if (!Channel)
-                {
-                    continue;
-                }
-                for (const FMovieSceneFloatValue& Value : Channel->GetData().GetValues())
-                {
-                    if (FMath::Abs(static_cast<double>(Value.Value) - FocalLength) > 0.01)
-                    {
-                        return true;
-                    }
-                }
-            }
-        }
-    }
-    return false;
-}
 } // namespace
 
 bool WriteFlight(ULevelSequence& Sequence, FFlyCamera& Camera, const FFlightKeys& Keys, const TSharedPtr<FJsonObject>& Result,
                  FString& OutCode, FString& OutError)
 {
     UMovieScene* MovieScene = Sequence.GetMovieScene();
-    if (Camera.Actor && Camera.FocalLength > 0.0 &&
-        ConflictingFocalTrack(*MovieScene, McpSequenceCinematics::FindExistingBinding(&Sequence, Camera.Actor, Camera.Actor->GetWorld()), Camera.FocalLength))
-    {
-        OutCode = TEXT("FOCAL_TRACK_CONFLICT");
-        OutError = TEXT("The camera has a keyed focal-length track whose keys differ from focalLength: they would play instead of the lens the flight was "
-                        "planned with. Remove the track or key it to the planned length first. Nothing was changed.");
-        return false;
-    }
     TArray<UObject*> Touched = {&Sequence, MovieScene};
     if (Camera.Actor)
     {
@@ -206,6 +179,7 @@ bool WriteFlight(ULevelSequence& Sequence, FFlyCamera& Camera, const FFlightKeys
     {
         Cine->Modify(); // in this undo step: undoing the flight gives back a camera's own lens and focus
         Cine->SetCurrentFocalLength(static_cast<float>(Camera.FocalLength));
+        RemoveLensTracks(*MovieScene, Binding); // the lens planned is the lens played
         if (Camera.FocusOn)
         {
             Cine->FocusSettings.FocusMethod = ECameraFocusMethod::Tracking;

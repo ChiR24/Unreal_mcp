@@ -66,7 +66,8 @@ FVector3d Compress(const FVector3d &F, double CosI, double Tau) {
 // database's, dense at the peak) and phi_d; each sample weighted by the pixels it stands for (the sphere's normals
 // about the half vector, d(omega_N) = sin(theta_h) d(theta_h) d(phi_d), foreshortened by cos(theta_v)), one in total
 // per frame. Views past 80 degrees (the frame's rim) and mirror-image phi_d (an isotropic BRDF's) are left out.
-TArray<FSample> Samples(const FMerl &Merl, const TArray<double> &Angles, double Tau) {
+// OutFrames: how many of the frames hold any measured sample.
+TArray<FSample> Samples(const FMerl &Merl, const TArray<double> &Angles, double Tau, int32 *OutFrames = nullptr) {
   constexpr int32 Rings = 40, Spokes = 24;
   const double MinCosV = FMath::Cos(FMath::DegreesToRadians(80.0));
   TArray<FSample> Out;
@@ -86,18 +87,14 @@ TArray<FSample> Samples(const FMerl &Merl, const TArray<double> &Angles, double 
         if (L.Z <= 0 || V.Z < MinCosV || !Merl.Eval(L, V, F)) {
           continue;
         }
-        FSample S;
-        S.L = L;
-        S.V = V;
-        S.CosI = L.Z;
-        S.Target = Compress(F, L.Z, Tau);
-        S.Weight = V.Z * FMath::Sin(Th) * DTh;
-        Total += S.Weight;
-        Out.Add(S);
+        Total += Out.Add_GetRef(FSample{L, V, Compress(F, L.Z, Tau), L.Z, V.Z * FMath::Sin(Th) * DTh}).Weight;
       }
     }
     for (int32 I = First; I < Out.Num(); ++I) {
       Out[I].Weight = FMath::Sqrt(Out[I].Weight / Total); // the residual's factor: its square sums to 1 over the frame
+    }
+    if (OutFrames && Out.Num() > First) {
+      ++*OutFrames;
     }
   }
   return Out;
@@ -199,15 +196,35 @@ FRun Marquardt(const TArray<FSample> &S, FParams X, double Tau, const FShading &
 } // namespace LookDevFit
 
 double Error(const FMerl &Merl, const FSlab &Slab, const TArray<double> &Angles, double Tau, const FShading &Sh, int32 *OutSamples) {
-  const TArray<LookDevFit::FSample> S = LookDevFit::Samples(Merl, Angles, Tau);
+  int32 Frames = 0;
+  const TArray<LookDevFit::FSample> S = LookDevFit::Samples(Merl, Angles, Tau, &Frames);
   if (OutSamples) {
     *OutSamples = S.Num();
   }
   if (S.IsEmpty()) {
-    return 0;
+    return 0; // no sample to measure: OutSamples 0 says so
   }
   TArray<double> R;
-  return FMath::Sqrt(2 * LookDevFit::Residuals(S, Slab, Tau, Sh, R) / (3.0 * Angles.Num())); // weighted RMS over the frames' pixels
+  // Weighted RMS over the pixels of the frames measured: each such frame's weights square-sum to 1.
+  return FMath::Sqrt(2 * LookDevFit::Residuals(S, Slab, Tau, Sh, R) / (3.0 * Frames));
+}
+
+bool FramesMeasured(const FMerl &Merl, const TArray<double> &Angles, double Tau, const TCHAR *Field, FString &OutWhy) {
+  for (const double Angle : Angles) {
+    const TArray<LookDevFit::FSample> S = LookDevFit::Samples(Merl, TArray<double>{Angle}, Tau);
+    if (S.IsEmpty()) {
+      OutWhy = FString::Printf(TEXT("%s: the measurement holds no sample at %g degrees (its theta_d = %g slice), so nothing there can be fitted or judged"), Field, Angle,
+                               Angle / 2);
+      return false;
+    }
+    for (const LookDevFit::FSample &One : S) {
+      if (!FMath::IsFinite(One.Target.X) || !FMath::IsFinite(One.Target.Y) || !FMath::IsFinite(One.Target.Z)) {
+        OutWhy = FString::Printf(TEXT("%s: at %g degrees a sample of the measurement compressed at tau %g is not a finite number (too large for that tau)"), Field, Angle, Tau);
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 bool Fit(const FMerl &Merl, const FFitOptions &Options, FFitReport &Out, FString &OutWhy) {
@@ -217,7 +234,8 @@ bool Fit(const FMerl &Merl, const FFitOptions &Options, FFitReport &Out, FString
     OutWhy = TEXT("the fit needs tau > 0, at least one training elevation and one iteration");
     return false;
   }
-  const TArray<FSample> S = Samples(Merl, Options.TrainAngles, Options.Tau);
+  int32 TrainFrames = 0;
+  const TArray<FSample> S = Samples(Merl, Options.TrainAngles, Options.Tau, &TrainFrames);
   if (S.Num() < 4 * Params) {
     OutWhy = FString::Printf(TEXT("only %d measured samples at the training elevations"), S.Num());
     return false;
@@ -245,12 +263,18 @@ bool Fit(const FMerl &Merl, const FFitOptions &Options, FFitReport &Out, FString
   for (int32 I = 1; I < Runs.Num(); ++I) {
     Best = Runs[I].Cost < Runs[Best].Cost ? I : Best;
   }
+  // A cost that is not a finite number at every start (a measurement too large for tau) took no step from where it
+  // began: there is no fit to keep.
+  if (!FMath::IsFinite(Runs[Best].Cost)) {
+    OutWhy = FString::Printf(TEXT("the fit's cost is not a finite number from any start (tau %g against the measurement's largest samples); nothing was fitted"), Options.Tau);
+    return false;
+  }
   Out.Slab = ToSlab(Runs[Best].X, Options.Shading);
   Out.Samples = S.Num();
   Out.Iterations = Runs[Best].Iterations;
   Out.Starts = Starts.Num();
-  Out.TrainError = FMath::Sqrt(2 * Runs[Best].Cost / (3.0 * Options.TrainAngles.Num()));
-  Out.HeldOutError = Error(Merl, Out.Slab, Options.HeldOutAngles, Options.Tau, Options.Shading);
+  Out.TrainError = FMath::Sqrt(2 * Runs[Best].Cost / (3.0 * TrainFrames));
+  Out.HeldOutError = Error(Merl, Out.Slab, Options.HeldOutAngles, Options.Tau, Options.Shading, &Out.HeldOutSamples);
   Out.Seconds = FPlatformTime::Seconds() - Start;
   return true;
 }

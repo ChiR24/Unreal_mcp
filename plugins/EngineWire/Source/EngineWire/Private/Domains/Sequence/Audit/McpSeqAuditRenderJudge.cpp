@@ -8,6 +8,7 @@
 
 #include "Domains/Inspect/Look/McpLook.h"
 #include "Domains/Inspect/Look/McpLookCamera.h"
+#include "Domains/Sequence/Planner/McpAutoEditPose.h"
 #include "Foundation/Image/McpFlip.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
@@ -19,6 +20,7 @@
 #include "MovieSceneTimeHelpers.h"
 #include "Sections/MovieSceneCameraCutSection.h"
 #include "Tracks/MovieSceneCameraCutTrack.h"
+#include "UObject/Package.h"
 
 namespace McpSeqAudit::Readback
 {
@@ -34,7 +36,7 @@ TArray<FCutRange> CutsOf(ULevelSequence& Sequence, UWorld& World, TArray<AActor*
     const FFrameRate Ticks = Scene->GetTickResolution();
     const FFrameRate Display = Scene->GetDisplayRate();
     const TRange<FFrameNumber> Playback = Scene->GetPlaybackRange();
-    const auto ToDisplay = [&](FFrameNumber At) { return FFrameRate::TransformTime(FFrameTime(At), Ticks, Display).RoundToFrame().Value; };
+    const auto ToDisplay = [&](FFrameNumber At) { return McpAutoEdit::ShownFrom(At, Ticks, Display); }; // a cut plays from its first whole frame to the next's
     for (const UMovieSceneSection* Section : Track->GetAllSections())
     {
         const UMovieSceneCameraCutSection* Cut = Cast<UMovieSceneCameraCutSection>(Section);
@@ -252,10 +254,11 @@ FJudged JudgeFrame(ULevelSequence& Sequence, UWorld& World, const FCutRange& Cut
         if (Camera == Cut.Camera)
         {
             J.Own = Mean;
-            // What the cut's camera draws in the editor now, as compared, for a person to set beside the render.
+            // What the cut's camera draws in the editor now, as compared, for a person to set beside the render: under the
+            // sequence's package path, so two sequences of one name in different folders never write over each other's.
             FString WriteError;
             const FString Stem = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("EngineWire/RenderReadback") /
-                FString::Printf(TEXT("%s_%04lld_expected"), *Sequence.GetName(), static_cast<long long>(Frame)));
+                FString::Printf(TEXT("%s_%04lld_expected"), *Sequence.GetOutermost()->GetName().Mid(1), static_cast<int64>(Frame)));
             McpLook::WriteCapture(Stem, Drawn, Size, McpLook::ESource::Ldr, J.Expected, WriteError);
         }
         else if (Mean < J.BestOther)

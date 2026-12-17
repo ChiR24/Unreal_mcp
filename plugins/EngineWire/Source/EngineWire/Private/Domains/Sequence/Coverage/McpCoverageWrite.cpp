@@ -10,7 +10,6 @@
 #include "Foundation/BridgeHelpers/Actors/McpActorMove.h"
 #include "Foundation/BridgeHelpers/Actors/McpActorSpawnHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
-#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "LevelSequence.h"
 #include "MovieScene.h"
@@ -21,11 +20,6 @@ namespace McpCoverage
 {
 namespace CoverageWrite
 {
-int64 DisplayFrame(const FFrameRate& Ticks, const FFrameRate& Display, FFrameNumber At)
-{
-    return FFrameRate::TransformTime(FFrameTime(At), Ticks, Display).RoundToFrame().Value;
-}
-
 // A camera as written: where it stands and the frame its lens gives.
 FSetup AsWritten(const FSetup& Planned, AActor& Camera)
 {
@@ -67,16 +61,19 @@ bool WriteCoverage(ULevelSequence& Sequence, const TArray<FSetup>& Setups, const
                    const FString& Prefix, TMap<int32, AActor*>& OutCameras, const TSharedPtr<FJsonObject>& Result, FString& OutCode,
                    FString& OutError)
 {
+    using namespace CoverageReplace;
     UMovieScene* MovieScene = Sequence.GetMovieScene();
-    UWorld* World = McpHandlerUtils::GetEditorWorld();
-    if (World && !McpCapabilityPrincipal::ActiveRequestPermitsObject(World->GetCurrentLevel()))
+    UMovieSceneCameraCutTrack* Cuts = Cast<UMovieSceneCameraCutTrack>(MovieScene->GetCameraCutTrack());
+    UWorld* World = McpHandlerUtils::GetEditorWorld(); // the handler refused already without one
+    const TArray<AActor*> Replaced = World ? Earlier(Sequence, *World, Prefix) : TArray<AActor*>();
+    OutError = World ? NameTaken(*World, Prefix, Plan.Used.Num(), Replaced) : FString();
+    if (!OutError.IsEmpty())
     {
-        OutCode = TEXT("PATH_NOT_PERMITTED");
-        OutError = TEXT("The cameras would be spawned in the current level, which is outside your allowed paths. Nothing was changed.");
+        OutCode = TEXT("ACTOR_NAME_TAKEN");
         return false;
     }
-    UMovieSceneCameraCutTrack* Cuts = Cast<UMovieSceneCameraCutTrack>(MovieScene->GetCameraCutTrack());
     TArray<UObject*> Touched = {&Sequence, MovieScene};
+    Touched.Append(Replaced);
     if (Cuts)
     {
         Touched.Add(Cuts);
@@ -88,6 +85,13 @@ bool WriteCoverage(ULevelSequence& Sequence, const TArray<FSetup>& Setups, const
         OutError = Transaction.GetRefusalDetail();
         return false;
     }
+    // A run again takes the earlier run's place: its cameras and their bindings go, so none stacks beside the new ones.
+    TArray<FString> ReplacedLabels;
+    for (AActor* Camera : Replaced)
+    {
+        ReplacedLabels.Add(Camera->GetActorLabel());
+        Retire(Sequence, *MovieScene, *Camera);
+    }
     for (int32 I = 0; I < Plan.Used.Num(); ++I)
     {
         const FSetup& Setup = Setups[Plan.Used[I]];
@@ -96,9 +100,9 @@ bool WriteCoverage(ULevelSequence& Sequence, const TArray<FSetup>& Setups, const
         UCineCameraComponent* Cine = Camera ? Camera->GetCineCameraComponent() : nullptr;
         if (!Cine)
         {
-            Transaction.TakeBack();
+            Transaction.TakeBack(); // the cameras spawned before it, and the earlier ones, as they were
             OutCode = TEXT("SPAWN_FAILED");
-            OutError = FString::Printf(TEXT("The camera %s could not be spawned."), *Label);
+            OutError = FString::Printf(TEXT("The camera %s could not be spawned; nothing changed."), *Label);
             return false;
         }
         Cine->SetCurrentFocalLength(static_cast<float>(Setup.FocalLength));
@@ -113,7 +117,7 @@ bool WriteCoverage(ULevelSequence& Sequence, const TArray<FSetup>& Setups, const
     {
         Transaction.TakeBack();
         OutCode = TEXT("CUT_TRACK_FAILED");
-        OutError = TEXT("The sequence would not take a camera cut track.");
+        OutError = TEXT("The sequence would not take a camera cut track; nothing changed.");
         return false;
     }
     const TArray<UMovieSceneSection*> Old = Cuts->GetAllSections(); // the coverage owns the cuts
@@ -129,15 +133,19 @@ bool WriteCoverage(ULevelSequence& Sequence, const TArray<FSetup>& Setups, const
             : nullptr;
         if (!Cut)
         {
-            Transaction.TakeBack();
+            Transaction.TakeBack(); // the old cuts back, the cameras gone
             OutCode = TEXT("CUT_TRACK_FAILED");
-            OutError = TEXT("A camera cut could not be added.");
+            OutError = TEXT("A camera cut could not be added; nothing changed.");
             return false;
         }
         Cut->SetRange(TRange<FFrameNumber>(Run.Start, Run.End));
     }
     MovieScene->Modify();
     Sequence.MarkPackageDirty();
+    if (ReplacedLabels.Num() > 0)
+    {
+        Result->SetArrayField(TEXT("replacedCameras"), McpHandlerUtils::ToJsonStringArray(ReplacedLabels));
+    }
     Transaction.DescribeInto(Result);
     return true;
 }
@@ -185,7 +193,7 @@ bool Prove(const FScene& Scene, const TArray<FBeat>& Beats, const TArray<FSetup>
         Crossings += J.bCrossed ? 1 : 0;
         Flips += J.bDirectionFlipped ? 1 : 0;
         const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
-        Row->SetNumberField(TEXT("frame"), DisplayFrame(Scene.Ticks, Display, Runs[I + 1].Start));
+        Row->SetNumberField(TEXT("frame"), McpAutoEdit::ShownFrom(Runs[I + 1].Start, Scene.Ticks, Display)); // the new shot's first frame
         Row->SetNumberField(TEXT("angleDegrees"), FMath::RoundToDouble(J.AngleDegrees * 10.0) / 10.0);
         Row->SetNumberField(TEXT("sizeRatio"), FMath::RoundToDouble(J.SizeRatio * 1000.0) / 1000.0);
         Row->SetBoolField(TEXT("jump"), J.bJump);

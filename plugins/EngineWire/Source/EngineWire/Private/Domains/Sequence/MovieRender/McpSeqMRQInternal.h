@@ -44,6 +44,9 @@ FString GetJobId(UMoviePipelineExecutorJob *Job);
 bool CompileRenderGraph(UMoviePipelineExecutorJob *Job, FString &OutMessage, FString &OutCode);
 bool IsCompiledGraphJob(UMoviePipelineExecutorJob *Job);
 FString CompiledGraphPath(UMoviePipelineExecutorJob *Job);
+// The graph CompileRenderGraph saved for a job that is then refused and taken out again (create_render_job), deleted
+// so no asset outlives the job: true when none is left, else OutLeft names it.
+bool DeleteCompiledGraph(UMoviePipelineExecutorJob *Job, FString &OutLeft);
 bool LoadRequiredModule(const TCHAR *ModuleName, FString &OutMessage,
                         FString &OutCode);
 UMoviePipelineQueueSubsystem *GetQueueSubsystem(FString &OutMessage,

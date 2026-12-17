@@ -50,6 +50,12 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     }
     double Threshold = DefaultRenderFlipThreshold;
     Payload->TryGetNumberField(TEXT("renderFlipThreshold"), Threshold);
+    if (!(Threshold >= MinRenderFlipThreshold && Threshold <= 1.0)) // refused whether or not render runs
+    {
+        Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("renderFlipThreshold is a mean FLIP error from %g to 1."), MinRenderFlipThreshold),
+                                   TEXT("INVALID_ARGUMENT"));
+        return true;
+    }
     if (Checks.Contains(TEXT("render")))
     {
         FString Error;
@@ -57,11 +63,6 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
         {
             Bridge.SendAutomationError(Socket, RequestId, FramesDir.IsEmpty() ? FString(TEXT("The render check reads a render back: give framesDir, the folder it wrote its frames to.")) : Error,
                                        FramesDir.IsEmpty() ? TEXT("INVALID_ARGUMENT") : TEXT("FRAMES_NOT_FOUND"));
-            return true;
-        }
-        if (!(Threshold > 0.0 && Threshold <= 1.0))
-        {
-            Bridge.SendAutomationError(Socket, RequestId, TEXT("renderFlipThreshold is a mean FLIP error in (0, 1]."), TEXT("INVALID_ARGUMENT"));
             return true;
         }
     }

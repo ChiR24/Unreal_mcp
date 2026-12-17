@@ -3,7 +3,6 @@
 #include "Domains/Toon/McpToonLook.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
-#include "Foundation/McpCapabilityPrincipal.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -135,25 +134,21 @@ UMaterial *Shared(const TCHAR *Name, bool bProbe, bool bBuild, FString &OutWhy) 
     FAssetRegistryModule::AssetCreated(Material);
     bChanged = true;
   } else if (UMaterialExpressionCustom *Custom = FindCustom(*Material); !Custom || Custom->Code != ShaderCode(bProbe)) {
-    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Material)) {
-      OutWhy = FString::Printf(TEXT("%s is outside your allowed paths"), *PackageName);
-      return nullptr;
-    }
     // A material from another build: its graph rebuilt whole, since the inputs may have changed with the code.
     Material->Modify();
     MCP_GET_MATERIAL_EXPRESSIONS(Material).Empty();
     Build(*Material, bProbe);
     bChanged = true;
   }
-  // A retry after a failed save finds the rebuilt graph already in memory (bChanged stays false) but still unsaved:
-  // the dirty package is what says the disk copy is not this graph, so saving must not be skipped then.
-  if (bChanged || (Material->GetOutermost() && Material->GetOutermost()->IsDirty())) {
+  if (bChanged) {
     Material->PreEditChange(nullptr);
     Material->PostEditChange();
-    if (!McpSafeAssetSave(Material)) {
-      OutWhy = FString::Printf(TEXT("%s could not be saved"), *PackageName);
-      return nullptr;
-    }
+  }
+  // A rebuild whose save failed is current in memory alone (a call after it finds the code it wants): the next compile
+  // saves it, before an instance of it is. The audit writes nothing.
+  if (bBuild && (bChanged || Material->GetOutermost()->IsDirty()) && !McpSafeAssetSave(Material)) {
+    OutWhy = FString::Printf(TEXT("%s could not be saved"), *PackageName);
+    return nullptr;
   }
   if (GShaderCompilingManager) {
     GShaderCompilingManager->FinishAllCompilation();
@@ -166,6 +161,10 @@ UMaterial *Shared(const TCHAR *Name, bool bProbe, bool bBuild, FString &OutWhy) 
   return Material;
 }
 } // namespace
+
+TArray<FString> LookPackages(const FString &Name) {
+  return {FString(Folder) / TEXT("M_ToonLook"), FString(Folder) / TEXT("M_ToonProbe"), FString(Folder) / (TEXT("MI_Toon_") + Name)};
+}
 
 UMaterial *LookMaterial(FString &OutWhy) { return Shared(TEXT("M_ToonLook"), false, true, OutWhy); }
 UMaterial *ProbeMaterial(FString &OutWhy) { return Shared(TEXT("M_ToonProbe"), true, true, OutWhy); }
@@ -230,18 +229,10 @@ bool ReadParams(const UMaterialInstanceConstant &Instance, FParams &Out) {
   return true;
 }
 
-UMaterialInstanceConstant *ToonInstance(UObject *Object) {
-  UMaterialInstanceConstant *I = Cast<UMaterialInstanceConstant>(Object);
-  return I && I->GetMaterial() && I->GetMaterial()->GetName() == TEXT("M_ToonLook") ? I : nullptr;
-}
-
 APostProcessVolume *FindVolume(UWorld &World, bool bCreate, bool &bOutMade) {
   bOutMade = false;
   APostProcessVolume *Unbound = nullptr;
   for (TActorIterator<APostProcessVolume> It(&World); It; ++It) {
-    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)) {
-      continue; // a volume in another team's level is absent to this caller, never read or reused
-    }
     if (It->Tags.Contains(VolumeTag)) {
       return *It;
     }
@@ -252,10 +243,6 @@ APostProcessVolume *FindVolume(UWorld &World, bool bCreate, bool &bOutMade) {
   }
   FActorSpawnParameters Params;
   Params.ObjectFlags |= RF_Transactional;
-  Params.OverrideLevel = World.PersistentLevel; // the world itself is held to the caller; a current sublevel may not be
-  if (World.PersistentLevel) {
-    World.PersistentLevel->Modify();
-  }
   APostProcessVolume *Made = World.SpawnActor<APostProcessVolume>(Params);
   if (Made) {
     Made->bUnbound = true;
@@ -265,24 +252,35 @@ APostProcessVolume *FindVolume(UWorld &World, bool bCreate, bool &bOutMade) {
   return Made;
 }
 
+namespace {
+bool IsLook(const UObject *Object) {
+  const UMaterialInstanceConstant *I = Cast<UMaterialInstanceConstant>(Object);
+  return I && I->GetMaterial() && I->GetMaterial()->GetName() == TEXT("M_ToonLook");
+}
+} // namespace
+
 UMaterialInstanceConstant *InstanceOn(const APostProcessVolume &Volume) {
   for (const FWeightedBlendable &B : Volume.Settings.WeightedBlendables.Array) {
-    if (UMaterialInstanceConstant *I = ToonInstance(B.Object)) {
-      return I;
+    if (IsLook(B.Object)) {
+      return Cast<UMaterialInstanceConstant>(B.Object);
     }
   }
   return nullptr;
 }
 
-void SetLookWeight(APostProcessVolume &Volume, UMaterialInstanceConstant *Instance, float Weight, bool bReplaceOtherLooks) {
-  if (bReplaceOtherLooks) {
-    for (int32 I = Volume.Settings.WeightedBlendables.Array.Num() - 1; I >= 0; --I) {
-      UObject *Object = Volume.Settings.WeightedBlendables.Array[I].Object;
-      if (Object != Instance && ToonInstance(Object)) {
-        Volume.Settings.WeightedBlendables.Array.RemoveAt(I);
-      }
+void KeepOnlyLook(FWeightedBlendables &Blendables, UMaterialInstanceConstant *Instance) {
+  // A look kept under another name before draws no more: two looks on one volume would both draw, and the audit judge one.
+  Blendables.Array.RemoveAll([Instance](const FWeightedBlendable &B) { return B.Object != Instance && IsLook(B.Object); });
+  for (FWeightedBlendable &B : Blendables.Array) {
+    if (B.Object == Instance) {
+      B.Weight = 1.f;
+      return;
     }
   }
+  Blendables.Array.Add(FWeightedBlendable(1.f, Instance));
+}
+
+void SetLookWeight(APostProcessVolume &Volume, UMaterialInstanceConstant *Instance, float Weight) {
   for (FWeightedBlendable &B : Volume.Settings.WeightedBlendables.Array) {
     if (B.Object == Instance) {
       B.Weight = Weight;

@@ -8,6 +8,7 @@
 #include "Channels/MovieSceneChannelProxy.h"
 #include "Channels/MovieSceneDoubleChannel.h"
 #include "Channels/MovieSceneFloatChannel.h"
+#include "CineCameraComponent.h"
 #include "Components/SceneComponent.h"
 #include "Domains/Sequence/Cinematics/McpSeqCine.h"
 #include "GameFramework/Actor.h"
@@ -32,15 +33,15 @@ FPoseTrack TrackOf(ULevelSequence& Sequence, AActor& Actor)
     {
         Out.Local = Root->GetRelativeTransform();
         Out.Mount = Holder->GetSocketTransform(Root->GetAttachSocketName()).GetRelativeTransform(Parent->GetActorTransform());
+        Out.Parent = MakeShared<FPoseTrack>(TrackOf(Sequence, *Parent));
         Out.bAbsoluteLocation = Root->IsUsingAbsoluteLocation();
         Out.bAbsoluteRotation = Root->IsUsingAbsoluteRotation();
         Out.bAbsoluteScale = Root->IsUsingAbsoluteScale();
-        Out.Parent = MakeShared<FPoseTrack>(TrackOf(Sequence, *Parent));
     }
     const FGuid Binding = McpSequenceCinematics::FindExistingBinding(&Sequence, &Actor, Actor.GetWorld());
     UMovieScene* MovieScene = Sequence.GetMovieScene();
     const UMovieScene3DTransformTrack* Track = Binding.IsValid() && MovieScene ? MovieScene->FindTrack<UMovieScene3DTransformTrack>(Binding) : nullptr;
-    if (Track && !Track->IsEvalDisabled())
+    if (Track && !Track->IsEvalDisabled()) // a track switched off (or muted) plays nothing
     {
         for (UMovieSceneSection* Section : Track->GetAllSections())
         {
@@ -83,6 +84,7 @@ FTransform PoseAt(const FPoseTrack& Track, FFrameTime Time)
     {
         return Pose;
     }
+    // As USceneComponent composes a component on its parent: an axis held absolute is its own value, not the parent's.
     FTransform World = Pose * Track.Mount * PoseAt(*Track.Parent, Time);
     if (Track.bAbsoluteLocation)
     {
@@ -116,8 +118,10 @@ bool KeyedFloatAt(ULevelSequence& Sequence, AActor& Actor, FName Property, FFram
         }
         for (const UMovieSceneTrack* Track : Bound.GetTracks())
         {
-            const UMovieSceneFloatTrack* Float = Track && !Track->IsEvalDisabled() ? Cast<UMovieSceneFloatTrack>(Track) : nullptr;
-            for (const UMovieSceneSection* Section : Float && Float->GetPropertyName() == Property ? Float->GetAllSections() : TArray<UMovieSceneSection*>())
+            // A track switched off (or muted) plays nothing: the component's own value plays.
+            const UMovieSceneFloatTrack* Float = Cast<UMovieSceneFloatTrack>(Track);
+            const bool bPlays = Float && !Float->IsEvalDisabled() && Float->GetPropertyName() == Property;
+            for (const UMovieSceneSection* Section : bPlays ? Float->GetAllSections() : TArray<UMovieSceneSection*>())
             {
                 const FMovieSceneFloatChannel* Channel = Section && Section->IsActive() && Section->GetRange().Contains(Time.FrameNumber)
                                                              ? Section->GetChannelProxy().GetChannel<FMovieSceneFloatChannel>(0) : nullptr;
@@ -131,5 +135,12 @@ bool KeyedFloatAt(ULevelSequence& Sequence, AActor& Actor, FName Property, FFram
         }
     }
     return false;
+}
+
+double PlayedFocalLength(const FCameraLensSettings& Lens, double Value)
+{
+    // As UCineCameraComponent::RecalcDerivedData, which its setter runs: the longest first raised to the shortest if below.
+    const double Shortest = Lens.MinFocalLength;
+    return FMath::Clamp(Value, Shortest, FMath::Max(Shortest, static_cast<double>(Lens.MaxFocalLength)));
 }
 } // namespace McpAutoEdit
