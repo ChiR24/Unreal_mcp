@@ -53,4 +53,23 @@ describe('undo and redo of a step that changed a Blueprint', () => {
     // Named, never compiled here: a compile could clear the history redo needs.
     expect(after).not.toContain('McpSafeCompileBlueprint');
   });
+
+  // A Blueprint's own copy of an inherited component is dropped by a compile once it no longer differs from the
+  // parent's, and moved out of the Blueprint. A step that recorded it would move it back and write it, while nothing
+  // lists it as an override: redo after an undo and a compile answered "Redid" and the component kept the parent's
+  // value. Refused before anything is applied, by every undo across steps.
+  it('refuse a step that writes an inherited component\'s override a compile has dropped', () => {
+    const applied = transactions.indexOf('const bool bDone = bUndo ? GEditor->UndoTransaction() : GEditor->RedoTransaction();');
+    const refusal = transactions.indexOf('if (McpStepWritesDroppedOverride(Step, &Dropped)) {');
+    expect(refusal).toBeGreaterThan(-1);
+    expect(refusal).toBeLessThan(applied);
+    expect(transactions.slice(refusal, applied)).toContain('TEXT("OVERRIDE_DROPPED")');
+    const guard = readFileSync('plugins/EngineWire/Source/EngineWire/Private/Safety/McpSafeOperationsEnumUndo.h', 'utf8').replace(/\r\n/gu, '\n');
+    expect(guard).toContain('Object->HasAnyFlags(RF_InheritableComponentTemplate) && Object->GetOutermost() == GetTransientPackage()');
+    const checkpoint = readFileSync('plugins/EngineWire/Source/EngineWire/Private/Domains/ControlEditor/Checkpoint/McpEditorCheckpoint.cpp', 'utf8').replace(/\r\n/gu, '\n');
+    expect(checkpoint.indexOf('return McpStepWritesDroppedOverride(Step);')).toBeLessThan(checkpoint.indexOf('if (!GEditor->UndoTransaction())'));
+    expect(checkpoint).toContain('TEXT("OVERRIDE_DROPPED")');
+    const barrier = readFileSync('plugins/EngineWire/Source/EngineWire/Private/Core/Security/McpWriteBarrier.cpp', 'utf8').replace(/\r\n/gu, '\n');
+    expect(barrier).toContain('if (McpStepRestoresEnum(Top) || McpStepWritesDroppedOverride(Top))');
+  });
 });

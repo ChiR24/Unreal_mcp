@@ -111,6 +111,16 @@ void Rollback(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWebSocket> Socket
                                *(*Enum)->GetContext().Title.ToString()), Result);
         return;
     }
+    if (const FTransaction* const* Stale = Steps.FindByPredicate([](const FTransaction* Step) { return McpStepWritesDroppedOverride(Step); }))
+    {
+        Refuse(Self, Socket, RequestId, TEXT("OVERRIDE_DROPPED"),
+               FString::Printf(TEXT("'%s' writes a Blueprint's own copy of an inherited component that a compile since has "
+                                    "dropped (it no longer differed from the parent's), and undoing it would put back a copy "
+                                    "the Blueprint does not use. Nothing was undone; set that component's value again with "
+                                    "manage_blueprint set_scs_property, or end the checkpoint."),
+                               *(*Stale)->GetContext().Title.ToString()), Result);
+        return;
+    }
     TArray<TSharedPtr<FJsonValue>> Undone;
     for (const FTransaction* Step : Steps)
     {

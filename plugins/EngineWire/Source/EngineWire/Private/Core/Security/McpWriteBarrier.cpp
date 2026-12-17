@@ -170,7 +170,7 @@ void UndoBracket(const FString& RequestId, FRecord& Record)
 		{
 			return;
 		}
-		if (McpStepRestoresEnum(Top))
+		if (McpStepRestoresEnum(Top) || McpStepWritesDroppedOverride(Top))
 		{
 			Record.bBlocked = true;
 			return;

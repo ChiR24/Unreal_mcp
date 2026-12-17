@@ -54,6 +54,18 @@ void RunUndoRedo(UEngineWireSubsystem *Bridge, const FString &RequestId,
                               nullptr);
     return;
   }
+  TArray<FString> Dropped;
+  if (McpStepWritesDroppedOverride(Step, &Dropped)) {
+    SendStandardErrorResponse(Bridge, Socket, RequestId, TEXT("OVERRIDE_DROPPED"),
+                              FString::Printf(TEXT("'%s' writes a Blueprint's own copy of the inherited component %s, and a "
+                                                   "compile since has dropped that copy (it no longer differed from the "
+                                                   "parent's). Applying the step would put back a copy the Blueprint does not "
+                                                   "use. Nothing was %s; set the value again with manage_blueprint "
+                                                   "set_scs_property."),
+                                              *Title, *FString::Join(Dropped, TEXT(", ")), bUndo ? TEXT("undone") : TEXT("redone")),
+                              nullptr);
+    return;
+  }
   // The Blueprints the step touches, read before it is applied: applying a step can clear the history it lives in
   // (the step is then gone), and what it touched may be collected.
   TArray<TWeakObjectPtr<UBlueprint>> StepBlueprints;

@@ -8,6 +8,7 @@
 #include "Misc/Change.h"
 #include "Misc/ITransaction.h"
 #include "UObject/Class.h"
+#include "UObject/Package.h"
 #include "UObject/UnrealType.h"
 
 // An enum edit recorded as a change undo can apply, never as the enum's saved state. From UE 5.7 restoring an enum from
@@ -146,4 +147,35 @@ inline bool McpStepRestoresEnum(const FTransaction* Step)
 #else
     return false;
 #endif
+}
+
+// A second step no undo can apply faithfully. A Blueprint's own copy of a component it inherits (an override template)
+// is dropped by a compile once it no longer differs from the parent's: the engine takes it off the Blueprint's list of
+// overrides and moves it to the transient package, while a step that recorded it still holds it. Applying that step
+// moves the copy back into the Blueprint's class and writes its old values there, but nothing lists it as an override:
+// the component kept the parent's values while the reply said "Undid" or "Redid", and the next edit of the component
+// adopted the stale copy with values no placed actor followed. Refused by the same three undos. OutNames, when given,
+// gets the components' names.
+inline bool McpStepWritesDroppedOverride(const FTransaction* Step, TArray<FString>* OutNames = nullptr)
+{
+    TArray<UObject*> Objects;
+    if (Step)
+    {
+        Step->GetTransactionObjects(Objects);
+    }
+    bool bDropped = false;
+    for (const UObject* Object : Objects)
+    {
+        if (Object && Object->HasAnyFlags(RF_InheritableComponentTemplate) && Object->GetOutermost() == GetTransientPackage())
+        {
+            bDropped = true;
+            if (OutNames)
+            {
+                FString Name = Object->GetFName().GetPlainNameString();
+                Name.RemoveFromEnd(TEXT("_GEN_VARIABLE"));
+                OutNames->AddUnique(Name);
+            }
+        }
+    }
+    return bDropped;
 }

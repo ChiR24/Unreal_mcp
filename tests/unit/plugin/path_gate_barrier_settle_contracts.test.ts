@@ -99,7 +99,8 @@ describe('the barrier\'s undo and refusal', () => {
   it('stops before a step that holds an enum\'s saved state, and says so', () => {
     const source = barrier();
     const undo = sliceBetween(source, 'void UndoBracket(', '\n}\n');
-    const guard = undo.indexOf('if (McpStepRestoresEnum(Top))');
+    // And before one that writes an inherited component's override a compile has dropped (McpStepWritesDroppedOverride).
+    const guard = undo.indexOf('if (McpStepRestoresEnum(Top) || McpStepWritesDroppedOverride(Top))');
     expect(guard).toBeGreaterThan(-1);
     expect(guard).toBeLessThan(undo.indexOf('GEditor->UndoTransaction(false)'));
     expect(sliceBetween(source, 'bool Rollback(', '\n}\n')).toMatch(/Record\.bBlocked[\s\S]*cannot undo safely/u);
