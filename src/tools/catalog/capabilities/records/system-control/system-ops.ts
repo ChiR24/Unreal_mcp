@@ -370,7 +370,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: {
       filter: { type: 'string', description: 'Run the tests whose full path contains this, ignoring case (System.Core.Math, Project.MyGame). Omitted, every test is a match, capped by maxTests. Functional tests (Project.Functional Tests.<map>.<test>) open their map in the editor.' },
       maxTests: { type: 'number', description: 'Run at most this many of the matching tests, in the order the editor lists them (default 50, at most 200); matched says how many there were.' },
-      timeoutSeconds: { type: 'number', description: 'Stop a test still running after this many seconds and count it failed (default 60, at most 600).' },
+      timeoutSeconds: { type: 'number', description: 'Stop a test still running after this many seconds and count it failed (default 60, at most 600). A test that holds the editor through its whole run cannot be stopped: it finishes, is counted failed for the time alone, and its note says so and whether its own checks held (the held-out search test runs eight minutes this way).' },
     },
     required: [],
     outputProps: {

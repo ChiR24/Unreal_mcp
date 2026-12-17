@@ -31,6 +31,15 @@ struct FMcpTestRun {
   TArray<TSharedPtr<FJsonValue>> Rows;
 };
 
+// The test's own verdict, by the name this engine version gives it.
+bool McpTestSucceeded(FAutomationTestBase& Test) {
+#if !MCP_HAS_AUTOMATION_LAST_EXECUTION_SUCCESS
+  return Test.GetSuccessState();
+#else
+  return Test.GetLastExecutionSuccessState();
+#endif
+}
+
 // The run in progress, held by its ticker alone. Between two of its tests the framework runs none, and a second run let
 // in there took turns with it: each left the other's tests as "not run".
 TWeakPtr<FMcpTestRun> McpCurrentTestRun;
@@ -102,11 +111,16 @@ bool McpTickTestRun(UEngineWireSubsystem* Self, const FString& RequestId, FSyste
     // and the result is read off the test instead. ExecuteLatentCommands runs a test's latent commands, which
     // that worker also runs once a frame.
     // ponytail: latent commands can run twice a frame; a test counting frames would see them pass at double speed.
+    // Past its time, a test with work still queued is stopped there. One that held the game thread through its whole
+    // run (the held-out search test: eight minutes in one call) has already finished when this tick sees it late:
+    // nothing is stopped, and its row said "Stopped after 60 s" beside a duration of 472 s and no failed check.
+    bool bStopped = false;
     if (GIsAutomationTesting && Framework.GetCurrentTest() == Run.Current) {
       if (!bTimedOut && !(Framework.ExecuteLatentCommands() && Framework.ExecuteNetworkCommands())) {
         return true;
       }
       if (bTimedOut) {
+        bStopped = !(Framework.ExecuteLatentCommands() && Framework.ExecuteNetworkCommands());
         Framework.DequeueAllCommands();
       } else {
         Framework.ExecuteLatentCommands(); // what the last network command queued, as the worker does
@@ -116,14 +130,16 @@ bool McpTickTestRun(UEngineWireSubsystem* Self, const FString& RequestId, FSyste
     }
     FAutomationTestExecutionInfo Info;
     Run.Current->GetExecutionInfo(Info);
-#if !MCP_HAS_AUTOMATION_LAST_EXECUTION_SUCCESS
-    const bool bPassed = Run.Current->GetSuccessState() && !bTimedOut;
-#else
-    const bool bPassed = Run.Current->GetLastExecutionSuccessState() && !bTimedOut;
-#endif
+    const bool bPassed = McpTestSucceeded(*Run.Current) && !bTimedOut;
+    // Counted failed either way, as timeoutSeconds says; the note tells a test cut short from one that only ran long.
+    const bool bOwnChecksHeld = bPassed || (bTimedOut && !bStopped && McpTestSucceeded(*Run.Current));
     const TSharedPtr<FJsonObject> Row = McpTestRow(
         Run.Tests[Run.Index], bPassed,
-        bTimedOut ? FString::Printf(TEXT("Stopped after %.0f s (timeoutSeconds)."), Run.TimeoutSeconds) : FString());
+        !bTimedOut ? FString()
+        : bStopped ? FString::Printf(TEXT("Stopped after %.0f s (timeoutSeconds)."), Run.TimeoutSeconds)
+        : FString::Printf(TEXT("Finished by itself after %.0f s, past timeoutSeconds %.0f, holding the editor that long: counted "
+                               "failed for the time alone; its own checks %s."),
+                          Seconds, Run.TimeoutSeconds, bOwnChecksHeld ? TEXT("held") : TEXT("failed")));
     // The whole test: its own body runs inside StartTestByName, before the time its latent commands are held to.
     McpAddTestEvents(Info, FPlatformTime::Seconds() - Run.Began, Row);
     Run.Rows.Add(MakeShared<FJsonValueObject>(Row));
