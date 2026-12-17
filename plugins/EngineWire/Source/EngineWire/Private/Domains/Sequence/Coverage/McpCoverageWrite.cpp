@@ -81,7 +81,7 @@ bool WriteCoverage(ULevelSequence& Sequence, const TArray<FSetup>& Setups, const
     {
         Touched.Add(Cuts);
     }
-    const FMcpScopedEditorTransaction Transaction(NSLOCTEXT("McpCoverage", "Coverage", "Compile Coverage"), EMcpMutationDurability::EditorStateOnly, Touched);
+    FMcpScopedEditorTransaction Transaction(NSLOCTEXT("McpCoverage", "Coverage", "Compile Coverage"), EMcpMutationDurability::EditorStateOnly, Touched);
     if (!Transaction.IsRecordingUndo()) // coverage is written only as an undo step
     {
         OutCode = Transaction.GetRefusalCode();
@@ -96,6 +96,7 @@ bool WriteCoverage(ULevelSequence& Sequence, const TArray<FSetup>& Setups, const
         UCineCameraComponent* Cine = Camera ? Camera->GetCineCameraComponent() : nullptr;
         if (!Cine)
         {
+            Transaction.TakeBack();
             OutCode = TEXT("SPAWN_FAILED");
             OutError = FString::Printf(TEXT("The camera %s could not be spawned."), *Label);
             return false;
@@ -110,6 +111,7 @@ bool WriteCoverage(ULevelSequence& Sequence, const TArray<FSetup>& Setups, const
     Cuts = Cuts ? Cuts : Cast<UMovieSceneCameraCutTrack>(MovieScene->AddCameraCutTrack(UMovieSceneCameraCutTrack::StaticClass()));
     if (!Cuts)
     {
+        Transaction.TakeBack();
         OutCode = TEXT("CUT_TRACK_FAILED");
         OutError = TEXT("The sequence would not take a camera cut track.");
         return false;
@@ -127,6 +129,7 @@ bool WriteCoverage(ULevelSequence& Sequence, const TArray<FSetup>& Setups, const
             : nullptr;
         if (!Cut)
         {
+            Transaction.TakeBack();
             OutCode = TEXT("CUT_TRACK_FAILED");
             OutError = TEXT("A camera cut could not be added.");
             return false;
