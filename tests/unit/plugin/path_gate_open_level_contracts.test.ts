@@ -14,7 +14,8 @@ import { sliceBetween } from './plugin-contract-fixtures.js';
 
 const plugins = resolve(process.cwd(), 'plugins');
 const privateRoot = join(plugins, 'EngineWire/Source/EngineWire/Private');
-const strip = (source: string): string => source.replace(/\/\*[\s\S]*?\*\//gu, ' ').replace(/\/\/[^\n]*/gu, ' ');
+// A Windows checkout holds these sources with CRLF line endings; every reader below goes through strip.
+const strip = (source: string): string => source.replace(/\r\n/gu, '\n').replace(/\/\*[\s\S]*?\*\//gu, ' ').replace(/\/\/[^\n]*/gu, ' ');
 const code = (file: string): string => strip(readFileSync(join(privateRoot, file), 'utf8'));
 
 // Each way to the editor's worlds, its selection, its viewports or its windows as the engine holds them.
@@ -109,12 +110,23 @@ const ALLOWED: Record<string, Partial<Record<Direct, string>>> = {
   },
 };
 
+// The plugins' sources are listed once and each is read once: every case below scans all of them.
+let listed: string[] | undefined;
 const sources = (): string[] =>
-  readdirSync(plugins, { recursive: true, encoding: 'utf8' })
+  (listed ??= readdirSync(plugins, { recursive: true, encoding: 'utf8' })
     .map((file) => file.replaceAll('\\', '/'))
     .filter((file) => /\.(cpp|h)$/u.test(file))
     .filter((file) => !/\/(Intermediate|Binaries|ThirdParty|Generated)\//u.test(file))
-    .filter((file) => !/\/Tests\/|Tests\.cpp$/u.test(file));
+    .filter((file) => !/\/Tests\/|Tests\.cpp$/u.test(file)));
+const read = new Map<string, string>();
+const sourceOf = (file: string): string => {
+  let text = read.get(file);
+  if (text === undefined) {
+    text = strip(readFileSync(join(plugins, file), 'utf8'));
+    read.set(file, text);
+  }
+  return text;
+};
 
 // Bookkeeping and safety checks that must see the level whoever's it is. None puts the world in a reply: what two of
 // them add are paths McpReplyScope confines (the unsaved list's level and its inOpenLevel flag on a row it keeps only
@@ -141,7 +153,7 @@ const UNHELD_ACTOR_USERS = [
 const usersOf = (call: RegExp): string[] =>
   sources()
     .filter((file) => !/Foundation\/HandlerUtils\/McpHandlerUtilsWorlds\.(cpp|h)$/u.test(file))
-    .filter((file) => call.test(strip(readFileSync(join(plugins, file), 'utf8'))))
+    .filter((file) => call.test(sourceOf(file)))
     .map((file) => file.replace('EngineWire/Source/EngineWire/Private/', ''))
     .sort();
 
@@ -150,7 +162,7 @@ describe('a path-restricted caller sees the open level only when it lies inside 
     const direct: string[] = [];
     const used = new Set<string>();
     for (const file of sources()) {
-      const source = strip(readFileSync(join(plugins, file), 'utf8'));
+      const source = sourceOf(file);
       for (const [way, pattern] of Object.entries(DIRECT) as [Direct, RegExp][]) {
         if (!pattern.test(source)) continue;
         if (ALLOWED[file]?.[way]) used.add(`${file}: ${way}`);
@@ -263,7 +275,7 @@ describe('a path-restricted caller sees the open level only when it lies inside 
     expect(paste.indexOf('McpHandlerUtils::SelectKeptActorsAgain(Kept);')).toBeGreaterThan(paste.indexOf('GEditor->edactPasteSelected('));
     const clears: string[] = [];
     for (const file of sources().filter((each) => !/\/Safety\//u.test(each))) {
-      if (/->SelectNone\(/u.test(strip(readFileSync(join(plugins, file), 'utf8')))) clears.push(file.replace('EngineWire/Source/EngineWire/Private/', ''));
+      if (/->SelectNone\(/u.test(sourceOf(file))) clears.push(file.replace('EngineWire/Source/EngineWire/Private/', ''));
     }
     // CopyText clears around its copy and puts the whole selection back; nothing else clears it but the helper.
     expect(clears.sort()).toEqual(['Core/Swarm/McpSwarmTrack.cpp', 'Foundation/HandlerUtils/McpHandlerUtilsWorlds.cpp']);
@@ -296,7 +308,7 @@ describe('a path-restricted caller sees the open level only when it lies inside 
     // refused an asset made in its own folder because another team's level was open.
     const folded: string[] = [];
     for (const file of sources()) {
-      const source = strip(readFileSync(join(plugins, file), 'utf8'));
+      const source = sourceOf(file);
       if (/if \(!World \|\| [^{]*IsPlaySessionRunning\(\)[^{]*\)\s*\{[^}]*?,\s*TEXT\("PIE_ACTIVE"\)\);/u.test(source)) folded.push(file);
     }
     expect(folded).toEqual([]);
@@ -311,7 +323,7 @@ describe('a path-restricted caller sees the open level only when it lies inside 
       'EngineWireChaosCache/Source/EngineWireChaosCache/Private/SimCache/McpSimCacheRecord.cpp': true,
     };
     for (const [file, bAlwaysInLevel] of Object.entries(users)) {
-      const source = strip(readFileSync(join(plugins, file), 'utf8'));
+      const source = sourceOf(file);
       // Made assets alone (no actorName) never ask for the level.
       expect(source, file).toMatch(bAlwaysInLevel ? /McpHandlerUtils::EditorEdit\(true, /u : /McpHandlerUtils::EditorEdit\(!\w*(?:ActorName|GetJsonStringField\(Payload, TEXT\("actorName"\)\))\.IsEmpty\(\),/u);
       expect(source, file).not.toMatch(/McpHandlerUtils::GetEditorWorld\(\)/u);

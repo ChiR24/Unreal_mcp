@@ -4,6 +4,7 @@
 
 #if MCP_HAS_GRAPH_IR_METASOUND
 #include "Domains/Audio/Music/McpMusicGraphParts.h"
+#include "Core/Compatibility/McpMetaSoundCompat.h"
 #include "Domains/Audio/McpMetaSoundReader.h"
 #include "Domains/Audio/McpMetaSoundWriter.h"
 #include "Editor.h"
@@ -40,7 +41,7 @@ bool ReadBack(UMetaSoundSource& Sound, McpMusicCheck::FWritten& Out, FString& Ou
     {
         Out.bHasState = Input->TypeName == FName(TEXT("Int32"));
         int32 Default = 0;
-        const FMetasoundFrontendLiteral* Literal = Builder.GetGraphInputDefault(StateInput);
+        const FMetasoundFrontendLiteral* Literal = McpMetaSoundCompat::GraphInputDefault(Builder, StateInput);
         Out.StateDefault = Literal && Literal->TryGet(Default) ? Default : 0;
     }
     // The proof reads each setting as the value set on its pin: a pin another node feeds holds none it can read, so it

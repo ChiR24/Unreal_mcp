@@ -5,11 +5,10 @@
 // are read from the C++ source; native-gate.test.ts pins its weights to it, so a constant changed on one side only
 // fails there.
 
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CapabilityRecord } from '../../src/tools/catalog/capabilities/model.js';
 import { compareAscii } from '../../src/utils/serialization/ordering.js';
-import { finalRegistryRecords } from './fixtures.js';
+import { finalRegistryRecords, readSource } from './fixtures.js';
 import type { GatewayRanker } from './measure-retrieval.js';
 
 const GATEWAY = join('plugins', 'EngineWire', 'Source', 'EngineWire', 'Private', 'MCP', 'Gateway');
@@ -18,7 +17,7 @@ const NATIVE_INTENT_FILE = join('Search', 'McpSearchIntent.cpp');
 
 /** One `const TCHAR* const <name>[] = { TEXT("..."), ... };` array of the C++ ranker. */
 function nativeWordList(file: string, name: string): ReadonlySet<string> {
-  const source = readFileSync(join(GATEWAY, file), 'utf8');
+  const source = readSource(join(GATEWAY, file));
   const start = source.indexOf(`${name}[]`);
   if (start < 0) throw new Error(`${name}[] is not in ${file}`);
   const block = source.slice(start, source.indexOf('};', start));
