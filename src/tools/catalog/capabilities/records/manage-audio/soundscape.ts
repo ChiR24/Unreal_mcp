@@ -16,7 +16,7 @@ const LAYER = {
   properties: {
     name: { type: 'string', description: 'The layer (wind, hum, water...).' },
     sound: { type: 'string', description: 'The looping sound its emitters play (Sound Wave, Sound Cue or MetaSound source); none there is ASSET_NOT_FOUND, and one outside the caller\'s paths PATH_NOT_PERMITTED.' },
-    anchors: { type: 'string', description: 'Emitters stand on and above actors whose label, name, tags or class contain this; left out, anywhere in the air at emitterHeight over the floors. None in the region matching is NO_ANCHORS.' },
+    anchors: { type: 'string', description: 'Emitters stand on and above actors whose label, name, tags or class contain this (never an emitter a soundscape or sweetener compile placed); left out, anywhere in the air at emitterHeight over the floors. None in the region matching is NO_ANCHORS.' },
     zone: { type: 'string', enum: ['all', 'inside', 'outside', 'near'], description: 'Where it should be heard: everywhere (default), in rooms, under open sky, or within near cm of its anchors.' },
     near: { type: 'number', minimum: 0, maximum: 200000, description: 'With zone near: cm from the anchors\' bounds (default 1000).' },
     heard: { type: 'object', additionalProperties: false, properties: { minDb: { type: 'number', minimum: -80, maximum: 20 }, maxDb: { type: 'number', minimum: -80, maximum: 20 } }, description: 'The band of levels in its zone, dB re one emitter at volume 1 inside its radius, each -80 to 20 (default -12 to 0).' },

@@ -27,6 +27,17 @@ bool Matches(const AActor& Actor, const FString& Word)
     }
     return false;
 }
+
+// An emitter a soundscape or sweetener compile placed (McpSoundscapeEmit, McpSweetenerPlace): never an anchor, so a
+// recompile does not stand its emitters on the ones it is about to replace, nor one layer on another's.
+bool Placed(const AActor& Actor)
+{
+    return Actor.Tags.ContainsByPredicate([](const FName& Tag)
+    {
+        const FString Name = Tag.ToString();
+        return Name.StartsWith(TEXT("EngineWireSoundscape")) || Name.StartsWith(TEXT("EngineWireSweeteners:"));
+    });
+}
 } // namespace
 
 bool Survey(UWorld* World, const FOptions& Options, FSite& Out, FString& OutError, FString& OutCode)
@@ -97,7 +108,7 @@ bool Survey(UWorld* World, const FOptions& Options, FSite& Out, FString& OutErro
         {
             for (TActorIterator<AActor> It(World); It; ++It)
             {
-                if (It->IsA<AAudioVolume>() || !Matches(**It, Layer.AnchorMatch))
+                if (It->IsA<AAudioVolume>() || Placed(**It) || !Matches(**It, Layer.AnchorMatch))
                 {
                     continue;
                 }

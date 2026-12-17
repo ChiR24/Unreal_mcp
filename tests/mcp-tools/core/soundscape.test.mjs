@@ -105,6 +105,7 @@ const testCases = [
   { scenario: 'READ: the audit passes on what was placed, listeners and spots stood as the compile stood them', toolName: 'manage_audio', arguments: { action: 'audit_soundscape', ...SCAPE, listenerHeight: 170, listenerSpacing: 200, emitterHeight: 250, mergeRatio: 0.6, minRoomVolume: 4 }, expected: 'success', timeoutMs: 120000, assertions: [
     { path: 'structuredContent.result.audit.verdict', equals: 'pass', label: 'every rule holds' },
   ] },
+  { scenario: 'ERROR: anchors that only the soundscape\'s own emitters match (their labels and layer tags hold the hum\'s name) are none', toolName: 'manage_audio', arguments: { action: 'audit_soundscape', ...SCAPE, layers: [WIND, { ...HUM, anchors: `Hum_${ts}` }] }, expected: 'error|NO_ANCHORS' },
   { scenario: 'WRITE: every optional layer parameter given, the Audio Volumes kept by a sound class where the wave\'s own leaves them off', toolName: 'manage_audio', arguments: { action: 'compile_soundscape', ...SCAPE_OPT, folder: FOLDER }, expected: 'success', timeoutMs: 240000, assertions: [
     { path: 'structuredContent.result.solver.status', equals: 'optimal', label: 'CP-SAT proves the three-layer placement optimal in the time given' },
     { path: 'structuredContent.result.proof.verdict', equals: 'pass', label: 'each layer in its band for its share of its zone, quiet elsewhere, within the voice budget, as predicted' },
