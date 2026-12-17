@@ -190,7 +190,7 @@ bool HandleCompileVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId
     {
         // the schedule from the car as it is being written (its wheels hold exactly what their classes' names say)
         Drive = DriveSchedule(Payload, Planned, Targets.Speed, FMath::Abs(World->GetGravityZ()));
-        DriverBlueprint = McpPhysicsDirector::ActorBlueprint(DriverPlace.Path, true, TEXT("vehicle driver"), Why, Code);
+        DriverBlueprint = McpPhysicsDirector::ActorBlueprint(DriverPlace.Plan.Path, true, TEXT("vehicle driver"), Why, Code);
         const McpBlueprintBehaviour::FAuthorResult Authored = DriverBlueprint ? McpBlueprintBehaviour::Author(Bridge, RequestId, Socket, DriverBlueprint->GetPathName(), DriverRecipe(Drive))
                                                                               : McpBlueprintBehaviour::FAuthorResult();
         if (!DriverBlueprint || !McpPhysicsDirector::AuthoredAndSaved(Authored, *DriverBlueprint, Why, Code))

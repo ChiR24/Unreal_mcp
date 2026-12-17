@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 #pragma once
 
+#include "McpPhysicsDirector.h"
 #include "Vehicle/McpVehicleRead.h"
 
 #include "Dom/JsonObject.h"
@@ -18,7 +19,9 @@ class UWorld;
 //     0.3 s, to variables a Play test reads.
 // compile_vehicle with keepPlayTest places it and keeps a Play test: in each step's last part the measured lateral
 // acceleration and yaw rate match the steady turn the model predicts for that input, at the Play test's own step. The
-// schedule is written as the driver Blueprint's class defaults, so each car's driver has a Blueprint of its own.
+// schedule is written as the driver Blueprint's class defaults, so each car's driver has a Blueprint of its own
+// (McpPhysicsDirector::PlanDirector): a driver whose Blueprint serves other actors too (as every driver placed before
+// each car had its own shared /Game/Vehicles/BP_VehicleDriver) is replaced by one on a Blueprint of its own.
 namespace McpVehicle
 {
 inline const TCHAR* const DriverTag = TEXT("EngineWire vehicle driver");
@@ -56,21 +59,27 @@ TSharedPtr<FJsonObject> DriverRecipe(const FDrive& Drive);
 /** Which driver and Blueprint compile_vehicle's keepPlayTest writes, settled before anything is written. */
 struct FDriverPlace
 {
-    FString Name;             // driverName, else the car's one driver, else <car>_Driver
-    FString Path;             // driverBlueprintPath, else the Blueprint that driver runs, else one of its own
-    AActor* Driver = nullptr; // the placed driver of that name, when there is one (before the Blueprint is compiled)
+    /** Plan.Name: driverName, else the car's one driver, else <car>_Driver. Plan.Path: driverBlueprintPath, else the
+     *  Blueprint that driver runs when it serves that driver alone, else one of its own, /Game/Vehicles/<level>/BP_<driver>
+     *  (numbered past one serving another actor). Plan.Existing: the placed driver of that name, reused, or replaced
+     *  (bReplace) when it runs another Blueprint; a new one goes in the car's level. */
+    McpPhysicsDirector::FDirectorPlan Plan;
+    /** Where a new driver goes: the one it replaces stood there, else at the car. */
+    FTransform At;
 };
 
-/** False with Why and Code, writing nothing: NOT_AN_ACTOR_BLUEPRINT or a path code for the Blueprint, ACTOR_NAME_TAKEN
- *  (another actor answers to the name), DIRECTOR_IN_USE (the named driver drives another car), CAR_ALREADY_DRIVEN
- *  (another driver drives this car), BLUEPRINT_IN_USE (the Blueprint serves another actor). */
+/** False with Why and Code, writing nothing: PlanDirector's (ACTOR_NAME_TAKEN: an actor that is no driver, or one the
+ *  caller may not see, answers to the name; BLUEPRINT_IN_USE: the Blueprint serves another actor; PATH_NOT_PERMITTED:
+ *  the car's level is outside the caller's paths; NOT_AN_ACTOR_BLUEPRINT and the path codes for the Blueprint),
+ *  DIRECTOR_IN_USE (the named driver drives another car), CAR_ALREADY_DRIVEN (another driver drives this car). */
 bool PlanDriver(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const AActor& Car, FDriverPlace& Out, FString& Why, FString& Code);
 
 /** The schedule a driver runs at Speed (cm/s): playTestSteer, else along Car's handling curve up to most of its grip. */
 FDrive DriveSchedule(const TSharedPtr<FJsonObject>& Payload, const FCar& Car, double Speed, double Gravity);
 
-/** The driver of Place (placed when there is none, as an instance of Class) pointed at Car and its Movement, with the
- *  schedule on its variables; null when it could not be placed. */
+/** The driver of Place (McpPhysicsDirector::PlaceDirector: the placed one found again by name when it runs Class, else
+ *  a new instance of Class in its place) pointed at Car and its Movement, with the schedule on its variables; null when
+ *  it could not be placed. Call it inside the compile's transaction, after the driver Blueprint compiled to Class. */
 AActor* PlaceDriver(const FDriverPlace& Place, UClass* Class, AActor& Car, UObject* Movement, const FDrive& Drive);
 
 /** The Play test's facts: in each step's last part the driver's measured lateral acceleration and yaw rate match the

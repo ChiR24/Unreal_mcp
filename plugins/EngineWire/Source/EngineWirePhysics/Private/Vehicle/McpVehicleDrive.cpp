@@ -2,8 +2,9 @@
 //
 // compile_vehicle's keepPlayTest (McpVehicleDriver.h): the driver placed for the car, and a Play test that the handling
 // curve the model predicts (each held input's steady lateral acceleration and yaw rate) is what the game shows. A
-// driver's schedule is written as its Blueprint's class defaults, so each car's driver has a Blueprint of its own, and
-// which driver and Blueprint a compile writes is settled before anything is written.
+// driver's schedule is written as its Blueprint's class defaults, so each car's driver has a Blueprint of its own
+// (McpPhysicsDirector::PlanDirector), and which driver and Blueprint a compile writes, and the level a new driver goes in
+// (its car's), are settled before anything is written.
 
 #include "Vehicle/McpVehicleDriver.h"
 
@@ -12,13 +13,10 @@
 
 #include "Components/PrimitiveComponent.h"
 #include "Domains/Play/Tests/McpPlayTests.h"
-#include "Engine/Blueprint.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
-#include "Foundation/BridgeHelpers/Actors/McpActorSpawnHelpers.h"
 #include "Foundation/BridgeHelpers/Responses/McpFindings.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
-#include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
 
@@ -60,11 +58,21 @@ void SetDriverSteer(AActor& Driver, const TArray<double>& Steer)
     }
 }
 
-/** The car a driver's DriveCar variable names, if it is a driver at all. */
+/** The car a driver's DriveCar variable names (a live one), if it is a driver at all. */
 const AActor* DrivenBy(const AActor& Driver)
 {
     const FObjectPropertyBase* Slot = CastField<FObjectPropertyBase>(Driver.GetClass()->FindPropertyByName(DriverVars::Car));
-    return Slot ? Cast<AActor>(Slot->GetObjectPropertyValue_InContainer(&Driver)) : nullptr;
+    const AActor* Car = Slot ? Cast<AActor>(Slot->GetObjectPropertyValue_InContainer(&Driver)) : nullptr;
+    return IsValid(Car) ? Car : nullptr;
+}
+
+/** Whether Actor is a vehicle driver, whatever Blueprint it runs: its class has the driver's variables (one whose car
+ *  was deleted is still a driver, this compiler's to reuse or replace). */
+bool IsVehicleDriver(const AActor& Actor)
+{
+    const UClass* Class = Actor.GetClass();
+    return CastField<FObjectPropertyBase>(Class->FindPropertyByName(DriverVars::Car)) && CastField<FObjectPropertyBase>(Class->FindPropertyByName(DriverVars::Movement)) &&
+           CastField<FArrayProperty>(Class->FindPropertyByName(DriverVars::Steer));
 }
 
 /** The car's model at the step the Play test runs Chaos at. */
@@ -79,57 +87,51 @@ FCar Played(const FCar& Car)
 
 bool PlanDriver(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const AActor& Car, FDriverPlace& Out, FString& Why, FString& Code)
 {
-    // the drivers that drive this car now: a car takes one, since two would fight over its inputs in Play
+    // the drivers that drive this car now, in every loaded level (a hidden one still runs): a car takes one, since two
+    // would fight over its inputs in Play
     TArray<AActor*> Drivers;
-    for (TActorIterator<AActor> It(&World); It; ++It)
+    for (TActorIterator<AActor> It(&World, AActor::StaticClass(), EActorIteratorFlags::SkipPendingKill); It; ++It)
     {
         if (IsValid(*It) && DrivenBy(**It) == &Car)
         {
             Drivers.Add(*It);
         }
     }
-    Out.Name = GetJsonStringField(Payload, TEXT("driverName"));
+    McpPhysicsDirector::FDirectorAsk Ask;
+    Ask.Name = GetJsonStringField(Payload, TEXT("driverName"));
     const bool bOneSeen = Drivers.Num() == 1 && McpCapabilityPrincipal::ActiveRequestPermitsObject(Drivers[0]);
-    Out.Name = !Out.Name.IsEmpty() ? Out.Name : bOneSeen ? Drivers[0]->GetActorLabel() : Car.GetActorLabel() + TEXT("_Driver");
-    // the Blueprint: as given, else the one the driver of that name already runs, else one of its own
-    AActor* Named = McpActorAnsweringTo(&World, Out.Name);
-    const bool bNamedSeen = Named && McpCapabilityPrincipal::ActiveRequestPermitsObject(Named);
-    const UBlueprint* Running = bNamedSeen && DrivenBy(*Named) ? UBlueprint::GetBlueprintFromClass(Named->GetClass()) : nullptr;
-    Out.Path = GetJsonStringField(Payload, TEXT("driverBlueprintPath"));
-    Out.Path = !Out.Path.IsEmpty() ? Out.Path : Running ? Running->GetPathName() : McpPhysicsDirector::OwnBlueprintPath(World, TEXT("/Game/Vehicles"), Out.Name);
-    if (!McpPhysicsDirector::CanHoldActorBlueprint(Out.Path, DriverRole, Why, Code))
+    Ask.Name = !Ask.Name.IsEmpty() ? Ask.Name : bOneSeen ? Drivers[0]->GetActorLabel() : Car.GetActorLabel() + TEXT("_Driver");
+    Ask.GivenPath = GetJsonStringField(Payload, TEXT("driverBlueprintPath"));
+    Ask.Root = TEXT("/Game/Vehicles");
+    Ask.Role = DriverRole;
+    Ask.PathParam = TEXT("driverBlueprintPath");
+    Ask.NameParam = TEXT("driverName");
+    Ask.IsKind = [](const AActor& Each) { return IsVehicleDriver(Each); };
+    Ask.Level = Car.GetLevel(); // a new driver goes where its car is, a level the car's lookup let this caller see
+    if (!McpPhysicsDirector::PlanDirector(World, Ask, Out.Plan, Why, Code))
     {
         return false;
     }
-    FString Missing, MissingCode;
-    const UBlueprint* Existing = McpPhysicsDirector::ActorBlueprint(Out.Path, false, DriverRole, Missing, MissingCode);
-    UClass* Class = Existing ? Existing->GeneratedClass : nullptr;
-    if (Named && (!Class || !Named->IsA(Class) || !bNamedSeen))
-    {
-        Why = FString::Printf(TEXT("%s. For the driver, that is driverName; a placed driver keeps the Blueprint it runs."), *McpActorNameTakenMessage(Out.Name, *Named));
-        Code = TEXT("ACTOR_NAME_TAKEN");
-        return false;
-    }
-    Out.Driver = Named;
-    const AActor* Other = Out.Driver ? DrivenBy(*Out.Driver) : nullptr;
+    const AActor* Mine = Out.Plan.Existing.Get();
+    const AActor* Other = Mine ? DrivenBy(*Mine) : nullptr;
     if (Other && Other != &Car)
     {
         const FString OtherCar = McpCapabilityPrincipal::ActiveRequestPermitsObject(Other) ? Other->GetActorLabel() : FString(TEXT("another car"));
-        Why = FString::Printf(TEXT("%s already drives %s: keeping %s's Play test with it would take that car's driver away. Name another driver (driverName)."), *Out.Name,
+        Why = FString::Printf(TEXT("%s already drives %s: keeping %s's Play test with it would take that car's driver away. Name another driver (driverName)."), *Ask.Name,
                               *OtherCar, *Car.GetActorLabel());
         Code = TEXT("DIRECTOR_IN_USE");
         return false;
     }
-    const AActor* Mine = Out.Driver;
     const int32 Rivals = Drivers.FilterByPredicate([Mine](const AActor* Each) { return Each != Mine; }).Num();
     if (Rivals > 0)
     {
         Why = FString::Printf(TEXT("%s already has %d driver%s other than %s: two drivers would fight over its inputs in Play. Leave driverName out to use its driver, or delete the other first."),
-                              *Car.GetActorLabel(), Rivals, Rivals == 1 ? TEXT("") : TEXT("s"), *Out.Name);
+                              *Car.GetActorLabel(), Rivals, Rivals == 1 ? TEXT("") : TEXT("s"), *Ask.Name);
         Code = TEXT("CAR_ALREADY_DRIVEN");
         return false;
     }
-    return !Existing || McpPhysicsDirector::Claim(*Existing, World, [Mine](const AActor& Each) { return &Each == Mine; }, DriverRole, Why, Code);
+    Out.At = Mine ? Mine->GetActorTransform() : FTransform(Car.GetActorLocation());
+    return true;
 }
 
 FDrive DriveSchedule(const TSharedPtr<FJsonObject>& Payload, const FCar& Car, double Speed, double Gravity)
@@ -155,9 +157,7 @@ FDrive DriveSchedule(const TSharedPtr<FJsonObject>& Payload, const FCar& Car, do
 
 AActor* PlaceDriver(const FDriverPlace& Place, UClass* Class, AActor& Car, UObject* Movement, const FDrive& Drive)
 {
-    // found again by name: the driver Blueprint's compile replaced its placed instances, Place.Driver among them
-    AActor* Driver = Place.Driver && Class && Car.GetWorld() ? McpPhysicsDirector::Placed(*Car.GetWorld(), Class, Place.Name) : nullptr;
-    Driver = Driver ? Driver : Class ? SpawnActorInEditorWorld<AActor>(Class, Car.GetActorLocation(), FRotator::ZeroRotator, Place.Name) : nullptr;
+    AActor* Driver = Car.GetWorld() ? McpPhysicsDirector::PlaceDirector(*Car.GetWorld(), Place.Plan, Class, Place.At) : nullptr;
     if (!Driver)
     {
         return nullptr;
