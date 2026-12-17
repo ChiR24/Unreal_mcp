@@ -2,7 +2,7 @@
 //
 // The weather probe as a behaviour recipe (McpWeatherProbe.h), with plain engine nodes only, so it runs in a packaged
 // game with no plugin code: random fall directions uniform over the flutter cone, random points on the patch, and the game's own
-// line traces from the sky plane down.
+// line traces from the sky plane down and back up.
 
 #include "Weather/McpWeatherProbe.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
@@ -58,6 +58,13 @@ FSteps ProbeTick()
         const FString Landing = W.Pure(TEXT("BreakHitResult"), TEXT("/Script/Engine.GameplayStatics"), {{TEXT("Hit"), FWriter::PinOf(Trace, TEXT("OutHit"))}}, TEXT("Location"));
         const FString Near = W.Op(TEXT("Less_DoubleDouble"), W.Pure(TEXT("Vector_Distance"), MathLib, {{TEXT("V1"), Landing}, {TEXT("V2"), W.Get(ProbeVars::Point)}}), Num(LandCm));
         W.If(W.Op(TEXT("BooleanAND"), FWriter::PinOf(Trace, TEXT("ReturnValue")), Near));
+        // and back up from where it landed to where it started, as the compile traces it: a ceiling facing down, passed
+        // on its back on the way down, stops it on the way up
+        const FString Normal = W.Pure(TEXT("BreakHitResult"), TEXT("/Script/Engine.GameplayStatics"), {{TEXT("Hit"), FWriter::PinOf(Trace, TEXT("OutHit"))}}, TEXT("ImpactNormal"));
+        const FString Back = W.Call(TEXT("LineTraceSingle"), SystemLib,
+                                    {{TEXT("Start"), VAdd(W, Landing, VScale(W, Normal, Num(SiteLiftCm)))}, {TEXT("End"), Start}, {TEXT("TraceChannel"), TEXT("TraceTypeQuery1")},
+                                     {TEXT("bTraceComplex"), TEXT("true")}, {TEXT("DrawDebugType"), TEXT("None")}, {TEXT("bIgnoreSelf"), TEXT("true")}});
+        W.If(W.Pure(TEXT("Not_PreBool"), MathLib, {{TEXT("A"), FWriter::PinOf(Back, TEXT("ReturnValue"))}}));
         W.Set(ProbeVars::Landed, W.Op(TEXT("Add_DoubleDouble"), W.Get(ProbeVars::Landed), TEXT("1.0")));
     });
     W.Set(ProbeVars::Fraction, W.Op(TEXT("Divide_DoubleDouble"), W.Get(ProbeVars::Landed), W.Pure(TEXT("FMax"), MathLib, {{TEXT("A"), W.Get(ProbeVars::Launched)}, {TEXT("B"), TEXT("1.0")}})));
@@ -71,7 +78,7 @@ TSharedPtr<FJsonObject> ProbeRecipe(int32 Flakes)
     Hook->SetStringField(TEXT("id"), TEXT("probe_tick"));
     Hook->SetStringField(TEXT("event"), TEXT("ReceiveTick"));
     const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
-    Out->SetStringField(TEXT("description"), TEXT("Weather probe: drops random flakes from the sky plane through the precipitation's flutter cone onto its surface patch, counting those that reach it."));
+    Out->SetStringField(TEXT("description"), TEXT("Weather probe: drops random flakes from the sky plane through the precipitation's flutter cone onto its surface patch, counting those that reach it and trace back up to where they started."));
     Out->SetStringField(TEXT("tag"), ProbeTag);
     Out->SetArrayField(TEXT("variables"), {
         Variable(ProbeVars::Sky, TEXT("Vector"), TEXT("(X=0,Y=0,Z=1)"), true, ProbeCategory),

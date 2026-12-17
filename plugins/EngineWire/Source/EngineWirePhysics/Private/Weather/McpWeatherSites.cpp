@@ -97,8 +97,7 @@ struct FCutter
 
     void Sample(const FVector& P, const FVector& N, double& E, double& C) const
     {
-        ExposureAt(World, P, N, Dirs, SkyZ, Sampling.Channel, Ignore, E, C);
-        Traces.Add(Dirs.Num());
+        Traces.Add(ExposureAt(World, P, N, Dirs, SkyZ, Sampling.Channel, Ignore, E, C));
     }
 
     static double Longest(const FVector& A, const FVector& B, const FVector& C)
@@ -209,17 +208,22 @@ bool BuildSites(UWorld& World, const FPrecip& Precip, const FSampling& Sampling,
         Code = TEXT("INVALID_ARGUMENT");
         return false;
     }
+    // the sky domes are passed through as skyIgnore's actors are, and the sky plane lies above the laid surfaces but
+    // those of the actors passed through, so it stays inside a dome even when the dome is laid too
+    Field.SkyDomes = SkyDomes(World, Sampling.Channel, Field.SkyIgnore);
+    Field.SkyIgnore.Append(Field.SkyDomes);
     TArray<FTri> Tris;
     double Area = 0.0;
-    FBox Bounds(ForceInit);
+    FBox Met(ForceInit), Passed(ForceInit); // the laid surfaces the sky test meets, and those it passes through
     for (int32 I = 0; I < Field.Components.Num(); ++I)
     {
         const int32 Before = Tris.Num();
         TrianglesOf(*Field.Components[I], I, Tris);
+        FBox& Into = Field.SkyIgnore.Contains(Field.Components[I]->GetOwner()) ? Passed : Met;
         for (int32 K = Before; K < Tris.Num(); ++K)
         {
             Area += 0.5 * FVector::CrossProduct(Tris[K].B - Tris[K].A, Tris[K].C - Tris[K].A).Size();
-            Bounds += Tris[K].A, Bounds += Tris[K].B, Bounds += Tris[K].C;
+            Into += Tris[K].A, Into += Tris[K].B, Into += Tris[K].C;
         }
     }
     if (Tris.Num() == 0)
@@ -227,7 +231,8 @@ bool BuildSites(UWorld& World, const FPrecip& Precip, const FSampling& Sampling,
         Why = TEXT("none of the surfaces has a static mesh with render data to lay weather on"), Code = TEXT("NO_SURFACES");
         return false;
     }
-    Field.SkyZ = SkyTop(World, Sampling.Channel, Bounds.Max.Z, Field.SkyIgnore, Field.SkyBy);
+    // over the laid surfaces the sky test meets, or over them all when it passes through every one
+    Field.SkyZ = SkyTop(World, Sampling.Channel, (Met.IsValid ? Met : Passed).Max.Z, Field.SkyIgnore, Field.SkyBy);
     const TArray<FVector> Dirs = SkyDirections(Precip, Sampling.Rays);
     // a triangle no fall direction reaches (it faces away from the whole cone) catches nothing: it stays one piece
     TArray<double> Longest;

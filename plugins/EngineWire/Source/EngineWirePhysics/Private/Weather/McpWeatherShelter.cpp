@@ -1,12 +1,14 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// What the reply says covers the laid surfaces (McpWeather.h): the sky plane and the actor whose geometry sets it, and
-// over each fully covered upward site the first thing a flake falling onto it meets, along the first direction of the
-// cone that faces the site, its area summed by actor. A mesh that encloses the level from above and blocks what falls
-// onto it (a sky box, a sky dome with two-sided or simple collision) covers every site, and is named here so the call
-// can leave it out (skyIgnore). Geometry in a level the caller may not see shelters all the same (the running game
-// meets it), but the reply never names or places it: it is counted in one row, and the sky plane's height, which is its
-// top, is given only when geometry the caller may see sets it.
+// What the reply says covers the laid surfaces (McpWeather.h): the sky plane and the actor whose geometry sets it, the
+// sky domes passed through, and over each fully covered upward site the first thing a flake falling onto it meets,
+// along the first direction of the cone that faces the site: on its way down, or else on the way back up (a ceiling
+// facing down, met only from below), its area summed by actor. A mesh that encloses the level from above and blocks
+// what falls onto it from above (a sky box, a sky dome with two-sided or simple collision), or a dome that does not
+// hold every other blocking actor's footprint, covers every site inside it, and is named here so the call can leave
+// it out (skyIgnore). Geometry in a level the caller may not see shelters all the same (the running game meets it),
+// but the reply never names or places it: it is counted in one row, and the sky plane's height, which is its top, is
+// given only when geometry the caller may see sets it; a dome in such a level is passed through, but not named.
 
 #include "Weather/McpWeather.h"
 
@@ -24,7 +26,8 @@ namespace
 /** The most actors the shelter rows name, those covering the most first. */
 constexpr int32 ShelterRowsNamed = 8;
 
-/** The first thing a flake falling onto Site meets, along the first of Dirs that faces it; null when none faces it. */
+/** The first thing a flake falling onto Site meets, along the first of Dirs that faces it: on its way down from the sky
+ *  plane, or else on the way back up from the site; null when none faces it. */
 const AActor* ShelterOver(const UWorld& World, const FField& Field, const FSite& Site, const TArray<FVector>& Dirs, int32 Channel)
 {
     FCollisionQueryParams Params(SCENE_QUERY_STAT(McpWeatherShelter), true);
@@ -32,14 +35,16 @@ const AActor* ShelterOver(const UWorld& World, const FField& Field, const FSite&
     {
         Params.AddIgnoredActor(Each);
     }
+    const ECollisionChannel Traced = static_cast<ECollisionChannel>(Channel);
     const FVector From = Site.Pos + Site.Normal * SiteLiftCm;
     for (const FVector& Dir : Dirs)
     {
         if (FVector::DotProduct(Site.Normal, Dir) > 0.0 && Dir.Z > 1e-3)
         {
+            const FVector Sky = SkyStart(From, Dir, Field.SkyZ);
             FHitResult Hit;
-            return World.LineTraceSingleByChannel(Hit, SkyStart(From, Dir, Field.SkyZ), From, static_cast<ECollisionChannel>(Channel), Params) ? Hit.GetActor()
-                                                                                                                                                : nullptr;
+            const bool bMet = World.LineTraceSingleByChannel(Hit, Sky, From, Traced, Params) || World.LineTraceSingleByChannel(Hit, From, Sky, Traced, Params);
+            return bMet ? Hit.GetActor() : nullptr;
         }
     }
     return nullptr;
@@ -64,6 +69,19 @@ void ReportShelter(const UWorld& World, const FPrecip& Precip, const FSampling& 
         {
             Out.SetStringField(TEXT("skySetBy"), Field.SkyBy->GetActorLabel());
         }
+    }
+    // the sky domes passed through, those the caller may see by name
+    TArray<TSharedPtr<FJsonValue>> Domes;
+    for (const AActor* Dome : Field.SkyDomes)
+    {
+        if (McpCapabilityPrincipal::ActiveRequestPermitsObject(Dome))
+        {
+            Domes.Add(MakeShared<FJsonValueString>(Dome->GetActorLabel()));
+        }
+    }
+    if (Domes.Num() > 0)
+    {
+        Out.SetArrayField(TEXT("skyDomes"), Domes);
     }
     // the upward sites no flake reaches (coveredUpwardPct's), each traced once while the game thread waits
     TArray<int32> Covered;
