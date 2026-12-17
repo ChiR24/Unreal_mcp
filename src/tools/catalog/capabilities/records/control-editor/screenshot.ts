@@ -75,6 +75,7 @@ const SCREENSHOT_PROPS = {
 
 const SCREENSHOT_OUTPUT = {
   shadersCompiling: { type: 'number', description: 'Shader compile jobs still outstanding when the picture was taken. Above 0, the surfaces they cover are drawn with the engine default material (black foliage, grey ground) and a warning says so; pass waitForShaders to capture after they finish.' },
+  assetsBuilding: { type: 'number', description: 'Meshes and textures still building when the picture was taken (a level just loaded, an asset just changed); absent at 0. A mesh still building draws missing or coarse and a texture as a stand-in, and a warning says so; waitForShaders waits for these too.' },
   shaderWait: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'With waitForShaders while shaders compiled or textures and meshes built: waitedSeconds, jobsLeft (shader jobs still outstanding when the wait ended), assetsLeft (asset builds still running) and timedOut (true when either was left after the 25 second cap).' },
   imageBase64: { type: 'string', description: 'Base64-encoded PNG image data.' },
   mimeType: { type: 'string', description: 'Image MIME type.' },

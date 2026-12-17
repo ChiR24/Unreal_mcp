@@ -218,6 +218,17 @@ void McpAddShaderCompileState(const TSharedPtr<FJsonObject> &Resp,
         TEXT("waitForShaders true; otherwise wait until shadersCompiling reads 0."),
         Jobs));
   }
+  // Meshes and textures still building draw missing, coarse or as a stand-in, and the shader count alone said nothing:
+  // a level just loaded showed a ship's stacked containers as twisted tubes under shadersCompiling 0.
+  const int32 Assets = FAssetCompilingManager::Get().GetNumRemainingAssets();
+  if (Assets > 0) {
+    Resp->SetNumberField(TEXT("assetsBuilding"), Assets);
+    McpHandlerUtils::AppendWarning(Resp, FString::Printf(
+        TEXT("%d asset build(s) (meshes, textures) were still running: a mesh still building draws missing or coarse ")
+        TEXT("and a texture as a stand-in, so a picture taken now may not show the final look. A capture takes ")
+        TEXT("waitForShaders true, which waits for these too; otherwise wait until assetsBuilding is gone."),
+        Assets));
+  }
 }
 
 void McpWarnFrameStillBuilding(const TSharedPtr<FJsonObject> &Resp) {
