@@ -46,6 +46,7 @@ struct FHsCompile
 	int64 Handed = 0; // the triangles the copies hand the booleans, as expanded and admitted
 	TWeakObjectPtr<UStaticMesh> Written;
 	FString WrittenPath; // the object path it was written at
+	int64 StoredReadBytes = 0; // what reading it as stored holds (MeshReadBytes), from the read-back
 	// The compile's part of the memory the compiles share, from before its mesh parts are read until it has answered.
 	McpCharWork::FHoldRef Hold = MakeShared<McpCharWork::FHold, ESPMode::ThreadSafe>();
 };
@@ -129,18 +130,30 @@ void HsAnswer(UEngineWireSubsystem& Self, const FHsCompileRef& C, const McpCharW
 	{
 		return McpCharWork::Cancelled(Self, Run, Socket, FString::Printf(TEXT("%s was written and saved; its proof was stopped, so it carries no verdict.%s"), *C->AssetPath, Unplaced), Result);
 	}
+	// An answer with no verdict, the written path kept in it and nothing placed; CANCELLED instead when a cancel was
+	// accepted before it.
+	const FString Kept = FString::Printf(TEXT("It keeps no verdict from this call.%s"), Unplaced);
+	auto Unproved = [&](const FString& Text, const TCHAR* ErrorCode)
+	{
+		if (!McpCharWork::Commit(Self, Run)) return McpCharWork::Cancelled(Self, Run, Socket, FString::Printf(TEXT("%s was written and saved; the cancel came before it was checked again. %s"), *C->AssetPath, *Kept), Result);
+		McpCharWork::End(Self, Run);
+		Self.SendAutomationResponse(Socket, Run.RequestId, false, Text, Result, ErrorCode);
+	};
 	// The asset again, as it is now: a verdict is reported, and the asset placed, only for the version it was proved on,
-	// at the path it was written to (one renamed or moved meanwhile is changed: what is there now was not written).
+	// at the path it was written to (one renamed or moved meanwhile is changed: what is there now was not written). It is
+	// read only at the size it was stored at, with that copy's memory asked for first (a mesh of another size has changed).
+	if (!Mesh) return Unproved(FString::Printf(TEXT("%s was deleted while it was proved. %s"), *C->AssetPath, *Kept), TEXT("ASSET_NOT_FOUND"));
+	const FString ChangedText = McpCharRevision::Changed(C->AssetPath, TEXT("it was proved"), *Kept);
+	const int64 ReadBytes = McpCharWork::MeshReadBytes(Mesh);
+	if (Mesh->GetPathName() != C->WrittenPath || ReadBytes != C->StoredReadBytes) return Unproved(ChangedText, TEXT("ASSET_CHANGED"));
 	McpSpatial::FMesh Now;
 	FString Why, Code;
-	if (!Mesh || Mesh->GetPathName() != C->WrittenPath || !McpSpatialMeshes::ReadStaticMesh(Mesh, FTransform::Identity, Now, Why) || !McpCharRevision::Same(Now, C->Stored))
+	if (!McpCharWork::Need(C->Hold, C->Hold->Bytes + ReadBytes, TEXT("Reading the written asset again"), Why, Code))
 	{
-		McpCharWork::End(Self, Run);
-		const FString Kept = FString::Printf(TEXT("It keeps no verdict from this call.%s"), Unplaced);
-		Self.SendAutomationResponse(Socket, Run.RequestId, false, Mesh ? McpCharRevision::Changed(C->AssetPath, TEXT("it was proved"), *Kept)
-			: FString::Printf(TEXT("%s was deleted while it was proved. %s"), *C->AssetPath, *Kept), Result, Mesh ? TEXT("ASSET_CHANGED") : TEXT("ASSET_NOT_FOUND"));
-		return;
+		Why.RemoveFromEnd(TEXT(" Nothing was written."));
+		return Unproved(FString::Printf(TEXT("%s was written, saved and proved, but could not be read again to confirm it is the version proved: %s %s"), *C->AssetPath, *Why, *Kept), *Code);
 	}
+	if (!McpSpatialMeshes::ReadStaticMesh(Mesh, FTransform::Identity, Now, Why) || !McpCharRevision::Same(Now, C->Stored)) return Unproved(ChangedText, TEXT("ASSET_CHANGED"));
 	const FString Verdict = C->Proof->GetStringField(TEXT("verdict"));
 	Result->SetStringField(TEXT("verdict"), Verdict);
 	Result->SetObjectField(TEXT("proof"), C->Proof);
@@ -202,6 +215,7 @@ void HsWrite(UEngineWireSubsystem& Self, const FHsCompileRef& C, const McpCharWo
 	{
 		return McpCharWork::Failed(Self, Run, Socket, FString::Printf(TEXT("%s was written but could not be read back: %s"), *Mesh->GetPathName(), *Why), TEXT("READ_BACK_FAILED"));
 	}
+	C->StoredReadBytes = McpCharWork::MeshReadBytes(Mesh);
 	// The part again for the mesh as stored, never raised past what the others leave: a refusal keeps the asset, unproved.
 	if (!McpCharWork::Need(C->Hold, ProofBytes(C->Stored.NumTriangles()), TEXT("This compile's proof"), Why, Code))
 	{

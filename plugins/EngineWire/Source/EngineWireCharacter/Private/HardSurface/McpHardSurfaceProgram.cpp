@@ -48,6 +48,15 @@ bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, 
 		const FPart& Part = Program.Parts[I];
 		Rest[I] = Rest[I + 1] + int64(Part.Count) * Part.RadialCount * PartTriangles(Part, Program.Tolerance);
 	}
+	// More than MaxProgramTriangles handed to the booleans by the parts up to one (its mesh parts as repaired): refused.
+	auto OverBudget = [&OutError, &OutCode](int64 Count, const FPart& Part)
+	{
+		if (Count <= MaxProgramTriangles) return false;
+		OutError = FString::Printf(TEXT("The program hands the booleans %lld triangles by %s, its mesh parts as repaired; at most %lld a program, which the booleans hold at once: raise tolerance, lower a cage's levels, or repeat fewer parts. Nothing was built."),
+			Count, *Part.Name, MaxProgramTriangles);
+		OutCode = TEXT("BUDGET_EXCEEDED");
+		return true;
+	};
 	for (int32 PartIndex = 0; PartIndex < Program.Parts.Num(); ++PartIndex)
 	{
 		if (Stop && Stop->load(std::memory_order_relaxed))
@@ -58,7 +67,6 @@ bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, 
 		}
 		const FPart& Part = Program.Parts[PartIndex];
 		McpSpatial::FMesh Local;
-		bool bRepaired = false;
 		double Chord = 0.0;
 		TSharedPtr<McpSpatial::FWindingNumber, ESPMode::ThreadSafe> Surface;
 		switch (Part.Shape)
@@ -104,7 +112,7 @@ bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, 
 			}
 			Local = SubdivideCage(Cage, Part.Levels);
 			Surface = MakeShared<McpSpatial::FWindingNumber, ESPMode::ThreadSafe>();
-			Surface->Build(Local.Positions, Local.Indices);
+			Surface->Build(Local.Positions, Local.Indices, 2.0, 2, Stop);
 			break;
 		}
 		case EShape::Mesh:
@@ -122,7 +130,7 @@ bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, 
 			{
 				// The exact repair fills a hole of k edges with k - 2 triangles over its own corners: the memory of the
 				// repaired copies is asked for at that bound before it runs, then for the count it gave (Admit below).
-				const int64 Open = McpSpatial::Analyze(Local, 0.0, false).BoundaryEdges;
+				const int64 Open = McpSpatial::Analyze(Local, 0.0, false, Stop).BoundaryEdges;
 				if (!Admit(Handed + int64(Part.Count) * Part.RadialCount * (Local.NumTriangles() + Open) + Rest[PartIndex + 1], OutError, OutCode)) return false;
 				McpSpatial::FRepairOptions Options;
 				Options.Mode = McpSpatial::ERepairMode::Exact;
@@ -136,7 +144,10 @@ bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, 
 					return false;
 				}
 				Local = MoveTemp(Repaired);
-				bRepaired = true;
+				// The copies as the repair left them (closing shells that pass through each other unions them, which can add
+				// more than the holes' bound): checked and asked for before anything more is built for them.
+				const int64 AsRepaired = Handed + int64(Part.Count) * Part.RadialCount * Local.NumTriangles();
+				if (OverBudget(AsRepaired, Part) || !Admit(AsRepaired + Rest[PartIndex + 1], OutError, OutCode)) return false;
 			}
 			// Keep only the positions: the program gives every part the same corner layout.
 			McpSpatial::FMesh Bare;
@@ -145,22 +156,14 @@ bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, 
 			Local = MoveTemp(Bare);
 			FillCornerProps(Local);
 			Surface = MakeShared<McpSpatial::FWindingNumber, ESPMode::ThreadSafe>();
-			Surface->Build(Local.Positions, Local.Indices);
+			Surface->Build(Local.Positions, Local.Indices, 2.0, 2, Stop);
 			break;
 		}
 		}
 		Local.TriGroups.Init(Part.Material, Local.NumTriangles());
-		// The budget once more on what the booleans are handed: an exact repair can give a mesh part more triangles.
+		// The budget once more on what the booleans are handed.
 		Handed += int64(Part.Count) * Part.RadialCount * Local.NumTriangles();
-		if (Handed > MaxProgramTriangles)
-		{
-			OutError = FString::Printf(TEXT("The program hands the booleans %lld triangles by %s, its mesh parts as repaired; at most %lld a program, which the booleans hold at once: raise tolerance, lower a cage's levels, or repeat fewer parts. Nothing was built."),
-				Handed, *Part.Name, MaxProgramTriangles);
-			OutCode = TEXT("BUDGET_EXCEEDED");
-			return false;
-		}
-		// A repaired part as it came out (closing shells that pass through each other unions them, which can add more).
-		if (bRepaired && !Admit(Handed + Rest[PartIndex + 1], OutError, OutCode)) return false;
+		if (OverBudget(Handed, Part)) return false;
 		if (Stop && Stop->load(std::memory_order_relaxed))
 		{
 			OutError = TEXT("the program was cancelled before its parts were tessellated");

@@ -198,24 +198,26 @@ bool FMcpHardSurfaceTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("with the refusal's code"), Code, FString(TEXT("MEMORY_BUSY")));
 
 	// The memory the compiles share (the proof's part is asked for before the write and again as stored): a part grows
-	// only within what the other runs leave, is kept as it was when refused, and is lowered always.
+	// only within what the other runs leave, is kept as it was when refused, and is lowered always. On a share of its
+	// own, of 10000 bytes, which no compile running in the editor meanwhile touches.
 	{
-		McpCharWork::FShare& Share = McpCharWork::FShare::Get();
-		int64 Base = 0;
-		{
-			FScopeLock Lock(&Share.Lock);
-			Base = Share.Held;
-		}
+		McpCharWork::FShare Share;
+		Share.Capacity = 10000;
 		const McpCharWork::FHoldRef Other = MakeShared<McpCharWork::FHold, ESPMode::ThreadSafe>();
 		const McpCharWork::FHoldRef Mine = MakeShared<McpCharWork::FHold, ESPMode::ThreadSafe>();
-		TestTrue(TEXT("another run takes all but 1000 bytes"), McpCharWork::Need(Other, McpCharWork::FShare::Cap() - Base - 1000, TEXT("Another compile"), Why, Code));
-		TestTrue(TEXT("a part that fits beside it"), McpCharWork::Need(Mine, 1000, TEXT("This compile's proof"), Why, Code));
+		Other->Share = &Share;
+		Mine->Share = &Share;
+		TestTrue(TEXT("another run takes all but 1000 bytes"), McpCharWork::Need(Other, 9000, TEXT("Another compile"), Why, Code));
+		TestTrue(TEXT("a part that fits beside it exactly"), McpCharWork::Need(Mine, 1000, TEXT("This compile's proof"), Why, Code) && Share.Held == 10000);
 		Code.Reset();
 		TestFalse(TEXT("a part raised past what the other leaves"), McpCharWork::Need(Mine, 1001, TEXT("This compile's proof"), Why, Code));
 		TestEqual(TEXT("is refused as busy"), Code, FString(TEXT("MEMORY_BUSY")));
 		TestTrue(TEXT("saying nothing was written"), Why.EndsWith(TEXT(" Nothing was written.")));
 		TestEqual(TEXT("and keeps the part it had"), Mine->Bytes, int64(1000));
-		TestTrue(TEXT("a part is lowered always"), McpCharWork::Need(Mine, 10, TEXT("This compile's proof"), Why, Code) && Mine->Bytes == 10);
+		TestEqual(TEXT("and the share holds what it held"), Share.Held, int64(10000));
+		TestTrue(TEXT("a part is lowered always"), McpCharWork::Need(Mine, 10, TEXT("This compile's proof"), Why, Code) && Mine->Bytes == 10 && Share.Held == 9010);
+		TestTrue(TEXT("a run alone always fits"), McpCharWork::Need(Other, 0, TEXT("Another compile"), Why, Code) && McpCharWork::Need(Mine, 20000, TEXT("This compile's proof"), Why, Code));
+		TestTrue(TEXT("and gives it all back"), McpCharWork::Need(Mine, 0, TEXT("This compile's proof"), Why, Code) && Share.Held == 0);
 	}
 	return true;
 }

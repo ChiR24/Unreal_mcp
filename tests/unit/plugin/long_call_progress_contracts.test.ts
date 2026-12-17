@@ -201,8 +201,12 @@ describe('a Character compile commits before a write a cancel cannot take back',
     before(write, 'McpCharWork::Commit(Self, Run)', 'McpWriteStaticMesh(');
     before(write, 'McpWriteStaticMesh(', 'McpCharWork::Reopen(Self, Run)');
     const answer = hard.slice(hard.indexOf('void HsAnswer('), hard.indexOf('void HsWrite('));
-    before(answer, 'McpCharRevision::Same(Now, C->Stored)', 'McpCharWork::Commit(Self, Run)');
-    before(answer, 'McpCharWork::Commit(Self, Run)', 'PlaceActor(');
+    // The commit that places comes after the asset is read again and found the version proved; an answer without a
+    // verdict (deleted, changed, not read again) commits too, so a cancel accepted first is answered CANCELLED.
+    const placing = answer.slice(answer.indexOf('McpCharRevision::Same(Now, C->Stored)'));
+    before(placing, 'McpCharWork::Commit(Self, Run)', 'PlaceActor(');
+    const unproved = answer.slice(answer.indexOf('auto Unproved'), answer.indexOf('McpCharRevision::Same(Now, C->Stored)'));
+    before(unproved, 'McpCharWork::Commit(Self, Run)', 'Self.SendAutomationResponse(');
   });
 
   it('publishes a bake only for the meshes it read', () => {

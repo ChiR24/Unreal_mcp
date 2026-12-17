@@ -67,7 +67,7 @@ TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Pro
 	const double Diagonal = Box.IsValid ? Box.GetSize().Size() : 0.0;
 
 	// manifold: closed, oriented, no fins or touching fans, no crossing triangles.
-	const McpSpatial::FTopology Topology = McpSpatial::Analyze(Mesh, 1e-6 * FMath::Max(Diagonal, 1e-9), true);
+	const McpSpatial::FTopology Topology = McpSpatial::Analyze(Mesh, 1e-6 * FMath::Max(Diagonal, 1e-9), true, Stop);
 	if (Stopped()) return nullptr;
 	Judge(TEXT("manifold"), Topology.BoundaryEdges == 0, FString::Printf(TEXT("%d open edges in %d holes"), Topology.BoundaryEdges, Topology.BoundaryLoops));
 	Judge(TEXT("manifold"), Topology.NonManifoldEdges == 0, FString::Printf(TEXT("%d edges shared by three or more faces"), Topology.NonManifoldEdges));
@@ -129,7 +129,7 @@ TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Pro
 		Space = Space.ExpandBy(0.02 * Space.GetSize().Size() + 1e-3);
 		if (Stopped()) return nullptr;
 		McpSpatial::FWindingNumber Winding;
-		Winding.Build(Mesh.Positions, Mesh.Indices);
+		Winding.Build(Mesh.Positions, Mesh.Indices, 2.0, 2, Stop);
 		if (Stopped()) return nullptr;
 		const int32 N = FMath::Clamp(Options.VolumeSamples, 100, 1000000);
 		TArray<FVector3d> Probe;
@@ -140,7 +140,13 @@ TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Pro
 		TArray<double> W, F;
 		W.SetNum(N);
 		F.SetNum(N);
-		Winding.QueryMany(Probe, W);
+		// The winding numbers a batch of 65536 probes at a time, the flag read before each batch.
+		for (int32 First = 0; First < N; First += 65536)
+		{
+			if (Stopped()) return nullptr;
+			const int32 Count = FMath::Min(65536, N - First);
+			Winding.QueryMany(TArrayView<const FVector3d>(Probe).Slice(First, Count), TArrayView<double>(W).Slice(First, Count));
+		}
 		if (Stopped()) return nullptr;
 		ParallelFor(N, [&](int32 I) { F[I] = Stopped() ? 0.0 : ProgramDistance(*Program, Instances, Probe[I]); }, McpCharLoops::Flags());
 		if (Stopped()) return nullptr;

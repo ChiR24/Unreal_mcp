@@ -96,24 +96,26 @@ struct FShare
 {
 	FCriticalSection Lock;
 	int64 Held = 0;
+	/** The bytes shared: 0 for half the physical memory (the editor's share, Get), or a share of its own (a test's). */
+	int64 Capacity = 0;
 	static FShare& Get()
 	{
 		static FShare Share;
 		return Share;
 	}
-	static int64 Cap() { return int64(FPlatformMemory::GetStats().TotalPhysical / 2); }
+	int64 Cap() const { return Capacity > 0 ? Capacity : int64(FPlatformMemory::GetStats().TotalPhysical / 2); }
 };
 
-/** A run's part of the share: kept in its workspace from before it reads its inputs until it has answered, across its
- *  stages, and given back as the workspace goes. */
+/** A run's part of a share (the editor's unless set before its first Need): kept in its workspace from before it reads
+ *  its inputs until it has answered, across its stages, and given back as the workspace goes. */
 struct FHold
 {
 	int64 Bytes = 0;
+	FShare* Share = &FShare::Get();
 	~FHold()
 	{
-		FShare& Share = FShare::Get();
-		FScopeLock Lock(&Share.Lock);
-		Share.Held -= Bytes;
+		FScopeLock Lock(&Share->Lock);
+		Share->Held -= Bytes;
 	}
 };
 using FHoldRef = TSharedRef<FHold, ESPMode::ThreadSafe>;
@@ -124,13 +126,13 @@ using FHoldRef = TSharedRef<FHold, ESPMode::ThreadSafe>;
  *  written) and the part as it was. Lowered always. */
 inline bool Need(const FHoldRef& Hold, int64 Bytes, const TCHAR* What, FString& OutError, FString& OutCode)
 {
-	FShare& Share = FShare::Get();
+	FShare& Share = *Hold->Share;
 	FScopeLock Lock(&Share.Lock);
 	const int64 Others = Share.Held - Hold->Bytes;
-	if (Bytes > Hold->Bytes && Others > 0 && Others + Bytes > FShare::Cap())
+	if (Bytes > Hold->Bytes && Others > 0 && Others + Bytes > Share.Cap())
 	{
 		OutError = FString::Printf(TEXT("%s needs about %.2f GB, and the compiles running now hold %.2f GB of the %.2f GB they share: run it again once they have answered. Nothing was written."),
-			What, double(Bytes) / double(1 << 30), double(Others) / double(1 << 30), double(FShare::Cap()) / double(1 << 30));
+			What, double(Bytes) / double(1 << 30), double(Others) / double(1 << 30), double(Share.Cap()) / double(1 << 30));
 		OutCode = TEXT("MEMORY_BUSY");
 		return false;
 	}
@@ -221,12 +223,14 @@ inline void Failed(UEngineWireSubsystem& Self, const FRun& Run, const TSharedPtr
 	Self.SendAutomationError(Socket, Run.RequestId, Why, Code);
 }
 
-/** The error answer of a run that has written nothing (its work failed, its output was refused, its worker did not
- *  start), on the game thread: CANCELLED when the caller's cancel was accepted first (the transport has told them it
- *  stopped), else the error, closed under the same lock the transport accepts a cancel under, so none is accepted after. */
-inline void Refused(UEngineWireSubsystem& Self, const FRun& Run, const TSharedPtr<FMcpBridgeWebSocket>& Socket, const FString& Why, const FString& Code)
+/** The error answer of a run whose work failed, whose output was refused or whose worker did not start, on the game
+ *  thread: CANCELLED when the caller's cancel was accepted first (the transport has told them it stopped), saying
+ *  WhenCancelled (what was written before the run and stays, when anything was), else the error, closed under the same lock
+ *  the transport accepts a cancel under, so none is accepted after. */
+inline void Refused(UEngineWireSubsystem& Self, const FRun& Run, const TSharedPtr<FMcpBridgeWebSocket>& Socket, const FString& Why, const FString& Code,
+	const FString& WhenCancelled = FString(TEXT("nothing was written.")))
 {
-	if (!Commit(Self, Run)) return Cancelled(Self, Run, Socket, TEXT("nothing was written."));
+	if (!Commit(Self, Run)) return Cancelled(Self, Run, Socket, WhenCancelled);
 	Failed(Self, Run, Socket, Why, Code);
 }
 
