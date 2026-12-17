@@ -50,6 +50,7 @@ struct FMcpRemotePending
 	FString PairCode;       // shown on the page and in the editor, so the owner approves the sign-in they started
 	bool bSelfRegistered = false;
 	bool bSpentLink = false;  // it came through a connect link that was already used or has expired
+	bool bThroughLink = false;  // it came through a live connect link: the owner approved it in the editor
 	EState Status = EState::Open;
 	FString Code;           // the authorization code once approved, until the page hands it to the redirect
 	double CreatedAt = 0.0;
@@ -76,13 +77,19 @@ struct FMcpRemoteTokenError
 
 namespace McpRemoteStore
 {
-	/** Keeps a sign-in for 10 minutes (at most 32 at once, the oldest dropped); returns its id. */
-	FString AddPending(FMcpRemotePending Pending);
+	/** Keeps a sign-in for 10 minutes; returns its id. An app holds at most 4 (a fifth takes its oldest one's place), and
+	 *  apps not signed in now hold at most 32 in all: past that, a new one takes the place of the asking app's own oldest,
+	 *  else of the oldest of the app holding the most, while that app keeps one. An app's only sign-in never goes for
+	 *  another app's, so with none to give up the new one is refused: empty, with bOutBusy. Apps signed in now (a grant
+	 *  used within the sign-in days) and sign-ins through a live connect link are not held to the 32. */
+	FString AddPending(FMcpRemotePending Pending, bool* bOutBusy = nullptr);
 	bool GetPending(const FString& Id, FMcpRemotePending& Out);
 	/** Copies a live sign-in; an approved one's code is in Out the first time only (the page hands it to the app once). */
 	bool TakeCode(const FString& Id, FMcpRemotePending& Out);
 	/** Sign-ins waiting for the owner's click in the editor. */
 	TArray<FMcpRemotePending> ListWaiting();
+	/** The client_id of every sign-in in progress (undecided, or approved with its code not yet handed over). */
+	TArray<FString> SigningInClients();
 
 	// A sign-in's status changes only here, under the store's lock, and only while it is Open or Waiting: once
 	// Approved or Denied it stays so.
@@ -104,6 +111,12 @@ namespace McpRemoteStore
 	bool Refresh(const FString& RefreshToken, const FString& ClientId, const FString& Resource,
 		const TArray<FString>& Scopes, FMcpRemoteTokens& Out, FMcpRemoteTokenError& OutError);
 
+	/** Whether the editor holds Value as Kind: authorization_code (a code, used or not, until it is swept), refresh_token
+	 *  (a grant's current refresh token or one it rotated out), or anything else for either token. True also when the
+	 *  editor cannot compute a digest, so the request meets the editor's own refusal. Read only: the token endpoint asks
+	 *  it before it checks the client, so a request with nothing the editor issued costs no client document fetch and
+	 *  no assertion marker. */
+	bool IsIssued(const FString& Kind, const FString& Value);
 	/** RFC 7009: a refresh token ends its grant, an access token itself; unknown tokens are ignored. False when a grant's
 	 *  sign-out could not be saved yet (it is out of use here at once; revoking again tries again). */
 	bool RevokeToken(const FString& Token, const FString& ClientId);

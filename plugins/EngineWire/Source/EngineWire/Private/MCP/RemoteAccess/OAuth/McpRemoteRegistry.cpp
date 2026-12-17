@@ -7,6 +7,7 @@
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
 #include "MCP/RemoteAccess/Net/McpRemoteHttp.h"
+#include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeLock.h"
@@ -17,7 +18,7 @@ struct McpRemoteClients::FRegistry
 	FString File;            // empty for the editor's own: Saved/MCP/remote-clients.json
 	bool bLoaded = false;
 	FMcpRegisteredClients Clients;
-	TArray<double> Recent;   // when the last hour's registrations came
+	TArray<double> Recent;   // when the last minute's registrations came
 };
 
 namespace
@@ -25,7 +26,9 @@ namespace
 using FClientRegistry = McpRemoteClients::FRegistry;
 
 constexpr int32 MaxRegisteredClients = 64;
-constexpr int32 MaxRegistrationsPerHour = 20;
+// Anyone who can reach the address can register: a limit for everyone that a stranger cannot keep spent with a few
+// requests now and then, and that holds the writes of the registry's file and the turnover of its 64 places down.
+constexpr int32 MaxRegistrationsPerMinute = 20;
 
 #if WITH_DEV_AUTOMATION_TESTS
 thread_local FClientRegistry* TestClientRegistry = nullptr;   // a test's, on the thread it runs on
@@ -150,13 +153,13 @@ TSharedRef<FJsonObject> ClientJson(const FMcpRemoteClient& Client)
 	return Out;
 }
 
-FString Reclaimable(const FMcpRegisteredClients& Clients, const TArray<FString>& SignedIn)
+FString Reclaimable(const FMcpRegisteredClients& Clients, const TArray<FString>& Needed)
 {
 	FString Oldest;
 	int64 OldestAt = MAX_int64;
 	for (const TPair<FString, FMcpRemoteClient>& Pair : Clients)
 	{
-		const bool bNeeded = SignedIn.ContainsByPredicate(
+		const bool bNeeded = Needed.ContainsByPredicate(
 			[&Pair](const FString& Id) { return Id.Equals(Pair.Key, ESearchCase::CaseSensitive); });
 		if (!bNeeded && (Oldest.IsEmpty() || Pair.Value.RegisteredAt < OldestAt))
 		{
@@ -169,15 +172,17 @@ FString Reclaimable(const FMcpRegisteredClients& Clients, const TArray<FString>&
 
 EAdded Add(const FMcpRemoteClient& Client)
 {
-	// Read before this lock is taken: the grant store keeps its own.
-	const TArray<FString> SignedIn = McpRemoteClients::SignedInClients();
+	// Read before this lock is taken: the grant store keeps its own. A registration an app signs in with, or is signing
+	// in with now, is never given up.
+	TArray<FString> Needed = McpRemoteClients::SignedInClients();
+	Needed.Append(McpRemoteStore::SigningInClients());
 	FClientRegistry& R = ClientRegistry();
 	FScopeLock Lock(&R.Mutex);
 	LoadRegistryLocked(R);
 	const double Now = FPlatformTime::Seconds();
-	R.Recent.RemoveAll([Now](double At) { return At + 3600.0 < Now; });
-	// mcp-cap: input (past the hour's registrations the app is refused with a 429 in McpRemoteRegister.cpp)
-	if (R.Recent.Num() >= MaxRegistrationsPerHour)
+	R.Recent.RemoveAll([Now](double At) { return At + 60.0 < Now; });
+	// mcp-cap: input (past the minute's registrations the app is refused with a 429 in McpRemoteRegister.cpp)
+	if (R.Recent.Num() >= MaxRegistrationsPerMinute)
 	{
 		return EAdded::TooMany;
 	}
@@ -185,7 +190,7 @@ EAdded Add(const FMcpRemoteClient& Client)
 	FMcpRegisteredClients Candidate = R.Clients;
 	while (Candidate.Num() >= MaxRegisteredClients)
 	{
-		const FString Spare = Reclaimable(Candidate, SignedIn);
+		const FString Spare = Reclaimable(Candidate, Needed);
 		if (Spare.IsEmpty())
 		{
 			return EAdded::Full;

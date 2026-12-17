@@ -13,20 +13,28 @@
 
 namespace
 {
-// Anyone who can reach the address can start a sign-in and press the button: at most 3 notifications a minute.
-bool TakeNotificationSlot()
+// Anyone who can reach the address can start a sign-in and press the button: at most 3 notifications a minute, and one
+// a minute for each app, so one app's requests never take all three.
+FString TakeNotificationSlot(const FString& ClientId)
 {
 	static FCriticalSection Mutex;
-	static TArray<double> Shown;
+	static TArray<TPair<FString, double>> Shown;
 	const double Now = FPlatformTime::Seconds();
 	FScopeLock Lock(&Mutex);
-	Shown.RemoveAll([Now](double At) { return At + 60.0 < Now; });
+	Shown.RemoveAll([Now](const TPair<FString, double>& Slot) { return Slot.Value + 60.0 < Now; });
+	if (Shown.ContainsByPredicate([&ClientId](const TPair<FString, double>& Slot)
+		{ return Slot.Key.Equals(ClientId, ESearchCase::CaseSensitive); }))
+	{
+		return TEXT("The editor already showed an approval request from this app this minute, so it cannot show this one. ")
+			TEXT("Approve that request, try again in a minute, or approve with the capability token.");
+	}
 	if (Shown.Num() >= 3)
 	{
-		return false;
+		return TEXT("The editor already showed 3 approval requests this minute, so it cannot show this one. Try again in a ")
+			TEXT("minute, or approve with the capability token.");
 	}
-	Shown.Add(Now);
-	return true;
+	Shown.Add({ ClientId, Now });
+	return FString();
 }
 
 // What a click that changed nothing says: the sign-in was answered already (in the browser, or on another notification
@@ -59,12 +67,11 @@ bool TakeOwnerNotification(const FMcpRemotePending& Pending, FString& OutWhyNot)
 		OutWhyNot = TEXT("This editor runs without a window, so it cannot show a notification. Approve with the ")
 			TEXT("capability token instead.");
 	}
-	else if (!TakeNotificationSlot())
-	{
-		OutWhyNot = TEXT("The editor already showed 3 approval requests this minute, so it cannot show this one. Try again ")
-			TEXT("in a minute, or approve with the capability token.");
-	}
 	else
+	{
+		OutWhyNot = TakeNotificationSlot(Pending.ClientId);
+	}
+	if (OutWhyNot.IsEmpty())
 	{
 		return true;
 	}

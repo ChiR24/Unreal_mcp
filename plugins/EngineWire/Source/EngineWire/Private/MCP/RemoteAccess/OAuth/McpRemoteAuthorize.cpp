@@ -123,10 +123,8 @@ FMcpRemoteReply Authorize(const FParsedHttpRequest& Request)
 	FMcpRemotePending Pending;
 	Pending.RedirectUri = Params.FindRef(TEXT("redirect_uri"));
 	Pending.bRedirectUriGiven = !Pending.RedirectUri.IsEmpty();  // RFC 6749 4.1.3: the token request must then repeat it
-	if (Pending.RedirectUri.IsEmpty() && Client.RedirectUris.Num() == 1)
-	{
-		Pending.RedirectUri = Client.RedirectUris[0];
-	}
+	Pending.RedirectUri = Pending.RedirectUri.IsEmpty() && Client.RedirectUris.Num() == 1 ? Client.RedirectUris[0]
+		: Pending.RedirectUri;
 	if (!Client.RedirectUris.ContainsByPredicate([&Pending](const FString& Registered)
 		{ return McpRemoteHttp::RedirectMatches(Registered, Pending.RedirectUri); }))
 	{
@@ -136,8 +134,7 @@ FMcpRemoteReply Authorize(const FParsedHttpRequest& Request)
 	Pending.ClientName = Client.Name;
 	Pending.State = Params.FindRef(TEXT("state")).Left(512);
 	Pending.CodeChallenge = Params.FindRef(TEXT("code_challenge"));
-	Pending.Resource = Params.FindRef(TEXT("resource"));
-	Pending.Resource = Pending.Resource.IsEmpty() ? Config.ResourceUrl() : Pending.Resource;
+	Pending.Resource = Params.FindRef(TEXT("resource")).IsEmpty() ? Config.ResourceUrl() : Params.FindRef(TEXT("resource"));
 	Pending.bSelfRegistered = Client.bSelfRegistered;
 	if (Params.FindRef(TEXT("response_type")) != TEXT("code"))
 	{
@@ -164,10 +161,15 @@ FMcpRemoteReply Authorize(const FParsedHttpRequest& Request)
 	const FString LinkCode = ResourcePath.StartsWith(TEXT("/connect/")) ? ResourcePath.Mid(9) : FString();
 	const bool bLink = !LinkCode.IsEmpty() && McpRemoteStore::TakeLink(LinkCode, LinkChoice);
 	Pending.bSpentLink = !LinkCode.IsEmpty() && !bLink;
-	const FString Id = McpRemoteStore::AddPending(Pending);
+	Pending.bThroughLink = bLink;
+	bool bBusy = false;
+	const FString Id = McpRemoteStore::AddPending(Pending, &bBusy);
 	if (Id.IsEmpty() || !McpRemoteStore::GetPending(Id, Pending))
 	{
-		return BackToApp(Pending, { { TEXT("error"), TEXT("server_error") } });
+		// RFC 6749 4.1.2.1: temporarily_unavailable when the sign-ins other apps hold leave this one no room for now.
+		return BackToApp(Pending, bBusy ? FParams{ { TEXT("error"), TEXT("temporarily_unavailable") }, { TEXT("error_description"),
+			TEXT("too many apps are signing in to this editor right now; try again in a few minutes") } }
+			: FParams{ { TEXT("error"), TEXT("server_error") } });
 	}
 	if (!bLink)
 	{

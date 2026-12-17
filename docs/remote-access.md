@@ -139,8 +139,9 @@ The notification an app without a working link brings up in the editor:
 
 <img src="../Public/remote-access/editor-approve.png" alt="Editor notification: ChatGPT wants to use this editor: look. Code NSE-3HV: approve only if your browser shows the same code, with Approve and Deny" width="352">
 
-The editor shows at most 3 such notifications a minute, since anyone who can reach the address can ask for one. Past
-that, or in an editor without a window, the sign-in page says so, and you ask again or use the token.
+The editor shows at most 3 such notifications a minute, and one a minute for each app, since anyone who can reach the
+address can ask for one. Past that, or in an editor without a window, the sign-in page says so, and you ask again or use
+the token.
 
 The Output Log (category `LogMcpRemoteAccess`) has one line for each request from the internet, whether the editor
 answers it itself (sign-in, metadata, a refusal) or serves it at `/mcp`, and one for each finished sign-in. A line says
@@ -208,13 +209,18 @@ code, query strings, tokens, session ids, a search's words and a call's paramete
   refresh token names its sign-in and is signed with that sign-in's own key, so no list of old tokens is kept). Apps
   identify themselves with a client metadata document (ChatGPT, claude.ai; `private_key_jwt` signed with the keys the
   document publishes is checked), or register themselves (Dynamic Client Registration; the page then says the name is
-  not verified; the editor keeps 64 such apps and refuses a new one while all 64 are signed in; an app that registered
-  with a secret sends it the way it registered, HTTP Basic unless it named `client_secret_post`). When the editor cannot
-  fetch an app's document or keys, the last ones fetched within six hours stand in, or else the app is answered 503
+  not verified; the editor takes at most 20 registrations a minute and keeps 64 such apps, giving up the oldest that is
+  neither signed in nor signing in, and refuses a new one while all 64 are; an app that registered with a secret sends
+  it the way it registered, HTTP Basic unless it named `client_secret_post`). When the editor cannot fetch an app's
+  document or keys, the last ones fetched within six hours stand in, or else the app is answered 503
   `temporarily_unavailable` and keeps its sign-in; what the fetch ran into goes only to the Output Log. Every secret the
   server hands out is saved only as its SHA-256.
 - **Links**: one-time, 10 minutes by default (1 to 60), at most 4 open at once. While a link is on screen, a client that
   may see the editor's windows (`read_editor_ui`, a window screenshot) can read it too.
+- **Sign-ins in progress**: 10 minutes each. Anyone who can reach the address can start one for any app, so an app
+  holds at most 4 (a fifth replaces its oldest), apps not signed in now share room for 32, and an app's only sign-in
+  is never ended to make room for another app's: past that, a new app is answered `temporarily_unavailable` for a few
+  minutes. Apps already signed in, and sign-ins through a connect link, always have room.
 
 ## Settings
 

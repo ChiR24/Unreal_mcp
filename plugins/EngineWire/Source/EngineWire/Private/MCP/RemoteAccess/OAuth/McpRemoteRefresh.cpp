@@ -101,6 +101,23 @@ namespace McpRemoteStore
 using namespace McpRemoteStoreDetail;
 using EKind = FMcpRemoteTokenError::EKind;
 
+bool IsIssued(const FString& Kind, const FString& Value)
+{
+	FState& S = State();
+	FScopeLock Lock(&S.Mutex);
+	EnsureLoadedLocked(S);
+	FString Hash;
+	FString GrantId;
+	if (Value.IsEmpty() || !McpRemoteCrypto::TryHashOf(Value, Hash))
+	{
+		return !Value.IsEmpty();
+	}
+	const bool bCode = S.Codes.Contains(Hash);
+	const bool bAccess = S.Access.Contains(Hash);
+	const bool bRefresh = FindRefreshLocked(S, Value, Hash, GrantId) != ERefreshUse::Unknown;
+	return Kind == TEXT("authorization_code") ? bCode : Kind == TEXT("refresh_token") ? bRefresh : bAccess || bRefresh;
+}
+
 bool Refresh(const FString& RefreshToken, const FString& ClientId, const FString& Resource,
 	const TArray<FString>& Scopes, FMcpRemoteTokens& Out, FMcpRemoteTokenError& OutError)
 {

@@ -12,6 +12,8 @@
 
 namespace McpRemoteStoreDetail
 {
+	constexpr double PendingLifeSeconds = 600.0;   // a sign-in in progress lasts 10 minutes
+
 	struct FCode
 	{
 		FString ClientId;
@@ -95,6 +97,8 @@ namespace McpRemoteStoreDetail
 	/** Takes the longest unused grants beyond 256 out (never Keep) and returns them unsaved: the caller saves, then
 	 *  drops their access tokens, or puts them back when the save failed. */
 	TArray<FMcpRemoteGrant> TrimGrantsLocked(FState& S, const FString& Keep);
+	/** Makes room for the sign-in New as McpRemoteStore::AddPending says: false when none may go for it. */
+	bool MakeSignInRoomLocked(FState& S, const FMcpRemotePending& New);
 	/** Ends expired access tokens, and codes 10 minutes past their life. */
 	void SweepTokensLocked(FState& S);
 	/** New tokens for a grant: an access token, kept by its hash (OutAccessHash), and a signed refresh token rotated in.

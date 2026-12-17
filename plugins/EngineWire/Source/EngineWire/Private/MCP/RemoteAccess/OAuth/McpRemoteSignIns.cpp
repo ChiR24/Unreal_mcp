@@ -9,8 +9,6 @@ namespace McpRemoteStoreDetail
 {
 namespace
 {
-constexpr int32 MaxPendingSignIns = 32;
-constexpr double PendingLifeSeconds = 600.0;
 constexpr double CodeLifeSeconds = 60.0;
 constexpr int32 MaxLiveLinks = 4;
 constexpr int32 MaxOwnerFailures = 5;
@@ -73,29 +71,24 @@ namespace McpRemoteStore
 {
 using namespace McpRemoteStoreDetail;
 
-FString AddPending(FMcpRemotePending Pending)
+FString AddPending(FMcpRemotePending Pending, bool* bOutBusy)
 {
 	FState& S = State();
 	FScopeLock Lock(&S.Mutex);
+	EnsureLoadedLocked(S);
 	SweepSignInsLocked(S);
 	Pending.Id = McpRemoteCrypto::NewSecret(TEXT(""), 24);
 	Pending.PairCode = NewPairCode();
-	if (Pending.Id.IsEmpty() || Pending.PairCode.IsEmpty())
+	const bool bBusy = !Pending.Id.IsEmpty() && !Pending.PairCode.IsEmpty() && !MakeSignInRoomLocked(S, Pending);
+	if (bOutBusy)
+	{
+		*bOutBusy = bBusy;
+	}
+	if (Pending.Id.IsEmpty() || Pending.PairCode.IsEmpty() || bBusy)
 	{
 		return FString();
 	}
 	Pending.CreatedAt = FPlatformTime::Seconds();
-	while (S.Pending.Num() >= MaxPendingSignIns)
-	{
-		FString Oldest;
-		double OldestAt = TNumericLimits<double>::Max();
-		for (const TPair<FString, FMcpRemotePending>& Pair : S.Pending)
-		{
-			Oldest = Pair.Value.CreatedAt < OldestAt ? Pair.Key : Oldest;
-			OldestAt = FMath::Min(OldestAt, Pair.Value.CreatedAt);
-		}
-		S.Pending.Remove(Oldest);
-	}
 	const FString Id = Pending.Id;
 	S.Pending.Add(Id, MoveTemp(Pending));
 	return Id;

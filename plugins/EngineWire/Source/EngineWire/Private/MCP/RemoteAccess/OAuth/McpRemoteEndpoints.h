@@ -23,9 +23,9 @@ namespace McpRemoteEndpoints
 	/** POST /oauth/revoke (RFC 7009). */
 	FMcpRemoteReply Revoke(const FParsedHttpRequest& Request);
 
-	/** Takes one of the approval notifications the editor shows (3 a minute, since anyone who can reach the address can
-	 *  ask for one) for Pending: false with OutWhyNot, for the sign-in page and the log, when none can be shown now or the
-	 *  editor has no window. */
+	/** Takes one of the approval notifications the editor shows (3 a minute, and one a minute for each app, since anyone
+	 *  who can reach the address can ask for one) for Pending: false with OutWhyNot, for the sign-in page and the log,
+	 *  when none can be shown now or the editor has no window. */
 	bool TakeOwnerNotification(const FMcpRemotePending& Pending, FString& OutWhyNot);
 
 	/** Shows the owner a notification in the editor, with the sign-in's code, to approve or deny it. Call it with a
