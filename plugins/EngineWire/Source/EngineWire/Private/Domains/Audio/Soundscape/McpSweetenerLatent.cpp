@@ -137,7 +137,9 @@ void Prove(const TSharedRef<FRun>& Run, UMetaSoundSource& Sound, const TArray<in
         Proven(Run->Waves);
         if (!Failed.IsEmpty())
         {
-            McpAudioHandlers::McpAudioLatentReply(Run->Self, Run->RequestId, Run->Action, [Run, Failed](UEngineWireSubsystem& Owner) { Fail(Owner, *Run, Failed, TEXT("RENDER_FAILED")); });
+            // The render's own code: PATH_NOT_PERMITTED for a batch whose turn found it reaching what the caller may not.
+            const FString FailCode = Output->Code.IsEmpty() ? FString(TEXT("RENDER_FAILED")) : Output->Code;
+            McpAudioHandlers::McpAudioLatentReply(Run->Self, Run->RequestId, Run->Action, [Run, Failed, FailCode](UEngineWireSubsystem& Owner) { Fail(Owner, *Run, Failed, FailCode); });
             return;
         }
         Run->Out = Output;

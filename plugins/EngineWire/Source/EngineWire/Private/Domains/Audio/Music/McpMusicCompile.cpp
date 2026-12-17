@@ -171,8 +171,10 @@ void Proved(const TSharedRef<FRun>& Run, const McpMetaSoundRender::FOutputRef& O
     }
     if (!Failed.IsEmpty())
     {
-        McpAudioHandlers::McpAudioLatentReply(Run->Self, Run->RequestId, Run->Action, [Run, Failed](UEngineWireSubsystem& Self)
-        { Self.SendAutomationError(Run->Socket, Run->RequestId, Failed + Run->Untouched, TEXT("RENDER_FAILED")); });
+        // The render's own code: PATH_NOT_PERMITTED for a batch whose turn found it reaching what the caller may not.
+        const FString Code = Output->Code.IsEmpty() ? FString(TEXT("RENDER_FAILED")) : Output->Code;
+        McpAudioHandlers::McpAudioLatentReply(Run->Self, Run->RequestId, Run->Action, [Run, Failed, Code](UEngineWireSubsystem& Self)
+        { Self.SendAutomationError(Run->Socket, Run->RequestId, Failed + Run->Untouched, Code); });
         return;
     }
     const TSharedRef<FMeasured, ESPMode::ThreadSafe> Measured = Run->Measured;
