@@ -3,7 +3,18 @@
 #include "Crowd/McpCrowd.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Components/StaticMeshComponent.h"
+#include "EdGraphSchema_K2.h"
+#include "Engine/Blueprint.h"
+#include "Engine/BlueprintGeneratedClass.h"
+#include "Engine/SimpleConstructionScript.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpScsLookup.h"
+#include "GameFramework/Character.h"
+#include "Kismet2/BlueprintEditorUtils.h"
+#include "Kismet2/KismetEditorUtilities.h"
 #include "Misc/AutomationTest.h"
+#include "NavModifierComponent.h"
+#include "UObject/Package.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpCrowdTest, "EngineWire.GameplayAI.Crowd",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -130,6 +141,52 @@ bool FMcpCrowdSeatObstaclesTest::RunTest(const FString& Parameters)
 	TestNotEqual(TEXT("obstacle: another agent has its own"), SeatObstaclePath(TEXT("/Game/NPC/BP_Ogre.BP_Ogre")), Villager);
 	TestNotEqual(TEXT("obstacle: an agent named like a plan's obstacle is not its own obstacle"),
 		SeatObstaclePath(TEXT("/Game/AI/BP_Plan_Obstacle")), FString(TEXT("/Game/AI/BP_Plan_Obstacle")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpCrowdSeatObstacleOwnTest, "EngineWire.GameplayAI.Crowd.SeatObstacleOwn",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// Only a Blueprint that holds nothing but a seat obstacle is reused where an agent's obstacle is kept: a project's own
+// Blueprint there (a barricade with its mesh, an actor with variables or logic, a Character) is never taken over, given a
+// nav modifier and saved.
+bool FMcpCrowdSeatObstacleOwnTest::RunTest(const FString& Parameters)
+{
+	using namespace McpCrowd;
+	UPackage* Package = CreatePackage(*FString::Printf(TEXT("/Temp/McpCrowdSeatObstacleOwn_%s"), *FGuid::NewGuid().ToString(EGuidFormats::Digits)));
+	const auto Make = [Package](UClass* Parent, const TCHAR* Name)
+	{
+		return FKismetEditorUtilities::CreateBlueprint(Parent, Package, Name, BPTYPE_Normal, UBlueprint::StaticClass(), UBlueprintGeneratedClass::StaticClass());
+	};
+	UBlueprint* Obstacle = Make(AActor::StaticClass(), TEXT("BP_Guard_Obstacle"));
+	UBlueprint* Barricade = Make(AActor::StaticClass(), TEXT("BP_Barricade"));
+	UBlueprint* Counter = Make(AActor::StaticClass(), TEXT("BP_Counter"));
+	UBlueprint* Guard = Make(ACharacter::StaticClass(), TEXT("BP_Guard"));
+	if (!TestTrue(TEXT("four Blueprints"), Obstacle && Barricade && Counter && Guard))
+	{
+		Package->MarkAsGarbage();
+		return false;
+	}
+	TestFalse(TEXT("own: no Blueprint is none"), HoldsOnlySeatObstacle(nullptr));
+	TestTrue(TEXT("own: a new Actor Blueprint holds nothing yet"), HoldsOnlySeatObstacle(Obstacle));
+	McpAddScsNode(Obstacle->SimpleConstructionScript, UNavModifierComponent::StaticClass(), TEXT("CrowdObstacle"));
+	TestTrue(TEXT("own: with its CrowdObstacle nav modifier it is a seat obstacle"), HoldsOnlySeatObstacle(Obstacle));
+
+	McpAddScsNode(Barricade->SimpleConstructionScript, UNavModifierComponent::StaticClass(), TEXT("CrowdObstacle"));
+	McpAddScsNode(Barricade->SimpleConstructionScript, UStaticMeshComponent::StaticClass(), TEXT("Mesh"));
+	TestFalse(TEXT("own: a barricade with a mesh beside the modifier is the project's"), HoldsOnlySeatObstacle(Barricade));
+
+	FEdGraphPinType Int;
+	Int.PinCategory = UEdGraphSchema_K2::PC_Int;
+	FBlueprintEditorUtils::AddMemberVariable(Counter, TEXT("Seats"), Int);
+	TestFalse(TEXT("own: an Actor Blueprint with a variable is the project's"), HoldsOnlySeatObstacle(Counter));
+	TestFalse(TEXT("own: a Character is no seat obstacle"), HoldsOnlySeatObstacle(Guard));
+
+	for (UBlueprint* Each : {Obstacle, Barricade, Counter, Guard})
+	{
+		Each->MarkAsGarbage();
+	}
+	Package->MarkAsGarbage();
 	return true;
 }
 #endif
