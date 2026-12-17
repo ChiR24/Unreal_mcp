@@ -56,7 +56,7 @@ export const SWARM_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['One agent went wrong and its work must go without undoing other agents\' or the user\'s later work.'],
     whenNotToUse: ['Undoing the last steps whoever made them: use control_editor undo.', 'Rolling back to a restore point: use control_editor restore_point.'],
     inputProps: {
-      agent: { type: 'string', maxLength: 256, description: 'The agent to roll back (as agent_changes names it); omitted, the caller.' },
+      agent: { type: 'string', maxLength: 256, description: 'The agent to roll back (as agent_changes names it); omitted, the caller. A caller held to content paths rolls back only its own work (PATH_NOT_PERMITTED for another agent).' },
       force: { type: 'boolean', description: 'Also roll back objects someone else modified since (their later change is lost).' },
     },
     required: [],

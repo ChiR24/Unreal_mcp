@@ -9,12 +9,15 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Core/Security/McpPrequeueGate.h"
+#include "Core/Swarm/McpSwarm.h"
 #include "Domains/Scripts/McpRecipeParts.h"
 #include "Domains/Scripts/McpRecipes.h"
 #include "Editor.h"
 #include "EngineWireSubsystem.h"
 #include "HAL/FileManager.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
+#include "PhysicalMaterials/PhysicalMaterial.h"
 #include "Tests/McpTestFixtures.h"
 #include "Tests/PathGate/McpPathGateFixture.h"
 #if MCP_HAS_MOVIE_RENDER_PIPELINE
@@ -58,6 +61,22 @@ FMcpCapabilityPrincipal Unheld(const FMcpPathGateFixture& Fixture)
 	Owner.Identity = TEXT("scoped:owner");
 	Owner.AllowedPathPrefixes.Reset();
 	return Owner;
+}
+
+// system_control rollback_agent as Caller sends it, naming Agent when it is not empty.
+FMcpCapturedResponse RollbackCall(UEngineWireSubsystem& Subsystem, const FMcpCapabilityPrincipal& Caller, const FString& Agent,
+                                  const FString& Id)
+{
+	const TSharedPtr<FJsonObject> Payload = McpTestFields({ { TEXT("subAction"), TEXT("rollback_agent") } });
+	if (!Agent.IsEmpty())
+	{
+		Payload->SetStringField(TEXT("agent"), Agent);
+	}
+	McpPrequeueGate::RememberRequestPrincipal(Id, Caller);
+	const FMcpCapturedResponse Reply =
+		McpCaptureResponse(Id, [&] { Subsystem.RunHandlerInProcess(Id, TEXT("system_control"), Payload, nullptr); }, false);
+	McpPrequeueGate::ForgetRequestPrincipal(Id);
+	return Reply;
 }
 } // namespace McpPathGateSharedTest
 
@@ -140,6 +159,59 @@ bool FMcpPathGateSharedRecipesTest::RunTest(const FString& Parameters)
 			AfterOwnerRun.IsValid() && AfterOwnerRun->HasField(TEXT("verified")));
 		IFileManager::Get().Delete(*McpRecipes::RecipeParts::PathOf(RecipeName));
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPathGateSharedRollbackTest, "EngineWire.PathGate.Shared.Rollback",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpPathGateSharedRollbackTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	using namespace McpPathGateSharedTest;
+	UEngineWireSubsystem* Subsystem = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
+	if (!TestNotNull(TEXT("subsystem"), Subsystem))
+	{
+		return false;
+	}
+	FMcpPathGateFixture Fixture;
+	const FMcpCapabilityPrincipal Owner = Unheld(Fixture);
+	UPhysicalMaterial* Theirs = Fixture.Make<UPhysicalMaterial>(Fixture.TeamB, TEXT("PM_RollbackTheirs"));
+	const TMap<FString, TArray<McpSwarm::FAgentLog>> Before = McpSwarm::Logs();
+	ON_SCOPE_EXIT { McpSwarm::Logs() = Before; };
+
+	// Team B's own run touched its material; one agent nobody has heard of changed nothing.
+	McpSwarm::Logs().Remove(Fixture.B.Identity);
+	McpSwarm::FTouched Touched;
+	Touched.Object = Theirs;
+	Touched.Path = Theirs->GetPathName();
+	Touched.Clock = McpSwarm::Now();
+	McpSwarm::LogsOf(Fixture.B.Identity).Last().Touched.Add(Touched);
+
+	// Another caller's work is that caller's: Team A is refused whether the agent changed something or not, so the refusal
+	// tells it nothing of who has work on record.
+	const FMcpCapturedResponse OfB = RollbackCall(*Subsystem, Fixture.A, Fixture.B.Identity, TEXT("pg-rollback-a-of-b"));
+	const FMcpCapturedResponse OfNobody = RollbackCall(*Subsystem, Fixture.A, TEXT("scoped:nobody"), TEXT("pg-rollback-a-of-nobody"));
+	TestEqual(TEXT("Team A may not roll back Team B's work"), OfB.ErrorCode, FString(TEXT("PATH_NOT_PERMITTED")));
+	TestEqual(TEXT("an agent with nothing on record is refused the same way"), OfNobody.ErrorCode, OfB.ErrorCode);
+	TestEqual(TEXT("both refusals read the same"), OfNobody.Message, OfB.Message);
+	TestFalse(TEXT("the refusal names nothing of Team B's"), OfB.Message.Contains(TEXT("PM_RollbackTheirs")));
+	TestTrue(TEXT("Team B's run is still on record"), McpSwarm::Logs().Contains(Fixture.B.Identity));
+
+	// Team A's own run that touched Team B's material (before its paths were narrowed): counted, not named.
+	McpSwarm::Logs().Remove(Fixture.A.Identity);
+	McpSwarm::LogsOf(Fixture.A.Identity).Last().Touched.Add(Touched);
+	const FMcpCapturedResponse Own = RollbackCall(*Subsystem, Fixture.A, FString(), TEXT("pg-rollback-a-own"));
+	TestEqual(TEXT("Team A's own rollback reaching outside is refused"), Own.ErrorCode, FString(TEXT("PATH_NOT_PERMITTED")));
+	double Count = 0.0;
+	TestTrue(TEXT("what lies outside is counted"), Own.Result.IsValid() && Own.Result->TryGetNumberField(TEXT("outsideCount"), Count) && Count == 1.0);
+	TestFalse(TEXT("and not named"), Own.Result.IsValid() && Own.Result->HasField(TEXT("outside")));
+	TestFalse(TEXT("nor in the message"), Own.Message.Contains(TEXT("PM_RollbackTheirs")));
+
+	// Positive control: a caller not held to paths is told which objects lie outside the paths it may use (none here).
+	const FMcpCapturedResponse ByOwner = RollbackCall(*Subsystem, Owner, TEXT("scoped:nobody"), TEXT("pg-rollback-owner"));
+	TestEqual(TEXT("a caller not held to paths is told an agent with nothing on record"), ByOwner.ErrorCode,
+		FString(TEXT("NOTHING_TO_ROLL_BACK")));
 	return true;
 }
 
