@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "Bake/McpBake.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 
 namespace McpBake
 {

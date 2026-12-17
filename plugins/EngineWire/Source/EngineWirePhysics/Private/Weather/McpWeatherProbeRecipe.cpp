@@ -5,6 +5,7 @@
 // line traces from the sky plane down.
 
 #include "Weather/McpWeatherProbe.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 
 #include "Domains/BlueprintGraph/Behaviour/McpBPRecipeWriter.h"
 
