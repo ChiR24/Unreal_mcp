@@ -16,10 +16,15 @@
  * is met. compile writes the fire director Blueprint and its cells, shows the fire through a material
  * made with the material tools, and keeps a Play test that each watched cell burns inside its proven bounds in the
  * running game; again over seven fuels at once, its graph one loop over the fuels, with a Play test of its own. A
- * missing fuel actor, too many cells, a timeScale of 0 (before anything is written) and Play are refused. A mesa 1.5 km
- * up is found once center.z says where to look; a fine grid's proof stops at its budget, still a proof. A ranch fire
- * and a canyon fire, compiled in two levels with every default, get a director Blueprint each: back in the ranch its
- * kept Play test still passes on the ranch's grid, and naming the ranch's Blueprint from the canyon is refused.
+ * missing fuel actor, too many cells, a timeScale of 0 (before anything is written) and Play are refused; so is a
+ * timeScale too slow for the kept Play test's hold (once the fire is proven, nothing written), and a director name or a
+ * cells label another actor already answers to. A mesa 1.5 km up is found once center.z says where to look; a fine
+ * grid's proof stops at its budget, still a proof. A ranch fire and a canyon fire, compiled in two levels with every
+ * default, get a director Blueprint each: back in the ranch its kept Play test still passes on the ranch's grid, and
+ * naming the ranch's Blueprint from the canyon is refused. The ranch saved as a copy and compiled there with every
+ * default gets a Blueprint and a look of the copy's own, its copied director replaced, not joined by a second (and
+ * replaced again when the copy names another Blueprint): one director and its cells remain, and the copy's kept Play
+ * test passes. Two levels of the same name in different folders each get a director Blueprint and a look of their own.
  */
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -49,6 +54,13 @@ const MESA = `FMesa_${ts}`, MESA_AT = { x: 300000, y: Y, z: 0 };
 const RANCH = `FireRanch_${ts}`, CANYON = `FireCanyon_${ts}`;
 const RANCH_FLOOR = `RFloor_${ts}`, BARN = `RBarn_${ts}`, CANYON_FLOOR = `CFloor_${ts}`;
 const RANCH_BP = `/Game/Fire/${RANCH}/BP_FireDirector`, CANYON_BP = `/Game/Fire/${CANYON}/BP_FireDirector`;
+// the ranch saved as a copy: the copied director runs the ranch's Blueprint, so a compile there replaces it
+const RANCH_COPY = `FireRanchCopy_${ts}`, COPY_BP = `/Game/Fire/${RANCH_COPY}/BP_FireDirector`, COPY_FIRE = `${DIR}/BP_CopyFire`;
+const FIRE_TAG = 'EngineWire fire spread';
+// two levels of one name in two folders: /Game/Fire/<name>/BP_FireDirector, then BP_FireDirector_2, each with its own look
+const PLAIN = `FirePlain_${ts}`, PLAIN_FIRE = `/Game/Fire/${PLAIN}`;
+const PLAIN_ARGS = { action: 'compile_fire_spread', center: { x: 0, y: 0, z: 0 }, sizeCm: { x: 1600, y: 1600 }, cellCm: 200, fuelModel: 1, ignitions: [{ x: -600, y: 0, z: 0 }], watch: [{ x: 600, y: 0, z: 0 }] };
+const TAKEN = `FireTaken_${ts}`;
 
 const testCases = [
   { scenario: 'Setup: a level of its own', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: `FireSpread_${ts}`, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
@@ -157,6 +169,21 @@ const testCases = [
     { path: 'structuredContent.message', includes: 'timeScale must be >= ', label: 'named before anything is written' }] },
   { scenario: 'VERIFY: no director Blueprint was written', toolName: 'manage_asset', arguments: { action: 'exists', assetPath: `${DIR}/BP_NoFire` }, expected: 'success', assertions: [
     { path: 'structuredContent.result.exists', equals: false, label: 'nothing written' }] },
+  // the schema takes 0.01, so the compile's own check judges it: calm grass reaches the east watch in 7.12 fire minutes,
+  // 712 game seconds at 0.01, while the kept test checks it at 12 s
+  { scenario: 'ERROR: a fire clock too slow for its kept Play test is refused once the fire is proven', toolName: 'animation_physics', arguments: { action: 'compile_fire_spread', ...REGION, cellCm: 200, fuels: FUELS, ignitions: [IGNITE], watch: [EAST], timeScale: 0.01, keepPlayTest: true, blueprintPath: `${DIR}/BP_SlowFire`, actorName: `SlowFire_${ts}` }, expected: 'error|TIME_SCALE_TOO_SLOW', timeoutMs: 300000, assertions: [
+    { path: 'structuredContent.message', includes: 'Give timeScale at least', label: 'the least timeScale that fits named' },
+    { path: 'structuredContent.message', includes: 'Nothing was written', label: 'and nothing written' }] },
+  { scenario: 'VERIFY: the slow clock wrote no director Blueprint', toolName: 'manage_asset', arguments: { action: 'exists', assetPath: `${DIR}/BP_SlowFire` }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.exists', equals: false, label: 'nothing written' }] },
+  { scenario: 'ERROR: a director name the floor already answers to is refused', toolName: 'animation_physics', arguments: { action: 'compile_fire_spread', ...REGION, cellCm: 200, fuels: FUELS, ignitions: [IGNITE], actorName: FLOOR, blueprintPath: `${DIR}/BP_TakenFire` }, expected: 'error|ACTOR_NAME_TAKEN', timeoutMs: 120000, assertions: [
+    { path: 'structuredContent.message', includes: FLOOR, label: 'the name named' }] },
+  { scenario: 'Setup: a cube labelled as a fire\'s cells would be, far from the region', toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: `${TAKEN}_Cells`, location: { x: 600000, y: Y, z: 0 } }, expected: 'success' },
+  { scenario: 'ERROR: a director whose cells label another actor answers to is refused', toolName: 'animation_physics', arguments: { action: 'compile_fire_spread', ...REGION, cellCm: 200, fuels: FUELS, ignitions: [IGNITE], actorName: TAKEN, blueprintPath: `${DIR}/BP_TakenFire` }, expected: 'error|ACTOR_NAME_TAKEN', timeoutMs: 120000, assertions: [
+    { path: 'structuredContent.message', includes: `${TAKEN}_Cells`, label: 'the cells label named' }] },
+  { scenario: 'VERIFY: neither refused name wrote a director Blueprint', toolName: 'manage_asset', arguments: { action: 'exists', assetPath: `${DIR}/BP_TakenFire` }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.exists', equals: false, label: 'nothing written' }] },
+  { scenario: 'Cleanup: the cube under the cells label', toolName: 'control_actor', arguments: { action: 'delete', actorName: `${TAKEN}_Cells` }, expected: 'success' },
   { scenario: 'COMPILE: the fire written, shown, with a Play test', toolName: 'animation_physics', arguments: { action: 'compile_fire_spread', ...REGION, cellCm: 200, fuels: FUELS, ignitions: [IGNITE], watch: [EAST, WEST, NORTH], ...WEATHER, blueprintPath: `${DIR}/BP_FireDirector`, actorName: DIRECTOR, fireFolder: `${DIR}/Fire`, keepPlayTest: true }, expected: 'success', timeoutMs: 900000, captureResult: { key: 'fireTest', fromField: 'result.playTest.id' }, assertions: [
     { path: `${R}.verdict`, equals: 'unbounded', label: 'the road still holds' },
     { path: `${R}.blueprintPath`, equals: `${DIR}/BP_FireDirector.BP_FireDirector`, label: 'the director Blueprint' },
@@ -205,6 +232,27 @@ const testCases = [
     { path: `${R}.undo.undoable`, equals: true, label: 'one undo step' },
     { path: `${R}.playTest.kept`, equals: true, label: 'Play test kept' }] },
   { scenario: 'Setup: the ranch saved with its fire', toolName: 'manage_level', arguments: { action: 'save' }, expected: 'success' },
+  // the copy's director runs the ranch's Blueprint, which the ranch's saved level places too
+  { scenario: 'Setup: the ranch saved as a copy, which the editor then holds', toolName: 'manage_level', arguments: { action: 'save_as', savePath: `${DIR}/${RANCH_COPY}` }, expected: 'success' },
+  { scenario: 'COMPILE: in the copy, every default: a Blueprint and a look of the copy\'s own, the copied director replaced', toolName: 'animation_physics', arguments: { action: 'compile_fire_spread', center: { x: 0, y: 0, z: 0 }, sizeCm: { x: 2400, y: 2400 }, cellCm: 200, fuels: [{ actorName: BARN, fuelModel: 0 }], ignitions: [{ x: -1000, y: 0, z: 0 }], watch: [{ x: -200, y: 0, z: 0 }, { x: 200, y: 0, z: 0 }], windMs: [1, 3], windTowardDeg: [-15, 15], budgetMs: 60000, keepPlayTest: true }, expected: 'success', timeoutMs: 900000, captureResult: { key: 'copyTest', fromField: 'result.playTest.id' }, assertions: [
+    { path: `${R}.blueprintPath`, equals: `${COPY_BP}.BP_FireDirector`, label: 'not the ranch\'s Blueprint' },
+    { path: `${R}.director`, equals: 'FireDirector', label: 'under the same name' },
+    { path: `${R}.cellsActor`, equals: 'FireDirector_Cells', label: 'the copied cells rebuilt' },
+    { path: `${R}.clockCollection`, equals: `/Game/Fire/${RANCH_COPY}/MPC_Fire_FireDirector_Cells.MPC_Fire_FireDirector_Cells`, label: 'a fire clock of the copy\'s own, not the ranch\'s' },
+    { path: `${R}.material`, equals: `/Game/Fire/${RANCH_COPY}/M_Fire_FireDirector_Cells.M_Fire_FireDirector_Cells`, label: 'and a material reading it' },
+    { path: `${R}.undo.undoable`, equals: true, label: 'the replacement is one undo step' },
+    { path: `${R}.playTest.kept`, equals: true, label: 'Play test kept' }] },
+  { scenario: 'VERIFY: the copy holds one director and its cells', toolName: 'control_actor', arguments: { action: 'list', tag: FIRE_TAG, summary: true }, expected: 'success', assertions: [
+    { path: `${R}.totalCount`, equals: 2, label: 'the copied director replaced, not joined by a second' }] },
+  { scenario: 'RUN: the copy\'s kept Play test passes, one director burning its grid', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:copyTest}'] }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
+  { scenario: 'COMPILE: in the copy again, naming another Blueprint: the director replaced again, its look beside the new Blueprint', toolName: 'animation_physics', arguments: { action: 'compile_fire_spread', center: { x: 0, y: 0, z: 0 }, sizeCm: { x: 2400, y: 2400 }, cellCm: 200, fuels: [{ actorName: BARN, fuelModel: 0 }], ignitions: [{ x: -1000, y: 0, z: 0 }], watch: [{ x: 200, y: 0, z: 0 }], blueprintPath: COPY_FIRE }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.blueprintPath`, equals: `${COPY_FIRE}.BP_CopyFire`, label: 'the Blueprint named' },
+    { path: `${R}.director`, equals: 'FireDirector', label: 'under the same name' },
+    { path: `${R}.clockCollection`, equals: `${DIR}/MPC_Fire_CopyFire_Cells.MPC_Fire_CopyFire_Cells`, label: 'its look beside it, named after it' }] },
+  { scenario: 'VERIFY: still one director and its cells', toolName: 'control_actor', arguments: { action: 'list', tag: FIRE_TAG, summary: true }, expected: 'success', assertions: [
+    { path: `${R}.totalCount`, equals: 2, label: 'replaced again, not joined' }] },
+  { scenario: 'Cleanup: the copy\'s test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:copyTest}' }, expected: 'success|not found' },
   { scenario: 'Setup: the canyon level', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: CANYON, levelPath: DIR, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
   { scenario: 'Setup: the canyon\'s 40 m floor', toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: CANYON_FLOOR, location: { x: 0, y: 0, z: -50 }, scale: [40, 10, 1] }, expected: 'success' },
   { scenario: 'Setup: the canyon saved', toolName: 'manage_level', arguments: { action: 'save' }, expected: 'success' },
@@ -218,10 +266,28 @@ const testCases = [
   { scenario: 'Setup: back to the ranch', toolName: 'manage_level', arguments: { action: 'load', levelPath: `${DIR}/${RANCH}`, streaming: false, saveDirtyPackages: true }, expected: 'success' },
   { scenario: 'RUN: the ranch still burns its own grid: its kept Play test passes', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:ranchTest}'] }, expected: 'success', timeoutMs: 900000, assertions: [
     { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
+
+  // two levels of one name: the second's default Blueprint and look are numbered, never the first's
+  { scenario: 'Setup: a level in one folder', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: PLAIN, levelPath: `${DIR}/East`, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
+  { scenario: 'Setup: its 20 m floor', toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: `PFloorEast_${ts}`, location: { x: 0, y: 0, z: -50 }, scale: [20, 20, 1] }, expected: 'success' },
+  { scenario: 'COMPILE: its fire, every default', toolName: 'animation_physics', arguments: PLAIN_ARGS, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: `${R}.blueprintPath`, equals: `${PLAIN_FIRE}/BP_FireDirector.BP_FireDirector`, label: 'the first default Blueprint' },
+    { path: `${R}.clockCollection`, equals: `${PLAIN_FIRE}/MPC_Fire_FireDirector_Cells.MPC_Fire_FireDirector_Cells`, label: 'its look beside it' }] },
+  { scenario: 'Setup: saved with its fire', toolName: 'manage_level', arguments: { action: 'save' }, expected: 'success' },
+  { scenario: 'Setup: a level of the same name in another folder', toolName: 'manage_level', arguments: { action: 'create_level', discardUnsaved: true, levelName: PLAIN, levelPath: `${DIR}/West`, useWorldPartition: false, saveDirtyPackages: true }, expected: 'success' },
+  { scenario: 'Setup: its 20 m floor too', toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: `PFloorWest_${ts}`, location: { x: 0, y: 0, z: -50 }, scale: [20, 20, 1] }, expected: 'success' },
+  { scenario: 'COMPILE: its fire, every default: a Blueprint and a look of its own, not the other level\'s', toolName: 'animation_physics', arguments: PLAIN_ARGS, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: `${R}.blueprintPath`, equals: `${PLAIN_FIRE}/BP_FireDirector_2.BP_FireDirector_2`, label: 'the next default Blueprint' },
+    { path: `${R}.clockCollection`, equals: `${PLAIN_FIRE}/MPC_Fire_FireDirector_2_Cells.MPC_Fire_FireDirector_2_Cells`, label: 'a fire clock of its own' },
+    { path: `${R}.material`, equals: `${PLAIN_FIRE}/M_Fire_FireDirector_2_Cells.M_Fire_FireDirector_2_Cells`, label: 'and a material of its own' }] },
+  { scenario: 'Setup: saved with its fire', toolName: 'manage_level', arguments: { action: 'save' }, expected: 'success' },
+
   { scenario: 'Cleanup: the ranch test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:ranchTest}' }, expected: 'success|not found' },
   { scenario: 'Cleanup: the canyon test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:canyonTest}' }, expected: 'success|not found' },
   { scenario: 'Cleanup: the ranch\'s fire assets', toolName: 'manage_asset', arguments: { action: 'delete', path: `/Game/Fire/${RANCH}`, force: true }, expected: 'success|not found' },
   { scenario: 'Cleanup: the canyon\'s fire assets', toolName: 'manage_asset', arguments: { action: 'delete', path: `/Game/Fire/${CANYON}`, force: true }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the copy\'s fire assets', toolName: 'manage_asset', arguments: { action: 'delete', path: `/Game/Fire/${RANCH_COPY}`, force: true }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the same-named levels\' fire assets', toolName: 'manage_asset', arguments: { action: 'delete', path: PLAIN_FIRE, force: true }, expected: 'success|not found' },
   { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', path: DIR, force: true }, expected: 'success|not found' },
 ];
 
