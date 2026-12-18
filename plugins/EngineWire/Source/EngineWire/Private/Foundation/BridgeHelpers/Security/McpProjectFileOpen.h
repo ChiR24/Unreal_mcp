@@ -173,17 +173,23 @@ inline FMcpProjectFileStamp StampIn(int Folder, const FString& Name, int& Error)
 	return bThere ? StampOf(Stat) : FMcpProjectFileStamp();
 }
 
-// A name beside Leaf in its folder that no other writer uses: where a file is moved aside, or made before it is put.
-// A name holds at most 255 bytes, so Leaf is cut (at a whole character) where the whole would pass that.
-inline FString BesideName(const FString& Leaf, const TCHAR* Kind)
+// The name beside Leaf that ends in Tail: "." + Leaf + Tail, Leaf cut (at a whole character) where the whole would pass
+// the 255 bytes a name holds.
+inline FString BesideWith(const FString& Leaf, const FString& Tail)
 {
-	static std::atomic<uint32> Next{0};
-	const FString Tail = FString::Printf(TEXT(".%s-%u-%u"), Kind, uint32(FPlatformProcess::GetCurrentProcessId()), Next.fetch_add(1) + 1);
 	const FTCHARToUTF8 LeafBytes(*Leaf), TailBytes(*Tail);
 	int32 Keep = FMath::Max(0, FMath::Min(LeafBytes.Length(), 255 - 1 - TailBytes.Length()));
 	while (Keep > 0 && (uint8(LeafBytes.Get()[Keep]) & 0xC0) == 0x80) --Keep;
 	const FUTF8ToTCHAR Kept(LeafBytes.Get(), Keep);
 	return TEXT(".") + MCP_STRING_FROM_PTR_SIZE(Kept.Get(), Kept.Length()) + Tail;
+}
+
+// A name beside Leaf in its folder that no other writer uses (".<Kind>-<process>-<n>" after Leaf): where a file is
+// moved aside, or made before it is put.
+inline FString BesideName(const FString& Leaf, const TCHAR* Kind)
+{
+	static std::atomic<uint32> Next{0};
+	return BesideWith(Leaf, FString::Printf(TEXT(".%s-%u-%u"), Kind, uint32(FPlatformProcess::GetCurrentProcessId()), Next.fetch_add(1) + 1));
 }
 
 #if PLATFORM_LINUX

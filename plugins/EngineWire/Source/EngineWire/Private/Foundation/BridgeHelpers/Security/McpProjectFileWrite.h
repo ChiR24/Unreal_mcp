@@ -65,8 +65,10 @@ ENGINEWIRE_API bool McpReadProjectFile(const FString& AbsolutePath, TArray<uint8
  *  written at the name as the new one was put there (left as it is, the one that was there kept beside it, named, while
  *  it is still aside; OutWritten still stamps the file put there), a write to the file replaced as it was replaced
  *  (kept beside it, named), no second name to keep such a write by (a file system with no hard links: the one that was
- *  there kept beside it, named), or another file at its aside name (left there, named). What a step uses to write over
- *  a file it kept, and to put a kept file back over its own. */
+ *  there kept beside it, named), or another file at its aside name (left there, named). Before all this, when no file
+ *  is at the name and one file a replace that did not finish (its process no longer running) left beside it is there,
+ *  that file is put back at the name and nothing is written, the reply naming it. What a step uses to write over a file
+ *  it kept, and to put a kept file back over its own. */
 ENGINEWIRE_API bool McpReplaceProjectFile(const FString& AbsolutePath, TArrayView<const uint8> Bytes, const FMcpProjectFileStamp& Expected, FMcpProjectFileStamp& OutWritten, FString& OutError);
 
 /** Removes the file at AbsolutePath inside the project only while it is still the file Made stamps, reached the same way

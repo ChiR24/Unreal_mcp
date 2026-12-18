@@ -213,6 +213,19 @@ bool FMcpProjectFileRacesTest::RunTest(const FString& Parameters)
 		for (const FString& Left : Out) Files.Delete(*(Folder / Left), false, true, true);
 	}
 
+	// A replace that did not finish (the editor stopped after moving the file aside, before putting the new one there)
+	// left the file beside the name, named by a process no longer running: the next replace puts it back first, says so
+	// and writes nothing. One named by this process (a replace still under way) is left alone.
+	const FMcpProjectFileStamp Unset;
+	const FString Stopped = TEXT(".race.dna.mcp-aside-2147483647-1");
+	const FString Running = FString::Printf(TEXT(".race.dna.mcp-aside-%u-999999"), uint32(FPlatformProcess::GetCurrentProcessId()));
+	Fresh(Theirs);
+	rename(TCHAR_TO_UTF8(*File), TCHAR_TO_UTF8(*(Folder / Stopped)));
+	TestTrue(TEXT("replace: the file a replace that did not finish left aside is put back first, and said so"), !McpReplaceProjectFile(File, Ours, Unset, Put, Why) && Load(File) == Theirs && !FPaths::FileExists(Folder / Stopped) && Why.Contains(Stopped));
+	rename(TCHAR_TO_UTF8(*File), TCHAR_TO_UTF8(*(Folder / Running)));
+	TestTrue(TEXT("replace: a file this process has aside is left alone"), McpReplaceProjectFile(File, Ours, Unset, Put, Why) && Load(File) == Ours && Load(Folder / Running) == Theirs);
+	Files.Delete(*(Folder / Running), false, true, true);
+
 	// A program that had the file open writes to it while it is read: the read is refused, so no backup mixes two versions.
 	Fresh(Theirs);
 	const bool bReadMixed = [&] { FEarlyWriter Writer(File, TEXT("read")); return McpReadProjectFile(File, Read, Put, Why); }();

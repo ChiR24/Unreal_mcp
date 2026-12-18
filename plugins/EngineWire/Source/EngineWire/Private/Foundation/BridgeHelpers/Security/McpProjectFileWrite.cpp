@@ -1,6 +1,7 @@
 #include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
 
 #include "Foundation/BridgeHelpers/Security/McpProjectFileOpen.h"
+#include "Foundation/BridgeHelpers/Security/ProjectFile/McpProjectFileLeftAside.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "HAL/FileManager.h"
 
@@ -170,16 +171,19 @@ FString ReadAt(const FString& Root, const FString& Relative, int64 MaxBytes, TAr
 // that opens it by its name reaches it, compared there through a descriptor held on it, and the new file put in its
 // place only where none is: nothing another writer put at the name is replaced, a file there that is not Expected goes
 // back, and one a program that had it open writes while it is replaced is kept beside it. A file another program puts
-// or writes at the name as the new one is put there (PutWhereNone) is reported and left as it is.
+// or writes at the name as the new one is put there (PutWhereNone) is reported and left as it is. A file a replace that
+// did not finish left aside while no file is at the name is put back first, and nothing is written (PutBackLeftAside).
 FString ReplaceAt(const FString& Root, const FString& Relative, TArrayView<const uint8> Bytes, const FMcpProjectFileStamp& Expected, FMcpProjectFileStamp& OutWritten)
 {
+	FString Back, Leaf;
+	int Error = 0;
+	if (const int Searched = FolderFor(Root, Relative, false, Leaf, Error); Searched >= 0) { Back = PutBackLeftAside(Searched, Leaf); close(Searched); }
+	if (!Back.IsEmpty()) return Back;
 	if (!Expected.bValid)
 	{
 		const TCHAR* Why = WriteNew(Root, Relative, Bytes, true, OutWritten);
 		return Why ? Why : TEXT("");
 	}
-	FString Leaf;
-	int Error = 0;
 	const int Folder = FolderFor(Root, Relative, false, Leaf, Error);
 	if (Folder < 0) return Error == ENOENT ? Gone : FolderRefusal(Error);
 	// Made only where no file is, readable by this user alone until it has the access of the file it replaces.
