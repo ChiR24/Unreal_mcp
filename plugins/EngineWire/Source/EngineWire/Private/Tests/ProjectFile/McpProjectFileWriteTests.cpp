@@ -159,10 +159,10 @@ bool FMcpProjectFileRacesTest::RunTest(const FString& Parameters)
 		const FString Mode = bNoSwap ? TEXT("replace (no swap): ") : TEXT("replace: ");
 		auto Says = [&Mode](const TCHAR* Text) { return Mode + Text; };
 
-		// A file put at the name (a new file moved over it), a write to the file there, or a change of who may read or
-		// write it, while the new bytes get their access: refused, the file at the name stays as it is now. Swapped in,
-		// the new bytes were at the name for a moment, so they are kept beside it, named and closed to other users; moved
-		// aside first, they never were, and nothing is left beside it.
+		// A file put at the name (a new file moved over it) before the file there is out of it, or a write to the file
+		// there once it is out: refused, the file at the name stays as it is now. Swapped in, the new bytes were at the
+		// name for a moment, so they are kept beside it, named and still closed to other users; moved aside first, they
+		// never were, and nothing is left beside it.
 		auto KeptNew = [&]
 		{
 			const TArray<FString> New = Left(TEXT("mcp-swap"));
@@ -170,33 +170,55 @@ bool FMcpProjectFileRacesTest::RunTest(const FString& Parameters)
 			return Left(TEXT("mcp-")).Num() == 1 && New.Num() == 1 && Load(Folder / New[0]) == Ours && ModeOf(Folder / New[0]) == 0600 && Why.Contains(New[0]);
 		};
 		Fresh(Theirs);
-		Plant(TEXT("access"), false, true);
+		Plant(TEXT("ready"), false, true);
 		TestTrue(Says(TEXT("refused when a file is put at the name meanwhile, which stays")), !McpReplaceProjectFile(File, Ours, Kept, Put, Why) && Name.IsEmpty() && Load(File) == Planted && !Put.bValid);
 		TestTrue(Says(TEXT("the new bytes are kept beside it, named and closed, only when they were at the name")), KeptNew());
 		Clear();
 		Fresh(Theirs);
 		{
-			FEarlyWriter Writer(File, TEXT("access"));
+			FEarlyWriter Writer(File, TEXT("out"));
 			TestTrue(Says(TEXT("refused when an early writer writes before the new bytes are in place, what it wrote stays at the name")), !McpReplaceProjectFile(File, Ours, Kept, Put, Why) && Load(File) == Bytes("theirslate") && KeptNew());
 		}
 		Clear();
-		Fresh(Theirs);
-		chmod(TCHAR_TO_UTF8(*File), 0644);
-		McpProjectFileOpen::BetweenSteps = [&](const TCHAR* Step, const FString&) { if (FCString::Strcmp(Step, TEXT("access")) == 0) chmod(TCHAR_TO_UTF8(*File), 0600); };
-		TestTrue(Says(TEXT("refused when the file is closed to other users before the new bytes are in place; it stays, still closed")), !McpReplaceProjectFile(File, Ours, Kept, Put, Why) && Load(File) == Theirs && ModeOf(File) == 0600 && Why.Contains(TEXT("who may read")) && KeptNew());
-		Clear();
+
+		// The new bytes get the access of the file they replace as it is once it left the name, never before: closed to
+		// other users while they are at the name before that, a change made to the file until it left carried over.
+		for (const int Before : {0644, 0600})
+		{
+			Fresh(Theirs);
+			chmod(TCHAR_TO_UTF8(*File), 0644);
+			int AtOut = -1;
+			McpProjectFileOpen::BetweenSteps = [&](const TCHAR* Step, const FString&)
+			{
+				if (FCString::Strcmp(Step, TEXT("ready")) == 0) chmod(TCHAR_TO_UTF8(*File), Before);
+				if (FCString::Strcmp(Step, TEXT("out")) == 0) AtOut = ModeOf(File);
+			};
+			const bool bPut = McpReplaceProjectFile(File, Ours, Kept, Put, Why);
+			TestTrue(Says(Before == 0644 ? TEXT("replaced, the new bytes given mode 644") : TEXT("replaced after the file was closed to other users, the new bytes closed too")), bPut && Load(File) == Ours && ModeOf(File) == Before && Left(TEXT("mcp-")).Num() == 0);
+			TestTrue(Says(TEXT("the new bytes were closed to other users at the name until the file left it")), AtOut == (bNoSwap ? -1 : 0600));
+			Clear();
+		}
 		if (!bNoSwap)
 		{
+			// Access set by name on the new bytes once they are at the name is newer than the file's, and it stays.
+			Fresh(Theirs);
+			chmod(TCHAR_TO_UTF8(*File), 0644);
+			McpProjectFileOpen::BetweenSteps = [&](const TCHAR* Step, const FString&) { if (FCString::Strcmp(Step, TEXT("out")) == 0) chmod(TCHAR_TO_UTF8(*File), 0640); };
+			TestTrue(Says(TEXT("replaced, access set on the new bytes by name after they are in place kept")), McpReplaceProjectFile(File, Ours, Kept, Put, Why) && Load(File) == Ours && ModeOf(File) == 0640);
+			Clear();
+
 			// A file another program moves onto the name while the new bytes are there, before they go back out, is what
 			// the swap back takes out: the file that was there is back at the name, and that one is kept beside it, named.
 			Fresh(Theirs);
 			Name.Reset();
+			const int Early = open(TCHAR_TO_UTF8(*File), O_WRONLY | O_APPEND | O_CLOEXEC);
 			McpProjectFileOpen::BetweenSteps = [&](const TCHAR* Step, const FString& At)
 			{
-				if (FCString::Strcmp(Step, TEXT("access")) == 0) chmod(TCHAR_TO_UTF8(*File), 0600);
-				if (FCString::Strcmp(Step, TEXT("swapped")) == 0 && FFileHelper::SaveArrayToFile(Planted, *(Folder / TEXT("swap.tmp"))) && rename(TCHAR_TO_UTF8(*(Folder / TEXT("swap.tmp"))), TCHAR_TO_UTF8(*File)) == 0) Name = At;
+				if (FCString::Strcmp(Step, TEXT("out")) != 0 || Early < 0 || write(Early, "late", 4) != 4) return;
+				if (FFileHelper::SaveArrayToFile(Planted, *(Folder / TEXT("swap.tmp"))) && rename(TCHAR_TO_UTF8(*(Folder / TEXT("swap.tmp"))), TCHAR_TO_UTF8(*File)) == 0) Name = At;
 			};
-			TestTrue(Says(TEXT("refused when a file is moved onto the name before the new bytes go back out; it is kept beside it, named")), !McpReplaceProjectFile(File, Ours, Kept, Put, Why) && !Name.IsEmpty() && Load(File) == Theirs && Load(Folder / Name) == Planted && Why.Contains(Name) && Why.Contains(TEXT("another program")));
+			TestTrue(Says(TEXT("refused when a file is moved onto the name before the new bytes go back out; it is kept beside it, named")), !McpReplaceProjectFile(File, Ours, Kept, Put, Why) && !Name.IsEmpty() && Load(File) == Bytes("theirslate") && Load(Folder / Name) == Planted && Why.Contains(Name) && Why.Contains(TEXT("another program")));
+			if (Early >= 0) close(Early);
 			Clear();
 		}
 		if (bNoSwap)

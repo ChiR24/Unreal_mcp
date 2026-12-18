@@ -256,13 +256,20 @@ inline bool ReadAccess(int File, FAccess& Out)
 #endif
 }
 
+// The new file To given the owner and group of the file held as From (when they differ), its mode and list left as
+// they are: false when it cannot be.
+inline bool KeepOwner(int From, int To)
+{
+	struct stat Was, Now;
+	return fstat(From, &Was) == 0 && fstat(To, &Now) == 0 && ((Was.st_uid == Now.st_uid && Was.st_gid == Now.st_gid) || fchown(To, Was.st_uid, Was.st_gid) == 0);
+}
+
 // Who may read and write the file held as From (OutGiven: its owner and group, its access list where the file system
-// keeps one, then its mode bits, all read once) given to the new file To (named Made) before To takes its place:
-// nullptr, or why it could not be all of it. The list goes on before the mode, so To never lets anyone in that From
-// does not: the mode alone would open the group's class to the list's mask, wider than a group entry the list keeps
-// tighter. OutGiven is what the file replaced is compared with once it is out of the name, so a change made to it in
-// between is never carried over stale.
-inline const TCHAR* KeepAccess(int From, int To, const FString& Made, FAccess& OutGiven)
+// keeps one, then its mode bits, all read once) given to the new file To (at the name At in its folder): nullptr, or
+// why it could not be all of it. The list goes on before the mode, so To never lets anyone in that From does not: the
+// mode alone would open the group's class to the list's mask, wider than a group entry the list keeps tighter. Read
+// once From is out of its name, it is From's access as it was when it left the name, so none is carried over stale.
+inline const TCHAR* KeepAccess(int From, int To, const FString& At, FAccess& OutGiven)
 {
 	const TCHAR* const Refused = TEXT("the new bytes could not be given the access the file there has, so it is left as it is");
 	struct stat Now;
@@ -276,7 +283,7 @@ inline const TCHAR* KeepAccess(int From, int To, const FString& Made, FAccess& O
 	if (Entries) acl_free(Entries);
 	if (!bSet) return Refused;
 #endif
-	Step(TEXT("access"), Made);
+	Step(TEXT("access"), At);
 	return fchmod(To, OutGiven.Mode) == 0 ? nullptr : Refused;
 }
 #endif
