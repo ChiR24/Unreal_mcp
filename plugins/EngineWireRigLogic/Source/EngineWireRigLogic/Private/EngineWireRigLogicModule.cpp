@@ -8,11 +8,18 @@
 #include "McpActionPack.h"
 #include "Modules/ModuleManager.h"
 #include "Rig/McpRigActions.h"
+#include "Rig/McpRigCompileRecord.h"
 
 class FEngineWireRigLogicModule final : public IModuleInterface
 {
 public:
-	virtual void StartupModule() override { Pack.Register(); }
+	virtual void StartupModule() override
+	{
+		Pack.Register();
+#if MCP_HAS_RIGLOGIC
+		McpRig::PutBackUnfinishedCompiles(); // a compile the editor did not finish, before anything loads what it wrote
+#endif
+	}
 	virtual void ShutdownModule() override { Pack.Unregister(); }
 
 private:

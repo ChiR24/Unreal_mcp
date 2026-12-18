@@ -20,6 +20,7 @@ const ACTOR = `MH_FaceRig_${ts}`;
 const R = 'structuredContent.result';
 const TOL = [0.05, 0.1, 0.2, 0.4, 0.8, 1, 1, 1];
 const LONG = { expected: 'success', awaitTask: true, timeoutMs: 1200000 };
+const WHOLE = { maxReplyChars: 30000 }; // every LOD's row on the first page
 const VERIFY = 'verify_rig_performance';
 const MHP = `${DIR}/MHP_Speech`;
 
@@ -49,7 +50,7 @@ const testCases = [
     { path: `${R}.lodSync.7.meshBones`, lte: 40, label: 'the mesh keeps a few dozen bones at LOD 7' },
     { path: `${R}.skeletalMeshPath`, equals: `${SK}.SK_Face`, label: 'the mesh is written' },
   ] },
-  { scenario: 'PROFILE: what each LOD drops, without a mesh', toolName: 'animation_physics', arguments: { action: 'compile_rig_profile', archetype: 'face', outputPath: `${DIR}/DNA_Lods`, tolerances: TOL, samples: 8 }, ...LONG, assertions: [
+  { scenario: 'PROFILE: what each LOD drops, without a mesh', toolName: 'animation_physics', arguments: { action: 'compile_rig_profile', archetype: 'face', outputPath: `${DIR}/DNA_Lods`, tolerances: TOL, samples: 8 }, ...LONG, options: WHOLE, assertions: [
     { path: `${R}.verdict`, equals: 'pass', label: 'every rule held' },
     { path: `${R}.lods.2.animatedJointsAfter`, lte: 405, label: 'LOD 2 drops joints (413 animated)' },
     { path: `${R}.lods.2.rowsAfter`, lte: 2390, label: 'LOD 2 drops rows (2396)' },
@@ -57,7 +58,7 @@ const testCases = [
   ] },
   // At 5 cm a write over the file would prune most of LOD 0, which the next case reads back.
   { scenario: 'ERROR: the file read is never the file written', toolName: 'animation_physics', arguments: { action: 'compile_rig_profile', dnaPath: FILE, dnaFile: FILE, outputPath: `${DIR}/DNA_SameFile`, tolerance: 5, samples: 0 }, expected: 'error|INVALID_ARGUMENT', awaitTask: true, timeoutMs: 600000 },
-  { scenario: 'PROFILE from the file written, which the refusal left as it was: tolerance x lodGrowth^l', toolName: 'animation_physics', arguments: { action: 'compile_rig_profile', dnaPath: FILE, outputPath: `${DIR}/DNA_FromFile`, tolerance: 0.02, lodGrowth: 3, samples: 4, seed: 9 }, ...LONG, assertions: [
+  { scenario: 'PROFILE from the file written, which the refusal left as it was: tolerance x lodGrowth^l', toolName: 'animation_physics', arguments: { action: 'compile_rig_profile', dnaPath: FILE, outputPath: `${DIR}/DNA_FromFile`, tolerance: 0.02, lodGrowth: 3, samples: 4, seed: 9 }, ...LONG, options: WHOLE, assertions: [
     { path: `${R}.verdict`, equals: 'pass', label: 'every rule held' },
     { path: `${R}.lods.0.rowsBefore`, equals: 4873, label: 'the file still animates every LOD 0 row (the profile kept them at 0.05 cm)' },
     { path: `${R}.lods.0.animatedJointsBefore`, equals: 840, label: 'and every LOD 0 joint' },
