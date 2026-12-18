@@ -79,8 +79,9 @@ TArray<FChart> FindCharts(TArrayView<const FVector3d> Pos, TArrayView<const FVec
 double MinAreaRect(TArrayView<const FVector2d> Points, FVector2d& OutMin, FVector2d& OutSize, const std::atomic<bool>* Stop = nullptr);
 #if WITH_DEV_AUTOMATION_TESTS
 /** Tests only: called at each stop check of FindCharts and MinAreaRect, just before it reads Stop, with the phase it is
- *  in: "corners", "edges", "charts", "points" (FindCharts), "sort", "hull" or "sides" (MinAreaRect). */
-inline TFunction<void(const TCHAR* Phase)> AtChartCheck;
+ *  in: "corners", "edges", "charts", "points" (FindCharts), "sort", "hull" or "sides" (MinAreaRect). Each thread has its
+ *  own, so a bake worker running meanwhile never calls the one a test set. */
+inline thread_local TFunction<void(const TCHAR* Phase)> AtChartCheck;
 #endif
 /** Packs the charts' shapes (each density-scaled by Scale) onto at most Tiles unit tiles of Cells x Cells cells, with
  *  Margin (UV) clear round each; false when they do not fit. */

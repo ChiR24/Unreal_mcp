@@ -81,7 +81,8 @@ bool FMcpBakeChartStopTest::RunTest(const FString& Parameters)
 }
 
 // Rotating calipers against the rectangle along every pair of points (the smallest has a side along a hull edge, whose
-// ends are two of the points), over clouds in a box, points on a line, a few points repeated and regular polygons.
+// ends are two of the points), over clouds in a box, points on a line, a few points repeated and regular polygons, each
+// at full size and at a dense chart's size in UV (1e-4 of it: hull sides down to 1e-5 long).
 bool FMcpBakeChartRectTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -89,10 +90,13 @@ bool FMcpBakeChartRectTest::RunTest(const FString& Parameters)
 	constexpr int32 Sets = 400;
 	int32 Wrong = 0;
 	double Worst = 0.0;
-	for (int32 Set = 0; Set < Sets; ++Set)
+	// A direction from any two distinct points, however close.
+	const auto Unit = [](const FVector2d& E) { const double Long = FMath::Max(FMath::Abs(E.X), FMath::Abs(E.Y)); return Long > 0.0 ? (E / Long).GetSafeNormal() : FVector2d::ZeroVector; };
+	for (int32 Set = 0; Set < 2 * Sets; ++Set)
 	{
 		TArray<FVector2d> Points;
-		const int32 N = 1 + Set % 41;
+		const int32 N = 1 + (Set % Sets) % 41;
+		const double Scale = Set < Sets ? 1.0 : 1e-4;
 		const double Spin = Random.FRand() * UE_DOUBLE_PI;
 		for (int32 I = 0; I < N; ++I)
 		{
@@ -100,8 +104,14 @@ bool FMcpBakeChartRectTest::RunTest(const FString& Parameters)
 			const double Around = Spin + 2.0 * UE_DOUBLE_PI * I / N;
 			const FVector2d Box(Random.FRand() * 6.0 - 3.0, Random.FRand() * 2.0 - 1.0);
 			const int32 Kind = Set % 4;
-			Points.Add(Kind == 0 ? McpBake::Turn(Box, Spin) : Kind == 1 ? FVector2d(1.0 + 2.0 * T, -0.5 + 3.0 * T)
-				: Kind == 2 ? (I < 4 ? Box : Points[Random.RandHelper(4)]) : FVector2d(FMath::Cos(Around), FMath::Sin(Around)) * 2.0);
+			if (Kind == 2 && I >= 4)
+			{
+				const FVector2d Again = Points[Random.RandHelper(4)];
+				Points.Add(Again);
+				continue;
+			}
+			Points.Add((Kind == 0 ? McpBake::Turn(Box, Spin) : Kind == 1 ? FVector2d(1.0 + 2.0 * T, -0.5 + 3.0 * T)
+				: Kind == 2 ? Box : FVector2d(FMath::Cos(Around), FMath::Sin(Around)) * 2.0) * Scale);
 		}
 		FVector2d Min, Size;
 		const double Angle = McpBake::MinAreaRect(Points, Min, Size);
@@ -109,7 +119,7 @@ bool FMcpBakeChartRectTest::RunTest(const FString& Parameters)
 		for (const FVector2d& A : Points)
 			for (const FVector2d& B : Points)
 			{
-				const FVector2d U = (B - A).GetSafeNormal(), V(-U.Y, U.X);
+				const FVector2d U = Unit(B - A), V(-U.Y, U.X);
 				if (U.IsZero()) continue;
 				FVector2d Lo(TNumericLimits<double>::Max()), Hi(-TNumericLimits<double>::Max());
 				for (const FVector2d& P : Points)
@@ -124,18 +134,18 @@ bool FMcpBakeChartRectTest::RunTest(const FString& Parameters)
 		for (const FVector2d& P : Points)
 		{
 			const FVector2d R = McpBake::Turn(P, Angle) - Min;
-			bHolds &= R.X >= -1e-9 && R.Y >= -1e-9 && R.X <= Size.X + 1e-9 && R.Y <= Size.Y + 1e-9;
+			bHolds &= R.X >= -1e-9 * Scale && R.Y >= -1e-9 * Scale && R.X <= Size.X + 1e-9 * Scale && R.Y <= Size.Y + 1e-9 * Scale;
 		}
-		const double Gap = FMath::Abs(Size.X * Size.Y - Best);
+		const double Gap = FMath::Abs(Size.X * Size.Y - Best) / (Scale * Scale);
 		Worst = FMath::Max(Worst, Gap);
-		Wrong += Gap <= 1e-8 * FMath::Max(1.0, Best) && bHolds ? 0 : 1;
+		Wrong += Gap <= 1e-8 * FMath::Max(1.0, Best / (Scale * Scale)) && bHolds ? 0 : 1;
 	}
 	// Of equal areas the squarer: a right triangle's 1 x 1 square, not the 1.41 x 0.71 rectangle along its long side.
 	const TArray<FVector2d> Corners = {FVector2d(0, 0), FVector2d(1, 0), FVector2d(0, 1)};
 	FVector2d Min, Size;
 	McpBake::MinAreaRect(Corners, Min, Size);
 	TestTrue(FString::Printf(TEXT("a right triangle stands on a leg (%.4f x %.4f)"), Size.X, Size.Y), Size.Equals(FVector2d(1.0, 1.0), 1e-9));
-	const FString Text = FString::Printf(TEXT("the calipers' rectangle holds every point, lies flat and is the smallest in %d of %d point sets (worst area gap %g)"), Sets - Wrong, Sets, Worst);
+	const FString Text = FString::Printf(TEXT("the calipers' rectangle holds every point, lies flat and is the smallest in %d of %d point sets (worst area gap %g, at full size)"), 2 * Sets - Wrong, 2 * Sets, Worst);
 	AddInfo(Text);
 	TestTrue(Text, Wrong == 0);
 	return true;

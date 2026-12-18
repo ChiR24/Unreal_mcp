@@ -102,9 +102,12 @@ double MinAreaRect(TArrayView<const FVector2d> Points, FVector2d& OutMin, FVecto
 	for (int64 I = 0; I < H; ++I)
 	{
 		if ((I & 65535) == 0 && Halt(TEXT("sides"), Stop)) return 0.0;
+		// The side's direction, its length first scaled to its longer part: GetSafeNormal alone gives a side shorter than
+		// 1e-4 (a dense chart's hull) none, and a side with no direction would win with no area.
 		const FVector2d E = At(I + 1) - At(I);
-		if (E.SizeSquared() <= 0.0) continue;
-		const FVector2d U = E.GetSafeNormal(), N(-U.Y, U.X);
+		const double Long = FMath::Max(FMath::Abs(E.X), FMath::Abs(E.Y));
+		if (Long <= 0.0) continue;
+		const FVector2d U = (E / Long).GetSafeNormal(), N(-U.Y, U.X);
 		Far = FMath::Max(Far, I + 1);
 		Advance(Far, I + H, U, 1.0);
 		Top = FMath::Max(Top, Far);
