@@ -17,6 +17,7 @@
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "Foundation/BridgeHelpers/Security/ProjectFile/McpProjectFileContent.h"
 #include "HAL/PlatformProcess.h"
+#include "Misc/Guid.h"
 #include "Misc/Paths.h"
 #include <atomic>
 
@@ -47,7 +48,8 @@ inline const TCHAR* const InUse = TEXT("another program has it open for writing,
 // so a test acts as another program would: "read" (the bytes read, about to stamp the file again), "aside" (about to
 // move the file there), "access" (the new file's owner and access list given, its mode next; the new file's name),
 // "checked" (moved there and compared, about to be put in place or removed), "put" (just put at the name), "removed"
-// (just removed), "staged" (a first file's bytes written beside the name, about to be put there), "found" (a put-back
+// (just removed), "hashed" (the bytes of a file being checked read, about to stamp it again), "staged" (a first file's
+// bytes written beside the name, about to be put there), "found" (a put-back
 // found what a stopped replace left aside, about to put it back; its name) and "sampled" (the mode of the file there
 // read between two reads of its access list, before the second; the new file's name).
 inline TFunction<void(const TCHAR* Step, const FString& Name)> BetweenSteps;
@@ -222,12 +224,21 @@ inline FString BesideWith(const FString& Leaf, const FString& Tail)
 	return TEXT(".") + MCP_STRING_FROM_PTR_SIZE(Kept.Get(), Kept.Length()) + Mark + Tail;
 }
 
-// A name beside Leaf in its folder that no other writer uses (".<Kind>-<process>-<n>" after Leaf): where a file is
-// moved aside, or made before it is put.
-inline FString BesideName(const FString& Leaf, const TCHAR* Kind)
+// The number the next name made beside a file takes: one no other name this process made has, counted on from a start
+// drawn at random, so a process given the id of a stopped one does not number its names as that one did.
+inline uint32 NextBesideNumber()
 {
+	static const uint32 Start = FGuid::NewGuid().A % 1000000000u + 1;
 	static std::atomic<uint32> Next{0};
-	return BesideWith(Leaf, FString::Printf(TEXT(".%s-%u-%u"), Kind, uint32(FPlatformProcess::GetCurrentProcessId()), Next.fetch_add(1) + 1));
+	return Start + Next.fetch_add(1);
+}
+
+// A name beside Leaf in its folder that no other writer uses (".<Kind>-<process>-<n>" after Leaf): where a file is
+// moved aside, or made before it is put. Number: the n of a step whose names share it (a replace's new file and the
+// file it moves aside), else the next one.
+inline FString BesideName(const FString& Leaf, const TCHAR* Kind, uint32 Number = 0)
+{
+	return BesideWith(Leaf, FString::Printf(TEXT(".%s-%u-%u"), Kind, uint32(FPlatformProcess::GetCurrentProcessId()), Number ? Number : NextBesideNumber()));
 }
 
 #if PLATFORM_LINUX
@@ -241,16 +252,17 @@ inline constexpr long RenameAt2 = 276;
 #endif
 #endif
 
-// The file at From moved to To within Folder only where nothing is at To, as one step that never replaces: false
-// (errno EEXIST) when a file is at To, From then left as it is. A file system that cannot move without replacing
-// refuses the move (errno), so nothing is replaced there either.
-inline bool MoveWhereNone(int Folder, const FString& From, const FString& To)
+// The file at From in Folder moved to To (in ToFolder, else in Folder) only where nothing is at To, as one step that
+// never replaces: false (errno EEXIST) when a file is at To, From then left as it is. A file system that cannot move
+// without replacing refuses the move (errno), so nothing is replaced there either.
+inline bool MoveWhereNone(int Folder, const FString& From, const FString& To, int ToFolder = -1)
 {
 	const FTCHARToUTF8 Source(*From), Target(*To);
+	const int Into = ToFolder >= 0 ? ToFolder : Folder;
 #if PLATFORM_LINUX
-	return syscall(RenameAt2, Folder, Source.Get(), Folder, Target.Get(), 1u /* RENAME_NOREPLACE */) == 0;
+	return syscall(RenameAt2, Folder, Source.Get(), Into, Target.Get(), 1u /* RENAME_NOREPLACE */) == 0;
 #elif PLATFORM_APPLE
-	return renameatx_np(Folder, Source.Get(), Folder, Target.Get(), RENAME_EXCL) == 0;
+	return renameatx_np(Folder, Source.Get(), Into, Target.Get(), RENAME_EXCL) == 0;
 #else
 	errno = ENOTSUP;
 	return false;
@@ -272,11 +284,11 @@ inline bool WriteAll(int File, TArrayView<const uint8> Bytes)
 	return true;
 }
 
-// The file at Leaf moved aside within its folder to a name of Kind no file has (a replace's "mcp-aside", a remove's
-// "mcp-gone"; Step "aside"), where no writer that opens it by its name reaches it, and opened there: OutHeld (-1 when
-// it could not be) is what the checks go through, so they compare the file itself, not whatever has the name then.
-// False with Error ENOENT when nothing is at Leaf; a link or a folder there is never moved (EPERM).
-inline bool MoveAside(int Folder, const FString& Leaf, const TCHAR* Kind, FString& OutAside, int& OutHeld, int& Error)
+// The file at Leaf moved aside within its folder to a name of Kind no file has (a replace's "mcp-aside", numbered as
+// its new file is; a remove's "mcp-gone"; Step "aside"), where no writer that opens it by its name reaches it, and
+// opened there: OutHeld (-1 when it could not be) is what the checks go through, so they compare the file itself, not
+// whatever has the name then. False with Error ENOENT when nothing is at Leaf; a link or a folder there is never moved (EPERM).
+inline bool MoveAside(int Folder, const FString& Leaf, const TCHAR* Kind, uint32 Number, FString& OutAside, int& OutHeld, int& Error)
 {
 	OutHeld = -1;
 	if (!StampIn(Folder, Leaf, Error).bValid)
@@ -284,7 +296,7 @@ inline bool MoveAside(int Folder, const FString& Leaf, const TCHAR* Kind, FStrin
 		Error = Error == ENOENT ? ENOENT : EPERM;
 		return false;
 	}
-	OutAside = BesideName(Leaf, Kind);
+	OutAside = BesideName(Leaf, Kind, Number);
 	Step(TEXT("aside"), OutAside);
 	const bool bMoved = MoveWhereNone(Folder, Leaf, OutAside);
 	Error = bMoved ? 0 : errno;
@@ -293,7 +305,9 @@ inline bool MoveAside(int Folder, const FString& Leaf, const TCHAR* Kind, FStrin
 }
 
 // Why the file held open is not Expected, compared through its descriptor, its bytes read through it too where
-// Expected carries their SHA-1 (nullptr when it is).
+// Expected carries their SHA-1 (nullptr when it is). Stamped again once they are read (Step "hashed" between), so a
+// write as they were read (an append past the size first stamped too) is seen; one after that is for the next check
+// to see (RemoveAside compares again right before and right after the file goes).
 inline const TCHAR* NotExpected(int Held, const FMcpProjectFileStamp& Expected)
 {
 	struct stat Stat;
@@ -301,6 +315,8 @@ inline const TCHAR* NotExpected(int Held, const FMcpProjectFileStamp& Expected)
 	FMcpProjectFileStamp Now = StampOf(Stat);
 	if (!(Now == Expected) || !Expected.bHashed) return Now == Expected ? nullptr : OtherFile;
 	Now.bHashed = HashRead(Now.Size, [Held](uint8* Into, int64 At, int32 Want) { return int64(pread(Held, Into, size_t(Want), off_t(At))); }, Now.Content);
+	Step(TEXT("hashed"), FString());
+	if (Now.bHashed && (fstat(Held, &Stat) != 0 || !(StampOf(Stat) == Now))) return TEXT("another program wrote to it as it was checked, and it is left as it is");
 	return !Now.bHashed ? TEXT("it could not be read to be checked, and it is left as it is") : Now == Expected ? nullptr : OtherFile;
 }
 
@@ -328,45 +344,6 @@ inline FString MoveBack(int Folder, int Held, const FString& Aside, const FStrin
 	return FString::Printf(TEXT("%s; %s, so it is kept beside it as %s"), Why, errno == EEXIST ? TEXT("another file was put there meanwhile") : TEXT("it could not be put back"), *Aside);
 }
 
-// The file moved aside (Aside, held open as Held) removed while it is still Expected and still at Aside: a program that
-// had it open before it was moved can still write it, so it is compared again right before it goes (changed: put back
-// at Leaf with bPutBack, else kept at Aside, and the text says so) and right after (changed as it went: what was written
-// is kept beside Leaf, named); a file another program put at Aside is left as it is. Before it goes it gets a second
-// name beside Leaf (a hard link: the same file, its access too), so what is written into it as it goes keeps a name
-// until the check after; where none can be made (a file system with no hard links, the name taken) it does not go: put
-// back with bPutBack, else kept at Aside. Empty when it went unchanged.
-inline FString RemoveAside(int Folder, const FString& Leaf, const FString& Aside, int Held, const FMcpProjectFileStamp& Expected, bool bPutBack)
-{
-	const TCHAR* const Wrote = TEXT("another program wrote to it since it was checked, and it is left as it is");
-	if (NotExpected(Held, Expected)) return bPutBack ? MoveBack(Folder, Held, Aside, Leaf, Wrote) : FString::Printf(TEXT("another program wrote to the file that was there since it was checked, and it is kept beside it as %s"), *Aside);
-	if (!StillAt(Folder, Aside, Held)) return FString::Printf(TEXT("%s not removed: %s"), bPutBack ? TEXT("it was") : TEXT("the file that was there was"), *AsideTaken(Aside));
-	const FString Spare = BesideName(Leaf, TEXT("mcp-kept"));
-	const TCHAR* const NoSpare = TEXT("it could not be given a second name to keep what a program still writing it adds, so it was not removed");
-	if (linkat(Folder, TCHAR_TO_UTF8(*Aside), Folder, TCHAR_TO_UTF8(*Spare), 0) != 0) return bPutBack ? MoveBack(Folder, Held, Aside, Leaf, NoSpare) : FString::Printf(TEXT("the file that was there: %s, and is kept beside it as %s"), NoSpare, *Aside);
-	// Why, the second name gone first (when it still names the file).
-	const auto DropSpare = [&](const FString& Why) { if (StillAt(Folder, Spare, Held)) unlinkat(Folder, TCHAR_TO_UTF8(*Spare), 0); return Why; };
-	if (unlinkat(Folder, TCHAR_TO_UTF8(*Aside), 0) != 0) return DropSpare(bPutBack ? MoveBack(Folder, Held, Aside, Leaf, TEXT("it could not be removed")) : FString::Printf(TEXT("the file that was there could not be removed, and is kept beside it as %s"), *Aside));
-	Step(TEXT("removed"), Aside);
-	if (!NotExpected(Held, Expected)) return DropSpare(FString());
-	return FString::Printf(TEXT("another program wrote to the file that was there as it was removed, and what it wrote is kept beside it as %s"), *Spare);
-}
-
-// The new file (stamped New, at Made) put at Leaf only where none is, once the file that was there (Held) is checked
-// at Aside; OutPut: it was moved. The name is compared with New right after the move (Step "put") and again once the
-// file that was there is removed, so a file another program put or wrote at the name meanwhile, or put at Made before
-// the move, is reported and left as it is (the file that was there then kept beside it, named, while it is aside).
-inline FString PutWhereNone(int Folder, const FString& Made, const FString& Leaf, const FString& Aside, int Held, const FMcpProjectFileStamp& Expected, const FMcpProjectFileStamp& New, bool& OutPut)
-{
-	OutPut = MoveWhereNone(Folder, Made, Leaf);
-	if (!OutPut) return errno == EEXIST ? FString::Printf(TEXT("%s; the one that was there is kept beside it as %s"), Taken, *Aside) : MoveBack(Folder, Held, Aside, Leaf, TEXT("it could not be put in place"));
-	Step(TEXT("put"), Leaf);
-	const TCHAR* const Changed = TEXT("another program changed what is at the name as the new bytes were put there, and it is left as it is");
-	int Error = 0;
-	if (!(StampIn(Folder, Leaf, Error) == New)) return FString::Printf(TEXT("%s; the file that was there is kept beside it as %s"), Changed, *Aside);
-	const FString Why = RemoveAside(Folder, Leaf, Aside, Held, Expected, false);
-	if (!Why.IsEmpty()) return TEXT("the new bytes are in place, but ") + Why;
-	return StampIn(Folder, Leaf, Error) == New ? FString() : FString(Changed);
-}
 #endif
 
 // The part of AbsolutePath under the project, as the opened file's path spells it (ProjectDir() / "/Saved/x" doubles

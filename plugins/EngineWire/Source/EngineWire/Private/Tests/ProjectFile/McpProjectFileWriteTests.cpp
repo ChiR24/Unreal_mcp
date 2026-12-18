@@ -207,7 +207,7 @@ bool FMcpProjectFileRacesTest::RunTest(const FString& Parameters)
 	Files.Delete(*(Folder / Name), false, true, true);
 
 	// Another program saves over the name right after the new file is put there ("put"), puts its own file at the staged
-	// name before the move ("checked"), or writes the new file once the one that was there is gone ("removed"): the
+	// name in its folder before the move ("checked"), or writes the new file once the one that was there is gone ("removed"): the
 	// replace reports it, that program's bytes stay at the name, and the file that was there, while still aside, stays
 	// beside it, named.
 	for (const TCHAR* When : {TEXT("put"), TEXT("checked"), TEXT("removed")})
@@ -220,7 +220,7 @@ bool FMcpProjectFileRacesTest::RunTest(const FString& Parameters)
 			const bool bStaged = FCString::Strcmp(When, TEXT("checked")) == 0;
 			if (FCString::Strcmp(Step, When) != 0 || (bStaged && Staged.Num() != 1)) return;
 			if (FCString::Strcmp(When, TEXT("removed")) == 0) FFileHelper::SaveArrayToFile(Planted, *File);
-			else if (FFileHelper::SaveArrayToFile(Planted, *Swap)) rename(TCHAR_TO_UTF8(*Swap), TCHAR_TO_UTF8(*(bStaged ? Folder / Staged[0] : File)));
+			else if (FFileHelper::SaveArrayToFile(Planted, *Swap)) rename(TCHAR_TO_UTF8(*Swap), TCHAR_TO_UTF8(*(bStaged ? Folder / Staged[0] / TEXT("race.dna") : File)));
 		};
 		const bool bPutOver = McpReplaceProjectFile(File, Ours, Kept, Put, Why);
 		McpProjectFileOpen::BetweenSteps = nullptr;
@@ -266,6 +266,22 @@ bool FMcpProjectFileRacesTest::RunTest(const FString& Parameters)
 	Fresh(Theirs);
 	TestTrue(TEXT("set up: put there, then rewritten"), McpReplaceProjectFile(File, Ours, Kept, Put, Why) && Rewrite(File));
 	TestTrue(TEXT("replace: a file a replace put there, rewritten in place, is not put back over"), !McpReplaceProjectFile(File, Theirs, Put, Kept, Why) && Rewritten());
+
+	// A program that had the file open writes to it as its bytes are read to be checked aside ("hashed"): a replace sees
+	// it, refuses, and puts it back with what was written, nothing left beside it.
+	Fresh(Theirs);
+	bool bAppended = false;
+	McpProjectFileOpen::BetweenSteps = [&](const TCHAR* Step, const FString&)
+	{
+		const TArray<FString> Held = Beside(Folder, TEXT("race.dna"), TEXT("mcp-aside"));
+		if (bAppended || FCString::Strcmp(Step, TEXT("hashed")) != 0 || Held.Num() != 1) return;
+		const int Open = open(TCHAR_TO_UTF8(*(Folder / Held[0])), O_WRONLY | O_APPEND | O_CLOEXEC);
+		bAppended = Open >= 0 && write(Open, "late", 4) == 4;
+		if (Open >= 0) close(Open);
+	};
+	const bool bHashedOver = McpReplaceProjectFile(File, Ours, Kept, Put, Why);
+	McpProjectFileOpen::BetweenSteps = nullptr;
+	TestTrue(FString::Printf(TEXT("replace: refused and put back with what was written as its bytes were checked (%s)"), *Why), bAppended && !bHashedOver && Load(File) == Bytes("theirslate") && Beside(Folder, TEXT("race.dna"), TEXT("mcp-aside")).Num() + Beside(Folder, TEXT("race.dna"), TEXT("mcp-new")).Num() == 0);
 
 	// A program that had the file open writes to it while it is read: the read is refused, so no backup mixes two versions.
 	Fresh(Theirs);

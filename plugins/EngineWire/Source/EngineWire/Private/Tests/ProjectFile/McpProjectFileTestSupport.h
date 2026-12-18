@@ -9,7 +9,11 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
+#if PLATFORM_LINUX
+#include <sys/xattr.h>
+#endif
 
 // What the project-file tests share (POSIX): bytes from text, a file's bytes, the names a step left beside a file, the
 // name the next one will take, and another program writing through an open it made before a step began.
@@ -24,17 +28,32 @@ inline TArray<uint8> Load(const FString& File)
 	return Out;
 }
 
-// The names beside Leaf in Folder that start with ".<Leaf>.<Kind>" (what a replace or remove left there).
+// The names beside Leaf in Folder that start with ".<Leaf>.<Kind>" (what a replace or remove left there: files, and
+// the folders a replace's new file is made in).
 inline TArray<FString> Beside(const FString& Folder, const FString& Leaf, const TCHAR* Kind)
 {
 	TArray<FString> Out;
 	const FString Prefix = FString::Printf(TEXT(".%s.%s"), *Leaf, Kind);
-	IFileManager::Get().IterateDirectory(*Folder, [&Out, &Prefix](const TCHAR* Path, bool bFolder)
+	IFileManager::Get().IterateDirectory(*Folder, [&Out, &Prefix](const TCHAR* Path, bool)
 	{
-		if (!bFolder && FPaths::GetCleanFilename(Path).StartsWith(Prefix)) Out.Add(FPaths::GetCleanFilename(Path));
+		if (FPaths::GetCleanFilename(Path).StartsWith(Prefix)) Out.Add(FPaths::GetCleanFilename(Path));
 		return true;
 	});
 	return Out;
+}
+
+// Whether the new file Made (as a step names it, under Folder) is in a folder of its own that no other user can enter:
+// mode 0700 or tighter, and no access list of its own or to pass down.
+inline bool StagedShut(const FString& Folder, const FString& Made)
+{
+	struct stat Stat;
+	const FString Staged = FPaths::GetPath(Made);
+	const FTCHARToUTF8 Path(*(Folder / Staged));
+	bool bShut = !Staged.IsEmpty() && stat(Path.Get(), &Stat) == 0 && S_ISDIR(Stat.st_mode) && (Stat.st_mode & 077) == 0;
+#if PLATFORM_LINUX
+	bShut = bShut && getxattr(Path.Get(), "system.posix_acl_access", nullptr, 0) < 0 && getxattr(Path.Get(), "system.posix_acl_default", nullptr, 0) < 0;
+#endif
+	return bShut;
 }
 
 // The name the next name of Kind beside Leaf will be (each name beside a file takes the next number).

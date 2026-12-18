@@ -44,13 +44,17 @@ bool FMcpProjectFileAccessTest::RunTest(const FString& Parameters)
 	}
 	// The mode of the file there changes as its access is copied (after the new bytes got its owner and list, before
 	// their mode): the copy would pair two states, so the replace is refused and the file goes back with the mode it has
-	// now, nothing left beside it.
-	auto AtAccess = [&Folder](TFunction<void(const FString&)> Change)
+	// now, nothing left beside it; the new bytes, which got a wider mode than they keep, wait in a folder no other user
+	// can enter.
+	bool bShut = false;
+	auto AtAccess = [&Folder, &bShut](TFunction<void(const FString&)> Change)
 	{
-		McpProjectFileOpen::BetweenSteps = [&Folder, Change](const TCHAR* Step, const FString&)
+		McpProjectFileOpen::BetweenSteps = [&Folder, &bShut, Change](const TCHAR* Step, const FString& Made)
 		{
 			const TArray<FString> Aside = Beside(Folder, TEXT("kept.dna"), TEXT("mcp-aside"));
-			if (FCString::Strcmp(Step, TEXT("access")) == 0 && Aside.Num() == 1) Change(Folder / Aside[0]);
+			if (FCString::Strcmp(Step, TEXT("access")) != 0 || Aside.Num() != 1) return;
+			bShut = StagedShut(Folder, Made);
+			Change(Folder / Aside[0]);
 		};
 	};
 	TestTrue(TEXT("set up"), McpWriteProjectFile(File, Theirs, Why) && chmod(TCHAR_TO_UTF8(*File), 0600) == 0 && McpReadProjectFile(File, Read, Kept, Why));
@@ -58,6 +62,7 @@ bool FMcpProjectFileAccessTest::RunTest(const FString& Parameters)
 	const bool bMode = McpReplaceProjectFile(File, Ours, Kept, Put, Why);
 	McpProjectFileOpen::BetweenSteps = nullptr;
 	TestTrue(FString::Printf(TEXT("replace: refused when the mode of the file there changes as it is copied (%s)"), *Why), !bMode && Load(File) == Theirs && stat(TCHAR_TO_UTF8(*File), &Stat) == 0 && (Stat.st_mode & 07777) == 0644 && Beside(Folder, TEXT("kept.dna"), TEXT("mcp-")).Num() == 0);
+	TestTrue(TEXT("replace: the new bytes wait in a folder no other user can enter"), bShut);
 #if PLATFORM_LINUX
 	// An access list naming one more user, its group entry tighter than its mask (version 2; owner rw, user 1234 r, group
 	// none, mask r, others none).
@@ -123,12 +128,16 @@ bool FMcpProjectFileAccessTest::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("replace: refused, nothing given to the new bytes, when the %s of the file there changes between its reads (%s)"), bList ? TEXT("list") : TEXT("mode"), *Why),
 				bChanged && bClosed && !bGiven && !bMixed && Load(File) == Theirs && Beside(Folder, TEXT("kept.dna"), TEXT("mcp-")).Num() == 0);
 		}
-		// A file with no list of its own, in a folder whose default list names user 1234: the new bytes take none from it.
+		// A file with no list of its own, in a folder whose default list names user 1234: the new bytes take none from it,
+		// nor does the folder they wait in.
 		const FString Plain = Folder / TEXT("plain.dna");
+		bShut = false;
+		McpProjectFileOpen::BetweenSteps = [&](const TCHAR* Step, const FString& Made) { if (FCString::Strcmp(Step, TEXT("access")) == 0) bShut = StagedShut(Folder, Made); };
 		const bool bDefault = setxattr(TCHAR_TO_UTF8(*Folder), "system.posix_acl_default", Acl.GetData(), Acl.Num(), 0) == 0 && McpWriteProjectFile(Plain, Theirs, Why);
 		TestTrue(TEXT("set up"), bDefault && removexattr(TCHAR_TO_UTF8(*Plain), "system.posix_acl_access") == 0 && chmod(TCHAR_TO_UTF8(*Plain), 0640) == 0 && McpReadProjectFile(Plain, Read, Kept, Why));
 		const bool bPlain = McpReplaceProjectFile(Plain, Ours, Kept, Put, Why) && Load(Plain) == Ours && stat(TCHAR_TO_UTF8(*Plain), &Stat) == 0 && (Stat.st_mode & 07777) == 0640;
-		TestTrue(FString::Printf(TEXT("no access list is passed down to the new bytes (%s)"), *Why), bPlain && getxattr(TCHAR_TO_UTF8(*Plain), "system.posix_acl_access", nullptr, 0) < 0 && errno == ENODATA);
+		McpProjectFileOpen::BetweenSteps = nullptr;
+		TestTrue(FString::Printf(TEXT("no access list is passed down to the new bytes or the folder they wait in (%s)"), *Why), bShut && bPlain && getxattr(TCHAR_TO_UTF8(*Plain), "system.posix_acl_access", nullptr, 0) < 0 && errno == ENODATA);
 		removexattr(TCHAR_TO_UTF8(*Folder), "system.posix_acl_default");
 	}
 #endif

@@ -5,6 +5,8 @@
 #include "Foundation/BridgeHelpers/Security/ProjectFile/McpProjectFileCreate.h"
 #include "Foundation/BridgeHelpers/Security/ProjectFile/McpProjectFileLeftAside.h"
 #include "Foundation/BridgeHelpers/Security/ProjectFile/McpProjectFileLock.h"
+#include "Foundation/BridgeHelpers/Security/ProjectFile/McpProjectFileMove.h"
+#include "Foundation/BridgeHelpers/Security/ProjectFile/McpProjectFileStage.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "HAL/FileManager.h"
 #include "Misc/ScopeExit.h"
@@ -179,10 +181,11 @@ FString ReadAt(const FString& Root, const FString& Relative, int64 MaxBytes, TAr
 		: bSteady ? TEXT("") : TEXT("it changed while it was read, so it is left as it is");
 }
 
-// The new bytes written to a file of their own beside it first; the file there is then moved aside, where no writer
-// that opens it by its name reaches it, compared there through a descriptor held on it, and the new file put in its
-// place only where none is: nothing another writer put at the name is replaced, a file there that is not Expected goes
-// back, and one a program that had it open writes while it is replaced is kept beside it. A file another program puts
+// The new bytes written first to a file of their own in a folder beside it that no other user can enter (FStagedFile);
+// the file there is then moved aside, where no writer that opens it by its name reaches it, compared there through a
+// descriptor held on it, the new file given its access, and only then put in its place, where none is: nothing
+// another writer put at the name is replaced, a file there that is not Expected goes back, and one a program that had
+// it open writes while it is replaced is kept beside it. A file another program puts
 // or writes at the name as the new one is put there (PutWhereNone) is reported and left as it is. A file a replace that
 // did not finish left aside while no file is at the name is put back first, and nothing is written (PutBackLeftAside).
 // All of it with the folder locked (LockFolder), so no other replace or remove there runs between those steps.
@@ -194,13 +197,15 @@ FString ReplaceAt(const FString& Root, const FString& Relative, TArrayView<const
 	const int Folder = FolderFor(Root, Relative, !Expected.bValid, Leaf, Error);
 	if (Folder < 0) return Expected.bValid && Error == ENOENT ? Gone : FolderRefusal(Error);
 	ON_SCOPE_EXIT { close(Folder); }; // the lock goes with it
-	if (const TCHAR* Busy = LockFolder(Folder, bLocked)) Why = Busy;
+	if (const TCHAR* Waited = LockFolder(Folder, bLocked)) Why = Waited;
 	else if (bLocked) Why = PutBackLeftAside(Folder, Leaf);
 	if (Why.IsEmpty() && !Expected.bValid) if (const TCHAR* NotMade = CreateStaged(Folder, Leaf, Bytes, OutWritten)) Why = NotMade;
 	if (!Why.IsEmpty() || !Expected.bValid) return Why;
-	// Made only where no file is, readable by this user alone until it has the access of the file it replaces.
-	const FString Made = BesideName(Leaf, TEXT("mcp-new"));
-	const int File = openat(Folder, TCHAR_TO_UTF8(*Made), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+	// Made only where no file is, in a folder no other user enters, the file for this user alone until it has the access
+	// of the file it replaces; the file moved aside is numbered as that folder is.
+	const uint32 Number = NextBesideNumber();
+	FStagedFile Staged(Folder, Leaf, Number);
+	const int File = Staged.File;
 	const bool bOwn = File >= 0 && OwnOnly(File), bWritten = bOwn && WriteAll(File, Bytes);
 	struct stat Stat;
 	const FMcpProjectFileStamp New = File >= 0 && fstat(File, &Stat) == 0 ? StampOf(Stat) : FMcpProjectFileStamp();
@@ -208,44 +213,20 @@ FString ReplaceAt(const FString& Root, const FString& Relative, TArrayView<const
 	int Held = -1;
 	bool bPut = false;
 	if (!bWritten) Why = File < 0 ? NotOpened : !bOwn ? TEXT("its new file could not be closed to other users, so nothing was changed") : TEXT("the write failed");
-	else if (!MoveAside(Folder, Leaf, TEXT("mcp-aside"), Aside, Held, Error)) Why = Error == ENOENT ? Gone : Error == EPERM ? OtherFile : TEXT("it could not be moved aside to be checked");
+	else if (!MoveAside(Folder, Leaf, TEXT("mcp-aside"), Number, Aside, Held, Error)) Why = Error == ENOENT ? Gone : Error == EPERM ? OtherFile : TEXT("it could not be moved aside to be checked");
 	else if (const TCHAR* Other = NotExpected(Held, Expected)) Why = MoveBack(Folder, Held, Aside, Leaf, Other);
-	else if (const TCHAR* Access = KeepAccess(Held, File, Made)) Why = MoveBack(Folder, Held, Aside, Leaf, Access);
+	else if (const TCHAR* Access = KeepAccess(Held, File, Staged.Name / Leaf)) Why = MoveBack(Folder, Held, Aside, Leaf, Access);
 	else
 	{
 		Step(TEXT("checked"), Aside);
-		Why = PutWhereNone(Folder, Made, Leaf, Aside, Held, Expected, New, bPut);
+		Why = PutWhereNone(Folder, Staged.Folder, Leaf, Aside, Held, Expected, New, bPut);
 	}
-	if (File >= 0) close(File);
+	Staged.Drop(Folder, Leaf, bPut);
 	if (bPut) OutWritten = WithContent(New, Bytes);
-	else if (File >= 0) unlinkat(Folder, TCHAR_TO_UTF8(*Made), 0); // only the file this call made, part written too
 	if (Held >= 0) close(Held);
 	return Why;
 }
 
-// Moved aside first, where no writer that opens it by its name reaches it, compared there through a descriptor held on
-// it, and only then removed; a file that is not the one made goes back (and stays beside it when another was put at
-// the name meanwhile), and what a program that had it open writes as it goes is kept beside it. With the folder locked
-// (LockFolder), as a replace is.
-FString RemoveIfMade(const FString& Root, const FString& Relative, const FMcpProjectFileStamp& Made)
-{
-	FString Leaf, Aside, Why;
-	int Error = 0, Held = -1;
-	bool bLocked = false;
-	const int Folder = FolderFor(Root, Relative, false, Leaf, Error);
-	if (Folder < 0) return Error == ENOENT ? TEXT("") : FolderRefusal(Error);
-	if (const TCHAR* Busy = LockFolder(Folder, bLocked)) Why = Busy;
-	else if (!MoveAside(Folder, Leaf, TEXT("mcp-gone"), Aside, Held, Error)) Why = Error == ENOENT ? TEXT("") : Error == EPERM ? OtherFile : TEXT("it could not be moved aside to be checked");
-	else if (const TCHAR* Other = NotExpected(Held, Made)) Why = MoveBack(Folder, Held, Aside, Leaf, Other);
-	else
-	{
-		Step(TEXT("checked"), Aside);
-		Why = RemoveAside(Folder, Leaf, Aside, Held, Made, true);
-	}
-	if (Held >= 0) close(Held);
-	close(Folder);
-	return Why;
-}
 #endif
 } // namespace
 } // namespace McpProjectFileOpen
