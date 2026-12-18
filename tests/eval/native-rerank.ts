@@ -3,8 +3,10 @@
 // McpSearchRerank.cpp): field-weighted BM25 over each record's names, topics, summary, when-to-use and
 // family/domain/parent, the match rules' own ranking (native-ranker.ts), and what the request's first word asks for,
 // combined by the learned weights McpSearchRerank.cpp holds. Its weights and constants are read from the C++ source,
-// so a value changed on one side only fails native-gate.test.ts.
+// so a value changed on one side only fails native-gate.test.ts. Like the C++ index, BM25 takes its collection
+// statistics from Resources/Search/bm25-statistics.json (search-statistics.test.ts).
 
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compareAscii } from '../../src/utils/serialization/ordering.js';
 import { readSource } from './fixtures.js';
@@ -14,6 +16,7 @@ import {
 } from './native-ranker.js';
 
 const SEARCH = join('plugins', 'EngineWire', 'Source', 'EngineWire', 'Private', 'MCP', 'Gateway', 'Search');
+export const BM25_STATISTICS_FILE = join('plugins', 'EngineWire', 'Resources', 'Search', 'bm25-statistics.json');
 const bm25Source = readSource(join(SEARCH, 'McpSearchBm25.h'));
 const rerankSource = readSource(join(SEARCH, 'McpSearchRerank.cpp'));
 const intentSource = readSource(join(SEARCH, 'McpSearchIntent.cpp'));
@@ -57,12 +60,13 @@ type IndexedRecord = {
   readonly own: ReadonlySet<string>;
 };
 type Bm25Index = { readonly records: readonly IndexedRecord[]; readonly idf: ReadonlyMap<string, number>; readonly average: readonly number[] };
+/** FMcpSearchBm25Statistics: a record count, each field's summed length over those records, and how many hold each word. */
+export type Bm25Statistics = { readonly records: number; readonly fieldLengths: readonly number[]; readonly documents: ReadonlyMap<string, number> };
 
-let index: Bm25Index | undefined;
-/** FMcpSearchBm25Index::Get: each record's field term counts, the mean field lengths, and each term's idf. */
-export function bm25Index(): Bm25Index {
-  if (index) return index;
-  const records = nativeRecords().map((record): IndexedRecord => {
+let indexed: readonly IndexedRecord[] | undefined;
+/** Each record's field term counts, as FMcpSearchBm25Index indexes them. */
+function indexedRecords(): readonly IndexedRecord[] {
+  return indexed ??= nativeRecords().map((record): IndexedRecord => {
     const fields = [
       [lastSegment(record.id), ...record.aliases.map(lastSegment)].flatMap(terms),
       record.topics.flatMap(terms),
@@ -77,11 +81,63 @@ export function bm25Index(): Bm25Index {
     });
     return { record, counts, lengths: fields.map((field) => field.length), words: new Set(fields.flat()), own: new Set(terms(lastSegment(record.id))) };
   });
+}
+
+/** The catalog's statistics as its records are now: what a refit writes to bm25-statistics.json. */
+export function liveBm25Statistics(): Bm25Statistics {
+  const records = indexedRecords();
   const documents = new Map<string, number>();
   for (const entry of records) for (const word of entry.words) documents.set(word, (documents.get(word) ?? 0) + 1);
-  const n = records.length;
-  const idf = new Map([...documents].map(([word, count]) => [word, Math.log(1 + (n - count + 0.5) / (count + 0.5))]));
-  const average = Array.from({ length: FIELD_COUNT }, (_, field) => records.reduce((sum, entry) => sum + (entry.lengths[field] ?? 0), 0) / Math.max(1, n));
+  return {
+    records: records.length,
+    fieldLengths: Array.from({ length: FIELD_COUNT }, (_, field) => records.reduce((sum, entry) => sum + (entry.lengths[field] ?? 0), 0)),
+    documents: new Map([...documents].sort(([left], [right]) => compareAscii(left, right))),
+  };
+}
+
+/** FMcpSearchBm25Statistics::Parse: undefined when a field is missing or out of range. */
+export function parseBm25Statistics(json: string): Bm25Statistics | undefined {
+  const value = JSON.parse(json) as { records?: unknown; fieldLengths?: unknown; documents?: unknown };
+  const { records, fieldLengths, documents } = value;
+  if (typeof records !== 'number' || !Number.isInteger(records) || records < 1) return undefined;
+  if (!Array.isArray(fieldLengths) || fieldLengths.length !== FIELD_COUNT || !fieldLengths.every((sum) => typeof sum === 'number' && sum >= 0)) return undefined;
+  if (typeof documents !== 'object' || documents === null || Array.isArray(documents)) return undefined;
+  const counts = Object.entries(documents as Record<string, unknown>);
+  if (!counts.every(([, count]) => typeof count === 'number' && Number.isInteger(count) && count >= 1 && count <= records)) return undefined;
+  // JSON.parse puts integer-like keys ('0', '10') first; the file holds every word in ASCII order.
+  const sorted = (counts as [string, number][]).sort(([left], [right]) => compareAscii(left, right));
+  return { records, fieldLengths: fieldLengths as number[], documents: new Map(sorted) };
+}
+
+/** FMcpSearchBm25Statistics::Frozen: bm25-statistics.json, or undefined when it is missing or does not read. */
+export function frozenBm25Statistics(): Bm25Statistics | undefined {
+  try {
+    return parseBm25Statistics(readFileSync(BM25_STATISTICS_FILE, 'utf8'));
+  } catch {
+    return undefined;
+  }
+}
+
+/** bm25-statistics.json's text for these statistics: the words in ASCII order, one to a line. */
+export function formatBm25Statistics(statistics: Bm25Statistics): string {
+  const words = [...statistics.documents].map(([word, count]) => `    ${JSON.stringify(word)}: ${count}`);
+  return `{\n  "records": ${statistics.records},\n  "fieldLengths": [${statistics.fieldLengths.join(', ')}],\n  "documents": {\n${words.join(',\n')}\n  }\n}\n`;
+}
+
+let index: Bm25Index | undefined;
+/** FMcpSearchBm25Index::Get: each record's field term counts, and each term's idf and the mean field lengths from the
+ *  frozen statistics (a word they lack counts the records that hold it now, at most their record count). */
+export function bm25Index(): Bm25Index {
+  if (index) return index;
+  const records = indexedRecords();
+  const live = liveBm25Statistics();
+  const statistics = frozenBm25Statistics() ?? live;
+  const n = statistics.records;
+  const idf = new Map([...live.documents].map(([word, count]) => {
+    const holding = Math.min(statistics.documents.get(word) ?? count, n);
+    return [word, Math.log(1 + (n - holding + 0.5) / (holding + 0.5))];
+  }));
+  const average = statistics.fieldLengths.map((sum) => sum / Math.max(1, n));
   return index = { records, idf, average };
 }
 
