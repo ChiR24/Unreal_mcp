@@ -227,7 +227,8 @@ code, query strings, tokens, session ids, a search's words and a call's paramete
   not verified; the editor takes at most 20 registrations a minute and keeps 64 such apps, giving up the oldest that is
   neither signed in nor signing in, and refuses a new one while all 64 are; an app that registered with a secret sends
   it the way it registered, HTTP Basic unless it named `client_secret_post`). When the editor cannot fetch an app's
-  document or keys, the last ones fetched within six hours stand in, or else the app is answered 503
+  document, the last one fetched within six hours stands in; keys fetched before never verify a signature while the
+  current set cannot be had (an app may have taken a leaked key out). Otherwise the app is answered 503
   `temporarily_unavailable` and keeps its sign-in; what the fetch ran into goes only to the Output Log. Every secret the
   server hands out is saved only as its SHA-256.
 - **Links**: one-time, 10 minutes by default (1 to 60), at most 4 open at once. A link is used up only by a sign-in it

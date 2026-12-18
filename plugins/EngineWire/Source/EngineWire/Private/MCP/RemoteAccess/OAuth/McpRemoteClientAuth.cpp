@@ -29,7 +29,8 @@ FAuthState& AuthState()
 }
 
 // The client's JWK set: inline, or fetched from its jwks_uri (cached; Fresh refetches one older than a minute, for a
-// key the client rotated in). bOutFetchFailed when the editor could not fetch it now (an older set may still come).
+// key the client rotated in). bOutFetchFailed when the editor could not fetch it now (an older set may still come, which
+// verifies no assertion).
 TSharedPtr<FJsonObject> ClientKeySet(const FMcpRemoteClient& Client, bool bFresh, FString& OutError, bool& bOutFetchFailed)
 {
 	bOutFetchFailed = false;
@@ -73,10 +74,13 @@ bool CheckAssertion(const FMcpRemoteClient& Client, const FString& Assertion, FS
 		Keys = ClientKeySet(Client, true, OutError, bKeysFailed);
 		bVerified = Keys.IsValid() && McpRemoteCrypto::VerifyJws(Assertion, *Keys, Header, Claims, OutError);
 	}
-	if (!bVerified)
+	// Keys kept from an earlier fetch while the current set cannot be had verify nothing: the app may have taken one out
+	// of its set since (a leaked key).
+	if (!bVerified || bKeysFailed)
 	{
 		// With no keys, or only older ones while the current set could not be fetched, the app may well have signed
 		// with a key it rotated in: not its failure.
+		OutError = bVerified ? TEXT("the client's jwks_uri could not be fetched now") : OutError;
 		bOutTemporary = bKeysFailed;
 		return false;
 	}
