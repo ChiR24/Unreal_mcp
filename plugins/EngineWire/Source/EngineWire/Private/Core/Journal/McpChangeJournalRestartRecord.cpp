@@ -40,9 +40,10 @@ TSharedPtr<FJsonObject> ReadRecord(const FString& File, bool* bRead = nullptr)
 }
 
 // The record of the editor that took a record (its pid and instance, from the taken record's name): under its own name, or
-// under that name taken in turn by another editor. A name listed that is gone by the time it is read was taken meanwhile (a
-// rename), so the folder is listed again; a record changes names only as an editor takes it, a few times at most. One
-// still there that cannot be read (another program holds it for a moment) may be it: bUnsure tells so when none is found.
+// under that name taken in turn by another editor. A name listed that cannot be read by then may have been taken meanwhile
+// (a rename; by the time it is looked for, the record can be under that name again), so the folder is listed again; a
+// record changes names only as an editor takes it, a few times at most. One still there that cannot be read in the last
+// listing (another program holds it for a moment) may be it: bUnsure tells so when none is found.
 TSharedPtr<FJsonObject> TakerRecord(const FString& Dir, uint32 Taker, const FString& Instance, bool* bUnsure)
 {
     const FString Own = FString::Printf(TEXT("%u.json"), Taker);
@@ -64,9 +65,8 @@ TSharedPtr<FJsonObject> TakerRecord(const FString& Dir, uint32 Taker, const FStr
             {
                 return Found;
             }
-            const bool bGone = !bRead && !FPaths::FileExists(File);
-            bRenamed |= bGone;
-            bUnread |= !bRead && !bGone;
+            bRenamed |= !bRead;
+            bUnread |= !bRead && FPaths::FileExists(File);
         }
     }
     if (bUnsure)
