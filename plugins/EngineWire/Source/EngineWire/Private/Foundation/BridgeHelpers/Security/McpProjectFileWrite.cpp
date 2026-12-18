@@ -1,6 +1,7 @@
 #include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
 
 #include "Foundation/BridgeHelpers/Security/McpProjectFileOpen.h"
+#include "Foundation/BridgeHelpers/Security/ProjectFile/McpProjectFileAccess.h"
 #include "Foundation/BridgeHelpers/Security/ProjectFile/McpProjectFileLeftAside.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "HAL/FileManager.h"
@@ -22,7 +23,7 @@ const TCHAR* WriteThrough(HANDLE Handle, TArrayView<const uint8> Bytes, FMcpProj
 	FILETIME Now;
 	GetSystemTimeAsFileTime(&Now);
 	SetFileTime(Handle, nullptr, nullptr, &Now);
-	OutWritten = StampOf(Handle);
+	OutWritten = bWritten ? WithContent(StampOf(Handle), Bytes) : StampOf(Handle);
 	CloseHandle(Handle);
 	return bWritten ? nullptr : TEXT("the write failed");
 }
@@ -40,7 +41,7 @@ const TCHAR* WriteNew(const FString& Root, const FString& Relative, TArrayView<c
 		Disposition, FILE_ATTRIBUTE_NORMAL, nullptr);
 	if (Handle == INVALID_HANDLE_VALUE) return bCreate && GetLastError() == ERROR_FILE_EXISTS ? Taken : NotOpened;
 	const bool bCreated = bCreate || GetLastError() != ERROR_ALREADY_EXISTS;
-	if (RootOpened.IsEmpty() || !OpenedPath(Handle).Equals(RootOpened / Relative, ESearchCase::IgnoreCase))
+	if (!OpenedUnder(Handle, RootOpened, Relative))
 	{
 		FILE_DISPOSITION_INFO Remove = {1}; // the file this open made out there goes with the handle
 		if (bCreated) SetFileInformationByHandle(Handle, FileDispositionInfo, &Remove, static_cast<DWORD>(sizeof(Remove)));
@@ -74,6 +75,7 @@ FString ReadAt(const FString& Root, const FString& Relative, int64 MaxBytes, TAr
 	bool bRead = OutStamp.bValid && Want <= MAX_int32;
 	if (bRead) OutBytes.SetNumUninitialized(int32(Want));
 	bRead = bRead && ReadFile(Handle, OutBytes.GetData(), DWORD(Want), &Read, nullptr) && int64(Read) == Want;
+	if (bRead) OutStamp = WithContent(OutStamp, OutBytes);
 	CloseHandle(Handle);
 	return bRead ? TEXT("") : TEXT("it could not be read whole");
 }
@@ -86,7 +88,7 @@ FString ReplaceAt(const FString& Root, const FString& Relative, TArrayView<const
 	const HANDLE Handle = OpenInside(Root, Relative, GENERIC_READ | GENERIC_WRITE | FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ, bOutOfProject);
 	const DWORD Error = GetLastError();
 	if (!Handle) return bOutOfProject || !Absent(Error) ? OpenRefusal(bOutOfProject, Error) : Gone;
-	if (!(StampOf(Handle) == Expected))
+	if (!IsExpected(Handle, Expected))
 	{
 		CloseHandle(Handle);
 		return OtherFile;
@@ -99,10 +101,10 @@ FString ReplaceAt(const FString& Root, const FString& Relative, TArrayView<const
 FString RemoveIfMade(const FString& Root, const FString& Relative, const FMcpProjectFileStamp& Made)
 {
 	bool bOutOfProject = false;
-	const HANDLE Handle = OpenInside(Root, Relative, DELETE | FILE_READ_ATTRIBUTES, FILE_SHARE_READ, bOutOfProject);
+	const HANDLE Handle = OpenInside(Root, Relative, DELETE | FILE_READ_ATTRIBUTES | FILE_READ_DATA, FILE_SHARE_READ, bOutOfProject);
 	const DWORD Error = GetLastError();
 	if (!Handle) return bOutOfProject || !Absent(Error) ? OpenRefusal(bOutOfProject, Error) : TEXT("");
-	const bool bMade = StampOf(Handle) == Made;
+	const bool bMade = IsExpected(Handle, Made);
 	FILE_DISPOSITION_INFO Remove = {1};
 	const bool bRemoved = bMade && SetFileInformationByHandle(Handle, FileDispositionInfo, &Remove, static_cast<DWORD>(sizeof(Remove)));
 	CloseHandle(Handle);
@@ -122,7 +124,7 @@ const TCHAR* WriteNew(const FString& Root, const FString& Relative, TArrayView<c
 	if (File < 0) return bCreate && Error == EEXIST ? Taken : Error == ELOOP || Error == ENOTDIR ? LinkOnTheWay : NotOpened;
 	const bool bWritten = WriteAll(File, Bytes);
 	struct stat Stat;
-	if (fstat(File, &Stat) == 0) OutWritten = StampOf(Stat);
+	if (fstat(File, &Stat) == 0) OutWritten = bWritten ? WithContent(StampOf(Stat), Bytes) : StampOf(Stat);
 	close(File);
 	return bWritten ? nullptr : TEXT("the write failed");
 }
@@ -138,7 +140,8 @@ FMcpProjectFileStamp StampAt(const FString& Root, const FString& Relative)
 }
 
 // Stamped before and after the read through one descriptor, so the bytes are those of the file the stamp names: a change
-// made while it is read moves its write time past the first stamp, and the read is refused. Opened without waiting (a
+// made while it is read moves its write time past the first stamp, and the read is refused (one that sets it back still
+// changes the bytes' SHA-1 the stamp carries, which a later replace or remove compares). Opened without waiting (a
 // pipe or a device there is refused through the descriptor, never read).
 FString ReadAt(const FString& Root, const FString& Relative, int64 MaxBytes, TArray<uint8>& OutBytes, FMcpProjectFileStamp& OutStamp)
 {
@@ -162,6 +165,7 @@ FString ReadAt(const FString& Root, const FString& Relative, int64 MaxBytes, TAr
 	}
 	Step(TEXT("read"), Leaf);
 	const bool bSteady = bRead && fstat(File, &Stat) == 0 && StampOf(Stat) == OutStamp;
+	if (bSteady) OutStamp = WithContent(OutStamp, OutBytes);
 	close(File);
 	return !OutStamp.bValid ? TEXT("it is not a plain file, and it is left as it is") : !bRead ? TEXT("it could not be read whole")
 		: bSteady ? TEXT("") : TEXT("it changed while it was read, so it is left as it is");
@@ -205,7 +209,7 @@ FString ReplaceAt(const FString& Root, const FString& Relative, TArrayView<const
 		Why = PutWhereNone(Folder, Made, Leaf, Aside, Held, Expected, New, bPut);
 	}
 	if (File >= 0) close(File);
-	if (bPut) OutWritten = New;
+	if (bPut) OutWritten = WithContent(New, Bytes);
 	else if (File >= 0) unlinkat(Folder, TCHAR_TO_UTF8(*Made), 0); // only the file this call made, part written too
 	if (Held >= 0) close(Held);
 	close(Folder);

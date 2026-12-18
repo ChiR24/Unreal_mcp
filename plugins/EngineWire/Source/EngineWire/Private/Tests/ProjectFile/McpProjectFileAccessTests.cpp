@@ -42,6 +42,22 @@ bool FMcpProjectFileAccessTest::RunTest(const FString& Parameters)
 		const bool bPut = McpReplaceProjectFile(File, Ours, Kept, Put, Why);
 		TestTrue(Mode == 0600 ? TEXT("mode 600 is kept by the new bytes") : TEXT("mode 640 is kept by the new bytes"), bPut && Load(File) == Ours && stat(TCHAR_TO_UTF8(*File), &Stat) == 0 && (Stat.st_mode & 07777) == Mode);
 	}
+	// The mode of the file there changes as its access is copied (after the new bytes got its owner and list, before
+	// their mode): the copy would pair two states, so the replace is refused and the file goes back with the mode it has
+	// now, nothing left beside it.
+	auto AtAccess = [&Folder](TFunction<void(const FString&)> Change)
+	{
+		McpProjectFileOpen::BetweenSteps = [&Folder, Change](const TCHAR* Step, const FString&)
+		{
+			const TArray<FString> Aside = Beside(Folder, TEXT("kept.dna"), TEXT("mcp-aside"));
+			if (FCString::Strcmp(Step, TEXT("access")) == 0 && Aside.Num() == 1) Change(Folder / Aside[0]);
+		};
+	};
+	TestTrue(TEXT("set up"), McpWriteProjectFile(File, Theirs, Why) && chmod(TCHAR_TO_UTF8(*File), 0600) == 0 && McpReadProjectFile(File, Read, Kept, Why));
+	AtAccess([](const FString& Aside) { chmod(TCHAR_TO_UTF8(*Aside), 0644); });
+	const bool bMode = McpReplaceProjectFile(File, Ours, Kept, Put, Why);
+	McpProjectFileOpen::BetweenSteps = nullptr;
+	TestTrue(FString::Printf(TEXT("replace: refused when the mode of the file there changes as it is copied (%s)"), *Why), !bMode && Load(File) == Theirs && stat(TCHAR_TO_UTF8(*File), &Stat) == 0 && (Stat.st_mode & 07777) == 0644 && Beside(Folder, TEXT("kept.dna"), TEXT("mcp-")).Num() == 0);
 #if PLATFORM_LINUX
 	// An access list naming one more user, its group entry tighter than its mask (version 2; owner rw, user 1234 r, group
 	// none, mask r, others none).
@@ -75,6 +91,17 @@ bool FMcpProjectFileAccessTest::RunTest(const FString& Parameters)
 		const ssize_t Got = bPut ? getxattr(TCHAR_TO_UTF8(*File), "system.posix_acl_access", After.GetData(), After.Num()) : -1;
 		After.SetNum(FMath::Max(0, int32(Got)));
 		TestTrue(TEXT("the access list is kept by the new bytes"), bPut && Load(File) == Ours && After == Acl);
+		// The list of the file there changes as it is copied (user 1234 may write too): the copy would pair two states, so
+		// the replace is refused and the file goes back with the list it has now.
+		TArray<uint8> Wider = Acl;
+		Wider[4 + 8 + 2] = 6;
+		TestTrue(TEXT("set up"), McpWriteProjectFile(File, Theirs, Why) && setxattr(TCHAR_TO_UTF8(*File), "system.posix_acl_access", Acl.GetData(), Acl.Num(), 0) == 0 && McpReadProjectFile(File, Read, Kept, Why));
+		AtAccess([&Wider](const FString& Aside) { setxattr(TCHAR_TO_UTF8(*Aside), "system.posix_acl_access", Wider.GetData(), Wider.Num(), 0); });
+		const bool bWider = McpReplaceProjectFile(File, Ours, Kept, Put, Why);
+		McpProjectFileOpen::BetweenSteps = nullptr;
+		After.SetNumZeroed(Acl.Num() + 64);
+		After.SetNum(FMath::Max(0, int32(getxattr(TCHAR_TO_UTF8(*File), "system.posix_acl_access", After.GetData(), After.Num()))));
+		TestTrue(FString::Printf(TEXT("replace: refused when the list of the file there changes as it is copied (%s)"), *Why), !bWider && Load(File) == Theirs && After == Wider);
 		// A file with no list of its own, in a folder whose default list names user 1234: the new bytes take none from it.
 		const FString Plain = Folder / TEXT("plain.dna");
 		const bool bDefault = setxattr(TCHAR_TO_UTF8(*Folder), "system.posix_acl_default", Acl.GetData(), Acl.Num(), 0) == 0 && McpWriteProjectFile(Plain, Theirs, Why);

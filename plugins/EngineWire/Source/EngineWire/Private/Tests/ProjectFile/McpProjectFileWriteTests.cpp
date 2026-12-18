@@ -9,6 +9,7 @@
 
 #if !PLATFORM_WINDOWS
 #include "Tests/ProjectFile/McpProjectFileTestSupport.h"
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -225,6 +226,40 @@ bool FMcpProjectFileRacesTest::RunTest(const FString& Parameters)
 	rename(TCHAR_TO_UTF8(*File), TCHAR_TO_UTF8(*(Folder / Running)));
 	TestTrue(TEXT("replace: a file this process has aside is left alone"), McpReplaceProjectFile(File, Ours, Unset, Put, Why) && Load(File) == Ours && Load(Folder / Running) == Theirs);
 	Files.Delete(*(Folder / Running), false, true, true);
+
+	// Another program writes over the file's first byte in place and sets its write time back: every field of the stamp
+	// agrees, its bytes do not, so a replace or remove refuses it and those bytes stay, also when it is done to the file
+	// as it is checked aside, and to a file a write made or a replace put there.
+	auto Rewrite = [](const FString& Path)
+	{
+		struct stat Was;
+		const int Open = open(TCHAR_TO_UTF8(*Path), O_WRONLY | O_CLOEXEC);
+		bool bDone = Open >= 0 && fstat(Open, &Was) == 0 && pwrite(Open, "X", 1, 0) == 1;
+#if PLATFORM_APPLE
+		const struct timespec Times[2] = {Was.st_atimespec, Was.st_mtimespec};
+#else
+		const struct timespec Times[2] = {Was.st_atim, Was.st_mtim};
+#endif
+		bDone = bDone && futimens(Open, Times) == 0;
+		if (Open >= 0) close(Open);
+		return bDone;
+	};
+	auto Rewritten = [&] { const TArray<uint8> Now = Load(File); return Now.Num() > 1 && Now[0] == 'X'; };
+	Fresh(Theirs);
+	TestTrue(TEXT("set up: rewritten in place under the same stamp"), Rewrite(File) && McpStampProjectFile(File) == Kept);
+	TestTrue(TEXT("replace: refused when the bytes changed in place under the same stamp, which stay"), !McpReplaceProjectFile(File, Ours, Kept, Put, Why) && Rewritten());
+	TestTrue(TEXT("remove: refused when the bytes changed in place under the same stamp, which stay"), !McpRemoveProjectFile(File, Kept, Why) && Rewritten());
+	Fresh(Theirs);
+	McpProjectFileOpen::BetweenSteps = [&](const TCHAR* Step, const FString& At) { if (FCString::Strcmp(Step, TEXT("checked")) == 0) Rewrite(Folder / At); };
+	const bool bRemovedRewritten = McpRemoveProjectFile(File, Kept, Why);
+	McpProjectFileOpen::BetweenSteps = nullptr;
+	TestTrue(TEXT("remove: refused and put back when the bytes change in place as it is checked aside"), !bRemovedRewritten && Rewritten());
+	Files.Delete(*File, false, true, true);
+	TestTrue(TEXT("set up: made, then rewritten"), McpWriteProjectFileStamped(File, Theirs, true, Put, Why) && Rewrite(File));
+	TestTrue(TEXT("remove: a file this write made, rewritten in place, is not removed"), !McpRemoveProjectFile(File, Put, Why) && Rewritten());
+	Fresh(Theirs);
+	TestTrue(TEXT("set up: put there, then rewritten"), McpReplaceProjectFile(File, Ours, Kept, Put, Why) && Rewrite(File));
+	TestTrue(TEXT("replace: a file a replace put there, rewritten in place, is not put back over"), !McpReplaceProjectFile(File, Theirs, Put, Kept, Why) && Rewritten());
 
 	// A program that had the file open writes to it while it is read: the read is refused, so no backup mixes two versions.
 	Fresh(Theirs);

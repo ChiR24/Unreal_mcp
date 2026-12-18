@@ -14,6 +14,7 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
+#include "Foundation/BridgeHelpers/Security/ProjectFile/McpProjectFileContent.h"
 #include "HAL/PlatformProcess.h"
 #include "Misc/Paths.h"
 #include <atomic>
@@ -28,9 +29,6 @@
 #include <unistd.h>
 #if PLATFORM_LINUX
 #include <sys/syscall.h>
-#include <sys/xattr.h>
-#elif PLATFORM_APPLE
-#include <sys/acl.h>
 #endif
 #endif
 
@@ -93,6 +91,32 @@ inline FMcpProjectFileStamp StampOf(HANDLE Handle)
 	return Out;
 }
 
+// Whether the path Windows opened through Handle is Relative under the opened project folder RootOpened: the folder's
+// own part exactly as Windows gives it (a sibling that differs from it only in case, in a folder that tells case
+// apart, is outside), the part under it in any case.
+inline bool OpenedUnder(HANDLE Handle, const FString& RootOpened, const FString& Relative)
+{
+	const FString Opened = OpenedPath(Handle), Prefix = RootOpened.EndsWith(TEXT("/")) ? RootOpened : RootOpened + TEXT("/");
+	return !RootOpened.IsEmpty() && Opened.StartsWith(Prefix, ESearchCase::CaseSensitive) && Opened.Equals(RootOpened / Relative, ESearchCase::IgnoreCase);
+}
+
+// Whether the file open through Handle (with read access) is the one Expected stamps, its bytes too where Expected
+// carries their SHA-1.
+inline bool IsExpected(HANDLE Handle, const FMcpProjectFileStamp& Expected)
+{
+	FMcpProjectFileStamp Now = StampOf(Handle);
+	if (!(Now == Expected) || !Expected.bHashed) return Now == Expected;
+	Now.bHashed = HashRead(Now.Size, [Handle](uint8* Into, int64 At, int32 Want) -> int64
+	{
+		OVERLAPPED From = {};
+		From.Offset = DWORD(uint64(At));
+		From.OffsetHigh = DWORD(uint64(At) >> 32);
+		DWORD Got = 0;
+		return ReadFile(Handle, Into, DWORD(Want), &Got, &From) ? int64(Got) : -1;
+	}, Now.Content);
+	return Now.bHashed && Now == Expected;
+}
+
 // The file itself opened (a link at the end is opened as the link), and kept only where the path Windows opened is the
 // path under the opened project folder. Share: what other opens may do meanwhile (without FILE_SHARE_WRITE no other
 // writer opens it, and one that has it open fails this open). Null with bOutOfProject when it is outside; null alone
@@ -101,7 +125,7 @@ inline HANDLE OpenInside(const FString& Root, const FString& Relative, DWORD Acc
 {
 	const FString RootOpened = OpenedFolder(Root);
 	const HANDLE Handle = CreateFileW(*(Root + Relative), Access, Share, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, nullptr);
-	bOutOfProject = Handle != INVALID_HANDLE_VALUE && (RootOpened.IsEmpty() || !OpenedPath(Handle).Equals(RootOpened / Relative, ESearchCase::IgnoreCase));
+	bOutOfProject = Handle != INVALID_HANDLE_VALUE && !OpenedUnder(Handle, RootOpened, Relative);
 	if (bOutOfProject) CloseHandle(Handle);
 	return Handle == INVALID_HANDLE_VALUE || bOutOfProject ? nullptr : Handle;
 }
@@ -254,58 +278,16 @@ inline bool MoveAside(int Folder, const FString& Leaf, FString& OutAside, int& O
 	return bMoved;
 }
 
-// Why the file held open is not Expected, compared through its descriptor (nullptr when it is).
+// Why the file held open is not Expected, compared through its descriptor, its bytes read through it too where
+// Expected carries their SHA-1 (nullptr when it is).
 inline const TCHAR* NotExpected(int Held, const FMcpProjectFileStamp& Expected)
 {
 	struct stat Stat;
 	if (Held < 0 || fstat(Held, &Stat) != 0) return TEXT("it could not be opened to be checked, and it is left as it is");
-	return StampOf(Stat) == Expected ? nullptr : OtherFile;
-}
-
-// The new file open, before any byte is in it, closed to all but this user: an access list it took from its folder's
-// default one goes (on Linux the mode set later would open its entries, on Apple they apply at once). False when it
-// cannot be.
-inline bool OwnOnly(int File)
-{
-#if PLATFORM_LINUX
-	return fremovexattr(File, "system.posix_acl_access") == 0 || errno == ENODATA || errno == ENOTSUP;
-#elif PLATFORM_APPLE
-	const acl_t None = acl_init(0);
-	const bool bCleared = None && (acl_set_fd_np(File, None, ACL_TYPE_EXTENDED) == 0 || errno == ENOTSUP);
-	if (None) acl_free(None);
-	return bCleared;
-#else
-	return true;
-#endif
-}
-
-// Who may read and write the file held as From (its owner and group, its access list where the file system keeps one,
-// then its mode bits) given to the new file To (named Made) before To takes its place: nullptr, or why it could not be
-// all of it. The list goes on before the mode, so To never lets anyone in that From does not: the mode alone would
-// open the group's class to the list's mask, wider than a group entry the list keeps tighter.
-inline const TCHAR* KeepAccess(int From, int To, const FString& Made)
-{
-	const TCHAR* const Refused = TEXT("the new bytes could not be given the access the file there has, so it is left as it is");
-	struct stat Was, Now;
-	if (fstat(From, &Was) != 0 || fstat(To, &Now) != 0) return Refused;
-	if ((Was.st_uid != Now.st_uid || Was.st_gid != Now.st_gid) && fchown(To, Was.st_uid, Was.st_gid) != 0) return Refused;
-#if PLATFORM_LINUX
-	const char* const Acl = "system.posix_acl_access";
-	TArray<uint8> Entries;
-	const ssize_t Size = fgetxattr(From, Acl, nullptr, 0);
-	if (Size < 0 && errno != ENODATA && errno != ENOTSUP) return Refused; // ENODATA, ENOTSUP: none beyond the mode bits
-	Entries.SetNumUninitialized(int32(FMath::Max<ssize_t>(Size, 0)));
-	const ssize_t Got = Size < 0 ? 0 : fgetxattr(From, Acl, Entries.GetData(), Entries.Num());
-	if (Got < 0 || (Got > 0 && fsetxattr(To, Acl, Entries.GetData(), size_t(Got), 0) != 0)) return Refused;
-#elif PLATFORM_APPLE
-	const acl_t Entries = acl_get_fd_np(From, ACL_TYPE_EXTENDED);
-	if (!Entries && errno != ENOENT && errno != ENOTSUP) return Refused; // ENOENT, ENOTSUP: none beyond the mode bits
-	const bool bSet = !Entries || acl_set_fd_np(To, Entries, ACL_TYPE_EXTENDED) == 0;
-	if (Entries) acl_free(Entries);
-	if (!bSet) return Refused;
-#endif
-	Step(TEXT("access"), Made);
-	return fchmod(To, Was.st_mode & 07777) == 0 ? nullptr : Refused;
+	FMcpProjectFileStamp Now = StampOf(Stat);
+	if (!(Now == Expected) || !Expected.bHashed) return Now == Expected ? nullptr : OtherFile;
+	Now.bHashed = HashRead(Now.Size, [Held](uint8* Into, int64 At, int32 Want) { return int64(pread(Held, Into, size_t(Want), off_t(At))); }, Now.Content);
+	return !Now.bHashed ? TEXT("it could not be read to be checked, and it is left as it is") : Now == Expected ? nullptr : OtherFile;
 }
 
 // Whether Name in Folder still names the file held as Held (its device and inode), so a file another program put at a

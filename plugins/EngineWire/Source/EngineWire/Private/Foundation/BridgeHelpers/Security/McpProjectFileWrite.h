@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Misc/SecureHash.h"
 
 /**
  * Writes Bytes over the file at AbsolutePath, a path the project-file resolver accepted, making the folders it needs.
@@ -14,8 +15,11 @@ ENGINEWIRE_API bool McpWriteProjectFile(const FString& AbsolutePath, TArrayView<
 /** McpWriteProjectFile for text, written as UTF-8 without a byte-order mark. */
 ENGINEWIRE_API bool McpWriteProjectText(const FString& AbsolutePath, const FString& Text, FString& OutError);
 
-/** What names a file itself on disk: its volume and index (device and inode), size and last write time. Unset (bValid
- *  false) where no plain file is. Equal only when both are set and every field agrees. */
+/** What names a file itself on disk: its volume and index (device and inode), size and last write time, and where the
+ *  stamp was taken as its bytes were read or written whole (McpReadProjectFile, McpWriteProjectFileStamped,
+ *  McpReplaceProjectFile), their SHA-1, so a write in place that keeps the size and sets the write time back still
+ *  tells it apart. Unset (bValid false) where no plain file is. Equal only when both are set and every field agrees,
+ *  the SHA-1 too where both have one. */
 struct FMcpProjectFileStamp
 {
 	bool bValid = false;
@@ -23,16 +27,20 @@ struct FMcpProjectFileStamp
 	uint64 Index = 0;
 	int64 Size = 0;
 	int64 Modified = 0;
+	bool bHashed = false;
+	FSHAHash Content;
 	bool operator==(const FMcpProjectFileStamp& Other) const
 	{
-		return bValid && Other.bValid && Volume == Other.Volume && Index == Other.Index && Size == Other.Size && Modified == Other.Modified;
+		return bValid && Other.bValid && Volume == Other.Volume && Index == Other.Index && Size == Other.Size && Modified == Other.Modified
+			&& (!bHashed || !Other.bHashed || Content == Other.Content);
 	}
 };
 
-/** McpWriteProjectFile that names what it wrote: OutWritten stamps the file this write opened, taken through that open
- *  as the write ends (also when it failed part way), so a caller tells its own bytes from another writer's; unset when
- *  nothing was opened. bCreate: only where no file is, so the file stamped is one this write made (a file there by then,
- *  another writer's, is refused and left as it is, and nothing is stamped). */
+/** McpWriteProjectFile that names what it wrote: OutWritten stamps the file this write opened, taken through that
+ *  open as the write ends (also when it failed part way), so a caller tells its own bytes from another writer's
+ *  (with the SHA-1 of Bytes when they were all written); unset when nothing was opened. bCreate: only where no file
+ *  is, so the file stamped is one this write made (a file there by then, another writer's, is refused and left as
+ *  it is, and nothing is stamped). */
 ENGINEWIRE_API bool McpWriteProjectFileStamped(const FString& AbsolutePath, TArrayView<const uint8> Bytes, bool bCreate, FMcpProjectFileStamp& OutWritten, FString& OutError);
 
 /** The stamp of the plain file at AbsolutePath inside the project, reached as McpWriteProjectFile reaches it (no link
@@ -47,28 +55,30 @@ ENGINEWIRE_API FMcpProjectFileStamp McpStampProjectFile(const FString& AbsoluteP
  *  is never waited on), or the path leaves the project. */
 ENGINEWIRE_API bool McpReadProjectFile(const FString& AbsolutePath, TArray<uint8>& OutBytes, FMcpProjectFileStamp& OutStamp, FString& OutError, int64 MaxBytes = 0);
 
-/** Puts Bytes at AbsolutePath inside the project only while the file there is still the one Expected stamps (Expected
- *  unset: only where no file is), compared and replaced as one step. POSIX: the bytes go to a file of their own beside
- *  it, closed to other users before a byte is in it (no access list passed down from the folder), the file there is
- *  moved aside within its folder (where no writer that opens it by its name reaches it) and compared through a
- *  descriptor held on it, the new file given its owner and group, then its access list, then its mode bits (so it never
- *  lets in anyone the file there does not; refused, the file left as it is, when it cannot be), and put at the name
- *  only where none is (moves that never replace a file); a file that is not Expected goes back, and one a program that
- *  had it open writes while it is replaced is kept beside it, named. What such a program writes through that open after
- *  the last check (right after the file is removed) reaches the removed file and is not kept, as after any save that
- *  renames a file over another. The name it is moved aside to is this step's: a file another program puts there is
- *  never moved or removed for it (checked by device and inode right before; one put there between that check and the
- *  move or removal is not seen). Windows: compared and written through one handle that lets no other program write,
- *  rename or remove it meanwhile (one that has it open for writing fails the open). OutWritten stamps the file put
- *  there, whenever it was put. False with OutError, changing nothing another writer made, otherwise: another file there
- *  now, none there any more, a file put there meanwhile (the one that was there kept beside it, named), a file put or
- *  written at the name as the new one was put there (left as it is, the one that was there kept beside it, named, while
- *  it is still aside; OutWritten still stamps the file put there), a write to the file replaced as it was replaced
- *  (kept beside it, named), no second name to keep such a write by (a file system with no hard links: the one that was
- *  there kept beside it, named), or another file at its aside name (left there, named). Before all this, when no file
- *  is at the name and one file a replace that did not finish (its process no longer running) left beside it is there,
- *  that file is put back at the name and nothing is written, the reply naming it. What a step uses to write over a file
- *  it kept, and to put a kept file back over its own. */
+/** Puts Bytes at AbsolutePath inside the project only while the file there is still the one Expected stamps
+ *  (Expected unset: only where no file is), compared and replaced as one step. POSIX: the bytes go to a file of
+ *  their own beside it, closed to other users before a byte is in it (no access list passed down from the folder),
+ *  the file there is moved aside within its folder (where no writer that opens it by its name reaches it) and
+ *  compared through a descriptor held on it (its bytes too, where Expected carries their SHA-1), the new file given
+ *  its owner and group, then its access list, then its mode bits (so it never lets in anyone the file there does
+ *  not; refused, the file left as it is, when it cannot be or when that access changes as it is given), and put at
+ *  the name only where none is (moves that never replace a file); a file that is not Expected goes back, and one a
+ *  program that had it open writes while it is replaced is kept beside it, named. What such a program writes
+ *  through that open after the last check (right after the file is removed) reaches the removed file and is not
+ *  kept, as after any save that renames a file over another. The name it is moved aside to is this step's: a file
+ *  another program puts there is never moved or removed for it (checked by device and inode right before; one put
+ *  there between that check and the move or removal is not seen). Windows: compared and written through one handle
+ *  that lets no other program write, rename or remove it meanwhile (one that has it open for writing fails the
+ *  open). OutWritten stamps the file put there, whenever it was put (with the SHA-1 of Bytes). False with OutError,
+ *  changing nothing another writer made, otherwise: another file there now, none there any more, a file put there
+ *  meanwhile (the one that was there kept beside it, named), a file put or written at the name as the new one was
+ *  put there (left as it is, the one that was there kept beside it, named, while it is still aside; OutWritten
+ *  still stamps the file put there), a write to the file replaced as it was replaced (kept beside it, named), no
+ *  second name to keep such a write by (a file system with no hard links: the one that was there kept beside it,
+ *  named), or another file at its aside name (left there, named). Before all this, when no file is at the name and
+ *  one file a replace that did not finish (its process no longer running) left beside it is there, that file is put
+ *  back at the name and nothing is written, the reply naming it. What a step uses to write over a file it kept, and
+ *  to put a kept file back over its own. */
 ENGINEWIRE_API bool McpReplaceProjectFile(const FString& AbsolutePath, TArrayView<const uint8> Bytes, const FMcpProjectFileStamp& Expected, FMcpProjectFileStamp& OutWritten, FString& OutError);
 
 /** Removes the file at AbsolutePath inside the project only while it is still the file Made stamps, reached the same way
