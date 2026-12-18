@@ -1,7 +1,8 @@
 // McpRemoteSignInRoomTests.cpp — the room sign-ins in progress share. Anyone who can reach the editor's address can
 // start sign-ins for any app, whose client_id is public: one app's many never end another app's, apps not signed in
-// share 32, and a sign-in the owner acted on (asked about in the editor, or through a connect link) never makes room
-// for another. Each case runs on a store of its own (McpRemoteStore::FTestScope), so the owner's apps are never seen.
+// share 32, a sign-in the owner acted on (asked about in the editor, or through a connect link) never makes room for
+// another, and neither does an app's only sign-in nobody acted on yet. Each case runs on a store of its own
+// (McpRemoteStore::FTestScope), so the owner's apps are never seen.
 
 #include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
 #include "Tests/RemoteAccess/McpRemoteSignInTesting.h"
@@ -142,6 +143,27 @@ bool FMcpRemoteSignInRoomKeepsTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("full, the app's new sign-in takes the place of its own oldest"), IsLive(Newest) && !IsLive(Room[0]));
 		TestTrue(TEXT("not of the one through its connect link"), IsLive(Link));
 		TestEqual(TEXT("and the room stays at 32"), LiveOf(Room) + 1, 32);
+	}
+	{
+		// The owner on the approval page of an app with an older sign-in asked about in the editor, and apps holding one
+		// each filling the rest of the room: a new app finds none to give up.
+		const McpRemoteStore::FTestScope Isolated;
+		const FString App = NewClientId();
+		const FString Asked = OpenSignIn(App, Resource);
+		McpRemoteStore::AskOwner(Asked, ReadWriteIn(TEXT("/Game")));
+		const FString Page = OpenSignIn(App, Resource);
+		TArray<FString> Singles;
+		for (int32 Index = 0; Index < 30; ++Index)
+		{
+			Singles.Add(OpenSignIn(NewClientId(), Resource));
+		}
+		bool bBusy = false;
+		FMcpRemotePending Late;
+		Late.ClientId = NewClientId();
+		TestTrue(TEXT("with each app holding one sign-in nobody acted on, a new app is refused for now"),
+			McpRemoteStore::AddPending(Late, &bBusy).IsEmpty() && bBusy);
+		TestTrue(TEXT("and the owner's approval page stays, with the sign-in asked about"),
+			IsLive(Page) && IsLive(Asked) && LiveOf(Singles) == 30);
 	}
 	return true;
 }

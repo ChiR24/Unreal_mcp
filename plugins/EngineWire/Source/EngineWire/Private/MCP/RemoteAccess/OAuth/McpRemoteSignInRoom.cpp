@@ -2,7 +2,7 @@
 // public), so only a sign-in nobody acted on yet ever makes room: one the owner was asked about in the editor, one
 // approved and one through a connect link (the owner's approval) stay until they end. One app's sign-ins only ever take
 // the place of its own, apps not signed in now share a room that apps signed in and connect links do not use, and an
-// app's only sign-in never goes to make room for another's.
+// app's only sign-in nobody acted on yet never goes to make room for another's.
 #include "MCP/RemoteAccess/OAuth/McpRemoteStorePrivate.h"
 
 #include "HAL/PlatformTime.h"
@@ -18,7 +18,8 @@ constexpr int32 MaxUnknownSignIns = 32;   // of apps not signed in now, in all
 struct FHeld
 {
 	int32 Count = 0;    // its sign-ins holding room: not through a link, and not yet approved or denied
-	FString Oldest;     // the id of its oldest one nobody acted on yet (Open), the only kind that makes room
+	int32 Open = 0;     // of those, the ones nobody acted on yet, the only kind that makes room
+	FString Oldest;     // the id of its oldest Open one
 	double OldestAt = TNumericLimits<double>::Max();
 };
 
@@ -63,7 +64,9 @@ bool MakeSignInRoomLocked(FState& S, const FMcpRemotePending& New)
 		}
 		FHeld& Held = ByApp.FindOrAdd(Pair.Value.ClientId);
 		++Held.Count;
-		if (Pair.Value.Status == FMcpRemotePending::EState::Open && Pair.Value.CreatedAt < Held.OldestAt)
+		const bool bOpen = Pair.Value.Status == FMcpRemotePending::EState::Open;
+		Held.Open += bOpen ? 1 : 0;
+		if (bOpen && Pair.Value.CreatedAt < Held.OldestAt)
 		{
 			Held.Oldest = Pair.Key;
 			Held.OldestAt = Pair.Value.CreatedAt;
@@ -88,13 +91,14 @@ bool MakeSignInRoomLocked(FState& S, const FMcpRemotePending& New)
 	{
 		return true;
 	}
-	// The unknown app holding the most, while it keeps one; among equals, the one whose oldest is oldest.
+	// The unknown app holding the most nobody acted on yet, while it keeps one of those (an owner on the approval page
+	// keeps the sign-in there, whatever else the app holds); among equals, the one whose oldest is oldest.
 	const FHeld* Most = nullptr;
 	for (const TPair<FString, FHeld>& Pair : ByApp)
 	{
-		const bool bMore = !Most || Pair.Value.Count > Most->Count
-			|| (Pair.Value.Count == Most->Count && Pair.Value.OldestAt < Most->OldestAt);
-		if (!SignedIn.Contains(Pair.Key) && Pair.Value.Count > 1 && !Pair.Value.Oldest.IsEmpty() && bMore)
+		const bool bMore = !Most || Pair.Value.Open > Most->Open
+			|| (Pair.Value.Open == Most->Open && Pair.Value.OldestAt < Most->OldestAt);
+		if (!SignedIn.Contains(Pair.Key) && Pair.Value.Open > 1 && bMore)
 		{
 			Most = &Pair.Value;
 		}
