@@ -2,6 +2,7 @@
 
 #include "Foundation/BridgeHelpers/Security/McpProjectFileOpen.h"
 #include "Foundation/BridgeHelpers/Security/ProjectFile/McpProjectFileAccess.h"
+#include "Foundation/BridgeHelpers/Security/ProjectFile/McpProjectFileCreate.h"
 #include "Foundation/BridgeHelpers/Security/ProjectFile/McpProjectFileLeftAside.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "HAL/FileManager.h"
@@ -12,43 +13,45 @@ namespace
 {
 #if PLATFORM_WINDOWS
 // Bytes written over the open file from its start, its write time set through the handle, which closing it then
-// leaves as it is, and the file as this write leaves it (part written too) stamped through that handle.
-const TCHAR* WriteThrough(HANDLE Handle, TArrayView<const uint8> Bytes, FMcpProjectFileStamp& OutWritten)
+// leaves as it is, and the file as this write leaves it (part written too) stamped through that handle. bMade: the
+// file was made by this open and set to go with the handle, and stays only once all of it is written (unstamped else).
+const TCHAR* WriteThrough(HANDLE Handle, TArrayView<const uint8> Bytes, bool bMade, FMcpProjectFileStamp& OutWritten)
 {
 	LARGE_INTEGER Start = {};
 	DWORD Written = 0;
 	const DWORD Size = static_cast<DWORD>(Bytes.Num());
 	const bool bWritten = SetFilePointerEx(Handle, Start, nullptr, FILE_BEGIN) && SetEndOfFile(Handle) &&
 		WriteFile(Handle, Bytes.GetData(), Size, &Written, nullptr) && Written == Size;
+	FILE_DISPOSITION_INFO Keep = {0};
+	const bool bKept = !bMade || (bWritten && SetFileInformationByHandle(Handle, FileDispositionInfo, &Keep, static_cast<DWORD>(sizeof(Keep))));
 	FILETIME Now;
 	GetSystemTimeAsFileTime(&Now);
 	SetFileTime(Handle, nullptr, nullptr, &Now);
-	OutWritten = bWritten ? WithContent(StampOf(Handle), Bytes) : StampOf(Handle);
+	OutWritten = !bKept ? FMcpProjectFileStamp() : bWritten ? WithContent(StampOf(Handle), Bytes) : StampOf(Handle);
 	CloseHandle(Handle);
-	return bWritten ? nullptr : TEXT("the write failed");
+	return bWritten && bKept ? nullptr : TEXT("the write failed");
 }
 
 // The project folder may itself sit behind a link, so the file is compared with the opened project folder plus the
 // part under it, which must have none. ponytail: the folders are made by path, so a link swapped in between can leave
-// an empty folder outside; the file is checked as opened and never lands there. bCreate: only where no file is.
+// an empty folder outside; the file is checked as opened and never lands there. bCreate: only where no file is, opened
+// for no other program meanwhile and set to go with the handle until all of it is written, so no reader sees part of
+// it and a failed or stopped write leaves nothing at the name.
 const TCHAR* WriteNew(const FString& Root, const FString& Relative, TArrayView<const uint8> Bytes, bool bCreate, FMcpProjectFileStamp& OutWritten)
 {
 	const FString File = Root + Relative;
 	IFileManager::Get().MakeDirectory(*FPaths::GetPath(File), true);
 	const FString RootOpened = OpenedFolder(Root);
 	const DWORD Disposition = bCreate ? DWORD(CREATE_NEW) : DWORD(OPEN_ALWAYS);
-	const HANDLE Handle = CreateFileW(*File, GENERIC_WRITE | DELETE | FILE_WRITE_ATTRIBUTES | FILE_READ_ATTRIBUTES, FILE_SHARE_READ, nullptr,
-		Disposition, FILE_ATTRIBUTE_NORMAL, nullptr);
+	const HANDLE Handle = CreateFileW(*File, GENERIC_WRITE | DELETE | FILE_WRITE_ATTRIBUTES | FILE_READ_ATTRIBUTES, bCreate ? DWORD(0) : DWORD(FILE_SHARE_READ),
+		nullptr, Disposition, FILE_ATTRIBUTE_NORMAL, nullptr);
 	if (Handle == INVALID_HANDLE_VALUE) return bCreate && GetLastError() == ERROR_FILE_EXISTS ? Taken : NotOpened;
-	const bool bCreated = bCreate || GetLastError() != ERROR_ALREADY_EXISTS;
-	if (!OpenedUnder(Handle, RootOpened, Relative))
-	{
-		FILE_DISPOSITION_INFO Remove = {1}; // the file this open made out there goes with the handle
-		if (bCreated) SetFileInformationByHandle(Handle, FileDispositionInfo, &Remove, static_cast<DWORD>(sizeof(Remove)));
-		CloseHandle(Handle);
-		return LinkOnTheWay;
-	}
-	return WriteThrough(Handle, Bytes, OutWritten);
+	const bool bCreated = bCreate || GetLastError() != ERROR_ALREADY_EXISTS, bInside = OpenedUnder(Handle, RootOpened, Relative);
+	FILE_DISPOSITION_INFO Remove = {1}; // the file this open made goes with the handle: out there, or until it is all written
+	const bool bPending = bCreated && (bCreate || !bInside) && SetFileInformationByHandle(Handle, FileDispositionInfo, &Remove, static_cast<DWORD>(sizeof(Remove)));
+	if (bInside) return WriteThrough(Handle, Bytes, bPending, OutWritten);
+	CloseHandle(Handle);
+	return LinkOnTheWay;
 }
 
 FMcpProjectFileStamp StampAt(const FString& Root, const FString& Relative)
@@ -93,7 +96,7 @@ FString ReplaceAt(const FString& Root, const FString& Relative, TArrayView<const
 		CloseHandle(Handle);
 		return OtherFile;
 	}
-	const TCHAR* Why = WriteThrough(Handle, Bytes, OutWritten);
+	const TCHAR* Why = WriteThrough(Handle, Bytes, false, OutWritten);
 	return Why ? Why : TEXT("");
 }
 
@@ -111,16 +114,19 @@ FString RemoveIfMade(const FString& Root, const FString& Relative, const FMcpPro
 	return !bMade ? OtherFile : bRemoved ? TEXT("") : TEXT("it could not be removed");
 }
 #else
-// bCreate: only where no file is (O_EXCL: one there by then, a link too, is refused). The file as this write leaves
-// it, part written too, is stamped through the descriptor that wrote it; opened without waiting on a pipe there.
+// bCreate: only where no file is, staged first (CreateStaged; where the file system cannot, O_EXCL at the name: one
+// there by then, a link too, is refused). The file as this write leaves it, part written too, is stamped through the
+// descriptor that wrote it; opened without waiting on a pipe there.
 const TCHAR* WriteNew(const FString& Root, const FString& Relative, TArrayView<const uint8> Bytes, bool bCreate, FMcpProjectFileStamp& OutWritten)
 {
 	FString Leaf;
 	int Error = 0;
 	const int Folder = FolderFor(Root, Relative, true, Leaf, Error);
-	const int File = Folder >= 0 ? openat(Folder, TCHAR_TO_UTF8(*Leaf), O_WRONLY | O_CREAT | (bCreate ? O_EXCL : O_TRUNC) | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0664) : -1;
+	const TCHAR* const Staged = bCreate && Folder >= 0 ? CreateStaged(Folder, Leaf, Bytes, OutWritten) : CannotStage;
+	const int File = Folder >= 0 && Staged == CannotStage ? openat(Folder, TCHAR_TO_UTF8(*Leaf), O_WRONLY | O_CREAT | (bCreate ? O_EXCL : O_TRUNC) | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0664) : -1;
 	Error = File < 0 && Folder >= 0 ? errno : Error;
 	if (Folder >= 0) close(Folder);
+	if (Staged != CannotStage) return Staged;
 	if (File < 0) return bCreate && Error == EEXIST ? Taken : Error == ELOOP || Error == ENOTDIR ? LinkOnTheWay : NotOpened;
 	const bool bWritten = WriteAll(File, Bytes);
 	struct stat Stat;
@@ -200,7 +206,7 @@ FString ReplaceAt(const FString& Root, const FString& Relative, TArrayView<const
 	int Held = -1;
 	bool bPut = false;
 	if (!bWritten) Why = File < 0 ? NotOpened : !bOwn ? TEXT("its new file could not be closed to other users, so nothing was changed") : TEXT("the write failed");
-	else if (!MoveAside(Folder, Leaf, Aside, Held, Error)) Why = Error == ENOENT ? Gone : Error == EPERM ? OtherFile : TEXT("it could not be moved aside to be checked");
+	else if (!MoveAside(Folder, Leaf, TEXT("mcp-aside"), Aside, Held, Error)) Why = Error == ENOENT ? Gone : Error == EPERM ? OtherFile : TEXT("it could not be moved aside to be checked");
 	else if (const TCHAR* Other = NotExpected(Held, Expected)) Why = MoveBack(Folder, Held, Aside, Leaf, Other);
 	else if (const TCHAR* Access = KeepAccess(Held, File, Made)) Why = MoveBack(Folder, Held, Aside, Leaf, Access);
 	else
@@ -225,7 +231,7 @@ FString RemoveIfMade(const FString& Root, const FString& Relative, const FMcpPro
 	int Error = 0, Held = -1;
 	const int Folder = FolderFor(Root, Relative, false, Leaf, Error);
 	if (Folder < 0) return Error == ENOENT ? TEXT("") : FolderRefusal(Error);
-	if (!MoveAside(Folder, Leaf, Aside, Held, Error)) Why = Error == ENOENT ? TEXT("") : Error == EPERM ? OtherFile : TEXT("it could not be moved aside to be checked");
+	if (!MoveAside(Folder, Leaf, TEXT("mcp-gone"), Aside, Held, Error)) Why = Error == ENOENT ? TEXT("") : Error == EPERM ? OtherFile : TEXT("it could not be moved aside to be checked");
 	else if (const TCHAR* Other = NotExpected(Held, Made)) Why = MoveBack(Folder, Held, Aside, Leaf, Other);
 	else
 	{

@@ -7,8 +7,9 @@
 // that never replaces a file (renameat2 RENAME_NOREPLACE, renameatx_np RENAME_EXCL), so a file is checked where no
 // writer that opens it by its name reaches it, through a descriptor held on it, and nothing another writer put at a
 // name is ever replaced; new bytes put in a file's place first get who may read and write it. The names made beside a
-// file (.<leaf, cut to fit>.mcp-aside-, -new-, -kept-<process>-<n>) are this writer's own: another program never writes
-// them (one that renames onto them could as well remove the file itself).
+// file (.<leaf>.mcp-aside-, -gone-, -new-, -kept-<process>-<n>; a leaf too long for that cut and marked with a hash of
+// the whole) are this writer's own: another program never writes them (one that renames onto them could as well
+// remove the file itself).
 
 #include "CoreMinimal.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
@@ -45,7 +46,8 @@ inline const TCHAR* const InUse = TEXT("another program has it open for writing,
 // Tests only: called at the steps of a read, replace or remove (POSIX), with the name beside the file it acts on there,
 // so a test acts as another program would: "read" (the bytes read, about to stamp the file again), "aside" (about to
 // move the file there), "access" (the new file's owner and access list given, its mode next; the new file's name),
-// "checked" (moved there and compared, about to be put in place or removed) and "removed" (just removed).
+// "checked" (moved there and compared, about to be put in place or removed), "put" (just put at the name), "removed"
+// (just removed) and "staged" (a first file's bytes written beside the name, about to be put there).
 inline TFunction<void(const TCHAR* Step, const FString& Name)> BetweenSteps;
 #endif
 inline void Step(const TCHAR* Name, const FString& At)
@@ -197,15 +199,22 @@ inline FMcpProjectFileStamp StampIn(int Folder, const FString& Name, int& Error)
 	return bThere ? StampOf(Stat) : FMcpProjectFileStamp();
 }
 
-// The name beside Leaf that ends in Tail: "." + Leaf + Tail, Leaf cut (at a whole character) where the whole would pass
-// the 255 bytes a name holds.
+// The name beside Leaf that ends in Tail: "." + Leaf + Tail, or where that would pass the 255 bytes a name holds, Leaf
+// cut (at a whole character) and marked with "~" and 16 hex digits of the SHA-1 of the whole Leaf, so two long leaves
+// that share what is kept of them never share a name beside them.
 inline FString BesideWith(const FString& Leaf, const FString& Tail)
 {
 	const FTCHARToUTF8 LeafBytes(*Leaf), TailBytes(*Tail);
-	int32 Keep = FMath::Max(0, FMath::Min(LeafBytes.Length(), 255 - 1 - TailBytes.Length()));
+	if (1 + LeafBytes.Length() + TailBytes.Length() <= 255) return TEXT(".") + Leaf + Tail;
+	uint8 Digest[20];
+	FSHA1::HashBuffer(LeafBytes.Get(), uint32(LeafBytes.Length()), Digest);
+	uint64 Whole = 0;
+	for (int32 Index = 0; Index < 8; ++Index) Whole = (Whole << 8) | Digest[Index];
+	const FString Mark = FString::Printf(TEXT("~%016llx"), static_cast<unsigned long long>(Whole));
+	int32 Keep = FMath::Max(0, FMath::Min(LeafBytes.Length(), 255 - 1 - Mark.Len() - TailBytes.Length()));
 	while (Keep > 0 && (uint8(LeafBytes.Get()[Keep]) & 0xC0) == 0x80) --Keep;
 	const FUTF8ToTCHAR Kept(LeafBytes.Get(), Keep);
-	return TEXT(".") + MCP_STRING_FROM_PTR_SIZE(Kept.Get(), Kept.Length()) + Tail;
+	return TEXT(".") + MCP_STRING_FROM_PTR_SIZE(Kept.Get(), Kept.Length()) + Mark + Tail;
 }
 
 // A name beside Leaf in its folder that no other writer uses (".<Kind>-<process>-<n>" after Leaf): where a file is
@@ -258,11 +267,11 @@ inline bool WriteAll(int File, TArrayView<const uint8> Bytes)
 	return true;
 }
 
-// The file at Leaf moved aside within its folder to a name no file has (Step "aside"), where no writer that opens it
-// by its name reaches it, and opened there: OutHeld (-1 when it could not be) is what the checks go through, so they
-// compare the file itself, not whatever has the name then. False with Error ENOENT when nothing is at Leaf; a link or a
-// folder there is never moved (EPERM).
-inline bool MoveAside(int Folder, const FString& Leaf, FString& OutAside, int& OutHeld, int& Error)
+// The file at Leaf moved aside within its folder to a name of Kind no file has (a replace's "mcp-aside", a remove's
+// "mcp-gone"; Step "aside"), where no writer that opens it by its name reaches it, and opened there: OutHeld (-1 when
+// it could not be) is what the checks go through, so they compare the file itself, not whatever has the name then.
+// False with Error ENOENT when nothing is at Leaf; a link or a folder there is never moved (EPERM).
+inline bool MoveAside(int Folder, const FString& Leaf, const TCHAR* Kind, FString& OutAside, int& OutHeld, int& Error)
 {
 	OutHeld = -1;
 	if (!StampIn(Folder, Leaf, Error).bValid)
@@ -270,7 +279,7 @@ inline bool MoveAside(int Folder, const FString& Leaf, FString& OutAside, int& O
 		Error = Error == ENOENT ? ENOENT : EPERM;
 		return false;
 	}
-	OutAside = BesideName(Leaf, TEXT("mcp-aside"));
+	OutAside = BesideName(Leaf, Kind);
 	Step(TEXT("aside"), OutAside);
 	const bool bMoved = MoveWhereNone(Folder, Leaf, OutAside);
 	Error = bMoved ? 0 : errno;

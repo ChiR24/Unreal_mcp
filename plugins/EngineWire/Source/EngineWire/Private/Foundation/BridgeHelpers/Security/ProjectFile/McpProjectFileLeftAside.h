@@ -1,8 +1,7 @@
 #pragma once
 
-// A file a replace moved aside and never put back (the editor stopped between moving it aside and putting the new file
-// at its name), found beside the name and put back there by the next replace of that name, which then writes nothing
-// and says so.
+// A replace that stopped half way (the editor stopped after moving the file at a name aside, before putting its new
+// file there), found beside the name and undone by the next replace of that name, which then writes nothing and says so.
 
 #include "CoreMinimal.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectFileOpen.h"
@@ -13,13 +12,14 @@
 
 namespace McpProjectFileOpen
 {
-// The process that moved Name aside from Leaf (Name is ".<Leaf, cut to fit>.mcp-aside-<process>-<n>"); 0 when Name is
-// not such a name.
-inline uint32 AsideMaker(const FString& Name, const FString& Leaf)
+// The process that made Name beside Leaf as a name of Kind (".<Leaf>.<Kind>-<process>-<n>", made by BesideName for
+// this very Leaf: a cut leaf carries the hash of the whole); 0 when Name is not such a name.
+inline uint32 BesideMaker(const FString& Name, const FString& Leaf, const TCHAR* Kind)
 {
-	const int32 At = Name.Find(TEXT(".mcp-aside-"), ESearchCase::CaseSensitive, ESearchDir::FromEnd);
+	const FString Mark = FString::Printf(TEXT(".%s-"), Kind);
+	const int32 At = Name.Find(Mark, ESearchCase::CaseSensitive, ESearchDir::FromEnd);
 	FString Process, Count;
-	if (At < 1 || !Name.RightChop(At + 11).Split(TEXT("-"), &Process, &Count)) return 0;
+	if (At < 1 || !Name.RightChop(At + Mark.Len()).Split(TEXT("-"), &Process, &Count)) return 0;
 	for (const FString& Part : {Process, Count})
 	{
 		if (Part.IsEmpty() || Part.Len() > 10) return 0;
@@ -29,10 +29,13 @@ inline uint32 AsideMaker(const FString& Name, const FString& Leaf)
 	return Maker > 0 && Maker <= MAX_int32 && BesideWith(Leaf, Name.RightChop(At)).Equals(Name, ESearchCase::CaseSensitive) ? uint32(Maker) : 0;
 }
 
-// Before a replace of Leaf in Folder: when no file is at Leaf and one plain file beside it was moved aside from it by a
-// process that is no longer running, that file is put back at Leaf (a move that never replaces a file) and the reply
-// says so; with more than one, none is moved and they are named. Empty when there is none, or when a file is at Leaf.
-// A file moved aside by this process or another one still running is its replace's own, and is left alone.
+// Before a replace of Leaf in Folder, when no file is at Leaf: a replace that stopped between moving the file there
+// aside and putting its new file at Leaf (its process no longer running, and the file it moved aside and the new file
+// it never put there both still beside Leaf) is undone: the file is put back at Leaf (a move that never replaces a
+// file), the new file goes, and the reply says so. Nothing is moved while a running process (this one too) has a file
+// aside from Leaf, nor when more than one stopped replace left one (they are named). A file aside with no new file of
+// its process beside it (one a finished replace could not remove; a remove's has a name of its own) is no replace that
+// stopped half way, and is left. Empty when nothing was put back or named.
 inline FString PutBackLeftAside(int Folder, const FString& Leaf)
 {
 	int Error = 0;
@@ -40,19 +43,35 @@ inline FString PutBackLeftAside(int Folder, const FString& Leaf)
 	const int Listed = openat(Folder, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 	DIR* const List = Listed >= 0 ? fdopendir(Listed) : nullptr;
 	if (!List && Listed >= 0) close(Listed);
-	TArray<FString> Left;
+	TArray<TPair<uint32, FString>> Asides;
+	TMap<uint32, FString> News;
+	bool bRunning = false;
 	while (const dirent* Entry = List ? readdir(List) : nullptr)
 	{
 		const FString Name = UTF8_TO_TCHAR(Entry->d_name);
-		const uint32 Maker = AsideMaker(Name, Leaf);
-		if (Maker == 0 || Maker == uint32(FPlatformProcess::GetCurrentProcessId()) || kill(pid_t(Maker), 0) == 0 || errno != ESRCH) continue;
-		if (StampIn(Folder, Name, Error).bValid) Left.Add(Name);
+		const uint32 Maker = BesideMaker(Name, Leaf, TEXT("mcp-aside"));
+		if (const uint32 Writer = BesideMaker(Name, Leaf, TEXT("mcp-new"))) News.Add(Writer, Name);
+		if (Maker == 0) continue;
+		const bool bStopped = Maker != uint32(FPlatformProcess::GetCurrentProcessId()) && kill(pid_t(Maker), 0) != 0 && errno == ESRCH;
+		bRunning = bRunning || !bStopped;
+		if (bStopped && StampIn(Folder, Name, Error).bValid) Asides.Emplace(Maker, Name);
 	}
 	if (List) closedir(List);
-	if (Left.Num() > 1) return FString::Printf(TEXT("no file is at the name, and replaces that did not finish left files beside it, kept there: %s"), *FString::Join(Left, TEXT(", ")));
-	if (Left.Num() == 0) return FString();
-	if (!MoveWhereNone(Folder, Left[0], Leaf)) return FString::Printf(TEXT("a replace that did not finish left the file that was there beside it as %s, and it could not be put back"), *Left[0]);
-	return FString::Printf(TEXT("a replace that did not finish had left the file that was there beside it as %s, and it was put back at the name first"), *Left[0]);
+	TArray<TPair<FString, FString>> Left; // each file aside, with the new file its process never put there
+	FString Named;
+	for (const TPair<uint32, FString>& Aside : Asides)
+	{
+		const FString* const New = News.Find(Aside.Key);
+		if (New) Left.Emplace(Aside.Value, *New);
+		if (New) Named += (Named.IsEmpty() ? TEXT("") : TEXT(", ")) + Aside.Value;
+	}
+	if (bRunning || Left.Num() == 0) return FString();
+	if (Left.Num() > 1) return FString::Printf(TEXT("no file is at the name, and replaces that did not finish left files beside it, kept there: %s"), *Named);
+	const FString& Aside = Left[0].Key;
+	const FString& New = Left[0].Value;
+	if (!MoveWhereNone(Folder, Aside, Leaf)) return FString::Printf(TEXT("a replace that did not finish left the file that was there beside it as %s, and it could not be put back"), *Aside);
+	const FString Spare = unlinkat(Folder, TCHAR_TO_UTF8(*New), 0) == 0 ? FString::Printf(TEXT("and the new file it never put there (%s) removed"), *New) : FString::Printf(TEXT("and the new file it never put there kept beside it as %s"), *New);
+	return FString::Printf(TEXT("a replace that did not finish had left the file that was there beside it as %s; it was put back at the name first, %s"), *Aside, *Spare);
 }
 } // namespace McpProjectFileOpen
 #endif

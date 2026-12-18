@@ -214,18 +214,34 @@ bool FMcpProjectFileRacesTest::RunTest(const FString& Parameters)
 		for (const FString& Left : Out) Files.Delete(*(Folder / Left), false, true, true);
 	}
 
-	// A replace that did not finish (the editor stopped after moving the file aside, before putting the new one there)
-	// left the file beside the name, named by a process no longer running: the next replace puts it back first, says so
-	// and writes nothing. One named by this process (a replace still under way) is left alone.
+	// A replace that stopped half way (the editor stopped after moving the file aside, before putting its new file there)
+	// left both beside the name, named by a process no longer running: the next replace puts the file back first, removes
+	// the new file, says so and writes nothing. Not while a running process (this one) has a file aside from that name,
+	// not for a file aside with no new file of its process beside it (a finished replace's leftover), and never for
+	// another long name that shares what is kept of it in the names beside it.
 	const FMcpProjectFileStamp Unset;
-	const FString Stopped = TEXT(".race.dna.mcp-aside-2147483647-1");
-	const FString Running = FString::Printf(TEXT(".race.dna.mcp-aside-%u-999999"), uint32(FPlatformProcess::GetCurrentProcessId()));
+	auto Stop = [&](const FString& Path, const FString& Leaf)
+	{
+		const FString Aside = FPaths::GetPath(Path) / McpProjectFileOpen::BesideWith(Leaf, TEXT(".mcp-aside-2147483647-1"));
+		const FString New = FPaths::GetPath(Path) / McpProjectFileOpen::BesideWith(Leaf, TEXT(".mcp-new-2147483647-2"));
+		return TPair<FString, FString>(Aside, rename(TCHAR_TO_UTF8(*Path), TCHAR_TO_UTF8(*Aside)) == 0 && FFileHelper::SaveArrayToFile(Bytes("half"), *New) ? New : FString());
+	};
+	const FString Running = Folder / FString::Printf(TEXT(".race.dna.mcp-aside-%u-999999"), uint32(FPlatformProcess::GetCurrentProcessId()));
 	Fresh(Theirs);
-	rename(TCHAR_TO_UTF8(*File), TCHAR_TO_UTF8(*(Folder / Stopped)));
-	TestTrue(TEXT("replace: the file a replace that did not finish left aside is put back first, and said so"), !McpReplaceProjectFile(File, Ours, Unset, Put, Why) && Load(File) == Theirs && !FPaths::FileExists(Folder / Stopped) && Why.Contains(Stopped));
-	rename(TCHAR_TO_UTF8(*File), TCHAR_TO_UTF8(*(Folder / Running)));
-	TestTrue(TEXT("replace: a file this process has aside is left alone"), McpReplaceProjectFile(File, Ours, Unset, Put, Why) && Load(File) == Ours && Load(Folder / Running) == Theirs);
-	Files.Delete(*(Folder / Running), false, true, true);
+	TPair<FString, FString> Left = Stop(File, TEXT("race.dna"));
+	TestTrue(TEXT("replace: the file a stopped replace left aside is put back first, its new file removed, and said so"), !McpReplaceProjectFile(File, Ours, Unset, Put, Why) && Load(File) == Theirs && !FPaths::FileExists(Left.Key) && !FPaths::FileExists(Left.Value) && Why.Contains(FPaths::GetCleanFilename(Left.Key)));
+	Left = Stop(File, TEXT("race.dna"));
+	FFileHelper::SaveArrayToFile(Planted, *Running);
+	TestTrue(TEXT("replace: nothing put back while a running process has a file aside from the name"), McpReplaceProjectFile(File, Ours, Unset, Put, Why) && Load(File) == Ours && Load(Left.Key) == Theirs && Load(Running) == Planted);
+	for (const FString& Gone : {File, Running, Left.Value}) Files.Delete(*Gone, false, true, true);
+	TestTrue(TEXT("replace: a file aside with no new file of its process beside it is left, and the new bytes put there"), McpReplaceProjectFile(File, Ours, Unset, Put, Why) && Load(File) == Ours && Load(Left.Key) == Theirs);
+	Files.Delete(*Left.Key, false, true, true);
+	const FString Shared = FString::ChrN(240, TEXT('p')), LongA = Folder / (Shared + TEXT("-a.dna")), LongB = Folder / (Shared + TEXT("-b.dna"));
+	TestTrue(TEXT("set up"), McpWriteProjectFile(LongA, Theirs, Why));
+	Left = Stop(LongA, Shared + TEXT("-a.dna"));
+	TestTrue(TEXT("replace: another long name's leftover is never put back at this one"), McpReplaceProjectFile(LongB, Ours, Unset, Put, Why) && Load(LongB) == Ours && Load(Left.Key) == Theirs && !FPaths::FileExists(LongA));
+	TestTrue(TEXT("replace: a long name's own leftover is put back at it"), !McpReplaceProjectFile(LongA, Ours, Unset, Put, Why) && Load(LongA) == Theirs && !FPaths::FileExists(Left.Value));
+	for (const FString& Gone : {LongA, LongB}) Files.Delete(*Gone, false, true, true);
 
 	// Another program writes over the file's first byte in place and sets its write time back: every field of the stamp
 	// agrees, its bytes do not, so a replace or remove refuses it and those bytes stay, also when it is done to the file
@@ -265,6 +281,18 @@ bool FMcpProjectFileRacesTest::RunTest(const FString& Parameters)
 	Fresh(Theirs);
 	const bool bReadMixed = [&] { FEarlyWriter Writer(File, TEXT("read")); return McpReadProjectFile(File, Read, Put, Why); }();
 	TestTrue(TEXT("read: refused, saying the file changed, when an early writer writes while it is read"), !bReadMixed && Why.Contains(TEXT("changed while it was read")) && Load(File) == Bytes("theirslate"));
+
+	// A first file is written under a name of its own and put at the name only where none is: the name shows nothing while
+	// the bytes go in, and a file put there meanwhile stays, the staged one gone.
+	bool bShownEarly = true;
+	Files.Delete(*File, false, true, true);
+	McpProjectFileOpen::BetweenSteps = [&](const TCHAR* Step, const FString& At) { if (FCString::Strcmp(Step, TEXT("staged")) == 0) bShownEarly = FPaths::FileExists(File) || Load(Folder / At) != Ours; };
+	TestTrue(TEXT("create: put at the name, which showed nothing while it was written"), McpReplaceProjectFile(File, Ours, Unset, Put, Why) && !bShownEarly && Load(File) == Ours && Put == McpStampProjectFile(File));
+	Files.Delete(*File, false, true, true);
+	McpProjectFileOpen::BetweenSteps = [&](const TCHAR* Step, const FString&) { if (FCString::Strcmp(Step, TEXT("staged")) == 0) FFileHelper::SaveArrayToFile(Planted, *File); };
+	TestTrue(TEXT("create: refused when a file is put at the name meanwhile, which stays"), !McpReplaceProjectFile(File, Ours, Unset, Put, Why) && Load(File) == Planted && Why.Contains(TEXT("a file was put there")));
+	McpProjectFileOpen::BetweenSteps = nullptr;
+	TestEqual(TEXT("create: the staged file is gone"), Beside(Folder, TEXT("race.dna"), TEXT("mcp-new")).Num(), 0);
 
 	// Without another program the steps leave nothing beside the file.
 	Files.DeleteDirectory(*Folder, false, true);
