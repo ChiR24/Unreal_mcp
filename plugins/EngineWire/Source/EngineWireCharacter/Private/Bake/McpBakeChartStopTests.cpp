@@ -3,21 +3,21 @@
 #include "Bake/McpBake.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
-#include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
+#include "Math/RandomStream.h"
 #include "Misc/AutomationTest.h"
 #include <atomic>
-#include <thread>
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpBakeChartStopTest, "EngineWire.Character.BakeChartStop", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpBakeChartRectTest, "EngineWire.Character.BakeChartRect", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
-// One chart of 60000 triangles (a disc fanned from its centre, mapped flat): its hull holds every rim corner, so its
-// smallest rectangle alone takes many seconds. A stop raised while the chart is measured ends the search within a
-// moment, with no chart.
+// One chart of 70000 triangles (a disc fanned from its centre, mapped flat, its hull every rim corner), so every phase
+// of finding it checks the stop at least twice. A run to the end times the checks; then, for each phase, a stop raised
+// at its second check, with the phase under way, ends the search at that check with no chart.
 bool FMcpBakeChartStopTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
-	constexpr int32 Rim = 60000;
+	constexpr int32 Rim = 70000;
 	TArray<FVector3d> Pos;
 	TArray<FVector2d> Uv;
 	const auto Corner = [&Pos, &Uv](int32 K)
@@ -33,17 +33,111 @@ bool FMcpBakeChartStopTest::RunTest(const FString& Parameters)
 		Corner(K);
 		Corner(K + 1);
 	}
-	std::atomic<bool> Stop{false};
-	std::atomic<double> Ended{0.0};
-	int32 Found = -1;
-	std::thread Find([&] { Found = McpBake::FindCharts(Pos, Uv, &Stop).Num(); Ended = FPlatformTime::Seconds(); });
-	FPlatformProcess::Sleep(1.5f);
-	const bool bRunning = Ended.load() == 0.0;
-	const double Raised = FPlatformTime::Seconds();
-	Stop = true;
-	Find.join();
-	TestTrue(FString::Printf(TEXT("a stop raised while the chart is measured ends it (%.1f ms after) with no chart"), (Ended.load() - Raised) * 1000.0),
-		bRunning && Found == 0 && Ended.load() - Raised < 0.1);
+	const TCHAR* const Phases[] = {TEXT("corners"), TEXT("edges"), TEXT("charts"), TEXT("points"), TEXT("sort"), TEXT("hull"), TEXT("sides")};
+	TMap<FString, int32> Checks;
+	double Last = FPlatformTime::Seconds(), Gap = 0.0;
+	McpBake::AtChartCheck = [&Checks, &Last, &Gap](const TCHAR* Phase)
+	{
+		const double Now = FPlatformTime::Seconds();
+		Gap = FMath::Max(Gap, Now - Last);
+		Last = Now;
+		++Checks.FindOrAdd(Phase);
+	};
+	const TArray<McpBake::FChart> Whole = McpBake::FindCharts(Pos, Uv);
+	Gap = FMath::Max(Gap, FPlatformTime::Seconds() - Last);
+	bool bEveryPhase = true;
+	FString Counts;
+	for (const TCHAR* Phase : Phases)
+	{
+		bEveryPhase &= Checks.FindRef(Phase) >= 2;
+		Counts += FString::Printf(TEXT(" %s %d"), Phase, Checks.FindRef(Phase));
+	}
+	const FVector2d Size = Whole.Num() == 1 ? Whole[0].RectSize : FVector2d::ZeroVector;
+	const FString Ran = FString::Printf(TEXT("run to the end: one chart in its square (%.4f x %.4f), checks%s, at most %.1f ms apart"), Size.X, Size.Y, *Counts, Gap * 1000.0);
+	AddInfo(Ran);
+	TestTrue(Ran, Whole.Num() == 1 && Size.Equals(FVector2d(1.0, 1.0), 1e-3) && bEveryPhase && Gap < 0.1);
+	for (const TCHAR* Phase : Phases)
+	{
+		std::atomic<bool> Stop{false};
+		int32 Seen = 0, After = 0;
+		double Raised = 0.0;
+		McpBake::AtChartCheck = [&Stop, &Seen, &After, &Raised, Phase](const TCHAR* At)
+		{
+			if (Stop) ++After;
+			else if (FCString::Strcmp(At, Phase) == 0 && ++Seen == 2)
+			{
+				Raised = FPlatformTime::Seconds();
+				Stop = true;
+			}
+		};
+		const int32 Found = McpBake::FindCharts(Pos, Uv, &Stop).Num();
+		const double Took = FPlatformTime::Seconds() - Raised;
+		const FString Ended = FString::Printf(TEXT("a stop raised at the second %s check ends the search there (%d checks after it, %.2f ms) with no chart"), Phase, After, Took * 1000.0);
+		AddInfo(Ended);
+		TestTrue(Ended, Stop && After == 0 && Found == 0 && Took < 0.1);
+	}
+	McpBake::AtChartCheck = nullptr;
+	return true;
+}
+
+// Rotating calipers against the rectangle along every pair of points (the smallest has a side along a hull edge, whose
+// ends are two of the points), over clouds in a box, points on a line, a few points repeated and regular polygons.
+bool FMcpBakeChartRectTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	FRandomStream Random(834);
+	constexpr int32 Sets = 400;
+	int32 Wrong = 0;
+	double Worst = 0.0;
+	for (int32 Set = 0; Set < Sets; ++Set)
+	{
+		TArray<FVector2d> Points;
+		const int32 N = 1 + Set % 41;
+		const double Spin = Random.FRand() * UE_DOUBLE_PI;
+		for (int32 I = 0; I < N; ++I)
+		{
+			const double T = Random.FRand();
+			const double Around = Spin + 2.0 * UE_DOUBLE_PI * I / N;
+			const FVector2d Box(Random.FRand() * 6.0 - 3.0, Random.FRand() * 2.0 - 1.0);
+			const int32 Kind = Set % 4;
+			Points.Add(Kind == 0 ? McpBake::Turn(Box, Spin) : Kind == 1 ? FVector2d(1.0 + 2.0 * T, -0.5 + 3.0 * T)
+				: Kind == 2 ? (I < 4 ? Box : Points[Random.RandHelper(4)]) : FVector2d(FMath::Cos(Around), FMath::Sin(Around)) * 2.0);
+		}
+		FVector2d Min, Size;
+		const double Angle = McpBake::MinAreaRect(Points, Min, Size);
+		double Best = TNumericLimits<double>::Max();
+		for (const FVector2d& A : Points)
+			for (const FVector2d& B : Points)
+			{
+				const FVector2d U = (B - A).GetSafeNormal(), V(-U.Y, U.X);
+				if (U.IsZero()) continue;
+				FVector2d Lo(TNumericLimits<double>::Max()), Hi(-TNumericLimits<double>::Max());
+				for (const FVector2d& P : Points)
+				{
+					Lo = FVector2d(FMath::Min(Lo.X, P | U), FMath::Min(Lo.Y, P | V));
+					Hi = FVector2d(FMath::Max(Hi.X, P | U), FMath::Max(Hi.Y, P | V));
+				}
+				Best = FMath::Min(Best, (Hi.X - Lo.X) * (Hi.Y - Lo.Y));
+			}
+		Best = Best == TNumericLimits<double>::Max() ? 0.0 : Best;
+		bool bHolds = Size.X >= Size.Y;
+		for (const FVector2d& P : Points)
+		{
+			const FVector2d R = McpBake::Turn(P, Angle) - Min;
+			bHolds &= R.X >= -1e-9 && R.Y >= -1e-9 && R.X <= Size.X + 1e-9 && R.Y <= Size.Y + 1e-9;
+		}
+		const double Gap = FMath::Abs(Size.X * Size.Y - Best);
+		Worst = FMath::Max(Worst, Gap);
+		Wrong += Gap <= 1e-8 * FMath::Max(1.0, Best) && bHolds ? 0 : 1;
+	}
+	// Of equal areas the squarer: a right triangle's 1 x 1 square, not the 1.41 x 0.71 rectangle along its long side.
+	const TArray<FVector2d> Corners = {FVector2d(0, 0), FVector2d(1, 0), FVector2d(0, 1)};
+	FVector2d Min, Size;
+	McpBake::MinAreaRect(Corners, Min, Size);
+	TestTrue(FString::Printf(TEXT("a right triangle stands on a leg (%.4f x %.4f)"), Size.X, Size.Y), Size.Equals(FVector2d(1.0, 1.0), 1e-9));
+	const FString Text = FString::Printf(TEXT("the calipers' rectangle holds every point, lies flat and is the smallest in %d of %d point sets (worst area gap %g)"), Sets - Wrong, Sets, Worst);
+	AddInfo(Text);
+	TestTrue(Text, Wrong == 0);
 	return true;
 }
 #endif
