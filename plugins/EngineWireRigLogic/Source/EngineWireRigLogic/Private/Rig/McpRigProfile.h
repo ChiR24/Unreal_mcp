@@ -4,10 +4,12 @@
 // compile_rig_profile beyond the pruning: the proof that the cooked state restores what RigLogic builds from the DNA,
 // and the final step that writes the profile's outputs together.
 
+#include "Misc/SecureHash.h"
 #include "Rig/McpRigSource.h"
 
 #if MCP_HAS_RIGLOGIC
 struct FRigLogicConfiguration;
+class UPackage;
 class USkeletalMesh;
 
 namespace McpRig
@@ -53,6 +55,50 @@ bool CanReplaceDnaAsset(const FString& AssetPath, FString& Code, FString& Why);
  *  before anything is built. */
 bool CanRebuildMesh(const FString& MeshPath, FString& Code, FString& Why);
 
+/** A file as read at one moment: whether one was there and the SHA-1 of its bytes. bUnread: a file was there that could
+ *  not be read; such a state equals none. Read and compared, then written, in turn: another writer's change between
+ *  the two is not seen. */
+struct FFileState
+{
+	bool bThere = false, bUnread = false;
+	FSHAHash Hash;
+	bool operator==(const FFileState& Other) const { return !bUnread && !Other.bUnread && bThere == Other.bThere && (!bThere || Hash == Other.Hash); }
+};
+
+/** The state of Bytes as a file. */
+FFileState FileStateOf(TArrayView<const uint8> Bytes);
+
+/** The state of the file at Path now (none there: bThere false), its bytes in OutBytes when given. */
+FFileState FileStateAt(const FString& Path, TArray<uint8>* OutBytes = nullptr);
+
+/** An output's file as it was before a step wrote it (its bytes and state), and as the step left it (Written: the bytes
+ *  this call wrote, or the file a save is shown to have written; none when the step wrote nothing). Only a file still
+ *  as this call left it is ever put back, so another writer's file or update stays. */
+struct FKeptFile
+{
+	FString Path;
+	bool bHad = false;
+	TArray<uint8> Bytes;
+	FFileState Kept, Written, BeforeSave;
+	bool bUnsure = false;   // a save failed and the file changed meanwhile: whether it holds this call's bytes is not known
+	bool bUnproved = false; // a save succeeded, but the file there now cannot be shown to be the one it wrote
+	/** Before a save the engine writes (its own file moved into place): false when the file there is no longer Was
+	 *  (none there both times counts as the same), so the save never displaces an update another writer made since the
+	 *  file was kept (one made between this check and the engine's own move into place is not seen). */
+	bool Saving(const FFileState& Was);
+	/** After that save: whether it wrote, and what (a package file is this call's only when the hash the save gave the
+	 *  package is the one in the file's header). */
+	void Saved(bool bOk, const UPackage* Package);
+};
+
+/** The file at Path kept as it is (none there is kept as none). False, OutWhy saying so, when a file there cannot be read. */
+bool KeepFile(const FString& Path, FKeptFile& Out, FString& OutWhy);
+
+/** The file put back as it was, through the project-file writer, and read again: true when it now is, or when this
+ *  call left nothing there. False, OutWhy saying why, for a file not as this call left it (another writer's file or
+ *  update, left as it is) and for a file this call made where there was none, which is left at its name, not removed. */
+bool PutBackFile(const FKeptFile& Kept, FString& OutWhy);
+
 /** True when A and B are one file on disk: the same path, or a hard or symbolic link to the other. */
 bool SameFileOnDisk(const FString& A, const FString& B);
 
@@ -66,20 +112,20 @@ TSet<FString> LoadedPackageNames();
 TArray<FString> PackagesChangedSince(const TSet<FString>& Before, const FString& First);
 
 /** Packages a failed build or write changed, put back: those with a saved file (Saved) read back from disk; those made
- *  by this call let go from the editor without touching a file by the package's name, their saved file removed first
- *  through RemoveMadeFile (only while it is the one this call saved); one in the editor before the call (LoadedBefore)
- *  with no saved file is never removed, and is named as left as the build changed it. Names what could not be put back,
- *  or empty. */
-FString PutBackPackages(const TArray<FString>& Names, const TSet<FString>& Saved, const TSet<FString>& LoadedBefore, TFunctionRef<bool(const FString&, FString&)> RemoveMadeFile);
+ *  by this call let go from the editor without touching a file by the package's name, a file it saved for them left at
+ *  its name and named (MadeFile: false, with why, when this call saved one); one in the editor before the call
+ *  (LoadedBefore) with no saved file is never removed, and is named as left as the build changed it. Names what could
+ *  not be put back, or empty. */
+FString PutBackPackages(const TArray<FString>& Names, const TSet<FString>& Saved, const TSet<FString>& LoadedBefore, TFunctionRef<bool(const FString&, FString&)> MadeFile);
 
 /** The outputs written as one step: the .dna file (through the project-file writer, refused INVALID_ARGUMENT when it is
- *  the source DNA file by now), then the DNA asset (made, or replaced in place) with the pruned
- *  reader and bUseOptimizedCooking, saved, then the mesh's packages saved. Each is kept as it is on disk first. When a
- *  step fails, what the earlier ones wrote is put back from what was kept: the file's old bytes (or the file removed),
- *  the asset's old reader, config and cooking flag in the editor and its old file on disk (or the new asset let go and its file removed),
- *  the mesh's packages read back from disk (or let go and their files removed when new), only where the file there is
- *  the one this call left; each is read again, and Why names any that could not
- *  be put back. Null then, with Code. bOutReplaced: the asset held DNA before. */
+ *  the source DNA file by now), then the DNA asset (made, or replaced in place) with the pruned reader and
+ *  bUseOptimizedCooking, saved, then the mesh's packages saved. Each is kept as it is on disk first. When a step fails,
+ *  what the earlier ones wrote is put back from what was kept (PutBackFile): the file's old bytes, the asset's old
+ *  reader, config and cooking flag in the editor and its old file on disk (a new asset let go from the editor), the
+ *  mesh's packages read back from disk (new ones let go), only where the file there is the one this call left; each is
+ *  read again. A file this call made is left at its name. Why names all that could not be put back. Null then, with
+ *  Code. bOutReplaced: the asset held DNA before. */
 UDNA* WriteProfileOutputs(const FProfileOutputs& Outputs, const TSharedPtr<IDNAReader>& Written, const TArray<uint8>& Bytes, bool& bOutReplaced, FString& Code, FString& Why);
 } // namespace McpRig
 #endif

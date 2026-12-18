@@ -108,7 +108,6 @@ bool FMcpRigPruneTest::RunTest(const FString&)
 
 #if MCP_HAS_RIGLOGIC
 #include "HAL/FileManager.h"
-#include "HAL/PlatformFileManager.h"
 #include "Misc/FileHelper.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
 #include "Misc/Paths.h"
@@ -146,13 +145,13 @@ bool FMcpRigSameFileTest::RunTest(const FString&)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpRigMadeFileTest, "EngineWire.Character.RigProfileMadeFile", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpRigPutBackTest, "EngineWire.Character.RigProfilePutBack", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
-// A failed compile removes only the file its own write made where there was none: another file put there since stays,
-// and the removal never follows a link out of the folder.
-bool FMcpRigMadeFileTest::RunTest(const FString&)
+// A failed compile puts an output's file back only while it holds what this call wrote: another writer's change stays,
+// a file this call made is left at its name and named, and the put-back never writes through a link out of the folder.
+bool FMcpRigPutBackTest::RunTest(const FString&)
 {
-	const FString Dir = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("EngineWire/Tests/RigMadeFile"));
+	const FString Dir = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("EngineWire/Tests/RigPutBack"));
 	const FString Real = Dir / TEXT("Real"), Link = Dir / TEXT("Link");
 	// The link goes first: the engine's tree delete cannot tell what a link to a removed folder is, and leaves it.
 	const auto Clean = [&]()
@@ -165,59 +164,41 @@ bool FMcpRigMadeFileTest::RunTest(const FString&)
 	Clean();
 	const FString File = Dir / TEXT("Out.dna");
 	FString Why;
-	const TArray<uint8> Ours = {1, 2, 3}, Theirs = {4, 5, 6, 7};
-	TestTrue(TEXT("written"), McpWriteProjectFile(File, Ours, Why));
-	const FMcpProjectFileStamp Made = McpStampProjectFile(File);
-	TestTrue(TEXT("the file made is stamped"), Made.bValid);
-	// Another writer's file in its place: not the one made, so it stays.
-	IFileManager::Get().Delete(*File);
-	TestTrue(TEXT("replaced"), FFileHelper::SaveArrayToFile(Theirs, *File));
-	TestFalse(TEXT("another file there is not removed"), McpRemoveProjectFile(File, Made, Why));
-	TestTrue(TEXT("and stays"), FPaths::FileExists(File));
-	TestTrue(TEXT("the refusal says so"), Why.Contains(TEXT("another writer's")));
-	// The file made, unchanged: removed; then nothing there is nothing to remove.
-	const FMcpProjectFileStamp Again = McpStampProjectFile(File);
-	TestTrue(TEXT("the file made is removed"), McpRemoveProjectFile(File, Again, Why) && !FPaths::FileExists(File));
-	TestTrue(TEXT("nothing there is done"), McpRemoveProjectFile(File, Again, Why));
-	TestTrue(TEXT("written again"), McpWriteProjectFile(File, Ours, Why));
-	TestFalse(TEXT("no stamp removes nothing"), McpRemoveProjectFile(File, FMcpProjectFileStamp(), Why));
-	TestTrue(TEXT("and the file stays"), FPaths::FileExists(File));
-	TestFalse(TEXT("a file outside the project is never removed"), McpRemoveProjectFile(FPaths::ConvertRelativePathToFull(FPaths::EngineDir() / TEXT("Out.dna")), Again, Why));
-	// Where there was none, the write makes the file itself and names it: one put there since, read-only or not, is
-	// refused and left as it is, with nothing stamped to remove.
-	IFileManager::Get().Delete(*File);
-	FMcpProjectFileStamp Written;
-	TestTrue(TEXT("made where none was"), McpWriteProjectFileStamped(File, Ours, true, Written, Why));
-	TestTrue(TEXT("and the write names the file it made"), Written.bValid && Written == McpStampProjectFile(File));
-	TestTrue(TEXT("which is removed"), McpRemoveProjectFile(File, Written, Why) && !FPaths::FileExists(File));
-	TestTrue(TEXT("another writer's file"), FFileHelper::SaveArrayToFile(Theirs, *File) && FPlatformFileManager::Get().GetPlatformFile().SetReadOnly(*File, true));
-	TestFalse(TEXT("is never written over where none was"), McpWriteProjectFileStamped(File, Ours, true, Written, Why));
-	TestTrue(TEXT("the refusal says another file is there"), Why.Contains(TEXT("put there since")));
-	TestFalse(TEXT("and nothing is stamped"), Written.bValid);
-	TArray<uint8> There;
-	TestTrue(TEXT("it stays as it was"), FFileHelper::LoadFileToArray(There, *File) && There == Theirs);
-	IFileManager::Get().Delete(*File, false, true);
-	// A kept file is written over, and put back over this call's own, only while it is still that file: one changed
-	// since stays, and nothing is left beside it.
-	FMcpProjectFileStamp Kept, Put, Back;
+	const TArray<uint8> Ours = {1, 2, 3}, Theirs = {4, 5, 6, 7}, Later = {8, 9};
 	TArray<uint8> Read;
-	TestTrue(TEXT("kept"), McpWriteProjectFile(File, Theirs, Why) && McpReadProjectFile(File, Read, Kept, Why) && Read == Theirs && Kept == McpStampProjectFile(File));
-	TestTrue(TEXT("written over the file kept"), McpReplaceProjectFile(File, Ours, Kept, Put, Why) && Put == McpStampProjectFile(File));
-	TestFalse(TEXT("never over a file changed since it was kept"), McpReplaceProjectFile(File, Theirs, Kept, Back, Why));
-	TestTrue(TEXT("which stays, and nothing is stamped"), FFileHelper::LoadFileToArray(Read, *File) && Read == Ours && !Back.bValid);
-	TestTrue(TEXT("put back over its own"), McpReplaceProjectFile(File, Theirs, Put, Back, Why) && FFileHelper::LoadFileToArray(Read, *File) && Read == Theirs);
-	TestFalse(TEXT("nothing made where a file is"), McpReplaceProjectFile(File, Ours, FMcpProjectFileStamp(), Back, Why));
-	TArray<FString> Beside;
-	IFileManager::Get().FindFiles(Beside, *(Dir / TEXT("*")), true, false);
-	TestEqual(TEXT("nothing is left beside it"), Beside.Num(), 1);
-	TestTrue(TEXT("nothing there reads as none"), IFileManager::Get().Delete(*File) && McpReadProjectFile(File, Read, Kept, Why) && !Kept.bValid && Read.Num() == 0);
+	// A kept file this call wrote over, unchanged since: put back as it was.
+	McpRig::FKeptFile Kept;
+	TestTrue(TEXT("kept"), McpWriteProjectFile(File, Theirs, Why) && McpRig::KeepFile(File, Kept, Why) && Kept.bHad && Kept.Bytes == Theirs);
+	TestTrue(TEXT("written"), McpWriteProjectFile(File, Ours, Why));
+	Kept.Written = McpRig::FileStateOf(Ours);
+	TestTrue(TEXT("put back over its own"), McpRig::PutBackFile(Kept, Why) && FFileHelper::LoadFileToArray(Read, *File) && Read == Theirs);
+	// Another writer's update since this call wrote it: left as it is, and said so.
+	TestTrue(TEXT("written again"), McpWriteProjectFile(File, Ours, Why) && McpWriteProjectFile(File, Later, Why));
+	TestFalse(TEXT("never put back over another writer's update"), McpRig::PutBackFile(Kept, Why));
+	TestTrue(TEXT("which stays, and the refusal says so"), FFileHelper::LoadFileToArray(Read, *File) && Read == Later && Why.Contains(TEXT("another writer")));
+	// Nothing written by this call: nothing to put back.
+	McpRig::FKeptFile Untouched;
+	TestTrue(TEXT("nothing written is nothing to put back"), McpRig::KeepFile(File, Untouched, Why) && McpRig::PutBackFile(Untouched, Why));
+	// Where there was none, the file this call made is left at its name and named, not removed.
+	IFileManager::Get().Delete(*File);
+	McpRig::FKeptFile None;
+	TestTrue(TEXT("none kept"), McpRig::KeepFile(File, None, Why) && !None.bHad && !None.Kept.bThere);
+	TestTrue(TEXT("made"), McpWriteProjectFile(File, Ours, Why));
+	None.Written = McpRig::FileStateOf(Ours);
+	TestFalse(TEXT("a file this call made is not removed"), McpRig::PutBackFile(None, Why));
+	TestTrue(TEXT("it stays and is named as left"), FPaths::FileExists(File) && Why.Contains(TEXT("left at its name")));
+	IFileManager::Get().Delete(*File);
+	TestTrue(TEXT("states: none equals none, bytes their own"), McpRig::FileStateAt(File) == McpRig::FKeptFile().Kept && McpRig::FileStateOf(Ours) == McpRig::FileStateOf(Ours) && !(McpRig::FileStateOf(Ours) == McpRig::FileStateOf(Theirs)));
 #if !PLATFORM_WINDOWS
-	// A link on the way leads elsewhere: the file it reaches is not removed, whatever its stamp.
-	TestTrue(TEXT("a real file"), McpWriteProjectFile(Real / TEXT("In.dna"), Ours, Why));
-	const FMcpProjectFileStamp RealMade = McpStampProjectFile(Real / TEXT("In.dna"));
+	// A link on the way leads elsewhere: the file it reaches is never written to put something back.
+	TestTrue(TEXT("a real file"), McpWriteProjectFile(Real / TEXT("In.dna"), Theirs, Why));
 	TestTrue(TEXT("a folder link"), symlink(TCHAR_TO_UTF8(*Real), TCHAR_TO_UTF8(*Link)) == 0);
-	TestFalse(TEXT("a link on the way is not followed"), McpRemoveProjectFile(Link / TEXT("In.dna"), RealMade, Why));
-	TestTrue(TEXT("and the file it reaches stays"), FPaths::FileExists(Real / TEXT("In.dna")));
+	McpRig::FKeptFile Through;
+	TestTrue(TEXT("kept through the link"), McpRig::KeepFile(Link / TEXT("In.dna"), Through, Why) && Through.bHad);
+	TestTrue(TEXT("changed"), FFileHelper::SaveArrayToFile(Ours, *(Real / TEXT("In.dna"))));
+	Through.Written = McpRig::FileStateOf(Ours);
+	TestFalse(TEXT("a link on the way is not followed"), McpRig::PutBackFile(Through, Why));
+	TestTrue(TEXT("and the file it reaches stays"), FFileHelper::LoadFileToArray(Read, *(Real / TEXT("In.dna"))) && Read == Ours);
 #endif
 	Clean();
 	TestFalse(TEXT("nothing is left behind"), IFileManager::Get().DirectoryExists(*Dir));
