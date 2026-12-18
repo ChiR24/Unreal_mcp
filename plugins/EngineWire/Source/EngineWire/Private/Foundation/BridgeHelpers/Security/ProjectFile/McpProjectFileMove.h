@@ -151,57 +151,38 @@ inline FString RemoveAside(int Folder, const FString& Leaf, const FString& Aside
 	return FString::Printf(TEXT("another program wrote to the file that was there as it was removed, and what it wrote is kept beside it as %s"), *Spare);
 }
 
-// The new file Made (open as File) put at Leaf in place of the file held as Held, which was compared with Expected and
-// whose access (Given) Made was given: swapped with it as one step, so Leaf names one of the two at every moment, an
-// exit between steps too. What the swap took out is then compared again where no writer that opens it by its name
-// reaches it: still Held, still Expected (a write since), still Given (who may read or write it, changed since: the
-// new bytes never stay under access that is no longer the file's). When it is not, the new bytes are closed to other
-// users again and swapped back out, so that file is at Leaf again, and they are kept beside it, named, as a program
-// may have opened them while they were at Leaf (a file another program moved onto Leaf meanwhile is what goes back out
-// instead: kept beside it, named as that program's). A file system that cannot swap has the file at Leaf moved aside first,
-// compared there the same way (put back when it changed), and the new one put only where none is, Leaf naming neither
-// between the two moves. Step "swapped" right after a swap, "checked" once that file passed. bShown when the new
-// bytes were at Leaf at any moment, bPut when they are there now, the one they replaced then at OutAside (Made after a
-// swap). Empty, or why they are not in place (with bPut: what is left beside it).
-inline FString PutInPlace(int Folder, const FString& Leaf, const FString& Made, int File, int Held, const FMcpProjectFileStamp& Expected, const FAccess& Given, FString& OutAside, bool& bPut, bool& bShown)
+// The new file Made put at Leaf in place of the file held as Held (compared and given its access already): swapped with
+// it as one step, so Leaf names one of the two at every moment, an exit between steps too, and swapped back when what
+// the swap took out is not Held (another program put a file at Leaf since: that file stays there). A file system that
+// cannot swap has the file at Leaf moved aside first and the new one put only where none is, Leaf naming neither
+// between the two moves. Step "checked" once the file that was there is where no writer that opens it by its name
+// reaches it. bPut when the new file is at Leaf, the one it replaced then at OutAside (Made after a swap). Empty, or
+// why it is not in place (with bPut: what is left beside it).
+inline FString PutInPlace(int Folder, const FString& Leaf, const FString& Made, int Held, FString& OutAside, bool& bPut)
 {
-	// Why the file at Name is not the one checked as it was checked; nullptr when it is.
-	const auto Changed = [&](const FString& Name) -> const TCHAR*
-	{
-		FAccess Now;
-		if (!StillAt(Folder, Name, Held)) return Taken;
-		if (NotExpected(Held, Expected)) return TEXT("another program wrote to it since it was checked, and it is left as it is");
-		return ReadAccess(Held, Now) && Now == Given ? nullptr : TEXT("who may read or write it changed since it was checked, and it is left as it is");
-	};
 	OutAside = Made;
-	bPut = bShown = SwapFiles(Folder, Made, Leaf);
+	bPut = SwapFiles(Folder, Made, Leaf);
 	const int Error = errno;
-	if (bShown)
+	if (bPut && StillAt(Folder, Made, Held))
 	{
-		Step(TEXT("swapped"), Made);
-		const TCHAR* const Why = Changed(Made);
-		if (!Why)
-		{
-			Step(TEXT("checked"), Made);
-			return FString();
-		}
-		const bool bClosed = OwnOnly(File) && fchmod(File, 0600) == 0;
-		const TCHAR* const Closed = bClosed ? TEXT(", closed to other users") : TEXT("");
+		Step(TEXT("checked"), Made);
+		return FString();
+	}
+	if (bPut)
+	{
 		bPut = !SwapFiles(Folder, Made, Leaf);
-		if (bPut) return FString::Printf(TEXT("%s; it could not be put back, and is kept beside it as %s, the new bytes at its name%s"), Why, *Made, Closed);
-		if (StillAt(Folder, Made, File)) return FString::Printf(TEXT("%s; the new bytes were at its name for a moment and are kept beside it as %s%s"), Why, *Made, Closed);
-		return FString::Printf(TEXT("%s; a file another program put at its name meanwhile is kept beside it as %s"), Why, *Made);
+		return bPut ? FString::Printf(TEXT("a file another program put there since it was checked could not be put back, and is kept beside it as %s"), *Made) : FString(Taken);
 	}
 	if (Error == ENOENT) return Gone;
 	if (Error != EINVAL && Error != ENOTSUP && Error != ENOSYS) return TEXT("it could not be put in place, and it is left as it is");
 	int Moved = -1, MoveError = 0;
 	if (!MoveAside(Folder, Leaf, OutAside, Moved, MoveError)) return MoveError == ENOENT ? Gone : MoveError == EPERM ? OtherFile : TEXT("it could not be moved aside to be put in place, and it is left as it is");
 	FString Why;
-	if (const TCHAR* const Other = Changed(OutAside)) Why = MoveBack(Folder, Moved, OutAside, Leaf, Other);
+	if (!StillAt(Folder, OutAside, Held)) Why = MoveBack(Folder, Moved, OutAside, Leaf, Taken);
 	else
 	{
 		Step(TEXT("checked"), OutAside);
-		bPut = bShown = MoveWhereNone(Folder, Made, Leaf);
+		bPut = MoveWhereNone(Folder, Made, Leaf);
 		if (!bPut) Why = errno == EEXIST ? FString::Printf(TEXT("%s; the one that was there is kept beside it as %s"), Taken, *OutAside) : MoveBack(Folder, Held, OutAside, Leaf, TEXT("it could not be put in place"));
 	}
 	if (Moved >= 0) close(Moved);

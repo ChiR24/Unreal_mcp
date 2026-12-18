@@ -215,70 +215,35 @@ inline bool OwnOnly(int File)
 #endif
 }
 
-// Who may read and write a file: its owner, group and mode bits, and its access list where the file system keeps one
-// (Linux: the list's bytes; Apple: its text, ending in a null).
-struct FAccess
-{
-	uid_t Owner = 0;
-	gid_t Group = 0;
-	mode_t Mode = 0;
-	TArray<uint8> List;
-	bool operator==(const FAccess& Other) const { return Owner == Other.Owner && Group == Other.Group && Mode == Other.Mode && List == Other.List; }
-};
-
-// Who may read and write File now; false when that cannot be read.
-inline bool ReadAccess(int File, FAccess& Out)
-{
-	struct stat Stat;
-	if (fstat(File, &Stat) != 0) return false;
-	Out.Owner = Stat.st_uid;
-	Out.Group = Stat.st_gid;
-	Out.Mode = Stat.st_mode & 07777;
-	Out.List.Reset();
-#if PLATFORM_LINUX
-	const ssize_t Size = fgetxattr(File, "system.posix_acl_access", nullptr, 0);
-	if (Size < 0) return errno == ENODATA || errno == ENOTSUP; // none beyond the mode bits
-	Out.List.SetNumUninitialized(int32(Size));
-	const ssize_t Got = fgetxattr(File, "system.posix_acl_access", Out.List.GetData(), Out.List.Num());
-	Out.List.SetNum(int32(FMath::Max<ssize_t>(Got, 0)));
-	return Got >= 0;
-#elif PLATFORM_APPLE
-	const acl_t Entries = acl_get_fd_np(File, ACL_TYPE_EXTENDED);
-	if (!Entries) return errno == ENOENT || errno == ENOTSUP; // none beyond the mode bits
-	ssize_t Length = 0;
-	char* const Text = acl_to_text(Entries, &Length);
-	if (Text) Out.List.Append(reinterpret_cast<const uint8*>(Text), int32(Length) + 1);
-	if (Text) acl_free(Text);
-	acl_free(Entries);
-	return Text != nullptr;
-#else
-	return true;
-#endif
-}
-
-// Who may read and write the file held as From (OutGiven: its owner and group, its access list where the file system
-// keeps one, then its mode bits, all read once) given to the new file To (named Made) before To takes its place:
-// nullptr, or why it could not be all of it. The list goes on before the mode, so To never lets anyone in that From
-// does not: the mode alone would open the group's class to the list's mask, wider than a group entry the list keeps
-// tighter. OutGiven is what the file replaced is compared with once it is out of the name, so a change made to it in
-// between is never carried over stale.
-inline const TCHAR* KeepAccess(int From, int To, const FString& Made, FAccess& OutGiven)
+// Who may read and write the file held as From (its owner and group, its access list where the file system keeps one,
+// then its mode bits) given to the new file To (named Made) before To takes its place: nullptr, or why it could not be
+// all of it. The list goes on before the mode, so To never lets anyone in that From does not: the mode alone would
+// open the group's class to the list's mask, wider than a group entry the list keeps tighter.
+inline const TCHAR* KeepAccess(int From, int To, const FString& Made)
 {
 	const TCHAR* const Refused = TEXT("the new bytes could not be given the access the file there has, so it is left as it is");
-	struct stat Now;
-	if (!ReadAccess(From, OutGiven) || fstat(To, &Now) != 0) return Refused;
-	if ((OutGiven.Owner != Now.st_uid || OutGiven.Group != Now.st_gid) && fchown(To, OutGiven.Owner, OutGiven.Group) != 0) return Refused;
+	struct stat Was, Now;
+	if (fstat(From, &Was) != 0 || fstat(To, &Now) != 0) return Refused;
+	if ((Was.st_uid != Now.st_uid || Was.st_gid != Now.st_gid) && fchown(To, Was.st_uid, Was.st_gid) != 0) return Refused;
 #if PLATFORM_LINUX
-	if (OutGiven.List.Num() > 0 && fsetxattr(To, "system.posix_acl_access", OutGiven.List.GetData(), size_t(OutGiven.List.Num()), 0) != 0) return Refused;
+	const char* const Acl = "system.posix_acl_access";
+	TArray<uint8> Entries;
+	const ssize_t Size = fgetxattr(From, Acl, nullptr, 0);
+	if (Size < 0 && errno != ENODATA && errno != ENOTSUP) return Refused; // ENODATA, ENOTSUP: none beyond the mode bits
+	Entries.SetNumUninitialized(int32(FMath::Max<ssize_t>(Size, 0)));
+	const ssize_t Got = Size < 0 ? 0 : fgetxattr(From, Acl, Entries.GetData(), Entries.Num());
+	if (Got < 0 || (Got > 0 && fsetxattr(To, Acl, Entries.GetData(), size_t(Got), 0) != 0)) return Refused;
 #elif PLATFORM_APPLE
-	const acl_t Entries = OutGiven.List.Num() > 0 ? acl_from_text(reinterpret_cast<const char*>(OutGiven.List.GetData())) : nullptr;
-	const bool bSet = OutGiven.List.Num() == 0 || (Entries && acl_set_fd_np(To, Entries, ACL_TYPE_EXTENDED) == 0);
+	const acl_t Entries = acl_get_fd_np(From, ACL_TYPE_EXTENDED);
+	if (!Entries && errno != ENOENT && errno != ENOTSUP) return Refused; // ENOENT, ENOTSUP: none beyond the mode bits
+	const bool bSet = !Entries || acl_set_fd_np(To, Entries, ACL_TYPE_EXTENDED) == 0;
 	if (Entries) acl_free(Entries);
 	if (!bSet) return Refused;
 #endif
 	Step(TEXT("access"), Made);
-	return fchmod(To, OutGiven.Mode) == 0 ? nullptr : Refused;
+	return fchmod(To, Was.st_mode & 07777) == 0 ? nullptr : Refused;
 }
+
 #endif
 
 // The part of AbsolutePath under the project, as the opened file's path spells it (ProjectDir() / "/Saved/x" doubles

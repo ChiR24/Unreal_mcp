@@ -53,12 +53,9 @@ ENGINEWIRE_API bool McpReadProjectFile(const FString& AbsolutePath, TArray<uint8
  *  open, is compared through that descriptor and its owner and group, then its access list, then its mode bits given
  *  to the new file (so it never lets in anyone the file there does not; refused, the file left as it is, when it cannot
  *  be); the new file then swaps places with it as one step (the name names one of the two at every moment, an exit
- *  between steps too), and what the swap took out is compared again where nothing that opens it by its name reaches
- *  it: still the file held, unwritten since, and with the access given (when not, the new bytes are closed to other
- *  users again and swapped back out, that file at the name again, and they are kept beside it, named, never removed:
- *  a program may have opened them meanwhile). A file system that cannot swap has the file there moved aside first,
- *  compared there the same way (put back when it changed), and the new one put at the name only where none is (moves
- *  that never replace a file; the name holds neither between the two). The file
+ *  between steps too), and what the swap took out is checked to be the file held (another program's file put there
+ *  since is swapped back). A file system that cannot swap has the file there moved aside first and the new one put at
+ *  the name only where none is (moves that never replace a file; the name holds neither between the two). The file
  *  replaced is compared again right before it is removed and right after: one a program that had it open writes while
  *  it is replaced is kept beside it, named. What such a program writes through that open after the last check (right
  *  after the file is removed) reaches the removed file and is not kept, as after any save that renames a file over
@@ -67,9 +64,8 @@ ENGINEWIRE_API bool McpReadProjectFile(const FString& AbsolutePath, TArray<uint8
  *  is not seen). Windows: compared and written through one handle that lets no other program write, rename or remove
  *  it meanwhile (one that has it open for writing fails the open). OutWritten stamps the file put there, whenever it was
  *  put. False with OutError, changing nothing another writer made, otherwise: another file there now, none there any
- *  more, a file put there meanwhile (left there; one already moved aside then kept beside it, named), a write to it or
- *  a change of who may read or write it since it was checked (it stays, the new bytes kept beside it when they were at
- *  the name), a write to the file replaced as it was replaced (kept beside it, named), no second name to keep such a write by (a file system with
+ *  more, a file put there meanwhile (left there; one already moved aside then kept beside it, named), a write to the
+ *  file replaced as it was replaced (kept beside it, named), no second name to keep such a write by (a file system with
  *  no hard links: the one that was there kept beside it, named), or another file at the name beside it the replaced
  *  file is at (left there, named). What a step uses to write over a file it kept, and to put a kept file back over its
  *  own. */
