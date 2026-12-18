@@ -169,8 +169,9 @@ FString ReadAt(const FString& Root, const FString& Relative, int64 MaxBytes, TAr
 
 // The new bytes written to a file of their own beside it first; the file there, held open, is compared through that
 // descriptor and its access given to them, and they then take its place (PutInPlace: swapped in as one step where the
-// file system can, so the name never goes empty): nothing another writer put at the name is replaced, and one a
-// program that had it open writes while it is replaced is kept beside it.
+// file system can, so the name never goes empty, and compared again once it is out of the name): nothing another
+// writer put at the name is replaced, and one a program that had it open writes while it is replaced is kept beside
+// it. New bytes that were at the name and went back out are kept beside it, never removed.
 FString ReplaceAt(const FString& Root, const FString& Relative, TArrayView<const uint8> Bytes, const FMcpProjectFileStamp& Expected, FMcpProjectFileStamp& OutWritten)
 {
 	if (!Expected.bValid)
@@ -192,15 +193,16 @@ FString ReplaceAt(const FString& Root, const FString& Relative, TArrayView<const
 	const int Held = bWritten ? openat(Folder, TCHAR_TO_UTF8(*Leaf), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC) : -1;
 	Error = Held < 0 ? errno : 0;
 	FString Aside, Why;
-	bool bPut = false;
+	FAccess Given;
+	bool bPut = false, bShown = false;
 	if (!bWritten) Why = File < 0 ? NotOpened : !bOwn ? TEXT("its new file could not be closed to other users, so nothing was changed") : TEXT("the write failed");
 	else if (Held < 0) Why = Error == ENOENT ? Gone : Error == ELOOP ? OtherFile : TEXT("it could not be opened to be checked, and it is left as it is");
 	else if (const TCHAR* Other = NotExpected(Held, Expected)) Why = Other;
-	else if (const TCHAR* Access = KeepAccess(Held, File, Made)) Why = Access;
-	else if ((Why = PutInPlace(Folder, Leaf, Made, Held, Aside, bPut)).IsEmpty()) Why = RemoveAside(Folder, Leaf, Aside, Held, Expected, false);
+	else if (const TCHAR* Access = KeepAccess(Held, File, Made, Given)) Why = Access;
+	else if ((Why = PutInPlace(Folder, Leaf, Made, File, Held, Expected, Given, Aside, bPut, bShown)).IsEmpty()) Why = RemoveAside(Folder, Leaf, Aside, Held, Expected, false);
 	if (bPut && !Why.IsEmpty()) Why = TEXT("the new bytes are in place, but ") + Why;
 	if (bPut) OutWritten = New;
-	else if (File >= 0 && StillAt(Folder, Made, File)) unlinkat(Folder, TCHAR_TO_UTF8(*Made), 0); // only the file this call made, part written too
+	else if (!bShown && File >= 0 && StillAt(Folder, Made, File)) unlinkat(Folder, TCHAR_TO_UTF8(*Made), 0); // only the file this call made, never at the name
 	if (File >= 0) close(File);
 	if (Held >= 0) close(Held);
 	close(Folder);

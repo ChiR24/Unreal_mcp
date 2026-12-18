@@ -9,6 +9,7 @@
 
 #if !PLATFORM_WINDOWS
 #include "Tests/ProjectFile/McpProjectFileTestSupport.h"
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -88,7 +89,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 // The read, replace and remove steps with another program acting between them: at a name beside the file, at the
 // file's own name, and through a descriptor it opened before the step began. Nothing another program wrote is replaced
-// or lost. A replace runs twice: swapping the new file in as one step, then as on a file system that cannot swap.
+// or lost. A replace runs twice: swapping the new file in as one step (where this folder's file system can swap two
+// files: a CIFS or NFS mount may not), then as on a file system that cannot swap.
 bool FMcpProjectFileRacesTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -120,6 +122,19 @@ bool FMcpProjectFileRacesTest::RunTest(const FString& Parameters)
 	};
 	auto Left = [&](const TCHAR* Kind) { return Beside(Folder, TEXT("race.dna"), Kind); };
 	auto Clear = [&] { McpProjectFileOpen::BetweenSteps = nullptr; for (const FString& Each : Left(TEXT("mcp-"))) Files.Delete(*(Folder / Each), false, true, true); };
+	auto ModeOf = [](const FString& Path) { struct stat Stat; return stat(TCHAR_TO_UTF8(*Path), &Stat) == 0 ? int(Stat.st_mode & 07777) : -1; };
+	const bool bCanSwap = [&]
+	{
+		const FString A = Folder / TEXT("probe.a"), B = Folder / TEXT("probe.b");
+		Files.MakeDirectory(*Folder, true);
+		const bool bMade = FFileHelper::SaveArrayToFile(Ours, *A) && FFileHelper::SaveArrayToFile(Theirs, *B);
+		const int Opened = open(TCHAR_TO_UTF8(*Folder), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+		const bool bSwapped = bMade && Opened >= 0 && McpProjectFileOpen::SwapFiles(Opened, TEXT("probe.a"), TEXT("probe.b")) && Load(A) == Theirs;
+		if (Opened >= 0) close(Opened);
+		Files.Delete(*A, false, true, true);
+		Files.Delete(*B, false, true, true);
+		return bSwapped;
+	}();
 
 	// A remove: a file at the name it moves the file aside to is never replaced (refused, both stay); one put there
 	// after the check (a new file moved over it) is never removed for the one that was there (refused, it stays, named).
@@ -134,17 +149,56 @@ bool FMcpProjectFileRacesTest::RunTest(const FString& Parameters)
 
 	for (const bool bNoSwap : {false, true})
 	{
+		if (!bNoSwap && !bCanSwap)
+		{
+			AddInfo(TEXT("This folder's file system cannot swap two files as one step: only the replace that moves the file aside first runs."));
+			continue;
+		}
 		McpProjectFileOpen::bCannotSwap = bNoSwap;
 		const TCHAR* const Kind = bNoSwap ? TEXT("mcp-aside") : TEXT("mcp-swap");
 		const FString Mode = bNoSwap ? TEXT("replace (no swap): ") : TEXT("replace: ");
 		auto Says = [&Mode](const TCHAR* Text) { return Mode + Text; };
 
-		// A file put at the name (a new file moved over it) while the new bytes get their access is never replaced: the
-		// replace is refused, that file stays, and nothing is left beside it.
+		// A file put at the name (a new file moved over it), a write to the file there, or a change of who may read or
+		// write it, while the new bytes get their access: refused, the file at the name stays as it is now. Swapped in,
+		// the new bytes were at the name for a moment, so they are kept beside it, named and closed to other users; moved
+		// aside first, they never were, and nothing is left beside it.
+		auto KeptNew = [&]
+		{
+			const TArray<FString> New = Left(TEXT("mcp-swap"));
+			if (bNoSwap) return Left(TEXT("mcp-")).Num() == 0;
+			return Left(TEXT("mcp-")).Num() == 1 && New.Num() == 1 && Load(Folder / New[0]) == Ours && ModeOf(Folder / New[0]) == 0600 && Why.Contains(New[0]);
+		};
 		Fresh(Theirs);
 		Plant(TEXT("access"), false, true);
-		TestTrue(Says(TEXT("refused when a file is put at the name meanwhile, which stays, nothing left beside it")), !McpReplaceProjectFile(File, Ours, Kept, Put, Why) && Name.IsEmpty() && Load(File) == Planted && !Put.bValid && Left(TEXT("mcp-")).Num() == 0);
+		TestTrue(Says(TEXT("refused when a file is put at the name meanwhile, which stays")), !McpReplaceProjectFile(File, Ours, Kept, Put, Why) && Name.IsEmpty() && Load(File) == Planted && !Put.bValid);
+		TestTrue(Says(TEXT("the new bytes are kept beside it, named and closed, only when they were at the name")), KeptNew());
 		Clear();
+		Fresh(Theirs);
+		{
+			FEarlyWriter Writer(File, TEXT("access"));
+			TestTrue(Says(TEXT("refused when an early writer writes before the new bytes are in place, what it wrote stays at the name")), !McpReplaceProjectFile(File, Ours, Kept, Put, Why) && Load(File) == Bytes("theirslate") && KeptNew());
+		}
+		Clear();
+		Fresh(Theirs);
+		chmod(TCHAR_TO_UTF8(*File), 0644);
+		McpProjectFileOpen::BetweenSteps = [&](const TCHAR* Step, const FString&) { if (FCString::Strcmp(Step, TEXT("access")) == 0) chmod(TCHAR_TO_UTF8(*File), 0600); };
+		TestTrue(Says(TEXT("refused when the file is closed to other users before the new bytes are in place; it stays, still closed")), !McpReplaceProjectFile(File, Ours, Kept, Put, Why) && Load(File) == Theirs && ModeOf(File) == 0600 && Why.Contains(TEXT("who may read")) && KeptNew());
+		Clear();
+		if (!bNoSwap)
+		{
+			// A file another program moves onto the name while the new bytes are there, before they go back out, is what
+			// the swap back takes out: the file that was there is back at the name, and that one is kept beside it, named.
+			Fresh(Theirs);
+			Name.Reset();
+			McpProjectFileOpen::BetweenSteps = [&](const TCHAR* Step, const FString& At)
+			{
+				if (FCString::Strcmp(Step, TEXT("access")) == 0) chmod(TCHAR_TO_UTF8(*File), 0600);
+				if (FCString::Strcmp(Step, TEXT("swapped")) == 0 && FFileHelper::SaveArrayToFile(Planted, *(Folder / TEXT("swap.tmp"))) && rename(TCHAR_TO_UTF8(*(Folder / TEXT("swap.tmp"))), TCHAR_TO_UTF8(*File)) == 0) Name = At;
+			};
+			TestTrue(Says(TEXT("refused when a file is moved onto the name before the new bytes go back out; it is kept beside it, named")), !McpReplaceProjectFile(File, Ours, Kept, Put, Why) && !Name.IsEmpty() && Load(File) == Theirs && Load(Folder / Name) == Planted && Why.Contains(Name) && Why.Contains(TEXT("another program")));
+			Clear();
+		}
 		if (bNoSwap)
 		{
 			// Moved aside first: a file at the aside name stays; a file put at the name once it is empty stays there, and
