@@ -173,7 +173,7 @@ inline int64 MeshReadBytes(const UStaticMesh* Mesh)
 {
 	if (!Mesh) return 0;
 	const int64 Triangles = MeshReadTriangles(Mesh);
-	const int32 Layers = FMath::Clamp(Mesh->GetNumUVChannels(0), 0, McpSpatialMeshes::MaxUvLayers);
+	const int32 Layers = FMath::Clamp(const_cast<UStaticMesh*>(Mesh)->GetNumUVChannels(0), 0, McpSpatialMeshes::MaxUvLayers); // not const before UE5.1
 	return Triangles * (3 * 24 + 12 + 4 + 3 * 8 * int64(McpSpatialMeshes::PropsFor(Layers)) + 192 + 48 * int64(Layers));
 }
 
