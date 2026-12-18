@@ -26,6 +26,7 @@ FString GTunnelOrigin;
 std::atomic<int32> GOnHere{-1};
 FCriticalSection GOnHereMutex;
 FString GMachineFolder;  // a test's folder in place of Saved/MCP
+std::atomic<int32> GSettingsTests{0};  // tests holding the settings changed (FSettingsTestScope)
 
 FString MachineSwitchFileLocked()
 {
@@ -229,7 +230,22 @@ void SetOnForThisMachine(bool bOn)
 	GEdits.fetch_add(1);
 }
 
+bool SettingsUnderTest()
+{
+	return GSettingsTests.load() > 0;
+}
+
 #if WITH_DEV_AUTOMATION_TESTS
+FSettingsTestScope::FSettingsTestScope()
+{
+	GSettingsTests.fetch_add(1);
+}
+
+FSettingsTestScope::~FSettingsTestScope()
+{
+	GSettingsTests.fetch_sub(1);
+}
+
 FMachineFolderScope::FMachineFolderScope(const FString& Folder)
 {
 	FScopeLock Lock(&GOnHereMutex);

@@ -50,7 +50,20 @@ namespace McpRemoteConfig
 	/** Records the owner's switch on this machine, or removes the record. */
 	void SetOnForThisMachine(bool bOn);
 
+	/** While a test holds the remote access settings changed for a moment (FSettingsTestScope), the transport ends no
+	 *  app's sessions, streams or tasks for it: a test run in the owner's editor leaves the owner's apps as they were. */
+	bool SettingsUnderTest();
+
 #if WITH_DEV_AUTOMATION_TESTS
+	/** For a test that changes the remote access settings across frames, until the scope ends: see SettingsUnderTest. */
+	class FSettingsTestScope
+	{
+	public:
+		FSettingsTestScope();
+		~FSettingsTestScope();
+		UE_NONCOPYABLE(FSettingsTestScope);
+	};
+
 	/** For a test: Folder stands in for Saved/MCP as this machine's switch is read and written, until the scope ends;
 	 *  then the switch is read afresh. */
 	class FMachineFolderScope

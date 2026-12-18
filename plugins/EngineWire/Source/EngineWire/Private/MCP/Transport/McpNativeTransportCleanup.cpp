@@ -149,6 +149,10 @@ void FMcpNativeTransport::CleanupStaleRequests()
 	{
 		RemoteOwners.Add(Task.Value, RemoteIdentityOf(Task.Value));
 	}
+	if (McpRemoteConfig::SettingsUnderTest())
+	{
+		RemoteOwners.Reset();  // a test switched remote access settings for a moment: it ends no app
+	}
 	TSet<FString> Refused;  // call owners
 	const FMcpRemoteConfig RemoteConfig = RemoteOwners.IsEmpty() ? FMcpRemoteConfig() : McpRemoteConfig::Get();
 	for (const TPair<FString, FString>& Owner : RemoteOwners)
