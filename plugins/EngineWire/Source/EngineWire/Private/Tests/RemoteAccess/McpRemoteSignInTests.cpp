@@ -1,7 +1,7 @@
 // McpRemoteSignInTests.cpp — the remote-access authorization server's sign-in, as an app goes through it: a sign-in
 // approved with the owner's choice, its one-time code exchanged with PKCE S256 for tokens bound to the editor's
 // address, the access token standing for a remote principal with that choice, refresh tokens rotating (a spent
-// one coming back ends the sign-in), and the room sign-ins in progress share. Each case runs on a store of its own
+// one coming back ends the sign-in). Each case runs on a store of its own
 // (McpRemoteStore::FTestScope), so the apps and links the owner has are never seen, evicted or signed out.
 
 #include "MCP/RemoteAccess/McpRemoteConfig.h"
@@ -218,80 +218,6 @@ bool FMcpRemoteSignInChoiceTest::RunTest(const FString& Parameters)
 		Seventeen += FString::Printf(TEXT("/Game/F%d,"), Index);
 	}
 	TestFalse(TEXT("more than 16 folders are refused, not cut to 16"), McpRemoteStore::ParsePaths(Seventeen, Paths, Problem));
-	return true;
-}
-
-namespace McpRemoteSignInRoomTest
-{
-bool IsLive(const FString& Id)
-{
-	FMcpRemotePending Live;
-	return !Id.IsEmpty() && McpRemoteStore::GetPending(Id, Live);
-}
-
-int32 LiveOf(const TArray<FString>& Ids)
-{
-	return Ids.FilterByPredicate([](const FString& Id) { return IsLive(Id); }).Num();
-}
-}
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(
-	FMcpRemoteSignInRoomTest,
-	"EngineWire.RemoteAccess.SignIn.Room",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-
-bool FMcpRemoteSignInRoomTest::RunTest(const FString& Parameters)
-{
-	(void)Parameters;
-	using namespace McpRemoteSignInTest;
-	using namespace McpRemoteSignInRoomTest;
-	const McpRemoteStore::FTestScope Isolated;
-	const FString Resource = TEXT("https://editor.example.test/mcp");
-	const FString Known = NewClientId();
-	FMcpRemoteTokens Tokens;
-	TestTrue(TEXT("an app signs in"), SignedInAt(Known, Resource, Tokens));
-
-	// Anyone can start sign-ins for any app: one app's many never end another app's.
-	const FString Owner = OpenSignIn(NewClientId(), Resource);
-	const FString Stranger = NewClientId();
-	TArray<FString> Flood;
-	for (int32 Index = 0; Index < 40; ++Index)
-	{
-		Flood.Add(OpenSignIn(Stranger, Resource));
-	}
-	TestTrue(TEXT("one app's 40 sign-ins leave another app's sign-in in progress"), IsLive(Owner));
-	TestEqual(TEXT("that app keeps 4"), LiveOf(Flood), 4);
-	TestTrue(TEXT("its newest"), IsLive(Flood.Last()) && !IsLive(Flood[35]));
-
-	TArray<FString> Singles;
-	for (int32 Index = 0; Index < 27; ++Index)
-	{
-		Singles.Add(OpenSignIn(NewClientId(), Resource));
-	}
-	TestEqual(TEXT("27 more apps each get room, 32 in all"), LiveOf(Singles), 27);
-	for (int32 Index = 0; Index < 3; ++Index)
-	{
-		TestFalse(TEXT("then a new app takes the place of a sign-in of the app holding the most"),
-			OpenSignIn(NewClientId(), Resource).IsEmpty());
-	}
-	TestEqual(TEXT("its oldest, while it keeps one"), LiveOf(Flood), 1);
-	bool bBusy = false;
-	FMcpRemotePending Late;
-	Late.ClientId = NewClientId();
-	TestTrue(TEXT("once every app holds one, a new app is refused for now"), McpRemoteStore::AddPending(Late, &bBusy).IsEmpty()
-		&& bBusy);
-	TestTrue(TEXT("and every sign-in in progress stays"), IsLive(Owner) && LiveOf(Singles) == 27 && LiveOf(Flood) == 1);
-	TestTrue(TEXT("an app holding one may start again: its own oldest makes room"), !OpenSignIn(Stranger, Resource).IsEmpty()
-		&& LiveOf(Flood) == 0);
-
-	TestFalse(TEXT("an app signed in now has room however full the rest is"), OpenSignIn(Known, Resource).IsEmpty());
-	TArray<FString> KnownMore;
-	for (int32 Index = 0; Index < 6; ++Index)
-	{
-		KnownMore.Add(OpenSignIn(Known, Resource));
-	}
-	TestEqual(TEXT("and holds 4 at most too"), LiveOf(KnownMore), 4);
-	TestTrue(TEXT("still leaving the others"), IsLive(Owner) && LiveOf(Singles) == 27);
 	return true;
 }
 

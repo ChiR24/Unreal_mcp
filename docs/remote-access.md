@@ -235,7 +235,8 @@ code, query strings, tokens, session ids, a search's words and a call's paramete
 - **Sign-ins in progress**: 10 minutes each. Anyone who can reach the address can start one for any app, so an app
   holds at most 4 (a fifth replaces its oldest), apps not signed in now share room for 32, and an app's only sign-in
   is never ended to make room for another app's: past that, a new app is answered `temporarily_unavailable` for a few
-  minutes. Apps already signed in, and sign-ins through a connect link, always have room.
+  minutes. Only a sign-in nobody acted on yet makes room: one you were asked about in the editor stays until it ends.
+  Apps already signed in have room of their own, and a sign-in through a connect link always has room.
 
 ## Settings
 

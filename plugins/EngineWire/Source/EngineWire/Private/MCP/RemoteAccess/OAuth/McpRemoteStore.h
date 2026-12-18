@@ -81,9 +81,10 @@ namespace McpRemoteStore
 {
 	/** Keeps a sign-in for 10 minutes; returns its id. An app holds at most 4 (a fifth takes its oldest one's place), and
 	 *  apps not signed in now hold at most 32 in all: past that, a new one takes the place of the asking app's own oldest,
-	 *  else of the oldest of the app holding the most, while that app keeps one. An app's only sign-in never goes for
-	 *  another app's, so with none to give up the new one is refused: empty, with bOutBusy. Apps signed in now (a grant
-	 *  used within the sign-in days) and sign-ins through a live connect link are not held to the 32. */
+	 *  else of the oldest of the app holding the most, while that app keeps one. Only a sign-in nobody acted on yet gives
+	 *  up its place: one the owner was asked about in the editor stays, and so does an app's only one, so with none to
+	 *  give up the new one is refused: empty, with bOutBusy. Apps signed in now (a grant used within the sign-in days)
+	 *  are not held to the 32, and a sign-in through a live connect link to neither limit. */
 	FString AddPending(FMcpRemotePending Pending, bool* bOutBusy = nullptr);
 	bool GetPending(const FString& Id, FMcpRemotePending& Out);
 	/** Copies a live sign-in; an approved one's code is in Out the first time only (the page hands it to the app once). */

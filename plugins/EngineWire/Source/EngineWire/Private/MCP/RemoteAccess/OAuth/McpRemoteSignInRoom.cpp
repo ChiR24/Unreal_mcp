@@ -1,6 +1,8 @@
-// Room for sign-ins in progress. Anyone who can reach the address can start one for any app, so the room is shared by
-// app: one app's sign-ins only ever take the place of its own, apps not signed in now share a room that apps signed in
-// and connect links (the owner's approval) do not use, and an app's only sign-in never goes to make room for another's.
+// Room for sign-ins in progress. Anyone who can reach the address can start one for any app (an app's client_id is
+// public), so only a sign-in nobody acted on yet ever makes room: one the owner was asked about in the editor, one
+// approved and one through a connect link (the owner's approval) stay until they end. One app's sign-ins only ever take
+// the place of its own, apps not signed in now share a room that apps signed in and connect links do not use, and an
+// app's only sign-in never goes to make room for another's.
 #include "MCP/RemoteAccess/OAuth/McpRemoteStorePrivate.h"
 
 #include "HAL/PlatformTime.h"
@@ -15,10 +17,16 @@ constexpr int32 MaxUnknownSignIns = 32;   // of apps not signed in now, in all
 
 struct FHeld
 {
-	int32 Count = 0;
-	FString Oldest;   // the id of its oldest sign-in
+	int32 Count = 0;    // its sign-ins holding room: not through a link, and not yet approved or denied
+	FString Oldest;     // the id of its oldest one nobody acted on yet (Open), the only kind that makes room
 	double OldestAt = TNumericLimits<double>::Max();
 };
+
+bool HoldsRoom(const FMcpRemotePending& Pending)
+{
+	return !Pending.bThroughLink
+		&& (Pending.Status == FMcpRemotePending::EState::Open || Pending.Status == FMcpRemotePending::EState::Waiting);
+}
 
 // Apps holding a grant used within the sign-in days: the apps signed in now.
 TExactMap<bool> SignedInLocked(const FState& S)
@@ -38,27 +46,43 @@ TExactMap<bool> SignedInLocked(const FState& S)
 
 bool MakeSignInRoomLocked(FState& S, const FMcpRemotePending& New)
 {
+	if (New.bThroughLink)
+	{
+		return true;   // the owner's approval, made in the editor: never refused, and never takes another's place
+	}
 	const FString& ClientId = New.ClientId;
 	const TExactMap<bool> SignedIn = SignedInLocked(S);
-	const bool bOwnRoom = New.bThroughLink || SignedIn.Contains(ClientId);   // not held to the unknown apps' room
+	const bool bOwnRoom = SignedIn.Contains(ClientId);   // not held to the unknown apps' room
 	TExactMap<FHeld> ByApp;
 	int32 Unknown = 0;
 	for (const TPair<FString, FMcpRemotePending>& Pair : S.Pending)
 	{
+		if (!HoldsRoom(Pair.Value))
+		{
+			continue;
+		}
 		FHeld& Held = ByApp.FindOrAdd(Pair.Value.ClientId);
 		++Held.Count;
-		if (Pair.Value.CreatedAt < Held.OldestAt)
+		if (Pair.Value.Status == FMcpRemotePending::EState::Open && Pair.Value.CreatedAt < Held.OldestAt)
 		{
 			Held.Oldest = Pair.Key;
 			Held.OldestAt = Pair.Value.CreatedAt;
 		}
-		Unknown += SignedIn.Contains(Pair.Value.ClientId) || Pair.Value.bThroughLink ? 0 : 1;
+		Unknown += SignedIn.Contains(Pair.Value.ClientId) ? 0 : 1;
 	}
 	const FHeld* Own = ByApp.Find(ClientId);
-	if (Own && (Own->Count >= MaxSignInsPerApp || (Unknown >= MaxUnknownSignIns && !bOwnRoom)))
+	const bool bOwnFull = Own && Own->Count >= MaxSignInsPerApp;
+	if (bOwnFull || (Own && Unknown >= MaxUnknownSignIns && !bOwnRoom))
 	{
-		S.Pending.Remove(Own->Oldest);
-		return true;
+		if (!Own->Oldest.IsEmpty())
+		{
+			S.Pending.Remove(Own->Oldest);
+			return true;
+		}
+		if (bOwnFull)
+		{
+			return false;   // the owner was asked about each of them: none goes for a newer one
+		}
 	}
 	if (bOwnRoom || Unknown < MaxUnknownSignIns)
 	{
@@ -70,7 +94,7 @@ bool MakeSignInRoomLocked(FState& S, const FMcpRemotePending& New)
 	{
 		const bool bMore = !Most || Pair.Value.Count > Most->Count
 			|| (Pair.Value.Count == Most->Count && Pair.Value.OldestAt < Most->OldestAt);
-		if (!SignedIn.Contains(Pair.Key) && Pair.Value.Count > 1 && bMore)
+		if (!SignedIn.Contains(Pair.Key) && Pair.Value.Count > 1 && !Pair.Value.Oldest.IsEmpty() && bMore)
 		{
 			Most = &Pair.Value;
 		}
@@ -83,6 +107,7 @@ bool MakeSignInRoomLocked(FState& S, const FMcpRemotePending& New)
 	return true;
 }
 }
+
 
 namespace McpRemoteStore
 {
