@@ -38,6 +38,7 @@ struct FProblem
     double Fill = 0.55;         // one subject: the share of the frame its box spans
     TFunction<double(const FVector& Camera, int32 Subject)> Occluded; // share of the sight lines to it blocked (0-1)
     TFunction<bool(const FVector& Camera)> Inside;                    // a camera there would sit in something solid
+    TFunction<double(const FVector& Camera)> Extra;                   // the caller's own cost of standing there (a region kept to)
 };
 
 struct FShot

@@ -225,10 +225,30 @@ bool UEngineWireSubsystem::HandleControlActorSetVisibility(
     Actors.Add(Found);
   }
 
-  // Every primitive component is mutated too, so each one has to be in the one transaction.
+  // The visibility passes on to the actors attached below: one outside the caller's paths is
+  // changed by it too, so the call is refused whole before anything changes.
+  const TArray<FString> Outside = McpActorsBelowOutside(Actors);
+  if (Outside.Num() > 0) {
+    TSharedPtr<FJsonObject> Details = McpHandlerUtils::CreateResultObject();
+    Details->SetArrayField(TEXT("outside"), McpHandlerUtils::ToJsonStringArray(Outside));
+    SendStandardErrorResponse(
+        this, Socket, RequestId, TEXT("PATH_NOT_PERMITTED"),
+        FString::Printf(TEXT("The visibility passes on to the actors attached below, and %s lie "
+                             "outside the paths this caller may change: detach them first. "
+                             "Nothing changed."),
+                        *FString::Join(Outside, TEXT(", "))),
+        Details);
+    return true;
+  }
+
+  // Every scene component is mutated too, and those of the actors attached below (the root passes
+  // the visibility on), so each one has to be in the one transaction.
   TArray<UObject *> Undoable;
   for (AActor *Actor : Actors) {
     McpAddActorUndoSet(Actor, Undoable);
+    for (AActor *Below : McpActorsBelow(Actor)) {
+      McpAddActorUndoSet(Below, Undoable);
+    }
   }
 
   FMcpScopedEditorTransaction Transaction(
