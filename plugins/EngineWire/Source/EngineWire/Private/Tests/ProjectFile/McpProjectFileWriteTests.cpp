@@ -188,6 +188,31 @@ bool FMcpProjectFileRacesTest::RunTest(const FString& Parameters)
 	for (const FString& Left : Unremoved) Files.Delete(*(Folder / Left), false, true, true);
 	Files.Delete(*(Folder / Name), false, true, true);
 
+	// Another program saves over the name right after the new file is put there ("put"), puts its own file at the staged
+	// name before the move ("checked"), or writes the new file once the one that was there is gone ("removed"): the
+	// replace reports it, that program's bytes stay at the name, and the file that was there, while still aside, stays
+	// beside it, named.
+	for (const TCHAR* When : {TEXT("put"), TEXT("checked"), TEXT("removed")})
+	{
+		Fresh(Theirs);
+		const TArray<FString> Before = Beside(Folder, TEXT("race.dna"), TEXT("mcp-aside"));
+		McpProjectFileOpen::BetweenSteps = [&, When, Swap = Folder / TEXT("swap.tmp")](const TCHAR* Step, const FString&)
+		{
+			const TArray<FString> Staged = Beside(Folder, TEXT("race.dna"), TEXT("mcp-new"));
+			const bool bStaged = FCString::Strcmp(When, TEXT("checked")) == 0;
+			if (FCString::Strcmp(Step, When) != 0 || (bStaged && Staged.Num() != 1)) return;
+			if (FCString::Strcmp(When, TEXT("removed")) == 0) FFileHelper::SaveArrayToFile(Planted, *File);
+			else if (FFileHelper::SaveArrayToFile(Planted, *Swap)) rename(TCHAR_TO_UTF8(*Swap), TCHAR_TO_UTF8(*(bStaged ? Folder / Staged[0] : File)));
+		};
+		const bool bPutOver = McpReplaceProjectFile(File, Ours, Kept, Put, Why);
+		McpProjectFileOpen::BetweenSteps = nullptr;
+		TArray<FString> Out = Beside(Folder, TEXT("race.dna"), TEXT("mcp-aside"));
+		Out.RemoveAll([&Before](const FString& Each) { return Before.Contains(Each); });
+		const bool bAsideKept = FCString::Strcmp(When, TEXT("removed")) == 0 ? Out.Num() == 0 : Out.Num() == 1 && Load(Folder / Out[0]) == Theirs && Why.Contains(Out[0]);
+		TestTrue(FString::Printf(TEXT("replace: another program's file at the name at \"%s\" is reported and stays"), When), !bPutOver && Load(File) == Planted && Why.Contains(TEXT("another program changed what is at the name")) && bAsideKept);
+		for (const FString& Left : Out) Files.Delete(*(Folder / Left), false, true, true);
+	}
+
 	// A program that had the file open writes to it while it is read: the read is refused, so no backup mixes two versions.
 	Fresh(Theirs);
 	const bool bReadMixed = [&] { FEarlyWriter Writer(File, TEXT("read")); return McpReadProjectFile(File, Read, Put, Why); }();

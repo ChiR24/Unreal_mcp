@@ -169,7 +169,8 @@ FString ReadAt(const FString& Root, const FString& Relative, int64 MaxBytes, TAr
 // The new bytes written to a file of their own beside it first; the file there is then moved aside, where no writer
 // that opens it by its name reaches it, compared there through a descriptor held on it, and the new file put in its
 // place only where none is: nothing another writer put at the name is replaced, a file there that is not Expected goes
-// back, and one a program that had it open writes while it is replaced is kept beside it.
+// back, and one a program that had it open writes while it is replaced is kept beside it. A file another program puts
+// or writes at the name as the new one is put there (PutWhereNone) is reported and left as it is.
 FString ReplaceAt(const FString& Root, const FString& Relative, TArrayView<const uint8> Bytes, const FMcpProjectFileStamp& Expected, FMcpProjectFileStamp& OutWritten)
 {
 	if (!Expected.bValid)
@@ -197,10 +198,7 @@ FString ReplaceAt(const FString& Root, const FString& Relative, TArrayView<const
 	else
 	{
 		Step(TEXT("checked"), Aside);
-		bPut = MoveWhereNone(Folder, Made, Leaf);
-		if (!bPut) Why = errno == EEXIST ? FString::Printf(TEXT("%s; the one that was there is kept beside it as %s"), Taken, *Aside) : MoveBack(Folder, Held, Aside, Leaf, TEXT("it could not be put in place"));
-		else Why = RemoveAside(Folder, Leaf, Aside, Held, Expected, false);
-		if (bPut && !Why.IsEmpty()) Why = TEXT("the new bytes are in place, but ") + Why;
+		Why = PutWhereNone(Folder, Made, Leaf, Aside, Held, Expected, New, bPut);
 	}
 	if (File >= 0) close(File);
 	if (bPut) OutWritten = New;

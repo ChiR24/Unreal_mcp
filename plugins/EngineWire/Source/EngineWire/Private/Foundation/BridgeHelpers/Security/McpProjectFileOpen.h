@@ -348,6 +348,23 @@ inline FString RemoveAside(int Folder, const FString& Leaf, const FString& Aside
 	if (!NotExpected(Held, Expected)) return DropSpare(FString());
 	return FString::Printf(TEXT("another program wrote to the file that was there as it was removed, and what it wrote is kept beside it as %s"), *Spare);
 }
+
+// The new file (stamped New, at Made) put at Leaf only where none is, once the file that was there (Held) is checked
+// at Aside; OutPut: it was moved. The name is compared with New right after the move (Step "put") and again once the
+// file that was there is removed, so a file another program put or wrote at the name meanwhile, or put at Made before
+// the move, is reported and left as it is (the file that was there then kept beside it, named, while it is aside).
+inline FString PutWhereNone(int Folder, const FString& Made, const FString& Leaf, const FString& Aside, int Held, const FMcpProjectFileStamp& Expected, const FMcpProjectFileStamp& New, bool& OutPut)
+{
+	OutPut = MoveWhereNone(Folder, Made, Leaf);
+	if (!OutPut) return errno == EEXIST ? FString::Printf(TEXT("%s; the one that was there is kept beside it as %s"), Taken, *Aside) : MoveBack(Folder, Held, Aside, Leaf, TEXT("it could not be put in place"));
+	Step(TEXT("put"), Leaf);
+	const TCHAR* const Changed = TEXT("another program changed what is at the name as the new bytes were put there, and it is left as it is");
+	int Error = 0;
+	if (!(StampIn(Folder, Leaf, Error) == New)) return FString::Printf(TEXT("%s; the file that was there is kept beside it as %s"), Changed, *Aside);
+	const FString Why = RemoveAside(Folder, Leaf, Aside, Held, Expected, false);
+	if (!Why.IsEmpty()) return TEXT("the new bytes are in place, but ") + Why;
+	return StampIn(Folder, Leaf, Error) == New ? FString() : FString(Changed);
+}
 #endif
 
 // The part of AbsolutePath under the project, as the opened file's path spells it (ProjectDir() / "/Saved/x" doubles
