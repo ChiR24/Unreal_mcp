@@ -98,12 +98,13 @@ void PlanBody(const FFootInput& In, const FLegs& Legs, FFootPlan& Plan);
 /** The roll of the trunk about Forward, degrees: the angle of pelvis-to-top in the plane across the body. */
 double TrunkRollDeg(const FVector3d& Pelvis, const FVector3d& Top, const FVector2D& Forward);
 
-/** The solve: an IK Rig written at RigPath (the Full Body IK solver from the pelvis, one goal per foot on its ankle) run
- *  over every key of the plan's input pose, by the EngineWireFullBodyIK module's solver (McpRigSolvers.h), the only one
- *  linking the IK Rig. Output is per key, per bone, component space. */
+/** The solve: an IK Rig named for RigPath (the Full Body IK solver from the pelvis, one goal per foot on its ankle), made
+ *  in the transient package for the caller to move there, run over every key of the plan's input pose by the
+ *  EngineWireFullBodyIK module's solver (McpRigSolvers.h), the only one linking the IK Rig. Output is per key, per bone,
+ *  component space. */
 struct FSolved
 {
-	UObject* Rig = nullptr;               // the IK Rig asset written
+	UObject* Rig = nullptr;               // the IK Rig made, in the transient package until it is moved to its path
 	TArray<TArray<FTransform>> Output;
 	int32 Goals = 0;
 	double Residual = 0.0;                // the farthest a fully held point ends from its target, cm
@@ -111,4 +112,28 @@ struct FSolved
 	FString Error, Code;
 };
 bool SolveFootLock(USkeletalMesh* Mesh, const FFootInput& In, const FLegs& Legs, const FFootPlan& Plan, int32 Iterations, const FString& RigPath, FSolved& Out);
+
+/** The farthest the written clip may lie from the solve at its keys, cm: what physics animation allows its bake. */
+constexpr double MaxFootWriteError = 0.05;
+
+/** A foot lock made and proven, not yet at its paths: the clip and the rig staged in the transient package. */
+struct FFootBake
+{
+	UAnimSequence* Clip = nullptr;
+	FSolved Solved;
+	FClipAudit After;                     // the oracle over the written clip
+	int32 Rounds = 0;
+	double WriteError = 0.0;              // the farthest the clip read back at its keys lies from the solve, cm
+	FString Error, Code;
+};
+/** The plan, the solve (Iterations, its rig named for RigPath) and Source's copy written at KeyRate and proven with Prove;
+ *  a hold the written clip's own plants reach past is stretched over them and all made again, three rounds at most. False
+ *  (Out.Error, Out.Code: FRAME_RATE_REFUSED when the engine holds another rate or length) with nothing kept. */
+bool BakeFootLock(UAnimSequence* Source, USkeletalMesh* Mesh, const FFootInput& In, const FLegs& Legs, FFootPlan& Plan, const FAuditOptions& Prove, int32 KeyRate,
+	int32 Iterations, const FString& RigPath, FFootBake& Out);
+/** The bake's clip moved to OutputPath and its rig to RigPath, each over what is there, and saved. Result gets
+ *  animationPath, seconds, replaced, ikRigPath or ikRigError, ikRigReplaced and saved. False when the clip cannot be placed: both
+ *  are then dropped and the paths keep what they had. */
+bool PlaceFootLock(FFootBake& Bake, UAnimSequence* Source, const FString& OutputPath, const FString& RigPath, const TSharedPtr<FJsonObject>& Result, FString& OutError,
+	FString& OutCode);
 } // namespace McpLocomotion

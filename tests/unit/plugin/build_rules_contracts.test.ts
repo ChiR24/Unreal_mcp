@@ -34,6 +34,15 @@ describe('module rules', () => {
     }
   });
 
+  it('name every FeatureDetection.json path from inside the Engine folder, where Detect looks for it', () => {
+    const table = JSON.parse(readFileSync(join(pluginsRoot, 'EngineWire', 'Source', 'EngineWire', 'FeatureDetection.json'), 'utf8')) as {
+      features: { name: string; paths?: string[] }[];
+    };
+    for (const row of table.features) {
+      for (const path of row.paths ?? []) expect(path, row.name).toMatch(/^(Source|Plugins|Shaders|Config|Content)\/(?!.*\.\.)/);
+    }
+  });
+
   it('keep every warning the target asks for: no lowered shadow errors, no deprecations turned off, no opt-in switch', () => {
     const rules = code(core);
     expect(rules).not.toMatch(/ShadowVariableWarningLevel|DeprecationWarningLevel|MSVCDeprecationWarningLevel/);
