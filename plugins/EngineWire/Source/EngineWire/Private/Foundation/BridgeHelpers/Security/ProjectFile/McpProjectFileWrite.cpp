@@ -1,6 +1,7 @@
 #include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
 
-#include "Foundation/BridgeHelpers/Security/McpProjectFileOpen.h"
+#include "Foundation/BridgeHelpers/Security/ProjectFile/McpProjectFileMove.h"
+#include "Foundation/BridgeHelpers/Security/ProjectFile/McpProjectFileOpen.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "HAL/FileManager.h"
 
@@ -166,10 +167,10 @@ FString ReadAt(const FString& Root, const FString& Relative, int64 MaxBytes, TAr
 		: bSteady ? TEXT("") : TEXT("it changed while it was read, so it is left as it is");
 }
 
-// The new bytes written to a file of their own beside it first; the file there is then moved aside, where no writer
-// that opens it by its name reaches it, compared there through a descriptor held on it, and the new file put in its
-// place only where none is: nothing another writer put at the name is replaced, a file there that is not Expected goes
-// back, and one a program that had it open writes while it is replaced is kept beside it.
+// The new bytes written to a file of their own beside it first; the file there, held open, is compared through that
+// descriptor and its access given to them, and they then take its place (PutInPlace: swapped in as one step where the
+// file system can, so the name never goes empty): nothing another writer put at the name is replaced, and one a
+// program that had it open writes while it is replaced is kept beside it.
 FString ReplaceAt(const FString& Root, const FString& Relative, TArrayView<const uint8> Bytes, const FMcpProjectFileStamp& Expected, FMcpProjectFileStamp& OutWritten)
 {
 	if (!Expected.bValid)
@@ -182,29 +183,25 @@ FString ReplaceAt(const FString& Root, const FString& Relative, TArrayView<const
 	const int Folder = FolderFor(Root, Relative, false, Leaf, Error);
 	if (Folder < 0) return Error == ENOENT ? Gone : FolderRefusal(Error);
 	// Made only where no file is, readable by this user alone until it has the access of the file it replaces.
-	const FString Made = BesideName(Leaf, TEXT("mcp-new"));
+	const FString Made = BesideName(Leaf, TEXT("mcp-swap"));
 	const int File = openat(Folder, TCHAR_TO_UTF8(*Made), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
 	const bool bOwn = File >= 0 && OwnOnly(File), bWritten = bOwn && WriteAll(File, Bytes);
 	struct stat Stat;
 	const FMcpProjectFileStamp New = File >= 0 && fstat(File, &Stat) == 0 ? StampOf(Stat) : FMcpProjectFileStamp();
+	// The file there, opened without following a link or waiting on a pipe: what is checked, and what must be taken out.
+	const int Held = bWritten ? openat(Folder, TCHAR_TO_UTF8(*Leaf), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC) : -1;
+	Error = Held < 0 ? errno : 0;
 	FString Aside, Why;
-	int Held = -1;
 	bool bPut = false;
 	if (!bWritten) Why = File < 0 ? NotOpened : !bOwn ? TEXT("its new file could not be closed to other users, so nothing was changed") : TEXT("the write failed");
-	else if (!MoveAside(Folder, Leaf, Aside, Held, Error)) Why = Error == ENOENT ? Gone : Error == EPERM ? OtherFile : TEXT("it could not be moved aside to be checked");
-	else if (const TCHAR* Other = NotExpected(Held, Expected)) Why = MoveBack(Folder, Held, Aside, Leaf, Other);
-	else if (const TCHAR* Access = KeepAccess(Held, File, Made)) Why = MoveBack(Folder, Held, Aside, Leaf, Access);
-	else
-	{
-		Step(TEXT("checked"), Aside);
-		bPut = MoveWhereNone(Folder, Made, Leaf);
-		if (!bPut) Why = errno == EEXIST ? FString::Printf(TEXT("%s; the one that was there is kept beside it as %s"), Taken, *Aside) : MoveBack(Folder, Held, Aside, Leaf, TEXT("it could not be put in place"));
-		else Why = RemoveAside(Folder, Leaf, Aside, Held, Expected, false);
-		if (bPut && !Why.IsEmpty()) Why = TEXT("the new bytes are in place, but ") + Why;
-	}
-	if (File >= 0) close(File);
+	else if (Held < 0) Why = Error == ENOENT ? Gone : Error == ELOOP ? OtherFile : TEXT("it could not be opened to be checked, and it is left as it is");
+	else if (const TCHAR* Other = NotExpected(Held, Expected)) Why = Other;
+	else if (const TCHAR* Access = KeepAccess(Held, File, Made)) Why = Access;
+	else if ((Why = PutInPlace(Folder, Leaf, Made, Held, Aside, bPut)).IsEmpty()) Why = RemoveAside(Folder, Leaf, Aside, Held, Expected, false);
+	if (bPut && !Why.IsEmpty()) Why = TEXT("the new bytes are in place, but ") + Why;
 	if (bPut) OutWritten = New;
-	else if (File >= 0) unlinkat(Folder, TCHAR_TO_UTF8(*Made), 0); // only the file this call made, part written too
+	else if (File >= 0 && StillAt(Folder, Made, File)) unlinkat(Folder, TCHAR_TO_UTF8(*Made), 0); // only the file this call made, part written too
+	if (File >= 0) close(File);
 	if (Held >= 0) close(Held);
 	close(Folder);
 	return Why;
