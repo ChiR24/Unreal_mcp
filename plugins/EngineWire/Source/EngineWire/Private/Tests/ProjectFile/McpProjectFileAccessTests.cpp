@@ -96,7 +96,7 @@ bool FMcpProjectFileAccessTest::RunTest(const FString& Parameters)
 
 	// A file at the name the new bytes would be made at is not this call's: the replace is refused and it stays.
 	TestTrue(TEXT("set up"), McpWriteProjectFile(File, Theirs, Why) && McpReadProjectFile(File, Read, Kept, Why));
-	const FString Next = NextBeside(TEXT("kept.dna"), TEXT("mcp-swap"));
+	const FString Next = NextBeside(TEXT("kept.dna"), TEXT("mcp-new"));
 	FFileHelper::SaveArrayToFile(Bytes("planted"), *(Folder / Next));
 	TestFalse(TEXT("replace: refused when its new file's name is taken"), McpReplaceProjectFile(File, Ours, Kept, Put, Why));
 	TestTrue(TEXT("replace: the file there and the file at that name stay"), Load(File) == Theirs && Load(Folder / Next) == Bytes("planted"));

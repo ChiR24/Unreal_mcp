@@ -4,8 +4,7 @@
 #include "CoreMinimal.h"
 
 #if WITH_DEV_AUTOMATION_TESTS && !PLATFORM_WINDOWS
-#include "Foundation/BridgeHelpers/Security/ProjectFile/McpProjectFileMove.h"
-#include "Foundation/BridgeHelpers/Security/ProjectFile/McpProjectFileOpen.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectFileOpen.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
