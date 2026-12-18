@@ -35,7 +35,9 @@ inline uint32 BesideMaker(const FString& Name, const FString& Leaf, const TCHAR*
 // file), the new file goes, and the reply says so. Nothing is moved while a running process (this one too) has a file
 // aside from Leaf, nor when more than one stopped replace left one (they are named). A file aside with no new file of
 // its process beside it (one a finished replace could not remove; a remove's has a name of its own) is no replace that
-// stopped half way, and is left. Empty when nothing was put back or named.
+// stopped half way, and is left. Called with Folder locked (LockFolder), so no other replace or remove there moves a
+// file at Leaf aside between the look and the put back (Step "found" between them); a file put at Leaf meanwhile by
+// another program stays, and nothing is put back. Empty when nothing was put back or named.
 inline FString PutBackLeftAside(int Folder, const FString& Leaf)
 {
 	int Error = 0;
@@ -69,6 +71,7 @@ inline FString PutBackLeftAside(int Folder, const FString& Leaf)
 	if (Left.Num() > 1) return FString::Printf(TEXT("no file is at the name, and replaces that did not finish left files beside it, kept there: %s"), *Named);
 	const FString& Aside = Left[0].Key;
 	const FString& New = Left[0].Value;
+	Step(TEXT("found"), Aside);
 	if (!MoveWhereNone(Folder, Aside, Leaf)) return FString::Printf(TEXT("a replace that did not finish left the file that was there beside it as %s, and it could not be put back"), *Aside);
 	const FString Spare = unlinkat(Folder, TCHAR_TO_UTF8(*New), 0) == 0 ? FString::Printf(TEXT("and the new file it never put there (%s) removed"), *New) : FString::Printf(TEXT("and the new file it never put there kept beside it as %s"), *New);
 	return FString::Printf(TEXT("a replace that did not finish had left the file that was there beside it as %s; it was put back at the name first, %s"), *Aside, *Spare);

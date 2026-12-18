@@ -42,7 +42,9 @@ struct FMcpProjectFileStamp
  *  is, so the file stamped is one this write made, its bytes written first under a name of their own beside it and
  *  put at the name with a move that never replaces a file (Windows: opened for no other program and kept only once
  *  all of it is written), so the name never shows part of them and a failed or stopped write leaves nothing there
- *  (a file there by then, another writer's, is refused and left as it is, and nothing is stamped). */
+ *  (a file there by then, another writer's, is refused and left as it is, and nothing is stamped). Where that cannot be
+ *  (a file system that neither moves nor links a file without replacing one; Windows: the file made cannot be set to
+ *  go), it is refused and nothing is written (Windows leaves the empty file it made). */
 ENGINEWIRE_API bool McpWriteProjectFileStamped(const FString& AbsolutePath, TArrayView<const uint8> Bytes, bool bCreate, FMcpProjectFileStamp& OutWritten, FString& OutError);
 
 /** The stamp of the plain file at AbsolutePath inside the project, reached as McpWriteProjectFile reaches it (no link
@@ -82,8 +84,10 @@ ENGINEWIRE_API bool McpReadProjectFile(const FString& AbsolutePath, TArray<uint8
  *  its new file there (its process no longer running and both files still beside the name, the names marking a long
  *  name with a hash of the whole; never while a running process has a file aside from it) is undone: that file is
  *  put back at the name, the new file removed, and nothing is written, the reply naming them. A remove moves a file
- *  aside under a name of its own, which this never puts back. What a step uses to write over a file it kept, and to
- *  put a kept file back over its own. */
+ *  aside under a name of its own, which this never puts back. POSIX: a replace or remove holds a lock on the folder
+ *  from its first step to its last, so none runs between another's steps; one that waits for it too long is refused,
+ *  nothing changed (where the file system keeps no such lock, the replace goes on and puts nothing back). What a step
+ *  uses to write over a file it kept, and to put a kept file back over its own. */
 ENGINEWIRE_API bool McpReplaceProjectFile(const FString& AbsolutePath, TArrayView<const uint8> Bytes, const FMcpProjectFileStamp& Expected, FMcpProjectFileStamp& OutWritten, FString& OutError);
 
 /** Removes the file at AbsolutePath inside the project only while it is still the file Made stamps, reached the same way
@@ -94,6 +98,6 @@ ENGINEWIRE_API bool McpReplaceProjectFile(const FString& AbsolutePath, TArrayVie
  *  lets no other program write it meanwhile): true when it was removed or nothing is there; false with OutError when
  *  another file is there now (another writer's: left as it is), a program that had it open wrote to it as it went (what
  *  it wrote kept beside it, named), no second name could be made to keep such a write by (put back), another file is at
- *  its aside name, or the path leaves the project. What a step undoes when it made a file where there
- *  was none. */
+ *  its aside name, another replace or remove in the folder held it too long (as for McpReplaceProjectFile), or the path
+ *  leaves the project. What a step undoes when it made a file where there was none. */
 ENGINEWIRE_API bool McpRemoveProjectFile(const FString& AbsolutePath, const FMcpProjectFileStamp& Made, FString& OutError);

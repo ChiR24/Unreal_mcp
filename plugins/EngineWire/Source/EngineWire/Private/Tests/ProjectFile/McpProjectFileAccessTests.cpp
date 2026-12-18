@@ -102,6 +102,27 @@ bool FMcpProjectFileAccessTest::RunTest(const FString& Parameters)
 		After.SetNumZeroed(Acl.Num() + 64);
 		After.SetNum(FMath::Max(0, int32(getxattr(TCHAR_TO_UTF8(*File), "system.posix_acl_access", After.GetData(), After.Num()))));
 		TestTrue(FString::Printf(TEXT("replace: refused when the list of the file there changes as it is copied (%s)"), *Why), !bWider && Load(File) == Theirs && After == Wider);
+		// The list of the file there changes, or its mode does (which changes the list's mask), after its mode was read and
+		// before its list is read again ("sampled"): those reads are no one state of it, so nothing is given to the new
+		// bytes (closed to other users, and so they stay until they go) and the replace is refused, the file put back.
+		for (const bool bList : {true, false})
+		{
+			TestTrue(TEXT("set up"), McpWriteProjectFile(File, Theirs, Why) && setxattr(TCHAR_TO_UTF8(*File), "system.posix_acl_access", Acl.GetData(), Acl.Num(), 0) == 0 && McpReadProjectFile(File, Read, Kept, Why));
+			bool bChanged = false, bClosed = false, bGiven = false;
+			McpProjectFileOpen::BetweenSteps = [&](const TCHAR* Step, const FString& Made)
+			{
+				const TArray<FString> Aside = Beside(Folder, TEXT("kept.dna"), TEXT("mcp-aside"));
+				bGiven = bGiven || FCString::Strcmp(Step, TEXT("access")) == 0;
+				if (bChanged || FCString::Strcmp(Step, TEXT("sampled")) != 0 || Aside.Num() != 1) return;
+				const FTCHARToUTF8 At(*(Folder / Aside[0])), New(*(Folder / Made));
+				bChanged = bList ? setxattr(At.Get(), "system.posix_acl_access", Wider.GetData(), Wider.Num(), 0) == 0 : chmod(At.Get(), 0600) == 0;
+				bClosed = stat(New.Get(), &Stat) == 0 && (Stat.st_mode & 077) == 0 && getxattr(New.Get(), "system.posix_acl_access", nullptr, 0) < 0;
+			};
+			const bool bMixed = McpReplaceProjectFile(File, Ours, Kept, Put, Why);
+			McpProjectFileOpen::BetweenSteps = nullptr;
+			TestTrue(FString::Printf(TEXT("replace: refused, nothing given to the new bytes, when the %s of the file there changes between its reads (%s)"), bList ? TEXT("list") : TEXT("mode"), *Why),
+				bChanged && bClosed && !bGiven && !bMixed && Load(File) == Theirs && Beside(Folder, TEXT("kept.dna"), TEXT("mcp-")).Num() == 0);
+		}
 		// A file with no list of its own, in a folder whose default list names user 1234: the new bytes take none from it.
 		const FString Plain = Folder / TEXT("plain.dna");
 		const bool bDefault = setxattr(TCHAR_TO_UTF8(*Folder), "system.posix_acl_default", Acl.GetData(), Acl.Num(), 0) == 0 && McpWriteProjectFile(Plain, Theirs, Why);

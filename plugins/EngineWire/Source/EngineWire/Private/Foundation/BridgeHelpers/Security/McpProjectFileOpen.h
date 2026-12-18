@@ -7,8 +7,8 @@
 // that never replaces a file (renameat2 RENAME_NOREPLACE, renameatx_np RENAME_EXCL), so a file is checked where no
 // writer that opens it by its name reaches it, through a descriptor held on it, and nothing another writer put at a
 // name is ever replaced; new bytes put in a file's place first get who may read and write it. The names made beside a
-// file (.<leaf>.mcp-aside-, -gone-, -new-, -kept-<process>-<n>; a leaf too long for that cut and marked with a hash of
-// the whole) are this writer's own: another program never writes them (one that renames onto them could as well
+// file (.<leaf>.mcp-aside-, -gone-, -new-, -kept-<process>-<n>; a leaf too long for that, or ending as such a mark,
+// cut and marked with a hash of the whole) are this writer's own: another program never writes them (one that renames onto them could as well
 // remove the file itself).
 
 #include "CoreMinimal.h"
@@ -47,7 +47,9 @@ inline const TCHAR* const InUse = TEXT("another program has it open for writing,
 // so a test acts as another program would: "read" (the bytes read, about to stamp the file again), "aside" (about to
 // move the file there), "access" (the new file's owner and access list given, its mode next; the new file's name),
 // "checked" (moved there and compared, about to be put in place or removed), "put" (just put at the name), "removed"
-// (just removed) and "staged" (a first file's bytes written beside the name, about to be put there).
+// (just removed), "staged" (a first file's bytes written beside the name, about to be put there), "found" (a put-back
+// found what a stopped replace left aside, about to put it back; its name) and "sampled" (the mode of the file there
+// read between two reads of its access list, before the second; the new file's name).
 inline TFunction<void(const TCHAR* Step, const FString& Name)> BetweenSteps;
 #endif
 inline void Step(const TCHAR* Name, const FString& At)
@@ -201,11 +203,14 @@ inline FMcpProjectFileStamp StampIn(int Folder, const FString& Name, int& Error)
 
 // The name beside Leaf that ends in Tail: "." + Leaf + Tail, or where that would pass the 255 bytes a name holds, Leaf
 // cut (at a whole character) and marked with "~" and 16 hex digits of the SHA-1 of the whole Leaf, so two long leaves
-// that share what is kept of them never share a name beside them.
+// that share what is kept of them never share a name beside them. A Leaf that itself ends as such a mark does is
+// marked too, so a whole leaf's name never is a cut leaf's.
 inline FString BesideWith(const FString& Leaf, const FString& Tail)
 {
 	const FTCHARToUTF8 LeafBytes(*Leaf), TailBytes(*Tail);
-	if (1 + LeafBytes.Length() + TailBytes.Length() <= 255) return TEXT(".") + Leaf + Tail;
+	bool bEndsMarked = Leaf.Len() >= 17 && Leaf[Leaf.Len() - 17] == TEXT('~');
+	for (int32 Index = Leaf.Len() - 16; bEndsMarked && Index < Leaf.Len(); ++Index) bEndsMarked = FChar::IsHexDigit(Leaf[Index]);
+	if (!bEndsMarked && 1 + LeafBytes.Length() + TailBytes.Length() <= 255) return TEXT(".") + Leaf + Tail;
 	uint8 Digest[20];
 	FSHA1::HashBuffer(LeafBytes.Get(), uint32(LeafBytes.Length()), Digest);
 	uint64 Whole = 0;
