@@ -11,8 +11,11 @@ install and no account to make. To use another tunnel, give its address as the *
 It is switched on for one machine at a time. **Allow Remote Clients** is saved in the project's `Config/DefaultGame.ini`,
 which source control shares, but it lets apps in only on a machine where it was switched on in the editor (recorded in
 `Saved/MCP/remote-access-switch.txt`, which source control leaves out). A teammate's checkout of a project that has it on
-stays closed, with no tunnel, until they switch it on in **Connect AI apps** themselves. An editor that apps already signed
-in to, on a machine with no such record yet, counts as switched on.
+stays closed, with no tunnel, until they switch it on in **Connect AI apps** themselves. An editor where remote access was
+used before, on a machine with no such record yet, counts as switched on: apps signed in or registered there, or the
+built-in tunnel ran (all kept in `Saved/MCP`). Otherwise, with Allow Remote Clients on, the Output Log says at start that
+it is not switched on on this machine; scoped tokens alone leave no such sign, so an editor used only with them is
+switched on again in **Connect AI apps**.
 
 **On this page:** [How it works](#how-it-works) · [Set it up](#set-it-up) · [If an app does not connect](#if-an-app-does-not-connect) ·
 [What a remote app can and cannot do](#what-a-remote-app-can-and-cannot-do) · [How it is secured](#how-it-is-secured) ·

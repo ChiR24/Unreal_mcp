@@ -37,9 +37,13 @@ namespace McpRemoteConfig
 
 	/** Called once when the editor starts serving: ENGINEWIRE_REMOTE_URL set to a URL allows remote clients for this run
 	 *  only (Allow Remote Clients For This Run, never saved), and leaves the saved Allow Remote Clients as it is, so no
-	 *  settings save made during the run can carry it into the next start. An editor that apps signed in to before
-	 *  remote access had to be switched on on each machine counts as switched on here. */
+	 *  settings save made during the run can carry it into the next start. Calls CarryOverEarlierUse. */
 	void ApplyEnvironment();
+
+	/** Before each machine had a switch, Allow Remote Clients alone switched remote access on. Where it is on and this
+	 *  machine has no record yet, remote access used here before (apps signed in or registered, or the built-in tunnel's
+	 *  files, all in Saved/MCP) counts as switched on; without that, the Output Log says where to switch it on. */
+	void CarryOverEarlierUse();
 
 	/** Whether remote access was switched on on this machine. Allow Remote Clients is saved in the project's
 	 *  DefaultGame.ini, which source control gives every teammate, so it lets cloud apps in only where someone switched

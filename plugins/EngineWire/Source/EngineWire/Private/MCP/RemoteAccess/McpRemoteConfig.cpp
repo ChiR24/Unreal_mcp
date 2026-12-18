@@ -28,10 +28,14 @@ FCriticalSection GOnHereMutex;
 FString GMachineFolder;  // a test's folder in place of Saved/MCP
 std::atomic<int32> GSettingsTests{0};  // tests holding the settings changed (FSettingsTestScope)
 
+FString MachineFolderLocked()
+{
+	return GMachineFolder.IsEmpty() ? FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("MCP")) : GMachineFolder;
+}
+
 FString MachineSwitchFileLocked()
 {
-	const FString Folder = GMachineFolder.IsEmpty() ? FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("MCP")) : GMachineFolder;
-	return FPaths::Combine(Folder, TEXT("remote-access-switch.txt"));
+	return FPaths::Combine(MachineFolderLocked(), TEXT("remote-access-switch.txt"));
 }
 
 int32 ReadMachineSwitch()
@@ -191,20 +195,34 @@ void ApplyEnvironment()
 	{
 		return;
 	}
-	// Apps signed in here before the switch was this machine's: the owner had switched remote access on in this editor.
-	const UEngineWireRemoteAccessSettings* Settings = GetDefault<UEngineWireRemoteAccessSettings>();
-	if (Settings && Settings->bAllowRemoteClients && ReadMachineSwitch() == 2 && McpRemoteStore::ListGrants().Num() > 0)
+	if (!FPlatformMisc::GetEnvironmentVariable(TEXT("ENGINEWIRE_REMOTE_URL")).TrimStartAndEnd().IsEmpty())
 	{
-		SetOnForThisMachine(true);
-		UE_LOG(LogMcpRemoteAccess, Log, TEXT("Remote access: apps signed in to this editor before, so it counts as switched on on this machine."));
+		// Held apart from Allow Remote Clients, which every settings save writes out: this run only.
+		GetMutableDefault<UEngineWireRemoteAccessSettings>()->bAllowRemoteClientsThisRun = true;
+		NoteSettingsEdited();
 	}
-	if (FPlatformMisc::GetEnvironmentVariable(TEXT("ENGINEWIRE_REMOTE_URL")).TrimStartAndEnd().IsEmpty())
+	CarryOverEarlierUse();
+}
+
+void CarryOverEarlierUse()
+{
+	const UEngineWireRemoteAccessSettings* Settings = GetDefault<UEngineWireRemoteAccessSettings>();
+	if (!Settings || !Settings->bAllowRemoteClients || ReadMachineSwitch() != 2)
 	{
 		return;
 	}
-	// Held apart from Allow Remote Clients, which every settings save writes out: this run only.
-	GetMutableDefault<UEngineWireRemoteAccessSettings>()->bAllowRemoteClientsThisRun = true;
-	NoteSettingsEdited();
+	const FString Folder = [] { FScopeLock Lock(&GOnHereMutex); return MachineFolderLocked(); }();
+	if (McpRemoteStore::ListGrants().Num() > 0 || IFileManager::Get().FileExists(*FPaths::Combine(Folder, TEXT("remote-clients.json")))
+		|| IFileManager::Get().DirectoryExists(*FPaths::Combine(Folder, TEXT("tunnel"))))
+	{
+		SetOnForThisMachine(true);
+		UE_LOG(LogMcpRemoteAccess, Log, TEXT("Remote access was used in this editor before (apps signed in or registered, or the ")
+			TEXT("built-in tunnel ran), so it counts as switched on on this machine."));
+		return;
+	}
+	UE_CLOG(!Settings->AllowsRemoteClients(), LogMcpRemoteAccess, Display, TEXT("Remote access: Allow Remote Clients is on in ")
+		TEXT("the project's settings, which source control shares, but it was not switched on on this machine, so cloud AI ")
+		TEXT("apps and scoped tokens from outside are refused here. Switch it on in Tools > Connect AI Apps."));
 }
 
 bool IsOnForThisMachine()
