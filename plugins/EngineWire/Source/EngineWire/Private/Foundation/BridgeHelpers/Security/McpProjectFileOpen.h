@@ -46,8 +46,8 @@ inline const TCHAR* const InUse = TEXT("another program has it open for writing,
 #if WITH_DEV_AUTOMATION_TESTS
 // Tests only: called at the steps of a read, replace or remove (POSIX), with the name beside the file it acts on there,
 // so a test acts as another program would: "read" (the bytes read, about to stamp the file again), "aside" (about to
-// move the file there), "checked" (moved there and compared, about to be put in place or removed) and "removed" (just
-// removed).
+// move the file there), "access" (the new file's owner and access list given, its mode next; the new file's name),
+// "checked" (moved there and compared, about to be put in place or removed) and "removed" (just removed).
 inline TFunction<void(const TCHAR* Step, const FString& Name)> BetweenSteps;
 #endif
 inline void Step(const TCHAR* Name, const FString& At)
@@ -273,31 +273,33 @@ inline bool OwnOnly(int File)
 #endif
 }
 
-// Who may read and write the file held as From (its owner and group, its mode bits, and its access list where the
-// file system keeps one) given to the file To before To takes its place: nullptr, or why it could not be all of it.
-inline const TCHAR* KeepAccess(int From, int To)
+// Who may read and write the file held as From (its owner and group, its access list where the file system keeps one,
+// then its mode bits) given to the new file To (named Made) before To takes its place: nullptr, or why it could not be
+// all of it. The list goes on before the mode, so To never lets anyone in that From does not: the mode alone would
+// open the group's class to the list's mask, wider than a group entry the list keeps tighter.
+inline const TCHAR* KeepAccess(int From, int To, const FString& Made)
 {
 	const TCHAR* const Refused = TEXT("the new bytes could not be given the access the file there has, so it is left as it is");
 	struct stat Was, Now;
 	if (fstat(From, &Was) != 0 || fstat(To, &Now) != 0) return Refused;
 	if ((Was.st_uid != Now.st_uid || Was.st_gid != Now.st_gid) && fchown(To, Was.st_uid, Was.st_gid) != 0) return Refused;
-	if (fchmod(To, Was.st_mode & 07777) != 0) return Refused;
 #if PLATFORM_LINUX
 	const char* const Acl = "system.posix_acl_access";
-	const ssize_t Size = fgetxattr(From, Acl, nullptr, 0);
-	if (Size < 0) return errno == ENODATA || errno == ENOTSUP ? nullptr : Refused; // none beyond the mode bits
 	TArray<uint8> Entries;
-	Entries.SetNumUninitialized(int32(Size));
-	const ssize_t Got = fgetxattr(From, Acl, Entries.GetData(), Entries.Num());
-	if (Got < 0 || fsetxattr(To, Acl, Entries.GetData(), size_t(Got), 0) != 0) return Refused;
+	const ssize_t Size = fgetxattr(From, Acl, nullptr, 0);
+	if (Size < 0 && errno != ENODATA && errno != ENOTSUP) return Refused; // ENODATA, ENOTSUP: none beyond the mode bits
+	Entries.SetNumUninitialized(int32(FMath::Max<ssize_t>(Size, 0)));
+	const ssize_t Got = Size < 0 ? 0 : fgetxattr(From, Acl, Entries.GetData(), Entries.Num());
+	if (Got < 0 || (Got > 0 && fsetxattr(To, Acl, Entries.GetData(), size_t(Got), 0) != 0)) return Refused;
 #elif PLATFORM_APPLE
 	const acl_t Entries = acl_get_fd_np(From, ACL_TYPE_EXTENDED);
-	if (!Entries) return errno == ENOENT || errno == ENOTSUP ? nullptr : Refused; // none beyond the mode bits
-	const bool bSet = acl_set_fd_np(To, Entries, ACL_TYPE_EXTENDED) == 0;
-	acl_free(Entries);
+	if (!Entries && errno != ENOENT && errno != ENOTSUP) return Refused; // ENOENT, ENOTSUP: none beyond the mode bits
+	const bool bSet = !Entries || acl_set_fd_np(To, Entries, ACL_TYPE_EXTENDED) == 0;
+	if (Entries) acl_free(Entries);
 	if (!bSet) return Refused;
 #endif
-	return nullptr;
+	Step(TEXT("access"), Made);
+	return fchmod(To, Was.st_mode & 07777) == 0 ? nullptr : Refused;
 }
 
 // Whether Name in Folder still names the file held as Held (its device and inode), so a file another program put at a
@@ -324,45 +326,27 @@ inline FString MoveBack(int Folder, int Held, const FString& Aside, const FStrin
 	return FString::Printf(TEXT("%s; %s, so it is kept beside it as %s"), Why, errno == EEXIST ? TEXT("another file was put there meanwhile") : TEXT("it could not be put back"), *Aside);
 }
 
-// What the file held open holds now copied to a file of its own beside Leaf: its name, or empty when it could not be.
-inline FString CopyBeside(int Folder, const FString& Leaf, int Held)
-{
-	const FString Name = BesideName(Leaf, TEXT("mcp-kept"));
-	// The copy has the access of the file it copies before a byte of it is written.
-	const int Out = openat(Folder, TCHAR_TO_UTF8(*Name), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
-	TArray<uint8> Buffer;
-	Buffer.SetNumUninitialized(1 << 16);
-	ssize_t Got = Out >= 0 && OwnOnly(Out) && !KeepAccess(Held, Out) ? 1 : -1;
-	for (off_t At = 0; Out >= 0 && Got > 0; At += Got)
-	{
-		Got = pread(Held, Buffer.GetData(), Buffer.Num(), At);
-		if (Got > 0 && !WriteAll(Out, TArrayView<const uint8>(Buffer.GetData(), int32(Got)))) Got = -1;
-	}
-	if (Out >= 0) close(Out);
-	if (Out >= 0 && Got < 0) unlinkat(Folder, TCHAR_TO_UTF8(*Name), 0); // a part copy is not what was written
-	return Out >= 0 && Got == 0 ? Name : FString();
-}
-
 // The file moved aside (Aside, held open as Held) removed while it is still Expected and still at Aside: a program that
 // had it open before it was moved can still write it, so it is compared again right before it goes (changed: put back
 // at Leaf with bPutBack, else kept at Aside, and the text says so) and right after (changed as it went: what was written
 // is kept beside Leaf, named); a file another program put at Aside is left as it is. Before it goes it gets a second
 // name beside Leaf (a hard link: the same file, its access too), so what is written into it as it goes keeps a name
-// until the check after; on a file system with no hard links it is copied then instead. Empty when it went unchanged.
+// until the check after; where none can be made (a file system with no hard links, the name taken) it does not go: put
+// back with bPutBack, else kept at Aside. Empty when it went unchanged.
 inline FString RemoveAside(int Folder, const FString& Leaf, const FString& Aside, int Held, const FMcpProjectFileStamp& Expected, bool bPutBack)
 {
 	const TCHAR* const Wrote = TEXT("another program wrote to it since it was checked, and it is left as it is");
 	if (NotExpected(Held, Expected)) return bPutBack ? MoveBack(Folder, Held, Aside, Leaf, Wrote) : FString::Printf(TEXT("another program wrote to the file that was there since it was checked, and it is kept beside it as %s"), *Aside);
 	if (!StillAt(Folder, Aside, Held)) return FString::Printf(TEXT("%s not removed: %s"), bPutBack ? TEXT("it was") : TEXT("the file that was there was"), *AsideTaken(Aside));
 	const FString Spare = BesideName(Leaf, TEXT("mcp-kept"));
-	const bool bSpare = linkat(Folder, TCHAR_TO_UTF8(*Aside), Folder, TCHAR_TO_UTF8(*Spare), 0) == 0;
+	const TCHAR* const NoSpare = TEXT("it could not be given a second name to keep what a program still writing it adds, so it was not removed");
+	if (linkat(Folder, TCHAR_TO_UTF8(*Aside), Folder, TCHAR_TO_UTF8(*Spare), 0) != 0) return bPutBack ? MoveBack(Folder, Held, Aside, Leaf, NoSpare) : FString::Printf(TEXT("the file that was there: %s, and is kept beside it as %s"), NoSpare, *Aside);
 	// Why, the second name gone first (when it still names the file).
-	const auto DropSpare = [&](const FString& Why) { if (bSpare && StillAt(Folder, Spare, Held)) unlinkat(Folder, TCHAR_TO_UTF8(*Spare), 0); return Why; };
+	const auto DropSpare = [&](const FString& Why) { if (StillAt(Folder, Spare, Held)) unlinkat(Folder, TCHAR_TO_UTF8(*Spare), 0); return Why; };
 	if (unlinkat(Folder, TCHAR_TO_UTF8(*Aside), 0) != 0) return DropSpare(bPutBack ? MoveBack(Folder, Held, Aside, Leaf, TEXT("it could not be removed")) : FString::Printf(TEXT("the file that was there could not be removed, and is kept beside it as %s"), *Aside));
 	Step(TEXT("removed"), Aside);
 	if (!NotExpected(Held, Expected)) return DropSpare(FString());
-	const FString Kept = bSpare ? Spare : CopyBeside(Folder, Leaf, Held);
-	return FString::Printf(TEXT("another program wrote to the file that was there as it was removed, and what it wrote %s"), Kept.IsEmpty() ? TEXT("could not be kept") : *(TEXT("is kept beside it as ") + Kept));
+	return FString::Printf(TEXT("another program wrote to the file that was there as it was removed, and what it wrote is kept beside it as %s"), *Spare);
 }
 #endif
 

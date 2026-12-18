@@ -193,7 +193,7 @@ FString ReplaceAt(const FString& Root, const FString& Relative, TArrayView<const
 	if (!bWritten) Why = File < 0 ? NotOpened : !bOwn ? TEXT("its new file could not be closed to other users, so nothing was changed") : TEXT("the write failed");
 	else if (!MoveAside(Folder, Leaf, Aside, Held, Error)) Why = Error == ENOENT ? Gone : Error == EPERM ? OtherFile : TEXT("it could not be moved aside to be checked");
 	else if (const TCHAR* Other = NotExpected(Held, Expected)) Why = MoveBack(Folder, Held, Aside, Leaf, Other);
-	else if (const TCHAR* Access = KeepAccess(Held, File)) Why = MoveBack(Folder, Held, Aside, Leaf, Access);
+	else if (const TCHAR* Access = KeepAccess(Held, File, Made)) Why = MoveBack(Folder, Held, Aside, Leaf, Access);
 	else
 	{
 		Step(TEXT("checked"), Aside);

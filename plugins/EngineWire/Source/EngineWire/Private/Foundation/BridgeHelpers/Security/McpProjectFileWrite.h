@@ -51,8 +51,9 @@ ENGINEWIRE_API bool McpReadProjectFile(const FString& AbsolutePath, TArray<uint8
  *  unset: only where no file is), compared and replaced as one step. POSIX: the bytes go to a file of their own beside
  *  it, closed to other users before a byte is in it (no access list passed down from the folder), the file there is
  *  moved aside within its folder (where no writer that opens it by its name reaches it) and compared through a
- *  descriptor held on it, the new file given its owner, group, mode bits and access list (refused, the file left as it
- *  is, when it cannot be), and put at the name only where none is (moves that never replace a file); a file that is not
+ *  descriptor held on it, the new file given its owner and group, then its access list, then its mode bits (so it never
+ *  lets in anyone the file there does not; refused, the file left as it is, when it cannot be), and put at the name only
+ *  where none is (moves that never replace a file); a file that is not
  *  Expected goes back, and one a program that had it open writes while it is replaced is kept beside it, named. What
  *  such a program writes through that open after the last check (right after the file is removed) reaches the removed
  *  file and is not kept, as after any save that renames a file over another. The name it is moved aside to is this
@@ -61,7 +62,8 @@ ENGINEWIRE_API bool McpReadProjectFile(const FString& AbsolutePath, TArray<uint8
  *  handle that lets no other program write, rename or remove it meanwhile (one that has it open for writing fails the
  *  open). OutWritten stamps the file put there, whenever it was put. False with OutError, changing nothing another
  *  writer made, otherwise: another file there now, none there any more, a file put there meanwhile (the one that was
- *  there kept beside it, named), a write to the file replaced as it was replaced (kept beside it, named), or another
+ *  there kept beside it, named), a write to the file replaced as it was replaced (kept beside it, named), no second name
+ *  to keep such a write by (a file system with no hard links: the one that was there kept beside it, named), or another
  *  file at its aside name (left there, named). What a step
  *  uses to write over a file it kept, and to put a kept file back over its own. */
 ENGINEWIRE_API bool McpReplaceProjectFile(const FString& AbsolutePath, TArrayView<const uint8> Bytes, const FMcpProjectFileStamp& Expected, FMcpProjectFileStamp& OutWritten, FString& OutError);
@@ -73,6 +75,7 @@ ENGINEWIRE_API bool McpReplaceProjectFile(const FString& AbsolutePath, TArrayVie
  *  write through an earlier open after the last check not kept; Windows: through one handle that
  *  lets no other program write it meanwhile): true when it was removed or nothing is there; false with OutError when
  *  another file is there now (another writer's: left as it is), a program that had it open wrote to it as it went (what
- *  it wrote kept beside it, named), another file is at its aside name, or the path leaves the project. What a step undoes when it made a file where there
+ *  it wrote kept beside it, named), no second name could be made to keep such a write by (put back), another file is at
+ *  its aside name, or the path leaves the project. What a step undoes when it made a file where there
  *  was none. */
 ENGINEWIRE_API bool McpRemoveProjectFile(const FString& AbsolutePath, const FMcpProjectFileStamp& Made, FString& OutError);
