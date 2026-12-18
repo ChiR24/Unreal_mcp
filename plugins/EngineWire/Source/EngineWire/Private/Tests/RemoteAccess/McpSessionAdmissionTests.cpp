@@ -2,9 +2,10 @@
 // outside hold at most half the sessions: at their share, an app holding two more than the new one's gives up its
 // oldest without a call running, else the new one's own oldest makes room, so the share splits evenly and no app keeps
 // another out; a session that admitted a call after the open calls were listed is never the one that leaves (the new
-// session is refused instead). At the cap an abandoned session goes first, then one idle long enough, never one with a call or a
-// stream open. A session is used through one door only; a request acts as the principal it resolved, whatever another
-// request on the same session stored; and an app from outside has one rate window, keyed by its principal alone.
+// session is refused instead), and sessions of the share left idle keep no app out. At the cap an abandoned session
+// goes first, then one idle long enough, never one with a call or a stream open. A session is used through one door
+// only; a request acts as the principal it resolved, whatever another request on the same session stored; and an app
+// from outside has one rate window, keyed by its principal alone.
 
 #include "MCP/Transport/McpNativeSessionAdmission.h"
 
@@ -209,6 +210,23 @@ bool FMcpSessionEvenShareTest::RunTest(const FString& Parameters)
 		FString(TEXT("owners-0")));
 	TestEqual(TEXT("an owner differing only in letter case is another app"),
 		McpSessionAdmission::Decide(Sessions, true, TEXT("remote:oauth:G_OWNERS"), 40, Now).Replaced, FString(TEXT("reader-0")));
+
+	// Eight apps at one session each (an app that signed in again is another grant), all left idle: a ninth is not kept
+	// out, while sessions in use keep their places.
+	Sessions.Reset();
+	for (int32 Index = 0; Index < McpSessionAdmission::MaxRemoteSessions; ++Index)
+	{
+		Sessions.Add(Slot(FString::Printf(TEXT("single-%d"), Index), true, 300.0 + Index, false,
+			*FString::Printf(TEXT("remote:oauth:g_single%d"), Index)));
+	}
+	TestEqual(TEXT("eight apps holding one idle session each: a new app takes the one idle longest"),
+		McpSessionAdmission::Decide(Sessions, true, Other, 40, Now).Replaced, FString(TEXT("single-7")));
+	for (FMcpSessionSlot& Single : Sessions)
+	{
+		Single.LastActivity = Now - 30.0;
+	}
+	TestTrue(TEXT("each active within two minutes: it is refused"),
+		McpSessionAdmission::Decide(Sessions, true, Other, 40, Now).Result == EMcpSessionAdmission::RemoteFull);
 	return true;
 }
 

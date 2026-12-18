@@ -60,6 +60,22 @@ FString LeastRecentlyActive(const TArray<FMcpSessionSlot>& Sessions, uint64 Snap
 	}
 	return Oldest;
 }
+
+// A session with no work to lose: an abandoned one first (initialized, never used), then one idle long enough; never one
+// with a call or a notification stream open. bRemoteOnly: of the apps signed in from outside only.
+FString Reclaimable(const TArray<FMcpSessionSlot>& Sessions, uint64 SnapshotSeq, double Now, bool bRemoteOnly)
+{
+	using namespace McpSessionAdmission;
+	const FString Abandoned = LeastRecentlyActive(Sessions, SnapshotSeq, [Now, bRemoteOnly](const FMcpSessionSlot& Slot)
+	{
+		return (Slot.bRemote || !bRemoteOnly) && !Slot.bLive && !Slot.bUsed && Slot.InitializedAt > 0.0
+			&& Now - Slot.InitializedAt >= AbandonedGraceSeconds;
+	});
+	return !Abandoned.IsEmpty() ? Abandoned : LeastRecentlyActive(Sessions, SnapshotSeq, [Now, bRemoteOnly](const FMcpSessionSlot& Slot)
+	{
+		return (Slot.bRemote || !bRemoteOnly) && !Slot.bLive && Now - Slot.LastActivity >= IdleReclaimSeconds;
+	});
+}
 }
 
 namespace McpSessionAdmission
@@ -88,7 +104,8 @@ FMcpSessionAdmissionDecision Decide(const TArray<FMcpSessionSlot>& Sessions, boo
 		{
 			// A chat app opens a session per conversation and seldom ends one (and keeps a notification stream open on
 			// each): an app holding two more than this one gives up its oldest without a call running, else this app's
-			// own oldest makes room for its newest. Either leaves the table under the cap.
+			// own oldest makes room for its newest, else, as at the cap, one of another app's with no work to lose. Each
+			// leaves the table under the cap.
 			Decision.Replaced = TakenFromLargerApp(Sessions, Owner, SnapshotSeq);
 			if (Decision.Replaced.IsEmpty())
 			{
@@ -96,6 +113,10 @@ FMcpSessionAdmissionDecision Decide(const TArray<FMcpSessionSlot>& Sessions, boo
 				{
 					return Slot.bRemote && !Slot.bCallInFlight && Slot.Owner.Equals(Owner, ESearchCase::CaseSensitive);
 				});
+			}
+			if (Decision.Replaced.IsEmpty())
+			{
+				Decision.Replaced = Reclaimable(Sessions, SnapshotSeq, Now, true);
 			}
 			Decision.Result = Decision.Replaced.IsEmpty() ? EMcpSessionAdmission::RemoteFull : EMcpSessionAdmission::Open;
 			Decision.bRemoteShare = !Decision.Replaced.IsEmpty();
@@ -106,19 +127,7 @@ FMcpSessionAdmissionDecision Decide(const TArray<FMcpSessionSlot>& Sessions, boo
 	{
 		return Decision;
 	}
-	// An abandoned session first (initialized, never used), then one idle long enough to have no work to lose; never one
-	// with a call or a notification stream open.
-	Decision.Replaced = LeastRecentlyActive(Sessions, SnapshotSeq, [Now](const FMcpSessionSlot& Slot)
-	{
-		return !Slot.bLive && !Slot.bUsed && Slot.InitializedAt > 0.0 && Now - Slot.InitializedAt >= AbandonedGraceSeconds;
-	});
-	if (Decision.Replaced.IsEmpty())
-	{
-		Decision.Replaced = LeastRecentlyActive(Sessions, SnapshotSeq, [Now](const FMcpSessionSlot& Slot)
-		{
-			return !Slot.bLive && Now - Slot.LastActivity >= IdleReclaimSeconds;
-		});
-	}
+	Decision.Replaced = Reclaimable(Sessions, SnapshotSeq, Now, false);
 	Decision.Result = Decision.Replaced.IsEmpty() ? EMcpSessionAdmission::Full : EMcpSessionAdmission::Open;
 	return Decision;
 }

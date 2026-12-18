@@ -194,9 +194,10 @@ code, query strings, tokens, session ids, a search's words and a call's paramete
 - Remote apps hold at most half of the editor's sessions (8 of 16), notification streams (8 of 16) and pending tool
   calls (8 of 16, calls still running as tasks included), so they never lock out the clients on this machine. At the
   session share, a new remote session ends the least recently used session without a call running of the app holding
-  the most sessions, when it holds at least two more than the new session's app, else one of that app's own (the app
-  whose session ended gets HTTP 404 and starts a new session, as MCP says). The share splits evenly between apps: none
-  can push another below its own count.
+  the most sessions, when it holds at least two more than the new session's app, else one of that app's own, else any
+  remote session left idle two minutes with no call or stream open (the app whose session ended gets HTTP 404 and
+  starts a new session, as MCP says). The share splits evenly between apps: none can push another below its own count
+  while that one is in use.
 
 ## How it is secured
 
