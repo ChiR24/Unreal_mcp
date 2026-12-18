@@ -177,10 +177,10 @@ Each builder writes its result; most also answer the verdict of the matching aud
 
 | Metric | Count |
 |--------|-------|
-| Diff range | `v0.6.1-beta-b..dev` |
-| Commits | 1,309 (987 without merge commits) |
+| Diff range | `v0.6.1-beta-b..v0.6.1-beta-c` |
+| Commits | 1,311 (989 without merge commits), the release cut and the version bump included |
 | Files changed | 5,094 (4,768 hand-written, not counting generated files, vendored third-party source or the search model files) |
-| Insertions / deletions | 582,089 / 242,270 (hand-written: 389,979 / 60,078; vendored clingo and Manifold: 152,503 / 0; search model files: 35,798 / 0; generated files: 3,809 / 182,192, nearly all of it the TypeScript registry that is no longer tracked) |
+| Insertions / deletions | 582,103 / 242,274 (hand-written: 389,993 / 60,082; vendored clingo and Manifold: 152,503 / 0; search model files: 35,798 / 0; generated files: 3,809 / 182,192, nearly all of it the TypeScript registry that is no longer tracked) |
 | Hand-written C++ in the plugins | 297,439 / 39,621 in 3,583 files, plus 40,783 / 281 in 385 C++ test files |
 | Capability records | 783 (was 489; 295 new, 1 folded into another) |
 | Callable `{tool, action}` pairs | 1,967 (was 1,658) |

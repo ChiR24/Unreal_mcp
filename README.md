@@ -33,7 +33,7 @@
   <a href="https://github.com/ChiR24/Unreal_mcp/discussions"><b>💬 Discussions</b></a>
 </p>
 
-> 📌 **Which version is this?** This README follows `dev`, the branch the next beta is cut from: what it holds since `v0.6.1-beta-b` is planned as **0.6.1-beta-c** (npm `beta`; see the [changelog](https://github.com/ChiR24/Unreal_mcp/blob/dev/CHANGELOG.md)). The stable release is **0.6.0**: the plugin on [Fab](https://www.fab.com/listings/9407137f-14b3-44a8-af0e-e9c6a9c9f6fc) and on the [Releases page](https://github.com/ChiR24/Unreal_mcp/releases) (Latest), and npm `unreal-engine-mcp-server` (`latest`), with 453 capabilities and none of the bridge plugins below. The previous release, **0.5.30**, exposes 23 separate tools instead of one; staying on a 0.5.30 plugin means pinning `unreal-engine-mcp-server@0.5.30`. See [Upgrading from 0.5.x](https://github.com/ChiR24/Unreal_mcp/wiki/Upgrading).
+> 📌 **Which version is this?** This README follows `dev`, the branch betas are cut from. The newest beta is **0.6.1-beta-c** (npm `beta`; see the [changelog](https://github.com/ChiR24/Unreal_mcp/blob/dev/CHANGELOG.md)); what `dev` gains after `v0.6.1-beta-c` goes into the next beta. The stable release is **0.6.0**: the plugin on [Fab](https://www.fab.com/listings/9407137f-14b3-44a8-af0e-e9c6a9c9f6fc) and on the [Releases page](https://github.com/ChiR24/Unreal_mcp/releases) (Latest), and npm `unreal-engine-mcp-server` (`latest`), with 453 capabilities and none of the bridge plugins below. The previous release, **0.5.30**, exposes 23 separate tools instead of one; staying on a 0.5.30 plugin means pinning `unreal-engine-mcp-server@0.5.30`. See [Upgrading from 0.5.x](https://github.com/ChiR24/Unreal_mcp/wiki/Upgrading).
 
 **Contents** · [What it does](#what-it-does) · [How it works](#how-it-works) · [Quick start](#quick-start) · [The `unreal` tool](#the-unreal-tool) · [Configuration](#configuration) · [Security](#security) · [Engine plugins](#engine-plugins) · [Docker](#docker) · [Documentation](#documentation) · [Development](#development) · [Community](#community)
 
@@ -168,7 +168,7 @@ Build the plugin once on a machine with the engine and a compiler, then hand out
 node scripts/package-plugin.mjs "C:/Program Files/Epic Games/UE_5.7"
 ```
 
-It fetches the OR-Tools libraries for the platform it builds, checks they are in the built plugin, and writes `build/EngineWire-v<version>-UE5.7-<Platform>.zip`, where `<version>` is the plugin's `VersionName` in `EngineWire.uplugin` (currently `0.6.1-beta-b`, kept equal to the `package.json` version). Unzip it into `YourProject/Plugins/`. Binaries only work with the engine minor and platform they were built for: a 5.6 build won't load in 5.5, 5.7, 5.8 or 5.9.
+It fetches the OR-Tools libraries for the platform it builds, checks they are in the built plugin, and writes `build/EngineWire-v<version>-UE5.7-<Platform>.zip`, where `<version>` is the plugin's `VersionName` in `EngineWire.uplugin` (currently `0.6.1-beta-c`, kept equal to the `package.json` version). Unzip it into `YourProject/Plugins/`. Binaries only work with the engine minor and platform they were built for: a 5.6 build won't load in 5.5, 5.7, 5.8 or 5.9.
 
 </details>
 
