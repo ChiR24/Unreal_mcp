@@ -7,7 +7,7 @@
 class FMcpBridgeWebSocket;
 class UEngineWireSubsystem;
 
-// manage_character audit_metahuman (T006): a character's parts (a MetaHuman Blueprint's components, or any actor
+// manage_character audit_metahuman: a character's parts (a MetaHuman Blueprint's components, or any actor
 // Blueprint or placed actor with skeletal meshes and grooms) read as plain data and judged. dna: a face (a mesh whose
 // skeleton has FACIAL_ joints) without its DNA asset user data or post-process Anim Blueprint, so RigLogic has nothing
 // to drive it; skin_lod: LOD screen sizes that do not fall, a lower LOD with more triangles than the one above, vertices

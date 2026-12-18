@@ -15,7 +15,7 @@ const core = buildFiles.get('EngineWire') ?? '';
 const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, '');
 
 // Modules whose owners have not moved them to the shared reader yet; this list may only shrink.
-const OWN_READER = ['EngineWireRendering'];
+const OWN_READER: string[] = [];
 
 describe('module rules', () => {
   it('read FeatureDetection.json only through the shared EngineWireFeatures (markerCount, unreadable files)', () => {

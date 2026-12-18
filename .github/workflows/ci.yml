@@ -88,6 +88,11 @@ jobs:
       - name: Module tier rules
         run: npm run tiers:check
 
+      # No silent caps: a loop or list cut at a limit must say so in its reply
+      # (truncated and a total), or carry an mcp-cap reason for why nothing is lost.
+      - name: No silent caps
+        run: npm run caps:check
+
       - name: Parameter combination audit
         run: npm run test:params
 

@@ -170,8 +170,7 @@ TSharedPtr<FJsonObject> McpBuildCanonicalReceipt(
 
 	if (bSuccess)
 	{
-		Receipt->SetArrayField(TEXT("handles"),
-			McpBoundJsonArray(McpExtractReceiptHandles(RawResult)));
+		McpSetBoundJsonArray(*Receipt, TEXT("handles"), McpExtractReceiptHandles(RawResult));
 		// changes[] is derived from assetPath/actorPath in the result, which read
 		// capabilities also carry -- so inspect_graph, get_blueprint, get_scs and
 		// friends all reported the object they had merely looked at as changed.
@@ -187,7 +186,7 @@ TSharedPtr<FJsonObject> McpBuildCanonicalReceipt(
 				Changes.Add(MakeShared<FJsonValueString>(McpRedactText(Change)));
 			}
 		}
-		Receipt->SetArrayField(TEXT("changes"), McpBoundJsonArray(MoveTemp(Changes)));
+		McpSetBoundJsonArray(*Receipt, TEXT("changes"), MoveTemp(Changes));
 		TArray<FString> WarningTexts;
 		McpCollectResultWarnings(RawResult, WarningTexts);
 		McpCollectResultWarnings(Data, WarningTexts);
@@ -205,7 +204,7 @@ TSharedPtr<FJsonObject> McpBuildCanonicalReceipt(
 		{
 			Warnings.Add(MakeShared<FJsonValueString>(McpRedactText(Warning)));
 		}
-		Receipt->SetArrayField(TEXT("warnings"), McpBoundJsonArray(MoveTemp(Warnings)));
+		McpSetBoundJsonArray(*Receipt, TEXT("warnings"), MoveTemp(Warnings));
 		// The verdicts on what the call expected (options.expect, McpContracts), beside its warnings.
 		const TArray<TSharedPtr<FJsonValue>>* Verdicts = nullptr;
 		if (RawResult.IsValid() && RawResult->TryGetArrayField(TEXT("expectations"), Verdicts))

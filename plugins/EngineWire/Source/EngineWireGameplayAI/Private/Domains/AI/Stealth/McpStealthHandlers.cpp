@@ -3,6 +3,7 @@
 // (a Character's capsule half height above its route), then proved by the audit on the class it compiled to and the
 // guards placed from it.
 #include "Domains/AI/Stealth/McpStealth.h"
+#include "Core/Routing/McpConsolidatedActionRouting.h"
 #include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
 #include "Domains/Play/Tests/McpPlayTests.h"
 #include "EngineWireSubsystem.h"
@@ -17,7 +18,7 @@
 
 namespace McpStealth {
 bool HandleStealth(UEngineWireSubsystem *Bridge, const FString &RequestId, const TSharedPtr<FJsonObject> &Payload, TSharedPtr<FMcpBridgeWebSocket> Socket) {
-  const bool bCompile = GetJsonStringField(Payload, TEXT("subAction")) == TEXT("compile_stealth");
+  const bool bCompile = McpConsolidatedActions::GetPayloadSubAction(Payload) == TEXT("compile_stealth");
   const auto Fail = [&](const FString &Why, const FString &Code) {
     Bridge->SendAutomationError(Socket, RequestId, Why, Code);
     return true;

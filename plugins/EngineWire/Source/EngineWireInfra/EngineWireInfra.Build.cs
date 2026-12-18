@@ -5,7 +5,7 @@ using System.Linq;
 using UnrealBuildTool;
 
 /**
- * The Infra domain pack (v2 L3): platform and XR readiness (materials compiled per shader platform, as the cook does),
+ * The Infra domain pack: platform and XR readiness (materials compiled per shader platform, as the cook does),
  * asset locks through the editor's source control provider, and build distribution (UBA, Horde).
  *
  * Its engine plugins are reached by reflection (class paths, reflected properties and functions), so this module links

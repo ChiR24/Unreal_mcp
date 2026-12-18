@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// manage_pcg decompile_placement: hand-placed static mesh actors decompiled into PCG rules (plan E4 for T012).
+// manage_pcg decompile_placement: hand-placed static mesh actors decompiled into PCG rules.
 //
 // The placed set is decompiled by equality saturation into the smallest program over closed forms (McpEGraphCad.h:
 // Szalinski's Rep, Tab, Tab2 and Polar). Each part of that program becomes a rule a PCG graph runs, its parameters the

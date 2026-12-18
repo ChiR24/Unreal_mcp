@@ -94,8 +94,13 @@ bool EnsureBehaviorTreeGraph(UBehaviorTree*& BehaviorTree, UEdGraph*& OutGraph)
   }
 #if MCP_HAS_BEHAVIOR_TREE_GRAPH
   UEdGraph* NewGraph = CreateBehaviorTreeGraph(BehaviorTree);
-  if (UBehaviorTreeGraph* BTGraph = Cast<UBehaviorTreeGraph>(NewGraph)) { BTGraph->SpawnMissingNodes(); }
+  UBehaviorTreeGraph* BTGraph = Cast<UBehaviorTreeGraph>(NewGraph);
+  // Spawning a decorator's graph node (UAIGraphNode::AddSubNode) rebuilds the asset from the graph at once, before
+  // SpawnMissingNodes has linked the graph's root: the rebuild finds no root and empties the tree. Hold rebuilds until
+  // the graph is whole, then rebuild once from it.
+  if (BTGraph) { BTGraph->LockUpdates(); BTGraph->SpawnMissingNodes(); }
   SyncBehaviorTreeGraphFromAsset(BehaviorTree, NewGraph);
+  if (BTGraph) { BTGraph->UnlockUpdates(); }
   OutGraph = NewGraph;
   return true;
 #else

@@ -31,6 +31,7 @@ bool ValidateResolutionResourceLimits(int32 Width, int32 Height,
   const int64 MaxPixels =
       FMath::Max<int64>(1, Settings->MaxMovieRenderPixelCount);
   const int64 PixelCount = static_cast<int64>(Width) * Height;
+  // mcp-cap: input (refused with an error that names the limit)
   if (Width <= 0 || Height <= 0 || Width > MaxDimension ||
       Height > MaxDimension ||
       PixelCount > MaxPixels) {

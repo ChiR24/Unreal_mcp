@@ -59,6 +59,7 @@ export const AI_COMPANION_RECORDS: readonly CapabilityRecordSource[] = [
     outputProps: {
       verdict: { type: 'string', description: 'The proof\'s verdict: pass, fail or inconclusive.' },
       proof: { ...BOUNDARY, description: 'audit_companion on the class and the companions placed from it.' },
+      proofWhy: { type: 'string', description: 'When the proof could not be staged (verdict inconclusive): why, with its code.' },
       ...PLAY_TEST_OUT,
       halfHeight: { type: 'number', description: 'Its location above the nav mesh (its capsule half height).' },
       mount: { type: 'boolean', description: 'It can be ridden.' },

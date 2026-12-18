@@ -150,6 +150,7 @@ bool RemeshWithin(const AttributedMesh& source, const RepairOptions& options, do
             if (RemeshShell(source, o, t, shell, sh)) consider(shell, sh, t);
         }
         if (bestDeviation <= allowed || resolution * 2 > std::max(options.resolution, options.maxResolution)) break;
+        if (any && std::chrono::steady_clock::now() >= options.deadline) break; // out of time: the finest grid made stands
     }
     if (!any)
     {

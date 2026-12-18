@@ -1,4 +1,6 @@
 #include "Domains/ControlActor/McpActorSupport.h"
+#include "Domains/ControlActor/Placement/McpPlacementWalk.h"
+#include "Domains/ControlActor/Placement/Room/McpWalkFix.h"
 #include "Domains/ControlActor/Placement/McpTransformItems.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "Foundation/BridgeHelpers/Actors/McpActorMove.h"
@@ -17,6 +19,18 @@ bool UEngineWireSubsystem::HandleControlActorSetTransform(
       SendStandardErrorResponse(this, Socket, RequestId, TEXT("INVALID_ARGUMENT"),
                                 TEXT("set_transform moves at most 500 actors per call"), nullptr);
       return true;
+    }
+    // access: each a way of use, checked before anything moves.
+    const TSharedPtr<FJsonObject> *Ways = nullptr;
+    if (Payload->TryGetObjectField(TEXT("access"), Ways)) {
+      for (const auto &Each : (*Ways)->Values) {
+        const FString Way = Each.Value.IsValid() && Each.Value->Type == EJson::String ? Each.Value->AsString() : FString();
+        if (Way != TEXT("front") && Way != TEXT("side") && Way != TEXT("wall") && Way != TEXT("shape")) {
+          SendStandardErrorResponse(this, Socket, RequestId, TEXT("INVALID_ARGUMENT"),
+                                    FString::Printf(TEXT("access of '%s' is '%s': front, side, wall or shape"), *FString(*Each.Key), *Way), nullptr);
+          return true;
+        }
+      }
     }
     TArray<TSharedPtr<FJsonValue>> Results;
     TArray<FString> Failures;
@@ -83,6 +97,35 @@ bool UEngineWireSubsystem::HandleControlActorSetTransform(
     Data->SetArrayField(TEXT("results"), Results);
     Data->SetNumberField(TEXT("movedActors"), Done);
     Data->SetArrayField(TEXT("affectedActors"), McpHandlerUtils::ToJsonStringArray(Affected));
+    // Whether a person can still walk up to each moved actor (McpPlacementWalk.h); walkCheck false skips it.
+    FString Walk;
+    bool bWalk = true;
+    Payload->TryGetBoolField(TEXT("walkCheck"), bWalk);
+    // access: how pieces are used (front, side, wall, or shape to clear it), declared on them for this and later walk checks.
+    TArray<AActor *> Moved;
+    Rows.GetKeys(Moved);
+    const TSharedPtr<FJsonObject> *Access = nullptr;
+    if (Payload->TryGetObjectField(TEXT("access"), Access)) {
+      FMcpScopedEditorTransaction Declaring(FText::FromString(TEXT("Declare Access")), EMcpMutationDurability::EditorStateOnly, TArray<UObject *>(Moved));
+      TArray<TSharedPtr<FJsonValue>> Unmoved;
+      for (const auto &Each : (*Access)->Values) {
+        const FString Name(*Each.Key);
+        const FString Way = Each.Value.IsValid() ? Each.Value->AsString() : FString();
+        AActor **Piece = Moved.FindByPredicate([&](const AActor *A) { return A->GetActorLabel() == Name || A->GetName() == Name; });
+        if (!Piece) {
+          Unmoved.Add(MakeShared<FJsonValueString>(Name));
+          continue;
+        }
+        McpPlacement::DeclareAccess(**Piece, Way == TEXT("side")    ? McpPlacement::EAccess::Side
+                                             : Way == TEXT("front") ? McpPlacement::EAccess::Front
+                                             : Way == TEXT("wall")  ? McpPlacement::EAccess::Wall
+                                                                    : McpPlacement::EAccess::Shape);
+      }
+      if (Unmoved.Num() > 0) Data->SetArrayField(TEXT("accessNotMoved"), Unmoved);
+    }
+    if (bWalk && Failures.Num() == 0) {
+      Walk = McpPlacement::WalkCheck(Moved, Data);
+    }
     if (Failures.Num() > 0) {
       SendAutomationResponse(Socket, RequestId, false,
                              FString::Printf(TEXT("Moved %d of %d actors; %s"), Done, Items.Num(),
@@ -90,7 +133,7 @@ bool UEngineWireSubsystem::HandleControlActorSetTransform(
                              Data, TEXT("TRANSFORM_BATCH_INCOMPLETE"));
     } else {
       SendAutomationResponse(Socket, RequestId, true,
-                             FString::Printf(TEXT("Moved %d actors"), Done), Data);
+                             Walk.IsEmpty() ? FString::Printf(TEXT("Moved %d actors"), Done) : FString::Printf(TEXT("Moved %d actors; %s"), Done, *Walk), Data);
     }
     return true;
   }
@@ -191,94 +234,5 @@ bool UEngineWireSubsystem::HandleControlActorGetTransform(
 
   SendStandardSuccessResponse(this, Socket, RequestId,
                               TEXT("Actor transform retrieved"), Data);
-  return true;
-}
-
-bool UEngineWireSubsystem::HandleControlActorSetVisibility(
-    const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
-    TSharedPtr<FMcpBridgeWebSocket> Socket) {
-  bool bVisible = true;
-  Payload->TryGetBoolField(TEXT("visible"), bVisible);
-
-  // actorNames: many actors in one call and one undo step (hiding seventeen took thirty-four
-  // calls, each actor with its own set_actor_collision). Names that matched nothing are listed
-  // back, as add_tag lists them; the single-actor replies are unchanged.
-  TArray<AActor *> Actors;
-  TArray<FString> Missing;
-  const bool bMany = McpResolveActorNames(
-      Payload, [this](const FString &Name) { return FindActorByName(Name); }, Actors, Missing);
-  if (bMany && Actors.Num() == 0) {
-    McpSendNoActorNamesFound(this, Socket, RequestId, Missing);
-    return true;
-  }
-  if (!bMany) {
-    FString TargetName;
-    Payload->TryGetStringField(TEXT("actorName"), TargetName);
-    if (TargetName.IsEmpty()) {
-      SendStandardErrorResponse(this, Socket, RequestId, TEXT("INVALID_ARGUMENT"),
-                                TEXT("actorName (or actorNames) required"), nullptr);
-      return true;
-    }
-    AActor *Found = FindActorNamedOrReply(TargetName, RequestId, Socket);
-    if (!Found)
-      return true;
-    Actors.Add(Found);
-  }
-
-  // Every primitive component is mutated too, so each one has to be in the one transaction.
-  TArray<UObject *> Undoable;
-  for (AActor *Actor : Actors) {
-    McpAddActorUndoSet(Actor, Undoable);
-  }
-
-  FMcpScopedEditorTransaction Transaction(
-      FText::FromString(TEXT("Set Actor Visibility")),
-      EMcpMutationDurability::EditorStateOnly, Undoable);
-
-  // The actors that read back as asked are the ones this call changed: the many form names them
-  // (affectedActors), which the receipt lists as changes as it lists the single form's actorName.
-  TArray<FString> Affected;
-  TArray<FString> Mismatched;
-  for (AActor *Actor : Actors) {
-    if (McpApplyActorVisibility(Actor, bVisible)) {
-      Affected.Add(McpActorRef(Actor));
-    } else {
-      Mismatched.Add(McpActorRef(Actor));
-    }
-  }
-
-  TSharedPtr<FJsonObject> Data = McpHandlerUtils::CreateResultObject();
-  if (bMany) {
-    Data->SetBoolField(TEXT("visible"), bVisible);
-    Data->SetNumberField(TEXT("updatedActors"), Affected.Num());
-    Data->SetArrayField(TEXT("affectedActors"), McpHandlerUtils::ToJsonStringArray(Affected));
-    if (Missing.Num() > 0) {
-      Data->SetArrayField(TEXT("missing"), McpHandlerUtils::ToJsonStringArray(Missing));
-    }
-  } else {
-    Data->SetBoolField(TEXT("visible"), !Actors[0]->IsHidden());
-    Data->SetStringField(TEXT("actorName"), McpActorRef(Actors[0]));
-  }
-  Transaction.DescribeInto(Data);
-
-  if (Mismatched.Num() > 0) {
-    SendStandardErrorResponse(
-        this, Socket, RequestId, TEXT("VISIBILITY_MISMATCH"),
-        bMany ? FString::Printf(TEXT("Failed to set visibility on: %s"),
-                                *FString::Join(Mismatched, TEXT(", ")))
-              : FString(TEXT("Failed to set actor visibility")),
-        Data);
-    return true;
-  }
-
-  if (!bMany) {
-    McpHandlerUtils::AddVerification(Data, Actors[0]);
-  }
-  SendAutomationResponse(
-      Socket, RequestId, true,
-      bMany ? FString::Printf(TEXT("Visibility set on %d actor(s); %d not found"), Affected.Num(),
-                              Missing.Num())
-            : FString(TEXT("Actor visibility updated")),
-      Data);
   return true;
 }

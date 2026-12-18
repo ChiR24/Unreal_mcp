@@ -14,7 +14,49 @@
 
 namespace McpInterior
 {
-bool ReadItems(UWorld* World, const TSharedPtr<FJsonObject>& Payload, TArray<FAsked>& Out, TArray<FItem>& Floor, FString& Why)
+namespace
+{
+// layoutHint: a pose for every floor item ({name, turn 0-3, corner [x, y] in whole cm from the room's corner, inside the
+// room}), as a correction's call carries the layout its search laid, so the room is laid from it again.
+bool ReadHint(const TSharedPtr<FJsonObject>& Payload, const FRoom& Room, const TArray<FItem>& Floor, TArray<FPose>& Hint, FString& Why)
+{
+    const FVector2D Size = Room.Max - Room.Min;
+    const auto Inside = [](const TSharedPtr<FJsonValue>& Value, double Extent) {
+        double At = -1.0;
+        return Value.IsValid() && Value->TryGetNumber(At) && FMath::IsFinite(At) && At >= 0.0 && At <= Extent;
+    };
+    const TArray<TSharedPtr<FJsonValue>>* Given = nullptr;
+    if (!Payload->TryGetArrayField(TEXT("layoutHint"), Given) || !Given) return true;
+    Hint.SetNum(Floor.Num());
+    TArray<bool> Seen;
+    Seen.Init(false, Floor.Num());
+    for (const TSharedPtr<FJsonValue>& Value : *Given)
+    {
+        const TSharedPtr<FJsonObject> Entry = Value.IsValid() ? Value->AsObject() : nullptr;
+        const FString Name = Entry ? GetJsonStringField(Entry, TEXT("name"), TEXT("")) : FString();
+        const int32 I = Floor.IndexOfByPredicate([&](const FItem& Item) { return Item.Name == Name; });
+        const TArray<TSharedPtr<FJsonValue>>* Corner = nullptr;
+        const double Turn = Entry ? GetJsonNumberField(Entry, TEXT("turn"), -1.0) : -1.0;
+        if (I == INDEX_NONE || Seen[I] || !(Turn == 0.0 || Turn == 1.0 || Turn == 2.0 || Turn == 3.0) || !Entry->TryGetArrayField(TEXT("corner"), Corner) || !Corner ||
+            Corner->Num() != 2 || !Inside((*Corner)[0], Size.X) || !Inside((*Corner)[1], Size.Y))
+        {
+            Why = FString::Printf(TEXT("layoutHint's entry for '%s' is no {name of a floor item, turn 0-3, corner [x, y] cm from the room's min, inside the room} (each floor item once)."), *Name);
+            return false;
+        }
+        Seen[I] = true;
+        Hint[I].Turn = static_cast<int32>(Turn);
+        Hint[I].Corner = FIntPoint(FMath::RoundToInt((*Corner)[0]->AsNumber()), FMath::RoundToInt((*Corner)[1]->AsNumber()));
+    }
+    if (Seen.Contains(false))
+    {
+        Why = TEXT("layoutHint gives a pose for every floor item or none.");
+        return false;
+    }
+    return true;
+}
+} // namespace
+
+bool ReadItems(UWorld* World, const TSharedPtr<FJsonObject>& Payload, const FRoom& Room, TArray<FAsked>& Out, TArray<FItem>& Floor, TArray<FPose>& Hint, FString& Why)
 {
     const TArray<TSharedPtr<FJsonValue>>* Items = nullptr;
     if (!Payload->TryGetArrayField(TEXT("items"), Items) || !Items || Items->Num() < 1 || Items->Num() > 24)
@@ -86,6 +128,7 @@ bool ReadItems(UWorld* World, const TSharedPtr<FJsonObject>& Payload, TArray<FAs
             return false;
         }
     }
+    if (!ReadHint(Payload, Room, Floor, Hint, Why)) return false;
     // Every stack must come down to a floor piece: a ring of 'on' (a on b, b on a) stands on nothing.
     for (const FAsked& Asked : Out)
     {

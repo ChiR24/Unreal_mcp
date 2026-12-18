@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// audit_placement's broken-content kinds (T037, McpAuditFinding.h): what a level shows wrong once it plays, found from
+// audit_placement's broken-content kinds (McpAuditFinding.h): what a level shows wrong once it plays, found from
 // how each part is set up rather than by looking. t_pose: a skeletal mesh with nothing to animate it (no Anim Blueprint,
 // no animation, no leader pose, no physics), so it stands in its bind pose. uv_inversion: a static mesh whose triangles
 // turn their UVs the other way from the binormal sign their vertices store, so the normal map lights them inside out.

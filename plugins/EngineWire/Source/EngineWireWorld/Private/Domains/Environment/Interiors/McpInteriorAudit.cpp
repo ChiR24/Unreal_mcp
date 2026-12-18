@@ -3,9 +3,11 @@
 // audit_interior (McpInterior.h): the room read, the pieces read as they stand, judged by McpInteriorJudge.cpp and reach on a
 // nav mesh (McpInteriorLoop.cpp), and the relations asked judged as expect judges them. Read only.
 
-#include "Domains/Environment/Interiors/McpInterior.h"
+#include "Domains/Environment/Interiors/McpInteriorBrief.h"
 
 #include "Domains/ControlActor/Placement/McpPlacementMount.h"
+#include "Domains/ControlActor/Placement/Room/McpRoomShape.h"
+#include "Domains/ControlActor/Placement/Room/McpWalkFix.h"
 #include "Domains/ControlActor/Relations/McpRelations.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -33,6 +35,7 @@ bool ReadRoom(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FRoom& Out,
 {
     const TSharedPtr<FJsonObject>* Box = nullptr;
     const FString RoomActor = GetJsonStringField(Payload, TEXT("roomActor"), TEXT(""));
+    TArray<McpPlacement::FRoomGap> Gaps;
     Out.Height = FMath::Clamp(GetJsonNumberField(Payload, TEXT("heightCm"), 300.0), 50.0, 10000.0);
     if (Payload->TryGetObjectField(TEXT("room"), Box) && Box)
     {
@@ -44,17 +47,19 @@ bool ReadRoom(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FRoom& Out,
     }
     else if (!RoomActor.IsEmpty())
     {
-        // The floor: the room stands on its top, over its extent.
+        // The floor: the room stands on its top, inside the walls standing on it, its doors the gaps left in them.
         const AActor* Floor = FindActorByNameInWorldForMcp(World, RoomActor, true);
-        const FBox Drawn = Floor ? McpPlacement::DrawnBounds(*Floor) : FBox(ForceInit);
-        if (!Drawn.IsValid)
+        McpPlacement::FRoomShape Shape;
+        if (!Floor || !McpPlacement::ReadRoomShape(World, *Floor, Shape))
         {
             OutWhy = FString::Printf(TEXT("roomActor '%s' is no actor that draws a floor."), *RoomActor);
             return false;
         }
-        Out.Min = FVector2D(Drawn.Min);
-        Out.Max = FVector2D(Drawn.Max);
-        Out.FloorZ = Drawn.Max.Z;
+        Out.Min = Shape.Min;
+        Out.Max = Shape.Max;
+        Out.FloorZ = Shape.FloorZ;
+        Out.Walls = Shape.Walls;
+        Gaps = Shape.Gaps;
     }
     else
     {
@@ -74,7 +79,13 @@ bool ReadRoom(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FRoom& Out,
     Out.WalkwayCm = FMath::Max(Out.WalkwayCm, McpNavProbe::PassableGap(Out.Agent));
     Out.DoorClearCm = FMath::Clamp(GetJsonNumberField(Payload, TEXT("doorClearanceCm"), 90.0), 0.0, 500.0);
     const TArray<TSharedPtr<FJsonValue>>* Doors = nullptr;
-    if (Payload->TryGetArrayField(TEXT("doors"), Doors) && Doors)
+    if (!Payload->HasField(TEXT("doors")))
+    {
+        // No doors given: a roomActor's are the gaps in its walls (doors: [] says it has none).
+        for (const McpPlacement::FRoomGap& Gap : Gaps) Out.Doors.Add(Out.DoorAt(Gap.Center, FMath::Clamp(Gap.Width, 30.0, 1000.0)));
+        Out.bDoorsFromWalls = Gaps.Num() > 0;
+    }
+    else if (Payload->TryGetArrayField(TEXT("doors"), Doors) && Doors)
     {
         for (int32 Index = 0; Index < Doors->Num(); ++Index)
         {
@@ -114,7 +125,7 @@ FPiece PieceOf(const AActor& Actor)
 }
 
 TSharedPtr<FJsonObject> Audit(UWorld* World, const FRoom& Room, const TArray<AActor*>& Actors, const TArray<AActor*>& Obstacles,
-                              const TArray<FString>& Relations, const TSet<AActor*>& FrontAccess)
+                              const TArray<FString>& Relations, const TSet<AActor*>& FrontAccess, TArray<FBriefCheck>* Brief)
 {
     TArray<FPiece> Pieces;
     for (AActor* Actor : Actors)
@@ -148,6 +159,7 @@ TSharedPtr<FJsonObject> Audit(UWorld* World, const FRoom& Room, const TArray<AAc
         const bool bHolds = A && B && McpRelations::JudgePair(World, A, Words[1], B, Within, Actual, NextCall);
         Verdict.Note(TEXT("relations"), bHolds, Text + TEXT(": ") + Actual);
     }
+    if (Brief && Brief->Num() > 0) JudgeBrief(World, Room, Actors, Obstacles, *Brief, Verdict);
     int32 Failed = 0;
     const TSharedPtr<FJsonObject> Rules = MakeShared<FJsonObject>();
     for (const TPair<FString, FIntPoint>& Rule : Verdict.Tally)
@@ -223,9 +235,24 @@ bool HandleAuditInterior(UEngineWireSubsystem& Bridge, const FString& RequestId,
             Actors.Add(*It);
         }
     }
-    const TSharedPtr<FJsonObject> Result = Audit(World, Room, Actors, Obstacles, McpGetStringListField(Payload, TEXT("relations"), TEXT("")), Front);
-    Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Audited %d piece(s): %s (%d rule(s) broken)."), Actors.Num(),
-                                  *Result->GetStringField(TEXT("verdict")), static_cast<int32>(Result->GetNumberField(TEXT("failed")))), Result);
+    // With no frontAccess, each piece as declared on it (compile_interior declares each floor piece it lays, set_transform's
+    // access the others: McpWalkFix.h), so a room is audited as it was proved; one declaring nothing at a side.
+    for (AActor* Actor : Payload->HasField(TEXT("frontAccess")) ? TArray<AActor*>() : Actors)
+    {
+        if (McpPlacement::DeclaredAccess(*Actor) == McpPlacement::EAccess::Front) Front.Add(Actor);
+    }
+    // The user's brief (pinned for the room), each rule entailed by what this audit checks or named, and judged as it stands.
+    TArray<FBriefRule> Given, Pinned;
+    if (!ReadBrief(Payload, Given, Why) || !PinBrief(World, Room, Payload, Given, Pinned, Why))
+    {
+        Bridge.SendAutomationError(Socket, RequestId, Why, TEXT("INVALID_ARGUMENT"));
+        return true;
+    }
+    TArray<FBriefCheck> Checks = Entail(Pinned, RulesOf(Payload, &Actors, &Front), nullptr, nullptr);
+    const TSharedPtr<FJsonObject> Result = Audit(World, Room, Actors, Obstacles, McpGetStringListField(Payload, TEXT("relations"), TEXT("")), Front, &Checks);
+    const FString Loose = BriefReply(*Result, Checks);
+    Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Audited %d piece(s): %s (%d rule(s) broken).%s"), Actors.Num(),
+                                  *Result->GetStringField(TEXT("verdict")), static_cast<int32>(Result->GetNumberField(TEXT("failed"))), *Loose), Result);
     return true;
 }
 } // namespace McpInterior

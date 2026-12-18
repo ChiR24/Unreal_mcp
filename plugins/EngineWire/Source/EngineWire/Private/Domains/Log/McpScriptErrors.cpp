@@ -25,7 +25,6 @@
 
 namespace
 {
-constexpr int32 MaxErrors = 64;
 constexpr int32 MaxValues = 10;
 
 FString ObjectLabel(const UObject* Object)
@@ -93,6 +92,7 @@ void FMcpScriptErrors::Watch(bool bOn)
         {
             Errors.Reset();
             ByCodeLocation.Reset();
+            UnkeptAt.Reset();
         });
     }
     else if (!bOn && ExceptionHandle.IsValid())
@@ -129,7 +129,12 @@ void FMcpScriptErrors::OnScriptException(
     }
     if (Errors.Num() >= MaxErrors)
     {
-        return; // ponytail: a session keeps its first 64 distinct errors; raise MaxErrors if a game ever needs more
+        // A session describes its first MaxErrors distinct errors and counts the rest (Unkept), each with its Blueprint
+        // and the packages of the objects that raised it, so a caller held to paths counts only its own.
+        FUnkept& Unkept = UnkeptAt.FindOrAdd(Key);
+        Unkept.BlueprintPath = StackFrame.Node->GetOutermost()->GetName();
+        Unkept.Packages.Add(McpCapabilityPrincipal::PackageCountedFor(ActiveObject));
+        return;
     }
     ByCodeLocation.Add(Key, Errors.Num());
     FError& Error = Errors.AddDefaulted_GetRef();

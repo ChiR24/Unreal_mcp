@@ -2,7 +2,7 @@
 // compile_archviz_views: presentation cameras placed for coverage. Each room's floor and walls are sampled; each spot on
 // a grid clear of the walls and furniture, at eye height over open floor, sees the samples a trace reaches; each of 16
 // headings frames some of them; CP-SAT picks the set covering most with no near-duplicate shots, and annealing moves
-// each off the grid for more (plan E1). Every camera is level,
+// each off the grid for more. Every camera is level,
 // on one lens, focused on what it faces and on one manual exposure; the sun optionally set for an hour of a day. One undo
 // step, proved by audit_archviz_views.
 #include "Domains/Environment/ArchViz/McpArchViz.h"

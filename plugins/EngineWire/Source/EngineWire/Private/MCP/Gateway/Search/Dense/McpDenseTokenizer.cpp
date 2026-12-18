@@ -220,8 +220,10 @@ TArray<int32> FMcpDenseTokenizer::Encode(const FString& Text, int32 MaxTokens) c
 	for (const FString& Word : BasicWords(Text))
 	{
 		WordPiece(Word, Out);
+		// mcp-cap: bound (the encoder's input length)
 		if (Out.Num() >= MaxTokens - 1) break;
 	}
+	// mcp-cap: bound (the encoder's input length)
 	if (Out.Num() > MaxTokens - 1) Out.SetNum(MaxTokens - 1);
 	Out.Add(Sep);
 	return Out;
