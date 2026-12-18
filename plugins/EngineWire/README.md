@@ -131,7 +131,7 @@ Add this to your client's MCP configuration, for example Claude Desktop's `claud
 }
 ```
 
-`UE_PROJECT_PATH` (the project folder or its `.uproject`) is how the proxy finds the capability token (`MCP_AUTOMATION_CAPABILITY_TOKEN` overrides it) and, from 0.6.1-beta-c, from `Saved/MCP/endpoint.json`, the port the editor listens on. `UNREAL_MCP_URL` points it at a fixed endpoint instead and turns the endpoint file off (default `http://127.0.0.1:3000/mcp`). Pair it with a 0.6 plugin; a 0.5.30 plugin serves its 23 separate tools instead of the `unreal` gateway, and an older one has no native server to reach.
+`UE_PROJECT_PATH` (the project folder or its `.uproject`) is how the proxy finds the capability token (`MCP_AUTOMATION_CAPABILITY_TOKEN` overrides it) and, from 0.6.1-beta-c, from `Saved/MCP/endpoint.json`, the port the editor listens on. The untagged `unreal-engine-mcp-server` in the example is npm `latest` (0.6.0), which does not read that file: for the beta, change it in `args` to `unreal-engine-mcp-server@beta`. `UNREAL_MCP_URL` points it at a fixed endpoint instead and turns the endpoint file off (default `http://127.0.0.1:3000/mcp`). Pair it with a 0.6 plugin; a 0.5.30 plugin serves its 23 separate tools instead of the `unreal` gateway, and an older one has no native server to reach.
 
 ### Cloud AI apps
 
