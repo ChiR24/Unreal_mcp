@@ -190,7 +190,7 @@ void FMcpBridgeWebSocket::CloseNativeSocket() {
 }
 
 // Wakes a worker or a writer waiting on the native socket without freeing anything they are using: their wait returns,
-// and their next SSL call fails.
+// and their next SSL call fails. A POSIX poll returns on the shutdown itself; on Windows the wait reads the flag.
 void FMcpBridgeWebSocket::InterruptNativeSocket() {
   const UPTRINT Handle = NativeSocketHandle.load();
   if (Handle == 0) {
@@ -201,6 +201,7 @@ void FMcpBridgeWebSocket::InterruptNativeSocket() {
 #else
   shutdown(static_cast<int>(Handle), SHUT_RDWR);
 #endif
+  bNativeInterrupted = true;
 }
 
 // Waits up to Seconds for the native socket to take a write (bForWrite) or to have something to read: 1 when it does (or
@@ -215,7 +216,20 @@ int32 FMcpBridgeWebSocket::WaitNativeSocket(const bool bForWrite, const double S
   WSAPOLLFD Poll = {};
   Poll.fd = static_cast<SOCKET>(Handle);
   Poll.events = bForWrite ? POLLWRNORM : POLLRDNORM;
-  const int Result = WSAPoll(&Poll, 1, Milliseconds);
+  // WSAPoll does not return when another thread shuts its socket down, as a POSIX poll does: a write waiting on a peer
+  // that stopped reading kept SendMutex for its whole 2 s, and a Close from another thread waited with it. The wait is
+  // taken 20 ms at a time and ends once InterruptNativeSocket has run; the next SSL call then fails, as it does there.
+  int Result = 0;
+  for (int Left = Milliseconds; Result == 0; Left -= 20) {
+    if (bNativeInterrupted.load()) {
+      Result = 1;
+      break;
+    }
+    Result = WSAPoll(&Poll, 1, FMath::Clamp(Left, 0, 20));
+    if (Left <= 20) {
+      break;
+    }
+  }
 #else
   pollfd Poll = {};
   Poll.fd = static_cast<int>(Handle);

@@ -183,6 +183,9 @@ private:
     // The OS socket OpenSSL uses, once EstablishTls takes it over. Atomic: Close interrupts it without a lock, so a write
     // stuck on a peer that stopped reading ends at once rather than when its wait runs out.
     std::atomic<UPTRINT> NativeSocketHandle{0};
+    // Set once InterruptNativeSocket has shut the OS socket down: WSAPoll is not woken by that, so a wait on Windows
+    // reads this between its short slices (WaitNativeSocket).
+    std::atomic<bool> bNativeInterrupted{false};
     bool bNativeSocketReleased = false;
     FString TlsCertificatePath;
     FString TlsPrivateKeyPath;

@@ -87,6 +87,16 @@ describe('WebSocket connection teardown contract', () => {
     expect(publish).toContain('SslHandle = Handshake;');
   });
 
+  it('ends a TLS wait once the socket is shut down on Windows too, where a poll is not woken by it', () => {
+    const tls = read('McpBridgeWebSocketTls.cpp');
+    const interrupt = sliceBetween(tls, 'void FMcpBridgeWebSocket::InterruptNativeSocket()', '\n}\n');
+    expect(interrupt).toMatch(/shutdown\([\s\S]*bNativeInterrupted\s*=\s*true\s*;/u);
+    const wait = sliceBetween(tls, 'int32 FMcpBridgeWebSocket::WaitNativeSocket(', '\n}\n');
+    const windows = sliceBetween(wait, '#if PLATFORM_WINDOWS', '#else');
+    // The flag is read before every slice of the wait, so a close from another thread ends it within one.
+    expect(windows).toMatch(/for\s*\([\s\S]*bNativeInterrupted\.load\(\)[\s\S]*WSAPoll\(/u);
+  });
+
   it('bounds every write on a peer that stopped reading, under TLS as on a plain socket', () => {
     const send = read('McpBridgeWebSocketFrameSend.cpp');
     const frame = sliceBetween(send, 'bool FMcpBridgeWebSocket::SendFrame(', '\n}\n');
