@@ -1479,7 +1479,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 
 **Tool**: `system_control` for current `run_ubt`; expanded build/deployment capability remains planned.
 
-**Status**: Baseline UBT execution (`system_control.run_build`), project packaging (`system_control.package_project` / `package_status` / `launch_build`), asset validation (`system_control.validate_assets`) and plugin enable/disable/list (`system_control.list_plugins` / `enable_plugin` / `disable_plugin`) are documented and catalog-backed. Cooking, platform signing, chunking, build-target and settings authoring, plugin-status inspection, and encryption/compression remain planned. The ticked `run_ubt` line is the legacy spelling of `run_build`; there is no separate `run_ubt` capability. The capabilities named under **On `dev`** above cover parts of it under their own names; the checklist below still names the planned surface.
+**Status**: Baseline UBT execution (`system_control.run_build`), project packaging (`system_control.package_project` / `package_status` / `launch_build`), asset validation (`system_control.validate_assets`) and plugin enable/disable/list (`system_control.list_plugins` / `enable_plugin` / `disable_plugin`) are documented and catalog-backed. `get_plugin_info` (`system_control`: one plugin's descriptor, enabled state, modules, dependencies and dependents) is catalog-backed on `dev`. Cooking, platform signing, chunking, build-target and settings authoring, and encryption/compression remain planned. The ticked `run_ubt` line is the legacy spelling of `run_build`; there is no separate `run_ubt` capability. The capabilities named under **On `dev`** above cover parts of it under their own names; the checklist below still names the planned surface.
 
 ### 32.1 Build Pipeline
 - [x] `run_ubt` (baseline)
@@ -1514,7 +1514,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 ### 32.4 Plugins
 - [x] `list_plugins` (`system_control.list_plugins`)
 - [x] `enable_plugin`, `disable_plugin` (the `system_control` plugin management family)
-- [ ] `get_plugin_status`
+- [x] `get_plugin_status` (`system_control.get_plugin_info`)
 - [ ] `configure_plugin_settings`
 
 ---
@@ -1581,7 +1581,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 **Status**: Only the ticked items below (34.1 `set_editor_mode`, 34.3 `get_selected_actors` and `group_actors`, 34.5 `create_physical_material`, 34.8 `implement_interface`, 34.9 toolsets) are documented and catalog-backed. Everything unticked in 34.1-34.8 is planned. The capabilities named under **On `dev`** above cover parts of it under their own names; the checklist below still names the planned surface.
 
 ### 34.1 Editor Modes
-- [x] `set_editor_mode` (place, paint, landscape, foliage, mesh_paint; `control_editor.configure_viewport` setting `editor_mode`)
+- [x] `set_editor_mode` (`EM_Default`, `EM_Placement`, `EM_Landscape`, `EM_Foliage`, `EM_MeshPaint` or any registered mode id; `control_editor.configure_viewport` setting `editor_mode`)
 - [ ] `configure_editor_preferences`
 - [ ] `set_grid_settings`, `set_snap_settings`
 - [ ] `manage_editor_layouts`
@@ -1796,8 +1796,8 @@ paths exist and they are **not** equivalent:
 
 Limitations that survive both paths: no USD stage authoring (37.3 is planned),
 no Alembic/groom, no `.pak` creation or chunking, post-import tuning
-(`configure_import_settings`, `set_lod_generation`, `configure_nanite_import`,
-`configure_virtual_texture`) is planned, MetaHuman listings are refused, and the
+(`configure_import_settings`, `set_lod_generation`, `configure_nanite_import`)
+is planned, MetaHuman listings are refused, and the
 Fab HTTP endpoints used are Epic's private `/i/` namespace — observed directly
 but not a published contract, so they can change without notice.
 
@@ -1877,11 +1877,11 @@ does against an authenticated plugin — no credential handling here at all:
       instead of a raw package copy, so the listing's import settings apply
 - [ ] `connect_to_bridge`, `filter_by_category`, `filter_by_biome`
 
-Still open, and genuinely useful — post-import tuning of migrated content:
+Post-import tuning of migrated content. The two ticked actions are already
+there; the rest is still open, and genuinely useful:
 
-- [ ] `configure_import_settings`, `set_lod_generation`,
-      `set_material_blend_mode`, `configure_nanite_import`,
-      `configure_virtual_texture`
+- [x] `set_material_blend_mode` (`manage_asset.set_blend_mode`), `configure_virtual_texture` (`manage_asset.configure_virtual_texture`)
+- [ ] `configure_import_settings`, `set_lod_generation`, `configure_nanite_import`
 
 ### 37.2 Interchange Framework
 - [ ] `create_interchange_pipeline`, `add_pipeline_step`, `configure_pipeline_settings`
@@ -2472,24 +2472,24 @@ Still open, and genuinely useful — post-import tuning of migrated content:
 | Data & Persistence (31) | 1 | Seeded, mostly planned | ~50 |
 | Build & Deploy (32) | 1 | Seeded, mostly planned | ~35 |
 | Testing & Quality (33) | 1 | Seeded, mostly planned | ~35 |
-| Editor Utilities (34) | 1 | Partial (34.1, 34.3 and 34.9 contain shipped items) | ~60 |
+| Editor Utilities (34) | 1 | Partial (34.1, 34.3, 34.5, 34.8 and 34.9 contain shipped items) | ~60 |
 | Additional Systems (35) | 1 | Seeded, mostly planned | ~80 |
-| Plugin: Character (36) | 1 | Planned | ~60 |
+| Plugin: Character (36) | 1 | Seeded on `dev`, rest planned | ~60 |
 | Plugin: Asset/Content (37) | 1 | Seeded (37.1 only), rest planned | ~150 |
 | Plugin: Audio Middleware (38) | 1 | Planned | ~80 |
-| Plugin: Motion Capture (39) | 1 | Planned | ~70 |
-| Plugin: Virtual Production (40) | 1 | Planned | ~150 |
-| Plugin: XR (41) | 1 | Planned | ~150 |
+| Plugin: Motion Capture (39) | 1 | Seeded on `dev`, rest planned | ~70 |
+| Plugin: Virtual Production (40) | 1 | Seeded on `dev`, rest planned | ~150 |
+| Plugin: XR (41) | 1 | Seeded on `dev`, rest planned | ~150 |
 | Plugin: AI/NPC (42) | 1 | Planned | ~30 |
-| Plugin: Online Services (43) | 1 | Planned | ~160 |
+| Plugin: Online Services (43) | 1 | Seeded, mostly planned | ~160 |
 | Plugin: Streaming (44) | 1 | Planned | ~50 |
 | Plugin: Utilities (45) | 1 | Partial (45.1 Python and 45.6 shared mesh conversion) | ~100 |
-| Plugin: Physics/Destruction (46) | 1 | Planned | ~80 |
+| Plugin: Physics/Destruction (46) | 1 | Seeded on `dev`, rest planned | ~80 |
 | Accessibility (47) | 1 | Planned | ~40 |
-| Modding & UGC (48) | 1 | Planned — nothing implemented | ~25 |
+| Modding & UGC (48) | 1 | Seeded on `dev` (content packs only), rest planned | ~25 |
 | **TOTAL** | **48** | | **~2,825 (planning estimate)** |
 
-The Partial phases identify gaps in the current catalog, whether the proposed action was removed or never offered under that name. Phases 31-35, 37 and 45 have some implemented actions on existing canonical tools, but their expanded roadmap scope remains planned; Phase 48 has none. A "Complete" phase describes the documented scope, not live-test coverage across every engine version.
+The Partial phases identify gaps in the current catalog, whether the proposed action was removed or never offered under that name. Phases 31-37, 39-41, 43, 45, 46 and 48 have some implemented actions on existing canonical tools, but their expanded roadmap scope remains planned; Phases 38, 42, 44 and 47 have none. A "Complete" phase describes the documented scope, not live-test coverage across every engine version.
 
 ## What This Enables
 
