@@ -63,6 +63,9 @@ struct FWeatherBox
     double Hi[AxisCount] = {0.06, 0.07, 0.08, 0.6, 0.9, 0.0, 0.0};
 };
 const TCHAR* AxisName(int32 Axis);
+// MSVC settles how a function returns a struct where the function is declared, and a template's struct that nothing
+// has instantiated by then is C4686 at every call. Asking for the two sizes instantiates both first.
+static_assert(sizeof(TWeather<double>) > 0 && sizeof(TWeather<FInterval>) > 0, "both weathers are complete types");
 TWeather<double> PointWeather(const double V[AxisCount]);
 TWeather<FInterval> BoxWeather(const FWeatherBox& Box);
 
