@@ -8,6 +8,10 @@
 
 #include "Core/Journal/McpChangeJournalState.h"
 
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "Misc/PackageName.h"
+#include "Modules/ModuleManager.h"
+
 namespace McpChangeJournal
 {
 void TouchedBy(const FString& RequestId, TArray<FRequestTouch>& OutTouches)
@@ -31,6 +35,30 @@ void TouchedBy(const FString& RequestId, TArray<FRequestTouch>& OutTouches)
         Touch.bSaved = (Events & JournalSaved) != 0;
         Touch.bRenamed = (Events & JournalRenamed) != 0;
     }
+}
+
+// A package the running request made and renamed away before its reply is no change of the request's: nothing was
+// there before it and nothing is there after. An engine factory makes its asset where the factory decides (a rig
+// beside its mesh) and the handler renames it to where it was asked for; the receipt then listed the factory's place
+// as changed, which read as a write into the mesh's own folder. A rename records no removal on the package it leaves,
+// so the journal is asked for a row this request renamed from it. Read from the journal's own rows: the request's
+// touch records are gone by the time its reply lists what it changed (ForgetTouches). A package the request also
+// removed may have been there before it (a row keeps only the last of each event), and one that holds an asset again (a
+// redirector, a new asset) is there after it: both stay changes.
+bool MadeAndGone(const FJournalEntry& Made)
+{
+    const FJournalState& State = JournalState();
+    if (Made.AddedSeq <= State.WarnUntil || Made.RemovedSeq > State.WarnUntil)
+    {
+        return false;
+    }
+    const bool bRenamedAway = State.Entries.ContainsByPredicate([&State, &Made](const FJournalEntry& Entry) {
+        return Entry.LastSeq > State.WarnUntil && (Entry.Events & JournalRenamed) != 0 && Entry.Path != Made.Path &&
+               FPackageName::ObjectPathToPackageName(Entry.OldPath) == Made.Path;
+    });
+    const FAssetRegistryModule* Module = FModuleManager::GetModulePtr<FAssetRegistryModule>(TEXT("AssetRegistry"));
+    TArray<FAssetData> Now;
+    return bRenamedAway && !(Module && Module->Get().GetAssetsByPackageName(FName(*Made.Path), Now) && Now.Num() > 0);
 }
 
 void ForgetTouches(const FString& RequestId)

@@ -232,6 +232,8 @@ FJournalEntry& Touch(int32 Index, uint8 Event)
     Entry.Events |= Event;
     Entry.By |= By;
     Entry.LastSeq = ++State.Seq;
+    Entry.AddedSeq = (Event & JournalAdded) ? State.Seq : Entry.AddedSeq;
+    Entry.RemovedSeq = (Event & (JournalRemoved | JournalDeleted)) ? State.Seq : Entry.RemovedSeq;
     PublishSeq(State.Seq);
     if (By == JournalByUser)
     {

@@ -72,6 +72,9 @@ struct FJournalEntry
     bool bStart = false;
     uint64 LastSeq = 0;
     uint64 LastUserSeq = 0;
+    /** When the journal last heard it added, and last heard it removed or deleted (0: never). */
+    uint64 AddedSeq = 0;
+    uint64 RemovedSeq = 0;
     /** The clients whose calls changed it (at most 8, the oldest given up), each with its latest change. */
     TArray<FJournalClient> Clients;
     /** An actor's package when the journal first saw it (a World Partition actor's own): a deleted actor's stays known. */
@@ -119,6 +122,8 @@ uint8 CurrentBy();
 int32 PackageEntry(FName PackageName);
 /** Merges one change into the entry at Index, marked by who made it; the reference holds until the next new entry. */
 FJournalEntry& Touch(int32 Index, uint8 Event);
+/** True for a package the running request itself made and renamed away (McpChangeJournalRequest.cpp): no change of its. */
+bool MadeAndGone(const FJournalEntry& Made);
 /**
  * Whether the calling request may be told of this row (McpChangeJournalVisibility.cpp): a path-restricted caller is not
  * told what changed outside its prefixes.

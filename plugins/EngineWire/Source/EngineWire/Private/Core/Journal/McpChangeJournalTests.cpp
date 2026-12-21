@@ -239,4 +239,52 @@ bool FMcpChangeJournalRequestRowsTest::RunTest(const FString& Parameters)
     State.Action = Action;
     return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpChangeJournalMadeAndGoneTest, "EngineWire.Core.ChangeJournal.MadeAndGone",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A package a request made and renamed away is not among the packages it changed. The package it was renamed to, one
+// it made and left, one that was there before and that it deleted, and one it removed, made again and renamed away
+// (it was there before the request) all are.
+bool FMcpChangeJournalMadeAndGoneTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    using namespace McpChangeJournal;
+    FJournalState& State = JournalState();
+    const int32 Depth = State.RequestDepth;
+    const FString RequestId = State.RequestId;
+    const FString Action = State.Action;
+    const uint64 WarnUntil = State.WarnUntil;
+    const FString Id = TEXT("journal-gone-test");
+    const FString Folder = TEXT("/Game/McpJournalGoneTest/");
+    const auto Row = [&Folder](const TCHAR* Name) { return PackageEntry(FName(*(Folder + Name))); };
+    State.RequestDepth = 1;
+    State.RequestId = Id;
+    State.Action = TEXT("inspect journal_gone_test");
+    State.WarnUntil = State.Seq; // the request begins here
+    Touch(Row(TEXT("Passing")), JournalAdded);
+    Touch(Row(TEXT("Kept")), JournalAdded);
+    Touch(Row(TEXT("Kept")), JournalRenamed).OldPath = Folder + TEXT("Passing.Passing");
+    Touch(Row(TEXT("Made")), JournalAdded);
+    Touch(Row(TEXT("Deleted")), JournalRemoved);
+    Touch(Row(TEXT("Swapped")), JournalRemoved);
+    Touch(Row(TEXT("Swapped")), JournalAdded);
+    Touch(Row(TEXT("Moved")), JournalRenamed).OldPath = Folder + TEXT("Swapped.Swapped");
+    // The reply forgets the request's touch records before it lists what the request changed: so does the test.
+    ForgetTouches(Id);
+    TArray<FString> Packages;
+    AssetsChangedBy(Id, Packages);
+    TestFalse(TEXT("made and renamed away within the request: no change of its"), Packages.Contains(Folder + TEXT("Passing")));
+    TestTrue(TEXT("where it was renamed to: a change"), Packages.Contains(Folder + TEXT("Kept")));
+    TestTrue(TEXT("made and never renamed: a change"), Packages.Contains(Folder + TEXT("Made")));
+    TestTrue(TEXT("there before and deleted: a change"), Packages.Contains(Folder + TEXT("Deleted")));
+    TestTrue(TEXT("there before, made again and renamed away: a change"), Packages.Contains(Folder + TEXT("Swapped")));
+    State.Entries.RemoveAll([&Folder](const FJournalEntry& Kept) { return Kept.Path.StartsWith(Folder); });
+    Reindex(State);
+    State.RequestDepth = Depth;
+    State.RequestId = RequestId;
+    State.Action = Action;
+    State.WarnUntil = WarnUntil;
+    return true;
+}
 #endif

@@ -242,7 +242,7 @@ void AssetsChangedBy(const FString& RequestId, TArray<FString>& OutPackages)
     // Inside a request every change kept is its own, so a row touched since it began is one it changed.
     for (const FJournalEntry& Entry : State.Entries)
     {
-        if (!Entry.bActor && !Entry.bLevel && Entry.LastSeq > State.WarnUntil)
+        if (!Entry.bActor && !Entry.bLevel && Entry.LastSeq > State.WarnUntil && !MadeAndGone(Entry))
         {
             OutPackages.Add(Entry.Path);
         }
