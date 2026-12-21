@@ -27,6 +27,16 @@ describe('a call that changed assets and left no undo step', () => {
     const ledger = core('Requests/McpUndoLedger.cpp');
     const describeBody = ledger.slice(ledger.indexOf('bool Describe(const FString& RequestId'));
     expect(describeBody).toMatch(/Trans->IsActive\(\)\)\s*\{\s*return false;/u);
-    expect(describeBody).toContain('return true; // nothing recorded and nothing claimed');
+  });
+
+  // An undo or a redo changes assets and leaves no step of its own, and its reply was told it "changed assets outside
+  // any undo step: control_editor undo would revert the call before it", which is false of a redo and noise on an
+  // undo. A request that leaves the history at another step than it began at is not one that left nothing.
+  it('is not said of an undo, a redo or a rollback', () => {
+    const ledger = core('Requests/McpUndoLedger.cpp');
+    const describeBody = ledger.slice(ledger.indexOf('bool Describe(const FString& RequestId'));
+    expect(describeBody).toMatch(/else if \(Kept\.Num\(\) == 0 && !bCleared\)\s*\{[\s\S]*?const int32 Live = Trans->GetQueueLength\(\) - Trans->GetUndoCount\(\);\s*return \(Live > 0 \? IdAt\(\*Trans, Live - 1\) : FGuid\(\)\) == GTopAtBegin;/u);
+    const tests = core('Requests/McpUndoLedgerTests.cpp');
+    expect(tests).toContain('TestFalse(TEXT("a request that moved the history is not one that left nothing"), McpUndoLedger::Describe(TEXT("ledger-moved"), Moved));');
   });
 });

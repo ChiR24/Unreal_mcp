@@ -88,6 +88,23 @@ bool FMcpUndoLedgerTest::RunTest(const FString& Parameters)
     McpUndoLedger::End();
     TestEqual(TEXT("and the ledger gives it no block"), UndoVerdict(Nothing), FString(TEXT("none")));
 
+    // An undo or a redo leaves the history at another step and none of its own: it is not "known to have left
+    // nothing", so its reply is not told it changed assets outside any undo step.
+    {
+        FScopedTransaction Transaction(FText::FromString(TEXT("Mcp Ledger")));
+        Probe->Modify();
+        Probe->ComponentTags.Add(LedgerTag);
+    }
+    for (const bool bUndo : {true, false})
+    {
+        McpUndoLedger::Begin(TEXT("ledger-moved"));
+        TestTrue(TEXT("the step is applied"), bUndo ? GEditor->UndoTransaction() : GEditor->RedoTransaction());
+        TSharedPtr<FJsonObject> Moved = MakeShared<FJsonObject>();
+        TestFalse(TEXT("a request that moved the history is not one that left nothing"), McpUndoLedger::Describe(TEXT("ledger-moved"), Moved));
+        McpUndoLedger::End();
+        TestEqual(TEXT("and it is given no block"), UndoVerdict(Moved), FString(TEXT("none")));
+    }
+
     // While a transaction is still open nothing is known yet: the handler's word stands, and silence stays silence.
     McpUndoLedger::Begin(TEXT("ledger-open"));
     {

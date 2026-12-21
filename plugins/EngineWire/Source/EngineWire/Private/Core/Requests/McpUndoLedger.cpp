@@ -287,7 +287,11 @@ bool Describe(const FString& RequestId, const TSharedPtr<FJsonObject>& Result)
     }
     else if (Kept.Num() == 0 && !bCleared)
     {
-        return true; // nothing recorded and nothing claimed: the caller says so when the request changed assets
+        // Nothing recorded and nothing claimed: the caller says so when the request changed assets. Not of an undo, a
+        // redo or a rollback, which leaves the history at another step: what it changed is the history's own to take
+        // back, and its reply said "changed assets outside any undo step: undo would revert the call before it".
+        const int32 Live = Trans->GetQueueLength() - Trans->GetUndoCount();
+        return (Live > 0 ? IdAt(*Trans, Live - 1) : FGuid()) == GTopAtBegin;
     }
     WriteBlock(Result, Kept, bCleared);
     return true;
