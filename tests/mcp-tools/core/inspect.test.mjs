@@ -200,6 +200,9 @@ const testCases = [
     { path: 'structuredContent.result.value.Plum', equals: 7, label: 'the written entry is read back' },
     { path: 'structuredContent.result.value.Apple', exists: false, label: 'the write replaces the map, not merges into it' },
   ] },
+  // The compile after an object default frees the variable's property: a large map kept past it crashed the editor.
+  { scenario: 'CONFIG: a map variable with a default of 130 entries is made', toolName: 'manage_blueprint', arguments: { action: 'add_variable', blueprintPath: BP_PATH, variableName: 'CdoLedger', variableType: 'Map<Name,Integer>', defaultValue: Object.fromEntries(Array.from({ length: 130 }, (_, index) => [`Key${String(index + 1).padStart(3, '0')}`, index + 1])) }, expected: 'success', timeoutMs: 30000 },
+  { scenario: 'VERIFY: the large map default reads back', toolName: 'inspect', arguments: { action: 'get_property', blueprintPath: BP_PATH, propertyName: 'CdoLedger' }, expected: 'success', assertions: [{ path: 'structuredContent.result.value.Key130', equals: 130, label: 'the last entry is there' }] },
   { scenario: 'Setup: add a set variable with a default', toolName: 'manage_blueprint', arguments: { action: 'add_variable', blueprintPath: BP_PATH, variableName: 'CdoTags', variableType: 'Set<Name>', defaultValue: ['Red', 'Blue'] }, expected: 'success' },
   { scenario: 'VERIFY: the set default reads back', toolName: 'inspect', arguments: { action: 'get_property', blueprintPath: BP_PATH, propertyName: 'CdoTags' }, expected: 'success', assertions: [{ path: 'structuredContent.result.value', length: 2, label: 'both elements are in the set' }] },
   { scenario: 'ERROR: set_property refuses a set value that repeats an element', toolName: 'inspect', arguments: { action: 'set_property', blueprintPath: BP_PATH, propertyName: 'CdoTags', value: ['Red', 'Red'] }, expected: 'error|same value' },
