@@ -209,7 +209,42 @@ every listing.
 (`McpNativeGatewayDescribe.cpp`) and returns
 that action's exact contract: `inputSchema` lists only the parameters the action
 declares, never the parent tool's union. Only the `{ tool }` summary is still a
-legacy view, which is why it also carries `browse`.
+legacy view, which is why it also carries `browse`. Each of a contract's
+`examples` is a call: its `input` can be sent as `params` as it stands. The
+action an example was recorded under is not in it (the call names its own, and
+another one inside `params` is refused); a family's example names its member
+by the selector, and one call is shown once.
+
+When the pair is one member of a folded family (`manage_gas` +
+`set_effect_stacking`, which `configure_gameplay_effect` took in as `setting:
+stacking`), the contract is that member's alone
+(`Describe/McpNativeGatewayDescribeMember.cpp`): the parameters every member
+reads and its own (each in the member's own words where members share a name
+but not a meaning: `routing.dispatchBy.describedBy`; a family's describe lists
+those words per member as the parameter's `describedBy`), what it requires
+marked `required` (the selector too, where
+leaving it out would run the family's default member), the selector's one value,
+a `requiredOneOf` of only what it reads,
+the outputs it answers with (`routing.dispatchBy.outputsBy`: what its record
+declares and what its own examples show; a reply is laid out by the family's
+outputs, so a list shortened to one member is not marked closed),
+its own examples as the call `nextCall` sends (the member pinned, no `action`,
+one per call, the one its record wrote first; never another member's) and
+when-to-use lines, and the selector pinned in `nextCall.params`. `member` names the selector and the value,
+the other members (`otherMembers`: each by the action a describe of it takes),
+how many parameters were left out, and `wholeFamily`: the describe of the family. A family's search row carries the member's describe as
+its `nextCall` when the request names one member: the request holds every word
+of that member's action past its verb that the family's own name does not, at
+least one word that is the member's own, and more than its verb alone (`remove
+component` names `remove_component`; `add` names nothing; `script` is not
+`add_construction_script`). A word two members hold names one of them only with
+its verb (`move a vertex` is not `append_vertex`), and two members that hold the
+same words name none (`Search/McpSearchMember.cpp`). An action's function words
+are not asked for (`find by tag` names `find_by_tag`), a one-word action is
+named by its word unless half the catalog holds it (`extrude`, not `create`),
+and no member is named when the request asks for a sibling by that sibling's
+own first word (`close a floating editor window` is not
+`restore_editor_window`).
 
 ### Intent families: 12 verbs first
 
@@ -275,6 +310,9 @@ holds the `required` parameters' types (or values), an `oneOf` group, a
 family's `selector` (`name`, `values`, `default`) and one `example`;
 `executeCall` is the execute call describe would hand over. Fill `params` from
 the signature and send `executeCall`, or describe first for the full contract.
+When the request names one member of a family, the signature is that member's:
+`selector.values` holds its one value, what it requires is in `required`,
+`example` is its own, and `executeCall.params` carries the selector.
 `tests/eval/confident-hit.test.ts` holds the word ranking's rule to 95%
 precision, and the `EngineWire.Gateway.SearchHeldOut` automation test the
 hybrid one's.
@@ -464,10 +502,10 @@ of a list keeps its place, as an empty object when it has none of the fields.
 Paths name what `data` holds as the reply shows it, so a field folded into
 `details` is `details.<field>`. The receipt (its `warnings` included) is never
 trimmed, the `undo` block stays in `data` whatever the paths say, and a path
-that matched nothing adds a warning saying so. Both run after `aggregate` and after the output contract is checked; a reply
-too large for one message is still paged and its first page trimmed alike;
-`page.nextCall` carries the cursor alone, so repeat `select` or `omit` beside it
-to trim the later pages. Both
+that matched nothing adds a warning saying so. Both run after `aggregate` and after the output contract is checked.
+A reply's size is judged on what it keeps: kept fields that fit one page are
+not paged, a longer list pages at about 5,000 characters of them, and the page
+block's `nextCall` repeats both options, so each page is trimmed alike. Both
 are part of the idempotency fingerprint. An element index (`actors[2]`) is
 refused with `INVALID_OPTIONS`.
 
@@ -478,7 +516,7 @@ list in pages of about 5,000 characters, the p99 of successful execute replies
 measured over the plugin's live suites, so 99 replies in 100 go out whole and a
 small model's context still holds the rest. The reply's `page` block (`field`,
 `offset`, `returned`, `total`, and `cursor` with `nextCall` while rows remain)
-reads on; `options.maxReplyChars` up to 100000 takes larger pages. A result that
+reads on (it repeats the call's `select` and `omit`); `options.maxReplyChars` up to 100000 takes larger pages. A result that
 cannot be paged (no such list, an image) is sent whole up to the 100k safety
 limit, to which an image's own `imageBase64` (up to 6,000,000 characters) is
 added.
@@ -501,7 +539,10 @@ that caller may still make the call.
 ### A ceiling on one reply: `maxReplyChars`
 
 `options.maxReplyChars` (1000 to 100000) keeps a reply under that many
-characters, for a client with a small context. Over it, the reply shrinks in a
+characters, for a client with a small context. With `options.select` or
+`options.omit` the ceiling (and the 100k limit of a call that sets none) is held
+against what the call keeps: when those fields fit, nothing is dropped, cut,
+paged or refused, however large the rest of the result is. Over it, the reply shrinks in a
 fixed order: its `details` and `examples` go (unless its output contract
 requires them), then its largest list goes out a page at a time (the `page`
 block's `nextCall` reads on, so nothing is lost). When the other lists alone are
@@ -516,10 +557,15 @@ same holds for a reply over the 100k safety limit. When one item alone is too
 large for a page, its longest strings are cut to 4000, 1000 or 200 characters,
 each ending with how many characters were cut; the cut reply goes out whole when
 it now fits, and in pages when it does not. The
-reply's `cuts` names every step taken. A reply that cannot fit is
-refused `RESULT_TOO_LARGE`, with its size in `resultChars`. The size is measured on the
-result as the handler sent it, before `select` and `omit`, and the ceiling is
-part of the idempotency fingerprint.
+reply's `cuts` names every step taken. A read that cannot fit is
+refused `RESULT_TOO_LARGE`, with its size in `resultChars` and the ways under it (`select`,
+`aggregate`, and the capability's own optional filters). A call that changed
+something is not refused, since it ran: its reply comes without its largest
+fields, each named in `cuts` with its size, and must not be sent again for them
+(only what the output contract requires being too large by itself refuses it). Where `select`
+and `omit` leave more than the ceiling holds, the list pages all the same, each
+row sized by the fields kept of it, so a page is as full as the ceiling allows.
+The ceiling is part of the idempotency fingerprint.
 
 ### Did the write take: `receipt.verified`
 
