@@ -68,6 +68,7 @@ bool UEngineWireSubsystem::CancelAutomationRequests(
     }
 
     TArray<TFunction<void()>> CancellationCallbacks;
+    TArray<FString> CallbackRequestIds; // one per callback: its claim is dropped once its stop has run
     {
         // Second critical section: extracts cancellation callbacks and cleans
         // up the CanceledAutomationRequestIds set once the request is no
@@ -89,6 +90,7 @@ bool UEngineWireSubsystem::CancelAutomationRequests(
                     RequestId, CancellationCallback))
             {
                 CancellationCallbacks.Add(MoveTemp(CancellationCallback));
+                CallbackRequestIds.Add(RequestId);
             }
             if (!InFlightAutomationRequestIds.Contains(RequestId) &&
                 !ActiveAutomationRequestIds.Contains(RequestId))
@@ -98,8 +100,9 @@ bool UEngineWireSubsystem::CancelAutomationRequests(
         }
     }
 
-    for (TFunction<void()>& CancellationCallback : CancellationCallbacks)
+    for (int32 Index = 0; Index < CancellationCallbacks.Num(); ++Index)
     {
+        TFunction<void()>& CancellationCallback = CancellationCallbacks[Index];
         // Run the callback on the game thread to avoid races with
         // game-thread-only state. The off-thread path uses a sync
         // FEvent::Wait(), which is a known deadlock hazard if the
@@ -128,6 +131,9 @@ bool UEngineWireSubsystem::CancelAutomationRequests(
             CompletionEvent->Wait();
             FPlatformProcess::ReturnSynchEventToPool(CompletionEvent);
         }
+        // The stop has run, so the work sees it by its own flag: the claim that stood in for it until now goes.
+        FScopeLock Lock(&PendingAutomationRequestsMutex);
+        ClaimedAutomationRequestIds.Remove(CallbackRequestIds[Index]);
     }
     return RemovedCount > 0 || bNeedsExecutionBarrier ||
         !CancellationCallbacks.IsEmpty();
@@ -206,6 +212,29 @@ void UEngineWireSubsystem::ClearAutomationRequestCancellation(
     FScopeLock Lock(&PendingAutomationRequestsMutex);
     AutomationRequestCancellationCallbacks.Remove(RequestId);
     CanceledAutomationRequestIds.Remove(RequestId);
+    ClaimedAutomationRequestIds.Remove(RequestId);
+}
+
+bool UEngineWireSubsystem::ClaimAutomationRequestCancellation(const FString& RequestId)
+{
+    FScopeLock Lock(&PendingAutomationRequestsMutex);
+    if (!AutomationRequestCancellationCallbacks.Contains(RequestId)) return false;
+    ClaimedAutomationRequestIds.Add(RequestId);
+    return true;
+}
+
+bool UEngineWireSubsystem::IsAutomationRequestCancellationClaimed(const FString& RequestId)
+{
+    FScopeLock Lock(&PendingAutomationRequestsMutex);
+    return ClaimedAutomationRequestIds.Contains(RequestId);
+}
+
+bool UEngineWireSubsystem::CommitAutomationRequest(const FString& RequestId)
+{
+    FScopeLock Lock(&PendingAutomationRequestsMutex);
+    if (ClaimedAutomationRequestIds.Contains(RequestId) || CanceledAutomationRequestIds.Contains(RequestId)) return false;
+    AutomationRequestCancellationCallbacks.Remove(RequestId);
+    return true;
 }
 
 void UEngineWireSubsystem::SendAutomationRejection(

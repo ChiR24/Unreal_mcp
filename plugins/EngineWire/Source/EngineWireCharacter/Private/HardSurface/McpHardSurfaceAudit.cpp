@@ -9,6 +9,7 @@
 #include "Foundation/BridgeHelpers/Responses/McpRuleJudge.h"
 #include "Algo/BinarySearch.h"
 #include "Async/ParallelFor.h"
+#include "McpCharLoops.h"
 #include "Math/RandomStream.h"
 #include "Dom/JsonValue.h"
 
@@ -52,8 +53,12 @@ void SampleSurface(const McpSpatial::FMesh& Mesh, int32 Count, TArray<FVector3d>
 }
 } // namespace
 
-TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Program, TArrayView<const FInstance> Instances, const FAuditOptions& Options)
+TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Program, TArrayView<const FInstance> Instances, const FAuditOptions& Options,
+	const std::atomic<bool>* Stop)
 {
+	// A cancel is read between the checks and inside the sampled ones, whose probes are the audit's long loops.
+	auto Stopped = [Stop]() { return Stop && Stop->load(std::memory_order_relaxed); };
+	if (Stopped()) return nullptr;
 	const double Start = FPlatformTime::Seconds();
 	TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
 	FMcpRuleJudge Judge;
@@ -62,7 +67,8 @@ TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Pro
 	const double Diagonal = Box.IsValid ? Box.GetSize().Size() : 0.0;
 
 	// manifold: closed, oriented, no fins or touching fans, no crossing triangles.
-	const McpSpatial::FTopology Topology = McpSpatial::Analyze(Mesh, 1e-6 * FMath::Max(Diagonal, 1e-9), true);
+	const McpSpatial::FTopology Topology = McpSpatial::Analyze(Mesh, 1e-6 * FMath::Max(Diagonal, 1e-9), true, Stop);
+	if (Stopped()) return nullptr;
 	Judge(TEXT("manifold"), Topology.BoundaryEdges == 0, FString::Printf(TEXT("%d open edges in %d holes"), Topology.BoundaryEdges, Topology.BoundaryLoops));
 	Judge(TEXT("manifold"), Topology.NonManifoldEdges == 0, FString::Printf(TEXT("%d edges shared by three or more faces"), Topology.NonManifoldEdges));
 	Judge(TEXT("manifold"), Topology.InconsistentEdges == 0, FString::Printf(TEXT("%d edges between faces turned opposite ways"), Topology.InconsistentEdges));
@@ -87,6 +93,7 @@ TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Pro
 
 	TArray<FVector3d> Points, Normals;
 	SampleSurface(Mesh, FMath::Clamp(Options.SurfaceSamples, 16, 200000), Points, Normals);
+	if (Stopped()) return nullptr;
 
 	// program: the surface lies on the program's surface, and the mesh is solid exactly where the program is.
 	double Tolerance = Options.Tolerance;
@@ -100,7 +107,8 @@ TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Pro
 		int32 Off = 0;
 		TArray<double> Field;
 		Field.SetNum(Points.Num());
-		ParallelFor(Points.Num(), [&](int32 I) { Field[I] = ProgramDistance(*Program, Instances, Points[I]); });
+		ParallelFor(Points.Num(), [&](int32 I) { Field[I] = Stopped() ? 0.0 : ProgramDistance(*Program, Instances, Points[I]); }, McpCharLoops::Flags());
+		if (Stopped()) return nullptr;
 		for (int32 I = 0; I < Points.Num(); ++I)
 		{
 			const double D = FMath::Abs(Field[I]);
@@ -117,13 +125,12 @@ TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Pro
 
 		// Solid: points spread over the bounds of the mesh and of every part.
 		FBox3d Space = Box;
-		for (const FInstance& I : Instances)
-		{
-			for (const FVector3d& P : I.Mesh.Positions) Space += P;
-		}
+		for (const FInstance& I : Instances) I.AddBounds(Space);
 		Space = Space.ExpandBy(0.02 * Space.GetSize().Size() + 1e-3);
+		if (Stopped()) return nullptr;
 		McpSpatial::FWindingNumber Winding;
-		Winding.Build(Mesh.Positions, Mesh.Indices);
+		Winding.Build(Mesh.Positions, Mesh.Indices, 2.0, 2, Stop);
+		if (Stopped()) return nullptr;
 		const int32 N = FMath::Clamp(Options.VolumeSamples, 100, 1000000);
 		TArray<FVector3d> Probe;
 		Probe.SetNum(N);
@@ -133,8 +140,16 @@ TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Pro
 		TArray<double> W, F;
 		W.SetNum(N);
 		F.SetNum(N);
-		Winding.QueryMany(Probe, W);
-		ParallelFor(N, [&](int32 I) { F[I] = ProgramDistance(*Program, Instances, Probe[I]); });
+		// The winding numbers a batch of 65536 probes at a time, the flag read before each batch.
+		for (int32 First = 0; First < N; First += 65536)
+		{
+			if (Stopped()) return nullptr;
+			const int32 Count = FMath::Min(65536, N - First);
+			Winding.QueryMany(TArrayView<const FVector3d>(Probe).Slice(First, Count), TArrayView<double>(W).Slice(First, Count));
+		}
+		if (Stopped()) return nullptr;
+		ParallelFor(N, [&](int32 I) { F[I] = Stopped() ? 0.0 : ProgramDistance(*Program, Instances, Probe[I]); }, McpCharLoops::Flags());
+		if (Stopped()) return nullptr;
 		int32 Mismatch = 0, Proven = 0, InsideMesh = 0, InsideProgram = 0;
 		for (int32 I = 0; I < N; ++I)
 		{
@@ -162,17 +177,20 @@ TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Pro
 		Out->SetNumberField(TEXT("tolerance"), Tolerance);
 		Out->SetNumberField(TEXT("chordError"), Chord);
 	}
+	if (Stopped()) return nullptr;
 	// hard_edges: each wedge of faces between hard edges shares one normal, and adjacent wedges differ.
 	AuditHardEdges(Mesh, Options, Judge, Out);
+	if (Stopped()) return nullptr;
 	// slivers: needles thinner than a thousandth of the model's size across (what a boolean leaves along its seams).
 	AuditSlivers(Mesh, Diagonal, Options, Judge, Out);
 	// thickness: from each sample straight into the solid, the far side must be at least MinThickness away.
-	if (Options.MinThickness > 0.0) AuditThickness(Mesh, Points, Normals, Diagonal, Options, Judge, Out);
+	if (Stopped() || (Options.MinThickness > 0.0 && !AuditThickness(Mesh, Points, Normals, Diagonal, Options, Judge, Out, Stop))) return nullptr;
 
 	Judge.WriteInto(Out, {TEXT("manifold"), TEXT("program_surface"), TEXT("program_solid"), TEXT("hard_edges"), TEXT("normals_outward"), TEXT("slivers"), TEXT("thickness")});
 	Out->SetStringField(TEXT("verdict"), Judge.Failed() == 0 ? TEXT("pass") : TEXT("fail"));
 	Out->SetNumberField(TEXT("triangles"), Mesh.NumTriangles());
 	Out->SetNumberField(TEXT("seconds"), FPlatformTime::Seconds() - Start);
-	return Out;
+	// A verdict only for an audit that ran to its end.
+	return Stopped() ? nullptr : Out;
 }
 } // namespace McpHardSurface

@@ -30,8 +30,9 @@ struct FMesh
 bool ReadBehavior(const IDNAReader& Reader, FBehavior& Out, FString& Why);
 /** Mesh Index of the DNA; blend shape targets when asked. */
 void ReadMesh(const IDNAReader& Reader, int32 Index, bool bBlendShapes, FMesh& Out);
-/** The source DNA with Rig's joint groups and LOD joint lists, as a new reader; Bytes holds the DNA written. */
-TSharedPtr<IDNAReader> WriteBehavior(const IDNAReader& Source, const FBehavior& Rig, TArray<uint8>& Bytes, FString& Why);
+/** The source DNA with Rig's joint groups and LOD joint lists, as a new reader; Bytes holds the DNA written. Null with
+ *  Code WRITE_FAILED when the DNA could not be written, READ_BACK_FAILED when the bytes written do not read back. */
+TSharedPtr<IDNAReader> WriteBehavior(const IDNAReader& Source, const FBehavior& Rig, TArray<uint8>& Bytes, FString& Code, FString& Why);
 
 /** A rig evaluated through RigLogic, with no RigLogic pruning of small values. */
 class FEval

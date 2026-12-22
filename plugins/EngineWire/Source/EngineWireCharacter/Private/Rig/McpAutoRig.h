@@ -97,8 +97,26 @@ struct FFitResult
 	TArray<bool> bFitted;
 	TArray<bool> bJunction;           // per bone: its cross-section is a slice of the trunk, not a limb's
 	TArray<FVector3d> Section;        // per bone: the section's roundness, inscribed radius, and area over the limb's halfway down
+	TArray<int32> Unmirrored;         // mirror joints left where they were: the pair cannot be mirrored within both caps, or the
+	                                  // joint's nearest image is paired with another joint
 	int32 Cells = 0;
 };
+
+/** The point nearest S where the balls about A (radius Ra) and B (radius Rb) overlap, within Eps; false when they do not. */
+bool NearestInLens(const FVector3d& S, const FVector3d& A, double Ra, const FVector3d& B, double Rb, double Eps, FVector3d& Out);
+
+/** A mirror pair (Bone and Pair, the same bone on the plane) placed in Out as exact mirror images, each within its cap
+ *  (Caps) of where it was (From), nearest the average of their fits (Fit); false, Out untouched, when no placement keeps
+ *  both caps (the pair lies further from mirror images than the caps together allow). */
+bool PlaceMirrorPair(const FMirror& Mirror, int32 Bone, int32 Pair, const TArray<FVector3d>& From, const TArray<double>& Caps, const TArray<FVector3d>& Fit, double Eps,
+	TArray<FVector3d>& Out);
+
+/** Every mirror pair among the Listed joints placed in Joints (their fits on entry) by PlaceMirrorPair, one to one: a
+ *  pair is two joints each the other's nearest image; a joint whose nearest image is paired with another joint, and
+ *  both joints of a pair no placement mirrors within both caps, stay where they were (From) and go to Unmirrored. A
+ *  joint placed or kept so is marked in bPaired (its own cap is not applied again); an unfitted side takes its pair's cap. */
+void MirrorJoints(const FMirror& Mirror, TFunctionRef<bool(int32 Bone)> Listed, const TArray<bool>& bFitted, const TArray<FVector3d>& From, double Eps, TArray<double>& Caps,
+	TArray<FVector3d>& Joints, TArray<bool>& bPaired, TArray<int32>& Unmirrored);
 
 /** Moves each joint inside the solid to the medial axis of its cross-section. */
 bool FitSkeleton(const FSurface& Surface, const FSkeleton& Skeleton, const FFitOptions& Options, FFitResult& Out, FString& OutError);
@@ -189,9 +207,17 @@ TSharedPtr<FJsonObject> AuditSkin(const FSurface& Surface, const FSkeleton& Skel
  * that reach down are legs and the rest are tails. The spine runs to the first bone it branches at (the chest); from
  * there the subtree reaching farthest along the spine is the neck, the others arms (or front legs when the spine
  * lies level). An arm starting with a short bone gets it as a shoulder; the bones a hand branches into are fingers.
- * Along a chain the longest path is taken, so short leaf side bones (twist, corrective) stay out.
+ * Along a chain the longest path is taken, so short leaf side bones (twist, corrective) stay out. Sides come from Mirror,
+ * or without one from SideChainsWithoutMirror.
  */
 TArray<FChain> ClassifyChains(const FSkeleton& Skeleton, const TArray<bool>& bInside, const FMirror& Mirror);
+
+/**
+ * Sides for chains a mirror plane did not give one (the mesh is not mirror-exact): limbs hanging in a group from one bone
+ * (legs at the hips, shoulders or arms at the chest) split across the axis the groups spread along most, against their
+ * group's centre; a chain with no side of its own takes its parent chain's. Body scales the midline tolerance.
+ */
+void SideChainsWithoutMirror(const FSkeleton& Skeleton, TArray<FChain>& Chains, double Body);
 
 /** Linear blend skinning of Surface under bone component transforms Posed (reference pose in Skeleton). */
 void Skin(const FSurface& Surface, const FSkeleton& Skeleton, const TArray<TArray<FInfluence>>& Weights, const TArray<FTransform>& Posed, TArray<FVector3d>& Out);

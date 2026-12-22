@@ -195,11 +195,12 @@ bool McpSearchRankCandidates(const FMcpCapabilityStore& Store, const FString& Lo
 	const TArray<FMcpCapabilityRecord>& Records = Store.GetRecords();
 	const bool bLeadIsAction = ContentWords.Num() >= 2 && McpSearchIsWholeAction(ContentWords[0], Store);
 	const TArray<FMcpJoinedSpan> Spans = McpSearchJoinedSpans(LowerQuery, ContentWords);
+	// Looked up once: finding a catalog's data keys it by every record's id (McpSearchPerCatalog.h).
+	const TSet<FString>& GenericWords = McpSearchGenericWords(Store);
 	for (FMcpRerankCandidate& Candidate : Candidates)
 	{
 		FMcpSearchMatch Match;
-		if (McpSearchScoreRecord(Records[Candidate.Record], LowerQuery, AllWords, ContentWords, bLeadIsAction,
-			McpSearchGenericWords(Store), Spans, Match))
+		if (McpSearchScoreRecord(Records[Candidate.Record], LowerQuery, AllWords, ContentWords, bLeadIsAction, GenericWords, Spans, Match))
 		{
 			Candidate.RuleScore = Match.Score;
 		}

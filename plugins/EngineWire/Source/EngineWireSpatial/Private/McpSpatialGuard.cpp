@@ -50,8 +50,11 @@ void ParallelFor(size_t N, const std::function<void(size_t)>& Body)
     std::exception_ptr Failure;
     std::atomic<bool> bFailed{false};
     FCriticalSection Lock;
-    // Batches of 64 keep the scheduling cost well under one field evaluation's.
+    // Batches of 64 keep the scheduling cost well under one field evaluation's. Off the game thread (a compiler's worker)
+    // the batches run at background priority, so the frame's own tasks, which the editor's tick waits on, never queue
+    // behind them.
     const int32 Batches = static_cast<int32>((N + 63) / 64);
+    const EParallelForFlags Flags = IsInGameThread() ? EParallelForFlags::None : EParallelForFlags::BackgroundPriority;
     ::ParallelFor(Batches, [&](int32 Batch) {
         if (bFailed.load(std::memory_order_relaxed)) return;
         const size_t Begin = static_cast<size_t>(Batch) * 64;
@@ -66,7 +69,7 @@ void ParallelFor(size_t N, const std::function<void(size_t)>& Body)
             if (!Failure) Failure = std::current_exception();
             bFailed.store(true, std::memory_order_relaxed);
         }
-    });
+    }, Flags);
     if (Failure) std::rethrow_exception(Failure);
 }
 } // namespace McpSpatial::Guard

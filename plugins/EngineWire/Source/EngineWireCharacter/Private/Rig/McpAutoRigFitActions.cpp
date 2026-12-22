@@ -1,7 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // animation_physics fit_skeleton: the auto-rig skeleton fit on a skeletal mesh's source data, its joints moved into the
-// solid's medial axis and written back through a rebuild, the skeleton asset updated to match.
+// solid's medial axis and written back through a rebuild in one undo step, the skeleton asset updated to match.
 
 #include "Rig/McpAutoRigActions.h"
 #include "Rig/McpAutoRig.h"
@@ -12,6 +12,9 @@
 #include "Domains/Skeleton/SkinWeights/McpSkeletonSkinWeightSource.h"
 #include "EditorAssetLibrary.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/McpScopedEditorTransaction.h"
+#include "Safety/McpSafeOperationsAssetClassification.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
@@ -32,6 +35,19 @@ bool HandleFitSkeleton(UEngineWireSubsystem& Self, const FString& RequestId, con
 	if (!LoadTarget(Payload, !bDryRun, T, Why, Code))
 	{
 		Self.SendAutomationError(Socket, RequestId, Why, Code);
+		return true;
+	}
+	// The write moves the skeleton's reference pose with the mesh's, so the skeleton is judged as the mesh was, before
+	// anything is fitted. Its path is left out of the refusal: the caller named the mesh, not where its skeleton lives.
+	USkeleton* Skeleton = McpCharJson::Flag(Payload, TEXT("updateSkeleton"), true) ? T.Mesh->GetSkeleton() : nullptr;
+	if (!bDryRun && Skeleton && McpSafeOperations::IsEngineContentPackage(Skeleton->GetOutermost()->GetName()))
+	{
+		Self.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The skeleton of %s is engine content, which is never changed: pass updateSkeleton false to fit the mesh alone. Nothing was changed."), *T.Mesh->GetPathName()), TEXT("ENGINE_CONTENT"));
+		return true;
+	}
+	if (!bDryRun && Skeleton && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Skeleton))
+	{
+		Self.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The skeleton of %s is outside the paths this caller may change: pass updateSkeleton false to fit the mesh alone. Nothing was changed."), *T.Mesh->GetPathName()), TEXT("PATH_NOT_PERMITTED"));
 		return true;
 	}
 	FFitOptions O;
@@ -83,37 +99,43 @@ bool HandleFitSkeleton(UEngineWireSubsystem& Self, const FString& RequestId, con
 		if (R.bJunction[I]) Junctions.Add(MakeShared<FJsonValueString>(T.Skeleton.Bones[I].Name.ToString()));
 	}
 	Result->SetArrayField(TEXT("junctions"), Junctions);
+	TArray<TSharedPtr<FJsonValue>> Unmirrored;
+	for (const int32 I : R.Unmirrored) Unmirrored.Add(MakeShared<FJsonValueString>(T.Skeleton.Bones[I].Name.ToString()));
+	Result->SetArrayField(TEXT("unmirrored"), Unmirrored);
 	Result->SetNumberField(TEXT("fitted"), Fitted);
 	Result->SetNumberField(TEXT("maxMoved"), MaxMoved);
 	Result->SetNumberField(TEXT("cells"), R.Cells);
+	TArray<FString> Saved, Unsaved;
 	if (!bDryRun && MaxMoved > 0.0)
 	{
 		const TArray<FTransform> Locals = LocalsForJoints(T.Skeleton, R.Joints);
-		T.Mesh->Modify();
+		TArray<UObject*> Edited = {T.Mesh};
+		if (Skeleton) Edited.Add(Skeleton);
 		{
-			FReferenceSkeletonModifier Modifier(T.Mesh->GetRefSkeleton(), T.Mesh->GetSkeleton());
-			for (int32 I = 0; I < Locals.Num(); ++I)
+			// One undo step for the mesh and its skeleton; both are saved after it closes.
+			const FMcpAssetEdit Edit(TEXT("Fit Skeleton"), Edited, Result);
 			{
-				// Every bone whose local transform changes: a moved joint, and a joint that stays while its parent moves.
-				if (!Locals[I].Equals(T.Skeleton.Bones[I].Local, 1e-9)) Modifier.UpdateRefPoseTransform(I, Locals[I]);
+				FReferenceSkeletonModifier Modifier(T.Mesh->GetRefSkeleton(), T.Mesh->GetSkeleton());
+				for (int32 I = 0; I < Locals.Num(); ++I)
+				{
+					// Every bone whose local transform changes: a moved joint, and a joint that stays while its parent moves.
+					if (!Locals[I].Equals(T.Skeleton.Bones[I].Local, 1e-9)) Modifier.UpdateRefPoseTransform(I, Locals[I]);
+				}
 			}
+			T.Mesh->CalculateInvRefMatrices();
+			T.Mesh->PostEditChange();
+			if (Skeleton) Skeleton->UpdateReferencePoseFromMesh(T.Mesh);
 		}
-		T.Mesh->CalculateInvRefMatrices();
-		T.Mesh->PostEditChange();
-		bool bSkeleton = false;
-		if (McpCharJson::Flag(Payload, TEXT("updateSkeleton"), true) && T.Mesh->GetSkeleton())
+		Result->SetBoolField(TEXT("skeletonUpdated"), Skeleton != nullptr);
+		const bool bSave = McpCharJson::Flag(Payload, TEXT("save"), true);
+		const bool bSkeletonSaved = Skeleton && bSave && McpSafeOperations::McpSafeAssetSave(Skeleton);
+		Result->SetBoolField(TEXT("skeletonSaved"), bSkeletonSaved);
+		const bool bMeshSaved = SaveMesh(T.Mesh, Payload, Result);
+		if (bSave)
 		{
-			USkeleton* Skeleton = T.Mesh->GetSkeleton();
-			if (Skeleton->GetOutermost()->GetName().StartsWith(TEXT("/Game/")))
-			{
-				Skeleton->Modify();
-				Skeleton->UpdateReferencePoseFromMesh(T.Mesh);
-				bSkeleton = true;
-				if (McpCharJson::Flag(Payload, TEXT("save"), true)) McpSafeAssetSave(Skeleton);
-			}
+			(bMeshSaved ? Saved : Unsaved).Add(T.Mesh->GetPathName());
+			if (Skeleton) (bSkeletonSaved ? Saved : Unsaved).Add(Skeleton->GetPathName());
 		}
-		Result->SetBoolField(TEXT("skeletonUpdated"), bSkeleton);
-		SaveMesh(T.Mesh, Payload, Result);
 		// Read back: where the mesh's joints now are.
 		double Worst = 0.0;
 		const FReferenceSkeleton& Ref = T.Mesh->GetRefSkeleton();
@@ -131,6 +153,14 @@ bool HandleFitSkeleton(UEngineWireSubsystem& Self, const FString& RequestId, con
 		Result->SetNumberField(TEXT("readBackError"), Worst);
 	}
 	Result->SetBoolField(TEXT("written"), !bDryRun && MaxMoved > 0.0);
+	if (Unsaved.Num())
+	{
+		// A save the caller asked for that fails fails the fit: a mesh and skeleton saved apart hold different reference poses on disk.
+		const FString Apart = Saved.Num() ? FString::Printf(TEXT(", while %s was saved: on disk the two now hold different reference poses"), *FString::Join(Saved, TEXT(" and "))) : FString();
+		Self.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("%d joints of %s were fitted, but %s could not be saved%s. The fit stays in the editor, one undo step, and the unsaved asset stays modified there."),
+			Fitted, *T.Mesh->GetName(), *FString::Join(Unsaved, TEXT(" and ")), *Apart), Result, TEXT("SAVE_FAILED"));
+		return true;
+	}
 	Self.SendAutomationResponse(Socket, RequestId, true,
 		FString::Printf(TEXT("%d joints of %s fitted to the medial axis (largest move %.2f cm)"), Fitted, *T.Mesh->GetName(), MaxMoved), Result);
 	return true;

@@ -1,6 +1,7 @@
 #include "Domains/Inspect/Rendering/McpRenderingAudit.h"
 #include "Domains/Inspect/McpInspectShared.h"
 #include "Domains/Inspect/Look/McpLookHandlers.h"
+#include "Domains/Inspect/Store/McpStoreShots.h"
 #include "Domains/Inspect/Style/McpStyleOutliers.h"
 #include "Domains/Inspect/World/McpWorldGraph.h"
 #include "Core/Journal/McpChangeJournal.h"
@@ -162,6 +163,14 @@ bool UEngineWireSubsystem::HandleInspectAction(
     if (LowerSubAction.Equals(TEXT("delete_look")))
     {
         return McpLook::HandleDeleteLook(*this, RequestId, Payload, RequestingSocket);
+    }
+    if (LowerSubAction.Equals(TEXT("compile_store_shots")))
+    {
+        return McpStoreShots::HandleCompile(*this, RequestId, Payload, RequestingSocket);
+    }
+    if (LowerSubAction.Equals(TEXT("audit_store_shots")))
+    {
+        return McpStoreShots::HandleAudit(*this, RequestId, Payload, RequestingSocket);
     }
     // control_actor's list (which takes list_objects as a name), find_by_class and find_by_tag: one implementation, and
     // its replies. inspect answered its own, with other rows and without list's filters.

@@ -17,7 +17,7 @@ enum class ETone : uint8
 };
 
 /** "aces", "hable" or "reinhard" in any case; false for anything else. */
-bool ParseTone(const FString& Text, ETone& OutTone);
+ENGINEWIRE_API bool ParseTone(const FString& Text, ETone& OutTone);
 const TCHAR* ToneName(ETone Tone);
 
 /** Pixels per degree for a viewer DistanceM metres from a display WidthM metres wide with WidthPx pixels across.
@@ -26,7 +26,7 @@ double PixelsPerDegreeFromMonitor(double DistanceM = 0.7, double WidthPx = 3840.
 
 /** Pixels per degree when the frame is seen at the field of view it was rendered with (a capture shown as the camera
  *  saw it): WidthPx pixels across a horizontal field of view of FovDegrees, at the centre of the frame. */
-double PixelsPerDegreeFromFov(int32 WidthPx, double FovDegrees);
+ENGINEWIRE_API double PixelsPerDegreeFromFov(int32 WidthPx, double FovDegrees);
 
 /** The summary the paper's tool reports: mean, the weighted median and quartiles (each pixel weighted by its own error,
  *  so they say where the error mass is), min and max, plus plain percentiles and a 100-bin histogram over [0, 1]. */
@@ -69,11 +69,11 @@ struct FHdrOptions
 /** LDR-FLIP: both images display-encoded (sRGB), values clamped to [0, 1], Size.X * Size.Y pixels each (alpha is
  *  ignored; a value that is not a number reads as 0 and is counted in NonFinitePixels). False with
  *  OutError when the sizes do not match, the image is empty, or PixelsPerDegree is out of range (0, 1000]. */
-bool Ldr(const TArray<FLinearColor>& Reference, const TArray<FLinearColor>& Test, const FIntPoint& Size, double PixelsPerDegree,
+ENGINEWIRE_API bool Ldr(const TArray<FLinearColor>& Reference, const TArray<FLinearColor>& Test, const FIntPoint& Size, double PixelsPerDegree,
          FResult& Out, FString& OutError);
 
 /** HDR-FLIP: both images linear (scene-referred), negative and non-finite values read as 0. */
-bool Hdr(const TArray<FLinearColor>& Reference, const TArray<FLinearColor>& Test, const FIntPoint& Size, double PixelsPerDegree,
+ENGINEWIRE_API bool Hdr(const TArray<FLinearColor>& Reference, const TArray<FLinearColor>& Test, const FIntPoint& Size, double PixelsPerDegree,
          const FHdrOptions& Options, FResult& Out, FString& OutError);
 
 FStats Summarize(const TArray<float>& Error);

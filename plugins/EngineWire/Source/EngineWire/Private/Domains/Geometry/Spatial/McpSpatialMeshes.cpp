@@ -44,6 +44,8 @@ bool ReadStaticMesh(UStaticMesh* Mesh, const FTransform& ToWorld, McpSpatial::FM
         return false;
     }
     Copy->ProcessMesh([&](const UE::Geometry::FDynamicMesh3& Dyn) { Out = FromDynamicMesh(Dyn, ToWorld); });
+    // The editable copy is let go at once, not when the garbage collector next runs: a read holds only what it returns.
+    Copy->Reset();
     return true;
 }
 

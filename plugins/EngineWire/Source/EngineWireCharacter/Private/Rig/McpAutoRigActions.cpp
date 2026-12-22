@@ -69,7 +69,7 @@ FAuditOptions ReadAudit(const TSharedPtr<FJsonObject>& Payload)
 bool SaveMesh(USkeletalMesh* Mesh, const TSharedPtr<FJsonObject>& Payload, const TSharedPtr<FJsonObject>& Result)
 {
 	const bool bSave = McpCharJson::Flag(Payload, TEXT("save"), true);
-	const bool bSaved = bSave && McpSafeAssetSave(Mesh);
+	const bool bSaved = bSave && McpSafeOperations::McpSafeAssetSave(Mesh);
 	Result->SetBoolField(TEXT("saved"), bSaved);
 	return bSaved;
 }
@@ -156,6 +156,24 @@ bool HandleSolveSkinWeights(UEngineWireSubsystem& Self, const FString& RequestId
 			return true;
 		}
 	}
+	const bool bDryRun = McpCharJson::Flag(Payload, TEXT("dryRun"), false);
+	// The write rebuilds LOD 0 from its source data, which deletes the morph targets only its render data holds. They are
+	// asked about before the solve, as every other source-data writer asks, so a refusal costs no solve.
+	TArray<TSharedPtr<FJsonValue>> Dropped;
+	if (!bDryRun)
+	{
+		McpSkinSource::FSourceMesh WithMorphs;
+		if (!McpSkinSource::Read(T.Mesh, 0, true, WithMorphs, Code, Why))
+		{
+			Self.SendAutomationError(Socket, RequestId, Why, Code);
+			return true;
+		}
+		if (!McpSkinSource::CheckRenderOnlyMorphs(T.Mesh, WithMorphs, McpCharJson::Flag(Payload, TEXT("dropRenderOnlyMorphs"), false), Dropped, Why))
+		{
+			Self.SendAutomationError(Socket, RequestId, Why, TEXT("RENDER_ONLY_MORPHS"));
+			return true;
+		}
+	}
 	const double Start = FPlatformTime::Seconds();
 	FWeightResult R;
 	if (!SolveWeights(T.Surface, T.Skeleton, O, R, Why, Code))
@@ -185,8 +203,8 @@ bool HandleSolveSkinWeights(UEngineWireSubsystem& Self, const FString& RequestId
 	TArray<TSharedPtr<FJsonValue>> Handles;
 	for (int32 B : R.Handles) Handles.Add(MakeShared<FJsonValueString>(T.Skeleton.Bones[B].Name.ToString()));
 	Result->SetArrayField(TEXT("handles"), Handles);
-	const bool bDryRun = McpCharJson::Flag(Payload, TEXT("dryRun"), false);
 	TArray<TArray<FInfluence>> Proved = R.Vertices;
+	bool bUnsaved = false;
 	if (!bDryRun)
 	{
 		McpSkinSource::FSourceMesh Write = T.Source;
@@ -202,6 +220,7 @@ bool HandleSolveSkinWeights(UEngineWireSubsystem& Self, const FString& RequestId
 			Self.SendAutomationError(Socket, RequestId, Why, TEXT("WRITE_FAILED"));
 			return true;
 		}
+		Result->SetArrayField(TEXT("morphTargetsDropped"), Dropped);
 		// Proved on what the mesh now holds (quantized and capped by its own build).
 		FTarget Back;
 		if (!LoadTarget(Payload, false, Back, Why, Code))
@@ -210,7 +229,7 @@ bool HandleSolveSkinWeights(UEngineWireSubsystem& Self, const FString& RequestId
 			return true;
 		}
 		Proved = WeightsOf(Back);
-		SaveMesh(T.Mesh, Payload, Result);
+		bUnsaved = !SaveMesh(T.Mesh, Payload, Result) && McpCharJson::Flag(Payload, TEXT("save"), true);
 	}
 	Result->SetBoolField(TEXT("written"), !bDryRun);
 	if (McpCharJson::Flag(Payload, TEXT("audit"), true))
@@ -227,6 +246,13 @@ bool HandleSolveSkinWeights(UEngineWireSubsystem& Self, const FString& RequestId
 		Result->SetStringField(TEXT("verdict"), Proof->GetStringField(TEXT("verdict")));
 	}
 	Result->SetNumberField(TEXT("seconds"), FPlatformTime::Seconds() - Start);
+	if (bUnsaved)
+	{
+		// A save the caller asked for that fails fails the solve, with its proof.
+		Self.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("Bounded biharmonic weights for %d bones were written to %s, but it could not be saved. The weights stay in the editor and the mesh stays modified there."),
+			R.Handles.Num(), *T.Mesh->GetPathName()), Result, TEXT("SAVE_FAILED"));
+		return true;
+	}
 	Self.SendAutomationResponse(Socket, RequestId, true,
 		FString::Printf(TEXT("Bounded biharmonic weights for %d bones over %d cells of %s%s"), R.Handles.Num(), R.Unknowns + R.ConstrainedCells, *T.Mesh->GetName(),
 			Result->HasField(TEXT("verdict")) ? *FString::Printf(TEXT(": %s"), *Result->GetStringField(TEXT("verdict"))) : TEXT("")),

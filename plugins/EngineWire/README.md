@@ -131,7 +131,7 @@ Add this to your client's MCP configuration, for example Claude Desktop's `claud
 }
 ```
 
-`UE_PROJECT_PATH` (the project folder or its `.uproject`) is how the proxy finds the capability token (`MCP_AUTOMATION_CAPABILITY_TOKEN` overrides it) and, on `dev` (not yet in a released package), from `Saved/MCP/endpoint.json`, the port the editor listens on. `UNREAL_MCP_URL` points it at a fixed endpoint instead (default `http://127.0.0.1:3000/mcp`). Pair it with a 0.6 plugin; a 0.5.30 plugin serves its 23 separate tools instead of the `unreal` gateway, and an older one has no native server to reach.
+`UE_PROJECT_PATH` (the project folder or its `.uproject`) is how the proxy finds the capability token (`MCP_AUTOMATION_CAPABILITY_TOKEN` overrides it) and, from 0.6.1-beta-c, from `Saved/MCP/endpoint.json`, the port the editor listens on. The untagged `unreal-engine-mcp-server` in the example is npm `latest` (0.6.0), which does not read that file: for the beta, change it in `args` to `unreal-engine-mcp-server@beta`. `UNREAL_MCP_URL` points it at a fixed endpoint instead and turns the endpoint file off (default `http://127.0.0.1:3000/mcp`). Pair it with a 0.6 plugin; a 0.5.30 plugin serves its 23 separate tools instead of the `unreal` gateway, and an older one has no native server to reach.
 
 ### Cloud AI apps
 
@@ -185,7 +185,7 @@ Every setting, including the Movie Render Queue and Take Recorder limits: [Confi
 |----------|---------|---|
 | `UE_PROJECT_PATH` | unset | Project folder or `.uproject`; used to find the token |
 | `MCP_AUTOMATION_CAPABILITY_TOKEN` | read from the token file | Token to present, when the server can't read the project folder, or when you typed your own **Capability Token** into the settings |
-| `UNREAL_MCP_URL` | `http://127.0.0.1:3000/mcp` (on `dev`, the port in `Saved/MCP/endpoint.json` first) | A fixed `/mcp` endpoint; on `dev`, setting it turns the endpoint file off |
+| `UNREAL_MCP_URL` | `http://127.0.0.1:3000/mcp` (from 0.6.1-beta-c, the port in `Saved/MCP/endpoint.json` first) | A fixed `/mcp` endpoint; from 0.6.1-beta-c, setting it turns the endpoint file off |
 | `UNREAL_MCP_ALLOW_REMOTE_TOKEN` | unset | From 0.6.1-beta-a: `1` sends the token to an endpoint on another machine, over plain HTTP |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`; logs go to stderr |
 

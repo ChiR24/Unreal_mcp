@@ -21,17 +21,24 @@ namespace McpTexGraph
 {
 namespace
 {
-/** A /Game path from Field, Default when it is absent; a trailing / takes DefaultName. */
-bool GamePath(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Field, const FString& Default, const FString& DefaultName, FString& Out, FString& Why)
+/** A /Game path from Field, Default when it is absent; a trailing / takes DefaultName. A folder may be /Game itself.
+ *  Past the 1023 characters an engine name holds, a path is refused before any name is made from it. */
+bool GamePath(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Field, const FString& Default, const FString& DefaultName, bool bFolder, FString& Out, FString& Why)
 {
 	FString Path;
 	if (!Payload->TryGetStringField(Field, Path) || Path.IsEmpty()) Path = Default;
 	if (Path.EndsWith(TEXT("/")) && !DefaultName.IsEmpty()) Path += DefaultName;
 	Path.RemoveFromEnd(TEXT("/"));
 	if (Path.Contains(TEXT("."))) Path = Path.Left(Path.Find(TEXT(".")));
-	if (!Path.StartsWith(TEXT("/Game/")) || !FPackageName::IsValidLongPackageName(Path))
+	if (Path.Len() >= NAME_SIZE)
 	{
-		Why = FString::Printf(TEXT("%s %s is no package path under /Game: generated assets are written to the project, never to engine or plugin content"), Field, *Path);
+		Why = FString::Printf(TEXT("%s is %d characters, past the 1023 a package name holds"), Field, Path.Len());
+		return false;
+	}
+	const bool bGameRoot = bFolder && Path == TEXT("/Game");
+	if (!bGameRoot && (!Path.StartsWith(TEXT("/Game/")) || !FPackageName::IsValidLongPackageName(Path)))
+	{
+		Why = FString::Printf(TEXT("%s %s is no package path under /Game: generated assets are written to the project, never to engine or plugin content"), Field, *Path.Left(256));
 		return false;
 	}
 	Out = Path;
@@ -59,11 +66,21 @@ bool HandleCompileTextureGraph(UEngineWireSubsystem& Self, const FString& Reques
 	if (!Parse(Payload, Nodes, Code, Why)) return Fail(Why, Code);
 	FCompiled Compiled;
 	if (!Compile(Nodes, Compiled, Code, Why)) return Fail(Why, Code);
-	if (!GamePath(Payload, TEXT("outputPath"), TEXT("/Game/TextureGraphs/"), TEXT("TG_Graph"), AssetPath, Why)) return Fail(Why, TEXT("INVALID_PATH"));
-	if (!GamePath(Payload, TEXT("exportFolder"), FPackageName::GetLongPackagePath(AssetPath), FString(), ExportFolder, Why)) return Fail(Why, TEXT("INVALID_PATH"));
+	if (!GamePath(Payload, TEXT("outputPath"), TEXT("/Game/TextureGraphs/"), TEXT("TG_Graph"), false, AssetPath, Why)) return Fail(Why, TEXT("INVALID_PATH"));
 	bool bExport = false;
 	Payload->TryGetBoolField(TEXT("export"), bExport);
+	// The export folder is checked where it is used: given, or exported to. Otherwise it is the graph's own folder, a
+	// /Game folder by construction, only recorded on the outputs.
+	FString GivenFolder;
+	const FString GraphFolder = FPackageName::GetLongPackagePath(AssetPath);
+	ExportFolder = GraphFolder;
+	const bool bFolderGiven = Payload->TryGetStringField(TEXT("exportFolder"), GivenFolder) && !GivenFolder.IsEmpty();
+	if ((bFolderGiven || bExport) && !GamePath(Payload, TEXT("exportFolder"), GraphFolder, FString(), true, ExportFolder, Why)) return Fail(Why, TEXT("INVALID_PATH"));
 #if MCP_HAS_TEXTURE_GRAPH
+	// The caller's paths and what the graph's path holds, before anything is loaded or written there: a texture graph is
+	// replaced, any other asset refused.
+	UObject* Existing = nullptr;
+	if (!McpCheckOwnOutputPath(AssetPath, UTextureGraph::StaticClass(), nullptr, Existing, Why, Code)) return Fail(Why, Code);
 	// Refused before anything is written: an export asked for that this editor cannot render.
 	if (bExport && !TextureGraphEngine::GetBlobber())
 		return Fail(TEXT("export: the Texture Graph engine is not running in this editor (it needs a rendering device; an editor started with -nullrhi has none). Nothing was written; call again without export to write the graph only."),
@@ -78,14 +95,22 @@ bool HandleCompileTextureGraph(UEngineWireSubsystem& Self, const FString& Reques
 	for (const FNodeSpec& Spec : Compiled.Order)
 	{
 		if (!bExport || !Spec.IsOutput()) continue;
-		UObject* Existing = nullptr;
+		UObject* Held = nullptr;
 		const FString Texture = ExportFolder / FString::Printf(TEXT("T_%s_%s"), *FPackageName::GetShortName(AssetPath), *Spec.OutputName);
-		if (!McpCheckOwnOutputPath(Texture, UTexture2D::StaticClass(), nullptr, Existing, Why, Code)) return Fail(Why, Code);
+		if (!McpCheckOwnOutputPath(Texture, UTexture2D::StaticClass(), nullptr, Held, Why, Code)) return Fail(Why, Code);
 	}
-	FBuilt Built;
-	if (!Build(Compiled, AssetPath, ExportFolder, Built, Code, Why)) return Fail(Why, Code);
-	if (!McpSafeOperations::McpSafeAssetSave(Built.Asset)) return Fail(FString::Printf(TEXT("%s was built but could not be saved"), *AssetPath), TEXT("SAVE_FAILED"));
 	TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
+	FBuilt Built;
+	if (!Build(Compiled, AssetPath, Cast<UTextureGraph>(Existing), ExportFolder, Result, Built, Code, Why)) return Fail(Why, Code);
+	if (!McpSafeOperations::McpSafeAssetSave(Built.Asset))
+	{
+		// A new graph that cannot be saved is not left in memory at the path; a replaced one stays as the edit it is, one
+		// undo step, unsaved.
+		if (!Built.bReplaced) Discard(Built.Asset);
+		return Fail(FString::Printf(TEXT("%s was built but could not be saved; %s"), *AssetPath,
+						Built.bReplaced ? TEXT("the replaced graph is changed in the editor, unsaved, as one undo step") : TEXT("the new graph was not kept")),
+			TEXT("SAVE_FAILED"));
+	}
 	int32 Failed = 0;
 	const TSharedPtr<FJsonObject> Rules = Prove(Compiled, Built, Failed, Result);
 	TArray<FString> Changed = {Built.Asset->GetPathName()};

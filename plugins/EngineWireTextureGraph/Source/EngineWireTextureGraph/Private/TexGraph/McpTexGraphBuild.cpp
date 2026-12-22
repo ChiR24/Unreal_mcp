@@ -6,13 +6,10 @@
 #include "Dom/JsonObject.h"
 #include "Expressions/Output/TG_Expression_Output.h"
 #include "Expressions/TG_Expression.h"
-#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 #include "Misc/PackageName.h"
 #include "TG_Graph.h"
 #include "TG_Node.h"
 #include "TG_Pin.h"
-#include "TextureGraph.h"
-#include "UObject/Package.h"
 #include "UObject/UObjectIterator.h"
 
 namespace McpTexGraph
@@ -85,6 +82,16 @@ bool SetParam(UTG_Node* Node, const FString& Key, const FString& Text, FString& 
 /** Export settings onto an output: size (a power of two, 8 to 8192), format and colour space by name. */
 bool SetOutput(UTG_Node* Node, const FNodeSpec& Spec, const FString& Folder, const FString& Graph, FString& Code, FString& Why)
 {
+	// The texture's name is an engine name, which holds 1023 characters: a long graph name with the output's makes one
+	// past that, refused here before any name is made from it.
+	const FString BaseName = FString::Printf(TEXT("T_%s_%s"), *Graph, *Spec.OutputName);
+	if (BaseName.Len() >= NAME_SIZE)
+	{
+		Code = TEXT("INVALID_ARGUMENT");
+		Why = FString::Printf(TEXT("%s: the texture name T_<graph>_%s is %d characters, past the 1023 a name holds; give outputPath a shorter name"), *Spec.Id, *Spec.OutputName,
+			BaseName.Len());
+		return false;
+	}
 	UTG_Expression_Output* Output = Cast<UTG_Expression_Output>(Node->GetExpression());
 	// InitializeOutputSettings names the output "Output" again, so the name is given after it.
 	Output->InitializeOutputSettings();
@@ -92,7 +99,7 @@ bool SetOutput(UTG_Node* Node, const FNodeSpec& Spec, const FString& Folder, con
 	FTG_OutputSettings Settings = Output->OutputSettings;
 	Settings.OutputName = Output->GetTitleName();
 	Settings.FolderPath = FName(*Folder);
-	Settings.BaseName = FName(*FString::Printf(TEXT("T_%s_%s"), *Graph, *Spec.OutputName));
+	Settings.BaseName = FName(*BaseName);
 	const TSharedPtr<FJsonObject>& S = Spec.Settings;
 	double Size = 0.0;
 	for (const TCHAR* Axis : {TEXT("width"), TEXT("height")})
@@ -127,10 +134,8 @@ bool SetOutput(UTG_Node* Node, const FNodeSpec& Spec, const FString& Folder, con
 }
 } // namespace
 
-bool Build(const FCompiled& Compiled, const FString& AssetPath, const FString& ExportFolder, FBuilt& Out, FString& Code, FString& Why)
+bool ResolveTypes(const FCompiled& Compiled, TMap<FString, UClass*>& Classes, FString& Code, FString& Why)
 {
-	const FString Name = FPackageName::GetShortName(AssetPath);
-	TMap<FString, UClass*> Classes;
 	for (const FNodeSpec& Spec : Compiled.Order)
 	{
 		UClass* Class = FindFirstObject<UClass>(*(TEXT("TG_Expression_") + Spec.Type), EFindFirstObjectOptions::NativeFirst);
@@ -142,31 +147,20 @@ bool Build(const FCompiled& Compiled, const FString& AssetPath, const FString& E
 		}
 		Classes.Add(Spec.Id, Class);
 	}
-	UTextureGraph* Graph = LoadObject<UTextureGraph>(nullptr, *(AssetPath + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
-	if (!Graph && FPackageName::DoesPackageExist(AssetPath))
-	{
-		Code = TEXT("ASSET_EXISTS");
-		Why = FString::Printf(TEXT("%s holds an asset that is not a texture graph; it is not replaced"), *AssetPath);
-		return false;
-	}
-	Out.bReplaced = Graph != nullptr;
-	if (!Graph)
-	{
-		UPackage* Package = McpCreatePackageForNewAsset(AssetPath, Why, Code);
-		if (!Package) return false;
-		Graph = NewObject<UTextureGraph>(Package, FName(*Name), RF_Public | RF_Standalone | RF_Transactional);
-		Graph->Construct(Name);
-	}
-	Graph->Modify();
+	return true;
+}
+
+bool Populate(UTG_Graph& Graph, const FCompiled& Compiled, const TMap<FString, UClass*>& Classes, const FString& GraphName, const FString& ExportFolder, FBuilt& Out, FString& Code, FString& Why)
+{
 	// Every node the graph held (the default output of a new one, the old graph of a replaced one) goes first.
 	TArray<UTG_Node*> Old;
-	Graph->Graph()->ForEachNodes([&](const UTG_Node* Node, uint32) { if (Node) Old.Add(const_cast<UTG_Node*>(Node)); });
-	for (UTG_Node* Node : Old) Graph->Graph()->RemoveNode(Node);
+	Graph.ForEachNodes([&](const UTG_Node* Node, uint32) { if (Node) Old.Add(const_cast<UTG_Node*>(Node)); });
+	for (UTG_Node* Node : Old) Graph.RemoveNode(Node);
 	for (const FNodeSpec& Spec : Compiled.Order)
 	{
-		UTG_Node* Node = Graph->Graph()->CreateExpressionNode(Classes[Spec.Id]);
+		UTG_Node* Node = Graph.CreateExpressionNode(Classes[Spec.Id]);
 		Out.Nodes.Add(Spec.Id, Node);
-		if (Spec.IsOutput() && !SetOutput(Node, Spec, ExportFolder, Name, Code, Why)) return false;
+		if (Spec.IsOutput() && !SetOutput(Node, Spec, ExportFolder, GraphName, Code, Why)) return false;
 		for (const auto& P : Spec.Params)
 		{
 			if (!SetParam(Node, P.Key, P.Value, Code, Why)) return false;
@@ -185,7 +179,7 @@ bool Build(const FCompiled& Compiled, const FString& AssetPath, const FString& E
 				return false;
 			}
 			FName Converter;
-			if (!UTG_Graph::ArePinsCompatible(Source, To, Converter) || !Graph->Graph()->Connect(*From, Source->GetArgumentName(), *Node, To->GetArgumentName()))
+			if (!UTG_Graph::ArePinsCompatible(Source, To, Converter) || !Graph.Connect(*From, Source->GetArgumentName(), *Node, To->GetArgumentName()))
 			{
 				Code = TEXT("TYPE_MISMATCH");
 				Why = FString::Printf(TEXT("%s.%s (%s) cannot feed %s.%s (%s)"), *In.Value.Node, *Source->GetArgumentName().ToString(), *Source->GetArgumentCPPTypeName().ToString(), *Spec.Id, *In.Key,
@@ -195,8 +189,6 @@ bool Build(const FCompiled& Compiled, const FString& AssetPath, const FString& E
 			Out.Edges.Add(FString::Printf(TEXT("%s.%s->%s.%s"), *In.Value.Node, *Source->GetArgumentName().ToString(), *Spec.Id, *To->GetArgumentName().ToString()));
 		}
 	}
-	Graph->MarkPackageDirty();
-	Out.Asset = Graph;
 	return true;
 }
 } // namespace McpTexGraph
