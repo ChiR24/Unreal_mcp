@@ -239,14 +239,9 @@ void FMcpNativeTransport::HandleGatewayCall(
 				return;
 			}
 		}
-		const FMcpCapabilityPrincipal Caller = GetSessionPrincipal(SessionId);
-		TSharedPtr<FJsonObject> Result = ToolManager.HandleAction(Action, ManageArgs, &Caller);
-		bool bOk = false;
-		if (Result.IsValid()) Result->TryGetBoolField(TEXT("success"), bOk);
-
-		const FString Msg = bOk ? TEXT("ok")
-			: (Result.IsValid() ? Result->GetStringField(TEXT("error")) : TEXT("configure failed"));
-		SendOneShot(FMcpJsonRpc::BuildToolResult(bOk, Msg, Result));
+		// The way execute runs manage_tools.<action>. A task's result and its cancel are the transport's, not the tool
+		// manager's: configure, whose action is any manage_tools one, answered both "Unknown action".
+		TryHandleLocalToolCall(TEXT("manage_tools"), ManageArgs, Id, ClientSocket, SessionId, CorsOrigin);
 		return;
 	}
 

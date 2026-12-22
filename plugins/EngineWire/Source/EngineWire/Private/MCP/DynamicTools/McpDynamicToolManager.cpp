@@ -131,6 +131,6 @@ TSharedPtr<FJsonObject> FMcpDynamicToolManager::HandleAction(
 	auto Err = MakeShared<FJsonObject>();
 	Err->SetBoolField(TEXT("success"), false);
 	Err->SetStringField(TEXT("error"),
-		FString::Printf(TEXT("Unknown action: %s"), *Action));
+		FString::Printf(TEXT("Unknown action: %s. Describe the tool manage_tools to list its actions."), *Action));
 	return Err;
 }
