@@ -10,6 +10,9 @@
 #include "Modules/ModuleManager.h"
 #include "PropertyEditorModule.h"
 #include "UI/SMcpConnectAppsPanel.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SEditableTextBox.h"
+#include "Widgets/Text/STextBlock.h"
 
 // The owner's controls for remote access: first on both of EngineWire's settings pages, and never pressed by a tool
 // call's simulated click or key, which any other settings page still takes.
@@ -28,6 +31,21 @@ public:
 		return !Chosen || (Objects.RootObjects.Num() > 0 && Objects.RootObjects[0]->GetClass() == Chosen);
 	}
 };
+
+// Every widget of a type in a panel, in the order shown.
+TArray<TSharedRef<SWidget>> All(const TSharedRef<SWidget>& In, FName Type)
+{
+	TArray<TSharedRef<SWidget>> Found;
+	if (In->GetType() == Type)
+	{
+		Found.Add(In);
+	}
+	for (int32 Index = 0; Index < In->GetChildren()->Num(); ++Index)
+	{
+		Found.Append(All(In->GetChildren()->GetChildAt(Index), Type));
+	}
+	return Found;
+}
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpOwnerControlsPressTest, "EngineWire.RemoteAccess.OwnerControls.NotPressedByTools",
@@ -79,7 +97,39 @@ bool FMcpOwnerControlsPagesTest::RunTest(const FString& Parameters)
 		const TSharedPtr<SWidget> First = Rows.Num() > 0 ? Rows[0]->CreateNodeWidgets().WholeRowWidget : nullptr;
 		TestTrue(FString::Printf(TEXT("%s opens with Connect AI Apps"), *Settings->GetClass()->GetName()),
 			First.IsValid() && First->GetType() == TEXT("SMcpConnectAppsPanel"));
+		if (Settings->IsA<UEngineWireRemoteAccessSettings>())
+		{
+			const auto HasRow = [&Rows](FName Name) { return Rows.ContainsByPredicate([Name](const TSharedRef<IDetailTreeNode>& Row) { return Row->GetNodeName() == Name; }); };
+			TestTrue(TEXT("its other settings follow"), HasRow(TEXT("bUseBuiltInTunnel")));
+			TestFalse(TEXT("but not a second switch beside the panel's"), HasRow(TEXT("bAllowRemoteClients")));
+		}
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpOwnerControlsFolderTest, "EngineWire.RemoteAccess.OwnerControls.MistypedFolderSwitchesNothingOn",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// From off, one click on the panel switches remote access on and makes a link, but not for a folder that is no folder.
+bool FMcpOwnerControlsFolderTest::RunTest(const FString& Parameters)
+{
+	UEngineWireRemoteAccessSettings* Settings = GetMutableDefault<UEngineWireRemoteAccessSettings>();
+	const bool bWas = Settings->bAllowRemoteClients;
+	const bool bWasThisRun = Settings->bAllowRemoteClientsThisRun;
+	Settings->bAllowRemoteClients = Settings->bAllowRemoteClientsThisRun = false;
+	const TSharedRef<SMcpConnectAppsPanel> Panel = SNew(SMcpConnectAppsPanel);
+	StaticCastSharedRef<SEditableTextBox>(McpOwnerControlsTest::All(Panel, "SEditableTextBox")[0])->SetText(FText::FromString(TEXT("Game/Levels")));
+	StaticCastSharedRef<SButton>(McpOwnerControlsTest::All(Panel, "SButton")[0])->SimulateClick();
+	const bool bSwitchedOn = Settings->AllowsRemoteClients();
+	Settings->bAllowRemoteClients = bWas;
+	Settings->bAllowRemoteClientsThisRun = bWasThisRun;
+	if (!TestFalse(TEXT("a mistyped folder switches nothing on"), bSwitchedOn))
+	{
+		Settings->TryUpdateDefaultConfigFile(); // the click wrote it on
+	}
+	Panel->SlatePrepass(1.f);
+	TestTrue(TEXT("and the panel says which folder"), McpOwnerControlsTest::All(Panel, "STextBlock").ContainsByPredicate(
+		[](const TSharedRef<SWidget>& Text) { return StaticCastSharedRef<STextBlock>(Text)->GetText().ToString().Contains(TEXT("Game/Levels")); }));
 	return true;
 }
 #endif

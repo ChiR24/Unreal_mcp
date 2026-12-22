@@ -33,7 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **One name for a value in every reply** (#808): an actor's label, a component's name, a node's GUID. The older names stay as deprecated aliases.
 - **Nothing is cut silently** (#808): a reply that leaves entries out says how many.
 - **Search** splits the names in each summary once instead of on every search; rankings are unchanged (#848).
-- **Connect AI apps** comes first on both EngineWire settings pages, where the **MCP** item in the status bar leads. One button switches remote access on and makes the one-time link.
+- **Connect AI apps** comes first on both EngineWire settings pages, where the **MCP** item in the status bar leads. One button switches remote access on and makes the one-time link, and the status bar says while remote access is on.
 
 </details>
 

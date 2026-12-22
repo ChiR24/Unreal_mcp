@@ -1,6 +1,7 @@
 #include "UI/SMcpStatusBarWidget.h"
 #include "EngineWireSubsystem.h"
 #include "EngineWireSettings.h"
+#include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "MCP/Transport/McpNativeTransport.h"
 #include "Editor.h"
 #include "Styling/AppStyle.h"
@@ -28,7 +29,9 @@ void SMcpStatusBarWidget::Construct(const FArguments& InArgs)
 		SNew(SButton)
 		.ButtonStyle(&FAppStyle::Get().GetWidgetStyle<FButtonStyle>("SimpleButton"))
 		.OnClicked_Raw(this, &SMcpStatusBarWidget::OnClicked)
-		.ToolTipText(FText::FromString(TEXT("Open EngineWire settings")))
+		.ToolTipText_Lambda([]() { return FText::FromString(McpRemoteConfig::Get().bEnabled
+			? TEXT("Remote access is on: AI apps you let in reach this editor from the internet. Open EngineWire settings")
+			: TEXT("Open EngineWire settings: connect AI apps, make a one-time link")); })
 		[
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot()
@@ -70,7 +73,9 @@ FText SMcpStatusBarWidget::GetStatusText() const
 
 	if (const FMcpNativeTransport* Transport = RunningTransport())
 	{
-		return FText::FromString(FString::Printf(TEXT("MCP :%d (%d)"), Transport->GetListenPort(), Transport->GetActiveSessionCount()));
+		// Remote access stays on after a restart, so the owner sees here that it is.
+		return FText::FromString(FString::Printf(TEXT("MCP :%d (%d)%s"), Transport->GetListenPort(), Transport->GetActiveSessionCount(),
+			McpRemoteConfig::Get().bEnabled ? TEXT(", remote on") : TEXT("")));
 	}
 
 	return FText::FromString(TEXT("MCP off"));
