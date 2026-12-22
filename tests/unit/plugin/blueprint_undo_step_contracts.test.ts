@@ -150,4 +150,11 @@ describe('the undo step of the other Blueprint edits', () => {
     const record = history.slice(history.indexOf('void McpRecordComponents('));
     expect(record).toMatch(/FMcpOwnTransaction::RecordAsset\(Scs\);[\s\S]*?Template->SetFlags\(RF_Transactional\);\s*Template->Modify\(false\);/u);
   });
+
+  it('is one for all the level Blueprint nodes a purge removes, closed before the level is saved', () => {
+    const removal = read('Domains/LevelStructure/McpLevelStructureBPNodeRemoval.cpp');
+    const purge = removal.slice(removal.indexOf('TArray<FString> Removed;'));
+    expect(purge).toMatch(/\{\s*(?:\/\/[^\n]*\n\s*)?const FScopedTransaction Transaction\([^;]*;\s*LevelBP->Modify\(\);\s*for \(UEdGraphNode\* Node : ToRemove\)\s*\{[^}]*RemoveNode\(LevelBP, Node, true\);\s*\}\s*\}/u);
+    expect(purge.indexOf('FScopedTransaction')).toBeLessThan(purge.indexOf('SendLevelEditResult('));
+  });
 });

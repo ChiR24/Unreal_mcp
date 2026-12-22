@@ -12,6 +12,7 @@
 #include "Engine/World.h"
 #include "K2Node_CallFunction.h"
 #include "Kismet2/BlueprintEditorUtils.h"
+#include "ScopedTransaction.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "EngineWireSubsystem.h"
@@ -81,7 +82,7 @@ bool HandleRemoveLevelBlueprintNode(
         return IsLevelBlueprintNodeNamed(Node, NodeId) || IsLevelBlueprintNodeNamed(Node, NodeName);
     });
     // A name or title several nodes share ("Sequence", "Print String") names no one node: removing them all was not
-    // asked for, and the removal cannot be undone from here.
+    // asked for.
     if (!bUnboundOnly && ToRemove.Num() > 1)
     {
         TArray<FString> Names;
@@ -108,22 +109,33 @@ bool HandleRemoveLevelBlueprintNode(
         };
         return McpBlueprintGraphHandlers::HandleNodeMutationAction(Context);
     }
-    TArray<FString> Removed;
-    for (UEdGraphNode* Node : ToRemove)
-    {
-        Removed.Add(Node->GetName());
-        FBlueprintEditorUtils::RemoveNode(LevelBP, Node, true);
-    }
     if (ToRemove.Num() == 0 && !bUnboundOnly)
     {
         Subsystem->SendAutomationError(Socket, RequestId,
             FString::Printf(TEXT("Level blueprint node not found: %s"), NodeId.IsEmpty() ? *NodeName : *NodeId), TEXT("NODE_NOT_FOUND"));
         return true;
     }
-    if (ToRemove.Num() > 0)
+    if (ToRemove.Num() == 0)
     {
-        FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(LevelBP);
+        // Nothing to purge: no undo step, nothing to save, and no asset named, which the receipt would list as changed.
+        const TSharedPtr<FJsonObject> Nothing = McpHandlerUtils::CreateResultObject();
+        Nothing->SetNumberField(TEXT("removedCount"), 0);
+        Subsystem->SendAutomationResponse(Socket, RequestId, true,
+            TEXT("Every call node of the level Blueprint has its function: nothing was removed."), Nothing);
+        return true;
     }
+    TArray<FString> Removed;
+    {
+        // One step for them all, closed before the level is saved; RemoveNode records the graph and the node itself.
+        const FScopedTransaction Transaction(FText::FromString(TEXT("Remove Level Blueprint Nodes")));
+        LevelBP->Modify();
+        for (UEdGraphNode* Node : ToRemove)
+        {
+            Removed.Add(Node->GetName());
+            FBlueprintEditorUtils::RemoveNode(LevelBP, Node, true);
+        }
+    }
+    FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(LevelBP);
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetNumberField(TEXT("removedCount"), ToRemove.Num());
     Result->SetArrayField(TEXT("removedNodes"), McpHandlerUtils::ToJsonStringArray(Removed));
