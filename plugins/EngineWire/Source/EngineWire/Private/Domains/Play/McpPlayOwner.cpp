@@ -53,6 +53,29 @@ FEditorDelegates::FOnPIEEvent& PlayEndedEvent()
 #endif
 }
 
+void ForgetStartedBy()
+{
+    FScopeLock Lock(&GStartedByMutex);
+    GStartedBy = FStartedBy();
+}
+
+// By started the Play that runs or is starting: said to refused calls from now until it has ended.
+void HoldStartedBy(FStartedBy By)
+{
+    if (!GClearOnShutdown.IsValid())
+    {
+        GClearOnShutdown = PlayEndedEvent().AddLambda([](const bool)
+        {
+            PlayEndedEvent().Remove(GClearOnShutdown);
+            GClearOnShutdown.Reset();
+            ForgetStartedBy();
+        });
+    }
+    By.Utc = FDateTime::UtcNow();
+    FScopeLock Lock(&GStartedByMutex);
+    GStartedBy = MoveTemp(By);
+}
+
 // With a loaded Blueprint that does not compile the editor asks "Are you sure you want to Play in Editor?", and that dialog
 // holds every call until someone clicks. A session a call asked for goes on, by the engine's own switch for a run nobody
 // watches, and its answer names the Blueprints (BrokenBlueprints). On only while that session starts: the user's own Play asks.
@@ -100,14 +123,22 @@ void RequestSession(const FRequestPlaySessionParams& Params)
     using namespace PlayOwnerParts;
     if (!GStartBegins.IsValid())
     {
-        GStartBegins = FEditorDelegates::PreBeginPIE.AddLambda([](bool)
+        // Whose it is from its first moment on: a big level takes seconds to begin play, its call notes it only then
+        // (NoteStarted), and a call refused in between was told that the user had started it.
+        const FMcpCapabilityPrincipal* Caller = McpCapabilityPrincipal::ActiveRequestPrincipal();
+        FStartedBy By;
+        By.What = TEXT("a call");
+        By.App = Caller ? McpCapabilityPrincipal::CallOwner(*Caller) : FString();
+        By.Client = Caller ? Caller->Client : FString();
+        GStartBegins = FEditorDelegates::PreBeginPIE.AddLambda([By](bool)
         {
             GAccepted = AskedNoMore();
             GAsksNobody.Emplace(GIsRunningUnattendedScript, true);
+            HoldStartedBy(By);
         });
         GStartDone = FEditorDelegates::PostPIEStarted.AddLambda([](bool) { StartIsOver(); });
         GStartEnded = FEditorDelegates::EndPIE.AddLambda([](bool) { StartIsOver(); });
-        GStartCancelled = FEditorDelegates::CancelPIE.AddLambda([] { StartIsOver(); });
+        GStartCancelled = FEditorDelegates::CancelPIE.AddLambda([] { StartIsOver(); ForgetStartedBy(); });
     }
     GEditor->RequestPlaySession(Params);
 }
@@ -139,28 +170,16 @@ void NoteStarted(UWorld* PlayWorld, const FString& RequestId, const TCHAR* What)
     {
         return;
     }
-    if (!GClearOnShutdown.IsValid())
-    {
-        GClearOnShutdown = PlayEndedEvent().AddLambda([](const bool)
-        {
-            PlayEndedEvent().Remove(GClearOnShutdown);
-            GClearOnShutdown.Reset();
-            FScopeLock Lock(&GStartedByMutex);
-            GStartedBy = FStartedBy();
-        });
-    }
     FStartedBy By;
     By.RequestId = RequestId;
     By.What = What ? What : TEXT("a call");
-    By.Utc = FDateTime::UtcNow();
     FMcpCapabilityPrincipal Principal;
     if (!RequestId.IsEmpty() && McpPrequeueGate::FindRequestPrincipal(RequestId, Principal))
     {
         By.App = McpCapabilityPrincipal::CallOwner(Principal);
         By.Client = Principal.Client;
     }
-    FScopeLock Lock(&GStartedByMutex);
-    GStartedBy = MoveTemp(By);
+    HoldStartedBy(MoveTemp(By));
 }
 
 bool StartedByMcp(const UWorld* PlayWorld)
