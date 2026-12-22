@@ -41,7 +41,7 @@ void PfEndBatchesAtExit()
 // A provider's revision fetched to a temporary file and its references read. Worker thread.
 bool PfProviderHead(FHeadBatch& Batch, const FHeadJob& Job, const FString& Folder, TArray<FString>& OutDeps, FString& OutWhy)
 {
-	FString Fetched = FPaths::CreateTempFilename(*Folder, TEXT("Head"), *FPaths::GetExtension(Job.File, true));
+	FString Fetched = HeadFile(Folder, Job.File);
 	Batch.Fetching(true);
 	const bool bFetched = Job.Revision->Get(Fetched, Job.Concurrency);
 	Batch.Fetching(false);

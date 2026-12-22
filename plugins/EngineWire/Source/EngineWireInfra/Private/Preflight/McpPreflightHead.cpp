@@ -144,6 +144,11 @@ FString SvnCommandLine()
 	return FString();
 }
 
+FString HeadFile(const FString& Folder, const FString& File, const FDateTime& Begins)
+{
+	return FPaths::CreateTempFilename(*Folder, *FString::Printf(TEXT("Head%lld_"), Begins.ToUnixTimestamp()), *FPaths::GetExtension(File, true));
+}
+
 bool SvnHeadReferences(const FString& Svn, const FString& File, const FString& Folder, double Seconds, TArray<FString>& OutDeps, FString& OutWhy)
 {
 	if (Svn.IsEmpty())
@@ -151,7 +156,7 @@ bool SvnHeadReferences(const FString& Svn, const FString& File, const FString& F
 		OutWhy = TEXT("no svn command line was found (the Subversion setting, the PATH, the engine's own) to read its head with");
 		return false;
 	}
-	const FString To = FPaths::CreateTempFilename(*Folder, TEXT("Head"), *FPaths::GetExtension(File, true));
+	const FString To = HeadFile(Folder, File);
 	FString Output;
 	int32 Code = -1;
 	const bool bInTime = McpLocks::RunWithTimeLimit(Svn, FString::Printf(TEXT("export --non-interactive --force -q -r HEAD \"%s\" \"%s\""), *File, *To), Seconds, Output, Code);
@@ -174,13 +179,14 @@ FString HeadsFolder()
 	IFileManager& Files = IFileManager::Get();
 	Files.MakeDirectory(*Folder, true);
 	TArray<FString> Left;
-	Files.FindFiles(Left, *(Folder / TEXT("*")), true, false);
+	Files.FindFiles(Left, *(Folder / TEXT("Head*")), true, false);
+	const int64 DayAgo = (FDateTime::UtcNow() - FTimespan::FromDays(1.0)).ToUnixTimestamp();
 	for (const FString& Name : Left)
 	{
-		const FString File = Folder / Name;
-		if (FDateTime::UtcNow() - Files.GetTimeStamp(*File) > FTimespan::FromDays(1.0))
+		// the time after "Head"; none reads as 0
+		if (FCString::Atoi64(*Name + 4) < DayAgo)
 		{
-			Files.Delete(*File, false, true, true);
+			Files.Delete(*(Folder / Name), false, true, true);
 		}
 	}
 	return Folder;

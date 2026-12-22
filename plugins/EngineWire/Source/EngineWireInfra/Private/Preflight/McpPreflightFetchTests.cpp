@@ -6,7 +6,8 @@
 //   Deadline: a batch whose deadline has passed reads nothing and finishes.
 //   Quit: the editor's quit lets go of a worker only while it is inside a provider's fetch; a batch reading its own
 //   files is waited for to its end. (A worker let go of sleeps until the process ends, so none is made here.)
-//   Folder: a download left by such a quit is deleted once it is a day old, and one in progress is not.
+//   Folder: a download left by such a quit is deleted a day after it began, and one in progress is not, whatever time
+//   the file itself has (svn export gives it the time its revision was committed).
 
 #include "Preflight/McpPreflight.h"
 #include "Preflight/McpPreflightFetchWorker.h"
@@ -83,14 +84,16 @@ bool FMcpPreflightFetchTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("quit: a batch reading files of its own is waited for to its end"), Own->bFinished.load() && !Own->LetGo());
 	}
 	{
-		// a download a quit let go of, two days old, and one just begun (by another editor on the project)
-		const FString Left = Folder / TEXT("HeadLeftover.uasset"), Fresh = Folder / TEXT("HeadFresh.uasset");
+		// a download a quit let go of two days ago, and one another call just made of a revision committed long ago
+		const FDateTime Now = FDateTime::UtcNow();
+		const FString Left = HeadFile(Folder, TEXT("Left.uasset"), Now - FTimespan::FromDays(2.0)), Fresh = HeadFile(Folder, TEXT("Fresh.umap"));
+		TestTrue(TEXT("folder: a download keeps its file's extension"), Fresh.EndsWith(TEXT(".umap")));
 		FFileHelper::SaveStringToFile(TEXT("half a package"), *Left);
-		FFileHelper::SaveStringToFile(TEXT("half a package"), *Fresh);
-		IFileManager::Get().SetTimeStamp(*Left, FDateTime::UtcNow() - FTimespan::FromDays(2.0));
+		FFileHelper::SaveStringToFile(TEXT("a package"), *Fresh);
+		IFileManager::Get().SetTimeStamp(*Fresh, Now - FTimespan::FromDays(400.0));
 		HeadsFolder();
-		TestFalse(TEXT("folder: a download left two days ago is deleted"), FPaths::FileExists(Left));
-		TestTrue(TEXT("folder: one just begun is kept"), FPaths::FileExists(Fresh));
+		TestFalse(TEXT("folder: a download begun two days ago is deleted"), FPaths::FileExists(Left));
+		TestTrue(TEXT("folder: one just made is kept, its file dated by its revision"), FPaths::FileExists(Fresh));
 		Files.Add(Fresh);
 	}
 	for (const FString& File : Files)

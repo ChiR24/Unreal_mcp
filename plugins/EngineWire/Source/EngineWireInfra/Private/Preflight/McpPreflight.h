@@ -4,6 +4,7 @@
 #include "Foundation/Datalog/McpDatalog.h"
 #include "ISourceControlProvider.h"
 #include "Locks/McpLocks.h"
+#include "Misc/DateTime.h"
 #include "UObject/WeakObjectPtrTemplates.h"
 
 // manage_asset preflight_submit: a change judged before it is submitted, by rule set Resources/Rules/submit.dl on the
@@ -116,14 +117,18 @@ bool PackageReferences(const FString& Filename, TArray<FString>& Out, FString& O
 /** The svn command line on the PATH as it is now (empty: none). A worker thread may call it. */
 FString SvnCommandLine();
 
+/** A free path in Folder to download a head revision of File to. Its name holds the time the download begins, which the
+ *  file itself does not: svn export gives a file the time its revision was committed. A worker thread may call it. */
+FString HeadFile(const FString& Folder, const FString& File, const FDateTime& Begins = FDateTime::UtcNow());
+
 /** File's head revision at the server through `svn export -r HEAD` with Svn into a temporary file in Folder, in at
  *  most Seconds, and its references. False with OutWhy when it could not be read; false with OutWhy empty when the time
  *  ran out (or the editor began to quit) first. Blocks: a worker thread calls it. */
 bool SvnHeadReferences(const FString& Svn, const FString& File, const FString& Folder, double Seconds, TArray<FString>& OutDeps, FString& OutWhy);
 
 /** The folder fetched head revisions are written to (one temporary file each, deleted once read), made if missing. A
- *  download the editor's quit let go of (McpPreflightFetchWorker.h) leaves its file there: one older than a day, longer
- *  than any call runs, is deleted here. */
+ *  download the editor's quit let go of (McpPreflightFetchWorker.h) leaves its file there: one begun over a day ago
+ *  (HeadFile), longer than any call runs, is deleted here. */
 FString HeadsFolder();
 
 /** The map a one-file-per-actor (or external object) package belongs to: the longest package path Known says exists. */
