@@ -157,6 +157,9 @@ bool IsSelectOption(const UEdGraphPin* Pin);
  *  (AddEvent|OnClicked(PlayButton)): the menu offers it only while that component is selected. Null when TypeId names none
  *  (McpGraphCodeWriteFedValues.cpp). */
 UEdGraphNode* ComponentEvent(UBlueprint* Blueprint, UEdGraph* Graph, const FString& TypeId);
+/** A call of the math library function the reader's id names (Utilities|Name|NotEqual(Name)): the menu shows a typed
+ *  comparison only as the operator that stands for all of them. Null when TypeId names none (McpGraphCodeWriteFedValues.cpp). */
+UEdGraphNode* MathFunction(UEdGraph* Graph, const FString& TypeId);
 /** A Create Event bound to Function once its inputs are wired; and its delegate, null for another node (McpGraphCodeWriteFedValues.cpp). */
 void BindFunction(UEdGraphNode* Node, FName Function);
 UEdGraphPin* CreatedDelegate(UEdGraphNode* Node);

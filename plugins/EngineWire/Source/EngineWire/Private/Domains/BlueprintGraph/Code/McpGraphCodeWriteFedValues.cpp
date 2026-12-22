@@ -11,10 +11,12 @@
 #include "EdGraphSchema_K2.h"
 #include "Engine/Blueprint.h"
 #include "K2Node.h"
+#include "K2Node_CallFunction.h"
 #include "K2Node_ComponentBoundEvent.h"
 #include "K2Node_CreateDelegate.h"
 #include "K2Node_CustomEvent.h"
 #include "K2Node_Select.h"
+#include "Kismet/KismetMathLibrary.h"
 
 namespace McpGraphCode
 {
@@ -192,6 +194,23 @@ void FTranspiler::FollowMenu()
         Candidates.Add(FMenuEntry{Blueprint, (*Own)[At], FString()});
     }
     Menu = MenuEntries(Blueprint, Graph, Candidates, Titles);
+}
+
+UEdGraphNode* MathFunction(UEdGraph* Graph, const FString& TypeId)
+{
+    for (TFieldIterator<UFunction> It(UKismetMathLibrary::StaticClass(), EFieldIteratorFlags::ExcludeSuper); It; ++It)
+    {
+        const FString Id = MemberCategory(*It, nullptr) + TEXT("|") + It->GetMetaData(TEXT("DisplayName"));
+        if (Id.Replace(TEXT(" "), TEXT("")).Equals(TypeId, ESearchCase::IgnoreCase))
+        {
+            FGraphNodeCreator<UK2Node_CallFunction> Creator(*Graph);
+            UK2Node_CallFunction* Node = Creator.CreateNode(false);
+            Node->SetFromFunction(*It);
+            Creator.Finalize();
+            return Node;
+        }
+    }
+    return nullptr;
 }
 
 UEdGraphNode* ComponentEvent(UBlueprint* Blueprint, UEdGraph* Graph, const FString& TypeId)

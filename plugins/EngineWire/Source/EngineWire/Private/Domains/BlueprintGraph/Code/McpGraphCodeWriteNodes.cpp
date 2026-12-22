@@ -153,6 +153,7 @@ UEdGraphNode* FTranspiler::Create(const FString& TypeId, bool bValue, const UEdG
             Node = Found->Spawner->Invoke(Graph, Info.GetBindings(), FVector2D::ZeroVector);
         }
         Node = Node ? Node : ComponentEvent(Blueprint, Graph, TypeId);
+        Node = Node ? Node : MathFunction(Graph, TypeId);
         Node = Node ? Node : StandardMacro(Graph, MenuTitleKey(TypeId));
         Node = Node || !TypeId.StartsWith(TEXT("|"), ESearchCase::CaseSensitive) ? Node : MathExpression(Graph, TypeId.Mid(1));
     }
