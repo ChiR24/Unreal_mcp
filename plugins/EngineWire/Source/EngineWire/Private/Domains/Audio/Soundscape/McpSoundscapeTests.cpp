@@ -1,12 +1,17 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#include "Domains/Audio/McpAudioPrivate.h"
 #include "Domains/Audio/Soundscape/McpSoundscapeShared.h"
 #include "Domains/Audio/Soundscape/McpSweetenerSteps.h"
 
 #include "AudioDefines.h"
 #include "Dom/JsonObject.h"
+#include "HAL/PlatformProcess.h"
+#include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
 #include "Sound/SoundWave.h"
+
+#include <atomic>
 
 #if WITH_DEV_AUTOMATION_TESTS
 namespace
@@ -21,6 +26,40 @@ McpAcousticRooms::FGrid MakeGrid(const FIntVector& Size, McpAcousticRooms::ECell
     Grid.Cells.Init(Fill, Size.X * Size.Y * Size.Z);
     return Grid;
 }
+
+// What a compile's hop to a worker and back was seen to do (McpAudioOnWorkerThenGame).
+struct FHopSeen
+{
+    std::atomic<bool> bThen{false};   // the game-thread step ran there, after the work
+    std::atomic<int32> LetGo{0};      // the run: 0 held, 1 let go on the game thread, 2 on another thread
+    std::atomic<bool> bMayEnd{false}; // the worker may end now (FHopWork)
+};
+
+// Stands for a compile's run, which holds its sounds and waves: its end says on which thread it was let go.
+struct FHopRun
+{
+    TSharedPtr<FHopSeen, ESPMode::ThreadSafe> Seen;
+    bool bWorkedOff = false;
+    ~FHopRun() { Seen->LetGo = IsInGameThread() ? 1 : 2; }
+};
+
+// The worker's step. Its end holds the worker back, with all that the worker still keeps, until the test lets it end: a
+// worker that ends after the game-thread step, every time.
+struct FHopWork
+{
+    TSharedPtr<FHopSeen, ESPMode::ThreadSafe> Seen;
+    explicit FHopWork(const TSharedRef<FHopSeen, ESPMode::ThreadSafe>& InSeen) : Seen(InSeen) {}
+    FHopWork(FHopWork&&) = default;
+    void operator()(FHopRun& Run) const { Run.bWorkedOff = !IsInGameThread(); }
+    ~FHopWork()
+    {
+        const double Until = FPlatformTime::Seconds() + 10.0;
+        while (Seen.IsValid() && !Seen->bMayEnd.load() && FPlatformTime::Seconds() < Until) // none: moved from
+        {
+            FPlatformProcess::Sleep(0.001f);
+        }
+    }
+};
 } // namespace
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpSoundscapeCountsTest, "EngineWire.Audio.Soundscape.Counts", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -119,6 +158,32 @@ bool FMcpSoundscapeAirTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("the sealed room is not open"), Open.Num() == 2 && !Open[0]);
         TestTrue(TEXT("the room on the outside air is open"), Open.Num() == 2 && Open[1]);
     }
+    return true;
+}
+
+// A compile solves or reads on a worker and answers on the game thread: the worker hands its hold on the run on to the
+// game-thread step, so the run, with its holds on sounds and waves, is let go on the game thread even when the worker
+// itself ends last.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAudioWorkerHopTest, "EngineWire.Audio.Soundscape.WorkerHop", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpAudioWorkerHopTest::RunTest(const FString& Parameters)
+{
+    const TSharedRef<FHopSeen, ESPMode::ThreadSafe> Seen = MakeShared<FHopSeen, ESPMode::ThreadSafe>();
+    TSharedPtr<FHopRun, ESPMode::ThreadSafe> Run = MakeShared<FHopRun, ESPMode::ThreadSafe>();
+    Run->Seen = Seen;
+    McpAudioHandlers::McpAudioOnWorkerThenGame(Run.ToSharedRef(), FHopWork(Seen),
+                                               [Seen](const TSharedRef<FHopRun, ESPMode::ThreadSafe>& R) { Seen->bThen = IsInGameThread() && R->bWorkedOff; })
+        .Wait();
+    TestTrue(TEXT("the work ran on a worker"), Run->bWorkedOff);
+    TestEqual(TEXT("its work done, the worker holds nothing of the run: only this test and the game-thread step do"), Run.GetSharedReferenceCount(), 2);
+    Run.Reset(); // the handler's own holds end first, as they do once it returned
+    TestEqual(TEXT("the run is still held for the game-thread step"), Seen->LetGo.load(), 0);
+    for (const double Until = FPlatformTime::Seconds() + 5.0; !Seen->bThen.load() && FPlatformTime::Seconds() < Until;)
+    {
+        FTaskGraphInterface::Get().ProcessThreadUntilIdle(ENamedThreads::GameThread);
+    }
+    TestTrue(TEXT("the game-thread step ran there, after the work"), Seen->bThen.load());
+    TestEqual(TEXT("and let the run go on the game thread, with the worker not ended yet"), Seen->LetGo.load(), 1);
+    Seen->bMayEnd = true;
     return true;
 }
 

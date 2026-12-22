@@ -11,7 +11,6 @@
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
 #include "Domains/Audio/Soundscape/McpSoundscapeShared.h"
 
-#include "Async/Async.h"
 #include "Engine/Level.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "Sound/AmbientSound.h"
@@ -256,15 +255,11 @@ bool HandleSoundscapeActions(UEngineWireSubsystem* Self, const FString& RequestI
     }
     Run->Options = MoveTemp(Options);
     Run->Site = MoveTemp(Site);
-    // The program reads only numbers (McpSoundscape::Solve): solved on a worker, then written in the request's brackets.
-    Async(EAsyncExecution::ThreadPool, [Run]()
-    {
-        Run->bSolved = McpSoundscape::Solve(Run->Options, Run->Site, *Run->Planned, Run->Placement, Run->Error, Run->Code);
-        AsyncTask(ENamedThreads::GameThread, [Run]()
-        {
-            McpAudioLatentReply(Run->Self, Run->RequestId, TEXT("manage_audio compile_soundscape"), [Run](UEngineWireSubsystem& Owner) { Write(Owner, *Run); });
-        });
-    });
+    // The program reads only numbers (McpSoundscape::Solve): solved on a worker, then written in the request's brackets;
+    // the run and its holds on the layers' sounds are let go on the game thread.
+    McpAudioOnWorkerThenGame(Run, [](FSoundscapeRun& R) { R.bSolved = McpSoundscape::Solve(R.Options, R.Site, *R.Planned, R.Placement, R.Error, R.Code); },
+                             [](const TSharedRef<FSoundscapeRun>& R)
+                             { McpAudioLatentReply(R->Self, R->RequestId, TEXT("manage_audio compile_soundscape"), [R](UEngineWireSubsystem& Owner) { Write(Owner, *R); }); });
     return true;
 }
 } // namespace McpAudioHandlers

@@ -11,7 +11,6 @@
 #include "Domains/Audio/Soundscape/McpSweetenerSteps.h"
 
 #if MCP_HAS_SWEETENERS
-#include "Async/Async.h"
 #include "Core/Compatibility/McpCompiledFeatures.h"
 #include "Domains/Audio/McpAudioPrivate.h"
 #include "Domains/Audio/Music/McpMusicSteps.h"
@@ -45,6 +44,7 @@ struct FRun
     TArray<FHeldWave> Waves;                  // a compile's: the one-shots of its spec, by index
     FPlan Plan;                               // a compile's: what its last step writes and places
     FString Short;                            // a render that held fewer frames than asked (EndProve)
+    bool bHeard = false;                      // the proof's renders were heard as the spec asks (EndProve)
 };
 
 TSharedRef<FRun> MakeRun(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& Action, McpSweeteners::FSpec&& Spec,
@@ -143,27 +143,25 @@ void Prove(const TSharedRef<FRun>& Run, UMetaSoundSource& Sound, const TArray<in
             return;
         }
         Run->Out = Output;
-        Async(EAsyncExecution::ThreadPool, [Run]()
-        {
-            const bool bHeard = EndProve(Run->Spec, Run->Written, Run->Hours, Run->Proving, MoveTemp(Run->Out->Rendered), Run->Short);
-            AsyncTask(ENamedThreads::GameThread, [Run, bHeard]()
-            {
-                McpAudioHandlers::McpAudioLatentReply(Run->Self, Run->RequestId, Run->Action, [Run, bHeard](UEngineWireSubsystem& Owner)
-                {
-                    if (!bHeard)
-                    {
-                        Fail(Owner, *Run, Run->Short, TEXT("RENDER_FAILED"));
-                        return;
-                    }
-                    if (Run->bCompile)
-                    {
-                        Finish(Owner, *Run);
-                        return;
-                    }
-                    Reply(Owner, *Run);
-                });
-            });
-        });
+        // Read on a worker; the run and its holds on the one-shots are let go on the game thread.
+        McpAudioHandlers::McpAudioOnWorkerThenGame(Run, [](FRun& R) { R.bHeard = EndProve(R.Spec, R.Written, R.Hours, R.Proving, MoveTemp(R.Out->Rendered), R.Short); },
+                                                   [](const TSharedRef<FRun>& R)
+                                                   {
+                                                       McpAudioHandlers::McpAudioLatentReply(R->Self, R->RequestId, R->Action, [R](UEngineWireSubsystem& Owner)
+                                                       {
+                                                           if (!R->bHeard)
+                                                           {
+                                                               Fail(Owner, *R, R->Short, TEXT("RENDER_FAILED"));
+                                                               return;
+                                                           }
+                                                           if (R->bCompile)
+                                                           {
+                                                               Finish(Owner, *R);
+                                                               return;
+                                                           }
+                                                           Reply(Owner, *R);
+                                                       });
+                                                   });
     };
     if (!BeginProve(Sound, Run->Spec, Run->Written, Seeds, AuditSeconds, Run->Proving, Jobs, Error, Code) ||
         !McpMetaSoundRender::Start(MoveTemp(Jobs), Done, McpMetaSoundRender::CallerNow(), Error, Code))

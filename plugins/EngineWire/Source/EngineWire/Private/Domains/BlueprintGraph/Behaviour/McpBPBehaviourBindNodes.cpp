@@ -27,8 +27,9 @@ FVector2D PlaceBoundEvent(UEdGraph* Graph, const UEdGraphNode& Bind, float X, fl
     float Height = 0.0f;
     McpGraphLayout::EstimateNodeExtent(Bind, Width, Height);
     float EventY = Y + Height + McpGraphLayout::NodeSuggestGap;
+    McpGraphLayout::FNodeWidths Widths;
     TArray<McpGraphLayout::FGraphNodeOccupant> Overlapping;
-    for (int32 Step = 0; Step < 8 && McpGraphLayout::CheckGraphNodeOverlap(Graph, X, EventY, Width, Height, Overlapping,
+    for (int32 Step = 0; Step < 8 && McpGraphLayout::CheckGraphNodeOverlap(Graph, X, EventY, Width, Height, Widths, Overlapping,
                                                                            McpGraphLayout::NodeOverlapPadding, nullptr);
          ++Step)
     {

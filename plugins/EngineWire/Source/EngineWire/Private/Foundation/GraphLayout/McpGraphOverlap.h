@@ -17,8 +17,9 @@ inline bool RefuseOverlappingNode(UEdGraph* Graph, UEdGraphNode* Node, float Pos
 	float Width = 0.0f;
 	float Height = 0.0f;
 	EstimateNodeExtent(*Node, Width, Height);
+	FNodeWidths Widths;
 	TArray<FGraphNodeOccupant> Overlapping;
-	bool bOverlaps = CheckGraphNodeOverlap(Graph, PosX, PosY, Width, Height, Overlapping, NodeOverlapPadding, Node);
+	bool bOverlaps = CheckGraphNodeOverlap(Graph, PosX, PosY, Width, Height, Widths, Overlapping, NodeOverlapPadding, Node);
 	for (int32 Step = 0; bOverlaps && bAutoPlace && Step < 32; ++Step)
 	{
 		for (const FGraphNodeOccupant& Occupant : Overlapping)
@@ -26,7 +27,7 @@ inline bool RefuseOverlappingNode(UEdGraph* Graph, UEdGraphNode* Node, float Pos
 			PosX = FMath::Max(PosX, Occupant.X + Occupant.Width + NodeSuggestGap);
 		}
 		Node->NodePosX = PosX;
-		bOverlaps = CheckGraphNodeOverlap(Graph, PosX, PosY, Width, Height, Overlapping, NodeOverlapPadding, Node);
+		bOverlaps = CheckGraphNodeOverlap(Graph, PosX, PosY, Width, Height, Widths, Overlapping, NodeOverlapPadding, Node);
 	}
 	if (!bOverlaps)
 	{
@@ -49,9 +50,10 @@ inline void MoveToFreeSlot(UEdGraph* Graph, UEdGraphNode* Node)
 	float Width = 0.0f;
 	float Height = 0.0f;
 	EstimateNodeExtent(*Node, Width, Height);
+	FNodeWidths Widths;
 	TArray<FGraphNodeOccupant> Overlapping;
 	for (int32 Step = 0; Step < 64 &&
-		CheckGraphNodeOverlap(Graph, Node->NodePosX, Node->NodePosY, Width, Height, Overlapping, NodeOverlapPadding, Node); ++Step)
+		CheckGraphNodeOverlap(Graph, Node->NodePosX, Node->NodePosY, Width, Height, Widths, Overlapping, NodeOverlapPadding, Node); ++Step)
 	{
 		int32 Below = Node->NodePosY;
 		for (const FGraphNodeOccupant& Occupant : Overlapping)
