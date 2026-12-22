@@ -66,6 +66,13 @@ struct FBuilt
     McpCpSat::FExpr Sy(int32 Item) const;
 };
 
+/** E plus By times S. */
+inline McpCpSat::FExpr Plus(McpCpSat::FExpr E, const McpCpSat::FExpr& S, int64 By = 1)
+{
+    for (int32 V = 0; V < S.Vars.Num(); ++V) E.Add(S.Vars[V], S.Coeffs[V] * By);
+    E.Offset += S.Offset * By;
+    return E;
+}
 FIntPoint SizeOf(const FItem& Item);
 /** Interchangeable items (alike in size, look, place and access, and swapped by the relations onto themselves) laid in
     one order of their corners, so the solver does not search every permutation of the same layout (McpInteriorRelations.cpp). */
@@ -83,4 +90,9 @@ bool Walks(const FBuilt& B, const FLayoutSpec& Spec, const FWalk& Walk, const Mc
 FBuilt Build(const FLayoutSpec& Spec, const TArray<FCut>& Cuts, const FWalk& Walk = FWalk(), const TArray<FWalkCut>& WalkCuts = {});
 /** relation(k) for each of Spec.Relations, with its soft cost (McpInteriorRelations.cpp). */
 void AddRelations(FBuilt& B, const FLayoutSpec& Spec);
+/** facing's rows at turn Q, each an expression held at or above its bound while the subject takes that turn; OutMid how
+    far its centre line runs off the other's centre, doubled (McpInteriorRelations.cpp). */
+TArray<TPair<McpCpSat::FExpr, int64>> FacingRows(const FBuilt& B, const FRelation& Rel, int32 Q, McpCpSat::FExpr& OutMid);
+/** Spec.Break's negation, when set: the relation or place broken (McpInteriorEntail.cpp). */
+void AddBreak(FBuilt& B, const FLayoutSpec& Spec);
 } // namespace McpInterior

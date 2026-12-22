@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// The World domain pack (v2 L3 WorldPCG): the actions it adds to build_environment (with the world compilers and audits:
+// The World domain pack: the actions it adds to build_environment (with the world compilers and audits:
 // vegetation, buildings and city blocks, floor plans, roads, weathering and decals, interiors, archviz views, weather
 // cycles, terrain) and manage_asset (harden_mesh), each with the engine plugins it
 // reaches by reflection (McpActionPack.h). EngineWire's StartupModule loads this module. The lane graph and lane agent

@@ -1,5 +1,5 @@
 // Copyright (c) 2025 EngineWire Contributors
-// Google OR-Tools CP-SAT, the constraint solver of the plan's E1 layout engine, reached through its C API
+// Google OR-Tools CP-SAT, the constraint solver of the layout engines, reached through its C API
 // (ortools/sat/c_api/cp_solver_c.h: SolveCpInterruptible takes a serialized CpModelProto and SatParameters and answers
 // a serialized CpSolverResponse). Only plain bytes cross into the library, so no OR-Tools, protobuf or abseil header is
 // compiled here and the library's own C++ runtime never meets the engine's. The model is built here and written in
@@ -43,6 +43,8 @@ public:
   void BoolOr(const TArray<int32> &Literals, const TArray<int32> &Enforce = {});
   void AtMostOne(const TArray<int32> &Literals);
   void ExactlyOne(const TArray<int32> &Literals);
+  // Target == A * B (CP-SAT's int_prod), e.g. a rectangle's area from its two sides.
+  void Product(const FExpr &Target, const FExpr &A, const FExpr &B);
   // Literal => all of Then (bool_and with an enforcement literal).
   void Implies(int32 Literal, const TArray<int32> &Then);
   // An interval [Start, Start + Size) present while the Presence literal holds; its index for NoOverlap2D. The size may

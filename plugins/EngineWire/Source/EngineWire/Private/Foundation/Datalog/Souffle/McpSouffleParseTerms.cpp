@@ -38,7 +38,7 @@ bool FSouffleParser::Binary(int32 MinLevel, FTerm& Out)
 		const FTok Op = Take();
 		FTerm Right;
 		// ^ binds to the right: 2^3^2 is 2^(3^2).
-		if (!Binary(Op.Text == TEXT("^") ? L - 1 : L, Right))
+		if (!Deeper([&]() { return Binary(Op.Text == TEXT("^") ? L - 1 : L, Right); }))
 		{
 			return false;
 		}
@@ -46,7 +46,9 @@ bool FSouffleParser::Binary(int32 MinLevel, FTerm& Out)
 		Node.Kind = FTerm::EKind::Binary;
 		Node.Name = Op.Text;
 		Node.Line = Op.Line;
-		Node.Args = {MoveTemp(Out), MoveTemp(Right)};
+		Node.Args.Reserve(2); // moved in: a list of them would copy the whole chain at each operator
+		Node.Args.Add(MoveTemp(Out));
+		Node.Args.Add(MoveTemp(Right));
 		Out = MoveTemp(Node);
 	}
 }
@@ -57,7 +59,7 @@ bool FSouffleParser::Unary(FTerm& Out)
 	{
 		const int32 Line = Take().Line;
 		FTerm Inner;
-		if (!Unary(Inner))
+		if (!Deeper([&]() { return Unary(Inner); }))
 		{
 			return false;
 		}

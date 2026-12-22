@@ -36,6 +36,11 @@ ENGINEWIRE_API FAgent LevelAgent(UWorld *World);
 // Recast marks solid each cell a solid touches, then pulls the walkable floor in by the radius rounded up to cells.
 ENGINEWIRE_API double PassableGap(const FAgent &Agent);
 
+// The level's default Recast nav mesh set to CellCm cells and rebuilt, as configure_nav_mesh_settings cellSize sets it
+// (Modify first, so the caller's open transaction takes it back); false with the reason when the level has none, or
+// when it lies in a level outside the active caller's paths.
+ENGINEWIRE_API bool SetLevelCells(UWorld *World, double CellCm, FString &OutWhy);
+
 class ENGINEWIRE_API FProbe {
 public:
   // A world over Bounds (its floor at Bounds.Min.Z, the bounds volume to Bounds.Max.Z) whose nav mesh is built for
@@ -59,7 +64,7 @@ public:
   FReach Path(const FVector &From, const FVector &To, const FVector &Extent) const;
   // The nav mesh's polygons a person reaches from any of Starts (each found within Extent of the mesh).
   TSet<uint64> Reachable(const TArray<FVector> &Starts, const FVector &Extent) const;
-  // The outlines of those of Polys whose bounds meet Box.
+  // The outlines of those of Polys that cover at least a cell of Box's plan, within its height.
   TArray<TArray<FVector>> PolysIn(const FBox &Box, const TSet<uint64> &Polys) const;
   // The layers the built nav mesh stacks (a storey, a roof, a landing over another): the most in any one tile and the
   // tile layers in all. A level nav mesh holds AverageLayersPerTile times the tiles its bounds span by its own count,
@@ -69,6 +74,11 @@ public:
   bool OnMesh(const FVector &Point, const FVector &Extent) const;
   // Whether the nav mesh within Extent of Point is one of Polys.
   bool Over(const FVector &Point, const FVector &Extent, const TSet<uint64> &Polys) const;
+  // Whether a person stands at a face of a footprint (Center, Half, Yaw in radians; Face 0 its front +X, 1 its back, 2
+  // its +Y side, 3 its -Y side): mesh of Polys (any mesh when null) on the floor at FloorZ, within a standoff (half the
+  // passable gap: where the mesh lies off a solid) and a cell of that face, along it (within a standoff of its middle
+  // when it is narrower than a walkway), and only its part inside Clip when Clip is valid (McpNavProbeFace.cpp).
+  bool AtFace(const FVector2D &Center, const FVector2D &Half, double Yaw, int32 Face, double FloorZ, const TSet<uint64> *Polys, const FBox2D &Clip) const;
   double BuildSeconds = 0;
 
 private:

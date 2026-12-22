@@ -175,6 +175,16 @@ bool FMcpCpSatTest::RunTest(const FString &) {
   TestEqual(TEXT("two boxes do not fit in three"), Pair(3, false, false, X0, X1, bPresent), EStatus::Infeasible);
   TestTrue(TEXT("an optional box that cannot fit is left out"), Pair(3, true, false, X0, X1, bPresent) == EStatus::Optimal && !bPresent);
   TestEqual(TEXT("a turned box three wide does not fit beside one in four"), Pair(4, false, true, X0, X1, bPresent), EStatus::Infeasible);
+  {
+    // A rectangle of area 12 with sides 2 to 5 and the width the larger: 4 x 3.
+    FModel M;
+    const int32 W = M.NewInt(2, 5), H = M.NewInt(2, 5), A = M.NewInt(0, 25);
+    M.Product(FExpr::Var(A), FExpr::Var(W), FExpr::Var(H));
+    M.Linear(FExpr::Var(A), 12, 12);
+    M.Linear(FExpr::Var(W).Add(H, -1), 1, 25);
+    const FResult R = Solve(M, Params);
+    TestTrue(TEXT("a product: 12 as 4 x 3"), R.HasSolution() && R.Value(W) == 4 && R.Value(H) == 3);
+  }
   return true;
 }
 #endif

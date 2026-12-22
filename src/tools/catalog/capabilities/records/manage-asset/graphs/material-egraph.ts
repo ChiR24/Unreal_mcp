@@ -94,6 +94,8 @@ export const MATERIAL_EGRAPH_RECORDS: readonly RecordSpec[] = [
     schema({
       success: bool('Operation succeeded.'),
       materialsRead: num('Materials lowered into the e-graph.'),
+      truncated: bool('The folder held more materials than limit; materialsNotRead says how many were left out.'),
+      materialsNotRead: num('Materials in the folder past limit, not read.'),
       skipped: arr('Materials that could not be read, with why.'),
       identical: arrObj('Groups of materials that compute the same values with the same settings: {materials, shaderMapsSaved}.'),
       sameExceptParameterDefaults: arrObj('Groups equal once parameter defaults are left out: one parent and material instances would do.'),
@@ -128,6 +130,8 @@ export const MATERIAL_EGRAPH_RECORDS: readonly RecordSpec[] = [
     schema({
       success: bool('Operation succeeded.'),
       materialsRead: num('Materials lowered into the e-graph.'),
+      truncated: bool('The folder held more materials than limit; materialsNotRead says how many were left out.'),
+      materialsNotRead: num('Materials in the folder past limit, not read.'),
       skipped: arr('Materials that could not be read, with why.'),
       groups: arrObj('Each group: {materials, shaderMapsSaved, newParameters [{name, type, replaces, values by material}], sitesMatched, and with apply parent, instances [{instance, replaces, sets, ownShaderPermutation}], instancesShareParentShaders, measured {before, parent, shadersBefore, shadersAfter}}.'),
       materialsGrouped: num('Materials in some group.'),
@@ -165,6 +169,8 @@ export const MATERIAL_EGRAPH_RECORDS: readonly RecordSpec[] = [
     schema({
       success: bool('Operation succeeded.'),
       materialsRead: num('Materials lowered into the e-graph.'),
+      truncated: bool('The folder held more materials than limit; materialsNotRead says how many were left out.'),
+      materialsNotRead: num('Materials in the folder past limit, not read.'),
       skipped: arr('Materials that could not be read, with why.'),
       functions: arrObj('Each function: {function, body (an e-graph term over ?x0.. inputs), inputs, uses, bodyNodes, nodesSaved, materials}.'),
       nodesBefore: num('Nodes of the set as it is, as trees (a shared node counted at each use): the measure functions are chosen by.'),

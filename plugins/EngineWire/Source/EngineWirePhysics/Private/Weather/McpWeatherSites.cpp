@@ -189,6 +189,7 @@ double BaseSpacing(const TArray<double>& Longest, const TArray<bool>& Faces, dou
         {
             OutPieces += Faces[I] ? int64(1) << (2 * BaseDepth(Longest[I], Spacing)) : int64(1);
         }
+        // mcp-cap: bound   the spacing search stops once the pieces fit maxSites; a surface with more triangles than maxSites was refused before
         if (OutPieces <= MaxSites || Longest.Num() > MaxSites)
         {
             return Spacing;

@@ -1,9 +1,11 @@
 // Copyright (c) 2025 EngineWire Contributors
 
-#include "Domains/Environment/Interiors/McpInterior.h"
+#include "Domains/Environment/Interiors/McpInteriorBrief.h"
 #include "Domains/Environment/Interiors/McpInteriorModelPrivate.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpInteriorTest, "EngineWire.Environment.Interior",
@@ -59,11 +61,33 @@ bool FMcpInteriorTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("a shelf floating"), Failed(Bad, TEXT("supported")), 1);
     TestEqual(TEXT("the shelf in the bed"), Failed(Bad, TEXT("overlap")), 1);
 
+    // Aim: a chair set facing a table off its middle is turned to point straight at it; with a crate where the turn
+    // would swing it, it keeps its quarter turn.
+    {
+        FLayoutSpec Aimed;
+        Aimed.Room = Room;
+        Aimed.Items = {{TEXT("Table"), FVector2D(30.0, 55.0), EPlace::Any, true}, {TEXT("Chair"), FVector2D(25.0, 25.0), EPlace::Any, true}};
+        Aimed.Relations = {{1, 0, TEXT("facing"), 100.0, 45.0, TEXT("Chair facing Table")}};
+        TArray<FPose> Poses;
+        Poses.SetNum(2);
+        Poses[0].Foot = {FVector2D(250.0, 150.0), FVector2D(30.0, 55.0), 0.0};
+        Poses[1].Foot = {FVector2D(100.0, 250.0), FVector2D(25.0, 25.0), 0.0};
+        TArray<FPose> Turned = Poses;
+        Aim(Aimed, Turned);
+        TestTrue(FString::Printf(TEXT("the chair points at the table's middle (%.2f deg)"), FMath::RadiansToDegrees(Turned[1].Foot.Yaw)),
+                 FMath::IsNearlyEqual(Turned[1].Foot.Yaw, FMath::Atan2(-100.0, 150.0), 1e-6));
+        TestTrue(TEXT("the table is not turned"), Turned[0].Foot.Yaw == 0.0);
+        Aimed.Obstacles = {{FVector2D(150.0, 212.0), FVector2D(10.0, 10.0), 0.0}};
+        Turned = Poses;
+        Aim(Aimed, Turned);
+        TestTrue(TEXT("with a crate in the swing of its front, it keeps its quarter turn"), Turned[1].Foot.Yaw == 0.0);
+    }
+
     FLayoutSpec Spec;
     Spec.Room = Room;
     Spec.Items = {{TEXT("Bed"), FVector2D(100.0, 80.0), EPlace::Wall, true}, {TEXT("Desk"), FVector2D(30.0, 60.0), EPlace::Wall, true},
                   {TEXT("Chair"), FVector2D(25.0, 25.0), EPlace::Any, false}};
-    Spec.Relations = {{2, 1, TEXT("facing"), 100.0, TEXT("Chair facing Desk")}, {2, 1, TEXT("near"), 30.0, TEXT("Chair near Desk within 30")}};
+    Spec.Relations = {{2, 1, TEXT("facing"), 100.0, 45.0, TEXT("Chair facing Desk")}, {2, 1, TEXT("near"), 30.0, 45.0, TEXT("Chair near Desk within 30")}};
     const FLayout Made = Solve(Spec);
     TestTrue(FString::Printf(TEXT("a layout (%s)"), *Made.Why), Made.Outcome == EOutcome::Layout && Made.Chosen.Num() == 3);
     if (Made.Outcome == EOutcome::Layout)
@@ -71,7 +95,7 @@ bool FMcpInteriorTest::RunTest(const FString& Parameters)
         TArray<FPiece> Laid;
         for (int32 Index = 0; Index < 3; ++Index)
         {
-            Laid.Add(Piece(*Spec.Items[Index].Name, Made.Chosen[Index].Foot.Center, Made.Chosen[Index].Foot.Half, 90.0 * Made.Chosen[Index].Turn, 0.0, 80.0));
+            Laid.Add(Piece(*Spec.Items[Index].Name, Made.Chosen[Index].Foot.Center, Made.Chosen[Index].Foot.Half, FMath::RadiansToDegrees(Made.Chosen[Index].Foot.Yaw), 0.0, 80.0));
         }
         Laid[2].bObstacle = true; // pulled out to sit on, it is not walked up to
         const FVerdict Judged = Judge(Room, Laid);
@@ -81,6 +105,7 @@ bool FMcpInteriorTest::RunTest(const FString& Parameters)
         }
         double Off = 0.0;
         TestTrue(TEXT("the chair faces the desk"), McpBoxSat::Faces(Laid[2].Foot, Laid[1].Foot, FMath::DegreesToRadians(20.0), Off));
+        TestTrue(FString::Printf(TEXT("the desk's centre within 45 degrees of the chair's front (%.1f)"), FMath::RadiansToDegrees(Off)), Off <= FMath::DegreesToRadians(45.0) + 1e-6);
         TestTrue(TEXT("the chair is near the desk"), McpBoxSat::Separation(Laid[2].Foot, Laid[1].Foot) <= 30.0);
         TestTrue(TEXT("the bed's back is to a wall"), McpBoxSat::Outside(Laid[0].Foot, Room.Footprint()) <= 0.5);
     }
@@ -137,7 +162,92 @@ bool FMcpInteriorTest::RunTest(const FString& Parameters)
 
     Crowded.Items = {{TEXT("Big"), FVector2D(250.0, 250.0), EPlace::Any, true}};
     const FLayout Large = Solve(Crowded);
-    TestTrue(TEXT("a piece larger than the room is named alone"), Large.Outcome == EOutcome::Impossible && Large.Conflict == TArray<FString>{TEXT("place(0)")});
+    TestTrue(TEXT("a piece larger than the room is named alone"), Large.Outcome == EOutcome::Impossible && Large.Conflict == TArray<FString>{TEXT("size(0)")});
+    TestEqual(TEXT("fit and size are never loosened: no correction"), Correct(Crowded, {}, {}, 0, 3, 5.0).Num(), 0);
+
+    // Corrections: an armchair walked to at its front, facing a table and within 40 cm of it, holds no layout (a 60 cm
+    // walkway before it). The cheapest correction loosens near alone (a walkway further); blocked, the next walks to it
+    // at a side; each is a room that holds as corrected.
+    FLayoutSpec Lounge;
+    Lounge.Room = Room;
+    Lounge.Items = {{TEXT("Table"), FVector2D(30.0, 55.0), EPlace::Any, true}, {TEXT("Armchair"), FVector2D(40.0, 40.0), EPlace::Any, true}};
+    Lounge.Relations = {{1, 0, TEXT("facing"), 100.0, 45.0, TEXT("Armchair facing Table")}, {1, 0, TEXT("near"), 40.0, 45.0, TEXT("Armchair near Table within 40")}};
+    TestTrue(TEXT("the lounge as asked holds no layout"), Solve(Lounge).Outcome == EOutcome::Impossible);
+    const TArray<FCorrection> Fixes = Correct(Lounge, {}, {}, 0, 2, 10.0);
+    TestEqual(TEXT("two corrections"), Fixes.Num(), 2);
+    if (Fixes.Num() == 2)
+    {
+        TestTrue(TEXT("the cheapest loosens near alone"), Fixes[0].Changes.Num() == 1 && Fixes[0].Changes.FindRef(TEXT("relation(1)")) == EChange::Loosened && Fixes[0].Cost == 2 && Fixes[0].bCheapest);
+        TestTrue(TEXT("the next walks to it at a side"), Fixes[1].Changes.Num() == 1 && Fixes[1].Changes.FindRef(TEXT("reach(1)")) == EChange::Loosened && Fixes[1].Cost == 3);
+        TestTrue(TEXT("corrected, near is a walkway further"), Fixes[0].Spec.Relations[1].Within == 100.0 && Fixes[0].Relations[1] == TEXT("Armchair near Table within 100"));
+        TestTrue(TEXT("each holds as corrected"), Solve(Fixes[0].Spec).Outcome == EOutcome::Layout && Solve(Fixes[1].Spec).Outcome == EOutcome::Layout);
+        // Started from the layout its search found (the call's layoutHint), the corrected room lays that layout again.
+        const FLayout Again = Solve(Fixes[0].Spec, {}, Fixes[0].Layout.Chosen, nullptr, false);
+        TestTrue(TEXT("laid again from its hint"), Again.Outcome == EOutcome::Layout && Again.Chosen.Num() == 2 && Again.Chosen[0].Corner == Fixes[0].Layout.Chosen[0].Corner && Again.Chosen[1].Turn == Fixes[0].Layout.Chosen[1].Turn);
+    }
+
+    // The brief: each user rule entailed by the rules checked, on the lattice or proved on the model, or named.
+    FLayoutSpec Facing = Lounge;
+    Facing.Relations = {Lounge.Relations[0]};
+    TArray<FAsked> Names;
+    for (int32 I = 0; I < 2; ++I)
+    {
+        Names.AddDefaulted_GetRef().Name = Facing.Items[I].Name;
+        Names.Last().Floor = I;
+    }
+    const auto Rule = [](const TCHAR* Kind, double Within, EPlace Place = EPlace::Any) {
+        FBriefRule R{Kind, FString(Kind) == TEXT("place") ? TEXT("Table") : TEXT("Armchair"), FString(Kind) == TEXT("place") ? FString() : FString(TEXT("Table")), Place};
+        R.Within = Within;
+        R.Text = FString::Printf(TEXT("%s %g"), Kind, Within);
+        return R;
+    };
+    const TArray<FBriefRule> Checked{Rule(TEXT("facing"), 45.0), Rule(TEXT("near"), 100.0), Rule(TEXT("place"), 0.0, EPlace::Corner)};
+    const TArray<FBriefCheck> Brief = Entail({Rule(TEXT("near"), 150.0), Rule(TEXT("near"), 40.0), Rule(TEXT("place"), 0.0, EPlace::Wall)}, Checked, &Facing, &Names);
+    const TArray<FBriefCheck> Wide = Entail({Rule(TEXT("near"), 700.0)}, {Checked[0]}, &Facing, &Names);
+    TestTrue(TEXT("near within 100 entails within 150 on the lattice"), Brief[0].bEntailed && Brief[0].Decided == TEXT("lattice"));
+    TestTrue(TEXT("but not within 40: a room holding the rules checked breaks it"), !Brief[1].bEntailed && Brief[1].Decided == TEXT("model") && Brief[1].AsChecked == TEXT("near 100"));
+    TestTrue(TEXT("a corner entails a wall"), Brief[2].bEntailed && Brief[2].Decided == TEXT("lattice"));
+    TestTrue(TEXT("near within 700, checked by no rule, is proved on the model: the room holds no gap so wide"), Wide[0].bEntailed && Wide[0].Decided == TEXT("model") && Wide[0].AsChecked == TEXT("dropped"));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpInteriorBriefPinTest, "EngineWire.Environment.InteriorBriefPin",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// Known answers: near asks more than 0 and at most MaxNearCm; a call with no brief pins nothing; a brief joins the one
+// pinned for its room; a join past MaxBriefRules is refused and leaves the pinned brief as it was; briefReset drops it.
+bool FMcpInteriorBriefPinTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    using namespace McpInterior;
+    const auto Payload = [](const TArray<FString>& Relations, bool bReset) {
+        const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>(), Brief = MakeShared<FJsonObject>();
+        TArray<TSharedPtr<FJsonValue>> Values;
+        for (const FString& Text : Relations) Values.Add(MakeShared<FJsonValueString>(Text));
+        Brief->SetArrayField(TEXT("relations"), Values);
+        Out->SetObjectField(TEXT("brief"), Brief);
+        Out->SetStringField(TEXT("roomActor"), TEXT("BriefPinTestFloor"));
+        Out->SetBoolField(TEXT("briefReset"), bReset);
+        return Out;
+    };
+    TArray<FBriefRule> Given, Pinned;
+    FString Why;
+    TestFalse(TEXT("near within past MaxNearCm is no rule"), ReadBrief(Payload({TEXT("a near b within 1e9")}, false), Given, Why));
+    TestFalse(TEXT("near within 0 is no rule"), ReadBrief(Payload({TEXT("a near b within 0")}, false), Given, Why));
+    FRoom Room;
+    TestTrue(TEXT("a call with no brief"), PinBrief(nullptr, Room, Payload({}, true), {}, Pinned, Why));
+    TestEqual(TEXT("pins nothing"), Pinned.Num(), 0);
+    Given.Reset();
+    TestTrue(TEXT("two rules read"), ReadBrief(Payload({TEXT("a near b within 80"), TEXT("a facing b")}, false), Given, Why) && Given.Num() == 2);
+    TestTrue(TEXT("and pinned"), PinBrief(nullptr, Room, Payload({}, false), Given, Pinned, Why) && Pinned.Num() == 2);
+    TArray<FString> Many;
+    for (int32 Index = 0; Index < MaxBriefRules; ++Index) Many.Add(FString::Printf(TEXT("c near d within %d"), Index + 1));
+    TArray<FBriefRule> More;
+    TestTrue(TEXT("a brief of MaxBriefRules rules read"), ReadBrief(Payload(Many, false), More, Why) && More.Num() == MaxBriefRules);
+    TestFalse(TEXT("joined with the pinned one it is refused"), PinBrief(nullptr, Room, Payload({}, false), More, Pinned, Why));
+    TestTrue(TEXT("and the pinned brief is left as it was"), PinBrief(nullptr, Room, Payload({}, false), {}, Pinned, Why) && Pinned.Num() == 2);
+    TestTrue(TEXT("briefReset drops it, so the brief alone is pinned"), PinBrief(nullptr, Room, Payload({}, true), More, Pinned, Why) && Pinned.Num() == MaxBriefRules);
+    TestTrue(TEXT("and reset with nothing pins nothing"), PinBrief(nullptr, Room, Payload({}, true), {}, Pinned, Why) && Pinned.Num() == 0);
     return true;
 }
 #endif

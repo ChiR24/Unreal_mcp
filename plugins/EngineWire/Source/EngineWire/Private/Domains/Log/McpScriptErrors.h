@@ -38,10 +38,15 @@ public:
     // the object's Blueprint variables at the first hit.
     TArray<TSharedPtr<FJsonValue>> ToJson() const;
 
+    // Distinct errors of the session past the ones described (MaxErrors), counted but not described: of a caller held to
+    // paths, only those whose Blueprint lies inside its prefixes and that an object there raised.
+    int32 Unkept() const;
+
 private:
     friend class FMcpPathGateLogReachTest;
     friend class FMcpPathGateScriptErrorsTest;
 
+    static constexpr int32 MaxErrors = 64; // distinct errors a session describes
     static constexpr int32 MaxObjectsNamed = 3;
     // Hit times one error keeps across its sources. A source keeps the newest of its own hits, and past this the source
     // keeping the most drops its oldest half: one level's flood of hits gives up its own, never a quieter level's few.
@@ -105,6 +110,13 @@ private:
 
     TArray<FError> Errors;
     TMap<TPair<FObjectKey, int32>, int32> ByCodeLocation;
+    // An error past MaxErrors: its Blueprint and the packages of the objects that raised it (PackageCountedFor).
+    struct FUnkept
+    {
+        FString BlueprintPath;
+        TSet<FString> Packages;
+    };
+    TMap<TPair<FObjectKey, int32>, FUnkept> UnkeptAt;
     FDelegateHandle ExceptionHandle;
     FDelegateHandle BeginPieHandle;
 };

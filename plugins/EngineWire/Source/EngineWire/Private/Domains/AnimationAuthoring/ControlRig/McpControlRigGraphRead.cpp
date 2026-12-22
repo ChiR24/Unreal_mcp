@@ -162,6 +162,7 @@ TSharedPtr<FJsonObject> HandleGetControlRig(const TSharedPtr<FJsonObject>& Param
         Response->SetArrayField(TEXT("links"), Links);
         Response->SetArrayField(TEXT("elements"), Elements);
         Response->SetNumberField(TEXT("elementCount"), Keys.Num());
+        Response->SetBoolField(TEXT("elementsTruncated"), Elements.Num() < Keys.Num());
     }
     Response->SetBoolField(TEXT("compiled"), Rig->Status == BS_UpToDate || Rig->Status == BS_UpToDateWithWarnings);
     McpHandlerUtils::MarkNoAssetsChanged(Response);
@@ -205,6 +206,7 @@ TSharedPtr<FJsonObject> HandleListRigUnits(const TSharedPtr<FJsonObject>& Params
     }
     Response->SetArrayField(TEXT("units"), Units);
     Response->SetNumberField(TEXT("matched"), Found.Num());
+    Response->SetBoolField(TEXT("truncated"), Units.Num() < Found.Num());
     McpHandlerUtils::MarkNoAssetsChanged(Response);
     ANIM_SUCCESS_RESPONSE(FString::Printf(TEXT("%d rig unit(s) match."), Found.Num()));
     return Response;

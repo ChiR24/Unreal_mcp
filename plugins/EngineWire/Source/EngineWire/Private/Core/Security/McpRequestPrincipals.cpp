@@ -43,6 +43,7 @@ bool Remember(const FString& RequestId, const FMcpCapabilityPrincipal& Principal
 		return true;
 	}
 	FScopeLock Lock(&PrincipalMutex());
+	// mcp-cap: input (full, the gate refuses the new call with AUTOMATION_QUEUE_FULL in McpPrequeueGate.cpp)
 	if (!RecordByRequest().Contains(RequestId) && RecordByRequest().Num() >= MaxRemembered)
 	{
 		return false;

@@ -8,6 +8,7 @@ import { COMPENSATION } from './records/compensation.js';
 import { withComposes } from './records/composes.js';
 import { withObservedExamples } from './records/examples/observed.js';
 import { withIntent } from './records/intents.js';
+import { withReplyNames } from './records/reply-names/apply.js';
 import { withUserTopics } from './records/user-topics.js';
 
 function escapeToken(segment: PropertyKey): string {
@@ -34,10 +35,10 @@ export function capabilityErrorPointers(error: unknown): readonly string[] {
   return [...pointers];
 }
 
-// User topics (records/user-topics.ts), compensation, the intent family (one the source leaves out is derived) and worked examples observed on a live editor
+// User topics (records/user-topics.ts), reply names (records/reply-names), compensation, the intent family (one the source leaves out is derived) and worked examples observed on a live editor
 // are attached here, before hashing, so the hashes cover them.
 export function createCapabilityRecord(source: unknown): CapabilityRecord {
-  const validated = withObservedExamples(withComposes(withIntent(withUserTopics(CapabilityRecordSourceSchema.parse(source)))));
+  const validated = withObservedExamples(withComposes(withIntent(withReplyNames(withUserTopics(CapabilityRecordSourceSchema.parse(source))))));
   const compensation = COMPENSATION.get(validated.id);
   const enriched = compensation === undefined
     ? validated

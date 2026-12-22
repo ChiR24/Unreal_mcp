@@ -8,7 +8,7 @@ class AActor;
 class UStaticMesh;
 class UWorld;
 
-// Buildings and city blocks from a modular kit (T063). audit_building reads a kit layout back from an actor's instances
+// Buildings and city blocks from a modular kit. audit_building reads a kit layout back from an actor's instances
 // and judges it: pieces off the grid or sharing a cell, faces that meet a neighbour they do not match (socket
 // mismatches) or an empty cell (gaps), faces drawn on one plane (Z-fighting), and whether a pawn can walk from an
 // entrance to each place asked. compile_building solves a footprint and floor count as assemble_modules does, with each

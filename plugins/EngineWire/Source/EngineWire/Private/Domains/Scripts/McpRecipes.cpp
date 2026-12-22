@@ -138,6 +138,7 @@ bool HandleSave(UEngineWireSubsystem& Bridge, const FString& RequestId, const TS
     const FString Name = GetJsonStringField(Payload, TEXT("name"));
     const FString Script = GetJsonStringField(Payload, TEXT("script"));
     const TArray<FString> Params = McpHandlerUtils::GetStringArrayField(Payload, TEXT("paramNames"));
+    // mcp-cap: input (refused with an error that names the limit)
     if (!ValidName(Name) || Params.Num() > MaxParams || Params.ContainsByPredicate([](const FString& P) { return !ValidName(P); }))
     {
         return Refuse(TEXT("INVALID_ARGUMENT"), TEXT("name and each of paramNames are 1-64 letters, digits or underscores (at most 16 of them)."));

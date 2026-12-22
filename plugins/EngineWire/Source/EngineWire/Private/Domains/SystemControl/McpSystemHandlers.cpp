@@ -1,5 +1,6 @@
 #include "Domains/SystemControl/McpSystemPrivate.h"
 #include "Domains/SystemControl/Ledger/McpLedgerHandlers.h"
+#include "Domains/SystemControl/Results/McpQueryResultHandler.h"
 #include "Domains/SystemControl/Reprove/McpReprove.h"
 #include "Domains/SystemControl/Reload/McpReloadOracle.h"
 #include "Core/Swarm/McpSwarm.h"
@@ -213,6 +214,9 @@ bool UEngineWireSubsystem::HandleSystemControlAction(
   }
   if (Lower == TEXT("read_ledger")) {
     return McpLedgerHandlers::HandleRead(*this, RequestId, Payload, RequestingSocket);
+  }
+  if (Lower == TEXT("query_result")) {
+    return McpQueryResult::Handle(*this, RequestId, Payload, RequestingSocket);
   }
   if (Lower == TEXT("propose_recipe")) {
     return McpRecipeInduce::HandlePropose(*this, RequestId, Payload, RequestingSocket);

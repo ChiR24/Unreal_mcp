@@ -353,6 +353,7 @@ testCases.push(
     { path: 'structuredContent.result.proof.verdict', equals: 'playable', label: 'playable on the level collision' },
     { path: 'structuredContent.result.proof.locks.0.status', equals: 'door', label: 'door 1 is a real door' },
     { path: 'structuredContent.result.proof.locks.1.status', equals: 'door', label: 'door 2 is a real door' },
+    { path: 'structuredContent.result.proof.timing.redone', equals: 0, label: 'checked off the game thread' },
   ] },
   { scenario: 'ERROR: generate_dungeon refuses a name already built', toolName: 'manage_level_structure', arguments: { action: 'generate_dungeon', name: DUNGEON, origin: DUNGEON_ORIGIN }, expected: 'error|NAME_TAKEN' },
   // Only a build looks at the level: a layout solved without one is free to share the name (and the solve runs off the game thread either way).

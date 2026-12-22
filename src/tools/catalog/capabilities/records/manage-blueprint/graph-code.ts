@@ -100,6 +100,7 @@ export const GRAPH_CODE_RECORDS: readonly CapabilityRecordSource[] = [
       compiled: { type: 'boolean', description: 'True when the Blueprint compiles after the write (warnings allowed).' },
       compilerStatus: { type: 'string', description: 'Blueprint status after the compile.' },
       diagnostics: { type: 'array', items: ROW, 'x-unreal-reflection-boundary': true, description: 'Compile messages: { severity, message }.' },
+      diagnosticsOmitted: { type: 'integer', description: 'Compiler messages and graph-check findings past the first ones listed under diagnostics.' },
       saved: { type: 'boolean', description: 'Whether the Blueprint was saved.' },
       ...RUN_TIME_USAGE_OUT,
       checkInPlay: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'When it compiles and an event prints a literal: why and nextCall, a control_editor.run_play_tests call ready to send that plays the open level and judges each printed text (logged "..." >= 1), so the events are seen to run, not only to compile. With no instance of an actor Blueprint in the level, the call also spawns one into the Play world only (spawn), so it needs no level edit and changes nothing on disk.' },

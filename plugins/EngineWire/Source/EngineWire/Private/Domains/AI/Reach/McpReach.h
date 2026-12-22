@@ -29,7 +29,7 @@ ENGINEWIRE_API double Apex(const FMover& Mover);
 
 /** The widest gap a jump clears landing Rise above its take-off (negative Rise: below); negative when it cannot rise
  *  that high. A fall (Rise below 0) clears at least a walk off the edge. */
-double Reach(const FMover& Mover, double Rise);
+ENGINEWIRE_API double Reach(const FMover& Mover, double Rise);
 
 /** Points along a jump from From toward To: the arc the pawn flies, Count of them, the last one on To. */
 TArray<FVector> Arc(const FMover& Mover, const FVector& From, const FVector& To, int32 Count);

@@ -1,5 +1,5 @@
 // Copyright (c) 2025 EngineWire Contributors
-// The views' first stage (plan E1, discrete): maximum coverage with no two near-duplicate shots, solved exactly by
+// The views' first stage (discrete): maximum coverage with no two near-duplicate shots, solved exactly by
 // CP-SAT. A Boolean per candidate view (it is shown) and per sample (it is covered); a sample is covered only if a shown
 // view frames it; at most MaxViews are shown; two views within SeparationCm of each other facing within SeparationDeg
 // are never both shown. Each view shown is charged MinGain - 1/2 samples: minimise (2 MinGain - 1) views - 2 covered.

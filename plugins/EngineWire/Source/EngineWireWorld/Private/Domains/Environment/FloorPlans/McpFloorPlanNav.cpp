@@ -68,6 +68,10 @@ FLevelNav FitLevelNav(UWorld* World, const TArray<FPiece>& Pieces, const FReachP
             Out.Bounds = Volume->GetActorLabel();
             Out.bBoundsAdded = true;
         }
+        else if (Volume)
+        {
+            World->EditorDestroyActor(Volume, true); // its brush was not made: no unlabelled volume is left behind
+        }
     }
     if (Out.Bounds.IsEmpty())
     {

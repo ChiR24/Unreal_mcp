@@ -8,7 +8,7 @@
 #include "Domains/AssetWorkflow/EGraph/McpIrEGraph.h"
 
 /**
- * Material graphs as e-graph terms (T014, T059, plan engine E4), lowered from the graph IR of a Material or Material
+ * Material graphs as e-graph terms, lowered from the graph IR of a Material or Material
  * Function and written back to it as IR ops.
  *
  * Semantics follow Unreal's HLSL material translator, checked against its source: an unwired A or B of Add, Subtract,

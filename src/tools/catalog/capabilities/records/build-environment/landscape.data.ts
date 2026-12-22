@@ -93,6 +93,8 @@ export const LANDSCAPE_RECORDS: readonly CapabilityRecordSource[] = [
       dropletsRun: int('Droplets run (fewer than asked only when a time guard stopped them).'),
       editLayers: int('The landscape\'s edit layers (0 without them).'),
       rivers: { type: 'array', description: 'Up to 20 rivers, largest catchment first.', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: '{catchmentM2, lengthM, points: [{x, y, z}] from source to mouth, world cm}.' } },
+      riverCount: { type: 'integer', description: 'Rivers whose catchment reaches the threshold, before the 20 listed.' },
+      riversTruncated: { type: 'boolean', description: 'More rivers qualify than the 20 listed (riverCount).' },
       cells: int('Vertices eroded.'),
       seconds: num('Time the call took.'),
       undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: {undoable, transactionScope}.' },

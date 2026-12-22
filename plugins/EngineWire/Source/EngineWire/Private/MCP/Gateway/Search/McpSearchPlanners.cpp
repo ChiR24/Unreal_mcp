@@ -61,7 +61,7 @@ FString Does(const FMcpCapabilityRecord& Planner)
 }
 
 TArray<TSharedPtr<FJsonValue>> Rows(const FMcpCapabilityRecord& Record, const FMcpCapabilityStore& Store,
-	const FString& Query, int32 Max, const TSet<FString>& Skip, const TMap<FString, int32>* Rank)
+	const FString& Query, const TSet<FString>& Skip, const TMap<FString, int32>* Rank)
 {
 	TArray<TSharedPtr<FJsonValue>> Out;
 	if (Record.PlannedBy.Num() == 0) return Out;
@@ -94,7 +94,6 @@ TArray<TSharedPtr<FJsonValue>> Rows(const FMcpCapabilityRecord& Record, const FM
 	});
 	for (const FPlanner& Planner : Planners)
 	{
-		if (Max > 0 && Out.Num() >= Max) break;
 		TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
 		Row->SetStringField(TEXT("capability"), Planner.Record->Id);
 		Row->SetStringField(TEXT("does"), Does(*Planner.Record));
@@ -112,7 +111,7 @@ bool AddToRow(FJsonObject& Row, const FMcpCapabilityRecord& Record, const FMcpCa
 	{
 		if (Record.PlannedBy.Contains(Ranked[Place]->Id)) Rank.Add(Ranked[Place]->Id, Place);
 	}
-	TArray<TSharedPtr<FJsonValue>> Planners = Rows(Record, Store, Query, 0, Shown, &Rank);
+	TArray<TSharedPtr<FJsonValue>> Planners = Rows(Record, Store, Query, Shown, &Rank);
 	if (Planners.Num() > MaxPerRow)
 	{
 		TArray<TSharedPtr<FJsonValue>> More;
@@ -120,6 +119,7 @@ bool AddToRow(FJsonObject& Row, const FMcpCapabilityRecord& Record, const FMcpCa
 		{
 			More.Add(MakeShared<FJsonValueString>(Planners[At]->AsObject()->GetStringField(TEXT("capability"))));
 		}
+		// mcp-cap: reported (morePlanners names the rest)
 		Planners.SetNum(MaxPerRow);
 		Row.SetArrayField(TEXT("morePlanners"), More);
 	}

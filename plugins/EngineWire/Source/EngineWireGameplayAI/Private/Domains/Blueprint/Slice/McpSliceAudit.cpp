@@ -6,6 +6,7 @@
 // win), conformance (the compiled DirectorStep holds McpSlice::Step's state after every touch: the witness, each door
 // tried before its key, and seeded random orders) and restored (every actor and the director put back).
 #include "Domains/Blueprint/Slice/McpSlice.h"
+#include "Domains/AI/LockKey/McpLevelLocks.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/BridgeHelpers/Responses/McpRuleJudge.h"
@@ -47,36 +48,26 @@ void Resolve(UWorld &World, FSpec &Spec, const AActor *Director, FJudge &Judge) 
 int32 Named(const TArray<FEntity> &Entities, const FString &Name) {
   return Entities.IndexOfByPredicate([&Name](const FEntity &E) { return E.Name == Name; });
 }
-} // namespace
 
-TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, AActor *Director, const TSharedPtr<FJsonObject> &Payload, FString &OutWhy,
-                              FString &OutCode) {
-  UClass *Class = Blueprint.GeneratedClass;
-  const FStrProperty *Stored = Class ? CastField<FStrProperty>(Class->FindPropertyByName(TEXT("SliceSpec"))) : nullptr;
+// One audit while its level is checked off the game thread.
+struct FAudit {
   FSpec Spec;
-  if (!Stored || !Parse(Stored->GetPropertyValue_InContainer(Class->GetDefaultObject()), Spec, OutWhy)) {
-    OutCode = TEXT("NOT_A_SLICE");
-    OutWhy = Stored ? OutWhy : FString::Printf(TEXT("%s is no vertical slice director: compile_vertical_slice writes one"), *Blueprint.GetName());
-    return nullptr;
-  }
-  for (TActorIterator<AActor> It(&World, Class); It && !Director; ++It) {
-    Director = *It;
-  }
   FJudge Judge;
-  Resolve(World, Spec, Director, Judge);
-  bool bTimer = false;
-  for (const UEdGraph *Graph : Blueprint.UbergraphPages) {
-    for (const UEdGraphNode *Node : Graph ? Graph->Nodes : TArray<UEdGraphNode *>()) {
-      const UK2Node_CallFunction *Call = Cast<UK2Node_CallFunction>(Node);
-      bTimer = bTimer || (Call && Call->GetFunctionName() == TEXT("K2_SetTimerDelegate"));
-    }
-  }
-  Judge(TEXT("wiring"), bTimer && Class->FindFunctionByName(TEXT("DirectorStep")) && Class->FindFunctionByName(TEXT("SliceTick")),
-        TEXT("DirectorStep, the SliceTick event or the timer that runs it is missing"));
+  TWeakObjectPtr<UWorld> World;
+  TWeakObjectPtr<AActor> Director;
+  bool bDirector = false;
+  TArray<TWeakObjectPtr<AActor>> Actors; // the slice's, as resolved
+};
+
+// The proof once the level is checked: the level's rule, then the director driven along its play and held to the model.
+TSharedPtr<FJsonObject> Finish(UWorld &World, FAudit &Job, const TSharedPtr<FJsonObject> &Payload, const McpLevelLocks::FVerified &Checked) {
+  const FSpec &Spec = Job.Spec;
+  FJudge &Judge = Job.Judge;
+  AActor *Director = Job.bDirector ? Job.Director.Get() : nullptr;
   TArray<FMove> Play;
   FString Level;
-  const TSharedPtr<FJsonObject> LevelRow = LevelProof(World, Spec, Payload, Play, Level);
-  Judge(TEXT("level"), Level != TEXT("fail"), FString::Printf(TEXT("the level: %s"), *GetJsonStringField(LevelRow, TEXT("message"))));
+  const TSharedPtr<FJsonObject> LevelCheck = LevelRow(World, Payload, Checked, Play, Level);
+  Judge(TEXT("level"), Level != TEXT("fail"), FString::Printf(TEXT("the level: %s"), *GetJsonStringField(LevelCheck, TEXT("message"))));
 
   int32 Runs = 0, Touches = 0;
   if (Director) {
@@ -166,7 +157,52 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, AActor *Dire
   Out->SetNumberField(TEXT("runs"), Runs);
   Out->SetNumberField(TEXT("touches"), Touches);
   Judge.WriteInto(Out, {TEXT("slots"), TEXT("wiring"), TEXT("level"), TEXT("reach"), TEXT("wins"), TEXT("conformance"), TEXT("restored")});
-  Out->SetObjectField(TEXT("level"), LevelRow);
+  Out->SetObjectField(TEXT("level"), LevelCheck);
   return Out;
 }
+} // namespace
+
+void AuditLater(UWorld &World, UBlueprint &Blueprint, AActor *Director, const TSharedPtr<FJsonObject> &Payload, FAudited Done) {
+  UClass *Class = Blueprint.GeneratedClass;
+  const FStrProperty *Stored = Class ? CastField<FStrProperty>(Class->FindPropertyByName(TEXT("SliceSpec"))) : nullptr;
+  const TSharedRef<FAudit> Job = MakeShared<FAudit>();
+  FSpec &Spec = Job->Spec;
+  FString Why;
+  if (!Stored || !Parse(Stored->GetPropertyValue_InContainer(Class->GetDefaultObject()), Spec, Why)) {
+    Done(nullptr, Stored ? Why : FString::Printf(TEXT("%s is no vertical slice director: compile_vertical_slice writes one"), *Blueprint.GetName()), TEXT("NOT_A_SLICE"));
+    return;
+  }
+  for (TActorIterator<AActor> It(&World, Class); It && !Director; ++It) {
+    Director = *It;
+  }
+  FJudge &Judge = Job->Judge;
+  Resolve(World, Spec, Director, Judge);
+  bool bTimer = false;
+  for (const UEdGraph *Graph : Blueprint.UbergraphPages) {
+    for (const UEdGraphNode *Node : Graph ? Graph->Nodes : TArray<UEdGraphNode *>()) {
+      const UK2Node_CallFunction *Call = Cast<UK2Node_CallFunction>(Node);
+      bTimer = bTimer || (Call && Call->GetFunctionName() == TEXT("K2_SetTimerDelegate"));
+    }
+  }
+  Judge(TEXT("wiring"), bTimer && Class->FindFunctionByName(TEXT("DirectorStep")) && Class->FindFunctionByName(TEXT("SliceTick")),
+        TEXT("DirectorStep, the SliceTick event or the timer that runs it is missing"));
+  // The level is checked off the game thread; the director is driven back on it, once every actor is still there.
+  Job->World = &World;
+  Job->Director = Director;
+  Job->bDirector = Director != nullptr;
+  for (const TArray<FEntity> *Entities : {&Spec.Keys, &Spec.Locks, &Spec.Goals, &Spec.Treasures}) {
+    for (const FEntity &E : *Entities) {
+      Job->Actors.Add(E.Actor);
+    }
+  }
+  McpLevelLocks::VerifyLater(LevelAsk(Spec, Payload), [Job, Payload, Done](McpLevelLocks::FVerified &Checked) {
+    UWorld *World = Job->World.Get();
+    if (!World || Job->Director.IsStale() || Job->Actors.ContainsByPredicate([](const TWeakObjectPtr<AActor> &A) { return A.IsStale(); })) {
+      Done(nullptr, TEXT("An actor of the slice, its director or the level went while the level was checked: audit it again."), TEXT("CONFLICT"));
+      return;
+    }
+    Done(Finish(*World, *Job, Payload, Checked), FString(), FString());
+  });
+}
+
 } // namespace McpSlice
