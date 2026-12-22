@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 // Sculpt and bake: the engine's sphere solidified by winding number and sculpted with strokes (a tapering horn,
 // a drilled hole, an inflated bump), extracted over Kuhn tetrahedra and Taubin-smoothed, proved closed and true to the
-// sculpt while plain Laplacian smoothing would have shrunk it.
+// sculpt while plain Laplacian smoothing would have shrunk it. Maps baked from sculpts onto the engine's sphere and cube;
+// a bake long enough to outlast the answer window is answered as a task and its result read, and the same bake cancelled
+// while it bakes stops within seconds with no texture written. Refused, with their
+// sources left as they were: a sculpt or a repacked mesh over its own source, smoothing that would grow the finest
+// wrinkles, a bake over its memory budget.
 // (tests/mcp-tools/world/sculpt-bake.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -65,6 +69,14 @@ const testCases = [
     { path: `${R}.painted.0`, equals: 0, label: 'it painted no triangle' },
     { path: `${R}.reached.0`, equals: 0, label: 'and reached none' },
   ] },
+  { scenario: 'SCULPT: two inflates stacked 15 cm off a ball move empty space 12 cm and leave it empty', toolName: 'manage_geometry', arguments: { action: 'compile_sculpt', strokes: [
+    { points: [{ x: 0, y: 0, z: 0 }], radius: 5 },
+    { op: 'inflate', points: [{ x: 20, y: 0, z: 0 }], radius: 8, amount: 6 },
+    { op: 'inflate', points: [{ x: 20, y: 0, z: 0 }], radius: 8, amount: 6 },
+  ], voxelSize: 1, smoothIterations: 0, outputPath: `${DIR}/SM_StackedInflate` }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.verdict`, equals: 'pass', label: 'every rule held' },
+    { path: `${R}.volume`, approximately: 523.6, tolerance: 26, label: 'the ball alone (4/3 pi 5^3 within 5%): no solid where the inflates met' },
+  ] },
   { scenario: 'SCULPT: two bars 0.6 voxel apart: smoothing does not pull the sheets of the gap through each other', toolName: 'manage_geometry', arguments: { action: 'compile_sculpt', strokes: [
     { points: [{ x: -10, y: 0, z: 0 }, { x: 10, y: 0, z: 0 }], radius: 3 },
     { points: [{ x: -10, y: 0, z: 6.6 }, { x: 10, y: 0, z: 6.6 }], radius: 3 },
@@ -85,6 +97,12 @@ const testCases = [
     { path: `${R}.painted.0`, equals: 0, label: 'and holds none of it' },
     { path: `${R}.painted.1`, gte: 1, label: 'the later stroke holds its triangles' },
   ] },
+  { scenario: 'ERROR: a sculpt written over its own source is refused', toolName: 'manage_geometry', arguments: { action: 'compile_sculpt', meshPath: `${DIR}/SM_Gap`, strokes: [{ points: [{ x: 0, y: 0, z: 30 }], radius: 5 }], voxelSize: 1, outputPath: `${DIR}/SM_Gap` }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'AUDIT: the source is still the two bars', toolName: 'manage_geometry', arguments: { action: 'audit_hard_surface', meshPath: `${DIR}/SM_Gap` }, expected: 'success', timeoutMs: 180000, assertions: [
+    { path: `${R}.topology.shells`, equals: 2, label: 'two shells, no ball added' },
+  ] },
+  { scenario: 'ERROR: lambda 1 would grow the finest wrinkles each step', toolName: 'manage_geometry', arguments: { action: 'compile_sculpt', strokes: [{ points: [{ x: 0, y: 0, z: 0 }], radius: 20 }], voxelSize: 1, lambda: 1, outputPath: `${DIR}/SM_Unstable` }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: a pass band of 1 over 10 steps would swell the waves under it about 3 times', toolName: 'manage_geometry', arguments: { action: 'compile_sculpt', strokes: [{ points: [{ x: 0, y: 0, z: 0 }], radius: 20 }], voxelSize: 1, lambda: 0.5, passBand: 1, smoothIterations: 10, outputPath: `${DIR}/SM_Swell` }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'unit: atlas packing, curvature, hemisphere rays, dilation', toolName: 'system_control', arguments: { action: 'run_tests', filter: 'EngineWire.Character.Bake', maxTests: 5, timeoutSeconds: 60 }, expected: 'success', timeoutMs: 100000, assertions: [{ path: `${R}.allPassed`, equals: true, label: 'every check passed' }] },
   { scenario: 'Setup: the high mesh to bake from', toolName: 'manage_geometry', arguments: { action: 'compile_sculpt', meshPath: SPHERE, strokes: HIGH_STROKES, resolution: 160, outputPath: `${DIR}/SM_Ball_High` }, expected: 'success', timeoutMs: 600000, assertions: [{ path: `${R}.verdict`, equals: 'pass', label: 'a proved sculpt' }] },
   { scenario: 'BAKE: six maps onto the sphere, its chart repacked at one texel density', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: `${DIR}/SM_Ball_High`, name: 'Ball', outputPath: DIR, resolution: 256, padding: 4, aoRays: 16 }, expected: 'success', timeoutMs: 900000, assertions: [
@@ -123,6 +141,39 @@ const testCases = [
     { path: `${R}.tiles`, equals: 1, label: 'one tile' },
     { path: `${R}.lowMeshPath`, equals: `${DIR}/SM_Ball_One.SM_Ball_One`, label: 'the mesh path asked for' },
   ] },
+  { scenario: 'ERROR: the repacked low mesh written over the high mesh is refused', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: `${DIR}/SM_Ball_High`, outputMeshPath: `${DIR}/SM_Ball_High`, outputPath: `${DIR}/Over`, resolution: 64 }, expected: 'error|INVALID_ARGUMENT', assertions: [
+    { path: 'structuredContent.message', includes: 'is the asset this compile reads from', label: 'refused as the bake\'s own source, not for another reason' },
+  ] },
+  { scenario: 'ERROR: the repacked low mesh written where the bake writes its normal map is refused', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: `${DIR}/SM_Ball_High`, outputMeshPath: `${DIR}/Clash/T_Clash_Normal`, outputPath: `${DIR}/Clash`, name: 'Clash', resolution: 64 }, expected: 'error|INVALID_ARGUMENT', assertions: [
+    { path: 'structuredContent.message', includes: 'is where this bake writes its Normal map', label: 'refused as the normal map\'s path' },
+  ] },
+  { scenario: 'ERROR: the refused bake wrote no mesh where the normal map goes', toolName: 'manage_geometry', arguments: { action: 'audit_hard_surface', meshPath: `${DIR}/Clash/T_Clash_Normal` }, expected: 'error|ASSET_NOT_FOUND' },
+  { scenario: 'AUDIT: the high mesh is still the sculpt', toolName: 'manage_geometry', arguments: { action: 'audit_hard_surface', meshPath: `${DIR}/SM_Ball_High` }, expected: 'success', timeoutMs: 180000, assertions: [
+    { path: `${R}.triangles`, gte: 20000, label: 'the sculpt\'s triangles, not the sphere\'s' },
+  ] },
+  { scenario: 'ERROR: a cube\'s six charts packed over six of ten 4096 tiles are over the bake\'s memory budget, refused before the repacked mesh is written', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: CUBE, highMeshPath: `${DIR}/SM_Ball_High`, outputMeshPath: `${DIR}/SM_Cube_Huge`, outputPath: `${DIR}/Huge`, tiles: 10, resolution: 4096 }, expected: 'error|BUDGET_EXCEEDED' },
+  { scenario: 'ERROR: the refused bake wrote no mesh', toolName: 'manage_geometry', arguments: { action: 'audit_hard_surface', meshPath: `${DIR}/SM_Cube_Huge` }, expected: 'error|ASSET_NOT_FOUND' },
+  { scenario: 'LONG: a one-chart sphere allowed ten 4096 tiles is charted for the one tile its plan uses, and bakes', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: `${DIR}/SM_Ball_High`, outputMeshPath: `${DIR}/SM_Ball_Huge`, outputPath: `${DIR}/Huge`, name: 'Huge', tiles: 10, resolution: 4096, aoRays: 1 }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: `${R}.tiles`, equals: 1, label: 'one tile used of the ten allowed' },
+    { path: `${R}.resolution`, equals: 4096, label: 'at 4096' },
+    { path: `${R}.verdict`, equals: 'pass', label: 'every rule held' },
+  ] },
+  { scenario: 'LONG: a 2048 bake with 128 AO rays outlasts the answer window: answered as a task, its result read', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: `${DIR}/SM_Ball_High`, outputMeshPath: `${DIR}/SM_Ball_Long`, outputPath: `${DIR}/Long`, name: 'Long', resolution: 2048, aoRays: 128 }, expected: 'success', timeoutMs: 900000, assertions: [
+    { path: 'answeredAsTask.taskId', exists: true, label: 'answered first with its task (receipt.task), not inline' },
+    { path: `${R}.verdict`, equals: 'pass', label: 'every rule held' },
+    { path: `${R}.resolution`, equals: 2048, label: 'at 2048' },
+    { path: `${R}.textures.Normal`, equals: `${DIR}/Long/T_Long_Normal.T_Long_Normal`, label: 'the normal map written' },
+  ] },
+  { scenario: 'CANCEL: the same bake cancelled once its tile is baking stops within seconds, with no texture written', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: `${DIR}/SM_Ball_High`, outputMeshPath: `${DIR}/SM_Ball_Stopped`, outputPath: `${DIR}/Stopped`, name: 'Stopped', resolution: 2048, aoRays: 128 }, cancelTask: { atProgress: 0.05, pollMs: 1000 }, expected: 'error|CANCELLED', timeoutMs: 900000, assertions: [
+    { path: 'answeredAsTask.cancelledAtProgress', gte: 0.05, label: 'cancelled once the tile was baking, not before the bake began' },
+    { path: 'answeredAsTask.cancelledAtProgress', lte: 0.89, label: 'cancelled while the tile was baking (below 0.90), not once its proof had begun' },
+    { path: 'answeredAsTask.stoppedWithinMs', lte: 30000, label: 'the stopped work answered within 30 s of the cancel (the whole bake takes minutes)' },
+    { path: 'structuredContent.message', includes: 'no texture was written', label: 'the stopped work says no texture was written' },
+    { path: 'structuredContent.message', includes: `${DIR}/SM_Ball_Stopped`, label: 'and names the repacked low mesh that stays' },
+  ] },
+  { scenario: 'VERIFY: the cancelled bake wrote no normal map', toolName: 'manage_asset', arguments: { action: 'exists', assetPath: `${DIR}/Stopped/T_Stopped_Normal` }, expected: 'success', assertions: [{ path: `${R}.exists`, equals: false, label: 'no T_Stopped_Normal' }] },
+  { scenario: 'VERIFY: the cancelled bake wrote no AO map', toolName: 'manage_asset', arguments: { action: 'exists', assetPath: `${DIR}/Stopped/T_Stopped_AO` }, expected: 'success', assertions: [{ path: `${R}.exists`, equals: false, label: 'no T_Stopped_AO' }] },
+  { scenario: 'VERIFY: the repacked low mesh, written before the bake, stays', toolName: 'manage_asset', arguments: { action: 'exists', assetPath: `${DIR}/SM_Ball_Stopped` }, expected: 'success', assertions: [{ path: `${R}.exists`, equals: true, label: 'SM_Ball_Stopped stays' }] },
   { scenario: 'ERROR: padding too wide for the tile', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: `${DIR}/SM_Ball_High`, outputPath: DIR, resolution: 64, padding: 64 }, expected: 'error|ATLAS_FULL' },
   { scenario: 'ERROR: no high mesh', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: '/Game/Nope/SM_Nope' }, expected: 'error|ASSET_NOT_FOUND' },
   { scenario: 'ERROR: maps outside the project', toolName: 'manage_geometry', arguments: { action: 'bake_mesh_maps', lowMeshPath: SPHERE, highMeshPath: `${DIR}/SM_Ball_High`, outputPath: '/Engine/Baked' }, expected: 'error|INVALID_PATH' },

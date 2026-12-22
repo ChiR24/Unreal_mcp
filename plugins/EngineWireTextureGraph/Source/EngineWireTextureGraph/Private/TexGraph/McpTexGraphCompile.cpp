@@ -7,6 +7,29 @@
 
 namespace McpTexGraph
 {
+namespace
+{
+/** An id, a type or an output name: letters, digits and _, 1 to 64 characters. A type names an expression class and an
+ *  output name is part of its texture's asset name, so neither needs more. */
+bool TgIsWord(const FString& S)
+{
+	if (S.IsEmpty() || S.Len() > 64) return false;
+	for (const TCHAR C : S)
+		if (!FChar::IsAlnum(C) && C != TEXT('_')) return false;
+	return true;
+}
+
+/** A pin name: within the 1023 characters an engine name holds (a pin is found by a name made from it), with no control
+ *  characters. A pin's own name can hold spaces (a subgraph's parameters), so no narrower set is asked of it. */
+bool TgIsPinName(const FString& S)
+{
+	if (S.IsEmpty() || S.Len() >= NAME_SIZE) return false;
+	for (const TCHAR C : S)
+		if (C < TEXT(' ')) return false;
+	return true;
+}
+} // namespace
+
 bool ValueText(const TSharedPtr<FJsonValue>& Value, FString& Out)
 {
 	const TSharedPtr<FJsonObject>* O = nullptr;
@@ -43,43 +66,58 @@ bool Parse(const TSharedPtr<FJsonObject>& Payload, TArray<FNodeSpec>& Out, FStri
 			Why = FString::Printf(TEXT("nodes[%d] needs an id and a type"), I);
 			return false;
 		}
-		for (const TCHAR C : Node.Id)
-			if (!FChar::IsAlnum(C) && C != TEXT('_'))
-			{
-				Why = FString::Printf(TEXT("nodes[%d].id '%s': letters, digits and _ only"), I, *Node.Id);
-				return false;
-			}
-		if (Node.Id.IsEmpty() || Node.Id.Len() > 64)
+		// Each name below becomes an engine name (a node class, a pin, a texture), which stops the editor past 1023
+		// characters: bounded here, before any is made, with the field named and a long value not echoed back.
+		if (!TgIsWord(Node.Id))
 		{
-			Why = FString::Printf(TEXT("nodes[%d].id: 1 to 64 characters"), I);
+			Why = FString::Printf(TEXT("nodes[%d].id '%s': letters, digits and _ only, 1 to 64 characters"), I, *Node.Id.Left(64));
+			return false;
+		}
+		if (!TgIsWord(Node.Type))
+		{
+			Why = FString::Printf(TEXT("nodes[%d].type: a Texture Graph expression type, letters, digits and _ only, 1 to 64 characters (Noise, Blend, Output...)"), I);
 			return false;
 		}
 		if (!(*O)->TryGetStringField(TEXT("name"), Node.OutputName)) Node.OutputName = Node.Id;
+		if (!TgIsWord(Node.OutputName))
+		{
+			Why = FString::Printf(TEXT("nodes[%d].name: letters, digits and _ only, 1 to 64 characters (it is part of the texture's asset name)"), I);
+			return false;
+		}
 		const TSharedPtr<FJsonObject>* Params = nullptr;
 		if ((*O)->TryGetObjectField(TEXT("params"), Params) && Params)
 			for (const auto& P : (*Params)->Values)
 			{
+				const FString Key(*P.Key);
 				FString Text;
-				if (!ValueText(P.Value, Text))
+				if (!TgIsPinName(Key))
 				{
-					Why = FString::Printf(TEXT("nodes[%d].params.%s: a number, boolean, string, {r, g, b, a} or {x, y, z, w}"), I, *FString(*P.Key));
+					Why = FString::Printf(TEXT("nodes[%d].params: a pin name of 1 to 1023 characters, no control characters"), I);
 					return false;
 				}
-				Node.Params.Add(FString(*P.Key), Text);
+				// Enum names, asset paths and name pins are read into engine names, so a literal holds what a name does.
+				if (!ValueText(P.Value, Text) || Text.Len() >= NAME_SIZE)
+				{
+					Why = FString::Printf(TEXT("nodes[%d].params.%s: a number, boolean, string of at most 1023 characters, {r, g, b, a} or {x, y, z, w}"), I, *Key.Left(64));
+					return false;
+				}
+				Node.Params.Add(Key, Text);
 			}
 		const TSharedPtr<FJsonObject>* Inputs = nullptr;
 		if ((*O)->TryGetObjectField(TEXT("inputs"), Inputs) && Inputs)
 			for (const auto& P : (*Inputs)->Values)
 			{
+				const FString Key(*P.Key);
 				FString From;
-				if (!P.Value.IsValid() || !P.Value->TryGetString(From) || From.IsEmpty())
+				FSource Source;
+				const bool bText = TgIsPinName(Key) && P.Value.IsValid() && P.Value->TryGetString(From);
+				if (bText && !From.Split(TEXT("."), &Source.Node, &Source.Pin)) Source.Node = From;
+				if (!bText || !TgIsWord(Source.Node) || (!Source.Pin.IsEmpty() && !TgIsPinName(Source.Pin)))
 				{
-					Why = FString::Printf(TEXT("nodes[%d].inputs.%s: \"node\" or \"node.Pin\""), I, *FString(*P.Key));
+					Why = FString::Printf(TEXT("nodes[%d].inputs.%s: a pin name of 1 to 1023 characters wired from \"node\" or \"node.Pin\" (node an id, Pin a pin name)"), I, *Key.Left(64));
 					return false;
 				}
-				FSource Source;
-				if (!From.Split(TEXT("."), &Source.Node, &Source.Pin)) Source.Node = From;
-				Node.Inputs.Add(FString(*P.Key), Source);
+				Node.Inputs.Add(Key, Source);
 			}
 		const TSharedPtr<FJsonObject>* Settings = nullptr;
 		if ((*O)->TryGetObjectField(TEXT("settings"), Settings) && Settings) Node.Settings = *Settings;

@@ -126,7 +126,11 @@ describe('the reranker copy reads the native source', () => {
 
   it('scores and keeps candidates under the same rules', () => {
     expect(bm25).toContain('if (Frequency > 0.0) Score += Idf(Word) * Frequency * (McpBm25K1 + 1.0) / (Frequency + McpBm25K1);');
-    expect(bm25).toContain('Idfs.Add(Entry.Key, FMath::Loge(1.0 + (Total - Entry.Value + 0.5) / (Entry.Value + 0.5)));');
+    // The idf and the mean field lengths come from the frozen statistics (search-statistics.test.ts).
+    expect(bm25).toContain('const double Total = Statistics ? Statistics->Records : Records.Num();');
+    expect(bm25).toContain('const double Holding = FMath::Min<double>(Frozen ? *Frozen : Entry.Value, Total);');
+    expect(bm25).toContain('Idfs.Add(Entry.Key, FMath::Loge(1.0 + (Total - Holding + 0.5) / (Holding + 0.5)));');
+    expect(bm25).toContain('AverageLengths[Field] = (Statistics ? Statistics->LengthSums[Field] : Sum) / FMath::Max(1.0, Total);');
     // The copy is the lexical ranking: the dense half (McpDenseSearch.h) adds candidates only once its encoder is ready.
     expect(rerank).toContain('if (Totals[At] <= 0.0 && Candidates[At].RuleScore == INDEX_NONE && !bDenseFinds) continue;');
     expect(rerank).toContain('Candidates[At].Score = FMath::FloorToInt(McpRerankScoreScale * FMath::Exp(Raw[At] - Top) + 0.5);');

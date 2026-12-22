@@ -142,8 +142,9 @@ void ReadMesh(const IDNAReader& R, int32 Index, bool bBlendShapes, FMesh& Out)
 	}
 }
 
-TSharedPtr<IDNAReader> WriteBehavior(const IDNAReader& Source, const FBehavior& Rig, TArray<uint8>& Bytes, FString& Why)
+TSharedPtr<IDNAReader> WriteBehavior(const IDNAReader& Source, const FBehavior& Rig, TArray<uint8>& Bytes, FString& Code, FString& Why)
 {
+	Code = TEXT("WRITE_FAILED");
 	if (!Source.Unwrap())
 	{
 		Why = TEXT("this DNA has no RigLogic reader behind it to copy from (a skeletal-mesh-backed DNA)");
@@ -173,11 +174,21 @@ TSharedPtr<IDNAReader> WriteBehavior(const IDNAReader& Source, const FBehavior& 
 	Stream->open();
 	Stream->seek(0);
 	Bytes.SetNumUninitialized(int64(Stream->size()));
-	Stream->read(reinterpret_cast<char*>(Bytes.GetData()), size_t(Bytes.Num()));
+	const size_t Read = Bytes.Num() ? Stream->read(reinterpret_cast<char*>(Bytes.GetData()), size_t(Bytes.Num())) : 0;
 	Stream->close();
 	trio::MemoryStream::destroy(Stream);
+	if (Bytes.Num() == 0 || Read != size_t(Bytes.Num()))
+	{
+		Why = FString::Printf(TEXT("RigLogic's DNA writer produced %lld bytes, of which %llu could be taken. Nothing was changed."), int64(Bytes.Num()), uint64(Read));
+		return nullptr;
+	}
+	// Written: what follows is reading those bytes back.
 	TSharedPtr<IDNAReader> Out = LoadDNAFromBuffer(&Bytes, FDNAConfig::Source());
-	if (!Out.IsValid()) Why = TEXT("the written DNA could not be read back");
+	if (!Out.IsValid())
+	{
+		Code = TEXT("READ_BACK_FAILED");
+		Why = FString::Printf(TEXT("the pruned DNA was written (%lld bytes) and does not read back. Nothing was changed."), int64(Bytes.Num()));
+	}
 	return Out;
 }
 } // namespace McpRig

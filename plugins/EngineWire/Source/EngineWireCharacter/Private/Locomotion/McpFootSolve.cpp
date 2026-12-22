@@ -2,8 +2,8 @@
 //
 // compile_foot_lock's solve, handed to the engine's own Full Body IK: the plan's input pose, the clip's own pose and
 // every point's target carried into component space key by key, a goal on each ankle with the ball of its limb to turn
-// it by. The IK Rig itself is written and run by the EngineWireFullBodyIK module (McpFootLockSolve), loaded only where
-// the IK Rig loads.
+// it by. The IK Rig itself is made and run by the EngineWireFullBodyIK module (McpFootLockSolve), loaded only where the
+// IK Rig loads; the handler moves it to its path with the clip.
 
 #include "Locomotion/McpFootPlan.h"
 
@@ -39,8 +39,9 @@ bool SolveFootLock(USkeletalMesh* Mesh, const FFootInput& In, const FLegs& Legs,
 			if (Q != P && In.PointLimb[Q] == In.PointLimb[P]) Request.BallOf[P] = Q;
 		}
 	}
-	Request.Input = Plan.Input;
-	Request.Source = In.Pose;
+	// The poses are read where they lie: a copy of each would be a full clip held twice more.
+	Request.Input = &Plan.Input;
+	Request.Source = &In.Pose;
 	Request.Weight = Plan.Weight;
 	Request.Target.SetNum(NP);
 	for (int32 P = 0; P < NP; ++P)

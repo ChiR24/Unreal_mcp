@@ -3,6 +3,8 @@
  * Facial animation integration tests on the engine's tutorial voice line: make_lipsync makes a mouth for it that
  * verify_facial_animation finds in sync; a copy slid 200 ms late is caught and clean_facial_animation moves it back;
  * a spiked, overdriven key is caught and cleaned; retarget_facial_animation moves the curves onto rig control names.
+ * bake_facial_layers bakes a line after a long silence and over an unmarked pause, and refuses a take past ten minutes
+ * and phonemes that overlap before anything is written.
  */
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -14,6 +16,11 @@ const CUBE = '/Engine/EngineMeshes/SkeletalCube';
 const SKELETON = '/Engine/EngineMeshes/SkeletalCube_Skeleton';
 const LIPS = `${DIR}/A_Lips`;
 const R = 'structuredContent.result';
+// "hello ... soup" two seconds in, with an unmarked 0.8 s pause between the words.
+const PAUSED = [
+  { phoneme: 'HH', start: 2.0, end: 2.06 }, { phoneme: 'EH1', start: 2.06, end: 2.2 }, { phoneme: 'L', start: 2.2, end: 2.27 }, { phoneme: 'OW1', start: 2.27, end: 2.5 },
+  { phoneme: 'S', start: 3.3, end: 3.4 }, { phoneme: 'UW1', start: 3.4, end: 3.55 }, { phoneme: 'P', start: 3.55, end: 3.62 },
+];
 const CTRL = ['CTRL_expressions_jawOpen', 'CTRL_expressions_mouthFunnel', 'CTRL_expressions_browRaiseIn'];
 
 const testCases = [
@@ -76,6 +83,14 @@ const testCases = [
   { scenario: 'ERROR: make_lipsync from no sound', toolName: 'animation_physics', arguments: { action: 'make_lipsync', soundPath: `${DIR}/NoSound`, meshPath: CUBE, outputPath: `${DIR}/A_None` }, expected: 'error|ASSET_NOT_FOUND' },
   { scenario: 'ERROR: make_lipsync with no skeleton', toolName: 'animation_physics', arguments: { action: 'make_lipsync', soundPath: VOICE, outputPath: `${DIR}/A_None` }, expected: 'error|ASSET_NOT_FOUND' },
   { scenario: 'ERROR: make_lipsync into engine content', toolName: 'animation_physics', arguments: { action: 'make_lipsync', soundPath: VOICE, meshPath: CUBE }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ACT: bake_facial_layers after a long silence and over an unmarked pause', toolName: 'animation_physics', arguments: { action: 'bake_facial_layers', skeletonPath: SKELETON, outputPath: `${DIR}/A_Paused`, phonemes: PAUSED, blinksPerMinute: 0 }, expected: 'success', timeoutMs: 120000, assertions: [
+    { path: `${R}.segments`, equals: 7, label: 'every segment baked' },
+    { path: `${R}.closed`, equals: 1, label: 'the /p/ after the pause closes' },
+  ] },
+  { scenario: 'ERROR: a take past ten minutes', toolName: 'animation_physics', arguments: { action: 'bake_facial_layers', skeletonPath: SKELETON, outputPath: `${DIR}/A_Long`, phonemes: [{ phoneme: 'AA', start: 0, end: 0.5 }, { phoneme: 'sil', start: 0.5, end: 601 }] }, expected: 'error|TAKE_TOO_LONG' },
+  { scenario: 'ERROR: a layer that runs for 1e7 s', toolName: 'animation_physics', arguments: { action: 'bake_facial_layers', skeletonPath: SKELETON, outputPath: `${DIR}/A_Long`, phonemes: PAUSED, layers: [{ curves: { mouthSmileLeft: 0.4 }, end: 1e7 }] }, expected: 'error|TAKE_TOO_LONG' },
+  { scenario: 'ERROR: phonemes that overlap', toolName: 'animation_physics', arguments: { action: 'bake_facial_layers', skeletonPath: SKELETON, outputPath: `${DIR}/A_Long`, phonemes: [{ phoneme: 'AA', start: 0, end: 0.3 }, { phoneme: 'P', start: 0.2, end: 0.4 }] }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'VERIFY: the refused takes wrote nothing', toolName: 'manage_asset', arguments: { action: 'exists', assetPath: `${DIR}/A_Long` }, expected: 'success', assertions: [{ path: `${R}.exists`, equals: false, label: 'no sequence at A_Long' }] },
   { scenario: 'Cleanup: the takes', toolName: 'manage_asset', arguments: { action: 'delete', path: DIR, force: true }, expected: 'success|not found' },
 ];
 

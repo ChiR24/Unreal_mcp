@@ -23,7 +23,7 @@ const PART: JsonObject = {
     location: VEC('Where the part\'s centre sits in the model, in cm.'),
     rotation: { type: 'object', additionalProperties: false, description: 'Rotation {pitch, yaw, roll} in degrees.', properties: { pitch: { type: 'number' }, yaw: { type: 'number' }, roll: { type: 'number' } } },
     size: VEC('box: full extents in cm (default 100 each).'),
-    bevel: { type: 'number', minimum: 0, description: 'box: radius of its rounded edges in cm (default 0, sharp).' },
+    bevel: { type: 'number', minimum: 0, description: 'box: radius of its rounded edges in cm (default 0, sharp), at most just under half its smallest side (a larger one is held there).' },
     radius: { type: 'number', minimum: 0, description: 'cylinder, sphere, capsule: radius in cm (default 50).' },
     height: { type: 'number', minimum: 0, description: 'cylinder, capsule, prism: length along local Z in cm (default 100).' },
     profile: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: 'prism: a simple polygon [[x, y], ...] in local XY (either winding).' },
@@ -32,7 +32,7 @@ const PART: JsonObject = {
     creases: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: 'cage: [a, b, sharpness] per creased edge. Sharpness s keeps the edge sharp for s levels and blends a fraction (DeRose 1998); 10 or more is sharp at every level.' },
     corners: { type: 'array', items: { type: 'integer' }, description: 'cage: vertices that stay sharp corners.' },
     levels: { type: 'integer', minimum: 0, maximum: 5, description: 'cage: Catmull-Clark levels (default 2; each multiplies faces by 4).' },
-    meshPath: { type: 'string', description: 'mesh: a static mesh asset; closed by the exact repair when it is not a closed manifold, refused when it cannot be.' },
+    meshPath: { type: 'string', description: 'mesh: a static mesh asset; closed by the exact repair when it is not a closed manifold, refused when it cannot be. Never the output: compile_hard_surface refuses its own outputPath here (INVALID_ARGUMENT).' },
     count: { type: 'integer', minimum: 1, maximum: 256, description: 'Copies in a line, step apart (default 1).' },
     step: VEC('Offset between copies in a line, in cm.'),
     radialCount: { type: 'integer', minimum: 1, maximum: 256, description: 'Copies turned evenly about radialAxis through radialCenter (default 1).' },
@@ -44,7 +44,7 @@ const PART: JsonObject = {
 
 const PROGRAM_INPUT: Record<string, JsonObject> = {
   parts: { type: 'array', items: PART, minItems: 1, maxItems: 256, description: 'The program, in order: each part united with, cut from or intersected with everything before it.' },
-  tolerance: { type: 'number', minimum: 0.001, maximum: 10, description: 'Chord tolerance of curved parts in cm (default 0.05): a circle gets the segments that keep its polygon within this.' },
+  tolerance: { type: 'number', minimum: 0.001, maximum: 10, description: 'Chord tolerance of curved parts in cm (default 0.05): a circle gets the segments that keep its polygon within this (8 to 512). A finer tolerance multiplies the triangles the program\'s budget counts.' },
   hardAngle: { type: 'number', minimum: 1, maximum: 179, description: 'Edges whose faces turn more than this many degrees are hard: their normals split (default 30).' },
 };
 
@@ -82,7 +82,7 @@ const PROOF_OUTPUT: Record<string, JsonObject> = {
 export const GEOMETRY_HARD_SURFACE_RECORDS: readonly CapabilityRecordSource[] = [
   buildWorldRecord({
     parentTool: 'manage_geometry', action: 'compile_hard_surface', plugins: PLUGIN,
-    family: F, summary: 'Model a hard-surface prop (a crate, a weapon body, a panel, a machine part) from a program of parts and write it as one static mesh asset. Parts are boxes with rounded edges, cylinders, spheres, capsules, extruded profiles, subdivision cages and existing static meshes, each placed, repeated in a line or around an axis (bolt rings, vents), and united with, cut from or intersected with everything before it. Curved parts are tessellated within tolerance; a cage is refined by Catmull-Clark with DeRose\'s semi-sharp creases (an edge of sharpness s stays sharp for s levels, a fraction blends); a mesh part that is not a closed manifold is closed by the exact repair first. The chain runs exactly through Manifold (kernel engine runs the engine\'s own mesh boolean instead, for comparison), normals split at edges sharper than hardAngle, UVs are box-projected, and the asset (outputPath, default /Game/GeneratedMeshes/SM_HardSurface; replaced in place) is read back and proved by audit_hard_surface against the program\'s exact signed distance: closed manifold with no crossing faces, surface within tolerance of the program\'s, solid exactly where the program is, hard edges split, no slivers, walls at least minThickness. placeActor places it at location.',
+    family: F, summary: 'Model a hard-surface prop (a crate, a weapon body, a panel, a machine part) from a program of parts and write it as one static mesh asset. Parts are boxes with rounded edges, cylinders, spheres, capsules, extruded profiles, subdivision cages and existing static meshes, each placed, repeated in a line or around an axis (bolt rings, vents), and united with, cut from or intersected with everything before it. Curved parts are tessellated within tolerance; a cage is refined by Catmull-Clark with DeRose\'s semi-sharp creases (an edge of sharpness s stays sharp for s levels, a fraction blends); a mesh part that is not a closed manifold is closed by the exact repair first. The chain runs exactly through Manifold (kernel engine runs the engine\'s own mesh boolean instead, for comparison), normals split at edges sharper than hardAngle, UVs are box-projected, and the asset (outputPath, default /Game/GeneratedMeshes/SM_HardSurface; replaced in place) is read back and proved by audit_hard_surface against the program\'s exact signed distance: closed manifold with no crossing faces, surface within tolerance of the program\'s, solid exactly where the program is, hard edges split, no slivers, walls at least minThickness. Refused before anything is built: a program over its budget (BUDGET_EXCEEDED: at most 4096 copies and 2 million triangles of copies before the booleans, counted by the rule the tessellation uses), and an outputPath that is a mesh part\'s own asset (INVALID_ARGUMENT, nothing changed). The parts are tessellated and the chain run on a worker thread, so the editor keeps drawing (kernel engine runs its booleans on the game thread), and the proof too; a call still running at the transport\'s answer window is answered with its task (manage_tools get_task_result), whose progress names the step, and cancelling it (manage_tools cancel_task) stops it (CANCELLED): nothing is written when it stops before the write; stopped during the proof, the asset stays written. placeActor places it as one undo step: a new actor at location (default the origin); a rerun reuses only the actor a compile of this asset placed (tagged by it, or showing this mesh) and moves it only when location is given, and an actor of another kind or mesh under that label is left as it is and refused (ACTOR_NAME_TAKEN); when another level is open by the time the asset is proved, nothing is placed (WORLD_CHANGED).',
     topics: ['hard surface modeling', 'model a prop with booleans', 'csg modeling', 'subdivision surface with creases', 'bevel and boolean a mesh', 'bolt holes around a ring', 'catmull clark creases', 'procedural sci-fi panel'],
     whenToUse: ['A hard-surface prop or part must be modeled from primitives, cuts and subdivision cages, as one clean closed mesh.', 'A boolean chain must be proved correct, not only run.'],
     whenNotToUse: ['Two placed meshes only need one boolean; use mesh_boolean.', 'An imported mesh only needs closing; use repair_manifold.'],
@@ -90,17 +90,17 @@ export const GEOMETRY_HARD_SURFACE_RECORDS: readonly CapabilityRecordSource[] = 
       ...PROGRAM_INPUT,
       uvScale: { type: 'number', minimum: 0.001, description: 'cm per UV unit of the box projection (default 100).' },
       materials: { type: 'array', items: { type: 'string' }, description: 'Material per slot (by part material index).' },
-      outputPath: { type: 'string', description: 'Where the asset is written: a full /Game path or a folder ending in / (default /Game/GeneratedMeshes/SM_HardSurface). A static mesh there is replaced in place; any other asset there is refused (ASSET_EXISTS) before anything is built.' },
+      outputPath: { type: 'string', description: 'Where the asset is written: a full /Game path or a folder ending in / (default /Game/GeneratedMeshes/SM_HardSurface). A static mesh there is replaced in place; a mesh part\'s own asset (INVALID_ARGUMENT) or any other asset there (ASSET_EXISTS) is refused before anything is built, and checked again before the write.' },
       collision: { type: 'string', enum: ['box', 'complex', 'none'], description: 'Collision of the asset (default complex).' },
       repair: { type: 'boolean', description: 'Collapse or turn the degenerate and sliver triangles the booleans leave, each change within half the tolerance and the sliver pass kept only where it adds no open, non-manifold or crossing edge (default true). False keeps the kernel\'s raw output, to audit a kernel by itself.' },
       precision: { type: 'number', minimum: 0.0000001, maximum: 1, description: 'The booleans\' tolerance in cm (default 2e-6 of the model\'s size): faces coplanar to within it meet as coplanar, and slivers thinner are collapsed.' },
       kernel: { type: 'string', enum: ['manifold', 'engine'], description: 'manifold (default): exact booleans through Manifold; engine: the engine\'s own mesh boolean, for comparison (its result is audited the same way).' },
-      placeActor: { type: 'boolean', description: 'Place the asset in the level (default false); a rerun moves the actor of the same label.' },
-      location: VEC('Where to place it.'),
+      placeActor: { type: 'boolean', description: 'Place the asset in the level as one undo step (default false). A rerun reuses the actor a compile of this asset placed under actorLabel; any other actor answering to that label is left as it is and refused (ACTOR_NAME_TAKEN) before anything is built.' },
+      location: VEC('Where to place it: a new actor goes here (default the origin); a reused one moves only when it is given.'),
       actorLabel: { type: 'string', description: 'Label of the placed actor (default the asset name).' },
       ...AUDIT_INPUT,
     },
-    required: ['parts'], effect: 'write', costLatency: 'interactive', costResources: 'high',
+    required: ['parts'], effect: 'write', behavior: { longRunning: true }, costLatency: 'long-running', costResources: 'high',
     outputProps: {
       assetPath: { type: 'string', description: 'The static mesh written.' },
       replaced: { type: 'boolean', description: 'A static mesh at assetPath was replaced in place.' },
@@ -113,6 +113,7 @@ export const GEOMETRY_HARD_SURFACE_RECORDS: readonly CapabilityRecordSource[] = 
       shells: NUM('Closed shells of the result (manifold kernel).'),
       materialSlots: NUM('Material slots written.'),
       actorName: { type: 'string', description: 'With placeActor: the actor.' },
+      actorSpawned: { type: 'boolean', description: 'With placeActor: true when a new actor was placed, false when the one an earlier compile placed was reused.' },
       changedAssets: { type: 'array', items: { type: 'string' }, description: 'Assets written.' },
       verdict: { type: 'string', enum: ['pass', 'fail'], description: 'The proof\'s verdict.' },
       proof: BOUNDARY('audit_hard_surface\'s answer on the asset as stored.'),
@@ -128,7 +129,7 @@ export const GEOMETRY_HARD_SURFACE_RECORDS: readonly CapabilityRecordSource[] = 
   }),
   buildWorldRecord({
     parentTool: 'manage_geometry', action: 'audit_hard_surface', plugins: PLUGIN,
-    family: F, summary: 'Check a static mesh (meshPath, or the mesh of a static mesh actor by actorName) as a hard-surface model, reading it as stored. It only reads. manifold: closed and oriented, no fins, touching fans, crossing, degenerate or repeated triangles, facing out. With the program it was built from (parts, as compile_hard_surface takes them): program_surface, every surface sample within tolerance of the program\'s exact signed distance (Quilez\'s primitive distances folded by min and max stay 1-Lipschitz, so a sample farther off proves the mesh is off by at least that much); program_solid, probes over the bounds solid in the mesh by winding number exactly where the program\'s distance is negative (a disagreement farther than the tolerance from the surface proves a missing or extra piece). hard_edges: across edges sharper than hardAngle the normals split, across gentler ones they are shared; normals_outward; slivers (triangles with an angle under minAngle, at most maxSliverShare); thickness (with minThickness, rays straight into the solid). Each failure names the point that proves it.',
+    family: F, summary: 'Check a static mesh (meshPath, or the mesh of a static mesh actor by actorName) as a hard-surface model, reading it as stored. It only reads. manifold: closed and oriented, no fins, touching fans, crossing, degenerate or repeated triangles, facing out. With the program it was built from (parts, as compile_hard_surface takes them): program_surface, every surface sample within tolerance of the program\'s exact signed distance (Quilez\'s primitive distances folded by min and max stay 1-Lipschitz, so a sample farther off proves the mesh is off by at least that much); program_solid, probes over the bounds solid in the mesh by winding number exactly where the program\'s distance is negative (a disagreement farther than the tolerance from the surface proves a missing or extra piece). hard_edges: across edges sharper than hardAngle the normals split, across gentler ones they are shared; normals_outward; slivers (triangles with an angle under minAngle, at most maxSliverShare); thickness (with minThickness, rays straight into the solid). Each failure names the point that proves it. actorName is found as the actor tools find it (one the caller may not reach is not found); a program over compile_hard_surface\'s budget is refused (BUDGET_EXCEEDED). The program is tessellated and the mesh audited on a worker thread; a call still running at the transport\'s answer window is answered with its task (manage_tools get_task_result), and cancelling it stops it (CANCELLED; it changes nothing).',
     topics: ['audit hard surface mesh', 'check boolean result', 'verify mesh matches csg', 'check hard edge normals', 'mesh wall thickness check', 'check mesh for slivers'],
     whenToUse: ['A hard-surface mesh must be checked before use: watertight, shaded right, walls thick enough, and the shape its program describes.'],
     whenNotToUse: ['Only topology is needed; check_manifold is cheaper.'],
@@ -138,7 +139,7 @@ export const GEOMETRY_HARD_SURFACE_RECORDS: readonly CapabilityRecordSource[] = 
       ...PROGRAM_INPUT,
       ...AUDIT_INPUT,
     },
-    required: [], requiredOneOf: ['meshPath', 'actorName'], effect: 'read', costLatency: 'interactive', costResources: 'medium',
+    required: [], requiredOneOf: ['meshPath', 'actorName'], effect: 'read', behavior: { longRunning: true }, costLatency: 'long-running', costResources: 'medium',
     outputProps: {
       mesh: { type: 'string', description: 'The asset checked.' },
       programChecked: { type: 'boolean', description: 'A program was given and its rules checked.' },

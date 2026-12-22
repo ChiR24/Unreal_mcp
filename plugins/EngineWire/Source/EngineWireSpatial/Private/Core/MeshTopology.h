@@ -50,16 +50,19 @@ struct TopologyReport
  * Measures the mesh. Positions closer than weldTolerance count as one vertex (0: identical positions; negative:
  * the mesh's own indices, no welding); the
  * self-intersection sweep (a triangle BVH, an exact Guigue-Devillers test) runs when checkSelfIntersections is set.
+ * The weld, the edge pass and the sweep each check stop (see CheckStop).
  */
 TopologyReport AnalyzeTopology(const Mesh& mesh, double weldTolerance, bool checkSelfIntersections,
-                               const ParallelForFn& parallelFor = SerialFor);
+                               const ParallelForFn& parallelFor = SerialFor, StopFlag stop = nullptr);
 
 /** Welds positions within tolerance (a hash grid of cell size tolerance); returns the old-to-new vertex map. */
-std::vector<int32_t> WeldPositions(const std::vector<Vec3>& positions, double tolerance, std::vector<Vec3>& outPositions);
+std::vector<int32_t> WeldPositions(const std::vector<Vec3>& positions, double tolerance, std::vector<Vec3>& outPositions,
+                                   StopFlag stop = nullptr);
 
 /** Pairs of triangles (sharing no corner) that cross by more than Manifold's precision, at most maxPairs. */
 std::vector<std::pair<int32_t, int32_t>> FindSelfIntersections(const Mesh& mesh, size_t maxPairs,
-                                                               const ParallelForFn& parallelFor = SerialFor);
+                                                               const ParallelForFn& parallelFor = SerialFor,
+                                                               StopFlag stop = nullptr);
 
 /** Whether two triangles cross: their intersection is more than a touch along the boundaries. Exact on doubles. */
 bool TrianglesIntersect(const Vec3& a0, const Vec3& a1, const Vec3& a2, const Vec3& b0, const Vec3& b1, const Vec3& b2);

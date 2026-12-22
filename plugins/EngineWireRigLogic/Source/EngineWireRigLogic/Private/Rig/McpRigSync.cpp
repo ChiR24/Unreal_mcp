@@ -8,7 +8,6 @@
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "Engine/SkeletalMesh.h"
-#include "EngineUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Rendering/SkeletalMeshModel.h"
 #include "Rig/McpRigProve.h"
@@ -30,14 +29,6 @@ TArray<TSharedPtr<FJsonValue>> Numbers(const TArray<int32>& V)
 	TArray<TSharedPtr<FJsonValue>> Out;
 	for (const int32 X : V) Out.Add(MakeShared<FJsonValueNumber>(X));
 	return Out;
-}
-
-AActor* FindActor(const FString& Name)
-{
-	if (UWorld* World = McpHandlerUtils::GetEditorWorld())
-		for (TActorIterator<AActor> It(World); It; ++It)
-			if (It->GetActorLabel() == Name || It->GetName() == Name) return *It;
-	return nullptr;
 }
 } // namespace
 
@@ -92,7 +83,8 @@ int32 CheckLodSync(const FBehavior& Rig, USkeletalMesh* Mesh, const FString& Act
 		Report.SetArrayField(TEXT("recommendedMapping"), Numbers(Recommended(MeshLods, MeshLods)));
 		return Failed;
 	}
-	AActor* Actor = FindActor(ActorName);
+	// The held finder: an actor in a level outside the caller's paths answers as a missing one.
+	AActor* Actor = FindActorByNameInWorldForMcp(McpHandlerUtils::GetEditorWorld(), ActorName, true);
 	if (!Actor)
 	{
 		Code = TEXT("ACTOR_NOT_FOUND");

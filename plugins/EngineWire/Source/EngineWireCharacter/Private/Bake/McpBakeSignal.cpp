@@ -4,13 +4,15 @@
 
 namespace McpBake
 {
-void Rasterize(const FVector2d& A, const FVector2d& B, const FVector2d& C, int32 R, TFunctionRef<void(int32, int32, const FVector3d&)> Texel)
+void Rasterize(const FVector2d& A, const FVector2d& B, const FVector2d& C, int32 R, TFunctionRef<void(int32, int32, const FVector3d&)> Texel, const std::atomic<bool>* Stop)
 {
 	const double Den = (B.Y - C.Y) * (A.X - C.X) + (C.X - B.X) * (A.Y - C.Y);
 	if (FMath::Abs(Den) < 1e-12) return;
 	const int32 X0 = FMath::Max(0, FMath::FloorToInt32(FMath::Min3(A.X, B.X, C.X))), X1 = FMath::Min(R - 1, FMath::CeilToInt32(FMath::Max3(A.X, B.X, C.X)));
 	const int32 Y0 = FMath::Max(0, FMath::FloorToInt32(FMath::Min3(A.Y, B.Y, C.Y))), Y1 = FMath::Min(R - 1, FMath::CeilToInt32(FMath::Max3(A.Y, B.Y, C.Y)));
 	for (int32 Y = Y0; Y <= Y1; ++Y)
+	{
+		if (Stop && Stop->load(std::memory_order_relaxed)) return;
 		for (int32 X = X0; X <= X1; ++X)
 		{
 			const FVector2d P(X + 0.5, Y + 0.5);
@@ -19,15 +21,18 @@ void Rasterize(const FVector2d& A, const FVector2d& B, const FVector2d& C, int32
 			const double W2 = 1.0 - W0 - W1;
 			if (W0 >= -1e-9 && W1 >= -1e-9 && W2 >= -1e-9) Texel(X, Y, FVector3d(W0, W1, W2));
 		}
+	}
 }
 
-void Dilate(FBakeImage& Image, int32 Rings, bool bNearest)
+void Dilate(FBakeImage& Image, int32 Rings, bool bNearest, const std::atomic<bool>* Stop)
 {
 	TArray<int32> Grow;
 	for (int32 Ring = 0; Ring < Rings; ++Ring)
 	{
 		Grow.Reset();
 		for (int32 Y = 0; Y < Image.H; ++Y)
+		{
+			if (Stop && Stop->load(std::memory_order_relaxed)) return;
 			for (int32 X = 0; X < Image.W; ++X)
 			{
 				if (Image.Filled[Y * Image.W + X]) continue;
@@ -40,10 +45,14 @@ void Dilate(FBakeImage& Image, int32 Rings, bool bNearest)
 					}
 				if (bNext) Grow.Add(Y * Image.W + X);
 			}
+		}
 		if (Grow.Num() == 0) return;
 		// Values come from texels filled before this ring (flag 1); the new ones are flagged 2 until the ring ends.
-		for (const int32 I : Grow)
+		for (int32 G = 0; G < Grow.Num(); ++G)
 		{
+			// A row's worth of texels between checks of the stop flag.
+			if (G % Image.W == 0 && Stop && Stop->load(std::memory_order_relaxed)) return;
+			const int32 I = Grow[G];
 			const int32 X = I % Image.W, Y = I / Image.W;
 			float* Out = &Image.Data[I * Image.C];
 			int32 Count = 0;
@@ -60,18 +69,24 @@ void Dilate(FBakeImage& Image, int32 Rings, bool bNearest)
 			for (int32 C = 0; C < Image.C; ++C) Out[C] /= float(FMath::Max(1, Count));
 			Image.Filled[I] = 2;
 		}
-		for (const int32 I : Grow) Image.Filled[I] = 1;
+		for (int32 G = 0; G < Grow.Num(); ++G)
+		{
+			if (G % Image.W == 0 && Stop && Stop->load(std::memory_order_relaxed)) return;
+			Image.Filled[Grow[G]] = 1;
+		}
 	}
 }
 
-TArray<int32> NearestFilled(const FBakeImage& Image)
+TArray<int32> NearestFilled(const FBakeImage& Image, const std::atomic<bool>* Stop)
 {
+	auto Stopped = [Stop]() { return Stop && Stop->load(std::memory_order_relaxed); };
 	const int32 W = Image.W, H = Image.H;
 	// Per column, the row of the nearest filled texel in that column (two sweeps), or INDEX_NONE.
 	TArray<int32> Col;
 	Col.Init(INDEX_NONE, W * H);
 	for (int32 X = 0; X < W; ++X)
 	{
+		if (Stopped()) return Col;
 		for (int32 Y = 0, Last = INDEX_NONE; Y < H; ++Y)
 		{
 			if (Image.Filled[Y * W + X]) Last = Y;
@@ -94,6 +109,7 @@ TArray<int32> NearestFilled(const FBakeImage& Image)
 	Z.SetNumUninitialized(W + 1);
 	for (int32 Y = 0; Y < H; ++Y)
 	{
+		if (Stopped()) return Out;
 		auto F = [&](int32 Q) { const double Dy = Col[Y * W + Q] - Y; return Dy * Dy + double(Q) * Q; };
 		int32 K = -1;
 		for (int32 Q = 0; Q < W; ++Q)
@@ -115,14 +131,18 @@ TArray<int32> NearestFilled(const FBakeImage& Image)
 	return Out;
 }
 
-void FillEmpty(FBakeImage& Image, TArrayView<const int32> Nearest)
+void FillEmpty(FBakeImage& Image, TArrayView<const int32> Nearest, const std::atomic<bool>* Stop)
 {
-	for (int32 I = 0; I < Image.W * Image.H; ++I)
-		if (!Image.Filled[I] && Nearest[I] != INDEX_NONE)
-			for (int32 C = 0; C < Image.C; ++C) Image.Data[I * Image.C + C] = Image.Data[Nearest[I] * Image.C + C];
+	for (int32 Y = 0; Y < Image.H; ++Y)
+	{
+		if (Stop && Stop->load(std::memory_order_relaxed)) return;
+		for (int32 I = Y * Image.W; I < (Y + 1) * Image.W; ++I)
+			if (!Image.Filled[I] && Nearest[I] != INDEX_NONE)
+				for (int32 C = 0; C < Image.C; ++C) Image.Data[I * Image.C + C] = Image.Data[Nearest[I] * Image.C + C];
+	}
 }
 
-TArray<double> MeanCurvature(TArrayView<const FVector3d> P, TArrayView<const int32> Indices, TArrayView<const FVector3d> Normals)
+TArray<double> MeanCurvature(TArrayView<const FVector3d> P, TArrayView<const int32> Indices, TArrayView<const FVector3d> Normals, const std::atomic<bool>* Stop)
 {
 	TArray<FVector3d> K;
 	K.Init(FVector3d::ZeroVector, P.Num());
@@ -130,6 +150,7 @@ TArray<double> MeanCurvature(TArrayView<const FVector3d> P, TArrayView<const int
 	Area.Init(0.0, P.Num());
 	for (int32 T = 0; T + 2 < Indices.Num(); T += 3)
 	{
+		if (T % (3 << 16) == 0 && Stop && Stop->load(std::memory_order_relaxed)) return TArray<double>();
 		const int32 V[3] = {Indices[T], Indices[T + 1], Indices[T + 2]};
 		const double TriArea = 0.5 * ((P[V[1]] - P[V[0]]) ^ (P[V[2]] - P[V[0]])).Size();
 		if (TriArea <= 1e-14) continue;

@@ -76,33 +76,26 @@ void AllocateMass(FCompiled& Compiled, double TotalMass, double MaxRatio)
 		{TEXT("hand"), 0.006}, {TEXT("forearm"), 0.016}, {TEXT("upperarm"), 0.028}, {TEXT("foot"), 0.0145}, {TEXT("shank"), 0.0465},
 		{TEXT("thigh"), 0.100}, {TEXT("thorax"), 0.216}, {TEXT("abdomen"), 0.139}, {TEXT("pelvis"), 0.142}, {TEXT("head"), 0.081}};
 	// Groups that share one fraction: the hand with its fingers, the foot with its toes, the head with its neck, the
-	// thorax with the shoulders; each group per side.
-	auto Group = [](const FBody& B)
+	// thorax with the shoulders. A group is its segment and its side (a limb's -1 or +1, 0 on the midline), held as two
+	// fields: each side's limb takes its segment's whole fraction, shared among its bodies by volume.
+	using FGroup = TPair<FString, int32>;
+	auto Group = [](const FBody& B) -> FGroup
 	{
-		if (B.Class == TEXT("finger")) return FString::Printf(TEXT("hand%d"), B.Side);
-		if (B.Class == TEXT("toe")) return FString::Printf(TEXT("foot%d"), B.Side);
-		if (B.Class == TEXT("neck") || B.Class == TEXT("head")) return FString(TEXT("head0"));
-		if (B.Class == TEXT("clavicle") || B.Class == TEXT("thorax")) return FString(TEXT("thorax0"));
-		if (B.Class == TEXT("pelvis") || B.Class == TEXT("abdomen")) return B.Class + TEXT("0");
-		return B.Class + FString::Printf(TEXT("%d"), B.Side);
+		if (B.Class == TEXT("finger")) return FGroup(TEXT("hand"), B.Side);
+		if (B.Class == TEXT("toe")) return FGroup(TEXT("foot"), B.Side);
+		if (B.Class == TEXT("neck") || B.Class == TEXT("head")) return FGroup(TEXT("head"), 0);
+		if (B.Class == TEXT("clavicle") || B.Class == TEXT("thorax")) return FGroup(TEXT("thorax"), 0);
+		if (B.Class == TEXT("pelvis") || B.Class == TEXT("abdomen")) return FGroup(B.Class, 0);
+		return FGroup(B.Class, B.Side);
 	};
-	TMap<FString, double> GroupVolume;
+	TMap<FGroup, double> GroupVolume;
 	for (const FBody& B : Compiled.Bodies) GroupVolume.FindOrAdd(Group(B)) += B.Volume();
-	double Assigned = 0.0;
 	for (FBody& B : Compiled.Bodies)
 	{
-		const FString G = Group(B);
-		const FString Class = G.LeftChop(1);
-		const double* F = Fraction.Find(Class);
-		if (F)
-		{
-			B.Mass = *F * TotalMass * B.Volume() / FMath::Max(GroupVolume[G], 1e-9);
-		}
-		else
-		{
-			B.Mass = B.Volume() / 1000.0; // tails and other chains: water's density, 1 g per cm3
-		}
-		Assigned += B.Mass;
+		const FGroup G = Group(B);
+		const double* F = Fraction.Find(G.Key);
+		// Tails and other chains have no fraction: water's density, 1 g per cm3.
+		B.Mass = F ? *F * TotalMass * B.Volume() / FMath::Max(GroupVolume[G], 1e-9) : B.Volume() / 1000.0;
 	}
 	auto Rescale = [&]()
 	{
@@ -202,12 +195,9 @@ TArray<FProfile> PlanProfiles(double Dt)
 		const double W = 2.0 * PI * P.Used;
 		P.OrientationStrength = W * W / Scale.AngularStiffness;
 		P.AngularVelocityStrength = 2.0 * P.Damping * W / Scale.AngularDamping;
-		// Only the stiff profile holds positions too (a combat stance keeps its body where the animation puts it).
-		if (P.Name == TEXT("CombatStiff"))
-		{
-			P.PositionStrength = W * W / Scale.LinearStiffness;
-			P.VelocityStrength = 2.0 * P.Damping * W / Scale.LinearDamping;
-		}
+		// Every profile is a local drive, which turns each body to the clip's pose relative to its parent; the component
+		// gives a local drive no linear part (UPhysicalAnimationComponent zeroes it: linear drives act in world space
+		// only), so none is written.
 		Out.Add(P);
 	}
 	return Out;

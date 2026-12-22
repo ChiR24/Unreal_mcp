@@ -1,6 +1,7 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/AnimationAuthoring/McpAnimSupport.h"
 #include "Domains/Animation/Assets/McpAnimProceduralTracks.h"
+#include "Safety/McpSafeOperationsAssetDelete.h"
 
 namespace McpAnimationAuthoring {
 
@@ -54,7 +55,12 @@ TSharedPtr<FJsonObject> HandleSequenceAssetActions(const FString& SubAction, con
         McpHandlerUtils::AddVerification(Response, NewSequence);
         return Response;
     }
-    McpAnimationHandlers::SetAnimSequenceFrames(NewSequence, NumFrames, FrameRate);
+    FString RateError;
+    if (!McpAnimationHandlers::SetAnimSequenceFrames(NewSequence, NumFrames, FrameRate, &RateError))
+    {
+        McpSafeOperations::McpDeleteAssetAndFile(NewSequence->GetOutermost()->GetName()); // the sequence this call made
+        ANIM_ERROR_RESPONSE(RateError, TEXT("INVALID_FRAME_RATE"));
+    }
     SaveAnimAsset(NewSequence, bSave);
     Response->SetStringField(TEXT("assetPath"), Path / Name);
     Response->SetBoolField(TEXT("existingAsset"), false);
@@ -102,7 +108,11 @@ TSharedPtr<FJsonObject> HandleSequenceAssetActions(const FString& SubAction, con
             ANIM_ERROR_RESPONSE(TEXT("The sequence must be at least one frame long"), TEXT("INVALID_LENGTH"));
         }
 
-        McpAnimationHandlers::SetAnimSequenceFrames(Sequence, NumFrames, FrameRate);
+        FString RateError;
+        if (!McpAnimationHandlers::SetAnimSequenceFrames(Sequence, NumFrames, FrameRate, &RateError))
+        {
+            ANIM_ERROR_RESPONSE(RateError, TEXT("INVALID_FRAME_RATE"));
+        }
         Response->SetNumberField(TEXT("numFrames"), NumFrames);
         Response->SetNumberField(TEXT("frameRate"), FrameRate);
 

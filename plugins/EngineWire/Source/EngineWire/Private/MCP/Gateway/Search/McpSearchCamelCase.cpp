@@ -133,6 +133,24 @@ TArray<FMcpJoinedSpan> McpSearchJoinedSpans(const FString& Query, const TArray<F
     return Spans;
 }
 
+void McpSearchNameWords(const FString& Text, TArray<FString>& OutWords)
+{
+    // The runs that open with a capital, folded like any word.
+    for (int32 Index = 0; Index < Text.Len();)
+    {
+        int32 End = Index;
+        while (End < Text.Len() && IsRunChar(Text[End]))
+        {
+            ++End;
+        }
+        if (End > Index && IsUpper(Text[Index]))
+        {
+            McpSearchWords(Text.Mid(Index, End - Index), OutWords);
+        }
+        Index = FMath::Max(End, Index + 1);
+    }
+}
+
 bool McpSearchFieldHolds(const FString& Text, const FString& Word, const TArray<FMcpJoinedSpan>& Spans, bool bNamesOnly)
 {
     const FMcpTextWords& Split = McpSearchWordsOf(Text);
@@ -144,25 +162,7 @@ bool McpSearchFieldHolds(const FString& Text, const FString& Word, const TArray<
     {
         return false;
     }
-    TArray<FString> Whole;
-    if (bNamesOnly)
-    {
-        // The runs that open with a capital, folded like any word.
-        for (int32 Index = 0; Index < Text.Len();)
-        {
-            int32 End = Index;
-            while (End < Text.Len() && IsRunChar(Text[End]))
-            {
-                ++End;
-            }
-            if (End > Index && IsUpper(Text[Index]))
-            {
-                McpSearchWords(Text.Mid(Index, End - Index), Whole);
-            }
-            Index = FMath::Max(End, Index + 1);
-        }
-    }
-    const TArray<FString>& Holds = bNamesOnly ? Whole : Split.Words;
+    const TArray<FString>& Holds = bNamesOnly ? Split.Names : Split.Words;
     for (const FMcpJoinedSpan& Span : Spans)
     {
         if (Span.Covers.Contains(Word) && Holds.Contains(Span.Word))

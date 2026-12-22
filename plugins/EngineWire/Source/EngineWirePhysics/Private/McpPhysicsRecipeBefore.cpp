@@ -49,9 +49,10 @@ bool HoldsAllOf(UBlueprint& Blueprint, const McpBlueprintBehaviour::FSnapshot& B
             }
         }
     }
-    TSet<UEdGraph*> Members(Blueprint.FunctionGraphs);
-    Members.Append(Blueprint.DelegateSignatureGraphs);
-    Members.Append(Blueprint.UbergraphPages);
+    TArray<UEdGraph*> MemberList = Blueprint.FunctionGraphs;
+    MemberList.Append(Blueprint.DelegateSignatureGraphs);
+    MemberList.Append(Blueprint.UbergraphPages);
+    TSet<UEdGraph*> Members(MemberList);
     TArray<USCS_Node*> Components = Blueprint.SimpleConstructionScript ? Blueprint.SimpleConstructionScript->GetAllNodes() : TArray<USCS_Node*>();
     for (UEdGraph* Graph : Before.Graphs)
     {

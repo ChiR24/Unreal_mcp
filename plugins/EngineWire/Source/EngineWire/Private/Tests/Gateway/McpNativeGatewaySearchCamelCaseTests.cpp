@@ -114,6 +114,10 @@ bool FMcpSearchJoinedSpanTest::RunTest(const FString& Parameters)
 		McpSearchFieldHolds(TEXT("CueSound"), TEXT("cue"), Spans, true));
 	TestTrue(TEXT("a literal summary word needs no capital or joined span"),
 		McpSearchFieldHolds(TEXT("edit the cue"), TEXT("cue"), {}, true));
+	// A text's names are split once and kept with its words: the same words in another case are another text.
+	TestTrue(TEXT("a capitalized spelling holds the name"), McpSearchFieldHolds(TEXT("names SoundCue"), TEXT("sound"), Spans, true));
+	TestFalse(TEXT("its lower-camel spelling still does not"), McpSearchFieldHolds(TEXT("names soundCue"), TEXT("sound"), Spans, true));
+	TestTrue(TEXT("and the capitalized spelling still does"), McpSearchFieldHolds(TEXT("names SoundCue"), TEXT("sound"), Spans, true));
 	return true;
 }
 

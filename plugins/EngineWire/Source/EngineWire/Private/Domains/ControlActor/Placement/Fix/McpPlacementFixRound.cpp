@@ -157,7 +157,7 @@ TArray<AActor*> FFixRun::Round(const TArray<AActor*>& Check, bool bDryRun, TFunc
         {
             Order.Add(Body.Actor);
         }
-        Totals.FindOrAdd(Body.Actor) += Body.Offset;
+        Totals.FindOrAdd(Body.Actor, FVector::ZeroVector) += Body.Offset; // a default FVector holds no set value before UE 5.2
         Fixed.FindOrAdd(Body.Actor).Append(RoundKinds.FindRef(Body.Actor));
         if (!bDryRun)
         {
