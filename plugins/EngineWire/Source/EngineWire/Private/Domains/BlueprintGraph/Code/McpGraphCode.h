@@ -167,6 +167,8 @@ TArray<FMenuEntry> MenuCandidates(const TSet<FString>& Titles, bool bPrefix = fa
  *  the menu shows there. */
 TArray<FMenuEntry> MenuEntries(UBlueprint* Blueprint, UEdGraph* Graph, const TArray<FMenuEntry>& Candidates, const TSet<FString>& Titles,
                                bool bPrefix = false);
+/** Byte order of id, then of the owner's path: two reads or writes of one graph pick the same spawner. */
+void SortMenuEntries(TArray<FMenuEntry>& Entries);
 
 /** A menu category as an English editor shows it, whatever language this editor shows (Discovery/McpBPGraphMenuCategory.cpp). */
 FString InvariantCategory(const FText& Category, const FString& OwnCategory);

@@ -183,17 +183,26 @@ void FTranspiler::FollowMenu()
 {
     const FBlueprintActionDatabase::FActionList* Own = FBlueprintActionDatabase::Get().GetAllActions().Find(FObjectKey(Blueprint));
     const FObjectKey Now(Own && Own->Num() > 0 ? (*Own)[0] : nullptr);
-    if (Menu.Num() > 0 && Now == FirstOwn)
+    if (bMenuTaken && Now == FirstOwn)
     {
         return;
     }
     FirstOwn = Now;
-    Candidates.RemoveAll([this](const FMenuEntry& Each) { return Each.Owner == Blueprint; });
+    const auto IsOwn = [this](const FMenuEntry& Each) { return Each.Owner == Blueprint; };
+    if (!bMenuTaken)
+    {
+        bMenuTaken = true;
+        Candidates.RemoveAll(IsOwn);
+        Menu = MenuEntries(Blueprint, Graph, Candidates, Titles); // everybody else's, which no write here changes: asked once
+    }
+    TArray<FMenuEntry> Mine;
     for (int32 At = 0; Own && At < Own->Num(); ++At)
     {
-        Candidates.Add(FMenuEntry{Blueprint, (*Own)[At], FString()});
+        Mine.Add(FMenuEntry{Blueprint, (*Own)[At], FString()});
     }
-    Menu = MenuEntries(Blueprint, Graph, Candidates, Titles);
+    Menu.RemoveAll(IsOwn);
+    Menu.Append(MenuEntries(Blueprint, Graph, Mine, Titles));
+    SortMenuEntries(Menu);
 }
 
 UEdGraphNode* MathFunction(UEdGraph* Graph, const FString& TypeId)

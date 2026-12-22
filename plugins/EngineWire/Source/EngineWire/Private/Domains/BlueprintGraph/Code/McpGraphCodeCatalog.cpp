@@ -103,12 +103,7 @@ TArray<FMenuEntry> MenuEntries(UBlueprint* Blueprint, UEdGraph* Graph, const TAr
             Entries.Add(FMenuEntry{Candidate.Owner, Candidate.Spawner, InvariantCategory(Spec.Category, Own).Replace(TEXT(" "), TEXT("")) + TEXT("|") + Title});
         }
     }
-    // Byte order of id, then of the owner's path: two reads or writes of one graph pick the same spawner.
-    Entries.Sort([](const FMenuEntry& A, const FMenuEntry& B)
-    {
-        const int32 Order = A.Id.Compare(B.Id, ESearchCase::CaseSensitive);
-        return Order != 0 ? Order < 0 : A.Owner->GetPathName().Compare(B.Owner->GetPathName(), ESearchCase::CaseSensitive) < 0;
-    });
+    SortMenuEntries(Entries);
     return Entries;
 }
 

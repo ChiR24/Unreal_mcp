@@ -64,6 +64,7 @@ private:
     TArray<FMenuEntry>& Candidates;
     const TSet<FString>& Titles;
     TArray<FMenuEntry> Menu;
+    bool bMenuTaken = false;
     // The first action listed for the Blueprint when Menu was taken: every new listing makes other ones (a key, since an
     // address may be used again).
     FObjectKey FirstOwn;

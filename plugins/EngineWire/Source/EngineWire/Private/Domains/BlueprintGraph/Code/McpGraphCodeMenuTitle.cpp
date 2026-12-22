@@ -166,4 +166,12 @@ FString KeepEntry(const FString& Text, const TArray<FString>& Entries, TSet<FStr
     }
     return Kept;
 }
+void SortMenuEntries(TArray<FMenuEntry>& Entries)
+{
+    Entries.Sort([](const FMenuEntry& A, const FMenuEntry& B)
+    {
+        const int32 Order = A.Id.Compare(B.Id, ESearchCase::CaseSensitive);
+        return Order != 0 ? Order < 0 : A.Owner->GetPathName().Compare(B.Owner->GetPathName(), ESearchCase::CaseSensitive) < 0;
+    });
+}
 } // namespace McpGraphCode
