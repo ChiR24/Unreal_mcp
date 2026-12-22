@@ -1,24 +1,19 @@
 #include "Domains/MaterialAuthoring/McpMatPrivate.h"
 
+#include "Containers/Ticker.h"
+#include "Foundation/Viewport/McpScreenshotResample.h"
 #include "MaterialShared.h"
 #include "RHI.h"
 
 namespace McpMaterialAuthoringHandlers
 {
-// Translation errors are known once PostEditChange returns, but that recompile only compiles shaders as rendering
-// asks for them (precompile mode None), so a Custom node's HLSL error surfaced at the next draw, after a reply
-// that said "compiled". Compile every shader now, as loading the material does, and wait for them.
-TArray<FString> McpMaterialCompileErrors(UMaterial* Material)
+static TArray<FString> FinishedCompileErrors(UMaterial* Material)
 {
-  if (!Material) {
-    return {};
-  }
-  Material->ForceRecompileForRendering();
-  FMaterialResource *Resource = MCP_GET_MATERIAL_RESOURCE(Material);
+  FMaterialResource *Resource = Material ? MCP_GET_MATERIAL_RESOURCE(Material) : nullptr;
   if (!Resource) {
     return {};
   }
-  Resource->FinishCompilation();
+  Resource->FinishCompilation(); // returns at once when nothing is left to compile
   TArray<FString> Errors = Resource->GetCompileErrors();
   // A shader map that failed leaves none behind, whether or not this resource kept its errors.
   if (Errors.Num() == 0 && !Resource->GetGameThreadShaderMap()) {
@@ -28,40 +23,90 @@ TArray<FString> McpMaterialCompileErrors(UMaterial* Material)
   return Errors;
 }
 
+// Translation errors are known once PostEditChange returns, but that recompile only compiles shaders as rendering
+// asks for them (precompile mode None), so a Custom node's HLSL error surfaced at the next draw, after a reply
+// that said "compiled". So every shader is compiled now, as loading the material does, and the reply waits for them, not
+// the editor: that is ten to fifty seconds for one material on a busy machine, in which it stood still for every client.
+void McpWhenMaterialCompiled(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FMcpBridgeWebSocket>& Socket, UObject* Host,
+                             TFunction<void(UEngineWireSubsystem&, UObject&, const TArray<FString>&)> Then)
+{
+  const auto IsCompiling = [](UMaterial* Material) {
+    const FMaterialResource *Resource = Material ? MCP_GET_MATERIAL_RESOURCE(Material) : nullptr;
+    return Resource && !Resource->IsCompilationFinished();
+  };
+  UMaterial* Material = Cast<UMaterial>(Host);
+  if (Material) {
+    Material->ForceRecompileForRendering();
+  }
+  // A step of a script or of a batch is read by the call that runs it, as soon as it returns.
+  if (!IsCompiling(Material) || FMcpResponseCaptureRegistry::Get().IsCapturing(RequestId)) {
+    Then(*Bridge, *Host, FinishedCompileErrors(Material));
+    return;
+  }
+  const TWeakObjectPtr<UEngineWireSubsystem> WeakBridge(Bridge);
+  const TWeakObjectPtr<UMaterial> Compiling(Material);
+  FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
+      [WeakBridge, RequestId, Socket, Compiling, IsCompiling, Then = MoveTemp(Then), Told = FPlatformTime::Seconds()](float) mutable {
+        UEngineWireSubsystem *Self = WeakBridge.Get();
+        if (Self && IsCompiling(Compiling.Get())) {
+          if (FPlatformTime::Seconds() - Told >= 5.0) {
+            Told = FPlatformTime::Seconds();
+            Self->SendProgressUpdate(RequestId, 0.0f, FString::Printf(TEXT("%d shader job(s) left."), McpShaderJobsRemaining()), true);
+          }
+          return true;
+        }
+        if (Self) {
+          Self->RunLatentReply(RequestId, TEXT("manage_asset compile_material"), [Self, RequestId, Socket, Compiling, Then]() {
+            if (UMaterial *Compiled = Compiling.Get()) {
+              Then(*Self, *Compiled, FinishedCompileErrors(Compiled));
+            } else {
+              Self->SendAutomationError(Socket, RequestId, TEXT("The material was deleted while its shaders compiled."), TEXT("ASSET_NOT_FOUND"));
+            }
+          });
+        }
+        return false;
+      }), 0.1f);
+}
+
+void McpRecompileEdited(UObject* Host)
+{
+  Host->PreEditChange(nullptr);
+  McpRecompileMaterialHost(Host);
+  Host->MarkPackageDirty();
+}
+
+FString McpDoesNotCompile(const TArray<FString>& Errors)
+{
+  return FString::Printf(TEXT("WARNING: the material does not compile (the default material renders in its place): %s"), *Errors[0]);
+}
+
 bool HandleCompileMaterial(UEngineWireSubsystem* Bridge, const FString& RequestId, const FString& SubAction, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
   if (SubAction == TEXT("compile_material")) {
     // assetPath, or materialPath as its alias rebuild_material is published with.
     LOAD_MATERIAL_OR_FUNCTION_OR_RETURN();
 
-    // Force recompile / update
-    HostOuter->PreEditChange(nullptr);
-    McpRecompileMaterialHost(HostOuter);
-    HostOuter->MarkPackageDirty();
-    // A material that fails to compile renders as the default material, and this used to answer "compiled"
-    // regardless. A function compiles nothing of its own: it answers neither field, where it said compiled.
-    const TArray<FString> CompileErrors = McpMaterialCompileErrors(Material);
-
+    McpRecompileEdited(HostOuter);
     bool bSave = true;
     Payload->TryGetBoolField(TEXT("save"), bSave);
-    // saved echoed the request; it reports whether the save went through.
-    const bool bSaved = bSave && (Material ? McpSafeAssetSave(Material) : McpSafeAssetSave(Function));
-
-    TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
-    Result->SetStringField(TEXT("assetPath"), AssetPath);
-    Result->SetStringField(TEXT("assetType"),
-                           Material ? TEXT("Material") : TEXT("MaterialFunction"));
-    if (Material) {
-      Result->SetBoolField(TEXT("compiled"), CompileErrors.Num() == 0);
-      Result->SetArrayField(TEXT("compileErrors"), McpHandlerUtils::ToJsonStringArray(CompileErrors));
-    }
-    Result->SetBoolField(TEXT("saved"), bSaved);
-    Bridge->SendAutomationResponse(Socket, RequestId, true,
-                           !Material ? FString(TEXT("Material function updated."))
-                           : CompileErrors.Num() == 0 ? FString(TEXT("Material compiled."))
-                           : FString::Printf(TEXT("WARNING: the material does not compile (the default material renders "
-                                                  "in its place): %s"), *CompileErrors[0]),
-                           Result);
+    McpWhenMaterialCompiled(Bridge, RequestId, Socket, HostOuter, [RequestId, Socket, AssetPath, bSave](UEngineWireSubsystem& Self, UObject& Host, const TArray<FString>& Errors) {
+      const bool bMaterial = Host.IsA<UMaterial>();
+      TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
+      Result->SetStringField(TEXT("assetPath"), AssetPath);
+      Result->SetStringField(TEXT("assetType"), bMaterial ? TEXT("Material") : TEXT("MaterialFunction"));
+      // A material that fails to compile renders as the default material, and this used to answer "compiled"
+      // regardless. A function compiles nothing of its own: it answers neither field, where it said compiled.
+      if (bMaterial) {
+        Result->SetBoolField(TEXT("compiled"), Errors.Num() == 0);
+        Result->SetArrayField(TEXT("compileErrors"), McpHandlerUtils::ToJsonStringArray(Errors));
+      }
+      // saved echoed the request; it reports whether the save went through.
+      Result->SetBoolField(TEXT("saved"), bSave && McpSafeAssetSave(&Host));
+      Self.SendAutomationResponse(Socket, RequestId, true,
+                                  !bMaterial ? FString(TEXT("Material function updated."))
+                                  : Errors.Num() == 0 ? FString(TEXT("Material compiled.")) : McpDoesNotCompile(Errors),
+                                  Result);
+    });
     return true;
   }
 

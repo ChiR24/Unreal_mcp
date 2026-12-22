@@ -155,41 +155,28 @@ bool HandleBuildMaterialGraph(UEngineWireSubsystem* Bridge, const FString& Reque
         || Line.Contains(TEXT("\\") + FileName) || Line.Contains(TEXT("/") + FileName));
   });
 
-  // One recompile and save for the whole graph, through compile_material itself.
-  TSharedPtr<FJsonObject> Compile = MakeShared<FJsonObject>();
-  Compile->SetStringField(TEXT("subAction"), TEXT("compile_material"));
-  Compile->SetStringField(TEXT("assetPath"), AssetPath);
-  const FString CompileId = RequestId + TEXT("#compile");
-  const FMcpCapturedResponse Compiled = McpCaptureResponse(CompileId, [&] { RunStep(CompileId, Compile); });
-  bool bSaved = false;
-  bool bCompiles = Compiled.bSuccess;
-  // compile_material answers compiled for a material only: a function compiles nothing of its own.
-  bool bMaterial = false;
-  const TArray<TSharedPtr<FJsonValue>>* CompileErrors = nullptr;
-  if (Compiled.Result.IsValid()) {
-    Compiled.Result->TryGetBoolField(TEXT("saved"), bSaved);
-    bMaterial = Compiled.Result->TryGetBoolField(TEXT("compiled"), bCompiles);
-    Compiled.Result->TryGetArrayField(TEXT("compileErrors"), CompileErrors);
-  }
-
-  TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
-  // Named so the receipt carries the material as its handle and change; it listed neither.
-  Result->SetStringField(TEXT("assetPath"), AssetPath);
-  McpSetBatchSteps(Result, Results, NodeIds);
-  Result->SetNumberField(TEXT("succeeded"), Results.Num());
-  if (bMaterial) {
-    Result->SetBoolField(TEXT("compiled"), bCompiles);
-  }
-  if (CompileErrors) {
-    Result->SetArrayField(TEXT("compileErrors"), *CompileErrors);
-  }
-  Result->SetBoolField(TEXT("saved"), bSaved);
-  Bridge->SendAutomationResponse(Socket, RequestId, true, bCompiles
-      ? FString::Printf(TEXT("Ran %d material graph operations; %s %s%s."), Results.Num(), *AssetPath,
-                        bMaterial ? TEXT("compiles") : TEXT("was updated"),
-                        bSaved ? TEXT(" and was saved") : TEXT(", but it was NOT saved"))
-      : FString::Printf(TEXT("Ran %d material graph operations. %s"), Results.Num(), *Compiled.Message),
-      Result);
+  // One recompile and save for the whole graph, answered once its shaders are compiled.
+  McpRecompileEdited(HostOuter);
+  McpWhenMaterialCompiled(Bridge, RequestId, Socket, HostOuter, [RequestId, Socket, AssetPath, Results, NodeIds](UEngineWireSubsystem& Self, UObject& Host, const TArray<FString>& Errors) {
+    const bool bMaterial = Host.IsA<UMaterial>();
+    const bool bSaved = McpSafeAssetSave(&Host);
+    TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
+    // Named so the receipt carries the material as its handle and change; it listed neither.
+    Result->SetStringField(TEXT("assetPath"), AssetPath);
+    McpSetBatchSteps(Result, Results, NodeIds);
+    Result->SetNumberField(TEXT("succeeded"), Results.Num());
+    if (bMaterial) { // a function compiles nothing of its own
+      Result->SetBoolField(TEXT("compiled"), Errors.Num() == 0);
+      Result->SetArrayField(TEXT("compileErrors"), McpHandlerUtils::ToJsonStringArray(Errors));
+    }
+    Result->SetBoolField(TEXT("saved"), bSaved);
+    Self.SendAutomationResponse(Socket, RequestId, true, Errors.Num() == 0
+        ? FString::Printf(TEXT("Ran %d material graph operations; %s %s%s."), Results.Num(), *AssetPath,
+                          bMaterial ? TEXT("compiles") : TEXT("was updated"),
+                          bSaved ? TEXT(" and was saved") : TEXT(", but it was NOT saved"))
+        : FString::Printf(TEXT("Ran %d material graph operations. %s"), Results.Num(), *McpDoesNotCompile(Errors)),
+        Result);
+  });
   return true;
 }
 }

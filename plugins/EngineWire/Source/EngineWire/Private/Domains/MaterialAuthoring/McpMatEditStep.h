@@ -4,6 +4,9 @@
 #include "Dom/JsonObject.h"
 #include "ScopedTransaction.h"
 
+class FMcpBridgeWebSocket;
+class UEngineWireSubsystem;
+
 // One undo step for an edit of a material or material function graph, as the material editor records one. The host,
 // its editor-only data (where the graph lives from UE 5.1) and every expression in it are recorded before the handler
 // changes anything, so whatever it adds, rewires, moves or removes comes back with undo. When the step closes the
@@ -21,3 +24,17 @@ struct FMcpMaterialEditStep
 private:
     FScopedTransaction Transaction;
 };
+
+namespace McpMaterialAuthoringHandlers
+{
+// After an edit of Host (a material, or a function, which compiles nothing of its own): compiles every shader of it and runs
+// Then with what does not compile, translation errors included. At once when nothing is left to compile or the reply is
+// captured (a step), else from a later tick as RequestId's latent reply, the editor free for other calls meanwhile.
+// In McpMatCompileMat.cpp, like the two below.
+void McpWhenMaterialCompiled(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FMcpBridgeWebSocket>& Socket, UObject* Host,
+                             TFunction<void(UEngineWireSubsystem&, UObject&, const TArray<FString>&)> Then);
+// Applies an edited material or function as the material editor's Apply does, and marks it unsaved.
+void McpRecompileEdited(UObject* Host);
+// The sentence for a material with compile errors.
+FString McpDoesNotCompile(const TArray<FString>& Errors);
+} // namespace McpMaterialAuthoringHandlers
