@@ -6,7 +6,23 @@ All notable changes to the EngineWire plugin (formerly McpAutomationBridge) will
 
 ## [Unreleased]
 
-_Nothing yet._
+Plugin-side changes since the `v0.6.1-beta-c` tag. The server-side view, with every new action, is in the root `CHANGELOG.md`.
+
+### Added
+- **Rendering pack** (`EngineWireRendering` `Private/Domains/Toon`, `Glass`, `LookDev`): toon looks, glass with traced caustics and materials fitted to MERL measurements, each compiled from the scene and judged on the frame the engine draws (#807).
+- **Shots** (`Domains/Sequence/Coverage`, `CameraPath`; `Domains/Inspect/Store`): coverage solved in CP-SAT, one-take camera paths in toric space with a model check, and storefront shots chosen by a submodular objective (#807).
+- **Results kept as tables** (`MCP/Execute/Results`, `Domains/SystemControl/Results`): a paged list stays behind its handle for 30 minutes after its last use, bound to the caller that made it (`RESULT_HANDLE_EXPIRED`, `RESULT_HANDLE_FORBIDDEN`), and a query is bounded before it runs and held to a work budget (`INVALID_QUERY`) (#808).
+- **Solves off the game thread** (`Foundation/Solvers/Anytime`): `McpAnytime` runs an engine on a worker that comes back to the game thread in short timed hops, and `McpWorldWatch` solves again when what it read changed; replies carry `timing` (#808).
+- **Datalog** (`Foundation/Datalog`): a work budget, and Soufflé's `match` in linear time (`Regex/`) (#808).
+- **Uploads** (`Domains/AssetWorkflow/Upload`): an import's file sent as `sourceData` is kept under `Saved/MCP/Imports` as the asset's reimport source; a refused import leaves none (#808).
+
+### Changed
+- **Character, mesh and Texture Graph compilers** stage each write and read it back before it replaces anything, check every output path through the caller's path gate first, and cap long bakes; the hard-surface, sculpt and bake compilers share half the machine's memory between running calls (`MEMORY_BUSY`) (#834).
+- **Replies**: a value has one name in every reply, the old names kept as aliases (`npm run names:check`), and every cap that drops entries reports how many (`npm run caps:check`, in CI) (#808).
+- **Search** (`McpSearchWordCache`): a summary's names are split once with its words; the catalog's generic words are looked up once per search (#848).
+
+### Fixed
+- **UE 5.0**: mesh reads compile where the source model keeps no triangle count, found through `FeatureDetection.json` (#834); modal and convolution audio compile only where the engine has Eigen's headers and the convolution reverb classes, and their actions refuse elsewhere (`FEATURE_UNAVAILABLE`) (#807).
 
 ## [0.6.1-beta-c] - 2026-12-18
 
