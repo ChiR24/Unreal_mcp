@@ -64,10 +64,8 @@ void AskOwnerInEditor(const FMcpRemotePending& Pending)
 		*Pending.PairCode, *FString::Join(Pending.Choice.Scopes, TEXT(", ")));
 	const FString Id = Pending.Id;
 	const FMcpRemoteChoice Choice = Pending.Choice;
-	const FString Text = FString::Printf(TEXT("%s wants to use this editor (%s%s).\nCode %s: approve only if your browser shows ")
-		TEXT("the same code."), *Pending.ClientName, *FString::Join(Pending.Choice.Scopes, TEXT(", ")),
-		Pending.Choice.Paths.Num() > 0 ? *(TEXT(" in ") + FString::Join(Pending.Choice.Paths, TEXT(", "))) : TEXT(""),
-		*Pending.PairCode);
+	const FString Text = FString::Printf(TEXT("%s wants to use this editor: %s.\nCode %s: approve only if your browser shows the ")
+		TEXT("same code."), *Pending.ClientName, *McpRemoteStore::InWords(Pending.Choice), *Pending.PairCode);
 	AsyncTask(ENamedThreads::GameThread, [Id, Choice, Text]()
 	{
 		if (!FSlateApplication::IsInitialized())

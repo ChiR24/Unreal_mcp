@@ -190,6 +190,9 @@ bool FMcpRemoteSignInChoiceTest::RunTest(const FString& Parameters)
 		{ TEXT("read"), TEXT("admin"), TEXT("write"), TEXT("Admin"), TEXT("bogus"), TEXT("destructive"), TEXT("read") });
 	TestTrue(TEXT("scope words become read, write and destructive, each once; admin and unknown words are dropped"), Scopes
 		== TArray<EMcpCapabilityScope>{ EMcpCapabilityScope::Read, EMcpCapabilityScope::Write, EMcpCapabilityScope::Destructive });
+	TestEqual(TEXT("the owner reads a choice in the words of the panel's tick boxes"), McpRemoteStore::InWords(
+		{ { TEXT("destructive"), TEXT("write"), TEXT("read") }, { TEXT("/Game/Levels") } }),
+		FString(TEXT("look and make changes and delete things, only in /Game/Levels")));
 
 	TArray<FString> Paths;
 	FString Problem;

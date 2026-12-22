@@ -48,6 +48,17 @@ TArray<FString> CleanPaths(const FString& Typed)
 	return ParsePaths(Typed, Paths, Problem) ? Paths : TArray<FString>();
 }
 
+FString InWords(const FMcpRemoteChoice& Choice)
+{
+	// The words of the tick boxes in Connect AI apps.
+	TArray<FString> May;
+	if (Choice.Scopes.Contains(TEXT("read"))) May.Add(TEXT("look"));
+	if (Choice.Scopes.Contains(TEXT("write"))) May.Add(TEXT("make changes"));
+	if (Choice.Scopes.Contains(TEXT("destructive"))) May.Add(TEXT("delete things"));
+	return FString::Join(May, TEXT(" and "))
+		+ (Choice.Paths.Num() > 0 ? TEXT(", only in ") + FString::Join(Choice.Paths, TEXT(", ")) : FString());
+}
+
 TArray<EMcpCapabilityScope> ScopesOf(const TArray<FString>& Words)
 {
 	TArray<EMcpCapabilityScope> Out;

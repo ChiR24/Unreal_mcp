@@ -13,7 +13,8 @@ It is off by default.
 2. Choose what the next app may do (look; make changes; delete things) and, optionally, the one folder it may touch.
    Click **Switch on and make a one-time link** (**Make a one-time link** once remote access is on). Within a few seconds
    the editor has its address (`https://<random>.<id>.opentunnel.xyz/mcp`) and the link shows, with the minutes it has
-   left: click **Copy**. It goes away once an app has used it.
+   left: click **Copy**. It goes away once an app has used it. The text below the link says what it allows: a box you
+   tick or clear afterwards counts for the next link, not for this one.
 3. Paste the link into the app within 10 minutes:
    - **ChatGPT** (web): Plugins, **+**, **Add custom MCP server**. Paste the link as the **Server URL**, choose **OAuth**
      as the authentication, confirm, then **Create as a plugin** and install it. Use this form: a plugin that ChatGPT
