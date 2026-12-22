@@ -7,6 +7,9 @@
 #include "AssetCompilingManager.h"
 #include "Containers/Ticker.h"
 #include "HAL/PlatformTime.h"
+#if __has_include("IAssetCompilingManager.h") // the per-type manager, declared in a header of its own in later engines
+#include "IAssetCompilingManager.h"
+#endif
 #include "ShaderCompiler.h"
 
 namespace {
@@ -199,6 +202,18 @@ int32 McpShaderJobsRemaining() {
   return GShaderCompilingManager ? GShaderCompilingManager->GetNumRemainingJobs() : 0;
 }
 
+// Meshes, textures and the other assets still building. The shader compiler registers itself beside their compilers and
+// counts its jobs there, so the manager's own total read as many meshes building as shaders while only shaders were.
+static int32 McpAssetBuildsRemaining() {
+  int32 Builds = 0;
+  for (const IAssetCompilingManager *Manager : FAssetCompilingManager::Get().GetRegisteredManagers()) {
+    if (Manager && Manager->GetAssetTypeName() != FShaderCompilingManager::GetStaticAssetTypeName()) {
+      Builds += Manager->GetNumRemainingAssets();
+    }
+  }
+  return Builds;
+}
+
 void McpAddShaderCompileState(const TSharedPtr<FJsonObject> &Resp,
                               const TSharedPtr<FJsonObject> &Payload) {
   if (!Resp.IsValid()) {
@@ -220,7 +235,7 @@ void McpAddShaderCompileState(const TSharedPtr<FJsonObject> &Resp,
   }
   // Meshes and textures still building draw missing, coarse or as a stand-in, and the shader count alone said nothing:
   // a level just loaded showed a ship's stacked containers as twisted tubes under shadersCompiling 0.
-  const int32 Assets = FAssetCompilingManager::Get().GetNumRemainingAssets();
+  const int32 Assets = McpAssetBuildsRemaining();
   if (Assets > 0) {
     Resp->SetNumberField(TEXT("assetsBuilding"), Assets);
     McpHandlerUtils::AppendWarning(Resp, FString::Printf(
@@ -233,7 +248,7 @@ void McpAddShaderCompileState(const TSharedPtr<FJsonObject> &Resp,
 
 void McpWarnFrameStillBuilding(const TSharedPtr<FJsonObject> &Resp) {
   const int32 Shaders = McpShaderJobsRemaining();
-  const int32 Assets = FAssetCompilingManager::Get().GetNumRemainingAssets();
+  const int32 Assets = McpAssetBuildsRemaining();
   if (!Resp.IsValid() || Shaders + Assets == 0) {
     return;
   }
@@ -271,7 +286,7 @@ bool McpDeferForShaderCompile(const TSharedPtr<FJsonObject> &Payload,
         TSharedPtr<FJsonObject> Wait = MakeShared<FJsonObject>();
         Wait->SetNumberField(TEXT("waitedSeconds"), McpRoundTo(Waited, 10.0));
         Wait->SetNumberField(TEXT("jobsLeft"), McpShaderJobsRemaining());
-        Wait->SetNumberField(TEXT("assetsLeft"), FAssetCompilingManager::Get().GetNumRemainingAssets());
+        Wait->SetNumberField(TEXT("assetsLeft"), McpAssetBuildsRemaining());
         Wait->SetBoolField(TEXT("timedOut"), bCompiling);
         Payload->SetObjectField(TEXT("shaderWait"), Wait);
         Resume(Payload);

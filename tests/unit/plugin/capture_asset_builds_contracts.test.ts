@@ -14,9 +14,16 @@ describe('a picture taken while assets are still building', () => {
   const state = capture.slice(capture.indexOf('void McpAddShaderCompileState('), capture.indexOf('void McpWarnFrameStillBuilding('));
 
   it('says how many meshes and textures were building, and warns', () => {
-    expect(state).toContain('const int32 Assets = FAssetCompilingManager::Get().GetNumRemainingAssets();');
+    expect(state).toContain('const int32 Assets = McpAssetBuildsRemaining();');
     expect(state).toContain('Resp->SetNumberField(TEXT("assetsBuilding"), Assets);');
     expect(state).toContain('asset build(s) (meshes, textures) were still running');
+  });
+
+  // The shader compiler registers itself beside the asset compilers, so their own total held its jobs: while only shaders
+  // compiled, a reply gave their count twice and warned of meshes still building.
+  it('counts no shader job among them', () => {
+    expect(capture).toMatch(/GetRegisteredManagers\(\)\) \{\s*if \(Manager && Manager->GetAssetTypeName\(\) != FShaderCompilingManager::GetStaticAssetTypeName\(\)\)/u);
+    expect(capture).toContain('Wait->SetNumberField(TEXT("assetsLeft"), McpAssetBuildsRemaining());');
   });
 
   it('adds nothing when none is building', () => {
