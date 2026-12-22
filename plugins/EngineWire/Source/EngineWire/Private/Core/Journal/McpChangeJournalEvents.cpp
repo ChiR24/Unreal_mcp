@@ -112,7 +112,15 @@ void OnMarkedDirty(UPackage* Package, bool /*bWasDirty*/)
     if (IsJournalledPackage(Name) && !Name.Contains(TEXT("/__External")))
     {
         Touch(PackageEntry(Package->GetFName()), JournalModified);
-        JournalState().MarkedInStep = GUndo ? GUndo->GetContext().TransactionId : FGuid(); // which NoteHeld asks
+        // Which NoteHeld asks. The engine tells of an object's Modify() once a frame, and a script's steps share one, as a
+        // handed step's record and the edit after it do: the first mark in a step has it tell again (this Modify() is told
+        // next), or an edit that undo does take back read as one made outside any step.
+        const FGuid Step = GUndo ? GUndo->GetContext().TransactionId : FGuid();
+        if (JournalState().MarkedInStep != Step)
+        {
+            JournalState().MarkedInStep = Step;
+            FCoreUObjectDelegates::ObjectsModifiedThisFrame.Empty();
+        }
     }
 }
 

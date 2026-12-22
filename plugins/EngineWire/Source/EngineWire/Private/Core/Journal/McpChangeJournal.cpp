@@ -1,9 +1,9 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // The journal's recorder: edits of objects and level actors, kept for actors of the editor level and real assets and
-// merged per object (the package events are in McpChangeJournalEvents.cpp). OnObjectModified fires on every Modify,
-// thousands of times in one Blueprint compile, so pointers and flags decide first and a package's verdict is kept by
-// its pointer: only the first edit of a package builds a string.
+// merged per object (the package events are in McpChangeJournalEvents.cpp). OnObjectModified fires once a frame for
+// each object modified, thousands in one Blueprint compile, so pointers and flags decide first and a package's verdict is
+// kept by its pointer: only the first edit of a package builds a string.
 
 #include "Core/Journal/McpChangeJournal.h"
 

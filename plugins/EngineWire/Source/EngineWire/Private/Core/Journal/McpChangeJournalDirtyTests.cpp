@@ -40,7 +40,7 @@ bool FMcpChangeJournalDirtyTest::RunTest(const FString& Parameters)
     EndRequest();
 
     // Which of its changes no undo takes back. The asset has unsaved edits by now, where a step that records it before an
-    // edit (Modify(false), nothing changed yet) once read as a change.
+    // edit (Modify(false), nothing changed yet) once read as a change. All in one frame, as a script's steps are.
     const auto Outside = [&](const bool bStep, const bool bTransactional, const bool bEdit)
     {
         BeginRequest(TEXT("journal-outside-test"), TEXT("inspect journal_outside_test"));
@@ -48,7 +48,8 @@ bool FMcpChangeJournalDirtyTest::RunTest(const FString& Parameters)
         {
             const TUniquePtr<FScopedTransaction> Step = bStep ? MakeUnique<FScopedTransaction>(FText::FromString(TEXT("Mcp Journal Test"))) : nullptr;
             bTransactional ? Material->SetFlags(RF_Transactional) : Material->ClearFlags(RF_Transactional);
-            Material->Modify(bEdit);
+            Material->Modify(false); // as a handed step records it before the edit
+            if (bEdit) { Material->Modify(); }
         }
         const bool bOutside = ChangedOutsideUndo(Before).Contains(Path);
         EndRequest();
