@@ -12,8 +12,8 @@ void UnregisterWidgetAndChildren(UWidgetBlueprint* WidgetBlueprint, UWidget* Wid
 // The parent panel a call names (parentSlot); empty when none.
 FString ResolveParentSlotName(const TSharedPtr<FJsonObject>& Payload);
 
-// Applies positionX/positionY/sizeX/sizeY to a widget already seated in a canvas slot.
-void ApplyCanvasSlotGeometry(const TSharedPtr<FJsonObject>& Payload, UWidget* Widget);
+// Where a new widget, already seated, goes in its parent: index among its children, and positionX/positionY/sizeX/sizeY in a canvas.
+void ApplyPlacement(const TSharedPtr<FJsonObject>& Payload, UWidget* Widget);
 
 // Copies the layout fields From shares with To by name and type (padding, alignment, a canvas layout).
 void CarrySlotLayout(const UPanelSlot* From, UPanelSlot* To);

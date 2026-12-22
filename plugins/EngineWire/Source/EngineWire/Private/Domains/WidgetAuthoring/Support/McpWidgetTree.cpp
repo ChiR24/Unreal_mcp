@@ -226,7 +226,7 @@ bool SafeAddWidgetToTree(UWidgetBlueprint* WidgetBP, UWidget* NewWidget, const F
     CarrySlotLayout(OldSlot, NewWidget->Slot);
     // The slot only exists once the widget is seated, so geometry has to land here
     // rather than in each caller — every add path funnels through this function.
-    ApplyCanvasSlotGeometry(Payload, NewWidget);
+    ApplyPlacement(Payload, NewWidget);
     return true;
 }
 

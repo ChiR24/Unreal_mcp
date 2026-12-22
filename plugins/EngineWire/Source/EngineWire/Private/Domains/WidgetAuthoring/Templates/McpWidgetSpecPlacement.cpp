@@ -155,7 +155,7 @@ bool McpAddSpecToWidget(UEngineWireSubsystem& Subsystem, const FString& RequestI
         Fill->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
         Fill->SetOffsets(FMargin(0.f));
     }
-    ApplyCanvasSlotGeometry(Payload, Root);
+    ApplyPlacement(Payload, Root);
     return true;
 }
 

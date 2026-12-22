@@ -15,11 +15,17 @@ FString ResolveParentSlotName(const TSharedPtr<FJsonObject>& Payload)
     return GetJsonStringField(Payload, TEXT("parentSlot"));
 }
 
-void ApplyCanvasSlotGeometry(const TSharedPtr<FJsonObject>& Payload, UWidget* Widget)
+void ApplyPlacement(const TSharedPtr<FJsonObject>& Payload, UWidget* Widget)
 {
     if (!Payload.IsValid() || !Widget)
     {
         return;
+    }
+    // index places it among its parent's children (0 first), as reparent_widget's does; left out, it goes last. A
+    // widget meant for the top of a box took an add and a reparent.
+    if (UPanelWidget* Parent = Payload->HasField(TEXT("index")) ? Widget->GetParent() : nullptr)
+    {
+        Parent->ShiftChild(FMath::Clamp(static_cast<int32>(GetJsonNumberField(Payload, TEXT("index"), 0)), 0, Parent->GetChildrenCount() - 1), Widget);
     }
     UCanvasPanelSlot* CanvasSlot = Cast<UCanvasPanelSlot>(Widget->Slot);
     if (!CanvasSlot)
