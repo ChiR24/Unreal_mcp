@@ -21,7 +21,7 @@ each asserted by a test under `tests/eval/`:
 | --- | --- | --- |
 | Top-1 accuracy on the retrieval corpus | 90% | `native-gate.test.ts` |
 | Top-K recall on the retrieval corpus | 98% | `native-gate.test.ts` |
-| Plain-language requests that rank an accepted capability first | 1,173 | `plain-probe.test.ts` |
+| Plain-language requests that rank an accepted capability first | 1,172 | `plain-probe.test.ts` |
 | Requests in a user's own words: an accepted capability first / on the first page | 227 / 274 | `wording-probe.test.ts` |
 | Plain-language requests with an answer on the first page | 1,197 | `wording-probe.test.ts` |
 | Precision of a first row that carries `signature` and `executeCall` | 95%, on the corpus and on the plain probe (over at least 60 and 519 such rows) | `confident-hit.test.ts` |
