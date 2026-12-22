@@ -24,11 +24,21 @@ struct FMcpSoundMeasure
   TWeakObjectPtr<const USoundWave> Wave;
   FAudioDeviceHandle Device;
   double StartAudio = 0.0, StartReal = 0.0, MaxSeconds = 5.0, Step = 0.05, Peak = 0.0, Sum = 0.0;
+  double LastAudio = 0.0, LongestGap = 0.0; // the most audio rendered between two editor frames
   int32 Updates = 0;
   TArray<double> Timeline; // the loudest reading in each step, -1 for a step no reading landed in
   bool bFinished = false;
   FMcpEditorRunHold Hold;
 };
+
+// The meter is read once per editor frame, whatever the level, so one frame that took most of the run left the sound
+// unheard: an editor that stood still for 5 s was answered with SILENT for a MetaSound that plays.
+constexpr bool McpSoundUnheard(double LongestGap, double AudioSeconds)
+{
+  return LongestGap > 0.5 && LongestGap > 0.5 * AudioSeconds;
+}
+static_assert(McpSoundUnheard(4.9, 4.95) && !McpSoundUnheard(0.3, 5.0) && !McpSoundUnheard(0.06, 0.06),
+              "a standstill is told; slow frames and a short click are not one");
 
 double McpSoundLevelDb(double Linear)
 {
@@ -85,13 +95,14 @@ TSharedPtr<FJsonObject> McpSoundMeasureResult(const FMcpSoundMeasure &Run, const
 }
 
 // The meter is read once per editor frame, so at a few frames a second it misses a short hit's peak and reads its
-// tail: two recordings could not be level-matched. A Sound Wave's own samples answer that exactly (16-bit PCM).
+// tail: two recordings could not be level-matched. A Sound Wave's own samples answer that exactly (16-bit PCM). A
+// procedural one (a MetaSound) has none, and the engine logs a warning when asked.
 void McpAddWaveLevels(const USoundWave *Wave, const TSharedPtr<FJsonObject> &Data)
 {
   TArray<uint8> Pcm;
   uint32 SampleRate = 0;
   uint16 Channels = 0;
-  if (!Wave || !Wave->GetImportedSoundWaveData(Pcm, SampleRate, Channels) || SampleRate == 0 || Channels == 0)
+  if (!Wave || Wave->bProcedural || !Wave->GetImportedSoundWaveData(Pcm, SampleRate, Channels) || SampleRate == 0 || Channels == 0)
   {
     return;
   }
@@ -202,6 +213,8 @@ bool HandleMeasureActions(UEngineWireSubsystem *Self, const FString &RequestId, 
         UAudioComponent *Playing = Run->Component.Get();
         const double Elapsed = McpSoundMeasureElapsed(*Run);
         const double Wall = FPlatformTime::Seconds() - Run->StartReal;
+        Run->LongestGap = FMath::Max(Run->LongestGap, Elapsed - Run->LastAudio);
+        Run->LastAudio = Elapsed;
         const bool bStalled = Wall >= McpSoundMeasureWallSeconds;
         if (!Run->bFinished && Playing && Elapsed < Run->MaxSeconds && !bStalled)
         {
@@ -226,6 +239,16 @@ bool HandleMeasureActions(UEngineWireSubsystem *Self, const FString &RequestId, 
         const TSharedPtr<FJsonObject> Data = McpSoundMeasureResult(*Run, Ended, Elapsed, Wall);
         McpAddWaveLevels(Run->Wave.Get(), Data);
         const bool bSilent = Data->GetBoolField(TEXT("silent"));
+        const bool bUnheard = McpSoundUnheard(Run->LongestGap, Elapsed);
+        const FString StoodStill = FString::Printf(TEXT("The editor stood still for %.1f s of the %.1f s the sound played"), Run->LongestGap, Elapsed);
+        if (bSilent && bUnheard && !bDeviceMuted)
+        {
+          const FString Unheard = FString::Printf(TEXT("%s and read its meter %d time(s), so nothing was measured: this says nothing about %s. Send the call again."), *StoodStill, Run->Updates, *SoundPath);
+          Owner->RunLatentReply(RequestId, TEXT("manage_audio play_sound_measure"), [Owner, RequestingSocket, RequestId, Unheard]() {
+            Owner->SendAutomationError(RequestingSocket, RequestId, Unheard, TEXT("NOT_MEASURED"));
+          });
+          return false;
+        }
         const FString Message =
             FString::Printf(TEXT("%s%s: peak %.1f dB, average %.1f dB over %.2f s (%s)"), bSilent ? TEXT("SILENT ") : TEXT(""),
                             *SoundPath, Data->GetNumberField(TEXT("peakDb")), Data->GetNumberField(TEXT("averageDb")),
@@ -238,6 +261,10 @@ bool HandleMeasureActions(UEngineWireSubsystem *Self, const FString &RequestId, 
         else if (bSilent)
         {
           Warnings.Add(McpSilentSoundWarning(*Run, bDeviceMuted));
+        }
+        else if (bUnheard)
+        {
+          Warnings.Add(StoodStill + TEXT(", so a louder moment may have been missed: measure again before you match levels by it."));
         }
         // Answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal,
         // change watch, undo block, journal), which a reply sent straight from here would skip.

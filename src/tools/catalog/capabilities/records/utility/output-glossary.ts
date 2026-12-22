@@ -74,7 +74,7 @@ export const UTILITY_OUTPUT_FIELDS: Readonly<Record<string, JsonObject>> = Objec
   duration: num('Length of the inspected sound in seconds.'),
   peakDb: num('Loudest level the sound reached, in dB of full scale (0 is full scale, -120 means no signal). The mixer meters each sound after its own volume and before distance attenuation; the editor being in the background does not lower it.'),
   averageDb: num('Mean level over every reading in dB, the release tail included.'),
-  silent: bool('True when the peak stayed below -60 dB: the sound played but produced no audio; the warning says the likely cause.'),
+  silent: bool('True when the peak stayed below -60 dB: the sound played but produced no audio; the warning says the likely cause. An editor that stood still while it played heard nothing and answers NOT_MEASURED instead: send the call again.'),
   envelopeUpdates: num('Meter readings that arrived, about one per editor frame; 0 means the engine never rendered the sound.'),
   endedBecause: str('finished (the sound ended on its own), maxSeconds (cut there, as looping sounds and music always are), stopped (stopped by another call, or its Play-In-Editor world ended) or audioStalled (the audio device rendered too little audio to reach maxSeconds within 120 s of wall time).'),
   timeline: { type: 'array', items: { type: ['number', 'null'] }, description: 'Loudest reading in dB in each timelineStepSeconds step from the start, null for a step no reading landed in (a slow editor frame).' },
