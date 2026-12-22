@@ -1,6 +1,7 @@
 #include "Domains/BlueprintGraph/McpBPGraphPrivate.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Editor.h"
 #include "EngineWireSubsystem.h"
 #include "Engine/BlueprintGeneratedClass.h"
@@ -61,6 +62,21 @@ bool FMcpBPGraphResolveTest::RunTest(const FString& Parameters)
         const FString Name = Construction->Nodes[0]->GetName();
         TestFalse(TEXT("a name does not: every graph has nodes of the same names"), FindsIt(Name));
         TestTrue(TEXT("but the refusal can name the graphs that have one"), Context.FindNodesAnywhere(Name, true).Contains(Construction->Nodes[0]));
+        Context.RequestId = TEXT("graph-resolve-test");
+        const FString Refusal = McpCaptureResponse(Context.RequestId, [&Context, &Guid] { Context.SendNodeNotFound(Guid); }).Message;
+        TestTrue(TEXT("it names the graph to pass"), Refusal.Contains(FString::Printf(TEXT("but in %s: pass"), *Construction->GetName())));
+        Context.TargetGraph = const_cast<UEdGraph*>(Construction);
+        TestFalse(TEXT("never the one it looked in"),
+                  McpCaptureResponse(Context.RequestId, [&Context, &Guid] { Context.SendNodeNotFound(Guid); }).Message.Contains(TEXT("pass that graphName")));
+
+        // A connection names its source node, and a call on several nodes lists them.
+        Context.Payload = MakeShared<FJsonObject>();
+        Context.Payload->SetStringField(TEXT("blueprintPath"), Package->GetName());
+        Context.Payload->SetStringField(TEXT("sourceNode"), Guid);
+        TestTrue(TEXT("a connection's source node says its graph"), PrepareBlueprintAndGraph(Context, true) && Context.TargetGraph == Construction);
+        Context.Payload->RemoveField(TEXT("sourceNode"));
+        Context.Payload->SetArrayField(TEXT("nodeIds"), {MakeShared<FJsonValueString>(Guid)});
+        TestTrue(TEXT("and so does the first of several nodes"), PrepareBlueprintAndGraph(Context, true) && Context.TargetGraph == Construction);
     }
     if (Blueprint)
     {
