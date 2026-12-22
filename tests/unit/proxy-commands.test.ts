@@ -2,7 +2,7 @@
 // proxy finds the editor from Saved/MCP/endpoint.json. Real files in a temp folder; the doctor's editor check is only
 // run against a port nothing listens on (a live editor is checked by hand).
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { PassThrough } from 'node:stream';
 import { join } from 'node:path';
@@ -66,6 +66,24 @@ describe('init', () => {
     } finally { chmodSync(file, 0o666); }
   });
 
+  it.skipIf(process.platform === 'win32')('writes through a linked config, its copy kept by the file and not by the link', () => {
+    const file = join(folder, 'dotfiles', 'mcp.json');
+    const project = join(folder, 'project');
+    mkdirSync(join(folder, 'dotfiles'));
+    mkdirSync(project);
+    writeFileSync(file, '{}');
+    symlinkSync(file, join(project, '.mcp.json'));
+    const write = (): InitResult => runInit(['claude', '--write'], { cwd: project, env, platform: 'linux' });
+    mkdirSync(`${file}.${process.pid}.bak`); // in the way of the copy there, and nowhere else
+    expect(write().ok).toBe(false);
+    expect(readFileSync(file, 'utf8')).toBe('{}');
+    rmSync(`${file}.${process.pid}.bak`, { recursive: true });
+    expect(write().written).toBe(true);
+    expect(lstatSync(join(project, '.mcp.json')).isSymbolicLink()).toBe(true);
+    expect(read(file).mcpServers['unreal-engine']).toEqual({ command: 'npx', args: ['-y', PACKAGE.name] });
+    expect([readdirSync(project), readdirSync(join(folder, 'dotfiles'))]).toEqual([['.mcp.json'], ['mcp.json']]);
+  });
+
   it('makes the config and its folder when there is none', () => {
     expect(runInit(['cursor', '--write'], { cwd: folder, env, platform: 'linux' }).written).toBe(true);
     expect(read(join(folder, '.cursor', 'mcp.json')).mcpServers['unreal-engine']).toEqual({ command: 'npx', args: ['-y', PACKAGE.name] });
@@ -118,14 +136,17 @@ describe('init', () => {
     };
     for (const taken of ["[mcp_servers.'unreal-engine']", '[ "mcp_servers" . unreal-engine . env ]', '\uFEFF[mcp_servers.unreal-engine]',
       '[mcp_servers]\nunreal-engine = { command = "npx" }', '[mcp_servers]\r\nunreal-engine.command = "npx"',
-      'mcp_servers.unreal-engine.command = "npx"', 'mcp_servers = { other = { command = "x" } }']) {
+      'mcp_servers.unreal-engine.command = "npx"', 'mcp_servers = { other = { command = "x" } }',
+      // a header inside a string changes no table, and quotes inside a string open none
+      '[mcp_servers]\nnote = """\n[other]\n"""\nunreal-engine = { command = "npx" }', 'a = \'"""\'\n[mcp_servers.unreal-engine] # \'\'\'\nb = \'"""\'']) {
       expect(init(taken), taken).toBe(false);
       expect(readFileSync(file, 'utf8')).toBe(taken);
     }
     for (const free of ['[mcp_servers.unreal-engine2]', '# [mcp_servers.unreal-engine]', '[projects."/home/me/unreal-engine"]',
       '[mcp_servers]\nother = { command = "unreal-engine" }', 'mcp_servers.other.command = "x"',
-      // the name in another table, or in none, is not the server
-      '[unreal-engine]', 'unreal-engine = "x"', '[mcp_servers]\n[features]\nunreal-engine = true', '[profiles.work]\nmcp_servers = { other = { command = "x" } }']) {
+      // the name in another table, in none, in a string, or as one quoted key is not the server
+      '[unreal-engine]', 'unreal-engine = "x"', '[mcp_servers]\n[features]\nunreal-engine = true', '[profiles.work]\nmcp_servers = { other = { command = "x" } }',
+      'developer_instructions = """\nmcp_servers = {}\n[mcp_servers.unreal-engine]\n"""', '["mcp_servers.unreal-engine"]']) {
       expect(init(free), free).toBe(true);
       expect(readFileSync(file, 'utf8')).toBe(`${free}\n\n${tomlBlock(undefined, 'linux')}`);
     }

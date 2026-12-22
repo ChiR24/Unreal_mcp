@@ -4,7 +4,7 @@
  * an "unreal-engine" entry already there is replaced. Project files go in the current folder; Codex keeps one config in
  * the user's home, and a section already there is left for the user to edit (its TOML is not rewritten).
  */
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -70,31 +70,36 @@ export function tomlBlock(project: string | undefined, platform: string): string
  * [mcp_servers]), or an inline mcp_servers, which no later table can add to: with ours appended it would not load.
  */
 function codexTaken(toml: string): boolean {
+  // Read token by token: multi-line strings and comments go, and a quoted name becomes one word, its dots no separators.
+  const plain = toml.replace(/"""(?:\\[\s\S]|[^\\])*?"""|'''[\s\S]*?'''|#[^\n]*|"(?:\\.|[^"\\\n])*"|'[^'\n]*'/gu,
+    (token) => (/^(?:"""|'''|#)/u.test(token) ? '' : token.slice(1, -1).replace(/[^\w-]/gu, '_')));
   let table = '';
-  return toml.split('\n').some((line) => {
-    const bare = line.replace(/[\s"'\uFEFF]/gu, '');
-    const [, header] = /^\[\[?([^[\]]+)\]/u.exec(bare) ?? [];
+  return plain.split('\n').some((line) => {
+    const bare = line.replace(/[\s\uFEFF]/gu, '');
+    const [, header] = /^\[\[?([\w.-]+)\]/u.exec(bare) ?? [];
     if (header) table = `${header}.`;
-    const [, key = ''] = /^([^=#[\]{}]+)=/u.exec(bare) ?? [];
+    const [, key = ''] = /^([\w.-]+)=/u.exec(bare) ?? [];
     return `${table}${key}.`.startsWith(`mcp_servers.${NAME}.`) || `${table}${key}` === 'mcp_servers';
   });
 }
 
 /**
  * Writes a config in place, so a linked one stays linked and keeps its owner and mode. That empties it first, so what it
- * held stays beside it until the new text is in: a full disk fails at the copy, with the config untouched.
+ * held stays beside it until the new text is in: a full disk fails at the copy, with the config untouched. The copy lies
+ * by the file itself, not by a link to it, so whoever may not enter that folder cannot read it either. Answers what to
+ * tell of a copy that is left over.
  */
-function overwrite(file: string, held: string, text: string): void {
+function overwrite(link: string, held: string, text: string): string {
+  const file = realpathSync(link);
   const copy = `${file}.${process.pid}.bak`;
+  const removed = (): boolean => { try { rmSync(copy, { force: true }); return true; } catch { return false; } };
   copyFileSync(file, copy);
   try { writeFileSync(file, text); } catch (error) {
-    let whole = false;
+    let whole = false; // as after a write refused before the file was emptied, a read-only one's
     try { whole = readFileSync(file, 'utf8') === held; } catch { /* no telling what it holds now, so the copy stays */ }
-    if (!whole) throw new Error(`${(error as Error).message}; what it held is in ${copy}`);
-    rmSync(copy, { force: true }); // refused before it was emptied, as a read-only file is
-    throw error;
+    throw new Error(`${(error as Error).message}${whole && removed() ? '' : `; what it held is in ${copy}`}`);
   }
-  rmSync(copy, { force: true });
+  return removed() ? '' : ` What it held is still in ${copy}, which could not be removed.`;
 }
 
 export function runInit(argv: readonly string[], options: InitOptions = {}): InitResult {
@@ -136,16 +141,17 @@ export function runInit(argv: readonly string[], options: InitOptions = {}): Ini
       return refused(`${file} is not a plain JSON object with "${client.key}" (comments?): add the "${NAME}" entry above by hand`, file, alone);
     }
   }
+  let leftover = '';
   if (write) {
     try {
       mkdirSync(dirname(file), { recursive: true });
       if (existing === undefined) writeFileSync(file, content);
-      else overwrite(file, existing, content);
+      else leftover = overwrite(file, existing, content);
     } catch (error) {
       return refused(`${file} could not be written (${(error as Error).message}); what it should hold is above`, file, content);
     }
   }
   const noProject = project ? '' : ' No project folder was found, so UE_PROJECT_PATH is left out: pass --project <folder>.';
   return { ok: true, file, content, written: write,
-    message: (write ? `Written to ${file}.` : `Not written: run again with --write to save it to ${file}.`) + noProject };
+    message: (write ? `Written to ${file}.${leftover}` : `Not written: run again with --write to save it to ${file}.`) + noProject };
 }
