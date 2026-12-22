@@ -132,6 +132,12 @@ bool FMcpSecretMaskQuotedTest::RunTest(const FString &Parameters) {
   TestEqual(TEXT("a quoted value in escaped JSON ends at the inner line end"),
             McpMaskSecrets(TEXT("{\"s\": \"(x \\\"token=abc\\n(y \\\"z\\\")\"}")),
             FString(TEXT("{\"s\": \"(x \\\"token=[REDACTED]\\n(y \\\"z\\\")\"}")));
+  TestEqual(TEXT("a comparison"), McpMaskSecrets(TEXT("Door.ApiKey == k-123 failed")),
+            FString(TEXT("Door.ApiKey == [REDACTED] failed")));
+  TestEqual(TEXT("an arrow pair"), McpMaskSecrets(TEXT("'password' => 'p q', 'n' => 1")),
+            FString(TEXT("'password' => '[REDACTED]', 'n' => 1")));
+  TestEqual(TEXT("an assignment of two characters"), McpMaskSecrets(TEXT("token := abc ok")),
+            FString(TEXT("token := [REDACTED] ok")));
   TestEqual(TEXT("an unquoted value still stops at a blank"), McpMaskSecrets(TEXT("password: hunter2 is weak")),
             FString(TEXT("password: [REDACTED] is weak")));
   TestEqual(TEXT("a Digest username with an escaped quote"),

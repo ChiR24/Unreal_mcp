@@ -100,7 +100,11 @@ void MaskAfterMarker(FString& Text, const FString& Marker, bool bAssignment)
 			}
 			if (Cursor < Text.Len() && (Text[Cursor] == ':' || Text[Cursor] == '='))
 			{
-				++Cursor;
+				// An operator of several characters (==, =>, :=) is one separator, its last ones no part of the value.
+				do
+				{
+					++Cursor;
+				} while (Cursor < Text.Len() && (Text[Cursor] == '=' || Text[Cursor] == '>'));
 				bMatched = true;
 			}
 		}
