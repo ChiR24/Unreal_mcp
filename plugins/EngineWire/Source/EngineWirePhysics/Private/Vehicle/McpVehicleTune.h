@@ -103,7 +103,7 @@ FTunedWheelPlace PlaceTunedWheel(UClass& Parent, const FString& Folder, const FW
 bool CanHoldTunedWheel(const FTunedWheelPlace& Place, const FWheel& W, FString& Why, FString& Code);
 
 /** The tuned wheel W's class at Place: the one already there as it is (never written again: other cars may run it;
- *  saved when its package has unsaved changes or no file, as a compile whose save failed leaves it), else a new one
+ *  saved only when it has no file, as a compile whose save failed leaves it), else a new one
  *  with W's slip force (cornering stiffness, or graph) and friction on its defaults, saved (bOutMade). bOutSaved: this
  *  call saved it. Null with Why and Code (the package's own refusal, PACKAGE_ERROR, CREATE_FAILED, SAVE_FAILED, or
  *  ASSET_ALREADY_EXISTS for what CanHoldTunedWheel refuses). */

@@ -85,31 +85,6 @@ TArray<FBlocker> Blockers(const UWorld& World, ECollisionChannel Traced, const T
     return Out;
 }
 
-// Whether a trace from Start to End meets Actor's own collision, as the sky test's traces would (complex, one-sided),
-// and where first: OutTime its share of the way from Start to End.
-bool Meets(const AActor& Actor, ECollisionChannel Traced, const FVector& Start, const FVector& End, double* OutTime = nullptr)
-{
-    const FCollisionQueryParams Params(SCENE_QUERY_STAT(McpWeatherDome), true);
-    TInlineComponentArray<UPrimitiveComponent*> Parts;
-    Actor.GetComponents(Parts);
-    bool bMet = false;
-    double First = 1.0;
-    for (UPrimitiveComponent* Part : Parts)
-    {
-        FHitResult Hit;
-        if (Part && Stops(*Part, Traced) && Part->LineTraceComponent(Hit, Start, End, Params))
-        {
-            bMet = true;
-            First = FMath::Min(First, static_cast<double>(Hit.Time));
-        }
-    }
-    if (OutTime)
-    {
-        *OutTime = First;
-    }
-    return bMet;
-}
-
 // Whether Own's footprint holds Of's.
 bool Holds(const FBox& Own, const FBox& Of)
 {
@@ -117,12 +92,13 @@ bool Holds(const FBox& Own, const FBox& Of)
 }
 
 // Whether Rest[K], whose footprint holds all the others', is a sky dome round them: it rises above them; over their
-// middle a trace up meets its collision higher above them than the sky plane may lie (SkyMarginCm, so the plane is
+// middle a trace up meets its collision higher above them than the sky plane may lie (SkyMarginCm, so there the plane is
 // inside it and a flake traced back up never meets it) while the same trace down does not; and level traces from
 // halfway up that gap meet it on every side, out past its footprint. That is the inside of a one-sided shell round
 // them, a sky sphere or a sky box. A solid lid or a sky box with simple collision is met from above too, and a plane
 // facing down over them (a ceiling, a lone room's with nothing else in the level) is met by no level trace from under
-// it, so each stays shelter.
+// it, so each stays shelter. A round dome comes down to the plane near its rim, or cuts the corners of a square floor:
+// it is the sky there too, so its middle alone is judged, and a probe goes where its flights stay clear (FlightsClear).
 bool IsDome(const TArray<FBlocker>& Rest, int32 K, ECollisionChannel Traced)
 {
     FBox Others(ForceInit);
@@ -156,6 +132,29 @@ bool IsDome(const TArray<FBlocker>& Rest, int32 K, ECollisionChannel Traced)
     return Algo::AllOf(Sides, [&](const FVector& Side) { return Meets(Shell, Traced, Mid, Side); });
 }
 } // namespace
+
+bool Meets(const AActor& Actor, int32 Channel, const FVector& Start, const FVector& End, double* OutTime)
+{
+    const FCollisionQueryParams Params(SCENE_QUERY_STAT(McpWeatherDome), true);
+    TInlineComponentArray<UPrimitiveComponent*> Parts;
+    Actor.GetComponents(Parts);
+    bool bMet = false;
+    double First = 1.0;
+    for (UPrimitiveComponent* Part : Parts)
+    {
+        FHitResult Hit;
+        if (Part && Stops(*Part, static_cast<ECollisionChannel>(Channel)) && Part->LineTraceComponent(Hit, Start, End, Params))
+        {
+            bMet = true;
+            First = FMath::Min(First, static_cast<double>(Hit.Time));
+        }
+    }
+    if (OutTime)
+    {
+        *OutTime = First;
+    }
+    return bMet;
+}
 
 // What falls: snow by default; the fall direction is the fall speed down plus the wind (both m/s).
 FPrecip PrecipOf(const TSharedPtr<FJsonObject>& Payload)

@@ -7,8 +7,9 @@
 // shelter the street under them, and the probe's flight, traced the same two ways, agrees. A sky box's inside, five
 // planes facing in round all the rest, is a sky dome: passed through, the sky plane inside it, nested ones found
 // outermost first; one that does not hold every other actor's footprint, or whose top is nearer the rest than the sky
-// plane's 100 cm, is none and covers the street, as do a plane
-// facing down over all the rest (a ceiling: nothing round its sides) and a solid lid, met from above.
+// plane's 100 cm, is none and covers the street, as do a plane facing down over all the rest (a ceiling: nothing round
+// its sides) and a solid lid, met from above. One whose sides lean in is the sky down to its rim, where the probe's
+// flights would meet it, so no probe goes there.
 
 #include "Weather/McpWeather.h"
 #include "Weather/McpWeatherProbe.h"
@@ -81,8 +82,8 @@ struct FWeatherTestWorld
     }
 
     /** A sky box's inside: one actor of five of the planes facing in, a cube Half cm from its middle At to each face,
-     *  open below. */
-    AActor* Shell(const FVector& At, double Half) const
+     *  open below. bTent leans its sides out 45 degrees under At, as the side of a round dome near its rim. */
+    AActor* Shell(const FVector& At, double Half, bool bTent = false) const
     {
         const FVector Scale(Half / 50.0, Half / 50.0, 1.0);
         AActor* Box = Place(Plane, At + FVector(0.0, 0.0, Half), FRotator(0.0, 0.0, 180.0), Scale);
@@ -94,7 +95,7 @@ struct FWeatherTestWorld
         {
             UStaticMeshComponent* Side = NewObject<UStaticMeshComponent>(Box, NAME_None, RF_Transient);
             Side->SetStaticMesh(Plane);
-            Side->SetWorldTransform(FTransform(FRotationMatrix::MakeFromZ(In).Rotator(), At - In * Half, Scale));
+            Side->SetWorldTransform(FTransform(FRotationMatrix::MakeFromZ(bTent ? In - FVector::UpVector : In).Rotator(), At - In * Half, Scale));
             Side->RegisterComponent();
         }
         return Box;
@@ -204,6 +205,31 @@ bool FMcpWeatherSkyDomeTest::RunTest(const FString& Parameters)
         const double SkyZ = McpWeather::SkyTop(*T.World, ECC_Visibility, 0.0, Domes, By);
         TestEqual(TEXT("so the analysis finds the open street covered"), T.Exposure(WeatherTestOpen, SkyZ, Domes, Traces), 0.0);
         TestEqual(TEXT("as the probe's flights, traced back up into the shell, do"), T.Probe(WeatherTestOpen, SkyZ), 0.0);
+    }
+    {
+        // its side is 46 m out at the sky plane's height and 50 m out on the ground
+        const FWeatherTestWorld T;
+        const AActor* Tent = T.Shell(FVector(0.0, 0.0, 2000.0), 3000.0, true);
+        const FVector Rim(4700.0, 0.0, 0.0);
+        if (!TestTrue(TEXT("a world of its own in a sky tent, with a tile 3 m inside its rim"), T.Ready() && Tent && T.Place(T.Plane, Rim, FRotator::ZeroRotator, FVector(1.0))))
+        {
+            return false;
+        }
+        McpWeather::FField Field;
+        Field.SkyIgnore = McpWeather::SkyDomes(*T.World, ECC_Visibility, {});
+        TestTrue(TEXT("the tent is a sky dome"), Field.SkyIgnore.Num() == 1 && Field.SkyIgnore[0] == Tent);
+        Field.SkyZ = McpWeather::SkyTop(*T.World, ECC_Visibility, 0.0, Field.SkyIgnore, By);
+        TestEqual(TEXT("the sky plane 100 cm over the roof and the ceiling, outside the tent over the tile"), Field.SkyZ, 400.0, 1.0);
+        TestEqual(TEXT("the tile sees all of the sky"), T.Exposure(Rim, Field.SkyZ, Field.SkyIgnore, Traces), 1.0);
+        TestTrue(TEXT("but in the game its flakes meet the tent"), T.Probe(Rim, Field.SkyZ) < 0.5);
+        McpWeather::FSite Site;
+        Site.Normal = FVector::UpVector, Site.Area = 2500.0;
+        Site.Pos = Rim;
+        TestFalse(TEXT("so no probe goes there"), McpWeather::FlightsClear(McpWeather::FPrecip(), Field, Site, ECC_Visibility));
+        Site.Pos = WeatherTestOpen;
+        TestTrue(TEXT("one may on the open street, far from it"), McpWeather::FlightsClear(McpWeather::FPrecip(), Field, Site, ECC_Visibility));
+        Field.SkyIgnore.Add(T.Street);
+        TestTrue(TEXT("also when the street itself is passed through"), McpWeather::FlightsClear(McpWeather::FPrecip(), Field, Site, ECC_Visibility));
     }
     const FWeatherTestWorld T;
     const AActor* Lid = T.Place(T.Cube, FVector(0.0, 0.0, 2000.0), FRotator::ZeroRotator, FVector(100.0, 100.0, 0.1));

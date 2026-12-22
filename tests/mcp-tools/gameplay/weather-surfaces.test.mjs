@@ -28,7 +28,9 @@
  * passes in the running game with the lid still there (the probes' flakes start on the sky plane, under it). A sky
  * sphere 160 m in radius around the whole level, its normals facing in, is found as a sky dome and passed through: the
  * open street gets the open depth under it, the bridge still shelters, and a compile's probes, flying in the running
- * game inside the dome, get what the compile predicts.
+ * game inside the dome, get what the compile predicts. Lowered until its side comes down to the ground, it is still the
+ * sky over a tile just inside its rim, which sees all of it, but the tile's flakes would meet it in the running game,
+ * so a compile that keeps a Play test puts no probe there (NO_PROBES).
  * Each probe prefix gets a probe Blueprint of its own: the overnight compile's probes leave the first compile's
  * Blueprint and its Play test as they were (it still passes), and a compile naming the first compile's probe Blueprint
  * for probes of another prefix is refused (BLUEPRINT_IN_USE) before anything is written, as is a compile whose first
@@ -53,7 +55,7 @@ const ROOM_FLOOR = `WRoomFloor_${ts}`, ROOM_CEIL = `WRoomCeiling_${ts}`;
 const ROOM_WALLS = ['W', 'E', 'S', 'N'].map(side => `WRoomWall${side}_${ts}`);
 // a sky sphere around the whole level, its normals turned in: the geometry tools' sphere, baked with its own triangles
 // as its collision, which a trace meets only from inside
-const DOME_MESH = `WDomeMesh_${ts}`, DOME = `WDome_${ts}`;
+const DOME_MESH = `WDomeMesh_${ts}`, DOME = `WDome_${ts}`, RIM_TILE = `WRimTile_${ts}`;
 // where each probe prefix's own probe Blueprint goes by default: /Game/Weather/<level name>/BP_<probePrefix>
 const PROBE_DIR = `/Game/Weather/WeatherSurfaces_${ts}`;
 const ALL = [FLOOR, ROOF, BOX, SLAB];
@@ -238,6 +240,14 @@ const testCases = [
     { path: `${R}.skyDomes`, includes: DOME, label: 'found as a sky dome' },
     { path: `${R}.skySetBy`, equals: BRIDGE, label: 'the bridge deck sets the sky plane' },
     { path: `${R}.skyZ`, lte: 1000, label: 'not the dome\'s own top' }] },
+  { scenario: 'Setup: the dome lowered 80 m, so that its side comes down to the ground 138 m out', toolName: 'control_actor', arguments: { action: 'set_transform', actorName: DOME, location: { x: 0, y: Y, z: -8000 } }, expected: 'success' },
+  { scenario: 'Setup: a tile 1 m square just inside its rim', toolName: 'control_actor', arguments: { action: 'spawn', classPath: CUBE, actorName: RIM_TILE, location: { x: 13500, y: Y, z: -10 }, scale: [1, 1, 0.2] }, expected: 'success' },
+  { scenario: 'AUDIT: near the rim the dome is still the sky', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: [RIM_TILE], precipitation: 'snow', rateMmH: 2, hours: 2, ...SAMPLE, points: [{ x: 13500, y: Y, z: 0 }] }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.skyDomes`, includes: DOME, label: 'the lowered sphere is a sky dome all the same' },
+    { path: `${R}.points.0.exposure`, equals: 1, label: 'the tile sees all of the sky' }] },
+  { scenario: 'ERROR: a Play test of the tile alone: its flakes would meet the dome in the running game, so no probe is put there', toolName: 'animation_physics', arguments: { action: 'compile_weather_surfaces', actorNames: [RIM_TILE], precipitation: 'snow', rateMmH: 2, hours: 2, ...SAMPLE, weatherFolder: `${DIR}/Rim`, keepPlayTest: true, probePrefix: `WProbeE_${ts}` }, expected: 'error|NO_PROBES', timeoutMs: 600000, assertions: [
+    { path: 'structuredContent.message', includes: 'the rim of a sky dome', label: 'saying why' }] },
+  { scenario: 'Cleanup: the tile', toolName: 'control_actor', arguments: { action: 'delete', actorName: RIM_TILE }, expected: 'success' },
   { scenario: 'Cleanup: the sky dome', toolName: 'control_actor', arguments: { action: 'delete', actorName: DOME }, expected: 'success' },
   { scenario: 'ERROR: a one-second budget for 4096 rays a sample over 2 cm sites runs out, and nothing is laid', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: [FLOOR], precipitation: 'snow', rays: 4096, siteCm: 2, minSiteCm: 1, maxSites: 400000, budgetSeconds: 1 }, expected: 'error|WEATHER_TIMEOUT', timeoutMs: 600000, assertions: [
     { path: 'structuredContent.message', includes: 'budgetSeconds', label: 'names the limit' }] },
@@ -333,7 +343,7 @@ const testCases = [
   { scenario: 'Cleanup: the replaced street probes\' test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:movedTest}' }, expected: 'success|not found' },
   { scenario: 'Cleanup: the kept street probes\' test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:keptTest}' }, expected: 'success|not found' },
   ...[0, 1, 2].map(i => ({ scenario: `Cleanup: street probe ${i}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: `WProbeS_${ts}_${i}` }, expected: 'success|not found' })),
-  ...[...ALL, BALL, TABLE, SHED, PORCH, STREET, BRIDGE, `${PROBE_TAKEN}_0`, PLANE_UP, PLANE_DOWN, LID, ROOM_FLOOR, ...ROOM_WALLS, ROOM_CEIL, DOME_MESH, DOME].map(name => ({ scenario: `Cleanup: ${name}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: name }, expected: 'success|not found' })),
+  ...[...ALL, BALL, TABLE, SHED, PORCH, STREET, BRIDGE, `${PROBE_TAKEN}_0`, PLANE_UP, PLANE_DOWN, LID, ROOM_FLOOR, ...ROOM_WALLS, ROOM_CEIL, DOME_MESH, DOME, RIM_TILE].map(name => ({ scenario: `Cleanup: ${name}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: name }, expected: 'success|not found' })),
   { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', path: DIR, force: true }, expected: 'success|not found' },
   { scenario: 'Cleanup: the probe Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', path: PROBE_DIR, force: true }, expected: 'success|not found' },
 ];

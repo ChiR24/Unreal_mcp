@@ -31,6 +31,7 @@
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "GameFramework/Actor.h"
 #include "Misc/Optional.h"
+#include "UObject/Package.h"
 
 namespace McpVehicle
 {
@@ -207,6 +208,7 @@ bool HandleCompileVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId
         Row->SetStringField(TEXT("bone"), W.Bone.ToString());
         Row->SetStringField(TEXT("wheelClass"), Class->GetPathName());
         Row->SetBoolField(TEXT("wheelClassCreated"), bMade);
+        Row->SetBoolField(TEXT("wheelClassUnsaved"), Class->GetOutermost()->IsDirty());
         Row->SetNumberField(TEXT("corneringStiffness"), W.Stiffness * 1e-4);
         Row->SetNumberField(TEXT("frictionForceMultiplier"), W.Friction);
         Row->SetBoolField(TEXT("lateralSlipGraph"), !W.Graph.IsEmpty());

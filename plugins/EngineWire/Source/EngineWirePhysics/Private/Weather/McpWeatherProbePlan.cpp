@@ -66,8 +66,8 @@ int32 ProbeIndex(const FString& Label, const FString& Prefix)
     return FCString::Atoi(*Label + From);
 }
 
-bool PlanProbes(const TSharedPtr<FJsonObject>& Payload, UWorld& World, const FSampling& Sampling, const FField& Field, FProbeTest& Test, FString& Why,
-                FString& Code)
+bool PlanProbes(const TSharedPtr<FJsonObject>& Payload, UWorld& World, const FPrecip& Precip, const FSampling& Sampling, const FField& Field, FProbeTest& Test,
+                FString& Why, FString& Code)
 {
     Test.bKeep = GetJsonBoolField(Payload, TEXT("keepPlayTest"), false);
     if (!Test.bKeep)
@@ -97,12 +97,15 @@ bool PlanProbes(const TSharedPtr<FJsonObject>& Payload, UWorld& World, const FSa
     Partial.SetNum(FMath::Min(Partial.Num(), 64));
     // a patch that hangs past its surface's edge has flakes aimed at nothing: they would count as stopped
     const auto Fits = [&World, &Field, &Sampling](const FSite& Site) { return PatchOnSurface(World, Field, Site, Sampling.Channel); };
+    // an exposed one, that no actor the sky test passed through shelters in the running game
+    const auto Clear = [&](const FSite& Site) { return Fits(Site) && FlightsClear(Precip, Field, Site, Sampling.Channel); };
     Test.Chosen = ProbeSpread(Field, Covered, FMath::Clamp(GetJsonIntField(Payload, TEXT("probesCovered"), 2), 0, 6), Fits);
-    Test.Chosen.Append(ProbeSpread(Field, Partial, FMath::Clamp(GetJsonIntField(Payload, TEXT("probesPartial"), 2), 0, 6), Fits));
-    Test.Chosen.Append(ProbeSpread(Field, Open, 1, Fits));
+    Test.Chosen.Append(ProbeSpread(Field, Partial, FMath::Clamp(GetJsonIntField(Payload, TEXT("probesPartial"), 2), 0, 6), Clear));
+    Test.Chosen.Append(ProbeSpread(Field, Open, 1, Clear));
     if (Test.Chosen.Num() == 0)
     {
-        Why = TEXT("no upward-facing site is large enough to hold a probe patch wholly on its surface"), Code = TEXT("NO_PROBES");
+        Why = TEXT("no upward-facing site can hold a probe: each is too small for a probe patch wholly on its surface, or exposed where a flake's path meets an actor the sky test passes through (skyIgnore, or the rim of a sky dome), which the running game still has");
+        Code = TEXT("NO_PROBES");
         return false;
     }
     Test.Flakes = FMath::Clamp(GetJsonIntField(Payload, TEXT("probeFlakes"), 100), 10, 1000);

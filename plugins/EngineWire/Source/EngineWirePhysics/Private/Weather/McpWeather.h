@@ -143,6 +143,10 @@ FSampling SamplingOf(const TSharedPtr<FJsonObject>& Payload);
 /** Unit fall directions filling the cone about the sky direction (minus Fall), uniform in solid angle. */
 TArray<FVector> SkyDirections(const FPrecip& Precip, int32 Count);
 
+/** Whether a trace from Start to End meets Actor's own collision, as the sky test's traces would (Channel, complex, so a
+ *  one-sided mesh only on its face), and where first: OutTime its share of the way from Start to End. */
+bool Meets(const AActor& Actor, int32 Channel, const FVector& Start, const FVector& End, double* OutTime = nullptr);
+
 /** The sky domes, outermost first: actors around the rest of every loaded level's registered geometry that blocks
  *  traces on Channel (Ignore's actors and the domes outside left out). A dome's footprint holds all the others', its
  *  top rises above theirs, over their middle a trace up meets its collision more than SkyMarginCm above them (the sky

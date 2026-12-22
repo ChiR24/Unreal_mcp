@@ -22,7 +22,8 @@
  * label leaves no room for "_Driver" in a name, refuse the compile before anything is written or looked up, and the car
  * keeps the wheels it had. Audited in Play, a car whose body does not simulate and a
  * car Chaos made no physics vehicle for (a wheel setup with no bone) answer with their loads from statics, no wheel
- * states, and say why.
+ * states, and say why. A compile that runs a tuned wheel made before leaves edits someone has not saved in it unsaved,
+ * and says it holds some.
  * A car Blueprint whose body and wheeled movement its construction script adds (a Pawn with both added as components)
  * is refused while its body keeps a skeletal mesh's own NoCollision preset (no physics body in Play), then, its body
  * given the Vehicle preset in the Blueprint, compiled with a kept Play test, then moved in the editor, which reruns its
@@ -195,7 +196,7 @@ const testCases = [
   { scenario: 'Setup: that test retired', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:ownDriverTest}' }, expected: 'success' },
   { scenario: 'Setup: the other actor on the shared Blueprint removed', toolName: 'control_actor', arguments: { action: 'delete', actorName: `${CAR}_Shared` }, expected: 'success' },
   { scenario: 'Setup: and the first driver, so the car can take another', toolName: 'control_actor', arguments: { action: 'delete', actorName: `${CAR}_Driver` }, expected: 'success' },
-  { scenario: 'COMPILE: staggered tyres (a sharper front, a grippier rear), the front held to 0.9 g, graphs to 20 degrees, a driver of its own', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: 2, speedKmh: 60, frontTyre: STAGGER.front, rearTyre: STAGGER.rear, graphMaxDeg: 20, limitG: 0.9, staticLoadsN: '${captured:loads}', wheelClassPath: `${DIR}/Staggered`, keepPlayTest: true, driverName: `${CAR}_Staggered`, playTestSteer: [0.03, 0.06], playTestTolerancePct: 8 }, expected: 'success', timeoutMs: 300000, captureResult: { key: 'staggerTest', fromField: 'result.playTest.id' }, assertions: [
+  { scenario: 'COMPILE: staggered tyres (a sharper front, a grippier rear), the front held to 0.9 g, graphs to 20 degrees, a driver of its own', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: 2, speedKmh: 60, frontTyre: STAGGER.front, rearTyre: STAGGER.rear, graphMaxDeg: 20, limitG: 0.9, staticLoadsN: '${captured:loads}', wheelClassPath: `${DIR}/Staggered`, keepPlayTest: true, driverName: `${CAR}_Staggered`, playTestSteer: [0.03, 0.06], playTestTolerancePct: 8 }, expected: 'success', timeoutMs: 300000, captureResult: [{ key: 'staggerTest', fromField: 'result.playTest.id' }, { key: 'staggerFront', fromField: 'result.writtenBlueprints.0' }], assertions: [
     { path: `${R}.tyres.graphMaxDeg`, equals: 20, label: 'the graphs written to 20 degrees' },
     { path: `${R}.tyres.front.B`, approximately: STAGGER.front.B, tolerance: 1e-6, label: 'the front tyre as given' },
     { path: `${R}.tyres.front.corneringStiffnessPerDeg`, approximately: STAGGER.front.B * STAGGER.front.C * STAGGER.front.D * Math.PI / 180, tolerance: 1e-4, label: 'its cornering stiffness, B C D per radian' },
@@ -225,6 +226,18 @@ const testCases = [
     { path: `${R}.wheels.0.wheelClassCreated`, equals: false, label: 'the front wheels made then: tuned from the tyre, not from a graph already tuned' },
     { path: `${R}.wheels.2.wheelClassCreated`, equals: false, label: 'and the rear' },
     { path: `${R}.writtenBlueprints`, length: 0, label: 'nothing written' }] },
+  { scenario: 'Setup: a colleague\'s note in the front wheel\'s graph, not saved', toolName: 'manage_asset', arguments: { action: 'apply_graph_ir', assetPath: '${captured:staggerFront}', ops: [{ op: 'add_node', graph: 'EventGraph', kind: 'EdGraphNode_Comment', node: 'note', position: [400, 400] }] }, expected: 'success', assertions: [
+    { path: `${R}.applied`, equals: 1, label: 'the note there' },
+    { path: `${R}.saved`, equals: false, label: 'in memory only' }] },
+  { scenario: 'COMPILE: the same balance again runs that wheel and leaves the note to its author', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: 2, speedKmh: 60, staticLoadsN: '${captured:loads}', wheelClassPath: `${DIR}/Staggered` }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: `${R}.wheels.0.wheelClassCreated`, equals: false, label: 'the front wheel reused' },
+    { path: `${R}.wheels.0.wheelClassUnsaved`, equals: true, label: 'with edits nobody saved, which the reply says' },
+    { path: `${R}.wheels.2.wheelClassUnsaved`, equals: false, label: 'the rear as it is on disk' },
+    { path: `${R}.writtenBlueprints`, length: 0, label: 'nothing written' }] },
+  { scenario: 'VERIFY: the note is still unsaved', toolName: 'manage_asset', arguments: { action: 'diff_graph_ir', assetPath: '${captured:staggerFront}' }, expected: 'success', assertions: [
+    { path: `${R}.against`, equals: 'its saved file', label: 'against the file' },
+    { path: `${R}.identical`, equals: false, label: 'which does not hold it' }] },
+  { scenario: 'Setup: the note taken back', toolName: 'manage_asset', arguments: { action: 'apply_graph_ir', assetPath: '${captured:staggerFront}', revertToSaved: true, save: true }, expected: 'success' },
 
   { scenario: 'Setup: a second car of the same Blueprint, 400 m to the side', toolName: 'control_actor', arguments: { action: 'spawn', spawnKind: 'blueprint', blueprintPath: `${DIR}/BP_Car`, actorName: CAR_B, location: { x: 0, y: -10000, z: 100 } }, expected: 'success' },
   { scenario: 'Setup: the second car with the car mesh', toolName: 'inspect', arguments: { action: 'set_component_property', actorName: CAR_B, componentName: 'VehicleMesh', properties: { SkeletalMeshAsset: `${DIR}/SKM_Car.SKM_Car` } }, expected: 'success' },

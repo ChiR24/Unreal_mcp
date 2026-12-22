@@ -7,6 +7,7 @@
 
 #include "Weather/McpWeatherProbe.h"
 
+#include "Algo/AnyOf.h"
 #include "Async/ParallelFor.h"
 #include "CollisionQueryParams.h"
 #include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
@@ -46,6 +47,9 @@ FVector PatchFitPoint(const FVector& Pos, const FVector& Fwd, const FVector& Rig
     const double U = double(I) / PatchGrid - 1.0, V = double(J) / PatchGrid - 1.0;
     return Pos + Fwd * (U * Half) + Right * (V * Half);
 }
+
+/** Where a flake falling along Dir (pointing up) onto Point starts, as the probe starts it: on the sky plane. */
+FVector FlakeStart(const FVector& Point, const FVector& Dir, double SkyZ) { return Point + Dir * ((SkyZ - Point.Z) / FMath::Max(Dir.Z, 0.001)); }
 
 void SetProbeNumber(AActor& Actor, const TCHAR* Name, double Value)
 {
@@ -92,6 +96,27 @@ bool PatchOnSurface(const UWorld& World, const FField& Field, const FSite& Site,
     return Own != nullptr;
 }
 
+bool FlightsClear(const FPrecip& Precip, const FField& Field, const FSite& Site, int32 Channel)
+{
+    const FRotationMatrix Frame(PatchRotation(Site.Normal));
+    const FVector Fwd = Frame.GetScaledAxis(EAxis::X), Right = Frame.GetScaledAxis(EAxis::Y);
+    const TArray<FVector> Dirs = SkyDirections(Precip, PatchRays);
+    for (int32 Corner = 0; Corner < 4 && Field.SkyIgnore.Num() > 0; ++Corner)
+    {
+        // over the patch by as far as a flake may land off its point, clear of the site's own surface when that is passed too
+        const FVector Point = PatchFitPoint(Site.Pos, Fwd, Right, ProbeHalfCm(Site), Corner) + Site.Normal * LandCm;
+        for (const FVector& Dir : Dirs)
+        {
+            const FVector Start = FlakeStart(Point, Dir, Field.SkyZ);
+            if (Algo::AnyOf(Field.SkyIgnore, [&](const AActor* Each) { return Meets(*Each, Channel, Start, Point) || Meets(*Each, Channel, Point, Start); }))
+            {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 void PredictProbe(const UWorld& World, const FPrecip& Precip, double SkyZ, int32 Channel, FProbe& Probe)
 {
     const FRotationMatrix Frame(PatchRotation(Probe.Normal));
@@ -109,7 +134,7 @@ void PredictProbe(const UWorld& World, const FPrecip& Precip, double SkyZ, int32
             // down from the sky plane to its point, then back up from where it landed to where it started: a ceiling
             // facing down, passed on its back on the way down, stops it on the way up
             FHitResult Hit;
-            const FVector Start = Point + Dir * ((SkyZ - Point.Z) / FMath::Max(Dir.Z, 0.001));
+            const FVector Start = FlakeStart(Point, Dir, SkyZ);
             Landed += World.LineTraceSingleByChannel(Hit, Start, Point - Dir * 5.0, Traced, Params) && FVector::Dist(Hit.Location, Point) < LandCm
                 && !World.LineTraceTestByChannel(Hit.Location + Hit.ImpactNormal * SiteLiftCm, Start, Traced, Params) ? 1 : 0;
         }

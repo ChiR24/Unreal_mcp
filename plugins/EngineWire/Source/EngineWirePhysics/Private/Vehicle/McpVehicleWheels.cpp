@@ -3,9 +3,9 @@
 // compile_vehicle's tuned wheel classes (McpVehicleTune.h). Chaos keeps a wheel's cornering stiffness and friction on
 // its wheel class, which other vehicles may share, so each tuned wheel gets a child Blueprint of its own class
 // (BPW_..._C<stiffness>_F<friction>, or _G<graph tag>_F<friction> for a wheel with a LateralSlipGraph, every other
-// setting inherited), made once and reused as it is: one there is never written again, since other cars may run it,
-// only saved when the disk does not hold it as it is (an earlier compile could not save it). A new one keeps a record of
-// what it was tuned from (McpVehicleTuned.cpp), which the next compile of the car starts from.
+// setting inherited), made once and reused as it is: one there is never written again, since other cars may run it, nor
+// the edits someone has not saved in it, only saved when no file holds it (an earlier compile could not save it). A new
+// one keeps a record of what it was tuned from (McpVehicleTuned.cpp), which the next compile of the car starts from.
 // Where each one goes is settled for every wheel before the first is made, so a folder the caller may not write, a name
 // the engine takes as no package name, or a Blueprint there that is not that wheel refuses the compile with nothing
 // written. Nothing is looked up at a path before its name is checked, and an absent path is looked up without loading:
@@ -156,14 +156,13 @@ UClass* TunedWheel(const FTunedWheelPlace& Place, const FWheel& W, bool& bOutMad
         {
             return nullptr;
         }
-        // one the disk does not hold as it is here (an earlier compile's save failed, or it changed since) is saved, so
-        // the car never runs a wheel class that would load otherwise, or not at all
-        const UPackage* Package = Found->GetOutermost();
-        if (Package->IsDirty() || !McpSafeOperations::McpPackageHasBackingFile(Package->GetName()))
+        // one no file holds (an earlier compile's save failed) is saved, so the car never runs a wheel class that would
+        // not load; unsaved edits to one on disk are for whoever made them to save
+        if (!McpSafeOperations::McpPackageHasBackingFile(Found->GetOutermost()->GetName()))
         {
             if (!McpSafeOperations::McpSafeAssetSave(Found))
             {
-                Why = FString::Printf(TEXT("The tuned wheel %s, made before and never saved as it is, could not be saved."), *Place.PackagePath), Code = TEXT("SAVE_FAILED");
+                Why = FString::Printf(TEXT("The tuned wheel %s, made before and never saved, could not be saved."), *Place.PackagePath), Code = TEXT("SAVE_FAILED");
                 return nullptr;
             }
             bOutSaved = true;
