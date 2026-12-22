@@ -5,10 +5,7 @@
 #include "McpCapabilityScopes.h"
 #include "EngineWireSettings.generated.h"
 
-// Store these settings in the project's config (DefaultGame.ini) and expose
-// them in Project Settings -> Plugins. Use defaultconfig so the values are
-// written to the project's default INI file when persisted.
-
+/** How AI clients reach this editor and what they may do in it. Saved in the project's DefaultGame.ini. */
 UCLASS(config=Game, defaultconfig, meta = (DisplayName = "EngineWire"))
 class ENGINEWIRE_API UEngineWireSettings : public UDeveloperSettings
 {
