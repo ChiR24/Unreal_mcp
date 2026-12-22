@@ -203,9 +203,10 @@ describe('a path-restricted caller sees the open level only when it lies inside 
     const worlds = code('Foundation/HandlerUtils/McpHandlerUtilsWorlds.cpp');
     const held = sliceBetween(worlds, 'UWorld* HeldWorld(UWorld* World)', '\n}\n');
     expect(held).toMatch(/ActiveRequestPermitsObject\(World\)/u);
-    // Only a level (the editor's, a game copied from one) is counted: a preview world is withheld without a word.
+    // Only a level (the editor's, a game copied from one) is counted: a preview world is withheld without a word, and so
+    // is one kept in the transient package (the navigation probe's).
     expect(held).toMatch(
-      /if \(World->WorldType == EWorldType::Editor \|\| World->WorldType == EWorldType::PIE \|\| World->WorldType == EWorldType::Game\)\s*\{\s*\+\+GWorldsWithheld;\s*\}/u,
+      /const bool bLevel = World->WorldType == EWorldType::Editor \|\| World->WorldType == EWorldType::PIE \|\| World->WorldType == EWorldType::Game;\s*if \(bLevel && World->GetOutermost\(\) != GetTransientPackage\(\)\)\s*\{\s*\+\+GWorldsWithheld;\s*\}/u,
     );
     expect(held.match(/\+\+GWorldsWithheld/gu)).toHaveLength(1);
     for (const getter of ['UWorld* GetEditorWorld()', 'UWorld* GetPlayWorld()']) {
