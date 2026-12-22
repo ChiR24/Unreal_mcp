@@ -17,6 +17,9 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Framework/Docking/TabManager.h"
 #include "RHI.h"
+#if __has_include("RenderTimer.h") // the thread times moved into a header of their own after 5.0
+#include "RenderTimer.h"
+#endif
 #include "Widgets/SWindow.h"
 
 namespace McpPerfBudgets

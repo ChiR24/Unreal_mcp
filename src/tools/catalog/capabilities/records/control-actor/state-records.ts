@@ -61,7 +61,7 @@ export const STATE_RECORDS: readonly CapabilityRecordSource[] = [
     family: FAMILY_VISIBILITY,
     topics: ['hide actor', 'show actor', 'toggle visibility', 'hidden in game', 'make actor invisible', 'unhide actor', 'hide a light', 'hide or show all the trees', 'hide the wall or the door'],
     aliases: ['control_actor.hide_actor', 'control_actor.show_actor'],
-    summary: 'Toggle the visibility of an actor in the level, or of many actors at once with actorNames.',
+    summary: 'Toggle the visibility of an actor in the level, or of many actors at once with actorNames. The visibility passes on to the actors attached below; a call that would change one outside the caller\'s paths is refused whole.',
     whenToUse: ['An actor must be shown or hidden without being deleted.', 'Many actors must be shown or hidden together (actorNames does them in one call).'],
     whenNotToUse: ['The actor should be removed (use delete).'],
     inputProps: { actorName: P.actorName, actorNames: VISIBILITY_ACTOR_NAMES, visible: P.visible },

@@ -13,7 +13,6 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Misc/ScopeExit.h"
 #include "MoviePipelineExecutor.h"
-#include "MoviePipelineInProcessExecutor.h"
 #include "MoviePipelineQueue.h"
 #include "MoviePipelineQueueSubsystem.h"
 
@@ -152,11 +151,9 @@ bool HandleStartRender(UEngineWireSubsystem *Subsystem,
                      TEXT("Movie Render Queue failed to allocate executor."),
                      TEXT("MRQ_START_FAILED")),
            true;
-  if (bUseCurrentLevel) {
-    if (UMoviePipelineInProcessExecutor *InProcessExecutor =
-            Cast<UMoviePipelineInProcessExecutor>(Executor)) {
-      InProcessExecutor->bUseCurrentLevel = true;
-    }
+  if (!PrepareExecutor(Executor, Queue, bUseCurrentLevel, Message, Code)) {
+    Executor->MarkAsGarbage();
+    return SendError(Subsystem, RequestId, Socket, Message, Code), true;
   }
   TWeakObjectPtr<UEngineWireSubsystem> WeakSubsystem(Subsystem);
   TWeakObjectPtr<UMoviePipelineExecutorBase> WeakExecutor(Executor);
