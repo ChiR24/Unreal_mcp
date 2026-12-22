@@ -118,6 +118,14 @@ bool FMcpScriptTest::RunTest(const FString& Parameters)
     // A loop's lets bind nothing outside it, so no list could be gathered in one; map makes one value per item.
     TestEqual(TEXT("map collects one value per item"), Picks(TEXT("(let xs (map a (list 1 2 3) (* a 2)))\n(return (+ xs.0 xs.2))")), 8.0);
     TestEqual(TEXT("a map over no list stops the script"), Picks(TEXT("(return (map a 5 a))")), -1.0);
+    // A reply's field is found wherever its contract puts it: folded under details when it is not declared, or moved out of there.
+    const FString Replies = TEXT("(let r (obj :n 1 :details (obj :folded 7)))\n(let flat (obj :n 2))\n");
+    TestEqual(TEXT("a field folded under details is read by its own name"), Picks(*(Replies + TEXT("(return r.folded)"))), 7.0);
+    TestEqual(TEXT("and one that is not under details by the path through it"), Picks(*(Replies + TEXT("(return (+ r.details.n flat.details.n))"))), 3.0);
+    TArray<FSExpr> Astray;
+    FRunner Lost(*Subsystem, TEXT("script-test-lost"), nullptr, FMcpCapabilityPrincipal(), None, Limits);
+    TestTrue(TEXT("a field in neither place stops the script"), McpGraphCode::ParseSExpr(*(Replies + TEXT("(return r.nowhere)")), Astray, Error) && !Lost.Run(Astray));
+    TestTrue(TEXT("naming the fields of both"), Lost.Error.EndsWith(TEXT("r has no nowhere; it has: details, folded, n.")));
     // What two reads found goes to one loop: + joins two lists, in order.
     TestEqual(TEXT("+ joins two lists"), Picks(TEXT("(let xs (+ (list 1 2) (list 30)))\n(return (+ xs.0 xs.2))")), 31.0);
     TestEqual(TEXT("a list and a number do not add"), Picks(TEXT("(return (+ (list 1) 2))")), -1.0);

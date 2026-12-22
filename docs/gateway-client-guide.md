@@ -645,7 +645,9 @@ in the S-expression grammar `read_graph_as_code` prints: `(let r
 (control_actor.list :filter "Crate"))`, `(for c r.actors ...)`, `(if ...)`,
 `(expect "...")` in the language above, `(return ...)`. The whole script is
 checked before anything runs (capability ids, each call's parameters against
-its contract, names bound before use). Each call then goes through the same
+its contract, names bound before use). A step's field is read by its name
+wherever the reply holds it (`r.count` finds `r.details.count`, and the other
+way round) and its text as `r.message`. Each call then goes through the same
 validation and pre-queue gate as a direct execute, for the same caller, except
 consent: `run_script` asks for elevated consent, and every capability the
 script calls that asks for consent must be listed in `destructive`, which that

@@ -83,6 +83,7 @@ TSharedPtr<FJsonValue> ReadPath(const FString& Path, const FNames& Names, FStrin
         return nullptr;
     }
     TSharedPtr<FJsonValue> At = *Root;
+    TSharedPtr<FJsonObject> Outer; // the object At was read from
     for (int32 Step = 1; Step < Parts.Num(); ++Step)
     {
         const FString& Part = Parts[Step];
@@ -95,17 +96,26 @@ TSharedPtr<FJsonValue> ReadPath(const FString& Path, const FNames& Names, FStrin
         }
         else if (At.IsValid() && At->Type == EJson::Object)
         {
-            Next = At->AsObject()->TryGetField(Part);
+            // Wherever its contract puts a field: one a capability does not declare is folded under details, and one it
+            // comes to declare moves out of there. A path that names either place finds the other.
+            const TSharedPtr<FJsonObject> Own = At->AsObject();
+            const TSharedPtr<FJsonObject>* Folded = nullptr;
+            Next = Own->TryGetField(Part);
+            if (!Next.IsValid() && Own->TryGetObjectField(TEXT("details"), Folded)) Next = (*Folded)->TryGetField(Part);
+            if (!Next.IsValid() && Outer.IsValid() && Parts[Step - 1] == TEXT("details")) Next = Outer->TryGetField(Part);
+            if (!Next.IsValid() && Part == TEXT("details") && Step + 1 < Parts.Num()) Next = At;
+            Outer = Own;
         }
         if (!Next.IsValid())
         {
             TArray<FString> Fields;
             if (At.IsValid() && At->Type == EJson::Object)
             {
-                for (const auto& Field : At->AsObject()->Values)
-                {
-                    Fields.Emplace(*Field.Key);
-                }
+                // What details folds is read by its own name too, so it is named here.
+                const TSharedPtr<FJsonObject>* Folded = nullptr;
+                for (const auto& Field : At->AsObject()->Values) Fields.Emplace(*Field.Key);
+                if (At->AsObject()->TryGetObjectField(TEXT("details"), Folded))
+                    for (const auto& Field : (*Folded)->Values) Fields.AddUnique(FString(*Field.Key));
                 Fields.Sort();
             }
             OutError = FString::Printf(TEXT("%s has no %s%s"), *FString::Join(TArray<FString>(Parts.GetData(), Step), TEXT(".")), *Part,

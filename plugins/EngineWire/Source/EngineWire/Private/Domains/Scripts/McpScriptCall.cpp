@@ -267,7 +267,13 @@ bool FRunner::Settle(const FMcpCapturedResponse& Reply, int32 NewErrors, const T
     // What a direct execute returns: the declared output fields, the rest under details.
     const TSharedPtr<FJsonObject> Projected =
         McpProjectCanonicalOutput(Reply.Result.IsValid() ? Reply.Result : MakeShared<FJsonObject>(), OutputSchema);
-    Out = MakeShared<FJsonValueObject>(Projected.IsValid() ? Projected : MakeShared<FJsonObject>());
+    const TSharedPtr<FJsonObject> Fields = Projected.IsValid() ? Projected : MakeShared<FJsonObject>();
+    // Every step's message is read as r.message, whether or not the capability declares one among its fields.
+    if (!Reply.Message.IsEmpty() && !Fields->HasField(TEXT("message")))
+    {
+        Fields->SetStringField(TEXT("message"), Reply.Message);
+    }
+    Out = MakeShared<FJsonValueObject>(Fields);
     return Remember(Out);
 }
 } // namespace McpScript

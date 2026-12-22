@@ -25,10 +25,11 @@ bool CaptureGameViewWithUiForMcp(UGameViewportClient *Client, const TSharedPtr<F
     const TSharedPtr<SWindow> Window = ViewWidget.IsValid() ? Slate.FindWidgetWindow(ViewWidget.ToSharedRef()) : nullptr;
     FWidgetPath Path;
     // Slate's own screenshot asserts on a widget no window shows (a play view behind another tab, a minimised window).
-    if (!Window.IsValid() || !Window->IsVisible() || !Slate.GeneratePathToWidgetUnchecked(ViewWidget.ToSharedRef(), Path))
+    if (!Window.IsValid() || !Window->IsVisible() || Window->IsWindowMinimized() || !Slate.GeneratePathToWidgetUnchecked(ViewWidget.ToSharedRef(), Path))
     {
         OutError = TEXT("The play viewport is not on screen (hidden behind another tab, or its window is minimised), so its widget "
-                        "layer cannot be read; capture without includeUI for the scene alone.");
+                        "layer cannot be read: bring the window back with control_editor restore_editor_window, or capture without "
+                        "includeUI for the scene alone.");
         return false;
     }
     if (Client->Viewport && IsInGameThread() && !IsInRenderingThread())
