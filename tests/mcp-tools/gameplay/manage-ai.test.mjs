@@ -766,7 +766,7 @@ const testCases = [
     { scenario: 'ERROR: plan_crowd_schedule for clerks into the town\'s schedule Blueprint', toolName: 'manage_ai', arguments: { action: 'plan_crowd_schedule', schedule: CROWD_DAY, home: CROWD_HOME, objects: CROWD_OBJECTS, name: `${CROWD}Clerks`,
       blueprintPath: `${TEST_FOLDER}/BP_TownSchedule_${ts}`, agentBlueprint: `${TEST_FOLDER}/BP_CrowdClerk_${ts}`, spawnAgents: false }, expected: 'error|VARIABLE_TYPE_CONFLICT' },
     { scenario: 'ERROR: the refused plan left the clerk no seat obstacle', toolName: 'inspect', arguments: { action: 'get_component_details', blueprintPath: `${TEST_FOLDER}/BP_CrowdClerk_${ts}_Obstacle`,
-      componentName: 'CrowdObstacle' }, expected: 'error' },
+      componentName: 'CrowdObstacle' }, expected: 'error|BLUEPRINT_NOT_FOUND' },
     { scenario: 'Setup: the walker grows', toolName: 'manage_blueprint', arguments: { action: 'set_default', blueprintPath: `${TEST_FOLDER}/BP_CrowdWalker_${ts}`, propertyName: 'CollisionCylinder.CapsuleRadius', propertyValue: 50 }, expected: 'success' },
     { scenario: 'ERROR: plan_crowd_schedule for the grown walkers into the town\'s schedule Blueprint', toolName: 'manage_ai', arguments: { action: 'plan_crowd_schedule', schedule: CROWD_DAY, home: CROWD_HOME, objects: CROWD_OBJECTS, name: CROWD,
       blueprintPath: `${TEST_FOLDER}/BP_TownSchedule_${ts}`, agentBlueprint: `${TEST_FOLDER}/BP_CrowdWalker_${ts}`, spawnAgents: false }, expected: 'error|VARIABLE_TYPE_CONFLICT' },

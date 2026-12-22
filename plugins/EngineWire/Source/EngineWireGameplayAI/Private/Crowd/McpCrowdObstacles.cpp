@@ -197,15 +197,19 @@ UBlueprint* SeatObstacleBlueprint(const UBlueprint* Agent, FString& Error, FSeat
 	// Nothing of the obstacle collides, so the modifier takes its failsafe box: the agent's capsule, in a Null area.
 	const UCapsuleComponent* Capsule = Default->GetCapsuleComponent();
 	const FVector Extent = Capsule ? FVector(Capsule->GetScaledCapsuleRadius(), Capsule->GetScaledCapsuleRadius(), Capsule->GetScaledCapsuleHalfHeight()) : FVector(34.0, 34.0, 88.0);
-	if (Was.bHadModifier && Was.Extent.Equals(Extent) && Was.Area.Get() == UNavArea_Null::StaticClass())
+	const UPackage* Package = Obstacle->GetOutermost();
+	if (!Was.bHadModifier || !Was.Extent.Equals(Extent) || Was.Area.Get() != UNavArea_Null::StaticClass())
 	{
-		return Obstacle; // already this agent's obstacle: nothing to write
+		Was.bChanged = !Was.bMade;
+		Template->Modify();
+		Template->FailsafeExtent = Extent;
+		Template->SetAreaClass(UNavArea_Null::StaticClass());
+		FKismetEditorUtilities::CompileBlueprint(Obstacle);
 	}
-	Was.bChanged = !Was.bMade;
-	Template->Modify();
-	Template->FailsafeExtent = Extent;
-	Template->SetAreaClass(UNavArea_Null::StaticClass());
-	FKismetEditorUtilities::CompileBlueprint(Obstacle);
+	else if (!Package->IsDirty() && McpSafeOperations::McpPackageHasBackingFile(Package->GetName()))
+	{
+		return Obstacle; // already this agent's obstacle, and saved as such: nothing to write
+	}
 	if (!McpSafeAssetSave(Obstacle))
 	{
 		Error = FString::Printf(TEXT("Could not save %s."), *Path);
@@ -214,12 +218,17 @@ UBlueprint* SeatObstacleBlueprint(const UBlueprint* Agent, FString& Error, FSeat
 	return Obstacle;
 }
 
-void PutBackSeatObstacle(FSeatObstacleBefore& Before)
+FString PutBackSeatObstacle(FSeatObstacleBefore& Before)
 {
+	FString Left;
 	UBlueprint* Obstacle = Before.Obstacle.Get();
+	const FString Path = Obstacle ? Obstacle->GetPathName() : FString();
 	if (Obstacle && Before.bMade)
 	{
-		McpSafeOperations::McpDeleteAssetAndFile(Obstacle->GetPathName());
+		if (!McpSafeOperations::McpDeleteAssetAndFile(Path))
+		{
+			Left = FString::Printf(TEXT("%s, the seat obstacle this call made, could not be deleted: delete it."), *Path);
+		}
 	}
 	else if (Obstacle && Before.bChanged)
 	{
@@ -236,9 +245,13 @@ void PutBackSeatObstacle(FSeatObstacleBefore& Before)
 			Obstacle->SimpleConstructionScript->RemoveNode(Node);
 		}
 		FKismetEditorUtilities::CompileBlueprint(Obstacle);
-		McpSafeAssetSave(Obstacle);
+		if (!McpSafeAssetSave(Obstacle))
+		{
+			Left = FString::Printf(TEXT("%s, the agent's seat obstacle, is as it was in the editor but could not be saved so: save it."), *Path);
+		}
 	}
 	Before = FSeatObstacleBefore();
+	return Left;
 }
 
 FString CrowdNavmeshCutsObstacles(UWorld* World)

@@ -169,13 +169,13 @@ struct FSeatObstacleBefore
 	TWeakObjectPtr<UClass> Area;             // and its area class
 };
 /** The agent's seat obstacle Blueprint (at SeatObstaclePath: a CrowdObstacle nav modifier, Null area, the agent capsule's
- *  size), made or updated, compiled and saved; one already that size is left unwritten. FollowCrowdSchedule spawns one
+ *  size), made or updated, compiled and saved; one already that size, and saved so, is left unwritten. FollowCrowdSchedule spawns one
  *  where its agent settles. Null, Error (also when CheckSeatObstacle refuses). Before, when given, records what the call
  *  changed for PutBackSeatObstacle. */
 UBlueprint* SeatObstacleBlueprint(const UBlueprint* Agent, FString& Error, FSeatObstacleBefore* Before = nullptr);
 /** Puts back what SeatObstacleBlueprint changed (Before): an obstacle the call made is deleted, one it changed gets its
- *  earlier nav modifier back and is saved again. */
-void PutBackSeatObstacle(FSeatObstacleBefore& Before);
+ *  earlier nav modifier back and is saved again. Gives a sentence for the refusal on what could not be; empty when all was. */
+FString PutBackSeatObstacle(FSeatObstacleBefore& Before);
 /** Switches each Static navmesh of the level to Dynamic Modifiers Only, so those holes are cut in the game; returns
  *  each navmesh's mode by label. */
 FString CrowdNavmeshCutsObstacles(UWorld* World);
