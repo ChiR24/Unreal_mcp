@@ -35,6 +35,10 @@ FString DescribeDeclaringClasses(UClass* Class, const FString& Wanted);
 // name is a PROPERTY, which is a VariableGet/VariableSet node, not a function.
 FString SuggestMemberFix(UClass* Class, const FString& Wanted);
 
+// Why a variable a node names was not found: the component of the Blueprint whose property it is, with the class and
+// the wire such a node takes, else how another class's member is read.
+FString DescribeMissingVariable(const UBlueprint* Blueprint, const FString& Name, const FString& MemberClass);
+
 struct FActionContext
 {
     UEngineWireSubsystem* Subsystem = nullptr;
@@ -68,6 +72,9 @@ struct FActionContext
     void NameBlueprint(const TSharedPtr<FJsonObject>& Result, bool bChanged) const;
 
     UEdGraphNode* FindNode(const FString& Id) const;
+    // The nodes of every graph with this GUID, or with this start of it. bByName takes a node's name too, for a refusal to
+    // say which graphs have one, never to act on: K2Node_IfThenElse_0 is another node in every graph.
+    TArray<UEdGraphNode*> FindNodesAnywhere(const FString& Id, bool bByName = false) const;
     void SendNodeNotFound(const FString& Id) const;
     UEdGraphPin* FindPin(UEdGraphNode* Node, const FString& PinName) const;
 

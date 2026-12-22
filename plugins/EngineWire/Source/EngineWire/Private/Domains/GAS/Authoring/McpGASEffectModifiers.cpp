@@ -114,6 +114,7 @@ bool HandleGASEffectModifiers(const FGASRequestContext& Context, const FString& 
         FProperty* AttributeProperty = nullptr;
         UClass* OwningAttributeSetClass = nullptr;
         TArray<FString> AmbiguousOwners;
+        int32 ProjectOwners = 0;
         for (TObjectIterator<UClass> ClassIt; ClassIt; ++ClassIt)
         {
             UClass* Candidate = *ClassIt;
@@ -163,13 +164,17 @@ bool HandleGASEffectModifiers(const FGASRequestContext& Context, const FString& 
                         // once; two genuinely different properties still yield two owners.
                         const UClass* DeclaringClass = Found->GetOwnerClass();
                         const FString OwnerName = DeclaringClass ? DeclaringClass->GetName() : Candidate->GetName();
-                        // The project's own set first, so the refusal's example names it (a plugin's test set came first).
-                        if (McpGASModifierDetail::IsProjectClass(DeclaringClass ? DeclaringClass : Candidate) && !AmbiguousOwners.Contains(OwnerName))
+                        if (AmbiguousOwners.Contains(OwnerName))
                         {
-                            AmbiguousOwners.Insert(OwnerName, 0);
+                            continue;
                         }
-                        AmbiguousOwners.AddUnique(OwnerName);
-                        if (!AttributeProperty)
+                        // The project's own set first, so the refusal's example names it. When it is the project's only
+                        // one it is the one meant: an engine plugin's test set has a Health too, and the first effect of
+                        // nearly every run was refused for it. The reply's attributeSetClass says which set was bound.
+                        const bool bProjects = McpGASModifierDetail::IsProjectClass(DeclaringClass ? DeclaringClass : Candidate);
+                        AmbiguousOwners.Insert(OwnerName, bProjects ? 0 : AmbiguousOwners.Num());
+                        ProjectOwners += bProjects ? 1 : 0;
+                        if (!AttributeProperty || (bProjects && ProjectOwners == 1))
                         {
                             AttributeProperty = Found;
                             OwningAttributeSetClass = Candidate;
@@ -186,7 +191,7 @@ bool HandleGASEffectModifiers(const FGASRequestContext& Context, const FString& 
                 TEXT("ATTRIBUTE_NOT_FOUND"));
             return true;
         }
-        if (ClassQualifier.IsEmpty() && AmbiguousOwners.Num() > 1)
+        if (ClassQualifier.IsEmpty() && AmbiguousOwners.Num() > 1 && ProjectOwners != 1)
         {
             Bridge->SendAutomationError(RequestingSocket, RequestId,
                 FString::Printf(TEXT("Attribute '%s' exists on %d different AttributeSet classes (%s). Disambiguate with the qualified form, e.g. '%s.%s'."),

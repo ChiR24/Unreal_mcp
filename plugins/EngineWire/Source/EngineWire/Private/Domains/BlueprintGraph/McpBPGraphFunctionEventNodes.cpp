@@ -91,8 +91,8 @@ static bool TryCreateFunctionNode(
                 ? FString::Printf(
                       TEXT("Promotable operator '%s' resolved no math function. ")
                       TEXT("Use the reflected Kismet function name via memberName ")
-                      TEXT("(e.g. Multiply_VectorFloat, Multiply_FloatFloat, ")
-                      TEXT("Add_VectorVector, Subtract_FloatFloat, Greater_DoubleDouble); ")
+                      TEXT("(e.g. Multiply_VectorFloat, Multiply_DoubleDouble, ")
+                      TEXT("Add_VectorVector, Subtract_DoubleDouble, Greater_DoubleDouble); ")
                       TEXT("bare words like 'multiply' resolve nothing."),
                       *MemberName)
                 : DescribeMissingFunction(Context.Blueprint, MemberName, MemberClass,

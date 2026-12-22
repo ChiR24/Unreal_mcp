@@ -19,6 +19,20 @@ void FActionContext::SendError(
 
 void FActionContext::SendNodeNotFound(const FString& Id) const
 {
+    TArray<FString> Graphs;
+    for (const UEdGraphNode* Node : FindNodesAnywhere(Id, true))
+    {
+        if (Node->GetGraph() && Node->GetGraph() != TargetGraph && Graphs.Num() < 8) // one here is a start two nodes share
+        {
+            Graphs.AddUnique(Node->GetGraph()->GetName());
+        }
+    }
+    if (Graphs.Num() > 0)
+    {
+        SendError(FString::Printf(TEXT("Node '%s' is not in graph %s but in %s: pass that graphName."), *Id,
+                                  TargetGraph ? *TargetGraph->GetName() : TEXT("?"), *FString::Join(Graphs, TEXT(" and in "))), TEXT("NODE_NOT_FOUND"));
+        return;
+    }
     // A bare "Node not found." sent callers back to a GUID copied from the Blueprint this
     // one was duplicated from; a duplicate gets new GUIDs but keeps every node name.
     SendError(

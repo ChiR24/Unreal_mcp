@@ -147,10 +147,14 @@ bool McpCheckEditorStateGate(const FMcpCapabilityRecord& Record, FString& OutCod
 	if (bPlaying && !Record.Effect.Equals(TEXT("read"), ESearchCase::IgnoreCase) && !AllowsPlayState(*States))
 	{
 		OutCode = TEXT("EDITOR_STATE_MISMATCH");
+		// A script or an editor tool is sent during Play to read a value of the running game, which the reads take.
+		const bool bMayRead = Record.Id == TEXT("system_control.execute_python") || Record.Id.StartsWith(TEXT("control_editor.call_editor_tool"));
 		OutMessage = FString::Printf(
 			TEXT("'%s' changes the editor and runs only outside Play In Editor (editor states: %s); call again once Play "
-				"has ended. %s"),
-			*Record.Id, *FString::Join(Names, TEXT(", ")), *McpPlaySession::WhosePlay(Caller));
+				"has ended. %s%s"),
+			*Record.Id, *FString::Join(Names, TEXT(", ")), *McpPlaySession::WhosePlay(Caller),
+			bMayRead ? TEXT(" To read the running game now: inspect get_property (one value), control_actor sample_motion (values "
+				"over time) or manage_gas get_live_gas_state (attributes, tags and effects).") : TEXT(""));
 		return false;
 	}
 	if (bAllowsEdit || bPlaying)

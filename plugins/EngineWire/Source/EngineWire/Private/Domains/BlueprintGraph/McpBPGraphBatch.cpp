@@ -159,8 +159,7 @@ FString PrecheckSteps(const FActionContext& Context, const TArray<TSharedPtr<FJs
             !(Context.Blueprint->GeneratedClass && Context.Blueprint->GeneratedClass->FindPropertyByName(Variable)))
         {
             OutCode = TEXT("VARIABLE_NOT_FOUND");
-            return FString::Printf(TEXT("Variable '%s' not found in the Blueprint, its components or any parent "
-                                        "class, and no earlier add_variable step declares it."), *Member);
+            return DescribeMissingVariable(Context.Blueprint, Member, MemberClass) + TEXT(" No earlier add_variable step declares it.");
         }
         const FString Behaviour = PrecheckBehaviourNode(Context, NodeType, Member, MemberClass, Declared, OutCode,
                                                        GetJsonStringField(*Step, TEXT("pinName")));

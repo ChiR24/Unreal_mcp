@@ -8,6 +8,25 @@
 namespace McpBlueprintGraphHandlers
 {
 
+// The nodes of Graph whose GUID is Id or starts with it. Callers often quote a shortened GUID, so 8 or more of its hex
+// digits are taken, and so is the id read_graph_as_code prints (n and 6 or more of them). Any other text finds none.
+static void AddNodesByGuid(const UEdGraph* Graph, const FString& Id, TArray<UEdGraphNode*>& Out)
+{
+    const FString Start = McpGraphCode::IsNodeTag(Id) ? Id.Mid(1) : Id;
+    bool bHex = Start.Len() >= 8 || Start.Len() < Id.Len();
+    for (const TCHAR C : Start)
+    {
+        bHex = bHex && FChar::IsHexDigit(C);
+    }
+    for (UEdGraphNode* Node : Graph->Nodes)
+    {
+        if (bHex && Node && Node->NodeGuid.ToString().StartsWith(Start, ESearchCase::IgnoreCase))
+        {
+            Out.AddUnique(Node);
+        }
+    }
+}
+
 UEdGraphNode* FActionContext::FindNode(const FString& Id) const
 {
     if (Id.IsEmpty())
@@ -25,41 +44,35 @@ UEdGraphNode* FActionContext::FindNode(const FString& Id) const
         }
     }
 
-    // QoL: callers often quote a shortened GUID. Accept an UNAMBIGUOUS
-    // GUID-prefix of at least 8 hex chars; anything ambiguous stays
-    // not-found (the full 32-hex id is always available via
-    // get_graph_details). Non-hex ids keep exact-name-only semantics.
-    // The id read_graph_as_code prints (n and 6 or more hex digits of the GUID) is taken the same way.
-    const FString Prefix = McpGraphCode::IsNodeTag(Id) ? Id.Mid(1) : Id;
-    if ((Prefix.Len() >= 8 || Prefix.Len() < Id.Len()) && Prefix.Len() < 32)
+    // A start two nodes share finds neither: the full 32-digit id is always available (inspect_graph).
+    TArray<UEdGraphNode*> Found;
+    AddNodesByGuid(TargetGraph, Id, Found);
+    return Found.Num() == 1 ? Found[0] : nullptr;
+}
+
+TArray<UEdGraphNode*> FActionContext::FindNodesAnywhere(const FString& Id, bool bByName) const
+{
+    TArray<UEdGraph*> Graphs;
+    if (Blueprint)
     {
-        bool bHexLike = true;
-        for (const TCHAR C : Prefix)
+        Blueprint->GetAllGraphs(Graphs);
+    }
+    TArray<UEdGraphNode*> Found;
+    for (const UEdGraph* Graph : Graphs)
+    {
+        if (Graph)
         {
-            if (!FChar::IsHexDigit(C))
+            AddNodesByGuid(Graph, Id, Found);
+            for (UEdGraphNode* Node : Graph->Nodes)
             {
-                bHexLike = false;
-                break;
-            }
-        }
-        if (bHexLike)
-        {
-            UEdGraphNode* UniqueMatch = nullptr;
-            for (UEdGraphNode* Node : TargetGraph->Nodes)
-            {
-                if (Node && Node->NodeGuid.ToString().StartsWith(Prefix, ESearchCase::IgnoreCase))
+                if (bByName && Node && Node->GetName().Equals(Id, ESearchCase::IgnoreCase))
                 {
-                    if (UniqueMatch)
-                    {
-                        return nullptr;
-                    }
-                    UniqueMatch = Node;
+                    Found.AddUnique(Node);
                 }
             }
-            return UniqueMatch;
         }
     }
-    return nullptr;
+    return Found;
 }
 
 UEdGraphPin* FActionContext::FindPin(
@@ -229,6 +242,18 @@ bool PrepareBlueprintAndGraph(FActionContext& Context, bool bRequireGraph)
     FString GraphName;
     Context.Payload->TryGetStringField(TEXT("graphName"), GraphName);
     Context.TargetGraph = FindTargetGraph(Context.Blueprint, GraphName);
+    // With no graph named, the node says which: a function graph's node was looked for in the event graph alone.
+    FString NodeId = McpGetFirstStringField(Context.Payload, {TEXT("nodeId"), TEXT("nodeGuid"), TEXT("fromNodeId"), TEXT("sourceNode")});
+    const TArray<TSharedPtr<FJsonValue>>* NodeIds = nullptr;
+    if (NodeId.IsEmpty() && Context.Payload->TryGetArrayField(TEXT("nodeIds"), NodeIds) && NodeIds && NodeIds->Num() > 0)
+    {
+        McpHandlerUtils::TryGetJsonValueString((*NodeIds)[0], NodeId);
+    }
+    if (GraphName.IsEmpty() && !(Context.TargetGraph && Context.FindNode(NodeId)))
+    {
+        const TArray<UEdGraphNode*> Held = Context.FindNodesAnywhere(NodeId);
+        Context.TargetGraph = Held.Num() == 1 ? Held[0]->GetGraph() : Context.TargetGraph;
+    }
     if (!Context.TargetGraph && bRequireGraph)
     {
         Context.SendError(DescribeMissingGraph(Context.Blueprint, GraphName), TEXT("GRAPH_NOT_FOUND"));

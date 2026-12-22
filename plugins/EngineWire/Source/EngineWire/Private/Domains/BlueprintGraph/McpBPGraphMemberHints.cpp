@@ -2,6 +2,7 @@
 // declare it, or a memberClass that resolved nothing.
 #include "Domains/BlueprintGraph/McpBPGraphPrivate.h"
 
+#include "Components/ActorComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -78,6 +79,41 @@ FString DescribeMissingFunction(UBlueprint* Blueprint, const FString& MemberName
     }
     return FString::Printf(TEXT("Function '%s' not found.%s To find a function by what it does: inspect_graph info "
                                 "functions, words saying what the node should do."), *MemberName, *Hint);
+}
+
+// A Character's MaxWalkSpeed was "not found in the Blueprint, its components or any parent class", though its
+// CharacterMovement has it: a component's property is a node of the class that declares it, wired to the component.
+FString DescribeMissingVariable(const UBlueprint* Blueprint, const FString& Name, const FString& MemberClass)
+{
+    const FString Missing = FString::Printf(TEXT("Variable '%s' not found %s."), *Name, MemberClass.IsEmpty()
+        ? TEXT("in the Blueprint or any parent class") : *(TEXT("on memberClass ") + MemberClass));
+    const UClass* Own = Blueprint && MemberClass.IsEmpty() ? Blueprint->GeneratedClass.Get() : nullptr;
+    const UClass* Declarer = nullptr;
+    TArray<FString> Holders;
+    for (TFieldIterator<FObjectProperty> It(Own); It && Holders.Num() < 5; ++It)
+    {
+        const UClass* Held = It->PropertyClass;
+        const FProperty* Member = Held && Held->IsChildOf(UActorComponent::StaticClass()) && It->HasAnyPropertyFlags(CPF_BlueprintVisible)
+            ? Held->FindPropertyByName(FName(*Name)) : nullptr;
+        if (Member && Member->HasAnyPropertyFlags(CPF_BlueprintVisible) && (!Declarer || Declarer == Member->GetOwnerClass()))
+        {
+            Declarer = Member->GetOwnerClass();
+            Holders.Add(It->GetName());
+        }
+    }
+    if (Declarer)
+    {
+        const bool bOne = Holders.Num() == 1;
+        return Missing + FString::Printf(TEXT(" Its component%s %s %s it: give this node memberClass '%s', and connect a VariableGet "
+                                              "of %s to its self pin."),
+            bOne ? TEXT("") : TEXT("s"), *FString::Join(Holders, TEXT(", ")), bOne ? TEXT("has") : TEXT("have"),
+            *Declarer->GetName(), bOne ? *Holders[0] : TEXT("the one meant"));
+    }
+    // A small model asked an ability for CharacterMovement: say how another class's member is read.
+    return Missing + TEXT(" A member of another class is read with memberClass naming the class that declares it (a "
+                          "Character's CharacterMovement: /Script/Engine.Character; that component's MaxWalkSpeed: "
+                          "/Script/Engine.CharacterMovementComponent), its self pin wired to an object of that "
+                          "class (from a Cast).");
 }
 
 // The name may be exactly right and live on another class: a function library

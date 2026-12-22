@@ -5,6 +5,7 @@
 #include "Domains/BlueprintGraph/Slice/McpBPSlice.h"
 
 #include "EdGraphSchema_K2.h"
+#include "Engine/MemberReference.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "Kismet/KismetStringLibrary.h"
@@ -81,6 +82,12 @@ UFunction* ResolveGraphCallFunction(UBlueprint* Blueprint, const FString& Member
             return nullptr;
         }
         UFunction* Function = FindCallableNamed(OutResolvedClass, MemberName);
+        // A name the engine has since changed, by its own list of renames, the one old Blueprints load through:
+        // Multiply_FloatFloat is Multiply_DoubleDouble since UE 5.0, and its refusal pointed at an exponent function.
+        if (!Function)
+        {
+            Function = FMemberReference::FindRemappedField<UFunction>(OutResolvedClass, FName(*MemberName));
+        }
         if (!Function && OutResolvedClass->IsChildOf(UBlueprintFunctionLibrary::StaticClass()))
         {
             Function = FindUniqueLibraryFunction(MemberName);
@@ -98,6 +105,14 @@ UFunction* ResolveGraphCallFunction(UBlueprint* Blueprint, const FString& Member
     for (UClass* Candidate : Defaults)
     {
         if (UFunction* Function = Candidate ? FindCallableNamed(Candidate, MemberName) : nullptr)
+        {
+            return Function;
+        }
+    }
+    // Renames last: a name some class still declares is never taken for an old one.
+    for (UClass* Candidate : Defaults)
+    {
+        if (UFunction* Function = Candidate ? FMemberReference::FindRemappedField<UFunction>(Candidate, FName(*MemberName)) : nullptr)
         {
             return Function;
         }
