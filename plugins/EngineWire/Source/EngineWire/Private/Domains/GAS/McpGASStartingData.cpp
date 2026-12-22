@@ -120,8 +120,11 @@ bool HandleGASStartingData(const FGASRequestContext& Context, const FString& Sub
     }
     if (bTableCreated && !McpSafeOperations::McpSafeAssetSave(Table))
     {
+        // Not left in memory: the next call would take it for a table that was there, and never save it.
+        const FString TablePath = Table->GetPathName();
+        McpSafeOperations::McpDeleteAssetAndFile(TablePath);
         return Refuse(FString::Printf(TEXT("The starting-value table %s could not be written to disk (read-only, or held by source control), so the "
-            "Blueprint was left as it was."), *Table->GetPathName()), TEXT("SAVE_FAILED"));
+            "Blueprint was left as it was."), *TablePath), TEXT("SAVE_FAILED"));
     }
 
     Context.BlueprintCleanBefore = Blueprint->GetPackage()->IsDirty() ? 0 : 1;
