@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## 🏷️ [Unreleased]
 
 > [!NOTE]
-> Everything on `dev` since the `v0.6.1-beta-c` tag. The catalog grows from 783 to 795 capability records (1,967 to 1,979 callable `{tool, action}` pairs).
+> Everything on `dev` since the `v0.6.1-beta-c` tag. The catalog grows from 783 to 795 capability records (1,967 to 1,980 callable `{tool, action}` pairs).
 
 <details>
 <summary><b>✨ Added</b></summary>
@@ -23,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Guards and squads** (#808): `compile_stealth` guards see by the light on their target and hear footfalls through walls; `compile_squad_tactics` soldiers fight by an HTN plan (cover, suppression, bounds, escorts).
 - **Questions to a long list** (#808): a paged list keeps its rows behind `page.handle`, and `system_control query_result` filters, sorts, groups, aggregates or compares them, or runs a Datalog rule over them, without the call running again.
 - **An import whose file comes with the call** (#808): `manage_asset import` `sourceData`, up to 3 MB.
+- **A describe of one family member**: a describe by a member's own action (`manage_gas` + `set_effect_stacking`) answers that member of a folded family alone: the parameters it reads, each in the member's own words where members share a name but not a meaning (`amount` is bloom for one and a share of the screen for another), what it requires, what it answers with (what its own examples show included; a list shortened to one member is not marked closed), its own examples as the calls it sends (the one its own record wrote first, none of another member's; every member has one, and each is checked to be a call the member accepts), the selector pinned in the execute call (and required where leaving it out would run another member) and the other members by name, at about a third of the family's contract for a typical member. A family's search row describes a member next when the request names one (`extrude` by its one word, `find_by_tag` without its `by`; never one when the request asks for a sibling by its first word), and a clear first hit's signature and example are then that member's, not the family's first.
+- **A class read that fits**: `inspect_class` lists the properties a class itself declares and counts what it inherits per ancestor (`inheritedProperties`), where it listed up to 200 with every default (36 KB for a Character, the largest reply of a small-model run). `inherited` lists the rest, and `propertyNames` lists the ones named or every one whose name holds a word (`speed`), with `missingProperties` for what matches nothing. Each row carries its default as `defaultValue`; the separate `defaultProperties` object is gone, so a long listing pages by rows.
+- **Ability system on an actor**: `manage_gas configure_asc` with `setting: attribute_set` gives an actor Blueprint's Ability System Component an attribute set, through the engine's starting data and the table of starting values it needs, so its actors hold the attributes from the moment they spawn (each member of `configure_asc` names the component it used, `componentName`, and says so in its own describe); `configure_gameplay_effect` takes `executeOnApplication`, its stacking and period parameters say what each choice does in play, and a stacking periodic effect that executes at every application says so in its reply (`note`).
+- **A run that reads gameplay attributes**: `sample_motion`'s `propertyNames` and `startWhen` read a gameplay attribute of the actor's ability system by its name (`"Health"`) as a number, which a `judge` clause can compare and a run can start on.
+- **Player in the picture**: `control_actor sample_motion` takes `picture`, or a judge clause such as `outOfPicture < 0.15`: whether the player still sees the actor at every sample, and when it left the screen, for how long and past which edge.
 
 </details>
 
@@ -34,6 +39,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Nothing is cut silently** (#808): a reply that leaves entries out says how many.
 - **Search** splits the names in each summary once instead of on every search; rankings are unchanged (#848).
 - **Connect AI apps** comes first on both EngineWire settings pages, where the **MCP** item in the status bar leads. One button switches remote access on and makes the one-time link, and the status bar says while remote access is on.
+- **Reply limits follow what a call keeps**: with `options.select` or `options.omit`, the `maxReplyChars` ceiling, the 100k limit and every page are sized on what the call keeps: a few fields of a large result are answered, not refused, a page of the longest list the call keeps holds as many rows as their kept fields fill, and a page's `nextCall` repeats both options. A `RESULT_TOO_LARGE` refusal suggests `select` and `aggregate`, with the capability's own field names, before any parameter, and a call that changed something is answered without its largest fields (each named in `cuts`) instead of refused.
+- **Examples are calls**: a describe's examples are the calls themselves (no `action` inside the input, which the call names and execute refused there for a family's member; a family's example names its member by the selector), so each can be sent as `params`.
+- **Refusals name the next step**: params sent with no tool or capability point at the one capability that declares them all; parameters wrapped in a second `params` are told to move up a level and get that call as their next call; a native class path sent where an asset is asked for is told it names a class (`inspect_class` reads one); a graph node for a component's property (`MaxWalkSpeed` on a Character) is told which component has it and the `memberClass` to give; a script or editor tool refused during Play is told which reads take a value of the running game.
+- **Names keep room for what the engine adds**: a string with no declared limit is held to 959 characters (was 1023), which leaves a name room for the prefixes and suffixes the engine adds to it, and the WebSocket bridge holds its strings to the same limits.
+
+</details>
+
+<details>
+<summary><b>🛡️ Security</b></summary>
+
+- **Masking**: a credential in a result stays masked however the reply is shaped: by `options.select`, by `options.aggregate`, by `system_control query_result`, or in the verdict of an `options.expect` assertion. What a credential held before a change is masked as well, and so is one written after `==`, `=>` or `:=` in a line of text.
+- **The local port takes JSON, and a loopback name that is one**: a `POST` to `/mcp` must be `application/json` (`415` otherwise) on both doors. A page of another site can make a browser post a form or `text/plain` without asking first, never JSON, so this holds where a browser sends no `Origin` and the capability token is switched off. A request without a token must name this machine with a port or nothing after it (`localhost:evil.test`, `[::1]evil.test` and an empty `Host` no longer count as loopback), and `Via`, every `X-Forwarded-*` and the common edges' client-address headers now mark it forwarded. Covered by a test that asks the editor's own port over a real connection.
 
 </details>
 
@@ -48,6 +65,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Image comparisons** of a small picture seen large no longer come out undefined (#807).
 - **`simulate_input`** leaves EngineWire's own controls to you: it refuses a click or a key press on the EngineWire settings pages, on Connect AI apps and on the notifications that ask for your approval.
 - **Deleting a folder of actor files** in an open World Partition map works once its actors are gone, and `manage_asset list` leaves removed actors out (#849).
+- **Windows**: in a C++ project the plugin compiles and links with MSVC again, with no warnings (UE 5.8.3, Visual Studio 2026). There loudness is measured again (it came back unset), a bridge connection dropped before its upgrade no longer holds the thread that dropped it, closing a TLS bridge connection no longer waits for a write stuck on a peer that stopped reading, no library handle the engine did not count is freed (the CP-SAT self-test closed the editor that way), and a copy of the OR-Tools library that is no library (a download cut short) is passed over without Windows' "Bad Image" box, which held the editor until someone clicked it.
+- **The plugin archive**: `scripts/package-plugin.mjs` builds every bridge plugin again: a bridge that requires another bridge is built after it and against it (`EngineWireUSDStage` needs `EngineWireUSD`), and `EngineWireZoneGraph` links on Windows.
+- **Blueprint code and graphs**: `write_graph_from_code` refuses a bound value no statement reads instead of leaving a node wired to nothing, and takes a Blueprint's asset path on a class pin; a `build_graph` connect step takes a node with its pin beside it (`fromPinName`, `toPinName`); a call node takes a function by the name it had before the engine renamed it (`Multiply_FloatFloat`); a node id, or the first 8 characters or more of one, sent with no `graphName` is found in whichever graph holds it, and the refusal of a node's name lists the graphs that have one.
+- **Gameplay Effects**: `set_effect_duration` without a `durationType` keeps the type the effect has, where a call that sent only a period or `executeOnApplication` made a lasting effect Instant. HasDuration without a duration, and a fixed magnitude without a value, are refused instead of written as 0, and `add_effect_modifier` takes `targetAttribute` in place of `attributeName`, as its text says.
+- **Volumes on an actor**: `create_volume` with `actorPath` uses the place and name sent with it, which it dropped without a word.
+- **Limits say so**: what a call left out or overstepped without a word is refused with the reason: more than one player in a standalone Play, more than 600 frames of `step_frame`, variable metadata or flags with none given, an empty list of component operations.
+- **Effect modifiers**: a bare attribute name (`Health`) that the project's attribute set shares with an engine plugin's binds the project's own, where it was refused as ambiguous.
+- **Assets and widgets**: `list` counts its folders on every page; a `set_style` property read answers its value.
+- **Search**: ability-system requests (an ability task, an ability's tags, activation by tag, an attribute's value in Play) find their capability.
+- **The proxy's crash notice**: the stdio proxy and `doctor` name the call the editor died in also when `UNREAL_MCP_URL` names that editor's port outright.
+- **Modular rigs on the UE 5.9 preview**: `assemble_modular_rig`'s proof reads each element's mirror and axis metadata there too.
+- **Test runs**: `run_build` with `kind: tests` times a whole test, and refuses a second run while one is in progress (the two took turns, and tests went "not run").
+- **The editor's selection**: an actor a call destroys while it is selected leaves the selection. What stayed of it froze the editor for seconds at the next undo or Play.
+- **Biome landmarks**: a layout that cannot exist names the landmarks that rule each other out also when time runs out on a finer grid, where it said only that none was found in time.
+- **Path limits**: a caller held to some of the project's paths is no longer told that the open level was withheld once a navigation probe has run.
+- **Play with a Blueprint that does not compile**: a call that starts Play no longer stops at the editor's "Are you sure you want to Play in Editor?" dialog, which held every call until someone clicked. Play goes on, and the reply's warnings name the Blueprint. The user's own Play still asks.
+- **Why an actor is not seen**: `inspect explain` judges what is in view by the picture itself. An actor below or above a wide picture was called in view, by a round cone of half the field of view, a pawn that carries its camera was always called too near to it, and a Character with no mesh set was said to draw. In a flat viewport (top, front, side) it says there is no camera to judge from.
+- **Stepping Play**: `step_frame` runs every frame it reports. Ten steps ran nine, or eight inside a script, and the reply said ten; a Play that ends or stops ticking on the way is now said with the frames that did run.
+- **Task results**: `configure` answers `get_task_result` and `cancel_task`, as `execute` does.
+- **Receipts**: a package a call made and renamed away before it answered is no longer listed under `changes` (a rig build listed the engine factory's package beside the mesh as well as the rig it was asked for).
+
+</details>
+
+<details>
+<summary><b>⚠️ Migration</b></summary>
+
+- **`POST /mcp` needs `Content-Type: application/json`**: every MCP client and the stdio proxy send it; a hand-written request without it (`curl -d` alone posts a form) is answered `415`. `inspect_class` gives a property's default as `defaultValue` in its row (the `defaultProperties` object is gone) and lists inherited properties only with `inherited` or `propertyNames`.
 
 </details>
 
