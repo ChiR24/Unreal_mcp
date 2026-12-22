@@ -44,6 +44,19 @@ describe('init', () => {
     expect(config.servers['unreal-engine']).toEqual({ type: 'stdio', command: 'cmd', args: ['/c', 'npx', '-y', PACKAGE.name] });
   });
 
+  it('makes the config and its folder when there is none', () => {
+    expect(runInit(['cursor', '--write'], { cwd: folder, env, platform: 'linux' }).written).toBe(true);
+    expect(read(join(folder, '.cursor', 'mcp.json')).mcpServers['unreal-engine']).toEqual({ command: 'npx', args: ['-y', PACKAGE.name] });
+  });
+
+  it('leaves a config it cannot read alone, saying why and showing the entry to add by hand', () => {
+    mkdirSync(join(folder, '.mcp.json')); // a folder: reading it fails, and not because it is missing
+    const result = runInit(['claude', '--write'], { cwd: folder, env, platform: 'linux' });
+    expect(result).toMatchObject({ ok: false, written: false, file: join(folder, '.mcp.json') });
+    expect(result.message).toContain('could not be read (EISDIR');
+    expect(JSON.parse(result.content).mcpServers['unreal-engine']).toEqual({ command: 'npx', args: ['-y', PACKAGE.name] });
+  });
+
   it('finds the project from a .uproject in the current folder, else says it left it out', () => {
     expect(runInit(['cursor'], { cwd: folder, env, platform: 'linux' }).message).toContain('UE_PROJECT_PATH is left out');
     writeFileSync(join(folder, 'Demo.uproject'), '{}');

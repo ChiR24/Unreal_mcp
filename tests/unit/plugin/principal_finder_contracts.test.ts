@@ -10,6 +10,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { isTestSource } from './plugin-contract-fixtures.js';
 
 const plugins = resolve(process.cwd(), 'plugins');
 const privateRoot = resolve(plugins, 'EngineWire/Source/EngineWire/Private');
@@ -33,7 +34,7 @@ const characterSources = (): string[] =>
     .filter((file) => CHARACTER_ROOTS.some((root) => file.startsWith(root)))
     .filter((file) => /\.(cpp|h)$/u.test(file))
     .filter((file) => !/\/(Intermediate|Binaries|ThirdParty|Generated)\//u.test(file))
-    .filter((file) => !/\/Tests\/|Tests\.cpp$/u.test(file));
+    .filter((file) => !isTestSource(file));
 const stripAll = (source: string): string => source.replace(/\/\*[\s\S]*?\*\//gu, ' ').replace(/\/\/[^\n]*/gu, ' ');
 
 // The loops a TActorIterator drives: each for header with its body (a braced block, or one statement), and the name of

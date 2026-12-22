@@ -11,7 +11,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { sliceBetween } from './plugin-contract-fixtures.js';
+import { isTestSource, sliceBetween } from './plugin-contract-fixtures.js';
 
 const plugins = resolve(process.cwd(), 'plugins');
 const EW = 'EngineWire/Source/EngineWire/Private/';
@@ -104,7 +104,7 @@ const sources = (): string[] =>
     .map((file) => file.replaceAll('\\', '/'))
     .filter((file) => /\.(cpp|h)$/u.test(file))
     .filter((file) => !/\/(Intermediate|Binaries|ThirdParty|Generated)\//u.test(file))
-    .filter((file) => !/\/Private\/Tests\/|Tests\.cpp$/u.test(file));
+    .filter((file) => !isTestSource(file));
 
 const GUARD = `${EW}Domains/Play/McpPlayGuard.cpp`;
 // The guard's table: "tool action" -> how it reaches a session.

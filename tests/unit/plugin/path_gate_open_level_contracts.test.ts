@@ -10,7 +10,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { sliceBetween } from './plugin-contract-fixtures.js';
+import { isTestSource, sliceBetween } from './plugin-contract-fixtures.js';
 
 const plugins = resolve(process.cwd(), 'plugins');
 const privateRoot = join(plugins, 'EngineWire/Source/EngineWire/Private');
@@ -120,7 +120,7 @@ const sources = (): string[] =>
     .map((file) => file.replaceAll('\\', '/'))
     .filter((file) => /\.(cpp|h)$/u.test(file))
     .filter((file) => !/\/(Intermediate|Binaries|ThirdParty|Generated)\//u.test(file))
-    .filter((file) => !/\/Tests\/|Tests\.cpp$/u.test(file)));
+    .filter((file) => !isTestSource(file)));
 const read = new Map<string, string>();
 const sourceOf = (file: string): string => {
   let text = read.get(file);

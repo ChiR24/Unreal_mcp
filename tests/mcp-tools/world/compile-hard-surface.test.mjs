@@ -15,7 +15,6 @@ const ts = Date.now();
 const DIR = `/Game/MCPTest/HardSurface_${ts}`;
 const PANEL = `${DIR}/SM_Panel`;
 const CAGE = `${DIR}/SM_Cage`;
-const CUT = `${DIR}/SM_CubeCut`;
 const FLUSH_M = `${DIR}/SM_FlushManifold`;
 const FLUSH_E = `${DIR}/SM_FlushEngine`;
 const LABEL = `HS_Panel_${ts}`;

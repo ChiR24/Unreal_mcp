@@ -133,8 +133,15 @@ function declaredName(header: string): string | undefined {
     ?? /^using (\w+) =/u.exec(text)?.[1]
     ?? (/^typedef\b/u.test(text) ? /(\w+)\s*(?:\[[^\]]*\])?$/u.exec(text)?.[1] : undefined);
   if (typeName) return typeName;
+  // template arguments go innermost first until none is left, with the parentheses inside them (TFunction<void(int32)>):
+  // what stays of a nested list hides the name, behind its own '(' or before a '=' (`typename = TEnableIf<TFoo<T>::Value>`)
+  let bare = text;
+  for (let before = ''; bare !== before;) {
+    before = bare;
+    bare = bare.replace(/([<(][^<>()]*)\([^()]*\)/gu, '$1').replace(/<[^<>()]*>/gu, '');
+  }
   // the declarator ends at the initializer (a default argument's '=' sits inside the parentheses, after the name)
-  const declarator = text.replace(/<[^<>()]*>/gu, '').split(/(?<![=!<>])=(?!=)/u)[0].trim();
+  const declarator = bare.split(/(?<![=!<>])=(?!=)/u)[0].trim();
   const call = /([A-Za-z_]\w*)\s*\(/u.exec(declarator);
   if (call) {
     const before = declarator.slice(0, call.index).trim();
@@ -185,6 +192,20 @@ describe('plugin source compiles on every supported compiler', () => {
       }
     }
     expect(hits).toEqual([]);
+  });
+
+  it('reads the declared name behind template arguments, however they nest', () => {
+    for (const header of [
+      'template <typename T, typename = TEnableIf<TIsDerivedFrom<T, UObject>::Value>> T* Handle(UWorld* World)',
+      'template <typename T, typename = decltype(DeclVal<T>().Num())> int32 Handle(const T& In)',
+      'template <int32 N = (1 << 3)> int32 Handle()',
+      'static TFunction<void(int32)> Handle(const FString& Name)',
+      'static TMap<FName, TFunction<bool(const TArray<int32>&)>> Handle',
+      'inline auto Handle(TFunctionRef<void(int32)> Each) -> TArray<TArray<int32>>',
+    ]) {
+      expect(declaredName(header), header).toBe('Handle');
+    }
+    expect(declaredName('bool operator<(const FKey& A, const TArray<TArray<int32>>& B)')).toBeUndefined();
   });
 
   it('declares no file-scope name that macOS declares in the global namespace', () => {

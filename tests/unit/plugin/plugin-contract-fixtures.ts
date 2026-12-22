@@ -14,6 +14,16 @@ export function countPureLines(source: string): number {
     .length;
 }
 
+/**
+ * Whether a plugin source, named from plugins/ or from a module's Private/, is automation tests or what they share: a
+ * *Tests.cpp beside the code it tests, or anything in a folder named Tests. Domains/Play/Tests is the play-test feature
+ * instead, held to the contracts like any other.
+ */
+export function isTestSource(file: string): boolean {
+  const path = file.replaceAll('\\', '/');
+  return path.endsWith('Tests.cpp') || (/(?:^|\/)Tests\//u.test(path) && !/(?:^|\/)Domains\/Play\/Tests\//u.test(path));
+}
+
 /** Slices between the first occurrence of `start` and the `end` that follows it. */
 export function sliceBetween(source: string, start: string, end: string): string {
   const from = source.indexOf(start);

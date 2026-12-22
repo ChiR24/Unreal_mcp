@@ -4,7 +4,7 @@
  * an "unreal-engine" entry already there is replaced. Project files go in the current folder; Codex keeps one config in
  * the user's home, and a section already there is left for the user to edit (its TOML is not rewritten).
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 
@@ -23,6 +23,9 @@ const NAME = 'unreal-engine';
 
 export interface InitOptions { cwd?: string; home?: string; env?: NodeJS.ProcessEnv; platform?: string }
 export interface InitResult { ok: boolean; file: string; content: string; written: boolean; message: string }
+
+/** Nothing was written, and why; content is what to add by hand. */
+const refused = (message: string, file = '', content = ''): InitResult => ({ ok: false, file, content, written: false, message });
 
 /** The project folder: --project, else UE_PROJECT_PATH, else the current folder when it holds a .uproject. */
 export function projectFor(argument: string | undefined, cwd: string, env: NodeJS.ProcessEnv): string | undefined {
@@ -72,25 +75,30 @@ export function runInit(argv: readonly string[], options: InitOptions = {}): Ini
     else if (!argv[index].startsWith('--')) name ??= argv[index];
   }
   const client = name ? CLIENTS[name] : undefined;
-  if (!client) {
-    return { ok: false, file: '', content: '', written: false, message: `usage: ${PACKAGE.name} init <${Object.keys(CLIENTS).join('|')}> `
-      + '[--project <folder>] [--write]' };
-  }
+  if (!client) return refused(`usage: ${PACKAGE.name} init <${Object.keys(CLIENTS).join('|')}> [--project <folder>] [--write]`);
   const project = projectFor(projectArg, cwd, env);
   const file = join(client.home ? options.home ?? homedir() : cwd, client.file);
-  const existing = existsSync(file) ? readFileSync(file, 'utf8') : undefined;
-  let content: string;
+  const entry = serverEntry(client, project, platform);
+  // A config holding this server alone: what a missing file gets, and what a refusal shows to add by hand.
+  const alone = client.toml ? tomlBlock(project, platform) : mergeJson(undefined, client, entry);
+  // Read without asking first whether it is there. Only a missing file counts as none: one that cannot be read is not
+  // written over.
+  let existing: string | undefined;
+  try { existing = readFileSync(file, 'utf8'); } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      return refused(`${file} could not be read (${(error as Error).message}); it is left as it is, so add the "${NAME}" entry above by hand`, file, alone);
+    }
+  }
+  let content = alone;
   if (client.toml) {
     // Its table in any spelling TOML allows (a quoted key, or only its env table): a second one would not load.
     if (existing && /^\s*\[\s*mcp_servers\s*\.\s*"?unreal-engine"?\s*[\].]/mu.test(existing)) {
-      return { ok: false, file, content: tomlBlock(project, platform), written: false,
-        message: `${file} already has [mcp_servers.${NAME}]; it is left as it is, so edit it to read as above` };
+      return refused(`${file} already has [mcp_servers.${NAME}]; it is left as it is, so edit it to read as above`, file, alone);
     }
-    content = `${existing?.trim() ? `${existing.trimEnd()}\n\n` : ''}${tomlBlock(project, platform)}`;
+    if (existing?.trim()) content = `${existing.trimEnd()}\n\n${alone}`;
   } else {
-    try { content = mergeJson(existing, client, serverEntry(client, project, platform)); } catch {
-      return { ok: false, file, content: '', written: false,
-        message: `${file} is not a plain JSON object with "${client.key}" (comments?): add the "${NAME}" entry by hand` };
+    try { content = mergeJson(existing, client, entry); } catch {
+      return refused(`${file} is not a plain JSON object with "${client.key}" (comments?): add the "${NAME}" entry above by hand`, file, alone);
     }
   }
   const write = argv.includes('--write');
