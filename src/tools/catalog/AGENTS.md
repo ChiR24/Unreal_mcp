@@ -36,6 +36,8 @@ Committed (the plugin builds from them, and the reference is read on GitHub):
 
 Declare exactly what the C++ handler reads and emits. The gateway validates strictly (undeclared param → `UNDECLARED_PARAMETER`), and `npm run test:params` (strict) fails on a case param no schema declares or an optional param no case covers.
 
+A schema `default` is no note to the reader: the gateway writes it into `params` before the handler sees them, so `HasField` is true for it. Give one only where leaving the parameter out means exactly that value. On an edit it would overwrite what is there, and `asset.list`'s overruled the caller's cursor and `pagination.limit`; name the default in the description instead.
+
 Every input string with no `maxLength`, a free-form object's included, is held to 959 characters (`DEFAULT_STRING_MAX_LENGTH`: the 1023 an FName holds, less 64 for the prefixes and suffixes handlers and the engine add to a name; a longer FName closes the editor). A parameter whose handler keeps code or prose as text, never as a name, declares more: `codeStr` / `proseStr` (`shared/schema-props.ts`). Output schemas are not held to the default.
 
 ## FOLDED FAMILIES (read before adding an action)
