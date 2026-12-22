@@ -201,11 +201,11 @@ bool HandleGASEffectsMagnitude(const FGASRequestContext& Context, const FString&
         TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
         Result->SetStringField(TEXT("blueprintPath"), BlueprintPath);
         Result->SetStringField(TEXT("durationType"), VerifiedPolicy);
-        if (bLasts)
+        if (bLasts && bDurationReadable) // one set by caller, or read off an attribute, has no number here: 0 was answered
         {
             Result->SetNumberField(TEXT("duration"), VerifiedDuration); // read back from the compiled CDO
         }
-        else if (bDurationSent) // it was answered as the effect's duration, which it has none of
+        else if (!bLasts && bDurationSent) // it was answered as the effect's duration, which it has none of
         {
             McpHandlerUtils::AppendWarning(Result, FString::Printf(TEXT("duration was not set: %s effect has none, only a HasDuration one."),
                 ExpectedPolicyValue == EGameplayEffectDurationType::Infinite ? TEXT("an Infinite") : TEXT("an Instant")));

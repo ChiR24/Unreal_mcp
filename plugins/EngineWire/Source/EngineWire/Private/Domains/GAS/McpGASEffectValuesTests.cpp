@@ -4,6 +4,8 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Editor.h"
+#include "Engine/Blueprint.h"
+#include "GameplayEffect.h"
 #include "HAL/FileManager.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Guid.h"
@@ -62,6 +64,18 @@ bool FMcpGASEffectValuesTest::RunTest(const FString& Parameters)
     TestTrue(FString::Printf(TEXT("the flag alone is set (%s)"), *Flag.Message), Flag.bSuccess);
     TestEqual(TEXT("the effect still lasts"), Flag.Result.IsValid() ? Flag.Result->GetStringField(TEXT("durationType")) : FString(), FString(TEXT("HasDuration")));
     TestEqual(TEXT("as long as before"), Flag.Result.IsValid() ? Flag.Result->GetNumberField(TEXT("duration")) : 0.0, 5.0);
+    // A length its caller sets has no number to read back: it was answered as 0, with verifiedOnCompiledClass true.
+    const UBlueprint* Effect = LoadObject<UBlueprint>(nullptr, *FString::Printf(TEXT("%s/%s.%s"), *Folder, Burn, Burn));
+    UGameplayEffect* Defaults = Effect && Effect->GeneratedClass ? Cast<UGameplayEffect>(Effect->GeneratedClass->GetDefaultObject()) : nullptr;
+    if (TestNotNull(TEXT("the effect's defaults"), Defaults))
+    {
+        FSetByCallerFloat ByCaller;
+        ByCaller.DataName = TEXT("Length");
+        Defaults->DurationMagnitude = FGameplayEffectModifierMagnitude(ByCaller);
+        const FMcpCapturedResponse Unread = Ask(TEXT("set_effect_duration"), TEXT(R"({"period": 2})"));
+        TestTrue(FString::Printf(TEXT("the period of an effect whose caller sets its length is set (%s)"), *Unread.Message), Unread.bSuccess);
+        TestFalse(TEXT("and no length is answered for it"), Unread.Result.IsValid() && Unread.Result->HasField(TEXT("duration")));
+    }
     const FMcpCapturedResponse Endless = Ask(TEXT("set_effect_duration"), TEXT(R"({"durationType": "Infinite", "duration": 3})"));
     TestTrue(TEXT("a duration an endless effect cannot have is named, not answered as its own"),
              Endless.bSuccess && Endless.Result.IsValid() && !Endless.Result->HasField(TEXT("duration")) && Endless.Result->HasField(TEXT("warnings")));
