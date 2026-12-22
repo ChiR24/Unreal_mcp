@@ -293,7 +293,7 @@ TSharedPtr<FJsonObject> McpGatewaySearchCapabilities(
 		Out->SetStringField(TEXT("message"), FString::Printf(
 			TEXT("No result fits maxBytes=%d. Raise maxBytes and retry; this page cannot advance at the current budget."), Budget));
 	}
-	if (!Query.IsEmpty() && !Input.bHasIntent && Offset == 0 && Total > 0) Out->SetArrayField(TEXT("intents"), McpSearchIntentGroups(Ranked, Scores, Input.Query));
+	if (!Query.IsEmpty() && !Input.bHasIntent && Offset == 0 && Total > 0) Out->SetArrayField(TEXT("intents"), McpSearchIntentGroups(Ranked, Scores));
 	if (Results.Num() == 0 && Total == 0) McpSearchEmptyAdvice(*Out, Input.Query);
 	// Saved recipes (system_control save_recipe) the request names, on an unfiltered first page (McpRecipesSearch.cpp).
 	// They are project data, so only for a caller list_recipes would answer (Read scope or Admin).

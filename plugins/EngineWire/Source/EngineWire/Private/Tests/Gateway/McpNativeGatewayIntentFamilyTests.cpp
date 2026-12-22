@@ -67,16 +67,15 @@ bool FMcpNativeIntentFamilyTest::RunTest(const FString& Parameters)
 	const TSharedPtr<FJsonObject> Open = IntentTestSearch(TEXT("check the level for problems"), nullptr);
 	const TArray<TSharedPtr<FJsonValue>> Groups = IntentTestArray(Open, TEXT("intents"));
 	TestTrue(TEXT("an open search groups its page"), Groups.Num() > 0);
-	int32 LastRank = -1;
+	TestEqual(TEXT("groups come in the order of their best row: the first is the first row's"),
+		Groups.Num() > 0 ? Groups[0]->AsObject()->GetStringField(TEXT("best")) : FString(),
+		IntentTestArray(Open, TEXT("results"))[0]->AsObject()->GetStringField(TEXT("capability")));
 	for (const TSharedPtr<FJsonValue>& Group : Groups)
 	{
 		const TSharedPtr<FJsonObject> Row = Group->AsObject();
-		const int32 Rank = Row->GetIntegerField(TEXT("bestRank"));
-		TestTrue(TEXT("groups come in the order of their best row"), Rank > LastRank);
-		LastRank = Rank;
-		const TSharedPtr<FJsonObject>* Next = nullptr;
-		TestTrue(TEXT("each group hands over the search within it"), Row->TryGetObjectField(TEXT("nextCall"), Next) && Next &&
-			(*Next)->GetStringField(TEXT("intent")) == Row->GetStringField(TEXT("intent")));
+		TestTrue(TEXT("a group is the family, how many it holds and its best, and no more"), Row->Values.Num() == 3 && Row->GetIntegerField(TEXT("count")) > 0);
+		TestTrue(TEXT("and its intent is one the search filter takes"),
+			IntentTestArray(IntentTestSearch(TEXT("check the level for problems"), *Row->GetStringField(TEXT("intent"))), TEXT("results")).Num() > 0);
 	}
 	const TSharedPtr<FJsonObject> Unknown = IntentTestSearch(TEXT("level"), TEXT("world.build"));
 	TestEqual(TEXT("an unknown family is refused with the closest one"), Unknown->GetStringField(TEXT("errorCode")), FString(TEXT("UNKNOWN_INTENT")));

@@ -23,5 +23,4 @@ const FMcpIntentFamily* McpFindIntentFamily(const FString& Id);
 struct FMcpCapabilityRecord;
 class FJsonValue;
 /** search's first page grouped by intent family (McpSearchIntentGroups.cpp): Ranked in ranking order, Scores theirs. */
-TArray<TSharedPtr<FJsonValue>> McpSearchIntentGroups(const TArray<const FMcpCapabilityRecord*>& Ranked, const TArray<int32>& Scores,
-	const FString& Query);
+TArray<TSharedPtr<FJsonValue>> McpSearchIntentGroups(const TArray<const FMcpCapabilityRecord*>& Ranked, const TArray<int32>& Scores);

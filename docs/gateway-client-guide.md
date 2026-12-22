@@ -271,8 +271,8 @@ tool), so a caller can choose among 12 verbs before choosing among the actions.
 
 - `search` takes `intent` as a filter, and the first page of an unfiltered query
   carries `intents`: each family its ranking reached, in the order of its best
-  row, with `count`, `best`, `bestRank` and the `nextCall` that runs the same
-  query inside that family.
+  row, as `{ intent, count, best }`. The same query with that `intent` pages
+  through the family.
 - `describe {}` lists the 12 with what each covers and how many capabilities it
   holds; `describe { intent }` lists that family's capabilities.
 
