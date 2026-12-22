@@ -31,21 +31,22 @@ function walk(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) walk(path, out);
-    else out.push(relative(sourceRoot, path).split(sep).join('/'));
+    else if (/\.(h|hh|hpp|c|cc|cpp|inl|cs)$/.test(entry.name)) out.push(relative(sourceRoot, path).split(sep).join('/'));
   }
   return out;
 }
 
-/** Every source file of EngineWire and its bridge plugins, relative to sourceRoot. */
-function allSources(): string[] {
-  return bridgeSourceRoots.reduce((out, root) => walk(root, out), walk(sourceRoot));
+/** Every source file of EngineWire and its bridge plugins, relative to sourceRoot, with its text: 4,600 files, read once. */
+let sources: [string, string][] | undefined;
+function allSources(): [string, string][] {
+  return (sources ??= bridgeSourceRoots.reduce((out, root) => walk(root, out), walk(sourceRoot))
+    .map((file) => [file, readFileSync(join(sourceRoot, file), 'utf8')]));
 }
 
 function countVersionTests(): { cpp: Record<string, number>; buildCs: Record<string, number> } {
   const cpp: Record<string, number> = {};
   const buildCs: Record<string, number> = {};
-  for (const file of allSources()) {
-    const text = readFileSync(join(sourceRoot, file), 'utf8');
+  for (const [file, text] of allSources()) {
     if (file.endsWith('.Build.cs')) {
       const n = (text.match(BUILD_CS_TEST) ?? []).length;
       if (n) buildCs[file] = n;
@@ -115,8 +116,7 @@ describe('no engine version comparisons outside Core/Compatibility/', () => {
     };
     const defined = new Set(table.features.filter((row) => row.define).map((row) => `MCP_HAS_${row.name}`));
     const used: string[] = [];
-    for (const file of allSources()) {
-      const text = readFileSync(join(sourceRoot, file), 'utf8');
+    for (const [file, text] of allSources()) {
       for (const m of text.matchAll(/"(MCP_HAS_[A-Z0-9_]+)=|#\s*define\s+(MCP_HAS_[A-Z0-9_]+)/g)) defined.add(m[1] ?? m[2] ?? '');
       for (const line of text.split(/\r?\n/).filter((l) => /^\s*#\s*(if|elif)\b/.test(l))) {
         for (const m of line.replace(/defined\s*\(\s*\w+\s*\)/g, '').matchAll(/MCP_HAS_[A-Z0-9_]+/g)) used.push(`${file}: ${m[0]}`);
