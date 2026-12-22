@@ -109,12 +109,48 @@ void TransferOf(FCar& Out, const TArray<FVector>& Rest, const TArray<double>& Sp
 }
 } // namespace
 
+void ReadSlip(const UObject& Wheel, FWheel& W)
+{
+    const UClass* WheelType = Wheel.GetClass();
+    // Chaos holds CorneringStiffness x 10000 (FChaosVehicleWheel::GetPhysicsWheelConfig)
+    W.Stiffness = NumberOf(&Wheel, WheelType, TEXT("CorneringStiffness"), 1000.0) * 10000.0;
+    W.Friction = NumberOf(&Wheel, WheelType, TEXT("FrictionForceMultiplier"), 2.0);
+    W.Graph = FGraph();
+    if (const FRuntimeFloatCurve* Graph = StructOf<FRuntimeFloatCurve>(&Wheel, WheelType, TEXT("LateralSlipGraph"), FRuntimeFloatCurve::StaticStruct());
+        Graph && Graph->GetRichCurveConst() && Graph->GetRichCurveConst()->GetNumKeys() > 0)
+    {
+        // as FChaosVehicleWheel::FillWheelSetup samples it: from 0 to the last key's time, times 10000
+        const FRichCurve& Curve = *Graph->GetRichCurveConst();
+        float MinTime = 0.0f, MaxTime = 0.0f;
+        Curve.GetTimeRange(MinTime, MaxTime);
+        W.Graph.X = ChaosSamplePoints(MaxTime);
+        for (const double X : W.Graph.X)
+        {
+            W.Graph.Y.Add(static_cast<double>(Curve.Eval(static_cast<float>(X)) * 10000.0f));
+        }
+        if (W.Graph.IsEmpty())
+        {
+            W.Graph = FGraph();
+        }
+    }
+}
+
 bool ReadCar(AActor& Car, double PhysicsDt, double SurfaceFriction, FCar& Out, FString& Why, FString& Code)
 {
     Out = FCar();
     UActorComponent* Movement = MovementOf(Car);
     USkinnedMeshComponent* Mesh = Cast<USkinnedMeshComponent>(Car.GetRootComponent());
     const FBodyInstance* Body = Mesh ? Mesh->GetBodyInstance() : nullptr;
+    // a body whose collision has no physics (NoCollision, a skeletal mesh component's own default, or QueryOnly) is in no
+    // physics scene once Play begins, so Chaos drives nothing; in the editor it holds no mass of its own to read
+    if (Movement && Mesh && !CollisionEnabledHasPhysics(Mesh->GetCollisionEnabled()))
+    {
+        Code = TEXT("NOT_A_VEHICLE");
+        Why = FString::Printf(TEXT("%s's root body %s collides without physics (collision preset %s), so in Play it has no physics body for Chaos to "
+                                   "drive: give it a preset with physics, such as Vehicle or PhysicsActor."),
+                              *Car.GetActorLabel(), *Mesh->GetName(), *Mesh->GetCollisionProfileName().ToString());
+        return false;
+    }
     if (!Movement || !Mesh || !Body || !Body->IsValidBodyInstance())
     {
         Code = TEXT("NOT_A_VEHICLE");
@@ -169,9 +205,7 @@ bool ReadCar(AActor& Car, double PhysicsDt, double SurfaceFriction, FCar& Out, F
         FWheel W;
         W.Bone = BoneField ? BoneField->GetPropertyValue_InContainer(Setup) : NAME_None;
         W.X = At.X - Com.X, W.Y = At.Y - Com.Y;
-        // Chaos holds CorneringStiffness x 10000 (FChaosVehicleWheel::GetPhysicsWheelConfig)
-        W.Stiffness = NumberOf(Wheel, WheelType, TEXT("CorneringStiffness"), 1000.0) * 10000.0;
-        W.Friction = NumberOf(Wheel, WheelType, TEXT("FrictionForceMultiplier"), 2.0);
+        ReadSlip(*Wheel, W);
         W.SideSlip = NumberOf(Wheel, WheelType, TEXT("SideSlipModifier"), 1.0);
         W.LoadRatio = NumberOf(Wheel, WheelType, TEXT("WheelLoadRatio"), 0.5);
         W.bSteers = NumberOf(Wheel, WheelType, TEXT("bAffectedBySteering"), 0.0) != 0.0;
@@ -186,24 +220,6 @@ bool ReadCar(AActor& Car, double PhysicsDt, double SurfaceFriction, FCar& Out, F
         Out.MaxSteerDeg.Add(FMath::RadiansToDegrees(W.MaxSteer));
         Out.Side.Add(At.Y);
         Out.WheelClasses.Add(WheelClass->GetPathName());
-        if (const FRuntimeFloatCurve* Graph = StructOf<FRuntimeFloatCurve>(Wheel, WheelType, TEXT("LateralSlipGraph"), FRuntimeFloatCurve::StaticStruct());
-            Graph && Graph->GetRichCurveConst() && Graph->GetRichCurveConst()->GetNumKeys() > 0)
-        {
-            // as FChaosVehicleWheel::FillWheelSetup samples it: from 0 to the last key's time, times 10000
-            const FRichCurve& Curve = *Graph->GetRichCurveConst();
-            float MinTime = 0.0f, MaxTime = 0.0f;
-            Curve.GetTimeRange(MinTime, MaxTime);
-            FWheel& Last = V.Wheels.Last();
-            Last.Graph.X = ChaosSamplePoints(MaxTime);
-            for (const double X : Last.Graph.X)
-            {
-                Last.Graph.Y.Add(static_cast<double>(Curve.Eval(static_cast<float>(X)) * 10000.0f));
-            }
-            if (Last.Graph.IsEmpty())
-            {
-                Last.Graph = FGraph();
-            }
-        }
     }
     if (V.Wheels.Num() < 3)
     {

@@ -5,8 +5,11 @@
 // cache, the asset registry's references of each, the map of each one-file-per-actor package, and the packages the
 // editor holds unsaved; only what the caller may see. A package kept in a file of its own beside a level (World
 // Partition, one file per actor) is the level's map's: it lies under a root, and is the caller's, when its map is, and
-// each root's __ExternalActors__ and __ExternalObjects__ mirrors are read with the root. A provider that gives a state
-// for none of the files is refused: nothing was judged.
+// each root's __ExternalActors__ and __ExternalObjects__ mirrors are read with the root, also when gone from disk. A
+// file gone from disk is in the change while the provider reported it in this call and still holds it. A provider that
+// gives a state for none of the files, or could not read them in this call, is refused: nothing was judged. So is a root
+// the caller named that is no folder: an asset's path (its own references would be all there is to judge a delete by),
+// or a path nothing is at.
 
 #include "Preflight/McpPreflight.h"
 
@@ -45,6 +48,13 @@ FString PfPackageOf(const FString& File)
 bool PfIsPackageFile(const FString& File)
 {
 	return File.EndsWith(FPackageName::GetAssetPackageExtension()) || File.EndsWith(FPackageName::GetMapPackageExtension());
+}
+
+// Whether Root is a folder: one on disk, or one gone from it with files under it that Rows, the provider's, still holds.
+bool PfIsFolder(const FString& Root, const TArray<McpLocks::FFile>& Rows)
+{
+	return IFileManager::Get().DirectoryExists(*PfFolderOf(Root))
+		|| (!FPackageName::DoesPackageExist(Root) && Rows.ContainsByPredicate([&Root](const McpLocks::FFile& Row) { return UnderRoots(Row.Package, {Root}); }));
 }
 } // namespace
 
@@ -103,13 +113,32 @@ TArray<FString> RootFolders(const TArray<FString>& Roots)
 		for (const TCHAR* Mirror : {TEXT("/__ExternalActors__"), TEXT("/__ExternalObjects__")})
 		{
 			const FString Path = Root.Left(Slash + 1) + Mirror + Root.Mid(Slash + 1);
-			if (!PfUnder(Path, Roots) && IFileManager::Get().DirectoryExists(*PfFolderOf(Path)))
+			if (!PfUnder(Path, Roots))
 			{
 				Dirs.AddUnique(PfFolderOf(Path));
 			}
 		}
 	}
 	return Dirs;
+}
+
+FProviderTraits TraitsOf(const FString& Provider)
+{
+	FProviderTraits Traits;
+	if (Provider == TEXT("Subversion") || Provider == TEXT("Perforce"))
+	{
+		Traits.bStatusesGoneFolders = true;
+	}
+	else if (Provider == TEXT("Git"))
+	{
+		Traits.bStampsStates = false, Traits.FetchConcurrency = EConcurrency::Synchronous;
+	}
+	return Traits;
+}
+
+bool GoneFileCounts(const McpLocks::FState& State, const FDateTime& Stamp, const FDateTime& Asked, bool bStampsStates)
+{
+	return (!bStampsStates || Stamp >= Asked) && (State.bControlled || State.bAdded);
 }
 
 TSet<FString> PackageFilesUnder(const TArray<FString>& Dirs)
@@ -140,6 +169,13 @@ bool ReadChange(FCall& Call, FString& OutWhy, FString& OutCode)
 		OutCode = TEXT("SOURCE_CONTROL_UNAVAILABLE");
 		return false;
 	}
+	if (!Call.Unanswered.IsEmpty())
+	{
+		OutWhy = FString::Printf(TEXT("%s could not read the files' states (%s), and what it knew of them before may be out of date, so nothing could be judged: put that right and run this again."),
+			*Out.Provider, *Call.Unanswered);
+		OutCode = TEXT("SOURCE_CONTROL_UNAVAILABLE");
+		return false;
+	}
 	ISourceControlProvider& Provider = Module.GetProvider();
 	// only the files the caller may see: whether a package outside its paths exists is not this caller's to learn
 	TArray<McpLocks::FFile> Rows;
@@ -162,11 +198,20 @@ bool ReadChange(FCall& Call, FString& OutWhy, FString& OutCode)
 		OutCode = TEXT("SOURCE_CONTROL_UNAVAILABLE");
 		return false;
 	}
-	// a file gone from disk that the provider no longer reported is a stale cache entry (committed or reverted since)
-	Rows.RemoveAll([&Provider, &Call](const McpLocks::FFile& Row) {
+	// a file gone from disk that the provider no longer reported, or no longer holds, is a stale cache entry
+	const bool bStamps = TraitsOf(Out.Provider).bStampsStates;
+	Rows.RemoveAll([&Provider, &Call, bStamps](const McpLocks::FFile& Row) {
 		const FSourceControlStatePtr State = Provider.GetState(Row.File, EStateCacheUsage::Use);
-		return !Row.State.bOnDisk && (!State.IsValid() || State->GetTimeStamp() < Call.Asked);
+		return !Row.State.bOnDisk && (!State.IsValid() || !GoneFileCounts(Row.State, State->GetTimeStamp(), Call.Asked, bStamps));
 	});
+	const FString* NoFolder = Call.bRootsSent ? Out.Roots.FindByPredicate([&Rows](const FString& Root) { return !PfIsFolder(Root, Rows); }) : nullptr;
+	if (NoFolder)
+	{
+		OutWhy = FString::Printf(TEXT("%s is no content folder here, and %s reports no package file under it: paths are the folders judged. To judge one asset, name it in packages, with the folder that holds it and what may refer to it in paths."),
+			**NoFolder, *Out.Provider);
+		OutCode = TEXT("INVALID_ARGUMENT");
+		return false;
+	}
 	// unsaved: packages the editor holds changed
 	TSet<FString> Dirty;
 	for (TObjectIterator<UPackage> It; It; ++It)

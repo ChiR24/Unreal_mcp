@@ -17,17 +17,22 @@ class UWorld;
 // level's static meshes by how much of the falling precipitation reaches each part of them, after Fearing, "Computer
 // Modelling of Fallen Snow" (SIGGRAPH 2000). Each surface is cut into launch sites, finer where exposure changes; for
 // each, particles fall onto it from the sky plane along the flakes' flutter cone (tilted by the wind) and the share
-// that reaches it is its exposure, so a covered site gets none (McpWeatherSky.cpp, McpWeatherSites.cpp). They are
-// traced the way they fall, from the sky down, so geometry meets them as the running game's collision meets a falling
-// flake: a one-sided mesh stops what falls onto its face and lets through what meets it from behind (the inside of a
-// sky dome). The sky lies above every loaded level's geometry that blocks the traces, whether it is laid or not, but
-// the actors the call leaves out (skyIgnore): the surfaces gathered only say where the weather is laid, and a bridge,
-// tree or roof over them shelters them all the same. The reply names what covers the sites (McpWeatherShelter.cpp). Snow is
-// the precipitation's water equivalent caught there, at the snow's density; snow on a slope past its angle of repose
-// slides to the site below it, or falls off an edge onto what lies under it, and neighbouring snow surfaces steeper
-// than that angle level out (McpWeatherSnow.cpp). Wetness is a water film filled by the rain caught and emptied by
-// drying. The result is baked into a texture per mesh over its lightmap UVs, or UV 0 (R snow, G wetness; McpWeatherBake.cpp) and
-// shown by an overlay material reading it (McpWeatherLook.cpp), and a kept Play test drops random flakes in the running game onto probe patches (McpWeatherProbe.cpp).
+// that reaches it is its exposure, so a covered site gets none (McpWeatherSky.cpp, McpWeatherSites.cpp). Each flake's
+// path is traced both ways, down from the sky plane as it falls and back up from the site, and it reaches the site only
+// when neither trace meets anything: a one-sided mesh meets a trace only on its face, so a roof facing up stops it on
+// the way down and a ceiling facing down (an interior kit's or a blockout's, with no roof over it) on the way up, as a
+// solid stops it either way. The sky's own boundary is no shelter: a sky dome (SkyDomes: an actor around all the rest,
+// above it, met from below over it and not from above) is passed through and the sky plane lies inside it, above
+// every loaded level's other geometry that blocks the traces, whether it is laid or not, but the actors the call
+// leaves out (skyIgnore): the surfaces gathered only say where the weather is laid, and a bridge, tree or roof over
+// them shelters them all the same. The reply names what covers the sites and the sky domes passed through
+// (McpWeatherShelter.cpp). Snow is the precipitation's water equivalent caught there, at the snow's density; snow on a
+// slope past its angle of repose slides to the site below it, or falls off an edge onto what lies under it, and
+// neighbouring snow surfaces steeper than that angle level out (McpWeatherSnow.cpp). Wetness is a water film filled by
+// the rain caught and emptied by drying. The result is baked into a texture per mesh over its lightmap UVs, or UV 0
+// (R snow, G wetness; McpWeatherBake.cpp) and shown by an overlay material reading it (McpWeatherLook.cpp), and a kept
+// Play test drops random flakes in the running game onto probe patches, each traced the same two ways
+// (McpWeatherProbe.cpp).
 namespace McpWeather
 {
 inline constexpr double SkyMarginCm = 100.0; // the sky plane above the highest geometry that blocks the traces
@@ -121,7 +126,8 @@ struct FField
     TArray<FSite> Sites;
     double SkyZ = 0.0;
     const AActor* SkyBy = nullptr;    // the actor whose geometry sets SkyZ; null when the laid surfaces' own top does
-    TArray<const AActor*> SkyIgnore;  // the actors the sky test passes through (skyIgnore)
+    TArray<const AActor*> SkyIgnore;  // the actors the sky test passes through: skyIgnore's and the sky domes
+    TArray<const AActor*> SkyDomes;   // the sky domes found (SkyDomes), outermost first
     double Spacing = 50.0;      // the base site side used (raised to stay within MaxSites)
     double FallenCm3 = 0.0;     // snow volume laid before stability
     double SlidCm3 = 0.0;       // moved by stability
@@ -137,20 +143,36 @@ FSampling SamplingOf(const TSharedPtr<FJsonObject>& Payload);
 /** Unit fall directions filling the cone about the sky direction (minus Fall), uniform in solid angle. */
 TArray<FVector> SkyDirections(const FPrecip& Precip, int32 Count);
 
+/** Whether a trace from Start to End meets Actor's own collision, as the sky test's traces would (Channel, complex, so a
+ *  one-sided mesh only on its face), and where first: OutTime its share of the way from Start to End. */
+bool Meets(const AActor& Actor, int32 Channel, const FVector& Start, const FVector& End, double* OutTime = nullptr);
+
+/** The sky domes, outermost first: actors around the rest of every loaded level's registered geometry that blocks
+ *  traces on Channel (Ignore's actors and the domes outside left out). A dome's footprint holds all the others', its
+ *  top rises above theirs, over their middle a trace up meets its collision more than SkyMarginCm above them (the sky
+ *  plane lies inside it) while the same trace down does not, and level traces from halfway up that gap meet it on every
+ *  side: the inside of a one-sided sky sphere or sky box. Never a solid lid or one with double-sided collision, which a
+ *  trace meets from above too, nor a plane or ceiling facing down over the rest, which no level trace from under it
+ *  meets. */
+TArray<const AActor*> SkyDomes(const UWorld& World, int32 Channel, const TArray<const AActor*>& Ignore);
+
 /** The sky plane: SkyMarginCm above the highest of Top and every loaded level's registered geometry that blocks traces
- *  on Channel, whoever's level it lies in (a sky test meets all of it), but Ignore's actors. OutBy is the actor whose
- *  geometry is highest, when it reaches Top (null when Top stands). */
+ *  on Channel, whoever's level it lies in (a sky test meets all of it), but Ignore's actors (skyIgnore's and the sky
+ *  domes, so the plane lies inside them). OutBy is the actor whose geometry is highest, when it reaches Top (null when
+ *  Top stands). */
 double SkyTop(const UWorld& World, int32 Channel, double Top, const TArray<const AActor*>& Ignore, const AActor*& OutBy);
 
 /** The share of Dirs whose flake, falling from SkyZ, reaches Pos (offset along Normal) with nothing but Ignore's actors
- *  in its way, and the water caught per gauge unit. */
-void ExposureAt(const UWorld& World, const FVector& Pos, const FVector& Normal, const TArray<FVector>& Dirs, double SkyZ, int32 Channel,
-                const TArray<const AActor*>& Ignore, double& OutExposure, double& OutCatch);
+ *  in its way, traced down from the sky plane and back up from Pos, and the water caught per gauge unit. Returns the
+ *  traces run. */
+int32 ExposureAt(const UWorld& World, const FVector& Pos, const FVector& Normal, const TArray<FVector>& Dirs, double SkyZ, int32 Channel,
+                 const TArray<const AActor*>& Ignore, double& OutExposure, double& OutCatch);
 
 /** What covers the laid surfaces, into Out (McpWeatherShelter.cpp): skyZ and skySetBy (the actor whose geometry sets
- *  the sky plane), only when that actor is in a level the caller may see, and shelter: over each fully covered upward
- *  site, the first thing a flake falling onto it meets, its area summed by actor, largest first; actors in levels the
- *  caller may not see are counted in one row (outsidePaths), never named or placed. */
+ *  the sky plane), only when that actor is in a level the caller may see; skyDomes, the sky domes passed through that
+ *  the caller may see; and shelter: over each fully covered upward site, the first thing a flake falling onto it meets
+ *  on its way down, or else on the way back up (a ceiling), its area summed by actor, largest first; actors in levels
+ *  the caller may not see are counted in one row (outsidePaths), never named or placed. */
 void ReportShelter(const UWorld& World, const FPrecip& Precip, const FSampling& Sampling, const FField& Field, FJsonObject& Out);
 
 /** The base cut's depth for a triangle whose longest side is Longest: it is cut into four (each side halved) until no

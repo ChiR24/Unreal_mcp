@@ -58,6 +58,9 @@ bool FMcpLocksTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("a provider without locks"), Git.Class, FString(TEXT("unlockable")));
 	TestEqual(TEXT("changed on another branch"), Branch.Class, FString(TEXT("other_branch")));
 	TestEqual(TEXT("a conflict wins over held"), Conflict.Class, FString(TEXT("conflicted")));
+	// Git reports every tracked file checked out: a checkout there holds nothing, and its files are unlockable
+	TestFalse(TEXT("a Git checkout holds nothing"), McpLocks::CheckOutHolds(TEXT("Git")));
+	TestTrue(TEXT("a Subversion lock and a Perforce checkout hold the file"), McpLocks::CheckOutHolds(TEXT("Subversion")) && McpLocks::CheckOutHolds(TEXT("Perforce")));
 	FState Unknown;
 	FString Detail;
 	TestEqual(TEXT("unreported"), McpLocks::Classify(Unknown, Detail), FString(TEXT("unknown")));

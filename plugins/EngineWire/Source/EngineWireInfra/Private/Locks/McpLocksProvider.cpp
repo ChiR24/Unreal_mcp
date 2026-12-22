@@ -196,6 +196,7 @@ bool ReadStates(TArray<FFile>& Files, FString& OutProvider)
 void ReadCachedStates(TArray<FFile>& Files)
 {
 	ISourceControlProvider& Provider = ISourceControlModule::Get().GetProvider();
+	const bool bCheckOutHolds = CheckOutHolds(Provider.GetName().ToString());
 	for (FFile& Each : Files)
 	{
 		const bool bOnDisk = FPaths::FileExists(Each.File);
@@ -209,7 +210,7 @@ void ReadCachedStates(TArray<FFile>& Files)
 		FState& Out = Each.State;
 		Out.bKnown = true;
 		Out.bControlled = State->IsSourceControlled();
-		Out.bCheckedOut = State->IsCheckedOut();
+		Out.bCheckedOut = bCheckOutHolds && State->IsCheckedOut();
 		Out.bCheckedOutOther = State->IsCheckedOutOther(&Out.Who);
 		Out.bCurrent = State->IsCurrent();
 		Out.bAdded = State->IsAdded();

@@ -89,7 +89,7 @@ bool HandleCompileWeather(UEngineWireSubsystem& Bridge, const FString& RequestId
     const double DepthScale = FMath::Max(0.1, GetJsonNumberField(Payload, TEXT("depthScaleCm"), 50.0));
     // the maps and their materials beside the level, unless the call names a folder
     const FString Folder = GetJsonStringField(Payload, TEXT("weatherFolder"), TEXT("/Game/Weather/") + FPackageName::GetShortName(World->GetOutermost()->GetName()));
-    if (!PlanProbes(Payload, *World, Sampling, Field, Test, Why, Code) || !CheckWrites(Field, Folder, Why, Code))
+    if (!PlanProbes(Payload, *World, Precip, Sampling, Field, Test, Why, Code) || !CheckWrites(Field, Folder, Why, Code))
     {
         Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The weather was laid, and nothing was written: %s"), *Why), Code);
         return true;

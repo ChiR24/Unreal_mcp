@@ -1,7 +1,8 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // The soil director as a behaviour recipe (McpSoilDirector.h). Each body passes through the ground by a joint of its
-// own placed with it (McpSoilBuild.cpp), so the director changes no collision.
+// own placed with it (McpSoilBuild.cpp), so the director changes no collision. BeginPlay first checks that the level
+// holds the build this graph was written for (McpPhysicsDirector::AddBuildCheck): the graph bakes the grid and bodies.
 
 #include "Soil/McpSoilDirector.h"
 #include "Soil/McpSoilModel.h"
@@ -110,6 +111,9 @@ TSharedPtr<FJsonValue> SoilHook(const TCHAR* Id, const TCHAR* Event)
 TSharedPtr<FJsonObject> DirectorRecipe(const FSpec& Spec, const TArray<FSinkage>& Sink)
 {
     FWriter Begin(TEXT("sb"), TEXT("$soil_begin.then"));
+    McpPhysicsDirector::AddBuildCheck(Begin, Vars::Build,
+                                      TEXT("Soil director: this level does not hold the soil its Blueprint was compiled for (that compile's level step was undone, or the "
+                                           "level was not saved after it), so it holds no body up. Run compile_soil_sinkage again."));
     BeginSteps(Begin);
     FWriter Tick(TEXT("st"), TEXT("$soil_tick.then"));
     for (int32 K = 0; K < Spec.Bodies.Num(); ++K)
@@ -125,6 +129,7 @@ TSharedPtr<FJsonObject> DirectorRecipe(const FSpec& Spec, const TArray<FSinkage>
         Variable(Vars::Bodies, TEXT("Array:Object:/Script/Engine.PrimitiveComponent"), FString(), true, SoilCategory),
         Variable(Vars::Cells, TEXT("Object:/Script/Engine.InstancedStaticMeshComponent"), FString(), true, SoilCategory), Reals(Vars::Depth, Zeros, SoilCategory),
         Variable(Vars::Ground, TEXT("Object:/Script/Engine.Actor"), FString(), true, SoilCategory)};
+    McpPhysicsDirector::AddBuildVariables(Variables, Vars::Build, SoilCategory);
     for (int32 K = 0; K < Spec.Bodies.Num(); ++K)
     {
         Variables.Add(Variable(FString::Printf(TEXT("%s%d"), Vars::SinkPrefix, K), TEXT("Double"), TEXT("0.0"), true, SoilCategory));

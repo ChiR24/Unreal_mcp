@@ -42,6 +42,10 @@ struct FCar
     UActorComponent* Movement = nullptr;
 };
 
+/** A wheel's slip force and friction as Wheel (a wheel class's defaults) holds them into W: its CorneringStiffness (x
+ *  10000, as Chaos holds it), FrictionForceMultiplier and LateralSlipGraph as Chaos samples it (empty: none). */
+void ReadSlip(const UObject& Wheel, FWheel& W);
+
 /** Reads Car. PhysicsDt is the vehicle simulation's step; SurfaceFriction the ground's physical material friction.
  *  False with Why and Code where the actor is not a Chaos wheeled vehicle the model can stand for. */
 bool ReadCar(AActor& Car, double PhysicsDt, double SurfaceFriction, FCar& Out, FString& Why, FString& Code);

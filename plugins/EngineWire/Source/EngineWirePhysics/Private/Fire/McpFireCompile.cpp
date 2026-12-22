@@ -98,11 +98,12 @@ void FinishCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, TShar
     FString Why, Code;
     if (McpHandlerUtils::IsPlaySessionRunning() || !World || World->GetOutermost()->GetName() != Level)
     {
+        // Play started while the proof ran: the code the gateway refuses this compile with during Play
         const bool bPlay = McpHandlerUtils::IsPlaySessionRunning();
         Bridge.SendAutomationResponse(Socket, RequestId, false,
-                                      bPlay ? TEXT("Play started while the fire was being proven; nothing was written. Stop Play and compile again.")
+                                      bPlay ? TEXT("Play started while the fire was being proven; nothing was written. Call again once Play has ended.")
                                             : TEXT("The level open in the editor changed while the fire was being proven; nothing was written. Compile again in the level it should burn."),
-                                      Out, bPlay ? TEXT("PIE_ACTIVE") : TEXT("LEVEL_CHANGED"));
+                                      Out, bPlay ? TEXT("EDITOR_STATE_MISMATCH") : TEXT("LEVEL_CHANGED"));
         return;
     }
     if (Bounds.Outside > 0)
@@ -188,6 +189,7 @@ void FinishCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, TShar
         Director->Tags.AddUnique(FName(Tag));
         FireSetObject(*Director, Vars::Cells, Look.Cells);
         FireSetObject(*Director, Vars::Clock, Assets.Clock);
+        McpPhysicsDirector::StampLevelBuild(*Director, Vars::Build);
         Director->MarkPackageDirty();
         Transaction.DescribeInto(Out);
     }

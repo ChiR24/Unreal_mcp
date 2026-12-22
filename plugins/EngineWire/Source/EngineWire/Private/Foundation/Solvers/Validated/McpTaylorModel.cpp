@@ -2,8 +2,9 @@
 //
 // Taylor model arithmetic (see McpTaylorModel.h): sums, products, scaling, bounds, substitution and integration. Every
 // coefficient computed in floating point carries its rounding error into the remainder, bounded by gamma(k) times the
-// sum of the magnitudes it was made from (Higham, Accuracy and Stability of Numerical Algorithms, 3.1): the monomial
-// it multiplies is at most 1 in magnitude over the box, so that bound is an error bound on the function.
+// sum of the magnitudes it was made from (Higham, Accuracy and Stability of Numerical Algorithms, 3.1), plus the least
+// subnormal for each operation that may have underflowed: the monomial it multiplies is at most 1 in magnitude over the
+// box, so that bound is an error bound on the function.
 
 #include "Foundation/Solvers/Validated/McpTaylorModel.h"
 
@@ -28,10 +29,11 @@ void Collect(TArray<FTerm>& Terms, FTaylorModel& Out)
             Sum.Magnitude += Terms[Index].Magnitude;
             Sum.Ops += Terms[Index].Ops + 1;
         }
-        const double Slack = Gamma(Sum.Ops) * Sum.Magnitude;
+        // gamma(k) times what the sum was made from, and the least subnormal for each operation that may have underflowed
+        const double Slack = Gamma(Sum.Ops) * Sum.Magnitude + double(Sum.Ops) * LeastSubnormal;
         if (Slack > 0.0)
         {
-            Error += FInterval(-Slack, Slack);
+            Error += FInterval(-Up(Slack), Up(Slack));
         }
         if (Sum.Value == 0.0)
         {
@@ -173,6 +175,9 @@ FTaylorModel AddInterval(const FTaylorModel& A, const FInterval& Extra)
 
 FTaylorModel operator*(const FTaylorModel& A, const FTaylorModel& B)
 {
+    // Sum += X for a magnitude X, rounded up: the sum never falls below the true one, however many terms it takes (a
+    // magnitude that is no number bounds nothing: the sum is then infinite)
+    const auto AddUp = [](double& Sum, double X) { Sum = X > 0.0 ? Up(Sum + X) : X == 0.0 ? Sum : HUGE_VAL; };
     // (Pa + Ia)(Pb + Ib) = Pa Pb + Pa Ib + Ia Pb + Ia Ib; the products of polynomial terms are summed exactly as
     // terms, the rest is bounded.
     FTaylorModel Out(FMath::Max(A.NumVars, B.NumVars), FMath::Max(A.Order, B.Order));
@@ -180,7 +185,8 @@ FTaylorModel operator*(const FTaylorModel& A, const FTaylorModel& B)
     const FInterval BoundB = B.Polynomial().Bound();
     Out.Rem = BoundA * B.Rem + A.Rem * BoundB + A.Rem * B.Rem;
     // Only pairs whose degrees sum to at most the order are kept as terms; the rest are bounded by degree: the sum of
-    // the magnitudes of A's terms of degree d1 times B's of degree d2, for every d1 + d2 past the order.
+    // the magnitudes of A's terms of degree d1 times B's of degree d2, for every d1 + d2 past the order (each monomial
+    // is at most 1 in magnitude over the box).
     const int32 Order = Out.Order;
     TArray<int32> DegB;
     TArray<int32> ByDegB; // B's term indices sorted by degree
@@ -192,14 +198,14 @@ FTaylorModel operator*(const FTaylorModel& A, const FTaylorModel& B)
     {
         DegB.Add(FTaylorModel::Degree(B.Keys[J]));
         ByDegB.Add(J);
-        MagB[DegB[J]] += FMath::Abs(B.Coefs[J]);
+        AddUp(MagB[DegB[J]], FMath::Abs(B.Coefs[J]));
     }
     ByDegB.Sort([&DegB](int32 L, int32 R) { return DegB[L] < DegB[R]; });
     TArray<FTerm> Terms;
     for (int32 I = 0; I < A.Keys.Num(); ++I)
     {
         const int32 DegA = FTaylorModel::Degree(A.Keys[I]);
-        MagA[DegA] += FMath::Abs(A.Coefs[I]);
+        AddUp(MagA[DegA], FMath::Abs(A.Coefs[I]));
         for (const int32 J : ByDegB)
         {
             if (DegA + DegB[J] > Order)
@@ -210,17 +216,21 @@ FTaylorModel operator*(const FTaylorModel& A, const FTaylorModel& B)
             Terms.Add({A.Keys[I] + B.Keys[J], Value, FMath::Abs(Value), 1});
         }
     }
+    // every sum and product of these magnitudes (none below 0) is rounded up, so Dropped is at or above the true bound
+    // however many terms went into it
     double Dropped = 0.0;
     for (int32 D1 = 0; D1 < MagA.Num(); ++D1)
     {
         for (int32 D2 = FMath::Max(0, Order + 1 - D1); D2 < MagB.Num(); ++D2)
         {
-            Dropped += MagA[D1] * MagB[D2];
+            if (MagA[D1] > 0.0 && MagB[D2] > 0.0)
+            {
+                AddUp(Dropped, Up(MagA[D1] * MagB[D2]));
+            }
         }
     }
     if (Dropped > 0.0)
     {
-        Dropped = Up(Dropped * (1.0 + 4.0 * UnitRound * double(MagA.Num())));
         Out.Rem += FInterval(-Dropped, Dropped);
     }
     Collect(Terms, Out);

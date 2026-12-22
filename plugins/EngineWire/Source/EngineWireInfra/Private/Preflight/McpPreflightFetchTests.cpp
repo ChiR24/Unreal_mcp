@@ -4,6 +4,10 @@
 //   Worker: a batch of heads started from the game thread returns at once and is read on its worker, in order, each
 //   head once (two files no server has: each unread, with why), and the batch then says it is finished.
 //   Deadline: a batch whose deadline has passed reads nothing and finishes.
+//   Quit: the editor's quit lets go of a worker only while it is inside a provider's fetch; a batch reading its own
+//   files is waited for to its end. (A worker let go of sleeps until the process ends, so none is made here.)
+//   Folder: a download left by such a quit is deleted a day after it began, and one in progress is not, whatever time
+//   the file itself has (svn export gives it the time its revision was committed).
 
 #include "Preflight/McpPreflight.h"
 #include "Preflight/McpPreflightFetchWorker.h"
@@ -63,6 +67,34 @@ bool FMcpPreflightFetchTest::RunTest(const FString& Parameters)
 		const TSharedRef<FHeadBatch> Late = StartHeadBatch(Jobs, FPlatformTime::Seconds() - 1.0, Folder);
 		TestEqual(TEXT("deadline passed: nothing read"), ReadAll(*Late, 30.0).Num(), 0);
 		TestTrue(TEXT("deadline passed: finished"), Late->bFinished.load());
+	}
+	{
+		// the quit's handshake: let go of only inside a provider's fetch, and for good once it is
+		FHeadBatch Bare;
+		TestFalse(TEXT("quit: not let go of between heads"), Bare.LetGo());
+		Bare.Fetching(true);
+		Bare.Fetching(false);
+		TestFalse(TEXT("quit: not let go of after a fetch came back"), Bare.LetGo());
+		Bare.Fetching(true);
+		TestTrue(TEXT("quit: let go of inside a fetch, and again after"), Bare.LetGo() && Bare.LetGo());
+	}
+	{
+		const TSharedRef<FHeadBatch> Own = StartHeadBatch(Jobs, FPlatformTime::Seconds() + 60.0, Folder);
+		EndHeadBatches({Own}, 0.0);
+		TestTrue(TEXT("quit: a batch reading files of its own is waited for to its end"), Own->bFinished.load() && !Own->LetGo());
+	}
+	{
+		// a download a quit let go of two days ago, and one another call just made of a revision committed long ago
+		const FDateTime Now = FDateTime::UtcNow();
+		const FString Left = HeadFile(Folder, TEXT("Left.uasset"), Now - FTimespan::FromDays(2.0)), Fresh = HeadFile(Folder, TEXT("Fresh.umap"));
+		TestTrue(TEXT("folder: a download keeps its file's extension"), Fresh.EndsWith(TEXT(".umap")));
+		FFileHelper::SaveStringToFile(TEXT("half a package"), *Left);
+		FFileHelper::SaveStringToFile(TEXT("a package"), *Fresh);
+		IFileManager::Get().SetTimeStamp(*Fresh, Now - FTimespan::FromDays(400.0));
+		HeadsFolder();
+		TestFalse(TEXT("folder: a download begun two days ago is deleted"), FPaths::FileExists(Left));
+		TestTrue(TEXT("folder: one just made is kept, its file dated by its revision"), FPaths::FileExists(Fresh));
+		Files.Add(Fresh);
 	}
 	for (const FString& File : Files)
 	{

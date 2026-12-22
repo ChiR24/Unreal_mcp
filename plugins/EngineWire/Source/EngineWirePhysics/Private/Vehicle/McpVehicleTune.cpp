@@ -164,8 +164,10 @@ FTuning TuneCar(const FCar& Car, const FTuneTargets& Targets)
         Out.Why = TEXT("the car needs wheels on both axles");
         return Out;
     }
-    const double WantFront = Targets.LimitG > 0.0 ? Targets.LimitG : Front;
-    const double WantRear = Targets.LimitG > 0.0 ? (1.0 + Targets.RearMargin) * WantFront : FMath::Max(Rear, (1.0 + Targets.RearMargin) * WantFront);
+    const double WantFront = Targets.LimitG > 0.0 ? Targets.LimitG : Targets.FrontG > 0.0 ? Targets.FrontG : Front;
+    const double RearHeld = Targets.LimitG > 0.0 ? 0.0 : Targets.RearG > 0.0 ? Targets.RearG : Rear;
+    const double WantRear = FMath::Max(RearHeld, (1.0 + Targets.RearMargin) * WantFront);
+    Out.FrontAskG = WantFront, Out.RearAskG = WantRear;
     Out.FrontFriction = WantFront / Front, Out.RearFriction = WantRear / Rear;
     const bool bGraph[2] = {AxleHasGraph(Car, 0), AxleHasGraph(Car, 1)};
     while (Out.Passes < MaxFrictionPasses)

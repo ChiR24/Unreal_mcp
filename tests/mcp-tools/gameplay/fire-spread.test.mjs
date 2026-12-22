@@ -16,7 +16,8 @@
  * is met. compile writes the fire director Blueprint and its cells, shows the fire through a material
  * made with the material tools, and keeps a Play test that each watched cell burns inside its proven bounds in the
  * running game; again over seven fuels at once, its graph one loop over the fuels, with a Play test of its own. A
- * missing fuel actor, too many cells, a timeScale of 0 (before anything is written) and Play are refused; so is a
+ * missing fuel actor, too many cells and a timeScale of 0 are refused before anything is written, and so is a compile
+ * during Play (EDITOR_STATE_MISMATCH, as every change is; an audit then is refused PIE_ACTIVE); so is a
  * timeScale too slow for the kept Play test's hold (once the fire is proven, nothing written), and a director name or a
  * cells label another actor already answers to. A mesa 1.5 km up is found once center.z says where to look; a fine
  * grid's proof stops at its budget, still a proof. A ranch fire and a canyon fire, compiled in two levels with every
@@ -211,9 +212,15 @@ const testCases = [
     { path: `${R}.playTest.kept`, equals: true, label: 'Play test kept' }] },
   { scenario: 'RUN: over seven fuels each watched cell burns inside its proven bounds', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:manyFuelTest}'] }, expected: 'success', timeoutMs: 900000, assertions: [
     { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
+  // play-testing the level, the designer asks for another fire and how fast it would spread: the compile writes the
+  // editor level, so Play refuses it as it refuses every change (EDITOR_STATE_MISMATCH, the code the record lists); the
+  // audit only reads, and is refused by the fire itself, its ground being the editor level's
   { scenario: 'Setup: start Play', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success' },
-  { scenario: 'ERROR: compiling during Play', toolName: 'animation_physics', arguments: { action: 'compile_fire_spread', ...REGION }, expected: 'error|EDITOR_STATE_MISMATCH|PIE_ACTIVE' },
+  { scenario: 'ERROR: compiling a second fire while the level is being played', toolName: 'animation_physics', arguments: { action: 'compile_fire_spread', ...REGION, cellCm: 200, fuels: FUELS, ignitions: [IGNITE], blueprintPath: `${DIR}/BP_PlayFire`, actorName: `PlayFire_${ts}` }, expected: 'error|EDITOR_STATE_MISMATCH' },
+  { scenario: 'ERROR: auditing the spread while the level is being played', toolName: 'animation_physics', arguments: { action: 'audit_fire_spread', ...REGION, fuels: FUELS, ignitions: [IGNITE], watch: [EAST] }, expected: 'error|PIE_ACTIVE' },
   { scenario: 'Cleanup: stop Play', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
+  { scenario: 'VERIFY: the compile refused during Play wrote no director Blueprint', toolName: 'manage_asset', arguments: { action: 'exists', assetPath: `${DIR}/BP_PlayFire` }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.exists', equals: false, label: 'nothing written' }] },
 
   { scenario: 'Cleanup: the kept test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:fireTest}' }, expected: 'success|not found' },
   { scenario: 'Cleanup: the seven-fuel test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:manyFuelTest}' }, expected: 'success|not found' },

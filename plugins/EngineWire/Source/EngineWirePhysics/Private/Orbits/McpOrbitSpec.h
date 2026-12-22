@@ -47,7 +47,8 @@ bool ReadOrbitOf(const TSharedPtr<FJsonObject>& Body, const TArray<AActor*>& Act
 /** The director the compile writes, settled before anything is written: McpPhysicsDirector::PlanDirector for actorName
  *  (default <centre>_Orbits, or Orbits about a fixed point) and blueprintPath, any orbit director being of this kind,
  *  then false with Why and Code BODY_IN_USE when another placed orbit director (not the one this compile reuses or
- *  replaces) already moves one of Spec's bodies; besides PlanDirector's own codes. */
+ *  replaces) already moves one of Spec's bodies, or one the editor has not loaded refers to it as a body or its centre
+ *  (McpPhysicsDirector::UnloadedReferrer); besides PlanDirector's own codes. */
 bool PlanOrbitDirector(UWorld& World, const TSharedPtr<FJsonObject>& Payload, const FSpec& Spec, McpPhysicsDirector::FDirectorPlan& Out, FString& Why,
                        FString& Code);
 

@@ -222,7 +222,7 @@ bool HandlePreflightSubmit(UEngineWireSubsystem& Bridge, const FString& RequestI
 	const TSharedRef<FCall> Call = MakeShared<FCall>();
 	Call->Bridge = &Bridge, Call->RequestId = RequestId, Call->Socket = Socket, Call->Named = Named;
 	Call->Start = FPlatformTime::Seconds(), Call->Budget = Budget;
-	Call->Read.Roots = Roots, Call->Read.Provider = Module.GetProvider().GetName().ToString();
+	Call->bRootsSent = bRootsSent, Call->Read.Roots = Roots, Call->Read.Provider = Module.GetProvider().GetName().ToString();
 	Call->Dirs = RootFolders(Roots);
 	// the states, the change and the heads come back later; the call answers as its latent reply
 	Begin(Call);

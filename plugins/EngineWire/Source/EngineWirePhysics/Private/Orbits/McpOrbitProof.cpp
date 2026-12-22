@@ -33,11 +33,16 @@ using FTV = TV3<FTaylorModel>;
 /** A body's position relative to its parent over [T0, T1], as models of time. */
 FTV RelativeOverSegment(const FBody& Body, double T0, double T1)
 {
+    // t = Mid + Half x for x in [-1, 1], Half rounded up so the whole of [T0, T1] is covered; the mean anomaly
+    // M0 + n t as a model of x, the rounding of its two coefficients held in its remainder
     const double Mid = 0.5 * (T0 + T1);
-    const double Half = 0.5 * (T1 - T0);
+    const double Half = FMath::Max(McpValidated::Up(Mid - T0), McpValidated::Up(T1 - Mid));
+    const FInterval MeanAt = FInterval(Body.El.M0) + FInterval(Body.N) * FInterval(Mid);
+    const FInterval Rate = FInterval(Body.N) * FInterval(Half);
     const double E = Body.El.E;
-    const double MeanMid = Body.El.M0 + Body.N * Mid;
-    const FTaylorModel M = FTaylorModel::Variable(1, TimeOrder, 0, MeanMid, Body.N * Half);
+    const double MeanMid = MeanAt.Mid();
+    const FTaylorModel M = McpValidated::AddInterval(FTaylorModel::Variable(1, TimeOrder, 0, MeanMid, Rate.Mid()),
+                                                     (MeanAt - FInterval(MeanMid)) + (Rate - FInterval(Rate.Mid())) * FInterval::Unit());
     // the start: E = M + e sin E at the middle, and dE/dM - 1 = e cos E / (1 - e cos E) along the segment
     const double EccMid = EccentricAnomaly(MeanMid, E);
     const double ECosMid = E * FMath::Cos(EccMid);

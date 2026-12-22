@@ -4,6 +4,7 @@
 #include "McpPhysicsDirector.h"
 #include "Soil/McpSoil.h"
 
+class UClass;
 class UMaterial;
 class USceneComponent;
 
@@ -30,6 +31,7 @@ constexpr const TCHAR* Ground = TEXT("SoilGround");
 constexpr const TCHAR* Depth = TEXT("SoilDepth");
 constexpr const TCHAR* SinkPrefix = TEXT("SoilSink");
 constexpr const TCHAR* RutPrefix = TEXT("SoilRut");
+constexpr const TCHAR* Build = TEXT("Soil"); // SoilBuild and SoilLevelBuild (McpPhysicsDirector::AddBuildVariables)
 } // namespace Vars
 
 constexpr double CellThicknessCm = 20.0;
@@ -46,6 +48,8 @@ constexpr const TCHAR* SoilCubePath = TEXT("/Engine/BasicShapes/Cube.Cube");
 /** Whether Actor is a soil director this compiler placed, whatever Blueprint it runs: the soil tag, and a class that
  *  holds SoilBodies (the soil's cells, bedrock and passes carry the tag too, never the variable). */
 bool IsSoilDirector(const AActor& Actor);
+/** The same judged by a class and its actor's tags (an actor the editor has not loaded, read from its descriptor). */
+bool IsSoilDirector(const UClass& Class, const TArray<FName>& Tags);
 /** The components USceneComponent::SetMobility(Movable) on Root changes besides Root, recording none of them: while Root
  *  is not Movable, each component attached under it that is not Movable yet, and those under each of them (an
  *  attached actor's root and its own children among them). */

@@ -5,9 +5,10 @@
 // (<aircraft>_Flight), plans it with McpPhysicsDirector::PlanDirector (a Blueprint of its own under /Game/Flight/<level>/
 // unless the call names one; a director of that name running another Blueprint is replaced), and refuses, before it
 // writes anything, a director that flies another aircraft and an aircraft another director already flies (both would
-// apply their forces to it every frame). audit_flight reads the director named, or the only one the caller may see.
+// apply their forces to it every frame), a director in a part of the level the editor has not loaded among them (read
+// from its World Partition descriptor). audit_flight reads the director named, or the only one the caller may see.
 // The audit itself runs off the game thread on the numbers read from the director (McpPhysicsLatent::Run), and its
-// reply, like compile_flight's, finds the director again by name before it answers.
+// reply, like compile_flight's, finds the director again by name, on the build it proved, before it answers.
 
 #include "Flight/McpFlightAudit.h"
 #include "Flight/McpFlightDirector.h"
@@ -83,7 +84,8 @@ bool PlanFlightDirector(UWorld& World, const TSharedPtr<FJsonObject>& Payload, c
     Ask.Root = TEXT("/Game/Flight");
     Ask.Role = DirectorRole;
     Ask.IsKind = [](const AActor& Each) { return IsFlightDirector(Each); };
-    // a new director goes in the aircraft's level: a reference from an actor of one level to one of another is not saved
+    // the director stands in the aircraft's level (FlightAircraft is a reference the engine will not save from another
+    // level): a new one goes there, and a placed one standing elsewhere is replaced there
     Ask.Level = Aircraft.GetLevel();
     if (!McpPhysicsDirector::PlanDirector(World, Ask, Out, Why, Code))
     {
@@ -112,17 +114,34 @@ bool PlanFlightDirector(UWorld& World, const TSharedPtr<FJsonObject>& Payload, c
         Code = TEXT("AIRCRAFT_FLOWN");
         return false;
     }
+    // a director the editor has not loaded refers to no actor but the aircraft it flies (FlightBody is set in Play)
+    FString Unloaded;
+    if (McpPhysicsDirector::UnloadedReferrer(World, Aircraft, [](const UClass& Class, const TArray<FName>&) { return IsFlightDirector(Class); }, Unloaded))
+    {
+        Why = Unloaded.IsEmpty()
+                  ? FString::Printf(TEXT("A flight director outside the paths this caller may see, in a part of the level the editor has not loaded (a World Partition "
+                                         "region or data layer), already flies %s, and a second one would add its forces to that one's every frame. Nothing was changed."),
+                                    *Spec.AircraftLabel)
+                  : FString::Printf(TEXT("%s already flies %s from a part of the level the editor has not loaded (a World Partition region or data layer), and a "
+                                         "second flight director would add its forces to that one's every frame. Load it and compile that director again (actorName "
+                                         "%s), or delete it first. Nothing was changed."),
+                                    *Unloaded, *Spec.AircraftLabel, *Unloaded);
+        Code = TEXT("AIRCRAFT_FLOWN");
+        return false;
+    }
     return true;
 }
 
 FFlightAgain::FFlightAgain(AActor& InDirector, AActor& InAircraft)
-    : World(InDirector.GetWorld()), Director(&InDirector), Aircraft(&InAircraft), DirectorLabel(InDirector.GetActorLabel()), AircraftLabel(InAircraft.GetActorLabel())
+    : World(InDirector.GetWorld()), Director(&InDirector), Aircraft(&InAircraft), DirectorLabel(InDirector.GetActorLabel()), AircraftLabel(InAircraft.GetActorLabel()),
+      Build(McpPhysicsDirector::LevelBuild(InDirector, Vars::Build))
 {
 }
 
-AActor* FFlightAgain::Find(AActor*& OutAircraft) const
+AActor* FFlightAgain::Find(AActor*& OutAircraft, FString& Why, FString& Code) const
 {
     OutAircraft = nullptr;
+    Why = FString::Printf(TEXT("%s or the aircraft it flies left the level before the proof finished"), *DirectorLabel), Code = TEXT("ACTOR_NOT_FOUND");
     UWorld* Now = McpHandlerUtils::GetEditorWorld();
     if (!Now || Now != World.Get())
     {
@@ -134,7 +153,14 @@ AActor* FFlightAgain::Find(AActor*& OutAircraft) const
     {
         return nullptr;
     }
-    OutAircraft = Craft;
+    // the numbers proved are this build's: undone, the director flies nothing in Play, and compiled again, others
+    if (!McpPhysicsDirector::LevelHoldsBuild(*Flier, Vars::Build, Why) || McpPhysicsDirector::LevelBuild(*Flier, Vars::Build) != Build)
+    {
+        Why = FString::Printf(TEXT("%s was compiled again, or its compile undone, before the proof finished, so the proof is not of what it flies now"), *DirectorLabel);
+        Code = TEXT("BUILD_MISMATCH");
+        return nullptr;
+    }
+    OutAircraft = Craft, Why.Reset(), Code.Reset();
     return Flier;
 }
 

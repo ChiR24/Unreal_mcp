@@ -4,7 +4,7 @@
 // (the actors named, or every static mesh of the level the caller may see, each actor judged by its own level), the
 // launch sites built and their sky tested, the snow or wetness laid, all under one deadline (budgetSeconds), and the
 // report of it. A surface only says where the weather is laid: what shelters it is whatever blocks the traces, but the
-// actors skyIgnore names (a sky dome), which the sky test passes through.
+// sky domes found and the actors skyIgnore names, which the sky test passes through.
 
 #include "Weather/McpWeather.h"
 

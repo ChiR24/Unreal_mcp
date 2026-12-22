@@ -1,11 +1,12 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// The sky a surface sees (McpWeather.h): the precipitation's fall directions, the sky plane above everything that can
-// stop a particle, and a point's exposure: Fearing's particles, one along each direction of the cone, counted where
-// they reach the point unblocked, each traced the way it falls, from the sky plane down.
+// The sky a surface sees (McpWeather.h): the precipitation's fall directions, the sky domes passed through, the sky
+// plane above everything else that can stop a particle, and a point's exposure: Fearing's particles, one along each
+// direction of the cone, counted where they reach the point unblocked, each traced down from the sky plane and back up.
 
 #include "Weather/McpWeather.h"
 
+#include "Algo/AllOf.h"
 #include "CollisionQueryParams.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/Level.h"
@@ -27,7 +28,133 @@ FVector VectorField(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Name, c
     return FVector(GetJsonNumberField(*Given, TEXT("x"), Default.X), GetJsonNumberField(*Given, TEXT("y"), Default.Y), GetJsonNumberField(*Given, TEXT("z"), Default.Z));
 }
 
+// A component the traces meet: in a scene, querying, blocking the channel, and with collision of its own (the editor's
+// builder brush blocks every channel but has no body, so nothing meets it).
+bool Stops(UPrimitiveComponent& Part, ECollisionChannel Traced)
+{
+    return Part.IsRegistered() && Part.IsQueryCollisionEnabled() && Part.GetCollisionResponseToChannel(Traced) == ECR_Block
+        && (Part.GetBodySetup() || Part.BodyInstance.IsValidBodyInstance());
+}
+
+/** An actor the traces meet, and the bounds of its parts that they meet. */
+struct FBlocker
+{
+    const AActor* Actor = nullptr;
+    FBox Box = FBox(ForceInit);
+};
+
+// Every loaded level's actors the traces meet, whoever's level they lie in, but Ignore's.
+TArray<FBlocker> Blockers(const UWorld& World, ECollisionChannel Traced, const TArray<const AActor*>& Ignore)
+{
+    TArray<FBlocker> Out;
+    for (const ULevel* Level : World.GetLevels())
+    {
+        if (!Level)
+        {
+            continue;
+        }
+        for (const AActor* Actor : Level->Actors)
+        {
+            if (!IsValid(Actor) || Ignore.Contains(Actor))
+            {
+                continue;
+            }
+            FBlocker Each;
+            Each.Actor = Actor;
+            TInlineComponentArray<UPrimitiveComponent*> Parts;
+            Actor->GetComponents(Parts);
+            for (UPrimitiveComponent* Part : Parts)
+            {
+                if (!Part || !Stops(*Part, Traced))
+                {
+                    continue;
+                }
+                // ContainsNaN is true of a vector with any coordinate not finite
+                const FBox Box = Part->Bounds.GetBox();
+                if (!Box.Min.ContainsNaN() && !Box.Max.ContainsNaN())
+                {
+                    Each.Box += Box;
+                }
+            }
+            if (Each.Box.IsValid)
+            {
+                Out.Add(Each);
+            }
+        }
+    }
+    return Out;
+}
+
+// Whether Own's footprint holds Of's.
+bool Holds(const FBox& Own, const FBox& Of)
+{
+    return Own.Min.X <= Of.Min.X && Own.Min.Y <= Of.Min.Y && Own.Max.X >= Of.Max.X && Own.Max.Y >= Of.Max.Y;
+}
+
+// Whether Rest[K], whose footprint holds all the others', is a sky dome round them: it rises above them; over their
+// middle a trace up meets its collision higher above them than the sky plane may lie (SkyMarginCm, so there the plane is
+// inside it and a flake traced back up never meets it) while the same trace down does not; and level traces from
+// halfway up that gap meet it on every side, out past its footprint. That is the inside of a one-sided shell round
+// them, a sky sphere or a sky box. A solid lid or a sky box with simple collision is met from above too, and a plane
+// facing down over them (a ceiling, a lone room's with nothing else in the level) is met by no level trace from under
+// it, so each stays shelter. A round dome comes down to the plane near its rim, or cuts the corners of a square floor:
+// it is the sky there too, so its middle alone is judged, and a probe goes where its flights stay clear (FlightsClear).
+bool IsDome(const TArray<FBlocker>& Rest, int32 K, ECollisionChannel Traced)
+{
+    FBox Others(ForceInit);
+    for (int32 I = 0; I < Rest.Num(); ++I)
+    {
+        if (I != K)
+        {
+            Others += Rest[I].Box;
+        }
+    }
+    const FBox& Own = Rest[K].Box;
+    if (!Others.IsValid || Own.Max.Z <= Others.Max.Z)
+    {
+        return false;
+    }
+    const AActor& Shell = *Rest[K].Actor;
+    const FVector Low(Others.GetCenter().X, Others.GetCenter().Y, Others.Max.Z), High(Low.X, Low.Y, Own.Max.Z + SkyMarginCm);
+    double Up = 0.0;
+    if (!Meets(Shell, Traced, Low, High, &Up) || Meets(Shell, Traced, High, Low))
+    {
+        return false;
+    }
+    const double TopZ = FMath::Lerp(Low.Z, High.Z, Up);
+    if (TopZ <= Low.Z + SkyMarginCm)
+    {
+        return false; // resting on them or close over them, as a ceiling on its walls
+    }
+    const FVector Mid(Low.X, Low.Y, 0.5 * (Low.Z + TopZ));
+    const FVector Sides[4] = {FVector(Own.Max.X + SkyMarginCm, Mid.Y, Mid.Z), FVector(Own.Min.X - SkyMarginCm, Mid.Y, Mid.Z),
+                              FVector(Mid.X, Own.Max.Y + SkyMarginCm, Mid.Z), FVector(Mid.X, Own.Min.Y - SkyMarginCm, Mid.Z)};
+    return Algo::AllOf(Sides, [&](const FVector& Side) { return Meets(Shell, Traced, Mid, Side); });
+}
 } // namespace
+
+bool Meets(const AActor& Actor, int32 Channel, const FVector& Start, const FVector& End, double* OutTime)
+{
+    const FCollisionQueryParams Params(SCENE_QUERY_STAT(McpWeatherDome), true);
+    TInlineComponentArray<UPrimitiveComponent*> Parts;
+    Actor.GetComponents(Parts);
+    bool bMet = false;
+    double First = 1.0;
+    for (UPrimitiveComponent* Part : Parts)
+    {
+        FHitResult Hit;
+        if (Part && Stops(*Part, static_cast<ECollisionChannel>(Channel)) && Part->LineTraceComponent(Hit, Start, End, Params))
+        {
+            bMet = true;
+            First = FMath::Min(First, static_cast<double>(Hit.Time));
+        }
+    }
+    if (OutTime)
+    {
+        *OutTime = First;
+    }
+    return bMet;
+}
 
 // What falls: snow by default; the fall direction is the fall speed down plus the wind (both m/s).
 FPrecip PrecipOf(const TSharedPtr<FJsonObject>& Payload)
@@ -82,57 +209,65 @@ TArray<FVector> SkyDirections(const FPrecip& Precip, int32 Count)
     return Out;
 }
 
+TArray<const AActor*> SkyDomes(const UWorld& World, int32 Channel, const TArray<const AActor*>& Ignore)
+{
+    // peeled outermost first: once a dome is passed through, the next shell inside it may hold all the rest
+    const ECollisionChannel Traced = static_cast<ECollisionChannel>(Channel);
+    TArray<FBlocker> Rest = Blockers(World, Traced, Ignore);
+    TArray<const AActor*> Domes;
+    for (bool bPeeled = true; bPeeled;)
+    {
+        bPeeled = false;
+        FBox All(ForceInit);
+        for (const FBlocker& Each : Rest)
+        {
+            All += Each.Box;
+        }
+        for (int32 K = 0; K < Rest.Num() && !bPeeled; ++K)
+        {
+            // a dome's footprint holds all the others': it is the whole of theirs and its own
+            if (Holds(Rest[K].Box, All) && IsDome(Rest, K, Traced))
+            {
+                Domes.Add(Rest[K].Actor);
+                Rest.RemoveAt(K);
+                bPeeled = true;
+            }
+        }
+    }
+    return Domes;
+}
+
 double SkyTop(const UWorld& World, int32 Channel, double Top, const TArray<const AActor*>& Ignore, const AActor*& OutBy)
 {
     // Every loaded level's geometry that stops a trace on the channel, whoever's level it lies in and whether or not it
     // is laid (a bridge over the street laid, foliage, a landscape, a roof): the particles meet all of it, so the plane
-    // they start on lies above all of it. The actors the call leaves out of the sky test are not counted: the plane may
-    // lie below them. A component that is not registered is in no scene and stops nothing.
-    const ECollisionChannel Traced = static_cast<ECollisionChannel>(Channel);
+    // they start on lies above all of it. The actors the sky test passes through (skyIgnore's and the sky domes) are
+    // not counted: the plane may lie below them, inside a dome, so a flake traced back up never meets it.
     double Highest = -TNumericLimits<double>::Max();
     const AActor* HighestBy = nullptr;
-    for (const ULevel* Level : World.GetLevels())
+    for (const FBlocker& Each : Blockers(World, static_cast<ECollisionChannel>(Channel), Ignore))
     {
-        if (!Level)
+        if (Each.Box.Max.Z > Highest)
         {
-            continue;
-        }
-        for (const AActor* Actor : Level->Actors)
-        {
-            if (!IsValid(Actor) || Ignore.Contains(Actor))
-            {
-                continue;
-            }
-            TInlineComponentArray<UPrimitiveComponent*> Parts;
-            Actor->GetComponents(Parts);
-            for (const UPrimitiveComponent* Part : Parts)
-            {
-                if (Part && Part->IsRegistered() && Part->IsQueryCollisionEnabled() && Part->GetCollisionResponseToChannel(Traced) == ECR_Block)
-                {
-                    const double Z = Part->Bounds.Origin.Z + Part->Bounds.BoxExtent.Z;
-                    if (FMath::IsFinite(Z) && Z > Highest)
-                    {
-                        Highest = Z, HighestBy = Actor;
-                    }
-                }
-            }
+            Highest = Each.Box.Max.Z, HighestBy = Each.Actor;
         }
     }
     OutBy = Highest >= Top ? HighestBy : nullptr;
     return FMath::Max(Top, Highest) + SkyMarginCm;
 }
 
-void ExposureAt(const UWorld& World, const FVector& Pos, const FVector& Normal, const TArray<FVector>& Dirs, double SkyZ, int32 Channel,
-                const TArray<const AActor*>& Ignore, double& OutExposure, double& OutCatch)
+int32 ExposureAt(const UWorld& World, const FVector& Pos, const FVector& Normal, const TArray<FVector>& Dirs, double SkyZ, int32 Channel,
+                 const TArray<const AActor*>& Ignore, double& OutExposure, double& OutCatch)
 {
     FCollisionQueryParams Params(SCENE_QUERY_STAT(McpWeatherSky), true);
     for (const AActor* Each : Ignore)
     {
         Params.AddIgnoredActor(Each);
     }
+    const ECollisionChannel Traced = static_cast<ECollisionChannel>(Channel);
     // aimed a little off the surface, so its own triangles do not stop what reaches it
     const FVector From = Pos + Normal * SiteLiftCm;
-    int32 Reached = 0;
+    int32 Reached = 0, Traces = 0;
     double Caught = 0.0, Gauge = 0.0;
     for (const FVector& Dir : Dirs)
     {
@@ -142,9 +277,17 @@ void ExposureAt(const UWorld& World, const FVector& Pos, const FVector& Normal, 
         {
             continue; // from behind the surface, or never coming from the sky plane
         }
-        // from the sky plane down to the site, as the flake falls: a one-sided mesh stops it only on its face, as the
-        // running game's traces do (an inward-facing sky dome, met from above on its back, lets it through)
-        if (!World.LineTraceTestByChannel(SkyStart(From, Dir, SkyZ), From, static_cast<ECollisionChannel>(Channel), Params))
+        // the flake's path both ways, as the running game's traces meet a one-sided mesh only on its face: down from
+        // the sky plane as it falls (a roof facing up stops it), then back up from the site (a ceiling facing down,
+        // passed on its back on the way down, stops it too)
+        const FVector Sky = SkyStart(From, Dir, SkyZ);
+        Traces += 1;
+        if (World.LineTraceTestByChannel(Sky, From, Traced, Params))
+        {
+            continue;
+        }
+        Traces += 1;
+        if (!World.LineTraceTestByChannel(From, Sky, Traced, Params))
         {
             ++Reached;
             Caught += Facing;
@@ -154,5 +297,6 @@ void ExposureAt(const UWorld& World, const FVector& Pos, const FVector& Normal, 
     // the water a surface piece catches against what an open level gauge does: each unblocked direction brings its
     // flux through the piece's projected area (n . w), the gauge's through its own (z . w)
     OutCatch = Gauge > 0.0 ? Caught / Gauge : 0.0;
+    return Traces;
 }
 } // namespace McpWeather

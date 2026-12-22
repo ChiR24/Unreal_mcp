@@ -39,6 +39,7 @@ struct FWheel
     bool bTyre = false;         // the graph is Tyre's Magic Formula at the load TyreLoad (compile_vehicle's fit)
     FPacejka Tyre;
     double TyreLoad = 0.0;
+    double TyreMaxDeg = 0.0;    // the slip range Tyre's graph was asked to, before a tuning stretched it
     FGraph Read;                // a graph read off the wheel as it was before a tuning reshaped it into Graph (empty: Graph)
     double ReadStretch = 1.0;   // that reshape: Graph's force at slip angle a is ReadForce x Read's at ReadStretch a
     double ReadForce = 1.0;

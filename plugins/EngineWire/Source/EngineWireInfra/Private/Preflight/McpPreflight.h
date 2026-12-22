@@ -2,7 +2,9 @@
 #pragma once
 
 #include "Foundation/Datalog/McpDatalog.h"
+#include "ISourceControlProvider.h"
 #include "Locks/McpLocks.h"
+#include "Misc/DateTime.h"
 #include "UObject/WeakObjectPtrTemplates.h"
 
 // manage_asset preflight_submit: a change judged before it is submitted, by rule set Resources/Rules/submit.dl on the
@@ -59,13 +61,15 @@ struct FCall
 	FString RequestId;
 	TSharedPtr<FMcpBridgeWebSocket> Socket;
 	TArray<FString> Named;   // the packages named as the change
-	TArray<FString> Dirs;    // the roots' folders on disk
+	TArray<FString> Dirs;    // the roots' folders (RootFolders), on disk or gone from it
 	TArray<FString> Files;   // the package files there: on disk, and those the provider reports gone from disk
 	TSet<FString> OnDisk;    // the package files on disk under Dirs (the walk)
 	FDateTime Asked;         // when the status pass was asked for
 	double Start = 0.0;      // FPlatformTime::Seconds() when the call came
 	double Budget = 0.0;     // budgetSeconds: head revisions are fetched until Start + Budget
 	int32 Waiting = 0;       // what the states still wait for (the walk, the status pass)
+	bool bRootsSent = false; // the caller named the roots (not its own prefixes, nor /Game by default)
+	FString Unanswered;      // why the provider could not read the states, where the cached ones do not show it (Git)
 	FRead Read;
 	bool bDone = false;      // answered (or refused)
 };
@@ -79,8 +83,9 @@ void Begin(const TSharedRef<FCall>& Call);
 
 /** The change and everything around it under the roots, from Call.Files and the provider's states (read already), the
  *  registry and the editor; only what the active caller may see. False with OutCode when the provider is gone
- *  (SOURCE_CONTROL_UNAVAILABLE, also when it gave a state for none of the files) or a named package has no file under
- *  the roots (ASSET_NOT_FOUND). */
+ *  (SOURCE_CONTROL_UNAVAILABLE, also when it gave a state for none of the files, or could not read them now), a root the
+ *  caller named is an asset or nothing at all rather than a folder (INVALID_ARGUMENT), or a named package has no file
+ *  under the roots (ASSET_NOT_FOUND). */
 bool ReadChange(FCall& Call, FString& OutWhy, FString& OutCode);
 
 /** The packages whose head revisions the rules need, in the order they are fetched (those that can change the verdict
@@ -112,12 +117,18 @@ bool PackageReferences(const FString& Filename, TArray<FString>& Out, FString& O
 /** The svn command line on the PATH as it is now (empty: none). A worker thread may call it. */
 FString SvnCommandLine();
 
+/** A free path in Folder to download a head revision of File to. Its name holds the time the download begins, which the
+ *  file itself does not: svn export gives a file the time its revision was committed. A worker thread may call it. */
+FString HeadFile(const FString& Folder, const FString& File, const FDateTime& Begins = FDateTime::UtcNow());
+
 /** File's head revision at the server through `svn export -r HEAD` with Svn into a temporary file in Folder, in at
  *  most Seconds, and its references. False with OutWhy when it could not be read; false with OutWhy empty when the time
  *  ran out (or the editor began to quit) first. Blocks: a worker thread calls it. */
 bool SvnHeadReferences(const FString& Svn, const FString& File, const FString& Folder, double Seconds, TArray<FString>& OutDeps, FString& OutWhy);
 
-/** The folder fetched head revisions are written to (one temporary file each, deleted once read), made if missing. */
+/** The folder fetched head revisions are written to (one temporary file each, deleted once read), made if missing. A
+ *  download the editor's quit let go of (McpPreflightFetchWorker.h) leaves its file there: one begun over a day ago
+ *  (HeadFile), longer than any call runs, is deleted here. */
 FString HeadsFolder();
 
 /** The map a one-file-per-actor (or external object) package belongs to: the longest package path Known says exists. */
@@ -134,10 +145,30 @@ bool UnderRoots(const FString& Package, const TArray<FString>& Roots);
 /** Whether the active request's caller may see Package, judged as JudgedAs judges it. */
 bool CallerMaySee(const FString& Package);
 
-/** The folders on disk the packages under Roots are in: each root's own, and its __ExternalActors__ and
- *  __ExternalObjects__ mirrors (<mount>/__ExternalActors__/<path under the mount>), where the maps under it keep their
- *  actors' and objects' own files; a mirror only where it exists and lies under no root already. */
+/** The folders the packages under Roots are in: each root's own, and its __ExternalActors__ and __ExternalObjects__
+ *  mirrors (<mount>/__ExternalActors__/<path under the mount>), where the maps under it keep their actors' and objects'
+ *  own files; a mirror whether or not it is on disk (its files may all be deleted, and the folder with them), unless it
+ *  lies under a root already. */
 TArray<FString> RootFolders(const TArray<FString>& Roots);
+
+/** What the reading of the change leans on that the editor's source control providers do differently. */
+struct FProviderTraits
+{
+	bool bStatusesGoneFolders = false; // a status pass of a folder gone from disk reports the files deleted in it
+	bool bStampsStates = true;         // a status pass stamps each state it leaves in the cache (GetTimeStamp)
+	EConcurrency::Type FetchConcurrency = EConcurrency::Asynchronous; // what a worker thread passes to ISourceControlRevision::Get
+};
+
+/** The traits of the provider named Provider (ISourceControlProvider::GetName). Subversion and Perforce status a folder
+ *  gone from disk (Perforce through its client view, as a path ending in a separator). Git stamps no state its status
+ *  pass updates (so a pass Git failed at is told by Git's own error, FCall::Unanswered), and fetches a revision the
+ *  same way whatever the concurrency but warns at any but Synchronous. */
+FProviderTraits TraitsOf(const FString& Provider);
+
+/** Whether a file gone from disk is in the change, from its cached state: the provider reported it in this call (its
+ *  state is stamped at or after Asked, or the provider stamps none and was asked about it by name) and still holds it
+ *  (controlled, or marked for add). Otherwise it is a stale entry: committed or reverted since. */
+bool GoneFileCounts(const McpLocks::FState& State, const FDateTime& Stamp, const FDateTime& Asked, bool bStampsStates);
 
 bool HandlePreflightSubmit(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 } // namespace McpPreflight

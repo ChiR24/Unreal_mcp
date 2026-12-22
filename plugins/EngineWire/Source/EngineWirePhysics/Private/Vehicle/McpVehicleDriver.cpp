@@ -16,6 +16,8 @@ const FString DriverCategory = TEXT("Vehicle Driver");
 const TCHAR* const DrivePrimitiveLib = TEXT("/Script/Engine.PrimitiveComponent");
 const TCHAR* const DriveSceneLib = TEXT("/Script/Engine.SceneComponent");
 const TCHAR* const MovementLib = TEXT("/Script/ChaosVehicles.ChaosVehicleMovementComponent");
+// the movement compile_vehicle reads and tunes (McpVehicleRead.h)
+const TCHAR* const WheeledMovementClass = TEXT("/Script/ChaosVehicles.ChaosWheeledVehicleMovementComponent");
 
 FString DMul(FWriter& W, const FString& A, const FString& B) { return W.Op(TEXT("Multiply_DoubleDouble"), A, B); }
 FString DAdd(FWriter& W, const FString& A, const FString& B) { return W.Op(TEXT("Add_DoubleDouble"), A, B); }
@@ -38,6 +40,17 @@ void Smooth(FWriter& W, const TCHAR* Variable, const FString& Raw)
 FSteps DriveBegin()
 {
     FWriter W(TEXT("db"), TEXT("$drive_begin.then"));
+    const FString Car = W.Get(DriverVars::Car);
+    W.If(W.Pure(TEXT("IsValid"), SystemLib, {{TEXT("Object"), Car}}));
+    // the car's root as a primitive and its wheeled movement, read here, never held in the editor: a Blueprint car's
+    // construction script makes its components anew whenever it reruns (a pure cast: a root that is none leaves
+    // DriveBody empty)
+    const FString ToPrimitive = W.Id();
+    const TSharedPtr<FJsonObject> CastStep = W.S.Node(ToPrimitive, TEXT("Cast"));
+    CastStep->SetStringField(TEXT("targetClass"), DrivePrimitiveLib), CastStep->SetBoolField(TEXT("pure"), true);
+    W.S.Link(W.Pure(TEXT("K2_GetRootComponent"), ActorClass, {{TEXT("self"), Car}}), FWriter::PinOf(ToPrimitive, TEXT("Object")));
+    W.Set(DriverVars::Body, FWriter::PinOf(ToPrimitive, TEXT("AsPrimitiveComponent")));
+    W.Set(DriverVars::Movement, W.Pure(TEXT("GetComponentByClass"), ActorClass, {{TEXT("self"), Car}, {TEXT("ComponentClass"), WheeledMovementClass}}));
     const FString Body = W.Get(DriverVars::Body), Movement = W.Get(DriverVars::Movement);
     W.If(W.Pure(TEXT("IsValid"), SystemLib, {{TEXT("Object"), Movement}}));
     W.Call(TEXT("SetRequiresControllerForInputs"), MovementLib, {{TEXT("self"), Movement}, {TEXT("bRequiresController"), TEXT("false")}});
@@ -92,8 +105,9 @@ TSharedPtr<FJsonObject> DriverRecipe(const FDrive& Drive)
 {
     TArray<TSharedPtr<FJsonValue>> Variables = {
         Variable(DriverVars::Car, TEXT("Object:/Script/Engine.Actor"), FString(), true, DriverCategory),
-        Variable(DriverVars::Body, TEXT("Object:/Script/Engine.PrimitiveComponent"), FString(), true, DriverCategory),
-        Variable(DriverVars::Movement, FString(TEXT("Object:")) + MovementLib, FString(), true, DriverCategory),
+        // set at BeginPlay from DriveCar
+        Variable(DriverVars::Body, TEXT("Object:/Script/Engine.PrimitiveComponent"), FString(), false, DriverCategory),
+        Variable(DriverVars::Movement, FString(TEXT("Object:")) + MovementLib, FString(), false, DriverCategory),
         Variable(DriverVars::Speed, TEXT("Double"), Num(Drive.Speed), true, DriverCategory),
         Reals(DriverVars::Steer, Drive.Steer, DriverCategory),
         Variable(DriverVars::StartSeconds, TEXT("Double"), Num(Drive.StartSeconds), true, DriverCategory),

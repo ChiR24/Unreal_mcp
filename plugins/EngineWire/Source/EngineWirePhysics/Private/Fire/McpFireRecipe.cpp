@@ -1,7 +1,8 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // The fire director as a behaviour recipe (McpBlueprintBehaviour::Author), plain engine nodes only (McpFireDirector.h):
-//   BeginPlay: each weather axis drawn uniformly from the box; every fuel's state and every step's rate written by
+//   BeginPlay: nothing when the level holds another build than the class (McpPhysicsDirector::AddBuildCheck); else
+//     each weather axis drawn uniformly from the box; every fuel's state and every step's rate written by
 //     McpFireModel.h's formulas over FExpr (McpFireExpr.h), so the game runs the very model the proof bounds (one loop
 //     over the fuels, each fuel's coefficients read from FireFuelBed, so the graph does not grow with the fuels); each
 //     step's end cell, half length and crossability from the cells' heights, as McpFireGrid.cpp's Connect has them;
@@ -51,6 +52,9 @@ void AddBed(const FFuelBed& Bed, TArray<double>& Out)
 FSteps BeginSteps(const FGrid& G)
 {
     FWriter W(TEXT("fb"), TEXT("$fire_begin.then"));
+    McpPhysicsDirector::AddBuildCheck(W, Vars::Build,
+                                      TEXT("Fire director: this level does not hold the fire grid its Blueprint was compiled for (that compile's level step was undone, "
+                                           "or the level was not saved after it), so it burns nothing. Run compile_fire_spread again."));
     W.ForRange(TEXT("0"), FString::FromInt(AxisCount - 1), [&W](const FString& Axis) {
         Store(W, Vars::Drawn, Axis, W.Pure(TEXT("RandomFloatInRange"), MathLib, {{TEXT("Min"), W.At(Vars::Lo, Axis)}, {TEXT("Max"), W.At(Vars::Hi, Axis)}}));
     });
@@ -215,6 +219,7 @@ TSharedPtr<FJsonObject> DirectorRecipe(const FGrid& G, const FWeatherBox& Box, d
     {
         Variables.Add(RecipeScalar(M, TEXT("Double"), TEXT("0.0")));
     }
+    McpPhysicsDirector::AddBuildVariables(Variables, Vars::Build, RecipeCategory);
     for (int32 Index = 0; Index < Watch.Num(); ++Index)
     {
         Variables.Add(RecipeScalar(*FString::Printf(TEXT("%s%d"), Vars::WatchPrefix, Index), TEXT("Double"), TEXT("-1.0")));

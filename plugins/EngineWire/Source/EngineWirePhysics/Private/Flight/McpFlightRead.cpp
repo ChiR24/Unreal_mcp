@@ -37,16 +37,16 @@ TConstArrayView<FField> Fields()
 
 UPrimitiveComponent* BodyOf(const AActor& Actor) { return Cast<UPrimitiveComponent>(Actor.GetRootComponent()); }
 
-bool IsFlightDirector(const AActor& Actor)
-{
-    const UClass* Class = Actor.GetClass();
-    return Class->FindPropertyByName(Vars::Aircraft) && Class->FindPropertyByName(Vars::Body);
-}
+bool IsFlightDirector(const UClass& Class) { return Class.FindPropertyByName(Vars::Aircraft) && Class.FindPropertyByName(Vars::Body); }
+
+bool IsFlightDirector(const AActor& Actor) { return IsFlightDirector(*Actor.GetClass()); }
 
 AActor* FlownBy(const AActor& Director)
 {
     const FObjectPropertyBase* Slot = CastField<FObjectPropertyBase>(Director.GetClass()->FindPropertyByName(Vars::Aircraft));
-    return Slot ? Cast<AActor>(Slot->GetObjectPropertyValue_InContainer(&Director)) : nullptr;
+    // a deleted aircraft is none: one moved to another level is a copy, and the director still names the original
+    AActor* Aircraft = Slot ? Cast<AActor>(Slot->GetObjectPropertyValue_InContainer(&Director)) : nullptr;
+    return IsValid(Aircraft) ? Aircraft : nullptr;
 }
 
 bool MassOf(const UPrimitiveComponent& Body, FAircraft& Out, double& OutProductRatio, FString& Why)

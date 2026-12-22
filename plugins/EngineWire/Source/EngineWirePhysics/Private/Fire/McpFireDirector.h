@@ -66,6 +66,7 @@ inline const TCHAR* const M[5] = {TEXT("FireM1"), TEXT("FireM10"), TEXT("FireM10
 inline const TCHAR* const Wind = TEXT("FireWindFtMin");
 inline const TCHAR* const ToX = TEXT("FireToX");
 inline const TCHAR* const ToY = TEXT("FireToY");
+inline const TCHAR* const Build = TEXT("Fire"); // FireBuild and FireLevelBuild (McpPhysicsDirector::AddBuildVariables)
 } // namespace Vars
 
 /** The recipe that writes Grid and Box into a director Blueprint, watching Watch. */

@@ -10,13 +10,16 @@ class UBlueprint;
 
 // The weather probe (McpWeatherProbe.cpp): an Actor Blueprint of plain engine nodes placed on a surface patch (its
 // location the patch's middle, its up the surface normal, the patch HalfCm either way along its forward and right).
-// Each tick it drops ProbeFlakes flakes as the precipitation falls: a direction drawn uniformly (in solid angle) from the flutter cone,
-// a point drawn uniformly on the patch, the flake started on the sky plane above that point and traced down to it by
-// the running game's own collision; ProbeLanded counts those that reach their point (within LandCm), ProbeFraction is
-// landed over launched. compile_weather_surfaces with keepPlayTest places probes on covered and exposed sites and keeps
-// a Play test: a covered patch never gets a flake, an exposed one gets the share the compile predicts. A probe's flakes
-// start on the same sky plane the compile's particles fall from (above every level's blocking geometry but the actors
-// the call left out of the sky test, which the running game still has), so the Play test judges the same shelter. The probes of a compile are labelled <probePrefix>_<n> and planned as
+// Each tick it drops ProbeFlakes flakes as the precipitation falls: a direction drawn uniformly (in solid angle) from
+// the flutter cone, a point drawn uniformly on the patch, the flake started on the sky plane above that point and
+// traced down to it by the running game's own collision, then back up from where it landed to where it started, as
+// the compile traces it; ProbeLanded counts those that reach their point (within LandCm) and trace back clear,
+// ProbeFraction is landed over launched. compile_weather_surfaces with keepPlayTest places probes on covered and
+// exposed sites and keeps a Play test: a covered patch never gets a flake, an exposed one gets the share the compile
+// predicts. A probe's flakes start on the same sky plane the compile's particles fall from (above every level's
+// blocking geometry but the actors the call left out of the sky test and the sky domes, which the running game still
+// has: an exposed patch whose flights would meet one, as near the rim of a round dome, gets no probe), so the Play test
+// judges the same shelter. The probes of a compile are labelled <probePrefix>_<n> and planned as
 // McpPhysicsDirector::PlanDirector plans a director (McpWeatherProbeOwn.cpp): each probe set's flake count is its
 // Blueprint's class default, so by default the prefix's probes keep the Blueprint they run when it serves them alone,
 // else get one of their own (/Game/Weather/<level>/BP_<probePrefix>, then _2, _3...), and a Blueprint that serves any
@@ -65,6 +68,11 @@ inline double ProbeHalfCm(const FSite& Site) { return FMath::Clamp(0.3 * FMath::
  *  stopped). */
 bool PatchOnSurface(const UWorld& World, const FField& Field, const FSite& Site, int32 Channel);
 
+/** Whether no flake falling onto the probe patch on Site from the sky plane meets one of the actors the sky test passes
+ *  through (Field.SkyIgnore) on its way down or traced back up. The running game still has them, so where one does, a
+ *  probe would count a shelter that the weather laid there does not have. */
+bool FlightsClear(const FPrecip& Precip, const FField& Field, const FSite& Site, int32 Channel);
+
 /** The share of flakes aimed at Probe's patch that land on their point, by the same flight the probe flies. */
 void PredictProbe(const UWorld& World, const FPrecip& Precip, double SkyZ, int32 Channel, FProbe& Probe);
 
@@ -96,11 +104,11 @@ struct FProbeTest
 };
 
 /** Before anything is written: with keepPlayTest the probe sites, chosen on covered and exposed sites whose patch lies
- *  wholly on their surface (traced on Sampling's channel), then PlanProbePlaces. False with Why, Code (PATH_NOT_PERMITTED:
- *  geometry in a level the caller may not see sets the sky plane, whose height every probe would hold; NO_PROBES; and
- *  PlanProbePlaces's). */
-bool PlanProbes(const TSharedPtr<FJsonObject>& Payload, UWorld& World, const FSampling& Sampling, const FField& Field, FProbeTest& Test, FString& Why,
-                FString& Code);
+ *  wholly on their surface (traced on Sampling's channel), the exposed ones with FlightsClear, then PlanProbePlaces.
+ *  False with Why, Code (PATH_NOT_PERMITTED: geometry in a level the caller may not see sets the sky plane, whose height
+ *  every probe would hold; NO_PROBES; and PlanProbePlaces's). */
+bool PlanProbes(const TSharedPtr<FJsonObject>& Payload, UWorld& World, const FPrecip& Precip, const FSampling& Sampling, const FField& Field, FProbeTest& Test,
+                FString& Why, FString& Code);
 
 /** The probes' labels, Blueprint and places (McpWeatherProbeOwn.cpp), by PlanDirector's rules for a set of probes that
  *  share one Blueprint: Given (probeBlueprintPath), else the one the prefix's probes run when it serves them alone, else

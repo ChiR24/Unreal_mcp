@@ -11,6 +11,8 @@
 //   Ways: a gate between a hub and one of two rooms on the same edge of it would stand its wall in the other room's
 //   way, so no gate is placed there; a row's gates stand in no other platform's way; a crate on the far top between its
 //   near edge and where the body comes down is in the jump's way when the arc passes lower than its top.
+//   Jump reasons: a jump coming down too near the far top's side is refused for the side; one also too long to make is
+//   refused as too far, the first reason it fails, not for the side.
 
 #include "Puzzle/McpPuzzlePlan.h"
 
@@ -20,6 +22,7 @@
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPuzzlePlanningTest, "EngineWire.Physics.Puzzle.Planning", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPuzzleGenerationTest, "EngineWire.Physics.Puzzle.Generation", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPuzzleWaysTest, "EngineWire.Physics.Puzzle.Ways", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPuzzleJumpReasonsTest, "EngineWire.Physics.Puzzle.JumpReasons", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace McpPuzzle
 {
@@ -185,6 +188,26 @@ bool FMcpPuzzleWaysTest::RunTest(const FString& Parameters)
     Gap.Start = 0, Gap.Goal = 1, Gap.Horizon = 4;
     const FPlan Shut = Solve(Gap, GapMoves, FDeadline(10.0));
     TestTrue(TEXT("and the planner finds no way to D past it"), Shut.Verdict == FPlan::Unsolvable && Shut.Conflict.Num() == 1 && Shut.Conflict.Contains(TEXT("goal")));
+    return true;
+}
+
+bool FMcpPuzzleJumpReasonsTest::RunTest(const FString& Parameters)
+{
+    using namespace McpPuzzle;
+    // B faces only the last 50 cm of A's edge: a jump across comes down on that span's middle line, 25 cm inside B's
+    // side, less than the capsule with its margins (44 cm), though 1.5 m is a jump the engine's Character makes
+    FSpec Near;
+    Near.Platforms = {PlanBox(TEXT("A"), 0.0, 400.0, 0.0), PlanBox(TEXT("B"), 550.0, 950.0, 0.0, 350.0, 750.0)};
+    const FMoves NearMoves = MovesOf(Near);
+    const FJump& Edge = NearMoves.Jump[1];
+    TestTrue(FString::Printf(TEXT("over 1.5 m the jump is refused for B's side (%s)"), *Edge.Why), Edge.Reach == EReach::None && Edge.Why.Contains(TEXT("inside B's side")));
+    // the same corner of B 6 m away: no launch makes it, and that stays the reason, though it would come down by the side
+    FSpec Far = Near;
+    Far.Platforms[1] = PlanBox(TEXT("B"), 1000.0, 1400.0, 0.0, 350.0, 750.0);
+    const FMoves FarMoves = MovesOf(Far);
+    const FJump& Long = FarMoves.Jump[1];
+    TestTrue(FString::Printf(TEXT("over 6 m it is refused as too far, not for the side (%s)"), *Long.Why),
+             Long.Reach == EReach::None && Long.Why.Contains(TEXT("short")) && !Long.Why.Contains(TEXT("side")));
     return true;
 }
 #endif

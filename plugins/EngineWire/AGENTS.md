@@ -18,7 +18,7 @@ Editor-only UE 5.0-5.9 plugin, 19 modules. It owns the native `/mcp` HTTP/SSE se
 | Public API/settings | `Source/EngineWire/Public/` (37) | Subsystem, settings (and the remote-access and write-contract settings), connection manager, queue fairness; what other modules and plugins build on: `IEngineWireCapabilityProvider.h` (extensions), `McpDomainPack.h` / `McpActionPack.h` (packs), the bridge interfaces (`McpUsdBridge.h`, `McpPlanarCutBridge.h`, `McpGameFeaturesProvider.h`, `McpEpicMcpProvider.h`, `McpFabProvider.h`), `McpRigSolvers.h`, the e-graph and graph IR headers |
 | Core | `Private/Core/` (151) | Queue, game-thread drain, the one handler table, pre-queue gate, change journal, agents sharing an editor (`Swarm/`) — nested `AGENTS.md` |
 | Domains | `Private/Domains/` (2,252 files, 55 domains; counts are `.cpp`/`.h` including subfolders, 2026-12-22) | Action implementations — nested `AGENTS.md` |
-| Shared helpers | `Private/Foundation/` (336) | Reflection, Blueprint, path, JSON, response helpers — nested `AGENTS.md` |
+| Shared helpers | `Private/Foundation/` (337) | Reflection, Blueprint, path, JSON, response helpers — nested `AGENTS.md` |
 | Native MCP | `Private/MCP/` (300) | Registry/session/transport, gateway and search, execute, receipt ledger, tasks, remote access, extensions, generated shards — nested `AGENTS.md` |
 | Hazardous UE ops | `Private/Safety/` (25) | Save/load/delete wrappers — nested `AGENTS.md` |
 | WebSocket transport | `Private/Transport/` (24) | Auth, sockets, framing, TLS, rate limits — nested `AGENTS.md` |

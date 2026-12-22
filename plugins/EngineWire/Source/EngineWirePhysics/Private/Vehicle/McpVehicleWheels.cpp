@@ -3,13 +3,16 @@
 // compile_vehicle's tuned wheel classes (McpVehicleTune.h). Chaos keeps a wheel's cornering stiffness and friction on
 // its wheel class, which other vehicles may share, so each tuned wheel gets a child Blueprint of its own class
 // (BPW_..._C<stiffness>_F<friction>, or _G<graph tag>_F<friction> for a wheel with a LateralSlipGraph, every other
-// setting inherited), made once and reused as it is: one there is never written again, since other cars may run it.
+// setting inherited), made once and reused as it is: one there is never written again, since other cars may run it, nor
+// the edits someone has not saved in it, only saved when no file holds it (an earlier compile could not save it). A new
+// one keeps a record of what it was tuned from (McpVehicleTuned.cpp), which the next compile of the car starts from.
 // Where each one goes is settled for every wheel before the first is made, so a folder the caller may not write, a name
 // the engine takes as no package name, or a Blueprint there that is not that wheel refuses the compile with nothing
 // written. Nothing is looked up at a path before its name is checked, and an absent path is looked up without loading:
 // LoadObject makes a package for a path that holds none, and CreatePackage stops the editor on a name holding "//".
 
 #include "Vehicle/McpVehicleFit.h"
+#include "Vehicle/McpVehicleRead.h"
 #include "Vehicle/McpVehicleTune.h"
 
 #include "AssetRegistry/AssetData.h"
@@ -22,6 +25,7 @@
 #include "Foundation/BridgeHelpers/Responses/McpFindings.h"
 #include "Misc/PackageName.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
+#include "UObject/Package.h"
 
 namespace McpVehicle
 {
@@ -38,28 +42,6 @@ void SetNumber(UObject& Object, const TCHAR* Name, double Value)
     {
         Field->SetFloatingPointPropertyValue(Field->ContainerPtrToValuePtr<void>(&Object), Value);
     }
-}
-
-/** Whether Name ends in a tuning's _C<stiffness>_F<friction> or _G<graph tag>_F<friction>. */
-bool IsTunedName(const FString& Name)
-{
-    const int32 F = Name.Find(TEXT("_F"), ESearchCase::CaseSensitive, ESearchDir::FromEnd);
-    const int32 C = Name.Find(TEXT("_C"), ESearchCase::CaseSensitive, ESearchDir::FromEnd, F);
-    const int32 G = Name.Find(TEXT("_G"), ESearchCase::CaseSensitive, ESearchDir::FromEnd, F);
-    const int32 At = FMath::Max(C, G);
-    if (F == INDEX_NONE || At == INDEX_NONE || F <= At + 2 || F + 2 >= Name.Len() || (At == G && F != G + 10))
-    {
-        return false;
-    }
-    for (int32 I = At + 2; I < Name.Len(); ++I)
-    {
-        const bool bOk = FChar::IsDigit(Name[I]) || Name[I] == TEXT('p') || (At == G && I < F && FChar::IsHexDigit(Name[I]));
-        if (I != F && I != F + 1 && !bOk)
-        {
-            return false;
-        }
-    }
-    return true;
 }
 
 /** Whether a numeric default of a wheel class holds Value as SetNumber writes it (a float field holds its float). */
@@ -162,15 +144,30 @@ bool CanHoldTunedWheel(const FTunedWheelPlace& Place, const FWheel& W, FString& 
     return true;
 }
 
-UClass* TunedWheel(const FTunedWheelPlace& Place, const FWheel& W, bool& bOutMade, FString& Why, FString& Code)
+UClass* TunedWheel(const FTunedWheelPlace& Place, const FWheel& W, bool& bOutMade, bool& bOutSaved, FString& Why, FString& Code)
 {
     Why.Reset(), Code.Reset();
     UClass& Parent = *Place.Parent;
-    bOutMade = false;
-    if (const UBlueprint* Found = ExistingTunedWheel(Place))
+    bOutMade = false, bOutSaved = false;
+    if (UBlueprint* Found = ExistingTunedWheel(Place))
     {
         // reused as it is (CanHoldTunedWheel judged it), or one made by an earlier wheel of this compile
-        return IsTunedWheel(Found, Place, W, Why, Code) ? Found->GeneratedClass.Get() : nullptr;
+        if (!IsTunedWheel(Found, Place, W, Why, Code))
+        {
+            return nullptr;
+        }
+        // one no file holds (an earlier compile's save failed) is saved, so the car never runs a wheel class that would
+        // not load; unsaved edits to one on disk are for whoever made them to save
+        if (!McpSafeOperations::McpPackageHasBackingFile(Found->GetOutermost()->GetName()))
+        {
+            if (!McpSafeOperations::McpSafeAssetSave(Found))
+            {
+                Why = FString::Printf(TEXT("The tuned wheel %s, made before and never saved, could not be saved."), *Place.PackagePath), Code = TEXT("SAVE_FAILED");
+                return nullptr;
+            }
+            bOutSaved = true;
+        }
+        return Found->GeneratedClass;
     }
     UPackage* Package = McpCreatePackageForNewAsset(Place.PackagePath, Why, Code);
     UBlueprint* Blueprint = Package ? McpNewBlueprint(Package, *Place.Name, &Parent) : nullptr;
@@ -194,16 +191,18 @@ UClass* TunedWheel(const FTunedWheelPlace& Place, const FWheel& W, bool& bOutMad
         WriteGraph(*Defaults, W.Graph);
     }
     SetNumber(*Defaults, TEXT("FrictionForceMultiplier"), W.Friction);
+    KeepTunedRecord(*Blueprint, Place.Record);
     Blueprint->MarkPackageDirty();
     if (!McpSafeOperations::McpSafeAssetSave(Blueprint))
     {
         Why = FString::Printf(TEXT("The tuned wheel %s could not be saved."), *Place.PackagePath), Code = TEXT("SAVE_FAILED");
         return nullptr;
     }
+    bOutSaved = true;
     return Blueprint->GeneratedClass;
 }
 
-bool PlanTunedWheels(const TSharedPtr<FJsonObject>& Payload, const FCar& Car, FCar& Planned, TArray<FTunedWheelPlace>& Places, FString& Why, FString& Code)
+bool PlanTunedWheels(const TSharedPtr<FJsonObject>& Payload, const FCar& Car, const FTuning& Tuning, FCar& Planned, TArray<FTunedWheelPlace>& Places, FString& Why, FString& Code)
 {
     for (int32 I = 0; I < Car.Model.Wheels.Num(); ++I)
     {
@@ -215,9 +214,12 @@ bool PlanTunedWheels(const TSharedPtr<FJsonObject>& Payload, const FCar& Car, FC
             Why = FString::Printf(TEXT("Wheel %d's class %s is not loaded."), I, *Car.WheelClasses[I]), Code = TEXT("CREATE_FAILED");
             return false;
         }
+        KeepSameGraph(*Parent->GetDefaultObject(), W.Graph);
         const FString Folder = Payload->HasTypedField<EJson::String>(TEXT("wheelClassPath")) ? Payload->GetStringField(TEXT("wheelClassPath"))
                                                                                              : FPackageName::GetLongPackagePath(Parent->GetOutermost()->GetName());
         Places.Add(PlaceTunedWheel(*Parent, Folder, W));
+        const FWheel& From = Car.Model.Wheels[I];
+        Places.Last().Record = {W.Axle == 0 ? Tuning.FrontAskG : Tuning.RearAskG, From.bTyre, From.Tyre, From.TyreMaxDeg};
         if (!CanHoldTunedWheel(Places.Last(), W, Why, Code))
         {
             return false;

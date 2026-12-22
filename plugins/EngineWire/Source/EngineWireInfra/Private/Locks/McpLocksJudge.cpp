@@ -56,6 +56,11 @@ FString Classify(const FState& State, FString& OutDetail)
 	return TEXT("unlockable");
 }
 
+bool CheckOutHolds(const FString& Provider)
+{
+	return Provider != TEXT("Git");
+}
+
 bool Blocks(const FString& Class)
 {
 	return Class == TEXT("locked_by_other") || Class == TEXT("not_at_head") || Class == TEXT("other_branch") || Class == TEXT("conflicted");
