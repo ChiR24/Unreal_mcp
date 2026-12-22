@@ -86,6 +86,12 @@ void RunUndoRedo(UEngineWireSubsystem *Bridge, const FString &RequestId,
     }
     Steps.Add(More);
   }
+  // A script that waits lets another call in between its steps: those below that one stay, which the reply says.
+  int32 Buried = 0;
+  for (int32 Index = Next - Steps.Num(); bUndo && !Call.IsEmpty() && Index >= 0; --Index) {
+    const FTransaction *Below = Trans->GetTransaction(Index);
+    Buried += Below && McpUndoLedger::CallOf(Below->GetContext().TransactionId) == Call ? 1 : 0;
+  }
   // All of them are checked before any is applied, so a refusal leaves no call half undone.
   for (const FTransaction *Step : Steps) {
     if (RefuseStep(Bridge, RequestId, Socket, Step, bUndo)) {
@@ -134,6 +140,10 @@ void RunUndoRedo(UEngineWireSubsystem *Bridge, const FString &RequestId,
     if (Blueprint && Blueprint->Status == BS_Dirty) {
       Stale.AddUnique(Blueprint->GetPathName());
     }
+  }
+  if (Buried > 0) {
+    McpHandlerUtils::AppendWarning(Resp, FString::Printf(
+        TEXT("%d earlier step(s) of that call lie under another call's in the history and were not undone."), Buried));
   }
   if (Stale.Num() > 0) {
     McpHandlerUtils::AppendWarning(Resp, FString::Printf(

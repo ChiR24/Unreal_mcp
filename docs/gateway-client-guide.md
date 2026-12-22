@@ -621,10 +621,10 @@ which reads back under a new name each time) has neither.
 ### Taking a call back: the `undo` block
 
 A write's `data.undo` says whether `control_editor undo` takes the call back:
-`undoable: true` with the step's name (`transactionScope`) and how many steps the
-call left (`steps`), or `undoable: false` with a `reasonCode`. One undo takes back
-every step the newest call left, a script's as one call, and one redo brings them
-all back; the reply names the step and, for a call that left several, how many.
+`undoable: true` with the step's name (`transactionScope`), or `undoable: false`
+with a `reasonCode`. One undo takes back everything the newest call left in the
+history, a script's as one call, and one redo brings it all back; never send undo
+once per step. The reply names the step it took back.
 A step made by hand in the editor goes alone. Every step is checked before the
 first is applied, so a refusal leaves no call half undone.
 

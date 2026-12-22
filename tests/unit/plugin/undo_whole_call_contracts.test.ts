@@ -28,6 +28,18 @@ describe('undo and redo of a call that left several steps', () => {
     expect(call).not.toContain('GRequestId');
   });
 
+  it('leaves no count in a write\'s undo block: a caller that sent undo once per step would take back other calls', () => {
+    const ledger = read('Core/Requests/McpUndoLedger.cpp');
+    const block = ledger.slice(ledger.indexOf('void WriteBlock('), ledger.indexOf('void Begin('));
+    expect(block).toContain('Undo->SetStringField(TEXT("transactionScope"), Kept[0]);');
+    expect(block).not.toContain('TEXT("steps")');
+  });
+
+  it('says when an earlier step of the call lies under another call\'s and stays', () => {
+    expect(run).toMatch(/for \(int32 Index = Next - Steps\.Num\(\); bUndo && !Call\.IsEmpty\(\) && Index >= 0; --Index\)/u);
+    expect(run).toContain('lie under another call\'s in the history and were not undone');
+  });
+
   it('says how many of them it applied when the editor stops part way', () => {
     expect(run).toMatch(/while \(Done < Steps\.Num\(\) && \(bUndo \? GEditor->UndoTransaction\(\) : GEditor->RedoTransaction\(\)\)\) \{\s*\+\+Done;/u);
     expect(run).toContain('whole: %d of its %d steps are %s');

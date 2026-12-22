@@ -16,7 +16,7 @@ void Begin(const FString& RequestId);
 void End();
 
 /**
- * Gives Result an `undo` block from the buffer: the steps the request left (undoable, transactionScope, steps), or
+ * Gives Result an `undo` block from the buffer: the step the request left (undoable, transactionScope), or
  * that the history was cleared. A handler's own block stands, except one claiming a step the buffer does not hold;
  * nothing is said while a transaction is still open, since what it records is not known yet. A request that answers
  * in a later bracket (Park) counts the steps of every bracket, and those its steps left answering later.

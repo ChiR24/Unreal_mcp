@@ -34,7 +34,7 @@ const testCases = [
     { edit: 'create_node', id: 'get', nodeType: 'VariableGet', memberName: 'Score' },
     { edit: 'create_node', id: 'set', nodeType: 'VariableSet', memberName: 'Score' },
     { edit: 'connect_pins', from: '$get.Score', to: '$set.Score' },
-  ] }, 'Blueprint: build_graph', [{ path: 'structuredContent.result.undo.steps', equals: 1, label: 'one step for the batch' }]),
+  ] }, 'Blueprint: build_graph'),
 
   // The engine asks before either change and a request runs unattended, where the question is cancelled as a no.
   edit('UPDATE: the type of a variable nodes use', 'set_variable_type', { variableName: 'Score', variableType: 'Float' }, 'Blueprint: set_variable_type'),
@@ -53,7 +53,7 @@ const testCases = [
   edit('BATCH: a variable and a node that reads it', 'build_graph', { graphName: 'EventGraph', operations: [
     { edit: 'add_variable', variableName: 'Hits', variableType: 'Integer' },
     { edit: 'create_node', id: 'hits', nodeType: 'VariableGet', memberName: 'Hits' },
-  ] }, 'Blueprint: build_graph', [{ path: 'structuredContent.result.undo.steps', equals: 2, label: 'one step per compile' }]),
+  ] }, 'Blueprint: build_graph'),
   undo('UPDATE: one undo takes the whole batch back', 'Blueprint: build_graph', [{ path: 'structuredContent.result.steps', equals: 2, label: 'both of its steps' }]),
   variables('READ: the variable went with it', [{ path: 'structuredContent.result.variables', length: 1, label: 'only the first variable' }]),
   { scenario: 'UPDATE: one redo brings it all back', toolName: 'control_editor', arguments: { action: 'redo' }, expected: 'success', assertions: [{ path: 'structuredContent.result.steps', equals: 2, label: 'both of its steps' }] },

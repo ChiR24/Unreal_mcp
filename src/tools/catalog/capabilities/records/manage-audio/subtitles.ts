@@ -41,7 +41,7 @@ export const SUBTITLE_RECORDS: readonly CapabilityRecordSource[] = [
       soundPath: { type: 'string', description: 'The wave changed.' },
       subtitles: CUES,
       saved: { type: 'boolean', description: 'The wave was saved.' },
-      undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: {undoable, transactionScope, steps}.' },
+      undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: {undoable, transactionScope}.' },
     },
     outputRequired: ['soundPath', 'subtitles'],
   }),

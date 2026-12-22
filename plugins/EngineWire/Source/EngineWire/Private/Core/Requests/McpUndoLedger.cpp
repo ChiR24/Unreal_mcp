@@ -96,8 +96,7 @@ void WriteBlock(const TSharedPtr<FJsonObject>& Result, const TArray<FString>& Ke
     Undo->SetBoolField(TEXT("undoable"), Kept.Num() > 0);
     if (Kept.Num() > 0)
     {
-        Undo->SetStringField(TEXT("transactionScope"), Kept[0]);
-        Undo->SetNumberField(TEXT("steps"), Kept.Num());
+        Undo->SetStringField(TEXT("transactionScope"), Kept[0]); // one undo takes all of them back: a count of them was read as how often to call it
     }
     else if (bCleared)
     {

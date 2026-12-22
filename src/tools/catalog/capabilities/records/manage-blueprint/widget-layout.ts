@@ -135,7 +135,7 @@ export const WIDGET_LAYOUT_RECORDS: readonly CapabilityRecordSource[] = [
       } } },
       dryRun: { type: 'boolean' },
       saved: { type: 'boolean', description: 'Whether the Widget Blueprint was saved.' },
-      undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: {undoable, transactionScope, steps}; all the moves are one step. Absent under dryRun.' },
+      undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: {undoable, transactionScope}; all the moves are one step. Absent under dryRun.' },
       auditCall: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'The audit_widget call that checks the result at the same sizes (cut-off text, overlaps, safe area, contrast).' },
     },
     outputRequired: ['widgetPath'],

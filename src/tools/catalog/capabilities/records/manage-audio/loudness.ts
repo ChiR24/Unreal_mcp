@@ -104,7 +104,7 @@ export const LOUDNESS_RECORDS: readonly CapabilityRecordSource[] = [
       sounds: SOUNDS,
       spreadLu: { type: 'number', description: 'How many LU apart the waves play now (0 when every one reached the target).' },
       ...VERDICT_PROPS,
-      undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: {undoable, transactionScope, steps}; every Volume set is one step.' },
+      undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: {undoable, transactionScope}; every Volume set is one step.' },
     },
     outputRequired: ['sounds'],
   }),
@@ -128,7 +128,7 @@ export const LOUDNESS_RECORDS: readonly CapabilityRecordSource[] = [
     outputProps: {
       sounds: { type: 'array', description: 'Each sound changed.', items: { type: 'object', additionalProperties: false, properties: {
         soundPath: { type: 'string' }, previousVolume: { type: 'number' }, volume: { type: 'number' }, saved: { type: 'boolean' } } } },
-      undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: {undoable, transactionScope, steps}.' },
+      undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: {undoable, transactionScope}.' },
     },
     outputRequired: ['sounds'],
   }),
@@ -151,7 +151,7 @@ export const LOUDNESS_RECORDS: readonly CapabilityRecordSource[] = [
     outputProps: {
       sounds: { type: 'array', description: 'Each sound changed.', items: { type: 'object', additionalProperties: false, properties: {
         soundPath: { type: 'string' }, wasLooping: { type: 'boolean' }, looping: { type: 'boolean' }, saved: { type: 'boolean' } } } },
-      undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: {undoable, transactionScope, steps}.' },
+      undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: {undoable, transactionScope}.' },
     },
     outputRequired: ['sounds'],
   }),

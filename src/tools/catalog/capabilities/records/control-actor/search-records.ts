@@ -433,7 +433,7 @@ export const SEARCH_RECORDS: readonly CapabilityRecordSource[] = [
       skipped: { type: 'array', description: 'Actors left alone, each {actorName, reason}: one that never moves, a pair whose collision cannot be measured (instanced, skeletal or landscape bodies: separate those by hand) or whose collision does not touch (only their bounding boxes overlap).', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, 'x-unreal-reflection-boundary': true },
       missing: { type: 'array', items: { type: 'string' }, description: 'actorNames that matched no actor.' },
       affectedActors: { type: 'array', items: { type: 'string' }, description: 'The actors moved (not under dryRun); the receipt lists them as changes.' },
-      undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: {undoable, transactionScope, steps}; every move of the call is one step. Absent under dryRun.' },
+      undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: {undoable, transactionScope}; every move of the call is one step. Absent under dryRun.' },
       solverLimitReached: { type: 'boolean', description: 'Present when the call stopped at its 4096 collision queries: run it again, or narrow it with nameFilter.' },
       timeLimitReached: { type: 'boolean', description: 'Present when no further round started because the call had run 15 seconds: run it again for the rest.' },
     },

@@ -52,7 +52,7 @@ const BINDING_ROW = {
 const WRITTEN = {
   compiled: { type: 'boolean', description: 'Whether the Blueprint compiled afterwards.' },
   saved: { type: 'boolean', description: 'Whether it was saved.' },
-  undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: {undoable, transactionScope, steps}; the edit is one step.' },
+  undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: {undoable, transactionScope}; the edit is one step.' },
 };
 const PATH = 'Head.Field...: the head is a viewmodel of the widget (by its name), a widget of its tree, or Self (the Widget Blueprint), then the fields one after another (Health.Current, HealthBar.Percent, Player.Stats.Armor). A field is a property or a getter function.';
 

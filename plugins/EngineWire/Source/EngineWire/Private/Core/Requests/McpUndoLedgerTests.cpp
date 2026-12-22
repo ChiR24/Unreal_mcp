@@ -179,20 +179,20 @@ bool FMcpUndoLedgerTest::RunTest(const FString& Parameters)
     TSharedPtr<FJsonObject> Resumed = MakeShared<FJsonObject>();
     McpUndoLedger::Describe(TEXT("ledger-waits"), Resumed);
     McpUndoLedger::End();
-    const TSharedPtr<FJsonObject>* ResumedUndo = nullptr;
-    double ResumedSteps = 0.0;
-    TestTrue(TEXT("its steps across its brackets are reported"),
-             Resumed->TryGetObjectField(TEXT("undo"), ResumedUndo) && ResumedUndo && (*ResumedUndo)->TryGetNumberField(TEXT("steps"), ResumedSteps));
-    TestEqual(TEXT("two of them, not the other call's"), ResumedSteps, 2.0);
+    TestEqual(TEXT("its steps across its brackets are reported"), UndoVerdict(Resumed), FString(TEXT("undoable")));
     McpUndoLedger::Begin(TEXT("ledger-between"));
     TSharedPtr<FJsonObject> Between = MakeShared<FJsonObject>();
     McpUndoLedger::Describe(TEXT("ledger-between"), Between);
     McpUndoLedger::End();
-    const TSharedPtr<FJsonObject>* BetweenUndo = nullptr;
-    double BetweenSteps = 0.0;
-    TestTrue(TEXT("the other waiting call's steps are reported"),
-             Between->TryGetObjectField(TEXT("undo"), BetweenUndo) && BetweenUndo && (*BetweenUndo)->TryGetNumberField(TEXT("steps"), BetweenSteps));
-    TestEqual(TEXT("its one, from where it began"), BetweenSteps, 1.0);
+    TestEqual(TEXT("the other waiting call's step is reported"), UndoVerdict(Between), FString(TEXT("undoable")));
+    // Whose each is, newest first: undo takes the other call's alone, then the two of the one that waited together.
+    const auto CallAt = [](const int32 FromTop)
+    {
+        return McpUndoLedger::CallOf(GEditor->Trans->GetTransaction(GEditor->Trans->GetQueueLength() - 1 - FromTop)->GetContext().TransactionId);
+    };
+    TestEqual(TEXT("the newest is the other call's"), CallAt(0), FString(TEXT("ledger-between")));
+    TestEqual(TEXT("the one below is of a step of the call that waited"), CallAt(1), FString(TEXT("ledger-waits")));
+    TestEqual(TEXT("and so is the one below that, of the call itself"), CallAt(2), FString(TEXT("ledger-waits")));
 
     // Another request's reply is never touched.
     TSharedPtr<FJsonObject> Other = MakeShared<FJsonObject>();
