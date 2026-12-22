@@ -78,6 +78,13 @@ TSharedPtr<FPathNode> BuildTrie(const TArray<FString>& Paths)
     return Root;
 }
 
+// Every path below Node is met. An empty list has no row to lack a field: it is the answer, and nothing to warn of.
+void MatchAll(const FPathNode& Node, TSet<int32>& Matched)
+{
+    if (Node.Leaf != INDEX_NONE) Matched.Add(Node.Leaf);
+    for (const TPair<FString, TSharedPtr<FPathNode>>& Child : Node.Children) MatchAll(*Child.Value, Matched);
+}
+
 // The value cut down to the node's paths, or null when none of them is in it; an item of a list keeps its place as an
 // empty object. Leaves are shared, never copied: nothing below them is changed.
 TSharedPtr<FJsonValue> Pick(const TSharedPtr<FJsonValue>& Value, const FPathNode& Node, TSet<int32>& Matched)
@@ -89,6 +96,11 @@ TSharedPtr<FJsonValue> Pick(const TSharedPtr<FJsonValue>& Value, const FPathNode
     }
     if (Value.IsValid() && Value->Type == EJson::Array)
     {
+        if (Value->AsArray().Num() == 0)
+        {
+            MatchAll(Node, Matched);
+            return Value;
+        }
         TArray<TSharedPtr<FJsonValue>> Items;
         bool bAny = false;
         for (const TSharedPtr<FJsonValue>& Item : Value->AsArray())
@@ -126,6 +138,7 @@ TSharedPtr<FJsonValue> Prune(const TSharedPtr<FJsonValue>& Value, const FPathNod
 {
     if (Value.IsValid() && Value->Type == EJson::Array)
     {
+        if (Value->AsArray().Num() == 0) MatchAll(Node, Matched);
         TArray<TSharedPtr<FJsonValue>> Items;
         for (const TSharedPtr<FJsonValue>& Item : Value->AsArray())
         {
@@ -162,11 +175,11 @@ TSharedPtr<FJsonValue> Prune(const TSharedPtr<FJsonValue>& Value, const FPathNod
 
 // Data: what the paths were read against, so a path that matched nothing can say which fields are there instead.
 void WarnUnmatched(const TCHAR* Key, const TArray<FString>& Paths, const TSet<int32>& Matched, const TSharedPtr<FJsonObject>& Data,
-                   TArray<FString>& OutWarnings)
+                   const TSharedPtr<FJsonObject>& Schema, TArray<FString>& OutWarnings)
 {
     for (int32 Index = 0; Index < Paths.Num(); ++Index)
     {
-        if (!Matched.Contains(Index))
+        if (!Matched.Contains(Index) && (Matched.Num() == 0 || !Declares(Schema, Paths[Index])))
         {
             OutWarnings.AddUnique(FString::Printf(TEXT("options.%s path '%s' matched nothing in the reply's data.%s"), Key, *Paths[Index],
                                                   *FieldsAt(Data, Paths[Index])));
@@ -230,7 +243,8 @@ FString FingerprintPart(const TSharedPtr<FJsonObject>& Options)
     return Part;
 }
 
-TSharedPtr<FJsonObject> Apply(const TSharedPtr<FJsonObject>& Options, const TSharedPtr<FJsonObject>& Data, TArray<FString>& OutWarnings)
+TSharedPtr<FJsonObject> Apply(const TSharedPtr<FJsonObject>& Options, const TSharedPtr<FJsonObject>& Data, TArray<FString>& OutWarnings,
+                              const TSharedPtr<FJsonObject>& OutputSchema)
 {
     if (!Data.IsValid())
     {
@@ -244,7 +258,7 @@ TSharedPtr<FJsonObject> Apply(const TSharedPtr<FJsonObject>& Options, const TSha
         Shaped = Pick(Shaped, *BuildTrie(Selected), Matched);
         if (!Shaped.IsValid()) Shaped = MakeShared<FJsonValueObject>(MakeShared<FJsonObject>());
         KeepPicture(Data, Shaped->AsObject()); // before omit, which is how a caller leaves a picture out
-        WarnUnmatched(TEXT("select"), Selected, Matched, Data, OutWarnings);
+        WarnUnmatched(TEXT("select"), Selected, Matched, Data, OutputSchema, OutWarnings);
     }
     const TArray<FString> Omitted = UniquePaths(Options, TEXT("omit"));
     if (Omitted.Num() > 0)
@@ -252,7 +266,7 @@ TSharedPtr<FJsonObject> Apply(const TSharedPtr<FJsonObject>& Options, const TSha
         TSet<int32> Matched;
         const TSharedPtr<FJsonObject> Before = Shaped->AsObject(); // what omit read: the data, or what select left of it
         Shaped = Prune(Shaped, *BuildTrie(Omitted), Matched);
-        WarnUnmatched(TEXT("omit"), Omitted, Matched, Before, OutWarnings);
+        WarnUnmatched(TEXT("omit"), Omitted, Matched, Before, OutputSchema, OutWarnings);
     }
     const TSharedPtr<FJsonObject> Out = Shaped->AsObject();
     KeepUndo(Data, Out);

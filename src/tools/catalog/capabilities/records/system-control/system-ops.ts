@@ -375,8 +375,16 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     required: [],
     outputProps: {
       tests: {
-        type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true },
-        description: 'One row per test run: name (its full path), passed, durationSeconds, errorCount and errors, warningCount and warnings (the first 10 of each), and a note when it timed out or was not run.',
+        type: 'array',
+        items: {
+          type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true,
+          properties: {
+            name: { type: 'string' }, passed: { type: 'boolean' }, durationSeconds: { type: 'number' }, note: { type: 'string' },
+            errorCount: { type: 'number' }, errors: { type: 'array', items: { type: 'string' } },
+            warningCount: { type: 'number' }, warnings: { type: 'array', items: { type: 'string' } },
+          },
+        },
+        description: 'One row per test run: name (its full path), passed, durationSeconds, errorCount and errors, warningCount and warnings (the first 10 of each; absent without any), and a note when it timed out or was not run.',
       },
       matched: { type: 'number', description: 'Tests matching the filter, run or not.' },
       passed: { type: 'number', description: 'Tests that passed.' },

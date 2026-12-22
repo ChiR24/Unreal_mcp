@@ -132,4 +132,27 @@ FString FieldsAt(const TSharedPtr<FJsonObject>& Data, const FString& Path)
     return Here->Type == EJson::Array ? FString::Printf(TEXT(" Each '%s' row holds: %s."), *Where, *Listed)
                                       : FString::Printf(TEXT(" '%s' holds: %s."), *Where, *Listed);
 }
+
+bool Declares(const TSharedPtr<FJsonObject>& Schema, const FString& Path)
+{
+    TArray<FString> Parts;
+    Path.ParseIntoArray(Parts, TEXT("."), false);
+    TSharedPtr<FJsonObject> Here = Schema;
+    for (const FString& Part : Parts)
+    {
+        const TSharedPtr<FJsonObject>* Items = nullptr;
+        while (Here.IsValid() && Here->TryGetObjectField(TEXT("items"), Items))
+        {
+            Here = *Items;
+        }
+        const TSharedPtr<FJsonObject>* Fields = nullptr;
+        const TSharedPtr<FJsonObject>* Field = nullptr;
+        if (!Here.IsValid() || !Here->TryGetObjectField(TEXT("properties"), Fields) || !(*Fields)->TryGetObjectField(Part, Field))
+        {
+            return false;
+        }
+        Here = *Field;
+    }
+    return Parts.Num() > 0;
+}
 } // namespace McpExecuteSelect

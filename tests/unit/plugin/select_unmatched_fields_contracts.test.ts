@@ -22,9 +22,9 @@ describe('a select or omit path that matched nothing', () => {
   });
 
   it('reads select against the data and omit against what select left', () => {
-    expect(select).toContain('WarnUnmatched(TEXT("select"), Selected, Matched, Data, OutWarnings);');
+    expect(select).toContain('WarnUnmatched(TEXT("select"), Selected, Matched, Data, OutputSchema, OutWarnings);');
     expect(select).toMatch(/const TSharedPtr<FJsonObject> Before = Shaped->AsObject\(\);[^\n]*\n\s*Shaped = Prune\(/u);
-    expect(select).toContain('WarnUnmatched(TEXT("omit"), Omitted, Matched, Before, OutWarnings);');
+    expect(select).toContain('WarnUnmatched(TEXT("omit"), Omitted, Matched, Before, OutputSchema, OutWarnings);');
   });
 
   it('does not name the reply\'s own success and message as data', () => {
@@ -34,5 +34,13 @@ describe('a select or omit path that matched nothing', () => {
   it('names at most twelve fields and says nothing where there is none to name', () => {
     expect(keep).toContain('const int32 More = FMath::Max(0, Names.Num() - 12);');
     expect(keep).toMatch(/if \(Names\.Num\(\) == 0\)\s*\{\s*return FString\(\);/u);
+  });
+
+  it('is no warning when the contract declares the field and another path matched: its absence is the answer', () => {
+    // tests.errors, there only for a test that failed, was 15 of the 48 such warnings of a week
+    expect(select).toContain('if (!Matched.Contains(Index) && (Matched.Num() == 0 || !Declares(Schema, Paths[Index])))');
+    expect(keep).toMatch(/while \(Here\.IsValid\(\) && Here->TryGetObjectField\(TEXT\("items"\), Items\)\)/u);
+    expect(readFileSync('plugins/EngineWire/Source/EngineWire/Private/MCP/Gateway/McpNativeGatewayExecuteReceiptBuild.cpp', 'utf8'))
+      .toContain('McpExecuteSelect::Apply(Context.Shape, Canonical, Shaped.GatewayWarnings, OutputSchema);');
   });
 });

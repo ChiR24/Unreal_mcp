@@ -516,7 +516,10 @@ Paths name what `data` holds as the reply shows it, so a field folded into
 trimmed, the `undo` block stays in `data` whatever the paths say, and a path
 that matched nothing adds a warning that names the fields found where it
 stops (`Each 'actors' row holds: name, class, box.`), so the path can be put
-right without a second look at the reply. A picture the call returns
+right without a second look at the reply; a field the contract declares and
+the reply does not have (`truncated`, a test's `errors`) is no mistake and adds
+none, as long as another path matched, and neither does a path into the rows of
+a list that came back empty: the empty list is the answer. A picture the call returns
 (`imageBase64`, sent as an image content block) stays under `select` without
 being named; `omit: ["imageBase64"]` leaves it out. Both run after `aggregate` and after the output contract is checked.
 A reply's size is judged on what it keeps: kept fields that fit one page are

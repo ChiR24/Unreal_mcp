@@ -279,7 +279,7 @@ TSharedPtr<FJsonObject> McpBuildGatewayExecuteReceipt(
 	const TSharedPtr<FJsonObject> Whole = Canonical; // a read-back is judged on the whole data, before select and omit
 	if (Context.Shape.IsValid())
 	{
-		Canonical = McpExecuteSelect::Apply(Context.Shape, Canonical, Shaped.GatewayWarnings);
+		Canonical = McpExecuteSelect::Apply(Context.Shape, Canonical, Shaped.GatewayWarnings, OutputSchema);
 	}
 	const TSharedPtr<FJsonObject> Receipt = McpBuildSuccessReceipt(CapabilityId, Canonical, Shaped, Published, Message);
 	if (const FMcpCapabilityRecord* Record = FMcpCanonicalRecordIndex::Get().FindById(CapabilityId))

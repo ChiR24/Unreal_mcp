@@ -8,6 +8,8 @@
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 #include "Dom/JsonValue.h"
 #include "Misc/AutomationTest.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FMcpExecuteSelectTest,
@@ -83,6 +85,26 @@ bool FMcpExecuteSelectTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("a list's rows are named"), Warnings[0].EndsWith(TEXT(" Each 'actors' row holds: label, class, z.")));
 	TestTrue(TEXT("an object's fields are named"), Warnings[1].EndsWith(TEXT(" 'undo' holds: undoable.")));
 	TestTrue(TEXT("a path past a plain value says nothing more"), Warnings[2].EndsWith(TEXT("in the reply's data.")));
+	// A field the contract declares and this reply does not have is answered by its absence, once another path matched.
+	TSharedPtr<FJsonObject> Schema;
+	const FString Declared = TEXT("{\"properties\":{\"truncated\":{},\"actors\":{\"items\":{\"properties\":{\"errors\":{}}}}}}");
+	TestTrue(TEXT("the schema parses"), FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Declared), Schema));
+	Warnings.Reset();
+	McpExecuteSelect::Apply(Options(TEXT("select"), {TEXT("actors.label"), TEXT("actors.errors"), TEXT("truncated"), TEXT("actors.nmae")}), Data, Warnings, Schema);
+	TestTrue(TEXT("only the path the contract does not declare is a warning"), Warnings.Num() == 1 && Warnings[0].Contains(TEXT("'actors.nmae'")));
+	Warnings.Reset();
+	McpExecuteSelect::Apply(Options(TEXT("select"), {TEXT("actors.errors")}), Data, Warnings, Schema);
+	TestEqual(TEXT("a select that matched nothing at all still says what there is"), Warnings.Num(), 1);
+	// An empty list has no row to lack a field: it comes back empty, where it was dropped with a warning about the path.
+	const TSharedPtr<FJsonObject> NoRows = MakeShared<FJsonObject>();
+	NoRows->SetArrayField(TEXT("callers"), {});
+	NoRows->SetNumberField(TEXT("callerCount"), 0.0);
+	for (const TCHAR* Key : {TEXT("select"), TEXT("omit")})
+	{
+		Warnings.Reset();
+		const TSharedPtr<FJsonObject> Empty = McpExecuteSelect::Apply(Options(Key, {TEXT("callers.blueprint"), TEXT("callers.entries.node")}), NoRows, Warnings);
+		TestTrue(TEXT("a path into an empty list keeps the list and warns of nothing"), Empty->HasTypedField<EJson::Array>(TEXT("callers")) && Warnings.Num() == 0);
+	}
 	// omit reads what select left, so its warning names those fields and not the ones select took out.
 	TSharedPtr<FJsonObject> Both = Options(TEXT("select"), {TEXT("actors.label")});
 	Both->SetArrayField(TEXT("omit"), Options(TEXT("omit"), {TEXT("actors.class")})->GetArrayField(TEXT("omit")));
