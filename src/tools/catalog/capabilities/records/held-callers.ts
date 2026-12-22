@@ -39,11 +39,12 @@ const REFUSED: readonly string[] = [
   // The editor itself: a restart discards every caller's unsaved work.
   'control_editor.restart_editor',
   // Files outside content that every caller shares: cost models, USD files, layout statistics, play tests, replays,
-  // captures, looks, save games, recipes, build output, object snapshots.
+  // captures, looks, storefront shots, save games, recipes, build output, object snapshots.
   'asset.calibrate_material_costs', 'asset.open_usd_stage', 'asset.sync_usd_stage', 'control_actor.learn_layout_style',
   'control_editor.delete_play_test', 'control_editor.start_recording', 'control_editor.stop_video_capture',
-  'inspect.capture_look', 'inspect.delete_look', 'system_control.edit_save_game', 'system_control.save_recipe',
-  'system_control.remove_build_output', 'manage_sequence.verify_replay', 'system_control.snapshot_objects',
+  'inspect.capture_look', 'inspect.compile_store_shots', 'inspect.delete_look', 'system_control.edit_save_game',
+  'system_control.save_recipe', 'system_control.remove_build_output', 'manage_sequence.verify_replay',
+  'system_control.snapshot_objects',
   // The tools every caller sees.
   'manage_tools.enable_tools', 'manage_tools.disable_tools', 'manage_tools.enable_category',
   'manage_tools.disable_category', 'manage_tools.reset',
@@ -55,8 +56,13 @@ const REFUSED: readonly string[] = [
 ];
 
 const NARROWED: Readonly<Record<string, Narrowed>> = {
-  // Kept looks and Play tests are files every caller shares; saveToProject and persist write DefaultEngine.ini.
+  // Kept looks, Play tests and proof frames are files every caller shares; saveToProject and persist write
+  // DefaultEngine.ini.
+  'build_environment.audit_measured_material': { params: ['framesDir'] },
+  'build_environment.compile_glass': { params: ['keepLook'] },
   'build_environment.compile_lighting_mood': { params: ['keepLook', 'keepPlayTest'] },
+  'build_environment.compile_measured_material': { params: ['framesDir'] },
+  'build_environment.compile_toon_look': { params: ['keepLook'] },
   'build_environment.compile_volumetric_lighting': { params: ['keepLook', 'keepPlayTest'] },
   'build_environment.configure_lighting': { params: ['saveToProject'] },
   'build_environment.configure_upscaler': { params: ['persist'] },
