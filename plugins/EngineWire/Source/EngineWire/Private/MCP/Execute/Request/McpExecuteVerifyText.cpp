@@ -15,10 +15,10 @@ struct FItem
     FString Value;
 };
 
-// Commas inside nested brackets or quotes do not split, and an = inside them names nothing.
-TArray<FItem> Items(const FString& Text)
+// Commas inside nested brackets or quotes do not split, and an = inside them names nothing. False when Text is not one
+// "(...)" from end to end but plain text that opens with a bracket: "(E) Open".
+bool Items(const FString& Text, TArray<FItem>& Out)
 {
-    TArray<FItem> Out;
     int32 Depth = 0;
     int32 Start = 1;
     int32 Equals = INDEX_NONE;
@@ -52,12 +52,12 @@ TArray<FItem> Items(const FString& Text)
         }
         if (Depth < 0)
         {
-            break;
+            return At == Text.Len() - 1;
         }
         Start = At + 1;
         Equals = INDEX_NONE;
     }
-    return Out;
+    return false;
 }
 
 bool IsBool(const FString& Text)
@@ -86,11 +86,18 @@ EMatch Scalars(const FString& Sent, const FString& ReadBack, TFunctionRef<EMatch
 
 EMatch CompareStructText(const FString& Sent, const FString& ReadBack, TFunctionRef<EMatch(const FString&, const FString&)> CompareScalar)
 {
-    const TArray<FItem> Left = Items(Sent);
-    const TArray<FItem> Right = Items(ReadBack);
-    // A list is the same only at the same length; a struct read back with more fields than were sent still is.
-    const bool bList = Left.Num() > 0 && Left[0].Key.IsEmpty();
-    EMatch Total = bList && Left.Num() != Right.Num() ? EMatch::Differs : EMatch::Same;
+    TArray<FItem> Left;
+    TArray<FItem> Right;
+    const bool bSentOne = Items(Sent, Left);
+    if (!Items(ReadBack, Right) || !bSentOne)
+    {
+        return EMatch::Differs; // plain text, and not the same: the caller compared the two whole first
+    }
+    // A list is the same only at the same length, none included; a struct read back with more fields than were sent still
+    // is. "()" for a struct sends no field, so there is nothing to judge.
+    const TArray<FItem>& Shown = Left.Num() > 0 ? Left : Right;
+    const bool bList = Shown.Num() > 0 && Shown[0].Key.IsEmpty();
+    EMatch Total = bList && Left.Num() != Right.Num() ? EMatch::Differs : Left.Num() == 0 && Right.Num() > 0 ? EMatch::Unknown : EMatch::Same;
     for (int32 Index = 0; Index < Left.Num() && Total != EMatch::Differs; ++Index)
     {
         const FItem& Item = Left[Index];
@@ -100,6 +107,10 @@ EMatch CompareStructText(const FString& Sent, const FString& ReadBack, TFunction
         {
             Total = Fold(Total, EMatch::Unknown); // a field the read-back does not print: no verdict
             continue;
+        }
+        if (Item.Value == TEXT("()") && Other->Value.IsEmpty())
+        {
+            continue; // an empty list prints as nothing
         }
         const bool bNested = Item.Value.StartsWith(TEXT("(")) && Other->Value.StartsWith(TEXT("("));
         Total = Fold(Total, bNested ? CompareStructText(Item.Value, Other->Value, CompareScalar) : Scalars(Item.Value, Other->Value, CompareScalar));

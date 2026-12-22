@@ -62,8 +62,8 @@ FSpelling Spelling(FString Text)
     {
         Text = Text.Mid(Quote + 1, Text.Len() - Quote - 2);
     }
-    int32 Scope = INDEX_NONE;
-    if (!Text.StartsWith(TEXT("/")) && (Scope = Text.Find(TEXT("::"), ESearchCase::CaseSensitive, ESearchDir::FromEnd)) != INDEX_NONE)
+    int32 Scope = INDEX_NONE; // of "(...)" each item is spelled by itself: cut here, a struct lost all before its last enum value
+    if (!Text.StartsWith(TEXT("/")) && !Text.StartsWith(TEXT("(")) && (Scope = Text.Find(TEXT("::"), ESearchCase::CaseSensitive, ESearchDir::FromEnd)) != INDEX_NONE)
     {
         Text.RightChopInline(Scope + 2);
         Out.bEngineName = true;

@@ -60,7 +60,14 @@ bool FMcpExecuteVerifyTest::RunTest(const FString& Parameters)
     Is(TEXT("a list of numbers"), TEXT("\"(1,2,3)\""), TEXT("\"(1.000000,2.000000,3.000000)\""), EMatch::Same);
     Is(TEXT("a list that came back shorter"), TEXT("\"(1,2,3)\""), TEXT("\"(1.000000,2.000000)\""), EMatch::Differs);
     Is(TEXT("a field the read-back does not print cannot be judged"), TEXT("\"(Width=4)\""), TEXT("\"(Height=2.000000)\""), EMatch::Unknown);
+    Is(TEXT("an enum value sent with its scope"), TEXT("\"(Size=2,Mode=EMcpMode::Fast)\""), TEXT("\"(Size=2.000000,Mode=Fast)\""), EMatch::Same);
     Is(TEXT("a comma inside quoted text splits nothing"), TEXT("\"(Text=\\\"a, b\\\",Size=2)\""), TEXT("\"(Text=\\\"a, b\\\",Size=2.000000)\""), EMatch::Same);
+    // Plain text may open with a bracket too: read as struct text up to the bracket that closes it, two prompts were one.
+    Is(TEXT("a prompt that opens with a bracket"), TEXT("\"(E) Open\""), TEXT("\"(E) Close\""), EMatch::Differs);
+    Is(TEXT("a prompt against a struct"), TEXT("\"(X=1)\""), TEXT("\"(X=1) metres\""), EMatch::Differs);
+    Is(TEXT("a list cleared that kept its items"), TEXT("\"()\""), TEXT("\"(1.000000,2.000000)\""), EMatch::Differs);
+    Is(TEXT("a struct sent with no field says nothing"), TEXT("\"()\""), TEXT("\"(X=1.000000)\""), EMatch::Unknown);
+    Is(TEXT("an empty list in a struct prints as nothing"), TEXT("\"(Keys=(),Size=2)\""), TEXT("\"(Keys=,Size=2.000000)\""), EMatch::Same);
 
     const TSharedPtr<FJsonObject> Behavior = Json(TEXT("{\"readBack\":{\"compare\":{\"value\":\"$params.value\"}}}"))->AsObject();
     const TSharedPtr<FJsonObject> Params = Json(TEXT("{\"propertyName\":\"Intensity\",\"value\":5000}"))->AsObject();
