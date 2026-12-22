@@ -163,8 +163,9 @@ bool FMcpNativeTransport::QueueAutomationRequestForSession(
 		return false;
 	}
 	// A blocked GameThread (modal dialog, blocking import) would hold the request until the client
-	// gave up; refuse with a typed code instead.
-	const double Heartbeat = LastGameThreadHeartbeat.load(); if (Heartbeat > 0.0 && FPlatformTime::Seconds() - Heartbeat > UEngineWireSubsystem::GameThreadStallSeconds) { OutRejection = EAutomationQueueRejection::GameThreadStalled; return false; }
+	// gave up; refuse with a typed code instead. Not before the editor's first frame: it is still opening its level, which
+	// ends by itself, so the request waits in the queue and runs then (a dialog up meanwhile answers it, McpModalRefusal.cpp).
+	const double Heartbeat = LastGameThreadHeartbeat.load(); if (GFrameCounter > 0 && Heartbeat > 0.0 && FPlatformTime::Seconds() - Heartbeat > UEngineWireSubsystem::GameThreadStallSeconds) { OutRejection = EAutomationQueueRejection::GameThreadStalled; return false; }
 	// A native request carries no socket, so the MCP session id is the
 	// only thing that keeps its queue fairness lane and per-session cap distinct
 	// from every other session's. The rejection is surfaced so the /mcp surface

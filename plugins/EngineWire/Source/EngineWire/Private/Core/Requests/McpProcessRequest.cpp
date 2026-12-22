@@ -88,6 +88,8 @@ namespace EngineWire
         {
             Work += FString::Printf(TEXT("%scompiling %d shaders"), Work.IsEmpty() ? TEXT("") : TEXT("; "), Shaders);
         }
+        // The server answers while the editor still opens its startup level: nothing runs before the first frame.
+        if (GFrameCounter == 0) Work += FString::Printf(TEXT("%sstill starting (%.0f s since its launch)"), Work.IsEmpty() ? TEXT("") : TEXT("; "), Now - GStartTime);
         return Work;
     }
 }
