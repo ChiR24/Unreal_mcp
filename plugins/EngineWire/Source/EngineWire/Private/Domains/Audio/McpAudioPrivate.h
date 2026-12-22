@@ -8,6 +8,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
+#include "Async/Async.h"
 #include "AudioDevice.h"
 #include "Components/AudioComponent.h"
 #include "Components/SceneComponent.h"
@@ -72,6 +73,19 @@ UWorld* McpAudioOwnLevelOrReply(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridg
 // request's brackets (UEngineWireSubsystem::RunLatentReply), so the reply carries what a direct one does; nothing runs
 // when the subsystem is gone. Action names the call as the journal does ("manage_audio <action>").
 void McpAudioLatentReply(const TWeakObjectPtr<UEngineWireSubsystem>& Self, const FString& RequestId, const FString& Action, TFunction<void(UEngineWireSubsystem&)> Work);
+// Work(*Run) on a pool thread, then Then(Run) on the game thread. The worker hands its hold on Run on to the game-thread
+// step, so whatever Run holds (strong holds on sounds and waves among it) is let go on the game thread, whichever of
+// the two ends last. Work takes the run by reference and keeps nothing of it. A TSharedRef cannot be moved from (its
+// move copies), so the hold travels as a TSharedPtr.
+template <typename TRun, typename FWork, typename FThen>
+TFuture<void> McpAudioOnWorkerThenGame(const TSharedRef<TRun, ESPMode::ThreadSafe>& Run, FWork&& Work, FThen&& Then)
+{
+    return Async(EAsyncExecution::ThreadPool, [Held = TSharedPtr<TRun, ESPMode::ThreadSafe>(Run), Work = Forward<FWork>(Work), Then = Forward<FThen>(Then)]() mutable
+    {
+        Work(*Held);
+        AsyncTask(ENamedThreads::GameThread, [Held = MoveTemp(Held), Then = MoveTemp(Then)]() mutable { Then(Held.ToSharedRef()); });
+    });
+}
 // The world whose sound is heard: a running game's while one plays (its audio device is the active one and the
 // editor world's is muted), else the editor's.
 inline UWorld* McpAudibleWorld()
