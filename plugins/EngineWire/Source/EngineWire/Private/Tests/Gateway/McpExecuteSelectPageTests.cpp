@@ -67,4 +67,58 @@ bool FMcpExecuteSelectPageTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpExecuteSelectPageCeilingTest, "EngineWire.Gateway.Execute.SelectPageCeiling",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// Every page of a selected result stays under its ceiling as the caller reads it, and the list paged is the one it keeps.
+bool FMcpExecuteSelectPageCeilingTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	constexpr int64 Ceiling = 3000;
+	FMcpPageOwner Owner;
+	Owner.Principal = TEXT("scoped:reader");
+	// A field one row in a hundred has: the others read {} on the page, and were counted as nothing.
+	const TSharedPtr<FJsonObject> Sparse = SelectPageRows(2000, 1);
+	for (int32 Index = 0; Index < 2000; Index += 100)
+	{
+		Sparse->GetArrayField(TEXT("actors"))[Index]->AsObject()->SetNumberField(TEXT("light"), 1);
+	}
+	Owner.ReadAs = SelectPageOptions(TEXT("actors.light"));
+	FMcpResultPage Page;
+	if (!TestTrue(TEXT("a sparse select pages"), McpFirstResultPage(Sparse, Ceiling, Owner, Page)))
+	{
+		return false;
+	}
+	int32 Read = 0;
+	int64 Widest = 0;
+	for (int32 Pages = 1; Pages < 100; ++Pages)
+	{
+		Read += static_cast<int32>(Page.Page->GetNumberField(TEXT("returned")));
+		Widest = FMath::Max(Widest, McpExecuteSelect::CharsAsRead(Owner.ReadAs, Page.Result));
+		FString Cursor;
+		if (!Page.Page->TryGetStringField(TEXT("cursor"), Cursor) || !McpNextResultPage(Cursor, Owner, Ceiling, Page).IsEmpty())
+		{
+			break;
+		}
+	}
+	TestEqual(TEXT("every row is read once"), Read, 2000);
+	TestTrue(FString::Printf(TEXT("no page is over the ceiling as read (widest %lld)"), Widest), Widest <= Ceiling);
+	// The longest list is one the select leaves out: the one it keeps is paged.
+	const TSharedPtr<FJsonObject> Two = SelectPageRows(10, 3000);
+	TArray<TSharedPtr<FJsonValue>> Names;
+	for (int32 Index = 0; Index < 400; ++Index)
+	{
+		Names.Add(MakeShared<FJsonValueString>(FString::Printf(TEXT("/Game/Props/SM_Prop_%03d"), Index)));
+	}
+	Two->SetArrayField(TEXT("names"), Names);
+	Owner.ReadAs = SelectPageOptions(TEXT("names"));
+	FMcpResultPage Kept;
+	if (TestTrue(TEXT("the list the select keeps pages beside a longer one it leaves out"), McpFirstResultPage(Two, Ceiling, Owner, Kept)))
+	{
+		TestEqual(TEXT("and the page names it"), Kept.Page->GetStringField(TEXT("field")), FString(TEXT("names")));
+		TestTrue(TEXT("within the ceiling"), McpExecuteSelect::CharsAsRead(Owner.ReadAs, Kept.Result) <= Ceiling);
+	}
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

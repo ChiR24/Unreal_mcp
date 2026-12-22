@@ -17,9 +17,6 @@
 #include "HAL/PlatformTime.h"
 #include "Misc/Guid.h"
 #include "Misc/ScopeLock.h"
-#include "Policies/CondensedJsonPrintPolicy.h"
-#include "Serialization/JsonSerializer.h"
-#include "Serialization/JsonWriter.h"
 
 namespace
 {
@@ -55,15 +52,6 @@ TArray<FString>& McpKeptOrder()
 {
 	static TArray<FString> Order;
 	return Order;
-}
-
-int64 McpArrayChars(const TArray<TSharedPtr<FJsonValue>>& Values)
-{
-	FString Out;
-	const TSharedRef<TJsonWriter<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>> Writer =
-		TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Out);
-	FJsonSerializer::Serialize(Values, Writer);
-	return Out.Len();
 }
 
 int64 McpObjectChars(const TSharedPtr<FJsonObject>& Object)
@@ -108,10 +96,17 @@ bool McpKeepArrays(const TSharedPtr<FJsonObject>& Result, const TArray<FString>&
 	}
 	const int64 Room = Budget - McpExecuteSelect::CharsRead(Owner.ReadAs, Entry.Rest) - McpPageOverheadChars(Entry)
 		- First.Name(Entry.Items, Entry.Starts, Budget);
-	for (int32 Index = 0, List = 0; Index < Entry.Items.Num(); ++Index)
+	int64 Least = 0;
+	for (int32 Index = 0, List = -1; Index < Entry.Items.Num(); ++Index)
 	{
-		while (List + 1 < Entry.Starts.Num() && Index >= Entry.Starts[List + 1]) ++List;
-		const int64 Chars = McpExecuteSelect::ItemCharsRead(Owner.ReadAs, Fields[List], Entry.Items[Index]);
+		while (List + 1 < Entry.Starts.Num() && Index >= Entry.Starts[List + 1])
+		{
+			++List;
+			// A row none of whose fields are kept still reads {} where other rows of its list keep some: counted as
+			// nothing, a page of a field few rows have came out at several times its ceiling.
+			Least = Owner.ReadAs.IsValid() && McpExecuteSelect::ListCharsRead(Owner.ReadAs, Fields[List], Result->GetArrayField(Fields[List])) > 0 ? 2 : 0;
+		}
+		const int64 Chars = FMath::Max(Least, McpExecuteSelect::ItemCharsRead(Owner.ReadAs, Fields[List], Entry.Items[Index]));
 		if (Chars + 1 > Room)
 		{
 			return false;
@@ -226,7 +221,8 @@ bool McpFirstResultPage(const TSharedPtr<FJsonObject>& Result, int64 Budget, con
 		{
 			Arrays.Add(Key);
 		}
-		const int64 Chars = Array->Num() < 2 || !McpArrayPageable(OutputSchema, Key, false) ? -1 : McpArrayChars(*Array);
+		// The largest as the caller reads it: a longer list the select leaves out was taken, and the one it keeps not paged.
+		const int64 Chars = Array->Num() < 2 || !McpArrayPageable(OutputSchema, Key, false) ? -1 : McpExecuteSelect::ListCharsRead(Owner.ReadAs, Key, *Array);
 		if (Chars > LargestChars)
 		{
 			LargestChars = Chars;
@@ -254,10 +250,7 @@ bool McpFirstResultPage(const TSharedPtr<FJsonObject>& Result, int64 Budget, con
 	                 Budget - McpExecuteSelect::CharsRead(Owner.ReadAs, Entry.Rest) - McpPageOverheadChars(Entry) - First.Chars, Entry.Sizes);
 	// The tables hold whole rows inside a budget of their own: under select and omit Sizes say only what is read of them.
 	TArray<int64> Whole;
-	for (int32 Index = 0; Owner.ReadAs.IsValid() && Index < Entry.Items.Num(); ++Index)
-	{
-		Whole.Add(McpArrayChars(TArray<TSharedPtr<FJsonValue>>({Entry.Items[Index]})) - 2);
-	}
+	for (int32 Index = 0; Owner.ReadAs.IsValid() && Index < Entry.Items.Num(); ++Index) Whole.Add(McpExecuteSelect::ItemCharsRead(nullptr, FString(), Entry.Items[Index]));
 
 	const double Now = FPlatformTime::Seconds();
 	FScopeLock Lock(&McpPagesMutex());

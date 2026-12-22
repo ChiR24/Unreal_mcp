@@ -54,11 +54,16 @@ int64 CharsRead(const TSharedPtr<FJsonObject>& Options, const TSharedPtr<FJsonOb
 	return FMath::Min(Whole, CharsAsRead(Options, Data) + FMath::Max<int64>(0, CharsAsRead(Options, Folded) - 12));
 }
 
+int64 ListCharsRead(const TSharedPtr<FJsonObject>& Options, const FString& Field, const TArray<TSharedPtr<FJsonValue>>& Items)
+{
+	// The items inside their list, as a path names them; {"<field>":[ ]} around them is the field's length and 7 characters.
+	const TSharedPtr<FJsonObject> Holder = MakeShared<FJsonObject>();
+	Holder->SetArrayField(Field, Items);
+	return FMath::Max<int64>(0, CharsRead(Options, Holder) - Field.Len() - 7);
+}
+
 int64 ItemCharsRead(const TSharedPtr<FJsonObject>& Options, const FString& Field, const TSharedPtr<FJsonValue>& Item)
 {
-	// The item inside its list, as a path names it; {"<field>":[ ]} around it is the field's length and 7 characters.
-	const TSharedPtr<FJsonObject> Holder = MakeShared<FJsonObject>();
-	Holder->SetArrayField(Field, {Item});
-	return FMath::Max<int64>(0, CharsRead(Options, Holder) - Field.Len() - 7);
+	return ListCharsRead(Options, Field, {Item});
 }
 } // namespace McpExecuteSelect

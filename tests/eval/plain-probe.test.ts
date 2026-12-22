@@ -10,7 +10,7 @@ import { finalRegistryRecords } from './fixtures.js';
 import { nativeSearchRanker } from './native-rerank.js';
 import { PLAIN_PROBE } from './plain-probe.data.js';
 
-// 1172: "count down from ten" is a near tie between blueprint.add_behaviour and
+// One under the count: "count down from ten" is a near tie between blueprint.add_behaviour and
 // blueprint.audit_wanted_system that unrelated record text decides.
 const FLOORS = { native: 1180 } as const;
 

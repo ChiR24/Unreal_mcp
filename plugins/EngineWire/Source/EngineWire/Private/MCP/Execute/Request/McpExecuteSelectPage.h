@@ -29,6 +29,9 @@ int64 CharsAsRead(const TSharedPtr<FJsonObject>& Options, const TSharedPtr<FJson
  * readings are added: an upper bound, never more than the whole.
  */
 int64 CharsRead(const TSharedPtr<FJsonObject>& Options, const TSharedPtr<FJsonObject>& Data);
-/** One item of the top-level list Field, sized the same way: its own characters, without the list around it. */
+/** The items of the top-level list Field, sized the same way: their own characters, without the list around them; 0
+ *  when the options keep nothing of the list. */
+int64 ListCharsRead(const TSharedPtr<FJsonObject>& Options, const FString& Field, const TArray<TSharedPtr<FJsonValue>>& Items);
+/** One item of that list, sized the same way. */
 int64 ItemCharsRead(const TSharedPtr<FJsonObject>& Options, const FString& Field, const TSharedPtr<FJsonValue>& Item);
 } // namespace McpExecuteSelect
