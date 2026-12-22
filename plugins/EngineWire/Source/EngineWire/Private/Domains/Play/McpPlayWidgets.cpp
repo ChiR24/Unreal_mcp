@@ -7,9 +7,11 @@
 #include "Domains/Play/McpPlaySession.h"
 
 #include "Blueprint/UserWidget.h"
+#include "Core/Requests/McpInflightLedger.h"
 #include "Engine/World.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Framework/Application/SlateApplication.h"
+#include "HAL/PlatformProcess.h"
 #include "UObject/UObjectIterator.h"
 #include "Widgets/SWindow.h"
 
@@ -39,8 +41,21 @@ bool IsInMinimizedWindow(const TSharedRef<SWidget>& Widget)
 void TickUnpainted(const float DeltaSeconds)
 {
     const UWorld* Play = RunsForCall() ? McpHandlerUtils::GetPlayWorld() : nullptr;
-    if (!Play || Play->bDebugPauseExecution) // held between two steps of a call
+    if (!Play)
     {
+        return;
+    }
+    if (Play->bDebugPauseExecution)
+    {
+        // Held between two steps. While no call runs or comes the editor rests: with a fixed time step the engine never
+        // waits, and went through the same moment a hundred times a second on five cores.
+        FMcpInflightLedger& Calls = FMcpInflightLedger::Get();
+        FString Call;
+        double Since = 0.0;
+        if (Calls.SecondsSinceCall() > 1.0 && !Calls.NewestWaiting(Call, Since))
+        {
+            FPlatformProcess::SleepNoStats(0.03f);
+        }
         return;
     }
     // All of them first: a widget's tick may make or remove others.
