@@ -27,7 +27,9 @@ bool ResolveAttachmentTarget(UEngineWireSubsystem* Subsystem, const FString& Req
         Subsystem->SendAutomationResponse(Socket, RequestId, false, TEXT("actorPath contains invalid characters"), nullptr, TEXT("SECURITY_VIOLATION"));
         return false;
     }
-    if (!ReadExtent(Subsystem, RequestId, Payload, Socket, TEXT("extent"), DefaultExtent, OutArgs.Extent) ||
+    FVolumeCreateArgs Given;
+    if (!ReadNamedTransform(Subsystem, RequestId, Payload, Socket, Given) ||
+        !ReadExtent(Subsystem, RequestId, Payload, Socket, TEXT("extent"), DefaultExtent, OutArgs.Extent) ||
         !ResolveEditorWorld(Subsystem, RequestId, Socket, OutArgs.World))
     {
         return false;
@@ -38,8 +40,11 @@ bool ResolveAttachmentTarget(UEngineWireSubsystem* Subsystem, const FString& Req
         Subsystem->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Actor not found: %s"), *ActorPath), TEXT("NOT_FOUND"));
         return false;
     }
-    OutArgs.Location = OutArgs.TargetActor->GetActorLocation();
-    OutArgs.Rotation = OutArgs.TargetActor->GetActorRotation();
+    // On the target, unless the call gives a place or a name of its own (these were dropped without a word); attached, the
+    // volume keeps its place in the world.
+    OutArgs.VolumeName = Given.VolumeName;
+    OutArgs.Location = Payload->HasField(TEXT("location")) ? Given.Location : OutArgs.TargetActor->GetActorLocation();
+    OutArgs.Rotation = Payload->HasField(TEXT("rotation")) ? Given.Rotation : OutArgs.TargetActor->GetActorRotation();
     return true;
 }
 

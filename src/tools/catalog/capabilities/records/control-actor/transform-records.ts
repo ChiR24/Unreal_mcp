@@ -36,7 +36,7 @@ const TRANSFORM_INPUT = {
       required: ['actorName'],
       additionalProperties: false,
     },
-    description: 'Many actors in one call, each {actorName, location? or offset?, rotation?, scale?} with its own values; a part an item leaves out takes the call\'s own location, offset, rotation or scale when given, else keeps its current value. Every actor is reported, and the call fails naming any that did not move.',
+    description: 'Many actors in one call (at most 500), each {actorName, location? or offset?, rotation?, scale?} with its own values; a part an item leaves out takes the call\'s own location, offset, rotation or scale when given, else keeps its current value. Every actor is reported, and the call fails naming any that did not move.',
   },
   actorNames: {
     type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 500,
@@ -354,7 +354,7 @@ export const TRANSFORM_RECORDS: readonly CapabilityRecordSource[] = [
         overlapped: { type: 'array', items: { type: 'string' }, description: 'With overlaps: every actor that touched the watched one during the run, first touch first; empty when nothing did.' },
         leftPicture: {
           type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true },
-          description: 'With picture: one entry for each time all of the actor left the player\'s picture, empty when it never did: from (game seconds since the start, when any of it was last inside), seconds (from then to the last sample it was still out), edge (left, right, top, bottom, or behind the camera), location (where it was at the first sample outside) and camera (the actor the player looked through, so a cutscene\'s camera shows).',
+          description: 'With picture: one entry for each time all of the actor left the player\'s picture, empty when it never did: from (game seconds since the start, when any of it was last inside, or the first look when none was), seconds (from then to the last sample it was still out), edge (left, right, top, bottom, or behind the camera), location (where it was at the first sample outside) and camera (the actor the player looked through, so a cutscene\'s camera shows).',
         },
         passedThrough: {
           type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true },

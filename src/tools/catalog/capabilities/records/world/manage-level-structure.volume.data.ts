@@ -146,7 +146,7 @@ const volumeClass: JsonObject = {
 const actorPath: JsonObject = {
   type: 'string',
   description:
-    'Attach the new volume to this actor instead of placing it standalone. Honoured for TriggerVolume, '
+    'Attach the new volume to this actor instead of placing it standalone: at the actor\'s place and named after it, unless location, rotation (in the world) or volumeName say otherwise. Honoured for TriggerVolume, '
     + 'BlockingVolume, KillZVolume, PhysicsVolume, CullDistanceVolume and PostProcessVolume. The volume is placed in the '
     + 'current level, which must be the actor\'s own (DIFFERENT_LEVELS otherwise: manage_level set_current_level first).',
 };
@@ -162,7 +162,7 @@ export const LEVEL_VOLUME_RECORDS: readonly CapabilityRecordSource[] = [
     aliases: ADVERTISED_ALIASES,
     topics: ['create volume', 'trigger volume', 'trigger box', 'trigger sphere', 'trigger capsule', 'blocking volume', 'kill z volume', 'post process volume', 'kill zone', 'damage zone', 'death zone', 'lava kills the player'],
     family: F,
-    summary: 'Place a volume of volumeClass in the editor level as a box brush: extent is half its size on each axis (each class has its own default), at location (default the origin) and rotation, labelled volumeName (default the class name). Each class reads only its own settings and refuses one it would ignore: pain (bPainCausing, damagePerSec), physics (fluidFriction, terminalVelocity, bWaterVolume), audio and reverb (bEnabled, reverbVolume, fadeTime), cull distance (cullDistances), post-process (bUnbound, blendRadius, blendWeight, priority, postProcessSettings), KillZ (killZHeight); the trigger box, sphere and capsule take boxExtent, sphereRadius, or capsuleRadius and capsuleHalfHeight. actorPath attaches the volume to an actor instead (Trigger, Blocking, KillZ, Physics, CullDistance and PostProcess). save saves the level too (default false).',
+    summary: 'Place a volume of volumeClass in the editor level as a box brush: extent is half its size on each axis (each class has its own default), at location (default the origin) and rotation, labelled volumeName (default the class name). Each class reads only its own settings and refuses one it would ignore: pain (bPainCausing, damagePerSec), physics (fluidFriction, terminalVelocity, bWaterVolume, priority), audio (bEnabled), reverb (bEnabled, reverbVolume, fadeTime), cull distance (cullDistances), post-process (bEnabled, bUnbound, blendRadius, blendWeight, priority, postProcessSettings), KillZ (killZHeight); the trigger box, sphere and capsule take boxExtent, sphereRadius, or capsuleRadius and capsuleHalfHeight. actorPath attaches the volume to an actor instead (Trigger, Blocking, KillZ, Physics, CullDistance and PostProcess). save saves the level too (default false).',
     whenToUse: [
       'Any volume actor must be placed: trigger, blocking, kill-Z, pain, physics, audio, reverb, cull distance, '
       + 'precomputed visibility, Lightmass importance, nav bounds, nav modifier, camera blocking or post-process.',

@@ -58,7 +58,7 @@ export const P = {
     additionalProperties: true,
     'x-unreal-reflection-boundary': true,
   },
-  steps: int('Number of frames to step.'),
+  steps: { ...int('Number of frames to step, 1 to 600.'), minimum: 1, maximum: 600 },
   key: str('Key name: SpaceBar, D, Left, Enter, P. Escape is the editor stop-play key: in Play In Editor it ends the session instead of reaching the game, so test an action bound to Escape through another key mapped to it.'),
   type: str('Input event type (key_down, key_up, key_tap = press then release, mouse_click, mouse_move), or widget_list / widget_click to operate the live UMG of a PIE session.'),
   inputType: str('Alias for type used by simulate_input.'),

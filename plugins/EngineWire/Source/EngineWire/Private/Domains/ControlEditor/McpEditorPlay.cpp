@@ -26,6 +26,10 @@ bool UEngineWireSubsystem::HandleControlEditorPlay(
     SendAutomationError(Socket, RequestId, TEXT("netMode is standalone, listen_server or client."), TEXT("INVALID_ARGUMENT"));
     return true;
   }
+  if (NetMode == TEXT("standalone") && Players > 1) {
+    SendAutomationError(Socket, RequestId, TEXT("clients needs netMode listen_server or client: a standalone Play has one player."), TEXT("INVALID_ARGUMENT"));
+    return true;
+  }
   // Other players in game processes of their own, joined over the network (a listen server only: the editor serves).
   const bool bSeparate = GetJsonBoolField(Payload, TEXT("separateProcesses"), false);
   if (bSeparate && NetMode != TEXT("listen_server")) {

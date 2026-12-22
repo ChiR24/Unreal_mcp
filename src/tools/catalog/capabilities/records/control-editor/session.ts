@@ -21,7 +21,7 @@ export const SESSION_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: {
       windowSize: { type: 'string', description: 'Play in a new window of this size, "WxH" with 64 to 7680 a side ("1920x1080"), instead of the level viewport (standalone only). INVALID_ARGUMENT for any other form.' },
       netMode: { type: 'string', enum: ['standalone', 'listen_server', 'client'], description: 'standalone (default), listen_server or client.' },
-      clients: { type: 'number', description: 'Players, 1 to 4 (default 2 for listen_server, else 1).' },
+      clients: { type: 'number', minimum: 1, maximum: 4, description: 'Players of a networked Play, 1 to 4 (default 2 for listen_server, else 1); a standalone Play has one.' },
       separateProcesses: { type: 'boolean', description: 'With listen_server: every player but the editor\'s runs as a game process of its own and joins over the network (it starts the engine first, so the answer waits up to 180 s). A headless editor (-nullrhi) starts them headless too.' },
     },
     required: [],

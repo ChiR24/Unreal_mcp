@@ -46,7 +46,7 @@ static bool AddVolumeToActor(
         return true;
     }
     Configure(Args);
-    const FString VolumeName = Args.TargetActor->GetActorLabel() + NameSuffix;
+    const FString VolumeName = Args.VolumeName.IsEmpty() ? Args.TargetActor->GetActorLabel() + NameSuffix : Args.VolumeName;
     TVolumeClass* Volume = SpawnVolumeActor<TVolumeClass>(Args.World, VolumeName, Args.Location, Args.Rotation, Args.Extent);
     if (!Volume)
     {

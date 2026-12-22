@@ -99,6 +99,7 @@ const testCases = [
   { scenario: 'PLAYBACK: play in a window of another size', toolName: 'control_editor', arguments: { action: 'play', windowSize: '800x600' }, expected: 'success' },
   { scenario: 'PLAYBACK: stop it too', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
   { scenario: 'ERROR: a window size that is no size', toolName: 'control_editor', arguments: { action: 'play', windowSize: '12x' }, expected: 'error' },
+  { scenario: 'ERROR: a standalone play with two players', toolName: 'control_editor', arguments: { action: 'play', clients: 2 }, expected: 'error|INVALID_ARGUMENT' },
 
   // === CAMERA / VIEWPORT ===
   { scenario: 'CONFIG: set_camera', toolName: 'control_editor', arguments: { action: 'set_camera', location: cameraLocation, rotation: cameraRotation }, expected: 'success' },

@@ -14,6 +14,7 @@ struct FVolumeAttachmentArgs
 {
     UWorld* World = nullptr;
     AActor* TargetActor = nullptr;
+    FString VolumeName; // empty: named after the target
     FVector Location = FVector::ZeroVector;
     FRotator Rotation = FRotator::ZeroRotator;
     FVector Extent = FVector::ZeroVector;

@@ -39,7 +39,7 @@ const testCases = [
     { path: `${R}.variableName`, equals: 'OldScore', label: 'that variable' },
   ] },
   { scenario: 'ERROR: set_variable_flags Config on an object reference', toolName: 'manage_blueprint', arguments: bp('set_variable_flags', { variableName: 'Target', config: true }), expected: 'error|INVALID_ARGUMENT' },
-  { scenario: 'ERROR: set_variable_flags with no flag', toolName: 'manage_blueprint', arguments: bp('set_variable_flags', { variableName: 'Health' }), expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: set_variable_flags with no flag', toolName: 'manage_blueprint', arguments: bp('set_variable_flags', { variableName: 'Health' }), expected: 'error|MISSING_REQUIRED_ONEOF' },
   { scenario: 'ERROR: set_variable_flags on a variable the Blueprint has not', toolName: 'manage_blueprint', arguments: bp('set_variable_flags', { variableName: `NoSuch_${ts}`, saveGame: true }), expected: 'error|NOT_FOUND' },
 
   // === PARENT CLASS ===

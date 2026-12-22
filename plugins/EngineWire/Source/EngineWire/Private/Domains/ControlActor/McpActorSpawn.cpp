@@ -20,10 +20,11 @@ bool UEngineWireSubsystem::HandleControlActorSpawn(
     FString BlueprintPath;
     Payload->TryGetStringField(TEXT("blueprintPath"), BlueprintPath);
     if (!BlueprintPath.IsEmpty()) {
+      const FString Asset = FPackageName::ObjectPathToPackageName(BlueprintPath); // /Game/BP_Door.BP_Door too
       ClassPath = BlueprintPath.EndsWith(TEXT("_C"))
                       ? BlueprintPath
-                      : BlueprintPath + TEXT(".") +
-                            FPackageName::GetShortName(BlueprintPath) +
+                      : Asset + TEXT(".") +
+                            FPackageName::GetShortName(Asset) +
                             TEXT("_C");
     }
   }

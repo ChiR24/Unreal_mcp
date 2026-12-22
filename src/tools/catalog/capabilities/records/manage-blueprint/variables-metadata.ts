@@ -125,6 +125,7 @@ export const VARIABLES_METADATA_RECORDS: readonly CapabilityRecordSource[] = [
       deprecated: { type: 'boolean', description: 'Deprecated: kept for loading old data, flagged where it is still used.' },
     },
     required: ['blueprintPath', 'variableName'],
+    requiredOneOf: ['transient', 'saveGame', 'config', 'advancedDisplay', 'deprecated'],
     outputProps: { flags: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'transient, saveGame, config, advancedDisplay and deprecated after the call.' } },
     effect: 'write',
     behavior: { idempotency: 'idempotent' },
@@ -166,7 +167,7 @@ export const VARIABLES_METADATA_RECORDS: readonly CapabilityRecordSource[] = [
         description: 'Several variables to give the same metadata in one call (one compile and save), in place of or besides variableName.',
       },
     },
-    required: ['blueprintPath'],
+    required: ['blueprintPath', 'metadata'],
     requiredOneOf: ['variableName', 'variableNames'],
     outputProps: {
       variableName: P.variableName,
