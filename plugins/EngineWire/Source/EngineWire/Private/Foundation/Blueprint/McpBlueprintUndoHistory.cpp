@@ -1,7 +1,13 @@
+#include "Foundation/Blueprint/McpBlueprintUndoStep.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPDiag.h"
 
+#include "EdGraph/EdGraph.h"
 #include "Editor.h"
 #include "Editor/TransBuffer.h"
+#include "Components/ActorComponent.h"
+#include "Engine/Blueprint.h"
+#include "Engine/SCS_Node.h"
+#include "Engine/SimpleConstructionScript.h"
 #include "UObject/Class.h"
 #include "UObject/UObjectGlobals.h"
 
@@ -20,6 +26,70 @@ const UObject* StaleSelfOrOuter(const UObject* Object)
     }
     return nullptr;
 }
+}
+
+void McpRecordBlueprintEdit(UBlueprint* Blueprint)
+{
+    if (!Blueprint)
+    {
+        return;
+    }
+    Blueprint->Modify(false);
+    TArray<UEdGraph*> Graphs;
+    Blueprint->GetAllGraphs(Graphs);
+    for (UEdGraph* Graph : Graphs)
+    {
+        Graph->Modify(false);
+    }
+}
+
+void McpRecordClassDefaults(UBlueprint* Blueprint)
+{
+    UObject* Defaults = Blueprint && Blueprint->GeneratedClass ? Blueprint->GeneratedClass->GetDefaultObject(false) : nullptr;
+    if (!Defaults)
+    {
+        return;
+    }
+    Blueprint->Modify(false);
+    TArray<UObject*> Objects;
+    Defaults->GetDefaultSubobjects(Objects);
+    Objects.Add(Defaults);
+    for (UObject* Object : Objects)
+    {
+        Object->SetFlags(RF_Transactional);
+        Object->Modify(false);
+    }
+}
+
+void McpRecordComponents(UBlueprint* Blueprint)
+{
+    USimpleConstructionScript* Scs = Blueprint ? Blueprint->SimpleConstructionScript : nullptr;
+    if (!Scs)
+    {
+        return;
+    }
+    FMcpOwnTransaction::RecordAsset(Scs);
+    for (USCS_Node* Node : Scs->GetAllNodes())
+    {
+        if (UActorComponent* Template = Node ? Node->ComponentTemplate : nullptr)
+        {
+            Template->SetFlags(RF_Transactional);
+            Template->Modify(false);
+        }
+    }
+}
+
+FMcpBlueprintHandOver::FMcpBlueprintHandOver(UBlueprint* Blueprint, const FString& Edit, void (*Also)(UBlueprint*))
+    : FHandOver(FText::FromString(TEXT("Blueprint: ") + Edit),
+                Blueprint ? TFunction<void()>([Subject = TWeakObjectPtr<UBlueprint>(Blueprint), Also]()
+                {
+                    McpRecordBlueprintEdit(Subject.Get());
+                    if (Also)
+                    {
+                        Also(Subject.Get());
+                    }
+                }) : TFunction<void()>())
+{
 }
 
 bool McpUndoHistoryHoldsStale(FString& OutHeld)

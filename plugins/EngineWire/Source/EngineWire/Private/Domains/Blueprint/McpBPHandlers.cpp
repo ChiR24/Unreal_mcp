@@ -1,4 +1,26 @@
 #include "Domains/Blueprint/McpBPActionContext.h"
+#include "Foundation/Blueprint/McpBlueprintUndoStep.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpBPAssetLoad.h"
+
+namespace {
+// The Blueprint this action edits when the edit keeps no undo step of its own. Such a handler calls Modify() on what it
+// changes, as the editor's code does inside the transaction the editor opens around it; none was open here, so undo
+// took back the call before it and a failed script's rollback left the edit in place. The other edits record a step
+// themselves, under the editor's title for it; the rest read, make an asset or compile.
+UBlueprint *SubjectOfHandedStep(const McpBlueprintHandlers::FBlueprintActionContext &Context) {
+  static const TCHAR *const Edits[] = {
+      TEXT("set_variable_flags"), TEXT("set_variable_metadata"), TEXT("set_variable_type"), TEXT("set_default"),
+      TEXT("set_blueprint_parent_class"), TEXT("implement_interface"), TEXT("add_event"), TEXT("remove_event"),
+      TEXT("remove_function"), TEXT("add_construction_script"), TEXT("edit_timeline"), TEXT("add_node")};
+  for (const TCHAR *Edit : Edits) {
+    if (McpBlueprintHandlers::ActionMatchesPattern(Context, Edit)) {
+      FString Normalized, Error;
+      return LoadBlueprintAsset(McpBlueprintHandlers::ResolveBlueprintRequestedPath(Context.LocalPayload), Normalized, Error);
+    }
+  }
+  return nullptr;
+}
+} // namespace
 
 bool UEngineWireSubsystem::HandleBlueprintAction(
     const FString &RequestId, const FString &Action,
@@ -48,6 +70,8 @@ bool UEngineWireSubsystem::HandleBlueprintAction(
       McpBlueprintHandlers::HandleScsGet,
   };
 
+  const FMcpBlueprintHandOver Step(SubjectOfHandedStep(Context), Context.CleanAction,
+                                   ActionMatchesPattern(Context, TEXT("set_default")) ? &McpRecordClassDefaults : nullptr);
   for (FBlueprintRoute Route : Routes) {
     if (Route(Context)) {
       return true;

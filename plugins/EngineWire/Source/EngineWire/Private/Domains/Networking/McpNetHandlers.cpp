@@ -1,4 +1,5 @@
 #include "Domains/Networking/McpNetPrivate.h"
+#include "Foundation/Blueprint/McpBlueprintUndoStep.h"
 
 #include "Interfaces/IPluginManager.h"
 
@@ -34,47 +35,59 @@ bool UEngineWireSubsystem::HandleManageNetworkingAction(
     TSharedPtr<FJsonObject> ResultJson = McpHandlerUtils::CreateResultObject();
     FNetworkingActionContext Context{*this, RequestId, Payload, RequestingSocket, ResultJson};
 
+    // What a route changes in the Blueprint it names: its variables and graphs, or its class defaults. One undo step is
+    // handed over for either. None of these handlers opened one, so undo took back the call before them.
+    enum class EEdits : uint8
+    {
+        Nothing,
+        Blueprint,
+        ClassDefaults
+    };
     struct FNetworkingRoute
     {
         const TCHAR* Name;
         bool (*Handler)(FNetworkingActionContext& Context);
+        EEdits Edits;
     };
 
     static const FNetworkingRoute Routes[] = {
-        {TEXT("set_property_replicated"), HandleSetPropertyReplicated},
-        {TEXT("set_replication_condition"), HandleSetReplicationCondition},
-        {TEXT("configure_net_update_frequency"), HandleConfigureNetUpdateFrequency},
-        {TEXT("configure_net_priority"), HandleConfigureNetPriority},
-        {TEXT("set_net_dormancy"), HandleSetNetDormancy},
-        {TEXT("configure_replication_graph"), HandleConfigureReplicationGraph},
-        {TEXT("create_rpc_function"), HandleCreateRpcFunction},
-        {TEXT("configure_rpc_validation"), HandleConfigureRpcValidation},
-        {TEXT("set_rpc_reliability"), HandleSetRpcReliability},
-        {TEXT("set_owner"), HandleSetOwner},
-        {TEXT("set_autonomous_proxy"), HandleSetAutonomousProxy},
-        {TEXT("check_has_authority"), HandleCheckHasAuthority},
-        {TEXT("check_is_locally_controlled"), HandleCheckIsLocallyControlled},
-        {TEXT("configure_net_cull_distance"), HandleConfigureNetCullDistance},
-        {TEXT("set_always_relevant"), HandleSetAlwaysRelevant},
-        {TEXT("set_only_relevant_to_owner"), HandleSetOnlyRelevantToOwner},
-        {TEXT("set_replicated_using"), HandleSetReplicatedUsing},
-        {TEXT("configure_push_model"), HandleConfigurePushModel},
-        {TEXT("configure_client_prediction"), HandleConfigureClientPrediction},
-        {TEXT("configure_server_correction"), HandleConfigureServerCorrection},
-        {TEXT("configure_movement_prediction"), HandleConfigureMovementPrediction},
-        {TEXT("add_network_prediction_data"), HandleAddNetworkPredictionData},
-        {TEXT("configure_net_driver"), HandleConfigureNetDriver},
-        {TEXT("set_net_role"), HandleSetNetRole},
-        {TEXT("configure_replicated_movement"), HandleConfigureReplicatedMovement},
-        {TEXT("get_networking_info"), HandleGetNetworkingInfo},
-        {TEXT("audit_replication"), HandleAuditReplication},
-        {TEXT("test_matchmaking"), HandleMatchmakingWithoutSessions},
+        {TEXT("set_property_replicated"), HandleSetPropertyReplicated, EEdits::Blueprint},
+        {TEXT("set_replication_condition"), HandleSetReplicationCondition, EEdits::Blueprint},
+        {TEXT("configure_net_update_frequency"), HandleConfigureNetUpdateFrequency, EEdits::ClassDefaults},
+        {TEXT("configure_net_priority"), HandleConfigureNetPriority, EEdits::ClassDefaults},
+        {TEXT("set_net_dormancy"), HandleSetNetDormancy, EEdits::ClassDefaults},
+        {TEXT("configure_replication_graph"), HandleConfigureReplicationGraph, EEdits::ClassDefaults},
+        {TEXT("create_rpc_function"), HandleCreateRpcFunction, EEdits::Blueprint},
+        {TEXT("configure_rpc_validation"), HandleConfigureRpcValidation, EEdits::Blueprint},
+        {TEXT("set_rpc_reliability"), HandleSetRpcReliability, EEdits::Blueprint},
+        {TEXT("set_owner"), HandleSetOwner, EEdits::Nothing},
+        {TEXT("set_autonomous_proxy"), HandleSetAutonomousProxy, EEdits::Blueprint},
+        {TEXT("check_has_authority"), HandleCheckHasAuthority, EEdits::Nothing},
+        {TEXT("check_is_locally_controlled"), HandleCheckIsLocallyControlled, EEdits::Nothing},
+        {TEXT("configure_net_cull_distance"), HandleConfigureNetCullDistance, EEdits::ClassDefaults},
+        {TEXT("set_always_relevant"), HandleSetAlwaysRelevant, EEdits::ClassDefaults},
+        {TEXT("set_only_relevant_to_owner"), HandleSetOnlyRelevantToOwner, EEdits::ClassDefaults},
+        {TEXT("set_replicated_using"), HandleSetReplicatedUsing, EEdits::Blueprint},
+        {TEXT("configure_push_model"), HandleConfigurePushModel, EEdits::Blueprint},
+        {TEXT("configure_client_prediction"), HandleConfigureClientPrediction, EEdits::ClassDefaults},
+        {TEXT("configure_server_correction"), HandleConfigureServerCorrection, EEdits::ClassDefaults},
+        {TEXT("configure_movement_prediction"), HandleConfigureMovementPrediction, EEdits::ClassDefaults},
+        {TEXT("add_network_prediction_data"), HandleAddNetworkPredictionData, EEdits::Blueprint},
+        {TEXT("configure_net_driver"), HandleConfigureNetDriver, EEdits::Nothing},
+        {TEXT("set_net_role"), HandleSetNetRole, EEdits::ClassDefaults},
+        {TEXT("configure_replicated_movement"), HandleConfigureReplicatedMovement, EEdits::ClassDefaults},
+        {TEXT("get_networking_info"), HandleGetNetworkingInfo, EEdits::Nothing},
+        {TEXT("audit_replication"), HandleAuditReplication, EEdits::Nothing},
+        {TEXT("test_matchmaking"), HandleMatchmakingWithoutSessions, EEdits::Nothing},
     };
 
     for (const FNetworkingRoute& Route : Routes)
     {
         if (SubAction == Route.Name)
         {
+            const FMcpBlueprintHandOver Step(
+                Route.Edits == EEdits::Nothing ? nullptr : LoadBlueprintFromPath(GetJsonStringField(Payload, TEXT("blueprintPath"))),
+                SubAction, Route.Edits == EEdits::ClassDefaults ? &McpRecordClassDefaults : nullptr);
             return Route.Handler(Context);
         }
     }

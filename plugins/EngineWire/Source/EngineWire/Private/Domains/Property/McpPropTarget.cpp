@@ -40,6 +40,7 @@ void KeepDeclaredDefault(UBlueprint* Blueprint, UObject* DefaultObject, const FS
   }
   FString Text;
   MCP_PROPERTY_EXPORT_TEXT(Variable, Text, Variable->ContainerPtrToValuePtr<void>(DefaultObject), nullptr, nullptr, PPF_None);
+  Blueprint->Modify(false); // into the undo step the write is in
   Blueprint->NewVariables[Index].DefaultValue = Text;
 }
 

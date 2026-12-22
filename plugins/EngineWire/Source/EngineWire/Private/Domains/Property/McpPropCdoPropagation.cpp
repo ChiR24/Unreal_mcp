@@ -94,6 +94,7 @@ int32 ApplyToFollowers(const TArray<UObject*>& Followers, const FString& Path, c
         {
             continue;
         }
+        Instance->SetFlags(RF_Transactional); // a derived Blueprint's default object has none, so it was not recorded
         Instance->Modify();
         if (McpPropertyTarget::WriteValue(Instance, Path, Property, Container, Value, Error))
         {

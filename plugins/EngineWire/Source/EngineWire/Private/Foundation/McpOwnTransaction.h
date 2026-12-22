@@ -12,6 +12,8 @@
 #include "Editor/TransBuffer.h"
 #include "ScopedTransaction.h"
 #include "Templates/UniquePtr.h"
+#include "UObject/UObjectHash.h"
+#include "UObject/WeakObjectPtr.h"
 
 class FMcpOwnTransaction
 {
@@ -109,9 +111,10 @@ public:
 	 * For a handler whose change turned out wrong (a binding that does not compile, a widget that cannot be seated):
 	 * the steps handed so far, the open one with them, are undone, newest first, and none can be redone, so the failed
 	 * call leaves nothing in the history. False when there is no hand-over or a step is no longer the newest: the
-	 * caller then cleans up by hand.
+	 * caller then cleans up by hand. bGoOn false ends the hand-over as well, for a caller that puts the rest back itself:
+	 * what it does then is recorded nowhere, so it leaves no step whose undo would bring the refused change back.
 	 */
-	static bool TakeBackHanded()
+	static bool TakeBackHanded(bool bGoOn = true)
 	{
 		FHanded& State = Handed();
 		if (!State.Record || !GEditor || !GEditor->Trans)
@@ -128,9 +131,69 @@ public:
 			State.Kept.Pop();
 		}
 		State.Kept.Reset();
-		OpenHanded();
+		if (bGoOn)
+		{
+			OpenHanded();
+		}
+		else
+		{
+			State.Record = nullptr;
+		}
 		return bAll;
 	}
+
+	/** Records Asset and every object inside it in the open step, before an edit of them; marks nothing dirty. */
+	static void RecordAsset(UObject* Asset)
+	{
+		const auto RecordObject = [](UObject* Object)
+		{
+			if (!Object->HasAnyFlags(RF_Transient))
+			{
+				Object->SetFlags(RF_Transactional);
+				Object->Modify(false);
+			}
+		};
+		if (Asset)
+		{
+			RecordObject(Asset);
+			ForEachObjectWithOuter(Asset, RecordObject); // nested objects too, by its default in every 5.x
+		}
+	}
+
+	/**
+	 * Hands a step over for as long as it lives: what a dispatcher holds while its handler runs. None with an empty
+	 * Record (a read, an action that keeps a step of its own), while one is handed already, or inside another's open
+	 * transaction, which then holds the changes.
+	 */
+	struct FHandOver
+	{
+		FHandOver(const FText& InTitle, TFunction<void()> InRecord)
+			: bHanded(InRecord && !IsHanded() && GEditor && !GEditor->IsTransactionActive())
+		{
+			if (bHanded)
+			{
+				Hand(InTitle, MoveTemp(InRecord));
+			}
+		}
+		/** For an edit of one asset: records Asset and every object inside it (its nodes, its editor graph). None for null. */
+		FHandOver(const FText& InTitle, UObject* Asset)
+			: FHandOver(InTitle, Asset ? TFunction<void()>([Subject = TWeakObjectPtr<UObject>(Asset)]() { RecordAsset(Subject.Get()); })
+									   : TFunction<void()>())
+		{
+		}
+		~FHandOver()
+		{
+			if (bHanded)
+			{
+				EndHanded();
+			}
+		}
+		FHandOver(const FHandOver&) = delete;
+		FHandOver& operator=(const FHandOver&) = delete;
+
+	private:
+		bool bHanded;
+	};
 
 	/** Held by the safe wrappers across a compile or a save. */
 	struct FPause

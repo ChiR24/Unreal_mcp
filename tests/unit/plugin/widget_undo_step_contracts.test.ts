@@ -13,38 +13,35 @@ const read = (file: string): string => readFileSync(`${source}/${file}`, 'utf8')
 
 describe('the undo step of a widget edit', () => {
   const dispatcher = read('Domains/WidgetAuthoring/McpWidgetHandlers.cpp');
-  const hand = dispatcher.indexOf('FMcpOwnTransaction::Hand(FText::FromString(TEXT("Widget: ") + SubAction), [Subject, bGraphs]()');
+  const record = dispatcher.indexOf('const TFunction<void()> Record = [Subject, bGraphs]()');
+  const hand = dispatcher.indexOf('const FMcpOwnTransaction::FHandOver Step(FText::FromString(TEXT("Widget: ") + SubAction),');
+  const recorded = dispatcher.slice(record, hand);
 
   it('is handed over by the dispatcher before any handler runs, and records the Blueprint, its tree and every widget', () => {
-    expect(hand).toBeGreaterThan(-1);
+    expect(record).toBeGreaterThan(-1);
+    expect(hand).toBeGreaterThan(record);
     expect(hand).toBeLessThan(dispatcher.indexOf('for (FWidgetAuthoringActionHandler Handler : Handlers)'));
-    const recorded = dispatcher.slice(hand, dispatcher.indexOf('ON_SCOPE_EXIT'));
-    expect(recorded).toContain('Blueprint->Modify(false);');
-    expect(recorded).toMatch(/Blueprint->WidgetTree->SetFlags\(RF_Transactional\);\s*Blueprint->WidgetTree->Modify\(false\);/u);
-    expect(recorded).toMatch(/ForEachWidget\(\[\]\(UWidget\* Widget\)\s*\{\s*Widget->SetFlags\(RF_Transactional\);\s*Widget->Modify\(false\);/u);
+    expect(recorded).toMatch(/const auto RecordObject = \[\]\(UObject\* Object\)\s*\{\s*Object->SetFlags\(RF_Transactional\);\s*Object->Modify\(false\);/u);
+    expect(recorded).toMatch(/Blueprint->Modify\(false\);\s*RecordObject\(Blueprint->WidgetTree\);\s*Blueprint->WidgetTree->ForEachWidget\(\[&RecordObject\]\(UWidget\* Widget\) \{ RecordObject\(Widget\); \}\);/u);
     // Nothing is marked dirty by the recording: an edit that is refused leaves the asset clean and no step.
     expect(recorded).not.toMatch(/->Modify\(\);/u);
   });
 
-  it('records the graphs and their nodes for a binding, whose event and call are wired there', () => {
+  it('records the graphs for a binding, whose event and call are wired there', () => {
     expect(dispatcher).toContain('const bool bGraphs = SubAction.StartsWith(TEXT("bind_"));');
-    const recorded = dispatcher.slice(hand, dispatcher.indexOf('ON_SCOPE_EXIT'));
-    expect(recorded).toMatch(/if \(bGraphs\)\s*\{\s*Blueprint->GetAllGraphs\(Graphs\);/u);
-    expect(recorded).toMatch(/Graph->Modify\(false\);\s*for \(UEdGraphNode\* Node : Graph->Nodes\)\s*\{\s*if \(Node\)\s*\{\s*Node->Modify\(false\);/u);
+    expect(recorded).toMatch(/if \(bGraphs\)\s*\{\s*McpRecordBlueprintEdit\(Blueprint\);/u);
   });
 
   // Not only for an animation edit: a widget's rename rewrites the bindings of the animations that drive it, and the
   // undo of a rename that had not recorded them left those animations bound to a name no widget had.
   it('records every animation with all it holds, whatever the edit: its bindings, scene, tracks and sections', () => {
-    const recorded = dispatcher.slice(hand, dispatcher.indexOf('ON_SCOPE_EXIT'));
-    expect(recorded).toMatch(/for \(int32 Index = 0; Index < Blueprint->Animations\.Num\(\); \+\+Index\)[\s\S]*?RecordInner\(Animation\);\s*ForEachObjectWithOuter\(Animation, RecordInner\);/u);
-    expect(recorded).toMatch(/const auto RecordInner = \[\]\(UObject\* Inner\)\s*\{\s*Inner->SetFlags\(RF_Transactional\);\s*Inner->Modify\(false\);/u);
+    expect(recorded).toMatch(/for \(int32 Index = 0; Index < Blueprint->Animations\.Num\(\); \+\+Index\)\s*\{\s*FMcpOwnTransaction::RecordAsset\(Blueprint->Animations\[Index\]\);/u);
     // The walk's third argument changed type in UE 5.8: its default includes nested objects in every 5.x.
-    expect(recorded).not.toMatch(/ForEachObjectWithOuter\(Animation, RecordInner, /u);
+    expect(read('Foundation/McpOwnTransaction.h')).toContain('ForEachObjectWithOuter(Asset, RecordObject);');
   });
 
-  it('is not handed for a read, a viewmodel edit, a new Blueprint, or inside another open step', () => {
-    const rule = dispatcher.slice(dispatcher.indexOf('const bool bTreeEdit ='), hand);
+  it('is not handed for a read, a viewmodel edit or a new Blueprint', () => {
+    const rule = dispatcher.slice(dispatcher.indexOf('const bool bTreeEdit ='), record);
     for (const prefix of ['get_', 'audit_', 'preview_', 'list_', 'compile_']) {
       expect(rule).toContain(`!SubAction.StartsWith(TEXT("${prefix}"))`);
     }
@@ -54,11 +51,8 @@ describe('the undo step of a widget edit', () => {
     // arrange_widgets records a step of its own ("Arrange Widgets"), which its reply names.
     expect(rule).toContain('SubAction != TEXT("arrange_widgets")');
     expect(read('Domains/WidgetAuthoring/Arrange/McpWidgetArrange.cpp')).toContain('FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Arrange Widgets"))');
-    expect(rule).toContain('!FMcpOwnTransaction::IsHanded() && !GEditor->IsTransactionActive()');
-  });
-
-  it('ends when the dispatcher returns', () => {
-    expect(dispatcher.slice(dispatcher.indexOf('ON_SCOPE_EXIT'))).toMatch(/if \(bHanded\)\s*\{\s*FMcpOwnTransaction::EndHanded\(\);/u);
+    // No Widget Blueprint to edit (a wrong path, one still to be made), no step.
+    expect(dispatcher.slice(hand)).toMatch(/Subject\.IsValid\(\) \? Record : TFunction<void\(\)>\(\)\);/u);
   });
 });
 
@@ -86,7 +80,7 @@ describe('a handed step', () => {
 
   it('notes each step the buffer kept, so a handler whose change failed can take them all back', () => {
     expect(own).toMatch(/if \(Top && Top != Was\)\s*\{\s*State\.Kept\.Add\(Top->GetContext\(\)\.TransactionId\);/u);
-    const takeBack = own.slice(own.indexOf('static bool TakeBackHanded()'), own.indexOf('struct FPause'));
+    const takeBack = own.slice(own.indexOf('static bool TakeBackHanded(bool bGoOn = true)'), own.indexOf('struct FPause'));
     // Only its own steps, newest first, while each is still the newest; none can be redone.
     expect(takeBack).toContain('Top->GetContext().TransactionId == State.Kept.Last()');
     expect(takeBack).toContain('GEditor->Trans->GetUndoCount() == 0');

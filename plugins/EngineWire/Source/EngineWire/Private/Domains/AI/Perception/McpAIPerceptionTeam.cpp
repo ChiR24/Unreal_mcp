@@ -1,4 +1,5 @@
 #include "Domains/AI/McpAIContext.h"
+#include "Foundation/Blueprint/McpBlueprintUndoStep.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPLoadOrReply.h"
 
 #include "EdGraphSchema_K2.h"
@@ -68,6 +69,8 @@ bool HandleSetPerceptionTeam(UEngineWireSubsystem* Self, const FString& RequestI
     // plain member: never saved, never copied to the controllers spawned from the class. Blueprints cannot set it, so
     // the team is stored in a GenericTeamId variable for the project's own logic to apply.
     const FName TeamVarName(TEXT("GenericTeamId"));
+    // The variable and its default are one undo step.
+    const FMcpBlueprintHandOver Step(Blueprint, TEXT("set_perception_team"), &McpRecordClassDefaults);
     bool bStoredBlueprintVariable = false;
     const bool bHasTeamVariable = Blueprint->GeneratedClass &&
         FindFProperty<FProperty>(Blueprint->GeneratedClass, TeamVarName) != nullptr;

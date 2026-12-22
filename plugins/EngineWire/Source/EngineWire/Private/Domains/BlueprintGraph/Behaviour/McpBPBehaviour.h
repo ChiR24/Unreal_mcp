@@ -238,9 +238,10 @@ bool IsBehaviourOwned(const UEdGraphNode& Node);
 bool IsFunctionOwnedBy(const UEdGraph* Graph, const FString& Tag);
 FString CheckRemovable(UBlueprint* Blueprint, const FString& Tag, const TSet<FName>& Rebuilt);
 int32 RemoveOwned(UBlueprint* Blueprint, const FString& Tag);
-/** Puts the Blueprint back as Before and compiles it: Report gets afterRollback and rolledBack, and undoBufferReset with
- *  an undo block when that compile cleared the editor's undo history. */
-void Restore(UBlueprint* Blueprint, const FSnapshot& Before, const TSharedPtr<FJsonObject>& Report);
+/** Puts the Blueprint back as Before and compiles it: the undo step handed over for the call first, then what is left from
+ *  the snapshot. Report gets afterRollback and rolledBack, and undoBufferReset with an undo block when that compile
+ *  cleared the editor's undo history. Returns how many nodes of Before are gone for good (a snapshot rebuilds none). */
+int32 Restore(UBlueprint* Blueprint, const FSnapshot& Before, const TSharedPtr<FJsonObject>& Report);
 // NodeShape.cpp: a node's pins whose ids Known lacks (a write grew them) taken off by the node's own remover, and a
 // variable node's reference as State had it.
 void RemoveGrownPins(UEdGraphNode& Node, const TSet<FGuid>& Known);

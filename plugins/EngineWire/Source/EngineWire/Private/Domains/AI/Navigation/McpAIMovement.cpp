@@ -1,4 +1,5 @@
 #include "Domains/AI/McpAIContext.h"
+#include "Foundation/Blueprint/McpBlueprintUndoStep.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPLoadOrReply.h"
 
 #include "Engine/Blueprint.h"
@@ -92,6 +93,8 @@ bool HandleSetAIMovement(UEngineWireSubsystem* Self, const FString& RequestId, c
         return true;
     }
 
+    // One undo step: Modify with no transaction open recorded nothing. The component is the class default's, or a template.
+    const FMcpBlueprintHandOver Step(Blueprint, TEXT("set_ai_movement"), &McpRecordClassDefaults);
     MovementComp->Modify();
     TArray<FString> PropertiesSet;
     const auto SetNumber = [&](const TCHAR* Field, float& Target, const TCHAR* Name)

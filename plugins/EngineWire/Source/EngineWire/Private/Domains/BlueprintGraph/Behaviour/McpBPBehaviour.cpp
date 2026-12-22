@@ -3,6 +3,7 @@
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Domains/BlueprintGraph/McpBPGraphBatchSteps.h"
 #include "Editor.h"
+#include "Foundation/Blueprint/McpBlueprintUndoStep.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPAssetLoad.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
@@ -192,11 +193,10 @@ FAuthorResult Author(UEngineWireSubsystem& Bridge, const FString& RequestId,
         Error = Recipe.IsValid() ? LoadError : FString(TEXT("No recipe was given."));
     }
     Report->SetStringField(TEXT("blueprintPath"), Blueprint ? Blueprint->GetOutermost()->GetName() : BlueprintPath);
-    FSnapshot Own;
-    if (Blueprint && !Before)
-    {
-        Own = TakeSnapshot(Blueprint);
-    }
+    // Every recipe action runs here: one undo step for the whole of it, where each of its edits left one (94 for a
+    // health behaviour, of which one undo took back the last link).
+    const FMcpBlueprintHandOver Step(Blueprint, TEXT("behaviour"));
+    const FSnapshot Own = Blueprint && !Before ? TakeSnapshot(Blueprint) : FSnapshot();
     const FSnapshot& Snapshot = Before ? *Before : Own;
     if (Blueprint && (Blueprint->Status == BS_Dirty || Blueprint->Status == BS_Unknown))
     {
@@ -215,13 +215,13 @@ FAuthorResult Author(UEngineWireSubsystem& Bridge, const FString& RequestId,
     if (!bApplied)
     {
         const bool bRestored = Blueprint && bChanged;
-        const int32 PreviousRemoved = static_cast<int32>(GetJsonNumberField(Report, TEXT("previousRemoved")));
+        const int32 PreviousRemoved = bRestored ? Detail::Restore(Blueprint, Snapshot, Report) : 0;
         if (bRestored)
         {
-            Detail::Restore(Blueprint, Snapshot, Report);
+            Report->SetNumberField(TEXT("previousRemoved"), PreviousRemoved);
             // Put the disk back too, whatever a step may have written; a package that was
-            // already dirty keeps the caller's unsaved work unsaved. After a replace removed
-            // the previous version, the disk copy is the only one that still has it: no save.
+            // already dirty keeps the caller's unsaved work unsaved. When a replace removed the
+            // previous version for good, the disk copy is the only one that still has it: no save.
             Report->SetBoolField(TEXT("saved"), !Snapshot.bPackageDirty && PreviousRemoved == 0 &&
                                                     SaveLoadedAssetThrottled(Blueprint, true));
         }
@@ -233,7 +233,8 @@ FAuthorResult Author(UEngineWireSubsystem& Bridge, const FString& RequestId,
                      : !bRestored ? TEXT(" The edits made before this call were NOT undone: the Blueprint could not be "
                                          "loaded (Play In Editor is running, or the load failed).")
                                   : TEXT(" The Blueprint was put back as it was");
-        // ponytail: a replace removes the previous version before the rebuild; only the disk copy keeps it.
+        // A replace removes the previous version before the rebuild. The undo step brings it back; after a compile has
+        // reset the history only the disk copy keeps it.
         R.Message += !bRestored ? FString()
                      : PreviousRemoved > 0
                          ? FString::Printf(TEXT(", except the %d nodes of this behaviour's previous version, which were "

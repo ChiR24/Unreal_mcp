@@ -3,6 +3,7 @@
 #include "Domains/BlueprintGraph/Code/McpGraphCode.h"
 #include "Domains/BlueprintGraph/Lint/McpBPLint.h"
 #include "Domains/BlueprintGraph/Slice/McpBPSlice.h"
+#include "Foundation/Blueprint/McpBlueprintUndoStep.h"
 
 #include "EdGraphSchema_K2.h"
 #include "Engine/MemberReference.h"
@@ -190,6 +191,12 @@ bool UEngineWireSubsystem::HandleBlueprintGraphAction(
     {
         return true;
     }
+    // A batch and a code write are one undo step, up to each compile they need part way (a new variable's). Each edit in
+    // them opens the step a single edit records, and closed on its own a batch of seven left seven: one undo took back
+    // the last link and left the rest. Those now nest in the step handed over here. A single edit keeps its own step.
+    const bool bWhole = (Context.SubAction == TEXT("build_graph") && !GetJsonBoolField(Payload, TEXT("dryRun"), false)) ||
+                        Context.SubAction == TEXT("write_graph_from_code");
+    const FMcpBlueprintHandOver Step(bWhole ? Context.Blueprint : nullptr, Context.SubAction);
     if (bLint || bCode)
     {
         Context.bDeferCompile = true; // a read never compiles; write_graph_from_code compiles once itself

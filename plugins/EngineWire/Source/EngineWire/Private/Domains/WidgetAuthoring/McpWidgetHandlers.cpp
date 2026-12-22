@@ -8,15 +8,10 @@
 #include "Components/Widget.h"
 #include "Dom/JsonObject.h"
 #include "Domains/WidgetAuthoring/Support/McpWidgetBPLoading.h"
-#include "EdGraph/EdGraph.h"
-#include "EdGraph/EdGraphNode.h"
-#include "Editor.h"
+#include "Foundation/Blueprint/McpBlueprintUndoStep.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
-#include "Foundation/McpOwnTransaction.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
-#include "Misc/ScopeExit.h"
-#include "UObject/UObjectHash.h"
 #include "WidgetBlueprint.h"
 
 bool UEngineWireSubsystem::HandleManageWidgetAuthoringAction(
@@ -78,68 +73,37 @@ bool UEngineWireSubsystem::HandleManageWidgetAuthoringAction(
         !SubAction.Contains(TEXT("viewmodel")) &&
         SubAction != TEXT("set_field_notify") && SubAction != TEXT("set_widget_parent_class") &&
         SubAction != TEXT("arrange_widgets");
-    UWidgetBlueprint* StepBlueprint = bTreeEdit && !FMcpOwnTransaction::IsHanded() && !GEditor->IsTransactionActive()
-        ? WidgetAuthoringHelpers::LoadWidgetBlueprint(GetJsonStringField(Payload, TEXT("widgetPath"))) : nullptr;
-    const bool bHanded = StepBlueprint && StepBlueprint->WidgetTree;
-    if (bHanded)
+    const TWeakObjectPtr<UWidgetBlueprint> Subject(bTreeEdit
+        ? WidgetAuthoringHelpers::LoadWidgetBlueprint(GetJsonStringField(Payload, TEXT("widgetPath"))) : nullptr);
+    const bool bGraphs = SubAction.StartsWith(TEXT("bind_"));
+    const TFunction<void()> Record = [Subject, bGraphs]()
     {
-        const TWeakObjectPtr<UWidgetBlueprint> Subject(StepBlueprint);
-        const bool bGraphs = SubAction.StartsWith(TEXT("bind_"));
-        FMcpOwnTransaction::Hand(FText::FromString(TEXT("Widget: ") + SubAction), [Subject, bGraphs]()
+        UWidgetBlueprint* Blueprint = Subject.Get();
+        if (!Blueprint || !Blueprint->WidgetTree)
         {
-            UWidgetBlueprint* Blueprint = Subject.Get();
-            if (!Blueprint || !Blueprint->WidgetTree)
-            {
-                return;
-            }
-            Blueprint->Modify(false);
-            Blueprint->WidgetTree->SetFlags(RF_Transactional);
-            Blueprint->WidgetTree->Modify(false);
-            Blueprint->WidgetTree->ForEachWidget([](UWidget* Widget)
-            {
-                Widget->SetFlags(RF_Transactional);
-                Widget->Modify(false);
-            });
-            // An animation's bindings, and inside it the scene with its tracks, sections and keys.
-            const auto RecordInner = [](UObject* Inner)
-            {
-                Inner->SetFlags(RF_Transactional);
-                Inner->Modify(false);
-            };
-            for (int32 Index = 0; Index < Blueprint->Animations.Num(); ++Index)
-            {
-                if (UWidgetAnimation* Animation = Blueprint->Animations[Index])
-                {
-                    RecordInner(Animation);
-                    ForEachObjectWithOuter(Animation, RecordInner); // nested objects too, by its default in every 5.x
-                }
-            }
-            TArray<UEdGraph*> Graphs;
-            if (bGraphs)
-            {
-                Blueprint->GetAllGraphs(Graphs);
-            }
-            for (UEdGraph* Graph : Graphs)
-            {
-                // A node added to a graph changes the graph's own list, which nothing records for it.
-                Graph->Modify(false);
-                for (UEdGraphNode* Node : Graph->Nodes)
-                {
-                    if (Node)
-                    {
-                        Node->Modify(false);
-                    }
-                }
-            }
-        });
-    }
-    ON_SCOPE_EXIT
-    {
-        if (bHanded)
+            return;
+        }
+        const auto RecordObject = [](UObject* Object)
         {
-            FMcpOwnTransaction::EndHanded();
+            Object->SetFlags(RF_Transactional);
+            Object->Modify(false);
+        };
+        Blueprint->Modify(false);
+        RecordObject(Blueprint->WidgetTree);
+        Blueprint->WidgetTree->ForEachWidget([&RecordObject](UWidget* Widget) { RecordObject(Widget); });
+        // An animation's bindings, and inside it the scene with its tracks, sections and keys.
+        for (int32 Index = 0; Index < Blueprint->Animations.Num(); ++Index)
+        {
+            FMcpOwnTransaction::RecordAsset(Blueprint->Animations[Index]);
+        }
+        if (bGraphs)
+        {
+            McpRecordBlueprintEdit(Blueprint);
         }
     };
+    const FMcpOwnTransaction::FHandOver Step(FText::FromString(TEXT("Widget: ") + SubAction),
+                                             Subject.IsValid() ? Record : TFunction<void()>());
+
     TSharedPtr<FJsonObject> ResultJson = McpHandlerUtils::CreateResultObject();
     using namespace WidgetAuthoringHandlers;
     static constexpr FWidgetAuthoringActionHandler Handlers[] = {

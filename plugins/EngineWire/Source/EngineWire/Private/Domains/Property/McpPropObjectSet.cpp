@@ -204,6 +204,9 @@ bool UEngineWireSubsystem::HandleSetObjectProperty(
       EnumUndo.Emplace(Enum);
   }
   UMaterialInterface* const ParentBefore = McpMaterialParent::HeldParent(RootObject);
+  // A Blueprint's default object carries no transactional flag, so Modify recorded nothing: undo took back the call before.
+  // Undo finds it by name, so the one the compile below makes in its place takes the value back.
+  if (bIsClassDefaultObject && ResolvedBlueprint) RootObject->SetFlags(RF_Transactional);
   RootObject->Modify(bMarkDirty);
   if (bElement && Element.Owner != RootObject) Element.Owner->Modify(bMarkDirty);
 

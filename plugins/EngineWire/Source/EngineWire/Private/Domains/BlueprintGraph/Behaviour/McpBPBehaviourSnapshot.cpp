@@ -12,6 +12,7 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPDiag.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Foundation/McpOwnTransaction.h"
 #include "K2Node_Timeline.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 
@@ -127,8 +128,12 @@ FSnapshot TakeSnapshot(UBlueprint* Blueprint)
 
 namespace Detail
 {
-void Restore(UBlueprint* Blueprint, const FSnapshot& Before, const TSharedPtr<FJsonObject>& Report)
+int32 Restore(UBlueprint* Blueprint, const FSnapshot& Before, const TSharedPtr<FJsonObject>& Report)
 {
+    // The undo step handed over for the call is taken back whole and no other begins, so a refused call leaves nothing in
+    // the history; the snapshot then puts back what is left: everything but the removed nodes, when a compile has reset
+    // the history.
+    FMcpOwnTransaction::TakeBackHanded(false);
     // By object, not name: a replaced function is a new graph under its old name.
     for (UEdGraph* Graph : SnapshotMemberGraphs(Blueprint))
     {
@@ -249,6 +254,7 @@ void Restore(UBlueprint* Blueprint, const FSnapshot& Before, const TSharedPtr<FJ
     After->RemoveField(TEXT("undo"));
     Report->SetObjectField(TEXT("afterRollback"), After);
     Report->SetBoolField(TEXT("rolledBack"), true);
+    return Before.NodeGuids.Num() - Live.Num();
 }
 } // namespace Detail
 
