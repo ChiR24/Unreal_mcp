@@ -52,9 +52,12 @@ ENGINEWIRE_API TArray<UWorld*> ClientWorlds();
 // Notes PlayWorld's session as started here, by the call RequestId (its task id when it was answered with a task) for What
 // ("control_editor play"), so a call refused while it runs is told whose it is (WhosePlay).
 ENGINEWIRE_API void NoteStarted(UWorld* PlayWorld, const FString& RequestId = FString(), const TCHAR* What = nullptr);
-// For a call refused while Play runs: whose the running Play is and how it ends, a sentence. Caller is
-// the refused call's owner (McpCapabilityPrincipal::CallOwner), so an app's own Play reads as its own. Any thread.
-FString WhosePlay(const FString& Caller);
+// For a call refused while Play runs: whose the running Play is and how it ends, a sentence. Caller is the refused call's
+// owner (McpCapabilityPrincipal::CallOwner) and Client its session (FMcpCapabilityPrincipal::Client). Any thread.
+FString WhosePlay(const FString& Caller, const FString& Client);
+// Who a Play started by Client of App is to that caller: 1 itself, 0 somebody else, -1 for the same app when either gave
+// no word for its session, so it stays open. Several sessions of an app share one token, and each read "started by you".
+int32 IsCallersPlay(const FString& App, const FString& Client, const FString& Caller, const FString& CallerClient);
 // The editor's pause as a call holds it: on, or lifted for one frame. The player's input waits through it, so a key pressed
 // between two steps is new to the next one, and one held across them stays held (McpPausedInput.cpp).
 void PauseByCall(UWorld& World);

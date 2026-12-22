@@ -7,6 +7,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "GameFramework/Actor.h"
 #include "Kismet2/KismetEditorUtilities.h"
+#include "MCP/Transport/McpNativeTransportPrivate.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Guid.h"
 #include "UObject/Package.h"
@@ -103,6 +104,32 @@ bool FMcpBrokenBlueprintAskedTest::RunTest(const FString& Parameters)
         Discard(Accepted.Get());
         return true;
     }));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpWhosePlayTest, "EngineWire.Play.WhosePlay",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// Several sessions of one app call with one token, and each was told that a Play another had started was its own to stop.
+bool FMcpWhosePlayTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    const auto Whose = [](const TCHAR* Client, const TCHAR* Caller, const TCHAR* CallerClient)
+    {
+        return McpPlaySession::IsCallersPlay(TEXT("legacy"), Client, Caller, CallerClient);
+    };
+    TestEqual(TEXT("the session that started it"), Whose(TEXT("one-1"), TEXT("legacy"), TEXT("one-1")), 1);
+    TestEqual(TEXT("another session of that app"), Whose(TEXT("one-1"), TEXT("legacy"), TEXT("two-2")), 0);
+    TestEqual(TEXT("one that gave no word for itself leaves it open"), Whose(TEXT("one-1"), TEXT("legacy"), TEXT("")), -1);
+    TestEqual(TEXT("another app, whatever it calls itself"), Whose(TEXT("one-1"), TEXT("loopback"), TEXT("one-1")), 0);
+
+    FParsedHttpRequest Request;
+    TestEqual(TEXT("no label and no session is no word"), McpClientLabel(Request), FString());
+    Request.SessionId = TEXT("a-session-id");
+    TestTrue(TEXT("a session is told by a piece of its hash, never by its id"),
+             McpClientLabel(Request).StartsWith(TEXT("session-")) && !McpClientLabel(Request).Contains(Request.SessionId));
+    Request.ClientLabel = TEXT("my game <b>\"-4711");
+    TestEqual(TEXT("a label is quoted as a plain word"), McpClientLabel(Request), FString(TEXT("mygameb-4711")));
     return true;
 }
 #endif

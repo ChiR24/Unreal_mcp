@@ -119,7 +119,7 @@ bool McpCheckBuildGate(const FMcpCapabilityRecord& Record, FString& OutCode, FSt
 	return true;
 }
 
-bool McpCheckEditorStateGate(const FMcpCapabilityRecord& Record, FString& OutCode, FString& OutMessage, const FString& Caller)
+bool McpCheckEditorStateGate(const FMcpCapabilityRecord& Record, FString& OutCode, FString& OutMessage, const FString& Caller, const FString& Client)
 {
 	// While Live Coding compiles, the engine marks no package dirty (MarkPackageDirty skips while a reload is active):
 	// moves, spawns and mesh swaps made then read "nothing unsaved", save_all wrote nothing, and a level load dropped them.
@@ -152,7 +152,7 @@ bool McpCheckEditorStateGate(const FMcpCapabilityRecord& Record, FString& OutCod
 		OutMessage = FString::Printf(
 			TEXT("'%s' changes the editor and runs only outside Play In Editor (editor states: %s); call again once Play "
 				"has ended. %s%s"),
-			*Record.Id, *FString::Join(Names, TEXT(", ")), *McpPlaySession::WhosePlay(Caller),
+			*Record.Id, *FString::Join(Names, TEXT(", ")), *McpPlaySession::WhosePlay(Caller, Client),
 			bMayRead ? TEXT(" To read the running game now: inspect get_property (one value), control_actor sample_motion (values "
 				"over time) or manage_gas get_live_gas_state (attributes, tags and effects).") : TEXT(""));
 		return false;

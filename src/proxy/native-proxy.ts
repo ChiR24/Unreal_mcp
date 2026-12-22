@@ -14,7 +14,7 @@ import { request } from 'node:http';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 
@@ -231,6 +231,8 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
       Accept: 'application/json, text/event-stream',
       Connection: 'close',
       'Content-Length': Buffer.byteLength(payload),
+      // Several sessions of one client share a token: the editor's replies name each by its folder and process.
+      'X-MCP-Client-Label': `${basename(process.cwd()).replace(/[^\w.-]/gu, '')}-${process.pid}`,
       ...modern
     };
     // A session's calls go where it was opened; a new one goes where the editor listens now.

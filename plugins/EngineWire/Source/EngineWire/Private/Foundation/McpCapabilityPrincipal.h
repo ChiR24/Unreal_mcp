@@ -26,6 +26,9 @@ struct FMcpCapabilityPrincipal
 	// Such a caller never runs code on this computer: no Python, no C++ class written, compiled or removed, no build
 	// (UBT, UAT) and no Live Coding or Module console command.
 	bool bRemote = false;
+	// Which session of its app calls, by its own word (McpClientLabel): it tells callers of one token apart in what a
+	// reply says, never in what one may do. Empty when the app gave none.
+	FString Client;
 
 	// Exact-set membership with an Admin wildcard. NOT rank-based: holding Write
 	// never implies Read or Destructive. An empty scope set authorizes nothing.

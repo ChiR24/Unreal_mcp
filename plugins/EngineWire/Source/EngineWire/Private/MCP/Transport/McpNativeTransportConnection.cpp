@@ -27,7 +27,8 @@ void FMcpNativeTransport::HandleConnection(FSocket* ClientSocket, bool bRemote)
 
 	// The principal this request acts as, resolved once: its session is checked against it, a session it opens is bound
 	// to it, and everything it does is authorized and dispatched as it (FMcpNativeRequestScope).
-	const FMcpCapabilityPrincipal Caller = McpResolveNativePrincipal(HttpReq.CapabilityToken);
+	FMcpCapabilityPrincipal Caller = McpResolveNativePrincipal(HttpReq.CapabilityToken);
+	Caller.Client = McpClientLabel(HttpReq);
 
 	// Capability token validation (mirrors McpConnectionManager logic)
 	{

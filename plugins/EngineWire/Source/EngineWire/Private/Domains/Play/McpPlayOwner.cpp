@@ -35,6 +35,7 @@ struct FStartedBy
     FString RequestId;
     FString What;
     FString App;
+    FString Client; // which of the app's sessions
     FDateTime Utc;
 };
 FCriticalSection GStartedByMutex;
@@ -155,6 +156,7 @@ void NoteStarted(UWorld* PlayWorld, const FString& RequestId, const TCHAR* What)
     if (!RequestId.IsEmpty() && McpPrequeueGate::FindRequestPrincipal(RequestId, Principal))
     {
         By.App = McpCapabilityPrincipal::CallOwner(Principal);
+        By.Client = Principal.Client;
     }
     FScopeLock Lock(&GStartedByMutex);
     GStartedBy = MoveTemp(By);
@@ -165,7 +167,16 @@ bool StartedByMcp(const UWorld* PlayWorld)
     return PlayWorld && PlayWorld->GetGameInstance() && PlayOwnerParts::GStarted.Get() == PlayWorld->GetGameInstance();
 }
 
-FString WhosePlay(const FString& Caller)
+int32 IsCallersPlay(const FString& App, const FString& Client, const FString& Caller, const FString& CallerClient)
+{
+    if (App.IsEmpty() || !App.Equals(Caller, ESearchCase::CaseSensitive))
+    {
+        return 0;
+    }
+    return Client.IsEmpty() || CallerClient.IsEmpty() ? -1 : Client.Equals(CallerClient, ESearchCase::CaseSensitive) ? 1 : 0;
+}
+
+FString WhosePlay(const FString& Caller, const FString& Client)
 {
     using namespace PlayOwnerParts;
     FStartedBy By;
@@ -177,8 +188,11 @@ FString WhosePlay(const FString& Caller)
     {
         return TEXT("This Play was started in the editor, not through EngineWire: the user may be playing it, so it is theirs to stop.");
     }
-    const bool bYours = !By.App.IsEmpty() && By.App.Equals(Caller, ESearchCase::CaseSensitive);
-    const FString Who = bYours ? FString(TEXT("you")) : By.App.IsEmpty() ? FString(TEXT("an app")) : FString::Printf(TEXT("another app (%s)"), *By.App);
+    const int32 Whose = IsCallersPlay(By.App, By.Client, Caller, Client);
+    const bool bYours = Whose > 0;
+    const FString Who = bYours ? FString(TEXT("you")) : Whose < 0 ? FString(TEXT("a call with your token, from this session or another"))
+        : By.App.IsEmpty() ? FString(TEXT("an app")) : By.App.Equals(Caller, ESearchCase::CaseSensitive)
+        ? FString::Printf(TEXT("another session of your app (%s)"), *By.Client) : FString::Printf(TEXT("another app (%s)"), *By.App);
     const FString Since = By.Utc.ToString(TEXT("%H:%M:%S UTC"));
     // The gate keeps a request's principal until its reply: found, the call that started this Play is still running.
     FMcpCapabilityPrincipal StillRunning;
@@ -189,7 +203,8 @@ FString WhosePlay(const FString& Caller)
             ? *FString::Printf(TEXT("Call again once it has answered (answered with a task, manage_tools get_task_result taskId %s says when it is done)."), *By.RequestId)
             : TEXT("Call again once it has finished."));
     }
-    return FString::Printf(TEXT("This Play was started by %s with %s at %s and is still running: control_editor stop ends it."),
-        *Who, *By.What, *Since);
+    return FString::Printf(TEXT("This Play was started by %s with %s at %s and is still running: %s"), *Who, *By.What, *Since,
+        bYours ? TEXT("control_editor stop ends it.") : Whose < 0 ? TEXT("control_editor stop ends it if it is yours; if not, call again once it has ended.")
+        : TEXT("it is theirs to stop, call again once it has ended."));
 }
 } // namespace McpPlaySession

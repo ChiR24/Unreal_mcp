@@ -40,6 +40,7 @@ void FMcpNativeTransport::HandleGatewayExecute(
 	Context.RequestId = McpCanonicalizeRequestId(Id);
 	Context.QueueRequestId = FGuid::NewGuid().ToString();
 	Context.Caller = McpNativeCallOwner(GetSessionPrincipal(SessionId));
+	Context.Client = GetSessionPrincipal(SessionId).Client;
 	Context.StartTimeSeconds = FPlatformTime::Seconds();
 	TSharedPtr<FJsonObject> ExecOptions;
 	{

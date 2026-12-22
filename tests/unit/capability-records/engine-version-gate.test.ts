@@ -100,7 +100,7 @@ describe('availability.roles', () => {
   it('is judged by every surface that says whether a capability runs', () => {
     expect(read('Gateway', 'McpNativeGatewayCatalog.cpp')).toContain('return McpMissingCompiledFeature(Record).IsEmpty() && McpMissingEngineRole(Record).IsEmpty();');
     expect(read('Execute', 'McpNativeGatewayValidation.cpp')).toContain('McpCheckBuildGate(*Request.Record, GateCode, GateMessage)');
-    expect(read('Execute', 'McpNativeGatewayValidation.cpp')).toContain('McpCheckEditorStateGate(*Request.Record, GateCode, GateMessage, Context.Caller)');
+    expect(read('Execute', 'McpNativeGatewayValidation.cpp')).toContain('McpCheckEditorStateGate(*Request.Record, GateCode, GateMessage, Context.Caller, Context.Client)');
     expect(read('Gateway', 'McpNativeGatewayCatalog.cpp').replace(/\r\n/gu, '\n')).toContain('if (!bEnabled || !McpRunsOnThisEngine(Record))\n\t{\n\t\tRow->SetBoolField(TEXT("runnable"), false);');
     expect(read('Gateway', 'McpNativeGatewaySearch.cpp')).toContain('McpRunsOnThisEngine(*Scored[0].Record);');
     expect(read('Gateway', 'McpNativeGatewayDescribe.cpp')).toContain('bAvailable && McpRunsOnThisEngine(Record)');

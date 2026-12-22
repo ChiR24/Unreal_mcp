@@ -114,6 +114,7 @@ struct FMcpReceiptContext
 	/** Whose call this is (McpCapabilityPrincipal::CallOwner of the session's principal): a refusal tells the caller's
 	 *  own work (a Play its own call started) from another app's, and the ledger records it. */
 	FString Caller;
+	FString Client; // which of that app's sessions it is, by its own word (FMcpCapabilityPrincipal::Client)
 	FString IdempotencyId;
 	FString IdempotencySlot;
 	double StartTimeSeconds = 0.0;

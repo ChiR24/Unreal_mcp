@@ -70,6 +70,10 @@ inline FString McpRemoteClientRateKey(const FMcpCapabilityPrincipal& Principal)
     return TEXT("remote:") + Principal.Identity;
 }
 
+// Which session of its app sent the request: the label it gave (a short plain word, since other callers read it), else a
+// piece of its session id's hash (the id itself is the session's key), else nothing.
+FString McpClientLabel(const FParsedHttpRequest& Request);
+
 // Whose a call's task, idempotency slot and result pages are: the principal's identity, marked with the remote door for
 // an app signed in from outside. A scoped token sent through both doors is two callers, so neither lists, reads, cancels
 // or replays what the other started. A local caller's key is its identity, as before.

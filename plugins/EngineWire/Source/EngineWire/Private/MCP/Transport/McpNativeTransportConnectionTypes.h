@@ -33,6 +33,7 @@ struct FParsedHttpRequest
 	FString Host;        // from Host header
 	FString Authorization;  // from Authorization header, as sent
 	FString ContentType; // from Content-Type header
+	FString ClientLabel; // from X-MCP-Client-Label header, as sent (McpClientLabel)
 	bool bForwarded = false;  // a proxy's forwarding header came with it (X-Forwarded-*, Forwarded, CF-Connecting-IP...)
 	int32 ContentLength = 0;
 };

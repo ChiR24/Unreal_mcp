@@ -2,10 +2,24 @@
 
 #include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "MCP/Transport/McpNativeTransportHttpBody.h"
+#include "Misc/SecureHash.h"
 
 namespace
 {
 using McpHttpBody::MaxBodySize;
+}
+
+FString McpClientLabel(const FParsedHttpRequest& Request)
+{
+	FString Label;
+	for (const TCHAR Each : Request.ClientLabel.Left(48))
+	{
+		if (FChar::IsAlnum(Each) || Each == TEXT('-') || Each == TEXT('_') || Each == TEXT('.'))
+		{
+			Label.AppendChar(Each);
+		}
+	}
+	return !Label.IsEmpty() || Request.SessionId.IsEmpty() ? Label : TEXT("session-") + FMD5::HashAnsiString(*Request.SessionId).Left(6);
 }
 
 bool FMcpNativeTransport::ReadHttpRequest(FSocket* Socket, FParsedHttpRequest& OutRequest)
@@ -82,7 +96,7 @@ bool FMcpNativeTransport::ReadHttpRequest(FSocket* Socket, FParsedHttpRequest& O
 		{ TEXT("X-MCP-Capability-Token"), &OutRequest.CapabilityToken }, { TEXT("Origin"), &OutRequest.Origin },
 		{ TEXT("MCP-Protocol-Version"), &OutRequest.ProtocolVersion }, { TEXT("Mcp-Method"), &OutRequest.McpMethod },
 		{ TEXT("Mcp-Name"), &OutRequest.McpName }, { TEXT("Authorization"), &OutRequest.Authorization },
-		{ TEXT("Content-Type"), &OutRequest.ContentType } };
+		{ TEXT("Content-Type"), &OutRequest.ContentType }, { TEXT("X-MCP-Client-Label"), &OutRequest.ClientLabel } };
 	for (int32 i = 1; i < Lines.Num(); ++i)
 	{
 		FString Key, Value;
