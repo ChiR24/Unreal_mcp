@@ -8,6 +8,7 @@
 #include "Components/SceneComponent.h"
 #include "Editor.h"
 #include "Editor/Transactor.h"
+#include "Foundation/McpScopedEditorTransaction.h"
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpHandedStepTest, "EngineWire.Foundation.OwnTransaction.HandedStep",
@@ -97,6 +98,36 @@ bool FMcpHandedStepTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("another's newer step is left alone"), FMcpOwnTransaction::TakeBackHanded());
     TestEqual(TEXT("and so are the changes"), Probe->ComponentTags.Num(), 3);
     FMcpOwnTransaction::EndHanded();
+
+    // A batch refused part way: an edit inside the step gives its own transaction up without cancelling the one around
+    // it, the step is taken back for good, and what the caller then puts right by hand is recorded nowhere.
+    GEditor->Trans->Reset(FText::FromString(TEXT("Mcp handed step test")));
+    Probe->ComponentTags.Reset();
+    FMcpOwnTransaction::Hand(Title, Record);
+    Probe->ComponentTags.Add(TEXT("Half"));
+    {
+        FMcpScopedEditorTransaction Refused(FText::FromString(TEXT("Mcp Refused")), EMcpMutationDurability::EditorStateOnly, {Probe});
+        Refused.Cancel();
+        FMcpOwnTransaction RefusedToo(FText::FromString(TEXT("Mcp Refused")));
+        RefusedToo.Drop();
+    }
+    TestTrue(TEXT("an edit refused inside the step leaves it open"), GEditor->IsTransactionActive());
+    TestTrue(TEXT("and the step is taken back whole"), FMcpOwnTransaction::TakeBackHanded(false));
+    TestEqual(TEXT("with the change made before the refusal"), Probe->ComponentTags.Num(), 0);
+    TestFalse(TEXT("nothing is handed or open after it"), FMcpOwnTransaction::IsHanded() || GEditor->IsTransactionActive());
+    Probe->Modify();
+    Probe->ComponentTags.Add(TEXT("ByHand"));
+    FMcpOwnTransaction::EndHanded();
+    TestEqual(TEXT("so what is put right by hand leaves no step"), GEditor->Trans->GetQueueLength(), 0);
+
+    // An asset is recorded with every object inside it, one that carries no transactional flag included.
+    USceneComponent* Inner = NewObject<USceneComponent>(Probe);
+    {
+        const FMcpOwnTransaction::FHandOver Step(Title, Probe);
+        Inner->ComponentTags.Add(TEXT("Inner"));
+    }
+    TestEqual(TEXT("an edit inside an asset is one step"), Steps(), 1);
+    TestTrue(TEXT("and undo reaches the object inside it"), GEditor->UndoTransaction() && Inner->ComponentTags.Num() == 0);
     GEditor->Trans->Reset(FText::FromString(TEXT("Mcp handed step test")));
     return true;
 }

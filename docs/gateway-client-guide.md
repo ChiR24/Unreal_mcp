@@ -618,6 +618,26 @@ so one call both makes several writes and says which of them did anything,
 with no read before it. A value that cannot be compared (an instanced object,
 which reads back under a new name each time) has neither.
 
+### Taking a call back: the `undo` block
+
+A write's `data.undo` says whether `control_editor undo` takes the call back:
+`undoable: true` with the step's name (`transactionScope`) and how many steps the
+call left (`steps`), or `undoable: false` with a `reasonCode`. One undo takes back
+every step the newest call left, a script's as one call, and one redo brings them
+all back; the reply names the step and, for a call that left several, how many.
+A step made by hand in the editor goes alone. Every step is checked before the
+first is applied, so a refusal leaves no call half undone.
+
+| `reasonCode` | What it means |
+|---|---|
+| `NO_UNDO_STEP` | the call changed assets outside any undo step (a new asset is the plain case): undo would revert the call before it |
+| `NOTHING_CHANGED` | what the call set matched what was there |
+| `PLAY_WORLD_ONLY` | only the running game was changed, which ends when Play stops |
+| `UNDO_HISTORY_CLEARED`, `UNDO_CLEARED_BY_COMPILE` | something the call ran (a level load, a compile) cleared the editor's history |
+
+Undo restores a Blueprint, not its compiled class: the reply names the Blueprints
+to compile afterwards. It does not write to disk either, so save what it changed.
+
 ### Many calls in one: `run_script`
 
 `system_control run_script` runs a script of capability calls in one request,

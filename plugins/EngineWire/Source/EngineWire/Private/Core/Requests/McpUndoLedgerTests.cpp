@@ -105,6 +105,23 @@ bool FMcpUndoLedgerTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("and it is given no block"), UndoVerdict(Moved), FString(TEXT("none")));
     }
 
+    // Undo takes a call back whole, so each step knows the finished call that left it: a script's step its script. One of
+    // the call still running, or one made by hand, belongs to none and is undone alone.
+    const auto Change = [Probe]()
+    {
+        FScopedTransaction Transaction(FText::FromString(TEXT("Mcp Ledger")));
+        Probe->Modify();
+        Probe->ComponentTags.Add(LedgerTag);
+    };
+    const auto NewestCall = []() { return McpUndoLedger::CallOf(GEditor->Trans->GetUndoContext().TransactionId); };
+    McpUndoLedger::Begin(TEXT("ledger-script#step2"));
+    Change();
+    TestEqual(TEXT("a step of the call still running belongs to none"), NewestCall(), FString());
+    McpUndoLedger::End();
+    TestEqual(TEXT("a script's step belongs to its script"), NewestCall(), FString(TEXT("ledger-script")));
+    Change();
+    TestEqual(TEXT("a step made by hand belongs to none"), NewestCall(), FString());
+
     // While a transaction is still open nothing is known yet: the handler's word stands, and silence stays silence.
     McpUndoLedger::Begin(TEXT("ledger-open"));
     {
