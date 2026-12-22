@@ -154,7 +154,7 @@ const testCases = [
     { path: 'structuredContent.result.verdict', equals: 'problems', label: 'still open' },
     { path: 'structuredContent.result.manifold.applied', equals: false, label: 'not closed' },
     { path: 'structuredContent.result.manifold.errorCode', equals: 'NOT_REPAIRABLE_EXACTLY', label: 'the exact tier cannot close it' }] },
-  { scenario: 'UPDATE: harden_mesh closeManifold auto solidifies the sheet into a closed manifold', toolName: 'manage_asset', arguments: { action: 'harden_mesh', meshPath: SHEET_MESH, closeManifold: 'auto' }, expected: 'success', assertions: [
+  { scenario: 'UPDATE: harden_mesh closeManifold auto solidifies the sheet into a closed manifold', toolName: 'manage_asset', arguments: { action: 'harden_mesh', budgetSeconds: 20, meshPath: SHEET_MESH, closeManifold: 'auto' }, expected: 'success', assertions: [
     { path: 'structuredContent.result.manifold.applied', equals: true, label: 'closed' },
     { path: 'structuredContent.result.manifold.tier', equals: 'solidify', label: 'by thickening the sheet' },
     { path: 'structuredContent.result.after.holes', equals: 0, label: 'no hole left' },

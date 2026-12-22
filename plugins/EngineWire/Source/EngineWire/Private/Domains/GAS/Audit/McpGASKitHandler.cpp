@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// manage_gas audit_gas (T051): the gameplay abilities and effects under path (Blueprints), read into McpGASKit.
+// manage_gas audit_gas: the gameplay abilities and effects under path (Blueprints), read into McpGASKit.
 
 #include "Domains/GAS/McpGASActionRouting.h"
 

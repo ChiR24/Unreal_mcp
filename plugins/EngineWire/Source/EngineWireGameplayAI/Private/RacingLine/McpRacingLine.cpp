@@ -122,10 +122,10 @@ FLine Solve(const FTrack& Track, int32 MaxIterations)
 		for (int32 I = 0; I < N; ++I)
 		{
 			const int32 Cols[3] = {(I + N - 1) % N, I, (I + 1) % N};
-			const double Row = Jac[3 * I] * X[Cols[0]] + Jac[3 * I + 1] * X[Cols[1]] + Jac[3 * I + 2] * X[Cols[2]];
+			const double Dot = Jac[3 * I] * X[Cols[0]] + Jac[3 * I + 1] * X[Cols[1]] + Jac[3 * I + 2] * X[Cols[2]];
 			for (int32 K = 0; K < 3; ++K)
 			{
-				Y[Cols[K]] += Jac[3 * I + K] * Row;
+				Y[Cols[K]] += Jac[3 * I + K] * Dot;
 			}
 		}
 		for (int32 I = 0; I < N; ++I)

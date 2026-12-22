@@ -27,6 +27,7 @@ void FEngine::ChangedGroups(const FRule& Rule, const FAggregate& Agg, TSet<TArra
 				continue;
 			}
 			bool bUnsafe = false;
+			Spend(JoinSteps); // a join planned and begun
 			const TArray<int32> Order = Plan(Rule, Agg.Body, At, TBitArray<>(false, Rule.Vars), bUnsafe);
 			if (bUnsafe || Agg.Group.Num() == 0)
 			{
@@ -49,7 +50,7 @@ void FEngine::ChangedGroups(const FRule& Rule, const FAggregate& Agg, TSet<TArra
 					Group.Add(Binding[Var]);
 				}
 				Out.Add(MoveTemp(Group));
-				return true;
+				return Spend(InsertSteps);
 			});
 			if (bWhole)
 			{

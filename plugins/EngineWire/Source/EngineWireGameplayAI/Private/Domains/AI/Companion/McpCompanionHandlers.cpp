@@ -4,6 +4,7 @@
 // (with walk and look controls first when the Character has none, since a ridden mount is steered), then proved by the
 // audit on the class it compiled to and the companions placed from it.
 #include "Domains/AI/Companion/McpCompanion.h"
+#include "Core/Routing/McpConsolidatedActionRouting.h"
 #include "Domains/Play/Tests/McpPlayTests.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Domains/Blueprint/McpBPDecls.h"
@@ -44,7 +45,7 @@ void Strip(const TSharedPtr<FJsonObject> &Report) {
 } // namespace
 
 bool HandleCompanion(UEngineWireSubsystem *Bridge, const FString &RequestId, const TSharedPtr<FJsonObject> &Payload, TSharedPtr<FMcpBridgeWebSocket> Socket) {
-  const bool bCompile = GetJsonStringField(Payload, TEXT("subAction")) == TEXT("compile_companion");
+  const bool bCompile = McpConsolidatedActions::GetPayloadSubAction(Payload) == TEXT("compile_companion");
   const auto Fail = [&](const FString &Why, const FString &Code) {
     Bridge->SendAutomationError(Socket, RequestId, Why, Code);
     return true;
@@ -109,13 +110,16 @@ bool HandleCompanion(UEngineWireSubsystem *Bridge, const FString &RequestId, con
   Strip(Report);
   Report->SetNumberField(TEXT("halfHeight"), Spec.HalfHeight);
   Report->SetBoolField(TEXT("mount"), Spec.bMount);
+  // The companion and its controls are written either way: a proof that cannot be staged makes the verdict
+  // inconclusive, with why, rather than a failure over changes already made.
   const TSharedPtr<FJsonObject> Proof = McpCompanion::Audit(*World, *Companion, Payload, Why, Code);
-  if (!Proof) {
-    return Fail(FString::Printf(TEXT("Companion written, but the proof could not run: %s"), *Why), Code);
-  }
-  const FString Verdict = GetJsonStringField(Proof, TEXT("verdict"));
+  const FString Verdict = Proof ? GetJsonStringField(Proof, TEXT("verdict")) : FString(TEXT("inconclusive"));
   Report->SetStringField(TEXT("verdict"), Verdict);
-  Report->SetObjectField(TEXT("proof"), Proof);
+  if (Proof) {
+    Report->SetObjectField(TEXT("proof"), Proof);
+  } else {
+    Report->SetStringField(TEXT("proofWhy"), FString::Printf(TEXT("%s (%s)"), *Why, *Code));
+  }
   McpPlayTests::KeepCompiledInto(*Report, Payload, TEXT("manage_ai.compile_companion"), Companion->GeneratedClass ? PlayFacts(*World, *Companion->GeneratedClass.Get()) : TArray<FString>(), 6.0);
   Bridge->SendAutomationResponse(Socket, RequestId, true,
                                  FString::Printf(TEXT("Companion written: %s keeps %g cm behind and %g cm beside its leader, runs past %g cm, teleports past %g cm unseen%s; "

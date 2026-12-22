@@ -84,6 +84,19 @@ bool HandleGASInfo(const FGASRequestContext& Context, const FString& SubAction)
                         if (EffectCDO)
                         {
                             Result->SetStringField(TEXT("durationPolicy"), McpEnumName(EffectCDO->DurationPolicy));
+                            // The duration and period create_gameplay_effect and set_effect_duration write: without them a
+                            // caller could read that an effect lasts but not how long.
+                            float Duration = 0.0f;
+                            if (EffectCDO->DurationPolicy == EGameplayEffectDurationType::HasDuration &&
+                                EffectCDO->DurationMagnitude.GetStaticMagnitudeIfPossible(0.0f, Duration))
+                            {
+                                Result->SetNumberField(TEXT("duration"), Duration);
+                            }
+                            const float Period = EffectCDO->Period.GetValueAtLevel(0.0f);
+                            if (Period > 0.0f)
+                            {
+                                Result->SetNumberField(TEXT("period"), Period);
+                            }
                             // StackingType is deprecated on 5.7+ and GetStackingType() is not exported.
                             PRAGMA_DISABLE_DEPRECATION_WARNINGS
                             Result->SetStringField(TEXT("stackingType"), McpEnumName(EffectCDO->StackingType));

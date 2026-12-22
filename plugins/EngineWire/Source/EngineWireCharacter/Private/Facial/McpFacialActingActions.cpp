@@ -69,6 +69,7 @@ bool HandleBakeFacialLayers(UEngineWireSubsystem& Bridge, const FString& Request
 	double Seconds = 0.0;
 	// The work grows with the segments, the layers and the take's length, so each is bounded before any is baked.
 	const TArray<TSharedPtr<FJsonValue>> Phonemes = Payload->HasTypedField<EJson::Array>(TEXT("phonemes")) ? Payload->GetArrayField(TEXT("phonemes")) : TArray<TSharedPtr<FJsonValue>>();
+	// mcp-cap: input (refused with an error naming the limit)
 	if (Phonemes.Num() > MaxActingSegments) return Request.Fail(FString::Printf(TEXT("phonemes: %d segments, past the %d one bake takes; bake a longer line in parts."), Phonemes.Num(), MaxActingSegments), TEXT("INVALID_ARGUMENT"));
 	for (const TSharedPtr<FJsonValue>& V : Phonemes)
 	{
@@ -88,6 +89,7 @@ bool HandleBakeFacialLayers(UEngineWireSubsystem& Bridge, const FString& Request
 	if (Segments.IsEmpty()) return Request.Fail(TEXT("phonemes: give the timed segments [{phoneme, start, end}] (a forced aligner's output)."), TEXT("MISSING_PARAMETER"));
 	TArray<FLayer> Layers;
 	const TArray<TSharedPtr<FJsonValue>> LayerValues = Payload->HasTypedField<EJson::Array>(TEXT("layers")) ? Payload->GetArrayField(TEXT("layers")) : TArray<TSharedPtr<FJsonValue>>();
+	// mcp-cap: input (refused with an error naming the limit)
 	if (LayerValues.Num() > MaxActingLayers) return Request.Fail(FString::Printf(TEXT("layers: %d, past the %d one bake takes."), LayerValues.Num(), MaxActingLayers), TEXT("INVALID_ARGUMENT"));
 	int32 CurveValues = 0;
 	for (const TSharedPtr<FJsonValue>& V : LayerValues)

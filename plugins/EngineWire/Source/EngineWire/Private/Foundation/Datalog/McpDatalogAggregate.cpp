@@ -13,6 +13,11 @@ namespace McpDatalog
 bool FEngine::Aggregate(const FRule& Rule, const FAggregate& Agg, EView View, FBinding& Binding, int32& OutValue)
 {
 	// An aggregate reads only lower strata, which hold still while a stratum is evaluated: each group is folded once.
+	// Each look-up hashes the group's values (spent; the fold spends its own steps).
+	if (!Spend(InsertSteps))
+	{
+		return false;
+	}
 	TArray<int32> Group;
 	Group.Reserve(Agg.Group.Num());
 	for (const int32 Var : Agg.Group)
@@ -56,7 +61,8 @@ bool FEngine::Fold(const FRule& Rule, const FAggregate& Agg, EView View, FBindin
 			return true;
 		}
 		FValue V;
-		if (!Eval(Rule, Agg.Target, Binding, V) || (Agg.Code != EOp::Min && Agg.Code != EOp::Max && !V.IsNumeric()))
+		// A text taken and compared costs its length (spent as comparisons of long texts are, McpDatalogBudget.cpp).
+		if (!Eval(Rule, Agg.Target, Binding, V) || (Agg.Code != EOp::Min && Agg.Code != EOp::Max && !V.IsNumeric()) || !Spend(V.Text.Len() / TextChars))
 		{
 			bFailed = true;
 			return false;

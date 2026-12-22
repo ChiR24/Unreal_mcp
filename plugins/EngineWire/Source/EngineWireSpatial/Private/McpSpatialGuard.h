@@ -1,7 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// How the spatial core keeps bad input out and its C++ exceptions in (McpSpatialCore.cpp, McpSpatialWinding.cpp, and
-// their tests). The core indexes meshes without checks, so every function of McpSpatialCore.h first refuses a mesh that
+// How the spatial core keeps bad input out and its C++ exceptions in (McpSpatialCore.cpp, McpSpatialRepair.cpp,
+// McpSpatialWinding.cpp, and their tests). The core indexes meshes without checks, so every function of McpSpatialCore.h first refuses a mesh that
 // breaks FMesh's rules. Manifold and the core report a failed allocation, among other failures, by throwing; every
 // function of McpSpatialCore.h catches what is thrown and reports it as an error, so nothing unwinds into a module
 // built without exceptions.

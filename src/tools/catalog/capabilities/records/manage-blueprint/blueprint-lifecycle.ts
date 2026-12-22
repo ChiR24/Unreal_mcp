@@ -176,6 +176,7 @@ export const BLUEPRINT_LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
       compiled: { type: 'boolean', description: 'blueprintPath: whether the Blueprint compiled without errors.' },
       compilerStatus: { type: 'string', description: 'blueprintPath: the Blueprint status after the compile (UpToDate, UpToDateWithWarnings, Error).' },
       diagnostics: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'blueprintPath: every compiler message and graph-check finding, each {severity, message}.' },
+      diagnosticsOmitted: { type: 'integer', description: 'Compiler messages and graph-check findings past the first ones listed under diagnostics.' },
       folder: { type: 'string', description: 'folder: the folder audited, as resolved.' },
       compiledCount: { type: 'number', description: 'folder: how many Blueprints were compiled.' },
       failedCount: { type: 'number', description: 'folder: how many failed to compile.' },

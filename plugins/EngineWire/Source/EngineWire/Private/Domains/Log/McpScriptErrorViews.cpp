@@ -90,7 +90,32 @@ TArray<FString> FMcpScriptErrors::LinesSince(double SinceSeconds, TArray<FString
         Lines.Add(FString::Printf(TEXT("Blueprint runtime error%s: %s, %s, on %s%s"), *Times, *Error.Message, *Where,
             *FString::Join(View.Objects, TEXT(", ")), *Why));
     }
+    if (const int32 More = Unkept())
+    {
+        Lines.Add(FString::Printf(TEXT("%d more distinct Blueprint runtime error(s) this session, past the first %d described."), More, MaxErrors));
+    }
     return Lines;
+}
+
+int32 FMcpScriptErrors::Unkept() const
+{
+    int32 Count = 0;
+    for (const TPair<TPair<FObjectKey, int32>, FUnkept>& Each : UnkeptAt)
+    {
+        if (!McpCapabilityPrincipal::ActiveRequestPermitsReference(Each.Value.BlueprintPath))
+        {
+            continue;
+        }
+        for (const FString& Package : Each.Value.Packages)
+        {
+            if (McpCapabilityPrincipal::ActiveRequestPermitsReference(Package))
+            {
+                ++Count;
+                break;
+            }
+        }
+    }
+    return Count;
 }
 
 TArray<TSharedPtr<FJsonValue>> FMcpScriptErrors::ToJson() const

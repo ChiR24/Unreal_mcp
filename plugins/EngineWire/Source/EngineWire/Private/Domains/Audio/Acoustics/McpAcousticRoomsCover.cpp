@@ -88,6 +88,7 @@ TArray<FBox> CoverBoxes(const FGrid& Grid, const FSegmentation& Segmentation, in
     const int32 Need = FMath::CeilToInt(Share * Cells.Num());
     for (const TPair<int32, FIntVector[2]>& Box : Found)
     {
+        // mcp-cap: reported covered (the boxes stop at MaxBoxes; the share of the room they cover goes out as covered)
         if (Out.Num() >= MaxBoxes || Covered >= Need)
         {
             break;

@@ -2,6 +2,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Hash/CityHash.h"
 
 // The data a Datalog program is made of (McpDatalog.h): interned tuples, indexed relations, typed values, and rules as
 // the engine evaluates them.
@@ -50,12 +51,11 @@ struct FRelation
 	TMap<FMask, TMap<FTuple, FBucket>> Index; // columns (a bit each) -> the tuple's values in them -> tuples
 	bool Contains(const FTuple& Tuple) const { return All.Contains(Tuple); }
 	bool Add(const FTuple& Tuple);
-	bool Remove(const FTuple& Tuple);
-	/** The tuples whose masked columns hold Key's values (Key's other columns zero); null when none. */
+	/** Takes Tuple out of the set and of each index; OutScanned (when given) adds the bucket entries walked to find it. */
+	bool Remove(const FTuple& Tuple, int64* OutScanned = nullptr);
+	/** The tuples whose masked columns hold Key's values (Key's other columns zero); null when none. The index for Mask is
+	 *  built from every tuple the first time it is asked for, then kept up to date by Add and Remove. */
 	const FBucket* Lookup(FMask Mask, const FTuple& Key);
-	/** Calls Fn for each tuple (not in Exclude) whose Mask columns hold Key's values (Full: every column); stops when Fn
-	 *  says so. False when stopped. */
-	bool ForEach(FMask Mask, const FTuple& Key, FMask Full, const FRelation* Exclude, TFunctionRef<bool(const FTuple&)> Fn);
 	void Reset() { All.Reset(); Index.Reset(); Sorted.Map.Reset(); ++Version; }
 	int32 Num() const { return All.Num(); }
 	/** Key's masked columns, the others zero. */
@@ -119,7 +119,10 @@ struct ENGINEWIRE_API FValue
 		const uint32 Kind = ::GetTypeHash(uint8(Value.Type));
 		if (Value.Type == EType::Symbol)
 		{
-			return HashCombine(Kind, FCrc::StrCrc32(*Value.Text));
+			// The text's bytes hashed eight at a time (FCrc::StrCrc32 looks a table up four times for each character, tens
+			// of times slower), so interning a text costs about what copying it does (McpDatalogBudget.cpp TextChars).
+			const uint32 Bytes = uint32(Value.Text.Len() * sizeof(TCHAR));
+			return HashCombine(Kind, ::GetTypeHash(CityHash64(reinterpret_cast<const char*>(*Value.Text), Bytes)));
 		}
 		return HashCombine(Kind, Value.Type == EType::Number ? ::GetTypeHash(Value.Int) : ::GetTypeHash(Value.Real));
 	}

@@ -32,7 +32,7 @@ const UK2Node_CallFunction* McpFindEveryFrameRestart(const UEdGraph* Graph, cons
 }
 }
 
-void McpAddTickRestartWarnings(const UBlueprint* Blueprint, TArray<TSharedPtr<FJsonValue>>& Diagnostics, int32 MaxDiagnostics)
+void McpAddTickRestartWarnings(const UBlueprint* Blueprint, TArray<TSharedPtr<FJsonValue>>& Diagnostics)
 {
   if (!Blueprint) return;
   TArray<UEdGraph*> Graphs;
@@ -44,7 +44,7 @@ void McpAddTickRestartWarnings(const UBlueprint* Blueprint, TArray<TSharedPtr<FJ
     {
       if (!McpIsEveryFrameEvent(Node)) continue;
       const UK2Node_CallFunction* Restart = McpFindEveryFrameRestart(Graph, Node);
-      if (!Restart || Diagnostics.Num() >= MaxDiagnostics) continue;
+      if (!Restart) continue;
       McpAddCheckWarning(Diagnostics, FString::Printf(
           TEXT("%s in %s runs on every frame from %s, and each call starts its wait over, so a wait longer than a frame "
                "never ends: the timer never fires, or nothing after the delay runs. Start it once, from BeginPlay or "

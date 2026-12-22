@@ -101,5 +101,6 @@ struct FRegion
 
 /** The areas where Error is above Threshold, largest error mass first, at most MaxRegions, ignoring areas smaller than
  *  MinPixels. */
-TArray<FRegion> Regions(const TArray<float>& Error, const FIntPoint& Size, float Threshold, int32 MaxRegions = 8, int32 MinPixels = 4);
+TArray<FRegion> Regions(const TArray<float>& Error, const FIntPoint& Size, float Threshold, int32 MaxRegions = 8, int32 MinPixels = 4,
+                       int32* OutFound = nullptr);
 } // namespace McpFlip

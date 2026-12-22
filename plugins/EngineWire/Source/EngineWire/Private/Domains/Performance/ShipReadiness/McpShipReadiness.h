@@ -11,7 +11,7 @@ class UTexture;
 class UTextureLODSettings;
 class UWorld;
 
-// system_control audit_ship_readiness (T008): whether the project ships on mobile (Android and iOS), console, XR and
+// system_control audit_ship_readiness: whether the project ships on mobile (Android and iOS), console, XR and
 // WebGPU. The readers export the project's configuration per platform, its plugins, what the loaded level draws and
 // how its input maps, as facts; rule set ship_readiness (Resources/Rules/ship_readiness.dl) judges them against each
 // platform's requirements. This engine has no WebGPU RHI: WebGPU is judged against the W3C WebGPU default limits.

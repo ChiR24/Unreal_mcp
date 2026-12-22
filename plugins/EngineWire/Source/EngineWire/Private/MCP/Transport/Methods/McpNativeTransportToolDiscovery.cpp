@@ -38,6 +38,7 @@ FString BuildClientRateKey(
 bool FMcpNativeTransport::RehydrateColdBootSessionLocked(
 	const FString& SessionId, const FMcpCapabilityPrincipal& Caller)
 {
+	// mcp-cap: input (a session is refused, not cut)
 	if (SessionId.IsEmpty() || SessionId.Len() > 128 || !ActiveSessions.IsEmpty())
 	{
 		return false;

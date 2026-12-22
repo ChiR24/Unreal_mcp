@@ -134,6 +134,14 @@ bool ReadSpec(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FSpec& Out,
         OutError = TEXT("Give goals (actors the player must reach), or tag them mcp.goal.");
         return false;
     }
+    // Where each stands, read here so the check that follows reads the level only by queries.
+    const auto Place = [](auto& Entry) {
+        Entry.Location = Entry.Actor->GetActorLocation();
+        McpReachDetail::FeetOf(*Entry.Actor, Entry.Bottom, Entry.Top);
+    };
+    for (FLockSpec& Lock : Out.Locks) Place(Lock);
+    for (FKeySpec& Key : Out.Keys) Place(Key);
+    for (FGoalSpec& Goal : Out.Goals) Place(Goal);
     return true;
 }
 } // namespace McpLevelLocks

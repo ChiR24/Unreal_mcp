@@ -80,6 +80,7 @@ bool ReadRequest(FSocket& Client, FString& Method, FString& Path, FString& Token
                 }
             }
         }
+        // mcp-cap: input (an oversized request header is refused)
         if (HeaderEnd == INDEX_NONE && Data.Num() > MaxHeader)
         {
             return false;
