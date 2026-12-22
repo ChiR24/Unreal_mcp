@@ -113,6 +113,7 @@ void OperatorHeadsToForms(TArray<FSExpr>& Exprs)
             if (Title.Split(Op, &Left, &Right, ESearchCase::CaseSensitive) && IsTypeWord(Left) && IsTypeWord(Right))
             {
                 Head->Text = Op;
+                Head->bTyped = true;
                 break;
             }
         }

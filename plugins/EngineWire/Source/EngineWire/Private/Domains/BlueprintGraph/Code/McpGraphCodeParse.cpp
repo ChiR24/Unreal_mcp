@@ -140,7 +140,12 @@ bool Tokenize(const FString& Text, TArray<FToken>& Out, TMap<int32, FString>& Ta
                             break;
                         }
                     }
-                    break;
+                    // It ends there, but a formula (|(A-B)*2) goes on after its bracket.
+                    if (Ch != TEXT('|'))
+                    {
+                        break;
+                    }
+                    continue;
                 }
                 ++End;
             }

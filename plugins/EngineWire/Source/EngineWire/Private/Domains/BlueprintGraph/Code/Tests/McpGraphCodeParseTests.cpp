@@ -41,6 +41,8 @@ bool FMcpGraphCodeParseTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("escaped quotes"), Items[6].Type == FSExpr::EType::String && Items[6].Text == TEXT("say \"hi\""));
     }
     TestEqual(TEXT("Equal(==) stays one symbol"), ItemText(TEXT("(Utilities|Operators|Equal(==) a b)"), 0), FString(TEXT("Utilities|Operators|Equal(==)")));
+    TestEqual(TEXT("a formula that starts with a bracket goes on after it"), ItemText(TEXT("(|((A>B)&&(C<D))&&(E>(0-1)) x)"), 0), FString(TEXT("|((A>B)&&(C<D))&&(E>(0-1))")));
+    TestEqual(TEXT("and its argument follows"), ItemText(TEXT("(|(A-B)*2 x)"), 1), FString(TEXT("x")));
     TestTrue(TEXT("two top-level forms, comment lines skipped"), Parse(TEXT("; only a comment\n(event A)\n(event B)"), Error).Num() == 2);
     TestTrue(TEXT("an unclosed paren is refused"), Parse(TEXT("(event A"), Error).Num() == 0 && Error == TEXT("Line 1: unclosed parenthesis"));
     TestTrue(TEXT("a stray close paren is refused"), Parse(TEXT(")"), Error).Num() == 0 && Error == TEXT("Line 1: unexpected )"));

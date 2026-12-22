@@ -22,6 +22,8 @@ struct FSExpr
     // A symbol's or string's text, or a number as written.
     FString Text;
     bool bTrue = false;
+    // An operator read from a typed title (vector+vector): a quoted operand is a value of that type, not text.
+    bool bTyped = false;
     TArray<FSExpr> Items;
     // The line it starts on (1-based), and the node id of a "; n1a2b3c" comment ending that line, given to the first list
     // opened on the line (read_graph_as_code tags each statement so).

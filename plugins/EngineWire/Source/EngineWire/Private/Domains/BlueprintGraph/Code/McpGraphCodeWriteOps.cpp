@@ -114,7 +114,8 @@ bool FTranspiler::BinOp(const FSExpr& Call, const FBindings& Bindings, FFlow& Fl
     {
         return Fail(FString::Printf(TEXT("(%s ...) takes exactly %d argument(s), got %d."), *Op, bNot ? 1 : 2, Call.Items.Num() - 1));
     }
-    const bool bAppend = Op == TEXT("+") && (IsQuoted(Call.Items[1]) || IsQuoted(Call.Items[2]));
+    const bool bTyped = Call.Items[0].bTyped;
+    const bool bAppend = Op == TEXT("+") && !bTyped && (IsQuoted(Call.Items[1]) || IsQuoted(Call.Items[2]));
     TArray<UEdGraphPin*> Pre;
     for (int32 At = 1; At < Call.Items.Num(); ++At)
     {
@@ -130,15 +131,16 @@ bool FTranspiler::BinOp(const FSExpr& Call, const FBindings& Bindings, FFlow& Fl
     UEdGraphNode* Node = Create(TypeId, true);
     const TArray<UEdGraphPin*> Ins = DataPins(Node, true);
     // A comparison takes its type from what is wired into it, so its wired operands go first: a literal set before them
-    // ("" beside an object, (!= "" Pawn)) would type it by itself through a Make Literal node.
-    const bool bCompare = Op == TEXT("==") || Op == TEXT("!=");
+    // ("" beside an object, (!= "" Pawn)) would type it by itself through a Make Literal node. So does an operator read
+    // from its typed title: (Math|Vector|vector+vector "0,40,70" _loc) types the literal's pin through _loc.
+    const bool bWiredFirst = bTyped || Op == TEXT("==") || Op == TEXT("!=");
     for (const bool bLiterals : {false, true})
     {
         for (int32 At = 0; Node && At < Pre.Num() && At < Ins.Num(); ++At)
         {
             const FSExpr& Value = Call.Items[At + 1];
             const bool bLiteral = Value.Type != FSExpr::EType::List && Value.Type != FSExpr::EType::Symbol;
-            if (bCompare ? bLiteral != bLiterals : bLiterals)
+            if (bWiredFirst ? bLiteral != bLiterals : bLiterals)
             {
                 continue;
             }
