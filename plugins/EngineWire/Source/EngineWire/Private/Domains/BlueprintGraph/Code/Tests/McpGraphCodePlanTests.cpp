@@ -149,6 +149,9 @@ bool FMcpGraphCodePlanTest::RunTest(const FString& Parameters)
     const FString Code = ByEntry->GetStringField(TEXT("code"));
     TestTrue(FString::Printf(TEXT("BeginPlay's entry reads BeginPlay alone, not Custom|%s:\n%s"), *Entry, *Code),
              Code.Contains(TEXT("(event ") + Entry) && !Code.Contains(TEXT("Custom|") + Entry));
+    // The Blueprint with its package: left alive and dirty, the next Play In Editor compiled it first, and a test that
+    // started Play failed for a fixture it never made.
+    Blueprint->MarkAsGarbage();
     Package->MarkAsGarbage();
     return true;
 }
