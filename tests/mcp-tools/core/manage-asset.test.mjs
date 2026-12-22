@@ -502,7 +502,7 @@ const testCases = [
     { scenario: 'DELETE: delete_node batch', toolName: 'manage_asset', arguments: { action: 'delete_node', materialPath: MATERIAL_PATH, nodeIds: ['${captured:customExpressionNodeId}'], save: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.saved', equals: true, label: 'material saved after the delete' }] },
 
     // === CLEANUP ===
-    { scenario: 'DELETE: delete keeps a material its instance still references', toolName: 'manage_asset', arguments: { action: 'delete', path: MATERIAL_PATH }, expected: 'error|ASSET_REFERENCED' },
+    { scenario: 'DELETE: delete keeps a material its instance still references', toolName: 'manage_asset', arguments: { action: 'delete', path: MATERIAL_PATH, force: true }, expected: 'error|ASSET_REFERENCED' },
     // A chain: C's parent is the instance B (a child instance), B's parent is the material.
     { scenario: 'Setup: a material for an instance chain', toolName: 'manage_asset', arguments: { action: 'create_material', name: `Testmaterial_chain_${ts}`, path: TEST_FOLDER }, expected: 'success' },
     { scenario: 'Setup: instance B of it', toolName: 'manage_asset', arguments: { action: 'create_material_instance', name: `Testmaterial_chain_${ts}_B`, savePath: TEST_FOLDER, parentMaterial: CHAIN_PATH }, expected: 'success' },

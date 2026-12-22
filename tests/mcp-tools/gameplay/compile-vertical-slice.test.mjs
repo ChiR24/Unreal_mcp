@@ -73,7 +73,7 @@ const testCases = [
   { scenario: 'ERROR: a director that is not there', toolName: 'manage_blueprint', arguments: { action: 'audit_vertical_slice', blueprintPath: BP, actorName: `Nobody_${ts}` }, expected: 'error|ACTOR_NOT_FOUND' },
   { scenario: 'Cleanup: the directors', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [`Director_${ts}`, `Short_${ts}`, `Placed_${ts}`] }, expected: 'success' },
   { scenario: 'Cleanup: the dungeon', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: `mcp.dungeon:${DUNGEON}` }, expected: 'success' },
-  { scenario: 'Cleanup: the Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success' },
+  { scenario: 'Cleanup: the Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR], force: true }, expected: 'success' },
 ];
 
 runToolTests('compile-vertical-slice', testCases);

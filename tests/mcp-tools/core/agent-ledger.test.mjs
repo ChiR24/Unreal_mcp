@@ -166,7 +166,7 @@ const testCases = [
 
   // === CLEANUP ===
   { scenario: 'Cleanup: the crates', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [ACTOR, ACTOR_TWO, BRANCH_ACTOR, LATE_ACTOR] }, expected: 'success|not found' },
-  { scenario: 'Cleanup: the level', toolName: 'manage_asset', arguments: { action: 'delete', paths: [FOLDER] }, expected: 'success' },
+  { scenario: 'Cleanup: the level', toolName: 'manage_asset', arguments: { action: 'delete', paths: [FOLDER], force: true }, expected: 'success' },
 ];
 
 runToolTests('agent-ledger', testCases);

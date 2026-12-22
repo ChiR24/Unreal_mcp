@@ -101,7 +101,7 @@ const testCases = [
   // Only the rig actors setup made: the level's own sky light and atmosphere, when the rig reused them, stay.
   { scenario: 'Cleanup: the rig actors setup created', toolName: 'control_actor', arguments: { action: 'delete', actorNames: '${captured:rigCreated}' }, expected: 'success' },
   { scenario: 'Cleanup: the fog, rain, snow and player', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [FOG, RAIN, SNOW, `LS_Day_${ts}_Player`] }, expected: 'success' },
-  { scenario: 'Cleanup: the sequence', toolName: 'manage_asset', arguments: { action: 'delete', paths: [SEQ, SEQ2] }, expected: 'success' },
+  { scenario: 'Cleanup: the sequence', toolName: 'manage_asset', arguments: { action: 'delete', paths: [SEQ, SEQ2], force: true }, expected: 'success' },
 ];
 
 runToolTests('compile-weather-cycle', testCases, {});

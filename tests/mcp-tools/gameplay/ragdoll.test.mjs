@@ -71,7 +71,7 @@ const testCases = [
   { scenario: 'ERROR: the biped template has no skin to fit', toolName: 'animation_physics', arguments: { action: 'compile_ragdoll', skeletalMeshPath: BIPED, outputPath: `${DIR}/PA_Biped` }, expected: 'error|NO_SKIN', awaitTask: true, timeoutMs: 300000 },
   { scenario: 'ERROR: a ragdoll for a mesh that is not there', toolName: 'animation_physics', arguments: { action: 'compile_ragdoll', skeletalMeshPath: `${DIR}/Missing` }, expected: 'error|ASSET_NOT_FOUND' },
   { scenario: 'ERROR: a proof of a physics asset that is not there', toolName: 'animation_physics', arguments: { action: 'prove_ragdoll', skeletalMeshPath: DOG, physicsAssetPath: `${DIR}/PA_Missing` }, expected: 'error|ASSET_NOT_FOUND' },
-  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success', timeoutMs: 60000 },
+  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR], force: true }, expected: 'success', timeoutMs: 60000 },
 ];
 
 runToolTests('ragdoll', testCases);

@@ -117,7 +117,7 @@ const testCases = [
     { path: 'structuredContent.result.pulled', length: 0, label: 'nothing reloaded' }] },
   { scenario: 'ERROR: sync_usd_stage refuses an unknown direction', toolName: 'manage_asset', arguments: { action: 'sync_usd_stage', actorName: STAGE, direction: 'sideways' }, expected: 'error' },
   { scenario: 'ERROR: open_usd_stage refuses a file that does not exist', toolName: 'manage_asset', arguments: { action: 'open_usd_stage', file: `${USD_DIR}/nowhere.usda` }, expected: 'error|FILE_NOT_FOUND' },
-  { scenario: 'Cleanup: the stage actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: STAGE }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the stage actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: STAGE, force: true }, expected: 'success|not found' },
 
   // === harden_mesh ===
   { scenario: 'Setup: a box', toolName: 'manage_geometry', arguments: { action: 'create_primitive', primitive: 'box', name: BOX, width: 100, height: 100, depth: 100 }, expected: 'success' },
@@ -164,7 +164,7 @@ const testCases = [
   { scenario: 'UPDATE: harden_mesh closeManifold remesh on a closed mesh is already manifold', toolName: 'manage_asset', arguments: { action: 'harden_mesh', meshPath: MESH, closeManifold: 'remesh', dryRun: true }, expected: 'success', assertions: [
     { path: 'structuredContent.result.manifold.tier', equals: 'remesh', label: 'remesh mode rebuilds even a sound shell' }] },
   { scenario: 'ERROR: harden_mesh refuses an unknown closeManifold', toolName: 'manage_asset', arguments: { action: 'harden_mesh', meshPath: SHEET_MESH, closeManifold: 'sometimes' }, expected: 'error' },
-  { scenario: 'Cleanup: the sheet actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: SHEET }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the sheet actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: SHEET, force: true }, expected: 'success|not found' },
   { scenario: 'Cleanup: the box actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: BOX }, expected: 'success|not found' },
   { scenario: 'Cleanup: the baked mesh', toolName: 'manage_asset', arguments: { action: 'delete', path: MESH_FOLDER, force: true }, expected: 'success|not found' },
 ];

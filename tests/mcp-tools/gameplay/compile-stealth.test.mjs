@@ -170,7 +170,7 @@ const testCases = [
   { scenario: 'Cleanup: the scene', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: TAG }, expected: 'success|not found' },
   { scenario: 'Cleanup: the nav bounds', toolName: 'control_actor', arguments: { action: 'delete', actorName: BOUNDS }, expected: 'success|not found' },
   { scenario: 'Cleanup: the yard\'s nav bounds', toolName: 'control_actor', arguments: { action: 'delete', actorName: BOUNDS_HUT }, expected: 'success|not found' },
-  { scenario: 'Cleanup: the Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success' },
+  { scenario: 'Cleanup: the Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR], force: true }, expected: 'success' },
 ];
 
 runToolTests('compile-stealth', testCases);

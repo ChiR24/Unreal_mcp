@@ -215,7 +215,7 @@ const testCases = [
   { scenario: 'Cleanup: the fixed-point test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:fixedTest}' }, expected: 'success|not found' },
   { scenario: 'Cleanup: the sungrazer\'s kept test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:grazerTest}' }, expected: 'success' },
   { scenario: 'Cleanup: the actors', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [`Orbits_${ts}`, `Bad_${ts}`, `Ship_${ts}`, `Fixed_${ts}`, `GrazerOrbits_${ts}`, L1, L2, SUN, INNER, OUTER, MOON, A, B, COMET, CRAFT, FROM, TO, GRAZER] }, expected: 'success' },
-  { scenario: 'Cleanup: the Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR, OWN] }, expected: 'success' },
+  { scenario: 'Cleanup: the Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR, OWN], force: true }, expected: 'success' },
 ];
 
 runToolTests('orbits', testCases);

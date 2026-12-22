@@ -148,7 +148,7 @@ const testCases = [
   { scenario: 'ERROR: more photons than the most (1000000)', toolName: 'build_environment', arguments: { action: 'compile_glass', actor: BALL, photons: 2000000, ...VIEW }, expected: 'error' },
   { scenario: 'Cleanup: the board', toolName: 'control_actor', arguments: { action: 'delete', actorName: BOARD }, expected: 'success|not found' },
   { scenario: 'Cleanup: the kept look, so later audits of a level do not judge it', toolName: 'inspect', arguments: { action: 'delete_look', name: `Glass_${NAME}` }, expected: 'success' },
-  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR, GLASS_DIR] }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR, GLASS_DIR], force: true }, expected: 'success|not found' },
 ];
 
 runToolTests('compile-glass', testCases);

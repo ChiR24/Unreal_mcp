@@ -107,7 +107,7 @@ const testCases = [
   { scenario: 'ERROR: a foot lock of 80 s read at 120 Hz is past the key cap, refused before the solve', toolName: 'animation_physics', arguments: { action: 'compile_foot_lock', animationPath: `${DIR}/Long`, skeletalMeshPath: HUMAN }, expected: 'error|TOO_MANY_KEYS', timeoutMs: 120000 },
   { scenario: 'ERROR: a foot lock written outside /Game', toolName: 'animation_physics', arguments: { action: 'compile_foot_lock', animationPath: WALK, outputPath: '/Engine/Walk_Bad' }, expected: 'error|INVALID_PATH' },
   { scenario: 'ERROR: an audit of nothing', toolName: 'animation_physics', arguments: { action: 'audit_locomotion' }, expected: 'error|MISSING_PARAMETER' },
-  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success', timeoutMs: 60000 },
+  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR], force: true }, expected: 'success', timeoutMs: 60000 },
 ];
 
 runToolTests('locomotion', testCases);

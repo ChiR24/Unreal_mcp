@@ -135,7 +135,7 @@ const testCases = [
   { scenario: 'ERROR: a day that is not', toolName: 'build_environment', arguments: { action: 'compile_lighting_mood', mood: 'dawn', date: '2026-02-30' }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'Cleanup: the kept look, so later audits of other levels do not meet it', toolName: 'inspect', arguments: { action: 'delete_look', name: 'Mood_golden_hour' }, expected: 'success' },
   { scenario: 'Cleanup: the HDR look', toolName: 'inspect', arguments: { action: 'delete_look', name: `MoodHdr_${ts}` }, expected: 'success' },
-  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR], force: true }, expected: 'success|not found' },
 ];
 
 runToolTests('compile-lighting-mood', testCases);

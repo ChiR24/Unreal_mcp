@@ -96,7 +96,7 @@ const testCases = [
   { scenario: 'ERROR: a projectile with no Projectile Movement', toolName: 'manage_combat', arguments: { action: 'compile_weapon_handling', blueprintPath: BARE, projectileClass: PLAIN }, expected: 'error|COMPONENT_NOT_FOUND' },
   { scenario: 'ERROR: a muzzle the character does not have', toolName: 'manage_combat', arguments: { action: 'compile_weapon_handling', blueprintPath: BARE, muzzle: 'Nothing' }, expected: 'error|COMPONENT_NOT_FOUND' },
   { scenario: 'ERROR: a character with no gun to audit', toolName: 'manage_combat', arguments: { action: 'audit_weapon_handling', blueprintPath: BARE }, expected: 'error|NOT_A_WEAPON' },
-  { scenario: 'Cleanup: the Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success' },
+  { scenario: 'Cleanup: the Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR], force: true }, expected: 'success' },
 ];
 
 runToolTests('compile-weapon-handling', testCases);

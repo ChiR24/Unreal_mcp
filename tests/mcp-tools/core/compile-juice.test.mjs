@@ -126,7 +126,7 @@ const testCases = [
   { scenario: 'ERROR: a burst that is no Niagara system', toolName: 'manage_effect', arguments: { action: 'compile_juice', blueprintPath: BARE, events: [{ name: 'Hit', burst: SOUND }] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a shake class that is no shake', toolName: 'manage_effect', arguments: { action: 'compile_juice', blueprintPath: BARE, shakeClass: '/Script/Engine.Actor' }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: an actor with no juice', toolName: 'manage_effect', arguments: { action: 'audit_juice', blueprintPath: BARE }, expected: 'error|NOT_A_JUICE_BUNDLE' },
-  { scenario: 'Cleanup: the Blueprints and the shakes', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success' },
+  { scenario: 'Cleanup: the Blueprints and the shakes', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR], force: true }, expected: 'success' },
 ];
 
 // Niagara runs no system in an editor that does not render: a bundle with a burst is refused NO_RENDERER there, counted skipped.

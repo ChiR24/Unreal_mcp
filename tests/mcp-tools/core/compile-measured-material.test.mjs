@@ -143,7 +143,7 @@ for (const name of ['teflon', 'nickel']) {
 }
 
 testCases.push(
-  { scenario: 'Cleanup: the instances the suite kept (the shared parent stays)', toolName: 'manage_asset', arguments: { action: 'delete', paths: KEPT }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the instances the suite kept (the shared parent stays)', toolName: 'manage_asset', arguments: { action: 'delete', paths: KEPT, force: true }, expected: 'success|not found' },
   { scenario: 'Cleanup: the proof frames written', toolName: 'system_control', arguments: { action: 'remove_build_output', directory: FRAMES }, expected: 'success' },
 );
 

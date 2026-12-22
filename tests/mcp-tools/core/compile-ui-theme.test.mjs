@@ -180,7 +180,7 @@ const testCases = [
   { scenario: 'ERROR: a colour that is no #RRGGBB', toolName: 'manage_blueprint', arguments: { action: 'compile_ui_theme', themePath: `${DIR}/BP_Bad`, primaryColor: 'blue' }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a widget that is not there', toolName: 'manage_blueprint', arguments: { action: 'compile_ui_theme', themePath: `${DIR}/BP_Bad`, widgetPaths: [`${DIR}/WBP_None`] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a Blueprint that holds no theme', toolName: 'manage_blueprint', arguments: { action: 'audit_ui_theme', themePath: MENU }, expected: 'error|NOT_COMPILED' },
-  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success' },
+  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR], force: true }, expected: 'success' },
 ];
 
 runToolTests('compile-ui-theme', testCases);

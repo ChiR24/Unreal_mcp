@@ -53,7 +53,7 @@ const testCases = [
   { scenario: 'ERROR: a response count missing', toolName: 'manage_blueprint', arguments: { action: 'compile_wanted_system', blueprintPath: BP, responseUnits: [0, 2] }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a Blueprint without the system', toolName: 'manage_blueprint', arguments: { action: 'audit_wanted_system', blueprintPath: PLAIN }, expected: 'error|NOT_A_WANTED_SYSTEM' },
   { scenario: 'ERROR: a Blueprint that is not there', toolName: 'manage_blueprint', arguments: { action: 'audit_wanted_system', blueprintPath: `${FOLDER}/BP_None_${ts}` }, expected: 'error|BLUEPRINT_NOT_FOUND' },
-  { scenario: 'Cleanup: both Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [BP, PLAIN] }, expected: 'success' },
+  { scenario: 'Cleanup: both Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [BP, PLAIN], force: true }, expected: 'success' },
 ];
 
 runToolTests('compile-wanted-system', testCases, {});

@@ -131,7 +131,7 @@ const testCases = [
   { scenario: 'ERROR: a camera Blueprint with no camera', toolName: 'manage_blueprint', arguments: { action: 'compile_diegetic_hud', blueprintPath: GRUNT, widgetPath: PLATE, cameraBlueprintPath: GRUNT }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a Blueprint that is no actor', toolName: 'manage_blueprint', arguments: { action: 'compile_diegetic_hud', blueprintPath: PLATE, widgetPath: PLATE }, expected: 'error|NOT_AN_ACTOR_BLUEPRINT' },
   { scenario: 'Cleanup: the scene', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: TAG }, expected: 'success|not found' },
-  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success' },
+  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR], force: true }, expected: 'success' },
 ];
 
 runToolTests('compile-diegetic-hud', testCases);

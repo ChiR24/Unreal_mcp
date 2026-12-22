@@ -110,7 +110,7 @@ const testCases = [
     { path: `${R}.verdict`, equals: 'fail', label: 'refuted' },
   ] },
 
-  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success', timeoutMs: 60000 },
+  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR], force: true }, expected: 'success', timeoutMs: 60000 },
 ];
 
 runToolTests('stylized-rig', testCases);

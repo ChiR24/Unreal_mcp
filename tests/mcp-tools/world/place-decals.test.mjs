@@ -69,7 +69,7 @@ const testCases = [
   { scenario: 'ERROR: a material that does not exist', toolName: 'build_environment', arguments: { action: 'place_decals', materialPath: `${FOLDER}/M_NoDecal_${ts}`, points: [above(-300, 0)] }, expected: 'error|MATERIAL_NOT_FOUND' },
   { scenario: 'Cleanup: the decals', toolName: 'control_actor', arguments: { action: 'delete', deleteScope: 'by_tag', tag: 'mcp.decal' }, expected: 'success' },
   { scenario: 'Cleanup: floor, wall and trough', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [FLOOR, WALL, TROUGH, `${TROUGH}_Shape`] }, expected: 'success' },
-  { scenario: 'Cleanup: the decal material and the trough mesh', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DECAL, TROUGH_MESH] }, expected: 'success' },
+  { scenario: 'Cleanup: the decal material and the trough mesh', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DECAL, TROUGH_MESH], force: true }, expected: 'success' },
 ];
 
 runToolTests('place-decals', testCases, {});

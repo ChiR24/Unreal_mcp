@@ -110,7 +110,7 @@ const testCases = [
     { path: 'structuredContent.result.schedule.phases.1.loop', includesObject: { attack: 'Charge' }, label: 'the second phase uses Charge' },
   ] },
   { scenario: 'Cleanup: the placed boss', toolName: 'control_actor', arguments: { action: 'delete', actorName: PLACED }, expected: 'success|not found' },
-  { scenario: 'Cleanup: the Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success' },
+  { scenario: 'Cleanup: the Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR], force: true }, expected: 'success' },
 ];
 
 runToolTests('compile-boss-encounter', testCases);

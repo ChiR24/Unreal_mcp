@@ -110,7 +110,7 @@ const testCases = [
   { scenario: 'ERROR: a start not in the level', toolName: 'manage_ai', arguments: { action: 'audit_companion', blueprintPath: PET, start: `MCP_NoSuchStart_${ts}` }, expected: 'error|ACTOR_NOT_FOUND' },
   { scenario: 'Cleanup: the scene', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: TAG }, expected: 'success|not found' },
   { scenario: 'Cleanup: the nav bounds', toolName: 'control_actor', arguments: { action: 'delete', actorName: BOUNDS }, expected: 'success|not found' },
-  { scenario: 'Cleanup: the Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success' },
+  { scenario: 'Cleanup: the Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR], force: true }, expected: 'success' },
 ];
 
 runToolTests('compile-companion', testCases);

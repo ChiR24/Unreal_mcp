@@ -140,7 +140,7 @@ const testCases = [
     { path: `${R}.ownerReport.hooks.0.event`, equals: 'Init', label: 'Init loads' },
     { path: `${R}.ownerReport.hooks.1.event`, equals: 'Shutdown', label: 'Shutdown saves' },
   ] },
-  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success' },
+  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR], force: true }, expected: 'success' },
 ];
 
 runToolTests('compile-save-system', testCases);

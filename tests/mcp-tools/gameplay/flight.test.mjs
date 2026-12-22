@@ -180,7 +180,7 @@ const testCases = [
   // the moved aircraft's kept test is the first aircraft's again (a kept test's id comes from what it checks), deleted above
   { scenario: 'Cleanup: the actors', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [`Flight_${ts}`, `Loose_${ts}d`, `${WING}_Flight`, `${GLIDER}_Flight`, `${CRAFT}_Flight`, PLANE, OTHER, STALL, WING, GLIDER, CRAFT] }, expected: 'success' },
   { scenario: 'Cleanup: the sublevel', toolName: 'manage_level', arguments: { action: 'remove_sublevel', subLevelPath: `${DIR}/${SUB}`, discardUnsaved: true }, expected: 'success' },
-  { scenario: 'Cleanup: the Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR, OWN] }, expected: 'success' },
+  { scenario: 'Cleanup: the Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR, OWN], force: true }, expected: 'success' },
 ];
 
 runToolTests('flight', testCases);

@@ -140,7 +140,7 @@ const testCases = [
   { scenario: 'Cleanup: the kept Play test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:toonTest}' }, expected: 'success|not found' },
   { scenario: 'Cleanup: the toon look kept', toolName: 'inspect', arguments: { action: 'delete_look', name: `Toon_T${ts}` }, expected: 'success|not found' },
   { scenario: 'Cleanup: the HDR look kept', toolName: 'inspect', arguments: { action: 'delete_look', name: `ToonHdr_${ts}` }, expected: 'success|not found' },
-  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR, `${TOON}/MI_Toon_T${ts}`, `${TOON}/MI_Toon_T${ts}b`, `${TOON}/MI_Toon_${TAKEN}`] }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR, `${TOON}/MI_Toon_T${ts}`, `${TOON}/MI_Toon_T${ts}b`, `${TOON}/MI_Toon_${TAKEN}`], force: true }, expected: 'success|not found' },
 ];
 
 runToolTests('compile-toon-look', testCases);

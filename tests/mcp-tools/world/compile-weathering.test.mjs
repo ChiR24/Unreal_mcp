@@ -102,7 +102,7 @@ const testCases = [
   { scenario: 'ERROR: apart names a layer not given', toolName: 'build_environment', arguments: { ...worn, wear: { apart: [['streak', 'moss']] }, dryRun: true }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'Cleanup: the wear decals', toolName: 'control_actor', arguments: { action: 'delete', deleteScope: 'by_tag', tag: 'mcp.decal' }, expected: 'success' },
   { scenario: 'Cleanup: floor and block', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [FLOOR, RUIN] }, expected: 'success' },
-  { scenario: 'Cleanup: the decal materials', toolName: 'manage_asset', arguments: { action: 'delete', paths: [GRIME, DIRT] }, expected: 'success' },
+  { scenario: 'Cleanup: the decal materials', toolName: 'manage_asset', arguments: { action: 'delete', paths: [GRIME, DIRT], force: true }, expected: 'success' },
 ];
 
 runToolTests('compile-weathering', testCases, {});

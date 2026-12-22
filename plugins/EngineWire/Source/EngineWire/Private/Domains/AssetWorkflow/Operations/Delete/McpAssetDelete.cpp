@@ -17,8 +17,8 @@
 
 /**
  * Deletes the assets and folders named by `paths` (an array), `path` or its alias `assetPath`. An asset that
- * something outside the delete still references is kept and listed in referencedPaths unless `force` is true. A caller
- * held to paths never breaks content outside them: an asset or folder that content uses is kept, force or not.
+ * something outside the delete still references, and a folder holding one, is kept and listed in referencedPaths unless
+ * `force` is true. A caller held to paths never breaks content outside them: what that content uses is kept, force or not.
  */
 bool UEngineWireSubsystem::HandleDeleteAssets(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
@@ -50,7 +50,7 @@ bool UEngineWireSubsystem::HandleDeleteAssets(
   // force was declared ("delete even when still referenced") and never read, so
   // a referenced asset was deleted and its referencers broke silently. Without
   // force, an asset something outside this delete references stays in place and
-  // is listed under referencedPaths. Folders are deleted whole either way.
+  // is listed under referencedPaths, and so is a folder that holds one: deleted whole, it broke whoever used it.
   const bool bForce = GetJsonBoolField(Payload, TEXT("force"), false);
   TArray<FString> DeleteSet;
   for (const FString &Path : PathsToDelete) {
@@ -70,28 +70,23 @@ bool UEngineWireSubsystem::HandleDeleteAssets(
   // McpOutsideReferencers). Force breaks only the users inside its paths. A caller held to no paths is not affected.
   McpKeepFoldersUsedOutsideCaller(DeleteSet, [&KeptFolders](const FString &Folder) { KeptFolders.Add(Folder, TArray<FString>{McpReplyScope::Placeholder}); });
   McpKeepOutsideReferenced(DeleteSet, [&](int32 Index, TArray<FString> &&Users) { Kept.Add(DeleteSet[Index], MoveTemp(Users)); },
-                           /*bOnlyOutsideCaller=*/bForce);
+                           &McpOutsideUsers, /*bOnlyOutsideCaller=*/bForce);
   if (bForce) {
     for (const FString &Package : DeleteSet) {
       TArray<FString> Users = McpOutsideReferencers(Package, DeleteSet);
       if (Users.Num() > 0) { Broken.Add(Package, MoveTemp(Users)); }
+      // Of a folder: what outside it used its assets (an actor placed in the open level from one of its Blueprints), per asset.
+      else if (UEditorAssetLibrary::DoesDirectoryExist(Package)) { Broken.Append(McpOutsideReferencersOfFolder(Package, DeleteSet)); }
     }
   }
   bool bUsedOutside = KeptFolders.Num() > 0;
   for (const TPair<FString, TArray<FString>> &Each : Kept) { bUsedOutside |= McpUsedOutsideCaller(Each.Value); }
-  // What was kept (an asset in Kept, a folder in KeptFolders), and what uses it, listed under referencedPaths.
+  // What was kept (KeptFolders: for a caller held to paths), and what uses it, listed under referencedPaths.
   const auto Referenced = [&ReferencedPaths](const TMap<FString, TArray<FString>> &From, const FString &SafePath) {
     const TArray<FString> *Users = From.Find(FPackageName::ObjectPathToPackageName(SafePath));
     if (Users) { ReferencedPaths.Add(FString::Printf(TEXT("%s (referenced by %s)"), *SafePath, *FString::Join(*Users, TEXT(", ")))); }
     return Users != nullptr;
   };
-  // A folder is deleted whole, forced or not: what outside it used its assets (an actor placed in the open level from
-  // one of its Blueprints) breaks, and the reply names it, per asset.
-  for (const FString &Package : DeleteSet) {
-    if (!Broken.Contains(Package) && UEditorAssetLibrary::DoesDirectoryExist(Package)) {
-      Broken.Append(McpOutsideReferencersOfFolder(Package, DeleteSet));
-    }
-  }
   // Assets a failed folder delete still removed: their users broke all the same.
   TArray<FString> GoneFromFailedFolders;
 
@@ -103,7 +98,7 @@ bool UEngineWireSubsystem::HandleDeleteAssets(
 
     // Check if it's a directory first (folder path)
     if (UEditorAssetLibrary::DoesDirectoryExist(SafePath)) {
-      if (Referenced(KeptFolders, SafePath)) { continue; }
+      if (Referenced(KeptFolders, SafePath) || Referenced(Kept, SafePath)) { continue; }
       // Directory exists - use safe folder deletion with proper cleanup
       // CRITICAL for UE 5.7+: Use McpSafeDeleteFolder instead of UEditorAssetLibrary::DeleteDirectory
       // to prevent crashes during UWorld::CleanupWorld when deleting folders containing
@@ -177,7 +172,7 @@ bool UEngineWireSubsystem::HandleDeleteAssets(
 
   if (ReferencedPaths.Num() > 0) {
     Resp->SetArrayField(TEXT("referencedPaths"), McpHandlerUtils::ToJsonStringArray(ReferencedPaths));
-    Resp->SetStringField(TEXT("referencedHint"), FString(TEXT("Still-referenced assets were kept; pass force:true to delete them anyway (their referencers break)."))
+    Resp->SetStringField(TEXT("referencedHint"), FString(TEXT("Still-referenced assets and folders were kept; pass force:true to delete them anyway (their referencers break)."))
                                                    + (bUsedOutside ? FString(TEXT(" ")) + McpUsedOutsideCallerNote : FString()));
   }
 
@@ -213,7 +208,7 @@ bool UEngineWireSubsystem::HandleDeleteAssets(
     FString ErrorCode;
 
     if (ReferencedPaths.Num() > 0) {
-      ErrorMessage = FString::Printf(TEXT("No assets deleted. %d asset(s) are still referenced: %s. %s"), ReferencedPaths.Num(),
+      ErrorMessage = FString::Printf(TEXT("No assets deleted. %d still referenced: %s. %s"), ReferencedPaths.Num(),
                                      *FString::Join(ReferencedPaths, TEXT("; ")), bUsedOutside ? McpUsedOutsideCallerNote : TEXT("Pass force:true to delete anyway."));
       ErrorCode = TEXT("ASSET_REFERENCED");
     } else if (NotFoundPaths.Num() > 0 && FailedToDeletePaths.Num() == 0) {

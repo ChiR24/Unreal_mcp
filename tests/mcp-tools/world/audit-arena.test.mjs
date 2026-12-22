@@ -53,7 +53,7 @@ const testCases = [
   { scenario: 'ERROR: a spawn that is no actor', toolName: 'manage_level_structure', arguments: { action: 'audit_arena', ...FLOOR, ...PAWN, spawns: [`Nobody_${ts}`] }, expected: 'error|ACTOR_NOT_FOUND' },
   { scenario: 'ERROR: a camera that is no Blueprint', toolName: 'manage_level_structure', arguments: { action: 'audit_arena', ...FLOOR, ...PAWN, camera: `${DIR}/BP_Missing` }, expected: 'error|BLUEPRINT_NOT_FOUND' },
   { scenario: 'Cleanup: the arena', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: TAG }, expected: 'success' },
-  { scenario: 'Cleanup: the Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success' },
+  { scenario: 'Cleanup: the Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR], force: true }, expected: 'success' },
 ];
 
 runToolTests('audit-arena', testCases);

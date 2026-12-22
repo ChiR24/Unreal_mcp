@@ -84,7 +84,7 @@ const testCases = [
   { scenario: 'ERROR: anisotropy past 0.95', toolName: 'build_environment', arguments: { action: 'compile_volumetric_lighting', anisotropy: 0.99 }, expected: 'error' },
   { scenario: 'ERROR: a key that is not there', toolName: 'build_environment', arguments: { action: 'compile_volumetric_lighting', keyLight: 'NoSuchSun', ...VIEW }, expected: 'error|KEY_NOT_FOUND' },
   { scenario: 'Cleanup: the kept look, so later audits of other levels do not meet it', toolName: 'inspect', arguments: { action: 'delete_look', name: 'Volumetric_fog' }, expected: 'success' },
-  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success|not found' },
+  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR], force: true }, expected: 'success|not found' },
   { scenario: 'Cleanup: shadows back to Low', toolName: 'system_control', arguments: { action: 'set_scalability', category: 'Shadow', level: 0 }, expected: 'success' },
 ];
 

@@ -187,7 +187,7 @@ const testCases = [
   { scenario: 'ERROR: targets that are no pawns', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: BARE, targetClass: '/Script/Engine.StaticMeshActor' }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a camera that is not there', toolName: 'manage_combat', arguments: { action: 'compile_combat_feel', blueprintPath: BARE, camera: 'NoSuchCamera' }, expected: 'error|COMPONENT_NOT_FOUND' },
   { scenario: 'ERROR: a character with no combat feel', toolName: 'manage_combat', arguments: { action: 'audit_combat_feel', blueprintPath: BARE }, expected: 'error|NOT_A_COMBAT_FEEL' },
-  { scenario: 'Cleanup: the Blueprints and their inputs', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success' },
+  { scenario: 'Cleanup: the Blueprints and their inputs', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR], force: true }, expected: 'success' },
 ];
 
 runToolTests('compile-combat-feel', testCases);

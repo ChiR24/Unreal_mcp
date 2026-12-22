@@ -50,7 +50,7 @@ const testCases = [
   { scenario: 'SNAPSHOT: a name that is not a plain name', toolName: 'system_control', arguments: { action: 'snapshot_objects', objects: [CRATE], name: '../escape' }, expected: 'error|INVALID_ARGUMENT' },
 
   { scenario: 'Cleanup: the crate', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [CRATE] }, expected: 'success|not found' },
-  { scenario: 'Cleanup: the level', toolName: 'manage_asset', arguments: { action: 'delete', paths: [FOLDER] }, expected: 'success' },
+  { scenario: 'Cleanup: the level', toolName: 'manage_asset', arguments: { action: 'delete', paths: [FOLDER], force: true }, expected: 'success' },
 ];
 
 runToolTests('write-contracts', testCases);

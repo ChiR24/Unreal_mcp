@@ -2,7 +2,7 @@
 /**
  * manage_asset delete names what it changed: a forced delete of an asset that another asset still uses lists that
  * referencer under brokenReferences (the editor clears the reference to None), an unforced one keeps the asset and
- * lists it under referencedPaths, and a folder delete removes the assets inside the folder it was given. In an open
+ * lists it under referencedPaths, and a folder is kept the same way or removed with the assets inside it. In an open
  * World Partition map, an actor removed and saved leaves the folder of its file empty while the registry still holds
  * an entry for it: the list leaves the removed actor out, that folder is deleted, and the map's other actor is kept.
  * (tests/mcp-tools/core/asset-delete-referenced.test.mjs)
@@ -42,14 +42,18 @@ for (let i = 0; i < COUNT; i++) {
     assertions: [{ path: 'structuredContent.result.deletedCount', gte: 2, label: 'the assets inside are deleted' }],
   });
 }
-// A folder is deleted whole: an actor placed from one of its Blueprints is named as broken, and a folder holding the
-// open level closes it and names the untitled level the editor opened in its place.
+// A folder is kept while an actor is placed from one of its Blueprints; forced, it is deleted whole and the level it breaks
+// is named. A folder holding the open level closes it and names the untitled level the editor opened in its place.
 testCases.push(
   { scenario: 'Setup: a Blueprint in its own folder', toolName: 'manage_blueprint', arguments: { action: 'create', blueprintPath: `${DIR}/Placed/BP_Placed`, blueprintType: 'Actor' }, expected: 'success' },
   { scenario: 'Setup: place it in the open level', toolName: 'control_actor', arguments: { action: 'spawn_blueprint', blueprintPath: `${DIR}/Placed/BP_Placed`, actorName: `DeleteRefPlaced_${ts}`, location: { x: 0, y: 0, z: 200 } }, expected: 'success' },
   {
-    scenario: 'FOLDER: the folder of a placed Blueprint names the level it breaks', toolName: 'manage_asset',
-    arguments: { action: 'delete', path: `${DIR}/Placed` }, expected: 'success',
+    scenario: 'KEEP: the folder of a placed Blueprint stays, unforced', toolName: 'manage_asset',
+    arguments: { action: 'delete', path: `${DIR}/Placed` }, expected: 'error|ASSET_REFERENCED',
+  },
+  {
+    scenario: 'FORCE: the folder of a placed Blueprint names the level it breaks', toolName: 'manage_asset',
+    arguments: { action: 'delete', path: `${DIR}/Placed`, force: true }, expected: 'success',
     assertions: [{ path: 'structuredContent.result.brokenReferences', minLength: 1, label: 'the open level is named' }],
   },
   { scenario: 'Setup: a level in its own folder, opened', toolName: 'manage_level_structure', arguments: { action: 'create_level', levelName: `L_DeleteRef_${ts}`, levelPath: `${DIR}/Level`, bCreateWorldPartition: false, bUseExternalActors: false, loadAfterCreate: true, discardUnsaved: true, save: true }, expected: 'success' },

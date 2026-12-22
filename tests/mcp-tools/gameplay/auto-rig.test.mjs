@@ -123,7 +123,7 @@ const testCases = [
     { path: 'structuredContent.result.morphTargetsDropped', exists: true, label: 'the morph targets the rebuild removed are named' },
     { path: 'structuredContent.result.saved', equals: false, label: 'not saved' },
   ] },
-  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success', timeoutMs: 60000 },
+  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR], force: true }, expected: 'success', timeoutMs: 60000 },
 ];
 
 runToolTests('auto-rig', testCases);

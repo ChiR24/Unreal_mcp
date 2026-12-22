@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
+#include "EditorAssetLibrary.h"
 #include "Engine/Blueprint.h"
 #include "Engine/Level.h"
 #include "Foundation/McpCapabilityPrincipal.h"
@@ -170,12 +171,31 @@ inline bool McpFolderUsedOutsideCaller(const FString& Folder, const TArray<FStri
     return false;
 }
 
-// Takes out of DeleteSet every package something outside it still references (with bOnlyOutsideCaller, only one content
-// outside the caller's paths uses: a forced delete), handing each to Kept(Index, Users) first. Until nothing changes: an
+// Who outside DeleteSet uses Path: an asset's referencers, or of a folder each package with the folder's assets it uses
+// (content outside the caller's paths stays the one placeholder McpUsedOutsideCaller knows).
+inline TArray<FString> McpOutsideUsers(const FString& Path, const TArray<FString>& DeleteSet)
+{
+    if (!UEditorAssetLibrary::DoesDirectoryExist(Path)) return McpOutsideReferencers(Path, DeleteSet);
+    TMap<FString, TArray<FString>> Uses;
+    for (const TPair<FString, TArray<FString>>& Each : McpOutsideReferencersOfFolder(Path, DeleteSet))
+    {
+        for (const FString& User : Each.Value) Uses.FindOrAdd(User).Add(FPackageName::GetShortName(Each.Key));
+    }
+    TArray<FString> Users;
+    for (const TPair<FString, TArray<FString>>& Each : Uses)
+    {
+        Users.Add(McpUsedOutsideCaller({Each.Key}) ? Each.Key : FString::Printf(TEXT("%s, which uses %s"), *Each.Key, *FString::Join(Each.Value, TEXT(" + "))));
+    }
+    return Users;
+}
+
+// Takes out of DeleteSet every path something outside it still uses, as UsersOf tells them (with bOnlyOutsideCaller, only one
+// content outside the caller's paths uses: a forced delete), handing each to Kept(Index, Users) first. Until nothing changes: an
 // asset used only by one this keeps is outside-referenced in turn, and one pass deleted it and left the kept asset
 // pointing at nothing.
 template <typename TKept>
-void McpKeepOutsideReferenced(TArray<FString>& DeleteSet, TKept&& Kept, const bool bOnlyOutsideCaller = false)
+void McpKeepOutsideReferenced(TArray<FString>& DeleteSet, TKept&& Kept,
+                              TArray<FString> (*UsersOf)(const FString&, const TArray<FString>&) = &McpOutsideReferencers, const bool bOnlyOutsideCaller = false)
 {
     // A caller held to no paths has nothing outside them: a forced delete keeps nothing.
     for (bool bKeptOne = !bOnlyOutsideCaller || McpCapabilityPrincipal::ActiveRequestIsPathRestricted(); bKeptOne;)
@@ -183,7 +203,7 @@ void McpKeepOutsideReferenced(TArray<FString>& DeleteSet, TKept&& Kept, const bo
         bKeptOne = false;
         for (int32 Index = DeleteSet.Num() - 1; Index >= 0; --Index)
         {
-            TArray<FString> Users = McpOutsideReferencers(DeleteSet[Index], DeleteSet);
+            TArray<FString> Users = UsersOf(DeleteSet[Index], DeleteSet);
             if (bOnlyOutsideCaller ? McpUsedOutsideCaller(Users) : Users.Num() > 0)
             {
                 Kept(Index, MoveTemp(Users));
@@ -195,7 +215,7 @@ void McpKeepOutsideReferenced(TArray<FString>& DeleteSet, TKept&& Kept, const bo
 }
 
 // For a caller held to paths, takes out of DeleteSet each folder holding an asset that content outside its paths uses
-// (McpFolderUsedOutsideCaller), handing it to Kept(Folder) first: a folder is otherwise deleted whole, force or not.
+// (McpFolderUsedOutsideCaller), handing it to Kept(Folder) first: force or not.
 template <typename TKept>
 void McpKeepFoldersUsedOutsideCaller(TArray<FString>& DeleteSet, TKept&& Kept)
 {

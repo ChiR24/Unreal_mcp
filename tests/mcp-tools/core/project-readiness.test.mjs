@@ -107,7 +107,7 @@ const testCases = [
     { path: `${R}.levelPath`, includes: 'L_Second', label: 'the second level made' },
   ] },
   { scenario: 'Cleanup: the cube', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [CUBE] }, expected: 'success|not found' },
-  { scenario: 'Cleanup: the level and its texture', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success' },
+  { scenario: 'Cleanup: the level and its texture', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR], force: true }, expected: 'success' },
 ];
 
 runToolTests('project-readiness', testCases, { absentOn: ['NOT_MEASURED'] });

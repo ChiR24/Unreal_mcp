@@ -103,7 +103,7 @@ const testCases = [
   { scenario: 'ERROR: baked past its end, the looping root would jump back', toolName: 'animation_physics', arguments: { action: 'compile_physics_animation', animationPath: `${DIR}/Travel`, skeletalMeshPath: HUMAN, physicsAssetPath: PA, seconds: 2 }, expected: 'error|ROOT_MOTION_LOOP', timeoutMs: 120000 },
   { scenario: 'ERROR: a hit on a bone with no body', toolName: 'animation_physics', arguments: { action: 'compile_physics_animation', animationPath: IDLE, physicsAssetPath: PA, hits: [{ bone: 'no_such_bone' }] }, expected: 'error|BONE_NOT_FOUND', timeoutMs: 120000 },
   { scenario: 'ERROR: a clip that is not there', toolName: 'animation_physics', arguments: { action: 'compile_physics_animation', animationPath: `${DIR}/Missing` }, expected: 'error|ASSET_NOT_FOUND', timeoutMs: 60000 },
-  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success', timeoutMs: 60000 },
+  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR], force: true }, expected: 'success', timeoutMs: 60000 },
 ];
 
 runToolTests('physics-animation', testCases);

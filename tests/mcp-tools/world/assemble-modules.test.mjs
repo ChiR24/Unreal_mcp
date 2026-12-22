@@ -55,7 +55,7 @@ const testCases = [
   { scenario: 'ERROR: a pivot the pieces were not made for', toolName: 'build_environment', arguments: { action: 'assemble_modules', modules: kit(['Cross']), cellSize: CELL, pivot: 'corner', size: { x: 2, y: 2, z: 1 } }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a mesh that is not there', toolName: 'build_environment', arguments: { action: 'assemble_modules', modules: [{ meshPath: `${FOLDER}/SM_Missing` }], cellSize: CELL, pivot: 'bottom_center', size: { x: 2, y: 2, z: 1 } }, expected: 'error|MESH_NOT_FOUND' },
   { scenario: 'Cleanup: the assembly and the piece actors', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [ASSEMBLY, ...[...CORRIDORS, 'Pillar'].map((piece) => `Kit${piece}_${ts}`)] }, expected: 'success' },
-  { scenario: 'Cleanup: the kit folder', toolName: 'manage_asset', arguments: { action: 'delete', paths: [FOLDER] }, expected: 'success' },
+  { scenario: 'Cleanup: the kit folder', toolName: 'manage_asset', arguments: { action: 'delete', paths: [FOLDER], force: true }, expected: 'success' },
 ];
 
 runToolTests('assemble-modules', testCases, {});

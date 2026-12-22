@@ -165,7 +165,7 @@ const testCases = [
   { scenario: 'ERROR: an audit naming no mesh', toolName: 'manage_geometry', arguments: { action: 'audit_hard_surface', meshPath: `${DIR}/Missing` }, expected: 'error|ASSET_NOT_FOUND' },
   { scenario: 'Cleanup: the panel actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: LABEL }, expected: 'success' },
   { scenario: 'Cleanup: the user\'s actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: USER }, expected: 'success' },
-  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success' },
+  { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR], force: true }, expected: 'success' },
 ];
 
 runToolTests('compile-hard-surface', testCases);

@@ -85,7 +85,7 @@ const testCases = [
   { scenario: 'Setup: the corridor floor marked Unwalkable', toolName: 'inspect', arguments: { action: 'set_property', actorName: `CEHallFloor_${ts}`, properties: { 'StaticMeshComponent.BodyInstance.bOverrideWalkableSlopeOnInstance': true, 'StaticMeshComponent.BodyInstance.WalkableSlopeOverride.WalkableSlopeBehavior': 'WalkableSlope_Unwalkable' } }, expected: 'success' },
   { scenario: 'ERROR: nobody stands on a floor marked Unwalkable', toolName: 'manage_character', arguments: { action: 'audit_camera_envelope', blueprintPath: HERO, ...HALL }, expected: 'error|NO_STAND_POINTS' },
   { scenario: 'Cleanup: the room', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: TAG }, expected: 'success' },
-  { scenario: 'Cleanup: the Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success' },
+  { scenario: 'Cleanup: the Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR], force: true }, expected: 'success' },
 ];
 
 runToolTests('compile-camera-envelope', testCases);

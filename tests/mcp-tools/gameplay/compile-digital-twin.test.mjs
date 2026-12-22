@@ -62,7 +62,7 @@ const testCases = [
   { scenario: 'ERROR: a Blueprint that is no twin', toolName: 'manage_blueprint', arguments: { action: 'audit_digital_twin', blueprintPath: PLAIN }, expected: 'error|NOT_A_TWIN' },
   { scenario: 'Cleanup: the twins', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [TWIN, 'BP_ClashTwin'] }, expected: 'success' },
   { scenario: 'Cleanup: the targets', toolName: 'control_actor', arguments: { action: 'delete', deleteScope: 'by_tag', tag: TAG }, expected: 'success' },
-  { scenario: 'Cleanup: the Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success' },
+  { scenario: 'Cleanup: the Blueprints', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR], force: true }, expected: 'success' },
 ];
 
 runToolTests('compile-digital-twin', testCases, {});
