@@ -145,7 +145,9 @@ bool HandleBlueprintAddFunction(const FBlueprintActionContext &Context) {
     UK2Node_FunctionEntry *EntryNode = McpBlueprintUtils::FirstNodeOfClass<UK2Node_FunctionEntry>(NewGraph);
     UK2Node_FunctionResult *ResultNode = McpBlueprintUtils::FirstNodeOfClass<UK2Node_FunctionResult>(NewGraph);
 
-    FEngineWire_AddUserPins(EntryNode, Inputs, EGPD_Input);
+    // The entry hands the parameters out. Made as its inputs, they were left out whenever the engine made the node's pins
+    // anew (CanCreateUserDefinedPin), as it does for a parameter of another Blueprint's class when that one compiles.
+    FEngineWire_AddUserPins(EntryNode, Inputs, EGPD_Output);
 
     // A freshly created function graph contains only the entry node; the result
     // node (which owns the function's return-value pins) is created lazily when
