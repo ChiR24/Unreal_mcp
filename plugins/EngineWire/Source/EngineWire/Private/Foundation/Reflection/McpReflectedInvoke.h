@@ -39,13 +39,20 @@ private:
 };
 
 /**
+ * The payload's `arguments` keyed by parameter name: an object as it is, a list in the order Function takes them, null
+ * when there are none. False with OutError for any other value, or a list longer than what it takes.
+ */
+bool McpReadCallArguments(const TSharedPtr<FJsonObject> &Payload, const UFunction *Function,
+                          TSharedPtr<FJsonObject> &OutArgs, FString &OutError);
+
+/**
  * Bind Args onto the function's own parameter chain.
  *
  * Every input parameter is looked up by name; ones the caller omitted are
  * reported through OutUnset so a caller can tell "defaulted to zero" apart from
  * "I passed it". Returns false with OutError set when a supplied argument does
- * not convert to its declared property type — a wrong type is refused rather
- * than quietly becoming the zero value.
+ * not convert to its declared property type, or is none of the function's
+ * parameters — refused rather than quietly becoming the zero value.
  */
 bool McpBindJsonArgsToParams(UFunction *Function,
                              const TSharedPtr<FJsonObject> &Args,

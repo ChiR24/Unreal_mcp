@@ -1,9 +1,55 @@
 #include "Foundation/Reflection/McpReflectedInvoke.h"
 
+#include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "JsonObjectConverter.h"
 #include "UObject/Class.h"
 #include "UObject/Script.h"
 #include "UObject/UnrealType.h"
+
+namespace {
+// What a caller supplies: a return value or a pure out parameter is produced by the call.
+TArray<FProperty *> SuppliedParams(const UFunction *Function) {
+  TArray<FProperty *> Params;
+  for (TFieldIterator<FProperty> It(Function); It && It->HasAnyPropertyFlags(CPF_Parm); ++It) {
+    if (!It->HasAnyPropertyFlags(CPF_ReturnParm) && (!It->HasAnyPropertyFlags(CPF_OutParm) || It->HasAnyPropertyFlags(CPF_ReferenceParm))) {
+      Params.Add(*It);
+    }
+  }
+  return Params;
+}
+
+// "StartStage takes Stage (int32)", or that it takes none.
+FString TakesText(const UFunction *Function) {
+  const FString Names = FString::JoinBy(SuppliedParams(Function), TEXT(", "), [](const FProperty *Each) {
+    return FString::Printf(TEXT("%s (%s)"), *Each->GetName(), *Each->GetCPPType());
+  });
+  return FString::Printf(TEXT("%s takes %s"), *Function->GetName(), Names.IsEmpty() ? TEXT("no arguments") : *Names);
+}
+} // namespace
+
+bool McpReadCallArguments(const TSharedPtr<FJsonObject> &Payload, const UFunction *Function,
+                          TSharedPtr<FJsonObject> &OutArgs, FString &OutError) {
+  const TSharedPtr<FJsonValue> Given = Payload->TryGetField(TEXT("arguments"));
+  const TSharedPtr<FJsonObject> *Named = nullptr;
+  const TArray<TSharedPtr<FJsonValue>> *Listed = nullptr;
+  if (!Given.IsValid() || Given->IsNull()) {
+    return true;
+  }
+  if (Given->TryGetObject(Named)) {
+    OutArgs = *Named;
+    return true;
+  }
+  const TArray<FProperty *> Params = SuppliedParams(Function);
+  if (!Given->TryGetArray(Listed) || Listed->Num() > Params.Num()) {
+    OutError = FString::Printf(TEXT("%s; arguments is an object by those names, or a list in that order. Nothing was called."), *TakesText(Function));
+    return false;
+  }
+  OutArgs = MakeShared<FJsonObject>();
+  for (int32 At = 0; At < Listed->Num(); ++At) {
+    OutArgs->SetField(Params[At]->GetName(), (*Listed)[At]);
+  }
+  return true;
+}
 
 FMcpScopedParamBlock::FMcpScopedParamBlock(UFunction *InFunction)
     : Function(InFunction),
@@ -34,25 +80,15 @@ bool McpBindJsonArgsToParams(UFunction *Function,
     return false;
   }
 
-  for (TFieldIterator<FProperty> It(Function);
-       It && It->HasAnyPropertyFlags(CPF_Parm); ++It) {
-    FProperty *Property = *It;
-    // Return values and pure out parameters are produced by the call, not
-    // supplied to it, so they are never sourced from the caller's arguments.
-    if (Property->HasAnyPropertyFlags(CPF_ReturnParm)) {
-      continue;
-    }
-    if (Property->HasAnyPropertyFlags(CPF_OutParm) &&
-        !Property->HasAnyPropertyFlags(CPF_ReferenceParm)) {
-      continue;
-    }
-
+  int32 Found = 0;
+  for (FProperty *Property : SuppliedParams(Function)) {
     const TSharedPtr<FJsonValue> Value =
         Args.IsValid() ? Args->TryGetField(Property->GetName()) : nullptr;
     if (!Value.IsValid()) {
       OutUnset.Add(MakeShared<FJsonValueString>(Property->GetName()));
       continue;
     }
+    ++Found;
     if (!FJsonObjectConverter::JsonValueToUProperty(
             Value, Property, Property->ContainerPtrToValuePtr<void>(ParamBlock),
             0, 0)) {
@@ -60,6 +96,16 @@ bool McpBindJsonArgsToParams(UFunction *Function,
                                  *Property->GetName(), *Property->GetCPPType());
       return false;
     }
+  }
+  // A name the function does not have was dropped, and the call ran on the zero value in its place and answered success:
+  // {"N": 2} for a parameter Stage opened stage 0.
+  if (Args.IsValid() && Found < Args->Values.Num()) {
+    TArray<FString> Given;
+    for (const auto &Each : Args->Values) {
+      Given.Add(McpJsonKey(Each.Key));
+    }
+    OutError = FString::Printf(TEXT("%s; it was given %s. Nothing was called."), *TakesText(Function), *FString::Join(Given, TEXT(", ")));
+    return false;
   }
   return true;
 }
@@ -82,11 +128,6 @@ bool McpInvokeWithArgs(UObject *Target, UFunction *Function, const TSharedPtr<FJ
     return false;
   }
   FEditorScriptExecutionGuard ScriptGuard;
-  if (Function->ParmsSize == 0) {
-    Target->ProcessEvent(Function, nullptr);
-    OutOutputs = MakeShared<FJsonObject>();
-    return true;
-  }
   // The parameter block is constructed, bound and destroyed through the function's own property chain: a merely
   // zeroed buffer discarded every argument while still reporting success, so a bool argument always arrived false.
   FMcpScopedParamBlock Params(Function);

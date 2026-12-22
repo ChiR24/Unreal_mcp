@@ -245,15 +245,11 @@ bool UEngineWireSubsystem::HandleControlActorCallFunction(
     return true;
   }
 
-  const TSharedPtr<FJsonObject> *ArgsPtr = nullptr;
-  Payload->TryGetObjectField(TEXT("arguments"), ArgsPtr);
-  const TSharedPtr<FJsonObject> Args =
-      (ArgsPtr && ArgsPtr->IsValid()) ? *ArgsPtr : nullptr;
-
+  TSharedPtr<FJsonObject> Args;
   TArray<TSharedPtr<FJsonValue>> Unset;
   TSharedPtr<FJsonObject> Outputs;
   FString BindError;
-  if (!McpInvokeWithArgs(Target, Function, Args, Outputs, Unset, BindError)) {
+  if (!McpReadCallArguments(Payload, Function, Args, BindError) || !McpInvokeWithArgs(Target, Function, Args, Outputs, Unset, BindError)) {
     SendAutomationError(Socket, RequestId, BindError, TEXT("INVALID_ARGUMENT"));
     return true;
   }

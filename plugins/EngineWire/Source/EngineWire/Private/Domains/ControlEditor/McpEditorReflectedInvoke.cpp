@@ -70,15 +70,11 @@ bool UEngineWireSubsystem::HandleInvokeReflectedFunction(
     return true;
   }
 
-  const TSharedPtr<FJsonObject> *ArgsPtr = nullptr;
-  Payload->TryGetObjectField(TEXT("arguments"), ArgsPtr);
-  const TSharedPtr<FJsonObject> Args =
-      (ArgsPtr && ArgsPtr->IsValid()) ? *ArgsPtr : nullptr;
-
+  TSharedPtr<FJsonObject> Args;
   FMcpScopedParamBlock Params(Function);
   TArray<TSharedPtr<FJsonValue>> Unset;
   FString BindError;
-  if (!McpBindJsonArgsToParams(Function, Args, Params.Data(), Unset, BindError)) {
+  if (!McpReadCallArguments(Payload, Function, Args, BindError) || !McpBindJsonArgsToParams(Function, Args, Params.Data(), Unset, BindError)) {
     SendAutomationError(Socket, RequestId, BindError,
                         TEXT("INVALID_ARGUMENT"));
     return true;

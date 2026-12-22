@@ -53,7 +53,7 @@ export const P = {
   className: str('Unreal class name or path to find actors by class.'),
   collisionEnabled: bool('Desired collision enabled state.'),
   functionName: str('Actor function name to call.'),
-  arguments: { description: 'Function arguments (any type).' },
+  arguments: { description: 'The function\'s arguments by parameter name ({"bNewEnabled": true}), or as a list in the order it takes them ([true]). A name it does not have is refused with the ones it takes, and nothing is called.' },
   childActor: str('Child actor name to attach.'),
   parentActor: str('Parent actor name to attach to.'),
   limit: num('Maximum number of actors to return in a list.'),
