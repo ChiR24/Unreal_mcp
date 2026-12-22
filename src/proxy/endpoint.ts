@@ -59,7 +59,9 @@ export interface EndpointChoice {
 const MCP_DIR = ['Saved', 'MCP'];
 const ENDPOINT_FILE = 'Saved/MCP/endpoint.json';
 const text = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
-const integer = (value: unknown): number | undefined => (typeof value === 'number' && Number.isInteger(value) ? value : undefined);
+// Number.isInteger lets only numbers through, so Number() changes nothing. It is there for CodeQL, which does not take that
+// test as proof: without it the port, which goes into the request's URL, raises js/file-access-to-http again.
+const integer = (value: unknown): number | undefined => (Number.isInteger(value) ? Number(value) : undefined);
 
 function readJson(file: string): Record<string, unknown> | undefined {
   try {

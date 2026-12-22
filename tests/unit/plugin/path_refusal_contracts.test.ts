@@ -10,6 +10,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
+import { isTestSource } from './plugin-contract-fixtures.js';
 
 const PRIVATE = join('plugins', 'EngineWire', 'Source', 'EngineWire', 'Private');
 const SECURITY = join(PRIVATE, 'Foundation', 'BridgeHelpers', 'Security');
@@ -166,7 +167,7 @@ describe('a reply keeps a registered content mount readable', () => {
     // Nothing else passes the flag: every other caller sanitizes a finished message, on the thread that answers.
     const flagged = sources
       .filter(({ file, body }) => /SanitizeEngineErrorForResponse\((?:[^(),]|\([^()]*\))+,\s*(?:false|true)\)/u.test(body)
-        && !file.endsWith('ResponseSanitization.h') && !file.startsWith(join(PRIVATE, 'Tests')))
+        && !file.endsWith('ResponseSanitization.h') && !isTestSource(file))
       .map(({ file }) => file);
     expect(flagged).toEqual([join(PRIVATE, 'Domains', 'Log', 'McpLogHandlers.cpp')]);
   });

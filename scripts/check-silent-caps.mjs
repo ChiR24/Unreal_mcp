@@ -20,7 +20,10 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(fileURLToPath(import.meta.url), '..', '..');
 const PLUGINS = join(ROOT, 'plugins');
-const SKIP_DIR = /(^|\/)(Tests?|Generated|ThirdParty|Intermediate|Binaries)(\/|$)/;
+const SKIP_DIR = /(^|\/)(Generated|ThirdParty|Intermediate|Binaries)(\/|$)/;
+// Tests are left out as isTestSource has it (tests/unit/plugin/plugin-contract-fixtures.ts): Domains/Play/Tests is the
+// play-test feature, whose replies are held to this rule like any other.
+const isTest = (rel) => rel.endsWith('Tests.cpp') || (/(^|\/)Tests\//.test(rel) && !/(^|\/)Domains\/Play\/Tests\//.test(rel));
 const LIMIT = String.raw`(?!FMath::)(?:[A-Za-z_][\w:]*?)?(?:Max|Limit|Cap)\w*(?:\([^()]*\))?`;
 const SITES = [
   new RegExp(String.raw`if\s*\(([^;{}]*?(?:\.Num\(\)|\bCount\b|\w+Count\b)\s*(?:>=|==|>)\s*${LIMIT}[^;{}]*?)\)\s*\{?\s*(?:break|continue|return)\b`, 'g'),
@@ -35,7 +38,7 @@ function* sources(dir) {
     const rel = relative(PLUGINS, path).replaceAll('\\', '/');
     if (statSync(path).isDirectory()) {
       if (!SKIP_DIR.test(rel)) yield* sources(path);
-    } else if (name.endsWith('.cpp') && !/Tests?\.cpp$/.test(name)) {
+    } else if (name.endsWith('.cpp') && !isTest(rel)) {
       yield path;
     }
   }

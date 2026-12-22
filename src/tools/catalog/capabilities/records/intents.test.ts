@@ -49,7 +49,7 @@ describe('intent families', () => {
   it('keeps a check that changes only the running game under verify.prove', () => {
     const playOnly = ALL_CAPABILITY_RECORDS.filter((record) => record.availability.editorStates.length > 0
       && record.availability.editorStates.every((state) => state === 'pie')
-      && /\.(?:audit|verify|prove|validate|lint|check|test)_|_playtest$/u.test(String(record.id)));
+      && /(?:\.(?:audit|verify|prove|validate|lint|check|test)_|_playtest$)/u.test(String(record.id)));
     expect(playOnly.map((record) => String(record.id))).toEqual(expect.arrayContaining([
       'manage_ai.run_bot_playtest', 'manage_character.verify_gameplay_camera', 'manage_sequence.verify_photo_mode',
       'manage_networking.test_rollback', 'manage_networking.test_corrections', 'animation_physics.test_collapse',

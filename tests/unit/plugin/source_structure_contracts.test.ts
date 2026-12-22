@@ -5,6 +5,7 @@ import {
 } from 'node:fs';
 import {
   basename,
+  relative,
   resolve,
 } from 'node:path';
 
@@ -14,7 +15,7 @@ import {
   it,
 } from 'vitest';
 
-import { countPureLines } from './plugin-contract-fixtures.js';
+import { countPureLines, isTestSource, pluginSources } from './plugin-contract-fixtures.js';
 
 const pluginSourceRoot = resolve(
   process.cwd(),
@@ -158,11 +159,20 @@ describe('plugin source structure contracts', () => {
     const roots = ['Domains', 'Foundation'].map((part) => resolve(pluginSourceRoot, 'EngineWire', 'Private', part));
     const tempLogs = roots
       .flatMap((root) => listFiles(root))
-      .filter((file) => sourceExtensionPattern.test(file) && !/Tests\.cpp$/u.test(file))
+      .filter((file) => sourceExtensionPattern.test(file) && !isTestSource(relative(pluginSourceRoot, file)))
       .filter((file) => /UE_LOG\(\s*LogTemp\b/u.test(readFileSync(file, 'utf8')))
       .map((file) => basename(file));
 
     expect(tempLogs).toEqual([]);
+  });
+
+  it('names a source file like a test only when it defines one', () => {
+    // The contracts leave tests out by name (isTestSource), so a handler in McpSystemTests.cpp escaped every one of them.
+    const tests = pluginSources().filter((file) => file.endsWith('.cpp') && isTestSource(file));
+    const untested = tests.filter((file) => !/\b(?:IMPLEMENT_\w*AUTOMATION_TEST|(?:BEGIN_)?DEFINE_\w*SPEC)\w*\(/u.test(readFileSync(resolve('plugins', file), 'utf8')));
+
+    expect(untested).toEqual([]);
+    expect(tests.length).toBeGreaterThan(200);
   });
 
   it('gives every ship_readiness check its own sentence', () => {

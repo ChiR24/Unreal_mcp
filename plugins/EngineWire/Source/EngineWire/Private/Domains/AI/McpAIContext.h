@@ -112,7 +112,7 @@ UBehaviorTree* LoadBehaviorTreeOrReply(UEngineWireSubsystem* Self, const FString
 bool SetBPVarDefaultValueAI(UBlueprint* Blueprint, FName VarName, const FString& DefaultValue);
 
 // The query's test at a flat index counted across its options (empty options and tests are not counted), with the option
-// it sits in and its index there when asked; null past the last test (EQS/McpAIEQSContextTests.cpp).
+// it sits in and its index there when asked; null past the last test (EQS/McpAIEQSQueryEdits.cpp).
 UEnvQueryTest* FindEQSTest(UEnvQuery* Query, int32 FlatIndex, int32* OutOptionIndex = nullptr, int32* OutIndexInOption = nullptr);
 
 // EEnvTestFilterType by value: the names configure_test_scoring reads and get_ai_info writes.

@@ -2,7 +2,7 @@
 // proxy finds the editor from Saved/MCP/endpoint.json. Real files in a temp folder; the doctor's editor check is only
 // run against a port nothing listens on (a live editor is checked by hand).
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { PassThrough } from 'node:stream';
 import { join } from 'node:path';
@@ -13,7 +13,7 @@ import { PACKAGE } from '../../src/constants.js';
 import { doctorLines, nodeLine } from '../../src/proxy/doctor.js';
 import { chooseEndpoint, DEFAULT_UPSTREAM, editorState, notConnectedText, orderInflight, probePid, startedBeforeBoot,
   type EndpointFile } from '../../src/proxy/endpoint.js';
-import { launch, mergeJson, runInit, tomlBlock } from '../../src/proxy/init.js';
+import { type InitResult, launch, mergeJson, runInit, tomlBlock } from '../../src/proxy/init.js';
 import { sendsTokenTo, startNativeProxy } from '../../src/proxy/native-proxy.js';
 
 let folder = '';
@@ -36,12 +36,73 @@ describe('init', () => {
   it('keeps the other servers and replaces its own entry', () => {
     const file = join(folder, '.vscode', 'mcp.json');
     mkdirSync(join(folder, '.vscode'));
-    writeFileSync(file, '\uFEFF{"inputs": [], "servers": {"other": {"command": "x"}, "unreal-engine": {"command": "old"}}}');
+    // longer than what is written over it, so nothing of it may be left at the end
+    writeFileSync(file, `\uFEFF{"inputs": [],${' '.repeat(999)}"servers": {"other": {"command": "x"}, "unreal-engine": {"command": "old"}}}`);
     expect(runInit(['vscode', '--write'], { cwd: folder, env, platform: 'win32' }).written).toBe(true);
     const config = read(file);
     expect(config.inputs).toEqual([]);
     expect(config.servers.other).toEqual({ command: 'x' });
     expect(config.servers['unreal-engine']).toEqual({ type: 'stdio', command: 'cmd', args: ['/c', 'npx', '-y', PACKAGE.name] });
+    expect(readFileSync(file, 'utf8').endsWith('}\n')).toBe(true);
+  });
+
+  // root writes a read-only file
+  it.skipIf(process.getuid?.() === 0)('leaves a config it may not write as it is, showing what it should hold', () => {
+    const file = join(folder, '.mcp.json');
+    const held = '{"mcpServers": {"other": {"command": "x"}}}';
+    writeFileSync(file, held);
+    chmodSync(file, 0o444);
+    try {
+      const refused = runInit(['claude', '--write'], { cwd: folder, env, platform: 'linux' });
+      expect(refused).toMatchObject({ ok: false, written: false, file });
+      expect(refused.message).toContain('could not be written');
+      expect(Object.keys(JSON.parse(refused.content).mcpServers)).toEqual(['other', 'unreal-engine']);
+      expect(readFileSync(file, 'utf8')).toBe(held);
+    } finally { chmodSync(file, 0o666); }
+  });
+
+  // prlimit (Linux) stops a file growing at a size, as a full disk does: some of the new text goes in, then no more.
+  it.skipIf(spawnSync('prlimit', ['--version']).status !== 0)('puts back what a config held when the new text does not all fit', () => {
+    const file = join(folder, '.mcp.json');
+    const limit = (...options: string[]) => spawnSync('prlimit', [`--pid=${process.pid}`, ...options], { encoding: 'utf8' });
+    const before = limit('--fsize', '--noheadings', '--output=SOFT').stdout.trim();
+    const writeOver = (held: string, room: number): InitResult => {
+      writeFileSync(file, held);
+      expect(limit(`--fsize=${Buffer.byteLength(held) + room}:`).status).toBe(0);
+      let result: InitResult;
+      let lifted: number | null;
+      try { result = runInit(['claude', '--write'], { cwd: folder, env, platform: 'linux' }); } finally { lifted = limit(`--fsize=${before}:`).status; }
+      expect(lifted).toBe(0);
+      return result;
+    };
+    const held = JSON.stringify({ mcpServers: { other: { command: 'x'.repeat(500) } } });
+    const result = writeOver(held, 10);
+    expect(result).toMatchObject({ ok: false, written: false });
+    expect(result.message).toContain('EFBIG');
+    expect(readFileSync(file, 'utf8')).toBe(held);
+    // a new text that is shorter needs no room at all, letters of two bytes included
+    expect(writeOver(`{"mcpServers": {${' '.repeat(900)}"other": {"command": "${'\u00e9'.repeat(500)}"}}}`, 0).written).toBe(true);
+  });
+
+  it.skipIf(process.platform === 'win32')('writes through a linked config, which stays a link', () => {
+    writeFileSync(join(folder, 'mine.json'), '{}');
+    symlinkSync(join(folder, 'mine.json'), join(folder, '.mcp.json'));
+    expect(runInit(['claude', '--write'], { cwd: folder, env, platform: 'linux' }).written).toBe(true);
+    expect(lstatSync(join(folder, '.mcp.json')).isSymbolicLink()).toBe(true);
+    expect(read(join(folder, 'mine.json')).mcpServers['unreal-engine']).toEqual({ command: 'npx', args: ['-y', PACKAGE.name] });
+  });
+
+  it('makes the config and its folder when there is none', () => {
+    expect(runInit(['cursor', '--write'], { cwd: folder, env, platform: 'linux' }).written).toBe(true);
+    expect(read(join(folder, '.cursor', 'mcp.json')).mcpServers['unreal-engine']).toEqual({ command: 'npx', args: ['-y', PACKAGE.name] });
+  });
+
+  it('leaves a config it cannot read alone, saying why and showing the entry to add by hand', () => {
+    mkdirSync(join(folder, '.mcp.json')); // a folder: reading it fails, and not because it is missing
+    const result = runInit(['claude', '--write'], { cwd: folder, env, platform: 'linux' });
+    expect(result).toMatchObject({ ok: false, written: false, file: join(folder, '.mcp.json') });
+    expect(result.message).toContain('could not be read (EISDIR');
+    expect(JSON.parse(result.content).mcpServers['unreal-engine']).toEqual({ command: 'npx', args: ['-y', PACKAGE.name] });
   });
 
   it('finds the project from a .uproject in the current folder, else says it left it out', () => {
@@ -71,6 +132,45 @@ describe('init', () => {
     expect(readFileSync(file, 'utf8')).toBe('[mcp_servers."unreal-engine".env]\nUE_PROJECT_PATH = "/x"\n');
     expect(tomlBlock('/games/demo', 'win32')).toBe(`[mcp_servers.unreal-engine]\ncommand = "cmd"\nargs = ["/c", "npx", "-y", "${PACKAGE.name}"]\n`
       + '\n[mcp_servers.unreal-engine.env]\nUE_PROJECT_PATH = "/games/demo"\n');
+  });
+
+  // A table appended to any of the first kind gives a file no TOML parser loads; the second kind only looks like it.
+  it('leaves a Codex config alone when it holds the server in any spelling, or an mcp_servers no table can add to', () => {
+    const file = join(folder, '.codex', 'config.toml');
+    mkdirSync(join(folder, '.codex'));
+    const init = (text: string): boolean => {
+      writeFileSync(file, text);
+      return runInit(['codex', '--write'], { cwd: folder, home: folder, env, platform: 'linux' }).ok;
+    };
+    for (const taken of ["[mcp_servers.'unreal-engine']", '[ "mcp_servers" . unreal-engine . env ]', '\uFEFF[mcp_servers.unreal-engine]',
+      '[mcp_servers]\nunreal-engine = { command = "npx" }', '[mcp_servers]\r\nunreal-engine.command = "npx"',
+      'mcp_servers.unreal-engine.command = "npx"', 'mcp_servers = { other = { command = "x" } }',
+      // a header inside a string or a list changes no table, and quotes inside a string open none
+      '[mcp_servers]\nnote = """\n[other]\n"""\nunreal-engine = { command = "npx" }', 'a = \'"""\'\n[mcp_servers.unreal-engine] # \'\'\'\nb = \'"""\'',
+      '[mcp_servers]\nother = { list = [ """x"""", ["y"],\n  ["z"]\n] }\nunreal-engine = { command = "npx" }', '[mcp_servers."unreal\\u002Dengine"]']) {
+      expect(init(taken), taken).toBe(false);
+      expect(readFileSync(file, 'utf8')).toBe(taken);
+    }
+    for (const free of ['[mcp_servers.unreal-engine2]', '# [mcp_servers.unreal-engine]', '[projects."/home/me/unreal-engine"]',
+      '[mcp_servers]\nother = { command = "unreal-engine" }', 'mcp_servers.other.command = "x"',
+      // the name in another table, in none, in a string, or as one quoted key is not the server, nor is one spelled nearly so
+      '"mcp servers" = {}', '["mcp.servers".unreal-engine]', '[unreal-engine]', 'unreal-engine = "x"', '[mcp_servers]\n[features]\nunreal-engine = true', '[profiles.work]\nmcp_servers = { other = { command = "x" } }',
+      'developer_instructions = """\nmcp_servers = {}\n[mcp_servers.unreal-engine]\n"""', '["mcp_servers.unreal-engine"]', 'a = [\n  ["mcp_servers"]\n]\nunreal-engine = 1']) {
+      expect(init(free), free).toBe(true);
+      expect(readFileSync(file, 'utf8')).toBe(`${free}\n\n${tomlBlock(undefined, 'linux')}`);
+    }
+  });
+
+  it('answers with the usage and writes nothing for --project without a folder, or an unknown option', () => {
+    for (const argv of [['claude', '--project', '--write'], ['claude', '--write', '--project'], ['claude', '--write', '--projet', '/x']]) {
+      const result = runInit(argv, { cwd: folder, env, platform: 'linux' });
+      expect(result, argv.join(' ')).toMatchObject({ ok: false, written: false });
+      expect(result.message).toMatch(/'--proje.*\n?.*usage: /su);
+    }
+    expect(readdirSync(folder)).toEqual([]);
+    const project = (argument: string): unknown => JSON.parse(runInit(['claude', argument], { cwd: folder,
+      env: { UE_PROJECT_PATH: '/games/env' }, platform: 'linux' }).content).mcpServers['unreal-engine'].env.UE_PROJECT_PATH;
+    expect([project('--project=/games/demo'), project('--project=')]).toEqual(['/games/demo', '/games/env']); // an empty one is none
   });
 
   it('starts npx through cmd only on Windows', () => {
