@@ -164,6 +164,9 @@ bool HandleWidgetAuthoringPropertyBindings(
             *Candidates[0].ToString(), *ListBindable(Widget->GetClass())), TEXT("NOT_BINDABLE"));
         return true;
     }
+    // A Widget Blueprint that already failed its last compile fails with the binding too, for its own reason. Read
+    // before the getter is built: adding its graph marks the Blueprint dirty, and the refusal then blamed the binding.
+    const bool bWasBroken = WidgetBP->Status == BS_Error;
     UClass* Skeleton = WidgetBP->SkeletonGeneratedClass ? WidgetBP->SkeletonGeneratedClass : WidgetBP->GeneratedClass;
     FName FunctionName;
     FGuid MemberGuid;
@@ -201,8 +204,6 @@ bool HandleWidgetAuthoringPropertyBindings(
             *WidgetBP->GetName(), *Source.ToString()), TEXT("SOURCE_NOT_FOUND"));
         return true;
     }
-    // A Widget Blueprint that already failed its last compile fails with the binding too, for its own reason.
-    const bool bWasBroken = WidgetBP->Status == BS_Error;
     Widget->bIsVariable = true;
     FDelegateEditorBinding Binding;
     Binding.ObjectName = Widget->GetName();

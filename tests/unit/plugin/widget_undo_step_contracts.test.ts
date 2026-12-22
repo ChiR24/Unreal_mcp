@@ -194,4 +194,11 @@ describe('a binding that does not compile', () => {
   it('takes its step back instead of leaving an add and a remove in the history', () => {
     expect(bindings).toMatch(/if \(!FMcpOwnTransaction::TakeBackHanded\(\)\)\s*\{\s*WidgetBP->Bindings\.Remove\(Binding\);/u);
   });
+
+  // Adding the getter's graph marks the Blueprint dirty: read after it, a Blueprint that was already broken looked
+  // sound, and the refusal blamed the binding (BINDING_INVALID) for the Blueprint's own error.
+  it('knows whether the Blueprint was already broken before its getter is built', () => {
+    expect(bindings.indexOf('const bool bWasBroken = WidgetBP->Status == BS_Error;')).toBeGreaterThan(-1);
+    expect(bindings.indexOf('const bool bWasBroken = WidgetBP->Status == BS_Error;')).toBeLessThan(bindings.indexOf('Generated = BuildGetter('));
+  });
 });
