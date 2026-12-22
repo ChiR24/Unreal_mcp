@@ -134,9 +134,10 @@ TSharedPtr<FJsonObject> CreateConnectLink(const TSharedPtr<FJsonObject>& Args)
 	Out->SetArrayField(TEXT("scopes"), RemoteToolStrings(Choice.Scopes));
 	Out->SetArrayField(TEXT("folders"), RemoteToolStrings(Choice.Paths));
 	Out->SetStringField(TEXT("message"), FString::Printf(
-		TEXT("Paste this link within %d %s into ChatGPT (Plugins, +, Add custom MCP server, as its Server URL with OAuth) or "
-			"claude.ai (Customize, Connectors, Add custom connector). The first app that uses it is signed in; then it works for no one else."),
-		FMath::RoundToInt32(Minutes), FMath::RoundToInt32(Minutes) == 1 ? TEXT("minute") : TEXT("minutes")));
+		TEXT("The first app that uses this link is signed in and may %s; then it works for no one else. Paste it within %d %s into "
+			"ChatGPT (Plugins, +, Add custom MCP server, as its Server URL with OAuth) or claude.ai (Customize, Connectors, "
+			"Add custom connector)."),
+		*McpRemoteStore::InWords(Choice), FMath::RoundToInt32(Minutes), FMath::RoundToInt32(Minutes) == 1 ? TEXT("minute") : TEXT("minutes")));
 	return Out;
 }
 

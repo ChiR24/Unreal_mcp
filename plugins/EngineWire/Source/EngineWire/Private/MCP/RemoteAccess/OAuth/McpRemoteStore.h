@@ -138,6 +138,8 @@ namespace McpRemoteStore
 	bool ParsePaths(const FString& Typed, TArray<FString>& OutPaths, FString& OutProblem);
 	/** ParsePaths' folders, or none when it refuses: empty means no limit only for blank text. */
 	TArray<FString> CleanPaths(const FString& Typed);
+	/** What a choice lets an app do, for the owner to read: "look and make changes, only in /Game/Levels". */
+	FString InWords(const FMcpRemoteChoice& Choice);
 }
 
 #if WITH_DEV_AUTOMATION_TESTS

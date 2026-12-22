@@ -27,12 +27,11 @@ FString ConnectAppsField(const TSharedPtr<FJsonObject>& Object, const TCHAR* Fie
 	return Object.IsValid() && Object->TryGetStringField(Field, Value) ? Value : FString();
 }
 
-// A connected app: its name, what it may do and where, and its last call.
+// A connected app: its name, what it may do and where, and its last call in this computer's time.
 FString ConnectAppsLine(const FMcpRemoteGrant& App)
 {
-	return FString::Printf(TEXT("%s: %s%s. Last used %s UTC."), *App.ClientName, *FString::Join(App.Choice.Scopes, TEXT(", ")),
-		App.Choice.Paths.Num() > 0 ? *(TEXT(", in ") + FString::Join(App.Choice.Paths, TEXT(", "))) : TEXT(""),
-		*FDateTime::FromUnixTimestamp(App.LastUsedAt).ToString(TEXT("%Y-%m-%d %H:%M")));
+	return FString::Printf(TEXT("%s may %s. Last used %s."), *App.ClientName, *McpRemoteStore::InWords(App.Choice),
+		*FText::AsDateTime(FDateTime::FromUnixTimestamp(App.LastUsedAt), EDateTimeStyle::Medium, EDateTimeStyle::Short).ToString());
 }
 
 TSharedRef<STextBlock> ConnectAppsText(const TAttribute<FText>& Text, bool bHeading = false)
