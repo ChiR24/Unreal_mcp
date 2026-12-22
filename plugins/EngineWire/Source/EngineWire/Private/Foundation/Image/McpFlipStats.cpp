@@ -89,7 +89,7 @@ TArray<FColor> Magma(const TArray<float>& Error)
     return Out;
 }
 
-TArray<FRegion> Regions(const TArray<float>& Error, const FIntPoint& Size, float Threshold, int32 MaxRegions, int32 MinPixels)
+TArray<FRegion> Regions(const TArray<float>& Error, const FIntPoint& Size, float Threshold, int32 MaxRegions, int32 MinPixels, int32* OutFound)
 {
     TArray<FRegion> Out;
     if (Error.Num() != Size.X * Size.Y || Error.Num() == 0)
@@ -160,6 +160,7 @@ TArray<FRegion> Regions(const TArray<float>& Error, const FIntPoint& Size, float
         }
     }
     Out.Sort([](const FRegion& A, const FRegion& B) { return A.ErrorMass > B.ErrorMass; });
+    if (OutFound) *OutFound = Out.Num(); // every region found, so a caller can say how many were cut (regionsTruncated)
     if (Out.Num() > MaxRegions)
     {
         Out.SetNum(MaxRegions);

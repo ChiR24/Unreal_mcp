@@ -192,7 +192,13 @@ FLandmarkSolve PlaceOnGrid(const FLandmarkPlan& Plan)
     {
         for (int32 Round = 0; Round < 200; ++Round)
         {
-            Params.Seconds = FMath::Max(0.1, Ends - FPlatformTime::Seconds());
+            Params.Seconds = Ends - FPlatformTime::Seconds();
+            if (Params.Seconds < 0.05)
+            {
+                Out.bTimedOut = true;
+                Out.Why = FString::Printf(TEXT("no layout walked within %.1f s (%d walk cuts, %d nav cuts)"), Plan.Seconds, Out.WalkCuts, Out.NavCuts);
+                return Out;
+            }
             const McpCpSat::FResult R = McpCpSat::Solve(M, Params);
             if (R.Status == McpCpSat::EStatus::Infeasible)
             {
@@ -200,7 +206,7 @@ FLandmarkSolve PlaceOnGrid(const FLandmarkPlan& Plan)
                 for (const int32 Lit : R.Core)
                 {
                     const int32 K = PairLiteral.IndexOfByKey(Lit);
-                    Named.Add(K == INDEX_NONE ? FString() : FString::Printf(TEXT("'%s' with '%s'"), *Plan.Landmarks[Pairs[K].X].Name, *Plan.Landmarks[Pairs[K].Y].Name));
+                    if (K != INDEX_NONE) Named.Add(FString::Printf(TEXT("'%s' with '%s'"), *Plan.Landmarks[Pairs[K].X].Name, *Plan.Landmarks[Pairs[K].Y].Name));
                 }
                 Out.Why = Out.NavCuts > 0 ? FString::Printf(TEXT("every layout the pairs allow leaves a landmark off the nav mesh walked from the roads (%d walk cuts, %d nav cuts)"), Out.WalkCuts, Out.NavCuts)
                         : Out.WalkCuts > 0 ? FString::Printf(TEXT("every layout the pairs allow walls a landmark off from the roads (%d walk cuts)"), Out.WalkCuts)
@@ -210,7 +216,7 @@ FLandmarkSolve PlaceOnGrid(const FLandmarkPlan& Plan)
             if (!R.HasSolution())
             {
                 Out.bTimedOut = true;
-            Out.Why = FString::Printf(TEXT("CP-SAT found no layout within %.1f s (%s, %d walk cuts, %d nav cuts)"), Plan.Seconds, McpCpSat::StatusName(R.Status), Out.WalkCuts, Out.NavCuts);
+                Out.Why = FString::Printf(TEXT("CP-SAT found no layout within %.1f s (%s, %d walk cuts, %d nav cuts)"), Plan.Seconds, McpCpSat::StatusName(R.Status), Out.WalkCuts, Out.NavCuts);
                 return Out;
             }
             At.Reset();

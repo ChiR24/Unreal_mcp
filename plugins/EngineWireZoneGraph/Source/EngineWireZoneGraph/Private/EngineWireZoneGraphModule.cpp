@@ -46,7 +46,13 @@ class FEngineWireZoneGraphModule final : public IModuleInterface
 {
 public:
 	virtual void StartupModule() override { Environment.Register(); }
-	virtual void ShutdownModule() override { Environment.Unregister(); }
+	virtual void ShutdownModule() override
+	{
+		Environment.Unregister();
+#if MCP_HAS_ZONEGRAPH && MCP_HAS_MASS
+		McpLaneAgents::StopWatches();  // a watch left ticking would call into this module's code once it is unloaded
+#endif
+	}
 
 private:
 	FMcpActionPack Environment{TEXT("build_environment"), {

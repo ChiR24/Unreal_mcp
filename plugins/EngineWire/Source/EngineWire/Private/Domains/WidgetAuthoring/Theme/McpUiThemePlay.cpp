@@ -29,8 +29,9 @@ void Rgb(const FString &Path, const FLinearColor &Color, TArray<FString> &Out) {
 }
 } // namespace
 
-TArray<FString> PlayFacts(const TArray<UWidgetBlueprint *> &Widgets, TArray<McpPlayTests::FSpawn> &OutSpawns) {
+TArray<FString> PlayFacts(const TArray<UWidgetBlueprint *> &Widgets, TArray<McpPlayTests::FSpawn> &OutSpawns, int32 &OutOmitted) {
   TArray<FString> Out;
+  OutOmitted = 0;
   for (UWidgetBlueprint *Widget : Widgets) {
     if (!Widget->WidgetTree || !Widget->GeneratedClass) {
       continue;
@@ -55,10 +56,12 @@ TArray<FString> PlayFacts(const TArray<UWidgetBlueprint *> &Widgets, TArray<McpP
       } else if (const UBorder *Border = Cast<UBorder>(Each); Border && !DrawsArt(Border->Background) && !BorderDrawsNothing(*Border)) {
         Rgb(At + TEXT(".BrushColor"), MCP_UBORDER_GET_BRUSH_COLOR(Border), Out);
       }
-      if (Out.Num() >= MaxFacts) {
-        return Out;
-      }
     }
+  }
+  // The play test checks the first MaxFacts; the reply counts the rest (playTestFactsOmitted).
+  if (Out.Num() > MaxFacts) {
+    OutOmitted = Out.Num() - MaxFacts;
+    Out.SetNum(MaxFacts);
   }
   return Out;
 }

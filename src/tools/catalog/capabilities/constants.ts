@@ -27,4 +27,7 @@ export type IntentFamily = (typeof INTENT_FAMILIES)[number];
 export const DEFAULT_STRING_MAX_LENGTH = 1023;
 export const CODE_MAX_LENGTH = 1048576;
 export const PROSE_MAX_LENGTH = 65536;
+// manage_asset import's sourceData: the base64 of the most one call may send (McpImportUpload::MaxBytes, 3 MiB), so the
+// call fits the 5 MiB body the native transport reads (McpHttpBody::MaxBodySize).
+export const UPLOAD_MAX_LENGTH = 4194304;
 

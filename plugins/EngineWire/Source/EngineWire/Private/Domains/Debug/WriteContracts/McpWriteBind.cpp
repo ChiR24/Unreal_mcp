@@ -43,6 +43,7 @@ void Walk(const TSharedPtr<FJsonObject>& Object, const FString& Path, const FStr
     }
     for (const auto& Pair : Object->Values)
     {
+        // mcp-cap: bound (a trace binds at most MaxScopes element scopes of one call; no reply lists the scopes)
         if (!Pair.Value.IsValid() || Out.Num() >= MaxScopes)
         {
             return;
@@ -60,6 +61,7 @@ void Walk(const TSharedPtr<FJsonObject>& Object, const FString& Path, const FStr
         const FString ScopePath = JoinScope(Path, Prefix + Key + TEXT("[]"));
         for (const TSharedPtr<FJsonValue>& Item : Pair.Value->AsArray())
         {
+            // mcp-cap: bound (a trace binds at most MaxScopes element scopes of one call; no reply lists the scopes)
             if (Out.Num() >= MaxScopes)
             {
                 return;

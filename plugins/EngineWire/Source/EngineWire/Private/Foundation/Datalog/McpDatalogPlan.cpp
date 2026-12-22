@@ -1,7 +1,9 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // Planning a rule (McpDatalog.h): the order its body runs in, and the checks a program passes before it is evaluated
-// (each literal can run, each head variable is bound, each aggregate's group is known).
+// (each literal can run, each head variable is bound, each aggregate's group is known). Planning is spent as evaluation
+// is (McpDatalogBudget.cpp): a plan looks at every literal again after each it places, and a rule has one for each of its
+// literals, so the time of a long body is its length's cube and more.
 
 #include "Foundation/Datalog/McpDatalog.h"
 
@@ -10,7 +12,7 @@
 
 namespace McpDatalog
 {
-TArray<int32> FEngine::Plan(const FRule& Rule, const TArray<FLiteral>& Body, int32 At, TBitArray<> Bound, bool& bUnsafe)
+TArray<int32> FEngine::Plan(const FRule& Rule, const TArray<FLiteral>& Body, int32 At, TBitArray<> Bound, bool& bUnsafe) const
 {
 	bUnsafe = false;
 	TArray<int32> Order;
@@ -35,7 +37,13 @@ TArray<int32> FEngine::Plan(const FRule& Rule, const TArray<FLiteral>& Body, int
 			for (int32 Index = 0; Index < Body.Num(); ++Index)
 			{
 				const FLiteral& Literal = Body[Index];
-				if (Done[Index] || (Literal.Kind == FLiteral::EKind::Atom && !Literal.bNegated))
+				const bool bSkip = Done[Index] || (Literal.Kind == FLiteral::EKind::Atom && !Literal.bNegated);
+				if (!Spend(bSkip ? 1 : PlanSteps))
+				{
+					bUnsafe = true;
+					return Order;
+				}
+				if (bSkip)
 				{
 					continue;
 				}
@@ -109,10 +117,19 @@ FString FEngine::Prepare()
 			Code(Agg.Body);
 		}
 		RangeHints(Rule);
+		const FString BadPattern = CheckPatterns(Rule);
+		if (!BadPattern.IsEmpty())
+		{
+			return BadPattern;
+		}
 	}
 	for (FRule& Rule : Rules)
 	{
 		const FString Name = Rels[Rule.Head.Rel].Name;
+		const auto TooLong = [this, &Rule, &Name]()
+		{
+			return FString::Printf(TEXT("line %d: the rule for %s is too long to plan (%s): derive parts of its body into relations of their own."), Rule.Line, *Name, *StopWhy);
+		};
 		// Each aggregate's body, with the variables it shares with the rest of the rule (its groups) bound.
 		TArray<int32> Outside;
 		const auto Collect = [&Rule](const FLiteral& Literal, TArray<int32>& Out)
@@ -160,6 +177,10 @@ FString FEngine::Prepare()
 			for (const int32 Var : Agg.Group) Bound[Var] = true;
 			bool bUnsafe = false;
 			Agg.Plan = Plan(Rule, Agg.Body, INDEX_NONE, Bound, bUnsafe);
+			if (!StopWhy.IsEmpty())
+			{
+				return TooLong();
+			}
 			if (bUnsafe)
 			{
 				return FString::Printf(TEXT("line %d: an aggregate in the rule for %s is unsafe: each variable of a negation or a comparison in it must be bound by an atom of its body."),
@@ -185,6 +206,10 @@ FString FEngine::Prepare()
 		// The body as a whole, from scratch: every literal can run, and the head's variables end bound.
 		bool bUnsafe = false;
 		const TArray<int32> Order = Plan(Rule, Rule.Body, INDEX_NONE, TBitArray<>(false, Rule.Vars), bUnsafe);
+		if (!StopWhy.IsEmpty())
+		{
+			return TooLong();
+		}
 		TBitArray<> After(false, Rule.Vars);
 		for (const int32 Index : Order)
 		{
@@ -204,6 +229,10 @@ FString FEngine::Prepare()
 		for (int32 At = 0; At < Rule.Body.Num(); ++At)
 		{
 			Rule.DeltaPlans.Add(Plan(Rule, Rule.Body, At, TBitArray<>(false, Rule.Vars), bUnsafe));
+			if (!StopWhy.IsEmpty())
+			{
+				return TooLong();
+			}
 		}
 	}
 	return FString();

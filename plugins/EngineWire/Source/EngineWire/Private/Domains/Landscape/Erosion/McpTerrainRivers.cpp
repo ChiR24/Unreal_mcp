@@ -62,7 +62,7 @@ TArray<int32> RiverKeep(const TArray<FVector>& Points, double Tolerance, double 
 }
 } // namespace
 
-TArray<FRiver> Rivers(const FGrid& Grid, const FFlow& Flow, double AreaCm2, int32 Max, double VerticalCm)
+TArray<FRiver> Rivers(const FGrid& Grid, const FFlow& Flow, double AreaCm2, int32 Max, double VerticalCm, int32* OutFound)
 {
     struct FRun
     {
@@ -116,9 +116,14 @@ TArray<FRiver> Rivers(const FGrid& Grid, const FFlow& Flow, double AreaCm2, int3
     }
     Runs.StableSort([](const FRun& A, const FRun& B) { return A.Catchment > B.Catchment; });
 
+    if (OutFound)
+    {
+        *OutFound = Runs.Num();
+    }
     TArray<FRiver> Out;
     for (FRun& Run : Runs)
     {
+        // mcp-cap: reported (OutFound: the erode reply's riverCount and riversTruncated)
         if (Out.Num() >= Max)
         {
             break;

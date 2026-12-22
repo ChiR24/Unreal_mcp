@@ -204,6 +204,10 @@ bool ReadObject(const UClass &Class, const void *Object, FSpec &Out, FString &Ou
     R.Name = Phases[I];
     R.Below = Below[I];
     R.Transition = Transition[I];
+    if (Transition[I] < 0) {
+      OutWhy = FString::Printf(TEXT("phase %s's transition (%d steps) is negative"), *R.Name, Transition[I]);
+      return false;
+    }
     if (Length[I] < 1 || Start[I] < 0 || Start[I] + Length[I] > LoopAttack.Num()) {
       OutWhy = FString::Printf(TEXT("phase %s's loop (start %d, length %d) is not within BossLoopAttack (%d slots)"), *R.Name, Start[I], Length[I], LoopAttack.Num());
       return false;

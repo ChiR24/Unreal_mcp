@@ -51,6 +51,20 @@ bool FSouffleParser::Fail(const FString& What)
 	return false;
 }
 
+bool FSouffleParser::Deeper(TFunctionRef<bool()> Inner)
+{
+	const TGuardValue<int32> Nested(Nesting, Nesting + 1);
+	// mcp-cap: input (refused with the line and the limit)
+	return Nesting > MaxDepth ? Fail(FString::Printf(TEXT("it nests more than %d deep"), MaxDepth)) : Inner();
+}
+
+bool FSouffleParser::Spell(int64 Literals)
+{
+	Spelled += Literals;
+	// mcp-cap: input (refused with the line and what to write instead)
+	return Spelled <= MaxSpelled || Fail(FString::Printf(TEXT("its ( ; ) alternatives multiply to more than %lld literals: derive each group into a relation of its own"), static_cast<int64>(MaxSpelled)));
+}
+
 FString FSouffleParser::Describe(const FTok& Tok)
 {
 	switch (Tok.Kind)

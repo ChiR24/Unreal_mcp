@@ -56,6 +56,7 @@ TArray<TSharedPtr<FJsonValue>> DrawnOver(const FViewMeasure& Frame, const TArray
     TArray<TSharedPtr<FJsonValue>> Rows;
     for (const TPair<FString, int32>& Entry : Counts)
     {
+        // mcp-cap: sample (before and after name the DrawnLimit actors covering most of a region, each with its share)
         if (Rows.Num() == DrawnLimit)
         {
             break;
@@ -227,6 +228,7 @@ TSharedPtr<FJsonObject> CompareFrames(const FString& Name, const FSavedView& Sav
     Out->SetNumberField(TEXT("changed"), FMath::RoundToDouble(1000.0 * Changed / FMath::Max(Blocks, 1)) / 10.0);
     Out->SetNumberField(TEXT("regionCount"), Regions.Num());
     Out->SetArrayField(TEXT("regions"), Rows);
+    Out->SetBoolField(TEXT("regionsTruncated"), Rows.Num() < Regions.Num());
     Out->SetNumberField(TEXT("brightnessShift"), FMath::RoundToDouble(100.0 * (LumaNow - LumaBefore) / (255.0 * FMath::Max(Now.Luma.Num(), 1))) / 100.0);
     return Out;
 }

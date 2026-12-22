@@ -1,8 +1,10 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "Domains/AI/Tactics/McpTactics.h"
+#include "Domains/AI/Tactics/McpTacticsPlan.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Dom/JsonObject.h"
 #include "Math/RandomStream.h"
 #include "Misc/AutomationTest.h"
 
@@ -108,6 +110,52 @@ bool FMcpTacticsTest::RunTest(const FString &Parameters) {
     Agreed += Got.bProved && Got.Covered == BestCovered && FMath::IsNearlyEqual(Got.Total, BestTotal, 1e-6) ? 1 : 0;
   }
   TestEqual(TEXT("the search finds the best of every assignment in 60 random squads"), Agreed, 60);
+
+  // Suppressive fire: 0.6 s on, 0.9 s off, from the frame the order turns to suppress.
+  FSpec Fire;
+  FFire F;
+  const auto At = [&](bool bSuppress, double Now) {
+    FireStep(Fire, bSuppress, Now, F);
+    return F.bFiring;
+  };
+  TestFalse(TEXT("no fire without the order"), At(false, 5.0));
+  TestTrue(TEXT("the burst starts with the order"), At(true, 10.0) && F.Since == 10.0);
+  TestTrue(TEXT("and runs its 0.6 s"), At(true, 10.59));
+  TestFalse(TEXT("then pauses"), At(true, 10.61) || At(true, 11.49));
+  TestTrue(TEXT("the next burst comes 1.5 s after the first"), At(true, 11.51) && F.Since == 10.0);
+  TestFalse(TEXT("a new order stops it"), At(false, 11.6));
+  TestTrue(TEXT("suppressing again starts a burst at once"), At(true, 12.2) && F.Since == 12.2);
+  // The pose: crouched at rest under an order, standing to fire, to move, or with no order.
+  TestTrue(TEXT("in cover at rest: crouched"), CrouchStep(Fire, int32(EOrder::Cover), 5.0, false));
+  TestFalse(TEXT("firing: up over the cover"), CrouchStep(Fire, int32(EOrder::Suppress), 0.0, true));
+  TestTrue(TEXT("in the pause: back down"), CrouchStep(Fire, int32(EOrder::Suppress), 0.0, false));
+  TestFalse(TEXT("on the move: standing"), CrouchStep(Fire, int32(EOrder::Advance), 300.0, false));
+  TestFalse(TEXT("no order: standing"), CrouchStep(Fire, int32(EOrder::Hold), 0.0, false));
+  FSpec Upright = Fire;
+  Upright.bCrouchInCover = false;
+  TestFalse(TEXT("crouching off: standing"), CrouchStep(Upright, int32(EOrder::Cover), 0.0, false));
+  return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpTacticsProofCountsTest, "EngineWire.AI.SquadTacticsProofCounts",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// Known answers: unsent, planStates is 200 and fireFrames 600; whole numbers in range read as sent; a fraction, a number
+// past the range or past 32 bits is refused, never cast.
+bool FMcpTacticsProofCountsTest::RunTest(const FString &Parameters) {
+  const auto Read = [](double PlanStates, double FireFrames, int32 &OutPlan, int32 &OutFire) {
+    const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+    if (PlanStates >= -1.0e300) Payload->SetNumberField(TEXT("planStates"), PlanStates);
+    if (FireFrames >= -1.0e300) Payload->SetNumberField(TEXT("fireFrames"), FireFrames);
+    FString Why;
+    return McpTactics::ReadProofCounts(Payload, OutPlan, OutFire, Why);
+  };
+  int32 Plan = -1, Fire = -1;
+  TestTrue(TEXT("unsent reads the defaults"), Read(-2.0e300, -2.0e300, Plan, Fire) && Plan == 200 && Fire == 600);
+  TestTrue(TEXT("whole numbers in range read as sent"), Read(2000.0, 0.0, Plan, Fire) && Plan == 2000 && Fire == 0);
+  TestFalse(TEXT("a fraction is refused"), Read(2.5, 600.0, Plan, Fire));
+  TestFalse(TEXT("past the range is refused"), Read(200.0, 20001.0, Plan, Fire));
+  TestFalse(TEXT("past 32 bits is refused"), Read(1.0e12, 600.0, Plan, Fire));
+  TestFalse(TEXT("below 0 is refused"), Read(-1.0, 600.0, Plan, Fire));
   return true;
 }
 #endif

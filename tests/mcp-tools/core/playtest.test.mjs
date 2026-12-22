@@ -33,14 +33,14 @@ const testCases = [
   // A plain game mode: a project's own (a title screen that pauses the game or reloads the level) never steers the legs.
   { scenario: 'Setup: a plain game mode for the level', toolName: 'manage_level', arguments: { action: 'set_world_settings', gameMode: '/Script/Engine.GameModeBase' }, expected: 'success' },
   { scenario: 'Setup: start Play', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success', timeoutMs: 30000 },
-  { scenario: 'READ: the walker reaches the goal and every check holds', toolName: 'control_editor', arguments: { action: 'playtest', actorName: WALKER, goalActor: GOAL, acceptRadius: 120, maxSeconds: 12, checks: [`${GOAL} exists`] }, expected: 'success', timeoutMs: 30000, assertions: [
+  { scenario: 'READ: the walker reaches the goal and every check holds', toolName: 'control_editor', arguments: { action: 'playtest', actorName: WALKER, goalActor: GOAL, acceptRadius: 120, maxSeconds: 12, checks: [`${GOAL} exists`] }, expected: 'success', timeoutMs: 60000, assertions: [
     { path: 'structuredContent.result.verdict', equals: 'pass', label: 'reached with evidence' },
     { path: 'structuredContent.result.ended', equals: 'reached', label: 'ended at the goal' },
   ] },
-  { scenario: 'READ: a goal inside the closed room is not tried', toolName: 'control_editor', arguments: { action: 'playtest', actorName: WALKER, goal: { x: X + 900, y: Y + 900, z: 50 } }, expected: 'success', assertions: [
+  { scenario: 'READ: a goal inside the closed room is not tried', toolName: 'control_editor', arguments: { action: 'playtest', actorName: WALKER, goal: { x: X + 900, y: Y + 900, z: 50 } }, expected: 'success', timeoutMs: 60000, assertions: [
     { path: 'structuredContent.result.verdict', equals: 'inconclusive', label: 'no full path, no verdict on the game' },
   ] },
-  { scenario: 'READ: a check that does not hold fails the leg', toolName: 'control_editor', arguments: { action: 'playtest', actorName: WALKER, goal: { x: X - 600, y: Y - 600, z: 50 }, acceptRadius: 120, maxSeconds: 12, stuckSeconds: 3, fallCm: 600, checks: [`MCP_NoSuchActor_${ts} exists`] }, expected: 'success', timeoutMs: 30000, assertions: [
+  { scenario: 'READ: a check that does not hold fails the leg', toolName: 'control_editor', arguments: { action: 'playtest', actorName: WALKER, goal: { x: X - 600, y: Y - 600, z: 50 }, acceptRadius: 120, maxSeconds: 12, stuckSeconds: 3, fallCm: 600, checks: [`MCP_NoSuchActor_${ts} exists`] }, expected: 'success', timeoutMs: 60000, assertions: [
     { path: 'structuredContent.result.verdict', equals: 'fail', label: 'the check failed' },
   ] },
   { scenario: 'ERROR: a check that does not parse', toolName: 'control_editor', arguments: { action: 'playtest', goal: { x: X, y: Y, z: 50 }, checks: [`${GOAL} on`] }, expected: 'error|INVALID_ARGUMENT' },

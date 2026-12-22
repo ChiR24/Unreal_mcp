@@ -263,7 +263,7 @@ export const ASSET_QUERY_RECORDS: readonly RecordSpec[] = [
       engine: str('incremental or clingo.'),
       incremental: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'What the incremental engine did: mode (full or incremental), packagesRetaken, factsCame, factsWent, derivedChanged, overdeleted, rederived, factsHeld, strata, takeMs, evaluateMs.' },
       sinceLastCall: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'came and went: the findings that appeared and disappeared since the previous call, laid out as findings is.' },
-      incrementalSkipped: str('Why the incremental engine could not read the rules, when clingo ran instead.'),
+      incrementalSkipped: str('Why the incremental engine could not read the rules, or stopped past its work budget, when clingo ran instead.'),
     }, ['success']),
     READ, READ_POLICY, MEDIUM,
     { topics: ['chunk dependencies', 'cross chunk references', 'pak chunk', 'broken references', 'missing references', 'dependency cycles', 'circular dependencies', 'unused assets', 'blast radius', 'what breaks if I change', 'datalog', 'project audit', 'custom asset query'],

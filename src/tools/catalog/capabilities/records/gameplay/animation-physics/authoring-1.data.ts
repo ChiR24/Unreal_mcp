@@ -211,6 +211,7 @@ export const ANIM_AUTHORED_1: readonly CapabilityRecordSource[] = [
       links: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Each link: from (output pin) and to (input pin).' },
       elements: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Hierarchy elements in order (up to 500): type (Bone, Null, Control, Curve ...), name and parent.' },
       elementCount: num('All hierarchy elements.'),
+      elementsTruncated: bool('More elements than the 500 listed (elementCount says how many).'),
       compiled: bool('Whether the rig is compiled and up to date.'),
       nodeNames: { type: 'array', items: { type: 'string' }, description: 'With a node that is not there: the nodes there are.' },
       graphs: { type: 'array', items: { type: 'string' }, description: 'With a graph that is not there: the graphs the rig has.' },
@@ -233,6 +234,7 @@ export const ANIM_AUTHORED_1: readonly CapabilityRecordSource[] = [
     outputProps: {
       units: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Matching units sorted by struct name: unit (the object path add_unit takes), name and category.' },
       matched: num('Units that match.'),
+      truncated: bool('More units match than limit listed.'),
     },
     outputRequired: ['units', 'matched'] }),
 ];

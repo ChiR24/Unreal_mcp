@@ -3,7 +3,7 @@
 // landing; an attic over the landing) with doors, a window, stairs from the living room and a ramp from the landing is
 // laid as floors, walls, ceilings, roofs and steps that share no volume, and every room is walked to from outside its
 // front door, built of cubes or of planes; labels follow the patterns given; a dry run lays nothing; a door wider than its wall, stairs in rooms too
-// small, a ramp that cuts its room apart, rooms that overlap and a mesh that is not there are refused; with solid the shell is one watertight Manifold mesh, its openings cut, walked on the level nav mesh, and a solid of planes is refused. (tests/mcp-tools/world/compile-floor-plan.test.mjs)
+// small, a ramp that cuts its room apart, rooms that overlap and a mesh that is not there are refused; with solid the shell is one watertight Manifold mesh, its openings cut, walked on the level nav mesh, and a solid of planes is refused; a room program is laid by CP-SAT (every room joined to the entrance) and proved, and a program that cannot fill its footprint or be laid is refused; each opening comes back as cut, and a bath 2 m deep is walked to while a closet with no door is not. (tests/mcp-tools/world/compile-floor-plan.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
 
@@ -30,6 +30,18 @@ const house = {
   stairs: [{ from: 'Living', to: 'Landing' }, { from: 'Landing', to: 'Attic', kind: 'ramp', slopeDeg: 30 }],
   labels: { wall: '{name}_Wall_S{storey}_{n:03}', stairs: '{name}_Step_{room}_{n}' },
 };
+// A room program: the rooms each storey needs, laid by CP-SAT into the plan.
+const programHouse = {
+  footprint: { x: 1200, y: 800 },
+  rooms: [
+    { name: 'Hall', areaM2: 20, outside: true }, { name: 'Living', areaM2: 44, outside: true }, { name: 'Kitchen', areaM2: 32, outside: true },
+    { name: 'Landing', storey: 1, areaM2: 30 }, { name: 'Bed1', storey: 1, areaM2: 26, outside: true }, { name: 'Bed2', storey: 1, areaM2: 24, outside: true }, { name: 'Bath', storey: 1, areaM2: 16 },
+  ],
+  adjacent: [['Hall', 'Living']],
+  entrance: { room: 'Hall', side: '-Y' },
+  stairs: [{ from: 'Living', to: 'Landing' }],
+  budgetSeconds: 30,
+};
 const roomRow = (name) => ({ path: 'structuredContent.result.proof.rooms', includesObject: { room: name, reached: true }, label: `${name} walked to` });
 
 const testCases = [
@@ -44,6 +56,13 @@ const testCases = [
     { path: 'structuredContent.result.counts.roof', gte: 2, label: 'a roof over the bedroom and one over the attic' },
     { path: 'structuredContent.result.pieces', includesObject: { label: `${HOUSE}_Wall_S1_001`, kind: 'wall', storey: 1 }, label: 'labelled by the pattern (the first wall laid: the footing where the stairwell meets the outer wall)' },
     { path: 'structuredContent.result.pieces', includesObject: { label: `${HOUSE}_Step_Living_1`, kind: 'stairs', room: 'Living' }, label: 'a step named for its room' },
+    { path: 'structuredContent.result.openings', length: 6, label: 'every opening as cut' },
+    { path: 'structuredContent.result.openings', includesObject: { kind: 'window', room: 'Living', side: '+Y', wallAlong: 'X', widthCm: 150, heightCm: 120, sillCm: 90 }, label: 'the window as asked' },
+    { path: 'structuredContent.result.openings', includesObject: { kind: 'door', between: { 0: 'Hall', 1: 'Kitchen' }, widthForAgent: true, wallAlong: 'Y' }, label: 'a door given no width made as wide as the nav agent passes' },
+    { path: 'structuredContent.result.openings.2.room', equals: 'Hall', label: 'the front door, in the order asked' },
+    { path: 'structuredContent.result.openings.2.at.0', equals: 1500300, label: 'in the middle of the hall\'s south wall' },
+    { path: 'structuredContent.result.openings.2.at.1', equals: -600000, label: 'on the wall line' },
+    { path: 'structuredContent.result.openings.2.at.2', equals: 0, label: 'at the floor' },
     { path: 'structuredContent.result.navigation.holds', equals: true, label: 'the level navigation holds the shell' },
     { path: 'structuredContent.result.navigation.layersPerTile', gte: 4, label: 'three storeys and a roof stack at least 4 layers' },
     { path: 'structuredContent.result.proof.rules.level_navigation.failed', equals: 0, label: 'judged' },
@@ -95,6 +114,16 @@ const testCases = [
     { path: 'structuredContent.result.counts.roof', gte: 2, label: 'the roofs laid' },
     { path: 'structuredContent.result.proof.rules.no_overlap.failed', equals: 0, label: 'eaves overlapping nothing' },
   ] },
+  // A bath 2 m deep (1.8 m inside its walls) is walked to through its door; a closet with none is not.
+  { scenario: 'DRY RUN: a bath 2 m deep off the hall is walked to', toolName: 'build_environment', arguments: { action: 'compile_floor_plan', name: `${HOUSE}_Bath`, location: { x: 1500000, y: -540000, z: 0 }, storeys: [{ rooms: [room('Hall', 0, 0, 400, 300), room('Bath', 0, 300, 400, 500)] }], openings: [{ room: 'Hall', side: '-Y' }, { between: ['Hall', 'Bath'] }], dryRun: true }, expected: 'success', assertions: [
+    roomRow('Bath'),
+    { path: 'structuredContent.result.proof.rules.reach.failed', equals: 0, label: 'both rooms reached' },
+  ] },
+  { scenario: 'DRY RUN: a closet with no door is not walked to', toolName: 'build_environment', arguments: { action: 'compile_floor_plan', name: `${HOUSE}_Closet`, location: { x: 1500000, y: -540000, z: 0 }, storeys: [{ rooms: [room('Hall', 0, 0, 400, 300), room('Closet', 0, 300, 400, 500)] }], openings: [{ room: 'Hall', side: '-Y' }], dryRun: true }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.proof.rooms', includesObject: { room: 'Closet', reached: false }, label: 'the closet shut' },
+    { path: 'structuredContent.result.proof.rules.reach.failed', equals: 1, label: 'named as the one room not reached' },
+    { path: 'structuredContent.result.verdict', equals: 'fail', label: 'fail' },
+  ] },
   { scenario: 'ERROR: a tread shallower than 15 cm', toolName: 'build_environment', arguments: { ...house, treadCm: 10, dryRun: true }, expected: 'error' },
   { scenario: 'ERROR: a solid house of planes', toolName: 'build_environment', arguments: { ...house, name: `${HOUSE}_SolidPlanes`, meshPath: '/Engine/BasicShapes/Plane.Plane', solid: true }, expected: 'error|SOLID_FAILED' },
   { scenario: 'ERROR: a door wider than its wall', toolName: 'build_environment', arguments: { ...house, openings: [{ between: ['Hall', 'Kitchen'], widthCm: 400 }], stairs: [], dryRun: true }, expected: 'error|OPENING_DOES_NOT_FIT' },
@@ -102,6 +131,29 @@ const testCases = [
   { scenario: 'ERROR: a ramp placed so it cuts the landing apart', toolName: 'build_environment', arguments: { ...house, stairs: [house.stairs[0], { ...house.stairs[1], at: { x: 170, y: 600 }, direction: '+X', widthCm: 160 }], dryRun: true }, expected: 'error|STAIRS_DO_NOT_FIT' },
   { scenario: 'ERROR: rooms that overlap', toolName: 'build_environment', arguments: { action: 'compile_floor_plan', storeys: [{ rooms: [room('A', 0, 0, 500, 500), room('B', 400, 0, 900, 500)] }], dryRun: true }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a mesh that is not there', toolName: 'build_environment', arguments: { ...house, meshPath: '/Game/NoSuch/Mesh.Mesh', dryRun: true }, expected: 'error|MESH_NOT_FOUND' },
+  { scenario: 'PROGRAM: a two-storey house laid by CP-SAT from the rooms it needs', toolName: 'build_environment', arguments: { action: 'compile_floor_plan', name: `${HOUSE}_Program`, location: { x: 1500000, y: -560000, z: 0 }, program: programHouse }, expected: 'success', timeoutMs: 120000, assertions: [
+    { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved' },
+    { path: 'structuredContent.result.layout.solver', equals: 'cp-sat', label: 'laid by CP-SAT' },
+    { path: 'structuredContent.result.layout.entrance.side', equals: '-Y', label: 'the entrance on the side asked' },
+    { path: 'structuredContent.result.layout.rooms', length: 7, label: 'every room laid' },
+    { path: 'structuredContent.result.layout.doors', includesObject: ['Hall', 'Living'], label: 'the door asked' },
+    { path: 'structuredContent.result.layout.optimal', equals: true, label: 'the least miss proved by CP-SAT' },
+    { path: 'structuredContent.result.layout.missM2', lte: 12, label: 'the areas asked missed by at most 12 m2 in all (the living room and landing must hold a 9 m flight with its landings)' },
+    { path: 'structuredContent.result.proof.rules.no_overlap.failed', equals: 0, label: 'no two pieces share volume' },
+    { path: 'structuredContent.result.proof.rules.reach.failed', equals: 0, label: 'every room reached' },
+    ...['Hall', 'Living', 'Kitchen', 'Landing', 'Bed1', 'Bed2', 'Bath'].map(roomRow),
+    { path: 'structuredContent.result.stairs.0.from', equals: 'Living', label: 'the flight placed' },
+    { path: 'structuredContent.result.timing.redone', equals: 0, label: 'laid off the game thread, the level still' },
+    { path: 'structuredContent.result.timing.gameThread.hops', gte: 1, label: 'the probe world built in a hop back' },
+    { path: 'structuredContent.result.timing.gameThread.readMs', lte: 200, label: 'the game thread only reads the call' },
+  ] },
+  { scenario: 'ERROR: a program whose rooms cannot fill the footprint', toolName: 'build_environment', arguments: { action: 'compile_floor_plan', program: { ...programHouse, rooms: programHouse.rooms.map((r) => (r.name === 'Living' ? { ...r, areaM2: 90 } : r)) }, dryRun: true }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: a program no layout holds (a side longer than the footprint)', toolName: 'build_environment', arguments: { action: 'compile_floor_plan', program: { ...programHouse, rooms: programHouse.rooms.map((r) => (r.name === 'Bath' ? { ...r, minSideCm: 900 } : r)) }, dryRun: true }, expected: 'error|NO_LAYOUT' },
+  { scenario: 'ERROR: a program seed past a 32-bit whole number', toolName: 'build_environment', arguments: { action: 'compile_floor_plan', program: { ...programHouse, seed: 2 ** 40 }, dryRun: true }, expected: 'error|OUT_OF_RANGE|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: a program room larger than the footprint', toolName: 'build_environment', arguments: { action: 'compile_floor_plan', program: { ...programHouse, rooms: programHouse.rooms.map((r) => (r.name === 'Bath' ? { ...r, areaM2: 1e300, minAreaM2: 1 } : r)) }, dryRun: true }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: a program flight deeper than the footprint', toolName: 'build_environment', arguments: { action: 'compile_floor_plan', treadCm: 1e9, program: programHouse, dryRun: true }, expected: 'error|STAIRS_DO_NOT_FIT' },
+  { scenario: 'ERROR: a program and storeys both', toolName: 'build_environment', arguments: { ...house, program: programHouse, dryRun: true }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'Cleanup: the program house', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: `mcp.floorplan:${HOUSE}_Program` }, expected: 'success' },
   { scenario: 'Cleanup: the house', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: `mcp.floorplan:${HOUSE}` }, expected: 'success' },
   { scenario: 'Cleanup: the solid house', toolName: 'control_actor', arguments: { action: 'delete_by_tag', tag: `mcp.floorplan:${HOUSE}_Solid` }, expected: 'success' },
 ];

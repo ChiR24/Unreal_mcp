@@ -6,7 +6,8 @@
 //   2. rederive: each fact taken out that a rule still derives in one step from what is left is put back;
 //   3. insert: what the facts that came (or the negated facts that went) and the facts put back derive is added,
 //      propagated semi-naively inside the stratum;
-// and the stratum's net change is noted (Plus, Minus) for the strata above it.
+// and the stratum's net change is noted (Plus, Minus) for the strata above it. Every set a fact goes into or out of
+// (Now, the deltas, Gone, Added, Plus and Minus) spends its hashing (Insert, Erase), and each round its making.
 
 #include "Foundation/Datalog/McpDatalog.h"
 
@@ -34,9 +35,9 @@ void FEngine::Update(int32 Stratum, FChanges& Changes)
 	{
 		for (const TPair<int32, FTuple>& Each : Pending)
 		{
-			if (Now[Each.Key].Contains(Each.Value) && Gone.FindOrAdd(Each.Key).Add(Each.Value))
+			if (Now[Each.Key].Contains(Each.Value) && Insert(Gone.FindOrAdd(Each.Key), Each.Value))
 			{
-				Into.FindOrAdd(Each.Key).Add(Each.Value);
+				Insert(Into.FindOrAdd(Each.Key), Each.Value);
 			}
 		}
 		Pending.Reset();
@@ -78,6 +79,7 @@ void FEngine::Update(int32 Stratum, FChanges& Changes)
 					Pairs.Add(Agg.Group[At]);
 					Pairs.Add(Group[At]);
 				}
+				Spend(InsertSteps);
 				Keys.Add(Pairs);
 			}
 		}
@@ -100,13 +102,13 @@ void FEngine::Update(int32 Stratum, FChanges& Changes)
 			Suspect(Frontier);
 		}
 	}
-	while (Frontier.Num() > 0)
+	while (Frontier.Num() > 0 && Spend(RoundSteps))
 	{
 		TMap<int32, FRelation> Next;
 		for (const int32 Index : Mine)
 		{
 			const FRule& Rule = Rules[Index];
-			for (int32 At = 0; At < Rule.Body.Num(); ++At)
+			for (int32 At = 0; At < Rule.Body.Num() && Spend(1); ++At)
 			{
 				FRelation* Delta = Same(Rule.Body[At]) ? Frontier.Find(Rule.Body[At].Rel) : nullptr;
 				if (Delta)
@@ -122,7 +124,7 @@ void FEngine::Update(int32 Stratum, FChanges& Changes)
 	{
 		for (const FTuple& Tuple : Each.Value.All)
 		{
-			Now[Each.Key].Remove(Tuple);
+			Erase(Now[Each.Key], Tuple);
 		}
 		Changes.Overdeleted += Each.Value.Num();
 	}
@@ -136,7 +138,7 @@ void FEngine::Update(int32 Stratum, FChanges& Changes)
 			bool bFound = false;
 			for (const int32 Index : Mine)
 			{
-				if (Rules[Index].Head.Rel == Each.Key && !bFound)
+				if (Spend(1) && Rules[Index].Head.Rel == Each.Key && !bFound)
 				{
 					Join(Rules[Index], INDEX_NONE, nullptr, EView::Now, &Tuple, [&bFound](const FTuple&) { bFound = true; return false; });
 				}
@@ -150,8 +152,8 @@ void FEngine::Update(int32 Stratum, FChanges& Changes)
 	Frontier.Reset();
 	for (const TPair<int32, FTuple>& Each : Back)
 	{
-		Now[Each.Key].Add(Each.Value);
-		Frontier.FindOrAdd(Each.Key).Add(Each.Value);
+		Insert(Now[Each.Key], Each.Value);
+		Insert(Frontier.FindOrAdd(Each.Key), Each.Value);
 	}
 	Changes.Rederived += Back.Num();
 
@@ -161,10 +163,10 @@ void FEngine::Update(int32 Stratum, FChanges& Changes)
 	{
 		for (const TPair<int32, FTuple>& Each : Pending)
 		{
-			if (Now[Each.Key].Add(Each.Value))
+			if (Insert(Now[Each.Key], Each.Value))
 			{
-				Added.FindOrAdd(Each.Key).Add(Each.Value);
-				Into.FindOrAdd(Each.Key).Add(Each.Value);
+				Insert(Added.FindOrAdd(Each.Key), Each.Value);
+				Insert(Into.FindOrAdd(Each.Key), Each.Value);
 			}
 		}
 		Pending.Reset();
@@ -192,13 +194,13 @@ void FEngine::Update(int32 Stratum, FChanges& Changes)
 			Land(Frontier);
 		}
 	}
-	while (Frontier.Num() > 0)
+	while (Frontier.Num() > 0 && Spend(RoundSteps))
 	{
 		TMap<int32, FRelation> Next;
 		for (const int32 Index : Mine)
 		{
 			const FRule& Rule = Rules[Index];
-			for (int32 At = 0; At < Rule.Body.Num(); ++At)
+			for (int32 At = 0; At < Rule.Body.Num() && Spend(1); ++At)
 			{
 				FRelation* Delta = Same(Rule.Body[At]) ? Frontier.Find(Rule.Body[At].Rel) : nullptr;
 				if (Delta)

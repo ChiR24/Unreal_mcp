@@ -21,7 +21,7 @@ const VIEWING = {
 
 const FLIP_OUTPUT = {
   type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true,
-  description: 'The FLIP comparison: metric (LDR-FLIP or HDR-FLIP), mean, weightedMedian, weightedFirstQuartile, weightedThirdQuartile (each pixel weighted by its own error), p95, p99, min, max, shareAbove {0.1, 0.25, 0.5} (fraction of pixels), pixelsPerDegree, for HDR toneMapper, startExposure, stopExposure and exposures, regions (areas above regionThreshold, largest error first: box {x, y, width, height}, pixels, share, meanError, maxError, actors drawn there) and files {errorMap (the magma error map PNG), test (the frame compared)}.',
+  description: 'The FLIP comparison: metric (LDR-FLIP or HDR-FLIP), mean, weightedMedian, weightedFirstQuartile, weightedThirdQuartile (each pixel weighted by its own error), p95, p99, min, max, shareAbove {0.1, 0.25, 0.5} (fraction of pixels), pixelsPerDegree, for HDR toneMapper, startExposure, stopExposure and exposures, regions (areas above regionThreshold, largest error first: box {x, y, width, height}, pixels, share, meanError, maxError, actors drawn there; at most 8, with regionCount and regionsTruncated when more were found) and files {errorMap (the magma error map PNG), test (the frame compared)}.',
 } as const;
 
 export const LOOK_RECORDS: readonly CapabilityRecordSource[] = [

@@ -189,7 +189,7 @@ struct FAsk
     TArray<uint64> SpeciesZones;               // per species, as FGrowSpec::SpeciesZones
 };
 
-// Zoning (McpVegetationZones.cpp): the plan's E3 foliage zoning, the area laid in zones by wave function collapse
+// Zoning (McpVegetationZones.cpp): foliage zoning, the area laid in zones by wave function collapse
 // (McpZones) before the competition, each species growing only in its own zones.
 
 /** Zone cells of CellCm over Area, each measured at its centre on Ground; OutMap holds the grid, its zones unset. */

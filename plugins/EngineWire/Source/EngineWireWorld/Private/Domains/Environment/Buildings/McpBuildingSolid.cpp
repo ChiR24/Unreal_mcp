@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// compile_building's solid (McpBuilding.h, plan E12): the solved kit's pieces, each at the transform it would be
+// compile_building's solid (McpBuilding.h): the solved kit's pieces, each at the transform it would be
 // spawned at, united by Manifold booleans into one watertight shell, a piece that is not closed (a wall panel with no
 // back) first closed by the exact repair. Two things are measured that the face audit cannot: that the shell is a
 // closed oriented manifold crossing itself nowhere, and how much volume the pieces share (their volumes summed less

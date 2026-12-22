@@ -28,8 +28,10 @@ FString ShaderSettings(UMaterial& Material);
 FString SignatureOf(const FMcpEGraph& Graph, const FRead& Read);
 /** Groups of two or more materials with one signature; OutDuplicates counts the shader maps merging would save. */
 TArray<TSharedPtr<FJsonValue>> Groups(const FMcpEGraph& Graph, TArray<FRead>& Reads, int32& OutDuplicates);
-/** The materials a request names (assetPaths, or a folder). */
-bool Collect(const TSharedPtr<FJsonObject>& Payload, TArray<UMaterial*>& Out, FString& OutError);
+/** The materials a request names (assetPaths, or a folder: at most its limit, OutNotRead counting the folder's rest). */
+bool Collect(const TSharedPtr<FJsonObject>& Payload, TArray<UMaterial*>& Out, FString& OutError, int32& OutNotRead);
+/** materialsNotRead and truncated on a reply, when a folder held more materials than its limit. */
+void ReportNotRead(const TSharedPtr<FJsonObject>& Out, int32 NotRead);
 /** Lowers every material into Graph and saturates it; false with an error. */
 bool ReadAll(const TArray<UMaterial*>& Materials, const FLowerOptions& Options, const FMcpRunnerLimits& Limits, FMcpEGraph& Graph,
 	TArray<FRead>& Out, FMcpRunReport& OutReport, TArray<FString>& OutSkipped);

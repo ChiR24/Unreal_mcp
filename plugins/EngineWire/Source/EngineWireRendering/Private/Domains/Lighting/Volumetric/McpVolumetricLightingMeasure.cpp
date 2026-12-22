@@ -49,6 +49,9 @@ FPoints SurfacePoints(UWorld &World, const FVector &At, const FRotator &Turn, fl
 }
 
 double ShaftShare(UWorld &World, ALight &Key, const FVector &At, const FRotator &Turn, float Fov) {
+  if (!Key.GetLightComponent()) {
+    return 0.0; // a light actor whose component was removed casts no shafts
+  }
   ULightComponent &C = *Key.GetLightComponent();
   const float Was = C.VolumetricScatteringIntensity;
   World.SendAllEndOfFrameUpdates();

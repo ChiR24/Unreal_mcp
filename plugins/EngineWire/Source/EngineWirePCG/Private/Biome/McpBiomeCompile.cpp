@@ -230,7 +230,7 @@ bool HandleCompileBiome(UEngineWireSubsystem* Bridge, const FString& RequestId, 
     Request.Sightlines = Spec.Sightlines;
     Request.Seed = Spec.Seed;
     Request.MaxInstances = Spec.MaxInstances;
-    // The landmarks first, by their relations (plan E1); the plants then grow round them.
+    // The landmarks first, by their relations; the plants then grow round them.
     FLandmarkSolve Laid;
     const TSharedPtr<FJsonObject> Layout = MakeShared<FJsonObject>();
     if (Spec.Landmarks.Num() > 0 && !LayLandmarks(World, Spec, Request, Laid, Layout))

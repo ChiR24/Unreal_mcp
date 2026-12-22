@@ -2,6 +2,7 @@
 
 #include "Common/McpActorStore.h"
 
+#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Engine/Blueprint.h"
 #include "Engine/World.h"

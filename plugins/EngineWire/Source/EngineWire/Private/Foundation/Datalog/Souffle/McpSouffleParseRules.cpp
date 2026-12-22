@@ -92,7 +92,12 @@ bool FSouffleParser::Conjunction(TArray<TArray<FLiteral>>& OutAlternatives)
 		{
 			++At;
 			TArray<TArray<FLiteral>> Inner;
-			if (!Disjunction(Inner) || !Expect(TEXT(")")))
+			if (!Deeper([&]() { return Disjunction(Inner); }) || !Expect(TEXT(")")))
+			{
+				return false;
+			}
+			const auto Held = [](const TArray<TArray<FLiteral>>& Ways) { int64 N = 0; for (const TArray<FLiteral>& Way : Ways) N += 1 + Way.Num(); return N; };
+			if (!Spell(Held(Product) * Inner.Num() + Held(Inner) * Product.Num()))
 			{
 				return false;
 			}
@@ -110,7 +115,7 @@ bool FSouffleParser::Conjunction(TArray<TArray<FLiteral>>& OutAlternatives)
 			continue;
 		}
 		FLiteral Literal;
-		if (!Lit(Literal))
+		if (!Lit(Literal) || !Spell(Product.Num()))
 		{
 			return false;
 		}
@@ -234,7 +239,7 @@ bool FSouffleParser::Aggregate(FTerm Result, FLiteral& Out)
 	if (IsPunct(TEXT("{")))
 	{
 		++At;
-		if (!Disjunction(Alternatives) || !Expect(TEXT("}")))
+		if (!Deeper([&]() { return Disjunction(Alternatives); }) || !Expect(TEXT("}")))
 		{
 			return false;
 		}

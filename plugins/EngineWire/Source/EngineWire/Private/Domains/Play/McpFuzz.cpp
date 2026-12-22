@@ -98,7 +98,7 @@ TArray<const FProperty*> InputsOf(const UFunction* Function)
 
 // The functions named (a parent's included), else the Blueprint's own that take inputs; every value is chosen up front.
 bool PlanCalls(const TSharedPtr<FJsonObject>& Payload, const UBlueprint* Blueprint, UWorld* World, AActor* Target, TArray<FPlan>& Out,
-               FString& OutError)
+               int32& OutNotTried, FString& OutError)
 {
     TArray<FName> Names;
     for (const FString& Each : McpHandlerUtils::GetStringArrayField(Payload, TEXT("functions")))
@@ -128,8 +128,13 @@ bool PlanCalls(const TSharedPtr<FJsonObject>& Payload, const UBlueprint* Bluepri
         FPlan Plan;
         Plan.Function = Function;
         Plan.Inputs = Function ? InputsOf(Function) : TArray<const FProperty*>();
-        if (!Function || (!bNamed && Plan.Inputs.Num() == 0) || Out.Num() >= MaxFunctions)
+        if (!Function || (!bNamed && Plan.Inputs.Num() == 0))
         {
+            continue;
+        }
+        if (Out.Num() >= MaxFunctions)
+        {
+            ++OutNotTried; // the reply's functionsNotTried, with truncated
             continue;
         }
         for (const FProperty* Input : Plan.Inputs)
@@ -156,6 +161,11 @@ FString Summary(const FJsonObject& Result, int32 Functions)
               : Stopped == TEXT("deadline")           ? TEXT(" Stopped after 20 s: name the functions not reached to call them.")
               : Stopped == TEXT("target_destroyed")   ? TEXT(" Stopped: a call destroyed the actor (stoppedBy).")
                                                       : TEXT(" Stopped: Play is ending after a call (stoppedBy).");
+    }
+    if (Result.HasField(TEXT("functionsNotTried")))
+    {
+        Text += FString::Printf(TEXT(" %d more function(s) were not tried (at most %d a call): name them with functions."),
+                                static_cast<int32>(Result.GetNumberField(TEXT("functionsNotTried"))), MaxFunctions);
     }
     return Text;
 }
@@ -196,7 +206,8 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
                       "debugger. Remove them (Debug > Delete All Breakpoints in its editor), then call again."), *Blueprint->GetName()));
     }
     TArray<FPlan> Plans;
-    if (!PlanCalls(Payload, Blueprint, World, Target, Plans, Error))
+    int32 NotTried = 0;
+    if (!PlanCalls(Payload, Blueprint, World, Target, Plans, NotTried, Error))
     {
         return Refuse(TEXT("FUNCTION_NOT_FOUND"), Error);
     }
@@ -218,6 +229,11 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     {
         return Line.StartsWith(TEXT("[LogScriptCore]")) || Line.StartsWith(TEXT("[LogScript]")) || Line.Contains(TEXT("Blueprint Runtime Error"));
     });
+    if (NotTried > 0)
+    {
+        Result->SetNumberField(TEXT("functionsNotTried"), NotTried);
+        Result->SetBoolField(TEXT("truncated"), true);
+    }
     Result->SetStringField(TEXT("target"), TargetName);
     Result->SetStringField(TEXT("blueprintPath"), Blueprint->GetOutermost()->GetName());
     Bridge.SendAutomationResponse(Socket, RequestId, true, Summary(*Result, Plans.Num()), Result);
