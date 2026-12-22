@@ -195,13 +195,16 @@ void UEngineWireSubsystem::SendAutomationResponse(
         McpChangeJournal::AddChangedPackages(RequestId, EffectiveResult);
         // A request that changed assets and left no undo step says so. Silent, its reply read as undoable like any
         // other: a component added to a Blueprint was once edited outside any transaction, and the undo sent after
-        // it took back the variable the call before had added. A new asset is the plain case: undo deletes none.
+        // it took back the variable the call before had added. A new asset is the plain case: undo deletes none. One whose
+        // undo step held all it did and kept none set what was there already.
         if (bUndoKnown && EffectiveResult->HasField(TEXT("changedPackages")) && !EffectiveResult->HasField(TEXT("undo")))
         {
+            const bool bOutside = McpChangeJournal::ChangedOutsideUndo(McpChangeJournal::JournalState().WarnUntil).Num() > 0;
             const TSharedRef<FJsonObject> Undo = MakeShared<FJsonObject>();
             Undo->SetBoolField(TEXT("undoable"), false);
-            Undo->SetStringField(TEXT("reasonCode"), TEXT("NO_UNDO_STEP"));
-            Undo->SetStringField(TEXT("reason"), TEXT("This call changed assets outside any undo step: control_editor undo would revert the call before it."));
+            Undo->SetStringField(TEXT("reasonCode"), bOutside ? TEXT("NO_UNDO_STEP") : TEXT("NOTHING_CHANGED"));
+            Undo->SetStringField(TEXT("reason"), FString(bOutside ? TEXT("This call changed assets outside any undo step") : TEXT("What this call set matched what was there, so it left no undo step"))
+                + TEXT(": control_editor undo would revert the call before it."));
             EffectiveResult->SetObjectField(TEXT("undo"), Undo);
         }
         // A play world paused by the game (a title screen, a pause menu) or by control_editor pause moves nothing: a

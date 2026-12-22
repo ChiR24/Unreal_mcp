@@ -52,7 +52,7 @@ private:
 
 // The step a batch of component operations has open. An operation that compiles (an added component, for the
 // operations after it) ends the step so far before the compile and begins the next after it, so a batch leaves one
-// step more than it has such operations, and the reply's undo block counts them.
+// step more than it has such operations, which one undo takes back together.
 struct FMcpScsBatchStep {
   // Blueprint is recorded in every step (nothing is marked dirty by that), so undoing any of them names it as needing
   // a compile: the step after an added component moved and configured it, and the first undo said nothing of that.

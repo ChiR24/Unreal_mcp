@@ -4,6 +4,7 @@
 #include "Core/Journal/McpChangeJournalState.h"
 #include "Misc/AutomationTest.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
+#include "ScopedTransaction.h"
 #include "UObject/Package.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpChangeJournalDirtyTest, "EngineWire.Core.ChangeJournal.MarkedDirty",
@@ -37,6 +38,27 @@ bool FMcpChangeJournalDirtyTest::RunTest(const FString& Parameters)
     AssetsChangedBy(TEXT("journal-dirty-test"), Changed);
     TestTrue(TEXT("marked dirty inside a request it is an asset the call changed"), Changed.Contains(Path));
     EndRequest();
+
+    // Which of its changes no undo takes back. The asset has unsaved edits by now, where a step that records it before an
+    // edit (Modify(false), nothing changed yet) once read as a change.
+    const auto Outside = [&](const bool bStep, const bool bTransactional, const bool bEdit)
+    {
+        BeginRequest(TEXT("journal-outside-test"), TEXT("inspect journal_outside_test"));
+        const uint64 Before = State.Seq;
+        {
+            const TUniquePtr<FScopedTransaction> Step = bStep ? MakeUnique<FScopedTransaction>(FText::FromString(TEXT("Mcp Journal Test"))) : nullptr;
+            bTransactional ? Material->SetFlags(RF_Transactional) : Material->ClearFlags(RF_Transactional);
+            Material->Modify(bEdit);
+        }
+        const bool bOutside = ChangedOutsideUndo(Before).Contains(Path);
+        EndRequest();
+        return bOutside;
+    };
+    TestFalse(TEXT("recorded by a step and left alone it is no change"), Outside(true, true, false));
+    TestFalse(TEXT("nor with no step open"), Outside(false, true, false));
+    TestFalse(TEXT("changed in a step that holds it, undo takes that back"), Outside(true, true, true));
+    TestTrue(TEXT("an object no step can hold is changed outside undo"), Outside(true, false, true));
+    TestTrue(TEXT("and so is one changed with no step open"), Outside(false, true, true));
 
     State.Entries.RemoveAll([](const FJournalEntry& Kept) { return Kept.Path == Path; });
     Reindex(State);

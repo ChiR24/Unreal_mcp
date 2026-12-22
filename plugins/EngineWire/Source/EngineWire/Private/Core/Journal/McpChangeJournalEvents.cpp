@@ -11,6 +11,7 @@
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Editor.h"
 #include "GameFramework/Actor.h"
+#include "Misc/ITransaction.h"
 #include "Misc/PackageName.h"
 #include "Misc/ScopeLock.h"
 #include "Modules/ModuleManager.h"
@@ -111,6 +112,7 @@ void OnMarkedDirty(UPackage* Package, bool /*bWasDirty*/)
     if (IsJournalledPackage(Name) && !Name.Contains(TEXT("/__External")))
     {
         Touch(PackageEntry(Package->GetFName()), JournalModified);
+        JournalState().MarkedInStep = GUndo ? GUndo->GetContext().TransactionId : FGuid(); // which NoteHeld asks
     }
 }
 

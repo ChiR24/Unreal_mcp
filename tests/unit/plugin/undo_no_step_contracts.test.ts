@@ -1,7 +1,7 @@
 // A reply's undo block says whether control_editor undo reverts the call. A call that changed assets outside any
 // transaction (a new asset; then also a component added to a Blueprint) carried no block, so it read as undoable like
 // any other, and the undo sent after it took back the call BEFORE it. Such a reply now says undoable false,
-// NO_UNDO_STEP.
+// NO_UNDO_STEP; one whose undo step held all it did and kept none set what was there already, NOTHING_CHANGED.
 
 import { readFileSync } from 'node:fs';
 
@@ -17,7 +17,8 @@ describe('a call that changed assets and left no undo step', () => {
     expect(responses).toContain('const bool bUndoKnown = McpUndoLedger::Describe(RequestId, EffectiveResult);');
     expect(responses).toContain(
       'if (bUndoKnown && EffectiveResult->HasField(TEXT("changedPackages")) && !EffectiveResult->HasField(TEXT("undo")))');
-    expect(responses).toContain('Undo->SetStringField(TEXT("reasonCode"), TEXT("NO_UNDO_STEP"));');
+    expect(responses).toContain('const bool bOutside = McpChangeJournal::ChangedOutsideUndo(McpChangeJournal::JournalState().WarnUntil).Num() > 0;');
+    expect(responses).toContain('Undo->SetStringField(TEXT("reasonCode"), bOutside ? TEXT("NO_UNDO_STEP") : TEXT("NOTHING_CHANGED"));');
     // After the journal named the changed packages, which the check reads.
     expect(responses.indexOf('McpChangeJournal::AddChangedPackages(RequestId, EffectiveResult);'))
       .toBeLessThan(responses.indexOf('TEXT("NO_UNDO_STEP")'));

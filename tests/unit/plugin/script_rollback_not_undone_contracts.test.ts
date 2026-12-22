@@ -22,7 +22,8 @@ describe('what a script step changed outside any undo step', () => {
     expect(dispatch.indexOf('const FGuid TopBefore = UndoTop();')).toBeLessThan(dispatch.indexOf('Subsystem.RunHandlerInProcess('));
     expect(dispatch.indexOf('NoteOutsideUndo(SeqBefore, TopBefore);')).toBeGreaterThan(dispatch.indexOf('Subsystem.RunHandlerInProcess('));
     expect(rollback).toMatch(/if \(UndoTop\(\) != TopBefore\)\s*\{\s*return;/u);
-    expect(rollback).toContain('if (!Entry.bActor && !Entry.bLevel && Entry.LastSeq > SeqBefore)');
+    // A refused step had an undo step open that held its edit and kept nothing: its assets were named as not undone.
+    expect(rollback).toContain('for (const FString& Package : McpChangeJournal::ChangedOutsideUndo(SeqBefore))');
   });
 
   it('leaves out the assets the run created, which cleanupCall names', () => {

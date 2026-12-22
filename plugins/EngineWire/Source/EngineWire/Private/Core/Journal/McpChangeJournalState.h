@@ -75,6 +75,10 @@ struct FJournalEntry
     /** When the journal last heard it added, and last heard it removed or deleted (0: never). */
     uint64 AddedSeq = 0;
     uint64 RemovedSeq = 0;
+    /** When a Modify() inside a request last told of a change to it that the open undo step held, and of one no open step
+     *  did (0: never): NoteHeld. */
+    uint64 HeldSeq = 0;
+    uint64 UnheldSeq = 0;
     /** The clients whose calls changed it (at most 8, the oldest given up), each with its latest change. */
     TArray<FJournalClient> Clients;
     /** An actor's package when the journal first saw it (a World Partition actor's own): a deleted actor's stays known. */
@@ -110,6 +114,8 @@ struct FJournalState
     /** What each request did to each row it touched, by request id, then the row's path. Kept across the request's
      *  brackets (a reply sent later, inside RunLatentReply, opens new ones) until its reply (ForgetTouches). */
     TMap<FString, TMap<FString, FRequestRow>> RequestEvents;
+    /** The undo step that was open when an asset was last marked dirty inside a request (not valid: none was). */
+    FGuid MarkedInStep;
 };
 
 FJournalState& JournalState();
@@ -124,6 +130,12 @@ int32 PackageEntry(FName PackageName);
 FJournalEntry& Touch(int32 Index, uint8 Event);
 /** True for a package the running request itself made and renamed away (McpChangeJournalRequest.cpp): no change of its. */
 bool MadeAndGone(const FJournalEntry& Made);
+/** Inside a request, a Modify() of an asset's object: whether undo takes its change back, noted in the asset's entry
+ *  (McpChangeJournalRequest.cpp). False, nothing noted, for a level actor or its component. */
+bool NoteHeld(const UObject* Object);
+/** The assets the running request changed after change After that no undo takes back (McpChangeJournalRequest.cpp): a new,
+ *  renamed or deleted one, one only saved, and one changed with no undo step open that held the change. */
+TArray<FString> ChangedOutsideUndo(uint64 After);
 /**
  * Whether the calling request may be told of this row (McpChangeJournalVisibility.cpp): a path-restricted caller is not
  * told what changed outside its prefixes.

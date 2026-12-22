@@ -2,7 +2,7 @@
 // undo stack. A step that changed an asset and recorded no transaction (not every handler opens one: adding a
 // component to a Blueprint did not) leaves nothing there, so a failed script answered rolledBack true, "Its steps left
 // nothing to undo", with the component still on the Blueprint. Each such step's assets are kept, and the script's end
-// names them.
+// names them. A refused step, and one that set what was there, had a step that held the edit and kept nothing: no change.
 
 #include "Domains/Scripts/McpScript.h"
 
@@ -28,12 +28,9 @@ void FRunner::NoteOutsideUndo(uint64 SeqBefore, const FGuid& TopBefore)
     {
         return; // it left an undo step: the rollback takes that back
     }
-    for (const McpChangeJournal::FJournalEntry& Entry : McpChangeJournal::JournalState().Entries)
+    for (const FString& Package : McpChangeJournal::ChangedOutsideUndo(SeqBefore))
     {
-        if (!Entry.bActor && !Entry.bLevel && Entry.LastSeq > SeqBefore)
-        {
-            NotUndone.AddUnique(Entry.Path);
-        }
+        NotUndone.AddUnique(Package);
     }
 }
 

@@ -113,6 +113,10 @@ bool LeftClean(const UObject* Object)
 // it is also what keeps the hot path cheap.
 void OnModified(UObject* Object)
 {
+    if (CurrentBy() == JournalByMcp && !GIsTransacting && IsInGameThread() && NoteHeld(Object))
+    {
+        return; // an asset's change inside a request is told by its package, marked dirty (OnMarkedDirty)
+    }
     const int32 Index = CurrentBy() == JournalByEditor || LeftClean(Object) ? INDEX_NONE : EditedEntry(Object);
     if (Index != INDEX_NONE)
     {
