@@ -40,6 +40,19 @@ const testCases = [
     arguments: { action: 'list', path: TEST_FOLDER, recursive: false, cursor: '${captured:listNextCursor}' },
     expected: 'success'
   },
+  {
+    scenario: 'OPTIONAL: list resume via cursor alone (it carries the folder)',
+    toolName: 'manage_asset',
+    arguments: { action: 'list', recursive: false, cursor: '${captured:listNextCursor}' },
+    expected: 'success',
+    assertions: [{ path: 'structuredContent.result.offset', equals: 1, label: 'after the first page' }]
+  },
+  {
+    scenario: 'OPTIONAL: list with no path lists /Game',
+    toolName: 'manage_asset',
+    arguments: { action: 'list', limit: 1 },
+    expected: 'success'
+  },
 
   // === OPTIONAL: includeTags (separately parsed) ===
   {

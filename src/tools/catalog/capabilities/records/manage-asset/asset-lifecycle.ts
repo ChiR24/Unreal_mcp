@@ -59,17 +59,17 @@ const DUPLICATE_OUTPUT = schema({
 export const ASSET_LIFECYCLE_RECORDS: readonly RecordSpec[] = [
   r('list', 'asset', 'List assets under a /Game path with bounded pagination and opaque cursor continuation.',
     schema({
-      path: { type: 'string', default: '/Game', description: 'Canonical /Game path to list.' },
+      path: { type: 'string', default: '/Game', description: 'Folder to list (default /Game). With a cursor it may be left out: the cursor carries its folder.' },
       limit: boundedLimit(500, 50),
       offset: num('Zero-based offset into the full result set.'),
       pagination: boundedPagination(500, 50),
-      cursor: str('Opaque pagination cursor returned by a previous list response. Forward verbatim to resume.'),
+      cursor: str('The nextCursor of a previous list, sent as it came to go on after that page. It carries the folder and the place in the list only: send the same filter, recursive, depth and limit with it.'),
       recursive: bool('Include the assets of every subfolder (default true); false lists only this folder\'s own assets, its subfolders still named under folders.'),
       depth: num('Maximum recursion depth.'),
       includeTags: bool('When true, include asset tags in the listing response.'),
       includeMetadata: bool('When true, include the file size and modification date of each asset.'),
-      filter: str('Substring filter. Listing assets: a case-insensitive match on the asset name, and on the own name of each folder listed. Listing content sources: a case-sensitive match on the source id and, for plugins, the category.')
-    }, ['path']),
+      filter: str('Substring filter. Listing assets: a case-insensitive match on the asset name, and on the own name of each folder listed. Listing content sources: a case-insensitive match on the source id and, for plugins, the category.')
+    }, []),
     PAGINATED_OUTPUT, READ, READ_POLICY, MEDIUM,
     { topics: ['list assets', 'browse folder', 'content browser', 'assets in folder', 'directory listing', 'folder contents'], dispatchAction: 'list', examples: [ex('List first page', { path: '/Game' }, { success: true, assets: [], hasMore: false, nextCursor: null })] }
   ),
