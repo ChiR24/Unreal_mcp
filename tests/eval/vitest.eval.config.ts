@@ -9,7 +9,8 @@ export default defineConfig({
     include: ['tests/eval/**/*.test.ts'],
     // Each measure runs hundreds of searches over the whole catalog, which a cold run (CI, a fresh transform cache)
     // took past 10 s; the warm latency budget is gate.test.ts's own assertion.
-    testTimeout: 60000,
-    hookTimeout: 60000,
+    // Minutes, not a measure: two probes took over 60 s while the machine was busy, and the run read as a failed ranking.
+    testTimeout: 300000,
+    hookTimeout: 300000,
   },
 });
