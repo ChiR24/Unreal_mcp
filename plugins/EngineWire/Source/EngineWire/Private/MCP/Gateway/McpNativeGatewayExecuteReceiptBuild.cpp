@@ -133,6 +133,9 @@ TSharedPtr<FJsonObject> McpBuildGatewayExecuteReceipt(
 	// past its own ceiling is refused.
 	// A list a handler sends inside its data payload is aggregated and paged as one at the root (the projection reads both).
 	TSharedPtr<FJsonObject> Published = McpLiftReplyPayload(Result);
+	// Masked before anything shapes it. A value is known for a credential by the name beside it ({name: "ApiToken",
+	// defaultValue: ...}), and options.select, options.aggregate and a query over a kept list can each leave that name out.
+	McpMaskSecretsDeep(Published);
 	int32 ResultCharBudget = McpReplyCharBudget;
 	FString ImageBase64;
 	if (Published.IsValid() && Published->TryGetStringField(TEXT("imageBase64"), ImageBase64) && ImageBase64.Len() <= 6000000)

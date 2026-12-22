@@ -8,6 +8,7 @@
 #include "Components/Widget.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/BridgeHelpers/Properties/McpNestedPropPath.h"
+#include "Foundation/BridgeHelpers/Security/McpSecretMask.h"
 
 namespace McpContracts
 {
@@ -62,6 +63,14 @@ bool ReadValue(UObject* Root, const TArray<FString>& Rest, FValue& Out, FString&
     }
     MCP_PROPERTY_EXPORT_TEXT(Property, Out.Text, Value, nullptr, nullptr, PPF_None);
     return true;
+}
+
+// Value as a verdict says it: a credential is judged, not shown. No key or name is left beside it in the text for the
+// reply's own mask to know it by. A flag (bHasToken) is no credential.
+FString ShownValue(const McpPratt::FNode& Node, const FValue& Value)
+{
+    const bool bFlag = Value.bNumber && (Value.Text == TEXT("True") || Value.Text == TEXT("False"));
+    return !bFlag && Node.Path.Num() > 1 && McpIsSecretKey(Node.Path.Last()) ? FString(TEXT("[REDACTED]")) : Value.Text;
 }
 
 double Apply(const FString& Op, const TArray<double>& Args)
@@ -121,7 +130,7 @@ bool EvalTerm(const McpPratt::FNode& Node, bool bSubject, FValue& Out, TArray<FS
             }
             if (!Value.bNumber)
             {
-                OutVerdict = Unknown(FString::Printf(TEXT("'%s' is %s, not a number, so %s cannot take it"), *McpPratt::Print(Arg), *Value.Text, *Node.Op));
+                OutVerdict = Unknown(FString::Printf(TEXT("'%s' is %s, not a number, so %s cannot take it"), *McpPratt::Print(Arg), *ShownValue(*Arg, Value), *Node.Op));
                 return false;
             }
             Args.Add(Value.Number);
@@ -177,7 +186,7 @@ bool EvalTerm(const McpPratt::FNode& Node, bool bSubject, FValue& Out, TArray<FS
         OutVerdict = Unknown(FString::Printf(TEXT("'%s' cannot be read: %s"), *Text(Node), *Error));
         return false;
     }
-    Shown.Add(FString::Printf(TEXT("%s is %s"), *Text(Node), *Out.Text));
+    Shown.Add(FString::Printf(TEXT("%s is %s"), *Text(Node), *ShownValue(Node, Out)));
     return true;
 }
 } // namespace McpContracts

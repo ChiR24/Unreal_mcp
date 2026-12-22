@@ -10,6 +10,16 @@ TSharedPtr<FJsonValue> MaskValue(const TSharedPtr<FJsonValue>& Value, int32 Dept
 
 void MaskSecretsDeepInternal(const TSharedPtr<FJsonObject>& Object, int32 Depth);
 
+// A changed property's old and new value: a write's before, the change journal's from and to, an asset diff's now and
+// saved. Values only beside a property's name: an asset or an actor whose own name reads as a credential
+// ({name: "SecretDoor", from: "/Game/Old", to: "/Game/New"}) keeps its paths.
+bool IsChangedValue(const FJsonObject& Object, const FString& Key)
+{
+	static const TSet<FString> Keys = {TEXT("before"), TEXT("after"), TEXT("from"), TEXT("to"), TEXT("now"), TEXT("saved")};
+	return Keys.Contains(Key.ToLower()) &&
+		(Object.HasField(TEXT("property")) || Object.HasField(TEXT("propertyName")) || Object.HasField(TEXT("propertyPath")));
+}
+
 TSharedPtr<FJsonValue> MaskValue(const TSharedPtr<FJsonValue>& Value, int32 Depth)
 {
 	if (!Value.IsValid())
@@ -77,7 +87,7 @@ void MaskSecretsDeepInternal(const TSharedPtr<FJsonObject>& Object, int32 Depth)
 		// `bSecret: true` is a flag.
 		const FString Key(*Pair.Key);
 		const bool bGenericSiblingCarrier =
-			bSiblingNamesCredential && McpIsGenericValueKey(Key);
+			bSiblingNamesCredential && (McpIsGenericValueKey(Key) || IsChangedValue(*Object, Key));
 		// No boolean carries a credential. The sibling path spares numbers too; a
 		// secret-NAMED key still masks a number, since a PIN or code is one.
 		const bool bBoolean = Pair.Value.IsValid() && Pair.Value->Type == EJson::Boolean;

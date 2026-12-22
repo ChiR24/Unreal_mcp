@@ -242,7 +242,7 @@ const TSet<FString>& GenericValueKeys()
 {
 	static const TSet<FString> Words = {
 		TEXT("value"), TEXT("values"), TEXT("currentvalue"), TEXT("previousvalue"),
-		TEXT("oldvalue"), TEXT("newvalue"), TEXT("defaultvalue"), TEXT("element"),
+		TEXT("oldvalue"), TEXT("newvalue"), TEXT("defaultvalue"), TEXT("default"), TEXT("element"),
 		TEXT("elements"), TEXT("entry"), TEXT("entries"), TEXT("result")};
 	return Words;
 }

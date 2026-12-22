@@ -103,6 +103,10 @@ bool IsBareIdentifier(const FString& Text)
 McpExecuteVerify::EMatch CompareText(const FString& SentText, const FString& ReadBackText)
 {
     using McpExecuteVerify::EMatch;
+    if (ReadBackText == TEXT("[REDACTED]"))
+    {
+        return EMatch::Unknown; // a credential, masked before it got here: written or not, it cannot be told
+    }
     const FSpelling Sent = Spelling(SentText);
     const FSpelling Back = Spelling(ReadBackText);
     if (Sent.Text.Equals(Back.Text, ESearchCase::CaseSensitive))
