@@ -185,6 +185,14 @@ bool MetaSoundLiteralFromParams(const TSharedPtr<FJsonObject>& Params, const FSt
 		OutError = TEXT("defaultValue is required (a number, boolean, string, an asset path for an asset input, or an array of them for an array input)");
 		return false;
 	}
+	// The registry does take a number for audio: as a length in samples, so 0.5 is a buffer of none. The node that reads it
+	// asserts while it plays, and the MetaSound is silent.
+	if (TypeName == TEXT("Audio"))
+	{
+		OutError = TEXT("input is Audio: it takes a signal, not a value. Connect a node output to it; to scale a signal by a number, ")
+			TEXT("use a node of nodeType gain, whose PrimaryOperand is the signal and AdditionalOperands the number");
+		return false;
+	}
 	// The document builder accepts any literal and the asset saves fine; a type
 	// the input cannot be built from only fails when the graph is built for
 	// playback, as an assertion that crashes the editor. Refuse it while the

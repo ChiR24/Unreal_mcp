@@ -6,18 +6,23 @@ const META = ['MetaSound'] as const;
 // A MetaSound literal takes the target input's own data type, so it cannot be pinned by field name.
 const META_LITERAL = {
   description: 'Value in the data type of the input: a number (Float, Int32, Time, enums), a boolean, a string, or a JSON '
-    + 'array of them for an array input such as Float:Array. Converted to the declared type; a mismatch is refused.',
+    + 'array of them for an array input such as Float:Array. Converted to the declared type; a mismatch is refused, and so is '
+    + 'any value for an Audio input, which takes a signal: connect a node output to it.',
 };
 const OBJ_ITEM = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
-// The generated example cannot express a step list, so the batch carries its own.
+// The generated example cannot express a step list, so the batch carries its own: a beep that can be heard.
 const BUILD_METASOUND_EXAMPLE: { readonly input: JsonObject; readonly output: JsonObject } = {
   input: {
     action: 'build_metasound', assetPath: '/Game/Audio/MS_Beep', operations: [
       { edit: 'add_node', id: 'osc', nodeClassName: 'UE.Sine.Audio' },
       { edit: 'set_default', nodeId: '$osc', inputName: 'Frequency', defaultValue: 880 },
+      { edit: 'add_node', id: 'gain', nodeType: 'gain' },
+      { edit: 'set_default', nodeId: '$gain', inputName: 'AdditionalOperands', defaultValue: 0.3 },
+      { edit: 'connect', from: '$osc.Audio', to: '$gain.PrimaryOperand' },
+      { edit: 'connect', from: '$gain.Out', targetNodeId: 'Out Mono' },
     ],
   },
-  output: { success: true, message: 'Ran 2 MetaSound operations', nodeIds: { osc: '5E1F0C2A4B7D4E8F9A0B1C2D3E4F5A6B' } },
+  output: { success: true, message: 'Ran 6 MetaSound operations', nodeIds: { osc: '5E1F0C2A4B7D4E8F9A0B1C2D3E4F5A6B', gain: '0A1B2C3D4E5F60718293A4B5C6D7E8F9' } },
 };
 const SINE_ID = '5E1F0C2A4B7D4E8F9A0B1C2D3E4F5A6B';
 const OUT_ID = '0A1B2C3D4E5F60718293A4B5C6D7E8F9';
@@ -62,7 +67,9 @@ export const AUDIO_AUTHORING_RECORDS: readonly CapabilityRecordSource[] = [
   a('add_cue_node', 'Add a node to a Sound Cue graph: wave_player (wavePath), mixer, random, modulator (volume, pitch), looping (indefinite, loopCount), attenuation (attenuationPath), concatenator, delay (delay), switch or branch.',
     ['assetPath', 'nodeType', 'wavePath', 'volume', 'pitch', 'indefinite', 'loopCount', 'attenuationPath', 'delay', 'save'], ['assetPath', 'nodeType'], ['nodeId'], ['nodeId']),
   withInputProps(a('add_metasound_input', 'Add an input to a MetaSound graph.', ['assetPath', 'inputName', 'inputType', 'defaultValue', 'save'], ['assetPath', 'inputName', 'inputType'], [], [], META), { defaultValue: META_LITERAL }),
-  a('add_metasound_node', 'Add a node to a MetaSound graph.', ['assetPath', 'nodeClassName', 'nodeType', 'save'], ['assetPath'], ['nodeId'], ['nodeId'], META, ['nodeClassName', 'nodeType']),
+  withInputProps(a('add_metasound_node', 'Add a node to a MetaSound graph.', ['assetPath', 'nodeClassName', 'nodeType', 'save'], ['assetPath'], ['nodeId'], ['nodeId'], META, ['nodeClassName', 'nodeType']), {
+    nodeType: { type: 'string', description: 'Short name of a common node: sine (an oscillator), gain (a signal times a number: PrimaryOperand the signal, AdditionalOperands the number), multiply or add (numbers), multiply_audio or add_audio (two signals), wave_player. For any other, its class name in nodeClassName (list_metasound_nodes finds them).' },
+  }),
   a('add_metasound_output', 'Add an output to a MetaSound graph.', ['assetPath', 'outputName', 'outputType', 'save'], ['assetPath', 'outputName', 'outputType'], [], [], META),
   withInputProps(a('set_metasound_default', 'Set the default of a MetaSound graph input, or with nodeId the literal on a node input (an oscillator frequency, an envelope time, a note array).', ['assetPath', 'inputName', 'defaultValue', 'save'], ['assetPath', 'inputName', 'defaultValue'], ['saved'], [], META), {
     defaultValue: META_LITERAL,

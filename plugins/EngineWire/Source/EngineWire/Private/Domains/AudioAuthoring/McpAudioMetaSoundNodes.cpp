@@ -17,7 +17,8 @@ static FString BuildMetaSoundClassName(const FString& ActualNamespace, const FSt
 struct FMcpMetaSoundNodeAlias { const TCHAR* Aliases; const TCHAR* Name; const TCHAR* Variant; };
 static const FMcpMetaSoundNodeAlias MetaSoundNodeAliases[] = {
 	{TEXT("oscillator/sine"), TEXT("Sine"), TEXT("Audio")},
-	{TEXT("gain/multiply"), TEXT("Multiply"), TEXT("Float")},
+	{TEXT("gain"), TEXT("Multiply"), TEXT("Audio by Float")}, // a signal times a number: number by number took no signal
+	{TEXT("multiply"), TEXT("Multiply"), TEXT("Float")},
 	{TEXT("multiply_audio"), TEXT("Multiply"), TEXT("Audio")},
 	{TEXT("add"), TEXT("Add"), TEXT("Float")},
 	{TEXT("add_audio"), TEXT("Add"), TEXT("Audio")},
