@@ -246,22 +246,26 @@ bool UEngineWireSubsystem::HandleControlEditorStepFrame(
   constexpr int32 MaxStepFrames = 600;
   const int32 TotalSteps = FMath::Clamp(RequestedSteps, 1, MaxStepFrames);
 
-  auto AdvanceOneFrame = [](UWorld *World) {
+  // A frame is only ordered here: the world runs it in its next tick, which lowers the flag. Returns until when to wait
+  // for that (a minimized editor ticks three times a second).
+  auto OrderFrame = [](UWorld *World) {
     World->bDebugFrameStepExecution = true;
     World->bDebugPauseExecution = false;
+    return FPlatformTime::Seconds() + 10.0;
   };
 
   // Takes the subsystem explicitly rather than capturing `this`, so the copy
   // held by the ticker below cannot outlive it.
   auto SendStepped = [](UEngineWireSubsystem *Self,
                         TSharedPtr<FMcpBridgeWebSocket> ReplySocket,
-                        const FString &ReplyRequestId, int32 Stepped, double Since) {
+                        const FString &ReplyRequestId, int32 Stepped, int32 Asked, double Since) {
     // A step keeps the slow motion that was set, so "Stepped 6 frame(s)" at speed 0.1 advanced
     // 0.02 s, not the 0.2 s the caller assumed: say the speed, and the game time when steps are fixed.
     const UWorld *PlayWorld = McpHandlerUtils::GetPlayWorld();
     const AWorldSettings *Settings = PlayWorld ? PlayWorld->GetWorldSettings() : nullptr;
     const float Dilation = Settings ? Settings->GetEffectiveTimeDilation() : 1.0f;
-    FString Message = FString::Printf(TEXT("Stepped %d frame(s)"), Stepped);
+    FString Message = Stepped == Asked ? FString::Printf(TEXT("Stepped %d frame(s)"), Stepped)
+        : FString::Printf(TEXT("Stepped %d of %d frame(s): Play ended, or the game stopped ticking"), Stepped, Asked);
     TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
     if (!FMath::IsNearlyEqual(Dilation, 1.0f)) {
       Message += FString::Printf(TEXT(" at game speed %.3g"), Dilation);
@@ -283,35 +287,29 @@ bool UEngineWireSubsystem::HandleControlEditorStepFrame(
   };
 
   const double Since = FMcpLogHistory::Now();
-  AdvanceOneFrame(Play);
-  if (TotalSteps == 1) {
-    SendStepped(this, Socket, RequestId, 1, Since);
-    return true;
-  }
-
   TWeakObjectPtr<UEngineWireSubsystem> WeakThis(this);
-  TSharedRef<int32> Stepped = MakeShared<int32>(1);
   FTSTicker::GetCoreTicker().AddTicker(
-      FTickerDelegate::CreateLambda([WeakThis, Socket, RequestId, TotalSteps,
-                                     Stepped, AdvanceOneFrame,
-                                     SendStepped, Since](float) {
+      FTickerDelegate::CreateLambda([WeakThis, Socket, RequestId, TotalSteps, OrderFrame, SendStepped, Since,
+                                     Ran = 0, Deadline = OrderFrame(Play)](float) mutable {
         if (!WeakThis.IsValid()) {
           return false;
         }
+        // This ticker can come round before the world has ticked (it does in the core tick that adds it). An order laid on
+        // a frame not yet run was lost, and the reply left with the last order: 10 steps ran 9, or 8 inside a script,
+        // whose next step came before the last frame, and the reply said 10.
         UWorld *World = McpHandlerUtils::GetPlayWorld();
-        if (World && *Stepped < TotalSteps) {
-          AdvanceOneFrame(World);
-          ++(*Stepped);
-          if (*Stepped < TotalSteps) {
-            return true;
-          }
+        if (World && World->bDebugFrameStepExecution && FPlatformTime::Seconds() < Deadline) {
+          return true;
         }
-        // Finished, or PIE ended early -- either way report the frames that
-        // actually advanced rather than the count that was asked for.
+        if (World && !World->bDebugFrameStepExecution && ++Ran < TotalSteps) {
+          Deadline = OrderFrame(World);
+          return true;
+        }
+        // Every frame ran, or Play ended or stopped ticking: either way the reply gives the frames that ran.
         // From the core ticker, after the dispatch ended: inside the request's brackets again (principal, change watch,
         // undo block, journal), which a reply sent straight from here would skip.
         WeakThis->RunLatentReply(RequestId, TEXT("control_editor step_frame"),
-          [Self = WeakThis.Get(), Socket, RequestId, Done = *Stepped, SendStepped, Since]() { SendStepped(Self, Socket, RequestId, Done, Since); });
+          [Self = WeakThis.Get(), Socket, RequestId, Ran, TotalSteps, SendStepped, Since]() { SendStepped(Self, Socket, RequestId, Ran, TotalSteps, Since); });
         return false;
       }),
       0.0f);
