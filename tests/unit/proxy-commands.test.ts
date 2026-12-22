@@ -64,18 +64,24 @@ describe('init', () => {
   // prlimit (Linux) stops a file growing at a size, as a full disk does: some of the new text goes in, then no more.
   it.skipIf(spawnSync('prlimit', ['--version']).status !== 0)('puts back what a config held when the new text does not all fit', () => {
     const file = join(folder, '.mcp.json');
-    const held = JSON.stringify({ mcpServers: { other: { command: 'x'.repeat(500) } } });
-    writeFileSync(file, held);
     const limit = (...options: string[]) => spawnSync('prlimit', [`--pid=${process.pid}`, ...options], { encoding: 'utf8' });
     const before = limit('--fsize', '--noheadings', '--output=SOFT').stdout.trim();
-    expect(limit(`--fsize=${held.length + 10}:`).status).toBe(0);
-    let result: InitResult;
-    let lifted: number | null;
-    try { result = runInit(['claude', '--write'], { cwd: folder, env, platform: 'linux' }); } finally { lifted = limit(`--fsize=${before}:`).status; }
-    expect(lifted).toBe(0);
+    const writeOver = (held: string, room: number): InitResult => {
+      writeFileSync(file, held);
+      expect(limit(`--fsize=${Buffer.byteLength(held) + room}:`).status).toBe(0);
+      let result: InitResult;
+      let lifted: number | null;
+      try { result = runInit(['claude', '--write'], { cwd: folder, env, platform: 'linux' }); } finally { lifted = limit(`--fsize=${before}:`).status; }
+      expect(lifted).toBe(0);
+      return result;
+    };
+    const held = JSON.stringify({ mcpServers: { other: { command: 'x'.repeat(500) } } });
+    const result = writeOver(held, 10);
     expect(result).toMatchObject({ ok: false, written: false });
     expect(result.message).toContain('EFBIG');
     expect(readFileSync(file, 'utf8')).toBe(held);
+    // a new text that is shorter needs no room at all, letters of two bytes included
+    expect(writeOver(`{"mcpServers": {${' '.repeat(900)}"other": {"command": "${'\u00e9'.repeat(500)}"}}}`, 0).written).toBe(true);
   });
 
   it.skipIf(process.platform === 'win32')('writes through a linked config, which stays a link', () => {

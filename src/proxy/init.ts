@@ -105,9 +105,11 @@ function overwrite(file: string, text: string): void {
   };
   try {
     const held = readFileSync(fd);
+    const next = Buffer.from(text);
     // Spaces cover what is left of a longer old text until it is cut off, so a client that reads the file just then finds no
     // old end after the new text, and a run that stops there leaves none.
-    try { put(Buffer.from(text.padEnd(held.length)), Buffer.byteLength(text)); } catch (error) {
+    const cover = Buffer.alloc(Math.max(0, held.length - next.length), ' ');
+    try { put(Buffer.concat([next, cover]), next.length); } catch (error) {
       if (done === 0) throw error; // none of it went in, as into a locked file
       try { put(held, held.length); } catch { throw new Error(`${(error as Error).message}; part of it went in, and what was there could not be put back`); }
       throw error;
