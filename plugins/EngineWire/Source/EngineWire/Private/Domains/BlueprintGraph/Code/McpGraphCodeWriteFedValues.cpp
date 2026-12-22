@@ -3,11 +3,13 @@
 // ((AddEvent|Custom|OnHit) into Bind Event to OnHit) or a Create Event naming the function it binds
 // ((EventDispatchers|CreateEvent :Function "OnTick") into Set Timer by Event), as read_graph_as_code prints them.
 #include "Domains/BlueprintGraph/Code/McpGraphCodeWrite.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpBPActorBinding.h"
 
 #include "EdGraph/EdGraph.h"
 #include "EdGraphSchema_K2.h"
 #include "Engine/Blueprint.h"
 #include "K2Node.h"
+#include "K2Node_ComponentBoundEvent.h"
 #include "K2Node_CreateDelegate.h"
 #include "K2Node_CustomEvent.h"
 #include "K2Node_Select.h"
@@ -168,6 +170,27 @@ bool IsSelectOption(const UEdGraphPin* Pin)
 {
     const UK2Node_Select* Select = Pin ? Cast<UK2Node_Select>(Pin->GetOwningNode()) : nullptr;
     return Select && Pin->Direction == EGPD_Input && Pin != Select->GetIndexPin();
+}
+
+UEdGraphNode* ComponentEvent(UBlueprint* Blueprint, UEdGraph* Graph, const FString& TypeId)
+{
+    FString Id = TypeId, Event, Component;
+    if (!Id.RemoveFromStart(TEXT("AddEvent|")) || !Id.RemoveFromEnd(TEXT(")")) || !Id.Split(TEXT("("), &Event, &Component))
+    {
+        return nullptr;
+    }
+    FObjectProperty* Property = McpFindComponentProperty(Blueprint->GeneratedClass, Component, /*bWidgets=*/true);
+    TArray<FString> Assignable;
+    FMulticastDelegateProperty* Delegate = Property ? McpFindMulticastDelegate(Property->PropertyClass, Event, Assignable) : nullptr;
+    if (!Delegate || !Delegate->HasAnyPropertyFlags(CPF_BlueprintAssignable))
+    {
+        return nullptr;
+    }
+    FGraphNodeCreator<UK2Node_ComponentBoundEvent> Creator(*Graph);
+    UK2Node_ComponentBoundEvent* Node = Creator.CreateNode(false);
+    Node->InitializeComponentBoundEventParams(Property, Delegate);
+    Creator.Finalize();
+    return Node;
 }
 
 // (AddEvent|Custom|Name) as a value is that event bound to a delegate (Bind Event to OnFinished): the reader prints it so.
