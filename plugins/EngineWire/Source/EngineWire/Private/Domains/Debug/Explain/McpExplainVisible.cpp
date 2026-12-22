@@ -5,8 +5,8 @@
 
 #include "Camera/PlayerCameraManager.h"
 #include "Components/PrimitiveComponent.h"
-#include "Components/StaticMeshComponent.h"
 #include "Domains/ControlActor/McpActorSupport.h"
+#include "Domains/ControlActor/Placement/McpPlacementMount.h"
 #include "Domains/ControlEditor/McpEditorSupport.h"
 #include "Editor.h"
 #include "EditorViewportClient.h"
@@ -15,6 +15,7 @@
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/BridgeHelpers/Responses/McpResponseVerify.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/Viewport/McpPlayerPicture.h"
 #include "GameFramework/PlayerController.h"
 
 namespace McpExplain
@@ -27,7 +28,7 @@ struct FView
     bool bPlay = false;
     FVector Location = FVector::ZeroVector;
     FRotator Rotation = FRotator::ZeroRotator;
-    float Fov = 90.f;
+    TOptional<FMatrix> Picture; // what it takes in (McpPlayerPicture.h); unset while the game's window has no size
     const AActor* ViewTarget = nullptr;
 };
 
@@ -41,19 +42,24 @@ FView CurrentView(UWorld* World)
         if (Player && Player->PlayerCameraManager)
         {
             View.bValid = true;
+            FMatrix Seen;
+            if (McpPlayerPicture(World, Seen))
+            {
+                View.Picture = Seen;
+            }
             View.Location = Player->PlayerCameraManager->GetCameraLocation();
             View.Rotation = Player->PlayerCameraManager->GetCameraRotation();
-            View.Fov = Player->PlayerCameraManager->GetFOVAngle();
             View.ViewTarget = Player->GetPawn();
         }
         return View;
     }
-    if (FEditorViewportClient* Client = GetActiveEditorViewportClientForMcp())
+    FEditorViewportClient* Client = GetActiveEditorViewportClientForMcp();
+    if (Client && Client->IsPerspective()) // a flat view (top, front, side) looks from no point
     {
         View.bValid = true;
         View.Location = Client->GetViewLocation();
         View.Rotation = Client->GetViewRotation();
-        View.Fov = Client->ViewFOV;
+        View.Picture = McpViewportPicture(*Client);
     }
     return View;
 }
@@ -65,14 +71,14 @@ TSharedPtr<FJsonObject> ActorCall(const TCHAR* Tool, const TCHAR* Action, const 
     return McpHandlerUtils::MakeExecuteCall(Tool, Action, Params);
 }
 
-// The components that draw: registered and visible, and not hidden in the game during Play.
+// The components that draw: registered and visible, not hidden in the game during Play, and with something to draw: one
+// with no mesh set (a Character's own Mesh starts so) has bounds of no size.
 TArray<UPrimitiveComponent*> Drawn(AActor* Actor, const bool bPlay)
 {
     TArray<UPrimitiveComponent*> Out;
     Actor->ForEachComponent<UPrimitiveComponent>(false, [&Out, bPlay](UPrimitiveComponent* Component) {
-        const UStaticMeshComponent* Mesh = Cast<UStaticMeshComponent>(Component);
         if (Component->IsRegistered() && Component->IsVisible() && !(bPlay && Component->bHiddenInGame) &&
-            (!Mesh || Mesh->GetStaticMesh()))
+            Component->Bounds.SphereRadius > 0.f)
         {
             Out.Add(Component);
         }
@@ -135,10 +141,12 @@ void CheckView(FTree& Tree, AActor* Actor, const TArray<UPrimitiveComponent*>& P
 {
     if (!View.bValid)
     {
-        Tree.Unknown(TEXT("view"), View.bPlay ? TEXT("The running game has no player camera to look from.") : TEXT("No level viewport is open to look from."));
+        Tree.Unknown(TEXT("view"), View.bPlay ? TEXT("The running game has no player camera to look from.") : TEXT("No level viewport is open in perspective, so there is no camera to look from (a top, front or side view has none)."));
         return;
     }
-    const FBox Bounds = Actor->GetComponentsBoundingBox(true);
+    // What it draws alone: a pawn that carries its camera reached the lens by the box of the camera itself, and read as
+    // in view and nearer than the near clip plane wherever it was.
+    const FBox Bounds = McpPlacement::DrawnBounds(*Actor);
     const double Distance = FMath::Sqrt(Bounds.ComputeSquaredDistanceToPoint(View.Location));
     for (const UPrimitiveComponent* Part : Parts)
     {
@@ -156,19 +164,21 @@ void CheckView(FTree& Tree, AActor* Actor, const TArray<UPrimitiveComponent*>& P
         Tree.Fail(TEXT("nearClip"), TEXT("INSIDE_NEAR_CLIP"), TEXT("The camera is inside it, nearer than the near clip plane."));
     }
     const FVector ToCenter = Bounds.GetCenter() - View.Location;
-    const double Radius = Bounds.GetExtent().Size();
-    const double Angle = FMath::RadiansToDegrees(FMath::Acos(FVector::DotProduct(View.Rotation.Vector(), ToCenter.GetSafeNormal())));
-    const double Allowance = View.Fov * 0.5 + (ToCenter.Size() > Radius ? FMath::RadiansToDegrees(FMath::Asin(Radius / ToCenter.Size())) : 90.0);
-    if (Angle > Allowance)
+    if (!View.Picture.IsSet())
     {
+        Tree.Unknown(TEXT("inView"), TEXT("The game's window has no size yet, so what its picture takes in is not known."));
+    }
+    else if (const TCHAR* Edge = McpPastPictureEdge(Bounds, View.Picture.GetValue()))
+    {
+        const double Angle = FMath::RadiansToDegrees(FMath::Acos(FVector::DotProduct(View.Rotation.Vector(), ToCenter.GetSafeNormal())));
         Tree.Fail(TEXT("inView"), TEXT("OUT_OF_VIEW"),
-                  FString::Printf(TEXT("It is %.0f degrees off the %s's line of sight, outside its %.0f degree field of view."),
-                                  Angle, View.bPlay ? TEXT("player camera") : TEXT("viewport"), View.Fov),
+                  FString::Printf(TEXT("All of it is outside the %s's picture (%s), %.0f degrees off its line of sight."),
+                                  View.bPlay ? TEXT("player camera") : TEXT("viewport"), Edge, Angle),
                   View.bPlay ? nullptr : ActorCall(TEXT("control_editor"), TEXT("focus_actor"), Actor));
     }
     else
     {
-        Tree.Pass(TEXT("inView"), TEXT("It is inside the camera's field of view."));
+        Tree.Pass(TEXT("inView"), TEXT("Some of it is inside the camera's picture."));
         CheckSightLines(Tree, Actor, Bounds, View);
     }
     for (const UPrimitiveComponent* Part : Parts)
@@ -225,7 +235,7 @@ bool ExplainVisible(UEngineWireSubsystem& Self, const FString& RequestId, const 
     if (Parts.Num() == 0)
     {
         Tree.Fail(TEXT("components"), TEXT("NOTHING_TO_DRAW"),
-                  TEXT("None of its components draws: each is hidden, unregistered, or a static mesh component with no mesh."));
+                  TEXT("None of its components draws: each is hidden, unregistered, or empty: a mesh component with no mesh set (a Character's own Mesh starts so), or a particle system with no live particles."));
     }
     else
     {

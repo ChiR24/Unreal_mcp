@@ -1,0 +1,37 @@
+#include "Foundation/Viewport/McpPlayerPicture.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "SceneView.h"
+
+// A 16 by 9 picture 90 degrees across is 58.7 degrees high, so what lies 35 degrees below the line of sight is out of
+// it, though inside a round cone of half the field of view.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FMcpPlayerPictureTest,
+    "EngineWire.Foundation.PlayerPicture",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpPlayerPictureTest::RunTest(const FString &Parameters) {
+  (void)Parameters;
+  FSceneViewProjectionData View;
+  View.ViewOrigin = FVector(0.0, 0.0, 500.0);
+  View.ViewRotationMatrix = FInverseRotationMatrix(FRotator::ZeroRotator) *
+                            FMatrix(FPlane(0, 0, 1, 0), FPlane(1, 0, 0, 0), FPlane(0, 1, 0, 0), FPlane(0, 0, 0, 1));
+  View.ProjectionMatrix = FReversedZPerspectiveMatrix(FMath::DegreesToRadians(45.0f), 16.0f, 9.0f, 10.0f);
+  const FMatrix Picture = View.ComputeViewProjectionMatrix();
+  const auto Edge = [&Picture](const FVector &Centre, double Half) {
+    return FString(McpPastPictureEdge(FBox(Centre - FVector(Half), Centre + FVector(Half)), Picture));
+  };
+  TestEqual(TEXT("ahead: inside"), Edge(FVector(1000, 0, 500), 50), FString());
+  TestEqual(TEXT("35 degrees below: out over the bottom"), Edge(FVector(1000, 0, -200), 50), FString(TEXT("bottom")));
+  TestEqual(TEXT("as far above: out over the top"), Edge(FVector(1000, 0, 1200), 50), FString(TEXT("top")));
+  TestEqual(TEXT("35 degrees to the side: inside, the picture is wider than high"), Edge(FVector(1000, 700, 500), 50), FString());
+  TestEqual(TEXT("far right"), Edge(FVector(1000, 1200, 500), 50), FString(TEXT("right")));
+  TestEqual(TEXT("far left"), Edge(FVector(1000, -1200, 500), 50), FString(TEXT("left")));
+  TestEqual(TEXT("behind the camera"), Edge(FVector(-1000, 0, 500), 50), FString(TEXT("behind")));
+  TestEqual(TEXT("cut by the bottom edge: some of it is inside"), Edge(FVector(1000, 0, -62), 50), FString());
+  TestEqual(TEXT("a box around the camera"), Edge(FVector(0, 0, 500), 300), FString());
+  return true;
+}
+
+#endif // WITH_DEV_AUTOMATION_TESTS
