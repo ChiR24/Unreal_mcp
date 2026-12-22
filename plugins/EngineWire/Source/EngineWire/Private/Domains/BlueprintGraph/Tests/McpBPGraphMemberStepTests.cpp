@@ -1,0 +1,82 @@
+// Copyright (c) 2025 EngineWire Contributors
+
+#include "Core/Requests/McpResponseCaptureRegistry.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Editor.h"
+#include "EngineWireSubsystem.h"
+#include "Engine/BlueprintGeneratedClass.h"
+#include "Foundation/Blueprint/McpBlueprintUtils.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
+#include "GameFramework/Actor.h"
+#include "K2Node_FunctionEntry.h"
+#include "Kismet2/KismetEditorUtilities.h"
+#include "Misc/AutomationTest.h"
+#include "Misc/Guid.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "UObject/Package.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpBPGraphMemberStepTest, "EngineWire.BlueprintGraph.MemberStep",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// What a batch's member steps declare is there afterwards, or the step says why not: an event's parameters sent under
+// add_function's word for them were dropped, and a function lost its input of another Blueprint's class.
+bool FMcpBPGraphMemberStepTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    const FString Folder = TEXT("/Temp/McpMemberStep_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
+    const auto Make = [&Folder](const TCHAR* Name)
+    {
+        UBlueprint* Blueprint = FKismetEditorUtilities::CreateBlueprint(AActor::StaticClass(), CreatePackage(*(Folder / Name)), Name, BPTYPE_Normal,
+                                                                       UBlueprint::StaticClass(), UBlueprintGeneratedClass::StaticClass());
+        McpSafeCompileBlueprint(Blueprint);
+        return Blueprint;
+    };
+    UBlueprint* Tile = Make(TEXT("BP_Tile"));
+    UBlueprint* Board = Make(TEXT("BP_Board"));
+    const auto Batch = [&Folder](const FString& Steps)
+    {
+        const FString Id = TEXT("member-step-test");
+        TSharedPtr<FJsonObject> Payload;
+        FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(FString::Printf(
+            TEXT(R"({"action": "build_graph", "blueprintPath": "%s/BP_Board", "operations": [%s]})"), *Folder, *Steps)), Payload);
+        return McpCaptureResponse(Id, [&]
+        {
+            GEditor->GetEditorSubsystem<UEngineWireSubsystem>()->RunHandlerInProcess(Id, TEXT("manage_blueprint"), Payload, nullptr);
+        }, false);
+    };
+    const auto InputsOf = [Board](const TCHAR* Function)
+    {
+        TArray<FString> Names;
+        for (const UEdGraph* Graph : Board->FunctionGraphs)
+        {
+            const UK2Node_FunctionEntry* Entry = Graph && Graph->GetName() == Function ? McpBlueprintUtils::FirstNodeOfClass<UK2Node_FunctionEntry>(Graph) : nullptr;
+            for (const TSharedPtr<FUserPinInfo>& Pin : Entry ? Entry->UserDefinedPins : TArray<TSharedPtr<FUserPinInfo>>())
+            {
+                Names.Add(Pin->PinName.ToString() + (Entry->FindPin(Pin->PinName) ? TEXT("") : TEXT(" (no pin)")));
+            }
+        }
+        return FString::Join(Names, TEXT(", "));
+    };
+
+    const FMcpCapturedResponse Made = Batch(FString::Printf(TEXT(R"({"edit": "add_function", "functionName": "TileHit", "inputs": [{"name": "Tile", "type": "%s/BP_Tile.BP_Tile_C"}, {"name": "Points", "type": "int"}]})"), *Folder));
+    TestTrue(FString::Printf(TEXT("a function that takes another Blueprint is made (%s)"), *Made.Message), Made.bSuccess);
+    TestEqual(TEXT("with that input"), InputsOf(TEXT("TileHit")), FString(TEXT("Tile, Points")));
+    McpSafeCompileBlueprint(Tile);
+    TestEqual(TEXT("which it keeps when the other Blueprint compiles"), InputsOf(TEXT("TileHit")), FString(TEXT("Tile, Points")));
+
+    const FMcpCapturedResponse Refused = Batch(TEXT(R"({"edit": "add_event", "customEventName": "Answer", "inputs": [{"name": "Number", "type": "int"}]})"));
+    TestFalse(TEXT("an event's parameters under a function's word are refused"), Refused.bSuccess);
+    TestTrue(FString::Printf(TEXT("with the word it reads (%s)"), *Refused.Message),
+             Refused.Message.Contains(TEXT("does not read inputs")) && Refused.Message.Contains(TEXT("parameters")));
+
+    for (UBlueprint* Blueprint : {Board, Tile})
+    {
+        Blueprint->ClearFlags(RF_Public | RF_Standalone);
+        Blueprint->MarkAsGarbage();
+        Blueprint->GetPackage()->MarkAsGarbage();
+    }
+    return true;
+}
+#endif

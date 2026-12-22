@@ -232,13 +232,21 @@ FString DescribeUnreadMemberKeys(const FJsonObject& Step, const FString& Edit)
     {
         return FString();
     }
+    // The record is a family's (add_function and add_event are one): a field only another member reads is dropped by this
+    // one. An add_event with inputs, add_function's word for parameters, made an event without any and said nothing.
+    const FString* Member = Record->DispatchByActions.FindKey(Edit);
+    const auto IsRead = [Record, Member, Properties](const FString& Key)
+    {
+        const TArray<FString>* By = Member ? Record->DispatchByDeclaredBy.Find(Key) : nullptr;
+        return (*Properties)->HasField(Key) && (!By || By->Contains(*Member));
+    };
     static const TSet<FString> BatchFields = {TEXT("edit"), TEXT("id"), TEXT("graphName"), TEXT("posX"), TEXT("posY"),
                                               TEXT("name"), TEXT("memberName"), TEXT("dispatcherName")};
     TArray<FString> Unread;
     for (const auto& Field : Step.Values)
     {
         const FString Key(Field.Key);
-        if (!BatchFields.Contains(Key) && !(*Properties)->HasField(Key) && Key != TEXT("blueprintPath"))
+        if (!BatchFields.Contains(Key) && !IsRead(Key) && Key != TEXT("blueprintPath"))
         {
             Unread.Add(Key);
         }
@@ -250,7 +258,7 @@ FString DescribeUnreadMemberKeys(const FJsonObject& Step, const FString& Edit)
     TArray<FString> Reads;
     for (const auto& Field : (*Properties)->Values)
     {
-        if (FString(Field.Key) != TEXT("blueprintPath")) Reads.Add(FString(Field.Key));
+        if (FString(Field.Key) != TEXT("blueprintPath") && IsRead(FString(Field.Key))) Reads.Add(FString(Field.Key));
     }
     Reads.Sort();
     return FString::Printf(TEXT("the %s step does not read %s, so it would be dropped. It reads: %s.%s"), *Edit,
