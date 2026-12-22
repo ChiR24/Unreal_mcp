@@ -15,7 +15,7 @@ const HEX_LIST = { type: 'array', items: { type: 'string' } } as const;
 
 const LEDGER_SHAPE =
   'Each line is the leaf hash, a tab, and the entry as canonical JSON (keys sorted): index, time, principal, capability, tool, action, effect, status (ok, error, refused), errorCode, correlationId, paramKeys, params (BLAKE3 of the call\'s own 64-hex-digit nonce followed by the canonical JSON of the parameters it sent: their values never enter the log, and only the caller, given the nonce, can check them against it) and receipt (BLAKE3 of the receipt). ' +
-  'A leaf is BLAKE3(0x00 || entry bytes), an inner node BLAKE3(0x01 || left || right), split at the largest power of two as RFC 6962 does. Every execute receipt carries ledger {index, size, root, paramsNonce}: a client that keeps one root can later have any edit, removal or reordering of what came before it shown. ' +
+  'A leaf is BLAKE3(0x00 || entry bytes), an inner node BLAKE3(0x01 || left || right), split at the largest power of two as RFC 6962 does. Every execute result carries ledger {index, size, root, paramsNonce} in its _meta (dev.enginewire/ledger), for the client to keep: one root kept can later have any edit, removal or reordering of what came before it shown. ' +
   'Every editor of the project writes the one log, in turn, each entry at the position it names, whichever editor wrote it.';
 
 const SUMMARY_OUT = {
@@ -23,7 +23,7 @@ const SUMMARY_OUT = {
   size: { type: 'integer', description: 'Entries on disk.' },
   root: { type: 'string', description: 'The Merkle root of the entries as they read now (64 hex digits).' },
   liveSize: { type: 'integer', description: 'Entries this editor holds in its own head: all it loaded and appended, and those the project\'s other editors appended since.' },
-  liveRoot: { type: 'string', description: 'The root of this editor\'s own head: what the last receipt it sent named.' },
+  liveRoot: { type: 'string', description: 'The root of this editor\'s own head: what the last result it sent named.' },
   valid: { type: 'boolean', description: 'False when an entry no longer matches its leaf, entries were removed or reordered, the disk no longer gives the head this editor holds, head.json is ahead of the log, or (verify_ledger) the anchor is not a prefix.' },
   firstBadIndex: { type: 'integer', description: 'The first entry found wrong, when one is.' },
   problem: { type: 'string', description: 'What broke, in words, when valid is false.' },
@@ -38,15 +38,15 @@ export const LEDGER_RECORDS: readonly CapabilityRecordSource[] = [
     family: FAM,
     editorStates: ALL_STATES,
     topics: ['verify the audit log', 'tamper evident log', 'was the receipt log changed', 'merkle root', 'audit trail integrity'],
-    summary: `Re-read the receipt ledger from disk and judge it: every entry against its leaf hash, every index in order, the tree head against the one this editor holds and against head.json (a cut tail). With anchorSize and anchorRoot (a ledger block a receipt gave you earlier), also prove that head is a prefix of the log now: anchor.consistent with the RFC 6962 consistency proof. ${LEDGER_SHAPE} Read only.`,
+    summary: `Re-read the receipt ledger from disk and judge it: every entry against its leaf hash, every index in order, the tree head against the one this editor holds and against head.json (a cut tail). With anchorSize and anchorRoot (the size and root an earlier verify_ledger answered, or a result's ledger block), also prove that head is a prefix of the log now: anchor.consistent with the RFC 6962 consistency proof. ${LEDGER_SHAPE} Read only.`,
     whenToUse: [
       'Checking nobody edited, removed or reordered what agents did in this project.',
       'Proving a receipt kept from earlier is still part of the history (anchor).',
     ],
     whenNotToUse: ['Reading the entries themselves: use read_ledger.', 'An inclusion proof for one entry: use prove_ledger.'],
     inputProps: {
-      anchorSize: { type: 'integer', minimum: 1, description: 'The size of a head you kept (ledger.size of an earlier receipt). Needs anchorRoot.' },
-      anchorRoot: { ...HEX64, description: 'The root of that head (ledger.root of the same receipt), 64 hex digits. Needs anchorSize.' },
+      anchorSize: { type: 'integer', minimum: 1, description: 'The size of a head you kept: size of an earlier verify_ledger or read_ledger, or of a result\'s ledger block. Needs anchorRoot.' },
+      anchorRoot: { ...HEX64, description: 'The root of that same head, 64 hex digits. Needs anchorSize.' },
     },
     required: [],
     outputProps: {
@@ -83,7 +83,7 @@ export const LEDGER_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['Showing a third party that a call is recorded, with log2(n) hashes instead of the log.', 'Getting the proof an earlier head grew into the current one.'],
     whenNotToUse: ['Just checking the ledger is intact: use verify_ledger.'],
     inputProps: {
-      index: { type: 'integer', minimum: 0, description: 'The entry to prove (ledger.index of its receipt).' },
+      index: { type: 'integer', minimum: 0, description: 'The entry to prove: index in read_ledger, or in the ledger block of its result.' },
       fromSize: { type: 'integer', minimum: 1, description: 'An earlier size to prove consistency from.' },
     },
     required: [],

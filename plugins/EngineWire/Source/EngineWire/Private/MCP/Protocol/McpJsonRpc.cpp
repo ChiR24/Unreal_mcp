@@ -6,6 +6,7 @@
 
 #include "MCP/Protocol/McpJsonRpcImageContent.h"
 #include "MCP/Protocol/McpJsonRpcReplyCompaction.h"
+#include "MCP/Protocol/McpJsonRpcReplyFields.h"
 
 // Image helpers live in McpJsonRpcImageContent.cpp so this translation unit stays
 // under the 250 pure-line ceiling; call sites below are unqualified.
@@ -155,7 +156,16 @@ TSharedPtr<FJsonObject> FMcpJsonRpc::BuildToolResult(
 		: FString::Printf(TEXT("Error [%s]: %s"), *ErrorCode, *Message);
 	// What a client reads is the reply without its log-only fields (McpJsonRpcReplyCompaction.h);
 	// Data itself stays whole for the image block below.
-	const TSharedPtr<FJsonObject> Shown = Data.IsValid() ? McpJsonRpcImage::MakeToolTextData(McpJsonRpcReply::MakeCompactReply(Data)) : nullptr;
+	TSharedPtr<FJsonObject> Shown = Data.IsValid() ? McpJsonRpcImage::MakeToolTextData(McpJsonRpcReply::MakeCompactReply(Data)) : nullptr;
+	// The receipt ledger's block (McpReceiptLedger.h) is the client's to keep, not the model's to read: 130 hex digits on
+	// every reply, a fifth of what execute answers. _meta is the result's place for it.
+	if (const TSharedPtr<FJsonObject> Ledger = McpHandlerUtils::GetObjectFieldOrNull(Data, TEXT("ledger")))
+	{
+		Shown = McpJsonRpcReplyFields::Without(Shown, TEXT("ledger"));
+		TSharedPtr<FJsonObject> Meta = MakeShared<FJsonObject>();
+		Meta->SetObjectField(TEXT("dev.enginewire/ledger"), Ledger);
+		Result->SetObjectField(TEXT("_meta"), Meta);
+	}
 	// Success and failure both carry the receipt as text: a failure's errorCode,
 	// suggestions[], executable nextCall and partial results live in Data, and a
 	// client that renders only the text block needs them to recover. The first

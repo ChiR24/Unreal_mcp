@@ -1,4 +1,5 @@
 #include "MCP/Transport/McpNativeTransportPrivate.h"
+#include "MCP/Protocol/McpJsonRpcReplyFields.h"
 
 bool FMcpNativeTransport::TryHandleLocalToolCall(
 	const FString& ToolName, const TSharedPtr<FJsonObject>& Arguments,
@@ -97,7 +98,9 @@ TSharedPtr<FJsonObject> FMcpNativeTransport::DescribeTask(const FString& TaskId,
 	}
 	if (Task.Outcome.IsValid())
 	{
-		Out->SetObjectField(TEXT("outcome"), Task.Outcome);
+		// The finished call's own ledger block, where every reply holds one (FMcpJsonRpc::BuildToolResult moves it to _meta).
+		if (const TSharedPtr<FJsonObject> Ledger = McpHandlerUtils::GetObjectFieldOrNull(Task.Outcome, TEXT("ledger"))) Out->SetObjectField(TEXT("ledger"), Ledger);
+		Out->SetObjectField(TEXT("outcome"), McpJsonRpcReplyFields::Without(Task.Outcome, TEXT("ledger")));
 	}
 	if (Task.IsTerminal())
 	{

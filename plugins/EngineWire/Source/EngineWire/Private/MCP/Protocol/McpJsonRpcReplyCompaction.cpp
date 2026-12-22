@@ -221,8 +221,10 @@ TSharedPtr<FJsonObject> McpJsonRpcReply::MakeCompactReply(const TSharedPtr<FJson
 {
 	FString Operation;
 	if (!Reply.IsValid() || !Reply->TryGetStringField(TEXT("operation"), Operation)) return Reply;
-	if (Operation.Equals(TEXT("execute"), ESearchCase::CaseSensitive)) return McpJsonRpcReplyFields::CompactExecute(Reply);
-	if (Operation.Equals(TEXT("describe"), ESearchCase::CaseSensitive)) return McpJsonRpcReplyFields::CompactDescribe(Reply);
-	if (Operation.Equals(TEXT("search"), ESearchCase::CaseSensitive)) return McpJsonRpcReplyFields::CompactSearch(Reply);
-	return Reply;
+	const TSharedPtr<FJsonObject> Shown = Operation.Equals(TEXT("execute"), ESearchCase::CaseSensitive) ? McpJsonRpcReplyFields::CompactExecute(Reply)
+		: Operation.Equals(TEXT("describe"), ESearchCase::CaseSensitive) ? McpJsonRpcReplyFields::CompactDescribe(Reply)
+		: Operation.Equals(TEXT("search"), ESearchCase::CaseSensitive) ? McpJsonRpcReplyFields::CompactSearch(Reply) : nullptr;
+	if (!Shown) return Reply;
+	Shown->RemoveField(TEXT("operation"));   // the request named it
+	return Shown;
 }
