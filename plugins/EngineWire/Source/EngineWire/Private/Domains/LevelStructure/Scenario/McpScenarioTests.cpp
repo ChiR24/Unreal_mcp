@@ -43,7 +43,7 @@ McpScenario::FSolved Solved(const McpScenario::FProblem& Problem, int32 Seed, co
 {
     McpScenario::FDraw Draw;
     McpScenario::Prepare(Problem, Seed, Offset, Ground, TNumericLimits<double>::Max(), Draw);
-    return McpScenario::Solve(Problem, Draw, 20.0);
+    return McpScenario::Solve(Problem, Draw, 120.0); // seconds alone; beside a build the proof that a conflict is minimal took over 20
 }
 
 const TCHAR* ScenarioRegion = TEXT("\"region\":{\"min\":{\"x\":0,\"y\":0,\"z\":0},\"max\":{\"x\":2000,\"y\":2000,\"z\":500}}");
