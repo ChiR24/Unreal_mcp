@@ -483,7 +483,7 @@ const SPECS: readonly Omit<CoreRecordSpec, 'parentTool' | 'domain'>[] = [
     action: 'create_connect_link',
     family: 'remote-access',
     topics: ['connect link', 'pair chatgpt', 'pair claude', 'add to chatgpt', 'custom connector url', 'one-time link'],
-    summary: 'Make a one-time connect link: the MCP server URL to paste into ChatGPT (developer mode) or claude.ai (custom connector). The first app that signs in through it is approved with the scopes and folders given here, without a sign-in page; the link is spent then and stays that app\'s address. Unused links end after minutes, and at most 4 wait at once (a fifth ends the one closest to ending). Needs the owner\'s token (admin) and an elevated grant, because it lets an app outside this machine drive the editor. Refused REMOTE_ACCESS_OFF while remote access is off.',
+    summary: 'Make a one-time connect link: the MCP server URL to paste into ChatGPT (Plugins, Add custom MCP server) or claude.ai (custom connector). The first app that signs in through it is approved with the scopes and folders given here, without a sign-in page; the link is spent then and stays that app\'s address. Unused links end after minutes, and at most 4 wait at once (a fifth ends the one closest to ending). Needs the owner\'s token (admin) and an elevated grant, because it lets an app outside this machine drive the editor. Refused REMOTE_ACCESS_OFF while remote access is off.',
     whenToUse: ['The user wants to connect ChatGPT or claude.ai to this editor.'],
     whenNotToUse: ['Checking whether remote access is on (use get_remote_access).'],
     inputProps: {
