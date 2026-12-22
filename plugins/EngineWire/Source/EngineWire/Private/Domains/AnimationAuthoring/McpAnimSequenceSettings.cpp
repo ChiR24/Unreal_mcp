@@ -140,6 +140,15 @@ TSharedPtr<FJsonObject> HandleSequenceSettingsActions(const FString& SubAction, 
             FPropertyChangedEvent AdditiveChanged(FindFProperty<FProperty>(UAnimSequence::StaticClass(), GET_MEMBER_NAME_CHECKED(UAnimSequence, AdditiveAnimType)));
             Sequence->PostEditChangeProperty(AdditiveChanged);
         }
+        // The engine drops a base animation beside RefPose, and plays an additive clip whose base names none as a full pose.
+        if (BaseAnim && Sequence->RefPoseSeq != BaseAnim)
+        {
+            McpHandlerUtils::AppendWarning(Response, TEXT("basePoseAnimation was not kept: an additive clip reads it with basePoseType AnimScaled or AnimFrame only."));
+        }
+        else if (Sequence->AdditiveAnimType != AAT_None && !Sequence->IsValidAdditive())
+        {
+            McpHandlerUtils::AppendWarning(Response, TEXT("The clip still plays as a full pose: this basePoseType needs a basePoseAnimation on the same skeleton."));
+        }
         SaveAnimAsset(Sequence, bSave);
 
         ANIM_SUCCESS_RESPONSE(TEXT("Additive settings updated"));

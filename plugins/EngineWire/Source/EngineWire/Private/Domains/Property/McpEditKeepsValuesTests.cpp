@@ -120,6 +120,10 @@ bool FMcpClipKeepsValuesTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("a base frame alone is taken"), Ask(Additive, TEXT(R"({"basePoseFrame": 2})")));
     TestTrue(TEXT("and it stays additive"), Clip->AdditiveAnimType == AAT_RotationOffsetMeshSpace && Clip->RefFrameIndex == 2);
     TestFalse(TEXT("nothing to set is refused"), Ask(Additive, TEXT("{}")));
+    const TSharedPtr<FJsonObject> NoBase = McpEditKeepsTestCases::Json(TEXT(R"({"basePoseType": "AnimFrame", "save": false})"));
+    NoBase->SetStringField(TEXT("assetPath"), Folder / TEXT("A_Clip"));
+    const TSharedPtr<FJsonObject> Told = HandleSequenceSettingsActions(Additive, NoBase, MakeShared<FJsonObject>());
+    TestTrue(TEXT("a base pose that names no animation is said to leave the clip a full pose"), Told.IsValid() && Told->HasField(TEXT("warnings")));
     return true;
 }
 

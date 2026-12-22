@@ -134,7 +134,7 @@ export const ANIM_AUTHORED_2: readonly CapabilityRecordSource[] = [
       assetPath: P.assetPath, animationPath: P.animationPath,
       additiveAnimType: { type: 'string', enum: ['NoAdditive', 'LocalSpaceAdditive', 'MeshSpaceAdditive'], description: 'Left out, it stays as it is. NoAdditive plays the clip as a full pose. LocalSpaceAdditive keeps only its difference from the base pose and adds that on top of whatever plays under it (a Sequencer section on another row, Apply Additive in an Animation Blueprint). MeshSpaceAdditive adds rotations in mesh space, for aim offsets; Sequencer cannot play it.' },
       basePoseType: { type: 'string', enum: ['RefPose', 'AnimScaled', 'AnimFrame'], description: 'What the additive difference is taken from (left out, it stays as it is): RefPose = the skeleton reference pose, AnimScaled = basePoseAnimation frame by frame, AnimFrame = one frame (basePoseFrame) of basePoseAnimation.' },
-      basePoseFrame: A.basePoseFrame, basePoseAnimation: str('Animation sequence to take the additive base pose from.'), save: A.save,
+      basePoseFrame: A.basePoseFrame, basePoseAnimation: str('Animation sequence, on the same skeleton, to take the base pose from: read with AnimScaled and AnimFrame, which need one.'), save: A.save,
     }, required: [],
     effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'interactive', resources: 'low', plugins: ESU,
     exampleInput: { action: 'set_additive_settings', assetPath: '/Game/A_Run', additiveAnimType: 'NoAdditive', basePoseType: 'RefPose', basePoseFrame: 0 } }),
