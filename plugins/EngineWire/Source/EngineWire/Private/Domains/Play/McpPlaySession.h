@@ -39,7 +39,9 @@ TArray<FString> DirtyEngineContentNames();
 // Names those packages on a play answer (engineContentNotSaved) with a warning that the other processes load them as
 // they are on disk; nothing when Names is empty.
 void NoteEngineContentNotSaved(const TSharedPtr<FJsonObject>& Answer, const TArray<FString>& Names);
-// Warns on a play answer when the editor window is minimized: the game then paints no widget, and before UE 5.1 runs at 3 fps.
+// While on, the widgets of a Play a call started tick in a minimized window too, which Slate leaves out (McpPlayWidgets.cpp).
+void WatchWidgets(bool bWatch);
+// Before UE 5.1, warns on a play answer when the editor window is minimized: the game then runs at 3 fps.
 void NoteMinimizedEditor(const TSharedPtr<FJsonObject>& Answer);
 // The warning for the answer of a call that started Play: the loaded Blueprints that do not compile (at most 6), which the editor
 // names in the dialog RequestSession leaves out; empty when all do. Asked inside the request's brackets (RunLatentReply): only

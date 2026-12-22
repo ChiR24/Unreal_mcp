@@ -47,6 +47,7 @@ void WatchSessions()
             [] { return RunsForCall() && FMcpInflightLedger::Get().SecondsSinceCall() < FullSpeedSeconds; })).GetHandle();
     }
 #endif
+    WatchWidgets(true);
 }
 
 void UnwatchSessions()
@@ -60,6 +61,7 @@ void UnwatchSessions()
     }
     GFullSpeed.Reset();
 #endif
+    WatchWidgets(false);
     StopWaitingInput();
 }
 
@@ -164,25 +166,20 @@ void NoteEngineContentNotSaved(const TSharedPtr<FJsonObject>& Answer, const TArr
 
 void NoteMinimizedEditor(const TSharedPtr<FJsonObject>& Answer)
 {
-    // A minimized editor paints no widget, so a title screen that clears itself on a timer stood still and
-    // the game it paused looked hung. Before UE 5.1 (no throttle veto) it also runs at 3 fps, physics a tenth as fast as
-    // the game clock: a crate fell off the platform that moved out from under it.
+#if !MCP_HAS_EDITOR_THROTTLE_VETO
+    // Nothing lifts the 3 fps of a minimized editor there, and physics runs a tenth as fast as the game clock: a crate fell
+    // off the platform that moved out from under it.
     const TSharedPtr<SWindow> Root = FGlobalTabmanager::Get()->GetRootWindow();
     if (Root.IsValid() && Root->IsWindowMinimized())
     {
-#if MCP_HAS_EDITOR_THROTTLE_VETO
-        McpHandlerUtils::AppendWarning(Answer, TEXT(
-            "The editor window is minimized: the game runs at full speed, but no widget is painted or ticks, so a title "
-            "screen that clears itself on a timer stands still and a game it paused stays paused. Lift such a pause with "
-            "resume unpauseGame, or restore the window (control_editor configure_editor setting window) to test widgets."));
-#else
         McpHandlerUtils::AppendWarning(Answer, TEXT(
             "The editor window is minimized: the game runs at about 3 fps, physics at a tenth of the game clock (a body "
-            "falls off a platform that moves out from under it) and no widget is painted, so a title screen that clears "
-            "itself on a timer stands still and a game it paused stays paused. Restore it (control_editor "
-            "configure_editor setting window) before testing physics or timing, or lift such a pause with resume unpauseGame."));
-#endif
+            "falls off a platform that moves out from under it). Restore it (control_editor configure_editor setting window) "
+            "before testing physics or timing."));
     }
+#else
+    (void)Answer;
+#endif
 }
 
 TSharedPtr<FJsonObject> UnsavedForSeparateProcesses()

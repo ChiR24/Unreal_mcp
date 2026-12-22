@@ -120,7 +120,7 @@ TArray<FMcpWorkflowPrompt> McpPlaybookPrompts()
 			  {TEXT("Explore the level for escapes, places the player cannot reach, and traps."), TEXT("control_editor.explore_level"), TEXT("control_editor"), TEXT("explore_level"), TEXT(""), TEXT("Only in a Play this server started.")},
 			  {TEXT("Read the running game's actors and variable values."), TEXT("inspect.runtime_report"), TEXT("inspect"), TEXT("runtime_report"), TEXT(""), TEXT("Read-only.")},
 			  {TEXT("Read script errors and warnings."), TEXT("system_control.read_log"), TEXT("system_control"), TEXT("read_log"), TEXT(""), TEXT("Read-only.")} },
-			{ TEXT("A Play you start runs at full speed in a minimized or background editor too (UE 5.1 and later), but no widget is painted or ticks there: restore the window (restore_editor_window) to test a menu or HUD and minimize it after."),
+			{ TEXT("A Play you start runs at full speed in a minimized or background editor too, its widgets included (UE 5.1 and later; before, at about 3 fps: restore_editor_window for a timed check). One the user started does not."),
 			  TEXT("A reply with gamePaused true means the game is paused (a title screen, a pause menu): nothing moves until it resumes."),
 			  TEXT("Things that live a moment (projectiles, flashes) can vanish between two calls: check the state they change instead."),
 			  TEXT("To prove a sound plays, run the console command au.DumpActiveSounds and read the log: it names each playing sound and its volume.") } },

@@ -285,7 +285,7 @@ export const COMMAND_RECORDS: readonly CapabilityRecordSource[] = [
       + 'A window that stays on screen (no desktop window under -RenderOffScreen, or a window system that will not minimize it without focus) is refused with WINDOW_NOT_MINIMIZED.',
     whenToUse: [
       'A Play In Editor the user started crawls (about 3 fps) because the editor window is minimized or in the background; one a call started runs at full speed there (UE 5.1 and later).',
-      'Menus, a HUD or widget animations must be seen or timed in Play: a minimized editor paints and ticks no widget.',
+      'Menus, a HUD or widget animations must be watched on screen in Play: a minimized editor paints none.',
       'The editor should stay out of the way while automation runs that needs no frames on screen: minimize it, and restore it for a timed run.',
     ],
     whenNotToUse: ['A screenshot or a sample_motion run is all that needs the window on screen (each restores a minimized editor by itself and minimizes it again afterwards).'],
