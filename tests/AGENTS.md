@@ -29,7 +29,7 @@ Record tests look records up through `unit/support/capability-index.ts` (which a
 ## TIMEOUT LADDER
 | Scope | Default | Override |
 |-------|---------|----------|
-| Vitest unit | 10s | `vitest.config.ts` `testTimeout` |
+| Vitest unit | 30s | `vitest.config.ts` `testTimeout` |
 | Integration per-case | **5s** | `UNREAL_MCP_TEST_CASE_TIMEOUT_MS`, or per-case `timeoutMs` (a few cleanup cases raise it to 30 s or 60 s) |
 | Per-call server | the case's timeout | the runner passes one with every call; `UNREAL_MCP_TEST_CALL_TIMEOUT_MS` (60s) applies only to a call made without one |
 | Client / progress | 300s | `UNREAL_MCP_TEST_CLIENT_TIMEOUT_MS` |
