@@ -80,9 +80,9 @@ export const GRAPH_LINT_RECORDS: readonly CapabilityRecordSource[] = [
     ],
     inputProps: {
       blueprintPath: P.blueprintPath,
-      variable: { type: 'string', description: 'The member variable, as its Blueprint names it (inherited ones too). One the Blueprint does not have is VARIABLE_NOT_FOUND, listing its own.' },
+      variable: { type: 'string', description: 'The member variable, as its Blueprint names it. An inherited one counts what its parents do with it too. One the Blueprint does not have is VARIABLE_NOT_FOUND, listing its own.' },
       scope: { type: 'string', description: 'The folder whose Blueprints are read, subfolders included (default /Game). blueprintPath\'s own Blueprint is always read.' },
-      maxBlueprints: { type: 'number', minimum: 1, maximum: 1000, description: 'Most Blueprints loaded to be read (1-1000, default 200): only those that refer to this one or to a child of it are. truncated says when more were left out.' },
+      maxBlueprints: { type: 'number', minimum: 1, maximum: 1000, description: 'Most Blueprints loaded to be read (1-1000, default 200): only those that refer to the Blueprint the member comes from (this one, a parent or an interface it implements) or to a child of it are. truncated says when more were left out.' },
     },
     required: ['blueprintPath', 'variable'],
     outputProps: {
@@ -127,7 +127,7 @@ export const GRAPH_LINT_RECORDS: readonly CapabilityRecordSource[] = [
       blueprintPath: P.blueprintPath,
       function: { type: 'string', description: 'The function, custom event or dispatcher, as its Blueprint names it. One the Blueprint does not have is FUNCTION_NOT_FOUND, listing its own.' },
       scope: { type: 'string', description: 'The folder whose Blueprints are read, subfolders included (default /Game). blueprintPath\'s own Blueprint is always read.' },
-      maxBlueprints: { type: 'number', minimum: 1, maximum: 1000, description: 'Most Blueprints loaded to be read (1-1000, default 200): only those that refer to this one or to a child of it are. truncated says when more were left out.' },
+      maxBlueprints: { type: 'number', minimum: 1, maximum: 1000, description: 'Most Blueprints loaded to be read (1-1000, default 200): only those that refer to the Blueprint the member comes from (this one, a parent or an interface it implements) or to a child of it are. truncated says when more were left out.' },
     },
     required: ['blueprintPath', 'function'],
     outputProps: {

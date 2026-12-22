@@ -38,7 +38,7 @@ FCallSlice SliceCalls(UBlueprint* Owner, FName Function, FScope& Scope)
         return Out;
     }
     TArray<FFoundNode> Callers, Binders;
-    for (const UBlueprint* Blueprint : Scope.Of(Owner))
+    for (const UBlueprint* Blueprint : Scope.Of(Owner, Function))
     {
         TArray<UEdGraph*> Graphs;
         Blueprint->GetAllGraphs(Graphs);
@@ -49,7 +49,7 @@ FCallSlice SliceCalls(UBlueprint* Owner, FName Function, FScope& Scope)
             {
                 const UK2Node_BaseMCDelegate* Delegate = Out.bDispatcher ? Cast<UK2Node_BaseMCDelegate>(Node) : nullptr;
                 if (Delegate && Delegate->GetPropertyName() == Function &&
-                    SameBlueprintChain(Delegate->DelegateReference.GetMemberParentClass(Delegate->GetBlueprintClassFromNode()), Owner))
+                    CanMean(Delegate->DelegateReference.GetMemberParentClass(Delegate->GetBlueprintClassFromNode()), Owner))
                 {
                     const bool bCall = Node->GetClass()->GetName() == TEXT("K2Node_CallDelegate"); // a Bind or Assign otherwise
                     if (++(bCall ? Out.Count : Out.BinderCount) <= MaxRows)
@@ -60,7 +60,7 @@ FCallSlice SliceCalls(UBlueprint* Owner, FName Function, FScope& Scope)
                 }
                 const UK2Node_CallFunction* Call = Cast<UK2Node_CallFunction>(Node);
                 if (!Call || Call->FunctionReference.GetMemberName() != Function ||
-                    !SameBlueprintChain(Call->FunctionReference.GetMemberParentClass(Call->GetBlueprintClassFromNode()), Owner))
+                    !CanMean(Call->FunctionReference.GetMemberParentClass(Call->GetBlueprintClassFromNode()), Owner))
                 {
                     continue;
                 }
@@ -103,10 +103,12 @@ bool HandleSliceFunction(const McpBlueprintGraphHandlers::FActionContext& Contex
     Scope.Describe(Folder.Path, *Result);
     if (Calls.Count == 0) Result->SetBoolField(TEXT("uncalled"), true);
     Context.NameBlueprint(Result, false);
-    Context.SendResponse(FString::Printf(TEXT("%s.%s: %d call(s)%s in %d Blueprint(s) under %s.%s%s"), *Owner->GetName(),
+    const UClass* InCode = DeclaredInCode(Owner, Function);
+    Context.SendResponse(FString::Printf(TEXT("%s.%s: %d call(s)%s in %d Blueprint(s) under %s.%s%s%s"), *Owner->GetName(),
         *Function.ToString(), Calls.Count, Calls.bDispatcher ? *FString::Printf(TEXT(" (broadcasts) and %d bind(s)"), Calls.BinderCount) : TEXT(""),
         Scope.NumRead(), *Folder.Path, *Scope.LeftOut(), Calls.Count == 0
-            ? TEXT(" Nothing calls it here (an event the engine, a timer or a bound dispatcher fires is not a call).") : TEXT("")), Result);
+            ? TEXT(" Nothing calls it here (an event the engine, a timer or a bound dispatcher fires is not a call).") : TEXT(""),
+        InCode ? *FString::Printf(TEXT(" C++ declares it (%s): code, and a Blueprint that knows only that class, can call it unseen."), *InCode->GetName()) : TEXT("")), Result);
     return true;
 }
 } // namespace McpBPSlice

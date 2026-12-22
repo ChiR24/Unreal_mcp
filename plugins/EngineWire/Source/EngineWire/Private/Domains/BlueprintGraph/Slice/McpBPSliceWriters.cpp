@@ -188,24 +188,13 @@ FEntry EntryOf(const UBlueprint* Blueprint, const UEdGraphNode* Node)
     return Entry;
 }
 
-// The Blueprint that declares Entry's function first: a call names it, or a child of it, whichever override runs.
-UBlueprint* DeclaringOf(const FEntry& Entry)
-{
-    UBlueprint* Declaring = const_cast<UBlueprint*>(Entry.Blueprint);
-    for (const UClass* Class = Entry.Blueprint->GeneratedClass; Class; Class = Class->GetSuperClass())
-    {
-        UBlueprint* At = UBlueprint::GetBlueprintFromClass(Class);
-        Declaring = At && Class->FindFunctionByName(Entry.Name, EIncludeSuperFlag::ExcludeSuper) ? At : Declaring;
-    }
-    return Declaring;
-}
-
-// The calls in scope to the function or custom event Entry starts: a call by its name on Entry's Blueprint or a parent
-// it overrides.
+// The calls in scope to the function or custom event Entry starts: a call by its name on Entry's Blueprint, a parent it
+// overrides or an interface it implements.
 TArray<TSharedPtr<FJsonValue>> CallersOf(const FEntry& Entry, McpBPSlice::FScope& Scope)
 {
     TArray<TSharedPtr<FJsonValue>> Rows;
-    for (const UBlueprint* Blueprint : Scope.Of(DeclaringOf(Entry)))
+    const UClass* Own = Entry.Blueprint->GeneratedClass;
+    for (const UBlueprint* Blueprint : Scope.Of(const_cast<UBlueprint*>(Entry.Blueprint), Entry.Name))
     {
         TArray<UEdGraph*> Graphs;
         Blueprint->GetAllGraphs(Graphs);
@@ -221,7 +210,7 @@ TArray<TSharedPtr<FJsonValue>> CallersOf(const FEntry& Entry, McpBPSlice::FScope
                 const UFunction* Function = Call && Call->FunctionReference.GetMemberName() == Entry.Name ? Call->GetTargetFunction() : nullptr;
                 const UClass* Declaring = Function ? Function->GetOwnerClass() : nullptr;
                 const UBlueprint* DeclaringBlueprint = Declaring ? UBlueprint::GetBlueprintFromClass(Declaring) : nullptr;
-                if (DeclaringBlueprint && SameBlueprintChain(Entry.Blueprint->GeneratedClass, DeclaringBlueprint) && Rows.Num() < MaxRows)
+                if (DeclaringBlueprint && (SameBlueprintChain(Own, DeclaringBlueprint) || (Own && Own->ImplementsInterface(Declaring))) && Rows.Num() < MaxRows)
                 {
                     Rows.Add(MakeShared<FJsonValueObject>(NodeRow(Blueprint, Node)));
                 }

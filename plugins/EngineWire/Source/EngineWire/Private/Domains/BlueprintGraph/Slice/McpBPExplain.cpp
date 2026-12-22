@@ -164,12 +164,13 @@ bool HandleExplain(const McpBlueprintGraphHandlers::FActionContext& Context)
         return true;
     }
     const TArray<TSharedPtr<FJsonValue>> Writers = bCall ? Calls.Callers : Slice(Context.Blueprint, Variable, Reading)->GetArrayField(TEXT("writers"));
-    const TArray<UBlueprint*> Blueprints = Reading.Of(Context.Blueprint);
+    const TArray<UBlueprint*> Blueprints = Reading.Of(Context.Blueprint, Variable);
     if (Writers.Num() == 0)
     {
         Context.SendError(bCall
             ? FString::Printf(TEXT("Nothing in scope calls %s (an event the engine, a timer or a bound dispatcher fires is no call here), so there is no call to watch."), *Variable.ToString())
-            : FString::Printf(TEXT("Nothing in scope sets %s, so nothing can make it change: slice_variable lists its readers."), *Variable.ToString()),
+            : FString::Printf(TEXT("No Blueprint in scope sets %s%s: slice_variable lists its readers."), *Variable.ToString(), DeclaredInCode(Context.Blueprint, Variable)
+                ? TEXT("; C++ declares it, so code can change it") : TEXT(", so nothing can make it change")),
             bCall ? TEXT("NO_CALLERS") : TEXT("NO_WRITERS"));
         return true;
     }

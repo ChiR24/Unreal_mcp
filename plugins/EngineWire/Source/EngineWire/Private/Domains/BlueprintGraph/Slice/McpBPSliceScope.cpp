@@ -1,12 +1,14 @@
 #include "Domains/BlueprintGraph/Slice/McpBPSliceScope.h"
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Domains/BlueprintGraph/Slice/McpBPSliceWriters.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Blueprint/BlueprintSupport.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Blueprint.h"
+#include "Kismet2/BlueprintEditorUtils.h"
 #include "Misc/PackageName.h"
 
 namespace McpBPSlice
@@ -32,6 +34,45 @@ bool LeadsTo(FName Package, FName Parent)
     });
 }
 
+bool Declares(const UClass& Class, FName Member)
+{
+    const FProperty* Property = FindFProperty<FProperty>(&Class, Member);
+    return Class.FindFunctionByName(Member, EIncludeSuperFlag::ExcludeSuper) || (Property && Property->GetOwnerClass() == &Class);
+}
+
+// The interfaces Blueprint implements, its parents' included. Asked of the Blueprint: its skeleton class carries none.
+TArray<UClass*> InterfacesOf(const UBlueprint* Blueprint)
+{
+    TArray<UClass*> Found;
+    FBlueprintEditorUtils::FindImplementedInterfaces(Blueprint, true, Found);
+    Found.Remove(nullptr); // one deleted since
+    return Found;
+}
+
+// The Blueprints a node can name to mean Member of Blueprint: the one furthest up its parents that declares it (a call
+// names that one or a child of it, whichever override runs), and the interfaces the member comes from.
+TSet<FName> NamedFor(const UBlueprint* Blueprint, FName Member)
+{
+    FName Topmost = Blueprint->GetOutermost()->GetFName();
+    TSet<FName> Named;
+    for (const UClass* Class = Blueprint->GeneratedClass; Class; Class = Class->GetSuperClass())
+    {
+        if (UBlueprint::GetBlueprintFromClass(Class) && Declares(*Class, Member))
+        {
+            Topmost = Class->GetOutermost()->GetFName();
+        }
+    }
+    for (const UClass* Each : InterfacesOf(Blueprint))
+    {
+        if (UBlueprint::GetBlueprintFromClass(Each) && Each->FindFunctionByName(Member))
+        {
+            Named.Add(Each->GetOutermost()->GetFName());
+        }
+    }
+    Named.Add(Topmost);
+    return Named;
+}
+
 // The packages that refer to Owner, to a child of it (a child of that, and so on) or to a redirector to it.
 TSet<FName> ReferrersOf(FName Owner)
 {
@@ -54,6 +95,28 @@ TSet<FName> ReferrersOf(FName Owner)
     return Referrers;
 }
 } // namespace
+
+bool CanMean(const UClass* Class, const UBlueprint* Owner)
+{
+    const UClass* Own = Owner->SkeletonGeneratedClass ? Owner->SkeletonGeneratedClass : Owner->GeneratedClass;
+    if (!Class || !Own)
+    {
+        return false;
+    }
+    const UBlueprint* Named = UBlueprint::GetBlueprintFromClass(Class);
+    return McpBPSliceDetail::SameBlueprintChain(Class, Owner) || (Named ? McpBPSliceDetail::SameBlueprintChain(Own, Named) : Own->IsChildOf(Class)) ||
+           InterfacesOf(Owner).ContainsByPredicate([Class](const UClass* Each) { return Each->IsChildOf(Class->GetAuthoritativeClass()); });
+}
+
+const UClass* DeclaredInCode(const UBlueprint* Blueprint, FName Member)
+{
+    const UClass* Topmost = nullptr;
+    for (const UClass* Class = Blueprint->GeneratedClass; Class; Class = Class->GetSuperClass())
+    {
+        Topmost = Declares(*Class, Member) ? Class : Topmost;
+    }
+    return Topmost && !UBlueprint::GetBlueprintFromClass(Topmost) ? Topmost : nullptr;
+}
 
 FScope::FScope(const FString& Folder, int32 Cap) : MostLoaded(Cap)
 {
@@ -101,20 +164,26 @@ UBlueprint* FScope::Load(const FAssetData& Asset)
     return Cast<UBlueprint>(Asset.GetAsset());
 }
 
-TArray<UBlueprint*> FScope::Of(UBlueprint* Owner)
+TArray<UBlueprint*> FScope::Of(UBlueprint* Owner, FName Member)
 {
     if (bFixed)
     {
         return Fixed;
     }
     const FName Package = Owner->GetOutermost()->GetFName();
-    if (const TArray<UBlueprint*>* Known = ByOwner.Find(Package))
+    const TPair<FName, FName> Key(Package, Member);
+    if (const TArray<UBlueprint*>* Known = ByMember.Find(Key))
     {
         return *Known;
     }
     // While the registry still reads the project from disk it does not know every reference: then each one is loaded.
     const bool bAll = Registry().IsLoadingAssets();
-    const TSet<FName> Referrers = bAll ? TSet<FName>() : ReferrersOf(Package);
+    TSet<FName> Referrers;
+    for (const FName Named : bAll ? TSet<FName>() : NamedFor(Owner, Member))
+    {
+        Referrers.Add(Named);
+        Referrers.Append(ReferrersOf(Named));
+    }
     TArray<UBlueprint*> Found{Owner};
     Read.Add(Package);
     for (const FAssetData& Asset : Listed)
@@ -131,7 +200,7 @@ TArray<UBlueprint*> FScope::Of(UBlueprint* Owner)
             Read.Add(Asset.PackageName);
         }
     }
-    ByOwner.Add(Package, Found);
+    ByMember.Add(Key, Found);
     return Found;
 }
 } // namespace McpBPSlice

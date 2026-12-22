@@ -114,6 +114,53 @@ bool FMcpBPSliceTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("and no writer"), int32(KeySlice->GetNumberField(TEXT("writerCount"))), 0);
     TestFalse(TEXT("read but never set is no dead write"), KeySlice->HasField(TEXT("deadWrite")));
 
+    // The variable a child inherits is set by the parent's own graph; a sibling that sets its copy sets another object's.
+    const auto ChildOf = [Blueprint, Package](const TCHAR* Name)
+    {
+        return FKismetEditorUtilities::CreateBlueprint(Blueprint->GeneratedClass, Package, Name, BPTYPE_Normal, UBlueprint::StaticClass(),
+                                                       UBlueprintGeneratedClass::StaticClass());
+    };
+    UBlueprint* Child = ChildOf(TEXT("BP_SliceChild"));
+    UBlueprint* Sibling = ChildOf(TEXT("BP_SliceSibling"));
+    if (TestTrue(TEXT("two children of the door"), Child && Sibling && Sibling->UbergraphPages.Num() > 0))
+    {
+        Make<UK2Node_VariableSet>(*Sibling->UbergraphPages[0], [](UK2Node_VariableSet& Node) { Node.VariableReference.SetSelfMember(TEXT("bOpen")); });
+        McpBPSlice::FScope All(TArray<UBlueprint*>{Blueprint, Child, Sibling});
+        const auto WritersOf = [&All](UBlueprint* Asked) { return int32(McpBPSlice::Slice(Asked, TEXT("bOpen"), All)->GetNumberField(TEXT("writerCount"))); };
+        TestEqual(TEXT("asked about a child, the parent's two writers are its own"), WritersOf(Child), 2);
+        TestEqual(TEXT("asked about the parent, a child's counts too"), WritersOf(Blueprint), 3);
+        TestEqual(TEXT("a call of the parent's event can mean the child"), McpBPSlice::SliceCalls(Child, TEXT("OnReset"), All).Count, 1);
+        TestNull(TEXT("a Blueprint declares bOpen"), McpBPSlice::DeclaredInCode(Child, TEXT("bOpen")));
+        TestTrue(TEXT("C++ declares CustomTimeDilation"), McpBPSlice::DeclaredInCode(Child, TEXT("CustomTimeDilation")) == AActor::StaticClass());
+    }
+
+    // A call through an interface runs the event of whatever implements it: the door, and the child that has it from the door.
+    UBlueprint* Interface = FKismetEditorUtilities::CreateBlueprint(UInterface::StaticClass(), Package, TEXT("BPI_SliceUse"), BPTYPE_Interface,
+                                                                    UBlueprint::StaticClass(), UBlueprintGeneratedClass::StaticClass());
+    if (TestNotNull(TEXT("an interface"), Interface) && Child && Sibling && Sibling->UbergraphPages.Num() > 0)
+    {
+        UEdGraph* Use = FBlueprintEditorUtils::CreateNewGraph(Interface, TEXT("Use"), UEdGraph::StaticClass(), UEdGraphSchema_K2::StaticClass());
+        FBlueprintEditorUtils::AddFunctionGraph<UClass>(Interface, Use, true, nullptr);
+        McpSafeCompileBlueprint(Interface);
+        Blueprint->ImplementedInterfaces.AddDefaulted_GetRef().Interface = Interface->GeneratedClass;
+        McpSafeCompileBlueprint(Blueprint);
+        UFunction* Message = Interface->SkeletonGeneratedClass ? Interface->SkeletonGeneratedClass->FindFunctionByName(TEXT("Use")) : nullptr;
+        TestNotNull(TEXT("the interface function a call can name"), Message);
+        Make<UK2Node_CallFunction>(*Sibling->UbergraphPages[0], [Message](UK2Node_CallFunction& Node) { Node.SetFromFunction(Message); });
+        McpBPSlice::FScope All(TArray<UBlueprint*>{Blueprint, Child, Sibling, Interface});
+        TestEqual(TEXT("asked about the interface"), McpBPSlice::SliceCalls(Interface, TEXT("Use"), All).Count, 1);
+        TestEqual(TEXT("asked about the door that implements it"), McpBPSlice::SliceCalls(Blueprint, TEXT("Use"), All).Count, 1);
+        TestEqual(TEXT("asked about its child"), McpBPSlice::SliceCalls(Child, TEXT("Use"), All).Count, 1);
+    }
+
+    for (UBlueprint* Made : {Child, Sibling, Interface})
+    {
+        if (Made)
+        {
+            Made->ClearFlags(RF_Public | RF_Standalone);
+            Made->MarkAsGarbage();
+        }
+    }
     Blueprint->ClearFlags(RF_Public | RF_Standalone);
     Blueprint->MarkAsGarbage();
     Package->MarkAsGarbage();

@@ -21,7 +21,7 @@ bool Touches(const UEdGraphNode* Node, const UBlueprint* Owner, FName Variable, 
     const UK2Node_Variable* Var = Cast<UK2Node_Variable>(Node);
     bOutSet = Cast<UK2Node_VariableSet>(Node) != nullptr;
     return Var && (bOutSet || Cast<UK2Node_VariableGet>(Node)) && Var->GetVarName() == Variable
-        && McpBPSliceDetail::SameBlueprintChain(Var->GetVariableSourceClass(), Owner);
+        && CanMean(Var->GetVariableSourceClass(), Owner);
 }
 
 bool HandleSlice(const McpBlueprintGraphHandlers::FActionContext& Context)
@@ -63,10 +63,12 @@ bool HandleSlice(const McpBlueprintGraphHandlers::FActionContext& Context)
     Scope.Describe(Folder.Path, *Result);
     Context.NameBlueprint(Result, false);
     const bool bDead = Result->HasField(TEXT("deadWrite"));
-    Context.SendResponse(FString::Printf(TEXT("%s.%s: %d writer(s), %d reader(s) in %d Blueprint(s) under %s.%s%s"),
+    const UClass* InCode = DeclaredInCode(Owner, Variable);
+    Context.SendResponse(FString::Printf(TEXT("%s.%s: %d writer(s), %d reader(s) in %d Blueprint(s) under %s.%s%s%s"),
         *Owner->GetName(), *Variable.ToString(), int32(Result->GetNumberField(TEXT("writerCount"))), int32(Result->GetNumberField(TEXT("readerCount"))),
         Scope.NumRead(), *Folder.Path, *Scope.LeftOut(),
-        bDead ? TEXT(" Set but never read in a graph (a widget binding or Anim Blueprint property access is not read here).") : TEXT("")), Result);
+        bDead ? TEXT(" Set but never read in a graph (a widget binding or Anim Blueprint property access is not read here).") : TEXT(""),
+        InCode ? *FString::Printf(TEXT(" C++ declares it (%s): code, and a Blueprint that knows only that class, can use it unseen."), *InCode->GetName()) : TEXT("")), Result);
     return true;
 }
 
@@ -76,7 +78,7 @@ TSharedPtr<FJsonObject> Slice(UBlueprint* Owner, FName Variable, FScope& Scope)
     // Found first and described after: describing a writer can load the Blueprints that call its function.
     TArray<FFoundNode> Sets, Gets;
     int32 WriterCount = 0, ReaderCount = 0;
-    for (const UBlueprint* Blueprint : Scope.Of(Owner))
+    for (const UBlueprint* Blueprint : Scope.Of(Owner, Variable))
     {
         TArray<UEdGraph*> Graphs;
         Blueprint->GetAllGraphs(Graphs);
