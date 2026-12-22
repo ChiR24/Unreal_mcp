@@ -31,6 +31,10 @@ struct FMcpTestRun {
   TArray<TSharedPtr<FJsonValue>> Rows;
 };
 
+// The run in progress, held by its ticker alone. Between two of its tests the framework runs none, and a second run let
+// in there took turns with it: each left the other's tests as "not run".
+TWeakPtr<FMcpTestRun> McpCurrentTestRun;
+
 TSharedPtr<FJsonObject> McpTestRow(const FAutomationTestInfo& Test, bool bPassed, const FString& Note) {
   TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
   Row->SetStringField(TEXT("name"), Test.GetFullTestPath());
@@ -178,7 +182,7 @@ bool HandleRunTests(UEngineWireSubsystem* Self,
                               TEXT("PIE_ACTIVE"));
     return true;
   }
-  if (GIsAutomationTesting) {
+  if (GIsAutomationTesting || McpCurrentTestRun.IsValid()) {
     Self->SendAutomationError(RequestingSocket, RequestId,
                               TEXT("Another automation run is in progress (the Session Frontend or an earlier "
                                    "run_tests); run again once it ends."),
@@ -219,6 +223,7 @@ bool HandleRunTests(UEngineWireSubsystem* Self,
     return true;
   }
 
+  McpCurrentTestRun = Run;
   TWeakObjectPtr<UEngineWireSubsystem> WeakSelf(Self);
   FTSTicker::GetCoreTicker().AddTicker(
       FTickerDelegate::CreateLambda([WeakSelf, Run, RequestId, RequestingSocket](float) -> bool {
