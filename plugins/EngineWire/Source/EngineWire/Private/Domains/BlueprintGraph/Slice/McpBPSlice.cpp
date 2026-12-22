@@ -4,51 +4,15 @@
 
 #include "Domains/BlueprintGraph/Slice/McpBPSlice.h"
 
-#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/BlueprintGraph/McpBPGraphPrivate.h"
 #include "Domains/BlueprintGraph/Slice/McpBPSliceWriters.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetResolve.h"
-#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 
-#include "AssetRegistry/AssetRegistryModule.h"
 #include "EdGraph/EdGraph.h"
 #include "Engine/Blueprint.h"
 #include "K2Node_VariableGet.h"
 #include "K2Node_VariableSet.h"
-
-namespace McpBPSliceDetail
-{
-// Owner, then the Blueprints under Folder the caller may see (the scope is /Game when omitted) up to Cap in all;
-// OutSkipped counts the ones past it.
-TArray<UBlueprint*> ScopeBlueprints(UBlueprint* Owner, const FString& Folder, int32 Cap, int32& OutSkipped)
-{
-    FARFilter Filter;
-    Filter.PackagePaths.Add(FName(*Folder));
-    Filter.bRecursivePaths = true;
-    Filter.bRecursiveClasses = true;
-    MCP_AR_FILTER_ADD_CLASS(Filter, UBlueprint::StaticClass());
-    TArray<FAssetData> Assets;
-    McpHandlerUtils::GetHeldAssets(FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry").Get(), Filter, Assets);
-    OutSkipped = 0;
-    TArray<UBlueprint*> Scope{Owner};
-    const FName OwnerPackage = Owner->GetOutermost()->GetFName();
-    for (const FAssetData& Asset : Assets)
-    {
-        if (Asset.PackageName == OwnerPackage)
-        {
-            continue;
-        }
-        UBlueprint* Blueprint = Scope.Num() < Cap ? Cast<UBlueprint>(Asset.GetAsset()) : nullptr;
-        OutSkipped += Scope.Num() < Cap ? 0 : 1;
-        if (Blueprint)
-        {
-            Scope.Add(Blueprint);
-        }
-    }
-    return Scope;
-}
-} // namespace McpBPSliceDetail
 
 namespace McpBPSlice
 {
@@ -94,37 +58,25 @@ bool HandleSlice(const McpBlueprintGraphHandlers::FActionContext& Context)
         Context.SendError(Folder.ErrorMessage, TEXT("INVALID_ARGUMENT"));
         return true;
     }
-    const int32 Cap = FMath::Clamp(GetJsonIntField(Context.Payload, TEXT("maxBlueprints"), 200), 1, 1000);
-    int32 Skipped = 0;
-    const TArray<UBlueprint*> Scope = McpBPSliceDetail::ScopeBlueprints(Owner, Folder.Path, Cap, Skipped);
+    FScope Scope(Folder.Path, FMath::Clamp(GetJsonIntField(Context.Payload, TEXT("maxBlueprints"), 200), 1, 1000));
     TSharedPtr<FJsonObject> Result = Slice(Owner, Variable, Scope);
-    Result->SetStringField(TEXT("scope"), Folder.Path);
-    Result->SetNumberField(TEXT("blueprintsRead"), Scope.Num());
-    if (Skipped > 0)
-    {
-        Result->SetBoolField(TEXT("truncated"), true);
-    }
+    Scope.Describe(Folder.Path, *Result);
     Context.NameBlueprint(Result, false);
     const bool bDead = Result->HasField(TEXT("deadWrite"));
     Context.SendResponse(FString::Printf(TEXT("%s.%s: %d writer(s), %d reader(s) in %d Blueprint(s) under %s.%s%s"),
         *Owner->GetName(), *Variable.ToString(), int32(Result->GetNumberField(TEXT("writerCount"))), int32(Result->GetNumberField(TEXT("readerCount"))),
-        Scope.Num(), *Folder.Path, Skipped > 0 ? *FString::Printf(TEXT(" %d more not read: raise maxBlueprints or name a narrower scope."), Skipped) : TEXT(""),
+        Scope.NumRead(), *Folder.Path, *Scope.LeftOut(),
         bDead ? TEXT(" Set but never read in a graph (a widget binding or Anim Blueprint property access is not read here).") : TEXT("")), Result);
     return true;
 }
 
-TArray<UBlueprint*> ScopeFor(UBlueprint* Owner, const FString& Folder, int32 Cap, int32& OutSkipped)
-{
-    return McpBPSliceDetail::ScopeBlueprints(Owner, Folder, Cap, OutSkipped);
-}
-
-TSharedPtr<FJsonObject> Slice(const UBlueprint* Owner, FName Variable, const TArray<UBlueprint*>& Scope)
+TSharedPtr<FJsonObject> Slice(UBlueprint* Owner, FName Variable, FScope& Scope)
 {
     using namespace McpBPSliceDetail;
-    TArray<TSharedPtr<FJsonValue>> Writers, Readers;
+    // Found first and described after: describing a writer can load the Blueprints that call its function.
+    TArray<FFoundNode> Sets, Gets;
     int32 WriterCount = 0, ReaderCount = 0;
-    TMap<const UEdGraph*, McpBPLint::FFlow> Flows;
-    for (const UBlueprint* Blueprint : Scope)
+    for (const UBlueprint* Blueprint : Scope.Of(Owner))
     {
         TArray<UEdGraph*> Graphs;
         Blueprint->GetAllGraphs(Graphs);
@@ -144,10 +96,16 @@ TSharedPtr<FJsonObject> Slice(const UBlueprint* Owner, FName Variable, const TAr
                 int32& Count = bSet ? WriterCount : ReaderCount;
                 if (++Count <= MaxRows)
                 {
-                    (bSet ? Writers : Readers).Add(MakeShared<FJsonValueObject>(bSet ? WriterRow(Blueprint, Node, Scope, Flows) : NodeRow(Blueprint, Node)));
+                    (bSet ? Sets : Gets).Emplace(Blueprint, Node);
                 }
             }
         }
+    }
+    const TArray<TSharedPtr<FJsonValue>> Writers = WriterRows(Sets, Scope);
+    TArray<TSharedPtr<FJsonValue>> Readers;
+    for (const FFoundNode& Get : Gets)
+    {
+        Readers.Add(MakeShared<FJsonValueObject>(NodeRow(Get.Key, Get.Value)));
     }
 
     TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();

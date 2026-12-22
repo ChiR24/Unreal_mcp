@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Domains/BlueprintGraph/Slice/McpBPSliceScope.h"
 
 class FJsonObject;
 class FJsonValue;
@@ -27,10 +28,7 @@ bool HandleSlice(const McpBlueprintGraphHandlers::FActionContext& Context);
 bool Touches(const UEdGraphNode* Node, const UBlueprint* Owner, FName Variable, bool& bOutSet);
 
 /** The slice over the Blueprints in Scope: writers (with entries, conditions, callers), readers, their counts, deadWrite. */
-TSharedPtr<FJsonObject> Slice(const UBlueprint* Owner, FName Variable, const TArray<UBlueprint*>& Scope);
-
-/** Owner, then the Blueprints under Folder, at most Cap in all; OutSkipped counts those past it. */
-TArray<UBlueprint*> ScopeFor(UBlueprint* Owner, const FString& Folder, int32 Cap, int32& OutSkipped);
+TSharedPtr<FJsonObject> Slice(UBlueprint* Owner, FName Variable, FScope& Scope);
 
 /** manage_blueprint slice_function (McpBPSliceCalls.cpp): every call of one function or custom event in Scope, each with
  *  the variable slice's row (entries, Branches, callers); uncalled when none. */
@@ -45,7 +43,7 @@ struct FCallSlice
     bool bDispatcher = false;
     FString Error;
 };
-FCallSlice SliceCalls(UBlueprint* Owner, FName Function, const TArray<UBlueprint*>& Scope);
+FCallSlice SliceCalls(UBlueprint* Owner, FName Function, FScope& Scope);
 
 /** manage_blueprint explain_variable and explain_function (McpBPExplain.cpp): arm marks the slice's writers (or a
  *  function's calls) and the Branches before them to record the next Play; read says, row by row, whether it ran, else

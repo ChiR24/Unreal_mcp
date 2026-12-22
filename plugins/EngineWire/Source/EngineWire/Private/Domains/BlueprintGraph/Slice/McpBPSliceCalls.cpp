@@ -15,7 +15,7 @@
 
 namespace McpBPSlice
 {
-FCallSlice SliceCalls(UBlueprint* Owner, FName Function, const TArray<UBlueprint*>& Scope)
+FCallSlice SliceCalls(UBlueprint* Owner, FName Function, FScope& Scope)
 {
     using namespace McpBPSliceDetail;
     FCallSlice Out;
@@ -37,8 +37,8 @@ FCallSlice SliceCalls(UBlueprint* Owner, FName Function, const TArray<UBlueprint
                                     *Function.ToString(), Names.Num() ? *FString::Join(Names, TEXT(", ")) : TEXT("none"));
         return Out;
     }
-    TMap<const UEdGraph*, McpBPLint::FFlow> Flows;
-    for (const UBlueprint* Blueprint : Scope)
+    TArray<FFoundNode> Callers, Binders;
+    for (const UBlueprint* Blueprint : Scope.Of(Owner))
     {
         TArray<UEdGraph*> Graphs;
         Blueprint->GetAllGraphs(Graphs);
@@ -54,7 +54,7 @@ FCallSlice SliceCalls(UBlueprint* Owner, FName Function, const TArray<UBlueprint
                     const bool bCall = Node->GetClass()->GetName() == TEXT("K2Node_CallDelegate"); // a Bind or Assign otherwise
                     if (++(bCall ? Out.Count : Out.BinderCount) <= MaxRows)
                     {
-                        (bCall ? Out.Callers : Out.Binders).Add(MakeShared<FJsonValueObject>(WriterRow(Blueprint, Node, Scope, Flows)));
+                        (bCall ? Callers : Binders).Emplace(Blueprint, Node);
                     }
                     continue;
                 }
@@ -64,10 +64,12 @@ FCallSlice SliceCalls(UBlueprint* Owner, FName Function, const TArray<UBlueprint
                 {
                     continue;
                 }
-                if (++Out.Count <= MaxRows) Out.Callers.Add(MakeShared<FJsonValueObject>(WriterRow(Blueprint, Call, Scope, Flows)));
+                if (++Out.Count <= MaxRows) Callers.Emplace(Blueprint, Call);
             }
         }
     }
+    Out.Callers = WriterRows(Callers, Scope);
+    Out.Binders = WriterRows(Binders, Scope);
     return Out;
 }
 
@@ -81,8 +83,7 @@ bool HandleSliceFunction(const McpBlueprintGraphHandlers::FActionContext& Contex
         Context.SendError(Folder.ErrorMessage, TEXT("INVALID_ARGUMENT"));
         return true;
     }
-    int32 Skipped = 0;
-    const TArray<UBlueprint*> Scope = ScopeFor(Owner, Folder.Path, FMath::Clamp(GetJsonIntField(Context.Payload, TEXT("maxBlueprints"), 200), 1, 1000), Skipped);
+    FScope Scope(Folder.Path, FMath::Clamp(GetJsonIntField(Context.Payload, TEXT("maxBlueprints"), 200), 1, 1000));
     const FCallSlice Calls = SliceCalls(Owner, Function, Scope);
     if (!Calls.Error.IsEmpty())
     {
@@ -99,14 +100,12 @@ bool HandleSliceFunction(const McpBlueprintGraphHandlers::FActionContext& Contex
         Result->SetArrayField(TEXT("binders"), Calls.Binders);
         Result->SetNumberField(TEXT("binderCount"), Calls.BinderCount);
     }
-    Result->SetStringField(TEXT("scope"), Folder.Path);
-    Result->SetNumberField(TEXT("blueprintsRead"), Scope.Num());
-    if (Skipped > 0) Result->SetBoolField(TEXT("truncated"), true);
+    Scope.Describe(Folder.Path, *Result);
     if (Calls.Count == 0) Result->SetBoolField(TEXT("uncalled"), true);
     Context.NameBlueprint(Result, false);
-    Context.SendResponse(FString::Printf(TEXT("%s.%s: %d call(s)%s in %d Blueprint(s) under %s.%s"), *Owner->GetName(),
+    Context.SendResponse(FString::Printf(TEXT("%s.%s: %d call(s)%s in %d Blueprint(s) under %s.%s%s"), *Owner->GetName(),
         *Function.ToString(), Calls.Count, Calls.bDispatcher ? *FString::Printf(TEXT(" (broadcasts) and %d bind(s)"), Calls.BinderCount) : TEXT(""),
-        Scope.Num(), *Folder.Path, Calls.Count == 0
+        Scope.NumRead(), *Folder.Path, *Scope.LeftOut(), Calls.Count == 0
             ? TEXT(" Nothing calls it here (an event the engine, a timer or a bound dispatcher fires is not a call).") : TEXT("")), Result);
     return true;
 }

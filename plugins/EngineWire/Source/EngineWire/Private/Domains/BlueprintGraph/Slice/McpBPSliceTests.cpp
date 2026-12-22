@@ -85,7 +85,8 @@ bool FMcpBPSliceTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("a Get of bHasKey touches bHasKey as a read"), McpBPSlice::Touches(HasKey, Blueprint, TEXT("bHasKey"), bSet) && !bSet);
     TestFalse(TEXT("a Get of bHasKey does not touch bOpen"), McpBPSlice::Touches(HasKey, Blueprint, TEXT("bOpen"), bSet));
 
-    const TSharedPtr<FJsonObject> OpenSlice = McpBPSlice::Slice(Blueprint, TEXT("bOpen"), {Blueprint});
+    McpBPSlice::FScope Only(TArray<UBlueprint*>{Blueprint});
+    const TSharedPtr<FJsonObject> OpenSlice = McpBPSlice::Slice(Blueprint, TEXT("bOpen"), Only);
     TestEqual(TEXT("bOpen has two writers"), int32(OpenSlice->GetNumberField(TEXT("writerCount"))), 2);
     TestEqual(TEXT("and no reader"), int32(OpenSlice->GetNumberField(TEXT("readerCount"))), 0);
     TestTrue(TEXT("so it is a dead write"), OpenSlice->HasField(TEXT("deadWrite")));
@@ -108,7 +109,7 @@ bool FMcpBPSliceTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("one writer sits behind the Branch on bHasKey, its true exit"), Guarded, 1);
     TestEqual(TEXT("the writer in OnReset lists OnReset's one call; nothing calls OnKey"), Called, 1);
 
-    const TSharedPtr<FJsonObject> KeySlice = McpBPSlice::Slice(Blueprint, TEXT("bHasKey"), {Blueprint});
+    const TSharedPtr<FJsonObject> KeySlice = McpBPSlice::Slice(Blueprint, TEXT("bHasKey"), Only);
     TestEqual(TEXT("bHasKey has one reader"), int32(KeySlice->GetNumberField(TEXT("readerCount"))), 1);
     TestEqual(TEXT("and no writer"), int32(KeySlice->GetNumberField(TEXT("writerCount"))), 0);
     TestFalse(TEXT("read but never set is no dead write"), KeySlice->HasField(TEXT("deadWrite")));

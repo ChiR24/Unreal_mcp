@@ -156,15 +156,15 @@ bool HandleExplain(const McpBlueprintGraphHandlers::FActionContext& Context)
         Context.SendError(FString::Printf(TEXT("scope '%s' is not a content folder (/Game/...)."), *Scope), TEXT("INVALID_ARGUMENT"));
         return true;
     }
-    int32 Skipped = 0;
-    const TArray<UBlueprint*> Blueprints = Folder.bIsValid ? ScopeFor(Context.Blueprint, Folder.Path, 200, Skipped) : TArray<UBlueprint*>{Context.Blueprint};
-    const FCallSlice Calls = bCall ? SliceCalls(Context.Blueprint, Variable, Blueprints) : FCallSlice();
+    FScope Reading = Folder.bIsValid ? FScope(Folder.Path, 200) : FScope(TArray<UBlueprint*>{Context.Blueprint});
+    const FCallSlice Calls = bCall ? SliceCalls(Context.Blueprint, Variable, Reading) : FCallSlice();
     if (!Calls.Error.IsEmpty())
     {
         Context.SendError(Calls.Error, TEXT("FUNCTION_NOT_FOUND"));
         return true;
     }
-    const TArray<TSharedPtr<FJsonValue>> Writers = bCall ? Calls.Callers : Slice(Context.Blueprint, Variable, Blueprints)->GetArrayField(TEXT("writers"));
+    const TArray<TSharedPtr<FJsonValue>> Writers = bCall ? Calls.Callers : Slice(Context.Blueprint, Variable, Reading)->GetArrayField(TEXT("writers"));
+    const TArray<UBlueprint*> Blueprints = Reading.Of(Context.Blueprint);
     if (Writers.Num() == 0)
     {
         Context.SendError(bCall

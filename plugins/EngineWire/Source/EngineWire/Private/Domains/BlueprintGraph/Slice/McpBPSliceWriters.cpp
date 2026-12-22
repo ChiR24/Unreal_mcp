@@ -188,12 +188,24 @@ FEntry EntryOf(const UBlueprint* Blueprint, const UEdGraphNode* Node)
     return Entry;
 }
 
+// The Blueprint that declares Entry's function first: a call names it, or a child of it, whichever override runs.
+UBlueprint* DeclaringOf(const FEntry& Entry)
+{
+    UBlueprint* Declaring = const_cast<UBlueprint*>(Entry.Blueprint);
+    for (const UClass* Class = Entry.Blueprint->GeneratedClass; Class; Class = Class->GetSuperClass())
+    {
+        UBlueprint* At = UBlueprint::GetBlueprintFromClass(Class);
+        Declaring = At && Class->FindFunctionByName(Entry.Name, EIncludeSuperFlag::ExcludeSuper) ? At : Declaring;
+    }
+    return Declaring;
+}
+
 // The calls in scope to the function or custom event Entry starts: a call by its name on Entry's Blueprint or a parent
 // it overrides.
-TArray<TSharedPtr<FJsonValue>> CallersOf(const FEntry& Entry, const TArray<UBlueprint*>& Scope)
+TArray<TSharedPtr<FJsonValue>> CallersOf(const FEntry& Entry, McpBPSlice::FScope& Scope)
 {
     TArray<TSharedPtr<FJsonValue>> Rows;
-    for (const UBlueprint* Blueprint : Scope)
+    for (const UBlueprint* Blueprint : Scope.Of(DeclaringOf(Entry)))
     {
         TArray<UEdGraph*> Graphs;
         Blueprint->GetAllGraphs(Graphs);
@@ -219,7 +231,7 @@ TArray<TSharedPtr<FJsonValue>> CallersOf(const FEntry& Entry, const TArray<UBlue
     return Rows;
 }
 
-TSharedPtr<FJsonObject> WriterRow(const UBlueprint* Blueprint, const UEdGraphNode* Node, const TArray<UBlueprint*>& Scope,
+TSharedPtr<FJsonObject> WriterRow(const UBlueprint* Blueprint, const UEdGraphNode* Node, McpBPSlice::FScope& Scope,
                                   TMap<const UEdGraph*, McpBPLint::FFlow>& Flows)
 {
     TSharedPtr<FJsonObject> Row = NodeRow(Blueprint, Node);
@@ -242,5 +254,16 @@ TSharedPtr<FJsonObject> WriterRow(const UBlueprint* Blueprint, const UEdGraphNod
         Row->SetArrayField(TEXT("conditions"), Conditions);
     }
     return Row;
+}
+
+TArray<TSharedPtr<FJsonValue>> WriterRows(const TArray<FFoundNode>& Nodes, McpBPSlice::FScope& Scope)
+{
+    TMap<const UEdGraph*, McpBPLint::FFlow> Flows;
+    TArray<TSharedPtr<FJsonValue>> Rows;
+    for (const FFoundNode& Found : Nodes)
+    {
+        Rows.Add(MakeShared<FJsonValueObject>(WriterRow(Found.Key, Found.Value, Scope, Flows)));
+    }
+    return Rows;
 }
 } // namespace McpBPSliceDetail

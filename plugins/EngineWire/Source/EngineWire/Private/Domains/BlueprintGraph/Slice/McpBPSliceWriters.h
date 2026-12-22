@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Domains/BlueprintGraph/Lint/McpBPLintFlow.h"
+#include "Domains/BlueprintGraph/Slice/McpBPSliceScope.h"
 #include "Dom/JsonObject.h"
 
 class UBlueprint;
@@ -20,7 +21,10 @@ TSharedPtr<FJsonObject> NodeRow(const UBlueprint* Blueprint, const UEdGraphNode*
 /** Whether Owner is on Class's chain: Class is Owner's own class (skeleton or generated) or one derived from it. */
 bool SameBlueprintChain(const UClass* Class, const UBlueprint* Owner);
 
-/** A Set's row: NodeRow plus the entries that reach it (with their callers in Scope) and the Branches it sits behind. */
-TSharedPtr<FJsonObject> WriterRow(const UBlueprint* Blueprint, const UEdGraphNode* Node, const TArray<UBlueprint*>& Scope,
-                                  TMap<const UEdGraph*, McpBPLint::FFlow>& Flows);
+/** A node a slice found, with the Blueprint it is in. */
+using FFoundNode = TPair<const UBlueprint*, const UEdGraphNode*>;
+
+/** A row per node: NodeRow plus the entries that reach it (with their callers in Scope) and the Branches it sits behind.
+ *  Can load the Blueprints that call those entries, so the nodes are gathered before, not while a graph is walked. */
+TArray<TSharedPtr<FJsonValue>> WriterRows(const TArray<FFoundNode>& Nodes, McpBPSlice::FScope& Scope);
 } // namespace McpBPSliceDetail

@@ -112,7 +112,7 @@ describe('a path-restricted caller is told no number about content outside its p
       'Domains/AssetQuery/McpAssetQueryFindText.cpp',
       'Domains/AssetQuery/Retrieval/McpAssetIndex.cpp',
       'Domains/AssetWorkflow/Analysis/McpAssetReports.cpp',
-      'Domains/BlueprintGraph/Slice/McpBPSlice.cpp',
+      'Domains/BlueprintGraph/Slice/McpBPSliceScope.cpp',
       'Domains/Debug/Explain/McpExplainInput.cpp',
       'Domains/Effect/McpEffectParticlePreset.cpp',
       'Domains/GAS/Audit/McpGASKitHandler.cpp',
