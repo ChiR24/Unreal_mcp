@@ -6,8 +6,12 @@
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 
 #include "Dom/JsonValue.h"
+#include "EdGraph/EdGraph.h"
+#include "EdGraph/EdGraphNode.h"
 #include "Editor.h"
 #include "EditorValidatorSubsystem.h"
+#include "Engine/Blueprint.h"
+#include "Logging/TokenizedMessage.h"
 #include "McpBlueprintLint.h"
 #include "Misc/PackageName.h"
 #include "Modules/ModuleManager.h"
@@ -18,6 +22,46 @@ namespace
 {
 constexpr int32 MaxValidated = 8; // each runs every validator the project has on that asset
 constexpr int32 MaxListed = 8;
+
+// The first error the compiler left on a node of a Blueprint that does not compile; empty for one that does.
+FString CompileErrorOf(const UBlueprint& Blueprint)
+{
+    if (Blueprint.Status != BS_Error)
+    {
+        return FString();
+    }
+    TArray<UEdGraph*> Graphs;
+    Blueprint.GetAllGraphs(Graphs);
+    for (const UEdGraph* Graph : Graphs)
+    {
+        for (const UEdGraphNode* Node : Graph->Nodes)
+        {
+            if (Node && Node->bHasCompilerMessage && Node->ErrorType <= EMessageSeverity::Error)
+            {
+                return FString::Printf(TEXT("%s (node '%s' in %s)"), *Node->ErrorMsg.TrimStartAndEnd(),
+                                       *Node->GetNodeTitle(ENodeTitleType::ListView).ToString(), *Graph->GetName());
+            }
+        }
+    }
+    return TEXT("manage_blueprint compile lists its errors");
+}
+
+// An edit that leaves a Blueprint not compiling (a variable's new type, an event taken away) answered a plain success
+// unless its handler looked, and no validator of the editor looks: the game went on with the class of the last good
+// compile. A reply that carries the compile's own diagnostics has said it already.
+void AddBrokenBlueprints(const TArray<FString>& Packages, const TSharedPtr<FJsonObject>& Result)
+{
+    int32 Named = 0;
+    for (const FString& Package : Result->HasField(TEXT("errorCount")) ? TArray<FString>() : Packages)
+    {
+        const UBlueprint* Blueprint = FindObject<UBlueprint>(nullptr, *McpToObjectPath(Package));
+        const FString Error = Blueprint ? CompileErrorOf(*Blueprint) : FString();
+        if (!Error.IsEmpty() && ++Named <= MaxListed)
+        {
+            McpHandlerUtils::AppendWarning(Result, FString::Printf(TEXT("'%s' does not compile: %s."), *Package, *Error));
+        }
+    }
+}
 } // namespace
 
 void AddWarnings(const FString& RequestId, const TSharedPtr<FJsonObject>& Result)
@@ -29,6 +73,7 @@ void AddWarnings(const FString& RequestId, const TSharedPtr<FJsonObject>& Result
     }
     TArray<FString> Packages;
     McpChangeJournal::AssetsChangedBy(RequestId, Packages);
+    AddBrokenBlueprints(Packages, Result);
     // The plugin is optional and its module delay-loaded: its subsystem is reached only while that module is loaded.
     UEditorValidatorSubsystem* Validator =
         GEditor && Packages.Num() > 0 && FModuleManager::Get().IsModuleLoaded(TEXT("DataValidation"))

@@ -92,6 +92,8 @@ bool HandleBlueprintRemoveFunction(const FBlueprintActionContext &Context) {
     }
     FBlueprintEditorUtils::RemoveGraph(Blueprint, Target,
                                        EGraphRemoveFlags::Recompile);
+    // That flag only marks the Blueprint: it was saved uncompiled, its class still holding the function.
+    McpSafeCompileBlueprint(Blueprint);
     const bool bSaved = McpSafeAssetSave(Blueprint);
 
     // Verify against the graph, not against our own assumption: rescan

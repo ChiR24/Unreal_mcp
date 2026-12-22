@@ -39,16 +39,12 @@ void Finish(const FBlueprintActionContext &Context, UBlueprint *Blueprint, const
             const FString &Message) {
   MCP_BLUEPRINT_ACTION_LOCALS(Context);
   FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
-  // A new type can break the links of the nodes that use the variable, a new parent the calls into the old one.
-  FString CompileError;
-  McpSafeCompileBlueprint(Blueprint, &CompileError);
+  McpSafeCompileBlueprint(Blueprint);
   Result->SetBoolField(TEXT("compiled"), Blueprint->Status != BS_Error);
   Result->SetBoolField(TEXT("saved"), SaveLoadedAssetThrottled(Blueprint));
   Result->SetStringField(TEXT("blueprintPath"), Path);
   McpHandlerUtils::AddVerification(Result, Blueprint);
-  Bridge.SendAutomationResponse(RequestingSocket, RequestId, true,
-                                Blueprint->Status != BS_Error ? Message
-                                    : Message + TEXT(" WARNING: the Blueprint does not compile: ") + CompileError, Result);
+  Bridge.SendAutomationResponse(RequestingSocket, RequestId, true, Message, Result);
 }
 } // namespace
 
