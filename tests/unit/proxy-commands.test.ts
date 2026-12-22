@@ -36,52 +36,50 @@ describe('init', () => {
   it('keeps the other servers and replaces its own entry', () => {
     const file = join(folder, '.vscode', 'mcp.json');
     mkdirSync(join(folder, '.vscode'));
-    writeFileSync(file, '\uFEFF{"inputs": [], "servers": {"other": {"command": "x"}, "unreal-engine": {"command": "old"}}}');
+    // longer than what is written over it, so nothing of it may be left at the end
+    writeFileSync(file, `\uFEFF{"inputs": [],${' '.repeat(999)}"servers": {"other": {"command": "x"}, "unreal-engine": {"command": "old"}}}`);
     expect(runInit(['vscode', '--write'], { cwd: folder, env, platform: 'win32' }).written).toBe(true);
     const config = read(file);
     expect(config.inputs).toEqual([]);
     expect(config.servers.other).toEqual({ command: 'x' });
     expect(config.servers['unreal-engine']).toEqual({ type: 'stdio', command: 'cmd', args: ['/c', 'npx', '-y', PACKAGE.name] });
-    expect(readdirSync(join(folder, '.vscode'))).toEqual(['mcp.json']); // the copy made while writing is gone
   });
 
-  it('leaves the config whole when it cannot be written, or a copy of it cannot be kept first', () => {
+  // root writes a read-only file
+  it.skipIf(process.getuid?.() === 0)('leaves a config it may not write as it is, showing what it should hold', () => {
     const file = join(folder, '.mcp.json');
     const held = '{"mcpServers": {"other": {"command": "x"}}}';
-    const copy = `${file}.${process.pid}.bak`;
-    const write = (): InitResult => runInit(['claude', '--write'], { cwd: folder, env, platform: 'linux' });
     writeFileSync(file, held);
-    writeFileSync(copy, 'an earlier copy'); // left by a run that failed, so it is not replaced
-    const refused = write();
-    expect(refused).toMatchObject({ ok: false, written: false, file });
-    expect(Object.keys(JSON.parse(refused.content).mcpServers)).toEqual(['other', 'unreal-engine']);
-    expect([file, copy].map((path) => readFileSync(path, 'utf8'))).toEqual([held, 'an earlier copy']);
-    rmSync(copy);
-    if (process.getuid?.() === 0) return; // root writes a read-only file
     chmodSync(file, 0o444);
     try {
-      expect(write().message).toContain('could not be written');
+      const refused = runInit(['claude', '--write'], { cwd: folder, env, platform: 'linux' });
+      expect(refused).toMatchObject({ ok: false, written: false, file });
+      expect(refused.message).toContain('could not be written');
+      expect(Object.keys(JSON.parse(refused.content).mcpServers)).toEqual(['other', 'unreal-engine']);
       expect(readFileSync(file, 'utf8')).toBe(held);
-      expect(readdirSync(folder)).toEqual(['.mcp.json']);
     } finally { chmodSync(file, 0o666); }
   });
 
-  it.skipIf(process.platform === 'win32')('writes through a linked config, its copy kept by the file and not by the link', () => {
-    const file = join(folder, 'dotfiles', 'mcp.json');
-    const project = join(folder, 'project');
-    mkdirSync(join(folder, 'dotfiles'));
-    mkdirSync(project);
-    writeFileSync(file, '{}');
-    symlinkSync(file, join(project, '.mcp.json'));
-    const write = (): InitResult => runInit(['claude', '--write'], { cwd: project, env, platform: 'linux' });
-    mkdirSync(`${file}.${process.pid}.bak`); // in the way of the copy there, and nowhere else
-    expect(write().ok).toBe(false);
-    expect(readFileSync(file, 'utf8')).toBe('{}');
-    rmSync(`${file}.${process.pid}.bak`, { recursive: true });
-    expect(write().written).toBe(true);
-    expect(lstatSync(join(project, '.mcp.json')).isSymbolicLink()).toBe(true);
-    expect(read(file).mcpServers['unreal-engine']).toEqual({ command: 'npx', args: ['-y', PACKAGE.name] });
-    expect([readdirSync(project), readdirSync(join(folder, 'dotfiles'))]).toEqual([['.mcp.json'], ['mcp.json']]);
+  // prlimit (Linux) stops a file growing at a size, as a full disk does: some of the new text goes in, then no more.
+  it.skipIf(spawnSync('prlimit', ['--version']).status !== 0)('puts back what a config held when the new text does not all fit', () => {
+    const file = join(folder, '.mcp.json');
+    const held = JSON.stringify({ mcpServers: { other: { command: 'x'.repeat(500) } } });
+    writeFileSync(file, held);
+    const limit = (size: string): number | null => spawnSync('prlimit', [`--pid=${process.pid}`, `--fsize=${size}:`]).status;
+    expect(limit(String(held.length + 10))).toBe(0);
+    let result: InitResult;
+    try { result = runInit(['claude', '--write'], { cwd: folder, env, platform: 'linux' }); } finally { limit('unlimited'); }
+    expect(result).toMatchObject({ ok: false, written: false });
+    expect(result.message).toContain('EFBIG');
+    expect(readFileSync(file, 'utf8')).toBe(held);
+  });
+
+  it.skipIf(process.platform === 'win32')('writes through a linked config, which stays a link', () => {
+    writeFileSync(join(folder, 'mine.json'), '{}');
+    symlinkSync(join(folder, 'mine.json'), join(folder, '.mcp.json'));
+    expect(runInit(['claude', '--write'], { cwd: folder, env, platform: 'linux' }).written).toBe(true);
+    expect(lstatSync(join(folder, '.mcp.json')).isSymbolicLink()).toBe(true);
+    expect(read(join(folder, 'mine.json')).mcpServers['unreal-engine']).toEqual({ command: 'npx', args: ['-y', PACKAGE.name] });
   });
 
   it('makes the config and its folder when there is none', () => {

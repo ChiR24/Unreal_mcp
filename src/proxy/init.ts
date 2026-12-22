@@ -4,7 +4,7 @@
  * an "unreal-engine" entry already there is replaced. Project files go in the current folder; Codex keeps one config in
  * the user's home, and a section already there is left for the user to edit (its TOML is not rewritten).
  */
-import { mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, ftruncateSync, mkdirSync, openSync, readFileSync, readdirSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -93,24 +93,24 @@ function codexTaken(toml: string): boolean {
 }
 
 /**
- * Writes a config in place, so a linked one stays linked and keeps its owner and mode. That empties it first, so what it
- * held stays beside it until the new text is in: a full disk fails at the copy, with the config untouched. The copy lies
- * by the file itself, not by a link to it, and only its owner can read it. Answers what to tell of a copy left over.
+ * Writes a config in place, so a linked one stays linked and keeps its owner and mode. It is written over without being
+ * emptied first, and when the new text does not all go in (a full disk) what it held, which did fit, is put back.
  */
-function overwrite(link: string, text: string): string {
-  const file = realpathSync(link);
-  const held = readFileSync(file);
-  const copy = `${file}.${process.pid}.bak`;
-  const removed = (): boolean => { try { rmSync(copy, { force: true }); return true; } catch { return false; } };
-  // wx fails when an earlier run left a copy there: it may be all that remains of a config.
-  writeFileSync(copy, '', { flag: 'wx', mode: 0o600 });
-  try { writeFileSync(copy, held); } catch (error) { removed(); throw error; }
-  try { writeFileSync(file, text); } catch (error) {
-    let whole = false; // as after a write refused before the file was emptied, a read-only one's
-    try { whole = readFileSync(file).equals(held); } catch { /* no telling what it holds now, so the copy stays */ }
-    throw new Error(`${(error as Error).message}${whole && removed() ? '' : `; what it held is in ${copy}`}`);
-  }
-  return removed() ? '' : ` What it held is still in ${copy}, which could not be removed.`;
+function overwrite(file: string, text: string): void {
+  const fd = openSync(file, 'r+');
+  let done = 0;
+  const put = (data: Buffer): void => {
+    for (done = 0; done < data.length;) done += writeSync(fd, data, done, data.length - done, done);
+    ftruncateSync(fd, data.length);
+  };
+  try {
+    const held = readFileSync(fd);
+    try { put(Buffer.from(text)); } catch (error) {
+      if (done === 0) throw error; // none of it went in, as into a locked file
+      try { put(held); } catch { throw new Error(`${(error as Error).message}; part of it went in, and what was there could not be put back`); }
+      throw error;
+    }
+  } finally { closeSync(fd); }
 }
 
 export function runInit(argv: readonly string[], options: InitOptions = {}): InitResult {
@@ -152,17 +152,16 @@ export function runInit(argv: readonly string[], options: InitOptions = {}): Ini
       return refused(`${file} is not a plain JSON object with "${client.key}" (comments?): add the "${NAME}" entry above by hand`, file, alone);
     }
   }
-  let leftover = '';
   if (write) {
     try {
       mkdirSync(dirname(file), { recursive: true });
       if (existing === undefined) writeFileSync(file, content);
-      else leftover = overwrite(file, content);
+      else overwrite(file, content);
     } catch (error) {
       return refused(`${file} could not be written (${(error as Error).message}); what it should hold is above`, file, content);
     }
   }
   const noProject = project ? '' : ' No project folder was found, so UE_PROJECT_PATH is left out: pass --project <folder>.';
   return { ok: true, file, content, written: write,
-    message: (write ? `Written to ${file}.${leftover}` : `Not written: run again with --write to save it to ${file}.`) + noProject };
+    message: (write ? `Written to ${file}.` : `Not written: run again with --write to save it to ${file}.`) + noProject };
 }
