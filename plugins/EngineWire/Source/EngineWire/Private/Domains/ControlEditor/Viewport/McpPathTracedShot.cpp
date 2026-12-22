@@ -150,7 +150,6 @@ void Capture(FShot& Shot, uint32 Done)
     Traced->SetBoolField(TEXT("denoised"), Shot.bDenoise && bAll);
     Traced->SetNumberField(TEXT("seconds"), McpRoundTo(FPlatformTime::Seconds() - Shot.Started, 10.0));
     TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
-    Resp->SetStringField(TEXT("filename"), FPaths::GetCleanFilename(Shot.FullPath));
     Resp->SetStringField(TEXT("view"), TEXT("editor_viewport"));
     AddViewShotSizeForMcp(Resp, OutputSize, FrameSize);
     Resp->SetObjectField(TEXT("cameraLocation"), McpHandlerUtils::VectorToJson(Location));

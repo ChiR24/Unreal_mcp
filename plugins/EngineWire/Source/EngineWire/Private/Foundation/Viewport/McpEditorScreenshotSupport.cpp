@@ -79,12 +79,10 @@ void SendScreenshotReceiptForMcp(UEngineWireSubsystem *Subsystem,
   // inline capture now fits McpInlineScreenshotBox (ResolveScreenshotResolutionForMcp).
   const bool bReturnBase64 = McpScreenshotReturnsImage(Payload);
 
-  Resp->SetBoolField(TEXT("saved"), bSaved);
+  // Each thing once: a picture is saved when screenshotPath names it, which carries its file name too.
   Resp->SetNumberField(TEXT("sizeBytes"), PngBytes);
-  Resp->SetNumberField(TEXT("fileSizeBytes"), PngBytes);
   Resp->SetStringField(TEXT("mimeType"), TEXT("image/png"));
   if (bSaved) {
-    Resp->SetStringField(TEXT("path"), FullPath);
     Resp->SetStringField(TEXT("screenshotPath"), FPaths::ConvertRelativePathToFull(FullPath));
   } else if (bKeepFile) {
     UE_LOG(LogEngineWireSubsystem, Warning, TEXT("%s"), *SaveError); // the reply's warnings say why

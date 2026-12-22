@@ -278,16 +278,14 @@ bool HandleScreenshotAction(
   bSuccess = true;
   Message = FString::Printf(TEXT("Screenshot captured (%dx%d)"), Width, Height);
   if (bSaved) {
-    Resp->SetStringField(TEXT("screenshotPath"), FullPath);
+    Resp->SetStringField(TEXT("screenshotPath"), FPaths::ConvertRelativePathToFull(FullPath));
   }
-  Resp->SetStringField(TEXT("filename"), Filename);
   Resp->SetStringField(TEXT("mode"), TEXT("game_viewport"));
   Resp->SetBoolField(TEXT("usingPieViewport"), true);
   Resp->SetBoolField(TEXT("forcedViewportDraw"), bForcedViewportDraw);
   AddViewportDetailsForUiScreenshot(Resp, ViewportClient, ActiveViewTargetPath,
                                     bHasPlayerCamera, ActiveCameraLocation,
                                     ActiveCameraRotation, ActiveCameraFov, RenderedFov);
-  Resp->SetBoolField(TEXT("saved"), bSaved);
   Resp->SetNumberField(TEXT("width"), Width);
   Resp->SetNumberField(TEXT("height"), Height);
   // Only when resampled (a failed resample resets TargetSize), as the editor captures do.

@@ -183,7 +183,6 @@ bool UEngineWireSubsystem::HandleControlEditorScreenshot(
     }
 
     TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
-    Resp->SetStringField(TEXT("filename"), Filename);
     Resp->SetStringField(TEXT("mode"), Mode);
     Resp->SetNumberField(TEXT("width"), ImageSize.X);
     Resp->SetNumberField(TEXT("height"), ImageSize.Y);
@@ -292,7 +291,6 @@ bool UEngineWireSubsystem::HandleControlEditorScreenshot(
   }
 
   TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
-  Resp->SetStringField(TEXT("filename"), Filename);
   // Which view the picture is of: the level viewport, the game as its pawn sees it, or the free camera of an
   // ejected player. mode, the one asked for, is named only when the picture is of another.
   const TCHAR *View = !McpHandlerUtils::IsPlaySessionRunning() ? TEXT("editor_viewport")
