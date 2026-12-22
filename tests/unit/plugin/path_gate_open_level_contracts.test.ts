@@ -91,6 +91,9 @@ const ALLOWED: Record<string, Partial<Record<Direct, string>>> = {
   'EngineWire/Source/EngineWire/Private/Domains/ControlEditor/Selection/McpEditorSelection.cpp': {
     selectedActors: 'changes the selection; what the reply lists comes from GetSelectedActors',
   },
+  'EngineWire/Source/EngineWire/Private/Domains/ControlEditor/Selection/McpSelectionDestroyed.cpp': {
+    selectedActors: 'takes a destroyed actor out of the selection, whoever destroyed it; no reply reads it',
+  },
   'EngineWire/Source/EngineWire/Private/Domains/BlueprintCreation/McpBPConvertActors.cpp': {
     selectedActorIterator: 'finds the instance this call placed',
   },
