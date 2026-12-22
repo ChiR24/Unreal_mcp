@@ -538,7 +538,7 @@ that caller may still make the call.
 
 ### A ceiling on one reply: `maxReplyChars`
 
-`options.maxReplyChars` (1000 to 100000) keeps a reply under that many
+`options.maxReplyChars` (1000 to 100000) keeps a reply's `data` under that many
 characters, for a client with a small context. With `options.select` or
 `options.omit` the ceiling (and the 100k limit of a call that sets none) is held
 against what the call keeps: when those fields fit, nothing is dropped, cut,
