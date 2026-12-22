@@ -94,6 +94,12 @@ const testCases = [
     { path: 'structuredContent.result.undo.transactionScope', equals: 'Add Component', label: 'as its own step' }] },
   { scenario: 'UPDATE: undo takes the added component back', toolName: 'control_editor', arguments: { action: 'undo' }, expected: 'success', assertions: [{ path: 'structuredContent.result.transaction', equals: 'Add Component', label: 'the add was the step undone' }] },
   { scenario: 'UPDATE: redo returns it', toolName: 'control_editor', arguments: { action: 'redo' }, expected: 'success', assertions: [{ path: 'structuredContent.result.transaction', equals: 'Add Component', label: 'the add was the step redone' }] },
+  // A component is renamed through rename_variable too, and the engine's rename of one records no step of its own: it
+  // left none, and undo took back the add before it, component and all.
+  { scenario: 'UPDATE: rename_variable on a component leaves one undo step', toolName: 'manage_blueprint', arguments: { action: 'rename_variable', blueprintPath: BP_PATH, oldName: 'TestUndoLamp', newName: 'TestUndoTorch' }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.kind', equals: 'component', label: 'a component' },
+    { path: 'structuredContent.result.undo.transactionScope', equals: 'Rename Variable', label: 'as its own step' }] },
+  { scenario: 'UPDATE: undo gives the component its name back', toolName: 'control_editor', arguments: { action: 'undo' }, expected: 'success', assertions: [{ path: 'structuredContent.result.transaction', equals: 'Rename Variable', label: 'the rename was the step undone' }] },
   { scenario: 'DELETE: remove_scs_component leaves one undo step', toolName: 'manage_blueprint', arguments: { action: 'remove_scs_component', blueprintPath: BP_PATH, componentName: 'TestUndoLamp' }, expected: 'success', assertions: [
     { path: 'structuredContent.result.undo.undoable', equals: true, label: 'undoable' },
     { path: 'structuredContent.result.undo.transactionScope', equals: 'Remove Component', label: 'as its own step' }] },
@@ -240,7 +246,7 @@ const testCases = [
   { scenario: 'DELETE: remove_variable', toolName: 'manage_blueprint', arguments: { action: 'remove_variable', blueprintPath: BP_PATH, variableName: 'RenamedVariable' }, expected: 'success|not found' },
   { scenario: 'ADD: add_variable ScratchA for a list removal', toolName: 'manage_blueprint', arguments: { action: 'add_variable', blueprintPath: BP_PATH, variableName: 'ScratchA', variableType: 'Float' }, expected: 'success|already exists' },
   { scenario: 'ADD: add_variable ScratchB for a list removal', toolName: 'manage_blueprint', arguments: { action: 'add_variable', blueprintPath: BP_PATH, variableName: 'ScratchB', variableType: 'Int' }, expected: 'success|already exists' },
-  { scenario: 'DELETE: remove_variable takes variableNames', toolName: 'manage_blueprint', arguments: { action: 'remove_variable', blueprintPath: BP_PATH, variableNames: ['ScratchA', 'scratchb'] }, expected: 'success', assertions: [{ path: 'structuredContent.result.variableNames', includes: 'ScratchB', label: 'removed in its own spelling' }] },
+  { scenario: 'DELETE: remove_variable takes variableNames', toolName: 'manage_blueprint', arguments: { action: 'remove_variable', blueprintPath: BP_PATH, variableNames: ['ScratchA', 'scratchb'] }, expected: 'success', assertions: [{ path: 'structuredContent.result.variableNames', includes: 'ScratchB', label: 'removed in its own spelling' }, { path: 'structuredContent.result.undo.transactionScope', equals: 'Remove Variable', label: 'one undo step, as add_variable leaves' }] },
   { scenario: 'ERROR: remove_variable refuses a list with a name it lacks', toolName: 'manage_blueprint', arguments: { action: 'remove_variable', blueprintPath: BP_PATH, variableNames: ['ScratchA'] }, expected: 'error|not found' },
 
   // === ADD: add_function (blueprintPath + functionName) ===

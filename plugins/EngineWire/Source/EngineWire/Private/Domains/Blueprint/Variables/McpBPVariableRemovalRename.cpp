@@ -4,6 +4,7 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCallers.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpScopedEditorTransaction.h"
 
 #include "Engine/Blueprint.h"
 #include "Engine/SCS_Node.h"
@@ -60,11 +61,21 @@ bool HandleBlueprintRemoveRenameVariable(const FBlueprintActionContext &Context)
     // The engine deletes the variable's get and set nodes with it, as the editor does once you confirm; the
     // reply named none of them, so logic they fed went unwired without a word. removedNodes lists them.
     TArray<FString> RemovedNodes;
-    for (const FString &Name : VarNames) {
-      RemovedNodes.Append(McpBlueprintVariableUsers(Blueprint, FName(*Name)));
-      FBlueprintEditorUtils::RemoveMemberVariable(Blueprint, FName(*Name));
+    TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
+    // The variables and the nodes that go with them are one undo step, as the editor's removal is (the engine's own
+    // RemoveMemberVariable records none: its caller does). It left none here, so undo took back the call before it
+    // and nothing brought the variables back. It closes before the compile, which reinstances placed actors, and
+    // before the save.
+    {
+      FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Remove Variable")),
+                                              EMcpMutationDurability::EditorStateOnly, {Blueprint});
+      for (const FString &Name : VarNames) {
+        RemovedNodes.Append(McpBlueprintVariableUsers(Blueprint, FName(*Name)));
+        FBlueprintEditorUtils::RemoveMemberVariable(Blueprint, FName(*Name));
+      }
+      FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
+      Transaction.DescribeInto(Result);
     }
-    FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
     McpSafeCompileBlueprint(Blueprint);
     const bool bSaved = SaveLoadedAssetThrottled(Blueprint);
 
@@ -72,7 +83,6 @@ bool HandleBlueprintRemoveRenameVariable(const FBlueprintActionContext &Context)
            TEXT("HandleBlueprintAction: %d variable(s) removed from '%s' (saved=%s)"),
            VarNames.Num(), *Path, bSaved ? TEXT("true") : TEXT("false"));
 
-    TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetStringField(TEXT("variableName"), VarNames[0]);
     Result->SetArrayField(TEXT("variableNames"), McpHandlerUtils::ToJsonStringArray(VarNames));
     Result->SetArrayField(TEXT("removedNodes"), McpHandlerUtils::ToJsonStringArray(RemovedNodes));
@@ -146,12 +156,21 @@ bool HandleBlueprintRemoveRenameVariable(const FBlueprintActionContext &Context)
       return true;
     }
 
-    if (Component) {
-      FBlueprintEditorUtils::RenameComponentMemberVariable(Blueprint, Component, FName(*NewName));
-    } else {
-      FBlueprintEditorUtils::RenameMemberVariable(Blueprint, OldVarName, FName(*NewName));
+    TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
+    // One undo step for either kind. The engine's rename of a variable records its own; its rename of a component
+    // records none (the Components panel wraps it), so that rename left no step and undo took back the call before it.
+    // It closes before the compile, which reinstances placed actors, and before the save.
+    {
+      FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Rename Variable")),
+                                              EMcpMutationDurability::EditorStateOnly, {Blueprint});
+      if (Component) {
+        FBlueprintEditorUtils::RenameComponentMemberVariable(Blueprint, Component, FName(*NewName));
+      } else {
+        FBlueprintEditorUtils::RenameMemberVariable(Blueprint, OldVarName, FName(*NewName));
+      }
+      FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
+      Transaction.DescribeInto(Result);
     }
-    FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
     McpSafeCompileBlueprint(Blueprint);
     const bool bSaved = SaveLoadedAssetThrottled(Blueprint);
 
@@ -160,7 +179,6 @@ bool HandleBlueprintRemoveRenameVariable(const FBlueprintActionContext &Context)
                 "'%s' (saved=%s)"),
            *OldName, *NewName, *Path, bSaved ? TEXT("true") : TEXT("false"));
 
-    TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetStringField(TEXT("oldName"), OldName);
     Result->SetStringField(TEXT("newName"), NewName);
     Result->SetStringField(TEXT("kind"), Component ? TEXT("component") : TEXT("variable"));
