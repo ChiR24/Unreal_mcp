@@ -1,6 +1,7 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/Spline/McpSplinePrivate.h"
 
+#include "Foundation/Blueprint/McpBlueprintUndoStep.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
@@ -79,6 +80,7 @@ bool HandleCreateSplineMeshComponent(
         }
     }
 
+    const FMcpBlueprintHandOver Step(Blueprint, TEXT("add spline mesh component"), &McpRecordComponents);
     USCS_Node* NewNode = SCS->CreateNode(USplineMeshComponent::StaticClass(), *ComponentName);
     if (!NewNode)
     {

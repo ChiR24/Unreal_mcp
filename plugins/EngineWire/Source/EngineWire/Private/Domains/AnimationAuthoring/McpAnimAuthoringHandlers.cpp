@@ -2,6 +2,8 @@
 #include "EngineWireSubsystem.h"
 #include "Domains/AnimationAuthoring/McpAnimSupport.h"
 #include "Core/Subsystem/EngineWireSubsystemResponseSanitization.h"
+#include "Foundation/Blueprint/McpBlueprintUndoStep.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpBPAssetLoad.h"
 
 
 static TSharedPtr<FJsonObject> HandleAnimationAuthoringRequest(const TSharedPtr<FJsonObject>& Params)
@@ -39,6 +41,15 @@ static TSharedPtr<FJsonObject> HandleAnimationAuthoringRequest(const TSharedPtr<
             }
         }
     }
+
+    // One undo step for an edit of an Animation Blueprint's graphs, whose handlers open none; the edits of a sequence, a
+    // montage or a blend space keep their own.
+    static const TSet<FString> GraphEdits = {
+        TEXT("add_state_machine"), TEXT("add_state"), TEXT("add_transition"), TEXT("delete_transition"), TEXT("set_transition_rules"),
+        TEXT("add_blend_node"), TEXT("add_cached_pose"), TEXT("add_slot_node"), TEXT("add_layered_blend_per_bone"), TEXT("set_anim_graph_node_value")};
+    FString Normalized, LoadError;
+    const FMcpBlueprintHandOver Step(
+        GraphEdits.Contains(SubAction) ? LoadBlueprintAsset(GetJsonStringField(Params, TEXT("blueprintPath")), Normalized, LoadError) : nullptr, SubAction);
 
     // Each handler answers the sub-actions it owns and returns null for the rest; asked in this order.
     using FAuthoringHandler = TSharedPtr<FJsonObject> (*)(const FString&, const TSharedPtr<FJsonObject>&, TSharedPtr<FJsonObject>);

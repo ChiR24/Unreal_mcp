@@ -1,4 +1,5 @@
 #include "Domains/GAS/McpGASPayloadFields.h"
+#include "Foundation/Blueprint/McpBlueprintUndoStep.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPLoadOrReply.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpScsLookup.h"
 #include "Domains/GAS/McpGASRequestContext.h"
@@ -37,6 +38,7 @@ bool HandleGASComponents(const FGASRequestContext& Context, const FString& SubAc
         {
             return true;
         }
+        const FMcpBlueprintHandOver Step(Blueprint, SubAction, &McpRecordComponents);
 
         // Only an Actor Blueprint has a construction script to hold components; this dereferenced it and crashed.
         USimpleConstructionScript* SCS = Blueprint->SimpleConstructionScript;
@@ -123,6 +125,7 @@ bool HandleGASComponents(const FGASRequestContext& Context, const FString& SubAc
         {
             return true;
         }
+        const FMcpBlueprintHandOver Step(Blueprint, SubAction, &McpRecordComponents);
 
         // componentName picks one; without it, the Blueprint's own Ability System Component (the first, as GAS finds it).
         FString ComponentName = GetJsonStringField(Payload, TEXT("componentName"));

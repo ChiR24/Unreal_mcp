@@ -129,3 +129,25 @@ describe('the undo step of a write to a Blueprint\'s class defaults', () => {
     expect(team.indexOf('const FMcpBlueprintHandOver Step(Blueprint, TEXT("set_perception_team"), &McpRecordClassDefaults);')).toBeLessThan(team.indexOf('AddMemberVariable(Blueprint, TeamVarName'));
   });
 });
+
+describe('the undo step of the other Blueprint edits', () => {
+  it('is handed over for an Animation Blueprint\'s graphs by the animation dispatcher', () => {
+    const animation = read('Domains/AnimationAuthoring/McpAnimAuthoringHandlers.cpp');
+    const edits = animation.slice(animation.indexOf('static const TSet<FString> GraphEdits = {'), animation.indexOf('const FMcpBlueprintHandOver Step('));
+    for (const edit of ['add_state_machine', 'add_state', 'add_transition', 'delete_transition', 'set_transition_rules', 'add_blend_node',
+      'add_cached_pose', 'add_slot_node', 'add_layered_blend_per_bone', 'set_anim_graph_node_value']) {
+      expect(edits, edit).toContain(`TEXT("${edit}")`);
+    }
+    expect(animation.indexOf('const FMcpBlueprintHandOver Step(')).toBeLessThan(animation.indexOf('for (const FAuthoringHandler Handler : Handlers)'));
+  });
+
+  it('records the components for an ability component and a spline mesh component', () => {
+    const abilities = read('Domains/GAS/McpGASComponents.cpp');
+    expect(abilities.match(/const FMcpBlueprintHandOver Step\(Blueprint, SubAction, &McpRecordComponents\);/gu)).toHaveLength(2);
+    expect(read('Domains/GAS/McpGASAttributes.cpp')).toContain('const FMcpBlueprintHandOver Step(Blueprint, SubAction);');
+    expect(read('Domains/Spline/McpSplineMeshBP.cpp')).toMatch(/const FMcpBlueprintHandOver Step\(Blueprint, TEXT\("add spline mesh component"\), &McpRecordComponents\);\s*USCS_Node\* NewNode = SCS->CreateNode\(/u);
+    const history = read('Foundation/Blueprint/McpBlueprintUndoHistory.cpp');
+    const record = history.slice(history.indexOf('void McpRecordComponents('));
+    expect(record).toMatch(/FMcpOwnTransaction::RecordAsset\(Scs\);[\s\S]*?Template->SetFlags\(RF_Transactional\);\s*Template->Modify\(false\);/u);
+  });
+});

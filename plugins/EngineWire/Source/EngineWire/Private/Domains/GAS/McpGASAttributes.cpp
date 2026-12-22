@@ -1,4 +1,5 @@
 #include "Domains/GAS/McpGASBPCreation.h"
+#include "Foundation/Blueprint/McpBlueprintUndoStep.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPLoadOrReply.h"
 #include "Domains/GAS/McpGASPayloadFields.h"
 #include "Domains/GAS/McpGASRequestContext.h"
@@ -57,6 +58,7 @@ bool HandleGASAttributes(const FGASRequestContext& Context, const FString& SubAc
         {
             return true;
         }
+        const FMcpBlueprintHandOver Step(Blueprint, SubAction);
 
         // A Gameplay Attribute lives on an AttributeSet; on any other Blueprint the variable was made and GAS never saw it.
         if (!Blueprint->ParentClass || !Blueprint->ParentClass->IsChildOf(UAttributeSet::StaticClass()))
