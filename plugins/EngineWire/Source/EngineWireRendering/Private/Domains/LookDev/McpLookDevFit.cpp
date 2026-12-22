@@ -139,7 +139,7 @@ FRun Marquardt(const TArray<FSample> &S, FParams X, double Tau, const FShading &
         J[P * M + I] = (Rp[I] - R[I]) / H;
       }
     }
-    TStaticArray<double, Params * Params> JtJ;
+    TStaticArray<double, Params * Params> JtJ{};
     FParams Jtr;
     for (int32 A = 0; A < Params; ++A) {
       double Grad = 0;

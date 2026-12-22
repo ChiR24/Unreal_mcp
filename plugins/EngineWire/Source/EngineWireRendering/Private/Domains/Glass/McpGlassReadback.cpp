@@ -24,7 +24,7 @@ bool ReadCaustic(const TArray<ADirectionalLight *> &Lights, FCaustic &Out, FStri
     const ADirectionalLight *Light = Lights.IsValidIndex(C) ? Lights[C] : nullptr;
     const UDirectionalLightComponent *D = Light ? Cast<UDirectionalLightComponent>(Light->GetLightComponent()) : nullptr;
     const UMaterialInstanceConstant *Mi = D ? Cast<UMaterialInstanceConstant>(D->LightFunctionMaterial) : nullptr;
-    FLinearColor Read[4], Mask;
+    FLinearColor Read[4], Mask(ForceInit);
     UTexture *Tex = nullptr;
     bool bRead = Mi && Mi->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("Caustic")), Tex) && Tex &&
                  Mi->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("Mask")), Mask);
