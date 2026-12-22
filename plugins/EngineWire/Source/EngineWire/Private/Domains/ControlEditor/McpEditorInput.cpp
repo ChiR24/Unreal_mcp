@@ -193,8 +193,9 @@ void InjectActionForMcp(const TSharedPtr<FJsonObject> &Payload,
           McpActionHolds().Remove(ActionPath);
           return false;
         }
-        // Under the editor's pause what was injected waits for the next frame that runs: once, or it would add up there.
-        if (!LiveWorld->bDebugPauseExecution || At != LiveWorld->GetTimeSeconds()) { Live->InjectInputForAction(WeakAction.Get(), Value, {}, {}); }
+        // Under the editor's pause, and while a stepped frame is only ordered, what was injected waits for the next frame that
+        // runs: once, or it would add up there (an action whose accumulation is Cumulative read twice the value).
+        if (!(LiveWorld->bDebugPauseExecution || LiveWorld->bDebugFrameStepExecution) || At != LiveWorld->GetTimeSeconds()) { Live->InjectInputForAction(WeakAction.Get(), Value, {}, {}); }
         At = LiveWorld->GetTimeSeconds();
         return true;
       }),
