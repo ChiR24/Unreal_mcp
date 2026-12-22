@@ -21,9 +21,6 @@ export const CLIENTS: Readonly<Record<string, ClientConfig>> = {
   codex: { file: '.codex/config.toml', home: true, toml: true },
 };
 const NAME = 'unreal-engine';
-// Every way TOML can already hold the server (its table or one below it, a dotted key, a key of [mcp_servers]), and an
-// inline mcp_servers, which no later table can add to: with ours appended to any of these the file would not load.
-const CODEX_TAKEN = /^\uFEFF?[ \t]*(?:\[[ \t]*)?(?:["']?mcp_servers["']?[ \t]*\.[ \t]*)?["']?unreal-engine["']?[ \t]*[\].=]|^\uFEFF?[ \t]*["']?mcp_servers["']?[ \t]*=/mu;
 
 export interface InitOptions { cwd?: string; home?: string; env?: NodeJS.ProcessEnv; platform?: string }
 export interface InitResult { ok: boolean; file: string; content: string; written: boolean; message: string }
@@ -69,6 +66,21 @@ export function tomlBlock(project: string | undefined, platform: string): string
 }
 
 /**
+ * Whether TOML already holds the server, in any spelling (its table or one below it, a dotted key, a key of
+ * [mcp_servers]), or an inline mcp_servers, which no later table can add to: with ours appended it would not load.
+ */
+function codexTaken(toml: string): boolean {
+  let table = '';
+  return toml.split('\n').some((line) => {
+    const bare = line.replace(/[\s"'\uFEFF]/gu, '');
+    const [, header] = /^\[\[?([^[\]]+)\]/u.exec(bare) ?? [];
+    if (header) table = `${header}.`;
+    const [, key = ''] = /^([^=#[\]{}]+)=/u.exec(bare) ?? [];
+    return `${table}${key}.`.startsWith(`mcp_servers.${NAME}.`) || `${table}${key}` === 'mcp_servers';
+  });
+}
+
+/**
  * Writes a config in place, so a linked one stays linked and keeps its owner and mode. That empties it first, so what it
  * held stays beside it until the new text is in: a full disk fails at the copy, with the config untouched.
  */
@@ -76,7 +88,9 @@ function overwrite(file: string, held: string, text: string): void {
   const copy = `${file}.${process.pid}.bak`;
   copyFileSync(file, copy);
   try { writeFileSync(file, text); } catch (error) {
-    if (readFileSync(file, 'utf8') !== held) throw new Error(`${(error as Error).message}; what it held is in ${copy}`);
+    let whole = false;
+    try { whole = readFileSync(file, 'utf8') === held; } catch { /* no telling what it holds now, so the copy stays */ }
+    if (!whole) throw new Error(`${(error as Error).message}; what it held is in ${copy}`);
     rmSync(copy, { force: true }); // refused before it was emptied, as a read-only file is
     throw error;
   }
@@ -113,7 +127,7 @@ export function runInit(argv: readonly string[], options: InitOptions = {}): Ini
   }
   let content = alone;
   if (client.toml) {
-    if (existing && CODEX_TAKEN.test(existing)) {
+    if (existing && codexTaken(existing)) {
       return refused(`${file} already has mcp_servers.${NAME}, or an inline mcp_servers no table can add to; it is left as it is, so edit it to hold what is above`, file, alone);
     }
     if (existing?.trim()) content = `${existing.trimEnd()}\n\n${alone}`;

@@ -123,7 +123,9 @@ describe('init', () => {
       expect(readFileSync(file, 'utf8')).toBe(taken);
     }
     for (const free of ['[mcp_servers.unreal-engine2]', '# [mcp_servers.unreal-engine]', '[projects."/home/me/unreal-engine"]',
-      '[mcp_servers]\nother = { command = "unreal-engine" }', 'mcp_servers.other.command = "x"']) {
+      '[mcp_servers]\nother = { command = "unreal-engine" }', 'mcp_servers.other.command = "x"',
+      // the name in another table, or in none, is not the server
+      '[unreal-engine]', 'unreal-engine = "x"', '[mcp_servers]\n[features]\nunreal-engine = true', '[profiles.work]\nmcp_servers = { other = { command = "x" } }']) {
       expect(init(free), free).toBe(true);
       expect(readFileSync(file, 'utf8')).toBe(`${free}\n\n${tomlBlock(undefined, 'linux')}`);
     }
