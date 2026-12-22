@@ -36,7 +36,10 @@ describe('renaming a Blueprint variable or component', () => {
   it('is one undo step for either kind, opened once the new name is known to be free', () => {
     expect(step).toBeGreaterThan(-1);
     expect(rename.indexOf('TEXT("NAME_CONFLICT")')).toBeLessThan(step);
-    expect(rename.slice(step)).toMatch(/EMcpMutationDurability::EditorStateOnly, \{Blueprint\}\);\s*if \(Component\) \{\s*FBlueprintEditorUtils::RenameComponentMemberVariable\(Blueprint, Component, FName\(\*NewName\)\);\s*\} else \{\s*FBlueprintEditorUtils::RenameMemberVariable\(Blueprint, OldVarName, FName\(\*NewName\)\);/u);
+    expect(rename.slice(step)).toMatch(/EMcpMutationDurability::EditorStateOnly, \{Blueprint\}\);\s*if \(Component\) \{\s*FBlueprintEditorUtils::RenameComponentMemberVariable\(Blueprint, Component, FName\(\*NewName\)\);\s*\} else \{/u);
+    // The rename and the RepNotify function it puts back are in the step.
+    const inside = rename.slice(step, rename.indexOf('Transaction.DescribeInto(Result);', step));
+    expect(inside).toMatch(/FBlueprintEditorUtils::RenameMemberVariable\(Blueprint, OldVarName, FName\(\*NewName\)\);\s*Blueprint->NewVariables\[Index\]\.RepNotifyFunc = RepNotify;/u);
   });
 
   it('says so in its reply, and ends before the compile and the save', () => {

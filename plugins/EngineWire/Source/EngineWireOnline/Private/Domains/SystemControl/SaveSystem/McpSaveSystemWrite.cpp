@@ -9,6 +9,7 @@
 #include "Domains/BlueprintGraph/Behaviour/McpBPRecipeWriter.h"
 #include "Domains/SystemControl/SaveSystem/McpSaveSystem.h"
 #include "Foundation/Blueprint/McpBlueprintUtils.h"
+#include "Foundation/Blueprint/McpEngineWarningAccepted.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -131,6 +132,7 @@ void PrepareVariables(UBlueprint &SaveGame, const TArray<FVersion> &History) {
       Drop.Add(Var.VarName);
     }
   }
+  const FMcpEngineWarningAccepted Accepted(TEXT("ChangeVariableType_Warning")); // a field any node reads kept its old type
   for (const TPair<FName, FEdGraphPinType> &Each : Retype) {
     FBlueprintEditorUtils::ChangeMemberVariableType(&SaveGame, Each.Key, Each.Value);
   }

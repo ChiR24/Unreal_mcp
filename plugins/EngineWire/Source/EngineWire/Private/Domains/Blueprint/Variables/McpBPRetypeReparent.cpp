@@ -3,6 +3,7 @@
 // reparents it. Both compile and save; what no longer fits shows as the Blueprint's compile errors (compiled false).
 #include "Domains/Blueprint/McpBPActionContext.h"
 #include "Foundation/Blueprint/McpBlueprintUtils.h"
+#include "Foundation/Blueprint/McpEngineWarningAccepted.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPAssetLoad.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
@@ -38,12 +39,16 @@ void Finish(const FBlueprintActionContext &Context, UBlueprint *Blueprint, const
             const FString &Message) {
   MCP_BLUEPRINT_ACTION_LOCALS(Context);
   FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
-  McpSafeCompileBlueprint(Blueprint);
+  // A new type can break the links of the nodes that use the variable, a new parent the calls into the old one.
+  FString CompileError;
+  McpSafeCompileBlueprint(Blueprint, &CompileError);
   Result->SetBoolField(TEXT("compiled"), Blueprint->Status != BS_Error);
   Result->SetBoolField(TEXT("saved"), SaveLoadedAssetThrottled(Blueprint));
   Result->SetStringField(TEXT("blueprintPath"), Path);
   McpHandlerUtils::AddVerification(Result, Blueprint);
-  Bridge.SendAutomationResponse(RequestingSocket, RequestId, true, Message, Result);
+  Bridge.SendAutomationResponse(RequestingSocket, RequestId, true,
+                                Blueprint->Status != BS_Error ? Message
+                                    : Message + TEXT(" WARNING: the Blueprint does not compile: ") + CompileError, Result);
 }
 } // namespace
 
@@ -74,7 +79,16 @@ bool HandleBlueprintRetypeReparent(const FBlueprintActionContext &Context) {
       return true;
     }
     const FEdGraphPinType Was = Blueprint->NewVariables[Index].VarType;
-    FBlueprintEditorUtils::ChangeMemberVariableType(Blueprint, FName(*VarName), Resolved.PinType);
+    {
+      const FMcpEngineWarningAccepted Accepted(TEXT("ChangeVariableType_Warning")); // asked when any node uses it
+      FBlueprintEditorUtils::ChangeMemberVariableType(Blueprint, FName(*VarName), Resolved.PinType);
+    }
+    if (Blueprint->NewVariables[Index].VarType != Resolved.PinType) {
+      Bridge.SendAutomationError(RequestingSocket, RequestId,
+          FString::Printf(TEXT("The engine did not take type '%s' for %s, which is still %s. Nothing was changed."), *VarType, *VarName,
+                          *UEdGraphSchema_K2::TypeToText(Was).ToString()), TEXT("TYPE_NOT_CHANGED"));
+      return true;
+    }
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetStringField(TEXT("variableName"), VarName);
     Result->SetStringField(TEXT("previousType"), UEdGraphSchema_K2::TypeToText(Was).ToString());

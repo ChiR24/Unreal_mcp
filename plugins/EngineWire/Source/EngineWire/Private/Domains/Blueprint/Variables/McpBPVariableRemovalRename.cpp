@@ -1,4 +1,5 @@
 #include "Domains/Blueprint/McpBPActionContext.h"
+#include "Foundation/Blueprint/McpEngineWarningAccepted.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPAssetLoad.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCallers.h"
@@ -133,7 +134,8 @@ bool HandleBlueprintRemoveRenameVariable(const FBlueprintActionContext &Context)
     }
 
     const FName OldVarName(*OldName);
-    const bool bFound = FBlueprintEditorUtils::FindNewVariableIndex(Blueprint, OldVarName) != INDEX_NONE;
+    const int32 Index = FBlueprintEditorUtils::FindNewVariableIndex(Blueprint, OldVarName);
+    const bool bFound = Index != INDEX_NONE;
     // A component is a member variable too (the My Blueprint panel renames both); its graph
     // getters follow the rename.
     USCS_Node *Component = (!bFound && Blueprint->SimpleConstructionScript)
@@ -166,13 +168,23 @@ bool HandleBlueprintRemoveRenameVariable(const FBlueprintActionContext &Context)
       if (Component) {
         FBlueprintEditorUtils::RenameComponentMemberVariable(Blueprint, Component, FName(*NewName));
       } else {
+        // The engine warns before it renames a variable with a RepNotify function, and takes the function off it. The
+        // function does not go by the variable's name, so it is put back: a rename changes no replication.
+        const FName RepNotify = Blueprint->NewVariables[Index].RepNotifyFunc;
+        const FMcpEngineWarningAccepted Accepted(TEXT("ChangeRepNotifyVariableName_Warning"));
         FBlueprintEditorUtils::RenameMemberVariable(Blueprint, OldVarName, FName(*NewName));
+        Blueprint->NewVariables[Index].RepNotifyFunc = RepNotify;
       }
       FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
       Transaction.DescribeInto(Result);
     }
     McpSafeCompileBlueprint(Blueprint);
     const bool bSaved = SaveLoadedAssetThrottled(Blueprint);
+    if (!Component && FBlueprintEditorUtils::FindNewVariableIndex(Blueprint, FName(*NewName)) == INDEX_NONE) {
+      Bridge.SendAutomationError(RequestingSocket, RequestId,
+                                 FString::Printf(TEXT("The engine did not rename '%s' to '%s'."), *OldName, *NewName), TEXT("RENAME_FAILED"));
+      return true;
+    }
 
     UE_LOG(LogEngineWireSubsystem, Log,
            TEXT("HandleBlueprintAction: variable renamed from '%s' to '%s' in "
