@@ -52,6 +52,17 @@ TArray<TSharedPtr<FJsonValue>> StringArray(const TArray<FString>& Values)
     return Out;
 }
 
+// What one query may do (McpResultQuery.h): the same for each load of its rule, which spends it on planning, and for its
+// one evaluation.
+McpDatalog::FEngine::FBudget QueryBudget()
+{
+    McpDatalog::FEngine::FBudget Budget;
+    Budget.Steps = MaxSteps;
+    Budget.Derived = MaxDerived;
+    Budget.Text = MaxNewText;
+    return Budget;
+}
+
 // The caller's rule loaded alone, over the relations the rows fill (row, t, n, e; with a diff, row2, t2, n2, e2 as well)
 // and pick, its own lines numbered as in the whole program: false with why when it uses a relation it does not declare.
 // keep and the program's other relations are among those, so a rule cannot add a keep(r) for a row the table does not
@@ -68,6 +79,7 @@ bool LoadsAlone(const FQuery& Query, bool bDiff, FString& OutError)
                 TEXT(".decl e2(r: number, f: symbol, v: symbol)\n");
     }
     McpDatalog::FEngine Alone;
+    Alone.SetBudget(QueryBudget());
     const FString Error = Alone.LoadSouffle(Text, false);
     if (!Error.IsEmpty())
     {
@@ -152,11 +164,7 @@ bool Run(const FQuery& Query, const McpResultTables::FTable& Table, const McpRes
     // The budget is set before the program loads, and the load derives nothing: the Reset below is the query's one
     // evaluation (the program's own facts with the rows'), all of it under the budget.
     McpDatalog::FEngine Engine;
-    McpDatalog::FEngine::FBudget Budget;
-    Budget.Steps = MaxSteps;
-    Budget.Derived = MaxDerived;
-    Budget.Text = MaxNewText;
-    Engine.SetBudget(Budget);
+    Engine.SetBudget(QueryBudget());
     const FString LoadError = Engine.LoadSouffle(Text, false);
     if (!LoadError.IsEmpty())
     {

@@ -1,8 +1,8 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // Running a compiled pattern (McpDatalogRegex.h) over a text: Pike's VM, every state alive at a position at once,
-// each state at most once per position, so the work is at most the states times the characters. And a plain search
-// for a part of a text, linear too.
+// each state at most once per position, so the work is at most the states times the characters (a class also spends by
+// the ranges it holds). And a plain search for a part of a text, linear too.
 
 #include "Foundation/Datalog/Regex/McpDatalogRegex.h"
 
@@ -24,7 +24,8 @@ bool OfKind(TCHAR Kind, TCHAR C)
 	return FChar::IsUpper(Kind) ? !bIn : bIn;
 }
 
-bool Takes(const FRegex& Regex, const FInst& I, TCHAR C)
+// Whether I takes C. A class looks through all it holds, one from Work for every 16 of it.
+bool Takes(const FRegex& Regex, const FInst& I, TCHAR C, int64& Work)
 {
 	switch (I.Op)
 	{
@@ -33,6 +34,7 @@ bool Takes(const FRegex& Regex, const FInst& I, TCHAR C)
 	case EInst::Class:
 	{
 		const FClass& Class = Regex.Classes[I.X];
+		Work -= (Class.Ranges.Num() + Class.Kinds.Num()) / 16;
 		bool bIn = false;
 		for (const TPair<TCHAR, TCHAR>& Range : Class.Ranges)
 		{
@@ -116,7 +118,8 @@ bool Matches(const FRegex& Regex, const FString& Text, int64& Work)
 			{
 				return true;
 			}
-			if (Pos < Len && Takes(Regex, I, Text[Pos]) && !Run.Reach(Next, At + 1, Pos + 1))
+			const bool bTakes = Pos < Len && Takes(Regex, I, Text[Pos], Work);
+			if (Work < 0 || (bTakes && !Run.Reach(Next, At + 1, Pos + 1)))
 			{
 				return false;
 			}

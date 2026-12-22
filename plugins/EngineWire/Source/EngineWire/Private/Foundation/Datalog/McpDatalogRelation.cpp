@@ -139,7 +139,7 @@ void FEngine::Clear()
 	Plus.Reset();
 	Minus.Reset();
 	Stated.Reset();
-	StopWhy.Reset(); // a program loaded afresh has not stopped
+	BeginBudget(); // a program loaded afresh has not stopped, and its planning spends a budget of its own
 	bAnyShown = false;
 	// Value 0 stands for an unset column in index keys and is never a real value's id.
 	Values.Add(FValue::Symbol(TEXT("\x01unset")));

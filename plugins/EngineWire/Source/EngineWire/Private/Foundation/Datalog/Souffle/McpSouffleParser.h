@@ -19,6 +19,15 @@ private:
 	FProgram& Program;
 	int32 At = 0;
 	FString Error;
+	// Each term, sign, group and aggregate body inside another is a call deeper here: refused past MaxDepth.
+	static constexpr int32 MaxDepth = 500;
+	int32 Nesting = 0;
+	bool Deeper(TFunctionRef<bool()> Inner);
+	// The literals copied to spell alternatives out, (a ; b), (c ; d) being four bodies: refused past MaxSpelled, as each
+	// group of alternatives multiplies them.
+	static constexpr int64 MaxSpelled = 100000;
+	int64 Spelled = 0;
+	bool Spell(int64 Literals);
 	TMap<FString, EType> Aliases;
 	const FTok& Peek(int32 Ahead = 0) const { return Toks[FMath::Min(At + Ahead, Toks.Num() - 1)]; }
 	const FTok& Take() { return Toks[FMath::Min(At++, Toks.Num() - 1)]; }
@@ -47,7 +56,7 @@ private:
 	bool Lit(FLiteral& Out);
 	bool Aggregate(FTerm Result, FLiteral& Out);
 	// Soufflé's precedence, loosest first: lor, land, bor, bxor, band, + -, * / %, ^ (right), unary -.
-	bool Term(FTerm& Out) { return Binary(0, Out); }
+	bool Term(FTerm& Out) { return Deeper([this, &Out]() { return Binary(0, Out); }); }
 	static int32 Level(const FTok& Tok);
 	bool Binary(int32 MinLevel, FTerm& Out);
 	bool Unary(FTerm& Out);

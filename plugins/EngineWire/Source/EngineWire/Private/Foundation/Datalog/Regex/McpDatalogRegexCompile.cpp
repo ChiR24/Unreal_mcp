@@ -124,6 +124,10 @@ int32 FParser::ParseCat()
 				return Refuse(FString::Printf(TEXT("a count is {m}, {m,} or {m,n}, m <= n <= %d (write \\{ for a brace)"), MaxCount));
 			}
 			At += Peek() == TEXT('?') ? 1 : 0; // lazy: the same whole match
+			if (Nodes[Item].Size == 0)
+			{
+				continue; // it takes the empty text only, however often: counts inside counts of nothing spell out nothing
+			}
 			FNode Node;
 			Node.Kind = FNode::EKind::Repeat;
 			Node.Kids = {Item};
@@ -217,9 +221,9 @@ TSharedPtr<const FRegex> Compile(const FString& Pattern, FString& OutWhy)
 	TArray<FNode> Nodes;
 	FParser Parser{Pattern, Nodes, Regex->Classes};
 	const int32 Root = Parser.ParseAlt();
-	if (Parser.Why.IsEmpty() && Parser.Peek() == TEXT(')'))
+	if (Parser.Why.IsEmpty() && Parser.At < Pattern.Len())
 	{
-		Parser.Fail(TEXT("a ) has no ("));
+		Parser.Fail(Parser.Peek() == TEXT(')') ? TEXT("a ) has no (") : TEXT("it holds a null character (write \\0)"));
 	}
 	if (!Parser.Why.IsEmpty() || Root == INDEX_NONE)
 	{

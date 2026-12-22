@@ -21,6 +21,10 @@ namespace McpDatalog
 {
 void FEngine::BeginBudget()
 {
+	if (!StopWhy.IsEmpty())
+	{
+		PlanCache.Reset(); // a plan the last evaluation was stopped in is no plan
+	}
 	Left.Steps = Budget.Steps;
 	Left.Derived = Budget.Derived;
 	Left.Text = Budget.Text;
@@ -179,7 +183,8 @@ const Regex::FRegex* FEngine::RegexFor(const FValue& Pattern)
 	}
 	FString Why;
 	const TSharedPtr<const Regex::FRegex> Compiled = Regex::Compile(Pattern.Text, Why);
-	Spend(1 + (Pattern.Text.Len() + (Compiled ? Compiled->Program.Num() : 0)) / 16);
+	// Each character is parsed into a node, and each state written out once.
+	Spend(1 + 2 * int64(Pattern.Text.Len()) + (Compiled ? Compiled->Program.Num() : 0) / 8);
 	return Regexes.Add(Pattern, Compiled).Get();
 }
 

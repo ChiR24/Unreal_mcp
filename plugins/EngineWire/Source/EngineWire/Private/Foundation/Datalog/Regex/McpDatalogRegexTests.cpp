@@ -50,6 +50,9 @@ const FCase Cases[] = {
 	{TEXT(""), TEXT("a"), false},
 	{TEXT("(a|)*b"), TEXT("aab"), true},
 	{TEXT("(a*)*"), TEXT("aaaa"), true},
+	{TEXT("((((){1000}){1000}){1000}){1000}x"), TEXT("x"), true},
+	{TEXT("(a{0}){1000}b"), TEXT("b"), true},
+	{TEXT("(a{0})+b"), TEXT("ab"), false},
 	{TEXT("Light.*"), TEXT("LightComponent"), true},
 	{TEXT(".*Light"), TEXT("PointLight"), true},
 };
@@ -106,6 +109,18 @@ bool FMcpDatalogRegexTest::RunTest(const FString&)
 	int64 Little = 50;
 	TestFalse(TEXT("with too little work left it answers false"), Nested.IsValid() && Matches(*Nested, Run, Little));
 	TestTrue(TEXT("its work spent below 0"), Little < 0);
+
+	// A class of many ranges spends by its length, not one for each character it is held against.
+	const TSharedPtr<const FRegex> Wide = Compile(TEXT("[") + FString::ChrN(16000, TEXT('b')) + TEXT("a]*"), Why);
+	int64 Wider = 1000000;
+	TestTrue(TEXT("a class of 16,001 characters takes the last of them"), Wide.IsValid() && Matches(*Wide, FString::ChrN(100, TEXT('a')), Wider));
+	TestTrue(FString::Printf(TEXT("its ranges spent at each character (%lld left)"), static_cast<int64>(Wider)), Wider < 1000000 - 100000);
+	Wider = 5000;
+	TestFalse(TEXT("and it stops when the work runs out"), Wide.IsValid() && Matches(*Wide, FString::ChrN(100, TEXT('a')), Wider));
+	TestTrue(TEXT("below 0"), Wider < 0);
+	FString Cut = TEXT("ab?(");
+	Cut[2] = TCHAR(0);
+	TestFalse(TEXT("a pattern is read past a null character, not cut there"), Compile(Cut, Why).IsValid());
 
 	// A plain search, linear in both texts.
 	int64 Search = 1000000;

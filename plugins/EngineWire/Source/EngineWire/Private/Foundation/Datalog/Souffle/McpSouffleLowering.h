@@ -29,7 +29,10 @@ struct FSouffleLowering
 	int32 Fresh();
 	bool SetType(int32 V, EType T, const FString& Where);
 	int32 Const(const FValue& Value);
-	/** An expression into Rule->Exprs; INDEX_NONE on error. */
+	/** An expression into Rule->Exprs; INDEX_NONE on error. Each operator applied to another's result is a call deeper
+	 *  here and each time it is evaluated: refused past MaxNested. */
+	static constexpr int32 MaxNested = 2000;
+	int32 Nested = 0;
 	int32 Expr(const Souffle::FTerm& Term);
 	/** The type of an expression, once its variables' types are known; unset while some are not. */
 	TOptional<EType> TypeOf(int32 Index);

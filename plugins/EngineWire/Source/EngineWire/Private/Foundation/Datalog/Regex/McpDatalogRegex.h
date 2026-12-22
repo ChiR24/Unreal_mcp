@@ -42,8 +42,8 @@ struct FRegex
 /** Pattern compiled; null with OutWhy (plain words) when it does not compile or spells out past MaxStates. */
 TSharedPtr<const FRegex> Compile(const FString& Pattern, FString& OutWhy);
 
-/** Whether Regex matches the whole of Text. Each state it visits takes one from Work; when Work runs out it answers
- *  false with Work below 0. */
+/** Whether Regex matches the whole of Text. Each state it visits takes one from Work, and a class one more for every 16
+ *  ranges it looks through; when Work runs out it answers false with Work below 0. */
 bool Matches(const FRegex& Regex, const FString& Text, int64& Work);
 
 /** Whether Text holds Part anywhere, case for case, in time linear in both (Knuth, Morris and Pratt): one from Work for

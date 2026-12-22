@@ -43,6 +43,13 @@ int32 FSouffleLowering::Const(const FValue& Value)
 
 int32 FSouffleLowering::Expr(const Souffle::FTerm& Term)
 {
+	const TGuardValue<int32> Inner(Nested, Nested + 1);
+	// mcp-cap: input (refused with the line and the limit)
+	if (Nested > MaxNested)
+	{
+		Fail(FString::Printf(TEXT("an expression applies more than %d operators one on another"), MaxNested));
+		return INDEX_NONE;
+	}
 	switch (Term.Kind)
 	{
 	case Souffle::FTerm::EKind::Variable:

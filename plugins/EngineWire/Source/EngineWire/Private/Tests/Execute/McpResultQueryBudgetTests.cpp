@@ -2,7 +2,9 @@
 // MaxDerived, MaxNewText): a rule that derives without end, a join of every row with every row and a text built ever
 // longer are refused with why (INVALID_QUERY), each in about a second (the query is evaluated once, under its budget,
 // and the budget's steps follow the time: a long expression, a float written as text and a long text copied each round
-// spend what they cost), and a matches pattern that makes a backtracking matcher run for ever answers at once.
+// spend what they cost), and a matches pattern that makes a backtracking matcher run for ever answers at once. A rule
+// that costs too much before it is evaluated (alternatives that multiply, terms nested without end, a body whose planning
+// goes round and round) is refused as soon.
 
 #include "MCP/Execute/Results/McpResultQuery.h"
 
@@ -122,6 +124,33 @@ bool FMcpResultQueryBudgetTest::RunTest(const FString& Parameters)
                  Out->GetNumberField(TEXT("matched")) == 50.0);
     TestFalse(TEXT("a lookbehind is refused"), BudgetTestRun(TEXT(R"({"where":[{"field":"name","op":"matches","value":"(?<=a)c"}]})"), Runs, Out, Error));
     TestTrue(FString::Printf(TEXT("saying the pattern is not taken (%s)"), *Error), Error.Contains(TEXT("is not taken")));
+
+    TestTrue(TEXT("counts inside counts of nothing answer too"),
+             BudgetTestRun(TEXT(R"({"where":[{"field":"name","op":"matches","value":"((((){1000}){1000}){1000}){1000}a+[0-9]+c"}]})"), Runs, Out, Error) &&
+                 Out->GetNumberField(TEXT("matched")) == 50.0);
+
+    // Rules that cost too much before anything is evaluated.
+    const auto Refuses = [&](const TCHAR* What, const FString& Rule, const TCHAR* Why)
+    {
+        const double Start = FPlatformTime::Seconds();
+        Error.Reset();
+        TestFalse(FString::Printf(TEXT("%s is refused"), What), BudgetTestRun(BudgetTestRule(*Rule), Small, Out, Error));
+        TestTrue(FString::Printf(TEXT("%s: saying why (%s)"), What, *Error), Error.Contains(Why));
+        const double Took = FPlatformTime::Seconds() - Start;
+        TestTrue(FString::Printf(TEXT("%s in about a second (%.2f s)"), What, Took), Took < 3.0);
+    };
+    FString Ways = TEXT("pick(r) :- row(r)");
+    for (int32 Index = 0; Index < 40; ++Index) Ways += TEXT(", (row(r) ; t(r, _, _))");
+    Refuses(TEXT("forty pairs of alternatives (2^40 bodies)"), Ways + TEXT("."), TEXT("alternatives multiply"));
+    Refuses(TEXT("a term in 3,900 brackets"),
+            TEXT("pick(r) :- row(r), r = ") + FString::ChrN(3900, TEXT('(')) + TEXT("r") + FString::ChrN(3900, TEXT(')')) + TEXT("."), TEXT("nests more than 500 deep"));
+    Refuses(TEXT("a sum of 3,000"), TEXT("pick(r) :- row(r), r = r") + FString::ChrN(3000, TEXT('1')).Replace(TEXT("1"), TEXT("+0")) + TEXT("."), TEXT("more than 2000 operators"));
+    FString Chain = TEXT("pick(r) :- row(r)");
+    for (int32 Index = 0; Index < 540; ++Index) Chain += FString::Printf(TEXT(",a%d=a%d+1"), Index, Index + 1);
+    Refuses(TEXT("540 assignments, each waiting for the next"), Chain + TEXT(",a540=r."), TEXT("too long to plan"));
+    TestTrue(FString::Printf(TEXT("while a rule of a few alternatives and assignments answers (%s)"), *Error),
+             BudgetTestRun(BudgetTestRule(TEXT("pick(r) :- (row(r), a = b + 1, b = r, a = 1 ; row(r), r = 2), (row(r) ; t(r, \"name\", \"Lamp2\")).")), Small, Out, Error) &&
+                 Out->GetNumberField(TEXT("matched")) == 2.0);
 
     // Through the handler: a runaway rule is an invalid query.
     UEngineWireSubsystem* Subsystem = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;

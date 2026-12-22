@@ -97,11 +97,11 @@ public:
 	void SetFunctor(const FString& Name, FFunctor Functor) { Functors.Add(Name, MoveTemp(Functor)); }
 
 	/** The most work one Reset or Apply (or Load's derivation) may do. Past any of it the evaluation stops where it is:
-	 *  Stopped() says why, and the relations hold only what was derived so far (Reset again before reading them). Every
-	 *  kind of work is spent in steps weighed by its rough cost, so a budget of steps bounds the time whatever the rules'
-	 *  shape. The
-	 *  defaults stop only a runaway (more facts than memory holds, a text doubled without end): a caller that runs rules
-	 *  it was sent, such as query_result's, sets tighter ones, before it loads them. */
+	 *  Stopped() says why, and the relations hold only what was derived so far (Reset again before reading them). A Load
+	 *  may do as much again to plan its rules, and refuses the program past it. Every kind of work is spent in steps
+	 *  weighed by its rough cost, so a budget of steps bounds the time whatever the rules' shape. The defaults stop only
+	 *  a runaway (more facts than memory holds, a text doubled without end): a caller that runs rules it was sent, such
+	 *  as query_result's, sets tighter ones, before it loads them. */
 	struct FBudget
 	{
 		int64 Steps = 10000000000ll; // all evaluation work, each kind weighed by its cost (McpDatalogBudget.cpp)
@@ -184,7 +184,7 @@ private:
 	/** The order Rule's body is evaluated in: literal At first (INDEX_NONE: none), then, as written, each positive atom,
 	 *  each other literal as soon as the variables it needs are bound (Bound holds those bound before). Empty with
 	 *  bUnsafe when some literal can never be evaluated. */
-	static TArray<int32> Plan(const FRule& Rule, const TArray<FLiteral>& Body, int32 At, TBitArray<> Bound, bool& bUnsafe);
+	TArray<int32> Plan(const FRule& Rule, const TArray<FLiteral>& Body, int32 At, TBitArray<> Bound, bool& bUnsafe) const;
 	/** Plan for a rule of the program, kept for the next join with the same delta literal and bound variables. */
 	const TArray<int32>& PlanFor(const FRule& Rule, int32 At, const TBitArray<>& Bound, bool& bUnsafe);
 
@@ -228,8 +228,9 @@ private:
 	// each): JoinSteps a join begun (its bindings set up), RoundSteps a round of semi-naive evaluation (its deltas made
 	// and freed), InsertSteps a tuple hashed into (or out of) a set or an index or a value interned, TextChars the
 	// characters of text one step reads, copies, compares or hashes, CallSteps a functor called (and one more for each
-	// argument it is handed), ConvertSteps a number written as text or read back from it.
-	static constexpr int64 JoinSteps = 8, RoundSteps = 32, InsertSteps = 8, TextChars = 8, CallSteps = 2, ConvertSteps = 48;
+	// argument it is handed), ConvertSteps a number written as text or read back from it, PlanSteps the variables a
+	// literal needs and binds listed.
+	static constexpr int64 JoinSteps = 8, RoundSteps = 32, InsertSteps = 8, TextChars = 8, CallSteps = 2, ConvertSteps = 48, PlanSteps = 4;
 	struct FLeft
 	{
 		int64 Steps = 0;
