@@ -343,32 +343,52 @@ function responseDetail(response) {
  * Unreal keeps going. It is followed with manage_tools get_task_result (readTask) until the task ends or deadlineMs
  * passes, and judged on what the task answers, as a client following the receipt would: the call's own reply once it
  * is done, a failure when it ended without one (cancelled before it ran, or lost to an editor restart), and a
- * TASK_STILL_RUNNING failure when time ran out, since "still running" is no result.
+ * TASK_STILL_RUNNING failure when time ran out, since "still running" is no result. What it answers carries the task the
+ * call was first answered with (answeredAsTask: taskId, state), so a case can assert it was answered as a task.
+ *
+ * With cancel ({ atProgress, send }), the task is cancelled once (send(taskId): manage_tools cancel_task) when a read
+ * finds it running at atProgress (0-1) or past it, so the work is stopped part way, not before it began; it is then
+ * followed until the stopped work's own reply arrives (a cancelled task keeps it as its outcome), and answeredAsTask
+ * adds cancelledAtProgress and, when the task ended cancelled, stoppedWithinMs, the time from the cancel to that reply.
  */
-export async function followTask(readTask, response, deadlineMs, pollMs = 3000) {
+export async function followTask(readTask, response, deadlineMs, pollMs = 3000, cancel) {
   const task = response?.structuredContent?.receipt?.task;
   if (!isRecord(task) || (task.state !== 'running' && task.state !== 'queued') || typeof task.taskId !== 'string') {
     return response;
   }
   console.log(`[TASK] ${task.taskId} ${task.state}; following it`);
+  const answeredAsTask = { taskId: task.taskId, state: task.state };
+  let cancelledAt;
   while (Date.now() < deadlineMs) {
     await new Promise((resolve) => setTimeout(resolve, Math.max(0, Math.min(pollMs, deadlineMs - Date.now()))));
     const read = await readTask(task.taskId).catch(() => null);
     if (read === null || isEditorBlocked(read)) continue;
     const content = normalizeMcpResponse(read).structuredContent;
     const found = isRecord(content?.result) ? content.result : content;
-    if (!isRecord(found) || found.state === 'running' || found.state === 'queued') continue;
+    if (!isRecord(found)) continue;
+    if (cancel && cancelledAt === undefined && found.state === 'running' && typeof found.progress === 'number' && found.progress >= cancel.atProgress) {
+      console.log(`[TASK] ${task.taskId} at ${found.progress}; cancelling it`);
+      cancelledAt = Date.now();
+      answeredAsTask.cancelledAtProgress = found.progress;
+      await cancel.send(task.taskId).catch(() => null);
+      continue;
+    }
+    if (found.state === 'running' || found.state === 'queued') continue;
     const outcome = found.outcome;
+    // The cancel ends the task at once; the stopped work's own reply comes once it has stopped.
+    if (cancelledAt !== undefined && found.state === 'cancelled' && !isRecord(outcome)) continue;
+    // Only a task the cancel ended was stopped; one that ran on to its end (the cancel came too late) was not.
+    if (cancelledAt !== undefined && found.state === 'cancelled') answeredAsTask.stoppedWithinMs = Date.now() - cancelledAt;
     if (isRecord(outcome)) {
       const structuredContent = { ...outcome, operation: 'execute' };
       const text = `${outcome.message ?? ''}\n\n${JSON.stringify(structuredContent)}`;
-      return { isError: outcome.success !== true, structuredContent, content: [{ type: 'text', text }] };
+      return { isError: outcome.success !== true, structuredContent, content: [{ type: 'text', text }], answeredAsTask };
     }
     const message = typeof found.message === 'string' ? found.message : `Task ${task.taskId} ended ${found.state} without a result.`;
-    return { isError: true, structuredContent: { ...found, success: false, message }, content: [{ type: 'text', text: message }] };
+    return { isError: true, structuredContent: { ...found, success: false, message }, content: [{ type: 'text', text: message }], answeredAsTask };
   }
   const message = `Task ${task.taskId} was still running when the case's time ran out.`;
-  return { ...response, isError: true, content: [{ type: 'text', text: message }],
+  return { ...response, isError: true, content: [{ type: 'text', text: message }], answeredAsTask,
     structuredContent: { ...response.structuredContent, success: false, errorCode: 'TASK_STILL_RUNNING', message } };
 }
 
@@ -898,7 +918,10 @@ export function createToolCaller(client, { useProgressTimeouts = false } = {}) {
     try {
       const response = await Promise.race([callPromise, timeoutPromise]);
       const readTask = (taskId) => client.callTool(toGatewayCall('manage_tools', { action: 'get_task_result', taskId }), { timeout: 60_000 });
-      const answered = await followTask(readTask, response, calledAt + Math.max(clientTimeoutMs, base));
+      const cancel = isRecord(callOptions.cancelTask)
+        ? { atProgress: Number(callOptions.cancelTask.atProgress ?? 0), send: (taskId) => client.callTool(toGatewayCall('manage_tools', { action: 'cancel_task', taskId }), { timeout: 60_000 }) }
+        : undefined;
+      const answered = await followTask(readTask, response, calledAt + Math.max(clientTimeoutMs, base), callOptions.cancelTask?.pollMs ?? 3000, cancel);
       // EDITOR_BLOCKED is answered before the call runs, while the editor is held (a long frame on a software GPU, a
       // modal); the refusal asks to send the call again once it is free, as a client following it does.
       if (isEditorBlocked(answered) && (callOptions.blockedSince ?? Date.now()) + EDITOR_BLOCKED_BUDGET_MS > Date.now()) {
@@ -1685,7 +1708,8 @@ export async function runToolTests(toolName, suiteCases, { folder, absentOn = []
             name: testCase.toolName,
             arguments: resolvedArgs,
             ...(testCase.consent === undefined ? {} : { consent: testCase.consent }),
-            ...(testCase.options === undefined ? {} : { options: testCase.options })
+            ...(testCase.options === undefined ? {} : { options: testCase.options }),
+            ...(testCase.cancelTask === undefined ? {} : { cancelTask: testCase.cancelTask })
           },
           testCaseTimeoutMs
         ).finally(() => { ownAnswered = true; });

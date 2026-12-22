@@ -35,13 +35,22 @@ ETextureSourceFormat FormatOf(EEncoding E)
 
 uint8 Byte(double V01) { return uint8(FMath::Clamp(FMath::RoundToInt32(V01 * 255.0), 0, 255)); }
 
-/** The tile's texels as the source format's bytes; Range scales signed maps (value Range maps to 1). */
-TArray<uint8> Encode(const FBakeImage& Image, EEncoding E, double Range)
+int32 BytesPerTexel(EEncoding E) { return E == EEncoding::Signed16 ? 2 : (E == EEncoding::Unit8 || E == EEncoding::Signed8) ? 1 : 4; }
+
+const FMap& MapOf(EBakeMap Map) { return MapTable[int32(Map)]; }
+} // namespace
+
+const FBakeImage& MapImage(const FTileMaps& M, EBakeMap Map) { return M.*MapOf(Map).Image; }
+
+TArray<uint8> EncodeMap(EBakeMap Map, const FBakeImage& Image, double Range, const std::atomic<bool>* Stop)
 {
+	const EEncoding E = MapOf(Map).Encoding;
 	TArray<uint8> Out;
 	const int32 N = Image.W * Image.H;
+	Out.Reserve(N * BytesPerTexel(E));
 	for (int32 I = 0; I < N; ++I)
 	{
+		if (I % 65536 == 0 && Stop && Stop->load(std::memory_order_relaxed)) return TArray<uint8>();
 		const float* V = &Image.Data[I * Image.C];
 		if (E == EEncoding::Vector) Out.Append({Byte(V[2] * 0.5 + 0.5), Byte(V[1] * 0.5 + 0.5), Byte(V[0] * 0.5 + 0.5), 255});
 		else if (E == EEncoding::Srgb)
@@ -60,28 +69,20 @@ TArray<uint8> Encode(const FBakeImage& Image, EEncoding E, double Range)
 	return Out;
 }
 
-/** The bytes back to linear values, inverting Encode. */
-FBakeImage Decode(const TArray64<uint8>& Bytes, int32 R, int32 C, EEncoding E, double Range)
+void DecodeTexel(EBakeMap Map, const uint8* Bytes, double Range, float* V)
 {
-	FBakeImage Out;
-	Out.Init(R, R, C);
-	for (int32 I = 0; I < R * R; ++I)
+	const EEncoding E = MapOf(Map).Encoding;
+	if (E == EEncoding::Vector)
+		for (int32 K = 0; K < 3; ++K) V[K] = float(Bytes[2 - K] / 255.0 * 2.0 - 1.0);
+	else if (E == EEncoding::Srgb)
 	{
-		float* V = &Out.Data[I * C];
-		if (E == EEncoding::Vector)
-			for (int32 K = 0; K < 3; ++K) V[K] = float(Bytes[I * 4 + 2 - K] / 255.0 * 2.0 - 1.0);
-		else if (E == EEncoding::Srgb)
-		{
-			const FLinearColor L = FLinearColor::FromSRGBColor(FColor(Bytes[I * 4 + 2], Bytes[I * 4 + 1], Bytes[I * 4], 255));
-			V[0] = L.R, V[1] = L.G, V[2] = L.B;
-		}
-		else if (E == EEncoding::Unit8) V[0] = float(Bytes[I] / 255.0);
-		else if (E == EEncoding::Signed8) V[0] = float((Bytes[I] / 255.0 - 0.5) * 2.0 * Range);
-		else V[0] = float(((Bytes[I * 2] | (Bytes[I * 2 + 1] << 8)) / 65535.0 - 0.5) * 2.0 * Range);
+		const FLinearColor L = FLinearColor::FromSRGBColor(FColor(Bytes[2], Bytes[1], Bytes[0], 255));
+		V[0] = L.R, V[1] = L.G, V[2] = L.B;
 	}
-	return Out;
+	else if (E == EEncoding::Unit8) V[0] = float(Bytes[0] / 255.0);
+	else if (E == EEncoding::Signed8) V[0] = float((Bytes[0] / 255.0 - 0.5) * 2.0 * Range);
+	else V[0] = float(((Bytes[0] | (Bytes[1] << 8)) / 65535.0 - 0.5) * 2.0 * Range);
 }
-} // namespace
 
 bool CheckTexturePaths(const FString& Folder, const FString& Base, bool bBaseColor, FString& Why, FString& Code)
 {
@@ -94,15 +95,22 @@ bool CheckTexturePaths(const FString& Folder, const FString& Base, bool bBaseCol
 	return true;
 }
 
-bool WriteTextures(const TArray<FTileMaps>& Tiles, const FString& Folder, const FString& Base, double HeightRange, double CurvatureScale, TArray<UTexture2D*>& OutTextures,
-	TArray<TArray<FBakeImage>>& OutStored, FString& Why)
+FString TextureAt(const FString& Folder, const FString& Base, bool bBaseColor, const FString& Package)
 {
-	const int32 R = Tiles[0].Normal.W;
 	for (const FMap& Map : MapTable)
+		if ((Map.Image != &FTileMaps::Color || bBaseColor) && (Folder / FString::Printf(TEXT("T_%s_%s"), *Base, Map.Name)).Equals(Package, ESearchCase::IgnoreCase)) return Map.Name;
+	return FString();
+}
+
+bool WriteTextures(FBakeStream& Stream, const FString& Folder, const FString& Base, TArray<UTexture2D*>& OutTextures, FString& Why)
+{
+	const int32 R = Stream.Resolution;
+	for (int32 Index = 0; Index < BakeMapCount; ++Index)
 	{
-		if ((Tiles[0].*Map.Image).W == 0) continue; // a map this bake was not asked for (BaseColor without slot colours)
+		const FMap& Map = MapTable[Index];
+		TArray<TArray<uint8>>& Encoded = Stream.Blocks[Index];
+		if (Encoded.Num() == 0) continue; // a map this bake was not asked for (BaseColor without slot colours)
 		const FString Name = FString::Printf(TEXT("T_%s_%s"), *Base, Map.Name), Path = Folder / Name;
-		const double Range = Map.Encoding == EEncoding::Signed16 ? HeightRange : CurvatureScale;
 		UTexture2D* Texture = LoadObject<UTexture2D>(nullptr, *(Path + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
 		if (!Texture && FPackageName::DoesPackageExist(Path))
 		{
@@ -115,23 +123,21 @@ bool WriteTextures(const TArray<FTileMaps>& Tiles, const FString& Folder, const 
 		if (!Texture) Texture = NewObject<UTexture2D>(Package, FName(*Name), RF_Public | RF_Standalone | RF_Transactional);
 		Texture->PreEditChange(nullptr);
 		const ETextureSourceFormat Format = FormatOf(Map.Encoding);
-		TArray<TArray<uint8>> Data;
 		TArray<const uint8*> Pointers;
 		TArray<FTextureSourceBlock> Blocks;
-		for (int32 T = 0; T < Tiles.Num(); ++T)
+		for (int32 T = 0; T < Encoded.Num(); ++T)
 		{
-			Data.Add(Encode(Tiles[T].*Map.Image, Map.Encoding, Range));
+			Pointers.Add(Encoded[T].GetData());
 			FTextureSourceBlock& Block = Blocks.AddDefaulted_GetRef();
 			Block.BlockX = T;
 			Block.BlockY = 0;
 			Block.SizeX = Block.SizeY = R;
 			Block.NumSlices = Block.NumMips = 1;
 		}
-		for (const TArray<uint8>& D : Data) Pointers.Add(D.GetData());
 		// One block per UDIM tile (1001 at block 0, 1002 at block 1, ...); several blocks stream as a virtual texture.
-		if (Tiles.Num() == 1) Texture->Source.Init(R, R, 1, 1, Format, Pointers[0]);
+		if (Encoded.Num() == 1) Texture->Source.Init(R, R, 1, 1, Format, Pointers[0]);
 		else Texture->Source.InitBlocked(&Format, Blocks.GetData(), 1, Blocks.Num(), Pointers.GetData());
-		Texture->VirtualTextureStreaming = Tiles.Num() > 1;
+		Texture->VirtualTextureStreaming = Encoded.Num() > 1;
 		const bool bVector = Map.Encoding == EEncoding::Vector;
 		Texture->CompressionSettings = bVector ? TC_Normalmap : Map.Encoding == EEncoding::Srgb ? TC_Default : TC_Grayscale;
 		Texture->SRGB = Map.Encoding == EEncoding::Srgb;
@@ -144,18 +150,27 @@ bool WriteTextures(const TArray<FTileMaps>& Tiles, const FString& Folder, const 
 			return false;
 		}
 		OutTextures.Add(Texture);
-		// The stored source read back, block by block.
-		TArray<FBakeImage>& Stored = OutStored.AddDefaulted_GetRef();
-		for (int32 T = 0; T < Texture->Source.GetNumBlocks(); ++T)
+		// The stored source read back block by block: every block there, read back whole and holding the bytes encoded
+		// (the decode of those bytes was proved as each tile was baked). The first block that is not stops the write.
+		const int32 Stored = Texture->Source.GetNumBlocks();
+		if (Stored != Encoded.Num())
+		{
+			Why = FString::Printf(TEXT("%s was saved with %d block(s), not one for each of its %d UDIM tile(s)"), *Path, Stored, Encoded.Num());
+			return false;
+		}
+		const int64 Needed = int64(R) * R * BytesPerTexel(Map.Encoding);
+		for (int32 T = 0; T < Stored; ++T)
 		{
 			TArray64<uint8> Bytes;
-			if (!Texture->Source.GetMipData(Bytes, T, 0, 0) || Bytes.Num() < int64(R) * R * (Format == TSF_BGRA8 ? 4 : Format == TSF_G16 ? 2 : 1))
+			const bool bWhole = Texture->Source.GetMipData(Bytes, T, 0, 0) && Bytes.Num() >= Needed;
+			if (!bWhole || FMemory::Memcmp(Bytes.GetData(), Encoded[T].GetData(), Encoded[T].Num()) != 0)
 			{
-				Why = FString::Printf(TEXT("%s block %d could not be read back"), *Path, T);
+				Why = bWhole ? FString::Printf(TEXT("%s was saved, but its block %d (UDIM %d) reads back with other bytes than were encoded"), *Path, T, 1001 + T)
+					: FString::Printf(TEXT("%s was saved, but its block %d (UDIM %d) could not be read back whole (%lld of %lld bytes)"), *Path, T, 1001 + T, int64(Bytes.Num()), Needed);
 				return false;
 			}
-			Stored.Add(Decode(Bytes, R, (Tiles[0].*Map.Image).C, Map.Encoding, Range));
 		}
+		Encoded.Empty();
 	}
 	return true;
 }

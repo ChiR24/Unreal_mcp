@@ -29,6 +29,8 @@ bool FMcpSculptTest::RunTest(const FString& Parameters)
 	TestTrue(FString::Printf(TEXT("the extraction holds the sphere's volume (%.1f of %.1f)"), Raw, Exact), FMath::Abs(Raw - Exact) / Exact < 0.02);
 	// Taubin keeps the volume that Laplacian smoothing loses.
 	const TArray<TArray<int32>> Ring = Rings(Mesh);
+	const std::atomic<bool> Stopped{true};
+	TestTrue(TEXT("a stop set before the rings are made leaves none"), Ring.Num() == Mesh.Positions.Num() && Rings(Mesh, &Stopped).Num() == 0);
 	McpSpatial::FMesh Lap = Mesh;
 	Smooth(Lap.Positions, Ring, 20, 0.5, 0.0);
 	Smooth(Mesh.Positions, Ring, 20, 0.5, TaubinMu(0.5, 0.1));
@@ -50,6 +52,12 @@ bool FMcpSculptTest::RunTest(const FString& Parameters)
 	Holed.Init(Ball.Bounds(), Voxel, 4, float(Band));
 	ApplyStroke(Ball, Band, Holed);
 	ApplyStroke(Drill, Band, Holed);
+	// A stop flag already set: the stroke leaves every node as it was.
+	FGrid Halted;
+	Halted.Init(Ball.Bounds(), Voxel, 4, float(Band));
+	const std::atomic<bool> Stop{true};
+	ApplyStroke(Ball, Band, Halted, &Stop);
+	TestTrue(TEXT("a stopped stroke changes no node"), !Halted.Phi.ContainsByPredicate([Band](float V) { return V != float(Band); }));
 	TestTrue(TEXT("the drill's axis is empty"), Holed.Sample(FVector3d(0, 0, 0)) > 0.0);
 	TestTrue(TEXT("the ball's side is solid"), Holed.Sample(FVector3d(20, 0, 0)) < 0.0);
 	const McpSpatial::FMesh Ring2 = Extract(Holed);

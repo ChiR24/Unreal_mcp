@@ -119,12 +119,14 @@ void AuditSlivers(const McpSpatial::FMesh& Mesh, double Diagonal, const FAuditOp
 	Out->SetNumberField(TEXT("needles"), Needles);
 }
 
-void AuditThickness(const McpSpatial::FMesh& Mesh, const TArray<FVector3d>& Points, const TArray<FVector3d>& Normals, double Diagonal, const FAuditOptions& Options,
-	FMcpRuleJudge& Judge, const TSharedPtr<FJsonObject>& Out)
+bool AuditThickness(const McpSpatial::FMesh& Mesh, const TArray<FVector3d>& Points, const TArray<FVector3d>& Normals, double Diagonal, const FAuditOptions& Options,
+	FMcpRuleJudge& Judge, const TSharedPtr<FJsonObject>& Out, const std::atomic<bool>* Stop)
 {
+	auto Stopped = [Stop]() { return Stop && Stop->load(std::memory_order_relaxed); };
 	UE::Geometry::FDynamicMesh3 Dyn;
 	for (const FVector3d& P : Mesh.Positions) Dyn.AppendVertex(P);
 	for (int32 T = 0; T < Mesh.NumTriangles(); ++T) Dyn.AppendTriangle(Mesh.Indices[3 * T], Mesh.Indices[3 * T + 1], Mesh.Indices[3 * T + 2]);
+	if (Stopped()) return false;
 	UE::Geometry::FDynamicMeshAABBTree3 Tree(&Dyn);
 	double Thinnest = TNumericLimits<double>::Max();
 	FVector3d ThinAt = FVector3d::ZeroVector;
@@ -132,6 +134,7 @@ void AuditThickness(const McpSpatial::FMesh& Mesh, const TArray<FVector3d>& Poin
 	const double Eps = 1e-4 * FMath::Max(Diagonal, 1.0);
 	for (int32 I = 0; I < Points.Num(); ++I)
 	{
+		if ((I & 255) == 0 && Stopped()) return false;
 		const FRay3d Ray(Points[I] - Normals[I] * Eps, -Normals[I]);
 		double Hit = TNumericLimits<double>::Max();
 		int32 HitTri = INDEX_NONE;
@@ -153,5 +156,6 @@ void AuditThickness(const McpSpatial::FMesh& Mesh, const TArray<FVector3d>& Poin
 		Out->SetNumberField(TEXT("thinnest"), Thinnest);
 		Out->SetArrayField(TEXT("thinnestAt"), AuditVec(ThinAt));
 	}
+	return true;
 }
 } // namespace McpHardSurface

@@ -89,17 +89,33 @@ FGround ReadGround(const TSharedPtr<FJsonObject>& Payload);
 /** The direction of V from Forward, degrees, positive to the right (the way the engine's yaw turns). */
 double DirectionOf(const FVector2D& V, const FVector2D& Forward);
 
-/** The time in a clip of Length that Time plays: held at the end, or with bWrap come round from the start. */
+/** The time in a clip of Length that Time plays: held at the end, or with bWrap come round from the start (a time on a
+ *  cycle's end reads the end). */
 double ClipTime(double Time, double Length, bool bWrap);
 /** Every key of Source at Dt, every bone of Ref, in component space (root motion left on the root); past its end a key
  *  holds the last pose, or with bWrap comes round from the start again (a looping clip played on). */
 TArray<TArray<FTransform>> ReadKeys(UAnimSequence* Source, const FReferenceSkeleton& Ref, int32 NK, double Dt, bool bWrap = false);
-/** Every bone's track of Sequence rewritten from Output (per key, per bone of Ref, component space) at KeyRate, as one
- *  undoable edit named What. */
+/** The farthest a bone of Sequence, read at each key of Expected at Dt as ReadKeys reads it, lies from Expected (per key,
+ *  per bone of Ref, component space), cm. */
+double ReadBackError(UAnimSequence* Sequence, const FReferenceSkeleton& Ref, double Dt, const TArray<TArray<FTransform>>& Expected);
+/** Every bone's track of Sequence rewritten from Output (per key, per bone of Ref, component space) at KeyRate, its
+ *  length Output's keys, as one undoable edit named What. */
 void WriteTracks(UAnimSequence* Sequence, const FReferenceSkeleton& Ref, int32 KeyRate, const TArray<TArray<FTransform>>& Output, const TCHAR* What);
 /** The same from local keys (per key, per bone of Ref, relative to the parent), written as they are: a pose with
  *  non-uniform scale is kept exactly, which a component-space round trip through GetRelativeTransform is not. */
 void WriteLocalTracks(UAnimSequence* Sequence, const FReferenceSkeleton& Ref, int32 KeyRate, const TArray<TArray<FTransform>>& Local, const TCHAR* What);
+/** Whether Sequence, read back, holds KeyRate fps over NK keys as written; false with the refusal when the engine kept
+ *  another rate or length. */
+bool CheckWritten(const UAnimSequence* Sequence, int32 KeyRate, int32 NK, FString& OutError);
+/** A copy of Source for a bake to write into, in the transient package: it is moved to the bake's output once it is
+ *  known good (McpMoveStagedToOutput), and a bake refused before then leaves the previous output as it was. */
+UAnimSequence* StageSequence(UAnimSequence* Source);
+
+/** The most keys one bake takes (seconds times rate): each is a full pose per copy of the clip, simulated or solved on
+ *  the editor's thread, so a long take is refused rather than held in memory and frozen through. A minute at 60 Hz. */
+constexpr int32 MaxBakeKeys = 3600;
+/** Whether Seconds at Rate is within MaxBakeKeys; false with the refusal (TOO_MANY_KEYS) naming the cap. */
+bool BakeCapped(double Seconds, double Rate, FString& OutError);
 
 bool HandleAuditLocomotion(UEngineWireSubsystem& Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 bool HandleCompileFootLock(UEngineWireSubsystem& Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);

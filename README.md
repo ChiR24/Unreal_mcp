@@ -33,7 +33,7 @@
   <a href="https://github.com/ChiR24/Unreal_mcp/discussions"><b>💬 Discussions</b></a>
 </p>
 
-> 📌 **Which version is this?** This README follows `dev`, the branch the next beta is cut from: what it holds since `v0.6.1-beta-b` is planned as **0.6.1-beta-c** (npm `beta`; see the [changelog](https://github.com/ChiR24/Unreal_mcp/blob/dev/CHANGELOG.md)). The stable release is **0.6.0**: the plugin on [Fab](https://www.fab.com/listings/9407137f-14b3-44a8-af0e-e9c6a9c9f6fc) and on the [Releases page](https://github.com/ChiR24/Unreal_mcp/releases) (Latest), and npm `unreal-engine-mcp-server` (`latest`), with 453 capabilities and none of the bridge plugins below. The previous release, **0.5.30**, exposes 23 separate tools instead of one; staying on a 0.5.30 plugin means pinning `unreal-engine-mcp-server@0.5.30`. See [Upgrading from 0.5.x](https://github.com/ChiR24/Unreal_mcp/wiki/Upgrading).
+> 📌 **Which version is this?** This README follows `dev`, the branch betas are cut from. The newest beta is **0.6.1-beta-c** (npm `beta`; see the [changelog](https://github.com/ChiR24/Unreal_mcp/blob/dev/CHANGELOG.md)); what `dev` gains after `v0.6.1-beta-c` goes into the next beta. The stable release is **0.6.0**: the plugin on [Fab](https://www.fab.com/listings/9407137f-14b3-44a8-af0e-e9c6a9c9f6fc) and on the [Releases page](https://github.com/ChiR24/Unreal_mcp/releases) (Latest), and npm `unreal-engine-mcp-server` (`latest`), with 453 capabilities and none of the bridge plugins below. The previous release, **0.5.30**, exposes 23 separate tools instead of one; staying on a 0.5.30 plugin means pinning `unreal-engine-mcp-server@0.5.30`. See [Upgrading from 0.5.x](https://github.com/ChiR24/Unreal_mcp/wiki/Upgrading).
 
 **Contents** · [What it does](#what-it-does) · [How it works](#how-it-works) · [Quick start](#quick-start) · [The `unreal` tool](#the-unreal-tool) · [Configuration](#configuration) · [Security](#security) · [Engine plugins](#engine-plugins) · [Docker](#docker) · [Documentation](#documentation) · [Development](#development) · [Community](#community)
 
@@ -168,7 +168,7 @@ Build the plugin once on a machine with the engine and a compiler, then hand out
 node scripts/package-plugin.mjs "C:/Program Files/Epic Games/UE_5.7"
 ```
 
-It fetches the OR-Tools libraries for the platform it builds, checks they are in the built plugin, and writes `build/EngineWire-v<version>-UE5.7-<Platform>.zip`, where `<version>` is the plugin's `VersionName` in `EngineWire.uplugin` (currently `0.6.1-beta-b`, kept equal to the `package.json` version). Unzip it into `YourProject/Plugins/`. Binaries only work with the engine minor and platform they were built for: a 5.6 build won't load in 5.5, 5.7, 5.8 or 5.9.
+It fetches the OR-Tools libraries for the platform it builds, checks they are in the built plugin, and writes `build/EngineWire-v<version>-UE5.7-<Platform>.zip`, where `<version>` is the plugin's `VersionName` in `EngineWire.uplugin` (currently `0.6.1-beta-c`, kept equal to the `package.json` version). Unzip it into `YourProject/Plugins/`. Binaries only work with the engine minor and platform they were built for: a 5.6 build won't load in 5.5, 5.7, 5.8 or 5.9.
 
 </details>
 
@@ -229,9 +229,9 @@ Add this to your client's MCP configuration, for example Claude Desktop's `claud
 
 On Windows, a client that starts servers without a shell cannot run `npx` (a batch file there): use `"command": "cmd"` with `"args": ["/c", "npx", "-y", "unreal-engine-mcp-server"]`, which is what `init` writes.
 
-Or let the package write it (0.6.1-beta-a and later, so `@beta` until a newer release than 0.6.0 is stable): `npx unreal-engine-mcp-server@beta init claude --project C:/Path/To/YourProject` shows the entry for Claude Code's `.mcp.json` (also `cursor`, `vscode`, `gemini` and `codex`), keeping the file's other servers, and `--write` saves it. `npx unreal-engine-mcp-server@beta doctor` checks Node, the token (never shown), the editor's answer and that both sides run the same version.
+Or let the package write it (0.6.1-beta-a and later, so `@beta` until a newer release than 0.6.0 is stable): `npx unreal-engine-mcp-server@beta init claude --project C:/Path/To/YourProject` shows the entry for Claude Code's `.mcp.json` (also `cursor`, `vscode`, `gemini` and `codex`), keeping the file's other servers, and `--write` saves it. The entry it writes starts `unreal-engine-mcp-server` with no tag, which npm serves as `latest` (0.6.0): to stay on the beta, change `unreal-engine-mcp-server` in its `args` to `unreal-engine-mcp-server@beta`. `npx unreal-engine-mcp-server@beta doctor` checks Node, the token (never shown), the editor's answer and that both sides run the same version.
 
-`UE_PROJECT_PATH` (the project folder or its `.uproject`) is how the proxy finds the capability token (`MCP_AUTOMATION_CAPABILITY_TOKEN` overrides it) and, on `dev` (not yet in a released package), from the editor's `Saved/MCP/endpoint.json`, the port the editor listens on; when the editor crashes, that proxy names the call it was running. `UNREAL_MCP_URL` points it at a fixed endpoint instead (without it, and without an endpoint file, the proxy uses `http://127.0.0.1:3000/mcp`): with a released package, set it when the editor is not on port 3000. Pair it with a 0.6 plugin; a 0.5.30 plugin serves its 23 separate tools instead of the `unreal` gateway, and an older one has no native server to reach.
+`UE_PROJECT_PATH` (the project folder or its `.uproject`) is how the proxy finds the capability token (`MCP_AUTOMATION_CAPABILITY_TOKEN` overrides it) and, from 0.6.1-beta-c, from the editor's `Saved/MCP/endpoint.json`, the port the editor listens on; when the editor crashes, that proxy names the call it was running. The untagged name in the example above is npm `latest` (0.6.0), which does neither: for the beta, use `unreal-engine-mcp-server@beta` in `args`. `UNREAL_MCP_URL` points it at a fixed endpoint instead and turns the endpoint file off (without either, the proxy uses `http://127.0.0.1:3000/mcp`): set it only for an editor on another machine, or with a package older than 0.6.1-beta-c when the editor is not on port 3000. Pair it with a 0.6 plugin; a 0.5.30 plugin serves its 23 separate tools instead of the `unreal` gateway, and an older one has no native server to reach.
 
 ### 3. Try it
 
@@ -349,7 +349,7 @@ Most setups touch one setting: `UE_PROJECT_PATH` for Route B; Route A needs none
 | --- | --- | --- |
 | `UE_PROJECT_PATH` | unset | Project folder or `.uproject`; used to find the token |
 | `MCP_AUTOMATION_CAPABILITY_TOKEN` | read from the token file | Token to present, when the proxy can't read the project folder, or when you typed your own **Capability Token** into the plugin's settings (the proxy reads the file, not the settings) |
-| `UNREAL_MCP_URL` | `http://127.0.0.1:3000/mcp` (on `dev`, the port in `Saved/MCP/endpoint.json` first) | A fixed `/mcp` endpoint; on `dev`, setting it turns the endpoint file off |
+| `UNREAL_MCP_URL` | `http://127.0.0.1:3000/mcp` (from 0.6.1-beta-c, the port in `Saved/MCP/endpoint.json` first) | A fixed `/mcp` endpoint; from 0.6.1-beta-c, setting it turns the endpoint file off |
 | `UNREAL_MCP_ALLOW_REMOTE_TOKEN` | unset | From 0.6.1-beta-a: `1` sends the token to an endpoint on another machine, over plain HTTP; without it the proxy sends it only to this machine |
 | `UNREAL_MCP_PROXY_CACHE` | a file under the user's cache folder | Where the proxy keeps the editor's last tool list, so a session that starts before the editor still gets the real tool |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`; logs go to stderr |

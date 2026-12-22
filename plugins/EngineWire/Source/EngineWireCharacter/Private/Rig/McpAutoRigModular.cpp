@@ -17,6 +17,7 @@
 #include "Dom/JsonValue.h"
 #include "Engine/SkeletalMesh.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
@@ -52,9 +53,12 @@ bool HandleAssembleModularRig(UEngineWireSubsystem& Self, const FString& Request
 		Self.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("outputPath %s is not a valid /Game asset path"), *OutPath), TEXT("INVALID_PATH"));
 		return true;
 	}
-	if (McpLoadAsset(OutPath))
+	// Engine content, a path outside a restricted caller's prefixes, and an asset already there are refused before
+	// anything is made (a rig is assembled once, then edited).
+	FString PathError, PathCode;
+	if (!McpCheckNewAssetPath(OutPath, PathError, PathCode))
 	{
-		Self.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s already exists: name a new outputPath (a rig is assembled once, then edited)"), *OutPath), TEXT("ASSET_EXISTS"));
+		Self.SendAutomationError(Socket, RequestId, PathError, PathCode);
 		return true;
 	}
 	// The skeleton and the solid, to know the deform bones (joints inside the body) from helpers outside it.
@@ -129,7 +133,9 @@ bool HandleAssembleModularRig(UEngineWireSubsystem& Self, const FString& Request
 	McpRig::FModularRigResult Assembled;
 	if (!Solver->Assemble(Request, Assembled))
 	{
-		Self.SendAutomationError(Socket, RequestId, Assembled.Error, Assembled.Code);
+		// A rig assembled and then discarded sends its module rows and proof with the error.
+		if (Assembled.Result.IsValid()) Self.SendAutomationResponse(Socket, RequestId, false, Assembled.Error, Assembled.Result, Assembled.Code);
+		else Self.SendAutomationError(Socket, RequestId, Assembled.Error, Assembled.Code);
 		return true;
 	}
 	Self.SendAutomationResponse(Socket, RequestId, true, Assembled.Message, Assembled.Result);

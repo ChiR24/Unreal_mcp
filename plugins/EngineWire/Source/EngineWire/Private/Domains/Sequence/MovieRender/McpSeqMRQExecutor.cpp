@@ -4,9 +4,11 @@
 
 #include "Domains/Sequence/MovieRender/McpSeqMRQCompletion.h"
 #include "EngineWireSettings.h"
+#include "MoviePipelineEditorBlueprintLibrary.h"
 #include "MoviePipelineExecutor.h"
 #include "MoviePipelineInProcessExecutor.h"
 #include "MoviePipelinePIEExecutor.h"
+#include "MoviePipelineQueue.h"
 #include "MovieRenderPipelineSettings.h"
 
 namespace McpSequenceMovieRender {
@@ -92,6 +94,41 @@ void AttachOutputCapture(UMoviePipelineExecutorBase *Executor,
     State->JobFinishedHandle =
         InProcess->OnIndividualJobFinished().AddLambda(Capture);
   }
+}
+
+bool PrepareExecutor(UMoviePipelineExecutorBase *Executor,
+                     UMoviePipelineQueue *Queue, bool bUseCurrentLevel,
+                     FString &OutMessage, FString &OutCode) {
+  if (bUseCurrentLevel) {
+    if (UMoviePipelineInProcessExecutor *InProcessExecutor =
+            Cast<UMoviePipelineInProcessExecutor>(Executor)) {
+      InProcessExecutor->bUseCurrentLevel = true;
+    }
+  }
+  // Play In Editor plays the editor's level as it is. A job whose map was never saved (a /Temp level) is one it quietly
+  // finishes without starting unless it is allowed: allowed when the caller asked for the current level, else refused.
+  UMoviePipelinePIEExecutor *Pie = Cast<UMoviePipelinePIEExecutor>(Executor);
+  if (!Pie)
+    return true;
+  TArray<UMoviePipelineExecutorJob *> Enabled;
+  for (UMoviePipelineExecutorJob *QueuedJob : Queue->GetJobs())
+    if (QueuedJob && QueuedJob->IsEnabled())
+      Enabled.Add(QueuedJob);
+  if (UMoviePipelineEditorBlueprintLibrary::IsMapValidForRemoteRender(Enabled))
+    return true;
+#if MCP_HAS_MRQ_PIE_ALLOW_UNSAVED_LEVELS
+  if (bUseCurrentLevel) {
+    Pie->SetAllowUsingUnsavedLevels(true);
+    return true;
+  }
+#endif
+  OutMessage = TEXT("A job's map has never been saved, and Play In Editor renders only a saved map")
+#if MCP_HAS_MRQ_PIE_ALLOW_UNSAVED_LEVELS
+      TEXT(" unless useCurrentLevel is true (the level open now, unsaved as it is)")
+#endif
+      TEXT(": save the level (manage_level save_as) and point the job at it.");
+  OutCode = TEXT("MRQ_MAP_UNSAVED");
+  return false;
 }
 }
 

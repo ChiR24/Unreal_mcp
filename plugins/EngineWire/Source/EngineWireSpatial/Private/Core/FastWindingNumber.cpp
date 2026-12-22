@@ -80,6 +80,7 @@ void FastWindingNumber::Build(const Mesh& mesh, const Options& inOptions)
     tris.reserve(n);
     for (size_t t = 0; t < n; ++t)
     {
+        if (t % 65536 == 0) CheckStop(options.stop);
         const int32_t i0 = mesh.indices[t * 3], i1 = mesh.indices[t * 3 + 1], i2 = mesh.indices[t * 3 + 2];
         if (i0 < 0 || i1 < 0 || i2 < 0) continue;
         const size_t np = mesh.positions.size();
@@ -101,10 +102,12 @@ void FastWindingNumber::Build(const Mesh& mesh, const Options& inOptions)
     if (tris.empty()) return;
     nodes.reserve(2 * tris.size() / static_cast<size_t>(options.leafSize) + 2);
     BuildNode(0, static_cast<int>(tris.size()), 0);
+    options.stop = nullptr; // the flag is the caller's, for this build only
 }
 
 int FastWindingNumber::BuildNode(int first, int count, int depth)
 {
+    CheckStop(options.stop);
     const int index = static_cast<int>(nodes.size());
     nodes.emplace_back();
     {

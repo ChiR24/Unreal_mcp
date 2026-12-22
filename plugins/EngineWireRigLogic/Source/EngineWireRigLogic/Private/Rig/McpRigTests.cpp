@@ -105,4 +105,104 @@ bool FMcpRigPruneTest::RunTest(const FString&)
 	TestEqual(TEXT("plateau: inert"), McpRig::PlateauFraction({0.0, 0.0, 0.0}), 0.0, 1e-9);
 	return true;
 }
+
+#if MCP_HAS_RIGLOGIC
+#include "HAL/FileManager.h"
+#include "Misc/FileHelper.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
+#include "Misc/Paths.h"
+#include "Rig/McpRigProfile.h"
+#if PLATFORM_WINDOWS
+#include "Windows/WindowsHWrapper.h"
+#else
+#include <unistd.h>
+#endif
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpRigSameFileTest, "EngineWire.Character.RigProfileSameFile", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// compile_rig_profile never writes its .dna over the source: a hard link (another path, the same file) is the source.
+bool FMcpRigSameFileTest::RunTest(const FString&)
+{
+	const FString Dir = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("EngineWire/Tests/RigSameFile"));
+	IFileManager::Get().DeleteDirectory(*Dir, false, true);
+	IFileManager::Get().MakeDirectory(*Dir, true);
+	const FString Source = Dir / TEXT("Source.dna"), Hard = Dir / TEXT("Hard.dna"), Copy = Dir / TEXT("Copy.dna");
+	TestTrue(TEXT("files made"), FFileHelper::SaveStringToFile(TEXT("dna"), *Source) && FFileHelper::SaveStringToFile(TEXT("dna"), *Copy));
+#if PLATFORM_WINDOWS
+	const bool bHard = CreateHardLinkW(*Hard, *Source, nullptr) != 0;
+#else
+	const bool bHard = link(TCHAR_TO_UTF8(*Source), TCHAR_TO_UTF8(*Hard)) == 0;
+	const FString Soft = Dir / TEXT("Soft.dna");
+	TestTrue(TEXT("a symbolic link is the same file"), symlink(TCHAR_TO_UTF8(*Source), TCHAR_TO_UTF8(*Soft)) == 0 && McpRig::SameFileOnDisk(Soft, Source));
+#endif
+	TestTrue(TEXT("a hard link made"), bHard);
+	TestTrue(TEXT("a hard link is the same file"), bHard && McpRig::SameFileOnDisk(Hard, Source));
+	TestTrue(TEXT("one path is the same file"), McpRig::SameFileOnDisk(Source, Source));
+	TestFalse(TEXT("a copy is another file"), McpRig::SameFileOnDisk(Copy, Source));
+	TestFalse(TEXT("a path with no file is no file"), McpRig::SameFileOnDisk(Dir / TEXT("None.dna"), Source));
+	TestFalse(TEXT("no source"), McpRig::SameFileOnDisk(Source, FString()));
+	IFileManager::Get().DeleteDirectory(*Dir, false, true);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpRigPutBackTest, "EngineWire.Character.RigProfilePutBack", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A failed compile puts an output's file back only while it holds what this call wrote: another writer's change stays,
+// a file this call made is left at its name and named, and the put-back never writes through a link out of the folder.
+bool FMcpRigPutBackTest::RunTest(const FString&)
+{
+	const FString Dir = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("EngineWire/Tests/RigPutBack"));
+	const FString Real = Dir / TEXT("Real"), Link = Dir / TEXT("Link");
+	// The link goes first: the engine's tree delete cannot tell what a link to a removed folder is, and leaves it.
+	const auto Clean = [&]()
+	{
+#if !PLATFORM_WINDOWS
+		unlink(TCHAR_TO_UTF8(*Link));
+#endif
+		IFileManager::Get().DeleteDirectory(*Dir, false, true);
+	};
+	Clean();
+	const FString File = Dir / TEXT("Out.dna");
+	FString Why;
+	const TArray<uint8> Ours = {1, 2, 3}, Theirs = {4, 5, 6, 7}, Later = {8, 9};
+	TArray<uint8> Read;
+	// A kept file this call wrote over, unchanged since: put back as it was.
+	McpRig::FKeptFile Kept;
+	TestTrue(TEXT("kept"), McpWriteProjectFile(File, Theirs, Why) && McpRig::KeepFile(File, Kept, Why) && Kept.bHad && Kept.Bytes == Theirs);
+	TestTrue(TEXT("written"), McpWriteProjectFile(File, Ours, Why));
+	Kept.Written = McpRig::FileStateOf(Ours);
+	TestTrue(TEXT("put back over its own"), McpRig::PutBackFile(Kept, Why) && FFileHelper::LoadFileToArray(Read, *File) && Read == Theirs);
+	// Another writer's update since this call wrote it: left as it is, and said so.
+	TestTrue(TEXT("written again"), McpWriteProjectFile(File, Ours, Why) && McpWriteProjectFile(File, Later, Why));
+	TestFalse(TEXT("never put back over another writer's update"), McpRig::PutBackFile(Kept, Why));
+	TestTrue(TEXT("which stays, and the refusal says so"), FFileHelper::LoadFileToArray(Read, *File) && Read == Later && Why.Contains(TEXT("another writer")));
+	// Nothing written by this call: nothing to put back.
+	McpRig::FKeptFile Untouched;
+	TestTrue(TEXT("nothing written is nothing to put back"), McpRig::KeepFile(File, Untouched, Why) && McpRig::PutBackFile(Untouched, Why));
+	// Where there was none, the file this call made is left at its name and named, not removed.
+	IFileManager::Get().Delete(*File);
+	McpRig::FKeptFile None;
+	TestTrue(TEXT("none kept"), McpRig::KeepFile(File, None, Why) && !None.bHad && !None.Kept.bThere);
+	TestTrue(TEXT("made"), McpWriteProjectFile(File, Ours, Why));
+	None.Written = McpRig::FileStateOf(Ours);
+	TestFalse(TEXT("a file this call made is not removed"), McpRig::PutBackFile(None, Why));
+	TestTrue(TEXT("it stays and is named as left"), FPaths::FileExists(File) && Why.Contains(TEXT("left at its name")));
+	IFileManager::Get().Delete(*File);
+	TestTrue(TEXT("states: none equals none, bytes their own"), McpRig::FileStateAt(File) == McpRig::FKeptFile().Kept && McpRig::FileStateOf(Ours) == McpRig::FileStateOf(Ours) && !(McpRig::FileStateOf(Ours) == McpRig::FileStateOf(Theirs)));
+#if !PLATFORM_WINDOWS
+	// A link on the way leads elsewhere: the file it reaches is never written to put something back.
+	TestTrue(TEXT("a real file"), McpWriteProjectFile(Real / TEXT("In.dna"), Theirs, Why));
+	TestTrue(TEXT("a folder link"), symlink(TCHAR_TO_UTF8(*Real), TCHAR_TO_UTF8(*Link)) == 0);
+	McpRig::FKeptFile Through;
+	TestTrue(TEXT("kept through the link"), McpRig::KeepFile(Link / TEXT("In.dna"), Through, Why) && Through.bHad);
+	TestTrue(TEXT("changed"), FFileHelper::SaveArrayToFile(Ours, *(Real / TEXT("In.dna"))));
+	Through.Written = McpRig::FileStateOf(Ours);
+	TestFalse(TEXT("a link on the way is not followed"), McpRig::PutBackFile(Through, Why));
+	TestTrue(TEXT("and the file it reaches stays"), FFileHelper::LoadFileToArray(Read, *(Real / TEXT("In.dna"))) && Read == Ours);
+#endif
+	Clean();
+	TestFalse(TEXT("nothing is left behind"), IFileManager::Get().DirectoryExists(*Dir));
+	return true;
+}
+#endif
 #endif

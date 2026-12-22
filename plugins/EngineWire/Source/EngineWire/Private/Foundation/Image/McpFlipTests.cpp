@@ -132,3 +132,38 @@ bool FMcpFlipTest::RunTest(const FString& Parameters)
     return true;
 }
 #endif // WITH_DEV_AUTOMATION_TESTS
+
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpFlipCoarseTest, "EngineWire.Foundation.Image.FlipCoarse",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A small image seen large, under one pixel per degree (a 32 pixel wide frame filling the reference display is 0.56):
+// the feature kernels are narrower than a pixel there and still compare, to their finite-difference limit.
+bool FMcpFlipCoarseTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    const FIntPoint Size(32, 18);
+    TArray<FLinearColor> Ramp, Edge, Black;
+    for (int32 P = 0; P < Size.X * Size.Y; ++P)
+    {
+        const float L = float(P % Size.X) / float(Size.X - 1);
+        Ramp.Add(FLinearColor(L, L, L, 1.0f));
+        Edge.Add(P % Size.X < Size.X / 2 ? FLinearColor(0.2f, 0.2f, 0.2f, 1.0f) : FLinearColor(0.8f, 0.8f, 0.8f, 1.0f));
+        Black.Add(FLinearColor::Black);
+    }
+    FString Error;
+    for (const double Ppd : {0.3, 0.558, 0.9})
+    {
+        McpFlip::FResult Same, Apart, Edges;
+        TestTrue(FString::Printf(TEXT("identical images compare at %.3f pixels per degree"), Ppd), McpFlip::Ldr(Ramp, Ramp, Size, Ppd, Same, Error));
+        TestTrue(FString::Printf(TEXT("identical images differ by nothing at %.3f (mean %f)"), Ppd, Same.Stats.Mean), Same.Stats.Mean == 0.0);
+        TestTrue(FString::Printf(TEXT("a ramp and black compare at %.3f"), Ppd), McpFlip::Ldr(Ramp, Black, Size, Ppd, Apart, Error));
+        TestTrue(FString::Printf(TEXT("a ramp and black differ, by a number, at %.3f (mean %f)"), Ppd, Apart.Stats.Mean),
+                 FMath::IsFinite(Apart.Stats.Mean) && Apart.Stats.Mean > 0.1);
+        TestTrue(FString::Printf(TEXT("a hard edge and a ramp compare at %.3f"), Ppd), McpFlip::Ldr(Edge, Ramp, Size, Ppd, Edges, Error));
+        TestTrue(FString::Printf(TEXT("their difference is a number at %.3f (mean %f)"), Ppd, Edges.Stats.Mean),
+                 FMath::IsFinite(Edges.Stats.Mean) && Edges.Stats.Mean > 0.0 && Edges.Stats.Mean < 1.0);
+    }
+    return true;
+}
+#endif

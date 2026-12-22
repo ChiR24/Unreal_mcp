@@ -59,7 +59,17 @@ FFootprint Footprint(const FChart& Chart, double Angle, double K, int32 Cells, d
 		Hi = FVector2d(FMath::Max(Hi.X, R.X), FMath::Max(Hi.Y, R.Y));
 	}
 	F.Min = Lo;
-	const int32 Width = FMath::Max(1, FMath::CeilToInt32((Hi.X - Lo.X) * Cells));
+	// A turn wider than the tile, its margin included, fits nowhere: refused before a column of it is allocated (a
+	// narrow chart laid along its length can span many times the tile's cells). The other turns are still tried.
+	const double MarginCells = Margin * Cells;
+	F.Grow = FMath::CeilToInt32(MarginCells);
+	const double Span = (Hi.X - Lo.X) * Cells;
+	if (!(Span + 2.0 * F.Grow <= double(Cells)))
+	{
+		F.Height = Huge;
+		return F;
+	}
+	const int32 Width = FMath::Max(1, FMath::CeilToInt32(Span));
 	TArray<double> Bottom, Top;
 	Bottom.Init(Huge, Width);
 	Top.Init(-Huge, Width);
@@ -79,8 +89,6 @@ FFootprint Footprint(const FChart& Chart, double Angle, double K, int32 Cells, d
 	}
 	// Grown by the margin: whole columns sideways, the margin itself up and down; the chart's corner sits at
 	// (Grow, Margin) cells inside the footprint.
-	const double MarginCells = Margin * Cells;
-	F.Grow = FMath::CeilToInt32(MarginCells);
 	F.Bottom.Init(Huge, Width + 2 * F.Grow);
 	F.Top.Init(-Huge, Width + 2 * F.Grow);
 	for (int32 Col = 0; Col < Width; ++Col)

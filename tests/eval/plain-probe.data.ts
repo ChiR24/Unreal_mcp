@@ -707,7 +707,7 @@ export const PLAIN_PROBE: readonly PlainProbeCase[] = [
   { query: 'drone shot', accepted: ['sequence.planner.fly_through'] },
   { query: 'fly through the level', accepted: ['sequence.planner.fly_through'] },
   { query: 'cut between cameras', accepted: ['sequence.planner.auto_edit'] },
-  { query: '180 degree rule', accepted: ['sequence.planner.auto_edit', 'sequence.planner.audit_sequence'] },
+  { query: '180 degree rule', accepted: ['sequence.planner.auto_edit', 'sequence.planner.audit_sequence', 'sequence.planner.compile_coverage'] },
   { query: 'auto edit the cinematic', accepted: ['sequence.planner.auto_edit'] },
   { query: 'find similar assets', accepted: ['asset.find_assets_like'] },
   { query: 'caption assets', accepted: ['asset.caption_assets'] },

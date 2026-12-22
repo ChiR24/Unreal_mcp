@@ -139,7 +139,11 @@ bool FMcpAutoRigTest::RunTest(const FString& Parameters)
 #if MCP_HAS_EIGEN_HEADERS
 	TestTrue(TEXT("the weights solve"), SolveWeights(Bar, Chain, Options, R, Why, Code));
 	TestEqual(TEXT("three handles"), R.Handles.Num(), 3);
-	TestTrue(TEXT("the bounds were needed and ADMM met them"), R.MaxResidual < 1e-3);
+	// A biharmonic weight through 1, 0, 0 along a bar dips below 0 past the middle handle, so the bounds were needed:
+	// the unconstrained solve left them, ADMM ran, and it met them.
+	TestTrue(TEXT("the unconstrained weights leave 0 to 1, so the bounds were needed"), R.MaxBoundViolation > Options.Tolerance);
+	TestTrue(TEXT("ADMM iterated to meet the bounds"), R.MaxIterationsUsed > 0);
+	TestTrue(TEXT("ADMM met the bounds"), R.MaxResidual < 1e-3);
 	bool bPartition = true, bBounds = true;
 	for (const TArray<FInfluence>& W : R.Vertices)
 	{

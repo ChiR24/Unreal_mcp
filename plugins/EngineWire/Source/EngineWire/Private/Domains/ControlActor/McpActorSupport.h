@@ -193,16 +193,54 @@ inline void McpSendNoActorNamesFound(UEngineWireSubsystem *Bridge,
                             Details);
 }
 
-// set_visibility, one actor: its own flags, then every primitive component's. True when the actor
-// reads back as asked.
+// The actors attached below Actor, at any depth.
+inline TArray<AActor *> McpActorsBelow(const AActor *Actor) {
+  TArray<AActor *> Below;
+  Actor->GetAttachedActors(Below);
+  for (int32 Index = 0; Index < Below.Num(); ++Index) {
+    TArray<AActor *> Next;
+    Below[Index]->GetAttachedActors(Next);
+    for (AActor *Child : Next) {
+      Below.AddUnique(Child);
+    }
+  }
+  return Below;
+}
+
+// The actors attached below any of Actors that lie outside the paths the caller may change, by
+// reference, each once: set_visibility passes the visibility on to them, so a caller who may not
+// change them may not set it.
+inline TArray<FString> McpActorsBelowOutside(const TArray<AActor *> &Actors) {
+  TArray<FString> Outside;
+  for (const AActor *Actor : Actors) {
+    for (const AActor *Below : McpActorsBelow(Actor)) {
+      if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Below)) {
+        Outside.AddUnique(McpActorRef(Below));
+      }
+    }
+  }
+  return Outside;
+}
+
+// set_visibility, one actor: its own flags, then every scene component's. Not only the primitive
+// ones: a light is a scene component, and the editor's world (its viewports and scene captures)
+// draws what is hidden in game, so a light hidden by its actor's flag alone still lit the level.
+// The root then passes the visibility on to what hangs below it, other actors attached to it
+// included, as the primitives passed it on before. True when the actor reads back as asked.
 inline bool McpApplyActorVisibility(AActor *Actor, bool bVisible) {
   Actor->SetActorHiddenInGame(!bVisible);
   Actor->SetActorEnableCollision(bVisible);
   for (UActorComponent *Comp : Actor->GetComponents()) {
-    if (UPrimitiveComponent *Prim = Cast<UPrimitiveComponent>(Comp)) {
-      Prim->SetVisibility(bVisible, true);
-      Prim->SetHiddenInGame(!bVisible);
+    if (USceneComponent *Scene = Cast<USceneComponent>(Comp)) {
+      Scene->SetVisibility(bVisible, false);
+      Scene->SetHiddenInGame(!bVisible);
     }
+  }
+  if (USceneComponent *Root = Actor->GetRootComponent()) {
+    Root->SetVisibility(bVisible, true);
+  }
+  for (AActor *Below : McpActorsBelow(Actor)) {
+    Below->MarkPackageDirty();
   }
   Actor->MarkComponentsRenderStateDirty();
   Actor->MarkPackageDirty();
@@ -210,7 +248,7 @@ inline bool McpApplyActorVisibility(AActor *Actor, bool bVisible) {
 }
 
 // What a change to an actor and its primitive components mutates, for the undo transaction of
-// set_visibility and set_actor_collision: the actor and each primitive component (only the actor
+// set_visibility and set_actor_collision: the actor and each scene component (only the actor
 // would let undo restore half the change), each flagged RF_Transactional when it is not. A
 // component the engine made without the flag (a Blueprint actor's BillboardComponent) never
 // reaches the undo buffer, so the transaction gate refused the whole set and the receipt said
@@ -225,8 +263,8 @@ inline void McpAddActorUndoSet(AActor *Actor, TArray<UObject *> &Undoable) {
   };
   Add(Actor);
   for (UActorComponent *Comp : Actor->GetComponents()) {
-    if (UPrimitiveComponent *Prim = Cast<UPrimitiveComponent>(Comp)) {
-      Add(Prim);
+    if (USceneComponent *Scene = Cast<USceneComponent>(Comp)) {
+      Add(Scene);
     }
   }
 }

@@ -5,7 +5,9 @@
 // range-of-motion sweep. Both get a Modular Control Rig built from their own skeletons: the biped's arms whole with
 // their fingers on the hand, the dog's legs read as legs from the clavicle and thigh, every connector resolved, every
 // module driving its own bones, and the untouched rig holding the reference pose (the biped exactly; the dog to the
-// residual of the engine's AnimalSpine spline). Bad inputs are refused.
+// residual of the engine's AnimalSpine spline). Bad inputs and taken output paths are refused with nothing made. Then
+// the writes: a fit that would change the engine's skeleton is refused, a fit of the mesh alone is undone in one step,
+// and a solve is written.
 // (tests/mcp-tools/gameplay/auto-rig.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -15,6 +17,12 @@ const DIR = `/Game/MCPTest/AutoRig_${ts}`;
 const DOG = `${DIR}/SKM_Dog`;
 const BIPED = `${DIR}/SKM_Biped`;
 const MESHES = '/ControlRigModules/Modules/Meshes';
+// The squared distance of the dog's left calf from where it was read before the writes.
+const CALF_MOVED = `(let b (animation_physics.get_skeleton_info :info "bone_transform" :skeletalMeshPath "${DOG}" :boneName "calf_l"))
+(let dx (- b.location.x \${captured:calfX}))
+(let dy (- b.location.y \${captured:calfY}))
+(let dz (- b.location.z \${captured:calfZ}))
+(return (+ (* dx dx) (+ (* dy dy) (* dz dz))))`;
 
 const testCases = [
   { scenario: 'Setup: copy the dog template', toolName: 'manage_asset', arguments: { action: 'duplicate', sourcePath: `${MESHES}/SKM_Doggee_Template`, destinationPath: DOG }, expected: 'success|already exists', timeoutMs: 60000 },
@@ -82,8 +90,39 @@ const testCases = [
     { path: 'structuredContent.result.proof.rules.connectors.failed', equals: 0, label: 'every required connector resolved' },
     { path: 'structuredContent.result.saved', equals: false, label: 'not saved' },
   ] },
+  { scenario: 'READ: the biped\'s rig was made at outputPath itself, nothing beside the mesh', toolName: 'manage_asset', arguments: { action: 'exists', assetPath: `${DIR}/SKM_Biped_CtrlRig` }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.exists', equals: false, label: 'no rig at the engine\'s default place for a mesh\'s rig' },
+  ] },
+  { scenario: 'ERROR: a rig over the biped\'s saved one', toolName: 'animation_physics', arguments: { action: 'assemble_modular_rig', skeletalMeshPath: BIPED, outputPath: `${DIR}/CR_Biped` }, expected: 'error|ASSET_ALREADY_EXISTS' },
+  { scenario: 'ERROR: a rig over the dog\'s unsaved one', toolName: 'animation_physics', arguments: { action: 'assemble_modular_rig', skeletalMeshPath: DOG, outputPath: `${DIR}/CR_Dog_Settings` }, expected: 'error|ASSET_ALREADY_EXISTS' },
+  { scenario: 'ERROR: a rig outside /Game', toolName: 'animation_physics', arguments: { action: 'assemble_modular_rig', skeletalMeshPath: BIPED, outputPath: `/Engine/MCPTest_${ts}/CR_Biped` }, expected: 'error|INVALID_PATH' },
+  { scenario: 'READ: nothing was made outside /Game', toolName: 'manage_asset', arguments: { action: 'exists', assetPath: `/Engine/MCPTest_${ts}/CR_Biped` }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.exists', equals: false, label: 'nothing created' },
+  ] },
   { scenario: 'ERROR: a rig for a mesh that is not there', toolName: 'animation_physics', arguments: { action: 'assemble_modular_rig', skeletalMeshPath: `${DIR}/Missing`, outputPath: `${DIR}/CR_Missing` }, expected: 'error|ASSET_NOT_FOUND' },
   { scenario: 'ERROR: weights for a mesh that is not there', toolName: 'animation_physics', arguments: { action: 'solve_skin_weights', skeletalMeshPath: `${DIR}/Missing` }, expected: 'error|ASSET_NOT_FOUND' },
+  // Writes. The dog copy keeps the template's skeleton, which is engine content: a fit that would update it is refused
+  // before anything changes, and a fit of the mesh alone is one undo step that puts every joint back.
+  { scenario: 'READ: where the dog\'s left calf sits before any write', toolName: 'animation_physics', arguments: { action: 'get_skeleton_info', info: 'bone_transform', skeletalMeshPath: DOG, boneName: 'calf_l' }, expected: 'success', captureResult: [
+    { key: 'calfX', fromField: 'result.location.x' }, { key: 'calfY', fromField: 'result.location.y' }, { key: 'calfZ', fromField: 'result.location.z' },
+  ] },
+  { scenario: 'ERROR: a fit that would update the engine\'s skeleton', toolName: 'animation_physics', arguments: { action: 'fit_skeleton', skeletalMeshPath: DOG, resolution: 64, save: false }, expected: 'error|ENGINE_CONTENT', awaitTask: true, timeoutMs: 300000 },
+  { scenario: 'FIT: the left leg of the mesh alone, written in one undo step', toolName: 'animation_physics', arguments: { action: 'fit_skeleton', skeletalMeshPath: DOG, resolution: 64, bones: ['thigh_l', 'calf_l'], maxMove: 3, maxSectionRatio: 4, symmetric: false, updateSkeleton: false, save: false }, expected: 'success', awaitTask: true, timeoutMs: 300000, assertions: [
+    { path: 'structuredContent.result.written', equals: true, label: 'the reference pose rewritten' },
+    { path: 'structuredContent.result.maxMoved', lte: 3, label: 'no joint moved past maxMove' },
+    { path: 'structuredContent.result.skeletonUpdated', equals: false, label: 'the skeleton left alone' },
+    { path: 'structuredContent.result.undo.undoable', equals: true, label: 'one undo step' },
+    { path: 'structuredContent.result.saved', equals: false, label: 'not saved' },
+  ] },
+  { scenario: 'UNDO: undo takes the fit back', toolName: 'control_editor', arguments: { action: 'undo' }, expected: 'success', assertions: [{ path: 'structuredContent.result.transaction', equals: 'Fit Skeleton', label: 'the fit\'s step' }] },
+  { scenario: 'READ: the left calf is back where it was, after the refusal and the undo', toolName: 'system_control', arguments: { action: 'run_script', script: CALF_MOVED }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.returned', lte: 1e-6, label: 'the squared distance from where it was' },
+  ] },
+  { scenario: 'SOLVE: written, render-only morph targets allowed to go', toolName: 'animation_physics', arguments: { action: 'solve_skin_weights', skeletalMeshPath: DOG, resolution: 32, dropRenderOnlyMorphs: true, audit: false, save: false }, expected: 'success', awaitTask: true, timeoutMs: 300000, assertions: [
+    { path: 'structuredContent.result.written', equals: true, label: 'the weights written' },
+    { path: 'structuredContent.result.morphTargetsDropped', exists: true, label: 'the morph targets the rebuild removed are named' },
+    { path: 'structuredContent.result.saved', equals: false, label: 'not saved' },
+  ] },
   { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success', timeoutMs: 60000 },
 ];
 

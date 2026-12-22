@@ -133,6 +133,7 @@ double Score(const FProblem& Problem, const FVector& Camera, const FRotator& Rot
     const FVector Back = (Camera - Middle).GetSafeNormal();
     const double Elevation = FMath::Asin(FMath::Clamp(Back.Z, -1.0, 1.0));
     Cost += (bInside ? ShotInsideCost : 0.0) + ShotElevationWeight * FMath::Square(Elevation - ShotPreferredElevation);
+    Cost += Problem.Extra ? Problem.Extra(Camera) : 0.0;
     if (Problem.Subjects.Num() == 2) // a two-shot keeps both about as far away, so neither dwarfs the other
     {
         const double ToFirst = FMath::Max(FVector::Dist(Camera, Problem.Subjects[0].Center), 1.0);
