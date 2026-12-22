@@ -233,6 +233,16 @@ Or let the package write it (0.6.1-beta-a and later, so `@beta` until a newer re
 
 `UE_PROJECT_PATH` (the project folder or its `.uproject`) is how the proxy finds the capability token (`MCP_AUTOMATION_CAPABILITY_TOKEN` overrides it) and, from 0.6.1-beta-c, from the editor's `Saved/MCP/endpoint.json`, the port the editor listens on; when the editor crashes, that proxy names the call it was running. The untagged name in the example above is npm `latest` (0.6.0), which does neither: for the beta, use `unreal-engine-mcp-server@beta` in `args`. `UNREAL_MCP_URL` points it at a fixed endpoint instead and turns the endpoint file off (without either, the proxy uses `http://127.0.0.1:3000/mcp`): set it only for an editor on another machine, or with a package older than 0.6.1-beta-c when the editor is not on port 3000. Pair it with a 0.6 plugin; a 0.5.30 plugin serves its 23 separate tools instead of the `unreal` gateway, and an older one has no native server to reach.
 
+**ChatGPT, Claude and other cloud apps (0.6.1-beta-c and later)**
+
+They run in the cloud, so they come in through [remote access](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/remote-access.md), over a built-in [OpenTunnel](https://opentunnel.xyz) tunnel with nothing to install:
+
+1. In the editor, open **Tools › Connect AI Apps**, tick what the app may do, make a one-time link and copy it.
+2. In ChatGPT, open **Plugins › Add › Add custom MCP server**; in Claude, **Customize › Connectors › + Add › Add custom connector**. Paste the link as the server URL and keep **OAuth** as the sign-in.
+3. Start a new chat, turn the plugin or connector on, and ask for editor work.
+
+[Every step with pictures, and how it works](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/remote-access.md#set-it-up).
+
 ### 3. Try it
 
 With the editor open, ask your assistant to *"list the actors in the current level"*, *"spawn a point light 300 units above the origin"*, or *"take a screenshot of the viewport"*. If it doesn't connect, see [Troubleshooting](https://github.com/ChiR24/Unreal_mcp/wiki/Troubleshooting).
