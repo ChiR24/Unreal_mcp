@@ -212,7 +212,7 @@ const testCases = [
 
   // a sky sphere 160 m in radius around the whole level, its normals turned in
   { scenario: 'Setup: a sphere 160 m in radius round the level', toolName: 'manage_geometry', arguments: { action: 'create_sphere', name: DOME_MESH, radius: 16000, location: { x: 0, y: Y, z: 0 } }, expected: 'success' },
-  { scenario: 'Setup: turned inside out, so it faces in as a sky dome does', toolName: 'manage_geometry', arguments: { action: 'flip_normals', actorName: DOME_MESH }, expected: 'success' },
+  { scenario: 'Setup: turned inside out, so it faces in as a sky dome does', toolName: 'manage_geometry', arguments: { action: 'flip_normals', actorName: DOME_MESH }, expected: 'success', foldTwin: false },
   { scenario: 'Setup: baked to a static mesh whose collision is its own one-sided triangles', toolName: 'manage_geometry', arguments: { action: 'convert_to_static_mesh', actorName: DOME_MESH, outputPath: `${DIR}/SM_SkyDome`, collision: 'complex' }, expected: 'success' },
   { scenario: 'Setup: the sky dome placed round the level', toolName: 'control_actor', arguments: { action: 'spawn', classPath: `${DIR}/SM_SkyDome`, actorName: DOME, location: { x: 0, y: Y, z: 0 } }, expected: 'success' },
   { scenario: 'Setup: the sphere it was baked from taken away', toolName: 'control_actor', arguments: { action: 'delete', actorName: DOME_MESH }, expected: 'success' },
