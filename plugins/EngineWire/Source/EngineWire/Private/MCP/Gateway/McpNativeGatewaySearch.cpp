@@ -304,3 +304,13 @@ TSharedPtr<FJsonObject> McpGatewaySearchCapabilities(
 	McpNoteCorrections(Out, Corrections);
 	return Out;
 }
+
+void McpWarmSearch()
+{
+	McpDenseSearch::Warm(FMcpCapabilityStore::Get(), []()
+	{
+		FMcpDiscoveryQuery First;
+		First.Query = TEXT("spawn actor");
+		McpGatewaySearchCapabilities(First, FMcpCapabilityStore::Get(), [](const FString&) { return true; });
+	});
+}

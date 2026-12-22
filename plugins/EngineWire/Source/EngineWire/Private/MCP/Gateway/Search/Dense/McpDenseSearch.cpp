@@ -190,7 +190,7 @@ FString DocText(const FMcpCapabilityRecord& Record)
 	return FString::Join(Parts, TEXT(". "));
 }
 
-void Warm(const FMcpCapabilityStore& Store)
+void Warm(const FMcpCapabilityStore& Store, TFunction<void()> Then)
 {
 	FState& S = State();
 	{
@@ -201,7 +201,11 @@ void Warm(const FMcpCapabilityStore& Store)
 	S.Phase = static_cast<uint8>(EState::Warming);
 	TArray<TPair<FString, FString>> Docs;
 	for (const FMcpCapabilityRecord& Record : Store.GetRecords()) Docs.Emplace(Record.Id, DocText(Record));
-	TFuture<void> Job = Async(EAsyncExecution::Thread, [Docs = MoveTemp(Docs)]() mutable { Build(MoveTemp(Docs)); });
+	TFuture<void> Job = Async(EAsyncExecution::Thread, [Docs = MoveTemp(Docs), Then = MoveTemp(Then)]() mutable
+	{
+		Build(MoveTemp(Docs));
+		if (Then && !State().bStop) Then();
+	});
 	FScopeLock Guard(&S.Lock);
 	S.Job = MoveTemp(Job);
 }

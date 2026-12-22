@@ -25,8 +25,9 @@ constexpr int32 MaxQueryTokens = 128;
  *  characters of its summary and its whenToUse, joined by ". " (the reference vectors of McpDenseSearchTests.cpp come from this text). */
 FString DocText(const FMcpCapabilityRecord& Record);
 
-/** Starts loading the encoder and encoding Store's records on a background thread, once (later calls do nothing). */
-void Warm(const FMcpCapabilityStore& Store);
+/** Starts loading the encoder and encoding Store's records on a background thread, once (later calls do nothing). Then
+ *  runs on that thread after it, whether or not the encoder loaded. */
+void Warm(const FMcpCapabilityStore& Store, TFunction<void()> Then = nullptr);
 /** Stops the warm-up at its next record and waits for it to end (the module's shutdown); search ranks lexically after. */
 void Shutdown();
 

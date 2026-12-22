@@ -134,3 +134,7 @@ TSharedPtr<FJsonObject> McpGatewayCatalogUnavailable(
 TSharedPtr<FJsonObject> McpGatewaySearchCapabilities(
 	const FMcpDiscoveryQuery& Query, const FMcpCapabilityStore& Store,
 	FMcpToolEnabledPredicate IsToolEnabled);
+
+/** Prepares search on a background thread, at the server's start: the encoder (Search/Dense/McpDenseSearch.h), then one
+ *  search, which builds what the first one asked would otherwise wait seconds for (the word index, the typo vocabulary). */
+void McpWarmSearch();

@@ -2,8 +2,7 @@
 #include "MCP/Execute/McpNativeGatewayAuthorization.h"
 #include "Core/Module/McpOwnPlugin.h"
 #include "MCP/Extensions/McpExtensions.h"
-#include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
-#include "MCP/Gateway/Search/Dense/McpDenseSearch.h"
+#include "MCP/Gateway/McpNativeGatewaySearch.h"
 #include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "MCP/RemoteAccess/McpRemoteDoor.h"
 
@@ -161,8 +160,7 @@ bool FMcpNativeTransport::Start(int32 Port, const FString& PluginDir, bool bLoad
 	LastGameThreadHeartbeat.store(FPlatformTime::Seconds());
 	UE_LOG(LogMcpNativeTransport, Log,
 		TEXT("Native MCP server started on http://%s:%d/mcp"), *ListenHost, Port);
-	// Search's encoder starts encoding the catalog now, in the background, so the first search is not the one to wait.
-	McpDenseSearch::Warm(FMcpCapabilityStore::Get());
+	McpWarmSearch(); // in the background, so the first search is not the one to wait
 	return true;
 }
 
