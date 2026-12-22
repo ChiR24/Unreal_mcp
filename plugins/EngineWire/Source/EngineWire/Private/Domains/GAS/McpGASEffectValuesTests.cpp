@@ -39,7 +39,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpGASEffectValuesTest, "EngineWire.GAS.Effect
 bool FMcpGASEffectValuesTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
-    const FString Folder = TEXT("/Temp/McpGASEffectValues_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
+    // Under /Game: an edit answers success only once its asset is saved, and nothing under /Temp ever is.
+    const FString Folder = TEXT("/Game/McpGASEffectValues_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
     const TCHAR* Burn = TEXT("GE_Burn");
     ON_SCOPE_EXIT
     {
@@ -84,7 +85,7 @@ bool FMcpGASEffectValuesTest::RunTest(const FString& Parameters)
               Ask(TEXT("set_effect_duration"), TEXT(R"({"durationType": "HasDuration"})")).ErrorCode, Refused);
 
     const FMcpCapturedResponse Added = Ask(TEXT("add_effect_modifier"),
-                                           TEXT(R"({"targetAttribute": "AbilitySystemTestAttributeSet.Health", "modifierMagnitude": -10})"));
+                                           TEXT(R"({"targetAttribute": "AbilitySystemTestAttributeSet.Mana", "modifierMagnitude": -10})"));
     TestTrue(FString::Printf(TEXT("targetAttribute names the attribute as attributeName does (%s)"), *Added.Message), Added.bSuccess);
     TestEqual(TEXT("a fixed magnitude needs its value"), Ask(TEXT("set_modifier_magnitude"), TEXT(R"({"modifierIndex": 0})")).ErrorCode, Refused);
     return true;
