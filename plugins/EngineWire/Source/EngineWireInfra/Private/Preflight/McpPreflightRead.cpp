@@ -7,7 +7,9 @@
 // Partition, one file per actor) is the level's map's: it lies under a root, and is the caller's, when its map is, and
 // each root's __ExternalActors__ and __ExternalObjects__ mirrors are read with the root, also when gone from disk. A
 // file gone from disk is in the change while the provider reported it in this call and still holds it. A provider that
-// gives a state for none of the files, or could not read them in this call, is refused: nothing was judged.
+// gives a state for none of the files, or could not read them in this call, is refused: nothing was judged. So is a root
+// the caller named that is no folder: an asset's path (its own references would be all there is to judge a delete by),
+// or a path nothing is at.
 
 #include "Preflight/McpPreflight.h"
 
@@ -46,6 +48,13 @@ FString PfPackageOf(const FString& File)
 bool PfIsPackageFile(const FString& File)
 {
 	return File.EndsWith(FPackageName::GetAssetPackageExtension()) || File.EndsWith(FPackageName::GetMapPackageExtension());
+}
+
+// Whether Root is a folder: one on disk, or one gone from it with files under it that Rows, the provider's, still holds.
+bool PfIsFolder(const FString& Root, const TArray<McpLocks::FFile>& Rows)
+{
+	return IFileManager::Get().DirectoryExists(*PfFolderOf(Root))
+		|| (!FPackageName::DoesPackageExist(Root) && Rows.ContainsByPredicate([&Root](const McpLocks::FFile& Row) { return UnderRoots(Row.Package, {Root}); }));
 }
 } // namespace
 
@@ -195,6 +204,14 @@ bool ReadChange(FCall& Call, FString& OutWhy, FString& OutCode)
 		const FSourceControlStatePtr State = Provider.GetState(Row.File, EStateCacheUsage::Use);
 		return !Row.State.bOnDisk && (!State.IsValid() || !GoneFileCounts(Row.State, State->GetTimeStamp(), Call.Asked, bStamps));
 	});
+	const FString* NoFolder = Call.bRootsSent ? Out.Roots.FindByPredicate([&Rows](const FString& Root) { return !PfIsFolder(Root, Rows); }) : nullptr;
+	if (NoFolder)
+	{
+		OutWhy = FString::Printf(TEXT("%s is no content folder here, and %s reports no package file under it: paths are the folders judged. To judge one asset, name it in packages, with the folder that holds it and what may refer to it in paths."),
+			**NoFolder, *Out.Provider);
+		OutCode = TEXT("INVALID_ARGUMENT");
+		return false;
+	}
 	// unsaved: packages the editor holds changed
 	TSet<FString> Dirty;
 	for (TObjectIterator<UPackage> It; It; ++It)

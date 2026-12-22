@@ -67,6 +67,7 @@ struct FCall
 	double Start = 0.0;      // FPlatformTime::Seconds() when the call came
 	double Budget = 0.0;     // budgetSeconds: head revisions are fetched until Start + Budget
 	int32 Waiting = 0;       // what the states still wait for (the walk, the status pass)
+	bool bRootsSent = false; // the caller named the roots (not its own prefixes, nor /Game by default)
 	FString Unanswered;      // why the provider could not read the states, where the cached ones do not show it (Git)
 	FRead Read;
 	bool bDone = false;      // answered (or refused)
@@ -81,8 +82,9 @@ void Begin(const TSharedRef<FCall>& Call);
 
 /** The change and everything around it under the roots, from Call.Files and the provider's states (read already), the
  *  registry and the editor; only what the active caller may see. False with OutCode when the provider is gone
- *  (SOURCE_CONTROL_UNAVAILABLE, also when it gave a state for none of the files, or could not read them now) or a named
- *  package has no file under the roots (ASSET_NOT_FOUND). */
+ *  (SOURCE_CONTROL_UNAVAILABLE, also when it gave a state for none of the files, or could not read them now), a root the
+ *  caller named is an asset or nothing at all rather than a folder (INVALID_ARGUMENT), or a named package has no file
+ *  under the roots (ASSET_NOT_FOUND). */
 bool ReadChange(FCall& Call, FString& OutWhy, FString& OutCode);
 
 /** The packages whose head revisions the rules need, in the order they are fetched (those that can change the verdict

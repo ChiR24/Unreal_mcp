@@ -7,8 +7,8 @@
  * files of their own under /Game/__ExternalActors__: they are read with the root and are in the change as the map's
  * (actorOf); one of them named alone lies under the root through its map and is blocked by the new map left out. The
  * first case runs before any of them exists, so its root's actor folders are not on disk and are read all the same. Roots
- * that are not content paths, a budget past the most, and named packages that do not exist or lie outside paths are
- * refused.
+ * that are not content paths or are an asset's, a budget past the most, and named packages that do not exist or lie
+ * outside paths are refused.
  *
  * A teammate's newer revision on the server and a lock another user holds need a second user, and an actor file deleted
  * with its folder needs Git (which removes a folder its last file leaves; Subversion keeps it), so they run outside this
@@ -61,6 +61,9 @@ const testCases = [
   { scenario: 'Cleanup: leave the World Partition map', toolName: 'manage_level', arguments: { action: 'create_level', levelPath: `/Game/PreflightTestAfter_${ts}/L_After`, levelName: 'L_After' }, expected: 'success', timeoutMs: 60000 },
 
   { scenario: 'ERROR: a root that is not a content path', toolName: 'manage_asset', arguments: { action: 'preflight_submit', paths: ['Game Stuff'] }, expected: 'error|INVALID_ARGUMENT' },
+  { scenario: 'ERROR: an asset named as a root, which would judge nothing', dependsOn: SVN, toolName: 'manage_asset', arguments: { action: 'preflight_submit', paths: [DIR, `${DIR}/M_Pf`] }, expected: 'error|INVALID_ARGUMENT', timeoutMs: 30000, assertions: [
+    { path: 'structuredContent.message', includes: 'name it in packages', label: 'says how to judge one asset' },
+  ] },
   { scenario: 'ERROR: a budget past the most (the schema refuses it)', toolName: 'manage_asset', arguments: { action: 'preflight_submit', paths: [DIR], budgetSeconds: 121 }, expected: 'error|OUT_OF_RANGE', assertions: [
     { path: 'structuredContent.message', includes: 'budgetSeconds must be <= ', label: 'names the budget' }] },
   { scenario: 'ERROR: a named package that does not exist', dependsOn: SVN, toolName: 'manage_asset', arguments: { action: 'preflight_submit', paths: [DIR], packages: [`${DIR}/M_None`] }, expected: 'error|ASSET_NOT_FOUND', timeoutMs: 30000 },
