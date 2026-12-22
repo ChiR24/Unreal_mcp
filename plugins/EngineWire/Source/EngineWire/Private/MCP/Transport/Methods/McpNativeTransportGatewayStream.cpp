@@ -59,7 +59,11 @@ void FMcpNativeTransport::StreamToolCall(
 		McpPrequeueGate::RefundConsentForRequest(RequestId);
 		McpPrequeueGate::ForgetRequestPrincipal(RequestId);
 	};
-	Conn->Principal = McpNativeCallOwner(GetSessionPrincipal(SessionId)); // before the call is visible: a task may outlive its session
+	const FMcpCapabilityPrincipal Caller = GetSessionPrincipal(SessionId);
+	Conn->Principal = McpNativeCallOwner(Caller); // before the call is visible: a task may outlive its session
+	// Every local 2026-07-28 client of one token is on the same implicit session, so a session's share would be the share
+	// of them all: five clients had four calls between them. The overall limit holds them; a remote app keeps its share.
+	const bool bSharedSession = Conn->bModern && !Caller.bRemote;
 	EMcpCallAdmission Admission = EMcpCallAdmission::Admit;
 	{
 		const FString RemoteMark = McpRemoteCallOwnerMark();
@@ -72,7 +76,7 @@ void FMcpNativeTransport::StreamToolCall(
 			SessionPendingCount += Entry.Value.IsValid() && Entry.Value->SessionId == SessionId ? 1 : 0;
 			RemotePendingCount += Entry.Value.IsValid() && Entry.Value->Principal.StartsWith(RemoteMark, ESearchCase::CaseSensitive) ? 1 : 0;
 		}
-		Admission = McpSessionAdmission::AdmitCall(SSEConnections.Num(), SessionPendingCount, RemotePendingCount, bRemoteCaller,
+		Admission = McpSessionAdmission::AdmitCall(SSEConnections.Num(), bSharedSession ? 0 : SessionPendingCount, RemotePendingCount, bRemoteCaller,
 			MaxPendingToolCalls, MaxPendingToolCallsPerSession);
 		if (Admission == EMcpCallAdmission::Admit)
 		{
@@ -126,7 +130,7 @@ void FMcpNativeTransport::StreamToolCall(
 		TSharedPtr<FJsonObject> ToolResult = FMcpJsonRpc::BuildToolResult(false, Admission == EMcpCallAdmission::RemoteFull
 			? TEXT("Native MCP pending tool-call limit reached: the apps signed in from outside hold their half of the editor's ")
 				TEXT("pending calls. Retry when one of them ends.")
-			: TEXT("Native MCP pending tool-call limit reached"), nullptr, TEXT("TOO_MANY_PENDING_TOOL_CALLS"));
+			: TEXT("Not run: too many calls are open at once. Send this call again once one of them has answered."), nullptr, TEXT("TOO_MANY_PENDING_TOOL_CALLS"));
 		const FString Body = FMcpJsonRpc::BuildResponse(Id, ToolResult);
 		SendAndClose(
 			ClientSocket, 429, TEXT("application/json"), Body, {}, CorsOrigin);

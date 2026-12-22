@@ -66,7 +66,7 @@ describe('an open call hears from the editor even while the game thread is held'
     const answer = body(keepalive, 'void FMcpNativeTransport::AnswerStillRunning(');
     // The principal is the session's when the call came in (Conn->Principal): an answered call may outlive its session.
     expect(answer).toMatch(/TaskResults\.NoteRunning\(RequestId, Conn->Principal,\s/u);
-    expect(code('Private/MCP/Transport/Methods/McpNativeTransportGatewayStream.cpp')).toContain('Conn->Principal = McpNativeCallOwner(GetSessionPrincipal(SessionId));');
+    expect(code('Private/MCP/Transport/Methods/McpNativeTransportGatewayStream.cpp')).toMatch(/const FMcpCapabilityPrincipal Caller = GetSessionPrincipal\(SessionId\);\s*Conn->Principal = McpNativeCallOwner\(Caller\);/u);
     expect(answer.indexOf('TaskResults.NoteRunning(')).toBeLessThan(answer.indexOf('SendSSEFrame('));
     expect(answer).toContain('manage_tools get_task_result taskId %s');
     const pending = code('Private/MCP/Transport/Methods/McpNativeTransportPendingRequests.cpp');
