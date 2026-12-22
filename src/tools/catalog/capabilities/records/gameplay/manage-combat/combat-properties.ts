@@ -30,7 +30,7 @@ export const C = {
   collisionRadius: num('Projectile collision sphere radius (a new projectile takes 5).'),
   bounceEnabled: bool('Enable projectile bouncing on impact.'),
   bounceVelocityRatio: num('Fraction of velocity retained on bounce (0-1).'),
-  homingEnabled: bool('Enable homing behaviour.'),
+  homingEnabled: bool('Enable homing behaviour (default true).'),
   homingAcceleration: num('Homing turn acceleration.'),
 
   hitboxBoneName: str('Bone the hitbox is attached to.'),
@@ -54,8 +54,8 @@ export const C = {
       },
     },
   },
-  isDamageZoneHead: bool('Default of the Blueprint variable bIsHeadshotZone (added when missing; default false), for its damage logic to read.'),
-  damageMultiplier: num('Default of the Blueprint variable HitboxDamageMultiplier (added when missing; default 1). Nothing reads it until the Blueprint damage logic does.'),
+  isDamageZoneHead: bool('Default of the Blueprint variable bIsHeadshotZone, for its damage logic to read. Added as false when missing; left out, one that is there keeps its value.'),
+  damageMultiplier: num('Default of the Blueprint variable HitboxDamageMultiplier. Added as 1 when missing; left out, one that is there keeps its value. Nothing reads it until the Blueprint damage logic does.'),
 
 
   // Attachments and switching — WeaponEquipment.cpp

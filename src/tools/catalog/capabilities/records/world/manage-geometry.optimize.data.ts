@@ -228,8 +228,13 @@ export const GEOMETRY_OPTIMIZE_RECORDS: readonly CapabilityRecordSource[] = [
   buildWorldRecord({
     parentTool: 'manage_geometry', action: 'set_lod_settings', plugins: PLUGIN,
     family: F, summary: 'Set the reduction of one LOD of the static mesh asset an actor draws.', whenToUse: ['LOD build settings must be configured.'], whenNotToUse: ['LODs must be generated; use generate_lods.'],
-    inputProps: { actorName: P.actorName, lodIndex: P.lodIndex, trianglePercent: P.trianglePercent, reductionPercent: P.reductionPercent, recomputeNormals: P.recomputeNormals, recomputeTangents: P.recomputeTangents, targetActor: P.targetActor }, required: [], requiredOneOf: ['actorName', 'targetActor'], effect: 'write', behavior: { idempotency: 'idempotent' }, costLatency: 'interactive', costResources: 'low',
-    exampleInput: { action: 'set_lod_settings', targetActor: 'DM_A' },
+    inputProps: {
+      actorName: P.actorName, targetActor: P.targetActor, lodIndex: { type: 'integer', description: 'The LOD to change (default 1, the first reduced one).' },
+      trianglePercent: { type: 'number', description: 'Percent of LOD 0\'s triangles this LOD keeps, above 0 and at most 100. What a call leaves out stays as it is; it needs one of the four.' },
+      reductionPercent: { type: 'number', description: 'The same as trianglePercent told the other way round: the percent taken away.' },
+      recomputeNormals: P.recomputeNormals, recomputeTangents: P.recomputeTangents,
+    }, required: [], requiredOneOf: ['actorName', 'targetActor'], effect: 'write', behavior: { idempotency: 'idempotent' }, costLatency: 'interactive', costResources: 'low',
+    exampleInput: { action: 'set_lod_settings', targetActor: 'DM_A', lodIndex: 1, trianglePercent: 40 },
   }),
   buildWorldRecord({
     parentTool: 'manage_geometry', action: 'set_lod_screen_sizes', plugins: PLUGIN,

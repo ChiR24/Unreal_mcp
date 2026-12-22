@@ -181,6 +181,7 @@ const testCases = [
   { scenario: 'ACTION: generate_lods', toolName: 'manage_geometry', arguments: {"action": "generate_lods", "actorName": LOD_ACTOR, "lodCount": 3, "outputPath": `${TEST_FOLDER}/`}, expected: 'success' },
   { scenario: 'CONFIG: set_lod_settings', toolName: 'manage_geometry', arguments: {"action": "set_lod_settings", "actorName": LOD_ACTOR, "lodIndex": 1, "reductionPercent": 50, "recomputeNormals": false, "recomputeTangents": false}, expected: 'success' },
   { scenario: 'CONFIG: set_lod_settings triangle percent', toolName: 'manage_geometry', arguments: {"action": "set_lod_settings", "actorName": LOD_ACTOR, "lodIndex": 1, "trianglePercent": 75}, expected: 'success' },
+  { scenario: 'CONFIG: set_lod_settings keeps the reduction it was not sent', toolName: 'manage_geometry', arguments: {"action": "set_lod_settings", "actorName": LOD_ACTOR, "lodIndex": 1, "recomputeNormals": true}, expected: 'success', assertions: [{ path: 'structuredContent.result.trianglePercent', equals: 75, label: 'the percent set before' }] },
   { scenario: 'CONFIG: set_lod_screen_sizes', toolName: 'manage_geometry', arguments: {"action": "set_lod_screen_sizes", "actorName": LOD_ACTOR, "screenSizes": [1.0, 0.5, 0.25]}, expected: 'success' },
   { scenario: 'Cleanup: delete LOD actor', toolName: 'control_actor', arguments: { action: 'delete', actorName: LOD_ACTOR }, expected: 'success|not found' },
   // === INFO ===

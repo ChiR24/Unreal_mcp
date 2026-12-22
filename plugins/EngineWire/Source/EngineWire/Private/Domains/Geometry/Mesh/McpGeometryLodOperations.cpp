@@ -125,8 +125,15 @@ bool HandleSetLODSettings(UEngineWireSubsystem* Self, const FString& RequestId,
 {
     int32 LODIndex = GetJsonIntField(Payload, TEXT("lodIndex"), 1);
     double TrianglePercent = GetJsonNumberField(Payload, TEXT("trianglePercent"), 100.0 - GetJsonNumberField(Payload, TEXT("reductionPercent"), 50.0));
-    bool bRecomputeNormals = GetJsonBoolField(Payload, TEXT("recomputeNormals"), false);
-    bool bRecomputeTangents = GetJsonBoolField(Payload, TEXT("recomputeTangents"), false);
+    // Only what is sent changes: a call for the normals alone also cut the LOD to half its triangles.
+    const bool bPercentSent = Payload->HasField(TEXT("trianglePercent")) || Payload->HasField(TEXT("reductionPercent"));
+    const bool bNormalsSent = Payload->HasField(TEXT("recomputeNormals"));
+    const bool bTangentsSent = Payload->HasField(TEXT("recomputeTangents"));
+    if (!bPercentSent && !bNormalsSent && !bTangentsSent)
+    {
+        Self->SendAutomationError(Socket, RequestId, TEXT("Nothing to set: send trianglePercent, reductionPercent, recomputeNormals or recomputeTangents."), TEXT("INVALID_ARGUMENT"));
+        return true;
+    }
     if (!FMath::IsFinite(TrianglePercent) || TrianglePercent <= 0.0 || TrianglePercent > 100.0)
     {
         Self->SendAutomationError(Socket, RequestId, TEXT("trianglePercent must be above 0 and at most 100 (reductionPercent at least 0 and below 100)"), TEXT("INVALID_ARGUMENT"));
@@ -147,11 +154,14 @@ bool HandleSetLODSettings(UEngineWireSubsystem* Self, const FString& RequestId,
 
     FStaticMeshSourceModel& SourceModel = StaticMesh->GetSourceModel(LODIndex);
 
-    SourceModel.ReductionSettings.PercentTriangles = TrianglePercent / 100.0f;
-    SourceModel.ReductionSettings.PercentVertices = TrianglePercent / 100.0f;
-
-    SourceModel.BuildSettings.bRecomputeNormals = bRecomputeNormals;
-    SourceModel.BuildSettings.bRecomputeTangents = bRecomputeTangents;
+    if (bPercentSent)
+    {
+        SourceModel.ReductionSettings.PercentTriangles = TrianglePercent / 100.0f;
+        SourceModel.ReductionSettings.PercentVertices = TrianglePercent / 100.0f;
+    }
+    if (bNormalsSent) { SourceModel.BuildSettings.bRecomputeNormals = GetJsonBoolField(Payload, TEXT("recomputeNormals"), false); }
+    if (bTangentsSent) { SourceModel.BuildSettings.bRecomputeTangents = GetJsonBoolField(Payload, TEXT("recomputeTangents"), false); }
+    TrianglePercent = SourceModel.ReductionSettings.PercentTriangles * 100.0f; // in float: a kept 40 reads back as 40
 
     // Rebuild
     StaticMesh->Build();

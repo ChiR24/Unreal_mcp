@@ -164,7 +164,12 @@ export const AUDIO_AUTHORING_RECORDS: readonly CapabilityRecordSource[] = [
       'numChannels', 'volume', 'pitch', 'parentClass', 'modifierCount', 'falloffDistance', 'spatialize'],
     outputRequired: ['assetPath', 'assetClass', 'type'],
   }),
-  a('set_audio_occlusion', 'Configure occlusion settings on a sound asset.', ['soundPath', 'enable', 'occlusionVolumeScale', 'occlusionFilterScale', 'occlusionInterpolationTime', 'save'], ['soundPath']),
+  withInputProps(a('set_audio_occlusion', 'Configure occlusion settings on a sound asset.', ['soundPath', 'enable', 'occlusionVolumeScale', 'occlusionFilterScale', 'occlusionInterpolationTime', 'save'], ['soundPath']), {
+    enable: { type: 'boolean', description: 'Occlusion on (default) or off; the other values stay either way.' },
+    occlusionVolumeScale: { type: 'number', description: 'Volume while occluded, 0 to 1. Left out it stays as it is; a sound with no occlusion set up yet starts at 0.5.' },
+    occlusionFilterScale: { type: 'number', description: 'Low-pass cutoff while occluded, 0 to 1 of 20 kHz. Left out it stays as it is; a sound with no occlusion set up yet starts at 0.5.' },
+    occlusionInterpolationTime: { type: 'number', description: 'Seconds to blend in and out. Left out it stays as it is.' },
+  }),
   withInputProps(a('set_class_parent', 'Set the parent of a Sound Class, or clear it with an empty parentClass, keeping both classes\' child lists in step (a mix modifier applying to children walks them). A parent that does not load (PARENT_NOT_FOUND), or that is the class itself or one of its children (CYCLIC_PARENT), is refused. One undo step for the class and both parents; saved unless save is false.', ['assetPath', 'parentClass', 'save'], ['assetPath', 'parentClass']), {
     parentClass: { type: 'string', description: 'Canonical /Game SoundClass asset path of the new parent; an empty string clears the parent.' },
   }),

@@ -109,8 +109,9 @@ TSharedPtr<FJsonObject> HandleSoundCueDopplerAction(const FString& SubAction, co
 		Doppler = static_cast<USoundNodeDoppler*>(NewNode);
 	}
 	Doppler->Modify();
-	Doppler->DopplerIntensity = static_cast<float>(Intensity);
-	Doppler->bUseSmoothing = bSmoothing;
+	// On a node already there only what was sent changes: smoothing alone put its intensity back to 1.
+	if (bInserted || Params->HasField(TEXT("dopplerIntensity"))) { Doppler->DopplerIntensity = static_cast<float>(Intensity); }
+	if (bInserted || Params->HasField(TEXT("smoothing"))) { Doppler->bUseSmoothing = bSmoothing; }
 	Cue->PostEditChange();
 	Cue->MarkPackageDirty();
 

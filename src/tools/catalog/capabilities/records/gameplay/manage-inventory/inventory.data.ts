@@ -259,9 +259,9 @@ export const INVENTORY_RECORDS: readonly CapabilityRecordSource[] = [
   inventoryRecord({
     action: 'set_inventory_replication',
     topics: ['replicate inventory'],
-    summary: 'Make a Blueprint\'s inventory variables (InventorySlots, MaxSlots, CurrentWeight and MaxWeight, whichever it has) replicate under replicationCondition, or stop (replicated, default false). A RepNotify function already on them is kept; a Blueprint with none of them is NOT_FOUND, and modifiedVariables lists what changed. Saved unless save is false (saved).',
+    summary: 'Make a Blueprint\'s inventory variables (InventorySlots, MaxSlots, CurrentWeight and MaxWeight, whichever it has) replicate under replicationCondition, or stop (replicated false). A RepNotify function already on them is kept; a Blueprint with none of them is NOT_FOUND, and modifiedVariables lists what changed. Saved unless save is false (saved).',
     whenToUse: [
-      'A Blueprint with InventorySlots, MaxSlots, CurrentWeight and MaxWeight variables must replicate them to clients, or stop (replicated defaults to false).',
+      'A Blueprint with InventorySlots, MaxSlots, CurrentWeight and MaxWeight variables must replicate them to clients, or stop (replicated false).',
       'Those variables need a replication condition such as OwnerOnly, SkipOwner, SimulatedOnly or InitialOnly.',
       'A RepNotify function already set on those variables is kept: replicated=true sets only the replication flag and condition, and replicated=false clears the flag and condition and leaves the function name in place.',
     ],
@@ -275,7 +275,7 @@ export const INVENTORY_RECORDS: readonly CapabilityRecordSource[] = [
       replicationCondition: IP.replicationCondition,
       save: IP.save,
     },
-    required: ['blueprintPath'],
+    required: ['blueprintPath', 'replicated'],
     exampleInput: {
       action: 'set_inventory_replication',
       blueprintPath: '/Game/Blueprints/BP_Player',

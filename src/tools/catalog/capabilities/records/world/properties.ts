@@ -89,7 +89,7 @@ export const P = {
     minItems: 6,
     maxItems: 6,
   } as JsonObject,
-  createIfMissing: bool('Create the grid if missing.'),
+  createIfMissing: bool('Create the grid if missing (default true).'),
   layerType: str('HLOD layer type: Instancing, MeshMerge (default), MeshSimplify or MeshApproximate (SimplifiedMesh and ApproximatedMesh are accepted for the last two); another is refused.'),
   nodeClass: str('Level blueprint graph node class.'),
   nodePosition: { type: 'object', description: 'Node graph position {x, y}.', properties: { x: num('X'), y: num('Y') }, additionalProperties: false } as JsonObject,

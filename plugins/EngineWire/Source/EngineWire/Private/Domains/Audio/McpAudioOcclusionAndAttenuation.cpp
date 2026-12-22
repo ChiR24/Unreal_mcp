@@ -29,12 +29,6 @@ bool HandleSpatialActions(
     bool bEnable = true;
     Payload->TryGetBoolField(TEXT("enable"), bEnable);
 
-    double OcclusionVolumeScale = GetJsonNumberField(Payload, TEXT("occlusionVolumeScale"), 0.5);
-
-    double OcclusionFilterScale = GetJsonNumberField(Payload, TEXT("occlusionFilterScale"), 0.5);
-
-    double OcclusionInterpolationTime = GetJsonNumberField(Payload, TEXT("occlusionInterpolationTime"), 0.1);
-
     bool bSave = true;
     Payload->TryGetBoolField(TEXT("save"), bSave);
 
@@ -104,16 +98,22 @@ bool HandleSpatialActions(
       }
     }
 
-      // Occlusion settings are in the Attenuation subobject (FSoundAttenuationSettings)
-      // Enable/disable occlusion
-      AttenuationSettings->Attenuation.bEnableOcclusion = bEnable;
-
-      // Set occlusion parameters
-      AttenuationSettings->Attenuation.OcclusionVolumeAttenuation = (float)OcclusionVolumeScale;
-      // OcclusionFilterScale maps to OcclusionLowPassFilterFrequency (scaled value)
-      // Higher filter scale = higher frequency = less filtering
-      AttenuationSettings->Attenuation.OcclusionLowPassFilterFrequency = (float)(20000.0 * OcclusionFilterScale);
-      AttenuationSettings->Attenuation.OcclusionInterpolationTime = (float)OcclusionInterpolationTime;
+      // A value left out stays as it is: 0.5, 0.5 and 0.1 s were written over tuned ones, even by a call that only
+      // switched occlusion off. The engine's own (full volume, 20 kHz) change nothing a player hears, so occlusion
+      // switched on over them starts at half of each.
+      FSoundAttenuationSettings& Occlusion = AttenuationSettings->Attenuation;
+      const bool bStart = bEnable && Occlusion.OcclusionVolumeAttenuation >= 1.0f && Occlusion.OcclusionLowPassFilterFrequency >= 20000.0f;
+      const double OcclusionVolumeScale =
+          GetJsonNumberField(Payload, TEXT("occlusionVolumeScale"), bStart ? 0.5 : Occlusion.OcclusionVolumeAttenuation);
+      // The filter scale is the low-pass frequency over 20 kHz: the higher, the less it filters.
+      const double OcclusionFilterScale =
+          GetJsonNumberField(Payload, TEXT("occlusionFilterScale"), bStart ? 0.5 : Occlusion.OcclusionLowPassFilterFrequency / 20000.0);
+      const double OcclusionInterpolationTime =
+          GetJsonNumberField(Payload, TEXT("occlusionInterpolationTime"), Occlusion.OcclusionInterpolationTime);
+      Occlusion.bEnableOcclusion = bEnable;
+      Occlusion.OcclusionVolumeAttenuation = static_cast<float>(OcclusionVolumeScale);
+      Occlusion.OcclusionLowPassFilterFrequency = static_cast<float>(20000.0 * OcclusionFilterScale);
+      Occlusion.OcclusionInterpolationTime = static_cast<float>(OcclusionInterpolationTime);
 
       AttenuationSettings->MarkPackageDirty();
 	if (bSave) {

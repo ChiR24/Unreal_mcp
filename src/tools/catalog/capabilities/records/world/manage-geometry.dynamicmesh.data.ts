@@ -13,7 +13,7 @@
 import type { CapabilityRecordSource, JsonObject } from '../../model.js';
 import { buildWorldRecord } from './builder.js';
 import { P } from './properties.js';
-import { str } from '../shared/schema-props.js';
+import { num, str } from '../shared/schema-props.js';
 
 const F = 'dynamicmesh';
 const PLUGIN = ['GeometryScripting'] as const;
@@ -238,7 +238,10 @@ export const GEOMETRY_DYNAMICMESH_RECORDS: readonly CapabilityRecordSource[] = [
     family: F, summary: 'Set the vertex colour on one vertex, or on every vertex, of a DynamicMesh actor.',
     whenToUse: ['Authored geometry must carry colour the material reads.'],
     whenNotToUse: ['A material parameter is the right place for the colour.'],
-    inputProps: { actorName: P.actorName, vertexIndex: P.vertexIndex, r: P.r, g: P.g, b: P.b, a: P.a, setAll: P.setAll },
+    inputProps: {
+      actorName: P.actorName, vertexIndex: P.vertexIndex, setAll: P.setAll,
+      r: num('Red channel, 0-1 (default 1).'), g: num('Green channel, 0-1 (default 1).'), b: num('Blue channel, 0-1 (default 1).'), a: num('Alpha channel, 0-1 (default 1).'),
+    },
     required: ['actorName'], effect: 'write',
     behavior: { idempotency: 'idempotent' }, costLatency: 'instant', costResources: 'low',
     outputProps: {

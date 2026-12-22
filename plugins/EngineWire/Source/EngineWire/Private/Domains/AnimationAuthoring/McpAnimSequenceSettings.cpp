@@ -1,5 +1,6 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/AnimationAuthoring/McpAnimSupport.h"
+#include "Foundation/BridgeHelpers/Reflection/McpEnumName.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 
 namespace McpAnimationAuthoring {
@@ -51,10 +52,17 @@ TSharedPtr<FJsonObject> HandleSequenceSettingsActions(const FString& SubAction, 
     if (SubAction == TEXT("set_root_motion_settings"))
     {
         FString AssetPath = NormalizeAnimPath(GetJsonStringField(Params, TEXT("assetPath"), TEXT("")));
-        bool bEnableRootMotion = GetJsonBoolField(Params, TEXT("enableRootMotion"), true);
-        FString RootMotionRootLock = GetJsonStringField(Params, TEXT("rootMotionRootLock"), TEXT("RefPose"));
-        bool bForceRootLock = GetJsonBoolField(Params, TEXT("forceRootLock"), false);
+        const FString LockName = GetJsonStringField(Params, TEXT("rootMotionRootLock"));
         bool bSave = GetJsonBoolField(Params, TEXT("save"), true);
+        // Only what is sent changes: forceRootLock alone also switched root motion on, and a lock the engine does not
+        // know was written as RefPose.
+        const bool bEnableSent = Params->HasField(TEXT("enableRootMotion"));
+        const bool bForceSent = Params->HasField(TEXT("forceRootLock"));
+        ERootMotionRootLock::Type Lock = ERootMotionRootLock::RefPose;
+        if (LockName.IsEmpty() ? !bEnableSent && !bForceSent : !McpParseEnum(LockName, Lock))
+        {
+            ANIM_ERROR_RESPONSE(TEXT("Nothing was changed: send enableRootMotion, forceRootLock or rootMotionRootLock (RefPose, AnimFirstFrame or Zero)"), TEXT("INVALID_ARGUMENT"));
+        }
 
         UAnimSequence* Sequence = LoadAnimSequenceOrFail(AssetPath, Response);
         if (!Sequence)
@@ -64,10 +72,9 @@ TSharedPtr<FJsonObject> HandleSequenceSettingsActions(const FString& SubAction, 
 
         {
             const FMcpAssetEdit Edit(TEXT("Set Root Motion Settings"), {Sequence}, Response);
-            Sequence->bEnableRootMotion = bEnableRootMotion;
-            Sequence->bForceRootLock = bForceRootLock;
-            Sequence->RootMotionRootLock = RootMotionRootLock == TEXT("AnimFirstFrame") ? ERootMotionRootLock::AnimFirstFrame
-                : RootMotionRootLock == TEXT("Zero") ? ERootMotionRootLock::Zero : ERootMotionRootLock::RefPose;
+            if (bEnableSent) { Sequence->bEnableRootMotion = GetJsonBoolField(Params, TEXT("enableRootMotion"), true); }
+            if (bForceSent) { Sequence->bForceRootLock = GetJsonBoolField(Params, TEXT("forceRootLock"), false); }
+            if (!LockName.IsEmpty()) { Sequence->RootMotionRootLock = Lock; }
         }
         SaveAnimAsset(Sequence, bSave);
 
@@ -82,8 +89,15 @@ TSharedPtr<FJsonObject> HandleSequenceSettingsActions(const FString& SubAction, 
         FString AdditiveAnimType = GetJsonStringField(Params, TEXT("additiveAnimType"), TEXT("NoAdditive"));
         FString BasePoseType = GetJsonStringField(Params, TEXT("basePoseType"), TEXT("RefPose"));
         FString BasePoseAnimation = GetJsonStringField(Params, TEXT("basePoseAnimation"), TEXT(""));
-        int32 BasePoseFrame = static_cast<int32>(GetJsonNumberField(Params, TEXT("basePoseFrame"), 0));
         bool bSave = GetJsonBoolField(Params, TEXT("save"), true);
+        // Only what is sent changes: a base pose alone made an additive clip a full pose again.
+        const bool bTypeSent = Params->HasField(TEXT("additiveAnimType"));
+        const bool bPoseSent = Params->HasField(TEXT("basePoseType"));
+        const bool bFrameSent = Params->HasField(TEXT("basePoseFrame"));
+        if (!bTypeSent && !bPoseSent && !bFrameSent && BasePoseAnimation.IsEmpty())
+        {
+            ANIM_ERROR_RESPONSE(TEXT("Nothing to set: send additiveAnimType, basePoseType, basePoseFrame or basePoseAnimation"), TEXT("INVALID_ARGUMENT"));
+        }
 
         UAnimSequence* Sequence = LoadAnimSequenceOrFail(AssetPath, Response);
         if (!Sequence)
@@ -114,12 +128,9 @@ TSharedPtr<FJsonObject> HandleSequenceSettingsActions(const FString& SubAction, 
         }
         {
             const FMcpAssetEdit Edit(TEXT("Set Additive Settings"), {Sequence}, Response);
-            Sequence->AdditiveAnimType = bLocal ? AAT_LocalSpaceBase : (bMesh ? AAT_RotationOffsetMeshSpace : AAT_None);
-            Sequence->RefPoseType = bFrame ? ABPT_AnimFrame : (bScaled ? ABPT_AnimScaled : ABPT_RefPose);
-            if (bFrame)
-            {
-                Sequence->RefFrameIndex = BasePoseFrame;
-            }
+            if (bTypeSent) { Sequence->AdditiveAnimType = bLocal ? AAT_LocalSpaceBase : (bMesh ? AAT_RotationOffsetMeshSpace : AAT_None); }
+            if (bPoseSent) { Sequence->RefPoseType = bFrame ? ABPT_AnimFrame : (bScaled ? ABPT_AnimScaled : ABPT_RefPose); }
+            if (bFrameSent) { Sequence->RefFrameIndex = GetJsonIntField(Params, TEXT("basePoseFrame"), 0); }
             if (BaseAnim)
             {
                 Sequence->RefPoseSeq = BaseAnim;

@@ -60,10 +60,10 @@ export const CONSOLE_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['A scalability quality group must be changed at runtime.'],
     whenNotToUse: ['Full scalability state must be set atomically (use set_scalability).'],
     inputProps: {
-      category: { type: 'string', description: 'Scalability category (shadow, texture, effect, postprocess, foliage, shading, viewdistance, ...).' },
-      level: { type: 'number', description: 'Quality level 0-4 (low to cinematic).' },
+      category: { type: 'string', description: 'Scalability category: viewDistance (default), shadow, texture, effects, postProcess, foliage, shading, reflection, globalIllumination or antiAliasing. Another name is refused.' },
+      level: { type: 'number', minimum: 0, maximum: 4, description: 'Quality level, 0 (low) to 4 (cinematic).' },
     },
-    required: [],
+    required: ['level'],
     effect: 'write',
     dispatchAction: 'console_command',
     exampleInput: { action: 'set_quality', category: 'shadow', level: 3 },

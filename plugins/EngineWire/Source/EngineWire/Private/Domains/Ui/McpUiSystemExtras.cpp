@@ -122,14 +122,21 @@ bool HandleSystemExtrasAction(UEngineWireSubsystem &Bridge,
         {TEXT("effect"), TEXT("sg.EffectsQuality")},        {TEXT("postprocess"), TEXT("sg.PostProcessQuality")},
         {TEXT("foliage"), TEXT("sg.FoliageQuality")},       {TEXT("shading"), TEXT("sg.ShadingQuality")},
         {TEXT("reflection"), TEXT("sg.ReflectionQuality")}, {TEXT("global"), TEXT("sg.GlobalIlluminationQuality")},
-        {TEXT("gi"), TEXT("sg.GlobalIlluminationQuality")}};
+        {TEXT("gi"), TEXT("sg.GlobalIlluminationQuality")}, {TEXT("anti"), TEXT("sg.AntiAliasingQuality")},
+        {TEXT("view"), TEXT("sg.ViewDistanceQuality")}};
     const FString Category = ReadFirstString(Payload, {TEXT("category")}).ToLower();
-    const TCHAR *Cvar = TEXT("sg.ViewDistanceQuality");
+    const TCHAR *Cvar = Category.IsEmpty() ? TEXT("sg.ViewDistanceQuality") : nullptr;
     for (const TPair<const TCHAR *, const TCHAR *> &Group : Groups) {
       if (Category.StartsWith(Group.Key)) {
         Cvar = Group.Value;
         break;
       }
+    }
+    // A category with no group of its own set the view distance and answered success.
+    if (!Cvar) {
+      Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("category '%s' is not viewDistance, shadow, texture, effects, postProcess, "
+          "foliage, shading, reflection, globalIllumination or antiAliasing. Nothing was changed."), *Category), TEXT("INVALID_ARGUMENT"));
+      return true;
     }
     double Level = GetJsonNumberField(Payload, TEXT("level"), 1.0);
     return RunConsole(Bridge, RequestId, FString::Printf(TEXT("%s %d"), Cvar, FMath::Clamp(FMath::RoundToInt32(Level), 0, 4)), Socket);

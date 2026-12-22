@@ -57,6 +57,20 @@ FString AttachHitboxToBone(UBlueprint* Blueprint, UActorComponent* Hitbox, const
     HitboxNode->AttachToName = Bone;
     return MeshNode ? MeshNode->GetVariableName().ToString() : NativeMesh->GetName();
 }
+
+// Name's default on the class after this call: Value where bWrite (the call sent it, or the variable is new), else the
+// one it had. A call that only resized a hitbox put a tuned multiplier back to 1.
+template <typename TProperty, typename TValue>
+TValue SettleDefault(UBlueprint* Blueprint, const TCHAR* Name, TValue Value, bool bWrite)
+{
+    if (bWrite)
+    {
+        McpCombatHandlers::SetVariableDefaultCombat<TProperty>(Blueprint, Name, Value);
+    }
+    UClass* Class = Blueprint->GeneratedClass;
+    const TProperty* Property = Class ? FindFProperty<TProperty>(Class, Name) : nullptr;
+    return Property ? Property->GetPropertyValue_InContainer(Class->GetDefaultObject()) : Value;
+}
 }
 
 namespace McpCombatHandlers
@@ -162,6 +176,8 @@ bool FCombatActionContext::HandleDamageExecution() const
         }
         const FString BoneParent = BoneName.IsEmpty() ? FString() : AttachHitboxToBone(Blueprint, CreatedHitbox, FName(*BoneName));
 
+        const bool bNewZone = !FindFProperty<FProperty>(Blueprint->GeneratedClass, TEXT("bIsHeadshotZone"));
+        const bool bNewMultiplier = !FindFProperty<FProperty>(Blueprint->GeneratedClass, TEXT("HitboxDamageMultiplier"));
         AddBlueprintVariableCombat(Blueprint, TEXT("bIsHeadshotZone"), MakeBoolPinType());
         AddBlueprintVariableCombat(Blueprint, TEXT("HitboxDamageMultiplier"), MakeFloatPinType());
 
@@ -171,8 +187,10 @@ bool FCombatActionContext::HandleDamageExecution() const
 
         // The variables exist on the class only after the compile: their defaults are a step of their own.
         FMcpOwnTransaction DefaultsStep(FText::FromString(TEXT("Setup Hitbox Defaults")));
-        SetVariableDefaultCombat<FBoolProperty>(Blueprint, TEXT("bIsHeadshotZone"), bIsDamageZoneHead);
-        SetVariableDefaultCombat<FDoubleProperty>(Blueprint, TEXT("HitboxDamageMultiplier"), DamageMultiplier);
+        bIsDamageZoneHead = SettleDefault<FBoolProperty>(Blueprint, TEXT("bIsHeadshotZone"), bIsDamageZoneHead,
+                                                         bNewZone || Payload->HasField(TEXT("isDamageZoneHead")));
+        DamageMultiplier = SettleDefault<FDoubleProperty>(Blueprint, TEXT("HitboxDamageMultiplier"), DamageMultiplier,
+                                                          bNewMultiplier || Payload->HasField(TEXT("damageMultiplier")));
         DefaultsStep.Keep();
 
         if (!SaveOrReply(Blueprint))
@@ -227,6 +245,7 @@ bool FCombatActionContext::HandleDamageExecution() const
             GetOrCreateSCSComponent<USphereComponent>(Blueprint, TEXT("HitboxSphere"));
         }
 
+        const bool bNewMultiplier = !FindFProperty<FProperty>(Blueprint->GeneratedClass, TEXT("HitboxDamageMultiplier"));
         AddBlueprintVariableCombat(Blueprint, TEXT("HitboxDamageMultiplier"), MakeFloatPinType());
         FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
         McpSafeCompileBlueprint(Blueprint);
@@ -235,7 +254,8 @@ bool FCombatActionContext::HandleDamageExecution() const
         // but never given the requested value, unlike setup_hitbox_component
         // above, which writes the same variable through the CDO. One undo step, closed before the save.
         FMcpOwnTransaction DefaultsStep(FText::FromString(TEXT("Configure Hit Detection")));
-        SetVariableDefaultCombat<FDoubleProperty>(Blueprint, TEXT("HitboxDamageMultiplier"), DamageMultiplier);
+        DamageMultiplier = SettleDefault<FDoubleProperty>(Blueprint, TEXT("HitboxDamageMultiplier"), DamageMultiplier,
+                                                          bNewMultiplier || Payload->HasField(TEXT("damageMultiplier")));
         DefaultsStep.Keep();
 
         if (!SaveOrReply(Blueprint))

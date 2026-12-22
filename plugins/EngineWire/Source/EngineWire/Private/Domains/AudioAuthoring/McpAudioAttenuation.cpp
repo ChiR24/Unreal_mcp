@@ -205,7 +205,8 @@ TSharedPtr<FJsonObject> HandleAttenuationActions(const FString& SubAction, const
 		USoundAttenuation* Atten = LoadAudioAssetOrError<USoundAttenuation>(Params, TEXT("ATTENUATION_NOT_FOUND"), TEXT("SoundAttenuation"), LoadError);
 		if (!Atten) { return LoadError; }
 
-		Atten->Attenuation.bEnableReverbSend = GetJsonBoolField(Params, TEXT("enableReverbSend"), true);
+		// Only when sent, as its siblings: a new wet level switched a send turned off back on.
+		if (Params->HasField(TEXT("enableReverbSend"))) { Atten->Attenuation.bEnableReverbSend = GetJsonBoolField(Params, TEXT("enableReverbSend"), true); }
 		if (Params->HasField(TEXT("reverbWetLevelMin"))) { Atten->Attenuation.ReverbWetLevelMin = static_cast<float>(GetJsonNumberField(Params, TEXT("reverbWetLevelMin"), 0.3)); }
 		if (Params->HasField(TEXT("reverbWetLevelMax"))) { Atten->Attenuation.ReverbWetLevelMax = static_cast<float>(GetJsonNumberField(Params, TEXT("reverbWetLevelMax"), 0.95)); }
 		if (Params->HasField(TEXT("reverbDistanceMin"))) { Atten->Attenuation.ReverbDistanceMin = static_cast<float>(GetJsonNumberField(Params, TEXT("reverbDistanceMin"), 0.0)); }

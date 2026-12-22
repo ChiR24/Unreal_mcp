@@ -155,6 +155,7 @@ const testCases = [
   { scenario: 'ACTION: show_fps', toolName: 'system_control', arguments: { action: 'show_fps', enabled: true }, expected: 'success' },
   // === CONFIG ===
   { scenario: 'CONFIG: set_quality', toolName: 'system_control', arguments: { action: 'set_quality', category: 'ViewDistance', level: 1 }, expected: 'success' },
+  { scenario: 'ERROR: set_quality refuses a category no quality group has', toolName: 'system_control', arguments: { action: 'set_quality', category: 'sparkles', level: 1 }, expected: 'error|INVALID_ARGUMENT' },
   // === ACTION ===
   { scenario: 'ACTION: screenshot', toolName: 'system_control', arguments: { action: 'screenshot', filename: 'SystemControl_NullRHI', resolution: '640x360', mode: 'editor_viewport', returnBase64: false, keepFile: true, includeMetadata: true, metadata: { source: 'system-control-suite' } }, expected: 'success' },
   // The game viewport exists only while Play runs: outside it the capture is NO_VIEWPORT, inside it the game's frame.

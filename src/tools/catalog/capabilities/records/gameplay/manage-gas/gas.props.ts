@@ -51,7 +51,7 @@ export const GAS_P: PropertyMap = {
   ]),
   modifierMagnitude: num('Magnitude of the modifier.'),
   targetAttribute: str('Same as attributeName.'),
-  modifierIndex: num('Zero-based index of the modifier to edit.'),
+  modifierIndex: num('Zero-based index of the modifier to edit (default 0).'),
   magnitudeCalculationType: choice('How the magnitude is given: ScalableFloat (a fixed value, the default) or SetByCaller (supplied by the effect spec under setByCallerTag).', [
     'ScalableFloat', 'SetByCaller',
   ]),

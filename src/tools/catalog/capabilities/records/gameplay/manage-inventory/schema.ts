@@ -29,7 +29,7 @@ export const IP: PropertyMap = {
   itemPath: P.itemPath,
   lootTablePath: P.lootTablePath,
   categoryPath: str('Item category asset, as create_inventory_asset kind=item_category makes it; one that names no asset is refused (ASSET_NOT_FOUND).'),
-  replicated: bool('true: the inventory variables replicate under replicationCondition. false, the default when omitted: they stop replicating.'),
+  replicated: bool('true: the inventory variables replicate under replicationCondition. false: they stop replicating.'),
   replicationCondition: str('When they replicate: an ELifetimeCondition name with or without COND_ (None, the default, OwnerOnly, SkipOwner, SimulatedOnly, InitialOnly ...). Ignored when replicated is false; an unknown name is refused.'),
   pickupPath: str('Canonical /Game pickup Blueprint asset path.'),
   lootWeight: num('Chance of this entry relative to the others in the table, 0 or more (default 1).'),

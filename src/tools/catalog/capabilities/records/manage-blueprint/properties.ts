@@ -246,7 +246,7 @@ export const P = {
   stringKey: S('Key looked up within the string table.'),
   font: S('Font asset path. Omitted keeps the current font; fontSize alone resizes it.'),
   key: S('Localization key assigned to the text widget.'),
-  namespace: S('Localization namespace owning the key.'),
+  namespace: S('Localization namespace owning the key (default Game).'),
   left: N('Left margin in slate units.'),
   top: N('Top margin in slate units.'),
   right: N('Right margin in slate units.'),
