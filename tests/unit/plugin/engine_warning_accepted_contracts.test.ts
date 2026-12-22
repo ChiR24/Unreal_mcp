@@ -30,7 +30,7 @@ describe('an engine helper that asks before it changes a variable', () => {
       }
     }
     expect(calls).toBeGreaterThanOrEqual(3);
-  }, 60_000);
+  });
 
   it('answers with what the variable is afterwards, not with what was asked', () => {
     const retype = read('EngineWire/Private/Domains/Blueprint/Variables/McpBPRetypeReparent.cpp');

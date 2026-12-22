@@ -86,7 +86,7 @@ describe('canonical integration case contracts', () => {
     );
 
     expect(violations).toEqual([]);
-  }, 60_000);
+  });
 
   // Suites run against the owner's own editor. A connect link made there can end a link the owner is waiting to use
   // (at most 4 wait), and the reply holding it, which the runner prints and saves, signs an app in until it is used.

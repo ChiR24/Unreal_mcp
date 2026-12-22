@@ -63,7 +63,7 @@ describe('plugin source structure contracts', () => {
 
     // Then
     expect(oversizedFiles).toEqual([]);
-  }, 60_000);
+  });
 
   it('keeps every raw string literal under the MSVC single-literal limit', () => {
     // MSVC refuses one string literal over 16380 bytes (C2026); a TEXT() literal
@@ -79,7 +79,7 @@ describe('plugin source structure contracts', () => {
       );
 
     expect(oversized).toEqual([]);
-  }, 60_000);
+  });
 
   it('avoids the two warnings Fab builds treat as errors', () => {
     // Fab's MSVC build fails C4706 (an assignment as a condition, here `!(X = f())`);
@@ -100,7 +100,7 @@ describe('plugin source structure contracts', () => {
       );
 
     expect(offenders).toEqual([]);
-  }, 60_000);
+  });
 
   it('includes a source file\'s own header first', () => {
     // UBT logs "error: Expected X.h to be first header included" for an X.cpp whose X.h sits beside it and is not
@@ -113,7 +113,7 @@ describe('plugin source structure contracts', () => {
       });
 
     expect(offenders).toEqual([]);
-  }, 60_000);
+  });
 
   it('rejects catch-all and mechanical split artifacts', () => {
     // Given
@@ -152,7 +152,7 @@ describe('plugin source structure contracts', () => {
 
     // Then
     expect(missingIncludes).toEqual([]);
-  }, 60_000);
+  });
 
   it('logs domain and foundation code through the plugin\'s own categories', () => {
     // LogTemp hides a line among every module's scratch output and cannot be raised or silenced on its own.

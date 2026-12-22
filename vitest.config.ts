@@ -29,8 +29,8 @@ export default defineConfig({
                 statements: 20
             }
         },
-        // Several tests read every source file of the plugins (4,500): over 10 s on Windows while a build runs.
-        testTimeout: 30000,
+        // Many tests read every source file of the plugins (4,500): seconds alone, over a minute on Windows beside a build.
+        testTimeout: 120000,
         hookTimeout: 10000
     }
 });

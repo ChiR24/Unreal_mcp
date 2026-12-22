@@ -164,5 +164,5 @@ describe('TypeScript source structure', () => {
       invalidPaths: [],
       invalidTaskPaths: [],
     });
-  }, 60_000);
+  });
 });

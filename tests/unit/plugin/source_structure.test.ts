@@ -98,7 +98,7 @@ describe('plugin source structure', () => {
     });
 
     expect(unresolvedIncludes).toEqual([]);
-  }, 60_000);
+  });
 
   // Fab refuses an upload whose file paths pass 170 characters, counted from the plugin
   // folder with the 23-character prefix it adds (`MCPAutomf131ab04359dV9\`). 20 spare.
