@@ -57,9 +57,34 @@ FEditorDelegates::FOnPIEEvent& PlayEndedEvent()
 TOptional<TGuardValue<bool>> GAsksNobody;
 FDelegateHandle GStartBegins, GStartDone, GStartEnded, GStartCancelled;
 
+// The editor takes the question left out for a yes, and asks no more about a Blueprint it was told yes for until that one
+// compiles again. So each gets its question back once the session has started, but for those the user had said yes to.
+TArray<TWeakObjectPtr<UBlueprint>> GAccepted;
+
+TArray<TWeakObjectPtr<UBlueprint>> AskedNoMore()
+{
+    TArray<TWeakObjectPtr<UBlueprint>> Found;
+    for (TObjectIterator<UBlueprint> It; It; ++It)
+    {
+        if (IsValid(*It) && It->Status == BS_Error && !It->bDisplayCompilePIEWarning)
+        {
+            Found.Add(*It);
+        }
+    }
+    return Found;
+}
+
 void StartIsOver()
 {
-    GAsksNobody.Reset();
+    if (GAsksNobody.IsSet()) // else it was cancelled before it began
+    {
+        for (const TWeakObjectPtr<UBlueprint>& Each : AskedNoMore())
+        {
+            Each->bDisplayCompilePIEWarning = !GAccepted.Contains(Each);
+        }
+        GAsksNobody.Reset();
+    }
+    GAccepted.Reset();
     FEditorDelegates::PreBeginPIE.Remove(GStartBegins);
     FEditorDelegates::PostPIEStarted.Remove(GStartDone);
     FEditorDelegates::EndPIE.Remove(GStartEnded);
@@ -73,7 +98,11 @@ void RequestSession(const FRequestPlaySessionParams& Params)
     using namespace PlayOwnerParts;
     if (!GStartBegins.IsValid())
     {
-        GStartBegins = FEditorDelegates::PreBeginPIE.AddLambda([](bool) { GAsksNobody.Emplace(GIsRunningUnattendedScript, true); });
+        GStartBegins = FEditorDelegates::PreBeginPIE.AddLambda([](bool)
+        {
+            GAccepted = AskedNoMore();
+            GAsksNobody.Emplace(GIsRunningUnattendedScript, true);
+        });
         GStartDone = FEditorDelegates::PostPIEStarted.AddLambda([](bool) { StartIsOver(); });
         GStartEnded = FEditorDelegates::EndPIE.AddLambda([](bool) { StartIsOver(); });
         GStartCancelled = FEditorDelegates::CancelPIE.AddLambda([] { StartIsOver(); });

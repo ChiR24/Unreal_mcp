@@ -1,7 +1,10 @@
 #include "Domains/Play/McpPlaySession.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Editor.h"
 #include "Engine/BlueprintGeneratedClass.h"
+#include "Engine/World.h"
+#include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "GameFramework/Actor.h"
 #include "Kismet2/KismetEditorUtilities.h"
 #include "Misc/AutomationTest.h"
@@ -11,13 +14,31 @@
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpBrokenBlueprintsTest, "EngineWire.Play.BrokenBlueprints",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
+namespace
+{
+UBlueprint* BlueprintToBreak()
+{
+    UPackage* Package = CreatePackage(*FString::Printf(TEXT("/Temp/McpBroken_%s"), *FGuid::NewGuid().ToString(EGuidFormats::Digits)));
+    return FKismetEditorUtilities::CreateBlueprint(AActor::StaticClass(), Package, TEXT("BP_Broken"), BPTYPE_Normal,
+                                                   UBlueprint::StaticClass(), UBlueprintGeneratedClass::StaticClass());
+}
+
+void Discard(UBlueprint* Blueprint)
+{
+    if (Blueprint)
+    {
+        Blueprint->ClearFlags(RF_Public | RF_Standalone);
+        Blueprint->MarkAsGarbage();
+        Blueprint->GetPackage()->MarkAsGarbage();
+    }
+}
+} // namespace
+
 // A Play a call starts leaves out the editor's question about Blueprints that do not compile, so its answer names them.
 bool FMcpBrokenBlueprintsTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
-    UPackage* Package = CreatePackage(*FString::Printf(TEXT("/Temp/McpBroken_%s"), *FGuid::NewGuid().ToString(EGuidFormats::Digits)));
-    UBlueprint* Blueprint = FKismetEditorUtilities::CreateBlueprint(AActor::StaticClass(), Package, TEXT("BP_Broken"), BPTYPE_Normal,
-                                                                    UBlueprint::StaticClass(), UBlueprintGeneratedClass::StaticClass());
+    UBlueprint* Blueprint = BlueprintToBreak();
     if (!TestNotNull(TEXT("a Blueprint"), Blueprint))
     {
         return false;
@@ -28,12 +49,60 @@ bool FMcpBrokenBlueprintsTest::RunTest(const FString& Parameters)
     Blueprint->Status = BS_Error;
     const FString Now = McpPlaySession::BrokenBlueprints();
     TestEqual(TEXT("one more does not compile"), FCString::Atoi(*Now), Before + 1);
-    TestTrue(TEXT("and is named"), Before >= 6 || Now.Contains(Package->GetName()));
+    TestTrue(TEXT("and is named"), Before >= 6 || Now.Contains(Blueprint->GetPackage()->GetName()));
     Blueprint->Status = Was;
     TestEqual(TEXT("one that compiles is not counted"), FCString::Atoi(*McpPlaySession::BrokenBlueprints()), Before);
-    Blueprint->ClearFlags(RF_Public | RF_Standalone);
-    Blueprint->MarkAsGarbage();
-    Package->MarkAsGarbage();
+    Discard(Blueprint);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpBrokenBlueprintAskedTest, "EngineWire.Play.BrokenBlueprintAsked",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// The editor takes the question left out for a yes and asks no more. The user's own next Play still asks about each such
+// Blueprint, but for one they had said yes to themselves.
+bool FMcpBrokenBlueprintAskedTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    if (McpHandlerUtils::IsPlaySessionRunning())
+    {
+        AddError(TEXT("a Play session runs already; this test starts and ends its own"));
+        return false;
+    }
+    const TWeakObjectPtr<UBlueprint> Unasked = BlueprintToBreak(), Accepted = BlueprintToBreak();
+    if (!TestTrue(TEXT("two Blueprints"), Unasked.IsValid() && Accepted.IsValid()))
+    {
+        return false;
+    }
+    Unasked->Status = Accepted->Status = BS_Error;
+    Unasked->bDisplayCompilePIEWarning = true;
+    Accepted->bDisplayCompilePIEWarning = false;
+    McpPlaySession::RequestPlay();
+    const double Until = FPlatformTime::Seconds() + 60.0;
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Unasked, Accepted, Until]() -> bool
+    {
+        const UWorld* World = McpHandlerUtils::GetPlayWorld();
+        const bool bPlays = World && World->HasBegunPlay();
+        if (!bPlays && FPlatformTime::Seconds() < Until)
+        {
+            return false;
+        }
+        TestTrue(TEXT("Play starts past both"), bPlays);
+        TestTrue(TEXT("the editor asks about the one again"), Unasked.IsValid() && Unasked->bDisplayCompilePIEWarning);
+        TestFalse(TEXT("and still not about the one it was told yes for"), Accepted.IsValid() && Accepted->bDisplayCompilePIEWarning);
+        GEditor->RequestEndPlayMap();
+        return true;
+    }));
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Unasked, Accepted, Until]() -> bool
+    {
+        if (McpHandlerUtils::IsPlaySessionRunning() && FPlatformTime::Seconds() < Until)
+        {
+            return false;
+        }
+        Discard(Unasked.Get());
+        Discard(Accepted.Get());
+        return true;
+    }));
     return true;
 }
 #endif
