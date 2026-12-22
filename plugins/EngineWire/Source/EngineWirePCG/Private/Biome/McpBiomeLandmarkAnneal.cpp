@@ -111,6 +111,7 @@ FLandmarkSolve PlaceLandmarks(const FLandmarkPlan& Plan)
     // whole ground at that spacing, so a layout no coarse spot was near is still found and "no layout" still covers
     // every sample of the finest grid tried.
     bool bLocal = false;
+    FString Proved; // why the last grid solved to its end has no layout
     for (int32 Refine = 0;; ++Refine)
     {
         Grid.Seconds = FMath::Max(0.1, Plan.Seconds - (FPlatformTime::Seconds() - Start));
@@ -118,6 +119,7 @@ FLandmarkSolve PlaceLandmarks(const FLandmarkPlan& Plan)
         Out.Stride = CandidateStride(Grid);
         Out.Refinements = Refine;
         Out.bLocalGrid = bLocal;
+        if (!Out.bTimedOut) Proved = Out.Why;
         // A layout found, no solver, a solver out of time, or every sample already a candidate: nothing finer to try.
         const bool bFiner = !Out.bPlaced && !Out.bNoSolver && !Out.bTimedOut && (bLocal || Out.Stride > 1) &&
                             Plan.Seconds - (FPlatformTime::Seconds() - Start) > 0.25 * Plan.Seconds;
@@ -131,6 +133,11 @@ FLandmarkSolve PlaceLandmarks(const FLandmarkPlan& Plan)
         Grid.MaxCandidates *= 4; // half the spacing each way
         Grid.Samples = Refined(Grid.Ground, Out.Fitting, Grid.Landmarks.Num(), Out.Stride, CandidateStride(Grid));
         bLocal = true;
+    }
+    // The budget cut the last grid short: the one before it named the rule or the pairs, which this one alone does not.
+    if (Out.bTimedOut && !Proved.IsEmpty())
+    {
+        Out.Why = FString::Printf(TEXT("%s on a coarser grid, and on a finer one %s"), *Proved, *Out.Why);
     }
     if (!Out.bPlaced && Out.Refinements > 0 && !Out.Why.IsEmpty())
     {

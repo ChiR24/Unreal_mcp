@@ -103,6 +103,9 @@ bool FMcpBiomeLandmarkTest::RunTest(const FString& Parameters)
     Tight.Landmarks[2].Relations[0].MaxCm = 100.0;
     const FLandmarkSolve None = PlaceLandmarks(Tight);
     TestTrue(TEXT("a well 1 m from the camp has no layout, and the pair is named"), !None.bPlaced && None.Why.Contains(TEXT("'Camp' with 'Well'")));
+    Tight.Seconds = 0.5; // too short for the finest grid: the pair a coarser one ruled out is named all the same
+    const FLandmarkSolve Hurried = PlaceLandmarks(Tight);
+    TestTrue(FString::Printf(TEXT("and named when time runs out on a finer grid: %s"), *Hurried.Why), !Hurried.bPlaced && Hurried.Why.Contains(TEXT("'Camp' with 'Well'")));
 
     // Few candidates (about 20 m apart) and a well 6.5 to 7.5 m from the camp: no two coarse spots are that far apart,
     // so the layout is found on a finer grid (round the spots each fit at, then the whole ground).
