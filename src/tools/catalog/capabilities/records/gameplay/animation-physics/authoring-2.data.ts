@@ -10,7 +10,7 @@
  */
 import type { CapabilityRecordSource } from '../../../model.js';
 import { buildRecord } from '../helpers.js';
-import { P } from '../properties.js';
+import { P, madeIn } from '../properties.js';
 import { A } from './animation-properties.js';
 import { bool, num, str, vec3 } from '../../shared/schema-props.js';
 
@@ -24,12 +24,12 @@ const BLEND_OPTION = { type: 'string', enum: ['Linear', 'Cubic', 'Sinusoidal'], 
 export const ANIM_AUTHORED_2: readonly CapabilityRecordSource[] = [
   buildRecord({ parentTool: T, id: `${T}.create_ik_rig`, action: 'create_ik_rig', family: F,
     summary: 'Create an IK Rig named name in path (default /Game/Retargeting). On UE 5.6 and later, given skeletalMeshPath (or skeletonPath, whose preview mesh is used) it is characterized from the mesh as setup_retargeting does: retarget chains and the pelvis filled in, ready for a retargeter, and an IK Rig already under that name is rebuilt in place. It is saved unless save is false; the reply gives assetPath and saved.', whenToUse: ['IK retargeting source needed.'], whenNotToUse: ['Use create_control_rig.', 'A whole retarget from one character to another is wanted: setup_retargeting builds both rigs and the retargeter.'],
-    inputProps: { name: P.name, path: P.path, skeletonPath: P.skeletonPath, skeletalMeshPath: str('Skeletal mesh the IK Rig is built on; its skeleton is used.'), save: A.save }, required: ['name'],
+    inputProps: { name: P.name, path: madeIn('/Game/Retargeting'), skeletonPath: P.skeletonPath, skeletalMeshPath: str('Skeletal mesh the IK Rig is built on; its skeleton is used.'), save: A.save }, required: ['name'],
     effect: 'write', latency: 'interactive', resources: 'medium', plugins: IK,
     exampleInput: { action: 'create_ik_rig', name: 'IKR_Char', skeletonPath: '/Game/SK_Char' } }),
   buildRecord({ parentTool: T, id: `${T}.create_ik_retargeter`, action: 'create_ik_retargeter', family: F,
     summary: 'Create an IK Retargeter asset named name in path (default /Game/Retargeting) between sourceIKRigPath and targetIKRigPath, each optional (set_retarget_chain_mapping needs both); a rig path that does not load is IK_RIG_NOT_FOUND before anything is made, and a taken path ASSET_ALREADY_EXISTS. On UE 5.6 and later the default retarget ops are added. Saved unless save is false.', whenToUse: ['Animation must be retargeted between two skeletons.'], whenNotToUse: ['Both characters share one skeleton.'],
-    inputProps: { name: P.name, path: P.path, sourceIKRigPath: P.assetPath, targetIKRigPath: P.assetPath, save: A.save },
+    inputProps: { name: P.name, path: madeIn('/Game/Retargeting'), sourceIKRigPath: P.assetPath, targetIKRigPath: P.assetPath, save: A.save },
     required: ['name'], effect: 'write', latency: 'interactive', resources: 'medium', plugins: IK,
     exampleInput: { action: 'create_ik_retargeter', name: 'IKRT_Char', sourceIKRigPath: '/Game/IKR_A', targetIKRigPath: '/Game/IKR_B', save: true } }),
   buildRecord({ parentTool: T, id: `${T}.setup_ik`, action: 'setup_ik', family: F,
@@ -84,7 +84,7 @@ export const ANIM_AUTHORED_2: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'create_pose_library', name: 'PA_Face', sourceAnimationPath: '/Game/Animations/A_FacePoses', poseNames: ['Neutral', 'Smile', 'Blink'] } }),
   buildRecord({ parentTool: T, id: `${T}.create_animation_sequence`, action: 'create_animation_sequence', family: F,
     summary: 'Create an Animation Sequence asset.', whenToUse: ['A keyframed clip is needed.'], whenNotToUse: ['Use create_animation_asset.'],
-    inputProps: { name: P.name, path: P.path, skeletonPath: P.skeletonPath, numFrames: num('Length in frames (default 30).'), frameRate: num('Frames per second (default 30).'), save: A.save },
+    inputProps: { name: P.name, path: madeIn('/Game/Animations'), skeletonPath: P.skeletonPath, numFrames: num('Length in frames (default 30).'), frameRate: num('Frames per second (default 30).'), save: A.save },
     required: ['name'], effect: 'write', latency: 'interactive', resources: 'low', plugins: ESU,
     exampleInput: { action: 'create_animation_sequence', name: 'A_Run', skeletonPath: '/Game/SK_Char', numFrames: 30, frameRate: 30 },
     exampleOutput: { success: true, message: 'Animation sequence created' } }),
@@ -155,7 +155,7 @@ export const ANIM_AUTHORED_2: readonly CapabilityRecordSource[] = [
   buildRecord({ parentTool: T, id: `${T}.create_montage`, action: 'create_montage', family: F,
     topics: ['anim montage', 'montage asset', 'new montage'],
     summary: 'Create a montage asset, optionally from a sequence.', whenToUse: ['A playable montage is needed.'], whenNotToUse: ['Use create_animation_sequence.'],
-    inputProps: { name: P.name, path: P.path, skeletonPath: P.skeletonPath, animationPath: str('Sequence the montage plays; its skeleton is used when skeletonPath is omitted.'), slotName: str('Name of the montage slot (default DefaultSlot).'), save: A.save }, required: ['name'], requiredOneOf: ['skeletonPath', 'animationPath'],
+    inputProps: { name: P.name, path: madeIn('/Game/Animations'), skeletonPath: P.skeletonPath, animationPath: str('Sequence the montage plays; its skeleton is used when skeletonPath is omitted.'), slotName: str('Name of the montage slot (default DefaultSlot).'), save: A.save }, required: ['name'], requiredOneOf: ['skeletonPath', 'animationPath'],
     effect: 'write', latency: 'interactive', resources: 'low', plugins: ESU,
     exampleInput: { action: 'create_montage', name: 'MT_Slash', skeletonPath: '/Game/SK_Char' } }),
   buildRecord({ parentTool: T, id: `${T}.add_montage_section`, action: 'add_montage_section', family: F,

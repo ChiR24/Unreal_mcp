@@ -21,7 +21,7 @@ const OK = schema(OK_PROPS, ['success']);
 
 export const MATERIAL_CREATE_RECORDS: readonly RecordSpec[] = [
   r('create_material', 'material', 'Create a new material asset.',
-    schema({ name: str('Asset name.'), path: str('Package path.'), materialDomain: MATERIAL_DOMAIN, blendMode: BLEND_MODE, shadingModel: SHADING_MODEL, translucencyLightingMode: TRANSLUCENCY_LIGHTING_MODE, twoSided: bool('Two-sided flag.'), save: SAVE }, ['name']),
+    schema({ name: str('Asset name.'), path: str('Folder to make it in (default /Game/Materials).'), materialDomain: MATERIAL_DOMAIN, blendMode: BLEND_MODE, shadingModel: SHADING_MODEL, translucencyLightingMode: TRANSLUCENCY_LIGHTING_MODE, twoSided: bool('Two-sided flag.'), save: SAVE }, ['name']),
     OK, WRITE, WRITE_POLICY, MEDIUM,
     { whenToUse: ['A mesh, surface or effect needs a shader of its own and no material asset exists for it yet.', 'A translucent, unlit or two-sided material is wanted from the start (materialDomain, blendMode, shadingModel, twoSided).'],
       whenNotToUse: ['A variation of an existing material with different parameter values is wanted (use material.create_material_instance).', 'An existing material must be copied as it is (use asset.duplicate).'],
@@ -30,7 +30,8 @@ export const MATERIAL_CREATE_RECORDS: readonly RecordSpec[] = [
   ),
   r('create_material_instance', 'material', 'Create a material instance from a parent material or another instance (a child instance), optionally with its parameter values already set, or several instances (a palette) under one consent.',
     schema({
-      name: str('Instance name.'), parentMaterial: str('The parent, as a /Game path: a Material, or another Material Instance for a child instance.'), savePath: str('Package path for the instance.'), parameters: MATERIAL_PARAMETER_LIST, save: SAVE,
+      name: str('Instance name.'), parentMaterial: str('The parent, as a /Game path: a Material, or another Material Instance for a child instance.'), savePath: str('Folder to make the instance in (default /Game/Materials).'),
+      parameters: { ...MATERIAL_PARAMETER_LIST, description: 'Values it starts with, each {parameterName, parameterType (scalar | vector | texture), value, or texturePath for a texture}. One that does not take is listed under parameters with why and fails the call; the instance stays.' }, save: SAVE,
       instances: {
         type: 'array', minItems: 1, maxItems: 64, items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, 'x-unreal-reflection-boundary': true,
         description: 'Several instances in one call, in place of name: each {name, and any of parentMaterial, savePath, parameters, save}; the call\'s own parentMaterial, savePath and save are every entry\'s defaults. Every entry is reported under instances; the call fails naming any that were not created.',
@@ -39,13 +40,13 @@ export const MATERIAL_CREATE_RECORDS: readonly RecordSpec[] = [
     schema({ ...OK_PROPS, instances: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, 'x-unreal-reflection-boundary': true, description: 'With instances: one entry per instance in order: name, success, error and errorCode when it failed, and what a single create reports (assetPath, parameters).' }, created: { type: 'number', description: 'With instances: how many were created.' } }, ['success']),
     WRITE, WRITE_POLICY, MEDIUM,
     { whenToUse: ['A variation of a base material is needed with new parameter values and no second node graph.', 'An instance should start with scalar, vector or texture overrides already applied (pass parameters).', 'A palette of instances of one parent must be made at once (instances), under one consent instead of one per instance.'],
-      whenNotToUse: ['The material needs its own node graph (use material.create_material).', 'An existing instance needs new values (use material.set_material_parameter); the parent must be a base material, not another instance.'],
+      whenNotToUse: ['The material needs its own node graph (use material.create_material).', 'An existing instance needs new values (use material.set_material_parameter).'],
       topics: ['material instance', 'mi', 'instance material', 'child material', 'make material instance', 'material palette', 'several material instances'], dispatchAction: 'create_material_instance',
       examples: [ex('Instance a base material', { name: 'MI_Base_Rusty', parentMaterial: '/Game/Materials/M_Base', savePath: '/Game/Materials' }, { success: true }),
         ex('Make a palette of instances under one consent', { parentMaterial: '/Game/Materials/M_Toy', savePath: '/Game/Materials/Instances', instances: [{ name: 'MI_Toy_Red', parameters: [{ parameterName: 'Color', parameterType: 'vector', value: [0.8, 0.1, 0.1] }] }, { name: 'MI_Toy_Blue', parameters: [{ parameterName: 'Color', parameterType: 'vector', value: [0.1, 0.2, 0.8] }] }] }, { success: true, created: 2 })] }
   ),
   r('create_material_function', 'material', 'Create a new material function asset.',
-    schema({ name: str('Function name.'), path: str('Package path.'), save: SAVE, description: proseStr('Function description.'), exposeToLibrary: bool('Expose in the material function library.') }, ['name']),
+    schema({ name: str('Function name.'), path: str('Folder to make it in (default /Game/Materials/Functions).'), save: SAVE, description: proseStr('Function description.'), exposeToLibrary: bool('Expose in the material function library.') }, ['name']),
     OK, WRITE, WRITE_POLICY, MEDIUM,
     { whenToUse: ['A chunk of graph logic must be reused by several materials as one node, listed in the function library unless exposeToLibrary is false.'],
       whenNotToUse: ['The logic is used by one material only (build it in that material with material.add_material_node).'],
@@ -53,7 +54,7 @@ export const MATERIAL_CREATE_RECORDS: readonly RecordSpec[] = [
   ),
   r('create_parameter_collection', 'material', 'Create a Material Parameter Collection, values every material that reads it shares, or add parameters to one and set their defaults.',
     schema({
-      name: str('Asset name.'), path: str('Package path.'), save: SAVE,
+      name: str('Asset name.'), path: str('Folder to make it in (default /Game/Materials).'), save: SAVE,
       scalars: arrObj('Scalar parameters, each {name, default}: a name the collection lacks is added, one it has takes the new default (0 when a new one gives none).'),
       vectors: arrObj('Vector parameters, each {name, default}: default as [r, g, b, a] or {r, g, b, a} (alpha 1 when omitted); a name the collection lacks is added, one it has takes the new default.'),
     }, ['name']),
@@ -74,21 +75,21 @@ export const MATERIAL_CREATE_RECORDS: readonly RecordSpec[] = [
         { success: true, assetPath: '/Game/Materials/MPC_Weather.MPC_Weather', created: true, added: ['Wetness', 'WindStrength', 'FogTint'], saved: true })] }
   ),
   r('create_landscape_material', 'material', 'Create a landscape material asset (Surface domain, Opaque by default).',
-    schema({ name: str('Material name.'), path: str('Package path.'), ...PRESET_SETTINGS }, ['name']),
+    schema({ name: str('Material name.'), path: str('Folder to make it in (default /Game/Materials).'), ...PRESET_SETTINGS }, ['name']),
     OK, WRITE, WRITE_POLICY, MEDIUM,
     { whenToUse: ['A material is being made for a landscape; it starts empty (Surface domain, Opaque) and its layers are added afterwards.'],
       whenNotToUse: ['The material exists and only needs assigning to a landscape (use build_environment.sculpt with sculptOp=material).'],
       examples: [ex('Create a terrain material', { name: 'M_Landscape', path: '/Game/Materials/Landscape' }, { success: true })] }
   ),
   r('create_decal_material', 'material', 'Create a decal material asset (DeferredDecal domain, Translucent by default).',
-    schema({ name: str('Material name.'), path: str('Package path.'), ...PRESET_SETTINGS }, ['name']),
+    schema({ name: str('Material name.'), path: str('Folder to make it in (default /Game/Materials).'), ...PRESET_SETTINGS }, ['name']),
     OK, WRITE, WRITE_POLICY, MEDIUM,
     { whenToUse: ['A material is needed to project onto surfaces as a deferred decal, such as scorch marks or stains.'],
       whenNotToUse: ['A decal material already exists and only its blend mode must change (use material.set_material_property).'],
       examples: [ex('Create a decal material', { name: 'M_Decal_Scorch', path: '/Game/Materials/Decals' }, { success: true })] }
   ),
   r('create_post_process_material', 'material', 'Create a post-process material asset (PostProcess domain by default).',
-    schema({ name: str('Material name.'), path: str('Package path.'), ...PRESET_SETTINGS }, ['name']),
+    schema({ name: str('Material name.'), path: str('Folder to make it in (default /Game/Materials).'), ...PRESET_SETTINGS }, ['name']),
     OK, WRITE, WRITE_POLICY, MEDIUM,
     { whenToUse: ['A full-screen effect such as a vignette or color grade needs a post-process domain material.'],
       whenNotToUse: ['A built-in post-process setting such as bloom or exposure is enough (use build_environment.configure_post_process).'],

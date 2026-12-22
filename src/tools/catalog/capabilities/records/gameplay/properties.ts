@@ -9,6 +9,9 @@ import type { JsonObject } from '../../model.js';
 import { bool, num, str, vec3 } from '../shared/schema-props.js';
 
 
+/** The folder a creator puts its asset in, with the one it takes when the call names none (as its handler has it). */
+export const madeIn = (folder: string): JsonObject => str(`Folder the asset is made in (default ${folder}).`);
+
 export const P: PropertyMap = {
   name: str('Name for the created asset or actor.'),
   path: str('Canonical /Game output path for the created asset.'),

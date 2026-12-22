@@ -4,7 +4,7 @@
 import type { CapabilityRecordSource } from '../../../model.js';
 import { buildRecord } from '../helpers.js';
 import { ANY_EDITOR_STATE } from '../../core/builder.js';
-import { P } from '../properties.js';
+import { P, madeIn } from '../properties.js';
 import { A } from './animation-properties.js';
 import { bool, num, str, vec3 } from '../../shared/schema-props.js';
 
@@ -24,7 +24,7 @@ export const ANIM_AUTHORED_1: readonly CapabilityRecordSource[] = [
   buildRecord({ parentTool: T, id: `${T}.create_animation_blueprint`, action: 'create_animation_blueprint', family: F,
     topics: ['anim blueprint', 'abp', 'animation bp', 'anim graph', 'animbp'],
     summary: 'Create an Animation Blueprint asset.', whenToUse: W, whenNotToUse: ['A SkeletalMesh suffices.'],
-    inputProps: { name: P.name, path: P.path, skeletonPath: P.skeletonPath, skeletalMeshPath: A.meshSkeleton, parentClass: A.abpParentClass, save: A.save },
+    inputProps: { name: P.name, path: madeIn('/Game/Blueprints'), skeletonPath: P.skeletonPath, skeletalMeshPath: A.meshSkeleton, parentClass: A.abpParentClass, save: A.save },
     required: ['name'], effect: 'write', latency: 'interactive', resources: 'medium', plugins: CR_ESU,
     outputProps: { assetPath: P.assetPath }, outputRequired: ['assetPath'],
     exampleInput: { action: 'create_animation_blueprint', name: 'ABP_Char', skeletonPath: '/Game/SK_Char', parentClass: 'AnimInstance' }, exampleOutput: { success: true, message: 'Animation Blueprint created', assetPath: '/Game/ABP_Char' } }),
@@ -40,19 +40,19 @@ export const ANIM_AUTHORED_1: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'create_anim_blueprint', name: 'ABP_Char', skeletonPath: '/Game/SK_Char' } }),
   buildRecord({ parentTool: T, id: `${T}.create_blend_space`, action: 'create_blend_space', family: F,
     summary: 'Create a 2D Blend Space for skeletonPath (required) as name in path (default /Game/Animations) and save it: horizontal axis horizontalAxisName (Direction, -180 to 180 by default), vertical verticalAxisName (Speed, 0 to 600), 4 grid divisions each; add_blend_sample places animations on it. A blend space already there is kept as it is and answered with existingAsset and the axes it has (set_axis_settings changes them); another asset there is ASSET_TYPE_MISMATCH. The reply gives assetPath and saved.', whenToUse: W, whenNotToUse: ['Use create_blend_space_1d for one axis.'],
-    inputProps: { name: P.name, path: P.path, skeletonPath: P.skeletonPath, ...BS_2D_AXES, save: A.save }, required: ['name', 'skeletonPath'],
+    inputProps: { name: P.name, path: madeIn('/Game/Animations'), skeletonPath: P.skeletonPath, ...BS_2D_AXES, save: A.save }, required: ['name', 'skeletonPath'],
     effect: 'write', latency: 'interactive', resources: 'low', plugins: ESU,
     outputProps: { assetPath: P.assetPath }, outputRequired: [],
     exampleInput: { action: 'create_blend_space', name: 'BS_Locomotion', skeletonPath: '/Game/SK_Char' }, exampleOutput: { success: true, message: 'Blend Space created', assetPath: '/Game/BS_Locomotion' } }),
   buildRecord({ parentTool: T, id: `${T}.create_blend_space_1d`, action: 'create_blend_space_1d', family: F,
     summary: 'Create a 1D Blend Space for skeletonPath (required) as name in path (default /Game/Animations) and save it: one axis, axisName (Speed by default) from axisMin to axisMax (0 to 600), 4 grid divisions. A blend space already there is kept as it is and answered with existingAsset and the axis it has (set_axis_settings changes it); another asset there is ASSET_TYPE_MISMATCH. The reply gives assetPath and saved.', whenToUse: ['A single-axis blend is needed.'], whenNotToUse: ['Use create_blend_space for 2D.'],
-    inputProps: { name: P.name, path: P.path, skeletonPath: P.skeletonPath, axisName: str('Axis label (default Speed).'), axisMin: num('Axis minimum (default 0).'), axisMax: num('Axis maximum (default 600).'), save: A.save }, required: ['name', 'skeletonPath'],
+    inputProps: { name: P.name, path: madeIn('/Game/Animations'), skeletonPath: P.skeletonPath, axisName: str('Axis label (default Speed).'), axisMin: num('Axis minimum (default 0).'), axisMax: num('Axis maximum (default 600).'), save: A.save }, required: ['name', 'skeletonPath'],
     effect: 'write', latency: 'interactive', resources: 'low', plugins: ESU,
     outputProps: { assetPath: P.assetPath }, outputRequired: [],
     exampleInput: { action: 'create_blend_space_1d', name: 'BS1D_Speed', skeletonPath: '/Game/SK_Char' }, exampleOutput: { success: true, message: 'Blend Space 1D created', assetPath: '/Game/BS1D_Speed' } }),
   buildRecord({ parentTool: T, id: `${T}.create_blend_space_2d`, action: 'create_blend_space_2d', family: F,
     summary: 'Create a 2D Blend Space, as create_blend_space does: skeletonPath required, horizontal axis Direction -180 to 180 and vertical Speed 0 to 600 unless given, saved; one already there is kept and answered with existingAsset and its axes.', whenToUse: ['A two-axis blend is needed.'], whenNotToUse: ['Use create_blend_space_1d for one axis.'],
-    inputProps: { name: P.name, path: P.path, skeletonPath: P.skeletonPath, ...BS_2D_AXES, save: A.save }, required: ['name', 'skeletonPath'],
+    inputProps: { name: P.name, path: madeIn('/Game/Animations'), skeletonPath: P.skeletonPath, ...BS_2D_AXES, save: A.save }, required: ['name', 'skeletonPath'],
     effect: 'write', latency: 'interactive', resources: 'low', plugins: ESU,
     outputProps: { assetPath: P.assetPath }, outputRequired: [],
     exampleInput: { action: 'create_blend_space_2d', name: 'BS2D_DirSpeed', skeletonPath: '/Game/SK_Char' }, exampleOutput: { success: true, message: 'Blend Space 2D created', assetPath: '/Game/BS2D_DirSpeed' } }),
@@ -69,7 +69,7 @@ export const ANIM_AUTHORED_1: readonly CapabilityRecordSource[] = [
       boneTracks: [{ boneName: 'spine_01', frames: [{ frame: 0, rotationDelta: { pitch: 0, yaw: 0, roll: 0 } }, { frame: 15, rotationDelta: { pitch: 0, yaw: 0, roll: 20 } }, { frame: 30, rotationDelta: { pitch: 0, yaw: 0, roll: 0 } }] }] } }),
   buildRecord({ parentTool: T, id: `${T}.create_aim_offset`, action: 'create_aim_offset', family: F,
     summary: 'Create an Aim Offset for skeletonPath (required) as name in path (default /Game/Animations) and save it, with the axes aim offsets use: Yaw -180 to 180 and Pitch -90 to 90, 4 grid divisions each (set_axis_settings changes them). Its samples are additive rotation-offset (mesh space) poses, added with add_aim_offset_sample. A taken name is refused. The reply gives assetPath and saved.', whenToUse: ['Aim blending by look direction is needed.'], whenNotToUse: ['Use a blend space.'],
-    inputProps: { name: P.name, path: P.path, skeletonPath: P.skeletonPath, save: A.save }, required: ['name', 'skeletonPath'],
+    inputProps: { name: P.name, path: madeIn('/Game/Animations'), skeletonPath: P.skeletonPath, save: A.save }, required: ['name', 'skeletonPath'],
     effect: 'write', latency: 'interactive', resources: 'low', plugins: ESU,
     outputProps: { assetPath: P.assetPath }, outputRequired: [],
     exampleInput: { action: 'create_aim_offset', name: 'AO_Aim', skeletonPath: '/Game/SK_Char' }, exampleOutput: { success: true, message: 'Aim Offset created', assetPath: '/Game/AO_Aim' } }),
@@ -145,7 +145,7 @@ export const ANIM_AUTHORED_1: readonly CapabilityRecordSource[] = [
     summary: 'Create a Control Rig Blueprint at path/name (path default /Game/ControlRigs), from skeletalMeshPath or skeletonPath when given, saved unless save is false. UE 5.5 and later build the rig for that mesh (modularRig makes a Modular Rig); 5.1 to 5.4 only set the preview mesh and ignore modularRig; UE 5.0 answers NOT_SUPPORTED. The reply\'s assetPath is where the asset landed.',
     whenToUse: ['A rig is needed for procedural animation or IK driven from controls (Control Rig).'],
     whenNotToUse: ['Retargeting or a plain IK chain (use create_ik_rig).', 'The rig exists and needs its graph, bones or controls (use edit_control_rig).'],
-    inputProps: { name: P.name, path: P.path, skeletonPath: P.skeletonPath, skeletalMeshPath: str('Skeletal mesh to build the rig from; wins over skeletonPath.'), modularRig: bool('Create a Modular Rig (UE 5.5+; older engines report modularRig false).'), save: A.save }, required: ['name'],
+    inputProps: { name: P.name, path: madeIn('/Game/ControlRigs'), skeletonPath: P.skeletonPath, skeletalMeshPath: str('Skeletal mesh to build the rig from; wins over skeletonPath.'), modularRig: bool('Create a Modular Rig (UE 5.5+; older engines report modularRig false).'), save: A.save }, required: ['name'],
     effect: 'write', latency: 'interactive', resources: 'medium', plugins: ['ControlRig', 'RigVM', 'EditorScriptingUtilities'],
     exampleInput: { action: 'create_control_rig', name: 'CR_Char', skeletonPath: '/Game/SK_Char' } }),
   // A Control Rig could be created but its graph and hierarchy could not be edited or read.

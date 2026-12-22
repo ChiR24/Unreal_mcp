@@ -33,7 +33,7 @@ export const NP: PropertyMap = {
   blueprintPath: P.blueprintPath,
   actorName: P.actorName,
   lootTablePath: P.lootTablePath,
-  folder: str('Canonical /Game folder that receives the created asset.'),
+  folder: str('Folder the asset is made in (default /Game/Interactables; for a trigger /Game/Triggers, for the interface /Game/Interfaces).'),
   componentName: str('Name for the component added to the Blueprint.'),
   traceDistance: num('Interaction trace distance in world units.'),
   traceType: str('Free-text name stored in the TraceType Name variable of the Blueprint (default sphere). It does not choose or change a trace shape: the shape comes from the sphere and box components, which traceDistance and traceRadius resize.'),

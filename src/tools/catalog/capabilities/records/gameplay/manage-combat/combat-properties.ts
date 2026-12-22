@@ -13,21 +13,21 @@ const choice = (values: readonly string[], description: string): JsonObject => (
 
 export const C = {
   // Weapon base — WeaponCore.cpp, WeaponStats.cpp
-  baseDamage: num('Base damage per shot.'),
-  fireRate: num('Rate of fire in rounds per minute.'),
-  range: num('Effective weapon range in world units.'),
-  spread: num('Base spread cone in degrees.'),
+  baseDamage: num('Base damage per shot (default 25).'),
+  fireRate: num('Rate of fire in rounds per minute (default 600).'),
+  range: num('Effective weapon range in world units (default 10000).'),
+  spread: num('Base spread cone in degrees (default 2).'),
   weaponMeshPath: str('Canonical /Game weapon static or skeletal mesh path.'),
 
   projectileClass: str('The projectile the weapon shoots: its Blueprint path (/Game/Weapons/BP_Bullet) or class path.'),
-  projectileSpeed: num('Projectile launch/travel speed.'),
+  projectileSpeed: num('Projectile launch/travel speed (a new projectile, or a weapon set to fire one, takes 5000).'),
 
 
   // Projectiles — Projectiles.cpp
   projectileGravityScale: num('Gravity scale applied to the projectile.'),
   projectileLifespan: num('Projectile lifetime in seconds.'),
   projectileMeshPath: str('Canonical /Game projectile mesh path.'),
-  collisionRadius: num('Projectile collision sphere radius.'),
+  collisionRadius: num('Projectile collision sphere radius (a new projectile takes 5).'),
   bounceEnabled: bool('Enable projectile bouncing on impact.'),
   bounceVelocityRatio: num('Fraction of velocity retained on bounce (0-1).'),
   homingEnabled: bool('Enable homing behaviour.'),

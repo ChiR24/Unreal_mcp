@@ -4,7 +4,7 @@
  */
 import type { CapabilityRecordSource } from '../../../model.js';
 import { IP, inventoryRecord } from './schema.js';
-import { P } from '../properties.js';
+import { P, madeIn } from '../properties.js';
 
 export const INVENTORY_RECORDS: readonly CapabilityRecordSource[] = [
   inventoryRecord({
@@ -133,7 +133,7 @@ export const INVENTORY_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['Ingredients or requirements must be added to an existing recipe (use manage_inventory.configure_crafting).'],
     inputProps: {
       name: IP.name,
-      path: IP.path,
+      path: madeIn('/Game/Data/Recipes'),
       outputItemPath: IP.outputItemPath,
       outputQuantity: IP.outputQuantity,
       craftTime: IP.craftTime,
@@ -152,7 +152,7 @@ export const INVENTORY_RECORDS: readonly CapabilityRecordSource[] = [
     summary: 'Create a crafting station Blueprint asset.',
     whenToUse: ['A crafting station Blueprint is needed with a station mesh and an interaction box.'],
     whenNotToUse: ['An actor Blueprint with a different component set is needed (use blueprint.create).'],
-    inputProps: { name: IP.name, path: IP.path, stationType: IP.stationType, save: IP.save },
+    inputProps: { name: IP.name, path: madeIn('/Game/Blueprints/CraftingStations'), stationType: IP.stationType, save: IP.save },
     required: ['name'],
     exampleInput: { action: 'create_crafting_station', name: 'BP_Forge', stationType: 'Basic' },
   }),
@@ -170,7 +170,7 @@ export const INVENTORY_RECORDS: readonly CapabilityRecordSource[] = [
     summary: 'Create an item data asset.',
     whenToUse: ['A new item is needed as a data asset that item settings, loot entries and recipes can point at.'],
     whenNotToUse: ['The item already exists and only its properties, icon, stacking or category change (use manage_inventory.configure_item).'],
-    inputProps: { name: IP.name, path: IP.path, save: IP.save },
+    inputProps: { name: IP.name, path: madeIn('/Game/Items'), save: IP.save },
     required: ['name'],
     exampleInput: { action: 'create_item_data_asset', name: 'DA_Potion', path: '/Game/Items' },
   }),

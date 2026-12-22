@@ -63,6 +63,17 @@ const a = (action: string, summary: string, params: readonly string[], required:
   return params.includes('save') ? withInputProps(record, { save: SAVE }) : record;
 };
 
+// The folder under /Game/Audio each creator uses when the call names none, as its handler has it.
+const MADE_IN: Readonly<Record<string, string>> = {
+  create_attenuation_settings: 'Attenuation', create_sound_concurrency: 'Concurrency', create_dialogue_voice: 'Dialogue', create_dialogue_wave: 'Dialogue',
+  create_metasound: 'MetaSounds', create_reverb_effect: 'Effects', create_source_effect_chain: 'Effects', create_submix_effect: 'Effects',
+  create_sound_class: 'Classes', create_sound_cue: 'Cues', create_sound_mix: 'Mixes',
+};
+const saysWhere = (record: CapabilityRecordSource): CapabilityRecordSource => {
+  const folder = MADE_IN[record.id.slice(T.length + 1)];
+  return folder ? withInputProps(record, { path: { type: 'string', description: `Folder the asset is made in (default /Game/Audio/${folder}).` } }) : record;
+};
+
 export const AUDIO_AUTHORING_RECORDS: readonly CapabilityRecordSource[] = [
   a('add_cue_node', 'Add a node to a Sound Cue graph: wave_player (wavePath), mixer, random, modulator (volume, pitch), looping (indefinite, loopCount), attenuation (attenuationPath), concatenator, delay (delay), switch or branch.',
     ['assetPath', 'nodeType', 'wavePath', 'volume', 'pitch', 'indefinite', 'loopCount', 'attenuationPath', 'delay', 'save'], ['assetPath', 'nodeType'], ['nodeId'], ['nodeId']),
@@ -167,4 +178,4 @@ export const AUDIO_AUTHORING_RECORDS: readonly CapabilityRecordSource[] = [
   withInputProps(a('set_sound_attenuation', 'Create a Sound Attenuation asset name in path (default /Game/Audio/Attenuation): innerRadius (default 400), falloffDistance (default 3600), attenuationShape Sphere (the default), Capsule, Box (sized per axis with extent) or Cone, and falloffMode Linear (the default), Logarithmic, Inverse or NaturalSound; another shape or mode is refused. An asset already at the path is ASSET_ALREADY_EXISTS (change one with configure_distance_attenuation). Saved unless save is false; the reply reads the values back.', ['name', 'path', 'innerRadius', 'falloffDistance', 'attenuationShape', 'falloffMode', 'save'], ['name'], ['assetPath'], ['assetPath']), {
     extent: BOX_EXTENT,
   }),
-];
+].map(saysWhere);
