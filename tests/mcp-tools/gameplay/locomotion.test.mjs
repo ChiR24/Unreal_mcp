@@ -6,6 +6,8 @@
 // turn), on a slope and on stairs up and down, solved by the engine's Full Body IK, and the oracle proves each written
 // clip: no planted sample skates, every held point within 1 cm of its target and on its ground.
 // A clip made for a hill and read on flat ground plants no foot: it fails, told apart from skating, with the reason.
+// Each written clip reads back as solved; one keyed at 100 Hz from the 30 fps walk keeps the walk's length instead of
+// playing its keys at 30 fps; a second lock over the first replaces its clip and IK Rig; an 80 s clip is past the cap.
 // (tests/mcp-tools/gameplay/locomotion.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -15,6 +17,7 @@ const DIR = `/Game/MCPTest/Locomotion_${ts}`;
 const TUTORIAL = '/Engine/Tutorial/SubEditors/TutorialAssets/Character';
 const WALK = `${TUTORIAL}/Tutorial_Walk_Fwd`;
 const IDLE = `${TUTORIAL}/Tutorial_Idle`;
+const HUMAN = `${TUTORIAL}/TutorialTPP`;
 
 const proved = (label) => [
   { path: 'structuredContent.result.verdict', equals: 'pass', label },
@@ -23,6 +26,7 @@ const proved = (label) => [
   { path: 'structuredContent.result.rules.reach.pass', equals: true, label: 'every held point within 1 cm of its target' },
   { path: 'structuredContent.result.rules.ground.pass', equals: true, label: 'planted points on their ground' },
   { path: 'structuredContent.result.saved', equals: true, label: 'the sequence and its IK Rig saved' },
+  { path: 'structuredContent.result.rules.written.pass', equals: true, label: 'the written clip read back at its keys is the solve' },
 ];
 
 const testCases = [
@@ -53,7 +57,22 @@ const testCases = [
     { path: 'structuredContent.result.coverage.sectors', equals: 4, label: 'four sectors' },
     { path: 'structuredContent.result.coverage.rings', length: 2, label: 'the two rings asked' },
   ] },
-  { scenario: 'COMPILE: the walk\'s feet held on flat ground', toolName: 'animation_physics', arguments: { action: 'compile_foot_lock', animationPath: WALK, outputPath: `${DIR}/Walk_Flat` }, expected: 'success', awaitTask: true, timeoutMs: 600000, assertions: proved('proved on flat ground') },
+  { scenario: 'COMPILE: the walk\'s feet held on flat ground', toolName: 'animation_physics', arguments: { action: 'compile_foot_lock', animationPath: WALK, outputPath: `${DIR}/Walk_Flat` }, expected: 'success', awaitTask: true, timeoutMs: 600000, assertions: [
+    ...proved('proved on flat ground'),
+    { path: 'structuredContent.result.replaced', equals: false, label: 'nothing there to replace' },
+  ] },
+  { scenario: 'COMPILE AGAIN: the flat walk over its own output replaces its clip and its IK Rig', toolName: 'animation_physics', arguments: { action: 'compile_foot_lock', animationPath: WALK, outputPath: `${DIR}/Walk_Flat` }, expected: 'success', awaitTask: true, timeoutMs: 600000, assertions: [
+    ...proved('proved again'),
+    { path: 'structuredContent.result.replaced', equals: true, label: 'the first clip replaced' },
+    { path: 'structuredContent.result.ikRigReplaced', equals: true, label: 'its IK Rig replaced' },
+    { path: 'structuredContent.result.ikRigPath', includes: `${DIR}/Walk_Flat_IKRig`, label: 'the rig beside the clip' },
+  ] },
+  { scenario: 'COMPILE: the 30 fps walk keyed at 100 Hz, neither a multiple nor a factor of its rate, keeps its length', toolName: 'animation_physics', arguments: { action: 'compile_foot_lock', animationPath: WALK, outputPath: `${DIR}/Walk_100Hz`, keyRate: 100 }, expected: 'success', awaitTask: true, timeoutMs: 600000, assertions: [
+    { path: 'structuredContent.result.keyRate', equals: 100, label: 'keyed at 100 Hz' },
+    { path: 'structuredContent.result.keys', equals: 184, label: 'the walk\'s 55 frames at 30 fps, 1.833 s, in keys at 100 Hz' },
+    { path: 'structuredContent.result.seconds', approximately: 1.833, tolerance: 0.006, label: 'the walk\'s length within half a key, not its keys played at 30 fps' },
+    { path: 'structuredContent.result.rules.written.pass', equals: true, label: 'the written clip read back at its keys is the solve' },
+  ] },
   { scenario: 'COMPILE: the walk turning right at 60 degrees a second, banked', toolName: 'animation_physics', arguments: { action: 'compile_foot_lock', animationPath: WALK, outputPath: `${DIR}/Walk_Turn`, turnRateDeg: 60 }, expected: 'success', awaitTask: true, timeoutMs: 600000, assertions: [
     ...proved('proved turning'),
     { path: 'structuredContent.result.rules.bank.pass', equals: true, label: 'the trunk leans into the turn as asked' },
@@ -84,6 +103,8 @@ const testCases = [
     { path: 'structuredContent.result.rules.skate.failed', equals: 0, label: 'held where it lands' },
   ] },
   { scenario: 'ERROR: a foot lock of a clip that is not there', toolName: 'animation_physics', arguments: { action: 'compile_foot_lock', animationPath: `${DIR}/Missing` }, expected: 'error|ASSET_NOT_FOUND' },
+  { scenario: 'Setup: an 80 s clip on the walk\'s skeleton', toolName: 'animation_physics', arguments: { action: 'create_animation_sequence', name: 'Long', path: DIR, skeletonPath: `${TUTORIAL}/TutorialTPP_Skeleton`, numFrames: 2400, frameRate: 30 }, expected: 'success', timeoutMs: 120000 },
+  { scenario: 'ERROR: a foot lock of 80 s read at 120 Hz is past the key cap, refused before the solve', toolName: 'animation_physics', arguments: { action: 'compile_foot_lock', animationPath: `${DIR}/Long`, skeletalMeshPath: HUMAN }, expected: 'error|TOO_MANY_KEYS', timeoutMs: 120000 },
   { scenario: 'ERROR: a foot lock written outside /Game', toolName: 'animation_physics', arguments: { action: 'compile_foot_lock', animationPath: WALK, outputPath: '/Engine/Walk_Bad' }, expected: 'error|INVALID_PATH' },
   { scenario: 'ERROR: an audit of nothing', toolName: 'animation_physics', arguments: { action: 'audit_locomotion' }, expected: 'error|MISSING_PARAMETER' },
   { scenario: 'Cleanup: the assets', toolName: 'manage_asset', arguments: { action: 'delete', paths: [DIR] }, expected: 'success', timeoutMs: 60000 },

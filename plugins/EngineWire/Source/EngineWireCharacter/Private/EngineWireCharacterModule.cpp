@@ -20,6 +20,7 @@
 #include "Sculpt/McpSculpt.h"
 #include "Stylized/McpStylized.h"
 #include "McpActionPack.h"
+#include "McpCharWork.h"
 #include "Modules/ModuleManager.h"
 
 class FEngineWireCharacterModule final : public IModuleInterface
@@ -32,6 +33,8 @@ public:
 	}
 	virtual void ShutdownModule() override
 	{
+		// Compiles still running stop and answer before the code they run goes.
+		McpCharWork::Drain();
 		AnimationPhysics.Unregister();
 		Geometry.Unregister();
 	}

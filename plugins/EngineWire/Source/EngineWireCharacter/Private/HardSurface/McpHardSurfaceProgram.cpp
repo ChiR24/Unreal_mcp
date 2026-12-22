@@ -4,12 +4,6 @@
 #include "HardSurface/McpHardSurface.h"
 
 #include "Dom/JsonObject.h"
-#include "Domains/Geometry/Spatial/McpSpatialMeshes.h"
-#include "Engine/StaticMesh.h"
-#include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
-#include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
-#include "Foundation/HandlerUtils/McpHandlerUtils.h"
-
 
 namespace McpHardSurface
 {
@@ -40,24 +34,41 @@ double Extrude(double Planar, double Axial)
 	const double OX = FMath::Max(Planar, 0.0), OY = FMath::Max(Axial, 0.0);
 	return FMath::Min(FMath::Max(Planar, Axial), 0.0) + FMath::Sqrt(OX * OX + OY * OY);
 }
-
-McpSpatial::FMesh Placed(const McpSpatial::FMesh& Local, const FTransform& Placement)
-{
-	McpSpatial::FMesh Out = Local;
-	for (FVector3d& P : Out.Positions) P = Placement.TransformPosition(P);
-	return Out;
-}
 } // namespace
 
-bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, FString& OutCode)
+bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, FString& OutCode, const std::atomic<bool>* Stop, TFunctionRef<bool(int64 Triangles, FString& OutError, FString& OutCode)> Admit)
 {
 	Out.Reset();
+	int64 Handed = 0;
+	// What the parts after each one hand the booleans, as admitted before the program was expanded.
+	TArray<int64> Rest;
+	Rest.SetNumZeroed(Program.Parts.Num() + 1);
+	for (int32 I = Program.Parts.Num() - 1; I >= 0; --I)
+	{
+		const FPart& Part = Program.Parts[I];
+		Rest[I] = Rest[I + 1] + int64(Part.Count) * Part.RadialCount * PartTriangles(Part, Program.Tolerance);
+	}
+	// More than MaxProgramTriangles handed to the booleans by the parts up to one (its mesh parts as repaired): refused.
+	auto OverBudget = [&OutError, &OutCode](int64 Count, const FPart& Part)
+	{
+		if (Count <= MaxProgramTriangles) return false;
+		OutError = FString::Printf(TEXT("The program hands the booleans %lld triangles by %s, its mesh parts as repaired; at most %lld a program, which the booleans hold at once: raise tolerance, lower a cage's levels, or repeat fewer parts. Nothing was built."),
+			Count, *Part.Name, MaxProgramTriangles);
+		OutCode = TEXT("BUDGET_EXCEEDED");
+		return true;
+	};
 	for (int32 PartIndex = 0; PartIndex < Program.Parts.Num(); ++PartIndex)
 	{
+		if (Stop && Stop->load(std::memory_order_relaxed))
+		{
+			OutError = TEXT("the program was cancelled before its parts were tessellated");
+			OutCode = TEXT("CANCELLED");
+			return false;
+		}
 		const FPart& Part = Program.Parts[PartIndex];
 		McpSpatial::FMesh Local;
 		double Chord = 0.0;
-		TSharedPtr<McpSpatial::FWindingNumber> Surface;
+		TSharedPtr<McpSpatial::FWindingNumber, ESPMode::ThreadSafe> Surface;
 		switch (Part.Shape)
 		{
 		case EShape::Box: Local = MakeBox(Part.Size, Part.Bevel, Program.Tolerance, Chord); break;
@@ -100,35 +111,58 @@ bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, 
 				return false;
 			}
 			Local = SubdivideCage(Cage, Part.Levels);
-			Surface = MakeShared<McpSpatial::FWindingNumber>();
-			Surface->Build(Local.Positions, Local.Indices);
+			Surface = MakeShared<McpSpatial::FWindingNumber, ESPMode::ThreadSafe>();
+			Surface->Build(Local.Positions, Local.Indices, 2.0, 2, Stop);
 			break;
 		}
 		case EShape::Mesh:
 		{
-#if MCP_HAS_FULL_GEOMETRY_SCRIPT
-			FString Why;
-			if (!McpSpatialMeshes::ReadStaticMesh(Part.StaticMesh, FTransform::Identity, Local, Why))
+			// Read on the game thread before the work began (ReadMeshParts): no object is touched here.
+			if (!Part.MeshData.IsValid())
 			{
-				OutError = FString::Printf(TEXT("%s: %s"), *Part.Name, *Why);
+				OutError = FString::Printf(TEXT("%s: %s was not read"), *Part.Name, *Part.MeshPath);
 				OutCode = TEXT("OPERAND_UNREADABLE");
 				return false;
 			}
+			Local = *Part.MeshData;
 			const McpSpatial::FResult Valid = McpSpatial::Validate(Local);
 			if (!Valid.bOk || Valid.Volume <= 0.0)
 			{
+				// The exact repair fills a hole of k edges with k - 2 triangles over its own corners: the memory of the
+				// repaired copies is asked for at that bound before it runs, then for the count it gave (Admit below).
+				// A check that did not finish (stopped, out of memory, a mesh it cannot read) counts no edges: it ends the
+				// part here instead of admitting and repairing on a count of 0.
+				const McpSpatial::FTopology Checked = McpSpatial::Analyze(Local, 0.0, false, Stop);
+				if (!Checked.ErrorCode.IsEmpty())
+				{
+					OutError = FString::Printf(TEXT("%s (%s) could not be checked for its repair: %s"), *Part.Name, *Part.MeshPath, *Checked.Error);
+					OutCode = Checked.ErrorCode == TEXT("INVALID_ARGUMENT") ? FString(TEXT("OPERAND_UNREADABLE")) : Checked.ErrorCode;
+					return false;
+				}
+				const int64 Open = Checked.BoundaryEdges;
+				if (!Admit(Handed + int64(Part.Count) * Part.RadialCount * (Local.NumTriangles() + Open) + Rest[PartIndex + 1], OutError, OutCode)) return false;
 				McpSpatial::FRepairOptions Options;
 				Options.Mode = McpSpatial::ERepairMode::Exact;
 				Options.SolidifyThickness = 0.0;
+				// What the program can still take of this part's copies bounds the repair's union of shells that pass
+				// through each other, before the union runs and before its result is measured.
+				Options.MaxOutputTriangles = int32(FMath::Clamp<int64>((MaxProgramTriangles - Handed) / (int64(Part.Count) * Part.RadialCount), 1, MAX_int32));
 				McpSpatial::FMesh Repaired;
 				McpSpatial::FRepairReport Report;
 				if (!McpSpatial::Repair(Local, Options, Repaired, Report))
 				{
-					OutError = FString::Printf(TEXT("%s (%s) is not a closed manifold and the exact repair could not close it: %s"), *Part.Name, *Part.MeshPath, *Report.Error);
-					OutCode = TEXT("NOT_REPAIRABLE_EXACTLY");
+					const bool bLarge = Report.ErrorCode == TEXT("RESULT_TOO_LARGE");
+					OutError = bLarge ? FString::Printf(TEXT("%s (%s) is not a closed manifold, and its exact repair would hand the booleans more than the program can take (at most %lld triangles a program): %s. Nothing was built."),
+						*Part.Name, *Part.MeshPath, MaxProgramTriangles, *Report.Error)
+						: FString::Printf(TEXT("%s (%s) is not a closed manifold and the exact repair could not close it: %s"), *Part.Name, *Part.MeshPath, *Report.Error);
+					OutCode = bLarge ? TEXT("BUDGET_EXCEEDED") : TEXT("NOT_REPAIRABLE_EXACTLY");
 					return false;
 				}
 				Local = MoveTemp(Repaired);
+				// The copies as the repair left them (closing shells that pass through each other unions them, which can add
+				// more than the holes' bound): checked and asked for before anything more is built for them.
+				const int64 AsRepaired = Handed + int64(Part.Count) * Part.RadialCount * Local.NumTriangles();
+				if (OverBudget(AsRepaired, Part) || !Admit(AsRepaired + Rest[PartIndex + 1], OutError, OutCode)) return false;
 			}
 			// Keep only the positions: the program gives every part the same corner layout.
 			McpSpatial::FMesh Bare;
@@ -136,17 +170,23 @@ bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, 
 			Bare.Indices = Local.Indices;
 			Local = MoveTemp(Bare);
 			FillCornerProps(Local);
-			Surface = MakeShared<McpSpatial::FWindingNumber>();
-			Surface->Build(Local.Positions, Local.Indices);
-#else
-			OutError = TEXT("mesh parts need Geometry Script");
-			OutCode = TEXT("GEOMETRY_SCRIPT_UNAVAILABLE");
-			return false;
-#endif
+			Surface = MakeShared<McpSpatial::FWindingNumber, ESPMode::ThreadSafe>();
+			Surface->Build(Local.Positions, Local.Indices, 2.0, 2, Stop);
 			break;
 		}
 		}
 		Local.TriGroups.Init(Part.Material, Local.NumTriangles());
+		// The budget once more on what the booleans are handed.
+		Handed += int64(Part.Count) * Part.RadialCount * Local.NumTriangles();
+		if (OverBudget(Handed, Part)) return false;
+		if (Stop && Stop->load(std::memory_order_relaxed))
+		{
+			OutError = TEXT("the program was cancelled before its parts were tessellated");
+			OutCode = TEXT("CANCELLED");
+			return false;
+		}
+		// Tessellated once: every copy shares it and says only where it goes (the booleans place it as they read it).
+		const TSharedPtr<const McpSpatial::FMesh, ESPMode::ThreadSafe> Shared = MakeShared<McpSpatial::FMesh, ESPMode::ThreadSafe>(MoveTemp(Local));
 		for (int32 R = 0; R < Part.RadialCount; ++R)
 		{
 			const FQuat Turn(FVector(Part.RadialAxis), 2.0 * PI * R / Part.RadialCount);
@@ -158,14 +198,15 @@ bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, 
 				// Turn the linear copy about the radial axis through the radial centre.
 				const FTransform About = FTransform(-Part.RadialCenter) * FTransform(Turn) * FTransform(Part.RadialCenter);
 				Instance.Placement = Linear * About;
-				Instance.Mesh = Placed(Local, Instance.Placement);
+				Instance.Local = Shared;
 				Instance.ChordError = Chord;
 				Instance.Surface = Surface;
 				Out.Add(MoveTemp(Instance));
 			}
 		}
 	}
-	return true;
+	// What the booleans and the proof are handed, as tessellated and repaired.
+	return Admit(Handed, OutError, OutCode);
 }
 
 double PrimitiveDistance(const FPart& Part, const FInstance& Instance, const FVector3d& Q)

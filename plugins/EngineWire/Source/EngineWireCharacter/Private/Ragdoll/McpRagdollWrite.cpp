@@ -27,11 +27,11 @@ namespace McpRagdoll
 {
 using namespace McpAutoRig;
 
-namespace
+FVector3d WrittenHalves(const FJoint& J)
 {
-// The hard half range written for an axis the joint plan gives none, when another axis of the joint has one.
-constexpr double LockedRangeDeg = 1.0;
-} // namespace
+	if (FMath::Max3(J.Swing1, J.Swing2, J.Twist) < 0.5) return FVector3d::ZeroVector;
+	return FVector3d(FMath::Max(J.Twist, LockedRangeDeg), FMath::Max(J.Swing1, LockedRangeDeg), FMath::Max(J.Swing2, LockedRangeDeg));
+}
 
 UPhysicsAsset* WriteRagdoll(const FTarget& T, const FCompiled& Compiled, const TArray<FJoint>& Joints, const TArray<FProfile>& Profiles, UPackage* Package,
 	TArray<TSharedPtr<FJsonValue>>& BodyRows, TArray<TSharedPtr<FJsonValue>>& JointRows)
@@ -115,12 +115,12 @@ UPhysicsAsset* WriteRagdoll(const FTarget& T, const FCompiled& Compiled, const T
 		// the other axes once the frames sit far from zero, as a hinge's do (its rest is the edge of a range centred
 		// on the frame): an elbow twisting at rest then swings sideways by tens of degrees under a "locked" swing2.
 		// A limit of a degree goes through the swing-twist decomposition the limited axes use, and holds.
-		const bool bAnyRange = FMath::Max3(J.Swing1, J.Swing2, J.Twist) >= 0.5;
-		auto Motion = [bAnyRange](double Half) { return Half < 0.5 && !bAnyRange ? ACM_Locked : ACM_Limited; };
-		auto Limit = [bAnyRange](double Half) { return bAnyRange ? FMath::Max(Half, LockedRangeDeg) : Half; };
-		C.SetAngularSwing1Limit(Motion(J.Swing1), Limit(J.Swing1));
-		C.SetAngularSwing2Limit(Motion(J.Swing2), Limit(J.Swing2));
-		C.SetAngularTwistLimit(Motion(J.Twist), Limit(J.Twist));
+		// The halves come from WrittenHalves, which stage 4b judges the clips' keys against.
+		const FVector3d Half = WrittenHalves(J);
+		const EAngularConstraintMotion Motion = Half.IsZero() ? ACM_Locked : ACM_Limited;
+		C.SetAngularSwing1Limit(Motion, static_cast<float>(Half.Y));
+		C.SetAngularSwing2Limit(Motion, static_cast<float>(Half.Z));
+		C.SetAngularTwistLimit(Motion, static_cast<float>(Half.X));
 		// Hard limits: a soft (spring) limit, the engine's default, gives way under a falling body's weight, and a knee or
 		// elbow goes on past its extension. Projection (its semi-physical pass) pulls the chain back together after the
 		// solve.

@@ -5,17 +5,21 @@
 
 #include "Dom/JsonObject.h"
 #include "Domains/Geometry/Spatial/McpSpatialMeshes.h"
-#include "Engine/StaticMesh.h"
-#include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
-#include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
-#include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "HAL/PlatformTime.h"
 
 
 namespace McpHardSurface
 {
 bool Evaluate(const FProgram& Program, TArray<FInstance>& Instances, bool bEngineKernel, McpSpatial::FMesh& OutMesh, TSharedPtr<FJsonObject>& OutStats,
-	FString& OutError, FString& OutCode)
+	FString& OutError, FString& OutCode, const std::atomic<bool>* Stop)
 {
+	auto Stopped = [&]()
+	{
+		if (!Stop || !Stop->load(std::memory_order_relaxed)) return false;
+		OutError = TEXT("the program was cancelled while its chain ran");
+		OutCode = TEXT("CANCELLED");
+		return true;
+	};
 	OutStats = MakeShared<FJsonObject>();
 	const double Start = FPlatformTime::Seconds();
 	if (Instances.Num() == 0)
@@ -25,7 +29,7 @@ bool Evaluate(const FProgram& Program, TArray<FInstance>& Instances, bool bEngin
 		return false;
 	}
 	int32 InputTriangles = 0;
-	for (const FInstance& I : Instances) InputTriangles += I.Mesh.NumTriangles();
+	for (const FInstance& I : Instances) InputTriangles += I.Local.IsValid() ? I.Local->NumTriangles() : 0;
 	OutStats->SetNumberField(TEXT("instances"), Instances.Num());
 	OutStats->SetNumberField(TEXT("inputTriangles"), InputTriangles);
 	if (!bEngineKernel)
@@ -34,20 +38,19 @@ bool Evaluate(const FProgram& Program, TArray<FInstance>& Instances, bool bEngin
 		for (int32 I = 0; I < Instances.Num(); ++I)
 		{
 			McpSpatial::FBoolOperand Operand;
-			Operand.Mesh = &Instances[I].Mesh;
+			Operand.Mesh = Instances[I].Local.Get();
+			Operand.Placement = &Instances[I].Placement;
 			Operand.Op = Program.Parts[Instances[I].Part].Op;
 			Operands.Add(Operand);
 		}
 		// Geometry closer than the precision counts as one: a face coplanar to within it with another meets it as
 		// coplanar, and the sub-precision slivers a near miss would leave are collapsed.
 		FBox3d All(ForceInit);
-		for (const FInstance& I : Instances)
-		{
-			for (const FVector3d& P : I.Mesh.Positions) All += P;
-		}
+		for (const FInstance& I : Instances) I.AddBounds(All);
 		const double Precision = Program.Precision > 0.0 ? Program.Precision : 2e-6 * FMath::Max(All.GetSize().Size(), 1.0);
 		OutStats->SetNumberField(TEXT("precision"), Precision);
 		McpSpatial::FResult Result = McpSpatial::Boolean(Operands, Precision);
+		if (Stopped()) return false;
 		if (!Result.bOk)
 		{
 			OutError = FString::Printf(TEXT("Manifold refused the chain at copy %d (%s): %s"), Result.FailedOperand,
@@ -64,15 +67,19 @@ bool Evaluate(const FProgram& Program, TArray<FInstance>& Instances, bool bEngin
 	{
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
 		// The engine's own mesh boolean (Geometry Script ApplyMeshBoolean over FMeshBoolean), chained the same way through
-		// core, since the pack links none of Geometry Script.
+		// core, since the pack links none of Geometry Script. It makes UDynamicMesh objects, so it runs on the game thread,
+		// and each copy is placed into a mesh of its own only for it.
+		TArray<McpSpatial::FMesh> Copies;
+		Copies.Reserve(Instances.Num());
 		TArray<const McpSpatial::FMesh*> Meshes;
 		TArray<McpSpatial::EBoolOp> Ops;
 		for (const FInstance& Instance : Instances)
 		{
-			Meshes.Add(&Instance.Mesh);
+			Meshes.Add(&Copies.Add_GetRef(Instance.Placed()));
 			Ops.Add(Program.Parts[Instance.Part].Op);
 		}
 		OutMesh = McpEngineBooleanChain(Meshes, Ops);
+		Copies.Empty();
 		// The engine result carries the conversion's own layout; the program's is normal, colour, one UV channel.
 		McpSpatial::FMesh Bare;
 		Bare.Positions = OutMesh.Positions;
@@ -112,6 +119,7 @@ bool Evaluate(const FProgram& Program, TArray<FInstance>& Instances, bool bEngin
 			else SliversFixed = 0;
 		}
 	}
+	if (Stopped()) return false;
 	OutStats->SetNumberField(TEXT("sliversFixed"), SliversFixed);
 	OutStats->SetNumberField(TEXT("degenerateFixed"), Cleaned);
 	SplitHardNormals(OutMesh, Program.HardAngleDeg);

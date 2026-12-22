@@ -12,7 +12,8 @@
 
 namespace McpBake
 {
-UStaticMesh* Repack(UStaticMesh* Low, int32 Tiles, int32 Resolution, int32 Padding, const FString& AssetPath, const TSharedPtr<FJsonObject>& Report, FString& Code, FString& Why)
+UStaticMesh* Repack(UStaticMesh* Low, int32 Tiles, int32 Resolution, int32 Padding, const FString& AssetPath, TFunctionRef<bool(int32 TilesUsed, FString& Code, FString& Why)> Admit,
+	const TSharedPtr<FJsonObject>& Report, FString& Code, FString& Why)
 {
 	McpSpatial::FMesh Mesh;
 	if (!McpSpatialMeshes::ReadStaticMesh(Low, FTransform::Identity, Mesh, Why))
@@ -66,6 +67,8 @@ UStaticMesh* Repack(UStaticMesh* Low, int32 Tiles, int32 Resolution, int32 Paddi
 			}
 	}
 	const double CvAfter = DensityCv(Pos, Uv, Resolution, &After);
+	// The bake's memory for the tiles the plan uses, taken or refused before the repacked mesh is written.
+	if (!Admit(Used, Code, Why)) return nullptr;
 	TArray<UMaterialInterface*> Materials;
 	for (const FStaticMaterial& M : Low->GetStaticMaterials()) Materials.Add(M.MaterialInterface);
 	int32 Slots = 1;

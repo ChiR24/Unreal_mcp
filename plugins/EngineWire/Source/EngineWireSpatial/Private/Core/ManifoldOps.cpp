@@ -17,6 +17,11 @@ void DescribeCurrentException(std::string& errorCode, std::string& error)
     {
         throw;
     }
+    catch (const Stopped&)
+    {
+        errorCode = "CANCELLED";
+        error = "stopped before it finished";
+    }
     catch (const std::bad_alloc&)
     {
         errorCode = "OUT_OF_MEMORY";
