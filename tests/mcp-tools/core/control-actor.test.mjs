@@ -317,6 +317,8 @@ const testCases = [
   { scenario: 'ERROR: sample_motion with startWhen refuses the editor world', toolName: 'control_actor', arguments: actorArgs('sample_motion', { durationSeconds: 0.2, startWhen: { actorName: MAIN_ACTOR, propertyName: 'bHidden', equals: false, waitForChange: false, maxWaitSeconds: 1 } }), expected: 'error|NOT_SIMULATING' },
   { scenario: 'ERROR: sample_motion with points refuses the editor world', toolName: 'control_actor', arguments: actorArgs('sample_motion', { durationSeconds: 0.2, points: ['StaticMeshComponent0'], groundTrace: true, contactCm: 3 }), expected: 'error|NOT_SIMULATING' },
   { scenario: 'ERROR: sample_motion watching overlaps refuses the editor world', toolName: 'control_actor', arguments: actorArgs('sample_motion', { durationSeconds: 0.2, overlaps: true }), expected: 'error|NOT_SIMULATING' },
+  // picture needs a player looking: the frustum arithmetic is EngineWire.Foundation.PlayerPicture, and in Play it is checked live.
+  { scenario: 'ERROR: sample_motion picture refuses the editor world', toolName: 'control_actor', arguments: actorArgs('sample_motion', { durationSeconds: 0.2, picture: true, judge: [{ expect: 'outOfPicture < 0.15' }] }), expected: 'error|NOT_SIMULATING' },
   // feel sums the frames up (jump, run, key latency, camera jerk); the summary's arithmetic is the plugin's
   // EngineWire.ControlActor.MotionFeel test, and in Play it is checked live.
   { scenario: 'ERROR: sample_motion feel refuses the editor world', toolName: 'control_actor', arguments: actorArgs('sample_motion', { durationSeconds: 0.2, feel: true }), expected: 'error|NOT_SIMULATING' },

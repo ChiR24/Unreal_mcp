@@ -65,6 +65,17 @@ bool FMcpMotionJudgeTest::RunTest(const FString& Parameters)
     }
     TestEqual(TEXT("a watched actor is read by its name; one never watched is unknown"), FString::Join(Words, TEXT(",")), FString(TEXT("ok,ok,unknown")));
 
+    // picture: a camera that loses its pawn for a quarter second or more, and one that has it back in time.
+    const TArray<TSharedPtr<FJsonValue>> Lost = Parse(TEXT("[{\"t\":0,\"outOfPicture\":0},{\"t\":0.2,\"outOfPicture\":0.2},{\"t\":0.4,\"outOfPicture\":0.4}]"));
+    const TArray<TSharedPtr<FJsonValue>> Grace = Parse(TEXT("[{\"expect\":\"outOfPicture < 0.25\"},{\"expect\":\"outOfPicture < 0.5\"}]"));
+    const TArray<TSharedPtr<FJsonValue>> Seen = McpMotionJudge::Judge(Grace, Lost, TEXT("duration"));
+    TestEqual(TEXT("out for longer than the grace time fails"), Seen[0]->AsObject()->GetStringField(TEXT("verdict")), FString(TEXT("failed")));
+    TestEqual(TEXT("at the sample that passed it"), Seen[0]->AsObject()->GetNumberField(TEXT("atSeconds")), 0.4);
+    TestEqual(TEXT("a longer grace time holds"), Seen[1]->AsObject()->GetStringField(TEXT("verdict")), FString(TEXT("ok")));
+    TestTrue(TEXT("a clause that reads it asks for it"), McpMotionJudge::Names(Grace, TEXT("outOfPicture")));
+    TestTrue(TEXT("one that reads it only to open its window too"),
+             McpMotionJudge::Names(Parse(TEXT("[{\"expect\":\"location.z > 0\",\"after\":{\"expect\":\"outOfPicture > 0.5\"}}]")), TEXT("outOfPicture")));
+
     FJsonObject Data;
     McpMotionJudge::AddTo(Parse(TEXT("[{\"expect\":\"location.z >= 100\"},{\"expect\":\"Heat > 0\",\"when\":\"ever\"}]")), Samples, TEXT("duration"), Data);
     TestEqual(TEXT("one unknown clause makes the run's verdict unknown"), Data.GetStringField(TEXT("judgeVerdict")), FString(TEXT("unknown")));

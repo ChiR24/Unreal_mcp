@@ -195,6 +195,17 @@ bool Take(const TSharedPtr<FJsonObject>& Payload, TArray<TSharedPtr<FJsonValue>>
     return true;
 }
 
+bool Names(const TArray<TSharedPtr<FJsonValue>>& Clauses, const FString& Value)
+{
+    return Clauses.ContainsByPredicate([&Value](const TSharedPtr<FJsonValue>& Clause)
+    {
+        const TSharedPtr<FJsonObject> Row = Clause->AsObject();
+        const TSharedPtr<FJsonObject>* After = nullptr; // its window may be all that reads it
+        return Row->GetStringField(TEXT("expect")).Contains(Value) ||
+               (Row->TryGetObjectField(TEXT("after"), After) && After && (*After)->GetStringField(TEXT("expect")).Contains(Value));
+    });
+}
+
 TArray<TSharedPtr<FJsonValue>> Judge(const TArray<TSharedPtr<FJsonValue>>& Clauses, const TArray<TSharedPtr<FJsonValue>>& Samples,
                                      const FString& EndedBecause)
 {

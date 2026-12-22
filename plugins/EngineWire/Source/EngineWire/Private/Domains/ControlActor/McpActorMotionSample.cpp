@@ -151,6 +151,7 @@ bool UEngineWireSubsystem::HandleControlActorSampleMotion(
   }
   if (!TimelineError.IsEmpty() || !McpParseMotionInputs(Payload, Run->Inputs, TimelineError) ||
       !McpParseMotionPoints(Found, Payload, Run->Points, TimelineError) || !McpMotionJudge::Take(Payload, Run->Judge, TimelineError) ||
+      !McpParseMotionPicture(Payload, *Run, TimelineError) ||
       !McpParseMotionWatch(Payload, [this](const FString &Name) { return FindActorByName(Name); }, *Run, TimelineError) ||
       !McpParseMotionCalls(Payload, [this](const FString &Name) -> UObject * {
         AActor *Actor = FindActorByName(Name);

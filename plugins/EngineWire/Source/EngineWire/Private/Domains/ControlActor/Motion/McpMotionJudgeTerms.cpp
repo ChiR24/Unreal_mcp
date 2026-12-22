@@ -78,6 +78,10 @@ TSharedPtr<FJsonValue> Read(const TSharedPtr<FJsonObject>& Sample, const TShared
         const TSharedPtr<FJsonValue> Field = Head == TEXT("rotation") && Rotation.IsValid() ? Rotation : Sample->TryGetField(Head);
         return At && Field.IsValid() && Field->TryGetArray(Vector) && Vector && Vector->IsValidIndex(*At) ? (*Vector)[*At] : nullptr;
     }
+    if (Path == TEXT("outOfPicture")) // sample_motion's picture (McpMotionPicture.cpp)
+    {
+        return Sample->TryGetField(Path);
+    }
     const TSharedPtr<FJsonObject>* Properties = nullptr;
     if (Sample->TryGetObjectField(TEXT("properties"), Properties) && Properties && (*Properties)->HasField(Path))
     {

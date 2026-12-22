@@ -46,7 +46,7 @@ export const CAMERA_RECORDS: readonly CapabilityRecordSource[] = [
     topics: ['check gameplay camera', 'camera feel', 'camera clipping through walls', 'camera jitter', 'player hidden behind wall', 'combat framing', 'third person camera check', 'camera keeps enemy in view'],
     summary: `Measure the camera the player sees in a running Play session. ${PROBE} Problems: occluded (the player hidden 0.2 s or more), clipping (the near plane inside a wall), lost_player (outside the middle 90% of the frame, or behind), pop (the camera jumping 30 cm or more beyond the player's own move: an arm snapping), jitter, whip (turning faster than maxTurnDegS), fov_jump. Notes: brief_occlusion, roll, pawn_still (the player hardly moved: movement off or boxed in, so the camera was seen only standing), player_small, player_large, target_out_of_frame. Refused with NOT_PLAYING, NO_PLAYER_PAWN or NOT_FOUND.`,
     whenToUse: ['A game camera should be checked for feel: clipping, jitter, losing the player, keeping the enemy in view.', 'A camera change should be compared with before (the numbers repeat).'],
-    whenNotToUse: ['The camera should be fixed (tune_gameplay_camera).', 'A Character has no camera yet (configure_character camera_component).'],
+    whenNotToUse: ['The camera should be fixed (tune_gameplay_camera).', 'A Character has no camera yet (configure_character camera_component).', 'The player is lost at a moment of the game (a launch, a long fall), which the probe does not play: control_actor sample_motion with a judge clause on outOfPicture watches it.'],
     inputProps: PROBE_INPUT,
     required: [],
     outputProps: { ...MEASURED, pawn: STR('The pawn probed.'), cameraManager: STR('The player camera manager\'s class.') },

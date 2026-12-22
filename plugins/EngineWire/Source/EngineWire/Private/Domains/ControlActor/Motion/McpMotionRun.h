@@ -36,6 +36,9 @@ struct FMcpMotionRun {
   TArray<FMcpMotionWatched> Watched;
   TArray<FMcpMotionCall> Calls; // calls: functions run at game times inside the run (McpMotionCalls.h)
   int32 Frames = 0;
+  TArray<TSharedPtr<FJsonValue>> LeftPicture; // picture: one row for each time all of the actor left the player's picture
+  double LastInPicture = -1.0;                // game time of the last sample with any of it inside; below 0 when none was judged
+  bool bPicture = false, bLeftPicture = false; // asked for; and its last row is still growing
   FMcpEditorRunHold Hold; // what the run changed in the editor, undone by EndEditorRunForMcp
   bool bWaiting = false;
   bool bEndPlay = false; // startPlay: this run's call started Play, and the run ends it (McpMotionPlay.h)
@@ -43,6 +46,12 @@ struct FMcpMotionRun {
 
 /** One sample of the run's actor (and of each watched one) at GameTime. */
 void McpTakeMotionSample(FMcpMotionRun &Run, AActor *Actor, double GameTime);
+
+/** picture, or a judge clause that reads outOfPicture: false with Error when no player looks at the game. */
+bool McpParseMotionPicture(const TSharedPtr<FJsonObject> &Payload, FMcpMotionRun &Run, FString &Error);
+
+/** outOfPicture on the sample (game seconds since any of Actor was in the player's picture) and Run's LeftPicture. */
+void McpSampleMotionPicture(FMcpMotionRun &Run, const AActor &Actor, FJsonObject &Sample, double GameTime);
 
 /** The reply's data once the run ended for the reason Ended. */
 TSharedPtr<FJsonObject> McpMotionResult(const FMcpMotionRun &Run, const FString &ActorName, const FString &Ended);

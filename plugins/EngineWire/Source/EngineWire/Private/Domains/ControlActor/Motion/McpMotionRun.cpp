@@ -128,6 +128,7 @@ void McpTakeMotionSample(FMcpMotionRun &Run, AActor *Actor, double GameTime) {
   McpSampleMotionFeel(Run.Feel, Actor, GameTime - Run.StartGame);
   McpSampleMotionOverlaps(Run.Overlaps, Actor, *Sample);
   McpSampleMotionWatched(Run, *Sample);
+  McpSampleMotionPicture(Run, *Actor, *Sample, GameTime);
   Run.Samples.Add(MakeShared<FJsonValueObject>(Sample));
 }
 
@@ -151,6 +152,9 @@ TSharedPtr<FJsonObject> McpMotionResult(const FMcpMotionRun &Run, const FString 
   McpAddMotionPointStats(Run.Points, *Data);
   McpAddMotionFeel(Run.Feel, Run.Inputs, *Data);
   McpAddMotionOverlapResult(Run.Overlaps, *Data);
+  if (Run.LastInPicture >= 0.0) {
+    Data->SetArrayField(TEXT("leftPicture"), Run.LeftPicture);
+  }
   McpMotionJudge::AddTo(Run.Judge, Run.Samples, Ended, *Data);
   if (Run.Inputs.Num() > 0) {
     Data->SetArrayField(TEXT("inputsApplied"), McpMotionInputsJson(Run.Inputs));
