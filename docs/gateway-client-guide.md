@@ -222,8 +222,8 @@ stacking`), the contract is that member's alone
 (`Describe/McpNativeGatewayDescribeMember.cpp`): the parameters every member
 reads and its own (each in the member's own words where members share a name
 but not a meaning: `routing.dispatchBy.describedBy`; a family's describe lists
-those words per member as the parameter's `describedBy`), what it requires
-marked `required` (the selector too, where
+those words per member as the parameter's `describedBy`, members that say the
+same in one entry), what it requires marked `required` (the selector too, where
 leaving it out would run the family's default member), the selector's one value,
 a `requiredOneOf` of only what it reads,
 the outputs it answers with (`routing.dispatchBy.outputsBy`: what its record

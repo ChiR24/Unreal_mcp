@@ -57,6 +57,18 @@ bool FMcpDescribeFamilyTest::RunTest(const FString& Parameters)
 		if (Record.DispatchByActions.Num() < 2) continue;
 		const TSharedPtr<FJsonObject> Whole = FamilyTestDescribe(Record, 0);
 		const TSharedPtr<FJsonObject> Reply = FamilyTestDescribe(Record, McpFamilyContractChars);
+		for (const TSharedPtr<FJsonValue>& Each : FamilyTestRows(Whole, TEXT("parameters")))
+		{
+			const TSharedPtr<FJsonObject>* Words = nullptr;
+			if (!Each->AsObject()->TryGetObjectField(TEXT("describedBy"), Words)) continue;
+			TSet<FString> Said;
+			for (const auto& Word : (*Words)->Values)
+			{
+				bool bRepeated = false;
+				Said.Add(Word.Value->AsString(), &bRepeated);
+				TestFalse(FString::Printf(TEXT("%s: members that say the same of %s share one entry"), *Record.Id, *Each->AsObject()->GetStringField(TEXT("name"))), bRepeated);
+			}
+		}
 		const int32 WholeChars = FamilyTestLength(Whole);
 		if (WholeChars <= McpFamilyContractChars)
 		{

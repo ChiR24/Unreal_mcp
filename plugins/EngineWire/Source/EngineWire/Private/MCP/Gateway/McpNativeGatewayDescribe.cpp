@@ -101,9 +101,21 @@ void SetVariants(const TSharedPtr<FJsonObject>& Out, const FMcpCapabilityRecord&
 	{
 		Out->SetArrayField(TEXT("variants"), McpHandlerUtils::ToJsonStringArray(*Variants));
 	}
-	// A variant's own words for a parameter it shares with others by name but not by meaning (amount).
+	// A variant's own words for a parameter it shares with others by name but not by meaning (amount). Variants that say the
+	// same are one entry ("add_node, remove_node"): over a third of these texts repeated the one before them.
 	const TSharedPtr<FJsonObject>* OwnWords = nullptr;
-	if (Record.DispatchByDescribedBy.IsValid() && Record.DispatchByDescribedBy->TryGetObjectField(Name, OwnWords) && OwnWords) Out->SetObjectField(TEXT("describedBy"), *OwnWords);
+	if (Record.DispatchByDescribedBy.IsValid() && Record.DispatchByDescribedBy->TryGetObjectField(Name, OwnWords) && OwnWords)
+	{
+		TMap<FString, FString> SaidBy;
+		for (const auto& Each : (*OwnWords)->Values)
+		{
+			FString& Who = SaidBy.FindOrAdd(Each.Value->AsString());
+			Who += (Who.IsEmpty() ? FString() : FString(TEXT(", "))) + McpJsonKey(Each.Key);
+		}
+		auto Grouped = MakeShared<FJsonObject>();
+		for (const TPair<FString, FString>& Each : SaidBy) Grouped->SetStringField(Each.Value, Each.Key);
+		Out->SetObjectField(TEXT("describedBy"), Grouped);
+	}
 	McpSetVariantRequirementViews(Out, Record, Name);
 }
 
