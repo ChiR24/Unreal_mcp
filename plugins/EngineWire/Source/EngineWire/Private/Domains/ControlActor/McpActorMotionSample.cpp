@@ -4,6 +4,7 @@
 #include "Domains/ControlActor/Motion/McpMotionSpawnWatch.h"
 #include "Containers/Ticker.h"
 #include "Domains/Log/McpLogReaders.h"
+#include "Domains/Play/McpPlaySession.h"
 
 // sample_motion: one call that watches an actor over GAME time in Play-In-Editor
 // and returns where it was, how fast it moved and the properties asked for at
@@ -233,7 +234,10 @@ bool UEngineWireSubsystem::HandleControlActorSampleMotion(
           Data->SetBoolField(TEXT("playEnded"), bEnded);
           if (UEngineWireSubsystem *Bridge = WeakThis.Get()) {
             Bridge->RunLatentReply(RequestId, TEXT("control_actor sample_motion"), [Bridge, Socket, RequestId, Message, Data, Warnings]() {
-              SendStandardSuccessResponse(Bridge, Socket, RequestId, Message, Data, Warnings);
+              TArray<FString> All = Warnings;
+              const FString Broken = McpPlaySession::BrokenBlueprints();
+              if (!Broken.IsEmpty()) { All.Add(Broken); }
+              SendStandardSuccessResponse(Bridge, Socket, RequestId, Message, Data, All);
             });
           }
         });

@@ -58,7 +58,7 @@ static void RequestPlayWith(ULevelEditorPlaySettings* Settings)
             Params.DestinationSlateViewport = Viewport;
         }
     }
-    GEditor->RequestPlaySession(Params);
+    RequestSession(Params);
 }
 
 void RequestPlay()
@@ -242,7 +242,7 @@ bool RequestPlayInWindow(const FString& WindowSize, FString& OutError)
     FRequestPlaySessionParams Params;
     Params.WorldType = EPlaySessionWorldType::PlayInEditor;
     Params.EditorPlaySettings = Settings; // no DestinationSlateViewport: the session opens its own window
-    GEditor->RequestPlaySession(Params);
+    RequestSession(Params);
     return true;
 }
 

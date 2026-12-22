@@ -23,7 +23,7 @@ const code = (file: string): string => strip(readFileSync(join(plugins, file), '
 const CALLS: Record<string, RegExp> = {
   endPlay: /RequestEndPlayMap\(/u,
   simulate: /RequestToggleBetweenPIEandSIE\(/u,
-  startPlay: /\bRequest(?:Play|NetworkedPlay)\w*\(|StartQueuedPlaySessionRequest\(/u,
+  startPlay: /\bRequest(?:Play|NetworkedPlay|Session)\w*\(|StartQueuedPlaySessionRequest\(/u,
   fixedStep: /FApp::Set(?:FixedDeltaTime|UseFixedTimeStep)\(|\bHoldFixedStepForMcp\(/u,
   pause: /\bSetGamePaused\(|\bSetGlobalTimeDilation\(|\bbDebug(?:Pause|FrameStep)Execution\s*=(?!=)/u,
   gameViewport: /GameViewport->\w+\s*=(?!=)|GameViewport->(?:SetViewMode|EngineShowFlags)\b/u,
@@ -86,6 +86,7 @@ const ALLOWED: Record<string, { calls: string[]; actions?: string[]; why?: strin
   [`${EW}Domains/LevelStructure/McpLevelStructureHlodBuild.cpp`]: { calls: ['loadMap'], why: 'refuses PIE_ACTIVE while Play runs' },
   [`${EW}Domains/Play/McpPlaySession.cpp`]: { calls: ['startPlay'], why: 'the Play request, called from the files above' },
   [`${EW}Domains/Play/McpPlaySession.h`]: { calls: ['startPlay'], why: 'declares the Play request' },
+  [`${EW}Domains/Play/McpPlayOwner.cpp`]: { calls: ['startPlay'], why: 'RequestSession, the one hand-over to the engine, called from the files above' },
   [`${EW}Safety/McpSafeOperationsMapLoad.h`]: { calls: ['endPlay', 'loadMap'], why: 'McpSafeLoadMap, called from the files above' },
   [`${EW}Foundation/Viewport/McpEditorScreenshotWindows.cpp`]: {
     calls: ['fixedStep'], why: 'HoldFixedStepForMcp, called from the files above',

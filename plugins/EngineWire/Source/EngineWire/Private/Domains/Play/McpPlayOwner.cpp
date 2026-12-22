@@ -9,11 +9,15 @@
 
 #include "Core/Security/McpPrequeueGate.h"
 #include "Editor.h"
+#include "Engine/Blueprint.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Misc/DateTime.h"
 #include "Misc/ScopeLock.h"
+#include "UObject/Package.h"
+#include "UObject/UObjectIterator.h"
 
 namespace McpPlaySession
 {
@@ -46,7 +50,54 @@ FEditorDelegates::FOnPIEEvent& PlayEndedEvent()
     return FEditorDelegates::EndPIE;
 #endif
 }
+
+// With a loaded Blueprint that does not compile the editor asks "Are you sure you want to Play in Editor?", and that dialog
+// holds every call until someone clicks. A session a call asked for goes on, by the engine's own switch for a run nobody
+// watches, and its answer names the Blueprints (BrokenBlueprints). On only while that session starts: the user's own Play asks.
+TOptional<TGuardValue<bool>> GAsksNobody;
+FDelegateHandle GStartBegins, GStartDone, GStartEnded, GStartCancelled;
+
+void StartIsOver()
+{
+    GAsksNobody.Reset();
+    FEditorDelegates::PreBeginPIE.Remove(GStartBegins);
+    FEditorDelegates::PostPIEStarted.Remove(GStartDone);
+    FEditorDelegates::EndPIE.Remove(GStartEnded);
+    FEditorDelegates::CancelPIE.Remove(GStartCancelled);
+    GStartBegins.Reset();
+}
 } // namespace PlayOwnerParts
+
+void RequestSession(const FRequestPlaySessionParams& Params)
+{
+    using namespace PlayOwnerParts;
+    if (!GStartBegins.IsValid())
+    {
+        GStartBegins = FEditorDelegates::PreBeginPIE.AddLambda([](bool) { GAsksNobody.Emplace(GIsRunningUnattendedScript, true); });
+        GStartDone = FEditorDelegates::PostPIEStarted.AddLambda([](bool) { StartIsOver(); });
+        GStartEnded = FEditorDelegates::EndPIE.AddLambda([](bool) { StartIsOver(); });
+        GStartCancelled = FEditorDelegates::CancelPIE.AddLambda([] { StartIsOver(); });
+    }
+    GEditor->RequestPlaySession(Params);
+}
+
+FString BrokenBlueprints()
+{
+    TArray<FString> Broken;
+    for (TObjectIterator<UBlueprint> It; It; ++It)
+    {
+        const UPackage* Package = IsValid(*It) && It->Status == BS_Error ? It->GetPackage() : nullptr;
+        if (Package && !Package->HasAnyPackageFlags(PKG_ForDiffing) && McpHandlerUtils::HeldPackage(Package->GetName()))
+        {
+            Broken.Add(Package->GetName());
+        }
+    }
+    Broken.Sort();
+    const int32 All = Broken.Num();
+    Broken.SetNum(FMath::Min(All, 6));
+    return All == 0 ? FString() : FString::Printf(TEXT("%d loaded Blueprint(s) do not compile, so Play runs without what is broken in them: "
+        "%s%s. manage_blueprint compile lists a Blueprint's errors."), All, *FString::Join(Broken, TEXT(", ")), All > Broken.Num() ? TEXT(", ...") : TEXT(""));
+}
 
 void NoteStarted(UWorld* PlayWorld, const FString& RequestId, const TCHAR* What)
 {

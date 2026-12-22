@@ -6,6 +6,7 @@ class APawn;
 class FJsonObject;
 class UPackage;
 class UWorld;
+struct FRequestPlaySessionParams;
 namespace McpPratt
 {
 struct FNode;
@@ -16,6 +17,8 @@ struct FNode;
 // level change inside the session still counts; weak, so a session that ended matches nothing.
 namespace McpPlaySession
 {
+// GEditor->RequestPlaySession for a call: its start asks nobody (GAsksNobody in McpPlayOwner.cpp).
+void RequestSession(const FRequestPlaySessionParams& Params);
 // Ask for a Play In Editor session in the first level viewport, as control_editor play does. It begins on a later
 // editor tick: wait for GEditor->PlayWorld to have begun play.
 ENGINEWIRE_API void RequestPlay();
@@ -38,6 +41,10 @@ TArray<FString> DirtyEngineContentNames();
 void NoteEngineContentNotSaved(const TSharedPtr<FJsonObject>& Answer, const TArray<FString>& Names);
 // Warns on a play answer when the editor window is minimized: the game then runs at about 3 fps and paints no widget.
 void NoteMinimizedEditor(const TSharedPtr<FJsonObject>& Answer);
+// The warning for the answer of a call that started Play: the loaded Blueprints that do not compile (at most 6), which the editor
+// names in the dialog RequestSession leaves out; empty when all do. Asked inside the request's brackets (RunLatentReply): only
+// there does it know what its caller may be told of.
+FString BrokenBlueprints();
 // Players on Server joined from elsewhere (another process) that have a pawn.
 ENGINEWIRE_API int32 RemotePlayers(const UWorld& Server);
 // The running session's worlds that are network clients, and whether every one has begun play with a player.

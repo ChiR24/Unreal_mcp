@@ -52,9 +52,12 @@ inline void AppendWarnings(const TSharedPtr<FJsonObject>& Result, const TArray<T
     Result->SetArrayField(TEXT("warnings"), Warnings);
 }
 
-// Adds Text to the reply's warnings[], after the ones it already holds.
+// Adds Text to the reply's warnings[], after the ones it already holds; an empty one adds nothing.
 inline void AppendWarning(const TSharedPtr<FJsonObject>& Result, const FString& Text)
 {
-    AppendWarnings(Result, {MakeShared<FJsonValueString>(Text)});
+    if (!Text.IsEmpty())
+    {
+        AppendWarnings(Result, {MakeShared<FJsonValueString>(Text)});
+    }
 }
 }

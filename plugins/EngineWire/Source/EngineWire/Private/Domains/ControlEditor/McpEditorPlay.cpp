@@ -83,7 +83,7 @@ bool UEngineWireSubsystem::HandleControlEditorPlay(
       Resp->SetNumberField(TEXT("clientsJoined"), Joined);
       Resp->SetBoolField(TEXT("separateProcesses"), bSeparate);
       McpPlaySession::NoteEngineContentNotSaved(Resp, EngineContentNotSaved);
-      if (bRunning) { McpPlaySession::NoteMinimizedEditor(Resp); }
+      if (bRunning) { McpPlaySession::NoteMinimizedEditor(Resp); McpHandlerUtils::AppendWarning(Resp, McpPlaySession::BrokenBlueprints()); }
       const FString Failure = bStarted ? FString(TEXT("Play in Editor started but its session ended before the reply")) : FString::Printf(TEXT("Play in Editor was requested but within %.0f s %s"), WaitSeconds, Started && Started->HasBegunPlay() ? *FString::Printf(TEXT("only %d of %d clients joined"), Joined, ClientsWanted) : TEXT("no play world began"));
       Self->SendAutomationResponse(Socket, RequestId, bRunning, bRunning ? FString(TEXT("Play in Editor started")) : Failure, Resp,
           bRunning ? FString() : bStarted ? TEXT("PIE_NOT_RUNNING") : TEXT("PIE_START_TIMEOUT"));

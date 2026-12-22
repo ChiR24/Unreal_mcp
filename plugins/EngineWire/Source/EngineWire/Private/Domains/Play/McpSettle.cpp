@@ -5,6 +5,7 @@
 
 #include "Containers/Ticker.h"
 #include "Domains/ControlActor/Placement/Fix/McpPlacementFix.h"
+#include "Domains/Play/McpPlaySession.h"
 #include "Editor.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
@@ -226,7 +227,7 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     FRequestPlaySessionParams Params;
     Params.WorldType = EPlaySessionWorldType::SimulateInEditor;
     Params.DestinationSlateViewport = Viewport;
-    GEditor->RequestPlaySession(Params);
+    McpPlaySession::RequestSession(Params);
     Run->Hold = BeginEditorRunForMcp(); // a minimized editor simulates at about 3 fps
     GSettling = true;
     TWeakObjectPtr<UEngineWireSubsystem> WeakBridge(&Bridge);
