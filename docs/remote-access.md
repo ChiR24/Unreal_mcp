@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" type="image/avif" srcset="../Public/readme/remote-access-dark.avif">
+    <img src="../Public/readme/remote-access.webp" alt="The word CLOUD, made of cloud, with ChatGPT and claude.ai in it. Its wire goes down a hole in the page, through a tunnel that carries scrambled bytes it cannot read, and comes up at your computer. There, door 3000 is local only and door 3001 is the one you opened. A ticket lies beside it: one-time link, one app, 10 minutes." width="100%">
+  </picture>
+</p>
+
 # Remote access: ChatGPT, claude.ai and other cloud AI apps
 
 ChatGPT and claude.ai run in the cloud, so they cannot reach `127.0.0.1:3000`. Remote access gives the editor a public
@@ -14,17 +21,16 @@ install and no account to make. To use another tunnel, give its address as the *
 
 ## How it works
 
-```mermaid
-flowchart LR
-    app["AI app in the cloud<br/>ChatGPT · Codex · Claude"]
-    relay["OpenTunnel<br/>carries bytes it cannot read"]
-    subgraph pc["Your computer"]
-        door["Remote Access Port<br/>is this app signed in?"]
-        editor["Your open project<br/>only what you allowed"]
-        door --> editor
-    end
-    app -- "https" --> relay -- "still encrypted" --> door
-```
+Follow the wire in the picture:
+
+| On the way | What it does |
+| --- | --- |
+| **The app** (ChatGPT, Codex, Claude) | asks over https |
+| **The tunnel** (OpenTunnel) | carries bytes it cannot read |
+| **Door 3001**, the Remote Access Port on your computer | asks whether this app is signed in |
+| **Your open project** | does only what you allowed |
+
+Door 3000 beside it stays what it was: for programs on your own machine.
 
 You let an app in with a **one-time link**:
 
@@ -121,6 +127,7 @@ request, try *"List the actors in the current level."*
 Each further app needs a link of its own. **Sign out** beside an app ends what it has open within a second: its sessions,
 notification streams and calls (one still waiting to start never runs), and a call of its own kept running as a task is
 cancelled. Its next request is refused.
+
 Remote access stays on when the editor restarts, until you switch **Allow Remote Clients** off in the panel. Switching it
 off, or the way an app came in (**Allow OAuth Sign-In**, **Accept Scoped Tokens**), ends the same for every app it lets in
 no more. That takes effect within a second: switched on again before then, it ends nothing, since the last setting counts.
@@ -160,92 +167,137 @@ code, query strings, tokens, session ids, a search's words and a call's paramete
 
 ## What a remote app can and cannot do
 
-- It gets the scopes and folder you chose: `read`, `write` and `destructive`, never `admin`. A call outside them is
-  refused (`SCOPE_NOT_GRANTED`, `PATH_NOT_PERMITTED`).
-- Whatever its scopes, it is refused these, since each makes the editor run or compile code on your computer with your
-  rights (`REMOTE_NOT_PERMITTED`): `execute_python`; `create_cpp_class`, `edit_cpp_class` and `remove_cpp_class`;
-  `run_ubt` and `package_project` (UnrealBuildTool and the Automation Tool compile the project's C++ and compile and
-  run its C# build rules, `.Build.cs` and `.Target.cs`); and the console commands that compile or load native code
-  (`LiveCoding` and its `LiveCoding.*` commands and variables, `Module`). Blueprints and materials it edits still
-  compile in the editor, as they do for any client.
-- For the same reason it cannot place, retarget or wire a Blueprint call that runs code of its choosing whenever the
-  Blueprint runs (a construction script as soon as its actor is placed): Python's `Execute Python Command`, its
-  advanced form, `Execute Python Script` and its node, `Force Enable Python At Runtime`; `Execute Console Command` and
-  the Console Variables Editor's calls that run commands or set variables by name; `Launch URL` and `Launch External
-  Url`; and `Execute Tool` of the AI assistant toolsets (`REMOTE_NOT_PERMITTED`). That holds in every graph edit: adding a node, a node written from code or a
-  graph patch, a node pointed at another function, and a value or wire given to such a call's inputs. A local caller
-  needs what `execute_python` needs: no folder limit (`PATH_NOT_PERMITTED`) and the `destructive` scope
-  (`SCOPE_NOT_GRANTED`).
-- Python's own settings (startup scripts, script folders, remote execution) are held to the same rule in
-  `set_project_setting` and `set_preferences`, and neither sets a `LiveCoding` or `Module` console variable for a remote
-  app, as `console_command` does not.
-- It cannot make links, list or sign out apps, or change settings: those need `admin`, which only your own token holds.
-- It is listed two tools: `unreal` (marked as changing the editor) and `unreal_look` (marked `readOnlyHint`; search,
-  describe, and execute of capabilities whose effect is `read`). ChatGPT uses `readOnlyHint` to classify a tool: by
-  default it asks you to confirm a call of `unreal` and runs `unreal_look` calls without asking. That confirmation is
-  ChatGPT's, not the editor's, and it can be skipped: an approval you let ChatGPT remember for the conversation, or an
-  app or workspace policy that allows the tool, lets later changes run without a prompt. The scopes and folder above
-  are what the editor itself enforces. A change sent to `unreal_look` is refused with `READ_ONLY_TOOL` and the same call
-  to send to `unreal`. Clients on this machine keep the one `unreal` tool.
-- Remote apps hold at most half of the editor's sessions (8 of 16), notification streams (8 of 16) and pending tool
-  calls (8 of 16, calls still running as tasks included), so they never lock out the clients on this machine. At the
-  session share, a new remote session ends the least recently used session without a call running of the app holding
-  the most sessions, when it holds at least two more than the new session's app, else one of that app's own, else any
-  remote session left idle two minutes with no call or stream open (the app whose session ended gets HTTP 404 and
-  starts a new session, as MCP says). The share splits evenly between apps: none can push another below its own count
-  while that one is in use.
+**What you ticked, and no more.** It gets the scopes and folder you chose: `read`, `write` and `destructive`, never
+`admin`. A call outside them is refused (`SCOPE_NOT_GRANTED`, `PATH_NOT_PERMITTED`).
+
+**Nothing that runs code of its own on your computer.** Whatever its scopes, it is refused these (`REMOTE_NOT_PERMITTED`),
+since each makes the editor run or compile code with your rights:
+
+| Refused | What it covers |
+| --- | --- |
+| Python | `execute_python` |
+| C++ classes | `create_cpp_class`, `edit_cpp_class` and `remove_cpp_class` |
+| Builds and packages | `run_ubt` and `package_project`: UnrealBuildTool and the Automation Tool compile the project's C++ and compile and run its C# build rules, `.Build.cs` and `.Target.cs` |
+| Console commands that compile or load native code | `LiveCoding` and its `LiveCoding.*` commands and variables, `Module` |
+| Blueprint calls that run code of its choosing | Python's `Execute Python Command`, its advanced form, `Execute Python Script` and its node, `Force Enable Python At Runtime`; `Execute Console Command` and the Console Variables Editor's calls that run commands or set variables by name; `Launch URL` and `Launch External Url`; and `Execute Tool` of the AI assistant toolsets |
+| Python's own settings | Startup scripts, script folders and remote execution, in `set_project_setting` and `set_preferences`. Neither sets a `LiveCoding` or `Module` console variable for a remote app either, as `console_command` does not |
+
+Blueprints and materials it edits still compile in the editor, as they do for any client.
+
+<details>
+<summary><b>Why Blueprint calls are on that list, and where it holds</b></summary>
+
+Such a call runs whenever the Blueprint runs (a construction script as soon as its actor is placed), so a remote app
+cannot place, retarget or wire one. That holds in every graph edit: adding a node, a node written from code or a graph
+patch, a node pointed at another function, and a value or wire given to such a call's inputs. A local caller needs what
+`execute_python` needs: no folder limit (`PATH_NOT_PERMITTED`) and the `destructive` scope (`SCOPE_NOT_GRANTED`).
+
+</details>
+
+**No say over who else comes in.** It cannot make links, list or sign out apps, or change settings: those need `admin`,
+which only your own token holds.
+
+**Two tools: one that looks, one that changes.**
+
+| Tool | Runs | Marked |
+| --- | --- | --- |
+| `unreal` | everything you allowed | as changing the editor |
+| `unreal_look` | search, describe, and execute of capabilities whose effect is `read` | `readOnlyHint` |
+
+ChatGPT uses `readOnlyHint` to classify a tool: by default it asks you to confirm a call of `unreal` and runs `unreal_look`
+calls without asking. That confirmation is ChatGPT's, not the editor's, and it can be skipped: an approval you let ChatGPT
+remember for the conversation, or an app or workspace policy that allows the tool, lets later changes run without a
+prompt. The scopes and folder above are what the editor itself enforces. A change sent to `unreal_look` is refused with
+`READ_ONLY_TOOL` and the same call to send to `unreal`. Clients on this machine keep the one `unreal` tool.
+
+**Never more than half the room.** Remote apps hold at most half of the editor's sessions (8 of 16), notification streams
+(8 of 16) and pending tool calls (8 of 16, calls still running as tasks included), so they never lock out the clients on
+this machine.
+
+<details>
+<summary><b>Who makes room when the session share is full</b></summary>
+
+A new remote session ends the least recently used session without a call running of the app holding the most sessions, when
+it holds at least two more than the new session's app, else one of that app's own, else any remote session left idle two
+minutes with no call or stream open. The app whose session ended gets HTTP 404 and starts a new session, as MCP says. The
+share splits evenly between apps: none can push another below its own count while that one is in use.
+
+</details>
 
 ## How it is secured
 
-- **The address**: the built-in tunnel client is [OpenTunnel's protocol](https://github.com/anomalyco/opentunnel/blob/dev/docs/protocol.md)
-  written into the plugin (nothing to install). The public name is a random 26-character label under the tunnel's own
-  certificate, so it appears in no certificate transparency log. TLS ends inside the editor: the tunnel service relays
-  ciphertext only. The tunnel's key, token and name are kept in `Saved/MCP/tunnel/<server>/` (each file created readable
-  by your account only, on Windows too) and survive restarts, so the address stays the same. For a new address, delete
-  that folder while the editor is closed; connected apps then sign in again. The tunnel service renews the certificate;
-  one that expires before a renewal arrives is never served: the editor withdraws the public address and the tunnel shows
-  as failed until a newer certificate comes.
-- **One machine at a time**: **Allow Remote Clients** is saved in the project's `Config/DefaultGame.ini`, which source
-  control shares, but it lets apps in only on a machine where it was switched on in the editor (recorded in
-  `Saved/MCP/remote-access-switch.txt`, which source control leaves out; if that file cannot be written, the editor says
-  that the switch holds for that run only). A teammate's checkout of a project that has it
-  on stays closed, with no tunnel, until they switch it on in **Connect AI apps** themselves. An editor where remote
-  access was used before, on a machine with no such record yet, counts as switched on: apps signed in or registered
-  there, or the built-in tunnel ran (all kept in `Saved/MCP`). Otherwise, with Allow Remote Clients on, the Output Log
-  says at start that it is not switched on on this machine. Scoped tokens alone leave no such sign, so an editor used
-  only with them is switched on again in **Connect AI apps**.
-- **Two doors**: the tunnel forwards only to the **Remote Access Port** (3001, loopback). Everything that arrives there is
-  treated as the internet: an MCP request (`/mcp`, or the `/connect/<code>` address an app paired through) needs a
-  Bearer token (an OAuth access token, or a scoped token as an API key), the capability token is refused there, and a
-  request naming another host is refused (421). What OAuth needs before an app holds a token answers without one: the
-  metadata under `/.well-known/`, the sign-in routes under `/oauth/` (registration, authorization with its approval
-  page, token, revocation) and the home page `/`. The local port (3000) refuses
-  a token-free request that a proxy forwarded or that names another host (DNS rebinding), and any request that names the
-  public address.
-- **OAuth 2.1**: protected resource metadata (RFC 9728), authorization server metadata (RFC 8414, with RFC 9207 `iss`),
-  PKCE S256 only, tokens bound to the address they were issued for (RFC 8707: a token request naming another address
-  is answered `invalid_target` and the sign-in stays), refresh tokens rotated, and any refresh
-  token a sign-in rotated out, however many renewals ago, ends the whole sign-in when presented again (RFC 9700: each
-  refresh token names its sign-in and is signed with that sign-in's own key, so no list of old tokens is kept). Apps
-  identify themselves with a client metadata document (ChatGPT, claude.ai; `private_key_jwt` signed with the keys the
-  document publishes is checked), or register themselves (Dynamic Client Registration; the page then says the name is
-  not verified; the editor takes at most 20 registrations a minute and keeps 64 such apps, giving up the oldest that is
-  neither signed in nor signing in, and refuses a new one while all 64 are; an app that registered with a secret sends
-  it the way it registered, HTTP Basic unless it named `client_secret_post`). When the editor cannot fetch an app's
-  document, the last one fetched within six hours stands in, but no key it names or that was fetched before verifies a
-  signature while the current ones cannot be had (an app may have taken a leaked key out). Then the app is answered 503
-  `temporarily_unavailable` and keeps its sign-in; what the fetch ran into goes only to the Output Log. Every secret the
-  server hands out is saved only as its SHA-256.
-- **Links**: one-time, 10 minutes by default (1 to 60), at most 4 open at once. A link is used up only by a sign-in it
-  approves: one refused on the way (asking only for what the link does not allow) leaves it for the next try. While a
-  link is on screen, a client that may see the editor's windows (`read_editor_ui`, a window screenshot) can read it too.
-- **Sign-ins in progress**: 10 minutes each. Anyone who can reach the address can start one for any app, so an app
-  holds at most 4 (a fifth replaces its oldest), apps not signed in now share room for 32, and an app's only sign-in
-  nobody acted on yet is never ended to make room for another app's: past that, a new app is answered
-  `temporarily_unavailable` for a few minutes. Only a sign-in nobody acted on yet makes room: one you were asked about in
-  the editor stays until it ends.
-  Apps already signed in have room of their own, and a sign-in through a connect link always has room. Of the
-  sign-ins that are over (declined, or handed to the app), the last 32 are kept, so declining many fills nothing.
+### The address
+
+The built-in tunnel client is [OpenTunnel's protocol](https://github.com/anomalyco/opentunnel/blob/dev/docs/protocol.md)
+written into the plugin (nothing to install). The public name is a random 26-character label under the tunnel's own
+certificate, so it appears in no certificate transparency log. TLS ends inside the editor: the tunnel service relays
+ciphertext only.
+
+The tunnel's key, token and name are kept in `Saved/MCP/tunnel/<server>/` (each file created readable by your account only,
+on Windows too) and survive restarts, so the address stays the same. For a new address, delete that folder while the editor
+is closed; connected apps then sign in again.
+
+The tunnel service renews the certificate. One that expires before a renewal arrives is never served: the editor withdraws
+the public address and the tunnel shows as failed until a newer certificate comes.
+
+### One machine at a time
+
+**Allow Remote Clients** is saved in the project's `Config/DefaultGame.ini`, which source control shares, but it lets apps in
+only on a machine where it was switched on in the editor. That is recorded in `Saved/MCP/remote-access-switch.txt`, which
+source control leaves out; if that file cannot be written, the editor says that the switch holds for that run only. A
+teammate's checkout of a project that has it on stays closed, with no tunnel, until they switch it on in **Connect AI apps**
+themselves.
+
+An editor where remote access was used before, on a machine with no such record yet, counts as switched on: apps signed in
+or registered there, or the built-in tunnel ran (all kept in `Saved/MCP`). Otherwise, with Allow Remote Clients on, the
+Output Log says at start that it is not switched on on this machine. Scoped tokens alone leave no such sign, so an editor
+used only with them is switched on again in **Connect AI apps**.
+
+### Two doors
+
+| Door | Who it is for | What it turns away |
+| --- | --- | --- |
+| **3001**, the Remote Access Port (loopback) | Everything that arrives there is treated as the internet; the tunnel forwards nowhere else. An MCP request (`/mcp`, or the `/connect/<code>` address an app paired through) needs a Bearer token: an OAuth access token, or a scoped token as an API key | the capability token, and a request naming another host (`421`) |
+| **3000**, the local port | programs on this machine | a token-free request that a proxy forwarded or that names another host (DNS rebinding), and any request that names the public address |
+
+What OAuth needs before an app holds a token answers without one: the metadata under `/.well-known/`, the sign-in routes
+under `/oauth/` (registration, authorization with its approval page, token, revocation) and the home page `/`.
+
+### OAuth 2.1
+
+- **Discovery.** Protected resource metadata (RFC 9728) and authorization server metadata (RFC 8414, with RFC 9207 `iss`).
+- **Tokens.** PKCE S256 only, and tokens bound to the address they were issued for (RFC 8707: a token request naming another
+  address is answered `invalid_target` and the sign-in stays).
+- **Renewal.** Refresh tokens are rotated, and any refresh token a sign-in rotated out, however many renewals ago, ends the
+  whole sign-in when presented again (RFC 9700: each refresh token names its sign-in and is signed with that sign-in's own
+  key, so no list of old tokens is kept).
+- **Who an app is.** Apps identify themselves with a client metadata document (ChatGPT, claude.ai; `private_key_jwt` signed
+  with the keys the document publishes is checked), or register themselves (Dynamic Client Registration; the page then says
+  the name is not verified). The editor takes at most 20 registrations a minute and keeps 64 such apps, giving up the oldest
+  that is neither signed in nor signing in, and refuses a new one while all 64 are. An app that registered with a secret
+  sends it the way it registered, HTTP Basic unless it named `client_secret_post`.
+- **When an app's document cannot be fetched**, the last one fetched within six hours stands in, but no key it names or that
+  was fetched before verifies a signature while the current ones cannot be had (an app may have taken a leaked key out). Then
+  the app is answered 503 `temporarily_unavailable` and keeps its sign-in; what the fetch ran into goes only to the Output
+  Log.
+- **Secrets.** Every secret the server hands out is saved only as its SHA-256.
+
+### Links
+
+One-time, 10 minutes by default (1 to 60), at most 4 open at once. A link is used up only by a sign-in it approves: one
+refused on the way (asking only for what the link does not allow) leaves it for the next try. While a link is on screen, a
+client that may see the editor's windows (`read_editor_ui`, a window screenshot) can read it too.
+
+### Sign-ins in progress
+
+10 minutes each. Anyone who can reach the address can start one for any app, so they share a limited room:
+
+- **An app** holds at most 4 (a fifth replaces its oldest).
+- **Apps not signed in now** share room for 32, and an app's only sign-in nobody acted on yet is never ended to make room for
+  another app's: past that, a new app is answered `temporarily_unavailable` for a few minutes. Only a sign-in nobody acted on
+  yet makes room: one you were asked about in the editor stays until it ends.
+- **Apps already signed in** have room of their own, and a sign-in through a connect link always has room.
+- **Sign-ins that are over** (declined, or handed to the app): the last 32 are kept, so declining many fills nothing.
 
 ## Settings
 
@@ -253,9 +305,9 @@ Project Settings, Plugins, **EngineWire Remote Access** (yours alone: no setting
 `simulate_input` refuses a click or a key press on them, on **Connect AI apps** and on the notifications that ask you to
 approve an app or a consent window).
 
-| Setting | Default | |
+| Setting | Default | What it does |
 | --- | --- | --- |
-| Allow Remote Clients | off | The switch in **Connect AI apps**, first on this page. It counts only on a machine where it was switched on ([above](#how-it-is-secured)). Switching it off ends every connect link not used yet |
+| Allow Remote Clients | off | The switch in **Connect AI apps**, first on this page. It counts only on a machine where it was switched on ([above](#one-machine-at-a-time)). Switching it off ends every connect link not used yet |
 | Allow Remote Clients For This Run | off | Shown only while on. `ENGINEWIRE_REMOTE_URL` set to your tunnel's https address alone (`https://host`, without the `/mcp` path apps connect to) turns it on when the editor starts, with that address. It is never saved: the next start without the variable follows Allow Remote Clients. Unticking it ends only this run's allowance (remote access stays on while Allow Remote Clients is on); setting Allow Remote Clients, here or in **Connect AI apps**, takes over for the rest of the run |
 | Use Built-In Tunnel | on | Used while Public URL is empty |
 | Tunnel Server | `https://opentunnel.xyz` | The free hosted OpenTunnel server, or your own (https only) |
@@ -264,11 +316,16 @@ approve an app or a consent window).
 | Allow OAuth Sign-In | on | ChatGPT needs it |
 | Allow Self-Registered Apps | on | Dynamic Client Registration. Off, an app that registered itself can neither sign in nor renew (it stops within Access Token Minutes; Sign out ends it at once) |
 | Accept Scoped Tokens | on | A scoped token as `Authorization: Bearer` (claude.ai's API key option, API agents) |
-| Access Token Minutes | 60 | |
+| Access Token Minutes | 60 | How long an access token works before the app renews it |
 | Sign-In Days | 30 | Counted from each use |
 
 ## Owner tools
 
-Through `manage_tools` (needs `admin`, so only the capability token on this machine): `get_remote_access` (state,
-address, tunnel, whether the Remote Access Port is listening, apps), `create_connect_link` (scopes, folders, minutes; needs an elevated consent grant),
-`list_remote_apps`, `revoke_remote_app` (one app by id, or every app and every open link).
+Through `manage_tools`. They need `admin`, so only the capability token on this machine runs them:
+
+| Action | What it does |
+| --- | --- |
+| `get_remote_access` | State, address, tunnel, whether the Remote Access Port is listening, apps |
+| `create_connect_link` | A one-time link with the scopes, folders and minutes you name; needs an elevated consent grant |
+| `list_remote_apps` | The apps that are signed in |
+| `revoke_remote_app` | Signs out one app by id, or every app and every open link |

@@ -1,10 +1,30 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" type="image/avif" srcset="../Public/docs/engine-api-dark.avif">
+    <img src="../Public/docs/engine-api.webp" alt="Four long rows of books, each with the name of an Unreal header on its spine: SaveGame, CurveFloat, AutomationTest, EditorUtilityWidget, IAssetRegistry, GeometryCollection and many more. A red wire comes along the shelf and ends as a bookmark in the last book, FieldSystemComponent, which leans out as if just taken." width="100%">
+  </picture>
+</p>
+
 # Unreal Engine 5.x API Reference for MCP Implementation
 
 This document provides key engine API information to guide implementation of the MCP roadmap.
 
 Paths below use `<UE_ROOT>` as the Unreal Engine installation root, for example `/data/UnrealEngine` or `C:/Program Files/Epic Games/UE_5.6`.
 
----
+## Find the shelf
+
+Every header the notes below name stands in the picture as a book.
+
+| Shelf | On it |
+| --- | --- |
+| **Shapes and surfaces** | [Geometry & Mesh Creation](#geometry--mesh-creation) · [Skeletal Mesh & Rigging](#skeletal-mesh--rigging) · [Material Authoring](#material-authoring) · [Texture Generation & Processing](#texture-generation--processing) · [Spline System](#spline-system) |
+| **Motion, sound and effects** | [Animation System](#complete-animation-system) · [Audio System](#complete-audio-system) · [Niagara VFX System](#complete-niagara-vfx-system) · [Sequencer & Cinematics](#sequencer--cinematics) · [Chaos Physics](#chaos-physics-destruction-vehicles-cloth) |
+| **Gameplay** | [Gameplay Ability System (GAS)](#gameplay-ability-system-gas) · [Character & Movement System](#character--movement-system) · [Combat & Weapons System](#combat--weapons-system) · [AI System](#ai-system) · [AI & NPC Plugins](#ai--npc-plugins) · [Inventory & Items System](#inventory--items-system) · [Interaction System](#interaction-system) · [Additional Gameplay Systems](#additional-gameplay-systems) |
+| **Screens and players** | [UMG Widget System](#umg-widget-system) · [Accessibility System](#accessibility-system) · [Networking & Replication](#networking--replication) · [Game Framework](#game-framework) · [Sessions & Local Multiplayer](#sessions--local-multiplayer) · [Online Services](#online-services) |
+| **Worlds** | [World Structure & Volumes](#world-structure--volumes) · [Navigation System](#navigation-system) · [PCG Framework](#pcg-framework) · [Landscape & Foliage](#landscape--foliage) · [Advanced Lighting & Rendering](#advanced-lighting--rendering) |
+| **Data, builds and tools** | [Data & Persistence](#data--persistence) · [Build & Deployment](#build--deployment) · [Testing & Quality](#testing--quality) · [Editor Utilities](#editor-utilities) · [Utility Plugins](#utility-plugins) · [Modding & UGC System](#modding--ugc-system) |
+| **Stages, headsets and other people's plugins** | [Virtual Production](#virtual-production) · [XR (VR/AR/MR)](#xr-vrarmr) · [Streaming & Distribution](#streaming--distribution) · [Third-Party Plugin Integration](#third-party-plugin-integration) |
+| **Before you write** | [Implementation Notes](#implementation-notes) · [Module Dependencies](#quick-reference-module-dependencies) |
 
 ## Geometry & Mesh Creation
 
@@ -48,7 +68,7 @@ UGeometryScriptLibrary_MeshPrimitiveFunctions::AppendBox(
 );
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Skeletal Mesh & Rigging
 
@@ -101,7 +121,7 @@ Delta.SourceIdx = VertexIndex;
 MorphTarget->PopulateDeltas(Deltas, LODIndex, BaseMesh->GetImportedModel()->LODModels[LODIndex].Sections);
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Material Authoring
 
@@ -145,7 +165,7 @@ UMaterialEditingLibrary::RecompileMaterial(Material);
 - `UMaterialExpressionAdd`, `UMaterialExpressionMultiply`, `UMaterialExpressionLinearInterpolate` (Lerp), etc.
 - `UMaterialExpressionStaticSwitchParameter`
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Texture Generation & Processing
 
@@ -193,7 +213,7 @@ Texture->AddressX = TA_Wrap;
 Texture->AddressY = TA_Wrap;
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Complete Animation System
 
@@ -267,7 +287,7 @@ RetargetController->SetIKRig(ERetargetSourceOrTarget::Target, TargetIKRig);
 RetargetController->SetSourceChain(SourceChainName, TargetChainName);
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Complete Audio System
 
@@ -325,7 +345,7 @@ Concurrency->Concurrency.MaxCount = 8;
 Concurrency->Concurrency.ResolutionRule = EMaxConcurrentResolutionRule::StopLowestPriority;
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Complete Niagara VFX System
 
@@ -375,7 +395,7 @@ NiagaraComp->SetVariableObject(FName("Mesh"), StaticMesh);
 - `UNiagaraDataInterfaceVolumeTexture` - 3D volumes
 - `UNiagaraDataInterfaceRenderTarget2D` - Render target output
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Gameplay Ability System (GAS)
 
@@ -416,7 +436,7 @@ ASC->SetNumericAttributeBase(Attribute, NewValue);
 - `Mixed` - Full for owners, minimal for others (players)
 - `Full` - Full for all
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Character & Movement System
 
@@ -475,7 +495,7 @@ RMS->Duration = 0.5f;
 CMC->ApplyRootMotionSource(RMS);
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Combat & Weapons System
 
@@ -559,7 +579,7 @@ UKismetSystemLibrary::SphereTraceSingle(...);
 UKismetSystemLibrary::CapsuleTraceSingle(...);
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## AI System
 
@@ -603,7 +623,7 @@ Located at: `Plugins/Runtime/StateTree/`
 - Uses struct-based tasks (`FStateTreeTaskBase`) for performance
 - `FStateTreeExecutionContext` handles runtime
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Inventory & Items System
 
@@ -672,7 +692,7 @@ AM.LoadPrimaryAssets(ItemIds, TArray<FName>(),
     FStreamableDelegate::CreateLambda([](){ /* Loaded */ }));
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Interaction System
 
@@ -744,7 +764,7 @@ if (bHit && Hit.GetActor()->Implements<UInteractableInterface>())
 }
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## UMG Widget System
 
@@ -779,7 +799,7 @@ Widget->StopAnimation(Animation);
 Widget->IsAnimationPlaying(Animation);
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Networking & Replication
 
@@ -821,7 +841,7 @@ UFUNCTION(NetMulticast, Reliable)
 void MulticastEffect();
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Game Framework
 
@@ -861,7 +881,7 @@ UMySubsystem* Subsystem = GI->GetSubsystem<UMySubsystem>();
 GI->GetWorld()->ServerTravel("/Game/Maps/NewLevel");
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Sessions & Local Multiplayer
 
@@ -925,7 +945,7 @@ Session->UnregisterPlayer(ExitingPlayer);
 Session->KickPlayer(PlayerToKick, KickReason);
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## World Structure & Volumes
 
@@ -995,7 +1015,7 @@ PhysVol->bWaterVolume = true;
 PhysVol->TerminalVelocity = 4000.f;
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Navigation System
 
@@ -1033,7 +1053,7 @@ ANavLinkProxy* Link;
 Link->GetSmartLinkComp()->SetLinkData(Start, End, ENavLinkDirection::BothWays);
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Spline System
 
@@ -1077,7 +1097,7 @@ SplineMesh->SetStartScale(FVector2D(1.0f, 1.0f));
 SplineMesh->SetEndScale(FVector2D(1.5f, 1.5f));
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## PCG Framework
 
@@ -1108,7 +1128,7 @@ UPCGGraph → UPCGNode → UPCGSettings
 - **Filters**: `UPCGDensityFilterSettings`, `UPCGFilterByAttributeSettings`
 - **Spawners**: `UPCGStaticMeshSpawnerSettings`, `UPCGSpawnActorSettings`
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Landscape & Foliage
 
@@ -1144,7 +1164,7 @@ TArray<FTransform> Transforms;
 AInstancedFoliageActor::AddInstances(World, FoliageType, Transforms);
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Advanced Lighting & Rendering
 
@@ -1206,7 +1226,7 @@ UBoxReflectionCaptureComponent* Box;
 Box->BoxTransitionDistance = 100.f;  // a property; there is no setter
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Sequencer & Cinematics
 
@@ -1247,7 +1267,7 @@ UMoviePipelineExecutorJob* Job = Subsystem->AllocateJob(Sequence);
 Subsystem->RenderJob(Job);
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Data & Persistence
 
@@ -1312,7 +1332,7 @@ Curve->FloatCurve.SetKeyTangentMode(Handle, RCTM_Auto);
 float Result = Curve->GetFloatValue(Time);
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Build & Deployment
 
@@ -1352,7 +1372,7 @@ BuildConfiguration=PPBC_Shipping
 bCompressed=true
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Testing & Quality
 
@@ -1430,7 +1450,7 @@ UnrealEditor-Cmd.exe MyProject.uproject -ExecCmds="Automation RunTests Project"
 RunUAT.bat RunUnreal -project=MyProject -test=UE.EditorAutomation -RunTest=Project.Category -platform=Win64
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Editor Utilities
 
@@ -1483,7 +1503,7 @@ class UMyEditorTask : public UEditorUtilityTask
 };
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Additional Gameplay Systems
 
@@ -1583,7 +1603,7 @@ Cues.Add(Cue);
 SubMgr->QueueSubtitles(1, 1.f, false, false, 3.f, Cues, 0.f, GetWorld()->GetAudioTimeSeconds());
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Third-Party Plugin Integration
 
@@ -1643,7 +1663,7 @@ const FLiveLinkSkeletonStaticData* StaticData = FrameData.StaticData.Cast<FLiveL
 const FLiveLinkAnimationFrameData* FrameAnimData = FrameData.FrameData.Cast<FLiveLinkAnimationFrameData>();
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Virtual Production
 
@@ -1718,7 +1738,7 @@ for (UDMXEntityFixturePatch* Patch : Patches)
 }
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## XR (VR/AR/MR)
 
@@ -1762,7 +1782,7 @@ UInputAction* GrabAction;
 // Bind to XR controller input in Input Mapping Context
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Online Services
 
@@ -1813,7 +1833,7 @@ Sessions->FindSessions(LocalPlayerNum, Search);
 Sessions->JoinSession(LocalPlayerNum, SessionName, SearchResult);
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## AI & NPC Plugins
 
@@ -1874,7 +1894,7 @@ protected:
 };
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Streaming & Distribution
 
@@ -1904,7 +1924,7 @@ Preset->ExposeFunction(Object, Object->FindFunction(FunctionName), FRemoteContro
 // REST API: PUT /remote/object/property, with ObjectPath and PropertyName in the JSON body
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Utility Plugins
 
@@ -1940,7 +1960,7 @@ actor.static_mesh_component.set_static_mesh(mesh)
 unreal.EditorAssetLibrary.duplicate_asset("/Game/Source", "/Game/Dest")
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Accessibility System
 
@@ -2017,7 +2037,7 @@ if (UEnhancedInputUserSettings* UserSettings = Subsystem->GetUserSettings())
 }
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Modding & UGC System
 
@@ -2098,7 +2118,7 @@ if (OSS)
 }
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Chaos Physics (Destruction, Vehicles, Cloth)
 
@@ -2192,7 +2212,7 @@ FieldComp->ApplyLinearForce(bEnabled, Direction, Strength);
 FieldComp->ApplyStayDynamicField(bEnabled, Location, Radius);  // Force kinematic → dynamic
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Implementation Notes
 
@@ -2219,7 +2239,7 @@ if (!IsValid(Object))
 }
 ```
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 ## Quick Reference: Module Dependencies
 
@@ -2265,6 +2285,6 @@ if (!IsValid(Object))
 | Accessibility | Engine, Slate |
 | Modding | PakFile, AssetRegistry |
 
----
+<p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
 *Document generated from UE 5.6 source analysis for MCP implementation guidance.*
