@@ -4,7 +4,7 @@
  * an "unreal-engine" entry already there is replaced. Project files go in the current folder; Codex keeps one config in
  * the user's home, and a section already there is left for the user to edit (its TOML is not rewritten).
  */
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -28,9 +28,9 @@ export interface InitResult { ok: boolean; file: string; content: string; writte
 /** Nothing was written, and why; content is what to add by hand. */
 const refused = (message: string, file = '', content = ''): InitResult => ({ ok: false, file, content, written: false, message });
 
-/** The project folder: --project, else UE_PROJECT_PATH, else the current folder when it holds a .uproject. */
+/** The project folder: --project (an empty one is none), else UE_PROJECT_PATH, else the current folder when it holds a .uproject. */
 export function projectFor(argument: string | undefined, cwd: string, env: NodeJS.ProcessEnv): string | undefined {
-  const named = argument ?? env.UE_PROJECT_PATH;
+  const named = argument || env.UE_PROJECT_PATH;
   if (named) return (isAbsolute(named) ? named : resolve(cwd, named)).replace(/\\/gu, '/');
   return readdirSync(cwd).some((file) => file.toLowerCase().endsWith('.uproject')) ? cwd.replace(/\\/gu, '/') : undefined;
 }
@@ -70,9 +70,14 @@ export function tomlBlock(project: string | undefined, platform: string): string
  * [mcp_servers]), or an inline mcp_servers, which no later table can add to: with ours appended it would not load.
  */
 function codexTaken(toml: string): boolean {
-  // Read token by token: multi-line strings and comments go, and a quoted name becomes one word, its dots no separators.
-  const plain = toml.replace(/"""(?:\\[\s\S]|[^\\])*?"{3,5}|'''[\s\S]*?'{3,5}|#[^\n]*|"(?:\\.|[^"\\\n])*"|'[^'\n]*'/gu,
-    (token) => (/^(?:"""|'''|#)/u.test(token) ? '' : token.slice(1, -1).replace(/[^\w-]/gu, '_')));
+  // Read token by token: multi-line strings and comments go, and a quoted name becomes one word. Its \u escapes are read,
+  // and whatever no bare name can hold (a space, a dot) becomes ~, so it equals a bare name only when it is that name.
+  const plain = toml.replace(/"""(?:\\[\s\S]|[^\\])*?"{3,5}|'''[\s\S]*?'{3,5}|#[^\n]*|"(?:\\.|[^"\\\n])*"|'[^'\n]*'/gu, (token) => {
+    if (/^(?:"""|'''|#)/u.test(token)) return '';
+    const read = token.startsWith("'") ? token
+      : token.replace(/\\(?:(?:u00|U000000)([\da-fA-F]{2})|.)/gu, (_, hex?: string) => (hex ? String.fromCharCode(Number.parseInt(hex, 16)) : '~'));
+    return read.slice(1, -1).replace(/[^\w-]/gu, '~') || '~';
+  });
   let table = '';
   let open = 0; // brackets: a line that starts within a list or an inline table is part of a value
   return plain.split('\n').some((line) => {
@@ -80,9 +85,9 @@ function codexTaken(toml: string): boolean {
     open += line.split(/[[{]/u).length - line.split(/[\]}]/u).length;
     if (within) return false;
     const bare = line.replace(/\s/gu, '');
-    const [, header] = /^\[\[?([\w.-]+)\]/u.exec(bare) ?? [];
+    const [, header] = /^\[\[?([\w.~-]+)\]/u.exec(bare) ?? [];
     if (header) table = `${header}.`;
-    const [, key = ''] = /^([\w.-]+)=/u.exec(bare) ?? [];
+    const [, key = ''] = /^([\w.~-]+)=/u.exec(bare) ?? [];
     return `${table}${key}.`.startsWith(`mcp_servers.${NAME}.`) || `${table}${key}` === 'mcp_servers';
   });
 }
@@ -90,17 +95,19 @@ function codexTaken(toml: string): boolean {
 /**
  * Writes a config in place, so a linked one stays linked and keeps its owner and mode. That empties it first, so what it
  * held stays beside it until the new text is in: a full disk fails at the copy, with the config untouched. The copy lies
- * by the file itself, not by a link to it, so whoever may not enter that folder cannot read it either. Answers what to
- * tell of a copy that is left over.
+ * by the file itself, not by a link to it, and only its owner can read it. Answers what to tell of a copy left over.
  */
-function overwrite(link: string, held: string, text: string): string {
+function overwrite(link: string, text: string): string {
   const file = realpathSync(link);
+  const held = readFileSync(file);
   const copy = `${file}.${process.pid}.bak`;
   const removed = (): boolean => { try { rmSync(copy, { force: true }); return true; } catch { return false; } };
-  copyFileSync(file, copy);
+  // wx fails when an earlier run left a copy there: it may be all that remains of a config.
+  writeFileSync(copy, '', { flag: 'wx', mode: 0o600 });
+  try { writeFileSync(copy, held); } catch (error) { removed(); throw error; }
   try { writeFileSync(file, text); } catch (error) {
     let whole = false; // as after a write refused before the file was emptied, a read-only one's
-    try { whole = readFileSync(file, 'utf8') === held; } catch { /* no telling what it holds now, so the copy stays */ }
+    try { whole = readFileSync(file).equals(held); } catch { /* no telling what it holds now, so the copy stays */ }
     throw new Error(`${(error as Error).message}${whole && removed() ? '' : `; what it held is in ${copy}`}`);
   }
   return removed() ? '' : ` What it held is still in ${copy}, which could not be removed.`;
@@ -150,7 +157,7 @@ export function runInit(argv: readonly string[], options: InitOptions = {}): Ini
     try {
       mkdirSync(dirname(file), { recursive: true });
       if (existing === undefined) writeFileSync(file, content);
-      else leftover = overwrite(file, existing, content);
+      else leftover = overwrite(file, content);
     } catch (error) {
       return refused(`${file} could not be written (${(error as Error).message}); what it should hold is above`, file, content);
     }

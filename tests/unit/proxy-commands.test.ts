@@ -51,12 +51,12 @@ describe('init', () => {
     const copy = `${file}.${process.pid}.bak`;
     const write = (): InitResult => runInit(['claude', '--write'], { cwd: folder, env, platform: 'linux' });
     writeFileSync(file, held);
-    mkdirSync(copy); // no copy can be made there, as none can on a full disk
+    writeFileSync(copy, 'an earlier copy'); // left by a run that failed, so it is not replaced
     const refused = write();
     expect(refused).toMatchObject({ ok: false, written: false, file });
     expect(Object.keys(JSON.parse(refused.content).mcpServers)).toEqual(['other', 'unreal-engine']);
-    expect(readFileSync(file, 'utf8')).toBe(held);
-    rmSync(copy, { recursive: true });
+    expect([file, copy].map((path) => readFileSync(path, 'utf8'))).toEqual([held, 'an earlier copy']);
+    rmSync(copy);
     if (process.getuid?.() === 0) return; // root writes a read-only file
     chmodSync(file, 0o444);
     try {
@@ -139,14 +139,14 @@ describe('init', () => {
       'mcp_servers.unreal-engine.command = "npx"', 'mcp_servers = { other = { command = "x" } }',
       // a header inside a string or a list changes no table, and quotes inside a string open none
       '[mcp_servers]\nnote = """\n[other]\n"""\nunreal-engine = { command = "npx" }', 'a = \'"""\'\n[mcp_servers.unreal-engine] # \'\'\'\nb = \'"""\'',
-      '[mcp_servers]\nother = { list = [ """x"""", ["y"],\n  ["z"]\n] }\nunreal-engine = { command = "npx" }']) {
+      '[mcp_servers]\nother = { list = [ """x"""", ["y"],\n  ["z"]\n] }\nunreal-engine = { command = "npx" }', '[mcp_servers."unreal\\u002Dengine"]']) {
       expect(init(taken), taken).toBe(false);
       expect(readFileSync(file, 'utf8')).toBe(taken);
     }
     for (const free of ['[mcp_servers.unreal-engine2]', '# [mcp_servers.unreal-engine]', '[projects."/home/me/unreal-engine"]',
       '[mcp_servers]\nother = { command = "unreal-engine" }', 'mcp_servers.other.command = "x"',
-      // the name in another table, in none, in a string, or as one quoted key is not the server
-      '[unreal-engine]', 'unreal-engine = "x"', '[mcp_servers]\n[features]\nunreal-engine = true', '[profiles.work]\nmcp_servers = { other = { command = "x" } }',
+      // the name in another table, in none, in a string, or as one quoted key is not the server, nor is one spelled nearly so
+      '"mcp servers" = {}', '["mcp.servers".unreal-engine]', '[unreal-engine]', 'unreal-engine = "x"', '[mcp_servers]\n[features]\nunreal-engine = true', '[profiles.work]\nmcp_servers = { other = { command = "x" } }',
       'developer_instructions = """\nmcp_servers = {}\n[mcp_servers.unreal-engine]\n"""', '["mcp_servers.unreal-engine"]', 'a = [\n  ["mcp_servers"]\n]\nunreal-engine = 1']) {
       expect(init(free), free).toBe(true);
       expect(readFileSync(file, 'utf8')).toBe(`${free}\n\n${tomlBlock(undefined, 'linux')}`);
@@ -160,8 +160,9 @@ describe('init', () => {
       expect(result.message).toMatch(/'--proje.*\n?.*usage: /su);
     }
     expect(readdirSync(folder)).toEqual([]);
-    const { content } = runInit(['claude', '--project=/games/demo'], { cwd: folder, env, platform: 'linux' });
-    expect(JSON.parse(content).mcpServers['unreal-engine'].env).toEqual({ UE_PROJECT_PATH: '/games/demo' });
+    const project = (argument: string): unknown => JSON.parse(runInit(['claude', argument], { cwd: folder,
+      env: { UE_PROJECT_PATH: '/games/env' }, platform: 'linux' }).content).mcpServers['unreal-engine'].env.UE_PROJECT_PATH;
+    expect([project('--project=/games/demo'), project('--project=')]).toEqual(['/games/demo', '/games/env']); // an empty one is none
   });
 
   it('starts npx through cmd only on Windows', () => {
