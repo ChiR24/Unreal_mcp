@@ -6,35 +6,25 @@
 // (/Game/AI, /Game/Destruction) or an asset reached through a level is held to the same rule only by these sinks, and
 // domain packs in EngineWire and in eight of its satellite plugins had bypassed them with the raw engine calls.
 
-import { readdirSync, readFileSync } from 'node:fs';
-import { join, sep } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
-
-const PLUGINS = 'plugins';
+import { productSources } from './plugin-contract-fixtures.js';
 
 /** Block and line comments removed, so prose naming a call neither trips nor satisfies a check. */
 const strip = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//gu, ' ').replace(/\/\/[^\n]*/gu, ' ');
 
-const walk = (dir: string): string[] =>
-  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    if (entry.isDirectory()) return entry.name === 'Generated' || entry.name === 'ThirdParty' ? [] : walk(join(dir, entry.name));
-    return /\.(?:cpp|h)$/u.test(entry.name) && !/Tests?\.cpp$/u.test(entry.name) ? [join(dir, entry.name)] : [];
-  });
-
 // EngineWire and every satellite plugin (EngineWireCloth, EngineWireGroom, ...): they all reach the sinks.
-const sources = readdirSync(PLUGINS, { withFileTypes: true })
-  .filter((entry) => entry.isDirectory())
-  .flatMap((entry) => walk(join(PLUGINS, entry.name, 'Source')))
-  .map((file) => ({ file, body: strip(readFileSync(file, 'utf8')) }));
+const sources = productSources().map((file) => ({ file, body: strip(readFileSync(join('plugins', file), 'utf8')) }));
 
 const SINKS = [
-  join('EngineWire', 'Source', 'EngineWire', 'Private', 'Safety') + sep,
-  join('EngineWire', 'Source', 'EngineWire', 'Private', 'Foundation', 'BridgeHelpers', 'Assets', 'McpAssetCreation.h'),
-  join('EngineWire', 'Source', 'EngineWire', 'Private', 'Foundation', 'BridgeHelpers', 'Assets', 'McpAssetToolsCreate.h'),
+  'EngineWire/Source/EngineWire/Private/Safety/',
+  'EngineWire/Source/EngineWire/Private/Foundation/BridgeHelpers/Assets/McpAssetCreation.h',
+  'EngineWire/Source/EngineWire/Private/Foundation/BridgeHelpers/Assets/McpAssetToolsCreate.h',
 ];
 const outsideSinks = (pattern: RegExp): string[] =>
-  sources.filter(({ file, body }) => pattern.test(body) && !SINKS.some((sink) => file.includes(sink))).map(({ file }) => file);
+  sources.filter(({ file, body }) => pattern.test(body) && !SINKS.some((sink) => file.startsWith(sink))).map(({ file }) => file);
 
 describe('handlers create and save only through the checked sinks', () => {
   it('scans the plugin sources', () => {

@@ -7,10 +7,10 @@
  * finder or asks McpCapabilityPrincipal::ActiveRequestPermitsObject itself, and its private loop is gone.
  */
 
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { isTestSource } from './plugin-contract-fixtures.js';
+import { productSources } from './plugin-contract-fixtures.js';
 
 const plugins = resolve(process.cwd(), 'plugins');
 const privateRoot = resolve(plugins, 'EngineWire/Source/EngineWire/Private');
@@ -28,13 +28,7 @@ const CHARACTER_ROOTS = [
   'EngineWireRigLogic/Source/',
   'EngineWireTextureGraph/Source/',
 ];
-const characterSources = (): string[] =>
-  readdirSync(plugins, { recursive: true, encoding: 'utf8' })
-    .map((file) => file.replaceAll('\\', '/'))
-    .filter((file) => CHARACTER_ROOTS.some((root) => file.startsWith(root)))
-    .filter((file) => /\.(cpp|h)$/u.test(file))
-    .filter((file) => !/\/(Intermediate|Binaries|ThirdParty|Generated)\//u.test(file))
-    .filter((file) => !isTestSource(file));
+const characterSources = (): string[] => productSources().filter((file) => CHARACTER_ROOTS.some((root) => file.startsWith(root)));
 const stripAll = (source: string): string => source.replace(/\/\*[\s\S]*?\*\//gu, ' ').replace(/\/\/[^\n]*/gu, ' ');
 
 // The loops a TActorIterator drives: each for header with its body (a braced block, or one statement), and the name of

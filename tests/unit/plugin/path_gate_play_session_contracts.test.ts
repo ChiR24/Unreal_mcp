@@ -8,10 +8,10 @@
  * new file makes such an engine call without an action of that list (or a reason) behind it.
  */
 
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { isTestSource, sliceBetween } from './plugin-contract-fixtures.js';
+import { productSources, sliceBetween } from './plugin-contract-fixtures.js';
 
 const plugins = resolve(process.cwd(), 'plugins');
 const EW = 'EngineWire/Source/EngineWire/Private/';
@@ -99,13 +99,6 @@ const ALLOWED: Record<string, { calls: string[]; actions?: string[]; why?: strin
   },
 };
 
-const sources = (): string[] =>
-  readdirSync(plugins, { recursive: true, encoding: 'utf8' })
-    .map((file) => file.replaceAll('\\', '/'))
-    .filter((file) => /\.(cpp|h)$/u.test(file))
-    .filter((file) => !/\/(Intermediate|Binaries|ThirdParty|Generated)\//u.test(file))
-    .filter((file) => !isTestSource(file));
-
 const GUARD = `${EW}Domains/Play/McpPlayGuard.cpp`;
 // The guard's table: "tool action" -> how it reaches a session.
 const reaches = (): Map<string, string> => {
@@ -189,7 +182,7 @@ describe('a caller held to some paths reaches a Play session only when its world
     const table = reaches();
     const unlisted: string[] = [];
     const seen = new Map<string, Set<string>>();
-    for (const file of sources()) {
+    for (const file of productSources()) {
       const source = strip(readFileSync(join(plugins, file), 'utf8'));
       const hits = Object.entries(CALLS).filter(([, pattern]) => pattern.test(source)).map(([name]) => name);
       if (hits.length === 0) continue;

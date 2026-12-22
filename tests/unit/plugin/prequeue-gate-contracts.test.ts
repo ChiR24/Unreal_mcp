@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
+import { isTestSource } from './plugin-contract-fixtures.js';
 
 import { CANONICAL_CAPABILITY_RECORDS } from '../../../src/tools/catalog/capabilities/generated/canonical-registry.generated.js';
 
@@ -46,13 +47,14 @@ const CANONICAL_HEADER = 'McpAssetPathCanonical.h';
 // A `/Content` -> `/Game` alias map cannot be written without a `/Content`
 // STRING LITERAL, so "no such literal outside the one shared place" tests the
 // claim itself rather than a proxy for it. Prose mentions of /Content are not
-// matched, and Private/Tests is exempt because those literals are test INPUTS.
+// matched, and the tests are left out because those literals are test INPUTS.
 const CONTENT_LITERAL = /"[^"\n]*\/Content/u;
 
+/** The sources under Private but the tests. */
 const pluginSourceFiles = (): string[] =>
   readdirSync(PRIVATE_ROOT, { recursive: true, encoding: 'utf8' })
     .map((entry) => entry.replace(/\\/gu, '/'))
-    .filter((rel) => rel.endsWith('.h') || rel.endsWith('.cpp'));
+    .filter((rel) => (rel.endsWith('.h') || rel.endsWith('.cpp')) && !isTestSource(rel));
 
 // Every site that used to carry its own alias map. Three of them (the first
 // group) resolve a WRITE target and must run the whole canonicalizer; the rest
@@ -257,7 +259,7 @@ describe('Task 40 Blocker 2 — path confinement canonicalizes before it checks'
     expect(canonical).toMatch(/TEXT\("\/Content"\)/u);
 
     const offenders = pluginSourceFiles()
-      .filter((rel) => !rel.endsWith(CANONICAL_HEADER) && !rel.startsWith('Tests/'))
+      .filter((rel) => !rel.endsWith(CANONICAL_HEADER))
       .filter((rel) => CONTENT_LITERAL.test(readFileSync(resolve(PRIVATE_ROOT, rel), 'utf8')));
 
     expect(
@@ -429,7 +431,7 @@ describe('consent nonces are minted by the server and required on native /mcp', 
     expect(process.indexOf('McpPrequeueGate::NoteDispatchStarted(RequestId);')).toBeGreaterThan(-1);
     expect(process.indexOf('McpPrequeueGate::NoteDispatchStarted(RequestId);')).toBeLessThan(process.indexOf('AutomationHandlers.Find(Action)'));
     const vouchers = pluginSourceFiles()
-      .filter((rel) => !rel.startsWith('Core/Security/') && !rel.startsWith('Tests/'))
+      .filter((rel) => !rel.startsWith('Core/Security/'))
       .filter((rel) => readFileSync(resolve(PRIVATE_ROOT, rel), 'utf8').includes('RefundUnchangedConsent('));
     // The folder move refused over a dirty open level, and a close or restart refused over unsaved packages or a
     // running render, both answer before touching anything.
