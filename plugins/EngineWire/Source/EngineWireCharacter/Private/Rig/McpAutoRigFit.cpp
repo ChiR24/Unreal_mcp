@@ -45,6 +45,9 @@ bool FitSkeleton(const FSurface& Surface, const FSkeleton& Skeleton, const FFitO
 	Out.bJunction.Init(false, NB);
 	Out.Section.Init(FVector3d::ZeroVector, NB);
 	Out.Cells = Grid.Cells.Num();
+	// The most each joint may move: the cap it was fitted under, a mirror partner's for a joint moved only by symmetry.
+	TArray<double> CapOf;
+	CapOf.Init(0.0, NB);
 	TArray<FVector3d> Joints;
 	for (int32 I = 0; I < NB; ++I) Joints.Add(Skeleton.Bones[I].Component.GetLocation());
 	Out.Joints = Joints;
@@ -196,30 +199,31 @@ bool FitSkeleton(const FSurface& Surface, const FSkeleton& Skeleton, const FFitO
 		const double Cap = Options.MaxMove >= 0.0 ? Options.MaxMove : MaxD;
 		if (Move.Size() > Cap) Move = Move.GetSafeNormal() * Cap;
 		Out.Joints[I] = Joints[I] + Move;
+		CapOf[I] = Cap;
 		Out.Radius[I] = MaxD;
 		Out.bFitted[I] = true;
 	}
+	// Mirror pairs are placed whole, as exact images within both caps; the cap of every other joint holds for its own
+	// final move.
+	TArray<bool> bPaired;
+	bPaired.Init(false, NB);
 	if (Options.bSymmetric)
 	{
 		const FMirror Mirror = FindMirror(Surface, Skeleton);
 		if (Mirror.Axis != INDEX_NONE)
 		{
-			TArray<FVector3d> Sym = Out.Joints;
-			for (int32 I = 0; I < NB; ++I)
-			{
-				const int32 M = Mirror.Bone[I];
-				if (M == INDEX_NONE || (!Out.bFitted[I] && !Out.bFitted[M])) continue;
-				if (M == I)
-				{
-					Sym[I][Mirror.Axis] = Mirror.Plane; // a bone on the plane stays on it
-					continue;
-				}
-				Sym[I] = 0.5 * (Out.Joints[I] + Mirror.Reflect(Out.Joints[M]));
-			}
-			Out.Joints = Sym;
+			// With bones named, a pair is mirrored only when both sides are named: an unnamed side is never moved.
+			const auto Listed = [&Options, &Skeleton](int32 Bone) { return Options.Only.Num() == 0 || Options.Only.Contains(Skeleton.Bones[Bone].Name); };
+			const double Eps = 1e-9 * FMath::Max(1.0, Grid.H);
+			MirrorJoints(Mirror, Listed, Out.bFitted, Joints, Eps, CapOf, Out.Joints, bPaired, Out.Unmirrored);
 		}
 	}
-	for (int32 I = 0; I < NB; ++I) Out.Moved[I] = FVector3d::Dist(Out.Joints[I], Joints[I]);
+	for (int32 I = 0; I < NB; ++I)
+	{
+		const FVector3d Move = Out.Joints[I] - Joints[I];
+		if (!bPaired[I] && Move.Size() > CapOf[I]) Out.Joints[I] = Joints[I] + Move.GetSafeNormal() * CapOf[I];
+		Out.Moved[I] = FVector3d::Dist(Out.Joints[I], Joints[I]);
+	}
 	return true;
 }
 } // namespace McpAutoRig

@@ -59,7 +59,8 @@ EMcpTaskCancel FMcpNativeTransport::CancelTask(
 	}
 	// Checked and dropped under one queue lock: true only when the call never starts.
 	const bool bWaiting = Subsystem && Subsystem->TryCancelWaitingAutomationRequest(TaskId);
-	const bool bStoppable = bWaiting || (Subsystem && Subsystem->HasAutomationRequestCancellation(TaskId));
+	// Accepted under the queue lock, where a running work passes its point of no return: "stopped" only while it can be.
+	const bool bStoppable = bWaiting || (Subsystem && Subsystem->ClaimAutomationRequestCancellation(TaskId));
 	if (!bStoppable && !bAlwaysEnd)
 	{
 		// The extension and get_task_result let a task stay working after a cancel: say so rather than call it cancelled.

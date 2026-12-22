@@ -16,6 +16,7 @@ describe('following a call answered with its task', () => {
     const readTask = vi.fn();
     const reply = { structuredContent: { success: true } };
     await expect(followTask(readTask, reply, Date.now() + 1000, 1)).resolves.toBe(reply);
+    expect(reply).not.toHaveProperty('answeredAsTask');
     expect(readTask).not.toHaveBeenCalled();
   });
 
@@ -29,6 +30,7 @@ describe('following a call answered with its task', () => {
     expect(readTask).toHaveBeenCalledWith('T1');
     expect(judged.isError).toBe(false);
     expect(judged.structuredContent).toEqual({ success: true, message: 'Built', data: { n: 1 }, operation: 'execute' });
+    expect(judged.answeredAsTask).toEqual({ taskId: 'T1', state: 'queued' });
   });
 
   it('judges a failed outcome as a failure', async () => {
@@ -62,6 +64,46 @@ describe('following a call answered with its task', () => {
     expect(Date.now()).toBeGreaterThanOrEqual(deadline);
     expect(judged.isError).toBe(true);
     expect(judged.structuredContent).toMatchObject({ success: false, errorCode: 'TASK_STILL_RUNNING' });
+  });
+
+  it('cancels a running task once it reaches the progress asked, then waits for the stopped work\'s own reply', async () => {
+    const readTask = vi.fn()
+      .mockResolvedValueOnce(taskRead({ state: 'running', progress: 0.01 }))
+      .mockResolvedValueOnce(taskRead({ state: 'running', progress: 0.05 }))
+      .mockResolvedValueOnce(taskRead({ state: 'cancelled' }))
+      .mockResolvedValueOnce(taskRead({ state: 'cancelled', outcome: { success: false, errorCode: 'CANCELLED', message: 'Cancelled: no texture was written.' } }));
+    const send = vi.fn().mockResolvedValue({ structuredContent: { success: true, state: 'cancelled' } });
+    const judged = await followTask(readTask, stillRunning('running'), Date.now() + 5000, 1, { atProgress: 0.05, send });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith('T1');
+    expect(readTask).toHaveBeenCalledTimes(4);
+    expect(judged.isError).toBe(true);
+    expect(judged.structuredContent).toMatchObject({ errorCode: 'CANCELLED', message: 'Cancelled: no texture was written.' });
+    expect(judged.answeredAsTask).toMatchObject({ taskId: 'T1', cancelledAtProgress: 0.05 });
+    expect(judged.answeredAsTask.stoppedWithinMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it('reports no stop time when the cancel came too late and the task ran to its end', async () => {
+    const readTask = vi.fn()
+      .mockResolvedValueOnce(taskRead({ state: 'running', progress: 0.95 }))
+      .mockResolvedValueOnce(taskRead({ state: 'done', outcome: { success: true, message: 'Baked.' } }));
+    const send = vi.fn().mockResolvedValue({ structuredContent: { success: false, errorCode: 'NOT_CANCELLABLE' } });
+    const judged = await followTask(readTask, stillRunning('running'), Date.now() + 5000, 1, { atProgress: 0.9, send });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(judged.isError).toBe(false);
+    expect(judged.answeredAsTask).toMatchObject({ taskId: 'T1', cancelledAtProgress: 0.95 });
+    expect(judged.answeredAsTask).not.toHaveProperty('stoppedWithinMs');
+  });
+
+  it('does not cancel a task that ends before it reaches the progress asked', async () => {
+    const readTask = vi.fn()
+      .mockResolvedValueOnce(taskRead({ state: 'running', progress: 0.01 }))
+      .mockResolvedValueOnce(taskRead({ state: 'done', outcome: { success: true } }));
+    const send = vi.fn();
+    const judged = await followTask(readTask, stillRunning('running'), Date.now() + 5000, 1, { atProgress: 0.5, send });
+    expect(send).not.toHaveBeenCalled();
+    expect(judged.isError).toBe(false);
+    expect(judged.answeredAsTask).not.toHaveProperty('stoppedWithinMs');
   });
 
   it('is followed once, by the tool caller, up to the case timeout measured from the call', async () => {

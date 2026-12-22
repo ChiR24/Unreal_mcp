@@ -7,6 +7,7 @@
 
 #if MCP_HAS_RIGLOGIC
 class FJsonObject;
+class UDNA;
 
 namespace McpRig
 {
@@ -17,6 +18,10 @@ struct FSource
 	FString Name;
 	/** What was read: the file or asset path. */
 	FString Origin;
+	/** The DNA asset read (dnaAssetPath), or null. */
+	UDNA* Asset = nullptr;
+	/** The .dna file read (archetype or dnaPath), absolute, or empty. */
+	FString File;
 };
 
 /** archetype (face, body or combined: the MetaHuman archetype DNA the engine ships), dnaPath (a .dna file in the

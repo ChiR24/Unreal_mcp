@@ -111,6 +111,20 @@ struct FBakeOutput
 };
 bool Simulate(const FBakeInput& In, FBakeOutput& Out);
 
+/** The stretch of In.Sequence a bake at Rate covers, from the payload's seconds: OutKeys keys at In.Dt. A looping clip
+ *  comes round past its end (In.bWrap) unless its root ends away from where it starts: that one plays once, and a bake
+ *  past its end is ROOT_MOTION_LOOP. Past McpLocomotion::MaxBakeKeys keys is TOO_MANY_KEYS. False with the refusal. */
+bool ReadSpan(const TSharedPtr<FJsonObject>& Payload, FBakeInput& In, int32 Rate, double& OutSeconds, int32& OutKeys, FString& OutError, FString& OutCode);
+/** In.Hits: the payload's hits, or one from the front at three tenths of Seconds on the trunk among Driven. Each needs a
+ *  body (BONE_NOT_FOUND) that simulates, below In.Keep (BODY_NOT_SIMULATED). False with the refusal. */
+bool ReadHits(const TSharedPtr<FJsonObject>& Payload, FBakeInput& In, const TArray<FDrive>& Driven, double Seconds, FString& OutError, FString& OutCode);
+/** Out's pose baked at Rate into a copy of In.Sequence staged in the transient package, its frame rate and length read
+ *  back (FRAME_RATE_REFUSED, nothing kept, when the engine holds others), its keys against the pose (OutWriteError, cm),
+ *  then moved to OutputPath over the sequence there and saved when bSave. Result gets animationPath, seconds, replaced
+ *  and saved. False with the refusal; the previous output is then as it was. */
+bool WriteBake(const FBakeInput& In, const FBakeOutput& Out, int32 Rate, const FString& OutputPath, bool bSave, double& OutWriteError, const TSharedPtr<FJsonObject>& Result,
+	FString& OutError, FString& OutCode);
+
 /** The rules over a bake: Result gets the rows, and true when every rule passes. */
 struct FRuleLimits
 {

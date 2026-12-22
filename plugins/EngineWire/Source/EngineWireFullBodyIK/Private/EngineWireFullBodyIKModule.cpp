@@ -28,6 +28,10 @@ private:
 	class FSolver final : public McpRig::IFullBodyIKSolver
 	{
 	public:
+		virtual UClass* RigClass() const override
+		{
+			return McpFullBodyIK::FootLockRigClass();
+		}
 		virtual bool SolveFootLock(const McpRig::FFootLockRequest& In, McpRig::FFootLockResult& Out) override
 		{
 			return McpFullBodyIK::SolveFootLock(In, Out);

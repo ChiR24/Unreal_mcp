@@ -123,6 +123,9 @@ public:
   // nested inside this subsystem's own ticker callback, that tick asserts. It runs on the editor's next tick instead,
   // outside the core ticker, as the request's latent reply, with no other request dispatched in the middle of it.
   void RunOutsideTicker(const FString& RequestId, const FString& Action, TFunction<void()> Work);
+  // Whether a request's dispatch is open on the game thread now (an engine wait inside it may be running the caller):
+  // work handed to RunLatentReply then waits for the editor's next tick.
+  bool IsProcessingAutomationRequest() const { return bProcessingAutomationRequest; }
 
   struct FRequestErrorCapture
   {
@@ -209,6 +212,15 @@ public:
     FScopeLock Lock(&PendingAutomationRequestsMutex);
     return AutomationRequestCancellationCallbacks.Contains(RequestId);
   }
+  // A cancel of RequestId's running work, accepted under the queue lock: true while the work can still be stopped (it
+  // registered a stop and has not passed its point of no return), and the cancel is then noted for the work to see
+  // before its stop has run (IsAutomationRequestCancellationClaimed). A cancel answered "stopped" thus never meets a
+  // work that goes on to write.
+  bool ClaimAutomationRequestCancellation(const FString& RequestId);
+  bool IsAutomationRequestCancellationClaimed(const FString& RequestId);
+  // A running work's point of no return, under the same lock: false when a cancel was accepted first (the work writes
+  // nothing more); otherwise its stop is dropped, so a cancel from now on is answered as one that cannot stop it.
+  bool CommitAutomationRequest(const FString& RequestId);
   // A modal dialog runs its own loop, which never ticks the queue drain: every request still queued is answered
   // EDITOR_MODAL_ACTIVE naming the dialog, without running. Returns how many were answered.
   int32 AnswerQueuedRequestsDuringModal(const FString& DialogTitle);
@@ -234,6 +246,7 @@ public:
   TSet<FString> InFlightAutomationRequestIds;
   TSet<FString> ActiveAutomationRequestIds;
   TMap<FString, TFunction<void()>> AutomationRequestCancellationCallbacks;
+  TSet<FString> ClaimedAutomationRequestIds; // cancels accepted for running work (ClaimAutomationRequestCancellation)
   FCriticalSection PendingAutomationRequestsMutex;
   FCriticalSection AutomationRequestExecutionMutex;
   // True while RequestId is queued and its handler has not started. Takes only the queue lock, never the

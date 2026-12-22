@@ -41,11 +41,14 @@ bool FMcpTexGraphTest::RunTest(const FString&)
 			{"id":"mix","type":"Blend","inputs":{"Background":"a","Foreground":"b"}},
 			{"id":"a","type":"Color","params":{"Color":{"r":1,"g":0,"b":0}}},
 			{"id":"b","type":"Noise"}]})"), C, Code, Why);
-		TestTrue(TEXT("a simple graph compiles"), bOk);
-		TestTrue(TEXT("sources before the blend"), TgPlace(C, TEXT("a")) < TgPlace(C, TEXT("mix")) && TgPlace(C, TEXT("b")) < TgPlace(C, TEXT("mix")));
-		TestTrue(TEXT("blend before the output"), TgPlace(C, TEXT("mix")) < TgPlace(C, TEXT("out")));
-		TestEqual(TEXT("three waves"), C.Waves[TgPlace(C, TEXT("out"))], 2);
-		TestEqual(TEXT("colour as the pin's text"), C.Order[TgPlace(C, TEXT("a"))].Params[TEXT("Color")], FString(TEXT("(R=1.0,G=0.0,B=0.0,A=1.0)")));
+		// The lookups below index by place, so a node missing from the order ends the test rather than reading out of range.
+		const int32 Out = TgPlace(C, TEXT("out"));
+		const int32 A = TgPlace(C, TEXT("a"));
+		if (!TestTrue(TEXT("a simple graph compiles, every node placed"), bOk && Out != INDEX_NONE && A != INDEX_NONE)) return false;
+		TestTrue(TEXT("sources before the blend"), A < TgPlace(C, TEXT("mix")) && TgPlace(C, TEXT("b")) < TgPlace(C, TEXT("mix")));
+		TestTrue(TEXT("blend before the output"), TgPlace(C, TEXT("mix")) < Out);
+		TestEqual(TEXT("three waves"), C.Waves[Out], 2);
+		TestEqual(TEXT("colour as the pin's text"), C.Order[A].Params.FindRef(TEXT("Color")), FString(TEXT("(R=1.0,G=0.0,B=0.0,A=1.0)")));
 	}
 	// A cycle is named as the loop itself, in data order, not only detected.
 	{
@@ -74,12 +77,13 @@ bool FMcpTexGraphTest::RunTest(const FString&)
 			{"id":"m","type":"Blend","inputs":{"Background":"l1","Foreground":"l2"}},
 			{"id":"o1","type":"Output","name":"Roughness","inputs":{"Source":"m"}},
 			{"id":"o2","type":"Output","name":"Height","inputs":{"Source":"l2"}}]})"), C, Code, Why);
-		TestTrue(TEXT("compiles"), bOk);
+		const int32 O2 = TgPlace(C, TEXT("o2"));
+		if (!TestTrue(TEXT("compiles, o2 placed"), bOk && O2 != INDEX_NONE)) return false;
 		TestTrue(TEXT("unused and its source dead"), C.Dead.Contains(TEXT("unused")) && C.Dead.Contains(TEXT("n3")));
 		TestEqual(TEXT("n2 merged into n1"), C.Merged.FindRef(TEXT("n2")), FString(TEXT("n1")));
 		TestEqual(TEXT("l2 merged into l1 once its input is"), C.Merged.FindRef(TEXT("l2")), FString(TEXT("l1")));
 		TestEqual(TEXT("five nodes built"), C.Order.Num(), 5);
-		TestEqual(TEXT("o2 reads l1"), C.Order[TgPlace(C, TEXT("o2"))].Inputs[TEXT("Source")].Node, FString(TEXT("l1")));
+		TestEqual(TEXT("o2 reads l1"), C.Order[O2].Inputs.FindRef(TEXT("Source")).Node, FString(TEXT("l1")));
 		TestEqual(TEXT("outputs never merge"), TgPlace(C, TEXT("o1")) != INDEX_NONE && TgPlace(C, TEXT("o2")) != INDEX_NONE, true);
 	}
 	// Refusals: unknown source, no output, two outputs of one name, a malformed id.
@@ -93,6 +97,28 @@ bool FMcpTexGraphTest::RunTest(const FString&)
 		TestEqual(TEXT("as DUPLICATE_OUTPUT"), Code, FString(TEXT("DUPLICATE_OUTPUT")));
 		TestFalse(TEXT("bad id"), TgCompile(TEXT(R"({"nodes":[{"id":"a.b","type":"Noise"}]})"), C, Code, Why));
 		TestEqual(TEXT("as INVALID_ARGUMENT"), Code, FString(TEXT("INVALID_ARGUMENT")));
+	}
+	// Every name that becomes an engine name is bounded before one is made: a type, an output name, a pin, a literal and a
+	// source pin each refused as INVALID_ARGUMENT naming its field, never echoing the long value.
+	{
+		McpTexGraph::FCompiled C;
+		const FString Long = FString::ChrN(1100, TEXT('x'));
+		const auto Refused = [&](const TCHAR* What, const FString& Node, const TCHAR* Field)
+		{
+			const FString Json = FString::Printf(TEXT(R"({"nodes":[{"id":"n","type":"Noise"},%s]})"), *Node);
+			TestFalse(What, TgCompile(*Json, C, Code, Why));
+			TestEqual(FString(What) + TEXT(" as INVALID_ARGUMENT"), Code, FString(TEXT("INVALID_ARGUMENT")));
+			TestTrue(FString(What) + TEXT(" names ") + Field, Why.Contains(Field) && !Why.Contains(Long.Left(100)));
+		};
+		Refused(TEXT("an 1100-character type"), FString::Printf(TEXT(R"({"id":"o","type":"%s"})"), *Long), TEXT("nodes[1].type"));
+		Refused(TEXT("a type with a dot"), TEXT(R"({"id":"o","type":"TG.Output"})"), TEXT("nodes[1].type"));
+		Refused(TEXT("a 65-character name"), FString::Printf(TEXT(R"({"id":"o","type":"Output","name":"%s","inputs":{"Source":"n"}})"), *FString::ChrN(65, TEXT('N'))), TEXT("nodes[1].name"));
+		Refused(TEXT("an 1100-character pin"), FString::Printf(TEXT(R"({"id":"o","type":"Output","params":{"%s":1},"inputs":{"Source":"n"}})"), *Long), TEXT("nodes[1].params"));
+		Refused(TEXT("an 1100-character literal"), FString::Printf(TEXT(R"({"id":"o","type":"Output","params":{"Pin":"%s"},"inputs":{"Source":"n"}})"), *Long), TEXT("nodes[1].params.Pin"));
+		Refused(TEXT("an 1100-character input"), FString::Printf(TEXT(R"({"id":"o","type":"Output","inputs":{"%s":"n"}})"), *Long), TEXT("nodes[1].inputs"));
+		Refused(TEXT("an 1100-character source pin"), FString::Printf(TEXT(R"({"id":"o","type":"Output","inputs":{"Source":"n.%s"}})"), *Long), TEXT("nodes[1].inputs.Source"));
+		TestTrue(TEXT("a 64-character name and a named source pin compile"),
+			TgCompile(*FString::Printf(TEXT(R"({"nodes":[{"id":"n","type":"Noise"},{"id":"o","type":"Output","name":"%s","inputs":{"Source":"n.Output"}}]})"), *FString::ChrN(64, TEXT('N'))), C, Code, Why));
 	}
 	return true;
 }

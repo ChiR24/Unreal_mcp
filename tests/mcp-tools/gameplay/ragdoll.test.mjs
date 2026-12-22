@@ -4,7 +4,8 @@
 // anatomical joint ranges, three physical animation profiles, then proved in a headless Chaos scene at 60 Hz through
 // five scenarios, with the solver iterations that relax a joint error along each body tree's longest chain. Both pass
 // every rule. The engine's own generated physics asset for the dog is the negative control: its knees bend past their
-// extension. The biped template has no skin to fit and is refused.
+// extension. The biped template has no skin to fit and is refused. At 70 kg with no ratio clamped, each thigh, left and
+// right, holds Dempster's whole thigh fraction, a tenth of the body, read back from the written physics asset.
 // (tests/mcp-tools/gameplay/ragdoll.test.mjs)
 
 import { runToolTests } from '../../test-runner.mjs';
@@ -50,6 +51,13 @@ const testCases = [
     { path: 'structuredContent.result.totalMass', approximately: 75, tolerance: 0.01, label: 'the mass asked' },
     { path: 'structuredContent.result.bodies', minLength: 22, label: 'the toes have bodies of their own' },
     { path: 'structuredContent.result.saved', equals: false, label: 'not saved' },
+  ] },
+  { scenario: 'COMPILE: the human at 70 kg, no parent/child ratio clamped, not proved', toolName: 'animation_physics', arguments: { action: 'compile_ragdoll', skeletalMeshPath: HUMAN, outputPath: `${DIR}/PA_Human_Dempster`, totalMass: 70, maxMassRatio: 100, prove: false }, expected: 'success', awaitTask: true, timeoutMs: 900000, assertions: [
+    { path: 'structuredContent.result.totalMass', approximately: 70, tolerance: 0.01, label: 'the mass asked' },
+  ] },
+  { scenario: 'READ: each thigh holds a whole Dempster thigh, a tenth of the body, on either side', toolName: 'animation_physics', arguments: { action: 'list_physics_bodies', physicsAssetPath: `${DIR}/PA_Human_Dempster` }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.bodyDetails', includesObject: { boneName: 'thigh_l', mass: 7 }, label: 'the left thigh 7 kg' },
+    { path: 'structuredContent.result.bodyDetails', includesObject: { boneName: 'thigh_r', mass: 7 }, label: 'the right thigh 7 kg, its mirror' },
   ] },
   { scenario: 'PROVE: the human\'s ragdoll under looser limits, a softer hit and sixteen solver passes', toolName: 'animation_physics', arguments: { action: 'prove_ragdoll', skeletalMeshPath: HUMAN, physicsAssetPath: `${DIR}/PA_Human`, hitSpeed: 200, seconds: 2, maxPenetration: 0.5, maxEnergyRatio: 4, maxDetachment: 3, hingeTolerance: 8, positionIterations: 16 }, expected: 'success', awaitTask: true, timeoutMs: 900000, assertions: [
     { path: 'structuredContent.result.verdict', equals: 'pass', label: 'proved' },

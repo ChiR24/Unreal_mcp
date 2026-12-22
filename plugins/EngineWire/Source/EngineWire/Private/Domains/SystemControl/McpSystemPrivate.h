@@ -10,6 +10,7 @@ class IMcpGameFeaturesProvider;
 class IPlugin;
 class UEngineWireSubsystem;
 struct FModuleContextInfo;
+struct FPluginDescriptor;
 struct FProjectDescriptor;
 namespace McpPackageJobs { struct FJob; }
 
@@ -37,10 +38,24 @@ bool McpSaveProjectDescriptor(FProjectDescriptor& Descriptor, FString& OutError)
 // the plugin's default state whatever targets it lists. Plugins/McpPluginProjectRefs.cpp.
 bool McpWritePluginReference(const FString& PluginName, const TArray<EBuildTargetType>& Targets, bool& bOutChanged,
                              FString& OutError);
+// EngineWire's bridge plugins switched with a plugin, and the bridges an enable left off, each with the plugins it needs
+// that this engine install does not have.
+struct FMcpBridgeSwitch
+{
+	TArray<FString> Switched;
+	TArray<TPair<FString, TArray<FString>>> LeftOff;
+};
 // EngineWire's bridge plugins (Public/McpActionPack.h) switched in the project file along with PluginName: enabling a
-// plugin enables the bridges it leads, disabling one disables every bridge that needs it. Saves the project file; the
-// bridges switched, with OutError set when a switch or the save failed. Plugins/McpPluginProjectRefs.cpp.
-TArray<FString> McpSwitchPluginBridges(const FString& PluginName, bool bEnable, FString& OutError);
+// plugin enables the bridges it leads, disabling one disables every bridge that needs it. A bridge that needs a plugin
+// this engine install does not have stays off (LeftOff): the engine refuses to open a project that enables it. Saves the
+// project file, with OutError set when a switch or the save failed. Plugins/McpPluginProjectRefs.cpp.
+FMcpBridgeSwitch McpSwitchPluginBridges(const FString& PluginName, bool bEnable, FString& OutError);
+// The plugins a bridge's descriptor needs (enabled and not optional), EngineWire aside, that the plugin manager has not
+// discovered. Plugins/McpPluginProjectRefs.cpp.
+TArray<FString> McpBridgeMissingPlugins(const FPluginDescriptor& Bridge);
+// The bridge switch in an enable_plugin or disable_plugin reply (bridgePlugins, bridgesLeftOff); answers the message's
+// ending. Plugins/McpPluginProjectRefs.cpp.
+FString McpNoteBridges(FJsonObject& Result, const FMcpBridgeSwitch& Bridges);
 // Why disabling PluginName would not hold: the plugins that load at the next start and list it (EngineWire's bridges
 // aside, which are switched with it), since the engine turns on what a loading plugin lists whatever the project file
 // says. Empty when the disable holds. Plugins/McpPluginProjectRefs.cpp.

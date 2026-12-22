@@ -53,21 +53,9 @@ bool McpProjectEnablesPlugin(const FString& PluginName)
 		[&PluginName](const FPluginReferenceDescriptor& Each) { return Each.Name == PluginName && Each.bEnabled; });
 }
 
-// The bridges switched with the plugin (bridgePlugins), each loaded only from the next start; the message's ending.
-FString McpNoteBridges(FJsonObject& Result, const TArray<FString>& Bridges)
-{
-	if (Bridges.Num() == 0)
-	{
-		return FString();
-	}
-	Result.SetArrayField(TEXT("bridgePlugins"), McpHandlerUtils::ToJsonStringArray(Bridges));
-	return FString::Printf(TEXT(" EngineWire's %s, which links it, is switched with it in the project file and loads or drops at the editor's next start."),
-		*FString::Join(Bridges, TEXT(" and ")));
-}
-
 bool McpSendPluginReference(UEngineWireSubsystem* Self, const FString& RequestId,
                             McpSystemControlHandlers::FSystemControlSocket Socket, const IPlugin& Plugin,
-                            const TArray<EBuildTargetType>& Targets, const TArray<FString>& Bridges)
+                            const TArray<EBuildTargetType>& Targets, const McpSystemControlHandlers::FMcpBridgeSwitch& Bridges)
 {
 	bool bChanged = false;
 	FString Error;
@@ -89,8 +77,8 @@ bool McpSendPluginReference(UEngineWireSubsystem* Self, const FString& RequestId
 	{
 		Result->SetArrayField(TEXT("targets"), McpHandlerUtils::ToJsonStringArray(Names));
 	}
-	Result->SetBoolField(TEXT("changed"), bChanged || Bridges.Num() > 0);
-	const FString BridgeNote = McpNoteBridges(*Result, Bridges);
+	Result->SetBoolField(TEXT("changed"), bChanged || Bridges.Switched.Num() > 0);
+	const FString BridgeNote = McpSystemControlHandlers::McpNoteBridges(*Result, Bridges);
 	if (Names.Num() > 0 && !Targets.Contains(EBuildTargetType::Game) && McpAlwaysCooksContentOf(Plugin))
 	{
 		Result->SetArrayField(TEXT("warnings"), McpHandlerUtils::ToJsonStringArray({FString::Printf(
@@ -101,7 +89,7 @@ bool McpSendPluginReference(UEngineWireSubsystem* Self, const FString& RequestId
 			*Plugin.GetMountedAssetPath())}));
 	}
 	// This editor loads plugins at startup only, so it changes only when its own target is added or dropped.
-	Result->SetBoolField(TEXT("restartRequired"), (bChanged && Plugin.IsEnabled() != bInEditor) || Bridges.Num() > 0);
+	Result->SetBoolField(TEXT("restartRequired"), (bChanged && Plugin.IsEnabled() != bInEditor) || Bridges.Switched.Num() > 0);
 	const FString Message = Names.Num() > 0
 		? FString::Printf(TEXT("Plugin '%s' is %s enabled for %s targets only; a build for any other target%s leaves "
 			"it out."), *Plugin.GetName(), bChanged ? TEXT("now") : TEXT("already"), *FString::Join(Names, TEXT(", ")),
@@ -214,7 +202,7 @@ bool HandleManagePlugins(UEngineWireSubsystem* Self,
   }
   // EngineWire's bridge plugins go with the engine plugin they link (Public/McpActionPack.h).
   FString BridgeError;
-  const TArray<FString> Bridges = McpSwitchPluginBridges(Plugin->GetName(), bEnable, BridgeError);
+  const FMcpBridgeSwitch Bridges = McpSwitchPluginBridges(Plugin->GetName(), bEnable, BridgeError);
   if (!BridgeError.IsEmpty()) {
     Self->SendAutomationError(RequestingSocket, RequestId, BridgeError, TEXT("PLUGIN_UPDATE_FAILED"));
     return true;
@@ -247,10 +235,10 @@ bool HandleManagePlugins(UEngineWireSubsystem* Self,
     TSharedPtr<FJsonObject> NoOp = McpHandlerUtils::CreateResultObject();
     NoOp->SetStringField(TEXT("pluginName"), PluginName);
     NoOp->SetBoolField(TEXT("enabled"), bEnable);
-    NoOp->SetBoolField(TEXT("changed"), Bridges.Num() > 0 || bRefreshed);
+    NoOp->SetBoolField(TEXT("changed"), Bridges.Switched.Num() > 0 || bRefreshed);
     NoOp->SetBoolField(TEXT("referenceUpdated"), bRefreshed);
     const FString BridgeNote = McpNoteBridges(*NoOp, Bridges);
-    NoOp->SetBoolField(TEXT("restartRequired"), bPending || Bridges.Num() > 0);
+    NoOp->SetBoolField(TEXT("restartRequired"), bPending || Bridges.Switched.Num() > 0);
     Self->SendAutomationResponse(
         RequestingSocket, RequestId, true,
         FString::Printf(TEXT("Plugin '%s' is already %s%s.%s%s"), *PluginName,
@@ -282,7 +270,7 @@ bool HandleManagePlugins(UEngineWireSubsystem* Self,
   // The .uproject is updated now, but module load/unload and content mounting only happen at startup, so a plugin
   // this editor runs otherwise waits on a restart. One the file had switched since this start is back to how it runs.
   const bool bRestart = Plugin->IsEnabled() != bEnable;
-  Result->SetBoolField(TEXT("restartRequired"), bRestart || Bridges.Num() > 0);
+  Result->SetBoolField(TEXT("restartRequired"), bRestart || Bridges.Switched.Num() > 0);
   Self->SendAutomationResponse(
       RequestingSocket, RequestId, true,
       FString::Printf(TEXT("Plugin '%s' %s in the project file%s.%s"), *PluginName,

@@ -18,7 +18,9 @@ namespace ewspatial
 {
 namespace
 {
-/** A bounding volume tree over triangle boxes, for the pair sweep. */
+/** A bounding volume tree over triangle boxes, for the pair sweep. Its build checks stop at every node of 4096 or more
+ *  boxes and every 1024 nodes, and a query every 1024 nodes it visits and every 1024 boxes of a leaf (a node whose boxes
+ *  all have one centre stays a leaf, however many it holds) (see CheckStop). */
 struct BoxTree
 {
     struct Node
@@ -29,10 +31,12 @@ struct BoxTree
     std::vector<Node> nodes;
     std::vector<int32_t> order;
     const std::vector<Box>* boxes = nullptr;
+    StopFlag stop = nullptr;
 
-    void Build(const std::vector<Box>& inBoxes)
+    void Build(const std::vector<Box>& inBoxes, StopFlag inStop)
     {
         boxes = &inBoxes;
+        stop = inStop;
         order.resize(inBoxes.size());
         std::iota(order.begin(), order.end(), 0);
         nodes.clear();
@@ -41,6 +45,7 @@ struct BoxTree
     int BuildNode(int first, int count)
     {
         const int index = static_cast<int>(nodes.size());
+        if (count >= 4096 || (index & 1023) == 0) CheckStop(stop);
         nodes.emplace_back();
         Box box, centers;
         for (int i = first; i < first + count; ++i)
@@ -71,15 +76,20 @@ struct BoxTree
         int stack[128];
         int top = 0;
         stack[top++] = 0;
-        while (top > 0)
+        for (size_t visited = 1; top > 0; ++visited)
         {
+            if ((visited & 1023) == 0) CheckStop(stop);
             const Node& n = nodes[stack[--top]];
             if (n.box.min.x > query.max.x || n.box.max.x < query.min.x || n.box.min.y > query.max.y ||
                 n.box.max.y < query.min.y || n.box.min.z > query.max.z || n.box.max.z < query.min.z)
                 continue;
             if (n.left < 0)
             {
-                for (int i = n.first; i < n.first + n.count; ++i) fn(order[i]);
+                for (int i = n.first; i < n.first + n.count; ++i)
+                {
+                    if (((i - n.first) & 1023) == 1023) CheckStop(stop);
+                    fn(order[i]);
+                }
                 continue;
             }
             stack[top++] = n.left;
@@ -114,18 +124,22 @@ bool CrossBeyond(const Mesh& mesh, size_t a, size_t b, double epsilon)
 }
 } // namespace
 
-std::vector<std::pair<int32_t, int32_t>> FindSelfIntersections(const Mesh& mesh, size_t maxPairs, const ParallelForFn& parallelFor)
+std::vector<std::pair<int32_t, int32_t>> FindSelfIntersections(const Mesh& mesh, size_t maxPairs, const ParallelForFn& parallelFor, StopFlag stop)
 {
+    CheckStop(stop);
     const size_t n = mesh.NumTris();
     std::vector<Box> boxes(n);
     for (size_t t = 0; t < n; ++t)
     {
+        if ((t & 65535) == 0) CheckStop(stop);
         Box b;
         for (int c = 0; c < 3; ++c) b.Add(mesh.V(t, c));
         boxes[t] = b;
     }
+    CheckStop(stop);
     BoxTree tree;
-    tree.Build(boxes);
+    tree.Build(boxes, stop);
+    CheckStop(stop);
     double scale = 0.0;
     for (const Vec3& p : mesh.positions) scale = std::max(scale, std::max(std::fabs(p.x), std::max(std::fabs(p.y), std::fabs(p.z))));
     const double epsilon = 1e-12 * scale; // Manifold's precision (kPrecision of the largest coordinate)
@@ -133,6 +147,7 @@ std::vector<std::pair<int32_t, int32_t>> FindSelfIntersections(const Mesh& mesh,
     std::mutex lock;
     std::atomic<size_t> found{0};
     parallelFor(n, [&](size_t t) {
+        CheckStop(stop);
         if (found.load(std::memory_order_relaxed) >= maxPairs) return;
         const int32_t* ti = &mesh.indices[t * 3];
         tree.Overlapping(boxes[t], [&](int32_t o) {

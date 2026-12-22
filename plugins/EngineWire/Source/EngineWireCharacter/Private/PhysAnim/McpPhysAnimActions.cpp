@@ -4,7 +4,8 @@
 // physical animation component over a physics asset in a headless Chaos scene (McpPhysAnimSim): the kept body (the
 // root body by default) and those above it follow the clip, every body below it simulates under its profile's drive,
 // each drive held to the Jury bound of the solver's step (McpPhysAnimDrives), and the hits asked for land as impulses.
-// The simulated pose is baked key by key into a new sequence, read back, and judged (McpPhysAnimRules).
+// The simulated pose is baked key by key into a new sequence, read back, and judged (McpPhysAnimRules); the sequence
+// replaces the one at its output only once it is known good (McpPhysAnimBake).
 
 #include "PhysAnim/McpPhysAnim.h"
 #include "Locomotion/McpLocomotionClip.h"
@@ -12,14 +13,11 @@
 
 #include "Animation/AnimSequence.h"
 #include "Animation/Skeleton.h"
-#include "AssetToolsModule.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "Engine/SkeletalMesh.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetOutputs.h"
-#include "Foundation/BridgeHelpers/Assets/McpAssetToolsCreate.h"
-#include "Safety/McpSafeOperationsAssetSave.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "Misc/Paths.h"
@@ -53,6 +51,29 @@ bool HandleCompilePhysicsAnimation(UEngineWireSubsystem& Self, const FString& Re
 	{
 		Self.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("No animation sequence at %s"), *SourcePath), SourcePath.IsEmpty() ? TEXT("MISSING_PARAMETER") : TEXT("ASSET_NOT_FOUND"));
 		return true;
+	}
+	FString OutputPath = McpCharJson::String(Payload, TEXT("outputPath"), TEXT(""));
+	if (OutputPath.IsEmpty())
+	{
+		const FString Pkg = In.Sequence->GetOutermost()->GetName();
+		OutputPath = (Pkg.StartsWith(TEXT("/Game/")) ? FPaths::GetPath(Pkg) : FString(TEXT("/Game/Animation"))) / (In.Sequence->GetName() + TEXT("_Physics"));
+	}
+	OutputPath = SanitizeProjectRelativePath(OutputPath);
+	if (OutputPath.IsEmpty() || !OutputPath.StartsWith(TEXT("/Game/")))
+	{
+		Self.SendAutomationError(Socket, RequestId, TEXT("outputPath is not a /Game path"), TEXT("INVALID_PATH"));
+		return true;
+	}
+	// A sequence there is replaced once the new one is known good; anything else there, the clip itself, or a sequence
+	// something still uses is refused before any work.
+	{
+		UObject* Existing = nullptr;
+		FString PathError, PathCode;
+		if (!McpCheckOwnOutputFree(OutputPath, UAnimSequence::StaticClass(), In.Sequence, Existing, PathError, PathCode))
+		{
+			Self.SendAutomationError(Socket, RequestId, PathError, PathCode);
+			return true;
+		}
 	}
 	if (FString M; Payload->TryGetStringField(TEXT("skeletalMeshPath"), M) && !M.IsEmpty()) In.Mesh = Cast<USkeletalMesh>(McpLoadAsset(SanitizeProjectRelativePath(M)));
 	else In.Mesh = In.Sequence->GetSkeleton()->GetPreviewMesh(true);
@@ -110,82 +131,36 @@ bool HandleCompilePhysicsAnimation(UEngineWireSubsystem& Self, const FString& Re
 		Self.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("No body of %s below %s has the physical animation profile %s"), *In.Asset->GetName(), *KeepName, *Profile.ToString()), TEXT("PROFILE_NOT_FOUND"));
 		return true;
 	}
-	const double Length = In.Sequence->GetPlayLength();
-	In.bWrap = MCP_SEQUENCE_LOOPS(*In.Sequence);
-	const double Seconds = McpCharJson::Number(Payload, TEXT("seconds"), Length, In.Dt, In.bWrap ? 60.0 : FMath::Max(Length, In.Dt));
-	const int32 NK = FMath::Max(2, FMath::RoundToInt(Seconds * Rate) + 1);
+	double Seconds = 0.0;
+	int32 NK = 0;
+	FString Error, Code;
+	if (!ReadSpan(Payload, In, Rate, Seconds, NK, Error, Code))
+	{
+		Self.SendAutomationError(Socket, RequestId, Error, Code);
+		return true;
+	}
 	In.Animated = McpLocomotion::ReadKeys(In.Sequence, Ref, NK, In.Dt, In.bWrap);
 	In.bFloor = McpCharJson::Flag(Payload, TEXT("floor"), true);
 	In.PositionIterations = static_cast<int32>(McpCharJson::Number(Payload, TEXT("positionIterations"), 0.0, 0.0, 255.0));
-	// Hits: given, or one from the front at three tenths of the bake on the trunk at three fifths of its length.
-	const TArray<TSharedPtr<FJsonValue>>* HitList = nullptr;
-	if (Payload->TryGetArrayField(TEXT("hits"), HitList))
+	if (!ReadHits(Payload, In, Driven, Seconds, Error, Code))
 	{
-		for (const TSharedPtr<FJsonValue>& V : *HitList)
-		{
-			const TSharedPtr<FJsonObject>* O = nullptr;
-			if (!V.IsValid() || !V->TryGetObject(O)) continue;
-			FHit H;
-			H.Bone = FName(*McpCharJson::String(*O, TEXT("bone"), TEXT("")));
-			H.Speed = McpCharJson::Number(*O, TEXT("speed"), 300.0, 0.0, 5000.0);
-			H.Time = McpCharJson::Number(*O, TEXT("time"), 0.3 * Seconds, In.Dt, Seconds);
-			const TArray<TSharedPtr<FJsonValue>>* From = nullptr;
-			if ((*O)->TryGetArrayField(TEXT("from"), From) && From->Num() == 3) H.From = FVector3d((*From)[0]->AsNumber(), (*From)[1]->AsNumber(), (*From)[2]->AsNumber());
-			In.Hits.Add(H);
-		}
-	}
-	else
-	{
-		FHit H;
-		H.Bone = TrunkBone(Ref, In.Animated[0], In.Keep, Driven, 0.6);
-		H.Time = 0.3 * Seconds;
-		In.Hits.Add(H);
-	}
-	for (FHit& H : In.Hits)
-	{
-		H.From = H.From.GetSafeNormal();
-		H.Body = In.Asset->FindBodyIndex(H.Bone);
-		if (H.Body == INDEX_NONE || H.From.IsNearlyZero())
-		{
-			Self.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("A hit needs a bone with a body in %s and a direction it comes from (bone %s)"), *In.Asset->GetName(), *H.Bone.ToString()), TEXT("BONE_NOT_FOUND"));
-			return true;
-		}
-	}
-	FString OutputPath = McpCharJson::String(Payload, TEXT("outputPath"), TEXT(""));
-	if (OutputPath.IsEmpty())
-	{
-		const FString Pkg = In.Sequence->GetOutermost()->GetName();
-		OutputPath = (Pkg.StartsWith(TEXT("/Game/")) ? FPaths::GetPath(Pkg) : FString(TEXT("/Game/Animation"))) / (In.Sequence->GetName() + TEXT("_Physics"));
-	}
-	OutputPath = SanitizeProjectRelativePath(OutputPath);
-	if (OutputPath.IsEmpty() || !OutputPath.StartsWith(TEXT("/Game/")))
-	{
-		Self.SendAutomationError(Socket, RequestId, TEXT("outputPath is not a /Game path"), TEXT("INVALID_PATH"));
+		Self.SendAutomationError(Socket, RequestId, Error, Code);
 		return true;
 	}
-	// A sequence there is replaced; anything else there, or the clip itself, is refused before the simulation runs.
-	{
-		UObject* Existing = nullptr;
-		FString PathError, PathCode;
-		if (!McpCheckOwnOutputPath(OutputPath, UAnimSequence::StaticClass(), In.Sequence, Existing, PathError, PathCode))
-		{
-			Self.SendAutomationError(Socket, RequestId, PathError, PathCode);
-			return true;
-		}
-	}
-
 	FBakeOutput Out, Calm;
 	if (!Simulate(In, Out))
 	{
 		Self.SendAutomationError(Socket, RequestId, Out.Error, Out.Code.IsEmpty() ? TEXT("SIMULATION_FAILED") : *Out.Code);
 		return true;
 	}
-	// The same bake without hits: what the hits did is measured against it.
+	// The same bake without hits: what the hits did is measured against it. The hits are set aside for it, not the
+	// input copied with its clip.
 	if (!In.Hits.IsEmpty())
 	{
-		FBakeInput Still = In;
-		Still.Hits.Reset();
-		if (!Simulate(Still, Calm))
+		TArray<FHit> Hits = MoveTemp(In.Hits);
+		const bool bCalm = Simulate(In, Calm);
+		In.Hits = MoveTemp(Hits);
+		if (!bCalm)
 		{
 			Self.SendAutomationError(Socket, RequestId, Calm.Error, Calm.Code.IsEmpty() ? TEXT("SIMULATION_FAILED") : *Calm.Code);
 			return true;
@@ -209,39 +184,18 @@ bool HandleCompilePhysicsAnimation(UEngineWireSubsystem& Self, const FString& Re
 	for (const FName& N : Out.Undriven) UndrivenRows.Add(MakeShared<FJsonValueString>(N.ToString()));
 	Result->SetArrayField(TEXT("undriven"), UndrivenRows);
 	double WriteError = 0.0;
-	bool bSaved = false;
 	if (Out.bNaN)
 	{
 		Result->SetNumberField(TEXT("nanTime"), McpCharJson::RoundTo(Out.NaNKey * In.Dt, 0.001));
+		Result->SetBoolField(TEXT("replaced"), false);
+		Result->SetBoolField(TEXT("saved"), false);
 		WriteError = TNumericLimits<double>::Max();
 	}
-	else
+	else if (!WriteBake(In, Out, Rate, OutputPath, McpCharJson::Flag(Payload, TEXT("save"), true), WriteError, Result, Error, Code))
 	{
-		FString CopyError, CopyCode;
-		bool bReplaced = false;
-		if (!McpFreeOwnOutputPath(OutputPath, UAnimSequence::StaticClass(), In.Sequence, bReplaced, CopyError, CopyCode))
-		{
-			Self.SendAutomationError(Socket, RequestId, CopyError, CopyCode);
-			return true;
-		}
-		UAnimSequence* Baked = Cast<UAnimSequence>(McpDuplicateAssetChecked(FPaths::GetBaseFilename(OutputPath), FPaths::GetPath(OutputPath), In.Sequence, CopyError, CopyCode));
-		if (!Baked)
-		{
-			Self.SendAutomationError(Socket, RequestId, CopyError.IsEmpty() ? FString::Printf(TEXT("The sequence %s could not be made"), *OutputPath) : CopyError, CopyCode.IsEmpty() ? FString(TEXT("BUILD_FAILED")) : CopyCode);
-			return true;
-		}
-		McpLocomotion::WriteTracks(Baked, Ref, Rate, Out.Pose, TEXT("Physics animation"));
-		// Read back at the keys: the written clip is the simulated pose.
-		const TArray<TArray<FTransform>> Back = McpLocomotion::ReadKeys(Baked, Ref, NK, In.Dt);
-		for (int32 K = 0; K < NK; ++K)
-		{
-			for (int32 B = 0; B < Ref.GetNum(); ++B) WriteError = FMath::Max(WriteError, FVector3d::Dist(Back[K][B].GetLocation(), Out.Pose[K][B].GetLocation()));
-		}
-		if (McpCharJson::Flag(Payload, TEXT("save"), true)) bSaved = McpSafeAssetSave(Baked);
-		Result->SetStringField(TEXT("animationPath"), Baked->GetPathName());
-		Result->SetNumberField(TEXT("seconds"), McpCharJson::RoundTo(Baked->GetPlayLength(), 0.001));
+		Self.SendAutomationError(Socket, RequestId, Error, Code);
+		return true;
 	}
-	Result->SetBoolField(TEXT("saved"), bSaved);
 	if (McpCharJson::Flag(Payload, TEXT("trace"), false))
 	{
 		// Per key: time, the driven bodies' RMS rotation from the clip, the kinetic energy and the clip's.

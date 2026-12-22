@@ -14,6 +14,7 @@ const ts = Date.now();
 const DIR = `/Game/MCPTest/Rig_${ts}`;
 const DNA = `${DIR}/DNA_Face`;
 const FILE = `Saved/EngineWire/DNA/Face_${ts}.dna`;
+const FILE_REPLACED = `Saved/EngineWire/DNA/Face_${ts}_Replaced.dna`;
 const SK = `${DIR}/SK_Face`;
 const ACTOR = `MH_FaceRig_${ts}`;
 const R = 'structuredContent.result';
@@ -54,15 +55,22 @@ const testCases = [
     { path: `${R}.lods.2.rowsAfter`, lte: 2390, label: 'LOD 2 drops rows (2396)' },
     { path: `${R}.lods.0.animatedJointsAfter`, equals: 840, label: 'LOD 0 keeps every animated joint at 0.05 cm' },
   ] },
-  { scenario: 'PROFILE from the file written: tolerance x lodGrowth^l, the asset replaced', toolName: 'animation_physics', arguments: { action: 'compile_rig_profile', dnaPath: FILE, outputPath: `${DIR}/DNA_FromFile`, tolerance: 0.02, lodGrowth: 3, samples: 4, seed: 9 }, ...LONG, assertions: [
+  // At 5 cm a write over the file would prune most of LOD 0, which the next case reads back.
+  { scenario: 'ERROR: the file read is never the file written', toolName: 'animation_physics', arguments: { action: 'compile_rig_profile', dnaPath: FILE, dnaFile: FILE, outputPath: `${DIR}/DNA_SameFile`, tolerance: 5, samples: 0 }, expected: 'error|INVALID_ARGUMENT', awaitTask: true, timeoutMs: 600000 },
+  { scenario: 'PROFILE from the file written, which the refusal left as it was: tolerance x lodGrowth^l', toolName: 'animation_physics', arguments: { action: 'compile_rig_profile', dnaPath: FILE, outputPath: `${DIR}/DNA_FromFile`, tolerance: 0.02, lodGrowth: 3, samples: 4, seed: 9 }, ...LONG, assertions: [
     { path: `${R}.verdict`, equals: 'pass', label: 'every rule held' },
+    { path: `${R}.lods.0.rowsBefore`, equals: 4873, label: 'the file still animates every LOD 0 row (the profile kept them at 0.05 cm)' },
+    { path: `${R}.lods.0.animatedJointsBefore`, equals: 840, label: 'and every LOD 0 joint' },
+    { path: `${R}.lods.2.rowsBefore`, lte: 2390, label: 'the profile\'s LOD 2 pruning is what the file holds' },
     { path: `${R}.lods.2.tolerance`, approximately: 0.18, tolerance: 1e-9, label: '0.02 x 3^2' },
     { path: `${R}.replaced`, equals: false, label: 'a new asset' },
   ] },
-  { scenario: 'PROFILE from the DNA asset, written over itself', toolName: 'animation_physics', arguments: { action: 'compile_rig_profile', dnaAssetPath: DNA, outputPath: DNA, dnaFile: FILE, tolerances: TOL, samples: 0 }, ...LONG, assertions: [
+  { scenario: 'ERROR: the DNA asset read is never the DNA asset written', toolName: 'animation_physics', arguments: { action: 'compile_rig_profile', dnaAssetPath: DNA, outputPath: DNA, tolerance: 5, samples: 0 }, expected: 'error|INVALID_ARGUMENT', awaitTask: true, timeoutMs: 600000 },
+  { scenario: 'PROFILE from the DNA asset, which the refusal left as it was, over another profile', toolName: 'animation_physics', arguments: { action: 'compile_rig_profile', dnaAssetPath: DNA, outputPath: `${DIR}/DNA_Lods`, dnaFile: FILE_REPLACED, tolerances: TOL, samples: 0 }, ...LONG, assertions: [
     { path: `${R}.verdict`, equals: 'pass', label: 'every rule held' },
-    { path: `${R}.replaced`, equals: true, label: 'the asset replaced in place' },
+    { path: `${R}.replaced`, equals: true, label: 'the DNA asset there replaced in place' },
     { path: `${R}.ancestorsAdded`, equals: 0, label: 'a profiled DNA is already closed' },
+    { path: `${R}.lods.0.animatedJointsBefore`, equals: 840, label: 'the source still animates its 840 joints at LOD 0 (not pruned at 5 cm)' },
   ] },
 
   { scenario: 'VERIFY expressions: no saturation; blink and eyelid-up fight', toolName: 'animation_physics', arguments: { action: VERIFY, archetype: 'face', checks: ['expressions'], steps: 8, plateauLimit: 0.05, cosLimit: 0.3, cancelLimit: 0.3 }, ...LONG, assertions: [
@@ -100,6 +108,12 @@ const testCases = [
     { path: `${R}.processedFrames`, gte: 30, label: 'animated frames' },
     { path: `${R}.curves`, gte: 100, label: 'raw control curves on a frame' },
   ] },
+  { scenario: 'PERFORMANCE: the same performance reprocessed in place with blinks, as one undo step', toolName: 'animation_physics', arguments: { action: 'process_face_performance', audioPath: '/MetaHuman/TestData/Audio/I_Am_MetaHuman', outputPath: MHP, generateBlinks: true }, ...LONG, assertions: [
+    { path: `${R}.replaced`, equals: true, label: 'reprocessed in place' },
+    { path: `${R}.undo.undoable`, equals: true, label: 'one undo step' },
+    { path: `${R}.undo.transactionScope`, equals: 'Process Face Performance', label: 'named' },
+    { path: `${R}.processedFrames`, gte: 30, label: 'animated frames' },
+  ] },
   { scenario: 'VERIFY with the performance: its frames drive contact and the budget', toolName: 'animation_physics', arguments: { action: VERIFY, dnaAssetPath: DNA, checks: ['contact', 'budget'], performancePath: MHP, performanceFrames: 64, crowd: [1], budgetMs: 5, samples: 4 }, ...LONG, assertions: [
     { path: `${R}.rules.performanceCoverage.failed`, equals: 0, label: 'every curve-fed control among the performance\'s curves' },
     { path: `${R}.rules.performanceRange.failed`, equals: 0, label: 'every value inside its control\'s range' },
@@ -136,6 +150,7 @@ const testCases = [
   { scenario: 'an output outside /Game', toolName: 'animation_physics', arguments: { action: 'compile_rig_profile', archetype: 'face', outputPath: '/Engine/DNA_Face' }, expected: 'error|INVALID_PATH' },
   { scenario: 'a DNA file that is not .dna', toolName: 'animation_physics', arguments: { action: 'compile_rig_profile', archetype: 'face', outputPath: DNA, dnaFile: 'Saved/EngineWire/DNA/Face.txt' }, expected: 'error|INVALID_PATH' },
   { scenario: 'a mesh path over a DNA asset', toolName: 'animation_physics', arguments: { action: 'compile_rig_profile', archetype: 'face', outputPath: `${DIR}/DNA_Other`, skeletalMeshPath: DNA, samples: 0 }, expected: 'error|ASSET_EXISTS', awaitTask: true, timeoutMs: 600000 },
+  { scenario: 'a mesh whose own DNA asset would be the output', toolName: 'animation_physics', arguments: { action: 'compile_rig_profile', archetype: 'face', outputPath: `${DIR}/SK_Clash_DNA`, skeletalMeshPath: `${DIR}/SK_Clash`, samples: 0 }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'a performance that is not there', toolName: 'animation_physics', arguments: { action: VERIFY, archetype: 'face', checks: ['budget'], performancePath: `${DIR}/MHP_Nothing` }, expected: 'error|ASSET_NOT_FOUND' },
   { scenario: 'a DNA asset as the performance', toolName: 'animation_physics', arguments: { action: VERIFY, archetype: 'face', checks: ['budget'], performancePath: DNA }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'no sound wave there', toolName: 'animation_physics', arguments: { action: 'process_face_performance', audioPath: `${DIR}/Nothing`, outputPath: `${DIR}/MHP_None` }, expected: 'error|ASSET_NOT_FOUND' },

@@ -2,10 +2,14 @@
 //
 // The project file's plugin references that enable_plugin and disable_plugin write beyond the engine's own
 // SetPluginEnabled: a reference limited to some build targets, and EngineWire's bridge plugins switched together with
-// the engine plugin each one links; and why a disable would not hold.
+// the engine plugin each one links (one needing a plugin this engine install lacks left off); and why a disable would
+// not hold.
 
 #include "Domains/SystemControl/McpSystemPrivate.h"
 
+#include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
+#include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Interfaces/IPluginManager.h"
 #include "Interfaces/IProjectManager.h"
 #include "Misc/Paths.h"
@@ -75,9 +79,23 @@ bool McpWritePluginReference(const FString& PluginName, const TArray<EBuildTarge
 }
 
 
-TArray<FString> McpSwitchPluginBridges(const FString& PluginName, bool bEnable, FString& OutError)
+TArray<FString> McpBridgeMissingPlugins(const FPluginDescriptor& Bridge)
 {
-	TArray<FString> Switched;
+	TArray<FString> Missing;
+	for (const FPluginReferenceDescriptor& Each : Bridge.Plugins)
+	{
+		if (Each.bEnabled && !Each.bOptional && !IsEngineWire(Each) && !IPluginManager::Get().FindPlugin(Each.Name).IsValid())
+		{
+			Missing.Add(Each.Name);
+		}
+	}
+	return Missing;
+}
+
+FMcpBridgeSwitch McpSwitchPluginBridges(const FString& PluginName, bool bEnable, FString& OutError)
+{
+	FMcpBridgeSwitch Out;
+	TArray<FString>& Switched = Out.Switched;
 	const FProjectDescriptor* Project = IProjectManager::Get().GetCurrentProject();
 	for (const TSharedRef<IPlugin>& Bridge : IPluginManager::Get().GetDiscoveredPlugins())
 	{
@@ -96,12 +114,21 @@ TArray<FString> McpSwitchPluginBridges(const FString& PluginName, bool bEnable, 
 		{
 			continue;
 		}
+		// A project that enables a plugin whose required plugins the engine cannot find stops the next start (a dialog to
+		// disable it, else the editor closes; an unattended start just fails), so a bridge needing one this install lacks
+		// stays off.
+		const TArray<FString> Missing = bEnable ? McpBridgeMissingPlugins(Bridge->GetDescriptor()) : TArray<FString>();
+		if (Missing.Num() > 0)
+		{
+			Out.LeftOff.Emplace(Bridge->GetName(), Missing);
+			continue;
+		}
 		FText Fail;
 		if (!IProjectManager::Get().SetPluginEnabled(Bridge->GetName(), bEnable, Fail))
 		{
 			OutError = FString::Printf(TEXT("EngineWire's %s plugin, which goes with %s, could not be %s: %s"), *Bridge->GetName(), *PluginName,
 				bEnable ? TEXT("enabled") : TEXT("disabled"), *Fail.ToString());
-			return Switched;
+			return Out;
 		}
 		Switched.Add(Bridge->GetName());
 	}
@@ -110,7 +137,33 @@ TArray<FString> McpSwitchPluginBridges(const FString& PluginName, bool bEnable, 
 	{
 		OutError = Fail.ToString();
 	}
-	return Switched;
+	return Out;
+}
+
+FString McpNoteBridges(FJsonObject& Result, const FMcpBridgeSwitch& Bridges)
+{
+	FString Note;
+	if (Bridges.Switched.Num() > 0)
+	{
+		Result.SetArrayField(TEXT("bridgePlugins"), McpHandlerUtils::ToJsonStringArray(Bridges.Switched));
+		Note = FString::Printf(TEXT(" EngineWire's %s, which links it, is switched with it in the project file and loads or drops at the editor's next start."),
+			*FString::Join(Bridges.Switched, TEXT(" and ")));
+	}
+	TArray<TSharedPtr<FJsonValue>> LeftOff;
+	for (const TPair<FString, TArray<FString>>& Each : Bridges.LeftOff)
+	{
+		const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
+		Row->SetStringField(TEXT("bridge"), Each.Key);
+		Row->SetArrayField(TEXT("missingPlugins"), McpHandlerUtils::ToJsonStringArray(Each.Value));
+		LeftOff.Add(MakeShared<FJsonValueObject>(Row));
+		Note += FString::Printf(TEXT(" EngineWire's %s, which links it, stays off: it also needs %s, which this engine install does not have, so the "
+			"project would stop at the next start with it on; its actions stay unavailable."), *Each.Key, *FString::Join(Each.Value, TEXT(" and ")));
+	}
+	if (LeftOff.Num() > 0)
+	{
+		Result.SetArrayField(TEXT("bridgesLeftOff"), LeftOff);
+	}
+	return Note;
 }
 
 // The plugins that list PluginName and load now, or at the next start: as the project file asks, else as they load now.

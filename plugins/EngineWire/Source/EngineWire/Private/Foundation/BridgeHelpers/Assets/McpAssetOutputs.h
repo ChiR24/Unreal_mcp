@@ -52,7 +52,32 @@ static inline bool McpCheckOwnOutputPath(const FString &PackagePath, const UClas
   return false;
 }
 
-// PackagePath freed for a Kind the compile makes there anew (a copy of its source, a new package): McpCheckOwnOutputPath,
+// McpFreeOwnOutputPath's checks without its delete, for a compile that writes its output elsewhere first and replaces
+// only once that is known good: McpCheckOwnOutputPath, then REPLACE_FAILED, naming the users, while anything still uses
+// the Kind already there (OutExisting, which the compile will replace). Handlers ask this before any work.
+static inline bool McpCheckOwnOutputFree(const FString &PackagePath, const UClass *Kind, const UObject *Source, UObject *&OutExisting, FString &OutError,
+                                         FString &OutCode)
+{
+  if (!McpCheckOwnOutputPath(PackagePath, Kind, Source, OutExisting, OutError, OutCode))
+  {
+    return false;
+  }
+  if (!OutExisting)
+  {
+    return true;
+  }
+  const TArray<FString> Users = McpOutsideReferencers(PackagePath, {PackagePath});
+  if (Users.Num() > 0)
+  {
+    OutError = FString::Printf(TEXT("%s could not be replaced: %s still uses it. Give another output path, or remove that use first. Nothing was changed."),
+                               *PackagePath, *FString::Join(Users, TEXT(", ")));
+    OutCode = TEXT("REPLACE_FAILED");
+    return false;
+  }
+  return true;
+}
+
+// PackagePath freed for a Kind the compile makes there anew (a copy of its source, a new package): McpCheckOwnOutputFree,
 // then a Kind already there deleted and moved out of its package, so the new one can take the name (bOutReplaced true).
 // REPLACE_FAILED, naming the users, while anything still uses it: deleting it would leave that pointing at nothing.
 static inline bool McpFreeOwnOutputPath(const FString &PackagePath, const UClass *Kind, const UObject *Source, bool &bOutReplaced, FString &OutError,
@@ -60,7 +85,7 @@ static inline bool McpFreeOwnOutputPath(const FString &PackagePath, const UClass
 {
   bOutReplaced = false;
   UObject *Existing = nullptr;
-  if (!McpCheckOwnOutputPath(PackagePath, Kind, Source, Existing, OutError, OutCode))
+  if (!McpCheckOwnOutputFree(PackagePath, Kind, Source, Existing, OutError, OutCode))
   {
     return false;
   }
@@ -68,14 +93,13 @@ static inline bool McpFreeOwnOutputPath(const FString &PackagePath, const UClass
   {
     return true;
   }
-  const TArray<FString> Users = McpOutsideReferencers(PackagePath, {PackagePath});
   // The editor's own reference check also sees what only memory holds; its refusal is a message dialog, which the
   // engine answers by itself only while unattended.
   TGuardValue<bool> Unattended(GIsRunningUnattendedScript, true);
-  if (Users.Num() > 0 || !ObjectTools::DeleteSingleObject(Existing, /*bPerformReferenceCheck=*/true))
+  if (!ObjectTools::DeleteSingleObject(Existing, /*bPerformReferenceCheck=*/true))
   {
     OutError = FString::Printf(TEXT("%s could not be replaced: %s still uses it. Give another output path, or remove that use first. Nothing was changed."),
-                               *PackagePath, Users.Num() > 0 ? *FString::Join(Users, TEXT(", ")) : TEXT("another asset or a placed actor"));
+                               *PackagePath, TEXT("another asset or a placed actor"));
     OutCode = TEXT("REPLACE_FAILED");
     return false;
   }
@@ -84,4 +108,37 @@ static inline bool McpFreeOwnOutputPath(const FString &PackagePath, const UClass
   Existing->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors | REN_NonTransactional | REN_DoNotDirty);
   bOutReplaced = true;
   return true;
+}
+
+// Staged, an output a compile made in the transient package and has checked, moved to PackagePath: the Kind there
+// replaced as McpFreeOwnOutputPath replaces it, then Staged renamed into a new package at the path (the editor's own move
+// of an asset to another package) and registered. A compile that stages its output so leaves the previous one where it
+// was until the new one is known good. False, with Staged left staged, when the path cannot be freed.
+static inline bool McpMoveStagedToOutput(UObject *Staged, const FString &PackagePath, const UClass *Kind, const UObject *Source, bool &bOutReplaced,
+                                         FString &OutError, FString &OutCode)
+{
+  if (!Staged || !McpFreeOwnOutputPath(PackagePath, Kind, Source, bOutReplaced, OutError, OutCode))
+  {
+    return false;
+  }
+  UPackage *Package = McpCreatePackageForNewAsset(PackagePath, OutError, OutCode);
+  if (!Package)
+  {
+    return false;
+  }
+  Staged->Rename(*FPackageName::GetShortName(PackagePath), Package, REN_DontCreateRedirectors | REN_NonTransactional);
+  Staged->SetFlags(RF_Public | RF_Standalone | RF_Transactional);
+  FAssetRegistryModule::AssetCreated(Staged);
+  Package->MarkPackageDirty();
+  return true;
+}
+
+// A staged output the compile refuses: no longer kept alive for itself (RF_Standalone), so the garbage collector takes it
+// once nothing holds it, and the path it was meant for keeps what it had.
+static inline void McpDiscardStaged(UObject *Staged)
+{
+  if (Staged)
+  {
+    Staged->ClearFlags(RF_Public | RF_Standalone);
+  }
 }

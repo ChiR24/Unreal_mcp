@@ -48,6 +48,7 @@ public:
         double beta = 2.0;    // accuracy: a node is taken whole when the query is farther than beta times its radius
         int leafSize = 8;     // triangles per leaf
         int order = 2;        // 0, 1 or 2: the highest Taylor term used (the paper's results use 2)
+        StopFlag stop = nullptr; // checked while building only (CheckStop): a stopped build throws Stopped
     };
 
     FastWindingNumber() = default;

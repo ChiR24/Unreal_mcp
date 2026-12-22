@@ -15,6 +15,7 @@ namespace McpModularRig
 {
 const TCHAR* ModuleAssetFor(const FString& Kind)
 {
+	if (Kind == TEXT("root")) return TEXT("/ControlRig/Modules/Root.Root");
 	if (Kind == TEXT("spine")) return TEXT("/ControlRigModules/Modules/Spine.Spine");
 	if (Kind == TEXT("neck")) return TEXT("/ControlRigModules/Modules/Neck.Neck");
 	if (Kind == TEXT("shoulder")) return TEXT("/ControlRigModules/Modules/Shoulder.Shoulder");
@@ -84,7 +85,7 @@ int32 RigSideOfName(const FString& Name)
 	return 0;
 }
 
-void FModularAssembly::Wire(FName Module, const TArray<int32>& Bones, const TSharedPtr<FJsonObject>& Row, int32 Side, const TArray<FString>& Aliases)
+TArray<FString> FModularAssembly::Wire(FName Module, const TArray<int32>& Bones, const TSharedPtr<FJsonObject>& Row, int32 Side, const TArray<FString>& Aliases)
 {
 	FWireAt W;
 	W.Module = Module;
@@ -105,18 +106,21 @@ void FModularAssembly::Wire(FName Module, const TArray<int32>& Bones, const TSha
 	ParentCandidates.Reset();
 	const TArray<FRigElementKey> Connectors = Controller->GetConnectorsForModule(Module);
 	TArray<FRigElementKey> Secondary;
+	TArray<FString> Refused;
 	for (const FRigElementKey& Key : Connectors)
 	{
 		const FRigConnectorElement* E = Hierarchy->Find<FRigConnectorElement>(Key);
-		if (E && E->IsPrimary()) WirePrimary(W, Key);
-		else if (E) Secondary.Add(Key);
+		if (E && !E->IsPrimary()) Secondary.Add(Key);
+		else if (E && !WirePrimary(W, Key)) Refused.Add(ConnectorName(Key));
 	}
 	WireByRole(W, Secondary);
 	WireParent(W, Secondary);
-	ConnectorRows(W, Connectors);
+	TArray<FString> Unbound = ConnectorRows(W, Connectors);
+	for (const FString& Name : Refused) Unbound.AddUnique(Name);
+	return Unbound;
 }
 
-void FModularAssembly::WirePrimary(const FWireAt& W, const FRigElementKey& Key)
+bool FModularAssembly::WirePrimary(const FWireAt& W, const FRigElementKey& Key)
 {
 	const TArray<int32>& Bones = *W.Bones;
 	const TSharedPtr<FJsonObject>& Row = W.Row;
@@ -177,15 +181,18 @@ void FModularAssembly::WirePrimary(const FWireAt& W, const FRigElementKey& Key)
 		const FRigElementKey Up = LiveHierarchy->GetFirstParent(Pick);
 		Row->SetStringField(TEXT("primaryParent"), Up.IsValid() ? Up.ToString() : FString());
 	}
-	Controller->ConnectConnectorToElement(Key, Pick, false, true, true);
+	const bool bConnected = Controller->ConnectConnectorToElement(Key, Pick, false, true, true);
+	Row->SetBoolField(TEXT("primaryConnected"), bConnected);
+	return bConnected;
 }
 
-void FModularAssembly::ConnectorRows(const FWireAt& W, const TArray<FRigElementKey>& Connectors)
+TArray<FString> FModularAssembly::ConnectorRows(const FWireAt& W, const TArray<FRigElementKey>& Connectors)
 {
 	const TArray<int32>& Bones = *W.Bones;
 	const TSharedPtr<FJsonObject>& Row = W.Row;
 	const TSet<FName>& ChainBones = W.ChainBones;
 	TArray<TSharedPtr<FJsonValue>> Rows;
+	TArray<FString> Unbound;
 	for (const FRigElementKey& Key : Connectors)
 	{
 		const FRigConnectorElement* E = Hierarchy->Find<FRigConnectorElement>(Key);
@@ -207,6 +214,7 @@ void FModularAssembly::ConnectorRows(const FWireAt& W, const TArray<FRigElementK
 		const bool bNeeded = E && !E->IsOptional();
 		Required += bNeeded;
 		Unresolved += bNeeded && !Target.IsValid();
+		if (bNeeded && !Target.IsValid()) Unbound.Add(ConnectorName(Key));
 		TSharedPtr<FJsonObject> C = MakeShared<FJsonObject>();
 		C->SetStringField(TEXT("connector"), ConnectorName(Key));
 		C->SetStringField(TEXT("kind"), E && E->IsPrimary() ? TEXT("primary") : (E && E->IsOptional() ? TEXT("optional") : TEXT("secondary")));
@@ -214,6 +222,7 @@ void FModularAssembly::ConnectorRows(const FWireAt& W, const TArray<FRigElementK
 		Rows.Add(MakeShared<FJsonValueObject>(C));
 	}
 	Row->SetArrayField(TEXT("connectors"), Rows);
+	return Unbound;
 }
 } // namespace McpModularRig
 #endif
