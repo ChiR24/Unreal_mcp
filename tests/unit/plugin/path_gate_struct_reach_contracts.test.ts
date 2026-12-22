@@ -8,10 +8,10 @@
  * without being looked at here.
  */
 
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { sliceBetween } from './plugin-contract-fixtures.js';
+import { productSources, sliceBetween } from './plugin-contract-fixtures.js';
 
 const privateRoot = resolve(process.cwd(), 'plugins/EngineWire/Source/EngineWire/Private');
 const strip = (source: string): string => source.replace(/\/\*[\s\S]*?\*\//gu, ' ').replace(/\/\/[^\n]*/gu, ' ');
@@ -54,17 +54,12 @@ const NO_EXISTING_STRUCT = [
   `${STRUCTS}/McpAssetStructsRefresh.cpp`,
   `${STRUCTS}/McpAssetStructsRestore.cpp`,
   `${STRUCTS}/McpAssetStructsSeed.cpp`,
-  `${STRUCTS}/McpAssetStructsSeedTests.cpp`,
   `${STRUCTS}/McpAssetStructsShared.h`,
 ];
 
-function sources(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const full = join(dir, name);
-    if (statSync(full).isDirectory()) return name === 'Tests' ? [] : sources(full);
-    return /\.(?:cpp|h)$/u.test(name) ? [relative(privateRoot, full).replace(/\\/gu, '/')] : [];
-  });
-}
+const OWN = 'EngineWire/Source/EngineWire/Private/';
+// The main module's own sources, tests left out, named from its Private/.
+const sources = (): string[] => productSources().filter((file) => file.startsWith(OWN)).map((file) => file.slice(OWN.length));
 
 describe('a struct edit is judged for a caller held to paths before it changes anything', () => {
   it.each(HANDLERS)('%s (%s) asks before its first change', (file, start, end) => {
@@ -77,7 +72,7 @@ describe('a struct edit is judged for a caller held to paths before it changes a
   });
 
   it('every place that changes or compiles a struct is one of the handlers above or makes the struct itself', () => {
-    const editing = sources(privateRoot).filter((file) => {
+    const editing = sources().filter((file) => {
       const source = code(file);
       // The judgment itself only reads.
       return SWEEP.test(source) && !file.endsWith('McpAssetStructsReach.cpp');
