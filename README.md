@@ -1,5 +1,9 @@
+<!-- The first two sources are for Safari alone. It paints a moving AVIF with transparency on black, and it is the only
+     browser that accepts a video type here, so it takes the still pictures they name. -->
 <p align="center">
   <picture>
+    <source media="(prefers-color-scheme: dark)" type="video/mp4" srcset="Public/readme/hero-dark.webp">
+    <source type="video/mp4" srcset="Public/readme/hero.webp">
     <source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" type="image/avif" srcset="Public/readme/hero-dark-film.avif">
     <source media="(prefers-color-scheme: dark)" type="image/avif" srcset="Public/readme/hero-dark.avif">
     <source media="(prefers-reduced-motion: no-preference)" type="image/avif" srcset="Public/readme/hero-film.avif">
@@ -322,6 +326,8 @@ Layouts, budgets and puzzles are solved by engines inside the plugin rather than
 | Trust it | [Security and receipts](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/security-and-receipts.md), [Remote access](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/remote-access.md), [What is measured](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/performance-and-evidence.md) |
 | Add to it | [Extending the plugin](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/editor-plugin-extension.md), [Testing](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/testing-guide.md), [Unreal API notes](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/Engine-API-Reference.md) |
 | See where it is going | [Roadmap](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/Roadmap.md), [project board](https://github.com/users/ChiR24/projects/3), [changelog](https://github.com/ChiR24/Unreal_mcp/blob/dev/CHANGELOG.md) |
+
+All the pages of this repository, one picture each, are in [docs](https://github.com/ChiR24/Unreal_mcp/tree/dev/docs).
 
 <a id="development"></a>
 
