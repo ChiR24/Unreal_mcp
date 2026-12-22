@@ -36,6 +36,11 @@ bool HandleGASEffectsMagnitude(const FGASRequestContext& Context, const FString&
                 "of: Instant, Infinite, HasDuration. Nothing was created."), *DurationType), TEXT("INVALID_ARGUMENT"));
             return true;
         }
+        if (Policy == EGameplayEffectDurationType::HasDuration && !Payload->HasField(TEXT("duration"))) // left out, it lasted 0 seconds
+        {
+            Bridge->SendAutomationError(RequestingSocket, RequestId, TEXT("HasDuration needs duration, in seconds. Nothing was created."), TEXT("INVALID_ARGUMENT"));
+            return true;
+        }
         bool bReusedExisting = false;
         // A new effect gets its duration policy, and for a non-Instant one the requested duration and
         // period (both used to be dropped, so a "5 s, ticking every second" effect never ticked).
@@ -92,8 +97,11 @@ bool HandleGASEffectsMagnitude(const FGASRequestContext& Context, const FString&
             return true;
         }
 
+        // A type left out is HasDuration when a duration is sent, else the one the effect has: taken as Instant, a call that only set
+        // the period or executeOnApplication made a lasting effect Instant, which has neither.
+        const bool bDurationSent = Payload->HasField(TEXT("duration"));
         FString DurationType = GetJsonStringField(Payload, TEXT("durationType"),
-            Payload->HasField(TEXT("duration")) ? TEXT("HasDuration") : TEXT("Instant"));
+            bDurationSent ? FString(TEXT("HasDuration")) : McpEnumName(EffectCDO->DurationPolicy));
         float Duration = static_cast<float>(GetJsonNumberField(Payload, TEXT("duration"), 0.0));
 
         // Resolve the requested policy BEFORE touching the CDO. An unrecognized token used to fall through
@@ -108,13 +116,19 @@ bool HandleGASEffectsMagnitude(const FGASRequestContext& Context, const FString&
             return true;
         }
         const FString ExpectedPolicy = McpEnumName(ExpectedPolicyValue);
+        const bool bLasts = ExpectedPolicyValue == EGameplayEffectDurationType::HasDuration;
+        if (bLasts && !bDurationSent && EffectCDO->DurationPolicy != EGameplayEffectDurationType::HasDuration)
+        {
+            Bridge->SendAutomationError(RequestingSocket, RequestId, TEXT("HasDuration needs duration, in seconds. Nothing was changed."), TEXT("INVALID_ARGUMENT"));
+            return true;
+        }
 
         // Modify() before the CDO writes marks the package dirty; the effect's class
         // defaults are not transactional, so no undo entry is recorded, and the change journal skips default objects.
         FMcpOwnTransaction Step(FText::FromString(TEXT("Set Effect Duration")));
         EffectCDO->Modify();
         EffectCDO->DurationPolicy = ExpectedPolicyValue;
-        if (ExpectedPolicyValue == EGameplayEffectDurationType::HasDuration)
+        if (bLasts && bDurationSent)
         {
             EffectCDO->DurationMagnitude = FGameplayEffectModifierMagnitude(FScalableFloat(Duration));
         }
@@ -168,7 +182,7 @@ bool HandleGASEffectsMagnitude(const FGASRequestContext& Context, const FString&
         // Compare against what was REQUESTED, not merely that something is present: a leftover policy from
         // before this call is non-empty too.
         const bool bPolicyVerified = VerifiedPolicy == ExpectedPolicy;
-        const bool bDurationVerified = ExpectedPolicyValue != EGameplayEffectDurationType::HasDuration ||
+        const bool bDurationVerified = !bLasts || !bDurationSent ||
             (bDurationReadable && FMath::IsNearlyEqual(VerifiedDuration, Duration, KINDA_SMALL_NUMBER));
         if (!bCompiled || !bPolicyVerified || !bDurationVerified || !bPeriodVerified || (bHasOnApplication && bVerifiedOnApplication != bOnApplication))
         {
@@ -189,7 +203,7 @@ bool HandleGASEffectsMagnitude(const FGASRequestContext& Context, const FString&
         Result->SetStringField(TEXT("durationType"), VerifiedPolicy);
         // Read back from the compiled CDO for HasDuration; the other policies have no duration to measure.
         Result->SetNumberField(TEXT("duration"),
-            ExpectedPolicyValue == EGameplayEffectDurationType::HasDuration ? VerifiedDuration : Duration);
+            bLasts ? VerifiedDuration : Duration);
         if (bHasPeriod)
         {
             // Read back from the compiled CDO, not echoed from the request.

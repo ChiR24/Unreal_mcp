@@ -45,12 +45,12 @@ export const GAS_P: PropertyMap = {
 
   durationType: choice('Effect duration type.', ['Instant', 'Infinite', 'HasDuration']),
   period: num('Seconds between executions of a periodic effect (Infinite or HasDuration): its modifiers are applied once every period, and once as it is applied too unless executeOnApplication is false.'),
-  executeOnApplication: bool('Whether a periodic effect also executes at the moment it is applied (true, the engine\'s default) or only once each period has passed (false). A stacking effect whose period resets on application (stackPeriodResetPolicy) executes again at every new application while this is true.'),
+  executeOnApplication: bool('Whether a periodic effect (Infinite or HasDuration) also executes at the moment it is applied (true, the engine\'s default) or only once each period has passed (false). A stacking effect whose period resets on application (stackPeriodResetPolicy) executes again at every new application while this is true.'),
   modifierOperation: choice('Modifier operation applied to the attribute.', [
     'Add', 'Multiply', 'Divide', 'Override',
   ]),
   modifierMagnitude: num('Magnitude of the modifier.'),
-  targetAttribute: str('Target attribute captured by the modifier.'),
+  targetAttribute: str('Same as attributeName.'),
   modifierIndex: num('Zero-based index of the modifier to edit.'),
   magnitudeCalculationType: choice('How the magnitude is given: ScalableFloat (a fixed value, the default) or SetByCaller (supplied by the effect spec under setByCallerTag).', [
     'ScalableFloat', 'SetByCaller',

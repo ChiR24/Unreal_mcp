@@ -63,6 +63,12 @@ bool HandleGASModifierMagnitude(const FGASRequestContext& Context, const FString
                 TEXT("SetByCaller needs setByCallerTag (the key the effect spec supplies the value under)."), TEXT("INVALID_ARGUMENT"));
             return true;
         }
+        if (!bSetByCaller && !Payload->HasField(TEXT("modifierMagnitude"))) // left out, it set the modifier to 0
+        {
+            Bridge->SendAutomationError(RequestingSocket, RequestId, TEXT("ScalableFloat needs modifierMagnitude, the value. Nothing was changed."),
+                TEXT("INVALID_ARGUMENT"));
+            return true;
+        }
         FSetByCallerFloat SetByCaller;
         SetByCaller.DataTag = GetOrRequestTag(SetByCallerKey);
         SetByCaller.DataName = SetByCaller.DataTag.IsValid() ? NAME_None : FName(*SetByCallerKey);
