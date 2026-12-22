@@ -39,7 +39,7 @@ TArray<FString> DirtyEngineContentNames();
 // Names those packages on a play answer (engineContentNotSaved) with a warning that the other processes load them as
 // they are on disk; nothing when Names is empty.
 void NoteEngineContentNotSaved(const TSharedPtr<FJsonObject>& Answer, const TArray<FString>& Names);
-// Warns on a play answer when the editor window is minimized: the game then runs at about 3 fps and paints no widget.
+// Warns on a play answer when the editor window is minimized: the game then paints no widget, and before UE 5.1 runs at 3 fps.
 void NoteMinimizedEditor(const TSharedPtr<FJsonObject>& Answer);
 // The warning for the answer of a call that started Play: the loaded Blueprints that do not compile (at most 6), which the editor
 // names in the dialog RequestSession leaves out; empty when all do. Asked inside the request's brackets (RunLatentReply): only
@@ -52,6 +52,8 @@ ENGINEWIRE_API TArray<UWorld*> ClientWorlds();
 // Notes PlayWorld's session as started here, by the call RequestId (its task id when it was answered with a task) for What
 // ("control_editor play"), so a call refused while it runs is told whose it is (WhosePlay).
 ENGINEWIRE_API void NoteStarted(UWorld* PlayWorld, const FString& RequestId = FString(), const TCHAR* What = nullptr);
+// Whether a Play runs that a call started (or is starting). Any thread.
+bool RunsForCall();
 // For a call refused while Play runs: whose the running Play is and how it ends, a sentence. Caller is the refused call's
 // owner (McpCapabilityPrincipal::CallOwner) and Client its session (FMcpCapabilityPrincipal::Client). Any thread.
 FString WhosePlay(const FString& Caller, const FString& Client);

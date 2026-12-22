@@ -36,6 +36,8 @@ public:
      *  sent; false when none waits. Its work goes on outside any handler (a test run, an import), so it is what a
      *  caller refused by a stalled editor is told about when no handler is running. Safe off the game thread. */
     bool NewestWaiting(FString& OutCapability, double& OutSeconds);
+    /** Seconds since a call was last dispatched (since the process started, before the first). */
+    double SecondsSinceCall();
 
     /**
      * At startup, before the first call: entries another editor process left in inflight.json (it ended while running
@@ -76,6 +78,7 @@ private:
 
     const FString Dir;
     FCriticalSection Mutex;
+    double LastCall = 0.0;
     TArray<FEntry> Entries; // oldest first: the call dispatched last is the one the game thread was in
     TMap<FString, FEnded> EndedIn; // what the last editor was running when it ended (Start), by capability
     FString EndedHow;              // its crash report's type and message, or that it left none

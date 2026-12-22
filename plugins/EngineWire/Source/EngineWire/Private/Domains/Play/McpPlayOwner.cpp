@@ -13,6 +13,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Misc/DateTime.h"
 #include "Misc/ScopeLock.h"
@@ -165,6 +166,12 @@ void NoteStarted(UWorld* PlayWorld, const FString& RequestId, const TCHAR* What)
 bool StartedByMcp(const UWorld* PlayWorld)
 {
     return PlayWorld && PlayWorld->GetGameInstance() && PlayOwnerParts::GStarted.Get() == PlayWorld->GetGameInstance();
+}
+
+bool RunsForCall()
+{
+    FScopeLock Lock(&PlayOwnerParts::GStartedByMutex);
+    return !PlayOwnerParts::GStartedBy.What.IsEmpty() && McpHandlerUtils::IsPlaySessionRunning();
 }
 
 int32 IsCallersPlay(const FString& App, const FString& Client, const FString& Caller, const FString& CallerClient)

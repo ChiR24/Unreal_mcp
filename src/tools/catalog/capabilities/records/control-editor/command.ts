@@ -280,11 +280,12 @@ export const COMMAND_RECORDS: readonly CapabilityRecordSource[] = [
     parentTool: 'control_editor', action: 'restore_editor_window', domain: D, family: F,
     editorStates: ANY_EDITOR_STATE,
     summary: 'Restore or minimize the main editor window without giving it focus. Restoring also stops the editor throttling itself '
-      + 'while in the background (a minimized editor runs Play In Editor at about 3 fps, which makes every timed test lie); '
+      + 'while in the background (a minimized editor paints no widget, and a Play In Editor the user started runs at about 3 fps there, which makes every timed test lie); '
       + 'minimize puts the window away and turns the throttle back on, so an editor kept out of the way costs the machine next to nothing. '
       + 'A window that stays on screen (no desktop window under -RenderOffScreen, or a window system that will not minimize it without focus) is refused with WINDOW_NOT_MINIMIZED.',
     whenToUse: [
-      'Play In Editor crawls (about 3 fps) because the editor window is minimized or in the background.',
+      'A Play In Editor the user started crawls (about 3 fps) because the editor window is minimized or in the background; one a call started runs at full speed there (UE 5.1 and later).',
+      'Menus, a HUD or widget animations must be seen or timed in Play: a minimized editor paints and ticks no widget.',
       'The editor should stay out of the way while automation runs that needs no frames on screen: minimize it, and restore it for a timed run.',
     ],
     whenNotToUse: ['A screenshot or a sample_motion run is all that needs the window on screen (each restores a minimized editor by itself and minimizes it again afterwards).'],

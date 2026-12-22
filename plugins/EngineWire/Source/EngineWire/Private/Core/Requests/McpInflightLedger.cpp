@@ -98,7 +98,14 @@ void FMcpInflightLedger::Dispatch(const FString& RequestId, const FString& Capab
     FScopeLock Guard(&Mutex);
     Entries.RemoveAll([&RequestId](const FEntry& Entry) { return Entry.RequestId == RequestId; });
     Entries.Add({RequestId, Capability, FDateTime::UtcNow().ToIso8601(), false, Owner});
+    LastCall = FPlatformTime::Seconds();
     WriteLocked();
+}
+
+double FMcpInflightLedger::SecondsSinceCall()
+{
+    FScopeLock Guard(&Mutex);
+    return FPlatformTime::Seconds() - (LastCall > 0.0 ? LastCall : GStartTime);
 }
 
 void FMcpInflightLedger::Wait(const FString& RequestId)

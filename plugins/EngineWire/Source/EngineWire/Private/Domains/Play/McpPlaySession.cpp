@@ -1,5 +1,6 @@
 #include "Domains/Play/McpPlaySession.h"
 
+#include "Core/Requests/McpInflightLedger.h"
 #include "Domains/Log/McpLogHistory.h"
 #include "Editor.h"
 #include "FileHelpers.h"
@@ -24,6 +25,10 @@ namespace
 {
 double GPlayLogSince = -1.0;
 FDelegateHandle GPreBeginPie;
+#if MCP_HAS_EDITOR_THROTTLE_VETO
+FDelegateHandle GFullSpeed;
+constexpr double FullSpeedSeconds = 300.0; // after the last call, so a Play left running costs little
+#endif
 }
 
 void WatchSessions()
@@ -32,12 +37,29 @@ void WatchSessions()
     {
         GPreBeginPie = FEditorDelegates::PreBeginPIE.AddLambda([](bool) { GPlayLogSince = FMcpLogHistory::Now(); });
     }
+#if MCP_HAS_EDITOR_THROTTLE_VETO
+    // At the 3 frames a second of a background editor physics, which steps 1/30 s a frame at most, ran at a tenth of the
+    // game's clock, and a second of play took no input shorter than a third of it. The engine's own hook lifts that with the
+    // window left as it is, while calls keep coming. A Play the user started keeps the editor's setting.
+    if (GEditor && !GFullSpeed.IsValid())
+    {
+        GFullSpeed = GEditor->ShouldDisableCPUThrottlingDelegates.Add_GetRef(UEditorEngine::FShouldDisableCPUThrottling::CreateLambda(
+            [] { return RunsForCall() && FMcpInflightLedger::Get().SecondsSinceCall() < FullSpeedSeconds; })).GetHandle();
+    }
+#endif
 }
 
 void UnwatchSessions()
 {
     FEditorDelegates::PreBeginPIE.Remove(GPreBeginPie);
     GPreBeginPie.Reset();
+#if MCP_HAS_EDITOR_THROTTLE_VETO
+    if (GEditor)
+    {
+        GEditor->ShouldDisableCPUThrottlingDelegates.RemoveAll([](const UEditorEngine::FShouldDisableCPUThrottling& Each) { return Each.GetHandle() == GFullSpeed; });
+    }
+    GFullSpeed.Reset();
+#endif
     StopWaitingInput();
 }
 
@@ -143,16 +165,23 @@ void NoteEngineContentNotSaved(const TSharedPtr<FJsonObject>& Answer, const TArr
 void NoteMinimizedEditor(const TSharedPtr<FJsonObject>& Answer)
 {
     // A minimized editor paints no widget, so a title screen that clears itself on a timer stood still and
-    // the game it paused looked hung. Physics steps at most MaxPhysicsDeltaTime (1/30 s) a frame, so at 3 fps it
-    // runs a tenth as fast as the game clock: a crate fell off the platform that moved out from under it.
+    // the game it paused looked hung. Before UE 5.1 (no throttle veto) it also runs at 3 fps, physics a tenth as fast as
+    // the game clock: a crate fell off the platform that moved out from under it.
     const TSharedPtr<SWindow> Root = FGlobalTabmanager::Get()->GetRootWindow();
     if (Root.IsValid() && Root->IsWindowMinimized())
     {
+#if MCP_HAS_EDITOR_THROTTLE_VETO
+        McpHandlerUtils::AppendWarning(Answer, TEXT(
+            "The editor window is minimized: the game runs at full speed, but no widget is painted or ticks, so a title "
+            "screen that clears itself on a timer stands still and a game it paused stays paused. Lift such a pause with "
+            "resume unpauseGame, or restore the window (control_editor configure_editor setting window) to test widgets."));
+#else
         McpHandlerUtils::AppendWarning(Answer, TEXT(
             "The editor window is minimized: the game runs at about 3 fps, physics at a tenth of the game clock (a body "
             "falls off a platform that moves out from under it) and no widget is painted, so a title screen that clears "
             "itself on a timer stands still and a game it paused stays paused. Restore it (control_editor "
             "configure_editor setting window) before testing physics or timing, or lift such a pause with resume unpauseGame."));
+#endif
     }
 }
 
