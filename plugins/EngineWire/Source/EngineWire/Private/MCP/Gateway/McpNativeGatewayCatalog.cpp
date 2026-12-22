@@ -229,28 +229,25 @@ FString McpOneLineSummary(const FString& Summary)
 }
 
 // A search row says what a model needs to choose: the capability, a one-line summary, its effect and how to go on.
-// The rest describe answers (the output contract, the policy, the declared requirements), so a row carries the
-// availability block only when the capability does not run here, and the policy only when the call needs a grant: on
-// most rows they read "available" and "none", and with every output name a 12-row page was about 14.5 KB.
+// The rest describe answers: its tool and action, domain, family and intent (124 of the 129 calls that followed a row in
+// a week named it by capability), the output contract, the policy, the declared requirements. So a row carries runnable
+// and the availability block only when the capability does not run here, and the policy only when the call needs a grant.
 TSharedPtr<FJsonObject> McpSearchRow(const FMcpCapabilityRecord& Record, bool bEnabled)
 {
 	auto Row = MakeShared<FJsonObject>();
 	Row->SetStringField(TEXT("capability"), Record.Id);
-	Row->SetStringField(TEXT("parentTool"), Record.Parent);
-	Row->SetStringField(TEXT("action"), McpCapabilityPublicAction(Record));
-	Row->SetStringField(TEXT("domain"), Record.Domain);
-	Row->SetStringField(TEXT("family"), Record.Family);
-	Row->SetStringField(TEXT("intent"), Record.Intent);
 	Row->SetStringField(TEXT("summary"), McpOneLineSummary(Record.Summary));
 	Row->SetStringField(TEXT("effect"), Record.Effect);
-	const bool bRunnable = bEnabled && McpRunsOnThisEngine(Record);
-	if (!bRunnable) Row->SetObjectField(TEXT("availability"), McpCapabilityAvailabilityView(Record, bEnabled));
+	if (!bEnabled || !McpRunsOnThisEngine(Record))
+	{
+		Row->SetBoolField(TEXT("runnable"), false);
+		Row->SetObjectField(TEXT("availability"), McpCapabilityAvailabilityView(Record, bEnabled));
+	}
 	FString Consent;
 	if (Record.Policy.IsValid() && Record.Policy->TryGetStringField(TEXT("consent"), Consent) && !Consent.Equals(TEXT("none"), ESearchCase::IgnoreCase))
 	{
 		Row->SetObjectField(TEXT("policy"), Record.Policy);
 	}
-	Row->SetBoolField(TEXT("runnable"), bRunnable);
 	TSharedPtr<FJsonObject> Next;
 	if (bEnabled)
 	{

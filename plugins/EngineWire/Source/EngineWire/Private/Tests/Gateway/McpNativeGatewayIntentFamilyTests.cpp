@@ -2,6 +2,7 @@
 // filters by one and groups its first page by them, and describe lists them first and lists one family's capabilities
 // (Search/McpSearchIntentFamilies.h).
 
+#include "MCP/Execute/McpNativeGatewayCanonicalRecords.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "MCP/Gateway/McpNativeGatewayDescribe.h"
 #include "MCP/Gateway/McpNativeGatewaySearch.h"
@@ -60,7 +61,8 @@ bool FMcpNativeIntentFamilyTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("verify.prove answers 'level'"), VerifierRows.Num() > 0);
 	for (const TSharedPtr<FJsonValue>& Row : VerifierRows)
 	{
-		TestEqual(TEXT("every row is verify.prove"), Row->AsObject()->GetStringField(TEXT("intent")), FString(TEXT("verify.prove")));
+		const FMcpCapabilityRecord* Record = FMcpCanonicalRecordIndex::Get().FindById(Row->AsObject()->GetStringField(TEXT("capability")));
+		TestTrue(TEXT("every row is verify.prove"), Record && Record->Intent == TEXT("verify.prove"));
 	}
 	TestFalse(TEXT("a filtered page carries no grouping"), Verifiers->HasField(TEXT("intents")));
 

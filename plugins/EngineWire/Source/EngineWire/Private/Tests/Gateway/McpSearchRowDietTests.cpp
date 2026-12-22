@@ -1,6 +1,6 @@
 // McpSearchRowDietTests.cpp — a search row carries what a model needs to choose (McpNativeGatewayCatalog.cpp): the
-// summary's first sentence, the availability block only when the capability does not run here, the policy only when
-// the call needs a grant, and no output list.
+// summary's first sentence, runnable and the availability block only when the capability does not run here, the policy
+// only when the call needs a grant, and nothing describe answers.
 
 #include "MCP/Gateway/McpNativeGatewayCatalog.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
@@ -37,11 +37,14 @@ bool FMcpSearchRowDietTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("no availability block when it runs here"), Plain->HasField(TEXT("availability")));
 	TestFalse(TEXT("no policy when no grant is needed"), Plain->HasField(TEXT("policy")));
 	TestFalse(TEXT("no output list"), Plain->HasField(TEXT("outputs")));
-	TestTrue(TEXT("it says it is runnable"), Plain->GetBoolField(TEXT("runnable")));
+	TestEqual(TEXT("four fields: capability, summary, effect, nextCall"), Plain->Values.Num(), 4);
 
 	Record.Policy->SetStringField(TEXT("consent"), TEXT("explicit"));
 	TestTrue(TEXT("a call that needs a grant shows its policy"), McpSearchRow(Record, true)->HasField(TEXT("policy")));
-	TestTrue(TEXT("a disabled tool's row says why it does not run"), McpSearchRow(Record, false)->HasField(TEXT("availability")));
+	const TSharedPtr<FJsonObject> Off = McpSearchRow(Record, false);
+	bool bRunnable = true;
+	TestTrue(TEXT("a disabled tool's row says it does not run"), Off->TryGetBoolField(TEXT("runnable"), bRunnable) && !bRunnable);
+	TestTrue(TEXT("and why"), Off->HasField(TEXT("availability")));
 	return true;
 }
 

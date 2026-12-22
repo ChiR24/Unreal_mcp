@@ -31,8 +31,8 @@ TSharedPtr<FJsonObject> BuildUnrealGatewayToolDefinition()
 				"model's call to it, so the call names only declared parameters with values of their declared types."))
 		.StringEnum(TEXT("effect"), { TEXT("read"), TEXT("write"), TEXT("destructive") },
 			TEXT("Filter search results by declared behavior effect."))
-		.String(TEXT("tool"), TEXT("Exact parent tool name copied from a search row (parentTool) or a describe response. Always paired with action; never guessed."))
-		.String(TEXT("action"), TEXT("Exact action name copied from a search row or describe response. For configure, this is a manage_tools action."))
+		.String(TEXT("tool"), TEXT("Exact parent tool name copied from a describe response (parentTool) or a nextCall. Always paired with action; never guessed."))
+		.String(TEXT("action"), TEXT("Exact action name copied from a describe response or a nextCall. For configure, this is a manage_tools action."))
 		.String(TEXT("param"), TEXT("Exact parameter name to inspect on one capability. Use with describe plus capability (or tool and action); returns that single parameter's schema plus, when the capability needs consent, a fresh consentGrant, in a reply far smaller than a full describe: the cheap way to a new grant after CONSENT_REUSED."))
 		.OpenObject(TEXT("params"), TEXT("Parameters for execute or configure: an object whose keys are exactly the parameter names describe listed for this action, with the same casing. Never include action or subAction here."))
 		.ClosedObject(TEXT("consent"),
