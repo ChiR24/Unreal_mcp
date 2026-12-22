@@ -5,6 +5,8 @@
 #include "Core/Compatibility/McpCompiledFeatures.h"
 #include "Domains/AudioAuthoring/McpAudioAuthoringPrivate.h"
 
+#include <type_traits>
+
 namespace McpAudioAuthoring
 {
 #if MCP_HAS_METASOUND && MCP_HAS_METASOUND_FRONTEND_V2
@@ -29,7 +31,8 @@ FString MetaSoundClassTypeName(EMetasoundFrontendClassType Type)
 	}
 }
 
-// A graph input or output vertex: the two classes carry the same three fields.
+// A graph input or output vertex: the two classes carry the same three fields, and an input what it plays with until
+// something sets it (a default set on it could be read back by no call).
 template <typename TVertex>
 TArray<TSharedPtr<FJsonValue>> MetaSoundClassVertices(const TArray<TVertex>& Vertices)
 {
@@ -40,6 +43,11 @@ TArray<TSharedPtr<FJsonValue>> MetaSoundClassVertices(const TArray<TVertex>& Ver
 		Entry->SetStringField(TEXT("name"), Vertex.Name.ToString());
 		Entry->SetStringField(TEXT("type"), Vertex.TypeName.ToString());
 		Entry->SetStringField(TEXT("nodeId"), Vertex.NodeID.ToString());
+		if constexpr (std::is_same_v<TVertex, FMetasoundFrontendClassInput>)
+		{
+			const FMetasoundFrontendLiteral* Default = Vertex.FindConstDefault(Metasound::Frontend::DefaultPageID);
+			if (Default && Default->GetType() != EMetasoundFrontendLiteralType::None) { Entry->SetStringField(TEXT("defaultValue"), Default->ToString()); }
+		}
 		Out.Add(MakeShared<FJsonValueObject>(Entry));
 	}
 	return Out;

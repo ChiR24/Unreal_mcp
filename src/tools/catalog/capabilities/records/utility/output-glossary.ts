@@ -107,7 +107,7 @@ export const UTILITY_OUTPUT_FIELDS: Readonly<Record<string, JsonObject>> = Objec
   edgeCount: num('Number of links in the inspected MetaSound graph.'),
   edges: { type: 'array', items: { type: 'object', additionalProperties: true, [REFLECTION_BOUNDARY]: true }, description: 'Every link: fromNodeId, fromNode, fromPin, toNodeId, toNode, toPin.' },
   edgesRemoved: num('How many MetaSound links were removed.'),
-  graphInputs: { type: 'array', items: { type: 'object', additionalProperties: true, [REFLECTION_BOUNDARY]: true }, description: 'Inputs of the MetaSound itself: name, type and the nodeId that carries each.' },
+  graphInputs: { type: 'array', items: { type: 'object', additionalProperties: true, [REFLECTION_BOUNDARY]: true }, description: 'Inputs of the MetaSound itself: name, type, the nodeId that carries each and defaultValue, what it plays with until something sets it.' },
   graphOutputs: { type: 'array', items: { type: 'object', additionalProperties: true, [REFLECTION_BOUNDARY]: true }, description: 'Outputs of the MetaSound itself: name, type and the nodeId that carries each.' },
   nodeCount: num('Number of nodes in the inspected Sound Cue or MetaSound graph.'),
   nodeClasses: { type: 'array', items: { type: 'object', additionalProperties: true, [REFLECTION_BOUNDARY]: true }, description: 'Each matching MetaSound node class, by name: nodeClassName (the spelling add_node takes), category, description and, with includePins, inputs and outputs as "Name (Type)".' },

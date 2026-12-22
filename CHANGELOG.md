@@ -87,7 +87,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Calls by name**: `call_actor_function` and `invoke_reflected_function` refuse an argument the function does not have and name the ones it takes, and take a list in the function's order; both were dropped, the function ran on zeros and the call answered success.
 - **Widgets at their place**: `add_panel_widget` with a `tree` and `add_content_widget` by class put the widget where `index` says; both put it last.
 - **Slices of an inherited member** count what its parents and its interfaces do with it, where they answered that nothing writes it.
-- **MetaSounds**: `add_metasound_node` `gain` scales a signal, a number on an audio input is refused instead of played as silence, and an undo is heard.
+- **MetaSounds**: `add_metasound_node` `gain` scales a signal, a number on an audio input is refused instead of played as silence, so is an input's default that does not fit its type, `get_metasound_graph` reads that default back, and an undo is heard.
 - **Refusals that point the way**: a refused call to a family names the member it meant, one held up by another call says which, one sent while the editor starts waits for its first frame, and a `select` or `omit` path that matched nothing names the fields there.
 - **`audit_widget`** leaves text in a retainer box, layered widgets and big headlines alone.
 - **Test runs** wait until the editor has read the project's assets, and a test that only ran past its limit is not called stopped.

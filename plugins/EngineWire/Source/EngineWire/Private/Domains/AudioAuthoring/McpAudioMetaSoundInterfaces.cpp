@@ -1,7 +1,7 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/AudioAuthoring/McpAudioAuthoringPrivate.h"
 
-#if MCP_HAS_METASOUND_CLASS_INPUT_PAGE_DEFAULTS
+#if MCP_HAS_METASOUND && MCP_HAS_METASOUND_FRONTEND
 #include "MetasoundFrontendDataTypeRegistry.h"
 #endif
 
@@ -27,6 +27,20 @@ static TSharedPtr<FJsonObject> AddMetaSoundGraphVertex(const TSharedPtr<FJsonObj
 	UMetaSoundSource* MetaSound = LoadAudioAssetOrError<UMetaSoundSource>(Params, TEXT("ASSET_NOT_FOUND"), TEXT("MetaSound"), LoadError);
 	if (!MetaSound) { return LoadError; }
 
+	if (!Metasound::Frontend::IDataTypeRegistry::Get().IsRegistered(FName(*VertexType)))
+	{
+		return McpHandlerUtils::BuildErrorResponse(bInput ? TEXT("INPUT_FAILED") : TEXT("OUTPUT_FAILED"), FString::Printf(
+			TEXT("no MetaSound data type is called '%s': use Float, Int32, Bool, Time, Trigger, String, Audio, WaveAsset, or one of them with :Array"), *VertexType));
+	}
+	// Read before the input is made: one whose value does not fit was made with its type's own default, and a batch did not say so.
+	const bool bDefault = bInput && Params->HasField(TEXT("defaultValue"));
+	FMetasoundFrontendLiteral Default;
+	FString DefaultError;
+	if (bDefault && !MetaSoundLiteralFromParams(Params, VertexType, Default, DefaultError))
+	{
+		return McpHandlerUtils::BuildErrorResponse(TEXT("INVALID_VALUE"), FString::Printf(TEXT("'%s': %s"), *VertexName, *DefaultError));
+	}
+
 	TScriptInterface<IMetaSoundDocumentInterface> ScriptInterface(MetaSound);
 	MCP_METASOUND_BUILDER(Builder, ScriptInterface);
 
@@ -51,16 +65,7 @@ static TSharedPtr<FJsonObject> AddMetaSoundGraphVertex(const TSharedPtr<FJsonObj
 		ClassInput.InitDefault(MoveTemp(TypeDefault));
 #endif
 		Node = Builder.AddGraphInput(ClassInput);
-		// The contract declares defaultValue for inputs; it used to be dropped.
-		if (Node && Params->HasField(TEXT("defaultValue")))
-		{
-			FMetasoundFrontendLiteral Literal;
-			FString LiteralError;
-			const bool bDefaultSet = MetaSoundLiteralFromParams(Params, VertexType, Literal, LiteralError) &&
-				Builder.SetGraphInputDefault(ClassInput.Name, Literal);
-			Response->SetBoolField(TEXT("defaultSet"), bDefaultSet);
-			if (!bDefaultSet) { Response->SetStringField(TEXT("defaultError"), LiteralError.IsEmpty() ? TEXT("value does not fit the input type") : LiteralError); }
-		}
+		if (Node && bDefault) { Builder.SetGraphInputDefault(ClassInput.Name, Default); }
 	}
 	else
 	{
@@ -82,7 +87,7 @@ static TSharedPtr<FJsonObject> AddMetaSoundGraphVertex(const TSharedPtr<FJsonObj
 	else
 	{
 		Response->SetBoolField(TEXT("success"), false);
-		Response->SetStringField(TEXT("error"), FString::Printf(TEXT("Failed to add %s '%s' - type '%s' may not be valid"), *Kind, *VertexName, *VertexType));
+		Response->SetStringField(TEXT("error"), FString::Printf(TEXT("Failed to add %s '%s' of type %s"), *Kind, *VertexName, *VertexType));
 		Response->SetStringField(TEXT("code"), bInput ? TEXT("INPUT_FAILED") : TEXT("OUTPUT_FAILED"));
 	}
 
