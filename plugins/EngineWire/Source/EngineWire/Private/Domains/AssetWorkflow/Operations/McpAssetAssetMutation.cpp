@@ -210,6 +210,8 @@ bool UEngineWireSubsystem::HandleDeleteAssets(
       };
       TArray<FAssetData> InFolder;
       FAssetRegistryModule::GetRegistry().GetAssetsByPath(FName(*SafePath), InFolder, /*bRecursive=*/true);
+      // What was gone before this call is neither counted as deleted by it nor blamed on it below.
+      McpSafeOperations::FolderDeleteInternal::LeaveOutStaleEntries(InFolder, FAssetRegistryModule::GetRegistry());
       if (McpSafeOperations::McpSafeDeleteFolder(SafePath, &Remaining, Report, DeleteSet))
       {
         // McpSafeDeleteFolder performs registry and filesystem verification itself.

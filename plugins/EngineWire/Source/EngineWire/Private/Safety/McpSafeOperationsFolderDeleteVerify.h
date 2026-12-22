@@ -46,9 +46,54 @@ inline void RemoveRegistryPathsAndDirectory(const FString& FolderPath, IAssetReg
     }
 }
 
-// A registry entry left in the folder is a survivor when its file is still on disk or its asset is
-// still loaded and alive (an unsaved one counted as deleted before, and the caller was told success);
-// an entry whose object is already marked for collection is only stale. OutRemaining names survivors.
+// A registry entry is left in the folder while its file is on disk or its asset is loaded and alive (an
+// unsaved one counted as deleted before, and the caller was told success); an entry whose object is already
+// marked for collection and whose file is gone is only stale.
+inline bool IsLeftInFolder(const FAssetData& Asset)
+{
+    const FString ObjectPath = MCP_ASSET_DATA_GET_SOFT_PATH(Asset);
+    return McpPackageHasBackingFile(Asset.PackageName.ToString())
+        || (!ObjectPath.IsEmpty() && IsValid(FindObject<UObject>(nullptr, *ObjectPath)));
+}
+
+// Stale entries have nothing left to delete. An actor deleted in an open map keeps its entry after the map's save
+// removed its file (McpIsDeletedInMemory): handed to the engine delete, its object was already dead (an ensure in
+// ForceDeleteObjects) and the delete of the folder failed; it goes from the registry once it is collected. An entry
+// with no object in memory and no file is one the registry has not caught up with: its missing file is scanned.
+inline void LeaveOutStaleEntries(TArray<FAssetData>& Assets, IAssetRegistry& AssetRegistry)
+{
+    TArray<FString> MissingFiles;
+    const int32 Stale = Assets.RemoveAll([&MissingFiles](const FAssetData& Asset)
+    {
+        if (IsLeftInFolder(Asset))
+        {
+            return false;
+        }
+        if (McpIsDeletedInMemory(Asset))
+        {
+            return true;
+        }
+        FString Filename;
+        for (const FString& Extension : {FPackageName::GetAssetPackageExtension(), FPackageName::GetMapPackageExtension()})
+        {
+            if (FPackageName::TryConvertLongPackageNameToFilename(Asset.PackageName.ToString(), Filename, Extension))
+            {
+                MissingFiles.Add(FPaths::ConvertRelativePathToFull(Filename));
+            }
+        }
+        return true;
+    });
+    if (MissingFiles.Num() > 0)
+    {
+        AssetRegistry.ScanModifiedAssetFiles(MissingFiles);
+    }
+    if (Stale > 0)
+    {
+        UE_LOG(LogMcpSafeOperations, Log, TEXT("McpSafeDeleteFolder: %d stale registry entries (file gone, object dead) left out"), Stale);
+    }
+}
+
+// OutRemaining names the entries left in the folder.
 inline bool VerifyFolderDeleted(const FString& FolderPath, IAssetRegistry& AssetRegistry, TArray<FString>* OutRemaining = nullptr)
 {
     FARFilter RemainingFilter;
@@ -61,9 +106,7 @@ inline bool VerifyFolderDeleted(const FString& FolderPath, IAssetRegistry& Asset
     TArray<FAssetData> Survivors;
     for (const FAssetData& RemainingAsset : RemainingAssets)
     {
-        const FString ObjectPath = MCP_ASSET_DATA_GET_SOFT_PATH(RemainingAsset);
-        if (McpPackageHasBackingFile(RemainingAsset.PackageName.ToString())
-            || (!ObjectPath.IsEmpty() && IsValid(FindObject<UObject>(nullptr, *ObjectPath))))
+        if (IsLeftInFolder(RemainingAsset))
         {
             Survivors.Add(RemainingAsset);
         }

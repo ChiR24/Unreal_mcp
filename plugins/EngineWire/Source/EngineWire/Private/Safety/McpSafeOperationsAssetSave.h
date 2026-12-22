@@ -101,6 +101,16 @@ inline bool McpPackageHasBackingFile(const FString& PackageName)
     return false;
 }
 
+// Whether Asset is an actor deleted in the editor whose file is gone: AActor::IsAsset keeps a dead external actor an
+// asset (so save dialogs show it deleted), and the asset registry lists it from memory while anything holds it, such
+// as the undo history of its open map, after the map's save removed its file.
+inline bool McpIsDeletedInMemory(const FAssetData& Asset)
+{
+    const FString ObjectPath = MCP_ASSET_DATA_GET_SOFT_PATH(Asset);
+    const UObject* Object = ObjectPath.IsEmpty() ? nullptr : FindObject<UObject>(nullptr, *ObjectPath);
+    return Object && !IsValid(Object) && !McpPackageHasBackingFile(Asset.PackageName.ToString());
+}
+
 // Announces Asset to the Asset Registry as made, only while its package has no file on disk. AssetCreated broadcasts
 // the registry's asset-added event and flags the package newly created, so a save helper that called it every time told
 // a restore point (its created list and cleanup call), the change journal and the Content Browser that an asset saved
