@@ -41,7 +41,10 @@ bool CaptureGameViewWithUiForMcp(UGameViewportClient *Client, const TSharedPtr<F
     FIntVector Size;
     if (!Slate.TakeScreenshot(ViewWidget.ToSharedRef(), Bitmap, Size) || Bitmap.Num() == 0 || Size.X <= 0 || Size.Y <= 0)
     {
-        OutError = TEXT("Slate returned no pixels for the play viewport");
+        // A window that came up minimised passes the check above and has a viewport of no size.
+        OutError = TEXT("The play viewport has not been drawn (its window came up minimised, or no frame has run since), so there are "
+                        "no pixels to read: bring the window back with control_editor restore_editor_window and let a frame run "
+                        "(set_game_speed step_frame while paused), or capture without includeUI for the scene alone.");
         return false;
     }
     for (FColor &Pixel : Bitmap)
