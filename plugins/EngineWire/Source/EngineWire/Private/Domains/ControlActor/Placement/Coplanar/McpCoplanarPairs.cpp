@@ -132,23 +132,26 @@ TArray<FMcpCoplanarPair> FindPairs(const TArray<FMcpCoplanarPiece>& Pieces, bool
         }
     }
     TArray<FMcpCoplanarPair> Pairs;
-    TMap<TPair<int32, int32>, int32> BestOf; // with bBestOnly: (smaller piece, other) -> its largest pair so far
+    TMap<TPair<int32, int32>, int32> BestOf; // with bBestOnly: (lower piece, other) -> its largest pair so far
     TSet<FFaceRef> Met;                       // the faces one face was already compared with, met in several cells
     for (int32 I = 0; I < Pieces.Num(); ++I)
     {
         const FMcpCoplanarPiece& A = Pieces[I];
+        if (!A.bNamed)
+        {
+            continue; // two pieces nobody asked about are no pair, so a named one meets each of its own
+        }
+        const FBox Reach = A.Bounds.ExpandBy(McpCoplanarPlaneTolerance);
         FIntVector Lo, Hi;
-        const bool bGridded = CellsOf(A.Bounds.ExpandBy(McpCoplanarPlaneTolerance), Size, Lo, Hi);
+        const bool bGridded = CellsOf(Reach, Size, Lo, Hi);
         for (int32 FaceA = 0; FaceA < A.Faces.Num(); ++FaceA)
         {
             Met.Reset();
             const auto Consider = [&](const FFaceRef& Ref)
             {
                 const int32 J = Ref.Key;
-                const int32 FaceB = Ref.Value;
-                const FMcpCoplanarPiece& B = Pieces[J];
-                // Each pair once (from its lower piece), never a piece with itself, never two pieces nobody asked about.
-                if (J <= I || (!A.bNamed && !B.bNamed) || !A.Bounds.ExpandBy(McpCoplanarPlaneTolerance).Intersect(B.Bounds))
+                // Each pair once (two named pieces from the lower one), never a piece with itself.
+                if (J == I || (J < I && Pieces[J].bNamed) || !Reach.Intersect(Pieces[J].Bounds))
                 {
                     return;
                 }
@@ -158,19 +161,23 @@ TArray<FMcpCoplanarPair> FindPairs(const TArray<FMcpCoplanarPiece>& Pieces, bool
                 {
                     return;
                 }
+                // Measured from the lower piece, whichever of the two is named.
+                const FFaceRef Mine(I, FaceA);
+                const FFaceRef& P = I < J ? Mine : Ref;
+                const FFaceRef& Q = I < J ? Ref : Mine;
                 FMcpCoplanarMeet Meet;
-                if (!FacesInOnePlane(A.Faces[FaceA], B.Faces[FaceB], Meet))
+                if (!FacesInOnePlane(Pieces[P.Key].Faces[P.Value], Pieces[Q.Key].Faces[Q.Value], Meet))
                 {
                     return;
                 }
                 // The smaller piece is the one to move: nudging a pillar beats shifting the ground under the level.
-                const bool bASmaller = A.Volume <= B.Volume;
+                const bool bFirstSmaller = Pieces[P.Key].Volume <= Pieces[Q.Key].Volume;
                 FMcpCoplanarPair Pair;
-                Pair.Piece = bASmaller ? I : J;
-                Pair.Other = bASmaller ? J : I;
-                Pair.Face = bASmaller ? FaceA : FaceB;
-                Pair.OtherFace = bASmaller ? FaceB : FaceA;
-                Pair.Normal = A.Faces[FaceA].Normal;
+                Pair.Piece = bFirstSmaller ? P.Key : Q.Key;
+                Pair.Other = bFirstSmaller ? Q.Key : P.Key;
+                Pair.Face = bFirstSmaller ? P.Value : Q.Value;
+                Pair.OtherFace = bFirstSmaller ? Q.Value : P.Value;
+                Pair.Normal = Pieces[P.Key].Faces[P.Value].Normal;
                 Pair.Gap = Meet.Gap;
                 Pair.OverlapU = Meet.U;
                 Pair.OverlapV = Meet.V;
@@ -182,10 +189,11 @@ TArray<FMcpCoplanarPair> FindPairs(const TArray<FMcpCoplanarPiece>& Pieces, bool
                     Pairs.Add(Pair);
                     return;
                 }
-                const int32* Known = BestOf.Find(TPair<int32, int32>(I, J));
+                const TPair<int32, int32> Both(P.Key, Q.Key);
+                const int32* Known = BestOf.Find(Both);
                 if (!Known)
                 {
-                    BestOf.Add(TPair<int32, int32>(I, J), Pairs.Add(Pair));
+                    BestOf.Add(Both, Pairs.Add(Pair));
                 }
                 else if (Pair.OverlapArea > Pairs[*Known].OverlapArea)
                 {

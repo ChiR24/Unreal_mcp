@@ -1,0 +1,96 @@
+// Copyright (c) 2025 EngineWire Contributors
+
+#include "Domains/ControlActor/Placement/Coplanar/McpCoplanarFaces.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/SphereComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/World.h"
+#include "Misc/AutomationTest.h"
+#include "UObject/Package.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpCoplanarNearTest, "EngineWire.ControlActor.CoplanarNear",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+namespace
+{
+constexpr int32 NearTestSide = 20;
+constexpr double NearTestStep = 90.0; // each cube overlaps its neighbours, so the field is full of pairs nobody asked about
+
+// The pairs that touch Moved, in words: which faces meet and how much they share.
+TArray<FString> NearTestPairs(const TArray<McpCoplanar::FMcpCoplanarPiece>& Pieces, const AActor* Moved)
+{
+    TArray<FString> Out;
+    for (const McpCoplanar::FMcpCoplanarPair& Pair : McpCoplanar::FindPairs(Pieces, false))
+    {
+        if (Pieces[Pair.Piece].Actor == Moved || Pieces[Pair.Other].Actor == Moved)
+        {
+            Out.Add(FString::Printf(TEXT("%d.%d on %d.%d, %.2f x %.2f"), Pair.Piece, Pair.Face, Pair.Other, Pair.OtherFace, Pair.OverlapU, Pair.OverlapV));
+        }
+    }
+    Out.Sort();
+    return Out;
+}
+} // namespace
+
+// A moved actor is compared with what stands at its meshes. One with a part that reaches across the level (a character's
+// trail, from where it stood to where the call put it) had every piece of the level read and compared with every other:
+// two minutes for one move among 30,000 instances. The pairs it is in are the ones a search of the whole level finds.
+bool FMcpCoplanarNearTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    using namespace McpCoplanar;
+    UWorld* World = UWorld::CreateWorld(EWorldType::Editor, false, MakeUniqueObjectName(GetTransientPackage(), UWorld::StaticClass(), TEXT("CoplanarNear")), nullptr, true);
+    UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+    if (!TestNotNull(TEXT("a world"), World) || !TestNotNull(TEXT("the engine's cube"), Cube))
+    {
+        return false;
+    }
+    World->GetOutermost()->SetFlags(RF_Transient);
+    AActor* Field = World->SpawnActor<AActor>();
+    UInstancedStaticMeshComponent* Cubes = NewObject<UInstancedStaticMeshComponent>(Field);
+    Cubes->SetStaticMesh(Cube);
+    Field->SetRootComponent(Cubes);
+    Cubes->RegisterComponent();
+    for (int32 Index = 0; Index < NearTestSide * NearTestSide; ++Index)
+    {
+        Cubes->AddInstance(FTransform(FVector(Index % NearTestSide * NearTestStep, Index / NearTestSide * NearTestStep, 0.0)));
+    }
+    Cubes->UpdateBounds(); // no frame ends here to do it
+    const auto Reach = [](AActor& Actor)
+    {
+        USphereComponent* Trail = NewObject<USphereComponent>(&Actor);
+        Trail->SetSphereRadius(50000.0f);
+        Actor.GetRootComponent() ? Trail->SetupAttachment(Actor.GetRootComponent()) : (void)Actor.SetRootComponent(Trail);
+        Trail->RegisterComponent();
+    };
+    AStaticMeshActor* Moved = World->SpawnActor<AStaticMeshActor>(FVector(5.0 * NearTestStep + 20.0, 5.0 * NearTestStep, 0.0), FRotator::ZeroRotator);
+    Moved->SetMobility(EComponentMobility::Movable);
+    Moved->GetStaticMeshComponent()->SetStaticMesh(Cube);
+    Reach(*Moved);
+    AActor* Bare = World->SpawnActor<AActor>();
+    Reach(*Bare);
+
+    TArray<AActor*> Focus = {Moved};
+    const int32 Read = CollectPieces(World, FString(), &Focus).Num();
+    TestTrue(FString::Printf(TEXT("the moved cube and its neighbours are read (%d pieces)"), Read), Read > 4 && Read <= 13);
+    TArray<FMcpCoplanarPiece> Pieces = CollectPieces(World, FString());
+    TestEqual(TEXT("without a focus every piece is"), Pieces.Num(), NearTestSide * NearTestSide + 1);
+    const TArray<FString> Whole = NearTestPairs(Pieces, Moved);
+    for (FMcpCoplanarPiece& Piece : Pieces)
+    {
+        Piece.bNamed = Piece.Actor == Moved;
+    }
+    TestTrue(FString::Printf(TEXT("it shares planes with its neighbours (%d pairs)"), Whole.Num()), Whole.Num() > 8);
+    TestEqual(TEXT("asked about alone, it is in the same pairs"), FString::Join(NearTestPairs(Pieces, Moved), TEXT("\n")), FString::Join(Whole, TEXT("\n")));
+    TestEqual(TEXT("and in no others"), FindPairs(Pieces, false).Num(), Whole.Num());
+    Focus = {Bare};
+    TestEqual(TEXT("an actor that draws no mesh is compared with nothing"), CollectPieces(World, FString(), &Focus).Num(), 0);
+
+    World->DestroyWorld(false);
+    return true;
+}
+#endif // WITH_DEV_AUTOMATION_TESTS

@@ -16,12 +16,13 @@ namespace McpCoplanar
 {
 namespace
 {
-// A mesh kept out of the main view cannot flicker in it: one drawn outside the main pass, and a water body's two info
-// meshes, which its own scene proxy hides from every pass but the water info texture's (an ocean was reported as one
-// coplanar pair of them). Matched by class name so the plugin needs no link to the Water module.
+// A mesh kept out of the main view cannot flicker in it: a hidden one, one drawn outside the main pass, and a water body's
+// two info meshes, which its own scene proxy hides from every pass but the water info texture's (an ocean was reported as
+// one coplanar pair of them). Matched by class name so the plugin needs no link to the Water module.
 bool McpCoplanarDrawnInView(const UStaticMeshComponent* Component)
 {
-    return Component->bRenderInMainPass && Component->GetClass()->GetFName() != TEXT("WaterBodyInfoMeshComponent");
+    return Component && Component->GetStaticMesh() && Component->IsVisible() && !Component->bHiddenInGame &&
+           Component->bRenderInMainPass && Component->GetClass()->GetFName() != TEXT("WaterBodyInfoMeshComponent");
 }
 
 } // namespace
@@ -74,13 +75,26 @@ TArray<FMcpCoplanarPiece> CollectPieces(UWorld* World, const FString& NameFilter
 {
     TArray<FMcpCoplanarPiece> Pieces;
     FMcpRegionCache Regions;
-    // Reading a mesh's triangles is the cost, so with a focus only pieces that can meet a focus actor are read.
+    // Reading a mesh's triangles is the cost, so with a focus only pieces that can meet a mesh of a focus actor are read.
+    // Its meshes, not its whole box: a character's trail reached from where it had stood to where a call put it, and
+    // every piece of the level in between was read and compared (two minutes in a level of 30,000 instances).
     TArray<FBox> Near;
     if (Focus)
     {
         for (const AActor* Actor : *Focus)
         {
-            Near.Add(Actor->GetComponentsBoundingBox(true).ExpandBy(McpCoplanarPlaneTolerance + 1.0));
+            TInlineComponentArray<UStaticMeshComponent*> Meshes(Actor);
+            for (const UStaticMeshComponent* Mesh : Meshes)
+            {
+                if (McpCoplanarDrawnInView(Mesh))
+                {
+                    Near.Add(Mesh->Bounds.GetBox().ExpandBy(McpCoplanarPlaneTolerance + 1.0));
+                }
+            }
+        }
+        if (Near.IsEmpty())
+        {
+            return Pieces;
         }
     }
     auto IsNear = [Focus, &Near](const FBox& Bounds)
@@ -102,12 +116,11 @@ TArray<FMcpCoplanarPiece> CollectPieces(UWorld* World, const FString& NameFilter
         const int32 First = Pieces.Num();
         for (const UStaticMeshComponent* Component : Components)
         {
-            const UStaticMesh* Mesh = Component ? Component->GetStaticMesh() : nullptr;
-            if (!Mesh || !Component->IsVisible() || Component->bHiddenInGame || !McpCoplanarDrawnInView(Component) ||
-                !IsNear(Component->Bounds.GetBox()))
+            if (!McpCoplanarDrawnInView(Component) || !IsNear(Component->Bounds.GetBox()))
             {
                 continue;
             }
+            const UStaticMesh* Mesh = Component->GetStaticMesh();
             auto NewPiece = [&](const FBox& Bounds) -> FMcpCoplanarPiece&
             {
                 FMcpCoplanarPiece& Piece = Pieces.AddDefaulted_GetRef();
@@ -162,9 +175,13 @@ TArray<FMcpCoplanarPiece> CollectPieces(UWorld* World, const FString& NameFilter
         }
         for (int32 Part = First; Part < Pieces.Num(); ++Part)
         {
+            if (Pieces[Part].Instance != INDEX_NONE)
+            {
+                continue; // carries nothing, and an actor can have tens of thousands
+            }
             for (int32 Other = First; Other < Pieces.Num(); ++Other)
             {
-                if (Other != Part && Pieces[Part].Instance == INDEX_NONE && Pieces[Other].Instance == INDEX_NONE &&
+                if (Other != Part && Pieces[Other].Instance == INDEX_NONE &&
                     Pieces[Other].Component->IsAttachedTo(Pieces[Part].Component))
                 {
                     Pieces[Part].Carried.Add(Other);
