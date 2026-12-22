@@ -104,7 +104,9 @@ FVector3d CarryOffset(const FCarry& Carry, double T)
 {
 	const double W = Carry.TurnRate;
 	const double Th = W * T;
-	if (FMath::Abs(Th) < 1e-9) return FVector3d(Carry.Velocity.X * T, Carry.Velocity.Y * T, 0.0);
+	// The rate itself first: inlined into a caller whose rate is a constant 0, the divisions below are an error to MSVC
+	// (C4723) although the angle's own test already keeps them from running.
+	if (W == 0.0 || FMath::Abs(Th) < 1e-9) return FVector3d(Carry.Velocity.X * T, Carry.Velocity.Y * T, 0.0);
 	// The integral of R(w t) V from 0 to T, R the turn about up (X toward Y, the engine's yaw).
 	const double S = FMath::Sin(Th), C = FMath::Cos(Th);
 	return FVector3d((S * Carry.Velocity.X - (1.0 - C) * Carry.Velocity.Y) / W, ((1.0 - C) * Carry.Velocity.X + S * Carry.Velocity.Y) / W, 0.0);
