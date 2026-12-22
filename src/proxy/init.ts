@@ -99,15 +99,17 @@ function codexTaken(toml: string): boolean {
 function overwrite(file: string, text: string): void {
   const fd = openSync(file, 'r+');
   let done = 0;
-  const put = (data: Buffer): void => {
+  const put = (data: Buffer, size: number): void => {
     for (done = 0; done < data.length;) done += writeSync(fd, data, done, data.length - done, done);
-    ftruncateSync(fd, data.length);
+    ftruncateSync(fd, size);
   };
   try {
     const held = readFileSync(fd);
-    try { put(Buffer.from(text)); } catch (error) {
+    // Spaces cover what is left of a longer old text until it is cut off, so a client that reads the file just then finds no
+    // old end after the new text, and a run that stops there leaves none.
+    try { put(Buffer.from(text.padEnd(held.length)), Buffer.byteLength(text)); } catch (error) {
       if (done === 0) throw error; // none of it went in, as into a locked file
-      try { put(held); } catch { throw new Error(`${(error as Error).message}; part of it went in, and what was there could not be put back`); }
+      try { put(held, held.length); } catch { throw new Error(`${(error as Error).message}; part of it went in, and what was there could not be put back`); }
       throw error;
     }
   } finally { closeSync(fd); }

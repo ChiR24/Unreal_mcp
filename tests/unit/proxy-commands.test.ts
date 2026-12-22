@@ -43,6 +43,7 @@ describe('init', () => {
     expect(config.inputs).toEqual([]);
     expect(config.servers.other).toEqual({ command: 'x' });
     expect(config.servers['unreal-engine']).toEqual({ type: 'stdio', command: 'cmd', args: ['/c', 'npx', '-y', PACKAGE.name] });
+    expect(readFileSync(file, 'utf8').endsWith('}\n')).toBe(true);
   });
 
   // root writes a read-only file
@@ -65,10 +66,13 @@ describe('init', () => {
     const file = join(folder, '.mcp.json');
     const held = JSON.stringify({ mcpServers: { other: { command: 'x'.repeat(500) } } });
     writeFileSync(file, held);
-    const limit = (size: string): number | null => spawnSync('prlimit', [`--pid=${process.pid}`, `--fsize=${size}:`]).status;
-    expect(limit(String(held.length + 10))).toBe(0);
+    const limit = (...options: string[]) => spawnSync('prlimit', [`--pid=${process.pid}`, ...options], { encoding: 'utf8' });
+    const before = limit('--fsize', '--noheadings', '--output=SOFT').stdout.trim();
+    expect(limit(`--fsize=${held.length + 10}:`).status).toBe(0);
     let result: InitResult;
-    try { result = runInit(['claude', '--write'], { cwd: folder, env, platform: 'linux' }); } finally { limit('unlimited'); }
+    let lifted: number | null;
+    try { result = runInit(['claude', '--write'], { cwd: folder, env, platform: 'linux' }); } finally { lifted = limit(`--fsize=${before}:`).status; }
+    expect(lifted).toBe(0);
     expect(result).toMatchObject({ ok: false, written: false });
     expect(result.message).toContain('EFBIG');
     expect(readFileSync(file, 'utf8')).toBe(held);
