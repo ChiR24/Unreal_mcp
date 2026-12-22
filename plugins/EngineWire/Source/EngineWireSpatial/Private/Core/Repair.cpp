@@ -211,20 +211,14 @@ bool RepairToManifold(const AttributedMesh& input, const RepairOptions& options,
     if (repaired.size() == 1) output = std::move(repaired[0]);
     else
     {
-        std::vector<BoolOperand> operands;
-        for (const AttributedMesh& m : repaired) operands.push_back({&m, BoolOp::Union});
         if (options.unionShells)
         {
-            ManifoldResult joined = Boolean(operands);
-            if (!joined.ok)
+            if (!UnionWithin(repaired, options.maxOutputTriangles, options.parallelFor, output, report.errorCode, report.error))
             {
-                report.errorCode = "UNION_FAILED";
-                report.error = "the repaired shells could not be unioned: " + joined.error;
                 report.seconds = Now() - start;
                 report.after = report.before;
                 return false;
             }
-            output = std::move(joined.mesh);
         }
         else
         {

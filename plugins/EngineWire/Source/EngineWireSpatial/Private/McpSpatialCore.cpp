@@ -28,16 +28,32 @@ FResult Failed()
     return Out;
 }
 
-ewspatial::AttributedMesh ToCore(const FMesh& In)
+ewspatial::AttributedMesh ToCore(const FMesh& In, const FTransform* Placement = nullptr)
 {
     ewspatial::AttributedMesh Out;
     Out.positions.reserve(In.Positions.Num());
-    for (const FVector3d& P : In.Positions) Out.positions.push_back({P.X, P.Y, P.Z});
+    for (const FVector3d& Local : In.Positions)
+    {
+        const FVector3d P = Placement ? Placement->TransformPosition(Local) : Local;
+        Out.positions.push_back({P.X, P.Y, P.Z});
+    }
     Out.indices.assign(In.Indices.GetData(), In.Indices.GetData() + In.Indices.Num());
     Out.numCornerProps = In.NumCornerProps;
     Out.cornerProps.assign(In.CornerProps.GetData(), In.CornerProps.GetData() + In.CornerProps.Num());
     Out.triGroup.assign(In.TriGroups.GetData(), In.TriGroups.GetData() + In.TriGroups.Num());
     Out.normalProp = In.NormalProp;
+    if (Placement && In.NormalProp >= 0 && In.NumCornerProps >= In.NormalProp + 3)
+    {
+        // A normal turns by the inverse transpose of the placement: its rotation after the reciprocal of its scale.
+        const FVector3d Scale = Placement->GetScale3D();
+        const size_t Stride = static_cast<size_t>(In.NumCornerProps);
+        for (size_t C = 0; C + Stride <= Out.cornerProps.size(); C += Stride)
+        {
+            double* N = &Out.cornerProps[C + static_cast<size_t>(In.NormalProp)];
+            const FVector3d Turned = Placement->TransformVectorNoScale(FVector3d(N[0] / Scale.X, N[1] / Scale.Y, N[2] / Scale.Z)).GetSafeNormal();
+            N[0] = Turned.X, N[1] = Turned.Y, N[2] = Turned.Z;
+        }
+    }
     return Out;
 }
 
@@ -146,7 +162,7 @@ bool RepairCore(const FMesh& Input, const FRepairOptions& Options, FMesh& Output
 }
 } // namespace
 
-FTopology Analyze(const FMesh& Mesh, double WeldTolerance, bool bCheckSelfIntersections)
+FTopology Analyze(const FMesh& Mesh, double WeldTolerance, bool bCheckSelfIntersections, const std::atomic<bool>* Stop)
 {
     const FString Problem = Guard::MeshProblem(Mesh, false);
     if (!Problem.IsEmpty())
@@ -159,7 +175,7 @@ FTopology Analyze(const FMesh& Mesh, double WeldTolerance, bool bCheckSelfInters
     try
     {
         const ewspatial::AttributedMesh Core = ToCore(Mesh);
-        return FromCore(ewspatial::AnalyzeTopology(Core.AsMesh(), WeldTolerance, bCheckSelfIntersections, Guard::ParallelFor));
+        return FromCore(ewspatial::AnalyzeTopology(Core.AsMesh(), WeldTolerance, bCheckSelfIntersections, Guard::ParallelFor, Stop));
     }
     catch (...)
     {
@@ -190,12 +206,16 @@ FResult Boolean(TArrayView<const FBoolOperand> Operands, double Tolerance)
         // A missing mesh is refused, not read as an empty one: a subtraction of nothing would quietly change nothing.
         const FString Problem = Operands[I].Mesh ? Guard::MeshProblem(*Operands[I].Mesh, true) : FString(TEXT("no mesh was given"));
         if (!Problem.IsEmpty()) return Refused(FString::Printf(TEXT("operand %d: %s"), I, *Problem), I);
+        const FTransform* Placement = Operands[I].Placement;
+        const FVector3d Scale = Placement ? Placement->GetScale3D() : FVector3d::OneVector;
+        if (Placement && (Placement->ContainsNaN() || Scale.X <= 0.0 || Scale.Y <= 0.0 || Scale.Z <= 0.0))
+            return Refused(FString::Printf(TEXT("operand %d: its placement is not finite or does not keep the winding (every scale axis positive)"), I), I);
     }
     try
     {
         std::vector<ewspatial::AttributedMesh> Meshes;
         Meshes.reserve(Operands.Num());
-        for (const FBoolOperand& Operand : Operands) Meshes.push_back(Operand.Mesh ? ToCore(*Operand.Mesh) : ewspatial::AttributedMesh());
+        for (const FBoolOperand& Operand : Operands) Meshes.push_back(Operand.Mesh ? ToCore(*Operand.Mesh, Operand.Placement) : ewspatial::AttributedMesh());
         std::vector<ewspatial::BoolOperand> Core;
         for (int32 I = 0; I < Operands.Num(); ++I)
         {

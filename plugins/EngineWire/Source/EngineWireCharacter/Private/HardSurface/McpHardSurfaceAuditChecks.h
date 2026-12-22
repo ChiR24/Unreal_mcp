@@ -23,7 +23,8 @@ FVector3d HsCornerNormal(const McpSpatial::FMesh& Mesh, int32 Corner);
 void AuditHardEdges(const McpSpatial::FMesh& Mesh, const FAuditOptions& Options, FMcpRuleJudge& Judge, const TSharedPtr<FJsonObject>& Out);
 /** slivers: needles thinner than a thousandth of the model's size across. */
 void AuditSlivers(const McpSpatial::FMesh& Mesh, double Diagonal, const FAuditOptions& Options, FMcpRuleJudge& Judge, const TSharedPtr<FJsonObject>& Out);
-/** thickness: from each sample straight into the solid, the far side at least MinThickness away. */
-void AuditThickness(const McpSpatial::FMesh& Mesh, const TArray<FVector3d>& Points, const TArray<FVector3d>& Normals, double Diagonal, const FAuditOptions& Options,
-	FMcpRuleJudge& Judge, const TSharedPtr<FJsonObject>& Out);
+/** thickness: from each sample straight into the solid, the far side at least MinThickness away. False, judging
+ *  nothing, once Stop is set (read between the samples' rays). */
+bool AuditThickness(const McpSpatial::FMesh& Mesh, const TArray<FVector3d>& Points, const TArray<FVector3d>& Normals, double Diagonal, const FAuditOptions& Options,
+	FMcpRuleJudge& Judge, const TSharedPtr<FJsonObject>& Out, const std::atomic<bool>* Stop = nullptr);
 } // namespace McpHardSurface

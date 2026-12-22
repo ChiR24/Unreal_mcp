@@ -126,14 +126,14 @@ bool HandleCompileRagdoll(UEngineWireSubsystem& Self, const FString& RequestId, 
 	TArray<TSharedPtr<FJsonValue>> BodyRows, JointRows;
 	UPhysicsAsset* Asset = WriteRagdoll(T, Compiled, Joints, Profiles, Package, BodyRows, JointRows);
 	Package->MarkPackageDirty();
-	const bool bSaved = McpCharJson::Flag(Payload, TEXT("save"), true) && McpSafeAssetSave(Asset);
+	const bool bSaved = McpCharJson::Flag(Payload, TEXT("save"), true) && McpSafeOperations::McpSafeAssetSave(Asset);
 	bool bAssigned = false;
 	if (McpCharJson::Flag(Payload, TEXT("assignToMesh"), false) && T.Mesh->GetOutermost()->GetName().StartsWith(TEXT("/Game/")))
 	{
 		T.Mesh->Modify();
 		T.Mesh->SetPhysicsAsset(Asset);
 		bAssigned = true;
-		if (McpCharJson::Flag(Payload, TEXT("save"), true)) McpSafeAssetSave(T.Mesh);
+		if (McpCharJson::Flag(Payload, TEXT("save"), true)) McpSafeOperations::McpSafeAssetSave(T.Mesh);
 	}
 	TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
 	Result->SetStringField(TEXT("physicsAssetPath"), Asset->GetPathName());

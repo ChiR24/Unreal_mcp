@@ -25,6 +25,8 @@
 
 #include "CoreMinimal.h"
 
+#include <atomic>
+
 class FJsonObject;
 class FMcpBridgeWebSocket;
 class UEngineWireSubsystem;
@@ -67,10 +69,20 @@ struct FChart
 	FVector2d Offset = FVector2d::ZeroVector;
 };
 
-/** Charts of triangles over corner UVs Uv (3 per triangle) and corner positions Pos (3 per triangle). */
-TArray<FChart> FindCharts(TArrayView<const FVector3d> Pos, TArrayView<const FVector2d> Uv);
-/** The angle that turns Points (a chart's UVs) to their smallest-area bounding rectangle, and that rectangle. */
-double MinAreaRect(TArrayView<const FVector2d> Points, FVector2d& OutMin, FVector2d& OutSize);
+/** Charts of triangles over corner UVs Uv (3 per triangle) and corner positions Pos (3 per triangle). Once Stop is set
+ *  it ends at its next check (every 65536 corners or triangles, inside each chart too, and in MinAreaRect) with no
+ *  chart: the caller drops it. */
+TArray<FChart> FindCharts(TArrayView<const FVector3d> Pos, TArrayView<const FVector2d> Uv, const std::atomic<bool>* Stop = nullptr);
+/** The angle that turns Points (a chart's UVs) to their smallest-area bounding rectangle, and that rectangle. Once Stop
+ *  is set it ends at its next check (every 65536 steps of sorting the points, of building their hull and of trying its
+ *  sides) with 0, which the caller drops. */
+double MinAreaRect(TArrayView<const FVector2d> Points, FVector2d& OutMin, FVector2d& OutSize, const std::atomic<bool>* Stop = nullptr);
+#if WITH_DEV_AUTOMATION_TESTS
+/** Tests only: called at each stop check of FindCharts and MinAreaRect, just before it reads Stop, with the phase it is
+ *  in: "corners", "edges", "charts", "points" (FindCharts), "sort", "hull" or "sides" (MinAreaRect). Each thread has its
+ *  own, so a bake worker running meanwhile never calls the one a test set. */
+inline thread_local TFunction<void(const TCHAR* Phase)> AtChartCheck;
+#endif
 /** Packs the charts' shapes (each density-scaled by Scale) onto at most Tiles unit tiles of Cells x Cells cells, with
  *  Margin (UV) clear round each; false when they do not fit. */
 bool Pack(TArray<FChart>& Charts, double Scale, int32 Tiles, double Margin, int32 Cells);
@@ -99,19 +111,22 @@ struct FBakeImage
 	float* At(int32 X, int32 Y) { return &Data[(Y * W + X) * C]; }
 };
 /** Calls Texel(x, y, barycentrics) for each texel of an R x R tile whose centre lies in the triangle A, B, C (in
- *  texels; texel row y at v = (y + 0.5) / R). */
-void Rasterize(const FVector2d& A, const FVector2d& B, const FVector2d& C, int32 R, TFunctionRef<void(int32, int32, const FVector3d&)> Texel);
-/** Rings rings of dilation: an empty texel next to filled ones takes their mean (bNearest: the first one's value). */
-void Dilate(FBakeImage& Image, int32 Rings, bool bNearest);
+ *  texels; texel row y at v = (y + 0.5) / R). Once Stop is set it ends at the next row. */
+void Rasterize(const FVector2d& A, const FVector2d& B, const FVector2d& C, int32 R, TFunctionRef<void(int32, int32, const FVector3d&)> Texel, const std::atomic<bool>* Stop = nullptr);
+/** Rings rings of dilation: an empty texel next to filled ones takes their mean (bNearest: the first one's value).
+ *  Once Stop is set it ends at the next row it scans or fills, the image part dilated (its caller drops it). */
+void Dilate(FBakeImage& Image, int32 Rings, bool bNearest, const std::atomic<bool>* Stop = nullptr);
 
-/** For every texel, the index of the nearest filled one (exact Euclidean feature transform), or INDEX_NONE when none is. */
-TArray<int32> NearestFilled(const FBakeImage& Image);
-/** Every empty texel takes the value of the filled texel Nearest names; the filled flags stay. */
-void FillEmpty(FBakeImage& Image, TArrayView<const int32> Nearest);
+/** For every texel, the index of the nearest filled one (exact Euclidean feature transform), or INDEX_NONE when none is.
+ *  Once Stop is set it ends at the next column or row, the transform part done (its caller drops the tile). */
+TArray<int32> NearestFilled(const FBakeImage& Image, const std::atomic<bool>* Stop = nullptr);
+/** Every empty texel takes the value of the filled texel Nearest names; the filled flags stay. Once Stop is set it ends
+ *  at the next row, the image part filled (its caller drops the tile). */
+void FillEmpty(FBakeImage& Image, TArrayView<const int32> Nearest, const std::atomic<bool>* Stop = nullptr);
 
 /** Mean curvature per vertex of a welded triangle mesh by the cotangent Laplacian over mixed Voronoi areas, positive
- *  where the surface bulges along Normals. */
-TArray<double> MeanCurvature(TArrayView<const FVector3d> Positions, TArrayView<const int32> Indices, TArrayView<const FVector3d> Normals);
+ *  where the surface bulges along Normals; empty once Stop is set (read every 65536 triangles). */
+TArray<double> MeanCurvature(TArrayView<const FVector3d> Positions, TArrayView<const int32> Indices, TArrayView<const FVector3d> Normals, const std::atomic<bool>* Stop = nullptr);
 
 /** The i-th of N stratified cosine-weighted directions about +Z (Hammersley points), turned by Rotation radians. */
 FVector3d CosineDirection(int32 I, int32 N, double Rotation);

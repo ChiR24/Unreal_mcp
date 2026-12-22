@@ -217,5 +217,41 @@ std::vector<std::vector<WorkTri>> SplitShells(const WorkMesh& work)
     return out;
 }
 
+bool UnionWithin(const std::vector<AttributedMesh>& shells, size_t maxTriangles, const ParallelForFn& parallelFor, AttributedMesh& output,
+                 std::string& errorCode, std::string& error)
+{
+    Mesh all;
+    for (const AttributedMesh& m : shells)
+    {
+        const int32_t base = static_cast<int32_t>(all.positions.size());
+        all.positions.insert(all.positions.end(), m.positions.begin(), m.positions.end());
+        for (int32_t i : m.indices) all.indices.push_back(base + i);
+    }
+    const size_t in = all.NumTris();
+    const size_t room = in <= maxTriangles ? (maxTriangles - in) / 12 : 0;
+    const size_t crossing = in <= maxTriangles ? FindSelfIntersections(all, room + 1, parallelFor).size() : 0;
+    errorCode = "RESULT_TOO_LARGE";
+    if (in > maxTriangles || crossing > room)
+    {
+        error = "the repaired shells have " + std::to_string(in) + " triangles" +
+                (in > maxTriangles ? std::string() : " and cross in more than " + std::to_string(room) + " pairs of them") +
+                ": their union could have more than maxOutputTriangles (" + std::to_string(maxTriangles) + ")";
+        return false;
+    }
+    std::vector<BoolOperand> operands;
+    for (const AttributedMesh& m : shells) operands.push_back({&m, BoolOp::Union});
+    ManifoldResult joined = Boolean(operands);
+    if (joined.ok && joined.mesh.NumTris() > maxTriangles)
+    {
+        error = "the union of the repaired shells has " + std::to_string(joined.mesh.NumTris()) + " triangles, more than maxOutputTriangles (" +
+                std::to_string(maxTriangles) + ")";
+        return false;
+    }
+    errorCode = joined.ok ? "" : "UNION_FAILED";
+    error = joined.ok ? "" : "the repaired shells could not be unioned: " + joined.error;
+    if (joined.ok) output = std::move(joined.mesh);
+    return joined.ok;
+}
+
 } // namespace repair
 } // namespace ewspatial

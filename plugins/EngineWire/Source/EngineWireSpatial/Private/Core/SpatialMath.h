@@ -5,12 +5,24 @@
 
 #pragma once
 
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <vector>
 
 namespace ewspatial
 {
+/** A caller's stop flag (null: never stops). A core function given one checks it as it goes and, once it is set, throws
+ *  Stopped: the McpSpatialCore.h functions catch it, so a stopped pass never hands back a partial result as a whole one. */
+using StopFlag = const std::atomic<bool>*;
+struct Stopped
+{
+};
+inline void CheckStop(StopFlag stop)
+{
+    if (stop && stop->load(std::memory_order_relaxed)) throw Stopped();
+}
+
 struct Vec3
 {
     double x = 0.0, y = 0.0, z = 0.0;

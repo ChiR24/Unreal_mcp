@@ -5,24 +5,21 @@
 // plants are the oracle's own, so what the oracle later reads as planted is what was held; each plant holds its point
 // where it lands, its foot placed whole on a tread (McpFootHolds). Every contact point is driven along a path from the
 // holds (McpFootTargets), the pelvis drops for the legs' reach and the trunk banks into a turn (McpFootBody), and the
-// engine's Full Body IK solves every key (McpFootSolve). The result is written as a new sequence, which the oracle then
-// proves: no planted point faster than 12 cm/s in the world, the points where the holds put them, on their ground, and
-// the bank reached.
+// engine's Full Body IK solves every key (McpFootSolve). The result is written as a new sequence (McpFootBake), which the
+// oracle then proves: no planted point faster than 12 cm/s in the world, the points where the holds put them, on their
+// ground, the bank reached, and the clip read back as solved. The sequence and its IK Rig replace those at their paths
+// only once that clip is known good.
 
 #include "Locomotion/McpFootPlan.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 
 #include "Animation/AnimSequence.h"
 #include "Animation/Skeleton.h"
-#include "AssetToolsModule.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "Engine/SkeletalMesh.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetOutputs.h"
-#include "Foundation/BridgeHelpers/Assets/McpAssetToolsCreate.h"
-#include "Safety/McpSafeOperationsAssetSave.h"
-#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "Misc/PackageName.h"
@@ -35,7 +32,8 @@ bool HandleCompileFootLock(UEngineWireSubsystem& Self, const FString& RequestId,
 {
 	// The solve is EngineWireFullBodyIK's, loaded only where the IK Rig loads and registering its solver only where the
 	// engine has FIKRigProcessor and the FBIK solver struct.
-	if (!McpRig::FindSolver<McpRig::IFullBodyIKSolver>())
+	McpRig::IFullBodyIKSolver* Solver = McpRig::FindSolver<McpRig::IFullBodyIKSolver>();
+	if (!Solver)
 	{
 		Self.SendAutomationError(Socket, RequestId,
 			TEXT("compile_foot_lock solves with the IK Rig's Full Body IK (FIKRigProcessor and the FBIK solver struct, UE 5.6 and later, with the IK Rig plugin on); neither is here"),
@@ -78,15 +76,27 @@ bool HandleCompileFootLock(UEngineWireSubsystem& Self, const FString& RequestId,
 		Self.SendAutomationError(Socket, RequestId, TEXT("outputPath is not a /Game path"), TEXT("INVALID_PATH"));
 		return true;
 	}
-	// A sequence there is replaced; anything else there, or the clip itself, is refused before the solve runs.
+	// Both outputs first: a sequence there, and the IK Rig beside it, are replaced once the new ones are known good;
+	// anything else there, the clip itself, or one something still uses is refused before any work.
+	const FString RigPath = OutputPath + TEXT("_IKRig");
+	auto Free = [&](const FString& Path, const UClass* Kind)
 	{
 		UObject* Existing = nullptr;
 		FString PathError, PathCode;
-		if (!McpCheckOwnOutputPath(OutputPath, UAnimSequence::StaticClass(), Source, Existing, PathError, PathCode))
-		{
-			Self.SendAutomationError(Socket, RequestId, PathError, PathCode);
-			return true;
-		}
+		if (McpCheckOwnOutputFree(Path, Kind, Source, Existing, PathError, PathCode)) return true;
+		Self.SendAutomationError(Socket, RequestId, PathError, PathCode);
+		return false;
+	};
+	if (!Free(OutputPath, UAnimSequence::StaticClass()) || !Free(RigPath, Solver->RigClass())) return true;
+	// Keys at keyRate (default the oracle's 120 Hz): a lock begins and ends between a 30 Hz clip's keys, and the engine
+	// interpolates between them, so a coarser bake slides the samples the lock cannot reach. The clip is read at the
+	// oracle's rate and solved at keyRate: the finer of the two counts against the cap.
+	In.Length = Source->GetPlayLength();
+	const int32 KeyRate = static_cast<int32>(McpCharJson::Number(Payload, TEXT("keyRate"), 120.0, 1.0, 480.0));
+	if (FString Capped; !BakeCapped(In.Length, FMath::Max(KeyRate, 120), Capped))
+	{
+		Self.SendAutomationError(Socket, RequestId, Capped, TEXT("TOO_MANY_KEYS"));
+		return true;
 	}
 
 	// The source at the oracle's 120 Hz, read on its own (flat) ground: its carry, its plants and each point's rest height.
@@ -109,10 +119,6 @@ bool HandleCompileFootLock(UEngineWireSubsystem& Self, const FString& RequestId,
 		Self.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("A foot bone of %s is not in %s"), *Source->GetName(), *Mesh->GetName()), TEXT("BONE_NOT_FOUND"));
 		return true;
 	}
-	// Keys at keyRate (default the oracle's 120 Hz): a lock begins and ends between a 30 Hz clip's keys, and the engine
-	// interpolates between them, so a coarser bake slides the samples the lock cannot reach.
-	In.Length = Source->GetPlayLength();
-	const int32 KeyRate = static_cast<int32>(McpCharJson::Number(Payload, TEXT("keyRate"), 120.0, 1.0, 480.0));
 	const int32 NK = FMath::Max(2, FMath::RoundToInt(In.Length * KeyRate) + 1);
 	In.Dt = In.Length / (NK - 1);
 	In.FineDt = Fine.Dt;
@@ -153,50 +159,14 @@ bool HandleCompileFootLock(UEngineWireSubsystem& Self, const FString& RequestId,
 	Prove.Velocity = In.Carry.Velocity;
 	Prove.TurnRate = In.Carry.TurnRate;
 	Prove.Ground = In.Ground;
-	FSolved Solved;
-	UAnimSequence* Fixed = nullptr;
-	FClipAudit After;
-	int32 Rounds = 1;
-	for (;; ++Rounds)
+	FFootBake Bake;
+	if (!BakeFootLock(Source, Mesh, In, Legs, Plan, Prove, KeyRate, static_cast<int32>(McpCharJson::Number(Payload, TEXT("ikIterations"), 64.0, 1.0, 1000.0)), RigPath, Bake))
 	{
-		PlanTargets(In, Plan);
-		PlanBody(In, Legs, Plan);
-		Solved = FSolved();
-		if (!SolveFootLock(Mesh, In, Legs, Plan, static_cast<int32>(McpCharJson::Number(Payload, TEXT("ikIterations"), 64.0, 1.0, 1000.0)), OutputPath + TEXT("_IKRig"), Solved))
-		{
-			Self.SendAutomationError(Socket, RequestId, Solved.Error, Solved.Code);
-			return true;
-		}
-		// The new sequence: a copy of the source with every bone's track rewritten from the solved poses.
-		FString CopyError, CopyCode;
-		if (!Fixed)
-		{
-			bool bReplaced = false;
-			if (!McpFreeOwnOutputPath(OutputPath, UAnimSequence::StaticClass(), Source, bReplaced, CopyError, CopyCode))
-			{
-				Self.SendAutomationError(Socket, RequestId, CopyError, CopyCode);
-				return true;
-			}
-			Fixed = Cast<UAnimSequence>(McpDuplicateAssetChecked(FPaths::GetBaseFilename(OutputPath), FPaths::GetPath(OutputPath), Source, CopyError, CopyCode));
-		}
-		if (!Fixed)
-		{
-			Self.SendAutomationError(Socket, RequestId, CopyError.IsEmpty() ? FString::Printf(TEXT("The sequence %s could not be made"), *OutputPath) : CopyError, CopyCode.IsEmpty() ? FString(TEXT("BUILD_FAILED")) : CopyCode);
-			return true;
-		}
-		WriteTracks(Fixed, Ref, KeyRate, Solved.Output, TEXT("Foot lock"));
-		// The proof: the oracle over the written clip, carried as the source was, on the ground asked for.
-		FClip Written;
-		if (!ReadClip(Fixed, In.Body, 120.0, Written, Why))
-		{
-			Self.SendAutomationError(Socket, RequestId, Why, TEXT("EMPTY_ANIMATION"));
-			return true;
-		}
-		Written.bRootMotion = In.bRootMotion;
-		After = AuditClip(Written, In.Body, Prove);
-		if (After.bPass || Rounds >= 3 || !StretchHolds(In, Plan, After.Contact, Written.Dt)) break;
+		Self.SendAutomationError(Socket, RequestId, Bake.Error, Bake.Code);
+		return true;
 	}
-	const bool bSaved = McpSafeAssetSave(Fixed) && McpSafeAssetSave(Solved.Rig);
+	const FSolved& Solved = Bake.Solved;
+	const FClipAudit& After = Bake.After;
 	// Planted points on their ground: height over the ground under them against their rest height.
 	double GroundError = 0.0;
 	for (int32 P = 0; P < In.Points.Num(); ++P)
@@ -224,12 +194,15 @@ bool HandleCompileFootLock(UEngineWireSubsystem& Self, const FString& RequestId,
 	const bool bReach = Solved.Residual <= Tolerance;
 	const bool bGround = GroundError <= 1.5 * Tolerance;
 	const bool bBanked = FMath::Abs(Expected) < 1.0 || FMath::Abs(Measured - Expected) <= 2.0;
-	const bool bPass = bSkate && bReach && bGround && bBanked;
+	const bool bWritten = Bake.WriteError <= MaxFootWriteError;
+	const bool bPass = bSkate && bReach && bGround && bBanked && bWritten;
 
 	TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
-	Result->SetStringField(TEXT("animationPath"), Fixed->GetPathName());
-	Result->SetStringField(TEXT("ikRigPath"), Solved.Rig->GetPathName());
-	Result->SetBoolField(TEXT("saved"), bSaved);
+	if (FString PlaceError, PlaceCode; !PlaceFootLock(Bake, Source, OutputPath, RigPath, Result, PlaceError, PlaceCode))
+	{
+		Self.SendAutomationError(Socket, RequestId, PlaceError, PlaceCode);
+		return true;
+	}
 	Result->SetStringField(TEXT("solver"), TEXT("IK Rig Full Body IK"));
 	Result->SetStringField(TEXT("pelvis"), Ref.GetBoneName(Legs.Pelvis).ToString());
 	Result->SetNumberField(TEXT("keys"), NK);
@@ -239,7 +212,7 @@ bool HandleCompileFootLock(UEngineWireSubsystem& Self, const FString& RequestId,
 	for (int32 I = 0; I < Plan.Holds.Num(); ++I) Placed += Plan.Holds[I].Stance == I && !Plan.Holds[I].Shift.IsNearlyZero() ? 1 : 0;
 	Result->SetNumberField(TEXT("feetPlaced"), Placed);
 	Result->SetNumberField(TEXT("holdsStretched"), Plan.Stretched);
-	Result->SetNumberField(TEXT("rounds"), Rounds);
+	Result->SetNumberField(TEXT("rounds"), Bake.Rounds);
 	Result->SetNumberField(TEXT("goals"), Solved.Goals);
 	Result->SetNumberField(TEXT("jurybound"), McpCharJson::RoundTo(JuryBoundHz(1.0, In.Dt), 0.1));
 	Result->SetObjectField(TEXT("before"), Before.Json);
@@ -253,6 +226,7 @@ bool HandleCompileFootLock(UEngineWireSubsystem& Self, const FString& RequestId,
 		Result->SetNumberField(TEXT("ikResidualTime"), McpCharJson::RoundTo(Solved.Key * In.Dt, 0.001));
 	}
 	Result->SetNumberField(TEXT("groundError"), McpCharJson::RoundTo(GroundError, 0.001));
+	Result->SetNumberField(TEXT("writeError"), McpCharJson::RoundTo(Bake.WriteError, 1e-4));
 	Result->SetNumberField(TEXT("expectedBankDeg"), McpCharJson::RoundTo(Expected));
 	Result->SetNumberField(TEXT("measuredBankDeg"), McpCharJson::RoundTo(Measured));
 	TSharedPtr<FJsonObject> Rules = MakeShared<FJsonObject>();
@@ -267,10 +241,11 @@ bool HandleCompileFootLock(UEngineWireSubsystem& Self, const FString& RequestId,
 	Rule(TEXT("reach"), bReach, Solved.Residual);
 	Rule(TEXT("ground"), bGround, GroundError);
 	Rule(TEXT("bank"), bBanked, Measured - Expected);
+	Rule(TEXT("written"), bWritten, Bake.WriteError);
 	Result->SetObjectField(TEXT("rules"), Rules);
 	Result->SetStringField(TEXT("verdict"), bPass ? TEXT("pass") : TEXT("fail"));
 	Self.SendAutomationResponse(Socket, RequestId, true,
-		FString::Printf(TEXT("Foot lock %s: %d plants, skate %d -> %d samples, IK residual %.2f cm; %s"), *Fixed->GetName(), Plan.Holds.Num(), Before.SkateSamples, After.SkateSamples, Solved.Residual, bPass ? TEXT("pass") : TEXT("fail")),
+		FString::Printf(TEXT("Foot lock %s: %d plants, skate %d -> %d samples, IK residual %.2f cm; %s"), *FPackageName::GetShortName(OutputPath), Plan.Holds.Num(), Before.SkateSamples, After.SkateSamples, Solved.Residual, bPass ? TEXT("pass") : TEXT("fail")),
 		Result);
 	return true;
 }

@@ -99,6 +99,17 @@ struct FJoint
 /** Frames and limits for every body's joint to its parent (stage 4). */
 TArray<FJoint> PlanJoints(const McpAutoRig::FSkeleton& Skeleton, const FCompiled& Compiled);
 
+/** The hard half range written for an axis the joint plan gives none, when another axis of the joint has one. */
+constexpr double LockedRangeDeg = 1.0;
+/** The half ranges a joint is written with (twist, swing 1, swing 2), degrees, as McpRagdollWrite writes them: an axis
+ *  with no range is held to LockedRangeDeg while another axis has one, and all three are locked (zero) when none has. */
+FVector3d WrittenHalves(const FJoint& J);
+/** How far a swing lies past the elliptical cone Chaos limits it to, (s1/Half1)^2 + (s2/Half2)^2 <= 1 (Swing1 and Swing2
+ *  its angles about Z and Y in Chaos's swing coordinates, all in degrees), measured along the swing's own direction:
+ *  its angle less the cone's reach that way. A zero half range admits no swing about its axis. Where the halves are
+ *  within 1e-3 rad of each other Chaos limits a circular cone, the swing's own angle against the half range. */
+double PastSwingCone(double Swing1, double Swing2, double Half1, double Half2);
+
 /** Stage 4b: the joints widened and re-centred until every key of Clips (per clip, per key, per bone of Skeleton,
  *  component space) lies inside their limits with Margin degrees to spare; a row per joint that had to change. */
 void FitLimitsToClips(const McpAutoRig::FSkeleton& Skeleton, const FCompiled& Compiled, const TArray<TArray<TArray<FTransform>>>& Clips, double Margin,
