@@ -157,8 +157,7 @@ FMcpScopedEditorTransaction::FMcpScopedEditorTransaction(
 		// safe precisely because this runs before the caller mutates anything.
 		if (!Object->Modify())
 		{
-			Transaction->Cancel();
-			Transaction.Reset();
+			CancelScope();
 			OpenState = EMcpTransactionState::RefusedNonTransactionalObject;
 			OpenCode = TEXT("UNDO_UNAVAILABLE_NON_TRANSACTIONAL_OBJECT");
 			OpenDetail = FString::Printf(
@@ -250,14 +249,19 @@ void FMcpScopedEditorTransaction::DescribeInto(const TSharedPtr<FJsonObject>& Re
 	Result->SetObjectField(TEXT("undo"), Undo);
 }
 
+void FMcpScopedEditorTransaction::CancelScope()
+{
+	// The engine cannot cancel part of a transaction: cancelling this one inside another's (a batch's, a step handed over
+	// for the call) dropped the whole of that one, the changes before it included, with no undo for them. Nested, it only
+	// closes: it recorded nothing that changed.
+	if (bOutermost) Transaction->Cancel();
+	Transaction.Reset();
+}
+
 void FMcpScopedEditorTransaction::Cancel()
 {
-	if (!Transaction)
-	{
-		return;
-	}
-	Transaction->Cancel();
-	Transaction.Reset();
+	if (!Transaction) return;
+	CancelScope();
 	OpenState = EMcpTransactionState::RefusedNotUndoable;
 	OpenCode = TEXT("UNDO_CANCELLED");
 	OpenDetail = TEXT("The call was refused and changed nothing, so it left no undo step.");

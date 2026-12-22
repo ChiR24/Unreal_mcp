@@ -30,8 +30,8 @@ describe('a Blueprint component edit is one undo step', () => {
     const remove = scs('McpSCSRemoveComponent.cpp');
     expect(remove).toMatch(/FScopedTransaction Transaction\(FText::FromString\(TEXT\("Remove Component"\)\)\);\s*Blueprint->Modify\(\);\s*SCS->Modify\(\);\s*SCS->RemoveNodeAndPromoteChildren\(NodeToRemove\);\s*\}/u);
     const several = remove.slice(remove.indexOf('FSCSHandlers::RemoveSCSComponents('));
-    expect(several).toContain('MakeUnique<FScopedTransaction>(FText::FromString(TEXT("Remove Components")))');
-    expect(several.indexOf('Transaction.Reset();')).toBeLessThan(several.indexOf('FinalizeBlueprintSCSChange(Blueprint, bCompiled, bSaved);'));
+    expect(several).toContain('FMcpOwnTransaction Transaction(FText::FromString(TEXT("Remove Components")));');
+    expect(several.indexOf('Transaction.Keep();')).toBeLessThan(several.indexOf('FinalizeBlueprintSCSChange(Blueprint, bCompiled, bSaved);'));
   });
 });
 
@@ -41,11 +41,11 @@ describe('undo and redo of a step that changed a Blueprint', () => {
   const transactions = readFileSync('plugins/EngineWire/Source/EngineWire/Private/Domains/ControlEditor/McpEditorTransactions.cpp', 'utf8').replace(/\r\n/gu, '\n');
 
   it('warn which Blueprints are left needing a compile', () => {
-    const applied = transactions.indexOf('const bool bDone = bUndo ? GEditor->UndoTransaction() : GEditor->RedoTransaction();');
+    const applied = transactions.indexOf('(bUndo ? GEditor->UndoTransaction() : GEditor->RedoTransaction())');
     const after = transactions.slice(applied);
     // The step's Blueprints are read before it is applied (applying it can clear the history it lives in), and kept
     // weakly: nothing is read from the step afterwards.
-    expect(transactions.slice(0, applied)).toMatch(/if \(Step\) \{\s*TArray<UObject \*> Touched;\s*Step->GetTransactionObjects\(Touched\);/u);
+    expect(transactions.slice(0, applied)).toMatch(/for \(const FTransaction \*Step : Steps\) \{\s*TArray<UObject \*> Touched;\s*if \(Step\) \{\s*Step->GetTransactionObjects\(Touched\);/u);
     expect(transactions.slice(0, applied)).toContain('TArray<TWeakObjectPtr<UBlueprint>> StepBlueprints;');
     expect(after).not.toContain('Step->');
     expect(after).toContain('if (Blueprint && Blueprint->Status == BS_Dirty)');
@@ -59,7 +59,7 @@ describe('undo and redo of a step that changed a Blueprint', () => {
   // lists it as an override: redo after an undo and a compile answered "Redid" and the component kept the parent's
   // value. Refused before anything is applied, by every undo across steps.
   it('refuse a step that writes an inherited component\'s override a compile has dropped', () => {
-    const applied = transactions.indexOf('const bool bDone = bUndo ? GEditor->UndoTransaction() : GEditor->RedoTransaction();');
+    const applied = transactions.indexOf('(bUndo ? GEditor->UndoTransaction() : GEditor->RedoTransaction())');
     const refusal = transactions.indexOf('if (McpStepWritesDroppedOverride(Step, &Dropped)) {');
     expect(refusal).toBeGreaterThan(-1);
     expect(refusal).toBeLessThan(applied);

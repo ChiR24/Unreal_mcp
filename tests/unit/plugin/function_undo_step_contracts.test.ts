@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 const source = readFileSync('plugins/EngineWire/Source/EngineWire/Private/Domains/Blueprint/Functions/McpBPAddFunction.cpp', 'utf8').replace(/\r\n/gu, '\n');
 
 describe('adding a function to a Blueprint', () => {
-  const open = source.indexOf('MakeUnique<FScopedTransaction>(FText::FromString(TEXT("Add Function")))');
+  const open = source.indexOf('FMcpOwnTransaction Transaction(FText::FromString(TEXT("Add Function")));');
 
   it('records the Blueprint before the graph is made', () => {
     expect(open).toBeGreaterThan(-1);
@@ -17,14 +17,14 @@ describe('adding a function to a Blueprint', () => {
     expect(source.slice(open, create)).toContain('Blueprint->Modify();');
   });
 
-  it('cancels the step on each path that adds nothing', () => {
-    const body = source.slice(open, source.indexOf('Transaction.Reset();', open));
-    expect(body.split('Transaction->Cancel();').length - 1).toBe(2);
-    expect(body).toMatch(/RemoveGraph\(Blueprint, NewGraph, EGraphRemoveFlags::MarkTransient\);\s*Transaction->Cancel\(\);/u);
+  it('drops the step on each path that adds nothing, without cancelling one it is nested in', () => {
+    const body = source.slice(open, source.indexOf('Transaction.Keep();', open));
+    expect(body.split('Transaction.Drop();').length - 1).toBe(2);
+    expect(body).toMatch(/RemoveGraph\(Blueprint, NewGraph, EGraphRemoveFlags::MarkTransient\);\s*Transaction\.Drop\(\);/u);
   });
 
   it('closes the step before the compile and save', () => {
-    const close = source.indexOf('Transaction.Reset();', open);
+    const close = source.indexOf('Transaction.Keep();', open);
     expect(close).toBeGreaterThan(open);
     expect(close).toBeLessThan(source.indexOf('McpSafeCompileBlueprint(Blueprint);', open));
   });

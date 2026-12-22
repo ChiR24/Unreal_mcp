@@ -3,6 +3,7 @@
 #include "Domains/BlueprintGraph/PinMutations/McpBPGraphPinGrowth.h"
 #include "Domains/BlueprintGraph/PinMutations/McpBPGraphPinLinkReport.h"
 #include "EdGraph/EdGraphSchema.h"
+#include "Foundation/McpOwnTransaction.h"
 #include "K2Node_VariableSet.h"
 #include "ScopedTransaction.h"
 #include "UObject/Package.h"
@@ -54,7 +55,7 @@ static bool ConnectPins(FActionContext& Context)
     // which may add a pin; a pin that is not there cancels it, as create_node cancels.
     UPackage* Package = Context.Blueprint->GetOutermost();
     const bool bWasDirty = Package->IsDirty();
-    FScopedTransaction Transaction(FText::FromString(TEXT("Connect Blueprint Pins")));
+    FMcpOwnTransaction Transaction(FText::FromString(TEXT("Connect Blueprint Pins"))); // its Drop() leaves a batch's step whole
     Context.Blueprint->Modify();
     Context.TargetGraph->Modify();
     FromNode->Modify();
@@ -93,7 +94,7 @@ static bool ConnectPins(FActionContext& Context)
                 Names.Add(Pin->PinName.ToString());
             }
         }
-        Transaction.Cancel();
+        Transaction.Drop();
         if (!bWasDirty)
         {
             Package->SetDirtyFlag(false);
@@ -121,7 +122,7 @@ static bool ConnectPins(FActionContext& Context)
     FString Why, Code;
     if (McpCodeRunningCalls::RefuseInput(FromPin, Why, Code) || McpCodeRunningCalls::RefuseInput(ToPin, Why, Code))
     {
-        Transaction.Cancel();
+        Transaction.Drop();
         if (!bWasDirty)
         {
             Package->SetDirtyFlag(false);

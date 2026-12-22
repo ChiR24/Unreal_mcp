@@ -51,11 +51,16 @@ describe('a path-restricted caller undoes, redoes and rolls back only its own st
 
   it('refuses undo and redo of another caller\'s step without naming it', () => {
     const run = sliceBetween(undo, 'void RunUndoRedo(', '\n}\n');
-    const refusal = sliceBetween(run, 'if (Access == McpEditorCheckpoint::EStepAccess::NotCallers) {', 'return;');
+    const refuse = sliceBetween(undo, 'bool RefuseStep(', '\n}\n');
+    const refusal = sliceBetween(refuse, 'if (Access == McpEditorCheckpoint::EStepAccess::NotCallers) {', 'return true;');
     expect(refusal).toContain('PATH_NOT_PERMITTED');
     expect(refusal).not.toContain('Title');
     expect(refusal).toContain('nullptr);');
-    expect(run.indexOf('McpEditorCheckpoint::StepAccess(Step, &Outside)')).toBeLessThan(run.indexOf('GEditor->UndoTransaction()'));
+    expect(refuse).toContain('McpEditorCheckpoint::StepAccess(Step, &Outside)');
+    // Every step of the call is judged before the first is applied.
+    const judged = run.search(/for \(const FTransaction \*Step : Steps\) \{\s*if \(RefuseStep\(Bridge, RequestId, Socket, Step, bUndo\)\) \{\s*return;/u);
+    expect(judged).toBeGreaterThan(-1);
+    expect(judged).toBeLessThan(run.indexOf('GEditor->UndoTransaction()'));
     // The engine's reason for nothing to undo names what cleared the history (the level another caller loaded).
     expect(run).toContain('const bool bPlain = Reason.IsEmpty() || McpCapabilityPrincipal::ActiveRequestIsPathRestricted();');
     expect(run).toContain('bPlain ? Fallback : Reason.ToString()');

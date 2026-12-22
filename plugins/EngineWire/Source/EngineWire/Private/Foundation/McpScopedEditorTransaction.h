@@ -123,6 +123,8 @@ public:
 	void TakeBack();
 
 private:
+	void CancelScope();
+
 	FText Title;
 	EMcpMutationDurability Durability;
 	EMcpTransactionState OpenState;

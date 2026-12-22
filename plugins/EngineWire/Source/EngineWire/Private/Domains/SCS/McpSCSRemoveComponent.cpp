@@ -5,6 +5,7 @@
 
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpOwnTransaction.h"
 
 #include "Components/SceneComponent.h"
 #include "Engine/Blueprint.h"
@@ -104,7 +105,7 @@ FSCSHandlers::RemoveSCSComponents(const FString &BlueprintPath,
   TArray<FString> Missing;
   int32 Removed = 0;
   // One undo step for them all, closed before the compile and save, and cancelled when nothing was removed.
-  TUniquePtr<FScopedTransaction> Transaction = MakeUnique<FScopedTransaction>(FText::FromString(TEXT("Remove Components")));
+  FMcpOwnTransaction Transaction(FText::FromString(TEXT("Remove Components")));
   Blueprint->Modify();
   SCS->Modify();
   for (const FString &Name : ComponentNames) {
@@ -125,9 +126,9 @@ FSCSHandlers::RemoveSCSComponents(const FString &BlueprintPath,
     Rows.Add(One);
   }
   if (Removed == 0) {
-    Transaction->Cancel();
+    Transaction.Drop();
   }
-  Transaction.Reset();
+  Transaction.Keep();
   bool bCompiled = false;
   bool bSaved = false;
   if (Removed > 0) {

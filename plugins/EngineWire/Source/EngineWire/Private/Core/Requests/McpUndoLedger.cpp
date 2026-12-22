@@ -184,10 +184,7 @@ bool IsMcpStep(const FGuid& TransactionId)
 
 bool IsStepOf(const FGuid& TransactionId, const FString& RequestId)
 {
-    if (RequestId.IsEmpty())
-    {
-        return IsMcpStep(TransactionId);
-    }
+    if (RequestId.IsEmpty()) return IsMcpStep(TransactionId);
     const TPair<FString, FString>* Owner = GOwners.Find(TransactionId);
     const FString By = Owner ? Owner->Key : IsMcpStep(TransactionId) ? GRequestId : FString(); // recording now: this request's
     return By.Equals(RequestId, ESearchCase::CaseSensitive) || By.StartsWith(RequestId + TEXT("#"), ESearchCase::CaseSensitive);
@@ -198,6 +195,13 @@ bool IsCallersStep(const FGuid& TransactionId, const FString& Caller)
     const TPair<FString, FString>* Owner = GOwners.Find(TransactionId);
     const FString By = Owner ? Owner->Value : IsMcpStep(TransactionId) ? GCaller : FString(); // recording now: this request's
     return !Caller.IsEmpty() && By.Equals(Caller, ESearchCase::CaseSensitive);
+}
+
+FString CallOf(const FGuid& TransactionId)
+{
+    const FString Call = GOwners.FindRef(TransactionId).Key;
+    int32 Mark = INDEX_NONE;
+    return Call.FindChar(TEXT('#'), Mark) ? Call.Left(Mark) : Call;
 }
 
 bool IsBracketStep(const FGuid& TransactionId, const FString& RequestId)
@@ -236,10 +240,7 @@ bool Hold(const FString& RequestId, TFunction<void()> Send)
 
 void Flush()
 {
-    if (!GHeld)
-    {
-        return;
-    }
+    if (!GHeld) return;
     TFunction<void()> Send = MoveTemp(GHeld);
     GHeld = nullptr;
     TGuardValue<bool> Flushing(GFlushing, true);

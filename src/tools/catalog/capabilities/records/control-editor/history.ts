@@ -11,7 +11,7 @@ export const HISTORY_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
     parentTool: 'control_editor', action: 'undo', domain: D, family: F,
     topics: ['undo last change', 'revert last action', 'ctrl z', 'undo last edit', 'take back the last action'],
-    summary: 'Undo the last editor transaction; the reply names it, and NOTHING_TO_UNDO means there was none. The history is every caller\'s: a caller held to paths undoes only a step its own calls made that changes nothing outside its paths (PATH_NOT_PERMITTED otherwise, naming nothing of another\'s step). From UE 5.7 a step the enum editor made is refused (UNDO_WOULD_CRASH): it holds the enum\'s saved state, and applying it crashes the editor; enum edits through this server undo and redo.',
+    summary: 'Undo the last editor transaction, with every other step its call left; the reply names it, and NOTHING_TO_UNDO means there was none. The history is every caller\'s: a caller held to paths undoes only a step its own calls made that changes nothing outside its paths (PATH_NOT_PERMITTED otherwise, naming nothing of another\'s step). From UE 5.7 a step the enum editor made is refused (UNDO_WOULD_CRASH): it holds the enum\'s saved state, and applying it crashes the editor; enum edits through this server undo and redo.',
     whenToUse: ['The most recent editor action must be reversed.'],
     whenNotToUse: ['There is nothing to undo.'],
     inputProps: {},
@@ -22,7 +22,7 @@ export const HISTORY_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildCoreRecord({
     parentTool: 'control_editor', action: 'redo', domain: D, family: F,
-    summary: 'Redo the last undone editor transaction; the reply names it, and NOTHING_TO_REDO means there was none. A caller held to paths redoes only a step its own calls made that changes nothing outside its paths (PATH_NOT_PERMITTED otherwise, naming nothing of another\'s step). From UE 5.7 a step the enum editor made is refused (UNDO_WOULD_CRASH): it holds the enum\'s saved state, and applying it crashes the editor; enum edits through this server undo and redo.',
+    summary: 'Redo the last undone editor transaction, with every other step of its call; the reply names it, and NOTHING_TO_REDO means there was none. A caller held to paths redoes only a step its own calls made that changes nothing outside its paths (PATH_NOT_PERMITTED otherwise, naming nothing of another\'s step). From UE 5.7 a step the enum editor made is refused (UNDO_WOULD_CRASH): it holds the enum\'s saved state, and applying it crashes the editor; enum edits through this server undo and redo.',
     whenToUse: ['A previously undone action must be re-applied.'],
     whenNotToUse: ['There is nothing to redo.'],
     inputProps: {},

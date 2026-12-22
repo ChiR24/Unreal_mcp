@@ -1,5 +1,6 @@
 #include "Domains/ControlEditor/McpEditorSupport.h"
 
+#include "Core/Requests/McpUndoLedger.h"
 #include "Domains/ControlEditor/Checkpoint/McpEditorCheckpoint.h"
 #include "Editor/Transactor.h"
 #include "Engine/Blueprint.h"
@@ -7,6 +8,52 @@
 #include "Foundation/McpCapabilityPrincipal.h"
 
 namespace {
+// True after a refusal of the step: another caller's, one outside the caller's paths, or one that cannot be applied.
+bool RefuseStep(UEngineWireSubsystem *Bridge, const FString &RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket,
+                const FTransaction *Step, bool bUndo) {
+  const FString Title = Step ? Step->GetContext().Title.ToString() : FString();
+  // Undo and redo name no path, so the gateway's path check never sees them, and the editor keeps one history for every
+  // caller: a caller held to paths applies only its own step, and of another's it is told neither title nor contents.
+  int32 Outside = 0;
+  const McpEditorCheckpoint::EStepAccess Access = McpEditorCheckpoint::StepAccess(Step, &Outside);
+  if (Access == McpEditorCheckpoint::EStepAccess::NotCallers) {
+    SendStandardErrorResponse(Bridge, Socket, RequestId, TEXT("PATH_NOT_PERMITTED"),
+                              FString::Printf(TEXT("The editor's next step to %s was not made by this caller, and a caller "
+                                                   "held to paths undoes and redoes only its own. Nothing was %s."),
+                                              bUndo ? TEXT("undo") : TEXT("redo"), bUndo ? TEXT("undone") : TEXT("redone")),
+                              nullptr);
+    return true;
+  }
+  if (Access == McpEditorCheckpoint::EStepAccess::Outside) {
+    SendStandardErrorResponse(Bridge, Socket, RequestId, TEXT("PATH_NOT_PERMITTED"),
+                              FString::Printf(TEXT("'%s' changes %d object(s) outside your allowed paths. Nothing was %s."),
+                                              *Title, Outside, bUndo ? TEXT("undone") : TEXT("redone")),
+                              nullptr);
+    return true;
+  }
+  if (McpStepRestoresEnum(Step)) {
+    SendStandardErrorResponse(Bridge, Socket, RequestId, TEXT("UNDO_WOULD_CRASH"),
+                              FString::Printf(TEXT("'%s' holds an enum's saved state (the enum editor records one), and "
+                                                   "applying it crashes this engine version (it asserts when it restores the "
+                                                   "enum's values). Change the enum back with an edit instead."), *Title),
+                              nullptr);
+    return true;
+  }
+  TArray<FString> Dropped;
+  if (McpStepWritesDroppedOverride(Step, &Dropped)) {
+    SendStandardErrorResponse(Bridge, Socket, RequestId, TEXT("OVERRIDE_DROPPED"),
+                              FString::Printf(TEXT("'%s' writes a Blueprint's own copy of the inherited component %s, and a "
+                                                   "compile since has dropped that copy (it no longer differed from the "
+                                                   "parent's). Applying the step would put back a copy the Blueprint does not "
+                                                   "use. Nothing was %s; set the value again with manage_blueprint "
+                                                   "set_scs_property."),
+                                              *Title, *FString::Join(Dropped, TEXT(", ")), bUndo ? TEXT("undone") : TEXT("redone")),
+                              nullptr);
+    return true;
+  }
+  return false;
+}
+
 // These handlers used to Exec the console text "Undo" / "Redo", which is not an
 // editor command (UNDO and REDO are TRANSACTION subcommands), so every call
 // answered "Undo executed" while nothing was undone. Drive the transactor
@@ -26,52 +73,33 @@ void RunUndoRedo(UEngineWireSubsystem *Bridge, const FString &RequestId,
     return;
   }
   const FString Title = (bUndo ? Trans->GetUndoContext() : Trans->GetRedoContext()).Title.ToString();
-  const FTransaction *Step = Trans->GetTransaction(Trans->GetQueueLength() - Trans->GetUndoCount() - (bUndo ? 1 : 0));
-  // Undo and redo name no path, so the gateway's path check never sees them, and the editor keeps one history for every
-  // caller: a caller held to paths applies only its own step, and of another's it is told neither title nor contents.
-  int32 Outside = 0;
-  const McpEditorCheckpoint::EStepAccess Access = McpEditorCheckpoint::StepAccess(Step, &Outside);
-  if (Access == McpEditorCheckpoint::EStepAccess::NotCallers) {
-    SendStandardErrorResponse(Bridge, Socket, RequestId, TEXT("PATH_NOT_PERMITTED"),
-                              FString::Printf(TEXT("The editor's next step to %s was not made by this caller, and a caller "
-                                                   "held to paths undoes and redoes only its own. Nothing was %s."),
-                                              bUndo ? TEXT("undo") : TEXT("redo"), bUndo ? TEXT("undone") : TEXT("redone")),
-                              nullptr);
-    return;
+  // Every step the call that left the next one made, newest first (the other way round for redo): a call that compiles
+  // part way leaves a step per compile (a recipe ten), and one undo took back the last of them, leaving the asset half
+  // edited. A step no finished call left, the user's or one of the script that is asking, goes alone.
+  const int32 Next = Trans->GetQueueLength() - Trans->GetUndoCount() - (bUndo ? 1 : 0);
+  TArray<const FTransaction *> Steps = {Trans->GetTransaction(Next)};
+  const FString Call = Steps[0] ? McpUndoLedger::CallOf(Steps[0]->GetContext().TransactionId) : FString();
+  for (int32 Index = Next + (bUndo ? -1 : 1); !Call.IsEmpty() && Index >= 0 && Index < Trans->GetQueueLength(); Index += bUndo ? -1 : 1) {
+    const FTransaction *More = Trans->GetTransaction(Index);
+    if (!More || McpUndoLedger::CallOf(More->GetContext().TransactionId) != Call) {
+      break;
+    }
+    Steps.Add(More);
   }
-  if (Access == McpEditorCheckpoint::EStepAccess::Outside) {
-    SendStandardErrorResponse(Bridge, Socket, RequestId, TEXT("PATH_NOT_PERMITTED"),
-                              FString::Printf(TEXT("'%s' changes %d object(s) outside your allowed paths. Nothing was %s."),
-                                              *Title, Outside, bUndo ? TEXT("undone") : TEXT("redone")),
-                              nullptr);
-    return;
+  // All of them are checked before any is applied, so a refusal leaves no call half undone.
+  for (const FTransaction *Step : Steps) {
+    if (RefuseStep(Bridge, RequestId, Socket, Step, bUndo)) {
+      return;
+    }
   }
-  if (McpStepRestoresEnum(Step)) {
-    SendStandardErrorResponse(Bridge, Socket, RequestId, TEXT("UNDO_WOULD_CRASH"),
-                              FString::Printf(TEXT("'%s' holds an enum's saved state (the enum editor records one), and "
-                                                   "applying it crashes this engine version (it asserts when it restores the "
-                                                   "enum's values). Change the enum back with an edit instead."), *Title),
-                              nullptr);
-    return;
-  }
-  TArray<FString> Dropped;
-  if (McpStepWritesDroppedOverride(Step, &Dropped)) {
-    SendStandardErrorResponse(Bridge, Socket, RequestId, TEXT("OVERRIDE_DROPPED"),
-                              FString::Printf(TEXT("'%s' writes a Blueprint's own copy of the inherited component %s, and a "
-                                                   "compile since has dropped that copy (it no longer differed from the "
-                                                   "parent's). Applying the step would put back a copy the Blueprint does not "
-                                                   "use. Nothing was %s; set the value again with manage_blueprint "
-                                                   "set_scs_property."),
-                                              *Title, *FString::Join(Dropped, TEXT(", ")), bUndo ? TEXT("undone") : TEXT("redone")),
-                              nullptr);
-    return;
-  }
-  // The Blueprints the step touches, read before it is applied: applying a step can clear the history it lives in
+  // The Blueprints the steps touch, read before they are applied: applying a step can clear the history it lives in
   // (the step is then gone), and what it touched may be collected.
   TArray<TWeakObjectPtr<UBlueprint>> StepBlueprints;
-  if (Step) {
+  for (const FTransaction *Step : Steps) {
     TArray<UObject *> Touched;
-    Step->GetTransactionObjects(Touched);
+    if (Step) {
+      Step->GetTransactionObjects(Touched);
+    }
     for (UObject *Object : Touched) {
       UBlueprint *Own = Cast<UBlueprint>(Object);
       if (UBlueprint *Blueprint = Own ? Own : Object ? Object->GetTypedOuter<UBlueprint>() : nullptr) {
@@ -79,13 +107,21 @@ void RunUndoRedo(UEngineWireSubsystem *Bridge, const FString &RequestId,
       }
     }
   }
-  const bool bDone = bUndo ? GEditor->UndoTransaction() : GEditor->RedoTransaction();
+  int32 Done = 0;
+  while (Done < Steps.Num() && (bUndo ? GEditor->UndoTransaction() : GEditor->RedoTransaction())) {
+    ++Done;
+  }
   TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
   Resp->SetStringField(TEXT("command"), bUndo ? TEXT("Undo") : TEXT("Redo"));
   Resp->SetStringField(TEXT("transaction"), Title);
-  if (!bDone) {
+  if (Steps.Num() > 1) {
+    Resp->SetNumberField(TEXT("steps"), Done);
+  }
+  if (Done < Steps.Num()) {
     SendStandardErrorResponse(Bridge, Socket, RequestId, bUndo ? TEXT("UNDO_FAILED") : TEXT("REDO_FAILED"),
-                              FString::Printf(TEXT("The editor refused to %s '%s'."), bUndo ? TEXT("undo") : TEXT("redo"), *Title),
+                              FString::Printf(TEXT("The editor refused to %s '%s'%s."), bUndo ? TEXT("undo") : TEXT("redo"), *Title,
+                                              Done > 0 ? *FString::Printf(TEXT(" whole: %d of its %d steps are %s"), Done, Steps.Num(),
+                                                                          bUndo ? TEXT("undone") : TEXT("redone")) : TEXT("")),
                               Resp);
     return;
   }
@@ -106,8 +142,9 @@ void RunUndoRedo(UEngineWireSubsystem *Bridge, const FString &RequestId,
         *FString::Join(Stale, TEXT(", ")), bUndo ? TEXT("undo") : TEXT("redo")));
   }
   Bridge->SendAutomationResponse(Socket, RequestId, true,
-                                 FString::Printf(TEXT("%s: %s"), bUndo ? TEXT("Undid") : TEXT("Redid"), *Title), Resp,
-                                 FString());
+                                 FString::Printf(TEXT("%s: %s%s"), bUndo ? TEXT("Undid") : TEXT("Redid"), *Title,
+                                                 Steps.Num() > 1 ? *FString::Printf(TEXT(" (all %d steps of that call)"), Steps.Num()) : TEXT("")),
+                                 Resp, FString());
 }
 } // namespace
 

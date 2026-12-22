@@ -43,6 +43,12 @@ bool IsCallersStep(const FGuid& TransactionId, const FString& Caller);
  */
 bool IsStepOf(const FGuid& TransactionId, const FString& RequestId);
 
+/**
+ * The call that left the transaction, as undo takes a call back whole: its request id, the script's own for a step one of
+ * the script's steps left. Empty for a step no finished call left: the user's, or one of the call still running.
+ */
+FString CallOf(const FGuid& TransactionId);
+
 /** Whether the bracket open now is RequestId's and the transaction closed in it: a step it left in this bracket. */
 bool IsBracketStep(const FGuid& TransactionId, const FString& RequestId);
 

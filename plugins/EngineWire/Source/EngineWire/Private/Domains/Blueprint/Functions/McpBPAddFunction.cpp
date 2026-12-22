@@ -12,7 +12,7 @@
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "EdGraphSchema_K2.h"
 #include "EdGraph/EdGraphPin.h"
-#include "ScopedTransaction.h"
+#include "Foundation/McpOwnTransaction.h"
 
 namespace McpBlueprintHandlers {
 bool HandleBlueprintAddFunction(const FBlueprintActionContext &Context) {
@@ -125,13 +125,13 @@ bool HandleBlueprintAddFunction(const FBlueprintActionContext &Context) {
 
     // One undo step, as the editor's own Add Function takes, closed before the compile and save. Without it the call
     // left none: undo took back the call before this one, and a failed script's rollback left the function in place.
-    TUniquePtr<FScopedTransaction> Transaction = MakeUnique<FScopedTransaction>(FText::FromString(TEXT("Add Function")));
+    FMcpOwnTransaction Transaction(FText::FromString(TEXT("Add Function")));
     Blueprint->Modify();
     UEdGraph *NewGraph = FBlueprintEditorUtils::CreateNewGraph(
         Blueprint, FName(*FuncName), UEdGraph::StaticClass(),
         UEdGraphSchema_K2::StaticClass());
     if (!NewGraph) {
-      Transaction->Cancel();
+      Transaction.Drop();
       Bridge.SendAutomationError(RequestingSocket, RequestId,
                              TEXT("Failed to create function graph"),
                              TEXT("GRAPH_UNAVAILABLE"));
@@ -169,7 +169,7 @@ bool HandleBlueprintAddFunction(const FBlueprintActionContext &Context) {
     // instead of silently dropping the outputs (no silent no-op).
     if (Outputs.Num() > 0 && !ResultNode) {
       FBlueprintEditorUtils::RemoveGraph(Blueprint, NewGraph, EGraphRemoveFlags::MarkTransient);
-      Transaction->Cancel();
+      Transaction.Drop();
       Bridge.SendAutomationError(
           RequestingSocket, RequestId,
           TEXT("Failed to create function result node for declared outputs."),
@@ -217,7 +217,7 @@ bool HandleBlueprintAddFunction(const FBlueprintActionContext &Context) {
                                               McpBlueprintUtils::ResolvePinType(GetJsonStringField(L, TEXT("type"))).PinType,
                                               GetJsonStringField(L, TEXT("defaultValue")));
     }
-    Transaction.Reset();
+    Transaction.Keep();
     FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
     McpSafeCompileBlueprint(Blueprint);
     // Throttled, so a build_graph batch's save deferral holds for this step too.
