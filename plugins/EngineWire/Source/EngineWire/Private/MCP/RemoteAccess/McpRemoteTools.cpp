@@ -58,6 +58,10 @@ TSharedPtr<FJsonObject> RemoteAccessStatus()
 	const bool bListening = Listener->GetStringField(TEXT("state")) == TEXT("listening");
 	const FString Url = Config.bEnabled ? Config.ResourceUrl() : FString();
 	const FString Problem = Config.bEnabled ? ListenerProblem : Config.Problem;
+	// With the built-in tunnel an app gets in only while the tunnel is up; until then it says what it does, or its last failure.
+	const bool bTunnelUp = Tunnel.State == TEXT("off") || Tunnel.State == TEXT("online");
+	const FString TunnelNote = bTunnelUp ? FString()
+		: FString::Printf(TEXT(" Tunnel: %s."), Tunnel.Error.IsEmpty() ? *Tunnel.State : *Tunnel.Error);
 	const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
 	Out->SetBoolField(TEXT("success"), true);
 	Out->SetBoolField(TEXT("enabled"), Config.bEnabled);
@@ -67,11 +71,11 @@ TSharedPtr<FJsonObject> RemoteAccessStatus()
 	Out->SetObjectField(TEXT("tunnel"), TunnelJson);
 	Out->SetNumberField(TEXT("apps"), McpRemoteStore::ListGrants().Num());
 	Out->SetNumberField(TEXT("waiting"), McpRemoteStore::ListWaiting().Num());
-	Out->SetStringField(TEXT("message"), Config.bEnabled && bListening ? FString::Printf(TEXT("Remote access is on at %s."), *Url)
+	Out->SetStringField(TEXT("message"), Config.bEnabled && bListening && bTunnelUp ? FString::Printf(TEXT("Remote access is on at %s."), *Url)
 		: Config.bEnabled && !Problem.IsEmpty() ? FString::Printf(TEXT("Remote access is set up for %s but cannot be reached: %s"), *Url, *Problem)
-		: Config.bEnabled ? FString::Printf(TEXT("Remote access is starting at %s."), *Url)
+		: Config.bEnabled ? FString::Printf(TEXT("Remote access is connecting at %s.%s"), *Url, *TunnelNote)
 		: Problem.IsEmpty() ? FString(TEXT("Remote access is off (Project Settings > Plugins > EngineWire Remote Access)."))
-		: TEXT("Remote access is not usable: ") + Problem);
+		: TEXT("Remote access is not ready: ") + Problem + TunnelNote);
 	return Out;
 }
 
@@ -130,9 +134,9 @@ TSharedPtr<FJsonObject> CreateConnectLink(const TSharedPtr<FJsonObject>& Args)
 	Out->SetArrayField(TEXT("scopes"), RemoteToolStrings(Choice.Scopes));
 	Out->SetArrayField(TEXT("folders"), RemoteToolStrings(Choice.Paths));
 	Out->SetStringField(TEXT("message"), FString::Printf(
-		TEXT("Paste this link within %lld minute(s) into ChatGPT (Plugins, +, Add custom MCP server, as its Server URL with OAuth) or "
+		TEXT("Paste this link within %d %s into ChatGPT (Plugins, +, Add custom MCP server, as its Server URL with OAuth) or "
 			"claude.ai (Customize, Connectors, Add custom connector). The first app that uses it is signed in; then it works for no one else."),
-		static_cast<int64>(FMath::RoundToInt(Minutes))));
+		FMath::RoundToInt32(Minutes), FMath::RoundToInt32(Minutes) == 1 ? TEXT("minute") : TEXT("minutes")));
 	return Out;
 }
 

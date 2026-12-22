@@ -9,7 +9,8 @@ const socketDir = resolve(
   process.cwd(),
   'plugins/EngineWire/Source/EngineWire/Private/Transport/WebSocket',
 );
-const read = (name: string): string => readFileSync(join(socketDir, name), 'utf8');
+// A Windows checkout holds the sources with CRLF line endings.
+const read = (name: string): string => readFileSync(join(socketDir, name), 'utf8').replace(/\r\n/gu, '\n');
 
 describe('WebSocket connection teardown contract', () => {
   it('takes its weak handle only where an owner holds the connection, never on the worker', () => {

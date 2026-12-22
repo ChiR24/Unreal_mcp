@@ -49,7 +49,7 @@ Source: `.omo/evidence/task-48-pure-unreal-mcp-implementation.json`
 
 Measured in-process against the working tree of the time on Node 22.22.2 /
 linux-x64, when the catalog held 1,335 authored records and before the
-TypeScript gateway was removed. The catalog now ships **783 folded records**
+TypeScript gateway was removed. The catalog now ships **795 folded records**
 (`ALL_CAPABILITY_RECORD_COUNT`) built from 1,784 authored capability sources,
 each still callable by its own `{tool, action}` name, and search runs in the
 plugin. Read the table as the recorded Task-48 result, not as a measurement of

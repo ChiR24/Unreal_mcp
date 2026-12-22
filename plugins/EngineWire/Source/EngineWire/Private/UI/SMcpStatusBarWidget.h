@@ -5,7 +5,7 @@
 
 /**
  * Status bar widget showing MCP server state.
- * Displays: ● MCP :3000 (2)
+ * Displays: ● MCP :3000 (2), and ", remote on" while remote access is.
  */
 class SMcpStatusBarWidget : public SCompoundWidget
 {

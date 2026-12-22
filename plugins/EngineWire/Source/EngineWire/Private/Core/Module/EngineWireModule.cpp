@@ -1,5 +1,6 @@
 #include "Domains/AssetWorkflow/GraphIr/McpGraphIrCore.h"
 #include "EngineWireSettings.h"
+#include "EngineWireRemoteAccessSettings.h"
 #include "Core/Swarm/McpSwarm.h"
 #include "Domains/Inspect/World/McpWorldGraph.h"
 #include "Domains/Debug/WriteContracts/Mining/McpWriteMine.h"
@@ -23,6 +24,7 @@
 #include "DetailLayoutBuilder.h"
 #include "DetailWidgetRow.h"
 #include "IDetailCustomization.h"
+#include "IPropertyUtilities.h"
 #include "PropertyEditorModule.h"
 
 // Save current LOCTEXT_NAMESPACE if defined, then set our own
@@ -41,8 +43,12 @@ public:
     virtual void CustomizeDetails(IDetailLayoutBuilder& Page) override
     {
         Page.EditCategory("Remote Access", FText::GetEmpty(), ECategoryPriority::Important)
-            .AddCustomRow(LOCTEXT("ConnectAppsSearch", "Connect AI apps: one-time link, remote URL, OpenTunnel tunnel, ChatGPT, Claude"))
-            .WholeRowContent()[SNew(SMcpConnectAppsPanel)];
+            .AddCustomRow(LOCTEXT("ConnectAppsSearch", "Connect AI apps: Allow Remote Clients, one-time link, remote URL, OpenTunnel tunnel, ChatGPT, Claude"))
+            .WholeRowContent()[SNew(SMcpConnectAppsPanel)
+                .OnResized(FSimpleDelegate::CreateSP(Page.GetPropertyUtilities(), &IPropertyUtilities::RequestRefresh))];
+        // The Remote Access page's own row for the switch the panel already has.
+        Page.HideProperty(GET_MEMBER_NAME_CHECKED(UEngineWireRemoteAccessSettings, bAllowRemoteClients),
+            UEngineWireRemoteAccessSettings::StaticClass());
     }
 };
 

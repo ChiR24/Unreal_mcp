@@ -33,9 +33,9 @@ Attach the implementation commit, exact test commands/results, relevant engine/p
 
 This roadmap outlines the comprehensive development plan for expanding the Unreal Engine Model Context Protocol (MCP) server into a **complete automation platform** capable of building full production projects (games, films, archviz, VR experiences, virtual production, etc.).
 
-**Target**: ~2,825 actions covering all Unreal Engine subsystems and major plugin integrations. This is a **planning estimate of the intended surface, not the current measured count** — the callable count is the 1,967 `{tool, action}` pairs stated below.
+**Target**: ~2,825 actions covering all Unreal Engine subsystems and major plugin integrations. This is a **planning estimate of the intended surface, not the current measured count** — the callable count is the 1,979 `{tool, action}` pairs stated below.
 
-**Current sync (2026-12-18, 0.6.1-beta-c)**: 783 capability records keep 1,967 `{tool, action}` pairs callable (0.6.0, the stable release: 453 and 1,612). Both figures are reproducible from `src/tools/catalog/capabilities/generated/canonical-registry.generated.json`: the record count is its `recordCount` (the length of its `records` array), and 1,967 is the size of the set of distinct `legacyIds` entries flattened as `tool + '.' + action` across all records — folded families dispatch several such pairs from one record. The phases marked Complete or Partial below are the documented catalog surface as of this sync; the Partial phases list what the catalog does **not** currently offer. All of it is tracked through the 23 **internal** canonical parent tools, served by the plugin. The public MCP surface on both transports is the single `unreal` gateway tool (an app signed in through remote access also gets `unreal_look`, its read-only twin, which runs the read capabilities); the 23 parents are reachable only through `unreal.execute` (see [`gateway-client-guide.md`](gateway-client-guide.md)). Phase 31+ remains the planned expansion area. Actions are already seeded through existing canonical tools in Phases 31-37, 39-41, 43, 45, 46 and 48 (each phase that gained them since 0.6.1-beta-b names them under **On `dev`**, often by other names than the planned ones, through the bridge plugins and domain packs); Phases 38, 42, 44 and 47 have none of their planned integrations.
+**Current sync (2026-12-22, `dev` after 0.6.1-beta-c)**: 795 capability records keep 1,979 `{tool, action}` pairs callable (0.6.1-beta-c: 783 and 1,967; 0.6.0, the stable release: 453 and 1,612). Both figures are reproducible from `src/tools/catalog/capabilities/generated/canonical-registry.generated.json`: the record count is its `recordCount` (the length of its `records` array), and 1,979 is the size of the set of distinct `legacyIds` entries flattened as `tool + '.' + action` across all records — folded families dispatch several such pairs from one record. The phases marked Complete or Partial below are the documented catalog surface as of this sync; the Partial phases list what the catalog does **not** currently offer. All of it is tracked through the 23 **internal** canonical parent tools, served by the plugin. The public MCP surface on both transports is the single `unreal` gateway tool (an app signed in through remote access also gets `unreal_look`, its read-only twin, which runs the read capabilities); the 23 parents are reachable only through `unreal.execute` (see [`gateway-client-guide.md`](gateway-client-guide.md)). Phase 31+ remains the planned expansion area. Actions are already seeded through existing canonical tools in Phases 31-37, 39-41, 43, 45, 46 and 48 (each phase that gained actions since 0.6.0 names them under **New since 0.6.0**, often by other names than the planned ones, through the bridge plugins and domain packs); Phases 38, 42, 44 and 47 have none of their planned integrations.
 
 **What a checked box means here**: a ticked item means the action is **documented and backed by a capability record** in the current catalog. It is not a claim of universal live verification. `npm run test:unit` runs real TypeScript behaviour tests and mock-based tests alongside the source-contract gates, and `npm run test:params` audits declared parameters against the catalog and integration cases — none of that replaces running the integration suite (`npm test`) against a live Unreal editor. **Full platform and engine-version compatibility requires running the engine tests on each target**; the plugin declares support for UE 5.0-5.9 but most actions have only been exercised on a subset of those versions.
 
@@ -52,6 +52,8 @@ This roadmap outlines the comprehensive development plan for expanding the Unrea
 
 <a id="phase-02"></a>
 ## Phase 2: Graph & Logic Automation (Completed)
+
+**New since 0.6.0:** `manage_blueprint` reads a graph back as a program: `slice_function` and `slice_variable` (what a value depends on), `explain_function` and `explain_variable` (why something did not run); `manage_asset simplify_blueprint_graph` and `simplify_material_graph` make a graph smaller by equality saturation; `export_graph_ir`, `diff_graph_ir` and `apply_graph_ir` treat any node graph as one graph form; `control_editor fuzz_blueprint` tests a Blueprint with generated input; `manage_blueprint convert_actors_to_blueprint` and `set_blueprint_parent_class`.
 
 - [x] **Blueprint Graphs**: Add/remove nodes, pins, and properties (`manage_blueprint` graph actions).
 - [x] **Material Graphs**: Edit material expressions and connections (`manage_asset` material actions).
@@ -242,13 +244,14 @@ The following phases represent the comprehensive expansion to enable **full proj
 - [x] `bake_vertex_colors`: occlusion, edge, cavity and height masks
 - [x] `morphology` (fillets through a voxel grid)
 
-### 6.11 Additions on `dev` (not in 0.6.0)
+### 6.11 Additions since 0.6.0
 - [x] `check_manifold`, `repair_manifold` (`mode` auto, exact or remesh; an open sheet is given `solidifyThickness`) and `winding_number`, in the spatial core
 - [x] `mesh_boolean`: several operands chained into a new static mesh asset
 - [x] `compile_hard_surface`, `audit_hard_surface`: a CSG and subdivision program, proved against its exact SDF
 - [x] `compile_sculpt`: add, carve, inflate and paint strokes on a signed distance field
 - [x] `bake_mesh_maps`: normal, AO, curvature, bent normal, height, ID and base colour from a high mesh onto a low one
 - [x] `compile_texture_graph` (Texture Graph bridge plugin)
+- [x] `harden_mesh` (`manage_asset`): an imported mesh made sound for the engine, its source geometry repaired
 
 > **Note**: Geometry Collection for destruction is in Phase 46.1 (Chaos Destruction).
 
@@ -256,6 +259,8 @@ The following phases represent the comprehensive expansion to enable **full proj
 
 <a id="phase-07"></a>
 ## Phase 7: Skeletal Mesh & Rigging (Partial)
+
+**New since 0.6.0:** `animation_physics` `assemble_modular_rig`, `fit_skeleton`, `solve_skin_weights` and `audit_skin_weights`, `compile_stylized_rig` and `verify_stylized_rom`.
 
 **Goal**: Enable creation and editing of animated characters with proper rigs.
 
@@ -301,6 +306,8 @@ The following phases represent the comprehensive expansion to enable **full proj
 
 <a id="phase-08"></a>
 ## Phase 8: Advanced Material Authoring (Complete)
+
+**New since 0.6.0:** `manage_asset` `simplify_material_graph`, `find_equivalent_materials`, `suggest_material_functions`, `share_material_parents` and `calibrate_material_costs`; `build_environment compile_measured_material` fits a Substrate slab to a measured BRDF, with `audit_measured_material`.
 
 **Goal**: Full material creation and shader authoring capabilities.
 
@@ -352,6 +359,8 @@ The following phases represent the comprehensive expansion to enable **full proj
 <a id="phase-09"></a>
 ## Phase 9: Texture Generation & Processing (Complete)
 
+**New since 0.6.0:** `manage_asset export_texture`.
+
 **Goal**: Procedural texture creation and processing.
 
 **Tool**: `manage_asset`
@@ -388,6 +397,8 @@ The following phases represent the comprehensive expansion to enable **full proj
 
 <a id="phase-10"></a>
 ## Phase 10: Complete Animation System (Partial)
+
+**New since 0.6.0:** `animation_physics` `compile_ragdoll` and `prove_ragdoll`, `compile_physics_animation`, `compile_foot_lock`, `compile_squash_stretch`, `audit_locomotion`; facial animation (`make_lipsync`, `clean_facial_animation`, `retarget_facial_animation`, `bake_facial_layers`, `verify_facial_animation`); pose search and choosers (`create_pose_search_database`, `add_pose_search_entry`, `get_pose_search_database`, `get_chooser_table`).
 
 **Goal**: Full animation authoring from keyframes to state machines.
 
@@ -457,6 +468,8 @@ The following phases represent the comprehensive expansion to enable **full proj
 <a id="phase-11"></a>
 ## Phase 11: Complete Audio System (Complete)
 
+**New since 0.6.0:** `manage_audio` `compile_acoustics`, `bake_impulse_response`, `compile_impact_sound`, `compile_soundscape`, `compile_adaptive_music` and `compile_sweeteners`, each with its `audit_*`; `play_adaptive_music`, `set_music_state`, `play_sweeteners`, `analyze_music`; `set_sound_volume`, `set_sound_looping`, `set_subtitles`.
+
 **Goal**: Full audio authoring including MetaSounds.
 
 **Tool**: `manage_audio`
@@ -503,6 +516,8 @@ The following phases represent the comprehensive expansion to enable **full proj
 
 <a id="phase-12"></a>
 ## Phase 12: Complete Niagara VFX System (Partial)
+
+**New since 0.6.0:** `manage_effect` `create_niagara_hlsl_module` and `audit_niagara`; `make_sparse_volume` and `make_vertex_animation`, each with its `verify_*`; `compile_juice`, `audit_juice` and `measure_juice` (hit stop, shake and flash, measured in Play).
 
 **Goal**: Full Niagara system authoring.
 
@@ -555,6 +570,8 @@ The following phases represent the comprehensive expansion to enable **full proj
 <a id="phase-13"></a>
 ## Phase 13: Gameplay Ability System (GAS) (Partial)
 
+**New since 0.6.0:** `manage_gas` `get_live_gas_state` and `audit_gas`.
+
 **Goal**: Complete GAS implementation for abilities, effects, and attributes.
 
 **Tool**: `manage_gas`
@@ -600,6 +617,8 @@ The following phases represent the comprehensive expansion to enable **full proj
 <a id="phase-14"></a>
 ## Phase 14: Character & Movement System (Partial)
 
+**New since 0.6.0:** `manage_character` `tune_gameplay_camera` and `verify_gameplay_camera`, `compile_camera_envelope` and `audit_camera_envelope`.
+
 **Goal**: Complete character setup with advanced movement.
 
 **Tool**: `manage_character`
@@ -641,6 +660,8 @@ The following phases represent the comprehensive expansion to enable **full proj
 
 <a id="phase-15"></a>
 ## Phase 15: Combat & Weapons System (Partial)
+
+**New since 0.6.0:** `manage_combat` `compile_combat_feel`, `compile_weapon_handling` and `compile_boss_encounter`, each with its `audit_*`.
 
 **Goal**: Complete combat implementation.
 
@@ -698,6 +719,8 @@ The following phases represent the comprehensive expansion to enable **full proj
 
 <a id="phase-16"></a>
 ## Phase 16: Complete AI System (Complete)
+
+**New since 0.6.0:** proofs over the built navigation mesh (`manage_ai prove_reachable`, `verify_lock_and_key`, `verify_traversal`); `generate_flow_field`, `plan_racing_line` and `plan_crowd_schedule`, each with its `verify_*`, and `measure_racing_car`; `compile_squad_tactics` (soldiers that fight by an HTN plan), `compile_stealth` (guards that see by light and hear through walls) and `compile_companion`, each with its `audit_*`; `build_parkour_course`; `place_smart_objects` and `verify_smart_objects`; `verify_state_tree`, `verify_nne_model`, `get_live_ai_state`.
 
 **Goal**: Full AI pipeline with EQS, perception, and smart objects.
 
@@ -760,6 +783,8 @@ The following phases represent the comprehensive expansion to enable **full proj
 
 <a id="phase-17"></a>
 ## Phase 17: Inventory & Items System (Partial)
+
+**New since 0.6.0:** `manage_inventory audit_economy`.
 
 **Goal**: Complete inventory and item management.
 
@@ -866,6 +891,8 @@ The following phases represent the comprehensive expansion to enable **full proj
 <a id="phase-19"></a>
 ## Phase 19: Complete UI/UX System (Partial)
 
+**New since 0.6.0:** view models (`manage_blueprint` `add_widget_viewmodel`, `bind_widget_viewmodel`, `list_viewmodels`, `read_widget_viewmodels`, `remove_widget_viewmodel`, `set_field_notify`; UE 5.4 and later); `compile_diegetic_hud` and `compile_ui_theme`, each with its `audit_*`.
+
 **Goal**: Full UMG widget authoring capabilities.
 
 **Tool**: `manage_blueprint`
@@ -931,6 +958,8 @@ The following phases represent the comprehensive expansion to enable **full proj
 
 <a id="phase-20"></a>
 ## Phase 20: Networking & Multiplayer (Partial)
+
+**New since 0.6.0:** `manage_networking` `configure_iris` and `configure_lag_compensation`, each with its `verify_*`; `test_rollback`, `test_corrections`, `audit_replication` and `audit_input`.
 
 **Goal**: Complete networking and replication system.
 
@@ -1063,6 +1092,8 @@ The following phases represent the comprehensive expansion to enable **full proj
 
 <a id="phase-23"></a>
 ## Phase 23: World & Level Structure (Partial)
+
+**New since 0.6.0:** `manage_level_structure` `generate_dungeon` and `generate_scenario` (generated, then proved playable), `audit_arena`, `audit_world_partition`; `manage_blueprint compile_vertical_slice` and `audit_vertical_slice` (keys, treasures and goals placed where the level still plays through); `manage_level set_current_level` and `move_actors_to_level`.
 
 **Goal**: Complete level and world management.
 
@@ -1205,6 +1236,8 @@ The following phases represent the comprehensive expansion to enable **full proj
 <a id="phase-27"></a>
 ## Phase 27: PCG Framework (Complete)
 
+**New since 0.6.0:** `manage_pcg` `compile_biome`, `verify_biome` and `decompile_placement` (a placement read back as rules).
+
 **Goal**: Complete procedural content generation.
 
 **Tool**: `manage_pcg`
@@ -1248,6 +1281,8 @@ The following phases represent the comprehensive expansion to enable **full proj
 
 <a id="phase-28"></a>
 ## Phase 28: Environment Systems (Complete)
+
+**New since 0.6.0:** `build_environment` compiles whole pieces of a world and judges them: `compile_terrain`, `compile_vegetation`, `compile_weather_cycle`, `compile_building`, `compile_interior` and `place_decals`, each with its `audit_*`; `compile_floor_plan`, `compile_city_block`, `compile_weathering`, `generate_rivers`, `plan_road_network`; lanes and traffic (`build_lane_graph`, `verify_lane_graph`, `simulate_traffic`, `populate_lanes`, `verify_lane_agents`; ZoneGraph bridge plugin); water (`fit_buoyancy`, `setup_swimming`, `verify_water`, `verify_underwater`).
 
 **Goal**: Complete environment (sky, weather, water).
 
@@ -1310,6 +1345,8 @@ The following phases represent the comprehensive expansion to enable **full proj
 <a id="phase-29"></a>
 ## Phase 29: Advanced Lighting & Rendering (Code Complete; Live Verification Pending)
 
+**New since 0.6.0:** `build_environment` `compile_lighting_mood`, `compile_volumetric_lighting`, `compile_archviz_views`, and the looks held to the drawn frame, `compile_toon_look`, `compile_glass` and `compile_measured_material`, each with its `audit_*`; `configure_upscaler` and `verify_upscaler`; `predict_streaming`; `inspect audit_rendering`, `audit_style`, `compile_store_shots` and `audit_store_shots`.
+
 **Goal**: Complete lighting and post-processing.
 
 **Tool**: `build_environment` exposes the rendering actions, with seeded `manage_asset` and `manage_level_structure` support for render targets and volumes. The native bridge routes the public `build_environment` actions through the internal `manage_render` domain.
@@ -1369,6 +1406,8 @@ The following phases represent the comprehensive expansion to enable **full proj
 <a id="phase-30"></a>
 ## Phase 30: Cinematics & Media (Complete)
 
+**New since 0.6.0:** `manage_sequence` `compile_coverage` (camera setups and cuts under the continuity rules), `compile_camera_path` and `audit_camera_path` (one-take moves), `audit_sequence`, `verify_replay` and `fix_replay_coverage`; `create_render_job` can compile a Movie Render Graph.
+
 **Goal**: Complete sequencer and media capabilities.
 
 **Tool**: `manage_sequence` expanded with movie-render and media actions.
@@ -1422,13 +1461,13 @@ The following phases represent the comprehensive expansion to enable **full proj
 <a id="phase-31"></a>
 ## Phase 31: Data & Persistence (Partial)
 
-**On `dev` (not in 0.6.0):** `manage_asset create_data_asset` (any DataAsset class); `system_control compile_save_system`, `audit_save_system` and `audit_save_games` (versioned saves written as Blueprints, then checked); `manage_gas register_gameplay_tags`; the project's budget manifest, `enginewire.manifest.json` (`system_control get_budgets`, `set_budgets`, `audit_budgets`, `allocate_budgets`).
+**New since 0.6.0:** `manage_asset create_data_asset` (any DataAsset class); `system_control compile_save_system`, `audit_save_system` and `audit_save_games` (versioned saves written as Blueprints, then checked); `manage_gas register_gameplay_tags`; data registries over data tables (`manage_asset` `create_data_registry`, `get_data_registry`, `list_data_registries`); the project's budget manifest, `enginewire.manifest.json` (`system_control get_budgets`, `set_budgets`, `audit_budgets`, `allocate_budgets`).
 
 **Goal**: Complete data management and save systems.
 
 **Tools**: Planned data, save, gameplay-tag, and config capability families; current project-setting baseline lives on `system_control`.
 
-**Status**: `get_project_settings` and `set_project_setting` (`system_control`) and the data-table family are documented and catalog-backed. `create_data_asset` (`manage_asset`, any DataAsset class) is catalog-backed on `dev`. Primary data assets, save slots, gameplay tags, and expanded config hierarchy actions remain planned. The capabilities named under **On `dev`** above cover parts of it under their own names; the checklist below still names the planned surface.
+**Status**: `get_project_settings` and `set_project_setting` (`system_control`) and the data-table family are documented and catalog-backed. `create_data_asset` (`manage_asset`, any DataAsset class) is catalog-backed since 0.6.1. Primary data assets, save slots, gameplay tags, and expanded config hierarchy actions remain planned. The capabilities named under **New since 0.6.0** above cover parts of it under their own names; the checklist below still names the planned surface.
 
 ### 31.1 Data Assets
 - [x] `create_data_asset` (`manage_asset`, any DataAsset class)
@@ -1473,13 +1512,13 @@ The following phases represent the comprehensive expansion to enable **full proj
 <a id="phase-32"></a>
 ## Phase 32: Build & Deployment (Partial)
 
-**On `dev` (not in 0.6.0):** `system_control audit_ship_readiness` (mobile, console, XR, WebGPU), `verify_platform` (materials compiled for each targeted shader platform), `bundle_pipeline_cache`, `remove_build_output`, `verify_build_distribution` (UBA and Horde), `make_ugc_pack` and `verify_ugc_pack`; `manage_networking make_hotfix` and `verify_hotfix`.
+**New since 0.6.0:** `system_control audit_ship_readiness` (mobile, console, XR, WebGPU), `verify_platform` (materials compiled for each targeted shader platform), `bundle_pipeline_cache`, `remove_build_output`, `verify_build_distribution` (UBA and Horde), `make_ugc_pack` and `verify_ugc_pack`; `manage_networking make_hotfix` and `verify_hotfix`.
 
 **Goal**: Complete build pipeline and packaging.
 
 **Tool**: `system_control` for current `run_ubt`; expanded build/deployment capability remains planned.
 
-**Status**: Baseline UBT execution (`system_control.run_build`), project packaging (`system_control.package_project` / `package_status` / `launch_build`), asset validation (`system_control.validate_assets`) and plugin enable/disable/list (`system_control.list_plugins` / `enable_plugin` / `disable_plugin`) are documented and catalog-backed. Cooking, platform signing, chunking, build-target and settings authoring, plugin-status inspection, and encryption/compression remain planned. The ticked `run_ubt` line is the legacy spelling of `run_build`; there is no separate `run_ubt` capability. The capabilities named under **On `dev`** above cover parts of it under their own names; the checklist below still names the planned surface.
+**Status**: Baseline UBT execution (`system_control.run_build`), project packaging (`system_control.package_project` / `package_status` / `launch_build`), asset validation (`system_control.validate_assets`) and plugin enable/disable/list (`system_control.list_plugins` / `enable_plugin` / `disable_plugin`) are documented and catalog-backed. `get_plugin_info` (`system_control`: one plugin's descriptor, enabled state, modules, dependencies and dependents) is catalog-backed since 0.6.1. Cooking, platform signing, chunking, build-target and settings authoring, and encryption/compression remain planned. The ticked `run_ubt` line is the legacy spelling of `run_build`; there is no separate `run_ubt` capability. The capabilities named under **New since 0.6.0** above cover parts of it under their own names; the checklist below still names the planned surface.
 
 ### 32.1 Build Pipeline
 - [x] `run_ubt` (baseline)
@@ -1514,7 +1553,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 ### 32.4 Plugins
 - [x] `list_plugins` (`system_control.list_plugins`)
 - [x] `enable_plugin`, `disable_plugin` (the `system_control` plugin management family)
-- [ ] `get_plugin_status`
+- [x] `get_plugin_status` (`system_control.get_plugin_info`)
 - [ ] `configure_plugin_settings`
 
 ---
@@ -1522,13 +1561,13 @@ The following phases represent the comprehensive expansion to enable **full proj
 <a id="phase-33"></a>
 ## Phase 33: Testing & Quality (Partial)
 
-**On `dev` (not in 0.6.0):** play tests kept from `options.expect` (`control_editor run_play_tests`, `list_play_tests`, `delete_play_test`; each also the Automation test `EngineWire.Generated.<id>`), `control_editor start_video_capture` and its stop and status, `manage_ai run_bot_playtest`, `system_control read_profile`, `analyze_trace` and `analyze_crashes`, `inspect capture_look`, `diff_look` and `compare_images` (FLIP), `system_control reprove`, and an audit or verifier beside most compilers (over a hundred `audit_*`, `verify_*` and `test_*` capabilities).
+**New since 0.6.0:** play tests kept from `options.expect` (`control_editor run_play_tests`, `list_play_tests`, `delete_play_test`; each also the Automation test `EngineWire.Generated.<id>`), `control_editor start_video_capture` and its stop and status, `manage_ai run_bot_playtest`, `system_control read_profile` and `analyze_crashes`, `inspect capture_look`, `diff_look` and `compare_images` (FLIP), `system_control reprove` and `query_result` (questions about a list too long for one reply), and an audit or verifier beside most compilers (over a hundred `audit_*`, `verify_*` and `test_*` capabilities).
 
 **Goal**: Complete testing and profiling infrastructure.
 
 **Tools**: `system_control` for current baseline testing/profiling/validation; expanded test/profiling/validation actions are planned.
 
-**Status**: `run_tests`, `validate_assets`, and the Unreal Insights trace workflow are implemented on `system_control`. The checklist below tracks the broader named action surface still planned unless marked complete. The capabilities named under **On `dev`** above cover parts of it under their own names; the checklist below still names the planned surface.
+**Status**: `run_tests`, `validate_assets`, and the Unreal Insights trace workflow are implemented on `system_control`. The checklist below tracks the broader named action surface still planned unless marked complete. The capabilities named under **New since 0.6.0** above cover parts of it under their own names; the checklist below still names the planned surface.
 
 ### 33.1 Automation Testing
 - [x] `run_tests`
@@ -1572,16 +1611,16 @@ The following phases represent the comprehensive expansion to enable **full proj
 <a id="phase-34"></a>
 ## Phase 34: Editor Utilities (Partial)
 
-**On `dev` (not in 0.6.0):** agents sharing one editor: `system_control lease`, `agent_changes`, `rollback_agent` and `branch`; `manage_asset acquire_asset_locks`, `verify_asset_locks` and `release_asset_locks` (source control, all or none).
+**New since 0.6.0:** agents sharing one editor: `system_control lease`, `agent_changes`, `rollback_agent` and `branch`; `manage_asset acquire_asset_locks`, `verify_asset_locks` and `release_asset_locks` (source control, all or none), `preflight_submit`; whole-project audits in Datalog (`manage_asset audit_project`). Actors: `control_actor` `align_actors`, `distribute_actors`, `snap_to_grid`, `lock_actors`, `randomize_transforms`, `replace_actors`, `learn_layout_style`, `suggest_companions`. Plugins and code: `system_control` `create_plugin`, `remove_plugin`, `list_game_features`, `set_game_feature_active`, `list_cpp_classes`, `read_cpp_class`, `edit_cpp_class`, `remove_cpp_class`. The record of what was done: `read_ledger`, `verify_ledger`, `prove_ledger`, `mine_write_contracts`, `list_write_contracts`. The editor itself: `control_editor` `read_editor_ui`, `set_selected_actors`, `epic_mcp_status`; `inspect` `query_world`, `describe_engine_roles`, `get_console_variables`. Working state: `system_control` `snapshot_objects`, `check_reload`, `read_output_file`, `propose_recipe`, `list_capability_gaps`, `fit_frame_budget`, `texture_residency`, `set_project_thumbnail`. The server: `manage_tools` `get_playbook`, `cancel_task`, `list_extensions`, consent windows (`list_consent_windows`, `revoke_consent_window`) and remote access for cloud AI apps (`get_remote_access`, `create_connect_link`, `list_remote_apps`, `revoke_remote_app`).
 
 **Goal**: Complete editor automation.
 
 **Tools**: `control_editor` for viewport/mode configuration and the Epic Toolset Registry, `inspect` for the selection read, `control_actor` for actor groups, `animation_physics` for physical materials and `manage_blueprint` for implementing an interface; the rest of this phase is planned and has no parent tool.
 
-**Status**: Only the ticked items below (34.1 `set_editor_mode`, 34.3 `get_selected_actors` and `group_actors`, 34.5 `create_physical_material`, 34.8 `implement_interface`, 34.9 toolsets) are documented and catalog-backed. Everything unticked in 34.1-34.8 is planned. The capabilities named under **On `dev`** above cover parts of it under their own names; the checklist below still names the planned surface.
+**Status**: Only the ticked items below (34.1 `set_editor_mode`, 34.3 `get_selected_actors` and `group_actors`, 34.5 `create_physical_material`, 34.8 `implement_interface`, 34.9 toolsets) are documented and catalog-backed. Everything unticked in 34.1-34.8 is planned. The capabilities named under **New since 0.6.0** above cover parts of it under their own names; the checklist below still names the planned surface.
 
 ### 34.1 Editor Modes
-- [x] `set_editor_mode` (place, paint, landscape, foliage, mesh_paint; `control_editor.configure_viewport` setting `editor_mode`)
+- [x] `set_editor_mode` (`EM_Default`, `EM_Placement`, `EM_Landscape`, `EM_Foliage`, `EM_MeshPaint` or any registered mode id; `control_editor.configure_viewport` setting `editor_mode`)
 - [ ] `configure_editor_preferences`
 - [ ] `set_grid_settings`, `set_snap_settings`
 - [ ] `manage_editor_layouts`
@@ -1654,11 +1693,11 @@ The following phases represent the comprehensive expansion to enable **full proj
 <a id="phase-35"></a>
 ## Phase 35: Additional Gameplay Systems (Partial)
 
-**On `dev` (not in 0.6.0):** `manage_sequence verify_photo_mode`; `manage_ai verify_quests` and `manage_interaction verify_dialogue`; `manage_asset audit_localization`; `manage_level_structure build_hlods`; `manage_blueprint compile_wanted_system`, `manage_ai compile_stealth` and `compile_companion`, each with its audit.
+**New since 0.6.0:** `manage_sequence verify_photo_mode`; `manage_ai verify_quests` and `manage_interaction verify_dialogue`; `manage_asset audit_localization`; `manage_level_structure build_hlods`; `manage_blueprint compile_wanted_system`, `manage_ai compile_stealth` and `compile_companion`, each with its audit; `manage_blueprint compile_digital_twin` and `audit_digital_twin` (level actors that follow live MQTT data).
 
 **Goal**: Common gameplay patterns and systems.
 
-**Status**: Mostly planned. HLOD layer creation/configuration is already seeded through `manage_level_structure.configure_hlod_layer`. The capabilities named under **On `dev`** above cover parts of it under their own names; the checklist below still names the planned surface.
+**Status**: Mostly planned. HLOD layer creation/configuration is already seeded through `manage_level_structure.configure_hlod_layer`. The capabilities named under **New since 0.6.0** above cover parts of it under their own names; the checklist below still names the planned surface.
 
 ### 35.1 Targeting System
 - [ ] `create_targeting_component`
@@ -1740,7 +1779,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 <a id="phase-36"></a>
 ## Phase 36: Character & Avatar Plugins (Partial)
 
-**On `dev` (not in 0.6.0):** `animation_physics` `make_groom`, `bind_groom`, `verify_groom` (Groom); `make_customizable_object`, `verify_customizable_object` (Mutable); `compile_rig_profile`, `process_face_performance`, `verify_rig_performance` (RigLogic and MetaHuman DNA); `manage_character audit_metahuman`.
+**New since 0.6.0:** `animation_physics` `make_groom`, `bind_groom`, `verify_groom` (Groom); `make_customizable_object`, `verify_customizable_object` (Mutable); `compile_rig_profile`, `process_face_performance`, `verify_rig_performance` (RigLogic and MetaHuman DNA); `manage_character audit_metahuman`.
 
 ### 36.1 MetaHuman
 - [ ] `import_metahuman`, `list_available_metahumans`, `spawn_metahuman_actor`
@@ -1775,7 +1814,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 <a id="phase-37"></a>
 ## Phase 37: Asset & Content Plugins (Partial)
 
-**On `dev` (not in 0.6.0):** `manage_asset verify_usd`, `open_usd_stage` and `sync_usd_stage` (USD bridge plugins); `audit_import` and `clean_import` (what an import left wrong, and its repair).
+**New since 0.6.0:** `manage_asset verify_usd`, `open_usd_stage` and `sync_usd_stage` (USD bridge plugins); `audit_import` and `clean_import` (what an import left wrong, and its repair).
 
 ### 37.1 Quixel Bridge / Megascans / Fab
 
@@ -1796,8 +1835,8 @@ paths exist and they are **not** equivalent:
 
 Limitations that survive both paths: no USD stage authoring (37.3 is planned),
 no Alembic/groom, no `.pak` creation or chunking, post-import tuning
-(`configure_import_settings`, `set_lod_generation`, `configure_nanite_import`,
-`configure_virtual_texture`) is planned, MetaHuman listings are refused, and the
+(`configure_import_settings`, `set_lod_generation`, `configure_nanite_import`)
+is planned, MetaHuman listings are refused, and the
 Fab HTTP endpoints used are Epic's private `/i/` namespace — observed directly
 but not a published contract, so they can change without notice.
 
@@ -1877,11 +1916,11 @@ does against an authenticated plugin — no credential handling here at all:
       instead of a raw package copy, so the listing's import settings apply
 - [ ] `connect_to_bridge`, `filter_by_category`, `filter_by_biome`
 
-Still open, and genuinely useful — post-import tuning of migrated content:
+Post-import tuning of migrated content. The two ticked actions are already
+there; the rest is still open, and genuinely useful:
 
-- [ ] `configure_import_settings`, `set_lod_generation`,
-      `set_material_blend_mode`, `configure_nanite_import`,
-      `configure_virtual_texture`
+- [x] `set_material_blend_mode` (`manage_asset.set_blend_mode`), `configure_virtual_texture` (`manage_asset.configure_virtual_texture`)
+- [ ] `configure_import_settings`, `set_lod_generation`, `configure_nanite_import`
 
 ### 37.2 Interchange Framework
 - [ ] `create_interchange_pipeline`, `add_pipeline_step`, `configure_pipeline_settings`
@@ -1967,7 +2006,7 @@ Still open, and genuinely useful — post-import tuning of migrated content:
 <a id="phase-39"></a>
 ## Phase 39: Motion Capture & Live Link Plugins (Partial)
 
-**On `dev` (not in 0.6.0):** `manage_sequence` `bind_live_link_subject`, `verify_live_link` (Live Link); `animation_physics process_face_performance` (a MetaHuman Performance from a sound wave, through MetaHuman Animator's audio pipeline).
+**New since 0.6.0:** `manage_sequence` `bind_live_link_subject`, `verify_live_link` (Live Link); `animation_physics process_face_performance` (a MetaHuman Performance from a sound wave, through MetaHuman Animator's audio pipeline).
 
 ### 39.1 Live Link (Core)
 - [ ] Sources: `add_livelink_source`, `remove_livelink_source`, `list_livelink_sources`, `configure_livelink_source`
@@ -2006,7 +2045,7 @@ Still open, and genuinely useful — post-import tuning of migrated content:
 <a id="phase-40"></a>
 ## Phase 40: Virtual Production Plugins (Partial)
 
-**On `dev` (not in 0.6.0):** `manage_sequence` `make_ndisplay_config`, `verify_ndisplay_config` (nDisplay); `patch_dmx_fixtures`, `verify_dmx_library` (DMX).
+**New since 0.6.0:** `manage_sequence` `make_ndisplay_config`, `verify_ndisplay_config` (nDisplay); `patch_dmx_fixtures`, `verify_dmx_library` (DMX).
 
 ### 40.1 nDisplay
 - [ ] Cluster: `create_ndisplay_config`, `add_cluster_node`, `configure_cluster_node`, `set_primary_node`
@@ -2066,7 +2105,7 @@ Still open, and genuinely useful — post-import tuning of migrated content:
 <a id="phase-41"></a>
 ## Phase 41: XR Plugins (VR/AR/MR) (Partial)
 
-**On `dev` (not in 0.6.0):** `system_control` `configure_xr` (the XR template's project choices: single-pass stereo, forward shading, MSAA) and `verify_xr` (what keeps a project from working on a headset).
+**New since 0.6.0:** `system_control` `configure_xr` (the XR template's project choices: single-pass stereo, forward shading, MSAA) and `verify_xr` (what keeps a project from working on a headset).
 
 ### 41.1 OpenXR
 - [ ] System: `get_openxr_runtime_name`, `configure_openxr_settings`
@@ -2149,7 +2188,7 @@ Still open, and genuinely useful — post-import tuning of migrated content:
 <a id="phase-43"></a>
 ## Phase 43: Online Services Plugins (Partial)
 
-**On `dev` (not in 0.6.0):** `manage_networking` `configure_online_services`, `verify_online_services`, `test_matchmaking` (a second player joining in a networked Play), `make_hotfix`, `verify_hotfix` (LiveOps hotfixes).
+**New since 0.6.0:** `manage_networking` `configure_online_services`, `verify_online_services`, `test_matchmaking` (a second player joining in a networked Play), `make_hotfix`, `verify_hotfix` (LiveOps hotfixes).
 
 ### 43.1 Online Subsystem (Core)
 - [ ] `get_online_subsystem`, `configure_default_subsystem`
@@ -2300,7 +2339,7 @@ Still open, and genuinely useful — post-import tuning of migrated content:
 <a id="phase-46"></a>
 ## Phase 46: Physics & Destruction Plugins (Partial)
 
-**On `dev` (not in 0.6.0):** `animation_physics` `make_destructible`, `verify_destruction`, `test_collapse` (Chaos Destruction, with PlanarCut's Voronoi cuts); `record_sim_cache`, `verify_sim_cache`, `compare_sim_cache` (Chaos Caching); `make_flesh_asset`, `verify_flesh_asset` (Chaos Flesh); `make_cloth_asset`, `make_cloth_dataflow` (Chaos Cloth assets); `compile_vehicle`, `audit_vehicle` (Chaos Vehicles).
+**New since 0.6.0:** `animation_physics` `make_destructible`, `verify_destruction`, `test_collapse` (Chaos Destruction, with PlanarCut's Voronoi cuts); `record_sim_cache`, `verify_sim_cache`, `compare_sim_cache` (Chaos Caching); `make_flesh_asset`, `verify_flesh_asset` (Chaos Flesh); `make_cloth_asset`, `make_cloth_dataflow` (Chaos Cloth assets); `compile_vehicle`, `audit_vehicle` (Chaos Vehicles). Forces solved and then checked: `compile_flight`, `compile_orbits`, `compile_fire_spread`, `compile_soil_sinkage`, `compile_weather_surfaces` and `compile_physics_puzzle`, each with its `audit_*`; `verify_cloth_asset` and `verify_cloth_dataflow`.
 
 ### 46.1 Chaos Destruction
 - [ ] Collection: `create_geometry_collection`, `add_geometry_to_collection`, `remove_geometry_from_collection`
@@ -2340,7 +2379,7 @@ Still open, and genuinely useful — post-import tuning of migrated content:
 
 **Tool**: **none**. `manage_accessibility` does not exist as a canonical parent tool — the current catalog has 23 parent tools and accessibility is not among them. The name is a placeholder for a future capability family, not a shipping surface.
 
-**Status**: **Nothing in this phase is implemented.** All 37 listed items in 47.1-47.6 are unticked because the catalog contains no accessibility capability. Related on `dev`: `manage_blueprint compile_ui_theme` solves a UI theme's text contrast to WCAG (in OKLCH) and `audit_ui_theme` checks it; neither is an accessibility setting a player changes.
+**Status**: **Nothing in this phase is implemented.** All 37 listed items in 47.1-47.6 are unticked because the catalog contains no accessibility capability. Related, new since 0.6.0: `manage_blueprint compile_ui_theme` solves a UI theme's text contrast to WCAG (in OKLCH) and `audit_ui_theme` checks it; neither is an accessibility setting a player changes.
 
 ### 47.1 Visual Accessibility
 - [ ] `create_colorblind_filter` (protanopia, deuteranopia, tritanopia)
@@ -2396,13 +2435,13 @@ Still open, and genuinely useful — post-import tuning of migrated content:
 <a id="phase-48"></a>
 ## Phase 48: Modding & UGC System (Partial)
 
-**On `dev` (not in 0.6.0):** `system_control` `make_ugc_pack`, `verify_ugc_pack` (mod and DLC content plugins).
+**New since 0.6.0:** `system_control` `make_ugc_pack`, `verify_ugc_pack` (mod and DLC content plugins).
 
 **Goal**: Enable mod support and user-generated content within Unreal Engine.
 
 **Tool**: **none**. `manage_modding` does not exist as a canonical parent tool — the current catalog has 23 parent tools and modding is not among them (see [`action-reference.generated.md`](action-reference.generated.md) for the authoritative list). The name below is a placeholder for a future capability family, not a shipping surface.
 
-**Status**: None of the 32 listed items in 48.1-48.6 is implemented as listed: the catalog has no pak loading, mod discovery, asset override, mod SDK, sandbox or Steam Workshop action. What exists on `dev` is the content side named above: `make_ugc_pack` makes a mod or DLC content plugin and `verify_ugc_pack` checks one; it does not tick any item below. This phase is scope to preserve, not a status to report.
+**Status**: None of the 32 listed items in 48.1-48.6 is implemented as listed: the catalog has no pak loading, mod discovery, asset override, mod SDK, sandbox or Steam Workshop action. What exists is the content side named above: `make_ugc_pack` makes a mod or DLC content plugin and `verify_ugc_pack` checks one; it does not tick any item below. This phase is scope to preserve, not a status to report.
 
 ### 48.1 Pak/Mod Loading
 - [ ] `configure_mod_loading_paths`
@@ -2472,24 +2511,24 @@ Still open, and genuinely useful — post-import tuning of migrated content:
 | Data & Persistence (31) | 1 | Seeded, mostly planned | ~50 |
 | Build & Deploy (32) | 1 | Seeded, mostly planned | ~35 |
 | Testing & Quality (33) | 1 | Seeded, mostly planned | ~35 |
-| Editor Utilities (34) | 1 | Partial (34.1, 34.3 and 34.9 contain shipped items) | ~60 |
+| Editor Utilities (34) | 1 | Partial (34.1, 34.3, 34.5, 34.8 and 34.9 contain shipped items) | ~60 |
 | Additional Systems (35) | 1 | Seeded, mostly planned | ~80 |
-| Plugin: Character (36) | 1 | Planned | ~60 |
+| Plugin: Character (36) | 1 | Seeded since 0.6.0, rest planned | ~60 |
 | Plugin: Asset/Content (37) | 1 | Seeded (37.1 only), rest planned | ~150 |
 | Plugin: Audio Middleware (38) | 1 | Planned | ~80 |
-| Plugin: Motion Capture (39) | 1 | Planned | ~70 |
-| Plugin: Virtual Production (40) | 1 | Planned | ~150 |
-| Plugin: XR (41) | 1 | Planned | ~150 |
+| Plugin: Motion Capture (39) | 1 | Seeded since 0.6.0, rest planned | ~70 |
+| Plugin: Virtual Production (40) | 1 | Seeded since 0.6.0, rest planned | ~150 |
+| Plugin: XR (41) | 1 | Seeded since 0.6.0, rest planned | ~150 |
 | Plugin: AI/NPC (42) | 1 | Planned | ~30 |
-| Plugin: Online Services (43) | 1 | Planned | ~160 |
+| Plugin: Online Services (43) | 1 | Seeded, mostly planned | ~160 |
 | Plugin: Streaming (44) | 1 | Planned | ~50 |
 | Plugin: Utilities (45) | 1 | Partial (45.1 Python and 45.6 shared mesh conversion) | ~100 |
-| Plugin: Physics/Destruction (46) | 1 | Planned | ~80 |
+| Plugin: Physics/Destruction (46) | 1 | Seeded since 0.6.0, rest planned | ~80 |
 | Accessibility (47) | 1 | Planned | ~40 |
-| Modding & UGC (48) | 1 | Planned — nothing implemented | ~25 |
+| Modding & UGC (48) | 1 | Seeded since 0.6.0 (content packs only), rest planned | ~25 |
 | **TOTAL** | **48** | | **~2,825 (planning estimate)** |
 
-The Partial phases identify gaps in the current catalog, whether the proposed action was removed or never offered under that name. Phases 31-35, 37 and 45 have some implemented actions on existing canonical tools, but their expanded roadmap scope remains planned; Phase 48 has none. A "Complete" phase describes the documented scope, not live-test coverage across every engine version.
+The Partial phases identify gaps in the current catalog, whether the proposed action was removed or never offered under that name. Phases 31-37, 39-41, 43, 45, 46 and 48 have some implemented actions on existing canonical tools, but their expanded roadmap scope remains planned; Phases 38, 42, 44 and 47 have none. A "Complete" phase describes the documented scope, not live-test coverage across every engine version.
 
 ## What This Enables
 

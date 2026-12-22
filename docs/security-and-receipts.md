@@ -457,14 +457,16 @@ on an empty history still finds a reset that took its steps
 callers, so one script's steps never stand in the way of another's rollback,
 and a failed script is offered for deletion only the assets its own run made.
 
-A file a caller places on disk (a report, a screenshot, a thumbnail, a snapshot,
-a heightmap, an exported object, capture passes) is resolved by
-`McpResolveProjectFilePath`: inside the project, no device name, no link on the
-way. The write itself goes through `McpWriteProjectFile`, which opens the file
-first and refuses it when the opened file is not that path, so a link made
-between the check and the write cannot carry it outside the project. Files an
-engine exporter opens itself (`export_mesh`, Movie Render Queue output) are
-resolved the same way but written by the engine.
+A file a caller places on disk (a report, a screenshot, a thumbnail, an
+environment snapshot, a heightmap, an exported object, capture passes) is
+resolved by `McpResolveProjectFilePath`: inside the project, no device name, no
+link on the way. The write itself goes through `McpWriteProjectFile`, which
+opens the file first and refuses it when the opened file is not that path, so a
+link made between the check and the write cannot carry it outside the project.
+A file an engine exporter opens itself is checked before the engine writes it:
+`export_mesh`'s is resolved the same way, and Movie Render Queue output must lie
+under the project's `Saved` folder, with no `..` segment and no link on the way
+(`McpSequencePathSecurity::ValidateLocalPath`).
 
 ## Scoped tokens and quota
 

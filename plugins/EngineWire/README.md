@@ -170,7 +170,7 @@ Both routes negotiate MCP protocol versions `2025-11-25`, `2025-06-18` and `2025
 | **Capability Token** | empty | Your own token; the stdio proxy does not read the settings, so give it the same value as `MCP_AUTOMATION_CAPABILITY_TOKEN`. When empty, the plugin generates one in `Saved/MCP/capability-token`. |
 | **Allow Non Loopback** | off | Let the WebSocket listener bind a LAN **Listen Host** (with **Require Capability Token** and **Enable Tls** on). The native server never leaves this machine: with a LAN **Listen Host** it falls back to `127.0.0.1` while this is off and does not start while it is on, so keep **Listen Host** on loopback to use native MCP |
 | **Enable TLS** | off | `wss://` for the WebSocket listener, from PEM certificate and key files. UE 5.7 and later; on earlier engines a TLS listener refuses every connection |
-| **Max Client Requests / Tool Calls Per Minute** | `600` / `120` | Native HTTP limits per session; `0` disables |
+| **Max Client Requests / Tool Calls Per Minute** | `600` / `120` | Native HTTP limits per client, not per session: a client's sessions share one count, and an app signed in through remote access has one count for all its sessions; `0` disables |
 | **Max Messages / Automation Requests Per Minute** | `0` (off) | WebSocket limits per client |
 | **Scoped Capability Tokens** | none | More tokens, each held to some scopes (read, write, destructive), folders and projects, with per-minute quotas; a caller held to folders sees and changes only what lies inside them |
 | **Allow Consent Windows** | off | Let the consent form allow a capability under one folder for a few calls or minutes (never elevated consent or Admin), confirmed in the editor by default |
@@ -197,7 +197,7 @@ Every setting, including the Movie Render Queue and Take Recorder limits: [Confi
 - **Capability token, on by default.** The plugin generates a random 32-byte token per project at `<Project>/Saved/MCP/capability-token` and compares it in constant time on both routes. A token typed into **Capability Token** overrides the file. Delete the file and restart the editor to rotate it. Scoped tokens hold a caller to some scopes, folders and projects.
 - **Consent for destructive work.** Deletes and some other writes need a per-call consent grant, which the plugin checks itself.
 - **Receipt ledger.** Every `execute` through the gateway that reaches the editor, and every one the policy refuses, is kept in a tamper-evident log under `Saved/EngineWire/Ledger` that holds no parameter values. A failed append does not fail the call, so a call can go unrecorded when the log cannot be written.
-- **Guard rails.** Asset paths are limited to `/Game`, `/Engine`, `/Script`, `/Temp`, `/Niagara` and the content mounts the editor reports; console commands that chain or quit the editor are blocked; file paths are checked for traversal and symbolic links; automation cannot change the plugin's own settings.
+- **Guard rails.** Asset paths are limited to `/Game`, `/Engine`, `/Script`, `/Temp`, `/Niagara` and the content mounts the editor reports; console commands that chain or quit the editor are blocked; file paths are checked for traversal, and for symbolic-link components wherever the shared project-file resolver takes them; automation cannot change the plugin's own settings.
 - **TLS** for the WebSocket listener, and **rate limits** on both routes.
 
 Local file paths are checked for traversal and symbolic-link components when accepted and again immediately before media open or render start. The trusted boundary is the editor's operating-system user: a process that can change that user's project files is already able to alter editor inputs, and is outside the threat model of a remote client.
@@ -214,7 +214,7 @@ More: [Security](https://github.com/ChiR24/Unreal_mcp/wiki/Security). Report vul
 | *"Engine modules cannot be compiled at runtime"* | Build the Editor target once in your IDE, then reopen the project |
 | Status bar reads **`MCP off`** | The native HTTP server is off (Fab's 0.6.0 build ships that way): tick **Enable Native MCP Server** and restart the editor |
 | **401** from the native server | The `X-MCP-Capability-Token` header is missing or wrong. Copy `Saved/MCP/capability-token` again, without a trailing newline. |
-| stdio server answers `NOT_CONNECTED` or `TOKEN_REFUSED` | `NOT_CONNECTED`: keep the editor open with the plugin loaded and the native server on. `TOKEN_REFUSED` (on a released 0.6 package, `NOT_CONNECTED` ending in `initialize answered HTTP 401`): the editor refused the token the server sent; point `UE_PROJECT_PATH` at the open project |
+| stdio server answers `NOT_CONNECTED` or `TOKEN_REFUSED` | `NOT_CONNECTED`: keep the editor open with the plugin loaded and the native server on. `TOKEN_REFUSED` (before 0.6.1-beta-c, `NOT_CONNECTED` ending in `initialize answered HTTP 401`): the editor refused the token the server sent; point `UE_PROJECT_PATH` at the open project |
 | Build errors after an update | Close the editor, delete the plugin's `Binaries/` and `Intermediate/` folders, regenerate project files and rebuild |
 
 More cases: [Troubleshooting](https://github.com/ChiR24/Unreal_mcp/wiki/Troubleshooting).

@@ -184,7 +184,8 @@ Top level (anything else is `INVALID_RECIPE`):
 - `defaultValue`: a JSON scalar is the value's export text (`30`, `true`, `"Idle"`); a JSON array
   sets an array. A map or set default is its export text as a string, the form inspect_object
   prints (get_property returns a map as a JSON object and a set as a JSON array instead), e.g.
-  `"((\"Potion\", 0.5),(\"Sword\", 3.0))"` for `Map:Name,Float`. A default the property
+  `"((\"Potion\", 0.500000),(\"Sword\", 3.000000))"` for `Map:Name,Float` (the engine prints a float
+  with six decimals). A default the property
   cannot import, on a new variable (checked by add_variable itself, which then adds nothing) or an
   existing one, is `DEFAULT_NOT_APPLIED` and rolls back. The compiler alone would only warn and
   keep the zero value.
@@ -545,7 +546,7 @@ Each member step compiles once (variables, dispatchers, functions), plus the fin
 
 Handler (`Domains/Blueprint/Gameplay/McpBPBehaviourPlans.cpp`, the last branch of `PlanBehaviour`, run by
 `McpBPAddBehaviour.cpp`): refuse a Blueprint that is not a Character and a `sprintSpeed` of 0 or less before
-anything else; default `key` to LeftShift; fill SprintSpeed; pass `""` for InputAction and MappingContext
+anything else; default `key` to LeftShift and `sprintSpeed` to 1000; fill SprintSpeed; pass `""` for InputAction and MappingContext
 the caller left out (the input section then makes IA_Sprint beside the Blueprint and uses the context the
 character registers); then load the recipe, Author and reply as in THE HANDLER PATTERN.
 

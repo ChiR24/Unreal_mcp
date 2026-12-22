@@ -9,7 +9,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## 🏷️ [Unreleased]
 
-_Nothing yet._
+> [!NOTE]
+> Everything on `dev` since the `v0.6.1-beta-c` tag. The catalog grows from 783 to 795 capability records (1,967 to 1,979 callable `{tool, action}` pairs).
+
+<details>
+<summary><b>✨ Added</b></summary>
+
+- **Looks held to the drawn frame** (#807): `build_environment` `compile_toon_look` (cel bands and outlines solved from the level's own light), `compile_glass` (glass from measured optics, its caustics traced under the level's sun) and `compile_measured_material` (a Substrate slab fitted to a measured BRDF), each with its `audit_*`.
+- **Shots planned and proved** (#807): `manage_sequence` `compile_coverage` picks camera setups and cuts under the continuity rules, `compile_camera_path` plans a one-take move round two subjects and `audit_camera_path` checks one, `create_render_job` `renderGraph` compiles a Movie Render Graph for the job, and `audit_sequence`'s `render` check reads each cut of a render back against its camera.
+- **Storefront pictures** (#807): `inspect` `compile_store_shots` chooses and draws a set that shows what matters in the level, and `audit_store_shots` holds one to a store's spec.
+- **Rooms, floor plans and slices** (#808): `compile_interior` takes the room inside its walls (`roomActor`), aims pieces at each other, offers the cheapest `corrections` for a room that cannot be laid and judges the caller's own `brief`; `compile_floor_plan` lays a room `program`, and `compile_vertical_slice` `place` puts keys, treasures and goals where the level still plays through, both by CP-SAT.
+- **A walk check on moves** (#808): `set_transform` of two or more solids names each moved piece nobody can walk to, with the call that lays it properly; `walkCheck: false` skips it.
+- **Guards and squads** (#808): `compile_stealth` guards see by the light on their target and hear footfalls through walls; `compile_squad_tactics` soldiers fight by an HTN plan (cover, suppression, bounds, escorts).
+- **Questions to a long list** (#808): a paged list keeps its rows behind `page.handle`, and `system_control query_result` filters, sorts, groups, aggregates or compares them, or runs a Datalog rule over them, without the call running again.
+- **An import whose file comes with the call** (#808): `manage_asset import` `sourceData`, up to 3 MB.
+
+</details>
+
+<details>
+<summary><b>🔄 Changed</b></summary>
+
+- **Long solves run off the game thread** (#808, #834): interiors, floor plans, vertical slices, `arrange_by_relations`, `prove_reachable`, `verify_lock_and_key` and `generate_dungeon`'s proof; hard-surface props, sculpts and map bakes too, with progress and cancellation.
+- **One name for a value in every reply** (#808): an actor's label, a component's name, a node's GUID. The older names stay as deprecated aliases.
+- **Nothing is cut silently** (#808): a reply that leaves entries out says how many.
+- **Search** splits the names in each summary once instead of on every search; rankings are unchanged (#848).
+- **Connect AI apps** comes first on both EngineWire settings pages, where the **MCP** item in the status bar leads. One button switches remote access on and makes the one-time link, and the status bar says while remote access is on.
+
+</details>
+
+<details>
+<summary><b>🔧 Fixed</b></summary>
+
+- **Ragdolls** (#834): both sides' limbs get their segment's whole mass, and a clip is judged against Chaos's own swing cone, so knees and elbows no longer hold it off its keys.
+- **Baked motion** (#834): `compile_physics_animation` and `compile_foot_lock` write keys at the asked frame rate (they played 2.4 to 4.8 times too slowly), and a rate change no longer meets a compression of the old length, which stopped the editor.
+- **Compilers that write over assets** (#834): none writes over its own source, a failed write is put back or named, `assemble_modular_rig` discards a rig that fails its rules (`ASSEMBLY_INCOMPLETE`), and `solve_skin_weights` refuses to drop morph targets that only the render data holds (`RENDER_ONLY_MORPHS`).
+- **`enable_plugin`** leaves a bridge plugin off when a plugin it needs is not installed (`bridgesLeftOff`), instead of writing a project the editor cannot open (#834).
+- **`control_actor set_visibility`** hides every scene component, so a hidden light stops lighting the level (#807).
+- **Image comparisons** of a small picture seen large no longer come out undefined (#807).
+- **`simulate_input`** leaves EngineWire's own controls to you: it refuses a click or a key press on the EngineWire settings pages, on Connect AI apps and on the notifications that ask for your approval.
+- **Deleting a folder of actor files** in an open World Partition map works once its actors are gone, and `manage_asset list` leaves removed actors out (#849).
+
+</details>
 
 ---
 
@@ -91,12 +131,12 @@ Each builder writes its result; most also answer the verdict of the matching aud
 <details>
 <summary><b>🔄 Changed</b></summary>
 
-- **Domain packs and bridge plugins**: PCG, decals and roads moved into domain pack modules with no change in behaviour. Actions that link an optional engine plugin live in 16 bridge plugins, each off until `enable_plugin` turns on its engine plugin; until then they refuse `<NAME>_NOT_BUILT` with the call that fixes it.
+- **Domain packs and bridge plugins**: PCG, decals and roads moved into domain pack modules with no change in behaviour. Actions that link an optional engine plugin live in 16 bridge plugins, each off until `enable_plugin` turns on its engine plugin; until then they refuse `<NAME>_NOT_BUILT` with the call that fixes it, or `<PLUGIN>_PLUGIN_NOT_ENABLED` first where the engine plugin itself is off; the Game Features actions answer `GAME_FEATURES_DISABLED`.
 - **Availability from the build, not the version**: a capability whose handler this build did not compile reads `not_compiled` and execute refuses `FEATURE_UNAVAILABLE`.
 - **Epic's toolsets are opt-in**: `list_editor_toolsets` and `call_editor_tool` answer `SWITCHED_OFF` until **Use Epic's Unreal MCP** is on.
 - **Merged actions**: inspect listings are the `control_actor` listings, level Blueprint node actions are the Blueprint graph ones, `manage_level build_lighting` is `build_environment build_lighting`, and several siblings answer alike. Many small actions were folded into existing ones as inputs.
-- **Replies and refusals**: each value is answered once; writers answer `saved`; calls that change actors or assets list them; each refusal has its own code and names the next step; an engine ensure during a call is one warning, not engine errors that fail it; `get_project_settings` answers `projectDir` as a full path (#219); a reply sent after its call returned (level loads, Play, Fab, source control, tests run in Play) is made as one sent at once, with the caller's paths, undo block, placement warnings and change journal.
-- **Error codes**: one case, one code (`MISSING_PARAMETER`, `PIE_ACTIVE`, `PIE_NOT_RUNNING`, `INVALID_SEQUENCE`, `INVALID_ARGUMENT`); an action limited to an editor state is refused first with `EDITOR_STATE_MISMATCH`; a property call on an object that does not exist is `OBJECT_NOT_FOUND`, also on each failed row of a batch read.
+- **Replies and refusals**: each value is answered once; more asset writers answer `saved`; calls that change actors or assets list them; each refusal has its own code and names the next step; an engine ensure during a call is one warning, not engine errors that fail it; `get_project_settings` answers `projectDir` as a full path (#219); a reply sent after its call returned (level loads, Play, Fab, source control, tests run in Play) is made as one sent at once, with the caller's paths, undo block, placement warnings and change journal.
+- **Error codes**: `MISSING_PARAMETER`, `PIE_ACTIVE`, `PIE_NOT_RUNNING`, `INVALID_SEQUENCE` and `INVALID_ARGUMENT` replace their older spellings (Migration lists them); an action limited to an editor state is refused first with `EDITOR_STATE_MISMATCH`; a property call on an object that does not exist is `OBJECT_NOT_FOUND`, also on each failed row of a batch read.
 - **Undo**: sequence, mesh, environment, skin weight, Niagara and Movie Render Queue edits are one undo step each; a Blueprint compile keeps the editor's undo history unless it holds an object the compile replaced or one from Play, and a refused graph-code write says when the compile that put its Blueprint back cleared it; character, combat, GAS, interaction and inventory edits and `set_metadata` each run in an undo step of their own (a Blueprint's class defaults are not transactional, so a change to them, such as a character's movement values or a GAS effect's defaults, is not undone), and `changes_since` and `agent_changes` list the inventory and metadata ones.
 - **Edits during Play**: editor changes are refused while Play runs (`EDITOR_STATE_MISMATCH`), saying whose Play it is and how it ends; reads still answer, and a call sent again under the idempotency key of one that succeeded replays its receipt.
 - **Shorter search replies**, more audit kinds in `audit_placement`, `audit_materials` and `audit_widget` (`covered_text`, and contrast read behind each text's own letters), and more inputs on existing actions (`generate_lods` for skeletal meshes, `package_project` that answers when UAT exits, `launch_build` on Linux, `play` with clients, `add_variable` `instanceEditable`, `configure_jump` by apex height, `get_control_rig` `graph`, `add_widget_tree` materials on buttons, progress bars, sliders and check boxes, `set_property` actor references by actor name, `componentName` as the actor's property that holds the component or its class (a miss lists the actor's components), `validate_assets` `materialUsage` on a map's actors and a Blueprint's Set Material nodes, `get_level_details` `objectPath` read without opening that level, `set_default` by `variableName` and `defaultValue`, `title` on the settings, inventory and shop screens and `text` on the loading screen, and more).
@@ -150,7 +190,7 @@ Each builder writes its result; most also answer the verdict of the matching aud
 - **Bridge plugins**: put the bridge plugin folders beside `EngineWire` in `Plugins/` and run `enable_plugin` on the engine plugin an action needs. `EngineWire.uplugin` no longer lists `GameFeatures`, `PropertyBindingUtils` or `StructUtils`.
 - **WebSocket listener**: turn on **Always Listen** and restart the editor to keep a client of its protocol (`bridge_hello`, `automation_request`) connecting on **Listen Ports**.
 - **Epic's toolsets**: turn on **Use Epic's Unreal MCP** (or `ENGINEWIRE_EPIC_MCP=1`) to keep using `list_editor_toolsets` and `call_editor_tool`.
-- **Error codes**: expect `MISSING_PARAMETER`, `PIE_ACTIVE`, `PIE_NOT_RUNNING`, `INVALID_SEQUENCE` and `INVALID_ARGUMENT` instead of `MISSING_PARAM`/`MISSING_PARAMETERS`/`MISSING_ARGUMENT`, `PIE_RUNNING`/`PLAY_RUNNING`, `NOT_IN_PIE`/`NOT_IN_PLAY`, `SEQUENCE_NOT_FOUND`/`INVALID_SEQUENCE_TYPE` and `INVALID_PARAM`; `EDITOR_STATE_MISMATCH` comes first for actions limited to an editor state; `OBJECT_NOT_FOUND` instead of `PROPERTY_NOT_FOUND` for a property call on a missing object; `FEATURE_UNAVAILABLE` and `SWITCHED_OFF` replace the gateway's `ENGINE_VERSION_UNSUPPORTED`, and records no longer carry `minEngineVersion`.
+- **Error codes**: expect `MISSING_PARAMETER`, `PIE_ACTIVE`, `PIE_NOT_RUNNING`, `INVALID_SEQUENCE` and `INVALID_ARGUMENT` instead of `MISSING_PARAM`/`MISSING_PARAMETERS`/`MISSING_ARGUMENT`, `PIE_RUNNING`/`PLAY_RUNNING`, `NOT_IN_PIE`/`NOT_IN_PLAY`, `SEQUENCE_NOT_FOUND`/`INVALID_SEQUENCE_TYPE` (an animation sequence that does not load still answers `SEQUENCE_NOT_FOUND`) and `INVALID_PARAM`; `EDITOR_STATE_MISMATCH` comes first for actions limited to an editor state; `OBJECT_NOT_FOUND` instead of `PROPERTY_NOT_FOUND` for a property call on a missing object; `FEATURE_UNAVAILABLE` and `SWITCHED_OFF` replace the gateway's `ENGINE_VERSION_UNSUPPORTED`, and records no longer carry `minEngineVersion`.
 - **Renamed or removed fields and inputs**: many replies dropped echoes and duplicate fields, and inputs no record declared are no longer read. Notable: `find_by_class` answers `actors`, `find_by_tag` rows answer the object name in `name`, `cleanup` answers `deleted`, `get_material_info` node fields, widget replies (`saved`, `layout`, `WIDGET_NOT_FOUND`, `NAME_CONFLICT`), `set_display_rate` `frameRate`, `simplify_mesh` `trianglesBefore`/`trianglesAfter`, `delete_socket` (use `remove_socket`), `deactivate_effect` and `reset_effect` (use `reset`), and `create_render_job` `control: cancel` (use `cancel_render`).
 - **Stricter calls**: stop Play before editor edits; copy an engine material into `/Game` before editing it; `spawn` and the `manage_geometry` creators refuse a name already in use (`ACTOR_NAME_TAKEN`); `create_level` and `create_sublevel` refuse `save: false`; `save_recipe` needs `tests` (`RECIPE_UNTESTED`); `configure_push_model` and `enable_voice_chat` answer `NOT_SUPPORTED`; `disable_plugin` refuses a plugin that another loading plugin lists, EngineWire included (`PLUGIN_STILL_NEEDED`); a call that failed the same way three times is refused `REPEATED_FAILURE` until it changes; `open_asset` refuses a level (`LEVEL_ASSET`: open it with `open_level`); `execute_python` and `edit_cpp_class` with code need Destructive scope, and a caller held to paths cannot run `execute_python` or the C++ class tools, nor name content outside its paths in any value or key (`PATH_NOT_PERMITTED`), and finds none of it by name; it works in the level open in the editor only when that level lies inside its paths, and `read_editor_ui` and `full_editor_window` screenshots refuse it; it reads only the log lines its own calls logged, and whole-editor logs, Unreal Insights and the output folders' list and delete refuse it; with **Require Capability Token** off, a `/mcp` request that a proxy forwarded or that names a host other than this machine needs the capability token (421); a `write_graph_from_code` that would remove statement nodes needs `replace: true` (`REMOVES_NODES` lists them in `wouldRemove`).
 

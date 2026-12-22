@@ -1596,7 +1596,7 @@ UAssetImportData* ImportData = StaticMesh->GetAssetImportData();
 ```
 
 ### MetaHuman
-**Location**: `Plugins/MetaHuman/` on 5.7 and 5.8 (`Plugins/Experimental/MetaHuman/` on 5.5; no MetaHuman plugin ships with 5.0)
+**Location**: `Plugins/MetaHuman/` from 5.7 to 5.9 (`Plugins/Experimental/MetaHuman/` on 5.5; no MetaHuman plugin ships with 5.0)
 ```cpp
 // The MetaHuman component (MetaHumanSDK): UMetaHumanComponentUE, from UMetaHumanComponentBase
 UMetaHumanComponentUE* MetaHuman;

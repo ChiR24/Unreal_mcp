@@ -16,7 +16,7 @@ Area-specific guidance lives in nested `AGENTS.md` files (see **AREA GUIDES** be
 |   `-- utils/                   # commands (console policy rules), config, logging, serialization, validation
 |-- plugins/EngineWire/          # the editor plugin, editor-only UE: 19 modules in EngineWire.uplugin
 |   |-- Source/EngineWire/{Public (37), Private/}   # the core: native MCP, WebSocket bridge, security, queue, handler table, most domains
-|   |   Private/ (.cpp/.h, subfolders included, 2026-12-17): Core(149) Domains(2175 / 55 domains) Foundation(322) MCP(292) Safety(25) Transport(24) Tests(118) UI(4)
+|   |   Private/ (.cpp/.h, subfolders included, 2026-12-22): Core(151) Domains(2252 / 55 domains) Foundation(337) MCP(300) Safety(25) Transport(24) Tests(124) UI(5)
 |   |-- Source/EngineWire<Pack>/  # domain packs: World, GameplayAI, Physics, Cinematics, Character, Rendering, Online, Infra (loaded in every project), PCG and OnlineSessions (only where their engine plugin is on)
 |   |-- Source/EngineWireFab/     # Fab asset-store adapter module (optional)
 |   |-- Source/EngineWireValidation/ # lint_blueprint's rules as a Data Validation validator
@@ -113,7 +113,7 @@ Every automation request is gated **before it reaches the editor queue**.
 - **Native automation tests** (`EngineWire.*` in the Session Frontend; in `Private/Tests/` and beside the code they test in `Core/`, `Domains/`, `Foundation/`, `MCP/` and the packs) need an editor; a play test kept by `options.expect` is also the Automation test `EngineWire.Generated.<id>`.
 - **Parameter audit (`npm run test:params`)**: static + strict + optional-strict. Every declared optional param needs a covering case, and no case may send an undeclared param or a removed action.
 - **Expectation grammar**: split on `|` (or ` or `); first token is `success`/`error`/`timeout`. Narrow alternatives (`already exists`, `not found`) only on success-primary cases. Forbidden: `success|error`, or `timeout` after `error`.
-- **CI order** (`.github/workflows/ci.yml`, on pushes and pull requests to `main` and `dev`; `lint` job): `npx eslint . --max-warnings=0` → `type-check` → `test:unit` → `registry:check` → `manifest:check` → `headers:check` → OR-Tools pins (`fetch-ortools.mjs all`, then `--check all`) → `tiers:check` → `test:params` → `eval:check`. A separate `dependency-audit` job runs `npm audit --omit=dev --audit-level=moderate` (blocking) and a full-tree audit (informational). A matrix job (Node 20.19.x + 26.x) adds `build`. Two opt-in jobs, switched on by repository variables, need an engine: plugin packaging (`UNREAL_ENGINE_ROOT`) and the live integration suite on a self-hosted runner (`UNREAL_LIVE_TESTS`).
+- **CI order** (`.github/workflows/ci.yml`, on pushes and pull requests to `main` and `dev`; `lint` job): `npx eslint . --max-warnings=0` → `type-check` → `test:unit` → `registry:check` → `manifest:check` → `headers:check` → OR-Tools pins (`fetch-ortools.mjs all`, then `--check all`) → `tiers:check` → `caps:check` → `test:params` → `eval:check`. A separate `dependency-audit` job runs `npm audit --omit=dev --audit-level=moderate` (blocking) and a full-tree audit (informational). A matrix job (Node 20.19.x + 26.x) adds `build`. Two opt-in jobs, switched on by repository variables, need an engine: plugin packaging (`UNREAL_ENGINE_ROOT`) and the live integration suite on a self-hosted runner (`UNREAL_LIVE_TESTS`).
 - **NOT in hosted CI**: `npm test` (needs a live editor), `native:check` and `lint:cpp`.
 
 ## ANTI-PATTERNS (THIS PROJECT)
@@ -123,14 +123,14 @@ Every automation request is gated **before it reaches the editor queue**.
 - Editing generated artifacts (`*.generated.*`, `capabilities/generated/`, plugin `MCP/Generated/`, `MCP/Tools/McpGeneratedParentRegistry.cpp`): edit the records, regenerate.
 - A record param the C++ never reads, or a read param the record never declares: the strict gateway refuses undeclared params.
 - AGENTS files in `dist/`, `build/`, `coverage/`, `tests/reports/`, `tmp/`, plugin `Binaries/`/`Intermediate/`.
-- **Folder budget** (≤25 `.cpp`/`.h` files per folder under the core module's `Private/`, `source_structure.test.ts`; counted 2026-12-16): at 25 — `Tests`, `Safety`, `MCP/Execute`, `Foundation/BridgeHelpers/Blueprints`, `Domains/Texture`, `Domains/SystemControl`, `Domains/BlueprintGraph/Code`, `Domains/AudioAuthoring`; at 24 — `Tests/Gateway`, `MCP/Generated`, `MCP/Gateway`, `Foundation`, `Foundation/BridgeHelpers/Security`, `Core/Security`, `Core/Journal`, `Domains/ControlActor`, `Domains/ControlEditor`, `Domains/Inspect`, `Domains/LevelStructure`, `Domains/Sequence`, `Domains/Sequence/Planner`, `Domains/Performance/Allocate`, `Domains/AssetWorkflow/Operations`, `Domains/AssetWorkflow/EGraph`. Split into a subdirectory before adding.
+- **Folder budget** (≤25 `.cpp`/`.h` files per folder under the core module's `Private/`, `source_structure.test.ts`; counted 2026-12-22): at 25 — `Tests`, `Tests/Gateway`, `Safety`, `MCP/Execute`, `Foundation/BridgeHelpers/Blueprints`, `Domains/Texture`, `Domains/SystemControl`, `Domains/BlueprintGraph/Code`, `Domains/Audio`, `Domains/Audio/Acoustics`, `Domains/Audio/Soundscape`, `Domains/AudioAuthoring`, `Domains/Sequence/MovieRender`, `Domains/AssetWorkflow/Operations`; at 24 — `MCP/Generated`, `MCP/Gateway`, `Foundation`, `Foundation/BridgeHelpers/Security`, `Foundation/Datalog`, `Core/Security`, `Core/Journal`, `Domains/ControlActor`, `Domains/ControlEditor`, `Domains/Inspect`, `Domains/LevelStructure`, `Domains/Sequence`, `Domains/Sequence/Planner`, `Domains/Performance/Allocate`, `Domains/AssetWorkflow/EGraph`, `Domains/Audio/Music`. Split into a subdirectory before adding.
 - **Source-contract gates** (Vitest reads C++ text): 250 pure-line ceiling per file under `plugins/EngineWire/Source` (the bridge plugins beside it are not scanned); ≤25 files per folder; no split artifacts; every local `Mcp*` include resolves; no `UPackage::SavePackage`; constant-time token compare; no non-loopback bind without `bRequireCapabilityToken`; no browser-origin WS upgrade; `/Script` reflection targets refused; identity redaction on replies; no raw Python in logs.
 - **Lint**: `no-explicit-any` and `no-console` are `error` for `src/**`; `scripts/` and `tests/` are exempt, and `logger.ts` is the sanctioned console sink.
 - **Never `localeCompare`** for ordering: use `src/utils/serialization/ordering.ts` so generated shards agree byte-for-byte.
 - **No knip / ts-prune** (evaluated 2026-09-19, rejected): integration cases load at run time and source-contract tests read files as text, so its findings are noise. Dead code is found by reading; `noUnusedLocals`/`noUnusedParameters` are on.
 
 ## UNIQUE STYLES
-- 23 canonical parent tools hide their actions behind action enums; 783 records (242 of them folded families) keep 1,967 `{tool, action}` pairs callable.
+- 23 canonical parent tools hide their actions behind action enums; 795 records (242 of them folded families) keep 1,979 `{tool, action}` pairs callable.
 - Dynamic tool management is native (`MCP/DynamicTools/`); `manage_tools` and `inspect` are protected, the `core` category is fixed.
 - The plugin is responsibility-split: `Core` routes, `Domains` implement, `Foundation` shares primitives, `Safety` wraps hazardous editor ops, `Transport` owns sockets.
 - Discovery is progressive and never dumps full schemas; invalid calls return `suggestions` plus an executable `nextCall`. A direct call to a canonical tool name returns a `DIRECT_TOOL_CALL_REMOVED` receipt whose `nextCall` re-runs it through `unreal`.
@@ -153,6 +153,8 @@ npm run headers:generate    # console policy rules
 npm run headers:check
 npm run eval:check         # retrieval corpus over the native ranker's TS copy, own vitest config
 npm run tiers:check        # module tier rules (add -- --engine <root> to tell plugin from engine modules)
+npm run caps:check         # a cap that drops entries from a reply says how many it left out
+npm run names:check        # a value has one name in every reply
 npm run version:check      # every version file agrees
 npm run ortools:fetch      # OR-Tools CP-SAT libraries for this platform (-- all for every one)
 npm run native:check -- -EngineRoots <root>[,<root>]   # compile and headless-smoke the plugin against each engine root (Windows)
