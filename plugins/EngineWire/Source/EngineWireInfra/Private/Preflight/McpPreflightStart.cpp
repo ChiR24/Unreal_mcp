@@ -63,7 +63,9 @@ void PfStartStatus(const TSharedRef<FCall>& Call, const TArray<FString>& Files, 
 	TSharedRef<FUpdateStatus, ESPMode::ThreadSafe> Update = ISourceControlOperation::Create<FUpdateStatus>();
 	Update->SetUpdateModifiedState(true);
 	// a folder is a path ending in a separator, so Perforce statuses one gone from disk through its client view
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 1
 	Update->SetRequireDirPathEndWithSeparator(true);
+#endif
 	auto Keep = [Call, bStamps = TraitsOf(Provider).bStampsStates](const ISourceControlOperation& Done, ECommandResult::Type How) {
 		if (!bStamps && Call->Unanswered.IsEmpty())
 		{
