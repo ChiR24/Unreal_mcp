@@ -427,7 +427,8 @@ Rules the resolver enforces:
   `ALIAS_CONFLICT` rather than a guess. A `{tool, action}` that names none of
   that tool's actions but one record's alias written `tool.action`
   (`system_control` + `restart_editor`) resolves to that record on `describe`
-  and `execute` alike, and the reply says so (`resolvedFromAlias`, `migratedFrom`).
+  and `execute` alike, and the reply says so: a describe by `resolvedFromAlias` or
+  `migratedFrom`, an execute by the `capabilityId` that ran.
 - Unknown selectors return `UNKNOWN_CAPABILITY` / `UNKNOWN_TOOL` /
   `UNKNOWN_ACTION`, each with an executable `nextCall`, and `suggestions` for an
   unknown capability or action (an unknown tool has none to offer).

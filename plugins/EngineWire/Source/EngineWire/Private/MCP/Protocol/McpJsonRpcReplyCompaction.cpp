@@ -11,8 +11,9 @@ const TCHAR* const LogOnlyExecuteFields[] = {
 	TEXT("catalogRevision"), TEXT("capabilityRevision"), TEXT("schemaRevision"), TEXT("correlationId"),
 	TEXT("replayedFrom"), TEXT("liveRevisions")};
 
-// What ran, kept when the call named it differently (an alias or another action name) and dropped as an echo otherwise.
-const TCHAR* const ResolvedIdentityFields[] = {TEXT("capabilityId"), TEXT("capability"), TEXT("tool"), TEXT("action")};
+// What ran, kept when the call named it differently (an alias or another action name) and dropped as an echo otherwise:
+// its ID, which the next call can send. The same as tool and action, and the name the call used, say nothing more.
+const TCHAR* const ResolvedIdentityFields[] = {TEXT("capabilityId"), TEXT("capability")};
 
 // The receipt fields that say what the call did (and whether what it expected holds); the rest is bookkeeping.
 const TCHAR* const ReceiptOutcomeLists[] = {TEXT("nextCalls"), TEXT("handles"), TEXT("changes"), TEXT("warnings"),
@@ -48,12 +49,13 @@ TSharedPtr<FJsonObject> WithoutListed(const TSharedPtr<FJsonObject>& Payload, co
 
 // The projection puts the declared fields at the top of data and the rest in details: a value there (a path or a
 // name of 8 or more characters) that repeats a declared field's (the read-back assetPath of a widgetPath, actorName
-// beside name) says nothing new; the receipt read its fields from the full result before this.
-TSharedPtr<FJsonObject> WithoutRepeatedValues(const TSharedPtr<FJsonObject>& Data)
+// beside name) or one of the receipt's changes says nothing new, nor does an assetName those paths end in; the receipt
+// read its fields from the full result before this.
+TSharedPtr<FJsonObject> WithoutRepeatedValues(const TSharedPtr<FJsonObject>& Data, const TArray<FString>& Changes)
 {
 	const TSharedPtr<FJsonObject> Details = McpHandlerUtils::GetObjectFieldOrNull(Data, TEXT("details"));
 	if (!Details) return Data;
-	TArray<FString> Declared;
+	TArray<FString> Declared = Changes;
 	for (const auto& Field : Data->Values)
 	{
 		if (Field.Value.IsValid() && Field.Value->Type == EJson::String) Declared.Add(Field.Value->AsString());
@@ -64,8 +66,11 @@ TSharedPtr<FJsonObject> WithoutRepeatedValues(const TSharedPtr<FJsonObject>& Dat
 		const FString Key = McpJsonKey(Field.Key);
 		const bool bString = Field.Value.IsValid() && Field.Value->Type == EJson::String;
 		const FString Value = bString ? Field.Value->AsString() : FString();
-		const bool bRepeat = bString && Value.Len() >= 8 &&
-			Declared.ContainsByPredicate([&Value](const FString& Text) { return Text.Equals(Value, ESearchCase::CaseSensitive); });
+		const bool bTail = bString && Key == TEXT("assetName");
+		const bool bRepeat = bString && (bTail || Value.Len() >= 8) && Declared.ContainsByPredicate([&](const FString& Text)
+		{
+			return Text.Equals(Value, ESearchCase::CaseSensitive) || (bTail && Text.EndsWith(TEXT("/") + Value, ESearchCase::CaseSensitive));
+		});
 		if (!bRepeat) Kept->SetField(Key, Field.Value);
 	}
 	TSharedPtr<FJsonObject> Out = Copy(Data);
@@ -83,6 +88,32 @@ TArray<FString> StringItems(const FJsonArray* Items)
 		if (Item.IsValid() && Item->Type == EJson::String) Out.Add(Item->AsString());
 	}
 	return Out;
+}
+
+// The receipt's handles name what the call was about (an asset's path, an actor's ref): one the changes or the data shown
+// already hold goes, one found nowhere else stays.
+void DropNamedHandles(const TSharedPtr<FJsonObject>& Outcome, const TSharedPtr<FJsonObject>& Data, TArray<FString> Named)
+{
+	const FJsonArray* Handles = ArrayField(Outcome, TEXT("handles"));
+	if (!Handles) return;
+	for (const TSharedPtr<FJsonObject>& In : {Data, McpHandlerUtils::GetObjectFieldOrNull(Data, TEXT("details"))})
+	{
+		if (!In) continue;
+		for (const auto& Field : In->Values)
+		{
+			if (Field.Value.IsValid() && Field.Value->Type == EJson::String) Named.Add(Field.Value->AsString());
+		}
+	}
+	const FJsonArray Kept = Handles->FilterByPredicate([&Named](const TSharedPtr<FJsonValue>& Handle)
+	{
+		const TSharedPtr<FJsonObject>* Object = nullptr;
+		FString Text;
+		return !(Handle.IsValid() && Handle->TryGetObject(Object) &&
+			((*Object)->TryGetStringField(TEXT("path"), Text) || (*Object)->TryGetStringField(TEXT("ref"), Text)) &&
+			Named.ContainsByPredicate([&Text](const FString& Each) { return Each.Equals(Text, ESearchCase::CaseSensitive); }));
+	});
+	if (Kept.Num() > 0) Outcome->SetArrayField(TEXT("handles"), Kept);
+	else Outcome->RemoveField(TEXT("handles"));
 }
 
 TSharedPtr<FJsonObject> ReceiptOutcome(const TSharedPtr<FJsonObject>& Receipt, const TSharedPtr<FJsonObject>& Reply)
@@ -182,7 +213,8 @@ TSharedPtr<FJsonObject> CompactExecute(const TSharedPtr<FJsonObject>& Reply)
 	{
 		if (bTranslated && Reply->HasField(Field)) Out->SetField(Field, Reply->TryGetField(Field));
 	}
-	if (!bTranslated) Out->RemoveField(TEXT("migratedFrom"));
+	Out->RemoveField(TEXT("migratedFrom"));
+	Out->RemoveField(TEXT("resolvedFromAlias"));
 	if (SameField(Out, TEXT("error"), Out, TEXT("message"))) Out->RemoveField(TEXT("error"));
 	// A success's raw `result` only repeats `data`, its projection (stdio sends one; mirrored for parity).
 	if (IsTrue(Out, TEXT("success")) && McpHandlerUtils::GetObjectFieldOrNull(Out, TEXT("data"))) Out->RemoveField(TEXT("result"));
@@ -208,10 +240,12 @@ TSharedPtr<FJsonObject> CompactExecute(const TSharedPtr<FJsonObject>& Reply)
 		const TArray<FString> Changes = StringItems(ArrayField(Outcome, TEXT("changes")));
 		TSharedPtr<FJsonObject> Shown = WithoutListed(Data, TEXT("warnings"), Listed);
 		for (const TCHAR* Field : ReceiptListedFields) Shown = WithoutListed(Shown, Field, Changes);
-		Shown = WithoutRepeatedValues(Shown);
+		Shown = WithoutRepeatedValues(Shown, Changes);
 		if (SameField(Shown, TEXT("success"), Out, TEXT("success"))) Shown->RemoveField(TEXT("success"));
 		if (SameField(Shown, TEXT("message"), Out, TEXT("message"))) Shown->RemoveField(TEXT("message"));
 		Out->SetObjectField(TEXT("data"), Shown);
+		if (Outcome) DropNamedHandles(Outcome, Shown, Changes);
+		if (Outcome && Outcome->Values.Num() == 0) Out->RemoveField(TEXT("receipt"));
 	}
 	return Out;
 }
