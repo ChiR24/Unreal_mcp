@@ -95,11 +95,14 @@ page says so, and a new link avoids the approval.
   not verified; the editor keeps 64 such apps and refuses a new one while all 64 are signed in; an app that registered
   with a secret sends it the way it registered, HTTP Basic unless it named `client_secret_post`). Every secret the
   server hands out is saved only as its SHA-256.
-- **Links**: one-time, 10 minutes by default (1 to 60), at most 4 open at once.
+- **Links**: one-time, 10 minutes by default (1 to 60), at most 4 open at once. While a link is on screen, a client that
+  may see the editor's windows (`read_editor_ui`, a window screenshot) can read it too.
 
 ## Settings
 
-Project Settings, Plugins, **EngineWire Remote Access** (yours alone: no automation call reads or writes them).
+Project Settings, Plugins, **EngineWire Remote Access** (yours alone: no settings action reads or writes them, and
+`simulate_input` refuses a click or a key press on them, on **Connect AI apps** and on the notifications that ask you to
+approve an app or a consent window).
 
 | Setting | Default | |
 | --- | --- | --- |

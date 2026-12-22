@@ -1,5 +1,6 @@
 #include "Domains/ControlEditor/McpEditorSupport.h"
 #include "Domains/ControlEditor/Input/McpEditorPointer.h"
+#include "UI/McpOwnerOnly.h"
 
 #include "Framework/Application/SlateApplication.h"
 
@@ -137,6 +138,11 @@ bool SimulateKeyInputForMcp(const FString &Key, const EInputEvent InputEvent, co
   if (bToEditor && McpHandlerUtils::EditorWindowsWithheld()) {
     Message = McpHandlerUtils::WithheldEditorMessage;
     return false;
+  }
+  // Space or Enter presses the focused control, so a press there is the owner's too. A release alone presses nothing.
+  if (bToEditor && InputEvent == IE_Pressed && McpOwnerOnly::Holds(FSlateApplication::Get().GetUserFocusedWidget(0))) {
+    Message = McpOwnerOnly::Refused;
+    return true;
   }
   if (bToEditor) {
     FSlateApplication &SlateApp = FSlateApplication::Get();

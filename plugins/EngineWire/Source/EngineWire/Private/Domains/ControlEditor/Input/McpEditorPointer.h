@@ -8,7 +8,8 @@
 // widget holding mouse capture, so for a caller held to paths a click goes through only when both lie inside its own
 // Play viewport, and a move only when its game takes it: the editor's windows are kept from such a caller. Each
 // returns false, sending nothing, with Message the withheld sentence, when it refused; otherwise fills the flags and
-// Message.
+// Message. A click on a control that is the owner's alone (UI/McpOwnerOnly.h) is sent nowhere either: bSuccess stays
+// false and Message says so.
 bool SimulateMouseClickForMcp(const TSharedPtr<FJsonObject> &Payload, bool &bSuccess, bool &bHandledBySlate,
                               FString &Message);
 bool SimulateMouseMoveForMcp(const TSharedPtr<FJsonObject> &Payload, bool &bSuccess, bool &bRoutedToPIE,

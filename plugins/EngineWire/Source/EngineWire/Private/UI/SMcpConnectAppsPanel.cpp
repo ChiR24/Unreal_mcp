@@ -6,6 +6,7 @@
 #include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "Serialization/JsonSerializer.h"
 #include "Styling/CoreStyle.h"
+#include "UI/McpOwnerOnly.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SCheckBox.h"
 #include "Widgets/Input/SEditableTextBox.h"
@@ -62,6 +63,7 @@ TSharedRef<SWidget> ConnectAppsCheck(const FString& Label, TFunction<bool()> Get
 
 void SMcpConnectAppsPanel::Construct(const FArguments& InArgs)
 {
+	SetTag(McpOwnerOnly::Tag);
 	ChildSlot
 	[
 		SNew(SScrollBox)
