@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **One name for a value in every reply** (#808): an actor's label, a component's name, a node's GUID. The older names stay as deprecated aliases.
 - **Nothing is cut silently** (#808): a reply that leaves entries out says how many.
 - **Search** splits the names in each summary once instead of on every search; rankings are unchanged (#848).
+- **Connect AI apps** comes first on both EngineWire settings pages, where the **MCP** item in the status bar leads. One button switches remote access on and makes the one-time link.
 
 </details>
 
@@ -45,6 +46,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`enable_plugin`** leaves a bridge plugin off when a plugin it needs is not installed (`bridgesLeftOff`), instead of writing a project the editor cannot open (#834).
 - **`control_actor set_visibility`** hides every scene component, so a hidden light stops lighting the level (#807).
 - **Image comparisons** of a small picture seen large no longer come out undefined (#807).
+- **`simulate_input`** leaves EngineWire's own controls to you: it refuses a click or a key press on the EngineWire settings pages, on Connect AI apps and on the notifications that ask for your approval.
+- **Deleting a folder of actor files** in an open World Partition map works once its actors are gone, and `manage_asset list` leaves removed actors out (#849).
 
 </details>
 

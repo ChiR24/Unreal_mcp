@@ -20,9 +20,12 @@ Plugin-side changes since the `v0.6.1-beta-c` tag. The server-side view, with ev
 - **Character, mesh and Texture Graph compilers** stage each write and read it back before it replaces anything, check every output path through the caller's path gate first, and cap long bakes; the hard-surface, sculpt and bake compilers share half the machine's memory between running calls (`MEMORY_BUSY`) (#834).
 - **Replies**: a value has one name in every reply, the old names kept as aliases (`npm run names:check`), and every cap that drops entries reports how many (`npm run caps:check`, in CI) (#808).
 - **Search** (`McpSearchWordCache`): a summary's names are split once with its words; the catalog's generic words are looked up once per search (#848).
+- **Connect AI apps** (`SMcpConnectAppsPanel`) is the first section of the EngineWire and EngineWire Remote Access settings pages, placed by `EngineWireModule.cpp`; its button works from off, and the settings search finds it.
 
 ### Fixed
 - **UE 5.0**: mesh reads compile where the source model keeps no triangle count, found through `FeatureDetection.json` (#834); modal and convolution audio compile only where the engine has Eigen's headers and the convolution reverb classes, and their actions refuse elsewhere (`FEATURE_UNAVAILABLE`) (#807).
+- **`simulate_input`** checks where a press would land (`UI/McpOwnerOnly.h`): EngineWire's settings pages, Connect AI apps and the approval notifications take none from a caller.
+- **Folder deletes** (`McpSafeOperationsFolderDeleteVerify.h`) leave out registry entries whose file is gone and whose object is dead, which the engine's delete stumbled over (#849).
 
 ## [0.6.1-beta-c] - 2026-12-18
 
