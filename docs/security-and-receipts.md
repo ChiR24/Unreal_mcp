@@ -663,6 +663,58 @@ Properties that are load-bearing, not incidental:
 - A key replayed with a different request fingerprint is a `conflict` that
   discloses no prior receipt.
 
+## The receipt ledger
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" type="image/avif" srcset="../Public/readme/receipts-dark.avif">
+    <img src="../Public/readme/receipts.webp" alt="A tree whose leaves are paper receipts, a few of them red. One has fallen and can be read: control_actor.spawn, ok, changes KeyLight, undoable, 3 of 3 expectations hold, ledger entry 1042, and the root of the tree." width="100%">
+  </picture>
+</p>
+
+Each project keeps a log of what its editor was asked to do, one line for each
+call, in `<Project>/Saved/EngineWire/Ledger/receipts.log`. Every editor of the
+project appends to the same file, in turn (`Private/MCP/Ledger/McpReceiptLedger.{h,cpp}`).
+
+| Status | Which calls |
+| --- | --- |
+| `ok`, `error` | every `execute` on native `/mcp` that reached its handler |
+| `refused` | every one the pre-queue gate refused, or that the editor's state did not allow (an edit while Play runs) |
+
+Not in it: `search`, `describe` and `configure`; what `manage_tools` answers
+without the editor; a call that did not pass its contract; a next page its scope
+check refused; and calls over the WebSocket listener. A receipt that cannot be
+written fails nothing and undoes nothing: that call's result comes without its
+ledger block.
+
+**An entry holds no parameter value.** It names the time, the caller's
+principal, the capability, tool, action and effect, the status and error code,
+and the names of the parameters sent. The parameters themselves and the receipt
+are there as BLAKE3 digests. The digest of the parameters starts with a random
+nonce that only the caller is given, so a reader of the log cannot find out even
+a yes or a no by trying both.
+
+**A result says where its entry is.** `_meta["dev.enginewire/ledger"]` carries
+`index`, `size`, `root` and `paramsNonce`. It is there for the client to keep;
+the text a model reads leaves it out.
+
+**A change shows.** Each line starts with the hash of its own bytes. The hashes
+are the leaves of a Merkle tree, joined two by two into one root as Certificate
+Transparency does it (RFC 6962, RFC 9162), with BLAKE3 for the hash. An edited, dropped or
+reordered line changes every later root, and `head.json` beside the log keeps the
+last size and root, so a tail that was cut off shows as well.
+
+> **Keep a root somewhere else.** Whoever can write to the project folder can
+> rewrite both files into a new history that agrees with itself. Only a root held
+> outside that folder shows it. One `ledger` block from any earlier result is
+> enough: it stands for everything before it.
+
+| `system_control` action | What it does |
+| --- | --- |
+| `read_ledger` | Entries, newest first, by capability, principal or status |
+| `verify_ledger` | Reads the log again and judges every line. With `anchorSize` and `anchorRoot` from a block you kept, it proves that nothing up to there has changed |
+| `prove_ledger` | The proof that one entry is in the log (`index`), or that the log only grew from a size it once had (`fromSize`), to check without reading the log |
+
 ## Native execute stage order
 
 The native validation stage order is normative
