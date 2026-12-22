@@ -667,7 +667,7 @@ wrapper flattened (top-level keys win) and the control fields `action`,
 | `UNKNOWN_CAPABILITY`, `UNKNOWN_TOOL`, `UNKNOWN_ACTION` | selector lookup (also a call that names no capability and no tool) |
 | `READ_ONLY_TOOL` | `unreal_look` asked for `configure` or a capability whose effect is not `read` |
 | `SWITCHED_OFF`, `FEATURE_UNAVAILABLE` | an opt-in integration that is off; a feature this build left out, or an engine role nothing plays here |
-| `UNDECLARED_PARAMETER`, `MISSING_REQUIRED_PARAMETER`, `MISSING_REQUIRED_ONEOF`, `INVALID_PARAMETER_TYPE`, `INVALID_PARAMETER_VALUE`, `OUT_OF_RANGE` | schema validation (`pointer` names the field, `allowedParameters` lists the declared ones) |
+| `UNDECLARED_PARAMETER`, `MISSING_REQUIRED_PARAMETER`, `MISSING_REQUIRED_ONEOF`, `INVALID_PARAMETER_TYPE`, `INVALID_PARAMETER_VALUE`, `OUT_OF_RANGE` | schema validation (`pointer` names the field, `allowedParameters` lists the declared ones; of a family, those of the member the call named, and `nextCall` describes that member) |
 | `TOOL_DISABLED` | the capability's parent tool was switched off through `configure` |
 | `INVALID_OPTIONS`, `UNSUPPORTED_OPTION`, `INVALID_PARAMS` | `options` is malformed or holds a value out of form; a key execute does not take; `params` is not an object |
 | `STALE_STATE` | `options.expectedCatalogRevision` or `options.expectedRevisions` no longer matches |

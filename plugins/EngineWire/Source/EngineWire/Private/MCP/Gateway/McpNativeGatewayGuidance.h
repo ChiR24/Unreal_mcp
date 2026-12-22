@@ -1,13 +1,15 @@
 // McpNativeGatewayGuidance.h — gateway error envelopes and closest-match guidance
 //
-// Depends on nothing but CoreMinimal + JSON, so guided self-correction is shared
-// by discovery and execute without dragging in the tool registry.
+// Depends on nothing but CoreMinimal, JSON and the capability record, so guided
+// self-correction is shared by discovery and execute without dragging in the tool registry.
 
 #pragma once
 
 #include "CoreMinimal.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
+
+struct FMcpCapabilityRecord;
 
 /** Build a gateway error envelope (success=false) reused by search/describe/execute. */
 inline TSharedPtr<FJsonObject> GatewayError(const FString& Operation, const FString& ErrorCode, const FString& Message)
@@ -71,10 +73,15 @@ TSharedPtr<FJsonObject> GatewayDisabledCapabilityGuidance(const FString& ParentT
 TSharedPtr<FJsonObject> GatewaySchemaGuidance(
 	const FString& ParentTool, const FString& Action, const FString& Pointer);
 
+/** What Action reads of Record's declared parameters: of a family, those of the member it runs (the other members' names
+ *  are no help to such a call); all of them where it runs no one member. */
+TSharedPtr<FJsonObject> GatewayActionProperties(const FMcpCapabilityRecord& Record, const FString& Action);
+
 /**
- * A params refusal: the schema guidance plus the declared parameter names (allowedParameters), the ones closest to
- * the field the pointer names (suggestions), and a describe of the closest one. With Sent (the params as sent) and
+ * A params refusal: the schema guidance plus the declared parameter names (allowedParameters; of a family, those the
+ * member Action runs reads), the ones closest to the field the pointer names (suggestions), and a describe of the
+ * closest one, or of that member's contract. With Sent (the params as sent) and
  * a pointer at a second params object inside them, the next call is instead that call with its keys moved up.
  */
 TSharedPtr<FJsonObject> GatewaySchemaViolationGuidance(const FString& ParentTool, const FString& Action,
-	const FString& Pointer, const TSharedPtr<FJsonObject>& InputSchema, const TSharedPtr<FJsonObject>& Sent = nullptr);
+	const FString& Pointer, const FMcpCapabilityRecord& Record, const TSharedPtr<FJsonObject>& Sent = nullptr);

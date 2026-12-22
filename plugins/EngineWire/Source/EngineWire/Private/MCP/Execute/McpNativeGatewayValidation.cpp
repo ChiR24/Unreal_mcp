@@ -9,6 +9,7 @@
 #include "MCP/Gateway/McpNativeGatewayFolding.h"
 #include "MCP/Execute/McpNativeGatewayExecuteRequest.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
+#include "MCP/Execute/McpNativeGatewaySchemaKeywords.h"
 #include "MCP/Execute/McpNativeGatewaySchemaValidation.h"
 #include "MCP/Execute/Request/McpFoldVariantRules.h"
 #include "MCP/Execute/Request/McpNativeGatewayStringLimits.h"
@@ -153,12 +154,20 @@ TSharedPtr<FJsonObject> ValidateAndResolveGatewayExecute(
 	// Last, every string and key the call sends is held to its maxLength or the FName limit, boundary
 	// interiors included: an 1100-character tag reached FName(*Tag) and the engine assert closed the editor.
 	FMcpSchemaViolationDetail Violation;
+	// An old name dispatches itself; the primary maps its selector to the bridge action the handlers already implement
+	// (mirror of resolveDispatchAction). Empty when the selector's value maps to none.
+	const FString DispatchTarget = McpResolveDispatchAction(*Request.Record, RequestedAction, WithDefaults, LegacyAction);
 	if (!McpValidateObjectAgainstCanonicalSchema(ToValidate, InputSchema, Violation)
-		|| !McpCheckVariantRequirements(*Request.Record,
-			McpResolveDispatchAction(*Request.Record, RequestedAction, WithDefaults, LegacyAction), WithDefaults, Violation)
+		|| !McpCheckVariantRequirements(*Request.Record, DispatchTarget, WithDefaults, Violation)
 		|| !McpCheckInputStringLengths(ToValidate, InputSchema, Violation))
 	{
 		const FString Code = McpSchemaViolationCode(Violation.Reason);
+		// The union schema named every member's parameters; the text names what this call's member reads, as allowedParameters does.
+		if (FString Unknown = Violation.Pointer; Violation.Reason == EMcpSchemaViolation::Undeclared && !DispatchTarget.IsEmpty() &&
+			Unknown.RemoveFromStart(TEXT("/")) && ToValidate->HasField(Unknown))
+		{
+			Violation.Message = McpSchemaKeywords::DescribeUndeclaredParameter(Unknown, GatewayActionProperties(*Request.Record, DispatchTarget));
+		}
 		// A missing selector whose sent params fit several variants names those (a struct node's params fit two edits).
 		const TArray<FString> Fits = Violation.Pointer == TEXT("/") + Request.Record->DispatchBySelector
 			? McpFoldSelectorCandidates(*Request.Record, Request.Params) : TArray<FString>();
@@ -170,7 +179,7 @@ TSharedPtr<FJsonObject> ValidateAndResolveGatewayExecute(
 			? McpRangeError(Violation.Pointer, Message)
 			: McpValidationError(Code, Message, Violation.Pointer);
 		return McpBuildErrorReceipt(Request.CapabilityId, SchemaError, Context,
-			GatewaySchemaViolationGuidance(ParentTool, LegacyAction, Violation.Pointer, InputSchema, Request.Params));
+			GatewaySchemaViolationGuidance(ParentTool, DispatchTarget.IsEmpty() ? LegacyAction : DispatchTarget, Violation.Pointer, *Request.Record, Request.Params));
 	}
 
 	// Availability gate: McpCheckBuildGate refuses an integration switched off, a feature the record's compiled list names
@@ -245,10 +254,7 @@ TSharedPtr<FJsonObject> ValidateAndResolveGatewayExecute(
 		return McpBuildErrorReceipt(Request.CapabilityId, RevisionError, Context);
 	}
 
-	// An old name dispatches itself; the primary maps its selector to the bridge
-	// action the handlers already implement (mirror of resolveDispatchAction).
 	// An unmapped selector fails closed rather than dispatching the primary.
-	const FString DispatchTarget = McpResolveDispatchAction(*Request.Record, RequestedAction, WithDefaults, LegacyAction);
 	if (DispatchTarget.IsEmpty())
 	{
 		return McpBuildErrorReceipt(Request.CapabilityId,

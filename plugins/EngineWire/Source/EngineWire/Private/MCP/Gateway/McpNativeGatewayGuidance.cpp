@@ -2,6 +2,8 @@
 
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "MCP/Gateway/Describe/McpNativeGatewayDescribeMember.h"
+#include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 
 namespace
 {
@@ -207,8 +209,25 @@ TSharedPtr<FJsonObject> UnwrappedCall(const FString& ParentTool, const FString& 
 }
 }
 
+TSharedPtr<FJsonObject> GatewayActionProperties(const FMcpCapabilityRecord& Record, const FString& Action)
+{
+	const FString Member = McpDescribedMember(Record, Action);
+	const TSharedPtr<FJsonObject> Read = MakeShared<FJsonObject>();
+	const TSharedPtr<FJsonObject>* Properties = nullptr;
+	if (Record.InputSchema.IsValid() && Record.InputSchema->TryGetObjectField(TEXT("properties"), Properties) && Properties)
+	{
+		for (const auto& Field : (*Properties)->Values)
+		{
+			const FString Name = McpJsonKey(Field.Key);
+			const TArray<FString>* const Readers = Member.IsEmpty() ? nullptr : Record.DispatchByDeclaredBy.Find(Name);
+			if (!Readers || Readers->Contains(Member)) Read->SetField(Name, Field.Value);
+		}
+	}
+	return Read;
+}
+
 TSharedPtr<FJsonObject> GatewaySchemaViolationGuidance(const FString& ParentTool, const FString& Action,
-	const FString& Pointer, const TSharedPtr<FJsonObject>& InputSchema, const TSharedPtr<FJsonObject>& Sent)
+	const FString& Pointer, const FMcpCapabilityRecord& Record, const TSharedPtr<FJsonObject>& Sent)
 {
 	if (const TSharedPtr<FJsonObject> Unwrapped = Pointer == TEXT("/params") ? UnwrappedCall(ParentTool, Action, Sent) : nullptr)
 	{
@@ -217,14 +236,11 @@ TSharedPtr<FJsonObject> GatewaySchemaViolationGuidance(const FString& ParentTool
 		return Guidance;
 	}
 	TArray<FString> Declared;
-	const TSharedPtr<FJsonObject>* Properties = nullptr;
-	if (InputSchema.IsValid() && InputSchema->TryGetObjectField(TEXT("properties"), Properties) && Properties)
+	const TSharedPtr<FJsonObject> Read = GatewayActionProperties(Record, Action);
+	for (const auto& Field : Read->Values)
 	{
-		for (const auto& Field : (*Properties)->Values)
-		{
-			const FString Name = McpJsonKey(Field.Key);
-			if (!Name.Equals(TEXT("action"), ESearchCase::CaseSensitive) && !Name.Equals(TEXT("subAction"), ESearchCase::CaseSensitive)) Declared.Add(Name);
-		}
+		const FString Name = McpJsonKey(Field.Key);
+		if (!Name.Equals(TEXT("action"), ESearchCase::CaseSensitive) && !Name.Equals(TEXT("subAction"), ESearchCase::CaseSensitive)) Declared.Add(Name);
 	}
 	Declared.Sort([](const FString& L, const FString& R) { return L.Compare(R, ESearchCase::CaseSensitive) < 0; });
 	// The offending field is the pointer's last segment: "/locaton" for an undeclared one, "/location/x" for a value.

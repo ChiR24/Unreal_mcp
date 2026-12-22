@@ -42,13 +42,19 @@ TSharedPtr<FJsonObject> FoldAliasCall(bool bAsToolAndAction, const TCHAR* Edit =
 	return Call;
 }
 
-// The plan execute makes of a call; empty when it is taken, else the refusal's errorCode.
-FString FoldAliasPlan(const TSharedPtr<FJsonObject>& Call, FMcpGatewayExecutePlan& Plan)
+// The plan execute makes of a call; null when it is taken, else the refusal.
+TSharedPtr<FJsonObject> FoldAliasRefusal(const TSharedPtr<FJsonObject>& Call, FMcpGatewayExecutePlan& Plan)
 {
 	FMcpDynamicToolManager Tools;
 	Tools.Initialize(FMcpToolRegistry::Get(), true);
 	FMcpReceiptContext Context;
-	const TSharedPtr<FJsonObject> Refusal = ValidateAndResolveGatewayExecute(Call, FMcpToolRegistry::Get(), Tools, Context, Plan);
+	return ValidateAndResolveGatewayExecute(Call, FMcpToolRegistry::Get(), Tools, Context, Plan);
+}
+
+// The refusal's errorCode; empty when the call is taken.
+FString FoldAliasPlan(const TSharedPtr<FJsonObject>& Call, FMcpGatewayExecutePlan& Plan)
+{
+	const TSharedPtr<FJsonObject> Refusal = FoldAliasRefusal(Call, Plan);
 	FString Code;
 	if (Refusal.IsValid() && !Refusal->TryGetStringField(TEXT("errorCode"), Code))
 	{
@@ -85,6 +91,25 @@ bool FMcpNativeFoldAliasTest::RunTest(const FString& Parameters)
 	FMcpGatewayExecutePlan Contradicted;
 	TestEqual(TEXT("a selector the alias contradicts is refused, as it is for the old name"),
 		FoldAliasPlan(FoldAliasCall(false, TEXT("reparent")), Contradicted), FString(TEXT("INVALID_PARAMETER_VALUE")));
+
+	// A misspelt name: the text lists the parameters allowedParameters does, those of the member the call runs. It listed the
+	// whole family's, its first two dozen by likeness, so a create_node was told of nodeId and toNodeId.
+	const TSharedPtr<FJsonObject> Misspelt = FoldAliasCall(false);
+	Misspelt->GetObjectField(TEXT("params"))->SetStringField(TEXT("componentNam"), TEXT("Mesh"));
+	FMcpGatewayExecutePlan Unread;
+	const TSharedPtr<FJsonObject> Refusal = FoldAliasRefusal(Misspelt, Unread);
+	FString Text, Listed;
+	if (TestTrue(TEXT("a misspelt parameter is refused in words"), Refusal.IsValid() && Refusal->TryGetStringField(TEXT("message"), Text) && Text.Split(TEXT("allowed: "), nullptr, &Listed)))
+	{
+		Listed.LeftInline(Listed.Find(TEXT(")")));
+		TArray<FString> Names;
+		Listed.ParseIntoArray(Names, TEXT(", "));
+		TArray<FString> Allowed;
+		Refusal->TryGetStringArrayField(TEXT("allowedParameters"), Allowed);
+		Names.Sort();
+		Allowed.Sort();
+		TestEqual(TEXT("the text and allowedParameters list the same names"), FString::Join(Names, TEXT(" ")), FString::Join(Allowed, TEXT(" ")));
+	}
 
 	// Unchanged: a pair the action names, the primary's own alias, and an alias whose last segment names a pair.
 	const FMcpCapabilityRecord* Scs = Index.FindById(TEXT("blueprint.edit_scs"));

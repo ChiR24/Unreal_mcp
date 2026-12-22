@@ -218,15 +218,27 @@ bool FMcpNativeGatewayExecuteSuiteTest::RunTest(const FString& Parameters)
 	const TSharedPtr<FJsonObject> WrapSent = MakeShared<FJsonObject>();
 	WrapSent->SetStringField(TEXT("lookup"), TEXT("exists"));
 	WrapSent->SetObjectField(TEXT("params"), WrapInner);
-	const auto WrapNext = [&WrapSchema, &WrapSent]()
+	FMcpCapabilityRecord WrapRecord;
+	WrapRecord.InputSchema = WrapSchema;
+	const auto WrapNext = [&WrapRecord, &WrapSent]()
 	{
-		return GatewaySchemaViolationGuidance(TEXT("manage_asset"), TEXT("query_asset"), TEXT("/params"), WrapSchema, WrapSent)->GetObjectField(TEXT("nextCall"));
+		return GatewaySchemaViolationGuidance(TEXT("manage_asset"), TEXT("query_asset"), TEXT("/params"), WrapRecord, WrapSent)->GetObjectField(TEXT("nextCall"));
 	};
 	const TSharedPtr<FJsonObject> WrapMoved = WrapNext()->HasField(TEXT("params")) ? WrapNext()->GetObjectField(TEXT("params")) : MakeShared<FJsonObject>();
 	TestTrue(TEXT("the next call runs the params unwrapped"), WrapNext()->GetStringField(TEXT("operation")) == TEXT("execute") &&
 		WrapMoved->GetStringField(TEXT("assetPath")) == TEXT("/Game/A") && WrapMoved->GetStringField(TEXT("lookup")) == TEXT("exists") && !WrapMoved->HasField(TEXT("params")));
 	WrapInner->SetStringField(TEXT("lookup"), TEXT("other"));
 	TestEqual(TEXT("a moved key that would replace one keeps the describe"), WrapNext()->GetStringField(TEXT("operation")), FString(TEXT("describe")));
+	// A refusal of a family's member names that member's parameters, not the ones its siblings read.
+	WrapRecord.DispatchBySelector = TEXT("lookup");
+	WrapRecord.DispatchByActions.Add(TEXT("exists"), TEXT("asset_exists"));
+	WrapRecord.DispatchByActions.Add(TEXT("size"), TEXT("asset_size"));
+	WrapRecord.DispatchByDeclaredBy.Add(TEXT("assetPath"), TArray<FString>{TEXT("size")});
+	const auto WrapAllowed = [&WrapRecord](const TCHAR* Action)
+	{
+		return GatewaySchemaViolationGuidance(TEXT("manage_asset"), Action, TEXT("/assetPat"), WrapRecord)->GetArrayField(TEXT("allowedParameters")).Num();
+	};
+	TestTrue(TEXT("a member's refusal lists what that member reads"), WrapAllowed(TEXT("asset_size")) == WrapAllowed(TEXT("asset_exists")) + 1);
 
 	// Fail-closed: a keyword this validator does not implement must be refused.
 	TSharedPtr<FJsonObject> ConditionalSchema = MakeShared<FJsonObject>();
