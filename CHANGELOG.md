@@ -87,7 +87,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Test runs** wait until the editor has read the project's assets, and a test that only ran past its limit is not called stopped.
 - **Volumes on an actor**: `create_volume` with `actorPath` uses the place and name sent with it, which it dropped without a word.
 - **Creators say where an asset goes**: a sound, animation, material, texture, interactable or inventory asset made with no folder went to one its contract did not name; each names it now, with the values a new weapon, projectile or reverb starts with. `create_material_instance` says that an instance can be the parent.
-- **Asset lists**: `list` runs with no `path` (`/Game`, or the folder its `cursor` carries), which its contract demanded though the action did not need it, and the cursor's text says to send the same filter with it.
+- **Asset lists**: `list` runs with no `path` (`/Game`, or the folder its `cursor` carries), which its contract demanded though the action did not need it, and the cursor's text says to send the same filter with it. A page size in `pagination.limit` counts, where every page held 50.
 - **Limits say so**: what a call left out or overstepped without a word is refused with the reason: more than one player in a standalone Play, more than 600 frames of `step_frame`, variable metadata or flags with none given, an empty list of component operations.
 - **Effect modifiers**: a bare attribute name (`Health`) that the project's attribute set shares with an engine plugin's binds the project's own, where it was refused as ambiguous.
 - **Assets and widgets**: `list` counts its folders on every page; a `set_style` property read answers its value.

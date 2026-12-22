@@ -128,7 +128,7 @@ TSharedPtr<FJsonObject> ValidateAndResolveGatewayExecute(
 				TEXT("/") + ConflictKey),
 			Context, ConflictGuidance);
 	}
-	// Before defaults fill the selector in (mirror of inferSelector).
+	// Before defaults fill the selector in.
 	McpInferFoldSelector(*Request.Record, Request.Params);
 	TArray<FString> SentNames;
 	if (Request.Params.IsValid())
@@ -154,8 +154,8 @@ TSharedPtr<FJsonObject> ValidateAndResolveGatewayExecute(
 	// Last, every string and key the call sends is held to its maxLength or the FName limit, boundary
 	// interiors included: an 1100-character tag reached FName(*Tag) and the engine assert closed the editor.
 	FMcpSchemaViolationDetail Violation;
-	// An old name dispatches itself; the primary maps its selector to the bridge action the handlers already implement
-	// (mirror of resolveDispatchAction). Empty when the selector's value maps to none.
+	// An old name dispatches itself; the primary maps its selector to the bridge action the handlers already implement.
+	// Empty when the selector's value maps to none.
 	const FString DispatchTarget = McpResolveDispatchAction(*Request.Record, RequestedAction, WithDefaults, LegacyAction);
 	if (!McpValidateObjectAgainstCanonicalSchema(ToValidate, InputSchema, Violation)
 		|| !McpCheckVariantRequirements(*Request.Record, DispatchTarget, WithDefaults, Violation)
@@ -264,7 +264,7 @@ TSharedPtr<FJsonObject> ValidateAndResolveGatewayExecute(
 	}
 
 	// A grant naming a folded old pair authorizes that pair's operation only;
-	// the dispatch target must agree with it (mirror of matchedFoldedGrant).
+	// the dispatch target must agree with it.
 	// Scoped to consent-bearing policies, so a grant the caller sent for a
 	// policy-`none` capability cannot refuse the call that needs no grant.
 	FString RecordConsentMode = TEXT("none");
