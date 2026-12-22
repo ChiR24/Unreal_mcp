@@ -1,9 +1,12 @@
 # Remote access: ChatGPT, claude.ai and other cloud AI apps
 
 ChatGPT and claude.ai run in the cloud, so they cannot reach `127.0.0.1:3000`. Remote access gives the editor a public
-https address and an OAuth sign-in, so one of these apps can drive your editor from anywhere, and nobody else can.
+https address and an OAuth sign-in, so one of these apps can drive your editor from anywhere, and nobody else can. It is
+off by default.
 
-It is off by default.
+That address, and so every one-time link, runs over [OpenTunnel](https://opentunnel.xyz), a free open-source tunnel
+([source](https://github.com/anomalyco/opentunnel), MIT). The plugin has its own client for it, so there is nothing to
+install and no account to make. To use another tunnel, give its address as the **Public URL**.
 
 ## Connect an app
 
@@ -81,10 +84,11 @@ page says so, and a new link avoids the approval.
 
 ## How it is secured
 
-- **The address**: the built-in tunnel client is OpenTunnel's protocol written into the plugin (nothing to install). The
-  public name is a random 26-character label under the tunnel's own certificate, so it appears in no certificate
-  transparency log. TLS ends inside the editor: the tunnel service relays ciphertext only. The tunnel's key, token and
-  name are kept in `Saved/MCP/tunnel/<server>/` (each file created readable by your account only, on Windows too) and survive restarts.
+- **The address**: the built-in tunnel client is [OpenTunnel's protocol](https://github.com/anomalyco/opentunnel/blob/dev/docs/protocol.md)
+  written into the plugin (nothing to install). The public name is a random 26-character label under the tunnel's own
+  certificate, so it appears in no certificate transparency log. TLS ends inside the editor: the tunnel service relays
+  ciphertext only. The tunnel's key, token and name are kept in `Saved/MCP/tunnel/<server>/` (each file created readable
+  by your account only, on Windows too) and survive restarts.
 - **Two doors**: the tunnel forwards only to the **Remote Access Port** (3001, loopback). Everything that arrives there is
   treated as the internet: an MCP request (`/mcp`, or the `/connect/<code>` address an app paired through) needs a
   Bearer token (an OAuth access token, or a scoped token as an API key), the capability token is refused there, and a

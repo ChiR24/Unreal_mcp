@@ -127,7 +127,7 @@ The **EngineWire** plugin runs inside the editor, does all the work (every edito
 | **Editor restarts** | The client is cut off and may need reconnecting by hand | The session stays: calls answer `NOT_CONNECTED` until the editor is back |
 | **Best for** | Claude Code, Cursor, VS Code, and several clients sharing one editor | Claude Desktop, clients that only launch local commands, and long sessions across editor restarts |
 
-Everything listens on `127.0.0.1` and requires the project's capability token unless you change it. Cloud AI apps such as ChatGPT and claude.ai, which cannot reach `127.0.0.1`, come in through [remote access](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/remote-access.md): off by default, an OAuth sign-in per app, never the capability token.
+Everything listens on `127.0.0.1` and requires the project's capability token unless you change it. Cloud AI apps such as ChatGPT and claude.ai, which cannot reach `127.0.0.1`, come in through [remote access](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/remote-access.md): off by default, over a built-in [OpenTunnel](https://opentunnel.xyz) tunnel or your own, with a one-time link and an OAuth sign-in per app, never the capability token.
 
 ## Quick start
 
@@ -462,7 +462,7 @@ Use `-i` without `-t`: a TTY corrupts the MCP stream on stdout.
 | 🔌 [Gateway client guide](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/gateway-client-guide.md) | The gateway contract, with the source file behind each claim |
 | 📡 [Protocol](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/protocol.md) | Transports, version negotiation, cancellation |
 | 🔐 [Security and receipts](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/security-and-receipts.md) | Scopes, consent, path gating, idempotency, refusal codes |
-| ☁️ [Remote access](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/remote-access.md) | ChatGPT, claude.ai and other cloud AI apps, through a tunnel with an OAuth sign-in |
+| ☁️ [Remote access](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/remote-access.md) | ChatGPT, claude.ai and other cloud AI apps, through an [OpenTunnel](https://opentunnel.xyz) tunnel or your own, with an OAuth sign-in |
 | 🧪 [Testing guide](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/testing-guide.md) | Test suites and how to add cases |
 | 🧩 [Extending the plugin](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/editor-plugin-extension.md) | Adding an editor action: record, handler, route and tests, plus the rules for plugin code |
 | 🗺️ [Roadmap](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/Roadmap.md) | Development roadmap |
