@@ -4,9 +4,10 @@
  * an "unreal-engine" entry already there is replaced. Project files go in the current folder; Codex keeps one config in
  * the user's home, and a section already there is left for the user to edit (its TOML is not rewritten).
  */
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
 
 import { PACKAGE } from '../constants.js';
 
@@ -20,6 +21,9 @@ export const CLIENTS: Readonly<Record<string, ClientConfig>> = {
   codex: { file: '.codex/config.toml', home: true, toml: true },
 };
 const NAME = 'unreal-engine';
+// Every way TOML can already hold the server (its table or one below it, a dotted key, a key of [mcp_servers]), and an
+// inline mcp_servers, which no later table can add to: with ours appended to any of these the file would not load.
+const CODEX_TAKEN = /^\uFEFF?[ \t]*(?:\[[ \t]*)?(?:["']?mcp_servers["']?[ \t]*\.[ \t]*)?["']?unreal-engine["']?[ \t]*[\].=]|^\uFEFF?[ \t]*["']?mcp_servers["']?[ \t]*=/mu;
 
 export interface InitOptions { cwd?: string; home?: string; env?: NodeJS.ProcessEnv; platform?: string }
 export interface InitResult { ok: boolean; file: string; content: string; written: boolean; message: string }
@@ -64,19 +68,37 @@ export function tomlBlock(project: string | undefined, platform: string): string
     + (project ? `\n[mcp_servers.${NAME}.env]\nUE_PROJECT_PATH = ${JSON.stringify(project)}\n` : '');
 }
 
+/**
+ * Writes a config in place, so a linked one stays linked and keeps its owner and mode. That empties it first, so what it
+ * held stays beside it until the new text is in: a full disk fails at the copy, with the config untouched.
+ */
+function overwrite(file: string, held: string, text: string): void {
+  const copy = `${file}.${process.pid}.bak`;
+  copyFileSync(file, copy);
+  try { writeFileSync(file, text); } catch (error) {
+    if (readFileSync(file, 'utf8') !== held) throw new Error(`${(error as Error).message}; what it held is in ${copy}`);
+    rmSync(copy, { force: true }); // refused before it was emptied, as a read-only file is
+    throw error;
+  }
+  rmSync(copy, { force: true });
+}
+
 export function runInit(argv: readonly string[], options: InitOptions = {}): InitResult {
   const cwd = options.cwd ?? process.cwd();
   const env = options.env ?? process.env;
   const platform = options.platform ?? process.platform;
-  let name: string | undefined;
-  let projectArg: string | undefined;
-  for (let index = 0; index < argv.length; index++) {
-    if (argv[index] === '--project') projectArg = argv[++index];
-    else if (!argv[index].startsWith('--')) name ??= argv[index];
+  const usage = `usage: ${PACKAGE.name} init <${Object.keys(CLIENTS).join('|')}> [--project <folder>] [--write]`;
+  let args: { values: { project?: string; write?: boolean }; positionals: string[] };
+  try {
+    args = parseArgs({ args: [...argv], allowPositionals: true, options: { project: { type: 'string' }, write: { type: 'boolean' } } });
+  } catch (error) {
+    return refused(`${(error as Error).message}\n${usage}`); // --project without a folder, or an option there is none of
   }
+  const { write = false } = args.values;
+  const [name] = args.positionals;
   const client = name ? CLIENTS[name] : undefined;
-  if (!client) return refused(`usage: ${PACKAGE.name} init <${Object.keys(CLIENTS).join('|')}> [--project <folder>] [--write]`);
-  const project = projectFor(projectArg, cwd, env);
+  if (!client) return refused(usage);
+  const project = projectFor(args.values.project, cwd, env);
   const file = join(client.home ? options.home ?? homedir() : cwd, client.file);
   const entry = serverEntry(client, project, platform);
   // A config holding this server alone: what a missing file gets, and what a refusal shows to add by hand.
@@ -91,9 +113,8 @@ export function runInit(argv: readonly string[], options: InitOptions = {}): Ini
   }
   let content = alone;
   if (client.toml) {
-    // Its table in any spelling TOML allows (a quoted key, or only its env table): a second one would not load.
-    if (existing && /^\s*\[\s*mcp_servers\s*\.\s*"?unreal-engine"?\s*[\].]/mu.test(existing)) {
-      return refused(`${file} already has [mcp_servers.${NAME}]; it is left as it is, so edit it to read as above`, file, alone);
+    if (existing && CODEX_TAKEN.test(existing)) {
+      return refused(`${file} already has mcp_servers.${NAME}, or an inline mcp_servers no table can add to; it is left as it is, so edit it to hold what is above`, file, alone);
     }
     if (existing?.trim()) content = `${existing.trimEnd()}\n\n${alone}`;
   } else {
@@ -101,10 +122,14 @@ export function runInit(argv: readonly string[], options: InitOptions = {}): Ini
       return refused(`${file} is not a plain JSON object with "${client.key}" (comments?): add the "${NAME}" entry above by hand`, file, alone);
     }
   }
-  const write = argv.includes('--write');
   if (write) {
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, content);
+    try {
+      mkdirSync(dirname(file), { recursive: true });
+      if (existing === undefined) writeFileSync(file, content);
+      else overwrite(file, existing, content);
+    } catch (error) {
+      return refused(`${file} could not be written (${(error as Error).message}); what it should hold is above`, file, content);
+    }
   }
   const noProject = project ? '' : ' No project folder was found, so UE_PROJECT_PATH is left out: pass --project <folder>.';
   return { ok: true, file, content, written: write,

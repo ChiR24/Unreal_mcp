@@ -2,7 +2,7 @@
 // proxy finds the editor from Saved/MCP/endpoint.json. Real files in a temp folder; the doctor's editor check is only
 // run against a port nothing listens on (a live editor is checked by hand).
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { PassThrough } from 'node:stream';
 import { join } from 'node:path';
@@ -13,7 +13,7 @@ import { PACKAGE } from '../../src/constants.js';
 import { doctorLines, nodeLine } from '../../src/proxy/doctor.js';
 import { chooseEndpoint, DEFAULT_UPSTREAM, editorState, notConnectedText, orderInflight, probePid, startedBeforeBoot,
   type EndpointFile } from '../../src/proxy/endpoint.js';
-import { launch, mergeJson, runInit, tomlBlock } from '../../src/proxy/init.js';
+import { type InitResult, launch, mergeJson, runInit, tomlBlock } from '../../src/proxy/init.js';
 import { sendsTokenTo, startNativeProxy } from '../../src/proxy/native-proxy.js';
 
 let folder = '';
@@ -42,6 +42,28 @@ describe('init', () => {
     expect(config.inputs).toEqual([]);
     expect(config.servers.other).toEqual({ command: 'x' });
     expect(config.servers['unreal-engine']).toEqual({ type: 'stdio', command: 'cmd', args: ['/c', 'npx', '-y', PACKAGE.name] });
+    expect(readdirSync(join(folder, '.vscode'))).toEqual(['mcp.json']); // the copy made while writing is gone
+  });
+
+  it('leaves the config whole when it cannot be written, or a copy of it cannot be kept first', () => {
+    const file = join(folder, '.mcp.json');
+    const held = '{"mcpServers": {"other": {"command": "x"}}}';
+    const copy = `${file}.${process.pid}.bak`;
+    const write = (): InitResult => runInit(['claude', '--write'], { cwd: folder, env, platform: 'linux' });
+    writeFileSync(file, held);
+    mkdirSync(copy); // no copy can be made there, as none can on a full disk
+    const refused = write();
+    expect(refused).toMatchObject({ ok: false, written: false, file });
+    expect(Object.keys(JSON.parse(refused.content).mcpServers)).toEqual(['other', 'unreal-engine']);
+    expect(readFileSync(file, 'utf8')).toBe(held);
+    rmSync(copy, { recursive: true });
+    if (process.getuid?.() === 0) return; // root writes a read-only file
+    chmodSync(file, 0o444);
+    try {
+      expect(write().message).toContain('could not be written');
+      expect(readFileSync(file, 'utf8')).toBe(held);
+      expect(readdirSync(folder)).toEqual(['.mcp.json']);
+    } finally { chmodSync(file, 0o666); }
   });
 
   it('makes the config and its folder when there is none', () => {
@@ -84,6 +106,38 @@ describe('init', () => {
     expect(readFileSync(file, 'utf8')).toBe('[mcp_servers."unreal-engine".env]\nUE_PROJECT_PATH = "/x"\n');
     expect(tomlBlock('/games/demo', 'win32')).toBe(`[mcp_servers.unreal-engine]\ncommand = "cmd"\nargs = ["/c", "npx", "-y", "${PACKAGE.name}"]\n`
       + '\n[mcp_servers.unreal-engine.env]\nUE_PROJECT_PATH = "/games/demo"\n');
+  });
+
+  // A table appended to any of the first kind gives a file no TOML parser loads; the second kind only looks like it.
+  it('leaves a Codex config alone when it holds the server in any spelling, or an mcp_servers no table can add to', () => {
+    const file = join(folder, '.codex', 'config.toml');
+    mkdirSync(join(folder, '.codex'));
+    const init = (text: string): boolean => {
+      writeFileSync(file, text);
+      return runInit(['codex', '--write'], { cwd: folder, home: folder, env, platform: 'linux' }).ok;
+    };
+    for (const taken of ["[mcp_servers.'unreal-engine']", '[ "mcp_servers" . unreal-engine . env ]', '\uFEFF[mcp_servers.unreal-engine]',
+      '[mcp_servers]\nunreal-engine = { command = "npx" }', '[mcp_servers]\r\nunreal-engine.command = "npx"',
+      'mcp_servers.unreal-engine.command = "npx"', 'mcp_servers = { other = { command = "x" } }']) {
+      expect(init(taken), taken).toBe(false);
+      expect(readFileSync(file, 'utf8')).toBe(taken);
+    }
+    for (const free of ['[mcp_servers.unreal-engine2]', '# [mcp_servers.unreal-engine]', '[projects."/home/me/unreal-engine"]',
+      '[mcp_servers]\nother = { command = "unreal-engine" }', 'mcp_servers.other.command = "x"']) {
+      expect(init(free), free).toBe(true);
+      expect(readFileSync(file, 'utf8')).toBe(`${free}\n\n${tomlBlock(undefined, 'linux')}`);
+    }
+  });
+
+  it('answers with the usage and writes nothing for --project without a folder, or an unknown option', () => {
+    for (const argv of [['claude', '--project', '--write'], ['claude', '--write', '--project'], ['claude', '--write', '--projet', '/x']]) {
+      const result = runInit(argv, { cwd: folder, env, platform: 'linux' });
+      expect(result, argv.join(' ')).toMatchObject({ ok: false, written: false });
+      expect(result.message).toMatch(/'--proje.*\n?.*usage: /su);
+    }
+    expect(readdirSync(folder)).toEqual([]);
+    const { content } = runInit(['claude', '--project=/games/demo'], { cwd: folder, env, platform: 'linux' });
+    expect(JSON.parse(content).mcpServers['unreal-engine'].env).toEqual({ UE_PROJECT_PATH: '/games/demo' });
   });
 
   it('starts npx through cmd only on Windows', () => {
