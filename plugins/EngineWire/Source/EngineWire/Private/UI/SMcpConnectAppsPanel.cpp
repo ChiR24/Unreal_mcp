@@ -60,12 +60,6 @@ bool ConnectAppsAllowed()
 {
 	return GetDefault<UEngineWireRemoteAccessSettings>()->AllowsRemoteClients();
 }
-
-// Allowed here, or in the project's settings alone: then the status says why this machine lets no app in.
-bool ConnectAppsAsked()
-{
-	return ConnectAppsAllowed() || GetDefault<UEngineWireRemoteAccessSettings>()->bAllowRemoteClients;
-}
 }
 
 void SMcpConnectAppsPanel::Construct(const FArguments& InArgs)
@@ -92,8 +86,10 @@ void SMcpConnectAppsPanel::Construct(const FArguments& InArgs)
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 4.f)
 			[ Switch ]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 12.f)
+			// Allowed in the project's settings alone, the status says why this machine lets no app in.
 			[ ConnectAppsText(TAttribute<FText>::CreateLambda([this]()
-				{ return FText::FromString(ConnectAppsAsked() ? ConnectAppsField(Status, TEXT("message")) : FString(TEXT("Off."))); })) ]
+				{ return FText::FromString(ConnectAppsAllowed() || GetDefault<UEngineWireRemoteAccessSettings>()->bAllowRemoteClients
+					? ConnectAppsField(Status, TEXT("message")) : FString(TEXT("Off."))); })) ]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 4.f)
 			[ ConnectAppsText(FText::FromString(TEXT("The next app may:"))) ]
 			+ SVerticalBox::Slot().AutoHeight()

@@ -8,15 +8,6 @@ That address, and so every one-time link, runs over [OpenTunnel](https://opentun
 ([source](https://github.com/anomalyco/opentunnel), MIT). The plugin has its own client for it, so there is nothing to
 install and no account to make. To use another tunnel, give its address as the **Public URL**.
 
-It is switched on for one machine at a time. **Allow Remote Clients** is saved in the project's `Config/DefaultGame.ini`,
-which source control shares, but it lets apps in only on a machine where it was switched on in the editor (recorded in
-`Saved/MCP/remote-access-switch.txt`, which source control leaves out). A teammate's checkout of a project that has it on
-stays closed, with no tunnel, until they switch it on in **Connect AI apps** themselves. An editor where remote access was
-used before, on a machine with no such record yet, counts as switched on: apps signed in or registered there, or the
-built-in tunnel ran (all kept in `Saved/MCP`). Otherwise, with Allow Remote Clients on, the Output Log says at start that
-it is not switched on on this machine; scoped tokens alone leave no such sign, so an editor used only with them is
-switched on again in **Connect AI apps**.
-
 **On this page:** [How it works](#how-it-works) · [Set it up](#set-it-up) · [If an app does not connect](#if-an-app-does-not-connect) ·
 [What a remote app can and cannot do](#what-a-remote-app-can-and-cannot-do) · [How it is secured](#how-it-is-secured) ·
 [Settings](#settings)
@@ -139,6 +130,7 @@ no more.
 | --- | --- |
 | A sign-in page instead of a connection | The link was used already or is older than its 10 minutes: make a new one. Or approve the page itself, with **Approve** on the editor notification that shows the same code as the page, or, through the built-in tunnel, with the capability token from `Saved/MCP/capability-token`. |
 | The app cannot reach the server | The editor must be open on that project, and the panel must say that remote access is on. While the tunnel connects or fails, the panel says so, with the reason. |
+| The panel says remote access was not switched on on this machine | The project came with **Allow Remote Clients** on, from a teammate or another computer. Click **Switch on and make a one-time link** to let apps into this one. |
 | It is connected, but the chat does not use it | ChatGPT: start a new conversation and pick the plugin with `@`. Claude: **+**, **Connectors**, turn it on. |
 | `SCOPE_NOT_GRANTED` or `PATH_NOT_PERMITTED` | It asked for more than its link allowed. Sign it out and connect it again with a new link that allows more. |
 | `REMOTE_NOT_PERMITTED` | It asked for something no remote app may do: [see below](#what-a-remote-app-can-and-cannot-do). |
@@ -212,6 +204,14 @@ code, query strings, tokens, session ids, a search's words and a call's paramete
   that folder while the editor is closed; connected apps then sign in again. The tunnel service renews the certificate;
   one that expires before a renewal arrives is never served: the editor withdraws the public address and the tunnel shows
   as failed until a newer certificate comes.
+- **One machine at a time**: **Allow Remote Clients** is saved in the project's `Config/DefaultGame.ini`, which source
+  control shares, but it lets apps in only on a machine where it was switched on in the editor (recorded in
+  `Saved/MCP/remote-access-switch.txt`, which source control leaves out). A teammate's checkout of a project that has it
+  on stays closed, with no tunnel, until they switch it on in **Connect AI apps** themselves. An editor where remote
+  access was used before, on a machine with no such record yet, counts as switched on: apps signed in or registered
+  there, or the built-in tunnel ran (all kept in `Saved/MCP`). Otherwise, with Allow Remote Clients on, the Output Log
+  says at start that it is not switched on on this machine. Scoped tokens alone leave no such sign, so an editor used
+  only with them is switched on again in **Connect AI apps**.
 - **Two doors**: the tunnel forwards only to the **Remote Access Port** (3001, loopback). Everything that arrives there is
   treated as the internet: an MCP request (`/mcp`, or the `/connect/<code>` address an app paired through) needs a
   Bearer token (an OAuth access token, or a scoped token as an API key), the capability token is refused there, and a
@@ -239,8 +239,9 @@ code, query strings, tokens, session ids, a search's words and a call's paramete
   link is on screen, a client that may see the editor's windows (`read_editor_ui`, a window screenshot) can read it too.
 - **Sign-ins in progress**: 10 minutes each. Anyone who can reach the address can start one for any app, so an app
   holds at most 4 (a fifth replaces its oldest), apps not signed in now share room for 32, and an app's only sign-in
-  nobody acted on yet is never ended to make room for another app's: past that, a new app is answered `temporarily_unavailable` for a few
-  minutes. Only a sign-in nobody acted on yet makes room: one you were asked about in the editor stays until it ends.
+  nobody acted on yet is never ended to make room for another app's: past that, a new app is answered
+  `temporarily_unavailable` for a few minutes. Only a sign-in nobody acted on yet makes room: one you were asked about in
+  the editor stays until it ends.
   Apps already signed in have room of their own, and a sign-in through a connect link always has room.
 
 ## Settings
@@ -251,7 +252,7 @@ approve an app or a consent window).
 
 | Setting | Default | |
 | --- | --- | --- |
-| Allow Remote Clients | off | The switch in **Connect AI apps**, first on this page. On only on a machine where it was switched on (above). Switching it off ends every connect link not used yet |
+| Allow Remote Clients | off | The switch in **Connect AI apps**, first on this page. It counts only on a machine where it was switched on ([above](#how-it-is-secured)). Switching it off ends every connect link not used yet |
 | Allow Remote Clients For This Run | off | Shown only while on. `ENGINEWIRE_REMOTE_URL` set to your tunnel's https address alone (`https://host`, without the `/mcp` path apps connect to) turns it on when the editor starts, with that address. It is never saved: the next start without the variable follows Allow Remote Clients. Unticking it ends only this run's allowance (remote access stays on while Allow Remote Clients is on); setting Allow Remote Clients, here or in **Connect AI apps**, takes over for the rest of the run |
 | Use Built-In Tunnel | on | Used while Public URL is empty |
 | Tunnel Server | `https://opentunnel.xyz` | The free hosted OpenTunnel server, or your own (https only) |

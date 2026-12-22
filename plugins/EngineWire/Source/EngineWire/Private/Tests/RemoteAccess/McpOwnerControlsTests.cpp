@@ -6,7 +6,11 @@
 #include "IDetailRootObjectCustomization.h"
 #include "IDetailTreeNode.h"
 #include "IPropertyRowGenerator.h"
+#include "MCP/RemoteAccess/McpRemoteConfig.h"
+#include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/Guid.h"
+#include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
 #include "PropertyEditorModule.h"
 #include "UI/SMcpConnectAppsPanel.h"
@@ -45,6 +49,20 @@ TArray<TSharedRef<SWidget>> All(const TSharedRef<SWidget>& In, FName Type)
 		Found.Append(All(In->GetChildren()->GetChildAt(Index), Type));
 	}
 	return Found;
+}
+
+// Whether a panel shows a text that holds these words.
+bool Says(const TSharedRef<SWidget>& In, const TCHAR* Words)
+{
+	In->SlatePrepass(1.f);
+	return All(In, "STextBlock").ContainsByPredicate([Words](const TSharedRef<SWidget>& Text)
+		{ return StaticCastSharedRef<STextBlock>(Text)->GetText().ToString().Contains(Words); });
+}
+
+// A folder that stands in for Saved/MCP, so no test changes whether remote access is switched on on this machine.
+FString NewMachine()
+{
+	return FPaths::Combine(FPaths::AutomationTransientDir(), TEXT("McpOwnerControls"), FGuid::NewGuid().ToString());
 }
 }
 
@@ -116,6 +134,7 @@ bool FMcpOwnerControlsFolderTest::RunTest(const FString& Parameters)
 	UEngineWireRemoteAccessSettings* Settings = GetMutableDefault<UEngineWireRemoteAccessSettings>();
 	const bool bWas = Settings->bAllowRemoteClients;
 	const bool bWasThisRun = Settings->bAllowRemoteClientsThisRun;
+	const McpRemoteConfig::FMachineFolderScope Elsewhere(McpOwnerControlsTest::NewMachine());
 	Settings->bAllowRemoteClients = Settings->bAllowRemoteClientsThisRun = false;
 	const TSharedRef<SMcpConnectAppsPanel> Panel = SNew(SMcpConnectAppsPanel);
 	StaticCastSharedRef<SEditableTextBox>(McpOwnerControlsTest::All(Panel, "SEditableTextBox")[0])->SetText(FText::FromString(TEXT("Game/Levels")));
@@ -127,9 +146,33 @@ bool FMcpOwnerControlsFolderTest::RunTest(const FString& Parameters)
 	{
 		Settings->TryUpdateDefaultConfigFile(); // the click wrote it on
 	}
-	Panel->SlatePrepass(1.f);
-	TestTrue(TEXT("and the panel says which folder"), McpOwnerControlsTest::All(Panel, "STextBlock").ContainsByPredicate(
-		[](const TSharedRef<SWidget>& Text) { return StaticCastSharedRef<STextBlock>(Text)->GetText().ToString().Contains(TEXT("Game/Levels")); }));
+	TestTrue(TEXT("and the panel says which folder"), McpOwnerControlsTest::Says(Panel, TEXT("Game/Levels")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpOwnerControlsMachineTest, "EngineWire.RemoteAccess.OwnerControls.SaysNotSwitchedOnHere",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A teammate's checkout: the project's settings allow remote clients, but nobody switched them on on this machine. The
+// panel says so and offers to switch it on, rather than a link that never comes.
+bool FMcpOwnerControlsMachineTest::RunTest(const FString& Parameters)
+{
+	UEngineWireRemoteAccessSettings* Settings = GetMutableDefault<UEngineWireRemoteAccessSettings>();
+	const bool bWas = Settings->bAllowRemoteClients;
+	const bool bWasThisRun = Settings->bAllowRemoteClientsThisRun;
+	{
+		const McpRemoteStore::FTestScope Isolated; // off here ends open links: a test's store, not the owner's
+		const McpRemoteConfig::FMachineFolderScope Elsewhere(McpOwnerControlsTest::NewMachine());
+		Settings->bAllowRemoteClients = true;
+		Settings->bAllowRemoteClientsThisRun = false;
+		McpRemoteConfig::NoteSettingsEdited();
+		const TSharedRef<SMcpConnectAppsPanel> Panel = SNew(SMcpConnectAppsPanel);
+		TestTrue(TEXT("the panel says it was not switched on here"), McpOwnerControlsTest::Says(Panel, TEXT("not switched on on this machine")));
+		TestTrue(TEXT("and its button switches it on"), McpOwnerControlsTest::Says(Panel, TEXT("Switch on and make a one-time link")));
+	}
+	Settings->bAllowRemoteClients = bWas;
+	Settings->bAllowRemoteClientsThisRun = bWasThisRun;
+	McpRemoteConfig::NoteSettingsEdited();
 	return true;
 }
 #endif
