@@ -1,6 +1,7 @@
 #include "Domains/SystemControl/McpSystemPrivate.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsTransforms.h"
 
+#include "AssetRegistry/AssetRegistryModule.h"
 #include "Containers/Ticker.h"
 #include "CoreGlobals.h"
 #include "Dom/JsonObject.h"
@@ -23,6 +24,7 @@ struct FMcpTestRun {
   int32 Matched = 0;
   int32 Index = 0;
   bool bRunning = false;
+  bool bAwaitingAssets = false;
   FAutomationTestBase* Current = nullptr; // the running test's registered instance, which keeps its result
   double TestStart = 0.0;
   double Began = 0.0; // before the test's own body ran; TestStart is after it, where its latent commands begin
@@ -151,6 +153,15 @@ bool McpTickTestRun(UEngineWireSubsystem* Self, const FString& RequestId, FSyste
   if (Run.Index >= Run.Tests.Num()) {
     McpSendTestRun(Self, RequestId, Socket, Run);
     return false;
+  }
+  // As the engine's own controller does: in the first seconds after a start, while the editor still reads the project's
+  // assets from disk, a test that asks about them fails that passes a minute later.
+  if (Run.Index == 0 && FAssetRegistryModule::GetRegistry().IsLoadingAssets()) {
+    if (!Run.bAwaitingAssets) {
+      Run.bAwaitingAssets = true;
+      Self->SendProgressUpdate(RequestId, 0.0f, TEXT("Waiting until the editor has read the project's assets"));
+    }
+    return true;
   }
   const FAutomationTestInfo& Test = Run.Tests[Run.Index];
   // Another runner (the Session Frontend) or a game started meanwhile: the framework would refuse or interleave.
