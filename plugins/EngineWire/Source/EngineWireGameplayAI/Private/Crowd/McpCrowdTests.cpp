@@ -171,12 +171,15 @@ bool FMcpCrowdSeatObstacleOwnTest::RunTest(const FString& Parameters)
 	}
 	TestFalse(TEXT("own: no Blueprint is none"), HoldsOnlySeatObstacle(nullptr));
 	TestTrue(TEXT("own: a new Actor Blueprint holds nothing yet"), HoldsOnlySeatObstacle(Obstacle));
+	TestFalse(TEXT("is: a new Actor Blueprint is no seat obstacle yet (a plan may be written into it)"), IsSeatObstacle(Obstacle));
 	McpAddScsNode(Obstacle->SimpleConstructionScript, UNavModifierComponent::StaticClass(), TEXT("CrowdObstacle"));
 	TestTrue(TEXT("own: with its CrowdObstacle nav modifier it is a seat obstacle"), HoldsOnlySeatObstacle(Obstacle));
+	TestTrue(TEXT("is: with its CrowdObstacle nav modifier it is some agent's seat obstacle, never a plan Blueprint"), IsSeatObstacle(Obstacle));
 
 	McpAddScsNode(Barricade->SimpleConstructionScript, UNavModifierComponent::StaticClass(), TEXT("CrowdObstacle"));
 	McpAddScsNode(Barricade->SimpleConstructionScript, UStaticMeshComponent::StaticClass(), TEXT("Mesh"));
 	TestFalse(TEXT("own: a barricade with a mesh beside the modifier is the project's"), HoldsOnlySeatObstacle(Barricade));
+	TestFalse(TEXT("is: a barricade with a mesh beside the modifier is no seat obstacle"), IsSeatObstacle(Barricade));
 
 	FEdGraphPinType Int;
 	Int.PinCategory = UEdGraphSchema_K2::PC_Int;
@@ -186,6 +189,8 @@ bool FMcpCrowdSeatObstacleOwnTest::RunTest(const FString& Parameters)
 
 	McpAddScsNode(Gate->SimpleConstructionScript, Modifier->GeneratedClass, TEXT("CrowdObstacle"));
 	TestFalse(TEXT("own: a CrowdObstacle of the project's own nav modifier Blueprint is the project's"), HoldsOnlySeatObstacle(Gate));
+	TestFalse(TEXT("is: nor is it a seat obstacle"), IsSeatObstacle(Gate));
+	TestFalse(TEXT("is: no Blueprint is none"), IsSeatObstacle(nullptr));
 
 	for (UBlueprint* Each : {Obstacle, Barricade, Counter, Guard, Gate, Modifier})
 	{
