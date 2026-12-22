@@ -75,6 +75,7 @@ export const COMMAND_RECORDS: readonly CapabilityRecordSource[] = [
           properties: {
             name: { type: 'string', description: 'Function name as reflected.' },
             parameterCount: { type: 'number', description: 'Declared parameters, including the return value.' },
+            isConsoleFunction: { type: 'boolean', description: 'True for a console (exec) function, which invoke_reflected_function refuses (CONSOLE_FUNCTION): run it with system_control console_command.' },
             parameters: {
               type: 'array',
               description: 'Parameters in declaration order.',

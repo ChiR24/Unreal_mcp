@@ -4,6 +4,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/BridgeHelpers/Reflection/McpClassResolve.h"
 #include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/Reflection/McpReflectedInvoke.h"
 
 #include "Dom/JsonObject.h"
 
@@ -46,6 +47,8 @@ TSharedPtr<FJsonObject> DescribeFunction(UFunction* Function)
 	}
 	Entry->SetArrayField(TEXT("parameters"), Params);
 	Entry->SetNumberField(TEXT("parameterCount"), Params.Num());
+	// invoke_reflected_function refuses a console function (CONSOLE_FUNCTION), so a caller knows before it tries.
+	Entry->SetBoolField(TEXT("isConsoleFunction"), !McpConsoleFunctionRefusal(Function).IsEmpty());
 	return Entry;
 }
 } // namespace
