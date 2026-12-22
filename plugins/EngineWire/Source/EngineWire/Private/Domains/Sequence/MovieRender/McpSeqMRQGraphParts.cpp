@@ -79,7 +79,7 @@ void ClearUnused(UMovieGraphNode &Node, const TCHAR *Name, const TCHAR *Override
 
 // A graph for PackagePath built in the transient package, with its Beauty branch: the earlier compile's graph stays in
 // its package, and the job on it, until InstallGraph has saved this one there.
-UMovieGraphConfig *NewGraph(const FString &PackagePath, const TCHAR *BranchName) {
+UMovieGraphConfig *NewGraph(const FString &PackagePath, const TCHAR *GraphBranch) {
   const FName Name = MakeUniqueObjectName(GetTransientPackage(), UMovieGraphConfig::StaticClass(),
                                           FName(*FPackageName::GetLongPackageAssetName(PackagePath)));
   UMovieGraphConfig *Graph = NewObject<UMovieGraphConfig>(GetTransientPackage(), Name, RF_Transactional);
@@ -87,7 +87,7 @@ UMovieGraphConfig *NewGraph(const FString &PackagePath, const TCHAR *BranchName)
     return nullptr;
   UMovieGraphInput *Input = Graph->AddInput();
   UMovieGraphOutput *Output = Graph->AddOutput();
-  if (!Input || !Output || !Input->SetMemberName(BranchName) || !Output->SetMemberName(BranchName))
+  if (!Input || !Output || !Input->SetMemberName(GraphBranch) || !Output->SetMemberName(GraphBranch))
     return nullptr;
   // A rename does not reach the input and output nodes' pins on its own; without this their pins keep the first name.
   Graph->GetInputNode()->UpdatePins();
