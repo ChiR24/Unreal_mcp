@@ -6,6 +6,8 @@
 // one suite's copy could silently weaken the contract gate for that file. A
 // single implementation keeps the gate identical everywhere it runs.
 
+import { readdirSync } from 'node:fs';
+
 /** Pure (non-blank, non-comment) line count, mirroring the CI source-contract ceiling. */
 export function countPureLines(source: string): number {
   return source
@@ -13,6 +15,26 @@ export function countPureLines(source: string): number {
     .filter((line) => !/^\s*$/u.test(line) && !/^\s*(?:#|\/\/)/u.test(line))
     .length;
 }
+
+/**
+ * Whether a plugin source, named from plugins/ or from a module's Private/, is automation tests or what they share: a
+ * *Tests.cpp beside the code it tests, or anything in a folder named Tests. Domains/Play/Tests is the play-test feature
+ * instead, held to the contracts like any other.
+ */
+export function isTestSource(file: string): boolean {
+  const path = file.replaceAll('\\', '/');
+  return path.endsWith('Tests.cpp') || (/(?:^|\/)Tests\//u.test(path) && !/(?:^|\/)Domains\/Play\/Tests\//u.test(path));
+}
+
+/** Every handwritten .cpp and .h of the plugins, tests included, named from plugins/ with forward slashes. */
+export function pluginSources(): string[] {
+  return readdirSync('plugins', { recursive: true, encoding: 'utf8' })
+    .map((file) => file.replaceAll('\\', '/'))
+    .filter((file) => /\.(?:cpp|h)$/u.test(file) && !/\/(?:Intermediate|Binaries|ThirdParty|Generated)\//u.test(file));
+}
+
+/** The plugin sources a contract holds to its rule: all but the tests. */
+export const productSources = (): string[] => pluginSources().filter((file) => !isTestSource(file));
 
 /** Slices between the first occurrence of `start` and the `end` that follows it. */
 export function sliceBetween(source: string, start: string, end: string): string {

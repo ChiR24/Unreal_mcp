@@ -134,7 +134,7 @@ void ShowToBrowser(const FParsedHttpRequest& Request, FMcpRemoteReply& Reply)
 	}
 	const FString Body = McpRemoteConfig::FindConnectCode(Request.Path) != INDEX_NONE
 		? Message(TEXT("This is a connect link, not a web page"), TEXT("Paste it into the AI app as its server address. ")
-			TEXT("ChatGPT, on the web: Plugins, +, Add custom MCP server, with OAuth. claude.ai: Customize, Connectors, Add ")
+			TEXT("ChatGPT, on the web: Plugins, Add, Add custom MCP server, with OAuth. claude.ai: Customize, Connectors, Add ")
 			TEXT("custom connector. Opening it here does not use it up."))
 		: Home(McpRemoteConfig::Get());
 	FMcpRemoteReply Browser = McpRemoteHttp::Html(Reply.Status, Body);

@@ -6,18 +6,18 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
-import { sliceBetween } from './plugin-contract-fixtures.js';
+import { isTestSource, sliceBetween } from './plugin-contract-fixtures.js';
 
 const PRIVATE = join('plugins', 'EngineWire', 'Source', 'EngineWire', 'Private');
 
 /** Block and line comments removed, so no assertion can be satisfied (or tripped) by prose. */
 const strip = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//gu, ' ').replace(/\/\/[^\n]*/gu, ' ');
 const code = (...segments: readonly string[]): string => strip(readFileSync(join(PRIVATE, ...segments), 'utf8').replace(/\r\n/gu, '\n'));
-/** Every source file under Private with its text, read once: several cases below look over the whole tree. */
+/** Every source file under Private but the tests, with its text, read once: several cases below look over the whole tree. */
 let tree: Map<string, string> | undefined;
 const sources = (): Map<string, string> =>
   (tree ??= new Map(readdirSync(PRIVATE, { recursive: true, encoding: 'utf8' })
-    .filter((entry) => /\.(?:cpp|h)$/u.test(entry))
+    .filter((entry) => /\.(?:cpp|h)$/u.test(entry) && !isTestSource(entry))
     .map((entry) => [entry, readFileSync(join(PRIVATE, entry), 'utf8')])));
 /** The source files under Private that name a word at all: a plain look that spares the comment strip for the rest. */
 const filesNaming = (word: string): string[] =>
@@ -89,7 +89,7 @@ describe('a value the engine answers with a fatal error is refused first', () =>
     expect(readFileSync(join(PRIVATE, 'Foundation', 'BridgeHelpers', 'Assets', 'McpAssetCreation.h'), 'utf8'))
       .toContain('if (PackagePath.Contains(TEXT("//")) || PackagePath.Len() >= NAME_SIZE)');
     const bare = filesNaming('CreatePackage(')
-      .filter((file) => !/Tests?\.cpp$/u.test(file) && !file.endsWith('McpAssetCreation.h'))
+      .filter((file) => !file.endsWith('McpAssetCreation.h'))
       .filter((file) => /(?<!\w)CreatePackage\(/u.test(strip(readFileSync(join(PRIVATE, file), 'utf8'))));
     expect(bare).toEqual([]);
   });
@@ -313,9 +313,8 @@ describe('a value the engine answers with a fatal error is refused first', () =>
 
   it('the package and world of a new level are made in one place', () => {
     const made = filesNaming('UWorld::CreateWorld(').filter((entry) => code(entry).includes('UWorld::CreateWorld(')).map((entry) => entry.split('\\').join('/'));
-    // The nav probes' worlds are the one other: no level, made in the transient package and never saved. An automation
-    // test's scratch world is made the same way and is not a level either.
-    expect(made.filter((file) => file !== 'Domains/Navigation/McpNavProbeWorld.cpp' && !/Tests?\.cpp$/u.test(file))).toEqual(['Domains/LevelStructure/McpLevelStructureLevelCreationCleanup.cpp']);
+    // The nav probes' worlds are the one other: no level, made in the transient package and never saved.
+    expect(made.filter((file) => file !== 'Domains/Navigation/McpNavProbeWorld.cpp')).toEqual(['Domains/LevelStructure/McpLevelStructureLevelCreationCleanup.cpp']);
     const probe = code('Domains', 'Navigation', 'McpNavProbeWorld.cpp');
     expect(probe).toContain('MakeUniqueObjectName(GetTransientPackage()');
     expect(probe).not.toMatch(/Save(Level|Package|Asset)/u);
@@ -348,7 +347,6 @@ describe('a value the engine answers with a fatal error is refused first', () =>
   it('a spawn that names its actor asks for the name, so a taken one is renamed and not fatal', () => {
     const named: string[] = [];
     for (const entry of filesNaming('FActorSpawnParameters')) {
-      if (/Tests?\.cpp$/u.test(entry)) continue;
       const source = code(entry);
       for (const [, params] of source.matchAll(/FActorSpawnParameters (\w+);/gu)) {
         const name = new RegExp(`(?<!\\w)${params}\\.Name = (?!MakeUniqueObjectName)`, 'u');

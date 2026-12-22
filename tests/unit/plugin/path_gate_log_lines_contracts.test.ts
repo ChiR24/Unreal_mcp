@@ -18,7 +18,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { sliceBetween } from './plugin-contract-fixtures.js';
+import { isTestSource, sliceBetween } from './plugin-contract-fixtures.js';
 
 const privateRoot = resolve(process.cwd(), 'plugins/EngineWire/Source/EngineWire/Private');
 const code = (file: string): string =>
@@ -243,7 +243,7 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     // Nothing but the two routes asks for it: a request sent right after the file is replaced is refused at once.
     const askers = readdirSync(privateRoot, { recursive: true, encoding: 'utf8' })
       .map((file) => file.replaceAll('\\', '/'))
-      .filter((file) => /\.(cpp|h)$/u.test(file) && !/^Tests\//u.test(file) && !/^Foundation\/McpCapabilityPrincipal\./u.test(file))
+      .filter((file) => /\.(cpp|h)$/u.test(file) && !isTestSource(file) && !/^Foundation\/McpCapabilityPrincipal\./u.test(file))
       .filter((file) => code(file).includes('RecentAuthorityRevision('));
     expect(askers.sort()).toEqual([
       'MCP/Transport/Methods/McpNativeTransportNotifications.cpp',

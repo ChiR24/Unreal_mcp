@@ -5,7 +5,7 @@ Vitest tests that read C++/C# **source text** and assert required or forbidden p
 ## WHERE TO LOOK
 | Contract | Test file | What it enforces |
 |----------|-----------|-------------------|
-| 250 pure-line ceiling, no split artifacts, local includes resolve | `source_structure_contracts.test.ts` | Every `.cpp/.cs/.h` under `plugins/EngineWire/Source` (ThirdParty apart; the bridge plugins beside it are not scanned) ≤ 250 **pure** lines (non-blank, non-`#`/`//`); rejects `Common.*`, `Part\d+`, `.incl`; every `#include "Mcp..."` resolves |
+| 250 pure-line ceiling, no split artifacts, local includes resolve | `source_structure_contracts.test.ts` | Every `.cpp/.cs/.h` under `plugins/EngineWire/Source` (ThirdParty apart; the bridge plugins beside it are not scanned) ≤ 250 **pure** lines (non-blank, non-`#`/`//`); rejects `Common.*`, `Part\d+`, `.incl`; every `#include "Mcp..."` resolves; a file named like a test (`*Tests.cpp`, or in a `Tests/` folder) defines one, since the contracts leave tests out by name |
 | ≤25 source files per folder | `source_structure.test.ts` | Any folder under the core module's `Private/` (`.cpp`/`.h`). At cap (25, counted 2026-12-22): `Tests`, `Tests/Gateway`, `Safety`, `MCP/Execute`, `Foundation/BridgeHelpers/Blueprints`, `Domains/Texture`, `Domains/SystemControl`, `Domains/BlueprintGraph/Code`, `Domains/Audio`, `Domains/Audio/Acoustics`, `Domains/Audio/Soundscape`, `Domains/AudioAuthoring`, `Domains/Sequence/MovieRender`, `Domains/AssetWorkflow/Operations`; at 24: 16 more, listed in the root `AGENTS.md`. Also: no source file in the `Private/` root, every module-relative include resolves, and every packaged path stays short enough for Fab (170 characters with its prefix) |
 | Includes are self-sufficient | `source_include_self_sufficiency.test.ts` | Users of shared JSON helpers, the asset registry reads and the path refusal wording include a header that declares them (no unity-blob borrowing) |
 | Builds on every compiler | `compiler_portability_contracts.test.ts` | No `/*` inside a block comment and no `//` comment ending in a backslash (clang `-Wcomment`, an error on macOS); a hidden friend never calls its own name unqualified (UE 5.0/5.1's MSVC then finds only the friend); no file-scope name that macOS declares globally (`Handle`, `Size`, `Point`...: ambiguous on Mac) |
@@ -30,7 +30,7 @@ Vitest tests that read C++/C# **source text** and assert required or forbidden p
 | Behaviour recipe files | `behaviour_recipes.test.ts` | Every `Resources/Recipes/<Domain>/<Name>.json` uses only the fields the plugin accepts, fills every placeholder it declares, calls no Blueprint-dependent function without `memberClass`, and ships (FilterPlugin.ini keeps `/Resources`) |
 
 ## CONVENTIONS
-- Use `countPureLines()` and `sliceBetween()` from `plugin-contract-fixtures.ts`; do not hand-roll them.
+- Use `countPureLines()`, `sliceBetween()`, `isTestSource()` and `productSources()` from `plugin-contract-fixtures.ts`; do not hand-roll them.
 - Tests read files with `fs.readFileSync` + regex; they never import plugin code.
 - Add a test here only for a structural or security invariant, or one that runs the code it checks (the Fab page scripts). Behaviour belongs in an integration case (`tests/mcp-tools/`). A test that pins a handler's own lines is the anti-pattern below: 112 such files were removed on 2026-11-12.
 

@@ -277,15 +277,15 @@ describe('test runner response evaluation', () => {
   });
 
   it('leaves out an argument whose optional capture the reply did not have', () => {
-    const captured = Object.fromEntries(selectCaptureValues({ result: { settings: { bloom: true } } }, [
+    const values = Object.fromEntries(selectCaptureValues({ result: { settings: { bloom: true } } }, [
       { key: 'bloom', fromField: 'result.settings.bloom' },
       { key: 'megaLights', fromField: 'result.settings.megaLights', optional: true },
       { key: 'missing', fromField: 'result.settings.missing' }
     ]).map(({ key, value }) => [key, value]));
-    expect(captured).toEqual({ bloom: true, megaLights: ABSENT_CAPTURE });
+    expect(values).toEqual({ bloom: true, megaLights: ABSENT_CAPTURE });
     const missingKeys: string[] = [];
     const resolved = resolveCapturedValues({ bloom: '${captured:bloom}', megaLights: '${captured:megaLights}', list: ['${captured:megaLights}', 1],
-      label: 'ml ${captured:megaLights}' }, captured, (key: string) => missingKeys.push(key));
+      label: 'ml ${captured:megaLights}' }, values, (key: string) => missingKeys.push(key));
     expect(resolved).toEqual({ bloom: true, list: [1], label: 'ml ${captured:megaLights}' });
     expect(missingKeys).toEqual(['megaLights']);
   });
