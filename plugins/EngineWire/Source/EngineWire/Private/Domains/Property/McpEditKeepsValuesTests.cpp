@@ -175,7 +175,11 @@ bool FMcpHitboxKeepsValuesTest::RunTest(const FString& Parameters)
     Ask(Setup, TEXT(R"({"hitboxType": "Box", "damageMultiplier": 2.5, "isDamageZoneHead": true})"), 2.5);
     const TSharedPtr<FJsonObject> Resized = Ask(Setup, TEXT(R"({"hitboxType": "Box", "hitboxSize": {"extent": {"x": 5, "y": 6, "z": 7}}})"), 2.5);
     TestTrue(TEXT("a hitbox that is only resized stays a head zone"), Resized.IsValid() && Resized->GetBoolField(TEXT("isDamageZoneHead")));
-    Ask(TEXT("configure_hit_detection"), TEXT(R"({"hitboxType": "Sphere"})"), 2.5);
+    const TSharedPtr<FJsonObject> Untyped = Ask(Setup, TEXT(R"({"damageMultiplier": 4})"), 4.0);
+    TestTrue(TEXT("with no type sent it is the box that is there"), Untyped.IsValid() && Untyped->GetStringField(TEXT("hitboxType")) == TEXT("Box"));
+    const TSharedPtr<FJsonObject> Detected = Ask(TEXT("configure_hit_detection"), TEXT(R"({"damageMultiplier": 3})"), 3.0);
+    TestTrue(TEXT("for hit detection as well"), Detected.IsValid() && Detected->GetStringField(TEXT("hitboxType")) == TEXT("Box"));
+    Ask(TEXT("configure_hit_detection"), TEXT(R"({"hitboxType": "Sphere"})"), 3.0);
     return true;
 }
 #endif

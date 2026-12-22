@@ -58,6 +58,21 @@ FString AttachHitboxToBone(UBlueprint* Blueprint, UActorComponent* Hitbox, const
     return MeshNode ? MeshNode->GetVariableName().ToString() : NativeMesh->GetName();
 }
 
+// The hitboxType sent, else that of the hitbox already there, else Capsule: a call that only changed the multiplier of a box
+// hitbox put a capsule beside it.
+FString HitboxTypeOf(const TSharedPtr<FJsonObject>& Payload, const UBlueprint& Blueprint)
+{
+    FString Type = GetJsonStringField(Payload, TEXT("hitboxType"));
+    for (const TCHAR* Known : {TEXT("Capsule"), TEXT("Box"), TEXT("Sphere")})
+    {
+        if (Type.IsEmpty() && Blueprint.SimpleConstructionScript && Blueprint.SimpleConstructionScript->FindSCSNode(FName(*(FString(TEXT("Hitbox")) + Known))))
+        {
+            Type = Known;
+        }
+    }
+    return Type.IsEmpty() ? FString(TEXT("Capsule")) : Type;
+}
+
 // Name's default on the class after this call: Value where bWrite (the call sent it, or the variable is new), else the
 // one it had. A call that only resized a hitbox put a tuned multiplier back to 1.
 template <typename TProperty, typename TValue>
@@ -90,7 +105,7 @@ bool FCombatActionContext::HandleDamageExecution() const
             return true;
         }
 
-        FString HitboxType = GetJsonStringField(Payload, TEXT("hitboxType"), TEXT("Capsule"));
+        const FString HitboxType = HitboxTypeOf(Payload, *Blueprint);
         FString BoneName = GetJsonStringField(Payload, TEXT("hitboxBoneName"), TEXT(""));
         if (!BoneName.IsEmpty())
         {
@@ -223,7 +238,7 @@ bool FCombatActionContext::HandleDamageExecution() const
             return true;
         }
 
-        FString HitboxType = GetJsonStringField(Payload, TEXT("hitboxType"), TEXT("Capsule"));
+        const FString HitboxType = HitboxTypeOf(Payload, *Blueprint);
         double DamageMultiplier = GetJsonNumberField(Payload, TEXT("damageMultiplier"), 1.0);
         // Any other name used to make a sphere while the reply echoed the name asked for.
         if (HitboxType != TEXT("Capsule") && HitboxType != TEXT("Box") && HitboxType != TEXT("Sphere"))
