@@ -483,6 +483,21 @@ cannot be paged (no such list, an image) is sent whole up to the 100k safety
 limit, to which an image's own `imageBase64` (up to 6,000,000 characters) is
 added.
 
+### Ask a long list a question: `query_result`
+
+Each paged list is also kept whole, as a table, behind a handle: `page.handle`,
+or one in each row of `page.lists` when several lists page in turn. The first
+page names the columns and their types and carries `page.queryCall`, the
+`system_control query_result` call that reads the table. A query runs nothing
+again: `where` filters rows, `orderBy` sorts them, `fields` picks what each row
+shows, `groupBy` with `aggregates` counts or sums instead of listing, `diff`
+compares two handles by a `key`, and `rule` takes Datalog rules for what `where`
+cannot say. `matched` and `total` are exact, and `stale` says when the editor
+changed since the list was made. A handle lasts 30 minutes after its last use
+(`RESULT_HANDLE_EXPIRED`: run the call again; a list larger than the whole
+memory budget gets no handle) and answers only the caller that made it, while
+that caller may still make the call.
+
 ### A ceiling on one reply: `maxReplyChars`
 
 `options.maxReplyChars` (1000 to 100000) keeps a reply under that many
@@ -609,6 +624,7 @@ wrapper flattened (top-level keys win) and the control fields `action`,
 | `TOKEN_REFUSED` | the stdio proxy: the editor runs and refused its capability token (HTTP 401); the text names the token sent and where it came from |
 | `UNREAL_EXECUTION_ERROR` (or the handler's own code), `OUTPUT_SCHEMA_VIOLATION`, `RESULT_TOO_LARGE` | dispatch and output validation; a result whose size is one top-level list comes in pages past about 5,000 chars when the call sets no `maxReplyChars`, and a result over the 100k limit (or the call's `maxReplyChars`) in pages of its largest list or of every list in turn, each reply's `page.nextCall` reading the next; `RESULT_TOO_LARGE` is for one that cannot be paged to fit |
 | `PAGE_CURSOR_EXPIRED`, `PAGE_CURSOR_MISMATCH` | `options.pageCursor` unread for 5 minutes or never issued; or sent with another capability or params |
+| `RESULT_HANDLE_EXPIRED`, `RESULT_HANDLE_FORBIDDEN`, `INVALID_QUERY` | `query_result`: the handle was unused for 30 minutes or dropped for space; it belongs to another caller, or this one may no longer make the call; the query is malformed or past its work budget (the text says which) |
 | `DIRECT_TOOL_CALL_REMOVED` | a `tools/call` on a name other than `unreal` and `unreal_look` |
 
 A refused call's own reason is `errorCode` (`OBJECT_NOT_FOUND`,
