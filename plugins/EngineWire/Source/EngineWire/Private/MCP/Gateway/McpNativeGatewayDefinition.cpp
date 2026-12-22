@@ -123,7 +123,7 @@ TSharedPtr<FJsonObject> BuildUnrealGatewayToolDefinition()
 		.Integer(TEXT("limit"), TEXT("Maximum rows per page. search: 12 by default. describe: a listing of domains, families or a family's capabilities shows 50 rows unless limit is set, and a tool's action list is whole."), 1, 25)
 		.Integer(TEXT("offset"), TEXT("Zero-based offset into search results or into a describe listing (domains, families, a family's capabilities or a tool's actions). Defaults to 0."), 0)
 		.String(TEXT("cursor"), TEXT("Opaque search cursor from a previous response nextCursor. Supersedes offset."))
-		.Integer(TEXT("maxBytes"), TEXT("Serialized byte ceiling for a search response. Results are dropped from the end until the response fits."), 512, 262144)
+		.Integer(TEXT("maxBytes"), TEXT("search: the most characters a page may take; rows are dropped from the end until it fits. describe: the longest contract a family of actions answers whole (12000 by default); a longer one lists its members instead, each with what it does, its parameters and the nextCall that describes it."), 512, 262144)
 		.Required({ TEXT("operation") })
 		.Closed()
 		.Build();
@@ -134,7 +134,7 @@ TSharedPtr<FJsonObject> BuildUnrealGatewayToolDefinition()
 	Tool->SetStringField(TEXT("description"),
 		TEXT("Unreal Engine editor automation: one tool, four operations. Always in this order: "
 			"(1) search with query = 2-4 plain words naming the verb and the object, e.g. 'spawn actor', 'add variable blueprint', 'save level'; every result row carries a one-line summary, its effect and a ready-made nextCall. "
-			"(2) describe: send the chosen row's nextCall unchanged; the reply is the exact contract: parameters (name, type, required), inputSchema, a working example and, when required, consentGrant. "
+			"(2) describe: send the chosen row's nextCall unchanged; the reply is the exact contract: parameters (name, type, required), inputSchema, a working example and, when required, consentGrant; a long family of actions lists its members instead: send the nextCall of the one you need. "
 			"A first row that carries signature may skip describe: fill params from its signature and send its executeCall. "
 			"(3) execute: send describe's nextCall with params filled in, using ONLY the parameter names describe listed. "
 			"(4) read warnings[] on a successful reply: they name what the call left wrong (an actor it placed now sunk, floating, intersecting or z-fighting; a default grid material; placeholder text; a pasted duplicate), so fix those before the next step. "

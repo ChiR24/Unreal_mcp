@@ -242,9 +242,7 @@ void McpScopeContractToMember(const TSharedPtr<FJsonObject>& Contract, const FMc
 		if (KeptAnswers->Values.Num() < Answers->Values.Num()) KeptOutput->RemoveField(TEXT("additionalProperties"));
 		Contract->SetObjectField(TEXT("outputSchema"), KeptOutput);
 	}
-	// Every member's old name is the family's to list.
-	Contract->RemoveField(TEXT("legacyIds"));
-	Contract->RemoveField(TEXT("aliases"));
+
 	Contract->SetArrayField(TEXT("whenToUse"), MemberLines(Contract, TEXT("whenToUse"), Selector, Value));
 	Contract->SetArrayField(TEXT("whenNotToUse"), MemberLines(Contract, TEXT("whenNotToUse"), Selector, Value));
 	// The execute call with the member pinned: the caller fills in the rest. A tool that is switched off answers with

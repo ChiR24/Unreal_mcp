@@ -13,6 +13,7 @@
 // when it is unavailable the caller receives a typed startup error rather than
 // substituted metadata.
 
+#include "MCP/Gateway/Describe/McpNativeGatewayDescribeFamily.h"
 #include "MCP/Gateway/Describe/McpNativeGatewayDescribeMember.h"
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
@@ -129,7 +130,6 @@ TSharedPtr<FJsonObject> CapabilityContract(
 {
 	auto Out = MakeShared<FJsonObject>();
 	Out->SetStringField(TEXT("action"), McpCapabilityPublicAction(Record));
-	Out->SetArrayField(TEXT("aliases"), McpHandlerUtils::ToJsonStringArray(Record.Aliases));
 	Out->SetObjectField(TEXT("availability"), McpCapabilityAvailabilityView(Record, bAvailable));
 	SetObjectOrEmpty(Out, TEXT("behavior"), Record.Behavior);
 	Out->SetStringField(TEXT("capability"), Record.Id);
@@ -137,7 +137,6 @@ TSharedPtr<FJsonObject> CapabilityContract(
 	if (const TSharedPtr<FJsonObject> Grant = McpDescribeConsentGrant(Record)) Out->SetObjectField(TEXT("consentGrant"), Grant);
 	SetObjectOrEmpty(Out, TEXT("cost"), Record.Cost);
 	Out->SetStringField(TEXT("domain"), Record.Domain);
-	Out->SetNumberField(TEXT("exampleCount"), Record.Examples.Num());
 	if (Record.Examples.Num() > 0)
 	{
 		Out->SetArrayField(TEXT("examples"), McpExampleCalls(Record));   // each input a call that can be sent as params
@@ -149,18 +148,8 @@ TSharedPtr<FJsonObject> CapabilityContract(
 	const TArray<TSharedPtr<FJsonValue>> Planners =
 		McpSearchPlanners::Rows(Record, FMcpCapabilityStore::Get(), FString(), TSet<FString>());
 	if (Planners.Num() > 0) Out->SetArrayField(TEXT("planners"), Planners);
-	SetObjectOrEmpty(Out, TEXT("hashes"), Record.Hashes);
 	SetObjectOrEmpty(Out, TEXT("inputSchema"), McpStripActionFromInputSchema(Record.InputSchema));
-	TArray<TSharedPtr<FJsonValue>> LegacyIds;
-	for (const FMcpLegacyPair& Pair : Record.LegacyPairs)
-	{
-		auto Entry = MakeShared<FJsonObject>();
-		Entry->SetStringField(TEXT("tool"), Pair.Tool);
-		Entry->SetStringField(TEXT("action"), Pair.Action);
-		if (Pair.IsFolded()) Entry->SetObjectField(TEXT("folded"), Pair.FoldedPins);
-		LegacyIds.Add(MakeShared<FJsonValueObject>(Entry));
-	}
-	Out->SetArrayField(TEXT("legacyIds"), LegacyIds);
+
 	Out->SetStringField(TEXT("message"),
 		TEXT("Exact capability contract. inputSchema declares every parameter this action accepts."));
 	// The execute call to send with params filled in, as the tool description promises;
@@ -290,5 +279,6 @@ TSharedPtr<FJsonObject> McpGatewayDescribeCapability(
 	// A family described by one member's own action answers that member alone (Describe/McpNativeGatewayDescribeMember.h).
 	const FString Member = McpDescribedMember(*Record, Input.Action);
 	if (!Member.IsEmpty()) McpScopeContractToMember(Contract, *Record, Member);
+	else if (Input.MaxBytes > 0) McpIndexLongFamily(Contract, *Record, Input.MaxBytes);
 	return Contract;
 }

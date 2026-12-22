@@ -180,8 +180,9 @@ capability takes, returns `consentGrant` beside that one parameter's schema, a
 reply a fraction of a full describe's size (`McpNativeGatewayDescribe.cpp`). A
 capability that asks only when one parameter is sent (`replace`, `calls`,
 `destructive`) returns the grant for that parameter, not for another. A refused
-execute carries its typed error as `typedError`. `maxBytes` is a search field:
-a ceiling on the serialized reply, met by dropping rows from the end.
+execute carries its typed error as `typedError`. `maxBytes` on a search is a
+ceiling on the serialized reply, met by dropping rows from the end; on a
+describe it is the longest contract a family answers whole (below).
 
 ## Discovery is progressive, never a schema dump
 
@@ -196,7 +197,7 @@ no other answer carries the field:
 | `describe { intent }` | the capabilities of that intent family, with a count per domain |
 | `describe { domain }` | that domain's families |
 | `describe { domain?, family }` | the capabilities in the family |
-| `describe { capability }` | one exact contract |
+| `describe { capability }` | one exact contract; a long family's index of members (below) |
 | `describe { capability, param }` | one parameter's schema, plus a fresh `consentGrant` when the capability needs consent |
 | `describe { tool }` | parent summary + action list (every name unless `limit` is sent, no `inputSchema` body) + a `browse` call: `search` filtered to that tool, whose rows carry per-action summaries |
 | `describe { tool, action }` | the exact contract of the capability that pair resolves to |
@@ -245,6 +246,17 @@ named by its word unless half the catalog holds it (`extrude`, not `create`),
 and no member is named when the request asks for a sibling by that sibling's
 own first word (`close a floating editor window` is not
 `restore_editor_window`).
+
+A family described by its own name whose contract is longer than `maxBytes`
+(12,000 characters unless sent; `blueprint.edit_graph` is 38,000) answers as an
+index (`Describe/McpNativeGatewayDescribeFamily.cpp`), `scope: "family"`:
+`parameters` holds what every member takes, and `members` a row each: the
+selector's `value`, `about` (what it does), `required`, `params` (the names of
+its own parameters) and `nextCall`, the describe of that member. The reply has
+no `nextCall` of its own: which member is the caller's to choose. A family named
+after one of its members (`control_actor.get_transform`) answers that member's
+contract, with those rows as `member.otherMembers`. `wholeFamily` is the
+describe, with the `maxBytes` it takes, that answers everything at once.
 
 ### Intent families: 12 verbs first
 

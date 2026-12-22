@@ -146,7 +146,6 @@ bool FMcpDescribeMemberTest::RunTest(const FString& Parameters)
 		Examples.Add(MemberTestExample(TEXT("action"), TEXT("configure_effect")));
 		Examples.Add(MemberTestExample(TEXT("action"), TEXT("tick_effect")));
 		Examples.Add(MemberTestExample(TEXT("period"), TEXT("1")));
-		Contract->SetArrayField(TEXT("legacyIds"), MemberTestLines({TEXT("set_effect_duration"), TEXT("set_effect_stacking")}));
 		Contract->SetArrayField(TEXT("examples"), Examples);
 		Contract->SetArrayField(TEXT("whenToUse"), MemberTestLines({TEXT("setting=duration: It must end."), TEXT("setting=stacking|duration: It must build up."), TEXT("An effect must change.")}));
 		Contract->SetArrayField(TEXT("whenNotToUse"), MemberTestLines({TEXT("setting=duration: It is instant.")}));
@@ -195,7 +194,6 @@ bool FMcpDescribeMemberTest::RunTest(const FString& Parameters)
 		TimedSchema->GetObjectField(TEXT("properties"))->GetObjectField(TEXT("setting"))->GetStringField(TEXT("description")).Contains(TEXT("omit for")));
 	TestEqual(TEXT("a member's own one-of replaces the family's"), TimedSchema->GetArrayField(TEXT("requiredOneOf")).Num(), 2);
 	TestEqual(TEXT("a member with no words of its own keeps the family's"), Timed->GetArrayField(TEXT("parameters"))[0]->AsObject()->GetStringField(TEXT("description")), FString(TEXT("The effect.")));
-	TestFalse(TEXT("the other members' old names stay with the family"), Member->HasField(TEXT("legacyIds")));
 	const TSharedPtr<FJsonObject> Answered = Member->GetObjectField(TEXT("outputSchema"))->GetObjectField(TEXT("properties"));
 	TestTrue(TEXT("it lists what it answers with, not another member's output"), Answered->HasField(TEXT("blueprintPath")) && !Answered->HasField(TEXT("periodApplied")));
 	TestEqual(TEXT("and the record's output schema still holds both"), Outputs->Values.Num(), 2);

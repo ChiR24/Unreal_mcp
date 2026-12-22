@@ -93,23 +93,12 @@ TSharedPtr<FJsonObject> CompactOutputSchema(const TSharedPtr<FJsonObject>& Schem
 TSharedPtr<FJsonObject> CompactDescribe(const TSharedPtr<FJsonObject>& Reply)
 {
 	TSharedPtr<FJsonObject> Out = Copy(Reply);
-	Out->RemoveField(TEXT("hashes"));
-	Out->RemoveField(TEXT("exampleCount"));
 	FString Scope;
 	if (!Out->TryGetStringField(TEXT("scope"), Scope)) return Out;
 	if (!Scope.Equals(TEXT("capability"), ESearchCase::CaseSensitive) && !Scope.Equals(TEXT("parameter"), ESearchCase::CaseSensitive)) return Out;
 	if (IsTrue(Out, TEXT("success"))) Out->RemoveField(TEXT("message"));
 	if (IsTrue(Out, TEXT("runnable"))) Out->RemoveField(TEXT("runnable"));
-	const FJsonArray* Aliases = ArrayField(Out, TEXT("aliases"));
-	if (Aliases && Aliases->Num() == 0) Out->RemoveField(TEXT("aliases"));
-	// One legacy id that is the very pair the reply names says nothing new.
-	const FJsonArray* LegacyIds = ArrayField(Out, TEXT("legacyIds"));
-	const TSharedPtr<FJsonObject> OnlyPair = LegacyIds && LegacyIds->Num() == 1 ? AsObject((*LegacyIds)[0]) : nullptr;
-	if (OnlyPair && OnlyPair->Values.Num() == 2 && SameField(OnlyPair, TEXT("tool"), Out, TEXT("parentTool")) &&
-		SameField(OnlyPair, TEXT("action"), Out, TEXT("action")))
-	{
-		Out->RemoveField(TEXT("legacyIds"));
-	}
+
 	for (const TCHAR* Field : ToolEchoFields)
 	{
 		if (SameField(Out, Field, Out, TEXT("tool"))) Out->RemoveField(Field);

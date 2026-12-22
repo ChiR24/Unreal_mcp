@@ -6,7 +6,10 @@
 #include "MCP/Protocol/McpModernRequest.h"
 #include "MCP/Gateway/McpNativeGatewayCatalog.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
+#include "MCP/Gateway/Describe/McpNativeGatewayDescribeFamily.h"
+#include "MCP/Gateway/Describe/McpNativeGatewayDescribeMember.h"
 #include "MCP/Gateway/McpNativeGatewayDescribe.h"
+#include "MCP/Gateway/McpNativeGatewayFolding.h"
 #include "MCP/Gateway/McpNativeGatewaySearch.h"
 #include "MCP/Gateway/Search/McpSearchGoal.h"
 #include "MCP/Gateway/McpNativeGatewayDirectCallMigration.h"
@@ -130,6 +133,7 @@ void FMcpNativeTransport::HandleGatewayCall(
 			DiscoveryQuery.bHasLimit = Params->TryGetNumberField(TEXT("limit"), L);
 			if (DiscoveryQuery.bHasLimit) DiscoveryQuery.Limit = FMath::Clamp(L, 1, McpDescribeMaxLimit);
 		}
+		if (!Params->TryGetNumberField(TEXT("maxBytes"), DiscoveryQuery.MaxBytes)) DiscoveryQuery.MaxBytes = McpFamilyContractChars;
 		// Accept `actionOffset` as an alias of `offset`: the tool summary response
 		// echoes its own paging state as actionOffset/actionLimit/actionHasMore,
 		// so a client paging through a parent's action list naturally replays that
@@ -175,7 +179,9 @@ void FMcpNativeTransport::HandleGatewayCall(
 				return;
 			}
 			DiscoveryQuery.Tool = Record->Parent;
-			DiscoveryQuery.Action = McpCapabilityPublicAction(*Record);
+			// An alias of one member of a family (blueprint.create_node) is that member, as its tool and action pair is.
+			const FString Named = ResolvedFromAlias.IsEmpty() ? FString() : McpRequestedLegacyAction(Params, *Record);
+			DiscoveryQuery.Action = McpDescribedMember(*Record, Named).IsEmpty() ? McpCapabilityPublicAction(*Record) : Named;
 			DiscoveryQuery.bHasAction = true;
 		}
 		// param selects one parameter of one capability.
