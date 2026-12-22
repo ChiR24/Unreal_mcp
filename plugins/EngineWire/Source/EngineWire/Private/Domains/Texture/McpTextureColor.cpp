@@ -67,6 +67,20 @@ namespace McpTextureHandlers
 TSharedPtr<FJsonObject> HandleTextureColorAction(const FString& SubAction, const TSharedPtr<FJsonObject>& Params)
 {
     TSharedPtr<FJsonObject> Response = McpHandlerUtils::CreateResultObject();
+    // Refused before the load, which rewrites a G8 source as BGRA8.
+    const FString Channel = GetJsonStringField(Params, TEXT("channel"));
+    const TArray<int32> Channels = ChannelOffsets(Channel);
+    if (Channels.IsEmpty())
+    {
+        TEXTURE_ERROR_RESPONSE(ChannelRefusal(Channel));
+    }
+    // Points told from 0 to 255 (16 and 235) both clamped to 1: every pixel went black, was saved, and the reply said adjusted.
+    const float InBlack = FMath::Clamp(static_cast<float>(GetJsonNumberField(Params, TEXT("inBlack"), 0.0)), 0.0f, 1.0f);
+    const float InWhite = FMath::Clamp(static_cast<float>(GetJsonNumberField(Params, TEXT("inWhite"), 1.0)), 0.0f, 1.0f);
+    if (SubAction == TEXT("adjust_levels") && InWhite <= InBlack)
+    {
+        TEXTURE_ERROR_RESPONSE(TEXT("inWhite must be above inBlack, both from 0 to 1 (not 0 to 255). The texture was not changed."));
+    }
     FString AssetPath;
     FString Error;
     FString ErrorCode;
@@ -78,7 +92,6 @@ TSharedPtr<FJsonObject> HandleTextureColorAction(const FString& SubAction, const
     }
 
     const int32 NumPixels = Texture->Source.GetSizeX() * Texture->Source.GetSizeY();
-    const TArray<int32> Channels = ChannelOffsets(GetJsonStringField(Params, TEXT("channel")));
     uint8* MipData = Texture->Source.LockMip(0);
     if (!MipData)
     {
@@ -106,10 +119,8 @@ TSharedPtr<FJsonObject> HandleTextureColorAction(const FString& SubAction, const
     }
     else
     {
-        const float InBlack = FMath::Clamp(static_cast<float>(GetJsonNumberField(Params, TEXT("inBlack"), 0.0)), 0.0f, 1.0f);
-        const float InWhite = FMath::Clamp(static_cast<float>(GetJsonNumberField(Params, TEXT("inWhite"), 1.0)), 0.0f, 1.0f);
         const float InvGamma = 1.0f / FMath::Max(static_cast<float>(GetJsonNumberField(Params, TEXT("gamma"), 1.0)), 0.01f);
-        const float InRange = FMath::Max(InWhite - InBlack, 0.001f);
+        const float InRange = InWhite - InBlack;
         for (int32 i = 0; i < NumPixels; ++i)
         {
             for (const int32 c : Channels)

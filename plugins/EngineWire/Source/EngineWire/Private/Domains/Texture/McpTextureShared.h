@@ -47,8 +47,10 @@ TArray<uint8> ReadSourceBGRA(UTexture2D* Texture);
 // Where a generated texture goes: outputPath (a full asset path) when given, else path/name.
 bool ResolveOutputTarget(const TSharedPtr<FJsonObject>& Params, const FString& DefaultPath, const FString& DefaultName,
                          FString& OutPath, FString& OutName, FString& OutError);
-// BGRA byte offsets a channel param names: R|Red, G|Green, B|Blue, A|Alpha; anything else is RGB.
+// BGRA byte offsets a channel param names: R|Red, G|Green, B|Blue, A|Alpha, RGBA, or RGB (also when empty). None for any other
+// name, which ChannelRefusal words: read as RGB, an edit in place rewrote all three channels and saved them.
 TArray<int32> ChannelOffsets(const FString& Channel);
+FString ChannelRefusal(const FString& Channel);
 FAssetData GetTextureAssetDataByObjectPath(const FString& ObjectPath);
 ENGINEWIRE_API UTexture2D* CreateEmptyTexture(const FString& PackagePath, const FString& TextureName, int32 Width, int32 Height, bool bHDR);
 ENGINEWIRE_API bool UpdateTextureBGRA8(UTexture2D* Texture, int32 Width, int32 Height, const TArray<uint8>& Pixels);

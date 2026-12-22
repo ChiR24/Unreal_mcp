@@ -7,7 +7,12 @@ TSharedPtr<FJsonObject> HandleChannelExtract(const TSharedPtr<FJsonObject>& Para
     TSharedPtr<FJsonObject> Response = McpHandlerUtils::CreateResultObject();
     const FString Channel = GetJsonStringField(Params, TEXT("channel"), TEXT("R"));
     const TArray<int32> Offsets = ChannelOffsets(Channel);
-    const int32 Offset = Offsets.Num() == 1 ? Offsets[0] : 2;
+    // Another name was read as red, and the new texture carried that name.
+    if (Offsets.Num() != 1)
+    {
+        TEXTURE_ERROR_RESPONSE(FString::Printf(TEXT("channel '%s' is not one of R, G, B and A. Nothing was made."), *Channel));
+    }
+    const int32 Offset = Offsets[0];
     FString SourcePath;
     FString Error;
     UTexture2D* SourceTexture = LoadSourceTexture(GetJsonStringField(Params, TEXT("assetPath")), TEXT("assetPath"), SourcePath, Error);

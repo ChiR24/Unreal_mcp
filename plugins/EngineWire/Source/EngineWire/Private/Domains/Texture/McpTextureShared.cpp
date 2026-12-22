@@ -195,7 +195,13 @@ TArray<int32> ChannelOffsets(const FString& Channel)
     if (Is(TEXT("G"), TEXT("Green"))) return {1};
     if (Is(TEXT("B"), TEXT("Blue"))) return {0};
     if (Is(TEXT("A"), TEXT("Alpha"))) return {3};
-    return {0, 1, 2};
+    if (Is(TEXT("RGBA"), TEXT("RGBA"))) return {0, 1, 2, 3};
+    return Channel.IsEmpty() || Is(TEXT("RGB"), TEXT("RGB")) ? TArray<int32>{0, 1, 2} : TArray<int32>();
+}
+
+FString ChannelRefusal(const FString& Channel)
+{
+    return FString::Printf(TEXT("channel '%s' is not RGB, RGBA, R, G, B or A. Nothing was changed."), *Channel);
 }
 
 FAssetData GetTextureAssetDataByObjectPath(const FString& ObjectPath)

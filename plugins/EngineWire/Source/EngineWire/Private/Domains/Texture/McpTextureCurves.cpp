@@ -22,12 +22,23 @@ TSharedPtr<FJsonObject> HandleAdjustCurves(const TSharedPtr<FJsonObject>& Params
             {
                 TEXTURE_ERROR_RESPONSE(TEXT("Each curvePoints entry must be an object with numeric x and y"));
             }
+            // Points told from 0 to 255 left the curve all but flat over 0 to 1, and the texture near black.
+            if (X < 0.0 || X > 1.0 || Y < 0.0 || Y > 1.0)
+            {
+                TEXTURE_ERROR_RESPONSE(TEXT("Each curvePoints x and y is from 0 to 1 (not 0 to 255). The texture was not changed."));
+            }
             Curve.AddPoint(static_cast<float>(X), static_cast<float>(Y));
         }
     }
     if (Curve.Points.Num() < 2)
     {
         TEXTURE_ERROR_RESPONSE(TEXT("curvePoints needs at least two {x, y} points"));
+    }
+    const FString Channel = GetJsonStringField(Params, TEXT("channel"));
+    const TArray<int32> Channels = ChannelOffsets(Channel);
+    if (Channels.IsEmpty())
+    {
+        TEXTURE_ERROR_RESPONSE(ChannelRefusal(Channel));
     }
 
     FString AssetPath;
@@ -47,7 +58,6 @@ TSharedPtr<FJsonObject> HandleAdjustCurves(const TSharedPtr<FJsonObject>& Params
     }
 
     const int32 NumPixels = Texture->Source.GetSizeX() * Texture->Source.GetSizeY();
-    const TArray<int32> Channels = ChannelOffsets(GetJsonStringField(Params, TEXT("channel")));
     uint8* MipData = Texture->Source.LockMip(0);
     if (!MipData)
     {

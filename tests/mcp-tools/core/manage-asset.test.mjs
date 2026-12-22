@@ -573,6 +573,8 @@ const testCases = [
     { scenario: 'ACTION: resize_texture filterMethod Lanczos', toolName: 'manage_asset', arguments: { action: 'resize_texture', sourcePath: NOISE_TEXTURE, name: `Testresize_texture_lanczos_${ts}`, path: TEST_FOLDER, newWidth: 24, newHeight: 24, filterMethod: 'Lanczos' }, expected: 'success' },
     // === CONFIG ===
     { scenario: 'CONFIG: adjust_levels', toolName: 'manage_asset', arguments: { action: 'adjust_levels', assetPath: NOISE_TEXTURE, inBlack: 0.1, inWhite: 0.9, gamma: 1.0 }, expected: 'success' },
+    { scenario: 'ERROR: adjust_levels refuses a white point under the black one', toolName: 'manage_asset', arguments: { action: 'adjust_levels', assetPath: NOISE_TEXTURE, inBlack: 0.9, inWhite: 0.1 }, expected: 'error|above inBlack' },
+    { scenario: 'ERROR: invert refuses a channel it does not know', toolName: 'manage_asset', arguments: { action: 'invert', assetPath: NOISE_TEXTURE, channel: 'RG' }, expected: 'error|is not RGB' },
     { scenario: 'CONFIG: adjust_curves', toolName: 'manage_asset', arguments: { action: 'adjust_curves', assetPath: NOISE_TEXTURE, curvePoints: [{ x: 0, y: 0 }, { x: 1, y: 1 }] }, expected: 'success' },
     // === ACTION ===
     { scenario: 'ACTION: blur', toolName: 'manage_asset', arguments: { action: 'blur', assetPath: NOISE_TEXTURE, radius: 1.0 }, expected: 'success' },
