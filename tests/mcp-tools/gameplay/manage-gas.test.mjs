@@ -100,6 +100,12 @@ const testCases = [
   { scenario: 'CONFIG: set_effect_duration turns it back on', toolName: 'manage_gas', arguments: { action: 'set_effect_duration', effectPath: '${captured:effectPath}', durationType: 'HasDuration', duration: 5, period: 1, executeOnApplication: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.executeOnApplication', equals: true, label: 'read back from the compiled class' }] },
   // A type left out stays the effect's own: taken as Instant, this call ended a lasting effect's duration.
   { scenario: 'CONFIG: set_effect_duration with the flag alone keeps type and duration', toolName: 'manage_gas', arguments: { action: 'set_effect_duration', effectPath: '${captured:effectPath}', executeOnApplication: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.durationType', equals: 'HasDuration', label: 'still lasts' }, { path: 'structuredContent.result.duration', equals: 5, label: 'as long as before' }] },
+  // An effect's settings are class defaults, which its undo step does not hold: a script that fails after setting one names
+  // the effect in notUndone and does not call itself rolled back.
+  { scenario: 'ERROR: a failed script names the effect its rollback does not reach', toolName: 'system_control', arguments: { action: 'run_script', script: '(manage_gas.configure_gameplay_effect :setting "duration" :effectPath "${captured:effectPath}" :period 2)\n(expect (== 1 2))' }, expected: 'error|EXPECTATION_FAILED', assertions: [
+    { path: 'structuredContent.typedError.unrealDetail.rolledBack', equals: false, label: 'not claimed rolled back' },
+    { path: 'structuredContent.typedError.unrealDetail.notUndone', includes: `${TEST_FOLDER}/${effectName}`, label: 'the effect the step changed is named' },
+    { path: 'structuredContent.message', includes: 'notUndone', label: 'and the message points at it' }] },
   { scenario: 'ADD: add_effect_modifier', toolName: 'manage_gas', arguments: { action: 'add_effect_modifier', effectPath: '${captured:effectPath}', attributeName, modifierOperation: 'Add', modifierMagnitude: 25, targetAttribute: attributeName }, expected: 'success' },
   // An operation it did not know became Additive without a word, so "Subtract" 10 added 10.
   { scenario: 'ERROR: add_effect_modifier refuses an unknown operation', toolName: 'manage_gas', arguments: { action: 'add_effect_modifier', effectPath: '${captured:effectPath}', attributeName, modifierOperation: 'Subtract', modifierMagnitude: 10 }, expected: 'error|not an allowed value' },

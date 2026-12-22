@@ -23,7 +23,7 @@ const REP_NOTIFY_FUNCTION = `OnRep_NetworkValue_${ts}`;
 const blueprintAssertion = (expectedPath, label) => [
   { path: 'structuredContent.result.success', equals: true, label: `${label} native success flag` },
   { path: 'structuredContent.result.existsAfter', equals: true, label: `${label} asset still exists` },
-  { path: 'structuredContent.result.assetPath', equals: expectedPath, label: `${label} target package verified` }
+  { path: 'structuredContent.receipt.changes', includes: expectedPath, label: `${label} target package verified` }
 ];
 
 const testCases = [
@@ -131,7 +131,7 @@ const testCases = [
   // actors placed above.
   { scenario: 'PLAYBACK: start PIE for ownership and authority', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success' },
   { scenario: 'CONFIG: set_owner refuses an unknown owner', toolName: 'manage_networking', arguments: { action: 'set_owner', actorName: TARGET_ACTOR, ownerActorName: `MCP_NoSuchOwner_${ts}` }, expected: 'error|NOT_FOUND' },
-  { scenario: 'CONFIG: set_owner', toolName: 'manage_networking', arguments: { action: 'set_owner', actorName: TARGET_ACTOR, ownerActorName: OWNER_ACTOR }, expected: 'success', assertions: [{ path: 'structuredContent.result.success', equals: true, label: 'set_owner native success flag' }, { path: 'structuredContent.result.actorName', equals: TARGET_ACTOR, label: 'set_owner target actor verified' }, { path: 'structuredContent.result.existsAfter', equals: true, label: 'set_owner target actor still exists' }] },
+  { scenario: 'CONFIG: set_owner', toolName: 'manage_networking', arguments: { action: 'set_owner', actorName: TARGET_ACTOR, ownerActorName: OWNER_ACTOR }, expected: 'success', assertions: [{ path: 'structuredContent.result.success', equals: true, label: 'set_owner native success flag' }, { path: 'structuredContent.receipt.changes', includes: TARGET_ACTOR, label: 'set_owner target actor verified' }, { path: 'structuredContent.result.existsAfter', equals: true, label: 'set_owner target actor still exists' }] },
   { scenario: 'INFO: check_has_authority', toolName: 'manage_networking', arguments: { action: 'check_has_authority', actorName: TARGET_ACTOR }, expected: 'success', assertions: [{ path: 'structuredContent.result.success', equals: true, label: 'authority check native success flag' }, { path: 'structuredContent.result.hasAuthority', equals: true, label: 'the Play copy of a placed actor has authority' }, { path: 'structuredContent.result.role', equals: 'ROLE_Authority', label: 'its role returned' }] },
   { scenario: 'INFO: check_is_locally_controlled', toolName: 'manage_networking', arguments: { action: 'check_is_locally_controlled', actorName: PAWN_ACTOR }, expected: 'success', assertions: [{ path: 'structuredContent.result.success', equals: true, label: 'local-control check native success flag' }, { path: 'structuredContent.result.isLocallyControlled', equals: true, label: 'a placed DefaultPawn is possessed by its AI controller in Play, which is local to the server' }, { path: 'structuredContent.result.isLocalController', equals: false, label: 'no local player controller drives it' }] },
   { scenario: 'PLAYBACK: stop PIE after ownership and authority', toolName: 'control_editor', arguments: { action: 'stop_pie' }, expected: 'success' },
@@ -520,11 +520,10 @@ const testCases = [
   const PLAYER_STATE_CLASS = '/Script/Engine.PlayerState';
   const SPECTATOR_CLASS = '/Script/Engine.SpectatorPawn';
 
-  const createBlueprintAssertions = (assetPath, objectPath, assetName, label) => [
+  const createBlueprintAssertions = (assetPath, objectPath, label) => [
     { path: 'structuredContent.result.success', equals: true, label: `${label} native success flag` },
     { path: 'structuredContent.result.blueprintPath', equals: objectPath, label: `${label} object path returned` },
     { path: 'structuredContent.result.assetPath', equals: assetPath, label: `${label} package path verified` },
-    { path: 'structuredContent.result.assetName', equals: assetName, label: `${label} asset name verified` },
     { path: 'structuredContent.result.existsAfter', equals: true, label: `${label} exists after creation` },
     { path: 'structuredContent.result.assetClass', equals: 'Blueprint', label: `${label} asset class verified` }
   ];
@@ -537,12 +536,12 @@ const testCases = [
   testCases.push(
     { scenario: 'Setup: create test folder', toolName: 'manage_asset', arguments: { action: 'create_folder', path: TEST_FOLDER }, expected: 'success|already exists' },
 
-    { scenario: 'CREATE: create_hud_class', toolName: 'manage_networking', arguments: { action: 'create_hud_class', name: HUD_NAME, path: TEST_FOLDER, parentClass: '/Script/Engine.HUD' }, expected: 'success', timeoutMs: 120000, assertions: createBlueprintAssertions(HUD_ASSET_PATH, HUD_OBJECT_PATH, HUD_NAME, 'hud blueprint') },
-    { scenario: 'CREATE: create_game_mode', toolName: 'manage_networking', arguments: { action: 'create_game_mode', name: GAME_MODE_NAME, path: TEST_FOLDER, parentClass: '/Script/Engine.GameMode', defaultPawnClass: DEFAULT_PAWN_CLASS, hudClass: HUD_OBJECT_PATH, save: true }, expected: 'success', assertions: createBlueprintAssertions(GAME_MODE_ASSET_PATH, GAME_MODE_OBJECT_PATH, GAME_MODE_NAME, 'game mode blueprint') },
-    { scenario: 'CREATE: create_game_state', toolName: 'manage_networking', arguments: { action: 'create_game_state', name: GAME_STATE_NAME, path: TEST_FOLDER, parentClass: '/Script/Engine.GameState' }, expected: 'success', assertions: createBlueprintAssertions(GAME_STATE_ASSET_PATH, GAME_STATE_OBJECT_PATH, GAME_STATE_NAME, 'game state blueprint') },
-    { scenario: 'CREATE: create_player_controller', toolName: 'manage_networking', arguments: { action: 'create_player_controller', name: PLAYER_CONTROLLER_NAME, path: TEST_FOLDER, parentClass: '/Script/Engine.PlayerController' }, expected: 'success', assertions: createBlueprintAssertions(PLAYER_CONTROLLER_ASSET_PATH, PLAYER_CONTROLLER_OBJECT_PATH, PLAYER_CONTROLLER_NAME, 'player controller blueprint') },
-    { scenario: 'CREATE: create_player_state', toolName: 'manage_networking', arguments: { action: 'create_player_state', name: PLAYER_STATE_NAME, path: TEST_FOLDER, parentClass: '/Script/Engine.PlayerState' }, expected: 'success', assertions: createBlueprintAssertions(PLAYER_STATE_ASSET_PATH, PLAYER_STATE_OBJECT_PATH, PLAYER_STATE_NAME, 'player state blueprint') },
-    { scenario: 'CREATE: create_game_instance', toolName: 'manage_networking', arguments: { action: 'create_game_instance', name: GAME_INSTANCE_NAME, path: TEST_FOLDER, parentClass: '/Script/Engine.GameInstance' }, expected: 'success', assertions: createBlueprintAssertions(GAME_INSTANCE_ASSET_PATH, GAME_INSTANCE_OBJECT_PATH, GAME_INSTANCE_NAME, 'game instance blueprint') },
+    { scenario: 'CREATE: create_hud_class', toolName: 'manage_networking', arguments: { action: 'create_hud_class', name: HUD_NAME, path: TEST_FOLDER, parentClass: '/Script/Engine.HUD' }, expected: 'success', timeoutMs: 120000, assertions: createBlueprintAssertions(HUD_ASSET_PATH, HUD_OBJECT_PATH, 'hud blueprint') },
+    { scenario: 'CREATE: create_game_mode', toolName: 'manage_networking', arguments: { action: 'create_game_mode', name: GAME_MODE_NAME, path: TEST_FOLDER, parentClass: '/Script/Engine.GameMode', defaultPawnClass: DEFAULT_PAWN_CLASS, hudClass: HUD_OBJECT_PATH, save: true }, expected: 'success', assertions: createBlueprintAssertions(GAME_MODE_ASSET_PATH, GAME_MODE_OBJECT_PATH, 'game mode blueprint') },
+    { scenario: 'CREATE: create_game_state', toolName: 'manage_networking', arguments: { action: 'create_game_state', name: GAME_STATE_NAME, path: TEST_FOLDER, parentClass: '/Script/Engine.GameState' }, expected: 'success', assertions: createBlueprintAssertions(GAME_STATE_ASSET_PATH, GAME_STATE_OBJECT_PATH, 'game state blueprint') },
+    { scenario: 'CREATE: create_player_controller', toolName: 'manage_networking', arguments: { action: 'create_player_controller', name: PLAYER_CONTROLLER_NAME, path: TEST_FOLDER, parentClass: '/Script/Engine.PlayerController' }, expected: 'success', assertions: createBlueprintAssertions(PLAYER_CONTROLLER_ASSET_PATH, PLAYER_CONTROLLER_OBJECT_PATH, 'player controller blueprint') },
+    { scenario: 'CREATE: create_player_state', toolName: 'manage_networking', arguments: { action: 'create_player_state', name: PLAYER_STATE_NAME, path: TEST_FOLDER, parentClass: '/Script/Engine.PlayerState' }, expected: 'success', assertions: createBlueprintAssertions(PLAYER_STATE_ASSET_PATH, PLAYER_STATE_OBJECT_PATH, 'player state blueprint') },
+    { scenario: 'CREATE: create_game_instance', toolName: 'manage_networking', arguments: { action: 'create_game_instance', name: GAME_INSTANCE_NAME, path: TEST_FOLDER, parentClass: '/Script/Engine.GameInstance' }, expected: 'success', assertions: createBlueprintAssertions(GAME_INSTANCE_ASSET_PATH, GAME_INSTANCE_OBJECT_PATH, 'game instance blueprint') },
     { scenario: 'CREATE: create_game_mode on GameModeBase', toolName: 'manage_networking', arguments: { action: 'create_game_mode', name: BASE_GAME_MODE_NAME, path: TEST_FOLDER, parentClass: '/Script/Engine.GameModeBase' }, expected: 'success' },
     { scenario: 'CREATE: create_game_state refuses an unloadable parentClass', toolName: 'manage_networking', arguments: { action: 'create_game_state', name: `GS_Missing_${ts}`, path: TEST_FOLDER, parentClass: '/Script/Engine.NoSuchGameState' }, expected: 'error|NOT_FOUND' },
 

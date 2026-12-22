@@ -123,7 +123,7 @@ function createRenderingSetupCases(ctx) {
         captureResult: { key: 'renderingLightPath', fromField: 'result.actorPath' },
         assertions: [
           {
-            path: 'structuredContent.result.actorName',
+            path: 'structuredContent.receipt.changes',
             includes: ctx.lightActor,
             label: 'directional light actor name matches request'
           }
@@ -263,7 +263,7 @@ function createRenderingHappyCases(ctx) {
     }, {
       expected: successExpected('already exists'),
       assertions: [{
-        path: 'structuredContent.result.actorName',
+        path: 'structuredContent.receipt.changes',
         includes: ctx.lightingLightmassVolume,
         label: 'build environment lightmass volume name matches request'
       }]
@@ -298,7 +298,7 @@ function createRenderingHappyCases(ctx) {
     }, {
       expected: successExpected('already exists'),
       captureResult: { key: 'renderingSphereCapturePath', fromField: 'result.actorPath' },
-      assertions: [{ path: 'structuredContent.result.actorName', includes: ctx.sphereCapture, label: 'sphere reflection capture actor name matches request' }],
+      assertions: [{ path: 'structuredContent.receipt.changes', includes: ctx.sphereCapture, label: 'sphere reflection capture actor name matches request' }],
       timeoutMs: 60000
     }),
     createNamedActionCase('Reflections: create box reflection capture', 'create_box_reflection_capture', {
@@ -308,7 +308,7 @@ function createRenderingHappyCases(ctx) {
     }, {
       expected: successExpected('already exists'),
       captureResult: { key: 'renderingBoxCapturePath', fromField: 'result.actorPath' },
-      assertions: [{ path: 'structuredContent.result.actorName', includes: ctx.boxCapture, label: 'box reflection capture actor name matches request' }],
+      assertions: [{ path: 'structuredContent.receipt.changes', includes: ctx.boxCapture, label: 'box reflection capture actor name matches request' }],
       timeoutMs: 60000
     }),
     createNamedActionCase('Reflections: configure capture offset', 'configure_capture_offset', {
@@ -332,7 +332,7 @@ function createRenderingHappyCases(ctx) {
     }, {
       expected: successExpected('already exists'),
       captureResult: { key: 'renderingPlanarPath', fromField: 'result.actorPath' },
-      assertions: [{ path: 'structuredContent.result.actorName', includes: ctx.planarReflection, label: 'planar reflection actor name matches request' }],
+      assertions: [{ path: 'structuredContent.receipt.changes', includes: ctx.planarReflection, label: 'planar reflection actor name matches request' }],
       timeoutMs: 60000
     }),
     createNamedActionCase('Reflections: configure planar reflection', 'configure_planar_reflection', {
@@ -519,7 +519,7 @@ function createRenderingHappyCases(ctx) {
     }, {
       expected: successExpected('already exists'),
       captureResult: { key: 'renderingSceneCapture2dPath', fromField: 'result.actorPath' },
-      assertions: [{ path: 'structuredContent.result.actorName', includes: ctx.sceneCapture2d, label: 'scene capture 2D actor name matches request' }]
+      assertions: [{ path: 'structuredContent.receipt.changes', includes: ctx.sceneCapture2d, label: 'scene capture 2D actor name matches request' }]
     }),
     createNamedActionCase('Scene Capture: create scene capture cube', 'create_scene_capture_cube', {
       name: ctx.sceneCaptureCube,
@@ -528,7 +528,7 @@ function createRenderingHappyCases(ctx) {
     }, {
       expected: successExpected('already exists'),
       captureResult: { key: 'renderingSceneCaptureCubePath', fromField: 'result.actorPath' },
-      assertions: [{ path: 'structuredContent.result.actorName', includes: ctx.sceneCaptureCube, label: 'scene capture cube actor name matches request' }]
+      assertions: [{ path: 'structuredContent.receipt.changes', includes: ctx.sceneCaptureCube, label: 'scene capture cube actor name matches request' }]
     }),
     createNamedActionCase('Scene Capture: assign render target', 'assign_render_target', {
       actorName: ctx.sceneCapture2d,

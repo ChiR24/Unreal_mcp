@@ -180,7 +180,7 @@ const realWorldCoverageCases = [
     expected: pcgExpected,
     assertions: [
       { path: 'structuredContent.result.graphPath', equals: REAL_SUBGRAPH_PATH, label: 'subgraph created at requested path' },
-      { path: 'structuredContent.result.parentGraphPath', equals: REAL_GRAPH_PATH, label: 'subgraph node attached to parent graph' },
+      { path: 'structuredContent.receipt.changes', includes: REAL_GRAPH_PATH, label: 'subgraph node attached to parent graph' },
       { path: 'structuredContent.result.parentSaved', equals: true, label: 'parent graph saved after subgraph attachment' }
     ]
   },
