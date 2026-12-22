@@ -80,7 +80,8 @@ testCases.push(
     { path: `${R}.assets`, length: 1, label: 'the crate\'s file alone' },
     { path: `${R}.assets`, includesObject: { class: '/Script/Engine.StaticMeshActor' }, label: 'the crate\'s' }] },
   { scenario: 'FOLDER: the lamp\'s emptied folder is deleted', toolName: 'manage_asset', arguments: { action: 'delete', path: '${captured:lampFolder}', force: true }, expected: 'success', assertions: [
-    { path: `${R}.existsAfter`, equals: false, label: 'the folder is gone' }] },
+    { path: `${R}.existsAfter`, equals: false, label: 'the folder is gone' },
+    { path: `${R}.deletedCount`, equals: 0, label: 'the lamp, gone before the call, is not counted' }] },
   { scenario: 'FOLDER: only the crate is left in the yard\'s actor files', toolName: 'manage_asset', arguments: { action: 'list', path: YARD_ACTORS, recursive: true }, expected: 'success', assertions: [
     { path: `${R}.assets`, length: 1, label: 'one actor file left' },
     { path: `${R}.assets`, includesObject: { class: '/Script/Engine.StaticMeshActor' }, label: 'the crate\'s' }] },
