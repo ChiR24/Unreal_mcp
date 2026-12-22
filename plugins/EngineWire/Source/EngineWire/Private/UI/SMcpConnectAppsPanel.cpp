@@ -74,8 +74,8 @@ void SMcpConnectAppsPanel::Construct(const FArguments& InArgs)
 			[ ConnectAppsText(FText::FromString(TEXT("Connect AI apps")), true) ]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 10.f)
 			[ ConnectAppsText(FText::FromString(TEXT("ChatGPT and claude.ai run in the cloud. Switch this on and the editor "
-				"gets its own private https address through a free tunnel; then make a one-time link for each app. Apps "
-				"never get Python, C++ or these settings, whatever access you give them."))) ]
+				"gets its own private https address through a free tunnel (OpenTunnel, nothing to install); then make a "
+				"one-time link for each app. Apps never get Python, C++ or these settings, whatever access you give them."))) ]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 4.f)
 			[ ConnectAppsCheck(TEXT("Let AI apps in the cloud use this editor"),
 				[]() { return GetDefault<UEngineWireRemoteAccessSettings>()->AllowsRemoteClients(); },
@@ -121,8 +121,8 @@ void SMcpConnectAppsPanel::Construct(const FArguments& InArgs)
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f, 0.f, 0.f).HAlign(HAlign_Left)
 			[
 				SNew(SButton)
-				.IsEnabled_Lambda([this]() { return !ConnectAppsField(Status, TEXT("mcpUrl")).IsEmpty(); })
-				.Text(FText::FromString(TEXT("Make a connect link")))
+				.Text_Lambda([]() { return FText::FromString(GetDefault<UEngineWireRemoteAccessSettings>()->AllowsRemoteClients()
+					? TEXT("Make a one-time link") : TEXT("Switch on and make a one-time link")); })
 				.OnClicked(this, &SMcpConnectAppsPanel::MakeLink)
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f, 0.f, 0.f)
@@ -157,6 +157,12 @@ void SMcpConnectAppsPanel::Construct(const FArguments& InArgs)
 EActiveTimerReturnType SMcpConnectAppsPanel::Refresh(double CurrentTime, float DeltaTime)
 {
 	Status = McpRemoteAccess::ToolReply(TEXT("get_remote_access"), MakeShared<FJsonObject>());
+	// A link asked for before the editor had its address; switching remote access off meanwhile drops it.
+	bLinkWanted = bLinkWanted && GetDefault<UEngineWireRemoteAccessSettings>()->AllowsRemoteClients();
+	if (bLinkWanted && !ConnectAppsField(Status, TEXT("mcpUrl")).IsEmpty())
+	{
+		MakeLink();
+	}
 	const TSharedPtr<FJsonObject> Listed = McpRemoteAccess::ToolReply(TEXT("list_remote_apps"), MakeShared<FJsonObject>());
 	const TArray<TSharedPtr<FJsonValue>>* Apps = nullptr;
 	if (Listed.IsValid() && Listed->TryGetArrayField(TEXT("apps"), Apps))
@@ -216,6 +222,18 @@ void SMcpConnectAppsPanel::SetAllowed(bool bAllowed)
 
 FReply SMcpConnectAppsPanel::MakeLink()
 {
+	// One click from off: Refresh makes the link once the editor has its address.
+	const bool bWasOn = GetDefault<UEngineWireRemoteAccessSettings>()->AllowsRemoteClients();
+	bLinkWanted = !bWasOn || ConnectAppsField(Status, TEXT("mcpUrl")).IsEmpty();
+	if (bLinkWanted)
+	{
+		if (!bWasOn)
+		{
+			SetAllowed(true);
+		}
+		LinkMessage = TEXT("Getting this editor's address: the link shows here in a few seconds.");
+		return FReply::Handled();
+	}
 	TArray<TSharedPtr<FJsonValue>> Scopes = { MakeShared<FJsonValueString>(TEXT("read")) };
 	if (bWrite) Scopes.Add(MakeShared<FJsonValueString>(TEXT("write")));
 	if (bDestructive) Scopes.Add(MakeShared<FJsonValueString>(TEXT("destructive")));

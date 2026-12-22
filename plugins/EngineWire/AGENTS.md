@@ -23,7 +23,7 @@ Editor-only UE 5.0-5.9 plugin, 19 modules. It owns the native `/mcp` HTTP/SSE se
 | Hazardous UE ops | `Private/Safety/` (25) | Save/load/delete wrappers — nested `AGENTS.md` |
 | WebSocket transport | `Private/Transport/` (24) | Auth, sockets, framing, TLS, rate limits — nested `AGENTS.md` |
 | Native C++ tests | `Private/Tests/` (124) | Automation tests (`EngineWire.*`); more sit beside the code they test, in `Core/`, `Domains/`, `Foundation/`, `MCP/` and the packs |
-| Editor UI | `Private/UI/` (5) | Thin Slate presentation: the status bar item, Tools > Connect AI Apps (remote access), and `McpOwnerOnly.h`, the controls only the owner may press |
+| Editor UI | `Private/UI/` (5) | Thin Slate presentation: the status bar item, Connect AI apps (remote access: in the Tools menu and first on both EngineWire settings pages, placed by `Core/Module/EngineWireModule.cpp`), and `McpOwnerOnly.h`, the controls only the owner may press |
 
 ## CROSS-SURFACE RULES
 - Both transports authorize through the pre-queue gate, enqueue into `UEngineWireSubsystem`, and resolve through the handler table in `Core/Subsystem/...HandlerRegistration.cpp`.

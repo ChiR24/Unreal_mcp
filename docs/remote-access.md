@@ -7,10 +7,12 @@ It is off by default.
 
 ## Connect an app
 
-1. In the editor, open **Tools > Connect AI Apps** and switch on **Let AI apps in the cloud use this editor**. Within a
-   few seconds the window shows the editor's address (`https://<random>.<id>.opentunnel.xyz/mcp`).
+1. In the editor, click the **MCP** item in the status bar. It opens Project Settings, Plugins, **EngineWire**, which
+   starts with **Connect AI apps**. The same controls are on the **EngineWire Remote Access** page and in
+   **Tools > Connect AI Apps**.
 2. Choose what the next app may do (look; make changes; delete things) and, optionally, the one folder it may touch.
-   Click **Make a connect link**, then **Copy**.
+   Click **Switch on and make a one-time link** (**Make a one-time link** once remote access is on). Within a few seconds
+   the editor has its address (`https://<random>.<id>.opentunnel.xyz/mcp`) and the link shows: click **Copy**.
 3. Paste the link into the app within 10 minutes:
    - **ChatGPT** (web): Plugins, **+**, **Add custom MCP server**. Paste the link as the **Server URL**, choose **OAuth**
      as the authentication, confirm, then **Create as a plugin** and install it. Use this form: a plugin that ChatGPT
@@ -24,7 +26,7 @@ It is off by default.
    (**Sign-In Days**).
 4. In a chat, turn the connector on (ChatGPT: the plugin; claude.ai: **+**, Connectors) and ask for editor work.
 
-The window lists every connected app with a **Sign out** button. A signed-out app is refused on its next request.
+**Connect AI apps** lists every connected app with a **Sign out** button. A signed-out app is refused on its next request.
 
 The Output Log (category `LogMcpRemoteAccess`) has one line for each request from the internet, whether the editor
 answers it itself (sign-in, metadata, a refusal) or serves it at `/mcp`, and one for each finished sign-in. A line says
@@ -106,8 +108,8 @@ approve an app or a consent window).
 
 | Setting | Default | |
 | --- | --- | --- |
-| Allow Remote Clients | off | The switch in the window. Switching it off ends every connect link not used yet |
-| Allow Remote Clients For This Run | off | Shown only while on. `ENGINEWIRE_REMOTE_URL` set to your tunnel's https address alone (`https://host`, without the `/mcp` path apps connect to) turns it on when the editor starts, with that address. It is never saved: the next start without the variable follows Allow Remote Clients. Unticking it ends only this run's allowance (remote access stays on while Allow Remote Clients is on); setting Allow Remote Clients, here or in the window, takes over for the rest of the run |
+| Allow Remote Clients | off | The switch in **Connect AI apps**. Switching it off ends every connect link not used yet |
+| Allow Remote Clients For This Run | off | Shown only while on. `ENGINEWIRE_REMOTE_URL` set to your tunnel's https address alone (`https://host`, without the `/mcp` path apps connect to) turns it on when the editor starts, with that address. It is never saved: the next start without the variable follows Allow Remote Clients. Unticking it ends only this run's allowance (remote access stays on while Allow Remote Clients is on); setting Allow Remote Clients, here or in **Connect AI apps**, takes over for the rest of the run |
 | Use Built-In Tunnel | on | Used while Public URL is empty |
 | Tunnel Server | `https://opentunnel.xyz` | The free hosted OpenTunnel server, or your own (https only) |
 | Public URL | empty | Your own tunnel's https address (Cloudflare Tunnel, ngrok, the OpenTunnel CLI) forwarding to the Remote Access Port |

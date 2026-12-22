@@ -19,6 +19,11 @@
 #include "Widgets/Docking/SDockTab.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "DetailCategoryBuilder.h"
+#include "DetailLayoutBuilder.h"
+#include "DetailWidgetRow.h"
+#include "IDetailCustomization.h"
+#include "PropertyEditorModule.h"
 
 // Save current LOCTEXT_NAMESPACE if defined, then set our own
 #pragma push_macro("LOCTEXT_NAMESPACE")
@@ -26,6 +31,20 @@
 #define LOCTEXT_NAMESPACE "FEngineWireModule"
 
 DEFINE_LOG_CATEGORY_STATIC(LogEngineWire, Log, All);
+
+// Remote access and its one-time link, first on the settings pages named here (Project Settings > Plugins).
+class FMcpConnectAppsOnSettingsPage final : public IDetailCustomization
+{
+public:
+    static constexpr const TCHAR* Pages[] = {TEXT("EngineWireSettings"), TEXT("EngineWireRemoteAccessSettings")};
+
+    virtual void CustomizeDetails(IDetailLayoutBuilder& Page) override
+    {
+        Page.EditCategory("Remote Access", FText::GetEmpty(), ECategoryPriority::Important)
+            .AddCustomRow(LOCTEXT("ConnectAppsSearch", "Connect AI apps: one-time link, remote URL, OpenTunnel tunnel, ChatGPT, Claude"))
+            .WholeRowContent()[SNew(SMcpConnectAppsPanel)];
+    }
+};
 
 class FEngineWireModule final : public IModuleInterface
 {
@@ -126,6 +145,13 @@ public:
         {
             FGlobalTabmanager::Get()->UnregisterNomadTabSpawner(SMcpConnectAppsPanel::TabId);
         }
+        if (FPropertyEditorModule* Details = FModuleManager::GetModulePtr<FPropertyEditorModule>("PropertyEditor"))
+        {
+            for (const TCHAR* Page : FMcpConnectAppsOnSettingsPage::Pages)
+            {
+                Details->UnregisterCustomClassLayout(Page);
+            }
+        }
     }
 
 private:
@@ -159,6 +185,14 @@ private:
                 LOCTEXT("ConnectAppsTip", "Let ChatGPT or claude.ai use this editor: a one-time link per app, and sign-outs"),
                 FSlateIcon(), FUIAction(FExecuteAction::CreateLambda(
                     [] { FGlobalTabmanager::Get()->TryInvokeTab(SMcpConnectAppsPanel::TabId); })));
+        }
+        for (const TCHAR* Page : FMcpConnectAppsOnSettingsPage::Pages)
+        {
+            FModuleManager::LoadModuleChecked<FPropertyEditorModule>("PropertyEditor").RegisterCustomClassLayout(Page,
+                FOnGetDetailCustomizationInstance::CreateLambda([]() -> TSharedRef<IDetailCustomization>
+                {
+                    return MakeShared<FMcpConnectAppsOnSettingsPage>();
+                }));
         }
     }
 
