@@ -34,6 +34,10 @@ struct FMcpJoinedSpan
  */
 TArray<FMcpJoinedSpan> McpSearchJoinedSpans(const FString& Query, const TArray<FString>& ContentWords);
 
+/** The search words (McpSearchWords) of each ASCII alphanumeric run of Text that opens with a capital, in order: the
+ *  names Text spells ('PlayerController'), not its lower-camel field names ('currentLevel'). */
+void McpSearchNameWords(const FString& Text, TArray<FString>& OutWords);
+
 /**
  * Whether Text holds Word itself, or the joined word of a span that covers it ('SoundCue' holds "sound" of "sound cue").
  * With bNamesOnly a span counts only where Text spells it as a name, opening with a capital ('PlayerController'), never

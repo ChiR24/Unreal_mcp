@@ -90,8 +90,8 @@ struct ManifoldResult
 /** Whether Manifold accepts the mesh as it is (after merging coincident open edges), and why not. */
 /**
  * Called inside a catch (...): the exception being handled as an error code and message. OUT_OF_MEMORY for an
- * allocation that failed (Manifold's and the repair's buffers grow with the mesh), EXCEPTION with its text for anything
- * else. Every function here that calls Manifold catches with it, so nothing thrown leaves the spatial core.
+ * allocation that failed (Manifold's and the repair's buffers grow with the mesh), CANCELLED for a Stopped (a stop flag
+ * was set), EXCEPTION with its text for anything else. Every function here that calls Manifold catches with it, so nothing thrown leaves the spatial core.
  */
 void DescribeCurrentException(std::string& errorCode, std::string& error);
 

@@ -74,7 +74,8 @@ FTake BakeActing(const TArray<FSegment>& Segments, const TArray<int32>& Viseme, 
 {
 	FTake Take;
 	Take.FrameRate = O.FrameRate;
-	Take.Frames = FMath::Max(2, FMath::CeilToInt(Seconds * O.FrameRate) + 1);
+	// Held to the longest take while still a double; the handler refuses a longer one before this.
+	Take.Frames = FrameAt(Seconds, O.FrameRate, EFrameRound::Up, 1, FMath::CeilToInt((MaxActingSeconds + 1.0) * MaxActingFrameRate)) + 1;
 	TArray<FString> Curves;
 	for (const FViseme& V : Visemes) for (const TPair<FString, float>& T : V.Target) Curves.AddUnique(T.Key);
 	const int32 Speech = Curves.Num();
@@ -87,30 +88,7 @@ FTake BakeActing(const TArray<FSegment>& Segments, const TArray<int32>& Viseme, 
 	const int32 Close = Curves.IndexOfByKey(FString(TEXT("mouthClose"))), Jaw = Curves.IndexOfByKey(FString(TEXT("jawOpen")));
 	for (int32 Round = 0; Round < 7; ++Round)
 	{
-		F.Init(TArray<float>(), Speech);
-		G.Init(TArray<float>(), Speech);
-		for (int32 P = 0; P < Speech; ++P)
-		{
-			F[P].SetNumZeroed(NF);
-			G[P].SetNumZeroed(NF);
-			for (int32 Fr = 0; Fr < NF; ++Fr)
-			{
-				const double T = Fr / O.FrameRate;
-				double Num = 0.0, Den = 0.0, Strong = 0.0;
-				for (int32 S = 0; S < NS; ++S)
-				{
-					const FViseme& V = Visemes[Viseme[S]];
-					const float* Target = V.Target.Find(Curves[P]);
-					const double Tau = T - 0.5 * (Segments[S].Start + Segments[S].End);
-					const double D = (Target ? V.Alpha * Boost[S] : O.Weak) * FMath::Exp(-(Tau < 0.0 ? V.Anticipation : V.Carryover) * FMath::Pow(FMath::Abs(Tau), O.Exponent));
-					Num += D * (Target ? *Target : 0.0);
-					Den += D;
-					if (Target) Strong += D;
-				}
-				F[P][Fr] = Den > 0.0 ? float(Num / Den) : 0.f;
-				G[P][Fr] = Den > 0.0 ? float(Strong / Den) : 0.f;
-			}
-		}
+		SolveSpeech(Segments, Viseme, Visemes, Curves, Speech, NF, Boost, O, F, G);
 		// Bilabials that do not close get their dominance doubled, and the speech is solved again.
 		Report.Bilabials = Report.Closed = 0;
 		bool bAgain = false;
@@ -123,7 +101,7 @@ FTake BakeActing(const TArray<FSegment>& Segments, const TArray<int32>& Viseme, 
 			// jaw within 0.1 of the bilabial's own, on some frame of the segment.
 			const float* JawTarget = Visemes[Viseme[S]].Target.Find(TEXT("jawOpen"));
 			bool bMet = false;
-			const int32 A = FMath::Clamp(FMath::FloorToInt(Segments[S].Start * O.FrameRate), 0, NF - 1), B = FMath::Clamp(FMath::CeilToInt(Segments[S].End * O.FrameRate), 0, NF - 1);
+			const int32 A = FrameAt(Segments[S].Start, O.FrameRate, EFrameRound::Down, 0, NF - 1), B = FrameAt(Segments[S].End, O.FrameRate, EFrameRound::Up, 0, NF - 1);
 			for (int32 Fr = A; Fr <= B; ++Fr) bMet |= F[Close][Fr] >= O.CloseShare * *Target && (Jaw == INDEX_NONE || !JawTarget || F[Jaw][Fr] <= *JawTarget + 0.1f);
 			if (bMet) { ++Report.Closed; continue; }
 			if (O.bEnforceClosure && Round < 6) { Boost[S] *= 2.0; ++Report.Boosted; bAgain = true; }
@@ -140,7 +118,9 @@ FTake BakeActing(const TArray<FSegment>& Segments, const TArray<int32>& Viseme, 
 		for (double T = 0.5 + Random.FRand() * Mean; T + O.BlinkSeconds < Seconds; T += FMath::Max(1.2, -Mean * FMath::Loge(FMath::Max(1e-6, double(Random.FRand())))))
 		{
 			++Report.Blinks;
-			for (int32 Fr = 0; Fr < NF; ++Fr)
+			// Only the frames of this blink's span (a frame wider either side): its shape is 0 outside it.
+			const int32 First = FrameAt(T, O.FrameRate, EFrameRound::Down, 1, NF) - 1, Last = FrameAt(T + O.BlinkSeconds, O.FrameRate, EFrameRound::Up, -1, NF - 2) + 1;
+			for (int32 Fr = First; Fr <= Last; ++Fr)
 			{
 				const double X = (Fr / O.FrameRate - T) / O.BlinkSeconds;
 				if (X < 0.0 || X > 1.0) continue;
@@ -148,22 +128,29 @@ FTake BakeActing(const TArray<FSegment>& Segments, const TArray<int32>& Viseme, 
 			}
 		}
 	}
+	TArray<double> E;
 	for (int32 P = 0; P < Curves.Num(); ++P)
 	{
+		// The layers holding this curve, each over its own span only (a frame wider either side), added in layer order.
+		E.Init(0.0, NF);
+		for (const FLayer& L : Layers)
+		{
+			const float* Value = L.Curves.Find(Curves[P]);
+			if (!Value) continue;
+			const int32 First = FrameAt(L.Start, O.FrameRate, EFrameRound::Down, 1, NF) - 1, Last = FrameAt(L.End, O.FrameRate, EFrameRound::Up, -1, NF - 2) + 1;
+			for (int32 Fr = First; Fr <= Last; ++Fr)
+			{
+				const double T = Fr / O.FrameRate;
+				if (T < L.Start || T > L.End) continue;
+				E[Fr] += L.Weight * *Value * Ramp(L.BlendIn > 0.0 ? (T - L.Start) / L.BlendIn : 1.0) * Ramp(L.BlendOut > 0.0 ? (L.End - T) / L.BlendOut : 1.0);
+			}
+		}
 		FTrack& Track = Take.Tracks.AddDefaulted_GetRef();
 		Track.Name = Curves[P];
 		Track.Values.SetNumZeroed(NF);
 		for (int32 Fr = 0; Fr < NF; ++Fr)
 		{
-			const double T = Fr / O.FrameRate;
-			double E = 0.0;
-			for (const FLayer& L : Layers)
-			{
-				const float* V = L.Curves.Find(Curves[P]);
-				if (!V || T < L.Start || T > L.End) continue;
-				E += L.Weight * *V * Ramp(L.BlendIn > 0.0 ? (T - L.Start) / L.BlendIn : 1.0) * Ramp(L.BlendOut > 0.0 ? (L.End - T) / L.BlendOut : 1.0);
-			}
-			double V = P < Speech ? F[P][Fr] + (1.0 - G[P][Fr]) * E : E;
+			double V = P < Speech ? F[P][Fr] + (1.0 - G[P][Fr]) * E[Fr] : E[Fr];
 			if (Curves[P].StartsWith(TEXT("eyeBlink"))) V = FMath::Max(V, double(Blink[Fr]));
 			Track.Values[Fr] = float(FMath::Clamp(V, 0.0, 1.0));
 		}

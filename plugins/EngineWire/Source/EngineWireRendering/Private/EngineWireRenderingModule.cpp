@@ -4,12 +4,15 @@
 // animation texture actions (verify_vertex_animation, make_vertex_animation) it adds to manage_effect, and the upscaler
 // actions (verify_upscaler, configure_upscaler) it adds to build_environment. EngineWire's StartupModule loads this
 // module. The rendering compilers live here too, under Private/Domains as they were laid out in core: lighting
-// moods and volumetric lighting (build_environment), game juice (manage_effect).
+// moods, volumetric lighting, toon looks and glass caustics (build_environment), game juice (manage_effect).
 
 #include "Core/Routing/McpConsolidatedActionRouting.h"
 #include "Domains/Effect/McpEffectPrivate.h"
 #include "Domains/Lighting/Mood/McpLightingMood.h"
 #include "Domains/Lighting/Volumetric/McpVolumetricLighting.h"
+#include "Domains/Toon/McpToonLook.h"
+#include "Domains/Glass/McpGlass.h"
+#include "Domains/LookDev/McpLookDev.h"
 #include "Upscale/McpUpscale.h"
 #include "Vat/McpVat.h"
 #include "Volume/McpVolume.h"
@@ -58,6 +61,12 @@ private:
 		{TEXT("audit_lighting_mood"), &McpLightingHandlers::HandleLightingMood, {}},
 		{TEXT("compile_volumetric_lighting"), &McpLightingHandlers::HandleVolumetricLighting, {}},
 		{TEXT("audit_volumetric_lighting"), &McpLightingHandlers::HandleVolumetricLighting, {}},
+		{TEXT("compile_toon_look"), &McpToonHandlers::HandleToonLook, {}},
+		{TEXT("audit_toon_look"), &McpToonHandlers::HandleToonLook, {}},
+		{TEXT("compile_glass"), &McpGlassHandlers::HandleGlass, {}},
+		{TEXT("audit_glass"), &McpGlassHandlers::HandleGlass, {}},
+		{TEXT("compile_measured_material"), &McpLookDevHandlers::HandleLookDev, {}},
+		{TEXT("audit_measured_material"), &McpLookDevHandlers::HandleLookDev, {}},
 	}};
 };
 

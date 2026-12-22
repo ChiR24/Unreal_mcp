@@ -29,10 +29,16 @@ private:
 ENGINEWIRE_API UObject *CreateOrReuseAnimAsset(UClass *AssetClass, UFactory *Factory, const FString &Path,
                                                const FString &Name, bool &bOutExisting, FString &OutCode,
                                                FString &OutError);
-// Sets Sequence's length to NumFrames at FrameRate fps.
-ENGINEWIRE_API void SetAnimSequenceFrames(UAnimSequence *Sequence, int32 NumFrames, int32 FrameRate);
+// Sets Sequence's length to NumFrames at FrameRate fps. False, with nothing changed, when the rate cannot be reached
+// from the sequence's own (McpCanReachFrameRate).
+ENGINEWIRE_API bool SetAnimSequenceFrames(UAnimSequence *Sequence, int32 NumFrames, int32 FrameRate, FString *OutError = nullptr);
 // The same at any rate, a fractional one too (29.97 fps is FFrameRate(30000, 1001)).
-ENGINEWIRE_API void SetAnimSequenceFrames(UAnimSequence *Sequence, int32 NumFrames, const FFrameRate &FrameRate);
+ENGINEWIRE_API bool SetAnimSequenceFrames(UAnimSequence *Sequence, int32 NumFrames, const FFrameRate &FrameRate, FString *OutError = nullptr);
+// The whole rate a whole Target meets Current at when neither is a multiple of the other (0 when none is needed), -1
+// when that rate passes what a frame rate holds.
+ENGINEWIRE_API int64 McpFrameRateBridge(const FFrameRate &Current, const FFrameRate &Target);
+// Whether Sequence's rate can be changed to Target: every rate it passes through on the way fits a frame rate.
+ENGINEWIRE_API bool McpCanReachFrameRate(const UAnimSequence *Sequence, const FFrameRate &Target, FString *OutError);
 // The engine's frame rate for a decimal one: 29.97 and the other broadcast rates as their exact fractions.
 ENGINEWIRE_API FFrameRate McpFrameRateOf(double Rate);
 // Gives Sequence a track for Bone unless it has one (bOutHad), as each engine adds one: AddBoneCurve from 5.2,

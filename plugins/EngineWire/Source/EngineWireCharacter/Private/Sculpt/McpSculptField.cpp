@@ -3,6 +3,7 @@
 #include "Sculpt/McpSculpt.h"
 
 #include "Async/ParallelFor.h"
+#include "McpCharLoops.h"
 
 namespace McpSculpt
 {
@@ -10,9 +11,14 @@ void FGrid::Init(const FBox3d& Box, double InVoxel, int32 Pad, float Value)
 {
 	Voxel = InVoxel;
 	Origin = Box.Min - FVector3d(Pad * Voxel);
-	const FVector3d Size = Box.GetSize();
-	Dims = FIntVector(FMath::CeilToInt32(Size.X / Voxel) + 2 * Pad + 1, FMath::CeilToInt32(Size.Y / Voxel) + 2 * Pad + 1, FMath::CeilToInt32(Size.Z / Voxel) + 2 * Pad + 1);
+	Dims = DimsFor(Box, Voxel, Pad);
 	Phi.Init(Value, int64(Dims.X) * Dims.Y * Dims.Z);
+}
+
+FIntVector FGrid::DimsFor(const FBox3d& Box, double Voxel, int32 Pad)
+{
+	const FVector3d Size = Box.GetSize();
+	return FIntVector(FMath::CeilToInt32(Size.X / Voxel) + 2 * Pad + 1, FMath::CeilToInt32(Size.Y / Voxel) + 2 * Pad + 1, FMath::CeilToInt32(Size.Z / Voxel) + 2 * Pad + 1);
 }
 
 double FGrid::Sample(const FVector3d& P) const
@@ -76,32 +82,46 @@ FBox3d FStroke::Bounds() const
 	return Box;
 }
 
-int64 Solidify(const McpSpatial::FMesh& Source, double Band, FGrid& Grid)
+int64 Solidify(const McpSpatial::FMesh& Source, double Band, FGrid& Grid, const std::atomic<bool>* Stop)
 {
+	auto Stopped = [Stop]() { return Stop && Stop->load(std::memory_order_relaxed); };
+	if (Stopped()) return 0;
 	McpSpatial::FWindingNumber Tree;
-	Tree.Build(Source.Positions, Source.Indices);
+	Tree.Build(Source.Positions, Source.Indices, 2.0, 2, Stop);
+	// The grid's nodes in batches of whole slabs, each queried, signed and let go before the next: a cancel ends the pass
+	// at the next batch, and the nodes and winding numbers held never pass one batch.
+	const int64 Slab = int64(Grid.Dims.X) * Grid.Dims.Y;
+	const int32 SlabsPerBatch = int32(FMath::Clamp<int64>(SolidifyBatchNodes / FMath::Max<int64>(Slab, 1), 1, FMath::Max(Grid.Dims.Z, 1)));
 	TArray<FVector3d> Nodes;
-	Nodes.SetNumUninitialized(Grid.Phi.Num());
-	for (int32 K = 0; K < Grid.Dims.Z; ++K)
-		for (int32 J = 0; J < Grid.Dims.Y; ++J)
-			for (int32 I = 0; I < Grid.Dims.X; ++I) Nodes[Grid.Index(I, J, K)] = Grid.Node(I, J, K);
 	TArray<double> Winding;
-	Winding.SetNumUninitialized(Nodes.Num());
-	Tree.QueryMany(Nodes, Winding);
-	ParallelFor(Nodes.Num(), [&](int32 N)
-	{
-		int32 Tri = INDEX_NONE;
-		FVector3d Bary;
-		double D = Tree.NearestDistance(Nodes[N], Tri, Bary, Band);
-		if (Tri == INDEX_NONE || D > Band) D = Band;
-		Grid.Phi[N] = float(Winding[N] >= 0.5 ? -D : D);
-	});
 	int64 Inside = 0;
-	for (const double W : Winding) Inside += W >= 0.5 ? 1 : 0;
+	for (int32 K0 = 0; K0 < Grid.Dims.Z; K0 += SlabsPerBatch)
+	{
+		if (Stopped()) return Inside;
+		const int32 K1 = FMath::Min(K0 + SlabsPerBatch, Grid.Dims.Z);
+		const int64 First = Grid.Index(0, 0, K0);
+		Nodes.SetNumUninitialized(int32(Slab * (K1 - K0)));
+		for (int32 K = K0; K < K1; ++K)
+			for (int32 J = 0; J < Grid.Dims.Y; ++J)
+				for (int32 I = 0; I < Grid.Dims.X; ++I) Nodes[int32(Grid.Index(I, J, K) - First)] = Grid.Node(I, J, K);
+		Winding.SetNumUninitialized(Nodes.Num());
+		Tree.QueryMany(Nodes, Winding);
+		if (Stopped()) return Inside;
+		ParallelFor(Nodes.Num(), [&](int32 N)
+		{
+			if (Stopped()) return;
+			int32 Tri = INDEX_NONE;
+			FVector3d Bary;
+			double D = Tree.NearestDistance(Nodes[N], Tri, Bary, Band);
+			if (Tri == INDEX_NONE || D > Band) D = Band;
+			Grid.Phi[First + N] = float(Winding[N] >= 0.5 ? -D : D);
+		}, McpCharLoops::Flags());
+		for (const double W : Winding) Inside += W >= 0.5 ? 1 : 0;
+	}
 	return Inside;
 }
 
-void ApplyStroke(const FStroke& Stroke, double Band, FGrid& Grid)
+void ApplyStroke(const FStroke& Stroke, double Band, FGrid& Grid, const std::atomic<bool>* Stop)
 {
 	const FBox3d Box = Stroke.Bounds().ExpandBy(Band);
 	const FIntVector Lo(FMath::Max(0, FMath::FloorToInt32((Box.Min.X - Grid.Origin.X) / Grid.Voxel)), FMath::Max(0, FMath::FloorToInt32((Box.Min.Y - Grid.Origin.Y) / Grid.Voxel)),
@@ -113,6 +133,8 @@ void ApplyStroke(const FStroke& Stroke, double Band, FGrid& Grid)
 	{
 		const int32 K = Lo.Z + Slab;
 		for (int32 J = Lo.Y; J <= Hi.Y; ++J)
+		{
+			if (Stop && Stop->load(std::memory_order_relaxed)) return;
 			for (int32 I = Lo.X; I <= Hi.X; ++I)
 			{
 				float& Phi = Grid.Phi[Grid.Index(I, J, K)];
@@ -130,6 +152,7 @@ void ApplyStroke(const FStroke& Stroke, double Band, FGrid& Grid)
 				}
 				Phi = float(FMath::Clamp(V, -Band, Band));
 			}
-	});
+		}
+	}, McpCharLoops::Flags());
 }
 } // namespace McpSculpt

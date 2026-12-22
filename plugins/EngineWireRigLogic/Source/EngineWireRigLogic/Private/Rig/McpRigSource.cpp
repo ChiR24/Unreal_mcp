@@ -29,6 +29,7 @@ bool ResolveSource(const TSharedPtr<FJsonObject>& Payload, FSource& Out, FString
 	{
 		UDNA* Dna = LoadObject<UDNA>(nullptr, *Asset, nullptr, LOAD_NoWarn | LOAD_Quiet);
 		if (!Dna && !Asset.Contains(TEXT("."))) Dna = LoadObject<UDNA>(nullptr, *(Asset + TEXT(".") + FPaths::GetBaseFilename(Asset)), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		Out.Asset = Dna;
 		Out.Reader = Dna ? Dna->GetDNAReader() : nullptr;
 		Out.Name = FPaths::GetBaseFilename(Asset);
 		Out.Origin = Dna ? Dna->GetPathName() : Asset;
@@ -64,6 +65,7 @@ bool ResolveSource(const TSharedPtr<FJsonObject>& Payload, FSource& Out, FString
 		Out.Name = FPaths::GetBaseFilename(Path);
 	}
 	Out.Origin = Path;
+	Out.File = FPaths::ConvertRelativePathToFull(Path);
 	if (!FPaths::FileExists(Path))
 	{
 		Code = TEXT("FILE_NOT_FOUND");

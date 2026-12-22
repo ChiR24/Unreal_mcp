@@ -1,7 +1,8 @@
 // McpNativeGatewaySearchRerankTests.cpp — known answers for field-weighted BM25 (Search/McpSearchBm25.h) and the
 // reranker that orders search results (Search/McpSearchRerank.h): a word in a record's names outweighs it in prose, a
 // record neither the match rules nor BM25 score is no result, the first row scores the scale, and a request in a user's
-// own words finds the capability it means.
+// own words finds the capability it means. The catalog's index takes the frozen statistics, so records added to it
+// leave the others' scores where they were.
 
 #include "MCP/Gateway/Search/McpSearchBm25.h"
 #include "MCP/Gateway/Search/McpSearchRerank.h"
@@ -114,6 +115,47 @@ bool FMcpSearchRerankWordingTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("a delete deletes"), RerankTestFirst(TEXT("delete the row named Sword from the item table")), FString(TEXT("datatable.delete_data_table_row")));
 	// And the catalog's own words still name the capability.
 	TestEqual(TEXT("save level"), RerankTestFirst(TEXT("save level")), FString(TEXT("manage_level.save")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FMcpSearchRerankFrozenStatisticsTest,
+	"EngineWire.Gateway.SearchRerank.FrozenStatistics",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpSearchRerankFrozenStatisticsTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	const FMcpCapabilityStore& Store = FMcpCapabilityStore::Get();
+	const FMcpSearchBm25Statistics* Frozen = FMcpSearchBm25Statistics::Frozen();
+	if (!TestTrue(TEXT("capability store is ready"), Store.IsReady()) || !TestNotNull(TEXT("Resources/Search/bm25-statistics.json reads"), Frozen))
+	{
+		return false;
+	}
+	// Five records a plugin might add, in words many catalog records hold.
+	const TArray<FMcpCapabilityRecord>& Catalog = Store.GetRecords();
+	TArray<FMcpCapabilityRecord> Grown = Catalog;
+	for (int32 At = 0; At < 5; ++At)
+	{
+		Grown.Add(RerankTestRecord(*FString::Printf(TEXT("manage_test.spawn_sound_%d"), At), TEXT("Spawn an actor that plays a sound in the level."), TEXT("write")));
+	}
+	const TArray<FString> Words = { TEXT("spawn"), TEXT("actor"), TEXT("sound"), TEXT("level") };
+	const auto Moved = [&Catalog, &Grown, &Words](const FMcpSearchBm25Statistics* Statistics)
+	{
+		const FMcpSearchBm25Index Before(Catalog, Statistics);
+		const FMcpSearchBm25Index After(Grown, Statistics);
+		int32 Count = 0;
+		for (int32 At = 0; At < Catalog.Num(); ++At)
+		{
+			const double Was = Before.Score(Before.GetRecords()[At], Words, McpBm25FieldWeights);
+			Count += Was != After.Score(After.GetRecords()[At], Words, McpBm25FieldWeights) ? 1 : 0;
+		}
+		return Count;
+	};
+	TestEqual(TEXT("with the frozen statistics, the added records move no catalog record's score"), Moved(Frozen), 0);
+	TestTrue(TEXT("counting the records' own statistics, they move many"), Moved(nullptr) > 100);
+	TestEqual(TEXT("the catalog's index takes the frozen statistics"), FMcpSearchBm25Index::Get(Store).Idf(TEXT("actor")),
+		FMcpSearchBm25Index(Catalog, Frozen).Idf(TEXT("actor")));
 	return true;
 }
 

@@ -16,9 +16,9 @@
 #include "UObject/Script.h"
 #include "UObject/Stack.h"
 #include "UObject/UnrealType.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #if MCP_HAS_BLUEPRINT_EXCEPTION_INFO_HEADER
 #include "Blueprint/BlueprintExceptionInfo.h" // in UObject/Script.h before 5.4
-#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #endif
 
 namespace McpFuzz

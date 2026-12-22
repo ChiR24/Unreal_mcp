@@ -47,59 +47,8 @@ struct UnionFind
 };
 } // namespace
 
-std::vector<int32_t> WeldPositions(const std::vector<Vec3>& positions, double tolerance, std::vector<Vec3>& outPositions)
-{
-    std::vector<int32_t> remap(positions.size(), -1);
-    outPositions.clear();
-    if (!(tolerance > 0.0))
-    {
-        // Identical positions only.
-        struct Hash { size_t operator()(const Vec3& v) const { return std::hash<double>()(v.x) ^ (std::hash<double>()(v.y) * 31) ^ (std::hash<double>()(v.z) * 131); } };
-        struct Eq { bool operator()(const Vec3& a, const Vec3& b) const { return a.x == b.x && a.y == b.y && a.z == b.z; } };
-        std::unordered_map<Vec3, int32_t, Hash, Eq> seen;
-        for (size_t i = 0; i < positions.size(); ++i)
-        {
-            auto it = seen.find(positions[i]);
-            if (it != seen.end()) { remap[i] = it->second; continue; }
-            const int32_t id = static_cast<int32_t>(outPositions.size());
-            seen.emplace(positions[i], id);
-            outPositions.push_back(positions[i]);
-            remap[i] = id;
-        }
-        return remap;
-    }
-    // Hash grid of cell size tolerance: a vertex joins the first kept vertex within tolerance in its 27 cells.
-    auto cellOf = [tolerance](double v) { return static_cast<int64_t>(std::floor(v / tolerance)); };
-    auto key = [](int64_t x, int64_t y, int64_t z) {
-        return (static_cast<uint64_t>(x) * 73856093ull) ^ (static_cast<uint64_t>(y) * 19349663ull) ^ (static_cast<uint64_t>(z) * 83492791ull);
-    };
-    std::unordered_multimap<uint64_t, int32_t> grid;
-    grid.reserve(positions.size() * 2);
-    const double tolSq = tolerance * tolerance;
-    for (size_t i = 0; i < positions.size(); ++i)
-    {
-        const Vec3& p = positions[i];
-        const int64_t cx = cellOf(p.x), cy = cellOf(p.y), cz = cellOf(p.z);
-        int32_t found = -1;
-        for (int64_t dx = -1; dx <= 1 && found < 0; ++dx)
-            for (int64_t dy = -1; dy <= 1 && found < 0; ++dy)
-                for (int64_t dz = -1; dz <= 1 && found < 0; ++dz)
-                {
-                    auto range = grid.equal_range(key(cx + dx, cy + dy, cz + dz));
-                    for (auto it = range.first; it != range.second; ++it)
-                        if (LengthSq(outPositions[it->second] - p) <= tolSq) { found = it->second; break; }
-                }
-        if (found < 0)
-        {
-            found = static_cast<int32_t>(outPositions.size());
-            outPositions.push_back(p);
-            grid.emplace(key(cx, cy, cz), found);
-        }
-        remap[i] = found;
-    }
-    return remap;
-}
-TopologyReport AnalyzeTopology(const Mesh& input, double weldTolerance, bool checkSelfIntersections, const ParallelForFn& parallelFor)
+
+TopologyReport AnalyzeTopology(const Mesh& input, double weldTolerance, bool checkSelfIntersections, const ParallelForFn& parallelFor, StopFlag stop)
 {
     Mesh mesh;
     std::vector<int32_t> remap;
@@ -110,7 +59,7 @@ TopologyReport AnalyzeTopology(const Mesh& input, double weldTolerance, bool che
         remap.resize(input.positions.size());
         std::iota(remap.begin(), remap.end(), 0);
     }
-    else remap = WeldPositions(input.positions, weldTolerance, mesh.positions);
+    else remap = WeldPositions(input.positions, weldTolerance, mesh.positions, stop);
     mesh.indices.reserve(input.indices.size());
     for (int32_t i : input.indices) mesh.indices.push_back(i >= 0 && static_cast<size_t>(i) < remap.size() ? remap[i] : -1);
 
@@ -126,6 +75,7 @@ TopologyReport AnalyzeTopology(const Mesh& input, double weldTolerance, bool che
     std::vector<bool> usable(r.triangles, true);
     for (size_t t = 0; t < r.triangles; ++t)
     {
+        if (t % 65536 == 0) CheckStop(stop);
         const int32_t a = mesh.indices[t * 3], b = mesh.indices[t * 3 + 1], c = mesh.indices[t * 3 + 2];
         if (a < 0 || b < 0 || c < 0 || a == b || b == c || c == a)
         {
@@ -189,6 +139,7 @@ TopologyReport AnalyzeTopology(const Mesh& input, double weldTolerance, bool che
     }
 
     // Shells, and the fans round each vertex (a vertex where two cones touch is not manifold).
+    CheckStop(stop);
     UnionFind shells(r.triangles);
     std::vector<std::vector<int32_t>> vertTris(mesh.positions.size());
     for (size_t t = 0; t < r.triangles; ++t)
@@ -222,6 +173,7 @@ TopologyReport AnalyzeTopology(const Mesh& input, double weldTolerance, bool che
     }
     for (size_t v = 0; v < vertTris.size(); ++v)
     {
+        if (v % 65536 == 0) CheckStop(stop);
         const std::vector<int32_t>& around = vertTris[v];
         if (around.size() < 2) continue;
         // Fans: triangles round v joined when they share an edge from v.
@@ -262,13 +214,14 @@ TopologyReport AnalyzeTopology(const Mesh& input, double weldTolerance, bool che
         const long long chi = static_cast<long long>(usedVerts) - static_cast<long long>(r.edges) + static_cast<long long>(faces);
         r.genus = static_cast<int>((2 * static_cast<long long>(r.components) - chi) / 2);
     }
+    CheckStop(stop);
     if (checkSelfIntersections)
     {
         Mesh clean;
         clean.positions = mesh.positions;
         for (size_t t = 0; t < r.triangles; ++t)
             if (usable[t]) clean.indices.insert(clean.indices.end(), {mesh.indices[t * 3], mesh.indices[t * 3 + 1], mesh.indices[t * 3 + 2]});
-        r.selfIntersections = FindSelfIntersections(clean, 100000, parallelFor).size();
+        r.selfIntersections = FindSelfIntersections(clean, 100000, parallelFor, stop).size();
         r.selfIntersectionsChecked = true;
     }
     return r;

@@ -153,6 +153,18 @@ describe('a write to a default its copies follow is refused before anything chan
     expect(code('Domains/Blueprint/Variables/McpBPAddVariable.cpp')).toMatch(/McpApplyVariableDefault\(Blueprint, NewVar\.VarName, DefaultVal, DefaultError, &DefaultCode\)/u);
   });
 
+  it('a variable\'s kept default is gone before the compile that rebuilds its class and frees its property', () => {
+    const apply = sliceBetween(code('Domains/Blueprint/Variables/McpBPVariableObjectDefault.cpp'), 'bool McpApplyVariableDefault(', '\n}\n');
+    const kept = apply.indexOf('FKept Kept(Property, CDO);');
+    const structural = apply.indexOf('MarkBlueprintAsStructurallyModified(Blueprint)');
+    expect(kept).toBeGreaterThan(0);
+    expect(structural).toBeGreaterThan(kept);
+    expect(apply.indexOf('McpSafeCompileBlueprint(Blueprint)')).toBeGreaterThan(structural);
+    // The scope that holds the kept copy has closed by the compile: more braces close than open between them.
+    const between = apply.slice(kept, structural);
+    expect((between.match(/\}/gu) ?? []).length).toBeGreaterThan((between.match(/\{/gu) ?? []).length);
+  });
+
   it('edit_scs set_property and set_transform check the placed components before the template is written', () => {
     const prop = code('Domains/SCS/McpSCSSetProp.cpp');
     const collision = prop.indexOf('Defaults.CaptureCollision();');

@@ -59,7 +59,7 @@ bool FinishSquashStretch(UEngineWireSubsystem& Self, const FString& RequestId, c
 			ScaleError = FMath::Max(ScaleError, (Back[K][B].GetScale3D() - Comp[K][B].GetScale3D()).GetAbsMax());
 		}
 	}
-	const bool bSaved = McpCharJson::Flag(Payload, TEXT("save"), true) && McpSafeAssetSave(Baked);
+	const bool bSaved = McpCharJson::Flag(Payload, TEXT("save"), true) && McpSafeOperations::McpSafeAssetSave(Baked);
 	const double MaxChange = McpCharJson::Number(Payload, TEXT("maxVolumeChange"), 0.03, 0.0, 1.0);
 	TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
 	Result->SetStringField(TEXT("animationPath"), Baked->GetPathName());

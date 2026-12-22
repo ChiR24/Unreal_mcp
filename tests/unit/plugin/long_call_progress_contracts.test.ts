@@ -9,6 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { sliceBetween } from './plugin-contract-fixtures.js';
 
 const bridge = resolve(process.cwd(), 'plugins/EngineWire/Source/EngineWire');
 /** Comment bodies explain the rules, so rule checks ignore them. */
@@ -82,7 +83,18 @@ describe('an open call hears from the editor even while the game thread is held'
     expect(store).toContain('LostMessage()');
     expect(code('Private/MCP/Transport/McpNativeTransportLifecycle.cpp')).toContain('TaskResults.SetDirectory(');
     const tasks = code('Private/MCP/Transport/Methods/McpNativeTransportTasks.cpp');
-    expect(tasks).toContain('Subsystem->HasAutomationRequestCancellation(TaskId)');
+    // Accepted under the queue lock where a running work commits: a cancel told "stopped" never meets a work that then writes.
+    expect(tasks).toContain('Subsystem->ClaimAutomationRequestCancellation(TaskId)');
+    const queue = code('Private/Core/Subsystem/EngineWireSubsystemRequestQueueCancellation.cpp');
+    const member = (signature: string): string => {
+      const start = queue.indexOf(signature);
+      expect(start, signature).toBeGreaterThan(-1);
+      return queue.slice(start, queue.indexOf('\n}', start));
+    };
+    const commit = member('bool UEngineWireSubsystem::CommitAutomationRequest(');
+    expect(commit).toContain('ClaimedAutomationRequestIds.Contains(RequestId)');
+    expect(commit).toContain('AutomationRequestCancellationCallbacks.Remove(RequestId);');
+    expect(member('bool UEngineWireSubsystem::ClaimAutomationRequestCancellation(')).toContain('AutomationRequestCancellationCallbacks.Contains(RequestId)');
     expect(tasks).toContain('TaskResults.NoteCancelRequested(TaskId);');
     // The stop runs after the answer is written: CancelAutomationRequest waits on the execution barrier.
     const cancel = tasks.slice(tasks.indexOf('if (Method == TEXT("tasks/cancel"))'));
@@ -166,5 +178,44 @@ describe('a folder delete reports as it goes', () => {
     const handler = code('Private/Domains/AssetWorkflow/Operations/McpAssetAssetMutation.cpp');
     expect(handler).toContain('McpSafeOperations::McpSafeDeleteFolder(SafePath, &Remaining, Report, DeleteSet)');
     expect(handler).toMatch(/SendProgressUpdate\(RequestId, \(PathIndex \+ Percent \/ 100\.0f\) \* 100\.0f \/ Total,/u);
+  });
+});
+
+// A cancel answered "stopped" used to meet a compile already writing its asset, which went on writing.
+describe('a Character compile commits before a write a cancel cannot take back', () => {
+  const pack = resolve(process.cwd(), 'plugins/EngineWire/Source/EngineWireCharacter/Private');
+  const read = (file: string): string =>
+    readFileSync(resolve(pack, file), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '').replace(/^[ \t]*\/\/.*$/gmu, '');
+  const before = (source: string, first: string, then: string): void => {
+    expect(source.indexOf(first), first).toBeGreaterThan(-1);
+    expect(source.indexOf(then), then).toBeGreaterThan(source.indexOf(first));
+  };
+
+  it('writes nothing once a cancel was accepted, and is refused a cancel once it writes', () => {
+    const work = read('McpCharWork.h');
+    expect(work).toContain('Self.CommitAutomationRequest(Run.RequestId)');
+    expect(work).toContain('Self.IsAutomationRequestCancellationClaimed(Run.RequestId)');
+    before(read('Bake/McpBakeAnswer.cpp'), 'McpCharWork::Commit(Self, Run)', 'WriteTextures(');
+    before(read('Sculpt/McpSculptActions.cpp'), 'McpCharWork::Commit(Self, Run)', 'McpWriteStaticMesh(');
+    const hard = read('HardSurface/McpHardSurfaceHandlers.cpp');
+    // The write past the empty-result branch, whose own commit only answers EMPTY_RESULT: the commit that guards the
+    // write must be on this path.
+    const write = sliceBetween(sliceBetween(hard, 'void HsWrite(', 'bool HandleCompileHardSurface('), 'HsCheckOutput(*C', 'McpCharWork::Then(');
+    expect(write, 'HsWrite past its empty result').toContain('McpWriteStaticMesh(');
+    before(write, 'McpCharWork::Commit(Self, Run)', 'McpWriteStaticMesh(');
+    before(write, 'McpWriteStaticMesh(', 'McpCharWork::Reopen(Self, Run)');
+    const answer = hard.slice(hard.indexOf('void HsAnswer('), hard.indexOf('void HsWrite('));
+    // The commit that places comes after the asset is read again and found the version proved; an answer without a
+    // verdict (deleted, changed, not read again) commits too, so a cancel accepted first is answered CANCELLED.
+    const placing = answer.slice(answer.indexOf('McpCharRevision::Same(Now, C->Stored)'));
+    before(placing, 'McpCharWork::Commit(Self, Run)', 'PlaceActor(');
+    const unproved = answer.slice(answer.indexOf('auto Unproved'), answer.indexOf('McpCharRevision::Same(Now, C->Stored)'));
+    before(unproved, 'McpCharWork::Commit(Self, Run)', 'Self.SendAutomationResponse(');
+  });
+
+  it('publishes a bake only for the meshes it read', () => {
+    const answer = read('Bake/McpBakeAnswer.cpp');
+    before(answer, 'InputsAsRead(*W, ChangedPath)', 'WriteTextures(');
+    expect(answer).toContain('TEXT("ASSET_CHANGED")');
   });
 });

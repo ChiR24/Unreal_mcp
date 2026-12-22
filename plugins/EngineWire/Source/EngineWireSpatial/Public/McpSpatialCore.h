@@ -17,6 +17,8 @@
 
 #include "CoreMinimal.h"
 
+#include <atomic>
+
 namespace ewspatial
 {
 class FastWindingNumber;
@@ -75,6 +77,10 @@ struct FBoolOperand
 {
     const FMesh* Mesh = nullptr;
     EBoolOp Op = EBoolOp::Union; // how it combines with everything before it; the first operand's is ignored
+    // Where the mesh is placed, or null where it is used as it is: its positions are moved, and its normal attribute
+    // turned, as the boolean reads them, so copies of one mesh need no copy each. Its scale must keep the winding
+    // (every axis positive), or the operand is refused.
+    const FTransform* Placement = nullptr;
 };
 
 struct FResult
@@ -92,14 +98,18 @@ struct FResult
     double Seconds = 0.0;
 };
 
-/** Measures the mesh: holes, fins, flipped faces, repeats, shells, volume, genus, optionally crossing triangles. */
-ENGINEWIRESPATIAL_API FTopology Analyze(const FMesh& Mesh, double WeldTolerance, bool bCheckSelfIntersections);
+/** Measures the mesh: holes, fins, flipped faces, repeats, shells, volume, genus, optionally crossing triangles. Once Stop
+ *  is set the weld, the edge pass and the crossing sweep end where they are, and the answer carries ErrorCode CANCELLED. */
+ENGINEWIRESPATIAL_API FTopology Analyze(const FMesh& Mesh, double WeldTolerance, bool bCheckSelfIntersections, const std::atomic<bool>* Stop = nullptr);
 
 /**
  * The pairs of triangles that cross each other (sharing no corner once positions within WeldTolerance are welded), by
- * the mesh's own triangle indices, at most MaxPairs. The same BVH sweep and exact test Analyze counts with.
+ * the mesh's own triangle indices, at most MaxPairs. The same BVH sweep and exact test Analyze counts with. Once Stop is
+ * set the weld and the sweep end where they are and nothing is returned: a caller that passes Stop checks it before
+ * taking an empty answer for "nothing crosses".
  */
-ENGINEWIRESPATIAL_API TArray<TPair<int32, int32>> CrossingTriangles(const FMesh& Mesh, double WeldTolerance, int32 MaxPairs = 100000);
+ENGINEWIRESPATIAL_API TArray<TPair<int32, int32>> CrossingTriangles(const FMesh& Mesh, double WeldTolerance, int32 MaxPairs = 100000,
+    const std::atomic<bool>* Stop = nullptr);
 
 /** Whether Manifold accepts the mesh as it is (coincident open edges merged). */
 ENGINEWIRESPATIAL_API FResult Validate(const FMesh& Mesh);
@@ -185,9 +195,10 @@ public:
     FWindingNumber(FWindingNumber&&);
     FWindingNumber& operator=(FWindingNumber&&);
 
-    /** False, and the tree left empty, when an index names no position, the indices are not whole triangles, or the
-     *  tree could not be allocated. */
-    bool Build(TArrayView<const FVector3d> Positions, TArrayView<const int32> Indices, double Beta = 2.0, int32 Order = 2);
+    /** False, and the tree left empty, when an index names no position, the indices are not whole triangles, the tree
+     *  could not be allocated, or Stop was set while it was built (checked at every node). */
+    bool Build(TArrayView<const FVector3d> Positions, TArrayView<const int32> Indices, double Beta = 2.0, int32 Order = 2,
+        const std::atomic<bool>* Stop = nullptr);
     bool IsEmpty() const;
     int32 NumTriangles() const;
     FBox3d Bounds() const;
