@@ -67,7 +67,8 @@ const testCases = [
     scenario: 'OPTIONAL: list with nested pagination',
     toolName: 'manage_asset',
     arguments: { action: 'list', path: TEST_FOLDER, recursive: true, pagination: { limit: 2, offset: 0 } },
-    expected: 'success'
+    expected: 'success',
+    assertions: [{ path: 'structuredContent.result.limit', equals: 2, label: 'the nested limit is the page size' }]
   },
 ];
 

@@ -58,9 +58,11 @@ const DUPLICATE_OUTPUT = schema({
 
 export const ASSET_LIFECYCLE_RECORDS: readonly RecordSpec[] = [
   r('list', 'asset', 'List assets under a /Game path with bounded pagination and opaque cursor continuation.',
+    // path and limit state no default: the gateway sends a declared one on as if the caller had, and the handler then took
+    // /Game for a folder that disagrees with the cursor's, and 50 for a limit that overrules pagination's.
     schema({
-      path: { type: 'string', default: '/Game', description: 'Folder to list (default /Game). With a cursor it may be left out: the cursor carries its folder.' },
-      limit: boundedLimit(500, 50),
+      path: str('Folder to list (default /Game). With a cursor it may be left out: the cursor carries its folder.'),
+      limit: { type: 'number', minimum: 1, maximum: 500, description: 'Page size (1-500, default 50).' },
       offset: num('Zero-based offset into the full result set.'),
       pagination: boundedPagination(500, 50),
       cursor: str('The nextCursor of a previous list, sent as it came to go on after that page. It carries the folder and the place in the list only: send the same filter, recursive, depth and limit with it.'),

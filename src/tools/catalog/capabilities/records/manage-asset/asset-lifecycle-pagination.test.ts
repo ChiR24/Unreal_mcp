@@ -4,9 +4,9 @@
  * the nested pagination envelope, the opaque cursor, and includeTags - plus
  * the continuation fields the handler emits back.
  *
- * Bounds are grounded in asset-basic-actions.ts: normalizeListLimit clamps to
- * 1..500 defaulting to 50, normalizeListOffset floors at 0, and both read
- * `params.<key> ?? pagination.<key>`.
+ * Bounds are the handler's (McpAssetListing.cpp): the limit is clamped to 1..500
+ * and is 50 when none is sent, the offset floors at 0, and a flat limit or offset
+ * wins over the nested one.
  */
 import { describe, expect, it } from 'vitest';
 import { MANAGE_ASSET_UNFOLDED_SOURCES as MANAGE_ASSET_RECORDS } from './index.js';
@@ -55,8 +55,12 @@ describe('manage_asset list record: bounded pagination contract', () => {
     expect(nested.offset).toMatchObject({ type: 'number', minimum: 0 });
   });
 
-  it('Given the nested pagination envelope, When compared with the flat limit, Then both declare identical bounds so neither form is privileged', () => {
-    expect(INPUT.pagination.properties?.limit).toEqual(INPUT.limit);
+  // The gateway sends a declared top-level default on as if the caller had: a limit of 50 overruled every pagination.limit,
+  // and /Game contradicted the folder of a cursor sent alone.
+  it('Given the flat limit and path, When compared with what the handler falls back to, Then they declare the nested bounds and no default', () => {
+    expect(INPUT.limit).toMatchObject({ type: 'number', minimum: 1, maximum: 500 });
+    expect(INPUT.limit).not.toHaveProperty('default');
+    expect(INPUT.path).not.toHaveProperty('default');
   });
 
   it('Given the list record, When its output is inspected, Then every continuation field the handler emits is declared', () => {
