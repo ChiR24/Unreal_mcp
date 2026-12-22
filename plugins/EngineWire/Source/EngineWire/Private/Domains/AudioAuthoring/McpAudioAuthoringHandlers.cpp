@@ -1,31 +1,22 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Domains/AudioAuthoring/McpAudioAuthoringPrivate.h"
-#include "Editor.h"
+#include "Domains/AudioAuthoring/MetaSound/McpMetaSoundRegister.h"
+#include "Foundation/McpOwnTransaction.h"
 
-// A MetaSound plays the graph the frontend registered at its first play, and
-// later plays reuse it, so an edit was saved while the editor kept playing the
-// old graph until a restart (nine gain changes measured exactly as before).
-// Re-register after every graph edit, as the MetaSound editor does after its own.
-static void ReregisterEditedMetaSound(const TSharedPtr<FJsonObject>& Params)
+// The asset a call edits when its handler records no undo step: a MetaSound (its whole graph is one property of it), a
+// Sound Cue, a mix, an attenuation, a dialogue wave or an effect chain. Undo took back the call before such an edit.
+// Not one still to be made, a read, or the edits that keep a step of their own (a sound class's, and those that name
+// their sounds with soundPath).
+static UObject* SubjectOfHandedStep(const FString& SubAction, const TSharedPtr<FJsonObject>& Params)
 {
-#if MCP_HAS_METASOUND && MCP_HAS_METASOUND_FRONTEND && __has_include("MetasoundEditorSubsystem.h")
-	const FString AssetPath = McpAudioAuthoring::NormalizeAudioPath(GetJsonStringField(Params, TEXT("assetPath"), TEXT("")));
-	UMetaSoundSource* MetaSound = AssetPath.IsEmpty() ? nullptr : FindObject<UMetaSoundSource>(nullptr, *AssetPath);
-	UMetaSoundEditorSubsystem* MetaSoundEditor = GEditor ? GEditor->GetEditorSubsystem<UMetaSoundEditorSubsystem>() : nullptr;
-	if (!MetaSound || !MetaSoundEditor) { return; }
-#if MCP_HAS_METASOUND_INVALIDATE_DOCUMENT_CACHE && !MCP_HAS_METASOUND_FIND_BUILDER
-	// 5.5+ edits through the engine's own builder for the MetaSound when there is
-	// one (MCP_METASOUND_BUILDER), so its cached layout stays true. 5.4 cannot find
-	// that builder, so the edit went through another and the cache must be dropped
-	// before registering, or the register reads a layout the edit changed.
-	if (Metasound::Frontend::IDocumentBuilderRegistry* Builders = Metasound::Frontend::IDocumentBuilderRegistry::Get())
+	for (const TCHAR* Prefix : {TEXT("create_"), TEXT("get_"), TEXT("list_"), TEXT("measure_"), TEXT("set_class_")})
 	{
-		Builders->InvalidateDocumentCache(CastChecked<IMetaSoundDocumentInterface>(MetaSound)->GetConstDocument().RootGraph.Metadata.GetClassName());
+		if (SubAction.StartsWith(Prefix)) { return nullptr; }
 	}
-#endif
-	MetaSoundEditor->RegisterGraphWithFrontend(*MetaSound);
-#endif
+	const FString AssetPath = GetJsonStringField(Params, TEXT("assetPath"), TEXT(""));
+	return AssetPath.IsEmpty() ? nullptr
+		: LoadObject<UObject>(nullptr, *McpAudioAuthoring::NormalizeAudioPath(AssetPath), nullptr, LOAD_NoWarn | LOAD_Quiet);
 }
 
 static TSharedPtr<FJsonObject> HandleAudioAuthoringRequest(const TSharedPtr<FJsonObject>& Params)
@@ -34,6 +25,7 @@ static TSharedPtr<FJsonObject> HandleAudioAuthoringRequest(const TSharedPtr<FJso
 	FString SubAction = GetJsonStringField(Params, TEXT("subAction"), TEXT(""));
 
 	using namespace McpAudioAuthoring;
+	const FMcpOwnTransaction::FHandOver Step(FText::FromString(TEXT("Audio: ") + SubAction), SubjectOfHandedStep(SubAction, Params));
 	if (TSharedPtr<FJsonObject> Result = HandleSoundCueAssetActions(SubAction, Params, Response)) { return Result; }
 	if (TSharedPtr<FJsonObject> Result = HandleSoundCueNodeActions(SubAction, Params, Response)) { return Result; }
 	if (TSharedPtr<FJsonObject> Result = HandleSoundCueDopplerAction(SubAction, Params, Response)) { return Result; }
@@ -45,7 +37,9 @@ static TSharedPtr<FJsonObject> HandleAudioAuthoringRequest(const TSharedPtr<FJso
 	if (!Edited) { Edited = HandleMetaSoundGraphEditActions(SubAction, Params, Response); }
 	if (Edited)
 	{
-		ReregisterEditedMetaSound(Params);
+		FMcpOwnTransaction::EndHanded(); // what registering changes in the sound is no part of the edit
+		const FString AssetPath = NormalizeAudioPath(GetJsonStringField(Params, TEXT("assetPath"), TEXT("")));
+		RegisterMetaSoundGraph(AssetPath.IsEmpty() ? nullptr : FindObject<UObject>(nullptr, *AssetPath));
 		return Edited;
 	}
 	if (TSharedPtr<FJsonObject> Result = HandleMetaSoundGraphReadAction(SubAction, Params, Response)) { return Result; }
