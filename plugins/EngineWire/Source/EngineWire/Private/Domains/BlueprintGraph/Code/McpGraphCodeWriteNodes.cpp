@@ -144,6 +144,7 @@ UEdGraphNode* FTranspiler::Create(const FString& TypeId, bool bValue, const UEdG
     }
     else
     {
+        FollowMenu();
         const FMenuEntry* Found = ByFirstArgument(Menu, FindMenuEntry(Menu, TypeId, bValue), First,
                                                  Blueprint->SkeletonGeneratedClass ? Blueprint->SkeletonGeneratedClass : Blueprint->GeneratedClass);
         if (Found)

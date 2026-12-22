@@ -32,7 +32,12 @@ struct FFlow
 class FTranspiler
 {
 public:
-    FTranspiler(UBlueprint* InBlueprint, UEdGraph* InGraph, TArray<FMenuEntry> InMenu) : Menu(MoveTemp(InMenu)), Blueprint(InBlueprint), Graph(InGraph) {}
+    /** InCandidates (MenuCandidates of InTitles) is kept up to date with the Blueprint's own members (FollowMenu). */
+    FTranspiler(UBlueprint* InBlueprint, UEdGraph* InGraph, TArray<FMenuEntry>& InCandidates, const TSet<FString>& InTitles)
+        : Blueprint(InBlueprint), Graph(InGraph), Candidates(InCandidates), Titles(InTitles)
+    {
+        FollowMenu();
+    }
 
     /** The entry a form names: Existing, else a new event from the menu; null with Error. */
     UEdGraphNode* Entry(const FSExpr& Form, UEdGraphNode* Existing);
@@ -48,12 +53,20 @@ public:
     // Old-body nodes a statement whose ; nID comment names one may keep (BuildForms fills it), and those it kept.
     TSet<UEdGraphNode*> Reusable;
     TSet<UEdGraphNode*> Kept;
-    // The graph's menu: BuildForms gathers it again once a custom event the code makes has a function to call.
-    TArray<FMenuEntry> Menu;
 
 private:
+    /** Menu as the graph offers it now: taken anew once the engine lists other actions for the Blueprint
+     *  (McpGraphCodeWriteFedValues.cpp). */
+    void FollowMenu();
+
     UBlueprint* Blueprint;
     UEdGraph* Graph;
+    TArray<FMenuEntry>& Candidates;
+    const TSet<FString>& Titles;
+    TArray<FMenuEntry> Menu;
+    // The first action listed for the Blueprint when Menu was taken: every new listing makes other ones (a key, since an
+    // address may be used again).
+    FObjectKey FirstOwn;
     int32 Line = 0;
     // The value a statement (bind name value) gives its name: a cast there runs as a step, as the reader prints one.
     const FSExpr* BoundValue = nullptr;

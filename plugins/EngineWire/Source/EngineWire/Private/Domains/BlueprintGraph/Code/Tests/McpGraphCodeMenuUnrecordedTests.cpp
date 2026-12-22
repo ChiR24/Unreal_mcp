@@ -41,6 +41,7 @@ bool FMcpGraphCodeMenuUnrecordedTest::RunTest(const FString& Parameters)
     {
         const FScopedTransaction Step(FText::FromString(TEXT("McpGraphCodeMenuUnrecorded")));
         Blueprint->Modify();
+        Blueprint->BlueprintDescription = TEXT("changed in the step"); // the engine keeps no step that changed nothing
         First = Offered();
         if (GUndo)
         {
@@ -53,7 +54,7 @@ bool FMcpGraphCodeMenuUnrecordedTest::RunTest(const FString& Parameters)
     {
         TestFalse(FString::Printf(TEXT("%s is not the engine's own"), *GetPathNameSafe(Object)), Object && Object->GetOutermost() == GetTransientPackage());
     }
-    TestTrue(TEXT("the step is undone"), GEditor && GEditor->UndoTransaction(false));
+    TestTrue(TEXT("the step is undone"), GEditor && GEditor->UndoTransaction(false) && Blueprint->BlueprintDescription.IsEmpty());
     TestEqual(TEXT("and the menu still offers as many"), Offered(), First);
 
     Blueprint->ClearFlags(RF_Public | RF_Standalone);

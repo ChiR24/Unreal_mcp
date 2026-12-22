@@ -25,7 +25,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpGraphCodeSelfCallTest, "EngineWire.Blueprin
 // A call to one of the Blueprint's own functions, written with two arguments and read back. On self its target (the
 // impure call's visible self pin) stays unwired and the arguments fill A and B; the writer used to give the first argument
 // to the target, which refused "3". On a target the code names, the target takes the first argument, and the reader keeps
-// every argument after it, a trailing default included, so the text it prints writes back the same.
+// every argument after it, a trailing default included, so the text it prints writes back the same. The call on self comes
+// after a formula, whose node makes the Blueprint's skeleton anew: the call was then made from the old function, which has
+// no class any more, and the editor crashed.
 bool FMcpGraphCodeSelfCallTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
@@ -62,7 +64,7 @@ bool FMcpGraphCodeSelfCallTest::RunTest(const FString& Parameters)
     const FString Call = Offered.Num() > 0 ? Offered[0].Id : FString(TEXT("CallFunction|AddTwo"));
 
     // Written as write_graph_from_code writes it: every graph planned, then built, the event graph first.
-    const FString Code = FString::Printf(TEXT("(fn AddTwo (A B)\n  (Development|PrintString \"added\"))\n(event Custom|OnSelf\n  (%s 3 4))\n"
+    const FString Code = FString::Printf(TEXT("(fn AddTwo (A B)\n  (Development|PrintString \"added\"))\n(event Custom|OnSelf\n  (if (|(A+1)>2 3.0)\n    (%s 3 4)))\n"
                                               "(event Custom|OnTarget\n  (%s self 3 0))"),
                                          *Call, *Call);
     TArray<FSExpr> Forms;
@@ -76,6 +78,8 @@ bool FMcpGraphCodeSelfCallTest::RunTest(const FString& Parameters)
     Plans[1].Forms = {0};
     const TSet<FString> Titles = Write::CodeTitles(Forms);
     TArray<FMenuEntry> Candidates = MenuCandidates(Titles);
+    // As a form written before does (a formula's node): the skeleton made anew after the menu was gathered.
+    FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
     TMap<UEdGraphNode*, int32> Made;
     TArray<TSharedPtr<FJsonValue>> Rows;
     bool bWritten = Forms.Num() == 3 && Write::PlanGraph(Forms, Plans[0], Error) && Write::PlanGraph(Forms, Plans[1], Error);

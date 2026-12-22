@@ -16,13 +16,14 @@ namespace McpGraphCode
 namespace CatalogParts
 {
 // A spawner still naming a member of a class a recompile replaced: the filter ensures on one (an editor stall of many
-// seconds) and the node it makes would call the old class.
+// seconds) and the node it makes would call the old class. A skeleton made anew leaves its old functions without any class:
+// the engine's spawner reads that class, and the editor was gone.
 bool IsStale(FBlueprintActionInfo Info)
 {
     const UFunction* Function = Info.GetAssociatedFunction();
     const FProperty* Property = Function ? nullptr : Info.GetAssociatedProperty();
     const UClass* Owner = Function ? Function->GetOwnerClass() : Property ? Property->GetOwnerClass() : nullptr;
-    return Owner && (Owner->HasAnyClassFlags(CLASS_NewerVersionExists) || Owner->GetOutermost() == GetTransientPackage());
+    return (Function && !Owner) || (Owner && (Owner->HasAnyClassFlags(CLASS_NewerVersionExists) || Owner->GetOutermost() == GetTransientPackage()));
 }
 
 FString MemberKey(const UFunction* Function, const FProperty* Property)
@@ -115,8 +116,7 @@ const FMenuEntry* FindMenuEntry(const TArray<FMenuEntry>& Entries, const FString
 {
     const auto GivesValue = [](const FMenuEntry& Entry)
     {
-        FBlueprintActionInfo Info(Entry.Owner, Entry.Spawner);
-        const UFunction* Function = Info.GetAssociatedFunction();
+        const UFunction* Function = FBlueprintActionInfo(Entry.Owner, Entry.Spawner).GetAssociatedFunction();
         return Function && (Function->GetReturnProperty() || Function->HasAnyFunctionFlags(FUNC_HasOutParms));
     };
     for (const ESearchCase::Type Case : {ESearchCase::CaseSensitive, ESearchCase::IgnoreCase})
@@ -124,11 +124,12 @@ const FMenuEntry* FindMenuEntry(const TArray<FMenuEntry>& Entries, const FString
         const FMenuEntry* First = nullptr;
         for (const FMenuEntry& Entry : Entries)
         {
-            if (Entry.Id.Equals(TypeId, Case) && (!bValue || GivesValue(Entry)))
+            const bool bNamed = Entry.Id.Equals(TypeId, Case) && !CatalogParts::IsStale(FBlueprintActionInfo(Entry.Owner, Entry.Spawner));
+            if (bNamed && (!bValue || GivesValue(Entry)))
             {
                 return &Entry;
             }
-            First = !First && Entry.Id.Equals(TypeId, Case) ? &Entry : First;
+            First = !First && bNamed ? &Entry : First;
         }
         if (First)
         {

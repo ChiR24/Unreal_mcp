@@ -1,10 +1,12 @@
 #include "Domains/BlueprintGraph/Code/McpGraphCodeWrite.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "BlueprintActionDatabase.h"
 #include "Components/SphereComponent.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "EdGraph/EdGraph.h"
+#include "EdGraphSchema_K2.h"
 #include "Engine/Blueprint.h"
 #include "Engine/BlueprintGeneratedClass.h"
 #include "Engine/SCS_Node.h"
@@ -12,6 +14,7 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "GameFramework/Actor.h"
 #include "K2Node_ComponentBoundEvent.h"
+#include "Kismet2/BlueprintEditorUtils.h"
 #include "Kismet2/KismetEditorUtilities.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Guid.h"
@@ -23,7 +26,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpGraphCodeReadBackTest, "EngineWire.Blueprin
 // Lines read_graph_as_code prints that a write refused: a Math Expression whose formula starts with a bracket (cut after
 // that bracket, the rest an undefined variable), a vector + with a literal operand, first or second (written as a string
 // Append), and a component's event (the menu has it only while the component is selected). Each is written, compiles, and
-// reads back as it was.
+// reads back as it was. A whole number beside a formula takes the formula's type, so no decimals are cut.
 bool FMcpGraphCodeReadBackTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
@@ -39,11 +42,15 @@ bool FMcpGraphCodeReadBackTest::RunTest(const FString& Parameters)
     }
     USCS_Node* Zone = Blueprint->SimpleConstructionScript->CreateNode(USphereComponent::StaticClass(), TEXT("Zone"));
     Blueprint->SimpleConstructionScript->AddNode(Zone);
+    FEdGraphPinType Int;
+    Int.PinCategory = UEdGraphSchema_K2::PC_Int;
+    FBlueprintEditorUtils::AddMemberVariable(Blueprint, TEXT("Ammo"), Int);
     McpSafeCompileBlueprint(Blueprint);
+    FBlueprintActionDatabase::Get().RefreshAssetActions(Blueprint); // an asset the registry never heard of is not listed by itself
     const FString Formula = TEXT("(|((A>(B-5))&&(A<(B+5)))&&(B>(0-1)) ");
     const FString After = TEXT("(Math|Vector|vector+vector (Transformation|GetActorLocation) \"0,40,70\")");
     const FString Before = TEXT("(Math|Vector|vector+vector \"0,40,70\" (Transformation|GetActorLocation))");
-    const FString Code = TEXT("(event OnComponentBeginOverlap(Zone)\n  (Development|PrintString \"in\"))\n(event Custom|Hop\n  (if ") + Formula + TEXT("3.0 4.0)\n    (Transformation|SetActorLocation ") + After
+    const FString Code = TEXT("(event OnComponentBeginOverlap(Zone)\n  (Development|PrintString \"in\")\n  (Transformation|SetActorLocation (Math|Vector|MakeVector (* 260 (- (Math|Float|SelectFloat 1.0 0.5 true) 0.1)) 0 0)))\n(event Custom|Hop\n  (if ") + Formula + TEXT("3.0 4.0)\n    (Variables|Default|SetAmmo 5)\n    (Transformation|SetActorLocation ") + After
         + TEXT(")\n    (Transformation|SetActorLocation ") + Before + TEXT(")))");
 
     // As write_graph_from_code writes it.
@@ -71,14 +78,20 @@ bool FMcpGraphCodeReadBackTest::RunTest(const FString& Parameters)
     FString Text;
     Read->TryGetStringField(TEXT("code"), Text);
     TestTrue(FString::Printf(TEXT("the formula reads back whole:\n%s"), *Text), Text.Contains(Formula));
+    TestTrue(TEXT("a member of the Blueprint is found after a formula made its skeleton anew"), Text.Contains(TEXT("(Variables|Default|SetAmmo 5)")));
     TestTrue(TEXT("the vector literal reads back as the second operand"), Text.Contains(After));
     TestTrue(TEXT("the component's event reads back"), Text.Contains(TEXT("(event OnComponentBeginOverlap(Zone) ")));
     TestTrue(TEXT("as the component's own event node"), Events->Nodes.ContainsByPredicate([](const UEdGraphNode* Node) {
         const UK2Node_ComponentBoundEvent* Bound = Cast<UK2Node_ComponentBoundEvent>(Node);
         return Bound && Bound->ComponentPropertyName == FName(TEXT("Zone"));
     }));
+    TestTrue(TEXT("260 beside a formula is a decimal number"), Events->Nodes.ContainsByPredicate([](const UEdGraphNode* Node) {
+        const UEdGraphPin* A = Node ? Node->FindPin(TEXT("A")) : nullptr;
+        return A && A->LinkedTo.Num() == 0 && A->DefaultValue.StartsWith(TEXT("260")) && A->PinType.PinCategory == UEdGraphSchema_K2::PC_Real;
+    }));
     TestTrue(TEXT("and as the first"), Text.Contains(Before));
 
+    FBlueprintActionDatabase::Get().ClearAssetActions(Blueprint);
     Blueprint->ClearFlags(RF_Public | RF_Standalone);
     Blueprint->MarkAsGarbage();
     Package->MarkAsGarbage();

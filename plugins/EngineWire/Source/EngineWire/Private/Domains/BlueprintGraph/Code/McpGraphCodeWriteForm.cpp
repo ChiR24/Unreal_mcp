@@ -198,12 +198,12 @@ bool FTranspiler::ResolveGotos()
 }
 
 // Every entry before any body: a custom event the code makes has no function to call until the skeleton is regenerated,
-// and the menu gathered after that offers the calls to it (CallFunction|Name, as read_graph_as_code prints one).
+// and the menu offers the calls to it after that (CallFunction|Name, as read_graph_as_code prints one).
 bool BuildForms(UBlueprint* Blueprint, const TArray<FSExpr>& Forms, TArray<FMenuEntry>& Candidates, const TSet<FString>& Titles,
                 FGraphPlan& Plan, TMap<UEdGraphNode*, int32>& Made, TArray<TSharedPtr<FJsonValue>>& FormRows, FString& OutError)
 {
     using namespace WriteFormParts;
-    FTranspiler Transpiler(Blueprint, Plan.Graph, MenuEntries(Blueprint, Plan.Graph, Candidates, Titles));
+    FTranspiler Transpiler(Blueprint, Plan.Graph, Candidates, Titles);
     Transpiler.Reusable.Append(Plan.Old);
     FVector2D Spot = FreeSpot(Plan.Graph);
     TArray<UEdGraphNode*> Entries;
@@ -221,8 +221,6 @@ bool BuildForms(UBlueprint* Blueprint, const TArray<FSExpr>& Forms, TArray<FMenu
     if (bNewEvent)
     {
         FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
-        Candidates = MenuCandidates(Titles);
-        Transpiler.Menu = MenuEntries(Blueprint, Plan.Graph, Candidates, Titles);
     }
     TArray<TArray<UEdGraphNode*>> FormNodes;
     for (int32 At = 0; At < Plan.Forms.Num(); ++At)
