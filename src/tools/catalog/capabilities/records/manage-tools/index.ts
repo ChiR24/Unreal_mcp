@@ -76,16 +76,14 @@ const SPECS: readonly Omit<CoreRecordSpec, 'parentTool' | 'domain'>[] = [
           additionalProperties: false,
         },
       },
-      totalCategories: { type: 'number' },
     },
-    outputRequired: ['categories', 'totalCategories'],
+    outputRequired: ['categories'],
     effect: 'read',
     exampleInput: { action: 'list_categories' },
     exampleOutput: {
       success: true,
       message: 'Listed 4 categories.',
       categories: [{ name: 'core', enabled: true, toolCount: 8, enabledCount: 8 }],
-      totalCategories: 4,
     },
   },
   {

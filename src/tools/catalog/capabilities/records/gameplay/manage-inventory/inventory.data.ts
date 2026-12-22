@@ -231,7 +231,6 @@ export const INVENTORY_RECORDS: readonly CapabilityRecordSource[] = [
       components: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Blueprint SCS components.' },
       variables: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Blueprint NewVariables (recipes, station settings).' },
       recipes: IP.recipePaths,
-      unsupportedFields: { type: 'array', items: { type: 'string' }, description: 'Categories the handler could not project.' },
     },
     exampleInput: { action: 'get_inventory_info', blueprintPath: '/Game/Blueprints/BP_Player' },
   }),
