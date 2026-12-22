@@ -1,5 +1,6 @@
 #include "Domains/Texture/McpTextureShared.h"
 #include "Foundation/BridgeHelpers/Reflection/McpEnumName.h"
+#include "Foundation/McpOwnTransaction.h"
 
 namespace McpTextureHandlers
 {
@@ -66,6 +67,8 @@ TSharedPtr<FJsonObject> HandleTextureSettingsAction(const FString& SubAction, co
         return Response;
     }
     const bool bSave = GetJsonBoolField(Params, TEXT("save"), true);
+    // One undo step: PreEditChange records the texture, as in its editor, but only in an open one.
+    const FMcpOwnTransaction::FHandOver Step(FText::FromString(TEXT("Texture: ") + SubAction), Texture);
 
     if (SubAction == TEXT("set_compression_settings"))
     {

@@ -7,6 +7,7 @@
 
 #include "EngineWireSubsystem.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
+#include "Domains/AssetWorkflow/Optimization/McpMeshEditStep.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
@@ -82,6 +83,7 @@ bool HandleSetMeshCollision(UEngineWireSubsystem* Bridge, const FString& Request
         return Fail(TEXT("Engine content is not changed: duplicate the mesh into /Game and set the copy's collision."), TEXT("ENGINE_CONTENT"));
     }
 
+    const FMcpMeshHandOver Step(Mesh, TEXT("set collision"));
     Mesh->Modify();
     if (!Mesh->GetBodySetup()) Mesh->CreateBodySetup();
     UBodySetup* BodySetup = Mesh->GetBodySetup();

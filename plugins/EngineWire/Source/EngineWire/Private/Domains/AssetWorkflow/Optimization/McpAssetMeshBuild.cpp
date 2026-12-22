@@ -7,6 +7,7 @@
 
 #include "EngineWireSubsystem.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
+#include "Domains/AssetWorkflow/Optimization/McpMeshEditStep.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
@@ -105,6 +106,7 @@ bool HandleSetMeshBuildSettings(UEngineWireSubsystem* Bridge, const FString& Req
         Changed.Add(Property->GetName());
     }
 
+    const FMcpMeshHandOver Step(Mesh, TEXT("set build settings"));
     Mesh->Modify();
     Mesh->PreEditChange(nullptr);
     Mesh->GetSourceModel(Lod).BuildSettings = Next;

@@ -6,6 +6,7 @@
 // each slot holds afterwards and each entry it refused, so a typo in one slot never reads as success.
 
 #include "Domains/AssetWorkflow/Materials/McpAssetMeshMats.h"
+#include "Domains/AssetWorkflow/Optimization/McpMeshEditStep.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
 #include "Domains/AssetWorkflow/Materials/McpAssetMeshMatSlots.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
@@ -143,6 +144,7 @@ bool HandleSetMeshMaterials(UEngineWireSubsystem* Bridge, const FString& Request
     TArray<TSharedPtr<FJsonValue>> Refused;
     TArray<FString> RefusalLines;
     const int32 SlotsBefore = Slots.Num();
+    const FMcpMeshHandOver Step(Asset, TEXT("set materials"));
     const bool bStructureChanged = ApplySlotStructure(Slots, Payload, Refused, RefusalLines);
     for (int32 Position = 0; Position < Entries->Num(); ++Position)
     {

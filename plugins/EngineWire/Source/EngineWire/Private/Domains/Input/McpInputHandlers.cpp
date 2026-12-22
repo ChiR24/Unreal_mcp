@@ -3,8 +3,27 @@
 #include "Core/Routing/McpConsolidatedActionRouting.h"
 
 #include "Domains/Input/McpInputActionRouting.h"
+#include "Domains/Input/McpInputAssetResolve.h"
+#include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Foundation/McpOwnTransaction.h"
 
 #include "Modules/ModuleManager.h"
+
+namespace
+{
+// The asset an edit changes: the mapping context it names, else the action. The handlers call Modify() on it, which
+// recorded nothing with no transaction open. Null for the reads and for a mapping's switch in the running game.
+UObject* EditedInputAsset(const FString& SubAction, const TSharedPtr<FJsonObject>& Payload)
+{
+    if (SubAction == TEXT("enable_input_mapping") || SubAction.StartsWith(TEXT("get_")) || SubAction.StartsWith(TEXT("audit_")))
+    {
+        return nullptr;
+    }
+    FString Normalized;
+    UObject* Context = McpInputHandlers::LoadInputObjectAsset(GetJsonStringField(Payload, TEXT("contextPath")), Normalized);
+    return Context ? Context : McpInputHandlers::LoadInputObjectAsset(GetJsonStringField(Payload, TEXT("actionPath")), Normalized);
+}
+}
 
 bool UEngineWireSubsystem::HandleInputAction(
     const FString& RequestId,
@@ -39,6 +58,7 @@ bool UEngineWireSubsystem::HandleInputAction(
     {
         return HandleCreateInputMappingContext(*this, RequestId, Payload, RequestingSocket);
     }
+    const FMcpOwnTransaction::FHandOver Step(FText::FromString(TEXT("Input: ") + SubAction), EditedInputAsset(SubAction, Payload));
     if (SubAction == TEXT("add_mapping") || SubAction == TEXT("map_input_action"))
     {
         return HandleAddInputMapping(*this, RequestId, SubAction, Payload, RequestingSocket);

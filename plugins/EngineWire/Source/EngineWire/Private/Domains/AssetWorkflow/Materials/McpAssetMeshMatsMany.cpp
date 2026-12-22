@@ -6,6 +6,7 @@
 // fails it before any mesh changes. Setting 32 meshes one call each took 64 calls with their consents.
 
 #include "Domains/AssetWorkflow/Materials/McpAssetMeshMats.h"
+#include "Domains/AssetWorkflow/Optimization/McpMeshEditStep.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
 #include "Domains/AssetWorkflow/Materials/McpAssetMeshMatSlots.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
@@ -50,6 +51,7 @@ void SetOnOneOfMany(const FString& Path, const TArray<TPair<TSharedPtr<FJsonValu
     McpMaterialUsage::FEnsured Usage;
     if (Changed > 0)
     {
+        const FMcpMeshHandOver Step(Asset, TEXT("set materials"));
         Usage = ApplyAssignments(Slots, Assignments);
         Asset->MarkPackageDirty();
     }

@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "EngineWireSubsystem.h"
+#include "Domains/AssetWorkflow/Optimization/McpMeshEditStep.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
@@ -92,6 +93,7 @@ FString McpNaniteRebuildOne(const FString &Given, bool bEnable, double TriangleP
 
   const TArray<UMaterialInterface *> Unflagged = bEnable ? McpNaniteUnflagged(StaticMesh) : TArray<UMaterialInterface *>();
 
+  const FMcpMeshHandOver Step(StaticMesh, TEXT("set Nanite"));
   // Only bEnabled and the kept share change; the mesh's other Nanite settings stay as they are.
   FMeshNaniteSettings &Settings = MCP_STATIC_MESH_NANITE_SETTINGS(StaticMesh);
   Settings.bEnabled = bEnable;

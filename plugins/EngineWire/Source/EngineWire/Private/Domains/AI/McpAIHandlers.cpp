@@ -3,8 +3,50 @@
 #include "Domains/AI/LockKey/McpLevelLocks.h"
 #include "Domains/AI/Quests/McpQuestHandler.h"
 #include "Domains/AI/Reach/McpReach.h"
+#include "Engine/Blueprint.h"
+#include "Foundation/Blueprint/McpBlueprintUndoStep.h"
+#include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 
 DEFINE_LOG_CATEGORY(LogMcpAIHandlers);
+
+namespace
+{
+UObject* AssetNamed(const TSharedPtr<FJsonObject>& Payload, std::initializer_list<const TCHAR*> Fields)
+{
+    const FString Path = SanitizeProjectRelativePath(McpGetFirstStringField(Payload, Fields));
+    return Path.IsEmpty() ? nullptr : StaticLoadObject(UObject::StaticClass(), nullptr, *McpToObjectPath(Path), nullptr, LOAD_NoWarn | LOAD_Quiet);
+}
+
+// The query, state tree, smart object definition or mass config an edit changes; null for every other action.
+UObject* EditedAIAsset(const FString& SubAction, const TSharedPtr<FJsonObject>& Payload)
+{
+    static const TMap<FString, const TCHAR*> Fields = {
+        {TEXT("add_eqs_generator"), TEXT("queryPath")},
+        {TEXT("add_eqs_context"), TEXT("queryPath")},
+        {TEXT("add_eqs_test"), TEXT("queryPath")},
+        {TEXT("configure_test_scoring"), TEXT("queryPath")},
+        {TEXT("add_state_tree_state"), TEXT("stateTreePath")},
+        {TEXT("add_state_tree_transition"), TEXT("stateTreePath")},
+        {TEXT("configure_state_tree_task"), TEXT("stateTreePath")},
+        {TEXT("add_smart_object_slot"), TEXT("definitionPath")},
+        {TEXT("configure_slot_behavior"), TEXT("definitionPath")},
+        {TEXT("configure_mass_entity"), TEXT("configPath")},
+    };
+    const TCHAR* const* Field = Fields.Find(SubAction);
+    return Field ? AssetNamed(Payload, {*Field}) : nullptr;
+}
+
+// The Blueprint whose perception or smart object component an edit adds or configures; null for every other action.
+UBlueprint* EditedComponentsOwner(const FString& SubAction, const TSharedPtr<FJsonObject>& Payload)
+{
+    static const TSet<FString> Edits = {
+        TEXT("add_ai_perception_component"), TEXT("configure_sight_config"), TEXT("configure_hearing_config"),
+        TEXT("configure_damage_sense_config"), TEXT("setup_perception"), TEXT("set_ai_perception"), TEXT("add_smart_object_component")};
+    return Edits.Contains(SubAction) ? Cast<UBlueprint>(AssetNamed(Payload, {TEXT("blueprintPath"), TEXT("controllerPath")})) : nullptr;
+}
+}
 
 bool UEngineWireSubsystem::HandleManageAIAction(
     const FString& RequestId,
@@ -88,6 +130,9 @@ bool UEngineWireSubsystem::HandleManageAIAction(
     };
     if (const FAIHandler* Handler = Handlers.Find(SubAction))
     {
+        // One undo step for the edits whose handlers call Modify() with no transaction open, which records nothing.
+        const FMcpBlueprintHandOver ComponentStep(EditedComponentsOwner(SubAction, Payload), SubAction, &McpRecordComponents);
+        const FMcpOwnTransaction::FHandOver AssetStep(FText::FromString(TEXT("AI: ") + SubAction), EditedAIAsset(SubAction, Payload));
         return (*Handler)(this, RequestId, Payload, RequestingSocket);
     }
 
