@@ -45,6 +45,15 @@ bool FMcpScriptTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("consent not listed"), CodeOf(TEXT("(control_actor.delete :actorName \"X\")"), None), FString(TEXT("CONSENT_NOT_LISTED")));
     TestEqual(TEXT("consent listed"), CodeOf(TEXT("(control_actor.delete :actorName \"X\")"), TSet<FString>{TEXT("control_actor.delete")}),
               FString(TEXT("ok")));
+    // Consent a parameter raises is asked for as the capability's own is: a direct call that sends it needs a grant.
+    const TCHAR* Runs = TEXT("(control_actor.sample_motion :actorName \"X\" :calls (list (obj :function \"Jump\")))");
+    TestEqual(TEXT("a parameter that asks for consent, not listed"), CodeOf(Runs, None), FString(TEXT("CONSENT_NOT_LISTED")));
+    TestEqual(TEXT("listed"), CodeOf(Runs, TSet<FString>{ResolveCapability(TEXT("control_actor.sample_motion"))}), FString(TEXT("ok")));
+    TestEqual(TEXT("the capability without that parameter"), CodeOf(TEXT("(control_actor.sample_motion :actorName \"X\")"), None), FString(TEXT("ok")));
+    const FString Write = TEXT("(blueprint.write_graph_from_code :blueprintPath \"/Game/B\" :code \"(return)\" :replace ");
+    TestEqual(TEXT("replace true asks"), CodeOf(Write + TEXT("true)"), None), FString(TEXT("CONSENT_NOT_LISTED")));
+    TestEqual(TEXT("replace false does not"), CodeOf(Write + TEXT("false)"), None), FString(TEXT("ok")));
+    TestEqual(TEXT("a value not known before the run is taken to ask"), CodeOf(TEXT("(let all (== 1 1))\n") + Write + TEXT("all)"), None), FString(TEXT("CONSENT_NOT_LISTED")));
     TestEqual(TEXT("a folded alias pins its selector"), CodeOf(TEXT("(control_actor.find_by_name :name \"X\")"), None), FString(TEXT("ok")));
     TestEqual(TEXT("an operator takes two values"), CodeOf(TEXT("(return (+ 1))"), None), FString(TEXT("SCRIPT_INVALID")));
     TestEqual(TEXT("(if cond a b) is a value"), CodeOf(TEXT("(let a 1)\n(return (+ (if a 10 20) 1))"), None), FString(TEXT("ok")));

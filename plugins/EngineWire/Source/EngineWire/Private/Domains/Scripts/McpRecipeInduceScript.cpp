@@ -140,7 +140,7 @@ TSharedPtr<FJsonObject> Induce(const TArray<FCall>& Calls)
             Line += FString::Printf(TEXT(" :%s %s"), *Key, *Text);
         }
         Lines.Add(Line + TEXT("))"));
-        if (McpScript::AsksConsent(Call.Capability))
+        if (McpScript::AsksConsent(Call.Capability, Call.Params))
         {
             Destructive.AddUnique(Call.Capability);
         }

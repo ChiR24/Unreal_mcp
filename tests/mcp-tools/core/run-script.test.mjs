@@ -118,6 +118,7 @@ const testCases = [
     { path: 'structuredContent.result.location.2', approximately: 50, tolerance: 1, label: 'rolled back' },
   ] },
   { scenario: 'ERROR: a capability that asks for consent must be listed', toolName: 'system_control', arguments: run(`(control_actor.delete :actorName "${C}")`), expected: 'error|CONSENT_NOT_LISTED' },
+  { scenario: 'ERROR: so must one that asks for it only with a parameter the script sends', toolName: 'system_control', arguments: run(`(control_actor.sample_motion :actorName "${C}" :calls (list (obj :actorName "${C}" :functionName "GetName")))`), expected: 'error|CONSENT_NOT_LISTED' },
   { scenario: 'DELETE: listed in destructive, the delete runs', toolName: 'system_control', arguments: run(`(control_actor.delete :actorName "${C}")`, { destructive: ['control_actor.delete'] }), expected: 'success' },
   { scenario: 'READ: crate C is gone', toolName: 'control_actor', arguments: { action: 'get_transform', actorName: C }, expected: 'error|not found' },
   { scenario: 'ERROR: unbalanced parentheses', toolName: 'system_control', arguments: run('(control_actor.list :filter "x"'), expected: 'error|SCRIPT_PARSE_ERROR' },

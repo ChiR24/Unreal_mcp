@@ -653,7 +653,8 @@ wherever the reply holds it (`r.count` finds `r.details.count`, and the other
 way round) and its text as `r.message`. Each call then goes through the same
 validation and pre-queue gate as a direct execute, for the same caller, except
 consent: `run_script` asks for elevated consent, and every capability the
-script calls that asks for consent must be listed in `destructive`, which that
+script calls that asks for consent, by itself or through a parameter the script
+sends (`sample_motion` with `calls`), must be listed in `destructive`, which that
 one grant then covers. A failed call or expectation rolls the script back
 through a restore point, as far as editor undo reaches (a Blueprint compile or a
 level load clears the history; the reply says what was not undone). Undo

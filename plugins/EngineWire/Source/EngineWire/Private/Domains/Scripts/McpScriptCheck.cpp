@@ -81,18 +81,13 @@ bool FChecker::CallForm(const McpGraphCode::FSExpr& Form, const TSet<FString>& B
     {
         return Fail(Form.Line, TEXT("UNKNOWN_CAPABILITY"), FString::Printf(TEXT("%s is no capability; search finds the id a step names."), *Head));
     }
-    FString StepCode;
-    const FString Why = StepRefusal(Id, Allowed, StepCode);
-    if (!Why.IsEmpty())
-    {
-        return Fail(Form.Line, *StepCode, Why);
-    }
     const TSharedPtr<FJsonObject>* Properties = nullptr;
     if (Record->InputSchema.IsValid())
     {
         Record->InputSchema->TryGetObjectField(TEXT("properties"), Properties);
     }
     TSet<FString> Sent;
+    const TSharedPtr<FJsonObject> Values = MakeShared<FJsonObject>();
     for (int32 At = 1; At < Form.Items.Num(); At += 2)
     {
         const McpGraphCode::FSExpr& Key = Form.Items[At];
@@ -115,6 +110,16 @@ bool FChecker::CallForm(const McpGraphCode::FSExpr& Form, const TSet<FString>& B
         {
             return false;
         }
+        // A literal as it stands: replace false asks for nothing. A value worked out as the script runs may ask, so it does.
+        TSharedPtr<FJsonValue> Value;
+        FString Unknown;
+        Values->SetField(Param, EvalAtom(Form.Items[At + 1], FNames(), Value, Unknown) ? Value : MakeShared<FJsonValueBoolean>(true));
+    }
+    FString StepCode;
+    const FString Why = StepRefusal(Id, Values, Allowed, StepCode);
+    if (!Why.IsEmpty())
+    {
+        return Fail(Form.Line, *StepCode, Why);
     }
     // A folded family's selector is left to the gateway: an old name pins it (find_by_name: findBy name), and the
     // parameters sent can imply it.

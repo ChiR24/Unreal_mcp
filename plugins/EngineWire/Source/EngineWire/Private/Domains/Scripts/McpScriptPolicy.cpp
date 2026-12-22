@@ -18,16 +18,29 @@ FString ResolveCapability(const FString& Name)
     return Index.ResolveAlias(Name, Target) == EMcpAliasResolution::Unique && Index.FindById(Target) ? Target : FString();
 }
 
-bool AsksConsent(const FString& CapabilityId)
+namespace
+{
+// Asks as the gate would for a direct call, whose consent a step does not carry: OutRaisedBy names the parameter that
+// asks, when the capability alone does not.
+bool Asks(const FString& CapabilityId, const TSharedPtr<FJsonObject>& Params, FString& OutRaisedBy)
 {
     FMcpPrequeueRequest Request;
     Request.CapabilityId = CapabilityId;
+    Request.Payload = Params;
     const FMcpCapabilityDemand Demand = McpPrequeueGate::ResolveDemand(Request);
+    OutRaisedBy = Demand.ConsentRaisedBy;
     // A capability the gate cannot resolve is held to consent too: fail closed.
     return Demand.CapabilityId.IsEmpty() || !Demand.ConsentMode.Equals(TEXT("none"), ESearchCase::IgnoreCase);
 }
+} // namespace
 
-FString StepRefusal(const FString& CapabilityId, const TSet<FString>& Allowed, FString& OutCode)
+bool AsksConsent(const FString& CapabilityId, const TSharedPtr<FJsonObject>& Params)
+{
+    FString RaisedBy;
+    return Asks(CapabilityId, Params, RaisedBy);
+}
+
+FString StepRefusal(const FString& CapabilityId, const TSharedPtr<FJsonObject>& Params, const TSet<FString>& Allowed, FString& OutCode)
 {
     OutCode = TEXT("SCRIPT_STEP_REFUSED");
     if (CapabilityId == TEXT("system_control.run_script") || CapabilityId == TEXT("system_control.run_recipe"))
@@ -39,8 +52,12 @@ FString StepRefusal(const FString& CapabilityId, const TSet<FString>& Allowed, F
         return TEXT("a script rolls back through the undo history, so its steps cannot move it (undo, redo, restore_point).");
     }
     OutCode = TEXT("CONSENT_NOT_LISTED");
-    return AsksConsent(CapabilityId) && !Allowed.Contains(CapabilityId)
-        ? FString::Printf(TEXT("%s asks for consent: list it in destructive, and this run's consent covers it."), *CapabilityId)
-        : FString();
+    FString RaisedBy;
+    if (Allowed.Contains(CapabilityId) || !Asks(CapabilityId, Params, RaisedBy))
+    {
+        return FString();
+    }
+    return FString::Printf(TEXT("%s asks for consent%s: list it in destructive, and this run's consent covers it."), *CapabilityId,
+                           RaisedBy.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" when it is sent %s"), *RaisedBy));
 }
 } // namespace McpScript

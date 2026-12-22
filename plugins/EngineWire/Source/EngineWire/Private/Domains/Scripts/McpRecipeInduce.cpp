@@ -91,7 +91,7 @@ bool HandlePropose(UEngineWireSubsystem& Bridge, const FString& RequestId, const
     Calls.RemoveAll([&Skipped](const FCall& Call)
     {
         FString Code;
-        const bool bRefused = !McpScript::StepRefusal(Call.Capability, {Call.Capability}, Code).IsEmpty();
+        const bool bRefused = !McpScript::StepRefusal(Call.Capability, Call.Params, {Call.Capability}, Code).IsEmpty();
         if (bRefused)
         {
             Skipped.Add(MakeShared<FJsonValueString>(Call.Capability));

@@ -84,11 +84,12 @@ FString ResolveCapability(const FString& Name);
 // McpScriptHandler.cpp
 /** The destructive list as canonical ids; false with OutError naming an entry that is no capability. */
 bool ReadAllowed(const TSharedPtr<FJsonObject>& Payload, TSet<FString>& OutAllowed, FString& OutError);
-/** Whether the capability asks for consent (its policy's consent is not none). */
-bool AsksConsent(const FString& CapabilityId);
-/** Why a script may not call the capability (itself, the undo history, or consent it did not list), with OutCode;
- *  empty when it may. */
-FString StepRefusal(const FString& CapabilityId, const TSet<FString>& Allowed, FString& OutCode);
+/** Whether a call of the capability with Params asks for consent: its policy does, or a parameter it is sent raises what
+ *  the call asks (sample_motion's calls run functions, a graph write's replace removes nodes). */
+bool AsksConsent(const FString& CapabilityId, const TSharedPtr<FJsonObject>& Params);
+/** Why a script may not call the capability with Params (itself, the undo history, or consent it did not list), with
+ *  OutCode; empty when it may. */
+FString StepRefusal(const FString& CapabilityId, const TSharedPtr<FJsonObject>& Params, const TSet<FString>& Allowed, FString& OutCode);
 /** Before anything runs: every call names a capability a script may run, with only parameters its contract declares
  *  and each one it requires; each capability that asks for consent is in Allowed (canonical ids); every name is bound
  *  before use. False with OutError (and its line) and OutCode. */
