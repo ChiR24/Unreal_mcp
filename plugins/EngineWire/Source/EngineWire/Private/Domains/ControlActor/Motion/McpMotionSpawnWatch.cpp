@@ -15,7 +15,7 @@ struct FMcpSpawnWatch {
   TWeakObjectPtr<AActor> Spawned;
   FDelegateHandle Handle;
   double StartGame = 0.0, WaitFor = 10.0, StartReal = 0.0, MaxReal = 25.0;
-  // A minimized editor steps PIE at about 3 fps, so the game the wait counts on runs on screen, as the run does.
+  // A minimized editor, left to itself, steps PIE at about 3 fps, so the wait holds it at speed, as the run does.
   FMcpEditorRunHold Hold;
 };
 

@@ -288,7 +288,7 @@ export const COMMAND_RECORDS: readonly CapabilityRecordSource[] = [
       'Menus, a HUD or widget animations must be watched on screen in Play: a minimized editor paints none.',
       'The editor should stay out of the way while automation runs that needs no frames on screen: minimize it, and restore it for a timed run.',
     ],
-    whenNotToUse: ['A screenshot or a sample_motion run is all that needs the window on screen (each restores a minimized editor by itself and minimizes it again afterwards).'],
+    whenNotToUse: ['A screenshot is all that needs the window on screen (it restores a minimized editor by itself and minimizes it again afterwards).'],
     inputProps: {
       minimize: { type: 'boolean', description: 'Minimize the main editor window instead of restoring it, without taking focus, and turn Use Less CPU when in Background back on (saved). unthrottle is ignored. Default false.' },
       unthrottle: { type: 'boolean', description: 'Also turn off Use Less CPU when in Background (EditorPerformanceSettings.bThrottleCPUWhenNotForeground) for this editor session; it is not saved, so the next launch throttles again. Default true; ignored with minimize.' },

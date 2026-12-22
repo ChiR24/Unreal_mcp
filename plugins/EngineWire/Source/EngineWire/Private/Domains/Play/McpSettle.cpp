@@ -228,7 +228,7 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     Params.WorldType = EPlaySessionWorldType::SimulateInEditor;
     Params.DestinationSlateViewport = Viewport;
     McpPlaySession::RequestSession(Params);
-    Run->Hold = BeginEditorRunForMcp(); // a minimized editor simulates at about 3 fps
+    Run->Hold = BeginEditorRunForMcp(); // a minimized editor, left to itself, simulates at about 3 fps
     GSettling = true;
     TWeakObjectPtr<UEngineWireSubsystem> WeakBridge(&Bridge);
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakBridge, Run, RequestId, Socket](float) {

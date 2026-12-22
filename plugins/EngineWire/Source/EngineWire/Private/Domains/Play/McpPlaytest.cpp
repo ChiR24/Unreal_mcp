@@ -268,7 +268,7 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     Run->StuckSeconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("stuckSeconds"), 2.0), 0.5, 20.0);
     Run->FallCm = FMath::Clamp(GetJsonNumberField(Payload, TEXT("fallCm"), 500.0), 50.0, 100000.0);
     Run->MaxGameSeconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("maxSeconds"), 15.0), 1.0, 60.0);
-    // A minimized editor runs Play at about 3 fps: held on screen without focus for the leg, as sample_motion does.
+    // A minimized editor, left to itself, runs Play at about 3 fps: held at speed for the leg, as sample_motion does.
     Run->Hold = BeginEditorRunForMcp();
     GRunning = true;
     if (TryBegin(Bridge, Run, RequestId, Socket, false))

@@ -133,7 +133,7 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
                                                   TEXT(". Move the view (location, rotation) to where the frame is slow."));
     }
     // A minimized editor draws nothing and a background one a few frames a second: held on screen, unthrottled, realtime.
-    Run->Hold = BeginEditorRunForMcp();
+    Run->Hold = BeginEditorRunForMcp(true);
     Run->bWasGameView = Client->IsInGameView();
     Client->SetGameView(true);
     Client->AddRealtimeOverride(true, BudgetOverrideText());

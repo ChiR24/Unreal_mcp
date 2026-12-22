@@ -382,7 +382,7 @@ export const TRANSFORM_RECORDS: readonly CapabilityRecordSource[] = [
           type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true,
           description: 'With feel: frames and frameMs (the mean frame time, so latencyFrames can be read as time), then, each only where it applies, jump {takeoffAt, height, timeToApex, landed, airTime, fallOverRise, landingSpeed}, run {topSpeed, timeTo90, stopTime, stopDistance}, keys [{key, downAt, moved, latency, latencyFrames}] and camera {peakJerk, peakJerkAt, meanJerk}.',
         },
-        windowRestored: { type: 'boolean', description: 'True when the editor window was minimized: a minimized editor runs PIE at about 3 fps, so it was put back on screen, without taking focus, before the run and is minimized again when the run ends. The background CPU throttle (Use Less CPU when in Background) is off for the run only, whatever the window did.' },
+        windowRestored: { type: 'boolean', description: 'True when the editor window was minimized and put back on screen, without taking focus, for the run only: for picture and for points on a bone or socket, which need the game drawn, and before UE 5.1 for every run. The game runs at full speed for the run wherever the window is.' },
         judge: {
           type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true },
           description: 'With judge: one verdict per clause, in order: clause (its index), verdict (ok, failed or unknown), atSeconds (the sample that decided it), read (the values that sample held) and why (for an unknown, or an after that never held).',

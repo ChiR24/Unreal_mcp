@@ -262,7 +262,7 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
     Shot->Wanted = static_cast<uint32>(FMath::Clamp(Samples, 1.0, 4096.0));
     Payload->TryGetBoolField(TEXT("denoise"), Shot->bDenoise);
     PlaceViewCameraForMcp(Client, Payload);
-    Shot->Hold = BeginEditorRunForMcp();
+    Shot->Hold = BeginEditorRunForMcp(true);
     Shot->OldMode = Client->GetViewMode();
     // A review image of the scene, as the game shows it: no editor icons, grid, axis widget or selection on top.
     Shot->bWasGameView = Client->IsInGameView();

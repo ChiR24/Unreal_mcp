@@ -249,17 +249,29 @@ void HoldEditorMinimizedAtStartupForMcp() {
   }), 0.25f);
 }
 
-FMcpEditorRunHold BeginEditorRunForMcp() {
+static TSet<uint32> GMcpRunsHeld; // by number, so a run ended twice is ended once
+
+bool IsEditorRunHeldForMcp() {
+  return GMcpRunsHeld.Num() > 0;
+}
+
+FMcpEditorRunHold BeginEditorRunForMcp(const bool bDrawn) {
+  static uint32 Runs = 0;
   FMcpEditorRunHold Hold;
-  if (const TSharedPtr<SWindow> Root = FGlobalTabmanager::Get()->GetRootWindow()) {
+  Hold.Run = ++Runs;
+  GMcpRunsHeld.Add(Hold.Run);
+  const TSharedPtr<SWindow> Root = FGlobalTabmanager::Get()->GetRootWindow();
+  if (Root.IsValid() && (bDrawn || !MCP_HAS_EDITOR_THROTTLE_VETO)) {
     Hold.bWindowRestored = RestoreWindowForCaptureForMcp(Root.ToSharedRef());
   }
   Hold.RestoreCount = GMcpWindowRestoreCount;
+#if !MCP_HAS_EDITOR_THROTTLE_VETO
   UEditorPerformanceSettings *Performance = GetMutableDefault<UEditorPerformanceSettings>();
   Hold.bThrottleWasOn = Performance && Performance->bThrottleCPUWhenNotForeground;
   if (Hold.bThrottleWasOn) {
     Performance->bThrottleCPUWhenNotForeground = false;
   }
+#endif
   return Hold;
 }
 
@@ -273,6 +285,7 @@ void HoldFixedStepForMcp(FMcpEditorRunHold &Hold, double Fps) {
 }
 
 void EndEditorRunForMcp(const FMcpEditorRunHold &Hold) {
+  GMcpRunsHeld.Remove(Hold.Run);
   if (Hold.bFixedStep) {
     FApp::SetUseFixedTimeStep(Hold.bWasFixed);
     FApp::SetFixedDeltaTime(Hold.WasDelta);

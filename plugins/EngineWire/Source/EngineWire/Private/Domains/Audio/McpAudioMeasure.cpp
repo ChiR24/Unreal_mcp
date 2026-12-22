@@ -200,8 +200,8 @@ bool HandleMeasureActions(UEngineWireSubsystem *Self, const FString &RequestId, 
   Comp->OnAudioSingleEnvelopeValueNative.AddLambda(
       [Run](const UAudioComponent *, const USoundWave *, const float Value) { McpSoundMeasureReading(*Run, Value); });
   Comp->OnAudioFinishedNative.AddLambda([Run](UAudioComponent *) { Run->bFinished = true; });
-  // The meter is read once per editor frame, and a minimized, throttled editor draws about 3 a second: a short
-  // click would fall between two readings. A screenshot's restore (no focus taken) and the throttle off, undone below.
+  // The meter is read once per editor frame, and a minimized, throttled editor has about 3 a second: a short click would
+  // fall between two readings. Held at full speed, let go below.
   Run->Hold = BeginEditorRunForMcp();
   Run->StartReal = FPlatformTime::Seconds();
   Run->StartAudio = Device->GetAudioClock();

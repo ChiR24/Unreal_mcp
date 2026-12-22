@@ -169,10 +169,9 @@ bool UEngineWireSubsystem::HandleControlActorSampleMotion(
     McpTakeMotionSample(*Run, Found, Run->StartGame);
     Run->NextSample = Run->StartGame + Run->Interval;
   }
-  // A minimized editor runs PIE at about 3 fps whatever the throttle preference says, and so does one
-  // in the background with it on: put the window back on screen without taking focus, as a screenshot
-  // does, and switch the preference off in memory for this run. Every end of the run below undoes both.
-  Run->Hold = BeginEditorRunForMcp();
+  // At full speed wherever the editor's window is. On screen only for what needs drawing: a bone's place, which is worked
+  // out for a mesh that is drawn, and the player's picture. Every end of the run below lets it go.
+  Run->Hold = BeginEditorRunForMcp(Run->bPicture || Run->Points.Points.ContainsByPredicate([](const FMcpMotionPoint &Point) { return !Point.Socket.IsNone(); }));
   // fps: a fixed step for the run (the engine advances exactly 1/fps a frame), so its timings repeat on any machine.
   double Fps = 0.0;
   if (Payload->TryGetNumberField(TEXT("fps"), Fps) && Fps > 0.0) {

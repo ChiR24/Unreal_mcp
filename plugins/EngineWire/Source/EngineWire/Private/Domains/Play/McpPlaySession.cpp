@@ -12,6 +12,7 @@
 #include "Modules/ModuleManager.h"
 #include "Settings/LevelEditorPlaySettings.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/Viewport/McpEditorScreenshotSupport.h"
 #include "Framework/Docking/TabManager.h"
 #include "Foundation/Solvers/Pratt/McpPratt.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
@@ -44,7 +45,7 @@ void WatchSessions()
     if (GEditor && !GFullSpeed.IsValid())
     {
         GFullSpeed = GEditor->ShouldDisableCPUThrottlingDelegates.Add_GetRef(UEditorEngine::FShouldDisableCPUThrottling::CreateLambda(
-            [] { return RunsForCall() && FMcpInflightLedger::Get().SecondsSinceCall() < FullSpeedSeconds; })).GetHandle();
+            [] { return IsEditorRunHeldForMcp() || (RunsForCall() && FMcpInflightLedger::Get().SecondsSinceCall() < FullSpeedSeconds); })).GetHandle();
     }
 #endif
     WatchWidgets(true);

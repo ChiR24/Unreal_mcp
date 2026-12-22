@@ -102,13 +102,15 @@ void MinimizeWindowForMcp(const TSharedRef<SWindow> &Window);
 // -McpStartMinimized: puts the main window away once startup has shown it and keeps it down for 10 s, without taking
 // focus. Does nothing without the switch; a restore made over the bridge ends the hold.
 void HoldEditorMinimizedAtStartupForMcp();
-// What a timed run (sample_motion) holds while it runs: the main frame restored if it was minimized, and the
-// Use Less CPU when in Background preference off in memory only (never saved), because a background editor
-// steps PIE at about 3 fps with it on. EndEditorRunForMcp minimizes the frame again, unless a restore was asked
-// for while the run went on, and puts the preference back.
-// ponytail: with two runs overlapping, the first to end puts the preference back and the other may be throttled
-// again for the rest of its run; a shared count if that ever matters.
+// What a timed run (sample_motion) holds while it runs: an editor at full speed, which steps PIE at about 3 fps while it is
+// minimized or in the background. From UE 5.1 on the editor asks IsEditorRunHeldForMcp and its window stays where it is,
+// but for a run that measures what is drawn (bDrawn). Before, the main frame is restored for every run, and the Use Less
+// CPU when in Background preference is off in memory only (never saved). EndEditorRunForMcp minimizes the frame again,
+// unless a restore was asked for while the run went on, and puts the preference back.
+// ponytail: before UE 5.1, with two runs overlapping, the first to end puts the preference back and the other may be
+// throttled again for the rest of its run.
 struct FMcpEditorRunHold {
+  uint32 Run = 0;
   bool bWindowRestored = false;
   bool bThrottleWasOn = false;
   uint32 RestoreCount = 0;
@@ -121,7 +123,9 @@ struct FMcpEditorRunHold {
 // Steps the engine by exactly 1/Fps a frame until EndEditorRunForMcp, so a timed run reads the same game times on any
 // machine (S12's determinism): the samples land on frames, not on wall time.
 ENGINEWIRE_API void HoldFixedStepForMcp(FMcpEditorRunHold &Hold, double Fps);
-ENGINEWIRE_API FMcpEditorRunHold BeginEditorRunForMcp();
+ENGINEWIRE_API FMcpEditorRunHold BeginEditorRunForMcp(bool bDrawn = false);
+/** Whether a timed run is on, which the editor is not to slow down. */
+bool IsEditorRunHeldForMcp();
 // A configure_editor request to restore the window, counted even when the window is up already: the startup hold and
 // the end of a timed run then leave the window as the caller asked.
 void CountWindowRestoreRequestForMcp();
