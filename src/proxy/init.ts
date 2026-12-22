@@ -71,11 +71,15 @@ export function tomlBlock(project: string | undefined, platform: string): string
  */
 function codexTaken(toml: string): boolean {
   // Read token by token: multi-line strings and comments go, and a quoted name becomes one word, its dots no separators.
-  const plain = toml.replace(/"""(?:\\[\s\S]|[^\\])*?"""|'''[\s\S]*?'''|#[^\n]*|"(?:\\.|[^"\\\n])*"|'[^'\n]*'/gu,
+  const plain = toml.replace(/"""(?:\\[\s\S]|[^\\])*?"{3,5}|'''[\s\S]*?'{3,5}|#[^\n]*|"(?:\\.|[^"\\\n])*"|'[^'\n]*'/gu,
     (token) => (/^(?:"""|'''|#)/u.test(token) ? '' : token.slice(1, -1).replace(/[^\w-]/gu, '_')));
   let table = '';
+  let open = 0; // brackets: a line that starts within a list or an inline table is part of a value
   return plain.split('\n').some((line) => {
-    const bare = line.replace(/[\s\uFEFF]/gu, '');
+    const within = open > 0;
+    open += line.split(/[[{]/u).length - line.split(/[\]}]/u).length;
+    if (within) return false;
+    const bare = line.replace(/\s/gu, '');
     const [, header] = /^\[\[?([\w.-]+)\]/u.exec(bare) ?? [];
     if (header) table = `${header}.`;
     const [, key = ''] = /^([\w.-]+)=/u.exec(bare) ?? [];
