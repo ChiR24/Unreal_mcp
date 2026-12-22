@@ -24,7 +24,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpScriptRollbackTest, "EngineWire.Scripts.Rol
 
 // A script stopped by a refused step takes back what the steps before it did, and says so. The refused step had opened an
 // undo step and kept nothing in it: its Blueprint was named in notUndone, as one the rollback had not reached, beside the
-// node that rollback had just taken back.
+// node that rollback had just taken back. The Blueprint was there before, only in memory: its first save, by the script's
+// first step, does not make it an asset the script made.
 bool FMcpScriptRollbackTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
@@ -39,6 +40,7 @@ bool FMcpScriptRollbackTest::RunTest(const FString& Parameters)
     {
         return false;
     }
+    Blueprint->MarkPackageDirty(); // unsaved work, as the editor leaves a new asset
     const FString Id = TEXT("script-rollback-test");
     ON_SCOPE_EXIT
     {
@@ -75,6 +77,7 @@ bool FMcpScriptRollbackTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("the first one's node is gone"), Events->Nodes.Num(), NodesBefore);
     TestTrue(TEXT("and the script says it was rolled back"), Reply.Result.IsValid() && Reply.Result->GetBoolField(TEXT("rolledBack")));
     TestFalse(TEXT("naming nothing as left behind"), Reply.Result.IsValid() && Reply.Result->HasField(TEXT("notUndone")));
+    TestFalse(TEXT("nor the Blueprint as one to delete"), Reply.Result.IsValid() && Reply.Result->HasField(TEXT("cleanupCall")));
     return true;
 }
 #endif

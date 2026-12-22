@@ -22,6 +22,10 @@ struct FCheckpoint
     TArray<FString> Added, Removed, Saved;
     TMap<FString, FString> AddedByMcp; // of Added, those a request through this server made, and whose call made each
     TArray<FString> AddedByRun; // of those, the ones the script's own request (Run) or its later steps made
+    // The packages that were only in memory when the point opened. The registry adds an asset at its first save as well, and
+    // one that was there before is nothing the calls since made: cleanupCall offered it for deletion, and a recipe's test run
+    // deleted it.
+    TSet<FName> Unsaved;
 };
 
 // The caller being served, "" with none on record.

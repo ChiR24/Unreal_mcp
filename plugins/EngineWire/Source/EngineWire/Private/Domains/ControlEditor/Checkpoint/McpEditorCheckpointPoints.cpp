@@ -6,9 +6,11 @@
 #include "Editor.h"
 #include "Editor/TransBuffer.h"
 #include "Foundation/McpCapabilityPrincipal.h"
+#include "Misc/PackageName.h"
 #include "Modules/ModuleManager.h"
 #include "UObject/ObjectSaveContext.h"
 #include "UObject/Package.h"
+#include "UObject/UObjectIterator.h"
 
 namespace McpEditorCheckpoint
 {
@@ -83,6 +85,10 @@ void Bind()
         for (TPair<FString, FCheckpoint>& Each : GPoints)
         {
             FCheckpoint& Point = Each.Value;
+            if (Point.Unsaved.Contains(Asset.PackageName))
+            {
+                continue;
+            }
             Note(Point.Added, Path);
             if (bByMcp && Path.StartsWith(TEXT("/Game/")) && Point.AddedByMcp.Num() < MaxListed && !Point.AddedByMcp.Contains(Path))
             {
@@ -99,6 +105,7 @@ void Bind()
         for (TPair<FString, FCheckpoint>& Each : GPoints)
         {
             Note(Each.Value.Removed, Asset.PackageName.ToString());
+            Each.Value.Unsaved.Remove(Asset.PackageName); // one made anew under its name is made since
         }
     });
     GSavedHandle = UPackage::PackageSavedWithContextEvent.AddLambda(
@@ -153,6 +160,13 @@ FCheckpoint& OpenPoint(const FString& Caller)
 {
     FCheckpoint& Point = GPoints.Add(Caller);
     Point.Caller = Caller;
+    for (TObjectIterator<UPackage> It; It; ++It)
+    {
+        if (It->IsDirty() && It->GetName().StartsWith(TEXT("/Game/")) && !FPackageName::DoesPackageExist(It->GetName()))
+        {
+            Point.Unsaved.Add(It->GetFName());
+        }
+    }
     Bind();
     Point.LastLive = LiveSteps(GBuffer.Get());
     return Point;

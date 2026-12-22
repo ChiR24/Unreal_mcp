@@ -110,6 +110,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Why an actor is not seen**: `inspect explain` judges what is in view by the picture itself. An actor below or above a wide picture was called in view, by a round cone of half the field of view, a pawn that carries its camera was always called too near to it, and a Character with no mesh set was said to draw. In a flat viewport (top, front, side) it says there is no camera to judge from.
 - **Stepping Play**: `step_frame` runs every frame it reports. Ten steps ran nine, or eight inside a script, and the reply said ten; a Play that ends or stops ticking on the way is now said with the frames that did run.
 - **Task results**: `configure` answers `get_task_result` and `cancel_task`, as `execute` does.
+- **An asset you had not saved yet** is not taken for one a script or a restore point made when a call saves it for the first time: a failed script's `cleanupCall` offered to delete it, and a recipe's test run did.
 - **Receipts**: a package a call made and renamed away before it answered is no longer listed under `changes` (a rig build listed the engine factory's package beside the mesh as well as the rig it was asked for).
 
 </details>

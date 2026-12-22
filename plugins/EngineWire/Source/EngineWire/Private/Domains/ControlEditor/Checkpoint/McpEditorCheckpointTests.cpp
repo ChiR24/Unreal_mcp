@@ -161,17 +161,20 @@ bool FMcpEditorCheckpointCleanupTest::RunTest(const FString& Parameters)
     State.RequestId.Reset();
     State.Action.Reset();
     Run(Subsystem, TEXT("end"));
-    Run(Subsystem, TEXT("begin"));
     const auto Make = [](const TCHAR* Name)
     {
         UPackage* Package = CreatePackage(*FString::Printf(TEXT("/Game/_McpScratch/%s"), Name));
         UPhysicalMaterial* Asset = NewObject<UPhysicalMaterial>(Package, Name, RF_Public | RF_Standalone);
         FAssetRegistryModule::AssetCreated(Asset);
+        Asset->MarkPackageDirty();
         return Asset;
     };
+    UPhysicalMaterial* EarlierAsset = Make(TEXT("McpCheckpointEarlierAsset"));
+    Run(Subsystem, TEXT("begin"));
     UPhysicalMaterial* UserAsset = Make(TEXT("McpCheckpointUserAsset"));
     BeginRequest(TEXT("checkpoint-cleanup-test"), TEXT("control_editor restore_point_test"));
     UPhysicalMaterial* OwnAsset = Make(TEXT("McpCheckpointOwnAsset"));
+    FAssetRegistryModule::AssetCreated(EarlierAsset); // as the registry tells of an asset saved for the first time
     EndRequest();
 
     const FMcpCapturedResponse Status = Run(Subsystem, TEXT("status"));
@@ -195,9 +198,11 @@ bool FMcpEditorCheckpointCleanupTest::RunTest(const FString& Parameters)
                                                  Holds(Created, TEXT("/Game/_McpScratch/McpCheckpointOwnAsset")));
     TestTrue(TEXT("the one made in a request is offered for deletion"), Holds(Paths, TEXT("/Game/_McpScratch/McpCheckpointOwnAsset")));
     TestFalse(TEXT("the one made outside any request is not"), Holds(Paths, TEXT("/Game/_McpScratch/McpCheckpointUserAsset")));
+    TestFalse(TEXT("one that was there unsaved before the point is not listed as created since"), Holds(Created, TEXT("/Game/_McpScratch/McpCheckpointEarlierAsset")));
+    TestFalse(TEXT("nor offered for deletion"), Holds(Paths, TEXT("/Game/_McpScratch/McpCheckpointEarlierAsset")));
     Run(Subsystem, TEXT("end"));
 
-    for (UPhysicalMaterial* Asset : {UserAsset, OwnAsset})
+    for (UPhysicalMaterial* Asset : {EarlierAsset, UserAsset, OwnAsset})
     {
         FAssetRegistryModule::AssetDeleted(Asset);
         Asset->GetOutermost()->SetDirtyFlag(false);
