@@ -8,6 +8,7 @@
 #include "HAL/PlatformTime.h"
 #include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
 #include "Misc/ScopeLock.h"
+#include "UI/McpOwnerOnly.h"
 #include "Widgets/Notifications/SNotificationList.h"
 
 namespace
@@ -97,6 +98,7 @@ void AskOwnerInEditor(const FMcpRemotePending& Pending)
 		*Item = FSlateNotificationManager::Get().AddNotification(Info);
 		if (const TSharedPtr<SNotificationItem> Shown = Item->Pin())
 		{
+			Shown->SetTag(McpOwnerOnly::Tag);
 			Shown->SetCompletionState(SNotificationItem::CS_Pending);
 		}
 	});

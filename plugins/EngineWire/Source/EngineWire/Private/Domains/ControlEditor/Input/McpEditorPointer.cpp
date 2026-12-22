@@ -1,6 +1,7 @@
 #include "Domains/ControlEditor/Input/McpEditorPointer.h"
 #include "Domains/ControlEditor/Input/McpEditorGameCursor.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
+#include "UI/McpOwnerOnly.h"
 
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
@@ -81,6 +82,10 @@ bool SimulateMouseClickForMcp(const TSharedPtr<FJsonObject> &Payload, bool &bSuc
   if (!LandsInPlayViewport(Path) && McpHandlerUtils::EditorWindowsWithheld()) {
     Message = McpHandlerUtils::WithheldEditorMessage;
     return false;
+  }
+  if (Path.IsValid() && McpOwnerOnly::Holds(Path.GetLastWidget())) {
+    Message = McpOwnerOnly::Refused;
+    return true;
   }
   FString Button = TEXT("left");
   Payload->TryGetStringField(TEXT("button"), Button);

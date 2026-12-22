@@ -3,6 +3,7 @@
 
 #include "EngineWireSettings.h"
 #include "Foundation/McpCapabilityAuthorization.h"
+#include "UI/McpOwnerOnly.h"
 
 #include "Async/Async.h"
 #include "Framework/Application/SlateApplication.h"
@@ -67,6 +68,7 @@ void AskInEditor(const FString& Id, const FString& Text)
         *Item = FSlateNotificationManager::Get().AddNotification(Info);
         if (const TSharedPtr<SNotificationItem> Shown = Item->Pin())
         {
+            Shown->SetTag(McpOwnerOnly::Tag);
             Shown->SetCompletionState(SNotificationItem::CS_Pending);
         }
     });

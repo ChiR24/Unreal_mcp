@@ -13,6 +13,7 @@
 #include "Misc/Paths.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetResolve.h"
 #include "Domains/AssetWorkflow/Operations/McpAssetListCursor.h"
+#include "Safety/McpSafeOperationsAssetSave.h"
 
 bool UEngineWireSubsystem::HandleListAssets(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
@@ -117,6 +118,8 @@ bool UEngineWireSubsystem::HandleListAssets(
   // Only what the caller may see is listed, so the totals, pages and folder count below count nothing else.
   TArray<FAssetData> AssetList;
   McpHandlerUtils::GetHeldAssets(AssetRegistry, Filter, AssetList);
+  // an actor deleted in an open map is listed from memory after its file is gone: it no longer exists
+  AssetList.RemoveAll([](const FAssetData &Asset) { return McpSafeOperations::McpIsDeletedInMemory(Asset); });
   if (!NameFilter.IsEmpty()) {
     AssetList.RemoveAll([&](const FAssetData &Asset) {
       return !Asset.AssetName.ToString().Contains(NameFilter, ESearchCase::IgnoreCase);

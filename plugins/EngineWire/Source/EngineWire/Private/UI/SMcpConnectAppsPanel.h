@@ -7,10 +7,12 @@
 class SVerticalBox;
 
 /**
- * Tools > Connect AI Apps: the owner's one place for remote access. A switch lets cloud AI apps (ChatGPT, claude.ai)
- * reach this editor through the built-in tunnel; a button makes a one-time connect link to paste into the app, with
- * the access it gets; the connected apps are listed with a sign-out each. It answers through the same functions as
- * manage_tools get_remote_access, create_connect_link, list_remote_apps and revoke_remote_app.
+ * Connect AI apps: the owner's controls for remote access, in Tools > Connect AI Apps and first on EngineWire's two
+ * Project Settings pages (the module places them). A switch lets cloud AI apps (ChatGPT, claude.ai) reach this editor
+ * through the built-in tunnel; a button makes a one-time connect link to paste into the app, with the access it gets,
+ * switching remote access on first when it is off; the connected apps are listed with a sign-out each. It answers
+ * through the same functions as manage_tools get_remote_access, create_connect_link, list_remote_apps and
+ * revoke_remote_app.
  */
 class SMcpConnectAppsPanel : public SCompoundWidget
 {
@@ -36,6 +38,7 @@ private:
 	FString AppsShown;
 	FString Link;
 	FString LinkMessage;
+	bool bLinkWanted = false;
 	bool bWrite = true;
 	bool bDestructive = false;
 	FString Folder;

@@ -8,7 +8,7 @@
  * Remote access: AI apps that run in the cloud (ChatGPT, claude.ai, an API agent) reach this editor through a tunnel
  * such as OpenTunnel or Cloudflare Tunnel that forwards a public https address to a port on this machine.
  *
- * Like the rest of EngineWire's security settings, these are yours to set: no automation call reads or writes them.
+ * Like the rest of EngineWire's security settings, these are yours to set: no automation call changes them.
  */
 UCLASS(config=Game, defaultconfig, meta = (DisplayName = "EngineWire Remote Access"))
 class ENGINEWIRE_API UEngineWireRemoteAccessSettings : public UDeveloperSettings

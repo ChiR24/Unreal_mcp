@@ -86,6 +86,7 @@ inline bool McpSafeDeleteFolder(const FString& FolderPath, TArray<FString>* OutR
 
     TArray<FAssetData> AllAssets;
     AssetRegistry.GetAssets(Filter, AllAssets);
+    FolderDeleteInternal::LeaveOutStaleEntries(AllAssets, AssetRegistry);
 
     if (AllAssets.Num() == 0)
     {
