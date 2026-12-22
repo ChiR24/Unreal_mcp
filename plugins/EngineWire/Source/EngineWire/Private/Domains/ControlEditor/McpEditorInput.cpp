@@ -1,4 +1,5 @@
 #include "Domains/ControlEditor/McpEditorSupport.h"
+#include "Domains/Play/McpPlaySession.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/McpCapabilityAuthorization.h"
 
@@ -180,8 +181,8 @@ void InjectActionForMcp(const TSharedPtr<FJsonObject> &Payload,
       (HoldWorld != nullptr ? HoldWorld->GetRealTimeSeconds() : 0.0) +
       HoldSeconds + McpHoldRealTimeGraceSeconds;
   const FTSTicker::FDelegateHandle Handle = FTSTicker::GetCoreTicker().AddTicker(
-      FTickerDelegate::CreateLambda([WeakAction, Value, EndGameTime,
-                                     EndRealTime, ActionPath](float) -> bool {
+      FTickerDelegate::CreateLambda([WeakAction, Value, EndGameTime, EndRealTime, ActionPath,
+                                     At = HoldWorld ? static_cast<double>(HoldWorld->GetTimeSeconds()) : -1.0](float) mutable -> bool {
         UEnhancedInputLocalPlayerSubsystem *Live = ResolveInputSubsystemForMcp();
         UWorld *LiveWorld = GEditor != nullptr ? McpHandlerUtils::GetPlayWorld() : nullptr;
         const bool bExpired =
@@ -192,7 +193,9 @@ void InjectActionForMcp(const TSharedPtr<FJsonObject> &Payload,
           McpActionHolds().Remove(ActionPath);
           return false;
         }
-        Live->InjectInputForAction(WeakAction.Get(), Value, {}, {});
+        // Under the editor's pause what was injected waits for the next frame that runs: once, or it would add up there.
+        if (!LiveWorld->bDebugPauseExecution || At != LiveWorld->GetTimeSeconds()) { Live->InjectInputForAction(WeakAction.Get(), Value, {}, {}); }
+        At = LiveWorld->GetTimeSeconds();
         return true;
       }),
       0.0f);
@@ -224,6 +227,7 @@ bool UEngineWireSubsystem::HandleControlEditorSimulateInput(
   }
   FString Key;
   Payload->TryGetStringField(TEXT("key"), Key);
+  if (UWorld *Paused = McpHandlerUtils::GetPlayWorld(); Paused && Paused->bDebugPauseExecution) { McpPlaySession::KeepInputWaiting(*Paused); }
 
   bool bSuccess = false;
   bool bRoutedToPIE = false;

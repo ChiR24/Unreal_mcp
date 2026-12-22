@@ -38,6 +38,7 @@ void UnwatchSessions()
 {
     FEditorDelegates::PreBeginPIE.Remove(GPreBeginPie);
     GPreBeginPie.Reset();
+    StopWaitingInput();
 }
 
 double PlayLogSince()

@@ -172,7 +172,7 @@ bool UEngineWireSubsystem::HandleControlEditorPause(
 
   // A session already paused answered "paused" as if this call had paused it.
   const bool bWasPaused = Play->bDebugPauseExecution;
-  Play->bDebugPauseExecution = true;
+  McpPlaySession::PauseByCall(*Play);
 
   TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
   Resp->SetStringField(TEXT("state"), TEXT("paused"));
@@ -253,8 +253,7 @@ bool UEngineWireSubsystem::HandleControlEditorStepFrame(
   // A frame is only ordered here: the world runs it in its next tick, which lowers the flag. Returns until when to wait
   // for that (a minimized editor ticks three times a second).
   auto OrderFrame = [](UWorld *World) {
-    World->bDebugFrameStepExecution = true;
-    World->bDebugPauseExecution = false;
+    McpPlaySession::StepByCall(*World);
     return FPlatformTime::Seconds() + 10.0;
   };
 

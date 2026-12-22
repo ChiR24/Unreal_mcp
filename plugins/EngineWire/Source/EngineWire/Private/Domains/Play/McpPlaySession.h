@@ -55,6 +55,13 @@ ENGINEWIRE_API void NoteStarted(UWorld* PlayWorld, const FString& RequestId = FS
 // For a call refused while Play runs: whose the running Play is and how it ends, a sentence. Caller is
 // the refused call's owner (McpCapabilityPrincipal::CallOwner), so an app's own Play reads as its own. Any thread.
 FString WhosePlay(const FString& Caller);
+// The editor's pause as a call holds it: on, or lifted for one frame. The player's input waits through it, so a key pressed
+// between two steps is new to the next one, and one held across them stays held (McpPausedInput.cpp).
+void PauseByCall(UWorld& World);
+void StepByCall(UWorld& World);
+// The same for a key sent while World is paused, by whom ever. StopWaitingInput ends it now; resuming ends it by itself.
+void KeepInputWaiting(UWorld& World);
+void StopWaitingInput();
 /** Notes, from now on, when each Play session begins (FEditorDelegates::PreBeginPIE); UnwatchSessions stops. */
 void WatchSessions();
 void UnwatchSessions();
