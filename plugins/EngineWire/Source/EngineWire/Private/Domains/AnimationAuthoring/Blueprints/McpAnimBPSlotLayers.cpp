@@ -48,6 +48,7 @@ TSharedPtr<FJsonObject> HandleBlueprintSlotLayerActions(const FString& SubAction
         // Compiling registers a new slot in DefaultGroup; another group must be on the skeleton, and saved, first.
         if (Skeleton && KnownGroup.IsNone() && Group != FAnimSlotGroup::DefaultGroupName)
         {
+            Skeleton->SetFlags(RF_Transactional); // a skeleton has it only once its editor opened it: undo took the node back, not the group
             Skeleton->Modify();
             Skeleton->AddSlotGroupName(Group);
             Skeleton->SetSlotGroupName(Slot, Group);

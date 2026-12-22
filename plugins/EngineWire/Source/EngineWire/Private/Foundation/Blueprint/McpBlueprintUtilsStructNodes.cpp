@@ -27,8 +27,8 @@ void McpBuildStructMakeBreakNodes(UBlueprint* BP, UStruct* Struct, UEdGraph* Gra
     }
 
     UK2Node_StructOperation* Node = bMake
-        ? static_cast<UK2Node_StructOperation*>(NewObject<UK2Node_MakeStruct>(Graph))
-        : NewObject<UK2Node_BreakStruct>(Graph);
+        ? static_cast<UK2Node_StructOperation*>(NewObject<UK2Node_MakeStruct>(Graph, NAME_None, RF_Transactional))
+        : NewObject<UK2Node_BreakStruct>(Graph, NAME_None, RF_Transactional);
     Node->StructType = ScriptStruct;
     Node->CreateNewGuid();
     Graph->AddNode(Node);

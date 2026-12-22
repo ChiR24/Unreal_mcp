@@ -34,6 +34,16 @@ describe('the undo step of a Blueprint edit', () => {
     const record = history.slice(history.indexOf('void McpRecordBlueprintEdit('), history.indexOf('void McpRecordClassDefaults('));
     expect(record).toMatch(/Blueprint->Modify\(false\);\s*TArray<UEdGraph\*> Graphs;\s*Blueprint->GetAllGraphs\(Graphs\);\s*for \(UEdGraph\* Graph : Graphs\)\s*\{\s*Graph->Modify\(false\);/u);
     expect(record).not.toMatch(/->Modify\(\);/u);
+    // A node made without the flag is recorded by none of its own Modify() calls.
+    expect(record).toMatch(/for \(UEdGraphNode\* Node : Graph->Nodes\)[\s\S]*?Node->SetFlags\(RF_Transactional\);/u);
+  });
+
+  // The settings of a node, the keys of a timeline and a skeleton's slot groups are in objects the hand-over does not
+  // record: undo named the call as taken back and left those as it had set them.
+  it('reaches what an edit writes into an object of its own', () => {
+    expect(read('Domains/AnimationAuthoring/Blueprints/McpAnimBPTransitionRules.cpp')).toMatch(/if \(bOutChanged\) \{ TransNode->Modify\(\); \}[\s\S]*?TransNode->CrossfadeDuration = /u);
+    expect(read('Domains/AnimationAuthoring/Blueprints/McpAnimBPSlotLayers.cpp')).toMatch(/Skeleton->SetFlags\(RF_Transactional\);[^\n]*\n\s*Skeleton->Modify\(\);/u);
+    expect(read('Domains/Blueprint/Timeline/McpBPTimelineTracks.cpp')).toMatch(/Curve->SetFlags\(RF_Transactional\);[^\n]*\n\s*Curve->Modify\(\);/u);
   });
 
   it('is one for a whole batch, a code write or a recipe', () => {
@@ -148,7 +158,8 @@ describe('the undo step of the other Blueprint edits', () => {
     expect(read('Domains/Spline/McpSplineMeshBP.cpp')).toMatch(/const FMcpBlueprintHandOver Step\(Blueprint, TEXT\("add spline mesh component"\), &McpRecordComponents\);\s*USCS_Node\* NewNode = SCS->CreateNode\(/u);
     const history = read('Foundation/Blueprint/McpBlueprintUndoHistory.cpp');
     const record = history.slice(history.indexOf('void McpRecordComponents('));
-    expect(record).toMatch(/FMcpOwnTransaction::RecordAsset\(Scs\);[\s\S]*?Template->SetFlags\(RF_Transactional\);\s*Template->Modify\(false\);/u);
+    // Each template with the objects it owns: a perception component keeps every sense's settings in one.
+    expect(record).toMatch(/FMcpOwnTransaction::RecordAsset\(Scs\);[\s\S]*?FMcpOwnTransaction::RecordAsset\(Template\);/u);
   });
 
   it('is one for all the level Blueprint nodes a purge removes, closed before the level is saved', () => {

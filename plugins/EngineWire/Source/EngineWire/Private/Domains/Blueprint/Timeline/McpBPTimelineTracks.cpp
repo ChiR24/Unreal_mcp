@@ -199,6 +199,7 @@ void WriteKeys(UCurveBase *Curve, const FTrackEdit &Edit) {
       Channels[Count++] = &Channel;
     }
   }
+  Curve->SetFlags(RF_Transactional); // a track's curve is made without it: undo gave the old length back and left the new keys
   Curve->Modify();
   for (int32 Channel = 0; Channel < Count; ++Channel) {
     Channels[Channel]->Reset();

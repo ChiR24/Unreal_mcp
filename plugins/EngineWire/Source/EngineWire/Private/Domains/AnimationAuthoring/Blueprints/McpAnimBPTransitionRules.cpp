@@ -1,5 +1,6 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/AnimationAuthoring/McpAnimSupport.h"
+#include "Foundation/McpOwnTransaction.h"
 #include "K2Node_CallFunction.h"
 #include "K2Node_VariableGet.h"
 #include "Kismet/KismetMathLibrary.h"
@@ -26,7 +27,7 @@ UEdGraphPin *FindCanEnterPin(UEdGraph *RuleGraph) {
 // both have to be pointed at their target first. Allocating here and again
 // after that setup duplicates every pin.
 template <typename TNode> TNode *AddRuleNode(UEdGraph *RuleGraph) {
-  TNode *Node = NewObject<TNode>(RuleGraph);
+  TNode *Node = NewObject<TNode>(RuleGraph, NAME_None, RF_Transactional);
   Node->CreateNewGuid();
   Node->PostPlacedNewNode();
   RuleGraph->AddNode(Node, false, false);
@@ -131,28 +132,26 @@ bool ApplyTransitionSettings(UAnimStateTransitionNode* TransNode, UAnimBlueprint
 {
     bOutChanged = false;
     if (TransNode == nullptr || AnimBP == nullptr || !Params.IsValid()) { return true; }
+    const int32 PriorityOrder = static_cast<int32>(GetJsonNumberField(Params, TEXT("priorityOrder"), -1));
+    const bool bAutomaticRule = Params->HasField(TEXT("automaticRule"));
+    const bool bBidirectional = Params->HasField(TEXT("bidirectional"));
     // crossfadeDuration is the native spelling; blendTime is what the capability
     // record declares, and it used to be read by neither -- so blend timing was
     // accepted and silently dropped.
     double Crossfade = GetJsonNumberField(Params, TEXT("crossfadeDuration"), -1.0);
     if (Crossfade < 0.0) { Crossfade = GetJsonNumberField(Params, TEXT("blendTime"), -1.0); }
+    bOutChanged = Crossfade >= 0.0 || PriorityOrder >= 0 || bAutomaticRule || bBidirectional;
+    // The undo step handed over for the call records the graphs, not the settings of
+    // the nodes in them: undo took a new rule back and left the blend time set.
+    if (bOutChanged) { TransNode->Modify(); }
     // Left alone when unsupplied, which is what keeps a freshly created node at
     // the 0.2 s UAnimStateTransitionNode sets in its own constructor.
-    if (Crossfade >= 0.0) { TransNode->CrossfadeDuration = static_cast<float>(Crossfade); bOutChanged = true; }
-    const int32 PriorityOrder = static_cast<int32>(GetJsonNumberField(Params, TEXT("priorityOrder"), -1));
-    if (PriorityOrder >= 0) { TransNode->PriorityOrder = PriorityOrder; bOutChanged = true; }
+    if (Crossfade >= 0.0) { TransNode->CrossfadeDuration = static_cast<float>(Crossfade); }
+    if (PriorityOrder >= 0) { TransNode->PriorityOrder = PriorityOrder; }
     // Assigning these unconditionally meant a later call that only changed the
     // condition silently reset whatever the caller had set them to.
-    if (Params->HasField(TEXT("automaticRule")))
-    {
-        TransNode->bAutomaticRuleBasedOnSequencePlayerInState = GetJsonBoolField(Params, TEXT("automaticRule"), false);
-        bOutChanged = true;
-    }
-    if (Params->HasField(TEXT("bidirectional")))
-    {
-        TransNode->Bidirectional = GetJsonBoolField(Params, TEXT("bidirectional"), false);
-        bOutChanged = true;
-    }
+    if (bAutomaticRule) { TransNode->bAutomaticRuleBasedOnSequencePlayerInState = GetJsonBoolField(Params, TEXT("automaticRule"), false); }
+    if (bBidirectional) { TransNode->Bidirectional = GetJsonBoolField(Params, TEXT("bidirectional"), false); }
     Response->SetNumberField(TEXT("crossfadeDuration"), TransNode->CrossfadeDuration);
     Response->SetNumberField(TEXT("priorityOrder"), TransNode->PriorityOrder);
 
@@ -163,6 +162,8 @@ bool ApplyTransitionSettings(UAnimStateTransitionNode* TransNode, UAnimBlueprint
     if (!BuildTransitionRule(TransNode->GetBoundGraph(), AnimBP, ConditionVariable,
                              Comparison, ConditionValue, OutError))
     {
+        // Refused, the call leaves nothing: not the settings, the rule's broken links, nor a transition it had just made.
+        FMcpOwnTransaction::TakeBackHanded();
         OutErrorCode = TEXT("TRANSITION_RULE_FAILED");
         return false;
     }

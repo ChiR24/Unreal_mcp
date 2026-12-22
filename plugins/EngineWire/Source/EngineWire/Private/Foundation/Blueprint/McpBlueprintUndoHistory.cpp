@@ -2,6 +2,7 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpBPDiag.h"
 
 #include "EdGraph/EdGraph.h"
+#include "EdGraph/EdGraphNode.h"
 #include "Editor.h"
 #include "Editor/TransBuffer.h"
 #include "Components/ActorComponent.h"
@@ -40,6 +41,14 @@ void McpRecordBlueprintEdit(UBlueprint* Blueprint)
     for (UEdGraph* Graph : Graphs)
     {
         Graph->Modify(false);
+        // The Modify() of a node made without the flag records nothing: undo left its settings and links as the call set them.
+        for (UEdGraphNode* Node : Graph->Nodes)
+        {
+            if (Node)
+            {
+                Node->SetFlags(RF_Transactional);
+            }
+        }
     }
 }
 
@@ -71,11 +80,9 @@ void McpRecordComponents(UBlueprint* Blueprint)
     FMcpOwnTransaction::RecordAsset(Scs);
     for (USCS_Node* Node : Scs->GetAllNodes())
     {
-        if (UActorComponent* Template = Node ? Node->ComponentTemplate : nullptr)
-        {
-            Template->SetFlags(RF_Transactional);
-            Template->Modify(false);
-        }
+        // With the objects a template owns: a perception component keeps each sense's settings in one of them.
+        UActorComponent* Template = Node ? Node->ComponentTemplate : nullptr;
+        FMcpOwnTransaction::RecordAsset(Template);
     }
 }
 
