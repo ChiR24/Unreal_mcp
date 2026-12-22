@@ -461,8 +461,12 @@ A file a caller places on disk (a report, a screenshot, a thumbnail, an
 environment snapshot, a heightmap, an exported object, capture passes) is
 resolved by `McpResolveProjectFilePath`: inside the project, no device name, no
 link on the way. The write itself goes through `McpWriteProjectFile`, which
-opens the file first and refuses it when the opened file is not that path, so a
-link made between the check and the write cannot carry it outside the project.
+refuses a file reached through a link, so a link made between the check and the
+write cannot carry it outside the project. On Linux and Mac the file is also
+written whole: a write the editor does not finish is put right on the next write
+in that folder or when the editor starts (`.mcp-op-*` folders beside the file
+and `Saved/EngineWire/FileOps`), and a file another program puts there meanwhile
+is kept.
 A file an engine exporter opens itself is checked before the engine writes it:
 `export_mesh`'s is resolved the same way, and Movie Render Queue output must lie
 under the project's `Saved` folder, with no `..` segment and no link on the way

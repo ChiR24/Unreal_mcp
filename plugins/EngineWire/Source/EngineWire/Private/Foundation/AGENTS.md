@@ -90,9 +90,14 @@ Every domain that touches properties funnels through it.
   to project roots (`/Game/...`, mount points), rejects `..` and a drive letter, and collapses doubled slashes (the file path sanitizer refuses any `:`).
   `McpResolveProjectFilePath` is the one resolver for a file the plugin writes (containment, device names, no
   link on the way); `McpFileNameCase` is how this platform compares names (case-sensitive on Linux).
-- `BridgeHelpers/Security/McpProjectFileWrite.h`: `McpWriteProjectFile` / `McpWriteProjectText` write a file the
-  caller placed, refusing it when the file as opened is not the resolved path (a link made after the check). Use
-  them, not `FFileHelper::Save*ToFile`, for a caller-chosen path.
+- `BridgeHelpers/Security/McpProjectFileWrite.h`: the writer for a file saved in the project. `McpWriteProjectFile` /
+  `McpWriteProjectText` write a file the caller placed; `McpReadProjectFile` reads one whole with its stamp;
+  `McpReplaceProjectFile` writes only while the file there is the stamp given (or none is), `McpRemoveProjectFile`
+  removes only the file named. A link put on the way fails them. On Linux and Mac each is one
+  protocol (`ProjectFile/McpFileProtocol.h`, the folder locked, new bytes staged in a folder of their own, the file there
+  moved in beside them and checked, the new one put where none is); what an editor that stopped left is put right on the
+  next write in that folder and at startup (`Saved/EngineWire/FileOps`). Windows writes through one share-exclusive
+  handle. Use them, not `FFileHelper::Save*ToFile`, for a caller-chosen path.
 - `McpCapabilityPrincipal.h`: the principal of the request whose handler runs now (`ActiveRequestPrincipal`,
   set by `FActiveRequestScope` around each dispatch). A handler that reaches a package the request did not name
   asks `ActiveRequestPermitsPath` / `ActiveRequestPermitsObject` (an actor counts as its level's map: `PackageCountedFor`,
