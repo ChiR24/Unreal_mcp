@@ -236,8 +236,10 @@ bool BuildSites(UWorld& World, const FPrecip& Precip, const FSampling& Sampling,
         Why = TEXT("none of the surfaces has a static mesh with render data to lay weather on"), Code = TEXT("NO_SURFACES");
         return false;
     }
-    // over the laid surfaces the sky test meets, or over them all when it passes through every one
-    Field.SkyZ = SkyTop(World, Sampling.Channel, (Met.IsValid ? Met : Passed).Max.Z, Field.SkyIgnore, Field.SkyBy);
+    // over the laid surfaces the sky test meets and all other blocking geometry; over those it passes through (a sky dome
+    // laid alone) only when nothing else is there
+    Field.SkyZ = SkyTop(World, Sampling.Channel, Met.IsValid ? Met.Max.Z : -TNumericLimits<double>::Max(), Field.SkyIgnore, Field.SkyBy);
+    Field.SkyZ = Met.IsValid || Field.SkyBy ? Field.SkyZ : Passed.Max.Z + SkyMarginCm;
     const TArray<FVector> Dirs = SkyDirections(Precip, Sampling.Rays);
     // a triangle no fall direction reaches (it faces away from the whole cone) catches nothing: it stays one piece
     TArray<double> Longest;

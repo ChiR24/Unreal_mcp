@@ -67,6 +67,7 @@ struct FCall
 	double Start = 0.0;      // FPlatformTime::Seconds() when the call came
 	double Budget = 0.0;     // budgetSeconds: head revisions are fetched until Start + Budget
 	int32 Waiting = 0;       // what the states still wait for (the walk, the status pass)
+	FString Unanswered;      // why the provider could not read the states, where the cached ones do not show it (Git)
 	FRead Read;
 	bool bDone = false;      // answered (or refused)
 };
@@ -80,8 +81,8 @@ void Begin(const TSharedRef<FCall>& Call);
 
 /** The change and everything around it under the roots, from Call.Files and the provider's states (read already), the
  *  registry and the editor; only what the active caller may see. False with OutCode when the provider is gone
- *  (SOURCE_CONTROL_UNAVAILABLE, also when it gave a state for none of the files) or a named package has no file under
- *  the roots (ASSET_NOT_FOUND). */
+ *  (SOURCE_CONTROL_UNAVAILABLE, also when it gave a state for none of the files, or could not read them now) or a named
+ *  package has no file under the roots (ASSET_NOT_FOUND). */
 bool ReadChange(FCall& Call, FString& OutWhy, FString& OutCode);
 
 /** The packages whose head revisions the rules need, in the order they are fetched (those that can change the verdict
@@ -118,7 +119,9 @@ FString SvnCommandLine();
  *  ran out (or the editor began to quit) first. Blocks: a worker thread calls it. */
 bool SvnHeadReferences(const FString& Svn, const FString& File, const FString& Folder, double Seconds, TArray<FString>& OutDeps, FString& OutWhy);
 
-/** The folder fetched head revisions are written to (one temporary file each, deleted once read), made if missing. */
+/** The folder fetched head revisions are written to (one temporary file each, deleted once read), made if missing. A
+ *  download the editor's quit let go of (McpPreflightFetchWorker.h) leaves its file there: one older than a day, longer
+ *  than any call runs, is deleted here. */
 FString HeadsFolder();
 
 /** The map a one-file-per-actor (or external object) package belongs to: the longest package path Known says exists. */
@@ -151,7 +154,8 @@ struct FProviderTraits
 
 /** The traits of the provider named Provider (ISourceControlProvider::GetName). Subversion and Perforce status a folder
  *  gone from disk (Perforce through its client view, as a path ending in a separator). Git stamps no state its status
- *  pass updates, and fetches a revision the same way whatever the concurrency but warns at any but Synchronous. */
+ *  pass updates (so a pass Git failed at is told by Git's own error, FCall::Unanswered), and fetches a revision the
+ *  same way whatever the concurrency but warns at any but Synchronous. */
 FProviderTraits TraitsOf(const FString& Provider);
 
 /** Whether a file gone from disk is in the change, from its cached state: the provider reported it in this call (its

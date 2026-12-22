@@ -64,16 +64,22 @@ void StampLevelBuild(AActor& Director, const TCHAR* Prefix)
     }
 }
 
+FString LevelBuild(const AActor& Director, const TCHAR* Prefix)
+{
+    FString Held;
+    BuildRead(*Director.GetClass(), &Director, LevelBuildVar(Prefix), Held);
+    return Held;
+}
+
 bool LevelHoldsBuild(const AActor& Director, const TCHAR* Prefix, FString& Why)
 {
     const UClass& Class = *Director.GetClass();
-    FString Build, Held;
+    FString Build;
     if (!BuildRead(Class, Class.GetDefaultObject(), BuildVar(Prefix), Build))
     {
         return true;
     }
-    BuildRead(Class, &Director, LevelBuildVar(Prefix), Held);
-    if (Held == Build)
+    if (LevelBuild(Director, Prefix) == Build)
     {
         return true;
     }

@@ -60,6 +60,15 @@ bool ReadTyreSpec(const TSharedPtr<FJsonObject>& Spec, FPacejka& Out, const TSha
 }
 } // namespace
 
+void PutTyre(FWheel& W, const FPacejka& Tyre, double MaxDeg)
+{
+    W.bTyre = true, W.Tyre = Tyre, W.TyreMaxDeg = MaxDeg;
+    W.TyreLoad = W.Resting + (W.Static - W.Resting) * W.LoadRatio;
+    W.Graph.X = ChaosSamplePoints(MaxDeg);
+    W.Graph.Y = TyreGraph(Tyre, W.TyreLoad, W.Graph.X, 1.0);
+    W.Friction = Tyre.D;
+}
+
 bool ApplyTyres(const TSharedPtr<FJsonObject>& Payload, FCar& Car, TSharedPtr<FJsonObject>& OutReport, FString& Why)
 {
     const TSharedPtr<FJsonObject>* Both = nullptr;
@@ -72,10 +81,9 @@ bool ApplyTyres(const TSharedPtr<FJsonObject>& Payload, FCar& Car, TSharedPtr<FJ
         return true;
     }
     const double MaxDeg = FMath::Clamp(GetJsonNumberField(Payload, TEXT("graphMaxDeg"), 30.0), 5.0, 90.0);
-    const TArray<double> X = ChaosSamplePoints(MaxDeg);
     OutReport = MakeShared<FJsonObject>();
     OutReport->SetNumberField(TEXT("graphMaxDeg"), MaxDeg);
-    OutReport->SetNumberField(TEXT("graphPoints"), X.Num());
+    OutReport->SetNumberField(TEXT("graphPoints"), ChaosSamplePoints(MaxDeg).Num());
     for (int32 Axle = 0; Axle < 2; ++Axle)
     {
         const TSharedPtr<FJsonObject>* Spec = Axles[Axle] ? Axles[Axle] : Both;
@@ -93,16 +101,10 @@ bool ApplyTyres(const TSharedPtr<FJsonObject>& Payload, FCar& Car, TSharedPtr<FJ
         OutReport->SetObjectField(Axle == 0 ? TEXT("front") : TEXT("rear"), Row);
         for (FWheel& W : Car.Model.Wheels)
         {
-            if (W.Axle != Axle)
+            if (W.Axle == Axle)
             {
-                continue;
+                PutTyre(W, Tyre, MaxDeg);
             }
-            // the formula at the load Chaos gives the wheel at rest; its peak is the grip there
-            W.bTyre = true, W.Tyre = Tyre;
-            W.TyreLoad = W.Resting + (W.Static - W.Resting) * W.LoadRatio;
-            W.Graph.X = X;
-            W.Graph.Y = TyreGraph(Tyre, W.TyreLoad, X, 1.0);
-            W.Friction = Tyre.D;
         }
     }
     return true;
@@ -150,6 +152,32 @@ bool HoldsGraph(const UObject& Defaults, const FGraph& Graph)
     FRichCurve Keys;
     SlipGraphKeys(Graph, Keys);
     return !Curve.ExternalCurve && Curve.EditorCurveData.Keys == Keys.Keys;
+}
+
+void KeepSameGraph(const UObject& Defaults, FGraph& Graph)
+{
+    const FStructProperty* Field = SlipGraphField(Defaults);
+    const FRichCurve* Held = Field ? &Field->ContainerPtrToValuePtr<FRuntimeFloatCurve>(&Defaults)->EditorCurveData : nullptr;
+    if (!Held || Graph.IsEmpty() || Held->Keys.Num() != Graph.Y.Num())
+    {
+        return;
+    }
+    double Peak = 0.0;
+    for (const double Y : Graph.Y)
+    {
+        Peak = FMath::Max(Peak, FMath::Abs(Y));
+    }
+    FGraph Keys;
+    for (int32 K = 0; K < Graph.Y.Num(); ++K)
+    {
+        Keys.X.Add(Held->Keys[K].Time);
+        Keys.Y.Add(Held->Keys[K].Value * 10000.0);
+        if (FMath::Abs(Keys.X[K] - Graph.X[K]) > 1e-5 * Graph.X.Last() || FMath::Abs(Keys.Y[K] - Graph.Y[K]) > 1e-5 * Peak)
+        {
+            return;
+        }
+    }
+    Graph = MoveTemp(Keys);
 }
 
 FString GraphTag(const FGraph& Graph)

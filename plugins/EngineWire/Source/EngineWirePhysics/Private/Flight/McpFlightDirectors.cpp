@@ -8,7 +8,7 @@
 // apply their forces to it every frame), a director in a part of the level the editor has not loaded among them (read
 // from its World Partition descriptor). audit_flight reads the director named, or the only one the caller may see.
 // The audit itself runs off the game thread on the numbers read from the director (McpPhysicsLatent::Run), and its
-// reply, like compile_flight's, finds the director again by name before it answers.
+// reply, like compile_flight's, finds the director again by name, on the build it proved, before it answers.
 
 #include "Flight/McpFlightAudit.h"
 #include "Flight/McpFlightDirector.h"
@@ -133,13 +133,15 @@ bool PlanFlightDirector(UWorld& World, const TSharedPtr<FJsonObject>& Payload, c
 }
 
 FFlightAgain::FFlightAgain(AActor& InDirector, AActor& InAircraft)
-    : World(InDirector.GetWorld()), Director(&InDirector), Aircraft(&InAircraft), DirectorLabel(InDirector.GetActorLabel()), AircraftLabel(InAircraft.GetActorLabel())
+    : World(InDirector.GetWorld()), Director(&InDirector), Aircraft(&InAircraft), DirectorLabel(InDirector.GetActorLabel()), AircraftLabel(InAircraft.GetActorLabel()),
+      Build(McpPhysicsDirector::LevelBuild(InDirector, Vars::Build))
 {
 }
 
-AActor* FFlightAgain::Find(AActor*& OutAircraft) const
+AActor* FFlightAgain::Find(AActor*& OutAircraft, FString& Why, FString& Code) const
 {
     OutAircraft = nullptr;
+    Why = FString::Printf(TEXT("%s or the aircraft it flies left the level before the proof finished"), *DirectorLabel), Code = TEXT("ACTOR_NOT_FOUND");
     UWorld* Now = McpHandlerUtils::GetEditorWorld();
     if (!Now || Now != World.Get())
     {
@@ -151,7 +153,14 @@ AActor* FFlightAgain::Find(AActor*& OutAircraft) const
     {
         return nullptr;
     }
-    OutAircraft = Craft;
+    // the numbers proved are this build's: undone, the director flies nothing in Play, and compiled again, others
+    if (!McpPhysicsDirector::LevelHoldsBuild(*Flier, Vars::Build, Why) || McpPhysicsDirector::LevelBuild(*Flier, Vars::Build) != Build)
+    {
+        Why = FString::Printf(TEXT("%s was compiled again, or its compile undone, before the proof finished, so the proof is not of what it flies now"), *DirectorLabel);
+        Code = TEXT("BUILD_MISMATCH");
+        return nullptr;
+    }
+    OutAircraft = Craft, Why.Reset(), Code.Reset();
     return Flier;
 }
 

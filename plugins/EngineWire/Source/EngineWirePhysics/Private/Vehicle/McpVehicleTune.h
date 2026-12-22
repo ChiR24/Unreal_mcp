@@ -5,6 +5,7 @@
 
 #include "Dom/JsonObject.h"
 
+class UBlueprint;
 class UClass;
 
 // compile_vehicle's tuning (McpVehicleTune.cpp) of a read Chaos car, by axle:
@@ -28,6 +29,7 @@ struct FTuneTargets
     double Speed = 2222.2;        // cm/s
     double UndersteerDegPerG = 1.0;
     double LimitG = 0.0;          // 0: keep the front axle's limit
+    double FrontG = 0.0, RearG = 0.0; // the limits kept when LimitG is 0, the rear's at least (0: those of the car tuned)
     double RearMargin = 0.1;      // the rear axle's limit over the front's, less one
 };
 
@@ -38,6 +40,7 @@ struct FTuning
     double FrontStiffness = 1.0, RearStiffness = 1.0; // scales
     double FrontFriction = 1.0, RearFriction = 1.0;   // scales
     double FrontSpan = 1.0, RearSpan = 1.0;           // a graph's slip range, times the range it had
+    double FrontAskG = 0.0, RearAskG = 0.0;           // the limits it brings the axles to
     double FrontLimitG = 0.0, RearLimitG = 0.0;       // after
     int32 Iterations = 0;                             // Levenberg-Marquardt's, over every friction pass
     int32 Passes = 0;                                 // the friction passes
@@ -54,10 +57,31 @@ void AxleLimits(const FVehicle& V, double& OutFrontG, double& OutRearG);
 
 // The tuned wheel classes (McpVehicleWheels.cpp).
 
-/** Car with each tuned wheel's slip force and friction read from the class it was tuned from (PlaceTunedWheel's parent),
- *  so a compile tunes the car's own wheels whichever tuning it runs now: compiled again to the same target, it lands
- *  on the same wheels, where tuning the tuned ones would move them by what their names rounded off. */
+/** What a tuned wheel's class cannot give back, kept with its Blueprint (McpVehicleTuned.cpp): the grip limit its axle
+ *  was tuned to, before its name rounded the friction for it, and the Magic Formula its graph was made from, before the
+ *  tuning moved it, asked to TyreMaxDeg. */
+struct FTunedRecord
+{
+    double LimitG = 0.0;
+    bool bTyre = false;
+    FPacejka Tyre;
+    double TyreMaxDeg = 0.0;
+};
+void KeepTunedRecord(UBlueprint& Wheel, const FTunedRecord& Record);
+
+/** Car with each tuned wheel's slip force and friction read from the class it was tuned from (PlaceTunedWheel's parent)
+ *  and the tyre an earlier compile gave it put on again, so a compile tunes the car's own wheels and tyres whichever
+ *  tuning it runs now: compiled again to the same target, it lands on the same wheels, where tuning the tuned ones
+ *  would move them by what their names rounded off. */
 FCar TunedFrom(const FCar& Car);
+
+/** Into Targets the grip a tuning keeps when limitG asks for none: each axle's as Had, the car as read, holds it (the
+ *  very limit its tuned wheels were tuned to, where they hold it to within what their names round off), or, where the
+ *  call gives the axle a tyre (Tyres, ApplyTyres's report), as Car holds it on that tyre. */
+void KeepLimits(const FCar& Had, const FCar& Car, const TSharedPtr<FJsonObject>& Tyres, FTuneTargets& Targets);
+
+/** Whether Name ends in a tuning's _C<stiffness>_F<friction> or _G<graph tag>_F<friction>. */
+bool IsTunedName(const FString& Name);
 
 /** A tuned value at the precision its class name carries, so a class reused by name holds exactly the value asked. */
 double NamePrecision(double Value);
@@ -68,6 +92,7 @@ struct FTunedWheelPlace
     UClass* Parent = nullptr;
     FString Name;
     FString PackagePath;
+    FTunedRecord Record; // kept with the wheel when it is made
 };
 FTunedWheelPlace PlaceTunedWheel(UClass& Parent, const FString& Folder, const FWheel& W);
 
@@ -85,9 +110,10 @@ bool CanHoldTunedWheel(const FTunedWheelPlace& Place, const FWheel& W, FString& 
 UClass* TunedWheel(const FTunedWheelPlace& Place, const FWheel& W, bool& bOutMade, bool& bOutSaved, FString& Why, FString& Code);
 
 /** Where each of Car's tuned wheels goes (wheelClassPath, else its class's own folder), Planned (Car tuned) holding
- *  each wheel's values at the precision its class name carries: every place judged by CanHoldTunedWheel before any
- *  Blueprint is made, false with Why and Code at the first refused (CREATE_FAILED: a wheel class not loaded). */
-bool PlanTunedWheels(const TSharedPtr<FJsonObject>& Payload, const FCar& Car, FCar& Planned, TArray<FTunedWheelPlace>& Places, FString& Why, FString& Code);
+ *  each wheel's values at the precision its class name carries (a graph no further than rounding from the one the wheel
+ *  has is that one, KeepSameGraph): every place judged by CanHoldTunedWheel before any Blueprint is made, false with Why
+ *  and Code at the first refused (CREATE_FAILED: a wheel class not loaded). */
+bool PlanTunedWheels(const TSharedPtr<FJsonObject>& Payload, const FCar& Car, const FTuning& Tuning, FCar& Planned, TArray<FTunedWheelPlace>& Places, FString& Why, FString& Code);
 
 /** Points wheel setup Index of Movement at Class. */
 void SetWheelClass(UActorComponent& Movement, int32 Index, UClass* Class);

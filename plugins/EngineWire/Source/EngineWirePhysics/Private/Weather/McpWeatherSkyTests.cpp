@@ -6,7 +6,8 @@
 // from below; each flake is traced down from the sky plane and back up from the site, so the roof and the ceiling both
 // shelter the street under them, and the probe's flight, traced the same two ways, agrees. A sky box's inside, five
 // planes facing in round all the rest, is a sky dome: passed through, the sky plane inside it, nested ones found
-// outermost first; one that does not hold every other actor's footprint is none and covers the street, as do a plane
+// outermost first; one that does not hold every other actor's footprint, or whose top is nearer the rest than the sky
+// plane's 100 cm, is none and covers the street, as do a plane
 // facing down over all the rest (a ceiling: nothing round its sides) and a solid lid, met from above.
 
 #include "Weather/McpWeather.h"
@@ -190,6 +191,19 @@ bool FMcpWeatherSkyDomeTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("it sets the sky plane"), By == Sky);
         TestEqual(TEXT("100 cm over its top"), SkyZ, 5100.0, 1.0);
         TestEqual(TEXT("and covers the open street"), T.Exposure(WeatherTestOpen, SkyZ, Domes, Traces), 0.0);
+    }
+    {
+        const FWeatherTestWorld T;
+        const AActor* Low = T.Shell(FVector(0.0, 0.0, -2650.0), 3000.0);
+        if (!TestTrue(TEXT("a world of its own under a sky box whose top is 50 cm over the roof and the ceiling"), T.Ready() && Low))
+        {
+            return false;
+        }
+        const TArray<const AActor*> Domes = McpWeather::SkyDomes(*T.World, ECC_Visibility, {});
+        TestEqual(TEXT("a shell the sky plane would lie outside of is no dome"), Domes.Num(), 0);
+        const double SkyZ = McpWeather::SkyTop(*T.World, ECC_Visibility, 0.0, Domes, By);
+        TestEqual(TEXT("so the analysis finds the open street covered"), T.Exposure(WeatherTestOpen, SkyZ, Domes, Traces), 0.0);
+        TestEqual(TEXT("as the probe's flights, traced back up into the shell, do"), T.Probe(WeatherTestOpen, SkyZ), 0.0);
     }
     const FWeatherTestWorld T;
     const AActor* Lid = T.Place(T.Cube, FVector(0.0, 0.0, 2000.0), FRotator::ZeroRotator, FVector(100.0, 100.0, 0.1));

@@ -7,7 +7,7 @@
 // Partition, one file per actor) is the level's map's: it lies under a root, and is the caller's, when its map is, and
 // each root's __ExternalActors__ and __ExternalObjects__ mirrors are read with the root, also when gone from disk. A
 // file gone from disk is in the change while the provider reported it in this call and still holds it. A provider that
-// gives a state for none of the files is refused: nothing was judged.
+// gives a state for none of the files, or could not read them in this call, is refused: nothing was judged.
 
 #include "Preflight/McpPreflight.h"
 
@@ -157,6 +157,13 @@ bool ReadChange(FCall& Call, FString& OutWhy, FString& OutCode)
 	if (!Module.IsEnabled() || !Module.GetProvider().IsAvailable() || Module.GetProvider().GetName().ToString() != Out.Provider)
 	{
 		OutWhy = FString::Printf(TEXT("%s was turned off, disconnected or replaced while the states were read, so nothing could be judged: run this again."), *Out.Provider);
+		OutCode = TEXT("SOURCE_CONTROL_UNAVAILABLE");
+		return false;
+	}
+	if (!Call.Unanswered.IsEmpty())
+	{
+		OutWhy = FString::Printf(TEXT("%s could not read the files' states (%s), and what it knew of them before may be out of date, so nothing could be judged: put that right and run this again."),
+			*Out.Provider, *Call.Unanswered);
 		OutCode = TEXT("SOURCE_CONTROL_UNAVAILABLE");
 		return false;
 	}

@@ -108,11 +108,11 @@ bool HandleAuditFlight(UEngineWireSubsystem& Bridge, const FString& RequestId, c
     const FFlightAgain Again(*Director, *FlownBy(*Director));
     AuditLatent(Bridge, RequestId, TEXT("animation_physics audit_flight"), Input, [Socket, RequestId, Again](UEngineWireSubsystem& Self, FAuditRun& Run) {
         AActor* Aircraft = nullptr;
-        const AActor* Found = Again.Find(Aircraft);
+        FString Lost, LostCode;
+        const AActor* Found = Again.Find(Aircraft, Lost, LostCode);
         if (!Found)
         {
-            Self.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s or the aircraft it flies left the level before the audit finished: audit again."), *Again.DirectorLabel),
-                                     TEXT("ACTOR_NOT_FOUND"));
+            Self.SendAutomationError(Socket, RequestId, Lost + TEXT(": audit again."), LostCode);
             return;
         }
         Run.Report->SetStringField(TEXT("director"), Found->GetActorLabel());
@@ -213,10 +213,11 @@ bool HandleCompileFlight(UEngineWireSubsystem& Bridge, const FString& RequestId,
     AuditLatent(Bridge, RequestId, TEXT("animation_physics compile_flight"), Input, [Socket, RequestId, Payload, Report, Facts, Again](UEngineWireSubsystem& Self, FAuditRun& Run) {
         // found again by name: a Blueprint compile while the proof ran reinstances the placed director
         AActor* Flown = nullptr;
-        const AActor* Flier = Again.Find(Flown);
+        FString Lost, LostCode;
+        const AActor* Flier = Again.Find(Flown, Lost, LostCode);
         if (!Flier)
         {
-            Self.SendAutomationResponse(Socket, RequestId, false, TEXT("The flight director was written and placed, but the aircraft or its director left the level before the proof finished: compile again."), Report, TEXT("ACTOR_NOT_FOUND"));
+            Self.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("The flight director was written and placed, but %s: compile again."), *Lost), Report, LostCode);
             return;
         }
         const FString Verdict = GetJsonStringField(Run.Report, TEXT("verdict"));

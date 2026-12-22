@@ -145,10 +145,11 @@ TArray<FVector> SkyDirections(const FPrecip& Precip, int32 Count);
 
 /** The sky domes, outermost first: actors around the rest of every loaded level's registered geometry that blocks
  *  traces on Channel (Ignore's actors and the domes outside left out). A dome's footprint holds all the others', its
- *  top rises above theirs, over their middle a trace up meets its collision some way above them while the same trace
- *  down does not, and level traces from halfway up that gap meet it on every side: the inside of a one-sided sky
- *  sphere or sky box. Never a solid lid or one with double-sided collision, which a trace meets from above too, nor a
- *  plane or ceiling facing down over the rest, which no level trace from under it meets. */
+ *  top rises above theirs, over their middle a trace up meets its collision more than SkyMarginCm above them (the sky
+ *  plane lies inside it) while the same trace down does not, and level traces from halfway up that gap meet it on every
+ *  side: the inside of a one-sided sky sphere or sky box. Never a solid lid or one with double-sided collision, which a
+ *  trace meets from above too, nor a plane or ceiling facing down over the rest, which no level trace from under it
+ *  meets. */
 TArray<const AActor*> SkyDomes(const UWorld& World, int32 Channel, const TArray<const AActor*>& Ignore);
 
 /** The sky plane: SkyMarginCm above the highest of Top and every loaded level's registered geometry that blocks traces

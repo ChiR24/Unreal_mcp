@@ -148,7 +148,8 @@ bool HandleCompileVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId
     Targets.UndersteerDegPerG = GetJsonNumberField(Payload, TEXT("understeerDegPerG"), 1.0);
     Targets.LimitG = FMath::Max(0.0, GetJsonNumberField(Payload, TEXT("limitG"), 0.0));
     Targets.RearMargin = FMath::Clamp(GetJsonNumberField(Payload, TEXT("rearMarginPct"), 10.0), 0.0, 100.0) / 100.0;
-    // tuned from the wheels the car's tuned ones came from: compiled again to the same target, the same wheels
+    // tuned from the wheels the car's tuned ones came from, on the tyres it has: compiled again to the same target, the
+    // same wheels
     const FCar Had = Car;
     Car = TunedFrom(Had);
     TSharedPtr<FJsonObject> Tyres;
@@ -157,6 +158,7 @@ bool HandleCompileVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId
         Bridge.SendAutomationError(Socket, RequestId, Why, TEXT("INVALID_ARGUMENT"));
         return true;
     }
+    KeepLimits(Had, Car, Tyres, Targets);
     FTuning Tuning = TuneCar(Car, Targets);
     if (!Tuning.bOk)
     {
@@ -168,7 +170,7 @@ bool HandleCompileVehicle(UEngineWireSubsystem& Bridge, const FString& RequestId
     FDriverPlace DriverPlace;
     FCar Planned = Tuned(Car, Tuning);
     TArray<FTunedWheelPlace> Places;
-    if ((bKeep && !PlanDriver(*World, Payload, *Actor, DriverPlace, Why, Code)) || !PlanTunedWheels(Payload, Car, Planned, Places, Why, Code))
+    if ((bKeep && !PlanDriver(*World, Payload, *Actor, DriverPlace, Why, Code)) || !PlanTunedWheels(Payload, Car, Tuning, Planned, Places, Why, Code))
     {
         Bridge.SendAutomationError(Socket, RequestId, Why + TEXT(" Nothing was written: the car was left as it was."), Code);
         return true;

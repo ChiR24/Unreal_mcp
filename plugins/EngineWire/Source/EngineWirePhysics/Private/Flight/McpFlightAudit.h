@@ -53,16 +53,18 @@ struct FAuditRun
 bool ReadAudit(const AActor& Director, const TSharedPtr<FJsonObject>& Payload, TCHAR Category, FAuditInput& Out, FString& Why);
 
 /** A director and the aircraft it flies, as a latent reply finds them again: by weak pointer, else by label in the
- *  same editor world, since a Blueprint compile while the proof runs reinstances placed actors (McpFlightDirectors.cpp). */
+ *  same editor world, since a Blueprint compile while the proof runs reinstances placed actors, and still on the build
+ *  the proof read, since an undo or another compile meanwhile changes what the game flies (McpFlightDirectors.cpp). */
 struct FFlightAgain
 {
     FFlightAgain(AActor& InDirector, AActor& InAircraft);
-    /** The director, still flying the aircraft (OutAircraft); null when either left the level or another one is open. */
-    AActor* Find(AActor*& OutAircraft) const;
+    /** The director, still flying the aircraft (OutAircraft) on the build proved. Null with Why and Code: ACTOR_NOT_FOUND
+     *  when either left the level or another one is open, BUILD_MISMATCH when the level's compile was undone or replaced. */
+    AActor* Find(AActor*& OutAircraft, FString& Why, FString& Code) const;
 
     TWeakObjectPtr<UWorld> World;
     TWeakObjectPtr<AActor> Director, Aircraft;
-    FString DirectorLabel, AircraftLabel;
+    FString DirectorLabel, AircraftLabel, Build;
 };
 
 /** AuditAircraft on Input off the game thread, then Then on it as the request's latent reply. */

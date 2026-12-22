@@ -122,6 +122,13 @@ const testCases = [
   { scenario: 'COMPILE: the spin proof on the tuned car, to a sideslip bound of its own', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: 1.5, speedKmh: 80, rearMarginPct: 0, wheelClassPath: `${DIR}/Tuned`, proveKmh: 80, steerMax: 0.02, sideSlipMaxDeg: 0.5, proofSeconds: 60 }, expected: 'success', timeoutMs: 180000, assertions: [
     { path: `${R}.proof.spin.speedKmh`, equals: 80, label: 'proved at 80 km/h' },
     { path: `${R}.proof.spin.sideSlipMaxDeg`, equals: 0.5, label: 'against the bound given, not the default 10' }] },
+  { scenario: 'COMPILE: the front held to 1.2 g', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: 1.5, speedKmh: 80, limitG: 1.2, wheelClassPath: `${DIR}/Tuned` }, expected: 'success', timeoutMs: 60000, assertions: [
+    { path: `${R}.tuning.frontLimitG`, approximately: 1.2, tolerance: 0.002, label: 'the front axle at 1.2 g' },
+    { path: `${R}.tuning.rearLimitG`, approximately: 1.32, tolerance: 0.003, label: 'the rear 10% over it' }] },
+  { scenario: 'COMPILE: another balance with no limitG keeps the 1.2 g', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: 2, speedKmh: 80, wheelClassPath: `${DIR}/Tuned` }, expected: 'success', timeoutMs: 60000, assertions: [
+    { path: `${R}.proof.speeds.0.understeerDegPerG`, approximately: 2, tolerance: 0.01, label: 'the new gradient' },
+    { path: `${R}.tuning.frontLimitG`, approximately: 1.2, tolerance: 0.002, label: 'the grip the car had, not the 2 g its wheels came with' },
+    { path: `${R}.tuning.rearLimitG`, approximately: 1.32, tolerance: 0.003, label: 'and the rear\'s' }] },
   { scenario: 'ERROR: oversteer past its critical speed cannot be tuned', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: -5, speedKmh: 80 }, expected: 'error|NO_TUNING' },
   { scenario: 'Setup: more grip at the rear, so the car understeers at its limit', toolName: 'animation_physics', arguments: { action: 'configure_vehicle', actorName: CAR, wheelClassPath: `${DIR}/Wheels`, wheels: [{ boneName: 'WheelFL', steering: true }, { boneName: 'WheelFR', steering: true }, { boneName: 'WheelRL', friction: 3, drive: true }, { boneName: 'WheelRR', friction: 3, drive: true }] }, expected: 'success' },
   { scenario: 'PROVE: no held steering input up to a tenth of the full steering input spins it at 80 km/h', toolName: 'animation_physics', arguments: { action: 'audit_vehicle', actorName: CAR, speedsKmh: [80], proveKmh: 80, steerMax: 0.1, sideSlipMaxDeg: 10, proofSeconds: 900 }, expected: 'success', timeoutMs: 1200000, assertions: [
@@ -207,6 +214,17 @@ const testCases = [
     { path: `${R}.playTest.expect`, length: 2, label: 'one window per input' }] },
   { scenario: 'RUN: the staggered car, driven in the running game, holds each predicted turn within 8%', toolName: 'control_editor', arguments: { action: 'run_play_tests', ids: ['${captured:staggerTest}'] }, expected: 'success', timeoutMs: 600000, assertions: [
     { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
+  { scenario: 'COMPILE: the staggered car to another balance, no tyre and no limitG given: it keeps both tyres and its grip', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: 2.5, speedKmh: 60, staticLoadsN: '${captured:loads}', wheelClassPath: `${DIR}/Staggered` }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: `${R}.wheels.0.lateralSlipGraph`, equals: true, label: 'the front still on its tyre\'s graph' },
+    { path: `${R}.wheels.3.lateralSlipGraph`, equals: true, label: 'and the rear' },
+    { path: `${R}.wheels.0.wheelClassCreated`, equals: true, label: 'reshaped to the new balance' },
+    { path: `${R}.tuning.frontLimitG`, approximately: 0.9, tolerance: 0.002, label: 'the front axle still at 0.9 g' },
+    { path: `${R}.tuning.rearLimitG`, approximately: 0.99, tolerance: 0.003, label: 'the rear still 10% over it' },
+    { path: `${R}.proof.speeds.0.understeerDegPerG`, approximately: 2.5, tolerance: 0.02, label: '2.5 deg/g on the graphs Chaos runs' }] },
+  { scenario: 'COMPILE: back to the first balance, the same way: the very wheels of the first compile', toolName: 'animation_physics', arguments: { action: 'compile_vehicle', actorName: CAR, understeerDegPerG: 2, speedKmh: 60, staticLoadsN: '${captured:loads}', wheelClassPath: `${DIR}/Staggered` }, expected: 'success', timeoutMs: 300000, assertions: [
+    { path: `${R}.wheels.0.wheelClassCreated`, equals: false, label: 'the front wheels made then: tuned from the tyre, not from a graph already tuned' },
+    { path: `${R}.wheels.2.wheelClassCreated`, equals: false, label: 'and the rear' },
+    { path: `${R}.writtenBlueprints`, length: 0, label: 'nothing written' }] },
 
   { scenario: 'Setup: a second car of the same Blueprint, 400 m to the side', toolName: 'control_actor', arguments: { action: 'spawn', spawnKind: 'blueprint', blueprintPath: `${DIR}/BP_Car`, actorName: CAR_B, location: { x: 0, y: -10000, z: 100 } }, expected: 'success' },
   { scenario: 'Setup: the second car with the car mesh', toolName: 'inspect', arguments: { action: 'set_component_property', actorName: CAR_B, componentName: 'VehicleMesh', properties: { SkeletalMeshAsset: `${DIR}/SKM_Car.SKM_Car` } }, expected: 'success' },

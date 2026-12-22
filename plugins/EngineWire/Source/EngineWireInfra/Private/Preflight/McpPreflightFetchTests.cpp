@@ -4,10 +4,9 @@
 //   Worker: a batch of heads started from the game thread returns at once and is read on its worker, in order, each
 //   head once (two files no server has: each unread, with why), and the batch then says it is finished.
 //   Deadline: a batch whose deadline has passed reads nothing and finishes.
-//   Quit: the editor's quit lets go of a worker only while it is inside a provider's fetch. A batch reading its own
-//   files is waited for to its end; one whose fetch hangs (a server that stopped answering) is let go of once the wait
-//   is up, and when that fetch comes back at last its worker does nothing more: no head read, never finished (it
-//   sleeps until the process ends, as it would during a real quit).
+//   Quit: the editor's quit lets go of a worker only while it is inside a provider's fetch; a batch reading its own
+//   files is waited for to its end. (A worker let go of sleeps until the process ends, so none is made here.)
+//   Folder: a download left by such a quit is deleted once it is a day old, and one in progress is not.
 
 #include "Preflight/McpPreflight.h"
 #include "Preflight/McpPreflightFetchWorker.h"
@@ -16,7 +15,6 @@
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
-#include "ISourceControlRevision.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -37,39 +35,6 @@ TArray<FHeadRead> ReadAll(FHeadBatch& Batch, double Seconds)
 	All.Append(Batch.Take());
 	return All;
 }
-
-// A provider's revision whose fetch does not come back until bRelease is set: a server that stopped answering.
-class FStalledRevision final : public ISourceControlRevision
-{
-public:
-	virtual bool Get(FString&, EConcurrency::Type) const override
-	{
-		bEntered = true;
-		while (!bRelease.load())
-		{
-			FPlatformProcess::Sleep(0.01f);
-		}
-		return false;
-	}
-	virtual bool GetAnnotated(TArray<FAnnotationLine>&) const override { return false; }
-	virtual bool GetAnnotated(FString&) const override { return false; }
-	virtual const FString& GetFilename() const override { return Text; }
-	virtual int32 GetRevisionNumber() const override { return 1; }
-	virtual const FString& GetRevision() const override { return Text; }
-	virtual const FString& GetDescription() const override { return Text; }
-	virtual const FString& GetUserName() const override { return Text; }
-	virtual const FString& GetClientSpec() const override { return Text; }
-	virtual const FString& GetAction() const override { return Text; }
-	virtual TSharedPtr<ISourceControlRevision, ESPMode::ThreadSafe> GetBranchSource() const override { return nullptr; }
-	virtual const FDateTime& GetDate() const override { return Date; }
-	virtual int32 GetCheckInIdentifier() const override { return 1; }
-	virtual int32 GetFileSize() const override { return 0; }
-
-	mutable std::atomic<bool> bEntered{false};
-	std::atomic<bool> bRelease{false};
-	FString Text = TEXT("1");
-	FDateTime Date;
-};
 } // namespace McpPreflight::PreflightFetchTesting
 
 bool FMcpPreflightFetchTest::RunTest(const FString& Parameters)
@@ -118,22 +83,15 @@ bool FMcpPreflightFetchTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("quit: a batch reading files of its own is waited for to its end"), Own->bFinished.load() && !Own->LetGo());
 	}
 	{
-		const TSharedRef<FStalledRevision, ESPMode::ThreadSafe> Stalled = MakeShared<FStalledRevision, ESPMode::ThreadSafe>();
-		TArray<FHeadJob> Hanging;
-		Hanging.Add({1, Files[0], FString(TEXT("/Game/Stalled")), Stalled, EConcurrency::Asynchronous});
-		const TSharedRef<FHeadBatch> Hung = StartHeadBatch(MoveTemp(Hanging), FPlatformTime::Seconds() + 60.0, Folder);
-		const double Until = FPlatformTime::Seconds() + 30.0;
-		while (!Stalled->bEntered.load() && FPlatformTime::Seconds() < Until)
-		{
-			FPlatformProcess::Sleep(0.01f);
-		}
-		const double Before = FPlatformTime::Seconds();
-		EndHeadBatches({Hung}, 0.2);
-		const double Took = FPlatformTime::Seconds() - Before;
-		TestTrue(FString::Printf(TEXT("quit: a hung fetch is let go of once the wait is up (%.2f s)"), Took), Stalled->bEntered.load() && Took < 5.0 && !Hung->bFinished.load());
-		Stalled->bRelease = true;
-		FPlatformProcess::Sleep(0.5f);
-		TestTrue(TEXT("quit: the fetch back at last, its worker does nothing more"), Hung->Take().IsEmpty() && !Hung->bFinished.load());
+		// a download a quit let go of, two days old, and one just begun (by another editor on the project)
+		const FString Left = Folder / TEXT("HeadLeftover.uasset"), Fresh = Folder / TEXT("HeadFresh.uasset");
+		FFileHelper::SaveStringToFile(TEXT("half a package"), *Left);
+		FFileHelper::SaveStringToFile(TEXT("half a package"), *Fresh);
+		IFileManager::Get().SetTimeStamp(*Left, FDateTime::UtcNow() - FTimespan::FromDays(2.0));
+		HeadsFolder();
+		TestFalse(TEXT("folder: a download left two days ago is deleted"), FPaths::FileExists(Left));
+		TestTrue(TEXT("folder: one just begun is kept"), FPaths::FileExists(Fresh));
+		Files.Add(Fresh);
 	}
 	for (const FString& File : Files)
 	{

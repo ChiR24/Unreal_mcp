@@ -171,7 +171,18 @@ bool SvnHeadReferences(const FString& Svn, const FString& File, const FString& F
 FString HeadsFolder()
 {
 	const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("EngineWire/Preflight"));
-	IFileManager::Get().MakeDirectory(*Folder, true);
+	IFileManager& Files = IFileManager::Get();
+	Files.MakeDirectory(*Folder, true);
+	TArray<FString> Left;
+	Files.FindFiles(Left, *(Folder / TEXT("*")), true, false);
+	for (const FString& Name : Left)
+	{
+		const FString File = Folder / Name;
+		if (FDateTime::UtcNow() - Files.GetTimeStamp(*File) > FTimespan::FromDays(1.0))
+		{
+			Files.Delete(*File, false, true, true);
+		}
+	}
 	return Folder;
 }
 } // namespace McpPreflight

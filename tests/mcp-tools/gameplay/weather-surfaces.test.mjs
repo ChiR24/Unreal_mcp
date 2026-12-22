@@ -212,7 +212,7 @@ const testCases = [
 
   // a sky sphere 160 m in radius around the whole level, its normals turned in
   { scenario: 'Setup: a sphere 160 m in radius round the level', toolName: 'manage_geometry', arguments: { action: 'create_sphere', name: DOME_MESH, radius: 16000, location: { x: 0, y: Y, z: 0 } }, expected: 'success' },
-  { scenario: 'Setup: turned inside out, so it faces in as a sky dome does', toolName: 'manage_geometry', arguments: { action: 'optimize_mesh', optimization: 'flip_normals', actorName: DOME_MESH }, expected: 'success' },
+  { scenario: 'Setup: turned inside out, so it faces in as a sky dome does', toolName: 'manage_geometry', arguments: { action: 'flip_normals', actorName: DOME_MESH }, expected: 'success' },
   { scenario: 'Setup: baked to a static mesh whose collision is its own one-sided triangles', toolName: 'manage_geometry', arguments: { action: 'convert_to_static_mesh', actorName: DOME_MESH, outputPath: `${DIR}/SM_SkyDome`, collision: 'complex' }, expected: 'success' },
   { scenario: 'Setup: the sky dome placed round the level', toolName: 'control_actor', arguments: { action: 'spawn', classPath: `${DIR}/SM_SkyDome`, actorName: DOME, location: { x: 0, y: Y, z: 0 } }, expected: 'success' },
   { scenario: 'Setup: the sphere it was baked from taken away', toolName: 'control_actor', arguments: { action: 'delete', actorName: DOME_MESH }, expected: 'success' },
@@ -234,6 +234,10 @@ const testCases = [
     { path: `${R}.results.0.verdict`, equals: 'pass', label: 'pass' }] },
   { scenario: 'Cleanup: the domed street\'s test', toolName: 'control_editor', arguments: { action: 'delete_play_test', id: '${captured:domedTest}' }, expected: 'success|not found' },
   ...[0, 1, 2].map(i => ({ scenario: `Cleanup: domed street probe ${i}`, toolName: 'control_actor', arguments: { action: 'delete', actorName: `WProbeD_${ts}_${i}` }, expected: 'success|not found' })),
+  { scenario: 'AUDIT: the sky dome laid alone: the sky plane still lies over the street\'s bridge, inside it', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: [DOME], precipitation: 'snow', rateMmH: 2, hours: 2, ...SAMPLE }, expected: 'success', timeoutMs: 600000, assertions: [
+    { path: `${R}.skyDomes`, includes: DOME, label: 'found as a sky dome' },
+    { path: `${R}.skySetBy`, equals: BRIDGE, label: 'the bridge deck sets the sky plane' },
+    { path: `${R}.skyZ`, lte: 1000, label: 'not the dome\'s own top' }] },
   { scenario: 'Cleanup: the sky dome', toolName: 'control_actor', arguments: { action: 'delete', actorName: DOME }, expected: 'success' },
   { scenario: 'ERROR: a one-second budget for 4096 rays a sample over 2 cm sites runs out, and nothing is laid', toolName: 'animation_physics', arguments: { action: 'audit_weather_surfaces', actorNames: [FLOOR], precipitation: 'snow', rays: 4096, siteCm: 2, minSiteCm: 1, maxSites: 400000, budgetSeconds: 1 }, expected: 'error|WEATHER_TIMEOUT', timeoutMs: 600000, assertions: [
     { path: 'structuredContent.message', includes: 'budgetSeconds', label: 'names the limit' }] },

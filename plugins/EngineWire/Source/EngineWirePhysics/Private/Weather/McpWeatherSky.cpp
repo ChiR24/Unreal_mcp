@@ -117,7 +117,8 @@ bool Holds(const FBox& Own, const FBox& Of)
 }
 
 // Whether Rest[K], whose footprint holds all the others', is a sky dome round them: it rises above them; over their
-// middle a trace up meets its collision some way above them while the same trace down does not; and level traces from
+// middle a trace up meets its collision higher above them than the sky plane may lie (SkyMarginCm, so the plane is
+// inside it and a flake traced back up never meets it) while the same trace down does not; and level traces from
 // halfway up that gap meet it on every side, out past its footprint. That is the inside of a one-sided shell round
 // them, a sky sphere or a sky box. A solid lid or a sky box with simple collision is met from above too, and a plane
 // facing down over them (a ceiling, a lone room's with nothing else in the level) is met by no level trace from under
@@ -145,9 +146,9 @@ bool IsDome(const TArray<FBlocker>& Rest, int32 K, ECollisionChannel Traced)
         return false;
     }
     const double TopZ = FMath::Lerp(Low.Z, High.Z, Up);
-    if (TopZ <= Low.Z)
+    if (TopZ <= Low.Z + SkyMarginCm)
     {
-        return false; // resting on them, as a ceiling on its walls
+        return false; // resting on them or close over them, as a ceiling on its walls
     }
     const FVector Mid(Low.X, Low.Y, 0.5 * (Low.Z + TopZ));
     const FVector Sides[4] = {FVector(Own.Max.X + SkyMarginCm, Mid.Y, Mid.Z), FVector(Own.Min.X - SkyMarginCm, Mid.Y, Mid.Z),

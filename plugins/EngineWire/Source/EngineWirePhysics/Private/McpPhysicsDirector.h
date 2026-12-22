@@ -184,6 +184,10 @@ void StampLevelBuild(AActor& Director, const TCHAR* Prefix);
  *  written before the check). False with Why otherwise, for a read that proves what the director runs. */
 bool LevelHoldsBuild(const AActor& Director, const TCHAR* Prefix, FString& Why);
 
+/** The build the level holds for the placed Director (its <Prefix>LevelBuild; empty for a recipe written before it), so
+ *  a proof that ran off the game thread can tell the compile it read from another made since. */
+FString LevelBuild(const AActor& Director, const TCHAR* Prefix);
+
 /** The placed actor of Class whose label (or object name) is Name, in a level the caller may see; null when none. */
 AActor* Placed(UWorld& World, UClass* Class, const FString& Name);
 
