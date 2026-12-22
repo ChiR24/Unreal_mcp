@@ -1,5 +1,5 @@
 // Code that one supported compiler accepts and another rejects. The local build is UE 5.8 on Windows (MSVC in strict
-// conformance mode), so none of these show up there; each one fails a build elsewhere:
+// conformance mode), so all but the last pass there; each one fails a build elsewhere:
 //
 // - clang's -Wcomment, an error under -Werror (macOS builds): a '/*' inside a block comment, or a // comment whose
 //   line ends in a backslash (the comment swallows the next line). "Config/*.ini" in a doc comment broke a macOS build.
@@ -11,6 +11,8 @@
 //   CoreServices in every translation unit, so a helper named Handle in an anonymous namespace is ambiguous with
 //   MacTypes.h's `typedef Ptr* Handle` wherever it is called from outside that namespace (a member function, a named
 //   namespace). Names a named namespace or a class declares are safe.
+// - Several static members in one declaration of a class exported from its module: MSVC refuses the second (C2487), clang
+//   takes it. This one fails here, on Windows, and passes on a Linux build.
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
@@ -206,6 +208,24 @@ describe('plugin source compiles on every supported compiler', () => {
       expect(declaredName(header), header).toBe('Handle');
     }
     expect(declaredName('bool operator<(const FKey& A, const TArray<TArray<int32>>& B)')).toBeUndefined();
+  });
+
+  it('declares the static members of an exported class one to a declaration (MSVC C2487)', () => {
+    const hits: Hit[] = [];
+    for (const { file, code } of lexed) {
+      for (const exported of code.matchAll(/\b(?:class|struct)\s+[A-Z][A-Z0-9]*_API\s+\w+[^;{()]*\{/gu)) {
+        const start = exported.index + exported[0].length;
+        let end = start;
+        for (let depth = 1; end < code.length && depth > 0; end += 1) {
+          if (code[end] === '{') depth += 1;
+          else if (code[end] === '}') depth -= 1;
+        }
+        for (const list of code.slice(start, end).matchAll(/\bstatic\s+(?:constexpr|const|inline)\b[^;(){}<>]*=[^;(){}<>]*,\s*(\w+)\s*(?:=|;)/gu)) {
+          hits.push({ file, line: lineOf(code, start + list.index), text: `${list[1]} shares a declaration with another static member` });
+        }
+      }
+    }
+    expect(hits).toEqual([]);
   });
 
   it('declares no file-scope name that macOS declares in the global namespace', () => {

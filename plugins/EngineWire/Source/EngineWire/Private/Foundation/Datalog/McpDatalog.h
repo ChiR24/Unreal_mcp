@@ -230,7 +230,9 @@ private:
 	// characters of text one step reads, copies, compares or hashes, CallSteps a functor called (and one more for each
 	// argument it is handed), ConvertSteps a number written as text or read back from it, PlanSteps the variables a
 	// literal needs and binds listed.
-	static constexpr int64 JoinSteps = 8, RoundSteps = 32, InsertSteps = 8, TextChars = 8, CallSteps = 2, ConvertSteps = 48, PlanSteps = 4;
+	// One to a declaration: MSVC refuses the second of a list in a class exported from its module (C2487).
+	static constexpr int64 JoinSteps = 8; static constexpr int64 RoundSteps = 32; static constexpr int64 InsertSteps = 8; static constexpr int64 TextChars = 8;
+	static constexpr int64 CallSteps = 2; static constexpr int64 ConvertSteps = 48; static constexpr int64 PlanSteps = 4;
 	struct FLeft
 	{
 		int64 Steps = 0;
