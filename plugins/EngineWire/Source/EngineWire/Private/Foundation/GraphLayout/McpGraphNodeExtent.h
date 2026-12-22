@@ -25,7 +25,14 @@ inline constexpr float NodeMinWidth = 224.0f;
 inline constexpr float NodeCharWidth = 9.0f;
 inline constexpr float NodeTitlePadding = 64.0f;
 
-inline void EstimateNodeExtent(const UEdGraphNode& Node, float& OutWidth, float& OutHeight)
+/** From the title, which the node formats anew on every ask (a call node reads its function's metadata for it). */
+inline float EstimateNodeWidth(const UEdGraphNode& Node)
+{
+	const FString Title = Node.GetNodeTitle(ENodeTitleType::ListView).ToString();
+	return FMath::Max(NodeMinWidth, Title.Len() * NodeCharWidth + NodeTitlePadding);
+}
+
+inline float EstimateNodeHeight(const UEdGraphNode& Node)
 {
 	int32 InputRows = 0;
 	int32 OutputRows = 0;
@@ -44,11 +51,29 @@ inline void EstimateNodeExtent(const UEdGraphNode& Node, float& OutWidth, float&
 			++OutputRows;
 		}
 	}
-	const int32 Rows = FMath::Max(InputRows, OutputRows);
-	const FString Title = Node.GetNodeTitle(ENodeTitleType::ListView).ToString();
-	OutWidth = FMath::Max(NodeMinWidth, Title.Len() * NodeCharWidth + NodeTitlePadding);
-	OutHeight = NodeTitleHeight + Rows * NodePinRowHeight;
+	return NodeTitleHeight + FMath::Max(InputRows, OutputRows) * NodePinRowHeight;
 }
+
+inline void EstimateNodeExtent(const UEdGraphNode& Node, float& OutWidth, float& OutHeight)
+{
+	OutWidth = EstimateNodeWidth(Node);
+	OutHeight = EstimateNodeHeight(Node);
+}
+
+// Each node's estimated width, its title read once. Keep one for as long as nodes only move: placing the
+// nodes of a large graph asked every title again for every place it tried, and took minutes.
+class FNodeWidths
+{
+public:
+	float Of(const UEdGraphNode& Node)
+	{
+		const float* Known = Widths.Find(&Node);
+		return Known ? *Known : Widths.Add(&Node, EstimateNodeWidth(Node));
+	}
+
+private:
+	TMap<const UEdGraphNode*, float> Widths;
+};
 
 /** Distance kept between a new node and its neighbours when refusing a stack. */
 inline constexpr float NodeOverlapPadding = 24.0f;
@@ -76,7 +101,7 @@ struct FGraphNodeOccupant
 // merely touch edges still pass but anything a reader would call "stacked" is
 // refused.
 inline bool CheckGraphNodeOverlap(
-	const UEdGraph* Graph, float NewX, float NewY, float NewW, float NewH,
+	const UEdGraph* Graph, float NewX, float NewY, float NewW, float NewH, FNodeWidths& Widths,
 	TArray<FGraphNodeOccupant>& OutOverlapping, float Padding = NodeOverlapPadding,
 	const UEdGraphNode* IgnoreNode = nullptr)
 {
@@ -99,25 +124,22 @@ inline bool CheckGraphNodeOverlap(
 		{
 			continue;
 		}
-		float OtherW = 0.0f;
-		float OtherH = 0.0f;
-		EstimateNodeExtent(*Other, OtherW, OtherH);
 		const float OtherLeft = static_cast<float>(Other->NodePosX);
 		const float OtherTop = static_cast<float>(Other->NodePosY);
-		const bool bSeparated =
-			NewRight <= OtherLeft || OtherLeft + OtherW <= NewX ||
-			NewBottom <= OtherTop || OtherTop + OtherH <= NewY;
-		if (!bSeparated)
+		const float OtherH = EstimateNodeHeight(*Other);
+		// The width last, so a title is read only for a node beside the new box.
+		if (NewRight <= OtherLeft || NewBottom <= OtherTop || OtherTop + OtherH <= NewY ||
+			OtherLeft + Widths.Of(*Other) <= NewX)
 		{
-			FGraphNodeOccupant Occupant;
-			Occupant.Title = Other->GetNodeTitle(ENodeTitleType::ListView).ToString();
-			Occupant.Name = Other->GetName();
-			Occupant.X = Other->NodePosX;
-			Occupant.Y = Other->NodePosY;
-			Occupant.Width = OtherW;
-			Occupant.Height = OtherH;
-			OutOverlapping.Add(Occupant);
+			continue;
 		}
+		FGraphNodeOccupant& Occupant = OutOverlapping.AddDefaulted_GetRef();
+		Occupant.Title = Other->GetNodeTitle(ENodeTitleType::ListView).ToString();
+		Occupant.Name = Other->GetName();
+		Occupant.X = Other->NodePosX;
+		Occupant.Y = Other->NodePosY;
+		Occupant.Width = Widths.Of(*Other);
+		Occupant.Height = OtherH;
 	}
 	return OutOverlapping.Num() > 0;
 }
@@ -139,8 +161,9 @@ inline FString AddNodePlacementFields(const TSharedPtr<FJsonObject>& Result, con
 	Result->SetNumberField(TEXT("estimatedWidth"), Width);
 	Result->SetNumberField(TEXT("estimatedHeight"), Height);
 
+	FNodeWidths Widths;
 	TArray<FGraphNodeOccupant> Occupants;
-	if (!CheckGraphNodeOverlap(Node.GetGraph(), Node.NodePosX, Node.NodePosY, Width, Height, Occupants, 0.0f, &Node))
+	if (!CheckGraphNodeOverlap(Node.GetGraph(), Node.NodePosX, Node.NodePosY, Width, Height, Widths, Occupants, 0.0f, &Node))
 	{
 		return FString();
 	}
@@ -168,55 +191,8 @@ inline FString AddNodePlacementFields(const TSharedPtr<FJsonObject>& Result, con
 // placed in a crowded event row 24 piles along, then to the far right edge of the graph.
 // PreferDX (+1 right, -1 left, 0 either): a slot on the other side is taken only when the preferred
 // side has none within 4 more rings; a node run by a Branch landed up-left of it in a zig-zag chain.
-inline bool FindNearestFreeSlot(const UEdGraph* Graph, float X, float Y, float W, float H,
-	const UEdGraphNode* IgnoreNode, float& OutX, float& OutY, int32 PreferDX = 0)
-{
-	constexpr float Step = 48.0f;
-	constexpr int32 MaxRings = 40;
-	constexpr int32 OtherSideGraceRings = 4;
-	struct FPick { int32 Distance = MAX_int32; float PosX = 0.0f; float PosY = 0.0f; };
-	TArray<FGraphNodeOccupant> Scratch;
-	FPick Fallback;
-	int32 FallbackRing = 0;
-	for (int32 Ring = 1; Graph != nullptr && Ring <= MaxRings; ++Ring)
-	{
-		FPick Same, Other;
-		for (int32 DX = -Ring; DX <= Ring; ++DX)
-		{
-			for (int32 DY = -Ring; DY <= Ring; ++DY)
-			{
-				const int32 Distance = DX * DX + DY * DY;
-				FPick& Pick = PreferDX * DX < 0 ? Other : Same;
-				if (FMath::Max(FMath::Abs(DX), FMath::Abs(DY)) == Ring && Distance < Pick.Distance &&
-					!CheckGraphNodeOverlap(Graph, X + DX * Step, Y + DY * Step, W, H, Scratch, NodeOverlapPadding, IgnoreNode))
-				{
-					Pick = FPick{Distance, X + DX * Step, Y + DY * Step};
-				}
-			}
-		}
-		if (Same.Distance != MAX_int32)
-		{
-			OutX = Same.PosX;
-			OutY = Same.PosY;
-			return true;
-		}
-		if (Other.Distance != MAX_int32 && FallbackRing == 0)
-		{
-			Fallback = Other;
-			FallbackRing = Ring;
-		}
-		if (FallbackRing != 0 && Ring >= FallbackRing + OtherSideGraceRings)
-		{
-			break;
-		}
-	}
-	if (FallbackRing != 0)
-	{
-		OutX = Fallback.PosX;
-		OutY = Fallback.PosY;
-	}
-	return FallbackRing != 0;
-}
+bool FindNearestFreeSlot(const UEdGraph* Graph, float X, float Y, float W, float H, FNodeWidths& Widths,
+	const UEdGraphNode* IgnoreNode, float& OutX, float& OutY, int32 PreferDX = 0);
 
 // Packs the refusal payload for NODE_OVERLAP: the requested slot, every
 // occupant (title, object name and full coordinates), and two suggested free
@@ -251,7 +227,8 @@ inline TSharedPtr<FJsonObject> BuildNodeOverlapDetails(
 	int32 SuggestedY = FMath::CeilToInt(NewY);
 	float FreeX = 0.0f;
 	float FreeY = 0.0f;
-	const bool bNearest = FindNearestFreeSlot(Graph, NewX, NewY, NewW, NewH, IgnoreNode, FreeX, FreeY);
+	FNodeWidths Widths;
+	const bool bNearest = FindNearestFreeSlot(Graph, NewX, NewY, NewW, NewH, Widths, IgnoreNode, FreeX, FreeY);
 	if (bNearest)
 	{
 		SuggestedX = FMath::RoundToInt(FreeX);

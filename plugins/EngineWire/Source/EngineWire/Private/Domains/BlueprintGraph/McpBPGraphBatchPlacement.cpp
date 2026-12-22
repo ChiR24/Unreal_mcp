@@ -60,12 +60,9 @@ struct FAnchor
 
 // Right of what runs it, below-left of what reads it, left of what it runs, right of what feeds it.
 // A node still waiting to be settled is no anchor: it sits on the grid.
-FAnchor AnchorBeside(const UEdGraphNode& Node, const TSet<const UEdGraphNode*>& Unsettled)
+FAnchor AnchorBeside(const UEdGraphNode& Node, const TSet<const UEdGraphNode*>& Unsettled, McpGraphLayout::FNodeWidths& Widths)
 {
     constexpr float Gap = 80.0f;
-    float Width = 0.0f;
-    float Height = 0.0f;
-    McpGraphLayout::EstimateNodeExtent(Node, Width, Height);
     FAnchor Best;
     int32 PendingRank = MAX_int32;
     for (const UEdGraphPin* Pin : Node.Pins)
@@ -89,12 +86,10 @@ FAnchor AnchorBeside(const UEdGraphNode& Node, const TSet<const UEdGraphNode*>& 
             {
                 continue;
             }
-            float OtherW = 0.0f;
-            float OtherH = 0.0f;
-            McpGraphLayout::EstimateNodeExtent(*Other, OtherW, OtherH);
             Best.Rank = Rank;
-            Best.X = Rank == 0 || Rank == 3 ? Other->NodePosX + OtherW + Gap : Other->NodePosX - Width - Gap;
-            Best.Y = Rank == 1 ? Other->NodePosY + OtherH + Gap : Other->NodePosY;
+            Best.X = Rank == 0 || Rank == 3 ? Other->NodePosX + Widths.Of(*Other) + Gap
+                                            : Other->NodePosX - Widths.Of(Node) - Gap;
+            Best.Y = Rank == 1 ? Other->NodePosY + McpGraphLayout::EstimateNodeHeight(*Other) + Gap : Other->NodePosY;
         }
     }
     Best.bBetterPending = PendingRank < Best.Rank;
@@ -242,6 +237,7 @@ TArray<UEdGraphNode*> SettleAutoPlacedNodes(UBlueprint* Blueprint, const FBatchS
             Unsettled.Add(Node);
         }
     }
+    McpGraphLayout::FNodeWidths Widths; // from here on nodes only move
     // A node waits while the neighbour it belongs beside has not settled: a pure node went beside the
     // far-left variable it reads (x 8494) when the Branch reading it settled later (x 10134). A pass that
     // settles nothing lets one node take its best settled neighbour, then the waiting resumes.
@@ -251,14 +247,13 @@ TArray<UEdGraphNode*> SettleAutoPlacedNodes(UBlueprint* Blueprint, const FBatchS
         for (int32 Index = 0; Index < Pending.Num() && !(bRelax && bMoved); ++Index)
         {
             UEdGraphNode* Node = Pending[Index];
-            const FAnchor Anchor = AnchorBeside(*Node, Unsettled);
+            const FAnchor Anchor = AnchorBeside(*Node, Unsettled, Widths);
             if (Anchor.bBetterPending && !bRelax)
             {
                 continue;
             }
-            float Width = 0.0f;
-            float Height = 0.0f;
-            McpGraphLayout::EstimateNodeExtent(*Node, Width, Height);
+            const float Width = Widths.Of(*Node);
+            const float Height = McpGraphLayout::EstimateNodeHeight(*Node);
             float X = Anchor.X;
             float Y = Anchor.Y;
             // A taken spot stays on the anchor's side: right of what runs or feeds the node, left of what
@@ -266,9 +261,9 @@ TArray<UEdGraphNode*> SettleAutoPlacedNodes(UBlueprint* Blueprint, const FBatchS
             const int32 PreferDX = Anchor.Rank == 0 || Anchor.Rank == 3 ? 1 : -1;
             TArray<McpGraphLayout::FGraphNodeOccupant> Occupants;
             if (Anchor.Rank == MAX_int32 ||
-                (McpGraphLayout::CheckGraphNodeOverlap(Node->GetGraph(), X, Y, Width, Height, Occupants,
+                (McpGraphLayout::CheckGraphNodeOverlap(Node->GetGraph(), X, Y, Width, Height, Widths, Occupants,
                                                        McpGraphLayout::NodeOverlapPadding, Node) &&
-                 !McpGraphLayout::FindNearestFreeSlot(Node->GetGraph(), Anchor.X, Anchor.Y, Width, Height, Node, X, Y, PreferDX)))
+                 !McpGraphLayout::FindNearestFreeSlot(Node->GetGraph(), Anchor.X, Anchor.Y, Width, Height, Widths, Node, X, Y, PreferDX)))
             {
                 continue;
             }
