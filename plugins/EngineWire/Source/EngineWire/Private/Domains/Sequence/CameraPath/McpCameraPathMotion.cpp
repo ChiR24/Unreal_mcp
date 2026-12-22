@@ -6,22 +6,18 @@
 // the level, so its rendered surface (the spatial core's winding numbers and nearest distances) and its collision (a
 // sphere of the clearance, the sight lines) are measured in place, in the same terms as the still level's. What the
 // sequence changes otherwise near the path (spawns, shows or hides, or moves a part of on its own) is not played here,
-// and is named as not measured.
+// and is named as not measured (McpCameraPathParts.cpp).
 #include "Domains/Sequence/CameraPath/McpCameraPathScene.h"
 
-#include "Components/MeshComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/ControlActor/Placement/McpPlacementMount.h"
+#include "Domains/Sequence/CameraPath/McpCameraPathParts.h"
 #include "Domains/Sequence/Cinematics/McpSeqCine.h"
 #include MCP_HIT_RESULT_HEADER
 #include "GameFramework/Actor.h"
 #include "LevelSequence.h"
 #include "MovieScene.h"
-#include "MovieScenePossessable.h"
-#include "MovieSceneSpawnable.h"
-#include "Tracks/MovieScene3DTransformTrack.h"
-#include "Tracks/MovieSceneVisibilityTrack.h"
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
 #include "Domains/Geometry/Spatial/McpSpatialMeshes.h"
 #endif
@@ -42,81 +38,6 @@ FVector Carried(const FTransform& Rest, const FTransform& Pose, const FVector& L
 double Shrink(const FTransform& Rest, const FTransform& Pose)
 {
     return FMath::Max(Pose.GetMinimumAxisScale(), 1e-3) / FMath::Max(Rest.GetMaximumAxisScale(), 1e-3);
-}
-
-// Whether Track plays a section within Playback.
-bool PlaysIn(const UMovieSceneTrack* Track, const TRange<FFrameNumber>& Playback)
-{
-    if (!Track || Track->IsEvalDisabled())
-    {
-        return false;
-    }
-    for (const UMovieSceneSection* Section : Track->GetAllSections())
-    {
-        if (Section && Section->IsActive() && !TRange<FFrameNumber>::Intersection(Section->GetRange(), Playback).IsEmpty())
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
-// The actors the sequence changes in a way not played here, and what hangs below them: one it spawns, one it shows or
-// hides (a visibility track on it or a part of it), and one a part of which it moves on its own (a transform track on a
-// component's binding). Its own transform track is played (FindMoved).
-TArray<AActor*> ChangedUnplayed(ULevelSequence& Sequence, UWorld& World)
-{
-    UMovieScene& Movie = *Sequence.GetMovieScene();
-    const TRange<FFrameNumber> Playback = Movie.GetPlaybackRange();
-    TArray<AActor*> Out;
-    for (const FMovieSceneBinding& Bound : AsConst(Movie).GetBindings())
-    {
-        const FMovieScenePossessable* Possessable = Movie.FindPossessable(Bound.GetObjectGuid());
-        const bool bPart = Possessable && Possessable->GetParent().IsValid();
-        bool bChanges = Movie.FindSpawnable(Bound.GetObjectGuid()) != nullptr;
-        for (const UMovieSceneTrack* Track : Bound.GetTracks())
-        {
-            bChanges |= Track && (Track->IsA<UMovieSceneVisibilityTrack>() || (bPart && Track->IsA<UMovieScene3DTransformTrack>())) && PlaysIn(Track, Playback);
-        }
-        TArray<UObject*, TInlineAllocator<1>> Objects;
-        if (bChanges)
-        {
-            McpSequenceCinematics::LocateBindingObjects(&Sequence, Bound.GetObjectGuid(), &World, Objects);
-        }
-        for (UObject* Object : Objects)
-        {
-            const UActorComponent* Part = Cast<UActorComponent>(Object);
-            if (AActor* Actor = Part ? Part->GetOwner() : Cast<AActor>(Object))
-            {
-                Out.AddUnique(Actor);
-            }
-        }
-    }
-    for (int32 Index = 0; Index < Out.Num(); ++Index)
-    {
-        TArray<AActor*> Below;
-        Out[Index]->GetAttachedActors(Below);
-        for (AActor* Child : Below)
-        {
-            Out.AddUnique(Child);
-        }
-    }
-    return Out;
-}
-
-// The box of Actor's mesh parts that may draw in game, shown now or not (a sequence may show what the editor hides).
-FBox MeshBounds(const AActor& Actor)
-{
-    FBox Box(ForceInit);
-    TInlineComponentArray<UMeshComponent*> Parts(&Actor);
-    for (const UMeshComponent* Part : Parts)
-    {
-        if (Part->IsRegistered() && !Part->IsEditorOnly())
-        {
-            Box += Part->Bounds.GetBox();
-        }
-    }
-    return Box;
 }
 } // namespace
 
@@ -164,6 +85,12 @@ void FScene::MeasureMoved(const FBox& Region, TArray<FString>& OutWhy)
     const FFrameRate Display = Movie->GetDisplayRate(), Ticks = Movie->GetTickResolution();
     const FFrameTime Step = FFrameRate::TransformTime(FFrameTime(FFrameNumber(1)), Display, Ticks);
     TArray<FString> Unmeasured, Beyond;
+    TSet<const AActor*> LeftOut = Skipped, Movers; // the subjects and what the caller leaves out; what the sequence moves
+    for (const FMoved& Each : Moved)
+    {
+        LeftOut.Remove(Each.Actor);
+        Movers.Add(Each.Actor);
+    }
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
     int32 Built = 0;
 #endif
@@ -218,11 +145,11 @@ void FScene::MeasureMoved(const FBox& Region, TArray<FString>& OutWhy)
 #endif
     }
     TArray<FString> Changing;
-    for (AActor* Actor : ChangedUnplayed(Sequence, World))
+    const FPlayedParts Played(Sequence, World);
+    for (AActor* Actor : Played.Changed())
     {
-        const bool bMovedNear = Moved.ContainsByPredicate([Actor](const FMoved& Moving) { return Moving.Actor == Actor; });
-        const FBox Box = bMovedNear || Skipped.Contains(Actor) ? FBox(ForceInit) : MeshBounds(*Actor); // a subject, or left out
-        if (bMovedNear || (Box.IsValid && Box.Intersect(Region)))
+        const bool bMovedNear = Moved.ContainsByPredicate([Actor](const FMoved& Near) { return Near.Actor == Actor; });
+        if (!LeftOut.Contains(Actor) && (bMovedNear || Played.ComesNear(*Actor, Region, FFrameTime(Start), Last, !Movers.Contains(Actor))))
         {
             Changing.Add(Actor->GetActorLabel());
         }

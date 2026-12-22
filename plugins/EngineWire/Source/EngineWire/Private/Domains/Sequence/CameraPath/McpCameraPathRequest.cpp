@@ -111,11 +111,11 @@ McpFrameShot::FLens LensAt(ULevelSequence& Sequence, AActor& Camera, FFrameTime 
     double Keyed = 0.0;
     const UCineCameraComponent* Cine = Camera.FindComponentByClass<UCineCameraComponent>();
     const FName Property = Cine ? GET_MEMBER_NAME_CHECKED(UCineCameraComponent, CurrentFocalLength) : GET_MEMBER_NAME_CHECKED(UCameraComponent, FieldOfView);
-    if (!McpAutoEdit::KeyedFloatAt(Sequence, Camera, Property, Time, Keyed) || Keyed <= 0.0)
+    if (!McpAutoEdit::KeyedFloatAt(Sequence, Camera, Property, Time, Keyed) || (!Cine && Keyed <= 0.0))
     {
         return LensOf(Camera);
     }
-    if (Cine) // the keyed length held to the lens's range, as playback holds it
+    if (Cine) // the keyed length held to the lens's range, as playback holds it: one of zero or less plays the shortest
     {
         return CineLens(McpAutoEdit::PlayedFocalLength(Cine->LensSettings, Keyed), &Camera);
     }
