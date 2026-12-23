@@ -369,8 +369,11 @@ void McpApplySpawnOrganisation(AActor *Actor, const TSharedPtr<FJsonObject> &Pay
 // as an item of spawn_batch or of set_transform's actors, or as a step of run_script (captured: no client reads that
 // reply), it leaves both to the request's change watch, which checks once the whole layout stands (a spawn after tagging
 // the actor mcp.placement.ok): each check walks every actor in the level, and an actor described here counts as reported.
+// In a running game nothing is checked, as the change watch does not: the game moves its actors on and Play's end undoes
+// the change, and measuring a player's many meshes against the level held the editor for seconds at each move.
 inline void McpDescribeActorPlacement(const FString &RequestId, AActor *Actor, const TSharedPtr<FJsonObject> &Data) {
-  if (!FMcpResponseCaptureRegistry::Get().IsCapturing(RequestId)) {
+  const UWorld *World = Actor ? Actor->GetWorld() : nullptr;
+  if (World && !World->IsGameWorld() && !FMcpResponseCaptureRegistry::Get().IsCapturing(RequestId)) {
     McpPlacement::DescribePlacement(Actor, Data);
     TMap<AActor *, TSharedPtr<FJsonObject>> Row;
     Row.Add(Actor, Data);

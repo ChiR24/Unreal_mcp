@@ -3,6 +3,7 @@
 #include "Domains/ControlActor/Placement/Coplanar/McpCoplanarFaces.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Domains/ControlActor/McpActorSupport.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -89,6 +90,17 @@ bool FMcpCoplanarNearTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("and in no others"), FindPairs(Pieces, false).Num(), Whole.Num());
     Focus = {Bare};
     TestEqual(TEXT("an actor that draws no mesh is compared with nothing"), CollectPieces(World, FString(), &Focus).Num(), 0);
+
+    for (const bool bPlay : {false, true})
+    {
+        World->WorldType = bPlay ? EWorldType::PIE : EWorldType::Editor;
+        const TSharedPtr<FJsonObject> Reply = MakeShared<FJsonObject>();
+        McpDescribeActorPlacement(TEXT("CoplanarNear"), Moved, Reply);
+        TestEqual(bPlay ? TEXT("a move in a running game is not judged") : TEXT("a move in the editor's level is"), Reply->HasField(TEXT("coplanarFaces")), !bPlay);
+        const TMap<AActor*, TSharedPtr<FJsonObject>> Rows = {{Moved, MakeShared<FJsonObject>()}};
+        TestEqual(TEXT("nor is one of several"), AddCoplanarToRows(Rows) > 0, !bPlay);
+    }
+    World->WorldType = EWorldType::Editor;
 
     World->DestroyWorld(false);
     return true;

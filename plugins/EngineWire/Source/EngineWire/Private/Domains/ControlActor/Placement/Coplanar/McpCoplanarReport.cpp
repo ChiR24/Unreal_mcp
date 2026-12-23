@@ -101,7 +101,7 @@ int32 AddCoplanarToRows(const TMap<AActor*, TSharedPtr<FJsonObject>>& Rows)
     int32 Warned = 0;
     // The actors one call placed all stand in one world.
     UWorld* World = Rows.Num() > 0 ? Rows.CreateConstIterator().Key()->GetWorld() : nullptr;
-    if (!World)
+    if (!World || World->IsGameWorld()) // a running game's actors: see McpDescribeActorPlacement
     {
         return 0;
     }
