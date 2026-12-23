@@ -61,6 +61,9 @@ FMcpCapturedResponse RunPlacedStep(const FActionContext& Parent, FBatchState& St
 TSharedPtr<FJsonObject> BuildStepPayload(const TSharedPtr<FJsonObject>& Batch, const TSharedPtr<FJsonObject>& Step,
                                          const FString& Edit);
 
+/** The payload of a sub-step on the node a create step made: the step's Blueprint and graph, and the node. */
+TSharedPtr<FJsonObject> NodeStepPayload(const TSharedPtr<FJsonObject>& StepPayload, const FString& Guid);
+
 /** Replaces each "$id" node reference in Payload with what State knows for it; false, with OutError listing the
  *  ids defined so far, for one no earlier step defined. */
 bool ResolveStepAliases(const FBatchState& State, const TSharedPtr<FJsonObject>& Payload, FString& OutError);

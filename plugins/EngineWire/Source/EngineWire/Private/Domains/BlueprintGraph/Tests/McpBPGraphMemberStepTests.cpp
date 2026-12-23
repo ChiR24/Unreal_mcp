@@ -10,6 +10,7 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "GameFramework/Actor.h"
 #include "K2Node_FunctionEntry.h"
+#include "K2Node_InputKey.h"
 #include "Kismet2/KismetEditorUtilities.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Guid.h"
@@ -20,8 +21,9 @@
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpBPGraphMemberStepTest, "EngineWire.BlueprintGraph.MemberStep",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
-// What a batch's member steps declare is there afterwards, or the step says why not: an event's parameters sent under
-// add_function's word for them were dropped, and a function lost its input of another Blueprint's class.
+// What a batch's steps declare is there afterwards, or the step says why not: an event's parameters sent under
+// add_function's word for them were dropped, a function lost its input of another Blueprint's class, and a key node made
+// with its key listened to none.
 bool FMcpBPGraphMemberStepTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
@@ -70,6 +72,13 @@ bool FMcpBPGraphMemberStepTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("an event's parameters under a function's word are refused"), Refused.bSuccess);
     TestTrue(FString::Printf(TEXT("with the word it reads (%s)"), *Refused.Message),
              Refused.Message.Contains(TEXT("does not read inputs")) && Refused.Message.Contains(TEXT("parameters")));
+
+    const FMcpCapturedResponse Key = Batch(TEXT(R"({"edit": "create_node", "nodeType": "K2Node_InputKey", "properties": {"InputKey": "F"}})"));
+    TestTrue(FString::Printf(TEXT("a key node is made (%s)"), *Key.Message), Key.bSuccess);
+    const UK2Node_InputKey* Node = Board->UbergraphPages.Num() > 0 ? McpBlueprintUtils::FirstNodeOfClass<UK2Node_InputKey>(Board->UbergraphPages[0]) : nullptr;
+    TestTrue(TEXT("listening to the key it was given"), Node && Node->InputKey == EKeys::F);
+    const FMcpCapturedResponse Unknown = Batch(TEXT(R"({"edit": "create_node", "nodeType": "K2Node_InputKey", "properties": {"Colour": "red"}})"));
+    TestTrue(FString::Printf(TEXT("a property it has not is refused by name (%s)"), *Unknown.Message), !Unknown.bSuccess && Unknown.Message.Contains(TEXT("Colour")));
 
     for (UBlueprint* Blueprint : {Board, Tile})
     {

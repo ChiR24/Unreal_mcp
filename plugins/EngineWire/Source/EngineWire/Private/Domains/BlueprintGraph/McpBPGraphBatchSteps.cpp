@@ -25,37 +25,33 @@ void CopyStepFields(const FMcpCapturedResponse& Reply, const TSharedPtr<FJsonObj
     }
 }
 
-// A sub-step on the node a create step made: the step's Blueprint and graph, and the node.
-TSharedPtr<FJsonObject> NodeStepPayload(const TSharedPtr<FJsonObject>& StepPayload, const FString& Guid)
-{
-    TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
-    for (const TCHAR* Key : {TEXT("blueprintPath"), TEXT("graphName")})
-    {
-        FString Value;
-        if (StepPayload->TryGetStringField(Key, Value)) Payload->SetStringField(Key, Value);
-    }
-    Payload->SetStringField(TEXT("nodeId"), Guid);
-    return Payload;
-}
-
-// expression on a create step: a Math Expression node gets its formula as set_node_property Expression gives it,
-// with the same checks, before pinDefaults so those can name its inputs. The field was dropped, and the node came
-// back with no pins.
-FString ApplyExpression(const FActionContext& Parent, const TSharedPtr<FJsonObject>& StepPayload, const FString& Guid,
+// expression and properties on a create step: a Math Expression node gets its formula, any node its own properties (a
+// key node its InputKey), as set_node_property gives them, with the same checks, before pinDefaults so those can name
+// the pins they make. Both were dropped: the node came back with no pins, or listening to no key.
+FString ApplyProperties(const FActionContext& Parent, const TSharedPtr<FJsonObject>& StepPayload, const FString& Guid,
                         const FString& StepId, const TSharedPtr<FJsonObject>& Entry, FString& OutErrorCode)
 {
-    FString Expression, Unused;
-    if (!StepPayload->TryGetStringField(TEXT("expression"), Expression)) return FString();
-    const TSharedPtr<FJsonObject> Payload = NodeStepPayload(StepPayload, Guid);
-    Payload->SetStringField(TEXT("propertyName"), TEXT("Expression"));
-    Payload->SetStringField(TEXT("propertyValue"), Expression);
-    const FMcpCapturedResponse Reply = RunStep(Parent, Payload, TEXT("set_node_property"), StepId + TEXT(".expression"), Unused);
-    if (!Reply.bSuccess)
+    TMap<FString, TSharedPtr<FJsonValue>> Set;
+    if (const TSharedPtr<FJsonValue> Expression = StepPayload->TryGetField(TEXT("expression"))) Set.Add(TEXT("expression"), Expression);
+    const TSharedPtr<FJsonObject>* Properties = nullptr;
+    if (StepPayload->TryGetObjectField(TEXT("properties"), Properties))
     {
-        OutErrorCode = Reply.ErrorCode.IsEmpty() ? TEXT("EXPRESSION_INVALID") : Reply.ErrorCode;
-        return TEXT("expression: ") + Reply.Message;
+        for (const auto& Each : (*Properties)->Values) Set.Add(FString(*Each.Key), Each.Value);
     }
-    CopyStepFields(Reply, Entry);
+    for (const TPair<FString, TSharedPtr<FJsonValue>>& Each : Set)
+    {
+        FString Unused;
+        const TSharedPtr<FJsonObject> Payload = NodeStepPayload(StepPayload, Guid);
+        Payload->SetStringField(TEXT("propertyName"), Each.Key);
+        Payload->SetField(TEXT("propertyValue"), Each.Value);
+        const FMcpCapturedResponse Reply = RunStep(Parent, Payload, TEXT("set_node_property"), StepId + TEXT(".") + Each.Key, Unused);
+        if (!Reply.bSuccess)
+        {
+            OutErrorCode = Reply.ErrorCode.IsEmpty() ? OutErrorCode : Reply.ErrorCode;
+            return Each.Key + TEXT(": ") + Reply.Message;
+        }
+        CopyStepFields(Reply, Entry);
+    }
     return FString();
 }
 
@@ -177,7 +173,7 @@ FString RunOneBatchStep(const FActionContext& Context, FBatchState& State,
     }
     Entry->SetStringField(TEXT("pins"), Pins);
     OutErrorCode = TEXT("PIN_DEFAULT_FAILED");
-    FString DefaultsError = ApplyExpression(Context, Payload, Guid, StepId, Entry, OutErrorCode);
+    FString DefaultsError = ApplyProperties(Context, Payload, Guid, StepId, Entry, OutErrorCode);
     DefaultsError = DefaultsError.IsEmpty() ? ApplyPinDefaults(Context, State, Index, Payload, Step, Guid, StepId, Entry) : DefaultsError;
     if (!DefaultsError.IsEmpty())
     {
@@ -193,9 +189,9 @@ FString RunOneBatchStep(const FActionContext& Context, FBatchState& State,
         Entry->RemoveField(TEXT("pins"));
         return DefaultsError;
     }
-    // A pin default can rebuild the node (a spawn node's Class adds its ExposeOnSpawn pins), and an expression makes
-    // the inputs: list the pins it has now.
-    if (Step->HasField(TEXT("pinDefaults")) || Step->HasField(TEXT("expression")))
+    // A pin default can rebuild the node (a spawn node's Class adds its ExposeOnSpawn pins), and an expression or a
+    // property makes the inputs: list the pins it has now.
+    if (Step->HasField(TEXT("pinDefaults")) || Step->HasField(TEXT("expression")) || Step->HasField(TEXT("properties")))
     {
         Entry->SetStringField(TEXT("pins"), McpDescribeNodePins(FindBatchNode(Context.Blueprint, Guid)));
     }

@@ -94,6 +94,18 @@ TSharedPtr<FJsonObject> BuildStepPayload(const TSharedPtr<FJsonObject>& Batch,
     return Out;
 }
 
+TSharedPtr<FJsonObject> NodeStepPayload(const TSharedPtr<FJsonObject>& StepPayload, const FString& Guid)
+{
+    TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+    for (const TCHAR* Key : {TEXT("blueprintPath"), TEXT("graphName")})
+    {
+        FString Value;
+        if (StepPayload->TryGetStringField(Key, Value)) Payload->SetStringField(Key, Value);
+    }
+    Payload->SetStringField(TEXT("nodeId"), Guid);
+    return Payload;
+}
+
 // "$name" -> the guid an earlier step created under `id: "name"`.
 bool ResolveStepAliases(const FBatchState& State, const TSharedPtr<FJsonObject>& Payload,
                         FString& OutError)
