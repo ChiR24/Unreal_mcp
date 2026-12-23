@@ -28,7 +28,7 @@ EngineWire is a free, open-source Unreal Engine [MCP](https://modelcontextprotoc
 [日本語](https://enginewire.dev/ja) · [中文](https://enginewire.dev/zh) · [한국어](https://enginewire.dev/ko) · [Español](https://enginewire.dev/es) · [Português](https://enginewire.dev/pt) · [Français](https://enginewire.dev/fr) · [Deutsch](https://enginewire.dev/de) · [Русский](https://enginewire.dev/ru) · [Italiano](https://enginewire.dev/it) · [हिन्दी](https://enginewire.dev/hi)
 
 > [!NOTE]
-> **0.6.1 is in beta, and this page describes it.** The newest build is [v0.6.1-beta-c](https://github.com/ChiR24/Unreal_mcp/releases/tag/v0.6.1-beta-c), a pre-release. The stable release is [0.6.0](https://github.com/ChiR24/Unreal_mcp/releases/latest): 453 capabilities, Unreal 5.0 to 5.8. Coming from 0.5? [Upgrading](https://github.com/ChiR24/Unreal_mcp/wiki/Upgrading) says what changes.
+> **0.6.1 is in beta, and this page describes it.** The newest build is [v0.6.1-beta-c](https://github.com/ChiR24/Unreal_mcp/releases/tag/v0.6.1-beta-c), a pre-release. The stable release is [0.6.0](https://github.com/ChiR24/Unreal_mcp/releases/latest): 453 capabilities, Unreal 5.0 to 5.8. [What's new](https://enginewire.dev/whats-new) says what the beta brings, and whether to wait. Coming from 0.5? [Upgrading](https://github.com/ChiR24/Unreal_mcp/wiki/Upgrading) says what changes.
 
 <br>
 
@@ -163,6 +163,8 @@ With the editor open, try one of these:
 > Spawn a point light 300 units above the origin.
 
 > Take a screenshot of the viewport.
+
+There are [more to copy](https://enginewire.dev/unreal-mcp-prompts), and a [tutorial](https://enginewire.dev/unreal-mcp-tutorial) that builds a small game with you. At the end you play it.
 
 Nothing happens? `npx unreal-engine-mcp-server@beta doctor` checks the token, the editor and the versions, and [Troubleshooting](https://github.com/ChiR24/Unreal_mcp/wiki/Troubleshooting) goes by symptom.
 
