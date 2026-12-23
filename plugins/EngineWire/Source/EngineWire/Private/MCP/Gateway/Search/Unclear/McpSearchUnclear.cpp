@@ -80,8 +80,8 @@ const TArray<TSharedPtr<FJsonValue>>* JudgedRows(const TSharedPtr<FJsonObject>& 
 	Input.Query.ParseIntoArrayWS(Words);
 	const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
 	bool bOk = false;
-	// A page that lists a saved recipe for the request has its answer there.
-	return Result.IsValid() && !Result->HasField(TEXT("recipes")) && !bFiltered && !Input.bHasCursor && Input.Offset == 0 &&
+	// A page that lists a saved recipe for the request has its answer there, and one no row fits (maxBytes) found some.
+	return Result.IsValid() && !Result->HasField(TEXT("recipes")) && !Result->HasField(TEXT("budgetExceeded")) && !bFiltered && !Input.bHasCursor && Input.Offset == 0 &&
 		Words.Num() > 0 && Words.Num() <= MostWords && Result->TryGetBoolField(TEXT("success"), bOk) && bOk &&
 		Result->TryGetArrayField(TEXT("results"), Rows) ? Rows : nullptr;
 }

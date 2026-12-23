@@ -10,6 +10,8 @@
 #include "MCP/Gateway/McpNativeGatewaySearch.h"
 #include "MCP/Protocol/McpJsonRpcReplyCompaction.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FMcpSearchUnclearTest,
@@ -59,6 +61,20 @@ bool FMcpSearchUnclearTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("nor a page the caller narrowed"), bChanged);
 	Page([](FMcpDiscoveryQuery& Input) { Input.bHasDomain = true; Input.Domain = TEXT("audio"); }, bChanged);
 	TestFalse(TEXT("nor a listing with no request"), bChanged);
+
+	// "read graph as code" asked with few bytes was kept as a gap: no row fitted, though the first one answers it.
+	const FString Log = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("EngineWire"), TEXT("CapabilityGaps.jsonl"));
+	FString Before;
+	FString After;
+	FFileHelper::LoadFileToString(Before, *Log);
+	FMcpDiscoveryQuery Small;
+	Small.Query = TEXT("read graph as code");
+	Small.MaxBytes = 100;
+	const TSharedPtr<FJsonObject> NoneFits = McpGatewaySearchCapabilities(Small, Store, [](const FString&) { return true; });
+	TestTrue(TEXT("no row fits so few bytes"), NoneFits->HasField(TEXT("budgetExceeded")));
+	McpSearchUnclear::Judge(NoneFits, Small, Store, true);
+	FFileHelper::LoadFileToString(After, *Log);
+	TestEqual(TEXT("which is no gap"), After, Before);
 	return true;
 }
 
