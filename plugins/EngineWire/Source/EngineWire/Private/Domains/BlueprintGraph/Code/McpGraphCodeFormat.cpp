@@ -89,6 +89,11 @@ const TCHAR* OperatorFor(const FString& TypeId)
     return nullptr;
 }
 
+bool TakesMany(const TCHAR* Op)
+{
+    return FCString::Strstr(TEXT("+ - * / and or"), Op) != nullptr;
+}
+
 bool IsMakeLiteral(const FString& TypeId)
 {
     for (const TCHAR* Literal : FormatTables::Literals)

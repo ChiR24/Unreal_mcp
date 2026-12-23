@@ -1,6 +1,7 @@
 #include "Domains/BlueprintGraph/Code/McpGraphCodeWrite.h"
 
 #include "EdGraph/EdGraph.h"
+#include "EdGraphSchema_K2.h"
 
 namespace McpGraphCode
 {
@@ -62,7 +63,6 @@ bool FTranspiler::If(const FSExpr& Statement, const FBindings& Bindings, FFlow& 
     }
     UEdGraphPin* ThenOut = ExecPin(Branch, false, TEXT("then"));
     UEdGraphPin* ElseOut = ExecPin(Branch, false, TEXT("else"));
-    TArray<UEdGraphPin*> Pending;
     FFlow Then{{ThenOut}, Flow.BreakPin};
     if (ThenOut && ThenEnd > 2)
     {
@@ -72,7 +72,6 @@ bool FTranspiler::If(const FSExpr& Statement, const FBindings& Bindings, FFlow& 
             return false;
         }
     }
-    Pending.Append(ThenOut ? Then.Pending : TArray<UEdGraphPin*>());
     FFlow Else{{ElseOut}, Flow.BreakPin};
     if (ElseOut && (bElse || bElif))
     {
@@ -84,8 +83,11 @@ bool FTranspiler::If(const FSExpr& Statement, const FBindings& Bindings, FFlow& 
             return false;
         }
     }
-    Pending.Append(ElseOut ? Else.Pending : TArray<UEdGraphPin*>());
-    Flow.Pending = Pending;
+    Flow.Pending = ThenOut ? Then.Pending : TArray<UEdGraphPin*>();
+    Flow.Pending.Append(ElseOut ? Else.Pending : TArray<UEdGraphPin*>());
+    Flow.Cases = Then.Cases;
+    Flow.Cases.Append(Else.Cases);
+    Flow.bInCases = Then.bInCases || Else.bInCases;
     return true;
 }
 
@@ -204,7 +206,7 @@ bool FTranspiler::While(const FSExpr& Statement, const FBindings& Bindings, FFlo
 
 // Epic's _process_switch: (switch Type value (:Case stmts...) ...), int/string/name short for the switch on that type;
 // a case pin the new node lacks is added (Epic adds one per case, which misses a case numbered past them; a string or
-// name case is added by its name).
+// name case is added by its name). What follows goes on from the end of every case, and from the cases not written.
 bool FTranspiler::Switch(const FSExpr& Statement, const FBindings& Bindings, FFlow& Flow)
 {
     if (Statement.Items.Num() < 3)
@@ -232,6 +234,7 @@ bool FTranspiler::Switch(const FSExpr& Statement, const FBindings& Bindings, FFl
     {
         return false;
     }
+    // Every pin first: adding one makes a string or name switch anew, and with it the pins an earlier case ends on.
     for (int32 At = 3; At < Statement.Items.Num(); ++At)
     {
         const FSExpr& Case = Statement.Items[At];
@@ -240,10 +243,9 @@ bool FTranspiler::Switch(const FSExpr& Statement, const FBindings& Bindings, FFl
             return Fail(TEXT("A (switch) case is (:Case stmts...)."));
         }
         const FString PinName = Case.Items[0].Text.Mid(1);
-        UEdGraphPin* Exec = GrownExecPin(Node, PinName);
         // A Switch on Int has a case pin for every number from its start index up, so a case far past the others
         // needs all the pins between: the refusal says so instead of only naming the case.
-        if (!Exec)
+        if (!GrownExecPin(Node, PinName))
         {
             return Fail(Type == TEXT("int") && PinName.IsNumeric()
                 ? FString::Printf(TEXT("%s has no case %s: a Switch on Int has a case pin for every number from its start "
@@ -251,12 +253,23 @@ bool FTranspiler::Switch(const FSExpr& Statement, const FBindings& Bindings, FFl
                                        "together."), *TypeId, *PinName, MaxGrownPins)
                 : FString::Printf(TEXT("%s has no case %s."), *TypeId, *PinName));
         }
+    }
+    TArray<UEdGraphPin*> Cases = Node->Pins.FilterByPredicate([](const UEdGraphPin* Pin)
+        { return Pin->Direction == EGPD_Output && Pin->PinType.PinCategory == UEdGraphSchema_K2::PC_Exec && !Pin->bHidden; });
+    for (int32 At = 3; At < Statement.Items.Num(); ++At)
+    {
+        UEdGraphPin* Exec = ExecPin(Node, false, Statement.Items[At].Items[0].Text.Mid(1));
         FFlow Inside{{Exec}, Flow.BreakPin};
-        if (!Stmts(Case.Items, 1, Bindings, Inside))
+        if (!Stmts(Statement.Items[At].Items, 1, Bindings, Inside))
         {
             return false;
         }
+        Cases.Remove(Exec);
+        Cases.Append(Inside.Pending);
+        Cases.Append(Inside.Cases);
+        Flow.bInCases |= Inside.bInCases;
     }
+    Flow.Cases = Cases;
     return true;
 }
 } // namespace Write

@@ -43,6 +43,12 @@ bool FMcpGraphCodeParseTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Equal(==) stays one symbol"), ItemText(TEXT("(Utilities|Operators|Equal(==) a b)"), 0), FString(TEXT("Utilities|Operators|Equal(==)")));
     TestEqual(TEXT("a formula that starts with a bracket goes on after it"), ItemText(TEXT("(|((A>B)&&(C<D))&&(E>(0-1)) x)"), 0), FString(TEXT("|((A>B)&&(C<D))&&(E>(0-1))")));
     TestEqual(TEXT("and its argument follows"), ItemText(TEXT("(|(A-B)*2 x)"), 1), FString(TEXT("x")));
+    TestEqual(TEXT("a formula written with blanks is one formula"), ItemText(TEXT("(|A + B*2 - (C / 2) && D x 3)"), 0), FString(TEXT("|A+B*2-(C/2)&&D")));
+    TestEqual(TEXT("and its arguments follow"), ItemText(TEXT("(|A + B x 3)"), 2), FString(TEXT("3")));
+    TestEqual(TEXT("a number with its sign after a formula is an argument"), ItemText(TEXT("(|A*2 -5)"), 1), FString(TEXT("-5")));
+    const TArray<FSExpr> Case = Parse(TEXT("(switch int 1\n  (:1 (Development|PrintString \"one\")) ; n1a2b3c\n  (:2\n    (f)))"), Error);
+    TestTrue(TEXT("an id beside a case on one line is its statement's"), Case.Num() == 1 && Case[0].Items.Num() == 5 && Case[0].Items[3].Tag.IsEmpty()
+             && Case[0].Items[3].Items.Num() == 2 && Case[0].Items[3].Items[1].Tag == TEXT("n1a2b3c"));
     TestTrue(TEXT("two top-level forms, comment lines skipped"), Parse(TEXT("; only a comment\n(event A)\n(event B)"), Error).Num() == 2);
     TestTrue(TEXT("an unclosed paren is refused"), Parse(TEXT("(event A"), Error).Num() == 0 && Error == TEXT("Line 1: unclosed parenthesis"));
     TestTrue(TEXT("a stray close paren is refused"), Parse(TEXT(")"), Error).Num() == 0 && Error == TEXT("Line 1: unexpected )"));

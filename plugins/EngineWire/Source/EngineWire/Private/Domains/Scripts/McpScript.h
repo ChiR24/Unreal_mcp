@@ -155,6 +155,9 @@ private:
     bool Stmt(const McpGraphCode::FSExpr& Form, FNames& Names);
     bool Expect(const McpGraphCode::FSExpr& Form, FNames& Names); // McpScriptExpect.cpp
     bool Eval(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out);
+    // McpScriptLists.cpp: (range ...) and (nth list i), their arguments evaluated.
+    bool Range(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out);
+    bool Nth(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out);
     // McpScriptCall.cpp: one capability call, its :param value pairs evaluated, validated, authorized and run in-process.
     bool Pairs(const McpGraphCode::FSExpr& Form, const FNames& Names, TSharedPtr<FJsonObject>& Out);
     bool Call(const McpGraphCode::FSExpr& Form, const FNames& Names, TSharedPtr<FJsonValue>& Out);

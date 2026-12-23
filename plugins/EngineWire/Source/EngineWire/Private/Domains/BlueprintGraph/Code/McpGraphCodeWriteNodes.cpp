@@ -152,19 +152,16 @@ UEdGraphNode* FTranspiler::Create(const FString& TypeId, bool bValue, const UEdG
         Fail(FString::Printf(TEXT("the formula %s cannot be built: %s"), *TypeId, *Unbuilt));
         return nullptr;
     }
+    FString Taken, Why;
+    Node = Node ? Node : MakeOffered(Blueprint, Graph, Menu, TypeId, Taken, Why);
     if (!Node)
     {
-        TArray<FString> Offered = OfferedIds(Blueprint, Graph, Menu, TypeId);
-        // The reader prints an engine event as EventBeginPlay; BeginPlay and ReceiveBeginPlay are offered that id.
-        FString EventTitle = TypeId;
-        if (Offered.Num() == 0 && EventTitle.RemoveFromStart(TEXT("AddEvent|")) && !EventTitle.StartsWith(TEXT("Event")))
-        {
-            EventTitle.RemoveFromStart(TEXT("Receive"));
-            Offered = OfferedIds(Blueprint, Graph, Menu, TEXT("AddEvent|Event") + EventTitle);
-        }
-        Fail(Offered.Num() > 0 ? FString::Printf(TEXT("the menu of graph %s has no %s; it offers %s."), *Graph->GetName(), *TypeId, *FString::Join(Offered, TEXT(", ")))
-                               : FString::Printf(TEXT("the menu of graph %s has no node %s (a type id is Category|Title, spaces removed, as read_graph_as_code prints it)."), *Graph->GetName(), *TypeId));
+        Fail(Why);
         return nullptr;
+    }
+    if (!Taken.IsEmpty())
+    {
+        TakenAs.AddUnique(TypeId + TEXT(" is ") + Taken);
     }
     Made.Add(Node, Line);
     return Node;

@@ -1,16 +1,16 @@
 #include "Domains/BlueprintGraph/Code/McpGraphCodeWrite.h"
+#include "Domains/BlueprintGraph/Code/Tests/McpGraphCodeTestKit.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Algo/AnyOf.h"
 #include "BlueprintActionDatabase.h"
-#include "Dom/JsonObject.h"
-#include "Dom/JsonValue.h"
 #include "EdGraph/EdGraph.h"
 #include "EdGraphSchema_K2.h"
 #include "Engine/Blueprint.h"
 #include "Engine/BlueprintGeneratedClass.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/PlayerController.h"
 #include "K2Node_CallFunction.h"
 #include "K2Node_CustomEvent.h"
 #include "K2Node_Event.h"
@@ -23,43 +23,6 @@
 
 namespace McpGraphCodeLooseNames
 {
-using namespace McpGraphCode;
-
-// Code written into Graph as write_graph_from_code writes it: why it was refused, empty when it was not. OutTaken: the
-// takenAs of each form's row, joined.
-FString WriteInto(UBlueprint* Blueprint, UEdGraph* Graph, const FString& Code, TArray<FString>& OutTaken)
-{
-    TArray<FSExpr> Forms;
-    FString Error;
-    OutTaken.Reset();
-    if (!ParseSExpr(Code, Forms, Error))
-    {
-        return Error;
-    }
-    Write::OperatorHeadsToForms(Forms);
-    Write::FGraphPlan Plan;
-    Plan.Graph = Graph;
-    for (int32 At = 0; At < Forms.Num(); ++At)
-    {
-        Plan.Forms.Add(At);
-    }
-    const TSet<FString> Titles = Write::CodeTitles(Forms);
-    TArray<FMenuEntry> Candidates = MenuCandidates(Titles);
-    TMap<UEdGraphNode*, int32> Made;
-    TArray<TSharedPtr<FJsonValue>> Rows;
-    if (!Write::PlanGraph(Forms, Plan, Error) || !Write::BuildForms(Blueprint, Forms, Candidates, Titles, Plan, Made, Rows, Error))
-    {
-        return Error;
-    }
-    for (const TSharedPtr<FJsonValue>& Row : Rows)
-    {
-        TArray<FString> Taken;
-        Row->AsObject()->TryGetStringArrayField(TEXT("takenAs"), Taken);
-        OutTaken.Add(FString::Join(Taken, TEXT(", ")));
-    }
-    return FString();
-}
-
 UK2Node_Event* BeginPlayOf(const UEdGraph* Graph)
 {
     for (UEdGraphNode* Node : Graph->Nodes)
@@ -84,6 +47,8 @@ bool FMcpGraphCodeLooseNamesTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
     using namespace McpGraphCodeLooseNames;
+    using namespace McpGraphCode;
+    using McpGraphCodeTestKit::WriteInto;
     UPackage* Package = CreatePackage(*FString::Printf(TEXT("/Temp/McpGraphCodeLoose_%s"), *FGuid::NewGuid().ToString(EGuidFormats::Digits)));
     UBlueprint* Blueprint = FKismetEditorUtilities::CreateBlueprint(AActor::StaticClass(), Package, TEXT("BP_Loose"), BPTYPE_Normal,
                                                                     UBlueprint::StaticClass(), UBlueprintGeneratedClass::StaticClass());
@@ -101,6 +66,8 @@ bool FMcpGraphCodeLooseNamesTest::RunTest(const FString& Parameters)
     Object.PinSubCategoryObject = AActor::StaticClass();
     FBlueprintEditorUtils::AddMemberVariable(Blueprint, TEXT("K"), Real);
     FBlueprintEditorUtils::AddMemberVariable(Blueprint, TEXT("Rider"), Object);
+    Object.PinSubCategoryObject = APlayerController::StaticClass();
+    FBlueprintEditorUtils::AddMemberVariable(Blueprint, TEXT("Seat"), Object);
     McpSafeCompileBlueprint(Blueprint);
     FBlueprintActionDatabase::Get().RefreshAssetActions(Blueprint);
 
@@ -154,6 +121,24 @@ bool FMcpGraphCodeLooseNamesTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("the guessed Lerp and the one named right are both made"), Lerps, 2);
     TestTrue(TEXT("two arguments: K is an input; one: K is read from the variable"), Inputs == TArray<int32>({1, 2}));
 
+    // A member and a title told another way than the menu does.
+    const FString Told = WriteInto(Blueprint, Events,
+        TEXT("(event Custom|Told\n"
+             "  (Class|PlayerController|SetbShowMouseCursor true (Variables|Default|GetSeat))\n"
+             "  (Variables|PlayerController|SetShowMouseCursor false (Variables|Default|GetSeat))\n"
+             "  (Class|PlayerController|SetViewTargetwithBlend (Variables|Default|GetSeat) (Variables|Default|GetRider))\n"
+             "  (Variables|Default|SetK (Math|Float|Power(Float) 2.0 (Math|Float|Clamp 5.0 0.0 1.0))))"), Taken);
+    TestEqual(TEXT("a member and a title told another way are written"), Told, FString());
+    for (const TCHAR* Is : {TEXT("Class|PlayerController|SetbShowMouseCursor is Class|PlayerController|SetShowMouseCursor"),
+                            TEXT("Variables|PlayerController|SetShowMouseCursor is Class|PlayerController|SetShowMouseCursor"),
+                            TEXT("Class|PlayerController|SetViewTargetwithBlend is Game|Player|SetViewTargetwithBlend"),
+                            TEXT("Math|Float|Power(Float) is Math|Float|Power"), TEXT("Math|Float|Clamp is Math|Float|Clamp(Float)")})
+    {
+        TestTrue(FString::Printf(TEXT("the reply says %s (%s)"), Is, Taken.Num() > 0 ? *Taken[0] : TEXT("no row")), Taken.Num() == 1 && Taken[0].Contains(Is));
+    }
+    const bool bTold = McpSafeCompileBlueprint(Blueprint, &CompileError);
+    TestTrue(FString::Printf(TEXT("and compile (%s)"), *CompileError), bTold);
+
     const auto Refused = [&](const TCHAR* What, const TCHAR* Code, const TCHAR* Says)
     {
         const FString Said = WriteInto(Blueprint, Events, Code, Taken);
@@ -166,6 +151,8 @@ bool FMcpGraphCodeLooseNamesTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("and keeps its body"), Then && Then->LinkedTo.Num() == 1);
     Refused(TEXT("a title several nodes have is not guessed"), TEXT("(event Custom|Several\n  (Development|PrintString (Utilities|String|Length \"abc\")))"),
             TEXT("it offers"));
+    Refused(TEXT("a call without its target says what it acts on"), TEXT("(event Custom|NoTarget\n  (Class|PlayerController|SetViewTargetwithBlend \"Seat\"))"),
+            TEXT("acts on a PlayerController"));
     Refused(TEXT("a formula says what it cannot call"), TEXT("(event Custom|Formula\n  (Variables|Default|SetK (|FMax(K,2.0))))"), TEXT("try Max"));
 
     FBlueprintActionDatabase::Get().ClearAssetActions(Blueprint);

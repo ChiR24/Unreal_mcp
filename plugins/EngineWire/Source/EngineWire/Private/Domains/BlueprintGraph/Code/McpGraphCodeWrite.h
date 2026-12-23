@@ -27,6 +27,10 @@ struct FFlow
 {
     TArray<UEdGraphPin*> Pending;
     UEdGraphPin* BreakPin = nullptr;
+    // The ends of a switch's cases, those not written too: what follows goes on from them. bInCases: a side of the (if) just
+    // written ended in another node with (:Pin ...) cases, whose flow goes on inside them alone.
+    TArray<UEdGraphPin*> Cases;
+    bool bInCases = false;
 };
 
 class FTranspiler
@@ -166,9 +170,14 @@ UEdGraphNode* ComponentEvent(UBlueprint* Blueprint, UEdGraph* Graph, const FStri
  *  (McpGraphCodeWriteFedValues.cpp). */
 const UFunction* MathFunctionOf(const FString& TypeId);
 UEdGraphNode* MathFunction(UEdGraph* Graph, const FString& TypeId);
-/** The id of the only node of Menu with TypeId's title, for a TypeId that names none since its category was guessed; empty
- *  when no node or more than one has it (McpGraphCodeLoadNamed.cpp). */
+/** The other ways an id may stand on the menu that mean the same node; none for a formula (McpGraphCodeLoadNamed.cpp). */
+TArray<FString> Respelt(const FString& TypeId);
+/** The id of the only node of Menu a TypeId that names none can mean: told another way (Respelt), or that title under another
+ *  category; empty when no node or more than one has it (McpGraphCodeLoadNamed.cpp). */
 FString FiledElsewhere(const TArray<FMenuEntry>& Menu, const FString& TypeId);
+/** The node of the only title of TypeId's category that is it with a bracket after it, OutTaken its id; else null, OutWhy
+ *  naming what the menu offers (McpGraphCodeLoadNamed.cpp). */
+UEdGraphNode* MakeOffered(UBlueprint* Blueprint, UEdGraph* Graph, const TArray<FMenuEntry>& Menu, const FString& TypeId, FString& OutTaken, FString& OutWhy);
 /** The node of a |formula; null when it is none or does not parse (McpGraphCodeLoadNamed.cpp). */
 UEdGraphNode* MathExpression(UEdGraph* Graph, const FString& Formula);
 /** A Create Event bound to Function once its inputs are wired; and its delegate, null for another node (McpGraphCodeWriteFedValues.cpp). */
@@ -245,10 +254,10 @@ bool BuildForms(UBlueprint* Blueprint, const TArray<FSExpr>& Forms, TArray<FMenu
  *  Blueprints only, and a game instance or save game is loaded by nothing before Play (McpGraphCodeLoadNamed.cpp). */
 void LoadBlueprintsNamedIn(const TArray<FSExpr>& Forms);
 
-/** Among Menu's entries sharing Found's id, the one whose node takes First's object class (its target, else its first
- *  object parameter); Found when First is no object or none takes it (McpGraphCodeWriteOps.cpp). */
 /** Makes a cast node pure when bValue: a cast inside an expression gives a value and is no step of the flow. */
 void PureCastAsValue(UEdGraphNode* Node, bool bValue);
+/** Among Menu's entries sharing Found's id, the one whose node takes First's object class (its target, else its first
+ *  object parameter); Found when First is no object or none takes it (McpGraphCodeLoadNamed.cpp). */
 const FMenuEntry* ByFirstArgument(const TArray<FMenuEntry>& Menu, const FMenuEntry* Found, const UEdGraphPin* First, const UClass* Self = nullptr);
 /** The runtime check of what Forms write: run_play_tests with assertions `logged "<text>" >= 1` for each literal a PrintString
  *  in an (event ...) form prints (at most 8), so the logic is seen to run in the game and not only to compile; null when

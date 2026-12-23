@@ -35,7 +35,7 @@ export const GRAPH_CODE_RECORDS: readonly CapabilityRecordSource[] = [
     },
     required: ['blueprintPath'],
     outputProps: {
-      code: { type: 'string', description: 'The text: each graph after a "; graph Name" comment line, its events and functions top to bottom (with entry, only that one).' },
+      code: { type: 'string', description: 'The text: each graph after a "; graph Name" comment line, its events and functions top to bottom (with entry, only that one). An operator node with added inputs prints them all: (and a b c).' },
       graphs: { type: 'array', items: ROW, 'x-unreal-reflection-boundary': true, description: 'One row per graph read (with entry, only the graph holding it): name, kind (event_graph, function, macro or graph), nodes, and notInCode (the ids of nodes no event or function reaches, so the code leaves them out; reroutes are never printed; not given with entry).' },
       nodes: { type: 'array', items: ROW, 'x-unreal-reflection-boundary': true, description: 'Every node: id (as the code names it), nodeId (its GUID) and type (its action-menu id). At most 500; not given with codeOnly.' },
       links: { type: 'array', items: { type: 'string' }, description: 'Every wire as "id.OutPin -> id.InPin". At most 1000; not given with codeOnly.' },
@@ -79,7 +79,7 @@ export const GRAPH_CODE_RECORDS: readonly CapabilityRecordSource[] = [
     ],
     inputProps: {
       blueprintPath: P.blueprintPath,
-      code: { type: 'string', maxLength: CODE_MAX_LENGTH, description: 'One or more (event Name [(Params)] stmts...) and (fn Name (Params) stmts...) forms, as read_graph_as_code prints them (EventBeginPlay, Custom|Open, a component\'s or widget\'s event as OnComponentBeginOverlap(Zone) or OnClicked(PlayButton)); ; comments are ignored except the node ids gotos name. Bind only a name a later statement reads: a value nothing reads is refused.' },
+      code: { type: 'string', maxLength: CODE_MAX_LENGTH, description: 'One or more (event Name [(Params)] stmts...) and (fn Name (Params) stmts...) forms, as read_graph_as_code prints them (EventBeginPlay, Custom|Open, a component\'s or widget\'s event as OnComponentBeginOverlap(Zone) or OnClicked(PlayButton)); ; comments are ignored except the node ids gotos name. Bind only a name a later statement reads: a value nothing reads is refused. (and a b c), or and + - * / alike, takes as many operands as the node has inputs. What follows a (switch), or an (if) that ends in one, runs after every case, the ones not written too; after a node with other (:Pin ...) cases it goes inside them.' },
       graphName: { type: 'string', description: 'The event graph (event) forms go into (default: the first). An (fn) form always goes into its own function.' },
       codeOnly: { type: 'boolean', description: 'Only the code in the reply (default true): nodes and links are left out, nodeCount and linkCount stay, as read_graph_as_code codeOnly does. The code carries every node id a later write or goto needs; false lists the nodes (with their GUIDs) and links too.' },
       replace: { type: 'boolean', description: 'true lets the write remove statement nodes of the bodies it rewrites that the code does not keep by id (needs destructive scope and an explicit consent grant; false or left out needs neither). Without it a write that would remove any is refused with REMOVES_NODES, nothing changed, and wouldRemove lists them (id, nodeId, title, and graph: the event graph or function the node is in).' },
@@ -92,7 +92,7 @@ export const GRAPH_CODE_RECORDS: readonly CapabilityRecordSource[] = [
       nodeCount: { type: 'number', description: 'Those nodes, listed or not.' },
       linkCount: { type: 'number', description: 'Wires out of those nodes, listed or not.' },
       truncated: { type: 'boolean', description: 'Present and true when nodes or links stopped at their limit.' },
-      forms: { type: 'array', items: ROW, 'x-unreal-reflection-boundary': true, description: 'One row per form: form ("event Name" or "fn Name"), graph, nodes (made for it), entryMade (true when its event was made) and takenAs, when an id of the code stands under another category in the menu and one node only has its title ("Math|Interpolation|Lerp is Math|Float|Lerp"): that node was made.' },
+      forms: { type: 'array', items: ROW, 'x-unreal-reflection-boundary': true, description: 'One row per form: form ("event Name" or "fn Name"), graph, nodes (made for it), entryMade (true when its event was made) and takenAs, when the menu tells an id of the code another way and only one node can be meant ("Math|Interpolation|Lerp is Math|Float|Lerp", "Class|SpringArmComponent|SetbEnableCameraLag is Class|SpringArmComponent|SetEnableCameraLag"): that node was made.' },
       created: { type: 'number', description: 'Nodes made, new events included.' },
       kept: { type: 'number', description: 'Old-body nodes kept by the ids in the code\'s ; comments.' },
       removed: { type: 'number', description: 'Nodes of the old bodies removed: statement nodes only with replace; the value and return nodes the code makes again are counted here too.' },

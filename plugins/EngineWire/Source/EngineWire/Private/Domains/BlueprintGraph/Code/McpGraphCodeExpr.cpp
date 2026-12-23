@@ -62,12 +62,19 @@ FString FDecompiler::Source(int32 NodeIndex, int32 Out, const FBindings& Binding
     Path.Add(Key);
     const auto Arg = [this, &Ins, &Bindings](int32 At) { return Ins.IsValidIndex(At) ? Expr(*Ins[At], Bindings) : FString(TEXT("_")); };
     FString Result;
-    if (const TCHAR* Op = OperatorFor(Node.TypeId))
+    // Every input of a node grown by Add pin: only two were printed, so a third condition was missing from what was read and
+    // gone from what was written back. A compare's third is its tolerance: one that was set is kept by the node's own title.
+    const TCHAR* Op = OperatorFor(Node.TypeId);
+    const bool bTolerance = Op && !TakesMany(Op) && Ins.Num() > 2 && (Ins[2]->Links.Num() > 0 || !Ins[2]->bAtDefault);
+    if (Op && !bTolerance)
     {
-        const FString Left = Arg(0);
-        const FString Right = Arg(1);
-        Result = FCString::Strcmp(Op, TEXT("-")) == 0 && Left == TEXT("0") ? TEXT("(- ") + Right + TEXT(")")
-                                                                           : FString::Printf(TEXT("(%s %s %s)"), Op, *Left, *Right);
+        TArray<FString> Operands;
+        for (int32 At = 0; At < (TakesMany(Op) ? FMath::Max(2, Ins.Num()) : 2); ++At)
+        {
+            Operands.Add(Arg(At));
+        }
+        Operands.RemoveAt(0, FCString::Strcmp(Op, TEXT("-")) == 0 && Operands.Num() == 2 && Operands[0] == TEXT("0") ? 1 : 0);
+        Result = FString::Printf(TEXT("(%s %s)"), Op, *FString::Join(Operands, TEXT(" ")));
     }
     else if (SameText(Node.TypeId, TEXT("Math|Boolean|NOTBoolean")))
     {
@@ -150,7 +157,7 @@ FString FDecompiler::UnwrapDecrement(const FPin& Last, const FBindings& Bindings
     const FNode& Minus = Graph.Nodes[Last.Links[0].Node];
     const TCHAR* Op = OperatorFor(Minus.TypeId);
     const TArray<const FPin*> Ins = DataIns(Minus);
-    if (!Op || FCString::Strcmp(Op, TEXT("-")) != 0 || Ins.Num() < 2)
+    if (!Op || FCString::Strcmp(Op, TEXT("-")) != 0 || Ins.Num() != 2)
     {
         return FString();
     }

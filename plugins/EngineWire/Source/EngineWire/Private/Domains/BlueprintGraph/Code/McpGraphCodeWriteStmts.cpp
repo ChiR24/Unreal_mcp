@@ -43,9 +43,12 @@ bool FTranspiler::EntryBody(UEdGraphNode* Entry, const FSExpr& Form, int32 Start
 }
 
 // Epic's _process_stmts: statement by statement, each wired from where the last left the flow; code after a statement
-// that ends the flow (a return, a switch, a call with continuations) is refused.
+// that ends the flow (a return, a call with continuations) is refused. After a switch, or an (if) with a side that ends in
+// one, it goes on from every case: it ran for the other side alone, without a word. A (goto) there is what the reader prints
+// for the other side, and takes that side alone.
 bool FTranspiler::Stmts(const TArray<FSExpr>& Body, int32 From, FBindings Bindings, FFlow& Flow)
 {
+    bool bFlowing = false;
     for (int32 At = From; At < Body.Num(); ++At)
     {
         const FSExpr& Statement = Body[At];
@@ -54,7 +57,18 @@ bool FTranspiler::Stmts(const TArray<FSExpr>& Body, int32 From, FBindings Bindin
         {
             return Fail(FString::Printf(TEXT("A statement is a list, got: %s"), *Statement.Text));
         }
-        const bool bFlowing = Flow.Pending.Num() > 0;
+        if (!IsHead(Statement, TEXT("goto")) || (At > From && !IsHead(Body[At - 1], TEXT("if"))))
+        {
+            if (Flow.bInCases)
+            {
+                return Fail(TEXT("This would not run after every path before it: one ends in a node with (:Pin ...) cases, and its flow goes on "
+                                 "inside them. Write it in the case it belongs to, and on the other path."));
+            }
+            Flow.Pending.Append(Flow.Cases);
+        }
+        Flow.Cases.Reset();
+        Flow.bInCases = false;
+        bFlowing |= Flow.Pending.Num() > 0;
         TagForExec = Statement.Tag;
         StatementTag = Statement.Tag;
         if (!Stmt(Statement, Bindings, Flow))
@@ -63,7 +77,8 @@ bool FTranspiler::Stmts(const TArray<FSExpr>& Body, int32 From, FBindings Bindin
         }
         TagForExec.Reset();
         StatementTag.Reset();
-        if (bFlowing && Flow.Pending.Num() == 0 && At + 1 < Body.Num())
+        const bool bPrinted = At + 1 < Body.Num() && IsHead(Statement, TEXT("if")) && IsHead(Body[At + 1], TEXT("goto"));
+        if (bFlowing && Flow.Pending.Num() == 0 && Flow.Cases.Num() == 0 && At + 1 < Body.Num() && !bPrinted)
         {
             Line = Body[At + 1].Line > 0 ? Body[At + 1].Line : Line;
             return Fail(TEXT("Unreachable code after a branch, return or continuation."));

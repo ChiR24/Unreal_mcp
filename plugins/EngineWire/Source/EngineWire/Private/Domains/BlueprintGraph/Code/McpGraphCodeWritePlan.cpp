@@ -102,6 +102,10 @@ void AddTitles(const FSExpr& Item, TSet<FString>& Titles)
     if (Operator || (Item.Type == FSExpr::EType::Symbol && Item.Text.Contains(TEXT("|"))))
     {
         Titles.Add(MenuTitleKey(Operator ? FString(Operator) : Item.Text));
+        for (const FString& Each : Respelt(Item.Text))
+        {
+            Titles.Add(MenuTitleKey(Each));
+        }
     }
     for (const FSExpr& Each : Item.Items)
     {

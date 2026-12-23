@@ -79,6 +79,21 @@ bool IsBreak(TCHAR Ch)
     return Ch == TEXT(' ') || Ch == TEXT('\t') || Ch == TEXT('\n') || Ch == TEXT('\r') || Ch == TEXT(';') || Ch == TEXT('"') || Ch == TEXT(')');
 }
 
+// Whether a |formula goes on over the blank at At: |A + B*2 is one formula, written as people write one. A minus right
+// before a number or a name begins the next argument, |A*2 -5.
+bool FormulaGoesOn(const FString& Text, const int32 At)
+{
+    const auto IsBlank = [&Text](const int32 Index) { return Text[Index] == TEXT(' ') || Text[Index] == TEXT('\t'); };
+    const auto Joins = [&Text](const int32 Index) { return FCString::Strchr(TEXT("+-*/%<>=!&|^"), Text[Index]) != nullptr; };
+    int32 Next = At;
+    while (Next < Text.Len() && IsBlank(Next))
+    {
+        ++Next;
+    }
+    return Next > At && Next < Text.Len() && !IsBreak(Text[Next])
+        && (Joins(At - 1) || IsBlank(At - 1) || (Joins(Next) && (Text[Next] != TEXT('-') || (Next + 1 < Text.Len() && IsBlank(Next + 1)))));
+}
+
 bool Tokenize(const FString& Text, TArray<FToken>& Out, TMap<int32, FString>& Tags, FString& OutError)
 {
     int32 At = 0;
@@ -126,7 +141,7 @@ bool Tokenize(const FString& Text, TArray<FToken>& Out, TMap<int32, FString>& Ta
         {
             const bool bString = Ch == TEXT('"');
             int32 End = At;
-            while (!bString && End < Text.Len() && !IsBreak(Text[End]))
+            while (!bString && End < Text.Len() && (!IsBreak(Text[End]) || (Ch == TEXT('|') && FormulaGoesOn(Text, End))))
             {
                 if (Text[End] == TEXT('('))
                 {
@@ -149,7 +164,8 @@ bool Tokenize(const FString& Text, TArray<FToken>& Out, TMap<int32, FString>& Ta
                 }
                 ++End;
             }
-            const FString Atom = Text.Mid(At, End - At);
+            // A formula's blanks go, as the reader prints none.
+            const FString Atom = Ch == TEXT('|') ? Text.Mid(At, End - At).Replace(TEXT(" "), TEXT("")).Replace(TEXT("\t"), TEXT("")) : Text.Mid(At, End - At);
             // A string, or a keyword quoted after its colon (:"Pin Name").
             const int32 Open = bString ? At : Atom == TEXT(":") && End < Text.Len() && Text[End] == TEXT('"') ? End : INDEX_NONE;
             FToken& Token = Out.AddDefaulted_GetRef();
@@ -210,8 +226,11 @@ bool ReadForm(const TArray<FToken>& Tokens, int32& Pos, TMap<int32, FString>& Ta
     }
     Out.Type = FSExpr::EType::List;
     Out.Line = Tokens[Pos++].Atom.Line;
-    // The line's tag goes to the first list opened on it: the statement, not a call inside it.
-    if (const FString* Tag = Tags.Find(Out.Line))
+    // The line's tag goes to the first list opened on it: the statement, not a call inside it. A case or an else is no node,
+    // so on a line of its own with its one statement, (:1 (Call ...)) ; n1a2b3c, the statement has it.
+    const FSExpr* Head = Tokens.IsValidIndex(Pos) && Tokens[Pos].Atom.Type == FSExpr::EType::Symbol ? &Tokens[Pos].Atom : nullptr;
+    const bool bNoNode = Head && (Head->Text.StartsWith(TEXT(":")) || Head->Text == TEXT("else"));
+    if (const FString* Tag = bNoNode ? nullptr : Tags.Find(Out.Line))
     {
         Out.Tag = *Tag;
         Tags.Remove(Out.Line);

@@ -1,0 +1,211 @@
+// Copyright (c) 2025 EngineWire Contributors
+
+#include "Domains/BlueprintGraph/Code/Tests/McpGraphCodeTestKit.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "BlueprintActionDatabase.h"
+#include "EdGraph/EdGraph.h"
+#include "EdGraphSchema_K2.h"
+#include "Engine/BlueprintGeneratedClass.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
+#include "GameFramework/Actor.h"
+#include "K2Node_CallFunction.h"
+#include "Kismet2/BlueprintEditorUtils.h"
+#include "Kismet2/KismetEditorUtilities.h"
+#include "Misc/AutomationTest.h"
+#include "Misc/Guid.h"
+#include "UObject/Package.h"
+
+namespace McpGraphCodeGrownNodes
+{
+using namespace McpGraphCode;
+using McpGraphCodeTestKit::WriteInto;
+
+// An Actor Blueprint with the bools A, B, C, the number K and the vector Where; gone when it leaves the scope.
+struct FSubject
+{
+    UPackage* Package = CreatePackage(*FString::Printf(TEXT("/Temp/McpGraphCodeGrown_%s"), *FGuid::NewGuid().ToString(EGuidFormats::Digits)));
+    UBlueprint* Blueprint = FKismetEditorUtilities::CreateBlueprint(AActor::StaticClass(), Package, TEXT("BP_Grown"), BPTYPE_Normal,
+                                                                    UBlueprint::StaticClass(), UBlueprintGeneratedClass::StaticClass());
+    UEdGraph* Events = Blueprint && Blueprint->UbergraphPages.Num() > 0 ? Blueprint->UbergraphPages[0] : nullptr;
+
+    FSubject()
+    {
+        FEdGraphPinType Bool;
+        Bool.PinCategory = UEdGraphSchema_K2::PC_Boolean;
+        FEdGraphPinType Real;
+        Real.PinCategory = UEdGraphSchema_K2::PC_Real;
+        Real.PinSubCategory = UEdGraphSchema_K2::PC_Double;
+        FEdGraphPinType Vector;
+        Vector.PinCategory = UEdGraphSchema_K2::PC_Struct;
+        Vector.PinSubCategoryObject = TBaseStructure<FVector>::Get();
+        for (const TCHAR* Name : {TEXT("A"), TEXT("B"), TEXT("C")})
+        {
+            FBlueprintEditorUtils::AddMemberVariable(Blueprint, Name, Bool);
+        }
+        FBlueprintEditorUtils::AddMemberVariable(Blueprint, TEXT("K"), Real);
+        FBlueprintEditorUtils::AddMemberVariable(Blueprint, TEXT("Where"), Vector);
+        McpSafeCompileBlueprint(Blueprint);
+        FBlueprintActionDatabase::Get().RefreshAssetActions(Blueprint);
+    }
+
+    ~FSubject()
+    {
+        FBlueprintActionDatabase::Get().ClearAssetActions(Blueprint);
+        Blueprint->ClearFlags(RF_Public | RF_Standalone);
+        Blueprint->MarkAsGarbage();
+        Package->MarkAsGarbage();
+    }
+
+    // One entry as read_graph_as_code prints it.
+    FString Read(const TCHAR* Entry) const
+    {
+        const TSharedPtr<FJsonObject> Reply = MakeShared<FJsonObject>();
+        TArray<FString> Names;
+        ReadAsCode(Blueprint, {Events}, {Entry}, true, *Reply, Names);
+        FString Text;
+        Reply->TryGetStringField(TEXT("code"), Text);
+        return Text;
+    }
+};
+
+// How many arguments the first list headed by Word has in Text; INDEX_NONE when none is.
+int32 ArgumentsOf(const FString& Text, const TCHAR* Word)
+{
+    TArray<FSExpr> Queue;
+    FString Error;
+    ParseSExpr(Text, Queue, Error);
+    for (int32 At = 0; At < Queue.Num(); ++At)
+    {
+        const FSExpr Each = Queue[At];
+        if (Write::IsHead(Each, Word))
+        {
+            return Each.Items.Num() - 1;
+        }
+        Queue.Append(Each.Items);
+    }
+    return INDEX_NONE;
+}
+
+// The most data inputs a call of Function has in Graph.
+int32 InputsOf(const UEdGraph* Graph, const TCHAR* Function)
+{
+    int32 Most = 0;
+    for (UEdGraphNode* Node : Graph->Nodes)
+    {
+        const UK2Node_CallFunction* Call = Cast<UK2Node_CallFunction>(Node);
+        Most = Call && Call->FunctionReference.GetMemberName() == FName(Function) ? FMath::Max(Most, Write::DataPins(Node, true).Num()) : Most;
+    }
+    return Most;
+}
+
+// What runs on into the PrintString of Text: how many exec links it has, the most when there are several.
+int32 PathsInto(const UEdGraph* Graph, const TCHAR* Text)
+{
+    int32 Most = 0;
+    for (const UEdGraphNode* Node : Graph->Nodes)
+    {
+        const UEdGraphPin* Said = Node->FindPin(TEXT("InString"));
+        const UEdGraphPin* In = Said && Said->DefaultValue == Text ? Node->FindPin(UEdGraphSchema_K2::PN_Execute) : nullptr;
+        Most = In ? FMath::Max(Most, In->LinkedTo.Num()) : Most;
+    }
+    return Most;
+}
+} // namespace McpGraphCodeGrownNodes
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpGraphCodeManyOperandsTest, "EngineWire.BlueprintGraph.Code.ManyOperands",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// An AND, a sum or a text of more than two operands is one node with that many inputs, written and read back whole: the
+// third input was missing from the text, and a write of that text lost it. A compare keeps a tolerance that was set.
+bool FMcpGraphCodeManyOperandsTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    using namespace McpGraphCodeGrownNodes;
+    const FSubject Subject;
+    if (!TestNotNull(TEXT("an Actor Blueprint with an event graph"), Subject.Events))
+    {
+        return false;
+    }
+    TArray<FString> Taken;
+    const FString Written = WriteInto(Subject.Blueprint, Subject.Events,
+        TEXT("(event EventBeginPlay\n"
+             "  (if (and (Variables|Default|GetA) (Variables|Default|GetB) (not (Variables|Default|GetC)))\n"
+             "    (Variables|Default|SetK (+ (Variables|Default|GetK) 1.0 2.0 (Variables|Default|GetK))))\n"
+             "  (Variables|Default|SetA (Utilities|Operators|Equal(==) (Variables|Default|GetWhere) \"1,2,3\" 5.0))\n"
+             "  (Variables|Default|SetB (== (Variables|Default|GetWhere) \"1,2,3\"))\n"
+             "  (Development|PrintString (+ \"a\" \"b\" \"c\")))"), Taken);
+    TestEqual(TEXT("operators of three and four operands are written"), Written, FString());
+    FString CompileError;
+    const bool bCompiled = McpSafeCompileBlueprint(Subject.Blueprint, &CompileError);
+    TestTrue(FString::Printf(TEXT("and compile (%s)"), *CompileError), bCompiled);
+    TestEqual(TEXT("the AND is one node of three inputs"), InputsOf(Subject.Events, TEXT("BooleanAND")), 3);
+    TestEqual(TEXT("and the text one Append of three"), InputsOf(Subject.Events, TEXT("Concat_StrStr")), 3);
+
+    const FString Text = Subject.Read(TEXT("EventBeginPlay"));
+    AddInfo(Text);
+    TestEqual(TEXT("the third condition is read"), ArgumentsOf(Text, TEXT("and")), 3);
+    TestEqual(TEXT("and all four summands"), ArgumentsOf(Text, TEXT("+")), 4);
+    TestEqual(TEXT("a compare with a tolerance is read with it"), ArgumentsOf(Text, TEXT("Utilities|Operators|Equal(==)")), 3);
+    TestEqual(TEXT("one without as the operator"), ArgumentsOf(Text, TEXT("==")), 2);
+    TestEqual(TEXT("what was read is written again"), WriteInto(Subject.Blueprint, Subject.Events, Text, Taken), FString());
+    const FString Again = Subject.Read(TEXT("EventBeginPlay"));
+    TestTrue(FString::Printf(TEXT("and nothing of it is lost:\n%s"), *Again),
+             ArgumentsOf(Again, TEXT("and")) == 3 && ArgumentsOf(Again, TEXT("+")) == 4 && ArgumentsOf(Again, TEXT("Utilities|Operators|Equal(==)")) == 3);
+
+    FString Thirty = TEXT("(event Custom|Thirty (Variables|Default|SetA (and");
+    for (int32 At = 0; At < 30; ++At)
+    {
+        Thirty += TEXT(" true");
+    }
+    const FString Full = WriteInto(Subject.Blueprint, Subject.Events, Thirty + TEXT(")))"), Taken);
+    TestTrue(FString::Printf(TEXT("more than a node holds are refused, not dropped (%s)"), *Full), Full.Contains(TEXT("operands at most")));
+    const FString Three = WriteInto(Subject.Blueprint, Subject.Events, TEXT("(event Custom|Three (Variables|Default|SetA (== 1 2 3)))"), Taken);
+    TestTrue(FString::Printf(TEXT("a compare still takes two (%s)"), *Three), Three.Contains(TEXT("exactly 2")));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpGraphCodeAfterSwitchTest, "EngineWire.BlueprintGraph.Code.AfterSwitch",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// What follows a switch goes on from every case, written or not, also when the switch ends one side of an (if): it ran for
+// the other side alone, without a word. Read and written again it stays so. After cases of another kind it is refused.
+bool FMcpGraphCodeAfterSwitchTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    using namespace McpGraphCodeGrownNodes;
+    const FSubject Subject;
+    if (!TestNotNull(TEXT("an Actor Blueprint with an event graph"), Subject.Events))
+    {
+        return false;
+    }
+    TArray<FString> Taken;
+    const FString Written = WriteInto(Subject.Blueprint, Subject.Events,
+        TEXT("(event Custom|Pick\n"
+             "  (if (Variables|Default|GetA)\n"
+             "    (switch int 1 (:0 (Development|PrintString \"zero\")) (:1)))\n"
+             "  (Development|PrintString \"after\"))\n"
+             "(event Custom|Straight\n"
+             "  (switch string \"x\" (:x (Development|PrintString \"x\")) (:y (Development|PrintString \"y\")))\n"
+             "  (Development|PrintString \"then\"))"), Taken);
+    TestEqual(TEXT("code after a switch is written"), Written, FString());
+    // The (if)'s false side, the case with a body, the empty one and the default.
+    TestEqual(TEXT("every path of the first runs on into what follows"), PathsInto(Subject.Events, TEXT("after")), 4);
+    TestEqual(TEXT("and of the second, both cases and the default"), PathsInto(Subject.Events, TEXT("then")), 3);
+    const FString Text = Subject.Read(TEXT("Custom|Pick"));
+    AddInfo(Text);
+    TestEqual(TEXT("what was read is written again"), WriteInto(Subject.Blueprint, Subject.Events, Text, Taken), FString());
+    TestEqual(TEXT("with the same paths"), PathsInto(Subject.Events, TEXT("after")), 4);
+    FString CompileError;
+    const bool bCompiled = McpSafeCompileBlueprint(Subject.Blueprint, &CompileError);
+    TestTrue(FString::Printf(TEXT("and compiles (%s)"), *CompileError), bCompiled);
+
+    const FString Late = WriteInto(Subject.Blueprint, Subject.Events,
+        TEXT("(event Custom|Late\n"
+             "  (if (Variables|Default|GetA)\n"
+             "    (Utilities|FlowControl|Sequence (:then_0 (Development|PrintString \"x\"))))\n"
+             "  (Development|PrintString \"late\"))"), Taken);
+    TestTrue(FString::Printf(TEXT("after a sequence's cases it is refused (%s)"), *Late), Late.Contains(TEXT("would not run after every path")));
+    return true;
+}
+#endif

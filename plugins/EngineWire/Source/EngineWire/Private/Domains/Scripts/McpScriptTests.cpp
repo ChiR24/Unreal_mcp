@@ -55,6 +55,8 @@ bool FMcpScriptTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("replace false does not"), CodeOf(Write + TEXT("false)"), None), FString(TEXT("ok")));
     TestEqual(TEXT("a value not known before the run is taken to ask"), CodeOf(TEXT("(let all (== 1 1))\n") + Write + TEXT("all)"), None), FString(TEXT("CONSENT_NOT_LISTED")));
     TestEqual(TEXT("a folded alias pins its selector"), CodeOf(TEXT("(control_actor.find_by_name :name \"X\")"), None), FString(TEXT("ok")));
+    TestEqual(TEXT("a compare takes two values, no more"), CodeOf(TEXT("(return (< 1 2 3))"), None), FString(TEXT("SCRIPT_INVALID")));
+    TestEqual(TEXT("a sum takes more"), CodeOf(TEXT("(return (+ \"a\" 1 \"b\"))"), None), FString(TEXT("ok")));
     TestEqual(TEXT("an operator takes two values"), CodeOf(TEXT("(return (+ 1))"), None), FString(TEXT("SCRIPT_INVALID")));
     TestEqual(TEXT("(if cond a b) is a value"), CodeOf(TEXT("(let a 1)\n(return (+ (if a 10 20) 1))"), None), FString(TEXT("ok")));
     TestEqual(TEXT("a value if needs its second value"), CodeOf(TEXT("(let x (if true 1))"), None), FString(TEXT("SCRIPT_INVALID")));
@@ -126,6 +128,9 @@ bool FMcpScriptTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("a value if inside an operator"), Picks(TEXT("(let a 1)\n(return (+ (if (== a 1) 10 20) 1))")), 11.0);
     // A loop's lets bind nothing outside it, so no list could be gathered in one; map makes one value per item.
     TestEqual(TEXT("map collects one value per item"), Picks(TEXT("(let xs (map a (list 1 2 3) (* a 2)))\n(return (+ xs.0 xs.2))")), 8.0);
+    TestEqual(TEXT("operators take more than two; or stops at the first true, and needs all"), Picks(TEXT("(return (+ 1 (* 2 2 2) (- 10 1 2) (if (or false (> 2 1) (/ 1 0)) 4 0) (if (and true (> 2 1) false) 100 0)))")), 20.0);
+    TestEqual(TEXT("(nth list i) reads by a number made as it runs"), Picks(TEXT("(let xs (list 5 6 7))\n(let i (+ 1 1))\n(return (nth xs i))")), 7.0);
+    TestEqual(TEXT("past the end it stops the script"), Picks(TEXT("(return (nth (list 5 6 7) 3))")), -1.0);
     TestEqual(TEXT("a map over no list stops the script"), Picks(TEXT("(return (map a 5 a))")), -1.0);
     // A reply's field is found wherever its contract puts it: folded under details when it is not declared, or moved out of there.
     const FString Replies = TEXT("(let r (obj :n 1 :details (obj :folded 7)))\n(let flat (obj :n 2))\n");

@@ -237,6 +237,7 @@ UEdGraphNode* FTranspiler::CallNode(const FSExpr& Call, const FBindings& Binding
     {
         return Node;
     }
+    Flow.bInCases = true;
     FBindings Inner = Bindings;
     const TArray<UEdGraphPin*> Outs = DataPins(Node, false);
     for (UEdGraphPin* Pin : Outs)

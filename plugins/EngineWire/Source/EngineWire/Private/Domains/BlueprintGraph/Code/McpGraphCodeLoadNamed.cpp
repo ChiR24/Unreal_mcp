@@ -5,11 +5,13 @@
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "BlueprintActionDatabase.h"
+#include "BlueprintActionFilter.h"
 #include "BlueprintNodeSpawner.h"
 #include "EdGraph/EdGraph.h"
 #include "Engine/Blueprint.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "K2Node_MathExpression.h"
+#include "UObject/UnrealType.h"
 
 namespace McpGraphCode
 {
@@ -37,6 +39,40 @@ void AddNames(const FSExpr& Item, TSet<FString>& Names)
     {
         AddNames(Each, Names);
     }
+}
+
+// Whose a node is, by its id: an own variable, an own function and an event are each another thing than a library node of
+// that title; Class|Name| is another class's member.
+FString KindOf(const FString& Id)
+{
+    for (const TCHAR* Kind : {TEXT("Class|"), TEXT("Variables|"), TEXT("CallFunction|"), TEXT("AddEvent|")})
+    {
+        if (Id.StartsWith(Kind))
+        {
+            return FString(Kind);
+        }
+    }
+    return FString();
+}
+
+// The class a function's node takes first: a member function's own class (its target), else its first parameter that is
+// not the hidden world context, when that is an object. Null otherwise.
+const UClass* FirstTaken(const UFunction* Function)
+{
+    if (!Function || !Function->HasAnyFunctionFlags(FUNC_Static))
+    {
+        return Function ? Function->GetOwnerClass() : nullptr;
+    }
+    const FString Context = Function->GetMetaData(TEXT("WorldContext"));
+    for (TFieldIterator<FProperty> It(Function); It && It->HasAnyPropertyFlags(CPF_Parm); ++It)
+    {
+        if (!It->HasAnyPropertyFlags(CPF_ReturnParm | CPF_OutParm) && It->GetName() != Context)
+        {
+            const FObjectPropertyBase* Object = CastField<FObjectPropertyBase>(*It);
+            return Object ? Object->PropertyClass : nullptr;
+        }
+    }
+    return nullptr;
 }
 } // namespace
 
@@ -98,27 +134,63 @@ void FTranspiler::FollowMenu()
     SortMenuEntries(Menu);
 }
 
-// A category is guessed far more often than a name (Math|Interpolation|Lerp, which the menu has under Math|Float). An own
-// variable, an own function and an event are each another thing than a library node of that title, so a guess stays within
-// its kind; another class's member is that class's alone.
+// A native bool goes by its title on the menu, not by its own name (SetEnableCameraLag, not SetbEnableCameraLag); another
+// class's member is Class|Character|GetMesh there, the Blueprint's own Variables|Character|GetMesh; and a library title may
+// have no bracket where one was guessed (Math|Float|Power(Float)).
+TArray<FString> Respelt(const FString& TypeId)
+{
+    TArray<FString> Ids;
+    int32 Bar = INDEX_NONE;
+    if (TypeId.StartsWith(TEXT("|")) || !TypeId.FindLastChar(TEXT('|'), Bar))
+    {
+        return Ids; // a formula, or no id
+    }
+    FString Titled = TypeId;
+    const FString Verb = TypeId.Mid(Bar + 1, 4);
+    if ((Verb.Equals(TEXT("Getb"), ESearchCase::CaseSensitive) || Verb.Equals(TEXT("Setb"), ESearchCase::CaseSensitive)) &&
+        TypeId.IsValidIndex(Bar + 5) && FChar::IsUpper(TypeId[Bar + 5]))
+    {
+        Titled.RemoveAt(Bar + 4);
+        Ids.Add(Titled);
+    }
+    const bool bOwn = Titled.RemoveFromStart(TEXT("Variables|"));
+    if (bOwn || Titled.RemoveFromStart(TEXT("Class|")))
+    {
+        Ids.Add((bOwn ? TEXT("Class|") : TEXT("Variables|")) + Titled);
+    }
+    int32 Open = INDEX_NONE;
+    if (KindOf(TypeId).IsEmpty() && TypeId.FindChar(TEXT('('), Open) && Open > Bar + 1)
+    {
+        Ids.Add(TypeId.Left(Open));
+    }
+    return Ids;
+}
+
+// A category is guessed far more often than a name (Math|Interpolation|Lerp, which the menu has under Math|Float). A guess
+// stays within its kind; a member asked for as Class|PlayerController|SetViewTargetwithBlend may be filed under a category
+// (Game|Player) when it is that class's.
 FString FiledElsewhere(const TArray<FMenuEntry>& Menu, const FString& TypeId)
 {
-    const auto KindOf = [](const FString& Id)
+    for (const FString& Each : Respelt(TypeId))
     {
-        for (const TCHAR* Kind : {TEXT("Class|"), TEXT("Variables|"), TEXT("CallFunction|"), TEXT("AddEvent|")})
+        if (const FMenuEntry* Told = Menu.FindByPredicate([&Each](const FMenuEntry& Entry) { return Entry.Id == Each; }))
         {
-            if (Id.StartsWith(Kind))
-            {
-                return FString(Kind);
-            }
+            return Told->Id;
         }
-        return FString();
-    };
+    }
     const FString Kind = KindOf(TypeId);
+    const bool bClass = Kind == TEXT("Class|");
+    TArray<FString> Parts;
+    TypeId.ParseIntoArray(Parts, TEXT("|"));
+    const auto IsItsOwn = [&Parts](const FMenuEntry& Entry)
+    {
+        const UFunction* Function = FBlueprintActionInfo(Entry.Owner, Entry.Spawner).GetAssociatedFunction();
+        return Function && Parts.Num() == 3 && McpPlainKey(Function->GetOwnerClass()->GetName()) == McpPlainKey(Parts[1]);
+    };
     FString Only;
     for (const FMenuEntry& Entry : Menu)
     {
-        const bool bFits = Kind != TEXT("Class|") && KindOf(Entry.Id) == Kind && MenuTitleKey(Entry.Id) == MenuTitleKey(TypeId);
+        const bool bFits = MenuTitleKey(Entry.Id) == MenuTitleKey(TypeId) && (bClass ? KindOf(Entry.Id).IsEmpty() && IsItsOwn(Entry) : KindOf(Entry.Id) == Kind);
         if (bFits && !Only.IsEmpty() && !Entry.Id.Equals(Only, ESearchCase::CaseSensitive))
         {
             return FString(); // two have that title: neither is taken for the other
@@ -126,6 +198,83 @@ FString FiledElsewhere(const TArray<FMenuEntry>& Menu, const FString& TypeId)
         Only = bFits ? Entry.Id : Only;
     }
     return Only;
+}
+
+// What the menu offers in TypeId's place. The only title of its category that is TypeId's with a bracket after it is made
+// (Math|Float|Clamp: Math|Float|Clamp(Float)); else null, and OutWhy names what there is.
+UEdGraphNode* MakeOffered(UBlueprint* Blueprint, UEdGraph* Graph, const TArray<FMenuEntry>& Menu, const FString& TypeId, FString& OutTaken, FString& OutWhy)
+{
+    TArray<FString> Offered = OfferedIds(Blueprint, Graph, Menu, TypeId);
+    // The reader prints an engine event as EventBeginPlay; BeginPlay and ReceiveBeginPlay are offered that id.
+    FString EventTitle = TypeId;
+    if (Offered.Num() == 0 && EventTitle.RemoveFromStart(TEXT("AddEvent|")) && !EventTitle.StartsWith(TEXT("Event")))
+    {
+        EventTitle.RemoveFromStart(TEXT("Receive"));
+        Offered = OfferedIds(Blueprint, Graph, Menu, TEXT("AddEvent|Event") + EventTitle);
+    }
+    const TArray<FString> Bracketed = KindOf(TypeId).IsEmpty()
+        ? Offered.FilterByPredicate([&TypeId](const FString& Each) { return Each.StartsWith(TypeId + TEXT("(")); }) : TArray<FString>();
+    if (Bracketed.Num() == 1)
+    {
+        OutTaken = Bracketed[0];
+        return CreateByMenuId(Blueprint, Graph, OutTaken, FVector2D::ZeroVector, OutWhy);
+    }
+    OutWhy = Offered.Num() > 0 ? FString::Printf(TEXT("the menu of graph %s has no %s; it offers %s."), *Graph->GetName(), *TypeId, *FString::Join(Offered, TEXT(", ")))
+                               : FString::Printf(TEXT("the menu of graph %s has no node %s (a type id is Category|Title, spaces removed, as read_graph_as_code prints it)."), *Graph->GetName(), *TypeId);
+    return nullptr;
+}
+
+// Several entries can share one id (Rendering|Material|SetVectorParameterValue: a Material Instance Dynamic's own, and
+// the Kismet Material Library's for a parameter collection), and the first by owner path was taken whatever the code
+// passed. An object first argument decides: the entry whose node takes that object's class.
+// With no object given, the call is on the Blueprint itself: Pawn|GetControlRotation is both the pawn's and the
+// controller's, and the controller's (first by owner path) left a pawn's node with a Target no one could wire.
+const FMenuEntry* ByFirstArgument(const TArray<FMenuEntry>& Menu, const FMenuEntry* Found, const UEdGraphPin* First, const UClass* Self)
+{
+    const UClass* Given = First && First->PinType.PinCategory == UEdGraphSchema_K2::PC_Object
+                              ? Cast<UClass>(First->PinType.PinSubCategoryObject.Get()) : nullptr;
+    const auto MemberOf = [](const FMenuEntry& Entry) -> const UClass*
+    {
+        const UFunction* Function = FBlueprintActionInfo(Entry.Owner, Entry.Spawner).GetAssociatedFunction();
+        return Function && !Function->HasAnyFunctionFlags(FUNC_Static) ? Function->GetOwnerClass() : nullptr;
+    };
+    const UClass* FoundMember = Found && !Given ? MemberOf(*Found) : nullptr;
+    for (int32 At = 0; FoundMember && Self && !Self->IsChildOf(FoundMember) && At < Menu.Num(); ++At)
+    {
+        const UClass* Member = MemberOf(Menu[At]);
+        if (Menu[At].Id.Equals(Found->Id, ESearchCase::CaseSensitive) && Member && Self->IsChildOf(Member))
+        {
+            return &Menu[At];
+        }
+    }
+    if (!Found || !Given)
+    {
+        return Found;
+    }
+    for (const FMenuEntry& Entry : Menu)
+    {
+        const UClass* Takes = FirstTaken(FBlueprintActionInfo(Entry.Owner, Entry.Spawner).GetAssociatedFunction());
+        if (Entry.Id.Equals(Found->Id, ESearchCase::CaseSensitive) && Takes && Given->IsChildOf(Takes))
+        {
+            return &Entry;
+        }
+    }
+    // A class's own variant is often titled apart: an editable text box's GetText reads Widget|GetText(TextBox) beside the
+    // text block's Widget|GetText, so the plain id gave a node the box could not be wired to. The variant whose title
+    // is the id plus a parenthesised qualifier and whose node takes the given object stands in.
+    const UClass* FoundTakes = FirstTaken(FBlueprintActionInfo(Found->Owner, Found->Spawner).GetAssociatedFunction());
+    if (FoundTakes && !Given->IsChildOf(FoundTakes))
+    {
+        for (const FMenuEntry& Entry : Menu)
+        {
+            const UClass* Takes = FirstTaken(FBlueprintActionInfo(Entry.Owner, Entry.Spawner).GetAssociatedFunction());
+            if (Entry.Id.StartsWith(Found->Id + TEXT("("), ESearchCase::CaseSensitive) && Takes && Given->IsChildOf(Takes))
+            {
+                return &Entry;
+            }
+        }
+    }
+    return Found;
 }
 
 // The reader prints a Math Expression node as |formula (it has no menu category): one is made with that formula, as

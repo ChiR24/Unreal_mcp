@@ -1,12 +1,11 @@
+#include "Domains/BlueprintGraph/Code/McpGraphCodeEmit.h"
 #include "Domains/BlueprintGraph/Code/McpGraphCodeWrite.h"
 
-#include "BlueprintActionFilter.h"
 #include "EdGraph/EdGraph.h"
 #include "EdGraphSchema_K2.h"
 #include "Foundation/BridgeHelpers/Reflection/McpClassResolve.h"
 #include "Foundation/BridgeHelpers/Reflection/McpEnumName.h"
 #include "K2Node_PromotableOperator.h"
-#include "UObject/UnrealType.h"
 
 namespace McpGraphCode
 {
@@ -26,26 +25,6 @@ const TCHAR* const Components[][3] = {
 bool IsQuoted(const FSExpr& Value)
 {
     return Value.Type == FSExpr::EType::String;
-}
-
-// The class a function's node takes first: a member function's own class (its target), else its first parameter that is
-// not the hidden world context, when that is an object. Null otherwise.
-const UClass* FirstTaken(const UFunction* Function)
-{
-    if (!Function || !Function->HasAnyFunctionFlags(FUNC_Static))
-    {
-        return Function ? Function->GetOwnerClass() : nullptr;
-    }
-    const FString Context = Function->GetMetaData(TEXT("WorldContext"));
-    for (TFieldIterator<FProperty> It(Function); It && It->HasAnyPropertyFlags(CPF_Parm); ++It)
-    {
-        if (!It->HasAnyPropertyFlags(CPF_ReturnParm | CPF_OutParm) && It->GetName() != Context)
-        {
-            const FObjectPropertyBase* Object = CastField<FObjectPropertyBase>(*It);
-            return Object ? Object->PropertyClass : nullptr;
-        }
-    }
-    return nullptr;
 }
 
 // What helps after a refused value: the labels an enum takes, and how an operator takes a value of another type than what
@@ -87,8 +66,11 @@ bool FTranspiler::SetValue(UEdGraphPin* Pin, const FString& Value)
         {
             Schema->TrySetDefaultValue(*Pin, Named->GetPathName());
         }
+        // A call written without its target gives that place its first value ((... SetMovementMode "MOVE_Falling")).
+        const UClass* Acts = Pin->PinName == UEdGraphSchema_K2::PN_Self ? Cast<UClass>(Pin->PinType.PinSubCategoryObject.Get()) : nullptr;
         return Pin->DefaultObject || bNone ? true
-            : Fail(FString::Printf(TEXT("%s: nothing loads from \"%s\" (an asset's object path, or a Blueprint class path ending in _C)."), *Where(), *Value));
+            : Fail(Acts ? FString::Printf(TEXT("%s acts on a %s, which goes first or as :self, and \"%s\" is none."), *Where(), *Acts->GetName(), *Value)
+                        : FString::Printf(TEXT("%s: nothing loads from \"%s\" (an asset's object path, or a Blueprint class path ending in _C)."), *Where(), *Value));
     }
     const bool bNoSoft = bNone && (Category == UEdGraphSchema_K2::PC_SoftObject || Category == UEdGraphSchema_K2::PC_SoftClass);
     const bool bDropped = Pin->DefaultValue == Before && !Trimmed.IsEmpty() && Trimmed != TEXT("0") && !bNoSoft;
@@ -105,61 +87,8 @@ bool FTranspiler::SetValue(UEdGraphPin* Pin, const FString& Value)
     return Fail(FString::Printf(TEXT("%s cannot hold \"%s\": %s.%s"), *Where(), *Value, *Why, *WriteOpsParts::ValueHint(Pin, Enum)));
 }
 
-// Several entries can share one id (Rendering|Material|SetVectorParameterValue: a Material Instance Dynamic's own, and
-// the Kismet Material Library's for a parameter collection), and the first by owner path was taken whatever the code
-// passed. An object first argument decides: the entry whose node takes that object's class.
-// With no object given, the call is on the Blueprint itself: Pawn|GetControlRotation is both the pawn's and the
-// controller's, and the controller's (first by owner path) left a pawn's node with a Target no one could wire.
-const FMenuEntry* ByFirstArgument(const TArray<FMenuEntry>& Menu, const FMenuEntry* Found, const UEdGraphPin* First, const UClass* Self)
-{
-    using namespace WriteOpsParts;
-    const UClass* Given = First && First->PinType.PinCategory == UEdGraphSchema_K2::PC_Object
-                              ? Cast<UClass>(First->PinType.PinSubCategoryObject.Get()) : nullptr;
-    const auto MemberOf = [](const FMenuEntry& Entry) -> const UClass*
-    {
-        const UFunction* Function = FBlueprintActionInfo(Entry.Owner, Entry.Spawner).GetAssociatedFunction();
-        return Function && !Function->HasAnyFunctionFlags(FUNC_Static) ? Function->GetOwnerClass() : nullptr;
-    };
-    const UClass* FoundMember = Found && !Given ? MemberOf(*Found) : nullptr;
-    for (int32 At = 0; FoundMember && Self && !Self->IsChildOf(FoundMember) && At < Menu.Num(); ++At)
-    {
-        const UClass* Member = MemberOf(Menu[At]);
-        if (Menu[At].Id.Equals(Found->Id, ESearchCase::CaseSensitive) && Member && Self->IsChildOf(Member))
-        {
-            return &Menu[At];
-        }
-    }
-    if (!Found || !Given)
-    {
-        return Found;
-    }
-    for (const FMenuEntry& Entry : Menu)
-    {
-        const UClass* Takes = FirstTaken(FBlueprintActionInfo(Entry.Owner, Entry.Spawner).GetAssociatedFunction());
-        if (Entry.Id.Equals(Found->Id, ESearchCase::CaseSensitive) && Takes && Given->IsChildOf(Takes))
-        {
-            return &Entry;
-        }
-    }
-    // A class's own variant is often titled apart: an editable text box's GetText reads Widget|GetText(TextBox) beside the
-    // text block's Widget|GetText, so the plain id gave a node the box could not be wired to. The variant whose title
-    // is the id plus a parenthesised qualifier and whose node takes the given object stands in.
-    const UClass* FoundTakes = FirstTaken(FBlueprintActionInfo(Found->Owner, Found->Spawner).GetAssociatedFunction());
-    if (FoundTakes && !Given->IsChildOf(FoundTakes))
-    {
-        for (const FMenuEntry& Entry : Menu)
-        {
-            const UClass* Takes = FirstTaken(FBlueprintActionInfo(Entry.Owner, Entry.Spawner).GetAssociatedFunction());
-            if (Entry.Id.StartsWith(Found->Id + TEXT("("), ESearchCase::CaseSensitive) && Takes && Given->IsChildOf(Takes))
-            {
-                return &Entry;
-            }
-        }
-    }
-    return Found;
-}
-
-// Epic's _eval_binop and _eval_not: (op a b), (not a); a + with a quoted string is an Append, since Add takes numbers.
+// Epic's _eval_binop and _eval_not: (op a b), (not a); a + with a quoted string is an Append, since Add takes numbers. More
+// operands than two are more inputs on the one node, as the reader prints it: (and a b c).
 bool FTranspiler::BinOp(const FSExpr& Call, const FBindings& Bindings, FFlow& Flow, UEdGraphPin*& Out)
 {
     using namespace WriteOpsParts;
@@ -169,11 +98,13 @@ bool FTranspiler::BinOp(const FSExpr& Call, const FBindings& Bindings, FFlow& Fl
     {
         return Negate(Call, Bindings, Flow, Out);
     }
-    if (Call.Items.Num() != (bNot ? 2 : 3))
+    const int32 Takes = bNot ? 1 : 2;
+    const int32 Given = Call.Items.Num() - 1;
+    if (Given < Takes || (Given > Takes && !Emit::TakesMany(*Op)))
     {
-        return Fail(FString::Printf(TEXT("(%s ...) takes exactly %d argument(s), got %d."), *Op, bNot ? 1 : 2, Call.Items.Num() - 1));
+        return Fail(FString::Printf(TEXT("(%s ...) takes %s %d argument(s), got %d."), *Op, Emit::TakesMany(*Op) ? TEXT("at least") : TEXT("exactly"), Takes, Given));
     }
-    const bool bAppend = Op == TEXT("+") && !Call.Items[0].bTyped && (IsQuoted(Call.Items[1]) || IsQuoted(Call.Items[2]));
+    const bool bAppend = Op == TEXT("+") && !Call.Items[0].bTyped && Call.Items.ContainsByPredicate(&IsQuoted);
     TArray<UEdGraphPin*> Pre;
     for (int32 At = 1; At < Call.Items.Num(); ++At)
     {
@@ -187,6 +118,13 @@ bool FTranspiler::BinOp(const FSExpr& Call, const FBindings& Bindings, FFlow& Fl
     const FString TypeId = bNot ? FString(TEXT("Math|Boolean|NOTBoolean")) : bAppend ? FString(TEXT("Utilities|String|Append"))
         : TypedOperator(Op, OperandCategory(Call.Items[1], Pre[0], Bindings), OperandCategory(Call.Items[2], Pre[1], Bindings));
     UEdGraphNode* Node = Create(TypeId, true);
+    while (Node && DataPins(Node, true).Num() < Given)
+    {
+        if (!AddPin(Node, FString()))
+        {
+            return Fail(FString::Printf(TEXT("(%s ...) holds %d operands at most, got %d: nest the rest."), *Op, DataPins(Node, true).Num(), Given));
+        }
+    }
     const TArray<UEdGraphPin*> Ins = DataPins(Node, true);
     // An operator takes its type from what is wired into it, so the wired operands go first. A literal set before them typed
     // it by itself through a Make Literal node: "" beside an object ((!= "" Pawn)), "0,40,70" beside a vector, and a whole

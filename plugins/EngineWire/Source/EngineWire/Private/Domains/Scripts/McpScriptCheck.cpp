@@ -1,3 +1,4 @@
+#include "Domains/BlueprintGraph/Code/McpGraphCodeEmit.h"
 #include "Domains/Scripts/McpScript.h"
 
 #include "Foundation/Solvers/Pratt/McpPratt.h"
@@ -9,7 +10,7 @@ namespace McpScript
 namespace ScriptCheckParts
 {
 const TCHAR* const Expressions = TEXT("a call (capability.id :param value ...), (not a), (and a b), (or a b), (if cond a b), "
-                                      "a comparison (== a b) or (< a b), arithmetic (+ a b), (range n), (list ...), (map item list value), "
+                                      "a comparison (== a b) or (< a b), arithmetic (+ a b) (+ joins text and lists too), (range n), (list ...), (nth list i), (map item list value), "
                                       "(obj :key value ...), a literal or a name");
 
 bool IsKey(const McpGraphCode::FSExpr& Item)
@@ -172,7 +173,9 @@ bool FChecker::Expr(const McpGraphCode::FSExpr& Form, const TSet<FString>& Bound
     }
     const bool bObj = HeadIs(Form, TEXT("obj"));
     const bool bShape = HeadIs(Form, TEXT("not")) ? Args == 1
-                      : (HeadIs(Form, TEXT("and")) || HeadIs(Form, TEXT("or")) || IsOperator(Form)) ? Args == 2
+                      : (HeadIs(Form, TEXT("and")) || HeadIs(Form, TEXT("or")) || IsOperator(Form))
+                          ? Args == 2 || (Args > 2 && McpGraphCode::Emit::TakesMany(*Form.Items[0].Text))
+                      : HeadIs(Form, TEXT("nth")) ? Args == 2
                       : HeadIs(Form, TEXT("range")) ? (Args == 1 || Args == 2)
                       : bObj ? Args % 2 == 0
                       : HeadIs(Form, TEXT("list")) || HeadIs(Form, TEXT("if"));

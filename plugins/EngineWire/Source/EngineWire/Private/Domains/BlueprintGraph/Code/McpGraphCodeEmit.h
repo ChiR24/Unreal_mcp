@@ -52,6 +52,8 @@ const FPin* FindPinNamed(const TArray<FPin>& Pins, const TCHAR* Name);
 TArray<const FPin*> DataIns(const FNode& Node);
 /** The operator an operator node prints as (+, ==, and...), or null. */
 const TCHAR* OperatorFor(const FString& TypeId);
+/** An operator whose node the editor's Add pin gives more inputs: (and a b c). */
+bool TakesMany(const TCHAR* Op);
 bool IsMakeLiteral(const FString& TypeId);
 /** .x, .yaw, .location... for a Break Vector/Rotator/Transform output, or null. */
 const TCHAR* ComponentFor(const FString& TypeId, const FString& PinName);

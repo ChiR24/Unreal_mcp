@@ -6,7 +6,6 @@ namespace McpScript
 {
 namespace ScriptRunParts
 {
-constexpr int32 MaxRange = 1000;
 constexpr int32 MaxValueNodes = 1000000;
 
 FString ValueTooBig()
@@ -175,10 +174,10 @@ bool FRunner::Eval(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShare
     const bool bShortCircuit = HeadIs(Expr, TEXT("and")) || HeadIs(Expr, TEXT("or"));
     for (int32 At = 1; At < Expr.Items.Num(); ++At)
     {
-        // (and a b) / (or a b) stop at the first value that decides them.
-        if (bShortCircuit && At == 2 && IsTrue(Args[0]) != HeadIs(Expr, TEXT("and")))
+        // (and a b ...) / (or a b ...) stop at the first value that decides them.
+        if (bShortCircuit && At >= 2 && IsTrue(Args.Last()) != HeadIs(Expr, TEXT("and")))
         {
-            Out = MakeShared<FJsonValueBoolean>(IsTrue(Args[0]));
+            Out = MakeShared<FJsonValueBoolean>(IsTrue(Args.Last()));
             return true;
         }
         if (!(HeadIs(Expr, TEXT("obj")) && At % 2 == 1) && !Eval(Expr.Items[At], Names, Args.AddDefaulted_GetRef()))
@@ -221,38 +220,27 @@ bool FRunner::Eval(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShare
         Sizes.Add(Out, Nodes);
         return true;
     }
-    if (HeadIs(Expr, TEXT("range")))
+    if (HeadIs(Expr, TEXT("range")) || HeadIs(Expr, TEXT("nth")))
     {
-        double From = 0.0;
-        double To = 0.0;
-        const bool bNumbers = Args.Num() == 1 ? Args[0]->TryGetNumber(To) : Args[0]->TryGetNumber(From) && Args[1]->TryGetNumber(To);
-        if (!bNumbers || To - From > MaxRange)
-        {
-            return Fail(Expr.Line, TEXT("SCRIPT_TYPE"), FString::Printf(TEXT("(range n) or (range from to) takes whole numbers, at most %d apart."), MaxRange));
-        }
-        // Counted, not stepped: past 2^53 adding 1 left a double where it was, and the loop never ended.
-        const double Start = FMath::CeilToDouble(From);
-        const int32 Count = To > Start ? FMath::Min(MaxRange, static_cast<int32>(FMath::CeilToDouble(To - Start))) : 0;
-        TArray<TSharedPtr<FJsonValue>> Items;
-        for (int32 Index = 0; Index < Count; ++Index)
-        {
-            Items.Add(MakeShared<FJsonValueNumber>(Start + Index));
-        }
-        Out = MakeShared<FJsonValueArray>(Items);
-        return true;
+        return HeadIs(Expr, TEXT("range")) ? Range(Expr, Args, Out) : Nth(Expr, Args, Out);
     }
-    if (!IsOperator(Expr) || Args.Num() != 2)
+    if (!IsOperator(Expr) || Args.Num() < 2)
     {
         return Fail(Expr.Line, TEXT("SCRIPT_INVALID"), FString::Printf(TEXT("(%s ...) is not an expression."), *Head));
     }
     // What + joins is counted as (list ...) is, and before it is made: a few lines doubling a list built one no walk of it
     // finishes, and thirty doubling a text one that no string holds, which ended the editor.
-    const int64 Nodes = HeadIs(Expr, TEXT("+")) ? SizeOf(Args[0]) + SizeOf(Args[1]) : 0;
-    if (Nodes > MaxValueNodes)
+    Out = Args[0];
+    int64 Nodes = SizeOf(Args[0]);
+    for (int32 At = 1; At < Args.Num() && Out.IsValid(); ++At)
     {
-        return Fail(Expr.Line, TEXT("SCRIPT_BUDGET"), ValueTooBig());
+        Nodes += SizeOf(Args[At]);
+        if (HeadIs(Expr, TEXT("+")) && Nodes > MaxValueNodes)
+        {
+            return Fail(Expr.Line, TEXT("SCRIPT_BUDGET"), ValueTooBig());
+        }
+        Out = Apply(Head, Out, Args[At]);
     }
-    Out = Apply(Head, Args[0], Args[1]);
     if (Out.IsValid() && Out->Type == EJson::Array)
     {
         Sizes.Add(Out, Nodes);
