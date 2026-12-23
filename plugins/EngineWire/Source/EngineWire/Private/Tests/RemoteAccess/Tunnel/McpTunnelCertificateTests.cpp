@@ -150,8 +150,8 @@ bool FMcpTunnelExpiryTest::RunTest(const FString& Parameters)
 		return true;
 	}
 	// A tunnel saved with a certificate 40 seconds from expiry, for a tunnel server nobody answers for (a closed port
-	// on this machine), so no renewal can come. Each start asks that server for a newer certificate first, for up to
-	// 16 seconds of retries.
+	// on this machine), so no renewal can come. Each start asks that server for a newer certificate first: seven tries
+	// with up to 16 seconds of pauses, and on Windows two seconds a try, which knocks three times on a closed port.
 	const FString Api = TEXT("https://127.0.0.1:9");
 	const FString Root = FPaths::Combine(FPaths::AutomationTransientDir(), TEXT("McpTunnelExpiry"), FGuid::NewGuid().ToString());
 	ON_SCOPE_EXIT { IFileManager::Get().DeleteDirectory(*Root, false, true); };
@@ -177,8 +177,7 @@ bool FMcpTunnelExpiryTest::RunTest(const FString& Parameters)
 	FMcpTunnelStatus Valid, Expired;
 	{
 		FMcpTunnel Tunnel(Api, [] { return 0; });
-		const double ServedBy = FPlatformTime::Seconds() + 30.0;
-		while (FPlatformTime::Seconds() < ServedBy && FMcpTunnel::GetStatus().Origin.IsEmpty())
+		while (FDateTime::UtcNow() < Saved.CertificateExpiry && FMcpTunnel::GetStatus().Origin.IsEmpty())
 		{
 			FPlatformProcess::Sleep(0.1f);
 		}

@@ -178,8 +178,16 @@ FSocket* DialAddress(ISocketSubsystem& Sockets, FInternetAddr& Target, double Se
 	Socket->SetNonBlocking(true);
 	Socket->SetNoDelay(true);
 	Socket->Connect(Target);
-	if (Socket->Wait(ESocketWaitConditions::WaitForWrite, FTimespan::FromSeconds(FMath::Max(Seconds, 0.0)))
-		&& Socket->GetConnectionState() == SCS_Connected)
+	// Windows tells of a refused connection as an error alone, which a wait for writing does not see: it sat out all of
+	// Seconds. The state is asked for between short waits.
+	const double Until = FPlatformTime::Seconds() + Seconds;
+	ESocketConnectionState State = SCS_NotConnected;
+	for (double Left = Seconds; State == SCS_NotConnected && Left > 0.0; Left = Until - FPlatformTime::Seconds())
+	{
+		Socket->Wait(ESocketWaitConditions::WaitForWrite, FTimespan::FromSeconds(FMath::Min(Left, 0.1)));
+		State = Socket->GetConnectionState();
+	}
+	if (State == SCS_Connected)
 	{
 		return Socket;
 	}

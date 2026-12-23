@@ -6,6 +6,7 @@
 #include "MCP/RemoteAccess/Net/McpRemoteHttp.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
 
 namespace McpRemoteFetchTest
@@ -45,6 +46,12 @@ bool FMcpRemoteFetchAddressesTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
 	using namespace McpRemoteFetchTest;
+	// Nobody listens on this port of this machine: refused at once, on Windows after three knocks in two seconds.
+	FString Refused;
+	const double Dialled = FPlatformTime::Seconds();
+	TestNull(TEXT("a closed port gives no connection"), McpRemoteAddress::Dial(TEXT("127.0.0.1"), 9, false, Refused));
+	TestTrue(TEXT("told when it is refused, not when the wait for an answer ends (5 s)"), FPlatformTime::Seconds() - Dialled < 4.0);
+	TestTrue(TEXT("and why"), Refused.Contains(TEXT("could not connect")));
 	const TPair<const TCHAR*, TArray<uint8>> Reachable[] = {
 		{ TEXT("8.8.8.8"), V4(8, 8, 8, 8) }, { TEXT("93.184.216.34"), V4(93, 184, 216, 34) },
 		{ TEXT("100.63.255.255"), V4(100, 63, 255, 255) }, { TEXT("100.128.0.1"), V4(100, 128, 0, 1) },
