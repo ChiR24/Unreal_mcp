@@ -3,6 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Core/Journal/McpChangeJournalState.h"
 #include "Core/Journal/McpValidateDelta.h"
+#include "Core/Security/McpPrequeueGate.h"
 #include "Dom/JsonObject.h"
 #include "Misc/AutomationTest.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
@@ -52,6 +53,12 @@ bool FMcpChangeJournalDirtyTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("a reply that says saved false is not told twice"), Told(Unsaved));
     TestTrue(TEXT("left unsaved, it is named in the reply"), Told(MakeShared<FJsonObject>()));
     TestFalse(TEXT("once"), Told(MakeShared<FJsonObject>()));
+    FMcpCapabilityPrincipal Other;
+    Other.Client = TEXT("another session");
+    McpPrequeueGate::RememberRequestPrincipal(TEXT("journal-dirty-test"), Other);
+    TestTrue(TEXT("another session is told of its own change, though the first was told"), Told(MakeShared<FJsonObject>()));
+    TestFalse(TEXT("once as well"), Told(MakeShared<FJsonObject>()));
+    McpPrequeueGate::ForgetRequestPrincipal(TEXT("journal-dirty-test"));
     Package->SetDirtyFlag(false);
     TestFalse(TEXT("not when it is saved"), Told(MakeShared<FJsonObject>()));
     Material->MarkPackageDirty();
