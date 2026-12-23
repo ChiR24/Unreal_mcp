@@ -237,14 +237,14 @@ Whatever your AI sends passes eight gates before it reaches the editor, in this 
 
 | | Gate | What it checks |
 | :-: | --- | --- |
-| 1 | **Loopback** | The plugin listens on this machine only, never on your network |
+| 1 | **Loopback** | The plugin listens on this machine only, unless you open it to your network yourself |
 | 2 | **Token** | Made for your project, 64 characters long, compared in constant time, never written to a log |
 | 3 | **Contract** | Only the parameters a capability declares |
 | 4 | **Scope** | Read, write, destructive and admin are separate rights. Write does not include read |
 | 5 | **Consent** | Everything destructive, and some risky changes besides, needs a grant that names that one capability. Your AI gets it from `describe`; without it, a client that can show a form asks you |
-| 6 | **Paths** | Content stays under what the editor has mounted, files stay inside your project. A token held to one folder has any change outside it undone |
+| 6 | **Paths** | Content stays under what the editor has mounted, files stay inside your project. A token held to one folder is refused outside it, and a change that gets there anyway is undone |
 | 7 | **Commands** | Console commands that chain, or that quit the editor, are blocked |
-| 8 | **Quota** | A scoped token has a limit on requests and calls per minute |
+| 8 | **Quota** | A scoped token can be given a limit on requests and calls per minute |
 
 The whole model is in [Security and receipts](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/security-and-receipts.md). Found a hole? Please [report it privately](https://github.com/ChiR24/Unreal_mcp/security/advisories/new).
 
