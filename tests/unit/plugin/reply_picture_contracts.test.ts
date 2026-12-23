@@ -28,7 +28,7 @@ describe('a picture in a reply', () => {
 
   it('becomes an image block only when its text is base64', () => {
     const source = read('Protocol/McpJsonRpcImageContent.cpp');
-    expect(source).toContain('TryGetStringField(TEXT("imageBase64"), Probe) && IsBase64(Probe)');
+    expect(source).toContain('TryGetStringField(TEXT("imageBase64"), Probe) && IsPictureData(Probe)');
     expect(source).not.toContain('TryGetStringField(TEXT("imageBase64"), Probe) && !Probe.IsEmpty()');
   });
 

@@ -20,6 +20,7 @@ import { sliceBetween } from './plugin-contract-fixtures.js';
 const privateRoot = resolve(process.cwd(), 'plugins/EngineWire/Source/EngineWire/Private');
 const code = (file: string): string =>
   readFileSync(resolve(privateRoot, file), 'utf8')
+    .replace(/\r\n/gu, '\n')
     .replace(/\/\*[\s\S]*?\*\//gu, '')
     .replace(/^[ \t]*\/\/.*$/gmu, '');
 const barrier = (): string => code('Core/Security/McpWriteBarrier.cpp');
