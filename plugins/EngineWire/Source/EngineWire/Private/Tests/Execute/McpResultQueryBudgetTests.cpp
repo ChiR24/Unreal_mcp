@@ -13,6 +13,7 @@
 #include "Domains/SystemControl/Results/McpQueryResultHandler.h"
 #include "Editor.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/Datalog/McpDatalog.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Misc/AutomationTest.h"
 #include "Serialization/JsonReader.h"
@@ -60,6 +61,19 @@ FString BudgetTestRule(const TCHAR* Rule)
     FJsonSerializer::Serialize(Payload.ToSharedRef(), TJsonWriterFactory<>::Create(&Json));
     return Json;
 }
+
+// What a query's 40,000,000 steps take on this machine now, a second at least: ten times a tenth of them. The queries are
+// held to three of it, since a busy machine slows both alike (0.5 s alone, 5 s beside a build) while a budget that grew does not pass.
+double BudgetTestSecond()
+{
+    McpDatalog::FEngine Engine;
+    McpDatalog::FEngine::FBudget Tenth;
+    Tenth.Steps = 4000000;
+    Engine.SetBudget(Tenth);
+    const double Began = FPlatformTime::Seconds();
+    Engine.LoadSouffle(TEXT(".decl c(x: number)\nc(0).\nc(x + 1) :- c(x)."));
+    return FMath::Max(1.0, 10.0 * (FPlatformTime::Seconds() - Began));
+}
 } // namespace
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpResultQueryBudgetTest, "EngineWire.Gateway.ResultQuery.Budget",
@@ -69,8 +83,7 @@ bool FMcpResultQueryBudgetTest::RunTest(const FString& Parameters)
     const McpResultTables::FTable Small = BudgetTestTable(BudgetTestRows(4, TEXT("Lamp")));
     TSharedPtr<FJsonObject> Out;
     FString Error;
-    // What the first query took, at least a second: a busy machine slows every one alike, and each is held to three of it.
-    double Yardstick = 0.0;
+    double Second = BudgetTestSecond();
     const auto Stops = [&](const TCHAR* What, const FString& Json, const McpResultTables::FTable& Table, const TCHAR* Budget)
     {
         const double Began = FPlatformTime::Seconds();
@@ -79,10 +92,9 @@ bool FMcpResultQueryBudgetTest::RunTest(const FString& Parameters)
         TestTrue(FString::Printf(TEXT("%s: the refusal says the query stopped past its budget of %s (%s)"), What, Budget, *Error),
                  Error.StartsWith(TEXT("the query stopped: ")) && Error.Contains(Budget));
         const double Took = FPlatformTime::Seconds() - Began;
-        TestTrue(FString::Printf(TEXT("%s stops within seconds"), What), Took < 20.0);
         AddInfo(FString::Printf(TEXT("%s: refused in %.0f ms"), What, Took * 1000.0));
-        TestTrue(FString::Printf(TEXT("%s stops about as soon as the first (%.2f s)"), What, Took), Yardstick == 0.0 || Took < 3.0 * Yardstick);
-        Yardstick = Yardstick == 0.0 ? FMath::Max(1.0, Took) : Yardstick;
+        Second = Took < 3.0 * Second ? Second : FMath::Max(Second, BudgetTestSecond()); // the machine may have grown busy since
+        TestTrue(FString::Printf(TEXT("%s stops in about a second (%.2f s, where a second's work takes %.2f s)"), What, Took, Second), Took < 3.0 * Second);
     };
     // One fact a round from the program's own fact, from each row (four facts a round reach the derived facts and the
     // steps together: either may stop it), and many facts a round from a wide table.
@@ -179,7 +191,8 @@ bool FMcpResultQueryBudgetTest::RunTest(const FString& Parameters)
     const FString Id = TEXT("result-query-budget-test");
     const double HandlerBegan = FPlatformTime::Seconds();
     const FMcpCapturedResponse Reply = McpCaptureResponse(Id, [&]() { McpQueryResult::Handle(*Subsystem, Id, Payload, nullptr); }, false);
-    TestTrue(TEXT("through the handler too, in about a second"), FPlatformTime::Seconds() - HandlerBegan < 3.0);
+    const double HandlerTook = FPlatformTime::Seconds() - HandlerBegan;
+    TestTrue(FString::Printf(TEXT("through the handler too, in about a second (%.2f s)"), HandlerTook), HandlerTook < 3.0 * FMath::Max(Second, BudgetTestSecond()));
     TestEqual(TEXT("a runaway rule through the handler is INVALID_QUERY"), Reply.ErrorCode, FString(TEXT("INVALID_QUERY")));
     TestTrue(FString::Printf(TEXT("saying why (%s)"), *Reply.Message), Reply.Message.Contains(TEXT("budget")));
     McpResultTables::Reset();
