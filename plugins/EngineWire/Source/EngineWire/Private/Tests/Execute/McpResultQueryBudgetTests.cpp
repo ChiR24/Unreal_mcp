@@ -62,17 +62,18 @@ FString BudgetTestRule(const TCHAR* Rule)
     return Json;
 }
 
-// What a query's 40,000,000 steps take on this machine now, a second at least: ten times a tenth of them. The queries are
-// held to three of it, since a busy machine slows both alike (0.5 s alone, 5 s beside a build) while a budget that grew does not pass.
-double BudgetTestSecond()
+// How many times slower than a free desktop this machine is now, 1 at least: by a quarter of a query's 40,000,000 steps,
+// which takes 0.14 s there. The seconds a query is held to grow with it: a busy machine slows both alike (0.5 s alone, 5 s
+// beside a build), while a budget that grew does not pass.
+double BudgetTestLoad()
 {
     McpDatalog::FEngine Engine;
-    McpDatalog::FEngine::FBudget Tenth;
-    Tenth.Steps = 4000000;
-    Engine.SetBudget(Tenth);
+    McpDatalog::FEngine::FBudget Quarter;
+    Quarter.Steps = 10000000;
+    Engine.SetBudget(Quarter);
     const double Began = FPlatformTime::Seconds();
     Engine.LoadSouffle(TEXT(".decl c(x: number)\nc(0).\nc(x + 1) :- c(x)."));
-    return FMath::Max(1.0, 10.0 * (FPlatformTime::Seconds() - Began));
+    return FMath::Max(1.0, (FPlatformTime::Seconds() - Began) / 0.14);
 }
 } // namespace
 
@@ -83,7 +84,14 @@ bool FMcpResultQueryBudgetTest::RunTest(const FString& Parameters)
     const McpResultTables::FTable Small = BudgetTestTable(BudgetTestRows(4, TEXT("Lamp")));
     TSharedPtr<FJsonObject> Out;
     FString Error;
-    double Second = BudgetTestSecond();
+    // Each is refused in about a second on a free machine: within three, and as many times that as this one is slower.
+    double Load = BudgetTestLoad();
+    const auto InTime = [&](const TCHAR* What, double Took)
+    {
+        Load = Took < 3.0 * Load ? Load : FMath::Max(Load, BudgetTestLoad()); // it may have grown busy since
+        AddInfo(FString::Printf(TEXT("%s: refused in %.0f ms (the machine %.1f times slower than a free one)"), What, Took * 1000.0, Load));
+        TestTrue(FString::Printf(TEXT("%s is refused in about a second (%.2f s, the machine %.1f times slower than a free one)"), What, Took, Load), Took < 3.0 * Load);
+    };
     const auto Stops = [&](const TCHAR* What, const FString& Json, const McpResultTables::FTable& Table, const TCHAR* Budget)
     {
         const double Began = FPlatformTime::Seconds();
@@ -91,10 +99,7 @@ bool FMcpResultQueryBudgetTest::RunTest(const FString& Parameters)
         TestFalse(FString::Printf(TEXT("%s is refused"), What), BudgetTestRun(Json, Table, Out, Error));
         TestTrue(FString::Printf(TEXT("%s: the refusal says the query stopped past its budget of %s (%s)"), What, Budget, *Error),
                  Error.StartsWith(TEXT("the query stopped: ")) && Error.Contains(Budget));
-        const double Took = FPlatformTime::Seconds() - Began;
-        AddInfo(FString::Printf(TEXT("%s: refused in %.0f ms"), What, Took * 1000.0));
-        Second = Took < 3.0 * Second ? Second : FMath::Max(Second, BudgetTestSecond()); // the machine may have grown busy since
-        TestTrue(FString::Printf(TEXT("%s stops in about a second (%.2f s, where a second's work takes %.2f s)"), What, Took, Second), Took < 3.0 * Second);
+        InTime(What, FPlatformTime::Seconds() - Began);
     };
     // One fact a round from the program's own fact, from each row (four facts a round reach the derived facts and the
     // steps together: either may stop it), and many facts a round from a wide table.
@@ -151,8 +156,7 @@ bool FMcpResultQueryBudgetTest::RunTest(const FString& Parameters)
         Error.Reset();
         TestFalse(FString::Printf(TEXT("%s is refused"), What), BudgetTestRun(BudgetTestRule(*Rule), Small, Out, Error));
         TestTrue(FString::Printf(TEXT("%s: saying why (%s)"), What, *Error), Error.Contains(Why));
-        const double Took = FPlatformTime::Seconds() - Start;
-        TestTrue(FString::Printf(TEXT("%s in about a second (%.2f s)"), What, Took), Took < 3.0);
+        InTime(What, FPlatformTime::Seconds() - Start);
     };
     FString Ways = TEXT("pick(r) :- row(r)");
     for (int32 Index = 0; Index < 40; ++Index) Ways += TEXT(", (row(r) ; t(r, _, _))");
@@ -191,8 +195,7 @@ bool FMcpResultQueryBudgetTest::RunTest(const FString& Parameters)
     const FString Id = TEXT("result-query-budget-test");
     const double HandlerBegan = FPlatformTime::Seconds();
     const FMcpCapturedResponse Reply = McpCaptureResponse(Id, [&]() { McpQueryResult::Handle(*Subsystem, Id, Payload, nullptr); }, false);
-    const double HandlerTook = FPlatformTime::Seconds() - HandlerBegan;
-    TestTrue(FString::Printf(TEXT("through the handler too, in about a second (%.2f s)"), HandlerTook), HandlerTook < 3.0 * FMath::Max(Second, BudgetTestSecond()));
+    InTime(TEXT("a runaway rule through the handler"), FPlatformTime::Seconds() - HandlerBegan);
     TestEqual(TEXT("a runaway rule through the handler is INVALID_QUERY"), Reply.ErrorCode, FString(TEXT("INVALID_QUERY")));
     TestTrue(FString::Printf(TEXT("saying why (%s)"), *Reply.Message), Reply.Message.Contains(TEXT("budget")));
     McpResultTables::Reset();
