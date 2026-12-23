@@ -165,7 +165,7 @@ Both routes negotiate MCP protocol versions `2025-11-25`, `2025-06-18` and `2025
 | **Server Instructions** | empty | Your own text in the instructions AI clients receive when they connect, ahead of the default rules; keep it short, some clients cut the whole at about 2,000 characters |
 | **Listen Host** | `127.0.0.1` | Bind address for both listeners |
 | **Always Listen** | off | Start the WebSocket listener when the editor starts, for a client of that protocol (`bridge_hello`, then `automation_request`), such as another plugin's client of actions it registered with `RegisterHandler`; neither route uses it |
-| **Listen Ports** | `8090,8091` | The WebSocket listener's ports |
+| **Listen Ports** | `8090,8091` | The WebSocket listener's ports; one that another program has is tried for half a minute, then not again until the editor is started again |
 | **Require Capability Token** | on | Both routes refuse clients without the token |
 | **Capability Token** | empty | Your own token; the stdio proxy does not read the settings, so give it the same value as `MCP_AUTOMATION_CAPABILITY_TOKEN`. When empty, the plugin generates one in `Saved/MCP/capability-token`. |
 | **Allow Non Loopback** | off | Let the WebSocket listener bind a LAN **Listen Host** (with **Require Capability Token** and **Enable Tls** on). The native server never leaves this machine: with a LAN **Listen Host** it falls back to `127.0.0.1` while this is off and does not start while it is on, so keep **Listen Host** on loopback to use native MCP |
