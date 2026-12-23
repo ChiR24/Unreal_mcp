@@ -206,7 +206,7 @@ bool McpLightingHandlers::HandleVolumetricLighting(UEngineWireSubsystem &Bridge,
   const TSharedPtr<FJsonObject> Asked = MakeShared<FJsonObject>();
   Asked->Values = Payload->Values;
   Asked->RemoveField(TEXT("medium"));
-  if (Payload->HasField(TEXT("keepLook"))) {
+  if (McpLightingMood::AsksToKeepLook(Payload)) {
     Asked->SetBoolField(TEXT("looks"), false); // the look about to be kept replaces the one it would be judged against
   }
   const TSharedPtr<FJsonObject> Proof = McpVolumetricLighting::Audit(*World, Asked, Why, Code);

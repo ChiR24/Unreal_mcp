@@ -11,6 +11,7 @@ class UMoviePipelineExecutorBase;
 class UMoviePipelineExecutorJob;
 class UMoviePipelineQueue;
 class UEngineWireSubsystem;
+struct FMcpCapabilityPrincipal;
 struct FMoviePipelineOutputData;
 
 namespace McpSequenceMovieRender {
@@ -54,6 +55,11 @@ struct FRenderWaitState {
 
 bool TryAcquireRenderStartOwnership(UMoviePipelineExecutorBase *Executor,
                                     TSharedRef<FRenderWaitState> State);
+// Whether Caller may stop the render Executor runs. The editor runs one render for every caller, so a caller held to
+// paths may stop only one its own start_render began (told apart by McpCapabilityPrincipal::CallOwner), also once that
+// call has answered, never one another caller or the queue window began; any other caller, or none, may stop any render.
+bool MayStopRender(const FMcpCapabilityPrincipal *Caller,
+                   const UMoviePipelineExecutorBase *Executor);
 bool RequestRenderCancellation(UMoviePipelineExecutorBase *Executor);
 void DiscardPreparedRenderStart(UMoviePipelineExecutorBase *Executor,
                                 TSharedRef<FRenderWaitState> State);

@@ -449,9 +449,12 @@ console_command's `log`, an import's failure reason and a level save's refusal
 reason hold only the lines the caller's own call logged that it may read, so
 another thread's lines are left out of them. A path-restricted caller runs only
 console variables (read or set) and the display commands `stat`, `show` and
-`viewmode`; what such a command prints itself, console_command's `output`, is
-judged line by line the same way, since a variable's value or its history can
-name another team's asset by a bare name.
+`viewmode`, though never a `stat` verb that writes, reads or ends a stats file or
+switches the stats system for every caller (`startfile`, `stopfile`, `testfile`,
+a dump, `testdisable`, `toggledebug`, `namedmarker`; `show_stats` takes none of
+them as a stat group either); what such a command prints itself,
+console_command's `output`, is judged line by line the same way, since a
+variable's value or its history can name another team's asset by a bare name.
 The Blueprint runtime errors a reply quotes (`playtest`'s message and verdict,
 `explore_level`'s findings, `runtime_report`, the warnings a reply carries) keep
 the level (or package) of the object behind each hit. A path-restricted caller
@@ -489,6 +492,37 @@ on an empty history still finds a reset that took its steps
 (`UNDO_HISTORY_CLEARED`). Scripts (`run_script`) run one at a time across
 callers, so one script's steps never stand in the way of another's rollback,
 and a failed script is offered for deletion only the assets its own run made.
+
+A capability that changes something and names no content path has nothing for
+the path checks to see, so its record says what a path-restricted caller may do
+with it (`policy.heldCallers`, from `records/held-callers.ts`). `refused`: it acts
+on the whole editor or project, such as the project's settings and config files,
+plugins and the `.uproject`, code, tests, builds and other processes, restarting
+the editor, the tools every caller sees, files outside content that every caller
+shares, or other callers' sessions, tasks and records. The pre-queue gate refuses
+it with `PATH_NOT_PERMITTED` before it is queued, on both routes and for a
+script's steps, before consent is asked. `confined`: what it changes stays the
+caller's own (its content, a level open in the editor that is its own, console
+variables and the viewport, state kept per caller), except the folded actions
+and parameters its record still lists (`heldRefusedActions`,
+`heldRefusedParams`): `configure_editor`'s preferences save the editor's
+preferences, `configure_upscaler` with `persist` writes `DefaultEngine.ini`. A
+folded action is looked up by the name the server resolved for the call, or the
+one the family's selector picks, never by a field the client controls. A record
+without the field (an extension's, from before it) is refused when it changes
+something and declares no content path. Live Coding and Module console commands,
+which compile or load native code, are refused to such a caller as they are to a
+remote app, and it lists and closes only the consent windows opened for it.
+`audit_save_games` audits only its own SaveGame classes: the slots in
+`Saved/SaveGames` are every caller's, so asking for the `files` check is refused.
+It leases folders and assets by path, never an actor label, which names actors in
+every level. Of another caller's leases it is shown only the targets inside its
+paths or a folder above them, with no holder or note; a lease wholly outside its
+paths is neither listed nor counted, and a write refused under a lease is told
+only the lease's id and time left.
+It stops only a Movie Render Queue render its own `start_render` began (asked
+while another caller's runs, it is answered as when none does), and its run of a
+recipe does not stamp the recipe file, which is every caller's.
 
 A file a caller places on disk (a report, a screenshot, a thumbnail, an
 environment snapshot, a heightmap, an exported object, capture passes) is

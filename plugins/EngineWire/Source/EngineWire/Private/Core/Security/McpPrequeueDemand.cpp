@@ -1,5 +1,6 @@
 #include "Core/Security/McpPrequeueGate.h"
 
+#include "Core/Security/Records/McpPrequeueRecordPolicy.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "MCP/Gateway/McpNativeGatewayFolding.h"
@@ -14,7 +15,9 @@
 // function the dispatch macros call, McpHandlerUtils::NormalizeAction, which
 // reads `payload.subAction` and otherwise falls back to the envelope action.
 // It deliberately does NOT read `payload.action`, so a decoy value there can
-// never lower the demand below what NormalizeAction resolves.
+// never lower the demand below what NormalizeAction resolves. (A held caller's
+// refusal is also looked up by the request's ResolvedAction, which only a server
+// route sets: one more name to refuse by can only raise the bar.)
 //
 // That is only half the property, because `payload.action` is NOT an unread
 // field: roughly ten domain dispatchers (system_control, control_actor,
@@ -90,13 +93,8 @@ void ReadPolicy(const FMcpCapabilityRecord& Record, EMcpCapabilityScope& OutScop
 	}
 }
 
-// A parameter sent as nothing asks for nothing: false (replace false removes no node), null, or an empty list or object
-// (save_recipe's destructive [] lists no step). Any other value asks, a string or a number included, so "false" does.
-bool AsksFor(const TSharedPtr<FJsonValue>& Sent)
-{
-	return Sent.IsValid() && Sent->Type != EJson::Null && !(Sent->Type == EJson::Boolean && !Sent->AsBool()) &&
-		!(Sent->Type == EJson::Array && Sent->AsArray().Num() == 0) && !(Sent->Type == EJson::Object && Sent->AsObject()->Values.Num() == 0);
-}
+using McpPrequeueRecordPolicy::AsksFor;
+using McpPrequeueRecordPolicy::DeclaresPathParameter;
 
 // A parameter the record lists under policy.raisedBy turns the call into more than its own scope: sample_motion
 // watches (read), but its inputs press keys in the game, and Escape stops Play. Sending one that asks for something
@@ -138,31 +136,6 @@ void RaiseConsentForPayload(const FMcpCapabilityRecord& Record, const TSharedPtr
 	}
 }
 
-// Does this capability declare somewhere to write? Answered from the canonical
-// record's own input schema, using the SAME key predicate payload collection
-// uses, so "path parameter" cannot mean two different things on the two sides of
-// the gate. FAIL CLOSED when the schema is missing or unreadable.
-bool DeclaresPathParameter(const FMcpCapabilityRecord& Record)
-{
-	if (!Record.InputSchema.IsValid())
-	{
-		return true;
-	}
-	const TSharedPtr<FJsonObject>* Properties = nullptr;
-	if (!Record.InputSchema->TryGetObjectField(TEXT("properties"), Properties) || !Properties)
-	{
-		return true;
-	}
-	for (const auto& Pair : (*Properties)->Values)
-	{
-		if (McpCapabilityAuthorization::IsPathParameterKey(FString(*Pair.Key)))
-		{
-			return true;
-		}
-	}
-	return false;
-}
-
 FString ActionSuffix(const FString& CapabilityId)
 {
 	int32 DotIndex = INDEX_NONE;
@@ -175,6 +148,16 @@ FString ResolveDispatchedAction(const FMcpPrequeueRequest& Request)
 	return McpHandlerUtils::NormalizeAction(Request.DispatchAction, Request.Payload);
 }
 
+// The sub-actions a held caller's refusal is looked up by: the one above and the one a server route resolved (the bridge
+// makes payload action and subAction agree, a gateway plan stamps subAction only after the gate). A refusal on any of
+// them can only raise the bar.
+TArray<FString> NamedActions(const FMcpPrequeueRequest& Request)
+{
+	TArray<FString> Actions{ ResolveDispatchedAction(Request) };
+	if (!Request.ResolvedAction.IsEmpty()) Actions.AddUnique(Request.ResolvedAction.ToLower());
+	return Actions;
+}
+
 void CollectConsentNames(const FMcpCapabilityRecord& Record, TArray<FString>& Out)
 {
 	Out = Record.Aliases;
@@ -184,8 +167,8 @@ void CollectConsentNames(const FMcpCapabilityRecord& Record, TArray<FString>& Ou
 	}
 }
 
-bool FindById(const FString& Id, const TSharedPtr<FJsonObject>& Payload, const FMcpCapabilityStore& Store,
-              FMcpCapabilityDemand& OutDemand)
+const FMcpCapabilityRecord* FindById(const FString& Id, const TSharedPtr<FJsonObject>& Payload, const FMcpCapabilityStore& Store,
+                                     FMcpCapabilityDemand& OutDemand)
 {
 	for (const FMcpCapabilityRecord& Record : Store.GetRecords())
 	{
@@ -197,10 +180,10 @@ bool FindById(const FString& Id, const TSharedPtr<FJsonObject>& Payload, const F
 			OutDemand.CapabilityId = Record.Id;
 			CollectConsentNames(Record, OutDemand.ConsentNames);
 			OutDemand.bDeclaresPathParameter = DeclaresPathParameter(Record);
-			return true;
+			return &Record;
 		}
 	}
-	return false;
+	return nullptr;
 }
 } // namespace
 
@@ -218,7 +201,8 @@ FMcpCapabilityDemand ResolveDemand(const FMcpPrequeueRequest& Request)
 
 	if (!Request.CapabilityId.IsEmpty())
 	{
-		FindById(Request.CapabilityId, Request.Payload, Store, Demand);
+		const FMcpCapabilityRecord* Record = FindById(Request.CapabilityId, Request.Payload, Store, Demand);
+		if (Record) Demand.HeldRefusedBy = McpPrequeueRecordPolicy::HeldCallerRefusal(*Record, NamedActions(Request), Request.Payload);
 		return Demand;
 	}
 
@@ -279,9 +263,11 @@ FMcpCapabilityDemand ResolveDemand(const FMcpPrequeueRequest& Request)
 	// Only now may this leave its fail-closed default: one candidate declaring a
 	// path parameter is enough to demand a provable target from every candidate.
 	Demand.bDeclaresPathParameter = false;
+	const TArray<FString> Actions = NamedActions(Request);
 	for (const FMcpCapabilityRecord* Record : Candidates)
 	{
 		Demand.bDeclaresPathParameter |= DeclaresPathParameter(*Record);
+		if (Demand.HeldRefusedBy.IsEmpty()) Demand.HeldRefusedBy = McpPrequeueRecordPolicy::HeldCallerRefusal(*Record, Actions, Request.Payload);
 		EMcpCapabilityScope Scope = EMcpCapabilityScope::Admin;
 		FString Consent;
 		ReadPolicy(*Record, Scope, Consent);

@@ -36,7 +36,8 @@ bool FMcpNativeTransport::TryHandleLocalToolCall(
 	}
 	else
 	{
-		Result = ToolManager.HandleAction(Action, Arguments);
+		const FMcpCapabilityPrincipal Caller = GetSessionPrincipal(SessionId);
+		Result = ToolManager.HandleAction(Action, Arguments, &Caller);
 	}
 
 	bool bActionSuccess = false;

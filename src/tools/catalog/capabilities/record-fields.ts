@@ -5,6 +5,7 @@ import {
   CONSENT_MODES,
   DATA_ACCESS_CLASSES,
   EDITOR_STATES,
+  HELD_CALLER_STANCES,
   IDEMPOTENCY_CLASSES,
   INTENT_FAMILIES,
   LATENCY_CLASSES,
@@ -81,7 +82,10 @@ const policySchema = z.strictObject({
   consent: z.enum(CONSENT_MODES),
   dataAccess: z.enum(DATA_ACCESS_CLASSES),
   raisedBy: z.record(z.string().min(1), z.enum(POLICY_SCOPES)).optional(),
-  consentRaisedBy: z.record(z.string().min(1), z.enum(CONSENT_MODES)).optional()
+  consentRaisedBy: z.record(z.string().min(1), z.enum(CONSENT_MODES)).optional(),
+  heldCallers: z.enum(HELD_CALLER_STANCES).optional(),
+  heldRefusedActions: z.array(z.string().min(1)).min(1).optional(),
+  heldRefusedParams: z.array(z.string().min(1)).min(1).optional()
 });
 
 const costSchema = z.strictObject({

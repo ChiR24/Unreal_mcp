@@ -143,6 +143,10 @@ void Settle(UWorld &World);
 TSharedPtr<FJsonObject> Audit(UWorld &World, const TSharedPtr<FJsonObject> &Payload, FString &OutWhy, FString &OutCode, bool bSettle = true);
 // The look a mood is kept as by default: Mood_<mood>.
 FString LookName(const FMood &Mood);
+// Whether Payload asks to keep a look: keepLook true or a look name. Anything else (false, null, an empty list or object)
+// asks for none, as the pre-queue gate reads it (McpPrequeueRecordPolicy::AsksFor): looks are every caller's, so a caller
+// held to paths is refused exactly the calls that would keep one.
+bool AsksToKeepLook(const TSharedPtr<FJsonObject> &Payload);
 // keepLook (true, or a look name): the mood's view drawn settled and kept as a look (McpLook.h) for later audits to judge
 // with FLIP. Null when not asked, or with OutWhy/OutCode when it could not be kept.
 // DefaultName names the look when keepLook is true (the mood's LookName; volumetric lighting's its own).
