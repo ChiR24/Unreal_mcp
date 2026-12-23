@@ -13,20 +13,47 @@
 
 namespace
 {
-// Anyone who can reach the address can start a sign-in and press the button: at most 3 notifications a minute.
-bool TakeNotificationSlot()
+// The other way to approve: the capability token where the page takes it, else a connect link (no approval needed).
+FString OtherWay()
 {
-	static FCriticalSection Mutex;
-	static TArray<double> Shown;
+	return McpRemoteEndpoints::TakesOwnerToken() ? TEXT("approve with the capability token")
+		: TEXT("make a connect link (Tools > Connect AI Apps, or manage_tools create_connect_link) and add the app with it");
+}
+
+// Anyone who can reach the address can start a sign-in and press the button: at most 3 notifications a minute, and one
+// a minute for each app, so one app's requests never take all three.
+struct FNotificationSlots
+{
+	FCriticalSection Mutex;
+	TArray<TPair<FString, double>> Shown;  // whose app, and when
+
+	static FNotificationSlots& Get()
+	{
+		static FNotificationSlots Instance;
+		return Instance;
+	}
+};
+
+FString TakeNotificationSlot(const FString& ClientId)
+{
+	FNotificationSlots& Slots = FNotificationSlots::Get();
 	const double Now = FPlatformTime::Seconds();
-	FScopeLock Lock(&Mutex);
-	Shown.RemoveAll([Now](double At) { return At + 60.0 < Now; });
+	FScopeLock Lock(&Slots.Mutex);
+	TArray<TPair<FString, double>>& Shown = Slots.Shown;
+	Shown.RemoveAll([Now](const TPair<FString, double>& Slot) { return Slot.Value + 60.0 < Now; });
+	if (Shown.ContainsByPredicate([&ClientId](const TPair<FString, double>& Slot)
+		{ return Slot.Key.Equals(ClientId, ESearchCase::CaseSensitive); }))
+	{
+		return TEXT("The editor already showed an approval request from this app this minute, so it cannot show this one. ")
+			TEXT("Approve that request, try again in a minute, or ") + OtherWay() + TEXT(".");
+	}
 	if (Shown.Num() >= 3)
 	{
-		return false;
+		return TEXT("The editor already showed 3 approval requests this minute, so it cannot show this one. Try again in a ")
+			TEXT("minute, or ") + OtherWay() + TEXT(".");
 	}
-	Shown.Add(Now);
-	return true;
+	Shown.Add({ ClientId, Now });
+	return FString();
 }
 
 // What a click that changed nothing says: the sign-in was answered already (in the browser, or on another notification
@@ -52,14 +79,36 @@ FString UnchangedText(const FString& Id)
 
 namespace McpRemoteEndpoints
 {
+bool TakeOwnerNotification(const FMcpRemotePending& Pending, FString& OutWhyNot)
+{
+	if (!FSlateApplication::IsInitialized())
+	{
+		OutWhyNot = TEXT("This editor runs without a window, so it cannot show a notification. Instead, ") + OtherWay() + TEXT(".");
+	}
+	else
+	{
+		OutWhyNot = TakeNotificationSlot(Pending.ClientId);
+	}
+	if (OutWhyNot.IsEmpty())
+	{
+		return true;
+	}
+	UE_LOG(LogMcpRemoteAccess, Warning, TEXT("Remote access: no notification shown for %s's sign-in (code %s): %s"),
+		*Pending.ClientName, *Pending.PairCode, *OutWhyNot);
+	return false;
+}
+
+void GiveBackOwnerNotification(const FMcpRemotePending& Pending)
+{
+	FNotificationSlots& Slots = FNotificationSlots::Get();
+	FScopeLock Lock(&Slots.Mutex);
+	// An app holds one at most, so its name is enough to find it.
+	Slots.Shown.RemoveAll([&Pending](const TPair<FString, double>& Slot)
+		{ return Slot.Key.Equals(Pending.ClientId, ESearchCase::CaseSensitive); });
+}
+
 void AskOwnerInEditor(const FMcpRemotePending& Pending)
 {
-	if (!TakeNotificationSlot())
-	{
-		UE_LOG(LogMcpRemoteAccess, Warning, TEXT("Remote access: sign-in for %s (code %s) waits; too many approval requests ")
-			TEXT("this minute to show it"), *Pending.ClientName, *Pending.PairCode);
-		return;
-	}
 	UE_LOG(LogMcpRemoteAccess, Log, TEXT("Remote access: %s asks to connect (code %s, scopes %s)"), *Pending.ClientName,
 		*Pending.PairCode, *FString::Join(Pending.Choice.Scopes, TEXT(", ")));
 	const FString Id = Pending.Id;

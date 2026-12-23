@@ -78,6 +78,14 @@ inline FString McpNativeCallOwner(const FMcpCapabilityPrincipal& Principal)
     return McpCapabilityPrincipal::CallOwner(Principal);
 }
 
+// What McpNativeCallOwner puts before the identity of an app signed in from outside: a call owner starting with it is one.
+inline FString McpRemoteCallOwnerMark()
+{
+    FMcpCapabilityPrincipal Remote;
+    Remote.bRemote = true;
+    return McpNativeCallOwner(Remote);
+}
+
 // The principal the request this thread serves was resolved to, and the session it was checked against. While it is
 // in place, FMcpNativeTransport::GetSessionPrincipal answers with it for that session, so the request is authorized and
 // dispatched as itself, never as what a concurrent request on the same session stored. Scopes nest: the previous one

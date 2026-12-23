@@ -1,12 +1,15 @@
 // McpRemoteClientRulesTests.cpp — rules an app's registration and key are held to: a redirect URI has an authority a
 // browser can open (a loopback callback on any numeric port included), and a signed assertion's alg and kid are matched
-// exactly, case included (RFC 7515), checked against the RS256 and ES256 examples of RFC 7515 Appendix A.
+// exactly, case included (RFC 7515), checked against the RS256 and ES256 examples of RFC 7515 Appendix A; and a client_id
+// anyone may send learns nothing of what the editor's fetch of it ran into.
 
 #include "MCP/RemoteAccess/Net/McpRemoteCrypto.h"
 #include "MCP/RemoteAccess/Net/McpRemoteHttp.h"
+#include "MCP/RemoteAccess/OAuth/McpRemoteClients.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "Misc/Guid.h"
 
 namespace McpRemoteClientRulesTest
 {
@@ -132,6 +135,57 @@ bool FMcpRemoteJoseIdentifiersTest::RunTest(const FString& Parameters)
 		TestFalse(*FString::Printf(TEXT("%s does not verify"), *Case.Value.Left(48)), Verifies(Case.Key, Case.Value, Error));
 		TestTrue(*FString::Printf(TEXT("%s is not a candidate"), *Case.Value.Left(48)), Error.Contains(TEXT("no key")));
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FMcpRemoteClientFetchRefusalTest,
+	"EngineWire.RemoteAccess.Clients.FetchRefusals",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// What the editor's fetch of a client's document ran into is not told back: a caller could otherwise learn which names
+// resolve, and to what kind of address, from where the editor stands. A URL that could split a log line or the request
+// is not fetched at all, and text the log writes stays one line.
+bool FMcpRemoteClientFetchRefusalTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	FMcpRemoteClient Client;
+	FString NamedError, AddressError, Error;
+	bool bNamedTemporary = false, bAddressTemporary = false, bTemporary = true;
+	// Both are refused before any connection is made (a loopback name and a loopback address): nothing leaves this machine.
+	TestFalse(TEXT("a client_id on a loopback name is refused"),
+		McpRemoteClients::Resolve(TEXT("https://localhost/mcp-test-client.json"), Client, NamedError, &bNamedTemporary));
+	TestFalse(TEXT("so is one on a loopback address"),
+		McpRemoteClients::Resolve(TEXT("https://127.0.0.1/mcp-test-client.json"), Client, AddressError, &bAddressTemporary));
+	TestEqual(TEXT("both are answered alike"), NamedError, AddressError);
+	TestFalse(FString::Printf(TEXT("without the fetch's own words (%s)"), *NamedError), NamedError.Contains(TEXT("localhost"))
+		|| NamedError.Contains(TEXT("127.0.0.1")) || NamedError.Contains(TEXT("public")) || NamedError.Contains(TEXT("resolve")));
+	TestTrue(TEXT("as the editor's own failure, which the app tries again after"), bNamedTemporary && bAddressTemporary);
+	TestFalse(TEXT("a client_id with a line break is refused"),
+		McpRemoteClients::Resolve(TEXT("https://[\r\nRemote access: a forged line/x.json"), Client, Error, &bTemporary));
+	TestTrue(TEXT("as a URL the editor does not fetch, not as a fetch that failed"),
+		Error.StartsWith(TEXT("a client_id URL must be")) && !bTemporary);
+	TestEqual(TEXT("text the log writes stays one line"),
+		McpRemoteClients::PrintableText(TEXT("evil\r\nRemote access: forged\u2028x"), 300), FString(TEXT("evil  Remote access: forged x")));
+	TestEqual(TEXT("and is cut to its length"), McpRemoteClients::PrintableText(TEXT("abcdef"), 3), FString(TEXT("abc")));
+	TestEqual(TEXT("a URL in the log keeps no query, fragment or user info"), McpRemoteClients::PrintableUrl(
+		TEXT("https://app:pass@app.example.test:8443/keys/a@b?sig=secret#part")), FString(TEXT("https://app.example.test:8443/keys/a@b")));
+	TestEqual(TEXT("and one with neither path nor query is whole"), McpRemoteClients::PrintableUrl(TEXT("https://app.example.test")),
+		FString(TEXT("https://app.example.test")));
+	// Nor do the fetch's own words, which name the host: a query with no path before it is no part of that. Refused before
+	// any connection too, and at an address of its own each run, as a failed fetch is not tried again at once.
+	AddExpectedError(TEXT("fetched from https://127.0.0.1: 127.0.0.1 resolves to a non-public address"),
+		EAutomationExpectedErrorFlags::Contains, 1);
+	Client = FMcpRemoteClient();
+	Client.ClientId = TEXT("https://app.example.test/client.json");
+	Client.AuthMethod = TEXT("private_key_jwt");
+	Client.JwksUri = TEXT("https://127.0.0.1?sig=") + FGuid::NewGuid().ToString();
+	TestFalse(TEXT("an app whose keys the editor does not fetch is refused"), McpRemoteClients::Authenticate(Client,
+		{ { TEXT("client_id"), Client.ClientId },
+			{ TEXT("client_assertion_type"), TEXT("urn:ietf:params:oauth:client-assertion-type:jwt-bearer") },
+			{ TEXT("client_assertion"), TEXT("eyJhbGciOiJSUzI1NiJ9.e30.c2ln") } }, FString(), Error, &bTemporary));
+	TestTrue(FString::Printf(TEXT("and told nothing of the address (%s)"), *Error), bTemporary
+		&& !Error.Contains(TEXT("127.0.0.1")) && !Error.Contains(TEXT("sig=")));
 	return true;
 }
 

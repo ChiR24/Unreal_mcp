@@ -1,7 +1,8 @@
 // McpRemoteClientTests.cpp — how the authorization server treats the apps that sign in: the name an app gives is shown
 // and logged as one line, a client with a secret authenticates only the way it registered, a signed assertion is
-// taken once, with room kept per client, and fetches of unknown apps' documents leave room for signed-in apps. Every
-// case builds its own values and never reaches the editor's grants, clients or files.
+// taken once, with room kept per client, fetches of unknown apps' documents leave room for signed-in apps, and an app's
+// last document outlasts a failed fetch for a while. Every case builds its own values and never reaches the editor's
+// grants, clients or files.
 
 #include "MCP/RemoteAccess/OAuth/McpRemoteClients.h"
 
@@ -198,6 +199,59 @@ bool FMcpRemoteFetchBudgetTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("which holds for everyone"), Budget.Take(true, T + 5.0));
 	TestFalse(TEXT("a fetch is counted for a whole minute"), Budget.Take(false, T + 59.5));
 	TestTrue(TEXT("and then given back"), Budget.Take(false, T + 60.0));
+	return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FMcpRemoteDocumentCacheTest,
+	"EngineWire.RemoteAccess.Clients.DocumentCache",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// While an app's document cannot be fetched, the last one fetched keeps its sign-ins going for six hours; the room all
+// clients share for assertions is told apart from one client's own.
+bool FMcpRemoteDocumentCacheTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	const FString Url = TEXT("https://app.example/client.json");
+	const TSharedPtr<FJsonObject> Doc = MakeShared<FJsonObject>(), Newer = MakeShared<FJsonObject>();
+	FMcpRemoteDocumentCache Cache(600.0, 4);
+	TSharedPtr<FJsonObject> Out;
+	FString Error;
+	bool bFailed = true;
+	const double T = 1000.0, Grace = FMcpRemoteDocumentCache::LastGoodSeconds;
+	Cache.Keep(Url, Doc, FString(), T);
+	TestTrue(TEXT("a document is answered within its life"),
+		Cache.Find(Url, 600.0, T + 10.0, Out, Error, bFailed) && Out == Doc && !bFailed);
+	TestFalse(TEXT("and fetched again after it"), Cache.Find(Url, 600.0, T + 600.0, Out, Error, bFailed));
+	Cache.Keep(Url, nullptr, TEXT("not now"), T + 600.0);
+	TestTrue(TEXT("a failed fetch is answered for 30 seconds"),
+		Cache.Find(Url, 600.0, T + 610.0, Out, Error, bFailed) && bFailed);
+	TestTrue(TEXT("with the last document fetched and the failure"), Out == Doc && Error == TEXT("not now"));
+	TestFalse(TEXT("then it is fetched again"), Cache.Find(Url, 600.0, T + 631.0, Out, Error, bFailed));
+	TestTrue(TEXT("the last document stays usable for six hours"), Cache.LastGood(Url, T + Grace - 1.0) == Doc);
+	TestFalse(TEXT("and no longer"), Cache.LastGood(Url, T + Grace).IsValid());
+	Cache.Keep(Url, nullptr, TEXT("not now"), T + Grace + 1.0);
+	TestTrue(TEXT("past them a failure has no document"),
+		Cache.Find(Url, 600.0, T + Grace + 2.0, Out, Error, bFailed) && !Out.IsValid());
+	Cache.Keep(Url, Newer, FString(), T + Grace + 40.0);
+	TestTrue(TEXT("a newer document takes its place"),
+		Cache.Find(Url, 600.0, T + Grace + 41.0, Out, Error, bFailed) && Out == Newer);
+
+	FMcpRemoteAssertionLedger::FLimits Limits;
+	Limits.PerClient = 1;
+	Limits.Shared = 2;
+	Limits.Floor = 1;
+	Limits.Ceiling = 2;
+	FMcpRemoteAssertionLedger Ledger(Limits);
+	const int64 Now = 1700000000;
+	bool bNoRoom = true;
+	const double Exp = static_cast<double>(Now + 300);
+	const TOptional<double> NoNbf;
+	TestTrue(TEXT("a client's assertion is taken"), Ledger.Take(TEXT("a"), TEXT("1"), Exp, NoNbf, Now, Error, &bNoRoom) && !bNoRoom);
+	TestTrue(TEXT("past its own room it is refused, as its own"),
+		!Ledger.Take(TEXT("a"), TEXT("2"), Exp, NoNbf, Now, Error, &bNoRoom) && !bNoRoom);
+	TestTrue(TEXT("another client's is taken"), Ledger.Take(TEXT("b"), TEXT("1"), Exp, NoNbf, Now, Error, &bNoRoom));
+	TestTrue(TEXT("past the room all share, the refusal says so"),
+		!Ledger.Take(TEXT("c"), TEXT("1"), Exp, NoNbf, Now, Error, &bNoRoom) && bNoRoom);
 	return true;
 }
 #endif

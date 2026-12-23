@@ -7,6 +7,7 @@
 #include "Foundation/Diagnostics/McpDiagnosticsSnapshot.h"
 #include "Foundation/McpLiveStateRevisions.h"
 #include "Foundation/McpTelemetryRegistry.h"
+#include "MCP/RemoteAccess/McpRemoteAccess.h"
 #include "Misc/ScopeExit.h"
 
 
@@ -250,6 +251,21 @@ void UEngineWireSubsystem::ProcessPendingAutomationRequests()
             McpPrequeueGate::ForgetRequestPrincipal(Req.RequestId); // cancelled before it ran: the call ends here
             continue;
         }
+        const auto Refuse = [this, &Req](const FString& Message, const TCHAR* Code)
+        {
+            SendAutomationResponse(Req.RequestingSocket, Req.RequestId, false, Message, nullptr, Code, Req.Origin);
+            FScopeLock Lock(&PendingAutomationRequestsMutex);
+            ActiveAutomationRequestIds.Remove(Req.RequestId);
+            InFlightAutomationRequestIds.Remove(Req.RequestId);
+        };
+        // An app signed in from outside may have been signed out while its call waited here, by a call of this same
+        // batch or on another thread: the transport's sweep that ends its calls runs after this queue, not before.
+        if (McpRemoteAccess::MayNoLongerRun(Req.RequestId))
+        {
+            Refuse(TEXT("The app that sent this call was signed out, or remote access was switched off, before Unreal started it: nothing ran."),
+                   TEXT("REMOTE_NOT_PERMITTED"));
+            continue;
+        }
         // Authoritative precondition gate. It runs HERE — on the game
         // thread, after the queue wait, immediately before dispatch — so a state
         // change that lands between enqueue and dispatch still refuses. Checking
@@ -263,17 +279,10 @@ void UEngineWireSubsystem::ProcessPendingAutomationRequests()
             !FMcpLiveStateRevisions::Get().CheckPreconditions(
                 Req.ExpectedRevisions, StaleKind, StaleExpected, StaleCurrent))
         {
-            SendAutomationResponse(
-                Req.RequestingSocket, Req.RequestId, false,
-                FString::Printf(
-                    TEXT("Editor '%s' state changed since it was read (expected %lld, current %lld). Re-read the state and retry."),
-                    FMcpLiveStateRevisions::KeyFor(StaleKind), StaleExpected, StaleCurrent),
-                nullptr, FMcpLiveStateRevisions::StaleStateErrorCode, Req.Origin);
-            {
-                FScopeLock Lock(&PendingAutomationRequestsMutex);
-                ActiveAutomationRequestIds.Remove(Req.RequestId);
-                InFlightAutomationRequestIds.Remove(Req.RequestId);
-            }
+            Refuse(FString::Printf(
+                       TEXT("Editor '%s' state changed since it was read (expected %lld, current %lld). Re-read the state and retry."),
+                       FMcpLiveStateRevisions::KeyFor(StaleKind), StaleExpected, StaleCurrent),
+                   FMcpLiveStateRevisions::StaleStateErrorCode);
             continue;
         }
         {

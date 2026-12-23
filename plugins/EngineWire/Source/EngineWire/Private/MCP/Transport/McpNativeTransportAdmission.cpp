@@ -77,14 +77,16 @@ FString FMcpNativeTransport::OpenSession(const FMcpCapabilityPrincipal& Caller, 
 			}
 			const FMcpCapabilityPrincipal* Principal = SessionPrincipals.Find(Entry.Key);
 			Slot.bRemote = Principal && Principal->bRemote;
+			Slot.Owner = Principal ? McpNativeCallOwner(*Principal) : FString();
 			Slot.bCallInFlight = Calls.Contains(Entry.Key);
 			Slot.bLive = Live.Contains(Entry.Key);
 		}
-		Decision = McpSessionAdmission::Decide(Slots, Caller.bRemote, CallsBefore, Now);
+		Decision = McpSessionAdmission::Decide(Slots, Caller.bRemote, McpNativeCallOwner(Caller), CallsBefore, Now);
 		if (Decision.Result != EMcpSessionAdmission::Open)
 		{
 			OutError = Decision.Result == EMcpSessionAdmission::RemoteFull
-				? TEXT("Remote session limit reached: every session of the apps signed in from outside has a call running. Retry shortly.")
+				? TEXT("Remote session limit reached: the apps signed in from outside hold their share of sessions, and each of ")
+					TEXT("this app's own has a call running. Retry shortly, or end a session with HTTP DELETE.")
 				: TEXT("Native MCP session limit reached: every session is active or streaming. Close a session with HTTP DELETE "
 					"and its Mcp-Session-Id, or retry shortly.");
 			return FString();

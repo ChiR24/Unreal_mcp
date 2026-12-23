@@ -2,6 +2,7 @@
 // RFC 8414), the sign-in endpoints, and Bearer admission to the MCP endpoints.
 #include "MCP/RemoteAccess/McpRemoteAccess.h"
 
+#include "Core/Security/McpPrequeueGate.h"
 #include "EngineWireSettings.h"
 #include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "MCP/RemoteAccess/Net/McpRemoteHttp.h"
@@ -9,7 +10,6 @@
 #include "MCP/RemoteAccess/OAuth/McpRemoteEndpoints.h"
 #include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
 #include "MCP/Transport/McpNativeTransportConnectionTypes.h"
-#include "Misc/App.h"
 
 DEFINE_LOG_CATEGORY(LogMcpRemoteAccess);
 
@@ -47,7 +47,7 @@ FMcpRemoteReply ProtectedResource(const FMcpRemoteConfig& Config, const FString&
 	}
 	Out->SetArrayField(TEXT("scopes_supported"), JsonWords({ TEXT("read"), TEXT("write"), TEXT("destructive") }));
 	Out->SetArrayField(TEXT("bearer_methods_supported"), JsonWords({ TEXT("header") }));
-	Out->SetStringField(TEXT("resource_name"), FString::Printf(TEXT("EngineWire: Unreal Editor (%s)"), FApp::GetProjectName()));
+	Out->SetStringField(TEXT("resource_name"), TEXT("EngineWire: Unreal Editor"));  // no project name: anyone may read this
 	return McpRemoteHttp::Json(200, Out);
 }
 
@@ -177,7 +177,8 @@ bool Route(FParsedHttpRequest& Request, FMcpRemoteReply& OutReply)
 	}
 	if (!McpRemoteConfig::HostMatches(Request.Host, Config))
 	{
-		OutReply = TextReply(421, FString::Printf(TEXT("This editor answers only as %s."), *Config.Authority));
+		OutReply = TextReply(421, TEXT("This editor does not answer for that host name. Its address is in the editor, in Tools > ")
+			TEXT("Connect AI Apps."));
 		return true;
 	}
 	if (McpRemoteConfig::IsMcpPath(Path))
@@ -231,6 +232,27 @@ FMcpCapabilityPrincipal ResolvePrincipal(const FString& Token)
 	}
 	Principal.bRemote = true;
 	return Principal;
+}
+
+bool Admits(const FMcpRemoteConfig& Config, const FString& Identity)
+{
+	if (!Config.bAsked)
+	{
+		return false;
+	}
+	if (Identity.StartsWith(TEXT("oauth:"), ESearchCase::CaseSensitive))
+	{
+		return Config.bOAuth && McpRemoteStore::HasGrant(Identity.RightChop(6));
+	}
+	return Config.bScopedTokens && Identity.StartsWith(TEXT("scoped:"), ESearchCase::CaseSensitive);
+}
+
+bool MayNoLongerRun(const FString& RequestId)
+{
+	FMcpCapabilityPrincipal Caller;
+	// A test that switched the settings for a moment ends no app (as in CleanupStaleRequests).
+	return McpPrequeueGate::FindRequestPrincipal(RequestId, Caller) && Caller.bRemote && !McpRemoteConfig::SettingsUnderTest()
+		&& !Admits(McpRemoteConfig::Get(), Caller.Identity);
 }
 
 bool IsAllowedRemoteOrigin(const FString& Origin)

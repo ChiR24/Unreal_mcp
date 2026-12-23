@@ -9,6 +9,7 @@
 #include "MCP/RemoteAccess/OAuth/McpRemoteClientLimits.h"
 #include "Misc/Base64.h"
 #include "Misc/DateTime.h"
+#include "Misc/ScopeExit.h"
 #include "Misc/ScopeLock.h"
 
 namespace
@@ -28,15 +29,17 @@ FAuthState& AuthState()
 }
 
 // The client's JWK set: inline, or fetched from its jwks_uri (cached; Fresh refetches one older than a minute, for a
-// key the client rotated in).
-TSharedPtr<FJsonObject> ClientKeySet(const FMcpRemoteClient& Client, bool bFresh, FString& OutError)
+// key the client rotated in). bOutFetchFailed when the editor could not fetch it now (an older set may still come, which
+// verifies no assertion).
+TSharedPtr<FJsonObject> ClientKeySet(const FMcpRemoteClient& Client, bool bFresh, FString& OutError, bool& bOutFetchFailed)
 {
+	bOutFetchFailed = false;
 	if (Client.Jwks.IsValid())
 	{
 		return Client.Jwks;
 	}
 	const TSharedPtr<FJsonObject> Keys = McpRemoteClients::FetchDocument(Client.JwksUri, Client.ClientId,
-		bFresh ? 60.0 : KeySetLifeSeconds, OutError);
+		bFresh ? 60.0 : KeySetLifeSeconds, OutError, bOutFetchFailed);
 	if (!Keys.IsValid())
 	{
 		OutError = TEXT("the client's jwks_uri: ") + OutError;
@@ -59,18 +62,33 @@ bool AudienceFits(const FJsonObject& Claims)
 }
 
 // RFC 7523 3: issued by and about the client, for this server, unexpired, short-lived, and never seen before.
-bool CheckAssertion(const FMcpRemoteClient& Client, const FString& Assertion, FString& OutError)
+// bOutTemporary when the cause is the editor's: keys it could not fetch now, or the room all clients share.
+bool CheckAssertion(const FMcpRemoteClient& Client, const FString& Assertion, FString& OutError, bool& bOutTemporary)
 {
-	TSharedPtr<FJsonObject> Header, Claims;
-	TSharedPtr<FJsonObject> Keys = ClientKeySet(Client, false, OutError);
-	bool bVerified = Keys.IsValid() && McpRemoteCrypto::VerifyJws(Assertion, *Keys, Header, Claims, OutError);
-	if (!bVerified && Keys.IsValid() && !Client.JwksUri.IsEmpty())
+	// The document names the app's keys, inline or by its jwks_uri: an earlier one may name one it has taken out since.
+	if (Client.bEarlierDocument)
 	{
-		Keys = ClientKeySet(Client, true, OutError);
+		OutError = TEXT("the client's metadata document, which names its keys, could not be fetched now");
+		bOutTemporary = true;
+		return false;
+	}
+	TSharedPtr<FJsonObject> Header, Claims;
+	bool bKeysFailed = false;
+	TSharedPtr<FJsonObject> Keys = ClientKeySet(Client, false, OutError, bKeysFailed);
+	bool bVerified = Keys.IsValid() && McpRemoteCrypto::VerifyJws(Assertion, *Keys, Header, Claims, OutError);
+	if (!bVerified && Keys.IsValid() && !bKeysFailed && !Client.JwksUri.IsEmpty())
+	{
+		Keys = ClientKeySet(Client, true, OutError, bKeysFailed);
 		bVerified = Keys.IsValid() && McpRemoteCrypto::VerifyJws(Assertion, *Keys, Header, Claims, OutError);
 	}
-	if (!bVerified)
+	// Keys kept from an earlier fetch while the current set cannot be had verify nothing: the app may have taken one out
+	// of its set since (a leaked key).
+	if (!bVerified || bKeysFailed)
 	{
+		// With no keys, or only older ones while the current set could not be fetched, the app may well have signed
+		// with a key it rotated in: not its failure.
+		OutError = bVerified ? TEXT("the client's jwks_uri could not be fetched now") : OutError;
+		bOutTemporary = bKeysFailed;
 		return false;
 	}
 	double Exp = 0.0, Nbf = 0.0;
@@ -96,7 +114,8 @@ bool CheckAssertion(const FMcpRemoteClient& Client, const FString& Assertion, FS
 	FAuthState& A = AuthState();
 	FScopeLock Lock(&A.Mutex);
 	// The time is read under the lock: the window check, the replay check and the marker all see the same moment.
-	return A.Assertions.Take(Client.ClientId, Jti, Exp, NotBefore, FDateTime::UtcNow().ToUnixTimestamp(), OutError);
+	return A.Assertions.Take(Client.ClientId, Jti, Exp, NotBefore, FDateTime::UtcNow().ToUnixTimestamp(), OutError,
+		&bOutTemporary);
 }
 
 bool ParseBasic(const FString& Authorization, FString& OutId, FString& OutSecret)
@@ -117,8 +136,16 @@ bool ParseBasic(const FString& Authorization, FString& OutId, FString& OutSecret
 namespace McpRemoteClients
 {
 bool Authenticate(const FMcpRemoteClient& Client, const TMap<FString, FString>& Form, const FString& Authorization,
-	FString& OutError)
+	FString& OutError, bool* bOutTemporary)
 {
+	bool bTemporary = false;
+	ON_SCOPE_EXIT
+	{
+		if (bOutTemporary)
+		{
+			*bOutTemporary = bTemporary;
+		}
+	};
 	const FString* Assertion = Form.Find(TEXT("client_assertion"));
 	const FString* FormId = Form.Find(TEXT("client_id"));
 	const FString* FormSecret = Form.Find(TEXT("client_secret"));
@@ -143,7 +170,7 @@ bool Authenticate(const FMcpRemoteClient& Client, const TMap<FString, FString>& 
 			OutError = TEXT("this client signs in with a signed assertion (private_key_jwt) and sent none");
 			return false;
 		}
-		return CheckAssertion(Client, *Assertion, OutError);
+		return CheckAssertion(Client, *Assertion, OutError, bTemporary);
 	}
 	if (Client.AuthMethod == TEXT("none"))
 	{

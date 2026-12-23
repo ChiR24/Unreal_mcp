@@ -30,6 +30,9 @@ namespace McpRemoteHttp
 	FMcpRemoteReply Redirect(const FString& Location);
 	/** Location with parameters added to its query (a redirect URI may already carry one). */
 	FString WithQuery(const FString& Location, const TArray<TPair<FString, FString>>& Params);
+	/** An absolute URL as its scheme (lower-cased), its authority, which ends at the first '/', '?' or '#', and the rest
+	 *  from there; false when it is not one. */
+	bool SplitUrl(const FString& Url, FString& OutScheme, FString& OutAuthority, FString& OutRest);
 	/** scheme://host[:port] of a URL, lower-cased; empty when it has none. */
 	FString OriginOf(const FString& Url);
 

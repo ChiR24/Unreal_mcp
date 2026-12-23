@@ -37,18 +37,17 @@ bool RedirectAgrees(const FCode& Issued, const FString& Presented)
 
 void SweepTokensLocked(FState& S)
 {
-	const double Now = FPlatformTime::Seconds();
 	for (auto It = S.Codes.CreateIterator(); It; ++It)
 	{
 		// A used code is remembered 10 minutes past its life, so a replay can still be caught and answered.
-		if (It.Value().ExpiresAt + 600.0 < Now)
+		if (It.Value().Expires.Passed(600.0))
 		{
 			It.RemoveCurrent();
 		}
 	}
 	for (auto It = S.Access.CreateIterator(); It; ++It)
 	{
-		if (It.Value().ExpiresAt < Now)
+		if (It.Value().Expires.Passed())
 		{
 			It.RemoveCurrent();
 		}
@@ -75,7 +74,7 @@ bool RedeemCode(const FString& Code, const FString& ClientId, const FString& Red
 		return Refuse(OutError, EKind::Unavailable, TEXT("the editor could not compute a digest; try again"));
 	}
 	FCode* Found = S.Codes.Find(CodeHash);
-	if (!Found || (Found->ExpiresAt < FPlatformTime::Seconds() && !Found->bUsed))
+	if (!Found || (Found->Expires.Passed() && !Found->bUsed))
 	{
 		return Refuse(OutError, EKind::InvalidGrant, TEXT("the authorization code is unknown or expired"));
 	}
@@ -84,7 +83,7 @@ bool RedeemCode(const FString& Code, const FString& ClientId, const FString& Red
 		RevokeGrantLocked(S, Found->GrantId);
 		return Refuse(OutError, EKind::InvalidGrant, TEXT("the authorization code was already used; the sign-in it made is revoked"));
 	}
-	Found->bUsed = true;  // one try: a wrong verifier spends the code too
+	Found->bUsed = true;  // one try: a wrong client, redirect_uri or verifier spends the code too
 	if (RedirectUri.IsEmpty() && Found->bRedirectUriGiven)
 	{
 		return Refuse(OutError, EKind::InvalidRequest, TEXT("redirect_uri is required: the authorization request named one"));
@@ -99,7 +98,8 @@ bool RedeemCode(const FString& Code, const FString& ClientId, const FString& Red
 	}
 	if (!Resource.IsEmpty() && !Resource.Equals(Found->Resource, ESearchCase::CaseSensitive))
 	{
-		return Refuse(OutError, EKind::InvalidGrant, TEXT("resource differs from the one the code was issued for"));
+		Found->bUsed = false;  // the app proved the code is its own: it may name the address right within its minute
+		return Refuse(OutError, EKind::InvalidTarget, TEXT("resource differs from the one the code was issued for"));
 	}
 	FMcpRemoteGrant Grant;
 	Grant.Id = McpRemoteCrypto::NewSecret(TEXT("g_"), 12);
@@ -200,6 +200,14 @@ TArray<FMcpRemoteGrant> ListGrants()
 	return Out;
 }
 
+bool HasGrant(const FString& GrantId)
+{
+	FState& S = State();
+	FScopeLock Lock(&S.Mutex);
+	EnsureLoadedLocked(S);
+	return S.Grants.Contains(GrantId);
+}
+
 FMcpCapabilityPrincipal ResolveAccess(const FString& AccessToken, const FString& Resource)
 {
 	FMcpCapabilityPrincipal Principal;
@@ -212,7 +220,7 @@ FMcpCapabilityPrincipal ResolveAccess(const FString& AccessToken, const FString&
 	FScopeLock Lock(&S.Mutex);
 	EnsureLoadedLocked(S);
 	const FAccess* Access = S.Access.Find(Hash);
-	FMcpRemoteGrant* Grant = Access && Access->ExpiresAt >= FPlatformTime::Seconds() ? S.Grants.Find(Access->GrantId) : nullptr;
+	FMcpRemoteGrant* Grant = Access && !Access->Expires.Passed() ? S.Grants.Find(Access->GrantId) : nullptr;
 	if (!Grant || !Grant->Resource.Equals(Resource, ESearchCase::CaseSensitive))
 	{
 		return Principal;

@@ -5,25 +5,6 @@
 // URL rules of the authorization server: an origin, and which redirect URIs an app may register and return to.
 namespace
 {
-// Splits an absolute URL into scheme, authority and the rest; false when it is not one.
-bool SplitUrl(const FString& Url, FString& OutScheme, FString& OutAuthority, FString& OutRest)
-{
-	if (!Url.Split(TEXT("://"), &OutScheme, &OutAuthority) || OutScheme.IsEmpty())
-	{
-		return false;
-	}
-	OutScheme = OutScheme.ToLower();
-	int32 Cut = INDEX_NONE;
-	for (int32 Index = 0; Index < OutAuthority.Len() && Cut == INDEX_NONE; ++Index)
-	{
-		const TCHAR Ch = OutAuthority[Index];
-		Cut = (Ch == TEXT('/') || Ch == TEXT('?') || Ch == TEXT('#')) ? Index : INDEX_NONE;
-	}
-	OutRest = Cut == INDEX_NONE ? FString() : OutAuthority.Mid(Cut);
-	OutAuthority = Cut == INDEX_NONE ? OutAuthority : OutAuthority.Left(Cut);
-	return !OutAuthority.IsEmpty();
-}
-
 // An authority a browser can open: a DNS name or IPv4 address, or an IPv6 address in brackets, then a port of 1 to
 // 65535 when a colon names one. No user info.
 bool IsValidAuthority(const FString& Authority)
@@ -70,6 +51,24 @@ bool IsValidAuthority(const FString& Authority)
 
 namespace McpRemoteHttp
 {
+bool SplitUrl(const FString& Url, FString& OutScheme, FString& OutAuthority, FString& OutRest)
+{
+	if (!Url.Split(TEXT("://"), &OutScheme, &OutAuthority) || OutScheme.IsEmpty())
+	{
+		return false;
+	}
+	OutScheme = OutScheme.ToLower();
+	int32 Cut = INDEX_NONE;
+	for (int32 Index = 0; Index < OutAuthority.Len() && Cut == INDEX_NONE; ++Index)
+	{
+		const TCHAR Ch = OutAuthority[Index];
+		Cut = (Ch == TEXT('/') || Ch == TEXT('?') || Ch == TEXT('#')) ? Index : INDEX_NONE;
+	}
+	OutRest = Cut == INDEX_NONE ? FString() : OutAuthority.Mid(Cut);
+	OutAuthority = Cut == INDEX_NONE ? OutAuthority : OutAuthority.Left(Cut);
+	return !OutAuthority.IsEmpty();
+}
+
 FString OriginOf(const FString& Url)
 {
 	FString Scheme, Authority, Rest;

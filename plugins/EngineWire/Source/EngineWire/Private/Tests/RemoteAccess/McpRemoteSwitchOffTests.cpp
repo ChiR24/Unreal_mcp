@@ -93,7 +93,9 @@ bool FMcpRemoteSwitchOffLinksTest::RunTest(const FString& Parameters)
 	{
 		AddInfo(TEXT("This editor's door does not answer here (another program may hold its port): only the link is checked."));
 	}
-	// Off as the owner switches it off (also what ENGINEWIRE_REMOTE_URL allowed for this run), then back as it was.
+	// Off as the owner switches it off (also what ENGINEWIRE_REMOTE_URL allowed for this run), then back as it was. The
+	// owner's apps signed in to this editor keep their sessions and tasks through the test's moment.
+	const TSharedRef<McpRemoteConfig::FSettingsTestScope> Moment = MakeShared<McpRemoteConfig::FSettingsTestScope>();
 	UEngineWireRemoteAccessSettings* Settings = GetMutableDefault<UEngineWireRemoteAccessSettings>();
 	const bool bWasAllowed = Settings->bAllowRemoteClients;
 	const bool bWasThisRun = Settings->bAllowRemoteClientsThisRun;
@@ -101,8 +103,9 @@ bool FMcpRemoteSwitchOffLinksTest::RunTest(const FString& Parameters)
 	Settings->bAllowRemoteClientsThisRun = false;
 	McpRemoteConfig::NoteSettingsEdited();
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(3.0f));
-	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Store, Code, Port, Authority, bDoorUp, bWasAllowed, bWasThisRun]() {
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Store, Code, Port, Authority, bDoorUp, bWasAllowed, bWasThisRun, Moment]() {
 		const McpRemoteStore::FTestScope Step(Store);
+		TestTrue(TEXT("while it is off for the test, the transport ends no app for it"), McpRemoteConfig::SettingsUnderTest());
 		if (bDoorUp)
 		{
 			TestFalse(TEXT("switched off, the door answers no one"), McpRemoteDoorTest::Answers(Port, Authority));

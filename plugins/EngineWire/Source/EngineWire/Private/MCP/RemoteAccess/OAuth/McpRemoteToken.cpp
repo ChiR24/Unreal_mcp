@@ -1,5 +1,6 @@
-// The token endpoint (RFC 6749 3.2 with PKCE and refresh rotation) and revocation (RFC 7009). Every request names and
-// authenticates its client first, as the client registered or published it.
+// The token endpoint (RFC 6749 3.2 with PKCE and refresh rotation) and revocation (RFC 7009). Every request names its
+// client and, once it carries a code or token the editor issued, authenticates it as the client registered or
+// published it.
 #include "MCP/RemoteAccess/OAuth/McpRemoteEndpoints.h"
 
 #include "MCP/RemoteAccess/Net/McpRemoteHttp.h"
@@ -9,9 +10,8 @@
 
 namespace
 {
-// The form a token or revocation request carries, with its client authenticated; an error reply otherwise.
-bool ReadClientRequest(const FParsedHttpRequest& Request, TMap<FString, FString>& OutForm, FMcpRemoteClient& OutClient,
-	FMcpRemoteReply& OutError)
+// The form a token or revocation request carries; an error reply when it is not one.
+bool ReadForm(const FParsedHttpRequest& Request, TMap<FString, FString>& OutForm, FMcpRemoteReply& OutError)
 {
 	bool bRepeated = false;
 	if (Request.Method != TEXT("POST")
@@ -26,13 +26,25 @@ bool ReadClientRequest(const FParsedHttpRequest& Request, TMap<FString, FString>
 		OutError = McpRemoteHttp::OAuthError(400, TEXT("invalid_request"), TEXT("a parameter is repeated"));
 		return false;
 	}
+	return true;
+}
+
+// The request's client, authenticated as it registered or published it; an error reply otherwise.
+bool AuthenticateClient(const FParsedHttpRequest& Request, const TMap<FString, FString>& Form, FMcpRemoteClient& OutClient,
+	FMcpRemoteReply& OutError)
+{
 	FString Error;
-	const FString ClientId = McpRemoteClients::ClientIdOf(OutForm, Request.Authorization);
-	if (ClientId.IsEmpty() || !McpRemoteClients::Resolve(ClientId, OutClient, Error)
-		|| !McpRemoteClients::Authenticate(OutClient, OutForm, Request.Authorization, Error))
+	bool bTemporary = false;
+	const FString ClientId = McpRemoteClients::ClientIdOf(Form, Request.Authorization);
+	if (ClientId.IsEmpty() || !McpRemoteClients::Resolve(ClientId, OutClient, Error, &bTemporary)
+		|| !McpRemoteClients::Authenticate(OutClient, Form, Request.Authorization, Error, &bTemporary))
 	{
-		UE_LOG(LogMcpRemoteAccess, Warning, TEXT("Remote access: a token request's client was refused: %s"), *Error);
-		OutError = McpRemoteHttp::OAuthError(401, TEXT("invalid_client"), Error.IsEmpty() ? TEXT("client_id is missing") : Error);
+		Error = Error.IsEmpty() ? TEXT("client_id is missing") : Error;
+		UE_LOG(LogMcpRemoteAccess, Warning, TEXT("Remote access: a token request's client was refused%s: %s"),
+			bTemporary ? TEXT(" for now") : TEXT(""), *McpRemoteClients::PrintableText(Error, 300));
+		// The editor's own failure is a 503, as in TokenRefusal: invalid_client would make the app drop its sign-in.
+		OutError = bTemporary ? McpRemoteHttp::OAuthError(503, TEXT("temporarily_unavailable"), Error)
+			: McpRemoteHttp::OAuthError(401, TEXT("invalid_client"), Error);
 		return false;
 	}
 	return true;
@@ -47,6 +59,8 @@ FMcpRemoteReply TokenRefusal(const FMcpRemoteTokenError& Error)
 		return McpRemoteHttp::OAuthError(400, TEXT("invalid_request"), Error.Text);
 	case FMcpRemoteTokenError::EKind::InvalidScope:
 		return McpRemoteHttp::OAuthError(400, TEXT("invalid_scope"), Error.Text);
+	case FMcpRemoteTokenError::EKind::InvalidTarget:
+		return McpRemoteHttp::OAuthError(400, TEXT("invalid_target"), Error.Text);
 	case FMcpRemoteTokenError::EKind::Unavailable:
 		return McpRemoteHttp::OAuthError(503, TEXT("temporarily_unavailable"), Error.Text);
 	case FMcpRemoteTokenError::EKind::InvalidGrant:
@@ -63,35 +77,48 @@ FMcpRemoteReply Token(const FParsedHttpRequest& Request)
 	TMap<FString, FString> Form;
 	FMcpRemoteClient Client;
 	FMcpRemoteReply Refused;
-	if (!ReadClientRequest(Request, Form, Client, Refused))
+	if (!ReadForm(Request, Form, Refused))
 	{
 		return Refused;
 	}
 	const FString GrantType = Form.FindRef(TEXT("grant_type"));
+	const bool bCode = GrantType == TEXT("authorization_code");
+	if (!bCode && GrantType != TEXT("refresh_token"))
+	{
+		return McpRemoteHttp::OAuthError(400, TEXT("unsupported_grant_type"),
+			TEXT("grant_type must be authorization_code or refresh_token"));
+	}
+	// Checking the client can fetch its documents and spends one of its assertion markers: only for a code or refresh
+	// token the editor issued, which a stranger never holds.
+	if (!McpRemoteClients::ClientIdOf(Form, Request.Authorization).IsEmpty()
+		&& !McpRemoteStore::IsIssued(GrantType, Form.FindRef(bCode ? TEXT("code") : TEXT("refresh_token"))))
+	{
+		return McpRemoteHttp::OAuthError(400, TEXT("invalid_grant"), bCode ? TEXT("the authorization code is unknown or expired")
+			: TEXT("the refresh token is unknown or belongs to another client"));
+	}
+	if (!AuthenticateClient(Request, Form, Client, Refused))
+	{
+		return Refused;
+	}
 	FMcpRemoteTokens Tokens;
 	FMcpRemoteTokenError Error;
 	bool bIssued = false;
-	if (GrantType == TEXT("authorization_code"))
+	if (bCode)
 	{
 		bIssued = McpRemoteStore::RedeemCode(Form.FindRef(TEXT("code")), Client.ClientId, Form.FindRef(TEXT("redirect_uri")),
 			Form.FindRef(TEXT("code_verifier")), Form.FindRef(TEXT("resource")), Tokens, Error);
 	}
-	else if (GrantType == TEXT("refresh_token"))
+	else
 	{
 		TArray<FString> Scopes;
 		Form.FindRef(TEXT("scope")).ParseIntoArrayWS(Scopes);
 		bIssued = McpRemoteStore::Refresh(Form.FindRef(TEXT("refresh_token")), Client.ClientId, Form.FindRef(TEXT("resource")),
 			Scopes, Tokens, Error);
 	}
-	else
-	{
-		return McpRemoteHttp::OAuthError(400, TEXT("unsupported_grant_type"),
-			TEXT("grant_type must be authorization_code or refresh_token"));
-	}
 	if (!bIssued)
 	{
 		UE_LOG(LogMcpRemoteAccess, Warning, TEXT("Remote access: %s's %s grant was refused: %s"), *Client.Name, *GrantType,
-			*Error.Text);
+			*McpRemoteClients::PrintableText(Error.Text, 300));
 		return TokenRefusal(Error);
 	}
 	const TSharedRef<FJsonObject> Reply = MakeShared<FJsonObject>();
@@ -108,7 +135,17 @@ FMcpRemoteReply Revoke(const FParsedHttpRequest& Request)
 	TMap<FString, FString> Form;
 	FMcpRemoteClient Client;
 	FMcpRemoteReply Refused;
-	if (!ReadClientRequest(Request, Form, Client, Refused))
+	if (!ReadForm(Request, Form, Refused))
+	{
+		return Refused;
+	}
+	// RFC 7009 2.2: a token the editor does not hold is answered as revoked; nothing to check the client for then.
+	if (!McpRemoteClients::ClientIdOf(Form, Request.Authorization).IsEmpty()
+		&& !McpRemoteStore::IsIssued(TEXT("token"), Form.FindRef(TEXT("token"))))
+	{
+		return McpRemoteHttp::Json(200, MakeShared<FJsonObject>());
+	}
+	if (!AuthenticateClient(Request, Form, Client, Refused))
 	{
 		return Refused;
 	}

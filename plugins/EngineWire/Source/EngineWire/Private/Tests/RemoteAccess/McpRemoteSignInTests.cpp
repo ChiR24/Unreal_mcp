@@ -1,8 +1,8 @@
 // McpRemoteSignInTests.cpp — the remote-access authorization server's sign-in, as an app goes through it: a sign-in
 // approved with the owner's choice, its one-time code exchanged with PKCE S256 for tokens bound to the editor's
-// address, the access token standing for a remote principal with that choice, and refresh tokens rotating (a spent
-// one coming back ends the sign-in). Each case runs on a store of its own (McpRemoteStore::FTestScope), so the apps
-// and links the owner has are never seen, evicted or signed out.
+// address, the access token standing for a remote principal with that choice, refresh tokens rotating (a spent
+// one coming back ends the sign-in). Each case runs on a store of its own
+// (McpRemoteStore::FTestScope), so the apps and links the owner has are never seen, evicted or signed out.
 
 #include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
@@ -166,15 +166,24 @@ bool FMcpRemoteSignInLinkTest::RunTest(const FString& Parameters)
 	}
 	TestTrue(TEXT("its code is long enough not to guess"), Code.Len() >= 32);
 	TestTrue(TEXT("the sign-in page sees it"), McpRemoteStore::PeekLink(Code));
-	TestTrue(TEXT("without spending it"), McpRemoteStore::PeekLink(Code));
+	FMcpRemoteChoice Peeked;
+	TestTrue(TEXT("without spending it, and reads what it allows"), McpRemoteStore::PeekLink(Code, &Peeked)
+		&& Peeked.Paths == TArray<FString>{ TEXT("/Game/LinkTest") } && McpRemoteStore::PeekLink(Code));
 
-	FMcpRemoteChoice Taken;
-	TestTrue(TEXT("the first sign-in takes it"), McpRemoteStore::TakeLink(Code, Taken));
-	TestTrue(TEXT("with the owner's scopes"), Taken.Scopes == ReadWriteIn(TEXT("/Game/LinkTest")).Scopes);
-	TestTrue(TEXT("and folder"), Taken.Paths == TArray<FString>{ TEXT("/Game/LinkTest") });
-	TestFalse(TEXT("then it works for no one else"), McpRemoteStore::TakeLink(Code, Taken));
+	FMcpRemotePending First;
+	First.ClientId = NewClientId();
+	bool bLinkGone = false;
+	FMcpRemotePending Taken;
+	TestTrue(TEXT("the first sign-in through it is approved from its start"), McpRemoteStore::TakeCode(
+		McpRemoteStore::ApproveThroughLink(First, Code, Peeked, bLinkGone), Taken)
+		&& Taken.Status == FMcpRemotePending::EState::Approved && Taken.Code.StartsWith(TEXT("ewc_")));
+	TestTrue(TEXT("with the owner's scopes"), Taken.Choice.Scopes == ReadWriteIn(TEXT("/Game/LinkTest")).Scopes);
+	TestTrue(TEXT("and folder"), Taken.Choice.Paths == TArray<FString>{ TEXT("/Game/LinkTest") });
+	TestTrue(TEXT("then it works for no one else"), McpRemoteStore::ApproveThroughLink(First, Code, Peeked, bLinkGone).IsEmpty()
+		&& bLinkGone);
 	TestFalse(TEXT("and the page no longer sees it"), McpRemoteStore::PeekLink(Code));
-	TestFalse(TEXT("a made-up code takes nothing"), McpRemoteStore::TakeLink(TEXT("not-a-link-code-not-a-link-code"), Taken));
+	TestTrue(TEXT("a made-up code takes nothing"), McpRemoteStore::ApproveThroughLink(First,
+		TEXT("not-a-link-code-not-a-link-code"), Peeked, bLinkGone).IsEmpty() && bLinkGone);
 	return true;
 }
 

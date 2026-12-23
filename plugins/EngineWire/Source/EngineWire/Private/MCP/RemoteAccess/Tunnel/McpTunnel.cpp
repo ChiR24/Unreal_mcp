@@ -102,6 +102,15 @@ uint32 FMcpTunnel::Run()
 	while (!bStopping.load())
 	{
 		FString Error;
+		if (Context && Identity.HasExpired(FDateTime::UtcNow()))
+		{
+			// Never served once expired (as at start-up): the address is withdrawn, and the start below asks the server
+			// for a newer certificate, or says the tunnel failed and tries again later.
+			PublishTunnelOrigin(FString());
+			StopCertificateCheck();
+			McpTunnelKeys::FreeServerContext(Context);
+			Context = nullptr;
+		}
 		if (!Context)
 		{
 			SetState(TEXT("starting"));

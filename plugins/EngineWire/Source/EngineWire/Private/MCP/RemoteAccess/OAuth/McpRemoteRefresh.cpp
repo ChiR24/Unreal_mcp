@@ -77,7 +77,7 @@ bool MintLocked(FState& S, FMcpRemoteGrant& Grant, const TArray<FString>& Scopes
 	{
 		S.Access.Remove(S.Access.CreateConstIterator().Key());
 	}
-	S.Access.Add(OutAccessHash, FAccess{ Grant.Id, Scopes, FPlatformTime::Seconds() + Config.AccessTokenSeconds });
+	S.Access.Add(OutAccessHash, FAccess{ Grant.Id, Scopes, FDeadline::In(Config.AccessTokenSeconds) });
 	if (Grant.RefreshKey.IsEmpty() && !Grant.RefreshHash.IsEmpty())
 	{
 		// The token this replaces was made unsigned (a grant saved before refresh tokens were): only its hash knows it.
@@ -100,6 +100,29 @@ namespace McpRemoteStore
 {
 using namespace McpRemoteStoreDetail;
 using EKind = FMcpRemoteTokenError::EKind;
+
+bool IsIssued(const FString& Kind, const FString& Value)
+{
+	FState& S = State();
+	FScopeLock Lock(&S.Mutex);
+	EnsureLoadedLocked(S);
+	FString Hash;
+	FString GrantId;
+	if (Value.IsEmpty() || !McpRemoteCrypto::TryHashOf(Value, Hash))
+	{
+		return !Value.IsEmpty();
+	}
+	const bool bCode = S.Codes.Contains(Hash);
+	const bool bAccess = S.Access.Contains(Hash);
+	const bool bRefresh = FindRefreshLocked(S, Value, Hash, GrantId) != ERefreshUse::Unknown;
+	// A sign-out not saved yet can be asked again with the refresh token it ended, which renews nothing any more.
+	bool bUnsaved = false;
+	for (const TPair<FString, FMcpRemoteGrant>& Pair : S.Revoked)
+	{
+		bUnsaved |= Pair.Value.RefreshHash.Equals(Hash, ESearchCase::CaseSensitive);
+	}
+	return Kind == TEXT("authorization_code") ? bCode : Kind == TEXT("refresh_token") ? bRefresh : bAccess || bRefresh || bUnsaved;
+}
 
 bool Refresh(const FString& RefreshToken, const FString& ClientId, const FString& Resource,
 	const TArray<FString>& Scopes, FMcpRemoteTokens& Out, FMcpRemoteTokenError& OutError)
@@ -129,11 +152,15 @@ bool Refresh(const FString& RefreshToken, const FString& ClientId, const FString
 	}
 	const bool bSameAddress = Grant->Resource.StartsWith(Config.Origin + TEXT("/"))
 		&& McpRemoteConfig::IsMcpPath(Grant->Resource.Mid(Config.Origin.Len()));
-	if (!bSameAddress || (!Resource.IsEmpty() && !Resource.Equals(Grant->Resource, ESearchCase::CaseSensitive))
-		|| Grant->LastUsedAt + Config.SignInSeconds < UnixNow())
+	if (!bSameAddress || Grant->LastUsedAt + Config.SignInSeconds < UnixNow())
 	{
 		RevokeGrantLocked(S, Grant->Id);
 		return Refuse(OutError, EKind::InvalidGrant, TEXT("the sign-in expired or the editor's address changed: sign in again"));
+	}
+	if (!Resource.IsEmpty() && !Resource.Equals(Grant->Resource, ESearchCase::CaseSensitive))
+	{
+		// RFC 8707 2.2: the app named its address wrongly (a case, a trailing slash); its sign-in and token stay.
+		return Refuse(OutError, EKind::InvalidTarget, TEXT("resource must be the address this sign-in was made for"));
 	}
 	for (const FString& Scope : Scopes)
 	{

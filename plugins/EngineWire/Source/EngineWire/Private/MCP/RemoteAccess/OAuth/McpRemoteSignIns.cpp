@@ -1,40 +1,19 @@
-// Sign-ins between the authorization request and its approval, connect links, and the limiter on owner-token
-// attempts: the store's short-lived state, never written to disk.
+// Sign-ins between the authorization request and its approval, and the limiter on owner-token attempts: with connect
+// links (McpRemoteConnectLinks.cpp), the store's short-lived state, never written to disk.
 #include "MCP/RemoteAccess/OAuth/McpRemoteStorePrivate.h"
 
 #include "HAL/PlatformTime.h"
 #include "MCP/RemoteAccess/Net/McpRemoteCrypto.h"
+#include "MCP/RemoteAccess/OAuth/McpRemoteClients.h"
 
 namespace McpRemoteStoreDetail
 {
 namespace
 {
-constexpr int32 MaxPendingSignIns = 32;
-constexpr double PendingLifeSeconds = 600.0;
 constexpr double CodeLifeSeconds = 60.0;
-constexpr int32 MaxLiveLinks = 4;
 constexpr int32 MaxOwnerFailures = 5;
 constexpr double OwnerWindowSeconds = 600.0;
-
-void SweepSignInsLocked(FState& S)
-{
-	const double Now = FPlatformTime::Seconds();
-	for (auto It = S.Pending.CreateIterator(); It; ++It)
-	{
-		if (It.Value().CreatedAt + PendingLifeSeconds < Now)
-		{
-			It.RemoveCurrent();
-		}
-	}
-	for (auto It = S.Links.CreateIterator(); It; ++It)
-	{
-		if (It.Value().ExpiresAt < Now)
-		{
-			It.RemoveCurrent();
-		}
-	}
-	S.OwnerFailures.RemoveAll([Now](double At) { return At + OwnerWindowSeconds < Now; });
-}
+constexpr int32 MaxFinishedSignIns = 32;
 
 // Six characters from an alphabet without look-alikes (no 0/O, 1/I/L), shown as ABC-DEF.
 FString NewPairCode()
@@ -66,6 +45,83 @@ FMcpRemotePending* FindUndecidedLocked(FState& S, const FString& Id)
 	return Found && Found->Status != FMcpRemotePending::EState::Approved && Found->Status != FMcpRemotePending::EState::Denied
 		? Found : nullptr;
 }
+
+// Pending is over: denied, or its code handed over. It stays only so that its page, sent twice, says again how it ended.
+// A sign-in that is over holds no room (MakeSignInRoomLocked), and anyone may decline one of their own, so past 32 of
+// these the one over longest goes. One approved whose code its page has not taken yet is not over.
+void FinishLocked(FState& S, FMcpRemotePending& Pending)
+{
+	Pending.Code.Reset();
+	Pending.FinishedAt = Pending.FinishedAt > 0.0 ? Pending.FinishedAt : FPlatformTime::Seconds();
+	int32 Finished = 0;
+	FString Longest;
+	double LongestAt = TNumericLimits<double>::Max();
+	for (const TPair<FString, FMcpRemotePending>& Pair : S.Pending)
+	{
+		const double At = Pair.Value.FinishedAt;
+		Finished += At > 0.0 ? 1 : 0;
+		if (At > 0.0 && At < LongestAt)
+		{
+			Longest = Pair.Key;
+			LongestAt = At;
+		}
+	}
+	if (Finished > MaxFinishedSignIns)
+	{
+		S.Pending.Remove(Longest);
+	}
+}
+}
+
+bool HasRegistration(const FMcpRemotePending& New)
+{
+	FMcpRemoteClient Registered;
+	return !New.bSelfRegistered || McpRemoteClients::FindRegistered(New.ClientId, Registered);
+}
+
+void SweepSignInsLocked(FState& S)
+{
+	const double Now = FPlatformTime::Seconds();
+	for (auto It = S.Pending.CreateIterator(); It; ++It)
+	{
+		if (It.Value().CreatedAt + PendingLifeSeconds < Now)
+		{
+			It.RemoveCurrent();
+		}
+	}
+	for (auto It = S.Links.CreateIterator(); It; ++It)
+	{
+		if (It.Value().Expires.Passed())
+		{
+			It.RemoveCurrent();
+		}
+	}
+	S.OwnerFailures.RemoveAll([Now](double At) { return At + OwnerWindowSeconds < Now; });
+}
+
+bool ApproveLocked(FState& S, FMcpRemotePending& Pending, const FString& ApprovedBy, const FMcpRemoteChoice& Choice)
+{
+	const FString Code = IsApprovable(Choice) ? McpRemoteCrypto::NewSecret(TEXT("ewc_")) : FString();
+	FString CodeHash;
+	if (Code.IsEmpty() || !McpRemoteCrypto::TryHashOf(Code, CodeHash))
+	{
+		return false;
+	}
+	FCode Issued;
+	Issued.ClientId = Pending.ClientId;
+	Issued.ClientName = Pending.ClientName;
+	Issued.RedirectUri = Pending.RedirectUri;
+	Issued.bRedirectUriGiven = Pending.bRedirectUriGiven;
+	Issued.Challenge = Pending.CodeChallenge;
+	Issued.Resource = Pending.Resource;
+	Issued.ApprovedBy = ApprovedBy;
+	Issued.Choice = Choice;
+	Issued.Expires = FDeadline::In(CodeLifeSeconds);
+	S.Codes.Add(CodeHash, MoveTemp(Issued));
+	Pending.Choice = Choice;
+	Pending.Code = Code;
+	Pending.Status = FMcpRemotePending::EState::Approved;
+	return true;
 }
 }
 
@@ -73,29 +129,25 @@ namespace McpRemoteStore
 {
 using namespace McpRemoteStoreDetail;
 
-FString AddPending(FMcpRemotePending Pending)
+FString AddPending(FMcpRemotePending Pending, bool* bOutBusy)
 {
 	FState& S = State();
 	FScopeLock Lock(&S.Mutex);
+	EnsureLoadedLocked(S);
 	SweepSignInsLocked(S);
 	Pending.Id = McpRemoteCrypto::NewSecret(TEXT(""), 24);
 	Pending.PairCode = NewPairCode();
-	if (Pending.Id.IsEmpty() || Pending.PairCode.IsEmpty())
+	const bool bCanStart = !Pending.Id.IsEmpty() && !Pending.PairCode.IsEmpty() && HasRegistration(Pending);
+	const bool bBusy = bCanStart && !MakeSignInRoomLocked(S, Pending);
+	if (bOutBusy)
+	{
+		*bOutBusy = bBusy;
+	}
+	if (!bCanStart || bBusy)
 	{
 		return FString();
 	}
 	Pending.CreatedAt = FPlatformTime::Seconds();
-	while (S.Pending.Num() >= MaxPendingSignIns)
-	{
-		FString Oldest;
-		double OldestAt = TNumericLimits<double>::Max();
-		for (const TPair<FString, FMcpRemotePending>& Pair : S.Pending)
-		{
-			Oldest = Pair.Value.CreatedAt < OldestAt ? Pair.Key : Oldest;
-			OldestAt = FMath::Min(OldestAt, Pair.Value.CreatedAt);
-		}
-		S.Pending.Remove(Oldest);
-	}
 	const FString Id = Pending.Id;
 	S.Pending.Add(Id, MoveTemp(Pending));
 	return Id;
@@ -123,7 +175,10 @@ bool TakeCode(const FString& Id, FMcpRemotePending& Out)
 	if (Found)
 	{
 		Out = *Found;
-		Found->Code.Reset();
+	}
+	if (Found && (Out.Status == FMcpRemotePending::EState::Approved || Out.Status == FMcpRemotePending::EState::Denied))
+	{
+		FinishLocked(S, *Found);
 	}
 	return Found != nullptr;
 }
@@ -150,27 +205,7 @@ bool Approve(const FString& Id, const FString& ApprovedBy, const FMcpRemoteChoic
 	FScopeLock Lock(&S.Mutex);
 	EnsureLoadedLocked(S);
 	FMcpRemotePending* Found = FindUndecidedLocked(S, Id);
-	const FString Code = Found && IsApprovable(Choice) ? McpRemoteCrypto::NewSecret(TEXT("ewc_")) : FString();
-	FString CodeHash;
-	if (Code.IsEmpty() || !McpRemoteCrypto::TryHashOf(Code, CodeHash))
-	{
-		return false;
-	}
-	FCode Issued;
-	Issued.ClientId = Found->ClientId;
-	Issued.ClientName = Found->ClientName;
-	Issued.RedirectUri = Found->RedirectUri;
-	Issued.bRedirectUriGiven = Found->bRedirectUriGiven;
-	Issued.Challenge = Found->CodeChallenge;
-	Issued.Resource = Found->Resource;
-	Issued.ApprovedBy = ApprovedBy;
-	Issued.Choice = Choice;
-	Issued.ExpiresAt = FPlatformTime::Seconds() + CodeLifeSeconds;
-	S.Codes.Add(CodeHash, MoveTemp(Issued));
-	Found->Choice = Choice;
-	Found->Code = Code;
-	Found->Status = FMcpRemotePending::EState::Approved;
-	return true;
+	return Found && ApproveLocked(S, *Found, ApprovedBy, Choice);
 }
 
 bool Deny(const FString& Id)
@@ -181,6 +216,7 @@ bool Deny(const FString& Id)
 	if (Found)
 	{
 		Found->Status = FMcpRemotePending::EState::Denied;
+		FinishLocked(S, *Found);
 	}
 	return Found != nullptr;
 }
@@ -196,63 +232,6 @@ bool AskOwner(const FString& Id, const FMcpRemoteChoice& Choice)
 		Found->Status = FMcpRemotePending::EState::Waiting;
 	}
 	return Found != nullptr;
-}
-
-FString CreateLink(const FMcpRemoteChoice& Choice, int32 Seconds)
-{
-	const FString Code = McpRemoteCrypto::NewSecret(TEXT(""), 24);
-	FString CodeHash;
-	if (Code.IsEmpty() || !McpRemoteCrypto::TryHashOf(Code, CodeHash) || !IsApprovable(Choice))
-	{
-		return FString();
-	}
-	FState& S = State();
-	FScopeLock Lock(&S.Mutex);
-	SweepSignInsLocked(S);
-	while (S.Links.Num() >= MaxLiveLinks)
-	{
-		FString Soonest;
-		double SoonestAt = TNumericLimits<double>::Max();
-		for (const TPair<FString, FLink>& Pair : S.Links)
-		{
-			Soonest = Pair.Value.ExpiresAt < SoonestAt ? Pair.Key : Soonest;
-			SoonestAt = FMath::Min(SoonestAt, Pair.Value.ExpiresAt);
-		}
-		S.Links.Remove(Soonest);
-	}
-	S.Links.Add(CodeHash, FLink{ Choice, FPlatformTime::Seconds() + FMath::Clamp(Seconds, 60, 3600) });
-	return Code;
-}
-
-bool TakeLink(const FString& Code, FMcpRemoteChoice& OutChoice)
-{
-	FState& S = State();
-	FScopeLock Lock(&S.Mutex);
-	SweepSignInsLocked(S);
-	FLink Link;
-	FString CodeHash;
-	if (Code.IsEmpty() || !McpRemoteCrypto::TryHashOf(Code, CodeHash) || !S.Links.RemoveAndCopyValue(CodeHash, Link))
-	{
-		return false;
-	}
-	OutChoice = Link.Choice;
-	return true;
-}
-
-bool PeekLink(const FString& Code)
-{
-	FState& S = State();
-	FScopeLock Lock(&S.Mutex);
-	SweepSignInsLocked(S);
-	FString CodeHash;
-	return !Code.IsEmpty() && McpRemoteCrypto::TryHashOf(Code, CodeHash) && S.Links.Contains(CodeHash);
-}
-
-void ClearLinks()
-{
-	FState& S = State();
-	FScopeLock Lock(&S.Mutex);
-	S.Links.Empty();
 }
 
 bool OwnerAttemptAllowed()

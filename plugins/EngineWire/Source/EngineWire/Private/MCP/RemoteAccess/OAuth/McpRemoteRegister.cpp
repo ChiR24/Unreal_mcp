@@ -70,7 +70,7 @@ FMcpRemoteReply Register(const FParsedHttpRequest& Request)
 	switch (McpRemoteRegistry::Add(Client))
 	{
 	case McpRemoteRegistry::EAdded::TooMany:
-		return McpRemoteHttp::OAuthError(429, TEXT("invalid_request"), TEXT("too many registrations this hour"));
+		return McpRemoteHttp::OAuthError(429, TEXT("invalid_request"), TEXT("too many registrations this minute; try again shortly"));
 	case McpRemoteRegistry::EAdded::Full:
 		UE_LOG(LogMcpRemoteAccess, Warning, TEXT("Remote access: an app could not register: every registered app is still ")
 			TEXT("signed in (sign one out in Tools > Connect AI Apps to make room)"));

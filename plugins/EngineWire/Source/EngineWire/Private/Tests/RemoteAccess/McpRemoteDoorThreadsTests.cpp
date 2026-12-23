@@ -64,7 +64,7 @@ bool FMcpRemoteDoorThreadsTest::RunTest(const FString& Parameters)
 	const FMcpRemoteConfig Config = McpRemoteConfig::Get();
 	if (!Config.bEnabled || !McpRemoteDoorTest::Answers(Config.Port, Config.Authority))
 	{
-		AddInfo(TEXT("Remote access is not on here, or its door does not answer (another program may hold its port)."));
+		AddWarning(TEXT("Not checked: remote access is not on here, or its door does not answer (another program may hold its port)."));
 		return true;
 	}
 	// The engine runs some of its own work on these workers too, so the count with the door idle is the bar.

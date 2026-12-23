@@ -16,18 +16,19 @@ namespace McpRemoteRegistry
 	enum class EAdded : uint8
 	{
 		Added,
-		TooMany,    // 20 registrations in the last hour already
-		Full,       // every one of the 64 kept is still needed by a live sign-in
+		TooMany,    // 20 registrations in the last minute already
+		Full,       // every one of the 64 kept is still needed by a live sign-in or one in progress
 		NotSaved,   // the file could not be written: nothing changed
 	};
 
-	/** Adds a new client. At most 64 are kept: when full, the oldest registration no live sign-in renews with makes room
-	 *  (McpRemoteClients::SignedInClients). The registry with the new client is written to its file first, and takes
+	/** Adds a new client. At most 64 are kept: when full, the oldest registration no live sign-in renews with
+	 *  (McpRemoteClients::SignedInClients) and no sign-in in progress names (McpRemoteStore::SigningInClients) makes
+	 *  room. The registry with the new client is written to its file first, and takes
 	 *  the place of the one in memory only once written, so a failed write leaves every registration as it was. */
 	EAdded Add(const FMcpRemoteClient& Client);
 
-	/** The registration to give up for a new one: the oldest whose client_id is not in SignedIn; empty when every one is. */
-	FString Reclaimable(const FMcpRegisteredClients& Clients, const TArray<FString>& SignedIn);
+	/** The registration to give up for a new one: the oldest whose client_id is not in Needed; empty when every one is. */
+	FString Reclaimable(const FMcpRegisteredClients& Clients, const TArray<FString>& Needed);
 
 	/** A client as RFC 7591 3.2.1 answers it: client_id, client_name, redirect_uris, token_endpoint_auth_method and
 	 *  client_id_issued_at. */

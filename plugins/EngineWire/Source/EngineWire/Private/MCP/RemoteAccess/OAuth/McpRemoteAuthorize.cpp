@@ -1,5 +1,6 @@
 // The authorization request and its approval: through a live connect link at once, otherwise on the approval page by
-// the owner (a click in the editor that shows the same code, or the project's capability token).
+// the owner (a click in the editor that shows the same code, or the project's capability token where TLS ends in the
+// editor).
 #include "MCP/RemoteAccess/OAuth/McpRemoteEndpoints.h"
 
 #include "EngineWireSettings.h"
@@ -14,6 +15,9 @@
 namespace
 {
 using FParams = TArray<TPair<FString, FString>>;
+
+// How long a state the editor keeps to send back (RFC 6749 sets none; apps use a few dozen to a few hundred characters).
+constexpr int32 MaxStateLength = 2048;
 
 FMcpRemoteReply ProblemPage(int32 Status, const FString& Title, const FString& Text)
 {
@@ -56,34 +60,6 @@ FMcpRemoteReply Finish(const FString& Id)
 	return BackToApp(Pending, { { TEXT("code"), Pending.Code } });
 }
 
-TArray<FString> ScopeWords(const FString& Text)
-{
-	TArray<FString> Words;
-	Text.ParseIntoArrayWS(Words);
-	TArray<FString> Known;
-	for (const FString& Word : Words)
-	{
-		if (McpRemoteStore::ScopesOf({ Word }).Num() > 0)
-		{
-			Known.AddUnique(Word);
-		}
-	}
-	return Known;
-}
-
-TArray<FString> ScopesOfForm(const TMap<FString, FString>& Form)
-{
-	TArray<FString> Scopes;
-	for (const TCHAR* Scope : { TEXT("read"), TEXT("write"), TEXT("destructive") })
-	{
-		if (Form.Contains(FString(TEXT("scope_")) + Scope))
-		{
-			Scopes.Add(Scope);
-		}
-	}
-	return Scopes;
-}
-
 FMcpRemoteReply ConsentReply(const FMcpRemotePending& Pending, const FString& Error)
 {
 	FMcpRemoteClient Client;
@@ -102,6 +78,11 @@ bool IsOwnerToken(const FString& Presented)
 
 namespace McpRemoteEndpoints
 {
+bool TakesOwnerToken()
+{
+	return McpRemoteConfig::Get().bTunnel;
+}
+
 FMcpRemoteReply Authorize(const FParsedHttpRequest& Request)
 {
 	const FMcpRemoteConfig Config = McpRemoteConfig::Get();
@@ -113,18 +94,18 @@ FMcpRemoteReply Authorize(const FParsedHttpRequest& Request)
 	{
 		return ProblemPage(400, TEXT("Sign-in refused"), TEXT("The sign-in request is not a GET, or repeats a parameter."));
 	}
-	if (!McpRemoteClients::Resolve(Params.FindRef(TEXT("client_id")), Client, Error))
+	bool bTemporary = false;
+	if (!McpRemoteClients::Resolve(Params.FindRef(TEXT("client_id")), Client, Error, &bTemporary))
 	{
-		return ProblemPage(400, TEXT("This app could not be identified"), Error);
+		return bTemporary ? ProblemPage(503, TEXT("This app could not be checked right now"), Error)
+			: ProblemPage(400, TEXT("This app could not be identified"), Error);
 	}
 	// RFC 6749 4.1.2.1: with a redirect URI the app never registered, nothing may be sent to it.
 	FMcpRemotePending Pending;
 	Pending.RedirectUri = Params.FindRef(TEXT("redirect_uri"));
 	Pending.bRedirectUriGiven = !Pending.RedirectUri.IsEmpty();  // RFC 6749 4.1.3: the token request must then repeat it
-	if (Pending.RedirectUri.IsEmpty() && Client.RedirectUris.Num() == 1)
-	{
-		Pending.RedirectUri = Client.RedirectUris[0];
-	}
+	Pending.RedirectUri = Pending.RedirectUri.IsEmpty() && Client.RedirectUris.Num() == 1 ? Client.RedirectUris[0]
+		: Pending.RedirectUri;
 	if (!Client.RedirectUris.ContainsByPredicate([&Pending](const FString& Registered)
 		{ return McpRemoteHttp::RedirectMatches(Registered, Pending.RedirectUri); }))
 	{
@@ -132,14 +113,19 @@ FMcpRemoteReply Authorize(const FParsedHttpRequest& Request)
 	}
 	Pending.ClientId = Client.ClientId;
 	Pending.ClientName = Client.Name;
-	Pending.State = Params.FindRef(TEXT("state")).Left(512);
+	Pending.State = Params.FindRef(TEXT("state"));
 	Pending.CodeChallenge = Params.FindRef(TEXT("code_challenge"));
-	Pending.Resource = Params.FindRef(TEXT("resource"));
-	Pending.Resource = Pending.Resource.IsEmpty() ? Config.ResourceUrl() : Pending.Resource;
+	Pending.Resource = Params.FindRef(TEXT("resource")).IsEmpty() ? Config.ResourceUrl() : Params.FindRef(TEXT("resource"));
 	Pending.bSelfRegistered = Client.bSelfRegistered;
 	if (Params.FindRef(TEXT("response_type")) != TEXT("code"))
 	{
 		return BackToApp(Pending, { { TEXT("error"), TEXT("unsupported_response_type") } });
+	}
+	// RFC 6749 4.1.2: the state comes back exactly as sent, so one too long to keep is refused (with it), never cut.
+	if (Pending.State.Len() > MaxStateLength)
+	{
+		return BackToApp(Pending, { { TEXT("error"), TEXT("invalid_request") }, { TEXT("error_description"),
+			FString::Printf(TEXT("state is longer than %d characters"), MaxStateLength) } });
 	}
 	if (Pending.CodeChallenge.Len() != 43 || Params.FindRef(TEXT("code_challenge_method")) != TEXT("S256"))
 	{
@@ -153,39 +139,50 @@ FMcpRemoteReply Authorize(const FParsedHttpRequest& Request)
 		return BackToApp(Pending, { { TEXT("error"), TEXT("invalid_target") },
 			{ TEXT("error_description"), TEXT("resource must be this editor's MCP endpoint") } });
 	}
-	const TArray<FString> Asked = ScopeWords(Params.FindRef(TEXT("scope")));
-	Pending.Choice.Scopes = Asked.Num() > 0 ? Asked : TArray<FString>{ TEXT("read"), TEXT("write") };
+	const TArray<FString> Asked = McpRemoteStore::ScopeWords(Params.FindRef(TEXT("scope")));
+	// What the page ticks for the owner: never destructive, which an app has only once the owner ticks it.
+	Pending.bAskedDestructive = Asked.Contains(TEXT("destructive"));
+	Pending.Choice.Scopes = Asked.Num() > 0 ? Asked.FilterByPredicate([](const FString& S) { return S != TEXT("destructive"); })
+		: TArray<FString>{ TEXT("read"), TEXT("write") };
 	// A connect link is the owner's approval, made in the editor before the app asked: the first sign-in through it is
-	// approved with the link's choice (narrowed to what the app asked for), and the link is spent. A spent or expired
-	// link is no approval: the owner approves on the page instead, which says why it asks.
-	FMcpRemoteChoice LinkChoice;
+	// approved with the link's choice (narrowed to what the app asked for) and spends it, in one step, so one refused on
+	// the way leaves it for the next try. A spent or expired link is no approval: the owner approves on the page instead,
+	// which says why it asks, and that sign-in takes its place among the others.
 	const FString LinkCode = ResourcePath.StartsWith(TEXT("/connect/")) ? ResourcePath.Mid(9) : FString();
-	const bool bLink = !LinkCode.IsEmpty() && McpRemoteStore::TakeLink(LinkCode, LinkChoice);
-	Pending.bSpentLink = !LinkCode.IsEmpty() && !bLink;
-	const FString Id = McpRemoteStore::AddPending(Pending);
+	FMcpRemoteChoice Granted;
+	if (!LinkCode.IsEmpty() && McpRemoteStore::PeekLink(LinkCode, &Granted))
+	{
+		Granted.Scopes = Asked.Num() > 0 ? Granted.Scopes.FilterByPredicate([&Asked](const FString& S) { return Asked.Contains(S); })
+			: Granted.Scopes;
+		if (Granted.Scopes.Num() == 0)
+		{
+			return BackToApp(Pending, { { TEXT("error"), TEXT("access_denied") },
+				{ TEXT("error_description"), TEXT("The connect link does not allow the scopes the app asked for") } });
+		}
+		bool bLinkGone = false;
+		const FString Linked = McpRemoteStore::ApproveThroughLink(Pending, LinkCode, Granted, bLinkGone);
+		if (!Linked.IsEmpty())
+		{
+			UE_LOG(LogMcpRemoteAccess, Log, TEXT("Remote access: %s signed in through a connect link (%s)"), *Client.Name,
+				*FString::Join(Granted.Scopes, TEXT(", ")));
+			return Finish(Linked);
+		}
+		if (!bLinkGone)
+		{
+			return BackToApp(Pending, { { TEXT("error"), TEXT("server_error") } });
+		}
+	}
+	Pending.bSpentLink = !LinkCode.IsEmpty();
+	bool bBusy = false;
+	const FString Id = McpRemoteStore::AddPending(Pending, &bBusy);
 	if (Id.IsEmpty() || !McpRemoteStore::GetPending(Id, Pending))
 	{
-		return BackToApp(Pending, { { TEXT("error"), TEXT("server_error") } });
+		// RFC 6749 4.1.2.1: temporarily_unavailable when the sign-ins other apps hold leave this one no room for now.
+		return BackToApp(Pending, bBusy ? FParams{ { TEXT("error"), TEXT("temporarily_unavailable") }, { TEXT("error_description"),
+			TEXT("too many apps are signing in to this editor right now; try again in a few minutes") } }
+			: FParams{ { TEXT("error"), TEXT("server_error") } });
 	}
-	if (!bLink)
-	{
-		return ConsentReply(Pending, FString());
-	}
-	FMcpRemoteChoice Granted = LinkChoice;
-	Granted.Scopes = Asked.Num() > 0 ? LinkChoice.Scopes.FilterByPredicate([&Asked](const FString& S) { return Asked.Contains(S); })
-		: LinkChoice.Scopes;
-	if (Granted.Scopes.Num() == 0)
-	{
-		return BackToApp(Pending, { { TEXT("error"), TEXT("access_denied") },
-			{ TEXT("error_description"), TEXT("The connect link does not allow the scopes the app asked for") } });
-	}
-	if (!McpRemoteStore::Approve(Id, TEXT("link"), Granted))
-	{
-		return BackToApp(Pending, { { TEXT("error"), TEXT("server_error") } });
-	}
-	UE_LOG(LogMcpRemoteAccess, Log, TEXT("Remote access: %s signed in through a connect link (%s)"), *Client.Name,
-		*FString::Join(Granted.Scopes, TEXT(", ")));
-	return Finish(Id);
+	return ConsentReply(Pending, FString());
 }
 
 FMcpRemoteReply Decide(const FParsedHttpRequest& Request)
@@ -211,7 +208,7 @@ FMcpRemoteReply Decide(const FParsedHttpRequest& Request)
 	}
 	const FString TypedPaths = Form.FindRef(TEXT("paths"));
 	FString PathProblem;
-	Pending.Choice.Scopes = ScopesOfForm(Form);
+	Pending.Choice.Scopes = McpRemoteStore::ScopesOfForm(Form);
 	if (!McpRemoteStore::ParsePaths(TypedPaths, Pending.Choice.Paths, PathProblem))
 	{
 		// The page shows the folders as typed, to correct: emptied, the field would mean the whole project.
@@ -221,6 +218,11 @@ FMcpRemoteReply Decide(const FParsedHttpRequest& Request)
 	if (Pending.Choice.Scopes.Num() == 0)
 	{
 		return ConsentReply(Pending, TEXT("Choose at least one scope."));
+	}
+	if (Action == TEXT("token") && !TakesOwnerToken())
+	{
+		return ConsentReply(Pending, TEXT("This address does not take the capability token. Approve in the editor, or make a ")
+			TEXT("connect link."));
 	}
 	if (Action == TEXT("token"))
 	{
@@ -244,9 +246,17 @@ FMcpRemoteReply Decide(const FParsedHttpRequest& Request)
 		}
 		return Finish(Id);
 	}
-	// Answered in the editor since the page was read, or ended: this changes nothing.
+	// The waiting page says the editor shows a notification, so the sign-in waits only once one is taken; otherwise this
+	// page says why, and the owner can ask again or use the token.
+	FString WhyNot;
+	if (!TakeOwnerNotification(Pending, WhyNot))
+	{
+		return ConsentReply(Pending, WhyNot);
+	}
+	// Answered in the editor since the page was read, or ended: this changes nothing, and nothing is shown for it.
 	if (!McpRemoteStore::AskOwner(Id, Pending.Choice))
 	{
+		GiveBackOwnerNotification(Pending);
 		return Finish(Id);
 	}
 	Pending.Status = FMcpRemotePending::EState::Waiting;

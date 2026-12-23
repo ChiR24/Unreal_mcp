@@ -6,6 +6,7 @@
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 #include "MCP/Protocol/McpModernRequest.h"
 #include "MCP/RemoteAccess/McpRemoteAccess.h"
+#include "MCP/Transport/McpNativeSessionAdmission.h"
 
 void FMcpNativeTransport::StreamToolCall(
 	const FString& ToolName, const FString& DispatchAction,
@@ -58,30 +59,27 @@ void FMcpNativeTransport::StreamToolCall(
 		McpPrequeueGate::RefundConsentForRequest(RequestId);
 		McpPrequeueGate::ForgetRequestPrincipal(RequestId);
 	};
-	bool bPendingLimitReached = false;
 	Conn->Principal = McpNativeCallOwner(GetSessionPrincipal(SessionId)); // before the call is visible: a task may outlive its session
+	EMcpCallAdmission Admission = EMcpCallAdmission::Admit;
 	{
+		const FString RemoteMark = McpRemoteCallOwnerMark();
+		const bool bRemoteCaller = Conn->Principal.StartsWith(RemoteMark, ESearchCase::CaseSensitive);
 		FScopeLock ConnectionLock(&SSEConnectionsMutex);
 		int32 SessionPendingCount = 0;
-		for (const TPair<FString, TSharedPtr<FSSEConnection>>& Entry :
-			 SSEConnections)
+		int32 RemotePendingCount = 0;
+		for (const TPair<FString, TSharedPtr<FSSEConnection>>& Entry : SSEConnections)
 		{
-			if (Entry.Value.IsValid() &&
-				Entry.Value->SessionId == SessionId)
-			{
-				++SessionPendingCount;
-			}
+			SessionPendingCount += Entry.Value.IsValid() && Entry.Value->SessionId == SessionId ? 1 : 0;
+			RemotePendingCount += Entry.Value.IsValid() && Entry.Value->Principal.StartsWith(RemoteMark, ESearchCase::CaseSensitive) ? 1 : 0;
 		}
-		if (SSEConnections.Num() >= MaxPendingToolCalls ||
-			SessionPendingCount >= MaxPendingToolCallsPerSession)
-		{
-			bPendingLimitReached = true;
-		}
-		else
+		Admission = McpSessionAdmission::AdmitCall(SSEConnections.Num(), SessionPendingCount, RemotePendingCount, bRemoteCaller,
+			MaxPendingToolCalls, MaxPendingToolCallsPerSession);
+		if (Admission == EMcpCallAdmission::Admit)
 		{
 			SSEConnections.Add(RequestId, Conn);
 		}
 	}
+	const bool bPendingLimitReached = Admission != EMcpCallAdmission::Admit;
 	// Listed above first, then admitted on its session here: OpenSession reads CallAdmissions before it lists the open
 	// calls, so a session that admits this call is either seen busy there (never replaced) or already ended, and then
 	// the call is refused below before anything is queued.
@@ -125,10 +123,10 @@ void FMcpNativeTransport::StreamToolCall(
 		McpSettleIdempotency(Conn->IdempotencySlot, false, nullptr);
 		Conn->IdempotencySlot.Reset();
 		EndUnqueued();
-		TSharedPtr<FJsonObject> ToolResult =
-			FMcpJsonRpc::BuildToolResult(
-				false, TEXT("Native MCP pending tool-call limit reached"),
-				nullptr, TEXT("TOO_MANY_PENDING_TOOL_CALLS"));
+		TSharedPtr<FJsonObject> ToolResult = FMcpJsonRpc::BuildToolResult(false, Admission == EMcpCallAdmission::RemoteFull
+			? TEXT("Native MCP pending tool-call limit reached: the apps signed in from outside hold their half of the editor's ")
+				TEXT("pending calls. Retry when one of them ends.")
+			: TEXT("Native MCP pending tool-call limit reached"), nullptr, TEXT("TOO_MANY_PENDING_TOOL_CALLS"));
 		const FString Body = FMcpJsonRpc::BuildResponse(Id, ToolResult);
 		SendAndClose(
 			ClientSocket, 429, TEXT("application/json"), Body, {}, CorsOrigin);

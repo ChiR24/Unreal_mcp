@@ -19,8 +19,6 @@
 #include "Containers/Ticker.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
-#include "Editor.h"
-#include "Engine/World.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "HAL/FileManager.h"
@@ -267,14 +265,12 @@ void AddRestartNotice(const FString& RequestId, const TSharedPtr<FJsonObject>& R
     }
     const FString Client = *Identity;
     const RestartParts::FClientWork& Work = Run.Previous.FindChecked(Client);
-    const UWorld* Open = McpHandlerUtils::GetEditorWorld();
-    const FString Level = Open ? Open->GetOutermost()->GetName() : FString(TEXT("none"));
-    McpHandlerUtils::AppendWarning(Result, RestartParts::NoticeOpening + FString::Printf(
+    McpHandlerUtils::AppendWarning(Result, RestartParts::AsCallerMayRead(RestartParts::NoticeOpening + FString::Printf(
         TEXT(" (at %s; this run started at %s). %s The open level is now %s: read again what you rely on from before."),
         *Work.LastCallUtc, *Run.StartUtc,
         Work.Unsaved.Num() > 0 ? *FString::Printf(TEXT("What you had left unsaved then is lost: %s."), *RestartParts::Places(Work))
                                 : TEXT("You had left nothing unsaved then."),
-        Level.StartsWith(TEXT("/Temp/")) ? TEXT("an untitled level") : *Level));
+        *RestartParts::OpenLevelForCaller())));
     Run.Told.Add(Client);
     Run.Unconfirmed.Add(Client);
     Run.Telling.Add(RequestId, Client);

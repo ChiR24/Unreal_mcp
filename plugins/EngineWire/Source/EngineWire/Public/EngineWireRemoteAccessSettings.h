@@ -22,7 +22,10 @@ public:
      *  the all-powerful capability token never works there. Turning it off also ends every connect link not used yet.
      *  Off by default. The editor's ENGINEWIRE_REMOTE_URL environment variable, set to a URL, allows remote clients for
      *  that run only, with that Public URL, and leaves this setting as it is (Allow Remote Clients For This Run).
-     *  Setting this, here or in Tools > Connect AI Apps, takes over from the variable for the rest of the run. */
+     *  Setting this, here or in Tools > Connect AI Apps, takes over from the variable for the rest of the run.
+     *  It is saved in the project's DefaultGame.ini, which source control shares, but it lets apps in only on a machine
+     *  where it was switched on in this editor (recorded in Saved/MCP): a teammate's checkout stays closed until they
+     *  switch it on in Tools > Connect AI Apps themselves. */
     UPROPERTY(config, EditAnywhere, Category = "Remote Access", meta = (DisplayName = "Allow Remote Clients"))
     bool bAllowRemoteClients = false;
 
@@ -96,8 +99,9 @@ public:
             ClampMin = "1", ClampMax = "365"))
     int32 SignInDays = 30;
 
-    /** Whether remote clients may reach this editor now: allowed in the settings, or for this run by ENGINEWIRE_REMOTE_URL. */
-    bool AllowsRemoteClients() const { return bAllowRemoteClients || bAllowRemoteClientsThisRun; }
+    /** Whether remote clients may reach this editor now: allowed in the settings and switched on on this machine, or for
+     *  this run by ENGINEWIRE_REMOTE_URL. */
+    bool AllowsRemoteClients() const;
 
     virtual FName GetCategoryName() const override { return FName(TEXT("Plugins")); }
     virtual FText GetSectionText() const override;

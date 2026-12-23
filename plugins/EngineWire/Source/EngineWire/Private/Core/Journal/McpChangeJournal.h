@@ -63,6 +63,8 @@ void DropRestartNotice(const TSharedPtr<FJsonObject>& Reply);
 /** Whether a reply as it goes out (JSON) still carries the restart notice: one replaced on the way (a result too large for
  *  the reply's budget answers an error) never told its client. */
 bool CarriesRestartNotice(const FString& ReplyJson);
+/** The same for a reply as an object, as the WebSocket bridge sends it: a notice that confinement left out never told. */
+bool CarriesRestartNotice(const TSharedPtr<FJsonObject>& Reply);
 
 /** The asset packages the running request RequestId changed so far (made, edited, saved, renamed); none for another. */
 void AssetsChangedBy(const FString& RequestId, TArray<FString>& OutPackages);

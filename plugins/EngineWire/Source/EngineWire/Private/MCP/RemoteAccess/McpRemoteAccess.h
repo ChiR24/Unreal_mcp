@@ -12,6 +12,7 @@ class FJsonObject;
 DECLARE_LOG_CATEGORY_EXTERN(LogMcpRemoteAccess, Log, All);
 
 struct FParsedHttpRequest;
+struct FMcpRemoteConfig;
 
 /** A whole answer the remote door sends: every sign-in and metadata endpoint, and each refusal ahead of /mcp. */
 struct FMcpRemoteReply
@@ -73,6 +74,16 @@ namespace McpRemoteAccess
 	/** The principal a token stands for on the remote door: an OAuth access token, or a scoped token where allowed. Never
 	 *  the capability token, and nobody for no token. */
 	FMcpCapabilityPrincipal ResolvePrincipal(const FString& Token);
+
+	/** Whether an app that came in through the remote door as Identity may still act under Config: remote clients still
+	 *  allowed, and its way in still open (an OAuth app still signed in while OAuth sign-in is on, a scoped token while
+	 *  scoped tokens are allowed). A public address missing for now (the built-in tunnel reconnecting) takes nothing away.
+	 *  The transport ends the sessions, streams and calls of an app that may not (CleanupStaleRequests). */
+	bool Admits(const FMcpRemoteConfig& Config, const FString& Identity);
+
+	/** Whether the request about to run is one of an app that may no longer act (Admits): it was let in while the app
+	 *  still might, and waited in the queue since. Any other caller's request may run. */
+	bool MayNoLongerRun(const FString& RequestId);
 
 	/** Any https page may call the remote /mcp: its token is a header the page must hold, never a cookie. */
 	bool IsAllowedRemoteOrigin(const FString& Origin);

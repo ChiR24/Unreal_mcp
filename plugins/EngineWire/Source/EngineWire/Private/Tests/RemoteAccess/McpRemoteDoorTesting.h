@@ -46,20 +46,18 @@ inline void Release(FSocket* Socket)
 	}
 }
 
-/** Asks the door for its protected resource metadata and reads until the door ends the connection, for up to three
- *  seconds however slowly the answer comes: true when this editor's door answered (another program on the port is not
- *  it). The door closes first, so the port keeps that connection for about a minute after (TIME_WAIT), as it does after
- *  any app's call. */
-inline bool Answers(int32 Port, const FString& Authority)
+/** Sends one GET for Path naming Host and reads until the door ends the connection, for up to three seconds however
+ *  slowly the answer comes: the whole reply, status line included, or empty when nothing answered. The door closes
+ *  first, so the port keeps that connection for about a minute after (TIME_WAIT), as it does after any app's call. */
+inline FString Ask(int32 Port, const FString& Host, const FString& Path)
 {
 	FSocket* Socket = Connect(Port);
 	if (!Socket)
 	{
-		return false;
+		return FString();
 	}
 	TArray<uint8> Reply;
-	const FTCHARToUTF8 Request(*FString::Printf(
-		TEXT("GET /.well-known/oauth-protected-resource/mcp HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n"), *Authority));
+	const FTCHARToUTF8 Request(*FString::Printf(TEXT("GET %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n"), *Path, *Host));
 	int32 Sent = 0;
 	Socket->Send(reinterpret_cast<const uint8*>(Request.Get()), Request.Length(), Sent);
 	const double Until = FPlatformTime::Seconds() + 3.0;
@@ -80,10 +78,17 @@ inline bool Answers(int32 Port, const FString& Authority)
 	Release(Socket);
 	if (Reply.Num() == 0)
 	{
-		return false;
+		return FString();
 	}
 	const FUTF8ToTCHAR Text(reinterpret_cast<const ANSICHAR*>(Reply.GetData()), Reply.Num());
-	return FString(Text.Length(), Text.Get()).Contains(TEXT("bearer_methods_supported"));
+	return FString(Text.Length(), Text.Get());
+}
+
+/** True when this editor's door answered a request for its protected resource metadata (another program on the port
+ *  is not it). */
+inline bool Answers(int32 Port, const FString& Authority)
+{
+	return Ask(Port, Authority, TEXT("/.well-known/oauth-protected-resource/mcp")).Contains(TEXT("bearer_methods_supported"));
 }
 }
 #endif

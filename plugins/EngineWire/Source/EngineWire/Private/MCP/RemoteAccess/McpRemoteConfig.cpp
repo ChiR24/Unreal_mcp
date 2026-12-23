@@ -4,8 +4,14 @@
 #include "Core/Subsystem/McpNativePort.h"
 #include "EngineWireRemoteAccessSettings.h"
 #include "EngineWireSettings.h"
+#include "HAL/FileManager.h"
 #include "HAL/PlatformMisc.h"
+#include "MCP/RemoteAccess/McpRemoteAccess.h"
 #include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
+#include "MCP/RemoteAccess/Tunnel/McpTunnelIdentity.h"
+#include "Misc/DateTime.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "Misc/ScopeLock.h"
 
 #include <atomic>
@@ -16,6 +22,39 @@ std::atomic<int32> GEdits{0};
 std::atomic<int32> GOrigins{0};
 FCriticalSection GTunnelMutex;
 FString GTunnelOrigin;
+// This machine's switch: -1 until its file is read, then 0 off, 1 on, 2 never set here (no file); kept with every change
+// made in this editor.
+std::atomic<int32> GOnHere{-1};
+FCriticalSection GOnHereMutex;
+FString GMachineFolder;  // a test's folder in place of Saved/MCP
+std::atomic<int32> GSettingsTests{0};  // tests holding the settings changed (FSettingsTestScope)
+
+FString MachineFolderLocked()
+{
+	return GMachineFolder.IsEmpty() ? FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("MCP")) : GMachineFolder;
+}
+
+FString MachineSwitchFileLocked()
+{
+	return FPaths::Combine(MachineFolderLocked(), TEXT("remote-access-switch.txt"));
+}
+
+int32 ReadMachineSwitch()
+{
+	if (GOnHere.load() < 0)
+	{
+		FScopeLock Lock(&GOnHereMutex);
+		if (GOnHere.load() < 0)
+		{
+			// A file that cannot be read, or says anything but on, keeps remote access off.
+			const FString File = MachineSwitchFileLocked();
+			FString Text;
+			GOnHere.store(!IFileManager::Get().FileExists(*File) ? 2
+				: FFileHelper::LoadFileToString(Text, *File) && Text.StartsWith(TEXT("on\n"), ESearchCase::CaseSensitive) ? 1 : 0);
+		}
+	}
+	return GOnHere.load();
+}
 
 // Everything the configuration is built from that can change while the editor runs. The environment changes only by a
 // restart in practice, but reading it is cheap and keeps the rule simple.
@@ -73,6 +112,7 @@ FMcpRemoteConfig BuildRemoteConfig(const FRemoteConfigKey& Key)
 		Url = GTunnelOrigin;
 	}
 	const bool bAsked = Settings->AllowsRemoteClients();
+	Config.bAsked = bAsked;
 	Config.Port = Settings->RemoteAccessPort;
 	Config.bOAuth = Settings->bAllowOAuth;
 	Config.bDynamicRegistration = Settings->bAllowOAuth && Settings->bAllowDynamicRegistration;
@@ -82,6 +122,9 @@ FMcpRemoteConfig BuildRemoteConfig(const FRemoteConfigKey& Key)
 	Config.Edits = static_cast<int64>(Key.Edits) + Key.MainEdits;
 	if (!bAsked)
 	{
+		Config.Problem = Settings->bAllowRemoteClients ? TEXT("Allow Remote Clients is on in the project's settings, which ")
+			TEXT("source control shares, but remote access was not switched on on this machine: switch it on in Tools > ")
+			TEXT("Connect AI Apps to let cloud AI apps reach this editor.") : TEXT("");
 		return Config;
 	}
 	FString Error;
@@ -149,14 +192,97 @@ void NoteSettingsEdited()
 void ApplyEnvironment()
 {
 	static std::atomic<bool> bApplied{ false };
-	if (bApplied.exchange(true) || FPlatformMisc::GetEnvironmentVariable(TEXT("ENGINEWIRE_REMOTE_URL")).TrimStartAndEnd().IsEmpty())
+	if (bApplied.exchange(true))
 	{
 		return;
 	}
-	// Held apart from Allow Remote Clients, which every settings save writes out: this run only.
-	GetMutableDefault<UEngineWireRemoteAccessSettings>()->bAllowRemoteClientsThisRun = true;
-	NoteSettingsEdited();
+	if (!FPlatformMisc::GetEnvironmentVariable(TEXT("ENGINEWIRE_REMOTE_URL")).TrimStartAndEnd().IsEmpty())
+	{
+		// Held apart from Allow Remote Clients, which every settings save writes out: this run only.
+		GetMutableDefault<UEngineWireRemoteAccessSettings>()->bAllowRemoteClientsThisRun = true;
+		NoteSettingsEdited();
+	}
+	CarryOverEarlierUse();
 }
+
+void CarryOverEarlierUse()
+{
+	const UEngineWireRemoteAccessSettings* Settings = GetDefault<UEngineWireRemoteAccessSettings>();
+	if (!Settings || !Settings->bAllowRemoteClients || ReadMachineSwitch() != 2)
+	{
+		return;
+	}
+	const FString Folder = [] { FScopeLock Lock(&GOnHereMutex); return MachineFolderLocked(); }();
+	if (McpRemoteStore::ListGrants().Num() > 0 || IFileManager::Get().FileExists(*FPaths::Combine(Folder, TEXT("remote-clients.json")))
+		|| McpTunnelStore::HoldsTunnel(FPaths::Combine(Folder, TEXT("tunnel"))))
+	{
+		const bool bSaved = SetOnForThisMachine(true).IsEmpty();  // it logs a switch it could not save
+		UE_CLOG(bSaved, LogMcpRemoteAccess, Log, TEXT("Remote access was used in this editor before (apps signed in or ")
+			TEXT("registered, or the built-in tunnel ran), so it counts as switched on on this machine."));
+		return;
+	}
+	UE_CLOG(!Settings->AllowsRemoteClients(), LogMcpRemoteAccess, Display, TEXT("Remote access: Allow Remote Clients is on in ")
+		TEXT("the project's settings, which source control shares, but it was not switched on on this machine, so cloud AI ")
+		TEXT("apps and scoped tokens from outside are refused here. Switch it on in Tools > Connect AI Apps."));
+}
+
+bool IsOnForThisMachine()
+{
+	return ReadMachineSwitch() == 1;
+}
+
+FString SetOnForThisMachine(bool bOn)
+{
+	FString Problem;
+	{
+		FScopeLock Lock(&GOnHereMutex);
+		const FString File = MachineSwitchFileLocked();
+		const FString Text = FString::Printf(TEXT("%s\nRemote access was switched %s in this editor on %s (UTC). Allow Remote ")
+			TEXT("Clients in the project's settings, which source control shares, lets cloud AI apps in only on a machine ")
+			TEXT("where this file says on. Switch it in Tools > Connect AI Apps.\n"), bOn ? TEXT("on") : TEXT("off"),
+			bOn ? TEXT("on") : TEXT("off"), *FDateTime::UtcNow().ToIso8601());
+		Problem = FFileHelper::SaveStringToFile(Text, *File) ? FString() : FString::Printf(TEXT("Remote access is %s for this ")
+			TEXT("run of the editor only: %s could not be written. Make it writable, then switch remote access %s again."),
+			bOn ? TEXT("on") : TEXT("off"), *FPaths::ConvertRelativePathToFull(File), bOn ? TEXT("on") : TEXT("off"));
+		UE_CLOG(!Problem.IsEmpty(), LogMcpRemoteAccess, Warning, TEXT("%s"), *Problem);
+		GOnHere.store(bOn ? 1 : 0);
+	}
+	GEdits.fetch_add(1);
+	return Problem;
+}
+
+bool SettingsUnderTest()
+{
+	return GSettingsTests.load() > 0;
+}
+
+#if WITH_DEV_AUTOMATION_TESTS
+FSettingsTestScope::FSettingsTestScope()
+{
+	GSettingsTests.fetch_add(1);
+}
+
+FSettingsTestScope::~FSettingsTestScope()
+{
+	GSettingsTests.fetch_sub(1);
+}
+
+FMachineFolderScope::FMachineFolderScope(const FString& Folder)
+{
+	FScopeLock Lock(&GOnHereMutex);
+	GMachineFolder = Folder;
+	GOnHere.store(-1);
+	GEdits.fetch_add(1);
+}
+
+FMachineFolderScope::~FMachineFolderScope()
+{
+	FScopeLock Lock(&GOnHereMutex);
+	GMachineFolder.Reset();
+	GOnHere.store(-1);
+	GEdits.fetch_add(1);
+}
+#endif
 
 void SetTunnelOrigin(const FString& Origin)
 {

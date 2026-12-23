@@ -86,8 +86,10 @@ void SMcpConnectAppsPanel::Construct(const FArguments& InArgs)
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 4.f)
 			[ Switch ]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 12.f)
+			// Allowed in the project's settings alone, the status says why this machine lets no app in.
 			[ ConnectAppsText(TAttribute<FText>::CreateLambda([this]()
-				{ return FText::FromString(ConnectAppsAllowed() ? ConnectAppsField(Status, TEXT("message")) : FString(TEXT("Off."))); })) ]
+				{ return FText::FromString(ConnectAppsAllowed() || GetDefault<UEngineWireRemoteAccessSettings>()->bAllowRemoteClients
+					? ConnectAppsField(Status, TEXT("message")) : FString(TEXT("Off."))); })) ]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 4.f)
 			[ ConnectAppsText(FText::FromString(TEXT("The next app may:"))) ]
 			+ SVerticalBox::Slot().AutoHeight()
@@ -132,8 +134,8 @@ void SMcpConnectAppsPanel::Construct(const FArguments& InArgs)
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f, 0.f, 0.f)
 			[
-				SNew(SBox).Visibility(ConnectAppsShownIf([this]() { return !LinkMessage.IsEmpty(); }))
-				[ ConnectAppsText(TAttribute<FText>::CreateLambda([this]() { return FText::FromString(LinkMessage); })) ]
+				SNew(SBox).Visibility(ConnectAppsShownIf([this]() { return !Message().IsEmpty(); }))
+				[ ConnectAppsText(TAttribute<FText>::CreateLambda([this]() { return FText::FromString(Message()); })) ]
 			]
 			+ SVerticalBox::Slot().AutoHeight()
 			[
@@ -222,12 +224,13 @@ EActiveTimerReturnType SMcpConnectAppsPanel::Refresh(double CurrentTime, float D
 
 void SMcpConnectAppsPanel::SetAllowed(bool bAllowed)
 {
-	// As Project Settings would: into the project's DefaultGame.ini, picked up by the remote door within a second. The
-	// owner's choice takes over from ENGINEWIRE_REMOTE_URL's for the rest of the run.
+	// As Project Settings would: into the project's DefaultGame.ini and this machine's switch, picked up by the remote
+	// door within a second. The owner's choice takes over from ENGINEWIRE_REMOTE_URL's for the rest of the run.
 	UEngineWireRemoteAccessSettings* Settings = GetMutableDefault<UEngineWireRemoteAccessSettings>();
 	Settings->bAllowRemoteClients = bAllowed;
 	Settings->bAllowRemoteClientsThisRun = false;
 	Settings->TryUpdateDefaultConfigFile();
+	SwitchProblem = McpRemoteConfig::SetOnForThisMachine(bAllowed);
 	McpRemoteConfig::NoteSettingsEdited();
 	Link.Reset();
 	LinkMessage.Reset();

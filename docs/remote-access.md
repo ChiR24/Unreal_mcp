@@ -118,15 +118,20 @@ request, try *"List the actors in the current level."*
 
 <img src="../Public/remote-access/editor-connected.png" alt="The panel after ChatGPT signed in: ChatGPT is connected, and it is listed with what it may do, when it was last used and a Sign out button" width="760">
 
-Each further app needs a link of its own. **Sign out** beside an app refuses its next request. Remote access stays on when
-the editor restarts, until you switch **Allow Remote Clients** off in the panel.
+Each further app needs a link of its own. **Sign out** beside an app ends what it has open within a second: its sessions,
+notification streams and calls (one still waiting to start never runs), and a call of its own kept running as a task is
+cancelled. Its next request is refused.
+Remote access stays on when the editor restarts, until you switch **Allow Remote Clients** off in the panel. Switching it
+off, or the way an app came in (**Allow OAuth Sign-In**, **Accept Scoped Tokens**), ends the same for every app it lets in
+no more. That takes effect within a second: switched on again before then, it ends nothing, since the last setting counts.
 
 ## If an app does not connect
 
 | You see | Do this |
 | --- | --- |
-| A sign-in page instead of a connection | The link was used already or is older than its 10 minutes: make a new one. Or approve the page itself, with the capability token from `Saved/MCP/capability-token`, or with **Approve** on the editor notification that shows the same code as the page. |
+| A sign-in page instead of a connection | The link was used already or is older than its 10 minutes: make a new one. Or approve the page itself, with **Approve** on the editor notification that shows the same code as the page, or, through the built-in tunnel, with the capability token from `Saved/MCP/capability-token`. |
 | The app cannot reach the server | The editor must be open on that project, and the panel must say that remote access is on. While the tunnel connects or fails, the panel says so, with the reason. |
+| The panel says remote access was not switched on on this machine | The project came with **Allow Remote Clients** on, from a teammate or another computer. Click **Switch on and make a one-time link** to let apps into this one. |
 | It is connected, but the chat does not use it | ChatGPT: start a new conversation and pick the plugin with `@`. Claude: **+**, **Connectors**, turn it on. |
 | `SCOPE_NOT_GRANTED` or `PATH_NOT_PERMITTED` | It asked for more than its link allowed. Sign it out and connect it again with a new link that allows more. |
 | `REMOTE_NOT_PERMITTED` | It asked for something no remote app may do: [see below](#what-a-remote-app-can-and-cannot-do). |
@@ -135,6 +140,15 @@ the editor restarts, until you switch **Allow Remote Clients** off in the panel.
 The notification an app without a working link brings up in the editor:
 
 <img src="../Public/remote-access/editor-approve.png" alt="Editor notification: ChatGPT wants to use this editor: look. Code NSE-3HV: approve only if your browser shows the same code, with Approve and Deny" width="352">
+
+The sign-in page ticks the scopes the app asked for except `destructive`, which you tick yourself to give it. It does not
+name the project, since anyone who can reach the address can open it. It asks for the capability token only through the
+built-in tunnel, where the connection is decrypted in the editor: behind a **Public URL** your tunnel or proxy decrypts it
+and would see the token, so there you use the notification or a connect link.
+
+The editor shows at most 3 such notifications a minute, and one a minute for each app, since anyone who can reach the
+address can ask for one. Past that, or in an editor without a window, the sign-in page says so, and you ask again, use
+the token, or make a connect link.
 
 The Output Log (category `LogMcpRemoteAccess`) has one line for each request from the internet, whether the editor
 answers it itself (sign-in, metadata, a refusal) or serves it at `/mcp`, and one for each finished sign-in. A line says
@@ -173,9 +187,13 @@ code, query strings, tokens, session ids, a search's words and a call's paramete
   app or workspace policy that allows the tool, lets later changes run without a prompt. The scopes and folder above
   are what the editor itself enforces. A change sent to `unreal_look` is refused with `READ_ONLY_TOOL` and the same call
   to send to `unreal`. Clients on this machine keep the one `unreal` tool.
-- Remote apps hold at most half of the editor's sessions (8 of 16) and notification streams (8 of 16). At that share,
-  a new remote session ends the least recently used remote one without a call running (that app gets HTTP 404 and starts
-  a new session, as MCP says), so remote apps never lock out the clients on this machine.
+- Remote apps hold at most half of the editor's sessions (8 of 16), notification streams (8 of 16) and pending tool
+  calls (8 of 16, calls still running as tasks included), so they never lock out the clients on this machine. At the
+  session share, a new remote session ends the least recently used session without a call running of the app holding
+  the most sessions, when it holds at least two more than the new session's app, else one of that app's own, else any
+  remote session left idle two minutes with no call or stream open (the app whose session ended gets HTTP 404 and
+  starts a new session, as MCP says). The share splits evenly between apps: none can push another below its own count
+  while that one is in use.
 
 ## How it is secured
 
@@ -184,7 +202,18 @@ code, query strings, tokens, session ids, a search's words and a call's paramete
   certificate, so it appears in no certificate transparency log. TLS ends inside the editor: the tunnel service relays
   ciphertext only. The tunnel's key, token and name are kept in `Saved/MCP/tunnel/<server>/` (each file created readable
   by your account only, on Windows too) and survive restarts, so the address stays the same. For a new address, delete
-  that folder while the editor is closed; connected apps then sign in again.
+  that folder while the editor is closed; connected apps then sign in again. The tunnel service renews the certificate;
+  one that expires before a renewal arrives is never served: the editor withdraws the public address and the tunnel shows
+  as failed until a newer certificate comes.
+- **One machine at a time**: **Allow Remote Clients** is saved in the project's `Config/DefaultGame.ini`, which source
+  control shares, but it lets apps in only on a machine where it was switched on in the editor (recorded in
+  `Saved/MCP/remote-access-switch.txt`, which source control leaves out; if that file cannot be written, the editor says
+  that the switch holds for that run only). A teammate's checkout of a project that has it
+  on stays closed, with no tunnel, until they switch it on in **Connect AI apps** themselves. An editor where remote
+  access was used before, on a machine with no such record yet, counts as switched on: apps signed in or registered
+  there, or the built-in tunnel ran (all kept in `Saved/MCP`). Otherwise, with Allow Remote Clients on, the Output Log
+  says at start that it is not switched on on this machine. Scoped tokens alone leave no such sign, so an editor used
+  only with them is switched on again in **Connect AI apps**.
 - **Two doors**: the tunnel forwards only to the **Remote Access Port** (3001, loopback). Everything that arrives there is
   treated as the internet: an MCP request (`/mcp`, or the `/connect/<code>` address an app paired through) needs a
   Bearer token (an OAuth access token, or a scoped token as an API key), the capability token is refused there, and a
@@ -194,16 +223,29 @@ code, query strings, tokens, session ids, a search's words and a call's paramete
   a token-free request that a proxy forwarded or that names another host (DNS rebinding), and any request that names the
   public address.
 - **OAuth 2.1**: protected resource metadata (RFC 9728), authorization server metadata (RFC 8414, with RFC 9207 `iss`),
-  PKCE S256 only, tokens bound to the address they were issued for (RFC 8707), refresh tokens rotated, and any refresh
+  PKCE S256 only, tokens bound to the address they were issued for (RFC 8707: a token request naming another address
+  is answered `invalid_target` and the sign-in stays), refresh tokens rotated, and any refresh
   token a sign-in rotated out, however many renewals ago, ends the whole sign-in when presented again (RFC 9700: each
   refresh token names its sign-in and is signed with that sign-in's own key, so no list of old tokens is kept). Apps
   identify themselves with a client metadata document (ChatGPT, claude.ai; `private_key_jwt` signed with the keys the
   document publishes is checked), or register themselves (Dynamic Client Registration; the page then says the name is
-  not verified; the editor keeps 64 such apps and refuses a new one while all 64 are signed in; an app that registered
-  with a secret sends it the way it registered, HTTP Basic unless it named `client_secret_post`). Every secret the
+  not verified; the editor takes at most 20 registrations a minute and keeps 64 such apps, giving up the oldest that is
+  neither signed in nor signing in, and refuses a new one while all 64 are; an app that registered with a secret sends
+  it the way it registered, HTTP Basic unless it named `client_secret_post`). When the editor cannot fetch an app's
+  document, the last one fetched within six hours stands in, but no key it names or that was fetched before verifies a
+  signature while the current ones cannot be had (an app may have taken a leaked key out). Then the app is answered 503
+  `temporarily_unavailable` and keeps its sign-in; what the fetch ran into goes only to the Output Log. Every secret the
   server hands out is saved only as its SHA-256.
-- **Links**: one-time, 10 minutes by default (1 to 60), at most 4 open at once. While a link is on screen, a client that
-  may see the editor's windows (`read_editor_ui`, a window screenshot) can read it too.
+- **Links**: one-time, 10 minutes by default (1 to 60), at most 4 open at once. A link is used up only by a sign-in it
+  approves: one refused on the way (asking only for what the link does not allow) leaves it for the next try. While a
+  link is on screen, a client that may see the editor's windows (`read_editor_ui`, a window screenshot) can read it too.
+- **Sign-ins in progress**: 10 minutes each. Anyone who can reach the address can start one for any app, so an app
+  holds at most 4 (a fifth replaces its oldest), apps not signed in now share room for 32, and an app's only sign-in
+  nobody acted on yet is never ended to make room for another app's: past that, a new app is answered
+  `temporarily_unavailable` for a few minutes. Only a sign-in nobody acted on yet makes room: one you were asked about in
+  the editor stays until it ends.
+  Apps already signed in have room of their own, and a sign-in through a connect link always has room. Of the
+  sign-ins that are over (declined, or handed to the app), the last 32 are kept, so declining many fills nothing.
 
 ## Settings
 
@@ -213,7 +255,7 @@ approve an app or a consent window).
 
 | Setting | Default | |
 | --- | --- | --- |
-| Allow Remote Clients | off | The switch in **Connect AI apps**, first on this page. Switching it off ends every connect link not used yet |
+| Allow Remote Clients | off | The switch in **Connect AI apps**, first on this page. It counts only on a machine where it was switched on ([above](#how-it-is-secured)). Switching it off ends every connect link not used yet |
 | Allow Remote Clients For This Run | off | Shown only while on. `ENGINEWIRE_REMOTE_URL` set to your tunnel's https address alone (`https://host`, without the `/mcp` path apps connect to) turns it on when the editor starts, with that address. It is never saved: the next start without the variable follows Allow Remote Clients. Unticking it ends only this run's allowance (remote access stays on while Allow Remote Clients is on); setting Allow Remote Clients, here or in **Connect AI apps**, takes over for the rest of the run |
 | Use Built-In Tunnel | on | Used while Public URL is empty |
 | Tunnel Server | `https://opentunnel.xyz` | The free hosted OpenTunnel server, or your own (https only) |
