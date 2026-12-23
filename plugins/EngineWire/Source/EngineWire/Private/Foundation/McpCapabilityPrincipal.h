@@ -72,10 +72,11 @@ namespace McpCapabilityPrincipal
 
 	// The principal of the request whose handler runs on the game thread now; null between requests, off the game
 	// thread, and for a request the gate never saw. ProcessAutomationRequest sets it around each dispatch.
-	const FMcpCapabilityPrincipal* ActiveRequestPrincipal();
+	ENGINEWIRE_API const FMcpCapabilityPrincipal* ActiveRequestPrincipal();
 
-	// Makes Principal the active one until destroyed; the previous one comes back, so in-process steps nest.
-	struct FActiveRequestScope
+	// Makes Principal the active one until destroyed; the previous one comes back, so in-process steps nest. A handler that
+	// goes on from a ticker keeps a copy of its caller and opens one there: a ticker runs with none, and none permits all.
+	struct ENGINEWIRE_API FActiveRequestScope
 	{
 		explicit FActiveRequestScope(const FMcpCapabilityPrincipal* Principal);
 		~FActiveRequestScope();

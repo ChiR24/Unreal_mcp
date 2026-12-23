@@ -16,6 +16,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerStart.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpFeel {
 namespace {
@@ -44,11 +45,15 @@ bool Driven(UWorld &World, const UClass &Class, FString &OutName, FVector &OutFr
 
 // Whether a target's body could be in reach of the driven pawn: a pawn of the target class placed near where it begins, or a
 // Player Start near it where the game mode may spawn its default pawn. Near is any move's range and height to the body,
-// as the strike rule measures them (InArc, in any direction), with 300 cm of room on each for either to move.
+// as the strike rule measures them (InArc, in any direction), with 300 cm of room on each for either to move. The game
+// strikes a target in any level: with one loaded that the caller may not read, a target may be near, and nothing says where.
 bool TargetNear(UWorld &World, const FSpec &Spec, const FString &Name, const FVector &From) {
   constexpr double Room = 300.0;
   UClass *Target = LoadObject<UClass>(nullptr, *Spec.TargetClass);
   for (TActorIterator<AActor> It(&World); It; ++It) {
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)) {
+      return true;
+    }
     const bool bCandidate = (Target && It->IsA(Target)) || It->IsA<APlayerStart>();
     if (!bCandidate || It->GetActorLabel() == Name || (Name == TEXT("player") && It->IsA<APlayerStart>())) {
       continue;

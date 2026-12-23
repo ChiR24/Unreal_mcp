@@ -58,6 +58,10 @@ AWindDirectionalSource* SetWind(UWorld* World, const TSharedPtr<FJsonObject>& Wi
     AWindDirectionalSource* Source = nullptr;
     for (TActorIterator<AWindDirectionalSource> It(World); It && !Source; ++It)
     {
+        if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(*It))
+        {
+            continue;
+        }
         Source = It->GetActorLabel() == Label ? *It : nullptr;
     }
     if (!Source)

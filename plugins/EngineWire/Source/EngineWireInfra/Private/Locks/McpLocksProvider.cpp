@@ -78,6 +78,10 @@ AActor* LkActor(UWorld* World, const FString& Name)
 {
 	for (TActorIterator<AActor> It(World); It; ++It)
 	{
+		if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(*It))
+		{
+			continue;
+		}
 		if (It->GetActorLabel() == Name || It->GetName() == Name)
 		{
 			return *It;

@@ -24,6 +24,7 @@
 #endif
 #include "RenderUtils.h"
 #include "UObject/UnrealType.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpVolumetricLighting {
 namespace {
@@ -145,6 +146,9 @@ ALight *FindKey(UWorld &World, const FString &Name) {
   ALight *Best = nullptr;
   double Brightest = -1;
   for (TActorIterator<ALight> It(&World); It; ++It) {
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)) {
+      continue;
+    }
     if (!Name.IsEmpty()) {
       if (It->GetActorNameOrLabel().Equals(Name, ESearchCase::IgnoreCase) || It->GetName().Equals(Name, ESearchCase::IgnoreCase)) {
         return *It;

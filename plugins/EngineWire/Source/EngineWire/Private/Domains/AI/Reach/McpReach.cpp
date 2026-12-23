@@ -19,6 +19,7 @@
 #include "GameFramework/PlayerStart.h"
 #include "GameFramework/WorldSettings.h"
 #include "HAL/PlatformTime.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpReach
 {
@@ -143,6 +144,10 @@ bool PointOf(UWorld* World, const TSharedPtr<FJsonValue>& Value, FVector& OutPoi
     OutName = Value->AsString();
     for (TActorIterator<AActor> It(World); It; ++It)
     {
+        if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(*It))
+        {
+            continue;
+        }
         if (It->GetActorLabel().Equals(OutName, ESearchCase::IgnoreCase) || It->GetName().Equals(OutName, ESearchCase::IgnoreCase))
         {
             FVector Top;

@@ -17,6 +17,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "UObject/UnrealType.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpTraversal
 {
@@ -154,6 +155,10 @@ bool MovesFrom(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FMoves& Ou
 		{
 			for (TActorIterator<AActor> It(World); It && !Instance; ++It)
 			{
+				if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(*It))
+				{
+					continue;
+				}
 				Instance = It->GetActorLabel() == Name || It->GetName() == Name ? *It : nullptr;
 			}
 			Class = Instance ? Instance->GetClass() : nullptr;

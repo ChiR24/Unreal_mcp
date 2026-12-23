@@ -58,6 +58,13 @@ uint32 WorldsWithheld()
 	return GWorldsWithheld;
 }
 
+const TCHAR* const LeftOutMessage = TEXT("A level outside the paths this caller may use is loaded; its actors were left out, named or not.");
+
+bool HasLevelOutsideCaller(const UWorld* World)
+{
+	return World && World->GetLevels().ContainsByPredicate([](const ULevel* Level) { return !McpCapabilityPrincipal::ActiveRequestPermitsObject(Level); });
+}
+
 UWorld* GetEditorWorldUnheld()
 {
 	return GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;

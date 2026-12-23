@@ -27,6 +27,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Math/RandomStream.h"
 #include "UObject/Package.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpStealth {
 namespace {
@@ -157,6 +158,9 @@ bool PointOrActor(UWorld &World, const TSharedPtr<FJsonObject> &Payload, const T
   }
   const FString Name = Value.IsValid() && Value->Type == EJson::String ? Value->AsString() : FString();
   for (TActorIterator<AActor> It(&World); It && !Name.IsEmpty(); ++It) {
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)) {
+      continue;
+    }
     if (It->GetName() == Name || It->GetActorLabel() == Name) {
       Out = It->GetActorLocation();
       return true;
