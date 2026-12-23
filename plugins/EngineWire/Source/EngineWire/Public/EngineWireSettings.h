@@ -271,7 +271,8 @@ public:
 
     /** Additional instructions sent to AI clients in the MCP initialize response.
      * Use this to describe your project, conventions, or constraints.
-     * Appended after the default server instructions from server-info.json. */
+     * They come after the default text's list of areas and before its rules. Keep them short: some clients cut the
+     * whole text at about 2,000 characters, and what they cut is the end. */
     UPROPERTY(config, EditAnywhere, Category = "Native MCP",
         meta = (DisplayName = "Server Instructions", EditCondition = "bEnableNativeMCP",
                 MultiLine = "true"))

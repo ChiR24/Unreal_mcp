@@ -177,10 +177,14 @@ TSharedPtr<FJsonObject> FMcpNativeTransport::DescribeServer(const TSharedPtr<FJs
 	Capabilities->SetObjectField(TEXT("completions"), MakeShared<FJsonObject>());
 	Result->SetObjectField(TEXT("capabilities"), Capabilities);
 
+	// The project's own words go ahead of our rules, the list our text closes with: a client may cut the text (one does at
+	// 2,048 characters), and what it cuts is the end.
 	FString CombinedInstructions = BaseInstructions;
 	if (!UserInstructions.IsEmpty())
 	{
-		CombinedInstructions += (CombinedInstructions.IsEmpty() ? TEXT("") : TEXT("\n\n")) + UserInstructions;
+		const int32 Rules = BaseInstructions.Find(TEXT("\n\n- "), ESearchCase::CaseSensitive);
+		const int32 At = Rules == INDEX_NONE ? BaseInstructions.Len() : Rules;
+		CombinedInstructions = BaseInstructions.Left(At) + (At > 0 ? TEXT("\n\n") : TEXT("")) + UserInstructions + BaseInstructions.Mid(At);
 	}
 	if (!CombinedInstructions.IsEmpty())
 	{

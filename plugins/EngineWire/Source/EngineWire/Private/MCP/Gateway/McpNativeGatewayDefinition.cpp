@@ -133,20 +133,21 @@ TSharedPtr<FJsonObject> BuildUnrealGatewayToolDefinition()
 
 	auto Tool = MakeShared<FJsonObject>();
 	Tool->SetStringField(TEXT("name"), TEXT("unreal"));
-	// The description every client lists the tool by; the stdio proxy serves the copy it last read from here.
+	// The description every client lists the tool by; the stdio proxy serves the copy it last read from here. A client may
+	// cut it (2,048 characters in one), and some show a model nothing else, so it names what the editor's areas are.
+	// tests/unit/plugin/opening_text_contracts.test.ts holds both the length and the areas.
 	Tool->SetStringField(TEXT("description"),
-		TEXT("Unreal Engine editor automation: one tool, four operations. Always in this order: "
-			"(1) search with query = 2-4 plain words naming the verb and the object, e.g. 'spawn actor', 'add variable blueprint', 'save level'; every result row carries a one-line summary, its effect and a ready-made nextCall. "
+		TEXT("Unreal Engine editor automation for levels, actors, Blueprints, widgets, materials, meshes, animation, Niagara, landscape, lighting, PCG, AI, gameplay abilities, characters, combat, inventory, interaction, input, networking, Sequencer, audio, data tables, save games, builds, performance and Play tests: one tool, four operations. Always in this order: "
+			"(1) search with query = 2-4 plain words naming the verb and the object, e.g. 'spawn actor', 'save level'; every result row carries a one-line summary, its effect and a ready-made nextCall. "
 			"(2) describe: send the chosen row's nextCall unchanged; the reply is the exact contract: parameters (name, type, required), inputSchema, a working example and, when required, consentGrant; a long family of actions lists its members instead: send the nextCall of the one you need. "
 			"A first row that carries signature may skip describe: fill params from its signature and send its executeCall. "
 			"(3) execute: send describe's nextCall with params filled in, using ONLY the parameter names describe listed. "
-			"(4) read warnings[] on a successful reply: they name what the call left wrong (an actor it placed now sunk, floating, intersecting or z-fighting; a default grid material; placeholder text; a pasted duplicate), so fix those before the next step. "
-			"Rules: never guess capability ids, tool names, action names or parameter names; never put action or subAction inside params; a failed call names its errorCode and message, and carries an executable nextCall (with suggestions where it has some) wherever the gateway can name the next step: send that nextCall instead of retrying blindly. "
+			"(4) read warnings[] on a successful reply: they name what the call left wrong (an actor sunk, floating or z-fighting; a default grid material; placeholder text), so fix those before the next step. "
+			"Rules: never guess capability ids, tool names, action names or parameter names; never put action or subAction inside params; a failed call names its errorCode and message, and carries an executable nextCall wherever the gateway can name the next step: send that nextCall instead of retrying blindly. "
 			"A building of several storeys with stairs between them, from any mesh (even a flat plane), is one build_environment compile_floor_plan; "
-			"any other structure of parts placed from given meshes (rooms of floor tiles, walls and doors on one level; a street; rows of props) is one control_actor spawn_batch with attachTo and repeat; a sequence of capability calls is one run_script. "
-			"To browse instead of search, call describe with no selector and follow the nextCall on each row one level down. "
-			"configure is the server's own switchboard (which internal tool groups are on, its status and listings); "
-			"it never performs editor work."));
+			"any other structure of parts placed from given meshes (rooms on one level, a street, rows of props) is one control_actor spawn_batch with attachTo and repeat; a sequence of capability calls is one run_script. "
+			"To browse, call describe with no selector. "
+			"configure only switches the server's own tool groups; it never edits."));
 	Tool->SetStringField(TEXT("category"), TEXT("core"));
 	Tool->SetObjectField(TEXT("inputSchema"), InputSchema);
 	return Tool;

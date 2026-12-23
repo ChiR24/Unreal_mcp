@@ -75,6 +75,9 @@ export function rateLimitRetry(res: Upstream, retries: number, waited: number): 
   const wait = rateLimitWait(res);
   return wait !== undefined && retries < RATE_LIMIT_RETRIES && waited + wait <= RATE_LIMIT_MAX_TOTAL_SECONDS ? wait : undefined;
 }
+/** What the proxy adds to the editor's instructions. */
+export const AFTER_INSTRUCTIONS = 'Reached through the stdio proxy: once the editor is up, the next call works, with no reconnect.';
+
 interface Cache { tools?: unknown[]; instructions?: string; capabilities?: Record<string, unknown> }
 
 /** The versions the native endpoint negotiates; a client asking for another gets the newest. */
@@ -469,7 +472,8 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
           protocolVersion: clientProtocol,
           capabilities: { ...upstreamCapabilities, ...('resources' in upstreamCapabilities ? { resources } : {}), tools: { listChanged: true } },
           serverInfo: { name: `${PACKAGE.name} proxy`, version: PACKAGE.version },
-          instructions: cache.instructions ? `${cache.instructions}\n\n${proxyNote}` : proxyNote
+          // After the editor's own text, which says what NOT_CONNECTED means, only what it cannot know: a client may cut the two at 2,048 characters.
+          instructions: cache.instructions ? `${cache.instructions}\n\n${AFTER_INSTRUCTIONS}` : proxyNote
         }
       });
       return;

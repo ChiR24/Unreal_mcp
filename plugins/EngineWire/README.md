@@ -162,7 +162,7 @@ Both routes negotiate MCP protocol versions `2025-11-25`, `2025-06-18` and `2025
 | **Enable Native MCP Server** | on (off in Fab's 0.6.0 build) | Serve MCP over Streamable HTTP at `/mcp`; both routes use it |
 | **Native MCP Port** | `3000` | Must differ from the WebSocket ports. The `MCP_NATIVE_PORT` environment variable of the editor process overrides it, for example to run several editors at once: an editor does not share a port another one listens on, it says so and serves no client. `0` gives the project a port of its own (49152-65535, from its path; the next free one when taken). Whatever the port, the editor writes it to `Saved/MCP/endpoint.json` once it listens. |
 | **Load All Tools on Start** | on | When off, only the `core` internal tools start enabled; `configure` can enable the rest |
-| **Server Instructions** | empty | Text appended to the instructions native clients receive when they connect |
+| **Server Instructions** | empty | Your own text in the instructions AI clients receive when they connect, ahead of the default rules; keep it short, some clients cut the whole at about 2,000 characters |
 | **Listen Host** | `127.0.0.1` | Bind address for both listeners |
 | **Always Listen** | off | Start the WebSocket listener when the editor starts, for a client of that protocol (`bridge_hello`, then `automation_request`), such as another plugin's client of actions it registered with `RegisterHandler`; neither route uses it |
 | **Listen Ports** | `8090,8091` | The WebSocket listener's ports |
