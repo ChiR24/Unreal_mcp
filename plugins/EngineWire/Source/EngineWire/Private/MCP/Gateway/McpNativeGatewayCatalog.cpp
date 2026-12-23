@@ -168,6 +168,14 @@ bool McpCheckEditorStateGate(const FMcpCapabilityRecord& Record, FString& OutCod
 	return false;
 }
 
+bool McpIsAboutThisPlay(const FMcpCapabilityRecord& Record, const FString& DispatchTarget)
+{
+	const TArray<TSharedPtr<FJsonValue>>* States = nullptr;
+	TArray<FString> Names;
+	const bool bStates = Record.Availability.IsValid() && Record.Availability->TryGetArrayField(TEXT("editorStates"), States) && States && States->Num() > 0;
+	return (bStates && !AllowsEditState(*States, Names)) || (Record.Id == TEXT("control_editor.play") && DispatchTarget != TEXT("play"));
+}
+
 TSharedPtr<FJsonObject> McpCapabilityAvailabilityView(const FMcpCapabilityRecord& Record, bool bEnabled)
 {
 	auto View = MakeShared<FJsonObject>();

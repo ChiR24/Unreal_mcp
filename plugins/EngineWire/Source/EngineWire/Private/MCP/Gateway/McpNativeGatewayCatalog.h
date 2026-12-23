@@ -64,5 +64,9 @@ bool McpCheckBuildGate(const FMcpCapabilityRecord& Record, FString& OutCode, FSt
 bool McpCheckEditorStateGate(const FMcpCapabilityRecord& Record, FString& OutCode, FString& OutMessage,
 	const FString& Caller = FString(), const FString& Client = FString());
 
+// Whether a call is about the Play that runs now, so it cannot wait for its end (options.afterPlay): one that needs a
+// running game, or one of control_editor play's own actions but the start, stop above all.
+bool McpIsAboutThisPlay(const FMcpCapabilityRecord& Record, const FString& DispatchTarget);
+
 // Discovery (search/describe) is sourced from the generated capability store;
 // see McpNativeGatewaySearch.h and McpNativeGatewayDescribe.h.

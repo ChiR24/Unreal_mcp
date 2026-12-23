@@ -3,14 +3,33 @@
 #include "Domains/Play/McpPlaySession.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Core/Requests/McpResponseCaptureRegistry.h"
+#include "Core/Security/McpPrequeueGate.h"
+#include "Core/Swarm/McpLeases.h"
 #include "Dom/JsonObject.h"
 #include "Editor.h"
 #include "Engine/World.h"
+#include "EngineWireSettings.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "HAL/PlatformTime.h"
+#include "MCP/Execute/McpNativeGatewayCanonicalRecords.h"
+#include "MCP/Gateway/McpNativeGatewayCatalog.h"
 #include "Misc/AutomationTest.h"
 #include "UObject/StrongObjectPtr.h"
+
+namespace
+{
+// A caller let in under the token settings as they are now: a call that waits is refused without one.
+FMcpCapabilityPrincipal PlayAfterCaller()
+{
+    FMcpCapabilityPrincipal Caller;
+    Caller.Identity = TEXT("after-play-caller");
+    Caller.Scopes = {EMcpCapabilityScope::Admin};
+    Caller.AuthorityRevision = McpCapabilityPrincipal::AuthorityRevision(*GetDefault<UEngineWireSettings>());
+    return Caller;
+}
+} // namespace
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPlayAfterTest, "EngineWire.Play.AfterPlay",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -30,6 +49,7 @@ bool FMcpPlayAfterTest::RunTest(const FString& Parameters)
     Queue->RegisterHandler(TEXT("after_play_test"), [Served](const FString& RequestId, const FString&, const TSharedPtr<FJsonObject>&, TSharedPtr<FMcpBridgeWebSocket>)
     {
         *Served += RequestId + TEXT(" ");
+        McpPrequeueGate::ForgetRequestPrincipal(RequestId);
         return true;
     });
     // As many as wait, the other calls keep their room.
@@ -60,6 +80,7 @@ bool FMcpPlayAfterTest::RunTest(const FString& Parameters)
         {
             if (bWaits)
             {
+                McpPrequeueGate::RememberRequestPrincipal(Id, PlayAfterCaller());
                 McpPlaySession::RunAfterPlay(Id);
             }
             Queue->QueueAutomationRequest(Id, TEXT("after_play_test"), MakeShared<FJsonObject>(), nullptr);
@@ -108,6 +129,70 @@ bool FMcpPlayAfterTest::RunTest(const FString& Parameters)
         TestFalse(TEXT("and wait no longer"), McpPlaySession::RunsAfterPlay(TEXT("waits")) || McpPlaySession::RunsAfterPlay(TEXT("late")));
         return true;
     }));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPlayAfterAskedAgainTest, "EngineWire.Play.AfterPlayAskedAgain",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A call that waited is asked again as it starts: its token settings may have changed since, or another caller leased what
+// it names. And only a call that can wait may: not one about the Play that runs now.
+bool FMcpPlayAfterAskedAgainTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    if (McpHandlerUtils::IsPlaySessionRunning())
+    {
+        AddError(TEXT("this test needs an editor without a Play"));
+        return false;
+    }
+    const FString Id = TEXT("after-play-asked-again"), Action = TEXT("after_play_test"), Other = TEXT("after-play-other");
+    const FString Stale = TEXT("REAUTHENTICATION_REQUIRED");
+    const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+    Payload->SetStringField(TEXT("assetPath"), TEXT("/Game/McpAfterPlayTest/BP_Door"));
+    const auto CodeNow = [&]
+    {
+        McpPrequeueGate::RememberRequestPrincipal(Id, PlayAfterCaller());
+        const FString Code = McpPrequeueGate::StillAllowed(Id, Action, Payload).ErrorCode;
+        McpPrequeueGate::ForgetRequestPrincipal(Id);
+        return Code;
+    };
+    TestEqual(TEXT("with nothing changed it runs"), CodeNow(), FString());
+    TestEqual(TEXT("with no caller on record it does not"), McpPrequeueGate::StillAllowed(Id, Action, Payload).ErrorCode, Stale);
+    McpLeases::FLease Lease;
+    TArray<McpLeases::FLease> InTheWay;
+    TestTrue(TEXT("another caller leases the folder"), McpLeases::Acquire(Other, {TEXT("/Game/McpAfterPlayTest")}, 60.0, FString(), Lease, InTheWay));
+    TestEqual(TEXT("which stops it"), CodeNow(), FString(TEXT("LEASE_HELD")));
+    McpLeases::Release(Other, Lease.Id);
+
+    bool bRan = false;
+    const TStrongObjectPtr<UEngineWireSubsystem> Queue(NewObject<UEngineWireSubsystem>());
+    Queue->RegisterHandler(Action, [&bRan](const FString&, const FString&, const TSharedPtr<FJsonObject>&, TSharedPtr<FMcpBridgeWebSocket>)
+    {
+        bRan = true;
+        return true;
+    });
+    FMcpCapabilityPrincipal Before = PlayAfterCaller();
+    ++Before.AuthorityRevision;
+    const FMcpCapturedResponse Reply = McpCaptureResponse(Id, [&]
+    {
+        McpPrequeueGate::RememberRequestPrincipal(Id, Before);
+        McpPlaySession::RunAfterPlay(Id);
+        Queue->QueueAutomationRequest(Id, Action, Payload, nullptr);
+        Queue->ProcessPendingAutomationRequests();
+    });
+    McpPrequeueGate::ForgetRequestPrincipal(Id);
+    TestEqual(TEXT("the queue refuses one let in under other token settings"), Reply.ErrorCode, Stale);
+    TestFalse(TEXT("nothing ran, and it waits no longer"), bRan || McpPlaySession::RunsAfterPlay(Id));
+
+    const auto IsAboutThisPlay = [this](const TCHAR* Capability, const TCHAR* DispatchTarget)
+    {
+        const FMcpCapabilityRecord* Record = FMcpCanonicalRecordIndex::Get().FindById(Capability);
+        return TestNotNull(Capability, Record) && McpIsAboutThisPlay(*Record, DispatchTarget);
+    };
+    TestTrue(TEXT("stop cannot wait for the Play it ends"), IsAboutThisPlay(TEXT("control_editor.play"), TEXT("stop")));
+    TestTrue(TEXT("nor a frame of the running game"), IsAboutThisPlay(TEXT("control_editor.set_game_speed"), TEXT("step_frame")));
+    TestFalse(TEXT("the next Play can"), IsAboutThisPlay(TEXT("control_editor.play"), TEXT("play")));
+    TestFalse(TEXT("and so can a new actor"), IsAboutThisPlay(TEXT("control_actor.spawn"), TEXT("spawn")));
     return true;
 }
 #endif // WITH_DEV_AUTOMATION_TESTS

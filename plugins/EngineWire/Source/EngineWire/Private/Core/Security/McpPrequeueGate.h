@@ -95,6 +95,11 @@ FMcpAuthorizationDecision Authorize(const FMcpPrequeueRequest& Request);
 // nonce and records nothing, so RequestId stays empty.
 FMcpAuthorizationDecision AuthorizeStep(const FMcpPrequeueRequest& Request);
 
+// Asked as a call that waited for Play to end (options.afterPlay) starts, long after Authorize let it in: whether the
+// token settings its caller came in under still stand, and whether another caller has leased what it names since. The
+// rest was judged on the same caller and payload and still holds. A call with no principal on record is refused.
+FMcpAuthorizationDecision StillAllowed(const FString& RequestId, const FString& Action, const TSharedPtr<FJsonObject>& Payload);
+
 // The principal Authorize allowed a request for, kept from the gate until the request ends (McpRequestPrincipals.cpp),
 // so what the request runs, now or in a later continuation, is authorized for the same caller. Remember is false when
 // MaxRemembered requests are open already: the call is refused, never another's entry dropped. Find is false for a

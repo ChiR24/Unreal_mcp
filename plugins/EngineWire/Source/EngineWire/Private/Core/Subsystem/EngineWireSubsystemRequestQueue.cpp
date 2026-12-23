@@ -11,6 +11,7 @@
 #include "Foundation/McpTelemetryRegistry.h"
 #include "MCP/RemoteAccess/McpRemoteAccess.h"
 #include "Misc/ScopeExit.h"
+#include "Modules/ModuleManager.h"
 
 
 EAutomationQueueRejection UEngineWireSubsystem::QueueAutomationRequest(
@@ -194,9 +195,10 @@ void UEngineWireSubsystem::ProcessPendingAutomationRequests()
         {
             RequestIds.Add(Queued.RequestId);
         }
-        // A call sent with options.afterPlay stays queued while Play runs.
+        // A call sent with options.afterPlay stays queued while Play runs, and while a Live Coding patch goes in: the
+        // engine marks nothing unsaved then, so its change would be lost.
         const TArray<int32> Ready = McpPlaySession::ServableNow(
-            RequestIds, McpHandlerUtils::IsPlaySessionRunning());
+            RequestIds, McpHandlerUtils::IsPlaySessionRunning() || IsReloadActive());
         TArray<FString> SessionKeys;
         for (const int32 Index : Ready)
         {
@@ -266,6 +268,7 @@ void UEngineWireSubsystem::ProcessPendingAutomationRequests()
         }
         const auto Refuse = [this, &Req](const FString& Message, const TCHAR* Code)
         {
+            McpPlaySession::RunAfterPlay(Req.RequestId, false);
             SendAutomationResponse(Req.RequestingSocket, Req.RequestId, false, Message, nullptr, Code, Req.Origin);
             FScopeLock Lock(&PendingAutomationRequestsMutex);
             ActiveAutomationRequestIds.Remove(Req.RequestId);
@@ -277,6 +280,14 @@ void UEngineWireSubsystem::ProcessPendingAutomationRequests()
         {
             Refuse(TEXT("The app that sent this call was signed out, or remote access was switched off, before Unreal started it: nothing ran."),
                    TEXT("REMOTE_NOT_PERMITTED"));
+            continue;
+        }
+        // One that waited for Play to end starts long after the gate let it in: what may have changed since is asked again.
+        const FMcpAuthorizationDecision Still = McpPlaySession::RunsAfterPlay(Req.RequestId)
+            ? McpPrequeueGate::StillAllowed(Req.RequestId, Req.Action, Req.Payload) : FMcpAuthorizationDecision::Allow();
+        if (!Still.bAllowed)
+        {
+            Refuse(Still.Message, *Still.ErrorCode);
             continue;
         }
         // Authoritative precondition gate. It runs HERE — on the game

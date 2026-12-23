@@ -198,6 +198,11 @@ TSharedPtr<FJsonObject> ValidateAndResolveGatewayExecute(
 		// (a settle simulates), and a finished one is replayed whatever the editor is doing now. The plan names the call
 		// either way, for the ledger row of a refusal that is sent.
 		OutPlan.bAfterPlay = Request.Options.IsValid() && Request.Options->HasField(TEXT("afterPlay")) && Request.Options->GetBoolField(TEXT("afterPlay"));
+		if (OutPlan.bAfterPlay && McpIsAboutThisPlay(*Request.Record, DispatchTarget))
+		{
+			return McpBuildErrorReceipt(Request.CapabilityId, McpValidationError(TEXT("INVALID_OPTIONS"),
+				TEXT("options.afterPlay waits for Play to end, and this call is for the Play that runs now. Send it without afterPlay."), TEXT("/options/afterPlay")), Context);
+		}
 		if (!McpCheckEditorStateGate(*Request.Record, GateCode, GateMessage, Context.Caller, Context.Client) &&
 			!(OutPlan.bAfterPlay && GateCode == TEXT("EDITOR_STATE_MISMATCH") && McpHandlerUtils::IsPlaySessionRunning()))
 		{

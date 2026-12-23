@@ -4,6 +4,7 @@
 
 #include "Core/Security/McpConsentLedger.h"
 #include "Core/Security/McpConsentWindows.h"
+#include "EngineWireSettings.h"
 #include "Foundation/McpPrincipalQuota.h"
 #include "Misc/App.h"
 
@@ -72,6 +73,20 @@ FString TakeBurnedNonce(const FString& RequestId)
 	return Nonce;
 }
 
+// Another agent's lease on what this write names (Core/Swarm/McpLeases.h); reads and the lease call itself pass.
+FMcpAuthorizationDecision CheckLease(
+	const FMcpCapabilityPrincipal& Principal, const FMcpCapabilityDemand& Demand, const TSharedPtr<FJsonObject>& Payload)
+{
+	const FString Leased = Demand.RequiredScope == EMcpCapabilityScope::Read || Demand.CapabilityId == TEXT("system_control.lease") ? FString() : McpLeases::Refusal(Principal, Payload);
+	if (Leased.IsEmpty())
+	{
+		return FMcpAuthorizationDecision::Allow();
+	}
+	FMcpAuthorizationDecision Decision = FMcpAuthorizationDecision::Deny(TEXT("LEASE_HELD"), Leased);
+	Decision.bRetryable = true;
+	return Decision;
+}
+
 FMcpAuthorizationDecision AuthorizeWithDemand(
 	const FMcpPrequeueRequest& Request, const FMcpCapabilityDemand& Demand)
 {
@@ -111,14 +126,8 @@ FMcpAuthorizationDecision AuthorizeWithDemand(
 	Decision = CheckConsoleCommands(Request.Payload);
 	if (!Decision.bAllowed) return Decision;
 
-	// Another agent's lease on what this write names (Core/Swarm/McpLeases.h); reads and the lease call itself pass.
-	const FString Leased = Demand.RequiredScope == EMcpCapabilityScope::Read || Demand.CapabilityId == TEXT("system_control.lease") ? FString() : McpLeases::Refusal(Principal, Request.Payload);
-	if (!Leased.IsEmpty())
-	{
-		Decision = FMcpAuthorizationDecision::Deny(TEXT("LEASE_HELD"), Leased);
-		Decision.bRetryable = true;
-		return Decision;
-	}
+	Decision = CheckLease(Principal, Demand, Request.Payload);
+	if (!Decision.bAllowed) return Decision;
 
 	// Single-use grants burn here, AFTER every authorization refusal and BEFORE
 	// the quota charge. Two consequences are deliberate: a replay is rejected
@@ -222,6 +231,22 @@ FMcpAuthorizationDecision AuthorizeStep(const FMcpPrequeueRequest& Request)
 	FMcpCapabilityDemand Demand = ResolveDemand(Request);
 	Demand.ConsentMode = TEXT("none");
 	return AuthorizeWithDemand(Request, Demand);
+}
+
+FMcpAuthorizationDecision StillAllowed(const FString& RequestId, const FString& Action, const TSharedPtr<FJsonObject>& Payload)
+{
+	FMcpCapabilityPrincipal Principal;
+	if (!FindRequestPrincipal(RequestId, Principal) ||
+		Principal.AuthorityRevision != McpCapabilityPrincipal::AuthorityRevision(*GetDefault<UEngineWireSettings>()))
+	{
+		return FMcpAuthorizationDecision::Deny(TEXT("REAUTHENTICATION_REQUIRED"),
+			TEXT("The editor's access settings were changed while this call waited for Play to end: nothing ran. Send it again."));
+	}
+	FMcpPrequeueRequest Request;
+	Request.Principal = &Principal;
+	Request.DispatchAction = Action;
+	Request.Payload = Payload;
+	return CheckLease(Principal, ResolveDemand(Request), Payload);
 }
 
 FMcpAuthorizationDecision AuthorizeRead(const FMcpPrequeueRequest& Request)
