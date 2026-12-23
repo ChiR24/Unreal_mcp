@@ -135,7 +135,7 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
     FString Code, ErrorCode = TEXT("CODE_PARSE_ERROR");
     FString Error;
     TArray<FSExpr> Forms;
-    if (!CodeToWrite(Context, Code, Error, ErrorCode) || !ParseSExpr(Code, Forms, Error) || Forms.Num() == 0)
+    if (!CodeToWrite(Context, Code, Error, ErrorCode) || !ParseSExpr(Code, Forms, Error) || Forms.Num() == 0 || !InsideCallersPaths(Forms, Error, ErrorCode))
     {
         Context.SendError(Error.IsEmpty() ? TEXT("code holds no form: write (event Name ...) or (fn Name (params) ...).") : Error, ErrorCode);
         return Unchanged();

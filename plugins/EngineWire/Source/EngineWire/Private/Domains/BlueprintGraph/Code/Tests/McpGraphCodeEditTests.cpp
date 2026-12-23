@@ -110,7 +110,8 @@ bool FMcpGraphCodeEditsTest::RunTest(const FString& Parameters)
         Code.Reset();
         Error.Reset();
         ErrorCode.Reset();
-        return Write::CodeToWrite(Context, Code, Error, ErrorCode);
+        TArray<FSExpr> Forms;
+        return Write::CodeToWrite(Context, Code, Error, ErrorCode) && ParseSExpr(Code, Forms, Error) && Write::InsideCallersPaths(Forms, Error, ErrorCode);
     };
     FMcpCapabilityPrincipal Caller;
     Caller.Identity = TEXT("scoped:edits-test");
@@ -123,6 +124,14 @@ bool FMcpGraphCodeEditsTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("as whole code naming it is"), ErrorCode, FString(McpResolvedPaths::RefusalCode()));
         TestTrue(TEXT("though the request alone names nothing outside"), McpResolvedPaths::Refusal(Context.Payload).IsEmpty());
         TestTrue(TEXT("one inside is taken"), Ask(TEXT("TeamA/Door"), TEXT("TeamA/Gate")));
+        // Escaped once too often, which the parser takes off: what the check of the request saw was no path.
+        const auto Reads = [&](const TCHAR* Path)
+        {
+            TArray<FSExpr> Forms;
+            return ParseSExpr(FString::Printf(TEXT("(event EventBeginPlay (Development|PrintString \\\"%s\\\"))"), Path), Forms, Error) && Write::InsideCallersPaths(Forms, Error, ErrorCode);
+        };
+        TestTrue(TEXT("a path inside, its quotes escaped, is taken"), Reads(TEXT("/Game/TeamA/Door")));
+        TestFalse(TEXT("one outside is refused, whatever else is escaped in it"), Reads(TEXT("\\/Game/TeamB/Door")) || Reads(TEXT("/G\\ame/TeamB/Door")));
     }
     Caller.AllowedPathPrefixes.Reset();
     Caller.Scopes = {EMcpCapabilityScope::Write};

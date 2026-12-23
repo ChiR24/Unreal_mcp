@@ -216,6 +216,8 @@ UEdGraphPin* GrownExecPin(UEdGraphNode* Node, const FString& Name);
 bool EditForms(const FString& Text, const TArray<TPair<FString, FString>>& Edits, FString& OutCode, FString& OutError, FString& OutErrorCode);
 /** The code a write_graph_from_code request writes: its code, or what its edits make of the code the Blueprint has. */
 bool CodeToWrite(const McpBlueprintGraphHandlers::FActionContext& Context, FString& OutCode, FString& OutError, FString& OutErrorCode);
+/** False with OutError and OutErrorCode when a text of the parsed code names what is outside the caller's paths. */
+bool InsideCallersPaths(const TArray<FSExpr>& Forms, FString& OutError, FString& OutErrorCode);
 
 // ---- McpGraphCodeWritePlan.cpp ----
 /** Empty when Form is (event Name ...) or (fn Name (params) ...), else why not with its line; the rest take checked forms. */

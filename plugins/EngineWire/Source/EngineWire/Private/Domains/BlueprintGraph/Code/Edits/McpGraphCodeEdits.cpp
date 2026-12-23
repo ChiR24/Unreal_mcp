@@ -170,11 +170,25 @@ bool CodeToWrite(const McpBlueprintGraphHandlers::FActionContext& Context, FStri
         }
         return false;
     }
-    // A caller held to paths had each text of its request checked by itself, and two harmless pieces can join into a path
-    // outside them: the code is held to them as if it had been sent whole.
-    const TSharedPtr<FJsonObject> Whole = MakeShared<FJsonObject>();
-    Whole->SetStringField(TEXT("code"), OutCode);
-    const FString Outside = McpResolvedPaths::Refusal(Whole);
+    return true;
+}
+
+// A caller held to paths had each text of its request checked as it was sent. Two harmless pieces can join into a path
+// outside them, and reading takes escapes off a text: so what is written is checked as the parser read it.
+bool InsideCallersPaths(const TArray<FSExpr>& Forms, FString& OutError, FString& OutErrorCode)
+{
+    TArray<TSharedPtr<FJsonValue>> Texts;
+    TArray<const FSExpr*> Open;
+    for (const FSExpr& Form : Forms) Open.Add(&Form);
+    while (Open.Num() > 0)
+    {
+        const FSExpr* At = Open.Pop();
+        if (!At->Text.IsEmpty()) Texts.Add(MakeShared<FJsonValueString>(At->Text));
+        for (const FSExpr& Item : At->Items) Open.Add(&Item);
+    }
+    const TSharedPtr<FJsonObject> Read = MakeShared<FJsonObject>();
+    Read->SetArrayField(TEXT("code"), Texts);
+    const FString Outside = McpResolvedPaths::Refusal(Read);
     if (!Outside.IsEmpty())
     {
         OutError = Outside;
