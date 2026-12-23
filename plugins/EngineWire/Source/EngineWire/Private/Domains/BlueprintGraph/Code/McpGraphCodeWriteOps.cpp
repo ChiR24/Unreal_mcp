@@ -1,6 +1,7 @@
 #include "Domains/BlueprintGraph/Code/McpGraphCodeEmit.h"
 #include "Domains/BlueprintGraph/Code/McpGraphCodeWrite.h"
 
+#include "Algo/AllOf.h"
 #include "EdGraph/EdGraph.h"
 #include "EdGraphSchema_K2.h"
 #include "Foundation/BridgeHelpers/Reflection/McpClassResolve.h"
@@ -25,6 +26,13 @@ const TCHAR* const Components[][3] = {
 bool IsQuoted(const FSExpr& Value)
 {
     return Value.Type == FSExpr::EType::String;
+}
+
+// A vector, a rotator or a colour as a literal: "0,0,100", or as the engine exports one, "(X=0.0,Y=0.0,Z=100.0)".
+bool IsTuple(const FString& Text)
+{
+    return Text.Contains(TEXT(",")) && ((Text.StartsWith(TEXT("(")) && Text.Contains(TEXT("="))) ||
+        Algo::AllOf(Text, [](TCHAR C) { return FChar::IsDigit(C) || FCString::Strchr(TEXT("+-.,eE "), C) != nullptr; }));
 }
 
 // What helps after a refused value: the labels an enum takes, and how an operator takes a value of another type than what
@@ -104,7 +112,6 @@ bool FTranspiler::BinOp(const FSExpr& Call, const FBindings& Bindings, FFlow& Fl
     {
         return Fail(FString::Printf(TEXT("(%s ...) takes %s %d argument(s), got %d."), *Op, Emit::TakesMany(*Op) ? TEXT("at least") : TEXT("exactly"), Takes, Given));
     }
-    const bool bAppend = Op == TEXT("+") && !Call.Items[0].bTyped && Call.Items.ContainsByPredicate(&IsQuoted);
     TArray<UEdGraphPin*> Pre;
     for (int32 At = 1; At < Call.Items.Num(); ++At)
     {
@@ -115,8 +122,24 @@ bool FTranspiler::BinOp(const FSExpr& Call, const FBindings& Bindings, FFlow& Fl
             return false;
         }
     }
+    // Beside a vector, a rotator or a colour a quoted tuple is one as well: (+ Where "0,0,100") was joined as text, and
+    // (== Where "1,2,3") compared as text, which never matched. Other words beside one are text: (+ "at " Where).
+    TArray<FName> Kinds;
+    for (int32 At = 0; At < Pre.Num(); ++At)
+    {
+        Kinds.Add(OperandCategory(Call.Items[At + 1], Pre[At], Bindings));
+    }
+    const bool bStruct = Kinds.Contains(UEdGraphSchema_K2::PC_Struct);
+    bool bText = false;
+    for (int32 At = 0; At < Pre.Num(); ++At)
+    {
+        const bool bTuple = bStruct && IsQuoted(Call.Items[At + 1]) && IsTuple(Call.Items[At + 1].Text);
+        Kinds[At] = bTuple ? UEdGraphSchema_K2::PC_Struct : Kinds[At];
+        bText |= IsQuoted(Call.Items[At + 1]) && !bTuple;
+    }
+    const bool bAppend = Op == TEXT("+") && !Call.Items[0].bTyped && bText;
     const FString TypeId = bNot ? FString(TEXT("Math|Boolean|NOTBoolean")) : bAppend ? FString(TEXT("Utilities|String|Append"))
-        : TypedOperator(Op, OperandCategory(Call.Items[1], Pre[0], Bindings), OperandCategory(Call.Items[2], Pre[1], Bindings));
+        : TypedOperator(Op, Kinds[0], Kinds[1]);
     UEdGraphNode* Node = Create(TypeId, true);
     while (Node && DataPins(Node, true).Num() < Given)
     {

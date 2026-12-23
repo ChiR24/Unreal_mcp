@@ -146,12 +146,12 @@ bool FMcpGraphCodeManyOperandsTest::RunTest(const FString& Parameters)
     AddInfo(Text);
     TestEqual(TEXT("the third condition is read"), ArgumentsOf(Text, TEXT("and")), 3);
     TestEqual(TEXT("and all four summands"), ArgumentsOf(Text, TEXT("+")), 4);
-    TestEqual(TEXT("a compare with a tolerance is read with it"), ArgumentsOf(Text, TEXT("Utilities|Operators|Equal(==)")), 3);
+    TestEqual(TEXT("a compare with a tolerance is read with it"), ArgumentsOf(Text, TEXT("Math|Vector|Equal(Vector)")), 3);
     TestEqual(TEXT("one without as the operator"), ArgumentsOf(Text, TEXT("==")), 2);
     TestEqual(TEXT("what was read is written again"), WriteInto(Subject.Blueprint, Subject.Events, Text, Taken), FString());
     const FString Again = Subject.Read(TEXT("EventBeginPlay"));
     TestTrue(FString::Printf(TEXT("and nothing of it is lost:\n%s"), *Again),
-             ArgumentsOf(Again, TEXT("and")) == 3 && ArgumentsOf(Again, TEXT("+")) == 4 && ArgumentsOf(Again, TEXT("Utilities|Operators|Equal(==)")) == 3);
+             ArgumentsOf(Again, TEXT("and")) == 3 && ArgumentsOf(Again, TEXT("+")) == 4 && ArgumentsOf(Again, TEXT("Math|Vector|Equal(Vector)")) == 3);
 
     FString Thirty = TEXT("(event Custom|Thirty (Variables|Default|SetA (and");
     for (int32 At = 0; At < 30; ++At)
@@ -162,6 +162,18 @@ bool FMcpGraphCodeManyOperandsTest::RunTest(const FString& Parameters)
     TestTrue(FString::Printf(TEXT("more than a node holds are refused, not dropped (%s)"), *Full), Full.Contains(TEXT("operands at most")));
     const FString Three = WriteInto(Subject.Blueprint, Subject.Events, TEXT("(event Custom|Three (Variables|Default|SetA (== 1 2 3)))"), Taken);
     TestTrue(FString::Printf(TEXT("a compare still takes two (%s)"), *Three), Three.Contains(TEXT("exactly 2")));
+
+    // Numbers in quotes beside a vector are one; other words beside it are text.
+    const FString Beside = WriteInto(Subject.Blueprint, Subject.Events,
+        TEXT("(event Custom|Beside\n"
+             "  (Variables|Default|SetWhere (+ (Variables|Default|GetWhere) \"0,0,100\"))\n"
+             "  (Variables|Default|SetB (!= \"1,2,3\" (Variables|Default|GetWhere)))\n"
+             "  (Development|PrintString (+ \"at \" (Variables|Default|GetWhere))))"), Taken);
+    TestEqual(TEXT("numbers in quotes beside a vector are written"), Beside, FString());
+    TestEqual(TEXT("as a vector that is added"), InputsOf(Subject.Events, TEXT("Add_VectorVector")), 2);
+    TestTrue(TEXT("or compared"), InputsOf(Subject.Events, TEXT("NotEqual_VectorVector")) >= 2 && InputsOf(Subject.Events, TEXT("EqualEqual_VectorVector")) >= 2);
+    TestEqual(TEXT("never as a text"), InputsOf(Subject.Events, TEXT("EqualEqual_StrStr")) + InputsOf(Subject.Events, TEXT("NotEqual_StrStr")), 0);
+    TestEqual(TEXT("other words beside one are joined to its text"), InputsOf(Subject.Events, TEXT("Conv_VectorToString")), 1);
     return true;
 }
 
