@@ -166,9 +166,11 @@ bool FMcpPathGateChangeCursorTest::RunTest(const FString& Parameters)
 		Whole.Changes.Add({false, Theirs, FString()});
 		McpReprove::FReach Reach;
 		const TSharedPtr<FJsonObject> None = MakeShared<FJsonObject>();
+		McpReprove::FollowOwn(Held);
 		TestTrue(TEXT("Team B's change leaves Team A's audit"), McpReprove::Touched(*Niagara, None, Held, Reach).IsEmpty());
 		TestFalse(TEXT("an owner's audit of /Game runs again"), McpReprove::Touched(*Niagara, None, Whole, Reach).IsEmpty());
 		Held.Changes = {{false, Mine, FString(), true}};
+		McpReprove::FollowOwn(Held);
 		TestFalse(TEXT("Team A's own change runs it again"), McpReprove::Touched(*Niagara, None, Held, Reach).IsEmpty());
 	}
 

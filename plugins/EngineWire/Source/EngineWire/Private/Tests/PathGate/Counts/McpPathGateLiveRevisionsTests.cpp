@@ -4,6 +4,7 @@
 #include "Curves/CurveFloat.h"
 #include "Editor.h"
 #include "Foundation/McpLiveStateRevisions.h"
+#include "MCP/Execute/Results/McpResultTables.h"
 #include "Misc/AutomationTest.h"
 #include "Selection.h"
 
@@ -35,12 +36,21 @@ UCurveFloat* Edit(FMcpPathGateFixture& Fixture, const FString& Folder, const TCH
 	Objects->NoteSelectionChanged();
 	return Asset;
 }
+
+// The states query_result says have changed since the result kept under Handle was made.
+FString Since(const FString& Handle)
+{
+	FString Code;
+	const TSharedPtr<const McpResultTables::FTable> Table = McpResultTables::Find(Handle, TEXT("reach-test"), Code);
+	return Table.IsValid() ? FString::Join(McpResultTables::ChangedSince(*Table), TEXT(" ")) : Code;
+}
 } // namespace McpPathGateLiveRevisions
 
 // Team B adds an asset to the registry, marks its package dirty and selects it. The live revisions Team A reads
 // (ue://state/revisions, a reply's liveRevisions, a receipt's) moved with it, and a write Team A pinned to them
-// (expectedRevisions) was refused STALE_STATE for another team's work. Now Team A's revisions move only with its own
-// content, its pin still holds after Team B's edits, and the editor's own revisions (an owner's) move with both teams'.
+// (expectedRevisions) was refused STALE_STATE for another team's work. A result kept for query_result was stale with it
+// too. Now Team A's revisions move only with its own content, its pin still holds and its kept result is not stale after
+// Team B's edits, and the editor's own revisions (an owner's) move with both teams'.
 bool FMcpPathGateLiveRevisionsTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -63,10 +73,17 @@ bool FMcpPathGateLiveRevisionsTest::RunTest(const FString& Parameters)
 	const FMcpLiveStateRevisionSnapshot OwnBefore = Revisions.SnapshotFor(Own);
 	const FMcpLiveStateRevisionSnapshot TheirsBefore = Revisions.SnapshotFor(TheirPaths);
 	const FMcpLiveStateRevisionSnapshot EditorBefore = Revisions.Snapshot();
+	const auto Kept = [](const TCHAR* Handle, const TArray<FString>& Prefixes)
+	{
+		return McpResultTables::Keep(Handle, TEXT("reach-test"), TEXT("asset.list"), TEXT("assets"), nullptr, {}, 0, Prefixes);
+	};
+	TestTrue(TEXT("a result is kept for Team A and one for an owner"), Kept(TEXT("reach-test-a"), Own) && Kept(TEXT("reach-test-owner"), {}));
 	UCurveFloat* Theirs = Edit(Fixture, Fixture.TeamB, TEXT("C_RevisionsTheirs"));
 	const FMcpLiveStateRevisionSnapshot OwnAfterTheirs = Revisions.SnapshotFor(Own);
 	const FMcpLiveStateRevisionSnapshot EditorAfterTheirs = Revisions.Snapshot();
 	TestEqual(TEXT("Team B's edits leave Team A's revisions as they were"), Text(OwnAfterTheirs), Text(OwnBefore));
+	TestEqual(TEXT("and Team A's kept result as fresh as it was"), Since(TEXT("reach-test-a")), FString());
+	TestTrue(TEXT("an owner's is stale"), Since(TEXT("reach-test-owner")).Contains(TEXT("package")));
 	TestTrue(TEXT("while the editor's selection moved"), EditorAfterTheirs.Selection > EditorBefore.Selection);
 	TestTrue(TEXT("and its asset registry"), EditorAfterTheirs.AssetRegistry > EditorBefore.AssetRegistry);
 	TestTrue(TEXT("and its dirty packages"), EditorAfterTheirs.Package > EditorBefore.Package);
@@ -94,6 +111,7 @@ bool FMcpPathGateLiveRevisionsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Team A's selection moves with its own asset"), OwnAfterMine.Selection > OwnBefore.Selection);
 	TestTrue(TEXT("its asset registry"), OwnAfterMine.AssetRegistry > OwnBefore.AssetRegistry);
 	TestTrue(TEXT("its dirty packages"), OwnAfterMine.Package > OwnBefore.Package);
+	TestTrue(TEXT("its kept result is stale by it"), Since(TEXT("reach-test-a")).Contains(TEXT("package")));
 	TestFalse(TEXT("and its earlier pin no longer holds"),
 		Revisions.CheckPreconditionsFor(Own, Pinned(OwnBefore), Kind, Expected, Current));
 	TestEqual(TEXT("Team B's revisions do not move with Team A's edits"), Text(Revisions.SnapshotFor(TheirPaths)),
@@ -105,6 +123,7 @@ bool FMcpPathGateLiveRevisionsTest::RunTest(const FString& Parameters)
 		Objects->Select(Object);
 	}
 	Objects->NoteSelectionChanged();
+	McpResultTables::Reset();
 	Theirs->GetOutermost()->SetDirtyFlag(false);
 	Mine->GetOutermost()->SetDirtyFlag(false);
 	return true;

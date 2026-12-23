@@ -98,7 +98,8 @@ void FMcpNativeTransport::HandleGatewayExecute(
 	}
 	// Who may page through the result if it is too large for one reply: this principal, capability and params.
 	Context.PageOwner = MakeShared<FMcpPageOwner>();
-	Context.PageOwner->Principal = McpNativeCallOwner(GetSessionPrincipal(SessionId));
+	Context.PageOwner->Principal = Context.Caller;
+	Context.PageOwner->CallerPathPrefixes = Context.CallerPathPrefixes;
 	Context.PageOwner->CapabilityId = Plan.CapabilityId;
 	Context.PageOwner->Fingerprint = McpCanonicalFingerprint(Plan.CapabilityId, Plan.Arguments);
 	// The continuation repeats this call's own routing, so it resolves to the same plan: sent by capability, a folded

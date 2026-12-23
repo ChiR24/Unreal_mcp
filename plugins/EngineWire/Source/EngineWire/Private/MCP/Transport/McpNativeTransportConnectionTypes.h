@@ -82,6 +82,10 @@ struct FSSEConnection
 	FString ToolName;
 	FString SessionId;  // for touching ActiveSessions during long-running calls
 	FString Principal;  // the session's principal when the call came in: a call answered as a task may outlive the session
+	// That principal's own client and content path prefixes: what is said of the call outside its request (a queue refusal,
+	// a timeout, the task answer) is still said to a caller held to those paths.
+	FString Client;
+	TArray<FString> CallerPathPrefixes;
 	FCriticalSection WriteMutex;  // protects socket writes from GameThread
 	std::atomic<bool> bMarkedForRemoval{false};  // set by failed writes, checked by CleanupStaleRequests
 	// Set by HandleCancelledNotification UNDER SSEConnectionsMutex when the

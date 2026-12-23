@@ -52,6 +52,18 @@ bool FMcpReproveTest::RunTest(const FString&)
 	const FString Overflow = Touched(*Niagara, FX, Outside, Cut);
 	TestTrue(TEXT("a reach cut short touches the audit"), Overflow.Contains(TEXT("more than the 1 followed")));
 
+	// A held caller's changes are followed to the end whatever that limit: an outside material its own mesh uses runs that
+	// mesh's audit again, and leaves one that does not use it, with no word of how many others do.
+	FChangeSet Held;
+	Held.Prefixes = {TEXT("/Engine/BasicShapes")};
+	Held.Changes.Add({false, TEXT("/Engine/EngineMaterials/WorldGridMaterial"), FString(), false});
+	FollowOwn(Held);
+	TSharedPtr<FJsonObject> Uses = MakeShared<FJsonObject>(), Without = MakeShared<FJsonObject>();
+	Uses->SetStringField(TEXT("widgetPath"), TEXT("/Engine/BasicShapes/Cube.Cube"));
+	Without->SetStringField(TEXT("widgetPath"), TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	TestTrue(TEXT("what its content uses touches it"), Touched(*Widget, Uses, Held, Cut).Contains(TEXT("/Engine/BasicShapes/Cube uses")));
+	TestEqual(TEXT("what it does not use leaves it"), Touched(*Widget, Without, Held, Cut), FString());
+
 	FChangeSet Lost;
 	Lost.bLost = true;
 	TestFalse(TEXT("lost changes touch everything"), Touched(*Niagara, FX, Lost, Reach).IsEmpty());

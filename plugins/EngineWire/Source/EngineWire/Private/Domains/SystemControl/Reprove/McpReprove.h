@@ -53,6 +53,13 @@ struct FChange
 	bool bWithin = true;
 };
 
+/** A package that is, or uses, a changed one: the change's place in FChangeSet::Changes. */
+struct FUser
+{
+	FName Package;
+	int32 Change = 0;
+};
+
 struct FChangeSet
 {
 	TArray<FChange> Changes;
@@ -62,13 +69,21 @@ struct FChangeSet
 	/** The caller's prefixes (none: not held). A held caller's audits read only its own content, so only a change to
 	 *  that content, or to what its content uses, runs one again: what other teams change of their own does not. */
 	TArray<FString> Prefixes;
+	/** A held caller's own packages the changes reach (FollowOwn). */
+	TArray<FUser> OwnUsers;
 };
 
 /** What the journal kept after Seq, for a caller held to Prefixes (none: every caller's). */
 void ChangesSince(uint64 Seq, FChangeSet& Out, const TArray<FString>& Prefixes);
 
+/** Fills OwnUsers for a held caller's set: every package that uses a changed one, transitively, is followed to the end,
+ *  and its own among them are kept. A walk cut at a limit would have to answer either that another team's change ran
+ *  its audit again, which tells how widely that content is used, or that nothing it reads changed, which may be wrong.
+ *  One walk serves every change, so a package is asked for its referencers once. */
+void FollowOwn(FChangeSet& Set);
+
 /** The packages that use a package, transitively (the asset registry's referencers), the package itself first; past
- *  Limit packages the walk stops, and bOverflow says the rest were not followed. */
+ *  Limit packages the walk stops, and bOverflow says the rest were not followed. For a caller held to no paths. */
 struct FReached
 {
 	TArray<FName> Packages;
@@ -88,7 +103,8 @@ private:
 };
 
 /** Why an audit with Params must run again given Changes: the first change that touches its footprint, else empty. A
- *  change whose users are past what Reach follows counts as touching it, since an unfollowed user may be one it reads. */
+ *  change whose users are past what Reach follows counts as touching it, since an unfollowed user may be one it reads.
+ *  A held caller's audit is judged by OwnUsers. */
 FString Touched(const FFootprint& Footprint, const TSharedPtr<FJsonObject>& Params, const FChangeSet& Changes, FReach& Reach);
 /** The fingerprint of the files the footprint reads (empty for none). */
 FString FilesPrint(const FFootprint& Footprint);

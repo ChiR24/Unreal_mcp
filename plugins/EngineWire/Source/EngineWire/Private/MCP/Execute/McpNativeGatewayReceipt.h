@@ -56,6 +56,8 @@ struct FMcpSemanticError
 struct FMcpPageOwner
 {
 	FString Principal;
+	/** Its content path prefixes: what a kept result says has changed since is counted within them. Empty: the editor's. */
+	TArray<FString> CallerPathPrefixes;
 	FString CapabilityId;
 	FString Fingerprint;
 	/** The call's own routing (capability, or tool and action) and params, for the page block's continuation call. */

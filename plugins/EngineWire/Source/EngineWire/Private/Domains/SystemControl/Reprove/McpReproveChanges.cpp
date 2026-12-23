@@ -146,37 +146,7 @@ void ChangesSince(uint64 Seq, FChangeSet& Out, const TArray<FString>& Prefixes)
 			Change.Class = Actor->GetClass()->GetPathName();
 		}
 	}
-}
-
-const FReached& FReach::Of(FName Package)
-{
-	if (const FReached* Found = Known.Find(Package))
-	{
-		return *Found;
-	}
-	FReached Out;
-	Out.Packages.Add(Package);
-	TSet<FName> Seen = {Package};
-	for (int32 At = 0; At < Out.Packages.Num(); ++At)
-	{
-		// A package whose referencers are not asked for may be used by what an audit reads: the reach is cut, not whole.
-		if (Out.Packages.Num() >= Limit)
-		{
-			Out.bOverflow = true;
-			break;
-		}
-		TArray<FName> Referencers;
-		IAssetRegistry::GetChecked().GetReferencers(Out.Packages[At], Referencers, UE::AssetRegistry::EDependencyCategory::Package);
-		for (FName Each : Referencers)
-		{
-			if (!Seen.Contains(Each))
-			{
-				Seen.Add(Each);
-				Out.Packages.Add(Each);
-			}
-		}
-	}
-	return Known.Add(Package, MoveTemp(Out));
+	FollowOwn(Out);
 }
 
 FString Touched(const FFootprint& Footprint, const TSharedPtr<FJsonObject>& Params, const FChangeSet& Changes, FReach& Reach)
@@ -209,6 +179,27 @@ FString Touched(const FFootprint& Footprint, const TSharedPtr<FJsonObject>& Para
 		ParamPaths(Params, Param, Subjects);
 	}
 	FString Level;
+	const bool bReadsAssets = !Footprint.AssetClasses.IsEmpty() || !Subjects.IsEmpty() || Footprint.bLevelAssets;
+	// Why User, a package that is or uses the changed one, is what the audit reads; empty when it is not.
+	const auto Reads = [&](const FString& Changed, FName User)
+	{
+		const FString Name = User.ToString();
+		const FString Via = Name == Changed ? FString() : FString::Printf(TEXT(", which %s uses"), *Name);
+		if (Footprint.bLevelAssets && InLevel(User, Level))
+		{
+			return FString::Printf(TEXT("%s changed%s, and the level's actors draw with it"), *Changed, *Via);
+		}
+		if (Subjects.Contains(Name))
+		{
+			return FString::Printf(TEXT("%s changed%s"), *Changed, Via.IsEmpty() ? TEXT(", the asset it judges") : *Via);
+		}
+		if (!Footprint.AssetClasses.IsEmpty() && Folders.ContainsByPredicate([&](const FString& Folder) { return Under(Name, Folder); }) &&
+			OfClass(User, Footprint.AssetClasses))
+		{
+			return FString::Printf(TEXT("%s changed%s, under the folder it audits"), *Changed, *Via);
+		}
+		return FString();
+	};
 	for (const FChange& Change : Changes.Changes)
 	{
 		if (Change.bActor)
@@ -224,38 +215,31 @@ FString Touched(const FFootprint& Footprint, const TSharedPtr<FJsonObject>& Para
 		{
 			return FString::Printf(TEXT("the level %s changed"), *Change.Path);
 		}
-		if (Footprint.AssetClasses.IsEmpty() && Subjects.IsEmpty() && !Footprint.bLevelAssets)
+		if (bHeld || !bReadsAssets)
 		{
 			continue;
 		}
 		const FReached& Users = Reach.Of(Package);
 		for (FName User : Users.Packages)
 		{
-			const FString Name = User.ToString();
-			// What uses it reaches a held caller's audit only when it is the caller's own.
-			if (bHeld && !McpCapabilityPrincipal::PathWithinAny(Changes.Prefixes, Name))
+			const FString Why = Reads(Change.Path, User);
+			if (!Why.IsEmpty())
 			{
-				continue;
-			}
-			const FString Via = User == Package ? FString() : FString::Printf(TEXT(", which %s uses"), *Name);
-			if (Footprint.bLevelAssets && InLevel(User, Level))
-			{
-				return FString::Printf(TEXT("%s changed%s, and the level's actors draw with it"), *Change.Path, *Via);
-			}
-			if (Subjects.ContainsByPredicate([&](const FString& Subject) { return Subject == Name; }))
-			{
-				return FString::Printf(TEXT("%s changed%s"), *Change.Path, *(User == Package ? FString(TEXT(", the asset it judges")) : Via));
-			}
-			if (!Footprint.AssetClasses.IsEmpty() && Folders.ContainsByPredicate([&](const FString& Folder) { return Under(Name, Folder); }) &&
-				OfClass(User, Footprint.AssetClasses))
-			{
-				return FString::Printf(TEXT("%s changed%s, under the folder it audits"), *Change.Path, *Via);
+				return Why;
 			}
 		}
-		if (Users.bOverflow && Change.bWithin)
+		if (Users.bOverflow)
 		{
 			return FString::Printf(TEXT("%s changed, and the packages using it are more than the %d followed: one not followed may be what it reads"),
 				*Change.Path, Reach.GetLimit());
+		}
+	}
+	for (int32 At = 0; bReadsAssets && At < Changes.OwnUsers.Num(); ++At)
+	{
+		const FString Why = Reads(Changes.Changes[Changes.OwnUsers[At].Change].Path, Changes.OwnUsers[At].Package);
+		if (!Why.IsEmpty())
+		{
+			return Why;
 		}
 	}
 	return FString();

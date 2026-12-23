@@ -146,8 +146,9 @@ bool FMcpNativeTransport::CompletePendingRequest(
 	TSharedPtr<FJsonObject> ReportedResult = Result;
 	if (!Conn->CapabilityId.IsEmpty())
 	{
+		const FMcpReceiptContext Context = McpReceiptContextOf(*Conn);
 		ReportedResult = McpBuildGatewayExecuteReceipt(
-			Conn->CapabilityId, Conn->OutputSchema, McpReceiptContextOf(*Conn), bSuccess, Message, Result, ErrorCode);
+			Conn->CapabilityId, Conn->OutputSchema, Context, bSuccess, Message, Result, ErrorCode);
 		if (!bSuccess)
 		{
 			AddHandlerNextCall(ReportedResult, Result);
@@ -167,9 +168,10 @@ bool FMcpNativeTransport::CompletePendingRequest(
 		}
 		ReportedErrorCode.Reset();
 		ReportedResult->TryGetStringField(TEXT("errorCode"), ReportedErrorCode);
-		// Before the idempotency ledger keeps the receipt, so a replay carries the entry of the call that ran.
-		McpLedgerRecord(Conn->CapabilityId, Conn->Principal, Conn->Params.IsValid() ? Conn->Params : Conn->Arguments,
-			bReportedSuccess ? TEXT("ok") : TEXT("error"), ReportedResult, Caller && Caller->IsPathRestricted());
+		// Before the idempotency ledger keeps the receipt, so a replay carries the entry of the call that ran. Whether its
+		// caller is held is the call's own: a queue refusal or a timeout is answered outside any request.
+		McpLedgerRecord(Conn->CapabilityId, Context.Caller, CallParams, bReportedSuccess ? TEXT("ok") : TEXT("error"),
+			ReportedResult, Context.IsCallerHeld());
 		McpSettleIdempotency(Conn->IdempotencySlot, bReportedSuccess, ReportedResult);
 		McpLoopGuardNote(Conn->PageOwner, bReportedSuccess, ReportedErrorCode);
 		McpRecipeInduce::Note(Conn->PageOwner, bReportedSuccess, ReportedResult); // what propose_recipe reads

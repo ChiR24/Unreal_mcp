@@ -55,7 +55,7 @@ bool Keep(const FString& Id, const FMcpPageOwner& Owner, const TArray<FString>& 
             Chars += Sizes[Index] + 1;
         }
         const bool bHeld = McpResultTables::Keep(Handle(Id, Fields.Num(), List), Owner.Principal, Owner.CapabilityId, Fields[List],
-                                                 Owner.Call, ListRows(Items, Starts, List), Chars);
+                                                 Owner.Call, ListRows(Items, Starts, List), Chars, Owner.CallerPathPrefixes);
         bFirstHeld = List == 0 ? bHeld : bFirstHeld;
     }
     return bFirstHeld;

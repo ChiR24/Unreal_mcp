@@ -108,11 +108,14 @@ struct FMcpNativeRequestScope
     static const FMcpCapabilityPrincipal* Find(const FString& SessionId);
 };
 
-// The receipt context of the call a pending connection carries: its join keys and timing, the gateway's warnings and
-// provenance, who may page its result and how it is aggregated.
+// The receipt context of the call a pending connection carries: its caller, its join keys and timing, the gateway's
+// warnings and provenance, who may page its result and how it is aggregated.
 inline FMcpReceiptContext McpReceiptContextOf(const FSSEConnection& Conn)
 {
     FMcpReceiptContext Context;
+    Context.Caller = Conn.Principal;
+    Context.Client = Conn.Client;
+    Context.CallerPathPrefixes = Conn.CallerPathPrefixes;
     Context.CorrelationId = Conn.CorrelationId;
     Context.RequestId = Conn.RequestId;
     Context.IdempotencyId = Conn.IdempotencyId;
