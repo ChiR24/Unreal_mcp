@@ -18,12 +18,6 @@ inline UClass* FindClass(const TCHAR* Path)
 	return Cast<UClass>(StaticFindObject(UClass::StaticClass(), nullptr, Path));
 }
 
-/** A reflected struct by its full path (/Script/Water.SphericalPontoon), or null. */
-inline UScriptStruct* FindStruct(const TCHAR* Path)
-{
-	return Cast<UScriptStruct>(StaticFindObject(UScriptStruct::StaticClass(), nullptr, Path));
-}
-
 inline FProperty* Field(const UStruct* Struct, FName Name)
 {
 	return Struct ? Struct->FindPropertyByName(Name) : nullptr;

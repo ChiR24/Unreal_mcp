@@ -15,13 +15,9 @@
 
 class UEdGraphNode;
 class UEdGraphPin;
-class UFunction;
 
 namespace McpCodeRunningCalls
 {
-// Whether Function is one of them.
-bool IsCodeRunningFunction(const UFunction* Function);
-
 // Whether Node calls one of them, or is Python's own Execute Python Script node.
 bool IsCodeRunningNode(const UEdGraphNode* Node);
 

@@ -66,21 +66,10 @@ public:
     /** Distance from q to the nearest triangle, and that triangle and its barycentrics (tri -1 for an empty mesh). */
     double NearestDistance(const Vec3& q, int& outTri, double& outU, double& outV, double& outW, double maxDistance = 1e300) const;
 
-    /** Winding number sign with the nearest distance: negative inside, positive outside. */
-    double SignedDistance(const Vec3& q, double insideThreshold = 0.5) const;
-
     size_t NumTriangles() const { return tris.size(); }
     size_t NumNodes() const { return nodes.size(); }
     const Box& Bounds() const { return bounds; }
     bool Empty() const { return tris.empty(); }
-
-    /** Counters a query adds to, for the gate's cost measurements (not thread-safe; only for single-threaded runs). */
-    struct Stats
-    {
-        uint64_t farNodes = 0;
-        uint64_t exactTris = 0;
-    };
-    double QueryCounted(const Vec3& q, Stats& stats) const;
 
 private:
     struct Tri
@@ -105,7 +94,6 @@ private:
     int BuildNode(int first, int count, int depth);
     void Fit(Node& node) const;
     double EvalNode(const Node& node, const Vec3& q) const;
-    double QueryNode(int nodeIndex, const Vec3& q, Stats* stats) const;
 
     Options options;
     std::vector<Tri> tris;

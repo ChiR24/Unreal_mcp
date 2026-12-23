@@ -92,8 +92,6 @@ public:
     bool Build(const McpSpatial::FMesh& WorldMesh);
     double Winding(const FVector& WorldPoint) const { return Tree.Query(FVector3d(WorldPoint)); }
     bool Inside(const FVector& WorldPoint, double Threshold = 0.5) const { return FMath::Abs(Winding(WorldPoint)) >= Threshold; }
-    /** Share of SampleCount area-weighted points of Other's surface that lie inside this mesh. */
-    double FractionInside(const McpSpatial::FMesh& Other, int32 SampleCount, double Threshold = 0.5) const;
     double Distance(const FVector& WorldPoint) const;
     const McpSpatial::FWindingNumber& WindingTree() const { return Tree; }
     FBox Bounds() const;

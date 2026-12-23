@@ -180,19 +180,6 @@ bool LoadShelf(const FString& Agent, const FString& Name, FShelf& Out)
 	return Read(DirOf(Agent, Name), Out) && Out.Agent == Agent && Out.Name == Name;
 }
 
-TArray<FString> ShelvesOnDisk(const FString& Agent)
-{
-	TArray<FString> Dirs, Names;
-	IFileManager::Get().FindFiles(Dirs, *(Root() / Folder(Agent) / TEXT("*")), false, true);
-	for (const FString& Dir : Dirs)
-	{
-		const TSharedPtr<FJsonObject> Meta = ReadJson(Root() / Folder(Agent) / Dir / TEXT("branch.json"));
-		FString Name;
-		if (Meta.IsValid() && Meta->TryGetStringField(TEXT("name"), Name)) Names.Add(Name);
-	}
-	return Names;
-}
-
 void DropShelf(const FString& Agent, const FString& Name)
 {
 	IFileManager::Get().DeleteDirectory(*DirOf(Agent, Name), false, true);

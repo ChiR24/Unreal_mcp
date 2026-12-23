@@ -29,8 +29,6 @@ public:
 	/** The words BERT's basic tokenizer makes of Text (cleaned, lower-cased, accents stripped, split): for the tests. */
 	TArray<FString> BasicWords(const FString& Text) const;
 
-	int32 VocabSize() const { return Pieces.Num(); }
-
 private:
 	TMap<FString, int32, FDefaultSetAllocator, FPieceKeyFuncs> Ids;
 	TArray<FString> Pieces;

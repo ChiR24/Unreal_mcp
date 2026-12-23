@@ -61,18 +61,4 @@ void FEngine::ChangedGroups(const FRule& Rule, const FAggregate& Agg, TSet<TArra
 		}
 	}
 }
-
-TArray<FEngine::FRuleProfile> FEngine::Profile() const
-{
-	TArray<FRuleProfile> Out;
-	for (int32 Index = 0; Index < RuleSeconds.Num(); ++Index)
-	{
-		FRuleProfile& Row = Out.AddDefaulted_GetRef();
-		Row.Line = Rules[Index].Line;
-		Row.Head = Rels[Rules[Index].Head.Rel].Name;
-		Row.Seconds = RuleSeconds[Index];
-		Row.Emitted = RuleEmitted[Index];
-	}
-	return Out;
-}
 } // namespace McpDatalog

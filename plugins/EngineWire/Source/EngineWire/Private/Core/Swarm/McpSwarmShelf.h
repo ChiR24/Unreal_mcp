@@ -45,10 +45,9 @@ FString ParentNodeOf(const AActor& Actor);
 /** Attaches Actor to the node's actor (keeping its world transform), or detaches it for an empty or missing node. */
 void AttachTo(AActor& Actor, const FString& ParentNode);
 
-/** A branch kept on disk (true when written), loaded back, listed, and dropped. */
+/** A branch kept on disk (true when written), loaded back, and dropped. */
 bool SaveShelf(const FShelf& Shelf);
 bool LoadShelf(const FString& Agent, const FString& Name, FShelf& Out);
-TArray<FString> ShelvesOnDisk(const FString& Agent);
 void DropShelf(const FString& Agent, const FString& Name);
 
 /** Pastes an actor's copy text into the level; the actor made, or null. */

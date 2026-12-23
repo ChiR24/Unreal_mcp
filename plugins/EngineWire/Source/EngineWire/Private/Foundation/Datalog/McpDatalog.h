@@ -132,18 +132,6 @@ public:
 	/** Whether a relation of a Soufflé program holds any row (a nullary one: whether it holds). */
 	bool Holds(const FString& Name) const;
 
-	/** Soufflé's -p: with profiling on, each rule's evaluation time and the tuples it emitted are kept, by rule. */
-	struct FRuleProfile
-	{
-		int32 Line = 0;
-		FString Head;
-		double Seconds = 0.0;
-		int64 Emitted = 0;
-	};
-	void SetProfiling(bool bOn) { bProfiling = bOn; RuleSeconds.Reset(); RuleEmitted.Reset(); }
-	TArray<FRuleProfile> Profile() const;
-
-	int32 RelationCount() const { return Rels.Num(); }
 	int32 StratumCount() const { return Strata.Num(); }
 	int32 RuleCount() const { return Rules.Num(); }
 
@@ -289,9 +277,6 @@ private:
 	TMap<TArray<int32>, TPair<bool, TArray<int32>>> PlanCache; // (rule, delta literal, bound variables) -> (unsafe, order)
 	TArray<int32> NumberIds; // the value id of each small non-negative number, INDEX_NONE until interned
 	TMap<const FAggregate*, TMap<TArray<int32>, int32>> AggMemo[2]; // per view (Now, Before): group values -> value
-	bool bProfiling = false;
-	TArray<double> RuleSeconds;
-	TArray<int64> RuleEmitted;
 	friend struct FSouffleLowering;
 };
 } // namespace McpDatalog

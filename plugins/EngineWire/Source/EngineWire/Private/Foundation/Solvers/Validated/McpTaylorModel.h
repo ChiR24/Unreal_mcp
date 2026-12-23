@@ -50,7 +50,6 @@ struct ENGINEWIRE_API FTaylorModel
     FTaylorModel Rescale(const TArray<double>& Factors) const;
     /** The polynomial alone, remainder dropped (the iterate a Picard step refines). */
     FTaylorModel Polynomial() const;
-    int32 NumTerms() const { return Keys.Num(); }
 
     static int32 Degree(uint64 Key);
     static int32 Exponent(uint64 Key, int32 Var) { return int32((Key >> (8 * Var)) & 0xFF); }

@@ -131,11 +131,6 @@ bool RefuseAct(const FString& Act, FString& OutWhy, FString& OutCode)
 }
 } // namespace
 
-bool IsCodeRunningFunction(const UFunction* Function)
-{
-	return Find(Function) != nullptr;
-}
-
 bool IsCodeRunningNode(const UEdGraphNode* Node)
 {
 	FString Name, Does;

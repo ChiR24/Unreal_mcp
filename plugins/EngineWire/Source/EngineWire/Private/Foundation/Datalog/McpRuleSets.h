@@ -17,12 +17,6 @@ ENGINEWIRE_API bool Load(const FString& Name, McpDatalog::FEngine& Out, FString&
 /** Loads Name and derives what Facts give; false with OutError when the rule set or a fact is refused. */
 ENGINEWIRE_API bool Run(const FString& Name, const McpDatalog::FFactSet& Facts, McpDatalog::FEngine& Out, FString& OutError);
 
-/** Profiling (Soufflé's -p) of every run from now on: the time to copy the loaded rule set, to load the facts and to
- *  evaluate each rule, summed by rule set. Off clears what was gathered. */
-void SetProfiling(bool bOn);
-/** What profiling gathered, one line per rule set and per rule that took time, slowest first. */
-FString ProfileReport();
-
 /** The rows of Relation in Out, sorted by their columns in order (numbers by value, symbols by text). */
 ENGINEWIRE_API TArray<TArray<McpDatalog::FValue>> Sorted(const McpDatalog::FEngine& Engine, const FString& Relation);
 

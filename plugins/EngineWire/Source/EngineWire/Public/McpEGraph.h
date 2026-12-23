@@ -59,9 +59,6 @@ public:
 	bool Equivalent(FMcpEClassId A, FMcpEClassId B) const { return Find(A) == Find(B); }
 	const FMcpEClass& Class(FMcpEClassId Id) const;
 	const FMcpEClassData& Data(FMcpEClassId Id) const { return Class(Id).Data; }
-	/** Mutable data for an analysis' Modify; changes reach parents at the next rebuild through MarkChanged. */
-	FMcpEClassData& MutableData(FMcpEClassId Id);
-	void MarkChanged(FMcpEClassId Id);
 	const IMcpEGraphAnalysis& Analysis() const { return *ActiveAnalysis; }
 
 	/** Canonical class ids, in id order. */
@@ -98,7 +95,6 @@ public:
 
 private:
 	FMcpENode Canonical(FMcpENode Node) const;
-	FMcpEClass& MutableClass(FMcpEClassId Id);
 	void RebuildClasses();
 	void RunAnalysis(FMcpEClassId Class);
 	void ExplainInto(FMcpEClassId A, FMcpEClassId B, TArray<FName>& Out, TSet<TPair<FMcpEClassId, FMcpEClassId>>& Seen) const;

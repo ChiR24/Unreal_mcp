@@ -37,26 +37,6 @@ const FMcpEClass& FMcpEGraph::Class(FMcpEClassId Id) const
 	return *Storage[Root];
 }
 
-FMcpEClass& FMcpEGraph::MutableClass(FMcpEClassId Id)
-{
-	const FMcpEClassId Root = Find(Id);
-	check(Storage[Root].IsValid());
-	return *Storage[Root];
-}
-
-FMcpEClassData& FMcpEGraph::MutableData(FMcpEClassId Id)
-{
-	return MutableClass(Id).Data;
-}
-
-void FMcpEGraph::MarkChanged(FMcpEClassId Id)
-{
-	for (const TPair<FMcpENode, FMcpEClassId>& Use : MutableClass(Id).Parents)
-	{
-		AnalysisPending.Add(Use);
-	}
-}
-
 FMcpENode FMcpEGraph::Canonical(FMcpENode Node) const
 {
 	for (FMcpEClassId& Child : Node.Children)

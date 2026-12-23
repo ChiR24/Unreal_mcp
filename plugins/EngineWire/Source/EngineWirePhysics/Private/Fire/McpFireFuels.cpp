@@ -132,6 +132,4 @@ bool FuelBed(int32 Number, FFuelBed& Out)
     Out.Waf = 1.83 / FMath::Loge((20.0 + 0.36 * A.DepthFt) / (0.13 * A.DepthFt));
     return true;
 }
-
-FString FuelName(int32 Number) { return Number >= 1 && Number <= 13 ? FString(Anderson13[Number - 1].Name) : FString(TEXT("not burnable")); }
 } // namespace McpFire

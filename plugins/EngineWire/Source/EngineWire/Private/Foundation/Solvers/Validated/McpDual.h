@@ -107,11 +107,6 @@ inline FDual Log(const FDual& A) { return DualDetail::Chain(A, std::log(A.V), 1.
 inline FDual Sin(const FDual& A) { return DualDetail::Chain(A, std::sin(A.V), std::cos(A.V)); }
 inline FDual Cos(const FDual& A) { return DualDetail::Chain(A, std::cos(A.V), -std::sin(A.V)); }
 inline FDual Atan(const FDual& A) { return DualDetail::Chain(A, std::atan(A.V), 1.0 / (1.0 + A.V * A.V)); }
-inline FDual Tanh(const FDual& A)
-{
-    const double T = std::tanh(A.V);
-    return DualDetail::Chain(A, T, 1.0 - T * T);
-}
 inline FDual Abs(const FDual& A) { return A.V < 0.0 ? -A : A; }
 inline FDual Pow(const FDual& A, double P) { return DualDetail::Chain(A, std::pow(A.V, P), P * std::pow(A.V, P - 1.0)); }
 
@@ -136,7 +131,6 @@ inline double Log(double A) { return std::log(A); }
 inline double Sin(double A) { return std::sin(A); }
 inline double Cos(double A) { return std::cos(A); }
 inline double Atan(double A) { return std::atan(A); }
-inline double Tanh(double A) { return std::tanh(A); }
 inline double Abs(double A) { return std::fabs(A); }
 inline double Pow(double A, double P) { return std::pow(A, P); }
 inline double Atan2(double Y, double X) { return std::atan2(Y, X); }

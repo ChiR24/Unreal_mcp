@@ -24,18 +24,6 @@ bool FMcpContainment::Build(const McpSpatial::FMesh& WorldMesh)
     return !Tree.IsEmpty();
 }
 
-double FMcpContainment::FractionInside(const McpSpatial::FMesh& Other, int32 SampleCount, double Threshold) const
-{
-    const TArray<FVector3d> Samples = McpSampleSurface(Other, SampleCount);
-    if (Samples.Num() == 0) return 0.0;
-    TArray<double> W;
-    W.SetNumZeroed(Samples.Num());
-    Tree.QueryMany(Samples, W);
-    int32 Inside = 0;
-    for (double V : W) Inside += FMath::Abs(V) >= Threshold ? 1 : 0;
-    return static_cast<double>(Inside) / Samples.Num();
-}
-
 double FMcpContainment::Distance(const FVector& WorldPoint) const
 {
     int32 Tri;

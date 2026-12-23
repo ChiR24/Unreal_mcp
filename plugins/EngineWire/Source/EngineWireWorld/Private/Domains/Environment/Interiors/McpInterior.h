@@ -197,8 +197,6 @@ FLayout Solve(const FLayoutSpec& Spec, const TArray<FCut>& Cuts = {}, const TArr
 void Aim(const FLayoutSpec& Spec, TArray<FPose>& Chosen);
 /** A rule of the model as the caller reads it: fit, doors, reach(Bed), relation(2) -> "Chair facing Desk". */
 FString Describe(const FLayoutSpec& Spec, const FString& Rule);
-/** The point a person stands at to use an item at Pose: half a walkway in front of its front face. */
-FVector2D FrontSpot(const FLayoutSpec& Spec, const FPose& Pose);
 
 // An item as compile_interior was asked for it, and where it ends.
 struct FAsked

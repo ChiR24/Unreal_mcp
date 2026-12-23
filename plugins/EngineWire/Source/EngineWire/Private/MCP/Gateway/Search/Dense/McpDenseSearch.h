@@ -39,8 +39,6 @@ EState GetState(FString* OutDetail = nullptr);
  *  otherwise. A record not encoded (an extension joined after warm-up) is 0. */
 bool Similarities(const FString& Query, const TArray<FMcpCapabilityRecord>& Records, TArray<float>& OutCosines);
 
-/** The request's own vector, for the tests (empty when the encoder is not loaded). */
-TArray<float> EncodeQuery(const FString& Query);
 /** Any text's vector and token ids, as the encoder makes them (no instruction prefix), for the tests. */
 TArray<float> EncodeText(const FString& Text, TArray<int32>* OutIds = nullptr);
 /** Waits up to Seconds for the warm-up to end (the tests): true once ready. */

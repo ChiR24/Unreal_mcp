@@ -253,11 +253,6 @@ bool Similarities(const FString& Query, const TArray<FMcpCapabilityRecord>& Reco
 	return true;
 }
 
-TArray<float> EncodeQuery(const FString& Query)
-{
-	return GetState() == EState::Ready ? QueryVector(Query) : TArray<float>();
-}
-
 TArray<float> EncodeText(const FString& Text, TArray<int32>* OutIds)
 {
 	FState& S = State();

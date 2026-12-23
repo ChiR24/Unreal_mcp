@@ -50,12 +50,13 @@ double FastWindingNumber::EvalNode(const Node& node, const Vec3& q) const
     return sum * fwn::InvFourPi;
 }
 
-double FastWindingNumber::QueryNode(int nodeIndex, const Vec3& q, Stats* stats) const
+double FastWindingNumber::Query(const Vec3& q) const
 {
+    if (nodes.empty()) return 0.0;
     // Iterative descent with a fixed stack: the tree is at most ~62 levels deep.
     int stack[128];
     int top = 0;
-    stack[top++] = nodeIndex;
+    stack[top++] = 0;
     double sum = 0.0;
     while (top > 0)
     {
@@ -64,7 +65,6 @@ double FastWindingNumber::QueryNode(int nodeIndex, const Vec3& q, Stats* stats) 
         if (dist > options.beta * node.radius && node.radius >= 0.0 && dist > 0.0)
         {
             sum += EvalNode(node, q);
-            if (stats) ++stats->farNodes;
             continue;
         }
         if (node.left < 0)
@@ -74,23 +74,12 @@ double FastWindingNumber::QueryNode(int nodeIndex, const Vec3& q, Stats* stats) 
                 const Tri& t = tris[order[i]];
                 sum += TriangleWinding(q, t.a, t.b, t.c);
             }
-            if (stats) stats->exactTris += static_cast<uint64_t>(node.count);
             continue;
         }
         stack[top++] = node.left;
         stack[top++] = node.right;
     }
     return sum;
-}
-
-double FastWindingNumber::Query(const Vec3& q) const
-{
-    return nodes.empty() ? 0.0 : QueryNode(0, q, nullptr);
-}
-
-double FastWindingNumber::QueryCounted(const Vec3& q, Stats& stats) const
-{
-    return nodes.empty() ? 0.0 : QueryNode(0, q, &stats);
 }
 
 double FastWindingNumber::QueryExact(const Vec3& q) const
@@ -146,13 +135,5 @@ double FastWindingNumber::NearestDistance(const Vec3& q, int& outTri, double& ou
         }
     }
     return outTri < 0 ? 1e300 : std::sqrt(best);
-}
-
-double FastWindingNumber::SignedDistance(const Vec3& q, double insideThreshold) const
-{
-    int tri;
-    double u, v, w;
-    const double d = NearestDistance(q, tri, u, v, w);
-    return Query(q) >= insideThreshold ? -d : d;
 }
 } // namespace ewspatial

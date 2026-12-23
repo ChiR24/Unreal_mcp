@@ -28,7 +28,7 @@ Editor-only UE 5.0-5.9 plugin, 19 modules. It owns the native `/mcp` HTTP/SSE se
 ## CROSS-SURFACE RULES
 - Both transports authorize through the pre-queue gate, enqueue into `UEngineWireSubsystem`, and resolve through the handler table in `Core/Subsystem/...HandlerRegistration.cpp`.
 - Native MCP tool metadata is generated from the TS capability records (`Private/MCP/Generated/`, `Private/MCP/Tools/McpGeneratedParentRegistry.cpp`); accepted calls dispatch back through the same queue.
-- A new behaviour needs a domain implementation, a route in the handler table, a capability record, and an integration case.
+- A new behaviour needs a domain implementation, a route in the handler table, a capability record, and an automation test.
 - Exactly one game-thread dequeuer drains the queue (`Public/McpQueueFairness.h`).
 - A capability id never becomes a metric label (`Core/Security/McpPrequeueGate.h`).
 - Use `McpSafeAssetSave`, `McpSafeLevelSave`, `McpSafeLoadMap` and the delete wrappers; never `UPackage::SavePackage()` directly.
@@ -48,6 +48,5 @@ Editor-only UE 5.0-5.9 plugin, 19 modules. It owns the native `/mcp` HTTP/SSE se
 ## VALIDATION
 ```bash
 npm run test:unit      # source-contract gates in tests/unit/plugin/
-npm run test:params
 node scripts/package-plugin.mjs <UnrealEngineRoot> /tmp/mcp-plugin-package
 ```

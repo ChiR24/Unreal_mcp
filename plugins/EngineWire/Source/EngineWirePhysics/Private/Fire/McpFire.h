@@ -42,7 +42,6 @@ inline constexpr int32 StepY[Dirs] = {0, 1, 1, 2, 1, 2, 1, 1, 0, -1, -1, -2, -1,
 
 /** One of the 13 Anderson fuel models' beds; false for any other number. */
 bool FuelBed(int32 Number, FFuelBed& Out);
-FString FuelName(int32 Number);
 
 /** The weather's axes: dead 1, 10 and 100 h and live herbaceous and woody moisture (fractions), the 20 ft wind (m/s)
  *  and the direction it blows toward (degrees, the level's yaw: 0 along +X, 90 along +Y). */

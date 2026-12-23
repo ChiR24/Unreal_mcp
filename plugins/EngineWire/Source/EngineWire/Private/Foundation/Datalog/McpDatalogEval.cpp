@@ -136,27 +136,10 @@ void FEngine::Evaluate(int32 Stratum)
 		}
 		Pending.Reset();
 	};
-	if (bProfiling)
-	{
-		RuleSeconds.SetNumZeroed(Rules.Num());
-		RuleEmitted.SetNumZeroed(Rules.Num());
-	}
-	// A rule's join and the landing of what it derived, timed when profiling.
-	const auto Timed = [&](int32 Index, TMap<int32, FRelation>& Into, TFunctionRef<void()> Fn)
-	{
-		const double T0 = bProfiling ? FPlatformTime::Seconds() : 0.0;
-		Fn();
-		const int32 Emitted = Pending.Num();
-		Land(Into);
-		if (bProfiling)
-		{
-			RuleSeconds[Index] += FPlatformTime::Seconds() - T0;
-			RuleEmitted[Index] += Emitted;
-		}
-	};
 	for (const int32 Index : Strata[Stratum])
 	{
-		Timed(Index, Frontier, [&]() { Join(Rules[Index], INDEX_NONE, nullptr, EView::Now, nullptr, Gather(Rules[Index].Head.Rel)); });
+		Join(Rules[Index], INDEX_NONE, nullptr, EView::Now, nullptr, Gather(Rules[Index].Head.Rel));
+		Land(Frontier);
 	}
 	// Each round spends its own making (RoundSteps) and a step for each literal it looks at for a delta.
 	while (Frontier.Num() > 0 && Spend(RoundSteps))
@@ -172,7 +155,8 @@ void FEngine::Evaluate(int32 Stratum)
 					? Frontier.Find(Literal.Rel) : nullptr;
 				if (Delta)
 				{
-					Timed(Index, Next, [&]() { Join(Rule, At, Delta, EView::Now, nullptr, Gather(Rule.Head.Rel)); });
+					Join(Rule, At, Delta, EView::Now, nullptr, Gather(Rule.Head.Rel));
+					Land(Next);
 				}
 			}
 		}

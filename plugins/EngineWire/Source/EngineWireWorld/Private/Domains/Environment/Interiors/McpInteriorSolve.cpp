@@ -27,12 +27,6 @@ FString Describe(const FLayoutSpec& Spec, const FString& Rule)
     return Rule;
 }
 
-FVector2D FrontSpot(const FLayoutSpec& Spec, const FPose& Pose)
-{
-    const FVector2D Front(FMath::Cos(Pose.Foot.Yaw), FMath::Sin(Pose.Foot.Yaw));
-    return Pose.Foot.Center + Front * (Pose.Foot.Half.X + 0.5 * Spec.Room.WalkwayCm);
-}
-
 namespace
 {
 FPose Read(const FBuilt& B, const FLayoutSpec& Spec, const McpCpSat::FResult& R, int32 I)

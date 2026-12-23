@@ -240,39 +240,4 @@ void McpDiscardNewWidget(UWidgetBlueprint* WidgetBP, UWidget* Widget)
     }
     Widget->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors | REN_NonTransactional | REN_DoNotDirty);
 }
-
-void ClearWidgetTreeForRebuild(UWidgetBlueprint* WidgetBP)
-{
-    if (!WidgetBP || !WidgetBP->WidgetTree)
-    {
-        return;
-    }
-    UWidgetTree* WidgetTree = WidgetBP->WidgetTree;
-    TArray<UWidget*> WidgetsToRemove;
-    WidgetTree->ForEachWidget([&WidgetsToRemove](UWidget* Widget) {
-        if (Widget)
-        {
-            WidgetsToRemove.Add(Widget);
-        }
-    });
-    for (UWidget* Widget : WidgetsToRemove)
-    {
-        if (Widget)
-        {
-            WidgetTree->RemoveWidget(Widget);
-        }
-    }
-    for (UWidget* Widget : WidgetsToRemove)
-    {
-        if (Widget)
-        {
-            Widget->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors | REN_NonTransactional);
-        }
-    }
-    WidgetTree->RootWidget = nullptr;
-#if MCP_HAS_WIDGET_VARIABLE_GUID_MAP
-    WidgetBP->WidgetVariableNameToGuidMap.Empty();
-#endif
-    UE_LOG(LogEngineWireSubsystem, Verbose, TEXT("ClearWidgetTreeForRebuild: Cleared %d widgets from tree"), WidgetsToRemove.Num());
-}
 }

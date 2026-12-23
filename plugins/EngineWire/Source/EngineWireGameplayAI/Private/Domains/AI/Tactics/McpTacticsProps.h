@@ -37,12 +37,6 @@ inline double Number(const UObject &Object, const TCHAR *Name) {
   const FProperty *P = Object.GetClass()->FindPropertyByName(Name);
   return P ? NumberAt(P, P->ContainerPtrToValuePtr<void>(&Object)) : 0;
 }
-// A field inside a struct field (FEnvDirection's DirMode), as a number.
-inline double NumberIn(const UObject &Object, const TCHAR *Struct, const TCHAR *Name) {
-  const FStructProperty *S = CastField<FStructProperty>(Object.GetClass()->FindPropertyByName(Struct));
-  const FProperty *P = S ? S->Struct->FindPropertyByName(Name) : nullptr;
-  return P ? NumberAt(P, P->ContainerPtrToValuePtr<void>(S->ContainerPtrToValuePtr<void>(&Object))) : 0;
-}
 inline UObject *ObjectAt(const FProperty *P, const void *Value) {
   const FObjectPropertyBase *O = CastField<FObjectPropertyBase>(P);
   return O ? O->GetObjectPropertyValue(Value) : nullptr;

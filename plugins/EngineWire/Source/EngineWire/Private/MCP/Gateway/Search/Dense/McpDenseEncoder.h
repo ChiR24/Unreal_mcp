@@ -18,9 +18,8 @@ public:
 	bool Load(const FString& Path, FString& OutError, FString* OutHash = nullptr);
 	bool IsLoaded() const { return Hidden > 0; }
 	int32 Dimensions() const { return Hidden; }
-	int32 MaxPositions() const { return Positions; }
 
-	/** The normalised [CLS] vector of Ids (a [CLS] ... [SEP] sequence, at most MaxPositions). Thread-safe: it reads
+	/** The normalised [CLS] vector of Ids (a [CLS] ... [SEP] sequence, at most Positions). Thread-safe: it reads
 	 *  the weights only. bParallel spreads each layer's rows and attention heads over the cores (a request, or a few
 	 *  pairs side by side); false runs on the calling thread alone (many records encoded side by side). Either way
 	 *  the vector is the same to the bit. */

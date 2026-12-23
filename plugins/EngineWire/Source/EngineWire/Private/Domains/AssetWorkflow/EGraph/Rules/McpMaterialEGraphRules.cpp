@@ -17,18 +17,6 @@ bool WidthIs(const FMcpEGraph& Graph, FMcpEClassId Class, FMcpEClassId Of)
 	return A > 0 && A == B;
 }
 
-bool NoLwc(const FMcpEGraph& Graph, std::initializer_list<FMcpEClassId> Classes)
-{
-	for (FMcpEClassId Class : Classes)
-	{
-		if (Graph.Data(Class).Flags & Lwc)
-		{
-			return false;
-		}
-	}
-	return true;
-}
-
 FMcpEClassId Splat(FMcpEGraph& Graph, double Value, int32 Width)
 {
 	if (Width == 1)

@@ -42,12 +42,6 @@ inline FString ResolveSiblingAssetPath(const FString& SourcePath, const FString&
     return (ParentDir.IsEmpty() || ParentDir == TEXT("/") ? FString(TEXT("/Game")) : ParentDir) / NameOrPath;
 }
 
-inline FString ExtractAssetName(const FString& Path)
-{
-    int32 LastSlash = INDEX_NONE;
-    return Path.FindLastChar('/', LastSlash) ? Path.Mid(LastSlash + 1) : Path;
-}
-
 // Label, name or path (case-insensitive) in the PIE world, else the editor world; while PIE runs, also a role
 // ResolveRuntimeRole names (PlayerPawn, PlayerController, GameMode ...).
 ENGINEWIRE_API AActor* FindActorByName(const FString& ActorName);
