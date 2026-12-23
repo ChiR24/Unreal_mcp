@@ -62,6 +62,8 @@ struct FKept {
     }
     return true;
   }
+  // True when the write left the class default holding what it held before it: the last compile gave it the value.
+  bool Unchanged() const { return Property->Identical(Value, Property->ContainerPtrToValuePtr<void>(CDO)); }
 };
 
 bool IsReal(const FProperty *Property) { return Property->IsA<FDoubleProperty>() || Property->IsA<FFloatProperty>(); }
@@ -115,11 +117,33 @@ FString ExactText(const FProperty *Property, void *Value, bool &bExact) {
   bExact = false;
   return FString();
 }
+
+// The text a compile rebuilds Value's default from: exact for reals and structs of them, else the engine's own export.
+FString VariableDefaultTextOf(const FProperty *Property, void *Value) {
+  bool bExact = true;
+  FString Text = ExactText(Property, Value, bExact);
+  if (!bExact) {
+    Text.Reset();
+    MCP_PROPERTY_EXPORT_TEXT(Property, Text, Value, nullptr, nullptr, PPF_None);
+  }
+  return Text;
+}
 } // namespace
+
+FString McpNewVariableDefaultText(UBlueprint *Blueprint, FName VarName, const TSharedPtr<FJsonValue> &Value) {
+  UClass *Skeleton = Blueprint ? Blueprint->SkeletonGeneratedClass.Get() : nullptr;
+  FProperty *Property = Skeleton ? Skeleton->FindPropertyByName(VarName) : nullptr;
+  UObject *SkeletonDefaults = Property ? Skeleton->GetDefaultObject() : nullptr;
+  FString Text, Error;
+  if (!SkeletonDefaults || McpJsonScalarToString(Value, Text) || !ApplyJsonValueToProperty(SkeletonDefaults, Property, Value, Error)) {
+    return FString();
+  }
+  return VariableDefaultTextOf(Property, Property->ContainerPtrToValuePtr<void>(SkeletonDefaults));
+}
 
 bool McpWriteVariableDefault(UBlueprint *Blueprint, FName VarName,
                              const TSharedPtr<FJsonValue> &Value,
-                             FString &OutError, const TCHAR **OutCode) {
+                             FString &OutError, const TCHAR **OutCode, bool *bOutWaits) {
   UObject *CDO = Blueprint && Blueprint->GeneratedClass
                      ? Blueprint->GeneratedClass->GetDefaultObject()
                      : nullptr;
@@ -134,7 +158,8 @@ bool McpWriteVariableDefault(UBlueprint *Blueprint, FName VarName,
   const TArray<UObject *> Followers = McpPropertyCdoPropagation::CollectFollowers(CDO, VarName.ToString());
   const FKept Kept(Property, CDO);
   FString Text;
-  if (McpJsonScalarToString(Value, Text)) {
+  const bool bScalar = McpJsonScalarToString(Value, Text);
+  if (bScalar) {
     // Empty text is the zero value. The compiler skips an empty default and keeps the class default object's value,
     // so it is cleared there: a String set to "" before would have kept its old text.
     if (Text.IsEmpty()) {
@@ -149,16 +174,24 @@ bool McpWriteVariableDefault(UBlueprint *Blueprint, FName VarName,
     if (!ApplyJsonValueToProperty(CDO, Property, Value, OutError)) {
       return false;
     }
-    bool bExact = true;
-    Text = ExactText(Property, Property->ContainerPtrToValuePtr<void>(CDO), bExact);
-    if (!bExact) {
-      Text.Reset();
-      MCP_PROPERTY_EXPORT_TEXT(Property, Text, Property->ContainerPtrToValuePtr<void>(CDO), nullptr, nullptr, PPF_None);
-    }
+    Text = VariableDefaultTextOf(Property, Property->ContainerPtrToValuePtr<void>(CDO));
   }
   const TArray<UObject *> Changed = Changing(CDO, Property, Followers);
   if (Kept.Refuses(Changed, OutError, OutCode)) {
     return false;
+  }
+  if (!bScalar) {
+    const FString &Pending = Blueprint->NewVariables[Index].DefaultValue;
+    // The last compile built the class default and every copy with this value already (a new variable's, from the text
+    // McpNewVariableDefaultText gave it): nothing to carry or compile again. A full compile empties the variable's
+    // DefaultValue once the class default holds it, so the class default's value before the write is what shows it; a
+    // text still waiting for a compile is kept only when it is this value.
+    if (Changed.IsEmpty() && Kept.Unchanged() && (Pending.IsEmpty() || Pending.Equals(Text, ESearchCase::CaseSensitive))) {
+      return true;
+    }
+    if (bOutWaits) {
+      *bOutWaits = true;
+    }
   }
   Blueprint->NewVariables[Index].DefaultValue = Text;
   FollowDefault(CDO, Property, Changed);
@@ -168,11 +201,11 @@ bool McpWriteVariableDefault(UBlueprint *Blueprint, FName VarName,
 bool McpApplyVariableDefault(UBlueprint *Blueprint, FName VarName,
                              const TSharedPtr<FJsonValue> &Value,
                              FString &OutError, const TCHAR **OutCode) {
-  if (!McpWriteVariableDefault(Blueprint, VarName, Value, OutError, OutCode)) {
+  bool bWaits = false;
+  if (!McpWriteVariableDefault(Blueprint, VarName, Value, OutError, OutCode, &bWaits)) {
     return false;
   }
-  FString Scalar;
-  if (!McpJsonScalarToString(Value, Scalar)) {
+  if (bWaits) {
     FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
     McpSafeCompileBlueprint(Blueprint);
   }

@@ -538,6 +538,29 @@
                     "elevated"
                   ]
                 }
+              },
+              "heldCallers": {
+                "type": "string",
+                "enum": [
+                  "confined",
+                  "refused"
+                ]
+              },
+              "heldRefusedActions": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "heldRefusedParams": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
               }
             },
             "required": [

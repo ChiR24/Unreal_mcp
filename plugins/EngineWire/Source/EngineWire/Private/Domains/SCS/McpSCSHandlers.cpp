@@ -6,12 +6,14 @@
 #include "Domains/SCS/McpSCSSupport.h"
 
 #include "Foundation/BridgeHelpers/Blueprints/McpBPActorBinding.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpPropCdoComponents.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 
 #include "UObject/UnrealType.h"
 #include "GameFramework/Actor.h"
+#include "Components/PrimitiveComponent.h"
 #include "Components/SceneComponent.h"
 #include "Editor.h"
 #include "Engine/Blueprint.h"
@@ -37,12 +39,28 @@ void EnableLoadOverlapsForBuoyancy(UBlueprint *Blueprint) {
   }
   TArray<UObject *> Instances;
   CDO->GetArchetypeInstances(Instances);
-  McpEnableWaterOverlaps(CDO);
+  // A copy placed in a level outside a held caller's paths is not this call's to change: it keeps what it has, and the
+  // class default keeps its own while such a copy still follows it (left holding the old value under a new default, it
+  // would read as an override from then on). Writing it dirtied that level outside the compile, with no undo step the
+  // write barrier could take back. The caller's own copies are set either way.
+  const UPrimitiveComponent *DefaultRoot = Cast<UPrimitiveComponent>(CDO->GetRootComponent());
+  bool bOutsideFollows = false;
   for (UObject *Instance : Instances) {
     AActor *Actor = Cast<AActor>(Instance);
-    if (IsValid(Actor)) {
-      McpEnableWaterOverlaps(Actor);
+    if (!IsValid(Actor)) {
+      continue;
     }
+    if (!McpPropertyCdoComponents::ReachesOutsideCaller({Actor})) {
+      McpEnableWaterOverlaps(Actor);
+      continue;
+    }
+    const UPrimitiveComponent *Root = Cast<UPrimitiveComponent>(Actor->GetRootComponent());
+    bOutsideFollows = bOutsideFollows ||
+                      (!CDO->bGenerateOverlapEventsDuringLevelStreaming && !Actor->bGenerateOverlapEventsDuringLevelStreaming) ||
+                      (DefaultRoot && Root && !DefaultRoot->GetGenerateOverlapEvents() && !Root->GetGenerateOverlapEvents());
+  }
+  if (!bOutsideFollows) {
+    McpEnableWaterOverlaps(CDO);
   }
 }
 }

@@ -175,7 +175,7 @@ describe('a folder delete reports as it goes', () => {
   });
 
   it('passes the progress and the rest of the request from the delete handler', () => {
-    const handler = code('Private/Domains/AssetWorkflow/Operations/McpAssetAssetMutation.cpp');
+    const handler = code('Private/Domains/AssetWorkflow/Operations/Delete/McpAssetDelete.cpp');
     expect(handler).toContain('McpSafeOperations::McpSafeDeleteFolder(SafePath, &Remaining, Report, DeleteSet)');
     expect(handler).toMatch(/SendProgressUpdate\(RequestId, \(PathIndex \+ Percent \/ 100\.0f\) \* 100\.0f \/ Total,/u);
   });

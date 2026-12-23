@@ -81,6 +81,10 @@ FMcpAuthorizationDecision AuthorizeWithDemand(
 		McpCapabilityAuthorization::CheckScope(Principal, Demand);
 	if (!Decision.bAllowed) return Decision;
 
+	// Before consent, so a caller held to paths is never asked to consent to what it may not run.
+	Decision = McpCapabilityAuthorization::CheckHeldCallers(Principal, Demand);
+	if (!Decision.bAllowed) return Decision;
+
 	const FMcpAuthorizationGrant Grant = ReadGrant(Request.Consent);
 	// A consent window the user opened stands in for an explicit-consent call's grant (McpConsentWindows.h).
 	const FMcpConsentWindowUse Window = Grant.bConsentPresent ? FMcpConsentWindowUse()
@@ -108,7 +112,7 @@ FMcpAuthorizationDecision AuthorizeWithDemand(
 	if (!Decision.bAllowed) return Decision;
 
 	// Another agent's lease on what this write names (Core/Swarm/McpLeases.h); reads and the lease call itself pass.
-	const FString Leased = Demand.RequiredScope == EMcpCapabilityScope::Read || Demand.CapabilityId == TEXT("system_control.lease") ? FString() : McpLeases::Refusal(Principal.Identity, Request.Payload);
+	const FString Leased = Demand.RequiredScope == EMcpCapabilityScope::Read || Demand.CapabilityId == TEXT("system_control.lease") ? FString() : McpLeases::Refusal(Principal, Request.Payload);
 	if (!Leased.IsEmpty())
 	{
 		Decision = FMcpAuthorizationDecision::Deny(TEXT("LEASE_HELD"), Leased);

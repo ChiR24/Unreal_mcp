@@ -12,7 +12,7 @@ bool HandleStructMemberEditActions(UEngineWireSubsystem& Bridge, const FString& 
         FString Position = GetJsonStringField(Payload, TEXT("position"));
         bool bSave = GetJsonBoolField(Payload, TEXT("save"), true);
 
-        UUserDefinedStruct* S = LoadStructOrReply(Bridge, RequestId, RequestingSocket, StructPath);
+        UUserDefinedStruct* S = LoadStructForEditOrReply(Bridge, RequestId, RequestingSocket, StructPath);
         if (!S)
         {
             return true;
@@ -83,7 +83,7 @@ bool HandleStructMemberEditActions(UEngineWireSubsystem& Bridge, const FString& 
 
         if (StructPath.IsEmpty() || !DefaultVal) { Bridge.SendAutomationError(RequestingSocket, RequestId, TEXT("Missing required parameter: structPath or defaultValue"), TEXT("MISSING_PARAMETER")); return true; }
 
-        UUserDefinedStruct* S = LoadStructOrReply(Bridge, RequestId, RequestingSocket, StructPath);
+        UUserDefinedStruct* S = LoadStructForEditOrReply(Bridge, RequestId, RequestingSocket, StructPath);
         if (!S) { return true; }
 
         FGuid G;
@@ -130,7 +130,7 @@ bool HandleStructMemberEditActions(UEngineWireSubsystem& Bridge, const FString& 
         FString StructPath = GetJsonStringField(Payload, TEXT("structPath"));
         bool bSave = GetJsonBoolField(Payload, TEXT("save"), true);
 
-        UUserDefinedStruct* S = LoadStructOrReply(Bridge, RequestId, RequestingSocket, StructPath);
+        UUserDefinedStruct* S = LoadStructForEditOrReply(Bridge, RequestId, RequestingSocket, StructPath);
         if (!S) { return true; }
 
         FGuid G;

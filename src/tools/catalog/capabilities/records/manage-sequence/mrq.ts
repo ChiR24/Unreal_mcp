@@ -196,7 +196,7 @@ export const MRQ_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildRecord({
     id: 'sequence.mrq.cancel_render', action: 'cancel_render', family: F, domain: D,
-    summary: 'Stop the Movie Render Queue render that is running, as the queue window\'s Stop does: every job is cancelled, frames already written stay on disk, and the sequence gets back the state the render held it in. Runs while the render\'s Play session does.',
+    summary: 'Stop the Movie Render Queue render that is running, as the queue window\'s Stop does: every job is cancelled, frames already written stay on disk, and the sequence gets back the state the render held it in. Runs while the render\'s Play session does. A caller held to paths stops only a render its own start_render began; asked while another caller\'s render runs, it is answered MRQ_NOT_RENDERING as when none does.',
     topics: ['cancel render', 'stop render', 'stop the movie render'],
     whenToUse: ['A render runs with the wrong settings or range and should stop now.', 'save_all or restart_editor answered RENDER_IN_PROGRESS and cannot wait for the render.'],
     whenNotToUse: ['No render is running (MRQ_NOT_RENDERING).'],

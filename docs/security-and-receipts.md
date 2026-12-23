@@ -232,13 +232,34 @@ spreads past what it names refuses before changing anything when the spread
 leaves the prefixes (`recompile_struct` with a user of the struct elsewhere; a
 write to a Blueprint's default or component template, by `set_property`,
 `edit_variable` `set_default` or `edit_scs` `set_property` and `set_transform`,
-or a new variable's `defaultValue`, that would change copies placed in a level
-outside them that still follow it, and for `set_property` a Blueprint made from
-it there; `set_transform` counts only the fields it changes; a `modify_scs`
-batch that edits a component's values, and an `add_scs_component` with a
-transform or properties, while any copy is placed in a level outside them), and
-`save_all` leaves another prefix's dirty packages unsaved, counted but not
-named.
+or a behaviour recipe's new default for a variable the Blueprint already has,
+that would change copies placed in a level outside them that still follow it,
+and for `set_property` and the recipe a Blueprint made from it there;
+`set_transform`, and each edit in a `modify_scs` batch, count only the fields
+they change, a field set twice in one edit once, by the value it had before; a
+second edit of one component in a batch, whatever name it uses for it, or of one
+the batch adds, counts any copy outside; a placement or a non-empty `properties` object on a component that
+`modify_scs` or `add_scs_component` adds, while any copy is placed in a level
+outside them, since every copy has the new component by the time those are
+written; a mesh or material given as a component is added goes on its template
+before the compile, on both routes, so it is no such write; an add that finds the
+component an earlier one of the batch made is refused by itself). Adding, attaching,
+reparenting and removing a component change only the class, which each copy
+takes as it is rebuilt, and the overlap setting such an edit gives the copies of
+a Blueprint that floats is left as it is on a copy outside the prefixes (and on
+the class default while such a copy follows it). A new variable's
+`defaultValue`, an object or array (`{x,y,z}`, a list) as much as text, goes in
+with the variable before the compile that adds it, so each copy takes it as it
+is rebuilt and nothing is written to a copy afterwards. `save_all` leaves
+another prefix's dirty packages unsaved, counted but not named. A delete cannot
+be undone, so it is judged before it runs: a path-restricted caller never
+deletes an asset, folder or level that content outside its prefixes still uses,
+force or not (`manage_asset` `delete`, `delete_enum`, `delete_struct`,
+`manage_level` `delete`, and the duplicate an import cleanup replaces; the
+delete wrappers `McpDeleteAssetAndFile` and `McpSafeDeleteFolder` refuse it too,
+whatever calls them). The asset is kept, and its users there are given as one
+`[outside this caller's paths]`, never named or counted (`delete_struct` lists
+none).
 
 What a path-restricted caller is told is held to its prefixes as well, on both
 routes (`McpReplyScope`, in the one funnel every reply leaves through, after the
@@ -293,10 +314,19 @@ came and went since its last call is its own work's, and is told no
 config-named package of another team. Whether another team's package exists is
 not its to learn, and the registry drops a deleted package's referencers' edges
 to it, so a reference of its own to one is left out of its facts, on the
-incremental engine and on clingo alike: it is never reported broken or counted,
-and the package is never looked up or read again, so its being made or deleted
-changes none of the caller's facts, counts or findings, a forced rebuild's
-included. A pagination `cursor` carries the folder
+incremental engine and on clingo alike: no `dep`, `soft` or `exists` fact names
+it, `hardReferences` and `softReferences` count only references to packages
+inside its prefixes and the engine's own, it is never reported broken, and the
+package is never looked up or read again, so its being made or deleted changes
+none of the caller's facts, counts or findings, a forced rebuild's included.
+The open level's facts are held the same way: an actor of its own that uses
+another team's Blueprint, mesh or material gets no `uses` fact for it, its
+`actor` fact gives the nearest class above it inside the prefixes or the
+engine's own (which follows that Blueprint's own parents), and no `cls` or `parent` fact names a class in another team's
+package. `generate_report`'s `unreferenced` report likewise counts only
+referencers inside the caller's prefixes, so its own asset that only another
+team uses is listed whether or not that team still uses it (a delete keeps it,
+as above). A pagination `cursor` carries the folder
 it continues, which the gate cannot read: one into a folder outside the prefixes
 is refused with `PATH_NOT_PERMITTED`.
 
@@ -337,10 +367,11 @@ failure keeps its own code; a success says it in its `warnings`.
 Within a level the caller is given, each actor is judged by its own level's
 map: another team's streamed sublevel or Level Instance keeps its actors out of
 the actor list, the selection, `get_scene_stats` and `get_performance_stats`.
-A preview world (an asset editor's, the Blueprint editor's, a thumbnail's) is
-never given to such a caller and is never given as the reason a call failed,
-so an SCS edit or a call made while an asset editor is open is answered as for
-any other caller. A `game_viewport` screenshot captures only a running game the
+A preview world (an asset editor's, the Blueprint editor's, a thumbnail's), or
+one the navigation probe keeps for itself, is never given to such a caller and
+is never given as the reason a call failed, so an SCS edit or a call made while
+an asset editor is open is answered as for any other caller. A `game_viewport`
+screenshot captures only a running game the
 caller is given, never the engine's game viewport in its place. An edit made in
 the editor (making a cloth, flesh, groom binding, Geometry Collection, sim
 cache or replay, opening a USD stage) answers `PIE_ACTIVE` only while Play
@@ -353,9 +384,11 @@ tells the editor of the change as the engine's own clear does. `get_editor_focus
 Blueprint editors whose asset lies inside the prefixes or is the engine's own
 (`/Engine` content), as every held read gives it.
 `ensure_single_sky_light` counts every sky light in the level, since their
-light adds up, but names and keeps only the caller's, and refuses
-(`PATH_NOT_PERMITTED`) to change the level's one sky light when it lies
-outside.
+light adds up, but names and keeps only the caller's. When the level's one sky
+light lies outside, a call with no `name` and no `recapture` succeeds with it
+counted (`outsideCallerPaths: 1`) and not named; one that would write to it, a
+`name` asked for (whatever its label already is, so no guess learns it) or a
+`recapture`, is refused (`PATH_NOT_PERMITTED`) before anything changes.
 
 A Play session copies the level open in the editor, so the same rule holds for
 the session itself (`McpPlayGuard`, called in both dispatch entries before any
@@ -416,9 +449,12 @@ console_command's `log`, an import's failure reason and a level save's refusal
 reason hold only the lines the caller's own call logged that it may read, so
 another thread's lines are left out of them. A path-restricted caller runs only
 console variables (read or set) and the display commands `stat`, `show` and
-`viewmode`; what such a command prints itself, console_command's `output`, is
-judged line by line the same way, since a variable's value or its history can
-name another team's asset by a bare name.
+`viewmode`, though never a `stat` verb that writes, reads or ends a stats file or
+switches the stats system for every caller (`startfile`, `stopfile`, `testfile`,
+a dump, `testdisable`, `toggledebug`, `namedmarker`; `show_stats` takes none of
+them as a stat group either); what such a command prints itself,
+console_command's `output`, is judged line by line the same way, since a
+variable's value or its history can name another team's asset by a bare name.
 The Blueprint runtime errors a reply quotes (`playtest`'s message and verdict,
 `explore_level`'s findings, `runtime_report`, the warnings a reply carries) keep
 the level (or package) of the object behind each hit. A path-restricted caller
@@ -456,6 +492,37 @@ on an empty history still finds a reset that took its steps
 (`UNDO_HISTORY_CLEARED`). Scripts (`run_script`) run one at a time across
 callers, so one script's steps never stand in the way of another's rollback,
 and a failed script is offered for deletion only the assets its own run made.
+
+A capability that changes something and names no content path has nothing for
+the path checks to see, so its record says what a path-restricted caller may do
+with it (`policy.heldCallers`, from `records/held-callers.ts`). `refused`: it acts
+on the whole editor or project, such as the project's settings and config files,
+plugins and the `.uproject`, code, tests, builds and other processes, restarting
+the editor, the tools every caller sees, files outside content that every caller
+shares, or other callers' sessions, tasks and records. The pre-queue gate refuses
+it with `PATH_NOT_PERMITTED` before it is queued, on both routes and for a
+script's steps, before consent is asked. `confined`: what it changes stays the
+caller's own (its content, a level open in the editor that is its own, console
+variables and the viewport, state kept per caller), except the folded actions
+and parameters its record still lists (`heldRefusedActions`,
+`heldRefusedParams`): `configure_editor`'s preferences save the editor's
+preferences, `configure_upscaler` with `persist` writes `DefaultEngine.ini`. A
+folded action is looked up by the name the server resolved for the call, or the
+one the family's selector picks, never by a field the client controls. A record
+without the field (an extension's, from before it) is refused when it changes
+something and declares no content path. Live Coding and Module console commands,
+which compile or load native code, are refused to such a caller as they are to a
+remote app, and it lists and closes only the consent windows opened for it.
+`audit_save_games` audits only its own SaveGame classes: the slots in
+`Saved/SaveGames` are every caller's, so asking for the `files` check is refused.
+It leases folders and assets by path, never an actor label, which names actors in
+every level. Of another caller's leases it is shown only the targets inside its
+paths or a folder above them, with no holder or note; a lease wholly outside its
+paths is neither listed nor counted, and a write refused under a lease is told
+only the lease's id and time left.
+It stops only a Movie Render Queue render its own `start_render` began (asked
+while another caller's runs, it is answered as when none does), and its run of a
+recipe does not stamp the recipe file, which is every caller's.
 
 A file a caller places on disk (a report, a screenshot, a thumbnail, an
 environment snapshot, a heightmap, an exported object, capture passes) is

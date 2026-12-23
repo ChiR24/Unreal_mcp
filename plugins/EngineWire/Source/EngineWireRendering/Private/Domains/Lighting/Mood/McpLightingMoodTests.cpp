@@ -79,6 +79,13 @@ bool FMcpLightingMoodTest::RunTest(const FString &) {
   TestFalse(TEXT("no 31st of February"), ReadSpec(Ask(TEXT("{\"mood\":\"dawn\",\"date\":\"2026-02-31\"}")), Bad, Why));
   TestFalse(TEXT("a view needs both halves"), ReadSpec(Ask(TEXT("{\"mood\":\"dawn\",\"viewLocation\":[0,0,100]}")), Bad, Why));
   TestFalse(TEXT("a ratio below 1"), ReadSpec(Ask(TEXT("{\"mood\":\"dawn\",\"lightingRatio\":0.5}")), Bad, Why));
+
+  // Only true or a name asks to keep a look (every compiler's keepLook): what the gate lets a held caller send keeps none.
+  for (const TCHAR *None : {TEXT("{}"), TEXT("{\"keepLook\":null}"), TEXT("{\"keepLook\":false}"), TEXT("{\"keepLook\":[]}"), TEXT("{\"keepLook\":{}}")}) {
+    TestFalse(FString::Printf(TEXT("%s asks to keep no look"), None), AsksToKeepLook(Ask(None)));
+  }
+  TestTrue(TEXT("keepLook true asks to keep one"), AsksToKeepLook(Ask(TEXT("{\"keepLook\":true}"))));
+  TestTrue(TEXT("so does a name"), AsksToKeepLook(Ask(TEXT("{\"keepLook\":\"Mood_dawn\"}"))));
   return true;
 }
 #endif
