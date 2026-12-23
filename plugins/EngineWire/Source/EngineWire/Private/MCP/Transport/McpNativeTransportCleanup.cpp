@@ -106,7 +106,7 @@ void FMcpNativeTransport::CleanupStaleRequests()
 	for (const TPair<FString, double>& Entry : Expired)
 	{
 		const FString& Id = Entry.Key;
-		UE_LOG(LogMcpNativeTransport, Warning, TEXT("SSE request %s timed out after %.0f seconds"), *Id, Entry.Value);
+		UE_CLOG(!Cancelled.Contains(Id), LogMcpNativeTransport, Warning, TEXT("SSE request %s timed out after %.0f seconds"), *Id, Entry.Value);
 		TSharedPtr<FJsonObject> Data = MakeShared<FJsonObject>();
 		if (Subsystem && Subsystem->TryCancelWaitingAutomationRequest(Id))
 		{
