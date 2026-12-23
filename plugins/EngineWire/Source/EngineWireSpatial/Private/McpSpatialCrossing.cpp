@@ -32,7 +32,7 @@ TArray<TPair<int32, int32>> CrossingTriangles(const FMesh& Mesh, double WeldTole
             Welded.indices.insert(Welded.indices.end(), {C[0], C[1], C[2]});
             Original.Add(T / 3);
         }
-        for (const std::pair<int32_t, int32_t>& P : ewspatial::FindSelfIntersections(Welded, static_cast<size_t>(FMath::Max(1, MaxPairs)), Guard::ParallelFor, Stop))
+        for (const std::pair<int32_t, int32_t>& P : ewspatial::FindSelfIntersections(Welded, static_cast<size_t>(FMath::Max(1, MaxPairs)), Guard::ParallelFor, Stop, WeldTolerance))
         {
             Out.Add({Original[P.first], Original[P.second]});
         }

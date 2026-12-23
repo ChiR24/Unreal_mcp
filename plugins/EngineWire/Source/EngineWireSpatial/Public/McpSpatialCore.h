@@ -98,13 +98,14 @@ struct FResult
     double Seconds = 0.0;
 };
 
-/** Measures the mesh: holes, fins, flipped faces, repeats, shells, volume, genus, optionally crossing triangles. Once Stop
+/** Measures the mesh: holes, fins, flipped faces, repeats, shells, volume, genus, optionally the triangles that cross by
+ *  more than WeldTolerance. Once Stop
  *  is set the weld, the edge pass and the crossing sweep end where they are, and the answer carries ErrorCode CANCELLED. */
 ENGINEWIRESPATIAL_API FTopology Analyze(const FMesh& Mesh, double WeldTolerance, bool bCheckSelfIntersections, const std::atomic<bool>* Stop = nullptr);
 
 /**
- * The pairs of triangles that cross each other (sharing no corner once positions within WeldTolerance are welded), by
- * the mesh's own triangle indices, at most MaxPairs. The same BVH sweep and exact test Analyze counts with. Once Stop is
+ * The pairs of triangles that cross each other by more than WeldTolerance (sharing no corner once positions within it are
+ * welded), by the mesh's own triangle indices, at most MaxPairs. The same BVH sweep and exact test Analyze counts with. Once Stop is
  * set the weld and the sweep end where they are and nothing is returned: a caller that passes Stop checks it before
  * taking an empty answer for "nothing crosses".
  */

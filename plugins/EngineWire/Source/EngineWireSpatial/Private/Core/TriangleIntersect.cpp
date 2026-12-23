@@ -124,7 +124,7 @@ bool CrossBeyond(const Mesh& mesh, size_t a, size_t b, double epsilon)
 }
 } // namespace
 
-std::vector<std::pair<int32_t, int32_t>> FindSelfIntersections(const Mesh& mesh, size_t maxPairs, const ParallelForFn& parallelFor, StopFlag stop)
+std::vector<std::pair<int32_t, int32_t>> FindSelfIntersections(const Mesh& mesh, size_t maxPairs, const ParallelForFn& parallelFor, StopFlag stop, double depth)
 {
     CheckStop(stop);
     const size_t n = mesh.NumTris();
@@ -142,7 +142,7 @@ std::vector<std::pair<int32_t, int32_t>> FindSelfIntersections(const Mesh& mesh,
     CheckStop(stop);
     double scale = 0.0;
     for (const Vec3& p : mesh.positions) scale = std::max(scale, std::max(std::fabs(p.x), std::max(std::fabs(p.y), std::fabs(p.z))));
-    const double epsilon = 1e-12 * scale; // Manifold's precision (kPrecision of the largest coordinate)
+    const double epsilon = std::max(depth, 1e-12 * scale); // at least Manifold's precision (kPrecision of the largest coordinate)
     std::vector<std::pair<int32_t, int32_t>> pairs;
     std::mutex lock;
     std::atomic<size_t> found{0};

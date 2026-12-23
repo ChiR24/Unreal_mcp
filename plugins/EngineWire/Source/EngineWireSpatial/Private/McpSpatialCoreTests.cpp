@@ -75,6 +75,15 @@ bool FMcpSpatialCoreTest::RunTest(const FString& Parameters)
     const McpSpatial::FTopology Crossed = McpSpatial::Analyze(Two, 1e-6, true, &Stop);
     TestTrue(TEXT("left clear, Analyze counts the crossing faces"), Crossed.ErrorCode.IsEmpty() && Crossed.SelfIntersections > 0);
     TestTrue(TEXT("the scan names them"), McpSpatial::CrossingTriangles(Two, 1e-6, 100000, &Stop).Num() > 0);
+    // A block standing on the cube, its corners rounded a hair into the top: a touch. Sunk in deeper than the weld it crosses.
+    for (const double Sunk : {1e-5, 1e-2})
+    {
+        McpSpatial::FMesh Standing = Cube();
+        for (int32 V = 0; V < 8; ++V) Standing.Positions.Add(Standing.Positions[V] * 0.3 + FVector3d(20.0, 25.0, 100.0 - Sunk));
+        for (int32 I = 0; I < 36; ++I) Standing.Indices.Add(Standing.Indices[I] + 8);
+        TestEqual(TEXT("a crossing no deeper than the weld is a touch"), McpSpatial::Analyze(Standing, 1e-4, true).SelfIntersections > 0, Sunk > 1e-4);
+        TestEqual(TEXT("to the scan as well"), McpSpatial::CrossingTriangles(Standing, 1e-4).Num() > 0, Sunk > 1e-4);
+    }
     TestTrue(TEXT("and the tree is built"), Halted.Build(Two.Positions, Two.Indices, 2.0, 2, &Stop) && !Halted.IsEmpty());
     // The exact repair unions the two within MaxOutputTriangles, refused before the union runs when they cross too much.
     McpSpatial::FRepairOptions Bounded;

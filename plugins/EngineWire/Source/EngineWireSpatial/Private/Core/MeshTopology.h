@@ -59,10 +59,14 @@ TopologyReport AnalyzeTopology(const Mesh& mesh, double weldTolerance, bool chec
 std::vector<int32_t> WeldPositions(const std::vector<Vec3>& positions, double tolerance, std::vector<Vec3>& outPositions,
                                    StopFlag stop = nullptr);
 
-/** Pairs of triangles (sharing no corner) that cross by more than Manifold's precision, at most maxPairs. */
+/**
+ * Pairs of triangles (sharing no corner) that cross by more than depth, and by more than Manifold's precision, at most
+ * maxPairs. depth is the caller's weld tolerance: corners that close count as one place, so a crossing no deeper is a touch.
+ * An asset keeps its corners as floats, and that rounding alone pushes a corner lying on a face through it.
+ */
 std::vector<std::pair<int32_t, int32_t>> FindSelfIntersections(const Mesh& mesh, size_t maxPairs,
                                                                const ParallelForFn& parallelFor = SerialFor,
-                                                               StopFlag stop = nullptr);
+                                                               StopFlag stop = nullptr, double depth = 0.0);
 
 /** Whether two triangles cross: their intersection is more than a touch along the boundaries. Exact on doubles. */
 bool TrianglesIntersect(const Vec3& a0, const Vec3& a1, const Vec3& a2, const Vec3& b0, const Vec3& b1, const Vec3& b2);

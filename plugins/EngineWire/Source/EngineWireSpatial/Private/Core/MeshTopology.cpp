@@ -221,7 +221,7 @@ TopologyReport AnalyzeTopology(const Mesh& input, double weldTolerance, bool che
         clean.positions = mesh.positions;
         for (size_t t = 0; t < r.triangles; ++t)
             if (usable[t]) clean.indices.insert(clean.indices.end(), {mesh.indices[t * 3], mesh.indices[t * 3 + 1], mesh.indices[t * 3 + 2]});
-        r.selfIntersections = FindSelfIntersections(clean, 100000, parallelFor, stop).size();
+        r.selfIntersections = FindSelfIntersections(clean, 100000, parallelFor, stop, weldTolerance).size();
         r.selfIntersectionsChecked = true;
     }
     return r;
