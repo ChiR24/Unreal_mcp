@@ -82,6 +82,7 @@ Plugin-side changes since the `v0.6.1-beta-c` tag. The server-side view, with ev
 - **Path limits** (`Foundation/HandlerUtils/McpHandlerUtilsWorlds.cpp`): a world the plugin keeps for itself in the transient package (the navigation probe's) is withheld without being counted as the open level.
 - **Material batches** (`Domains/MaterialAuthoring/Properties/McpMatSetMatEnum.cpp`): `FinishPropertyEdit` leaves the save of a batch step to the batch, as it leaves the recompile. Test `EngineWire.MaterialAuthoring.BatchSavesOnce`.
 - **Output files** (`Domains/SystemControl/McpSystemOutputFiles.cpp`): `OutputRoots` holds `Saved/Profiling`, where CSV captures, stats files and Insights traces go.
+- **Reply ceiling, script remainder, refused steps**: `McpExecuteBudget::Of` holds the ceiling to its bounds; `McpScript::Apply` has `%` (from 0 up to the divisor); `McpRefusalMessageForReply` reads a pointer that stands beside `typedError`.
 
 ## [0.6.1-beta-c] - 2026-12-18
 

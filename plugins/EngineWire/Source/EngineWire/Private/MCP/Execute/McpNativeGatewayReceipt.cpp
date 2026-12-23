@@ -257,9 +257,13 @@ FString McpRefusalMessageForReply(const TSharedPtr<FJsonObject>& Refusal)
 	FString Message = McpReceiptMessage(Refusal);
 	const TSharedPtr<FJsonObject>* Typed = nullptr;
 	FString Pointer;
+	// A schema refusal carries it beside typedError (GatewaySchemaGuidance), the others inside.
+	if (Refusal.IsValid() && !Refusal->TryGetStringField(TEXT("pointer"), Pointer) && Refusal->TryGetObjectField(TEXT("typedError"), Typed) && Typed)
+	{
+		(*Typed)->TryGetStringField(TEXT("pointer"), Pointer);
+	}
 	// The root ("/") names no parameter and is not read as a path.
-	if (Refusal.IsValid() && Refusal->TryGetObjectField(TEXT("typedError"), Typed) && Typed &&
-		(*Typed)->TryGetStringField(TEXT("pointer"), Pointer) && Pointer.Len() > 1 && Pointer.StartsWith(TEXT("/")))
+	if (Pointer.Len() > 1 && Pointer.StartsWith(TEXT("/")))
 	{
 		const FString Named = TEXT("'") + Pointer.Mid(1).Replace(TEXT("/"), TEXT(".")) + TEXT("'");
 		// As a word of its own only: a value the refusal echoes may end in the same letters (received 'a/edit').

@@ -18,10 +18,11 @@ namespace McpExecuteBudget
 inline constexpr int32 MinChars = 1000;
 inline constexpr int32 MaxChars = 100000;
 
-/** A whole number of characters from MinChars to MaxChars; false (OutError set, INVALID_OPTIONS) when not. */
+/** A whole number of characters, 1 or more; false (OutError set, INVALID_OPTIONS) when not. */
 bool Validate(const TSharedPtr<FJsonObject>& Options, FMcpSemanticError& OutError);
 
-/** The ceiling the options set, or 0 without one. */
+/** The ceiling the options set, or 0 without one. Below MinChars it is MinChars and above MaxChars that: a call that asked
+ *  for 600 wants a small reply, and was refused before it ran. */
 int32 Of(const TSharedPtr<FJsonObject>& Options);
 
 /** First rung: a copy of Payload without its top-level details and examples when it is over Budget (a field the

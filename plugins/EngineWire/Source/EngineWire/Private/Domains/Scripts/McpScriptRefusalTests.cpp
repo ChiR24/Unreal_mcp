@@ -36,6 +36,11 @@ bool FMcpScriptRefusalWordingTest::RunTest(const FString& Parameters)
         Refusal(TEXT("/mode"), TEXT("/mode is not an allowed value (received 'fast/mode'; allowed: slow) for a.b.")));
     TestTrue(TEXT("a value the refusal echoes keeps its own letters"), Echo.StartsWith(TEXT("'mode' is not an allowed value (received 'fast/mode';")));
 
+    // As the schema check answers: the pointer beside typedError. "[path redacted] must be <= 256" named nothing.
+    const TSharedPtr<FJsonObject> Beside = Refusal(TEXT(""), TEXT("/resolution must be <= 256 for a.b."));
+    Beside->SetStringField(TEXT("pointer"), TEXT("/resolution"));
+    TestTrue(TEXT("a pointer beside the typed error is read too"), McpRefusalMessageForReply(Beside).StartsWith(TEXT("'resolution' must be <= 256")));
+
     TestEqual(TEXT("the root names no parameter and stays"),
               McpRefusalMessageForReply(Refusal(TEXT("/"), TEXT("/ must be of type object."))), FString(TEXT("/ must be of type object.")));
     TestEqual(TEXT("a refusal with no pointer is its message"),

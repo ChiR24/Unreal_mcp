@@ -84,7 +84,8 @@ bool FMcpScriptTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("+ joins text, whole numbers without a point"), Apply(TEXT("+"), Str(TEXT("Crate_")), Num(3))->AsString(), FString(TEXT("Crate_3")));
     TestTrue(TEXT("== by value"), Apply(TEXT("=="), Num(1), Num(1.0))->AsBool());
     TestFalse(TEXT("text is not a number"), Apply(TEXT("=="), Str(TEXT("1")), Num(1))->AsBool());
-    TestTrue(TEXT("no division by zero"), !Apply(TEXT("/"), Num(1), Num(0)).IsValid());
+    TestTrue(TEXT("no division by zero"), !Apply(TEXT("/"), Num(1), Num(0)).IsValid() && !Apply(TEXT("%"), Num(1), Num(0)).IsValid());
+    TestTrue(TEXT("% is the place in a row of three, for a number below zero too"), Apply(TEXT("%"), Num(7), Num(3))->AsNumber() == 1.0 && Apply(TEXT("%"), Num(-1), Num(3))->AsNumber() == 2.0);
     TestFalse(TEXT("an empty list is false"), IsTrue(MakeShared<FJsonValueArray>(TArray<TSharedPtr<FJsonValue>>())));
 
     UEngineWireSubsystem* Subsystem = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;

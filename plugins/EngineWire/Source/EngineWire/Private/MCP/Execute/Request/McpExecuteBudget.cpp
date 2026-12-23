@@ -86,10 +86,10 @@ bool Validate(const TSharedPtr<FJsonObject>& Options, FMcpSemanticError& OutErro
     }
     double Number = 0.0;
     if (Value->Type != EJson::Number || !Value->TryGetNumber(Number) || Number != FMath::FloorToDouble(Number) ||
-        Number < MinChars || Number > MaxChars)
+        Number < 1.0)
     {
         OutError = McpValidationError(TEXT("INVALID_OPTIONS"), FString::Printf(
-            TEXT("options.maxReplyChars must be a whole number of characters from %d to %d."), MinChars, MaxChars),
+            TEXT("options.maxReplyChars must be a whole number of characters, %d to %d (a smaller or larger one is read as the nearest)."), MinChars, MaxChars),
             TEXT("/options/maxReplyChars"));
         return false;
     }
@@ -99,7 +99,8 @@ bool Validate(const TSharedPtr<FJsonObject>& Options, FMcpSemanticError& OutErro
 int32 Of(const TSharedPtr<FJsonObject>& Options)
 {
     double Number = 0.0;
-    return Options.IsValid() && Options->TryGetNumberField(TEXT("maxReplyChars"), Number) ? static_cast<int32>(Number) : 0;
+    return Options.IsValid() && Options->TryGetNumberField(TEXT("maxReplyChars"), Number)
+        ? static_cast<int32>(FMath::Clamp(Number, static_cast<double>(MinChars), static_cast<double>(MaxChars))) : 0;
 }
 
 TSharedPtr<FJsonObject> DropExtras(const TSharedPtr<FJsonObject>& Payload, const TSharedPtr<FJsonObject>& OutputSchema,

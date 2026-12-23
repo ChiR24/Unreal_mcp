@@ -27,7 +27,9 @@ bool FMcpExecuteBudgetTest::RunTest(const FString& Parameters)
     FMcpSemanticError Error;
     TestTrue(TEXT("no budget is valid"), McpExecuteBudget::Validate(MakeShared<FJsonObject>(), Error));
     TestTrue(TEXT("1000 is valid"), McpExecuteBudget::Validate(Options(MakeShared<FJsonValueNumber>(1000)), Error));
-    TestFalse(TEXT("999 is not"), McpExecuteBudget::Validate(Options(MakeShared<FJsonValueNumber>(999)), Error));
+    TestTrue(TEXT("600 is read as 1000"), McpExecuteBudget::Validate(Options(MakeShared<FJsonValueNumber>(600)), Error) && McpExecuteBudget::Of(Options(MakeShared<FJsonValueNumber>(600))) == 1000);
+    TestEqual(TEXT("and too large a number as 100000"), McpExecuteBudget::Of(Options(MakeShared<FJsonValueNumber>(1e12))), 100000);
+    TestFalse(TEXT("0 is not valid"), McpExecuteBudget::Validate(Options(MakeShared<FJsonValueNumber>(0)), Error));
     TestFalse(TEXT("a fraction is not"), McpExecuteBudget::Validate(Options(MakeShared<FJsonValueNumber>(4000.5)), Error));
     TestFalse(TEXT("text is not"), McpExecuteBudget::Validate(Options(MakeShared<FJsonValueString>(TEXT("4000"))), Error));
     TestEqual(TEXT("Of reads it"), McpExecuteBudget::Of(Options(MakeShared<FJsonValueNumber>(4000))), 4000);

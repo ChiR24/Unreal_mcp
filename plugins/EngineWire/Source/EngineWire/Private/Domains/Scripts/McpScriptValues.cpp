@@ -5,7 +5,7 @@ namespace McpScript
 namespace ScriptValueParts
 {
 const TCHAR* const Operators[] = {TEXT("=="), TEXT("!="), TEXT("<"), TEXT("<="), TEXT(">"), TEXT(">="),
-                                  TEXT("+"),  TEXT("-"),  TEXT("*"), TEXT("/")};
+                                  TEXT("+"),  TEXT("-"),  TEXT("*"), TEXT("/"), TEXT("%")};
 
 // Equal by value: numbers by number, arrays and objects member by member.
 bool Same(const TSharedPtr<FJsonValue>& A, const TSharedPtr<FJsonValue>& B)
@@ -216,7 +216,7 @@ TSharedPtr<FJsonValue> Apply(const FString& Op, const TSharedPtr<FJsonValue>& A,
     if (Op == TEXT("-")) return MakeShared<FJsonValueNumber>(X - Y);
     if (Op == TEXT("*")) return MakeShared<FJsonValueNumber>(X * Y);
     if (Y == 0.0) return nullptr;
-    return MakeShared<FJsonValueNumber>(X / Y);
+    return MakeShared<FJsonValueNumber>(Op == TEXT("%") ? X - Y * FMath::FloorToDouble(X / Y) : X / Y);
 }
 
 bool IsTrue(const TSharedPtr<FJsonValue>& Value)
