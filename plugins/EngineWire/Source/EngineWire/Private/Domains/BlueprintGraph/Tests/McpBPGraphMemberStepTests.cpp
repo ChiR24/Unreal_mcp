@@ -10,6 +10,7 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "GameFramework/Actor.h"
 #include "K2Node_CustomEvent.h"
+#include "K2Node_Event.h"
 #include "K2Node_FunctionEntry.h"
 #include "K2Node_InputKey.h"
 #include "Kismet2/KismetEditorUtilities.h"
@@ -29,21 +30,21 @@ bool FMcpBPGraphMemberStepTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
     const FString Folder = TEXT("/Temp/McpMemberStep_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
-    const auto Make = [&Folder](const TCHAR* Name)
+    const auto Make = [&Folder](const TCHAR* Name, UClass* Parent = AActor::StaticClass())
     {
-        UBlueprint* Blueprint = FKismetEditorUtilities::CreateBlueprint(AActor::StaticClass(), CreatePackage(*(Folder / Name)), Name, BPTYPE_Normal,
+        UBlueprint* Blueprint = FKismetEditorUtilities::CreateBlueprint(Parent, CreatePackage(*(Folder / Name)), Name, BPTYPE_Normal,
                                                                        UBlueprint::StaticClass(), UBlueprintGeneratedClass::StaticClass());
         McpSafeCompileBlueprint(Blueprint);
         return Blueprint;
     };
     UBlueprint* Tile = Make(TEXT("BP_Tile"));
     UBlueprint* Board = Make(TEXT("BP_Board"));
-    const auto Run = [&Folder](const TCHAR* Action, const FString& Fields)
+    const auto Run = [&Folder](const TCHAR* Action, const FString& Fields, const TCHAR* Of = TEXT("BP_Board"))
     {
         const FString Id = TEXT("member-step-test");
         TSharedPtr<FJsonObject> Payload;
         FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(FString::Printf(
-            TEXT(R"({"action": "%s", "blueprintPath": "%s/BP_Board", %s})"), Action, *Folder, *Fields)), Payload);
+            TEXT(R"({"action": "%s", "blueprintPath": "%s/%s", %s})"), Action, *Folder, Of, *Fields)), Payload);
         return McpCaptureResponse(Id, [&]
         {
             GEditor->GetEditorSubsystem<UEngineWireSubsystem>()->RunHandlerInProcess(Id, TEXT("manage_blueprint"), Payload, nullptr);
@@ -93,7 +94,22 @@ bool FMcpBPGraphMemberStepTest::RunTest(const FString& Parameters)
         TestTrue(FString::Printf(TEXT("and removed by its short id (%s)"), *Removed.Message), Removed.bSuccess && !Event());
     }
 
-    for (UBlueprint* Blueprint : {Board, Tile})
+    // An event of the parent class whose own name ends in the node's (OnDoorCustomEvent) is overridden: it was taken for the
+    // word, and the graph got a new custom event under a made-up name.
+    Batch(TEXT(R"({"edit": "add_event", "customEventName": "OnDoorCustomEvent"})"));
+    McpSafeCompileBlueprint(Board);
+    UBlueprint* Door = Make(TEXT("BP_Door"), Board->GeneratedClass);
+    const FMcpCapturedResponse Override = Run(TEXT("add_event"), TEXT(R"("eventType": "OnDoorCustomEvent")"), TEXT("BP_Door"));
+    bool bOverridden = false;
+    for (const UEdGraphNode* Each : Door->UbergraphPages.Num() > 0 ? Door->UbergraphPages[0]->Nodes : TArray<TObjectPtr<UEdGraphNode>>())
+    {
+        const UK2Node_Event* Placed = Cast<UK2Node_Event>(Each);
+        bOverridden |= Placed && Placed->bOverrideFunction && Placed->EventReference.GetMemberName() == TEXT("OnDoorCustomEvent");
+        TestNull(TEXT("no custom event is made of a parent's event"), Cast<UK2Node_CustomEvent>(Each));
+    }
+    TestTrue(FString::Printf(TEXT("a parent's event named so is overridden (%s)"), *Override.Message), Override.bSuccess && bOverridden);
+
+    for (UBlueprint* Blueprint : {Door, Board, Tile})
     {
         Blueprint->ClearFlags(RF_Public | RF_Standalone);
         Blueprint->MarkAsGarbage();

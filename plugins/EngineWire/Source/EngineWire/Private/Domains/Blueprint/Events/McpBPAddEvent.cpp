@@ -129,8 +129,11 @@ bool HandleBlueprintAddEvent(const FBlueprintActionContext &Context) {
     // No position named: the event goes to the first free slot, not onto whatever already sits at (0, 0).
     const bool bAutoPlace = McpGraphLayout::NamesNoPosition(Payload) && !Payload->HasField(TEXT("location"));
 
-    // CustomEvent, as the contract's own example had it, was looked for among the parent class's events.
-    const FString FinalType = EventType.IsEmpty() || EventType.EndsWith(TEXT("CustomEvent")) ? TEXT("custom") : EventType;
+    // CustomEvent, as the contract's own example had it, was looked for among the parent class's events. It and the node's
+    // class are matched whole: a parent class can declare an event whose own name ends so (OnDoorCustomEvent).
+    const bool bNamesCustom = EventType.IsEmpty() || EventType.Equals(TEXT("CustomEvent"), ESearchCase::IgnoreCase) ||
+                              EventType.Equals(TEXT("K2Node_CustomEvent"), ESearchCase::IgnoreCase);
+    const FString FinalType = bNamesCustom ? TEXT("custom") : EventType;
     const bool bIsCustomEvent =
         FinalType.Equals(TEXT("custom"), ESearchCase::IgnoreCase);
 
