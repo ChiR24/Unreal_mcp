@@ -105,7 +105,7 @@ Every other client takes the same address and the same header, or starts a small
 | Your client | Do this |
 | --- | --- |
 | **Cursor**, now Grok Build | Put the entry below in `.cursor/mcp.json` |
-| **VS Code**, Windsurf and others that speak HTTP | The same address and header, [in their own words](https://github.com/ChiR24/Unreal_mcp/wiki/Connecting-Clients) |
+| **VS Code**, Devin Desktop (once Windsurf) and others that speak HTTP | The same address and header, [in their own words](https://github.com/ChiR24/Unreal_mcp/wiki/Connecting-Clients) |
 | **Claude Desktop**, and clients that only start programs | The Node.js entry below. It keeps your session when the editor restarts |
 | **ChatGPT**, **claude.ai** | In the editor, **Tools › Connect AI Apps**. See [From anywhere](#from-anywhere) |
 

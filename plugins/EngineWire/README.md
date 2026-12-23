@@ -4,7 +4,7 @@
 [![Unreal Engine](https://img.shields.io/badge/Unreal%20Engine-5.0--5.9-orange)](https://www.unrealengine.com/)
 [![GitHub](https://img.shields.io/badge/GitHub-ChiR24/Unreal__mcp-blueviolet?logo=github)](https://github.com/ChiR24/Unreal_mcp)
 
-An Unreal Editor plugin that lets AI assistants (Claude, Cursor, VS Code, Windsurf and any other MCP client) drive the editor through the Model Context Protocol. It exposes **one** MCP tool, `unreal`, that reaches over 750 editor capabilities (453 in the 0.6.0 release), and it does all the work itself, on the editor's game thread.
+An Unreal Editor plugin that lets AI assistants (Claude, Cursor, VS Code, Devin Desktop and any other MCP client) drive the editor through the Model Context Protocol. It exposes **one** MCP tool, `unreal`, that reaches over 750 editor capabilities (453 in the 0.6.0 release), and it does all the work itself, on the editor's game thread.
 
 Clients reach it in one of two ways:
 
