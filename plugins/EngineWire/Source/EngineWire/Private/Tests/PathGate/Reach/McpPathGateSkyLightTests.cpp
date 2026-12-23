@@ -8,7 +8,6 @@
 #include "Engine/World.h"
 #include "EngineWireSubsystem.h"
 #include "Misc/AutomationTest.h"
-#include "Misc/PackageName.h"
 #include "Policies/CondensedJsonPrintPolicy.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
@@ -108,7 +107,7 @@ bool FMcpPathGateSkyLightTest::RunTest(const FString& Parameters)
 	}
 	FMcpPathGateFixture Fixture;
 	FMcpCapabilityPrincipal Own = Fixture.A;
-	Own.AllowedPathPrefixes = {FPackageName::GetLongPackagePath(Open->GetOutermost()->GetName()), Fixture.TeamA};
+	Own.AllowedPathPrefixes = {Open->GetOutermost()->GetName(), Fixture.TeamA}; // the open map alone, not its folder
 	UWorld* Ours = LevelWithSkyLight(Fixture, Fixture.TeamA, TEXT("L_SkyOurs"), TEXT("SkyLight"));
 	UWorld* OursExtra = LevelWithSkyLight(Fixture, Fixture.TeamA, TEXT("L_SkyOursExtra"), TEXT("Sky_OursExtra"));
 	UWorld* TheirsOne = LevelWithSkyLight(Fixture, Fixture.TeamB, TEXT("L_SkyTheirsOne"), TEXT("Sky_TheirsOne"));
