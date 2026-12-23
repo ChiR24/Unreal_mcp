@@ -62,7 +62,7 @@ export const WEATHER_CYCLE_RECORDS: readonly CapabilityRecordSource[] = [
       sequencePath: str('The sequence.'), segments: { type: 'array', items: { ...BOUNDARY, description: '{state, fromHour, toHour}.' }, description: 'The day\'s weather.' },
       keys: int('Times keyed.'), sunriseHour: num('Sunrise, local solar time.'), sunsetHour: num('Sunset.'), player: str('The level sequence actor that plays it.'),
       startHour: num('The hour play enters the day at, when a player plays it.'),
-      undo: { ...BOUNDARY, description: 'What editor undo takes back: {undoable, transactionScope}.' },
+      undo: { ...BOUNDARY, description: 'What editor undo takes back (the level and the sequence; the sequence\'s file keeps the day, saved by the call): {undoable, transactionScope}.' },
     },
     required: ['sequencePath'], effect: 'write', latency: 'interactive', resources: 'medium',
     exampleInput: { action: 'compile_weather_cycle', sequencePath: '/Game/Weather/LS_Day', latitude: 51.5, dayOfYear: 200, dayLengthSeconds: 1200, rainActor: 'Rain' },

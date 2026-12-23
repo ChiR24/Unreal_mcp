@@ -97,6 +97,7 @@ Plugin-side changes since the `v0.6.1-beta-c` tag. The server-side view, with ev
 - **Material batches** (`Domains/MaterialAuthoring/Properties/McpMatSetMatEnum.cpp`): `FinishPropertyEdit` leaves the save of a batch step to the batch, as it leaves the recompile. Test `EngineWire.MaterialAuthoring.BatchSavesOnce`.
 - **Output files** (`Domains/SystemControl/McpSystemOutputFiles.cpp`): `OutputRoots` holds `Saved/Profiling`, where CSV captures, stats files and Insights traces go.
 - **Reply ceiling, script remainder, refused steps**: `McpExecuteBudget::Of` holds the ceiling to its bounds; `McpScript::Apply` has `%` (from 0 up to the divisor); `McpRefusalMessageForReply` reads a pointer that stands beside `typedError`.
+- **Undo beside a save** (`EngineWireWorld` `Domains/Environment/Weather/McpWeatherCycleCompile.cpp`, `Domains/Audio/Soundscape/McpSweetenerPlace.cpp`): a compiler that saves its asset inside its undo step writes the `undo` block before the save, after which the step counts as broken. Test `EngineWire.Environment.WeatherCycleUndo`.
 
 ## [0.6.1-beta-c] - 2026-12-18
 

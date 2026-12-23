@@ -162,6 +162,9 @@ bool McpToonHandlers::HandleToonLook(UEngineWireSubsystem &Bridge, const FString
   Post.LocalExposureShadowContrastScale = 1.f;
   Post.LocalExposureDetailStrength = 1.f;
 #endif
+  // Written before the save, which no undo takes back: the step holds the volume and the instance, and only its file keeps the look.
+  const TSharedPtr<FJsonObject> Report = MakeShared<FJsonObject>();
+  Transaction.DescribeInto(Report);
   if (!McpSafeAssetSave(Mi)) {
     // Undone: the instance's numbers (one already drawn keeps its look), the volume's blendables and settings, a volume made.
     return Refuse(FString::Printf(TEXT("%s could not be saved"), *Mi->GetPathName()), TEXT("SAVE_FAILED"));
@@ -176,8 +179,6 @@ bool McpToonHandlers::HandleToonLook(UEngineWireSubsystem &Bridge, const FString
     Asked->SetBoolField(TEXT("looks"), false);
   }
   const TSharedPtr<FJsonObject> Proof = Audit(*World, Asked, Why, Code);
-  const TSharedPtr<FJsonObject> Report = MakeShared<FJsonObject>();
-  Transaction.DescribeInto(Report);
   McpLightingMood::FView Lv;
   Lv.Location = View.Location;
   Lv.Rotation = View.Rotation;

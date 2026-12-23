@@ -84,7 +84,7 @@ export const TOON_LOOK_RECORDS: readonly CapabilityRecordSource[] = [
       bands: { ...BOUNDARY, description: 'The quantiser: {thresholds, levels (stops), shares, tints (each band\'s light colour [r, g, b], unit luminance), distortion (mean squared error, stops squared), meanIn, meanOut (the hard bands\' mean: each pixel at its band\'s level, before the soft edges), iterations, pixels, distinct (distinct light values: with fewer than bands, some bands stay empty)}.' },
       edges: { ...BOUNDARY, description: '{depthThreshold, normalThreshold, depthFromOtsu, normalFromCrease, creaseDegrees, width}.' },
       instance: str('The material instance kept.'), material: str('The shared look material.'), volume: str('The volume that draws it.'), volumeMade: bool('Whether the volume was made.'),
-      undo: { ...BOUNDARY, description: 'What editor undo takes back: {undoable, transactionScope}.' },
+      undo: { ...BOUNDARY, description: 'What editor undo takes back (the volume and the instance; the instance\'s file keeps the look, saved by the call): {undoable, transactionScope}.' },
       look: { ...BOUNDARY, description: 'With keepLook: {name, kept, path, width, height, settled, residual}.' },
       lookError: str('Why the look could not be kept (CODE: reason).'),
       ...PLAY_TEST_OUT,

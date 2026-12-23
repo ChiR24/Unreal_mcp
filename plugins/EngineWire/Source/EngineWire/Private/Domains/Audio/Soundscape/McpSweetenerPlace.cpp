@@ -174,15 +174,21 @@ UMetaSoundSource* WriteAndPlace(UWorld& World, const FPlan& Plan, const McpSweet
         {
             OutCode = TEXT("SPAWN_FAILED");
         }
-        else if (!Outputs.Save(OutError))
-        {
-            OutCode = TEXT("SAVE_FAILED");
-        }
         else
         {
-            Replacement.Commit(Resp);
-            Resp->SetArrayField(TEXT("emitters"), Placed);
-            bDone = true;
+            // Written before the save, which no undo takes back: the step holds the emitters and the graph, and only the
+            // asset's file keeps what was written.
+            Transaction.DescribeInto(Resp);
+            if (!Outputs.Save(OutError))
+            {
+                OutCode = TEXT("SAVE_FAILED");
+            }
+            else
+            {
+                Replacement.Commit(Resp);
+                Resp->SetArrayField(TEXT("emitters"), Placed);
+                bDone = true;
+            }
         }
         Level = bDone ? Level : Replacement.Discard(TEXT("emitters"));
     }
@@ -192,7 +198,6 @@ UMetaSoundSource* WriteAndPlace(UWorld& World, const FPlan& Plan, const McpSweet
         return nullptr;
     }
     Outputs.Keep();
-    Transaction.DescribeInto(Resp);
     // The proof describes what was saved and placed: the graph read back from the asset, the emitters as they stand.
     Proof.Graph = McpMusicCheck::FChecked();
     McpSweeteners::CheckGraph(Written, Spec, Proof.Graph);

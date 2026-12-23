@@ -71,7 +71,7 @@ export const SWEETENER_RECORDS: readonly CapabilityRecordSource[] = [
       removed: { type: 'number', description: 'Emitters of an earlier compile with this prefix that the editor destroyed, once the new ones stood.' },
       notRemoved: { type: 'array', items: { type: 'string' }, description: 'Labels of earlier emitters the editor would not destroy: they stay beside the new ones.' },
       proof: PROOF,
-      undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back.' },
+      undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back (the emitters and the graph; the asset\'s file keeps what the call saved).' },
     },
     outputRequired: ['assetPath', 'proof'],
   }),

@@ -279,8 +279,10 @@ bool HandleCompileWeatherCycle(UEngineWireSubsystem& Bridge, const FString& Requ
             PlayerName = Label;
         }
     }
-    McpSafeAssetSave(Sequence);
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
+    // Written before the save, which no undo takes back: the step holds the level and the sequence, and only its file keeps the day.
+    Transaction.DescribeInto(Result);
+    McpSafeAssetSave(Sequence);
     Result->SetStringField(TEXT("sequencePath"), Sequence->GetPathName());
     Result->SetArrayField(TEXT("segments"), Segments);
     Result->SetNumberField(TEXT("keys"), Hours.Num());
@@ -288,7 +290,6 @@ bool HandleCompileWeatherCycle(UEngineWireSubsystem& Bridge, const FString& Requ
     if (Sunset >= 0.0) Result->SetNumberField(TEXT("sunsetHour"), FMath::RoundToDouble(Sunset * 100.0) / 100.0);
     if (!PlayerName.IsEmpty()) Result->SetStringField(TEXT("player"), PlayerName);
     if (!PlayerName.IsEmpty()) Result->SetNumberField(TEXT("startHour"), StartHour);
-    Transaction.DescribeInto(Result);
     const TSharedPtr<FJsonObject> Proof = AuditCycle(*Sequence, World, Payload);
     Result->SetObjectField(TEXT("proof"), Proof);
     Result->SetStringField(TEXT("verdict"), Proof->GetStringField(TEXT("verdict")));

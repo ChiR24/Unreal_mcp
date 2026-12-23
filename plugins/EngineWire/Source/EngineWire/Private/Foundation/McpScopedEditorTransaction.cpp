@@ -179,7 +179,9 @@ FMcpScopedEditorTransaction::~FMcpScopedEditorTransaction()
 {
 	if (GetState() == EMcpTransactionState::BrokenByDurableWrite)
 	{
-		UE_LOG(LogMcpScopedTransaction, Warning,
+		// Not a warning: every reply quotes those, and its undo block says it already (one that saves on purpose, as a
+		// compiler of a level and its asset does, writes the block before the save).
+		UE_LOG(LogMcpScopedTransaction, Log,
 			TEXT("Transaction '%s' was opened as undoable but '%s' was written to disk inside its "
 				 "scope; undo restores the object and not the file."),
 			*Title.ToString(), *McpDurableWrites::GetLastPackageName());

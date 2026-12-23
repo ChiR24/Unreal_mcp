@@ -3,7 +3,18 @@
 #include "Domains/Environment/Weather/McpWeatherCycle.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Components/LightComponent.h"
+#include "Core/Requests/McpResponseCaptureRegistry.h"
+#include "Editor.h"
+#include "Engine/DirectionalLight.h"
+#include "Engine/World.h"
+#include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/McpHelpers.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/Guid.h"
+#include "Safety/McpSafeOperations.h"
+#include "UObject/Package.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpWeatherCycleTest, "EngineWire.Environment.WeatherCycle",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -64,6 +75,46 @@ bool FMcpWeatherCycleTest::RunTest(const FString& Parameters)
     bool bDark = true;
     for (const double Hour : Hours) bDark &= SampleAt(Spec, Day, Hour).Sun.ElevationDeg > 0.0 || SampleAt(Spec, Day, Hour).SunIntensity == 0.0;
     TestTrue(TEXT("no key lights the sun while it is down"), bDark);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpWeatherCycleUndoTest, "EngineWire.Environment.WeatherCycleUndo",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// Known answers: a compiled cycle says that undo takes it back, and that one step does: the actor that plays it is gone and
+// the sun lights by its colour again. The reply said it could not be undone, since the sequence is saved inside the step
+// and the step was described after that save: an agent then kept a day it did not want, or undid the call before instead.
+bool FMcpWeatherCycleUndoTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    UEngineWireSubsystem* Bridge = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
+    if (!TestNotNull(TEXT("the subsystem"), Bridge) || !TestNotNull(TEXT("an editor level"), World)) return false;
+    const bool bWasDirty = World->GetOutermost()->IsDirty();
+    const FString Name = TEXT("LS_McpWeatherUndo_") + FGuid::NewGuid().ToString(EGuidFormats::Digits), Path = TEXT("/Game/McpWeatherUndo/") + Name;
+    ADirectionalLight* Sun = World->SpawnActor<ADirectionalLight>();
+    if (!TestNotNull(TEXT("a sun"), Sun)) return false;
+    Sun->SetActorLabel(Name + TEXT("_Sun"));
+    Sun->GetLightComponent()->bUseTemperature = false;
+    const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+    Payload->SetStringField(TEXT("sequencePath"), Path);
+    Payload->SetStringField(TEXT("sunActor"), Sun->GetActorLabel());
+    Payload->SetNumberField(TEXT("dayLengthSeconds"), 60.0);
+    const FMcpCapturedResponse Reply = McpCaptureResponse(TEXT("weather-cycle-undo"), [&]() { McpWeatherCycle::HandleCompileWeatherCycle(*Bridge, TEXT("weather-cycle-undo"), Payload, nullptr); }, false);
+    const auto Player = [World, &Name]() { return FindActorByNameInWorldForMcp(World, Name + TEXT("_Player"), true); };
+    if (TestTrue(FString::Printf(TEXT("the day is compiled (%s)"), *Reply.Message), Reply.bSuccess && Reply.Result.IsValid()))
+    {
+        const TSharedPtr<FJsonObject>* Undo = nullptr;
+        TestTrue(TEXT("its reply says that undo takes it back"), Reply.Result->TryGetObjectField(TEXT("undo"), Undo) && (*Undo)->GetBoolField(TEXT("undoable")));
+        TestTrue(TEXT("an actor plays it, and the sun lights by temperature"), Player() && Sun->GetLightComponent()->bUseTemperature);
+        TestTrue(TEXT("one undo"), GEditor->UndoTransaction());
+        TestNull(TEXT("takes the actor out"), Player());
+        TestFalse(TEXT("and puts the sun back"), static_cast<bool>(Sun->GetLightComponent()->bUseTemperature));
+    }
+    World->EditorDestroyActor(Sun, false);
+    GEditor->ResetTransaction(FText::FromString(TEXT("weather cycle undo test")));
+    McpSafeOperations::McpDeleteAssetAndFile(Path);
+    World->GetOutermost()->SetDirtyFlag(bWasDirty);
     return true;
 }
 #endif
