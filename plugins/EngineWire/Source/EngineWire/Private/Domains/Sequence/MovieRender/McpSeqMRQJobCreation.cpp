@@ -21,15 +21,30 @@
 #include "MoviePipelineQueueSubsystem.h"
 
 namespace McpSequenceMovieRender {
+UMoviePipelineQueueSubsystem *ResolveIdleQueueSubsystem(
+    UEngineWireSubsystem *Subsystem, const FString &RequestId,
+    TSharedPtr<FMcpBridgeWebSocket> Socket) {
+  FString Message, Code;
+  UMoviePipelineQueueSubsystem *QueueSubsystem = GetQueueSubsystem(Message, Code);
+  if (QueueSubsystem && (QueueSubsystem->GetActiveExecutor() || QueueSubsystem->IsRendering())) {
+    QueueSubsystem = nullptr;
+    Message = TEXT("The queue cannot change while a render runs; ask again once it finishes.");
+    Code = TEXT("MRQ_ALREADY_RENDERING");
+  }
+  if (!QueueSubsystem)
+    SendError(Subsystem, RequestId, Socket, Message, Code);
+  return QueueSubsystem;
+}
+
 bool HandleCreateRenderJob(UEngineWireSubsystem *Subsystem,
                            const FString &RequestId,
                            const TSharedPtr<FJsonObject> &Payload,
                            TSharedPtr<FMcpBridgeWebSocket> Socket) {
   FString Message, Code;
   UMoviePipelineQueueSubsystem *QueueSubsystem =
-      GetQueueSubsystem(Message, Code);
+      ResolveIdleQueueSubsystem(Subsystem, RequestId, Socket);
   if (!QueueSubsystem)
-    return SendError(Subsystem, RequestId, Socket, Message, Code), true;
+    return true;
   const FString SequencePath =
       McpGetFirstStringField(Payload, {TEXT("sequencePath")});
   ULevelSequence *Sequence =
@@ -80,6 +95,9 @@ bool HandleCreateRenderJob(UEngineWireSubsystem *Subsystem,
                      TEXT("Failed to allocate Movie Render Queue job."),
                      TEXT("MRQ_JOB_CREATE_FAILED")),
            true;
+  // The id first: the graph a roll back deletes is named by it, and a job without one names an asset that is not its own.
+  Job->UserData = FString::Printf(TEXT("%s%s"), RenderJobIdPrefix,
+                                  *FGuid::NewGuid().ToString());
   // The job taken out again, and the render graph it compiled with it: a refusal leaves no asset behind.
   const auto RollBackJob = [Queue, Job, bWasDirty, &Message]() {
     Queue->DeleteJob(Job);
@@ -93,8 +111,16 @@ bool HandleCreateRenderJob(UEngineWireSubsystem *Subsystem,
     Job->JobName = JobName;
   if (MapObjectPath.IsValid())
     Job->Map = MapObjectPath;
-  Job->UserData = FString::Printf(TEXT("%s%s"), RenderJobIdPrefix,
-                                  *FGuid::NewGuid().ToString());
+  // Without mapPath the engine gives the job the level open in the editor (or a map the sequence is used in), whoever's
+  // it is: a caller held to paths may make only a job of its own content, which it alone then reaches.
+  if (!JobInReach(Job)) {
+    RollBackJob();
+    return SendError(Subsystem, RequestId, Socket,
+                     TEXT("Nothing was made: the map this render job would render lies outside the paths this caller "
+                          "is held to. Name a map inside them with mapPath."),
+                     TEXT("PATH_NOT_PERMITTED")),
+           true;
+  }
   EnsureEssentialSettings(Job);
   Message.Reset();
   if (!ApplyOutputSettings(Job, Payload, Message, Code)) {
@@ -126,15 +152,9 @@ bool HandleRemoveRenderJob(UEngineWireSubsystem *Subsystem,
                            const FString &RequestId,
                            const TSharedPtr<FJsonObject> &Payload,
                            TSharedPtr<FMcpBridgeWebSocket> Socket) {
-  FString Message, Code;
-  UMoviePipelineQueueSubsystem *QueueSubsystem = GetQueueSubsystem(Message, Code);
+  UMoviePipelineQueueSubsystem *QueueSubsystem = ResolveIdleQueueSubsystem(Subsystem, RequestId, Socket);
   if (!QueueSubsystem)
-    return SendError(Subsystem, RequestId, Socket, Message, Code), true;
-  if (QueueSubsystem->GetActiveExecutor() || QueueSubsystem->IsRendering())
-    return SendError(Subsystem, RequestId, Socket,
-                     TEXT("The queue cannot change while a render runs; remove jobs once it finishes."),
-                     TEXT("MRQ_ALREADY_RENDERING")),
-           true;
+    return true;
   UMoviePipelineQueue *Queue = QueueSubsystem->GetQueue();
   int32 Removed = 0;
   TArray<FString> Graphs; // a renderGraph job's compiled graph goes with it
@@ -143,10 +163,12 @@ bool HandleRemoveRenderJob(UEngineWireSubsystem *Subsystem,
       Graphs.Add(CompiledGraphPath(Job));
   };
   if (Queue && GetJsonBoolField(Payload, TEXT("allJobs"), false)) {
-    Removed = Queue->GetJobs().Num();
-    for (UMoviePipelineExecutorJob *Job : Queue->GetJobs())
+    // Every job this caller reaches: a caller held to paths empties only its own part of the queue.
+    for (UMoviePipelineExecutorJob *Job : JobsInReach(Queue)) {
       NoteGraph(Job);
-    Queue->DeleteAllJobs();
+      Queue->DeleteJob(Job);
+      ++Removed;
+    }
   } else {
     UMoviePipelineExecutorJob *Job = ResolveRequestJob(Subsystem, RequestId, Socket, Payload, Queue);
     if (!Job)
@@ -163,7 +185,7 @@ bool HandleRemoveRenderJob(UEngineWireSubsystem *Subsystem,
   Result->SetNumberField(TEXT("removedCount"), Removed);
   if (!Deleted.IsEmpty())
     Result->SetArrayField(TEXT("deletedRenderGraphs"), McpHandlerUtils::ToJsonStringArray(Deleted));
-  Result->SetNumberField(TEXT("queueJobCount"), Queue->GetJobs().Num());
+  Result->SetNumberField(TEXT("queueJobCount"), JobsInReach(Queue).Num());
   // The jobs are out of the queue either way; a graph still there is named, as no job is left to remove it through.
   if (!Kept.IsEmpty()) {
     Result->SetArrayField(TEXT("notDeletedRenderGraphs"), McpHandlerUtils::ToJsonStringArray(Kept));

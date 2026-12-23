@@ -140,6 +140,26 @@ describe('a caller held to paths is refused what acts on the whole editor or pro
     expect(heldAt).toBeLessThan(stamp.search(/\bStore\s*\(/u));
   });
 
+  it('changes which jobs the render queue holds or has enabled only while no render runs', () => {
+    const render = 'Domains/Sequence/MovieRender/';
+    const idle = sliceBetween(code(`${render}McpSeqMRQJobCreation.cpp`), 'UMoviePipelineQueueSubsystem *ResolveIdleQueueSubsystem(', '\n}\n');
+    expect(idle).toMatch(/GetActiveExecutor\s*\(\s*\)\s*\|\|\s*QueueSubsystem\s*->\s*IsRendering\s*\(\s*\)/u);
+    expect(idle).toMatch(/TEXT\s*\(\s*"MRQ_ALREADY_RENDERING"\s*\)/u);
+    for (const [file, handler, change] of [
+      ['McpSeqMRQJobCreation.cpp', 'HandleCreateRenderJob', /CreateJobFromSequence\s*\(/u],
+      ['McpSeqMRQJobCreation.cpp', 'HandleRemoveRenderJob', /DeleteJob\s*\(/u],
+      ['McpSeqMRQExecution.cpp', 'HandleQueueRender', /SetIsEnabled\s*\(/u],
+    ] as const) {
+      const body = sliceBetween(code(`${render}${file}`), `bool ${handler}(`, '\n}\n');
+      const askedAt = body.search(/ResolveIdleQueueSubsystem\s*\(/u);
+      expect(askedAt, handler).toBeGreaterThan(-1);
+      expect(askedAt, handler).toBeLessThan(body.search(change));
+    }
+    // The flags a render overrode go back when its executor is over, not when the call that started it ends.
+    const teardown = sliceBetween(code(`${render}McpSeqMRQCompletion.cpp`), 'void DiscardPreparedRenderStart(', '\n}\n');
+    expect(teardown).toMatch(/if\s*\(\s*Executor\s*&&\s*!\s*State\s*->\s*bExecutorFinished\s*\)\s*Executor\s*->\s*OnExecutorFinished\s*\(\s*\)\s*\.\s*AddLambda\s*\([^;]*RestoreJobEnabledStates/u);
+  });
+
   it('keeps a look only when keepLook is true or a name, in every compiler that takes it', () => {
     const rendering = '../../EngineWireRendering/Private/Domains/';
     const look = code(`${rendering}Lighting/Mood/McpLightingMoodLook.cpp`);

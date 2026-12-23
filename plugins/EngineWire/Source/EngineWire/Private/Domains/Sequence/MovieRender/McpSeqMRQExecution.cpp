@@ -22,6 +22,8 @@ bool HandleQueueRender(UEngineWireSubsystem *Subsystem,
                        const FString &RequestId,
                        const TSharedPtr<FJsonObject> &Payload,
                        TSharedPtr<FMcpBridgeWebSocket> Socket) {
+  if (!ResolveIdleQueueSubsystem(Subsystem, RequestId, Socket))
+    return true;
   FString Message, Code;
   UMoviePipelineQueue *Queue = nullptr;
   UMoviePipelineExecutorJob *Job =
@@ -47,9 +49,9 @@ bool HandleQueueRender(UEngineWireSubsystem *Subsystem,
           {QueuedJob, QueuedJob->IsEnabled(), QueuedJob->IsConsumed()});
   }
   if (bOnlyJob) {
-    for (UMoviePipelineExecutorJob *Other : Queue->GetJobs())
-      if (Other)
-        Other->SetIsEnabled(Other == Job);
+    // Of the jobs this caller reaches: another caller's are not its to put down.
+    for (UMoviePipelineExecutorJob *Other : JobsInReach(Queue))
+      Other->SetIsEnabled(Other == Job);
   } else {
     Job->SetIsEnabled(true);
   }
@@ -92,7 +94,7 @@ bool HandleStartRender(UEngineWireSubsystem *Subsystem,
                      TEXT("NO_RENDERER")),
            true;
   UMoviePipelineQueue *Queue = QueueSubsystem->GetQueue();
-  if (!Queue || Queue->GetJobs().Num() == 0)
+  if (!Queue || JobsInReach(Queue).Num() == 0)
     return SendError(Subsystem, RequestId, Socket,
                      TEXT("Movie Render Queue has no jobs to render."),
                      TEXT("MRQ_QUEUE_EMPTY")),
@@ -112,13 +114,15 @@ bool HandleStartRender(UEngineWireSubsystem *Subsystem,
   // (DiscardPreparedRenderStart) once the job has run.
   TArray<TPair<TWeakObjectPtr<UMoviePipelineExecutorJob>, bool>> OnlyJobPrevious;
   if (GetJsonBoolField(Payload, TEXT("onlyJob"), false)) {
-    for (UMoviePipelineExecutorJob *Other : Queue->GetJobs())
-      if (Other) {
-        OnlyJobPrevious.Emplace(Other, Other->IsEnabled());
-        Other->SetIsEnabled(Other == Job);
-      }
+    for (UMoviePipelineExecutorJob *Other : JobsInReach(Queue)) {
+      OnlyJobPrevious.Emplace(Other, Other->IsEnabled());
+      Other->SetIsEnabled(Other == Job);
+    }
     Job->SetConsumed(false);
   }
+  // A caller held to paths renders its own jobs alone: the render runs every enabled job, so another caller's are put
+  // down for this render as onlyJob puts them down, and the teardown puts them back.
+  HoldRenderToReach(Queue, OnlyJobPrevious);
   // Empty once moved into the wait state below, so a started render is left
   // to the teardown and only a failed start is undone here.
   ON_SCOPE_EXIT { RestoreJobEnabledStates(OnlyJobPrevious); };
@@ -188,6 +192,7 @@ bool HandleStartRender(UEngineWireSubsystem *Subsystem,
   State->FinishedHandle = Executor->OnExecutorFinished().AddLambda(
       [State, WeakSubsystem, WeakExecutor, WeakJob, WeakQueue, RequestId,
        Socket](UMoviePipelineExecutorBase *, bool bSuccess) {
+        State->bExecutorFinished = true;
         SendStartRenderCompletion(State, WeakSubsystem, WeakExecutor, WeakJob,
                                   WeakQueue, RequestId, Socket, bSuccess,
                                   State->bTimedOut);

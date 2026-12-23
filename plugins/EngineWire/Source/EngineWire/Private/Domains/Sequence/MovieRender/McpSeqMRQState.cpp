@@ -77,7 +77,7 @@ UMoviePipelineExecutorJob *ResolveJob(const TSharedPtr<FJsonObject> &Payload,
     OutCode = TEXT("INVALID_RENDER_JOB_NAME");
     return nullptr;
   }
-  TArray<UMoviePipelineExecutorJob *> Jobs = Queue->GetJobs();
+  const TArray<UMoviePipelineExecutorJob *> Jobs = JobsInReach(Queue);
   for (UMoviePipelineExecutorJob *Job : Jobs) {
     if (!WantedId.IsEmpty() && GetJobId(Job) == WantedId)
       return Job;
@@ -217,7 +217,7 @@ TSharedPtr<FJsonObject> BuildJobResult(UMoviePipelineExecutorJob *Job,
     }
   }
   if (Queue)
-    Result->SetNumberField(TEXT("queueJobCount"), Queue->GetJobs().Num());
+    Result->SetNumberField(TEXT("queueJobCount"), JobsInReach(Queue).Num());
   if (MCP_MOVIE_PIPELINE_CONFIG_CLASS *Config = Job->GetConfiguration()) {
     Result->SetArrayField(TEXT("outputFormats"), DescribeOutputFormats(Config));
     if (UMoviePipelineOutputSetting *Output = Cast<UMoviePipelineOutputSetting>(

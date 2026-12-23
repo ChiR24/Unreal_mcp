@@ -194,6 +194,12 @@ A [scoped token](#scoped-tokens-and-quota) or the link of a [remote app](remote-
 - **`audit_save_games`** audits only its own SaveGame classes: the slots in `Saved/SaveGames` are every caller's, so asking for the `files` check is refused.
 - **Leases.** It leases folders and assets by path, never an actor label, which names actors in every level. Of another caller's leases it is shown only the targets inside its paths or a folder above them, with no holder or note; a lease wholly outside its paths is neither listed nor counted, and a write refused under a lease is told only the lease's id and time left.
 - **Renders and recipes.** It stops only a Movie Render Queue render its own `start_render` began (asked while another caller's runs, it is answered as when none does), and its run of a recipe does not stamp the recipe file, which is every caller's.
+- **The render queue** is one for the editor, and it reaches only the jobs whose sequence and map both lie inside its paths:
+  - `create_render_job` makes no job whose map (the level open in the editor, when `mapPath` is not sent) lies outside them.
+  - Another caller's job asked for by id or name is answered as a job no one has, and a call naming no job takes its own last one.
+  - `queueJobCount` and `remove_render_job`'s `allJobs` count and remove its own jobs, `onlyJob` puts down only its own other jobs, and the queue's job and work limits weigh its own jobs.
+  - Its `start_render` renders its own enabled jobs alone: the others are put down until that render is over, also when the call ends first, and then enabled again.
+  - The editor renders one queue at a time and goes from job to job of it, so while any caller's render runs `start_render`, `create_render_job`, `queue_render` and `remove_render_job` are refused `MRQ_ALREADY_RENDERING`.
 
 </details>
 
