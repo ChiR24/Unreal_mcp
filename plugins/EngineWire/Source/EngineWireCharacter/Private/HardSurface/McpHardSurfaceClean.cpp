@@ -43,6 +43,29 @@ bool HsCollapseKeepsOrientation(const UE::Geometry::FDynamicMesh3& D, int32 Keep
 }
 } // namespace
 
+double SliverWidthOf(const FProgram& Program, TArrayView<const FInstance> Instances, double Diagonal, double SliverAngleDeg)
+{
+	double Width = 1e-3 * FMath::Max(Diagonal, 1e-6);
+	const double SliverRad = FMath::DegreesToRadians(SliverAngleDeg);
+	TSet<const McpSpatial::FMesh*> Seen; // the copies of a part share its mesh
+	for (const FInstance& Instance : Instances)
+	{
+		// A mesh part's needles are what its asset came with, not a shape the program asks for.
+		if (!Instance.Local.IsValid() || Program.Parts[Instance.Part].Shape == EShape::Mesh || Seen.Contains(Instance.Local.Get())) continue;
+		Seen.Add(Instance.Local.Get());
+		const McpSpatial::FMesh& Part = *Instance.Local;
+		for (int32 T = 0; T < Part.NumTriangles(); ++T)
+		{
+			const FVector3d P[3] = {Part.Positions[Part.Indices[3 * T]], Part.Positions[Part.Indices[3 * T + 1]], Part.Positions[Part.Indices[3 * T + 2]]};
+			const double Longest = FMath::Sqrt(FMath::Max3(FVector3d::DistSquared(P[0], P[1]), FVector3d::DistSquared(P[1], P[2]), FVector3d::DistSquared(P[2], P[0])));
+			const double Across = Longest > 0.0 ? ((P[1] - P[0]) ^ (P[2] - P[0])).Size() / Longest : 0.0;
+			// A hair under the strip's own width, which the stored corners round.
+			if (Across > 0.0 && 0.99 * Across < Width && HsMinAngle(P) < SliverRad) Width = 0.99 * Across;
+		}
+	}
+	return Width;
+}
+
 int32 CleanDegenerates(McpSpatial::FMesh& Mesh, double MinEdge, double MaxMove, double SliverWidth, double SliverAngleDeg)
 {
 	using namespace UE::Geometry;

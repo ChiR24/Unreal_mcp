@@ -35,16 +35,24 @@ void AuditHardEdges(const McpSpatial::FMesh& Mesh, const FAuditOptions& Options,
 	HardEdgeWedges(Mesh, Options.HardAngleDeg, Wedge, FaceNormal, WeldId);
 	const double CosSame = FMath::Cos(FMath::DegreesToRadians(1.0));
 	int32 Smoothed = 0, Split = 0, Inward = 0, Checked = 0;
-	// A triangle with next to no area has no direction to judge its normals by (the slivers rule counts it).
+	// A triangle with next to no area has no direction to judge its normals by (the slivers rule counts it). Any other may
+	// have turned a little since its normals were made: an asset keeps its corners as floats, and a narrow face along a seam
+	// turns by whole degrees on that rounding.
 	TArray<bool> Flat;
 	Flat.SetNum(Mesh.NumTriangles());
+	TArray<double> TurnedDeg;
+	TurnedDeg.SetNum(Mesh.NumTriangles());
+	double Reach = 0.0;
+	for (const FVector3d& P : Mesh.Positions) Reach = FMath::Max(Reach, P.GetAbsMax());
 	for (int32 T = 0; T < Mesh.NumTriangles(); ++T)
 	{
 		const FVector3d& A = Mesh.Positions[Mesh.Indices[3 * T]];
 		const FVector3d& B = Mesh.Positions[Mesh.Indices[3 * T + 1]];
 		const FVector3d& C = Mesh.Positions[Mesh.Indices[3 * T + 2]];
 		const double Longest2 = FMath::Max3(FVector3d::DistSquared(A, B), FVector3d::DistSquared(B, C), FVector3d::DistSquared(C, A));
-		Flat[T] = ((B - A) ^ (C - A)).Size() <= 1e-6 * Longest2;
+		const double TwiceArea = ((B - A) ^ (C - A)).Size();
+		Flat[T] = TwiceArea <= 1e-6 * Longest2;
+		TurnedDeg[T] = Flat[T] ? 180.0 : FMath::RadiansToDegrees(2.0 * FLT_EPSILON * Reach * FMath::Sqrt(Longest2) / TwiceArea);
 	}
 	TMap<TPair<int32, int32>, TArray<TPair<int32, int32>>> EdgeCorners;
 	for (int32 T = 0; T < Mesh.NumTriangles(); ++T)
@@ -61,18 +69,15 @@ void AuditHardEdges(const McpSpatial::FMesh& Mesh, const FAuditOptions& Options,
 		}
 	}
 	Judge(TEXT("normals_outward"), Inward == 0, FString::Printf(TEXT("%d corner normals point into the solid"), Inward));
-	// Judged only where the turn is clearly on one side of the border: an asset stores its corners rounded, so an edge at it
-	// may read either way.
-	const double CosGentle = FMath::Cos(FMath::DegreesToRadians(Options.HardAngleDeg));
-	const double CosHard = FMath::Cos(FMath::DegreesToRadians(Options.HardAngleDeg + 2.0 * HardEdgeMarginDeg));
+	const double BorderDeg = Options.HardAngleDeg + HardEdgeMarginDeg;
 	for (const TPair<TPair<int32, int32>, TArray<TPair<int32, int32>>>& Edge : EdgeCorners)
 	{
 		if (Edge.Value.Num() != 2) continue;
 		const int32 T0 = Edge.Value[0].Key / 3, T1 = Edge.Value[1].Key / 3;
 		if (Flat[T0] || Flat[T1]) continue;
-		const double Turn = FaceNormal[T0] | FaceNormal[T1];
-		const bool bHard = Turn < CosHard;
-		if (!bHard && Turn < CosGentle) continue;
+		const double TurnDeg = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FaceNormal[T0] | FaceNormal[T1], -1.0, 1.0)));
+		if (FMath::Abs(TurnDeg - BorderDeg) <= TurnedDeg[T0] + TurnedDeg[T1]) continue; // rounding may have taken it across
+		const bool bHard = TurnDeg > BorderDeg;
 		for (int32 End = 0; End < 2; ++End)
 		{
 			const int32 C0 = End == 0 ? Edge.Value[0].Key : Edge.Value[0].Value;
@@ -94,11 +99,10 @@ void AuditHardEdges(const McpSpatial::FMesh& Mesh, const FAuditOptions& Options,
 }
 
 // A long strip of a tessellated curve (a cylinder's wall) is a needle by angle but centimetres wide, and draws right.
-void AuditSlivers(const McpSpatial::FMesh& Mesh, double Diagonal, const FAuditOptions& Options, FMcpRuleJudge& Judge, const TSharedPtr<FJsonObject>& Out)
+void AuditSlivers(const McpSpatial::FMesh& Mesh, double Thin, const FAuditOptions& Options, FMcpRuleJudge& Judge, const TSharedPtr<FJsonObject>& Out)
 {
 	int32 Slivers = 0, Needles = 0;
 	const double MinRad = FMath::DegreesToRadians(Options.MinAngleDeg);
-	const double Thin = 1e-3 * FMath::Max(Diagonal, 1e-6);
 	for (int32 T = 0; T < Mesh.NumTriangles(); ++T)
 	{
 		double Smallest = PI, Longest2 = 0.0;

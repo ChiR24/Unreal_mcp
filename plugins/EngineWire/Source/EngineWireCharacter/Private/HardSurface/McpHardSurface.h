@@ -197,6 +197,10 @@ void SplitHardNormals(McpSpatial::FMesh& Mesh, double HardAngleDeg);
  */
 int32 CleanDegenerates(McpSpatial::FMesh& Mesh, double MinEdge, double MaxMove = 0.0, double SliverWidth = 0.0, double SliverAngleDeg = 1.0);
 
+/** The width under which a needle is a sliver: a thousandth of the model's size, or less where a part has narrower needles of its
+ *  own (the strips of a small bevel along a long edge). Those are the shape asked for, neither to be cleaned nor counted. */
+double SliverWidthOf(const FProgram& Program, TArrayView<const FInstance> Instances, double Diagonal, double SliverAngleDeg = 1.0);
+
 /** Box-projected UVs (by each triangle's dominant axis), UvScale cm per unit, into the mesh's first UV channel. */
 void BoxProjectUvs(McpSpatial::FMesh& Mesh, double UvScale);
 

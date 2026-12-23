@@ -182,6 +182,21 @@ bool FMcpHardSurfaceTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("round all the way"), FMcpRuleJudge::InWords(Round->GetArrayField(TEXT("violations"))), FString());
 		TestTrue(TEXT("its surface judged at the tolerance asked for"), Round->GetNumberField(TEXT("tolerance")) >= Rod.Tolerance);
 	}
+	// A slab four metres long with a bevel of half a centimetre: the bevel's strips are narrower than a thousandth of its size,
+	// and they were counted as slivers though the program asks for them.
+	{
+		FProgram Slab;
+		Slab.Tolerance = 0.3;
+		FPart& Plate = Slab.Parts.AddDefaulted_GetRef();
+		Plate.Size = FVector3d(400.0, 200.0, 2.0);
+		Plate.Bevel = 0.5;
+		TArray<FInstance> Slabs;
+		McpSpatial::FMesh Flat;
+		TestTrue(TEXT("a slab is built"), Expand(Slab, Slabs, Why, Code, nullptr, Admit) && Evaluate(Slab, Slabs, false, Flat, Stats, Why, Code));
+		const TSharedPtr<FJsonObject> Sound = Audit(Flat, &Slab, Slabs, FAuditOptions());
+		TestEqual(TEXT("its bevel is no sliver"), FMcpRuleJudge::InWords(Sound->GetArrayField(TEXT("violations"))), FString());
+		TestEqual(TEXT("and the cleanup leaves it whole"), Flat.NumTriangles(), Slabs[0].Local->NumTriangles());
+	}
 	// Walls thinner than asked fail thickness.
 	Options.MinThickness = 40.0;
 	const TSharedPtr<FJsonObject> Thin = Audit(Built, &Program, Instances, Options);

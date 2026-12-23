@@ -98,7 +98,7 @@ bool Evaluate(const FProgram& Program, TArray<FInstance>& Instances, bool bEngin
 	FBox3d Bounds(ForceInit);
 	for (const FVector3d& P : OutMesh.Positions) Bounds += P;
 	// Below the audit's own weld (1e-6 of the size) two corners count as one, so the cleanup works a little above it.
-	// Then seam slivers (under a thousandth of the size across, the audit's own bound) are collapsed or turned, each
+	// Then seam slivers (SliverWidthOf, the audit's own bound) are collapsed or turned, each
 	// change moving the surface by at most half the tolerance; that pass is kept only where it leaves the mesh no worse
 	// (no new open, non-manifold or crossing edges), since a move between two faces a hair apart can push one through.
 	const double Diagonal = FMath::Max(Bounds.GetSize().Size(), 1e-3);
@@ -107,7 +107,7 @@ bool Evaluate(const FProgram& Program, TArray<FInstance>& Instances, bool bEngin
 	{
 		Cleaned = CleanDegenerates(OutMesh, 1e-5 * Diagonal);
 		McpSpatial::FMesh Thinned = OutMesh;
-		SliversFixed = CleanDegenerates(Thinned, 1e-5 * Diagonal, 0.5 * Program.Tolerance, 1e-3 * Diagonal, 1.0);
+		SliversFixed = CleanDegenerates(Thinned, 1e-5 * Diagonal, 0.5 * Program.Tolerance, SliverWidthOf(Program, Instances, Diagonal), 1.0);
 		if (SliversFixed > 0)
 		{
 			auto Faults = [Diagonal](const McpSpatial::FMesh& M)
