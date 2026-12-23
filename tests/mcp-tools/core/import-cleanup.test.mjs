@@ -63,7 +63,7 @@ const testCases = [
   { scenario: 'ERROR: a folder with nothing in it', toolName: 'manage_asset', arguments: { action: 'audit_import', folder: `/Game/MCPTest/Empty_${ts}` }, expected: 'error|NO_ASSETS' },
   { scenario: 'ERROR: a missing asset', toolName: 'manage_asset', arguments: { action: 'audit_import', paths: [`${FOLDER}/Nothing`] }, expected: 'error|ASSET_NOT_FOUND' },
   { scenario: 'ERROR: engine content is not changed', toolName: 'manage_asset', arguments: { action: 'clean_import', paths: ['/Engine/BasicShapes/Cube'] }, expected: 'error|ENGINE_CONTENT' },
-  { scenario: 'Cleanup: the dynamic meshes', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [CHAIR, CRATE], force: true }, expected: 'success' },
+  { scenario: 'Cleanup: the dynamic meshes', toolName: 'control_actor', arguments: { action: 'delete', actorNames: [CHAIR, CRATE] }, expected: 'success' },
   { scenario: 'Cleanup: the folder', toolName: 'manage_asset', arguments: { action: 'delete', paths: [FOLDER], force: true }, expected: 'success' },
 ];
 

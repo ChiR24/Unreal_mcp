@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { readAliasPairs, repoRoot, reportsDir } from './parameter-audit-context.mjs';
+import { readAliasPairs, readPairProperties, repoRoot, reportsDir } from './parameter-audit-context.mjs';
 import { extractToolSchemas } from './parameter-audit-schema.mjs';
 import {
   argumentSignature,
@@ -31,7 +31,21 @@ function staticCasesFromSuites(suites) {
   return staticCases;
 }
 
-function summarizeToolCoverage(schema, casesByTool, parameterCoverageCasesByTool, aliasPairs = new Map()) {
+/**
+ * What cases meant to succeed send that their own action's record does not declare, as action.parameter. The gateway
+ * refuses it (UNDECLARED_PARAMETER), and the parent's list hides it: control_actor declares force for apply_force, so
+ * three deletes sent it.
+ */
+export function strayParameters(tool, cases, pairProperties) {
+  return [...new Set(cases
+    .filter((testCase) => String(testCase.expected ?? '').split('|')[0].trim() === 'success')
+    .flatMap((testCase) => {
+      const own = pairProperties.get(`${tool}\t${testCase.action}`);
+      return own ? testCase.parameters.filter((parameter) => !own.has(parameter)).map((parameter) => `${testCase.action}.${parameter}`) : [];
+    }))].sort();
+}
+
+function summarizeToolCoverage(schema, casesByTool, parameterCoverageCasesByTool, aliasPairs, pairProperties) {
   // A case calling an alias pair runs another record: its parameters are that record's, not this tool's.
   const aliasOf = (testCase) => aliasPairs.get(`${schema.name}\t${testCase.action}`);
   const toolCases = (casesByTool.get(schema.name) ?? []).filter((testCase) => !aliasOf(testCase));
@@ -59,7 +73,8 @@ function summarizeToolCoverage(schema, casesByTool, parameterCoverageCasesByTool
     coveredOptionalParameters: optionalParameters.filter((parameter) => successfulParameters.has(parameter)).length,
     missingOptionalParameters,
     failureOnlyOptionalParameters: missingOptionalParameters.filter((parameter) => usedParameters.has(parameter)),
-    extraParameters: [...[...usedParameters].filter((parameter) => !declaredProperties.has(parameter)), ...new Set(aliasExtras)].sort(),
+    extraParameters: [...[...usedParameters].filter((parameter) => !declaredProperties.has(parameter)), ...new Set(aliasExtras),
+      ...strayParameters(schema.name, toolCases, pairProperties)].sort(),
     actions: schema.actions.map((action) => {
       const actionCases = toolCases.filter((testCase) => testCase.action === action);
       return {
@@ -120,7 +135,8 @@ export async function buildAudit(options) {
   const casesByTool = groupCasesByTool(cases);
   const parameterCoverageCasesByTool = groupCasesByTool(parameterCoverageCases);
   const aliasPairs = readAliasPairs();
-  const tools = schemas.map((schema) => summarizeToolCoverage(schema, casesByTool, parameterCoverageCasesByTool, aliasPairs));
+  const pairProperties = readPairProperties();
+  const tools = schemas.map((schema) => summarizeToolCoverage(schema, casesByTool, parameterCoverageCasesByTool, aliasPairs, pairProperties));
 
   return {
     generatedAt: new Date().toISOString(),
@@ -166,7 +182,7 @@ export function printSummary(audit, reportPath) {
   if (toolsWithGaps.length > 0) {
     console.log('Tools with gaps:');
     for (const tool of toolsWithGaps) {
-      console.log(`- ${tool.tool}: missingActions=${tool.missingActions.length}, missingOptionalParameters=${tool.missingOptionalParameters.length}, failureOnlyOptionalParameters=${tool.failureOnlyOptionalParameters.length}, extraParameters=${tool.extraParameters.length}`);
+      console.log(`- ${tool.tool}: missingActions=${tool.missingActions.length}, missingOptionalParameters=${tool.missingOptionalParameters.length}, failureOnlyOptionalParameters=${tool.failureOnlyOptionalParameters.length}, extraParameters=${tool.extraParameters.length}${tool.extraParameters.length > 0 ? ` (${tool.extraParameters.join(', ')})` : ''}`);
     }
   }
 }

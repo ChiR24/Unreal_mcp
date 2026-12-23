@@ -62,6 +62,15 @@ export function readAliasPairs(registryPath = canonicalRegistryJsonPath) {
   return new Map([...owners].filter(([, sets]) => sets.length === 1).map(([key, sets]) => [key, sets[0]]));
 }
 
+/** "tool\taction" -> the input property names of the record that serves the pair. */
+export function readPairProperties(registryPath = canonicalRegistryJsonPath) {
+  const registry = JSON.parse(fs.readFileSync(registryPath, 'utf8'));
+  return new Map((Array.isArray(registry.records) ? registry.records : []).flatMap((record) => {
+    const names = new Set(Object.keys(record.schemas?.input?.properties ?? {}));
+    return (record.legacyIds ?? []).map((pair) => [`${pair.tool}\t${pair.action}`, names]);
+  }));
+}
+
 export function readRuntimeFacadeToolDefinitions(manifestPath = gatewayManifestPath) {
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   if (!Array.isArray(manifest.tools)) {

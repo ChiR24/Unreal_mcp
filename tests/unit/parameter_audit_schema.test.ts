@@ -59,4 +59,14 @@ describe('parameter audit schema discovery', () => {
     );
   });
 
+  it('names a parameter a case sends that its own action does not declare', async () => {
+    const { strayParameters } = await import('../parameter-audit-coverage.mjs');
+    const { readPairProperties } = await import('../parameter-audit-context.mjs');
+    const sent = (action: string, expected: string) => ({ action, expected, parameters: ['actorName', 'force'] });
+    const strays = (...cases: ReturnType<typeof sent>[]) => strayParameters('control_actor', cases, readPairProperties());
+
+    // The parent declares force, for apply_force alone: delete refuses it.
+    expect(strays(sent('apply_force', 'success'), sent('delete', 'success|not found'))).toEqual(['delete.force']);
+    expect(strays(sent('delete', 'error|UNDECLARED_PARAMETER'))).toEqual([]);
+  });
 });

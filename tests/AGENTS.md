@@ -85,7 +85,7 @@ npm run test:params        # static + strict + optional-strict parameter audit
 
 ## AUDIT CONTRACTS
 - Parameter schemas come from the generated parent definitions (the surface the server exposes); suite coverage is captured from `mcp-tools/` plus `integration.mjs`.
-- Missing or extra actions always fail the parameter audit. `--strict` also fails undeclared test parameters, so a case for a removed action or param must go with it.
+- Missing or extra actions always fail the parameter audit. `--strict` also fails undeclared test parameters, so a case for a removed action or param must go with it: one the parent does not declare, and one a success case sends that its own action's record does not.
 - `--optional-strict` fails optional schema parameters absent from static coverage; `npm run test:params` enables all strict static gates.
 - A folded family's former names count as declared actions (`readFoldedActionsByTool`), never as extra actions.
 - Live audit mode consumes the latest `<suite>-test-results-*.json`; only successful live responses prove optional-parameter coverage.
