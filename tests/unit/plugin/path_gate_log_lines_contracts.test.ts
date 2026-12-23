@@ -232,11 +232,14 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
   it('stats the token file for the live log and reads it only once it changed, and reads it for a request on every call', () => {
     // Both routes ask for the revision once per log line. The stat revision hands the table back only while the settings
     // are unchanged and the token file's stat is the one taken before the last read, with times far enough before that
-    // read for a later write to show in them; anything else reads the file, so a replaced file is seen at the next line.
+    // read for a later write to show in them, and that read is recent; anything else reads the file, so a replaced file
+    // is seen at the next line.
     const table = code('Foundation/Authority/McpAuthorityTable.cpp');
     const stat = sliceBetween(table, 'uint32 FMcpAuthorityTable::StatRevision(', '\n}\n');
     expect(stat).toMatch(/\bStampNow\s*\(\s*\)/u);
-    expect(stat).not.toMatch(/ResolveEffectiveToken|ReadTokenFile|FPlatformTime|UtcNow|FTimespan/u);
+    expect(stat).not.toMatch(/ResolveEffectiveToken|ReadTokenFile/u);
+    // A file with the size and times of the one it replaced shows in no stat, so an unchanged one stands only so long.
+    expect(stat).toMatch(/StampSeconds\s*<\s*McpAuthorityTableParts::RereadSeconds/u);
     expect(stat).toMatch(/\bRead\s*\(\s*Settings\s*,/u);
     const stamp = sliceBetween(table, 'FMcpAuthorityTable::FStamp FMcpAuthorityTable::StampNow(', '\n}\n');
     expect(stamp).toMatch(/IFileManager::Get\s*\(\s*\)\s*\.\s*GetStatData\s*\(\s*\*\s*TokenFile\s*\)/u);

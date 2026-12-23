@@ -36,7 +36,8 @@ public:
 	// line). The file is looked at by a stat (whether it is there, its size, when it was written and created) and read
 	// only when that differs from the stat taken before the last read, or when that stat was too close to its read to
 	// tell a later write from it: a file system keeps whole seconds, or two. So a file written over, renamed over or
-	// removed is seen at the next call, with no window, and a settings edit or another settings object at once.
+	// removed is seen at the next call, with no window, and a settings edit or another settings object at once. One put
+	// there with the size and times of the old is seen within two seconds, as the file is then read whatever its stat.
 	uint32 StatRevision(const UEngineWireSettings& Settings);
 
 	// How many times the token file was read (tests: an unchanged file is not read again).
@@ -66,6 +67,7 @@ private:
 	// The stat taken before the read the table now holds, and whether its times are far enough before that read that a
 	// later write cannot share them.
 	FStamp Stamp;
+	double StampSeconds = 0.0; // when that stat was taken
 	bool bStampSettled = false;
 	int32 Reads = 0;
 };

@@ -15,6 +15,10 @@ namespace McpAuthorityTableParts // named: a unity blob merges files, and anonym
 // it was; one this long after the times it holds cannot.
 constexpr double SettleSeconds = 2.0;
 
+// How long an unchanged stat stands for the token file before it is read again: a file put in its place with the size and
+// the times of the old one leaves the stat as it was.
+constexpr double RereadSeconds = 2.0;
+
 // Build the clean candidate table from settings. Scoped tokens are added first so
 // a scoped token that collides with the legacy token wins (narrower); the legacy
 // token then maps explicitly to Admin (deprecated) only if still unclaimed. A
@@ -125,6 +129,7 @@ FMcpTokenCandidates FMcpAuthorityTable::Read(const UEngineWireSettings& Settings
 	// The stat is taken before the read, so the read sees the file at least as new as the stat: a write after it shows
 	// in a later stat, unless it falls in the same second as times that lie too close to this moment (settled below).
 	const FDateTime ReadAt = FDateTime::UtcNow();
+	const double ReadSeconds = FPlatformTime::Seconds();
 	const FStamp Before = StampNow();
 	const FString Token = McpCapabilityTokenStore::ResolveEffectiveToken(&Settings, true, TokenFile);
 
@@ -142,6 +147,7 @@ FMcpTokenCandidates FMcpAuthorityTable::Read(const UEngineWireSettings& Settings
 	// The stat of the read the table now holds, even a slower older read that takes the lock last: the table then holds
 	// what that read saw, and its older stat sends the next look at the file to read it again.
 	Stamp = Before;
+	StampSeconds = ReadSeconds;
 	const FDateTime Settled = ReadAt - FTimespan::FromSeconds(McpAuthorityTableParts::SettleSeconds);
 	bStampSettled = !Before.bThere || (Before.Written < Settled && Before.Created < Settled);
 	bCachedFromSettings = !Settings.CapabilityToken.IsEmpty();
@@ -159,7 +165,7 @@ uint32 FMcpAuthorityTable::StatRevision(const UEngineWireSettings& Settings)
 	{
 		FScopeLock Lock(&Mutex);
 		const bool bSameToken = bFromSettings ? bCachedFromSettings && CachedToken.Equals(Settings.CapabilityToken, ESearchCase::CaseSensitive)
-			: !bCachedFromSettings && bStampSettled && Now == Stamp;
+			: !bCachedFromSettings && bStampSettled && Now == Stamp && FPlatformTime::Seconds() - StampSeconds < McpAuthorityTableParts::RereadSeconds;
 		if (Cached.IsValid() && CachedGeneration == Generation && CachedSettings.Get() == &Settings && bSameToken)
 		{
 			return Rebuilds;

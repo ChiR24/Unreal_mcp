@@ -106,7 +106,8 @@ Every domain that touches properties funnels through it.
   `LoadBlueprintAsset` and the class, struct and enum lookups of `McpClassResolve.h` pass over the rest as absent.
   A connection's principal is stale once `AuthorityRevision` moves (a settings edit, a token file replaced); a request
   compares with it, which reads the token file each call. A path that asks per log line uses `StatAuthorityRevision`,
-  which stats the file and reads it only when the stat changed since the last read or lay within two seconds of it,
+  which stats the file and reads it only when the stat changed since the last read or lay within two seconds of it, or
+  that read is two seconds old,
   so a replaced file is seen at the next line, and sees a settings edit at once. Both come from `Authority/`
   `McpAuthorityTable` (the token candidates and their revision; a test builds one on a token file of its own).
 - `BridgeHelpers/Security/McpContentReference.h`: one string read as content (export text unwrapped, the paths a

@@ -49,13 +49,12 @@ describe('a held caller is not told the names of actors in a level outside its p
   });
 
   it('takes an ordinary word for a name only in a field that says an actor', () => {
-    expect(body(words, /bool\s+FJudge::IsForeign\s*\(/u)).toMatch(/!\s*Name->bOrdinary\s*\|\|\s*SaysActor\(Field, \*Name\)/u);
-    // Running text and a field's key say no field, and both match a name as it is spelled.
-    expect(body(words, /void\s+FJudge::Words\s*\(/u)).toMatch(/!\s*Each\.bOrdinary[\s\S]*Each\.Is\(In\.Mid\(/u);
+    expect(body(words, /bool\s+FJudge::IsForeign\s*\(/u)).toMatch(/\bbOrdinary\b[^;]*\bSaysActor\s*\(/u);
+    // Running text and a field's key say no field (OrdinaryNames proves what stays and goes, and that case counts).
+    expect(body(words, /void\s+FJudge::Words\s*\(/u)).toMatch(/!\s*Each\.bOrdinary\b/u);
     const judge = code('Core/Security/McpReplyJudge.cpp');
     expect(judge).toMatch(/\bText\(Key, KeyReach, KeyReplaced\);/u);
     expect(judge).toMatch(/Value\(Field\.Value, Depth, FField\{Key, Class, bOfActor, Of\}\)/u);
-    expect(code('Core/Security/Names/McpForeignNames.h')).toMatch(/bool Is\([^)]*\) const \{ return Name\.Equals\(Said, ESearchCase::CaseSensitive\); \}/u);
   });
 
   // An ordinary word is judged by its key, so a reply that starts to give an actor's name under another key gives it to

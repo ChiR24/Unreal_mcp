@@ -422,9 +422,10 @@ next request ends it, and an `/mcp` session is sent lines again once its next
 request takes its authority as it is now. The live log does not read the token
 file once per line: it stats it, and reads it only when the stat changed since
 the last read, or the last read came within two seconds of the file's times
-(file systems keep them to the second). So a token file written over, renamed
-over or removed before a line is sent is seen by that line, and a settings edit
-at once. A request reads the file each time, so the first one after the file is
+(file systems keep them to the second), or the last read is two seconds old. So
+a token file written over, renamed over or removed before a line is sent is seen
+by that line, one with the size and times of the old within two seconds, and a
+settings edit at once. A request reads the file each time, so the first one after the file is
 replaced is refused.
 console_command's `log`, an import's failure reason and a level save's refusal
 reason hold only the lines the caller's own call logged that it may read, so

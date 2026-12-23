@@ -103,7 +103,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 // the test's own: replacing the project's would revoke the connection running the test. A token file written over,
 // renamed over (written in the same second as the one it replaces) or removed moves it at the very next call, so a
 // principal resolved under the old token is sent no line from then on; while the file is unchanged and its times lie far
-// enough before the last read, it is not read again. An explicit settings token wins over the file and is seen at once.
+// enough before the last read, it is read again only every two seconds. An explicit settings token wins over the file and is seen at once.
 bool FMcpCapabilityPrincipalTokenFileRevisionTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -140,6 +140,9 @@ bool FMcpCapabilityPrincipalTokenFileRevisionTest::RunTest(const FString& Parame
 	}
 	TestTrue(TEXT("an unchanged token file keeps the revision line after line"), bKept);
 	TestEqual(TEXT("and is not read for them"), Table.ReadsSoFar(), Reads);
+	Settle();
+	TestEqual(TEXT("an unchanged stat stands for the file two seconds, no longer"), Table.StatRevision(*Settings), Old);
+	TestEqual(TEXT("so the file is read again then"), Table.ReadsSoFar(), Reads + 1);
 
 	McpCapabilityTokenStore::WriteTokenFile(McpCapabilityTokenStore::GenerateRandomToken(), File);
 	const uint32 Written = Table.StatRevision(*Settings);
