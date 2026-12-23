@@ -116,6 +116,7 @@ bool FMcpSearchHeldOutTest::RunTest(const FString& Parameters)
 		int32 Confident = 0;
 		int32 ConfidentRight = 0;
 		int32 FalseAlarms = 0;
+		FString Ranks; // rank (0: not on the page), request, first row: two runs differ in the lines a change moved
 		const auto Search = [&Store](const FString& Query, bool& bOutUnclear)
 		{
 			FMcpDiscoveryQuery Input;
@@ -132,6 +133,7 @@ bool FMcpSearchHeldOutTest::RunTest(const FString& Parameters)
 			const TSharedPtr<FJsonObject> Reply = Search(Case.Query, bUnclear);
 			const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
 			if (!Reply.IsValid() || !Reply->TryGetArrayField(TEXT("results"), Rows) || !Rows) continue;
+			int32 RightAt = 0;
 			for (int32 Rank = 0; Rank < Rows->Num(); ++Rank)
 			{
 				const TSharedPtr<FJsonObject> Row = (*Rows)[Rank]->AsObject();
@@ -145,9 +147,12 @@ bool FMcpSearchHeldOutTest::RunTest(const FString& Parameters)
 				Top1 += Rank == 0 ? 1 : 0;
 				FalseAlarms += Rank == 0 && bUnclear ? 1 : 0;
 				ReciprocalRanks += 1.0 / (Rank + 1);
+				RightAt = Rank + 1;
 				break;
 			}
+			Ranks += FString::Printf(TEXT("%d\t%s\t%s\n"), RightAt, *Case.Query, Rows->Num() > 0 ? *(*Rows)[0]->AsObject()->GetStringField(TEXT("capability")) : TEXT("-"));
 		}
+		FFileHelper::SaveStringToFile(Ranks, *FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("MCP"), TEXT("search-held-out-ranks.tsv")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 		int32 NoneFound = 0;
 		for (const FHeldOutCase& Case : None)
 		{
