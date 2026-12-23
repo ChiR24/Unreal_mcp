@@ -106,13 +106,10 @@ void DiscardPreparedRenderStart(UMoviePipelineExecutorBase *Executor,
     }
     State->JobFinishedHandle.Reset();
   }
-  // The enabled flags overridden for this render go back once the render is over, which may be after its call: an executor
-  // still rendering, or whose Play has yet to start (the call was cancelled first), goes on to the queue's next enabled
-  // job, and a job enabled again too soon would be rendered with the rest.
-  const bool bGoesOn =
-      Executor && !State->bExecutorFinished &&
-      (Executor->IsRendering() || (GEditor && GEditor->IsPlaySessionRequestQueued()));
-  if (bGoesOn)
+  // The enabled flags overridden for this render go back once the render is over, which may be after its call. Until its
+  // executor says so it goes on to the queue's next enabled job, and one whose Play has yet to start, or was cancelled
+  // before it began, takes up the next Play whoever starts it: a job enabled again too soon would be rendered with the rest.
+  if (Executor && !State->bExecutorFinished)
     Executor->OnExecutorFinished().AddLambda([State](UMoviePipelineExecutorBase *, bool) {
       RestoreJobEnabledStates(State->OnlyJobPreviousEnabled);
     });

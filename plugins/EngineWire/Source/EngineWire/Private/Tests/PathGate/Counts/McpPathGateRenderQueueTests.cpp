@@ -23,7 +23,6 @@
 #include "MoviePipelinePythonHostExecutor.h"
 #include "MoviePipelineQueue.h"
 #include "MoviePipelineQueueSubsystem.h"
-#include "PlayInEditorDataTypes.h"
 #include "Safety/McpSafeOperationsAssetDelete.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
 #include "Tests/McpTestFixtures.h"
@@ -205,11 +204,10 @@ bool FMcpPathGateRenderHoldTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("remove_render_job while a render runs"), Answer(&McpSequenceMovieRender::HandleRemoveRenderJob, Fixture.B, JobB), Rendering);
 	TestTrue(TEXT("Team B's job is still queued and still down"), Queue->GetJobs().Num() == Queued && !B1->IsEnabled());
 
-	// The call ends before the render does (its client left while Play was still to start): the render goes on without
-	// Team B's job, which is enabled again only once the render is over.
-	GEditor->RequestPlaySession(FRequestPlaySessionParams());
+	// The call ends before the render does, whose Play has not begun and is not asked for any more (cancelled first): the
+	// executor takes up the next Play, whoever starts it, and goes through the queue then without Team B's job, which is
+	// enabled again only once the render is over.
 	McpSequenceMovieRender::DiscardPreparedRenderStart(Executor, State);
-	GEditor->CancelRequestPlaySession();
 	TestFalse(TEXT("Team B's job stays down while the render goes on"), B1->IsEnabled());
 	Executor->OnExecutorFinished().Broadcast(Executor, true);
 	TestTrue(TEXT("Team B's job is enabled again once the render is over"), B1->IsEnabled());

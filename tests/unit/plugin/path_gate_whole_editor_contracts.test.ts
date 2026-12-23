@@ -157,7 +157,7 @@ describe('a caller held to paths is refused what acts on the whole editor or pro
     }
     // The flags a render overrode go back when its executor is over, not when the call that started it ends.
     const teardown = sliceBetween(code(`${render}McpSeqMRQCompletion.cpp`), 'void DiscardPreparedRenderStart(', '\n}\n');
-    expect(teardown).toMatch(/if\s*\(\s*bGoesOn\s*\)\s*Executor\s*->\s*OnExecutorFinished\s*\(\s*\)\s*\.\s*AddLambda\s*\([^;]*RestoreJobEnabledStates/u);
+    expect(teardown).toMatch(/if\s*\(\s*Executor\s*&&\s*!\s*State\s*->\s*bExecutorFinished\s*\)\s*Executor\s*->\s*OnExecutorFinished\s*\(\s*\)\s*\.\s*AddLambda\s*\([^;]*RestoreJobEnabledStates/u);
   });
 
   it('keeps a look only when keepLook is true or a name, in every compiler that takes it', () => {
