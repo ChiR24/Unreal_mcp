@@ -23,7 +23,7 @@
 - `npm test`: run the MCP integration suite. This requires Unreal Editor serving `/mcp`.
 
 ## Connection and runtime behavior
-- The plugin listens on loopback by default: native MCP on `3000` (on by default). The WebSocket bridge (`8090`, `8091`) starts only with **Always Listen** on, and remote access for cloud AI apps only when switched on (**Tools > Connect AI Apps**, its project setting, or `ENGINEWIRE_REMOTE_URL` in the editor's environment).
+- The plugin listens on loopback by default: native MCP on `3000` (on by default). The WebSocket bridge (`8090`, `8091`) starts only with **Always Listen** on, and remote access for cloud AI apps only when switched on: in **Tools > Connect AI Apps** or its project setting, which counts only on a machine where it was switched on in the editor, or for one run by `ENGINEWIRE_REMOTE_URL` in the editor's environment.
 - The proxy talks HTTP to `UNREAL_MCP_URL` when set, else to the port the editor wrote in `<UE_PROJECT_PATH>/Saved/MCP/endpoint.json`, else `http://127.0.0.1:3000/mcp`, and reads the capability token from `MCP_AUTOMATION_CAPABILITY_TOKEN`, else from the token file under `UE_PROJECT_PATH`. While the editor is down every tool call answers `NOT_CONNECTED` (the proxy answers `initialize` and `ping` itself, and lists from its cache).
 
 ## Tooling conventions

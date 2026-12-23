@@ -266,7 +266,7 @@ ChatGPT and claude.ai run in the cloud and cannot reach your machine. You can le
 2. Click for a one-time link, and paste it into the app as its server address within 10 minutes.
 3. Start a new chat and ask for editor work.
 
-The app comes in by a door of its own, which is shut until you open it. The built-in tunnel carries only encrypted bytes. The app never gets your token, and it can never run Python, C++ or a build. [Every step, with pictures](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/remote-access.md).
+The app comes in by a door of its own, which is shut until you open it. A teammate who gets your project finds it shut on their own computer. The built-in tunnel carries only encrypted bytes. The app never gets your token, and it can never run Python, C++ or a build. [Every step, with pictures](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/remote-access.md).
 
 <br>
 

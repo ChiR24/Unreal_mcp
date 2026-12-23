@@ -70,7 +70,7 @@ There is no TypeScript gateway or action layer: search, describe, execute and co
 1. **Native MCP**: plugin HTTP/SSE under `Private/MCP/`; `GET /mcp` opens SSE, `POST /mcp` handles JSON-RPC, `DELETE /mcp` tears down sessions. Default port `3000` (`0` = a port of the project's own), on by default (`bEnableNativeMCP`); the editor writes the port it bound to `Saved/MCP/endpoint.json`. Permanently exposes the single `unreal` gateway tool to local clients (an app signed in through remote access also gets its read-only twin `unreal_look`); no mode flag, no 23-tool listing.
 2. **stdio proxy** (`npx unreal-engine-mcp-server`): a client of (1); it answers `initialize` and `ping` itself and relays everything else.
 3. **WebSocket bridge**: off unless **Always Listen** (`bAlwaysListen`) is on; then loopback `8090,8091`. Nothing in this repository is its client any more; removing it is a separate change, since every domain handler takes its socket type.
-4. **Remote access** (`Private/MCP/RemoteAccess/`, `docs/remote-access.md`): off by default; a second loopback port behind a tunnel for cloud AI apps.
+4. **Remote access** (`Private/MCP/RemoteAccess/`, `docs/remote-access.md`): off by default, and on only where it was switched on in the editor of that machine (`Saved/MCP/remote-access-switch.txt`), whatever the project's settings say; a second loopback port behind a tunnel for cloud AI apps.
 
 ### Security Boundaries
 - Loopback-only by default. Non-loopback requires `bAllowNonLoopback` (plugin).

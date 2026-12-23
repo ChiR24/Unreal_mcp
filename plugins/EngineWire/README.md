@@ -135,7 +135,7 @@ Add this to your client's MCP configuration, for example Claude Desktop's `claud
 
 ### Cloud AI apps
 
-ChatGPT, claude.ai and other apps that run in the cloud cannot reach `127.0.0.1`. **Connect AI apps**, first in Project Settings › Plugins › EngineWire (and in **Tools › Connect AI Apps**), gives the editor a public https address through a built-in tunnel ([OpenTunnel](https://opentunnel.xyz), nothing to install) and makes a one-time link per app; it is off by default, and such an app never gets `admin`, Python, C++ or a build. Paste the link in ChatGPT under **Plugins › Add › Add custom MCP server**, or in Claude under **Customize › Connectors › + Add › Add custom connector**, with OAuth as the sign-in. [Remote access](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/remote-access.md) has every step with pictures.
+ChatGPT, claude.ai and other apps that run in the cloud cannot reach `127.0.0.1`. **Connect AI apps**, first in Project Settings › Plugins › EngineWire (and in **Tools › Connect AI Apps**), gives the editor a public https address through a built-in tunnel ([OpenTunnel](https://opentunnel.xyz), nothing to install) and makes a one-time link per app; it is off by default and lets apps in only on a machine where it was switched on in the editor (a project that comes with the setting on stays closed until then), and such an app never gets `admin`, Python, C++ or a build. Paste the link in ChatGPT under **Plugins › Add › Add custom MCP server**, or in Claude under **Customize › Connectors › + Add › Add custom connector**, with OAuth as the sign-in. [Remote access](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/remote-access.md) has every step with pictures.
 
 ### Try it
 

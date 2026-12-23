@@ -631,6 +631,7 @@ The migrated `params` are the original arguments with the nested `params` wrappe
 | `EDITOR_MODAL_ACTIVE` | a dialog is open in the editor |
 | `EDITOR_BLOCKED` | its game thread has not ticked for 15 s, or for a minute while another call holds it (until then a call waits its turn, and after 27 s is answered with its task; so does one sent before the editor's first frame, while it still opens its level) |
 | `AUTOMATION_QUEUE_FULL`, `AUTOMATION_SESSION_QUEUE_FULL` | the request queue is full (64 requests), or holds 16 of this session's already |
+| `TOO_MANY_PENDING_TOOL_CALLS` | too many calls are open at once (HTTP 429): 4 of this session, 16 of the whole editor, or 8 of the apps signed in from outside. It was not run: send it again once one has answered |
 | `AUTOMATION_NOT_ACCEPTING` | the editor is shutting down |
 | `REPEATED_FAILURE` | the same call (same capability and params) failed three times in a row, each within a minute of the one before; it was not run |
 

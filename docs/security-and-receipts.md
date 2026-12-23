@@ -34,7 +34,7 @@ Both plugin listeners bind loopback-first. The npm package's stdio proxy opens n
 | Surface | To reach it from another machine | Notes |
 | --- | --- | --- |
 | **Plugin native `/mcp`** | no way in: it **never binds** non-loopback | it is plain HTTP, so a token sent over a network is readable by anyone on the path. A remote client comes in through an SSH tunnel (`ssh -L 3000:127.0.0.1:3000`) or a TLS proxy that forwards to loopback |
-| **Remote access door** (cloud AI apps) | Allow Remote Clients (off by default) | a second loopback port (3001) that a tunnel forwards to: TLS ends in the editor (built-in tunnel) or at your own tunnel; only OAuth access tokens or scoped tokens as Bearer, never the capability token; never `admin`, Python or C++. See [`remote-access.md`](remote-access.md) |
+| **Remote access door** (cloud AI apps) | Allow Remote Clients (off by default, and it counts only on a machine where it was switched on in the editor) | a second loopback port (3001) that a tunnel forwards to: TLS ends in the editor (built-in tunnel) or at your own tunnel; only OAuth access tokens or scoped tokens as Bearer, never the capability token; never `admin`, Python or C++. See [`remote-access.md`](remote-access.md) |
 | **Plugin WebSocket listener** | `bAllowNonLoopback`, `bRequireCapabilityToken` **and** `bEnableTls` | off unless `bAlwaysListen` is on; **refuses to bind** non-loopback without the token requirement, and without TLS: the token travels in `bridge_hello` |
 | **stdio proxy** (`UNREAL_MCP_URL`) | `UNREAL_MCP_ALLOW_REMOTE_TOKEN=1` | sends the capability token only to a loopback upstream unless this is set |
 
