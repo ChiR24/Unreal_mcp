@@ -21,7 +21,8 @@ namespace McpGraphCodeGrownNodes
 using namespace McpGraphCode;
 using McpGraphCodeTestKit::WriteInto;
 
-// An Actor Blueprint with the bools A, B, C, the number K and the vector Where; gone when it leaves the scope.
+// An Actor Blueprint with the bools A, B, C, the number K, the vector Where and the whole numbers Marks; gone when it
+// leaves the scope.
 struct FSubject
 {
     UPackage* Package = CreatePackage(*FString::Printf(TEXT("/Temp/McpGraphCodeGrown_%s"), *FGuid::NewGuid().ToString(EGuidFormats::Digits)));
@@ -45,6 +46,10 @@ struct FSubject
         }
         FBlueprintEditorUtils::AddMemberVariable(Blueprint, TEXT("K"), Real);
         FBlueprintEditorUtils::AddMemberVariable(Blueprint, TEXT("Where"), Vector);
+        FEdGraphPinType Whole;
+        Whole.PinCategory = UEdGraphSchema_K2::PC_Int;
+        Whole.ContainerType = EPinContainerType::Array;
+        FBlueprintEditorUtils::AddMemberVariable(Blueprint, TEXT("Marks"), Whole);
         McpSafeCompileBlueprint(Blueprint);
         FBlueprintActionDatabase::Get().RefreshAssetActions(Blueprint);
     }
@@ -174,6 +179,33 @@ bool FMcpGraphCodeManyOperandsTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("or compared"), InputsOf(Subject.Events, TEXT("NotEqual_VectorVector")) >= 2 && InputsOf(Subject.Events, TEXT("EqualEqual_VectorVector")) >= 2);
     TestEqual(TEXT("never as a text"), InputsOf(Subject.Events, TEXT("EqualEqual_StrStr")) + InputsOf(Subject.Events, TEXT("NotEqual_StrStr")), 0);
     TestEqual(TEXT("other words beside one are joined to its text"), InputsOf(Subject.Events, TEXT("Conv_VectorToString")), 1);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpGraphCodeSelectByReferenceTest, "EngineWire.BlueprintGraph.Code.SelectByReference",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A Select of two plain numbers into an input taken by reference keeps both, also once its pins are made anew.
+bool FMcpGraphCodeSelectByReferenceTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    using namespace McpGraphCodeGrownNodes;
+    const FSubject Subject;
+    if (!TestNotNull(TEXT("an Actor Blueprint with an event graph"), Subject.Events))
+    {
+        return false;
+    }
+    TArray<FString> Taken;
+    const FString Written = WriteInto(Subject.Blueprint, Subject.Events,
+        TEXT("(event EventBeginPlay\n"
+             "  (Utilities|Array|SetArrayElem (Variables|Default|GetMarks) 0 (select (Variables|Default|GetA) 3 7) true))"), Taken);
+    TestEqual(TEXT("a number picked for an array's place is written"), Written, FString());
+    FBlueprintEditorUtils::RefreshAllNodes(Subject.Blueprint);
+    FString CompileError;
+    const bool bCompiled = McpSafeCompileBlueprint(Subject.Blueprint, &CompileError);
+    TestTrue(FString::Printf(TEXT("and compiles (%s)"), *CompileError), bCompiled);
+    const FString Text = Subject.Read(TEXT("EventBeginPlay"));
+    TestTrue(FString::Printf(TEXT("with both numbers:\n%s"), *Text), Text.Contains(TEXT("(select (Variables|Default|GetA) 3 7)")));
     return true;
 }
 

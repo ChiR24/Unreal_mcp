@@ -143,6 +143,13 @@ bool FTranspiler::SetWaitingLiterals(UEdGraphNode* Node)
         {
             continue;
         }
+        // Wired to a value taken by reference (Set Array Elem's Item) it took that type with the reference, and the engine
+        // keeps no plain value on such a pin: (select A 3 7) came out 0 and 0. By value it is the same type and keeps them.
+        for (UEdGraphPin* Pin : Each->Pins)
+        {
+            Pin->PinType.bIsReference = false;
+            Pin->PinType.bIsConst = false;
+        }
         for (const TPair<UEdGraphPin*, FSExpr>& Literal : Literals)
         {
             if (!WireArg(Literal.Value, Literal.Key, FBindings(), None))
