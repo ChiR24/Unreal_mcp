@@ -54,6 +54,16 @@ bool FMcpGatewayVectorCoercionShadowedShortArrayTest::RunTest(const FString& Par
 		}
 	}
 
+	// An object with a part missing is no vector, and the refusal says so: {x} alone was told that it "must be of type array".
+	{
+		const TSharedPtr<FJsonObject> Wants = ParseJsonObject(TEXT(
+			R"({"type":"object","properties":{"location":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3}}})"));
+		FMcpSchemaViolationDetail Why;
+		TestFalse(TEXT("{x} is not taken for a location"), McpValidateObjectAgainstCanonicalSchema(
+			McpCoerceCanonicalVectorShapes(ParseJsonObject(TEXT(R"({"location":{"x":-2100}})")), Wants), Wants, Why));
+		TestTrue(*FString::Printf(TEXT("and told that every part is needed (%s)"), *Why.Message), Why.Message.Contains(TEXT("every part of it")));
+	}
+
 	// The regression: a two-number array matches the trailing ['x','y'] key set unless that
 	// set is recognised as shadowed by the declared {x,y,z}. It must come back unchanged —
 	// a fabricated {x:0,y:-980} here is how (0,-980,0) once shipped with success:true.

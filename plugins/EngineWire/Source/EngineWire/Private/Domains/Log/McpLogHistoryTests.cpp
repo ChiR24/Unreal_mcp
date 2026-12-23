@@ -36,6 +36,13 @@ bool FMcpLogHistoryRepeatTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("the error of the same text is its own row"), Lines[2].Contains(TEXT("Error: probe line")) &&
 		!Lines[2].Contains(TEXT("x, last at")));
 	TestEqual(TEXT("each row counts once as a match"), Matched, 3);
+
+	// What a reply says of its call's time: the home screen's own question to Google is no part of it.
+	const double Since = FMcpLogHistory::Now();
+	History.Serialize(TEXT("HTTP request timed out after 3.00 seconds URL=https://www.google.com/generate_204"), ELogVerbosity::Warning, FName(TEXT("LogHttp")));
+	History.Serialize(TEXT("HTTP request timed out after 3.00 seconds URL=https://scores.example/top"), ELogVerbosity::Warning, FName(TEXT("LogHttp")));
+	const TArray<FString> Http = History.WarningsSince(Since, 5).FilterByPredicate([](const FString& Line) { return Line.StartsWith(TEXT("LogHttp")); });
+	TestEqual(TEXT("a timeout of the game's own is told, the editor's is not"), Http.Num(), 1);
 	return true;
 }
 

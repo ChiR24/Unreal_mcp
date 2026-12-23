@@ -72,8 +72,9 @@ bool McpValidateAgainstCanonicalSchema(
 		if (!bMatched)
 		{
 			OutViolation = McpSchemaKeywords::MakeViolation(EMcpSchemaViolation::Type, McpSchemaKeywords::PointerOrRoot(Pointer),
-				FString::Printf(TEXT("%s must be of type %s"), *McpSchemaKeywords::PointerOrRoot(Pointer),
-					*FString::Join(Types, TEXT(" | "))));
+				FString::Printf(TEXT("%s must be of type %s%s"), *McpSchemaKeywords::PointerOrRoot(Pointer), *FString::Join(Types, TEXT(" | ")),
+					// {x, y, z} is taken for [x, y, z], but only whole (McpNativeGatewayVectorCoercion.cpp): {x} alone read as the wrong form.
+					Value->Type == EJson::Object && Schema->HasField(TEXT("maxItems")) ? TEXT(" (or an object with every part of it, such as {x, y, z})") : TEXT("")));
 			return false;
 		}
 	}

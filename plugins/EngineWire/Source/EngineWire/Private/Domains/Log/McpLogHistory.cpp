@@ -91,8 +91,10 @@ TArray<FString> FMcpLogHistory::WarningsSince(double SinceSeconds, int32 MaxDist
         for (int32 Offset = 0; Offset < Count; ++Offset)
         {
             const FLine& Line = Lines[(Head + Offset) % Count];
+            // The editor's home screen asks Google every few seconds whether there is internet; where it gets no answer, its
+            // timeout stood in the replies of calls that had nothing to do with it.
             if (Line.LastSeconds >= SinceSeconds && Line.Verbosity != ELogVerbosity::NoLogging && McpLogReaders::ActiveOwns(Line.Caller) &&
-                Line.Verbosity <= ELogVerbosity::Warning && Line.Category != OwnCategory &&
+                Line.Verbosity <= ELogVerbosity::Warning && Line.Category != OwnCategory && !Line.Message.Contains(TEXT("google.com/generate_204")) &&
                 !ScriptMessages.ContainsByPredicate([&Line](const FString& Text) { return Line.Message.Contains(Text); }))
             {
                 Logged.Emplace(FString::Printf(TEXT("%s: %s"), *Line.Category.ToString(), *Line.Message.TrimStartAndEnd()),
