@@ -92,6 +92,19 @@ UEdGraphNode* AddAsync(UEdGraph* Graph, const UFunction* Factory)
     }
     return nullptr;
 }
+
+// Drops a test's Blueprint with its package. Marking the package garbage alone leaves the Blueprint loaded (it is
+// standalone), and a later Play In Editor compiles every Blueprint not up to date, logging this one's deliberate errors
+// into whatever runs then; Play skips one that is garbage.
+void DropLintBlueprint(UBlueprint* Blueprint, UPackage* Package)
+{
+    if (Blueprint)
+    {
+        Blueprint->ClearFlags(RF_Standalone | RF_Public);
+        Blueprint->MarkAsGarbage();
+    }
+    Package->MarkAsGarbage();
+}
 } // namespace
 
 // What runs every frame, as ChatGPT's drone met it: a spawn behind a Branch (range and fire rate checked first) was named
@@ -107,7 +120,7 @@ bool FMcpBPLintEveryFrameTest::RunTest(const FString& Parameters)
     UEdGraph* Graph = Blueprint && Blueprint->UbergraphPages.Num() > 0 ? Blueprint->UbergraphPages[0] : nullptr;
     if (!TestNotNull(TEXT("an Actor Blueprint with an event graph"), Graph))
     {
-        Package->MarkAsGarbage();
+        DropLintBlueprint(Blueprint, Package);
         return false;
     }
     UK2Node_Event* Tick = AddNode<UK2Node_Event>(Graph);
@@ -160,7 +173,8 @@ bool FMcpBPLintEveryFrameTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("tick_heavy names two nodes"), Named.Num(), 2);
     TestTrue(TEXT("the search every frame and the spawn every frame"), Named.Contains(Search) && Named.Contains(Flood));
     TestFalse(TEXT("not the spawn behind the range check, nor the search after the wait"), Named.Contains(Fire) || Named.Contains(Later));
-    Package->MarkAsGarbage();
+    DropLintBlueprint(Blueprint, Package);
+    TestFalse(TEXT("and its Blueprint is dropped, so a later Play does not compile it"), IsValid(Blueprint));
     return true;
 }
 
@@ -175,7 +189,7 @@ bool FMcpBPLintEveryFrameWaysTest::RunTest(const FString& Parameters)
     UEdGraph* Graph = Blueprint && Blueprint->UbergraphPages.Num() > 0 ? Blueprint->UbergraphPages[0] : nullptr;
     if (!TestNotNull(TEXT("an Actor Blueprint with an event graph"), Graph))
     {
-        Package->MarkAsGarbage();
+        DropLintBlueprint(Blueprint, Package);
         return false;
     }
     const UEdGraphSchema* Schema = Graph->GetSchema();
@@ -292,7 +306,7 @@ bool FMcpBPLintEveryFrameWaysTest::RunTest(const FString& Parameters)
         TestFalse(TEXT("not in this run: the print on Completed and the user name it reads"),
                   AsyncEvery.Contains(OnDone) || AsyncMay.Contains(OnDone) || AsyncMay.Contains(UserName));
     }
-    Package->MarkAsGarbage();
+    DropLintBlueprint(Blueprint, Package);
     return true;
 }
 #endif
