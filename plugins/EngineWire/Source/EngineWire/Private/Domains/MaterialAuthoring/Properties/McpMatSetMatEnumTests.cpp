@@ -8,6 +8,7 @@
 #include "Misc/AutomationTest.h"
 #include "Misc/Guid.h"
 #include "Misc/PackageName.h"
+#include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMatBatchSavesOnceTest, "EngineWire.MaterialAuthoring.BatchSavesOnce",
@@ -29,7 +30,7 @@ bool FMcpMatBatchSavesOnceTest::RunTest(const FString& Parameters)
     Material->MarkAsGarbage();
     Package->SetDirtyFlag(false);
     Package->MarkAsGarbage();
-    IFileManager::Get().Delete(*File, false, true, true);
+    IFileManager::Get().DeleteDirectory(*FPaths::GetPath(File), false, true); // the folder is this test's own
   };
   const auto Ask = [&Name](const FString& Id, const TCHAR* Mode, bool bStep) {
     const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
