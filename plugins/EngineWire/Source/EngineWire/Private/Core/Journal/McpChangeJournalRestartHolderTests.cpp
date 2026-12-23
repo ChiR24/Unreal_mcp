@@ -16,6 +16,7 @@
 #include "Core/Security/McpReplyScope.h"
 #include "Engine/World.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
+#include "Foundation/McpCapabilityAuthorization.h"
 #include "HAL/FileManager.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/FileHelper.h"
@@ -152,7 +153,8 @@ bool FMcpChangeJournalRestartHeldTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("the notice names its own place"), Told.Contains(TEXT("/Game/McpHeldTeam/M_HeldKept (never saved: gone)")));
     TestTrue(TEXT("and no place outside its paths"), !Told.Contains(TEXT("McpHeldOther")) && Told.Contains(McpReplyScope::Placeholder));
     const UWorld* Open = McpHandlerUtils::GetEditorWorldUnheld();
-    const bool bWithheld = Open && !Open->GetOutermost()->GetName().StartsWith(TEXT("/Game/McpHeldTeam/"));
+    const bool bWithheld = Open &&
+        !McpCapabilityAuthorization::IsPathWithinPrefix(Open->GetOutermost()->GetName(), Held.AllowedPathPrefixes[0]);
     TestEqual(TEXT("the open level is said to be outside its paths when it is, and only then"),
         Told.Contains(TEXT("The open level is now a level outside your paths")), bWithheld);
     // The reply as it goes out: what the WebSocket bridge judges reached by (a notice left out on the way never told).

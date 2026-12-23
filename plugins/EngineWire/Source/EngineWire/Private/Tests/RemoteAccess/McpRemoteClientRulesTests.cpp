@@ -9,6 +9,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "Misc/Guid.h"
 
 namespace McpRemoteClientRulesTest
 {
@@ -171,6 +172,20 @@ bool FMcpRemoteClientFetchRefusalTest::RunTest(const FString& Parameters)
 		TEXT("https://app:pass@app.example.test:8443/keys/a@b?sig=secret#part")), FString(TEXT("https://app.example.test:8443/keys/a@b")));
 	TestEqual(TEXT("and one with neither path nor query is whole"), McpRemoteClients::PrintableUrl(TEXT("https://app.example.test")),
 		FString(TEXT("https://app.example.test")));
+	// Nor do the fetch's own words, which name the host: a query with no path before it is no part of that. Refused before
+	// any connection too, and at an address of its own each run, as a failed fetch is not tried again at once.
+	AddExpectedError(TEXT("fetched from https://127.0.0.1: 127.0.0.1 resolves to a non-public address"),
+		EAutomationExpectedErrorFlags::Contains, 1);
+	Client = FMcpRemoteClient();
+	Client.ClientId = TEXT("https://app.example.test/client.json");
+	Client.AuthMethod = TEXT("private_key_jwt");
+	Client.JwksUri = TEXT("https://127.0.0.1?sig=") + FGuid::NewGuid().ToString();
+	TestFalse(TEXT("an app whose keys the editor does not fetch is refused"), McpRemoteClients::Authenticate(Client,
+		{ { TEXT("client_id"), Client.ClientId },
+			{ TEXT("client_assertion_type"), TEXT("urn:ietf:params:oauth:client-assertion-type:jwt-bearer") },
+			{ TEXT("client_assertion"), TEXT("eyJhbGciOiJSUzI1NiJ9.e30.c2ln") } }, FString(), Error, &bTemporary));
+	TestTrue(FString::Printf(TEXT("and told nothing of the address (%s)"), *Error), bTemporary
+		&& !Error.Contains(TEXT("127.0.0.1")) && !Error.Contains(TEXT("sig=")));
 	return true;
 }
 

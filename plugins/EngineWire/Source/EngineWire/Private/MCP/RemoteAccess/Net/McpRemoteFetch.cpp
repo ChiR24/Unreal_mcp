@@ -31,17 +31,14 @@ FString FAnswer::Text() const
 
 bool Send(const FRequest& Request, FAnswer& Out, FString& OutError)
 {
-	FString Rest;
-	if (!Request.Url.StartsWith(TEXT("https://")) || Request.Url.Contains(TEXT("#")) || Request.Url.Len() > 2048)
+	FString Scheme, Authority, Path;
+	if (Request.Url.Len() > 2048 || Request.Url.Contains(TEXT("#")) || !SplitUrl(Request.Url, Scheme, Authority, Path)
+		|| Scheme != TEXT("https"))
 	{
 		OutError = TEXT("the URL must be https, with no fragment");
 		return false;
 	}
-	FString Authority = Request.Url.Mid(8), Path = TEXT("/");
-	if (Authority.Split(TEXT("/"), &Authority, &Rest))
-	{
-		Path += Rest;
-	}
+	Path = Path.StartsWith(TEXT("/")) ? Path : TEXT("/") + Path;  // a query may follow the host with no path between
 	FString Host = Authority, PortText;
 	Authority.Split(TEXT(":"), &Host, &PortText);
 	int32 Port = 443;
