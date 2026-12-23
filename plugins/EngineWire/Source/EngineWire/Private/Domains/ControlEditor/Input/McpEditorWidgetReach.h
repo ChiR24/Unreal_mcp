@@ -4,9 +4,14 @@
 
 class UWidget;
 
-// Shown to the player: the widget and every panel holding it are visible. IsVisible alone read a button inside a
-// Collapsed row as visible, so widget_list listed it and widget_click pressed what no player could see.
+// Shown to the player: the widget and every panel holding it are visible, those that hold its user widget too (a list
+// row made of its own Blueprint). IsVisible alone read a button inside a Collapsed row as visible, so widget_list listed
+// it and widget_click pressed what no player could see.
 bool ShownForMcp(const UWidget *Widget);
+
+// Open to the player's press: the widget and every panel holding it, as above, are enabled. Slate disables what a
+// disabled panel holds, while the widget itself still reads enabled.
+bool EnabledForMcp(const UWidget *Widget);
 
 // The text fields a player types into (EditableTextBox, EditableText, MultiLineEditableTextBox), read and typed into by
 // simulate_input widget_list and widget_click: a chat box or a name field a game reads.

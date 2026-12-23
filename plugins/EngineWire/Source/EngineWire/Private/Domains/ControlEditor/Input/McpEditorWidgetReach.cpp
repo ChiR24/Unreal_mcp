@@ -1,5 +1,6 @@
 #include "Domains/ControlEditor/Input/McpEditorWidgetReach.h"
 
+#include "Blueprint/UserWidget.h"
 #include "Components/EditableText.h"
 #include "Components/Widget.h"
 #include "Components/EditableTextBox.h"
@@ -24,16 +25,27 @@ template <typename TField> bool Read(const UWidget *Widget, FString &OutText) {
   OutText = Field ? Field->GetText().ToString() : OutText;
   return Field != nullptr;
 }
-} // namespace
 
-bool ShownForMcp(const UWidget *Widget) {
-  for (const UWidget *At = Widget; At; At = At->GetParent()) {
-    if (!At->IsVisible()) {
+// What holds Widget: its panel, or for the top of a user widget's tree that user widget. A user widget in no panel is
+// held by nothing: its outer may be the widget that made it, which need not show it.
+const UWidget *HolderOf(const UWidget *Widget) {
+  const UWidget *Panel = Widget->GetParent();
+  return Panel || Widget->IsA<UUserWidget>() ? Panel : Widget->GetTypedOuter<UUserWidget>();
+}
+
+bool HoldsAllTheWay(const UWidget *Widget, bool (UWidget::*Is)() const) {
+  for (const UWidget *At = Widget; At; At = HolderOf(At)) {
+    if (!(At->*Is)()) {
       return false;
     }
   }
   return Widget != nullptr;
 }
+} // namespace
+
+bool ShownForMcp(const UWidget *Widget) { return HoldsAllTheWay(Widget, &UWidget::IsVisible); }
+
+bool EnabledForMcp(const UWidget *Widget) { return HoldsAllTheWay(Widget, &UWidget::GetIsEnabled); }
 
 bool IsTextFieldForMcp(const UWidget *Widget) {
   return Widget->IsA<UEditableTextBox>() || Widget->IsA<UEditableText>() || Widget->IsA<UMultiLineEditableTextBox>();

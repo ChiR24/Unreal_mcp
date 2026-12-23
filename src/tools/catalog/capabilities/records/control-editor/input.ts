@@ -49,8 +49,8 @@ export const INPUT_RECORDS: readonly CapabilityRecordSource[] = [
     // moved. handledByPIE is the field that distinguishes the two.
     outputProps: {
       routedToPIE: { type: 'boolean', description: 'The event was routed to the PIE viewport rather than the editor.' },
-      handledByPIE: { type: 'boolean', description: 'PIE actually consumed the event. False here with routedToPIE true means the key reached the game and nothing bound it: no active input mapping context maps that key (inject the action with inputAction instead).' },
-      handledBySlate: { type: 'boolean', description: 'Slate consumed the event (editor-level input).' },
+      handledByPIE: { type: 'boolean', description: 'The game\'s own input took it. False with routedToPIE true: a game widget took it when handledBySlate is true (the one holding keyboard focus, which message names); else nothing bound the key, no active input mapping context maps it (inject the action with inputAction instead).' },
+      handledBySlate: { type: 'boolean', description: 'A widget took it: the game\'s own when routedToPIE is true, else one of the editor\'s.' },
       injectedAction: { type: 'string', description: 'The Enhanced Input action that was injected, when inputAction resolved to one. Absent means the call went down the raw-key path, which reaches the game only through a mapping context that maps the key.' },
       widgets: {
         type: 'array',

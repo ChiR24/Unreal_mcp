@@ -23,6 +23,7 @@ const RUNTIME_REPORT_OUTPUT = {
   isPIE: { type: 'boolean', description: 'Whether a PIE session is active.' },
   actors: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Matching runtime actors, at most 25, each with its components and, under propertyNames, the values found: properties on the actor itself and properties on each component. Only when filter, actorName, componentNames or propertyNames selects them.' },
   propertiesNotFound: { type: 'array', items: { type: 'string' }, description: 'The propertyNames found on none of the listed actors or their components (a misspelt or missing variable).' },
+  componentsNotFound: { type: 'array', items: { type: 'string' }, description: 'The componentNames no listed actor has.' },
   count: { type: 'number', description: 'Number of actors returned after filtering; absent with actors.' },
   totalActorCount: { type: 'number', description: 'Total actors in the inspected world.' },
   playerController: { type: 'string', description: 'Object path of the active PlayerController (inspect_object it for details).' },

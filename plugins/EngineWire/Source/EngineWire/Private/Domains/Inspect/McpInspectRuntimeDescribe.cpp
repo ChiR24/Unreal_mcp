@@ -1,4 +1,5 @@
 #include "Domains/Inspect/McpInspectShared.h"
+#include "Foundation/BridgeHelpers/Properties/McpComponentNames.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 
 namespace McpInspectHandlers {
@@ -123,6 +124,13 @@ TSharedPtr<FJsonObject> McpDescribeRuntimeActor(AActor *Actor, const TArray<FStr
     constexpr int32 MaxReportedComponents = 12;
     const bool bNamedComponents = ComponentNames.Num() > 0;
     int32 OmittedComponents = 0;
+    // Each by any name a component goes by (McpFindComponentExactly): by its object name alone, the property that holds
+    // it and its class, which the contract offers, read as a component the actor lacks.
+    TSet<const UActorComponent *> Requested;
+    for (const FString &RequestedName : ComponentNames)
+    {
+        Requested.Add(McpFindComponentExactly(Actor, RequestedName));
+    }
     for (UActorComponent *Component : Components)
     {
         if (!Component)
@@ -130,9 +138,7 @@ TSharedPtr<FJsonObject> McpDescribeRuntimeActor(AActor *Actor, const TArray<FStr
             continue;
         }
 
-        const bool bRequestedByName = ComponentNames.Num() == 0 || ComponentNames.ContainsByPredicate([Component](const FString &RequestedName) {
-            return Component->GetName().Equals(RequestedName, ESearchCase::IgnoreCase);
-        });
+        const bool bRequestedByName = ComponentNames.Num() == 0 || Requested.Contains(Component);
         const bool bAlwaysReportCameraState = Component->IsA<UCameraComponent>() || Component->IsA<USpringArmComponent>();
         if (bRequestedByName || bAlwaysReportCameraState)
         {

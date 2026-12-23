@@ -34,7 +34,7 @@ const COUNT_ROW = {
 
 // list's inputs and answer, which inspect.list_objects (the same handler) declares too.
 export const LIST_INPUTS = {
-  limit: P.limit, filter: P.filter, offset: { type: 'number', description: 'Skip this many matching actors; the next page starts at nextOffset from the previous reply.' },
+  limit: { ...P.limit, description: 'Actors one reply lists at most (default 100); hasMore and nextOffset lead to the rest.' }, filter: P.filter, offset: { type: 'number', description: 'Skip this many matching actors; the next page starts at nextOffset from the previous reply.' },
   tag: { type: 'string', description: 'Only actors carrying this actor tag. With summary, shows what the tag covers before a delete_by_tag removes it.' },
   className: { type: 'string', description: 'Only actors of this class or a subclass, by name or path: TextRenderActor, Light (every light type), or a Blueprint such as BP_Sign, with or without _C.' },
   folder: { type: 'string', description: 'Only actors in this outliner folder or a folder under it (Level/Stage matches Level/Stage/Signs); "(none)" for the actors at the root.' },

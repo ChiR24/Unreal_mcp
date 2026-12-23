@@ -198,16 +198,14 @@ bool UEngineWireSubsystem::HandleControlActorList(
     if (PropertyNames.Num() > 0) {
       TSharedPtr<FJsonObject> Properties = McpHandlerUtils::CreateResultObject();
       // A name this actor's class lacks used to vanish from the reply, which
-      // read exactly like "that property is empty". A component's property is keyed
-      // as it was asked for ("Component.Property"), an actor's by its own name.
+      // read exactly like "that property is empty". Each value is keyed as it was asked for.
       TArray<TSharedPtr<FJsonValue>> Missing;
       for (const FString &Wanted : PropertyNames) {
         UObject *Owner = nullptr;
         // As JSON, the form get_property answers in: a bool read "False", a float "2.200000" and an array of
         // actors a quoted export string a caller had to parse.
         if (FProperty *Property = McpResolveActorPropertyPath(Actor, Wanted, Owner)) {
-          Properties->SetField(Wanted.Contains(TEXT(".")) ? Wanted : Property->GetName(),
-                               McpPropertyReflection::ExportPropertyToJsonValueOrText(Owner, Property));
+          Properties->SetField(Wanted, McpPropertyReflection::ExportPropertyToJsonValueOrText(Owner, Property));
           continue;
         }
         // A struct member of the actor itself (a post process volume's Settings.BloomIntensity) or a deeper

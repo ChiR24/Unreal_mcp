@@ -66,7 +66,7 @@ static TSharedPtr<FJsonObject> DescribeWidgetForMcp(UWidget *Widget) {
   TSharedPtr<FJsonObject> Entry = MakeShared<FJsonObject>();
   Entry->SetStringField(TEXT("name"), Widget->GetName());
   Entry->SetStringField(TEXT("type"), Widget->GetClass()->GetName());
-  Entry->SetBoolField(TEXT("enabled"), Widget->GetIsEnabled());
+  Entry->SetBoolField(TEXT("enabled"), EnabledForMcp(Widget));
   Entry->SetBoolField(TEXT("visible"), ShownForMcp(Widget));
   if (Widget->HasKeyboardFocus()) {
     Entry->SetBoolField(TEXT("focused"), true);

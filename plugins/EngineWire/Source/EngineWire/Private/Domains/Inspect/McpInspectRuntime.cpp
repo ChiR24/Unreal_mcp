@@ -46,6 +46,7 @@ bool HandleInspectRuntimeReportAction(
             constexpr int32 MaxReportedActors = 25;
             TArray<TSharedPtr<FJsonValue>> ActorsArray;
             TSet<FString> FoundProperties;
+            TArray<FString> UnfoundComponents = ComponentNames;
             int32 TotalActorCount = 0;
             int32 OmittedActorCount = 0;
             for (TActorIterator<AActor> It(World); It; ++It)
@@ -80,6 +81,7 @@ bool HandleInspectRuntimeReportAction(
                     if (ActorsArray.Num() < MaxReportedActors)
                     {
                         ActorsArray.Add(MakeShared<FJsonValueObject>(McpDescribeRuntimeActor(Actor, ComponentNames, PropertyNames, &FoundProperties)));
+                        UnfoundComponents.RemoveAll([Actor](const FString &Each) { return McpFindComponentExactly(Actor, Each) != nullptr; });
                     }
                     else
                     {
@@ -103,6 +105,10 @@ bool HandleInspectRuntimeReportAction(
                 if (NotFound.Num() > 0)
                 {
                     Report->SetArrayField(TEXT("propertiesNotFound"), NotFound);
+                }
+                if (ActorsArray.Num() > 0 && UnfoundComponents.Num() > 0)
+                {
+                    Report->SetArrayField(TEXT("componentsNotFound"), McpHandlerUtils::ToJsonStringArray(UnfoundComponents));
                 }
             }
             Report->SetNumberField(TEXT("totalActorCount"), TotalActorCount);

@@ -1,5 +1,6 @@
 #include "Domains/Inspect/McpInspectShared.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsTransforms.h"
+#include "Foundation/BridgeHelpers/Responses/McpResponseVerify.h"
 #include "Foundation/BridgeHelpers/Security/McpSafeReflectionTarget.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -162,6 +163,7 @@ bool HandleInspectObjectAction(
 
     if (AActor *Actor = Cast<AActor>(TargetObject))
     {
+        Resp->SetStringField(TEXT("actorName"), McpActorRef(Actor));
         Resp->SetStringField(TEXT("actorLabel"), Actor->GetActorLabel());
         Resp->SetBoolField(TEXT("isActor"), true);
         Resp->SetBoolField(TEXT("isHidden"), Actor->IsHidden());

@@ -58,6 +58,7 @@ const INSPECT_OBJECT_OUTPUT = {
  */
 const MESH_DETAILS_OUTPUT = {
   ...INSPECT_OBJECT_OUTPUT,
+  meshOf: { type: 'string', description: 'The placed actor or component that was asked for, when the mesh it draws was read; one that draws several is refused (AMBIGUOUS_TARGET) with their paths.' },
   materialSlots: {
     type: 'array',
     items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true },
@@ -107,7 +108,7 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildCoreRecord({
     parentTool: 'inspect', action: 'get_mesh_details', dispatchAction: 'inspect_object', domain: D, family: 'object',
-    summary: 'Inspect a static or skeletal mesh asset: size, bounds, pivot, LODs, and every material slot with the triangles and bounds of the geometry it covers. Any other object is refused with TYPE_MISMATCH.',
+    summary: 'Inspect a static or skeletal mesh asset: size, bounds, pivot, LODs, and every material slot with the triangles and bounds of the geometry it covers. A placed actor or component stands for the one mesh it draws (meshOf); any other object is refused with TYPE_MISMATCH.',
     topics: ['material slot bounds', 'which slot is which part', 'mesh size', 'mesh bounds', 'static mesh size', 'static mesh triangles'],
     whenToUse: ['A mesh asset\'s details must be read.', 'It is not known which material slot holds which part of a mesh (legs, hull, claws): each slot lists the triangles and mesh-space bounds of its LOD0 geometry.'],
     whenNotToUse: ['Prefer the canonical inspect_object verb.'],

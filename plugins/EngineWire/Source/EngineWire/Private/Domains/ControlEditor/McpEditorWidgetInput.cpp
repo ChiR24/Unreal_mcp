@@ -105,9 +105,10 @@ bool ClickLiveWidgetForMcp(const TSharedPtr<FJsonObject> &Payload,
   const FString Label = OwnerLabelForMcp(Owner) + TEXT(".") + Widget->GetName();
   Resp->SetStringField(TEXT("widget"), Label);
   Resp->SetStringField(TEXT("widgetType"), Widget->GetClass()->GetName());
-  if (!Widget->GetIsEnabled() || !ShownForMcp(Widget)) {
-    Message = FString::Printf(TEXT("%s is %s, so a player could not press it."),
-                              *Label, Widget->GetIsEnabled() ? TEXT("hidden") : TEXT("disabled"));
+  const bool bEnabled = EnabledForMcp(Widget);
+  if (!bEnabled || !ShownForMcp(Widget)) {
+    Message = FString::Printf(TEXT("%s is %s, or a panel holding it is, so a player could not press it."),
+                              *Label, bEnabled ? TEXT("hidden") : TEXT("disabled"));
     return false;
   }
   FString Outcome;

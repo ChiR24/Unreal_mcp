@@ -34,7 +34,7 @@ export const MATERIAL_CREATE_RECORDS: readonly RecordSpec[] = [
       parameters: { ...MATERIAL_PARAMETER_LIST, description: 'Values it starts with, each {parameterName, parameterType (scalar | vector | texture), value, or texturePath for a texture}. One that does not take is listed under parameters with why and fails the call; the instance stays.' }, save: SAVE,
       instances: {
         type: 'array', minItems: 1, maxItems: 64, items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, 'x-unreal-reflection-boundary': true,
-        description: 'Several instances in one call, in place of name: each {name, and any of parentMaterial, savePath, parameters, save}; the call\'s own parentMaterial, savePath and save are every entry\'s defaults. Every entry is reported under instances; the call fails naming any that were not created.',
+        description: 'Several instances in one call, in place of name: each {name, and any of parentMaterial, savePath, parameters, save}; what the call itself sends beside them (parentMaterial, savePath, parameters, save) is every entry\'s default. Every entry is reported under instances; the call fails naming any that were not created.',
       },
     }, [], ['name', 'instances']),
     schema({ ...OK_PROPS, instances: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, 'x-unreal-reflection-boundary': true, description: 'With instances: one entry per instance in order: name, success, error and errorCode when it failed, and what a single create reports (assetPath, parameters).' }, created: { type: 'number', description: 'With instances: how many were created.' } }, ['success']),
