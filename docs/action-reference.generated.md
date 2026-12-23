@@ -4,7 +4,7 @@
 
 # Action reference
 
-Catalog revision: `78c4354289a88dee`
+Catalog revision: `9410eb1a09748584`
 
 Both transports expose exactly ONE public MCP tool, `unreal`, with the four
 operations `search` / `describe` / `execute` / `configure`; an app signed in
@@ -67,7 +67,7 @@ validates against, so `execute` cannot accept an action this table omits.
 
 ## Capabilities requiring consent
 
-95 of 795 capabilities require consent.
+94 of 795 capabilities require consent.
 
 | Capability | Tool | Action | Effect | Consent |
 | --- | --- | --- | --- | --- |
@@ -161,7 +161,6 @@ validates against, so `execute` cannot accept an action this table omits.
 | `system_control.remove_plugin` | `system_control` | `system_control` | destructive | explicit |
 | `system_control.rollback_agent` | `system_control` | `rollback_agent` | destructive | explicit |
 | `system_control.run_recipe` | `system_control` | `run_recipe` | destructive | elevated |
-| `system_control.run_script` | `system_control` | `run_script` | destructive | elevated |
 | `texture.adjust_texture` | `manage_asset` | `adjust_curves` | write | explicit |
 | `texture.configure_texture` | `manage_asset` | `set_compression_settings` | write | explicit |
 | `texture.create_texture` | `manage_asset` | `create_gradient_texture` | write | explicit |
@@ -944,7 +943,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `system_control.rollback_agent` | `system_control` | `rollback_agent` | destructive | destructive | explicit | `system_control.rollback_agent` |
 | `system_control.run_build` | `system_control` | `manage_tests` | write | write | none | `system_control.run_build` `system_control.run_tests` `system_control.run_ubt` |
 | `system_control.run_recipe` | `system_control` | `run_recipe` | destructive | destructive | elevated | `system_control.run_recipe` |
-| `system_control.run_script` | `system_control` | `run_script` | destructive | destructive | elevated | `system_control.run_script` |
+| `system_control.run_script` | `system_control` | `run_script` | destructive | destructive | none | `system_control.run_script` |
 | `system_control.save_recipe` | `system_control` | `save_recipe` | write | write | none | `system_control.save_recipe` |
 | `system_control.screenshot` | `system_control` | `control_editor` | read | read | none | `system_control.screenshot` |
 | `system_control.set_budgets` | `system_control` | `set_budgets` | write | write | none | `system_control.set_budgets` |
