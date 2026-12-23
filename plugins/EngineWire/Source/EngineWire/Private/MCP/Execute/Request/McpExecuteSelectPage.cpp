@@ -57,9 +57,12 @@ int64 CharsRead(const TSharedPtr<FJsonObject>& Options, const TSharedPtr<FJsonOb
 int64 ListCharsRead(const TSharedPtr<FJsonObject>& Options, const FString& Field, const TArray<TSharedPtr<FJsonValue>>& Items)
 {
 	// The items inside their list, as a path names them; {"<field>":[ ]} around them is the field's length and 7 characters.
+	// A caller sizing a row outside its list passes an empty field: the holder takes a placeholder key instead, since an
+	// empty one serializes as no key at all and the writer asserts (the count is the same, the key's length coming off).
+	const FString Key = Field.IsEmpty() ? TEXT("row") : Field;
 	const TSharedPtr<FJsonObject> Holder = MakeShared<FJsonObject>();
-	Holder->SetArrayField(Field, Items);
-	return FMath::Max<int64>(0, CharsRead(Options, Holder) - Field.Len() - 7);
+	Holder->SetArrayField(Key, Items);
+	return FMath::Max<int64>(0, CharsRead(Options, Holder) - Key.Len() - 7);
 }
 
 int64 ItemCharsRead(const TSharedPtr<FJsonObject>& Options, const FString& Field, const TSharedPtr<FJsonValue>& Item)
