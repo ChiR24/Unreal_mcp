@@ -8,6 +8,7 @@
 #include "Dom/JsonObject.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture.h"
 #include "Factories/FbxSkeletalMeshImportData.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "PhysicsEngine/PhysicsAsset.h"
@@ -23,6 +24,7 @@
 #include "Misc/Paths.h"
 #include "Safety/McpSafeOperations.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsResponses.h"
 #include "Modules/ModuleManager.h"
 #include "ObjectTools.h"
 #include "UObject/SoftObjectPath.h"
@@ -303,6 +305,22 @@ inline TArray<TSharedPtr<FJsonValue>> McpTakeScaleWarnings(const USkeletalMesh &
   return Warnings;
 }
 
+// The engine takes a picture whose colours look like one for a normal map, sRGB off: a scene of blue and violet blocks came in
+// washed out, and nothing said why. A texture named as a normal map is one.
+inline void McpWarnTakenForNormalMap(const TArray<UObject *> &Imported, const TSharedPtr<FJsonObject> &Resp) {
+  for (const UObject *Object : Imported) {
+    const UTexture *Texture = Cast<UTexture>(Object);
+    const FString Name = Texture ? Texture->GetName().ToLower() : FString();
+    if (!Texture || Texture->CompressionSettings != TC_Normalmap || Name.Contains(TEXT("norm")) || Name.Contains(TEXT("nrm")) ||
+        Name.EndsWith(TEXT("_n")) || Name.EndsWith(TEXT("_nor"))) {
+      continue;
+    }
+    McpHandlerUtils::AppendWarning(Resp, FString::Printf(TEXT("%s was taken for a normal map by its colours (TC_Normalmap, sRGB "
+        "off). If it is a picture: manage_asset set_compression_settings TC_Default, then inspect set_property SRGB true."),
+        *Texture->GetPathName()));
+  }
+}
+
 // Everything the import made besides the primary asset, and for a skeletal mesh the skeleton, physics asset, bone and
 // morph target counts it ended up with, so the next call can use them without searching.
 inline void McpDescribeImport(const TArray<UObject *> &Imported, const UObject *Primary, UObject *Reloaded,
@@ -326,4 +344,5 @@ inline void McpDescribeImport(const TArray<UObject *> &Imported, const UObject *
       Resp->SetArrayField(TEXT("warnings"), Warnings);
     }
   }
+  McpWarnTakenForNormalMap(Imported, Resp);
 }

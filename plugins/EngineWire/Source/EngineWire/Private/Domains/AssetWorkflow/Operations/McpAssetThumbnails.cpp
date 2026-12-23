@@ -108,10 +108,10 @@ bool UEngineWireSubsystem::HandleGenerateThumbnail(
 
   // The thumbnail goes into the asset's package, as the editor's own capture does: rendered and dropped, it left the
   // asset's thumbnail as it was while the package was marked changed. Engine content keeps its own: a dirty engine
-  // package is one Save All would write.
+  // package is one Save All would write. One asked for as a file leaves the asset alone: it was a picture to look at.
   UPackage *Package = Asset->GetOutermost();
   const bool bEngineContent = Package && McpSafeOperations::IsEngineContentPackage(Package->GetName());
-  const bool bCached = bSuccess && Package && !bEngineContent;
+  const bool bCached = bSuccess && Package && !bEngineContent && OutputPath.IsEmpty();
   if (bCached) {
     ThumbnailTools::CacheThumbnail(Asset->GetFullName(), &ObjectThumbnail, Package);
     Package->MarkPackageDirty();
@@ -160,7 +160,8 @@ bool UEngineWireSubsystem::HandleGenerateThumbnail(
       RequestingSocket, RequestId, bSuccess,
       !bSuccess ? (WriteError.IsEmpty() ? FString(TEXT("Thumbnail generation failed")) : WriteError)
       : bCached ? FString(TEXT("Thumbnail stored in the asset, which is left unsaved"))
-                : FString(TEXT("Thumbnail rendered; engine content keeps its own thumbnail")),
+      : bEngineContent ? FString(TEXT("Thumbnail rendered; engine content keeps its own thumbnail"))
+                : FString(TEXT("Thumbnail written; the asset keeps its own")),
       Result, bSuccess ? FString() : TEXT("THUMBNAIL_GENERATION_FAILED"));
 
   return true;
