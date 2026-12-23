@@ -8,6 +8,7 @@ void FMcpConnectionManager::HandleConnected(
     return;
   const int32 Port = Socket->GetPort();
   if (Socket->IsListening()) {
+    ListenFailingSince = 0.0;
     UE_LOG(LogEngineWireSubsystem, Log,
            TEXT("Automation bridge listening on port=%d"), Port);
   } else if (Socket->IsConnected()) {
@@ -70,12 +71,26 @@ void FMcpConnectionManager::HandleConnectionError(
   }
 }
 
-void FMcpConnectionManager::HandleServerConnectionError(const FString &Error) {
-  UE_LOG(LogEngineWireSubsystem, Error,
-         TEXT("Automation bridge server error: %s"), *Error);
-  if (bReconnectEnabled) {
-    TimeUntilReconnect = AutoReconnectDelaySeconds;
+// A listener that did not open goes at once: each try makes new ones, and beside an editor that had their ports the dead
+// ones piled up. A port is asked for again for half a minute, as the native server's is (RetryNative): taken over later, it
+// would bring another project's clients here.
+void FMcpConnectionManager::HandleServerConnectionError(
+    const FString &Error, TWeakPtr<FMcpBridgeWebSocket> WeakSocket) {
+  const TSharedPtr<FMcpBridgeWebSocket> Socket = WeakSocket.Pin();
+  const int32 Port = Socket.IsValid() ? Socket->GetPort() : -1;
+  if (Socket.IsValid()) {
+    ForgetSocket(Socket);
   }
+  const double Now = FPlatformTime::Seconds();
+  ListenFailingSince = ListenFailingSince > 0.0 ? ListenFailingSince : Now;
+  if (bReconnectEnabled && Now - ListenFailingSince < 30.0) {
+    UE_LOG(LogEngineWireSubsystem, Warning,
+           TEXT("Automation bridge server error (port=%d): %s"), Port, *Error);
+    TimeUntilReconnect = AutoReconnectDelaySeconds;
+    return;
+  }
+  UE_LOG(LogEngineWireSubsystem, Error,
+         TEXT("Automation bridge server error (port=%d): %s. Not tried again until this editor is started again."), Port, *Error);
 }
 
 void FMcpConnectionManager::HandleClosed(TSharedPtr<FMcpBridgeWebSocket> Socket,

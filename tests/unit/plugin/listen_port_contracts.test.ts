@@ -35,4 +35,14 @@ describe('a port is taken for one editor alone', () => {
     expect(life).toMatch(/if \(bTaken\)\s*\{\s*RetryNative\(NativePort, 6\);/u);
     expect(life).toContain('another program listens there, most likely another editor');
   });
+
+  // Every try makes new listeners. Kept, two dead ones more stayed every five seconds beside an editor that had their ports,
+  // with four errors in the log, for as long as the second editor ran. EngineWire.Transport.ListenerRetry proves the rest.
+  it('drops a WebSocket listener that did not open, and tries for half a minute only as well', () => {
+    const events = code(sources.find((file) => file.endsWith('McpConnectionManagerSocketEvents.cpp')) ?? '');
+    const failed = events.slice(events.indexOf('::HandleServerConnectionError('), events.indexOf('::HandleClosed('));
+    expect(failed).toContain('ForgetSocket(Socket);');
+    expect(failed).toMatch(/if \(bReconnectEnabled && Now - ListenFailingSince < 30\.0\) \{[\s\S]*?TimeUntilReconnect = AutoReconnectDelaySeconds;\s*return;\s*\}/u);
+    expect(events.slice(0, events.indexOf('::HandleClientConnected('))).toMatch(/IsListening\(\)\) \{\s*ListenFailingSince = 0\.0;/u);
+  });
 });

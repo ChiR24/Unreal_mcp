@@ -73,6 +73,7 @@ void FMcpConnectionManager::Start() {
   bBridgeAvailable = true;
   bReconnectEnabled = AutoReconnectDelaySeconds > 0.0f;
   TimeUntilReconnect = 0.0f;
+  ListenFailingSince = 0.0;
   UE_LOG(LogEngineWireSubsystem, Log,
          TEXT("Starting MCP connection manager."));
   if (const UEngineWireSettings *Settings = GetDefault<UEngineWireSettings>(); Settings && !Settings->bAlwaysListen) {

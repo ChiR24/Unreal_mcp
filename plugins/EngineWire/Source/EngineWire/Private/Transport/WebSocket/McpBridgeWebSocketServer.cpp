@@ -24,7 +24,8 @@ uint32 FMcpBridgeWebSocket::RunServer() {
   // Logs What with the socket error and tells the game thread; RunServer then returns 0.
   const auto Fail = [this, SocketSubsystem](const TCHAR *What) -> uint32 {
     const FString ErrorMessage = McpBridgeWebSocket::DescribeSocketError(SocketSubsystem, What);
-    UE_LOG(LogEngineWireSubsystem, Error, TEXT("%s"), *ErrorMessage);
+    // Whether that leaves the editor without a listener is the connection manager's to say, which tries again.
+    UE_LOG(LogEngineWireSubsystem, Log, TEXT("%s"), *ErrorMessage);
     McpBridgeWebSocket::DispatchOnGameThread([WeakThis = WorkerSelf, ErrorMessage] {
       if (TSharedPtr<FMcpBridgeWebSocket> Pinned = WeakThis.Pin()) {
         Pinned->ConnectionErrorDelegate.Broadcast(ErrorMessage);

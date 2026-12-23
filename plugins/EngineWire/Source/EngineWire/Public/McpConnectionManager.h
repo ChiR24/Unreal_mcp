@@ -115,7 +115,7 @@ private:
 	void HandleConnected(TSharedPtr<FMcpBridgeWebSocket> Socket);
 	void HandleClientConnected(TSharedPtr<FMcpBridgeWebSocket> ClientSocket);
 	void HandleConnectionError(const FString& Error, TWeakPtr<FMcpBridgeWebSocket> WeakSocket);
-	void HandleServerConnectionError(const FString& Error);
+	void HandleServerConnectionError(const FString& Error, TWeakPtr<FMcpBridgeWebSocket> WeakSocket);
 	void HandleClosed(TSharedPtr<FMcpBridgeWebSocket> Socket, int32 StatusCode, const FString& Reason, bool bWasClean);
 	void HandleMessage(TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& Message);
 	void HandleCancelRequest(TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& RequestId);
@@ -204,6 +204,7 @@ private:
 	bool bBridgeAvailable = false;
 	bool bReconnectEnabled = true;
 	float TimeUntilReconnect = 0.0f;
+	double ListenFailingSince = 0.0; // FPlatformTime::Seconds() of the first listener that did not open since one did; 0: none
 	// When each authenticated socket last answered a ping. Per socket: one manager-wide stamp let any connection
 	// (an unauthenticated one included) arm a timeout that then closed every other connection, again on every tick.
 	TMap<FMcpBridgeWebSocket*, double> LastHeartbeatBySocket;

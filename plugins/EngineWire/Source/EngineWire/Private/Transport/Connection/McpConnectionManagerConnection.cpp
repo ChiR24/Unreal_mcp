@@ -66,7 +66,8 @@ void FMcpConnectionManager::AttemptConnection() {
                                           TlsPrivateKeyPath);
       ServerSocket->ConnectedDelegate.AddSP(this, &FMcpConnectionManager::HandleConnected);
       ServerSocket->ClientConnectedDelegate.AddSP(this, &FMcpConnectionManager::HandleClientConnected);
-      ServerSocket->ConnectionErrorDelegate.AddSP(this, &FMcpConnectionManager::HandleServerConnectionError);
+      ServerSocket->ConnectionErrorDelegate.AddSP(this, &FMcpConnectionManager::HandleServerConnectionError,
+                                                  TWeakPtr<FMcpBridgeWebSocket>(ServerSocket));
 
       ActiveSockets.Add(ServerSocket);
       ServerSocket->Listen();
