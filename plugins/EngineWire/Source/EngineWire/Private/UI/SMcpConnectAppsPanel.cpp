@@ -134,8 +134,8 @@ void SMcpConnectAppsPanel::Construct(const FArguments& InArgs)
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f, 0.f, 0.f)
 			[
-				SNew(SBox).Visibility(ConnectAppsShownIf([this]() { return !LinkMessage.IsEmpty(); }))
-				[ ConnectAppsText(TAttribute<FText>::CreateLambda([this]() { return FText::FromString(LinkMessage); })) ]
+				SNew(SBox).Visibility(ConnectAppsShownIf([this]() { return !Message().IsEmpty(); }))
+				[ ConnectAppsText(TAttribute<FText>::CreateLambda([this]() { return FText::FromString(Message()); })) ]
 			]
 			+ SVerticalBox::Slot().AutoHeight()
 			[
@@ -230,9 +230,10 @@ void SMcpConnectAppsPanel::SetAllowed(bool bAllowed)
 	Settings->bAllowRemoteClients = bAllowed;
 	Settings->bAllowRemoteClientsThisRun = false;
 	Settings->TryUpdateDefaultConfigFile();
-	LinkMessage = McpRemoteConfig::SetOnForThisMachine(bAllowed);
+	SwitchProblem = McpRemoteConfig::SetOnForThisMachine(bAllowed);
 	McpRemoteConfig::NoteSettingsEdited();
 	Link.Reset();
+	LinkMessage.Reset();
 	Refresh(0.0, 0.f);
 }
 
@@ -262,9 +263,7 @@ FReply SMcpConnectAppsPanel::MakeLink()
 			SetAllowed(true);
 		}
 		bLinkWanted = true;
-		// After what SetAllowed had to say, if anything (a switch that could not be saved).
-		LinkMessage = (bOff && !LinkMessage.IsEmpty() ? LinkMessage + TEXT(" ") : FString())
-			+ TEXT("The link shows here as soon as this editor has its address.");
+		LinkMessage = TEXT("The link shows here as soon as this editor has its address.");
 	}
 	return FReply::Handled();
 }

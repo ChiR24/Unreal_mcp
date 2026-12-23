@@ -123,7 +123,7 @@ notification streams and calls (one still waiting to start never runs), and a ca
 cancelled. Its next request is refused.
 Remote access stays on when the editor restarts, until you switch **Allow Remote Clients** off in the panel. Switching it
 off, or the way an app came in (**Allow OAuth Sign-In**, **Accept Scoped Tokens**), ends the same for every app it lets in
-no more.
+no more. That takes effect within a second: switched on again before then, it ends nothing, since the last setting counts.
 
 ## If an app does not connect
 

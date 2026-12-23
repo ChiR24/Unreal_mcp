@@ -33,6 +33,7 @@ private:
 	FReply MakeLink();
 	FReply CopyLink();
 	FReply SignOut(FString Id);
+	FString Message() const { return SwitchProblem + (SwitchProblem.IsEmpty() || LinkMessage.IsEmpty() ? TEXT("") : TEXT("\n")) + LinkMessage; }
 
 	TSharedPtr<SVerticalBox> AppsBox;
 	TSharedPtr<FJsonObject> Status;
@@ -40,6 +41,7 @@ private:
 	int32 AppsListed = INDEX_NONE;  // how many; not listed yet
 	FString Link;
 	FString LinkMessage;
+	FString SwitchProblem;          // that the last switch here could not be saved: it stays beside what a link says
 	double LinkEnds = 0.0;
 	bool bCopied = false;
 	bool bLinkWanted = false;

@@ -216,9 +216,9 @@ void CarryOverEarlierUse()
 	if (McpRemoteStore::ListGrants().Num() > 0 || IFileManager::Get().FileExists(*FPaths::Combine(Folder, TEXT("remote-clients.json")))
 		|| McpTunnelStore::HoldsTunnel(FPaths::Combine(Folder, TEXT("tunnel"))))
 	{
-		SetOnForThisMachine(true);
-		UE_LOG(LogMcpRemoteAccess, Log, TEXT("Remote access was used in this editor before (apps signed in or registered, or the ")
-			TEXT("built-in tunnel ran), so it counts as switched on on this machine."));
+		const bool bSaved = SetOnForThisMachine(true).IsEmpty();  // it logs a switch it could not save
+		UE_CLOG(bSaved, LogMcpRemoteAccess, Log, TEXT("Remote access was used in this editor before (apps signed in or ")
+			TEXT("registered, or the built-in tunnel ran), so it counts as switched on on this machine."));
 		return;
 	}
 	UE_CLOG(!Settings->AllowsRemoteClients(), LogMcpRemoteAccess, Display, TEXT("Remote access: Allow Remote Clients is on in ")
