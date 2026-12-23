@@ -143,7 +143,10 @@ FSession::FSession(UWorld* World, bool bFull)
         S.Snaps.Reset();
         S.DropWhy = TEXT("first run in this level");
     }
-    if (bFull)
+    // A caller held to paths is checked in full each time: what an incremental sweep reuses, and why, moves with every
+    // actor and asset another team changes, which such a caller is not told of (Describe).
+    bHeld = McpCapabilityPrincipal::ActiveRequestIsPathRestricted();
+    if (bFull || bHeld)
     {
         DropAll(TEXT("full requested"));
     }

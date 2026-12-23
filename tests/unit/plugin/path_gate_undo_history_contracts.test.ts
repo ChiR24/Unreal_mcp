@@ -42,7 +42,7 @@ describe('a path-restricted caller undoes, redoes and rolls back only its own st
   });
 
   it('asks whose a step is before looking into it, for a caller held to paths only', () => {
-    const body = sliceBetween(access, 'EStepAccess StepAccess(const FTransaction* Step, int32* OutOutside)', '\n}\n');
+    const body = sliceBetween(access, 'EStepAccess StepAccess(const FTransaction* Step)', '\n}\n');
     expect(body).toMatch(/if \(!Step \|\| !Caller \|\| !Caller->IsPathRestricted\(\)\)\s*\{\s*return EStepAccess::Allowed;/u);
     expect(body.indexOf('McpUndoLedger::IsCallersStep(')).toBeGreaterThan(-1);
     expect(body.indexOf('McpUndoLedger::IsCallersStep(')).toBeLessThan(body.indexOf('GetTransactionObjects(Objects)'));
@@ -56,7 +56,7 @@ describe('a path-restricted caller undoes, redoes and rolls back only its own st
     expect(refusal).toContain('PATH_NOT_PERMITTED');
     expect(refusal).not.toContain('Title');
     expect(refusal).toContain('nullptr);');
-    expect(refuse).toContain('McpEditorCheckpoint::StepAccess(Step, &Outside)');
+    expect(refuse).toContain('McpEditorCheckpoint::StepAccess(Step)');
     // Every step of the call is judged before the first is applied.
     const judged = run.search(/for \(const FTransaction \*Step : Steps\) \{\s*if \(RefuseStep\(Bridge, RequestId, Socket, Step, bUndo\)\) \{\s*return;/u);
     expect(judged).toBeGreaterThan(-1);
@@ -118,7 +118,7 @@ describe('a path-restricted caller undoes, redoes and rolls back only its own st
     expect(hidden).not.toContain('Title');
     // Every step is judged again, as the caller is now, before anything is undone: another's step and one that changes
     // what lies outside its paths are both refused.
-    const judged = rollback.indexOf('const EStepAccess Access = StepAccess(Step, &Outside);');
+    const judged = rollback.indexOf('const EStepAccess Access = StepAccess(Step);');
     expect(judged).toBeGreaterThan(-1);
     expect(rollback).toContain('if (Access != EStepAccess::Allowed)');
     expect(judged).toBeLessThan(rollback.indexOf('GEditor->UndoTransaction()'));

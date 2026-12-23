@@ -134,9 +134,9 @@ const sourceOf = (file: string): string => {
   return text;
 };
 
-// Bookkeeping and safety checks that must see the level whoever's it is. None puts the world in a reply: what two of
-// them add are paths McpReplyScope confines (the unsaved list's level and its inOpenLevel flag on a row it keeps only
-// inside the caller's paths, a branch merge's outside[]).
+// Bookkeeping and safety checks that must see the level whoever's it is. None puts the world in a reply: what one of
+// them adds is a path McpReplyScope confines (the unsaved list's level and its inOpenLevel flag on a row it keeps only
+// inside the caller's paths).
 const UNHELD_USERS = [
   'Core/Journal/McpChangeJournalEvents.cpp', // forgets the actors of the level just opened
   'Core/Journal/McpChangeJournalRestartReplay.cpp', // whether a level withheld is open, never its name
@@ -152,10 +152,9 @@ const UNHELD_USERS = [
   'Safety/McpSafeOperationsUnsavedLevels.h', // refuses a load over levels with unsaved changes
 ];
 
-// Counts that must see every actor whoever's level holds it, naming only those the caller may see.
-const UNHELD_ACTOR_USERS = [
-  'Domains/Lighting/McpLightingSky.cpp', // every sky light's light adds up
-];
+// No handler reads the level's actors whoever's level holds them: a count of another team's actors moves when that team
+// adds or deletes one, so every count a reply gives is of the actors the caller may be told of.
+const UNHELD_ACTOR_USERS: string[] = [];
 
 const usersOf = (call: RegExp): string[] =>
   sources()
@@ -189,21 +188,12 @@ describe('a path-restricted caller sees the open level only when it lies inside 
     expect(sliceBetween(worlds, 'TArray<AActor*> GetAllLevelActorsUnheld()', '\n}\n')).not.toMatch(/HeldWorld\(|GetEditorWorld\(/u);
     expect(usersOf(/\bGetEditorWorldUnheld\(\)/u)).toEqual(UNHELD_USERS);
     expect(usersOf(/\bGetAllLevelActorsUnheld\(\)/u)).toEqual(UNHELD_ACTOR_USERS);
-    // The sky light check counts every one, names only those the caller may see, and needs the level given first.
+    // The sky light check counts, names and changes only the sky lights the caller may be told of, in a level it is
+    // given first: another team's sky lights streamed into its world change nothing it is told or does.
     const sky = sliceBetween(code('Domains/Lighting/McpLightingSky.cpp'), 'bool HandleEnsureSingleSkyLight(', '\n}\n');
     expect(sky.indexOf('McpHandlerUtils::GetEditorWorld()')).toBeGreaterThan(-1);
-    expect(sky.indexOf('McpHandlerUtils::GetEditorWorld()')).toBeLessThan(sky.indexOf('GetAllLevelActorsUnheld()'));
-    expect(sky).toMatch(/const TArray<AActor\*> Seen = SkyLights\.FilterByPredicate\([^;]*ActiveRequestPermitsObject\(Actor\)/u);
-    expect(sky).not.toMatch(/for \(AActor\* SkyLight : SkyLights\)/u);
-    // The level's one sky light outside the caller's paths: the branch answers and returns before anything names it or
-    // writes to it, refusing a recapture or a name asked for.
-    const outside = sky.indexOf('if (Kept && Seen.IsEmpty())');
-    expect(outside).toBeGreaterThan(-1);
-    const branch = sliceBetween(sky.slice(outside), 'if (Kept && Seen.IsEmpty())', '\n    }\n');
-    expect(branch).toMatch(/PATH_NOT_PERMITTED[\s\S]*return true;[\s\S]*return true;/u);
-    expect(branch).not.toMatch(/McpActorRef|SetActorLabel|RecaptureSky|AddVerification/u);
-    expect(outside).toBeLessThan(sky.indexOf('SetActorLabel('));
-    expect(outside).toBeLessThan(sky.indexOf('RecaptureSky('));
+    expect(sky.indexOf('McpHandlerUtils::GetEditorWorld()')).toBeLessThan(sky.indexOf('McpHandlerUtils::GetAllLevelActors()'));
+    expect(sky).not.toMatch(/GetAllLevelActorsUnheld\(/u);
   });
 
   it('judges each world by its map, through the shared permit, and counts the levels it withholds', () => {

@@ -90,8 +90,8 @@ bool HandleCreateLightingEnabledLevel(
     bool bDiscardUnsaved = false;
     Payload->TryGetBoolField(TEXT("discardUnsaved"), bDiscardUnsaved);
     TSharedPtr<FJsonObject> LossDetails;
-    const FString Loss = bDiscardUnsaved ? FString() : McpSafeOperations::McpRefuseLoadOverUnsavedLevels(
-        Path, TEXT("Save them with manage_level save first, or pass discardUnsaved true to drop them."), LossDetails);
+    const FString Loss = McpSafeOperations::McpRefuseLoadOverUnsavedLevels(
+        Path, TEXT("Save them with manage_level save first, or pass discardUnsaved true to drop them."), LossDetails, bDiscardUnsaved);
     if (!Loss.IsEmpty())
     {
         Subsystem.SendAutomationResponse(RequestingSocket, RequestId, false, Loss, LossDetails, TEXT("DIRTY_PACKAGES"));

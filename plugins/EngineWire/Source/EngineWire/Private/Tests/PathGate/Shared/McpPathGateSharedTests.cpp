@@ -215,15 +215,23 @@ bool FMcpPathGateSharedRollbackTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("the refusal names nothing of Team B's"), OfB.Message.Contains(TEXT("PM_RollbackTheirs")));
 	TestTrue(TEXT("Team B's run is still on record"), McpSwarm::Logs().Contains(Fixture.B.Identity));
 
-	// Team A's own run that touched Team B's material (before its paths were narrowed): counted, not named.
+	// Team A's own run that touched Team B's material (before its paths were narrowed, or as a side effect of its own
+	// edit): refused, and the refusal reads the same for one such object or two, so it neither names nor counts them.
 	McpSwarm::Logs().Remove(Fixture.A.Identity);
 	McpSwarm::LogsOf(Fixture.A.Identity).Last().Touched.Add(Touched);
 	const FMcpCapturedResponse Own = RollbackCall(*Subsystem, Fixture.A, FString(), TEXT("pg-rollback-a-own"));
+	UPhysicalMaterial* AlsoTheirs = Fixture.Make<UPhysicalMaterial>(Fixture.TeamB, TEXT("PM_RollbackAlsoTheirs"));
+	McpSwarm::FTouched Also = Touched;
+	Also.Object = AlsoTheirs;
+	Also.Path = AlsoTheirs->GetPathName();
+	McpSwarm::LogsOf(Fixture.A.Identity).Last().Touched.Add(Also);
+	const FMcpCapturedResponse OwnTwo = RollbackCall(*Subsystem, Fixture.A, FString(), TEXT("pg-rollback-a-own-two"));
 	TestEqual(TEXT("Team A's own rollback reaching outside is refused"), Own.ErrorCode, FString(TEXT("PATH_NOT_PERMITTED")));
-	double Count = 0.0;
-	TestTrue(TEXT("what lies outside is counted"), Own.Result.IsValid() && Own.Result->TryGetNumberField(TEXT("outsideCount"), Count) && Count == 1.0);
-	TestFalse(TEXT("and not named"), Own.Result.IsValid() && Own.Result->HasField(TEXT("outside")));
-	TestFalse(TEXT("nor in the message"), Own.Message.Contains(TEXT("PM_RollbackTheirs")));
+	TestEqual(TEXT("with two such objects too"), OwnTwo.ErrorCode, Own.ErrorCode);
+	TestEqual(TEXT("in the same words: what lies outside is not counted"), OwnTwo.Message, Own.Message);
+	TestFalse(TEXT("nor counted in a field"), (Own.Result.IsValid() && Own.Result->HasField(TEXT("outsideCount"))) ||
+		(OwnTwo.Result.IsValid() && OwnTwo.Result->HasField(TEXT("outsideCount"))));
+	TestFalse(TEXT("nor named"), (Own.Result.IsValid() && Own.Result->HasField(TEXT("outside"))) || OwnTwo.Message.Contains(TEXT("PM_Rollback")));
 
 	// Positive control: a caller not held to paths is told which objects lie outside the paths it may use (none here).
 	const FMcpCapturedResponse ByOwner = RollbackCall(*Subsystem, Owner, TEXT("scoped:nobody"), TEXT("pg-rollback-owner"));

@@ -1,6 +1,7 @@
 #include "Domains/Level/McpLevelActions.h"
 #include "Domains/Level/Lifecycle/McpLevelDirtyPackageLoad.h"
 #include "Domains/Level/World/McpLevelWorldAccess.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/BridgeHelpers/Responses/McpResponseVerify.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -67,6 +68,14 @@ bool HandleGetLevelInfoAction(UEngineWireSubsystem& Subsystem, const FString& Re
       const FString PackageName = TargetLevel->GetOutermost()->GetName();
       const FString AssetName = FPackageName::GetShortName(PackageName);
       Result->SetStringField(TEXT("levelPath"), PackageName);
+      // Another team's level made current is neither named, counted nor described for a caller held to paths, nor told
+      // unsaved (AddUnsavedState); its path is replaced as the reply leaves.
+      if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(TargetLevel)) {
+        Result->SetBoolField(TEXT("loaded"), true);
+        AddUnsavedState(Result, TargetLevel);
+        Subsystem.SendAutomationResponse(RequestingSocket, RequestId, true, TEXT("Level info retrieved"), Result);
+        return true;
+      }
       Result->SetStringField(TEXT("levelName"), AssetName);
       // Valid actors only: Actors.Num() also counted the empty slots a Blueprint recompile leaves behind.
       Result->SetNumberField(TEXT("actorCount"), McpHandlerUtils::CountValidActors(TargetLevel));

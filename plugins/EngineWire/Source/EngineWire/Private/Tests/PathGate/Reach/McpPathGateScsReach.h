@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Components/SceneComponent.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Core/Requests/McpUndoLedger.h"
 #include "Core/Security/McpPrequeueGate.h"

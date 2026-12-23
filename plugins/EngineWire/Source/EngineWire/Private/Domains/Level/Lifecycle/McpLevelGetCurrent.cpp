@@ -1,5 +1,6 @@
 #include "Domains/Level/McpLevelActions.h"
 #include "Domains/Level/Lifecycle/McpLevelDirtyPackageLoad.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 #include "Editor.h"
 #include "Engine/Level.h"
@@ -23,17 +24,24 @@ bool HandleGetCurrentLevelAction(UEngineWireSubsystem& Subsystem, const FString&
     }
 
     const FString LevelPath = CurrentLevel->GetOutermost()->GetName();
+    // Another team's level made current is neither named nor counted for a caller held to paths, nor told unsaved
+    // (AddUnsavedState); its path is replaced as the reply leaves.
+    const bool bTold = McpCapabilityPrincipal::ActiveRequestPermitsObject(CurrentLevel);
 
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetStringField(TEXT("mapName"), EditorWorld->GetMapName());
-    Result->SetStringField(TEXT("levelName"), FPackageName::GetShortName(LevelPath));
+    if (bTold) {
+      Result->SetStringField(TEXT("levelName"), FPackageName::GetShortName(LevelPath));
+    }
     Result->SetStringField(TEXT("levelPath"), LevelPath);
     // The editor's "current level" can be a streaming sub-level; also publish
     // the persistent map so callers do not mistake one for the other.
     Result->SetStringField(TEXT("persistentLevelPath"), EditorWorld->GetOutermost()->GetName());
     Result->SetStringField(TEXT("worldType"), LexToString(EditorWorld->WorldType));
     // Actors.Num() also counted the empty slots a Blueprint recompile leaves behind (36 extra after one).
-    Result->SetNumberField(TEXT("actorCount"), McpHandlerUtils::CountValidActors(CurrentLevel));
+    if (bTold) {
+      Result->SetNumberField(TEXT("actorCount"), McpHandlerUtils::CountValidActors(CurrentLevel));
+    }
     Result->SetBoolField(TEXT("isPersistentLevel"), CurrentLevel == EditorWorld->PersistentLevel);
     // The capability's declared contract promises `loaded`; the current level is
     // loaded by definition, so it is stated rather than left absent.

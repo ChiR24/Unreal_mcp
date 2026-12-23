@@ -14,8 +14,7 @@ bool RefuseStep(UEngineWireSubsystem *Bridge, const FString &RequestId, TSharedP
   const FString Title = Step ? Step->GetContext().Title.ToString() : FString();
   // Undo and redo name no path, so the gateway's path check never sees them, and the editor keeps one history for every
   // caller: a caller held to paths applies only its own step, and of another's it is told neither title nor contents.
-  int32 Outside = 0;
-  const McpEditorCheckpoint::EStepAccess Access = McpEditorCheckpoint::StepAccess(Step, &Outside);
+  const McpEditorCheckpoint::EStepAccess Access = McpEditorCheckpoint::StepAccess(Step);
   if (Access == McpEditorCheckpoint::EStepAccess::NotCallers) {
     SendStandardErrorResponse(Bridge, Socket, RequestId, TEXT("PATH_NOT_PERMITTED"),
                               FString::Printf(TEXT("The editor's next step to %s was not made by this caller, and a caller "
@@ -26,8 +25,9 @@ bool RefuseStep(UEngineWireSubsystem *Bridge, const FString &RequestId, TSharedP
   }
   if (Access == McpEditorCheckpoint::EStepAccess::Outside) {
     SendStandardErrorResponse(Bridge, Socket, RequestId, TEXT("PATH_NOT_PERMITTED"),
-                              FString::Printf(TEXT("'%s' changes %d object(s) outside your allowed paths. Nothing was %s."),
-                                              *Title, Outside, bUndo ? TEXT("undone") : TEXT("redone")),
+                              FString::Printf(TEXT("'%s' also changes objects outside your allowed paths, which are neither "
+                                                   "named nor counted. Nothing was %s."),
+                                              *Title, bUndo ? TEXT("undone") : TEXT("redone")),
                               nullptr);
     return true;
   }

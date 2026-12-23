@@ -1,6 +1,7 @@
 #include "Domains/Level/Lifecycle/McpLevelDirtyPackageLoad.h"
 
 #include "Core/Journal/McpChangeJournal.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
@@ -15,7 +16,8 @@
 namespace McpLevelHandlers {
 TArray<UPackage*> AddBlockingDirtyPackages(const TSharedPtr<FJsonObject>& Result) {
   int32 WorldCount = 0;
-  const TArray<UPackage*> Packages = McpSafeOperations::McpBlockingDirtyPackages(WorldCount);
+  // Only those the caller is told of: a caller held to paths is told of no other team's unsaved work, nor how much.
+  const TArray<UPackage*> Packages = McpSafeOperations::McpToldBlockingDirtyPackages(WorldCount);
   TArray<TSharedPtr<FJsonValue>> Names;
   for (int32 Index = 0; Index < Packages.Num() && Index < 100; ++Index) {
     Names.Add(MakeShared<FJsonValueString>(Packages[Index]->GetName()));
@@ -34,6 +36,10 @@ FString FirstPackageName(const TArray<UPackage*>& Packages) {
 void AddUnsavedState(const TSharedPtr<FJsonObject>& Result, const ULevel* Level) {
   // "Is the level saved?" had no read answer; restart_editor validateOnly was the only one.
   const TArray<UPackage*> Packages = AddBlockingDirtyPackages(Result);
+  // A level outside a held caller's paths (another team's, made current) is not told of: whether it is saved is theirs.
+  if (Level && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Level)) {
+    return;
+  }
   // A one-file-per-actor (World Partition) level keeps its actors in external packages:
   // moving one dirties that package, not the level's.
   bool bUnsaved = Level && Level->GetOutermost()->IsDirty();
@@ -55,7 +61,10 @@ bool SaveBlockingDirtyPackagesForLevelLoad(int32& OutInitialWorldPackages,
                                            int32& OutFailedPackages,
                                            TArray<FString>* OutFailedNames) {
   OutFailedPackages = 0;
-  const TArray<UPackage*> Packages = McpSafeOperations::McpBlockingDirtyPackages(OutInitialWorldPackages);
+  // A caller held to paths saves only its own (McpSafeLevelSave and McpSafeAssetSave refuse the rest), so what it is
+  // not told of is neither saved, counted nor named, and does not fail its save: a load is refused over another team's
+  // unsaved level by McpRefuseLoadOverUnsavedLevels, which no count of theirs reaches.
+  const TArray<UPackage*> Packages = McpSafeOperations::McpToldBlockingDirtyPackages(OutInitialWorldPackages);
   OutInitialContentPackages = Packages.Num() - OutInitialWorldPackages;
   for (UPackage* Package : Packages) {
     UWorld* PackageWorld = UWorld::FindWorldInPackage(Package);

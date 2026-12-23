@@ -49,7 +49,7 @@ export const LOGPOINT_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildCoreRecord({
     parentTool: 'inspect', action: 'clear_logpoints', domain: D, family: FAMILY, editorStates: ANY_EDITOR_STATE,
-    summary: 'Remove logpoint marks: all of them, those of one Blueprint, or chosen nodes. With none left, nothing listens to the running game any more.',
+    summary: 'Remove logpoint marks: all of them (for a caller held to content paths, all on Blueprints inside them; it reads and counts only those too), those of one Blueprint, or chosen nodes. With none left, nothing listens to the running game any more.',
     whenToUse: ['A trace is done, or before marking other nodes past the limit of 32.'],
     whenNotToUse: ['Only the recorded values should be emptied: the next play session starts them empty.'],
     inputProps: {

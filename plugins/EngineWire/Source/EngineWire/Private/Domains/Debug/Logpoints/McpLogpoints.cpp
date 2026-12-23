@@ -11,6 +11,8 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpBPAssetLoad.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "K2Node.h"
 
 namespace McpLogpoints
@@ -47,10 +49,18 @@ UEdGraphNode* FindNode(const UBlueprint* Blueprint, const FString& Id, int32& Ou
     return OutMatches == 1 ? Found : nullptr;
 }
 
+// Whether the running request's caller is told of Point, and may clear it: a caller held to paths only of the marks on
+// Blueprints inside them (or the engine's own), so no mark another team set is read, cleared or counted for it.
+bool Told(const FPoint& Point)
+{
+    return Point.Blueprint.IsValid() ? McpHandlerUtils::HeldPackage(Point.Blueprint->GetOutermost()->GetName())
+                                     : !McpCapabilityPrincipal::ActiveRequestIsPathRestricted();
+}
+
 // Filter: the Blueprint blueprintPath named (null: any); NodeIds: GUIDs or tags (empty: any).
 bool Matches(const FPoint& Point, const UBlueprint* Filter, const TArray<FString>& NodeIds)
 {
-    const bool bBlueprint = !Filter || Point.Blueprint.Get() == Filter;
+    const bool bBlueprint = (!Filter || Point.Blueprint.Get() == Filter) && Told(Point);
     return bBlueprint && (NodeIds.Num() == 0 || NodeIds.ContainsByPredicate([&Point](const FString& Id) {
         const FString Prefix = IdPrefix(Id);
         return !Prefix.IsEmpty() && Point.NodeId.ToLower().StartsWith(Prefix);
@@ -117,7 +127,8 @@ bool Set(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPt
     }
     TArray<FPoint>& All = Points();
     All.RemoveAll([&Nodes](const FPoint& Point) { return !Point.Node.IsValid() || Nodes.Contains(Point.Node.Get()); });
-    if (All.Num() + Nodes.Num() > MaxPoints)
+    // The caller's own marks against the limit: another team's would make it refuse, by how many they set.
+    if (All.FilterByPredicate(Told).Num() + Nodes.Num() > MaxPoints)
     {
         Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("At most %d nodes can be marked at once: "
             "clear_logpoints some first."), MaxPoints), TEXT("TOO_MANY_LOGPOINTS"));
@@ -141,7 +152,7 @@ bool Set(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPt
     // The marks fire from the compiled code: a node added since the last compile has none until Play (or a compile) builds it.
     const bool bDirty = Blueprint->Status == BS_Dirty || Blueprint->Status == BS_Unknown;
     Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%d node(s) marked; %d mark(s) in all.%s"), Nodes.Num(),
-        All.Num(), bDirty ? TEXT(" The Blueprint has changes not compiled yet: Play compiles it, and the marks fire from then.") : TEXT("")), Result);
+        All.FilterByPredicate(Told).Num(), bDirty ? TEXT(" The Blueprint has changes not compiled yet: Play compiles it, and the marks fire from then.") : TEXT("")), Result);
     return true;
 }
 } // namespace LogpointParts
@@ -171,8 +182,9 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const FStrin
         const int32 Cleared = All.RemoveAll([&](const FPoint& Point) { return Matches(Point, Filter, Ids); });
         Listen(All.Num() > 0);
         Result->SetNumberField(TEXT("cleared"), Cleared);
-        Result->SetNumberField(TEXT("remaining"), All.Num());
-        Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%d mark(s) cleared, %d left."), Cleared, All.Num()), Result);
+        const int32 Left = All.FilterByPredicate(Told).Num();
+        Result->SetNumberField(TEXT("remaining"), Left);
+        Bridge.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%d mark(s) cleared, %d left."), Cleared, Left), Result);
         return true;
     }
     const int32 Last = FMath::Clamp(static_cast<int32>(GetJsonNumberField(Payload, TEXT("last"), 20.0)), 1, 500);

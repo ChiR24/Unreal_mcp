@@ -79,7 +79,8 @@ bool HandleLoadLevelAction(UEngineWireSubsystem& Subsystem, const FString& Reque
       FlushRenderingCommands();
 
       // The counts are the truth in every mode. They read 0 in an interactive editor, because only the headless path
-      // counted, while get_summary listed the open level under unsavedPackages.
+      // counted, while get_summary listed the open level under unsavedPackages. A caller held to paths counts only its own:
+      // another team's unsaved level is refused below (McpRefuseLoadOverUnsavedLevels) in words that do not count it.
       int32 DirtyWorldPackagesBeforeLoad = 0;
       int32 DirtyContentPackagesBeforeLoad = 0;
       McpSafeOperations::McpCountBlockingDirtyPackages(DirtyWorldPackagesBeforeLoad, DirtyContentPackagesBeforeLoad);
@@ -173,8 +174,9 @@ bool HandleLoadLevelAction(UEngineWireSubsystem& Subsystem, const FString& Reque
 
       TSharedPtr<FJsonObject> LossDetails;
       // The level's /Game path, which the reply names: the file path it loads from is not the caller's to see.
-      const FString Loss = bDiscardUnsaved ? FString() : McpSafeOperations::McpRefuseLoadOverUnsavedLevels(
-          ExpectedLoadedPath, TEXT("Pass saveDirtyPackages true to save them first, or discardUnsaved true to drop them."), LossDetails);
+      const FString Loss = McpSafeOperations::McpRefuseLoadOverUnsavedLevels(
+          ExpectedLoadedPath, TEXT("Pass saveDirtyPackages true to save them first, or discardUnsaved true to drop them."), LossDetails,
+          bDiscardUnsaved);
       if (!Loss.IsEmpty()) {
         Subsystem.SendAutomationResponse(RequestingSocket, RequestId, false, Loss, LossDetails, TEXT("DIRTY_PACKAGES"));
         return true;
