@@ -65,6 +65,9 @@ const ALLOWED: Record<string, { calls: string[]; actions?: string[]; why?: strin
   [`${EW}Domains/Play/McpSettle.cpp`]: {
     calls: ['endPlay', 'startPlay'], actions: ['control_actor settle_physics'],
   },
+  [`${EW}Domains/Scripts/McpScriptAwait.cpp`]: {
+    calls: ['endPlay'], why: 'a script that stops early ends the Play one of its own steps started (StartedByRequest), nobody else\'s',
+  },
   [`${EW}Domains/Play/Tests/McpPlayTestsRun.cpp`]: {
     calls: ['endPlay', 'startPlay', 'fixedStep'], actions: ['control_editor run_play_tests'],
   },
