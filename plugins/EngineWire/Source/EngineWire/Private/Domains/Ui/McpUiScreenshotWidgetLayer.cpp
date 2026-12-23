@@ -1,6 +1,10 @@
 #include "Domains/Ui/McpUiScreenshotSupport.h"
 
 #include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
+#include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Foundation/Viewport/McpEditorScreenshotSupport.h"
 #include "Foundation/Viewport/McpScreenshotResample.h"
 #include "Framework/Application/SlateApplication.h"
 #include "ImageUtils.h"
@@ -10,6 +14,27 @@
 #include "Widgets/SWindow.h"
 
 namespace McpUiHandlers {
+
+bool RestoreGameViewForMcp(const TSharedPtr<FJsonObject> &Payload, TSharedPtr<SWindow> &OutPutAway)
+{
+    const TCHAR *const Marker = TEXT("_windowRestoredForCapture");
+    UWorld *World = GetJsonBoolField(Payload, TEXT("includeUI"), false) ? McpHandlerUtils::GetPlayWorld() : nullptr;
+    UGameViewportClient *Client = World ? World->GetGameViewport() : nullptr;
+    const TSharedPtr<SViewport> ViewWidget = Client ? Client->GetGameViewportWidget() : nullptr;
+    const TSharedPtr<SWindow> Window = ViewWidget.IsValid() ? FSlateApplication::Get().FindWidgetWindow(ViewWidget.ToSharedRef()) : nullptr;
+    if (!Window.IsValid())
+    {
+        return false;
+    }
+    const bool bAgain = Payload->HasField(Marker);
+    if (RestoreWindowForCaptureForMcp(Window.ToSharedRef()) && !bAgain)
+    {
+        Payload->SetBoolField(Marker, true);
+        return true;
+    }
+    OutPutAway = bAgain ? Window : nullptr;
+    return false;
+}
 
 // The game view as the player sees it: the play viewport widget read back from its window after Slate has composited
 // the widget layer (every UMG widget added with AddToViewport) over the scene. The same window read as the
@@ -27,8 +52,8 @@ bool CaptureGameViewWithUiForMcp(UGameViewportClient *Client, const TSharedPtr<F
     // Slate's own screenshot asserts on a widget no window shows (a play view behind another tab, a minimised window).
     if (!Window.IsValid() || !Window->IsVisible() || Window->IsWindowMinimized() || !Slate.GeneratePathToWidgetUnchecked(ViewWidget.ToSharedRef(), Path))
     {
-        OutError = TEXT("The play viewport is not on screen (hidden behind another tab, or its window is minimised), so its widget "
-                        "layer cannot be read: bring the window back with control_editor restore_editor_window, or capture without "
+        OutError = TEXT("The play viewport is not on screen (hidden behind another tab, or its window is minimised and could not be put "
+                        "back without taking focus), so its widget layer cannot be read: bring it to the front, or capture without "
                         "includeUI for the scene alone.");
         return false;
     }

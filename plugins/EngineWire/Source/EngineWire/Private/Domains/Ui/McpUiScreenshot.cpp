@@ -283,6 +283,7 @@ bool HandleScreenshotAction(
   Resp->SetStringField(TEXT("mode"), TEXT("game_viewport"));
   Resp->SetBoolField(TEXT("usingPieViewport"), true);
   Resp->SetBoolField(TEXT("forcedViewportDraw"), bForcedViewportDraw);
+  if (Payload->HasField(TEXT("_windowRestoredForCapture"))) { Resp->SetBoolField(TEXT("windowRestored"), true); }
   AddViewportDetailsForUiScreenshot(Resp, ViewportClient, ActiveViewTargetPath,
                                     bHasPlayerCamera, ActiveCameraLocation,
                                     ActiveCameraRotation, ActiveCameraFov, RenderedFov);

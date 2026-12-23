@@ -36,7 +36,7 @@ const SCREENSHOT_PROPS = {
   // framed it in editor panels.
   includeUI: {
     type: 'boolean',
-    description: 'game_viewport while the player plays: the play viewport as the player sees it, the UMG widgets added to the viewport (HUD, menus) composited over the scene, and nothing of the editor around it; read from the window the play viewport is drawn in, at that viewport\'s size (resolution scales it). CAPTURE_FAILED when the play viewport is not on screen. Not read while the player is ejected (the picture is then the free camera\'s). Default false: the scene render target alone.'
+    description: 'game_viewport while the player plays: the play viewport as the player sees it, the UMG widgets added to the viewport (HUD, menus) composited over the scene, and nothing of the editor around it; read from the window the play viewport is drawn in, at that viewport\'s size (resolution scales it). A minimized window is put back for the picture without taking focus and minimized again after it; CAPTURE_FAILED when the play viewport is behind another tab. Not read while the player is ejected (the picture is then the free camera\'s). Default false: the scene render target alone.'
   },
   // An asset editor (Widget Blueprint designer, material graph) is its own
   // window, so full_editor_window on the main frame alone could never show it.
@@ -88,7 +88,7 @@ const SCREENSHOT_OUTPUT = {
   mode: { type: 'string', description: 'Screenshot source that was captured; absent when view is the same word.' },
   window: { type: 'string', description: 'Title of the editor window that was actually captured.' },
   mainWindow: { type: 'boolean', description: 'full_editor_window: true when the captured window is the main editor frame.' },
-  windowRestored: { type: 'boolean', description: 'full_editor_window: true when the window was minimized and was put back on screen, without taking focus, for the capture. It is minimized again right after the capture, so windows[] shows it minimized.' },
+  windowRestored: { type: 'boolean', description: 'full_editor_window, and game_viewport with includeUI: true when the window was minimized and was put back on screen, without taking focus, for the capture. It is minimized again right after the capture, so windows[] shows it minimized.' },
   windows: {
     type: 'array',
     items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true },

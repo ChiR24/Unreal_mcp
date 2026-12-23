@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Dom/JsonObject.h"
 
+class SWindow;
 class UGameViewportClient;
 
 namespace McpUiHandlers {
@@ -26,5 +27,9 @@ void AddViewportDetailsForUiScreenshot(
 bool CaptureGameViewWithUiForMcp(UGameViewportClient *Client, const TSharedPtr<FJsonObject> &Payload,
                                  TArray<uint8> &OutPng, FIntPoint &OutCaptured, FIntPoint &OutTarget, FString &OutError,
                                  FString &OutCode);
+
+// The same picture is read off the screen. True when the running game's window was minimized and has just been put back
+// for it, without taking focus: take the picture a few frames later. OutPutAway is the window to minimize again after it.
+bool RestoreGameViewForMcp(const TSharedPtr<FJsonObject> &Payload, TSharedPtr<SWindow> &OutPutAway);
 
 }

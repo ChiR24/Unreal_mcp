@@ -1,5 +1,6 @@
 #include "Foundation/Viewport/McpEditorScreenshotSupport.h"
 #include "Domains/ControlEditor/Viewport/McpPathTracedShot.h"
+#include "Domains/Ui/McpUiScreenshotSupport.h"
 #include "Foundation/McpCapabilityAuthorization.h"
 #include "Misc/App.h"
 
@@ -72,7 +73,11 @@ bool UEngineWireSubsystem::HandleControlEditorScreenshot(
     // 'take_screenshot' not implemented" for a mode this action publishes.
     // Forward under the canonical name; the alias is a routing detail.
     Payload->SetStringField(TEXT("subAction"), TEXT("screenshot"));
-    return HandleUiAction(RequestId, TEXT("system_control"), Payload, Socket);
+    TSharedPtr<SWindow> PutAway;
+    if (McpUiHandlers::RestoreGameViewForMcp(Payload, PutAway)) { RetryLater(); return true; }
+    const bool bHandled = HandleUiAction(RequestId, TEXT("system_control"), Payload, Socket);
+    if (PutAway.IsValid()) { MinimizeWindowForMcp(PutAway.ToSharedRef()); }
+    return bHandled;
   }
 
   // game_viewport gets here only for an ejected player, and is then the same picture as editor_viewport.
