@@ -232,12 +232,16 @@ bool HandleReadGraphAsCode(const McpBlueprintGraphHandlers::FActionContext& Cont
         return false;
     }
     UBlueprint* Blueprint = Context.Blueprint;
-    TArray<UEdGraph*> Graphs =
-        Context.Payload->HasField(TEXT("graphName")) ? TArray<UEdGraph*>{Context.TargetGraph} : ReadGraphs(Blueprint);
+    FString Named, Entry;
+    Context.Payload->TryGetStringField(TEXT("graphName"), Named);
+    Context.Payload->TryGetStringField(TEXT("entry"), Entry);
+    TArray<UEdGraph*> Graphs = !Named.IsEmpty() && Context.TargetGraph ? TArray<UEdGraph*>{Context.TargetGraph} : ReadGraphs(Blueprint);
     Graphs.RemoveAll([](const UEdGraph* Graph) { return Graph == nullptr; });
-    FString Entry;
+    // The name of no graph can only be an event's: it was refused with the graph to name instead, and the whole graph read then.
+    const bool bNoGraph = !Named.IsEmpty() && !Context.TargetGraph;
+    Entry = bNoGraph && Entry.IsEmpty() ? Named : Entry;
     TArray<FString> Entries;
-    if (Context.Payload->TryGetStringField(TEXT("entry"), Entry) && !Entry.IsEmpty())
+    if (!Entry.IsEmpty())
     {
         // An event also goes by its function's name, as get_blueprint lists events (ReceiveHit is Collision|EventHit).
         const FString OfFunction = EntryOfEventFunction(Graphs, Entry);
@@ -248,6 +252,15 @@ bool HandleReadGraphAsCode(const McpBlueprintGraphHandlers::FActionContext& Cont
     TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
     TArray<FString> Names;
     const int32 NotInCode = ReadAsCode(Blueprint, Graphs, Entries, bCodeOnly, *Result, Names);
+    if (NotInCode == INDEX_NONE && bNoGraph)
+    {
+        TArray<UEdGraph*> All;
+        Blueprint->GetAllGraphs(All);
+        Context.SendError(FString::Printf(TEXT("%s has no graph, and no event, named '%s'. Its graphs: %s; its entries: %s."), *Blueprint->GetName(), *Named,
+                                          *FString::JoinBy(All, TEXT(", "), [](const UEdGraph* Graph) { return Graph->GetName(); }), *FString::Join(Names, TEXT(", "))),
+                          TEXT("GRAPH_NOT_FOUND"));
+        return true;
+    }
     if (NotInCode == INDEX_NONE)
     {
         Context.SendError(FString::Printf(TEXT("%s has no event or function '%s'. Its entries: %s."), *Blueprint->GetName(), *Entry,

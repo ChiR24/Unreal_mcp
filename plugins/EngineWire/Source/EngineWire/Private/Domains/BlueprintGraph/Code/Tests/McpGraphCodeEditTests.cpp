@@ -2,11 +2,15 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "BlueprintActionDatabase.h"
+#include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Core/Security/McpResolvedPaths.h"
 #include "Domains/BlueprintGraph/McpBPGraphPrivate.h"
 #include "EdGraph/EdGraph.h"
+#include "Editor.h"
 #include "Engine/BlueprintGeneratedClass.h"
+#include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
 #include "K2Node_CallFunction.h"
@@ -139,6 +143,24 @@ bool FMcpGraphCodeEditsTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("and no node was made or left over"), Events->Nodes.Num(), Nodes);
     Context.Payload->SetStringField(TEXT("code"), TEXT("(event EventBeginPlay)"));
     TestFalse(TEXT("code and edits together are refused"), Write::CodeToWrite(Context, Code, Error, ErrorCode));
+
+    // read_graph_as_code by an event's name in graphName reads that event alone; a name of nothing lists what there is.
+    const auto ReadNamed = [Blueprint](const TCHAR* Name)
+    {
+        const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+        Payload->SetStringField(TEXT("subAction"), TEXT("read_graph_as_code"));
+        Payload->SetStringField(TEXT("blueprintPath"), Blueprint->GetPathName());
+        Payload->SetStringField(TEXT("graphName"), Name);
+        const FString Id = TEXT("graph-code-named-test");
+        return McpCaptureResponse(Id, [&] { GEditor->GetEditorSubsystem<UEngineWireSubsystem>()->RunHandlerInProcess(Id, TEXT("manage_blueprint"), Payload, nullptr); }, false);
+    };
+    const FMcpCapturedResponse Opened = ReadNamed(TEXT("Open"));
+    const FString OpenedCode = Opened.Result.IsValid() ? GetJsonStringField(Opened.Result, TEXT("code")) : FString();
+    TestTrue(FString::Printf(TEXT("the event is read by its name (%s)"), *Opened.Message), OpenedCode.Contains(TEXT("\"Opening\"")) && !OpenedCode.Contains(TEXT("Door open")));
+    TestTrue(TEXT("the graph by its own"), ReadNamed(*Events->GetName()).bSuccess);
+    const FMcpCapturedResponse Missing = ReadNamed(TEXT("NoSuchName"));
+    TestTrue(FString::Printf(TEXT("a name of neither lists both (%s)"), *Missing.Message),
+             !Missing.bSuccess && Missing.Message.Contains(Events->GetName()) && Missing.Message.Contains(TEXT("Custom|Open")));
 
     FBlueprintActionDatabase::Get().ClearAssetActions(Blueprint);
     Blueprint->ClearFlags(RF_Public | RF_Standalone);

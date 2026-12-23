@@ -29,7 +29,7 @@ export const GRAPH_CODE_RECORDS: readonly CapabilityRecordSource[] = [
     ],
     inputProps: {
       blueprintPath: P.blueprintPath,
-      graphName: { type: 'string', description: 'One graph: EventGraph, a function\'s name, or a macro or collapsed graph by name (GRAPH_NOT_FOUND lists the graphs). Default: every event graph and function.' },
+      graphName: { type: 'string', description: 'One graph: EventGraph, a function\'s name, or a macro or collapsed graph by name (GRAPH_NOT_FOUND lists the graphs); an event\'s name reads that event alone, as entry does. Default: every event graph and function.' },
       entry: { type: 'string', description: 'Only this event or function, by the name its (event or (fn form gives (EventBeginPlay, a custom event such as QuitToTitle, a function): code, nodes and links hold only it, so one event of a 500-node graph is read without the rest. ENTRY_NOT_FOUND lists the entries there are.' },
       codeOnly: { type: 'boolean', description: 'Only the code (default false): nodes and links are left out, nodeCount and linkCount stay. For a big graph whose node and link lists dwarf the text when the node GUIDs are not needed.' },
     },
