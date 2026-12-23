@@ -642,6 +642,16 @@ first is applied, so a refusal leaves no call half undone.
 Undo restores a Blueprint, not its compiled class: the reply names the Blueprints
 to compile afterwards. It does not write to disk either, so save what it changed.
 
+### An editor somebody plays in: `afterPlay`
+
+A change sent while Play In Editor runs is refused (`EDITOR_STATE_MISMATCH`, with
+whose Play it is), since it would land on assets the running game uses. In an
+editor that several sessions or a player share, `options.afterPlay: true` sends it
+once instead: the call waits in the queue and runs by itself the moment Play has
+ended, before anything else, the next Play included. It is answered at once with a
+task: `manage_tools get_task_result` reads the result, `cancel_task` takes the call
+back while it waits. With no Play running the option changes nothing.
+
 ### Many calls in one: `run_script`
 
 `system_control run_script` runs a script of capability calls in one request,

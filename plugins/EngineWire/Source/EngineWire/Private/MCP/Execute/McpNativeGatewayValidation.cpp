@@ -18,6 +18,7 @@
 #include "MCP/Registry/McpToolDefinition.h"
 #include "MCP/Registry/McpToolRegistry.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace
 {
@@ -196,7 +197,9 @@ TSharedPtr<FJsonObject> ValidateAndResolveGatewayExecute(
 		// A retry under an idempotency key is answered by the key's earlier call first: one still running holds Play
 		// (a settle simulates), and a finished one is replayed whatever the editor is doing now. The plan names the call
 		// either way, for the ledger row of a refusal that is sent.
-		if (!McpCheckEditorStateGate(*Request.Record, GateCode, GateMessage, Context.Caller, Context.Client))
+		OutPlan.bAfterPlay = Request.Options.IsValid() && Request.Options->HasField(TEXT("afterPlay")) && Request.Options->GetBoolField(TEXT("afterPlay"));
+		if (!McpCheckEditorStateGate(*Request.Record, GateCode, GateMessage, Context.Caller, Context.Client) &&
+			!(OutPlan.bAfterPlay && GateCode == TEXT("EDITOR_STATE_MISMATCH") && McpHandlerUtils::IsPlaySessionRunning()))
 		{
 			OutPlan.EditorStateRefusal = McpBuildErrorReceipt(Request.CapabilityId, McpValidationError(GateCode, GateMessage), Context, nullptr);
 			if (Context.IdempotencyId.IsEmpty())

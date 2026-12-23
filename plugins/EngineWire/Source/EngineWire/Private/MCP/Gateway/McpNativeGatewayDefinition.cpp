@@ -59,7 +59,7 @@ TSharedPtr<FJsonObject> BuildUnrealGatewayToolDefinition()
 		// client had no legal way to send an idempotency key or a timeout.
 		.ClosedObject(TEXT("options"),
 			TEXT("Execution controls for execute only; never put these inside params. Honored keys: "
-				"idempotencyKey, expectedCatalogRevision, expectedRevisions, timeoutMs, pageCursor, expect, require, aggregate, select, omit, maxReplyChars, verify, generateTest."),
+				"idempotencyKey, expectedCatalogRevision, expectedRevisions, timeoutMs, pageCursor, expect, require, aggregate, select, omit, maxReplyChars, verify, generateTest, afterPlay."),
 			[](FMcpSchemaBuilder& Sub)
 			{
 				Sub.String(TEXT("idempotencyKey"),
@@ -118,7 +118,10 @@ TSharedPtr<FJsonObject> BuildUnrealGatewayToolDefinition()
 						.Boolean(TEXT("verify"), TEXT("false skips comparing a write's read-back with what it sent (receipt.verified, mismatches); on by default."))
 						.Boolean(TEXT("generateTest"), TEXT("A write whose expectations all hold in the editor keeps them (with the requirements still true after it) "
 							"as a play test, judged in the running game by control_editor run_play_tests and as Unreal Automation test "
-							"EngineWire.Generated (reply playTest); false keeps none. On by default."));
+							"EngineWire.Generated (reply playTest); false keeps none. On by default."))
+						.Boolean(TEXT("afterPlay"), TEXT("true: while Play In Editor runs, the call waits instead of being refused, and runs by itself the moment Play "
+							"has ended, before anything else (the next Play too): for an editor several sessions or a player share. It is answered "
+							"at once with a task; manage_tools get_task_result reads its result, cancel_task takes it back."));
 			})
 		.Integer(TEXT("limit"), TEXT("Maximum rows per page. search: 12 by default. describe: a listing of domains, families or a family's capabilities shows 50 rows unless limit is set, and a tool's action list is whole."), 1, 25)
 		.Integer(TEXT("offset"), TEXT("Zero-based offset into search results or into a describe listing (domains, families, a family's capabilities or a tool's actions). Defaults to 0."), 0)

@@ -14,6 +14,7 @@
 #include "Domains/Debug/Contracts/McpContracts.h"
 #include "Domains/Debug/WriteContracts/McpWriteContracts.h"
 #include "Domains/Play/McpPlayGuard.h"
+#include "Domains/Play/McpPlaySession.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/McpTelemetryRegistry.h"
 #include "EngineWireSubsystem.h"
@@ -171,9 +172,9 @@ void UEngineWireSubsystem::ProcessAutomationRequest(
   // handler time. BeginRequest is idempotent on the start instant, so a queued
   // request keeps the admission timestamp and only gains its bounded action
   // class; a request dispatched inline opens a zero-length queue interval here.
-  FMcpTelemetryRegistry::Get().BeginRequest(
-      RequestId, McpPrequeueGate::ResolveActionClass(Action, Payload));
+  FMcpTelemetryRegistry::Get().BeginRequest(RequestId, McpPrequeueGate::ResolveActionClass(Action, Payload));
   FMcpTelemetryRegistry::Get().MarkDispatched(RequestId);
+  McpPlaySession::RunAfterPlay(RequestId, false); // one put back above still goes first once Play has ended
 
   bProcessingAutomationRequest = true;
   CurrentRequestOrigin = Origin;

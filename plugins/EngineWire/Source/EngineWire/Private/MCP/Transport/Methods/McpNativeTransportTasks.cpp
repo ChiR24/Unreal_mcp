@@ -9,6 +9,8 @@
 #include "MCP/Transport/McpNativeTransportPrivate.h"
 #include "MCP/Protocol/McpModernRequest.h"
 #include "MCP/Tasks/McpTaskWire.h"
+#include "Domains/Play/McpPlaySession.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 
@@ -23,6 +25,10 @@ FString NotFound(const FString& TaskId)
 
 FString FMcpNativeTransport::WorkOf(const FString& RequestId) const
 {
+	if (McpPlaySession::RunsAfterPlay(RequestId) && McpHandlerUtils::IsPlaySessionRunning())
+	{
+		return TEXT("playing (Play In Editor), and this call waits for that to end, as its options.afterPlay asks");
+	}
 	const FString Work = EngineWire::DescribeEditorWork(RequestId);
 	if (!Work.IsEmpty())
 	{

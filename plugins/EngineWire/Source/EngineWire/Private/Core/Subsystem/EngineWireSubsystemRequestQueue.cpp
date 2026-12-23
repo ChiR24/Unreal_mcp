@@ -4,7 +4,9 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Core/Requests/McpRequestOriginRegistry.h"
 #include "Core/Security/McpPrequeueGate.h"
+#include "Domains/Play/McpPlaySession.h"
 #include "Foundation/Diagnostics/McpDiagnosticsSnapshot.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Foundation/McpLiveStateRevisions.h"
 #include "Foundation/McpTelemetryRegistry.h"
 #include "MCP/RemoteAccess/McpRemoteAccess.h"
@@ -183,22 +185,29 @@ void UEngineWireSubsystem::ProcessPendingAutomationRequests()
         {
             return;
         }
-        TArray<FString> SessionKeys;
-        SessionKeys.Reserve(PendingAutomationRequests.Num());
+        TArray<FString> RequestIds;
         for (const FPendingAutomationRequest& Queued : PendingAutomationRequests)
         {
-            SessionKeys.Add(Queued.SessionKey);
+            RequestIds.Add(Queued.RequestId);
+        }
+        // A call sent with options.afterPlay stays queued while Play runs.
+        const TArray<int32> Ready = McpPlaySession::ServableNow(
+            RequestIds, McpHandlerUtils::IsPlaySessionRunning());
+        TArray<FString> SessionKeys;
+        for (const int32 Index : Ready)
+        {
+            SessionKeys.Add(PendingAutomationRequests[Index].SessionKey);
         }
         const int32 BatchSize =
-            FMath::Min(MaxAutomationRequestsPerTick,
-                       PendingAutomationRequests.Num());
+            FMath::Min(MaxAutomationRequestsPerTick, Ready.Num());
         TArray<int32> SelectedIndices;
         McpQueueFairness::SelectFairBatch(
             SessionKeys, BatchSize, QueueFairness.LastServedSessionKey,
             SelectedIndices);
         LocalQueue.Reserve(SelectedIndices.Num());
-        for (const int32 Index : SelectedIndices)
+        for (int32& Index : SelectedIndices)
         {
+            Index = Ready[Index];
             LocalQueue.Add(PendingAutomationRequests[Index]);
             InFlightAutomationRequestIds.Add(
                 PendingAutomationRequests[Index].RequestId);

@@ -3,6 +3,7 @@
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 #include "MCP/Protocol/McpModernRequest.h"
 #include "MCP/Tasks/McpTaskWire.h"
+#include "Domains/Play/McpPlaySession.h"
 #include "Foundation/Viewport/McpScreenshotResample.h" // McpShaderWaitMaxSeconds
 
 // ─── Keepalive Loop (dedicated thread) ──────────────────────────────────────
@@ -129,7 +130,8 @@ void FMcpNativeTransport::SweepRequestProgress()
 			{
 				continue;
 			}
-			if (Now - Conn->StartTime >= AnswerRunningAfterSeconds)
+			// One that waits for Play to end may wait long: its caller goes on with other work at once.
+			if (Now - Conn->StartTime >= (McpPlaySession::RunsAfterPlay(RequestId) ? 1.0 : AnswerRunningAfterSeconds))
 			{
 				Answer.Add(RequestId);
 			}

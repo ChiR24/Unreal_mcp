@@ -47,6 +47,9 @@ struct FMcpGatewayExecutePlan
 	 * idempotency key: McpClaimIdempotencyKey sends it unless the key's earlier call answers for this one.
 	 */
 	TSharedPtr<FJsonObject> EditorStateRefusal;
+
+	/** options.afterPlay: the call waits in the queue while Play runs (McpPlaySession::RunAfterPlay) instead of being refused. */
+	bool bAfterPlay = false;
 };
 
 /**

@@ -28,11 +28,14 @@ FMcpSemanticError Refuse(const TCHAR* Field, const FString& Message, const FStri
 
 bool Validate(const TSharedPtr<FJsonObject>& Options, FMcpSemanticError& OutError)
 {
-    const TSharedPtr<FJsonValue> Generate = Options.IsValid() ? Options->TryGetField(TEXT("generateTest")) : nullptr;
-    if (Generate.IsValid() && Generate->Type != EJson::Boolean)
+    for (const TCHAR* Field : {TEXT("generateTest"), TEXT("afterPlay")})
     {
-        OutError = Refuse(TEXT("generateTest"), TEXT("options.generateTest must be true or false."), TEXT("/options/generateTest"));
-        return false;
+        const TSharedPtr<FJsonValue> Value = Options.IsValid() ? Options->TryGetField(Field) : nullptr;
+        if (Value.IsValid() && Value->Type != EJson::Boolean)
+        {
+            OutError = Refuse(Field, FString::Printf(TEXT("options.%s must be true or false."), Field), FString::Printf(TEXT("/options/%s"), Field));
+            return false;
+        }
     }
     for (const TCHAR* Field : {TEXT("expect"), TEXT("require")})
     {

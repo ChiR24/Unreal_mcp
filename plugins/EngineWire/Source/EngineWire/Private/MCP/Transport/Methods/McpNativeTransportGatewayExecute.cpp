@@ -18,6 +18,7 @@
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "Domains/Debug/Contracts/McpContracts.h"
 #include "Domains/Debug/WriteContracts/McpWriteContracts.h"
+#include "Domains/Play/McpPlaySession.h"
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
 #include "MCP/Gateway/McpNativeGatewayExecuteReceiptBuild.h"
 #include "MCP/Protocol/McpModernConsent.h"
@@ -338,6 +339,7 @@ void FMcpNativeTransport::HandleGatewayExecute(
 	if (ExecOptions.IsValid()) ExecOptions->TryGetBoolField(TEXT("verify"), bVerify);
 	McpWriteContracts::Register(Context.QueueRequestId, Plan.CapabilityId, Origin.bChangesLevel, bVerify);
 	bHandedOver = true;
+	if (Plan.bAfterPlay) McpPlaySession::RunAfterPlay(Context.QueueRequestId);
 	StreamToolCall(
 		Plan.ParentTool, Plan.DispatchAction, Plan.Arguments, Id, ClientSocket,
 		SessionId, CorsOrigin, ProgressToken, Plan.CapabilityId, Plan.OutputSchema,

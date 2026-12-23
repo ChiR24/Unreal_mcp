@@ -57,6 +57,13 @@ ENGINEWIRE_API TArray<UWorld*> ClientWorlds();
 ENGINEWIRE_API void NoteStarted(UWorld* PlayWorld, const FString& RequestId = FString(), const TCHAR* What = nullptr);
 // Whether a Play runs that a call started (or is starting). Any thread.
 bool RunsForCall();
+// options.afterPlay: the queued call RequestId waits while Play runs and is served before the others once it has ended, so the
+// next Play somebody asks for does not come first (McpPlayAfter.cpp); bWait false once it is served. Any thread.
+void RunAfterPlay(const FString& RequestId, bool bWait = true);
+bool RunsAfterPlay(const FString& RequestId);
+// Which of the queued calls, by index, may be served now: while Play runs all but those that wait for its end, after it these
+// alone, and all when none waits.
+TArray<int32> ServableNow(const TArray<FString>& RequestIds, bool bPlaying);
 // For a call refused while Play runs: whose the running Play is and how it ends, a sentence. Caller is the refused call's
 // owner (McpCapabilityPrincipal::CallOwner) and Client its session (FMcpCapabilityPrincipal::Client). Any thread.
 FString WhosePlay(const FString& Caller, const FString& Client);

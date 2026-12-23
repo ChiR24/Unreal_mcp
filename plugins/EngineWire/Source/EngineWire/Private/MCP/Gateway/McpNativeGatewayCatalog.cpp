@@ -151,7 +151,7 @@ bool McpCheckEditorStateGate(const FMcpCapabilityRecord& Record, FString& OutCod
 		const bool bMayRead = Record.Id == TEXT("system_control.execute_python") || Record.Id.StartsWith(TEXT("control_editor.call_editor_tool"));
 		OutMessage = FString::Printf(
 			TEXT("'%s' changes the editor and runs only outside Play In Editor (editor states: %s); call again once Play "
-				"has ended. %s%s"),
+				"has ended, or send it with options.afterPlay true: it then waits and runs by itself the moment Play ends. %s%s"),
 			*Record.Id, *FString::Join(Names, TEXT(", ")), *McpPlaySession::WhosePlay(Caller, Client),
 			bMayRead ? TEXT(" To read the running game now: inspect get_property (one value), control_actor sample_motion (values "
 				"over time) or manage_gas get_live_gas_state (attributes, tags and effects).") : TEXT(""));

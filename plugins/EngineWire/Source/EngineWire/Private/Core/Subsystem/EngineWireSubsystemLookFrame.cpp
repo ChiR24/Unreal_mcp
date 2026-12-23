@@ -7,6 +7,8 @@
 
 #include "Domains/Debug/Contracts/McpContracts.h"
 #include "Domains/Inspect/Look/McpLook.h"
+#include "Domains/Play/McpPlaySession.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Misc/App.h"
 #include "Misc/ScopeLock.h"
 
@@ -17,11 +19,13 @@ bool UEngineWireSubsystem::WaitForLookFrame()
         return false;
     }
     bool bLook = false;
+    const bool bPlaying = McpHandlerUtils::IsPlaySessionRunning();
     {
         FScopeLock Lock(&PendingAutomationRequestsMutex);
         for (const FPendingAutomationRequest& Pending : PendingAutomationRequests)
         {
-            if (McpLook::DrawsLook(Pending.Action, Pending.Payload) || McpContracts::CarriesLook(Pending.RequestId))
+            if ((McpLook::DrawsLook(Pending.Action, Pending.Payload) || McpContracts::CarriesLook(Pending.RequestId)) &&
+                !(bPlaying && McpPlaySession::RunsAfterPlay(Pending.RequestId))) // not served before Play has ended
             {
                 bLook = true;
                 break;
