@@ -2,6 +2,8 @@
 // range", "distance between actors"), each with the memberName, memberClass and pins create_node takes. A caller had to
 // know a function's name and class already: a guess came back FUNCTION_NOT_FOUND with near spellings only, and words
 // that share no letters with the name (game time for GetGameTimeInSeconds) found nothing.
+#include "Domains/BlueprintGraph/Discovery/McpBPFunctionFinder.h"
+
 #include "Domains/BlueprintGraph/McpBPGraphPrivate.h"
 
 #include "Domains/BlueprintGraph/Discovery/McpBPFinderNodes.h"
@@ -185,15 +187,8 @@ TSharedPtr<FJsonObject> DescribeFoundFunction(const UFunction& Function)
 }
 }
 
-bool HandleFindFunctions(FActionContext& Context)
+bool FindBlueprintFunctions(const FString& Request, const FString& MemberClass, int32 Max, const TSharedPtr<FJsonObject>& OutFound, FString& OutMessage)
 {
-    if (Context.SubAction != TEXT("find_functions"))
-    {
-        return false;
-    }
-    FString Request, MemberClass;
-    Context.Payload->TryGetStringField(TEXT("words"), Request);
-    Context.Payload->TryGetStringField(TEXT("memberClass"), MemberClass);
     TArray<FString> Words, Wanted;
     SplitFinderWords(Request, Words);
     for (const FString& Word : Words)
@@ -205,9 +200,9 @@ bool HandleFindFunctions(FActionContext& Context)
     }
     if (Wanted.Num() == 0)
     {
-        Context.SendError(TEXT("words: say what the node does in a few plain words, such as game time, random number "
-                               "in range or distance between actors."), TEXT("INVALID_ARGUMENT"));
-        return true;
+        OutMessage = TEXT("words: say what the node does in a few plain words, such as game time, random number in range or "
+                          "distance between actors.");
+        return false;
     }
     // memberClass: only what an object of that class can call on itself (a Character's Jump), no library functions.
     UClass* Scope = nullptr;
@@ -216,10 +211,9 @@ bool HandleFindFunctions(FActionContext& Context)
         Scope = ResolveClassByName(MemberClass);
         if (!Scope)
         {
-            Context.SendError(FString::Printf(TEXT("memberClass '%s' is not a class: pass a native class name "
-                                                   "(Character) or a Blueprint asset path (/Game/Folder/BP_Name)."), *MemberClass),
-                              TEXT("INVALID_ARGUMENT"));
-            return true;
+            OutMessage = FString::Printf(TEXT("memberClass '%s' is not a class: pass a native class name (Character) or a "
+                                              "Blueprint asset path (/Game/Folder/BP_Name)."), *MemberClass);
+            return false;
         }
     }
     // Two thirds of up to three wanted words must hit (both of two), so one common word ("game") does not list
@@ -256,23 +250,21 @@ bool HandleFindFunctions(FActionContext& Context)
         if (A.NameWords != B.NameWords) return A.NameWords < B.NameWords;
         return FCString::Strcmp(*A.Path, *B.Path) < 0;
     });
-    const int32 Count = FMath::Min(Found.Num(), 10);
+    const int32 Count = FMath::Min(Found.Num(), Max);
     TArray<TSharedPtr<FJsonValue>> Functions;
     for (int32 Index = 0; Index < Count; ++Index)
     {
         Functions.Add(MakeShared<FJsonValueObject>(DescribeFoundFunction(*Found[Index].Function)));
     }
-    TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
-    Result->SetArrayField(TEXT("functions"), Functions);
-    Result->SetBoolField(TEXT("hasMore"), Found.Num() > Count);
+    OutFound->SetArrayField(TEXT("functions"), Functions);
+    OutFound->SetBoolField(TEXT("hasMore"), Found.Num() > Count);
     FString NodeNote;
     const TArray<TSharedPtr<FJsonValue>> NodeTypes = FinderNodeTypes(Wanted, NodeNote);
-    if (NodeTypes.Num() > 0) Result->SetArrayField(TEXT("nodeHints"), NodeTypes);
-    Context.SendResponse(NodeNote + (Count == 0
+    if (NodeTypes.Num() > 0) OutFound->SetArrayField(TEXT("nodeHints"), NodeTypes);
+    OutMessage = NodeNote + (Count == 0
         ? FString::Printf(TEXT("No Blueprint function matched '%s'. Use other words for what the node does, or fewer."), *Request)
         : FString::Printf(TEXT("%d Blueprint functions for '%s', best first: %s on %s."), Count, *Request,
-                          *Found[0].Function->GetDisplayNameText().ToString(), *Found[0].Function->GetOwnerClass()->GetName())),
-        Result);
+                          *Found[0].Function->GetDisplayNameText().ToString(), *Found[0].Function->GetOwnerClass()->GetName()));
     return true;
 }
 }

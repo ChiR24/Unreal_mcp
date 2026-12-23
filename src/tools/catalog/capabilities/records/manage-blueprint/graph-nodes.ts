@@ -12,6 +12,9 @@ import { P } from './properties.js';
 const FAMILY = 'graph';
 const DOMAIN = 'blueprint';
 
+// Several nodes read in one call: a graph is read node by node by whoever follows its wires.
+const READ_NODE_IDS = { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 50, description: 'Several node ids read in one call, in place of nodeId, whatever graph of the Blueprint holds each; answered under nodes.' };
+
 // A pin of a function find_functions returns, as create_node gives it.
 const FOUND_PIN = {
   type: 'object',
@@ -191,12 +194,14 @@ export const GRAPH_NODES_RECORDS: readonly CapabilityRecordSource[] = [
     ],
     whenNotToUse: ['All nodes in a graph are needed (use get_graph_details).'],
     inputProps: {
-      blueprintPath: P.blueprintPath, graphName: P.graphName, nodeId: P.nodeId, nodeGuid: P.nodeGuid,
+      blueprintPath: P.blueprintPath, graphName: P.graphName, nodeId: P.nodeId, nodeGuid: P.nodeGuid, nodeIds: READ_NODE_IDS,
       followExec: { type: 'number', minimum: 0, maximum: 50, description: 'Also walk this many nodes (1-50) along the exec wires leaving the node, depth-first (a Branch\'s then side before its else), and list each under chain with its inputs.' },
     },
     required: ['blueprintPath'],
-    requiredOneOf: ['nodeId', 'nodeGuid'],
+    requiredOneOf: ['nodeId', 'nodeGuid', 'nodeIds'],
     outputProps: {
+      nodes: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'With nodeIds: each node found, with the fields one node has at the top of the reply (nodeId, nodeName, nodeTitle, pins, and chain with followExec).', 'x-unreal-reflection-boundary': true },
+      missing: { type: 'array', items: { type: 'string' }, description: 'With nodeIds: the ids no one node of this Blueprint has (a name two graphs share needs the GUID).' },
       nodeId: P.nodeId,
       nodeName: P.nodeName,
       nodeTitle: { type: 'string', description: 'Display title of the node.' },
@@ -214,7 +219,6 @@ export const GRAPH_NODES_RECORDS: readonly CapabilityRecordSource[] = [
       },
       chainTruncated: { type: 'boolean', description: 'With followExec: the exec wires reach more nodes than followExec listed (raise it, up to 50, or follow on from the last node).' },
     },
-    outputRequired: ['nodeId'],
     effect: 'read',
     latency: 'instant',
     resources: 'low',
@@ -260,16 +264,17 @@ export const GRAPH_NODES_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['Pin-level details including linkedTo connections must be inspected for a single node.'],
     whenNotToUse: ['All nodes with pins are needed (use get_graph_details with includePins).'],
     inputProps: {
-      blueprintPath: P.blueprintPath, graphName: P.graphName, nodeId: P.nodeId, nodeGuid: P.nodeGuid,
+      blueprintPath: P.blueprintPath, graphName: P.graphName, nodeId: P.nodeId, nodeGuid: P.nodeGuid, nodeIds: READ_NODE_IDS,
       pinName: { ...P.pinName, description: 'Report only this pin; omitted, every pin on the node.' },
     },
     required: ['blueprintPath'],
-    requiredOneOf: ['nodeId', 'nodeGuid'],
+    requiredOneOf: ['nodeId', 'nodeGuid', 'nodeIds'],
     outputProps: {
+      nodes: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'With nodeIds: each node found, as nodeId and pins (or error, when it has no pin of pinName).', 'x-unreal-reflection-boundary': true },
+      missing: { type: 'array', items: { type: 'string' }, description: 'With nodeIds: the ids no one node of this Blueprint has (a name two graphs share needs the GUID).' },
       nodeId: P.nodeId,
       pins: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Pin descriptors (pinName, direction, pinType, pinSubType: the class, struct or enum it carries, container: array, set or map when the pin holds many pinType values, valueType: the value type of a map, linkedTo[] of {nodeId, pinName, nodeTitle}, defaults).', 'x-unreal-reflection-boundary': true },
     },
-    outputRequired: ['pins'],
     effect: 'read',
     latency: 'instant',
     resources: 'low',
@@ -321,9 +326,24 @@ export const GRAPH_NODES_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: {
       words: { type: 'string', description: 'A few plain words for what the node does (game time, random number in range, distance between actors); a function matches on its name, keywords, category and description, best first, at most 10.' },
       memberClass: { type: 'string', description: 'Only functions an object of this class calls on itself (Character, or a Blueprint path), no library functions.' },
+      searches: {
+        type: 'array', minItems: 1, maxItems: 12,
+        items: {
+          type: 'object', additionalProperties: false, required: ['words'],
+          properties: {
+            words: { type: 'string', description: 'What one node does, in a few plain words.' },
+            memberClass: { type: 'string', description: 'Only functions an object of this class calls on itself.' },
+          },
+        },
+        description: 'Several functions looked up in one call, in place of (or besides) words and memberClass: every node a graph is about to need, each as {words, memberClass?}. Each is answered under searches with its best 3.',
+      },
     },
-    required: ['words'],
+    requiredOneOf: ['words', 'searches'],
     outputProps: {
+      searches: {
+        type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true },
+        description: 'With searches: one entry each, in their order: its words and memberClass, then functions, hasMore and nodeHints as one search has them at the top of the reply, or error when it could not be asked.',
+      },
       functions: {
         type: 'array',
         items: {
@@ -360,7 +380,6 @@ export const GRAPH_NODES_RECORDS: readonly CapabilityRecordSource[] = [
         description: 'Present when the words name a node rather than a function (Spawn Actor from Class, a loop, a branch, a cast): the create_node nodeType of each.',
       },
     },
-    outputRequired: ['functions', 'hasMore'],
     effect: 'read',
     latency: 'interactive',
     resources: 'low',

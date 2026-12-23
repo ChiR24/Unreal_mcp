@@ -1,4 +1,5 @@
 #include "Domains/BlueprintGraph/McpBPGraphPrivate.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/Reflection/McpPropertyReflection.h"
 #include "EdGraphSchema_K2.h"
 
@@ -105,24 +106,8 @@ static void AddAnimNodeSettings(UEdGraphNode* Node, const TSharedPtr<FJsonObject
     }
 }
 
-static bool GetNodeDetails(FActionContext& Context)
+static void AddNodeDetails(const FActionContext& Context, UEdGraphNode* TargetNode, const TSharedPtr<FJsonObject>& Result)
 {
-    if (Context.SubAction != TEXT("get_node_details"))
-    {
-        return false;
-    }
-
-    // The contract takes nodeGuid in place of nodeId; reading only nodeId sent
-    // a caller who followed it to "Could not find node ''".
-    const FString NodeId = McpGetFirstStringField(Context.Payload, {TEXT("nodeId"), TEXT("nodeGuid")});
-    UEdGraphNode* TargetNode = Context.FindNode(NodeId);
-    if (!TargetNode)
-    {
-        Context.SendNodeNotFound(NodeId);
-        return true;
-    }
-
-    TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetStringField(TEXT("nodeName"), TargetNode->GetName());
     Result->SetStringField(
         TEXT("nodeTitle"),
@@ -151,48 +136,24 @@ static bool GetNodeDetails(FActionContext& Context)
         Result->SetArrayField(TEXT("chain"), McpExecChain(TargetNode, FMath::Min(static_cast<int32>(FollowExec), 50), bChainTruncated));
         Result->SetBoolField(TEXT("chainTruncated"), bChainTruncated);
     }
-    McpHandlerUtils::AddVerification(Result, Context.Blueprint);
-    Context.SendResponse(TEXT("Node details retrieved."), Result);
-    return true;
 }
 
-static bool GetPinDetails(FActionContext& Context)
+// The pins of a node (pinName: that one alone). False, with why in OutError, when it has no pin of that name.
+static bool AddPinDetails(const FActionContext& Context, UEdGraphNode* TargetNode, const TSharedPtr<FJsonObject>& Result, FString& OutError)
 {
-    if (Context.SubAction != TEXT("get_pin_details"))
-    {
-        return false;
-    }
-
-    const FString NodeId = McpGetFirstStringField(Context.Payload, {TEXT("nodeId"), TEXT("nodeGuid")});
     FString PinName;
     Context.Payload->TryGetStringField(TEXT("pinName"), PinName);
-    UEdGraphNode* TargetNode = Context.FindNode(NodeId);
-    if (!TargetNode)
-    {
-        Context.SendNodeNotFound(NodeId);
-        return true;
-    }
-
-    TArray<UEdGraphPin*> PinsToReport;
+    TArray<UEdGraphPin*> PinsToReport = TargetNode->Pins;
     if (!PinName.IsEmpty())
     {
         UEdGraphPin* Pin = Context.FindPin(TargetNode, PinName);
         if (!Pin)
         {
-            Context.SendError(
-            FString::Printf(TEXT("No pin named '%s'. Pins on this node: %s."),
-                *PinName, *McpDescribeNodePins(TargetNode)),
-            TEXT("PIN_NOT_FOUND"));
-            return true;
+            OutError = FString::Printf(TEXT("No pin named '%s'. Pins on this node: %s."), *PinName, *McpDescribeNodePins(TargetNode));
+            return false;
         }
-        PinsToReport.Add(Pin);
+        PinsToReport = {Pin};
     }
-    else
-    {
-        PinsToReport = TargetNode->Pins;
-    }
-
-    TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetStringField(TEXT("nodeId"), TargetNode->NodeGuid.ToString());
     TArray<TSharedPtr<FJsonValue>> Pins;
     for (UEdGraphPin* Pin : PinsToReport)
@@ -203,13 +164,85 @@ static bool GetPinDetails(FActionContext& Context)
         }
     }
     Result->SetArrayField(TEXT("pins"), Pins);
-    McpHandlerUtils::AddVerification(Result, Context.Blueprint);
-    Context.SendResponse(TEXT("Pin details retrieved."), Result);
     return true;
 }
 
+// Details of one node (nodeId, or nodeGuid: the contract takes either) at the top of the reply, or of each of nodeIds under
+// nodes, whatever graph holds it. An id no one node has is listed under missing; the call fails only when none was found.
 bool HandleNodeDetailAction(FActionContext& Context)
 {
-    return GetNodeDetails(Context) || GetPinDetails(Context);
+    const bool bPins = Context.SubAction == TEXT("get_pin_details");
+    if (!bPins && Context.SubAction != TEXT("get_node_details"))
+    {
+        return false;
+    }
+    const auto Describe = [&Context, bPins](UEdGraphNode* Node, const TSharedPtr<FJsonObject>& Out, FString& OutError)
+    {
+        if (bPins)
+        {
+            return AddPinDetails(Context, Node, Out, OutError);
+        }
+        AddNodeDetails(Context, Node, Out);
+        return true;
+    };
+    TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
+    FString Error;
+    const FString NodeId = McpGetFirstStringField(Context.Payload, {TEXT("nodeId"), TEXT("nodeGuid")});
+    TArray<FString> NodeIds = McpHandlerUtils::GetStringArrayField(Context.Payload, TEXT("nodeIds"));
+    if (NodeIds.Num() > 0 && !NodeId.IsEmpty())
+    {
+        NodeIds.AddUnique(NodeId);
+    }
+    if (NodeIds.Num() == 0)
+    {
+        UEdGraphNode* Node = Context.FindNode(NodeId);
+        if (!Node)
+        {
+            Context.SendNodeNotFound(NodeId);
+            return true;
+        }
+        if (!Describe(Node, Result, Error))
+        {
+            Context.SendError(Error, TEXT("PIN_NOT_FOUND"));
+            return true;
+        }
+        McpHandlerUtils::AddVerification(Result, Context.Blueprint);
+        Context.SendResponse(bPins ? TEXT("Pin details retrieved.") : TEXT("Node details retrieved."), Result);
+        return true;
+    }
+    TArray<TSharedPtr<FJsonValue>> Nodes;
+    TArray<FString> Missing;
+    for (const FString& Id : NodeIds)
+    {
+        const TArray<UEdGraphNode*> Anywhere = Context.FindNodesAnywhere(Id, true);
+        UEdGraphNode* Node = Context.FindNode(Id);
+        Node = Node ? Node : Anywhere.Num() == 1 ? Anywhere[0] : nullptr;
+        if (!Node)
+        {
+            Missing.Add(Id);
+            continue;
+        }
+        TSharedPtr<FJsonObject> Entry = McpHandlerUtils::CreateResultObject();
+        if (!Describe(Node, Entry, Error))
+        {
+            Entry->SetStringField(TEXT("nodeId"), Node->NodeGuid.ToString());
+            Entry->SetStringField(TEXT("error"), Error);
+        }
+        Nodes.Add(MakeShared<FJsonValueObject>(Entry));
+    }
+    if (Nodes.Num() == 0)
+    {
+        Context.SendNodeNotFound(NodeIds[0]);
+        return true;
+    }
+    Result->SetArrayField(TEXT("nodes"), Nodes);
+    if (Missing.Num() > 0)
+    {
+        Result->SetArrayField(TEXT("missing"), McpHandlerUtils::ToJsonStringArray(Missing));
+    }
+    McpHandlerUtils::AddVerification(Result, Context.Blueprint);
+    Context.SendResponse(FString::Printf(TEXT("Details of %d nodes%s."), Nodes.Num(),
+                                         Missing.Num() > 0 ? *FString::Printf(TEXT("; %d ids match no node (missing)"), Missing.Num()) : TEXT("")), Result);
+    return true;
 }
 }
