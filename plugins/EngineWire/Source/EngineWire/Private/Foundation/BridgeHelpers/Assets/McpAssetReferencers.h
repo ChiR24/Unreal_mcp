@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
+#include "Core/Security/McpReplyJudge.h"
 #include "EditorAssetLibrary.h"
 #include "Engine/Blueprint.h"
 #include "Engine/Level.h"
@@ -13,12 +14,17 @@
 #include "UObject/ReferencerFinder.h"
 #include "Misc/PackageName.h"
 
-// Whether Package is a referencer the delete would break: a content package outside the delete, not the asset's own.
-inline bool McpReferencerOutside(const FString& RefPackage, const FString& PackageName, const TArray<FString>& DeleteSet)
+// The package a delete would break through this referencer, a content package outside the delete and not the asset's own;
+// empty when it breaks none. An actor or object kept in a file of its own beside a level (/Game/__ExternalActors__/<map>/...)
+// goes with that level and is named as it: a level of 600 actors read as 600 users of itself, and its folder was kept.
+inline FString McpReferencerOutside(const FString& RefPackage, const FString& PackageName, const TArray<FString>& DeleteSet)
 {
-    const bool bDeletedToo = DeleteSet.ContainsByPredicate([&RefPackage](const FString& D)
-        { return RefPackage == D || RefPackage.StartsWith(D + TEXT("/")); });
-    return !RefPackage.IsEmpty() && RefPackage != PackageName && !bDeletedToo;
+    const FString Level = McpReplyJudge::AnswersTo(RefPackage);
+    const auto Covers = [&RefPackage, &Level](const FString& D)
+    {
+        return RefPackage == D || Level == D || RefPackage.StartsWith(D + TEXT("/")) || Level.StartsWith(D + TEXT("/"));
+    };
+    return RefPackage == PackageName || Level == PackageName || DeleteSet.ContainsByPredicate(Covers) ? FString() : Level;
 }
 
 // The package a memory referencer breaks: its own, except an actor's, which is its level's map (an actor saved in its own
@@ -63,8 +69,8 @@ inline TArray<FString> McpOutsideReferencers(const FString& PackageName, const T
     TArray<FString> Outside;
     for (const FAssetIdentifier& Ref : Refs)
     {
-        const FString RefPackage = Ref.PackageName.ToString();
-        if (McpReferencerOutside(RefPackage, PackageName, DeleteSet)) Outside.AddUnique(RefPackage);
+        const FString User = McpReferencerOutside(Ref.PackageName.ToString(), PackageName, DeleteSet);
+        if (!User.IsEmpty()) Outside.AddUnique(User);
     }
     // Only when loaded: an asset not in memory has no memory referencers (loading one would have loaded it).
     UPackage* Package = FindPackage(nullptr, *PackageName);
@@ -79,9 +85,9 @@ inline TArray<FString> McpOutsideReferencers(const FString& PackageName, const T
             // A referencer already deleted and waiting for garbage collection breaks nothing.
             const UPackage* RefPackage = IsValid(Info.Referencer) ? McpReferencerPackage(Info.Referencer) : nullptr;
             if (!RefPackage || RefPackage == GetTransientPackage() || RefPackage->HasAnyFlags(RF_Transient)) continue;
-            const FString RefName = RefPackage->GetName();
-            if (RefName.StartsWith(TEXT("/Engine/Transient"))) continue;
-            if (McpReferencerOutside(RefName, PackageName, DeleteSet)) Outside.AddUnique(RefName);
+            if (RefPackage->GetName().StartsWith(TEXT("/Engine/Transient"))) continue;
+            const FString User = McpReferencerOutside(RefPackage->GetName(), PackageName, DeleteSet);
+            if (!User.IsEmpty()) Outside.AddUnique(User);
         }
     }
     McpTellUsers(Outside);
@@ -111,8 +117,8 @@ inline TMap<FString, TArray<FString>> McpOutsideReferencersOfFolder(const FStrin
         FAssetRegistryModule::GetRegistry().GetReferencers(FAssetIdentifier(Asset.PackageName), Refs, UE::AssetRegistry::EDependencyCategory::Package);
         for (const FAssetIdentifier& Ref : Refs)
         {
-            const FString RefPackage = Ref.PackageName.ToString();
-            if (McpReferencerOutside(RefPackage, Package, DeleteSet)) Outside.FindOrAdd(Package).AddUnique(RefPackage);
+            const FString User = McpReferencerOutside(Ref.PackageName.ToString(), Package, DeleteSet);
+            if (!User.IsEmpty()) Outside.FindOrAdd(Package).AddUnique(User);
         }
         if (UPackage* Found = FindPackage(nullptr, *Package))
         {
@@ -124,7 +130,7 @@ inline TMap<FString, TArray<FString>> McpOutsideReferencersOfFolder(const FStrin
         const UPackage* RefPackage = IsValid(Referencer) ? McpReferencerPackage(Referencer) : nullptr;
         if (!RefPackage || RefPackage == GetTransientPackage() || RefPackage->HasAnyFlags(RF_Transient)) return FString();
         const FString RefName = RefPackage->GetName();
-        return !RefName.StartsWith(TEXT("/Engine/Transient")) && McpReferencerOutside(RefName, Folder, DeleteSet) ? RefName : FString();
+        return RefName.StartsWith(TEXT("/Engine/Transient")) ? FString() : McpReferencerOutside(RefName, Folder, DeleteSet);
     };
     const auto AddOutside = [&Outside, &OutsideName](const UObject* Asset, const UObject* Referencer) {
         const FString RefName = OutsideName(Referencer);

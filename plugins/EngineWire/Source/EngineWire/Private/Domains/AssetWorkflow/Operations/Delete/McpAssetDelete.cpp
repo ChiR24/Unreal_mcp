@@ -52,9 +52,12 @@ bool UEngineWireSubsystem::HandleDeleteAssets(
   // force, an asset something outside this delete references stays in place and
   // is listed under referencedPaths, and so is a folder that holds one: deleted whole, it broke whoever used it.
   const bool bForce = GetJsonBoolField(Payload, TEXT("force"), false);
+  // A folder written with a slash at its end (/Game/Kit/) is that folder: with it kept, the folder's own assets read as
+  // users from outside.
+  const auto SafePathOf = [](const FString &Path) { FString Safe = SanitizeProjectRelativePath(Path); Safe.RemoveFromEnd(TEXT("/")); return Safe; };
   TArray<FString> DeleteSet;
   for (const FString &Path : PathsToDelete) {
-    const FString Safe = SanitizeProjectRelativePath(Path);
+    const FString Safe = SafePathOf(Path);
     if (!Safe.IsEmpty()) { DeleteSet.Add(FPackageName::ObjectPathToPackageName(Safe)); }
   }
   TMap<FString, TArray<FString>> Kept;
@@ -93,7 +96,7 @@ bool UEngineWireSubsystem::HandleDeleteAssets(
   int32 PathIndex = -1;
   for (const FString &Path : PathsToDelete) {
     ++PathIndex;
-    const FString SafePath = SanitizeProjectRelativePath(Path);
+    const FString SafePath = SafePathOf(Path);
     if (SafePath.IsEmpty()) { FailedToDeletePaths.Add(Path); continue; }
 
     // Check if it's a directory first (folder path)
