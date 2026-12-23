@@ -25,6 +25,8 @@ EngineWire is a free, open-source Unreal Engine [MCP](https://modelcontextprotoc
   <a href="https://github.com/ChiR24/Unreal_mcp/wiki"><img src="Public/readme/key-wiki.svg" alt="The wiki" height="46"></a>
 </p>
 
+[日本語](https://enginewire.dev/ja) · [中文](https://enginewire.dev/zh) · [한국어](https://enginewire.dev/ko) · [Español](https://enginewire.dev/es) · [Português](https://enginewire.dev/pt) · [Français](https://enginewire.dev/fr) · [Deutsch](https://enginewire.dev/de) · [Русский](https://enginewire.dev/ru) · [Italiano](https://enginewire.dev/it) · [हिन्दी](https://enginewire.dev/hi)
+
 > [!NOTE]
 > **0.6.1 is in beta, and this page describes it.** The newest build is [v0.6.1-beta-c](https://github.com/ChiR24/Unreal_mcp/releases/tag/v0.6.1-beta-c), a pre-release. The stable release is [0.6.0](https://github.com/ChiR24/Unreal_mcp/releases/latest): 453 capabilities, Unreal 5.0 to 5.8. Coming from 0.5? [Upgrading](https://github.com/ChiR24/Unreal_mcp/wiki/Upgrading) says what changes.
 
