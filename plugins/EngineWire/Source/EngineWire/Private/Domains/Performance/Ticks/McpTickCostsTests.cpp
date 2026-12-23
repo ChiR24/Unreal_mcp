@@ -49,6 +49,7 @@ bool FMcpTickCostsTest::RunTest(const FString& Parameters)
     {
         const FNativeFuncPtr Own = Event->GetNativeFunc();
         const TSharedRef<FJsonObject> Result = MakeShared<FJsonObject>();
+        const TSharedRef<FJsonObject> Beside = MakeShared<FJsonObject>();
         {
             const FMcpTickCosts Costs;
             const FMcpTickCosts Second; // two benchmarks at once: the first one times, the second leaves the functions alone
@@ -59,8 +60,10 @@ bool FMcpTickCostsTest::RunTest(const FString& Parameters)
                 Blueprint->GeneratedClass->GetDefaultObject()->ProcessEvent(Event, &Delta); // the one actor whose events run without a world
             }
             Costs.DescribeInto(Result, nullptr, 1);
+            Second.DescribeInto(Beside, nullptr, 1);
         }
         TestTrue(TEXT("and through its own function again after"), Event->GetNativeFunc() == Own);
+        TestTrue(TEXT("the second says why it has no costs"), Beside->HasField(TEXT("warnings")) && !Beside->HasField(TEXT("tickCosts")));
         const FString Class = Blueprint->GeneratedClass->GetName();
         const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
         const TSharedPtr<FJsonValue>* Row = Result->TryGetArrayField(TEXT("tickCosts"), Rows)

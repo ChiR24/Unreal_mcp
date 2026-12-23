@@ -3,6 +3,7 @@
 #include "Domains/Performance/Ticks/McpTickCosts.h"
 
 #include "Foundation/Diagnostics/McpWorldTickTimer.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsResponses.h"
 #include "Foundation/Viewport/McpPlayerPicture.h"
 
 #include "Components/ActorComponent.h"
@@ -98,6 +99,7 @@ void FMcpTickCosts::DescribeInto(const TSharedRef<FJsonObject>& Result, const UW
     using namespace TickCostParts;
     if (GProbe != this)
     {
+        McpHandlerUtils::AppendWarning(Result, TEXT("No tickCosts: the Event Ticks are timed for one benchmark at a time, and another was running. Send this one again."));
         return;
     }
     FMatrix Picture;
