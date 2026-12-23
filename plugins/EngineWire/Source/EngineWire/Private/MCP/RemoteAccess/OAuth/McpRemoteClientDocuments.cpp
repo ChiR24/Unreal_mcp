@@ -115,7 +115,7 @@ TSharedPtr<FJsonObject> FetchDocument(const FString& Url, const FString& ClientI
 	{
 		Json.Reset();
 		UE_LOG(LogMcpRemoteAccess, Warning, TEXT("Remote access: an app's document could not be fetched from %s: %s"),
-			*PrintableText(Url, 300), *PrintableText(Detail, 300));
+			*PrintableUrl(Url), *PrintableText(Detail, 300));
 	}
 	const FString Error = Json.IsValid() ? FString() : FString(NotFetched);
 	{

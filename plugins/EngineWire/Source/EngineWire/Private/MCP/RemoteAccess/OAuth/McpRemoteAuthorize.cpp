@@ -145,22 +145,34 @@ FMcpRemoteReply Authorize(const FParsedHttpRequest& Request)
 	Pending.Choice.Scopes = Asked.Num() > 0 ? Asked.FilterByPredicate([](const FString& S) { return S != TEXT("destructive"); })
 		: TArray<FString>{ TEXT("read"), TEXT("write") };
 	// A connect link is the owner's approval, made in the editor before the app asked: the first sign-in through it is
-	// approved with the link's choice (narrowed to what the app asked for), and the link is spent then, only once the
-	// sign-in is approved: one refused on the way leaves it for the next try. A spent or expired link is no approval: the
-	// owner approves on the page instead, which says why it asks.
-	FMcpRemoteChoice LinkChoice;
+	// approved with the link's choice (narrowed to what the app asked for) and spends it, in one step, so one refused on
+	// the way leaves it for the next try. A spent or expired link is no approval: the owner approves on the page instead,
+	// which says why it asks, and that sign-in takes its place among the others.
 	const FString LinkCode = ResourcePath.StartsWith(TEXT("/connect/")) ? ResourcePath.Mid(9) : FString();
-	const bool bLink = !LinkCode.IsEmpty() && McpRemoteStore::PeekLink(LinkCode, &LinkChoice);
-	Pending.bSpentLink = !LinkCode.IsEmpty() && !bLink;
-	Pending.bThroughLink = bLink;
-	FMcpRemoteChoice Granted = LinkChoice;
-	Granted.Scopes = Asked.Num() > 0 ? LinkChoice.Scopes.FilterByPredicate([&Asked](const FString& S) { return Asked.Contains(S); })
-		: LinkChoice.Scopes;
-	if (bLink && Granted.Scopes.Num() == 0)
+	FMcpRemoteChoice Granted;
+	if (!LinkCode.IsEmpty() && McpRemoteStore::PeekLink(LinkCode, &Granted))
 	{
-		return BackToApp(Pending, { { TEXT("error"), TEXT("access_denied") },
-			{ TEXT("error_description"), TEXT("The connect link does not allow the scopes the app asked for") } });
+		Granted.Scopes = Asked.Num() > 0 ? Granted.Scopes.FilterByPredicate([&Asked](const FString& S) { return Asked.Contains(S); })
+			: Granted.Scopes;
+		if (Granted.Scopes.Num() == 0)
+		{
+			return BackToApp(Pending, { { TEXT("error"), TEXT("access_denied") },
+				{ TEXT("error_description"), TEXT("The connect link does not allow the scopes the app asked for") } });
+		}
+		bool bLinkGone = false;
+		const FString Linked = McpRemoteStore::ApproveThroughLink(Pending, LinkCode, Granted, bLinkGone);
+		if (!Linked.IsEmpty())
+		{
+			UE_LOG(LogMcpRemoteAccess, Log, TEXT("Remote access: %s signed in through a connect link (%s)"), *Client.Name,
+				*FString::Join(Granted.Scopes, TEXT(", ")));
+			return Finish(Linked);
+		}
+		if (!bLinkGone)
+		{
+			return BackToApp(Pending, { { TEXT("error"), TEXT("server_error") } });
+		}
 	}
+	Pending.bSpentLink = !LinkCode.IsEmpty();
 	bool bBusy = false;
 	const FString Id = McpRemoteStore::AddPending(Pending, &bBusy);
 	if (Id.IsEmpty() || !McpRemoteStore::GetPending(Id, Pending))
@@ -170,19 +182,7 @@ FMcpRemoteReply Authorize(const FParsedHttpRequest& Request)
 			TEXT("too many apps are signing in to this editor right now; try again in a few minutes") } }
 			: FParams{ { TEXT("error"), TEXT("server_error") } });
 	}
-	// Another sign-in may have spent the link since: the owner approves this one on the page.
-	if (!bLink || !McpRemoteStore::TakeLink(LinkCode, LinkChoice))
-	{
-		Pending.bSpentLink = !LinkCode.IsEmpty();
-		return ConsentReply(Pending, FString());
-	}
-	if (!McpRemoteStore::Approve(Id, TEXT("link"), Granted))
-	{
-		return BackToApp(Pending, { { TEXT("error"), TEXT("server_error") } });
-	}
-	UE_LOG(LogMcpRemoteAccess, Log, TEXT("Remote access: %s signed in through a connect link (%s)"), *Client.Name,
-		*FString::Join(Granted.Scopes, TEXT(", ")));
-	return Finish(Id);
+	return ConsentReply(Pending, FString());
 }
 
 FMcpRemoteReply Decide(const FParsedHttpRequest& Request)
@@ -253,9 +253,10 @@ FMcpRemoteReply Decide(const FParsedHttpRequest& Request)
 	{
 		return ConsentReply(Pending, WhyNot);
 	}
-	// Answered in the editor since the page was read, or ended: this changes nothing.
+	// Answered in the editor since the page was read, or ended: this changes nothing, and nothing is shown for it.
 	if (!McpRemoteStore::AskOwner(Id, Pending.Choice))
 	{
+		GiveBackOwnerNotification(Pending);
 		return Finish(Id);
 	}
 	Pending.Status = FMcpRemotePending::EState::Waiting;

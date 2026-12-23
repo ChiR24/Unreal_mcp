@@ -22,12 +22,24 @@ FString OtherWay()
 
 // Anyone who can reach the address can start a sign-in and press the button: at most 3 notifications a minute, and one
 // a minute for each app, so one app's requests never take all three.
+struct FNotificationSlots
+{
+	FCriticalSection Mutex;
+	TArray<TPair<FString, double>> Shown;  // whose app, and when
+
+	static FNotificationSlots& Get()
+	{
+		static FNotificationSlots Instance;
+		return Instance;
+	}
+};
+
 FString TakeNotificationSlot(const FString& ClientId)
 {
-	static FCriticalSection Mutex;
-	static TArray<TPair<FString, double>> Shown;
+	FNotificationSlots& Slots = FNotificationSlots::Get();
 	const double Now = FPlatformTime::Seconds();
-	FScopeLock Lock(&Mutex);
+	FScopeLock Lock(&Slots.Mutex);
+	TArray<TPair<FString, double>>& Shown = Slots.Shown;
 	Shown.RemoveAll([Now](const TPair<FString, double>& Slot) { return Slot.Value + 60.0 < Now; });
 	if (Shown.ContainsByPredicate([&ClientId](const TPair<FString, double>& Slot)
 		{ return Slot.Key.Equals(ClientId, ESearchCase::CaseSensitive); }))
@@ -84,6 +96,15 @@ bool TakeOwnerNotification(const FMcpRemotePending& Pending, FString& OutWhyNot)
 	UE_LOG(LogMcpRemoteAccess, Warning, TEXT("Remote access: no notification shown for %s's sign-in (code %s): %s"),
 		*Pending.ClientName, *Pending.PairCode, *OutWhyNot);
 	return false;
+}
+
+void GiveBackOwnerNotification(const FMcpRemotePending& Pending)
+{
+	FNotificationSlots& Slots = FNotificationSlots::Get();
+	FScopeLock Lock(&Slots.Mutex);
+	// An app holds one at most, so its name is enough to find it.
+	Slots.Shown.RemoveAll([&Pending](const TPair<FString, double>& Slot)
+		{ return Slot.Key.Equals(Pending.ClientId, ESearchCase::CaseSensitive); });
 }
 
 void AskOwnerInEditor(const FMcpRemotePending& Pending)

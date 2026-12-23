@@ -1,8 +1,8 @@
 // Room for sign-ins in progress. Anyone who can reach the address can start one for any app (an app's client_id is
-// public), so only a sign-in nobody acted on yet ever makes room: one the owner was asked about in the editor, one
-// approved and one through a connect link (the owner's approval) stay until they end. One app's sign-ins only ever take
-// the place of its own, apps not signed in now share a room that apps signed in and connect links do not use, and an
-// app's only sign-in nobody acted on yet never goes to make room for another's.
+// public), so only a sign-in nobody acted on yet ever makes room: one the owner was asked about in the editor stays
+// until it ends. One approved, or made through a connect link (approved from its start, ApproveThroughLink), needs none.
+// One app's sign-ins only ever take the place of its own, apps not signed in now share a room that apps signed in do not
+// use, and an app's only sign-in nobody acted on yet never goes to make room for another's.
 #include "MCP/RemoteAccess/OAuth/McpRemoteStorePrivate.h"
 
 #include "HAL/PlatformTime.h"
@@ -17,16 +17,15 @@ constexpr int32 MaxUnknownSignIns = 32;   // of apps not signed in now, in all
 
 struct FHeld
 {
-	int32 Count = 0;    // its sign-ins holding room: not through a link, and not yet approved or denied
+	int32 Count = 0;    // its sign-ins holding room: not yet approved or denied
 	int32 Open = 0;     // of those, the ones nobody acted on yet, the only kind that makes room
 	FString Oldest;     // the id of its oldest Open one
 	double OldestAt = TNumericLimits<double>::Max();
 };
 
-bool HoldsRoom(const FMcpRemotePending& Pending)
+bool IsUndecided(const FMcpRemotePending& Pending)
 {
-	return !Pending.bThroughLink
-		&& (Pending.Status == FMcpRemotePending::EState::Open || Pending.Status == FMcpRemotePending::EState::Waiting);
+	return Pending.Status == FMcpRemotePending::EState::Open || Pending.Status == FMcpRemotePending::EState::Waiting;
 }
 
 // Apps holding a grant used within the sign-in days: the apps signed in now.
@@ -47,10 +46,6 @@ TExactMap<bool> SignedInLocked(const FState& S)
 
 bool MakeSignInRoomLocked(FState& S, const FMcpRemotePending& New)
 {
-	if (New.bThroughLink)
-	{
-		return true;   // the owner's approval, made in the editor: never refused, and never takes another's place
-	}
 	const FString& ClientId = New.ClientId;
 	const TExactMap<bool> SignedIn = SignedInLocked(S);
 	const bool bOwnRoom = SignedIn.Contains(ClientId);   // not held to the unknown apps' room
@@ -58,7 +53,7 @@ bool MakeSignInRoomLocked(FState& S, const FMcpRemotePending& New)
 	int32 Unknown = 0;
 	for (const TPair<FString, FMcpRemotePending>& Pair : S.Pending)
 	{
-		if (!HoldsRoom(Pair.Value))
+		if (!IsUndecided(Pair.Value))
 		{
 			continue;
 		}
@@ -125,7 +120,14 @@ TArray<FString> SigningInClients()
 	TArray<FString> Out;
 	for (const TPair<FString, FMcpRemotePending>& Pair : S.Pending)
 	{
-		if (Pair.Value.CreatedAt + PendingLifeSeconds >= Now)
+		if (IsUndecided(Pair.Value) && Pair.Value.CreatedAt + PendingLifeSeconds >= Now)
+		{
+			Out.Add(Pair.Value.ClientId);
+		}
+	}
+	for (const TPair<FString, FCode>& Pair : S.Codes)
+	{
+		if (!Pair.Value.bUsed && !Pair.Value.Expires.Passed())
 		{
 			Out.Add(Pair.Value.ClientId);
 		}

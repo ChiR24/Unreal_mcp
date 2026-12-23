@@ -7,6 +7,7 @@
 #include "MCP/RemoteAccess/Net/McpRemoteHttp.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Misc/ScopeLock.h"
 
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
@@ -121,6 +122,26 @@ bool IsRouteLabel(const FString& Label)
 
 namespace McpTunnelStore
 {
+#if WITH_DEV_AUTOMATION_TESTS
+namespace
+{
+FCriticalSection GTestRootMutex;  // a tunnel's own thread asks for its directory too
+FString GTestRoot;                // a test's folder in place of Saved/MCP/tunnel
+}
+
+FTestRootScope::FTestRootScope(const FString& Root)
+{
+	FScopeLock Lock(&GTestRootMutex);
+	GTestRoot = Root;
+}
+
+FTestRootScope::~FTestRootScope()
+{
+	FScopeLock Lock(&GTestRootMutex);
+	GTestRoot.Reset();
+}
+#endif
+
 FString Directory(const FString& Api)
 {
 	FString Host = Api;
@@ -131,7 +152,27 @@ FString Directory(const FString& Api)
 	{
 		Safe.AppendChar((FChar::IsAlnum(Ch) && Ch < 128) || Ch == TEXT('.') || Ch == TEXT('-') ? Ch : TEXT('_'));
 	}
+#if WITH_DEV_AUTOMATION_TESTS
+	{
+		FScopeLock Lock(&GTestRootMutex);
+		if (!GTestRoot.IsEmpty())
+		{
+			return FPaths::Combine(GTestRoot, Safe);
+		}
+	}
+#endif
 	return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("MCP"), TEXT("tunnel"), Safe);
+}
+
+bool HoldsTunnel(const FString& Root)
+{
+	bool bHolds = false;
+	IFileManager::Get().IterateDirectory(*Root, [&bHolds](const TCHAR* Path, bool bDirectory)
+	{
+		bHolds = bDirectory && IFileManager::Get().FileExists(*FPaths::Combine(Path, TEXT("tunnel.json")));
+		return !bHolds;
+	});
+	return bHolds;
 }
 
 FString MetadataJson(const FMcpTunnelIdentity& Identity)

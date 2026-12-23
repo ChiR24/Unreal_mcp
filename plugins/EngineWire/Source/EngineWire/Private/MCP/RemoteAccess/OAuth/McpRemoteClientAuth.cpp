@@ -65,6 +65,13 @@ bool AudienceFits(const FJsonObject& Claims)
 // bOutTemporary when the cause is the editor's: keys it could not fetch now, or the room all clients share.
 bool CheckAssertion(const FMcpRemoteClient& Client, const FString& Assertion, FString& OutError, bool& bOutTemporary)
 {
+	// The document names the app's keys, inline or by its jwks_uri: an earlier one may name one it has taken out since.
+	if (Client.bEarlierDocument)
+	{
+		OutError = TEXT("the client's metadata document, which names its keys, could not be fetched now");
+		bOutTemporary = true;
+		return false;
+	}
 	TSharedPtr<FJsonObject> Header, Claims;
 	bool bKeysFailed = false;
 	TSharedPtr<FJsonObject> Keys = ClientKeySet(Client, false, OutError, bKeysFailed);

@@ -113,9 +113,12 @@ bool FMcpRemoteSignInRedirectTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("but not with another"), McpRemoteStore::RedeemCode(ApprovedCode(Client, Resource, Choice, false), Client,
 		TEXT("https://app.example.test/elsewhere"), RfcVerifier, Resource, Tokens, Error));
 	// RFC 8707 2.2: a token request naming another address than the code was made for (a trailing slash) is invalid_target.
-	TestFalse(TEXT("a code taken for another resource is refused"), McpRemoteStore::RedeemCode(ApprovedCode(Client, Resource,
-		Choice), Client, Redirect, RfcVerifier, Resource + TEXT("/"), Tokens, Error));
+	const FString Slashed = ApprovedCode(Client, Resource, Choice);
+	TestFalse(TEXT("a code taken for another resource is refused"), McpRemoteStore::RedeemCode(Slashed, Client, Redirect,
+		RfcVerifier, Resource + TEXT("/"), Tokens, Error));
 	TestTrue(TEXT("as invalid_target"), Error.Kind == FMcpRemoteTokenError::EKind::InvalidTarget);
+	TestTrue(TEXT("and the app exchanges the same code once it names the address right"), McpRemoteStore::RedeemCode(Slashed,
+		Client, Redirect, RfcVerifier, Resource, Tokens, Error));
 	return true;
 }
 

@@ -170,13 +170,20 @@ bool FMcpRemoteSignInLinkTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("without spending it, and reads what it allows"), McpRemoteStore::PeekLink(Code, &Peeked)
 		&& Peeked.Paths == TArray<FString>{ TEXT("/Game/LinkTest") } && McpRemoteStore::PeekLink(Code));
 
-	FMcpRemoteChoice Taken;
-	TestTrue(TEXT("the first sign-in takes it"), McpRemoteStore::TakeLink(Code, Taken));
-	TestTrue(TEXT("with the owner's scopes"), Taken.Scopes == ReadWriteIn(TEXT("/Game/LinkTest")).Scopes);
-	TestTrue(TEXT("and folder"), Taken.Paths == TArray<FString>{ TEXT("/Game/LinkTest") });
-	TestFalse(TEXT("then it works for no one else"), McpRemoteStore::TakeLink(Code, Taken));
+	FMcpRemotePending First;
+	First.ClientId = NewClientId();
+	bool bLinkGone = false;
+	FMcpRemotePending Taken;
+	TestTrue(TEXT("the first sign-in through it is approved from its start"), McpRemoteStore::TakeCode(
+		McpRemoteStore::ApproveThroughLink(First, Code, Peeked, bLinkGone), Taken)
+		&& Taken.Status == FMcpRemotePending::EState::Approved && Taken.Code.StartsWith(TEXT("ewc_")));
+	TestTrue(TEXT("with the owner's scopes"), Taken.Choice.Scopes == ReadWriteIn(TEXT("/Game/LinkTest")).Scopes);
+	TestTrue(TEXT("and folder"), Taken.Choice.Paths == TArray<FString>{ TEXT("/Game/LinkTest") });
+	TestTrue(TEXT("then it works for no one else"), McpRemoteStore::ApproveThroughLink(First, Code, Peeked, bLinkGone).IsEmpty()
+		&& bLinkGone);
 	TestFalse(TEXT("and the page no longer sees it"), McpRemoteStore::PeekLink(Code));
-	TestFalse(TEXT("a made-up code takes nothing"), McpRemoteStore::TakeLink(TEXT("not-a-link-code-not-a-link-code"), Taken));
+	TestTrue(TEXT("a made-up code takes nothing"), McpRemoteStore::ApproveThroughLink(First,
+		TEXT("not-a-link-code-not-a-link-code"), Peeked, bLinkGone).IsEmpty() && bLinkGone);
 	return true;
 }
 

@@ -12,6 +12,8 @@
 #include "HAL/PlatformTime.h"
 #include "MCP/RemoteAccess/Tunnel/McpTunnel.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/Guid.h"
+#include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
 
 #define UI OSSL_UI
@@ -151,8 +153,14 @@ bool FMcpTunnelExpiryTest::RunTest(const FString& Parameters)
 	// on this machine), so no renewal can come. Each start asks that server for a newer certificate first, for up to
 	// 16 seconds of retries.
 	const FString Api = TEXT("https://127.0.0.1:9");
+	const FString Root = FPaths::Combine(FPaths::AutomationTransientDir(), TEXT("McpTunnelExpiry"), FGuid::NewGuid().ToString());
+	ON_SCOPE_EXIT { IFileManager::Get().DeleteDirectory(*Root, false, true); };
+	const McpTunnelStore::FTestRootScope Elsewhere(Root);  // the project's own Saved/MCP/tunnel is left as it is
 	const FString Directory = McpTunnelStore::Directory(Api);
-	ON_SCOPE_EXIT { IFileManager::Get().DeleteDirectory(*Directory, false, true); };
+	if (!TestTrue(TEXT("the test's tunnel is kept in its own folder"), Directory.StartsWith(Root)))
+	{
+		return false;
+	}
 	FMcpTunnelIdentity Saved;
 	Saved.Id = TEXT("expirytest");
 	Saved.Hostname = TEXT("tunnel-expiry.example.test");

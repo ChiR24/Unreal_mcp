@@ -58,6 +58,9 @@ namespace McpTunnelStore
 {
 	FString Directory(const FString& Api);
 
+	/** Whether Root (Saved/MCP/tunnel) holds a tunnel a server allocated: a folder with its tunnel.json, saved last. */
+	bool HoldsTunnel(const FString& Root);
+
 	/** What Directory holds; fields stay empty for what is missing. The expiry is read from the certificate. */
 	FMcpTunnelIdentity Load(const FString& Directory);
 
@@ -75,6 +78,17 @@ namespace McpTunnelStore
 	bool ReadMetadata(const FString& Text, FMcpTunnelIdentity& Out);
 	FString CertificateJson(const FMcpTunnelIdentity& Identity);
 	bool ReadCertificate(const FString& Text, FMcpTunnelIdentity& Out);
+
+#if WITH_DEV_AUTOMATION_TESTS
+	/** While it lives, every tunnel is kept in a test's folder Root instead of Saved/MCP/tunnel, on every thread. */
+	class FTestRootScope
+	{
+	public:
+		explicit FTestRootScope(const FString& Root);
+		~FTestRootScope();
+		UE_NONCOPYABLE(FTestRootScope);
+	};
+#endif
 }
 
 // The OpenSSL side: the key and CSR, and the TLS server context the tunnel's connections are answered with.

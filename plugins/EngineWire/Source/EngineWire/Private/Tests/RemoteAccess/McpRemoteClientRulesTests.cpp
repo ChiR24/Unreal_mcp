@@ -167,6 +167,10 @@ bool FMcpRemoteClientFetchRefusalTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("text the log writes stays one line"),
 		McpRemoteClients::PrintableText(TEXT("evil\r\nRemote access: forged\u2028x"), 300), FString(TEXT("evil  Remote access: forged x")));
 	TestEqual(TEXT("and is cut to its length"), McpRemoteClients::PrintableText(TEXT("abcdef"), 3), FString(TEXT("abc")));
+	TestEqual(TEXT("a URL in the log keeps no query, fragment or user info"), McpRemoteClients::PrintableUrl(
+		TEXT("https://app:pass@app.example.test:8443/keys/a@b?sig=secret#part")), FString(TEXT("https://app.example.test:8443/keys/a@b")));
+	TestEqual(TEXT("and one with neither path nor query is whole"), McpRemoteClients::PrintableUrl(TEXT("https://app.example.test")),
+		FString(TEXT("https://app.example.test")));
 	return true;
 }
 

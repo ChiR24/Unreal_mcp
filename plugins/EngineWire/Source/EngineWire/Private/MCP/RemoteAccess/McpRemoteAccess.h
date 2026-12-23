@@ -81,6 +81,10 @@ namespace McpRemoteAccess
 	 *  The transport ends the sessions, streams and calls of an app that may not (CleanupStaleRequests). */
 	bool Admits(const FMcpRemoteConfig& Config, const FString& Identity);
 
+	/** Whether the request about to run is one of an app that may no longer act (Admits): it was let in while the app
+	 *  still might, and waited in the queue since. Any other caller's request may run. */
+	bool MayNoLongerRun(const FString& RequestId);
+
 	/** Any https page may call the remote /mcp: its token is a header the page must hold, never a cookie. */
 	bool IsAllowedRemoteOrigin(const FString& Origin);
 

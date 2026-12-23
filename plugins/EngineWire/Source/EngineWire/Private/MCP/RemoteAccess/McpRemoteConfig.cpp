@@ -8,6 +8,7 @@
 #include "HAL/PlatformMisc.h"
 #include "MCP/RemoteAccess/McpRemoteAccess.h"
 #include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
+#include "MCP/RemoteAccess/Tunnel/McpTunnelIdentity.h"
 #include "Misc/DateTime.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -213,7 +214,7 @@ void CarryOverEarlierUse()
 	}
 	const FString Folder = [] { FScopeLock Lock(&GOnHereMutex); return MachineFolderLocked(); }();
 	if (McpRemoteStore::ListGrants().Num() > 0 || IFileManager::Get().FileExists(*FPaths::Combine(Folder, TEXT("remote-clients.json")))
-		|| IFileManager::Get().DirectoryExists(*FPaths::Combine(Folder, TEXT("tunnel"))))
+		|| McpTunnelStore::HoldsTunnel(FPaths::Combine(Folder, TEXT("tunnel"))))
 	{
 		SetOnForThisMachine(true);
 		UE_LOG(LogMcpRemoteAccess, Log, TEXT("Remote access was used in this editor before (apps signed in or registered, or the ")

@@ -16,7 +16,7 @@ bool FMcpRemoteDoorHostTest::RunTest(const FString& Parameters)
 	const FMcpRemoteConfig Config = McpRemoteConfig::Get();
 	if (!Config.bEnabled || !McpRemoteDoorTest::Answers(Config.Port, Config.Authority))
 	{
-		AddInfo(TEXT("Remote access is not on here, or its door does not answer (another program may hold its port)."));
+		AddWarning(TEXT("Not checked: remote access is not on here, or its door does not answer (another program may hold its port)."));
 		return true;
 	}
 	const FString PageHost = FString::Printf(TEXT("rebound-page.invalid:%d"), Config.Port);

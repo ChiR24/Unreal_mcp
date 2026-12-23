@@ -119,7 +119,8 @@ request, try *"List the actors in the current level."*
 <img src="../Public/remote-access/editor-connected.png" alt="The panel after ChatGPT signed in: ChatGPT is connected, and it is listed with what it may do, when it was last used and a Sign out button" width="760">
 
 Each further app needs a link of its own. **Sign out** beside an app ends what it has open within a second: its sessions,
-notification streams and calls, and a call of its own kept running as a task is cancelled. Its next request is refused.
+notification streams and calls (one still waiting to start never runs), and a call of its own kept running as a task is
+cancelled. Its next request is refused.
 Remote access stays on when the editor restarts, until you switch **Allow Remote Clients** off in the panel. Switching it
 off, or the way an app came in (**Allow OAuth Sign-In**, **Accept Scoped Tokens**), ends the same for every app it lets in
 no more.
@@ -230,12 +231,12 @@ code, query strings, tokens, session ids, a search's words and a call's paramete
   not verified; the editor takes at most 20 registrations a minute and keeps 64 such apps, giving up the oldest that is
   neither signed in nor signing in, and refuses a new one while all 64 are; an app that registered with a secret sends
   it the way it registered, HTTP Basic unless it named `client_secret_post`). When the editor cannot fetch an app's
-  document, the last one fetched within six hours stands in; keys fetched before never verify a signature while the
-  current set cannot be had (an app may have taken a leaked key out). Otherwise the app is answered 503
+  document, the last one fetched within six hours stands in, but no key it names or that was fetched before verifies a
+  signature while the current ones cannot be had (an app may have taken a leaked key out). Then the app is answered 503
   `temporarily_unavailable` and keeps its sign-in; what the fetch ran into goes only to the Output Log. Every secret the
   server hands out is saved only as its SHA-256.
 - **Links**: one-time, 10 minutes by default (1 to 60), at most 4 open at once. A link is used up only by a sign-in it
-  approves: one refused on the way (asking for more than the link allows, or no room) leaves it for the next try. While a
+  approves: one refused on the way (asking only for what the link does not allow) leaves it for the next try. While a
   link is on screen, a client that may see the editor's windows (`read_editor_ui`, a window screenshot) can read it too.
 - **Sign-ins in progress**: 10 minutes each. Anyone who can reach the address can start one for any app, so an app
   holds at most 4 (a fifth replaces its oldest), apps not signed in now share room for 32, and an app's only sign-in

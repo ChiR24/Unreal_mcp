@@ -50,7 +50,6 @@ struct FMcpRemotePending
 	FString PairCode;       // shown on the page and in the editor, so the owner approves the sign-in they started
 	bool bSelfRegistered = false;
 	bool bSpentLink = false;  // it came through a connect link that was already used or has expired
-	bool bThroughLink = false;  // it came through a live connect link: the owner approved it in the editor
 	bool bAskedDestructive = false;  // the app asked for destructive, which the page leaves for the owner to tick
 	EState Status = EState::Open;
 	FString Code;           // the authorization code once approved, until the page hands it to the redirect
@@ -84,18 +83,18 @@ namespace McpRemoteStore
 	 *  else of the oldest of the app holding the most, while that app keeps one. Only a sign-in nobody acted on yet gives
 	 *  up its place: one the owner was asked about in the editor stays, and so does an app's only one nobody acted on, so
 	 *  with none to give up the new one is refused: empty, with bOutBusy. Apps signed in now (a grant used within the sign-in days)
-	 *  are not held to the 32, and a sign-in through a live connect link to neither limit. */
+	 *  are not held to the 32, and a sign-in through a live connect link (ApproveThroughLink) to neither limit. */
 	FString AddPending(FMcpRemotePending Pending, bool* bOutBusy = nullptr);
 	bool GetPending(const FString& Id, FMcpRemotePending& Out);
 	/** Copies a live sign-in; an approved one's code is in Out the first time only (the page hands it to the app once). */
 	bool TakeCode(const FString& Id, FMcpRemotePending& Out);
 	/** Sign-ins waiting for the owner's click in the editor. */
 	TArray<FMcpRemotePending> ListWaiting();
-	/** The client_id of every sign-in in progress (undecided, or approved with its code not yet handed over). */
+	/** The client_id of every sign-in in progress: undecided, or approved with its code still to be exchanged. */
 	TArray<FString> SigningInClients();
 
 	// A sign-in's status changes only here, under the store's lock, and only while it is Open or Waiting: once
-	// Approved or Denied it stays so.
+	// Approved (one through a connect link from its start) or Denied it stays so.
 	/** Approves a sign-in with the owner's choice: its authorization code (one use, 60 seconds) is minted now. False when
 	 *  it is gone, approved or denied, or Choice holds a scope or folder no approval may (see ParsePaths). */
 	bool Approve(const FString& Id, const FString& ApprovedBy, const FMcpRemoteChoice& Choice);
@@ -105,7 +104,8 @@ namespace McpRemoteStore
 	bool AskOwner(const FString& Id, const FMcpRemoteChoice& Choice);
 
 	/** Exchanges an authorization code (RFC 6749 4.1.3 with PKCE S256). A code presented twice revokes the grant the
-	 *  first use made (RFC 9700 4.2.1). Tokens are given only once the grant is saved. */
+	 *  first use made (RFC 9700 4.2.1). A refused exchange spends the code too, unless the app that holds it only named
+	 *  another resource (InvalidTarget). Tokens are given only once the grant is saved. */
 	bool RedeemCode(const FString& Code, const FString& ClientId, const FString& RedirectUri, const FString& Verifier,
 		const FString& Resource, FMcpRemoteTokens& Out, FMcpRemoteTokenError& OutError);
 
@@ -115,8 +115,8 @@ namespace McpRemoteStore
 		const TArray<FString>& Scopes, FMcpRemoteTokens& Out, FMcpRemoteTokenError& OutError);
 
 	/** Whether the editor holds Value as Kind: authorization_code (a code, used or not, until it is swept), refresh_token
-	 *  (a grant's current refresh token or one it rotated out), or anything else for either token. True also when the
-	 *  editor cannot compute a digest, so the request meets the editor's own refusal. Read only: the token endpoint asks
+	 *  (a grant's current refresh token or one it rotated out), or anything else for either token, the refresh token of
+	 *  a sign-out not saved yet with them (revoking it again tries again). True also when the editor cannot compute a digest, so the request meets the editor's own refusal. Read only: the token endpoint asks
 	 *  it before it checks the client, so a request with nothing the editor issued costs no client document fetch and
 	 *  no assertion marker. */
 	bool IsIssued(const FString& Kind, const FString& Value);
@@ -137,8 +137,11 @@ namespace McpRemoteStore
 
 	/** A one-time connect link's code: whoever signs in through it first is approved with Choice. */
 	FString CreateLink(const FMcpRemoteChoice& Choice, int32 Seconds);
-	/** Takes the link's choice and spends the link; false when it is unknown, spent or expired. */
-	bool TakeLink(const FString& Code, FMcpRemoteChoice& OutChoice);
+	/** Starts the sign-in Pending approved with Choice (the link's, narrowed to what the app asked for) and spends the
+	 *  link, both or neither; its id. Empty with bOutLinkGone when the link is unknown, spent or expired (another sign-in
+	 *  took it), and without when the editor could not make its id or code, or Choice may not be approved: the link stays. */
+	FString ApproveThroughLink(FMcpRemotePending Pending, const FString& LinkCode, const FMcpRemoteChoice& Choice,
+		bool& bOutLinkGone);
 	/** Whether a link code is live, and its choice where asked (read without spending the link). */
 	bool PeekLink(const FString& Code, FMcpRemoteChoice* OutChoice = nullptr);
 	/** Ends every connect link not yet used (remote access switched off, or a new link asked for). */

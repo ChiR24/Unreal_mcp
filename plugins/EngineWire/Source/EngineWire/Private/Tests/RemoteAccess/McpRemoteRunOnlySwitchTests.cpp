@@ -112,16 +112,17 @@ bool FMcpRemoteMachineSwitchTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("after a restart, off stays off"), Settings->AllowsRemoteClients());
 	}
 	// Used here before each machine had a switch: an app registered, or the built-in tunnel ran (both kept in Saved/MCP).
-	for (const TCHAR* Sign : { TEXT("remote-clients.json"), TEXT("tunnel") })
+	// A tunnel folder with no tunnel in it (a server that never allocated one) is no sign of use.
+	const TPair<const TCHAR*, bool> Signs[] = { { TEXT("remote-clients.json"), true },
+		{ TEXT("tunnel/tunnel.example.test/tunnel.json"), true }, { TEXT("tunnel/tunnel.example.test/token"), false } };
+	for (const TPair<const TCHAR*, bool>& Sign : Signs)
 	{
-		const FString Used = FPaths::Combine(Folder, TEXT("used"), Sign);
+		const FString Used = FPaths::Combine(Folder, TEXT("used"), FGuid::NewGuid().ToString());
 		const McpRemoteConfig::FMachineFolderScope Before(Used);
-		const FString Path = FPaths::Combine(Used, Sign);
-		TestTrue(TEXT("the sign is made"), FString(Sign).EndsWith(TEXT(".json")) ? FFileHelper::SaveStringToFile(TEXT("{}"), *Path)
-			: IFileManager::Get().MakeDirectory(*Path, true));
+		TestTrue(TEXT("the sign is made"), FFileHelper::SaveStringToFile(TEXT("{}"), *FPaths::Combine(Used, Sign.Key)));
 		McpRemoteConfig::CarryOverEarlierUse();
-		TestTrue(FString::Printf(TEXT("%s in this machine's Saved/MCP: remote access counts as switched on here"), Sign),
-			Settings->AllowsRemoteClients());
+		TestEqual(FString::Printf(TEXT("%s in this machine's Saved/MCP: whether remote access counts as switched on here"), Sign.Key),
+			Settings->AllowsRemoteClients(), Sign.Value);
 	}
 	Settings->bAllowRemoteClients = bWasAllowed;
 	Settings->bAllowRemoteClientsThisRun = bWasThisRun;

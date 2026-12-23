@@ -4,6 +4,7 @@
 // another, and neither does an app's only sign-in nobody acted on yet. Each case runs on a store of its own
 // (McpRemoteStore::FTestScope), so the owner's apps are never seen.
 
+#include "MCP/RemoteAccess/OAuth/McpRemoteEndpoints.h"
 #include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
 #include "Tests/RemoteAccess/McpRemoteSignInTesting.h"
 
@@ -16,6 +17,17 @@ bool IsLive(const FString& Id)
 {
 	FMcpRemotePending Live;
 	return !Id.IsEmpty() && McpRemoteStore::GetPending(Id, Live);
+}
+
+// A sign-in through a connect link the owner just made; its id.
+FString SignInThroughLink(const FString& ClientId, const FString& Resource)
+{
+	FMcpRemotePending Linked;
+	Linked.ClientId = ClientId;
+	Linked.Resource = Resource;
+	const FMcpRemoteChoice Choice = McpRemoteSignInTest::ReadWriteIn(TEXT("/Game"));
+	bool bLinkGone = false;
+	return McpRemoteStore::ApproveThroughLink(Linked, McpRemoteStore::CreateLink(Choice, 600), Choice, bLinkGone);
 }
 
 int32 LiveOf(const TArray<FString>& Ids)
@@ -119,9 +131,7 @@ bool FMcpRemoteSignInRoomKeepsTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("with all 4 asked about in the editor, a fifth is refused for now"),
 			McpRemoteStore::AddPending(Fifth, &bBusy).IsEmpty() && bBusy);
 		TestTrue(TEXT("and none of the 4 ends"), IsLive(Asked) && LiveOf(Stranger) == 3);
-		FMcpRemotePending Linked = Fifth;
-		Linked.bThroughLink = true;
-		const FString Link = McpRemoteStore::AddPending(Linked);
+		const FString Link = SignInThroughLink(App, Resource);
 		TestTrue(TEXT("a sign-in through a connect link has room however many the app holds"), IsLive(Link));
 		TestTrue(TEXT("without taking another's place"), IsLive(Asked) && LiveOf(Stranger) == 3);
 	}
@@ -129,10 +139,7 @@ bool FMcpRemoteSignInRoomKeepsTest::RunTest(const FString& Parameters)
 		// 32 sign-ins of apps not signed in, one app's older one through a connect link, which is not of the 32.
 		const McpRemoteStore::FTestScope Isolated;
 		const FString App = NewClientId();
-		FMcpRemotePending Linked;
-		Linked.ClientId = App;
-		Linked.bThroughLink = true;
-		const FString Link = McpRemoteStore::AddPending(Linked);
+		const FString Link = SignInThroughLink(App, Resource);
 		TArray<FString> Room = { OpenSignIn(App, Resource) };
 		for (int32 Index = 0; Index < 31; ++Index)
 		{
@@ -165,6 +172,50 @@ bool FMcpRemoteSignInRoomKeepsTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("and the owner's approval page stays, with the sign-in asked about"),
 			IsLive(Page) && IsLive(Asked) && LiveOf(Singles) == 30);
 	}
+	{
+		// A sign-in that meets a spent link is the owner's to approve, and has its place among the others from then on.
+		const McpRemoteStore::FTestScope Isolated;
+		const FString App = NewClientId();
+		const FMcpRemoteChoice Choice = ReadWriteIn(TEXT("/Game"));
+		const FString Link = McpRemoteStore::CreateLink(Choice, 600);
+		FMcpRemotePending Pending;
+		Pending.ClientId = App;
+		bool bLinkGone = false;
+		FMcpRemoteChoice TooMuch = Choice;
+		TooMuch.Scopes.Add(TEXT("admin"));
+		TestTrue(TEXT("a sign-in refused on the way leaves the link"), McpRemoteStore::ApproveThroughLink(Pending, Link, TooMuch,
+			bLinkGone).IsEmpty() && !bLinkGone && McpRemoteStore::PeekLink(Link));
+		TestFalse(TEXT("the next takes it"), McpRemoteStore::ApproveThroughLink(Pending, Link, Choice, bLinkGone).IsEmpty());
+		TestTrue(TEXT("a later one is told the link is gone, and holds nothing"), McpRemoteStore::ApproveThroughLink(Pending, Link,
+			Choice, bLinkGone).IsEmpty() && bLinkGone);
+		TestEqual(TEXT("so one sign-in is in progress"), McpRemoteStore::SigningInClients().Num(), 1);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FMcpRemoteNotificationRoomTest,
+	"EngineWire.RemoteAccess.SignIn.NotificationGivenBack",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// The approval notifications the editor shows are few (3 a minute, one for each app), so one taken for a sign-in that
+// was answered or ended before it could be shown is given back.
+bool FMcpRemoteNotificationRoomTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	AddExpectedError(TEXT("no notification shown for"), EAutomationExpectedErrorFlags::Contains, 0);  // each refusal is logged
+	FMcpRemotePending App;
+	App.ClientId = McpRemoteSignInTest::NewClientId();
+	FString WhyNot;
+	if (!McpRemoteEndpoints::TakeOwnerNotification(App, WhyNot))
+	{
+		AddWarning(TEXT("Not checked: this editor can show no notification now. ") + WhyNot);
+		return true;
+	}
+	TestFalse(TEXT("an app has one a minute"), McpRemoteEndpoints::TakeOwnerNotification(App, WhyNot));
+	McpRemoteEndpoints::GiveBackOwnerNotification(App);
+	TestTrue(TEXT("one not shown does not count"), McpRemoteEndpoints::TakeOwnerNotification(App, WhyNot));
+	McpRemoteEndpoints::GiveBackOwnerNotification(App);
 	return true;
 }
 

@@ -111,6 +111,24 @@ FString PrintableText(const FString& Text, int32 MaxChars)
 	return Out.TrimStartAndEnd();
 }
 
+FString PrintableUrl(const FString& Url)
+{
+	int32 Host = Url.Find(TEXT("://"));
+	Host = Host == INDEX_NONE ? 0 : Host + 3;
+	int32 End = Host;
+	while (End < Url.Len() && Url[End] != TEXT('?') && Url[End] != TEXT('#'))
+	{
+		++End;
+	}
+	int32 Path = Host;
+	int32 UserInfoEnd = Host;
+	for (; Path < End && Url[Path] != TEXT('/'); ++Path)
+	{
+		UserInfoEnd = Url[Path] == TEXT('@') ? Path + 1 : UserInfoEnd;
+	}
+	return PrintableText(Url.Left(Host) + Url.Mid(UserInfoEnd, End - UserInfoEnd), 300);
+}
+
 FString PrintableName(const FString& Name)
 {
 	return PrintableText(Name, 100);
@@ -156,6 +174,7 @@ bool Resolve(const FString& ClientId, FMcpRemoteClient& Out, FString& OutError, 
 		OutError = TEXT("the client's metadata document: ") + OutError;
 		return false;
 	}
+	Out.bEarlierDocument = bFetchFailed;
 	return true;
 }
 

@@ -83,7 +83,7 @@ bool RedeemCode(const FString& Code, const FString& ClientId, const FString& Red
 		RevokeGrantLocked(S, Found->GrantId);
 		return Refuse(OutError, EKind::InvalidGrant, TEXT("the authorization code was already used; the sign-in it made is revoked"));
 	}
-	Found->bUsed = true;  // one try: a wrong verifier spends the code too
+	Found->bUsed = true;  // one try: a wrong client, redirect_uri or verifier spends the code too
 	if (RedirectUri.IsEmpty() && Found->bRedirectUriGiven)
 	{
 		return Refuse(OutError, EKind::InvalidRequest, TEXT("redirect_uri is required: the authorization request named one"));
@@ -98,6 +98,7 @@ bool RedeemCode(const FString& Code, const FString& ClientId, const FString& Red
 	}
 	if (!Resource.IsEmpty() && !Resource.Equals(Found->Resource, ESearchCase::CaseSensitive))
 	{
+		Found->bUsed = false;  // the app proved the code is its own: it may name the address right within its minute
 		return Refuse(OutError, EKind::InvalidTarget, TEXT("resource differs from the one the code was issued for"));
 	}
 	FMcpRemoteGrant Grant;

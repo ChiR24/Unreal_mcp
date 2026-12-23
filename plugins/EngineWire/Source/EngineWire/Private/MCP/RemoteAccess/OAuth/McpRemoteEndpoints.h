@@ -28,6 +28,8 @@ namespace McpRemoteEndpoints
 	 *  who can reach the address can ask for one) for Pending: false with OutWhyNot, for the sign-in page and the log,
 	 *  when none can be shown now or the editor has no window. */
 	bool TakeOwnerNotification(const FMcpRemotePending& Pending, FString& OutWhyNot);
+	/** Gives back a notification taken for Pending and not shown, so the app may ask for another at once. */
+	void GiveBackOwnerNotification(const FMcpRemotePending& Pending);
 
 	/** Whether the approval page takes the owner's capability token: only where TLS ends in the editor (the built-in
 	 *  tunnel). Behind a Public URL it ends at the owner's tunnel or proxy, which would see the all-powerful token. */

@@ -2,6 +2,7 @@
 // RFC 8414), the sign-in endpoints, and Bearer admission to the MCP endpoints.
 #include "MCP/RemoteAccess/McpRemoteAccess.h"
 
+#include "Core/Security/McpPrequeueGate.h"
 #include "EngineWireSettings.h"
 #include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "MCP/RemoteAccess/Net/McpRemoteHttp.h"
@@ -244,6 +245,14 @@ bool Admits(const FMcpRemoteConfig& Config, const FString& Identity)
 		return Config.bOAuth && McpRemoteStore::HasGrant(Identity.RightChop(6));
 	}
 	return Config.bScopedTokens && Identity.StartsWith(TEXT("scoped:"), ESearchCase::CaseSensitive);
+}
+
+bool MayNoLongerRun(const FString& RequestId)
+{
+	FMcpCapabilityPrincipal Caller;
+	// A test that switched the settings for a moment ends no app (as in CleanupStaleRequests).
+	return McpPrequeueGate::FindRequestPrincipal(RequestId, Caller) && Caller.bRemote && !McpRemoteConfig::SettingsUnderTest()
+		&& !Admits(McpRemoteConfig::Get(), Caller.Identity);
 }
 
 bool IsAllowedRemoteOrigin(const FString& Origin)

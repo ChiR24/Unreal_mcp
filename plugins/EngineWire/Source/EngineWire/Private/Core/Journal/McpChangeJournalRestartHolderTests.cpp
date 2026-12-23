@@ -14,6 +14,7 @@
 #include "Core/Journal/McpChangeJournalRestartTestRecords.h"
 #include "Core/Journal/McpChangeJournalState.h"
 #include "Core/Security/McpReplyScope.h"
+#include "Engine/World.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "HAL/FileManager.h"
 #include "Misc/AutomationTest.h"
@@ -150,8 +151,10 @@ bool FMcpChangeJournalRestartHeldTest::RunTest(const FString& Parameters)
         Told.StartsWith(RestartParts::NoticeOpening) && !bConfined);
     TestTrue(TEXT("the notice names its own place"), Told.Contains(TEXT("/Game/McpHeldTeam/M_HeldKept (never saved: gone)")));
     TestTrue(TEXT("and no place outside its paths"), !Told.Contains(TEXT("McpHeldOther")) && Told.Contains(McpReplyScope::Placeholder));
-    TestTrue(TEXT("a level withheld from it is one outside its paths, not none"), !McpHandlerUtils::GetEditorWorldUnheld()
-        || Told.Contains(TEXT("The open level is now a level outside your paths")));
+    const UWorld* Open = McpHandlerUtils::GetEditorWorldUnheld();
+    const bool bWithheld = Open && !Open->GetOutermost()->GetName().StartsWith(TEXT("/Game/McpHeldTeam/"));
+    TestEqual(TEXT("the open level is said to be outside its paths when it is, and only then"),
+        Told.Contains(TEXT("The open level is now a level outside your paths")), bWithheld);
     // The reply as it goes out: what the WebSocket bridge judges reached by (a notice left out on the way never told).
     FString Sent;
     FJsonSerializer::Serialize(Reply.ToSharedRef(), TJsonWriterFactory<>::Create(&Sent));

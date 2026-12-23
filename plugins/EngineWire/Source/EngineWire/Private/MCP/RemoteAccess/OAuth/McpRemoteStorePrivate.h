@@ -1,7 +1,7 @@
 #pragma once
 
 // The store's state, shared by McpRemoteStore.cpp (codes, access tokens, grants), McpRemoteRefresh.cpp (minting and
-// refresh rotation), McpRemoteSignIns.cpp (sign-ins in progress, connect links, the owner-token limiter) and
+// refresh rotation), McpRemoteSignIns.cpp (sign-ins in progress, the owner-token limiter), McpRemoteConnectLinks.cpp and
 // McpRemoteStoreFile.cpp (the grants file). Callers hold Mutex.
 
 #include "CoreMinimal.h"
@@ -120,6 +120,11 @@ namespace McpRemoteStoreDetail
 	TArray<FMcpRemoteGrant> TrimGrantsLocked(FState& S, const FString& Keep);
 	/** Makes room for the sign-in New as McpRemoteStore::AddPending says: false when none may go for it. */
 	bool MakeSignInRoomLocked(FState& S, const FMcpRemotePending& New);
+	/** Ends sign-ins past their 10 minutes, expired connect links, and wrong owner tokens no longer counted. */
+	void SweepSignInsLocked(FState& S);
+	/** Approves Pending with Choice: its authorization code is minted, kept by its hash, and set in Pending. False with
+	 *  nothing changed when Choice may not be approved (IsApprovable) or no code could be made. */
+	bool ApproveLocked(FState& S, FMcpRemotePending& Pending, const FString& ApprovedBy, const FMcpRemoteChoice& Choice);
 	/** Ends expired access tokens, and codes 10 minutes past their life. */
 	void SweepTokensLocked(FState& S);
 	/** New tokens for a grant: an access token, kept by its hash (OutAccessHash), and a signed refresh token rotated in.
