@@ -6,6 +6,7 @@
 
 #include "Algo/AllOf.h"
 #include "Domains/Debug/WriteContracts/McpWriteContracts.h"
+#include "Domains/Debug/WriteContracts/McpWriteContractsTypes.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"

@@ -22,12 +22,15 @@ public:
     // Both reads give the active caller only what it may read of each error. Each hit keeps the package of the object
     // that raised it (McpCapabilityPrincipal::PackageCountedFor): a caller held to paths is told of an error whose
     // Blueprint lies inside its prefixes (or is the engine's own) and at least one of whose hits was raised by an object
-    // there, with only those hits counted and those objects named; the variables and cause read from the first hit's
-    // object only when that hit is one of them. Its message, and the cause when told, must name nothing outside its
-    // prefixes, by path or by bare name, as a log line's text is judged; the bare names are looked up when the error is
-    // recorded (KeepNames), since an object they name may be gone by the time a caller reads it. Another team's
-    // Blueprint failing in the same Play is not this caller's error, and another team's hits of a shared one are not
-    // its hits, nor do they push its own hits out of a window's count. A caller held to no path is told every hit.
+    // there, with only those hits counted and those objects named. Each such package keeps what its own first hit said
+    // (FSaid: the engine's text, the object's variables, the cause), with the bare names each named looked up then, since
+    // an object they name may be gone by the time a caller reads it; a hit whose names could not be looked up (a save or
+    // garbage collection running) leaves them to the package's next hit. The caller is told the text of the first of its
+    // own packages whose message and cause name nothing outside its prefixes, by path or by bare name, as a log line's
+    // text is judged, and that hit's variables only when their bare names name nothing outside either. Another team's
+    // Blueprint failing in the same Play is not this caller's error, and another team's hits of a shared one, what they
+    // said included, are not its hits, nor do they push its own hits out of a window's count. A caller held to no path is
+    // told every hit.
 
     // One line per error raised since a reading of FMcpLogHistory::Now(), with how often it fired in that window ("at
     // least" that often when some of the window's hits were not kept). OutMessages gets each told error's engine text
@@ -35,7 +38,7 @@ public:
     TArray<FString> LinesSince(double SinceSeconds, TArray<FString>& OutMessages) const;
 
     // The session's errors, for runtime_report: node, graph, Blueprint, the objects that raised it, how often, and
-    // the object's Blueprint variables at the first hit.
+    // the object's Blueprint variables at the first hit whose text the caller is told.
     TArray<TSharedPtr<FJsonValue>> ToJson() const;
 
     // Distinct errors of the session past the ones described (MaxErrors), counted but not described: of a caller held to
@@ -52,6 +55,18 @@ private:
     // keeping the most drops its oldest half: one level's flood of hits gives up its own, never a quieter level's few.
     static constexpr int32 MaxHitsKept = 1024;
 
+    // What one hit said, read from its object as it fired: the engine's text (its first line), the object's Blueprint
+    // variables and why an Accessed None fired (McpScriptErrorCause), and what the bare names of the text and the cause's
+    // detail, and of each variable's value, named then (McpLogReaders::NamedEach).
+    struct FSaid
+    {
+        FString Message;
+        TSharedPtr<FJsonObject> Values;
+        TSharedPtr<FJsonObject> Cause;
+        TArray<FString> TextNamed;
+        TMap<FString, TArray<FString>> ValuesNamed; // by variable
+    };
+
     // A package objects that raised an error count as, with its hits: the first hit's first.
     struct FSource
     {
@@ -63,6 +78,8 @@ private:
         // FMcpLogHistory::Now() of the newest hit dropped from Recent; before any was, below every window's start (a
         // window can start before the editor did: the last minute, read in its first seconds).
         double Dropped = TNumericLimits<double>::Lowest();
+        // What its first hit said, or its next hit's while the names that one said could not be looked up.
+        FSaid Said;
     };
     struct FNamedObject
     {
@@ -71,7 +88,6 @@ private:
     };
     struct FError
     {
-        FString Message;
         FString BlueprintPath;
         FString Graph;
         FString Node;
@@ -80,12 +96,6 @@ private:
         TArray<FSource> Sources;
         TArray<FNamedObject> Objects; // the first MaxObjectsNamed of each source, in the order they first raised it
         int32 HitsKept = 0;           // the times in its sources' Recent, at most MaxHitsKept
-        // The first hit's object's Blueprint variables, and why an Accessed None fired (McpScriptErrorCause), read then.
-        TSharedPtr<FJsonObject> Values;
-        TSharedPtr<FJsonObject> Cause;
-        // What the bare names of Message and of the cause's detail named when it was recorded (McpLogReaders::NamedEach).
-        TArray<FString> MessageNamed;
-        TArray<FString> CauseNamed;
     };
     // What of an error the active caller is told (ActiveView).
     struct FView
@@ -94,16 +104,21 @@ private:
         int32 Count = 0;
         double GameSeconds = 0.0;
         TArray<FString> Objects;
-        bool bFirst = false; // the first hit is one of them: its object's values and cause are told
+        int32 Told = INDEX_NONE;        // the source whose text and cause it is told
+        TSharedPtr<FJsonObject> Values; // and of that source's variables those whose values name nothing outside its paths
     };
 
     void OnScriptException(const UObject* ActiveObject, const FFrame& StackFrame, const FBlueprintExceptionInfo& Info);
-    void Record(FError& Error, const UObject* ActiveObject);
-    static void AddHit(FError& Error, const FString& Package, const FString& Label, double GameSeconds);
-    // Looks up what Message and the cause's detail name by a bare name, for no caller in particular, while those objects
-    // are in memory: an actor the cause says was destroyed is gone after the next garbage collection, and a name looked
-    // up again then found nothing and was told.
-    static void KeepNames(FError& Error);
+    void Record(FError& Error, const UObject* ActiveObject, const FFrame& StackFrame, const FBlueprintExceptionInfo& Info);
+    // Read is asked for what the hit said when its source has nothing readable yet: its first hit, or a later one while
+    // the names an earlier one said could not be looked up.
+    static void AddHit(FError& Error, const FString& Package, const FString& Label, double GameSeconds, TFunctionRef<FSaid()> Read);
+    // What a hit said, with what its bare names name, for no caller in particular, looked up while those objects are in
+    // memory: an actor the cause says was destroyed is gone after the next garbage collection, and a name looked up again
+    // then found nothing and was told.
+    static FSaid MakeSaid(const FString& Message, const TSharedPtr<FJsonObject>& Values, const TSharedPtr<FJsonObject>& Cause);
+    // Whether the names Text holds could not be looked up when it was read.
+    static bool IsUnread(const FSaid& Text);
     static bool ActiveView(const FError& Error, FView& Out);
     // The active caller's hits of Error since SinceSeconds, and whether some of them were not kept (bOutMore).
     static int32 HitsSince(const FError& Error, const FView& View, double SinceSeconds, bool& bOutMore);

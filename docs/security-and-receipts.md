@@ -275,7 +275,17 @@ any sub-object after it, becomes `[outside this caller's paths]`. Content inside
 the prefixes, the engine's own, the folders above a prefix (`/Game`) and what the
 request itself named stay, and a reply that lost anything says so in its
 `warnings`, without saying how many entries or paths went. A path whose
-canonical form cannot be trusted (`..`) counts as outside.
+canonical form cannot be trusted (`..`) counts as outside. An actor's name or
+label is judged by its level: in a world the caller is given, the names and
+labels of actors in a level outside its prefixes (one streamed in from another
+team's folder) become the same placeholder, unless an actor inside its prefixes
+has that name too, the engine gave it (its own class and a number:
+`PointLight2`), or the request itself said it. A log line that names one is not
+shown to the caller. A name is matched as the actor spells it. A label that is an ordinary word (`Camera`, `Cube`: letters, with no
+capital inside) is also a field, a component's name or a word of a warning, so it
+is taken for the actor only where a field says an actor (`actorName`, a list of
+`actors`, `mountedOn`, `usedBy`, `camera` and the like, `parent` in a reply about
+an actor, or `name` and `label` beside that actor's `class`).
 
 A list entry that says which content it is (its `path`, `objectPath`,
 `package`, `packagePath`, `assetPath`, `levelPath` or `actorPath`) is decided by
@@ -431,20 +441,25 @@ and listing or deleting the MCP's output files.
 A bare name counts as outside content only when the caller's own request did not
 supply that word and no object of that name lies within its reach, and a name
 holding `-` or a sub-object's name is looked up whole. Every name a request
-supplies is kept for that judgement: a path-restricted call supplying more than
-65,536 distinct names, or nesting them more than 32 levels deep, is refused with
-`INVALID_ARGUMENT` before it runs.
+supplies is kept for that judgement for as long as the request is open, however
+long a latent call runs and however many calls come meanwhile, and dropped once
+it has ended: a path-restricted call supplying more than 65,536 distinct names,
+or nesting them more than 32 levels deep, is refused with `INVALID_ARGUMENT`
+before it runs.
 A live-log subscriber with no principal on record, such as a bridge socket told
 to authenticate again (`REAUTHENTICATION_REQUIRED`), is sent no line, and that
 socket's log subscription ends with its principal. Nor is one whose token
 authority changed since it signed in (a settings edit, a token file replaced),
 whoever it is: a bridge socket's subscription then ends, as the refusal of its
 next request ends it, and an `/mcp` session is sent lines again once its next
-request takes its authority as it is now. The live log reads the token file at
-most once every quarter second, not once per line: a token file replaced more
-than 0.25 s before a line is sent is seen by it, and a settings edit at once. A
-request reads the file each time, so the first one after the file is replaced
-is refused.
+request takes its authority as it is now. The live log does not read the token
+file once per line: it stats it, and reads it only when the stat changed since
+the last read, or the last read came within two seconds of the file's times
+(file systems keep them to the second), or the last read is two seconds old. So
+a token file written over, renamed over or removed before a line is sent is seen
+by that line, one with the size and times of the old within two seconds, and a
+settings edit at once. A request reads the file each time, so the first one after the file is
+replaced is refused.
 console_command's `log`, an import's failure reason and a level save's refusal
 reason hold only the lines the caller's own call logged that it may read, so
 another thread's lines are left out of them. A path-restricted caller runs only
@@ -460,13 +475,18 @@ The Blueprint runtime errors a reply quotes (`playtest`'s message and verdict,
 the level (or package) of the object behind each hit. A path-restricted caller
 is told of an error whose Blueprint lies inside its prefixes or is the engine's
 own and that an object counted inside them (or the engine's own) raised, with
-only those hits counted and those objects named; the Blueprint variables and cause read at the first hit
-are told only when that hit is the caller's own. The error's message, and its
-cause when told, must name nothing outside its prefixes, by path or by a bare
-name. Each bare name is looked up when the error is recorded and its packages
-kept with it, so an object it names still counts after it is gone (a destroyed
-actor the cause names, once garbage is collected). Another team's hits of a
-shared Blueprint neither hide the error from the caller nor reach it, nor push
+only those hits counted and those objects named. Each level (or package) keeps
+what its own first hit said: the message, the Blueprint variables and the
+cause read from that hit's object. The caller is told the message and cause of
+the first of its own levels whose message and cause name nothing outside its
+prefixes, by path or by a bare name, and of that hit's variables those whose
+values name nothing outside them by a bare name. Each bare name is looked up
+when the hit is recorded and its packages kept with it, so an object it names
+still counts after it is gone (a destroyed actor the cause names, once garbage
+is collected); a hit whose names could not be looked up (a save or garbage
+collection running) leaves them to its level's next hit. Another team's hits of
+a shared Blueprint, and what they said, neither hide the error from the caller
+nor reach it, nor push
 the caller's own hits out of a window's count: each level keeps the times of its
 own newest hits, and when hits of a window were dropped the error is still told,
 as at least the hits kept.

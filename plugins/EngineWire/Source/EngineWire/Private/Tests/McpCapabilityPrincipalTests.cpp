@@ -3,9 +3,15 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "EngineWireSettings.h"
+#include "Foundation/Authority/McpAuthorityTable.h"
+#include "Foundation/BridgeHelpers/Security/McpCapToken.h"
+#include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
 #include "McpCapabilityScopes.h"
+#include "Misc/Guid.h"
+#include "Misc/Paths.h"
+#include "Misc/ScopeExit.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FMcpCapabilityPrincipalResolveTest,
@@ -89,55 +95,82 @@ bool FMcpCapabilityPrincipalResolveTest::RunTest(const FString& Parameters)
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
-	FMcpCapabilityPrincipalRecentRevisionTest,
-	"EngineWire.Foundation.CapabilityPrincipal.RecentRevision",
+	FMcpCapabilityPrincipalTokenFileRevisionTest,
+	"EngineWire.Foundation.CapabilityPrincipal.TokenFileRevision",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
-// The revision the live log reads once per line. It reads the token again at most once a window, and a token replaced
-// more than a window ago is seen, so a principal resolved under the old one is sent no line from then on; a request's
-// revision sees a change at once. Assigning an explicit CapabilityToken stands in for a replaced token file: it changes
-// the effective token with no edit generation, as the file does, and the real file is neither read nor written.
-bool FMcpCapabilityPrincipalRecentRevisionTest::RunTest(const FString& Parameters)
+// The revision the live log reads once per line (StatAuthorityRevision asks it of the project's table), on a token file of
+// the test's own: replacing the project's would revoke the connection running the test. A token file written over,
+// renamed over (written in the same second as the one it replaces) or removed moves it at the very next call, so a
+// principal resolved under the old token is sent no line from then on; while the file is unchanged and its times lie far
+// enough before the last read, it is read again only every two seconds. An explicit settings token wins over the file and is seen at once.
+bool FMcpCapabilityPrincipalTokenFileRevisionTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
+	const FString Dir = FPaths::Combine(FPaths::AutomationTransientDir(), TEXT("EngineWireTokenFile"), FGuid::NewGuid().ToString(EGuidFormats::Digits));
+	const FString File = FPaths::Combine(Dir, TEXT("capability-token"));
+	const FString Beside = File + TEXT(".new");
+	ON_SCOPE_EXIT { IFileManager::Get().DeleteDirectory(*Dir, false, true); };
 	UEngineWireSettings* Settings = NewObject<UEngineWireSettings>();
 	Settings->ScopedCapabilityTokens.Empty();
-	Settings->CapabilityToken = TEXT("recent-old");
-	FMcpPrincipalResolveRequest Request;
-	Request.PresentedToken = TEXT("recent-old");
-	Request.bRequireToken = true;
-
-	const double Start = FPlatformTime::Seconds();
-	const int32 Generation = UEngineWireSettings::GetEditGeneration();
-	const FMcpCapabilityPrincipal Old = McpCapabilityPrincipal::Resolve(Request, *Settings);
-	TestTrue(TEXT("the principal is resolved under the old token"), Old.bAuthenticated);
-	Settings->CapabilityToken = TEXT("recent-new");
-	const double ChangedAt = FPlatformTime::Seconds();
-	const uint32 Within = McpCapabilityPrincipal::RecentAuthorityRevision(*Settings);
-	// Judged only when all of this fell inside one window and nothing else rebuilt the table meanwhile. A settings edit
-	// shows in the generation. A request on another thread rebuilds the table for the project's own settings and this
-	// call rebuilds it back, a move of two or more. A move of one can then only be this call reading the token again,
-	// as a request's revision would.
-	if (FPlatformTime::Seconds() - Start < McpCapabilityPrincipal::RecentAuthorityWindowSeconds &&
-		Generation == UEngineWireSettings::GetEditGeneration() && Within - Old.AuthorityRevision <= 1u)
+	Settings->CapabilityToken.Empty();         // the token file holds the token
+	Settings->bRequireCapabilityToken = false; // and a removed one leaves none, rather than a new one written
+	FMcpAuthorityTable Table(File);
+	// Past the two seconds a stat's times must lie before a read for a later write to show in them.
+	const auto Settle = []()
 	{
-		TestEqual(TEXT("within the window the token is not read again"), Within, Old.AuthorityRevision);
+		const double From = FPlatformTime::Seconds();
+		FPlatformProcess::ConditionalSleep([From]() { return FPlatformTime::Seconds() - From > 2.5; }, 0.05f);
+	};
+
+	if (!TestTrue(TEXT("the first token file is written"), McpCapabilityTokenStore::WriteTokenFile(McpCapabilityTokenStore::GenerateRandomToken(), File)))
+	{
+		return false;
 	}
-	else
+	uint32 Old = 0;
+	const FMcpTokenCandidates Resolved = Table.Read(*Settings, Old);
+	TestTrue(TEXT("its token is the one a caller presents"), Resolved.IsValid() && Resolved->Num() == 1 && (*Resolved)[0].Principal.Identity == TEXT("legacy-store"));
+	Settle();
+	TestEqual(TEXT("read again once its times settled, the same token keeps the revision"), Table.StatRevision(*Settings), Old);
+	int32 Reads = Table.ReadsSoFar();
+	bool bKept = true;
+	for (int32 Line = 0; Line < 100; ++Line)
 	{
-		AddInfo(TEXT("Not judged whether the token is read again within the window: the window passed, or the table was rebuilt meanwhile."));
+		bKept &= Table.StatRevision(*Settings) == Old;
 	}
+	TestTrue(TEXT("an unchanged token file keeps the revision line after line"), bKept);
+	TestEqual(TEXT("and is not read for them"), Table.ReadsSoFar(), Reads);
+	Settle();
+	TestEqual(TEXT("an unchanged stat stands for the file two seconds, no longer"), Table.StatRevision(*Settings), Old);
+	TestEqual(TEXT("so the file is read again then"), Table.ReadsSoFar(), Reads + 1);
 
-	FPlatformProcess::ConditionalSleep([ChangedAt]()
+	McpCapabilityTokenStore::WriteTokenFile(McpCapabilityTokenStore::GenerateRandomToken(), File);
+	const uint32 Written = Table.StatRevision(*Settings);
+	TestNotEqual(TEXT("a token file written over is seen at the next line, with no wait"), Written, Old);
+	// A new token file written beside it in the same second, then renamed over it once both have settled.
+	McpCapabilityTokenStore::WriteTokenFile(McpCapabilityTokenStore::GenerateRandomToken(), Beside);
+	Settle();
+	TestEqual(TEXT("read again once settled, the written token keeps its revision"), Table.StatRevision(*Settings), Written);
+	if (!TestTrue(TEXT("the new token file is renamed over the old"), IFileManager::Get().Move(*File, *Beside)))
 	{
-		return FPlatformTime::Seconds() - ChangedAt > McpCapabilityPrincipal::RecentAuthorityWindowSeconds;
-	}, 0.01f);
-	const uint32 After = McpCapabilityPrincipal::RecentAuthorityRevision(*Settings);
-	TestNotEqual(TEXT("a window after the token changed, a principal resolved under the old one is stale"),
-		After, Old.AuthorityRevision);
+		return false;
+	}
+	const uint32 Renamed = Table.StatRevision(*Settings);
+	TestNotEqual(TEXT("a token file renamed over it is seen at the next line"), Renamed, Written);
+	IFileManager::Get().Delete(*File);
+	const uint32 Removed = Table.StatRevision(*Settings);
+	TestNotEqual(TEXT("and so is one removed"), Removed, Renamed);
 
-	Settings->CapabilityToken = TEXT("recent-newest");
-	TestNotEqual(TEXT("a request's revision sees a change at once"), McpCapabilityPrincipal::AuthorityRevision(*Settings), After);
+	Settings->CapabilityToken = McpCapabilityTokenStore::GenerateRandomToken();
+	const uint32 Explicit = Table.StatRevision(*Settings);
+	TestNotEqual(TEXT("a token set in the settings, with no edit generation, is seen at once"), Explicit, Removed);
+	Reads = Table.ReadsSoFar();
+	TestTrue(TEXT("and while it stays, the revision stays"), Table.StatRevision(*Settings) == Explicit && Table.StatRevision(*Settings) == Explicit);
+	TestEqual(TEXT("with no read"), Table.ReadsSoFar(), Reads);
+	uint32 Requested = 0;
+	Settings->CapabilityToken = McpCapabilityTokenStore::GenerateRandomToken();
+	Table.Read(*Settings, Requested);
+	TestNotEqual(TEXT("a request's read sees a change at once"), Requested, Explicit);
 	return true;
 }
 #endif

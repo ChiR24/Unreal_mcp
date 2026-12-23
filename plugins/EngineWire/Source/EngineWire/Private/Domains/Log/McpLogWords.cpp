@@ -1,5 +1,6 @@
 #include "Domains/Log/McpLogWords.h"
 
+#include "Core/Security/McpPrequeueGate.h"
 #include "Dom/JsonValue.h"
 #include "UObject/NameTypes.h"
 
@@ -7,15 +8,39 @@ namespace McpLogWords
 {
 namespace Kept // named: a unity blob merges files, and anonymous helper names collide
 {
-constexpr int32 MaxRequests = 256;
-constexpr int32 MaxKeptWords = 4 * MaxSuppliedWords; // all kept requests' words: the oldest requests go first
+// What a held caller's request supplied, and which request under its id it was (McpPrequeueGate::RequestSerial).
+struct FRequestWords
+{
+	uint64 Serial = 0;
+	TSharedRef<const TSet<FName>> Words;
+};
 
-// What each held caller's request supplied, oldest first, how many words those hold, and the one being served (game
-// thread only).
-TMap<FString, TSharedRef<const TSet<FName>>> ByRequest;
-TArray<FString> Order;
-int32 KeptWords = 0;
+// What each held caller's open request supplied, and the one being served (game thread only). A request is kept for as
+// long as the gate keeps its caller, which is until its reply (a latent one included); the gate keeps no more than
+// MaxRemembered requests open and refuses a new one past that, never dropping an open one, so what is kept here is at
+// most that many requests of MaxSuppliedWords each.
+TMap<FString, FRequestWords> ByRequest;
 const TSet<FName>* Active = nullptr;
+
+// Whether the request kept under RequestId with Serial is still open: the gate holds its caller, and no later request
+// has taken its id.
+bool IsOpen(const FString& RequestId, uint64 Serial)
+{
+	return Serial != 0 && McpPrequeueGate::RequestSerial(RequestId) == Serial;
+}
+
+// Drops the words of every request that has ended (its reply went, or it was refused or dropped), so the words of one
+// still running are never pushed out by newer calls.
+void ForgetEnded()
+{
+	for (auto It = ByRequest.CreateIterator(); It; ++It)
+	{
+		if (!IsOpen(It.Key(), It.Value().Serial))
+		{
+			It.RemoveCurrent();
+		}
+	}
+}
 
 bool IsBreak(TCHAR Char)
 {
@@ -61,15 +86,6 @@ bool AddWords(const TSharedPtr<FJsonValue>& Value, TSet<FName>& Words, int32 Dep
 	return true;
 }
 
-void Forget(const FString& RequestId)
-{
-	if (const TSharedRef<const TSet<FName>>* Found = ByRequest.Find(RequestId))
-	{
-		KeptWords -= (*Found)->Num();
-		ByRequest.Remove(RequestId);
-	}
-	Order.Remove(RequestId);
-}
 } // namespace Kept
 
 void ForEachName(const FString& Text, TFunctionRef<void(FName)> Each)
@@ -124,15 +140,12 @@ bool Remember(const FString& RequestId, const TSharedPtr<FJsonObject>& Payload)
 	{
 		return false;
 	}
-	Kept::Forget(RequestId);
-	while (Kept::Order.Num() > 0 && (Kept::Order.Num() >= Kept::MaxRequests || Kept::KeptWords + Words->Num() > Kept::MaxKeptWords))
+	Kept::ForgetEnded();
+	// Kept while the gate keeps its caller: a call it holds no caller for is no client's, and has no words to keep.
+	if (const uint64 Serial = McpPrequeueGate::RequestSerial(RequestId))
 	{
-		const FString Oldest = Kept::Order[0]; // a copy: Forget removes it from Order, which may not hand it its own element
-		Kept::Forget(Oldest);
+		Kept::ByRequest.Add(RequestId, Kept::FRequestWords{Serial, Words});
 	}
-	Kept::Order.Add(RequestId);
-	Kept::ByRequest.Add(RequestId, Words);
-	Kept::KeptWords += Words->Num();
 	return true;
 }
 
@@ -145,11 +158,15 @@ FString Refusal()
 FScope::FScope(const FString& RequestId)
 	: Previous(Kept::Active)
 {
-	// A script's step ("<id>#step3") runs on what its script supplied.
+	// A script's step ("<id>#step3") runs on what its script supplied, when the server linked it to that request while it
+	// is open (McpPrequeueGate::IsStepRequest), never because of how its id reads.
 	const int32 Step = RequestId.Find(TEXT("#step"), ESearchCase::CaseSensitive);
-	if (const TSharedRef<const TSet<FName>>* Found = Kept::ByRequest.Find(Step == INDEX_NONE ? RequestId : RequestId.Left(Step)))
+	const FString Parent = Step == INDEX_NONE ? FString() : RequestId.Left(Step);
+	const FString& Request = !Parent.IsEmpty() && McpPrequeueGate::IsStepRequest(RequestId, Parent) ? Parent : RequestId;
+	const Kept::FRequestWords* Found = Kept::ByRequest.Find(Request);
+	if (Found && Kept::IsOpen(Request, Found->Serial))
 	{
-		Words = *Found;
+		Words = Found->Words;
 	}
 	Kept::Active = Words.Get();
 }

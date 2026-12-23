@@ -236,30 +236,26 @@ bool FMcpPathGateLogReachTest::RunTest(const FString& Parameters)
 	for (int32 Index = 0; Index < 5; ++Index)
 	{
 		FMcpScriptErrors::FError& Error = Store.Errors.AddDefaulted_GetRef();
-		Error.Message = Messages[Index];
 		Error.BlueprintPath = Blueprints[Index];
 		Error.Graph = TEXT("EventGraph");
 		Error.Node = Nodes[Index];
 		Error.NodeId = FGuid::NewGuid().ToString();
-		FMcpScriptErrors::KeepNames(Error); // as the store looks them up when an error is first raised
-		FMcpScriptErrors::AddHit(Error, Levels[Index], TEXT("BP_PG_C_0"), 1.0);
+		const FString& Text = Messages[Index]; // read, its bare names looked up, as the store does at a level's first hit
+		FMcpScriptErrors::AddHit(Error, Levels[Index], TEXT("BP_PG_C_0"), 1.0, [&Text]() { return FMcpScriptErrors::MakeSaid(Text, nullptr, nullptr); });
 	}
 	// And an engine Blueprint each team's level runs, raised first by Team B's object, then by Team A's.
 	const FString Cause = TEXT("McpCause") + Id;
 	{
 		FMcpScriptErrors::FError& Error = Store.Errors.AddDefaulted_GetRef();
-		Error.Message = Messages[0];
 		Error.BlueprintPath = TEXT("/Engine/McpPathGate/BP_PGShared") + Id;
 		Error.Graph = TEXT("EventGraph");
 		Error.Node = TEXT("Shared Check");
 		Error.NodeId = FGuid::NewGuid().ToString();
-		Error.Values = MakeShared<FJsonObject>();
-		Error.Values->SetStringField(TEXT("Secret"), TEXT("TeamB's value"));
-		Error.Cause = MakeShared<FJsonObject>();
-		Error.Cause->SetStringField(TEXT("detail"), Cause);
-		FMcpScriptErrors::KeepNames(Error);
-		FMcpScriptErrors::AddHit(Error, Levels[0], TEXT("BP_PGShared_B"), 3.0);
-		FMcpScriptErrors::AddHit(Error, Levels[2], TEXT("BP_PGShared_A"), 7.0);
+		const TSharedPtr<FJsonObject> Values = MakeShared<FJsonObject>(), Why = MakeShared<FJsonObject>();
+		Values->SetStringField(TEXT("Secret"), TEXT("TeamB's value"));
+		Why->SetStringField(TEXT("detail"), Cause);
+		FMcpScriptErrors::AddHit(Error, Levels[0], TEXT("BP_PGShared_B"), 3.0, [&]() { return FMcpScriptErrors::MakeSaid(Messages[0], Values, Why); });
+		FMcpScriptErrors::AddHit(Error, Levels[2], TEXT("BP_PGShared_A"), 7.0, [&]() { return FMcpScriptErrors::MakeSaid(Messages[0], nullptr, nullptr); });
 	}
 	const auto LinesFor = [&Store, Since](const FMcpCapabilityPrincipal* Reader, TArray<FString>& OutMessages)
 	{
@@ -273,8 +269,8 @@ bool FMcpPathGateLogReachTest::RunTest(const FString& Parameters)
 		LinesA.Contains(TEXT("Fire Laser")) || LinesA.Contains(TEXT("Open Door")));
 	TestFalse(TEXT("nor of its own whose message names Team B's material by its bare name"), LinesA.Contains(TEXT("Hit Check")) || LinesA.Contains(SecretName));
 	TestEqual(TEXT("and only the text of the errors it is told of is left out of its warnings"), MessagesA.Num(), 3);
-	// The shared Blueprint's error: each team is told of its own hit and object, not the other's, and the cause read at
-	// Team B's first hit only Team B is told.
+	// The shared Blueprint's error: each team is told of its own hit and object, not the other's, and the values and cause
+	// read at Team B's hit only Team B is told.
 	const auto SharedLine = [](const FString& Lines)
 	{
 		TArray<FString> Each;

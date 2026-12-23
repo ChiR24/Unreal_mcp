@@ -21,15 +21,18 @@ inline constexpr int32 MaxSuppliedWords = 65536;
 inline constexpr int32 MaxSuppliedDepth = 32;
 
 // Keeps the words RequestId's payload supplies (each string value and key, split by ForEachName), for a caller held to
-// paths, every one or, past MaxSuppliedWords or MaxSuppliedDepth, none (false: refuse the call). Game thread; the oldest
-// requests' words are dropped once enough newer ones are kept.
+// paths, every one or, past MaxSuppliedWords or MaxSuppliedDepth, none (false: refuse the call). Game thread. They are
+// kept while the request is open (the gate keeps its caller, McpPrequeueGate::RequestSerial), however long a latent
+// call runs and however many calls come meanwhile, and dropped once it has ended; the gate keeps a bounded number of
+// requests open, so at most that many requests' words are kept.
 bool Remember(const FString& RequestId, const TSharedPtr<FJsonObject>& Payload);
 
 // Why a call Remember kept nothing of was refused.
 FString Refusal();
 
-// While one lives, the request being served is RequestId (its dispatch, its latent reply; a run_script step is its
-// script's): Supplied answers with what it supplied. Game thread.
+// While one lives, the request being served is RequestId (its dispatch, its latent reply; a run_script step the server
+// linked to its script is its script's, McpPrequeueGate::IsStepRequest): Supplied answers with what it supplied while
+// that request is open. Game thread.
 struct FScope
 {
 	explicit FScope(const FString& RequestId);

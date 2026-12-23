@@ -7,9 +7,9 @@
  * wired: the caller kept on each line where it is logged with the packages it names by a bare name (never by a word its
  * request supplied, nor by a name within its reach), every reader of the history asking the rule, each live-log
  * subscriber sent only what it may read on both routes and one with no principal on record nothing, nor one whose
- * authority changed by a revision that reads the token file at most once a window instead of once per line, the lines a
- * call quotes from its own run and what a console command prints held the same way and the Blueprint errors a playtest
- * quotes held to the hits and objects within the caller's paths and to what their text named when they were recorded,
+ * authority changed by a revision a stat of the token file tells instead of a read per line, the lines a call quotes from
+ * its own run and what a console command prints held the same way and the Blueprint errors a playtest quotes held to the
+ * hits and objects within the caller's paths and to what those hits' own text named when they were recorded,
  * each level's hits counted from times of its own, the last editor's end told to a caller held to paths only when the call was its
  * own and to each caller once, the replies answered from a ticker reading the log as their caller, and the whole-editor
  * records refused.
@@ -84,8 +84,13 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     expect(process).toMatch(/Caller\.IsPathRestricted\(\) && !McpLogWords::Remember\(RequestId, Payload\)\)\s*\{[^}]*return SendAutomationError\([^;]*McpLogWords::Refusal\(\), TEXT\("INVALID_ARGUMENT"\)\);/u);
     expect(process.indexOf('!McpLogWords::Remember(')).toBeLessThan(process.indexOf('const McpLogWords::FScope SuppliedWords(RequestId);'));
     expect(sliceBetween(words, 'bool Remember(', '\n}\n')).toMatch(/if \(!Kept::AddWords\([^;]*\)\)\s*\{\s*return false;/u);
-    // The oldest request is dropped by a copy of its id: TArray::Remove may not be handed an element of its own array.
-    expect(sliceBetween(words, 'bool Remember(', '\n}\n')).not.toMatch(/Forget\(Kept::Order\[/u);
+    // A request's words are kept with the request the gate holds open, and read only while it is: never pushed out by
+    // newer calls, and a step reads its script's only through the link the server made.
+    expect(sliceBetween(words, 'bool Remember(', '\n}\n')).toMatch(/McpPrequeueGate::RequestSerial\s*\(\s*RequestId\s*\)/u);
+    const scope = sliceBetween(words, 'FScope::FScope(const FString& RequestId)', '\n}\n');
+    expect(scope).toMatch(/McpPrequeueGate::IsStepRequest\s*\(\s*RequestId\s*,/u);
+    expect(scope).toMatch(/\bIsOpen\s*\(/u);
+    expect(sliceBetween(words, 'bool IsOpen(', '\n}\n')).toMatch(/McpPrequeueGate::RequestSerial\s*\(\s*\w+\s*\)\s*==\s*\w+/u);
     expect(words).toMatch(/if \(Depth > MaxSuppliedDepth\)\s*\{\s*return false;/u);
     expect(words).not.toMatch(/\bMaxWords\b/u);
     expect(process).toContain('const McpLogWords::FScope SuppliedWords(RequestId);');
@@ -130,11 +135,15 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     const errors = code('Domains/Log/McpScriptErrors.cpp');
     const record = sliceBetween(errors, 'void FMcpScriptErrors::Record(', '\n}\n');
     expect(record).toMatch(/AddHit\(\w+, McpCapabilityPrincipal::PackageCountedFor\((\w+)\), ObjectLabel\(\1\),/u);
-    // What its message and cause name by a bare name is looked up as the error is first recorded, once its cause is read.
-    expect(sliceBetween(errors, 'void FMcpScriptErrors::OnScriptException(', '\n}\n')).toMatch(/McpScriptErrorCause::Diagnose\([^;]*\);\s*KeepNames\((\w+)\);\s*Record\(\1, /u);
-    const keep = sliceBetween(errors, 'void FMcpScriptErrors::KeepNames(', '\n}\n');
-    expect(keep).toMatch(/(\w+)\.MessageNamed = McpLogReaders::NamedEach\(\1\.Message\);/u);
-    expect(keep).toMatch(/(\w+)\.CauseNamed = \1\.Cause\.IsValid\(\) \? McpLogReaders::NamedEach\(\1\.Cause->GetStringField\(TEXT\("detail"\)\)\)/u);
+    // Every hit is recorded through Record, which reads what the hit said (its text, its object's variables, the cause)
+    // with the bare names each gives looked up then, for no caller in particular.
+    const raised = sliceBetween(errors, 'void FMcpScriptErrors::OnScriptException(', '\n}\n');
+    expect(raised.match(/\bRecord\(/gu)).toHaveLength(2);
+    expect(raised).not.toMatch(/NamedEach\(|Diagnose\(/u);
+    expect(record).toMatch(/MakeSaid\([^;]*BlueprintValues\([^;]*McpScriptErrorCause::Diagnose\(/u);
+    const said = sliceBetween(errors, 'FMcpScriptErrors::FSaid FMcpScriptErrors::MakeSaid(', '\n}\n');
+    expect(said.match(/McpLogReaders::NamedEach\(/gu)).toHaveLength(2);
+    expect(said).toContain('GetStringField(TEXT("detail"))');
     // Each source keeps its own hit times, within a bound (which source drops what past it, EngineWire.PathGate.ScriptErrors
     // proves: another level's flood never pushes out a level's few hits).
     const hit = sliceBetween(errors, 'void FMcpScriptErrors::AddHit(', '\n}\n');
@@ -142,6 +151,8 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     expect(hit).toMatch(/if \(\+\+\w+\.HitsKept > MaxHitsKept\)/u);
     expect(hit).toMatch(/\.Objects\.Add\(\{\w+, \w+\}\);/u);
     expect(hit).toMatch(/< MaxObjectsNamed/u);
+    // A source's text is read at its first hit, and again only while the names it gave could not be looked up.
+    expect(hit).toMatch(/\|\|\s*IsUnread\s*\(\s*\w+\s*\.\s*Said\s*\)/u);
     expect(code('Domains/Log/McpScriptErrors.h')).not.toMatch(/TArray<FHit>|\bHits;/u);
     const views = code('Domains/Log/McpScriptErrorViews.cpp');
     for (const reader of ['TArray<FString> FMcpScriptErrors::LinesSince(', 'TArray<TSharedPtr<FJsonValue>> FMcpScriptErrors::ToJson(']) {
@@ -156,20 +167,21 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     expect(lines).toMatch(/const int32 (\w+) = HitsSince\(\w+, \w+, \w+, (\w+)\);\s*if \(\1 == 0 && !\2\)\s*\{\s*continue;/u);
     expect(lines).toMatch(/\w+ \? FString::Printf\(TEXT\(" \(at least %dx[^"]*"\), FMath::Max\(\w+, 1\)\)/u);
     expect(lines).toMatch(/FString::Join\(\w+\.Objects, TEXT\(", "\)\)/u);
-    expect(lines).toMatch(/\w+\.bFirst && \w+\.Cause\.IsValid\(\) \? TEXT\("\. "\)/u);
+    // The text and cause told are those of the source the view chose, one of the reader's own.
+    expect(lines).toMatch(/\.\s*Sources\s*\[\s*\w+\s*\.\s*Told\s*\]\s*\.\s*Said\s*;/u);
     const json = sliceBetween(views, 'TArray<TSharedPtr<FJsonValue>> FMcpScriptErrors::ToJson(', '\n}\n');
     expect(json).toMatch(/SetNumberField\(TEXT\("count"\), \w+\.Count\)/u);
     expect(json).toMatch(/SetNumberField\(TEXT\("firstGameSeconds"\), \w+\.GameSeconds\)/u);
-    expect(json).toMatch(/if \(\w+\.bFirst && \w+\.Values\.IsValid\(\)\)/u);
-    expect(json).toMatch(/if \(\w+\.bFirst && \w+\.Cause\.IsValid\(\)\)/u);
+    expect(json).toMatch(/\.\s*Sources\s*\[\s*\w+\s*\.\s*Told\s*\]\s*\.\s*Said\s*;/u);
+    expect(json).toMatch(/SetObjectField\s*\(\s*TEXT\s*\(\s*"values"\s*\)\s*,\s*\w+\s*\.\s*Values\s*\)/u);
     const view = sliceBetween(views, 'bool FMcpScriptErrors::ActiveView(', '\n}\n');
     expect(view).toMatch(/if \(!McpCapabilityPrincipal::ActiveRequestPermitsReference\(\w+\.BlueprintPath\)\)\s*\{\s*return false;/u);
     expect(view).toMatch(/McpCapabilityPrincipal::ActiveRequestPermitsReference\(\w+\.Package\)/u);
     expect(view).toMatch(/if \(\w+\.Count == 0\)\s*\{\s*return false;/u);
-    expect(view).toMatch(/\w+\.bFirst = \w+\.Sources\[0\];/u);
-    expect(view).toMatch(/const bool (\w+) = \w+\.bFirst && \w+\.Cause\.IsValid\(\);\s*const FString \w+ = \1 \? \w+\.Message \+ TEXT\("\\n"\) \+ \w+\.Cause->GetStringField\(TEXT\("detail"\)\) : \w+\.Message;/u);
-    // Judged by the packages kept when it was recorded, the cause's only when the cause is told; never looked up again.
-    expect(view).toMatch(/TArray<FString> (\w+) = \w+\.MessageNamed;\s*if \(\w+\)\s*\{\s*\1\.Append\(\w+\.CauseNamed\);\s*\}\s*return McpLogReaders::ActiveMayShow\(\w+, McpLogReaders::ActiveNamedOf\(\1\)\);/u);
+    // Only a source the reader reads may give the text, judged by the packages its names gave when it was recorded, and
+    // each of that hit's variables by its own; nothing is looked up again.
+    expect(view).toMatch(/\w+\s*\.\s*Sources\s*\[\s*\w+\s*\]\s*&&\s*McpLogReaders::ActiveMayShow\s*\(\s*\w+\s*,\s*McpLogReaders::ActiveNamedOf\s*\(\s*\w+\s*\.\s*TextNamed\s*\)\s*\)/u);
+    expect(view).toMatch(/ValuesNamed\s*\.\s*Find\s*\([^;]*\)\s*;\s*if\s*\(\s*\w+\s*&&\s*McpLogReaders::ActiveMayShow\s*\(\s*FString\s*\(\s*\)\s*,\s*McpLogReaders::ActiveNamedOf\s*\(\s*\*\s*\w+\s*\)\s*\)/u);
     expect(views).not.toContain('NamedNow(');
     expect(errors + views).not.toContain('Algo::AllOf(');
     const show = sliceBetween(code('Domains/Log/McpLogReaders.cpp'), 'TArray<FString> ShowMatches(', '\n}\n');
@@ -188,11 +200,11 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     const responses = code('Transport/Connection/McpConnectionManagerResponses.cpp');
     const sockets = sliceBetween(responses, 'FMcpConnectionManager::LogRecipients(', '\n}\n');
     expect(sockets).toMatch(/if \(!FindLiveSocketPrincipal\(Sock\.Get\(\), (\w+)\)\)\s*\{\s*return true;\s*\}\s*if \(\1\.AuthorityRevision != (\w+)\)\s*\{\s*\w+\.Add\(Sock\.Get\(\)\);\s*return true;\s*\}\s*return !MayRead\(\1\);/u);
-    expect(sockets).toMatch(/const uint32 (\w+) = McpCapabilityPrincipal::RecentAuthorityRevision\(\*GetDefault<UEngineWireSettings>\(\)\);/u);
+    expect(sockets).toMatch(/const uint32 (\w+) = McpCapabilityPrincipal::StatAuthorityRevision\(\*GetDefault<UEngineWireSettings>\(\)\);/u);
     expect(sockets).toMatch(/FScopeLock Lock\(&LogSubscribersMutex\);\s*for \(FMcpBridgeWebSocket \*(\w+) : \w+\)\s*\{\s*LogSubscriberSockets\.Remove\(\1\);/u);
     // The revision is asked for only when a socket is subscribed: an idle log asks for none.
     expect(sockets.indexOf('if (Subscribers.IsEmpty())')).toBeGreaterThan(-1);
-    expect(sockets.indexOf('if (Subscribers.IsEmpty())')).toBeLessThan(sockets.indexOf('RecentAuthorityRevision('));
+    expect(sockets.indexOf('if (Subscribers.IsEmpty())')).toBeLessThan(sockets.indexOf('StatAuthorityRevision('));
     expect(sliceBetween(responses, 'bool FMcpConnectionManager::SendRawMessageToLogSubscribers(', '\n}\n')).toContain('for (const TSharedPtr<FMcpBridgeWebSocket> &Sock : LogRecipients(MayRead))');
     const authority = code('Transport/Connection/McpConnectionManagerAuthority.cpp');
     expect(sliceBetween(authority, 'bool FMcpConnectionManager::FindLiveSocketPrincipal(', '\n}\n')).toMatch(/if \(!Found \|\| !AuthenticatedSockets\.Contains\(SocketPtr\)\)\s*\{\s*return false;/u);
@@ -206,9 +218,9 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     expect(sessions).toContain('const FMcpCapabilityPrincipal Principal = GetSessionPrincipal(*It, &bOnRecord);');
     // A session whose authority changed since its last request is skipped, not unsubscribed: its next request takes
     // that authority as it is now (VerifySessionPrincipal) and the subscription resumes.
-    expect(sessions).toMatch(/const uint32 (\w+) = McpCapabilityPrincipal::RecentAuthorityRevision\(\*GetDefault<UEngineWireSettings>\(\)\);[\s\S]*if \(!bOnRecord \|\| Principal\.AuthorityRevision != \1 \|\| !MayRead\(Principal\)\)/u);
+    expect(sessions).toMatch(/const uint32 (\w+) = McpCapabilityPrincipal::StatAuthorityRevision\(\*GetDefault<UEngineWireSettings>\(\)\);[\s\S]*if \(!bOnRecord \|\| Principal\.AuthorityRevision != \1 \|\| !MayRead\(Principal\)\)/u);
     expect(sessions.indexOf('if (SubscribedSessions.IsEmpty())')).toBeGreaterThan(-1);
-    expect(sessions.indexOf('if (SubscribedSessions.IsEmpty())')).toBeLessThan(sessions.indexOf('RecentAuthorityRevision('));
+    expect(sessions.indexOf('if (SubscribedSessions.IsEmpty())')).toBeLessThan(sessions.indexOf('StatAuthorityRevision('));
     expect(sessions).not.toMatch(/LogEventSubscribedSessions\.Remove\(/u);
     expect(code('MCP/Transport/McpNativeTransportSessionPrincipals.cpp')).toMatch(/if \(McpIsNativePrincipalSwap\(\*Bound, Presented\)\)\s*\{\s*return false;\s*\}[\s\S]*\*Bound = Presented;/u);
     const native = sliceBetween(notifications, 'int32 FMcpNativeTransport::BroadcastLogEventNotification(', '\n}\n');
@@ -217,34 +229,40 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     expect(code('MCP/Transport/McpNativeTransportSessionPrincipals.cpp')).toContain('*bOutOnRecord = Found != nullptr;');
   });
 
-  it('reads the token file for the live log at most once a window, and for a request on every call', () => {
-    // Both routes ask for the revision once per log line, and a request's revision reads the token file: one read per
-    // line. The routes take the recent revision, which hands the table back while the settings are unchanged and the
-    // token was read less than a window ago, so a file replaced more than a window before a line is seen by it.
+  it('stats the token file for the live log and reads it only once it changed, and reads it for a request on every call', () => {
+    // Both routes ask for the revision once per log line. The stat revision hands the table back only while the settings
+    // are unchanged and the token file's stat is the one taken before the last read, with times far enough before that
+    // read for a later write to show in them, and that read is recent; anything else reads the file, so a replaced file
+    // is seen at the next line.
+    const table = code('Foundation/Authority/McpAuthorityTable.cpp');
+    const stat = sliceBetween(table, 'uint32 FMcpAuthorityTable::StatRevision(', '\n}\n');
+    expect(stat).toMatch(/\bStampNow\s*\(\s*\)/u);
+    expect(stat).not.toMatch(/ResolveEffectiveToken|ReadTokenFile/u);
+    // A file with the size and times of the one it replaced shows in no stat, so an unchanged one stands only so long.
+    expect(stat).toMatch(/StampSeconds\s*<\s*McpAuthorityTableParts::RereadSeconds/u);
+    expect(stat).toMatch(/\bRead\s*\(\s*Settings\s*,/u);
+    const stamp = sliceBetween(table, 'FMcpAuthorityTable::FStamp FMcpAuthorityTable::StampNow(', '\n}\n');
+    expect(stamp).toMatch(/IFileManager::Get\s*\(\s*\)\s*\.\s*GetStatData\s*\(\s*\*\s*TokenFile\s*\)/u);
+    for (const field of ['FileSize', 'ModificationTime', 'CreationTime']) {
+      expect(stamp, field).toMatch(new RegExp(String.raw`\.\s*${field}\b`, 'u'));
+    }
+    // A read takes the stat before it reads the file, so what it read is at least as new as the stat it keeps
+    // (EngineWire.Foundation.CapabilityPrincipal.TokenFileRevision proves a replaced file is seen at the next line).
+    const read = sliceBetween(table, 'FMcpTokenCandidates FMcpAuthorityTable::Read(', '\n}\n');
+    const stampAt = read.search(/\bStampNow\s*\(/u);
+    expect(stampAt).toBeGreaterThan(-1);
+    expect(stampAt).toBeLessThan(read.search(/McpCapabilityTokenStore::ResolveEffectiveToken\s*\(\s*&\s*Settings\s*,\s*true\s*,\s*TokenFile\s*\)/u));
+    // A request's revision and Resolve read the file every time; only the two routes take the stat revision.
     const principal = code('Foundation/McpCapabilityPrincipal.cpp');
-    const table = sliceBetween(principal, 'FCandidateTableRef GetCandidateTable(', '\n}\n');
-    const reuse = sliceBetween(table, 'if (ReuseWithin > 0.0)', 'ResolveEffectiveToken(');
-    expect(reuse).toMatch(/CachedGeneration == Generation && CachedSettings\.Get\(\) == &Settings &&/u);
-    const age = /FPlatformTime::Seconds\(\) - (\w+) < ReuseWithin\)\s*\{\s*OutRevision = Revision;\s*return Cached;/u.exec(reuse);
-    expect(age).not.toBeNull();
-    // The read's time is taken before the read and kept with every table it leaves, rebuilt or not, so the window
-    // bounds how old a reused table's token can be.
-    const read = /const double (\w+) = FPlatformTime::Seconds\(\);\s*const FString (\w+) = McpCapabilityTokenStore::ResolveEffectiveToken\(&Settings\);/u.exec(table);
-    expect(read).not.toBeNull();
-    const kept = /\+\+Revision;\s*\}\s*(\w+) = (\w+);\s*OutRevision = Revision;\s*return Cached;/u.exec(table);
-    expect(kept?.slice(1)).toEqual([age?.[1], read?.[1]]);
-    // A request's revision and Resolve read the file every time; only the recent one passes a window.
-    expect(sliceBetween(principal, 'uint32 AuthorityRevision(', '\n}\n')).toMatch(/GetCandidateTable\(Settings, \w+\);/u);
-    expect(sliceBetween(principal, 'FMcpCapabilityPrincipal Resolve(', '\n}\n')).toMatch(/GetCandidateTable\(Settings, \w+\);/u);
-    expect(sliceBetween(principal, 'uint32 RecentAuthorityRevision(', '\n}\n')).toMatch(/GetCandidateTable\(Settings, \w+, RecentAuthorityWindowSeconds\);/u);
-    const window = /constexpr double RecentAuthorityWindowSeconds = (\d*\.?\d+);/u.exec(code('Foundation/McpCapabilityPrincipal.h'));
-    expect(Number(window?.[1])).toBeGreaterThan(0);
-    expect(Number(window?.[1])).toBeLessThanOrEqual(1);
-    // Nothing but the two routes asks for it: a request sent right after the file is replaced is refused at once.
+    const projectRead = /FMcpAuthorityTable::Project\s*\(\s*\)\s*\.\s*Read\s*\(\s*Settings\s*,/u;
+    expect(sliceBetween(principal, 'uint32 AuthorityRevision(', '\n}\n')).toMatch(projectRead);
+    expect(sliceBetween(principal, 'FMcpCapabilityPrincipal Resolve(', '\n}\n')).toMatch(projectRead);
+    expect(sliceBetween(principal, 'uint32 StatAuthorityRevision(', '\n}\n')).toMatch(/FMcpAuthorityTable::Project\s*\(\s*\)\s*\.\s*StatRevision\s*\(\s*Settings\s*\)/u);
+    expect(code('Foundation/McpCapabilityPrincipal.h')).not.toMatch(/WindowSeconds/u);
     const askers = readdirSync(privateRoot, { recursive: true, encoding: 'utf8' })
       .map((file) => file.replaceAll('\\', '/'))
-      .filter((file) => /\.(cpp|h)$/u.test(file) && !isTestSource(file) && !/^Foundation\/McpCapabilityPrincipal\./u.test(file))
-      .filter((file) => code(file).includes('RecentAuthorityRevision('));
+      .filter((file) => /\.(cpp|h)$/u.test(file) && !isTestSource(file) && !/^Foundation\/(McpCapabilityPrincipal\.|Authority\/)/u.test(file))
+      .filter((file) => /StatAuthorityRevision\(|\.StatRevision\(/u.test(code(file)));
     expect(askers.sort()).toEqual([
       'MCP/Transport/Methods/McpNativeTransportNotifications.cpp',
       'Transport/Connection/McpConnectionManagerResponses.cpp',
