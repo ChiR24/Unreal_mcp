@@ -70,7 +70,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpNoProgressWindowTest, "EngineWire.Core.Requ
 // What a call does puts no progress window up, dispatched or answering later; the editor's own work does again after it.
 bool FMcpNoProgressWindowTest::RunTest(const FString&)
 {
-    bool bAtOnce = true, bLater = true;
+    bool bAtOnce = true;
+    const TSharedRef<bool> bLater = MakeShared<bool>(true);
     const auto SlowTask = [](bool& bOutShown)
     {
         FScopedSlowTask Task(1.0f, FText::GetEmpty());
@@ -82,9 +83,9 @@ bool FMcpNoProgressWindowTest::RunTest(const FString&)
         [&](const FString&, const FString&, const TSharedPtr<FJsonObject>&, TSharedPtr<FMcpBridgeWebSocket>) { SlowTask(bAtOnce); return true; });
     Subsystem->QueueAutomationRequest(TEXT("progress-window-test"), TEXT("progress_window_fixture"), MakeShared<FJsonObject>(), nullptr);
     Subsystem->ProcessPendingAutomationRequests();
-    Subsystem->RunLatentReply(TEXT("progress-window-later"), TEXT("progress window test"), [&]() { SlowTask(bLater); });
+    Subsystem->RunLatentReply(TEXT("progress-window-later"), TEXT("progress window test"), [SlowTask, bLater]() { SlowTask(*bLater); });
     TestFalse(TEXT("none while a call is dispatched"), bAtOnce);
-    TestFalse(TEXT("none while it answers later"), bLater);
+    TestFalse(TEXT("none while it answers later"), *bLater);
     TestFalse(TEXT("and the editor may show one again"), GIsSilent);
     return true;
 }
