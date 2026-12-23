@@ -10,6 +10,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Domains/ControlActor/Placement/Coplanar/McpCoplanarFaces.h"
+#include "Foundation/Diagnostics/McpSlowPhase.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "Foundation/BridgeHelpers/Actors/McpActorSpawnHelpers.h"
 #include "Foundation/BridgeHelpers/Security/McpSafeReflectionTarget.h"
@@ -374,6 +375,7 @@ void McpApplySpawnOrganisation(AActor *Actor, const TSharedPtr<FJsonObject> &Pay
 inline void McpDescribeActorPlacement(const FString &RequestId, AActor *Actor, const TSharedPtr<FJsonObject> &Data) {
   const UWorld *World = Actor ? Actor->GetWorld() : nullptr;
   if (World && !World->IsGameWorld() && !FMcpResponseCaptureRegistry::Get().IsCapturing(RequestId)) {
+    const FMcpSlowPhase Timed(TEXT("judging where ") + Actor->GetActorLabel() + TEXT(" stands"));
     McpPlacement::DescribePlacement(Actor, Data);
     TMap<AActor *, TSharedPtr<FJsonObject>> Row;
     Row.Add(Actor, Data);

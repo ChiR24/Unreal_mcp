@@ -4,6 +4,7 @@
 
 #include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
+#include "Foundation/Diagnostics/McpSlowPhase.h"
 #include "GameFramework/Actor.h"
 
 // An actor moved from code in the editor world kept its collision queries on the old spot: a trace,
@@ -14,6 +15,7 @@ static inline void McpFinishEditorMove(AActor *Actor) {
   UWorld *World = Actor ? Actor->GetWorld() : nullptr;
   if (!World || World->IsGameWorld())
     return;
+  const FMcpSlowPhase Timed(TEXT("making ") + Actor->GetActorLabel() + TEXT(" anew after its move (its construction script)"));
   Actor->PostEditMove(true);
   TArray<UPrimitiveComponent *> Primitives;
   Actor->GetComponents(Primitives);

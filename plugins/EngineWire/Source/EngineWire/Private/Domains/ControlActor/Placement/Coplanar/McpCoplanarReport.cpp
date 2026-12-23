@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "Domains/ControlActor/Placement/Coplanar/McpCoplanarFaces.h"
+#include "Foundation/Diagnostics/McpSlowPhase.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsTransforms.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 
@@ -107,6 +108,7 @@ int32 AddCoplanarToRows(const TMap<AActor*, TSharedPtr<FJsonObject>>& Rows)
     }
     TArray<AActor*> Placed;
     Rows.GetKeys(Placed);
+    const FMcpSlowPhase Timed(FString::Printf(TEXT("comparing the faces of %d actor(s) with those around them"), Placed.Num()));
     for (const FMcpCoplanarHit& Hit : FindCoplanarFaces(World, FString(), &Placed))
     {
         for (int32 Side = 0; Side < 2; ++Side)
