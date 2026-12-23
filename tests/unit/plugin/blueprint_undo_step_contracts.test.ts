@@ -16,14 +16,15 @@ describe('the undo step of a Blueprint edit', () => {
 
   it('is handed over by the dispatcher, before any handler runs, for the edits that record none themselves', () => {
     const edits = dispatcher.slice(dispatcher.indexOf('static const TCHAR *const Edits[] = {'), dispatcher.indexOf('for (const TCHAR *Edit : Edits)'));
-    for (const edit of ['set_variable_flags', 'set_variable_metadata', 'set_variable_type', 'set_default', 'set_blueprint_parent_class',
+    for (const edit of ['set_variable_flags', 'set_variable_type', 'set_default', 'set_blueprint_parent_class',
       'implement_interface', 'add_event', 'remove_event', 'remove_function', 'edit_timeline']) {
       expect(edits, edit).toContain(`TEXT("${edit}")`);
     }
     // These record one under the editor's own title; nested in a handed one, that title would be lost.
-    for (const edit of ['add_variable', 'remove_variable', 'rename_variable', 'add_function', 'add_component']) {
+    for (const edit of ['add_variable', 'remove_variable', 'rename_variable', 'add_function', 'add_component', 'set_variable_metadata']) {
       expect(edits, edit).not.toContain(`TEXT("${edit}")`);
     }
+    expect(read('Domains/Blueprint/Variables/McpBPVariableMetadata.cpp')).toContain('FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Set Variable Metadata"))');
     const hand = dispatcher.search(/const FMcpBlueprintHandOver Step\(SubjectOfHandedStep\(Context\), Context\.CleanAction,\s*ActionMatchesPattern\(Context, TEXT\("set_default"\)\) \? &McpRecordClassDefaults : nullptr\);/u);
     expect(hand).toBeGreaterThan(-1);
     expect(hand).toBeLessThan(dispatcher.indexOf('for (FBlueprintRoute Route : Routes)'));

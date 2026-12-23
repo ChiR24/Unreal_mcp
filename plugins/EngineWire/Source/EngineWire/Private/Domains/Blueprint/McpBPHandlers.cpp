@@ -9,9 +9,9 @@ namespace {
 // themselves, under the editor's title for it; the rest read, make an asset or compile.
 UBlueprint *SubjectOfHandedStep(const McpBlueprintHandlers::FBlueprintActionContext &Context) {
   static const TCHAR *const Edits[] = {
-      TEXT("set_variable_flags"), TEXT("set_variable_metadata"), TEXT("set_variable_type"), TEXT("set_default"),
-      TEXT("set_blueprint_parent_class"), TEXT("implement_interface"), TEXT("add_event"), TEXT("remove_event"),
-      TEXT("remove_function"), TEXT("add_construction_script"), TEXT("edit_timeline"), TEXT("add_node")};
+      TEXT("set_variable_flags"), TEXT("set_variable_type"), TEXT("set_default"), TEXT("set_blueprint_parent_class"),
+      TEXT("implement_interface"), TEXT("add_event"), TEXT("remove_event"), TEXT("remove_function"),
+      TEXT("add_construction_script"), TEXT("edit_timeline"), TEXT("add_node")};
   for (const TCHAR *Edit : Edits) {
     if (McpBlueprintHandlers::ActionMatchesPattern(Context, Edit)) {
       FString Normalized, Error;
