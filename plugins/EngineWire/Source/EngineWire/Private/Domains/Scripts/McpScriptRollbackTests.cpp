@@ -63,11 +63,12 @@ bool FMcpScriptRollbackTest::RunTest(const FString& Parameters)
 
     const int32 NodesBefore = Events->Nodes.Num();
     const auto Run = [&] { Subsystem->RunHandlerInProcess(Id, TEXT("system_control"), Payload, nullptr); };
-    const FMcpCapturedResponse Reply = McpCaptureResponse(Id, [&]
+    const auto Answer = [&]
     {
         // In the brackets of a request, whose changes the journal keeps as its own; those of the one that runs this test if any.
-        Subsystem->IsProcessingAutomationRequest() ? Run() : Subsystem->RunLatentReply(Id, TEXT("system_control run_script"), Run);
-    }, false);
+        return McpCaptureResponse(Id, [&] { Subsystem->IsProcessingAutomationRequest() ? Run() : Subsystem->RunLatentReply(Id, TEXT("system_control run_script"), Run); }, false);
+    };
+    const FMcpCapturedResponse Reply = Answer();
     if (Reply.ErrorCode == TEXT("SCRIPT_UNAVAILABLE"))
     {
         AddWarning(TEXT("Not run: a script needs the native MCP gateway, which is off in this editor (bEnableNativeMCP)."));
@@ -78,6 +79,15 @@ bool FMcpScriptRollbackTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("and the script says it was rolled back"), Reply.Result.IsValid() && Reply.Result->GetBoolField(TEXT("rolledBack")));
     TestFalse(TEXT("naming nothing as left behind"), Reply.Result.IsValid() && Reply.Result->HasField(TEXT("notUndone")));
     TestFalse(TEXT("nor the Blueprint as one to delete"), Reply.Result.IsValid() && Reply.Result->HasField(TEXT("cleanupCall")));
+
+    // What a refused step says beside its message reaches the script's caller, as a direct call's caller has it: a batch names
+    // the step it stopped at, a wire the outputs its node does have. The message itself is not said twice.
+    Payload->SetStringField(TEXT("script"), FString::Printf(TEXT(R"((blueprint.edit_graph :edit "build_graph" :blueprintPath "%s" :graphName "EventGraph" :operations (list (obj :edit "connect_pins" :fromNodeId "NoSuchNode" :fromPinName "then" :toNodeId "NoSuchNode" :toPinName "execute"))))"), *Path));
+    const FMcpCapturedResponse Batch = Answer();
+    const TSharedPtr<FJsonObject>* Detail = nullptr;
+    const bool bDetail = Batch.Result.IsValid() && Batch.Result->TryGetObjectField(TEXT("stepDetail"), Detail) && Detail;
+    TestTrue(FString::Printf(TEXT("a batch refused in a script says at which step (%s)"), *Batch.Message), bDetail && (*Detail)->HasField(TEXT("failedIndex")));
+    TestFalse(TEXT("and nothing the message said"), bDetail && ((*Detail)->HasField(TEXT("success")) || (*Detail)->HasField(TEXT("message"))));
     return true;
 }
 #endif

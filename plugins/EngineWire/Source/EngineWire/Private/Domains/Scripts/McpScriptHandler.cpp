@@ -230,6 +230,10 @@ void Finish(UEngineWireSubsystem& Subsystem, FScriptRun& Run, const bool bRan)
         }
         return;
     }
+    if (Runner.StepDetail.IsValid())
+    {
+        Result->SetObjectField(TEXT("stepDetail"), Runner.StepDetail);
+    }
     if (const TSharedPtr<FJsonObject> Values = PlainValues(Runner.Bound))
     {
         Result->SetObjectField(TEXT("values"), Values);

@@ -142,6 +142,7 @@ public:
     TArray<FString> Warnings; // the steps' own warnings, by line
     FString Error;
     FString ErrorCode;
+    TSharedPtr<FJsonObject> StepDetail; // what the call that stopped the run sent beside its message; null when nothing
     FNames Bound;           // the names bound where the run stopped, or where it waits
     FString Waiting;        // while the run waits: the captured id of the step that answers later
     bool bWaitingFrame = false; // what it waits for is an engine frame that captured the sky a look is lit by

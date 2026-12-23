@@ -10,6 +10,7 @@
 #include "HAL/PlatformTime.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 #include "MCP/Execute/McpNativeGatewayValidation.h"
+#include "MCP/Protocol/McpJsonRpcReplyFields.h"
 #include "MCP/Registry/McpToolRegistry.h"
 #include "MCP/Transport/McpNativeTransport.h"
 
@@ -265,6 +266,15 @@ bool FRunner::Settle(const FMcpCapturedResponse& Reply, int32 NewErrors, const T
     if (!Step.bSuccess)
     {
         Step.ErrorCode = Step.ErrorCode.IsEmpty() ? FString(TEXT("STEP_FAILED")) : Step.ErrorCode;
+        if (!Reply.bSuccess && Reply.Result.IsValid())
+        {
+            // As a direct call of it answers: the outputs a node does have, the packages not saved. Its warnings are kept by line.
+            const TSharedPtr<FJsonObject> Said = MakeShared<FJsonObject>();
+            Said->SetBoolField(TEXT("success"), false);
+            Said->SetStringField(TEXT("message"), Reply.Message);
+            Said->SetStringField(TEXT("errorCode"), Reply.ErrorCode);
+            StepDetail = McpJsonRpcReplyFields::CompactDetail(McpJsonRpcReplyFields::Without(Reply.Result, TEXT("warnings")), Said);
+        }
         return Fail(Step.Line, Step.ErrorCode, FString::Printf(TEXT("%s failed: %s"), *Step.Capability, *Step.Message));
     }
     // What a direct execute returns: the declared output fields, the rest under details.

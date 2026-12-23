@@ -61,6 +61,8 @@ inline bool IsTrue(const TSharedPtr<FJsonObject>& Source, const FString& Field)
 }
 
 TSharedPtr<FJsonObject> CompactExecute(const TSharedPtr<FJsonObject>& Reply);
+/** What a refusal carries beside what Reply says already (its message, its errorCode); null when that is all. */
+TSharedPtr<FJsonObject> CompactDetail(const TSharedPtr<FJsonObject>& Detail, const TSharedPtr<FJsonObject>& Reply);
 TSharedPtr<FJsonObject> CompactDescribe(const TSharedPtr<FJsonObject>& Reply);
 TSharedPtr<FJsonObject> CompactSearch(const TSharedPtr<FJsonObject>& Reply);
 }

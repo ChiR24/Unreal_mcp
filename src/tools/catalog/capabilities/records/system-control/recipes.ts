@@ -75,6 +75,7 @@ export const RECIPE_RECORDS: readonly CapabilityRecordSource[] = [
     outputProps: {
       steps: { type: 'array', items: { type: 'string' }, description: 'As run_script: one line per call made.' },
       returned: { type: ['string', 'number', 'boolean', 'array', 'object', 'null'], description: 'The value of (return ...), when the recipe returned one.' },
+      stepDetail: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'On a failure: what the call that stopped it said beside its message, as run_script.' },
       rolledBack: { type: 'boolean', description: 'On a failure: whether everything the recipe changed was undone.' },
       rollback: { type: 'string', description: 'On a failure: what undoing it did, or why it could not undo everything.' },
       cleanupCall: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'On a failure: the call that removes the assets the recipe created.' },
