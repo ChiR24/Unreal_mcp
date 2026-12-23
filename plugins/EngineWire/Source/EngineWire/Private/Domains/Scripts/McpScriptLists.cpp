@@ -1,7 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // What a script (McpScript.h) makes of several values: an operator over all its operands, (range n), (range from to) and
-// (nth list i).
+// (nth list i); and of a run, for its reply: the calls it made and what its names held where it stopped.
 
 #include "Domains/Scripts/McpScript.h"
 
@@ -10,7 +10,77 @@ namespace McpScript
 namespace ScriptListParts
 {
 constexpr int32 MaxRange = 1000;
+constexpr int32 MaxPlainValues = 40; // told of a run that stopped
+
+// A number, true or false, or a list of up to four numbers (a place, a size).
+bool IsPlain(const TSharedPtr<FJsonValue>& Value)
+{
+    const auto IsNumber = [](const TSharedPtr<FJsonValue>& Each) { return Each.IsValid() && Each->Type == EJson::Number; };
+    if (!Value.IsValid() || Value->Type != EJson::Array)
+    {
+        return IsNumber(Value) || (Value.IsValid() && Value->Type == EJson::Boolean);
+    }
+    const TArray<TSharedPtr<FJsonValue>>& Items = Value->AsArray();
+    return Items.Num() > 0 && Items.Num() <= 4 && !Items.ContainsByPredicate([&IsNumber](const TSharedPtr<FJsonValue>& Each) { return !IsNumber(Each); });
+}
 } // namespace ScriptListParts
+
+TArray<FString> StepRows(const TArray<FStep>& Steps)
+{
+    TArray<TPair<const FStep*, int32>> Found;
+    for (const FStep& Step : Steps)
+    {
+        TPair<const FStep*, int32>* Known = !Step.bSuccess ? nullptr : Found.FindByPredicate([&Step](const TPair<const FStep*, int32>& Row)
+            { return Row.Key->bSuccess && Row.Key->Line == Step.Line && Row.Key->Capability == Step.Capability; });
+        if (Known)
+        {
+            ++Known->Value;
+            continue;
+        }
+        Found.Emplace(&Step, 1);
+    }
+    TArray<FString> Rows;
+    for (const TPair<const FStep*, int32>& Row : Found)
+    {
+        const FStep& Step = *Row.Key;
+        Rows.Add(FString::Printf(TEXT("line %d %s "), Step.Line, *Step.Capability) +
+                 (!Step.bSuccess ? Step.ErrorCode + TEXT(": ") + Step.Message : Row.Value > 1 ? FString::Printf(TEXT("ok x%d"), Row.Value) : FString(TEXT("ok"))));
+    }
+    return Rows;
+}
+
+TSharedPtr<FJsonObject> PlainValues(const FNames& Names)
+{
+    using namespace ScriptListParts;
+    const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
+    int32 Left = MaxPlainValues;
+    const auto Take = [&Left](const TSharedPtr<FJsonObject>& Into, const FString& Key, const TSharedPtr<FJsonValue>& Value)
+    {
+        if (Left > 0 && IsPlain(Value))
+        {
+            --Left;
+            Into->SetField(Key, Value);
+        }
+    };
+    for (const TPair<FString, TSharedPtr<FJsonValue>>& Name : Names)
+    {
+        if (!Name.Value.IsValid() || Name.Value->Type != EJson::Object)
+        {
+            Take(Out, Name.Key, Name.Value);
+            continue;
+        }
+        const TSharedPtr<FJsonObject> Fields = MakeShared<FJsonObject>();
+        for (const auto& Field : Name.Value->AsObject()->Values)
+        {
+            Take(Fields, FString(*Field.Key), Field.Value); // keyed by a shared string from 5.8
+        }
+        if (Fields->Values.Num() > 0)
+        {
+            Out->SetObjectField(Name.Key, Fields);
+        }
+    }
+    return Out->Values.Num() > 0 ? Out : nullptr;
+}
 
 FString ValueTooBig()
 {

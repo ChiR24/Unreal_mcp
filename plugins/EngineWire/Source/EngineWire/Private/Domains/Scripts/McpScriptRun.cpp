@@ -22,6 +22,7 @@ bool FRunner::Run(const TArray<McpGraphCode::FSExpr>& Forms)
     Next = 0;
     bReturned = false;
     Returned.Reset();
+    Held.Reset();
     Sizes.Reset();
     return Stmts(Forms, 0, FNames());
 }
@@ -33,12 +34,17 @@ bool FRunner::Stmts(const TArray<McpGraphCode::FSExpr>& Body, int32 From, FNames
         // Every statement, not only every call: loops of plain statements must not hold the game thread past it either.
         if (PlainLinesOver())
         {
+            Held = MoveTemp(Names);
             return Fail(Body[At].Line, TEXT("SCRIPT_DEADLINE"), Next < Memo.Num()
                 ? TEXT("the script ran past its deadline (deadlineMs) going over the lines it ran before a step that answered later; nothing further ran.")
                 : TEXT("the script ran past its deadline (deadlineMs); nothing further ran."));
         }
         if (!Stmt(Body[At], Names))
         {
+            if (Held.Num() == 0) // the innermost block first: its names hold those around it
+            {
+                Held = MoveTemp(Names);
+            }
             return false;
         }
     }

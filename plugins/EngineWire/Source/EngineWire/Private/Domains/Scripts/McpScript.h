@@ -125,6 +125,7 @@ public:
     TArray<FString> Warnings; // the steps' own warnings, by line
     FString Error;
     FString ErrorCode;
+    FNames Held;            // the names bound where the run stopped, or where it waits
     FString Waiting;        // while the run waits: the captured id of the step that answers later
     bool bWaitingFrame = false; // what it waits for is an engine frame that captured the sky a look is lit by
     bool bDeferred = false; // that step still ran at the deadline: what it does is past any rollback
@@ -175,6 +176,14 @@ private:
     // from before it: the assets it changed are kept in NotUndone when it left no undo step.
     void NoteOutsideUndo(uint64 SeqBefore, const FGuid& TopBefore);
 };
+
+// McpScriptLists.cpp
+/** One row per call of the script, in the order first run, with how often it ran ("line 3 control_actor.list ok x25"), and
+ *  the failure that stopped it. */
+TArray<FString> StepRows(const TArray<FStep>& Steps);
+/** What Names hold in numbers: each number, true or false and list of up to four numbers, and of an object its fields of
+ *  those kinds; null when there is none. No text: a step's reply is masked only as it leaves, so one may be a credential. */
+TSharedPtr<FJsonObject> PlainValues(const FNames& Names);
 
 // McpScriptRollback.cpp
 /** The transaction on top of the editor's undo stack; none when the stack is empty. */

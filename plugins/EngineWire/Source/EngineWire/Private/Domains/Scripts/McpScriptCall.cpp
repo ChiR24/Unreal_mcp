@@ -254,7 +254,7 @@ bool FRunner::Settle(const FMcpCapturedResponse& Reply, int32 NewErrors, const T
         {
             if (Warnings.Num() < MaxWarnings && Warning.IsValid() && Warning->Type == EJson::String)
             {
-                Warnings.Add(FString::Printf(TEXT("line %d (%s): %s"), Step.Line, *Step.Capability, *Warning->AsString()));
+                Warnings.AddUnique(FString::Printf(TEXT("line %d (%s): %s"), Step.Line, *Step.Capability, *Warning->AsString())); // a loop's, once
             }
         }
     }

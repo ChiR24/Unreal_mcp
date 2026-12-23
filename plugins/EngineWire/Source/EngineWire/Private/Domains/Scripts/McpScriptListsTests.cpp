@@ -22,6 +22,7 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
         return false;
     }
     FString Code;
+    TSharedPtr<FJsonObject> Held;
     const auto Picks = [&](const FString& Text)
     {
         TArray<McpGraphCode::FSExpr> Script;
@@ -36,6 +37,7 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
             Runner.Returned->TryGetNumber(Picked);
         }
         Code = Runner.ErrorCode;
+        Held = PlainValues(Runner.Held);
         return Picked;
     };
     TestEqual(TEXT("operators take more than two; or stops at the first true, and needs all"),
@@ -58,6 +60,29 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
         TestEqual(Seed.Left(12) + TEXT(" doubled past the limit stops the script"), Picks(Doubling + TEXT("(return 1)")), -1.0);
         TestEqual(TEXT("at its size, not the editor"), Code, FString(TEXT("SCRIPT_BUDGET")));
     }
+    // A loop that plays the game was cut at its deadline with no word of how far it got.
+    Picks(TEXT("(let n 3)\n(for i (range 5)\n  (let at (obj :place (list 1 2 3) :key \"a text\" :hit true))\n  (if (> i 1) (return (/ 1 0))))"));
+    TestEqual(TEXT("a run that stops"), Code, FString(TEXT("SCRIPT_TYPE")));
+    const TSharedPtr<FJsonObject>* At = nullptr;
+    if (TestTrue(TEXT("tells what its names held"), Held.IsValid() && Held->TryGetObjectField(TEXT("at"), At) && At))
+    {
+        TestEqual(TEXT("the loop's own"), Held->GetNumberField(TEXT("i")), 2.0);
+        TestEqual(TEXT("one bound before the loop"), Held->GetNumberField(TEXT("n")), 3.0);
+        TestTrue(TEXT("a place and a flag of an object"), (*At)->HasTypedField<EJson::Array>(TEXT("place")) && (*At)->HasTypedField<EJson::Boolean>(TEXT("hit")));
+        TestFalse(TEXT("no text: it is masked only as a reply leaves"), (*At)->HasField(TEXT("key")));
+    }
+    FStep Moved;
+    Moved.Line = 3;
+    Moved.Capability = TEXT("a.move");
+    Moved.bSuccess = true;
+    FStep Looked = Moved;
+    Looked.Line = 6;
+    FStep Failed = Looked;
+    Failed.bSuccess = false;
+    Failed.ErrorCode = TEXT("NOT_FOUND");
+    Failed.Message = TEXT("gone");
+    TestEqual(TEXT("a loop of two calls is two rows, and its failure one"), FString::Join(StepRows({Moved, Looked, Moved, Looked, Moved, Failed}), TEXT("; ")),
+              FString(TEXT("line 3 a.move ok x3; line 6 a.move ok x2; line 6 a.move NOT_FOUND: gone")));
     return true;
 }
 #endif

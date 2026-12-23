@@ -39,27 +39,6 @@ FString Sentence(const FString& Message)
     return Message.EndsWith(TEXT(".")) || Message.EndsWith(TEXT("?")) || Message.EndsWith(TEXT("!")) ? Message : Message + TEXT(".");
 }
 
-// One row per call, a loop's run of the same call collapsed to one row with its count.
-TArray<FString> StepRows(const TArray<FStep>& Steps)
-{
-    TArray<FString> Rows;
-    for (int32 At = 0; At < Steps.Num();)
-    {
-        const FStep& Step = Steps[At];
-        int32 Run = 1;
-        while (Step.bSuccess && At + Run < Steps.Num() && Steps[At + Run].bSuccess && Steps[At + Run].Line == Step.Line &&
-               Steps[At + Run].Capability == Step.Capability)
-        {
-            ++Run;
-        }
-        Rows.Add(!Step.bSuccess ? FString::Printf(TEXT("line %d %s %s: %s"), Step.Line, *Step.Capability, *Step.ErrorCode, *Step.Message)
-                 : Run > 1     ? FString::Printf(TEXT("line %d %s ok x%d"), Step.Line, *Step.Capability, Run)
-                               : FString::Printf(TEXT("line %d %s ok"), Step.Line, *Step.Capability));
-        At += Run;
-    }
-    return Rows;
-}
-
 // The end of a trial run: Expect judged on the editor the script left, then everything taken back (the restore point
 // rolled back, the assets the script's own steps created deleted), then OnEnd. Nothing is sent.
 void FinishTrial(UEngineWireSubsystem& Subsystem, FScriptRun& Run, const bool bRan)
@@ -247,6 +226,10 @@ void Finish(UEngineWireSubsystem& Subsystem, FScriptRun& Run, const bool bRan)
             Run.OnDone(true);
         }
         return;
+    }
+    if (const TSharedPtr<FJsonObject> Values = PlainValues(Runner.Held))
+    {
+        Result->SetObjectField(TEXT("values"), Values);
     }
     const FMcpCapturedResponse Undone = RestorePoint(Subsystem, RequestId, TEXT("rollback"));
     RestorePoint(Subsystem, RequestId, TEXT("end"));
