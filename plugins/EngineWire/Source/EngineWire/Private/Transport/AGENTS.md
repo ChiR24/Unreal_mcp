@@ -2,7 +2,7 @@
 
 WebSocket automation bridge only. The native `/mcp` HTTP/SSE transport is a SEPARATE lifecycle under `../MCP/Transport/` (see `../MCP/AGENTS.md`). Do not document or edit it here; do not route around either boundary.
 
-Two subdirs, 24 source files (`WebSocket/` 13, `Connection/` 11). The plugin only listens; it never dials out. `WebSocket/` owns sockets, framing, TLS, handshakes. `Connection/` owns the connection manager: auth, per-socket rate limits, request/socket correlation, cancellation, telemetry.
+Two subdirs, 24 source files (`WebSocket/` 13, `Connection/` 11), and `McpListenPort.{h,cpp}` beside them, which takes a port for every listener of the plugin. The plugin only listens; it never dials out. `WebSocket/` owns sockets, framing, TLS, handshakes. `Connection/` owns the connection manager: auth, per-socket rate limits, request/socket correlation, cancellation, telemetry.
 
 ## STRUCTURE
 
@@ -40,6 +40,7 @@ Connection/
 ## SECURITY INVARIANTS (non-negotiable)
 
 - **Loopback fail-closed.** Non-loopback bind requires `bAllowNonLoopback`, `bRequireCapabilityToken` AND `bEnableTls`. Any one of them alone is rejected (`WebSocket/McpBridgeWebSocketServer.cpp`). [machine-enforced: `tests/unit/plugin/security_contracts.test.ts`]
+- **A port is one editor's.** Bind through `McpBindAlone`, never with `SetReuseAddr` of your own: on Windows that option let a second editor listen on a port in use, and a call landed in either. A taken port is tried again for half a minute (`RetryNative`), never longer: taken over later, it would bring another project's clients here. [machine-enforced: `tests/unit/plugin/listen_port_contracts.test.ts`]
 - **Constant-time token compare.** Only `McpConstantTimeTokenEquals` (`../Foundation/McpSecureTokenCompare.h`). Replacing with `==`/`Equals` fails the contract test. [machine-enforced: `tests/unit/plugin/security_contracts.test.ts`]
 - **Origin rejection.** Non-empty `Origin` => close 4403 before upgrade. Never downgrade to allow browsers. [machine-enforced: `tests/unit/plugin/websocket_origin_contracts.test.ts`]
 - **Per-socket response correlation.** No automation response may reach an unrelated socket. [machine-enforced: `tests/unit/plugin/security_contracts.test.ts`]
