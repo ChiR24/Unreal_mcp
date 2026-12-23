@@ -250,9 +250,9 @@ bool UEngineWireSubsystem::HandleControlActorSpawnBatch(
     PlacementWarnings += Item.Value->HasField(TEXT("placementWarning")) ? 1 : 0;
     Rows.Add(Item.Key, Item.Value);
   }
-  PlacementWarnings += McpCoplanar::AddCoplanarToRows(Rows);
-
   TSharedPtr<FJsonObject> Data = McpHandlerUtils::CreateResultObject();
+  PlacementWarnings += McpCoplanar::AddCoplanarToRows(Rows, Data);
+
   // report: "failures" keeps only the items that went wrong: a 130-actor
   // layout echoed every path and name back, ~15K characters of "success". An item that
   // spawned but looks misplaced (sunk, floating, intersecting) stays: finding it is the point. A batch of more

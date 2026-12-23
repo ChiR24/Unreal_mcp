@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Dom/JsonValue.h"
 #include "Foundation/Spatial/McpPlanarRegions.h"
+#include "HAL/PlatformTime.h"
 
 class AActor;
 class FJsonObject;
@@ -23,6 +24,17 @@ constexpr double McpCoplanarPlaneTolerance = 0.5;
 constexpr double McpCoplanarMinOverlap = 1.0;
 // An instanced mesh with more instances than this (foliage, scatter) is left out: each instance is a piece.
 constexpr int32 McpCoplanarMaxInstances = 4096;
+
+// How long a search may hold the editor: past it, it ends with the pairs found until then, and bOver says so. A block with
+// rounded edges has hundreds of flat faces, and a wall of them thousands of blocks.
+struct FMcpCoplanarLimit
+{
+    explicit FMcpCoplanarLimit(double InSeconds) : Seconds(InSeconds), Until(FPlatformTime::Seconds() + InSeconds) {}
+    static bool IsOver(FMcpCoplanarLimit* Limit) { return Limit && (Limit->bOver = Limit->bOver || FPlatformTime::Seconds() > Limit->Until); }
+    const double Seconds;
+    const double Until;
+    bool bOver = false;
+};
 
 // Two surfaces in one plane facing the same way: the depth test cannot order them, so where they overlap the
 // picture flickers between the two (z-fighting). Pillars built flush with the ground block they stand in showed
@@ -119,19 +131,21 @@ struct FMcpCoplanarPair
 // is unnamed. With Focus, the focus actors are the named ones and only the pieces near them are measured: a spawn or a
 // move costs its neighbourhood, not the level.
 TArray<FMcpCoplanarPiece> CollectPieces(UWorld* World, const FString& NameFilter, const TArray<AActor*>* Focus = nullptr,
-                                        FString* OutNote = nullptr);
+                                        FString* OutNote = nullptr, FMcpCoplanarLimit* Limit = nullptr);
 
 // Every face pair in one plane among Pieces, largest overlap first, leaving out pairs of two unnamed pieces. With
 // bBestOnly, only the largest pair of each two pieces.
-TArray<FMcpCoplanarPair> FindPairs(const TArray<FMcpCoplanarPiece>& Pieces, bool bBestOnly);
+TArray<FMcpCoplanarPair> FindPairs(const TArray<FMcpCoplanarPiece>& Pieces, bool bBestOnly, FMcpCoplanarLimit* Limit = nullptr);
 
 // FindPairs without the pairs no camera can see.
-TArray<FMcpCoplanarPair> FindVisiblePairs(UWorld* World, const TArray<FMcpCoplanarPiece>& Pieces, bool bBestOnly);
+TArray<FMcpCoplanarPair> FindVisiblePairs(UWorld* World, const TArray<FMcpCoplanarPiece>& Pieces, bool bBestOnly,
+                                          FMcpCoplanarLimit* Limit = nullptr);
 
 // Every coplanar pair of pieces among the visible static mesh components of World, largest overlap first, as
 // CollectPieces reads them.
 ENGINEWIRE_API TArray<FMcpCoplanarHit> FindCoplanarFaces(UWorld* World, const FString& NameFilter,
-                                          const TArray<AActor*>* Focus = nullptr, FString* OutNote = nullptr);
+                                          const TArray<AActor*>* Focus = nullptr, FString* OutNote = nullptr,
+                                          FMcpCoplanarLimit* Limit = nullptr);
 
 // One actor's coplanar faces, ready for a placement report: its worst pair in words, every pair as data.
 struct FMcpCoplanarReport
@@ -142,14 +156,14 @@ struct FMcpCoplanarReport
     TArray<TSharedPtr<FJsonValue>> Faces;
 };
 
-// FindCoplanarFaces grouped by the actor to nudge, worst first.
+// FindCoplanarFaces grouped by the actor to nudge, worst first; a search past 20 s ends there, as OutNote says.
 TArray<FMcpCoplanarReport> ReportCoplanarFaces(UWorld* World, const FString& NameFilter, FString* OutNote = nullptr);
 
 // The pairs that touch the actors a spawn or a move placed, written into each one's placement row (coplanarFaces, and
 // the largest pair in placementWarning), one scan of their neighbourhood for the whole call. Only audit_placement
 // looked, so a room shell built with its walls up to the ceiling's top flickered while every spawn and move answered
-// clean. Returns the rows that had no warning before.
-int32 AddCoplanarToRows(const TMap<AActor*, TSharedPtr<FJsonObject>>& Rows);
+// clean. Returns the rows that had no warning before. Past Seconds the scan ends, and a warning of Reply says so.
+int32 AddCoplanarToRows(const TMap<AActor*, TSharedPtr<FJsonObject>>& Rows, const TSharedPtr<FJsonObject>& Reply, double Seconds = 2.0);
 
 // The world axis (0 X, 1 Y, 2 Z) a face normal points along (|Normal[Axis]| > 0.99), or INDEX_NONE for a slanted face.
 int32 McpCoplanarWorldAxis(const FVector& Normal);

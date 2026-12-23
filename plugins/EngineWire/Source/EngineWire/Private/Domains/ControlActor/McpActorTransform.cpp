@@ -82,9 +82,9 @@ bool UEngineWireSubsystem::HandleControlActorSetTransform(
         Entry->SetField(TEXT("placementWarning"), Warning);
       Rows.Add(Moved, Entry);
     }
-    McpCoplanar::AddCoplanarToRows(Rows);
     const int32 Done = Items.Num() - Failures.Num();
     TSharedPtr<FJsonObject> Data = McpHandlerUtils::CreateResultObject();
+    McpCoplanar::AddCoplanarToRows(Rows, Data);
     // report: "failures" keeps the items that failed or look misplaced, as spawn_batch does:
     // scaling forty actors echoed forty transforms back.
     FString Report;

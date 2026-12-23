@@ -90,11 +90,19 @@ bool HandleFixCoplanar(UEngineWireSubsystem* Bridge, const FString& RequestId,
     TMap<FString, FString> Left; // each pair the last pass could not part, and why
     int32 PairsFound = INDEX_NONE;
     int32 Passes = 0;
+    FMcpCoplanarLimit Limit(20.0);
     while (Passes < (bDryRun ? 1 : 4))
     {
-        TArray<FMcpCoplanarPiece> Pieces = CollectPieces(World, NameFilter);
-        PairsFound = PairsFound == INDEX_NONE ? FindVisiblePairs(World, Pieces, true).Num() : PairsFound;
-        TArray<FMcpCoplanarPair> Targets = FindVisiblePairs(World, Pieces, false);
+        FMcpCoplanarLimit* const Within = Passes == 0 ? &Limit : nullptr; // a later pass searches no longer than the first did
+        TArray<FMcpCoplanarPiece> Pieces = CollectPieces(World, NameFilter, nullptr, nullptr, Within);
+        PairsFound = PairsFound == INDEX_NONE ? FindVisiblePairs(World, Pieces, true, Within).Num() : PairsFound;
+        TArray<FMcpCoplanarPair> Targets = FindVisiblePairs(World, Pieces, false, Within);
+        if (Limit.bOver) // a move planned on part of the faces can end in the plane of one not read
+        {
+            Bridge->SendAutomationError(Socket, RequestId, TEXT("Nothing was moved: comparing the faces takes longer than 20 s here. Name fewer actors with nameFilter."),
+                                        TEXT("TIMEOUT"));
+            return true;
+        }
         PrepareParts(Pieces, Targets, PinnedBlueprints);
         if (Targets.Num() == 0)
         {

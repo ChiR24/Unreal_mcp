@@ -379,6 +379,6 @@ inline void McpDescribeActorPlacement(const FString &RequestId, AActor *Actor, c
     McpPlacement::DescribePlacement(Actor, Data);
     TMap<AActor *, TSharedPtr<FJsonObject>> Row;
     Row.Add(Actor, Data);
-    McpCoplanar::AddCoplanarToRows(Row);
+    McpCoplanar::AddCoplanarToRows(Row, Data);
   }
 }

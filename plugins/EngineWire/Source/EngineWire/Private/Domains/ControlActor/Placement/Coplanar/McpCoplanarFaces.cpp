@@ -71,7 +71,7 @@ bool FacesInOnePlane(const FMcpCoplanarFace& A, const FMcpCoplanarFace& B, FMcpC
 }
 
 TArray<FMcpCoplanarPiece> CollectPieces(UWorld* World, const FString& NameFilter, const TArray<AActor*>* Focus,
-                                        FString* OutNote)
+                                        FString* OutNote, FMcpCoplanarLimit* Limit)
 {
     TArray<FMcpCoplanarPiece> Pieces;
     FMcpRegionCache Regions;
@@ -101,7 +101,7 @@ TArray<FMcpCoplanarPiece> CollectPieces(UWorld* World, const FString& NameFilter
     { return !Focus || Near.ContainsByPredicate([&Bounds](const FBox& Box) { return Box.Intersect(Bounds); }); };
     int32 Owner = 0;
     int32 InstancesLeft = 0;
-    for (TActorIterator<AActor> It(World); It; ++It)
+    for (TActorIterator<AActor> It(World); It && !FMcpCoplanarLimit::IsOver(Limit); ++It)
     {
         AActor* Actor = *It;
         // A path-restricted caller is shown only actors in levels inside its prefixes, here as in every listing.
@@ -116,7 +116,7 @@ TArray<FMcpCoplanarPiece> CollectPieces(UWorld* World, const FString& NameFilter
         const int32 First = Pieces.Num();
         for (const UStaticMeshComponent* Component : Components)
         {
-            if (!McpCoplanarDrawnInView(Component) || !IsNear(Component->Bounds.GetBox()))
+            if (!McpCoplanarDrawnInView(Component) || !IsNear(Component->Bounds.GetBox()) || FMcpCoplanarLimit::IsOver(Limit))
             {
                 continue;
             }
@@ -141,7 +141,7 @@ TArray<FMcpCoplanarPiece> CollectPieces(UWorld* World, const FString& NameFilter
                     InstancesLeft += Count;
                     continue;
                 }
-                for (int32 Instance = 0; Instance < Count; ++Instance)
+                for (int32 Instance = 0; Instance < Count && !FMcpCoplanarLimit::IsOver(Limit); ++Instance)
                 {
                     FTransform Transform;
                     if (!Instanced->GetInstanceTransform(Instance, Transform, true) ||

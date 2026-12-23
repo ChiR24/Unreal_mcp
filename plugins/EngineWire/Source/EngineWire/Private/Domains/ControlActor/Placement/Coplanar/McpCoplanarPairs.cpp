@@ -43,7 +43,7 @@ struct FCellKey
     }
 };
 
-constexpr int32 MaxCellsPerPiece = 64; // a larger piece (the ground under a level) is met by every face in its plane
+constexpr int32 MaxCellsPerPiece = 64; // a larger piece (the ground under a level) is met by every face in its plane, and a plane of fewer faces needs no grid
 
 using FFaceRef = TPair<int32, int32>; // (piece, face)
 
@@ -104,30 +104,37 @@ bool HiddenUnderside(UWorld* World, const FVector& Normal, const FVector& Center
 }
 } // namespace
 
-TArray<FMcpCoplanarPair> FindPairs(const TArray<FMcpCoplanarPiece>& Pieces, bool bBestOnly)
+TArray<FMcpCoplanarPair> FindPairs(const TArray<FMcpCoplanarPiece>& Pieces, bool bBestOnly, FMcpCoplanarLimit* Limit)
 {
     const double Size = CellSizeOf(Pieces);
     TMap<FPlaneKey, TArray<FFaceRef>> Planes;   // plane -> every face in it
-    TMap<FPlaneKey, TArray<FFaceRef>> Oversize; // plane -> the faces of pieces too large for the grid
+    TMap<FPlaneKey, TArray<FFaceRef>> Oversize; // crowded plane -> the faces of pieces too large for the grid
     TMap<FCellKey, TArray<FFaceRef>> Cells;
-    for (int32 Piece = 0; Piece < Pieces.Num(); ++Piece)
+    for (int32 Piece = 0; Piece < Pieces.Num() && !FMcpCoplanarLimit::IsOver(Limit); ++Piece)
     {
-        FIntVector Lo, Hi;
-        const bool bGridded = CellsOf(Pieces[Piece].Bounds.ExpandBy(McpCoplanarPlaneTolerance), Size, Lo, Hi);
         for (int32 Face = 0; Face < Pieces[Piece].Faces.Num(); ++Face)
         {
-            const FPlaneKey Key = KeyOf(Pieces[Piece].Faces[Face]);
-            Planes.FindOrAdd(Key).Emplace(Piece, Face);
-            if (!bGridded)
+            Planes.FindOrAdd(KeyOf(Pieces[Piece].Faces[Face])).Emplace(Piece, Face);
+        }
+    }
+    // The grid is for the crowded planes. A curved mesh has a plane of its own for most of its triangles, and filing each in,
+    // and looking for it in, every cell its piece covers costs far more than reading the few faces of its plane.
+    for (const TPair<FPlaneKey, TArray<FFaceRef>>& Plane : Planes)
+    {
+        for (int32 At = 0; At < Plane.Value.Num() && Plane.Value.Num() > MaxCellsPerPiece && !FMcpCoplanarLimit::IsOver(Limit); ++At)
+        {
+            const FFaceRef& Ref = Plane.Value[At];
+            FIntVector Lo, Hi;
+            if (!CellsOf(Pieces[Ref.Key].Bounds.ExpandBy(McpCoplanarPlaneTolerance), Size, Lo, Hi))
             {
-                Oversize.FindOrAdd(Key).Emplace(Piece, Face);
+                Oversize.FindOrAdd(Plane.Key).Add(Ref);
                 continue;
             }
             for (int32 X = Lo.X; X <= Hi.X; ++X)
                 for (int32 Y = Lo.Y; Y <= Hi.Y; ++Y)
                     for (int32 Z = Lo.Z; Z <= Hi.Z; ++Z)
                     {
-                        Cells.FindOrAdd({Key, FIntVector(X, Y, Z)}).Emplace(Piece, Face);
+                        Cells.FindOrAdd({Plane.Key, FIntVector(X, Y, Z)}).Add(Ref);
                     }
         }
     }
@@ -144,7 +151,7 @@ TArray<FMcpCoplanarPair> FindPairs(const TArray<FMcpCoplanarPiece>& Pieces, bool
         const FBox Reach = A.Bounds.ExpandBy(McpCoplanarPlaneTolerance);
         FIntVector Lo, Hi;
         const bool bGridded = CellsOf(Reach, Size, Lo, Hi);
-        for (int32 FaceA = 0; FaceA < A.Faces.Num(); ++FaceA)
+        for (int32 FaceA = 0; FaceA < A.Faces.Num() && !FMcpCoplanarLimit::IsOver(Limit); ++FaceA)
         {
             Met.Reset();
             const auto Consider = [&](const FFaceRef& Ref)
@@ -157,7 +164,7 @@ TArray<FMcpCoplanarPair> FindPairs(const TArray<FMcpCoplanarPiece>& Pieces, bool
                 }
                 bool bMet = false;
                 Met.Add(Ref, &bMet);
-                if (bMet)
+                if (bMet || FMcpCoplanarLimit::IsOver(Limit)) // the comparison below reads every triangle of both
                 {
                     return;
                 }
@@ -209,7 +216,7 @@ TArray<FMcpCoplanarPair> FindPairs(const TArray<FMcpCoplanarPiece>& Pieces, bool
                 {
                     continue;
                 }
-                if (!bGridded)
+                if (!bGridded || InPlane->Num() <= MaxCellsPerPiece)
                 {
                     for (const FFaceRef& Ref : *InPlane)
                     {
@@ -241,23 +248,24 @@ TArray<FMcpCoplanarPair> FindPairs(const TArray<FMcpCoplanarPiece>& Pieces, bool
     return Pairs;
 }
 
-TArray<FMcpCoplanarPair> FindVisiblePairs(UWorld* World, const TArray<FMcpCoplanarPiece>& Pieces, bool bBestOnly)
+TArray<FMcpCoplanarPair> FindVisiblePairs(UWorld* World, const TArray<FMcpCoplanarPiece>& Pieces, bool bBestOnly, FMcpCoplanarLimit* Limit)
 {
-    TArray<FMcpCoplanarPair> Pairs = FindPairs(Pieces, bBestOnly);
+    TArray<FMcpCoplanarPair> Pairs = FindPairs(Pieces, bBestOnly, Limit);
     Pairs.RemoveAll([World, &Pieces](const FMcpCoplanarPair& Pair)
     { return HiddenUnderside(World, Pair.Normal, Pair.PatchCenter, Pieces[Pair.Piece].Actor, Pieces[Pair.Other].Actor); });
     return Pairs;
 }
 
-TArray<FMcpCoplanarHit> FindCoplanarFaces(UWorld* World, const FString& NameFilter, const TArray<AActor*>* Focus, FString* OutNote)
+TArray<FMcpCoplanarHit> FindCoplanarFaces(UWorld* World, const FString& NameFilter, const TArray<AActor*>* Focus, FString* OutNote,
+                                          FMcpCoplanarLimit* Limit)
 {
     TArray<FMcpCoplanarHit> Hits;
     if (!World)
     {
         return Hits;
     }
-    const TArray<FMcpCoplanarPiece> Pieces = CollectPieces(World, NameFilter, Focus, OutNote);
-    for (const FMcpCoplanarPair& Pair : FindVisiblePairs(World, Pieces, true))
+    const TArray<FMcpCoplanarPiece> Pieces = CollectPieces(World, NameFilter, Focus, OutNote, Limit);
+    for (const FMcpCoplanarPair& Pair : FindVisiblePairs(World, Pieces, true, Limit))
     {
         FMcpCoplanarHit& Hit = Hits.AddDefaulted_GetRef();
         Hit.Actor = Pieces[Pair.Piece].Actor;

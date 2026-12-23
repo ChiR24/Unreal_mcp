@@ -4,6 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Domains/ControlActor/McpActorSupport.h"
+#include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -102,9 +103,33 @@ bool FMcpCoplanarNearTest::RunTest(const FString& Parameters)
         McpDescribeActorPlacement(TEXT("CoplanarNear"), Moved, Reply);
         TestEqual(bPlay ? TEXT("a move in a running game is not judged") : TEXT("a move in the editor's level is"), Reply->HasField(TEXT("coplanarFaces")), !bPlay);
         const TMap<AActor*, TSharedPtr<FJsonObject>> Rows = {{Moved, MakeShared<FJsonObject>()}};
-        TestEqual(TEXT("nor is one of several"), AddCoplanarToRows(Rows) > 0, !bPlay);
+        TestEqual(TEXT("nor is one of several"), AddCoplanarToRows(Rows, Reply) > 0, !bPlay);
     }
     World->WorldType = EWorldType::Editor;
+
+    // Out of time it ends, and says so.
+    FMcpCoplanarLimit Spent(-1.0);
+    TestEqual(TEXT("out of time no more pieces are read"), CollectPieces(World, FString(), nullptr, nullptr, &Spent).Num(), 0);
+    TestEqual(TEXT("nor any compared"), FindPairs(Pieces, false, &Spent).Num(), 0);
+    const TSharedPtr<FJsonObject> Late = MakeShared<FJsonObject>();
+    AddCoplanarToRows({{Moved, MakeShared<FJsonObject>()}}, Late, -1.0);
+    TestTrue(TEXT("and the reply tells it"), Spent.bOver && Late->HasField(TEXT("warnings")));
+
+    // What a call moved is judged; what the opening of a level made anew is not.
+    for (const bool bOpened : {false, true})
+    {
+        McpChangeWatch::Begin(TEXT("CoplanarNear"));
+        Moved->Modify();
+        Moved->AddActorWorldOffset(FVector(0.0, 1.0, 0.0));
+        if (bOpened)
+        {
+            FEditorDelegates::OnMapOpened.Broadcast(FString(), true);
+        }
+        const TSharedPtr<FJsonObject> Reply = MakeShared<FJsonObject>();
+        McpChangeWatch::AddWarnings(TEXT("CoplanarNear"), Reply);
+        McpChangeWatch::End();
+        TestEqual(bOpened ? TEXT("an opened level is no change of the call") : TEXT("a moved actor is judged"), Reply->HasField(TEXT("warnings")), !bOpened);
+    }
 
     World->DestroyWorld(false);
     return true;

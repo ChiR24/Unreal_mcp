@@ -2,6 +2,7 @@
 
 #include "Domains/ControlActor/Placement/Coplanar/McpCoplanarFaces.h"
 #include "Foundation/Diagnostics/McpSlowPhase.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsResponses.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsTransforms.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 
@@ -58,8 +59,9 @@ TArray<FMcpCoplanarReport> ReportCoplanarFaces(UWorld* World, const FString& Nam
 {
     TArray<FMcpCoplanarReport> Reports;
     TMap<const AActor*, int32> ByActor;
+    FMcpCoplanarLimit Limit(20.0);
     // Hits come largest overlap first, so an actor's first hit is its worst.
-    for (const FMcpCoplanarHit& Hit : FindCoplanarFaces(World, NameFilter, nullptr, OutNote))
+    for (const FMcpCoplanarHit& Hit : FindCoplanarFaces(World, NameFilter, nullptr, OutNote, &Limit))
     {
         const int32* Existing = ByActor.Find(Hit.Actor);
         FMcpCoplanarReport& Report = Existing ? Reports[*Existing] : Reports.AddDefaulted_GetRef();
@@ -94,10 +96,15 @@ TArray<FMcpCoplanarReport> ReportCoplanarFaces(UWorld* World, const FString& Nam
         Report.Faces.Add(MakeShared<FJsonValueObject>(Face));
     }
     Reports.Sort([](const FMcpCoplanarReport& A, const FMcpCoplanarReport& B) { return A.Severity > B.Severity; });
+    if (Limit.bOver && OutNote)
+    {
+        *OutNote += FString::Printf(TEXT("%sThe search for faces in one plane ended after %.0f s, before it had compared them all: ask for a few actors at a time with nameFilter."),
+                                    OutNote->IsEmpty() ? TEXT("") : TEXT(" "), Limit.Seconds);
+    }
     return Reports;
 }
 
-int32 AddCoplanarToRows(const TMap<AActor*, TSharedPtr<FJsonObject>>& Rows)
+int32 AddCoplanarToRows(const TMap<AActor*, TSharedPtr<FJsonObject>>& Rows, const TSharedPtr<FJsonObject>& Reply, double Seconds)
 {
     int32 Warned = 0;
     // The actors one call placed all stand in one world.
@@ -109,7 +116,8 @@ int32 AddCoplanarToRows(const TMap<AActor*, TSharedPtr<FJsonObject>>& Rows)
     TArray<AActor*> Placed;
     Rows.GetKeys(Placed);
     const FMcpSlowPhase Timed(FString::Printf(TEXT("comparing the faces of %d actor(s) with those around them"), Placed.Num()));
-    for (const FMcpCoplanarHit& Hit : FindCoplanarFaces(World, FString(), &Placed))
+    FMcpCoplanarLimit Limit(Seconds);
+    for (const FMcpCoplanarHit& Hit : FindCoplanarFaces(World, FString(), &Placed, nullptr, &Limit))
     {
         for (int32 Side = 0; Side < 2; ++Side)
         {
@@ -159,6 +167,11 @@ int32 AddCoplanarToRows(const TMap<AActor*, TSharedPtr<FJsonObject>>& Rows)
             }
             (*Row)->SetStringField(TEXT("placementWarning"), Warning);
         }
+    }
+    if (Limit.bOver)
+    {
+        McpHandlerUtils::AppendWarning(Reply, FString::Printf(TEXT("Faces in one plane (z-fighting) were looked for during %.0f s only, not on all of the %d actor(s) this "
+            "call changed: control_actor audit_placement with a nameFilter and kinds [\"coplanar\"] looks longer."), Seconds, Placed.Num()));
     }
     return Warned;
 }

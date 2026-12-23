@@ -128,13 +128,16 @@ TSharedPtr<FJsonObject> Audit(UWorld* World, AActor* Actor, const FBuiltLayout& 
     if (GetJsonBoolField(Payload, TEXT("coplanar"), true))
     {
         TArray<AActor*> Focus{Actor};
-        const TArray<McpCoplanar::FMcpCoplanarHit> Hits = McpCoplanar::FindCoplanarFaces(World, FString(), &Focus);
+        McpCoplanar::FMcpCoplanarLimit Limit(20.0);
+        const TArray<McpCoplanar::FMcpCoplanarHit> Hits = McpCoplanar::FindCoplanarFaces(World, FString(), &Focus, nullptr, &Limit);
         for (const McpCoplanar::FMcpCoplanarHit& Hit : Hits)
         {
             Violation(TEXT("coplanar"), FString::Printf(TEXT("%s and %s, %.0f cm2 on one plane"), *Hit.Component, *Hit.OtherComponent, Hit.OverlapArea));
         }
         Rules->SetObjectField(TEXT("coplanar"), Rule(Hits.Num(), Layout.Instances));
+        Rules->GetObjectField(TEXT("coplanar"))->SetBoolField(TEXT("complete"), !Limit.bOver);
         Failed += Hits.Num();
+        Unjudged += Limit.bOver ? 1 : 0; // its faces were compared for 20 s, not all of them
     }
     const TSharedPtr<FJsonObject>* Asked = nullptr;
     if (Payload->TryGetObjectField(TEXT("reach"), Asked) && Asked)

@@ -32,7 +32,7 @@ struct FWatchBefore
     uint32 Drawn = 0;
 };
 
-constexpr int32 WatchMaxChecked = 64; // each placement check walks the level once
+constexpr int32 WatchMaxChecked = 64;
 constexpr int32 WatchMaxListed = 12;
 
 FString GWatchRequestId;
@@ -43,6 +43,7 @@ TSet<const AActor*> GWatchReported; // compared, never read: a request does not 
 TMap<FString, FWatchBefore> GWatchCopies;
 FDelegateHandle GWatchModifiedHandle;
 FDelegateHandle GWatchAddedHandle;
+FDelegateHandle GWatchOpenedHandle;
 
 // Editor-level actors only: a play world is thrown away when play stops, and its game spawns its own actors. A
 // Blueprint compile respawns every placed instance (GIsReinstancing) and a child actor is respawned with its parent's
@@ -140,6 +141,9 @@ void Begin(const FString& RequestId)
     // went unseen by this one. The set only spares listeners a repeat notice within a frame; clearing it costs one.
     FCoreUObjectDelegates::ObjectsModifiedThisFrame.Empty();
     GWatchModifiedHandle = FCoreUObjectDelegates::OnObjectModified.AddStatic(&WatchOnModified);
+    // Opening a level makes its Blueprint actors anew and fixes others up: the call placed none of them, and 64 of a level of
+    // instanced walls took two minutes to compare with those around them. The event comes last in LoadMap.
+    GWatchOpenedHandle = FEditorDelegates::OnMapOpened.AddLambda([](const FString&, bool) { GWatchTouched.Reset(); GWatchCopies.Reset(); });
     if (GEngine)
     {
         GWatchAddedHandle = GEngine->OnLevelActorAdded().AddStatic(&WatchOnAdded);
@@ -155,8 +159,10 @@ void End()
     {
         GEngine->OnLevelActorAdded().Remove(GWatchAddedHandle);
     }
+    FEditorDelegates::OnMapOpened.Remove(GWatchOpenedHandle);
     GWatchModifiedHandle.Reset();
     GWatchAddedHandle.Reset();
+    GWatchOpenedHandle.Reset();
     GWatchTouched.Reset();
     GWatchCopies.Reset();
     GWatchReported.Reset();
@@ -190,8 +196,10 @@ void AddWarnings(const FString& RequestId, const TSharedPtr<FJsonObject>& Result
     TArray<FString> Content;
     TSet<const AActor*> Doubled; // named as another's twin: one warning covers the pair
     TArray<AActor*> Checked; // and given the engine's own Map Check, so its findings on what changed are said too
-    int32 Changed = 0;
-    TArray<FString> Unchecked; // the first few past the cap, by name, so a check of them can name them
+    int32 Changed = 0, Skipped = 0;
+    // Whether an actor stands inside another is asked of all their triangles, filed anew after a load: half a second each among dense props.
+    const double Until = FPlatformTime::Seconds() + 5.0;
+    TArray<FString> Unchecked; // the first few past the cap or the time, by name, so a check of them can name them
     // Where it stands is judged when it moved, what it shows when that changed: a new material alone repeats no placement.
     const auto Consider = [&](AActor* Actor, const FWatchBefore& Before) {
         uint32 Where = 0, Drawn = 0;
@@ -206,8 +214,9 @@ void AddWarnings(const FString& RequestId, const TSharedPtr<FJsonObject>& Result
         {
             return; // renamed, tagged, foldered: nothing it shows or where it stands moved
         }
-        if (++Changed > WatchMaxChecked)
+        if (++Changed > WatchMaxChecked || FPlatformTime::Seconds() > Until)
         {
+            ++Skipped;
             if (Unchecked.Num() < 8) Unchecked.Add(McpActorRef(Actor));
             return;
         }
@@ -248,7 +257,7 @@ void AddWarnings(const FString& RequestId, const TSharedPtr<FJsonObject>& Result
         }
     }
     McpLevelHandlers::MapCheckActors(Checked, Content);
-    McpCoplanar::AddCoplanarToRows(Rows);
+    McpCoplanar::AddCoplanarToRows(Rows, Result);
     TArray<FString> Found;
     for (const TPair<AActor*, TSharedPtr<FJsonObject>>& Row : Rows)
     {
@@ -260,7 +269,7 @@ void AddWarnings(const FString& RequestId, const TSharedPtr<FJsonObject>& Result
     }
     const bool bPlacement = Found.Num() > 0;
     Found.Append(Content);
-    if (Found.Num() == 0 && Changed <= WatchMaxChecked)
+    if (Found.Num() == 0 && Skipped == 0)
     {
         return;
     }
@@ -273,10 +282,10 @@ void AddWarnings(const FString& RequestId, const TSharedPtr<FJsonObject>& Result
     {
         Unsaid.Add(FString::Printf(TEXT("%d more problem(s) like these on the actors this call changed"), Found.Num() - WatchMaxListed));
     }
-    if (Changed > WatchMaxChecked)
+    if (Skipped > 0)
     {
-        Unsaid.Add(FString::Printf(TEXT("%d of the %d actors it changed were not checked (%s%s)"), Changed - WatchMaxChecked, Changed,
-            *FString::Join(Unchecked, TEXT(", ")), Changed - WatchMaxChecked > Unchecked.Num() ? TEXT(", ...") : TEXT("")));
+        Unsaid.Add(FString::Printf(TEXT("%d of the %d actors it changed were not checked (%s%s)"), Skipped, Changed,
+            *FString::Join(Unchecked, TEXT(", ")), Skipped > Unchecked.Num() ? TEXT(", ...") : TEXT("")));
     }
     if (Unsaid.Num() > 0)
     {

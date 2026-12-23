@@ -46,7 +46,7 @@ export const BUILDING_RECORDS: readonly CapabilityRecordSource[] = [
     outputProps: {
       verdict: str('pass, fail or inconclusive.'), actorName: str('The building.'), instances: int('Instances read.'), pieces: int('Distinct meshes.'),
       grid: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'Cells the building spans, {x, y, z}.' },
-      rules: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'Each rule {checked, failed}; reach as [{to, status: reachable, unreachable or no_surface}].' },
+      rules: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'Each rule {checked, failed}; coplanar also complete, false when its faces were compared for 20 s and not all of them (verdict inconclusive); reach as [{to, status: reachable, unreachable or no_surface}].' },
       violations: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: '{rule, where}.' }, description: 'At most 50.' },
       seconds: num('Time the call took.'),
     },

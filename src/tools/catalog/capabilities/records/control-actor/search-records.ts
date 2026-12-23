@@ -354,7 +354,7 @@ export const SEARCH_RECORDS: readonly CapabilityRecordSource[] = [
           reason: { type: 'string', description: 'Why the sweep was full: the first in this level, full requested, an asset edited, undo or redo, a level added or removed, a caller held to paths.' },
         },
       },
-      coplanarNote: { type: 'string', description: 'Present when part of the level was not checked for coplanar faces: instanced meshes of more than 4096 instances (foliage, scatter).' },
+      coplanarNote: { type: 'string', description: 'Present when part of the level was not checked for coplanar faces: instanced meshes of more than 4096 instances (foliage, scatter), or the search ended after 20 s.' },
       blueprintPath: { type: 'string', description: 'With blueprintPath: the Blueprint whose parts were measured.' },
       groundZ: { type: 'number', description: 'With blueprintPath: the ground the parts were measured against (the capsule bottom of the preview instance); absent when the root is not a capsule.' },
     },
