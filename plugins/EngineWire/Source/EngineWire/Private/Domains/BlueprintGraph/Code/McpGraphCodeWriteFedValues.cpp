@@ -15,6 +15,7 @@
 #include "K2Node_CustomEvent.h"
 #include "K2Node_Select.h"
 #include "Kismet/KismetMathLibrary.h"
+#include "Kismet2/KismetEditorUtilities.h"
 
 namespace McpGraphCode
 {
@@ -214,6 +215,12 @@ UEdGraphNode* ComponentEvent(UBlueprint* Blueprint, UEdGraph* Graph, const FStri
     if (!Delegate || !Delegate->HasAnyPropertyFlags(CPF_BlueprintAssignable))
     {
         return nullptr;
+    }
+    // The one the Blueprint has already, on any page, as an ordinary event's spawner gives it: a second node binds as well,
+    // so a button's click ran twice.
+    if (const UK2Node_ComponentBoundEvent* Bound = FKismetEditorUtilities::FindBoundEventForComponent(Blueprint, Delegate->GetFName(), Property->GetFName()))
+    {
+        return const_cast<UK2Node_ComponentBoundEvent*>(Bound);
     }
     FGraphNodeCreator<UK2Node_ComponentBoundEvent> Creator(*Graph);
     UK2Node_ComponentBoundEvent* Node = Creator.CreateNode(false);

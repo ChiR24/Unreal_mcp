@@ -167,6 +167,35 @@ bool FMcpGraphCodeLiteralsTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpGraphCodeEventElsewhereTest, "EngineWire.BlueprintGraph.Code.EventElsewhere",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A component's event the Blueprint has on another page is named there, as any other event is: made a second time, both nodes
+// were bound and the event ran twice.
+bool FMcpGraphCodeEventElsewhereTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    using namespace McpGraphCodeWriteCases;
+    FScratch Scratch;
+    if (!TestNotNull(TEXT("an Actor Blueprint with an event graph"), Scratch.Events))
+    {
+        return false;
+    }
+    UEdGraph* Page = FBlueprintEditorUtils::CreateNewGraph(Scratch.Blueprint, TEXT("Fights"), UEdGraph::StaticClass(), UEdGraphSchema_K2::StaticClass());
+    FBlueprintEditorUtils::AddUbergraphPage(Scratch.Blueprint, Page);
+    USimpleConstructionScript* Components = Scratch.Blueprint->SimpleConstructionScript;
+    Components->AddNode(Components->CreateNode(USphereComponent::StaticClass(), TEXT("Zone")));
+    Scratch.List();
+    const FString Code = TEXT("(event OnComponentBeginOverlap(Zone)\n  (Development|PrintString \"in\"))");
+    TestEqual(TEXT("the event is written on the page Fights"), WriteInto(Scratch.Blueprint, Page, Code), FString());
+    const FString Refused = WriteInto(Scratch.Blueprint, Scratch.Events, Code);
+    TestTrue(FString::Printf(TEXT("on the first page it is refused, naming where it is (%s)"), *Refused), Refused.Contains(TEXT("graphName Fights")));
+    TArray<UK2Node_ComponentBoundEvent*> Bound;
+    FBlueprintEditorUtils::GetAllNodesOfClass(Scratch.Blueprint, Bound);
+    TestEqual(TEXT("one node is bound to it"), Bound.Num(), 1);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpGraphCodeLevelBlueprintTest, "EngineWire.BlueprintGraph.Code.LevelBlueprint",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 

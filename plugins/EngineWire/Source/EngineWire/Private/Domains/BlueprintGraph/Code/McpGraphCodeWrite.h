@@ -154,9 +154,9 @@ TArray<UEdGraphPin*> DataPins(UEdGraphNode* Node, bool bInputs);
 UEdGraphPin* DataPin(UEdGraphNode* Node, bool bInput, const TCHAR* Name);
 /** A Select's option pin, its index aside (McpGraphCodeWriteFedValues.cpp). */
 bool IsSelectOption(const UEdGraphPin* Pin);
-/** The event node of one of Blueprint's components or widgets, made from the id the reader prints for it
- *  (AddEvent|OnClicked(PlayButton)): the menu offers it only while that component is selected. Null when TypeId names none
- *  (McpGraphCodeWriteFedValues.cpp). */
+/** The event node of one of Blueprint's components or widgets, by the id the reader prints for it
+ *  (AddEvent|OnClicked(PlayButton)): the one the Blueprint has, on any page, else a new one in Graph. The menu offers it only
+ *  while that component is selected. Null when TypeId names none (McpGraphCodeWriteFedValues.cpp). */
 UEdGraphNode* ComponentEvent(UBlueprint* Blueprint, UEdGraph* Graph, const FString& TypeId);
 /** The math library function the reader's id names (Utilities|Name|NotEqual(Name), Math|Vector|vector*float), null when it
  *  names none, and a call of it: the menu shows a typed operator only as the one that stands for all its types
