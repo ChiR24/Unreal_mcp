@@ -122,6 +122,25 @@ bool FMcpModernProtocolConsentTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("the question names the call and its target"),
 			Message.Contains(TEXT("control_actor.delete")) && Message.Contains(TEXT("actorName=Crate_01")));
 		State = First.Ask->GetStringField(TEXT("requestState"));
+
+		// A script's consent is about its list: the user reads what it names, and how many names did not fit.
+		const auto Asked = [](const FString& Listed)
+		{
+			const TCHAR* const Script = TEXT("system_control.run_script");
+			const FOutcome Out = Resolve(TEXT("p1"), Script, TEXT("elevated"), Script, ParseModernJson(FString::Printf(
+				TEXT("{\"script\":\"(return 1)\",\"maxSteps\":5,\"destructive\":[%s]}"), *Listed)));
+			return Out.Ask.IsValid() ? Out.Ask->GetObjectField(TEXT("inputRequests"))->GetObjectField(TEXT("consent"))
+				->GetObjectField(TEXT("params"))->GetStringField(TEXT("message")) : FString();
+		};
+		const FString Two = Asked(TEXT("\"asset.delete\",\"control_actor.delete\""));
+		TestTrue(TEXT("a script's question names the steps it lists, beside its scalars"),
+			Two.Contains(TEXT("destructive=asset.delete, control_actor.delete")) && Two.Contains(TEXT("maxSteps=5")));
+		FString Many = TEXT("\"asset.delete\"");
+		for (int32 At = 0; At < 40; ++At)
+		{
+			Many += TEXT(",\"control_actor.delete\"");
+		}
+		TestTrue(TEXT("a long list says how many it leaves out"), Asked(Many).Contains(TEXT(" more")));
 	}
 
 	const auto Retry = [&](const FString& RetryState, const TSharedPtr<FJsonObject>& Responses, const TCHAR* Principal,

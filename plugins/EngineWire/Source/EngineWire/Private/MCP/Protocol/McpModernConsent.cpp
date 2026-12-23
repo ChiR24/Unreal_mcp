@@ -38,7 +38,24 @@ FString Sign(const FString& Principal, const FString& Digest, const FString& Pay
     return Hex;
 }
 
-// What the call is about to touch, for the question: its scalar arguments, shortened.
+// A list's names, as many as fit; what the question leaves out, it says it leaves out.
+FString DescribeNames(const TArray<FString>& Names)
+{
+    FString Out;
+    for (int32 At = 0; At < Names.Num(); ++At)
+    {
+        const FString Name = Names[At].Left(80);
+        if (At > 0 && Out.Len() + Name.Len() > 300)
+        {
+            return Out + FString::Printf(TEXT(" and %d more"), Names.Num() - At);
+        }
+        Out += At > 0 ? TEXT(", ") + Name : Name;
+    }
+    return Out;
+}
+
+// What the call is about to touch, for the question: its scalar arguments, shortened, and the names in its lists (what a
+// script may run in destructive, the assets of a bulk delete).
 FString DescribeArguments(const TSharedPtr<FJsonObject>& Arguments)
 {
     TArray<FString> Parts;
@@ -47,13 +64,18 @@ FString DescribeArguments(const TSharedPtr<FJsonObject>& Arguments)
         for (const auto& Pair : Arguments->Values)
         {
             const FString Key = McpJsonKey(Pair.Key);
-            FString Text;
-            if (Key == TEXT("action") || Key == TEXT("subAction") || !Pair.Value.IsValid() ||
-                !Pair.Value->TryGetString(Text))
+            if (Key == TEXT("action") || Key == TEXT("subAction") || !Pair.Value.IsValid())
             {
                 continue;
             }
-            Parts.Add(FString::Printf(TEXT("%s=%s"), *Key, *Text.Left(80)));
+            FString Text;
+            const bool bScalar = Pair.Value->TryGetString(Text);
+            Text = bScalar ? Text.Left(80) : DescribeNames(McpHandlerUtils::GetStringArrayField(Arguments, Key));
+            if (!bScalar && Text.IsEmpty())
+            {
+                continue; // an object, or a list of them
+            }
+            Parts.Add(FString::Printf(TEXT("%s=%s"), *Key, *Text));
             if (Parts.Num() == 6)
             {
                 break;
