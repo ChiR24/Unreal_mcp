@@ -1,4 +1,5 @@
 #include "Domains/BlueprintGraph/Lint/McpBPLintRules.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPEveryRun.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -100,8 +101,7 @@ void DropLintBlueprint(UBlueprint* Blueprint, UPackage* Package)
 {
     if (Blueprint)
     {
-        Blueprint->ClearFlags(RF_Standalone | RF_Public);
-        Blueprint->MarkAsGarbage();
+        McpLetGoBlueprint(Blueprint);
     }
     Package->MarkAsGarbage();
 }

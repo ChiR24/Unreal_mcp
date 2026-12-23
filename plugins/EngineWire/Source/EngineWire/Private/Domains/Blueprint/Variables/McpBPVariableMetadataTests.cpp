@@ -10,6 +10,7 @@
 #include "Engine/Blueprint.h"
 #include "Engine/BlueprintGeneratedClass.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "GameFramework/Actor.h"
 #include "Kismet2/BlueprintEditorUtils.h"
@@ -69,8 +70,7 @@ bool FMcpVariableMetadataTest::RunTest(const FString &Parameters) {
   TestEqual(TEXT("a replication key is refused"), Refused.ErrorCode, FString(TEXT("INVALID_ARGUMENT")));
   TestTrue(TEXT("naming what sets it"), Refused.Message.Contains(TEXT("configure_replication")));
 
-  Blueprint->ClearFlags(RF_Standalone | RF_Public);
-  Blueprint->MarkAsGarbage();
+  McpLetGoBlueprint(Blueprint);
   Package->ClearDirtyFlag();
   Package->MarkAsGarbage();
   return true;

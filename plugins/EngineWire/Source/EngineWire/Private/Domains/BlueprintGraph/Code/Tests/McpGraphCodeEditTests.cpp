@@ -9,6 +9,7 @@
 #include "Editor.h"
 #include "Engine/BlueprintGeneratedClass.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/McpCapabilityPrincipal.h"
@@ -172,8 +173,7 @@ bool FMcpGraphCodeEditsTest::RunTest(const FString& Parameters)
              !Missing.bSuccess && Missing.Message.Contains(Events->GetName()) && Missing.Message.Contains(TEXT("Custom|Open")));
 
     FBlueprintActionDatabase::Get().ClearAssetActions(Blueprint);
-    Blueprint->ClearFlags(RF_Public | RF_Standalone);
-    Blueprint->MarkAsGarbage();
+    McpLetGoBlueprint(Blueprint);
     Package->MarkAsGarbage();
     return true;
 }

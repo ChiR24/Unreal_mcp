@@ -6,6 +6,7 @@
 #include "Domains/Debug/WriteContracts/McpWriteContractsTypes.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "EdGraph/EdGraph.h"
 #include "EdGraphSchema_K2.h"
 #include "Engine/Blueprint.h"
@@ -48,7 +49,7 @@ bool FMcpWriteUnreachedTest::RunTest(const FString& Parameters)
         Then->MakeLinkTo(Print->GetExecPin());
         TestEqual(TEXT("wired from an event, it runs"), McpWriteContracts::UnreachedNodes(*Blueprint), 0);
     }
-    Blueprint->MarkAsGarbage();
+    McpLetGoBlueprint(Blueprint);
     return true;
 }
 #endif

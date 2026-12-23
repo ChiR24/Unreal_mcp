@@ -3,6 +3,7 @@
 #include "Domains/SystemControl/Reload/McpReloadOracle.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Engine/Blueprint.h"
 #include "Engine/BlueprintGeneratedClass.h"
 #include "GameFramework/Actor.h"
@@ -68,7 +69,7 @@ bool FMcpReloadOracleTest::RunTest(const FString&)
 		AddError(FString::Printf(TEXT("cannot set the time of %s"), *File));
 	}
 
-	Blueprint->MarkAsGarbage();
+	McpLetGoBlueprint(Blueprint.Get());
 	Old->MarkAsGarbage();
 	Newer->MarkAsGarbage();
 	return true;

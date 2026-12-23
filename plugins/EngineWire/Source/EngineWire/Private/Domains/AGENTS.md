@@ -90,6 +90,7 @@ Enforced by Vitest source-contract tests that read C++ text and fail CI (`tests/
 | `UEditorAssetLibrary::DeleteDirectory` | `McpSafeDeleteFolder` |
 | `ANY_PACKAGE` | modern `nullptr` / project lookup |
 | `TargetGraph->RemoveNode` | `RemoveNiagaraGraphNodeSafely` |
+| `Blueprint->MarkAsGarbage()`, tests included | `McpLetGoBlueprint`: its class outlives it, and the collector crashed on the pointer it had emptied |
 | `GenerateFullEnumName` | `GetIndexByValue` + `HasMetaData("Hidden")` |
 | Writing to the socket (`FMcpBridgeWebSocket::Send`) from a handler | `SendAutomationResponse` / `SendAutomationError`; `BroadcastAutomationEvent` for an event |
 | Leaf handler emits "Unknown <X> subAction" | return `false`; let the dispatcher own it |

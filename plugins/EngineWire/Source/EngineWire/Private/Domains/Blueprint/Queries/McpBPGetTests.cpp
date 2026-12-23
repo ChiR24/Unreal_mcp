@@ -11,6 +11,7 @@
 #include "Engine/Blueprint.h"
 #include "Engine/BlueprintGeneratedClass.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "GameFramework/Actor.h"
 #include "Kismet2/BlueprintEditorUtils.h"
@@ -69,8 +70,7 @@ bool FMcpBlueprintReadPropertyTest::RunTest(const FString &Parameters) {
   TestTrue(TEXT("and a component's default"), Read(TEXT("DefaultSceneRoot.bVisible"))->Type == EJson::Boolean);
 
   FAssetRegistryModule::AssetDeleted(Blueprint);
-  Blueprint->ClearFlags(RF_Standalone | RF_Public);
-  Blueprint->MarkAsGarbage();
+  McpLetGoBlueprint(Blueprint);
   Package->ClearDirtyFlag();
   Package->MarkAsGarbage();
   return true;

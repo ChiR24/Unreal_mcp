@@ -6,6 +6,7 @@
 #include "Editor.h"
 #include "EngineWireSubsystem.h"
 #include "Engine/BlueprintGeneratedClass.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Foundation/Blueprint/McpBlueprintUtils.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "GameFramework/Actor.h"
@@ -119,8 +120,7 @@ bool FMcpBPGraphMemberStepTest::RunTest(const FString& Parameters)
 
     for (UBlueprint* Blueprint : {Door, Board, Tile})
     {
-        Blueprint->ClearFlags(RF_Public | RF_Standalone);
-        Blueprint->MarkAsGarbage();
+        McpLetGoBlueprint(Blueprint);
         Blueprint->GetPackage()->MarkAsGarbage();
     }
     return true;

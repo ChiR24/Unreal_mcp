@@ -1,6 +1,7 @@
 #include "Domains/BlueprintGraph/Code/McpGraphCodeWrite.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "EdGraph/EdGraph.h"
@@ -151,7 +152,7 @@ bool FMcpGraphCodePlanTest::RunTest(const FString& Parameters)
              Code.Contains(TEXT("(event ") + Entry) && !Code.Contains(TEXT("Custom|") + Entry));
     // The Blueprint with its package: left alive and dirty, the next Play In Editor compiled it first, and a test that
     // started Play failed for a fixture it never made.
-    Blueprint->MarkAsGarbage();
+    McpLetGoBlueprint(Blueprint);
     Package->MarkAsGarbage();
     return true;
 }

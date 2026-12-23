@@ -3,6 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Core/Security/McpPrequeueGate.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "EdGraph/EdGraph.h"
 #include "Editor.h"
 #include "Engine/Blueprint.h"
@@ -45,9 +46,8 @@ bool FMcpScriptRollbackTest::RunTest(const FString& Parameters)
     ON_SCOPE_EXIT
     {
         McpPrequeueGate::ForgetRequestPrincipal(Id);
-        Blueprint->ClearFlags(RF_Public | RF_Standalone);
         Package->SetDirtyFlag(false);
-        Blueprint->MarkAsGarbage();
+        McpLetGoBlueprint(Blueprint);
         Package->MarkAsGarbage();
         IFileManager::Get().DeleteDirectory(*FPaths::GetPath(FPackageName::LongPackageNameToFilename(Path)), false, true);
     };

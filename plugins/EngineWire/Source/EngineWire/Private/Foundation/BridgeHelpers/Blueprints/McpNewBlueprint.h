@@ -24,3 +24,15 @@ inline UBlueprint* McpNewBlueprint(UPackage* Package, const FName Name, UClass* 
     return Cast<UBlueprint>(
         Factory->FactoryCreateNew(UBlueprint::StaticClass(), Package, Name, RF_Public | RF_Standalone | RF_Transactional, nullptr, GWarn));
 }
+
+// A Blueprint made only for a check is let go here, never marked as garbage: its class can outlive it (an undo step, a
+// pin or a variable of its type), and the collector, marking with several threads, then empties that class's
+// ClassGeneratedBy. UE 5.8 went down reading that slot at the start of the next Play. Up to date, so Play passes it over.
+inline void McpLetGoBlueprint(UBlueprint* Blueprint)
+{
+    if (Blueprint)
+    {
+        Blueprint->ClearFlags(RF_Public | RF_Standalone);
+        Blueprint->Status = BS_UpToDate;
+    }
+}

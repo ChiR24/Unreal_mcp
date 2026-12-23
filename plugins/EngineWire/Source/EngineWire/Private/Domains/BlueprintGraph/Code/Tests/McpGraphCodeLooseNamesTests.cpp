@@ -8,6 +8,7 @@
 #include "EdGraphSchema_K2.h"
 #include "Engine/Blueprint.h"
 #include "Engine/BlueprintGeneratedClass.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Foundation/Blueprint/McpBlueprintUtils.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "GameFramework/Actor.h"
@@ -167,8 +168,7 @@ bool FMcpGraphCodeLooseNamesTest::RunTest(const FString& Parameters)
     Refused(TEXT("a formula says what it cannot call"), TEXT("(event Custom|Formula\n  (Variables|Default|SetK (|frac(K))))"), TEXT("try Fraction"));
 
     FBlueprintActionDatabase::Get().ClearAssetActions(Blueprint);
-    Blueprint->ClearFlags(RF_Public | RF_Standalone);
-    Blueprint->MarkAsGarbage();
+    McpLetGoBlueprint(Blueprint);
     Package->MarkAsGarbage();
     return true;
 }

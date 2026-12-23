@@ -1,6 +1,7 @@
 #include "Domains/BlueprintGraph/Code/McpGraphCode.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "EdGraph/EdGraph.h"
 #include "Editor.h"
 #include "Editor/Transactor.h"
@@ -57,8 +58,7 @@ bool FMcpGraphCodeMenuUnrecordedTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("the step is undone"), GEditor && GEditor->UndoTransaction(false) && Blueprint->BlueprintDescription.IsEmpty());
     TestEqual(TEXT("and the menu still offers as many"), Offered(), First);
 
-    Blueprint->ClearFlags(RF_Public | RF_Standalone);
-    Blueprint->MarkAsGarbage();
+    McpLetGoBlueprint(Blueprint);
     Package->MarkAsGarbage();
     return true;
 }

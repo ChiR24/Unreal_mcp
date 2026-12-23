@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Core/Requests/McpResponseCaptureRegistry.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Editor.h"
 #include "EngineWireSubsystem.h"
 #include "Engine/BlueprintGeneratedClass.h"
@@ -80,8 +81,7 @@ bool FMcpBPGraphResolveTest::RunTest(const FString& Parameters)
     }
     if (Blueprint)
     {
-        Blueprint->ClearFlags(RF_Public | RF_Standalone);
-        Blueprint->MarkAsGarbage();
+        McpLetGoBlueprint(Blueprint);
     }
     Package->MarkAsGarbage();
     return true;

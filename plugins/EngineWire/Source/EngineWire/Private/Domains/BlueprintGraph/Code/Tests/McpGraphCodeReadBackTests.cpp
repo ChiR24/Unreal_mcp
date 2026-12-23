@@ -11,6 +11,7 @@
 #include "Engine/BlueprintGeneratedClass.h"
 #include "Engine/SCS_Node.h"
 #include "Engine/SimpleConstructionScript.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "GameFramework/Actor.h"
 #include "K2Node_ComponentBoundEvent.h"
@@ -94,8 +95,7 @@ bool FMcpGraphCodeReadBackTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("and as the first"), Text.Contains(Before));
 
     FBlueprintActionDatabase::Get().ClearAssetActions(Blueprint);
-    Blueprint->ClearFlags(RF_Public | RF_Standalone);
-    Blueprint->MarkAsGarbage();
+    McpLetGoBlueprint(Blueprint);
     Package->MarkAsGarbage();
     return true;
 }

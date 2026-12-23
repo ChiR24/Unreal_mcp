@@ -3,6 +3,7 @@
 #include "Domains/Performance/Ticks/McpTickCosts.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "EdGraph/EdGraph.h"
@@ -71,8 +72,7 @@ bool FMcpTickCostsTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("its class is named, with one actor and the time it took"), Row && (*Row)->AsObject()->GetNumberField(TEXT("count")) == 1.0
             && (*Row)->AsObject()->GetNumberField(TEXT("ms")) > 0.0 && Result->GetNumberField(TEXT("blueprintTickMs")) >= (*Row)->AsObject()->GetNumberField(TEXT("ms")));
     }
-    Blueprint->ClearFlags(RF_Standalone | RF_Public);
-    Blueprint->MarkAsGarbage();
+    McpLetGoBlueprint(Blueprint);
     Package->MarkAsGarbage();
     return true;
 }

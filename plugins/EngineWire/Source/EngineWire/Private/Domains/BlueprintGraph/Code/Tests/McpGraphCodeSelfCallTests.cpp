@@ -8,6 +8,7 @@
 #include "EdGraphSchema_K2.h"
 #include "Engine/Blueprint.h"
 #include "Engine/BlueprintGeneratedClass.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "GameFramework/Actor.h"
 #include "K2Node_CallFunction.h"
@@ -122,8 +123,7 @@ bool FMcpGraphCodeSelfCallTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("on a named target it reads back as written, its default 0 kept"), Text.Contains(FString::Printf(TEXT("(%s self 3 0)"), *Call)));
 
     FBlueprintActionDatabase::Get().ClearAssetActions(Blueprint);
-    Blueprint->ClearFlags(RF_Public | RF_Standalone);
-    Blueprint->MarkAsGarbage();
+    McpLetGoBlueprint(Blueprint);
     Package->MarkAsGarbage();
     return true;
 }

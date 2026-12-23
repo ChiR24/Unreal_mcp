@@ -8,6 +8,7 @@
 #include "EdGraphSchema_K2.h"
 #include "Engine/Blueprint.h"
 #include "Engine/BlueprintGeneratedClass.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "GameFramework/Actor.h"
 #include "K2Node_FunctionEntry.h"
@@ -236,8 +237,7 @@ bool FMcpBlueprintEGraphRunnableTest::RunTest(const FString& Parameters)
 	Why.Reset();
 	TestFalse(TEXT("an event graph is not a function"), IsRunnable(*Blueprint, TEXT("EventGraph"), Why));
 
-	Blueprint->ClearFlags(RF_Public | RF_Standalone);
-	Blueprint->MarkAsGarbage();
+	McpLetGoBlueprint(Blueprint);
 	Package->MarkAsGarbage();
 	return true;
 }

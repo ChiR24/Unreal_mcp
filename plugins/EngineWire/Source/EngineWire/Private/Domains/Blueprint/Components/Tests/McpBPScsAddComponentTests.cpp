@@ -10,6 +10,7 @@
 #include "Engine/SCS_Node.h"
 #include "Engine/SimpleConstructionScript.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "GameFramework/Actor.h"
 #include "Kismet2/KismetEditorUtilities.h"
@@ -66,8 +67,7 @@ bool FMcpBPScsAddComponentTest::RunTest(const FString& Parameters)
     const FMcpCapturedResponse Plain = Add(TEXT(R"("componentName": "Bare")"));
     TestTrue(FString::Printf(TEXT("one with nothing to set is compiled once too (%d)"), Compiles), Plain.bSuccess && Compiles == 1 && LightOf(TEXT("Bare")));
 
-    Blueprint->ClearFlags(RF_Public | RF_Standalone);
-    Blueprint->MarkAsGarbage();
+    McpLetGoBlueprint(Blueprint);
     Blueprint->GetPackage()->MarkAsGarbage();
     return true;
 }

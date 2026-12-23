@@ -11,6 +11,7 @@
 #include "EdGraph/EdGraph.h"
 #include "Engine/Blueprint.h"
 #include "Engine/BlueprintGeneratedClass.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Foundation/McpCapabilityAuthorization.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
@@ -189,7 +190,7 @@ bool FMcpCodeRunningCallsTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("the call itself among the new nodes is"), McpCodeRunningCalls::RefuseMade({ After, Console }, Why, Refused, Brought));
 	}
 
-	Blueprint->MarkAsGarbage();
+	McpLetGoBlueprint(Blueprint);
 	Package->MarkAsGarbage();
 	return true;
 }

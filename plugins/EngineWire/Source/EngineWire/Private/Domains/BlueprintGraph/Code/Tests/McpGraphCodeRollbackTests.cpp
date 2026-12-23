@@ -1,6 +1,7 @@
 #include "Domains/BlueprintGraph/Code/McpGraphCodeWrite.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
@@ -84,8 +85,7 @@ bool FMcpGraphCodeRollbackTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("the setter sets its own Blueprint's Ammo again, its target hidden"),
              Set->VariableReference.IsSelfContext() && (!Target || Target->bHidden));
 
-    Blueprint->ClearFlags(RF_Public | RF_Standalone);
-    Blueprint->MarkAsGarbage();
+    McpLetGoBlueprint(Blueprint);
     Package->MarkAsGarbage();
     return true;
 }

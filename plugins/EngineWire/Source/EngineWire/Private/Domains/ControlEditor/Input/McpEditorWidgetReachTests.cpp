@@ -9,6 +9,7 @@
 #include "Components/Button.h"
 #include "Components/VerticalBox.h"
 #include "Engine/World.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Kismet2/KismetEditorUtilities.h"
@@ -65,8 +66,7 @@ bool FMcpWidgetReachTest::RunTest(const FString &Parameters) {
     List->ReleaseSlateResources(true);
     Popup->ReleaseSlateResources(true);
   }
-  Blueprint->ClearFlags(RF_Public | RF_Standalone);
-  Blueprint->MarkAsGarbage();
+  McpLetGoBlueprint(Blueprint);
   Package->MarkAsGarbage();
   return bMade;
 }

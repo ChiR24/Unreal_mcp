@@ -4,6 +4,7 @@
 #include "Editor.h"
 #include "Engine/BlueprintGeneratedClass.h"
 #include "Engine/World.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "GameFramework/Actor.h"
 #include "Kismet2/KismetEditorUtilities.h"
@@ -28,8 +29,7 @@ void Discard(UBlueprint* Blueprint)
 {
     if (Blueprint)
     {
-        Blueprint->ClearFlags(RF_Public | RF_Standalone);
-        Blueprint->MarkAsGarbage();
+        McpLetGoBlueprint(Blueprint);
         Blueprint->GetPackage()->MarkAsGarbage();
     }
 }

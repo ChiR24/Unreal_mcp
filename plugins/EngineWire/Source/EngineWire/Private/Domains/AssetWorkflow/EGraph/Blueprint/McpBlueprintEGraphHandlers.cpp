@@ -12,6 +12,7 @@
 #include "Domains/AssetWorkflow/EGraph/Blueprint/McpBlueprintEGraphLive.h"
 #include "Domains/AssetWorkflow/EGraph/McpMaterialEGraphLive.h"
 #include "Domains/AssetWorkflow/GraphIr/McpGraphIrHandlers.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsResponses.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
@@ -160,11 +161,8 @@ bool HandleSimplify(UEngineWireSubsystem* Bridge, const FString& RequestId, cons
 	}
 	for (TStrongObjectPtr<UBlueprint>* Held : {&Copy, &Baseline})
 	{
-		if (*Held)
-		{
-			(*Held)->MarkAsGarbage();
-			Held->Reset();
-		}
+		McpLetGoBlueprint(Held->Get());
+		Held->Reset();
 	}
 	// The twin compiled every graph's ops together; when only some graphs were accepted, the set that would be written
 	// is compiled on its own before it is.
@@ -173,11 +171,8 @@ bool HandleSimplify(UEngineWireSubsystem* Bridge, const FString& RequestId, cons
 		FString SubsetError;
 		TStrongObjectPtr<UBlueprint> Subset = Twin(*Blueprint, *Adapter, Accepted, SubsetError);
 		const bool bSubsetCompiles = Subset && Subset->Status != BS_Error && Subset->GeneratedClass;
-		if (Subset)
-		{
-			Subset->MarkAsGarbage();
-			Subset.Reset();
-		}
+		McpLetGoBlueprint(Subset.Get());
+		Subset.Reset();
 		Out->SetBoolField(TEXT("acceptedSetCompiles"), bSubsetCompiles);
 		if (!bSubsetCompiles)
 		{

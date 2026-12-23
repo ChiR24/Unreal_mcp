@@ -15,6 +15,7 @@
 #include "Engine/SCS_Node.h"
 #include "Engine/SimpleConstructionScript.h"
 #include "Engine/World.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "GameFramework/Actor.h"
 #include "K2Node_CallFunction.h"
@@ -62,8 +63,7 @@ struct FScratch
         if (Blueprint)
         {
             FBlueprintActionDatabase::Get().ClearAssetActions(Blueprint);
-            Blueprint->ClearFlags(RF_Public | RF_Standalone);
-            Blueprint->MarkAsGarbage();
+            McpLetGoBlueprint(Blueprint);
         }
         Package->MarkAsGarbage();
     }
@@ -233,8 +233,7 @@ bool FMcpGraphCodeLevelBlueprintTest::RunTest(const FString& Parameters)
     if (Level)
     {
         FBlueprintActionDatabase::Get().ClearAssetActions(Level);
-        // Left behind changed, it was compiled by the next Play in a world gone by then, and the collection after that crashed.
-        Level->MarkAsGarbage();
+        McpLetGoBlueprint(Level); // left behind changed, it was compiled by the next Play in a world gone by then
     }
     FBlueprintActionDatabase::Get().ClearAssetActions(World);
     World->DestroyWorld(false);

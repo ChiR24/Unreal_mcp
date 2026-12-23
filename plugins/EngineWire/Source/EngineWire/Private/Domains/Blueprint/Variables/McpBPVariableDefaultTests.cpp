@@ -5,6 +5,7 @@
 #include "EdGraphSchema_K2.h"
 #include "Engine/Blueprint.h"
 #include "Engine/BlueprintGeneratedClass.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "GameFramework/Actor.h"
 #include "Kismet2/BlueprintEditorUtils.h"
@@ -87,8 +88,7 @@ bool FMcpVariableArrayDefaultTest::RunTest(const FString &Parameters) {
   Weights = CompiledWeights(Blueprint);
   TestTrue(TEXT("and keeps the default"), Weights.Num() == 1 && Weights[0] == 4.0);
 
-  Blueprint->ClearFlags(RF_Public | RF_Standalone);
-  Blueprint->MarkAsGarbage();
+  McpLetGoBlueprint(Blueprint);
   Package->MarkAsGarbage();
   return true;
 }

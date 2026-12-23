@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
-import { productSources } from './plugin-contract-fixtures.js';
+import { pluginSources, productSources } from './plugin-contract-fixtures.js';
 
 /** Block and line comments removed, so prose naming a call neither trips nor satisfies a check. */
 const strip = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//gu, ' ').replace(/\/\/[^\n]*/gu, ' ');
@@ -55,5 +55,14 @@ describe('handlers create and save only through the checked sinks', () => {
     expect(create).toContain('IsEngineContentPackage(PackagePath)');
     const tools = sources.find(({ file }) => file.endsWith('McpAssetToolsCreate.h'))?.body ?? '';
     expect(tools).toContain('McpCheckNewAssetPath(Folder / Name, OutError, OutCode)');
+  });
+});
+
+// A garbage Blueprint's class outlives it, and the collector empties the class's pointer to it while other threads of the
+// collector read: UE 5.8 crashed there. Native tests are held to it too: theirs brought the editor down in a later test.
+describe('a Blueprint made for a check is let go, never marked as garbage', () => {
+  it('goes through McpLetGoBlueprint', () => {
+    const marked = pluginSources().filter((file) => /Blueprint(?:\.Get\(\))?->MarkAsGarbage\(\)/u.test(readFileSync(join('plugins', file), 'utf8')));
+    expect(marked).toEqual([]);
   });
 });

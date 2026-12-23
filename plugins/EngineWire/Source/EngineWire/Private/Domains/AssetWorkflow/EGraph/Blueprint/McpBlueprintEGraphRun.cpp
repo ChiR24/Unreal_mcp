@@ -8,6 +8,7 @@
 #include "EdGraph/EdGraph.h"
 #include "EdGraph/EdGraphNode.h"
 #include "Editor.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "K2Node.h"
 #include "K2Node_FunctionEntry.h"
 #include "K2Node_FunctionResult.h"
@@ -230,7 +231,7 @@ TStrongObjectPtr<UBlueprint> Twin(UBlueprint& Blueprint, const IMcpGraphIrAdapte
 	if (!Adapter.Apply(*Copy, Ops, Result))
 	{
 		OutError = FString::Printf(TEXT("op %d did not apply: %s"), Result.FailedOp, *Result.Error);
-		Copy->MarkAsGarbage();
+		McpLetGoBlueprint(Copy.Get());
 		Copy.Reset();
 	}
 	return Copy;

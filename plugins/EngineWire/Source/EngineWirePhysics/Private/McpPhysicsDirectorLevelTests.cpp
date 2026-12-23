@@ -15,6 +15,7 @@
 #include "McpPhysicsDirector.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Engine/Blueprint.h"
 #include "Engine/Level.h"
@@ -85,8 +86,7 @@ void Unmake(UBlueprint* Blueprint)
     if (Blueprint)
     {
         FAssetRegistryModule::AssetDeleted(Blueprint);
-        Blueprint->ClearFlags(RF_Public | RF_Standalone);
-        Blueprint->MarkAsGarbage();
+        McpLetGoBlueprint(Blueprint);
         Blueprint->GetOutermost()->SetDirtyFlag(false);
         Blueprint->GetOutermost()->MarkAsGarbage();
     }

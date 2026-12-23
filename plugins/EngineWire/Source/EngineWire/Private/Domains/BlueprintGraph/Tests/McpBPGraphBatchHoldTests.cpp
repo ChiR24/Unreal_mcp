@@ -11,6 +11,7 @@
 #include "Engine/SCS_Node.h"
 #include "Engine/SimpleConstructionScript.h"
 #include "Components/PointLightComponent.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "GameFramework/Actor.h"
 #include "Kismet2/BlueprintEditorUtils.h"
@@ -95,8 +96,7 @@ bool FMcpBPGraphBatchHoldTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("each under its parent, with what it was given"), Base && Light && Base->ChildNodes.Contains(Lamp) && Light->Intensity == 123.0f && Light->AttenuationRadius == 321.0f);
     TestTrue(TEXT("and on the class"), Blueprint->GeneratedClass->FindPropertyByName(TEXT("Base")) && Blueprint->GeneratedClass->FindPropertyByName(TEXT("Lamp")));
 
-    Blueprint->ClearFlags(RF_Public | RF_Standalone);
-    Blueprint->MarkAsGarbage();
+    McpLetGoBlueprint(Blueprint);
     Blueprint->GetPackage()->MarkAsGarbage();
     return true;
 }
