@@ -1,4 +1,5 @@
 #include "Domains/Blueprint/McpBPActionContext.h"
+#include "Domains/BlueprintGraph/McpBPGraphPrivate.h"
 #include "K2Node_CustomEvent.h"
 #include "K2Node_Event.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
@@ -61,20 +62,17 @@ bool HandleBlueprintRemoveEvent(const FBlueprintActionContext &Context) {
     }
     if (RemoveGraph) {
       TArray<UEdGraphNode *> NodesToRemove;
+      // By its GUID, the start of it, the id read_graph_as_code prints or its object name, as every graph call finds a node.
+      McpBlueprintGraphHandlers::FActionContext Lookup;
+      Lookup.TargetGraph = RemoveGraph;
+      const UEdGraphNode *Named = Lookup.FindNode(NodeId.Replace(TEXT("-"), TEXT("")));
       for (UEdGraphNode *Node : RemoveGraph->Nodes) {
         if (!Node) {
           continue;
         }
         if (!NodeId.IsEmpty()) {
-          // Match by node GUID (the id add_event / get_graph_details hand
-          // out) or the node's object name; any event node qualifies so an
-          // inherited event override can be removed by id as well.
-          const bool bIdMatches =
-              Node->NodeGuid.ToString().Equals(NodeId, ESearchCase::IgnoreCase) ||
-              Node->NodeGuid.ToString(EGuidFormats::DigitsWithHyphens)
-                  .Equals(NodeId, ESearchCase::IgnoreCase) ||
-              Node->GetName().Equals(NodeId, ESearchCase::IgnoreCase);
-          if (bIdMatches && Node->IsA<UK2Node_Event>()) {
+          // Any event node qualifies, so an inherited event override can be removed by id as well.
+          if (Node == Named && Node->IsA<UK2Node_Event>()) {
             NodesToRemove.Add(Node);
             if (EventName.IsEmpty()) {
               if (UK2Node_CustomEvent *CustomEvent = Cast<UK2Node_CustomEvent>(Node)) {

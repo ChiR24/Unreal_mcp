@@ -9,6 +9,7 @@
 #include "Foundation/Blueprint/McpBlueprintUtils.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "GameFramework/Actor.h"
+#include "K2Node_CustomEvent.h"
 #include "K2Node_FunctionEntry.h"
 #include "K2Node_InputKey.h"
 #include "Kismet2/KismetEditorUtilities.h"
@@ -37,17 +38,18 @@ bool FMcpBPGraphMemberStepTest::RunTest(const FString& Parameters)
     };
     UBlueprint* Tile = Make(TEXT("BP_Tile"));
     UBlueprint* Board = Make(TEXT("BP_Board"));
-    const auto Batch = [&Folder](const FString& Steps)
+    const auto Run = [&Folder](const TCHAR* Action, const FString& Fields)
     {
         const FString Id = TEXT("member-step-test");
         TSharedPtr<FJsonObject> Payload;
         FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(FString::Printf(
-            TEXT(R"({"action": "build_graph", "blueprintPath": "%s/BP_Board", "operations": [%s]})"), *Folder, *Steps)), Payload);
+            TEXT(R"({"action": "%s", "blueprintPath": "%s/BP_Board", %s})"), Action, *Folder, *Fields)), Payload);
         return McpCaptureResponse(Id, [&]
         {
             GEditor->GetEditorSubsystem<UEngineWireSubsystem>()->RunHandlerInProcess(Id, TEXT("manage_blueprint"), Payload, nullptr);
         }, false);
     };
+    const auto Batch = [&Run](const FString& Steps) { return Run(TEXT("build_graph"), FString::Printf(TEXT(R"("operations": [%s])"), *Steps)); };
     const auto InputsOf = [Board](const TCHAR* Function)
     {
         TArray<FString> Names;
@@ -81,6 +83,15 @@ bool FMcpBPGraphMemberStepTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("listening to the key it was given"), Node && Node->InputKey == EKeys::F);
     const FMcpCapturedResponse Unknown = Batch(TEXT(R"({"edit": "create_node", "nodeType": "K2Node_InputKey", "properties": {"Colour": "red"}})"));
     TestTrue(FString::Printf(TEXT("a property it has not is refused by name (%s)"), *Unknown.Message), !Unknown.bSuccess && Unknown.Message.Contains(TEXT("Colour")));
+
+    // The id read_graph_as_code prints names a node to every graph call, but remove_event took a whole GUID only.
+    Batch(TEXT(R"({"edit": "add_event", "customEventName": "Gone"})"));
+    const auto Event = [Board] { return Board->UbergraphPages.Num() > 0 ? McpBlueprintUtils::FirstNodeOfClass<UK2Node_CustomEvent>(Board->UbergraphPages[0]) : nullptr; };
+    if (TestNotNull(TEXT("an event is made"), Event()))
+    {
+        const FMcpCapturedResponse Removed = Run(TEXT("remove_event"), FString::Printf(TEXT(R"("nodeId": "n%s")"), *Event()->NodeGuid.ToString().Left(6).ToLower()));
+        TestTrue(FString::Printf(TEXT("and removed by its short id (%s)"), *Removed.Message), Removed.bSuccess && !Event());
+    }
 
     for (UBlueprint* Blueprint : {Board, Tile})
     {
