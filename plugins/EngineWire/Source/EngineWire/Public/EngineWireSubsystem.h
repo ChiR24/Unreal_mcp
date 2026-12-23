@@ -95,6 +95,8 @@ public:
       const FString& RequestId, EAutomationQueueRejection Reason);
   /** How long the game thread may go without a tick before a new request is refused EDITOR_BLOCKED, in seconds. */
   static constexpr int32 GameThreadStallSeconds = 15;
+  /** The same while one of the server's own calls holds it: that ends by itself, so a new request waits its turn. */
+  static constexpr int32 OwnCallStallSeconds = 60;
   /** The typed code and message every surface answers a queue rejection with. */
   static void DescribeQueueRejection(EAutomationQueueRejection Reason, FString& OutCode, FString& OutMessage);
   void SendProgressUpdate(

@@ -238,7 +238,7 @@ describe('a call sent while the editor starts', () => {
   it('waits in the queue until the first frame instead of being refused as if a dialog held the editor', () => {
     // five of 36 refusals in two days: the server answers up to a minute before the startup level is open
     const sessions = code('Private/MCP/Transport/McpNativeTransportSessions.cpp');
-    expect(sessions).toMatch(/if \(GFrameCounter > 0 && Heartbeat > 0\.0 && FPlatformTime::Seconds\(\) - Heartbeat > UEngineWireSubsystem::GameThreadStallSeconds\)/u);
+    expect(sessions).toMatch(/if \(GFrameCounter > 0 && Heartbeat > 0\.0 && FPlatformTime::Seconds\(\) - Heartbeat > StallSeconds\)/u);
     expect(sessions.indexOf('GFrameCounter > 0')).toBeLessThan(sessions.indexOf('Subsystem->QueueAutomationRequest('));
   });
 
