@@ -54,6 +54,7 @@ struct FMcpLevelDeleteOutcome {
   bool bPackageStillLoaded = false;
   bool bNowhere = false; // on disk, in the registry and in memory, the level was nowhere
   bool bDeleted = false; // its map file is gone (or it was nowhere)
+  bool bUsedOutsideCaller = false; // content outside a held caller's paths uses the level: nothing was deleted
   int32 RemovedStreamingRefs = 0;
 };
 

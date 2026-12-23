@@ -12,6 +12,7 @@
 #include "LevelEditorViewport.h"
 #include "Model.h"
 #include "UnrealClient.h"
+#include "UObject/Package.h"
 #include "Subsystems/EditorActorSubsystem.h"
 
 // The one place EngineWire reads the editor's worlds as the engine holds them; everything else asks the functions here.
@@ -29,8 +30,10 @@ UWorld* HeldWorld(UWorld* World)
 		return World;
 	}
 	// Counted as WithheldEditorMessage says it: the level open in the editor, or a game copied from one. A preview counted
-	// gave every held call a false reason, or a path refusal, while any asset editor or thumbnail was open.
-	if (World->WorldType == EWorldType::Editor || World->WorldType == EWorldType::PIE || World->WorldType == EWorldType::Game)
+	// gave every held call a false reason, or a path refusal, while any asset editor or thumbnail was open. An editor world
+	// of the transient package is no level either: the navigation probe keeps such worlds from the editor's start.
+	const bool bLevel = World->WorldType == EWorldType::Editor || World->WorldType == EWorldType::PIE || World->WorldType == EWorldType::Game;
+	if (bLevel && World->GetOutermost() != GetTransientPackage())
 	{
 		++GWorldsWithheld;
 	}

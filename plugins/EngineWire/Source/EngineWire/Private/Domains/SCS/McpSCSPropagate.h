@@ -46,10 +46,12 @@ struct FDefaults
   FName ComponentName;
   TArray<TPair<FString, FString>> Old;
 
+  // The first value read for a path is the one placed copies hold: a second write to it in the same edit reads the
+  // first one's value, which a copy moved there by hand holds as its own.
   void Capture(const FString &Path)
   {
     FString Text;
-    if (ExportNested(Template, Path, Text))
+    if (!Old.ContainsByPredicate([&Path](const TPair<FString, FString> &Entry) { return Entry.Key == Path; }) && ExportNested(Template, Path, Text))
       Old.Emplace(Path, Text);
   }
 

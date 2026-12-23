@@ -6,6 +6,30 @@ namespace
 // A tree deeper than this is not descended: the subtree is preserved verbatim rather than walked to a stack overflow.
 constexpr int32 McpMaxImageDepth = McpMaxReplyTreeDepth;
 
+// Whether Text is a picture as an image block carries it: base64, the standard alphabet in groups of four with '=' only
+// padding the last. A reply's text copy says a placeholder in its place, and a capability's description quotes such a
+// copy in its examples (describe of screenshot or thumbnail_sheet); neither is a picture, and an image block holding one
+// is refused whole by the client ("Invalid Base64 string").
+bool IsPictureData(const FString& Text)
+{
+	const int32 Len = Text.Len();
+	const int32 Pad = Text.EndsWith(TEXT("==")) ? 2 : Text.EndsWith(TEXT("=")) ? 1 : 0;
+	if (Len == 0 || Len % 4 != 0)
+	{
+		return false;
+	}
+	for (int32 Index = 0; Index < Len - Pad; ++Index)
+	{
+		const TCHAR Char = Text[Index];
+		const bool bLetter = (Char >= TEXT('A') && Char <= TEXT('Z')) || (Char >= TEXT('a') && Char <= TEXT('z'));
+		if (!bLetter && !(Char >= TEXT('0') && Char <= TEXT('9')) && Char != TEXT('+') && Char != TEXT('/'))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
 /** Deep search for the object actually holding imageBase64.
  *
  *  A direct tool call puts it at the top level, but a gateway execute wraps the handler
@@ -20,7 +44,7 @@ const TSharedPtr<FJsonObject>* FindImageCarrier(const TSharedPtr<FJsonObject>& D
 		return nullptr;
 	}
 	FString Probe;
-	if (Data->TryGetStringField(TEXT("imageBase64"), Probe) && !Probe.IsEmpty())
+	if (Data->TryGetStringField(TEXT("imageBase64"), Probe) && IsPictureData(Probe))
 	{
 		return &Data;
 	}

@@ -82,7 +82,7 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentProperty(
     Defaults.CaptureCollision();
     if (McpPropertyCdoComponents::ReachesOutsideCaller(Defaults.Followers())) {
       CreatedOverride.Rollback();
-      return McpSCSHandlers::SCSFail(Result, McpPropertyCdoComponents::OutsideCopiesRefusal, McpAuthorizationCodes::PathNotPermitted);
+      return McpSCSHandlers::SCSFail(Result, McpPropertyCdoComponents::OutsidePlacedCopiesRefusal, McpAuthorizationCodes::PathNotPermitted);
     }
     // Collision goes through the setters, as control_actor and modify_scs do.
     FString CollisionError;
@@ -112,7 +112,7 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentProperty(
     Defaults.Capture(ResolvedPath);
     if (McpPropertyCdoComponents::ReachesOutsideCaller(Defaults.Followers())) {
       CreatedOverride.Rollback();
-      return McpSCSHandlers::SCSFail(Result, McpPropertyCdoComponents::OutsideCopiesRefusal, McpAuthorizationCodes::PathNotPermitted);
+      return McpSCSHandlers::SCSFail(Result, McpPropertyCdoComponents::OutsidePlacedCopiesRefusal, McpAuthorizationCodes::PathNotPermitted);
     }
     if (!ApplyJsonValueToProperty(ContainerPtr, TargetProp, PropertyValue,
                                   FailureMessage)) {
