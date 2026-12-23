@@ -13,7 +13,7 @@ class UEdGraphNode;
 namespace McpBlueprintMathExpression
 {
 // The functions Expression calls that no Math Expression node can reach, each with the spelling it accepts
-// ("No math function is called FMax (try Max), frac (try Fraction)."); empty when every call is known.
+// ("No math function is called frac (try Fraction)."); empty when every call is known.
 FString DescribeUnknownFunctions(const FString& Expression);
 
 // The operators Expression uses in a way no Math Expression node takes: a unary ! or minus, and && or || on a name
@@ -45,9 +45,9 @@ FString DescribeProblems(const UBlueprint* Blueprint, const FString& Expression,
 // Expression as tokens: names, numbers, two-character operators (&& || == != <= >=) and single characters.
 TArray<FString> TokenizeExpression(const FString& Expression);
 
-// Expression with each unary minus written as a subtraction from zero, which the node parses and means the same:
-// -150 -> (0 - 150), a * -b -> a * (0 - b), -max(a, b) -> (0 - max(a, b)). A minus with no operand is left as is.
-FString RewriteUnaryMinus(const FString& Expression, int32 Depth = 0);
+// Expression in the words the node knows: a function by its usual name (Exp, FMax, Ln) under the name the node files the
+// same one under, and each unary minus as a subtraction from zero.
+FString AsNodeTakesIt(const FString& Expression);
 
 // Expression with each name the Blueprint has a variable of changed (K -> K_) when Arguments are as many as its names, else
 // as it is: the node reads such a name from the variable and makes no input for it, so the argument had nowhere to go.

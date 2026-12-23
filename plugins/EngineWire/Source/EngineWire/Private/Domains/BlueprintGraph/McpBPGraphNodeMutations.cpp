@@ -141,7 +141,7 @@ static bool SetNodeProperty(FActionContext& Context)
     const bool bMathExpression = PropertyName.Equals(TEXT("Expression"), ESearchCase::IgnoreCase) &&
         TargetNode->GetClass()->GetName() == TEXT("K2Node_MathExpression");
     // The node has no unary minus, and every caller writes -150 first: it becomes (0 - 150), the same value.
-    if (bMathExpression) Value = McpBlueprintMathExpression::RewriteUnaryMinus(Value);
+    if (bMathExpression) Value = McpBlueprintMathExpression::AsNodeTakesIt(Value);
     const FStrProperty* ExpressionProp = bMathExpression ? FindFProperty<FStrProperty>(TargetNode->GetClass(), TEXT("Expression")) : nullptr;
     const FString OldExpression = ExpressionProp ? ExpressionProp->GetPropertyValue_InContainer(TargetNode) : FString();
     // A bool used as a number parses, and only the Blueprint compile refuses it: refused here, the node untouched.

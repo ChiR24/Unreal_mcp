@@ -292,7 +292,7 @@ UEdGraphNode* MathExpression(UEdGraph* Graph, const FString& Formula)
     FGraphNodeCreator<UK2Node_MathExpression> Creator(*Graph);
     UK2Node_MathExpression* Node = Creator.CreateNode(false);
     Creator.Finalize();
-    McpBlueprintGraphHandlers::McpTrySetNodeAssetPropertyForMcp(Node, TEXT("Expression"), McpBlueprintMathExpression::RewriteUnaryMinus(Formula));
+    McpBlueprintGraphHandlers::McpTrySetNodeAssetPropertyForMcp(Node, TEXT("Expression"), McpBlueprintMathExpression::AsNodeTakesIt(Formula));
     if (Node->Pins.ContainsByPredicate([](const UEdGraphPin* Pin) { return Pin && Pin->Direction == EGPD_Output && !Pin->bOrphanedPin; }))
     {
         return Node;

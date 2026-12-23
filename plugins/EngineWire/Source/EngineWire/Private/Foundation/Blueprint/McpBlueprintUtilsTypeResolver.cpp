@@ -32,6 +32,15 @@ static FTypeResolutionResult ResolvePinTypeRecursive(
     FString Clean = TypeSpec;
     Clean.TrimStartAndEndInline();
     Clean.RemoveFromEnd(TEXT("*"));
+    // Float[] and TArray<Float> are other languages' words for Array<Float>.
+    if (Clean.RemoveFromEnd(TEXT("[]")))
+    {
+        Clean = FString::Printf(TEXT("Array<%s>"), *Clean);
+    }
+    for (const TCHAR* Cpp : {TEXT("TArray<"), TEXT("TSet<"), TEXT("TMap<")})
+    {
+        Clean.RightChopInline(Clean.StartsWith(Cpp) ? 1 : 0);
+    }
     if (Clean.IsEmpty())
     {
         Result.OutError = TEXT("Empty type specification");

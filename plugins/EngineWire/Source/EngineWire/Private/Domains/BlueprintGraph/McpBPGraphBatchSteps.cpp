@@ -274,7 +274,7 @@ FString DescribeExpressionStep(const UBlueprint* Blueprint, const FJsonObject& S
         return FString();
     }
     // The step itself writes a unary minus as 0 - x, so the pre-check judges that text.
-    Expression = McpBlueprintMathExpression::RewriteUnaryMinus(Expression);
+    Expression = McpBlueprintMathExpression::AsNodeTakesIt(Expression);
     const FString Problems = McpBlueprintMathExpression::DescribeProblems(Blueprint, Expression, DeclaredBools);
     return Problems.IsEmpty() ? FString()
                               : FString::Printf(TEXT("The expression '%s' would not compile: %s"), *Expression, *Problems);

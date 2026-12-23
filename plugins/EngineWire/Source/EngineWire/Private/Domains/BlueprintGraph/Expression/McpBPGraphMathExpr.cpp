@@ -178,7 +178,7 @@ FString DescribeUnknownFunctions(const FString& Expression)
     {
       continue;
     }
-    // FMax and FClamp are C++ names; the node files them as Max and Clamp. frac is a shader name for Fraction.
+    // FCeil and FFloor are C++ names; the node files them as Ceil and Floor. frac is a shader name for Fraction.
     TArray<FString> Try;
     const FString Bare = Call.Mid(1);
     if (Call.StartsWith(TEXT("F"), ESearchCase::CaseSensitive) && Callable.Contains(Bare))

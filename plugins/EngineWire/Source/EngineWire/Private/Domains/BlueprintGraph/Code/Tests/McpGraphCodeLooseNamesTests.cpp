@@ -8,6 +8,7 @@
 #include "EdGraphSchema_K2.h"
 #include "Engine/Blueprint.h"
 #include "Engine/BlueprintGeneratedClass.h"
+#include "Foundation/Blueprint/McpBlueprintUtils.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/PlayerController.h"
@@ -127,7 +128,8 @@ bool FMcpGraphCodeLooseNamesTest::RunTest(const FString& Parameters)
              "  (Class|PlayerController|SetbShowMouseCursor true (Variables|Default|GetSeat))\n"
              "  (Variables|PlayerController|SetShowMouseCursor false (Variables|Default|GetSeat))\n"
              "  (Class|PlayerController|SetViewTargetwithBlend (Variables|Default|GetSeat) (Variables|Default|GetRider))\n"
-             "  (Variables|Default|SetK (Math|Float|Power(Float) 2.0 (Math|Float|Clamp 5.0 0.0 1.0))))"), Taken);
+             "  (Variables|Default|SetK (Math|Float|Power(Float) 2.0 (Math|Float|Clamp 5.0 0.0 1.0)))\n"
+             "  (Variables|Default|SetK (|(10*Exp(-1.9*K)*Sin(K)+fmax(K,ln(2.0))))))"), Taken);
     TestEqual(TEXT("a member and a title told another way are written"), Told, FString());
     for (const TCHAR* Is : {TEXT("Class|PlayerController|SetbShowMouseCursor is Class|PlayerController|SetShowMouseCursor"),
                             TEXT("Variables|PlayerController|SetShowMouseCursor is Class|PlayerController|SetShowMouseCursor"),
@@ -138,6 +140,13 @@ bool FMcpGraphCodeLooseNamesTest::RunTest(const FString& Parameters)
     }
     const bool bTold = McpSafeCompileBlueprint(Blueprint, &CompileError);
     TestTrue(FString::Printf(TEXT("and compile (%s)"), *CompileError), bTold);
+    const TCHAR* const Types[][2] = {{TEXT("Float[]"), TEXT("Array<Float>")}, {TEXT("TArray<Actor>"), TEXT("Array<Actor>")}, {TEXT("TMap<Name,int>"), TEXT("Map<Name,int>")}};
+    for (const auto& Type : Types)
+    {
+        const McpBlueprintUtils::FTypeResolutionResult As = McpBlueprintUtils::ResolvePinType(Type[0]);
+        TestTrue(FString::Printf(TEXT("%s is %s (%s)"), Type[0], Type[1], *As.OutError), As.bSuccess && As.PinType == McpBlueprintUtils::ResolvePinType(Type[1]).PinType);
+    }
+    TestFalse(TEXT("but no list of lists"), McpBlueprintUtils::ResolvePinType(TEXT("Float[][]")).bSuccess);
 
     const auto Refused = [&](const TCHAR* What, const TCHAR* Code, const TCHAR* Says)
     {
@@ -155,7 +164,7 @@ bool FMcpGraphCodeLooseNamesTest::RunTest(const FString& Parameters)
             TEXT("words \"Square Root\""));
     Refused(TEXT("a call without its target says what it acts on"), TEXT("(event Custom|NoTarget\n  (Class|PlayerController|SetViewTargetwithBlend \"Seat\"))"),
             TEXT("acts on a PlayerController"));
-    Refused(TEXT("a formula says what it cannot call"), TEXT("(event Custom|Formula\n  (Variables|Default|SetK (|FMax(K,2.0))))"), TEXT("try Max"));
+    Refused(TEXT("a formula says what it cannot call"), TEXT("(event Custom|Formula\n  (Variables|Default|SetK (|frac(K))))"), TEXT("try Fraction"));
 
     FBlueprintActionDatabase::Get().ClearAssetActions(Blueprint);
     Blueprint->ClearFlags(RF_Public | RF_Standalone);
