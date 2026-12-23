@@ -23,7 +23,7 @@ void FacesReaching(const FMcpCoplanarPiece& Piece, const FBox& Box, TArray<int32
     {
         const FMcpCoplanarFace& Face = Piece.Faces[At];
         const FVector Half = Face.U.GetAbs() * Face.HalfU + Face.V.GetAbs() * Face.HalfV;
-        if (Near.Intersect(FBox(Face.Center - Half, Face.Center + Half)))
+        if (ReachesInto(FBox(Face.Center - Half, Face.Center + Half), Near))
         {
             Out.Add(At);
         }

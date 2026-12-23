@@ -129,6 +129,13 @@ const TArray<McpPlanar::FRegion>& MeshRegions(const UStaticMesh* Mesh, FMcpRegio
     return Kept.Add(Key, MoveTemp(Regions));
 }
 
+bool ReachesInto(const FBox& Face, const FBox& Box)
+{
+    const FVector Shared = Face.Max.ComponentMin(Box.Max) - Face.Min.ComponentMax(Box.Min);
+    constexpr double Wide = 0.7 * McpCoplanarMinOverlap;
+    return Shared.GetMin() >= 0.0 && int32(Shared.X > Wide) + int32(Shared.Y > Wide) + int32(Shared.Z > Wide) >= 2;
+}
+
 FBox RegionBox(const McpPlanar::FRegion& Region, const FTransform& Transform)
 {
     const FVector Extent(Region.Box.GetExtent());
@@ -150,7 +157,7 @@ void AddRegionFaces(const TArray<McpPlanar::FRegion>& Regions, const FTransform&
         if (Near)
         {
             const FBox Box = RegionBox(Region, Transform);
-            if (!Near->ContainsByPredicate([&Box](const FBox& Other) { return Other.Intersect(Box); }))
+            if (!Near->ContainsByPredicate([&Box](const FBox& Other) { return ReachesInto(Box, Other); }))
             {
                 continue;
             }

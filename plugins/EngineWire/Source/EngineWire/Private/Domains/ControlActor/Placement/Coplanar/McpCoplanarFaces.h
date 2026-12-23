@@ -23,7 +23,7 @@ constexpr double McpCoplanarPlaneTolerance = 0.5;
 // An overlap thinner than this is two faces meeting along an edge, not a patch anyone sees.
 constexpr double McpCoplanarMinOverlap = 1.0;
 // An instanced mesh with more instances than this (foliage, scatter) is left out: each instance is a piece.
-constexpr int32 McpCoplanarMaxInstances = 4096;
+constexpr int32 McpCoplanarMaxInstances = 16384;
 
 // How long a search may hold the editor: past it, it ends with the pairs found until then, and bOver says so. A block with
 // rounded edges has hundreds of flat faces, and a wall of them thousands of blocks.
@@ -90,10 +90,15 @@ struct FMcpCoplanarPiece
     TArray<FMcpCoplanarFace, TInlineAllocator<6>> Faces;
 };
 
+// Whether a face with the box Face can share a patch wider than McpCoplanarMinOverlap both ways with what fills Box: turned
+// any way, such a patch measures over 0.7 of that along two axes. The front of a block that touches the next one along an
+// edge does not.
+bool ReachesInto(const FBox& Face, const FBox& Box);
+
 // The world box of Region under Transform.
 FBox RegionBox(const McpPlanar::FRegion& Region, const FTransform& Transform);
 
-// Adds Regions (a mesh's, in mesh space) under Transform to Piece's faces; with Near, only those that reach one of its boxes.
+// Adds Regions (a mesh's, in mesh space) under Transform to Piece's faces; with Near, only those that reach into one of its boxes.
 void AddRegionFaces(const TArray<McpPlanar::FRegion>& Regions, const FTransform& Transform, FMcpCoplanarPiece& Piece,
                     const TArray<FBox>* Near = nullptr);
 
