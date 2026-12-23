@@ -301,6 +301,29 @@ bool FMcpPrequeueGateConsentNonceTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("a grant whose call succeeded stays spent"), With(Minted).ErrorCode, FString(TEXT("CONSENT_REUSED")));
 	McpPrequeueGate::ForgetConsentForRequest(Request.RequestId);
 
+	// run_script asks only when destructive names a step. describe hands out its grant all the same and callers pass it
+	// back, so a call that asks for none neither spends one nor is refused over it.
+	FMcpPrequeueRequest Script = MakeGateRequest(TEXT("system_control"),
+		McpTestFields({ { TEXT("subAction"), TEXT("run_script") }, { TEXT("script"), TEXT("(return 1)") } }));
+	Script.Principal = &Admin;
+	Script.CapabilityId = TEXT("system_control.run_script");
+	Script.RequestId = TEXT("nonce-test-script");
+	Script.bRequireIssuedNonce = true;
+	TestTrue(TEXT("a script that lists nothing needs no grant"), McpPrequeueGate::Authorize(Script).bAllowed);
+	Script.Consent = McpTestFields({ { TEXT("capability"), Script.CapabilityId }, { TEXT("acknowledge"), TEXT("elevated") },
+		{ TEXT("nonce"), FMcpConsentLedger::Get().Mint(Script.CapabilityId) } });
+	TestTrue(TEXT("and runs with one"), McpPrequeueGate::Authorize(Script).bAllowed);
+	Script.Payload->SetArrayField(TEXT("destructive"), { MakeShared<FJsonValueString>(TEXT("control_actor.delete")) });
+	TestTrue(TEXT("which is left for the script that lists a step"), McpPrequeueGate::Authorize(Script).bAllowed);
+	TestEqual(TEXT("and spent by it"), McpPrequeueGate::Authorize(Script).ErrorCode, FString(TEXT("CONSENT_REUSED")));
+	Script.Payload->RemoveField(TEXT("destructive"));
+	TestTrue(TEXT("a spent grant does not stop a script that needs none"), McpPrequeueGate::Authorize(Script).bAllowed);
+	Script.Payload->SetArrayField(TEXT("destructive"), { MakeShared<FJsonValueString>(TEXT("control_actor.delete")) });
+	Script.Consent.Reset();
+	TestEqual(TEXT("one that lists a step asks"), McpPrequeueGate::Authorize(Script).ErrorCode, FString(TEXT("CONSENT_REQUIRED")));
+	McpPrequeueGate::ForgetConsentForRequest(Script.RequestId);
+	McpPrequeueGate::ForgetRequestPrincipal(Script.RequestId);
+
 	Request.bRequireIssuedNonce = false;
 	TestTrue(TEXT("the WebSocket door keeps a grant without a nonce"), With(FString()).bAllowed);
 	McpPrequeueGate::ForgetRequestPrincipal(Request.RequestId);

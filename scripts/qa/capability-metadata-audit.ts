@@ -56,6 +56,11 @@ const NO_OP_MARKERS = [
   /\bpending[- ]?repair\b/i,
 ];
 
+// run_script's effect is the worst any of its steps can have, and it asks for them through a list: a step that asks for
+// consent is refused unless destructive names it (McpScriptPolicy.cpp; the native test EngineWire.Scripts.Consent holds
+// that over the whole catalogue), and naming any raises the run's own consent. No other destructive record may ask for none.
+const ASKS_THROUGH_ITS_LIST = 'system_control.run_script';
+
 function isNoOpLike(record: CapabilityRecord): boolean {
   return NO_OP_MARKERS.some((rx) => rx.test(record.discovery.summary));
 }
@@ -92,8 +97,9 @@ export function auditCapabilityMetadata(
 
     // C2: destructive-effect consent/scope
     if (b.effect === 'destructive') {
-      if (p.consent !== 'explicit' && p.consent !== 'elevated') {
-        push(r.id, 'C2', `destructive effect consent=${p.consent} (expected explicit|elevated)`);
+      const asks = r.id === ASKS_THROUGH_ITS_LIST ? p.consentRaisedBy?.destructive ?? 'none' : p.consent;
+      if (asks !== 'explicit' && asks !== 'elevated') {
+        push(r.id, 'C2', `destructive effect consent=${asks} (expected explicit|elevated)`);
       }
       if (p.requiredScope !== 'destructive') {
         push(r.id, 'C2', `destructive effect requiredScope=${p.requiredScope} (expected destructive)`);

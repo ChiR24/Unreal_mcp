@@ -57,7 +57,8 @@ FString StepRefusal(const FString& CapabilityId, const TSharedPtr<FJsonObject>& 
     {
         return FString();
     }
-    return FString::Printf(TEXT("%s asks for consent%s: list it in destructive, and this run's consent covers it."), *CapabilityId,
+    return FString::Printf(TEXT("%s asks for consent%s: list it in destructive and send the run with a consent grant, which covers the "
+                                "whole list (describe with param destructive returns one)."), *CapabilityId,
                            RaisedBy.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" when it is sent %s"), *RaisedBy));
 }
 } // namespace McpScript

@@ -57,6 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Shorter replies**: a search row is the capability, its summary, its effect and the next call; an execute reply names each thing once, a screenshot's too; the receipt ledger's block travels in `_meta`, for the client. The warnings a Play session repeats most take half the words. A describe of a family past 12,000 characters answers an index of its members, each with the call that describes it (`maxBytes` sets the limit).
 - **What a call leaves unsaved** is named in its reply, once until it is saved: a mesh built again marks the Blueprints that hold it changed.
 - **Quicker answers**: the first search after a start is prepared in the background, and `slice_variable`, `slice_function` and the `explain_` actions load only the Blueprints that can name the member.
+- **Scripts ask only for what needs asking** (`run_script`): consent only when `destructive` names a step, and the question a client shows its user names those steps. Every run asked before, though most name none. A consent grant sent with a call that needs none is left unspent; the next such call was refused over it.
 - **Scripts** (`run_script`): `+` joins two lists, operators take more than two values, `(nth list i)` reads the item at a counted place, a text doubled over and over is stopped at a size instead of ending the editor, a step's field is read wherever its reply holds it, and a refused step names the parameter.
 
 </details>

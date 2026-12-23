@@ -119,7 +119,9 @@ const testCases = [
   ] },
   { scenario: 'ERROR: a capability that asks for consent must be listed', toolName: 'system_control', arguments: run(`(control_actor.delete :actorName "${C}")`), expected: 'error|CONSENT_NOT_LISTED' },
   { scenario: 'ERROR: so must one that asks for it only with a parameter the script sends', toolName: 'system_control', arguments: run(`(control_actor.sample_motion :actorName "${C}" :calls (list (obj :actorName "${C}" :functionName "GetName")))`), expected: 'error|CONSENT_NOT_LISTED' },
-  { scenario: 'DELETE: listed in destructive, the delete runs', toolName: 'system_control', arguments: run(`(control_actor.delete :actorName "${C}")`, { destructive: ['control_actor.delete'] }), expected: 'success' },
+  { scenario: 'READ: a script that lists none runs without a grant', toolName: 'system_control', arguments: run(`(let crates (control_actor.list :filter "${PREFIX}"))\n(return crates.count)`), consent: null, expected: 'success', assertions: [{ path: 'structuredContent.result.returned', equals: 3, label: 'it ran' }] },
+  { scenario: 'ERROR: one that lists a step asks for a grant', toolName: 'system_control', arguments: run(`(control_actor.delete :actorName "MCP_NoSuchActor_${ts}")`, { destructive: ['control_actor.delete'] }), consent: null, expected: 'error|CONSENT_REQUIRED' },
+  { scenario: 'DELETE: listed in destructive, the delete runs', toolName: 'system_control', arguments: run(`(control_actor.delete :actorName "${C}")`, { destructive: ['control_actor.delete'] }), consent: { capability: 'system_control.run_script', acknowledge: 'elevated' }, expected: 'success' },
   { scenario: 'READ: crate C is gone', toolName: 'control_actor', arguments: { action: 'get_transform', actorName: C }, expected: 'error|not found' },
   { scenario: 'ERROR: unbalanced parentheses', toolName: 'system_control', arguments: run('(control_actor.list :filter "x"'), expected: 'error|SCRIPT_PARSE_ERROR' },
   { scenario: 'ERROR: a capability search does not know', toolName: 'system_control', arguments: run('(control_actor.teleport_everything)'), expected: 'error|UNKNOWN_CAPABILITY' },
@@ -135,7 +137,7 @@ const testCases = [
     { path: 'structuredContent.receipt.warnings.0', includes: A, label: 'placement is checked once for the script, never lost in a step reply' },
   ] },
   // Each import answers on a later tick: the script waits for it, then goes on, and the list reads what both made.
-  { scenario: 'CREATE: a script imports two files and lists what they made, in one call', toolName: 'system_control', arguments: run(IMPORT_AND_READ, { deadlineMs: 25000, destructive: ['asset.import'] }), expected: 'success', assertions: [
+  { scenario: 'CREATE: a script imports two files and lists what they made, in one call', toolName: 'system_control', arguments: run(IMPORT_AND_READ, { deadlineMs: 25000, destructive: ['asset.import'] }), consent: { capability: 'system_control.run_script', acknowledge: 'elevated' }, expected: 'success', assertions: [
     { path: 'structuredContent.result.steps', length: 3, label: 'two imports and the list, each ok' },
     { path: 'structuredContent.result.returned.first', includes: IMPORT_A, label: 'the first import\'s asset' },
     { path: 'structuredContent.result.returned.second', includes: IMPORT_B, label: 'the second import\'s asset' },
@@ -146,7 +148,7 @@ const testCases = [
   ] },
   // Undo deletes no asset: the rollback after a step that failed past an awaited import offers that import's asset.
   { scenario: 'ERROR: a step failing after an awaited import rolls back and offers the imported asset for deletion', toolName: 'system_control', arguments: run(`(asset.import :sourcePath "Saved/${IMPORT_GONE}.obj" :destinationPath "${IMPORTS}" :save false)
-(control_actor.set_transform :actorName "MCP_NoSuchActor_${ts}" :location (obj :x 0 :y 0 :z 0))`, { deadlineMs: 25000, destructive: ['asset.import'] }), expected: 'error|not found', assertions: [
+(control_actor.set_transform :actorName "MCP_NoSuchActor_${ts}" :location (obj :x 0 :y 0 :z 0))`, { deadlineMs: 25000, destructive: ['asset.import'] }), consent: { capability: 'system_control.run_script', acknowledge: 'elevated' }, expected: 'error|not found', assertions: [
     { path: 'structuredContent.typedError.unrealDetail.rolledBack', equals: false, label: 'not claimed rolled back: the asset stays' },
     { path: 'structuredContent.typedError.unrealDetail.cleanupCall.params.assetPaths', includes: `${IMPORTS}/${IMPORT_GONE}`, label: 'the import\'s asset is offered for deletion' },
   ] },

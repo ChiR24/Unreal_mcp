@@ -426,6 +426,11 @@ describe('consent nonces are minted by the server and required on native /mcp', 
     expect(gate).toMatch(/Consume\(\s*Grant\.ConsentNonce, Demand\.CapabilityId, Request\.bRequireIssuedNonce\)/u);
     expect(gate).toContain('McpAuthorizationCodes::ConsentNotIssued');
   });
+  // describe hands run_script a grant for its destructive list, and callers pass it back with scripts that list nothing:
+  // the second such run was refused CONSENT_REUSED over a grant it did not need.
+  it('a call that asks for no consent neither spends the grant sent with it nor is refused over it', () => {
+    expect(gateOrder()).toMatch(/const bool bAsks = !Demand\.ConsentMode\.IsEmpty\(\) && !Demand\.ConsentMode\.Equals\(TEXT\("none"\), ESearchCase::IgnoreCase\);\s*if \(bAsks && Grant\.bConsentPresent && /u);
+  });
   it('describe and the consent ask mint their nonces in the ledger, never as a bare GUID', () => {
     const describeSource = privateSource('MCP', 'Gateway', 'Describe', 'McpNativeGatewayDescribeConsent.cpp');
     expect(describeSource).toContain('FMcpConsentLedger::Get().Mint(Record.Id)');

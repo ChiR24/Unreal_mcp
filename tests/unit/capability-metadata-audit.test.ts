@@ -24,6 +24,22 @@ function cloneRecord(record: CapabilityRecord): CapabilityRecord {
 }
 
 describe('capability metadata audit — RED seed must fail', () => {
+  it('lets run_script alone ask through its list, and only while the list raises its consent (C2)', () => {
+    const named = (id: string): CapabilityRecord => {
+      const found = ALL_CAPABILITY_RECORDS.find((r) => r.id === id);
+      if (!found) throw new Error(`no record ${id}`);
+      return found;
+    };
+    const asking = (id: string, consentRaisedBy: CapabilityRecord['policy']['consentRaisedBy']): string[] => {
+      const { consentRaisedBy: _own, ...policy } = named(id).policy;
+      const seeded: CapabilityRecord = { ...named(id), policy: { ...policy, consent: 'none', ...(consentRaisedBy ? { consentRaisedBy } : {}) } };
+      return auditCapabilityMetadata([seeded]).violations.filter((v) => v.rule === 'C2').map((v) => v.id);
+    };
+    expect(asking('system_control.run_script', { destructive: 'elevated' })).toEqual([]);
+    expect(asking('system_control.run_script', undefined)).toEqual(['system_control.run_script']);
+    expect(asking('asset.delete', { force: 'elevated' })).toEqual(['asset.delete']);
+  });
+
   it('flags verb-derived metadata: a read record claiming mutation (C1)', () => {
     const records = ALL_CAPABILITY_RECORDS;
     const readRecord = records.find((r) => r.behavior.effect === 'read');

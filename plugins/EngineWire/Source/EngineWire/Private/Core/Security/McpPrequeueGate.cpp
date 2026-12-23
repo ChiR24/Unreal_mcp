@@ -136,7 +136,10 @@ FMcpAuthorizationDecision AuthorizeWithDemand(
 	// the window rolls. On native /mcp the nonce must be one describe (or the
 	// consent ask) minted for this capability; a made-up nonce was taken as fresh
 	// and a missing one as legacy. The WebSocket door skips a grant without one.
-	if (Grant.bConsentPresent && (Request.bRequireIssuedNonce || !Grant.ConsentNonce.IsEmpty()))
+	// A call that asks for none neither spends the grant sent with it nor is refused over it: describe hands one out for
+	// what a parameter raises (run_script's destructive), and callers pass it back with calls that do not send that one.
+	const bool bAsks = !Demand.ConsentMode.IsEmpty() && !Demand.ConsentMode.Equals(TEXT("none"), ESearchCase::IgnoreCase);
+	if (bAsks && Grant.bConsentPresent && (Request.bRequireIssuedNonce || !Grant.ConsentNonce.IsEmpty()))
 	{
 		const EMcpConsentNonce Nonce = FMcpConsentLedger::Get().Consume(
 			Grant.ConsentNonce, Demand.CapabilityId, Request.bRequireIssuedNonce);

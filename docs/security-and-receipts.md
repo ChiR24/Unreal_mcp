@@ -121,13 +121,14 @@ Consent arrives as an **execute-envelope sibling, never a handler parameter**:
 - Its `acknowledge` is the capability's mode.
 - A grant is honored **only when it names that capability**.
 - On native `/mcp` its single-use `nonce` must be one describe (or the 2026-07-28 consent ask) minted for that capability (`CONSENT_REUSED`, `CONSENT_NOT_ISSUED`).
+- Sent with a call that asks for none, it is neither spent nor a reason to refuse that call.
 
 > [!NOTE]
 > Never infer consent from loopback, from a prior call, from an idempotency key, or from a preview. None of those are consent.
 
 **A parameter can raise the demand.** `policy.raisedBy` adds a scope when a call sends that parameter, and `policy.consentRaisedBy` a stricter consent. `sample_motion` is a read, but its `calls` run functions as `call_actor_function` does, so a call that sends `calls` needs destructive scope and an elevated grant. Describe with `param: "calls"` mints that grant, and the refusal's `nextCall` says so.
 
-**A script's step carries no grant of its own.** One that asks for consent, its parameters judged too, must be named in the script's `destructive`, which the run's grant covers (`save_recipe` needs one only when the list names something). Otherwise it is refused (`CONSENT_NOT_LISTED`), before anything runs and again when it is about to.
+**A script's step carries no grant of its own.** One that asks for consent, its parameters judged too, must be named in the script's `destructive`. Otherwise it is refused (`CONSENT_NOT_LISTED`), before anything runs and again when it is about to. Naming any makes `run_script` and `save_recipe` ask for one elevated grant, which covers the list, and the consent form a client shows the user names it. A script that names none needs no grant, since it can do nothing that direct calls without one could not. `run_recipe` always asks: its list is in the recipe's file.
 
 **When a nonce comes back.** A request refused before its handler starts (an unmet `options.require`, a dialog in the way) gives its nonce back. Once the handler starts, the nonce is spent whatever the reply says, since a handler can write a file or run a script that no change journal records. The one exception is a handler that itself vouches it changed nothing (`RefundUnchangedConsent`: a refused folder move, editor restart or graph write).
 
