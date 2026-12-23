@@ -4,7 +4,9 @@
 #include "Safety/McpMissingReferences.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Engine/AssetManagerSettings.h"
 #include "GameMapsSettings.h"
+#include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
 #include "HAL/ThreadSafeCounter.h"
 #include "Misc/OutputDeviceRedirector.h"
@@ -32,6 +34,19 @@ bool FMcpMissingReferencesTest::RunTest(const FString& Parameters)
 	// An engine asset that exists: nothing to say about it.
 	Holder->EditorStartupMap = FSoftObjectPath(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	McpWarnMissingReferences(Holder, EMcpMissingReferenceCheck::Save);
+
+	// A long list that names one asset over and over, and a wrong path far down in it, which is named with its place.
+	TArray<FSoftObjectPath> Paths;
+	Paths.Init(FSoftObjectPath(TEXT("/Engine/BasicShapes/Cube.Cube")), 20000);
+	Paths[12345] = FSoftObjectPath(TEXT("/Game/McpNoSuchFolder/NoSuchMesh.NoSuchMesh"));
+	UAssetManagerSettings* List = NewObject<UAssetManagerSettings>(Package, TEXT("List"), RF_Transient);
+	List->PrimaryAssetTypesToScan = {FPrimaryAssetTypeInfo(TEXT("Mesh"), UObject::StaticClass(), false, false, TArray<FDirectoryPath>(), MoveTemp(Paths))};
+	AddExpectedError(TEXT("NoSuchMesh.NoSuchMesh, which is not an asset in this project .held by List.PrimaryAssetTypesToScan.0..SpecificAssets.12345."),
+	                 EAutomationExpectedErrorFlags::Contains, 1);
+	const double Start = FPlatformTime::Seconds();
+	McpWarnMissingReferences(List, EMcpMissingReferenceCheck::Compile);
+	AddInfo(FString::Printf(TEXT("20,000 references checked in %.0f ms"), (FPlatformTime::Seconds() - Start) * 1000.0));
+	List->MarkAsGarbage();
 	Holder->MarkAsGarbage();
 	Package->MarkAsGarbage();
 	return true;

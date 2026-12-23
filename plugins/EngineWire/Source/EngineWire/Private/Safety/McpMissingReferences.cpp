@@ -31,44 +31,66 @@ bool Judged(const FString& Package)
            !Package.StartsWith(TEXT("/Memory/")) && !Package.StartsWith(TEXT("/Engine/Transient"));
 }
 
+// Whether a value of this kind can hold a reference: a list of numbers, names or texts is not read item by item.
+bool Refers(const FProperty* Property)
+{
+    return CastField<FObjectPropertyBase>(Property) || CastField<FStructProperty>(Property) || CastField<FArrayProperty>(Property) ||
+           CastField<FSetProperty>(Property) || CastField<FMapProperty>(Property);
+}
+
+// Every compile and every save is followed by a walk over all a package holds, thousands of nodes for a grown Blueprint. So
+// where a value stands (FHolder) is put into words only once something is wrong with it, and the disk is asked about a
+// package once: the nodes name the same few classes over and over.
 struct FWalk
 {
+    using FHolder = TFunctionRef<FString()>;
     const UPackage* Self = nullptr;
     EMcpMissingReferenceCheck Check = EMcpMissingReferenceCheck::Compile;
     TArray<TPair<FString, FString>> Found; // what is wrong with the path, what holds it
+    TMap<FString, bool> OnDisk;            // by package name: whether it has a file
+    TSet<const UPackage*> Kept;            // loaded packages a hard reference may point into
 
-    void Soft(const FSoftObjectPath& Path, const FString& Holder)
+    void Soft(const FSoftObjectPath& Path, FHolder Holder)
     {
         const FString Package = Path.GetLongPackageName();
-        if (Path.IsNull() || !Judged(Package) || FPackageName::DoesPackageExist(Package))
+        if (Path.IsNull() || !Judged(Package))
+        {
+            return;
+        }
+        const bool* Known = OnDisk.Find(Package);
+        if (Known ? *Known : OnDisk.Add(Package, FPackageName::DoesPackageExist(Package)))
         {
             return;
         }
         if (!FindPackage(nullptr, *Package))
         {
-            Found.AddUnique(TPair<FString, FString>(FString::Printf(TEXT("%s, which is not an asset in this project"), *Path.ToString()), Holder));
+            Found.AddUnique(TPair<FString, FString>(FString::Printf(TEXT("%s, which is not an asset in this project"), *Path.ToString()), Holder()));
         }
         else if (Check == EMcpMissingReferenceCheck::Save)
         {
-            Found.AddUnique(TPair<FString, FString>(FString::Printf(TEXT("%s, which exists only in memory (never saved)"), *Path.ToString()), Holder));
+            Found.AddUnique(TPair<FString, FString>(FString::Printf(TEXT("%s, which exists only in memory (never saved)"), *Path.ToString()), Holder()));
         }
     }
 
     // A hard reference resolves while its object is loaded; one into a package never saved is gone after a restart.
-    void Hard(const UObject* Object, const FString& Holder)
+    void Hard(const UObject* Object, FHolder Holder)
     {
         const UPackage* Package = Object ? Object->GetOutermost() : nullptr;
-        if (Check != EMcpMissingReferenceCheck::Save || !Package || Package == Self || Package == GetTransientPackage() ||
-            Package->HasAnyPackageFlags(PKG_PlayInEditor | PKG_CompiledIn) || !Judged(Package->GetName()) ||
-            McpSafeOperations::McpPackageHasBackingFile(Package->GetName()))
+        if (Check != EMcpMissingReferenceCheck::Save || !Package || Package == Self || Kept.Contains(Package))
         {
             return;
         }
-        Found.AddUnique(TPair<FString, FString>(FString::Printf(TEXT("%s, which exists only in memory (never saved)"), *Object->GetPathName()), Holder));
+        if (Package == GetTransientPackage() || Package->HasAnyPackageFlags(PKG_PlayInEditor | PKG_CompiledIn) ||
+            !Judged(Package->GetName()) || McpSafeOperations::McpPackageHasBackingFile(Package->GetName()))
+        {
+            Kept.Add(Package);
+            return;
+        }
+        Found.AddUnique(TPair<FString, FString>(FString::Printf(TEXT("%s, which exists only in memory (never saved)"), *Object->GetPathName()), Holder()));
     }
 
     // Values held by value end (a struct, list, map or set holds no cycle), so every level of them is walked.
-    void Walk(const FProperty* Property, const void* Memory, const FString& Holder)
+    void Walk(const FProperty* Property, const void* Memory, FHolder Holder)
     {
         if (Property->HasAnyPropertyFlags(CPF_Transient | CPF_Deprecated))
         {
@@ -91,38 +113,39 @@ struct FWalk
             }
             for (TFieldIterator<FProperty> It(Struct->Struct); It; ++It)
             {
-                Walk(*It, It->ContainerPtrToValuePtr<void>(Memory), Holder + TEXT(".") + It->GetName());
+                Walk(*It, It->ContainerPtrToValuePtr<void>(Memory), [&]() { return Holder() + TEXT(".") + It->GetName(); });
             }
         }
         else if (const FArrayProperty* Array = CastField<FArrayProperty>(Property))
         {
             FScriptArrayHelper Helper(Array, Memory);
-            for (int32 Index = 0; Index < Helper.Num(); ++Index)
+            for (int32 Index = 0; Index < Helper.Num() && Refers(Array->Inner); ++Index)
             {
-                Walk(Array->Inner, Helper.GetRawPtr(Index), FString::Printf(TEXT("%s[%d]"), *Holder, Index));
+                Walk(Array->Inner, Helper.GetRawPtr(Index), [&]() { return FString::Printf(TEXT("%s[%d]"), *Holder(), Index); });
             }
         }
         else if (const FSetProperty* Set = CastField<FSetProperty>(Property))
         {
             FScriptSetHelper Helper(Set, Memory);
-            for (int32 Index = 0, Seen = 0; Seen < Helper.Num(); ++Index)
+            for (int32 Index = 0, Seen = 0; Seen < Helper.Num() && Refers(Set->ElementProp); ++Index)
             {
                 if (Helper.IsValidIndex(Index))
                 {
-                    Walk(Set->ElementProp, Helper.GetElementPtr(Index), FString::Printf(TEXT("%s{%d}"), *Holder, Seen++));
+                    Walk(Set->ElementProp, Helper.GetElementPtr(Index), [&]() { return FString::Printf(TEXT("%s{%d}"), *Holder(), Seen); });
+                    ++Seen;
                 }
             }
         }
         else if (const FMapProperty* Map = CastField<FMapProperty>(Property))
         {
             FScriptMapHelper Helper(Map, Memory);
-            for (int32 Index = 0, Seen = 0; Seen < Helper.Num(); ++Index)
+            for (int32 Index = 0, Seen = 0; Seen < Helper.Num() && (Refers(Map->KeyProp) || Refers(Map->ValueProp)); ++Index)
             {
                 if (Helper.IsValidIndex(Index))
                 {
-                    const FString Entry = FString::Printf(TEXT("%s{%d}"), *Holder, Seen++);
-                    Walk(Map->KeyProp, Helper.GetKeyPtr(Index), Entry + TEXT(".Key"));
-                    Walk(Map->ValueProp, Helper.GetValuePtr(Index), Entry + TEXT(".Value"));
+                    Walk(Map->KeyProp, Helper.GetKeyPtr(Index), [&]() { return FString::Printf(TEXT("%s{%d}.Key"), *Holder(), Seen); });
+                    Walk(Map->ValueProp, Helper.GetValuePtr(Index), [&]() { return FString::Printf(TEXT("%s{%d}.Value"), *Holder(), Seen); });
+                    ++Seen;
                 }
             }
         }
@@ -140,8 +163,8 @@ struct FWalk
             {
                 continue;
             }
-            const FString Holder = FString::Printf(TEXT("%s graph, node %s, pin %s"), Graph ? *Graph->GetName() : TEXT("?"),
-                *Node->GetNodeTitle(ENodeTitleType::ListView).ToString(), *Pin->PinName.ToString());
+            const auto Holder = [&]() { return FString::Printf(TEXT("%s graph, node %s, pin %s"), Graph ? *Graph->GetName() : TEXT("?"),
+                *Node->GetNodeTitle(ENodeTitleType::ListView).ToString(), *Pin->PinName.ToString()); };
             if (Pin->DefaultObject)
             {
                 Hard(Pin->DefaultObject, Holder);
@@ -176,7 +199,7 @@ void McpWarnMissingReferences(UObject* Asset, EMcpMissingReferenceCheck Check)
     {
         for (TFieldIterator<FProperty> It(Object->GetClass()); It; ++It)
         {
-            Walk.Walk(*It, It->ContainerPtrToValuePtr<void>(Object), Object->GetName() + TEXT(".") + It->GetName());
+            Walk.Walk(*It, It->ContainerPtrToValuePtr<void>(Object), [&]() { return Object->GetName() + TEXT(".") + It->GetName(); });
         }
         if (const UEdGraphNode* Node = Cast<UEdGraphNode>(Object))
         {
