@@ -181,10 +181,11 @@ TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Pro
 	}
 	if (Stopped()) return nullptr;
 	// hard_edges: each wedge of faces between hard edges shares one normal, and adjacent wedges differ.
-	AuditHardEdges(Mesh, Options, Judge, Out);
+	TArray<int32> Faces;
+	AuditHardEdges(Mesh, Options, Judge, Out, Faces);
 	if (Stopped()) return nullptr;
 	// slivers: what a boolean leaves along its seams, not the narrow strips the parts have of their own.
-	AuditSlivers(Mesh, Program ? SliverWidthOf(*Program, Instances, Diagonal, Options.MinAngleDeg) : 1e-3 * FMath::Max(Diagonal, 1e-6), Options, Judge, Out);
+	AuditSlivers(Mesh, Program ? SliverWidthOf(*Program, Instances, Diagonal, Options.MinAngleDeg) : 1e-3 * FMath::Max(Diagonal, 1e-6), Faces, Options, Judge, Out);
 	// thickness: from each sample straight into the solid, the far side must be at least MinThickness away.
 	if (Stopped() || (Options.MinThickness > 0.0 && !AuditThickness(Mesh, Points, Normals, Diagonal, Options, Judge, Out, Stop))) return nullptr;
 

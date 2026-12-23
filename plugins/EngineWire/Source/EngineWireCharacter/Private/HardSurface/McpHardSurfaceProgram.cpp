@@ -3,6 +3,7 @@
 
 #include "HardSurface/McpHardSurface.h"
 
+#include "Algo/Reverse.h"
 #include "Dom/JsonObject.h"
 
 namespace McpHardSurface
@@ -109,6 +110,17 @@ bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, 
 				OutError = FString::Printf(TEXT("%s: the cage is not a closed oriented surface: %s"), *Part.Name, *Problem);
 				OutCode = TEXT("INVALID_CAGE");
 				return false;
+			}
+			// Every face running the other way round is the same solid seen from inside: the booleans left walls in it, and its
+			// proof failed without a word on the cage.
+			double Volume6 = 0.0;
+			for (const TArray<int32>& Face : Cage.Faces)
+			{
+				for (int32 K = 1; K + 1 < Face.Num(); ++K) Volume6 += Cage.Vertices[Face[0]] | (Cage.Vertices[Face[K]] ^ Cage.Vertices[Face[K + 1]]);
+			}
+			if (Volume6 < 0.0)
+			{
+				for (TArray<int32>& Face : Cage.Faces) Algo::Reverse(Face);
 			}
 			Local = SubdivideCage(Cage, Part.Levels);
 			Surface = MakeShared<McpSpatial::FWindingNumber, ESPMode::ThreadSafe>();

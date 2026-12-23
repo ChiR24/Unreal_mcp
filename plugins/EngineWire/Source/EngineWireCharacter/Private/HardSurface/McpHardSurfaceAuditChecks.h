@@ -19,10 +19,10 @@ TArray<TSharedPtr<FJsonValue>> AuditVec(const FVector3d& P);
 FVector3d HsCornerNormal(const McpSpatial::FMesh& Mesh, int32 Corner);
 
 /** hard_edges and normals_outward: each wedge of faces between hard edges shares one normal, adjacent wedges differ,
- *  and every corner normal points out of the solid. */
-void AuditHardEdges(const McpSpatial::FMesh& Mesh, const FAuditOptions& Options, FMcpRuleJudge& Judge, const TSharedPtr<FJsonObject>& Out);
-/** slivers: needles narrower than Thin (SliverWidthOf). */
-void AuditSlivers(const McpSpatial::FMesh& Mesh, double Thin, const FAuditOptions& Options, FMcpRuleJudge& Judge, const TSharedPtr<FJsonObject>& Out);
+ *  and every corner normal points out of the solid. OutFaces joins the triangles that shade as one face (McpUnionFindRoot). */
+void AuditHardEdges(const McpSpatial::FMesh& Mesh, const FAuditOptions& Options, FMcpRuleJudge& Judge, const TSharedPtr<FJsonObject>& Out, TArray<int32>& OutFaces);
+/** slivers: needles narrower than Thin (SliverWidthOf), in a face (Faces, from AuditHardEdges) that is itself no wider. */
+void AuditSlivers(const McpSpatial::FMesh& Mesh, double Thin, TArray<int32>& Faces, const FAuditOptions& Options, FMcpRuleJudge& Judge, const TSharedPtr<FJsonObject>& Out);
 /** thickness: from each sample straight into the solid, the far side at least MinThickness away. False, judging
  *  nothing, once Stop is set (read between the samples' rays). */
 bool AuditThickness(const McpSpatial::FMesh& Mesh, const TArray<FVector3d>& Points, const TArray<FVector3d>& Normals, double Diagonal, const FAuditOptions& Options,

@@ -28,7 +28,7 @@ const PART: JsonObject = {
     height: { type: 'number', minimum: 0, description: 'cylinder, capsule, prism: length along local Z in cm (default 100).' },
     profile: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: 'prism: a simple polygon [[x, y], ...] in local XY (either winding).' },
     cageVertices: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: 'cage: vertices [[x, y, z], ...] in cm.' },
-    cageFaces: { type: 'array', items: { type: 'array', items: { type: 'integer' } }, description: 'cage: faces as vertex index loops, counter-clockwise seen from outside; together a closed surface.' },
+    cageFaces: { type: 'array', items: { type: 'array', items: { type: 'integer' } }, description: 'cage: faces as vertex index loops, counter-clockwise seen from outside (all the other way round, they are turned); together a closed surface.' },
     creases: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: 'cage: [a, b, sharpness] per creased edge. Sharpness s keeps the edge sharp for s levels and blends a fraction (DeRose 1998); 10 or more is sharp at every level.' },
     corners: { type: 'array', items: { type: 'integer' }, description: 'cage: vertices that stay sharp corners.' },
     levels: { type: 'integer', minimum: 0, maximum: 5, description: 'cage: Catmull-Clark levels (default 2; each multiplies faces by 4).' },
@@ -54,7 +54,7 @@ const AUDIT_INPUT: Record<string, JsonObject> = {
   auditTolerance: { type: 'number', minimum: 0, description: 'How far the surface may lie from the program\'s, in cm (default the program\'s tolerance, or the measured chord error when that is larger, plus 1e-4 of the size).' },
   minThickness: { type: 'number', minimum: 0, description: 'Thinnest wall allowed in cm, measured straight into the solid from each sample (default 0: not checked).' },
   minAngle: { type: 'number', minimum: 0, maximum: 30, description: 'A triangle with a smaller angle is a sliver (default 1 degree).' },
-  maxSliverShare: { type: 'number', minimum: 0, maximum: 1, description: 'Share of sliver triangles allowed (default 0.02). A sliver is under minAngle and under a thousandth of the model\'s size across: what a boolean leaves along a seam, not a strip of a tessellated curve or bevel, however narrow.' },
+  maxSliverShare: { type: 'number', minimum: 0, maximum: 1, description: 'Share of sliver triangles allowed (default 0.02). A sliver is under minAngle and under a thousandth of the model\'s size across: what a boolean leaves along a seam, not a strip of a tessellated curve or bevel, however narrow, nor a thin triangle within a wider face it shades as one with.' },
 };
 
 const PROOF_OUTPUT: Record<string, JsonObject> = {
