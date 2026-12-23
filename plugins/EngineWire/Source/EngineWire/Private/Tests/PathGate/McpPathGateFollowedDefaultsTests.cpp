@@ -82,7 +82,8 @@ TSharedPtr<FJsonObject> Write(const TCHAR* Action, const FString& Blueprint, con
 // copy all keep their value, and the refusal names nothing of the other team's. Copies in the caller's own level, and
 // copies in scratch, do not hold the write back; another team's level does not hold back that team's own write. A copy
 // that follows only fields a write leaves as they are does not hold it back either. A batch of component edits and a
-// component added with a transform are refused while a placed copy lies outside.
+// component added with a transform are refused while a placed copy lies outside. Each refusal says what its write
+// counts: only set_property counts the defaults of Blueprints made from this one.
 bool FMcpPathGateFollowedDefaultsTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -137,6 +138,9 @@ bool FMcpPathGateFollowedDefaultsTest::RunTest(const FString& Parameters)
 			TestTrue(What + TEXT(" answers"), Reply.bCaptured);
 			TestEqual(What + TEXT(" is refused for the copy outside"), Reply.ErrorCode, FString(TEXT("PATH_NOT_PERMITTED")));
 			TestFalse(What + TEXT(" naming nothing of Team B's"), Reply.Message.Contains(TEXT("TeamB")) || Reply.Message.Contains(TEXT("L_Followed")));
+			// Each refusal claims only what its write counts: Blueprints made from this one only where set_property does.
+			TestEqual(What + TEXT(" says what it counts"), Reply.Message.Contains(TEXT("Blueprint made from")),
+				FCString::Strcmp(Route.Value, TEXT("set_property")) == 0);
 			TestEqual(What + TEXT(" leaves the default"), Default->InitialLifeSpan, 0.0f);
 			TestEqual(What + TEXT(" and Team B's copy"), Other->InitialLifeSpan, 0.0f);
 			TestEqual(What + TEXT(" and Team A's own copy"), Own->InitialLifeSpan, 0.0f);
@@ -173,6 +177,7 @@ bool FMcpPathGateFollowedDefaultsTest::RunTest(const FString& Parameters)
 			const FString What = Body->GetStringField(TEXT("action"));
 			TestEqual(What + TEXT(" is refused for the copy outside"), Reply.ErrorCode, FString(TEXT("PATH_NOT_PERMITTED")));
 			TestFalse(What + TEXT(" naming nothing of Team B's"), Reply.Message.Contains(TEXT("TeamB")) || Reply.Message.Contains(TEXT("L_Followed")));
+			TestFalse(What + TEXT(" claiming no Blueprint made from this one, which it does not count"), Reply.Message.Contains(TEXT("Blueprint made from")));
 		}
 		TestTrue(TEXT("the part's template stays where it was"), Part->ComponentTemplate && CastChecked<USceneComponent>(Part->ComponentTemplate)->GetRelativeLocation().IsZero());
 		TestTrue(TEXT("and Team B's copy too"), PartOf(Other) && PartOf(Other)->GetRelativeLocation().IsZero());

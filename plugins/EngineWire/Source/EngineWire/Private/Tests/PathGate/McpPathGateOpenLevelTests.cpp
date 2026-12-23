@@ -5,12 +5,14 @@
 #include "Core/Security/McpPrequeueGate.h"
 #include "Core/Security/McpWriteBarrier.h"
 #include "Dom/JsonObject.h"
+#include "Domains/Navigation/McpNavProbeWorld.h"
 #include "Editor.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Foundation/Viewport/McpEditorScreenshotSupport.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/PackageName.h"
+#include "Misc/ScopeExit.h"
 #include "PreviewScene.h"
 #include "Tests/PathGate/McpPathGateFixture.h"
 
@@ -53,8 +55,8 @@ void ReadEveryWorld()
 // The level open in the editor as each caller gets it: Team A, held to a folder the open map does not lie in, gets no
 // world, none of its actors, no viewport that draws it and no editor window, and its reply says why; a caller held to
 // the open map's folder gets the world, its viewports and its context as an unrestricted caller does, and is told of
-// nothing withheld while a preview world (an asset editor's, a thumbnail's) lives beside it; an unrestricted caller
-// gets everything.
+// nothing withheld while a preview world (an asset editor's, a thumbnail's) and a navigation probe's world live beside
+// it; an unrestricted caller gets everything.
 bool FMcpPathGateOpenLevelTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -87,13 +89,18 @@ bool FMcpPathGateOpenLevelTest::RunTest(const FString& Parameters)
 	}
 	{
 		// A preview world lives in /Engine/Transient whoever's asset it shows: withheld, never counted as the level.
+		// So does a navigation probe's, which is an editor world with a context of its own, as the open level is.
 		FPreviewScene Preview;
+		UWorld* Probe = McpNavProbe::OpenWorld();
+		ON_SCOPE_EXIT { McpNavProbe::CloseWorld(Probe); };
 		const McpCapabilityPrincipal::FActiveRequestScope Scope(&Own);
-		TestFalse(TEXT("a caller held to the open map's folder is told of nothing withheld, a preview alive beside it"),
+		TestFalse(TEXT("a caller held to the open map's folder is told of nothing withheld, a preview and a probe alive beside it"),
 			Counted([] { ReadEveryWorld(); }));
 		TestEqual(TEXT("it gets the world"), McpHandlerUtils::GetEditorWorld(), Open);
 		TestTrue(TEXT("and its context"), HasContextOf(Open));
 		TestFalse(TEXT("but not the preview's"), HasContextOf(Preview.GetWorld()));
+		TestNotNull(TEXT("a navigation probe's world"), Probe);
+		TestFalse(TEXT("nor the probe's"), HasContextOf(Probe));
 		TestEqual(TEXT("every level viewport"), McpHandlerUtils::GetLevelViewportClients().Num(), LevelViewports);
 		TestEqual(TEXT("and the active one"), GetActiveEditorViewportClientForMcp() != nullptr, bHasViewport);
 	}

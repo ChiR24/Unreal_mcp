@@ -12,10 +12,16 @@
 #include "MoviePipelinePIEExecutor.h"
 #include "MoviePipelineQueue.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpSequenceMovieRender {
 namespace {
 TWeakObjectPtr<UMoviePipelineExecutorBase> ActiveRenderStartOwner;
+// The executor of the last start_render and whose call it was (McpCapabilityPrincipal::CallOwner), empty for none. Each
+// start makes an executor of its own, and both outlive the call's wait: a render that goes on after its cancellation ran
+// out of time is still its caller's to stop.
+TWeakObjectPtr<UMoviePipelineExecutorBase> StartedExecutor;
+FString StartedBy;
 constexpr int32 MovieRenderTransportGraceMs = 35000;
 constexpr int32 MovieRenderResponseBudgetMs = 5000;
 constexpr int32 MaximumCancellationWaitMs =
@@ -47,8 +53,20 @@ bool TryAcquireRenderStartOwnership(UMoviePipelineExecutorBase *Executor,
   if (!Executor || ActiveRenderStartOwner.IsValid())
     return false;
   ActiveRenderStartOwner = Executor;
+  const FMcpCapabilityPrincipal *Starter =
+      McpCapabilityPrincipal::ActiveRequestPrincipal();
+  StartedExecutor = Executor;
+  StartedBy = Starter ? McpCapabilityPrincipal::CallOwner(*Starter) : FString();
   State->bOwnsRenderStart = true;
   return true;
+}
+
+bool MayStopRender(const FMcpCapabilityPrincipal *Caller,
+                   const UMoviePipelineExecutorBase *Executor) {
+  if (!Caller || !Caller->IsPathRestricted())
+    return true;
+  return Executor && StartedExecutor.Get() == Executor && !StartedBy.IsEmpty() &&
+         StartedBy == McpCapabilityPrincipal::CallOwner(*Caller);
 }
 
 bool RequestRenderCancellation(UMoviePipelineExecutorBase *Executor) {

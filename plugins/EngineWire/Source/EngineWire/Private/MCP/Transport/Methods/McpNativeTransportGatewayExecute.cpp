@@ -125,10 +125,12 @@ void FMcpNativeTransport::HandleGatewayExecute(
 		ScopeRequest.Principal = &Principal;
 		ScopeRequest.CapabilityId = Plan.CapabilityId;
 		ScopeRequest.DispatchAction = Plan.DispatchAction;
+		ScopeRequest.ResolvedAction = Plan.LegacyAction;
 		ScopeRequest.Payload = Plan.Arguments;
-		FMcpAuthorizationDecision Scope =
-			McpCapabilityAuthorization::CheckScope(Principal, McpPrequeueGate::ResolveDemand(ScopeRequest));
+		const FMcpCapabilityDemand PageDemand = McpPrequeueGate::ResolveDemand(ScopeRequest);
+		FMcpAuthorizationDecision Scope = McpCapabilityAuthorization::CheckScope(Principal, PageDemand);
 		// The project and the paths as well: a principal narrowed since the first page reads none it may no longer.
+		if (Scope.bAllowed) Scope = McpCapabilityAuthorization::CheckHeldCallers(Principal, PageDemand);
 		if (Scope.bAllowed) Scope = McpCapabilityAuthorization::CheckProject(Principal, FApp::GetProjectName());
 		if (Scope.bAllowed) Scope = McpCapabilityAuthorization::CheckPaths(Principal,
 			McpCapabilityAuthorization::CollectPayloadPaths(Plan.Arguments, Principal.IsPathRestricted()).Paths);
@@ -184,6 +186,7 @@ void FMcpNativeTransport::HandleGatewayExecute(
 		AuthRequest.Principal = &Principal;
 		AuthRequest.CapabilityId = Plan.CapabilityId;
 		AuthRequest.DispatchAction = Plan.DispatchAction;
+		AuthRequest.ResolvedAction = Plan.LegacyAction;
 		AuthRequest.Payload = Plan.Arguments;
 		AuthRequest.RequestId = Context.QueueRequestId;
 		AuthRequest.bRequireIssuedNonce = true; // describe and the consent ask mint every nonce this door accepts

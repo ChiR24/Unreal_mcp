@@ -7,7 +7,9 @@
  * while the request's own steps are still on top, a script and a watch stop at a breach, the barrier's undo never applies
  * a step that holds an enum's saved state, its refusal counts nothing outside the caller's paths, and nothing of it is
  * read off the game thread. EngineWire.PathGate.FollowedDefaults proves a write to a default that copies outside the
- * caller's paths follow is refused before anything changes; these pin where each such write checks.
+ * caller's paths follow is refused before anything changes, EngineWire.PathGate.ScsReach that a component edit is
+ * refused only for an outside copy that would take what it writes, and EngineWire.PathGate.VariableReach that a new
+ * variable's default reaches the copies only through the compile; these pin where each such write checks.
  */
 
 import { readFileSync } from 'node:fs';
@@ -147,22 +149,36 @@ describe('a write to a default its copies follow is refused before anything chan
     const variable = code('Domains/Blueprint/Variables/McpBPVariableObjectDefault.cpp');
     expect(sliceBetween(variable, 'TArray<UObject *> Changing(', '\n}\n')).toMatch(/!Property->Identical_InContainer\(Follower, CDO\)/u);
     expect(sliceBetween(variable, 'bool Refuses(', '\n  }\n')).toMatch(/ReachesOutsideCaller\(Changed\)[\s\S]*CopyCompleteValue\(Property->ContainerPtrToValuePtr<void>\(CDO\), Value\)/u);
-    const apply = sliceBetween(variable, 'bool McpApplyVariableDefault(', '\n}\n');
-    expect(apply.match(/if \(Kept\.Refuses\(Changed, OutError, OutCode\)\) \{\s*return false;\s*\}\s*(?:bool bExact = true;[\s\S]*?)?Blueprint->NewVariables\[Index\]\.DefaultValue =/gu)).toHaveLength(2);
-    expect(apply).not.toMatch(/FollowDefault\(CDO, Property, Followers\)/u);
-    expect(code('Domains/Blueprint/Variables/McpBPAddVariable.cpp')).toMatch(/McpApplyVariableDefault\(Blueprint, NewVar\.VarName, DefaultVal, DefaultError, &DefaultCode\)/u);
+    const write = sliceBetween(variable, 'bool McpWriteVariableDefault(', '\n}\n');
+    const refuses = write.search(/if \(Kept\.Refuses\(Changed, OutError, OutCode\)\) \{\s*return false;\s*\}/u);
+    expect(refuses).toBeGreaterThan(-1);
+    expect(refuses).toBeLessThan(write.indexOf('Blueprint->NewVariables[Index].DefaultValue = Text;'));
+    expect(variable.match(/\.DefaultValue =/gu)).toHaveLength(1);
+    expect(write).not.toMatch(/FollowDefault\(CDO, Property, Followers\)/u);
+    // An object or array default the last compile already gave the class default and every copy is not compiled again.
+    expect(write).toMatch(/if \(Changed\.IsEmpty\(\) && Kept\.Unchanged\(\) && \(Pending\.IsEmpty\(\) \|\| Pending\.Equals\(Text, ESearchCase::CaseSensitive\)\)\) \{\s*return true;\s*\}\s*if \(bOutWaits\) \{\s*\*bOutWaits = true;/u);
+    expect(sliceBetween(variable, 'bool McpApplyVariableDefault(', '\n}\n')).toMatch(/if \(bWaits\) \{[\s\S]*McpSafeCompileBlueprint\(Blueprint\);/u);
+    const add = code('Domains/Blueprint/Variables/McpBPAddVariable.cpp');
+    expect(add).toMatch(/McpApplyVariableDefault\(Blueprint, NewVar\.VarName, DefaultVal, DefaultError, &DefaultCode\)/u);
+    // A new variable's object or array default goes in with it, before the compile that gives it to every copy.
+    const objectText = add.indexOf('McpNewVariableDefaultText(Blueprint, NewVar.VarName, DefaultVal)');
+    expect(objectText).toBeGreaterThan(add.indexOf('Blueprint->NewVariables.Add(NewVar);'));
+    expect(objectText).toBeLessThan(add.indexOf('McpSafeCompileBlueprint(Blueprint);'));
   });
 
   it('a variable\'s kept default is gone before the compile that rebuilds its class and frees its property', () => {
-    const apply = sliceBetween(code('Domains/Blueprint/Variables/McpBPVariableObjectDefault.cpp'), 'bool McpApplyVariableDefault(', '\n}\n');
-    const kept = apply.indexOf('FKept Kept(Property, CDO);');
+    const variable = code('Domains/Blueprint/Variables/McpBPVariableObjectDefault.cpp');
+    // The write keeps the old default and never compiles; the compile runs once the write has returned.
+    const write = sliceBetween(variable, 'bool McpWriteVariableDefault(', '\n}\n');
+    expect(write).toContain('FKept Kept(Property, CDO);');
+    expect(write).not.toMatch(/MarkBlueprintAsStructurallyModified|CompileBlueprint/u);
+    const apply = sliceBetween(variable, 'bool McpApplyVariableDefault(', '\n}\n');
+    expect(apply).not.toContain('FKept');
+    const written = apply.indexOf('if (!McpWriteVariableDefault(Blueprint, VarName, Value, OutError, OutCode, &bWaits)) {');
     const structural = apply.indexOf('MarkBlueprintAsStructurallyModified(Blueprint)');
-    expect(kept).toBeGreaterThan(0);
-    expect(structural).toBeGreaterThan(kept);
+    expect(written).toBeGreaterThan(0);
+    expect(structural).toBeGreaterThan(written);
     expect(apply.indexOf('McpSafeCompileBlueprint(Blueprint)')).toBeGreaterThan(structural);
-    // The scope that holds the kept copy has closed by the compile: more braces close than open between them.
-    const between = apply.slice(kept, structural);
-    expect((between.match(/\}/gu) ?? []).length).toBeGreaterThan((between.match(/\{/gu) ?? []).length);
   });
 
   it('edit_scs set_property and set_transform check the placed components before the template is written', () => {
@@ -187,25 +203,56 @@ describe('a write to a default its copies follow is refused before anything chan
     expect(transform).not.toContain('SceneComp->SetRelativeTransform(');
   });
 
-  it('refuses a batch of component edits and a component added with values while a placed copy lies outside', () => {
+  it('refuses a component batch or add before anything changes when a copy outside would take what it writes', () => {
     const batch = code('Domains/Blueprint/Components/McpBPModifyScs.cpp');
-    const check = batch.search(/if \(bEditsValues && McpPropertyCdoComponents::PlacedOutsideCaller\(\w+\)\)/u);
+    const check = batch.search(/if \(ModifyScsReachesOutside\(\w+, \w+, State\.DeferredOps\)\) \{\s*Bridge\.SendAutomationError\([\s\S]*?PathNotPermitted\);\s*return true;/u);
     expect(check).toBeGreaterThan(-1);
     expect(check).toBeLessThan(batch.indexOf('LocalBP->Modify();'));
-    expect(batch).toMatch(/McpScsTransform::FoldDirect\(\w+\);/u);
+    // An edit counts the outside copies that follow what it changes; a value on a component the batch adds, every copy.
+    const reach = code('Domains/Blueprint/Components/McpBPModifyScsReach.cpp');
+    expect(reach).toMatch(/McpScsTransform::FoldDirect\(\w+\);/u);
+    expect(reach).toMatch(/if \(ScsAddSetsPlacedValues\(\w+\)\) \{\s*return true;/u);
+    expect(reach).toMatch(/if \(McpPropertyCdoComponents::ReachesOutsideCaller\(\w+\.Followers\(\)\)\) \{\s*return true;/u);
+    expect(reach).toMatch(/!McpPropertyCdoComponents::PlacedOutsideCaller\(\w+\)\) \{\s*return false;/u);
+    // The batch counts a component's edits by the component, whatever name each uses, and one it adds by any name.
+    expect(reach).toMatch(/if \(!Template && Added\.Num\(\) == 0\) \{\s*continue;/u);
+    expect(reach).toMatch(/Edited\.Add\(Template, &bEdited\);\s*\}\s*if \(!Template \|\| bEdited\) \{\s*return true;/u);
+    // Every old value is read, and judged, before an edit's first write: one reading for the check and the edit.
+    const edit = sliceBetween(code('Domains/Blueprint/Components/McpBPModifyScsComponentOps.cpp'), 'void ApplyModifyScsModifyComponent(', 'void ApplyModifyScsAddComponent(');
+    const order = ['CaptureScsOpEdits(Defaults, Template, Op);', 'ReachesOutsideCaller(Defaults.Followers())', 'Defaults.Capture(Path);',
+      'McpScsTransform::Apply(', 'McpScsPropertyBag::Apply(', 'ApplyScsTemplateAssets('].map((step) => edit.indexOf(step));
+    expect(order.every((at, index) => at > (order[index - 1] ?? -1)), String(order)).toBe(true);
+    expect(edit.match(/Defaults\.Capture/gu)).toHaveLength(1);
+    expect(reach).toContain('CaptureScsOpEdits(Defaults, Template, Op);');
+    for (const writer of ['McpBPScsTransform.h', 'McpBPScsPropBag.h']) {
+      expect(code(`Domains/Blueprint/Components/${writer}`), writer).not.toContain('Capture');
+    }
+    // Both ways of adding read one rule, and a mesh or material goes on the new template before the compile.
     const add = code('Domains/Blueprint/Components/McpBPScsAddComponent.cpp');
-    const before = add.search(/if \(bSetsValues && McpPropertyCdoComponents::PlacedOutsideCaller\(/u);
+    const before = add.search(/ScsAddSetsPlacedValues\(Payload\) &&\s*McpPropertyCdoComponents::PlacedOutsideCaller\(/u);
     expect(before).toBeGreaterThan(-1);
     expect(before).toBeLessThan(add.indexOf('FSCSHandlers::AddSCSComponent('));
     // An empty properties object sets nothing, so it is no value edit.
-    expect(add).toMatch(/Properties->Type == EJson::Object && Properties->AsObject\(\)->Values\.Num\(\) > 0\)/u);
+    expect(sliceBetween(code('Domains/Blueprint/Components/McpBPScsOpFields.h'), 'inline bool ScsAddSetsPlacedValues(', '\n}\n'))
+      .toMatch(/Properties->Type == EJson::Object && Properties->AsObject\(\)->Values\.Num\(\) > 0\)/u);
+    const subsystemAdd = sliceBetween(code('Domains/Blueprint/Components/McpBPModifyScsComponentOps.cpp'), 'Subsystem->RenameSubobjectMemberVariable(', 'bAddedViaSubsystem = true;');
+    expect(subsystemAdd.indexOf('ApplyScsTemplateAssets(')).toBeGreaterThan(-1);
+    expect(subsystemAdd.indexOf('ApplyScsTemplateAssets(')).toBeLessThan(subsystemAdd.indexOf('McpSafeCompileBlueprint('));
     const placed = sliceBetween(code('Foundation/BridgeHelpers/Blueprints/McpPropCdoComponents.cpp'), 'bool PlacedOutsideCaller(', '\n}\n');
     expect(placed).toContain('GetArchetypeInstances(');
     expect(placed).toContain('World->WorldType != EWorldType::Editor');
     expect(placed).toMatch(/return ReachesOutsideCaller\(\w+\);/u);
     // A recipe's re-default refused for an outside copy answers with the refusal's own code.
     const members = sliceBetween(code('Domains/BlueprintGraph/Behaviour/McpBPBehaviourMembers.cpp'), 'bool CommitVariables(', '\n}\n');
-    expect(members).toMatch(/McpApplyVariableDefault\(Blueprint, Name, Default, OutError, &\w+\)/u);
+    expect(members).toMatch(/McpWriteVariableDefault\(Blueprint, Name, Default, OutError, &\w+\)/u);
     expect(members).toMatch(/OutCode = \w+ \? \w+ : TEXT\("DEFAULT_NOT_APPLIED"\);/u);
+  });
+
+  it('the overlap setting a component edit gives a floating Blueprint\'s copies is never written to one outside', () => {
+    const buoyancy = sliceBetween(code('Domains/SCS/McpSCSHandlers.cpp'), 'void EnableLoadOverlapsForBuoyancy(', '\n}\n');
+    expect(buoyancy.match(/McpEnableWaterOverlaps\(Actor\)/gu)).toHaveLength(1);
+    expect(buoyancy).toMatch(/if \(!McpPropertyCdoComponents::ReachesOutsideCaller\(\{Actor\}\)\) \{\s*McpEnableWaterOverlaps\(Actor\);/u);
+    // The class default is left while a copy outside still follows it.
+    expect(buoyancy).toMatch(/if \(!\w+\) \{\s*McpEnableWaterOverlaps\(CDO\);\s*\}/u);
   });
 });

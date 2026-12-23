@@ -4,7 +4,6 @@
 
 #include "Components/SceneComponent.h"
 #include "Dom/JsonObject.h"
-#include "Domains/SCS/McpSCSPropagate.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 
 // The placement of one edit_scs operation: {location, rotation, scale} in `transform`, or the
@@ -39,8 +38,7 @@ inline void FoldDirect(const TSharedPtr<FJsonObject> &Op)
  * Applies Op's `transform` to Template's relative transform. Returns what did not land as
  * "part: reason" (the shape of McpScsPropertyBag::Apply's misses); bAnyApplied is set when a part did.
  */
-inline TArray<FString> Apply(UActorComponent *Template, const TSharedPtr<FJsonObject> &Op,
-                             McpScsPropagate::FDefaults &Defaults, bool &bAnyApplied)
+inline TArray<FString> Apply(UActorComponent *Template, const TSharedPtr<FJsonObject> &Op, bool &bAnyApplied)
 {
   TArray<FString> Rejected;
   const TSharedPtr<FJsonValue> Value = Op->TryGetField(TEXT("transform"));
@@ -68,8 +66,6 @@ inline TArray<FString> Apply(UActorComponent *Template, const TSharedPtr<FJsonOb
   }
   if (Readable == 0)
     return Rejected;
-  for (const TCHAR *Path : {TEXT("RelativeLocation"), TEXT("RelativeRotation"), TEXT("RelativeScale3D")})
-    Defaults.Capture(Path);
   const FVector Location = ExtractVectorField(*Transform, TEXT("location"), Scene->GetRelativeLocation());
   const FRotator Rotation = ExtractRotatorField(*Transform, TEXT("rotation"), Scene->GetRelativeRotation());
   const FVector Scale = ExtractVectorField(*Transform, TEXT("scale"), Scene->GetRelativeScale3D());

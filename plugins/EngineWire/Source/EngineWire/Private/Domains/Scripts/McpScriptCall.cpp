@@ -108,6 +108,7 @@ bool FRunner::Call(const McpGraphCode::FSExpr& Form, const FNames& Names, TShare
     Auth.Principal = &Principal;
     Auth.CapabilityId = Plan.CapabilityId;
     Auth.DispatchAction = Plan.DispatchAction;
+    Auth.ResolvedAction = Plan.LegacyAction;
     Auth.Payload = Plan.Arguments;
     const FMcpAuthorizationDecision Decision = Why.IsEmpty() ? McpPrequeueGate::AuthorizeStep(Auth) : FMcpAuthorizationDecision::Deny(*Code, Why);
     if (!Decision.bAllowed)

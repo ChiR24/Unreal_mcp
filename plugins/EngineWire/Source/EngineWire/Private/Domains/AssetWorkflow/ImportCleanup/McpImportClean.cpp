@@ -13,6 +13,7 @@
 #include "Engine/Texture2D.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetReferencers.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "ObjectTools.h"
@@ -42,8 +43,15 @@ TSet<FString> RulesAsked(const TSharedPtr<FJsonObject> &Payload) {
           TEXT("collision"), TEXT("nanite"), TEXT("texture_settings"), TEXT("texture_size"), TEXT("naming")};
 }
 
-// Points every reference to Duplicate at Original, saves what referred to it and deletes it.
+// Points every reference to Duplicate at Original, saves what referred to it and deletes it. A caller held to paths
+// keeps a duplicate that content outside them uses: only what is loaded would be pointed at Original, so the delete
+// would break the rest, and none of it may be changed by this caller.
 bool Replace(UObject *Original, UObject *Duplicate) {
+  const FString DuplicatePackage = Duplicate->GetOutermost()->GetName();
+  if (McpCapabilityPrincipal::ActiveRequestIsPathRestricted() &&
+      McpUsedOutsideCaller(McpOutsideReferencers(DuplicatePackage, {DuplicatePackage}))) {
+    return false;
+  }
   IAssetRegistry &Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
   TArray<FName> Referencers;
   Registry.GetReferencers(Duplicate->GetOutermost()->GetFName(), Referencers);

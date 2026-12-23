@@ -191,7 +191,10 @@ bool IsPathParameterKey(const FString& Key)
 		TEXT("skeletonpath"), TEXT("physicsassetpath"), TEXT("animationpath"), TEXT("animpath"),
 		TEXT("texturepath"), TEXT("rendertargetpath"), TEXT("sequencepath"), TEXT("audiopath"),
 		TEXT("soundpath"), TEXT("niagarapath"), TEXT("curvepath"), TEXT("datatablepath"),
-		TEXT("structpath"), TEXT("enumpath")
+		TEXT("structpath"), TEXT("enumpath"),
+		// Content under a name the suffix rule below reads as something else: a folder of wheel Blueprints, a SoundClass
+		// asset, a Mass entity config asset.
+		TEXT("wheelclasspath"), TEXT("soundclasspath"), TEXT("parentconfigpath")
 	};
 	const FString Lower = Key.ToLower();
 	for (const TCHAR* const Candidate : PathKeys)

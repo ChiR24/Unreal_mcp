@@ -172,8 +172,7 @@ bool McpToonHandlers::HandleToonLook(UEngineWireSubsystem &Bridge, const FString
   Asked->Values = Payload->Values;
   // The look about to be kept (keepLook true or a name) replaces the one it would be judged against; keepLook false keeps
   // none, so the kept look is judged as it would be without the field.
-  const TSharedPtr<FJsonValue> Keep = Payload->TryGetField(TEXT("keepLook"));
-  if (Keep && (Keep->Type == EJson::String || (Keep->Type == EJson::Boolean && Keep->AsBool()))) {
+  if (McpLightingMood::AsksToKeepLook(Payload)) {
     Asked->SetBoolField(TEXT("looks"), false);
   }
   const TSharedPtr<FJsonObject> Proof = Audit(*World, Asked, Why, Code);

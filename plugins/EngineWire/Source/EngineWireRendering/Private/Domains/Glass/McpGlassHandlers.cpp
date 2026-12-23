@@ -189,8 +189,7 @@ bool McpGlassHandlers::HandleGlass(UEngineWireSubsystem &Bridge, const FString &
 
   const TSharedPtr<FJsonObject> Asked = MakeShared<FJsonObject>();
   Asked->Values = Payload->Values;
-  const TSharedPtr<FJsonValue> Keep = Payload->TryGetField(TEXT("keepLook"));
-  if (Keep && (Keep->Type == EJson::String || (Keep->Type == EJson::Boolean && Keep->AsBool()))) {
+  if (McpLightingMood::AsksToKeepLook(Payload)) {
     Asked->SetBoolField(TEXT("looks"), false); // the look about to be kept replaces the one it would be judged against
   }
   const TSharedPtr<FJsonObject> Proof = Audit(*World, Asked, Why, Code);

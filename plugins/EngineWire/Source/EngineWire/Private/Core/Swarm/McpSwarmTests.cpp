@@ -7,6 +7,7 @@
 #include "Core/Swarm/McpLeases.h"
 #include "Editor.h"
 #include "Engine/StaticMeshActor.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Misc/AutomationTest.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -31,17 +32,20 @@ bool FMcpSwarmLeaseTest::RunTest(const FString&)
 	TestTrue(TEXT("the asset path is read"), Named.Paths.Contains(TEXT("/Game/McpSwarmTest/M_Rock")));
 	TestTrue(TEXT("batch and list actors are read"), Named.Actors.Contains(TEXT("Crate_1")) && Named.Actors.Contains(TEXT("Crate_2")));
 
+	FMcpCapabilityPrincipal CallerA, CallerB;
+	CallerA.Identity = TEXT("swarm-test-a");
+	CallerB.Identity = TEXT("swarm-test-b");
 	FLease Mine, Again;
 	TArray<FLease> Conflicts;
 	TestTrue(TEXT("A takes the folder"), Acquire(TEXT("swarm-test-a"), {TEXT("/Game/McpSwarmTest")}, 60.0, TEXT("test"), Mine, Conflicts));
 	TestFalse(TEXT("B cannot take an asset inside it"), Acquire(TEXT("swarm-test-b"), {TEXT("/Game/McpSwarmTest/M_Rock")}, 60.0, FString(), Again, Conflicts));
 	TestEqual(TEXT("B is shown A's lease"), Conflicts.Num(), 1);
-	TestFalse(TEXT("B's write is refused"), Refusal(TEXT("swarm-test-b"), Write).IsEmpty());
-	TestTrue(TEXT("A's own write passes"), Refusal(TEXT("swarm-test-a"), Write).IsEmpty());
+	TestFalse(TEXT("B's write is refused"), Refusal(CallerB, Write).IsEmpty());
+	TestTrue(TEXT("A's own write passes"), Refusal(CallerA, Write).IsEmpty());
 	TestTrue(TEXT("A renews in place"), Acquire(TEXT("swarm-test-a"), {TEXT("/Game/McpSwarmTest")}, 60.0, FString(), Again, Conflicts) &&
 		List().FilterByPredicate([](const FLease& L) { return L.Holder == TEXT("swarm-test-a"); }).Num() == 1);
 	TestEqual(TEXT("A releases"), Release(TEXT("swarm-test-a"), FString()), 1);
-	TestTrue(TEXT("then B's write passes"), Refusal(TEXT("swarm-test-b"), Write).IsEmpty());
+	TestTrue(TEXT("then B's write passes"), Refusal(CallerB, Write).IsEmpty());
 	return true;
 }
 

@@ -357,4 +357,29 @@ describe('a value the engine answers with a fatal error is refused first', () =>
     }
     expect(named.length).toBeGreaterThanOrEqual(4);
   });
+
+  it('a read of the Blueprint action menu records nothing in the undo step of the call that asked', () => {
+    // The engine builds its node template cache (a transient Blueprint of each kind) the first time a title or a filter
+    // needs a template node; recorded in the asking call's undo step, an undo of that call put it back half built and the
+    // editor died making its next template node.
+    const header = code('Domains', 'BlueprintGraph', 'Code', 'McpGraphCode.h');
+    expect(sliceBetween(header, 'struct FMenuRead', '\n};')).toContain('TGuardValue<ITransaction*> NotRecorded{GUndo, nullptr};');
+    const catalog = code('Domains', 'BlueprintGraph', 'Code', 'McpGraphCodeCatalog.cpp');
+    const candidates = sliceBetween(catalog, 'TArray<FMenuEntry> MenuCandidates(', '\n}\n');
+    expect(candidates.indexOf('const FMenuRead Reading;')).toBeGreaterThan(-1);
+    expect(candidates.indexOf('const FMenuRead Reading;')).toBeLessThan(candidates.indexOf('FBlueprintActionDatabase::Get()'));
+    const entries = sliceBetween(catalog, 'TArray<FMenuEntry> MenuEntries(', '\n}\n');
+    expect(entries.indexOf('const FMenuRead Reading;')).toBeGreaterThan(-1);
+    expect(entries.indexOf('const FMenuRead Reading;')).toBeLessThan(entries.indexOf('Filter.IsFiltered(Info)'));
+    // The node the call makes is its change, recorded as any other.
+    expect(sliceBetween(catalog, 'UEdGraphNode* CreateByMenuId(', '\n}\n')).not.toContain('FMenuRead');
+    const title = sliceBetween(code('Domains', 'BlueprintGraph', 'Code', 'McpGraphCodeMenuTitle.cpp'), 'FString MenuTitleOf(', '\n}\n');
+    expect(title.indexOf('const FMenuRead Reading;')).toBeGreaterThan(-1);
+    expect(title.indexOf('const FMenuRead Reading;')).toBeLessThan(title.indexOf('PrimeDefaultUiSpec'));
+    // Whatever else asks a spawner for a template node, a UI spec or a filter verdict reads the menu the same way.
+    const asking = [...new Set([...filesNaming('PrimeDefaultUiSpec('), ...filesNaming('GetUiSpec('), ...filesNaming('.IsFiltered(')])]
+      .filter((entry) => !/Tests?\.cpp$/u.test(entry));
+    expect(asking.length).toBeGreaterThanOrEqual(2);
+    for (const entry of asking) expect(code(entry), entry).toContain('const FMenuRead Reading;');
+  });
 });

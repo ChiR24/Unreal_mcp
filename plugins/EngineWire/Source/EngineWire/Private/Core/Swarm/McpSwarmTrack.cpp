@@ -12,7 +12,6 @@
 #include "Engine/Engine.h"
 #include "Engine/Level.h"
 #include "Engine/Polys.h"
-#include "Engine/Selection.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
 #include "Model.h"
@@ -20,7 +19,6 @@
 #include "UObject/Package.h"
 #include "UObject/UObjectGlobals.h"
 #include "UObject/UnrealType.h"
-#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpSwarm
 {
@@ -146,44 +144,6 @@ void OnActorDeleted(AActor* Actor)
 	Log.Deleted.Add(MoveTemp(Gone));
 }
 } // namespace
-
-FString CopyText(AActor& Actor)
-{
-	// As the editor copies a selection of this one actor (its level exporter writes the map around it), so it pastes back.
-	UWorld* World = Actor.GetWorld();
-	if (!GEditor || !World)
-	{
-		return FString();
-	}
-	TArray<AActor*> Selected;
-	GEditor->GetSelectedActors()->GetSelectedObjects<AActor>(Selected);
-	GEditor->SelectNone(false, true, false);
-	GEditor->SelectActor(&Actor, true, false, true);
-	FString Text;
-	GEditor->edactCopySelected(World, &Text);
-	GEditor->SelectNone(false, true, false);
-	for (AActor* Each : Selected)
-	{
-		GEditor->SelectActor(Each, true, false, true);
-	}
-	return Text;
-}
-
-TArray<AActor*> Paste(const FString& Text)
-{
-	TArray<AActor*> Pasted;
-	if (UWorld* World = McpHandlerUtils::GetEditorWorld())
-	{
-		// The engine's paste makes what it pasted the selection (a failed paste leaves it as it was): another team's
-		// selected actors, kept by the clear, are selected again after it, and the editor told.
-		const TArray<AActor*> Kept = McpHandlerUtils::DeselectReachableActors(false, true);
-		GEditor->edactPasteSelected(World, false, false, false, &Text);
-		GEditor->GetSelectedActors()->GetSelectedObjects<AActor>(Pasted);
-		Pasted.RemoveAll([&Kept](const AActor* Actor) { return Kept.Contains(Actor); });
-		McpHandlerUtils::SelectKeptActorsAgain(Kept);
-	}
-	return Pasted;
-}
 
 void Start()
 {

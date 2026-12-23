@@ -31,6 +31,11 @@ struct FMcpPrequeueRequest
 	// "control_actor", not necessarily a capability id.
 	FString DispatchAction;
 
+	// The handler action the SERVER resolved for the call (a gateway plan's LegacyAction: native /mcp, script steps,
+	// reprove), which the payload's subAction only carries after the gate. Never from a client field. A held caller's
+	// refusal of a folded action is looked up by it as well as by the one NormalizeAction resolves.
+	FString ResolvedAction;
+
 	TSharedPtr<FJsonObject> Payload;
 
 	// The automation_request envelope sibling. Re-validated here; the plugin
