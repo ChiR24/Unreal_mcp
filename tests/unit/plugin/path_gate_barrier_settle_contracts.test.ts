@@ -214,6 +214,19 @@ describe('a write to a default its copies follow is refused before anything chan
     expect(reach).toMatch(/if \(ScsAddSetsPlacedValues\(\w+\)\) \{\s*return true;/u);
     expect(reach).toMatch(/if \(McpPropertyCdoComponents::ReachesOutsideCaller\(\w+\.Followers\(\)\)\) \{\s*return true;/u);
     expect(reach).toMatch(/!McpPropertyCdoComponents::PlacedOutsideCaller\(\w+\)\) \{\s*return false;/u);
+    // The batch counts a component's edits by the component, whatever name each uses, and one it adds by any name.
+    expect(reach).toMatch(/if \(!Template && Added\.Num\(\) == 0\) \{\s*continue;/u);
+    expect(reach).toMatch(/Edited\.Add\(Template, &bEdited\);\s*\}\s*if \(!Template \|\| bEdited\) \{\s*return true;/u);
+    // Every old value is read, and judged, before an edit's first write: one reading for the check and the edit.
+    const edit = sliceBetween(code('Domains/Blueprint/Components/McpBPModifyScsComponentOps.cpp'), 'void ApplyModifyScsModifyComponent(', 'void ApplyModifyScsAddComponent(');
+    const order = ['CaptureScsOpEdits(Defaults, Template, Op);', 'ReachesOutsideCaller(Defaults.Followers())', 'Defaults.Capture(Path);',
+      'McpScsTransform::Apply(', 'McpScsPropertyBag::Apply(', 'ApplyScsTemplateAssets('].map((step) => edit.indexOf(step));
+    expect(order.every((at, index) => at > (order[index - 1] ?? -1)), String(order)).toBe(true);
+    expect(edit.match(/Defaults\.Capture/gu)).toHaveLength(1);
+    expect(reach).toContain('CaptureScsOpEdits(Defaults, Template, Op);');
+    for (const writer of ['McpBPScsTransform.h', 'McpBPScsPropBag.h']) {
+      expect(code(`Domains/Blueprint/Components/${writer}`), writer).not.toContain('Capture');
+    }
     // Both ways of adding read one rule, and a mesh or material goes on the new template before the compile.
     const add = code('Domains/Blueprint/Components/McpBPScsAddComponent.cpp');
     const before = add.search(/ScsAddSetsPlacedValues\(Payload\) &&\s*McpPropertyCdoComponents::PlacedOutsideCaller\(/u);

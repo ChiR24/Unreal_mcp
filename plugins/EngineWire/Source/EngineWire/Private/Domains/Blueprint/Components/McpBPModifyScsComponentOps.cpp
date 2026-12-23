@@ -12,6 +12,7 @@
 #include "Domains/Blueprint/Components/McpBPScsTransform.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpPropCdoComponents.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 #include "Components/ActorComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -68,10 +69,23 @@ if (!Template) {
 }
 bool bAnySuccess = false;
 McpScsPropagate::FDefaults Defaults{Template, LocalBP, FName(*ComponentName)};
+// Every old value is read before the first write: two writes to one value (a location and RelativeLocation) change it
+// once for the copies, and what is refused here is what the writes would reach.
+CaptureScsOpEdits(Defaults, Template, Op);
+if (McpCapabilityPrincipal::ActiveRequestIsPathRestricted() && McpPropertyCdoComponents::ReachesOutsideCaller(Defaults.Followers())) {
+  Created.Rollback();
+  OpSummary->SetBoolField(TEXT("success"), false);
+  OpSummary->SetStringField(TEXT("warning"), McpPropertyCdoComponents::OutsidePlacedCopiesRefusal);
+  return;
+}
+// Read as well, so that an edit which leaves a component as it was still answers how many copies it changed (0).
+for (const TCHAR *Path : {TEXT("RelativeLocation"), TEXT("RelativeRotation"), TEXT("RelativeScale3D"), TEXT("StaticMesh"), TEXT("OverrideMaterials")}) {
+  Defaults.Capture(Path);
+}
 // What did not land - transform parts, properties, mesh and material alike - is named in the batch's warnings.
-TArray<FString> Rejected = McpScsTransform::Apply(Template, Op, Defaults, bAnySuccess);
+TArray<FString> Rejected = McpScsTransform::Apply(Template, Op, bAnySuccess);
 if (PropertiesObj.IsValid()) {
-  const TArray<FString> Refused = McpScsPropertyBag::Apply(Template, PropertiesObj, Defaults, bAnySuccess);
+  const TArray<FString> Refused = McpScsPropertyBag::Apply(Template, PropertiesObj, bAnySuccess);
   // The names that took their value ("Name: reason" is how a refused one reads), as add_scs_component answers them.
   TArray<FString> Applied;
   for (const auto &Pair : PropertiesObj->Values) {
@@ -87,7 +101,6 @@ bool bAssetsApplied = Before && Before->bApplied;
 if (Before) {
   Rejected.Append(Before->Misses);
 } else {
-  for (const TCHAR *Path : {TEXT("StaticMesh"), TEXT("OverrideMaterials")}) Defaults.Capture(Path);
   Rejected.Append(ApplyScsTemplateAssets(Template, Op, bAssetsApplied));
 }
 bAnySuccess = bAssetsApplied || bAnySuccess;

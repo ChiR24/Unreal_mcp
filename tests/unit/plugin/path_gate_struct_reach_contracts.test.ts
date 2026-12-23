@@ -71,6 +71,13 @@ describe('a struct edit is judged for a caller held to paths before it changes a
     expect(write).toBeGreaterThan(check);
   });
 
+  it('reads the same referencers on disk as the refresh that loads and rebuilds them', () => {
+    // The refresh takes every referencer the registry has, one that only keeps a soft reference too.
+    const plain = /\.GetReferencers\(\s*FAssetIdentifier\([^;]*?\),\s*\w+\);/u;
+    expect(sliceBetween(code(`${STRUCTS}/McpAssetStructsHelpers.cpp`), 'void ForEachReferencingAsset(', '\n}\n')).toMatch(plain);
+    expect(sliceBetween(code(`${STRUCTS}/McpAssetStructsReach.cpp`), 'bool McpStructUsedOutsideOnDisk(', '\n}\n')).toMatch(plain);
+  });
+
   it('every place that changes or compiles a struct is one of the handlers above or makes the struct itself', () => {
     const editing = sources().filter((file) => {
       const source = code(file);

@@ -4,6 +4,7 @@
 
 // Declarations shared by the Blueprint domain's files; McpBPActionContext.h includes this header.
 class UK2Node_EditablePinBase;
+namespace McpScsPropagate { struct FDefaults; }
 
 namespace McpBlueprintHandlers {
 ENGINEWIRE_API FBlueprintActionContext BuildBlueprintActionContext(
@@ -74,6 +75,11 @@ bool ValidateModifyScsOperations(const FBlueprintActionContext &Context,
 bool LoadModifyScsBlueprint(const FBlueprintActionContext &Context,
                             FModifyScsState &State, UBlueprint *&LocalBP,
                             USimpleConstructionScript *&LocalSCS);
+// Reads into Defaults, before the edit Op writes Template, the value of each path it writes: each part of its transform
+// that moves, each property its bag names (a collision key with all its setter writes), the mesh and the material when it
+// gives them. A placed copy is written only where the template's value changes and the copy still holds the old one
+// (McpScsPropagate::FDefaults::Propagate).
+void CaptureScsOpEdits(McpScsPropagate::FDefaults &Defaults, UActorComponent *Template, const TSharedPtr<FJsonObject> &Op);
 // True when the batch Ops would write a value to a component of a copy of LocalBP placed in a level outside the active
 // caller's paths (a copy that follows a value an edit changes, or any copy for a value set on a component the batch
 // adds), read before any operation runs (McpBPModifyScsReach.cpp).

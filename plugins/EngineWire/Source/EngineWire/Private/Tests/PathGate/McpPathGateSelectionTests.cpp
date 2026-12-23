@@ -134,6 +134,8 @@ bool FMcpPathGateSelectionTest::RunTest(const FString& Parameters)
 		return false;
 	}
 	const TArray<AActor*> Before = Selection();
+	TArray<UActorComponent*> PartsBefore;
+	Components->GetSelectedObjects<UActorComponent>(PartsBefore);
 	Select({Mine, Other});
 	GEditor->SelectComponent(OtherPart, true, false, true);
 	const bool bPartSelected = Components->IsSelected(OtherPart);
@@ -181,6 +183,11 @@ bool FMcpPathGateSelectionTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("while it lets go of Team A's own"), Actors->IsSelected(Mine));
 	}
 	Select(Before);
+	GEditor->SelectComponent(OtherPart, false, false, true);
+	for (UActorComponent* Part : PartsBefore)
+	{
+		GEditor->SelectComponent(Part, true, false, true);
+	}
 	Ours->DestroyWorld(false);
 	Theirs->DestroyWorld(false);
 	return true;

@@ -35,10 +35,19 @@ FMcpCapturedResponse Ensure(UEngineWireSubsystem& Bridge, const FMcpCapabilityPr
 }
 
 // The sky lights of the level open in the editor, whoever's level holds each.
-int32 SkyLightsInLevel()
+TArray<AActor*> SkyLightsInLevel()
 {
-	return McpHandlerUtils::GetAllLevelActorsUnheld().FilterByPredicate([](const AActor* Actor) { return Actor && Actor->IsA<ASkyLight>(); }).Num();
+	return McpHandlerUtils::GetAllLevelActorsUnheld().FilterByPredicate([](const AActor* Actor) { return Actor && Actor->IsA<ASkyLight>(); });
 }
+
+// The open level's own sky lights (the level a new project starts in has one), left out of the editor's actor list, as
+// a transient actor is, until this goes.
+struct FSetAside
+{
+	const TArray<AActor*> Lights = SkyLightsInLevel();
+	FSetAside() { for (AActor* Light : Lights) Light->SetFlags(RF_Transient); }
+	~FSetAside() { for (AActor* Light : Lights) Light->ClearFlags(RF_Transient); }
+};
 } // namespace McpPathGateSkyLight
 
 // The level's one sky light, in Team B's sublevel of the open level, as a caller held to the open level's folder meets
@@ -56,10 +65,10 @@ bool FMcpPathGateSkyLightTest::RunTest(const FString& Parameters)
 		AddError(TEXT("No editor subsystem or editor level, or Play runs; the sky light check cannot be proven here."));
 		return false;
 	}
-	if (SkyLightsInLevel() > 0)
+	const FSetAside Aside;
+	if (!TestEqual(TEXT("the open level's own sky lights are set aside"), SkyLightsInLevel().Num(), 0))
 	{
-		AddWarning(TEXT("The open level holds a sky light of its own; the one outside the caller's paths is proven in a level with none."));
-		return true;
+		return false;
 	}
 	FMcpPathGateFixture Fixture;
 	FMcpCapabilityPrincipal Own = Fixture.A;
@@ -80,7 +89,8 @@ bool FMcpPathGateSkyLightTest::RunTest(const FString& Parameters)
 	}
 	// Team B's level streamed into the open one: its sky light's world is the open level's, its level and package Team B's.
 	Theirs->PersistentLevel->OwningWorld = Open;
-	if (TestTrue(TEXT("the open level has one sky light, Team B's"), Sky && SkyLightsInLevel() == 1))
+	Open->AddLevel(Theirs->PersistentLevel);
+	if (TestTrue(TEXT("the open level has one sky light, Team B's"), Sky && SkyLightsInLevel().Num() == 1))
 	{
 		Package->SetDirtyFlag(false);
 		const FMcpCapturedResponse Counted = Ensure(*Bridge, Own, TEXT("path-gate-sky-counted"), nullptr, false);
@@ -100,8 +110,9 @@ bool FMcpPathGateSkyLightTest::RunTest(const FString& Parameters)
 		}
 		TestEqual(TEXT("Team B's sky light keeps its label"), Sky->GetActorLabel(), FString(TEXT("Sky_Label")));
 		TestFalse(TEXT("and its level is left unchanged"), Package->IsDirty());
-		TestEqual(TEXT("and no sky light was spawned beside it"), SkyLightsInLevel(), 1);
+		TestEqual(TEXT("and no sky light was spawned beside it"), SkyLightsInLevel().Num(), 1);
 	}
+	Open->RemoveLevel(Theirs->PersistentLevel);
 	Theirs->PersistentLevel->OwningWorld = Theirs;
 	Theirs->DestroyWorld(false);
 	return true;

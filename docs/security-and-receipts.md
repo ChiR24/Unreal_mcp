@@ -236,11 +236,14 @@ or a behaviour recipe's new default for a variable the Blueprint already has,
 that would change copies placed in a level outside them that still follow it,
 and for `set_property` and the recipe a Blueprint made from it there;
 `set_transform`, and each edit in a `modify_scs` batch, count only the fields
-they change; a placement or a non-empty `properties` object on a component that
+they change, a field set twice in one edit once, by the value it had before; a
+second edit of one component in a batch, whatever name it uses for it, or of one
+the batch adds, counts any copy outside; a placement or a non-empty `properties` object on a component that
 `modify_scs` or `add_scs_component` adds, while any copy is placed in a level
 outside them, since every copy has the new component by the time those are
 written; a mesh or material given as a component is added goes on its template
-before the compile, on both routes, so it is no such write). Adding, attaching,
+before the compile, on both routes, so it is no such write; an add that finds the
+component an earlier one of the batch made is refused by itself). Adding, attaching,
 reparenting and removing a component change only the class, which each copy
 takes as it is rebuilt, and the overlap setting such an edit gives the copies of
 a Blueprint that floats is left as it is on a copy outside the prefixes (and on
@@ -255,7 +258,8 @@ force or not (`manage_asset` `delete`, `delete_enum`, `delete_struct`,
 `manage_level` `delete`, and the duplicate an import cleanup replaces; the
 delete wrappers `McpDeleteAssetAndFile` and `McpSafeDeleteFolder` refuse it too,
 whatever calls them). The asset is kept, and its users there are given as one
-`[outside this caller's paths]`, never named or counted.
+`[outside this caller's paths]`, never named or counted (`delete_struct` lists
+none).
 
 What a path-restricted caller is told is held to its prefixes as well, on both
 routes (`McpReplyScope`, in the one funnel every reply leaves through, after the
@@ -318,7 +322,7 @@ none of the caller's facts, counts or findings, a forced rebuild's included.
 The open level's facts are held the same way: an actor of its own that uses
 another team's Blueprint, mesh or material gets no `uses` fact for it, its
 `actor` fact gives the nearest class above it inside the prefixes or the
-engine's own, and no `cls` or `parent` fact names a class in another team's
+engine's own (which follows that Blueprint's own parents), and no `cls` or `parent` fact names a class in another team's
 package. `generate_report`'s `unreferenced` report likewise counts only
 referencers inside the caller's prefixes, so its own asset that only another
 team uses is listed whether or not that team still uses it (a delete keeps it,

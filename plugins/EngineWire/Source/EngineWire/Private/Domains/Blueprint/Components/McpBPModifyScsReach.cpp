@@ -32,11 +32,9 @@ UActorComponent *ScsReachTemplate(UBlueprint *Blueprint, USimpleConstructionScri
   }
   return Template;
 }
+} // namespace
 
-// Into Defaults, the paths of Template the edit Op writes: each part of its transform that moves, each property its bag
-// names (a collision key with all its setter writes), the mesh and the material when it gives them. A copy is written
-// only where the template's value changes and the copy still holds the old one (McpScsPropagate::FDefaults::Propagate).
-void ScsReachCapture(McpScsPropagate::FDefaults &Defaults, UActorComponent *Template, const TSharedPtr<FJsonObject> &Op) {
+void CaptureScsOpEdits(McpScsPropagate::FDefaults &Defaults, UActorComponent *Template, const TSharedPtr<FJsonObject> &Op) {
   const TSharedPtr<FJsonObject> *Transform = nullptr;
   if (const USceneComponent *Scene = Cast<USceneComponent>(Template); Scene && Op->TryGetObjectField(TEXT("transform"), Transform) && Transform) {
     if (ExtractVectorField(*Transform, TEXT("location"), Scene->GetRelativeLocation()) != Scene->GetRelativeLocation()) {
@@ -52,6 +50,9 @@ void ScsReachCapture(McpScsPropagate::FDefaults &Defaults, UActorComponent *Temp
   const TSharedPtr<FJsonObject> *Properties = nullptr;
   if (Op->TryGetObjectField(TEXT("properties"), Properties) && Properties) {
     for (const auto &Pair : (*Properties)->Values) {
+      if (!Pair.Value.IsValid()) {
+        continue;
+      }
       const FString Key(*Pair.Key); // 5.8 keys are not FString
       void *Container = nullptr;
       FString Resolved, Error;
@@ -69,15 +70,14 @@ void ScsReachCapture(McpScsPropagate::FDefaults &Defaults, UActorComponent *Temp
     Defaults.Capture(TEXT("OverrideMaterials"));
   }
 }
-} // namespace
 
 bool ModifyScsReachesOutside(UBlueprint *LocalBP, USimpleConstructionScript *LocalSCS, const TArray<TSharedPtr<FJsonValue>> &Ops) {
   // Nothing to read for a caller every copy is open to, or when no copy lies outside the caller's paths.
   if (!LocalBP || !McpCapabilityPrincipal::ActiveRequestIsPathRestricted() || !McpPropertyCdoComponents::PlacedOutsideCaller(LocalBP)) {
     return false;
   }
-  TSet<FName> Added;            // components the batch adds: every placed copy has them after the add and follows them
-  TMap<FName, int32> Edited;    // components it already has, by how many of its operations edit each
+  TSet<FName> Added;                      // names the batch adds: every placed copy has the component then and follows it
+  TSet<const UActorComponent *> Edited;   // components it already has that an operation edits, whatever name each used
   for (const TSharedPtr<FJsonValue> &Each : Ops) {
     // Every entry is an object with a type: ValidateModifyScsOperations refused the batch otherwise.
     const TSharedPtr<FJsonObject> Op = MakeShared<FJsonObject>(*Each->AsObject());
@@ -98,18 +98,23 @@ bool ModifyScsReachesOutside(UBlueprint *LocalBP, USimpleConstructionScript *Loc
     if ((!bAdd && !Type.Equals(TEXT("modify_component"), ESearchCase::IgnoreCase)) || !ScsOpHasEdits(Op)) {
       continue;
     }
-    // A component an earlier operation added is on every placed copy by now, which follows each value set on it; a
-    // second edit of one component is followed by whatever copies the first left holding its value, which cannot be
-    // read before the first lands, so any placed copy outside counts for either.
-    if (Added.Contains(Key) || ++Edited.FindOrAdd(Key) > 1) {
-      return true;
-    }
-    UActorComponent *Template = ScsReachTemplate(LocalBP, LocalSCS, Name);
-    if (!Template) {
+    UActorComponent *Template = Added.Contains(Key) ? nullptr : ScsReachTemplate(LocalBP, LocalSCS, Name);
+    if (!Template && Added.Num() == 0) {
       continue; // the operation fails, changing nothing
     }
+    // A name not found once the batch adds something may be the one an add took (a name in use gets a free one beside
+    // it): that component is on every placed copy by then, which follows each value set on it. A second edit of one
+    // component is followed by whatever copies the first left holding its value, which cannot be read before the first
+    // lands. Any placed copy outside counts for either.
+    bool bEdited = false;
+    if (Template) {
+      Edited.Add(Template, &bEdited);
+    }
+    if (!Template || bEdited) {
+      return true;
+    }
     McpScsPropagate::FDefaults Defaults{Template, LocalBP, Key};
-    ScsReachCapture(Defaults, Template, Op);
+    CaptureScsOpEdits(Defaults, Template, Op);
     if (McpPropertyCdoComponents::ReachesOutsideCaller(Defaults.Followers())) {
       return true;
     }

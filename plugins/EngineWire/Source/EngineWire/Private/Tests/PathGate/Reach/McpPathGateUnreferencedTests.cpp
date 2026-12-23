@@ -141,7 +141,13 @@ bool FMcpPathGateUnreferencedTest::RunTest(const FString& Parameters)
 	ToShared->DestinationObject = SharedMade;
 	const FString SharedName = FMcpPathGateFixture::PathOf(SharedMade);
 	const FString SpareName = FMcpPathGateFixture::PathOf(SpareMade);
-	const TArray<FString> Files = {FileOf(SharedName), FileOf(FMcpPathGateFixture::PathOf(ToShared))};
+	// An asset of Team A's that Team A's own redirector uses: in use for it as for anyone.
+	UPhysicalMaterial* InnerMade = Fixture.Make<UPhysicalMaterial>(Fixture.TeamA, TEXT("PM_Inner"));
+	UObjectRedirector* ToInner = Fixture.Make<UObjectRedirector>(Fixture.TeamA, TEXT("R_ToInner"));
+	ToInner->DestinationObject = InnerMade;
+	const FString InnerName = FMcpPathGateFixture::PathOf(InnerMade);
+	const TArray<FString> Files = {FileOf(SharedName), FileOf(FMcpPathGateFixture::PathOf(ToShared)), FileOf(InnerName),
+		FileOf(FMcpPathGateFixture::PathOf(ToInner))};
 	// Team A's two assets are kept out of the fixture's cleanup, which holds what it made by plain pointer: a delete that
 	// goes through has the asset and its package collected under it.
 	TArray<TWeakObjectPtr<UObject>> Deletable;
@@ -176,9 +182,9 @@ bool FMcpPathGateUnreferencedTest::RunTest(const FString& Parameters)
 	// Team A's asset is still there, in memory and on disk.
 	const auto StillThere = [&Shared, &Files]() { return Shared.IsValid() && IFileManager::Get().FileExists(*Files[0]); };
 
-	// The registry reads a package's references from its file: Team A's PM_Shared and Team B's redirector to it are
-	// saved and read again. Each step of the setup must hold, or what follows tests something else.
-	for (UObject* Saved : TArray<UObject*>{SharedMade, ToShared})
+	// The registry reads a package's references from its file: Team A's PM_Shared and PM_Inner and the redirector to each
+	// are saved and read again. Each step of the setup must hold, or what follows tests something else.
+	for (UObject* Saved : TArray<UObject*>{SharedMade, ToShared, InnerMade, ToInner})
 	{
 		if (!TestTrue(Saved->GetName() + TEXT(" is saved"), McpSafeOperations::McpSafeAssetSave(Saved)))
 		{
@@ -186,8 +192,9 @@ bool FMcpPathGateUnreferencedTest::RunTest(const FString& Parameters)
 		}
 	}
 	Registry.ScanModifiedAssetFiles(Files);
-	if (!TestTrue(TEXT("the registry reads Team B's redirector's reference to Team A's asset"),
-			ReferencersOf(Registry, SharedName).Contains(FName(*FMcpPathGateFixture::PathOf(ToShared)))))
+	if (!TestTrue(TEXT("the registry reads each redirector's reference to Team A's asset"),
+			ReferencersOf(Registry, SharedName).Contains(FName(*FMcpPathGateFixture::PathOf(ToShared))) &&
+				ReferencersOf(Registry, InnerName).Contains(FName(*FMcpPathGateFixture::PathOf(ToInner)))))
 	{
 		return false;
 	}
@@ -196,6 +203,7 @@ bool FMcpPathGateUnreferencedTest::RunTest(const FString& Parameters)
 	const FMcpCapturedResponse First = Call(*Subsystem, &Fixture.A, TEXT("unreferenced-first"), Report(FString()));
 	TestTrue(TEXT("Team A's unreferenced report answers"), First.bSuccess);
 	TestTrue(TEXT("and lists its asset that only Team B's package uses"), Listed(First).Contains(SharedName));
+	TestFalse(TEXT("but not its asset that its own package uses"), Listed(First).Contains(InnerName));
 	TestFalse(TEXT("naming nothing of Team B's"), Write(First.Result).Contains(Fixture.TeamB) || First.Message.Contains(Fixture.TeamB));
 	const FMcpCapturedResponse Owner = Call(*Subsystem, nullptr, TEXT("unreferenced-owner"), Report(Fixture.Root));
 	TestFalse(TEXT("the owner's report, which reads every package, does not list it"), Listed(Owner).Contains(SharedName));

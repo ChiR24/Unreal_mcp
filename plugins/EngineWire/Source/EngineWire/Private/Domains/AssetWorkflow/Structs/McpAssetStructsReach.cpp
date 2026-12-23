@@ -104,9 +104,9 @@ bool McpBlueprintGraphsUseStructs(const UBlueprint& Blueprint, const TSet<const 
 }
 
 // Whether a package on disk outside the caller's paths uses one of Packages' structs, directly or through another struct
-// on disk: the registry's hard referencers (a variable, pin or member of that type, a table's row struct). The refresh
-// that ends every struct edit loads and rebuilds those referencers, and one left unloaded takes the new layout when it
-// next loads. An actor kept in a file of its own beside a level counts as that level's map.
+// on disk: the referencers the registry gives the refresh that ends every struct edit (ForEachReferencingAsset), which
+// loads and rebuilds each, one that only keeps a soft reference too. One left unloaded takes the new layout when it next
+// loads. An actor kept in a file of its own beside a level counts as that level's map.
 bool McpStructUsedOutsideOnDisk(TArray<FName> Packages)
 {
     IAssetRegistry& Registry = FAssetRegistryModule::GetRegistry();
@@ -115,8 +115,7 @@ bool McpStructUsedOutsideOnDisk(TArray<FName> Packages)
     while (Packages.Num() > 0)
     {
         TArray<FAssetIdentifier> Referencers;
-        Registry.GetReferencers(FAssetIdentifier(Packages.Pop()), Referencers, UE::AssetRegistry::EDependencyCategory::Package,
-            UE::AssetRegistry::FDependencyQuery(UE::AssetRegistry::EDependencyQuery::Hard));
+        Registry.GetReferencers(FAssetIdentifier(Packages.Pop()), Referencers);
         for (const FAssetIdentifier& Referencer : Referencers)
         {
             bool bSeen = false;
