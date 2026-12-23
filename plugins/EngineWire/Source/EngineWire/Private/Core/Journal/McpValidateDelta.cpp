@@ -15,6 +15,7 @@
 #include "McpBlueprintLint.h"
 #include "Misc/PackageName.h"
 #include "Modules/ModuleManager.h"
+#include "UObject/Package.h"
 
 namespace McpValidateDelta
 {
@@ -62,6 +63,50 @@ void AddBrokenBlueprints(const TArray<FString>& Packages, const TSharedPtr<FJson
         }
     }
 }
+
+// What the call leaves unsaved, told once until it is saved: a mesh built again marks the Blueprints that hold it changed, and
+// nothing in the reply said that closing the editor would lose them. A reply that says saved false has told its caller.
+void AddLeftUnsaved(const TArray<FString>& Packages, const TSharedPtr<FJsonObject>& Result)
+{
+    static TSet<FString> Told;
+    const auto IsUnsaved = [](const FString& Package)
+    {
+        const UPackage* Loaded = FindObject<UPackage>(nullptr, *Package);
+        return Loaded && Loaded->IsDirty() && !Loaded->ContainsMap() && !Package.StartsWith(TEXT("/Temp/"));
+    };
+    for (auto It = Told.CreateIterator(); It; ++It)
+    {
+        if (!IsUnsaved(*It))
+        {
+            It.RemoveCurrent();
+        }
+    }
+    bool bSaved = true;
+    if (Result->TryGetBoolField(TEXT("saved"), bSaved) && !bSaved)
+    {
+        return;
+    }
+    TArray<FString> Left;
+    for (const FString& Package : Packages)
+    {
+        bool bTold = true;
+        if (IsUnsaved(Package))
+        {
+            Told.Add(Package, &bTold);
+        }
+        if (!bTold)
+        {
+            Left.Add(Package);
+        }
+    }
+    if (Left.Num() > 0)
+    {
+        const FString More = Left.Num() > MaxListed ? FString::Printf(TEXT(" and %d more"), Left.Num() - MaxListed) : FString();
+        Left.SetNum(FMath::Min(Left.Num(), MaxListed));
+        McpHandlerUtils::AppendWarning(Result, FString::Printf(TEXT("Left with unsaved changes: %s%s. control_editor save_all with "
+            "assetPaths saves only the ones it names."), *FString::Join(Left, TEXT(", ")), *More));
+    }
+}
 } // namespace
 
 void AddWarnings(const FString& RequestId, const TSharedPtr<FJsonObject>& Result)
@@ -74,6 +119,7 @@ void AddWarnings(const FString& RequestId, const TSharedPtr<FJsonObject>& Result
     TArray<FString> Packages;
     McpChangeJournal::AssetsChangedBy(RequestId, Packages);
     AddBrokenBlueprints(Packages, Result);
+    AddLeftUnsaved(Packages, Result);
     // The plugin is optional and its module delay-loaded: its subsystem is reached only while that module is loaded.
     UEditorValidatorSubsystem* Validator =
         GEditor && Packages.Num() > 0 && FModuleManager::Get().IsModuleLoaded(TEXT("DataValidation"))

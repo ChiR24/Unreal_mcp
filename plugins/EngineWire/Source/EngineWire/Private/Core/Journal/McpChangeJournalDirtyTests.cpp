@@ -2,6 +2,8 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Core/Journal/McpChangeJournalState.h"
+#include "Core/Journal/McpValidateDelta.h"
+#include "Dom/JsonObject.h"
 #include "Misc/AutomationTest.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "ScopedTransaction.h"
@@ -37,6 +39,23 @@ bool FMcpChangeJournalDirtyTest::RunTest(const FString& Parameters)
     TArray<FString> Changed;
     AssetsChangedBy(TEXT("journal-dirty-test"), Changed);
     TestTrue(TEXT("marked dirty inside a request it is an asset the call changed"), Changed.Contains(Path));
+    // The reply names it once while it stays unsaved, and again when it is changed after a save.
+    const auto Told = [](const TSharedRef<FJsonObject>& Reply)
+    {
+        McpValidateDelta::AddWarnings(TEXT("journal-dirty-test"), Reply);
+        TArray<FString> Said;
+        Reply->TryGetStringArrayField(TEXT("warnings"), Said);
+        return Said.ContainsByPredicate([](const FString& Each) { return Each.Contains(TEXT("unsaved")) && Each.Contains(Path); });
+    };
+    const TSharedRef<FJsonObject> Unsaved = MakeShared<FJsonObject>();
+    Unsaved->SetBoolField(TEXT("saved"), false);
+    TestFalse(TEXT("a reply that says saved false is not told twice"), Told(Unsaved));
+    TestTrue(TEXT("left unsaved, it is named in the reply"), Told(MakeShared<FJsonObject>()));
+    TestFalse(TEXT("once"), Told(MakeShared<FJsonObject>()));
+    Package->SetDirtyFlag(false);
+    TestFalse(TEXT("not when it is saved"), Told(MakeShared<FJsonObject>()));
+    Material->MarkPackageDirty();
+    TestTrue(TEXT("and again when it is changed after that"), Told(MakeShared<FJsonObject>()));
     EndRequest();
 
     // Which of its changes no undo takes back. The asset has unsaved edits by now, where a step that records it before an
