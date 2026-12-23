@@ -60,6 +60,17 @@ void CheckTarget(FTree& Tree, const ULightComponent* Light, AActor* Target)
         Tree.Fail(TEXT("channels"), TEXT("CHANNEL_MISMATCH"), TEXT("The light and the target share no lighting channel, so this light skips it."));
     }
 }
+
+// Whether Target's lighting for a static light is to be built: a static surface of it has no built lighting for where it
+// stands now (moving it drops what was built, while the light's own stays).
+bool NeedsLightingBuild(const AActor& Target)
+{
+    bool bNeeds = false;
+    Target.ForEachComponent<UPrimitiveComponent>(false, [&bNeeds](const UPrimitiveComponent* Primitive) {
+        bNeeds |= Primitive->HasStaticLighting() && !Primitive->IsPrecomputedLightingValid();
+    });
+    return bNeeds;
+}
 } // namespace
 
 bool ExplainLit(UEngineWireSubsystem& Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
@@ -96,13 +107,15 @@ bool ExplainLit(UEngineWireSubsystem& Self, const FString& RequestId, const TSha
         Tree.Pass(TEXT("intensity"), FString::Printf(TEXT("Its intensity is %.1f."), Light->Intensity));
     }
     // The world's unbuilt count takes in every level, another team's streamed levels included: a caller held to paths is
-    // told only whether this light's own built lighting is there.
+    // told only whether the built lighting of this light and of the actor it asked about is there.
     if (Light->Mobility == EComponentMobility::Static && McpCapabilityPrincipal::ActiveRequestIsPathRestricted())
     {
-        if (!Light->IsPrecomputedLightingValid())
+        const bool bLightBuilt = Light->IsPrecomputedLightingValid();
+        if (!bLightBuilt || (Target && NeedsLightingBuild(*Target)))
         {
             Tree.Fail(TEXT("built"), TEXT("UNBUILT_LIGHTING"),
-                      TEXT("It is a Static light whose lighting is not built: a static light lights nothing until lighting is built."));
+                      FString::Printf(TEXT("It is a Static light and %s: a static light lights nothing until lighting is built."),
+                                      bLightBuilt ? *FString::Printf(TEXT("'%s' has unbuilt lighting"), *McpActorRef(Target)) : TEXT("its lighting is not built")));
         }
     }
     else if (Light->Mobility == EComponentMobility::Static && Actor->GetWorld() && Actor->GetWorld()->NumLightingUnbuiltObjects > 0)

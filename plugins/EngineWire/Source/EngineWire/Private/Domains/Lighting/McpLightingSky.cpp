@@ -5,11 +5,14 @@
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "Components/SkyLightComponent.h"
 #include "Dom/JsonObject.h"
+#include "Engine/Level.h"
 #include "Engine/SkyLight.h"
 #include "Engine/TextureCube.h"
+#include "Engine/World.h"
 
 namespace McpLightingHandlers
 {
@@ -116,7 +119,8 @@ bool HandleEnsureSingleSkyLight(
     }
 
     // The level is the caller's to keep a sky light in only when it is given it.
-    if (!McpHandlerUtils::GetEditorWorld())
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
+    if (!World)
     {
         Subsystem.SendAutomationError(RequestingSocket, RequestId, TEXT("No editor level to keep one sky light in."), TEXT("NO_WORLD"));
         return true;
@@ -180,7 +184,11 @@ bool HandleEnsureSingleSkyLight(
     }
     if (bSpawned)
     {
-        Kept = SpawnActorInActiveWorld<ASkyLight>(ASkyLight::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator, TargetName);
+        // Into the current level, or the open map itself where another team's streamed level is the current one: that team
+        // chose it, and its level is not this caller's to add to.
+        ULevel* const Current = World->GetCurrentLevel();
+        Kept = McpSpawnActorInWorld<ASkyLight>(World, ASkyLight::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator, TargetName,
+                                               McpCapabilityPrincipal::ActiveRequestPermitsObject(Current) ? Current : World->PersistentLevel.Get());
         if (!Kept)
         {
             Subsystem.SendAutomationError(RequestingSocket, RequestId, TEXT("Failed to spawn SkyLight"), TEXT("SPAWN_FAILED"));

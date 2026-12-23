@@ -12,7 +12,6 @@
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Misc/AutomationTest.h"
-#include "Misc/PackageName.h"
 #include "Policies/CondensedJsonPrintPolicy.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
@@ -53,7 +52,8 @@ TSharedPtr<FJsonObject> Incremental(const FMcpCapturedResponse& Reply)
 	return Reply.Result.IsValid() && Reply.Result->TryGetObjectField(TEXT("incremental"), Block) ? *Block : nullptr;
 }
 
-// A level of Folder's team, never saved, holding a cube named and labelled Name at the origin, streamed into Open.
+// A level of Folder's team, never saved, holding a cube named and labelled Name, streamed into Open: every team's in one
+// place away from the open level's content, whose own cubes would be twins of these at the origin.
 UWorld* LevelWithCube(FMcpPathGateFixture& Fixture, const FString& Folder, const TCHAR* Level, const TCHAR* Name, UWorld* Open,
 	AStaticMeshActor*& OutCube)
 {
@@ -67,7 +67,7 @@ UWorld* LevelWithCube(FMcpPathGateFixture& Fixture, const FString& Folder, const
 	Fixture.Packages.Add(Package);
 	FActorSpawnParameters Params;
 	Params.Name = MakeUniqueObjectName(World->PersistentLevel, AStaticMeshActor::StaticClass(), FName(Name));
-	OutCube = World->SpawnActor<AStaticMeshActor>(AStaticMeshActor::StaticClass(), FTransform::Identity, Params);
+	OutCube = World->SpawnActor<AStaticMeshActor>(AStaticMeshActor::StaticClass(), FTransform(FVector(-61520.0, 44870.0, 10310.0)), Params);
 	if (OutCube)
 	{
 		OutCube->SetActorLabel(Name);
@@ -97,7 +97,7 @@ bool FMcpPathGateAuditCacheTest::RunTest(const FString& Parameters)
 	}
 	FMcpPathGateFixture Fixture;
 	FMcpCapabilityPrincipal Own = Fixture.A;
-	Own.AllowedPathPrefixes = {FPackageName::GetLongPackagePath(Open->GetOutermost()->GetName()), Fixture.TeamA};
+	Own.AllowedPathPrefixes = {Open->GetOutermost()->GetName(), Fixture.TeamA}; // the open map alone, not its folder
 	AStaticMeshActor* OwnCube = nullptr;
 	AStaticMeshActor* TheirCube = nullptr;
 	UWorld* Ours = LevelWithCube(Fixture, Fixture.TeamA, TEXT("L_AuditCacheOurs"), TEXT("AuditCacheOwn"), Open, OwnCube);
@@ -122,7 +122,7 @@ bool FMcpPathGateAuditCacheTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("the owner's has Team B's"), McpContentAudit::FindTwin(OwnCube) == TheirCube);
 
 	Audit(*Bridge, &Own, TEXT("path-gate-audit-cache-warm"));
-	TheirCube->SetActorLocation(FVector(0.0, 0.0, 5000.0));
+	TheirCube->SetActorLocation(TheirCube->GetActorLocation() + FVector(0.0, 0.0, 5000.0));
 	const FMcpCapturedResponse AfterMove = Audit(*Bridge, &Own, TEXT("path-gate-audit-cache-moved"));
 	const FMcpCapturedResponse Still = Audit(*Bridge, &Own, TEXT("path-gate-audit-cache-still"));
 	const FMcpCapturedResponse Owner = Audit(*Bridge, nullptr, TEXT("path-gate-audit-cache-owner"));

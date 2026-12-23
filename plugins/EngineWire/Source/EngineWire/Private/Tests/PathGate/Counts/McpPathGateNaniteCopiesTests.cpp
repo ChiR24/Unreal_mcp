@@ -10,7 +10,6 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Materials/Material.h"
 #include "Misc/AutomationTest.h"
-#include "Misc/PackageName.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPathGateNaniteCopiesTest, "EngineWire.PathGate.NaniteCopies",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -55,7 +54,7 @@ bool FMcpPathGateNaniteCopiesTest::RunTest(const FString& Parameters)
 	}
 	FMcpPathGateFixture Fixture;
 	FMcpCapabilityPrincipal Own = Fixture.A;
-	Own.AllowedPathPrefixes = {FPackageName::GetLongPackagePath(Open->GetOutermost()->GetName()), Fixture.TeamA};
+	Own.AllowedPathPrefixes = {Open->GetOutermost()->GetName(), Fixture.TeamA}; // the open map alone, not its folder
 	UStaticMesh* Mesh = Fixture.Make<UStaticMesh>(Fixture.TeamA, TEXT("SM_NaniteCopies"));
 	UMaterial* OwnOverride = Fixture.Make<UMaterial>(Fixture.TeamA, TEXT("M_NaniteOwnCopy"));
 	UMaterial* TheirOverride = Fixture.Make<UMaterial>(Fixture.TeamA, TEXT("M_NaniteTheirCopy"));

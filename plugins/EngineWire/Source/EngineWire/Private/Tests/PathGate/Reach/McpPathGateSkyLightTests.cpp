@@ -4,6 +4,7 @@
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Dom/JsonObject.h"
 #include "Editor.h"
+#include "Engine/Level.h"
 #include "Engine/SkyLight.h"
 #include "Engine/World.h"
 #include "EngineWireSubsystem.h"
@@ -155,6 +156,24 @@ bool FMcpPathGateSkyLightTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Team B's levels are left unchanged"), TheirsOne->GetOutermost()->IsDirty() || TheirsTwo->GetOutermost()->IsDirty());
 	TestEqual(TEXT("and no sky light was spawned"), SkyLightsInLevel().Num(), 1);
 	Stream(Ours, Open, false);
+
+	// None of its own while Team B's level is the current one: Team A is given one in the open map, which is its own.
+	ULevel* const Previous = Open->GetCurrentLevel();
+	const bool bWasDirty = Open->GetOutermost()->IsDirty();
+	Stream(TheirsOne, Open, true);
+	Open->SetCurrentLevel(TheirsOne->PersistentLevel);
+	const FMcpCapturedResponse Given = Ensure(*Bridge, &Own, TEXT("path-gate-sky-given"));
+	Open->SetCurrentLevel(Previous);
+	Stream(TheirsOne, Open, false);
+	const TArray<AActor*> Spawned = SkyLightsInLevel();
+	TestTrue(TEXT("with none of its own Team A is given one"), Given.bSuccess && Given.Result.IsValid() && Given.Result->GetBoolField(TEXT("spawned")));
+	TestTrue(TEXT("in the open map, not in Team B's current level"), Spawned.Num() == 1 && Spawned[0]->GetLevel() == Open->PersistentLevel);
+	TestFalse(TEXT("which is left unchanged"), TheirsOne->GetOutermost()->IsDirty());
+	for (AActor* Sky : Spawned)
+	{
+		Open->EditorDestroyActor(Sky, false);
+	}
+	Open->GetOutermost()->SetDirtyFlag(bWasDirty);
 	for (UWorld* Level : Levels)
 	{
 		Level->DestroyWorld(false);

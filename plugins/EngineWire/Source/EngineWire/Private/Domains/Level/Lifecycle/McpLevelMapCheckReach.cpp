@@ -216,7 +216,8 @@ bool Told(const FTokenizedMessage& Message)
     return bNamesObject;
 }
 
-TArray<TSharedRef<FTokenizedMessage>> OwnWorldWide(const TArray<AActor*>& Actors, UWorld* WholeMap)
+TArray<TSharedRef<FTokenizedMessage>> OwnWorldWide(const TArray<AActor*>& Actors, UWorld* WholeMap,
+                                                   TConstArrayView<TSharedRef<FTokenizedMessage>> Listed)
 {
     TArray<TSharedRef<FTokenizedMessage>> Out;
     if (!McpCapabilityPrincipal::ActiveRequestIsPathRestricted())
@@ -246,6 +247,8 @@ TArray<TSharedRef<FTokenizedMessage>> OwnWorldWide(const TArray<AActor*>& Actors
         MatchingLightGuids(Own, Out);
         LongFilenames(*WholeMap, Out);
     }
+    Out.RemoveAll([&Listed](const TSharedRef<FTokenizedMessage>& Made)
+        { return !Listed.ContainsByPredicate([&Made](const TSharedRef<FTokenizedMessage>& Each) { return Each->GetSeverity() == Made->GetSeverity(); }); });
     return Out;
 }
 } // namespace McpMapCheckReach

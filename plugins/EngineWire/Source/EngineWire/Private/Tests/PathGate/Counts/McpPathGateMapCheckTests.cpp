@@ -3,6 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Dom/JsonObject.h"
+#include "Domains/Level/Lifecycle/McpLevelMapCheckReach.h"
 #include "Editor.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -10,8 +11,8 @@
 #include "Engine/World.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
+#include "Logging/TokenizedMessage.h"
 #include "Misc/AutomationTest.h"
-#include "Misc/PackageName.h"
 #include "Policies/CondensedJsonPrintPolicy.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
@@ -113,7 +114,7 @@ bool FMcpPathGateMapCheckTest::RunTest(const FString& Parameters)
 	}
 	FMcpPathGateFixture Fixture;
 	FMcpCapabilityPrincipal Own = Fixture.A;
-	Own.AllowedPathPrefixes = {FPackageName::GetLongPackagePath(Open->GetOutermost()->GetName()), Fixture.TeamA};
+	Own.AllowedPathPrefixes = {Open->GetOutermost()->GetName(), Fixture.TeamA}; // the open map alone, not its folder
 	UWorld* Ours = LevelWithMeshless(Fixture, Fixture.TeamA, TEXT("L_MapCheckOurs"), TEXT("MapCheckOwn"), 1);
 	UWorld* TheirsOne = LevelWithMeshless(Fixture, Fixture.TeamB, TEXT("L_MapCheckTheirsOne"), TEXT("MapCheckTheirs"), 1);
 	UWorld* TheirsTwo = LevelWithMeshless(Fixture, Fixture.TeamB, TEXT("L_MapCheckTheirsTwo"), TEXT("MapCheckTheirs"), 2);
@@ -137,6 +138,21 @@ bool FMcpPathGateMapCheckTest::RunTest(const FString& Parameters)
 	McpPathGateStreamIn(*Open, *TheirsTwo);
 	const FMcpCapturedResponse Two = Check(*Bridge, &Own, TEXT("path-gate-map-check-two"));
 	const FMcpCapturedResponse OwnerTwo = Check(*Bridge, nullptr, TEXT("path-gate-map-check-owner-two"));
+	// The log's listing leaves out the severities its filters hide, and so do the messages worked out again: Team A's cubes'
+	// warnings of each other are given where the listing holds a warning, not where it holds only an error.
+	TArray<AActor*> OwnActors;
+	for (AActor* Actor : Ours->PersistentLevel->Actors)
+	{
+		OwnActors.Add(Actor);
+	}
+	const auto WorkedOutBeside = [&Own, &OwnActors](EMessageSeverity::Type Severity)
+	{
+		const McpCapabilityPrincipal::FActiveRequestScope Scope(&Own);
+		const TArray<TSharedRef<FTokenizedMessage>> Listed = {FTokenizedMessage::Create(Severity)};
+		return McpMapCheckReach::OwnWorldWide(OwnActors, nullptr, Listed).Num();
+	};
+	TestEqual(TEXT("the cubes' warnings are given beside a listed warning"), WorkedOutBeside(EMessageSeverity::Warning), 2);
+	TestEqual(TEXT("and stay hidden where no warning is listed"), WorkedOutBeside(EMessageSeverity::Error), 0);
 	for (UWorld* Level : Levels)
 	{
 		McpPathGateStreamOut(*Open, *Level);

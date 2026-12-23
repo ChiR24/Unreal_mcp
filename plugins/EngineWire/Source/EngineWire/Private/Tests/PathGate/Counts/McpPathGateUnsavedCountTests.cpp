@@ -10,7 +10,6 @@
 #include "FileHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Misc/AutomationTest.h"
-#include "Misc/PackageName.h"
 #include "Policies/CondensedJsonPrintPolicy.h"
 #include "Safety/McpSafeOperationsUnsavedLevels.h"
 #include "Serialization/JsonSerializer.h"
@@ -93,7 +92,7 @@ bool FMcpPathGateUnsavedCountTest::RunTest(const FString& Parameters)
 	FMcpPathGateFixture Fixture;
 	// Given the open level, so get_current_level answers it; Fixture.A alone is held to Team A's folder.
 	FMcpCapabilityPrincipal Own = Fixture.A;
-	Own.AllowedPathPrefixes = {FPackageName::GetLongPackagePath(Open->GetOutermost()->GetName()), Fixture.TeamA};
+	Own.AllowedPathPrefixes = {Open->GetOutermost()->GetName(), Fixture.TeamA}; // the open map alone, not its folder
 	UWorld* Ours = MakeLevel(Fixture, Fixture.TeamA, TEXT("L_UnsavedOurs"));
 	UWorld* TheirsOne = MakeLevel(Fixture, Fixture.TeamB, TEXT("L_UnsavedTheirsOne"));
 	UWorld* TheirsTwo = MakeLevel(Fixture, Fixture.TeamB, TEXT("L_UnsavedTheirsTwo"));

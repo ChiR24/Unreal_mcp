@@ -11,7 +11,6 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "GameFramework/Actor.h"
 #include "Misc/AutomationTest.h"
-#include "Misc/PackageName.h"
 #include "Policies/CondensedJsonPrintPolicy.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
@@ -115,7 +114,7 @@ bool FMcpPathGateLevelCountTest::RunTest(const FString& Parameters)
 	}
 	FMcpPathGateFixture Fixture;
 	FMcpCapabilityPrincipal Own = Fixture.A;
-	Own.AllowedPathPrefixes = {FPackageName::GetLongPackagePath(Open->GetOutermost()->GetName()), Fixture.TeamA};
+	Own.AllowedPathPrefixes = {Open->GetOutermost()->GetName(), Fixture.TeamA}; // the open map alone, not its folder
 	UWorld* TheirsOne = LevelWithActors(Fixture, Fixture.TeamB, TEXT("L_CountTheirsOne"), 1);
 	UWorld* TheirsTwo = LevelWithActors(Fixture, Fixture.TeamB, TEXT("L_CountTheirsTwo"), 2);
 	if (!TestTrue(TEXT("two levels of Team B's"), TheirsOne && TheirsTwo))

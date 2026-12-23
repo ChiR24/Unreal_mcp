@@ -113,7 +113,7 @@ bool HandleRunMapCheckAction(UEngineWireSubsystem& Subsystem, const FString& Req
         {
             Checked.Add(*It);
         }
-        Told.Append(McpMapCheckReach::OwnWorldWide(Checked, World));
+        Told.Append(McpMapCheckReach::OwnWorldWide(Checked, World, MakeArrayView(Messages).Left(Listed)));
     }
     TArray<TSharedPtr<FJsonValue>> Rows;
     TMap<FString, int32> Counts;
@@ -191,7 +191,7 @@ void MapCheckActors(const TArray<AActor*>& Actors, TArray<FString>& OutIssues)
         }
     }
     // For a caller held to paths, what the checks drew from other teams' content, worked out among its own.
-    Found.Append(McpMapCheckReach::OwnWorldWide(Actors, nullptr));
+    Found.Append(McpMapCheckReach::OwnWorldWide(Actors, nullptr, MakeArrayView(Messages).RightChop(Before)));
     for (const TSharedRef<FTokenizedMessage>& Each : Found)
     {
         const FTokenizedMessage& Message = *Each;
