@@ -47,9 +47,8 @@ bool UEngineWireSubsystem::HandleControlActorFindByClass(
   // describe, with nothing on either response to say which. Any mutation driven
   // off these paths hit the editor originals instead of the live instances.
   UWorld* QueryWorld = McpHandlerUtils::GetPlayOrEditorWorld();
+  UClass* ClassToFind = nullptr;
   if (UWorld* World = QueryWorld) {
-    UClass* ClassToFind = nullptr;
-
     // CRITICAL FIX: Use ResolveClassByName for proper engine class resolution
     // This handles: full paths, short names like "StaticMeshActor", and loads classes if needed
     // Without this, FindObject only finds already-loaded classes, missing engine classes like
@@ -78,6 +77,14 @@ bool UEngineWireSubsystem::HandleControlActorFindByClass(
   const int32 Total = McpCapFindRows(Payload, ActorsArray, Data);
   Data->SetArrayField(TEXT("actors"), ActorsArray);
   Data->SetNumberField(TEXT("count"), ActorsArray.Num());
+  if (Total == 0 && ClassToFind) {
+    // A bare "Found 0 actors" left open whether the name was understood, and a caller took it for a missing _C.
+    SendStandardSuccessResponse(this, Socket, RequestId,
+                                FString::Printf(TEXT("No actor of class %s is in %s%s"), *ClassToFind->GetPathName(), *QueryWorld->GetMapName(),
+                                                QueryWorld->IsGameWorld() ? TEXT(", the running game") : TEXT(", the level open in the editor (what the game spawns is there only while it plays)")),
+                                Data);
+    return true;
+  }
   SendStandardSuccessResponse(this, Socket, RequestId,
                               Total > ActorsArray.Num()
                                   ? FString::Printf(TEXT("Found %d actors; the first %d are listed"), Total, ActorsArray.Num())
