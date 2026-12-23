@@ -36,7 +36,7 @@ describe('a picture in a reply', () => {
     expect(read('Execute/Request/McpExecuteBudget.cpp')).toContain('Key == TEXT("imageBase64") ? Pair.Value');
     const build = read('Gateway/McpNativeGatewayExecuteReceiptBuild.cpp');
     expect(build).toContain('const int32 Ceiling = Budget > 0 && Budget < McpReplyCharBudget ? ResultCharBudget - McpReplyCharBudget + Budget : ResultCharBudget;');
-    expect(build).toContain('McpExecuteBudget::CutStrings(Published, ResultCharBudget, Cuts)');
+    expect(build).toContain('McpExecuteBudget::CutStrings(Published, ResultCharBudget, Cuts, Page)');
     expect(build).not.toContain('McpExecuteBudget::CutStrings(Published, Budget, Cuts)');
   });
 

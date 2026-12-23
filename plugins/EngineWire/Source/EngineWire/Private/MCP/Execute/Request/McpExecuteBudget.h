@@ -29,9 +29,9 @@ int32 Of(const TSharedPtr<FJsonObject>& Options);
 TSharedPtr<FJsonObject> DropExtras(const TSharedPtr<FJsonObject>& Payload, const TSharedPtr<FJsonObject>& OutputSchema,
                                    int32 Budget, TArray<FString>& OutCuts);
 
-/** Last rung: Payload becomes a copy whose longest strings are cut, at 4000 characters, then 1000, then 200, until it
- *  fits; each cut string ends with the number of characters cut. True when it fits Budget. */
-bool CutStrings(TSharedPtr<FJsonObject>& Payload, int32 Budget, TArray<FString>& OutCuts);
+/** Last rung: Payload becomes a copy whose longest strings are cut, at 8000 characters, then 4000, 1000 and 200, until it
+ *  fits or Page makes it fit (paging its lists); each cut string ends with the number of characters cut. True when it fits. */
+bool CutStrings(TSharedPtr<FJsonObject>& Payload, int32 Budget, TArray<FString>& OutCuts, const TFunction<bool()>& Page = TFunction<bool()>());
 /** For a call that ran (one that changes something): Payload becomes a copy without its largest top-level fields,
  *  taken one at a time until it fits Limit; the verdict, the message and what the output schema requires stay. Each
  *  field left out is named in OutCuts with its size. False when what must stay is too large by itself. Refused, such

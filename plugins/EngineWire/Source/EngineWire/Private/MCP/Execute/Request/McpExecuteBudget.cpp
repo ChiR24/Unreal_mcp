@@ -126,22 +126,25 @@ TSharedPtr<FJsonObject> DropExtras(const TSharedPtr<FJsonObject>& Payload, const
     return Out;
 }
 
-bool CutStrings(TSharedPtr<FJsonObject>& Payload, int32 Budget, TArray<FString>& OutCuts)
+bool CutStrings(TSharedPtr<FJsonObject>& Payload, int32 Budget, TArray<FString>& OutCuts, const TFunction<bool()>& Page)
 {
     if (!Payload.IsValid() || !McpSerializedResultExceeds(Payload, Budget))
     {
         return Payload.IsValid();
     }
-    // Each limit cuts the original, so a cut string's count is what it lost; the first limit that fits wins.
+    // Each limit cuts the original, so a cut string's count is what it lost; the first limit that fits wins, its lists paged
+    // where that makes it fit: a graph's code was cut to 200 characters for the sake of a list of its nodes left whole.
     const TSharedPtr<FJsonValue> Original = MakeShared<FJsonValueObject>(Payload);
     TArray<FString> CutPaths;
     int32 Used = 0;
-    for (const int32 Limit : {4000, 1000, 200})
+    bool bFits = false;
+    for (const int32 Limit : {8000, 4000, 1000, 200})
     {
         CutPaths.Reset();
         Payload = Cut(Original, Limit, FString(), CutPaths)->AsObject();
         Used = Limit;
-        if (!McpSerializedResultExceeds(Payload, Budget))
+        bFits = !McpSerializedResultExceeds(Payload, Budget) || (Page && Page());
+        if (bFits)
         {
             break;
         }
@@ -152,7 +155,7 @@ bool CutStrings(TSharedPtr<FJsonObject>& Payload, int32 Budget, TArray<FString>&
         OutCuts.Add(FString::Printf(TEXT("cut %d string(s) to %d characters: %s%s"), CutPaths.Num(), Used,
                                     *FString::Join(Shown, TEXT(", ")), CutPaths.Num() > 5 ? TEXT(", ...") : TEXT("")));
     }
-    return !McpSerializedResultExceeds(Payload, Budget);
+    return bFits;
 }
 
 bool DropLargest(TSharedPtr<FJsonObject>& Payload, const TSharedPtr<FJsonObject>& OutputSchema, int32 Limit, TArray<FString>& OutCuts)

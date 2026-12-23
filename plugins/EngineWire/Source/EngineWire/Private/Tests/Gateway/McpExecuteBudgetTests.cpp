@@ -57,6 +57,11 @@ bool FMcpExecuteBudgetTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("the cut string says how much went"), Trimmed->GetStringField(TEXT("code")).EndsWith(TEXT("[29000 more characters cut]")));
     TestTrue(TEXT("the cut is named with its field"), Cuts.Num() == 2 && Cuts[1].Contains(TEXT("code (30000 characters)")));
     TestEqual(TEXT("the original is untouched"), Reply->GetStringField(TEXT("code")).Len(), 30000);
+    // Where paging the lists makes it fit, a text is cut no shorter than that: beside a long list it kept 200 characters.
+    TSharedPtr<FJsonObject> Beside = MakeShared<FJsonObject>();
+    Beside->SetStringField(TEXT("code"), FString::ChrN(30000, TEXT('c')));
+    TestTrue(TEXT("cut and paged, it fits"), McpExecuteBudget::CutStrings(Beside, 6000, Cuts, []() { return true; }));
+    TestTrue(TEXT("with its first 8000 characters"), Beside->GetStringField(TEXT("code")).EndsWith(TEXT("[22000 more characters cut]")));
     // A picture rides in its own content block: the receipt adds its length to the ceiling, and no rung cuts it.
     const FString Picture = FString::ChrN(40000, TEXT('A'));
     TSharedPtr<FJsonObject> Framed = MakeShared<FJsonObject>();

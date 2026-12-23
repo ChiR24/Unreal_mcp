@@ -204,7 +204,7 @@ TSharedPtr<FJsonObject> McpBuildGatewayExecuteReceipt(
 		};
 		const TSharedPtr<FJsonObject> Uncut = Published; // CutStrings leaves a cut copy behind even where it does not fit
 		const int32 CutsBefore = Cuts.Num();
-		if (!Page() && !(Budget > 0 && bPayloadOk && (McpExecuteBudget::CutStrings(Published, ResultCharBudget, Cuts) || Page())))
+		if (!Page() && !(Budget > 0 && bPayloadOk && McpExecuteBudget::CutStrings(Published, ResultCharBudget, Cuts, Page)))
 		{
 			// A call that changed something is answered all the same, without its largest fields (cuts names them): refused,
 			// it read as a write that had failed, and sent again it ran twice or met what its first run had made. The
