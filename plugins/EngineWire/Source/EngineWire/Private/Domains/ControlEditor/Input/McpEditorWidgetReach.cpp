@@ -1,6 +1,7 @@
 #include "Domains/ControlEditor/Input/McpEditorWidgetReach.h"
 
 #include "Blueprint/UserWidget.h"
+#include "Blueprint/WidgetTree.h"
 #include "Components/EditableText.h"
 #include "Components/Widget.h"
 #include "Components/EditableTextBox.h"
@@ -26,11 +27,12 @@ template <typename TField> bool Read(const UWidget *Widget, FString &OutText) {
   return Field != nullptr;
 }
 
-// What holds Widget: its panel, or for the top of a user widget's tree that user widget. A user widget in no panel is
-// held by nothing: its outer may be the widget that made it, which need not show it.
+// What holds Widget: its panel, or for the top of a user widget's tree that user widget (the top may be a user widget too).
+// One in no panel and no tree's top is held by nothing: its outer may be the widget that made it, which need not show it.
 const UWidget *HolderOf(const UWidget *Widget) {
   const UWidget *Panel = Widget->GetParent();
-  return Panel || Widget->IsA<UUserWidget>() ? Panel : Widget->GetTypedOuter<UUserWidget>();
+  const UWidgetTree *Tree = Widget->GetTypedOuter<UWidgetTree>();
+  return Panel || !Tree || Tree->RootWidget.Get() != Widget ? Panel : Tree->GetTypedOuter<UUserWidget>();
 }
 
 bool HoldsAllTheWay(const UWidget *Widget, bool (UWidget::*Is)() const) {

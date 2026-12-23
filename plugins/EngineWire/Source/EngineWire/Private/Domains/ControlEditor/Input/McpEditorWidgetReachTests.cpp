@@ -59,6 +59,9 @@ bool FMcpWidgetReachTest::RunTest(const FString &Parameters) {
     TestFalse(TEXT("but no player sees it"), ShownForMcp(Button));
     List->SetVisibility(ESlateVisibility::Collapsed);
     TestTrue(TEXT("a popup the hidden list made is seen all the same"), ShownForMcp(Apart) && EnabledForMcp(Apart));
+    List->WidgetTree->RootWidget = Popup;
+    TestFalse(TEXT("as the top of the list's own tree it is hidden with it"), ShownForMcp(Apart));
+    List->WidgetTree->RootWidget = Panel;
     List->ReleaseSlateResources(true);
     Popup->ReleaseSlateResources(true);
   }
