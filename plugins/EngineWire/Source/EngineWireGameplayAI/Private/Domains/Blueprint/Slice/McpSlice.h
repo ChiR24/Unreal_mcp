@@ -82,9 +82,9 @@ FString Slot(EKindOf Kind, int32 Index);
 // ---- Editor ----
 TSharedPtr<FJsonObject> Recipe(const FSpec &Spec);
 // The proof: level (verify_lock_and_key off the game thread, with Payload's startActor, pawnClass and budgets),
-// wiring, conformance, restored. Director may be null (then the first of the class). Done gets it on the game thread, in
-// Call's brackets, once the level is checked, or null with why and code: NOT_A_SLICE when the class is no slice, CONFLICT
-// when an actor of the slice or the director went while the level was checked.
+// wiring, conformance, restored. Director may be null (then the first of the class the caller may reach). Done gets it on
+// the game thread, in Call's brackets, once the level is checked, or null with why and code: NOT_A_SLICE when the class is
+// no slice, CONFLICT when an actor of the slice or the director went while the level was checked.
 using FAudited = TFunction<void(const TSharedPtr<FJsonObject> &Proof, const FString &Why, const FString &Code)>;
 void AuditLater(const McpAnytime::FCall &Call, UWorld &World, UBlueprint &Blueprint, AActor *Director, const TSharedPtr<FJsonObject> &Payload, FAudited Done);
 // ---- The level (McpSliceLevel.cpp) ----

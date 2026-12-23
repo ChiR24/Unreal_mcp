@@ -16,6 +16,7 @@
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "HAL/PlatformTime.h"
 
@@ -88,10 +89,11 @@ void CommitPlan(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedP
     {
         FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Floor Plan")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
         // The old pieces go only once the new ones stand: a solid whose write or spawn failed left the level with neither.
+        // Those in a level the caller may not change (another team's shell of the same name) are not its own to replace.
         TArray<AActor*> Old;
         for (TActorIterator<AActor> It(World); It; ++It)
         {
-            if (It->Tags.Contains(Tag)) Old.Add(*It);
+            if (It->Tags.Contains(Tag) && McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)) Old.Add(*It);
         }
         if (bSolid)
         {

@@ -10,6 +10,7 @@
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/BridgeHelpers/Responses/McpRuleJudge.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
@@ -173,7 +174,7 @@ void AuditLater(const McpAnytime::FCall &Call, UWorld &World, UBlueprint &Bluepr
     return;
   }
   for (TActorIterator<AActor> It(&World, Class); It && !Director; ++It) {
-    Director = *It;
+    Director = McpCapabilityPrincipal::ActiveRequestPermitsObject(*It) ? *It : nullptr;
   }
   FJudge &Judge = Job->Judge;
   Resolve(World, Spec, Director, Judge);

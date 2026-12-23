@@ -10,6 +10,7 @@
 
 #include "Domains/Volume/McpVolumeGeometry.h"
 #include "EngineUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "NavMesh/NavMeshBoundsVolume.h"
 #include "NavMesh/RecastNavMesh.h"
 #include "NavigationSystem.h"
@@ -103,7 +104,8 @@ FLevelNav FitLevelNav(UWorld* World, const TArray<FPiece>& Pieces, const FReachP
         const double Had = Mesh->bFixedTilePoolSize ? Mesh->TilePoolSize : Layers;
         const bool bFits = !Mesh->bFixedTilePoolSize || Had >= Pool;
 #endif
-        if (!bFits && bApply)
+        const bool bMay = bApply && McpCapabilityPrincipal::ActiveRequestPermitsObject(Mesh); // one in another team's level is only read
+        if (!bFits && bMay)
         {
             Mesh->Modify();
             if (Mesh->bFixedTilePoolSize) Mesh->TilePoolSize = Pool;
@@ -113,7 +115,7 @@ FLevelNav FitLevelNav(UWorld* World, const TArray<FPiece>& Pieces, const FReachP
             Row->SetNumberField(TEXT("raisedFrom"), Had);
             Mesh->MarkPackageDirty();
         }
-        bShort |= !bFits && !bApply;
+        bShort |= !bFits && !bMay;
 #if MCP_HAS_NAV_AVERAGE_LAYERS_PER_TILE
         Row->SetNumberField(TEXT("averageLayersPerTile"), Mesh->AverageLayersPerTile);
 #endif

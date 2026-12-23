@@ -38,14 +38,18 @@ UBlueprint *SliceBlueprint(const FBlueprintActionContext &Context, FString &Norm
   return Blueprint;
 }
 
-// The placed director: the actor named, else the first of its class.
+// The placed director: the actor named, else the first of its class, in a level the caller may reach.
 AActor *PlacedDirector(UWorld &World, UClass *Class, const FString &Name) {
   AActor *Named = Name.IsEmpty() ? nullptr : FindActorByNameInWorldForMcp(&World, Name, true);
   if (Named || !Name.IsEmpty()) {
     return Named && Named->IsA(Class) ? Named : nullptr;
   }
-  TActorIterator<AActor> It(&World, Class);
-  return It ? *It : nullptr;
+  for (TActorIterator<AActor> It(&World, Class); It; ++It) {
+    if (McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)) {
+      return *It;
+    }
+  }
+  return nullptr;
 }
 
 // The director written from the slice (its items placed already when place asked it), placed with its actors set, and
@@ -56,6 +60,11 @@ bool WriteSlice(UEngineWireSubsystem &Bridge, const FString &RequestId, TSharedP
   if (!World || !Blueprint) {
     Bridge.SendAutomationError(RequestingSocket, RequestId, World ? TEXT("The director Blueprint went while the items were placed") : TEXT("No editor world"),
                                World ? TEXT("BLUEPRINT_NOT_FOUND") : TEXT("EDITOR_NOT_READY"));
+    return false;
+  }
+  // A director not placed yet goes into the editor's current level: asked before the Blueprint is written.
+  if (!PlacedDirector(*World, Blueprint->GeneratedClass, DirectorName) && !McpCapabilityPrincipal::ActiveRequestPermitsObject(World->GetCurrentLevel())) {
+    Bridge.SendAutomationError(RequestingSocket, RequestId, TEXT("The level the director would be placed in is outside this caller's paths. Nothing was changed."), TEXT("PATH_NOT_PERMITTED"));
     return false;
   }
   const McpBlueprintBehaviour::FAuthorResult Result = McpBlueprintBehaviour::Author(Bridge, RequestId, RequestingSocket, Target, McpSlice::Recipe(Spec));

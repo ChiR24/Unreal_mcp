@@ -11,10 +11,12 @@
 #include "Domains/Environment/FloorPlans/McpFloorPlanProgram.h"
 #include "Domains/Navigation/McpNavProbe.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "HAL/PlatformTime.h"
 
 namespace McpFloorPlan
@@ -36,6 +38,14 @@ void Passes(UWorld* World, double& OutPassage, double& OutDoor, double& OutFligh
 
 bool StartPlan(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket, int32 Redone);
 
+// The shell goes into the editor's current level: false, the refusal sent, when that lies outside the caller's paths.
+bool MayBuild(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FMcpBridgeWebSocket>& Socket, const UWorld& World, const TSharedPtr<FJsonObject>& Payload)
+{
+    if (GetJsonBoolField(Payload, TEXT("dryRun"), false) || McpCapabilityPrincipal::ActiveRequestPermitsObject(World.GetCurrentLevel())) return true;
+    Bridge.SendAutomationError(Socket, RequestId, TEXT("The level the shell would be built in is outside this caller's paths; nothing was built."), TEXT("PATH_NOT_PERMITTED"));
+    return false;
+}
+
 // The shell built (CommitPlan), or the call read and planned again when the level, or the agent its doors and flights
 // were sized for, changed while it was planned.
 void Commit(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, FPlanJob& Job)
@@ -55,8 +65,9 @@ void Commit(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<F
                                                           : FString(TEXT("The level was closed while the plan was laid.")), TEXT("CONFLICT"));
         return;
     }
+    // Asked again as built: the editor's current level may have changed while the plan was laid.
     if (!Job.Code.IsEmpty()) Bridge.SendAutomationError(Socket, RequestId, Job.Why, Job.Code);
-    else CommitPlan(Bridge, RequestId, Socket, Job);
+    else if (MayBuild(Bridge, RequestId, Socket, *Now, Job.Payload)) CommitPlan(Bridge, RequestId, Socket, Job);
 }
 
 bool StartPlan(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket, int32 Redone)
@@ -69,6 +80,7 @@ bool StartPlan(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSh
         Bridge.SendAutomationError(Socket, RequestId, TEXT("No level is open to build in."), TEXT("NO_WORLD"));
         return true;
     }
+    if (!MayBuild(Bridge, RequestId, Socket, *Job->World, Payload)) return true;
     const FString MeshPath = GetJsonStringField(Payload, TEXT("meshPath"), TEXT("/Engine/BasicShapes/Cube.Cube"));
     Job->Mesh = Cast<UStaticMesh>(McpLoadAsset(MeshPath));
     if (!Job->Mesh)
