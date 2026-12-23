@@ -15,18 +15,28 @@
 
 namespace McpActorStore
 {
-UBlueprint* ActorBlueprint(const FString& Path, const TCHAR* What, FString& Error)
+bool MayCarry(const FString& Path, const TCHAR* What, FString& PackageName, FString& Error)
 {
-	const FString PackageName = Path.Contains(TEXT(".")) ? FPackageName::ObjectPathToPackageName(Path) : Path;
+	PackageName = Path.Contains(TEXT(".")) ? FPackageName::ObjectPathToPackageName(Path) : Path;
 	if (!FPackageName::IsValidLongPackageName(PackageName))
 	{
 		Error = FString::Printf(TEXT("%s is no valid asset path (/Game/...)."), *Path);
-		return nullptr;
+		return false;
 	}
 	// The Blueprint is changed and saved: never engine content, and inside a path-restricted caller's prefixes.
 	if (McpSafeOperations::IsEngineContentPackage(PackageName) || !McpCapabilityPrincipal::ActiveRequestPermitsPath(PackageName))
 	{
 		Error = FString::Printf(TEXT("%s is engine content or outside the caller's allowed paths, so it does not carry %s; name a /Game path you may write."), *Path, What);
+		return false;
+	}
+	return true;
+}
+
+UBlueprint* ActorBlueprint(const FString& Path, const TCHAR* What, FString& Error)
+{
+	FString PackageName;
+	if (!MayCarry(Path, What, PackageName, Error))
+	{
 		return nullptr;
 	}
 	const FString AssetName = FPackageName::GetLongPackageAssetName(PackageName);

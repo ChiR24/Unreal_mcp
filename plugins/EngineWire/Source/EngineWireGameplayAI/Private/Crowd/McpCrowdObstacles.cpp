@@ -26,6 +26,7 @@
 #include "NavAreas/NavArea_Null.h"
 #include "Safety/McpSafeOperations.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
+#include "Safety/McpSafeOperationsAssetDelete.h"
 #include "NavModifierComponent.h"
 #include "NavigationData.h"
 #include "AbstractNavData.h"
@@ -91,6 +92,39 @@ bool HoldsOnlySeatObstacle(const UBlueprint* Blueprint)
 	return true;
 }
 
+namespace
+{
+/** The CrowdObstacle node of an obstacle Blueprint: the engine's own nav modifier class, as the obstacle is made with. */
+USCS_Node* CrowdObstacleNode(const UBlueprint* Blueprint)
+{
+	USCS_Node* Node = Blueprint && Blueprint->SimpleConstructionScript ? FindScsNodeByName(Blueprint->SimpleConstructionScript, TEXT("CrowdObstacle")) : nullptr;
+	return Node && Node->ComponentClass.Get() == UNavModifierComponent::StaticClass() ? Node : nullptr;
+}
+
+/** What is at Path (an asset or object path), loaded when it is on disk; null when nothing is. */
+UObject* ExistingAt(const FString& Path)
+{
+	const FString PackageName = Path.Contains(TEXT(".")) ? FPackageName::ObjectPathToPackageName(Path) : Path;
+	if (!FPackageName::IsValidLongPackageName(PackageName))
+	{
+		return nullptr;
+	}
+	const FString ObjectPath = PackageName + TEXT(".") + FPackageName::GetLongPackageAssetName(PackageName);
+	UObject* Existing = FindObject<UObject>(nullptr, *ObjectPath);
+	return Existing || !FPackageName::DoesPackageExist(PackageName) ? Existing : LoadObject<UObject>(nullptr, *ObjectPath);
+}
+} // namespace
+
+bool IsSeatObstacle(const UBlueprint* Blueprint)
+{
+	return HoldsOnlySeatObstacle(Blueprint) && CrowdObstacleNode(Blueprint);
+}
+
+bool IsSeatObstacleAt(const FString& Path)
+{
+	return IsSeatObstacle(Cast<UBlueprint>(ExistingAt(Path)));
+}
+
 bool CheckSeatObstacle(const UBlueprint* Agent, FString& Code, FString& Error)
 {
 	const FString Path = SeatObstaclePath(Agent->GetPathName());
@@ -121,8 +155,10 @@ bool CheckSeatObstacle(const UBlueprint* Agent, FString& Code, FString& Error)
 	return true;
 }
 
-UBlueprint* SeatObstacleBlueprint(const UBlueprint* Agent, FString& Error)
+UBlueprint* SeatObstacleBlueprint(const UBlueprint* Agent, FString& Error, FSeatObstacleBefore* Before)
 {
+	FSeatObstacleBefore Unused;
+	FSeatObstacleBefore& Was = Before ? *Before : Unused;
 	const ACharacter* Default = Agent && Agent->GeneratedClass ? Cast<ACharacter>(Agent->GeneratedClass->GetDefaultObject()) : nullptr;
 	const FString Path = Default ? SeatObstaclePath(Agent->GetPathName()) : FString();
 	FString Code;
@@ -130,6 +166,7 @@ UBlueprint* SeatObstacleBlueprint(const UBlueprint* Agent, FString& Error)
 	{
 		return nullptr;
 	}
+	const bool bThere = Default && ExistingAt(Path);
 	UBlueprint* Obstacle = Default ? McpActorStore::ActorBlueprint(Path, TEXT("a seated agent's nav obstacle"), Error) : nullptr;
 	USimpleConstructionScript* SCS = Obstacle ? Obstacle->SimpleConstructionScript : nullptr;
 	if (!SCS)
@@ -137,7 +174,15 @@ UBlueprint* SeatObstacleBlueprint(const UBlueprint* Agent, FString& Error)
 		Error = Default ? Error : FString(TEXT("The agent Blueprint is no Character."));
 		return nullptr;
 	}
-	USCS_Node* Node = FindScsNodeByName(SCS, TEXT("CrowdObstacle"));
+	Was.Obstacle = Obstacle;
+	Was.bMade = !bThere;
+	USCS_Node* Node = CrowdObstacleNode(Obstacle);
+	if (const UNavModifierComponent* Had = Node ? Cast<UNavModifierComponent>(Node->ComponentTemplate) : nullptr)
+	{
+		Was.bHadModifier = true;
+		Was.Extent = Had->FailsafeExtent;
+		Was.Area = Had->AreaClass.Get();
+	}
 	if (!Node)
 	{
 		Node = McpAddScsNode(SCS, UNavModifierComponent::StaticClass(), TEXT("CrowdObstacle"));
@@ -146,20 +191,67 @@ UBlueprint* SeatObstacleBlueprint(const UBlueprint* Agent, FString& Error)
 	if (!Template)
 	{
 		Error = FString::Printf(TEXT("Could not give %s its CrowdObstacle nav modifier."), *Path);
+		Was.bChanged = !Was.bMade;
 		return nullptr;
 	}
 	// Nothing of the obstacle collides, so the modifier takes its failsafe box: the agent's capsule, in a Null area.
 	const UCapsuleComponent* Capsule = Default->GetCapsuleComponent();
-	Template->Modify();
-	Template->FailsafeExtent = Capsule ? FVector(Capsule->GetScaledCapsuleRadius(), Capsule->GetScaledCapsuleRadius(), Capsule->GetScaledCapsuleHalfHeight()) : FVector(34.0, 34.0, 88.0);
-	Template->SetAreaClass(UNavArea_Null::StaticClass());
-	FKismetEditorUtilities::CompileBlueprint(Obstacle);
+	const FVector Extent = Capsule ? FVector(Capsule->GetScaledCapsuleRadius(), Capsule->GetScaledCapsuleRadius(), Capsule->GetScaledCapsuleHalfHeight()) : FVector(34.0, 34.0, 88.0);
+	const UPackage* Package = Obstacle->GetOutermost();
+	if (!Was.bHadModifier || !Was.Extent.Equals(Extent) || Was.Area.Get() != UNavArea_Null::StaticClass())
+	{
+		Was.bChanged = !Was.bMade;
+		Template->Modify();
+		Template->FailsafeExtent = Extent;
+		Template->SetAreaClass(UNavArea_Null::StaticClass());
+		FKismetEditorUtilities::CompileBlueprint(Obstacle);
+	}
+	else if (!Package->IsDirty() && McpSafeOperations::McpPackageHasBackingFile(Package->GetName()))
+	{
+		return Obstacle; // already this agent's obstacle, and saved as such: nothing to write
+	}
 	if (!McpSafeAssetSave(Obstacle))
 	{
 		Error = FString::Printf(TEXT("Could not save %s."), *Path);
 		return nullptr;
 	}
 	return Obstacle;
+}
+
+FString PutBackSeatObstacle(FSeatObstacleBefore& Before)
+{
+	FString Left;
+	UBlueprint* Obstacle = Before.Obstacle.Get();
+	const FString Path = Obstacle ? Obstacle->GetPathName() : FString();
+	if (Obstacle && Before.bMade)
+	{
+		if (!McpSafeOperations::McpDeleteAssetAndFile(Path))
+		{
+			Left = FString::Printf(TEXT("%s, the seat obstacle this call made, could not be deleted: delete it."), *Path);
+		}
+	}
+	else if (Obstacle && Before.bChanged)
+	{
+		USCS_Node* Node = CrowdObstacleNode(Obstacle);
+		UNavModifierComponent* Template = Node ? Cast<UNavModifierComponent>(Node->ComponentTemplate) : nullptr;
+		if (Template && Before.bHadModifier)
+		{
+			Template->Modify();
+			Template->FailsafeExtent = Before.Extent;
+			Template->SetAreaClass(Before.Area.Get());
+		}
+		else if (Node && !Before.bHadModifier)
+		{
+			Obstacle->SimpleConstructionScript->RemoveNode(Node);
+		}
+		FKismetEditorUtilities::CompileBlueprint(Obstacle);
+		if (!McpSafeAssetSave(Obstacle))
+		{
+			Left = FString::Printf(TEXT("%s, the agent's seat obstacle, is as it was in the editor but could not be saved so: save it."), *Path);
+		}
+	}
+	Before = FSeatObstacleBefore();
+	return Left;
 }
 
 FString CrowdNavmeshCutsObstacles(UWorld* World)

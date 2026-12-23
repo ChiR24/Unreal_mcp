@@ -14,6 +14,10 @@ class UWorld;
 // missing, and the level's actor of it found again by its tag and label, so a rerun replaces rather than adds.
 namespace McpActorStore
 {
+/** Whether the caller may make or change a Blueprint at Path: a valid asset path, no engine content, inside a
+ *  path-restricted caller's prefixes. What sits at Path is not read. PackageName is Path's package; false with Error. */
+bool MayCarry(const FString& Path, const TCHAR* What, FString& PackageName, FString& Error);
+
 /** The Actor Blueprint at Path, made when there is none; null with Error when Path is not a /Game path or holds
  *  something else. What names the result for the error ("a flow field"). */
 UBlueprint* ActorBlueprint(const FString& Path, const TCHAR* What, FString& Error);
