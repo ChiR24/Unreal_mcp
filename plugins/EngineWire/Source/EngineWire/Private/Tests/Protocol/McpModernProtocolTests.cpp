@@ -141,6 +141,8 @@ bool FMcpModernProtocolConsentTest::RunTest(const FString& Parameters)
 			Many += TEXT(",\"control_actor.delete\"");
 		}
 		TestTrue(TEXT("a long list says how many it leaves out"), Asked(Many).Contains(TEXT(" more")));
+		TestTrue(TEXT("a name too long for the question is seen to be cut"),
+			Asked(TEXT("\"") + FString::ChrN(100, TEXT('x')) + TEXT("\"")).Contains(FString::ChrN(80, TEXT('x')) + TEXT("...")));
 	}
 
 	const auto Retry = [&](const FString& RetryState, const TSharedPtr<FJsonObject>& Responses, const TCHAR* Principal,

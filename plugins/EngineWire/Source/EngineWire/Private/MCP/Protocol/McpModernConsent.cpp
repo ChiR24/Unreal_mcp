@@ -44,7 +44,7 @@ FString DescribeNames(const TArray<FString>& Names)
     FString Out;
     for (int32 At = 0; At < Names.Num(); ++At)
     {
-        const FString Name = Names[At].Left(80);
+        const FString Name = Names[At].Len() > 80 ? Names[At].Left(80) + TEXT("...") : Names[At];
         if (At > 0 && Out.Len() + Name.Len() > 300)
         {
             return Out + FString::Printf(TEXT(" and %d more"), Names.Num() - At);
