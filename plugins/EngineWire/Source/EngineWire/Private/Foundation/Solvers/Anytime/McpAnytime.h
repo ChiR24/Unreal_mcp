@@ -52,9 +52,17 @@ ENGINEWIRE_API double WaitedSeconds();
     given back, so a solve's budget is solving time whatever the editor's frame rate, though never past the meter's
     HardEnd. */
 ENGINEWIRE_API double SolveLeft(double Ends, double WaitedAt);
+/** Whose work it is: the request's id (a script step's own) and the call as the change journal names it. */
+struct FCall
+{
+    FString RequestId;
+    FString Action;
+};
 /** Work on a worker thread, timed into Meter (which outlives both), then Commit on the game thread, always: Commit
-    releases what the game thread made for the work, whether or not there is still anyone to reply to. The request's
-    principal active at Launch is active again in each of Work's hops and in Commit, so their permission checks and
-    resolvers hold a path-restricted caller to its paths. */
-ENGINEWIRE_API void Launch(FMeter& Meter, TUniqueFunction<void()> Work, TUniqueFunction<void()> Commit);
+    releases what the game thread made for the work, whether or not there is still anyone to reply to. Commit runs in
+    Call's own brackets (UEngineWireSubsystem::RunLatentReply), so what it changes is the call's and not the user's, and a
+    reply it sends says what a direct one does (placement, engine warnings, undo). Work's hops run in none: they change
+    nothing of the level or an asset. The request's principal active at Launch is active again in each hop and in Commit, so
+    their permission checks and resolvers hold a path-restricted caller to its paths. */
+ENGINEWIRE_API void Launch(FMeter& Meter, const FCall& Call, TUniqueFunction<void()> Work, TUniqueFunction<void()> Commit);
 } // namespace McpAnytime

@@ -185,7 +185,7 @@ bool StartCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, const 
     const TWeakObjectPtr<UEngineWireSubsystem> WeakBridge(&Bridge);
     Job->Meter.HardEnd = Job->Deadline;
     McpAnytime::Launch(
-        Job->Meter, [Job]() { SolveJob(*Job); },
+        Job->Meter, {RequestId, TEXT("build_environment compile_interior")}, [Job]() { SolveJob(*Job); },
         [Job, WeakBridge, RequestId, Socket]() {
             if (UEngineWireSubsystem* Owner = WeakBridge.Get()) CommitJob(*Owner, RequestId, Socket, *Job);
             Job->Keep.Reset();

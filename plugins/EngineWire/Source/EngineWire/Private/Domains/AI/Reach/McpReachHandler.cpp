@@ -147,7 +147,7 @@ bool StartReach(UEngineWireSubsystem* Bridge, const FString& RequestId, const TS
     Job->ReadMs = (FPlatformTime::Seconds() - Began) * 1000.0;
     const TWeakObjectPtr<UEngineWireSubsystem> WeakBridge(Bridge);
     McpAnytime::Launch(
-        Job->Meter, [Job]() { Search(*Job); Job->SolvedAt = FPlatformTime::Seconds(); },
+        Job->Meter, {RequestId, TEXT("manage_ai prove_reachable")}, [Job]() { Search(*Job); Job->SolvedAt = FPlatformTime::Seconds(); },
         [Job, WeakBridge, RequestId, Socket]() {
             if (UEngineWireSubsystem* Owner = WeakBridge.Get()) CommitReach(*Owner, RequestId, Socket, *Job);
             Job->Watch.Reset();

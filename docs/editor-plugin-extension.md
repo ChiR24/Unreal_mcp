@@ -187,7 +187,7 @@ A plugin that is not EngineWire can add capabilities on the same path as the bui
 | Rule | Detail |
 |------|--------|
 | **Game thread only** | Editor work runs through the queue. Never call editor APIs from a socket thread, and never add a second drain path (`Public/McpQueueFairness.h`) |
-| **Long solves off the game thread** | A search or solve longer than a frame or two runs on a worker through `McpAnytime::Launch` (`Private/Foundation/Solvers/Anytime/`): engine work goes back to the game thread in short, timed hops, the result is committed there, and the caller's paths stay in force in every hop. An engine that queries the level from the worker watches the part it reads with `FWorldWatch` and solves again when something there changed |
+| **Long solves off the game thread** | A search or solve longer than a frame or two runs on a worker through `McpAnytime::Launch` (`Private/Foundation/Solvers/Anytime/`): engine work goes back to the game thread in short, timed hops, the result is committed there as part of the call (its undo step, its change journal, its placement checks), and the caller's paths stay in force in every hop. An engine that queries the level from the worker watches the part it reads with `FWorldWatch` and solves again when something there changed |
 
 ### Assets, undo and Blueprints
 

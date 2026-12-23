@@ -6,6 +6,7 @@
 #include "Domains/LevelStructure/Dungeon/McpDungeon.h"
 
 #include "Async/Async.h"
+#include "Core/Requests/McpLateReply.h"
 #include "Domains/AI/LockKey/McpLevelLocks.h"
 #include "Editor.h"
 #include "EngineUtils.h"
@@ -19,6 +20,8 @@ namespace McpDungeon
 {
 namespace
 {
+const TCHAR* const Label = TEXT("manage_level_structure generate_dungeon"); // the call in the change journal
+
 TSharedPtr<FJsonValue> CellJson(const FIntPoint& Cell)
 {
     return MakeShared<FJsonValueArray>(TArray<TSharedPtr<FJsonValue>>{MakeShared<FJsonValueNumber>(Cell.X), MakeShared<FJsonValueNumber>(Cell.Y)});
@@ -173,9 +176,10 @@ void Reply(UEngineWireSubsystem* Bridge, const FString& RequestId, const TShared
         Built->SetNumberField(TEXT("spawned"), Spawned);
         Result->SetObjectField(TEXT("built"), Built);
         Message += FString::Printf(TEXT(" Built: %d actors in %s, the level left unsaved. In the level: "), Spawned, *Built->GetStringField(TEXT("folder")));
-        // The level as built, checked off the game thread; the reply waits for it.
+        // The level as built, checked off the game thread; the reply waits for it, and says what is wrong with the build itself.
+        McpKeepForLaterReply(RequestId, Result);
         const TWeakObjectPtr<UEngineWireSubsystem> WeakBridge(Bridge);
-        McpLevelLocks::VerifyLater(ProofAsk(Payload, Start, Goal, Keys, Doors), [WeakBridge, RequestId, Socket, Result, Message](McpLevelLocks::FVerified& Out) {
+        McpLevelLocks::VerifyLater({RequestId, Label}, ProofAsk(Payload, Start, Goal, Keys, Doors), [WeakBridge, RequestId, Socket, Result, Message](McpLevelLocks::FVerified& Out) {
             UEngineWireSubsystem* Owner = WeakBridge.Get();
             if (!Owner) return;
             TSharedPtr<FJsonObject> Proved = Out.Result;
@@ -264,7 +268,7 @@ bool HandleGenerateDungeon(UEngineWireSubsystem* Bridge, const FString& RequestI
             if (UEngineWireSubsystem* Owner = WeakBridge.Get())
             {
                 // Built as the request: the caller's paths, save checks, undo and change journal hold for what it writes.
-                Owner->RunLatentReply(RequestId, TEXT("manage_level_structure generate_dungeon"), [Owner, RequestId, Socket, Payload, Spec, Where, Kept, bBuild, Made]() {
+                Owner->RunLatentReply(RequestId, Label, [Owner, RequestId, Socket, Payload, Spec, Where, Kept, bBuild, Made]() {
                     Reply(Owner, RequestId, Socket, Payload, Spec, Where, Kept, bBuild, Made);
                 });
             }

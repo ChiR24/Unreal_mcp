@@ -160,7 +160,7 @@ bool StartArrange(UEngineWireSubsystem& Bridge, const FString& RequestId, TShare
     const int32 Steps = FMath::Clamp(4000 * Job->Movers.Num(), 4000, 60000);
     const TWeakObjectPtr<UEngineWireSubsystem> WeakBridge(&Bridge);
     McpAnytime::Launch(
-        Job->Meter,
+        Job->Meter, {RequestId, TEXT("control_actor arrange_by_relations")},
         [Job, Steps]() {
             Job->Solve = McpArrange::Solve(Job->Bodies, Job->Goals, Job->Seed, Steps, ArrangeSeconds);
             Job->SolvedAt = FPlatformTime::Seconds();

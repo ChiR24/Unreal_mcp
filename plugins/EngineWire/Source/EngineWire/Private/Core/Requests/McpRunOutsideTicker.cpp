@@ -2,7 +2,9 @@
 
 #include "Core/Journal/McpChangeJournal.h"
 #include "Core/Journal/McpChangeJournalState.h"
+#include "Core/Journal/McpValidateDelta.h"
 #include "Core/Requests/McpInflightLedger.h"
+#include "Core/Requests/McpLateReply.h"
 #include "Core/Requests/McpSaveValidationScope.h"
 #include "Core/Requests/McpUndoLedger.h"
 #include "Core/Security/McpPrequeueGate.h"
@@ -79,4 +81,10 @@ void UEngineWireSubsystem::RunLatentReply(const FString &RequestId, const FStrin
   McpUndoLedger::End();
   McpChangeJournal::EndRequest();
   bProcessingAutomationRequest = false;
+}
+
+void McpKeepForLaterReply(const FString &RequestId, const TSharedPtr<FJsonObject> &Result) {
+  McpChangeWatch::AddWarnings(RequestId, Result);
+  McpValidateDelta::AddWarnings(RequestId, Result);
+  McpChangeJournal::AddChangedPackages(RequestId, Result);
 }

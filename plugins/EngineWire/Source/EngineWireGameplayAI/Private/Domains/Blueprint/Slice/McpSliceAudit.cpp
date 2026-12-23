@@ -162,7 +162,7 @@ TSharedPtr<FJsonObject> Finish(UWorld &World, FAudit &Job, const TSharedPtr<FJso
 }
 } // namespace
 
-void AuditLater(UWorld &World, UBlueprint &Blueprint, AActor *Director, const TSharedPtr<FJsonObject> &Payload, FAudited Done) {
+void AuditLater(const McpAnytime::FCall &Call, UWorld &World, UBlueprint &Blueprint, AActor *Director, const TSharedPtr<FJsonObject> &Payload, FAudited Done) {
   UClass *Class = Blueprint.GeneratedClass;
   const FStrProperty *Stored = Class ? CastField<FStrProperty>(Class->FindPropertyByName(TEXT("SliceSpec"))) : nullptr;
   const TSharedRef<FAudit> Job = MakeShared<FAudit>();
@@ -180,8 +180,8 @@ void AuditLater(UWorld &World, UBlueprint &Blueprint, AActor *Director, const TS
   bool bTimer = false;
   for (const UEdGraph *Graph : Blueprint.UbergraphPages) {
     for (const UEdGraphNode *Node : Graph ? Graph->Nodes : TArray<UEdGraphNode *>()) {
-      const UK2Node_CallFunction *Call = Cast<UK2Node_CallFunction>(Node);
-      bTimer = bTimer || (Call && Call->GetFunctionName() == TEXT("K2_SetTimerDelegate"));
+      const UK2Node_CallFunction *Timer = Cast<UK2Node_CallFunction>(Node);
+      bTimer = bTimer || (Timer && Timer->GetFunctionName() == TEXT("K2_SetTimerDelegate"));
     }
   }
   Judge(TEXT("wiring"), bTimer && Class->FindFunctionByName(TEXT("DirectorStep")) && Class->FindFunctionByName(TEXT("SliceTick")),
@@ -195,7 +195,7 @@ void AuditLater(UWorld &World, UBlueprint &Blueprint, AActor *Director, const TS
       Job->Actors.Add(E.Actor);
     }
   }
-  McpLevelLocks::VerifyLater(LevelAsk(Spec, Payload), [Job, Payload, Done](McpLevelLocks::FVerified &Checked) {
+  McpLevelLocks::VerifyLater(Call, LevelAsk(Spec, Payload), [Job, Payload, Done](McpLevelLocks::FVerified &Checked) {
     UWorld *World = Job->World.Get();
     if (!World || Job->Director.IsStale() || Job->Actors.ContainsByPredicate([](const TWeakObjectPtr<AActor> &A) { return A.IsStale(); })) {
       Done(nullptr, TEXT("An actor of the slice, its director or the level went while the level was checked: audit it again."), TEXT("CONFLICT"));

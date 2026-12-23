@@ -84,7 +84,7 @@ bool StartPlan(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSh
     Job->ReadMs = (FPlatformTime::Seconds() - Job->Began) * 1000.0;
     const TWeakObjectPtr<UEngineWireSubsystem> WeakBridge(&Bridge);
     McpAnytime::Launch(
-        Job->Meter, [Job]() { SolvePlan(*Job); Job->SolvedAt = FPlatformTime::Seconds(); },
+        Job->Meter, {RequestId, TEXT("build_environment compile_floor_plan")}, [Job]() { SolvePlan(*Job); Job->SolvedAt = FPlatformTime::Seconds(); },
         [Job, WeakBridge, RequestId, Socket]() {
             if (UEngineWireSubsystem* Owner = WeakBridge.Get()) Commit(*Owner, RequestId, Socket, *Job);
             Job->Keep.Reset();

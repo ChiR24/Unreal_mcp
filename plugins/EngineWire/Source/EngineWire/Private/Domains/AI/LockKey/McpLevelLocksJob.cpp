@@ -24,6 +24,7 @@ constexpr int32 MaxRedone = 2;
 
 struct FVerifyJob
 {
+    McpAnytime::FCall Call;
     TSharedPtr<FJsonObject> Payload;
     UWorld* World = nullptr; // used only inside the watch's uses
     FVerifyRead Read;
@@ -44,7 +45,7 @@ void Commit(FVerifyJob& Job)
     {
         if (Out.Redone < MaxRedone && !Job.Watch->Gone())
         {
-            VerifyLater(Job.Payload, MoveTemp(Job.Done), Out.Redone + 1);
+            VerifyLater(Job.Call, Job.Payload, MoveTemp(Job.Done), Out.Redone + 1);
             return;
         }
         Out.bOk = false;
@@ -66,7 +67,7 @@ void Commit(FVerifyJob& Job)
 }
 } // namespace
 
-void VerifyLater(const TSharedPtr<FJsonObject>& Payload, TFunction<void(FVerified&)> Done, int32 Redone)
+void VerifyLater(const McpAnytime::FCall& Call, const TSharedPtr<FJsonObject>& Payload, TFunction<void(FVerified&)> Done, int32 Redone)
 {
     const TSharedRef<FVerifyJob, ESPMode::ThreadSafe> Job = MakeShared<FVerifyJob, ESPMode::ThreadSafe>();
     Job->Began = FPlatformTime::Seconds();
@@ -80,9 +81,11 @@ void VerifyLater(const TSharedPtr<FJsonObject>& Payload, TFunction<void(FVerifie
             Job->Out.Message = TEXT("No editor level is open.");
             Job->Out.Code = TEXT("NO_WORLD");
         }
-        Job->Done(Job->Out);
+        // Answered later like every other: who built what is checked has kept what its own bracket says of it (McpLateReply.h).
+        McpAnytime::Launch(Job->Meter, Call, []() {}, [Job]() { Job->Done(Job->Out); });
         return;
     }
+    Job->Call = Call;
     Job->Payload = Payload;
     Job->World = World;
     // What the worker names, held from collection: placed pawns, and the locks, keys and goals.
@@ -95,7 +98,7 @@ void VerifyLater(const TSharedPtr<FJsonObject>& Payload, TFunction<void(FVerifie
     Job->Watch = MakeUnique<McpAnytime::FWorldWatch>(World, McpReach::Widen(Job->Read.Bounds, 7.0 * Job->Read.Margin));
     Job->Out.ReadMs = (FPlatformTime::Seconds() - Job->Began) * 1000.0;
     McpAnytime::Launch(
-        Job->Meter,
+        Job->Meter, Call,
         [Job]() {
             Job->Out.bOk = SolveVerify(Job->World, Job->Read, Job->Began, Job->Out.Result, Job->Out.Message, Job->Out.Code, Job->Watch.Get());
             Job->SolvedAt = FPlatformTime::Seconds();
@@ -111,7 +114,7 @@ bool HandleVerifyLockAndKey(UEngineWireSubsystem* Bridge, const FString& Request
                             TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
     const TWeakObjectPtr<UEngineWireSubsystem> WeakBridge(Bridge);
-    VerifyLater(Payload, [WeakBridge, RequestId, Socket](FVerified& Out) {
+    VerifyLater({RequestId, TEXT("manage_ai verify_lock_and_key")}, Payload, [WeakBridge, RequestId, Socket](FVerified& Out) {
         UEngineWireSubsystem* Owner = WeakBridge.Get();
         if (!Owner) return;
         if (Out.bOk) Owner->SendAutomationResponse(Socket, RequestId, true, Out.Message, Out.Result);

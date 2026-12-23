@@ -24,6 +24,7 @@ namespace {
 constexpr int32 MaxRedone = 2;
 
 struct FPlaceRun {
+  McpAnytime::FCall Call;
   FPlaceJob Job;
   int32 Redone = 0;
   double ReadMs = 0.0, SolvedAt = 0.0;
@@ -40,7 +41,7 @@ void Commit(FPlaceRun &Run) {
   const auto Refuse = [&Run, &Job](const FString &Why, const FString &Code) { Run.Done(Job.Spec, nullptr, Why, Code); };
   if (Run.Watch->Changed() || Run.Movers.ContainsByPredicate([](const TWeakObjectPtr<AActor> &A) { return A.IsStale(); })) {
     if (Run.Redone < MaxRedone && !Run.Watch->Gone()) {
-      PlaceLater(Job.Payload, MoveTemp(Run.Done), Run.Redone + 1);
+      PlaceLater(Run.Call, Job.Payload, MoveTemp(Run.Done), Run.Redone + 1);
       return;
     }
     return Refuse(Run.Watch->Gone() ? FString(TEXT("The level was closed while the slice's items were placed."))
@@ -80,11 +81,12 @@ void Commit(FPlaceRun &Run) {
 }
 } // namespace
 
-void PlaceLater(const TSharedPtr<FJsonObject> &Payload, FPlaced Done, int32 Redone) {
+void PlaceLater(const McpAnytime::FCall &Call, const TSharedPtr<FJsonObject> &Payload, FPlaced Done, int32 Redone) {
   const TSharedRef<FPlaceRun, ESPMode::ThreadSafe> Run = MakeShared<FPlaceRun, ESPMode::ThreadSafe>();
   FPlaceJob &Job = Run->Job;
   Job.Began = FPlatformTime::Seconds();
   Job.Payload = Payload;
+  Run->Call = Call;
   Run->Redone = Redone;
   Run->Done = MoveTemp(Done);
   UWorld *World = McpHandlerUtils::GetEditorWorld();
@@ -106,7 +108,7 @@ void PlaceLater(const TSharedPtr<FJsonObject> &Payload, FPlaced Done, int32 Redo
   Run->Watch = MakeUnique<McpAnytime::FWorldWatch>(World, McpReach::Widen(Job.Bounds, Job.Margin));
   Run->ReadMs = (FPlatformTime::Seconds() - Job.Began) * 1000.0;
   McpAnytime::Launch(
-      Run->Meter,
+      Run->Meter, Call,
       [Run]() {
         SolvePlace(Run->Job, Run->Watch.Get());
         Run->SolvedAt = FPlatformTime::Seconds();

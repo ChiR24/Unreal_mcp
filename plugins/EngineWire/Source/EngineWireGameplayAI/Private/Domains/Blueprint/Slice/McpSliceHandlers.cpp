@@ -2,6 +2,7 @@
 // compile_vertical_slice and audit_vertical_slice (manage_blueprint): a level's keys, doors, treasures and goals made
 // into a game by a director Actor Blueprint, placed with its actors set, and proved by the audit on the class it
 // compiled to and the level it runs in.
+#include "Core/Requests/McpLateReply.h"
 #include "Domains/Blueprint/McpBPActionContext.h"
 #include "Domains/Blueprint/Slice/McpSlice.h"
 #include "Domains/Blueprint/Slice/McpSlicePlace.h"
@@ -11,7 +12,9 @@
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpScopedEditorTransaction.h"
+#include "Foundation/Solvers/Anytime/McpAnytime.h"
 
 #include "Engine/Blueprint.h"
 #include "Engine/World.h"
@@ -88,9 +91,10 @@ bool WriteSlice(UEngineWireSubsystem &Bridge, const FString &RequestId, TSharedP
     Report->SetObjectField(TEXT("placement"), Placed);
   }
   Transaction.DescribeInto(Report);
+  McpKeepForLaterReply(RequestId, Report); // the reply waits for the proof, and says what is wrong with what was placed too
   const TWeakObjectPtr<UEngineWireSubsystem> WeakBridge(&Bridge);
   const int32 Counts[] = {Spec.Keys.Num(), Spec.Locks.Num(), Spec.Goals.Num(), Spec.Treasures.Num()};
-  McpSlice::AuditLater(*World, *Blueprint, Director, LocalPayload, [WeakBridge, RequestingSocket, RequestId, Report, Counts](const TSharedPtr<FJsonObject> &Proof, const FString &, const FString &) {
+  McpSlice::AuditLater({RequestId, TEXT("manage_blueprint compile_vertical_slice")}, *World, *Blueprint, Director, LocalPayload, [WeakBridge, RequestingSocket, RequestId, Report, Counts](const TSharedPtr<FJsonObject> &Proof, const FString &, const FString &) {
     UEngineWireSubsystem *Owner = WeakBridge.Get();
     if (!Owner) {
       return;
@@ -133,7 +137,7 @@ bool HandleBlueprintVerticalSlice(const FBlueprintActionContext &Context) {
       return true;
     }
     const TWeakObjectPtr<UEngineWireSubsystem> WeakBridge(&Bridge);
-    McpSlice::AuditLater(*World, *Blueprint, Director, LocalPayload, [WeakBridge, RequestingSocket, RequestId](const TSharedPtr<FJsonObject> &Audit, const FString &AuditWhy, const FString &AuditCode) {
+    McpSlice::AuditLater({RequestId, TEXT("manage_blueprint audit_vertical_slice")}, *World, *Blueprint, Director, LocalPayload, [WeakBridge, RequestingSocket, RequestId](const TSharedPtr<FJsonObject> &Audit, const FString &AuditWhy, const FString &AuditCode) {
       if (UEngineWireSubsystem *Owner = WeakBridge.Get()) {
         Owner->SendAutomationResponse(RequestingSocket, RequestId, Audit.IsValid(),
                                       Audit ? FString::Printf(TEXT("Vertical slice audited: %s"), *GetJsonStringField(Audit, TEXT("verdict"))) : AuditWhy, Audit, Audit ? FString() : AuditCode);
@@ -151,7 +155,7 @@ bool HandleBlueprintVerticalSlice(const FBlueprintActionContext &Context) {
   if (LocalPayload->HasField(TEXT("place"))) {
     const TWeakObjectPtr<UEngineWireSubsystem> WeakBridge(&Bridge);
     const TWeakObjectPtr<UBlueprint> WeakBlueprint(Blueprint);
-    McpSlice::PlaceLater(LocalPayload, [WeakBridge, WeakBlueprint, RequestingSocket, RequestId, Target, DirectorName, LocalPayload](McpSlice::FSpec &Spec, const TSharedPtr<FJsonObject> &Placed, const FString &PlaceWhy, const FString &PlaceCode) {
+    McpSlice::PlaceLater({RequestId, TEXT("manage_blueprint compile_vertical_slice")}, LocalPayload, [WeakBridge, WeakBlueprint, RequestingSocket, RequestId, Target, DirectorName, LocalPayload](McpSlice::FSpec &Spec, const TSharedPtr<FJsonObject> &Placed, const FString &PlaceWhy, const FString &PlaceCode) {
       UEngineWireSubsystem *Owner = WeakBridge.Get();
       if (Owner && !Placed) {
         Owner->SendAutomationError(RequestingSocket, RequestId, PlaceWhy, PlaceCode);

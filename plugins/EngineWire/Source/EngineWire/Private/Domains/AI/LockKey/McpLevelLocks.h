@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "Dom/JsonObject.h"
 #include "Domains/AI/Reach/McpReachGraph.h"
+#include "Foundation/Solvers/Anytime/McpAnytime.h"
 #include "Foundation/Solvers/LockKey/McpLockKey.h"
 
 class AActor;
@@ -131,9 +132,9 @@ struct FVerified
 };
 
 /** The check as the action reads it from Payload, read on the game thread now and solved on a worker under a watch on
- *  the area it takes; Done gets the answer on the game thread. When the area changes meanwhile it is read and solved
- *  again (Redone counts), and refused with CONFLICT the third time. */
-ENGINEWIRE_API void VerifyLater(const TSharedPtr<FJsonObject>& Payload, TFunction<void(FVerified&)> Done, int32 Redone = 0);
+ *  the area it takes; Done gets the answer on the game thread, in Call's own brackets (McpAnytime::Launch). When the area
+ *  changes meanwhile it is read and solved again (Redone counts), and refused with CONFLICT the third time. */
+ENGINEWIRE_API void VerifyLater(const McpAnytime::FCall& Call, const TSharedPtr<FJsonObject>& Payload, TFunction<void(FVerified&)> Done, int32 Redone = 0);
 
 /** manage_ai's handler table form. */
 bool HandleVerifyLockAndKey(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,

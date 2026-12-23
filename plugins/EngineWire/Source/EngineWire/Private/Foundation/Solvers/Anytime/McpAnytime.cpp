@@ -4,14 +4,17 @@
 // abandoned by one atomic exchange, so a hop that starts late never runs against a worker that has left. A settled hop
 // looks at the engine's asset compiles and runs its work in the same hop, so none can start between the look and the work.
 // The request's principal is active only while its handler is dispatched, so Launch keeps a copy of it and makes it
-// active again in every hop and in the commit: a path-restricted caller's deferred reads and writes stay in its paths.
+// active again in every hop and in the commit: a path-restricted caller's deferred reads and writes stay in its paths. The
+// request's brackets are closed by then too, and the commit opens them again: without them its moves were the user's own.
 #include "Foundation/Solvers/Anytime/McpAnytime.h"
 
+#include "EngineWireSubsystem.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 
 #include "AssetCompilingManager.h"
 #include "Async/Async.h"
 #include "CoreGlobals.h"
+#include "Editor.h"
 #include "HAL/Event.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
@@ -137,21 +140,28 @@ bool OnGameThreadSettled(TFunctionRef<void()> Fn, double WaitSeconds)
     }
 }
 
-void Launch(FMeter& Meter, TUniqueFunction<void()> Work, TUniqueFunction<void()> Commit)
+void Launch(FMeter& Meter, const FCall& Call, TUniqueFunction<void()> Work, TUniqueFunction<void()> Commit)
 {
     FMeter* Metered = &Meter;
     const FMcpCapabilityPrincipal* Active = McpCapabilityPrincipal::ActiveRequestPrincipal();
     TSharedPtr<const FMcpCapabilityPrincipal, ESPMode::ThreadSafe> Principal;
     if (Active) Principal = MakeShared<FMcpCapabilityPrincipal, ESPMode::ThreadSafe>(*Active);
-    Async(EAsyncExecution::Thread, [Metered, Principal, Work = MoveTemp(Work), Commit = MoveTemp(Commit)]() mutable {
+    Async(EAsyncExecution::Thread, [Metered, Principal, Call, Work = MoveTemp(Work), Commit = MoveTemp(Commit)]() mutable {
         {
             const FMeterScope Scope(*Metered);
             const TGuardValue<const FMcpCapabilityPrincipal*> As(Caller, Principal.Get());
             Work();
         }
-        AsyncTask(ENamedThreads::GameThread, [Principal, Commit = MoveTemp(Commit)]() mutable {
-            const McpCapabilityPrincipal::FActiveRequestScope As(Principal.Get());
-            Commit();
+        AsyncTask(ENamedThreads::GameThread, [Principal, Call, Commit = MoveTemp(Commit)]() mutable {
+            // Shared: met inside another request's dispatch, it waits for the editor's next tick (RunLatentReply).
+            const TSharedRef<TUniqueFunction<void()>> Held = MakeShared<TUniqueFunction<void()>>(MoveTemp(Commit));
+            const TFunction<void()> Run = [Principal, Held]() {
+                const McpCapabilityPrincipal::FActiveRequestScope As(Principal.Get());
+                (*Held)();
+            };
+            UEngineWireSubsystem* Bridge = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
+            if (Bridge) Bridge->RunLatentReply(Call.RequestId, Call.Action, Run);
+            else Run(); // the editor is closing: nothing to attribute, but what Commit holds is still released
         });
     });
 }

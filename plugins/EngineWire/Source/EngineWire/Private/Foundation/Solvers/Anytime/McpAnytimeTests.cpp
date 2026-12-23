@@ -3,12 +3,20 @@
 #include "Foundation/Solvers/Anytime/McpAnytime.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Core/Journal/McpChangeJournalState.h"
+#include "Core/Requests/McpLateReply.h"
+#include "EngineWireSubsystem.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Async/Async.h"
 #include "Async/TaskGraphInterfaces.h"
+#include "Dom/JsonObject.h"
+#include "Editor.h"
+#include "Engine/TextRenderActor.h"
+#include "Engine/World.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
+#include "Tests/AutomationCommon.h"
 #include <atomic>
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAnytimeTest, "EngineWire.Foundation.Solvers.Anytime.Solve",
@@ -67,7 +75,7 @@ bool FMcpAnytimeTest::RunTest(const FString& Parameters)
     // Launch: the work on a worker, the commit back on the game thread, both under the meter.
     McpAnytime::FMeter Launched;
     TSharedRef<std::atomic<int32>, ESPMode::ThreadSafe> Where = MakeShared<std::atomic<int32>, ESPMode::ThreadSafe>(0);
-    McpAnytime::Launch(Launched, [Where]() { *Where = IsInGameThread() ? -1 : 1; McpAnytime::OnGameThread([]() {}); },
+    McpAnytime::Launch(Launched, {TEXT("anytime-solve"), TEXT("anytime test")}, [Where]() { *Where = IsInGameThread() ? -1 : 1; McpAnytime::OnGameThread([]() {}); },
                        [Where]() { *Where = IsInGameThread() && Where->load() == 1 ? 2 : -2; });
     PumpUntil([Where]() { return Where->load() == 2 || Where->load() < 0; }, 10.0);
     TestEqual(TEXT("launched work runs on a worker and commits on the game thread"), Where->load(), 2);
@@ -92,7 +100,7 @@ bool FMcpAnytimeCallerTest::RunTest(const FString& Parameters)
     {
         const McpCapabilityPrincipal::FActiveRequestScope Scope(&Restricted);
         McpAnytime::Launch(
-            Meter,
+            Meter, {TEXT("anytime-caller"), TEXT("anytime test")},
             [Seen]() {
                 McpAnytime::OnGameThread([Seen]() {
                     const bool bHeld = !McpCapabilityPrincipal::ActiveRequestPermitsPath(TEXT("/Game/Other/Map")) &&
@@ -110,6 +118,79 @@ bool FMcpAnytimeCallerTest::RunTest(const FString& Parameters)
     PumpUntil([Seen]() { return Seen->load() == 2 || Seen->load() < 0; }, 10.0);
     TestEqual(TEXT("the caller is held to its paths in the work's hop and in the commit"), Seen->load(), 2);
     TestNull(TEXT("and none is left active after the commit"), McpCapabilityPrincipal::ActiveRequestPrincipal());
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAnytimeBracketsTest, "EngineWire.Foundation.Solvers.Anytime.Brackets",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+namespace
+{
+// What a commit saw of the call it works for, and what it kept for a later reply about the text it placed.
+struct FCommitSeen
+{
+    McpAnytime::FMeter Meter;
+    FString Open;
+    bool bByMcp = false;
+    TSharedPtr<FJsonObject> Kept = MakeShared<FJsonObject>();
+};
+
+TSharedRef<FCommitSeen, ESPMode::ThreadSafe> LaunchFor(const FString& RequestId, const TWeakObjectPtr<UWorld>& Level)
+{
+    const TSharedRef<FCommitSeen, ESPMode::ThreadSafe> Seen = MakeShared<FCommitSeen, ESPMode::ThreadSafe>();
+    McpAnytime::Launch(Seen->Meter, {RequestId, TEXT("anytime test")}, []() {}, [Seen, RequestId, Level]() {
+        Seen->Open = McpChangeJournal::JournalState().RequestId;
+        Seen->bByMcp = McpChangeJournal::CurrentBy() == McpChangeJournal::JournalByMcp;
+        if (UWorld* World = Level.Get()) World->SpawnActor<ATextRenderActor>();
+        McpKeepForLaterReply(RequestId, Seen->Kept);
+    });
+    return Seen;
+}
+} // namespace
+
+// Known answers: a commit runs in the brackets of the call it was launched for, so what it changes is this server's and
+// what is wrong with it can be told (a new text that still reads "Text"). Taken by the game thread inside another request's
+// dispatch (an engine wait in that request), it waits for the editor's next tick, in brackets of its own. Run in none, a
+// compile's moves counted as the user's own edit and its reply had no undo block and no word about them.
+bool FMcpAnytimeBracketsTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    UEngineWireSubsystem* Bridge = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
+    UWorld* World = UWorld::CreateWorld(EWorldType::Editor, false, MakeUniqueObjectName(GetTransientPackage(), UWorld::StaticClass(), TEXT("AnytimeBrackets")), nullptr, true);
+    if (!TestNotNull(TEXT("the subsystem"), Bridge) || !TestNotNull(TEXT("a level"), World))
+    {
+        return false;
+    }
+    const TSharedRef<FCommitSeen, ESPMode::ThreadSafe> Own = LaunchFor(TEXT("anytime-own"), World);
+    PumpUntil([Own]() { return !Own->Open.IsEmpty(); }, 10.0);
+    TestEqual(TEXT("a commit runs in its call's brackets"), Own->Open, FString(TEXT("anytime-own")));
+    TestTrue(TEXT("what it changes is this server's"), Own->bByMcp);
+    const TArray<TSharedPtr<FJsonValue>>* Lines = nullptr;
+    TestTrue(TEXT("and what is wrong with it is kept for the reply"), Own->Kept->TryGetArrayField(TEXT("warnings"), Lines) &&
+        Lines->ContainsByPredicate([](const TSharedPtr<FJsonValue>& Line) { return Line->AsString().Contains(TEXT("still reads the engine default")); }));
+
+    const TSharedRef<TSharedPtr<FCommitSeen, ESPMode::ThreadSafe>> Late = MakeShared<TSharedPtr<FCommitSeen, ESPMode::ThreadSafe>>();
+    const TSharedRef<bool> bInside = MakeShared<bool>(true);
+    Bridge->RunLatentReply(TEXT("anytime-open"), TEXT("anytime test"), [Late, bInside, World]() {
+        *Late = LaunchFor(TEXT("anytime-late"), World);
+        PumpUntil([]() { return false; }, 0.5);
+        *bInside = !(*Late)->Open.IsEmpty();
+    });
+    if (!TestTrue(TEXT("a commit launched inside another request's dispatch"), Late->IsValid()))
+    {
+        return false;
+    }
+    TestFalse(TEXT("does not run in it, though the game thread took it there"), *bInside);
+    const double Until = FPlatformTime::Seconds() + 10.0;
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Late, World, Until]() {
+        if ((*Late)->Open.IsEmpty() && FPlatformTime::Seconds() < Until)
+        {
+            return false; // the editor's next tick runs it
+        }
+        TestEqual(TEXT("but on a later tick, in brackets of its own"), (*Late)->Open, FString(TEXT("anytime-late")));
+        World->DestroyWorld(false);
+        return true;
+    }));
     return true;
 }
 #endif
