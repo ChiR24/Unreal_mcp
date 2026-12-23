@@ -31,6 +31,10 @@ bool FTranspiler::EntryBody(UEdGraphNode* Entry, const FSExpr& Form, int32 Start
         {
             return Fail(FString::Printf(TEXT("%s has no exec output %s to start a body from."), *FormName(Form), *PinName));
         }
+        if (bCases && !FreeCase(Exec))
+        {
+            return false;
+        }
         Graph->GetSchema()->BreakPinLinks(*Exec, true);
         FFlow Flow{{Exec}, nullptr};
         TagForExec.Reset();
@@ -40,6 +44,13 @@ bool FTranspiler::EntryBody(UEdGraphNode* Entry, const FSExpr& Form, int32 Start
         }
     }
     return true;
+}
+
+bool FTranspiler::FreeCase(const UEdGraphPin* Exec)
+{
+    bool bTaken = false;
+    CasePins.Add(Exec, &bTaken);
+    return !bTaken || Fail(FString::Printf(TEXT("(:%s ...) is written twice, and one body runs from it: put the two into one."), *Exec->PinName.ToString()));
 }
 
 // Epic's _process_stmts: statement by statement, each wired from where the last left the flow; code after a statement

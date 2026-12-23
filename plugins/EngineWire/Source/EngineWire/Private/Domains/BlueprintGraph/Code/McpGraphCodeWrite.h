@@ -92,6 +92,7 @@ private:
         int32 Line = 0;
     };
     TArray<FGoto> Gotos;
+    TSet<const UEdGraphPin*> CasePins; // the exec outputs a (:Case ...) body was written from (FreeCase)
     // The literal options of a Select whose options are literals only: they wait until its result is wired, so a
     // typed pin types it first (an enum's value, a colour), and are set then (SetWaitingLiterals).
     TMap<UEdGraphNode*, TArray<TPair<UEdGraphPin*, FSExpr>>> WaitingLiterals;
@@ -145,6 +146,8 @@ private:
     bool Stmts(const TArray<FSExpr>& Body, int32 From, FBindings Bindings, FFlow& Flow);
     /** Form's body from Start, wired from Entry's exec output, or one (:Pin ...) case per named output (McpGraphCodeWriteStmts.cpp). */
     bool EntryBody(UEdGraphNode* Entry, const FSExpr& Form, int32 Start, const FBindings& Bindings);
+    /** False with Error when a (:Case ...) before this one took Exec: the second body cut the first one loose without a word. */
+    bool FreeCase(const UEdGraphPin* Exec);
     bool Stmt(const FSExpr& Stmt, FBindings& Bindings, FFlow& Flow);
     bool Bind(const FSExpr& Stmt, FBindings& Bindings, FFlow& Flow);
     bool Return(const FSExpr& Stmt, const FBindings& Bindings, FFlow& Flow);

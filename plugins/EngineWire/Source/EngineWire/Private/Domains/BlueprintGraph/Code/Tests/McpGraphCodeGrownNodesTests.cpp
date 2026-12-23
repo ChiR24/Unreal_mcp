@@ -251,6 +251,12 @@ bool FMcpGraphCodeAfterSwitchTest::RunTest(const FString& Parameters)
              "    (Utilities|FlowControl|Sequence (:then_0 (Development|PrintString \"x\"))))\n"
              "  (Development|PrintString \"late\"))"), Taken);
     TestTrue(FString::Printf(TEXT("after a sequence's cases it is refused (%s)"), *Late), Late.Contains(TEXT("would not run after every path")));
+    for (const TCHAR* Twice : {TEXT("(switch int 1 (:0 (Development|PrintString \"a\")) (:0 (Development|PrintString \"b\")))"),
+                               TEXT("(Utilities|FlowControl|Sequence (:then_0 (Development|PrintString \"a\")) (:then_0 (Development|PrintString \"b\")))")})
+    {
+        const FString Said = WriteInto(Subject.Blueprint, Subject.Events, FString::Printf(TEXT("(event Custom|Twice\n  %s)"), Twice), Taken);
+        TestTrue(FString::Printf(TEXT("a case written twice is refused, its first body not cut loose (%s)"), *Said), Said.Contains(TEXT("is written twice")));
+    }
     return true;
 }
 #endif

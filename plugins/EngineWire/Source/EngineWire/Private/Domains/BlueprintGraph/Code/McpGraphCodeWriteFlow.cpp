@@ -260,7 +260,7 @@ bool FTranspiler::Switch(const FSExpr& Statement, const FBindings& Bindings, FFl
     {
         UEdGraphPin* Exec = ExecPin(Node, false, Statement.Items[At].Items[0].Text.Mid(1));
         FFlow Inside{{Exec}, Flow.BreakPin};
-        if (!Stmts(Statement.Items[At].Items, 1, Bindings, Inside))
+        if (!FreeCase(Exec) || !Stmts(Statement.Items[At].Items, 1, Bindings, Inside))
         {
             return false;
         }

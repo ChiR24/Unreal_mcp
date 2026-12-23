@@ -265,7 +265,7 @@ UEdGraphNode* FTranspiler::CallNode(const FSExpr& Call, const FBindings& Binding
             return nullptr;
         }
         FFlow Inside{{Exec}, Flow.BreakPin};
-        if (!Stmts(Branch->Items, 1, Inner, Inside))
+        if (!FreeCase(Exec) || !Stmts(Branch->Items, 1, Inner, Inside))
         {
             return nullptr;
         }
