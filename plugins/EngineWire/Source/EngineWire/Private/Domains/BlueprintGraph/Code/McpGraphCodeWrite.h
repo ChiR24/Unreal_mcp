@@ -9,8 +9,8 @@ class UEdGraphPin;
 // The writer behind write_graph_from_code: a port of Transpiler in Epic's blueprint_dsl.py (UE 5.8), making live nodes
 // through the action menu (McpGraphCodeCatalog.cpp) as Epic's create_node does, so each step reads the pins the node
 // really has (a wildcard taking a MakeLiteral, a switch growing case pins). Nodes in McpGraphCodeWriteNodes.cpp,
-// literals and typed operators in McpGraphCodeWriteValues.cpp, expressions in McpGraphCodeWriteExpr.cpp and
-// McpGraphCodeWriteOps.cpp, a Select and delegates as values (an event, a Create Event) in
+// literals and typed operators in McpGraphCodeWriteValues.cpp, expressions and a pin's value in McpGraphCodeWriteExpr.cpp
+// and McpGraphCodeWriteOps.cpp, a Select and delegates as values (an event, a Create Event) in
 // McpGraphCodeWriteFedValues.cpp, statements in McpGraphCodeWriteStmts.cpp and McpGraphCodeWriteFlow.cpp, which graph
 // and entry each form goes to in McpGraphCodeWritePlan.cpp, a form's entry and body in McpGraphCodeWriteForm.cpp, the
 // request in McpGraphCodeWriteHandler.cpp. A step that fails sets Error (with its line) and the caller puts the
@@ -100,8 +100,8 @@ private:
     // one that takes that object (McpGraphCodeWriteNodes.cpp, ByFirstArgument).
     UEdGraphNode* Create(const FString& TypeId, bool bValue = false, const UEdGraphPin* First = nullptr);
     bool Connect(UEdGraphPin* Out, UEdGraphPin* In);
-    // McpGraphCodeWriteValues.cpp: a literal as a pin's value (refused when an object pin's path loads nothing), and a
-    // Make Literal node for a pin with no type yet.
+    // A literal as a pin's value, refused when the pin cannot hold it (McpGraphCodeWriteOps.cpp), and a Make Literal node for
+    // a pin with no type yet (McpGraphCodeWriteValues.cpp).
     bool SetValue(UEdGraphPin* Pin, const FString& Value);
     UEdGraphPin* MakeLiteral(const FSExpr& Value);
     // A call's argument: its :Pin name (empty when positional), its value, and the pin its expression made beforehand.
@@ -158,8 +158,10 @@ bool IsSelectOption(const UEdGraphPin* Pin);
  *  (AddEvent|OnClicked(PlayButton)): the menu offers it only while that component is selected. Null when TypeId names none
  *  (McpGraphCodeWriteFedValues.cpp). */
 UEdGraphNode* ComponentEvent(UBlueprint* Blueprint, UEdGraph* Graph, const FString& TypeId);
-/** A call of the math library function the reader's id names (Utilities|Name|NotEqual(Name)): the menu shows a typed
- *  comparison only as the operator that stands for all of them. Null when TypeId names none (McpGraphCodeWriteFedValues.cpp). */
+/** The math library function the reader's id names (Utilities|Name|NotEqual(Name), Math|Vector|vector*float), null when it
+ *  names none, and a call of it: the menu shows a typed operator only as the one that stands for all its types
+ *  (McpGraphCodeWriteFedValues.cpp). */
+const UFunction* MathFunctionOf(const FString& TypeId);
 UEdGraphNode* MathFunction(UEdGraph* Graph, const FString& TypeId);
 /** A Create Event bound to Function once its inputs are wired; and its delegate, null for another node (McpGraphCodeWriteFedValues.cpp). */
 void BindFunction(UEdGraphNode* Node, FName Function);

@@ -12,6 +12,7 @@
 #include "K2Node_DynamicCast.h"
 #include "K2Node_MacroInstance.h"
 #include "K2Node_MathExpression.h"
+#include "K2Node_PromotableOperator.h"
 #include "UObject/UnrealType.h"
 
 namespace McpGraphCode
@@ -276,7 +277,9 @@ bool FTranspiler::WireArg(const FSExpr& Value, UEdGraphPin* Pin, const FBindings
     const FName Category = Pin->PinType.PinCategory;
     const bool bNumber = Value.Type == FSExpr::EType::Int || Value.Type == FSExpr::EType::Float;
     const bool bIntegerPin = Category == UEdGraphSchema_K2::PC_Int || Category == UEdGraphSchema_K2::PC_Int64 || Category == UEdGraphSchema_K2::PC_Byte;
-    const bool bMismatch = bNumber && ((bIntegerPin && Value.Type == FSExpr::EType::Float) || Category == UEdGraphSchema_K2::PC_Struct);
+    // 0 for a struct input that holds nothing is how the reader prints one left unwired (a gameplay tag): it stays so.
+    const bool bUnset = Value.Text == TEXT("0") && Pin->DefaultValue.IsEmpty() && !Pin->GetOwningNode()->IsA<UK2Node_PromotableOperator>();
+    const bool bMismatch = bNumber && ((bIntegerPin && Value.Type == FSExpr::EType::Float) || (Category == UEdGraphSchema_K2::PC_Struct && !bUnset));
     if (Category == UEdGraphSchema_K2::PC_Wildcard || bMismatch)
     {
         UEdGraphPin* Literal = MakeLiteral(Value);

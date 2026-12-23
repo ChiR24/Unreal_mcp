@@ -118,6 +118,55 @@ const UEdGraphPin* InputOf(const UEdGraph* Graph, const TCHAR* Function, const T
 }
 } // namespace McpGraphCodeWriteCases
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpGraphCodeLiteralsTest, "EngineWire.BlueprintGraph.Code.Literals",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A value for an input of another type is written as it stands or refused with its line, since the engine drops it without
+// a word: "0,0,100" beside a wired number (as read_graph_as_code prints vector * float) was written as 0, a number over 255
+// beside a byte as 0, an enum's label as its first value. An array input left unwired, which reads as 0, stays empty.
+bool FMcpGraphCodeLiteralsTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    using namespace McpGraphCodeWriteCases;
+    FScratch Scratch;
+    if (!TestNotNull(TEXT("an Actor Blueprint with an event graph"), Scratch.Events))
+    {
+        return false;
+    }
+    Scratch.AddVariable(TEXT("Ammo"), UEdGraphSchema_K2::PC_Int);
+    Scratch.AddVariable(TEXT("Rank"), UEdGraphSchema_K2::PC_Byte);
+    Scratch.List();
+    const FString Scaled = TEXT("(Math|Vector|vector*float \"0,0,100\" (Utilities|Time|GetWorldDeltaSeconds))");
+    const FString Trace = TEXT("(Collision|SphereTraceByChannel \"0,0,0\" \"0,0,100\" 10.0 \"TraceTypeQuery1\" false 0 \"ForDuration\")");
+    const FString Code = TEXT("(event Custom|Move\n  (Transformation|SetActorLocation ") + Scaled + TEXT(")\n  ") + Trace
+        + TEXT("\n  (Transformation|DetachFromActor \"Keep World\"))\n(event Custom|Count\n"
+               "  (Variables|Default|SetAmmo (* 2 (Variables|Default|GetRank)))\n  (Variables|Default|SetAmmo (+ (Variables|Default|GetRank) 300)))");
+    TestEqual(TEXT("the code is written"), WriteInto(Scratch.Blueprint, Scratch.Events, Code), FString());
+    FString CompileError;
+    const bool bCompiled = McpSafeCompileBlueprint(Scratch.Blueprint, &CompileError);
+    TestTrue(FString::Printf(TEXT("and compiles (%s)"), *CompileError), bCompiled);
+
+    const UEdGraphPin* Vector = InputOf(Scratch.Events, TEXT("Multiply_VectorFloat"), TEXT("A"));
+    const UEdGraphPin* Factor = InputOf(Scratch.Events, TEXT("Multiply_VectorFloat"), TEXT("B"));
+    TestTrue(TEXT("the vector beside the wired number is kept"), Vector && Vector->DefaultValue == TEXT("0,0,100") && Factor && Factor->LinkedTo.Num() == 1);
+    const FString Text = ReadOf(Scratch.Blueprint, Scratch.Events, TEXT("Custom|Move"));
+    TestTrue(FString::Printf(TEXT("and reads back as written:\n%s"), *Text), Text.Contains(Scaled));
+    TestTrue(TEXT("so does a trace with no actors to ignore"), Text.Contains(Trace));
+    const UEdGraphPin* Ignored = InputOf(Scratch.Events, TEXT("SphereTraceSingle"), TEXT("ActorsToIgnore"));
+    TestTrue(TEXT("whose array holds nothing"), Ignored && Ignored->DefaultValue.IsEmpty() && Ignored->LinkedTo.Num() == 0);
+    const UEdGraphPin* Rule = InputOf(Scratch.Events, TEXT("K2_DetachFromActor"), TEXT("LocationRule"));
+    TestTrue(TEXT("an enum takes its value by the label"), Rule && Rule->DefaultValue == TEXT("KeepWorld"));
+    TestNotNull(TEXT("twice a byte is reckoned in whole numbers"), InputOf(Scratch.Events, TEXT("Multiply_IntInt"), TEXT("A")));
+    TestNotNull(TEXT("and so is a byte and 300"), InputOf(Scratch.Events, TEXT("Add_IntInt"), TEXT("A")));
+
+    const FString Bare = WriteInto(Scratch.Blueprint, Scratch.Events,
+                                   TEXT("(event Custom|Bare (Transformation|SetActorLocation (* \"0,0,100\" (Utilities|Time|GetWorldDeltaSeconds))))"));
+    TestTrue(FString::Printf(TEXT("a vector a bare operator cannot take is refused (%s)"), *Bare), Bare.Contains(TEXT("cannot hold \"0,0,100\"")));
+    const FString Wrong = WriteInto(Scratch.Blueprint, Scratch.Events, TEXT("(event Custom|Wrong (Transformation|DetachFromActor \"Keep It\"))"));
+    TestTrue(FString::Printf(TEXT("a value the enum lacks is refused with those it has (%s)"), *Wrong), Wrong.Contains(TEXT("It takes Keep Relative, Keep World")));
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpGraphCodeLevelBlueprintTest, "EngineWire.BlueprintGraph.Code.LevelBlueprint",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 

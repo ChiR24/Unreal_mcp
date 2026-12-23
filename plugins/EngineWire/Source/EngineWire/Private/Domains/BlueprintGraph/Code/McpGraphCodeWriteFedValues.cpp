@@ -174,21 +174,31 @@ bool IsSelectOption(const UEdGraphPin* Pin)
     return Select && Pin->Direction == EGPD_Input && Pin != Select->GetIndexPin();
 }
 
-UEdGraphNode* MathFunction(UEdGraph* Graph, const FString& TypeId)
+const UFunction* MathFunctionOf(const FString& TypeId)
 {
     for (TFieldIterator<UFunction> It(UKismetMathLibrary::StaticClass(), EFieldIteratorFlags::ExcludeSuper); It; ++It)
     {
         const FString Id = MemberCategory(*It, nullptr) + TEXT("|") + It->GetMetaData(TEXT("DisplayName"));
         if (Id.Replace(TEXT(" "), TEXT("")).Equals(TypeId, ESearchCase::IgnoreCase))
         {
-            FGraphNodeCreator<UK2Node_CallFunction> Creator(*Graph);
-            UK2Node_CallFunction* Node = Creator.CreateNode(false);
-            Node->SetFromFunction(*It);
-            Creator.Finalize();
-            return Node;
+            return *It;
         }
     }
     return nullptr;
+}
+
+UEdGraphNode* MathFunction(UEdGraph* Graph, const FString& TypeId)
+{
+    const UFunction* Function = MathFunctionOf(TypeId);
+    if (!Function)
+    {
+        return nullptr;
+    }
+    FGraphNodeCreator<UK2Node_CallFunction> Creator(*Graph);
+    UK2Node_CallFunction* Node = Creator.CreateNode(false);
+    Node->SetFromFunction(Function);
+    Creator.Finalize();
+    return Node;
 }
 
 UEdGraphNode* ComponentEvent(UBlueprint* Blueprint, UEdGraph* Graph, const FString& TypeId)

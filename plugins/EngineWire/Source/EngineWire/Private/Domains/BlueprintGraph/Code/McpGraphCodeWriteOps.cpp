@@ -3,6 +3,9 @@
 #include "BlueprintActionFilter.h"
 #include "EdGraph/EdGraph.h"
 #include "EdGraphSchema_K2.h"
+#include "Foundation/BridgeHelpers/Reflection/McpClassResolve.h"
+#include "Foundation/BridgeHelpers/Reflection/McpEnumName.h"
+#include "K2Node_PromotableOperator.h"
 #include "UObject/UnrealType.h"
 
 namespace McpGraphCode
@@ -44,7 +47,63 @@ const UClass* FirstTaken(const UFunction* Function)
     }
     return nullptr;
 }
+
+// What helps after a refused value: the labels an enum takes, and how an operator takes a value of another type than what
+// is wired into it.
+FString ValueHint(const UEdGraphPin* Pin, const UEnum* Enum)
+{
+    FString Hint;
+    for (int32 At = 0; Enum && At < FMath::Min(Enum->NumEnums() - 1, 24); ++At)
+    {
+        Hint += (At > 0 ? TEXT(", ") : TEXT(" It takes ")) + Enum->GetDisplayNameTextByIndex(At).ToString();
+    }
+    return Hint.IsEmpty() && Pin->GetOwningNode()->IsA<UK2Node_PromotableOperator>()
+        ? FString(TEXT(" An operator takes the type of what is wired into it; one of two types goes by its title, (Math|Vector|vector*float \"0,0,100\" x).")) : Hint;
+}
 } // namespace WriteOpsParts
+
+// The engine drops a value the pin cannot hold without a word and leaves the pin as it was: a path that loads nothing,
+// "0,0,100" in a number, a name its enum lacks. Such code is refused with its line instead of written as a node that
+// silently does something else. An unwired array or struct input reads as 0, which leaves it as it is.
+bool FTranspiler::SetValue(UEdGraphPin* Pin, const FString& Value)
+{
+    const UEdGraphSchema* Schema = Graph->GetSchema();
+    const FName Category = Pin->PinType.PinCategory;
+    const FString Trimmed = Value.TrimStartAndEnd();
+    if (Trimmed == TEXT("0") && (Pin->PinType.IsContainer() || Category == UEdGraphSchema_K2::PC_Struct))
+    {
+        return true;
+    }
+    const bool bNone = Trimmed.IsEmpty() || Trimmed.Equals(TEXT("None"), ESearchCase::IgnoreCase);
+    const auto Where = [Pin]() { return Pin->GetOwningNode()->GetNodeTitle(ENodeTitleType::ListView).ToString() + TEXT(".") + Pin->PinName.ToString(); };
+    const FString Before = Pin->DefaultValue;
+    Pin->DefaultObject = nullptr; // one a new pin holds (a spawn's exposed mesh) is no sign that the text loaded
+    Schema->TrySetDefaultValue(*Pin, Value);
+    if (Category == UEdGraphSchema_K2::PC_Object || Category == UEdGraphSchema_K2::PC_Class || Category == UEdGraphSchema_K2::PC_Interface)
+    {
+        // A class pin takes a class however the rest of the tool names one (a Blueprint's asset path, a short name): the
+        // engine itself takes only the class path, which for a Blueprint ends in _C.
+        if (const UClass* Named = Category == UEdGraphSchema_K2::PC_Class && !Pin->DefaultObject && !bNone ? ResolveClassByName(Trimmed) : nullptr)
+        {
+            Schema->TrySetDefaultValue(*Pin, Named->GetPathName());
+        }
+        return Pin->DefaultObject || bNone ? true
+            : Fail(FString::Printf(TEXT("%s: nothing loads from \"%s\" (an asset's object path, or a Blueprint class path ending in _C)."), *Where(), *Value));
+    }
+    const bool bNoSoft = bNone && (Category == UEdGraphSchema_K2::PC_SoftObject || Category == UEdGraphSchema_K2::PC_SoftClass);
+    const bool bDropped = Pin->DefaultValue == Before && !Trimmed.IsEmpty() && Trimmed != TEXT("0") && !bNoSoft;
+    FString Why = bDropped ? Schema->IsPinDefaultValid(Pin, Value, nullptr, FText::GetEmpty()) : FString();
+    // An enum's value goes by its label too ("Open"): a Blueprint enum's own names are NewEnumerator0 and on.
+    const UEnum* Enum = Cast<UEnum>(Pin->PinType.PinSubCategoryObject.Get());
+    int64 Labelled = 0;
+    if (Why.IsEmpty() || (Enum && McpParseEnumToken(Enum, Trimmed, Labelled)))
+    {
+        if (!Why.IsEmpty()) Schema->TrySetDefaultValue(*Pin, Enum->GetNameStringByValue(Labelled));
+        return true;
+    }
+    Why.RemoveFromEnd(TEXT("."));
+    return Fail(FString::Printf(TEXT("%s cannot hold \"%s\": %s.%s"), *Where(), *Value, *Why, *WriteOpsParts::ValueHint(Pin, Enum)));
+}
 
 // Several entries can share one id (Rendering|Material|SetVectorParameterValue: a Material Instance Dynamic's own, and
 // the Kismet Material Library's for a parameter collection), and the first by owner path was taken whatever the code
@@ -142,7 +201,13 @@ bool FTranspiler::BinOp(const FSExpr& Call, const FBindings& Bindings, FFlow& Fl
             {
                 continue;
             }
-            if (!WireWithPre(Value, Ins[At], Pre[At], Bindings, Flow))
+            // Beside a byte a whole number is reckoned as one (Make Literal Int types the operator): a byte's own + - * / wraps at
+            // 256, and its pin drops a number over 255. An operator read from a title (Byte+Byte) keeps its bytes while the number fits.
+            const bool bByte = Value.Type == FSExpr::EType::Int && Ins[At]->PinType.PinCategory == UEdGraphSchema_K2::PC_Byte;
+            const int64 Number = bByte ? FCString::Atoi64(*Value.Text) : 0;
+            const bool bWraps = !Call.Items[0].bTyped && FCString::Strstr(TEXT("+-*/"), *Op) != nullptr;
+            UEdGraphPin* Whole = bByte && (bWraps || Number < 0 || Number > 255) ? MakeLiteral(Value) : nullptr;
+            if (Whole ? !Connect(Whole, Ins[At]) : !WireWithPre(Value, Ins[At], Pre[At], Bindings, Flow))
             {
                 return false;
             }
@@ -211,7 +276,15 @@ bool FTranspiler::Negate(const FSExpr& Call, const FBindings& Bindings, FFlow& F
     {
         return false;
     }
-    SetValue(Ins[0], TEXT("0"));
+    // In whole numbers beside a byte, as BinOp reckons: a byte holds no negative number.
+    FSExpr Zero;
+    Zero.Type = FSExpr::EType::Int;
+    Zero.Text = TEXT("0");
+    UEdGraphPin* Whole = Ins[0]->PinType.PinCategory == UEdGraphSchema_K2::PC_Byte ? MakeLiteral(Zero) : nullptr;
+    if (Whole ? !Connect(Whole, Ins[0]) : !SetValue(Ins[0], Zero.Text))
+    {
+        return false;
+    }
     const TArray<UEdGraphPin*> Outs = DataPins(Node, false);
     Out = Outs.Num() > 0 ? Outs[0] : nullptr;
     return true;

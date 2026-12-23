@@ -10,7 +10,6 @@
 #include "GameFramework/Actor.h"
 #include "K2Node_AddPinInterface.h"
 #include "K2Node_Variable.h"
-#include "Foundation/BridgeHelpers/Reflection/McpClassResolve.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
@@ -85,7 +84,9 @@ FString TypedOperator(const FString& Op, FName A, FName B)
 
 // read_graph_as_code prints a math operator node by its title (Math|Vector|vector+vector, Math|Integer|int/int,
 // Math|Float|float<float), but the menu offers each operator once, typed by what is wired into it: a head of that shape
-// with two arguments is written as the operator form, (+ a b), so read, edit, write gives the same node.
+// with two arguments is written as the operator form, (+ a b), so read, edit, write gives the same node. With a quoted
+// operand it stays the function its title names: the operator gave "0,0,100" beside a wired number that number's type
+// ((Math|Vector|vector*float "0,0,100" x)), and the vector was dropped.
 void OperatorHeadsToForms(TArray<FSExpr>& Exprs)
 {
     static const TCHAR* const Ops[] = {TEXT("=="), TEXT("!="), TEXT("<="), TEXT(">="), TEXT("+"), TEXT("-"), TEXT("*"), TEXT("/"), TEXT("<"), TEXT(">")};
@@ -101,9 +102,10 @@ void OperatorHeadsToForms(TArray<FSExpr>& Exprs)
         }
         OperatorHeadsToForms(Each.Items);
         FSExpr* Head = Each.Items.Num() == 3 ? &Each.Items[0] : nullptr;
+        const bool bQuoted = Head && (Each.Items[1].Type == FSExpr::EType::String || Each.Items[2].Type == FSExpr::EType::String);
         FString Title;
         if (!Head || Head->Type != FSExpr::EType::Symbol || !Head->Text.StartsWith(TEXT("Math|"))
-            || !Head->Text.Split(TEXT("|"), nullptr, &Title, ESearchCase::CaseSensitive, ESearchDir::FromEnd))
+            || !Head->Text.Split(TEXT("|"), nullptr, &Title, ESearchCase::CaseSensitive, ESearchDir::FromEnd) || (bQuoted && MathFunctionOf(Head->Text)))
         {
             continue;
         }
@@ -118,30 +120,6 @@ void OperatorHeadsToForms(TArray<FSExpr>& Exprs)
             }
         }
     }
-}
-
-// A path on an object or class pin that loads nothing would leave the pin None (the engine only logs it), so the code
-// is refused with its line instead of writing a node that silently does nothing.
-bool FTranspiler::SetValue(UEdGraphPin* Pin, const FString& Value)
-{
-    Graph->GetSchema()->TrySetDefaultValue(*Pin, Value);
-    const FName Category = Pin->PinType.PinCategory;
-    const bool bObject = Category == UEdGraphSchema_K2::PC_Object || Category == UEdGraphSchema_K2::PC_Class || Category == UEdGraphSchema_K2::PC_Interface;
-    const FString Trimmed = Value.TrimStartAndEnd();
-    // A class pin takes a class however the rest of the tool names one (a Blueprint's asset path, a short name): the
-    // engine itself takes only the class path, which for a Blueprint ends in _C.
-    const UClass* Named = Category == UEdGraphSchema_K2::PC_Class && !Pin->DefaultObject && !Trimmed.IsEmpty()
-        && !Trimmed.Equals(TEXT("None"), ESearchCase::IgnoreCase) ? ResolveClassByName(Trimmed) : nullptr;
-    if (Named)
-    {
-        Graph->GetSchema()->TrySetDefaultValue(*Pin, Named->GetPathName());
-    }
-    if (bObject && !Pin->DefaultObject && !Trimmed.IsEmpty() && !Trimmed.Equals(TEXT("None"), ESearchCase::IgnoreCase))
-    {
-        return Fail(FString::Printf(TEXT("%s.%s: nothing loads from \"%s\" (an asset's object path, or a Blueprint class path ending in _C)."),
-                                    *Pin->GetOwningNode()->GetNodeTitle(ENodeTitleType::ListView).ToString(), *Pin->PinName.ToString(), *Value));
-    }
-    return true;
 }
 
 // Epic's _create_call_node, past the node: positional arguments into the data inputs in order, then each :Pin by its name.
