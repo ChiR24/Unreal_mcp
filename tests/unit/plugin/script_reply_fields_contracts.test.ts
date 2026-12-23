@@ -11,8 +11,8 @@ const scripts = (file: string): string =>
   readFileSync(`plugins/EngineWire/Source/EngineWire/Private/Domains/Scripts/${file}`, 'utf8').replace(/\r\n/gu, '\n');
 
 describe('a field a script reads from a step\'s reply', () => {
-  const values = scripts('McpScriptValues.cpp');
-  const path = values.slice(values.indexOf('TSharedPtr<FJsonValue> ReadPath('), values.indexOf('} // namespace ScriptValueParts'));
+  const lists = scripts('McpScriptLists.cpp');
+  const path = lists.slice(lists.indexOf('TSharedPtr<FJsonValue> ReadPath('), lists.indexOf('TSharedPtr<FJsonObject> PlainValues('));
 
   it('is found under details, or beside it when it has moved out', () => {
     expect(path).toContain('if (!Next.IsValid() && Own->TryGetObjectField(TEXT("details"), Folded)) Next = (*Folded)->TryGetField(Part);');
