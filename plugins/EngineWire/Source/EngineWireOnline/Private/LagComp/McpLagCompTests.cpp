@@ -6,7 +6,7 @@
 #include "Dom/JsonObject.h"
 #include "Misc/AutomationTest.h"
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpLagCompTest, "EngineWire.Online.LagCompensation", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpLagCompTest, "EngineWire.Online.LagCompensation.KnownAnswers", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace
 {

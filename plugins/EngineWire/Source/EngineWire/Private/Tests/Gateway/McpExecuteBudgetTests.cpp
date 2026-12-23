@@ -12,7 +12,7 @@
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
     FMcpExecuteBudgetTest,
-    "EngineWire.Gateway.ReplyBudget",
+    "EngineWire.Gateway.ReplyBudget.Rungs",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FMcpExecuteBudgetTest::RunTest(const FString& Parameters)

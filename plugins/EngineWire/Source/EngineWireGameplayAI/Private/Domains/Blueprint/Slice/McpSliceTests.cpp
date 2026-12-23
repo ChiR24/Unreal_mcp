@@ -5,7 +5,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpSliceTest, "EngineWire.Blueprint.VerticalSlice",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpSliceTest, "EngineWire.Blueprint.VerticalSlice.KnownAnswers",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace {

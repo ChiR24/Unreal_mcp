@@ -10,7 +10,7 @@
 #include "Misc/AutomationTest.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPlaytestTest, "EngineWire.GameplayAI.Playtest",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPlaytestTest, "EngineWire.GameplayAI.Playtest.KnownAnswers",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FMcpPlaytestTest::RunTest(const FString& Parameters)

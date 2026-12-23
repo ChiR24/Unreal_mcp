@@ -14,7 +14,7 @@
 #include "Safety/McpSafeOperationsAssetDelete.h"
 #endif
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpLaneAgentsTest, "EngineWire.ZoneGraph.LaneAgents",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpLaneAgentsTest, "EngineWire.ZoneGraph.LaneAgents.KnownAnswers",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace

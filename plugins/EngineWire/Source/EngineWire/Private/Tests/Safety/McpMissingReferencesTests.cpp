@@ -14,7 +14,7 @@
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FMcpMissingReferencesTest,
-	"EngineWire.Safety.MissingReferences",
+	"EngineWire.Safety.MissingReferences.Reported",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FMcpMissingReferencesTest::RunTest(const FString& Parameters)

@@ -7,7 +7,7 @@
 #include "Misc/AutomationTest.h"
 #include "UObject/Package.h"
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpTwinTest, "EngineWire.Blueprint.DigitalTwin",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpTwinTest, "EngineWire.Blueprint.DigitalTwin.KnownAnswers",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 // Known answers from MQTT 3.1.1 section 4.7: sport/tennis/player1/# matches sport/tennis/player1 and below it,

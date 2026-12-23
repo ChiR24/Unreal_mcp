@@ -16,7 +16,7 @@
 #include "NavModifierComponent.h"
 #include "UObject/Package.h"
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpCrowdTest, "EngineWire.GameplayAI.Crowd",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpCrowdTest, "EngineWire.GameplayAI.Crowd.KnownAnswers",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FMcpCrowdTest::RunTest(const FString& Parameters)

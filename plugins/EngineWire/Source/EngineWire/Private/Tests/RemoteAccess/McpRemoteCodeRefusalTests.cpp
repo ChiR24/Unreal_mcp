@@ -85,7 +85,7 @@ TMap<FString, bool> ConsoleFlags(UEngineWireSubsystem& Subsystem, const TCHAR* F
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FMcpRemoteCodeRefusalTest,
-	"EngineWire.RemoteAccess.CodeRefusal",
+	"EngineWire.RemoteAccess.CodeRefusal.FromOutside",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FMcpRemoteCodeRefusalTest::RunTest(const FString& Parameters)

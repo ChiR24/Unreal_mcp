@@ -6,7 +6,7 @@
 #include "Engine/StaticMesh.h"
 #include "Misc/AutomationTest.h"
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpFloorPlanTest, "EngineWire.Environment.FloorPlan",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpFloorPlanTest, "EngineWire.Environment.FloorPlan.KnownAnswers",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace

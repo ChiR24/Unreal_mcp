@@ -5,7 +5,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpBuildingTest, "EngineWire.Environment.Building",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpBuildingTest, "EngineWire.Environment.Building.KnownAnswers",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 // Known answers: a block's lots tile it within their limits; a solid piece beside an empty cell leaves its faces open

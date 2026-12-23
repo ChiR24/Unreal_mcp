@@ -9,7 +9,7 @@
 #include "Misc/AutomationTest.h"
 #include "UObject/Package.h"
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpBudgetAllocateTest, "EngineWire.Performance.BudgetAllocate",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpBudgetAllocateTest, "EngineWire.Performance.BudgetAllocate.KnownAnswers",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace

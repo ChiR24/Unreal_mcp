@@ -6,7 +6,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpValidatedTest, "EngineWire.Foundation.Solvers.Validated",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpValidatedTest, "EngineWire.Foundation.Solvers.Validated.KnownAnswers",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace

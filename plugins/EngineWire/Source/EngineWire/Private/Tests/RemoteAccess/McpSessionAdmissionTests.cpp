@@ -95,7 +95,7 @@ FMcpCapabilityPrincipal Principal(const TCHAR* Identity, bool bRemote)
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FMcpSessionAdmissionTest,
-	"EngineWire.RemoteAccess.SessionAdmission",
+	"EngineWire.RemoteAccess.SessionAdmission.Rules",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FMcpSessionAdmissionTest::RunTest(const FString& Parameters)

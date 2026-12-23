@@ -40,7 +40,7 @@ TArray<TSharedPtr<FJsonValue>> Rows(const FString& Dir)
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
     FMcpInflightLedgerTest,
-    "EngineWire.Core.InflightLedger",
+    "EngineWire.Core.InflightLedger.File",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FMcpInflightLedgerTest::RunTest(const FString& Parameters)

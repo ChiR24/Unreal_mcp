@@ -7,7 +7,7 @@
 #include "Dom/JsonObject.h"
 #include "Misc/AutomationTest.h"
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpLocksTest, "EngineWire.Infra.Locks", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpLocksTest, "EngineWire.Infra.Locks.KnownAnswers", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpBuildDistributionTest, "EngineWire.Infra.BuildDistribution", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace

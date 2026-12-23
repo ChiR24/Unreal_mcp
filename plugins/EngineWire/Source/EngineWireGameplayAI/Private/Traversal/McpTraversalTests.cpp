@@ -12,7 +12,7 @@
 #include "Misc/AutomationTest.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpTraversalTest, "EngineWire.GameplayAI.Traversal",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpTraversalTest, "EngineWire.GameplayAI.Traversal.KnownAnswers",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FMcpTraversalTest::RunTest(const FString& Parameters)
