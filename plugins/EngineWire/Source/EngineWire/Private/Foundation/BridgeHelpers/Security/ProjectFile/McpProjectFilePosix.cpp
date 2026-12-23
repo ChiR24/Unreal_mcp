@@ -221,8 +221,11 @@ FString Read(const FString& Root, const FString& Relative, TArray<uint8>& OutByt
 	if (File < 0) return Error == ENOENT ? FString() : FolderRefusal(Error, NotRead);
 	EnsureHash();
 	bool bPlain = false;
-	OutStamp = McpFileProtocol::IdentityOfFile(File, true, &bPlain);
-	bool bRead = OutStamp.bValid && OutStamp.Size <= MAX_int32;
+	// Its size first: one too large for the bytes to be given is not read at all.
+	OutStamp = McpFileProtocol::IdentityOfFile(File, false, &bPlain);
+	const bool bFits = !OutStamp.bValid || OutStamp.Size <= MAX_int32;
+	if (bFits) OutStamp = McpFileProtocol::IdentityOfFile(File, true, &bPlain);
+	bool bRead = bFits && OutStamp.bValid && OutStamp.Size <= MAX_int32;
 	if (bRead) OutBytes.SetNumUninitialized(int32(OutStamp.Size));
 	for (int64 Done = 0; bRead && Done < OutStamp.Size;)
 	{
@@ -235,7 +238,7 @@ FString Read(const FString& Root, const FString& Relative, TArray<uint8>& OutByt
 	if (bRead) HashBytes(OutBytes.GetData(), size_t(OutBytes.Num()), Sha1);
 	const bool bSame = bRead && FMemory::Memcmp(Sha1, OutStamp.Sha1, sizeof(Sha1)) == 0; // the bytes read are the stamp's
 	if (!bSame) OutStamp = FMcpProjectFileStamp(), OutBytes.Reset();
-	return bSame ? FString() : !bPlain ? FString(TEXT("it is not a plain file")) : FString(TEXT("it changed as it was read"));
+	return bSame ? FString() : !bPlain ? FString(TEXT("it is not a plain file")) : !bFits ? FString(TEXT("it is too large to be read whole")) : FString(TEXT("it changed as it was read"));
 }
 
 int32 Recover(const FString& Root)

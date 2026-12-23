@@ -2,6 +2,7 @@
 #include "Foundation/BridgeHelpers/Security/ProjectFile/McpFileProtocolPrivate.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 
 namespace McpFileProtocol
 {
@@ -18,13 +19,19 @@ FReport& Refuse(FReport& Report, EOutcome Outcome, const char* Why, int Error = 
 	return Report;
 }
 
+// Whether this user is in Group, however many it is in. True where that cannot be told: the staged write then refuses the
+// file if its group cannot be kept.
 bool InGroup(gid_t Group)
 {
-	gid_t Groups[256];
-	const int Count = getgroups(256, Groups);
-	for (int Index = 0; Index < Count; ++Index)
-		if (Groups[Index] == Group) return true;
-	return getegid() == Group;
+	if (getegid() == Group) return true;
+	const int Count = getgroups(0, nullptr);
+	if (Count == 0) return false;
+	gid_t* const Groups = Count > 0 ? static_cast<gid_t*>(malloc(size_t(Count) * sizeof(gid_t))) : nullptr;
+	const int Listed = Groups ? getgroups(Count, Groups) : -1;
+	bool bIn = Listed < 0;
+	for (int Index = 0; Index < Listed; ++Index) bIn = bIn || Groups[Index] == Group;
+	free(Groups);
+	return bIn;
 }
 
 // Where a write that asks for nothing at the name is done over the file in place (as before this protocol): a file

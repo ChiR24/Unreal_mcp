@@ -117,6 +117,10 @@ bool FMcpProjectFileOutcomeTest::RunTest(const FString&)
 	TestFalse(TEXT("is not written"), McpWriteProjectFile(Folder / TEXT("Pipe"), First, Error));
 	TestTrue(TEXT("it stays a pipe, and the refusal says so"), Error.Contains(TEXT("no plain file")) && S_ISFIFO([&] { struct stat At = {}; lstat(TCHAR_TO_UTF8(*(Folder / TEXT("Pipe"))), &At); return At.st_mode; }()));
 	TestFalse(TEXT("a pipe is not read"), McpReadProjectFile(Folder / TEXT("Pipe"), Read, Stamp, Error));
+	// One of 3 GiB (with no bytes on disk) is refused by its size.
+	const FString Large = Folder / TEXT("Large.bin");
+	TestTrue(TEXT("a file too large to give"), McpWriteProjectFile(Large, First, Error) && truncate(TCHAR_TO_UTF8(*Large), off_t(3) << 30) == 0);
+	TestTrue(TEXT("is refused as that"), !McpReadProjectFile(Large, Read, Stamp, Error) && !Stamp.bValid && Read.Num() == 0 && Error.Contains(TEXT("too large to be read whole")) && unlink(TCHAR_TO_UTF8(*Large)) == 0);
 	TestTrue(TEXT("a folder at the name"), IFileManager::Get().MakeDirectory(*(Folder / TEXT("Sub")), false));
 	TestFalse(TEXT("is not written"), McpWriteProjectFile(Folder / TEXT("Sub"), First, Error));
 	TestTrue(TEXT("and stays"), IFileManager::Get().DirectoryExists(*(Folder / TEXT("Sub"))));

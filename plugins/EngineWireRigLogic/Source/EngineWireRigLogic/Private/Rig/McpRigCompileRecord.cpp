@@ -1,5 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 #include "Rig/McpRigCompileRecord.h"
+#include "Rig/McpRigRecordFile.h"
 
 #if MCP_HAS_RIGLOGIC
 #include "Dom/JsonObject.h"
@@ -8,9 +9,6 @@
 #include "Misc/Guid.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
-#include "Serialization/JsonReader.h"
-#include "Serialization/JsonSerializer.h"
-#include "Serialization/JsonWriter.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogMcpRigCompileRecord, Log, All);
 
@@ -18,39 +16,9 @@ namespace McpRig
 {
 namespace
 {
-const TCHAR* const RecordName = TEXT("record.json");
-
 FString RecordsFolder()
 {
 	return FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("EngineWire/RigCompiles"));
-}
-
-// A stamp as text: none, or each field (64-bit numbers as strings, the SHA-1 as hex).
-TSharedRef<FJsonObject> StampJson(const FMcpProjectFileStamp& Stamp)
-{
-	TSharedRef<FJsonObject> Json = MakeShared<FJsonObject>();
-	Json->SetBoolField(TEXT("valid"), Stamp.bValid && Stamp.bHashed);
-	Json->SetStringField(TEXT("dev"), FString::Printf(TEXT("%llu"), (unsigned long long)Stamp.Dev));
-	Json->SetStringField(TEXT("ino"), FString::Printf(TEXT("%llu"), (unsigned long long)Stamp.Ino));
-	Json->SetStringField(TEXT("size"), FString::Printf(TEXT("%lld"), (long long)Stamp.Size));
-	Json->SetStringField(TEXT("mtime"), FString::Printf(TEXT("%lld.%09lld"), (long long)Stamp.MtimeSec, (long long)Stamp.MtimeNsec));
-	Json->SetStringField(TEXT("sha1"), BytesToHex(Stamp.Sha1, sizeof(Stamp.Sha1)));
-	return Json;
-}
-
-FMcpProjectFileStamp StampOf(const TSharedPtr<FJsonObject>& Json)
-{
-	FMcpProjectFileStamp Stamp;
-	FString Sec, Nsec;
-	if (!Json || !Json->GetBoolField(TEXT("valid")) || !Json->GetStringField(TEXT("mtime")).Split(TEXT("."), &Sec, &Nsec)) return Stamp;
-	const FString Sha1 = Json->GetStringField(TEXT("sha1"));
-	if (Sha1.Len() != 40 || HexToBytes(Sha1, Stamp.Sha1) != 20) return Stamp;
-	Stamp.Dev = FCString::Strtoui64(*Json->GetStringField(TEXT("dev")), nullptr, 10);
-	Stamp.Ino = FCString::Strtoui64(*Json->GetStringField(TEXT("ino")), nullptr, 10);
-	Stamp.Size = FCString::Atoi64(*Json->GetStringField(TEXT("size")));
-	Stamp.MtimeSec = FCString::Atoi64(*Sec), Stamp.MtimeNsec = FCString::Atoi64(*Nsec);
-	Stamp.bValid = Stamp.bHashed = true;
-	return Stamp;
 }
 
 enum class EOutput : uint8
@@ -119,7 +87,7 @@ bool WriteLeftNote(const FString& Folder, const TArray<FString>& Left, const TAr
 	for (const TPair<FString, FString>& Copy : Copies) Note += FString::Printf(TEXT("%s -> %s\n"), *Copy.Key, *Copy.Value);
 	FString Error;
 	const bool bNoted = McpWriteProjectText(Folder / TEXT("left.txt"), Note, Error);
-	if (bNoted) IFileManager::Get().Delete(*(Folder / RecordName));
+	if (bNoted) DropRecord(Folder);
 	else UE_LOG(LogMcpRigCompileRecord, Warning, TEXT("%s The record beside the kept files stays, and is tried again at the next start."), *Error);
 	return bNoted;
 }
@@ -128,21 +96,26 @@ bool WriteLeftNote(const FString& Folder, const TArray<FString>& Left, const TAr
 // after this one finds no record to act on.
 void RemoveRecord(const FString& Folder, FRecordHold& Hold)
 {
-	IFileManager::Get().Delete(*(Folder / RecordName), false, true, true);
+	DropRecord(Folder);
 	Hold.LetGo();
 	IFileManager::Get().DeleteDirectory(*Folder, false, true);
 }
 
 // A record found at Folder and held: its compile put back whole, or left whole where one of its outputs is no longer the
 // file it left, cannot be told or could not be changed now (then, and where another writer took a file as it was put
-// back, logged and noted beside the copies). True when all of it was put back.
+// back, logged and noted beside the copies). True when all of it was put back. Where only part of a first record is
+// there, its compile had written nothing yet: the folder goes.
 bool PutBackOne(const FString& Folder, FRecordHold& Hold)
 {
-	FString Text;
-	TSharedPtr<FJsonObject> Record;
+	bool bBegun = false;
+	const TSharedPtr<FJsonObject> Record = ReadRecord(Folder, bBegun);
+	if (!bBegun)
+	{
+		RemoveRecord(Folder, Hold);
+		return false;
+	}
 	TArray<TSharedPtr<FJsonValue>> Entries;
-	if (FFileHelper::LoadFileToString(Text, *(Folder / RecordName)) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Record) && Record)
-		Entries = Record->GetArrayField(TEXT("files"));
+	if (Record) Entries = Record->GetArrayField(TEXT("files"));
 	// The latest written first: a file written twice (a package the mesh's save wrote again) is the later write's, or
 	// where that one changed nothing the earlier's.
 	Entries.Sort([](const TSharedPtr<FJsonValue>& A, const TSharedPtr<FJsonValue>& B)
@@ -164,7 +137,13 @@ bool PutBackOne(const FString& Folder, FRecordHold& Hold)
 		if (Output == EOutput::Ours) Ours.Add(MoveTemp(Kept));
 		if (Output == EOutput::Other) Leave(Path, Why);
 	}
-	if (!Record) Leave(Folder, TEXT("its record could not be read"));
+	if (!Record)
+	{
+		Leave(Folder, TEXT("its record could not be read"));
+		TArray<FString> Names;
+		IFileManager::Get().FindFiles(Names, *(Folder / TEXT("kept-*")), true, false);
+		for (const FString& Name : Names) Copies.Emplace(Name, TEXT("not known, as the record could not be read"));
+	}
 	const bool bTried = Left.Num() == 0;
 	for (const FKeptFile& Kept : Ours)
 	{
@@ -223,9 +202,7 @@ bool FCompileRecord::Write(FString& OutWhy) const
 	}
 	TSharedRef<FJsonObject> Record = MakeShared<FJsonObject>();
 	Record->SetArrayField(TEXT("files"), Entries);
-	FString Text;
-	FJsonSerializer::Serialize(Record, TJsonWriterFactory<>::Create(&Text));
-	return McpWriteProjectText(Folder / RecordName, Text, OutWhy);
+	return WriteRecord(Folder, Record, OutWhy);
 }
 
 FString FCompileRecord::Keep(const TArray<FString>& Left)
@@ -255,8 +232,8 @@ int32 PutBackUnfinishedCompiles()
 	int32 Count = 0;
 	for (const FString& Name : Folders)
 	{
-		const FString Folder = RecordsFolder() / Name, Record = Folder / RecordName;
-		if (!FPaths::FileExists(Record)) continue; // one already put back as far as it could be
+		const FString Folder = RecordsFolder() / Name;
+		if (!HasRecord(Folder)) continue; // one already put back as far as it could be
 		FString Why;
 		if (!McpIsOwnProjectFolder(Folder, Why))
 		{
@@ -265,7 +242,7 @@ int32 PutBackUnfinishedCompiles()
 		}
 		FRecordHold Hold;
 		const bool bHeld = Hold.Take(Folder, Why) == ERecordHold::Held;
-		if (!FPaths::FileExists(Record))
+		if (!HasRecord(Folder))
 		{
 			// Finished by its editor since: the file this hold made goes again, and the folder if that was all it held.
 			Hold.LetGo();

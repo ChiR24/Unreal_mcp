@@ -1,0 +1,31 @@
+// Copyright (c) 2025 EngineWire Contributors
+#pragma once
+
+// The file a compile's record is kept in (McpRigCompileRecord.h), in the record's folder. It is never written over: the
+// next one goes whole beside it (record-next.json), then takes its place, so one that says how far the compile was is
+// there whenever the editor stops, on Windows too, where a write in place can leave part of a file. The compile goes on
+// only once its next record is in place, so the one before it still tells all that was written.
+
+#include "Rig/McpRigProfile.h"
+
+#if MCP_HAS_RIGLOGIC
+class FJsonObject;
+
+namespace McpRig
+{
+/** A stamp as a record holds it: none, or each field (64-bit numbers as strings, the SHA-1 as hex). */
+TSharedRef<FJsonObject> StampJson(const FMcpProjectFileStamp& Stamp);
+/** The stamp read back; invalid where it is none. */
+FMcpProjectFileStamp StampOf(const TSharedPtr<FJsonObject>& Json);
+
+/** Record put in place in Folder. False, OutWhy saying why: the one before it, or this one, is there whole. */
+bool WriteRecord(const FString& Folder, const TSharedRef<FJsonObject>& Record, FString& OutWhy);
+/** Whether a record, or part of a first one, is in Folder. */
+bool HasRecord(const FString& Folder);
+/** The latest whole record in Folder, null where none is. bOutBegun: false where only part of a first one is there, so
+ *  its compile had written nothing yet. */
+TSharedPtr<FJsonObject> ReadRecord(const FString& Folder, bool& bOutBegun);
+/** The record removed: no start acts on the folder any more. */
+void DropRecord(const FString& Folder);
+} // namespace McpRig
+#endif

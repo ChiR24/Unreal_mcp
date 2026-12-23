@@ -2,7 +2,6 @@
 #include "Rig/McpRig.h"
 
 #if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_RIGLOGIC
-#include "Async/ParallelFor.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformFileManager.h"
@@ -11,7 +10,6 @@
 #include "Misc/Guid.h"
 #include "Misc/Paths.h"
 #include "Rig/McpRigCompileRecord.h"
-#include <atomic>
 #if !PLATFORM_WINDOWS
 #include <sys/stat.h>
 #endif
@@ -34,6 +32,7 @@ TSet<FString> RecordFolders()
 }
 
 const TCHAR* const RecordName = TEXT("record.json");
+const TCHAR* const NextName = TEXT("record-next.json"); // the next one, until it is in place
 const TArray<uint8> KeptBytes = {1, 2, 3, 4}, Ours = {5, 6, 7}, Again = {8, 9}, Theirs = {10, 11, 12, 13, 14};
 
 bool Holds(const FString& Path, const TArray<uint8>& Bytes)
@@ -109,7 +108,8 @@ struct FCompile
 // record and a note of whose they are; the record stays while that note cannot be written. A compile that failed and could
 // not put a file back leaves such a note too, also where it had no file to keep. The kept bytes are this user's
 // alone, and a record where others may write is not acted on. While the compile still runs, another editor's start leaves
-// it alone: a record is held by one editor at a time, and one whose hold cannot be made is refused.
+// it alone. A stop as the record itself was written leaves one to act on, or part of a first one, whose compile had
+// written nothing.
 bool FMcpRigCompileRecordTest::RunTest(const FString&)
 {
 	using namespace McpRigRecordTest;
@@ -156,6 +156,34 @@ bool FMcpRigCompileRecordTest::RunTest(const FString&)
 		TestTrue(TEXT("and one written twice"), Holds(Twice, KeptBytes));
 		TestTrue(TEXT("a write under way is back or needs nothing"), Holds(Untouched, KeptBytes) && Holds(Pending, KeptBytes));
 		TestFalse(TEXT("nothing of its record is left"), IFileManager::Get().DirectoryExists(*Copy));
+	}
+	// The editor stopped as it wrote the record: part of the next one beside it, or the next one whole and not in its place
+	// yet, is put back as ever; part of a first one goes, its compile having written nothing; a damaged one is told.
+	for (int32 Case = 0; Case < 4; ++Case)
+	{
+		const FString Dir = Root / TEXT("Cut"), Over = Dir / TEXT("Over.dna");
+		const TArray<uint8>& Left = Case == 2 ? KeptBytes : Ours;
+		FString Copy, Text;
+		{
+			FCompile Compile;
+			if (!Compile.Begin(*this, Dir, {TEXT("Made.dna"), TEXT("Over.dna")})) return false;
+			TestTrue(TEXT("one written over"), Case == 2 || Compile.Write(1, Ours));
+			TestFalse(TEXT("no next record is left beside the one in place"), FPaths::FileExists(Compile.Running / NextName));
+			Copy = StopNow(Compile.Running);
+		}
+		const FString Record = Copy / RecordName, Next = Copy / NextName;
+		TestTrue(TEXT("its record"), FFileHelper::LoadFileToString(Text, *Record) && Text.Len() > 100);
+		const FString Part = Text.Left(Text.Len() / 2);
+		if (Case == 0) TestTrue(TEXT("part of the next one"), FFileHelper::SaveStringToFile(Part, *Next));
+		else if (Case == 3) TestTrue(TEXT("a damaged one"), FFileHelper::SaveStringToFile(Part, *Record));
+		else TestTrue(TEXT("only the next one"), FFileHelper::SaveStringToFile(Case == 1 ? Text : Part, *Next) && IFileManager::Get().Delete(*Record));
+		TestTrue(TEXT("nothing changed yet"), Holds(Over, Left));
+		TestEqual(TEXT("put back where a whole record is there"), McpRig::PutBackUnfinishedCompiles(), Case < 2 ? 1 : 0);
+		TestTrue(TEXT("the file is as before, or as it was left where nothing tells"), Holds(Over, Case == 3 ? Ours : KeptBytes));
+		TestTrue(TEXT("only a damaged record leaves its folder"), FPaths::DirectoryExists(Copy) == (Case == 3));
+		if (Case == 3) TestTrue(TEXT("with a note, and the kept file named"), FFileHelper::LoadFileToString(Note, *(Copy / TEXT("left.txt"))) &&
+			Note.Contains(TEXT("could not be read")) && Note.Contains(TEXT("kept-1 -> not known")) && Holds(Copy / TEXT("kept-1"), KeptBytes) && !FPaths::FileExists(Record));
+		IFileManager::Get().DeleteDirectory(*Copy, false, true);
 	}
 	// Left whole, by why: a file is not the one the compile left, or cannot be told, is read-only, or its folder is gone.
 	const TCHAR* const Reasons[] = {TEXT("not the one this compile left"), TEXT("not known to be this compile's"), TEXT("not known to be this compile's"),
@@ -248,36 +276,6 @@ bool FMcpRigCompileRecordTest::RunTest(const FString&)
 		}
 		TestTrue(TEXT("its record and the kept file stay"), FPaths::FileExists(Running / RecordName) && Holds(Running / TEXT("kept-1"), KeptBytes) && Holds(Made, Ours));
 		TestTrue(TEXT("and the next start puts it back"), McpRig::PutBackUnfinishedCompiles() == 1 && !FPaths::FileExists(Made) && !FPaths::DirectoryExists(Running));
-	}
-	{
-		const FString Folder = Root / TEXT("Hold");
-		McpRig::FRecordHold First, Second;
-		TestTrue(TEXT("a record held"), McpMakeOwnProjectFolder(Folder, Why) && First.Take(Folder, Why) == McpRig::ERecordHold::Held);
-		TestTrue(TEXT("is refused to another"), Second.Take(Folder, Why) == McpRig::ERecordHold::Refused);
-		First.LetGo();
-		TestTrue(TEXT("until it is let go"), Second.Take(Folder, Why) == McpRig::ERecordHold::Held);
-		Second.LetGo();
-		TestTrue(TEXT("a folder at its file's name"), IFileManager::Get().MakeDirectory(*(Folder / TEXT("held")), false));
-		TestTrue(TEXT("refuses it, saying so"), First.Take(Folder, Why) == McpRig::ERecordHold::Refused && Why.Contains(TEXT("could not be made and locked")));
-		IFileManager::Get().DeleteDirectory(*(Folder / TEXT("held")), true, false);
-		// Four that take it and let go as fast as they can: the file one holds is never another's removed one.
-		std::atomic<int32> Holders{0}, Taken{0}, Shared{0};
-		ParallelFor(4, [&](int32)
-		{
-			FString Unheld;
-			for (int32 Try = 0; Try < 2000; ++Try)
-			{
-				McpRig::FRecordHold Hold;
-				if (Hold.Take(Folder, Unheld) != McpRig::ERecordHold::Held) continue;
-				++Taken;
-				if (++Holders > 1) ++Shared;
-				FPlatformProcess::Sleep(0.f);
-				--Holders;
-				Hold.LetGo();
-			}
-		});
-		TestTrue(TEXT("taken many times over"), Taken.load() > 100);
-		TestEqual(TEXT("never by two at once"), Shared.load(), 0);
 	}
 	IFileManager::Get().DeleteDirectory(*Root, false, true);
 	return true;
