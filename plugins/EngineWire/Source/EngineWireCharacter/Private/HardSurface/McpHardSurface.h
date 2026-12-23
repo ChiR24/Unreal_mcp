@@ -176,9 +176,13 @@ double PrimitiveDistance(const FPart& Part, const FInstance& Instance, const FVe
 /** The program's signed distance at a model-space point: the chain folded by min (union) and max (cut, intersect). */
 double ProgramDistance(const FProgram& Program, TArrayView<const FInstance> Instances, const FVector3d& P);
 
+/** What an edge has to turn past the hard angle to be hard, in degrees. A round part cut into equal sides can turn exactly the
+ *  angle at each (12 sides: 30, the default), and rounding made one or two of them hard: a facet on a round part. */
+constexpr double HardEdgeMarginDeg = 0.1;
+
 /**
  * The faces around each vertex split into wedges by hard edges (an edge of two faces whose normals differ by more than
- * HardAngleDeg, or any edge not shared by exactly two): OutWedge holds one id per triangle corner, equal for corners
+ * HardAngleDeg and the margin, or any edge not shared by exactly two): OutWedge holds one id per triangle corner, equal for corners
  * smoothed together. OutWeldId maps each vertex to one id per distinct position.
  */
 void HardEdgeWedges(const McpSpatial::FMesh& Mesh, double HardAngleDeg, TArray<int32>& OutWedge, TArray<FVector3d>& OutFaceNormal, TArray<int32>& OutWeldId);
@@ -203,7 +207,7 @@ struct FAuditOptions
 {
 	int32 SurfaceSamples = 4096;
 	int32 VolumeSamples = 20000;
-	double Tolerance = -1.0;     // < 0: the program's chord tolerance plus 1e-4 of the size
+	double Tolerance = -1.0;     // < 0: the program's tolerance (its measured chord error when larger) plus 1e-4 of the size
 	double HardAngleDeg = 30.0;
 	double MinThickness = 0.0;   // 0: not checked
 	double MinAngleDeg = 1.0;    // triangles with a smaller angle are slivers

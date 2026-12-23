@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "HardSurface/McpHardSurface.h"
+#include "Foundation/BridgeHelpers/Responses/McpRuleJudge.h"
 #include "McpCharWork.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -161,6 +162,26 @@ bool FMcpHardSurfaceTest::RunTest(const FString& Parameters)
 	const TSharedPtr<FJsonObject> Wrong = Audit(Built, &Solid, SolidInstances, Options);
 	TestEqual(TEXT("the drilled block fails against an undrilled program"), Wrong->GetStringField(TEXT("verdict")), FString(TEXT("fail")));
 	TestTrue(TEXT("and the solid rule names it"), Wrong->GetObjectField(TEXT("rules"))->GetObjectField(TEXT("program_solid"))->GetNumberField(TEXT("failed")) > 0);
+	TestTrue(TEXT("in words too, with its tally"), FMcpRuleJudge::InWords(Wrong->GetArrayField(TEXT("violations"))).Contains(TEXT("probes are solid in one and empty in the other")));
+	// A rod of 12 sides turns exactly the default hard angle at each: rounding made one or two of its edges hard, and the proof
+	// of the asset, whose corners are stored as floats, failed on it.
+	{
+		FProgram Rod;
+		Rod.Tolerance = 0.45;
+		FPart& Side = Rod.Parts.AddDefaulted_GetRef();
+		Side.Shape = EShape::Cylinder;
+		Side.Radius = 13.0;
+		Side.Height = 40.0;
+		Side.Placement = FTransform(FRotator(17.0, 31.0, 0.0), FVector(120.3, -47.7, 239.5));
+		TestEqual(TEXT("a rod of 12 sides"), SegmentsFor(Side.Radius, Rod.Tolerance), 12);
+		TArray<FInstance> Rods;
+		McpSpatial::FMesh Stored;
+		TestTrue(TEXT("is built"), Expand(Rod, Rods, Why, Code, nullptr, Admit) && Evaluate(Rod, Rods, false, Stored, Stats, Why, Code));
+		for (FVector3d& V : Stored.Positions) V = FVector3d(FVector3f(V));
+		const TSharedPtr<FJsonObject> Round = Audit(Stored, &Rod, Rods, FAuditOptions());
+		TestEqual(TEXT("round all the way"), FMcpRuleJudge::InWords(Round->GetArrayField(TEXT("violations"))), FString());
+		TestTrue(TEXT("its surface judged at the tolerance asked for"), Round->GetNumberField(TEXT("tolerance")) >= Rod.Tolerance);
+	}
 	// Walls thinner than asked fail thickness.
 	Options.MinThickness = 40.0;
 	const TSharedPtr<FJsonObject> Thin = Audit(Built, &Program, Instances, Options);

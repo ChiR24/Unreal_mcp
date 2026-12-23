@@ -16,6 +16,7 @@
 #include "Foundation/BridgeHelpers/Assets/McpAssetOutputs.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
+#include "Foundation/BridgeHelpers/Responses/McpRuleJudge.h"
 
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
 #include "Engine/StaticMesh.h"
@@ -172,7 +173,8 @@ void HsAnswer(UEngineWireSubsystem& Self, const FHsCompileRef& C, const McpCharW
 	McpCharWork::End(Self, Run);
 	Self.SendAutomationResponse(Socket, Run.RequestId, true,
 		FString::Printf(TEXT("Built %s through %s: %d triangles from %d copies of %d parts; proof %s."), *Result->GetStringField(TEXT("assetPath")), C->bEngine ? TEXT("engine") : TEXT("manifold"),
-			C->Triangles, C->Instances.Num(), C->Program.Parts.Num(), *Verdict),
+			C->Triangles, C->Instances.Num(), C->Program.Parts.Num(),
+			*(Verdict == TEXT("pass") ? Verdict : FString::Printf(TEXT("%s (%s)"), *Verdict, *FMcpRuleJudge::InWords(C->Proof->GetArrayField(TEXT("violations")))))),
 		Result);
 }
 

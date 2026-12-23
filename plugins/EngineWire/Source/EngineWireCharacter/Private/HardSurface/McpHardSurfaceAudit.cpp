@@ -101,7 +101,9 @@ TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Pro
 	{
 		double Chord = 0.0;
 		for (const FInstance& I : Instances) Chord = FMath::Max(Chord, I.ChordError);
-		if (Tolerance < 0.0) Tolerance = Chord + 1e-4 * Diagonal + 1e-4;
+		// As far as was asked: the cleanup of slivers moves a corner by up to half the program's tolerance, more than the chord
+		// error of a program of small bevels, and the proof failed on it.
+		if (Tolerance < 0.0) Tolerance = FMath::Max(Chord, Program->Tolerance) + 1e-4 * Diagonal + 1e-4;
 		double Worst = 0.0;
 		FVector3d WorstAt = FVector3d::ZeroVector;
 		int32 Off = 0;

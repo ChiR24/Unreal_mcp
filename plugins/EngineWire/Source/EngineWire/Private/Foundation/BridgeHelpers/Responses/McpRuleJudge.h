@@ -34,6 +34,20 @@ struct FMcpRuleJudge {
     return N;
   }
 
+  // The broken rules in words, each with the last of its violations, its tally: a message says it to a caller who keeps no more
+  // of a proof than its verdict.
+  static FString InWords(const TArray<TSharedPtr<FJsonValue>> &Broken) {
+    TMap<FString, FString> Last;
+    for (const TSharedPtr<FJsonValue> &Violation : Broken) {
+      Last.Add(Violation->AsObject()->GetStringField(TEXT("rule")), Violation->AsObject()->GetStringField(TEXT("where")));
+    }
+    TArray<FString> Said;
+    for (const TPair<FString, FString> &Rule : Last) {
+      Said.Add(Rule.Key + TEXT(": ") + Rule.Value);
+    }
+    return FString::Join(Said, TEXT("; "));
+  }
+
   // rules (every name in Names, in that order, zero when never checked), failed and violations, into Out.
   void WriteInto(const TSharedPtr<FJsonObject> &Out, std::initializer_list<const TCHAR *> Names) const {
     const TSharedPtr<FJsonObject> Table = MakeShared<FJsonObject>();

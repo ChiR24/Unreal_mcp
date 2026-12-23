@@ -55,7 +55,7 @@ void HardEdgeWedges(const McpSpatial::FMesh& Mesh, double HardAngleDeg, TArray<i
 			EdgeCorners.FindOrAdd(A < B ? TPair<int32, int32>(A, B) : TPair<int32, int32>(B, A)).Add(A < B ? TPair<int32, int32>(CA, CB) : TPair<int32, int32>(CB, CA));
 		}
 	}
-	const double CosHard = FMath::Cos(FMath::DegreesToRadians(HardAngleDeg));
+	const double CosHard = FMath::Cos(FMath::DegreesToRadians(HardAngleDeg + HardEdgeMarginDeg));
 	FHsCorners Sets(3 * NT);
 	for (const TPair<TPair<int32, int32>, TArray<TPair<int32, int32>>>& Edge : EdgeCorners)
 	{

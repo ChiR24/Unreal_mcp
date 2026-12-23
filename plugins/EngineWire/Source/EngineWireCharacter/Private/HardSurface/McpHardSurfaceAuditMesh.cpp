@@ -61,13 +61,18 @@ void AuditHardEdges(const McpSpatial::FMesh& Mesh, const FAuditOptions& Options,
 		}
 	}
 	Judge(TEXT("normals_outward"), Inward == 0, FString::Printf(TEXT("%d corner normals point into the solid"), Inward));
-	const double CosHard = FMath::Cos(FMath::DegreesToRadians(Options.HardAngleDeg));
+	// Judged only where the turn is clearly on one side of the border: an asset stores its corners rounded, so an edge at it
+	// may read either way.
+	const double CosGentle = FMath::Cos(FMath::DegreesToRadians(Options.HardAngleDeg));
+	const double CosHard = FMath::Cos(FMath::DegreesToRadians(Options.HardAngleDeg + 2.0 * HardEdgeMarginDeg));
 	for (const TPair<TPair<int32, int32>, TArray<TPair<int32, int32>>>& Edge : EdgeCorners)
 	{
 		if (Edge.Value.Num() != 2) continue;
 		const int32 T0 = Edge.Value[0].Key / 3, T1 = Edge.Value[1].Key / 3;
 		if (Flat[T0] || Flat[T1]) continue;
-		const bool bHard = (FaceNormal[T0] | FaceNormal[T1]) < CosHard;
+		const double Turn = FaceNormal[T0] | FaceNormal[T1];
+		const bool bHard = Turn < CosHard;
+		if (!bHard && Turn < CosGentle) continue;
 		for (int32 End = 0; End < 2; ++End)
 		{
 			const int32 C0 = End == 0 ? Edge.Value[0].Key : Edge.Value[0].Value;

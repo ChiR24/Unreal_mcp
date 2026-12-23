@@ -51,7 +51,7 @@ const PROGRAM_INPUT: Record<string, JsonObject> = {
 const AUDIT_INPUT: Record<string, JsonObject> = {
   surfaceSamples: { type: 'integer', minimum: 16, maximum: 200000, description: 'Points sampled on the surface (default 4096).' },
   volumeSamples: { type: 'integer', minimum: 100, maximum: 1000000, description: 'Points sampled in the bounds for the solid check (default 20000).' },
-  auditTolerance: { type: 'number', minimum: 0, description: 'How far the surface may lie from the program\'s, in cm (default the tessellation\'s measured chord error plus 1e-4 of the size).' },
+  auditTolerance: { type: 'number', minimum: 0, description: 'How far the surface may lie from the program\'s, in cm (default the program\'s tolerance, or the measured chord error when that is larger, plus 1e-4 of the size).' },
   minThickness: { type: 'number', minimum: 0, description: 'Thinnest wall allowed in cm, measured straight into the solid from each sample (default 0: not checked).' },
   minAngle: { type: 'number', minimum: 0, maximum: 30, description: 'A triangle with a smaller angle is a sliver (default 1 degree).' },
   maxSliverShare: { type: 'number', minimum: 0, maximum: 1, description: 'Share of sliver triangles allowed (default 0.02). A sliver is under minAngle and under a thousandth of the model\'s size across: what a boolean leaves along a seam, not a long strip of a tessellated curve.' },

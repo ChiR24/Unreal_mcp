@@ -13,6 +13,7 @@
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/BridgeHelpers/Responses/McpRuleJudge.h"
 
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
 #include "Components/StaticMeshComponent.h"
@@ -87,8 +88,9 @@ void HsAnswerAudit(UEngineWireSubsystem& Self, const TSharedRef<FHsAuditWork, ES
 	for (const auto& Rule : Proof->GetObjectField(TEXT("rules"))->Values) Broken += Rule.Value->AsObject()->GetNumberField(TEXT("failed")) > 0;
 	McpCharWork::End(Self, Run);
 	Self.SendAutomationResponse(Socket, Run.RequestId, true,
-		FString::Printf(TEXT("Hard-surface audit of %s: %s (%d of %d rules broken)"), *W->MeshName, *Proof->GetStringField(TEXT("verdict")), Broken,
-			Proof->GetObjectField(TEXT("rules"))->Values.Num()),
+		FString::Printf(TEXT("Hard-surface audit of %s: %s (%d of %d rules broken)%s"), *W->MeshName, *Proof->GetStringField(TEXT("verdict")), Broken,
+			Proof->GetObjectField(TEXT("rules"))->Values.Num(),
+			*(Broken > 0 ? TEXT(": ") + FMcpRuleJudge::InWords(Proof->GetArrayField(TEXT("violations"))) : FString())),
 		Proof);
 }
 } // namespace
