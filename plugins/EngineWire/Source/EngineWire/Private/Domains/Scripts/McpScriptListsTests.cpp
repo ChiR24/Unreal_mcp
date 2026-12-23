@@ -33,7 +33,7 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
         const TSet<FString> None;
         FRunner Runner(*Subsystem, TEXT("script-lists-test"), nullptr, FMcpCapabilityPrincipal(), None, Limits);
         double Picked = -1.0;
-        if (McpGraphCode::ParseSExpr(Text, Script, Error) && Runner.Run(Script) && Runner.Returned.IsValid())
+        if (McpGraphCode::ParseScript(Text, Script, Error) && Runner.Run(Script) && Runner.Returned.IsValid())
         {
             Runner.Returned->TryGetNumber(Picked);
         }
@@ -53,6 +53,11 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("a place and a turn given as lists are read by name"),
               Picks(TEXT("(let at (obj :place (list 10 20 30) :turn (list 1 2 3)))\n(return (+ at.place.x at.place.z at.turn.yaw))")), 42.0);
     TestEqual(TEXT("a list of something else is not"), Picks(TEXT("(let at (list \"a\" \"b\"))\n(return at.x)")), -1.0);
+    const FString Branches = TEXT("(let n %d)\n(if (== n 1) (return 10) (elif (== n 2) (return 20)) (elif (== n 3) (return 30)) (else (return 40)))");
+    for (int32 Each = 1; Each <= 4; ++Each)
+    {
+        TestEqual(FString::Printf(TEXT("an if with two (elif ...) and an (else ...) takes branch %d"), Each), Picks(Branches.Replace(TEXT("%d"), *FString::FromInt(Each))), 10.0 * Each);
+    }
     TestEqual(TEXT("names that differ in case alone are two"), Picks(TEXT("(let T 5)\n(let t 7)\n(return (- T t))")), -2.0);
     TestEqual(TEXT("one written in the other case is found all the same"), Picks(TEXT("(let Speed 4)\n(return speed)")), 4.0);
     // One script that tries settings: what an item takes goes before its value, bound for that item alone.
@@ -63,9 +68,10 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
     {
         TArray<McpGraphCode::FSExpr> Script;
         FString Error, Refused;
-        return McpGraphCode::ParseSExpr(Text, Script, Error) && Check(Script, TSet<FString>(), Error, Refused) ? FString(TEXT("ok")) : Refused;
+        return McpGraphCode::ParseScript(Text, Script, Error) && Check(Script, TSet<FString>(), Error, Refused) ? FString(TEXT("ok")) : Refused;
     };
     TestEqual(TEXT("which the check takes"), Checked(TEXT("(let xs (map a (range 3) (let b a) (+ a b)))")), FString(TEXT("ok")));
+    TestEqual(TEXT("and an (elif ...) with no (else ...)"), Checked(TEXT("(let n 1)\n(if (== n 1) (let a n) (elif (== n 2) (let b n)))")), FString(TEXT("ok")));
     TestEqual(TEXT("their names unknown after it"), Checked(TEXT("(let xs (map a (range 3) (let b a) b))\n(return b)")), FString(TEXT("SCRIPT_UNBOUND_NAME")));
     TestEqual(TEXT("and its last form a value"), Checked(TEXT("(let xs (map a (range 3) (let b a)))")), FString(TEXT("SCRIPT_INVALID")));
     TestEqual(TEXT("past the end it stops the script"), Picks(TEXT("(return (nth (list 5 6 7) 3))")), -1.0);

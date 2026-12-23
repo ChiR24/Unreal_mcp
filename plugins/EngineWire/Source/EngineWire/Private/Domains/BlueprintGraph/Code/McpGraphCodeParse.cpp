@@ -267,6 +267,7 @@ bool ParseSExpr(const FString& Text, TArray<FSExpr>& OutForms, FString& OutError
             return false;
         }
     }
+    NestBranches(OutForms);
     return true;
 }
 } // namespace McpGraphCode

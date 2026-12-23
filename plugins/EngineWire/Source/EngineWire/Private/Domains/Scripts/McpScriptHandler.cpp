@@ -147,7 +147,7 @@ bool HandleRunScript(UEngineWireSubsystem& Subsystem, const FString& RequestId, 
     FString Code;
     TArray<McpGraphCode::FSExpr> Forms;
     Payload->TryGetStringField(TEXT("script"), Text);
-    if (!McpGraphCode::ParseSExpr(Text, Forms, Error) || Forms.Num() == 0)
+    if (!McpGraphCode::ParseScript(Text, Forms, Error) || Forms.Num() == 0)
     {
         return Refuse(TEXT("SCRIPT_PARSE_ERROR"), Error.IsEmpty() ? FString(TEXT("The script holds no statement.")) : Error);
     }

@@ -59,6 +59,10 @@ bool FMcpGraphCodeParseTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("and one line without any"), AsMeant(TEXT("(Print \"a\\nb\")")), FString(TEXT("(Print \"a\\nb\")")));
     const TArray<FSExpr> Both = Parse(TEXT("(event A ; n1a2b3c\\n  (f))\\n(event B)"), Error);
     TestTrue(TEXT("it parses, each statement with its id"), Both.Num() == 2 && Both[0].Tag == TEXT("n1a2b3c") && Both[0].Items.Num() == 3);
+    const TArray<FSExpr> Beside = Parse(TEXT("(if a (x) (elif b (y)) (elif c (z)) (else (w)))"), Error);
+    const FSExpr* Branch = Beside.Num() == 1 && Beside[0].Items.Num() == 4 ? &Beside[0].Items[3] : nullptr;
+    TestTrue(TEXT("branches side by side are nested, each last in the one before it"), Branch && Branch->Items.Num() == 4 && Branch->Items[1].Text == TEXT("b")
+             && Branch->Items[3].Items.Num() == 4 && Branch->Items[3].Items[1].Text == TEXT("c") && Branch->Items[3].Items[3].Items[0].Text == TEXT("else"));
     TestTrue(TEXT("two top-level forms, comment lines skipped"), Parse(TEXT("; only a comment\n(event A)\n(event B)"), Error).Num() == 2);
     TestTrue(TEXT("an unclosed paren is refused"), Parse(TEXT("(event A"), Error).Num() == 0 && Error == TEXT("Line 1: unclosed parenthesis"));
     TestTrue(TEXT("a stray close paren is refused"), Parse(TEXT(")"), Error).Num() == 0 && Error == TEXT("Line 1: unexpected )"));

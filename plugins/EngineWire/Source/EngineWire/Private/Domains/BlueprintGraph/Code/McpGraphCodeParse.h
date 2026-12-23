@@ -43,6 +43,13 @@ bool IsNodeTag(const FString& Word);
  *  any other as it is. */
 FString AsMeant(const FString& Text);
 
-/** The top-level forms of Text, read AsMeant; false with OutError (and the line) on an unterminated string or unbalanced parens. */
+/** (if a x (elif b y) (else z)), the branches side by side, as (if a x (elif b y (else z))), the form the rest reads. */
+void NestBranches(TArray<FSExpr>& Forms);
+
+/** The top-level forms of Text, read AsMeant, their branches nested; false with OutError (and the line) on an unterminated string or
+ *  unbalanced parens. */
 bool ParseSExpr(const FString& Text, TArray<FSExpr>& OutForms, FString& OutError);
+
+/** ParseSExpr for a script (Domains/Scripts), which knows (else ...) alone: an (elif c ...) as (else (if c ...)). */
+bool ParseScript(const FString& Text, TArray<FSExpr>& OutForms, FString& OutError);
 } // namespace McpGraphCode

@@ -170,7 +170,7 @@ bool HandleSave(UEngineWireSubsystem& Bridge, const FString& RequestId, const TS
     {
         return Refuse(TEXT("SCRIPT_INVALID"), Error);
     }
-    if (!McpGraphCode::ParseSExpr(Bound(Params, nullptr) + Script, Forms, Error) || Forms.Num() == 0)
+    if (!McpGraphCode::ParseScript(Bound(Params, nullptr) + Script, Forms, Error) || Forms.Num() == 0)
     {
         return Refuse(TEXT("SCRIPT_PARSE_ERROR"), Error.IsEmpty() ? FString(TEXT("The script holds no statement.")) : Error);
     }

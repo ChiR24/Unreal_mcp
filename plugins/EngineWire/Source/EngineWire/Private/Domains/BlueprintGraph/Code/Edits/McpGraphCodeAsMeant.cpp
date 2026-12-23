@@ -1,6 +1,7 @@
-// McpGraphCodeAsMeant.cpp — code whose writer escaped it once more than JSON asks for: all in one line, a line break written as
+// McpGraphCodeAsMeant.cpp — code as its writer meant it. First, what was escaped once more than JSON asks for: all in one line, a line break written as
 // a backslash and an n, often its quotes with a backslash too. It is what a model writes most easily wrong, and the reply told
 // it only that a statement is a list. Outside quotes a backslash means nothing else in this grammar, so what was meant is plain.
+// Then the branches of an (if), side by side as the contract shows them: (if a x (elif b y) (else z)).
 
 #include "Domains/BlueprintGraph/Code/McpGraphCodeParse.h"
 
@@ -57,5 +58,58 @@ FString AsMeant(const FString& Text)
         Meant += Ch;
     }
     return Meant;
+}
+
+namespace AsMeantParts
+{
+bool HasHead(const FSExpr& Form, const TCHAR* Word)
+{
+    return Form.Type == FSExpr::EType::List && Form.Items.Num() > 0 && Form.Items[0].Type == FSExpr::EType::Symbol && Form.Items[0].Text == Word;
+}
+
+// (elif c ...) as (else (if c ...)), for a script, which runs no third kind of branch.
+void ElseIf(TArray<FSExpr>& Forms)
+{
+    for (FSExpr& Form : Forms)
+    {
+        if (HasHead(Form, TEXT("elif")))
+        {
+            FSExpr Else = Form.Items[0], If = MoveTemp(Form);
+            Else.Text = TEXT("else");
+            If.Items[0].Text = TEXT("if");
+            Form = FSExpr();
+            Form.Type = FSExpr::EType::List;
+            Form.Line = If.Line;
+            Form.Items = {MoveTemp(Else), MoveTemp(If)};
+        }
+        ElseIf(Form.Items);
+    }
+}
+} // namespace AsMeantParts
+
+void NestBranches(TArray<FSExpr>& Forms)
+{
+    using AsMeantParts::HasHead;
+    for (FSExpr& Form : Forms)
+    {
+        NestBranches(Form.Items);
+        // From the last one back: each branch goes last into the (elif) before it.
+        while (Form.Items.Num() > 3 && (HasHead(Form, TEXT("if")) || HasHead(Form, TEXT("elif"))) && HasHead(Form.Items.Last(1), TEXT("elif")) &&
+               (HasHead(Form.Items.Last(), TEXT("elif")) || HasHead(Form.Items.Last(), TEXT("else"))))
+        {
+            FSExpr Branch = Form.Items.Pop();
+            Form.Items.Last().Items.Add(MoveTemp(Branch));
+        }
+    }
+}
+
+bool ParseScript(const FString& Text, TArray<FSExpr>& OutForms, FString& OutError)
+{
+    if (!ParseSExpr(Text, OutForms, OutError))
+    {
+        return false;
+    }
+    AsMeantParts::ElseIf(OutForms);
+    return true;
 }
 } // namespace McpGraphCode
