@@ -122,8 +122,14 @@ void UEngineWireSubsystem::SendAutomationResponse(
         // a count, a branch) can say what was left out. A batch's step has no caller of its own and is taken as it is.
         FString StepMessage = Message;
         TSharedPtr<FJsonObject> StepResult = Result;
-        if (HeldCaller) { McpReplyScope::Confine(*HeldCaller, RequestId, StepMessage, StepResult); }
         const bool bOwnBrackets = bProcessingAutomationRequest && McpChangeJournal::JournalState().RequestId == RequestId;
+        // What a step that answers later changed in brackets of its own, its script's checks never saw.
+        if (bOwnBrackets && bSuccess)
+        {
+            if (!StepResult.IsValid()) { StepResult = MakeShared<FJsonObject>(); }
+            McpChangeWatch::AddWarnings(RequestId, StepResult);
+        }
+        if (HeldCaller) { McpReplyScope::Confine(*HeldCaller, RequestId, StepMessage, StepResult); }
         if (Capture.TryCapture(RequestId, bSuccess, StepMessage, StepResult, ErrorCode, bProcessingAutomationRequest,
                                bProcessingAutomationRequest ? GetCapturedErrorMessages() : TArray<FString>(),
                                bOwnBrackets ? GetCapturedWarningMessages() : TArray<FString>()))

@@ -5,6 +5,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Core/Journal/McpChangeJournalState.h"
 #include "Core/Requests/McpLateReply.h"
+#include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Async/Async.h"
@@ -146,12 +147,20 @@ TSharedRef<FCommitSeen, ESPMode::ThreadSafe> LaunchFor(const FString& RequestId,
     });
     return Seen;
 }
+
+bool SaysPlaceholder(const TSharedPtr<FJsonObject>& Result)
+{
+    const TArray<TSharedPtr<FJsonValue>>* Lines = nullptr;
+    return Result.IsValid() && Result->TryGetArrayField(TEXT("warnings"), Lines) &&
+        Lines->ContainsByPredicate([](const TSharedPtr<FJsonValue>& Line) { return Line->AsString().Contains(TEXT("still reads the engine default")); });
+}
 } // namespace
 
 // Known answers: a commit runs in the brackets of the call it was launched for, so what it changes is this server's and
-// what is wrong with it can be told (a new text that still reads "Text"). Taken by the game thread inside another request's
-// dispatch (an engine wait in that request), it waits for the editor's next tick, in brackets of its own. Run in none, a
-// compile's moves counted as the user's own edit and its reply had no undo block and no word about them.
+// what is wrong with it can be told (a new text that still reads "Text"), by a reply sent later too and by the reply a
+// script takes of a step. Taken by the game thread inside another request's dispatch (an engine wait in that request), it
+// waits for the editor's next tick, in brackets of its own. Run in none, a compile's moves counted as the user's own edit
+// and its reply had no undo block and no word about them.
 bool FMcpAnytimeBracketsTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
@@ -165,9 +174,20 @@ bool FMcpAnytimeBracketsTest::RunTest(const FString& Parameters)
     PumpUntil([Own]() { return !Own->Open.IsEmpty(); }, 10.0);
     TestEqual(TEXT("a commit runs in its call's brackets"), Own->Open, FString(TEXT("anytime-own")));
     TestTrue(TEXT("what it changes is this server's"), Own->bByMcp);
-    const TArray<TSharedPtr<FJsonValue>>* Lines = nullptr;
-    TestTrue(TEXT("and what is wrong with it is kept for the reply"), Own->Kept->TryGetArrayField(TEXT("warnings"), Lines) &&
-        Lines->ContainsByPredicate([](const TSharedPtr<FJsonValue>& Line) { return Line->AsString().Contains(TEXT("still reads the engine default")); }));
+    TestTrue(TEXT("and what is wrong with it is kept for the reply"), SaysPlaceholder(Own->Kept));
+
+    // A script's step: its reply is captured, not sent.
+    McpAnytime::FMeter Step;
+    FMcpResponseCaptureRegistry& Capture = FMcpResponseCaptureRegistry::Get();
+    Capture.Begin(TEXT("anytime-step"), false);
+    McpAnytime::Launch(Step, {TEXT("anytime-step"), TEXT("anytime test")}, []() {}, [Bridge, World]() {
+        World->SpawnActor<ATextRenderActor>();
+        Bridge->SendAutomationResponse(nullptr, TEXT("anytime-step"), true, TEXT("placed"), nullptr);
+    });
+    PumpUntil([&Capture]() { return Capture.HasReply(TEXT("anytime-step")); }, 10.0);
+    const FMcpCapturedResponse Taken = Capture.End(TEXT("anytime-step"));
+    TestTrue(TEXT("a step's late reply comes inside its request"), Taken.bCaptured && Taken.bInRequest);
+    TestTrue(TEXT("and says what is wrong with what it placed"), SaysPlaceholder(Taken.Result));
 
     const TSharedRef<TSharedPtr<FCommitSeen, ESPMode::ThreadSafe>> Late = MakeShared<TSharedPtr<FCommitSeen, ESPMode::ThreadSafe>>();
     const TSharedRef<bool> bInside = MakeShared<bool>(true);
