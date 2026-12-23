@@ -171,6 +171,7 @@ TSharedPtr<FJsonObject> HandleMetaSoundBatchAction(const FString& SubAction, con
 
 	TMap<FString, FString> Aliases;
 	TArray<TSharedPtr<FJsonValue>> Results;
+	TArray<FString> Warnings;
 	TSharedPtr<FJsonObject> NodeIds = MakeShared<FJsonObject>();
 	// One save for the whole batch: every step saved the package, so a 63-step voice was written 65 times.
 	const auto SaveOnce = [&Params]() { UObject* MetaSound = FindObject<UObject>(nullptr, *NormalizeAudioPath(GetJsonStringField(Params, TEXT("assetPath"), TEXT(""))));
@@ -262,6 +263,9 @@ TSharedPtr<FJsonObject> HandleMetaSoundBatchAction(const FString& SubAction, con
 		{
 			Entry->SetStringField(TEXT("appliedValue"), Applied);
 		}
+		const TArray<TSharedPtr<FJsonValue>>* Said = nullptr;
+		Reply->TryGetArrayField(TEXT("warnings"), Said);
+		for (const TSharedPtr<FJsonValue>& Warning : Said ? *Said : TArray<TSharedPtr<FJsonValue>>()) { Warnings.Add(FString::Printf(TEXT("operations[%d]: %s"), Index, *Warning->AsString())); }
 		Results.Add(MakeShared<FJsonValueObject>(Entry));
 	}
 
@@ -271,6 +275,7 @@ TSharedPtr<FJsonObject> HandleMetaSoundBatchAction(const FString& SubAction, con
 	Response->SetStringField(TEXT("assetPath"), NormalizeAudioPath(GetJsonStringField(Params, TEXT("assetPath"), TEXT(""))));
 	Response->SetStringField(TEXT("message"), FString::Printf(TEXT("Ran %d MetaSound operations"), Steps->Num()));
 	McpSetBatchSteps(Response, Results, NodeIds);
+	if (Warnings.Num() > 0) { Response->SetArrayField(TEXT("warnings"), McpHandlerUtils::ToJsonStringArray(Warnings)); }
 	Response->SetNumberField(TEXT("succeeded"), Steps->Num());
 	return Response;
 }

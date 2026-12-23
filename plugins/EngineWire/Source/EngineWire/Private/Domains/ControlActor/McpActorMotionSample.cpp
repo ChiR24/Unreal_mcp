@@ -98,7 +98,13 @@ bool UEngineWireSubsystem::HandleControlActorSampleMotion(
   FString TargetName;
   Payload->TryGetStringField(TEXT("actorName"), TargetName);
   // spawnOf: the actor does not exist yet; the first one of that class the game spawns is watched.
-  if (TargetName.IsEmpty() && Payload->HasField(TEXT("spawnOf"))) {
+  if (!TargetName.IsEmpty() && Payload->HasField(TEXT("spawnOf"))) {
+    SendStandardErrorResponse(this, Socket, RequestId, TEXT("INVALID_ARGUMENT"),
+                              TEXT("actorName and spawnOf each name the actor to watch: send one. watch samples others beside it, and "
+                                   "inputs reach the player whoever is watched."));
+    return true;
+  }
+  if (Payload->HasField(TEXT("spawnOf"))) {
     TWeakObjectPtr<UEngineWireSubsystem> Weak(this);
     McpSampleMotionOfNextSpawn(this, RequestId, Payload, Socket, [Weak, RequestId, Socket](const TSharedPtr<FJsonObject> &Named) {
       if (Weak.IsValid()) Weak->HandleControlActorSampleMotion(RequestId, Named, Socket);
@@ -110,19 +116,20 @@ bool UEngineWireSubsystem::HandleControlActorSampleMotion(
                               TEXT("actorName or spawnOf required"));
     return true;
   }
+  // The editor world never ticks, so every sample of it would repeat the first. Asked before the actor is looked up: with
+  // no Play running PlayerPawn and whatever the game spawns are nowhere, and the refusal named the actor as missing.
+  if (!McpHandlerUtils::GetPlayWorld()) {
+    SendStandardErrorResponse(
+        this, Socket, RequestId, TEXT("NOT_SIMULATING"),
+        TEXT("sample_motion watches a Play-In-Editor world: pass startPlay true (this call starts Play and ends it "
+             "after), or start PIE (control_editor.play) first. The editor world does not simulate, so every sample would repeat."));
+    return true;
+  }
   AActor *Found = FindActorByName(TargetName);
   UWorld *World = Found ? Found->GetWorld() : nullptr;
   if (!Found || !World) {
     SendStandardErrorResponse(this, Socket, RequestId, TEXT("ACTOR_NOT_FOUND"),
                               FString::Printf(TEXT("Actor not found: %s"), *TargetName));
-    return true;
-  }
-  // The editor world never ticks, so every sample of it would repeat the first.
-  if (World->WorldType != EWorldType::PIE && World->WorldType != EWorldType::Game) {
-    SendStandardErrorResponse(
-        this, Socket, RequestId, TEXT("NOT_SIMULATING"),
-        TEXT("sample_motion watches a Play-In-Editor world: pass startPlay true (this call starts Play and ends it "
-             "after), or start PIE (control_editor.play) first. The editor world does not simulate, so every sample would repeat."));
     return true;
   }
 

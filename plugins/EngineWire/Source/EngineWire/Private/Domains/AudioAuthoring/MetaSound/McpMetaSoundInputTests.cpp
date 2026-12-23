@@ -1,5 +1,6 @@
 // McpMetaSoundInputTests.cpp: a graph input whose default does not fit its type is refused before it is made, and one that
-// fits is read back. A batch made the input with the type's own default and answered success.
+// fits is read back. A batch made the input with the type's own default and answered success. A value set on an input a wire
+// feeds says that it is not what plays.
 #include "Domains/AudioAuthoring/McpAudioAuthoringPrivate.h"
 
 #if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_METASOUND && MCP_HAS_METASOUND_FRONTEND_V2
@@ -23,13 +24,14 @@ bool FMcpMetaSoundInputTest::RunTest(const FString& Parameters)
 	FMetaSoundFrontendDocumentBuilder(Document).InitDocument();
 
 	// The reply of a batch of this one step, and the MetaSound's inputs as get_metasound_graph lists them.
-	const auto Add = [Sound](const TCHAR* Input)
+	const auto Run = [Sound](const FString& Steps)
 	{
 		TSharedPtr<FJsonObject> Params;
 		FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(FString::Printf(
-			TEXT(R"({"assetPath": "%s", "save": false, "operations": [{"edit": "add_input", %s}]})"), *Sound->GetPathName(), Input)), Params);
+			TEXT(R"({"assetPath": "%s", "save": false, "operations": [%s]})"), *Sound->GetPathName(), *Steps)), Params);
 		return HandleMetaSoundBatchAction(TEXT("build_metasound"), Params, MakeShared<FJsonObject>());
 	};
+	const auto Add = [&Run](const TCHAR* Input) { return Run(FString::Printf(TEXT(R"({"edit": "add_input", %s})"), Input)); };
 	const auto Inputs = [Sound]
 	{
 		const TSharedRef<FJsonObject> Params = MakeShared<FJsonObject>();
@@ -49,6 +51,16 @@ bool FMcpMetaSoundInputTest::RunTest(const FString& Parameters)
 	FString Default;
 	const bool bRead = After.Num() == Before + 1 && After.Last()->AsObject()->TryGetStringField(TEXT("defaultValue"), Default);
 	TestTrue(FString::Printf(TEXT("and read back (%s)"), *Default), bRead && FCString::Atof(*Default) == 1.25f);
+
+	const TSharedPtr<FJsonObject> Wired = Run(TEXT(R"({"edit": "add_node", "id": "pitch", "nodeType": "multiply"}, {"edit": "add_node", "id": "osc", "nodeType": "sine"},
+		{"edit": "set_default", "nodeId": "$osc", "inputName": "Frequency", "defaultValue": 220},
+		{"edit": "connect", "from": "$pitch.Out", "to": "$osc.Frequency"},
+		{"edit": "set_default", "nodeId": "$osc", "inputName": "Frequency", "defaultValue": 440})"));
+	const TArray<TSharedPtr<FJsonValue>>* Warnings = nullptr;
+	const FString Why = Wired->HasTypedField<EJson::String>(TEXT("error")) ? Wired->GetStringField(TEXT("error")) : FString();
+	TestTrue(FString::Printf(TEXT("a wired input still takes a value %s"), *Why), Wired->GetBoolField(TEXT("success")));
+	TestTrue(TEXT("and only the step after the wire says that it is not what plays"), Wired->TryGetArrayField(TEXT("warnings"), Warnings)
+		&& Warnings->Num() == 1 && (*Warnings)[0]->AsString().StartsWith(TEXT("operations[4]")));
 	return true;
 }
 #endif

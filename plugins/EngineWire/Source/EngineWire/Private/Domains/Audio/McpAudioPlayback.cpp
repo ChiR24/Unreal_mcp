@@ -5,6 +5,9 @@
 
 namespace McpAudioHandlers
 {
+static const TCHAR *const NothingPlayed = TEXT("The engine played nothing: sound is off in this editor (started with -nosound, or with no "
+                                               "audio device).");
+
 // The 2D sounds play_sound started, for stop_sound, pause_sound and resume_sound.
 TArray<TWeakObjectPtr<UAudioComponent>> &McpPreviewSounds()
 {
@@ -51,6 +54,11 @@ bool HandlePlaybackActions(
       return true;
     }
 
+    // It returns nothing, so what makes it play nothing is asked first: "played" was the answer of an editor with no sound.
+    if (!GEngine->UseSound() || !World->bAllowAudioPlayback || !World->GetAudioDevice().IsValid()) {
+      Self->SendAutomationError(RequestingSocket, RequestId, NothingPlayed, TEXT("NOT_PLAYED"));
+      return true;
+    }
     UGameplayStatics::PlaySoundAtLocation(
         World, Sound, Location, Rotation, (float)Volume, (float)Pitch,
         (float)StartTime, Attenuation, Concurrency);
@@ -95,9 +103,7 @@ bool HandlePlaybackActions(
     // It answered "Sound played 2D" when the engine started nothing.
     if (!Preview) {
       Self->SendAutomationError(RequestingSocket, RequestId,
-                          TEXT("The engine played nothing: sound is off in this editor (started with -nosound, or with no "
-                               "audio device)."),
-                          TEXT("NOT_PLAYED"));
+                          NothingPlayed, TEXT("NOT_PLAYED"));
       return true;
     }
     McpPreviewSounds().Add(Preview);

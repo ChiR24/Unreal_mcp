@@ -9,6 +9,9 @@
 // Elsewhere those connections hold the port for about a minute (TIME_WAIT), so the address is reused, or a listener could
 // not come back when switched off and on, or right after an editor restart. On Linux and Mac that also lets a second
 // listener with the same option share the port, so who listens is asked first.
+//
+// ponytail: on Windows a listener on every address (0.0.0.0, an opt-in) and one on 127.0.0.1 can still hold one port, and
+// local calls go to the narrower one. SO_EXCLUSIVEADDRUSE closes that, which FSocket does not offer.
 
 #include "Transport/McpListenPort.h"
 

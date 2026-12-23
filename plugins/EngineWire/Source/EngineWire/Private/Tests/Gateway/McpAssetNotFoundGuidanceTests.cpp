@@ -2,6 +2,7 @@
 // (MCP/Execute/Guidance/McpAssetNotFoundGuidance.h) says which path is missing and lists the assets with the nearest names; other
 // refusals, successes and paths that exist are left as the handler answered them.
 
+#include "MCP/Execute/Guidance/McpActorNotFoundGuidance.h"
 #include "MCP/Execute/Guidance/McpAssetNotFoundGuidance.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -67,4 +68,36 @@ bool FMcpAssetNotFoundGuidanceTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FMcpActorNotFoundGuidanceTest,
+	"EngineWire.Gateway.ActorNotFoundGuidance",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// An actor that is not there: a label is looked for by name, a role of the running game (PlayerPawn) is explained, since no
+// actor is labelled so.
+bool FMcpActorNotFoundGuidanceTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	const auto Guided = [](const TCHAR* Name)
+	{
+		const TSharedPtr<FJsonObject> Receipt = MakeShared<FJsonObject>();
+		Receipt->SetStringField(TEXT("errorCode"), TEXT("ACTOR_NOT_FOUND"));
+		const TSharedPtr<FJsonObject> Arguments = MakeShared<FJsonObject>();
+		Arguments->SetStringField(TEXT("actorName"), Name);
+		McpActorNotFoundGuidance::Add(Receipt, Arguments);
+		return Receipt;
+	};
+	const auto Said = [](const TSharedPtr<FJsonObject>& Receipt)
+	{
+		const TArray<TSharedPtr<FJsonValue>>* Suggestions = nullptr;
+		return Receipt->TryGetArrayField(TEXT("suggestions"), Suggestions) && Suggestions->Num() == 1 ? (*Suggestions)[0]->AsString() : FString();
+	};
+	const TSharedPtr<FJsonObject> Label = Guided(TEXT("BP_Door"));
+	TestTrue(TEXT("a label is searched for"), Label->HasField(TEXT("nextCall")) && Said(Label).Contains(TEXT("near labels")));
+	const TSharedPtr<FJsonObject> Role = Guided(TEXT("playerpawn"));
+	TestTrue(TEXT("a role is explained"), Said(Role).Contains(TEXT("running game")));
+	TestFalse(TEXT("and not searched for"), Role->HasField(TEXT("nextCall")));
+	return true;
+}
 #endif // WITH_DEV_AUTOMATION_TESTS

@@ -20,7 +20,7 @@ const SAVE = bool('Save the asset afterwards. Defaults to true; pass false to ke
 // A material info read can narrow its output: which sections, and which nodes' connections.
 const INFO_FILTERS = {
   filter: str('Which sections to return: parameters, expressions, connections, or all (default); another word is refused.'),
-  nodeId: str('A node, by the id the graph lists: material and function report only the connections touching it; node_details, node_properties and node_connections describe it; node_chain and subgraph start from it (node_chain also takes it as startNodeId; subgraph needs it unless orphansOnly is true).'),
+  nodeId: str('A node, by the id the graph lists: material and function report only the connections touching it; node_properties and node_connections describe it; node_chain and subgraph start from it (node_chain also takes it as startNodeId; subgraph needs it unless orphansOnly is true).'),
   nodeIds: arr('Only report connections touching these nodes.'),
 };
 const OK = schema({ success: bool('Operation succeeded.'), details: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Operation details.' } }, ['success']);
@@ -47,7 +47,7 @@ const MATERIAL_INFO_OK = schema({
   assetType: str('Asset type: Material, MaterialFunction or MaterialInstance.'),
   parent: str('MaterialInstance: the material or instance it overrides.'),
   baseMaterial: str('MaterialInstance: the material at the root of its parent chain, which owns the node graph.'),
-  parameterOverrides: arrObj('MaterialInstance: each overridden parameter (name, type scalar/vector/texture, value).'),
+  parameterOverrides: arrObj('MaterialInstance: each overridden parameter (name, type scalar, vector, texture or staticSwitch, value).'),
   nodeCount: num('Number of expression nodes in the graph.'),
   domain: str('Material domain, e.g. Surface, PostProcess, UI.'),
   blendMode: str('Blend mode, e.g. Opaque, Masked, Translucent.'),

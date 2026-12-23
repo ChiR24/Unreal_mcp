@@ -285,8 +285,9 @@ TSharedPtr<FJsonObject> HandleMetaSoundDefaultAction(const TSharedPtr<FJsonObjec
 		return McpHandlerUtils::BuildErrorResponse(TEXT("INVALID_VALUE"), FString::Printf(TEXT("'%s': %s"), *InputName, *LiteralError));
 	}
 
-	const bool bSuccess = NodeInput
-		? Builder.SetNodeInputDefault(NodeGuid, NodeInput->VertexID, Literal)
+	// What a wired input hears is its wire: the value is kept for when that link is cut, and "set" read as heard.
+	const bool bWired = NodeInput && Builder.IsNodeInputConnected(NodeGuid, NodeInput->VertexID);
+	const bool bSuccess = NodeInput ? Builder.SetNodeInputDefault(NodeGuid, NodeInput->VertexID, Literal)
 		: Builder.SetGraphInputDefault(FName(*InputName), Literal);
 	MCP_METASOUND_FINISH(Builder);
 	if (!bSuccess)
@@ -303,6 +304,7 @@ TSharedPtr<FJsonObject> HandleMetaSoundDefaultAction(const TSharedPtr<FJsonObjec
 	Response->SetStringField(TEXT("message"), FString::Printf(TEXT("MetaSound %s '%s' set"), NodeInput ? TEXT("node input") : TEXT("default for"), *InputName));
 	Response->SetStringField(TEXT("dataType"), TypeName);
 	Response->SetStringField(TEXT("appliedValue"), Literal.ToString());
+	if (bWired) { Response->SetArrayField(TEXT("warnings"), McpHandlerUtils::ToJsonStringArray({FString::Printf(TEXT("'%s' is fed by a connection, and that is what plays: the value is used only once the link is removed (edit disconnect)."), *InputName)})); }
 	McpHandlerUtils::AddVerification(Response, MetaSound);
 	return Response;
 #else
