@@ -18,6 +18,8 @@
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPathGateActorNamesTest, "EngineWire.PathGate.ActorNames",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPathGateOrdinaryNamesTest, "EngineWire.PathGate.OrdinaryNames",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace McpPathGateActorNames
 {
@@ -65,6 +67,29 @@ FString Judged(const FMcpCapabilityPrincipal& Caller, const TSet<FString>& Named
 {
 	const McpCapabilityPrincipal::FActiveRequestScope Scope(&Caller);
 	return JudgedHere(Caller, Named, Text, Reach);
+}
+
+TSharedPtr<FJsonValue> Row(const TCHAR* Name, const TCHAR* Class)
+{
+	const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
+	Out->SetStringField(TEXT("name"), Name);
+	Out->SetStringField(TEXT("class"), Class);
+	return MakeShared<FJsonValueObject>(Out);
+}
+
+// The strings of List, an object's name for an object.
+FString Said(const TSharedPtr<FJsonObject>& In, const TCHAR* List)
+{
+	TArray<FString> Out;
+	const TArray<TSharedPtr<FJsonValue>>* Each = nullptr;
+	if (In->TryGetArrayField(List, Each))
+	{
+		for (const TSharedPtr<FJsonValue>& One : *Each)
+		{
+			Out.Add(One->Type == EJson::Object ? One->AsObject()->GetStringField(TEXT("name")) : One->AsString());
+		}
+	}
+	return FString::Join(Out, TEXT("; "));
 }
 } // namespace McpPathGateActorNames
 
@@ -133,6 +158,64 @@ bool FMcpPathGateActorNamesTest::RunTest(const FString& Parameters)
 	const TArray<TSharedPtr<FJsonValue>>* Listed = nullptr;
 	TestTrue(TEXT("the entry with that label is left out whole"), Result->TryGetArrayField(TEXT("actors"), Listed) && Listed->IsEmpty());
 	TestEqual(TEXT("and the count says what is left"), Result->GetIntegerField(TEXT("count")), 0);
+	Ours->RemoveLevel(Theirs->PersistentLevel);
+	GEngine->DestroyWorldContext(Ours);
+	Ours->DestroyWorld(false);
+	Theirs->DestroyWorld(false);
+	return true;
+}
+
+// Team B labels actors with ordinary words, as the editor labels a placed mesh (Cube). In Team A's reply the same words are
+// a field, a component of its own Blueprint and part of a warning about its own actor: all of it stays. Only where a field
+// says an actor is such a word Team B's actor: a row with its class goes, an actorName is replaced. A label with a capital
+// inside is a name in running text as well, spelled so: the field keyLight is not the actor KeyLight.
+bool FMcpPathGateOrdinaryNamesTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	using namespace McpPathGateActorNames;
+	FMcpPathGateFixture Fixture;
+	const FString Crate = TEXT("OurCrate_") + FGuid::NewGuid().ToString(EGuidFormats::Digits).Left(12);
+	UWorld* Ours = MakeLevel(Fixture, Fixture.TeamA, TEXT("L_WordsOurs"), true);
+	UWorld* Theirs = MakeLevel(Fixture, Fixture.TeamB, TEXT("L_WordsTheirs"), false);
+	if (!TestTrue(TEXT("a level of each team's"), GEngine && Ours && Theirs && Ours->PersistentLevel && Theirs->PersistentLevel))
+	{
+		return false;
+	}
+	for (const TCHAR* Label : {TEXT("Camera"), TEXT("Cube"), TEXT("KeyLight")})
+	{
+		Place(*Theirs, Label);
+	}
+	Place(*Ours, Crate);
+	Ours->AddLevel(Theirs->PersistentLevel);
+	const FString Hidden = McpReplyScope::Placeholder;
+	const FString Warning = TEXT("Cube has no collision, so ") + Crate + TEXT(" falls through it");
+
+	TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
+	const TSharedPtr<FJsonObject> Camera = MakeShared<FJsonObject>();
+	Camera->SetNumberField(TEXT("fov"), 90);
+	Result->SetObjectField(TEXT("camera"), Camera);
+	Result->SetStringField(TEXT("keyLight"), TEXT("on"));
+	Result->SetStringField(TEXT("mode"), TEXT("Camera"));
+	Result->SetArrayField(TEXT("warnings"), {MakeShared<FJsonValueString>(Warning), MakeShared<FJsonValueString>(TEXT("KeyLight casts no shadow"))});
+	Result->SetArrayField(TEXT("components"), {Row(TEXT("Cube"), TEXT("StaticMeshComponent")), Row(TEXT("Camera"), TEXT("CameraComponent"))});
+	Result->SetArrayField(TEXT("inView"), {Row(TEXT("Cube"), TEXT("/Script/Engine.StaticMeshActor")), Row(*Crate, TEXT("StaticMeshActor"))});
+	Result->SetArrayField(TEXT("actors"), {MakeShared<FJsonValueString>(TEXT("Cube")), MakeShared<FJsonValueString>(Crate)});
+	Result->SetStringField(TEXT("actorName"), TEXT("Camera"));
+	FString Message = TEXT("Camera moved");
+	{
+		const McpCapabilityPrincipal::FActiveRequestScope Scope(&Fixture.A);
+		TestTrue(TEXT("a reply that says Team B's actors is confined"), McpReplyScope::Confine(Fixture.A, TEXT("ordinary-names"), Message, Result));
+	}
+	TestEqual(TEXT("the word in the message stays"), Message, FString(TEXT("Camera moved")));
+	TestTrue(TEXT("a field keyed by the word stays"), Result->HasTypedField<EJson::Object>(TEXT("camera")));
+	TestTrue(TEXT("so does one that differs from a label by its case"), Result->HasField(TEXT("keyLight")));
+	TestEqual(TEXT("and the word as a setting's value"), Result->GetStringField(TEXT("mode")), FString(TEXT("Camera")));
+	TestEqual(TEXT("components named with the words stay"), Said(Result, TEXT("components")), FString(TEXT("Cube; Camera")));
+	TestTrue(TEXT("a warning with the word in it stays, one naming KeyLight goes"),
+		Said(Result, TEXT("warnings")).StartsWith(Warning) && !Said(Result, TEXT("warnings")).Contains(TEXT("KeyLight")));
+	TestEqual(TEXT("a row with the class of Team B's actor goes"), Said(Result, TEXT("inView")), Crate);
+	TestEqual(TEXT("so does its name in a list of actors"), Said(Result, TEXT("actors")), Crate);
+	TestEqual(TEXT("and an actorName is replaced"), Result->GetStringField(TEXT("actorName")), Hidden);
 	Ours->RemoveLevel(Theirs->PersistentLevel);
 	GEngine->DestroyWorldContext(Ours);
 	Ours->DestroyWorld(false);

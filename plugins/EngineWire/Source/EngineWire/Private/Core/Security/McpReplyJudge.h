@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Core/Security/Names/McpForeignNames.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 
@@ -50,12 +51,11 @@ struct FCut
 // count that may be of another list) is withheld. Object is the rebuilt copy, never the handler's.
 void Recount(const TSharedPtr<FJsonObject>& Object, const TArray<FCut>& Cuts);
 
-// The names and labels of actors in levels outside a caller's paths that are loaded into a world it is given (another
-// team's level streamed into its map), less those an actor inside its paths shares (McpReplyWords.cpp).
-struct FForeignWords
+// The field a string stands in: its key, and the class the object that holds it says it is. Empty for running text.
+struct FField
 {
-	TSet<FString> Words;                    // one word each (letters, digits, '_'), case ignored
-	TMap<FString, TArray<FString>> Phrases; // labels of more than one word, by their first word
+	FString Key;
+	FString Class;
 };
 
 class FJudge
@@ -67,14 +67,16 @@ public:
 	// Where the content a rooted path names lies for the caller (cached per path).
 	uint8 Judge(const FString& Path);
 
-	// Text with each path outside the caller's paths replaced, and each name or label of FForeignWords the request did not
-	// say itself; the whole text when it is one such label. Reach gains what every path and word in it reaches.
-	FString Text(const FString& In, uint8& Reach, int32& Replaced);
+	// Text with each path outside the caller's paths replaced, and each name of McpForeignNames as it is spelled that the request
+	// did not say itself (an ordinary word only as the whole of a Field that says an actor); the whole text when it is one
+	// such name. Reach gains what every path and name in it reaches.
+	FString Text(const FString& In, uint8& Reach, int32& Replaced, const FField& Field = FField());
 
 	// A list entry that names content outside the caller's paths goes whole, and so does one that named only such
 	// content (a list or object left empty); a string keeps its other paths. An object entry with an identifying path
 	// (IdentityOf) is decided by it alone: the caller's own entry stays, what it says of other content replaced.
-	FOut Value(const TSharedPtr<FJsonValue>& In, int32 Depth);
+	// Field is the one In is the value of, or a string of the list it is.
+	FOut Value(const TSharedPtr<FJsonValue>& In, int32 Depth, const FField& Field = FField());
 
 	// A field keyed by content outside the caller's paths goes whole; any other field is read as a value. A count beside
 	// a list that lost entries (<list>Count, <one>Count, and count, total or totalCount beside one such list) is set to
@@ -100,16 +102,15 @@ private:
 
 	bool IsAbovePrefix(const FString& Package) const;
 
-	// FForeignWords for the caller's paths: read on the game thread once a frame, and again once an actor or level has
-	// changed (McpReplyWords.cpp); elsewhere the last read stands.
-	const FForeignWords& ForeignWords();
-	bool IsForeign(const FString& Word);
-	// In[From, To) with each foreign word and label replaced, appended to Out.
+	// The names withheld from the caller (Names/McpForeignNames.h), read once per reply.
+	const McpForeignNames::FNames& ForeignNames();
+	bool IsForeign(const FString& Word, const FField& Field);
+	// In[From, To) with each foreign name that is no ordinary word replaced, appended to Out.
 	void Words(const FString& In, int32 From, int32 To, FString& Out, uint8& Reach, int32& Replaced);
 
 	const FMcpCapabilityPrincipal& Principal;
 	const TSet<FString>& Named;
 	TMap<FString, uint8> Verdicts;
-	TSharedPtr<const FForeignWords> Foreign;
+	TSharedPtr<const McpForeignNames::FNames> Foreign;
 };
 } // namespace McpReplyJudge

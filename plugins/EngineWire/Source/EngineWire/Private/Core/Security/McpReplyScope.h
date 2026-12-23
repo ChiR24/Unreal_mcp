@@ -19,7 +19,8 @@
 //   - A count beside a list that lost entries is set to what is left, or withheld when it counted past the list.
 // An actor's name or label is judged the same way when it is one of an actor in a level outside the caller's paths that is
 // loaded into a world the caller is given (another team's level streamed into the caller's map), unless an actor inside
-// them shares it or the request said it itself (McpReplyWords.cpp).
+// them shares it or the request said it itself; an ordinary word (Camera, Cube) is taken for one only in a field that says
+// an actor (Names/McpForeignNames.h, McpReplyWords.cpp).
 // A reply that lost anything says so in its warnings, with no number, so a short list is not taken for the whole and
 // the warning does not count what went. A number names no content, so a count or total a handler makes of the project
 // is held where it is made (McpHandlerUtils::GetHeldAssets).
