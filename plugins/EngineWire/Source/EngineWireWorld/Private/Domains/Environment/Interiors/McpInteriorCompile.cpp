@@ -89,20 +89,51 @@ bool WholeIn(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Field, double 
     Out = static_cast<int32>(Value);
     return true;
 }
+
+// The level's nav mesh set to the cells the room holds on: an edit of the level, so made in the call's brackets.
+void FitLevel(FCompileJob& Job)
+{
+    Job.bFitAsked = true;
+    const double Was = Job.Spec.Room.Agent.CellSize;
+    const McpAnytime::FMeterScope Scope(Job.Meter);
+    McpAnytime::OnGameThread([&Job]() { Job.bFitted = FitCells(Job.World.Get(), Job.Spec, Job.Cell, Job.AskedWalkway, Job.FitWhy); });
+    if (Job.bFitted && Job.FittedFrom <= 0.0) Job.FittedFrom = Was;
+}
+
+// The solve on a worker, then its commit. navCells "fit" has the level's nav mesh set once the first half found the cells
+// the room holds on, while the room still stands as read (when not, the commit reads it again), and the solve goes on.
+void SolveAndCommit(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const TSharedRef<FCompileJob, ESPMode::ThreadSafe>& Job)
+{
+    const TWeakObjectPtr<UEngineWireSubsystem> WeakBridge(&Bridge);
+    McpAnytime::Launch(
+        Job->Meter, {RequestId, TEXT("build_environment compile_interior")}, [Job]() { SolveJob(*Job); },
+        [Job, WeakBridge, RequestId, Socket]() {
+            UEngineWireSubsystem* Owner = WeakBridge.Get();
+            if (Owner && Job->bFit && Job->Cell > 0.0 && !Job->bFitAsked && SnapshotOf(*Job) == Job->Snapshot)
+            {
+                FitLevel(*Job);
+                SolveAndCommit(*Owner, RequestId, Socket, Job);
+                return;
+            }
+            if (Owner) CommitJob(*Owner, RequestId, Socket, *Job);
+            Job->Keep.Reset();
+        });
+}
 } // namespace
 
-bool StartCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket, int32 Redone)
+bool StartCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket, int32 Redone, double FittedFrom)
 {
     const TSharedRef<FCompileJob, ESPMode::ThreadSafe> Job = MakeShared<FCompileJob, ESPMode::ThreadSafe>();
     Job->Start = FPlatformTime::Seconds();
     Job->Redone = Redone;
+    Job->FittedFrom = FittedFrom;
     Job->Payload = Payload;
     FLayoutSpec& Spec = Job->Spec;
     TArray<FAsked>& Asked = Job->Asked;
     TArray<AActor*>& Obstacles = Job->Obstacles;
     TArray<FBriefRule>& Brief = Job->Brief;
     const auto Fail = [&](const FString& Why, const FString& Code) {
-        Bridge.SendAutomationError(Socket, RequestId, Why, Code);
+        Bridge.SendAutomationError(Socket, RequestId, Why + FittedNote(FittedFrom), Code);
         return true;
     };
     UWorld* World = McpHandlerUtils::GetEditorWorld();
@@ -154,7 +185,6 @@ bool StartCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, const 
     Spec.BudgetSeconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("budgetSeconds"), 20.0), 0.5, 30.0);
     Job->CorrectionSeconds = FMath::Clamp(GetJsonNumberField(Payload, TEXT("correctionSeconds"), FMath::Min(60.0, 3.0 * Spec.BudgetSeconds)), 1.0, 120.0);
     Job->AskedWalkway = FMath::Clamp(GetJsonNumberField(Payload, TEXT("walkwayCm"), 60.0), 20.0, 300.0);
-    Job->LevelCell = Spec.Room.Agent.CellSize;
     Job->bDry = GetJsonBoolField(Payload, TEXT("dryRun"), false);
     Job->bFit = GetJsonStringField(Payload, TEXT("navCells"), TEXT("keep")) == TEXT("fit") && !Job->bDry;
     Job->Checked = RulesOf(Payload);
@@ -182,14 +212,8 @@ bool StartCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, const 
     for (AActor* Actor : Obstacles) Job->Keep->Emplace(Actor);
     Job->Snapshot = SnapshotOf(*Job);
     Job->PrepareMs = (FPlatformTime::Seconds() - Job->Start) * 1000.0;
-    const TWeakObjectPtr<UEngineWireSubsystem> WeakBridge(&Bridge);
     Job->Meter.HardEnd = Job->Deadline;
-    McpAnytime::Launch(
-        Job->Meter, {RequestId, TEXT("build_environment compile_interior")}, [Job]() { SolveJob(*Job); },
-        [Job, WeakBridge, RequestId, Socket]() {
-            if (UEngineWireSubsystem* Owner = WeakBridge.Get()) CommitJob(*Owner, RequestId, Socket, *Job);
-            Job->Keep.Reset();
-        });
+    SolveAndCommit(Bridge, RequestId, Socket, Job);
     return true;
 }
 
@@ -198,21 +222,22 @@ void SolveJob(FCompileJob& Job)
     const auto Left = [&Job](double Cap) { return FMath::Max(0.0, FMath::Min(Cap, Job.Deadline - FPlatformTime::Seconds())); };
     FLayoutSpec& Spec = Job.Spec;
     const double B = Spec.BudgetSeconds;
-    Job.Layout = SolveInEngine(Spec, Job.Asked, Job.Obstacles, Job.Rounds, Job.Nav);
-    // navCells "fit": a room that holds only on finer nav cells is laid on them, the level's nav mesh set to them.
-    if (Job.Layout.Outcome == EOutcome::Impossible) Job.Cell = CellThatHolds(Spec, Job.AskedWalkway, FPlatformTime::Seconds() + Left(2.0 * B), Job.Walkway);
-    if (Job.bFit && Job.Cell > 0.0)
+    if (!Job.bFitAsked)
     {
-        // The level's nav mesh is rebuilt on the fitted cells, which finishes every asset compile still running first.
-        McpAnytime::OnGameThreadSettled([&Job]() {
-            UWorld* World = Job.World.Get();
-            if (World && McpHandlerUtils::GetEditorWorld() == World) Job.bFitted = FitCells(World, Job.Spec, Job.Cell, Job.AskedWalkway, Job.FitWhy);
-        });
-        if (Job.bFitted)
+        Job.Layout = SolveInEngine(Spec, Job.Asked, Job.Obstacles, Job.Rounds, Job.Nav);
+        if (Job.Layout.Outcome == EOutcome::Impossible) Job.Cell = CellThatHolds(Spec, Job.AskedWalkway, FPlatformTime::Seconds() + Left(2.0 * B), Job.Walkway);
+        if (Job.bFit && Job.Cell > 0.0)
         {
-            Spec.BudgetSeconds = FMath::Max(0.5, Left(B));
-            Job.Layout = SolveInEngine(Spec, Job.Asked, Job.Obstacles, Job.Rounds, Job.Nav);
+            // navCells "fit": laid on those cells once the level's nav mesh is set to them (FitLevel). Rebuilding it finishes
+            // every asset compile still running first, so they are waited for here, off the game thread.
+            McpAnytime::OnGameThreadSettled([]() {});
+            return;
         }
+    }
+    else if (Job.bFitted)
+    {
+        Spec.BudgetSeconds = FMath::Max(0.5, Left(B));
+        Job.Layout = SolveInEngine(Spec, Job.Asked, Job.Obstacles, Job.Rounds, Job.Nav);
     }
     if (Job.Layout.Outcome != EOutcome::Error)
     {

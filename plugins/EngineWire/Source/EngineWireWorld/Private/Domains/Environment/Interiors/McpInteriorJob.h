@@ -11,7 +11,8 @@
 // (StartCompile, McpInteriorCompile.cpp), laid out on a worker (SolveJob: CP-SAT, the nav mesh rounds in short hops back,
 // the nearest rooms that hold, the brief's proofs, the anneal of what stands on another), and committed on the game
 // thread (CommitJob, McpInteriorCommit.cpp) once what the call read is checked unchanged; when it changed, the call is
-// read and solved again, at most twice. One deadline, fixed when the call is read, bounds every stage together.
+// read and solved again, at most twice. navCells fit changes the level between two halves of the solve, in the call's own
+// brackets like the commit. One deadline, fixed when the call is read, bounds every stage together.
 namespace McpInterior
 {
 // The nav mesh builds a solve makes past its budget (the probe world's first build and the last walk), as the deadline
@@ -33,7 +34,7 @@ struct FCompileJob
     int32 Count = 0;                // corrections asked
     double CorrectionSeconds = 0.0;
     double AskedWalkway = 60.0;
-    double LevelCell = 0.0;
+    double FittedFrom = 0.0;        // cm: the level's nav cells before navCells fit made them finer, in an earlier read too; 0 as they were
     bool bFit = false;
     bool bDry = false;
     double Start = 0.0;             // FPlatformTime
@@ -49,6 +50,7 @@ struct FCompileJob
     FNavCheck Nav;
     double Cell = 0.0, Walkway = 0.0;
     FString FitWhy;
+    bool bFitAsked = false;         // the level's nav mesh was to be set to Cell: the solve goes on from there
     bool bFitted = false;
     TArray<FCorrection> Found;
     TArray<FString> Tried;
@@ -58,8 +60,11 @@ struct FCompileJob
     McpAnytime::FMeter Meter;       // the game thread's share of the solve
 };
 
-/** Reads the call and starts its solve on a worker (Redone: times the room changed under it before). */
-bool StartCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket, int32 Redone);
+/** Reads the call and starts its solve on a worker (Redone: times the room changed under it before; FittedFrom as the
+    job's, from the read before). */
+bool StartCompile(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket, int32 Redone, double FittedFrom = 0.0);
+/** What a call that lays nothing leaves changed: navCells fit had set the level's nav mesh to finer cells. Empty when not. */
+FString FittedNote(double FittedFrom);
 /** The solve, off the game thread, under the job's meter (McpAnytime::Launch). */
 void SolveJob(FCompileJob& Job);
 /** On the game thread: the room as solved laid and proved, or, when what the call read changed, the call again. */

@@ -68,6 +68,11 @@ void HashActor(uint32& Out, const AActor* Actor)
 }
 } // namespace
 
+FString FittedNote(double FittedFrom)
+{
+    return FittedFrom > 0.0 ? FString::Printf(TEXT(" navCells fit set the level's nav mesh to finer cells than the %g cm it had, and it keeps them though nothing was laid: undo takes that back."), FittedFrom) : FString();
+}
+
 uint32 SnapshotOf(const FCompileJob& Job)
 {
     UWorld* World = Job.World.Get();
@@ -94,15 +99,16 @@ uint32 SnapshotOf(const FCompileJob& Job)
 void CommitJob(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, FCompileJob& Job)
 {
     const double Committing = FPlatformTime::Seconds();
+    const FString Fitted = FittedNote(Job.FittedFrom); // said by every answer that lays nothing
     // The level changed what this call read while it was solved: read it and solve it again, or refuse at last.
     if (SnapshotOf(Job) != Job.Snapshot)
     {
         if (Job.Redone < MaxRedone)
         {
-            StartCompile(Bridge, RequestId, Job.Payload, Socket, Job.Redone + 1);
+            StartCompile(Bridge, RequestId, Job.Payload, Socket, Job.Redone + 1, Job.FittedFrom);
             return;
         }
-        Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The room, or a piece or obstacle asked, changed while the layout was solved, %d times running: call again once the level is still."), Job.Redone + 1),
+        Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The room, or a piece or obstacle asked, changed while the layout was solved, %d times running: call again once the level is still."), Job.Redone + 1) + Fitted,
                                    TEXT("CONFLICT"));
         return;
     }
@@ -116,9 +122,9 @@ void CommitJob(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPt
     const FNavCheck& Nav = Job.Nav;
     const TArray<FCorrection>& Found = Job.Found;
     TArray<FBriefCheck>& Checks = Job.Checks;
-    const double Cell = Job.Cell, Walkway = Job.Walkway, LevelCell = Job.LevelCell;
+    const double Cell = Job.Cell, Walkway = Job.Walkway;
     const FString& FitWhy = Job.FitWhy;
-    const bool bFitted = Job.bFitted, bDry = Job.bDry;
+    const bool bDry = Job.bDry;
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetNumberField(TEXT("solveMs"), FMath::RoundToDouble(Layout.Seconds * 1000.0));
     if (Spec.Room.Walls.Num() > 0) Result->SetArrayField(TEXT("roomInsideWalls"), McpHandlerUtils::ToJsonStringArray(Spec.Room.Walls));
@@ -136,7 +142,7 @@ void CommitJob(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPt
     }
     if (Layout.Outcome == EOutcome::Error)
     {
-        Bridge.SendAutomationError(Socket, RequestId, TEXT("The layout solver failed: ") + Layout.Why, TEXT("SOLVER_FAILED"));
+        Bridge.SendAutomationError(Socket, RequestId, TEXT("The layout solver failed: ") + Layout.Why + Fitted, TEXT("SOLVER_FAILED"));
         return;
     }
     if (Layout.Outcome != EOutcome::Layout)
@@ -157,7 +163,7 @@ void CommitJob(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPt
             if (Found.Num() > 0) Then += FString::Printf(TEXT(" %d correction(s) hold, each laid and walked on the nav mesh; the cheapest: %s. Run its corrections[0].call to lay it."), Found.Num(), *FString::Join(Found[0].Said, TEXT("; ")));
         }
         // Impossible only for the walkway the level's nav cells make: the cell it holds on, and the call that sets it.
-        if (Cell > 0.0 && !bFitted)
+        if (Cell > 0.0 && !Job.bFitted)
         {
             const TSharedPtr<FJsonObject> Cells = MakeShared<FJsonObject>(), Call = MakeShared<FJsonObject>();
             Cells->SetNumberField(TEXT("levelCellCm"), Spec.Room.Agent.CellSize);
@@ -172,21 +178,22 @@ void CommitJob(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPt
             Then += FString::Printf(TEXT(" The level's nav mesh is built on %.0f cm cells, on which its agent needs a %.0f cm walkway; on %g cm cells it needs %.0f cm and these rules hold: run navCells.fixCall, then this call again (or call with navCells fit)."),
                                    Spec.Room.Agent.CellSize, Spec.Room.WalkwayCm, Cell, Walkway);
         }
+        if (Job.FittedFrom > 0.0) Result->SetObjectField(TEXT("navmesh"), NavReply(Nav, Spec, Job.FittedFrom));
         Then += BriefReply(*Result, Checks);
         TimingReply(*Result, Job, Committing);
-        Bridge.SendAutomationResponse(Socket, RequestId, true, bImpossible ? TEXT("No such room exists: ") + Layout.Why + TEXT(".") + Then
-            : TEXT("No layout found in the budget, and none proved impossible: give a larger budgetSeconds or fewer rules."), Result);
+        Bridge.SendAutomationResponse(Socket, RequestId, true, (bImpossible ? TEXT("No such room exists: ") + Layout.Why + TEXT(".") + Then
+            : FString(TEXT("No layout found in the budget, and none proved impossible: give a larger budgetSeconds or fewer rules."))) + Fitted, Result);
         return;
     }
     Result->SetBoolField(TEXT("optimal"), Layout.bOptimal);
     Result->SetNumberField(TEXT("softCostCm"), FMath::RoundToDouble(Layout.Objective));
     Result->SetNumberField(TEXT("walkCuts"), Layout.WalkCuts);
-    Result->SetObjectField(TEXT("navmesh"), NavReply(Nav, Spec, bFitted ? LevelCell : 0.0));
+    Result->SetObjectField(TEXT("navmesh"), NavReply(Nav, Spec, Job.FittedFrom));
     const FString Folder = GetJsonStringField(Payload, TEXT("folder"), TEXT("Interior"));
     // Checked again as laid: the editor's current level may have changed while the layout was solved.
     if (!bDry && !McpCapabilityPrincipal::ActiveRequestPermitsObject(World->GetCurrentLevel()))
     {
-        Bridge.SendAutomationError(Socket, RequestId, TEXT("The level the pieces would be laid in is outside this caller's paths; nothing was laid."), TEXT("PATH_NOT_PERMITTED"));
+        Bridge.SendAutomationError(Socket, RequestId, TEXT("The level the pieces would be laid in is outside this caller's paths; nothing was laid.") + Fitted, TEXT("PATH_NOT_PERMITTED"));
         return;
     }
     TArray<AActor*> Placed;
