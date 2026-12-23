@@ -20,7 +20,6 @@ namespace ScriptHandlerParts
 constexpr int32 DefaultSteps = 200;
 constexpr int32 MaxSteps = 1000;
 constexpr double DefaultMs = 20000.0;
-constexpr double MaxMs = 120000.0; // a call still open after 27 s is answered with its task (McpNativeTransportKeepalive.cpp)
 
 // The restore point, driven in-process: begin, rollback or end. It is this request's own (Run): its rollback undoes only
 // the script's steps, and no other call takes it while the script waits on a step.
@@ -168,7 +167,7 @@ bool HandleRunScript(UEngineWireSubsystem& Subsystem, const FString& RequestId, 
     FRunLimits Limits;
     Limits.MaxSteps = static_cast<int32>(FMath::Clamp(Steps, 1.0, static_cast<double>(MaxSteps)));
     // From the start: waiting on a step that answers later is inside it too.
-    Limits.DeadlineSeconds = FPlatformTime::Seconds() + FMath::Clamp(DeadlineMs, 100.0, MaxMs) / 1000.0;
+    Limits.DeadlineSeconds = FPlatformTime::Seconds() + FMath::Clamp(DeadlineMs, 100.0, MaxDeadlineMs) / 1000.0;
     const FMcpCapturedResponse Opened = RestorePoint(Subsystem, RequestId, TEXT("begin"));
     if (!Opened.bSuccess)
     {

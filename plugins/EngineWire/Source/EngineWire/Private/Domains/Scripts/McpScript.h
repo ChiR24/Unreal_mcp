@@ -33,6 +33,7 @@ struct FNameKeys : TDefaultMapKeyFuncs<FString, TSharedPtr<FJsonValue>, false>
 using FNames = TMap<FString, TSharedPtr<FJsonValue>, FDefaultSetAllocator, FNameKeys>;
 
 constexpr int32 MaxWarnings = 50; // the warnings a script's reply keeps
+constexpr double MaxDeadlineMs = 120000.0; // a call still open after 27 s is answered with its task (McpNativeTransportKeepalive.cpp)
 constexpr int32 MaxValueNodes = 1000000; // the items one value holds: 16 characters of text count as one, a value used twice twice
 
 // One call the script made, for the reply.

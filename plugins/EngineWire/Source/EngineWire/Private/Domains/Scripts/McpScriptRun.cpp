@@ -19,7 +19,7 @@ bool FRunner::PlainLinesOver() const
 FString FRunner::Late() const
 {
     return FPlatformTime::Seconds() > Limits.DeadlineSeconds
-        ? FString(TEXT("the script ran past its deadline (deadlineMs)"))
+        ? FString::Printf(TEXT("the script ran past its deadline (deadlineMs, %.0f at most)"), MaxDeadlineMs)
         : FString::Printf(TEXT("the script held the editor for %.0f s, all it may in one run (waiting for a step that answers later does not count)"), Limits.HoldSeconds);
 }
 

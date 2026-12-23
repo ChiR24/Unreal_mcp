@@ -6,6 +6,7 @@
 #include "Core/Security/McpWriteBarrier.h"
 #include "Domains/Inspect/Look/McpLook.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "HAL/PlatformTime.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 #include "MCP/Execute/McpNativeGatewayValidation.h"
@@ -181,7 +182,10 @@ bool FRunner::Resume(const FMcpCapturedResponse& Reply)
             McpPrequeueGate::ForgetRequestPrincipal(StepId);
         }
         Step.ErrorCode = TEXT("STEP_DEFERRED");
-        Step.Message = TEXT("it answers later and was still running at the deadline (deadlineMs), so the script stopped here, but its work goes on and may finish after the script returns (an import still lands its assets): read back what it makes, such as asset.list on its folder, before running it again as its own call");
+        // During Play it is a stretch of the game (a frame step, a motion sample), which makes no asset to look for.
+        Step.Message = McpHandlerUtils::IsPlaySessionRunning()
+            ? FString::Printf(TEXT("it was still under way at the deadline (deadlineMs, %.0f at most), so the script stopped here: values says how far it got, for a next call to go on from there, or give it a longer deadline"), MaxDeadlineMs)
+            : FString(TEXT("it answers later and was still running at the deadline (deadlineMs), so the script stopped here, but its work goes on and may finish after the script returns (an import still lands its assets): read back what it makes, such as asset.list on its folder, before running it again as its own call"));
         return Fail(Step.Line, TEXT("SCRIPT_DEADLINE"), FString::Printf(TEXT("%s: %s."), *Step.Capability, *Step.Message));
     }
     McpPrequeueGate::ForgetRequestPrincipal(StepId);
