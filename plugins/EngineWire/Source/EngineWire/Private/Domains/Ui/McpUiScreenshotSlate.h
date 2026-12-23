@@ -27,12 +27,6 @@
 // that window, only when the widget is on screen, so the request is served by
 // that paint (McpUiScreenshotWidgetLayer.cpp).
 inline FString McpSceneOnlyCaptureWarning() {
-  return FString(
-      TEXT("This image is the game viewport render target: the 3D scene plus "
-           "whatever an AHUD draws on its canvas. No UMG widget added with "
-           "AddToViewport (widget HUD, menu) appears in it, because Slate "
-           "composites those over the viewport rather than into it. Do NOT "
-           "read an empty-looking UI here as the UI being absent at runtime "
-           "-- re-capture with includeUI true to see the play view with its "
-           "widget layer."));
+  // Short, since it rides on every such picture: at 394 characters it was a quarter of all the warnings five sessions read.
+  return FString(TEXT("The 3D scene only: no widget (HUD, menu) shows in this picture even when the game has one up. includeUI true takes them in."));
 }

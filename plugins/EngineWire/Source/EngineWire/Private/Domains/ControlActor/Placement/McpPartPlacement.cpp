@@ -184,8 +184,8 @@ void FindBuried(const TArray<FPart>& Parts, const TSet<FString>& Focus, double T
             Issue.Depth = Depth;
             Issue.InsideShare = bAInB ? ShareAB : ShareBA;
             Issue.Issue = FString::Printf(
-                TEXT("'%s' is buried %.1f units inside '%s' (%.0f%% of its surface is inside). Move it out "
-                     "until the two only touch, or tag the part mcp.placement.ok if the embedding is meant."),
+                TEXT("'%s' is buried %.1f units inside '%s' (%.0f%% of its surface). Move it out until they only touch, or "
+                     "tag it mcp.placement.ok if that is meant."),
                 *Issue.Component, Depth, *Issue.Other, Issue.InsideShare * 100.0);
         }
     }

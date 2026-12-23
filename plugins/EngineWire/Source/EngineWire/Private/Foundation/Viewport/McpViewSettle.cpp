@@ -16,7 +16,7 @@ TArray<TSharedPtr<FJsonValue>> ViewCaptureWarningsForMcp(const FEditorViewportCl
     // Nothing that ticks moves in a viewport that is not realtime: a placed fire showed no flame at all.
     if (Client && !Client->IsRealtime())
     {
-        Warnings.Add(MakeShared<FJsonValueString>(TEXT("The level viewport is not realtime, so particle effects and anything else that ticks stand still or are missing from this picture: turn realtime on with control_editor configure_viewport, or capture the running game.")));
+        Warnings.Add(MakeShared<FJsonValueString>(TEXT("The level viewport is not realtime: effects and anything else that ticks stand still or are missing here (control_editor configure_viewport turns it on).")));
     }
     // Over budget the renderer drops texture mips and every frame slows: a capture came back soft after 27 s, and only
     // the red line drawn into the picture said why.

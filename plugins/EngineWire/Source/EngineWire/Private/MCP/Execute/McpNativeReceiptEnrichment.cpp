@@ -3,6 +3,7 @@
 // McpNativeReceiptEnrichment.cpp — see header for the parity contract.
 
 #include "MCP/Gateway/McpNativeGatewayCanonicalJson.h"
+#include "Misc/PackageName.h"
 #include "Misc/SecureHash.h"
 #include "MCP/Execute/McpNativeReceiptRedaction.h"
 #include "MCP/Execute/McpNativeReceiptOutcome.h"
@@ -142,11 +143,11 @@ static void McpAddPieWorldWarning(const FString& CapabilityId,
 	bPaused = bPaused || bDetailsPaused;
 	if (World.Contains(TEXT("/UEDPIE_")))
 	{
-		Out.AddUnique(FString::Printf(TEXT("Applied to the running Play-In-Editor world (%s): the change is discarded when play stops and the editor level is unchanged. Stop PIE first to edit the level."), *World));
+		Out.AddUnique(FString::Printf(TEXT("In the running game only (%s): gone when Play stops, the level itself is unchanged."), *FPackageName::GetShortName(World)));
 	}
 	if (bPaused)
 	{
-		Out.AddUnique(TEXT("The game is paused (a title screen, a pause menu or control_editor pause): nothing it moves or simulates advances until play resumes (control_editor resume with unpauseGame)."));
+		Out.AddUnique(TEXT("The game is paused (a title screen, a menu or control_editor pause): nothing moves until it resumes (control_editor resume with unpauseGame)."));
 	}
 }
 
