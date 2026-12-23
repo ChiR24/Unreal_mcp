@@ -1,3 +1,4 @@
+#include "Domains/MaterialAuthoring/Connections/McpMatWire.h"
 #include "Domains/MaterialAuthoring/McpMatPrivate.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 
@@ -120,10 +121,13 @@ bool HandleConnectNodes(UEngineWireSubsystem* Bridge, const FString& RequestId, 
         if (SourceOutputIndex == INDEX_NONE && bDefaultAlias && Outputs.Num() > 0 && Outputs[0].OutputName.IsNone()) {
           SourceOutputIndex = 0;
         }
-        // "$uv.G": a channel of the default output, masked on the wire.
+        // "$vc.A": the source's own output for that channel (Vertex Color has one for each, without names), as the material
+        // editor wires it. "$uv.G", where it has none: the default output, masked on the wire.
         if (SourceOutputIndex == INDEX_NONE && Outputs.Num() > 0 && ParseChannelMask(SourcePin, Channels)) {
-          SourceOutputIndex = 0;
-          bChannelMask = true;
+          const FExpressionOutput Asked(TEXT(""), 1, Channels[0], Channels[1], Channels[2], Channels[3]);
+          SourceOutputIndex = Outputs.IndexOfByPredicate([&Asked](const FExpressionOutput& Output) { return McpSameChannels(Output, Asked); });
+          bChannelMask = SourceOutputIndex == INDEX_NONE;
+          SourceOutputIndex = FMath::Max(SourceOutputIndex, 0);
         }
         if (SourceOutputIndex == INDEX_NONE) {
           Bridge->SendAutomationError(Socket, RequestId,

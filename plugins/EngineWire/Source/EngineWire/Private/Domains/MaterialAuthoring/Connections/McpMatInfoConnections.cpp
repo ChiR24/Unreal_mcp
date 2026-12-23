@@ -1,4 +1,5 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Domains/MaterialAuthoring/Connections/McpMatWire.h"
 #include "Domains/MaterialAuthoring/McpMatPrivate.h"
 
 namespace McpMaterialAuthoringHandlers
@@ -33,6 +34,9 @@ void AppendMaterialInfoConnections(UMaterial* Material, UMaterialFunction* Funct
     TSharedPtr<FJsonObject> ConnObj = MakeShared<FJsonObject>();
     ConnObj->SetStringField(TEXT("sourceNodeId"), SourceId);
     ConnObj->SetNumberField(TEXT("sourceOutputIndex"), Input.OutputIndex);
+    if (const FString Channels = McpWireChannels(Input); !Channels.IsEmpty()) {
+      ConnObj->SetStringField(TEXT("sourceChannels"), Channels);
+    }
     ConnObj->SetStringField(TEXT("targetNodeId"), TargetId);
     ConnObj->SetStringField(TEXT("targetInput"), PinName);
     ConnsArray.Add(MakeShared<FJsonValueObject>(ConnObj));

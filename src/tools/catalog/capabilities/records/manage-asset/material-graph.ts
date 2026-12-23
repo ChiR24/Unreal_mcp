@@ -48,7 +48,7 @@ const CONNECTIONS_OUT = schema({
   nodeId: str('Node the traversal started from.'),
   type: str('Expression class name of the start node.'),
   connectionCount: num('Number of connections returned.'),
-  connections: arrObj('Edges found, each with sourceNodeId, sourceOutputIndex, targetNodeId, targetInput, hop and direction. A targetNodeId of "Main" is the material output node.'),
+  connections: arrObj('Edges found, each with sourceNodeId, sourceOutputIndex, sourceChannels (A, RG) when the wire carries only some channels of its source, targetNodeId, targetInput, hop and direction. A targetNodeId of "Main" is the material output node.'),
 }, ['success']);
 
 // One node's read, get_node_properties and its alias get_material_node_details: by nodeId, or by expressionIndex.

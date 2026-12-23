@@ -1,3 +1,4 @@
+#include "Domains/MaterialAuthoring/Connections/McpMatWire.h"
 #include "Domains/MaterialAuthoring/McpMatPrivate.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 
@@ -57,12 +58,13 @@ bool HandleGetNodeConnections(UEngineWireSubsystem* Bridge, const FString& Reque
       UMaterialExpression *Target;
       int32 OutputIndex;
       FString PinName;
+      FString Channels;
     };
     TArray<FEdge> AllEdges;
 
     auto CollectInputEdges = [&](UMaterialExpression *Expr) {
       ForEachExpressionInput(Expr, [&](FExpressionInput &Input, const FString &PinName) {
-        if (Input.Expression) AllEdges.Add({Input.Expression, Expr, Input.OutputIndex, PinName});
+        if (Input.Expression) AllEdges.Add({Input.Expression, Expr, Input.OutputIndex, PinName, McpWireChannels(Input)});
       });
     };
 
@@ -75,7 +77,7 @@ bool HandleGetNodeConnections(UEngineWireSubsystem* Bridge, const FString& Reque
     if (Material) {
       auto AddMainEdge = [&](const FString &PinName, const FExpressionInput &Input) {
         if (Input.Expression) {
-          MainPinEdges.Add({Input.Expression, nullptr, Input.OutputIndex, PinName});
+          MainPinEdges.Add({Input.Expression, nullptr, Input.OutputIndex, PinName, McpWireChannels(Input)});
         }
       };
       ForEachMainMaterialInput(Material, AddMainEdge);
@@ -83,13 +85,15 @@ bool HandleGetNodeConnections(UEngineWireSubsystem* Bridge, const FString& Reque
 
     struct FNodeHop { UMaterialExpression *Expr; int32 Hop; };
     TArray<TSharedPtr<FJsonValue>> ResultConns;
-    auto EmitEdge = [&ResultConns](const FString &SourceId, int32 OutputIndex, const FString &TargetId,
-                                   const FString &PinName, int32 Hop, const TCHAR *Direction) {
+    auto EmitEdge = [&ResultConns](const FEdge &Edge, int32 Hop, const TCHAR *Direction) {
       TSharedPtr<FJsonObject> Obj = MakeShared<FJsonObject>();
-      Obj->SetStringField(TEXT("sourceNodeId"), SourceId);
-      Obj->SetNumberField(TEXT("sourceOutputIndex"), OutputIndex);
-      Obj->SetStringField(TEXT("targetNodeId"), TargetId);
-      Obj->SetStringField(TEXT("targetInput"), PinName);
+      Obj->SetStringField(TEXT("sourceNodeId"), MCP_NODE_ID(Edge.Source));
+      Obj->SetNumberField(TEXT("sourceOutputIndex"), Edge.OutputIndex);
+      if (!Edge.Channels.IsEmpty()) {
+        Obj->SetStringField(TEXT("sourceChannels"), Edge.Channels);
+      }
+      Obj->SetStringField(TEXT("targetNodeId"), Edge.Target ? MCP_NODE_ID(Edge.Target) : FString(TEXT("Main")));
+      Obj->SetStringField(TEXT("targetInput"), Edge.PinName);
       Obj->SetNumberField(TEXT("hop"), Hop);
       Obj->SetStringField(TEXT("direction"), Direction);
       ResultConns.Add(MakeShared<FJsonValueObject>(Obj));
@@ -110,7 +114,7 @@ bool HandleGetNodeConnections(UEngineWireSubsystem* Bridge, const FString& Reque
       if (bWantInputs) {
         for (const FEdge &E : AllEdges) {
           if (E.Target != Current.Expr) continue;
-          EmitEdge(MCP_NODE_ID(E.Source), E.OutputIndex, MCP_NODE_ID(Current.Expr), E.PinName, Current.Hop + 1, TEXT("input"));
+          EmitEdge(E, Current.Hop + 1, TEXT("input"));
           if (!Visited.Contains(E.Source)) {
             Visited.Add(E.Source);
             Queue.Add({E.Source, Current.Hop + 1});
@@ -122,7 +126,7 @@ bool HandleGetNodeConnections(UEngineWireSubsystem* Bridge, const FString& Reque
       if (bWantOutputs) {
         for (const FEdge &E : AllEdges) {
           if (E.Source != Current.Expr) continue;
-          EmitEdge(MCP_NODE_ID(Current.Expr), E.OutputIndex, MCP_NODE_ID(E.Target), E.PinName, Current.Hop + 1, TEXT("output"));
+          EmitEdge(E, Current.Hop + 1, TEXT("output"));
           if (!Visited.Contains(E.Target)) {
             Visited.Add(E.Target);
             Queue.Add({E.Target, Current.Hop + 1});
@@ -131,7 +135,7 @@ bool HandleGetNodeConnections(UEngineWireSubsystem* Bridge, const FString& Reque
         // Main pin outputs
         for (const FEdge &E : MainPinEdges) {
           if (E.Source != Current.Expr) continue;
-          EmitEdge(MCP_NODE_ID(Current.Expr), E.OutputIndex, TEXT("Main"), E.PinName, Current.Hop + 1, TEXT("output"));
+          EmitEdge(E, Current.Hop + 1, TEXT("output"));
         }
       }
     }
