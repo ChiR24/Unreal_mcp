@@ -74,7 +74,7 @@ The single `unreal` gateway tool is **permanent**. There is no opt-out: the nati
 - **`unreal_look` is routed for any caller**, listed or not: it runs search, describe and execute like `unreal`, and refuses with `READ_ONLY_TOOL`, before anything is queued, `configure` and an execute of a capability whose effect is not `read`.
 - **The annotation is no confirmation guarantee.** ChatGPT uses it to classify a tool: by default it asks the user to confirm a call of a tool without it (`unreal`) and runs `unreal_look` calls without asking. An approval the user let ChatGPT remember for the conversation, or an app or workspace policy, can let `unreal` calls run without a prompt.
 - **`notifications/tools/list_changed`** is announced once by the proxy, when the editor's real listing replaces the placeholder or cached one it started with.
-- **`initialize` returns the `instructions` text** the native server reads from `Resources/MCP/server-info.json` (plus the project's **Server Instructions**); the proxy hands it on and adds one line about itself. It states the search -> describe -> execute procedure a client should follow and how to recover from each guided error.
+- **`initialize` returns the `instructions` text** the native server reads from `Resources/MCP/server-info.json` (plus the project's **Server Instructions**); the proxy hands it on and adds one line about itself. It names every area the catalogue covers, then the search -> describe -> execute procedure and how to recover from a guided error, within 2,048 characters with the line the proxy adds: a client may cut a longer text without saying so.
 
 ### A call to any other name
 
@@ -105,6 +105,8 @@ Discovery is **never a full schema dump**. `describe` drills down one level per 
 | `policy` | only when the call needs consent |
 | `runnable: false` and `availability` | only when the capability does not run here |
 | `signature` and `executeCall`, so describe may be skipped | only on a clear first hit that needs no consent |
+
+**A first row that does not clearly answer the request** has the reply open with `noClearMatch` instead: the rows are only the nearest, and what to try when none of them does the job.
 
 **Its envelope** says how it ranked (`ranking`: `lexical` until the dense encoder has loaded, then `hybrid`), pages with `nextCursor`, ranks the caller's whole task when `goal` is sent (`forGoal`), and lists this project's saved recipes that fit (`recipes`: on an unfiltered first page, for a caller that may read the project).
 

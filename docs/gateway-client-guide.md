@@ -43,8 +43,9 @@ Wrong calls mostly come from guessed names, so the guidance a client sees before
 
 **What the server sends:**
 
-- **Tool description.** `McpNativeGatewayDefinition.cpp` states the search -> describe -> execute order, the copy-the-`nextCall` rule and the `params` rules, beside the input schema.
-- **`instructions` at `initialize`.** The transport reads them from `Resources/MCP/server-info.json` (plus the project's **Server Instructions** setting); the proxy hands the same text on and adds one line about itself. Most hosts inject it into the model's system prompt once per session, so it holds the longer version: workflow, error-code recovery and path conventions.
+- **Tool description.** `McpNativeGatewayDefinition.cpp` names the editor's areas, then states the search -> describe -> execute order, the copy-the-`nextCall` rule and the `params` rules, beside the input schema.
+- **`instructions` at `initialize`.** The transport reads them from `Resources/MCP/server-info.json` (plus the project's **Server Instructions** setting); the proxy hands the same text on and adds one line about itself. Most hosts inject it into the model's system prompt once per session, before the tool is even loaded, so it opens with a map: every area the catalogue covers, and to search before calling a job missing. Consent, recovery, options and path conventions follow in a line each.
+- **Both arrive whole.** A client may cut either text without saying so (one cuts both at 2,048 characters, another was seen to cut the instructions at 4,096), and a rule past the cut does not exist for the model. Both stay within 2,048, the proxy's line included. A project's own **Server Instructions** go in after the map and ahead of the rules, so in such a client they push out our last rules, not the other way round. `tests/unit/plugin/opening_text_contracts.test.ts` holds both lengths, and that no area of the catalogue goes unnamed.
 - **A next step in every answer.** Search rows, a capability's describe and guided errors include an executable `nextCall`, and a browse listing carries one on each row. An empty search page says how to rephrase and points at `describe {}`. A `{ tool }` summary points at a filtered `search` via `browse` and at its first action via `drillDown`. A one-parameter describe carries none.
 
 **How a capability gets its words:**
@@ -247,6 +248,18 @@ When search's first row is clear and needs no consent, it also carries `signatur
 
 `tests/eval/confident-hit.test.ts` holds the word ranking's rule to 95% precision, and the `EngineWire.Gateway.SearchHeldOut` automation test the hybrid one's.
 
+### When nothing clearly matches
+
+Search always lists what is nearest, so a job the editor has no capability for used to come back looking like any other page. The first row of an unfiltered first page is now also judged on its own terms (`McpSearchUnclear`, `Private/MCP/Gateway/Search/Unclear/`): the share of the request's words it holds, a word no record holds counting most, and how well the cross-encoder reads the two together (a row that holds nearly every word needs no reading).
+
+When it does not clearly answer the request:
+
+- The reply opens with `noClearMatch`: the rows are only the nearest, take one if its summary does the job, and what to try when none does (other words, a property read or write, a function call, Blueprint code, Python last).
+- The first row carries no `executeCall`.
+- The search is kept with its first rows in the project's capability gap log, beside the Python runs. `system_control list_capability_gaps` lists them under `searches`, most asked first: what callers look for and do not find.
+
+It never says that nothing exists: a request worded in a way the catalogue is not can miss a capability that fits. Only a request of up to eight words is judged, as agents write them; in a user's whole sentence most words say nothing about the job. On requests the rule was not chosen on (`EngineWire.Gateway.SearchHeldOut`) it doubts 9 of 788 right answers and speaks up for 37 of 60 jobs nothing is made for: 25 of 30 outside the editor, 12 of 30 Unreal ones, which often have a near relative here.
+
 ### A typo is read as the word it was meant to be
 
 A query word that no record's action words, aliases, topics, family, domain, parent or summary carry (so it could match nothing) is replaced by the nearest word that names a capability, and the reply lists each replacement in `corrected` (`[{ from: "spwan", to: "spawn" }]`).
@@ -363,6 +376,12 @@ A successful receipt's `warnings` name what the call left wrong. Every request t
 Play In Editor caveats and engine warnings logged during the call land there too.
 
 A reply sent after its handler returned is checked only when its later work runs inside the request's brackets again (`RunLatentReply`, as `settle_physics`, an import and a playtest do); other long-running work carries no placement checks. `control_actor audit_placement` sweeps the whole level.
+
+### A repeated call names the call that takes the rest
+
+A caller often asks one thing a call where one call would take them all. When three calls in a row run the same capability and only some parameters change, the third success carries a `hint`: the list parameter whose items hold every changed name (`actors takes a list of {actorName, location}`), or that is the changed name's plural (`objectPaths`).
+
+A list counts only when its own description says that it takes several in one call, so a parameter that merely shares a name is never offered, and where there is no such list nothing is said. The hint comes once a run. The same call sent again (a poll) does not count, and a call that already sends a list is left alone (`Private/MCP/Execute/Guidance/McpRepeatedCallHint.h`). `inspect_graph` takes such lists too: `searches` looks up several functions, `nodeIds` reads several nodes.
 
 ### Stating what should hold: `expect` and `require`
 
