@@ -126,7 +126,7 @@ Consent arrives as an **execute-envelope sibling, never a handler parameter**:
 > [!NOTE]
 > Never infer consent from loopback, from a prior call, from an idempotency key, or from a preview. None of those are consent.
 
-**Which capabilities ask.** Deletes do, nodes and wires taken out of a material among them, and so do the writes that can cost what no undo gives back: an asset moved, renamed or reimported, a texture's pixels, table rows, a struct's members. So do those that reach past the project's own assets: source control, asset locks, a store, Python. Any other write asks for nothing, since it adds something or one undo takes it back.
+**Which capabilities ask.** Deletes do, nodes and wires taken out of a material among them, and so do the writes that can cost what no undo gives back: an asset moved, renamed or reimported, a texture's pixels, table rows, a struct's members. So do those that reach past the project's own assets: source control, asset locks, a store, Python. The other writes ask for nothing. Most add something, can be undone, or are a compiler that replaces what it made itself on an earlier run; a few can drop work only when told to by a switch of their own, such as `discardUnsaved` on a level load, which refuses without it (`DIRTY_PACKAGES`).
 
 **A parameter can raise the demand.** `policy.raisedBy` adds a scope when a call sends that parameter, and `policy.consentRaisedBy` a stricter consent. `sample_motion` is a read, but its `calls` run functions as `call_actor_function` does, so a call that sends `calls` needs destructive scope and an elevated grant. Describe with `param: "calls"` mints that grant, and the refusal's `nextCall` says so.
 
