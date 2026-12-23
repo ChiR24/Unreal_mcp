@@ -4,7 +4,7 @@
 
 #include "Core/Journal/McpChangeJournal.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
-#include "Core/Security/McpPrequeueGate.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 #include "Dom/JsonValue.h"
 #include "EdGraph/EdGraph.h"
@@ -68,7 +68,7 @@ void AddBrokenBlueprints(const TArray<FString>& Packages, const TSharedPtr<FJson
 // What the call leaves unsaved, told once until it is saved: a mesh built again marks the Blueprints that hold it changed, and
 // nothing in the reply said that closing the editor would lose them. Once to each session: one that shares the editor was not
 // told of its own change where another had been told before. A reply that says saved false has told its caller.
-void AddLeftUnsaved(const FString& RequestId, const TArray<FString>& Packages, const TSharedPtr<FJsonObject>& Result)
+void AddLeftUnsaved(const TArray<FString>& Packages, const TSharedPtr<FJsonObject>& Result)
 {
     static TMap<FString, TSet<FString>> Told; // by unsaved package, who was told
     const auto IsUnsaved = [](const FString& Package)
@@ -88,15 +88,17 @@ void AddLeftUnsaved(const FString& RequestId, const TArray<FString>& Packages, c
     {
         return;
     }
-    FMcpCapabilityPrincipal Caller;
-    McpPrequeueGate::FindRequestPrincipal(RequestId, Caller);
+    // The active caller, not the one on the request's record: the reply funnel has forgotten that record by now, and every
+    // session was the same nobody.
+    const FMcpCapabilityPrincipal* Caller = McpCapabilityPrincipal::ActiveRequestPrincipal();
+    const FString Session = Caller ? Caller->Identity + TEXT("|") + Caller->Client : FString();
     TArray<FString> Left;
     for (const FString& Package : Packages)
     {
         bool bTold = true;
         if (IsUnsaved(Package))
         {
-            Told.FindOrAdd(Package).Add(Caller.Identity + TEXT("|") + Caller.Client, &bTold);
+            Told.FindOrAdd(Package).Add(Session, &bTold);
         }
         if (!bTold)
         {
@@ -123,7 +125,7 @@ void AddWarnings(const FString& RequestId, const TSharedPtr<FJsonObject>& Result
     TArray<FString> Packages;
     McpChangeJournal::AssetsChangedBy(RequestId, Packages);
     AddBrokenBlueprints(Packages, Result);
-    AddLeftUnsaved(RequestId, Packages, Result);
+    AddLeftUnsaved(Packages, Result);
     // The plugin is optional and its module delay-loaded: its subsystem is reached only while that module is loaded.
     UEditorValidatorSubsystem* Validator =
         GEditor && Packages.Num() > 0 && FModuleManager::Get().IsModuleLoaded(TEXT("DataValidation"))
