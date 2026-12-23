@@ -80,7 +80,7 @@ bool FChecker::CallForm(const McpGraphCode::FSExpr& Form, const TSet<FString>& B
     const FMcpCapabilityRecord* Record = Id.IsEmpty() ? nullptr : FMcpCanonicalRecordIndex::Get().FindById(Id);
     if (!Record)
     {
-        return Fail(Form.Line, TEXT("UNKNOWN_CAPABILITY"), FString::Printf(TEXT("%s is no capability; search finds the id a step names."), *Head));
+        return Fail(Form.Line, TEXT("UNKNOWN_CAPABILITY"), UnknownCapability(Head));
     }
     const TSharedPtr<FJsonObject>* Properties = nullptr;
     if (Record->InputSchema.IsValid())

@@ -2,6 +2,7 @@
 
 #include "Core/Security/McpPrequeueGate.h"
 #include "MCP/Execute/McpNativeGatewayCanonicalRecords.h"
+#include "MCP/Gateway/McpNativeGatewayGuidance.h"
 
 // Which capabilities a script may call: asked by the check before anything runs, and again by each step for the
 // capability the gateway resolved its name to.
@@ -16,6 +17,16 @@ FString ResolveCapability(const FString& Name)
         return Name;
     }
     return Index.ResolveAlias(Name, Target) == EMcpAliasResolution::Unique && Index.FindById(Target) ? Target : FString();
+}
+
+FString UnknownCapability(const FString& Name)
+{
+    const FMcpUnknownActionGuide Guide = GatewayGuideUnknownCapability(Name, FMcpCanonicalRecordIndex::Get().GetCapabilityIds());
+    FString Id, Query;
+    Guide.NextCall->TryGetStringField(TEXT("capability"), Id);
+    Guide.NextCall->TryGetStringField(TEXT("query"), Query);
+    return Id.IsEmpty() ? FString::Printf(TEXT("%s is no capability; search \"%s\" finds the id a step names."), *Name, *Query)
+                        : FString::Printf(TEXT("%s is no capability; %s is."), *Name, *Id);
 }
 
 namespace

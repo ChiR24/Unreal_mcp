@@ -39,6 +39,8 @@ bool FMcpScriptTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("a parameter the contract does not declare"), CodeOf(TEXT("(control_actor.list :colour 1)"), None),
               FString(TEXT("UNDECLARED_PARAMETER")));
     TestEqual(TEXT("an unknown capability"), CodeOf(TEXT("(control_actor.no_such_thing)"), None), FString(TEXT("UNKNOWN_CAPABILITY")));
+    TestTrue(TEXT("told which one has that action, or what to search for"), UnknownCapability(TEXT("control_actor.get_property")).Contains(TEXT("inspect.get_property")) &&
+             UnknownCapability(TEXT("control_actor.get_bounding_box")).Contains(TEXT("\"get bounding box\"")));
     TestEqual(TEXT("no script inside a script"), CodeOf(TEXT("(system_control.run_script :script \"(return 1)\")"), None),
               FString(TEXT("SCRIPT_STEP_REFUSED")));
     TestEqual(TEXT("undo, by an alias of its family"), CodeOf(TEXT("(control_editor.redo)"), None), FString(TEXT("SCRIPT_STEP_REFUSED")));

@@ -95,6 +95,8 @@ inline TArray<FString> ParamNames(const TSharedPtr<FJsonObject>* Properties)
 // McpScriptCheck.cpp
 /** The canonical id of a capability named by id or by a unique alias; empty when none. */
 FString ResolveCapability(const FString& Name);
+/** What is said of a Name no capability has: the one that has its action, or the words to search for, as execute guides. */
+FString UnknownCapability(const FString& Name);
 // McpScriptHandler.cpp
 /** The destructive list as canonical ids; false with OutError naming an entry that is no capability. */
 bool ReadAllowed(const TSharedPtr<FJsonObject>& Payload, TSet<FString>& OutAllowed, FString& OutError);
