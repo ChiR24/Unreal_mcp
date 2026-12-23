@@ -70,7 +70,7 @@ bool FMcpMatWireTest::RunTest(const FString& Parameters)
         TestTrue(FString::Printf(TEXT("a longer list of inputs is taken (%s)"), *Updated.Message), Updated.bSuccess);
         TestEqual(TEXT("and each kept input keeps its wire and channel"), Wires(), FString(TEXT("More=0:0000 Tint=0:1110 T=0:0100 VA=4:0001 ")));
 
-        const FMcpCapturedResponse Read = Call(TEXT("get_node_connections"), FString::Printf(TEXT(R"("nodeId": "%s", "direction": "input")"), *Wind));
+        const FMcpCapturedResponse Read = Call(TEXT("get_node_connections"), FString::Printf(TEXT(R"("nodeId": "%s", "direction": "inputs")"), *Wind));
         const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
         FString Said;
         for (const TSharedPtr<FJsonValue>& Row : Read.Result.IsValid() && Read.Result->TryGetArrayField(TEXT("connections"), Rows) ? *Rows : TArray<TSharedPtr<FJsonValue>>())

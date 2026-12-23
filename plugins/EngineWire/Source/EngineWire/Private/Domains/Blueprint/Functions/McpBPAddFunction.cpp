@@ -1,4 +1,5 @@
 #include "Domains/Blueprint/McpBPActionContext.h"
+#include "Domains/Blueprint/McpHoldCompiles.h"
 #include "K2Node_FunctionEntry.h"
 #include "K2Node_FunctionResult.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"

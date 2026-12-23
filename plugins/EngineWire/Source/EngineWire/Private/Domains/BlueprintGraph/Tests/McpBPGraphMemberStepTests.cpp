@@ -87,7 +87,15 @@ bool FMcpBPGraphMemberStepTest::RunTest(const FString& Parameters)
 
     // The id read_graph_as_code prints names a node to every graph call, but remove_event took a whole GUID only.
     Batch(TEXT(R"({"edit": "add_event", "customEventName": "Gone"})"));
-    const auto Event = [Board] { return Board->UbergraphPages.Num() > 0 ? McpBlueprintUtils::FirstNodeOfClass<UK2Node_CustomEvent>(Board->UbergraphPages[0]) : nullptr; };
+    const auto Event = [Board]() -> const UK2Node_CustomEvent*
+    {
+        for (const UEdGraphNode* Each : Board->UbergraphPages.Num() > 0 ? Board->UbergraphPages[0]->Nodes : TArray<TObjectPtr<UEdGraphNode>>())
+        {
+            const UK2Node_CustomEvent* Custom = Cast<UK2Node_CustomEvent>(Each);
+            if (Custom && Custom->CustomFunctionName == TEXT("Gone")) return Custom;
+        }
+        return nullptr;
+    };
     if (TestNotNull(TEXT("an event is made"), Event()))
     {
         const FMcpCapturedResponse Removed = Run(TEXT("remove_event"), FString::Printf(TEXT(R"("nodeId": "n%s")"), *Event()->NodeGuid.ToString().Left(6).ToLower()));

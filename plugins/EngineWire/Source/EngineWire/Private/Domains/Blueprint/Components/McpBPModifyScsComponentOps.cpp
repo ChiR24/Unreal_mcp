@@ -1,4 +1,5 @@
 #include "Domains/Blueprint/McpBPActionContext.h"
+#include "Domains/Blueprint/McpHoldCompiles.h"
 #include "Kismet2/Kismet2NameValidators.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "Foundation/BridgeHelpers/Reflection/McpClassResolve.h"
@@ -130,12 +131,6 @@ Op->TryGetStringField(TEXT("componentName"), ComponentName);
 const FString ComponentClassPath = ScsOpComponentClass(Op);
 FString AttachToName;
 Op->TryGetStringField(TEXT("attachTo"), AttachToName);
-// A compile replaces the Blueprint's SCS, so after one the pointer handed in at
-// the start of the batch is stale and every lookup misses.
-if (LocalBP && LocalBP->SimpleConstructionScript) {
-  LocalSCS = LocalBP->SimpleConstructionScript;
-}
-
 // UE 5.7 FIX: Use ResolveClassByName to handle short class names like "StaticMeshComponent"
 // FSoftClassPath triggers ensure failure when given short package names in UE 5.7+
 // ResolveClassByName handles short name resolution via prefix guessing and TObjectIterator

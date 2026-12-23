@@ -1,4 +1,5 @@
 #include "Domains/BlueprintGraph/McpBPGraphBatchSteps.h"
+#include "Domains/Blueprint/McpHoldCompiles.h"
 
 #include "Domains/BlueprintGraph/Expression/McpBPGraphMathExpr.h"
 #include "EdGraphSchema_K2.h"

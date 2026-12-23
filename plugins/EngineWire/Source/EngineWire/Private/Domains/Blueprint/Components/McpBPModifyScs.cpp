@@ -1,4 +1,5 @@
 #include "Domains/Blueprint/McpBPActionContext.h"
+#include "Domains/Blueprint/McpHoldCompiles.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
@@ -65,6 +66,7 @@ bool HandleBlueprintModifyScs(const FBlueprintActionContext &Context) {
     OpSummary->SetNumberField(TEXT("index"), Index);
     OpSummary->SetStringField(TEXT("type"), NormalizedType);
     // An op's durationMs (milliseconds per edit) was log detail in every reply; the handler's time stays in the log.
+    LocalSCS = LocalBP->SimpleConstructionScript ? LocalBP->SimpleConstructionScript.Get() : LocalSCS; // a compile can replace it
     const FMcpHoldCompiles Hold(Adds(Index) && Adds(Index + 1));
     ApplyModifyScsOperation(LocalBP, LocalSCS, NormalizedType, Op, OpSummary);
     State.FinalSummaries.Add(MakeShared<FJsonValueObject>(OpSummary));

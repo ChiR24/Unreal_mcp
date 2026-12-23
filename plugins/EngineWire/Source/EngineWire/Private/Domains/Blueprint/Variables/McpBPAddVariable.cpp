@@ -4,6 +4,7 @@
 // other Blueprint handler that uses the macro includes this; omitting it here
 // compiled only by transitive luck and fails outright under an installed engine.
 #include "Domains/Blueprint/McpBPActionContext.h"
+#include "Domains/Blueprint/McpHoldCompiles.h"
 #include "Domains/Blueprint/Variables/McpBPVariableObjectDefault.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPAssetLoad.h"
