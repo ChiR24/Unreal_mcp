@@ -115,7 +115,7 @@ describe('a modify_scs batch', () => {
     expect(read('SCS/McpSCSHandlers.h')).toMatch(/static void Begin\(UBlueprint \*Blueprint\) \{\s*if \(!GUndo\) \{\s*Open\(\) = MakeUnique<FScopedTransaction>\(FText::FromString\(TEXT\("Edit Components"\)\)\);\s*FMcpScsEditStep::bOwnStepOpen = true;\s*Blueprint->Modify\(false\);/u);
     expect(ops.match(/McpSafeCompileBlueprint\(/gu)).toHaveLength(1);
     // The template an operation edits is recorded before the first value goes on it.
-    expect(ops.indexOf('FMcpScsEditStep::Record(Template);')).toBeLessThan(ops.indexOf('McpScsTransform::Apply(Template, Op, Defaults, bAnySuccess)'));
+    expect(ops.indexOf('FMcpScsEditStep::Record(Template);')).toBeLessThan(ops.indexOf('McpScsTransform::Apply(Template, Op, bAnySuccess)'));
   });
 
   it('gives the copies written after its last compile a step of their own', () => {

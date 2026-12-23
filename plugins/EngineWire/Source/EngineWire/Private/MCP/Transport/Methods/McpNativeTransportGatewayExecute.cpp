@@ -34,7 +34,6 @@ void FMcpNativeTransport::HandleGatewayExecute(
 	FSocket* ClientSocket, const FString& SessionId, const FString& CorsOrigin,
 	const TSharedPtr<FJsonValue>& ProgressToken)
 {
-	ISocketSubsystem* SocketSub = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM);
 
 	FMcpReceiptContext Context;
 	Context.CorrelationId = FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphens);
@@ -64,9 +63,7 @@ void FMcpNativeTransport::HandleGatewayExecute(
 		const TSharedPtr<FJsonObject> ToolResult = FMcpJsonRpc::BuildToolResult(
 			bSucceeded, McpReceiptMessage(Receipt), Receipt, ErrorCode);
 		const FString Body = FMcpJsonRpc::BuildResponse(Id, ToolResult);
-		SendHttpResponse(ClientSocket, 200, TEXT("application/json"), Body, {}, CorsOrigin);
-		ClientSocket->Close();
-		if (SocketSub) SocketSub->DestroySocket(ClientSocket);
+		SendAndClose(ClientSocket, 200, TEXT("application/json"), Body, {}, CorsOrigin);
 	};
 
 	// Every validation stage runs before anything is queued: an invalid request
@@ -211,10 +208,8 @@ void FMcpNativeTransport::HandleGatewayExecute(
 				Plan.ParentTool + TEXT(".") + Plan.LegacyAction, Plan.Arguments, FMcpConsentWindows::OfferFor(Demand, Plan.Arguments));
 			if (Asked.Ask.IsValid() || Asked.bInvalidState)
 			{
-				SendHttpResponse(ClientSocket, 200, TEXT("application/json"), Asked.bInvalidState
+				SendAndClose(ClientSocket, 200, TEXT("application/json"), Asked.bInvalidState
 					? McpModernConsent::InvalidStateError(Id) : FMcpJsonRpc::BuildResponse(Id, Asked.Ask), {}, CorsOrigin);
-				ClientSocket->Close();
-				if (SocketSub) SocketSub->DestroySocket(ClientSocket);
 				return;
 			}
 			if (Asked.Grant.IsValid())

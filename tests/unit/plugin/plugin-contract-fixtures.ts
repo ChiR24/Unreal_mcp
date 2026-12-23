@@ -36,8 +36,9 @@ export function pluginSources(): string[] {
 /** The plugin sources a contract holds to its rule: all but the tests. */
 export const productSources = (): string[] => pluginSources().filter((file) => !isTestSource(file));
 
-/** Slices between the first occurrence of `start` and the `end` that follows it. */
-export function sliceBetween(source: string, start: string, end: string): string {
+/** Slices between the first occurrence of `start` and the `end` that follows it, a Windows checkout's line ends read as \n. */
+export function sliceBetween(text: string, start: string, end: string): string {
+  const source = text.replaceAll('\r\n', '\n');
   const from = source.indexOf(start);
   if (from === -1) {
     return '';
