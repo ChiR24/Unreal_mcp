@@ -77,6 +77,13 @@ TSharedPtr<FJsonValue> Row(const TCHAR* Name, const TCHAR* Class)
 	return MakeShared<FJsonValueObject>(Out);
 }
 
+TSharedPtr<FJsonObject> Holding(const TCHAR* Key, const TCHAR* Text)
+{
+	const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
+	Out->SetStringField(Key, Text);
+	return Out;
+}
+
 // The strings of List, an object's name for an object.
 FString Said(const TSharedPtr<FJsonObject>& In, const TCHAR* List)
 {
@@ -134,6 +141,24 @@ bool FMcpPathGateActorNamesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("and reach nothing outside"), (Reach & McpReplyJudge::ReachOutside) == 0);
 	TestEqual(TEXT("a label the request said is said back"), Judged(Fixture.A, TSet<FString>{Door}, Door, Reach), Door);
 	TestEqual(TEXT("Team B is told its own names"), Judged(Fixture.B, None, Door, Reach), Door);
+	{
+		// A script that says the label only after a long comment is still told its own words.
+		FString Script = TEXT("--");
+		for (int32 Word = 0; Word < 3000; ++Word)
+		{
+			Script += FString::Printf(TEXT(" w%d"), Word);
+		}
+		const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+		Payload->SetStringField(TEXT("script"), Script + TEXT("\n(return \"") + Door + TEXT("\")"));
+		const McpCapabilityPrincipal::FActiveRequestScope Scope(&Fixture.A);
+		McpReplyScope::Remember(TEXT("actor-names-long"), Payload);
+		TSharedPtr<FJsonObject> Returned = MakeShared<FJsonObject>();
+		Returned->SetStringField(TEXT("result"), Door);
+		FString Ran = TEXT("ran");
+		McpReplyScope::Confine(Fixture.A, TEXT("actor-names-long"), Ran, Returned);
+		McpReplyScope::Forget(TEXT("actor-names-long"));
+		TestEqual(TEXT("a word said after three thousand others is said back"), Returned->GetStringField(TEXT("result")), Door);
+	}
 	FString OffThread;
 	Async(EAsyncExecution::Thread, [&]() { uint8 Ignored = 0; OffThread = JudgedHere(Fixture.A, None, Door, Ignored); }).Wait();
 	TestEqual(TEXT("off the game thread the last read stands"), OffThread, Hidden);
@@ -167,8 +192,9 @@ bool FMcpPathGateActorNamesTest::RunTest(const FString& Parameters)
 
 // Team B labels actors with ordinary words, as the editor labels a placed mesh (Cube). In Team A's reply the same words are
 // a field, a component of its own Blueprint and part of a warning about its own actor: all of it stays. Only where a field
-// says an actor is such a word Team B's actor: a row with its class goes, an actorName is replaced. A label with a capital
-// inside is a name in running text as well, spelled so: the field keyLight is not the actor KeyLight.
+// says an actor is such a word Team B's actor: a row with its class goes, an actorName is replaced, and so is what an
+// actor is mounted on, attached to or hidden by, but not a component's parent or an audit's subject. A label with a
+// capital inside is a name in running text as well, spelled so: the field keyLight is not the actor KeyLight.
 bool FMcpPathGateOrdinaryNamesTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -201,6 +227,12 @@ bool FMcpPathGateOrdinaryNamesTest::RunTest(const FString& Parameters)
 	Result->SetArrayField(TEXT("inView"), {Row(TEXT("Cube"), TEXT("/Script/Engine.StaticMeshActor")), Row(*Crate, TEXT("StaticMeshActor"))});
 	Result->SetArrayField(TEXT("actors"), {MakeShared<FJsonValueString>(TEXT("Cube")), MakeShared<FJsonValueString>(Crate)});
 	Result->SetStringField(TEXT("actorName"), TEXT("Camera"));
+	Result->SetArrayField(TEXT("hiddenBy"), {MakeShared<FJsonValueObject>(Holding(TEXT("name"), TEXT("Cube"))), MakeShared<FJsonValueObject>(Holding(TEXT("name"), *Crate))});
+	Result->SetStringField(TEXT("mountedOn"), TEXT("Cube"));
+	Result->SetStringField(TEXT("attachedTo"), TEXT("Cube"));
+	Result->SetObjectField(TEXT("composition"), Holding(TEXT("subject"), TEXT("Cube")));
+	Result->SetObjectField(TEXT("finding"), Holding(TEXT("subject"), TEXT("Cube")));
+	Result->SetObjectField(TEXT("component"), Holding(TEXT("parent"), TEXT("Cube")));
 	FString Message = TEXT("Camera moved");
 	{
 		const McpCapabilityPrincipal::FActiveRequestScope Scope(&Fixture.A);
@@ -215,7 +247,13 @@ bool FMcpPathGateOrdinaryNamesTest::RunTest(const FString& Parameters)
 		Said(Result, TEXT("warnings")).StartsWith(Warning) && !Said(Result, TEXT("warnings")).Contains(TEXT("KeyLight")));
 	TestEqual(TEXT("a row with the class of Team B's actor goes"), Said(Result, TEXT("inView")), Crate);
 	TestEqual(TEXT("so does its name in a list of actors"), Said(Result, TEXT("actors")), Crate);
+	TestEqual(TEXT("so does one of what hides an actor"), Said(Result, TEXT("hiddenBy")), Crate);
 	TestEqual(TEXT("and an actorName is replaced"), Result->GetStringField(TEXT("actorName")), Hidden);
+	TestEqual(TEXT("as is what an actor is mounted on"), Result->GetStringField(TEXT("mountedOn")), Hidden);
+	TestEqual(TEXT("and what the actor a reply is about is attached to"), Result->GetStringField(TEXT("attachedTo")), Hidden);
+	TestEqual(TEXT("and the actor a view is composed round"), Result->GetObjectField(TEXT("composition"))->GetStringField(TEXT("subject")), Hidden);
+	TestEqual(TEXT("an audit's subject stays"), Result->GetObjectField(TEXT("finding"))->GetStringField(TEXT("subject")), FString(TEXT("Cube")));
+	TestEqual(TEXT("and a component's parent"), Result->GetObjectField(TEXT("component"))->GetStringField(TEXT("parent")), FString(TEXT("Cube")));
 	Ours->RemoveLevel(Theirs->PersistentLevel);
 	GEngine->DestroyWorldContext(Ours);
 	Ours->DestroyWorld(false);

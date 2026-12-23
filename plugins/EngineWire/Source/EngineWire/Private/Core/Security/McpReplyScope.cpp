@@ -18,7 +18,6 @@ namespace
 {
 constexpr int32 MaxKeptRequests = 256;
 constexpr int32 MaxNamedPerRequest = 512;
-constexpr int32 MaxSaidPerRequest = 1024;
 constexpr int32 MaxNamedDepth = 32;
 
 // What each open request named, as its caller wrote it, oldest first (game thread only).
@@ -31,8 +30,9 @@ TArray<FString> GOrder;
 void AddNamed(const FString& Text, TSet<FString>& Named, TSet<FString>& Said)
 {
 	// The words it said as well (an actor's label, whole and word by word), which its reply may say back as it names its
-	// packages: a reply that echoes them says nothing of whether another team's level holds such a label.
-	for (int32 Start = 0, Index = 0; Index <= Text.Len() && Said.Num() < MaxSaidPerRequest; ++Index)
+	// packages: a reply that echoes them says nothing of whether another team's level holds such a label. Every one of
+	// them, however many: a word left out would be said back only while no such label exists.
+	for (int32 Start = 0, Index = 0; Index <= Text.Len(); ++Index)
 	{
 		if (Index == Text.Len() || !(FChar::IsAlnum(Text[Index]) || Text[Index] == TEXT('_')))
 		{
@@ -41,7 +41,7 @@ void AddNamed(const FString& Text, TSet<FString>& Named, TSet<FString>& Said)
 		}
 	}
 	const FString Whole = Text.TrimStartAndEnd();
-	if (Said.Num() < MaxSaidPerRequest && !Whole.StartsWith(TEXT("/")))
+	if (!Whole.StartsWith(TEXT("/")))
 	{
 		Said.Add(Whole);
 	}

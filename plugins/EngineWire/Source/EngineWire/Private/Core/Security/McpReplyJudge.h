@@ -51,11 +51,14 @@ struct FCut
 // count that may be of another list) is withheld. Object is the rebuilt copy, never the handler's.
 void Recount(const TSharedPtr<FJsonObject>& Object, const TArray<FCut>& Cuts);
 
-// The field a string stands in: its key, and the class the object that holds it says it is. Empty for running text.
+// The field a string stands in: its key, what the object that holds it says of itself (its class, and whether it says an
+// actor: actorName or actorPath), and the key that object stands at. Empty for running text.
 struct FField
 {
 	FString Key;
 	FString Class;
+	bool bOfActor = false;
+	FString Of;
 };
 
 class FJudge
@@ -81,8 +84,8 @@ public:
 	// A field keyed by content outside the caller's paths goes whole; any other field is read as a value. A count beside
 	// a list that lost entries (<list>Count, <one>Count, and count, total or totalCount beside one such list) is set to
 	// what is left when it counted the whole list, else withheld: it counts past what the reply holds. The object is
-	// rebuilt where anything goes, never changed in place.
-	FOut Object(const TSharedPtr<FJsonObject>& In, int32 Depth);
+	// rebuilt where anything goes, never changed in place. Of is the key it stands at.
+	FOut Object(const TSharedPtr<FJsonObject>& In, int32 Depth, const FString& Of = FString());
 
 private:
 	enum class EIdentity : uint8

@@ -3,19 +3,44 @@
 #include "Core/Security/McpReplyScope.h"
 #include "Foundation/BridgeHelpers/Security/McpContentReference.h"
 
+#include "Algo/AnyOf.h"
+
 // A reply's text judged for a held caller: the content paths in it, and the names of actors in another team's level
 // (Names/McpForeignNames.h).
 namespace McpReplyJudge
 {
 namespace
 {
-// Whether Field says an actor of Name's: a key that says one (actor, actorName, otherActor, actors), or a name or label
+// The keys that hold an actor's name wherever a reply has them.
+const TCHAR* const ActorKeys[] = {
+	TEXT("bedrock"), TEXT("camera"), TEXT("course"), TEXT("director"), TEXT("glass"), TEXT("judged"), TEXT("keep"), TEXT("keyLight"),
+	TEXT("landscapeName"), TEXT("light"), TEXT("mountedOn"), TEXT("objectPath"), TEXT("on"), TEXT("pawn"), TEXT("playerStart"),
+	TEXT("postProcessVolume"), TEXT("replacedWith"), TEXT("skySetBy"), TEXT("sourceLandscapeName"), TEXT("sun"), TEXT("surface"), TEXT("twin"), TEXT("usedBy"), TEXT("volume"),
+	TEXT("volumeName"), TEXT("water"), TEXT("waterBodyName"), TEXT("windSource")};
+
+// The keys that hold one where the object says an actor of its own (actorName, actorPath): elsewhere a component's
+// parent, a bone's child or where a text was found.
+const TCHAR* const RelationKeys[] = {TEXT("attachedTo"), TEXT("child"), TEXT("parent"), TEXT("source")};
+
+// The lists whose rows give an actor's name without its class.
+const TCHAR* const ActorRows[] = {TEXT("coveredBy"), TEXT("hiddenBy"), TEXT("streamingVolumes")};
+
+template <int32 Num>
+bool IsOneOf(const FString& Key, const TCHAR* const (&Keys)[Num])
+{
+	return Algo::AnyOf(Keys, [&Key](const TCHAR* Each) { return Key.Equals(Each, ESearchCase::CaseSensitive); });
+}
+
+// Whether Field says an actor of Name's: a key that says one (actor, actorName, otherActor, actors, ActorKeys, and
+// RelationKeys beside an actor), what analyze_view judged a composition by, or a name or label in a row of ActorRows or
 // beside the class of an actor that goes by it. A Blueprint's component Cube (class StaticMeshComponent), a variable
 // Location or a setting Static is none.
 bool SaysActor(const FField& Field, const McpForeignNames::FForeign& Name)
 {
 	return Field.Key.StartsWith(TEXT("actor"), ESearchCase::CaseSensitive) || Field.Key.Contains(TEXT("Actor"), ESearchCase::CaseSensitive) ||
-		((Field.Key == TEXT("name") || Field.Key == TEXT("label")) && Name.Classes.Contains(Field.Class));
+		IsOneOf(Field.Key, ActorKeys) || (Field.bOfActor && IsOneOf(Field.Key, RelationKeys)) ||
+		(Field.Key == TEXT("subject") && Field.Of == TEXT("composition")) ||
+		((Field.Key == TEXT("name") || Field.Key == TEXT("label")) && (Name.Classes.Contains(Field.Class) || IsOneOf(Field.Of, ActorRows)));
 }
 } // namespace
 

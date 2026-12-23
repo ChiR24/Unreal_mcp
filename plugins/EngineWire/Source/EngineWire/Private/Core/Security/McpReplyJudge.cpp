@@ -164,7 +164,7 @@ FOut FJudge::Value(const TSharedPtr<FJsonValue>& In, int32 Depth, const FField& 
 	}
 	if (In->Type == EJson::Object)
 	{
-		Out = Object(In->AsObject(), Depth + 1);
+		Out = Object(In->AsObject(), Depth + 1, Field.Key);
 		Out.Value = Out.Object == In->AsObject() ? In : MakeShared<FJsonValueObject>(Out.Object);
 		return Out;
 	}
@@ -193,7 +193,7 @@ FOut FJudge::Value(const TSharedPtr<FJsonValue>& In, int32 Depth, const FField& 
 	return Out;
 }
 
-FOut FJudge::Object(const TSharedPtr<FJsonObject>& In, int32 Depth)
+FOut FJudge::Object(const TSharedPtr<FJsonObject>& In, int32 Depth, const FString& Of)
 {
 	FOut Out;
 	Out.Object = In;
@@ -207,13 +207,14 @@ FOut FJudge::Object(const TSharedPtr<FJsonObject>& In, int32 Depth)
 	FString Class;
 	In->TryGetStringField(TEXT("class"), Class);
 	Class = FPackageName::ObjectPathToObjectName(Class);
+	const bool bOfActor = In->HasField(TEXT("actorName")) || In->HasField(TEXT("actorPath"));
 	for (const auto& Field : In->Values)
 	{
 		const FString Key(*Field.Key);
 		uint8 KeyReach = ReachNone;
 		int32 KeyReplaced = 0;
 		Text(Key, KeyReach, KeyReplaced);
-		const FOut Entry = (KeyReach & ReachOutside) ? FOut() : Value(Field.Value, Depth, {Key, Class});
+		const FOut Entry = (KeyReach & ReachOutside) ? FOut() : Value(Field.Value, Depth, FField{Key, Class, bOfActor, Of});
 		if ((KeyReach & ReachOutside) || (Field.Value.IsValid() && !Entry.Value.IsValid()))
 		{
 			++Out.Omitted;
