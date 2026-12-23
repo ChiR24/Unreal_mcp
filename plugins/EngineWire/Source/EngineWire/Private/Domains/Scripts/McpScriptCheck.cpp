@@ -10,7 +10,7 @@ namespace McpScript
 namespace ScriptCheckParts
 {
 const TCHAR* const Expressions = TEXT("a call (capability.id :param value ...), (not a), (and a b), (or a b), (if cond a b), "
-                                      "a comparison (== a b) or (< a b), arithmetic (+ a b) (+ joins text and lists too), (range n), (list ...), (nth list i), (map item list stmt ... value), "
+                                      "a comparison (== a b) or (< a b), arithmetic (+ a b) (+ joins text and lists too), (range n), (list ...), (nth list i), (len list), (map item list stmt ... value), "
                                       "(obj :key value ...), a literal or a name");
 
 bool IsKey(const McpGraphCode::FSExpr& Item)
@@ -177,7 +177,7 @@ bool FChecker::Expr(const McpGraphCode::FSExpr& Form, const TSet<FString>& Bound
                                                             "is not (only the statement form takes (else ...))."));
     }
     const bool bObj = HeadIs(Form, TEXT("obj"));
-    const bool bShape = HeadIs(Form, TEXT("not")) ? Args == 1
+    const bool bShape = HeadIs(Form, TEXT("not")) || HeadIs(Form, TEXT("len")) ? Args == 1
                       : (HeadIs(Form, TEXT("and")) || HeadIs(Form, TEXT("or")) || IsOperator(Form))
                           ? Args == 2 || (Args > 2 && McpGraphCode::Emit::TakesMany(*Form.Items[0].Text))
                       : HeadIs(Form, TEXT("nth")) ? Args == 2

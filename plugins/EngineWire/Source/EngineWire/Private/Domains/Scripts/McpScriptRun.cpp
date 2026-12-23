@@ -241,9 +241,9 @@ bool FRunner::Eval(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShare
         Sizes.Add(Out, Nodes);
         return true;
     }
-    if (HeadIs(Expr, TEXT("range")) || HeadIs(Expr, TEXT("nth")))
+    if (HeadIs(Expr, TEXT("range")) || HeadIs(Expr, TEXT("nth")) || HeadIs(Expr, TEXT("len")))
     {
-        return HeadIs(Expr, TEXT("range")) ? Range(Expr, Args, Out) : Nth(Expr, Args, Out);
+        return HeadIs(Expr, TEXT("range")) ? Range(Expr, Args, Out) : HeadIs(Expr, TEXT("nth")) ? Nth(Expr, Args, Out) : Len(Expr, Args, Out);
     }
     if (!IsOperator(Expr) || Args.Num() < 2)
     {

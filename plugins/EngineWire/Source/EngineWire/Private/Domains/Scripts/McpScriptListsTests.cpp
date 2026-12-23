@@ -46,6 +46,13 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("text is joined whole"), Picks(TEXT("(return (if (== (+ \"Crate_\" 3 \"_top\") \"Crate_3_top\") 1 0))")), 1.0);
     TestEqual(TEXT("and lists"), Picks(TEXT("(let xs (+ (list 1) (list 2 3) (list 4)))\n(return xs.3)")), 4.0);
     TestEqual(TEXT("(nth list i) reads by a number made as it runs"), Picks(TEXT("(let xs (list 5 6 7))\n(let i (+ 1 1))\n(return (nth xs i))")), 7.0);
+    TestEqual(TEXT("(len list) counts it, and the characters of a text"), Picks(TEXT("(return (+ (len (list 5 6 7)) (len \"door\") (len (list))))")), 7.0);
+    TestEqual(TEXT("but no number"), Picks(TEXT("(return (len 5))")), -1.0);
+    TestEqual(TEXT("and says so"), Code, FString(TEXT("SCRIPT_TYPE")));
+    // One reply gives a place as a list, another as x, y and z: a script reads both by name.
+    TestEqual(TEXT("a place and a turn given as lists are read by name"),
+              Picks(TEXT("(let at (obj :place (list 10 20 30) :turn (list 1 2 3)))\n(return (+ at.place.x at.place.z at.turn.yaw))")), 42.0);
+    TestEqual(TEXT("a list of something else is not"), Picks(TEXT("(let at (list \"a\" \"b\"))\n(return at.x)")), -1.0);
     TestEqual(TEXT("names that differ in case alone are two"), Picks(TEXT("(let T 5)\n(let t 7)\n(return (- T t))")), -2.0);
     TestEqual(TEXT("one written in the other case is found all the same"), Picks(TEXT("(let Speed 4)\n(return speed)")), 4.0);
     // One script that tries settings: what an item takes goes before its value, bound for that item alone.

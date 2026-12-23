@@ -1,7 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// What a script (McpScript.h) makes of several values: an operator over all its operands, (range n), (range from to) and
-// (nth list i); and of a run, for its reply: the calls it made and what its names held where it stopped.
+// What a script (McpScript.h) reads of a value, and makes of several: a path into one, an operator over all its operands,
+// (range n), (range from to), (nth list i) and (len list); and of a run, for its reply: the calls it made and what its names held where it stopped.
 
 #include "Domains/Scripts/McpScript.h"
 
@@ -22,6 +22,20 @@ bool IsPlain(const TSharedPtr<FJsonValue>& Value)
     }
     const TArray<TSharedPtr<FJsonValue>>& Items = Value->AsArray();
     return Items.Num() > 0 && Items.Num() <= 4 && !Items.ContainsByPredicate([&IsNumber](const TSharedPtr<FJsonValue>& Each) { return !IsNumber(Each); });
+}
+
+// The place of .x or .yaw in a list of up to four numbers: one reply gives a place or a turn as a list, another by name.
+int32 PartOfPlace(const TSharedPtr<FJsonValue>& Value, const FString& Part)
+{
+    const TCHAR* const Names[][2] = {{TEXT("x"), TEXT("pitch")}, {TEXT("y"), TEXT("yaw")}, {TEXT("z"), TEXT("roll")}, {TEXT("w"), TEXT("w")}};
+    for (int32 At = 0; At < UE_ARRAY_COUNT(Names) && IsPlain(Value); ++At)
+    {
+        if (Part == Names[At][0] || Part == Names[At][1])
+        {
+            return At;
+        }
+    }
+    return INDEX_NONE;
 }
 } // namespace ScriptListParts
 
@@ -68,6 +82,65 @@ const TSharedPtr<FJsonValue>* Named(const FNames& Names, const FString& Name)
         }
     }
     return Alike;
+}
+
+TSharedPtr<FJsonValue> ReadPath(const FString& Path, const FNames& Names, FString& OutError)
+{
+    TArray<FString> Parts;
+    Path.ParseIntoArray(Parts, TEXT("."));
+    const TSharedPtr<FJsonValue>* Root = Parts.Num() > 0 ? Named(Names, Parts[0]) : nullptr;
+    if (!Root)
+    {
+        OutError = FString::Printf(TEXT("%s is not bound."), *Path);
+        return nullptr;
+    }
+    TSharedPtr<FJsonValue> At = *Root;
+    TSharedPtr<FJsonObject> Outer; // the object At was read from
+    for (int32 Step = 1; Step < Parts.Num(); ++Step)
+    {
+        const FString& Part = Parts[Step];
+        TSharedPtr<FJsonValue> Next;
+        if (At.IsValid() && At->Type == EJson::Array)
+        {
+            const TArray<TSharedPtr<FJsonValue>>& Items = At->AsArray();
+            const int32 Index = Part.IsNumeric() ? FCString::Atoi(*Part) : ScriptListParts::PartOfPlace(At, Part);
+            Next = Items.IsValidIndex(Index) ? Items[Index] : nullptr;
+        }
+        else if (At.IsValid() && At->Type == EJson::Object)
+        {
+            // Wherever its contract puts a field: one a capability does not declare is folded under details, and one it
+            // comes to declare moves out of there. A path that names either place finds the other.
+            const TSharedPtr<FJsonObject> Own = At->AsObject();
+            const TSharedPtr<FJsonObject>* Folded = nullptr;
+            Next = Own->TryGetField(Part);
+            if (!Next.IsValid() && Own->TryGetObjectField(TEXT("details"), Folded)) Next = (*Folded)->TryGetField(Part);
+            if (!Next.IsValid() && Outer.IsValid() && Parts[Step - 1] == TEXT("details")) Next = Outer->TryGetField(Part);
+            if (!Next.IsValid() && Part == TEXT("details") && Step + 1 < Parts.Num()) Next = At;
+            Outer = Own;
+        }
+        if (!Next.IsValid())
+        {
+            TArray<FString> Fields;
+            if (At.IsValid() && At->Type == EJson::Object)
+            {
+                // What details folds is read by its own name too, so it is named here.
+                const TSharedPtr<FJsonObject>* Folded = nullptr;
+                for (const auto& Field : At->AsObject()->Values) Fields.Emplace(*Field.Key);
+                if (At->AsObject()->TryGetObjectField(TEXT("details"), Folded))
+                    for (const auto& Field : (*Folded)->Values) Fields.AddUnique(FString(*Field.Key));
+                Fields.Sort();
+            }
+            OutError = FString::Printf(TEXT("%s has no %s%s"), *FString::Join(TArray<FString>(Parts.GetData(), Step), TEXT(".")), *Part,
+                                       Fields.Num() > 0 ? *FString::Printf(TEXT("; it has: %s."), *FString::Join(Fields, TEXT(", ")))
+                                       : At.IsValid() && At->Type == EJson::Array
+                                           ? At->AsArray().Num() == 0 ? TEXT(": the list is empty, what it was read from found nothing. (if list ...) asks that first.")
+                                                                      : *FString::Printf(TEXT(" (a list of %d)."), At->AsArray().Num())
+                                           : TEXT("."));
+            return nullptr;
+        }
+        At = Next;
+    }
+    return At;
 }
 
 TSharedPtr<FJsonObject> PlainValues(const FNames& Names)
@@ -169,6 +242,16 @@ bool FRunner::Nth(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJso
                                                            : FString(TEXT("(nth list i) takes a list and a whole number.")));
     }
     Out = Args[0]->AsArray()[static_cast<int32>(At)];
+    return true;
+}
+
+bool FRunner::Len(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out)
+{
+    if (Args[0]->Type != EJson::Array && Args[0]->Type != EJson::String)
+    {
+        return Fail(Expr.Line, TEXT("SCRIPT_TYPE"), TEXT("(len list) counts the items of a list, or the characters of a text."));
+    }
+    Out = MakeShared<FJsonValueNumber>(Args[0]->Type == EJson::Array ? Args[0]->AsArray().Num() : Args[0]->AsString().Len());
     return true;
 }
 } // namespace McpScript

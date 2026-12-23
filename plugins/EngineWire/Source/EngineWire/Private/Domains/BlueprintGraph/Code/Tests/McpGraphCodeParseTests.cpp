@@ -49,6 +49,16 @@ bool FMcpGraphCodeParseTest::RunTest(const FString& Parameters)
     const TArray<FSExpr> Case = Parse(TEXT("(switch int 1\n  (:1 (Development|PrintString \"one\")) ; n1a2b3c\n  (:2\n    (f)))"), Error);
     TestTrue(TEXT("an id beside a case on one line is its statement's"), Case.Num() == 1 && Case[0].Items.Num() == 5 && Case[0].Items[3].Tag.IsEmpty()
              && Case[0].Items[3].Items.Num() == 2 && Case[0].Items[3].Items[1].Tag == TEXT("n1a2b3c"));
+    // Escaped once more than meant, as a model writes JSON by hand: all in one line, its breaks and its quotes with a backslash.
+    const TCHAR* const Meant = TEXT("(event A ; n1a2b3c\n  (Print \"one\\ntwo; say \\\"hi\\\"\"))\n(event B)");
+    TestEqual(TEXT("line breaks written as \\n are line breaks, but in a text"),
+              AsMeant(TEXT("(event A ; n1a2b3c\\n  (Print \"one\\ntwo; say \\\"hi\\\"\"))\\n(event B)")), FString(Meant));
+    TestEqual(TEXT("and with its quotes escaped too, one level comes off all of it"),
+              AsMeant(TEXT("(event A ; n1a2b3c\\n  (Print \\\"one\\\\ntwo; say \\\\\\\"hi\\\\\\\"\\\"))\\n(event B)")), FString(Meant));
+    TestEqual(TEXT("a text with real line breaks is left as it is"), AsMeant(TEXT("(a \\n)\n(b)")), FString(TEXT("(a \\n)\n(b)")));
+    TestEqual(TEXT("and one line without any"), AsMeant(TEXT("(Print \"a\\nb\")")), FString(TEXT("(Print \"a\\nb\")")));
+    const TArray<FSExpr> Both = Parse(TEXT("(event A ; n1a2b3c\\n  (f))\\n(event B)"), Error);
+    TestTrue(TEXT("it parses, each statement with its id"), Both.Num() == 2 && Both[0].Tag == TEXT("n1a2b3c") && Both[0].Items.Num() == 3);
     TestTrue(TEXT("two top-level forms, comment lines skipped"), Parse(TEXT("; only a comment\n(event A)\n(event B)"), Error).Num() == 2);
     TestTrue(TEXT("an unclosed paren is refused"), Parse(TEXT("(event A"), Error).Num() == 0 && Error == TEXT("Line 1: unclosed parenthesis"));
     TestTrue(TEXT("a stray close paren is refused"), Parse(TEXT(")"), Error).Num() == 0 && Error == TEXT("Line 1: unexpected )"));

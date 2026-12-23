@@ -256,7 +256,7 @@ bool ParseSExpr(const FString& Text, TArray<FSExpr>& OutForms, FString& OutError
 {
     TArray<ParseParts::FToken> Tokens;
     TMap<int32, FString> Tags;
-    if (!ParseParts::Tokenize(Text, Tokens, Tags, OutError))
+    if (!ParseParts::Tokenize(AsMeant(Text), Tokens, Tags, OutError))
     {
         return false;
     }

@@ -33,7 +33,7 @@ struct FNameKeys : TDefaultMapKeyFuncs<FString, TSharedPtr<FJsonValue>, false>
 using FNames = TMap<FString, TSharedPtr<FJsonValue>, FDefaultSetAllocator, FNameKeys>;
 
 constexpr int32 MaxWarnings = 50; // the warnings a script's reply keeps
-constexpr double MaxDeadlineMs = 120000.0; // a call still open after 27 s is answered with its task (McpNativeTransportKeepalive.cpp)
+constexpr double MaxDeadlineMs = 600000.0; // a call still open after 27 s is answered with its task (McpNativeTransportKeepalive.cpp)
 constexpr int32 MaxValueNodes = 1000000; // the items one value holds: 16 characters of text count as one, a value used twice twice
 
 // One call the script made, for the reply.
@@ -62,6 +62,8 @@ bool IsCall(const McpGraphCode::FSExpr& Form);
 bool IsOperator(const McpGraphCode::FSExpr& Form);
 /** What Name is bound to: the name as written, else the only one that differs from it in case alone; null when none is. */
 const TSharedPtr<FJsonValue>* Named(const FNames& Names, const FString& Name);
+/** What a dotted path (name.field.0.field, place.x) reads out of Names, null with OutError when it leads nowhere (McpScriptLists.cpp). */
+TSharedPtr<FJsonValue> ReadPath(const FString& Path, const FNames& Names, FString& OutError);
 /** A literal, null, or a name with a dotted path into it (name.field.0.field), as JSON. */
 bool EvalAtom(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out, FString& OutError);
 /** Op on two values: == and != on anything (by value), + also on text and on two lists (joined), the rest on numbers;
@@ -180,6 +182,7 @@ private:
     bool Fold(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out);
     bool Range(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out);
     bool Nth(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out);
+    bool Len(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out);
     // McpScriptCall.cpp: one capability call, its :param value pairs evaluated, validated, authorized and run in-process.
     bool Pairs(const McpGraphCode::FSExpr& Form, const FNames& Names, TSharedPtr<FJsonObject>& Out);
     bool Call(const McpGraphCode::FSExpr& Form, const FNames& Names, TSharedPtr<FJsonValue>& Out);

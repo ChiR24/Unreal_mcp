@@ -71,63 +71,6 @@ FString Text(const TSharedPtr<FJsonValue>& Value)
     }
     return Value->Type == EJson::Boolean ? FString(Value->AsBool() ? TEXT("true") : TEXT("false")) : Value->AsString();
 }
-
-TSharedPtr<FJsonValue> ReadPath(const FString& Path, const FNames& Names, FString& OutError)
-{
-    TArray<FString> Parts;
-    Path.ParseIntoArray(Parts, TEXT("."));
-    const TSharedPtr<FJsonValue>* Root = Parts.Num() > 0 ? Named(Names, Parts[0]) : nullptr;
-    if (!Root)
-    {
-        OutError = FString::Printf(TEXT("%s is not bound."), *Path);
-        return nullptr;
-    }
-    TSharedPtr<FJsonValue> At = *Root;
-    TSharedPtr<FJsonObject> Outer; // the object At was read from
-    for (int32 Step = 1; Step < Parts.Num(); ++Step)
-    {
-        const FString& Part = Parts[Step];
-        TSharedPtr<FJsonValue> Next;
-        if (At.IsValid() && At->Type == EJson::Array && Part.IsNumeric())
-        {
-            const TArray<TSharedPtr<FJsonValue>>& Items = At->AsArray();
-            const int32 Index = FCString::Atoi(*Part);
-            Next = Items.IsValidIndex(Index) ? Items[Index] : nullptr;
-        }
-        else if (At.IsValid() && At->Type == EJson::Object)
-        {
-            // Wherever its contract puts a field: one a capability does not declare is folded under details, and one it
-            // comes to declare moves out of there. A path that names either place finds the other.
-            const TSharedPtr<FJsonObject> Own = At->AsObject();
-            const TSharedPtr<FJsonObject>* Folded = nullptr;
-            Next = Own->TryGetField(Part);
-            if (!Next.IsValid() && Own->TryGetObjectField(TEXT("details"), Folded)) Next = (*Folded)->TryGetField(Part);
-            if (!Next.IsValid() && Outer.IsValid() && Parts[Step - 1] == TEXT("details")) Next = Outer->TryGetField(Part);
-            if (!Next.IsValid() && Part == TEXT("details") && Step + 1 < Parts.Num()) Next = At;
-            Outer = Own;
-        }
-        if (!Next.IsValid())
-        {
-            TArray<FString> Fields;
-            if (At.IsValid() && At->Type == EJson::Object)
-            {
-                // What details folds is read by its own name too, so it is named here.
-                const TSharedPtr<FJsonObject>* Folded = nullptr;
-                for (const auto& Field : At->AsObject()->Values) Fields.Emplace(*Field.Key);
-                if (At->AsObject()->TryGetObjectField(TEXT("details"), Folded))
-                    for (const auto& Field : (*Folded)->Values) Fields.AddUnique(FString(*Field.Key));
-                Fields.Sort();
-            }
-            OutError = FString::Printf(TEXT("%s has no %s%s"), *FString::Join(TArray<FString>(Parts.GetData(), Step), TEXT(".")), *Part,
-                                       Fields.Num() > 0 ? *FString::Printf(TEXT("; it has: %s."), *FString::Join(Fields, TEXT(", ")))
-                                       : At.IsValid() && At->Type == EJson::Array
-                                           ? *FString::Printf(TEXT(" (a list of %d)."), At->AsArray().Num()) : TEXT("."));
-            return nullptr;
-        }
-        At = Next;
-    }
-    return At;
-}
 } // namespace ScriptValueParts
 
 bool HeadIs(const McpGraphCode::FSExpr& Form, const TCHAR* Word)
@@ -175,7 +118,7 @@ bool EvalAtom(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<
             Out = MakeShared<FJsonValueNull>();
             return true;
         }
-        Out = ScriptValueParts::ReadPath(Expr.Text, Names, OutError);
+        Out = ReadPath(Expr.Text, Names, OutError);
         return Out.IsValid();
     default:
         OutError = TEXT("a value is a literal, null, a name or a path into one.");

@@ -39,6 +39,10 @@ FSExpr::EType NumberType(const FString& Atom);
 /** A node id as read_graph_as_code prints it: n and 6 or more hex digits. */
 bool IsNodeTag(const FString& Word);
 
-/** The top-level forms of Text; false with OutError (and the line) on an unterminated string or unbalanced parens. */
+/** Text without the one escape too many of a text written all in one line, its line breaks as \n (Edits/McpGraphCodeAsMeant.cpp);
+ *  any other as it is. */
+FString AsMeant(const FString& Text);
+
+/** The top-level forms of Text, read AsMeant; false with OutError (and the line) on an unterminated string or unbalanced parens. */
 bool ParseSExpr(const FString& Text, TArray<FSExpr>& OutForms, FString& OutError);
 } // namespace McpGraphCode
