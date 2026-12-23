@@ -28,6 +28,9 @@ bool Begin(FVoice& Voice, FString& OutError)
     static uint64 NextInstance = 0x4D63705265000000ull; // ids of our own, apart from the mixer's sound instances
     Params.InstanceID = ++NextInstance;
     Params.GraphName = Sound->GetName();
+    // As the engine does before it plays a sound: one nobody has played since the editor started has no graph registered
+    // yet, so a healthy sound was reported as one that makes no generator.
+    Sound->InitResources();
     Voice.Generator = Sound->CreateSoundGenerator(Params, TArray<FAudioParameter>(Voice.Job.Parameters));
     if (!Voice.Generator.IsValid())
     {

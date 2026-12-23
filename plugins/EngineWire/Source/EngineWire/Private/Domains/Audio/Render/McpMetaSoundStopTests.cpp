@@ -57,6 +57,7 @@ bool FMcpMetaSoundRenderStopTest::RunTest(const FString& Parameters)
         {
             return false;
         }
+        Probe->UnregisterGraphWithFrontend(); // as a sound is that nobody has played since the editor started
         McpMetaSoundRender::FJob Job = McpModalGraph::Job(*Probe, 48000.0, 0.3);
         Job.bDiscard = true;
         Job.bOneShot = I == 0;
