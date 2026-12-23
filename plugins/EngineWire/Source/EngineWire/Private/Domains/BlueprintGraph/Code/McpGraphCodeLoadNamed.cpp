@@ -221,6 +221,9 @@ UEdGraphNode* MakeOffered(UBlueprint* Blueprint, UEdGraph* Graph, const TArray<F
     }
     OutWhy = Offered.Num() > 0 ? FString::Printf(TEXT("the menu of graph %s has no %s; it offers %s."), *Graph->GetName(), *TypeId, *FString::Join(Offered, TEXT(", ")))
                                : FString::Printf(TEXT("the menu of graph %s has no node %s (a type id is Category|Title, spaces removed, as read_graph_as_code prints it)."), *Graph->GetName(), *TypeId);
+    // The finder reads what the engine's own menu search does, a function's keywords too: Sqrt is found by square root.
+    OutWhy += Offered.Num() > 0 || TypeId.StartsWith(TEXT("AddEvent|")) || TypeId.StartsWith(TEXT("Variables|")) ? FString()
+        : FString::Printf(TEXT(" Find a function by what it does: manage_blueprint inspect_graph with info functions and words \"%s\"."), *FName::NameToDisplayString(TypeId.RightChop(TypeId.Find(TEXT("|"), ESearchCase::CaseSensitive, ESearchDir::FromEnd) + 1), false));
     return nullptr;
 }
 

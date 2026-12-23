@@ -151,6 +151,8 @@ bool FMcpGraphCodeLooseNamesTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("and keeps its body"), Then && Then->LinkedTo.Num() == 1);
     Refused(TEXT("a title several nodes have is not guessed"), TEXT("(event Custom|Several\n  (Development|PrintString (Utilities|String|Length \"abc\")))"),
             TEXT("it offers"));
+    Refused(TEXT("a title no node has points at the finder, in words"), TEXT("(event Custom|Root\n  (Variables|Default|SetK (Math|Float|SquareRoot 4.0)))"),
+            TEXT("words \"Square Root\""));
     Refused(TEXT("a call without its target says what it acts on"), TEXT("(event Custom|NoTarget\n  (Class|PlayerController|SetViewTargetwithBlend \"Seat\"))"),
             TEXT("acts on a PlayerController"));
     Refused(TEXT("a formula says what it cannot call"), TEXT("(event Custom|Formula\n  (Variables|Default|SetK (|FMax(K,2.0))))"), TEXT("try Max"));
