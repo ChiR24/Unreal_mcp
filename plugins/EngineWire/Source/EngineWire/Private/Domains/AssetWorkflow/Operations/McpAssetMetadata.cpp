@@ -169,7 +169,8 @@ bool UEngineWireSubsystem::HandleSetMetadata(
 
   TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
   Resp->SetStringField(TEXT("assetPath"), SafeAssetPath);
-  Resp->SetNumberField(TEXT("updatedKeys"), UpdatedCount);
+  // set_tags sends its tags on as entries: its reply counts them under the name its contract gives.
+  Resp->SetNumberField(Payload->HasField(TEXT("tags")) ? TEXT("appliedTags") : TEXT("updatedKeys"), UpdatedCount);
 
   // Add verification data
   McpHandlerUtils::AddVerification(Resp, Asset);
