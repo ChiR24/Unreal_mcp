@@ -91,7 +91,7 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentTransform(
     if (bScales) { Defaults.Capture(TEXT("RelativeScale3D")); }
     if (McpPropertyCdoComponents::ReachesOutsideCaller(Defaults.Followers())) {
       CreatedOverride.Rollback();
-      return McpSCSHandlers::SCSFail(Result, McpPropertyCdoComponents::OutsideCopiesRefusal, McpAuthorizationCodes::PathNotPermitted);
+      return McpSCSHandlers::SCSFail(Result, McpPropertyCdoComponents::OutsidePlacedCopiesRefusal, McpAuthorizationCodes::PathNotPermitted);
     }
     SceneComp->Modify();
     // Each changed field by its own setter, which leaves the others exactly as they were (a whole transform rebuilt the

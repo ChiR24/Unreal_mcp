@@ -65,21 +65,11 @@ bool HandleStructAnalysisRecompile(UEngineWireSubsystem& Bridge, const FString& 
         return true;
     }
 
-    // Recompiling a struct rebuilds and saves everything that uses it: a path-restricted caller may only when all of
-    // that lies inside its prefixes, or a Blueprint elsewhere is rebuilt on its behalf. Checked before anything changes;
-    // the user elsewhere is not named, as the usage listing does not name it either.
-    bool bOutside = false;
-    const auto NoteOutside = [&bOutside](const UObject* User)
+    // Recompiling a struct rebuilds and saves everything that uses it: a caller held to paths may only when all of that
+    // lies inside them, or a Blueprint elsewhere is rebuilt on its behalf. Checked before anything changes, by the check
+    // every struct edit makes; the user elsewhere is not named, as the usage listing does not name it either.
+    if (RefuseStructEditReachingOutside(Bridge, RequestId, RequestingSocket, S))
     {
-        bOutside |= User && !McpCapabilityPrincipal::ActiveRequestPermitsObject(User);
-    };
-    ForEachReferencingAsset(S, [&NoteOutside](UObject* Asset) { NoteOutside(Asset); });
-    ForEachReferencingBlueprint(S, [&NoteOutside](UBlueprint* BP) { NoteOutside(BP); });
-    if (bOutside)
-    {
-        Bridge.SendAutomationError(RequestingSocket, RequestId,
-            TEXT("An asset that uses this struct lies outside the caller's allowed paths; nothing was recompiled."),
-            TEXT("PATH_NOT_PERMITTED"));
         return true;
     }
 

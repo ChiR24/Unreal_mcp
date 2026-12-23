@@ -8,7 +8,7 @@ bool HandleStructAssetAction_Refresh(UEngineWireSubsystem& Bridge, const FString
     if (Lower == TEXT("refresh_struct_dependencies"))
     {
         const FString StructPath = GetJsonStringField(Payload, TEXT("structPath"));
-        UUserDefinedStruct* S = LoadStructOrReply(Bridge, RequestId, RequestingSocket, StructPath);
+        UUserDefinedStruct* S = LoadStructForEditOrReply(Bridge, RequestId, RequestingSocket, StructPath);
         if (!S)
         {
             return true;

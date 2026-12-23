@@ -66,14 +66,36 @@ bool Scripted(const FString& Package)
     return Package.StartsWith(TEXT("/Script/")) || Package.StartsWith(TEXT("/Memory/"));
 }
 
-// The package of an object a level actor uses, when it is content (not native, not transient).
+// The package of an object a level actor uses, when it is content (not native, not transient) the caller may be told of:
+// a caller held to paths gets no uses fact naming another team's package (its Blueprint, mesh or material on an actor of
+// the caller's own level), so no fact, count or finding of its audit names that package or moves when that team changes
+// or deletes it, as PackageFacts leaves out a reference to one. A caller held to no paths gets every use.
 void Use(TSet<FString>& Uses, const UObject* Object)
 {
     const FString Package = Object ? Object->GetOutermost()->GetName() : FString();
-    if (!Package.IsEmpty() && !Package.StartsWith(TEXT("/Script/")) && !Package.StartsWith(TEXT("/Temp/")) && !Package.StartsWith(TEXT("/Memory/")))
+    if (!Package.IsEmpty() && !Package.StartsWith(TEXT("/Script/")) && !Package.StartsWith(TEXT("/Temp/")) && !Package.StartsWith(TEXT("/Memory/")) &&
+        McpHandlerUtils::HeldPackage(Package))
     {
         Uses.Add(Package);
     }
+}
+
+// The short name of the class an actor's fact gives: its own, or for a class in another team's package (a Blueprint of
+// theirs placed in the caller's level) the nearest class above it the caller may be told of, a native one at the latest.
+FString AuditToldClass(const UClass* Class)
+{
+    while (Class && Class->GetSuperClass() && !McpHandlerUtils::HeldPackage(Class->GetOutermost()->GetName()))
+    {
+        Class = Class->GetSuperClass();
+    }
+    return Class ? Class->GetName() : FString();
+}
+
+// Whether a class path from the registry (an asset's class, a Blueprint's parent) names a class the caller may be told
+// of; a bare class name (UE 5.0's asset class) names no package to judge.
+bool AuditToldClassPath(const FString& Path)
+{
+    return !Path.StartsWith(TEXT("/")) || McpHandlerUtils::HeldPackage(FPackageName::ObjectPathToPackageName(Path));
 }
 } // namespace
 
@@ -81,7 +103,7 @@ bool UnderExportedRoots(const FScope& Scope, const FString& Package)
 {
     if (!McpHandlerUtils::HeldPackage(Package))
     {
-        return false; // another team's package is never the caller's own, nor a target (PackageFacts counts it present)
+        return false; // another team's package is never the caller's own, nor a target (PackageFacts leaves it out)
     }
     if (Under(Package, TEXT("/Game")))
     {
@@ -126,12 +148,18 @@ void PackageFacts(IAssetRegistry& Registry, FName Package, const FScope& Scope, 
     if (bInScope) Add(Out, TEXT("asset"), Name);
     for (const FAssetData& Asset : Assets)
     {
-        const FString Class = ShortClass(MCP_ASSET_DATA_GET_CLASS_PATH(Asset));
-        Add(Out, TEXT("cls"), Name, Class);
+        // An asset's class or Blueprint parent in another team's package is no fact for a caller held to paths: it names
+        // that package.
+        const FString ClassPath = MCP_ASSET_DATA_GET_CLASS_PATH(Asset);
+        const FString Class = ShortClass(ClassPath);
+        if (AuditToldClassPath(ClassPath)) Add(Out, TEXT("cls"), Name, Class);
         if (Class == TEXT("World")) Add(Out, TEXT("map"), Name);
         if (Asset.IsRedirector()) Add(Out, TEXT("redirector"), Name);
         FString Parent;
-        if (Asset.GetTagValue(FName(TEXT("ParentClass")), Parent) && !Parent.IsEmpty()) Add(Out, TEXT("parent"), Name, ParentPath(Parent));
+        if (Asset.GetTagValue(FName(TEXT("ParentClass")), Parent) && !Parent.IsEmpty() && AuditToldClassPath(ParentPath(Parent)))
+        {
+            Add(Out, TEXT("parent"), Name, ParentPath(Parent));
+        }
     }
     for (const bool bHard : {true, false})
     {
@@ -203,7 +231,7 @@ void LevelFacts(UWorld* World, TArray<McpDatalog::FAtomText>& Out)
         // The open world's actors the caller may reach: another team's streamed sublevel or level instance is not its own.
         if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)) continue;
         const FString Label = It->GetActorLabel();
-        Add(Out, TEXT("actor"), Label, It->GetClass()->GetName());
+        Add(Out, TEXT("actor"), Label, AuditToldClass(It->GetClass()));
         for (const FName& Tag : It->Tags) Add(Out, TEXT("tag"), Label, Tag.ToString());
         TSet<FString> Uses;
         Use(Uses, It->GetClass()); // a Blueprint actor uses its Blueprint's package

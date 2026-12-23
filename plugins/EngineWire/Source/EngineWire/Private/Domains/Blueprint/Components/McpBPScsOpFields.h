@@ -46,4 +46,35 @@ inline bool ScsOpHasEdits(const TSharedPtr<FJsonObject> &Op)
   return (Transform.IsValid() && !Transform->IsNull()) || bProperties || !ScsOpMeshPath(Op).IsEmpty() ||
          !ScsOpMaterialPath(Op).IsEmpty();
 }
+
+/**
+ * True when an add of a new component sets values on it after the compile that adds it: a placement (`transform`, or
+ * location, rotation or scale on the operation itself) or a property bag that sets something. By then every placed
+ * copy of the Blueprint has the component and follows those values, so they are written to each copy, a copy placed in
+ * another team's level too. A mesh or material is set on the new template before that compile, by add_scs_component and
+ * a modify_scs add alike: each copy takes it as it is rebuilt, the class's change, and nothing is written to a copy.
+ * The one reading both routes ask before they add (PlacedOutsideCaller).
+ */
+inline bool ScsAddSetsPlacedValues(const TSharedPtr<FJsonObject> &Op)
+{
+  const auto Given = [&Op](const TCHAR *Key)
+  {
+    const TSharedPtr<FJsonValue> Value = Op->TryGetField(Key);
+    return Value.IsValid() && !Value->IsNull();
+  };
+  const TSharedPtr<FJsonValue> Properties = Op->TryGetField(TEXT("properties"));
+  return Given(TEXT("transform")) || Given(TEXT("location")) || Given(TEXT("rotation")) || Given(TEXT("scale")) ||
+         (Properties.IsValid() && Properties->Type == EJson::Object && Properties->AsObject()->Values.Num() > 0);
+}
+
+/** A copy of Op without its mesh and material, under every spelling ScsOpMeshPath and ScsOpMaterialPath read. */
+inline TSharedPtr<FJsonObject> ScsOpWithoutAssets(const TSharedPtr<FJsonObject> &Op)
+{
+  const TSharedPtr<FJsonObject> Rest = MakeShared<FJsonObject>(*Op);
+  for (const TCHAR *Key : {TEXT("meshPath"), TEXT("mesh_path"), TEXT("staticMesh"), TEXT("materialPath"), TEXT("material_path")})
+  {
+    Rest->RemoveField(Key);
+  }
+  return Rest;
+}
 }

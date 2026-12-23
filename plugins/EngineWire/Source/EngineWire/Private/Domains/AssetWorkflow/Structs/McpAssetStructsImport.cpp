@@ -60,7 +60,7 @@ bool HandleStructImportActions(UEngineWireSubsystem& Bridge, const FString& Requ
 
         if (!StructPath.IsEmpty())
         {
-            S = LoadStructOrReply(Bridge, RequestId, RequestingSocket, StructPath);
+            S = LoadStructForEditOrReply(Bridge, RequestId, RequestingSocket, StructPath);
             if (!S)
             {
                 return true;

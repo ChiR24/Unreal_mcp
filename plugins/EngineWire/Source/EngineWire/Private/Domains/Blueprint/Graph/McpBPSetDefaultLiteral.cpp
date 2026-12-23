@@ -129,7 +129,7 @@ bool HandleBlueprintSetDefaultLiteral(const FBlueprintActionContext &Context) {
     Property->DestroyValue(OldValue);
     FMemory::Free(OldValue);
     if (McpPropertyCdoComponents::ReachesOutsideCaller(Followers)) {
-      Bridge.SendAutomationError(RequestingSocket, RequestId, McpPropertyCdoComponents::OutsideCopiesRefusal,
+      Bridge.SendAutomationError(RequestingSocket, RequestId, McpPropertyCdoComponents::OutsidePlacedCopiesRefusal,
                                  McpAuthorizationCodes::PathNotPermitted);
       return true;
     }

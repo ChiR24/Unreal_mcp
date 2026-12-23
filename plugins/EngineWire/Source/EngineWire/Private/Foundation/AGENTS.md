@@ -114,9 +114,10 @@ Every domain that touches properties funnels through it.
   engine's own (a struct's export text or JSON, a container element, a soft path), following a redirector's chain;
   references are counted per slot, so a second slot taking one the value already held is judged.
 - `HandlerUtils/McpHandlerUtilsWorlds.h`: the editor's worlds as the active caller may see them (`HeldWorld` judges a
-  world by its map through `ActiveRequestPermitsObject` and counts a level it withholds, never a preview world;
-  `GetEditorWorldUnheld` and `GetAllLevelActorsUnheld` are for bookkeeping and safety checks only, their users listed
-  in a contract test); a handler that only asks whether a game runs uses `IsPlaySessionRunning`, never the worlds;
+  world by its map through `ActiveRequestPermitsObject` and counts a level it withholds, never a preview or a
+  probe's world; `GetEditorWorldUnheld` and `GetAllLevelActorsUnheld` are for bookkeeping and safety checks only,
+  their users listed in a contract test); a handler that only asks whether a game runs uses `IsPlaySessionRunning`,
+  never the worlds;
   an actor is judged by its own level, not its world (a sublevel's actors live in the persistent world);
   `EditorWindowsWithheld` keeps the editor's own windows from a path-restricted caller. `Core/Security/McpWriteBarrier`
   notes a request that was not given one and its reply says why (`ExplainWithheld`).
