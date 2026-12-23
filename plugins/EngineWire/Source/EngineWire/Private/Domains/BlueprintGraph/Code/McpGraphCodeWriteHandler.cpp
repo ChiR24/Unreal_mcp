@@ -159,7 +159,7 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
     LoadBlueprintsNamedIn(Forms);
     const McpBlueprintBehaviour::FSnapshot Before = McpBlueprintBehaviour::TakeSnapshot(Blueprint);
     // After the snapshot: a dirty Blueprint compiles there, and spawners gathered before name its old skeleton's members
-    // (BuildForms gathers them again for the same reason after making a custom event).
+    // (FollowMenu reads the Blueprint's own again for the same reason).
     TArray<FMenuEntry> Candidates = MenuCandidates(Titles);
     TMap<UEdGraphNode*, int32> Made;
     TArray<TSharedPtr<FJsonValue>> FormRows;

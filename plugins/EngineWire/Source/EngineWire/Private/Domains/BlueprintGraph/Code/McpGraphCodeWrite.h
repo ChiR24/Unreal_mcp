@@ -32,7 +32,7 @@ struct FFlow
 class FTranspiler
 {
 public:
-    /** InCandidates (MenuCandidates of InTitles) is kept up to date with the Blueprint's own members (FollowMenu). */
+    /** InCandidates (MenuCandidates of InTitles) loses the Blueprint's own members: FollowMenu reads those from the engine. */
     FTranspiler(UBlueprint* InBlueprint, UEdGraph* InGraph, TArray<FMenuEntry>& InCandidates, const TSet<FString>& InTitles)
         : Blueprint(InBlueprint), Graph(InGraph), Candidates(InCandidates), Titles(InTitles)
     {
@@ -56,7 +56,7 @@ public:
 
 private:
     /** Menu as the graph offers it now: taken anew once the engine lists other actions for the Blueprint
-     *  (McpGraphCodeWriteFedValues.cpp). */
+     *  (McpGraphCodeLoadNamed.cpp). */
     void FollowMenu();
 
     UBlueprint* Blueprint;
@@ -224,8 +224,8 @@ void ReadBack(UBlueprint* Blueprint, const TArray<FGraphPlan>& Plans, bool bCode
 TArray<TSharedPtr<FJsonValue>> RemovalRows(const TArray<FGraphPlan>& Plans);
 
 /** Plan's forms built into its graph: every entry, then the bodies, gotos, then each form laid out in columns at its entry (a
- *  made one below the graph). A custom event made regenerates the skeleton and gathers Candidates again, so its calls are on
- *  the menu of this plan and the next. Made gains every node with its line, FormRows a row per form; false with OutError
+ *  made one below the graph). A custom event made regenerates the skeleton, and FollowMenu then puts its calls on the menu
+ *  of this plan and the next. Made gains every node with its line, FormRows a row per form; false with OutError
  *  (McpGraphCodeWriteForm.cpp). */
 bool BuildForms(UBlueprint* Blueprint, const TArray<FSExpr>& Forms, TArray<FMenuEntry>& Candidates, const TSet<FString>& Titles,
                 FGraphPlan& Plan, TMap<UEdGraphNode*, int32>& Made, TArray<TSharedPtr<FJsonValue>>& FormRows, FString& OutError);

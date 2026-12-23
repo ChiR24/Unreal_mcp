@@ -11,6 +11,7 @@
 #include "BlueprintNodeSpawner.h"
 #include "EdGraph/EdGraph.h"
 #include "Engine/Blueprint.h"
+#include "Engine/World.h"
 #include "K2Node_ConstructObjectFromClass.h"
 #include "K2Node_Event.h"
 #include "K2Node_VariableGet.h"
@@ -58,6 +59,11 @@ FString MenuTitleKey(const FString& MenuId)
     return McpPlainKey(MenuId.FindLastChar(TEXT('|'), Bar) ? MenuId.Mid(Bar + 1) : MenuId);
 }
 
+UObject* MenuOwner(UBlueprint* Blueprint)
+{
+    return Blueprint->BlueprintType == BPTYPE_LevelScript ? static_cast<UObject*>(Blueprint->GetWorld()) : Blueprint;
+}
+
 // The title of the menu entry that makes the node, where the node's own list title is another: a node made from a class
 // names it (SpawnActor BP_Enemy), its entry does not (Spawn Actor from Class); a variable's node names the variable as
 // declared (Set bShowMouseCursor), its entry as the editor shows it (Set Show Mouse Cursor), found among its owner's
@@ -71,9 +77,9 @@ FString MenuTitleOf(const UK2Node* Node)
     const UK2Node_Variable* Variable = (Node->IsA<UK2Node_VariableGet>() || Node->IsA<UK2Node_VariableSet>()) ? Cast<UK2Node_Variable>(Node) : nullptr;
     const FProperty* Property = Variable ? Variable->GetPropertyForVariable() : nullptr;
     const UClass* Owner = Property ? Property->GetOwnerClass() : nullptr;
-    // A Blueprint's members are listed under the Blueprint, a native class's under the class.
-    const UBlueprint* OwnerBlueprint = Owner ? UBlueprint::GetBlueprintFromClass(Owner) : nullptr;
-    const UObject* Key = OwnerBlueprint ? static_cast<const UObject*>(OwnerBlueprint) : Owner;
+    // A Blueprint's members are listed under the Blueprint (a level's under its world), a native class's under the class.
+    UBlueprint* OwnerBlueprint = Owner ? UBlueprint::GetBlueprintFromClass(Owner) : nullptr;
+    const UObject* Key = OwnerBlueprint ? static_cast<const UObject*>(MenuOwner(OwnerBlueprint)) : Owner;
     const auto* Actions = Key ? FBlueprintActionDatabase::Get().GetAllActions().Find(FObjectKey(Key)) : nullptr;
     for (int32 At = 0; Actions && At < Actions->Num(); ++At)
     {

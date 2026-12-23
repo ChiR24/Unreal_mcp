@@ -5,8 +5,6 @@
 #include "Domains/BlueprintGraph/Code/McpGraphCodeWrite.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPActorBinding.h"
 
-#include "BlueprintActionDatabase.h"
-#include "BlueprintNodeSpawner.h"
 #include "EdGraph/EdGraph.h"
 #include "EdGraphSchema_K2.h"
 #include "Engine/Blueprint.h"
@@ -174,35 +172,6 @@ bool IsSelectOption(const UEdGraphPin* Pin)
 {
     const UK2Node_Select* Select = Pin ? Cast<UK2Node_Select>(Pin->GetOwningNode()) : nullptr;
     return Select && Pin->Direction == EGPD_Input && Pin != Select->GetIndexPin();
-}
-
-// A node that changes the Blueprint's members (a formula's graph, a return's pins, a new event) makes its skeleton anew, and
-// the engine lists other spawners for it at once. An entry taken before names a member of a class that is gone: the write
-// was refused ("no CallFunction|PathZ; it offers CallFunction|PathZ"), or the editor died in the engine's spawner.
-void FTranspiler::FollowMenu()
-{
-    const FBlueprintActionDatabase::FActionList* Own = FBlueprintActionDatabase::Get().GetAllActions().Find(FObjectKey(Blueprint));
-    const FObjectKey Now(Own && Own->Num() > 0 ? (*Own)[0] : nullptr);
-    if (bMenuTaken && Now == FirstOwn)
-    {
-        return;
-    }
-    FirstOwn = Now;
-    const auto IsOwn = [this](const FMenuEntry& Each) { return Each.Owner == Blueprint; };
-    if (!bMenuTaken)
-    {
-        bMenuTaken = true;
-        Candidates.RemoveAll(IsOwn);
-        Menu = MenuEntries(Blueprint, Graph, Candidates, Titles); // everybody else's, which no write here changes: asked once
-    }
-    TArray<FMenuEntry> Mine;
-    for (int32 At = 0; Own && At < Own->Num(); ++At)
-    {
-        Mine.Add(FMenuEntry{Blueprint, (*Own)[At], FString()});
-    }
-    Menu.RemoveAll(IsOwn);
-    Menu.Append(MenuEntries(Blueprint, Graph, Mine, Titles));
-    SortMenuEntries(Menu);
 }
 
 UEdGraphNode* MathFunction(UEdGraph* Graph, const FString& TypeId)
