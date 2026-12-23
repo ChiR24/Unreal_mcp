@@ -11,7 +11,8 @@
 
 // What each call of the project-file writer does with what it finds at the name: the expected file replaced, any other
 // refused and left as it is; a file made only where none is; a removal only of the file named; a read-only file refused
-// by every call that would change it; a read whole with its stamp. On Linux and Mac also: the file's access kept, a
+// by every call that would change it; whether a call would take a file told beforehand, nothing changed; a read whole with
+// its stamp. On Linux and Mac also: the file's access kept, a
 // first file's given as an ordinary create's, a file with two names written in place, a name holding no plain file
 // refused, a folder held by another write refused once the wait runs out, and so is a write that could not be named for
 // the editor's next start (one in place needs no name); a folder made for this user alone, and told from one others may
@@ -40,12 +41,16 @@ bool FMcpProjectFileOutcomeTest::RunTest(const FString&)
 	TestTrue(TEXT("the stamp it gives is the file read back"), McpReadProjectFile(File, Read, Stamp, Error) && Read == First && Stamp.bHashed && Stamp.Same(Written));
 	TestFalse(TEXT("not made again where one is"), McpReplaceProjectFile(File, Second, FMcpProjectFileStamp(), Again, Error));
 	TestTrue(TEXT("the file there stays"), Holds(File, First));
+	TestTrue(TEXT("whether a call would take it is told, nothing changed"), McpMayChangeProjectFile(File, Stamp, Error) &&
+		McpReadProjectFile(File, Read, Again, Error) && Again.Same(Stamp) && Read == First);
 	TestTrue(TEXT("the expected file is replaced"), McpReplaceProjectFile(File, Second, Stamp, Written, Error) && Holds(File, Second));
 	TestFalse(TEXT("a file no longer the one expected is not replaced"), McpReplaceProjectFile(File, Theirs, Stamp, Again, Error));
 	TestTrue(TEXT("it stays, and the refusal says so"), Holds(File, Second) && Error.Contains(TEXT("not the one expected")));
+	TestTrue(TEXT("nor would one be taken"), !McpMayChangeProjectFile(File, Stamp, Error) && Error.Contains(TEXT("not the one expected")));
 	TestFalse(TEXT("another file is not removed"), McpRemoveProjectFile(File, Stamp, Error));
 	TestTrue(TEXT("it stays, and the refusal says so"), Holds(File, Second) && Error.Contains(TEXT("not the one this call made")));
 	TestTrue(TEXT("the file named is removed"), McpRemoveProjectFile(File, Written, Error) && !FPaths::FileExists(File));
+	TestTrue(TEXT("and would not be taken now"), !McpMayChangeProjectFile(File, Written, Error) && Error.Contains(TEXT("not there")));
 	TestTrue(TEXT("a write puts its bytes whatever is there"), McpWriteProjectFile(File, First, Error) && McpWriteProjectFile(File, Second, Error) && Holds(File, Second));
 	TestFalse(TEXT("a file outside the project is refused"), McpWriteProjectFile(FPaths::ConvertRelativePathToFull(FPaths::RootDir()) / TEXT("Outside.bin"), First, Error));
 	TestTrue(TEXT("the refusal says why"), Error.Contains(TEXT("not a file inside the project")));
@@ -57,6 +62,7 @@ bool FMcpProjectFileOutcomeTest::RunTest(const FString&)
 	TestTrue(TEXT("the refusal says it could not be opened for writing"), Error.Contains(TEXT("could not be opened for writing")));
 	TestFalse(TEXT("nor replaced, though it is the file expected"), McpReplaceProjectFile(Locked, Second, Stamp, Written, Error));
 	TestTrue(TEXT("saying so"), Error.Contains(TEXT("could not be opened for writing")));
+	TestTrue(TEXT("told beforehand too"), !McpMayChangeProjectFile(Locked, Stamp, Error) && Error.Contains(TEXT("could not be opened for writing")));
 	TestFalse(TEXT("nor removed"), McpRemoveProjectFile(Locked, Stamp, Error));
 	TestTrue(TEXT("it stays the same file, read-only"), McpReadProjectFile(Locked, Read, Again, Error) && Read == First && Again.Same(Stamp) && Disk.IsReadOnly(*Locked));
 	TestTrue(TEXT("written once it is writable again"), Disk.SetReadOnly(*Locked, false) && McpWriteProjectFile(Locked, Second, Error) && Holds(Locked, Second));
@@ -91,6 +97,12 @@ bool FMcpProjectFileOutcomeTest::RunTest(const FString&)
 	TestFalse(TEXT("a write that makes a new file is refused"), McpWriteProjectFile(Folder / TEXT("Made.bin"), Second, Error));
 	chmod(TCHAR_TO_UTF8(*Registry), mode_t(Access));
 	TestTrue(TEXT("saying so, the file as it was"), Error.Contains(TEXT("could not be named in Saved/EngineWire/FileOps")) && Holds(Folder / TEXT("Made.bin"), First));
+	// So is a file in a folder that takes no new entries, and that is told beforehand.
+	const FString Closed = Folder / TEXT("Closed"), Inside = Closed / TEXT("In.bin");
+	TestTrue(TEXT("a file in a folder closed to new entries"), McpWriteProjectFile(Inside, First, Error) && McpReadProjectFile(Inside, Read, Stamp, Error) && chmod(TCHAR_TO_UTF8(*Closed), 0500) == 0);
+	TestTrue(TEXT("would not be taken"), !McpMayChangeProjectFile(Inside, Stamp, Error) && Error.Contains(TEXT("could not be made beside it")));
+	TestTrue(TEXT("nor is it, and it stays"), !McpReplaceProjectFile(Inside, Second, Stamp, Written, Error) && Error.Contains(TEXT("could not be made beside it")) && Holds(Inside, First));
+	TestTrue(TEXT("taken once the folder is open"), chmod(TCHAR_TO_UTF8(*Closed), 0700) == 0 && McpMayChangeProjectFile(Inside, Stamp, Error) && McpRemoveProjectFile(Inside, Stamp, Error) && rmdir(TCHAR_TO_UTF8(*Closed)) == 0);
 	const int32 Named = NamesIn(Registry).Num();
 	// A folder for copies of files others may not read.
 	TestTrue(TEXT("a folder of its own"), McpMakeOwnProjectFolder(Folder / TEXT("Own"), Error) && ModeOf(Folder / TEXT("Own")) == 0700);

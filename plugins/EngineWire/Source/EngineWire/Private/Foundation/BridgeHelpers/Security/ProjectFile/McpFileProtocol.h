@@ -91,10 +91,15 @@ extern thread_local int LockWaitMs;
 FReport Write(int Folder, const char* Leaf, const uint8_t* Bytes, size_t Size, EWant Want, const FIdentity& Expected, unsigned CreateMode, const FCaller& Caller = FCaller());
 // Removes Leaf only while it is Made.
 FReport Remove(int Folder, const char* Leaf, const FIdentity& Made, const FCaller& Caller = FCaller());
+// Whether a write over Leaf, or a removal of it, would be begun now: it is Expected, this user may write it, and the folder
+// takes an op folder. Nothing is changed. False with Report saying why.
+bool MayChange(int Folder, const char* Leaf, const FIdentity& Expected, FReport& Report);
 // Puts right what writers that stopped left in the folder (the editor's start). Written only when all of it was looked at.
 FReport Recover(int Folder);
 // A new folder at Name in Folder that only this user may enter (0700, no access list), open: -1 with errno otherwise.
 int MakeOwnFolder(int Folder, const char* Name);
+// Whether the folder open as Folder is this user's and only this user may write in it.
+bool IsOwnFolder(int Folder);
 // The identity of the plain file at Leaf (bHash: with its bytes' SHA-1, read steady); invalid when none.
 FIdentity IdentityAt(int Folder, const char* Leaf, bool bHash);
 // The same of the file open as File; bPlain false when it is not a plain file.

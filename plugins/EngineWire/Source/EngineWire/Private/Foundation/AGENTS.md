@@ -93,9 +93,11 @@ Every domain that touches properties funnels through it.
 - `BridgeHelpers/Security/McpProjectFileWrite.h`: the writer for a file saved in the project. `McpWriteProjectFile` /
   `McpWriteProjectText` write a file the caller placed; `McpReadProjectFile` reads one whole with its stamp;
   `McpReplaceProjectFile` writes only while the file there is the stamp given (or none is), `McpRemoveProjectFile`
-  removes only the file named. A link put on the way fails them, and so does a file this user may not write.
-  `McpMakeOwnProjectFolder` makes a folder only this user may enter and `McpIsOwnProjectFolder` tells one: ask it
-  before a file found in the project makes the editor act (a record read at startup). On Linux and Mac each is one
+  removes only the file named. A link put on the way fails them, and so does a file this user may not write; ask
+  `McpMayChangeProjectFile` for each of several files that must change together before the first one does.
+  `McpMakeOwnProjectFolder` makes a folder only this user may enter; `McpIsOwnProjectFolder` tells whether one is this
+  user's and only this user may write in it (others may still read it): ask it before a file found in the project makes
+  the editor act (a record read at startup). On Linux and Mac each is one
   protocol (`ProjectFile/McpFileProtocol.h`, the folder locked, new bytes staged in a folder of their own, the file
   there moved in beside them and checked, the new one put where none is); what an editor that stopped left is put
   right on the next write in that folder and at startup (`Saved/EngineWire/FileOps`, an entry made right before the

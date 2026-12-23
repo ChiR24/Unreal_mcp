@@ -223,6 +223,17 @@ FReport Remove(int Folder, const char* Leaf, const FIdentity& Made, const FCalle
 	return Report;
 }
 
+bool MayChange(int Folder, const char* Leaf, const FIdentity& Expected, FReport& Report)
+{
+	using namespace Detail;
+	const bool bLeaf = IsLeaf(Leaf);
+	if (!bLeaf) Refuse(Report, EOutcome::Failed, "it is not one name in its folder", EINVAL);
+	if (!bLeaf || !MayTake(Folder, Leaf, &Expected, NotExpected, Report)) return false;
+	const bool bTakes = faccessat(Folder, ".", W_OK | X_OK, 0) == 0;
+	if (!bTakes) Refuse(Report, EOutcome::Failed, "a folder for its new bytes could not be made beside it", errno);
+	return bTakes;
+}
+
 FIdentity IdentityOfFile(int File, bool bHash, bool* bPlain)
 {
 	return Detail::IdentityOf(File, bHash, bPlain);

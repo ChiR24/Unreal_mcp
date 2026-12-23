@@ -45,6 +45,8 @@ bool GoesWithHandle(HANDLE Handle)
 }
 
 const TCHAR* const MadeStays = TEXT(", and the file it had made there could not be removed");
+const TCHAR* const NotThere = TEXT("the expected file is not there");
+const TCHAR* const NotExpected = TEXT("the file there is not the one expected");
 
 // Root/Relative opened as asked; a file reached through a link (or a junction) is closed again (one this open made goes
 // with it) and nullptr given, OutWhy saying so. bMade: this open made the file, and with nullptr given, it is still there.
@@ -197,7 +199,7 @@ FString Replace(const FString& Root, const FString& Relative, TArrayView<const u
 	const DWORD Disposition = Expected.bValid ? DWORD(OPEN_EXISTING) : DWORD(CREATE_NEW);
 	const HANDLE Handle = OpenInside(Root, Relative, GENERIC_READ | GENERIC_WRITE, Expected.bValid ? FILE_SHARE_READ : 0, Disposition, Why, bMade);
 	bOutChanged = !Handle && bMade;
-	if (!Handle) return Why.IsEmpty() ? FString(TEXT("the expected file is not there")) : Why;
+	if (!Handle) return Why.IsEmpty() ? FString(NotThere) : Why;
 	TArray<uint8> Was;
 	FILETIME WasTime, Now;
 	const bool bExpected = !Expected.bValid || (ReadWhole(Handle, Was) && StampOf(Handle, &Was).Same(Expected) && GetFileTime(Handle, nullptr, nullptr, &WasTime));
@@ -206,8 +208,20 @@ FString Replace(const FString& Root, const FString& Relative, TArrayView<const u
 	// Not all written: a first file goes with the handle, one written over gets its bytes and its write time back through it.
 	bOutChanged = bExpected && !bWritten && !(bMade ? GoesWithHandle(Handle) : WriteThrough(Handle, Was, &WasTime, nullptr));
 	CloseHandle(Handle);
-	return !bExpected ? FString(TEXT("the file there is not the one expected")) : bWritten ? FString()
+	return !bExpected ? FString(NotExpected) : bWritten ? FString()
 		: FString(TEXT("the write failed")) + (!bOutChanged ? TEXT("") : bMade ? MadeStays : TEXT(", and the file there could not be put back as it was"));
+}
+
+FString MayChange(const FString& Root, const FString& Relative, const FMcpProjectFileStamp& Expected)
+{
+	FString Why;
+	bool bMade = false;
+	const HANDLE Handle = OpenInside(Root, Relative, GENERIC_READ | GENERIC_WRITE | DELETE, FILE_SHARE_READ, OPEN_EXISTING, Why, bMade);
+	if (!Handle) return Why.IsEmpty() ? FString(NotThere) : Why;
+	TArray<uint8> Was;
+	const bool bExpected = ReadWhole(Handle, Was) && StampOf(Handle, &Was).Same(Expected);
+	CloseHandle(Handle);
+	return bExpected ? FString() : FString(NotExpected);
 }
 
 FString MakeOwnFolder(const FString& Root, const FString& Relative)

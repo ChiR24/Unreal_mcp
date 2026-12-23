@@ -7,8 +7,9 @@
 // user's alone, as the copies are of files others may not be let read, and a record in one that others may write in is
 // never acted on. A compile the editor did not finish (it closed or stopped between two of its writes) is put back at the
 // editor's next start, whole or not at all: where every file it wrote is still the one it left, each goes back to the
-// file kept; where one is not, or cannot be told, all stay as they are, so its outputs still belong together. They are
-// then named in the log, their copies kept beside the record with a note of whose each is.
+// file kept; where one is not, cannot be told, or could not be changed now (read-only, say), all stay as they are, so its
+// outputs still belong together. They are then named in the log, their copies kept beside the record with a note of
+// whose each is.
 // The editor holds its record while the compile runs, so another one that starts on the project (a second editor, a
 // commandlet) leaves a compile under way alone.
 
@@ -52,7 +53,7 @@ public:
 	/** Kept for recovery by hand instead (Left: what could not be put back, and why): a note of that stays, with the
 	 *  copies and whose each is, and the record goes so no start acts on it (it stays when that note cannot be written:
 	 *  it alone says whose they are). Returns the folder, from the project's (a reply shows no full path), or empty when
-	 *  no compile was begun or the folder could not be made. */
+	 *  no compile was begun or no note could be written there. */
 	FString Keep(const TArray<FString>& Left);
 	~FCompileRecord() { End(); }
 

@@ -195,5 +195,23 @@ const char* CreateAccess(int Folder, int To, unsigned CreateMode)
 	return fchmod(To, Mode & ~ProcessUmask()) == 0 ? nullptr : Refused;
 }
 } // namespace Detail
+
+bool IsOwnFolder(int Folder)
+{
+	struct stat At;
+	if (fstat(Folder, &At) != 0 || At.st_uid != geteuid() || (At.st_mode & (S_IWGRP | S_IWOTH)) != 0) return false;
+#if defined(__APPLE__)
+	// An entry of its access list may let another user write whatever the mode says (on Linux the mode's group bits bound
+	// the list), so a folder with any is not this user's alone: one MakeOwnFolder made has none.
+	const acl_t Entries = acl_get_fd_np(Folder, ACL_TYPE_EXTENDED);
+	if (!Entries) return errno == ENOENT || errno == ENOTSUP;
+	acl_entry_t Entry = nullptr;
+	const bool bNone = acl_get_entry(Entries, ACL_FIRST_ENTRY, &Entry) != 0;
+	acl_free(Entries);
+	return bNone;
+#else
+	return true;
+#endif
+}
 } // namespace McpFileProtocol
 #endif // !_WIN32

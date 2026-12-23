@@ -174,6 +174,18 @@ FString Remove(const FString& Root, const FString& Relative, const FMcpProjectFi
 		[&](int Folder, const char* Leaf, const FCaller& Caller) { return McpFileProtocol::Remove(Folder, Leaf, Made, Caller); });
 }
 
+FString MayChange(const FString& Root, const FString& Relative, const FMcpProjectFileStamp& Expected)
+{
+	FString Leaf;
+	int Error = 0;
+	const int Folder = OpenFolderOf(Root, Relative, false, Leaf, Error);
+	if (Folder < 0) return FolderRefusal(Error);
+	FReport Report;
+	const bool bMay = McpFileProtocol::MayChange(Folder, TCHAR_TO_UTF8(*Leaf), Expected, Report);
+	close(Folder);
+	return bMay ? FString() : Describe(Report);
+}
+
 FString MakeOwnFolder(const FString& Root, const FString& Relative)
 {
 	FString Leaf;
@@ -193,8 +205,7 @@ FString IsOwnFolder(const FString& Root, const FString& Relative)
 	int Error = 0;
 	const int Folder = OpenFolderOf(Root, Relative / TEXT("x"), false, Leaf, Error);
 	if (Folder < 0) return FolderRefusal(Error);
-	struct stat At;
-	const bool bOwn = fstat(Folder, &At) == 0 && At.st_uid == geteuid() && (At.st_mode & (S_IWGRP | S_IWOTH)) == 0;
+	const bool bOwn = McpFileProtocol::IsOwnFolder(Folder);
 	close(Folder);
 	return bOwn ? FString() : FString(NotOwnFolder);
 }

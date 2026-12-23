@@ -77,18 +77,31 @@ EOutput JudgeRecorded(const FString& Folder, const TSharedPtr<FJsonObject>& Entr
 	const FFileState Kept = FileStateWritten(StampOf(Entry->GetObjectField(TEXT("kept"))));
 	const FFileState Now = FileStateAt(OutKept.Path, nullptr, &OutWhy);
 	if (Now.bUnread) return EOutput::Other;
+	// One this compile put there is gone only where its folder can be looked in: a folder not there now may be back with it.
+	const FMcpProjectFileStamp Made = bUnderWay ? StampOf(Entry->GetObjectField(TEXT("staged"))) : Written.Stamp;
+	if ((Written.bThere || Made.bValid) && !Now.bThere && !FPaths::DirectoryExists(FPaths::GetPath(OutKept.Path)))
+	{
+		OutWhy = TEXT("its folder is not there");
+		return EOutput::Other;
+	}
 	if (OutKept.bHad ? Now == Kept : !Now.bThere) return EOutput::AsKept;
 	// A write under way when the editor stopped: it had changed nothing yet, or the very file it was about to put there is
 	// there, or what is there is not known to be this compile's (the same bytes may be another writer's).
 	const FFileState Before = FileStateWritten(StampOf(Entry->GetObjectField(TEXT("beforeSave"))));
 	if (bUnderWay && (Before.bThere ? Now == Before : !Now.bThere)) return EOutput::AsKept;
-	if (!Now.bThere || !Now.Stamp.Same(bUnderWay ? StampOf(Entry->GetObjectField(TEXT("staged"))) : Written.Stamp))
+	if (!Now.bThere || !Now.Stamp.Same(Made))
 	{
 		OutWhy = bUnderWay ? TEXT("the editor stopped while a write of it was under way, and the file there is not known to be this compile's")
 			: TEXT("the file there is not the one this compile left");
 		return EOutput::Other;
 	}
 	OutKept.Written = Now;
+	// Looked at for every output before the first goes back: one that could not (read-only, say) keeps them all.
+	if (!McpMayChangeProjectFile(OutKept.Path, Now.Stamp, OutWhy))
+	{
+		OutWhy.RemoveFromEnd(TEXT("."));
+		return EOutput::Other;
+	}
 	FMcpProjectFileStamp Copy;
 	if (!OutKept.bHad || (McpReadProjectFile(Folder / Entry->GetStringField(TEXT("copy")), OutKept.Bytes, Copy, OutWhy) && FileStateOf(OutKept.Bytes) == Kept))
 		return EOutput::Ours;
@@ -97,15 +110,18 @@ EOutput JudgeRecorded(const FString& Folder, const TSharedPtr<FJsonObject>& Entr
 }
 
 // The note left for recovery by hand, beside the copies where any file was there before: what could not be put back,
-// then whose each copy is. The record goes once the note is there, not before: it is all that says so until then.
-void WriteLeftNote(const FString& Folder, const TArray<FString>& Left, const TArray<TPair<FString, FString>>& Copies)
+// then whose each copy is. The record goes once the note is there, not before: it is all that says so until then. False
+// where the note could not be written: the record and the copies stay.
+bool WriteLeftNote(const FString& Folder, const TArray<FString>& Left, const TArray<TPair<FString, FString>>& Copies)
 {
 	FString Note = TEXT("Not put back:\n") + FString::Join(Left, TEXT("\n")) +
 		(Copies.Num() ? TEXT("\n\nEach file as it was before the compile wrote it:\n") : TEXT("\n\nNone of the compile's files was there before it, so none is kept here.\n"));
 	for (const TPair<FString, FString>& Copy : Copies) Note += FString::Printf(TEXT("%s -> %s\n"), *Copy.Key, *Copy.Value);
 	FString Error;
-	if (McpWriteProjectText(Folder / TEXT("left.txt"), Note, Error)) IFileManager::Get().Delete(*(Folder / RecordName));
+	const bool bNoted = McpWriteProjectText(Folder / TEXT("left.txt"), Note, Error);
+	if (bNoted) IFileManager::Get().Delete(*(Folder / RecordName));
 	else UE_LOG(LogMcpRigCompileRecord, Warning, TEXT("%s The record beside the kept files stays, and is tried again at the next start."), *Error);
+	return bNoted;
 }
 
 // The record's folder removed: the record first, then the hold on it, then the rest, so an editor that takes the hold
@@ -118,8 +134,8 @@ void RemoveRecord(const FString& Folder, FRecordHold& Hold)
 }
 
 // A record found at Folder and held: its compile put back whole, or left whole where one of its outputs is no longer the
-// file it left or cannot be told (then, and where another writer took a file as it was put back, logged and noted beside
-// the copies). True when it was put back.
+// file it left, cannot be told or could not be changed now (then, and where another writer took a file as it was put
+// back, logged and noted beside the copies). True when all of it was put back.
 bool PutBackOne(const FString& Folder, FRecordHold& Hold)
 {
 	FString Text;
@@ -149,20 +165,20 @@ bool PutBackOne(const FString& Folder, FRecordHold& Hold)
 		if (Output == EOutput::Other) Leave(Path, Why);
 	}
 	if (!Record) Leave(Folder, TEXT("its record could not be read"));
-	const bool bPutBack = Left.Num() == 0;
+	const bool bTried = Left.Num() == 0;
 	for (const FKeptFile& Kept : Ours)
 	{
 		FString Why = TEXT("as this compile wrote it, to stay with the others");
-		if (!bPutBack || !PutBackFile(Kept, Why)) Leave(Kept.Path, Why);
+		if (!bTried || !PutBackFile(Kept, Why)) Leave(Kept.Path, Why);
 	}
 	if (Left.Num() == 0) RemoveRecord(Folder, Hold);
 	else
 	{
-		UE_LOG(LogMcpRigCompileRecord, Warning, TEXT("A compile_rig_profile the editor did not finish was %s (noted in %s, with each file as it was kept): %s"),
-			bPutBack ? TEXT("not put back in full") : TEXT("left as it is"), *Folder, *FString::Join(Left, TEXT(", ")));
-		WriteLeftNote(Folder, Left, Copies);
+		const FString Noted = WriteLeftNote(Folder, Left, Copies) ? FString::Printf(TEXT(" (noted in %s, with each file as it was kept)"), *Folder) : FString();
+		UE_LOG(LogMcpRigCompileRecord, Warning, TEXT("A compile_rig_profile the editor did not finish was %s%s: %s"),
+			bTried ? TEXT("not put back in full") : TEXT("left as it is"), *Noted, *FString::Join(Left, TEXT(", ")));
 	}
-	return bPutBack;
+	return Left.Num() == 0;
 }
 } // namespace
 
@@ -218,10 +234,8 @@ FString FCompileRecord::Keep(const TArray<FString>& Left)
 	TArray<TPair<FString, FString>> Copies;
 	for (int32 Index = 0; Index < Files.Num(); ++Index)
 		if (Files[Index]->bHad) Copies.Emplace(FString::Printf(TEXT("kept-%d"), Index), Files[Index]->Path);
-	WriteLeftNote(Folder, Left, Copies);
 	FString Kept = Folder;
-	// Neither made nor written to where the project's Saved folder takes nothing: then there is none to tell.
-	if (!FPaths::DirectoryExists(Folder)) Kept.Reset();
+	if (!WriteLeftNote(Folder, Left, Copies)) Kept.Reset(); // no note there to tell of
 	else FPaths::MakePathRelativeTo(Kept, *FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()));
 	Hold.LetGo();
 	Folder.Reset();

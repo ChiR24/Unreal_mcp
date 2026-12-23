@@ -5,6 +5,7 @@
 #include "Async/ParallelFor.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
 #include "HAL/FileManager.h"
+#include "HAL/PlatformFileManager.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Guid.h"
@@ -103,7 +104,8 @@ struct FCompile
 // wrote over goes back to its kept bytes, a file it made is removed, a write under way whose file reached the name is put
 // back, one that changed nothing needs nothing, and a file written twice goes back to as kept. Not at all, where another
 // writer changed one of its files, put one of the very bytes it was to write there while that write was under way, or the
-// file it saved could not be shown to be its own: every output stays as it is, named, with the kept bytes beside the
+// file it saved could not be shown to be its own, or where one of its files is read-only now, or in a folder that is not
+// there now: every output stays as it is, named, with the kept bytes beside the
 // record and a note of whose they are; the record stays while that note cannot be written. A compile that failed and could
 // not put a file back leaves such a note too, also where it had no file to keep. The kept bytes are this user's
 // alone, and a record where others may write is not acted on. While the compile still runs, another editor's start leaves
@@ -155,21 +157,23 @@ bool FMcpRigCompileRecordTest::RunTest(const FString&)
 		TestTrue(TEXT("a write under way is back or needs nothing"), Holds(Untouched, KeptBytes) && Holds(Pending, KeptBytes));
 		TestFalse(TEXT("nothing of its record is left"), IFileManager::Get().DirectoryExists(*Copy));
 	}
-	// Left whole, by why: the file is not the one the compile left, or it cannot be told.
-	const TCHAR* const Reasons[] = {TEXT("not the one this compile left"), TEXT("not known to be this compile's"), TEXT("not known to be this compile's")};
-	for (int32 Case = 0; Case < 3; ++Case)
+	// Left whole, by why: a file is not the one the compile left, or cannot be told, is read-only, or its folder is gone.
+	const TCHAR* const Reasons[] = {TEXT("not the one this compile left"), TEXT("not known to be this compile's"), TEXT("not known to be this compile's"),
+		TEXT("could not be opened for writing"), TEXT("its folder is not there")};
+	IPlatformFile& Disk = FPlatformFileManager::Get().GetPlatformFile();
+	for (int32 Case = 0; Case < 5; ++Case)
 	{
-		const FString Dir = Root / TEXT("Left"), Made = Dir / TEXT("Made.dna"), Over = Dir / TEXT("Over.dna"), Other = Dir / TEXT("Other.uasset");
+		const FString Dir = Root / TEXT("Left"), New = Dir / TEXT("New"), Made = New / TEXT("Made.dna"), Over = Dir / TEXT("Over.dna"), Other = Dir / TEXT("Other.uasset");
 		const TArray<uint8>& There = Case == 0 ? Theirs : Ours;
 		FString Copy;
 		{
 			FCompile Compile;
-			if (!Compile.Begin(*this, Dir, {TEXT("Made.dna"), TEXT("Over.dna"), TEXT("Other.uasset")})) return false;
+			if (!Compile.Begin(*this, Dir, {TEXT("New/Made.dna"), TEXT("Over.dna"), TEXT("Other.uasset")})) return false;
 			TestTrue(TEXT("a file made, one written over"), Compile.Write(0, Ours) && Compile.Write(1, Ours));
 			McpRig::FKeptFile& File = *Compile.Files[2];
 			if (Case == 0) TestTrue(TEXT("one another writer changed since"), Compile.Write(2, Ours));
 			if (Case == 1) TestTrue(TEXT("one under way when another program put the same bytes there"), Compile.UnderWay(2));
-			TestTrue(TEXT("the other file"), McpWriteProjectFile(Other, There, Why));
+			TestTrue(TEXT("the other file"), Case < 3 ? McpWriteProjectFile(Other, There, Why) : Compile.Write(2, Ours));
 			if (Case == 2)
 			{
 				File.BeforeSave = File.Kept, File.bUnproved = true;
@@ -177,11 +181,15 @@ bool FMcpRigCompileRecordTest::RunTest(const FString&)
 			}
 			Copy = StopNow(Compile.Running);
 		}
+		if (Case == 3) TestTrue(TEXT("one read-only since"), Disk.SetReadOnly(*Other, true));
+		if (Case == 4) TestTrue(TEXT("one it made in a folder that is not there now"), Disk.MoveFile(*(Dir / TEXT("Away")), *New));
 		TestTrue(TEXT("a folder where the note goes"), IFileManager::Get().MakeDirectory(*(Copy / TEXT("left.txt")), false));
 		TestEqual(TEXT("the next start puts nothing back"), McpRig::PutBackUnfinishedCompiles(), 0);
 		TestTrue(TEXT("whose record stays while the note cannot be written"), FPaths::FileExists(Copy / RecordName));
 		TestTrue(TEXT("the note's name free again"), IFileManager::Get().DeleteDirectory(*(Copy / TEXT("left.txt")), true, false));
 		TestEqual(TEXT("nor does the start after that"), McpRig::PutBackUnfinishedCompiles(), 0);
+		if (Case == 3) Disk.SetReadOnly(*Other, false);
+		if (Case == 4) TestTrue(TEXT("the folder back"), Disk.MoveFile(*New, *(Dir / TEXT("Away"))));
 		TestTrue(TEXT("every output stays as it was"), Holds(Made, Ours) && Holds(Over, Ours) && Holds(Other, There));
 		TestTrue(TEXT("each is named, with why and whose each kept copy is"), FFileHelper::LoadFileToString(Note, *(Copy / TEXT("left.txt"))) &&
 			Note.Contains(Other) && Note.Contains(Reasons[Case]) && Note.Contains(Made) && Note.Contains(TEXT("to stay with the others")) &&
@@ -190,17 +198,35 @@ bool FMcpRigCompileRecordTest::RunTest(const FString&)
 		TestFalse(TEXT("the record is not acted on again"), FPaths::FileExists(Copy / RecordName));
 		IFileManager::Get().DeleteDirectory(*Copy, false, true);
 	}
+	{
+		// One that goes as the others are put back, after each was looked at (here a second name of one just put back): the
+		// compile is not counted as put back, and that one is named.
+		const FString Dir = Root / TEXT("Late"), Over = Dir / TEXT("Over.dna");
+		FString Copy;
+		{
+			FCompile Compile;
+			if (!Compile.Begin(*this, Dir, {TEXT("Made.dna"), TEXT("Over.dna"), TEXT("./Over.dna")})) return false;
+			TestTrue(TEXT("one file under two names"), Compile.Write(1, Ours));
+			Compile.Files[2]->Written = Compile.Files[1]->Written;
+			TestTrue(TEXT("recorded as both"), Compile.Record.Note(*Compile.Files[2], false, Why));
+			Copy = StopNow(Compile.Running);
+		}
+		TestEqual(TEXT("a compile not put back in full is not counted"), McpRig::PutBackUnfinishedCompiles(), 0);
+		TestTrue(TEXT("what it could not put back is named"), Holds(Over, KeptBytes) && FFileHelper::LoadFileToString(Note, *(Copy / TEXT("left.txt"))) &&
+			Note.Contains(TEXT("not the one expected")) && !Note.Contains(TEXT("to stay with the others")) && !FPaths::FileExists(Copy / RecordName));
+		IFileManager::Get().DeleteDirectory(*Copy, false, true);
+	}
 	// A failed compile that could not put a file back leaves a note of it, where none of its files was there before too;
 	// one that failed before it was recorded has no folder to tell.
 	TestEqual(TEXT("no compile begun, no folder"), McpRig::FCompileRecord().Keep({TEXT("a mesh")}), FString());
 	for (const int32 Outputs : {1, 2})
 	{
 		const FString Dir = Root / TEXT("Failed"), Made = Dir / TEXT("Made.dna");
+		TArray<FString> Names = {TEXT("Made.dna"), TEXT("Over.dna")};
+		Names.SetNum(Outputs);
 		FString Kept, Running;
 		{
 			FCompile Compile;
-			TArray<FString> Names = {TEXT("Made.dna"), TEXT("Over.dna")};
-			Names.SetNum(Outputs);
 			if (!Compile.Begin(*this, Dir, Names)) return false;
 			TestTrue(TEXT("a file made"), Compile.Write(0, Ours));
 			Running = Compile.Running;
@@ -209,9 +235,19 @@ bool FMcpRigCompileRecordTest::RunTest(const FString&)
 		TestEqual(TEXT("its folder is told, from the project's"), Kept, TEXT("Saved/EngineWire/RigCompiles") / FPaths::GetCleanFilename(Running));
 		TestTrue(TEXT("the file is named in a note there"), FFileHelper::LoadFileToString(Note, *(Running / TEXT("left.txt"))) && Note.Contains(Made) &&
 			Note.Contains(Outputs == 1 ? TEXT("none is kept here") : TEXT("kept-1 -> ")) && FPaths::FileExists(Running / TEXT("kept-1")) == (Outputs == 2));
-		TestFalse(TEXT("no record is left to act on"), FPaths::FileExists(Running / RecordName));
-		TestTrue(TEXT("a start leaves the file and the note"), McpRig::PutBackUnfinishedCompiles() == 0 && Holds(Made, Ours) && FPaths::FileExists(Running / TEXT("left.txt")));
+		TestTrue(TEXT("no record is left, so a start leaves the file and the note"), !FPaths::FileExists(Running / RecordName) && McpRig::PutBackUnfinishedCompiles() == 0 && Holds(Made, Ours) && FPaths::FileExists(Running / TEXT("left.txt")));
 		IFileManager::Get().DeleteDirectory(*Running, false, true);
+		if (Outputs == 1) continue;
+		// Where that note cannot be written no folder is told: its record and the kept file stay, for the next start.
+		{
+			FCompile Compile;
+			if (!Compile.Begin(*this, Dir, Names)) return false;
+			Running = Compile.Running;
+			TestTrue(TEXT("a file made, a folder where the note goes"), Compile.Write(0, Ours) && IFileManager::Get().MakeDirectory(*(Running / TEXT("left.txt")), false));
+			TestEqual(TEXT("no note, no folder told"), Compile.Record.Keep({Made}), FString());
+		}
+		TestTrue(TEXT("its record and the kept file stay"), FPaths::FileExists(Running / RecordName) && Holds(Running / TEXT("kept-1"), KeptBytes) && Holds(Made, Ours));
+		TestTrue(TEXT("and the next start puts it back"), McpRig::PutBackUnfinishedCompiles() == 1 && !FPaths::FileExists(Made) && !FPaths::DirectoryExists(Running));
 	}
 	{
 		const FString Folder = Root / TEXT("Hold");

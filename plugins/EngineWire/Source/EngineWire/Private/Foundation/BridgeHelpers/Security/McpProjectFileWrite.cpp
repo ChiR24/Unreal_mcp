@@ -81,6 +81,12 @@ bool McpRemoveProjectFile(const FString& AbsolutePath, const FMcpProjectFileStam
 		[&](const FString& Root, const FString& Relative) { return McpProjectFilePlatform::Remove(Root, Relative, Made); });
 }
 
+bool McpMayChangeProjectFile(const FString& AbsolutePath, const FMcpProjectFileStamp& Expected, FString& OutError)
+{
+	return Run(AbsolutePath, TEXT("open to a change"), OutError,
+		[&](const FString& Root, const FString& Relative) { return McpProjectFilePlatform::MayChange(Root, Relative, Expected); });
+}
+
 bool McpMakeOwnProjectFolder(const FString& AbsolutePath, FString& OutError)
 {
 	return Run(AbsolutePath, TEXT("made"), OutError, [](const FString& Root, const FString& Relative)

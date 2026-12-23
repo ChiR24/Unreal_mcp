@@ -22,6 +22,7 @@ FString Read(const FString& Root, const FString& Relative, TArray<uint8>& OutByt
 FString Replace(const FString& Root, const FString& Relative, TArrayView<const uint8> Bytes, const FMcpProjectFileStamp& Expected,
 	FMcpProjectFileStamp& OutWritten, bool& bOutChanged, const FMcpProjectFileStaged& Staged);
 FString Remove(const FString& Root, const FString& Relative, const FMcpProjectFileStamp& Made);
+FString MayChange(const FString& Root, const FString& Relative, const FMcpProjectFileStamp& Expected);
 FString MakeOwnFolder(const FString& Root, const FString& Relative);
 FString IsOwnFolder(const FString& Root, const FString& Relative);
 // What writes the editor did not finish left, put right; returns how many folders were.

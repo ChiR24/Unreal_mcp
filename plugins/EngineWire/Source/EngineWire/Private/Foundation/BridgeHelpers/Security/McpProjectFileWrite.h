@@ -26,7 +26,8 @@ using FMcpProjectFileStaged = TFunction<bool(const FMcpProjectFileStamp& New)>;
 
 /** Writes Bytes as the file at AbsolutePath (inside the project), making the folders it needs. The file's access is kept;
  * a first file gets what an ordinary create there gives. A file this user may not write (read-only) is refused, here and
- * by the calls below that change one. False with OutError otherwise, nothing written. */
+ * by the calls below that change one, and so on Linux and Mac is one in a folder that takes no new entries, though the
+ * file itself may be written: its new bytes are made beside it. False with OutError otherwise, nothing written. */
 ENGINEWIRE_API bool McpWriteProjectFile(const FString& AbsolutePath, TArrayView<const uint8> Bytes, FString& OutError);
 
 /** McpWriteProjectFile for text, written as UTF-8 without a byte-order mark. */
@@ -46,6 +47,11 @@ ENGINEWIRE_API bool McpReplaceProjectFile(const FString& AbsolutePath, TArrayVie
 
 /** Removes the file at AbsolutePath only while it is Made. True where no file is. */
 ENGINEWIRE_API bool McpRemoveProjectFile(const FString& AbsolutePath, const FMcpProjectFileStamp& Made, FString& OutError);
+
+/** Whether the two calls above would take the file at AbsolutePath now, nothing changed: it is Expected, this user may
+ * write it, and its folder takes the new bytes. Asked for each of several files that are to change together, before the
+ * first one does; each call still looks again. False with OutError saying why not. */
+ENGINEWIRE_API bool McpMayChangeProjectFile(const FString& AbsolutePath, const FMcpProjectFileStamp& Expected, FString& OutError);
 
 /** Makes a new folder at AbsolutePath (inside the project) that only this user may enter (Windows: the system and the
  * administrators too), for copies of files others may not read. False with OutError when it is there or cannot be made. */

@@ -465,7 +465,8 @@ refuses a file reached through a link, so a link made between the check and the
 write cannot carry it outside the project. A file the editor's user may not
 write (read-only, such as one source control has not checked out) is refused
 before anything is moved, and one that is not the file a call expects stays. On
-Linux and Mac the file is also written whole: a write the editor does not finish
+Linux and Mac so is a file in a folder that takes no new entries, as the new
+bytes are made beside it, and the file is written whole: a write the editor does not finish
 is put right on the next write in that folder or when the editor starts
 (`.mcp-op-*` folders beside the file and `Saved/EngineWire/FileOps`, whose entry
 stays while the folder is not found), and a file another program puts there
