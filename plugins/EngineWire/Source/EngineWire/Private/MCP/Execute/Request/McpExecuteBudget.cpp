@@ -159,13 +159,14 @@ bool CutStrings(TSharedPtr<FJsonObject>& Payload, int32 Budget, TArray<FString>&
     return bFits;
 }
 
-bool DropLargest(TSharedPtr<FJsonObject>& Payload, const TSharedPtr<FJsonObject>& OutputSchema, int32 Limit, TArray<FString>& OutCuts)
+bool DropLargest(TSharedPtr<FJsonObject>& Payload, const TSharedPtr<FJsonObject>& OutputSchema, int32 Limit, TArray<FString>& OutCuts, bool bRead)
 {
     if (!Payload.IsValid())
     {
         return false;
     }
     TArray<FString> Kept = {TEXT("success"), TEXT("message"), TEXT("error"), TEXT("errorCode"), TEXT("imageBase64")};
+    const TArray<FString> Verdict = Kept;
     TArray<FString> Required;
     if (OutputSchema.IsValid() && OutputSchema->TryGetStringArrayField(TEXT("required"), Required))
     {
@@ -195,10 +196,18 @@ bool DropLargest(TSharedPtr<FJsonObject>& Payload, const TSharedPtr<FJsonObject>
             return false;
         }
         Out->RemoveField(Largest);
-        OutCuts.Add(FString::Printf(TEXT("left out %s (%lld characters): the call ran, so do not send it again for it"), *Largest, LargestChars));
+        OutCuts.Add(FString::Printf(TEXT("left out %s (%lld characters): "), *Largest, LargestChars) +
+                    (bRead ? FString::Printf(TEXT("options.select [\"%s\"] reads it alone, or raise maxReplyChars"), *Largest)
+                           : FString(TEXT("the call ran, so do not send it again for it"))));
     }
-    Payload = Out;
-    return true;
+    // A read that kept its verdict alone has answered nothing: refused, it says how to come under the limit.
+    bool bAnswers = !bRead;
+    for (const auto& Pair : Out->Values)
+    {
+        bAnswers |= !Verdict.Contains(FString(*Pair.Key));
+    }
+    Payload = bAnswers ? Out : Payload;
+    return bAnswers;
 }
 
 TArray<FString> FitSuggestions(const TSharedPtr<FJsonObject>& OutputSchema)

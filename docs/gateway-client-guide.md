@@ -496,11 +496,12 @@ Each paged list is also kept whole, as a table, behind a handle: `page.handle`, 
 2. Its largest list goes out a page at a time (the `page` block's `nextCall` reads on, so nothing is lost).
 3. When the other lists alone are still too large (a material's `parameters`, `expressions` and `connections` together), every top-level list goes out in turn, in the reply's own order.
 4. When one item alone is too large for a page, its longest strings are cut to 4000, 1000 or 200 characters, each ending with how many characters were cut; the cut reply goes out whole when it now fits, and in pages when it does not.
+5. When that is not enough either, its largest fields are left out, each named in `cuts` with its size and how to read it (`options.select` with that field alone, or a higher ceiling).
 
-The same holds for a reply over the 100k safety limit.
+The first four hold for a reply over the 100k safety limit too.
 
-- **A read that cannot fit** is refused `RESULT_TOO_LARGE`, with its size in `resultChars` and the ways under it (`select`, `aggregate`, and the capability's own optional filters).
-- **A call that changed something is not refused**, since it ran: its reply comes without its largest fields, each named in `cuts` with its size, and must not be sent again for them (only what the output contract requires being too large by itself refuses it).
+- **A read of which nothing would be left**, or one over the 100k safety limit that cannot fit, is refused `RESULT_TOO_LARGE`, with its size in `resultChars` and the ways under it (`select`, `aggregate`, and the capability's own optional filters).
+- **A call that changed something** ran, so it is answered without its largest fields under either limit, and must not be sent again for them (only what the output contract requires being too large by itself refuses it).
 - **A picture** rides in its own image content block, so its base64 is not counted and never cut: the ceiling is on the text.
 
 <details>

@@ -112,8 +112,8 @@ bool FMcpExecuteBudgetReceiptTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
     // A reply no rung shrinks (2000 numbers under one object, no list to page) under a 1000-character ceiling, through
-    // the receipt builder itself: a read is refused, naming real fields to keep; a call that changes something ran,
-    // so it is answered without the field that did not fit.
+    // the receipt builder itself: the call is answered without the field that did not fit, a read with how to get it;
+    // a read that would hold nothing then is refused, naming real fields to keep.
     auto Typed = [](const TCHAR* Type)
     {
         const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
@@ -142,10 +142,18 @@ bool FMcpExecuteBudgetReceiptTest::RunTest(const FString& Parameters)
     FMcpReceiptContext Context;
     Context.Shape = MakeShared<FJsonObject>();
     Context.Shape->SetNumberField(TEXT("maxReplyChars"), 1000);
-    const TSharedPtr<FJsonObject> Read = McpBuildGatewayExecuteReceipt(TEXT("asset.query_asset"), Schema, Context, true, TEXT("read"), Result, FString());
+    const TArray<TSharedPtr<FJsonValue>>* Trimmed = nullptr;
+    const TSharedPtr<FJsonObject> Most = McpBuildGatewayExecuteReceipt(TEXT("asset.query_asset"), Schema, Context, true, TEXT("read"), Result, FString());
+    TestTrue(TEXT("a read is answered with what fits"), McpReceiptSucceeded(Most));
+    TestTrue(TEXT("and how to read the rest"), Most->TryGetArrayField(TEXT("cuts"), Trimmed) && Trimmed && Trimmed->Num() == 1 &&
+        (*Trimmed)[0]->AsString().StartsWith(TEXT("left out proof (")) && (*Trimmed)[0]->AsString().Contains(TEXT("options.select [\"proof\"]")));
+    const TSharedPtr<FJsonObject> Alone = MakeShared<FJsonObject>();
+    Alone->SetBoolField(TEXT("success"), true);
+    Alone->SetObjectField(TEXT("proof"), Proof);
+    const TSharedPtr<FJsonObject> Read = McpBuildGatewayExecuteReceipt(TEXT("asset.query_asset"), Schema, Context, true, TEXT("read"), Alone, FString());
     FString Code;
     Read->TryGetStringField(TEXT("errorCode"), Code);
-    TestEqual(TEXT("a read that cannot fit is refused"), Code, FString(TEXT("RESULT_TOO_LARGE")));
+    TestEqual(TEXT("a read that would hold nothing is refused"), Code, FString(TEXT("RESULT_TOO_LARGE")));
     const TArray<TSharedPtr<FJsonValue>>* Suggestions = nullptr;
     if (TestTrue(TEXT("with suggestions"), Read->TryGetArrayField(TEXT("suggestions"), Suggestions) && Suggestions && Suggestions->Num() >= 2))
     {
