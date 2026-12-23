@@ -48,7 +48,7 @@ export const LOOK_RECORDS: readonly CapabilityRecordSource[] = [
     effect: 'write',
     costLatency: 'interactive',
     exampleInput: { action: 'capture_look', name: 'Lobby_Day', camera: 'LobbyCam' },
-    exampleOutput: { success: true, message: 'Kept look \'Lobby_Day\' (512x288, ldr).', name: 'Lobby_Day', path: 'X:/Games/MyGame/Tests/EngineWire/Looks/Lobby_Day.exr', source: 'ldr', width: 512, height: 288, camera: 'LobbyCam', fov: 90, noiseFloor: 0.0012 },
+    exampleOutput: { success: true, message: 'Kept look \'Lobby_Day\' (512x288, ldr).', name: 'Lobby_Day', path: 'C:/Projects/MyGame/Tests/EngineWire/Looks/Lobby_Day.exr', source: 'ldr', width: 512, height: 288, camera: 'LobbyCam', fov: 90, noiseFloor: 0.0012 },
     outputProps: {
       name: { type: 'string', description: 'The look kept.' },
       path: { type: 'string', description: 'Its EXR file (beside it, <name>.json).' },
@@ -84,7 +84,7 @@ export const LOOK_RECORDS: readonly CapabilityRecordSource[] = [
     effect: 'read',
     costLatency: 'interactive',
     exampleInput: { action: 'diff_look', name: 'Lobby_Day' },
-    exampleOutput: { success: true, message: 'The look changed: mean LDR-FLIP 0.0812 against \'Lobby_Day\' (threshold 0.0500).', verdict: 'changed', threshold: 0.05, name: 'Lobby_Day', view: 'camera \'LobbyCam\' as it stands now', flip: { metric: 'LDR-FLIP', mean: 0.0812, weightedMedian: 0.41, p95: 0.38, max: 0.93, regions: [{ box: { x: 212, y: 90, width: 64, height: 120 }, pixels: 5120, meanError: 0.62, maxError: 0.93, actors: ['Lamp_2'] }], files: { errorMap: 'X:/Games/MyGame/Saved/EngineWire/LookDiffs/Lobby_Day_20261124_101500_flip.png' } } },
+    exampleOutput: { success: true, message: 'The look changed: mean LDR-FLIP 0.0812 against \'Lobby_Day\' (threshold 0.0500).', verdict: 'changed', threshold: 0.05, name: 'Lobby_Day', view: 'camera \'LobbyCam\' as it stands now', flip: { metric: 'LDR-FLIP', mean: 0.0812, weightedMedian: 0.41, p95: 0.38, max: 0.93, regions: [{ box: { x: 212, y: 90, width: 64, height: 120 }, pixels: 5120, meanError: 0.62, maxError: 0.93, actors: ['Lamp_2'] }], files: { errorMap: 'C:/Projects/MyGame/Saved/EngineWire/LookDiffs/Lobby_Day_20261124_101500_flip.png' } } },
     outputProps: {
       verdict: { type: 'string', enum: ['same', 'changed'], description: 'changed when the mean FLIP error is above threshold or the widest area of perceptible difference covers at least regionShare of the frame; else same.' },
       threshold: { type: 'number', description: 'The threshold judged against.' },
@@ -143,7 +143,7 @@ export const LOOK_RECORDS: readonly CapabilityRecordSource[] = [
     effect: 'write',
     costLatency: 'interactive',
     exampleInput: { action: 'delete_look', name: 'Lobby_Day' },
-    exampleOutput: { success: true, message: 'Deleted look \'Lobby_Day\'.', name: 'Lobby_Day', removed: ['X:/Games/MyGame/Tests/EngineWire/Looks/Lobby_Day.exr', 'X:/Games/MyGame/Tests/EngineWire/Looks/Lobby_Day.json'] },
+    exampleOutput: { success: true, message: 'Deleted look \'Lobby_Day\'.', name: 'Lobby_Day', removed: ['C:/Projects/MyGame/Tests/EngineWire/Looks/Lobby_Day.exr', 'C:/Projects/MyGame/Tests/EngineWire/Looks/Lobby_Day.json'] },
     outputProps: {
       name: { type: 'string', description: 'The look deleted.' },
       removed: { type: 'array', items: { type: 'string' }, description: 'The files removed.' },

@@ -68,7 +68,7 @@ export const LEDGER_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'verify_ledger', anchorSize: 120, anchorRoot: '9f0c2a1e5d7b44c0a8e1f3b62d9c7e10b4a5f6c7d8e9f0a1b2c3d4e5f6a7b8c9' },
     exampleOutput: {
       success: true, message: 'The ledger holds 314 entries and reads intact (root 1c8e0b7d5a3f2e19). The anchor (120 entries) is a prefix of it: nothing before it changed.',
-      path: 'X:/Games/MyGame/Saved/EngineWire/Ledger/receipts.log', size: 314, root: '1c8e0b7d5a3f2e19aa0b6c4d2e8f1a3b5c7d9e0f2a4b6c8d0e1f3a5b7c9d1e2f', valid: true,
+      path: 'C:/Projects/MyGame/Saved/EngineWire/Ledger/receipts.log', size: 314, root: '1c8e0b7d5a3f2e19aa0b6c4d2e8f1a3b5c7d9e0f2a4b6c8d0e1f3a5b7c9d1e2f', valid: true,
       anchor: { size: 120, root: '9f0c2a1e5d7b44c0a8e1f3b62d9c7e10b4a5f6c7d8e9f0a1b2c3d4e5f6a7b8c9', consistent: true, proof: ['3a7d…'] },
     },
   }),

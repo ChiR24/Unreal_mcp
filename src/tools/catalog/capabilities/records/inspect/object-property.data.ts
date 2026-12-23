@@ -336,7 +336,7 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
     costLatency: 'interactive',
     exampleInput: { action: 'contact_sheet', actorName: 'Crate', views: ['front', 'left', 'top'] },
     exampleOutput: {
-      success: true, message: 'Contact sheet of Crate: 3 view(s), 960 x 372.', file: 'X:/Games/MyGame/Saved/Captures/ContactSheet_Crate_20261025_101500.png',
+      success: true, message: 'Contact sheet of Crate: 3 view(s), 960 x 372.', file: 'C:/Projects/MyGame/Saved/Captures/ContactSheet_Crate_20261025_101500.png',
       size: { x: 100, y: 100, z: 100 }, views: [{ view: 'front', grid: 20 }, { view: 'left', grid: 20 }, { view: 'top', grid: 20 }], shown: ['Floor'],
       width: 960, height: 372, mimeType: 'image/png',
     },
@@ -426,7 +426,7 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
     exampleOutput: {
       success: true, message: 'Captured 3 pass(es) at 960x404.', cameraLocation: { x: 0, y: -600, z: 200 }, cameraRotation: { pitch: -10, yaw: 90, roll: 0 },
       fov: 90, width: 960, height: 404,
-      files: { id: 'X:/Games/MyGame/Saved/Captures/Crate_id.png', depth: 'X:/Games/MyGame/Saved/Captures/Crate_depth.exr', normal: 'X:/Games/MyGame/Saved/Captures/Crate_normal.png' },
+      files: { id: 'C:/Projects/MyGame/Saved/Captures/Crate_id.png', depth: 'C:/Projects/MyGame/Saved/Captures/Crate_depth.exr', normal: 'C:/Projects/MyGame/Saved/Captures/Crate_normal.png' },
       ids: [{ color: '#ff3333', name: 'Floor', class: 'StaticMeshActor', coverage: 41.2 }, { color: '#33ffb2', name: 'Crate', class: 'StaticMeshActor', coverage: 6.8 }],
       depth: { min: 220, median: 640, max: 2400, sky: 52 }, normal: { up: 61.3, down: 0, side: 38.7 },
     },

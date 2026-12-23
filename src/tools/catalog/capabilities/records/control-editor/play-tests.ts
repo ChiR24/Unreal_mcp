@@ -66,7 +66,7 @@ export const PLAY_TEST_RECORDS: readonly CapabilityRecordSource[] = [
     outputRequired: ['tests'],
     effect: 'read',
     exampleInput: { action: 'list_play_tests' },
-    exampleOutput: { success: true, message: '1 play test(s) kept.', tests: [{ id: 'PT_3fa2c1d09b7e', level: '/Game/Maps/Arena', expect: ['Lamp on Table'], invariants: [], dropped: [] }], unloadable: [], folder: 'X:/Games/MyGame/Tests/EngineWire/PlayTests', openLevel: '/Game/Maps/Arena' },
+    exampleOutput: { success: true, message: '1 play test(s) kept.', tests: [{ id: 'PT_3fa2c1d09b7e', level: '/Game/Maps/Arena', expect: ['Lamp on Table'], invariants: [], dropped: [] }], unloadable: [], folder: 'C:/Projects/MyGame/Tests/EngineWire/PlayTests', openLevel: '/Game/Maps/Arena' },
   }),
   buildCoreRecord({
     parentTool: 'control_editor', action: 'delete_play_test', domain: D, family: F,

@@ -42,6 +42,6 @@ export const EDITOR_UI_RECORDS: readonly CapabilityRecordSource[] = [
     },
     effect: 'read',
     exampleInput: { action: 'read_editor_ui', window: '0', text: 'Content Browser' },
-    exampleOutput: { success: true, windows: [{ index: 0, title: 'McpTest58 - Unreal Editor', ref: 'e1' }], outline: 'e1 SWindow "McpTest58 - Unreal Editor"\n  e40 SDockTab "Content Browser"', listed: 2, truncated: false },
+    exampleOutput: { success: true, windows: [{ index: 0, title: 'MyGame - Unreal Editor', ref: 'e1' }], outline: 'e1 SWindow "MyGame - Unreal Editor"\n  e40 SDockTab "Content Browser"', listed: 2, truncated: false },
   }),
 ];

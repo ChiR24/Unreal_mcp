@@ -85,7 +85,7 @@ export const BUDGET_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'get_budgets', platform: 'Mobile' },
     exampleOutput: {
       success: true, message: '6 budget(s) for Mobile: 4 from the manifest, 2 engine default(s).',
-      path: 'X:/Games/MyGame/enginewire.manifest.json', exists: true, valid: true, platforms: ['Desktop', 'Mobile'], platform: 'Mobile',
+      path: 'C:/Projects/MyGame/enginewire.manifest.json', exists: true, valid: true, platforms: ['Desktop', 'Mobile'], platform: 'Mobile',
       budgets: { frameTimeMs: { value: 33.3, source: 'platform' }, textureMemoryMB: { value: 1000, source: 'default', from: 'r.Streaming.PoolSize' } },
     },
   }),
@@ -126,8 +126,8 @@ export const BUDGET_RECORDS: readonly CapabilityRecordSource[] = [
     dispatchAction: 'set_budgets',
     exampleInput: { action: 'set_budgets', platform: 'Mobile', budgets: { frameTimeMs: 33.3, maxTextureSize: 2048, allowNanite: false } },
     exampleOutput: {
-      success: true, message: 'Wrote X:/Games/MyGame/enginewire.manifest.json. 6 budget(s) for Mobile: 4 from the manifest, 2 engine default(s).',
-      path: 'X:/Games/MyGame/enginewire.manifest.json', exists: true, valid: true, written: true, changed: ['frameTimeMs', 'maxTextureSize', 'allowNanite'],
+      success: true, message: 'Wrote C:/Projects/MyGame/enginewire.manifest.json. 6 budget(s) for Mobile: 4 from the manifest, 2 engine default(s).',
+      path: 'C:/Projects/MyGame/enginewire.manifest.json', exists: true, valid: true, written: true, changed: ['frameTimeMs', 'maxTextureSize', 'allowNanite'],
     },
   }),
   buildCoreRecord({
