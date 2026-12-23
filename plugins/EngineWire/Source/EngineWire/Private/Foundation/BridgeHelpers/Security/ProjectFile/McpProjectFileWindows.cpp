@@ -37,8 +37,17 @@ FString OpenedFolder(const FString& Folder)
 	return Path;
 }
 
+// The file open as Handle (with DELETE) goes when the handle closes; false where the file system will not have it.
+bool GoesWithHandle(HANDLE Handle)
+{
+	FILE_DISPOSITION_INFO Remove = {1};
+	return SetFileInformationByHandle(Handle, FileDispositionInfo, &Remove, static_cast<DWORD>(sizeof(Remove))) != 0;
+}
+
+const TCHAR* const MadeStays = TEXT(", and the file it had made there could not be removed");
+
 // Root/Relative opened as asked; a file reached through a link (or a junction) is closed again (one this open made goes
-// with it) and nullptr given, OutWhy saying so. bMade: this open made the file.
+// with it) and nullptr given, OutWhy saying so. bMade: this open made the file, and with nullptr given, it is still there.
 HANDLE OpenInside(const FString& Root, const FString& Relative, DWORD Access, DWORD Share, DWORD Disposition, FString& OutWhy, bool& bMade)
 {
 	const FString RootOpened = OpenedFolder(Root);
@@ -54,10 +63,9 @@ HANDLE OpenInside(const FString& Root, const FString& Relative, DWORD Access, DW
 	}
 	bMade = Disposition == CREATE_NEW || (Disposition == OPEN_ALWAYS && Error != ERROR_ALREADY_EXISTS);
 	if (!RootOpened.IsEmpty() && OpenedPath(Handle).Equals(RootOpened / Relative, ESearchCase::IgnoreCase)) return Handle;
-	FILE_DISPOSITION_INFO Remove = {1}; // the file this open made out there goes with the handle
-	if (bMade) SetFileInformationByHandle(Handle, FileDispositionInfo, &Remove, static_cast<DWORD>(sizeof(Remove)));
+	bMade = bMade && !GoesWithHandle(Handle);
 	CloseHandle(Handle);
-	OutWhy = LinkOnTheWay;
+	OutWhy = FString(LinkOnTheWay) + (bMade ? MadeStays : TEXT(""));
 	return nullptr;
 }
 
@@ -161,8 +169,9 @@ FString Write(const FString& Root, const FString& Relative, TArrayView<const uin
 	const HANDLE Handle = OpenInside(Root, Relative, GENERIC_WRITE, FILE_SHARE_READ, OPEN_ALWAYS, Why, bMade);
 	if (!Handle) return Why.IsEmpty() ? FString(NotOpened) : Why;
 	const bool bWritten = WriteThrough(Handle, Bytes, nullptr, nullptr);
+	const bool bStays = bMade && !bWritten && !GoesWithHandle(Handle);
 	CloseHandle(Handle);
-	return bWritten ? FString() : FString(TEXT("the write failed"));
+	return bWritten ? FString() : FString(TEXT("the write failed")) + (bStays ? MadeStays : TEXT(""));
 }
 
 FString Read(const FString& Root, const FString& Relative, TArray<uint8>& OutBytes, FMcpProjectFileStamp& OutStamp)
@@ -187,6 +196,7 @@ FString Replace(const FString& Root, const FString& Relative, TArrayView<const u
 	// Over the expected file only (others may read it, not write it), else only where none is.
 	const DWORD Disposition = Expected.bValid ? DWORD(OPEN_EXISTING) : DWORD(CREATE_NEW);
 	const HANDLE Handle = OpenInside(Root, Relative, GENERIC_READ | GENERIC_WRITE, Expected.bValid ? FILE_SHARE_READ : 0, Disposition, Why, bMade);
+	bOutChanged = !Handle && bMade;
 	if (!Handle) return Why.IsEmpty() ? FString(TEXT("the expected file is not there")) : Why;
 	TArray<uint8> Was;
 	FILETIME WasTime, Now;
@@ -194,12 +204,10 @@ FString Replace(const FString& Root, const FString& Relative, TArrayView<const u
 	GetSystemTimeAsFileTime(&Now);
 	const bool bWritten = bExpected && WriteThrough(Handle, Bytes, &Now, &OutWritten);
 	// Not all written: a first file goes with the handle, one written over gets its bytes and its write time back through it.
-	FILE_DISPOSITION_INFO Remove = {1};
-	if (bMade && !bWritten) SetFileInformationByHandle(Handle, FileDispositionInfo, &Remove, static_cast<DWORD>(sizeof(Remove)));
-	bOutChanged = bExpected && Expected.bValid && !bWritten && !WriteThrough(Handle, Was, &WasTime, nullptr);
+	bOutChanged = bExpected && !bWritten && !(bMade ? GoesWithHandle(Handle) : WriteThrough(Handle, Was, &WasTime, nullptr));
 	CloseHandle(Handle);
 	return !bExpected ? FString(TEXT("the file there is not the one expected")) : bWritten ? FString()
-		: bOutChanged ? FString(TEXT("the write failed, and the file there could not be put back as it was")) : FString(TEXT("the write failed"));
+		: FString(TEXT("the write failed")) + (!bOutChanged ? TEXT("") : bMade ? MadeStays : TEXT(", and the file there could not be put back as it was"));
 }
 
 FString MakeOwnFolder(const FString& Root, const FString& Relative)
@@ -242,8 +250,7 @@ FString Remove(const FString& Root, const FString& Relative, const FMcpProjectFi
 	if (!Handle) return Why;
 	TArray<uint8> Was;
 	const bool bOurs = ReadWhole(Handle, Was) && StampOf(Handle, &Was).Same(Made);
-	FILE_DISPOSITION_INFO Gone = {1};
-	const bool bRemoved = bOurs && SetFileInformationByHandle(Handle, FileDispositionInfo, &Gone, static_cast<DWORD>(sizeof(Gone)));
+	const bool bRemoved = bOurs && GoesWithHandle(Handle);
 	CloseHandle(Handle);
 	// The name goes when the last handle on the file closes: one another program holds keeps it there until then.
 	const bool bPending = bRemoved && GetFileAttributesW(*(Root + Relative)) != INVALID_FILE_ATTRIBUTES;

@@ -40,7 +40,7 @@ ENGINEWIRE_API bool McpReadProjectFile(const FString& AbsolutePath, TArray<uint8
  * compared where no other writer reaches it, so a file another program put or changed there is never written over.
  * OutWritten: the stamp of the file written. False with OutError otherwise: the file there is as it was, unless
  * bOutChanged says that it is not there as it was any more (another program took the name meanwhile, and OutError says
- * where the file is kept; on Windows, a write that failed part way and could not be put back). */
+ * where the file is kept; on Windows, a write that failed part way and could not be put back or removed). */
 ENGINEWIRE_API bool McpReplaceProjectFile(const FString& AbsolutePath, TArrayView<const uint8> Bytes, const FMcpProjectFileStamp& Expected,
 	FMcpProjectFileStamp& OutWritten, FString& OutError, bool* bOutChanged = nullptr, const FMcpProjectFileStaged& Staged = nullptr);
 
