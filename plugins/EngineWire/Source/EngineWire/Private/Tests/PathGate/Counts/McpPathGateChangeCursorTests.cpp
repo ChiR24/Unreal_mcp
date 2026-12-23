@@ -172,6 +172,13 @@ bool FMcpPathGateChangeCursorTest::RunTest(const FString& Parameters)
 		Held.Changes = {{false, Mine, FString(), true}};
 		McpReprove::FollowOwn(Held);
 		TestFalse(TEXT("Team A's own change runs it again"), McpReprove::Touched(*Niagara, None, Held, Reach).IsEmpty());
+		// Team B's change to what Team A's content uses runs it again too: said with the user's name alone, since a row
+		// naming Team B's content is left out of Team A's reply whole.
+		Held.Changes = {{false, Theirs, FString(), false}};
+		Held.OwnUsers = {{FName(*Mine), 0}};
+		const FString Why = McpReprove::Touched(*Niagara, None, Held, Reach);
+		TestTrue(TEXT("so does Team B's change to what its content uses"), Why.Contains(Mine));
+		TestFalse(TEXT("which is not named"), Why.Contains(Fixture.TeamB));
 	}
 
 	State.Entries.RemoveAll([&](const FJournalEntry& Entry) { return Entry.Path == Theirs || Entry.Path == Mine; });

@@ -190,10 +190,12 @@ FString Touched(const FFootprint& Footprint, const TSharedPtr<FJsonObject>& Para
 	FString Level;
 	const bool bReadsAssets = !Footprint.AssetClasses.IsEmpty() || !Subjects.IsEmpty() || Footprint.bLevelAssets;
 	// Why User, a package that is or uses the changed one, is what the audit reads; empty when it is not.
-	const auto Reads = [&](const FString& Changed, FName User)
+	const auto Reads = [&](const FChange& Change, FName User)
 	{
 		const FString Name = User.ToString();
-		const FString Via = Name == Changed ? FString() : FString::Printf(TEXT(", which %s uses"), *Name);
+		// Content outside a held caller's paths is not named: its reply would lose the audit's whole row with the name.
+		const FString Changed = Change.bWithin ? Change.Path : FString(TEXT("content outside this caller's paths"));
+		const FString Via = Name == Change.Path ? FString() : FString::Printf(TEXT(", which %s uses"), *Name);
 		if (Footprint.bLevelAssets && InLevel(User, Level))
 		{
 			return FString::Printf(TEXT("%s changed%s, and the level's actors draw with it"), *Changed, *Via);
@@ -231,7 +233,7 @@ FString Touched(const FFootprint& Footprint, const TSharedPtr<FJsonObject>& Para
 		const FReached& Users = Reach.Of(Package);
 		for (FName User : Users.Packages)
 		{
-			const FString Why = Reads(Change.Path, User);
+			const FString Why = Reads(Change, User);
 			if (!Why.IsEmpty())
 			{
 				return Why;
@@ -245,7 +247,7 @@ FString Touched(const FFootprint& Footprint, const TSharedPtr<FJsonObject>& Para
 	}
 	for (int32 At = 0; bReadsAssets && At < Changes.OwnUsers.Num(); ++At)
 	{
-		const FString Why = Reads(Changes.Changes[Changes.OwnUsers[At].Change].Path, Changes.OwnUsers[At].Package);
+		const FString Why = Reads(Changes.Changes[Changes.OwnUsers[At].Change], Changes.OwnUsers[At].Package);
 		if (!Why.IsEmpty())
 		{
 			return Why;
