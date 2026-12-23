@@ -1,6 +1,8 @@
 #include "CoreMinimal.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Animation/AnimSequence.h"
+#include "Animation/Skeleton.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Domains/AnimationAuthoring/McpAnimSupport.h"
 #include "Domains/Audio/McpAudioPrivate.h"
@@ -71,6 +73,10 @@ bool FMcpOcclusionKeepsValuesTest::RunTest(const FString& Parameters)
     Ask(TEXT("{}"));
     TestTrue(TEXT("switched on over the engine's inaudible values it starts at half of each"),
              Now.bEnableOcclusion && Now.OcclusionVolumeAttenuation == 0.5f && Now.OcclusionLowPassFilterFrequency == 10000.0f);
+    Ask(TEXT(R"({"occlusionVolumeScale": 1, "occlusionFilterScale": 1})"));
+    Ask(TEXT(R"({"occlusionInterpolationTime": 1})"));
+    TestTrue(TEXT("while it is on, scales set to 1 on purpose stay 1"),
+             Now.OcclusionVolumeAttenuation == 1.0f && Now.OcclusionLowPassFilterFrequency == 20000.0f && Now.OcclusionInterpolationTime == 1.0f);
     Ask(TEXT(R"({"occlusionVolumeScale": 0.25, "occlusionFilterScale": 0.125, "occlusionInterpolationTime": 2})"));
     Ask(TEXT(R"({"enable": false})"));
     TestFalse(TEXT("switched off"), Now.bEnableOcclusion);
@@ -87,7 +93,7 @@ bool FMcpClipKeepsValuesTest::RunTest(const FString& Parameters)
     (void)Parameters;
     using namespace McpAnimationAuthoring;
     const FString Folder = McpEditKeepsTestCases::NewFolder(TEXT("/Temp"));
-    ON_SCOPE_EXIT { McpEditKeepsTestCases::Discard(Folder, {TEXT("A_Clip")}); };
+    ON_SCOPE_EXIT { McpEditKeepsTestCases::Discard(Folder, {TEXT("A_Clip"), TEXT("A_Other")}); };
     const auto Ask = [&Folder](const TCHAR* Action, const TCHAR* Values)
     {
         const TSharedPtr<FJsonObject> Params = McpEditKeepsTestCases::Json(Values);
@@ -124,6 +130,19 @@ bool FMcpClipKeepsValuesTest::RunTest(const FString& Parameters)
     NoBase->SetStringField(TEXT("assetPath"), Folder / TEXT("A_Clip"));
     const TSharedPtr<FJsonObject> Told = HandleSequenceSettingsActions(Additive, NoBase, MakeShared<FJsonObject>());
     TestTrue(TEXT("a base pose that names no animation is said to leave the clip a full pose"), Told.IsValid() && Told->HasField(TEXT("warnings")));
+    // The engine drops a base of another skeleton whatever the pose type: the reply blamed the type, which was right.
+    UAnimSequence* Other = NewObject<UAnimSequence>(CreatePackage(*(Folder / TEXT("A_Other"))), TEXT("A_Other"), RF_Public | RF_Standalone);
+    Other->SetSkeleton(NewObject<USkeleton>(Other->GetOutermost(), TEXT("SK_Other")));
+    NoBase->SetStringField(TEXT("basePoseAnimation"), Folder / TEXT("A_Other"));
+    const TSharedPtr<FJsonObject> Foreign = HandleSequenceSettingsActions(Additive, NoBase, MakeShared<FJsonObject>());
+    FString Warned;
+    const TArray<TSharedPtr<FJsonValue>>* Warnings = nullptr;
+    if (Foreign.IsValid() && Foreign->TryGetArrayField(TEXT("warnings"), Warnings))
+    {
+        for (const TSharedPtr<FJsonValue>& Each : *Warnings) Warned += Each->AsString() + TEXT("\n");
+    }
+    TestTrue(FString::Printf(TEXT("a base clip of another skeleton is told as that, and that the clip plays as a full pose:\n%s"), *Warned),
+             Warned.Contains(TEXT("another skeleton")) && Warned.Contains(TEXT("full pose")));
     return true;
 }
 

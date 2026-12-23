@@ -102,7 +102,7 @@ bool HandleSpatialActions(
       // switched occlusion off. The engine's own (full volume, 20 kHz) change nothing a player hears, so occlusion
       // switched on over them starts at half of each.
       FSoundAttenuationSettings& Occlusion = AttenuationSettings->Attenuation;
-      const bool bStart = bEnable && Occlusion.OcclusionVolumeAttenuation >= 1.0f && Occlusion.OcclusionLowPassFilterFrequency >= 20000.0f;
+      const bool bStart = bEnable && !Occlusion.bEnableOcclusion && Occlusion.OcclusionVolumeAttenuation >= 1.0f && Occlusion.OcclusionLowPassFilterFrequency >= 20000.0f;
       const double OcclusionVolumeScale =
           GetJsonNumberField(Payload, TEXT("occlusionVolumeScale"), bStart ? 0.5 : Occlusion.OcclusionVolumeAttenuation);
       // The filter scale is the low-pass frequency over 20 kHz: the higher, the less it filters.
