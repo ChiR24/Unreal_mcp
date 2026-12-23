@@ -137,6 +137,16 @@ bool FMcpPathGateLiveRevisionsTest::RunTest(const FString& Parameters)
 		Revisions.CheckPreconditionsFor(Wide, Pinned(UnderBoth), Kind, Expected, Current));
 	TestFalse(TEXT("and not once they are others, first read then"),
 		Revisions.CheckPreconditionsFor(Narrow, Pinned(UnderBoth), Kind, Expected, Current));
+	// Nor do the starts say how many sets there are: sets first read one after another do not start one range apart.
+	int32 Neighbours = 0;
+	int64 Last = 0;
+	for (int32 Index = 0; Index < 4; ++Index)
+	{
+		const int64 Start = Revisions.SnapshotFor({FString::Printf(TEXT("%s/Start%d"), *Fixture.TeamA, Index)}).Package;
+		Neighbours += Start - Last == int64(1) << 32 ? 1 : 0;
+		Last = Start;
+	}
+	TestTrue(TEXT("a set's start does not follow from the one before it"), Neighbours < 3);
 	TestFalse(TEXT("nor does a pin of the whole editor's"), Revisions.CheckPreconditionsFor(Narrow, Pinned(Revisions.Snapshot()), Kind, Expected, Current));
 
 	Objects->DeselectAll();
