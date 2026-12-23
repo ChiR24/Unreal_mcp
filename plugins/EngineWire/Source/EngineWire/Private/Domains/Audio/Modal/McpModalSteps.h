@@ -25,8 +25,9 @@ constexpr double RenderRate = 48000.0;
 
 struct FInputs
 {
-    UStaticMesh* Mesh = nullptr;
+    UStaticMesh* Mesh = nullptr; // read into Source, on the game thread; nothing after that reads it
     FVector Scale = FVector::OneVector;
+    TSharedPtr<const McpModalVoxels::FSource, ESPMode::ThreadSafe> Source;
     FTransform ToWorld = FTransform::Identity; // the actor's component, for a strike point given in the world
     bool bInWorld = false; // strikeAt (and struckAt) in the world (an actor), else in the mesh's own space, unscaled
     FString SourceName;
@@ -66,7 +67,7 @@ bool ReadInputs(UWorld* World, const TSharedPtr<FJsonObject>& Payload, FInputs& 
 // Richardson estimate (second order in the voxel edge) gives the solve's error; while it is over 2% the voxels get
 // finer (the budget doubled, or one more voxel across a thinnest side the edge is snapped to; to 20000, while a solve
 // takes under 15 s), each finer solve paired with the one before it. False (nothing written) when the bank cannot be
-// made or calibrated on the engine's band pass.
+// made or calibrated on the engine's band pass. It reads In.Source and no object, so it runs on a worker.
 bool Derive(const FInputs& In, FDerived& Out, FString& OutError);
 
 #if MCP_HAS_MODAL_GRAPH

@@ -102,7 +102,14 @@ bool FMcpModalOneLayerPlateTest::RunTest(const FString& Parameters)
     In.Strike.PointCm = FVector(10.0, 5.0, 0.5);
     McpModalSteps::FDerived Derived;
     FString Error;
-    if (!TestTrue(TEXT("derived: ") + Error, McpModalSteps::Derive(In, Derived, Error)))
+    In.Source = McpModalVoxels::Read(In.Mesh, In.Scale, Error);
+    if (!TestTrue(TEXT("the mesh is read: ") + Error, In.Source.IsValid()))
+    {
+        return false;
+    }
+    // On a worker, as the calls run it: the solve asks only what was read of the mesh.
+    const bool bDerived = Async(EAsyncExecution::ThreadPool, [&In, &Derived, &Error]() { return McpModalSteps::Derive(In, Derived, Error); }).Get();
+    if (!TestTrue(TEXT("derived: ") + Error, bDerived))
     {
         return false;
     }

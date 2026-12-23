@@ -13,8 +13,6 @@
 
 namespace McpModalVoxels
 {
-namespace
-{
 using UE::Geometry::FDynamicMesh3;
 using UE::Geometry::FDynamicMeshAABBTree3;
 using FWindingTree = UE::Geometry::TFastWindingTree<FDynamicMesh3>;
@@ -27,6 +25,8 @@ struct FSource
     FBox Bounds = FBox(ForceInit);
 };
 
+namespace
+{
 bool Load(UStaticMesh* Mesh, const FVector& Scale, FSource& Out, FString& OutError)
 {
     const FMeshDescription* Description = Mesh ? Mesh->GetMeshDescription(0) : nullptr;
@@ -171,13 +171,14 @@ bool Fill(const FSource& Source, double Edge, FShape& Out, FString& OutError)
 }
 } // namespace
 
-bool Voxelize(UStaticMesh* Mesh, const FVector& Scale, int32 Budget, FShape& Out, FString& OutError)
+TSharedPtr<const FSource, ESPMode::ThreadSafe> Read(UStaticMesh* Mesh, const FVector& Scale, FString& OutError)
 {
-    FSource Source;
-    if (!Load(Mesh, Scale, Source, OutError))
-    {
-        return false;
-    }
+    const TSharedRef<FSource, ESPMode::ThreadSafe> Source = MakeShared<FSource, ESPMode::ThreadSafe>(); // never moved: its trees point into it
+    return Load(Mesh, Scale, *Source, OutError) ? TSharedPtr<const FSource, ESPMode::ThreadSafe>(Source) : nullptr;
+}
+
+bool Voxelize(const FSource& Source, int32 Budget, FShape& Out, FString& OutError)
+{
     Budget = FMath::Max(Budget, 8);
     const FVector Size = Source.Bounds.GetSize();
     double Edge = FMath::Pow(FMath::Max(Size.X * Size.Y * Size.Z, 1e-6) / Budget, 1.0 / 3.0);
@@ -223,13 +224,8 @@ bool Voxelize(UStaticMesh* Mesh, const FVector& Scale, int32 Budget, FShape& Out
     return true;
 }
 
-bool VoxelizeAt(UStaticMesh* Mesh, const FVector& Scale, double EdgeCm, FShape& Out, FString& OutError)
+bool VoxelizeAt(const FSource& Source, double EdgeCm, FShape& Out, FString& OutError)
 {
-    FSource Source;
-    if (!Load(Mesh, Scale, Source, OutError))
-    {
-        return false;
-    }
     if (!Fill(Source, Snap(Source, EdgeCm), Out, OutError))
     {
         return false;

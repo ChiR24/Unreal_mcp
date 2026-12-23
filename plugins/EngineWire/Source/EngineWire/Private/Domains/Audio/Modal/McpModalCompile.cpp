@@ -49,7 +49,6 @@ TSharedRef<FRun> MakeRun(UEngineWireSubsystem* Self, const FString& RequestId, T
     Run->Action = Action;
     Run->Socket = Socket;
     Run->In = In;
-    Run->In.Mesh = nullptr; // read by Derive only; nothing after this tick reads it
     Run->Derived = MoveTemp(Derived);
     Run->Seconds = PlayedSeconds(Run->Derived.Bank); // all it rings: the headroom rule hears the whole sound
     Run->Caller = McpMetaSoundRender::CallerNow();

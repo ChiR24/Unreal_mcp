@@ -181,7 +181,7 @@ bool Derive(const FInputs& In, FDerived& Out, FString& OutError)
             ? FMath::Abs(Out.Fem.Modes[0].Hz - CoarseHz) / (Ratio * Ratio - 1.0) / Out.Fem.Modes[0].Hz : 1.0;
     };
     int32 Budget = In.Voxels;
-    if (!McpModalVoxels::Voxelize(In.Mesh, In.Scale, Budget, Out.Shape, OutError))
+    if (!McpModalVoxels::Voxelize(*In.Source, Budget, Out.Shape, OutError))
     {
         return false;
     }
@@ -199,7 +199,7 @@ bool Derive(const FInputs& In, FDerived& Out, FString& OutError)
         FString Ignored;
         for (const double Step : {1.25, 1.5, 2.0})
         {
-            if (!McpModalVoxels::VoxelizeAt(In.Mesh, In.Scale, Edge * Step, Coarse, Ignored) || Coarse.Voxels.SizeM * 100.0 > Edge * 1.1)
+            if (!McpModalVoxels::VoxelizeAt(*In.Source, Edge * Step, Coarse, Ignored) || Coarse.Voxels.SizeM * 100.0 > Edge * 1.1)
             {
                 break;
             }
@@ -220,7 +220,7 @@ bool Derive(const FInputs& In, FDerived& Out, FString& OutError)
         const double Edge = Out.Shape.Voxels.SizeM * 100.0;
         McpModalVoxels::FShape Finer;
         FString Ignored;
-        const bool bDoubled = Budget * 2 <= MostVoxels && McpModalVoxels::Voxelize(In.Mesh, In.Scale, Budget * 2, Finer, Ignored) && Finer.Voxels.SizeM < Out.Shape.Voxels.SizeM * 0.97;
+        const bool bDoubled = Budget * 2 <= MostVoxels && McpModalVoxels::Voxelize(*In.Source, Budget * 2, Finer, Ignored) && Finer.Voxels.SizeM < Out.Shape.Voxels.SizeM * 0.97;
         if (bDoubled)
         {
             Budget *= 2;
@@ -238,7 +238,7 @@ bool Derive(const FInputs& In, FDerived& Out, FString& OutError)
                                                 Next, Layers + 1, Thinnest, Expected, MostVoxels);
                 break;
             }
-            if (!McpModalVoxels::VoxelizeAt(In.Mesh, In.Scale, Next, Finer, Ignored) || Finer.Voxels.SizeM >= Out.Shape.Voxels.SizeM * 0.97 ||
+            if (!McpModalVoxels::VoxelizeAt(*In.Source, Next, Finer, Ignored) || Finer.Voxels.SizeM >= Out.Shape.Voxels.SizeM * 0.97 ||
                 Finer.Voxels.Count() + Finer.Dropped > MostVoxels)
             {
                 Out.Unrefined = FString::Printf(TEXT("no finer voxels within %d were found (%s)"), MostVoxels, Ignored.IsEmpty() ? TEXT("the size did not change") : *Ignored);

@@ -26,10 +26,24 @@ struct FShape
     int32 Dropped = 0;              // solid voxels outside the largest body
 };
 
-bool Voxelize(UStaticMesh* Mesh, const FVector& Scale, int32 Budget, FShape& Out, FString& OutError);
+/** A mesh read for its voxels: its triangles at one scale, and the trees the inside tests ask. */
+struct FSource;
+
+/** Reads the mesh, on the game thread; null with OutError when it has no triangles. The voxels ask only what this returns, so
+ *  they, and the solves between them, may run on a worker. */
+TSharedPtr<const FSource, ESPMode::ThreadSafe> Read(UStaticMesh* Mesh, const FVector& Scale, FString& OutError);
+
+bool Voxelize(const FSource& Source, int32 Budget, FShape& Out, FString& OutError);
 
 /** The same mesh at about a given voxel edge (cm, snapped the same way), for the discretization check. */
-bool VoxelizeAt(UStaticMesh* Mesh, const FVector& Scale, double EdgeCm, FShape& Out, FString& OutError);
+bool VoxelizeAt(const FSource& Source, double EdgeCm, FShape& Out, FString& OutError);
+
+/** Read and voxelized at once. */
+inline bool Voxelize(UStaticMesh* Mesh, const FVector& Scale, int32 Budget, FShape& Out, FString& OutError)
+{
+    const TSharedPtr<const FSource, ESPMode::ThreadSafe> Source = Read(Mesh, Scale, OutError);
+    return Source && Voxelize(*Source, Budget, Out, OutError);
+}
 } // namespace McpModalVoxels
 
 #endif

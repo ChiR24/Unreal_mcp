@@ -46,7 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 <details>
 <summary><b>🔄 Changed</b></summary>
 
-- **Long solves run off the game thread** (#808, #834): interiors, floor plans, vertical slices, `arrange_by_relations`, `prove_reachable`, `verify_lock_and_key` and `generate_dungeon`'s proof; hard-surface props, sculpts and map bakes too, with progress and cancellation.
+- **Long solves run off the game thread** (#808, #834): interiors, floor plans, vertical slices, `arrange_by_relations`, `prove_reachable`, `verify_lock_and_key` and `generate_dungeon`'s proof; hard-surface props, sculpts and map bakes too, with progress and cancellation; the vibration of a struck mesh too (`compile_impact_sound`, `audit_impact_sound`), for which the editor stood still up to half a minute.
 - **One name for a value in every reply** (#808): an actor's label, a component's name, a node's GUID. The older names stay as deprecated aliases.
 - **Nothing is cut silently** (#808): a reply that leaves entries out says how many.
 - **Search** splits the names in each summary once instead of on every search; rankings are unchanged (#848).
