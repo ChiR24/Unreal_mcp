@@ -31,7 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Materials read whole**: `get_material_info` gives each parameter's default (`defaultValue`) and the usages a material draws with (`usages`).
 - **Outlined text**: `set_style` `outlineColor` and `outlineWidth` outline a text block, and `audit_widget` says when an outline is too thin or faint to count.
 - **Button and component events from code**: `write_graph_from_code` makes a widget's or a component's event from the line the reader prints for it, `(event OnClicked(PlayButton) ...)` or `(event OnComponentBeginOverlap(Zone) ...)`; it could only fill one that was already there.
-- **Edits that wait for Play** (`options.afterPlay: true`): a change sent while Play runs waits and runs the moment Play has ended, before the next one starts, instead of being refused, for an editor several sessions or a player share. Its access and other agents' leases are checked again before it runs.
+- **Edits that wait for Play** (`options.afterPlay: true`): a change sent while Play runs waits and runs the moment Play has ended, before the next one starts and in the order sent, instead of being refused, for an editor several sessions or a player share. Its access and other agents' leases are checked again before it runs.
 
 </details>
 

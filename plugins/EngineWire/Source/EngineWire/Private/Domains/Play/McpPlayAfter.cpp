@@ -45,7 +45,9 @@ TArray<int32> ServableNow(const TArray<FQueuedCall>& Calls, const bool bPlaying,
         for (int32 Index = 0; Index < Calls.Num(); ++Index)
         {
             const int32 Which = PlayAfterParts::GWaiting.Contains(Calls[Index].RequestId) ? 1 : 0;
-            if (!bScript[Which] || !(Calls[Index].bScript || Calls[Index].bStartsPlay))
+            // What waits keeps its order behind a script: an edit sent after one built on what the script makes, and ran
+            // between two of its steps.
+            if (!bScript[Which] || !(Which == 1 || Calls[Index].bScript || Calls[Index].bStartsPlay))
             {
                 Served[Which].Add(Index);
                 bScript[Which] |= Calls[Index].bScript;

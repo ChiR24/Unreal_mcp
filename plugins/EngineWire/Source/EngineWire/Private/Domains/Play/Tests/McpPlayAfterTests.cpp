@@ -60,6 +60,13 @@ bool FMcpPlayAfterTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Play starts once no script runs"), McpPlaySession::ServableNow({Calls[4], Calls[0]}, true, false), TArray<int32>{0, 1});
     TestEqual(TEXT("once Play has ended the one that waited goes first"), McpPlaySession::ServableNow(Calls, false, false), TArray<int32>{3});
     TestEqual(TEXT("behind a script that runs it keeps nobody waiting"), McpPlaySession::ServableNow(Calls, false, true), TArray<int32>{2});
+    // An edit that waits behind a waiting script comes after all of it, one before it goes first.
+    const McpPlaySession::FQueuedCall Edit = {TEXT("edit-late")};
+    McpPlaySession::RunAfterPlay(Edit.RequestId);
+    TestEqual(TEXT("the edit waits for the script before it"), McpPlaySession::ServableNow({Calls[3], Edit, Calls[2]}, false, false), TArray<int32>{0});
+    TestEqual(TEXT("to its last step, and the others go on"), McpPlaySession::ServableNow({Edit, Calls[2]}, false, true), TArray<int32>{1});
+    TestEqual(TEXT("sent before the script it goes with it"), McpPlaySession::ServableNow({Edit, Calls[3], Calls[2]}, false, false), TArray<int32>{0, 1});
+    McpPlaySession::RunAfterPlay(Edit.RequestId, false);
     McpPlaySession::RunAfterPlay(TEXT("script-late"), false);
     // As many as wait, the other calls keep their room.
     const TStrongObjectPtr<UEngineWireSubsystem> Full(NewObject<UEngineWireSubsystem>());

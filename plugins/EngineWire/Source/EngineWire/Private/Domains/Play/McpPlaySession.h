@@ -70,7 +70,8 @@ struct FQueuedCall
 };
 // Which of the queued calls, by index, may be served now: while Play runs all but those that wait for its end, after it these
 // alone, and all when none waits. One script at a time (bScriptRuns: one waits on a step that answers later): the next waits
-// for it in the queue, where it was refused (RESTORE_POINT_OPEN), and so does a Play, which would stop it at its next step.
+// for it in the queue, where it was refused (RESTORE_POINT_OPEN), and so do a Play, which would stop it at its next step, and
+// every call that waits for the end of Play, which keep the order they were sent in.
 TArray<int32> ServableNow(const TArray<FQueuedCall>& Calls, bool bPlaying, bool bScriptRuns);
 // For a call refused while Play runs: whose the running Play is and how it ends, a sentence. Caller is the refused call's
 // owner (McpCapabilityPrincipal::CallOwner) and Client its session (FMcpCapabilityPrincipal::Client). Any thread.
