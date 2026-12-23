@@ -27,6 +27,15 @@ UWorld* RpLevel(const FString& PackageName)
 	return UWorld::CreateWorld(EWorldType::Editor, false, FName(*FPackageName::GetShortName(PackageName)), Package, true);
 }
 
+// Gives Level to World as the engine's streaming does: World owns it, and holds it in the collection that a world's actor
+// iterators read.
+void RpGive(ULevel& Level, UWorld& World)
+{
+	Level.OwningWorld->FindOrAddCollectionByType(ELevelCollectionType::DynamicSourceLevels).RemoveLevel(&Level);
+	Level.OwningWorld = &World;
+	World.FindOrAddCollectionByType(ELevelCollectionType::DynamicSourceLevels).AddLevel(&Level);
+}
+
 // An actor of the tracked class in Level at X.
 AActor* RpActor(UWorld& Level, const TCHAR* Name, double X)
 {
@@ -140,7 +149,7 @@ bool FMcpReplayCallerTest::RunTest(const FString& Parameters)
 	TeamA.Scopes = {EMcpCapabilityScope::Read, EMcpCapabilityScope::Write};
 	TeamA.AllowedPathPrefixes = {Root + TEXT("/TeamA")};
 	AActor* Near = RpActor(*Theirs, TEXT("RpTheirs"), 50.0);
-	Theirs->PersistentLevel->OwningWorld = Ours;
+	RpGive(*Theirs->PersistentLevel, *Ours);
 	Ours->AddLevel(Theirs->PersistentLevel);
 
 	McpReplay::FTrack Spawned;
@@ -160,7 +169,7 @@ bool FMcpReplayCallerTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("or the next when that one is another track's"), Pick(Spawned, nullptr, {Near}) == Own);
 
 	Ours->RemoveLevel(Theirs->PersistentLevel);
-	Theirs->PersistentLevel->OwningWorld = Theirs;
+	RpGive(*Theirs->PersistentLevel, *Theirs);
 	for (UWorld* Level : {Theirs, Ours})
 	{
 		Level->GetOutermost()->SetDirtyFlag(false);
