@@ -210,7 +210,7 @@ Your AI holds a single tool, `unreal`. It does not carry hundreds of tool descri
 | | It gets back |
 | --- | --- |
 | **`search`** | The capabilities that fit, best first, each with the next call ready to send |
-| **`describe`** | The exact contract: every parameter, a working example, and the grant when it has to ask you first |
+| **`describe`** | The exact contract: every parameter, a working example, and the one-time grant if the call needs consent |
 | **`execute`** | The result, what it changed, what it left wrong, and whether undo takes it back |
 
 A fourth, `configure`, switches groups of capabilities on and off.
