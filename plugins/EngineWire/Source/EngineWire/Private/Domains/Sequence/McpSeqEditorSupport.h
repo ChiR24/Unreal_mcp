@@ -78,6 +78,13 @@ void ReplyTrackMiss(UEngineWireSubsystem *Subsystem, const FString &RequestId, T
 // OutError and OutCode when the factory is missing or the path is refused (engine content, a caller's paths, an
 // existing asset, a name on which CreateAsset would open a dialog at the user).
 ENGINEWIRE_API ULevelSequence *CreateSequenceAsset(const FString &Name, const FString &Folder, FString &OutError, FString &OutCode);
+// The Sequencer editing SequenceAsset, when its asset editor is open.
+TSharedPtr<ISequencer> FindOpenSequencer(UObject *SequenceAsset);
+// Opens Sequence in Sequencer for a call, which is remembered unless it was open already; false when it did not open.
+bool OpenForCall(ULevelSequence *Sequence);
+// Closes what OpenForCall opened: the level's actors get back what the sequences had changed on them. For a Play that
+// starts, whose actors an open Sequencer would take hold of too.
+void CloseOpenedByCalls();
 }
 
 // Display name of a possessable or spawnable binding; empty when the guid is unknown.

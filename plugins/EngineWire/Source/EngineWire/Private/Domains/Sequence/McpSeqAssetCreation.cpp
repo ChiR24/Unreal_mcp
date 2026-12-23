@@ -149,8 +149,7 @@ bool UEngineWireSubsystem::HandleSequenceOpen(
     SendAutomationError(Socket, RequestId, McpHandlerUtils::EditorWindowsRefused, TEXT("NO_RENDERER"));
     return true;
   }
-  UAssetEditorSubsystem *AssetEditorSS = GEditor ? GEditor->GetEditorSubsystem<UAssetEditorSubsystem>() : nullptr;
-  if (!AssetEditorSS || !AssetEditorSS->OpenEditorForAsset(Sequence)) {
+  if (!McpSequence::OpenForCall(Sequence)) {
     SendAutomationError(Socket, RequestId, TEXT("Sequencer did not open for this sequence"),
                         TEXT("EDITOR_NOT_OPEN"));
     return true;

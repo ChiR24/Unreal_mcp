@@ -1,5 +1,6 @@
 #include "Domains/ControlEditor/McpEditorSupport.h"
 #include "Core/Security/McpReplyJudge.h"
+#include "Domains/Sequence/McpSeqEditorSupport.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Foundation/McpCompensationReceipt.h"
@@ -60,7 +61,8 @@ bool UEngineWireSubsystem::HandleControlEditorOpenAsset(
     SendStandardErrorResponse(this, Socket, RequestId, TEXT("NO_RENDERER"), McpHandlerUtils::EditorWindowsRefused, nullptr);
     return true;
   }
-  const bool bOpened = AssetEditorSS->OpenEditorForAsset(Asset);
+  ULevelSequence *Sequence = Cast<ULevelSequence>(Asset);
+  const bool bOpened = Sequence ? McpSequence::OpenForCall(Sequence) : AssetEditorSS->OpenEditorForAsset(Asset);
 
   TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
   Resp->SetBoolField(TEXT("success"), bOpened);

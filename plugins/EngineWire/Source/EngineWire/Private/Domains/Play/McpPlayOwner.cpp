@@ -8,6 +8,7 @@
 #include "Domains/Play/McpPlaySession.h"
 
 #include "Core/Security/McpPrequeueGate.h"
+#include "Domains/Sequence/McpSeqEditorSupport.h"
 #include "Editor.h"
 #include "Engine/Blueprint.h"
 #include "Engine/GameInstance.h"
@@ -140,6 +141,7 @@ void RequestSession(const FRequestPlaySessionParams& Params)
         GStartEnded = FEditorDelegates::EndPIE.AddLambda([](bool) { StartIsOver(); });
         GStartCancelled = FEditorDelegates::CancelPIE.AddLambda([] { StartIsOver(); ForgetStartedBy(); });
     }
+    McpSequence::CloseOpenedByCalls();
     GEditor->RequestPlaySession(Params);
 }
 

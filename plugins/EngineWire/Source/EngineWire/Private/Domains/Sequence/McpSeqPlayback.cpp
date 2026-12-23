@@ -4,7 +4,6 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Domains/Sequence/McpSeqEditorSupport.h"
-#include "ILevelSequenceEditorToolkit.h"
 #include "Domains/Sequence/Cinematics/McpSeqCine.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "Domains/Sequence/Validation/McpSeqFrameMath.h"
@@ -18,19 +17,6 @@
 
 
 namespace {
-// The Sequencer editing SequenceAsset, when its asset editor is open.
-TSharedPtr<ISequencer> McpFindOpenSequencer(UObject *SequenceAsset) {
-  UAssetEditorSubsystem *AssetEditors = GEditor ? GEditor->GetEditorSubsystem<UAssetEditorSubsystem>() : nullptr;
-  IAssetEditorInstance *Editor =
-      AssetEditors && SequenceAsset
-          ? AssetEditors->FindEditorForAsset(SequenceAsset, false)
-          : nullptr;
-  if (!Editor) {
-    return TSharedPtr<ISequencer>();
-  }
-  return static_cast<ILevelSequenceEditorToolkit *>(Editor)->GetSequencer();
-}
-
 // A playing Sequencer ignores a seek: its clock carries on from where playback started, so the playhead stayed put
 // while the reply named the frame asked for. Pausing first makes the jump land; play restarts the clock from there.
 // The Sequencer poses its meshes on their next tick, and an editor that is minimized or in the background does not
@@ -121,8 +107,8 @@ bool UEngineWireSubsystem::HandleSequencePlay(
     SendAutomationError(Socket, RequestId, McpHandlerUtils::EditorWindowsRefused, TEXT("NO_RENDERER"));
     return true;
   }
-  if (ULevelSequenceEditorBlueprintLibrary::OpenLevelSequence(LevelSeq)) {
-    TSharedPtr<ISequencer> Sequencer = McpFindOpenSequencer(LevelSeq);
+  if (McpSequence::OpenForCall(LevelSeq)) {
+    TSharedPtr<ISequencer> Sequencer = McpSequence::FindOpenSequencer(LevelSeq);
     if (!Sequencer.IsValid() && (bHasStartTime || !LoopMode.IsEmpty())) {
       SendAutomationError(Socket, RequestId,
                           TEXT("Sequencer did not open, so startTime and "
@@ -207,7 +193,7 @@ bool UEngineWireSubsystem::HandleSequenceSetPlaybackSpeed(
       UpdatedActors.Add(MakeShared<FJsonValueString>(Actor->GetActorLabel()));
     }
   }
-  TSharedPtr<ISequencer> Sequencer = McpFindOpenSequencer(SeqObj);
+  TSharedPtr<ISequencer> Sequencer = McpSequence::FindOpenSequencer(SeqObj);
   if (Sequencer.IsValid()) {
     Sequencer->SetPlaybackSpeed(static_cast<float>(Speed));
   }
@@ -255,13 +241,13 @@ bool UEngineWireSubsystem::HandleSequencePause(
       SendAutomationError(Socket, RequestId, McpHandlerUtils::EditorWindowsRefused, TEXT("NO_RENDERER"));
       return true;
     }
-    ULevelSequenceEditorBlueprintLibrary::OpenLevelSequence(LevelSeq);
+    McpSequence::OpenForCall(LevelSeq);
   }
   if (ULevelSequenceEditorBlueprintLibrary::GetCurrentLevelSequence() == LevelSeq) {
     ULevelSequenceEditorBlueprintLibrary::Pause();
     TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
     // startTime holds that frame, so the viewport shows the scene at that moment.
-    if (TSharedPtr<ISequencer> Sequencer = McpFindOpenSequencer(LevelSeq)) {
+    if (TSharedPtr<ISequencer> Sequencer = McpSequence::FindOpenSequencer(LevelSeq)) {
       if (bHold) {
         McpSeekPaused(Sequencer, McpTickAt(MovieScene, HoldAt));
       }
@@ -287,7 +273,7 @@ bool UEngineWireSubsystem::HandleSequenceStop(
     return true;
   }
   TSharedPtr<ISequencer> Sequencer = ULevelSequenceEditorBlueprintLibrary::GetCurrentLevelSequence() == LevelSeq
-                                         ? McpFindOpenSequencer(LevelSeq) : TSharedPtr<ISequencer>();
+                                         ? McpSequence::FindOpenSequencer(LevelSeq) : TSharedPtr<ISequencer>();
   if (Sequencer.IsValid()) {
     // The start of the playback range, where Jump to Start and a player's Stop go; frame 0 lay before a range that
     // starts later while the reply said it was reset to the start.
