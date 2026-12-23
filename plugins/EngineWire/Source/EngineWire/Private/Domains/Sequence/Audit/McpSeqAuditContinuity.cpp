@@ -49,7 +49,7 @@ FVector CentreAt(ULevelSequence& Sequence, AActor& Actor, FFrameTime Time)
 void ReadContinuity(ULevelSequence& Sequence, UWorld* World, const TArray<AActor*>& Given, FRead& Read)
 {
     UMovieScene* Scene = Sequence.GetMovieScene();
-    const UMovieSceneCameraCutTrack* Track = Scene ? Cast<UMovieSceneCameraCutTrack>(Scene->GetCameraCutTrack()) : nullptr;
+    const UMovieSceneCameraCutTrack* Track = Scene ? McpSequenceCinematics::CameraCutTrack(*Scene) : nullptr;
     if (!Track || !World)
     {
         return;

@@ -1,10 +1,12 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "MovieSceneNameableTrack.h"
+#include "Domains/Sequence/Cinematics/McpSeqCine.h"
 #include "Domains/Sequence/McpSeqEditorSupport.h"
 #include "Foundation/BridgeHelpers/Properties/McpPropConsoleVariables.h"
 #include "Foundation/McpCapabilityAuthorization.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpScopedEditorTransaction.h"
+#include "Tracks/MovieSceneCameraCutTrack.h"
 
 namespace McpSequenceTracks {
 bool HandleAddTrack(UEngineWireSubsystem *Subsystem,
@@ -76,11 +78,22 @@ bool HandleAddTrack(UEngineWireSubsystem *Subsystem,
         McpAuthorizationCodes::PathNotPermitted);
     return true;
   }
+  // A sequence has one camera cut track, in a slot of its own. Added as an ordinary track it played, but Sequencer's and
+  // our own cuts passed it by, and the next one made a second track beside it.
+  const bool bCameraCuts = TrackClass && TrackClass->IsChildOf(UMovieSceneCameraCutTrack::StaticClass());
+  if (const UMovieSceneCameraCutTrack *Cuts = bCameraCuts ? McpSequenceCinematics::CameraCutTrack(*MovieScene) : nullptr) {
+    Subsystem->SendAutomationError(RequestingSocket, RequestId,
+        FString::Printf(TEXT("The sequence has its camera cut track already (%s): add cuts to it with add_camera_cut_track"), *Cuts->GetName()),
+        TEXT("ALREADY_EXISTS"));
+    return true;
+  }
   if (TrackClass && TrackClass->IsChildOf(UMovieSceneTrack::StaticClass())) {
     // One undo step for the track and its name; AddTrack's own Modify recorded nothing without a transaction.
     FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Add Sequence Track")),
                                             EMcpMutationDurability::EditorStateOnly, {Sequence, MovieScene});
-    if (BindingGuid.IsValid()) {
+    if (bCameraCuts) {
+      NewTrack = MovieScene->AddCameraCutTrack(TrackClass);
+    } else if (BindingGuid.IsValid()) {
       NewTrack = MovieScene->AddTrack(TrackClass, BindingGuid);
     } else {
       // An unbound track (an Audio track for cutscene music) is a master track before 5.2.

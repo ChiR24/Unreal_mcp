@@ -163,8 +163,8 @@ export const CINEMATIC_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
     id: 'sequence.cinematic.add_camera_cut_track', action: 'add_camera_cut_track', family: F, domain: D,
     summary: 'Add a camera cut to a cinematic sequence at startFrame, to the camera bindingGuid or actorName names. Without durationFrames or endFrame the cut runs to the next cut or the end of playback and the cut before it ends where it starts, as Sequencer\'s own add does.',
-    whenToUse: ['A camera cut track must be added for shot transitions.'],
-    whenNotToUse: ['The sequence already has a camera cut track.'],
+    whenToUse: ['A camera must take over from a frame on: the first cut, which makes the camera cut track, or a later one.'],
+    whenNotToUse: ['The cuts should be chosen by scoring the cameras (use auto_edit).'],
     // Native HandleAddCameraCutTrack (Cinematics/CameraTracks.cpp:44-105) reads
     // bindingGuid (ReadBindingGuid Cinematics.cpp:112-115) or an
     // actor resolved by actorName/cameraName/actorPath

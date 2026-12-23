@@ -8,6 +8,7 @@
 
 #include "Domains/Inspect/Look/McpLook.h"
 #include "Domains/Inspect/Look/McpLookCamera.h"
+#include "Domains/Sequence/Cinematics/McpSeqCine.h"
 #include "Domains/Sequence/Planner/McpAutoEditPose.h"
 #include "Foundation/Image/McpFlip.h"
 #include "Engine/World.h"
@@ -28,7 +29,7 @@ TArray<FCutRange> CutsOf(ULevelSequence& Sequence, UWorld& World, TArray<AActor*
 {
     TArray<FCutRange> Cuts;
     UMovieScene* Scene = Sequence.GetMovieScene();
-    const UMovieSceneCameraCutTrack* Track = Scene ? Cast<UMovieSceneCameraCutTrack>(Scene->GetCameraCutTrack()) : nullptr;
+    const UMovieSceneCameraCutTrack* Track = Scene ? McpSequenceCinematics::CameraCutTrack(*Scene) : nullptr;
     if (!Track)
     {
         return Cuts;

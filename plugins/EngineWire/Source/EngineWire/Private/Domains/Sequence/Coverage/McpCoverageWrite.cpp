@@ -63,7 +63,7 @@ bool WriteCoverage(ULevelSequence& Sequence, const TArray<FSetup>& Setups, const
 {
     using namespace CoverageReplace;
     UMovieScene* MovieScene = Sequence.GetMovieScene();
-    UMovieSceneCameraCutTrack* Cuts = Cast<UMovieSceneCameraCutTrack>(MovieScene->GetCameraCutTrack());
+    UMovieSceneCameraCutTrack* Cuts = McpSequenceCinematics::CameraCutTrack(*MovieScene);
     UWorld* World = McpHandlerUtils::GetEditorWorld(); // the handler refused already without one
     const TArray<AActor*> Replaced = World ? Earlier(Sequence, *World, Prefix) : TArray<AActor*>();
     OutError = World ? NameTaken(*World, Prefix, Plan.Used.Num(), Replaced) : FString();

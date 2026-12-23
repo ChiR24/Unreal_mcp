@@ -51,7 +51,7 @@ UMovieScene3DTransformSection* FreshTransformSection(UMovieScene& MovieScene, co
 // (as Sequencer does when a cut is dropped on another) when cutting into edited sequences matters.
 UMovieSceneCameraCutSection* CutTo(UMovieScene& MovieScene, const FGuid& Binding, FFrameNumber Start, FFrameNumber End, bool bOnly)
 {
-    UMovieSceneCameraCutTrack* Cuts = Cast<UMovieSceneCameraCutTrack>(MovieScene.GetCameraCutTrack());
+    UMovieSceneCameraCutTrack* Cuts = McpSequenceCinematics::CameraCutTrack(MovieScene);
     Cuts = Cuts ? Cuts : Cast<UMovieSceneCameraCutTrack>(MovieScene.AddCameraCutTrack(UMovieSceneCameraCutTrack::StaticClass()));
     if (!Cuts)
     {

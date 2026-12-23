@@ -156,7 +156,7 @@ struct FExporter
     void Cuts(int32 Q, ULevelSequence& Sequence, UMovieScene& Scene)
     {
         using McpDatalog::FValue;
-        const UMovieSceneCameraCutTrack* Track = Cast<UMovieSceneCameraCutTrack>(Scene.GetCameraCutTrack());
+        const UMovieSceneCameraCutTrack* Track = McpSequenceCinematics::CameraCutTrack(Scene);
         if (!Track || Track->GetAllSections().Num() == 0)
         {
             return;

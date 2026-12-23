@@ -9,6 +9,7 @@ class UActorComponent;
 class FMcpBridgeWebSocket;
 class ULevelSequence;
 class UMovieScene;
+class UMovieSceneCameraCutTrack;
 class UMovieSceneSection;
 class UMovieSceneSequence;
 class UMovieSceneTrack;
@@ -129,6 +130,10 @@ FGuid FindExistingBinding(ULevelSequence *Sequence, UObject *Object,
 ENGINEWIRE_API void LocateBindingObjects(
     ULevelSequence *Sequence, const FGuid &BindingGuid, UObject *Context,
     TArray<UObject *, TInlineAllocator<1>> &OutObjects);
+// The sequence's camera cut track: the one in its slot, else one standing among the ordinary top-level tracks, which
+// plays all the same (add_track made those). A second track made beside it left the old cuts running, and the audits
+// read no cuts at all.
+ENGINEWIRE_API UMovieSceneCameraCutTrack *CameraCutTrack(const UMovieScene &MovieScene);
 UMovieSceneTrack *AddTrackForBinding(UMovieScene *MovieScene, UClass *TrackClass,
                                      const FGuid &BindingGuid);
 void RemoveTrackAfterSectionFailure(UMovieScene *MovieScene,

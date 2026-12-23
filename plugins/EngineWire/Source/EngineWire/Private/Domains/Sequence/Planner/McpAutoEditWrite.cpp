@@ -98,7 +98,7 @@ bool WriteEdit(ULevelSequence& Sequence, const TArray<AActor*>& Cameras, const F
                const TSharedPtr<FJsonObject>& Result, FString& OutCode, FString& OutError)
 {
     UMovieScene* MovieScene = Sequence.GetMovieScene();
-    UMovieSceneCameraCutTrack* Cuts = Cast<UMovieSceneCameraCutTrack>(MovieScene->GetCameraCutTrack());
+    UMovieSceneCameraCutTrack* Cuts = McpSequenceCinematics::CameraCutTrack(*MovieScene);
     TArray<UObject*> Touched = {&Sequence, MovieScene};
     if (Cuts)
     {

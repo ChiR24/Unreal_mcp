@@ -4,6 +4,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "MovieScene.h"
+#include "Tracks/MovieSceneCameraCutTrack.h"
 #include "Tracks/MovieSceneFadeTrack.h"
 #include "UObject/Package.h"
 
@@ -34,6 +35,24 @@ bool FMcpSequenceCinematicsTrackRollbackTest::RunTest(
         MovieScene, Track, true);
     TestFalse(TEXT("Created track is removed after section failure"),
               MCP_GET_MOVIESCENE_TRACKS(MovieScene).Contains(Track));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FMcpSequenceCameraCutTrackTest,
+    "EngineWire.Sequence.Cinematics.CameraCutTrack",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// The cuts are found in their slot and as an ordinary top-level track, so no second track is made beside them.
+bool FMcpSequenceCameraCutTrackTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    UMovieScene* MovieScene = NewObject<UMovieScene>(GetTransientPackage());
+    TestNull(TEXT("a new sequence has none"), McpSequenceCinematics::CameraCutTrack(*MovieScene));
+    UMovieSceneTrack* Ordinary = MCP_ADD_MOVIESCENE_TRACK(MovieScene, UMovieSceneCameraCutTrack::StaticClass());
+    TestTrue(TEXT("one among the ordinary tracks is found"), Ordinary && McpSequenceCinematics::CameraCutTrack(*MovieScene) == Ordinary);
+    UMovieSceneTrack* Slot = MovieScene->AddCameraCutTrack(UMovieSceneCameraCutTrack::StaticClass());
+    TestTrue(TEXT("the one in the slot comes first"), Slot && McpSequenceCinematics::CameraCutTrack(*MovieScene) == Slot);
     return true;
 }
 

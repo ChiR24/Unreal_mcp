@@ -34,7 +34,7 @@ TArray<int64> PlayedFrames(ULevelSequence& Sequence, AActor& Camera, UWorld* Wor
     const FFrameRate Ticks = Movie->GetTickResolution(), Display = Movie->GetDisplayRate();
     TArray<TRange<FFrameNumber>> Ranges;
     const FGuid Binding = McpSequenceCinematics::FindExistingBinding(&Sequence, &Camera, World);
-    if (const UMovieSceneCameraCutTrack* Cuts = Cast<UMovieSceneCameraCutTrack>(Movie->GetCameraCutTrack()))
+    if (const UMovieSceneCameraCutTrack* Cuts = McpSequenceCinematics::CameraCutTrack(*Movie))
     {
         for (const UMovieSceneSection* Section : Cuts->GetAllSections())
         {

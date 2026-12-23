@@ -44,6 +44,14 @@ UClass *LoadCameraShakeClass(const FString &RawPath) {
 }
 }
 
+UMovieSceneCameraCutTrack *CameraCutTrack(const UMovieScene &MovieScene) {
+  UMovieSceneCameraCutTrack *Cuts = Cast<UMovieSceneCameraCutTrack>(MovieScene.GetCameraCutTrack());
+  for (UMovieSceneTrack *Track : MCP_GET_MOVIESCENE_TRACKS(&MovieScene)) {
+    Cuts = Cuts ? Cuts : Cast<UMovieSceneCameraCutTrack>(Track);
+  }
+  return Cuts;
+}
+
 bool HandleAddCameraCutTrack(const TSharedPtr<FJsonObject> &Params,
                              TSharedPtr<FJsonObject> &OutResult) {
   ULevelSequence *Sequence = LoadSequence(Params, OutResult);
@@ -59,8 +67,7 @@ bool HandleAddCameraCutTrack(const TSharedPtr<FJsonObject> &Params,
     return true;
   }
   UMovieScene *MovieScene = Sequence->GetMovieScene();
-  UMovieSceneCameraCutTrack *Track =
-      Cast<UMovieSceneCameraCutTrack>(MovieScene->GetCameraCutTrack());
+  UMovieSceneCameraCutTrack *Track = CameraCutTrack(*MovieScene);
   const bool bCreatedTrack = !Track;
   if (!Track)
     Track = Cast<UMovieSceneCameraCutTrack>(
