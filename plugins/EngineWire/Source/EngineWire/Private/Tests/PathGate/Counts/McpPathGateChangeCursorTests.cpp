@@ -1,6 +1,7 @@
 #include "Tests/PathGate/McpPathGateFixture.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Async/Async.h"
 #include "Core/Journal/McpChangeJournal.h"
 #include "Core/Journal/McpChangeJournalState.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
@@ -148,6 +149,18 @@ bool FMcpPathGateChangeCursorTest::RunTest(const FString& Parameters)
 	TestNotEqual(TEXT("and moves its cursor"), Cursor(Own1), First);
 	TestTrue(TEXT("ue://changes gives it the same cursor"), Resource(Own).StartsWith(Cursor(Own1) + TEXT(" revision ")));
 	TestNotEqual(TEXT("one revision on"), Resource(Own), ReadFirst);
+
+	// A caller's first read may come off the game thread (ue://changes), after changes to its own content: it stands where
+	// it was given until the next of them, and lists none from before it.
+	FMcpCapabilityPrincipal Late = Fixture.A;
+	Late.AllowedPathPrefixes = {Mine};
+	const FString ReadAway = Async(EAsyncExecution::Thread, [&Late]() { return Resource(Late.AllowedPathPrefixes); }).Get();
+	TestEqual(TEXT("a first cursor read off the game thread stands"), Resource(Late.AllowedPathPrefixes), ReadAway);
+	const FString LateCursor = LatestCursorFor(Late.AllowedPathPrefixes);
+	TestEqual(TEXT("and lists nothing from before it"), Listed(Since(*Bridge, &Late, LateCursor, TEXT("path-gate-change-cursor-late"))), FString());
+	Change(Fixture.A, Mine);
+	TestEqual(TEXT("the next change is listed after it"), Listed(Since(*Bridge, &Late, LateCursor, TEXT("path-gate-change-cursor-late-own"))), Mine + TEXT(";"));
+	TestNotEqual(TEXT("and moves it"), LatestCursorFor(Late.AllowedPathPrefixes), LateCursor);
 
 	// A full journal dropping Team B's rows leaves Team A's cursor good; dropping one of Team A's rows after it expires it.
 	FJournalEntry Dropped;

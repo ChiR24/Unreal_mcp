@@ -16,8 +16,10 @@ FMcpLiveStateRevisions::FReach& FMcpLiveStateRevisions::ReachFor(const TArray<FS
 	FReach& Made = Reaches.Add(Key);
 	Made.Prefixes = Prefixes;
 	Made.SelectionShare = SelectionShareOf(Prefixes);
-	// Starts lie 65,536 apart and above any count of the whole editor's; a JSON number holds them exactly.
-	const int64 Start = (static_cast<int64>(GetTypeHash(FGuid::NewGuid())) + 0x10000) << 16;
+	// No two sets of one run share a number: each takes the next 2^32, above any count of the whole editor's. The first is
+	// drawn at random, so a start does not tell how many sets came before it. All stay below 2^53, exact in JSON.
+	static int64 NextRange = (int64(1) << 20) + (GetTypeHash(FGuid::NewGuid()) & 0x7FFFF);
+	const int64 Start = NextRange++ << 32;
 	for (const EMcpStateKind Kind : {EMcpStateKind::Selection, EMcpStateKind::Level, EMcpStateKind::AssetRegistry, EMcpStateKind::Package})
 	{
 		Made.Revisions.Add(Kind, Start);

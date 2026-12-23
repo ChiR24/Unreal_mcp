@@ -7,8 +7,8 @@
 
 #include "Core/Journal/Reach/McpChangeJournalReach.h"
 
-#include "Algo/AnyOf.h"
 #include "Containers/Ticker.h"
+#include "Core/Journal/McpChangeJournal.h"
 #include "Core/Journal/McpChangeJournalState.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "MCP/RemoteAccess/Net/McpRemoteCrypto.h"
@@ -100,18 +100,17 @@ void Advance(FJournalReach& Reach, uint64 Seq, bool& bMoved)
     }
 }
 
-// Gives Reach the rows changed after Through (all of them, the first time), on the game thread; true when it moved.
+// Gives Reach the rows changed after Through, on the game thread; true when it moved.
 bool Scan(FJournalReach& Reach, uint64 Through)
 {
     bool bMoved = false;
     for (const FJournalEntry& Entry : JournalState().Entries)
     {
-        if ((!Reach.bScanned || Entry.LastSeq > Through) && Entry.LastSeq > Reach.Latest && WithinPrefixes(Entry, Reach.Prefixes))
+        if (Entry.LastSeq > Through && Entry.LastSeq > Reach.Latest && WithinPrefixes(Entry, Reach.Prefixes))
         {
             Advance(Reach, Entry.LastSeq, bMoved);
         }
     }
-    Reach.bScanned = true;
     return bMoved;
 }
 } // namespace
@@ -126,7 +125,8 @@ bool ReachesRun()
     return !GRunSecret.IsEmpty();
 }
 
-// Nothing dropped before a reach existed can be told apart from its own rows, so it starts at the latest change dropped.
+// A reach starts where the journal stands, whichever thread asks first: no change before it is one since, and its number
+// is sealed. What was dropped before it existed can not be told apart from its own rows, so all of that counts as its own.
 FJournalReach& ReachOf(const TArray<FString>& Prefixes)
 {
     const FString Key = McpCapabilityPrincipal::PrefixSetKey(Prefixes);
@@ -140,12 +140,8 @@ FJournalReach& ReachOf(const TArray<FString>& Prefixes)
     const FTCHARToUTF8 KeyText(*Key);
     Material.Append(reinterpret_cast<const uint8*>(KeyText.Get()), KeyText.Length());
     FSHA1::HashBuffer(Material.GetData(), Material.Num(), Made.Key);
-    Made.Latest = Made.Dropped = GJournalDropped.load();
-    // Its rows so far are where it starts, read now on the game thread (no move: it had none to hear of).
-    if (IsInGameThread())
-    {
-        Scan(Made, GNotedThrough);
-    }
+    Made.Dropped = GJournalDropped.load();
+    Made.Latest = FMath::Max(LatestSeq(), Made.Dropped);
     return Made;
 }
 
@@ -195,7 +191,7 @@ void NoteReaches()
 {
     const FJournalState& State = JournalState();
     FScopeLock Lock(&GReachLock);
-    if (State.Seq == GNotedThrough && !Algo::AnyOf(GReaches, [](const TPair<FString, FJournalReach>& Each) { return !Each.Value.bScanned; }))
+    if (State.Seq == GNotedThrough)
     {
         return;
     }
