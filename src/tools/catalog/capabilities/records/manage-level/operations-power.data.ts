@@ -5,7 +5,7 @@
  * the concatenation.
  */
 import type { CapabilityRecordSource } from '../../model.js';
-import { buildCoreRecord } from '../core/builder.js';
+import { ANY_EDITOR_STATE, buildCoreRecord } from '../core/builder.js';
 import { P } from './properties.js';
 
 export const D = 'level';
@@ -38,6 +38,7 @@ export const OPERATIONS_POWER_RECORDS: readonly CapabilityRecordSource[] = [
     required: [],
     requiredOneOf: ['levelPath', 'levelName'],
     outputProps: STREAM_OUT,
+    editorStates: ANY_EDITOR_STATE,
     effect: 'write', behavior: { idempotency: 'idempotent' }, costLatency: 'interactive',
     exampleInput: { action: 'stream', levelPath: '/Game/Maps/Sub01', shouldBeLoaded: true, shouldBeVisible: true },
   }),
@@ -51,6 +52,7 @@ export const OPERATIONS_POWER_RECORDS: readonly CapabilityRecordSource[] = [
     required: [],
     requiredOneOf: ['levelPath', 'levelName'],
     outputProps: STREAM_OUT,
+    editorStates: ANY_EDITOR_STATE,
     effect: 'write', behavior: { idempotency: 'idempotent' }, costLatency: 'interactive',
     exampleInput: { action: 'unload', levelPath: '/Game/Maps/Sub01' },
   }),
@@ -64,13 +66,14 @@ export const OPERATIONS_POWER_RECORDS: readonly CapabilityRecordSource[] = [
     required: [],
     requiredOneOf: ['levelPath', 'levelName'],
     outputProps: STREAM_OUT,
+    editorStates: ANY_EDITOR_STATE,
     effect: 'write', behavior: { idempotency: 'idempotent' }, costLatency: 'interactive',
     exampleInput: { action: 'unload_level', levelPath: '/Game/Maps/Sub01' },
   }),
   buildCoreRecord({
     parentTool: 'manage_level', action: 'create_light', dispatchAction: 'manage_lighting',
     domain: D, family: 'lighting',
-    summary: 'Spawn a light actor in the level being edited: lightType point, directional, spot, rect or sky (or any light class as lightClass), at location (default 0, 0, 300), labelled name, made Movable; intensity, color and properties are applied, and the reply lists what was applied, refused or adjusted. One undo step; the level is left unsaved. During Play it still spawns into the edited level, not the running game.',
+    summary: 'Spawn a light actor in the level being edited: lightType point, directional, spot, rect or sky (or any light class as lightClass), at location (default 0, 0, 300), labelled name, made Movable; intensity, color and properties are applied, and the reply lists what was applied, refused or adjusted. One undo step; the level is left unsaved.',
     whenToUse: ['A Point, Directional, Spot, Sky, or Rect light must be added.'],
     whenNotToUse: [
       'A generic actor spawn is needed; use control_actor.',

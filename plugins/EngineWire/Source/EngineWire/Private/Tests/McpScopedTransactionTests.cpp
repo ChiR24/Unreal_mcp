@@ -183,6 +183,13 @@ bool FMcpScopedTransactionRefusalTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("a non-transactional object is not wrapped"), Transaction.IsRecordingUndo());
 	TestEqual(TEXT("the refusal names the cause"), Transaction.GetRefusalCode(),
 		FString(TEXT("UNDO_UNAVAILABLE_NON_TRANSACTIONAL_OBJECT")));
+	// Nor is an object of the running game, and whoever meant the level is told so.
+	UPackage* const Game = CreatePackage(TEXT("/Temp/McpPlayingCopyProbe"));
+	Game->SetPackageFlags(PKG_PlayInEditor);
+	const FMcpScopedEditorTransaction Playing(FText::FromString(TEXT("Mcp Playing")), EMcpMutationDurability::EditorStateOnly,
+		TArray<UObject*>{NewObject<USceneComponent>(Game, NAME_None, RF_Transactional)});
+	TestEqual(TEXT("a playing copy is named as one"), Playing.GetRefusalCode(), FString(TEXT("UNDO_UNAVAILABLE_PLAYING_COPY")));
+	Game->ClearPackageFlags(PKG_PlayInEditor);
 	return true;
 }
 

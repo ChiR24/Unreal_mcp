@@ -2,7 +2,7 @@
  * Component and actor inspection records (14 actions).
  */
 import type { CapabilityRecordSource } from '../../model.js';
-import { buildCoreRecord } from '../core/builder.js';
+import { ANY_EDITOR_STATE, buildCoreRecord } from '../core/builder.js';
 import { P } from './properties.js';
 import { FIND_BY_CLASS_INPUTS, FIND_LIMIT, FIND_OUTPUT, TAG_OUT } from '../control-actor/search-records.js';
 import { LIST_INPUTS, LIST_OUTPUT } from '../control-actor/state-records.js';
@@ -54,6 +54,7 @@ export const COMPONENT_ACTOR_RECORDS: readonly CapabilityRecordSource[] = [
     },
     required: ['componentName'],
     requiredOneOf: ['properties', 'propertyName', 'propertyPath'],
+    editorStates: ANY_EDITOR_STATE,
     effect: 'write', costLatency: 'interactive',
     exampleInput: { action: 'set_component_property', actorName: 'PlayerStart_1', componentName: 'Billboard', propertyName: 'Sprite', value: null },
   }),
@@ -92,6 +93,7 @@ export const COMPONENT_ACTOR_RECORDS: readonly CapabilityRecordSource[] = [
     required: ['tag'],
     requiredOneOf: ['actorName', 'actorNames', 'name', 'objectPath'],
     outputProps: TAG_OUT,
+    editorStates: ANY_EDITOR_STATE,
     effect: 'write', behavior: { idempotency: 'idempotent' },
     exampleInput: { action: 'add_tag', actorName: 'PlayerStart_1', tag: 'Spawn' },
   }),

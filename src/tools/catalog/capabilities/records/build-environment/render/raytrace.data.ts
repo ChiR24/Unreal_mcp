@@ -2,6 +2,7 @@
  * Render shard 1: ray tracing, lightmass, reflection captures (18 actions).
  */
 import type { CapabilityRecordSource, JsonObject } from '../../../model.js';
+import { ANY_EDITOR_STATE } from '../../core/builder.js';
 import { buildRecord } from '../helpers.js';
 import { P } from '../properties.js';
 
@@ -25,6 +26,9 @@ const R = (action: string, summary: string, inputProps: JsonObject, required: st
   exampleInput,
 });
 
+// While Play runs the handler takes the playing actor.
+const inPlayToo = (record: CapabilityRecordSource): CapabilityRecordSource => ({ ...record, availability: { ...record.availability, editorStates: ANY_EDITOR_STATE } });
+
 // A ray-tracing action sets console variables: its feature's on/off from enabled, the rest from settings keys.
 const RT_ENABLED = { ...P.enabled, description: 'Turn the feature on (default true) or off: its console variable is set to 1 or 0 even when only settings are sent.' };
 const RT_SETTINGS = (keys: string): JsonObject => ({ ...P.settings, description: `Console values by key, only these (any other key is refused and nothing is set): ${keys}.` });
@@ -41,8 +45,8 @@ export const RENDER_RAYTRACE_RECORDS: readonly CapabilityRecordSource[] = [
     { settings: RT_SETTINGS('Radius (0-10000 world units)'), enabled: RT_ENABLED, intensity: { ...P.intensity, description: 'Occlusion intensity 0-10 (r.RayTracing.AmbientOcclusion.Intensity); out of range is refused.' } }),
   R('configure_path_tracing', `Set the path tracer's samples per pixel, bounces and denoiser (the reply's denoisers names the ones this editor has loaded, by the name DenoiserName takes: NNEDenoiser, OIDN, OptiX, NFOR). Its switch r.PathTracing is read-only, fixed at startup by the project's config, so enabled cannot turn it on or off here (the reply lists it under unsupportedCVars); to see the path tracer, set_view_mode PathTracing.${RT_TAIL}`,
     { settings: RT_SETTINGS('SamplesPerPixel (whole number 1-256), MaxBounces (whole number 0-16), Denoiser (0 off, 1 on: the path traced image denoised by the denoiser plugin in use), DenoiserName (which loaded denoiser: one the reply\'s denoisers lists, another is refused; from UE 5.5, listed under unsupportedCVars before)'), enabled: RT_ENABLED }),
-  R('set_light_channel', 'Turn lighting channels on or off for a light actor.', { actorName: P.actorName, channel: { type: 'integer', description: 'Light channel index.' }, channels: P.channels, enabled: CHANNEL_ENABLED }),
-  R('set_actor_light_channel', 'Turn lighting channels on or off for a target actor\'s primitives.', { actorName: P.actorName, targetActor: P.targetActor, channel: { type: 'integer', description: 'Light channel index.' }, channels: P.channels, enabled: CHANNEL_ENABLED }),
+  inPlayToo(R('set_light_channel', 'Turn lighting channels on or off for a light actor.', { actorName: P.actorName, channel: { type: 'integer', description: 'Light channel index.' }, channels: P.channels, enabled: CHANNEL_ENABLED })),
+  inPlayToo(R('set_actor_light_channel', 'Turn lighting channels on or off for a target actor\'s primitives.', { actorName: P.actorName, targetActor: P.targetActor, channel: { type: 'integer', description: 'Light channel index.' }, channels: P.channels, enabled: CHANNEL_ENABLED })),
   R('configure_lightmass_settings', 'Set the level\'s Lightmass settings (World Settings > Lightmass) from settings, keyed by FLightmassWorldInfoSettings field names such as NumIndirectLightingBounces or IndirectLightingQuality; the next lighting build uses them. A key the struct lacks is listed in unsupportedSettings, a call where none applies is refused naming the fields it comes close to; one undo step, and the level is left unsaved.', { settings: P.settings }),
   R('build_lighting_quality', 'Bake the level\'s static lighting at quality (default Production; Preview, Medium, High, or 0 to 3), as build_lighting does: it answers when the bake ends, rebuilds no reflection captures and saves nothing; a level whose World Settings force no precomputed lighting is refused (PRECOMPUTED_LIGHTING_DISABLED), an unknown quality is UNKNOWN_QUALITY, and a failed build lists its reasons.', { quality: P.quality }),
   R('configure_indirect_lighting_cache', 'Set how every primitive component of actorName samples the indirect lighting cache (the baked light a movable or unbuilt object receives): enabled true is point sampling, false off; settings writes other primitive component fields by engine name. One undo step; componentCount says how many components took it.', { actorName: P.actorName, settings: P.settings, enabled: { ...P.enabled, description: 'Indirect lighting cache on (point sampled) or off for each primitive.' } }, ['actorName'], 'write', { action: 'configure_indirect_lighting_cache', actorName: 'StaticMeshActor_1', enabled: false }),

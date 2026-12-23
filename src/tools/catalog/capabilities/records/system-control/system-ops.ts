@@ -6,7 +6,7 @@
  * create_cpp_class, remove_cpp_class.
  */
 import type { CapabilityRecordSource } from '../../model.js';
-import { buildCoreRecord } from '../core/builder.js';
+import { ANY_EDITOR_STATE, buildCoreRecord } from '../core/builder.js';
 
 const PT = 'system_control';
 
@@ -419,6 +419,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['A one-shot historical log read is needed.'],
     inputProps: {},
     required: [],
+    editorStates: ANY_EDITOR_STATE,
     effect: 'write',
     dispatchAction: 'manage_logs',
     exampleInput: { action: 'subscribe' },
@@ -433,6 +434,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['No subscription is active.'],
     inputProps: {},
     required: [],
+    editorStates: ANY_EDITOR_STATE,
     effect: 'write',
     dispatchAction: 'manage_logs',
     exampleInput: { action: 'unsubscribe' },
@@ -577,6 +579,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       deletedCount: { type: 'number', description: 'With paths: how many files were deleted.' },
       failedCount: { type: 'number', description: 'With paths: how many paths were not deleted.' },
     },
+    editorStates: ANY_EDITOR_STATE,
     effect: 'destructive',
     exampleInput: { action: 'delete_output_file', path: 'Saved/Screenshots/check.png' },
     exampleOutput: { success: true, message: 'Deleted Saved/Screenshots/check.png', path: 'Saved/Screenshots/check.png', deleted: true, existsAfter: false },
@@ -690,6 +693,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       enabled: { type: 'boolean', description: 'Show (true, default) or hide (false) the category in game.' },
     },
     required: [],
+    editorStates: ANY_EDITOR_STATE,
     effect: 'write',
     dispatchAction: 'manage_debug',
     exampleInput: { action: 'spawn_category', categoryName: 'AI', enabled: true },
@@ -968,6 +972,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['A full lighting build is needed (use build_lighting via build_environment).'],
     inputProps: {},
     required: [],
+    editorStates: ANY_EDITOR_STATE,
     effect: 'write',
     costLatency: 'interactive',
     costResources: 'medium',

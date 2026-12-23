@@ -4,7 +4,7 @@
  * set_material/set_actor_material/apply_material.
  */
 import type { CapabilityRecordSource } from '../../model.js';
-import { buildCoreRecord } from '../core/builder.js';
+import { ANY_EDITOR_STATE, buildCoreRecord } from '../core/builder.js';
 import { DOMAIN, P } from './properties.js';
 import { INSTANCED_USAGE_OUT } from '../shared/instanced-usage.js';
 
@@ -49,6 +49,7 @@ export const COMPONENT_RECORDS: readonly CapabilityRecordSource[] = [
       meshPath: { type: 'string', description: 'Static mesh asset (/Game path) to show on the new component; only a StaticMeshComponent takes one. A mesh that does not load fails the call, naming the component that was still added.' },
     },
     required: ['actorName', 'componentType'],
+    editorStates: ANY_EDITOR_STATE,
     effect: 'write',
     costLatency: 'interactive',
     exampleInput: { action: 'add_component', actorName: 'Cube1', componentType: 'PointLightComponent', componentName: 'Light1' },
@@ -63,6 +64,7 @@ export const COMPONENT_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['The component should only be reconfigured (use set_component_property).'],
     inputProps: { actorName: P.actorName, componentName: P.componentName },
     required: ['actorName', 'componentName'],
+    editorStates: ANY_EDITOR_STATE,
     effect: 'write',
     costLatency: 'interactive',
     exampleInput: { action: 'remove_component', actorName: 'Cube1', componentName: 'Light1' },
@@ -76,6 +78,7 @@ export const COMPONENT_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['Component properties must be changed via a properties object or propertyName/value pair.', 'Several placed actors need the same component values (a row of lights\' colour or light function): actorNames does them in one call.'],
     whenNotToUse: ['The property should only be read (use get_component_property).'],
     ...COMPONENT_PROPERTY_INPUT,
+    editorStates: ANY_EDITOR_STATE,
     effect: 'write',
     behavior: { idempotency: 'idempotent' },
     exampleInput: { action: 'set_component_property', actorName: 'Cube1', componentName: 'Light1', properties: { Intensity: 5.0 } },
@@ -89,6 +92,7 @@ export const COMPONENT_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['Preferred when callers use the plural set_component_properties verb.'],
     whenNotToUse: ['Use set_component_property to avoid alias normalization.'],
     ...COMPONENT_PROPERTY_INPUT,
+    editorStates: ANY_EDITOR_STATE,
     effect: 'write',
     behavior: { idempotency: 'idempotent' },
     exampleInput: { action: 'set_component_properties', actorName: 'Cube1', componentName: 'Light1', properties: { Intensity: 5.0 } },
@@ -128,6 +132,7 @@ export const COMPONENT_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['A material must be assigned to an actor mesh component.', 'A mesh with several material slots (an SDF part) needs a material in each: materials sets them all in one call.', 'An actor must take a plain colour (red, "#1e88e5") with no material made first: color.', 'An actor must glow (a sign, a lamp shade, a crystal): glow, with color for its colour.'],
     whenNotToUse: ['The mesh has no material slots (the assignment is a no-op).'],
     ...MATERIAL_INPUT,
+    editorStates: ANY_EDITOR_STATE,
     effect: 'write',
     behavior: { idempotency: 'idempotent' },
     exampleInput: { action: 'set_material', actorName: 'Cube1', materialPath: '/Game/Materials/M_Glow', materialSlot: 0 },
@@ -153,6 +158,7 @@ export const COMPONENT_RECORDS: readonly CapabilityRecordSource[] = [
     },
     required: ['actorName'],
     outputProps: INSTANCED_USAGE_OUT,
+    editorStates: ANY_EDITOR_STATE,
     effect: 'write',
     behavior: { idempotency: 'non-idempotent' },
     exampleInput: { action: 'set_component_instances', actorName: 'Fence', componentName: 'Posts', transforms: [{ location: [0, 0, 0] }, { location: [200, 0, 0] }] },
@@ -173,6 +179,7 @@ export const COMPONENT_RECORDS: readonly CapabilityRecordSource[] = [
       depth: { type: 'number', minimum: 0.05, maximum: 1, description: 'How far its brightness dips: 0.6 (the default) to 40% of it, 1 to dark.' },
     },
     required: ['actorName'],
+    editorStates: ANY_EDITOR_STATE,
     effect: 'write',
     behavior: { idempotency: 'idempotent' },
     exampleInput: { action: 'set_light_flicker', actorName: 'TorchLight', speed: 10, depth: 0.5 },

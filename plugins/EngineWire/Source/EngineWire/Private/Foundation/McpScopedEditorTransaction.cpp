@@ -135,14 +135,17 @@ FMcpScopedEditorTransaction::FMcpScopedEditorTransaction(
 		{
 			Object->SetFlags(RF_Transactional);
 		}
-		if (!Object || !Object->HasAnyFlags(RF_Transactional))
+		// While Play runs the actor calls take the playing copy: whoever meant the level reads here that it was not changed.
+		const bool bPlaying = Object && Object->GetPackage()->HasAnyPackageFlags(PKG_PlayInEditor);
+		if (bPlaying || !Object || !Object->HasAnyFlags(RF_Transactional))
 		{
 			OpenState = EMcpTransactionState::RefusedNonTransactionalObject;
-			OpenCode = TEXT("UNDO_UNAVAILABLE_NON_TRANSACTIONAL_OBJECT");
-			OpenDetail = FString::Printf(
-				TEXT("'%s' does not carry RF_Transactional, so Modify() cannot reach the undo "
-					 "buffer and a transaction here would be empty."),
-				Object ? *Object->GetName() : TEXT("<null>"));
+			OpenCode = bPlaying ? TEXT("UNDO_UNAVAILABLE_PLAYING_COPY") : TEXT("UNDO_UNAVAILABLE_NON_TRANSACTIONAL_OBJECT");
+			const FString Name = Object ? Object->GetName() : FString(TEXT("<null>"));
+			OpenDetail = bPlaying ? FString::Printf(TEXT("'%s' belongs to the running game: the change is gone when Play ends. Sent with options.afterPlay "
+					 "true it changes the level instead, once Play has ended."), *Name)
+				: FString::Printf(TEXT("'%s' does not carry RF_Transactional, so Modify() cannot reach the undo "
+					 "buffer and a transaction here would be empty."), *Name);
 			return;
 		}
 	}

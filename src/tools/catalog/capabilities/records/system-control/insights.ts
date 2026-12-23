@@ -4,7 +4,7 @@
  * stop_session, write_snapshot, send_snapshot, analyze_trace, analyze_crashes.
  */
 import type { CapabilityRecordSource } from '../../model.js';
-import { buildCoreRecord } from '../core/builder.js';
+import { ANY_EDITOR_STATE, buildCoreRecord } from '../core/builder.js';
 
 const PT = 'system_control';
 const DOM = 'insights';
@@ -31,6 +31,7 @@ export const INSIGHTS_RECORDS: readonly CapabilityRecordSource[] = [
       launchViewer: { type: 'boolean', description: 'Open the Unreal Insights application on the trace: default true for control=launch_viewer (start_unreal_insights), false for the other variants.' },
     },
     required: [],
+    editorStates: ANY_EDITOR_STATE,
     effect: 'write',
     costLatency: 'interactive',
     dispatchAction: 'manage_insights',
@@ -54,6 +55,7 @@ export const INSIGHTS_RECORDS: readonly CapabilityRecordSource[] = [
       launchViewer: { type: 'boolean', description: 'Open the Unreal Insights application on the trace: default true for control=launch_viewer (start_unreal_insights), false for the other variants.' },
     },
     required: [],
+    editorStates: ANY_EDITOR_STATE,
     effect: 'write',
     costLatency: 'interactive',
     dispatchAction: 'manage_insights',
@@ -74,6 +76,7 @@ export const INSIGHTS_RECORDS: readonly CapabilityRecordSource[] = [
       launchViewer: { type: 'boolean', description: 'Open the Unreal Insights application on the trace: default true for control=launch_viewer (start_unreal_insights), false for the other variants.' },
     },
     required: [],
+    editorStates: ANY_EDITOR_STATE,
     effect: 'write',
     costLatency: 'interactive',
     costResources: 'medium',
@@ -121,6 +124,7 @@ export const INSIGHTS_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['The session should be stopped entirely (use stop_session).'],
     inputProps: {},
     required: [],
+    editorStates: ANY_EDITOR_STATE,
     effect: 'write',
     dispatchAction: 'manage_insights',
     exampleInput: { action: 'pause_session' },
@@ -135,6 +139,7 @@ export const INSIGHTS_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['No session is paused.'],
     inputProps: {},
     required: [],
+    editorStates: ANY_EDITOR_STATE,
     effect: 'write',
     dispatchAction: 'manage_insights',
     exampleInput: { action: 'resume_session' },
@@ -149,6 +154,7 @@ export const INSIGHTS_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['The session should only be paused (use pause_session).', 'Answers status stopped once the trace has closed; still connected 2 s after the stop, it fails TRACE_STOP_PENDING with status stopping (call again).'],
     inputProps: {},
     required: [],
+    editorStates: ANY_EDITOR_STATE,
     effect: 'write',
     dispatchAction: 'manage_insights',
     exampleInput: { action: 'stop_session' },
@@ -166,6 +172,7 @@ export const INSIGHTS_RECORDS: readonly CapabilityRecordSource[] = [
       overwrite: { type: 'boolean', description: 'Overwrite existing trace files. The running trace\'s own file is never replaced (TRACE_FILE_IN_USE).' },
     },
     required: [],
+    editorStates: ANY_EDITOR_STATE,
     effect: 'write',
     costLatency: 'interactive',
     dispatchAction: 'manage_insights',
@@ -184,6 +191,7 @@ export const INSIGHTS_RECORDS: readonly CapabilityRecordSource[] = [
       port: { type: 'number', description: 'Trace server port (default the trace system default).' },
     },
     required: [],
+    editorStates: ANY_EDITOR_STATE,
     effect: 'write',
     costLatency: 'interactive',
     dispatchAction: 'manage_insights',

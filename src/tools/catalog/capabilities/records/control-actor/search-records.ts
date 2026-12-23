@@ -4,7 +4,7 @@
  * find_by_mesh and find_by_material (the actors that use an asset).
  */
 import type { CapabilityRecordSource } from '../../model.js';
-import { buildCoreRecord } from '../core/builder.js';
+import { ANY_EDITOR_STATE, buildCoreRecord } from '../core/builder.js';
 import { DOMAIN, P } from './properties.js';
 
 const FAMILY_TAGS = 'tags';
@@ -88,6 +88,7 @@ export const SEARCH_RECORDS: readonly CapabilityRecordSource[] = [
     required: ['tag'],
     requiredOneOf: ['actorName', 'actorNames'],
     outputProps: TAG_OUT,
+    editorStates: ANY_EDITOR_STATE,
     effect: 'write',
     behavior: { idempotency: 'idempotent' },
     exampleInput: { action: 'add_tag', actorName: 'Cube1', tag: 'Pickup' },
@@ -105,6 +106,7 @@ export const SEARCH_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['The tag is not present (no-op).'],
     inputProps: { actorName: P.actorName, tag: P.tag },
     required: ['actorName', 'tag'],
+    editorStates: ANY_EDITOR_STATE,
     effect: 'write',
     behavior: { idempotency: 'idempotent' },
     exampleInput: { action: 'remove_tag', actorName: 'Cube1', tag: 'Pickup' },

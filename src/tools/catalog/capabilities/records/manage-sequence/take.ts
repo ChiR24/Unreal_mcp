@@ -18,6 +18,7 @@
  * - Artifacts: a ULevelSequence asset containing recorded animation data.
  */
 import type { CapabilityRecordSource } from '../../model.js';
+import { ANY_EDITOR_STATE } from '../core/builder.js';
 import { A } from './alias-props.js';
 import { buildRecord, P, TAKE_PLUGINS } from './helpers.js';
 
@@ -33,6 +34,7 @@ export const TAKE_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['Sources or tracks are being set (configure_take_sources and configure_recorded_tracks open the panel themselves).'],
     inputProps: {},
     effect: 'write', latency: 'instant', resources: 'low', plugins: TAKE_PLUGINS,
+    editorStates: ANY_EDITOR_STATE,
     exampleInput: { action: 'create_take_recorder_panel' },
   }),
   buildRecord({
@@ -44,6 +46,7 @@ export const TAKE_RECORDS: readonly CapabilityRecordSource[] = [
     // preset, frameRate and recordInto before the sources are configured.
     inputProps: { sourceActors: P.actorNames, actorNames: P.actorNames, actorName: P.actorName, sourceClasses: P.sourceClasses, clearSources: P.clearSources, takePresetPath: P.takePresetPath, recordType: P.recordType, actors: A.actors, recordParentHierarchy: A.recordParentHierarchy, reduceKeys: REDUCE_KEYS, recordingSequencePath: P.recordingSequencePath, takeSequencePath: P.takeSequencePath, sequencePath: P.sequencePath, frameRate: P.frameRate, recordInto: P.recordInto },
     effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'interactive', resources: 'low', plugins: TAKE_PLUGINS,
+    editorStates: ANY_EDITOR_STATE,
     exampleInput: { action: 'configure_take_sources', sourceActors: ['Actor1', 'Actor2'] },
   }),
   buildRecord({
@@ -57,7 +60,7 @@ export const TAKE_RECORDS: readonly CapabilityRecordSource[] = [
     effect: 'write',
     behavior: { longRunning: true, safeToRetry: false },
     latency: 'long-running', resources: 'medium', plugins: TAKE_PLUGINS,
-    editorStates: ['edit'],
+    editorStates: ANY_EDITOR_STATE,
     exampleInput: { action: 'start_recording', recordingSequencePath: '/Game/Takes/SEQ_Take01' },
   }),
   buildRecord({
@@ -69,6 +72,7 @@ export const TAKE_RECORDS: readonly CapabilityRecordSource[] = [
     outputProps: { hasRecordedData: { type: 'boolean', description: 'Whether the take is marked recorded and has bindings or tracks.' }, sequencePath: P.sequencePath, sequencePackagePath: { type: 'string', description: 'Package of the recorded sequence.' }, subsceneFolderPath: { type: 'string', description: 'Folder of the per-source subsequences.' }, state: { type: 'string', description: 'Recorder state after the stop.' }, recording: { type: 'boolean', description: 'False once stopped.' }, isRecorded: { type: 'boolean', description: 'Whether the sequence is marked as a recorded take.' }, bindingCount: { type: 'number', description: 'Object bindings in the recorded sequence.' }, trackCount: { type: 'number', description: 'Tracks in the recorded sequence, master and bound.' } },
     outputRequired: ['hasRecordedData'],
     effect: 'write', latency: 'interactive', resources: 'medium', plugins: TAKE_PLUGINS,
+    editorStates: ANY_EDITOR_STATE,
     exampleInput: { action: 'stop_recording' },
     exampleOutput: { success: true, hasRecordedData: true, sequencePath: '/Game/Takes/SEQ_Take01' },
   }),
@@ -79,6 +83,7 @@ export const TAKE_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['Which actors record changes (configure_take_sources).'],
     inputProps: { sourceActors: P.actorNames, actorNames: P.actorNames, actorName: P.actorName, tracks: P.recordedTracks, reduceKeys: REDUCE_KEYS, sequencePath: P.sequencePath, frameRate: P.frameRate, recordInto: P.recordInto, properties: A.properties, trackNames: A.trackNames, actors: A.actors, enabled: A.enabled, disableOthers: A.disableOthers, recordParentHierarchy: A.recordParentHierarchy, recordType: P.recordType },
     effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'interactive', resources: 'low', plugins: TAKE_PLUGINS,
+    editorStates: ANY_EDITOR_STATE,
     exampleInput: { action: 'configure_recorded_tracks', sourceActors: ['Actor1'], tracks: ['transform', 'animation'] },
   }),
 ];

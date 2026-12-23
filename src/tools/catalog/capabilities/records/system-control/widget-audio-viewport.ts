@@ -4,7 +4,7 @@
  */
 import { PROSE_MAX_LENGTH } from '../../constants.js';
 import type { CapabilityRecordSource } from '../../model.js';
-import { buildCoreRecord } from '../core/builder.js';
+import { ANY_EDITOR_STATE, buildCoreRecord } from '../core/builder.js';
 
 const PT = 'system_control';
 
@@ -88,6 +88,7 @@ export const WIDGET_AUDIO_VIEWPORT_RECORDS: readonly CapabilityRecordSource[] = 
       startTime: { type: 'number', description: 'Seconds into the sound to start playing from (default 0).' },
     },
     required: [],
+    editorStates: ANY_EDITOR_STATE,
     effect: 'write',
     dispatchAction: 'play_sound_2d',
     exampleInput: { action: 'play_sound', soundPath: '/Game/Audio/SFX_Click', volume: 1.0 },

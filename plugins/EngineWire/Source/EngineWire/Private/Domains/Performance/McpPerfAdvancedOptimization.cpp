@@ -118,6 +118,14 @@ bool HandleAdvancedOptimizationAction(const FPerformanceActionContext& Context)
     {
         return false;
     }
+    // The other settings of its family last for the session and are set during Play too; this one changes the open level.
+    if (McpHandlerUtils::IsPlaySessionRunning())
+    {
+        Context.Bridge.SendAutomationError(Context.RequestingSocket, Context.RequestId,
+            TEXT("World Partition streaming is a setting of the open level, which waits until Play has ended: call again then, or send it with options.afterPlay true."),
+            TEXT("PIE_ACTIVE"));
+        return true;
+    }
     UWorld* EditorWorld = McpHandlerUtils::GetEditorWorld();
     UWorldPartition* WorldPartition = EditorWorld ? EditorWorld->GetWorldPartition() : nullptr;
     if (!WorldPartition)
