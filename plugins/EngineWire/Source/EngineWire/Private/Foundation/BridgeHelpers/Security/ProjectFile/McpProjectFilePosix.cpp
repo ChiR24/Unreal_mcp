@@ -9,6 +9,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -31,14 +32,14 @@ void EnsureHash()
 }
 
 // Each folder of Relative opened inside the one before it, never through a link (bMake: a missing one made, 0775), so a
-// link put there after the resolver's check fails the open instead of carrying the write elsewhere. OutLeaf: the last
-// part of Relative.
+// link put there after the resolver's check fails the open instead of carrying the write elsewhere. A "." or ".." in it
+// (the resolver leaves none, but a registry file read at startup is only a file) is refused. OutLeaf: its last part.
 int OpenFolderOf(const FString& Root, const FString& Relative, bool bMake, FString& OutLeaf, int& OutError)
 {
 	TArray<FString> Names;
 	Relative.ParseIntoArray(Names, TEXT("/"), true);
 	OutError = EINVAL;
-	if (Names.Num() == 0) return -1;
+	if (Names.Num() == 0 || Names.Contains(TEXT(".")) || Names.Contains(TEXT(".."))) return -1;
 	int Folder = open(TCHAR_TO_UTF8(*Root), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 	OutError = Folder < 0 ? errno : 0;
 	for (int32 Index = 0; Folder >= 0 && Index + 1 < Names.Num(); ++Index)
@@ -53,9 +54,9 @@ int OpenFolderOf(const FString& Root, const FString& Relative, bool bMake, FStri
 	return Folder;
 }
 
-FString FolderRefusal(int Error)
+FString FolderRefusal(int Error, const TCHAR* Else = NotOpened)
 {
-	return Error == ELOOP || Error == ENOTDIR ? FString(LinkOnTheWay) : Error == ENOENT ? FString(TEXT("its folder is not there")) : FString(NotOpened);
+	return Error == ELOOP || Error == ENOTDIR ? FString(LinkOnTheWay) : Error == ENOENT ? FString(TEXT("its folder is not there")) : FString(Else);
 }
 
 FString NamesOf(const char (*Names)[FReport::NameBytes], int Count)
@@ -77,28 +78,38 @@ FString Describe(const FReport& Report)
 	return Out;
 }
 
+// A write's folder named in the registry before the write touches it. The entry is locked while the write runs, so an
+// editor that starts meanwhile leaves it: one is acted on, and removed, only by who holds its lock.
 struct FUnderWay
 {
-	int Registry = -1;
+	int Registry = -1, Entry = -1;
 	FString Name;
-	explicit FUnderWay(const FString& Root, const FString& Folder)
+	FUnderWay(const FString& Root, const FString& Folder)
 	{
 		FString Leaf;
 		int Error = 0;
 		Registry = OpenFolderOf(Root, FString(UnderWayFolder) / TEXT("x"), true, Leaf, Error);
-		Name = FGuid::NewGuid().ToString(EGuidFormats::Digits);
-		const FTCHARToUTF8 Text(*Folder);
-		const int File = Registry >= 0 ? openat(Registry, TCHAR_TO_UTF8(*Name), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600) : -1;
-		const bool bNamed = File >= 0 && write(File, Text.Get(), size_t(Text.Length())) == ssize_t(Text.Length());
-		if (File >= 0) close(File);
-		if (!bNamed) Name.Reset();
+		const FTCHARToUTF8 Text(*(TEXT("/") + Folder)); // under the project; never empty, which is an entry not written yet
+		// Again under another name where a starting editor took the entry's lock before this could.
+		for (int Try = 0; Registry >= 0 && Entry < 0 && Try < 8; ++Try)
+		{
+			Name = FGuid::NewGuid().ToString(EGuidFormats::Digits);
+			Entry = openat(Registry, TCHAR_TO_UTF8(*Name), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+			struct stat Held, Named;
+			const bool bOurs = Entry >= 0 && (flock(Entry, LOCK_EX | LOCK_NB) == 0 || errno != EWOULDBLOCK) &&
+				write(Entry, Text.Get(), size_t(Text.Length())) == ssize_t(Text.Length()) && fstat(Entry, &Held) == 0 &&
+				fstatat(Registry, TCHAR_TO_UTF8(*Name), &Named, AT_SYMLINK_NOFOLLOW) == 0 && Held.st_ino == Named.st_ino;
+			if (bOurs || Entry < 0) break;
+			End(true, false);
+		}
 	}
 	// bDone: nothing of the write is left to put right.
-	void End(bool bDone)
+	void End(bool bDone, bool bLast = true)
 	{
-		if (bDone && !Name.IsEmpty()) unlinkat(Registry, TCHAR_TO_UTF8(*Name), 0);
-		if (Registry >= 0) close(Registry);
-		Registry = -1;
+		if (Entry >= 0 && bDone) unlinkat(Registry, TCHAR_TO_UTF8(*Name), 0);
+		if (Entry >= 0) close(Entry);
+		if (Registry >= 0 && bLast) close(Registry);
+		Entry = -1, Registry = bLast ? -1 : Registry;
 	}
 };
 
@@ -110,11 +121,17 @@ FString AtFolder(const FString& Root, const FString& Relative, bool bMake, bool 
 	const int Folder = OpenFolderOf(Root, Relative, bMake, Leaf, Error);
 	if (Folder < 0) return bGoneIsDone && Error == ENOENT ? FString() : FolderRefusal(Error);
 	FUnderWay UnderWay(Root, FPaths::GetPath(Relative));
+	if (UnderWay.Entry < 0)
+	{
+		UnderWay.End(false);
+		close(Folder);
+		return FString::Printf(TEXT("it could not be named in %s, which puts a write the editor does not finish right"), UnderWayFolder);
+	}
 	EnsureHash();
 	const FReport Report = Do(Folder, TCHAR_TO_UTF8(*Leaf));
 	close(Folder);
-	UnderWay.End(Report.NumLeft == 0 && Report.Outcome != EOutcome::Busy);
-	const bool bDone = Report.Outcome == EOutcome::Written || Report.Outcome == EOutcome::Superseded || (bGoneIsDone && Report.Outcome == EOutcome::Gone);
+	UnderWay.End(Report.NumLeft == 0 && !Report.bUnlisted && Report.Outcome != EOutcome::Busy);
+	const bool bDone = Report.Outcome == EOutcome::Written || (bGoneIsDone && Report.Outcome == EOutcome::Gone);
 	if (bDone && (Report.NumKept > 0 || Report.NumLeft > 0 || Report.Recovered > 0))
 		UE_LOG(LogMcpProjectFileWrite, Warning, TEXT("'%s': %s"), *Relative, *Describe(Report));
 	return bDone ? FString() : Describe(Report);
@@ -128,12 +145,17 @@ FString Write(const FString& Root, const FString& Relative, TArrayView<const uin
 	});
 }
 
-FString Replace(const FString& Root, const FString& Relative, TArrayView<const uint8> Bytes, const FMcpProjectFileStamp& Expected, FMcpProjectFileStamp& OutWritten)
+FString Replace(const FString& Root, const FString& Relative, TArrayView<const uint8> Bytes, const FMcpProjectFileStamp& Expected,
+	FMcpProjectFileStamp& OutWritten, bool& bOutChanged, const FMcpProjectFileStaged& Staged)
 {
 	const McpFileProtocol::EWant Want = Expected.bValid ? McpFileProtocol::EWant::Expected : McpFileProtocol::EWant::Absent;
+	McpFileProtocol::FStaged Tell;
+	Tell.Context = const_cast<FMcpProjectFileStaged*>(&Staged);
+	if (Staged) Tell.Tell = [](void* Context, const FMcpProjectFileStamp& New) { return (*static_cast<const FMcpProjectFileStaged*>(Context))(New); };
 	return AtFolder(Root, Relative, !Expected.bValid, false, [&](int Folder, const char* Leaf) {
-		const FReport Report = McpFileProtocol::Write(Folder, Leaf, Bytes.GetData(), size_t(Bytes.Num()), Want, Expected, 0664);
-		OutWritten = Report.Written;
+		const FReport Report = McpFileProtocol::Write(Folder, Leaf, Bytes.GetData(), size_t(Bytes.Num()), Want, Expected, 0664, Tell);
+		OutWritten = Report.Outcome == EOutcome::Written ? Report.Written : FMcpProjectFileStamp();
+		bOutChanged = Report.bChanged;
 		return Report;
 	});
 }
@@ -141,6 +163,19 @@ FString Replace(const FString& Root, const FString& Relative, TArrayView<const u
 FString Remove(const FString& Root, const FString& Relative, const FMcpProjectFileStamp& Made)
 {
 	return AtFolder(Root, Relative, false, true, [&](int Folder, const char* Leaf) { return McpFileProtocol::Remove(Folder, Leaf, Made); });
+}
+
+FString MakeOwnFolder(const FString& Root, const FString& Relative)
+{
+	FString Leaf;
+	int Error = 0;
+	const int Folder = OpenFolderOf(Root, Relative, true, Leaf, Error);
+	if (Folder < 0) return FolderRefusal(Error);
+	const int Made = McpFileProtocol::MakeOwnFolder(Folder, TCHAR_TO_UTF8(*Leaf));
+	const FString Why = Made >= 0 ? FString() : FString::Printf(TEXT("a folder only this user may enter could not be made (%s)"), UTF8_TO_TCHAR(strerror(errno)));
+	if (Made >= 0) close(Made);
+	close(Folder);
+	return Why;
 }
 
 FString Read(const FString& Root, const FString& Relative, TArray<uint8>& OutBytes, FMcpProjectFileStamp& OutStamp)
@@ -151,7 +186,7 @@ FString Read(const FString& Root, const FString& Relative, TArray<uint8>& OutByt
 	const int File = Folder >= 0 ? openat(Folder, TCHAR_TO_UTF8(*Leaf), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC) : -1;
 	Error = File < 0 && Folder >= 0 ? errno : Error;
 	if (Folder >= 0) close(Folder);
-	if (File < 0) return Error == ENOENT ? FString() : FolderRefusal(Error);
+	if (File < 0) return Error == ENOENT ? FString() : FolderRefusal(Error, NotRead);
 	EnsureHash();
 	bool bPlain = false;
 	OutStamp = McpFileProtocol::IdentityOfFile(File, true, &bPlain);
@@ -186,15 +221,20 @@ int32 Recover(const FString& Root)
 	int32 Put = 0;
 	for (const FString& Name : Names)
 	{
-		char Text[1024] = {};
+		char Text[4096] = {}; // a path of up to PATH_MAX
 		const int Entry = openat(Registry, TCHAR_TO_UTF8(*Name), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
-		const ssize_t Got = Entry >= 0 ? read(Entry, Text, sizeof(Text) - 1) : -1;
-		if (Entry >= 0) close(Entry);
-		const int Folder = Got >= 0 ? OpenFolderOf(Root, FString(UTF8_TO_TCHAR(Text)) / TEXT("x"), false, Leaf, Error) : -1;
+		const bool bRunning = Entry >= 0 && flock(Entry, LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK; // its write, in another editor
+		const ssize_t Got = Entry >= 0 && !bRunning ? read(Entry, Text, sizeof(Text) - 1) : -1;
+		const int Folder = Got > 0 ? OpenFolderOf(Root, FString(UTF8_TO_TCHAR(Text)) / TEXT("x"), false, Leaf, Error) : -1;
 		const FReport Report = Folder >= 0 ? McpFileProtocol::Recover(Folder) : FReport();
 		if (Folder >= 0) close(Folder);
-		if (Folder >= 0 && Report.NumLeft > 0) UE_LOG(LogMcpProjectFileWrite, Warning, TEXT("'%s': %s"), UTF8_TO_TCHAR(Text), *Describe(Report));
-		if (Folder < 0 || (Report.NumLeft == 0 && Report.Outcome != EOutcome::Busy)) unlinkat(Registry, TCHAR_TO_UTF8(*Name), 0);
+		if (Folder >= 0 && (Report.NumLeft > 0 || Report.Outcome != EOutcome::Written))
+			UE_LOG(LogMcpProjectFileWrite, Warning, TEXT("'%s': %s"), UTF8_TO_TCHAR(Text), *Describe(Report));
+		// The entry goes once its folder is put right or is not there (an empty one was not written yet, so its write never
+		// began); one that could not be looked at now (no access, too many open files) stays for the next start.
+		const bool bGone = Got > 0 && Folder < 0 && (Error == ENOENT || Error == ENOTDIR || Error == ELOOP || Error == EINVAL);
+		if (Got == 0 || bGone || (Folder >= 0 && Report.NumLeft == 0 && Report.Outcome == EOutcome::Written)) unlinkat(Registry, TCHAR_TO_UTF8(*Name), 0);
+		if (Entry >= 0) close(Entry);
 		Put += Report.Recovered > 0 ? 1 : 0;
 	}
 	close(Registry);

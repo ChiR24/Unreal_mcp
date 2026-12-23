@@ -37,9 +37,10 @@ bool AtLeafAlready(int Folder, const char* Leaf, int Op, const char* Name)
 	return fstatat(Folder, Leaf, &AtLeaf, AT_SYMLINK_NOFOLLOW) == 0 && Entry(Op, Name, InOp) && AtLeaf.st_dev == InOp.st_dev && AtLeaf.st_ino == InOp.st_ino;
 }
 
+// Old is still the file the writer expected, and one this user may write (else the writer refuses it, and so does this).
 bool IsExpected(int Op, const FJournal& Journal)
 {
-	const int File = openat(Op, OldName, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+	const int File = openat(Op, OldName, O_RDWR | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
 	const FIdentity Now = File >= 0 ? IdentityOf(File, Journal.Expected.bHashed) : FIdentity();
 	if (File >= 0) close(File);
 	return Now.Same(Journal.Expected);
@@ -77,21 +78,28 @@ void RecoverOne(int Folder, const char* Name, FReport& Report)
 	Left.Drop(Report) ? ++Report.Recovered : 0;
 }
 
+// Every op folder in Folder visited; Report says when the folder could not be listed whole.
 template <typename FVisit>
-void EachOpFolder(int Folder, FVisit&& Visit)
+void EachOpFolder(int Folder, FReport& Report, FVisit&& Visit)
 {
 	char (*Names)[32] = nullptr;
 	int Count = 0, Room = 0;
 	const int Listing = dup(Folder);
 	DIR* const Dir = Listing >= 0 ? fdopendir(Listing) : nullptr;
 	if (!Dir && Listing >= 0) close(Listing);
+	bool bWhole = Dir != nullptr;
 	if (Dir) rewinddir(Dir); // a duplicate shares its read position with Folder's other descriptors
-	for (struct dirent* Item = Dir ? readdir(Dir) : nullptr; Item; Item = readdir(Dir))
+	while (Dir)
 	{
+		errno = 0;
+		const struct dirent* const Item = readdir(Dir);
+		bWhole = Item || errno == 0;
+		if (!Item) break;
 		if (strncmp(Item->d_name, OpPrefix, sizeof(OpPrefix) - 1) != 0 || strlen(Item->d_name) >= sizeof(Names[0])) continue;
 		if (Count == Room)
 		{
 			void* const Grown = realloc(Names, sizeof(Names[0]) * size_t(Room + 32));
+			bWhole = Grown != nullptr;
 			if (!Grown) break; // the rest is put right on the next write here
 			Names = static_cast<char (*)[32]>(Grown);
 			Room += 32;
@@ -99,22 +107,23 @@ void EachOpFolder(int Folder, FVisit&& Visit)
 		memcpy(Names[Count++], Item->d_name, strlen(Item->d_name) + 1);
 	}
 	if (Dir) closedir(Dir);
+	Report.bUnlisted = Report.bUnlisted || !bWhole;
 	for (int Index = 0; Index < Count; ++Index) Visit(Names[Index]);
 	free(Names);
 }
 } // namespace
 
-// old back at Leaf where none is (already there: only the op's name goes), else kept under a name of its own.
-void PutBackOld(int Folder, int Op, const char* Leaf, FReport& Report)
+bool PutBackOld(int Folder, int Op, const char* Leaf, FReport& Report)
 {
 	if (AtLeafAlready(Folder, Leaf, Op, OldName))
 	{
 		unlinkat(Op, OldName, 0);
-		return;
+		return true;
 	}
 	const int Error = PlaceWhereNone(Op, OldName, Folder, Leaf);
 	if (Error == EEXIST || Error == ENOTSUP) KeepBeside(Op, OldName, Folder, Leaf, Report);
 	else if (Error != 0) Report.Leave(Leaf);
+	return Error == 0;
 }
 
 bool WriteJournal(int Op, const FJournal& Journal)
@@ -157,17 +166,8 @@ bool FOpFolder::Make(int InFolder)
 	for (int Try = 0; Try < 8 && Fd < 0; ++Try)
 	{
 		snprintf(Name, sizeof(Name), "%s%016llx", OpPrefix, static_cast<unsigned long long>(Random64()));
-		if (mkdirat(Folder, Name, 0700) != 0)
-		{
-			if (errno == EEXIST) continue;
-			return false;
-		}
-		Fd = openat(Folder, Name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-		if (Fd >= 0 && OwnOnly(Fd)) break;
-		if (Fd >= 0) close(Fd);
-		Fd = -1;
-		unlinkat(Folder, Name, AT_REMOVEDIR); // made by this call, still empty
-		return false;
+		Fd = MakeOwnFolder(Folder, Name);
+		if (Fd < 0 && errno != EEXIST) return false;
 	}
 	return Fd >= 0;
 }
@@ -198,12 +198,12 @@ FOpFolder::~FOpFolder()
 
 void RecoverHeld(int Folder, FReport& Report)
 {
-	EachOpFolder(Folder, [&](const char* Name) { RecoverOne(Folder, Name, Report); });
+	EachOpFolder(Folder, Report, [&](const char* Name) { RecoverOne(Folder, Name, Report); });
 }
 
 void NameLeft(int Folder, FReport& Report)
 {
-	EachOpFolder(Folder, [&](const char* Name) { Report.Leave(Name); });
+	EachOpFolder(Folder, Report, [&](const char* Name) { Report.Leave(Name); });
 }
 } // namespace Detail
 
@@ -213,9 +213,23 @@ FReport Recover(int Folder)
 	Detail::FLock Lock(Folder);
 	if (Lock.bHeld) Detail::RecoverHeld(Folder, Report);
 	else Detail::NameLeft(Folder, Report);
-	Report.Outcome = Lock.bBusy ? EOutcome::Busy : Lock.Error ? EOutcome::Failed : EOutcome::Written;
+	Report.Outcome = Lock.bBusy ? EOutcome::Busy : Lock.Error || Report.bUnlisted ? EOutcome::Failed : EOutcome::Written;
 	Report.Error = Lock.Error;
+	Report.Why = Lock.bBusy ? "another write in it held it past the wait" : Lock.Error ? "it could not be locked against other writes"
+		: Report.bUnlisted ? "it could not be listed whole" : "";
 	return Report;
+}
+
+int MakeOwnFolder(int Folder, const char* Name)
+{
+	if (mkdirat(Folder, Name, 0700) != 0) return -1;
+	const int Made = openat(Folder, Name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+	if (Made >= 0 && Detail::OwnOnly(Made)) return Made;
+	const int Error = errno;
+	if (Made >= 0) close(Made);
+	unlinkat(Folder, Name, AT_REMOVEDIR); // made by this call, still empty
+	errno = Error;
+	return -1;
 }
 } // namespace McpFileProtocol
 #endif // !_WIN32

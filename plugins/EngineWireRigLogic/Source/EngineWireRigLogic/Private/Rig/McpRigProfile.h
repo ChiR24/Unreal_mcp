@@ -87,7 +87,7 @@ struct FKeptFile
 	bool bHad = false;
 	TArray<uint8> Bytes;
 	FFileState Kept, Written, BeforeSave;
-	bool bUnsure = false;   // a save failed and the file changed meanwhile: whether it holds this call's bytes is not known
+	bool bUnsure = false;   // a write or save failed and the file kept is not there as it was: whose is there is not known
 	bool bUnproved = false; // a save succeeded, but the file there now cannot be shown to be the one it wrote
 	/** Before a save the engine writes (its own file moved into place): false when the file there is no longer Was
 	 *  (none there both times counts as the same), so the save never displaces an update another writer made since the

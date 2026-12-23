@@ -10,6 +10,14 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
+#if PLATFORM_WINDOWS
+#include "Windows/WindowsHWrapper.h"
+#else
+#include <errno.h>
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#endif
 
 DEFINE_LOG_CATEGORY_STATIC(LogMcpRigCompileRecord, Log, All);
 
@@ -73,31 +81,42 @@ bool PutBackRecorded(const FString& Folder, const TSharedPtr<FJsonObject>& Entry
 	Kept.Written = FileStateWritten(StampOf(Entry->GetObjectField(TEXT("written"))));
 	if (Kept.Written.bThere) return PutBackFile(Kept, Why);
 	if (!Entry->GetBoolField(TEXT("underWay"))) return true; // nothing of this call's was written there
-	// A write under way when the editor stopped: nothing changed, or the bytes it was writing are there (then that file
-	// is put back while it still is), or what is there cannot be told from another writer's.
+	// A write under way when the editor stopped: nothing changed, or the very file it was about to put there is there
+	// (then it is put back while it still is), or what is there is not known to be this call's (the same bytes may be
+	// another writer's).
 	const FFileState Before = FileStateWritten(StampOf(Entry->GetObjectField(TEXT("beforeSave"))));
 	if (Now == Before || (!Before.bThere && !Now.bThere && !Now.bUnread)) return true;
-	if (Now.bThere && !Now.bUnread && Now.Hash.ToString() == Entry->GetStringField(TEXT("pending")))
+	if (Now.bThere && !Now.bUnread && Now.Stamp.Same(StampOf(Entry->GetObjectField(TEXT("staged")))))
 	{
 		Kept.Written = Now;
 		return PutBackFile(Kept, Why);
 	}
-	Why = TEXT("the editor stopped while a write of it was under way, so whether the file there is this compile's is not known: left as it is");
+	Why = TEXT("the editor stopped while a write of it was under way, and the file there is not known to be this compile's: left as it is");
 	return false;
 }
 
-// The note left beside copies kept for recovery by hand: what could not be put back, then whose each copy is.
+// The note left beside copies kept for recovery by hand: what could not be put back, then whose each copy is. The record
+// goes once the note is there, not before: it is all that says whose they are.
 void WriteLeftNote(const FString& Folder, const TArray<FString>& Left, const TArray<TPair<FString, FString>>& Copies)
 {
 	FString Note = TEXT("Not put back:\n") + FString::Join(Left, TEXT("\n")) + TEXT("\n\nEach file as it was before the compile wrote it:\n");
 	for (const TPair<FString, FString>& Copy : Copies) Note += FString::Printf(TEXT("%s -> %s\n"), *Copy.Key, *Copy.Value);
 	FString Error;
-	McpWriteProjectText(Folder / TEXT("left.txt"), Note, Error);
-	IFileManager::Get().Delete(*(Folder / RecordName));
+	if (McpWriteProjectText(Folder / TEXT("left.txt"), Note, Error)) IFileManager::Get().Delete(*(Folder / RecordName));
+	else UE_LOG(LogMcpRigCompileRecord, Warning, TEXT("%s The record beside the kept files stays, and is tried again at the next start."), *Error);
 }
 
-// A record found at Folder, put back; what could not be is logged and noted beside its copy, and the record goes.
-void PutBackOne(const FString& Folder)
+// The record's folder removed: the record first, then the hold on it, then the rest, so an editor that takes the hold
+// after this one finds no record to act on.
+void RemoveRecord(const FString& Folder, FRecordHold& Hold)
+{
+	IFileManager::Get().Delete(*(Folder / RecordName), false, true, true);
+	Hold.LetGo();
+	IFileManager::Get().DeleteDirectory(*Folder, false, true);
+}
+
+// A record found at Folder and held, put back; what could not be is logged and noted beside its copy, and the record goes.
+void PutBackOne(const FString& Folder, FRecordHold& Hold)
 {
 	FString Text;
 	TSharedPtr<FJsonObject> Record;
@@ -117,30 +136,60 @@ void PutBackOne(const FString& Folder)
 		if (!PutBackRecorded(Folder, Entry, Why)) Left.Add(FString::Printf(TEXT("%s (%s)"), *Entry->GetStringField(TEXT("path")), *Why));
 	}
 	if (!Record) Left.Add(FString::Printf(TEXT("%s (its record could not be read)"), *Folder));
-	if (Left.Num() == 0)
-	{
-		IFileManager::Get().DeleteDirectory(*Folder, false, true);
-		return;
-	}
+	if (Left.Num() == 0) return RemoveRecord(Folder, Hold);
 	UE_LOG(LogMcpRigCompileRecord, Warning, TEXT("A compile_rig_profile the editor did not finish could not be put back in full (the files as kept are in %s): %s"),
 		*Folder, *FString::Join(Left, TEXT(", ")));
 	WriteLeftNote(Folder, Left, Copies);
 }
 } // namespace
 
+bool FRecordHold::Take(const FString& Folder)
+{
+	LetGo();
+	File = Folder / TEXT("held");
+#if PLATFORM_WINDOWS
+	// Shared with no one, and gone with its last handle.
+	const HANDLE Opened = CreateFileW(*File, GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+	if (Opened != INVALID_HANDLE_VALUE) Handle = reinterpret_cast<UPTRINT>(Opened);
+#else
+	const int Opened = open(TCHAR_TO_UTF8(*File), O_WRONLY | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
+	int Locked = Opened >= 0 ? flock(Opened, LOCK_EX | LOCK_NB) : -1;
+	while (Opened >= 0 && Locked != 0 && errno == EINTR) Locked = flock(Opened, LOCK_EX | LOCK_NB);
+	if (Locked == 0) Handle = UPTRINT(Opened) + 1;
+	else if (Opened >= 0) close(Opened);
+#endif
+	return Handle != 0;
+}
+
+void FRecordHold::LetGo()
+{
+	if (Handle == 0) return;
+#if PLATFORM_WINDOWS
+	CloseHandle(reinterpret_cast<HANDLE>(Handle));
+#else
+	unlink(TCHAR_TO_UTF8(*File)); // while still held: a file at the name is never one another editor has locked
+	close(int(Handle - 1));
+#endif
+	Handle = 0;
+}
+
 bool FCompileRecord::Begin(const TArray<const FKeptFile*>& InFiles, FString& OutWhy)
 {
 	Folder = RecordsFolder() / FGuid::NewGuid().ToString(EGuidFormats::Digits);
 	Files = InFiles;
+	// Held before the record is there, so no other editor ever finds it unheld. Where the file system has no locks it
+	// goes on unheld: another editor cannot hold it either, and acts on no record it does not hold.
+	if (!McpMakeOwnProjectFolder(Folder, OutWhy)) return false;
+	Hold.Take(Folder);
 	for (int32 Index = 0; Index < Files.Num(); ++Index)
 		if (Files[Index]->bHad && !McpWriteProjectFile(Folder / FString::Printf(TEXT("kept-%d"), Index), Files[Index]->Bytes, OutWhy)) return false;
 	return Write(OutWhy);
 }
 
-bool FCompileRecord::Note(const FKeptFile& File, bool bUnderWay, FString& OutWhy, const FSHAHash* Pending)
+bool FCompileRecord::Note(const FKeptFile& File, bool bUnderWay, FString& OutWhy, const FMcpProjectFileStamp& Staged)
 {
 	Order.Add(&File, ++Next);
-	if (bUnderWay) UnderWay.Add(&File, Pending ? Pending->ToString() : FString());
+	if (bUnderWay) UnderWay.Add(&File, Staged);
 	else UnderWay.Remove(&File);
 	return Folder.IsEmpty() || Write(OutWhy);
 }
@@ -158,7 +207,7 @@ bool FCompileRecord::Write(FString& OutWhy) const
 		Entry->SetObjectField(TEXT("kept"), StampJson(File.Kept.Stamp));
 		Entry->SetObjectField(TEXT("written"), StampJson(File.Written.bThere ? File.Written.Stamp : FMcpProjectFileStamp()));
 		Entry->SetBoolField(TEXT("underWay"), UnderWay.Contains(&File));
-		Entry->SetStringField(TEXT("pending"), UnderWay.FindRef(&File));
+		Entry->SetObjectField(TEXT("staged"), StampJson(UnderWay.FindRef(&File)));
 		Entry->SetObjectField(TEXT("beforeSave"), StampJson(File.BeforeSave.Stamp));
 		Entry->SetNumberField(TEXT("order"), Order.FindRef(&File));
 		Entries.Add(MakeShared<FJsonValueObject>(Entry));
@@ -178,13 +227,14 @@ FString FCompileRecord::Keep(const TArray<FString>& Left)
 	const FString Kept = Copies.Num() ? Folder : FString();
 	if (!Kept.IsEmpty()) WriteLeftNote(Folder, Left, Copies);
 	else End();
+	Hold.LetGo();
 	Folder.Reset();
 	return Kept;
 }
 
 void FCompileRecord::End()
 {
-	if (!Folder.IsEmpty()) IFileManager::Get().DeleteDirectory(*Folder, false, true);
+	if (!Folder.IsEmpty()) RemoveRecord(Folder, Hold);
 	Folder.Reset();
 }
 
@@ -195,8 +245,23 @@ int32 PutBackUnfinishedCompiles()
 	int32 Count = 0;
 	for (const FString& Name : Folders)
 	{
-		if (!FPaths::FileExists(RecordsFolder() / Name / RecordName)) continue; // one already put back as far as it could be
-		PutBackOne(RecordsFolder() / Name);
+		const FString Folder = RecordsFolder() / Name, Record = Folder / RecordName;
+		if (!FPaths::FileExists(Record)) continue; // one already put back as far as it could be
+		FRecordHold Hold;
+		const bool bHeld = Hold.Take(Folder);
+		if (!FPaths::FileExists(Record))
+		{
+			// Finished by its editor since: the file this hold made goes again, and the folder if that was all it held.
+			Hold.LetGo();
+			IFileManager::Get().DeleteDirectory(*Folder, false, false);
+			continue;
+		}
+		if (!bHeld)
+		{
+			UE_LOG(LogMcpRigCompileRecord, Display, TEXT("Left the compile_rig_profile recorded in %s as it is: another editor is running it, or no lock can be had there to tell."), *Folder);
+			continue;
+		}
+		PutBackOne(Folder, Hold);
 		++Count;
 	}
 	if (Count > 0) UE_LOG(LogMcpRigCompileRecord, Display, TEXT("Put back %d compile_rig_profile runs the editor did not finish."), Count);

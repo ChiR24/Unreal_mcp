@@ -1,6 +1,7 @@
 #include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "HAL/PlatformFileManager.h"
 #include "Misc/AutomationTest.h"
 #include "Tests/ProjectFile/McpProjectFileTestFolder.h"
 
@@ -9,10 +10,11 @@
 #endif
 
 // What each call of the project-file writer does with what it finds at the name: the expected file replaced, any other
-// refused and left as it is; a file made only where none is; a removal only of the file named; a read whole with its
-// stamp. On Linux and Mac also: the file's access kept, a first file's given as an ordinary create's, a file with two
-// names written in place, a name holding no plain file refused, a folder held by another write refused once the wait
-// runs out; and no folder of the writer's own left beside the name.
+// refused and left as it is; a file made only where none is; a removal only of the file named; a read-only file refused
+// by every call that would change it; a read whole with its stamp. On Linux and Mac also: the file's access kept, a
+// first file's given as an ordinary create's, a file with two names written in place, a name holding no plain file
+// refused, a folder held by another write refused once the wait runs out, and so is a write that could not be named for
+// the editor's next start; a folder made for this user alone; and no folder of the writer's own left beside the name.
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpProjectFileOutcomeTest, "EngineWire.Foundation.ProjectFile.Outcomes",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -46,6 +48,17 @@ bool FMcpProjectFileOutcomeTest::RunTest(const FString&)
 	TestTrue(TEXT("a write puts its bytes whatever is there"), McpWriteProjectFile(File, First, Error) && McpWriteProjectFile(File, Second, Error) && Holds(File, Second));
 	TestFalse(TEXT("a file outside the project is refused"), McpWriteProjectFile(FPaths::ConvertRelativePathToFull(FPaths::RootDir()) / TEXT("Outside.bin"), First, Error));
 	TestTrue(TEXT("the refusal says why"), Error.Contains(TEXT("not a file inside the project")));
+	// A read-only file (one source control has not checked out, say): refused as an ordinary write of it is.
+	const FString Locked = Folder / TEXT("Locked.bin");
+	IPlatformFile& Disk = FPlatformFileManager::Get().GetPlatformFile();
+	TestTrue(TEXT("a read-only file"), McpWriteProjectFile(Locked, First, Error) && McpReadProjectFile(Locked, Read, Stamp, Error) && Disk.SetReadOnly(*Locked, true));
+	TestFalse(TEXT("is not written over"), McpWriteProjectFile(Locked, Second, Error));
+	TestTrue(TEXT("the refusal says it could not be opened for writing"), Error.Contains(TEXT("could not be opened for writing")));
+	TestFalse(TEXT("nor replaced, though it is the file expected"), McpReplaceProjectFile(Locked, Second, Stamp, Written, Error));
+	TestTrue(TEXT("saying so"), Error.Contains(TEXT("could not be opened for writing")));
+	TestFalse(TEXT("nor removed"), McpRemoveProjectFile(Locked, Stamp, Error));
+	TestTrue(TEXT("it stays the same file, read-only"), McpReadProjectFile(Locked, Read, Again, Error) && Read == First && Again.Same(Stamp) && Disk.IsReadOnly(*Locked));
+	TestTrue(TEXT("written once it is writable again"), Disk.SetReadOnly(*Locked, false) && McpWriteProjectFile(Locked, Second, Error) && Holds(Locked, Second));
 #if !PLATFORM_WINDOWS
 	// Access: kept across a write; a first file gets what an ordinary create there gives (the umask, or the folder's
 	// default access list, applied), as one made here by open shows.
@@ -59,6 +72,26 @@ bool FMcpProjectFileOutcomeTest::RunTest(const FString&)
 	// A file with a second name is written in place, so both names keep one file.
 	TestTrue(TEXT("a second name"), link(TCHAR_TO_UTF8(*File), TCHAR_TO_UTF8(*(Folder / TEXT("Twin.bin")))) == 0);
 	TestTrue(TEXT("written through one"), McpWriteProjectFile(File, Theirs, Error) && Holds(File, Theirs) && Holds(Folder / TEXT("Twin.bin"), Theirs));
+	chmod(TCHAR_TO_UTF8(*File), 0440);
+	TestFalse(TEXT("not when it is read-only"), McpWriteProjectFile(File, First, Error));
+	TestTrue(TEXT("saying it could not be opened for writing, and why"), Error.Contains(TEXT("could not be opened for writing (")) && Holds(File, Theirs));
+	chmod(TCHAR_TO_UTF8(*File), 0640);
+	// A file this user may write but not read: written whatever is there, as an ordinary write of it is.
+	const FString Unread = Folder / TEXT("Unread.bin");
+	TestTrue(TEXT("a file only to be written"), McpWriteProjectFile(Unread, First, Error) && chmod(TCHAR_TO_UTF8(*Unread), 0200) == 0);
+	TestTrue(TEXT("is written"), McpWriteProjectFile(Unread, Second, Error) && ModeOf(Unread) == 0200);
+	TestTrue(TEXT("whole"), chmod(TCHAR_TO_UTF8(*Unread), 0600) == 0 && Holds(Unread, Second) && unlink(TCHAR_TO_UTF8(*Unread)) == 0);
+	// A write that could not be named for the editor's next start is refused before anything is moved.
+	const FString Registry = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("EngineWire/FileOps"));
+	const int Access = ModeOf(Registry);
+	TestTrue(TEXT("the registry closed"), Access > 0 && chmod(TCHAR_TO_UTF8(*Registry), 0500) == 0);
+	TestFalse(TEXT("a write is refused"), McpWriteProjectFile(File, First, Error));
+	chmod(TCHAR_TO_UTF8(*Registry), mode_t(Access));
+	TestTrue(TEXT("saying so, the file as it was"), Error.Contains(TEXT("could not be named in Saved/EngineWire/FileOps")) && Holds(File, Theirs));
+	// A folder for copies of files others may not read.
+	TestTrue(TEXT("a folder of its own"), McpMakeOwnProjectFolder(Folder / TEXT("Own"), Error) && ModeOf(Folder / TEXT("Own")) == 0700);
+	TestFalse(TEXT("not made where one is"), McpMakeOwnProjectFolder(Folder / TEXT("Own"), Error));
+	rmdir(TCHAR_TO_UTF8(*(Folder / TEXT("Own"))));
 	// A name holding no plain file is refused, and what is there stays.
 	TestTrue(TEXT("a pipe at the name"), mkfifo(TCHAR_TO_UTF8(*(Folder / TEXT("Pipe"))), 0600) == 0);
 	TestFalse(TEXT("is not written"), McpWriteProjectFile(Folder / TEXT("Pipe"), First, Error));
@@ -78,7 +111,7 @@ bool FMcpProjectFileOutcomeTest::RunTest(const FString&)
 	if (Held >= 0) close(Held);
 	TestTrue(TEXT("written once the other write let go"), McpWriteProjectFile(File, First, Error) && Holds(File, First));
 	TestEqual(TEXT("no folder of the writer's own is left"), OpFoldersIn(Folder), 0);
-	TestEqual(TEXT("nor anything beside the files written"), NamesIn(Folder).Num(), 6);
+	TestEqual(TEXT("nor anything beside the files written"), NamesIn(Folder).Num(), 7);
 	// More op folders than a refusal names, none of them readable: each is looked at and left, and all are counted.
 	const FString Many = Folder / TEXT("Many");
 	for (int32 Index = 0; Index < 40; ++Index)

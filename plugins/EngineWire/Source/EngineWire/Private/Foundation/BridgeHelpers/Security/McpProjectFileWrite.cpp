@@ -65,17 +65,26 @@ bool McpReadProjectFile(const FString& AbsolutePath, TArray<uint8>& OutBytes, FM
 }
 
 bool McpReplaceProjectFile(const FString& AbsolutePath, TArrayView<const uint8> Bytes, const FMcpProjectFileStamp& Expected,
-	FMcpProjectFileStamp& OutWritten, FString& OutError)
+	FMcpProjectFileStamp& OutWritten, FString& OutError, bool* bOutChanged, const FMcpProjectFileStaged& Staged)
 {
 	OutWritten = FMcpProjectFileStamp();
-	return Run(AbsolutePath, TEXT("written"), OutError, [&](const FString& Root, const FString& Relative)
-		{ return McpProjectFilePlatform::Replace(Root, Relative, Bytes, Expected, OutWritten); });
+	bool bChanged = false;
+	const bool bWritten = Run(AbsolutePath, TEXT("written"), OutError, [&](const FString& Root, const FString& Relative)
+		{ return McpProjectFilePlatform::Replace(Root, Relative, Bytes, Expected, OutWritten, bChanged, Staged); });
+	if (bOutChanged) *bOutChanged = bChanged && !bWritten;
+	return bWritten;
 }
 
 bool McpRemoveProjectFile(const FString& AbsolutePath, const FMcpProjectFileStamp& Made, FString& OutError)
 {
 	return Run(AbsolutePath, TEXT("removed"), OutError,
 		[&](const FString& Root, const FString& Relative) { return McpProjectFilePlatform::Remove(Root, Relative, Made); });
+}
+
+bool McpMakeOwnProjectFolder(const FString& AbsolutePath, FString& OutError)
+{
+	return Run(AbsolutePath, TEXT("made"), OutError, [](const FString& Root, const FString& Relative)
+		{ return McpProjectFilePlatform::MakeOwnFolder(Root, Relative); });
 }
 
 void McpRecoverProjectWrites()

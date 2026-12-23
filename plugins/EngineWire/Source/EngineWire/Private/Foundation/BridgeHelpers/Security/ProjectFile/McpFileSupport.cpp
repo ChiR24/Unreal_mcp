@@ -107,11 +107,12 @@ int PlaceWhereNone(int FromDir, const char* From, int ToDir, const char* To)
 	if (renameatx_np(FromDir, From, ToDir, To, RENAME_EXCL) == 0) return 0;
 	if (errno != ENOTSUP && errno != EINVAL) return errno;
 #endif
-	// No such move here: a second name made only where none is, then the first removed. Stopped between, the file is at
-	// both names, which recovery tells by the inode at To.
+	// No such move here: a second name made only where none is, then the first removed. Stopped between, or the first not
+	// removed, the file is at both names, which recovery tells by the inode at To; when another program has removed it there
+	// by then, it reads as never put in place, and the old file goes back.
 	if (linkat(FromDir, From, ToDir, To, 0) != 0) return errno == EPERM || errno == EOPNOTSUPP || errno == ENOSYS ? ENOTSUP : errno;
 	Step("linked");
-	if (unlinkat(FromDir, From, 0) != 0) return errno;
+	unlinkat(FromDir, From, 0);
 	return 0;
 }
 

@@ -43,13 +43,14 @@ inline FMcpProjectFileStamp Start(const FString& Folder, EScenario Scenario)
 	return Stamp;
 }
 
-// The scenario's call: true when the writer says it did what it was asked.
-inline bool Run(const FString& Folder, EScenario Scenario, const FMcpProjectFileStamp& Stamp, FString& Error)
+// The scenario's call: true when the writer says it did what it was asked. bChanged: what a refused replace says of the
+// file that was there.
+inline bool Run(const FString& Folder, EScenario Scenario, const FMcpProjectFileStamp& Stamp, FString& Error, bool* bChanged = nullptr)
 {
 	FMcpProjectFileStamp Written;
 	switch (Scenario)
 	{
-	case EScenario::Replace: return McpReplaceProjectFile(Folder / Leaf, Ours(), Stamp, Written, Error);
+	case EScenario::Replace: return McpReplaceProjectFile(Folder / Leaf, Ours(), Stamp, Written, Error, bChanged);
 	case EScenario::Create: return McpReplaceProjectFile(Folder / Leaf, Ours(), FMcpProjectFileStamp(), Written, Error);
 	case EScenario::Write: return McpWriteProjectFile(Folder / Leaf, Ours(), Error);
 	default: return McpRemoveProjectFile(Folder / Leaf, Stamp, Error);

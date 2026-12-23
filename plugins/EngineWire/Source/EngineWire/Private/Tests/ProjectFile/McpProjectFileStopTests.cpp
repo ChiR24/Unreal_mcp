@@ -4,12 +4,15 @@
 #include "Misc/AutomationTest.h"
 #include "Misc/Guid.h"
 #include "Tests/ProjectFile/McpProjectFileScenarios.h"
+#include <sys/file.h>
 
 // The editor stopping in the middle of a write, at every step: what the folder holds at that step is copied aside (each
 // file by a second name, so it stays the same file, the writer's own folder with its journal included), the write goes
 // on, and the copy is then put right as the editor's next start puts it right. The name must then hold the file that was
 // there or the new one, whole (for a removal: the file or nothing), with no folder of the writer's own and nothing kept
-// beside it. The last copy is put right through the registry the editor reads at start (Saved/EngineWire/FileOps).
+// beside it. The last copies go through the registry the editor reads at start (Saved/EngineWire/FileOps): one is put
+// right, but not while its write still runs in another editor, nor while its folder cannot be opened (its entry stays);
+// one named by a path that climbs out of a folder is not touched.
 
 namespace
 {
@@ -103,9 +106,32 @@ bool FMcpProjectFileStopTest::RunTest(const FString&)
 	FString Relative = Copy;
 	FPaths::MakePathRelativeTo(Relative, *(FPaths::ConvertRelativePathToFull(FPaths::ProjectDir())));
 	TestTrue(TEXT("named in the registry"), IFileManager::Get().MakeDirectory(*Registry, true) && FFileHelper::SaveStringToFile(Relative, *Entry));
+	const auto Untouched = [&] { return !FPaths::FileExists(Copy / Leaf) && OpFoldersIn(Copy) == 1 && FPaths::FileExists(Entry); };
+	const int Running = open(TCHAR_TO_UTF8(*Entry), O_RDONLY | O_CLOEXEC);
+	TestTrue(TEXT("its write still running in another editor"), Running >= 0 && flock(Running, LOCK_EX | LOCK_NB) == 0);
+	McpRecoverProjectWrites();
+	TestTrue(TEXT("is left to it"), Untouched());
+	if (Running >= 0) close(Running);
+	TestTrue(TEXT("the folder closed to this user"), chmod(TCHAR_TO_UTF8(*Copy), 0) == 0);
+	McpRecoverProjectWrites();
+	TestTrue(TEXT("open again"), chmod(TCHAR_TO_UTF8(*Copy), 0755) == 0);
+	TestTrue(TEXT("it is left as it is, and still named"), Untouched());
 	McpRecoverProjectWrites();
 	TestTrue(TEXT("the file is back at its name"), Holds(Copy / Leaf, Initial()) && OpFoldersIn(Copy) == 0);
 	TestFalse(TEXT("and the registry's entry is gone"), FPaths::FileExists(Entry));
+
+	// An entry that climbs out of a folder by ".." is no folder this writer named: nothing there is touched.
+	{
+		const FMcpProjectFileStamp Stamp = Start(Folder, EScenario::Replace);
+		FString Error;
+		FStepHook Hook(-1, [&](const char*) { CopyByLinks(Folder, Copy); }, "aside");
+		Run(Folder, EScenario::Replace, Stamp, Error);
+	}
+	TestTrue(TEXT("the same stop again"), !FPaths::FileExists(Copy / Leaf) && OpFoldersIn(Copy) == 1);
+	TestTrue(TEXT("named by a path that climbs"), FFileHelper::SaveStringToFile(FPaths::GetPath(Relative) / TEXT("Stops/..") / FPaths::GetCleanFilename(Relative), *Entry));
+	McpRecoverProjectWrites();
+	TestTrue(TEXT("is left as it is"), !FPaths::FileExists(Copy / Leaf) && OpFoldersIn(Copy) == 1);
+	TestFalse(TEXT("and that entry goes too"), FPaths::FileExists(Entry));
 	IFileManager::Get().DeleteDirectory(*Folder, false, true);
 	IFileManager::Get().DeleteDirectory(*Copy, false, true);
 	return true;

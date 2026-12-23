@@ -11,6 +11,7 @@ namespace McpProjectFilePlatform
 {
 inline const TCHAR* const LinkOnTheWay = TEXT("a link on the way leads somewhere else");
 inline const TCHAR* const NotOpened = TEXT("it could not be opened for writing");
+inline const TCHAR* const NotRead = TEXT("it could not be opened for reading");
 
 // SHA-1 for the protocol's stamps (FSHA1).
 void HashBytes(const uint8_t* Data, size_t Size, uint8_t Out[20]);
@@ -18,8 +19,9 @@ void HashBytes(const uint8_t* Data, size_t Size, uint8_t Out[20]);
 FString Write(const FString& Root, const FString& Relative, TArrayView<const uint8> Bytes);
 FString Read(const FString& Root, const FString& Relative, TArray<uint8>& OutBytes, FMcpProjectFileStamp& OutStamp);
 FString Replace(const FString& Root, const FString& Relative, TArrayView<const uint8> Bytes, const FMcpProjectFileStamp& Expected,
-	FMcpProjectFileStamp& OutWritten);
+	FMcpProjectFileStamp& OutWritten, bool& bOutChanged, const FMcpProjectFileStaged& Staged);
 FString Remove(const FString& Root, const FString& Relative, const FMcpProjectFileStamp& Made);
+FString MakeOwnFolder(const FString& Root, const FString& Relative);
 // What writes the editor did not finish left, put right; returns how many folders were.
 int32 Recover(const FString& Root);
 } // namespace McpProjectFilePlatform

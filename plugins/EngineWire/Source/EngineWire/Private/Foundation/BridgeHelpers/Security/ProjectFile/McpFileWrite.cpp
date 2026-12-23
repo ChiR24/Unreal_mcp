@@ -32,23 +32,38 @@ bool InPlaceOnly(const struct stat& At)
 	return S_ISREG(At.st_mode) && (At.st_nlink > 1 || (geteuid() != 0 && (At.st_uid != geteuid() || !InGroup(At.st_gid))));
 }
 
+// The plain file at Leaf open for writing (Flags: O_WRONLY, or O_RDWR to compare it first), so a file this user may not
+// write (read-only, such as one source control has not checked out) is refused as an ordinary write of it is. -1 with
+// Report saying why otherwise.
+int OpenToWrite(int Folder, const char* Leaf, int Flags, FReport& Report)
+{
+	const int File = openat(Folder, Leaf, Flags | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+	const int Error = File < 0 ? errno : 0;
+	struct stat At;
+	const bool bPlain = (File >= 0 ? fstat(File, &At) : fstatat(Folder, Leaf, &At, AT_SYMLINK_NOFOLLOW)) == 0 && S_ISREG(At.st_mode);
+	if (File >= 0 && bPlain) return File;
+	if (File >= 0) close(File);
+	Refuse(Report, bPlain ? EOutcome::Failed : EOutcome::NotPlain, bPlain ? "it could not be opened for writing" : "the name holds no plain file", bPlain ? Error : 0);
+	return -1;
+}
+
 FReport& WriteInPlace(int Folder, const char* Leaf, const uint8_t* Bytes, size_t Size, FReport& Report)
 {
-	const int File = openat(Folder, Leaf, O_WRONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
-	bool bPlain = false;
-	IdentityOf(File, false, &bPlain);
-	const bool bWritten = File >= 0 && bPlain && ftruncate(File, 0) == 0 && WriteAll(File, Bytes, Size) && fsync(File) == 0;
+	const int File = OpenToWrite(Folder, Leaf, O_WRONLY, Report);
+	if (File < 0) return Report;
+	const bool bWritten = ftruncate(File, 0) == 0 && WriteAll(File, Bytes, Size) && fsync(File) == 0;
+	const int Error = bWritten ? 0 : errno;
+	Report.bChanged = true;
 	Step("in place");
 	if (bWritten) Report.Written = IdentityOf(File, false);
 	if (bWritten && Hash) Hash(Bytes, Size, Report.Written.Sha1), Report.Written.bHashed = true;
-	if (File >= 0) close(File);
-	return bWritten ? Refuse(Report, EOutcome::Written, "") : !bPlain ? Refuse(Report, EOutcome::NotPlain, "the name holds no plain file")
-		: Refuse(Report, EOutcome::Failed, "it could not be written", errno);
+	close(File);
+	return bWritten ? Refuse(Report, EOutcome::Written, "") : Refuse(Report, EOutcome::Failed, "it could not be written", Error);
 }
 } // namespace
 } // namespace Detail
 
-FReport Write(int Folder, const char* Leaf, const uint8_t* Bytes, size_t Size, EWant Want, const FIdentity& Expected, unsigned CreateMode)
+FReport Write(int Folder, const char* Leaf, const uint8_t* Bytes, size_t Size, EWant Want, const FIdentity& Expected, unsigned CreateMode, const FStaged& Staged)
 {
 	using namespace Detail;
 	FReport Report;
@@ -77,18 +92,27 @@ FReport Write(int Folder, const char* Leaf, const uint8_t* Bytes, size_t Size, E
 		return Refuse(Report, EOutcome::Failed, "its new bytes could not be written beside it", Error);
 	}
 	Step("stage");
-	bool bHad = false, bRefused = false, bPlain = false;
+	// Its identity is final now: giving it its access and moving it set only its change time.
+	FIdentity Put = IdentityOf(New, false);
+	if (Hash) Hash(Bytes, Size, Put.Sha1), Put.bHashed = true;
+	if (Staged.Tell && !Staged.Tell(Staged.Context, Put))
+	{
+		close(New);
+		Op.Drop(Report);
+		return Refuse(Report, EOutcome::Failed, "its caller could not record the file it was to be");
+	}
+	bool bHad = false, bRefused = false;
 	if (Want != EWant::Absent && renameat(Folder, Leaf, Op.Fd, OldName) == 0) bHad = true;
 	else if (Want == EWant::Expected || (Want == EWant::Any && errno != ENOENT))
 		bRefused = true, Refuse(Report, errno == ENOENT ? EOutcome::Gone : EOutcome::Failed,
 			errno == ENOENT ? "the expected file is not there" : "the file there could not be moved aside to be checked", errno);
 	Step("aside");
-	const int Old = bHad ? openat(Op.Fd, OldName, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC) : -1;
+	const int Old = bHad ? OpenToWrite(Op.Fd, OldName, Want == EWant::Expected ? O_RDWR : O_WRONLY, Report) : -1;
 	if (bHad)
 	{
-		const FIdentity Now = Old >= 0 ? IdentityOf(Old, Want == EWant::Expected && Expected.bHashed, &bPlain) : FIdentity();
-		if (!bPlain) bRefused = true, Refuse(Report, EOutcome::NotPlain, "the name holds no plain file");
-		else if (Want == EWant::Expected && !Now.Same(Expected)) bRefused = true, Refuse(Report, EOutcome::OtherFile, "the file there is not the one expected");
+		bRefused = Old < 0; // Report says why
+		if (!bRefused && Want == EWant::Expected && !IdentityOf(Old, Expected.bHashed).Same(Expected))
+			bRefused = true, Refuse(Report, EOutcome::OtherFile, "the file there is not the one expected");
 		Step("check");
 		if (const char* Why = bRefused ? nullptr : KeepAccess(Old, New)) bRefused = true, Refuse(Report, EOutcome::Failed, Why);
 	}
@@ -102,10 +126,9 @@ FReport Write(int Folder, const char* Leaf, const uint8_t* Bytes, size_t Size, E
 	{
 		Step("publish");
 		fsync(Folder);
-		Report.Written = IdentityOf(New, false);
-		if (Hash) Hash(Bytes, Size, Report.Written.Sha1), Report.Written.bHashed = true;
+		Report.Written = Put, Report.bChanged = true;
 		const bool bThere = fstatat(Folder, Leaf, &Now, AT_SYMLINK_NOFOLLOW) == 0 && Now.st_dev == Made.st_dev && Now.st_ino == Made.st_ino;
-		Refuse(Report, bThere ? EOutcome::Written : EOutcome::Superseded, bThere ? "" : "another program put another file at the name since");
+		Refuse(Report, bThere ? EOutcome::Written : EOutcome::Superseded, bThere ? "" : "it was put at the name, and another program has replaced or removed it since");
 		Step("verify");
 		// The file it replaced goes while it is still the one expected (any, where none was asked), else it is kept.
 		if (bHad && (Want != EWant::Expected || IdentityOf(Old, Expected.bHashed).Same(Expected))) unlinkat(Op.Fd, OldName, 0);
@@ -117,7 +140,7 @@ FReport Write(int Folder, const char* Leaf, const uint8_t* Bytes, size_t Size, E
 			Placed == EEXIST ? "a file was put at the name as the new one was to be" : Placed == ENOTSUP ? "this file system cannot put a file where none is without replacing one" : "the new file could not be put in place", Placed);
 	if (Placed != 0 && bHad)
 	{
-		PutBackOld(Folder, Op.Fd, Leaf, Report);
+		Report.bChanged = !PutBackOld(Folder, Op.Fd, Leaf, Report);
 		Step("put back");
 	}
 	close(New);
@@ -153,15 +176,16 @@ FReport Remove(int Folder, const char* Leaf, const FIdentity& Made)
 		return !bJournal ? Refuse(Report, EOutcome::Failed, "its journal could not be written", Error)
 			: Error == ENOENT ? Refuse(Report, EOutcome::Gone, "") : Refuse(Report, EOutcome::Failed, "it could not be moved aside to be checked", Error);
 	}
-	const int Old = openat(Op.Fd, OldName, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
-	const bool bMade = Old >= 0 && IdentityOf(Old, Made.bHashed).Same(Made);
-	if (Old >= 0) close(Old);
+	const int Old = OpenToWrite(Op.Fd, OldName, O_RDWR, Report);
+	const bool bOpened = Old >= 0, bMade = bOpened && IdentityOf(Old, Made.bHashed).Same(Made);
+	if (bOpened) close(Old);
 	Step("check");
 	if (bMade && unlinkat(Op.Fd, OldName, 0) == 0) Refuse(Report, EOutcome::Written, "");
 	else
 	{
-		Refuse(Report, bMade ? EOutcome::Failed : EOutcome::OtherFile, bMade ? "it could not be removed" : "the file there is not the one this call made", bMade ? errno : 0);
-		PutBackOld(Folder, Op.Fd, Leaf, Report);
+		if (bMade) Refuse(Report, EOutcome::Failed, "it could not be removed", errno);
+		else if (bOpened) Refuse(Report, EOutcome::OtherFile, "the file there is not the one this call made");
+		Report.bChanged = !PutBackOld(Folder, Op.Fd, Leaf, Report);
 		Step("put back");
 	}
 	Op.Drop(Report);

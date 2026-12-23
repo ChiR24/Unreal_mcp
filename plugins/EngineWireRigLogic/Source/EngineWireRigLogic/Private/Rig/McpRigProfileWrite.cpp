@@ -120,7 +120,7 @@ bool KeepFile(const FString& Path, FKeptFile& Out, FString& OutWhy)
 
 bool PutBackFile(const FKeptFile& Kept, FString& OutWhy)
 {
-	if (Kept.bUnsure) OutWhy = TEXT("its save failed and the file there changed meanwhile, by this call or another writer: left as it is");
+	if (Kept.bUnsure) OutWhy = TEXT("its write failed and the file there is not the one kept, changed by this call or another writer: left as it is");
 	if (Kept.bUnproved) OutWhy = TEXT("it was saved, but the file there now cannot be shown to be the one this call saved (another writer may have saved over it): left as it is");
 	if (Kept.bUnsure || Kept.bUnproved) return false;
 	if (Kept.Path.IsEmpty() || !Kept.Written.bThere) return true;
@@ -367,8 +367,6 @@ UDNA* WriteProfileOutputs(const FProfileOutputs& Out, const TSharedPtr<IDNAReade
 		if (bFileTouched && !PutBackFile(DnaFile, FileWhy)) Left.Add(FileWhy.IsEmpty() ? Out.FilePath : FString::Printf(TEXT("%s (%s)"), *Out.FilePath, *FileWhy));
 		const FString KeptAt = Left.Num() ? Record.Keep(Left) : FString();
 		if (!KeptAt.IsEmpty()) Left.Add(FString::Printf(TEXT("the files as they were kept are in %s"), *KeptAt));
-		// A write that put nothing there has nothing to undo, but may have left the file that was there beside its name
-		// (another file put at the name meanwhile): what is at the name must still be the file kept.
 		Code = ErrorCode;
 		const bool bTouched = bFileTouched || Out.MeshPackages.Num() > 0;
 		Why = Left.Num() ? FString::Printf(TEXT("%s; these could not be put back as they were and need recovering: %s."), *Message, *FString::Join(Left, TEXT(", ")))
@@ -396,15 +394,15 @@ UDNA* WriteProfileOutputs(const FProfileOutputs& Out, const TSharedPtr<IDNAReade
 	bFileTouched = true;
 	FString WriteError;
 	// Written only over the file kept (where none was, only where none is), compared where no other writer reaches it: a
-	// file put there or changed since it was kept is refused and stays. A refused or failed write leaves the name as it
-	// was, or names what it kept beside it.
+	// file put there or changed since it was kept is refused and stays. The very file about to be put there is recorded
+	// first. A refused or failed write leaves the name as it was, or says that it did not (then it is not put back).
 	FMcpProjectFileStamp WrittenStamp;
-	FSHAHash Pending;
-	FSHA1::HashBuffer(Bytes.GetData(), uint64(Bytes.Num()), Pending.Hash);
 	DnaFile.BeforeSave = DnaFile.Kept;
-	if (!Record.Note(DnaFile, true, RecordWhy, &Pending)) return Unrecorded();
-	if (!McpReplaceProjectFile(Out.FileAbs, Bytes, DnaFile.Kept.Stamp, WrittenStamp, WriteError))
+	if (!Record.Note(DnaFile, true, RecordWhy)) return Unrecorded();
+	const auto Staged = [&](const FMcpProjectFileStamp& New) { return Record.Note(DnaFile, true, RecordWhy, New); };
+	if (!McpReplaceProjectFile(Out.FileAbs, Bytes, DnaFile.Kept.Stamp, WrittenStamp, WriteError, &DnaFile.bUnsure, Staged))
 	{
+		if (!RecordWhy.IsEmpty()) return Unrecorded();
 		WriteError.RemoveFromEnd(TEXT("."));
 		return Fail(WriteError, TEXT("WRITE_FAILED"));
 	}

@@ -38,12 +38,14 @@ FString OpenedFolder(const FString& Folder)
 HANDLE OpenInside(const FString& Root, const FString& Relative, DWORD Access, DWORD Share, DWORD Disposition, FString& OutWhy, bool& bMade)
 {
 	const FString RootOpened = OpenedFolder(Root);
-	const HANDLE Handle = CreateFileW(*(Root + Relative), Access | DELETE, Share, nullptr, Disposition, FILE_ATTRIBUTE_NORMAL, nullptr);
+	const DWORD Drop = Disposition == OPEN_EXISTING ? DWORD(0) : DWORD(DELETE); // asked for where this open may make the file (removed below)
+	const HANDLE Handle = CreateFileW(*(Root + Relative), Access | Drop, Share, nullptr, Disposition, FILE_ATTRIBUTE_NORMAL, nullptr);
 	const DWORD Error = GetLastError();
 	if (Handle == INVALID_HANDLE_VALUE)
 	{
 		OutWhy = Error == ERROR_FILE_NOT_FOUND || Error == ERROR_PATH_NOT_FOUND ? TEXT("") : Error == ERROR_FILE_EXISTS ? TEXT("a file is at the name")
-			: Error == ERROR_SHARING_VIOLATION ? TEXT("another program has it open for writing") : NotOpened;
+			: Error == ERROR_SHARING_VIOLATION ? TEXT("another program has it open for writing")
+			: (Access & (GENERIC_WRITE | DELETE)) != 0 ? NotOpened : NotRead;
 		return nullptr;
 	}
 	bMade = Disposition == CREATE_NEW || (Disposition == OPEN_ALWAYS && Error != ERROR_ALREADY_EXISTS);
@@ -79,14 +81,18 @@ bool ReadWhole(HANDLE Handle, TArray<uint8>& OutBytes)
 	return Size.QuadPart == 0 || (ReadFile(Handle, OutBytes.GetData(), DWORD(Size.QuadPart), &Read, nullptr) && int64(Read) == Size.QuadPart);
 }
 
-// Bytes over the open file from its start, flushed, and the file as written stamped.
+// Bytes over the open file from its start, flushed, and the file as written stamped: its write time is set here, as
+// Windows would otherwise set it again when the handle closes, after the stamp was taken.
 bool WriteThrough(HANDLE Handle, TArrayView<const uint8> Bytes, FMcpProjectFileStamp* OutWritten)
 {
 	LARGE_INTEGER Start = {};
 	DWORD Written = 0;
 	const DWORD Size = static_cast<DWORD>(Bytes.Num());
+	FILETIME Now;
+	GetSystemTimeAsFileTime(&Now);
 	const bool bWritten = SetFilePointerEx(Handle, Start, nullptr, FILE_BEGIN) && SetEndOfFile(Handle) &&
-		WriteFile(Handle, Bytes.GetData(), Size, &Written, nullptr) && Written == Size && FlushFileBuffers(Handle);
+		WriteFile(Handle, Bytes.GetData(), Size, &Written, nullptr) && Written == Size && FlushFileBuffers(Handle) &&
+		(!OutWritten || SetFileTime(Handle, nullptr, nullptr, &Now));
 	if (bWritten && OutWritten)
 	{
 		const TArray<uint8> Copy(Bytes.GetData(), Bytes.Num());
@@ -120,8 +126,10 @@ FString Read(const FString& Root, const FString& Relative, TArray<uint8>& OutByt
 	return bRead ? FString() : FString(TEXT("it could not be read whole"));
 }
 
-FString Replace(const FString& Root, const FString& Relative, TArrayView<const uint8> Bytes, const FMcpProjectFileStamp& Expected, FMcpProjectFileStamp& OutWritten)
+FString Replace(const FString& Root, const FString& Relative, TArrayView<const uint8> Bytes, const FMcpProjectFileStamp& Expected,
+	FMcpProjectFileStamp& OutWritten, bool& bOutChanged, const FMcpProjectFileStaged& Staged)
 {
+	(void)Staged; // written over in place: the file's stamp is known only once it is written
 	if (!Expected.bValid) IFileManager::Get().MakeDirectory(*FPaths::GetPath(Root + Relative), true);
 	FString Why;
 	bool bMade = false;
@@ -132,17 +140,26 @@ FString Replace(const FString& Root, const FString& Relative, TArrayView<const u
 	TArray<uint8> Was;
 	const bool bExpected = !Expected.bValid || (ReadWhole(Handle, Was) && StampOf(Handle, &Was).Same(Expected));
 	const bool bWritten = bExpected && WriteThrough(Handle, Bytes, &OutWritten);
-	FILE_DISPOSITION_INFO Remove = {1}; // a first file not all written goes with the handle
+	// Not all written: a first file goes with the handle, one written over gets its bytes back through it.
+	FILE_DISPOSITION_INFO Remove = {1};
 	if (bMade && !bWritten) SetFileInformationByHandle(Handle, FileDispositionInfo, &Remove, static_cast<DWORD>(sizeof(Remove)));
+	bOutChanged = bExpected && Expected.bValid && !bWritten && !WriteThrough(Handle, Was, nullptr);
 	CloseHandle(Handle);
-	return !bExpected ? FString(TEXT("the file there is not the one expected")) : bWritten ? FString() : FString(TEXT("the write failed"));
+	return !bExpected ? FString(TEXT("the file there is not the one expected")) : bWritten ? FString()
+		: bOutChanged ? FString(TEXT("the write failed, and the file there could not be put back as it was")) : FString(TEXT("the write failed"));
+}
+
+FString MakeOwnFolder(const FString& Root, const FString& Relative)
+{
+	const FString Folder = Root + Relative;
+	return !IFileManager::Get().DirectoryExists(*Folder) && IFileManager::Get().MakeDirectory(*Folder, true) ? FString() : FString(TEXT("the folder could not be made"));
 }
 
 FString Remove(const FString& Root, const FString& Relative, const FMcpProjectFileStamp& Made)
 {
 	FString Why;
 	bool bMade = false;
-	const HANDLE Handle = OpenInside(Root, Relative, GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING, Why, bMade);
+	const HANDLE Handle = OpenInside(Root, Relative, GENERIC_READ | DELETE, FILE_SHARE_READ, OPEN_EXISTING, Why, bMade);
 	if (!Handle) return Why;
 	TArray<uint8> Was;
 	const bool bOurs = ReadWhole(Handle, Was) && StampOf(Handle, &Was).Same(Made);

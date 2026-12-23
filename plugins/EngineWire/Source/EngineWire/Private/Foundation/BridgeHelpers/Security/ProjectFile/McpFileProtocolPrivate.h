@@ -29,7 +29,8 @@ bool WriteAll(int File, const uint8_t* Bytes, size_t Size);
 // false when it is not a plain file; an identity that changed as it was read is invalid.
 FIdentity IdentityOf(int File, bool bHash, bool* bPlain = nullptr);
 // From (in FromDir) moved to To (in ToDir) only where nothing is at To: 0, EEXIST when a file is there, ENOTSUP when
-// this file system cannot move without replacing (nothing moved), else the error.
+// this file system cannot move without replacing (nothing moved), else the error. 0 is that the file is at To: where it
+// got there by a second name, the first may be left (in an op folder, which then stays until recovery removes it).
 int PlaceWhereNone(int FromDir, const char* From, int ToDir, const char* To);
 // From (in FromDir) moved beside Leaf under a name of its own, .<leaf>.mcp-kept-<n>, named in the report: true, or false
 // with it left where it was (named too).
@@ -78,7 +79,8 @@ struct FLock
 };
 
 // The op folder's old back at Leaf where none is (already there: only the op's name for it goes), else kept beside it.
-void PutBackOld(int Folder, int Op, const char* Leaf, FReport& Report);
+// True when it is at Leaf.
+bool PutBackOld(int Folder, int Op, const char* Leaf, FReport& Report);
 // Recovery with the lock held: every op folder found was left by a writer that stopped.
 void RecoverHeld(int Folder, FReport& Report);
 // No lock to be had: op folders found are named, never acted on (one may be a live write's).

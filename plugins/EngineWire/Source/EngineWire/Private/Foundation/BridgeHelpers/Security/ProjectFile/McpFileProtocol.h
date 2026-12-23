@@ -38,7 +38,7 @@ enum class EWant : uint8_t { Any, Absent, Expected };
 enum class EOutcome : uint8_t
 {
 	Written,     // the new file is at the name
-	Superseded,  // it was put there, and another program has put another file there since
+	Superseded,  // it was put there, and another program has replaced or removed it since
 	Gone,        // the expected file is not there (for a remove: nothing to remove)
 	Taken,       // a file is at the name where none was wanted, or one was put there as ours was to be
 	OtherFile,   // the file there is not the expected one: put back, nothing written
@@ -55,6 +55,8 @@ struct FReport
 	const char* Why = "";
 	int Error = 0;
 	FIdentity Written;
+	bool bChanged = false;                 // the file that was at the name is not there as it was any more
+	bool bUnlisted = false;                // the folder could not be listed whole: op folders may be left in it unnamed
 	int Recovered = 0;                     // op folders a stopped writer left, put right
 	int NumKept = 0, NumLeft = 0;          // every one counted; the first MaxNames of each named below
 	char Kept[MaxNames][NameBytes] = {};   // files kept under a name of their own, beside the name
@@ -65,6 +67,12 @@ struct FReport
 
 using FHashFn = void (*)(const uint8_t* Data, size_t Size, uint8_t Out[20]);
 using FStepFn = void (*)(const char* Step);
+// Told which file (New) is about to be put at the name, before anything there changes: false refuses the write.
+struct FStaged
+{
+	bool (*Tell)(void* Context, const FIdentity& New) = nullptr;
+	void* Context = nullptr;
+};
 
 // SHA-1, set by whoever links this in (the editor: FSHA1).
 extern FHashFn Hash;
@@ -75,11 +83,13 @@ extern thread_local int LockWaitMs;
 
 // Writes Bytes at Leaf in the folder open as Folder (O_DIRECTORY | O_NOFOLLOW), as Want says. CreateMode: the mode an
 // ordinary create there asks for (the folder's default access list or the umask then apply, as for an ordinary create).
-FReport Write(int Folder, const char* Leaf, const uint8_t* Bytes, size_t Size, EWant Want, const FIdentity& Expected, unsigned CreateMode);
+FReport Write(int Folder, const char* Leaf, const uint8_t* Bytes, size_t Size, EWant Want, const FIdentity& Expected, unsigned CreateMode, const FStaged& Staged = FStaged());
 // Removes Leaf only while it is Made.
 FReport Remove(int Folder, const char* Leaf, const FIdentity& Made);
-// Puts right what writers that stopped left in the folder (the editor's start).
+// Puts right what writers that stopped left in the folder (the editor's start). Written only when all of it was looked at.
 FReport Recover(int Folder);
+// A new folder at Name in Folder that only this user may enter (0700, no access list), open: -1 with errno otherwise.
+int MakeOwnFolder(int Folder, const char* Name);
 // The identity of the plain file at Leaf (bHash: with its bytes' SHA-1, read steady); invalid when none.
 FIdentity IdentityAt(int Folder, const char* Leaf, bool bHash);
 // The same of the file open as File; bPlain false when it is not a plain file.
