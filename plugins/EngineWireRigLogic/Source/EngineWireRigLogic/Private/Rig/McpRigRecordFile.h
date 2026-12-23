@@ -22,9 +22,11 @@ FMcpProjectFileStamp StampOf(const TSharedPtr<FJsonObject>& Json);
 bool WriteRecord(const FString& Folder, const TSharedRef<FJsonObject>& Record, FString& OutWhy);
 /** Whether a record, or part of a first one, is in Folder. */
 bool HasRecord(const FString& Folder);
-/** The latest whole record in Folder, null where none is. bOutBegun: false where only part of a first one is there, so
- *  its compile had written nothing yet. */
-TSharedPtr<FJsonObject> ReadRecord(const FString& Folder, bool& bOutBegun);
+/** What a record's folder holds: a whole record; a damaged one; only part of a first one, so its compile had written
+ *  nothing yet; or one that could not be read now (another program holds it, say), which a later start may read. */
+enum class ERecordFound : uint8 { Whole, Damaged, PartOfFirst, Unread };
+/** The latest whole record in Folder, null where none is. */
+TSharedPtr<FJsonObject> ReadRecord(const FString& Folder, ERecordFound& OutFound);
 /** The record removed: no start acts on the folder any more. */
 void DropRecord(const FString& Folder);
 } // namespace McpRig

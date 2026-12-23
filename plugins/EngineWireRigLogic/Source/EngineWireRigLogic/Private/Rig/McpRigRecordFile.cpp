@@ -62,19 +62,22 @@ bool HasRecord(const FString& Folder)
 	return FPaths::FileExists(Folder / RecordName) || FPaths::FileExists(Folder / NextName);
 }
 
-TSharedPtr<FJsonObject> ReadRecord(const FString& Folder, bool& bOutBegun)
+TSharedPtr<FJsonObject> ReadRecord(const FString& Folder, ERecordFound& OutFound)
 {
-	bOutBegun = FPaths::FileExists(Folder / RecordName);
+	bool bUnread = false;
 	for (const TCHAR* const Name : {NextName, RecordName})
 	{
 		FString Text;
 		TSharedPtr<FJsonObject> Record;
 		const FString File = Folder / Name;
-		if (!FPaths::FileExists(File) || !FFileHelper::LoadFileToString(Text, *File)) continue;
-		if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Record) || !Record) continue; // part of one
-		bOutBegun = true;
+		if (!FPaths::FileExists(File)) continue;
+		const bool bRead = FFileHelper::LoadFileToString(Text, *File);
+		bUnread = bUnread || !bRead;
+		if (!bRead || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Record) || !Record) continue;
+		OutFound = ERecordFound::Whole;
 		return Record;
 	}
+	OutFound = bUnread ? ERecordFound::Unread : FPaths::FileExists(Folder / RecordName) ? ERecordFound::Damaged : ERecordFound::PartOfFirst;
 	return nullptr;
 }
 

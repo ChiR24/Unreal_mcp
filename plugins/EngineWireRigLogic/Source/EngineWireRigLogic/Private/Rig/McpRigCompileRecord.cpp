@@ -104,16 +104,14 @@ void RemoveRecord(const FString& Folder, FRecordHold& Hold)
 // A record found at Folder and held: its compile put back whole, or left whole where one of its outputs is no longer the
 // file it left, cannot be told or could not be changed now (then, and where another writer took a file as it was put
 // back, logged and noted beside the copies). True when all of it was put back. Where only part of a first record is
-// there, its compile had written nothing yet: the folder goes.
+// there, its compile had written nothing yet: the folder goes. One that cannot be read now is left for a later start.
 bool PutBackOne(const FString& Folder, FRecordHold& Hold)
 {
-	bool bBegun = false;
-	const TSharedPtr<FJsonObject> Record = ReadRecord(Folder, bBegun);
-	if (!bBegun)
-	{
-		RemoveRecord(Folder, Hold);
-		return false;
-	}
+	ERecordFound Found = ERecordFound::Unread;
+	const TSharedPtr<FJsonObject> Record = ReadRecord(Folder, Found);
+	if (Found == ERecordFound::Unread) UE_LOG(LogMcpRigCompileRecord, Warning, TEXT("The compile_rig_profile recorded in %s is left as it is: its record could not be read now, and is tried again at the next start."), *Folder);
+	if (Found == ERecordFound::PartOfFirst) RemoveRecord(Folder, Hold);
+	if (Found == ERecordFound::Unread || Found == ERecordFound::PartOfFirst) return false;
 	TArray<TSharedPtr<FJsonValue>> Entries;
 	if (Record) Entries = Record->GetArrayField(TEXT("files"));
 	// The latest written first: a file written twice (a package the mesh's save wrote again) is the later write's, or

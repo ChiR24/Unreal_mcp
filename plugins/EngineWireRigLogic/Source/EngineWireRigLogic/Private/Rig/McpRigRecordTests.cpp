@@ -158,7 +158,8 @@ bool FMcpRigCompileRecordTest::RunTest(const FString&)
 		TestFalse(TEXT("nothing of its record is left"), IFileManager::Get().DirectoryExists(*Copy));
 	}
 	// The editor stopped as it wrote the record: part of the next one beside it, or the next one whole and not in its place
-	// yet, is put back as ever; part of a first one goes, its compile having written nothing; a damaged one is told.
+	// yet, is put back as ever; part of a first one goes, its compile having written nothing; a damaged one is told, and one
+	// that cannot be read now waits for a later start.
 	for (int32 Case = 0; Case < 4; ++Case)
 	{
 		const FString Dir = Root / TEXT("Cut"), Over = Dir / TEXT("Over.dna");
@@ -178,6 +179,10 @@ bool FMcpRigCompileRecordTest::RunTest(const FString&)
 		else if (Case == 3) TestTrue(TEXT("a damaged one"), FFileHelper::SaveStringToFile(Part, *Record));
 		else TestTrue(TEXT("only the next one"), FFileHelper::SaveStringToFile(Case == 1 ? Text : Part, *Next) && IFileManager::Get().Delete(*Record));
 		TestTrue(TEXT("nothing changed yet"), Holds(Over, Left));
+#if !PLATFORM_WINDOWS
+		if (Case == 1) TestTrue(TEXT("one that cannot be read now is left, its folder whole"), chmod(TCHAR_TO_UTF8(*Next), 0) == 0 && McpRig::PutBackUnfinishedCompiles() == 0 &&
+			Holds(Over, Ours) && Holds(Copy / TEXT("kept-1"), KeptBytes) && !FPaths::FileExists(Copy / TEXT("left.txt")) && chmod(TCHAR_TO_UTF8(*Next), 0600) == 0);
+#endif
 		TestEqual(TEXT("put back where a whole record is there"), McpRig::PutBackUnfinishedCompiles(), Case < 2 ? 1 : 0);
 		TestTrue(TEXT("the file is as before, or as it was left where nothing tells"), Holds(Over, Case == 3 ? Ours : KeptBytes));
 		TestTrue(TEXT("only a damaged record leaves its folder"), FPaths::DirectoryExists(Copy) == (Case == 3));
