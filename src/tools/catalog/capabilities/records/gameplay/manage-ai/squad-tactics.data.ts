@@ -109,7 +109,7 @@ export const AI_SQUAD_TACTICS_RECORDS: readonly CapabilityRecordSource[] = [
       canCrouch: { type: 'boolean', description: 'The soldier is a Character that can crouch; false leaves the pose to TacticsCrouching only (manage_character configure_crouch canCrouch true turns it on).' },
       assignNodes: { type: 'integer', description: 'Nodes the leader\'s cover search took on the staged squad.' },
       assignProved: { type: 'boolean', description: 'That search finished within its budget: no assignment is better.' },
-      rules: { ...BOUNDARY, description: 'wiring, navigation, grid, conformance, assignment, cover, spacing, reach, capacity, gap, planner, orders, recover, overwatch and restored, each {checked, failed}.' },
+      rules: { ...BOUNDARY, description: 'wiring, navigation, grid, conformance, assignment, cover, spacing, reach, capacity, gap, planner, orders, recover, overwatch, fire and restored, each {checked, failed}.' },
       violations: { type: 'array', items: { ...BOUNDARY, description: '{rule, where}.' }, description: 'At most 50.' },
     },
     exampleInput: { action: 'audit_squad_tactics', blueprintPath: '/Game/AI/BP_Soldier', squad: [[0, 0, 0], [200, 0, 0]], threat: [2000, 0, 0], threatYaw: 180 } }),

@@ -247,7 +247,7 @@ bool Handle(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSh
 	const FString Message = Findings.IsEmpty() ?
 		(bRecover && Done > 0 ? FString::Printf(TEXT("Recovered %d stale item(s); nothing stale is left."), Done) : FString(TEXT("Nothing is stale after the reloads this session.")))
 		: FString::Printf(TEXT("%d stale item(s)%s."), Findings.Num(), bRecover ? *FString::Printf(TEXT(" left after recovering %d"), Done) : TEXT("; recover re-instances and re-parents them"))
-		+ (bTruncated ? TEXT(" Only the first 200 are listed: call again to see the rest.") : TEXT(""));
+		+ (bTruncated ? TEXT(" Only the first 200 are listed: recover works through them, 200 a call.") : TEXT(""));
 	Subsystem.SendAutomationResponse(Socket, RequestId, true, Message, Out);
 	return true;
 }
