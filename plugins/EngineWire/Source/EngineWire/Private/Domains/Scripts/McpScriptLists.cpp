@@ -99,7 +99,7 @@ bool FRunner::Fold(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJs
     {
         if (PlainLinesOver())
         {
-            return Fail(Expr.Line, TEXT("SCRIPT_DEADLINE"), TEXT("the script ran past its deadline (deadlineMs); nothing further ran."));
+            return Fail(Expr.Line, TEXT("SCRIPT_DEADLINE"), Late() + TEXT("; nothing further ran."));
         }
         Nodes += SizeOf(Args[At]);
         if (HeadIs(Expr, TEXT("+")) && Nodes > MaxValueNodes)

@@ -13,7 +13,14 @@ bool FRunner::Fail(int32 Line, const FString& Code, const FString& Message)
 
 bool FRunner::PlainLinesOver() const
 {
-    return FPlatformTime::Seconds() > Limits.DeadlineSeconds + 2.0;
+    return FPlatformTime::Seconds() > StopAt() + 2.0;
+}
+
+FString FRunner::Late() const
+{
+    return FPlatformTime::Seconds() > Limits.DeadlineSeconds
+        ? FString(TEXT("the script ran past its deadline (deadlineMs)"))
+        : FString::Printf(TEXT("the script held the editor for %.0f s, all it may in one run (waiting for a step that answers later does not count)"), Limits.HoldSeconds);
 }
 
 bool FRunner::Run(const TArray<McpGraphCode::FSExpr>& Forms)
@@ -22,9 +29,12 @@ bool FRunner::Run(const TArray<McpGraphCode::FSExpr>& Forms)
     Next = 0;
     bReturned = false;
     Returned.Reset();
-    Held.Reset();
+    Bound.Reset();
     Sizes.Reset();
-    return Stmts(Forms, 0, FNames());
+    PassStarted = FPlatformTime::Seconds();
+    const bool bRan = Stmts(Forms, 0, FNames());
+    HeldSeconds += FPlatformTime::Seconds() - PassStarted;
+    return bRan;
 }
 
 bool FRunner::Stmts(const TArray<McpGraphCode::FSExpr>& Body, int32 From, FNames Names)
@@ -34,16 +44,15 @@ bool FRunner::Stmts(const TArray<McpGraphCode::FSExpr>& Body, int32 From, FNames
         // Every statement, not only every call: loops of plain statements must not hold the game thread past it either.
         if (PlainLinesOver())
         {
-            Held = MoveTemp(Names);
-            return Fail(Body[At].Line, TEXT("SCRIPT_DEADLINE"), Next < Memo.Num()
-                ? TEXT("the script ran past its deadline (deadlineMs) going over the lines it ran before a step that answered later; nothing further ran.")
-                : TEXT("the script ran past its deadline (deadlineMs); nothing further ran."));
+            Bound = MoveTemp(Names);
+            return Fail(Body[At].Line, TEXT("SCRIPT_DEADLINE"), Late() +
+                (Next < Memo.Num() ? TEXT(" going over the lines it ran before a step that answered later; nothing further ran.") : TEXT("; nothing further ran.")));
         }
         if (!Stmt(Body[At], Names))
         {
-            if (Held.Num() == 0) // the innermost block first: its names hold those around it
+            if (Bound.Num() == 0) // the innermost block first: its names hold those around it
             {
-                Held = MoveTemp(Names);
+                Bound = MoveTemp(Names);
             }
             return false;
         }

@@ -51,6 +51,10 @@ void Wait(UEngineWireSubsystem& Subsystem, const TSharedRef<FScriptRun>& Run)
 {
     ScriptAwaitParts::KeepWhatWasSaid(Subsystem, Run->Runner, Run->RequestId);
     McpUndoLedger::Park(Run->RequestId); // the reply's undo block counts the steps of every pass
+    // cancel_task, or a client that takes its call back, stops the run here (called on the game thread, its claim then dropped).
+    Subsystem.RegisterAutomationRequestCancellation(Run->RequestId, [Waits = TWeakPtr<FScriptRun>(Run)] {
+        if (const TSharedPtr<FScriptRun> Live = Waits.Pin()) { Live->bCancelled = true; }
+    });
     const TWeakObjectPtr<UEngineWireSubsystem> Weak(&Subsystem);
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Weak, Run](float) {
         UEngineWireSubsystem* Self = Weak.Get();
@@ -62,13 +66,22 @@ void Wait(UEngineWireSubsystem& Subsystem, const TSharedRef<FScriptRun>& Run)
         const bool bFrame = Run->Runner.bWaitingFrame;
         const bool bCame = bFrame ? McpLook::FrameSkyCaptured() : Capture.HasReply(Run->Runner.Waiting);
         // Not inside other work that holds the queue (a drain, a latent edit), whose brackets are not this request's.
-        if (Self->QueueFairness.bDraining || (!bCame && FPlatformTime::Seconds() <= Run->Runner.Deadline()))
+        if (Self->QueueFairness.bDraining || (!bCame && !Run->bCancelled && FPlatformTime::Seconds() <= Run->Runner.Deadline()))
         {
             return true;
         }
         // As RunOutsideTicker does: a step that pumps the ticks dispatches no queued request in the middle of the script.
         TGuardValue<bool> Drain(Self->QueueFairness.bDraining, true);
         Self->RunLatentReply(Run->RequestId, Run->Label, [Self, Run, bCame, bFrame]() {
+            // The next pass writes: from here a cancel is answered as one that cannot stop it, until the run waits again.
+            if (Run->bCancelled || !Self->CommitAutomationRequest(Run->RequestId))
+            {
+                bFrame ? Run->Runner.ResumeFrame(false) : Run->Runner.Resume(FMcpCapturedResponse()); // the step is given up
+                Run->Runner.ErrorCode = TEXT("CANCELLED");
+                Run->Runner.Error = TEXT("The script was cancelled while it waited.");
+                Finish(*Self, *Run, false);
+                return;
+            }
             if (bFrame)
             {
                 if (Run->Runner.ResumeFrame(bCame))

@@ -68,9 +68,9 @@ bool FRunner::Call(const McpGraphCode::FSExpr& Form, const FNames& Names, TShare
     {
         return Fail(Form.Line, TEXT("SCRIPT_BUDGET"), FString::Printf(TEXT("the script reached its %d-step budget (maxSteps)."), Limits.MaxSteps));
     }
-    if (FPlatformTime::Seconds() > Limits.DeadlineSeconds)
+    if (FPlatformTime::Seconds() > StopAt())
     {
-        return Fail(Form.Line, TEXT("SCRIPT_DEADLINE"), TEXT("the script ran past its deadline (deadlineMs); no further step started."));
+        return Fail(Form.Line, TEXT("SCRIPT_DEADLINE"), Late() + TEXT("; no further step started."));
     }
     if (!Subsystem.NativeTransport.IsValid()) // a pass after a wait: the gateway may have stopped since the run began
     {

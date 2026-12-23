@@ -43,6 +43,7 @@ struct FRunLimits
 {
     int32 MaxSteps = 200;
     double DeadlineSeconds = 0.0; // FPlatformTime::Seconds() past which no further step starts
+    double HoldSeconds = 25.0;    // of the game thread, over all passes: the editor stands still in them, not in a wait
 };
 
 // McpScriptValues.cpp
@@ -116,6 +117,9 @@ public:
      *  first); false when the run ends there. Run goes on from the first form. */
     bool ResumeFrame(bool bCame);
     double Deadline() const { return Limits.DeadlineSeconds; }
+    /** When this pass has to stop: the deadline, or sooner once all passes together held the game thread for HoldSeconds. */
+    double StopAt() const { return FMath::Min(Limits.DeadlineSeconds, PassStarted + Limits.HoldSeconds - HeldSeconds); }
+    FString Late() const; // which of the two it was
     // No call starts past the deadline; the plain lines after the last one get two seconds more, and no longer: a script whose
     // steps were all done was rolled back at its (return ...).
     bool PlainLinesOver() const;
@@ -125,7 +129,7 @@ public:
     TArray<FString> Warnings; // the steps' own warnings, by line
     FString Error;
     FString ErrorCode;
-    FNames Held;            // the names bound where the run stopped, or where it waits
+    FNames Bound;           // the names bound where the run stopped, or where it waits
     FString Waiting;        // while the run waits: the captured id of the step that answers later
     bool bWaitingFrame = false; // what it waits for is an engine frame that captured the sky a look is lit by
     bool bDeferred = false; // that step still ran at the deadline: what it does is past any rollback
@@ -142,6 +146,8 @@ private:
     TSet<FString> Allowed;
     FRunLimits Limits;
     bool bReturned = false;
+    double PassStarted = 0.0; // FPlatformTime::Seconds() at which the pass under way began
+    double HeldSeconds = 0.0; // what the passes before it took
     // Each list or object's node count, a value held twice counted twice (SizeOf): what a value may hold. 16 characters of
     // text count as one node.
     TMap<TSharedPtr<FJsonValue>, int64> Sizes;
@@ -230,6 +236,7 @@ struct FScriptRun
     TFunction<void(bool)> OnDone;  // told at the end whether the script ran to its end (run_recipe)
     TSharedPtr<FTrial> Trial;      // a trial run: judged, always taken back, and no reply (save_recipe's tests)
     double LogSince = 0.0;         // the log clock when the run began: what an expectation's logged reads over
+    bool bCancelled = false;       // cancelled while it waited (McpScriptAwait.cpp)
 };
 
 // McpScriptHandler.cpp. OnDone (run_recipe): told, once the script has ended (now, or on a later tick after a step that

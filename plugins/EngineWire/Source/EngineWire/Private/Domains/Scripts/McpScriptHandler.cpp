@@ -20,7 +20,7 @@ namespace ScriptHandlerParts
 constexpr int32 DefaultSteps = 200;
 constexpr int32 MaxSteps = 1000;
 constexpr double DefaultMs = 20000.0;
-constexpr double MaxMs = 25000.0; // under the client's 30 s limit
+constexpr double MaxMs = 120000.0; // a call still open after 27 s is answered with its task (McpNativeTransportKeepalive.cpp)
 
 // The restore point, driven in-process: begin, rollback or end. It is this request's own (Run): its rollback undoes only
 // the script's steps, and no other call takes it while the script waits on a step.
@@ -227,7 +227,7 @@ void Finish(UEngineWireSubsystem& Subsystem, FScriptRun& Run, const bool bRan)
         }
         return;
     }
-    if (const TSharedPtr<FJsonObject> Values = PlainValues(Runner.Held))
+    if (const TSharedPtr<FJsonObject> Values = PlainValues(Runner.Bound))
     {
         Result->SetObjectField(TEXT("values"), Values);
     }
@@ -250,6 +250,7 @@ void Finish(UEngineWireSubsystem& Subsystem, FScriptRun& Run, const bool bRan)
                         UndoneSteps->Num() > 0;
     const bool bAnyStep = Runner.Steps.ContainsByPredicate([](const FStep& Step) { return Step.bSuccess; });
     const FString After = Runner.bDeferred ? TEXT(" Undo reached the steps before it, not that step's work.")
+                        : Undone.ErrorCode == TEXT("PIE_ACTIVE") ? TEXT(" Play is running, where undo does not reach: what the script did to the running game ends with it, what it changed in the editor before stays.")
                         : !Undone.bSuccess ? TEXT(" It could not all be undone: rollback says why.")
                         : bCreated ? TEXT(" Undo reverted the rest, but the assets the script created stay: cleanupCall deletes them.")
                         : Runner.bOutside ? TEXT(" Undo reverted the steps it reached; a step that answered later did its work outside them, so read back what it made.")

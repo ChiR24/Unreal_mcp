@@ -3,6 +3,7 @@
 #include "Domains/Scripts/McpScript.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Editor.h"
 #include "EngineWireSubsystem.h"
 #include "HAL/PlatformTime.h"
@@ -37,7 +38,7 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
             Runner.Returned->TryGetNumber(Picked);
         }
         Code = Runner.ErrorCode;
-        Held = PlainValues(Runner.Held);
+        Held = PlainValues(Runner.Bound);
         return Picked;
     };
     TestEqual(TEXT("operators take more than two; or stops at the first true, and needs all"),
@@ -71,6 +72,17 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("a place and a flag of an object"), (*At)->HasTypedField<EJson::Array>(TEXT("place")) && (*At)->HasTypedField<EJson::Boolean>(TEXT("hit")));
         TestFalse(TEXT("no text: it is masked only as a reply leaves"), (*At)->HasField(TEXT("key")));
     }
+    // The editor stands still while a pass runs: all of them share HoldSeconds, however far off the deadline is.
+    TArray<McpGraphCode::FSExpr> One;
+    FString Error;
+    FRunLimits Far;
+    Far.DeadlineSeconds = FPlatformTime::Seconds() + 100.0;
+    Far.HoldSeconds = -3.0;
+    const TSet<FString> None;
+    FRunner Holding(*Subsystem, TEXT("script-hold-test"), nullptr, FMcpCapabilityPrincipal(), None, Far);
+    TestTrue(TEXT("parses"), McpGraphCode::ParseSExpr(TEXT("(return 1)"), One, Error));
+    TestFalse(TEXT("a script that held the editor too long stops"), Holding.Run(One));
+    TestTrue(TEXT("and says so, not that its deadline passed: ") + Holding.Error, Holding.ErrorCode == TEXT("SCRIPT_DEADLINE") && Holding.Error.Contains(TEXT("held the editor")));
     FStep Moved;
     Moved.Line = 3;
     Moved.Capability = TEXT("a.move");
@@ -83,6 +95,58 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
     Failed.Message = TEXT("gone");
     TestEqual(TEXT("a loop of two calls is two rows, and its failure one"), FString::Join(StepRows({Moved, Looked, Moved, Looked, Moved, Failed}), TEXT("; ")),
               FString(TEXT("line 3 a.move ok x3; line 6 a.move ok x2; line 6 a.move NOT_FOUND: gone")));
+    return true;
+}
+
+// The end of the cancelled run, heard on a later tick (ten seconds at most), and judged.
+DEFINE_LATENT_AUTOMATION_COMMAND_THREE_PARAMETER(FMcpScriptCancelHeard, FAutomationTestBase*, Test, TSharedRef<TArray<McpScript::FTrialOutcome>>, Heard, double, Until);
+
+bool FMcpScriptCancelHeard::Update()
+{
+    if (Heard->Num() == 0 && FPlatformTime::Seconds() < Until)
+    {
+        return false;
+    }
+    FMcpResponseCaptureRegistry::Get().End(TEXT("script-cancel-test#step1"));
+    if (Test->TestEqual(TEXT("the run ends, once"), Heard->Num(), 1))
+    {
+        Test->TestEqual(TEXT("as cancelled"), (*Heard)[0].ErrorCode, FString(TEXT("CANCELLED")));
+        Test->TestFalse(TEXT("not as a script that ran"), (*Heard)[0].bRan);
+    }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpScriptCancelTest, "EngineWire.Scripts.Cancel",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A cancel stops a script that waits on a step, however much time it has left. The mark a cancel leaves with the queue goes
+// as soon as its stop has run, before the run looks, so the stop marks the run itself.
+bool FMcpScriptCancelTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    using namespace McpScript;
+    UEngineWireSubsystem* Subsystem = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
+    if (!TestNotNull(TEXT("subsystem"), Subsystem))
+    {
+        return false;
+    }
+    const FString Id = TEXT("script-cancel-test");
+    FRunLimits Limits;
+    Limits.DeadlineSeconds = FPlatformTime::Seconds() + 60.0;
+    const TSharedRef<FScriptRun> Run = MakeShared<FScriptRun>(*Subsystem, Id, nullptr, FMcpCapabilityPrincipal(), TSet<FString>(), Limits);
+    const TSharedRef<TArray<FTrialOutcome>> Heard = MakeShared<TArray<FTrialOutcome>>();
+    Run->Trial = MakeShared<FTrial>();
+    Run->Trial->OnEnd = [Heard](const FTrialOutcome& Outcome) { Heard->Add(Outcome); };
+    // As a pass leaves it at a step that answers later.
+    FStep& Step = Run->Runner.Steps.AddDefaulted_GetRef();
+    Step.Line = 1;
+    Step.Capability = TEXT("control_actor.sample_motion");
+    Run->Runner.Waiting = Id + TEXT("#step1");
+    FMcpResponseCaptureRegistry::Get().Begin(Run->Runner.Waiting, false);
+    Wait(*Subsystem, Run);
+    TestTrue(TEXT("a cancel is taken as one that stops it"), Subsystem->ClaimAutomationRequestCancellation(Id));
+    Subsystem->CancelAutomationRequest(Id);
+    ADD_LATENT_AUTOMATION_COMMAND(FMcpScriptCancelHeard(this, Heard, FPlatformTime::Seconds() + 10.0));
     return true;
 }
 #endif
