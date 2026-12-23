@@ -1,11 +1,15 @@
 #include "Domains/BlueprintGraph/Code/McpGraphCodeWrite.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Domains/BlueprintGraph/Expression/McpBPGraphMathExpr.h"
+#include "Domains/BlueprintGraph/McpBPGraphPrivate.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "BlueprintActionDatabase.h"
 #include "BlueprintNodeSpawner.h"
+#include "EdGraph/EdGraph.h"
 #include "Engine/Blueprint.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
+#include "K2Node_MathExpression.h"
 
 namespace McpGraphCode
 {
@@ -90,6 +94,57 @@ void FTranspiler::FollowMenu()
     Menu.RemoveAll(IsOwn);
     Menu.Append(MenuEntries(Blueprint, Graph, Mine, Titles));
     SortMenuEntries(Menu);
+}
+
+// A category is guessed far more often than a name (Math|Interpolation|Lerp, which the menu has under Math|Float). An own
+// variable, an own function and an event are each another thing than a library node of that title, so a guess stays within
+// its kind; another class's member is that class's alone.
+FString FiledElsewhere(const TArray<FMenuEntry>& Menu, const FString& TypeId)
+{
+    const auto KindOf = [](const FString& Id)
+    {
+        for (const TCHAR* Kind : {TEXT("Class|"), TEXT("Variables|"), TEXT("CallFunction|"), TEXT("AddEvent|")})
+        {
+            if (Id.StartsWith(Kind))
+            {
+                return FString(Kind);
+            }
+        }
+        return FString();
+    };
+    const FString Kind = KindOf(TypeId);
+    FString Only;
+    for (const FMenuEntry& Entry : Menu)
+    {
+        const bool bFits = Kind != TEXT("Class|") && KindOf(Entry.Id) == Kind && MenuTitleKey(Entry.Id) == MenuTitleKey(TypeId);
+        if (bFits && !Only.IsEmpty() && !Entry.Id.Equals(Only, ESearchCase::CaseSensitive))
+        {
+            return FString(); // two have that title: neither is taken for the other
+        }
+        Only = bFits ? Entry.Id : Only;
+    }
+    return Only;
+}
+
+// The reader prints a Math Expression node as |formula (it has no menu category): one is made with that formula, as
+// edit_graph's set_node_property Expression makes it. Null when the formula leaves the node no output (it did not parse),
+// and for a bare title with no operator or call in it: that is a node id the menu lacks, not a formula.
+UEdGraphNode* MathExpression(UEdGraph* Graph, const FString& Formula)
+{
+    if (Formula.FindLastCharByPredicate([](TCHAR Ch) { return FCString::Strchr(TEXT("+-*/%()<>=!&^"), Ch) != nullptr; }) == INDEX_NONE)
+    {
+        return nullptr;
+    }
+    FGraphNodeCreator<UK2Node_MathExpression> Creator(*Graph);
+    UK2Node_MathExpression* Node = Creator.CreateNode(false);
+    Creator.Finalize();
+    McpBlueprintGraphHandlers::McpTrySetNodeAssetPropertyForMcp(Node, TEXT("Expression"), McpBlueprintMathExpression::RewriteUnaryMinus(Formula));
+    if (Node->Pins.ContainsByPredicate([](const UEdGraphPin* Pin) { return Pin && Pin->Direction == EGPD_Output && !Pin->bOrphanedPin; }))
+    {
+        return Node;
+    }
+    Node->DestroyNode();
+    return nullptr;
 }
 } // namespace Write
 } // namespace McpGraphCode

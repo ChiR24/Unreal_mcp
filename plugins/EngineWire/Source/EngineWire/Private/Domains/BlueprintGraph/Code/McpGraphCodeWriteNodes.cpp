@@ -11,7 +11,6 @@
 #include "K2Node_CustomEvent.h"
 #include "K2Node_DynamicCast.h"
 #include "K2Node_MacroInstance.h"
-#include "K2Node_MathExpression.h"
 #include "K2Node_PromotableOperator.h"
 #include "UObject/UnrealType.h"
 
@@ -21,27 +20,6 @@ namespace Write
 {
 namespace WriteNodeParts
 {
-// The reader prints a Math Expression node as |formula (it has no menu category): one is made with that formula, as
-// edit_graph's set_node_property Expression makes it. Null when the formula leaves the node no output (it did not parse),
-// and for a bare title with no operator or call in it: that is a node id the menu lacks, not a formula.
-UEdGraphNode* MathExpression(UEdGraph* Graph, const FString& Formula)
-{
-    if (Formula.FindLastCharByPredicate([](TCHAR Ch) { return FCString::Strchr(TEXT("+-*/%()<>=!&^"), Ch) != nullptr; }) == INDEX_NONE)
-    {
-        return nullptr;
-    }
-    FGraphNodeCreator<UK2Node_MathExpression> Creator(*Graph);
-    UK2Node_MathExpression* Node = Creator.CreateNode(false);
-    Creator.Finalize();
-    McpBlueprintGraphHandlers::McpTrySetNodeAssetPropertyForMcp(Node, TEXT("Expression"), McpBlueprintMathExpression::RewriteUnaryMinus(Formula));
-    if (Node->Pins.ContainsByPredicate([](const UEdGraphPin* Pin) { return Pin && Pin->Direction == EGPD_Output && !Pin->bOrphanedPin; }))
-    {
-        return Node;
-    }
-    Node->DestroyNode();
-    return nullptr;
-}
-
 // A loop or gate the action menu does not name: the StandardMacros graph of that title.
 UEdGraphNode* StandardMacro(UEdGraph* Graph, const FString& TitleKey)
 {
@@ -121,11 +99,14 @@ UEdGraphPin* ExecPin(UEdGraphNode* Node, bool bInput, const FString& Name)
 bool FTranspiler::Fail(const FString& Message)
 {
     Error = Line > 0 ? FString::Printf(TEXT("Line %d: %s"), Line, *Message) : Message;
+    // What was guessed on the way: a refusal the guess brought about says so.
+    Error += TakenAs.Num() > 0 ? FString::Printf(TEXT(" (Taken: %s.)"), *FString::Join(TakenAs, TEXT(", "))) : FString();
     return false;
 }
 
 // Epic's create_node: a named custom event, else the menu entry with that id (FindMenuEntry: any case when no exact one,
-// a value-giving function first for a value), else a StandardMacros graph of that title.
+// a value-giving function first for a value), else a StandardMacros graph of that title; last the one node that has the
+// title when only its category was guessed (FiledElsewhere), which the reply names.
 UEdGraphNode* FTranspiler::Create(const FString& TypeId, bool bValue, const UEdGraphPin* First)
 {
     using namespace WriteNodeParts;
@@ -146,17 +127,29 @@ UEdGraphNode* FTranspiler::Create(const FString& TypeId, bool bValue, const UEdG
     else
     {
         FollowMenu();
-        const FMenuEntry* Found = ByFirstArgument(Menu, FindMenuEntry(Menu, TypeId, bValue), First,
-                                                 Blueprint->SkeletonGeneratedClass ? Blueprint->SkeletonGeneratedClass : Blueprint->GeneratedClass);
-        if (Found)
+        const auto FromMenu = [&](const FString& Id) -> UEdGraphNode*
         {
-            const FBlueprintActionInfo Info(Found->Owner, Found->Spawner);
-            Node = Found->Spawner->Invoke(Graph, Info.GetBindings(), FVector2D::ZeroVector);
-        }
+            const FMenuEntry* Found = ByFirstArgument(Menu, FindMenuEntry(Menu, Id, bValue), First,
+                                                     Blueprint->SkeletonGeneratedClass ? Blueprint->SkeletonGeneratedClass : Blueprint->GeneratedClass);
+            return Found ? Found->Spawner->Invoke(Graph, FBlueprintActionInfo(Found->Owner, Found->Spawner).GetBindings(), FVector2D::ZeroVector) : nullptr;
+        };
+        Node = FromMenu(TypeId);
         Node = Node ? Node : ComponentEvent(Blueprint, Graph, TypeId);
         Node = Node ? Node : MathFunction(Graph, TypeId);
         Node = Node ? Node : StandardMacro(Graph, MenuTitleKey(TypeId));
         Node = Node || !TypeId.StartsWith(TEXT("|"), ESearchCase::CaseSensitive) ? Node : MathExpression(Graph, TypeId.Mid(1));
+        const FString Elsewhere = Node ? FString() : FiledElsewhere(Menu, TypeId);
+        Node = Elsewhere.IsEmpty() ? Node : FromMenu(Elsewhere);
+        if (Node && !Elsewhere.IsEmpty())
+        {
+            TakenAs.AddUnique(TypeId + TEXT(" is ") + Elsewhere);
+        }
+    }
+    const FString Unbuilt = !Node && TypeId.StartsWith(TEXT("|")) ? McpBlueprintMathExpression::DescribeProblems(Blueprint, TypeId.Mid(1)) : FString();
+    if (!Unbuilt.IsEmpty())
+    {
+        Fail(FString::Printf(TEXT("the formula %s cannot be built: %s"), *TypeId, *Unbuilt));
+        return nullptr;
     }
     if (!Node)
     {

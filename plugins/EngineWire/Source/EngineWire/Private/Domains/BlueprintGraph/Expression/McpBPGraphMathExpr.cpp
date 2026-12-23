@@ -214,6 +214,29 @@ FString DescribeProblems(const UBlueprint* Blueprint, const FString& Expression,
   return Problems;
 }
 
+FString NamesAsInputs(const UBlueprint* Blueprint, const FString& Expression, int32 Arguments)
+{
+  const UClass* Members = Blueprint ? Blueprint->SkeletonGeneratedClass.Get() : nullptr;
+  TArray<FString> Calls;
+  TArray<FString> Names;
+  SplitNames(Expression, Calls, Names);
+  if (!Members || Names.Num() != Arguments)
+  {
+    return Expression;
+  }
+  FString Out;
+  for (const FString& Part : TokenizeExpression(Expression))
+  {
+    FString Own = Part;
+    while (Names.Contains(Part) && (Members->FindPropertyByName(FName(*Own)) || (Own != Part && Names.Contains(Own))))
+    {
+      Own += TEXT("_");
+    }
+    Out += Own;
+  }
+  return Out;
+}
+
 void DescribeInputs(const UBlueprint* Blueprint, const UEdGraphNode& Node, const FString& Expression,
                     const TSharedPtr<FJsonObject>& Result)
 {

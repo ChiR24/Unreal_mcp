@@ -1,0 +1,177 @@
+#include "Domains/BlueprintGraph/Code/McpGraphCodeWrite.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Algo/AnyOf.h"
+#include "BlueprintActionDatabase.h"
+#include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
+#include "EdGraph/EdGraph.h"
+#include "EdGraphSchema_K2.h"
+#include "Engine/Blueprint.h"
+#include "Engine/BlueprintGeneratedClass.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
+#include "GameFramework/Actor.h"
+#include "K2Node_CallFunction.h"
+#include "K2Node_CustomEvent.h"
+#include "K2Node_Event.h"
+#include "K2Node_MathExpression.h"
+#include "Kismet2/BlueprintEditorUtils.h"
+#include "Kismet2/KismetEditorUtilities.h"
+#include "Misc/AutomationTest.h"
+#include "Misc/Guid.h"
+#include "UObject/Package.h"
+
+namespace McpGraphCodeLooseNames
+{
+using namespace McpGraphCode;
+
+// Code written into Graph as write_graph_from_code writes it: why it was refused, empty when it was not. OutTaken: the
+// takenAs of each form's row, joined.
+FString WriteInto(UBlueprint* Blueprint, UEdGraph* Graph, const FString& Code, TArray<FString>& OutTaken)
+{
+    TArray<FSExpr> Forms;
+    FString Error;
+    OutTaken.Reset();
+    if (!ParseSExpr(Code, Forms, Error))
+    {
+        return Error;
+    }
+    Write::OperatorHeadsToForms(Forms);
+    Write::FGraphPlan Plan;
+    Plan.Graph = Graph;
+    for (int32 At = 0; At < Forms.Num(); ++At)
+    {
+        Plan.Forms.Add(At);
+    }
+    const TSet<FString> Titles = Write::CodeTitles(Forms);
+    TArray<FMenuEntry> Candidates = MenuCandidates(Titles);
+    TMap<UEdGraphNode*, int32> Made;
+    TArray<TSharedPtr<FJsonValue>> Rows;
+    if (!Write::PlanGraph(Forms, Plan, Error) || !Write::BuildForms(Blueprint, Forms, Candidates, Titles, Plan, Made, Rows, Error))
+    {
+        return Error;
+    }
+    for (const TSharedPtr<FJsonValue>& Row : Rows)
+    {
+        TArray<FString> Taken;
+        Row->AsObject()->TryGetStringArrayField(TEXT("takenAs"), Taken);
+        OutTaken.Add(FString::Join(Taken, TEXT(", ")));
+    }
+    return FString();
+}
+
+UK2Node_Event* BeginPlayOf(const UEdGraph* Graph)
+{
+    for (UEdGraphNode* Node : Graph->Nodes)
+    {
+        UK2Node_Event* Event = Cast<UK2Node_Event>(Node);
+        if (Event && Event->GetFunctionName() == FName(TEXT("ReceiveBeginPlay")))
+        {
+            return Event;
+        }
+    }
+    return nullptr;
+}
+} // namespace McpGraphCodeLooseNames
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpGraphCodeLooseNamesTest, "EngineWire.BlueprintGraph.Code.LooseNames",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// What code names loosely and can only mean one thing is taken for it: a node whose category was guessed, a target written
+// first with trailing defaults left out, a formula's input the Blueprint has a variable of. What it could mean twice stays
+// refused, and so does an event under another spelling, whose old body would have been cut loose without a word.
+bool FMcpGraphCodeLooseNamesTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    using namespace McpGraphCodeLooseNames;
+    UPackage* Package = CreatePackage(*FString::Printf(TEXT("/Temp/McpGraphCodeLoose_%s"), *FGuid::NewGuid().ToString(EGuidFormats::Digits)));
+    UBlueprint* Blueprint = FKismetEditorUtilities::CreateBlueprint(AActor::StaticClass(), Package, TEXT("BP_Loose"), BPTYPE_Normal,
+                                                                    UBlueprint::StaticClass(), UBlueprintGeneratedClass::StaticClass());
+    UEdGraph* Events = Blueprint && Blueprint->UbergraphPages.Num() > 0 ? Blueprint->UbergraphPages[0] : nullptr;
+    if (!TestNotNull(TEXT("an Actor Blueprint with an event graph"), Events))
+    {
+        Package->MarkAsGarbage();
+        return false;
+    }
+    FEdGraphPinType Real;
+    Real.PinCategory = UEdGraphSchema_K2::PC_Real;
+    Real.PinSubCategory = UEdGraphSchema_K2::PC_Double;
+    FEdGraphPinType Object;
+    Object.PinCategory = UEdGraphSchema_K2::PC_Object;
+    Object.PinSubCategoryObject = AActor::StaticClass();
+    FBlueprintEditorUtils::AddMemberVariable(Blueprint, TEXT("K"), Real);
+    FBlueprintEditorUtils::AddMemberVariable(Blueprint, TEXT("Rider"), Object);
+    McpSafeCompileBlueprint(Blueprint);
+    FBlueprintActionDatabase::Get().RefreshAssetActions(Blueprint);
+
+    // The custom event has a library node's name: it is an event all the same.
+    TArray<FString> Taken;
+    const FString Written = WriteInto(Blueprint, Events,
+        TEXT("(event EventBeginPlay\n  (Variables|Numbers|SetK (Math|Interpolation|Lerp 0.0 1.0 0.5)))\n"
+             "(event Custom|SetActorLocation\n"
+             "  (Transformation|SetActorLocation (Math|Vector|MakeVector 1.0 2.0 3.0))\n"
+             "  (Transformation|SetActorLocation (Variables|Default|GetRider) (Math|Vector|MakeVector 4.0 5.0 6.0))\n"
+             "  (Variables|Default|SetK (|K*B*2.0 (Math|Float|Lerp 0.0 1.0 0.25) 3.0))\n"
+             "  (Variables|Default|SetK (|K*B*2.0 3.0)))"), Taken);
+    FString CompileError;
+    const bool bCompiled = McpSafeCompileBlueprint(Blueprint, &CompileError);
+    TestEqual(TEXT("all of it is written"), Written, FString());
+    TestTrue(FString::Printf(TEXT("and compiles (%s)"), *CompileError), bCompiled);
+    TestTrue(FString::Printf(TEXT("the first form's row names both guesses (%s)"), Taken.Num() > 0 ? *Taken[0] : TEXT("no row")),
+             Taken.Num() == 2 && Taken[0].Contains(TEXT("Math|Interpolation|Lerp is Math|Float|Lerp"))
+                 && Taken[0].Contains(TEXT("Variables|Numbers|SetK is Variables|Default|SetK")));
+    TestTrue(TEXT("the second's names none"), Taken.Num() == 2 && Taken[1].IsEmpty());
+
+    int32 OnSelf = 0, OnRider = 0, Lerps = 0;
+    TArray<int32> Inputs;
+    for (UEdGraphNode* Node : Events->Nodes)
+    {
+        const UK2Node_CallFunction* Call = Cast<UK2Node_CallFunction>(Node);
+        const FName Function = Call ? Call->FunctionReference.GetMemberName() : NAME_None;
+        const UEdGraphPin* Target = Call ? Call->FindPin(UEdGraphSchema_K2::PN_Self) : nullptr;
+        const UEdGraphPin* Where = Call ? Call->FindPin(TEXT("NewLocation")) : nullptr;
+        if (Function == FName(TEXT("K2_SetActorLocation")) && Target && Where && Where->LinkedTo.Num() == 1)
+        {
+            (Target->LinkedTo.Num() == 0 ? OnSelf : OnRider) += 1;
+        }
+        Lerps += Function == FName(TEXT("Lerp")) ? 1 : 0;
+        if (Node->IsA<UK2Node_MathExpression>())
+        {
+            const TArray<UEdGraphPin*> In = Write::DataPins(Node, true);
+            Inputs.Add(In.Num());
+            TestTrue(TEXT("a formula's first argument is wired, or its only one set"),
+                     In.Num() == 2 ? In[0]->LinkedTo.Num() == 1 && In[1]->DefaultValue.StartsWith(TEXT("3")) : In.Num() == 1 && In[0]->DefaultValue.StartsWith(TEXT("3")));
+        }
+    }
+    Inputs.Sort();
+    TestTrue(TEXT("a custom event with a library node's name is made"), Algo::AnyOf(Events->Nodes, [](const UEdGraphNode* Node)
+    {
+        const UK2Node_CustomEvent* Event = Cast<UK2Node_CustomEvent>(Node);
+        return Event && Event->CustomFunctionName == FName(TEXT("SetActorLocation"));
+    }));
+    TestEqual(TEXT("without a target the call is on self"), OnSelf, 1);
+    TestEqual(TEXT("a target written first is the target, the trailing defaults left out"), OnRider, 1);
+    TestEqual(TEXT("the guessed Lerp and the one named right are both made"), Lerps, 2);
+    TestTrue(TEXT("two arguments: K is an input; one: K is read from the variable"), Inputs == TArray<int32>({1, 2}));
+
+    const auto Refused = [&](const TCHAR* What, const TCHAR* Code, const TCHAR* Says)
+    {
+        const FString Said = WriteInto(Blueprint, Events, Code, Taken);
+        TestTrue(FString::Printf(TEXT("%s: %s"), What, *Said), Said.Contains(Says));
+    };
+    const UK2Node_Event* Begin = BeginPlayOf(Events);
+    const UEdGraphPin* Then = Begin ? Begin->FindPin(UEdGraphSchema_K2::PN_Then) : nullptr;
+    Refused(TEXT("an event under another spelling is named, not rewritten"), TEXT("(event Event_BeginPlay\n  (Development|PrintString \"new\"))"),
+            TEXT("is the graph's event EventBeginPlay"));
+    TestTrue(TEXT("and keeps its body"), Then && Then->LinkedTo.Num() == 1);
+    Refused(TEXT("a title several nodes have is not guessed"), TEXT("(event Custom|Several\n  (Development|PrintString (Utilities|String|Length \"abc\")))"),
+            TEXT("it offers"));
+    Refused(TEXT("a formula says what it cannot call"), TEXT("(event Custom|Formula\n  (Variables|Default|SetK (|FMax(K,2.0))))"), TEXT("try Max"));
+
+    FBlueprintActionDatabase::Get().ClearAssetActions(Blueprint);
+    Blueprint->ClearFlags(RF_Public | RF_Standalone);
+    Blueprint->MarkAsGarbage();
+    Package->MarkAsGarbage();
+    return true;
+}
+#endif

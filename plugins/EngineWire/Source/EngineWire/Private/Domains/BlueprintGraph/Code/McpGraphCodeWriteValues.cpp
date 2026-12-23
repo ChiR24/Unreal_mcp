@@ -128,7 +128,7 @@ void OperatorHeadsToForms(TArray<FSExpr>& Exprs)
 // PinDefaultValueChanged, as in the editor), which the arguments after it fill. A :Pin the node has only once another
 // argument ran (a spawn pin named before :Class) waits for it. A call on the Blueprint itself keeps its target (self, an
 // impure call's first input) unwired, as read_graph_as_code leaves it out: the target takes the first positional argument
-// only when every input has one, and :self names it otherwise. Epic's writer gave it the first argument always.
+// only when every input has one or its type says so, and :self names it otherwise. Epic's writer always gave it that.
 bool FTranspiler::Fill(UEdGraphNode* Node, const FString& TypeId, TArray<FArg> Args, const FBindings& Bindings, FFlow& Flow)
 {
     const int32 Positional = Args.FilterByPredicate([](const FArg& Each) { return Each.Pin.IsEmpty(); }).Num();
@@ -159,7 +159,13 @@ bool FTranspiler::Fill(UEdGraphNode* Node, const FString& TypeId, TArray<FArg> A
         }
     }
     const TArray<UEdGraphPin*> First = DataPins(Node, true);
-    const int32 Skipped = First.Num() > 0 && Positional < First.Num() && IsSelfTarget(Blueprint, First[0]) ? 1 : 0;
+    // A target written first with trailing defaults left out ((Transformation|SetActorLocation Rider Where)) is known by its
+    // type: the target takes it and the first input does not.
+    const UEdGraphPin* Lead = Positional == 0 ? nullptr : Args[0].Pre ? Args[0].Pre
+                              : Args[0].Value->Type == FSExpr::EType::Symbol ? Bindings.FindRef(Args[0].Value->Text) : nullptr;
+    const auto Takes = [this, Lead](const UEdGraphPin* In) { return Graph->GetSchema()->CanCreateConnection(Lead, In).Response != CONNECT_RESPONSE_DISALLOW; };
+    const bool bTargetFirst = Lead && First.Num() > 1 && !Takes(First[1]) && Takes(First[0]);
+    const int32 Skipped = First.Num() > 0 && Positional < First.Num() && IsSelfTarget(Blueprint, First[0]) && !bTargetFirst ? 1 : 0;
     int32 Next = Skipped;
     for (int32 Pass = 0; Pass < 2; ++Pass)
     {

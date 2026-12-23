@@ -68,12 +68,19 @@ UEdGraphNode* FTranspiler::Entry(const FSExpr& Form, UEdGraphNode* Existing)
     // An event the menu files outside Add Event (an Enhanced Input action's) is named by its own menu id.
     const FString Name = FormName(Form);
     const bool bOwnId = Name.Contains(TEXT("|")) && !FindMenuEntry(Menu, TEXT("AddEvent|") + Name, false) && FindMenuEntry(Menu, Name, false);
+    const auto Before = Graph->Nodes;
     UEdGraphNode* Node = Existing ? Existing : Create(bOwnId ? Name : TEXT("AddEvent|") + Name);
     // An event the Blueprint has on another page comes back from its spawner instead of a new one.
     if (Node && Node->GetGraph() != Graph)
     {
         Fail(FString::Printf(TEXT("%s is in graph %s: write it there (graphName %s)."), *FormName(Form), *Node->GetGraph()->GetName(),
                              *Node->GetGraph()->GetName()));
+        return nullptr;
+    }
+    // So does one of this page, under a name the plan did not know it by: its old body would be cut loose without a word.
+    if (const UK2Node* There = !Existing && Before.Contains(Node) ? Cast<UK2Node>(Node) : nullptr)
+    {
+        Fail(FString::Printf(TEXT("%s is the graph's event %s: name it so, as read_graph_as_code prints it."), *Name, *EntryName(TypeIdOf(There))));
         return nullptr;
     }
     return Node;
@@ -247,6 +254,8 @@ bool BuildForms(UBlueprint* Blueprint, const TArray<FSExpr>& Forms, TArray<FMenu
         Row->SetStringField(TEXT("graph"), Plan.Graph->GetName());
         Row->SetNumberField(TEXT("nodes"), Nodes.Num() - 1);
         Row->SetBoolField(TEXT("entryMade"), Plan.Entries[At] == nullptr);
+        if (Transpiler.TakenAs.Num() > 0) Row->SetArrayField(TEXT("takenAs"), McpHandlerUtils::ToJsonStringArray(Transpiler.TakenAs));
+        Transpiler.TakenAs.Reset();
         FormRows.Add(MakeShared<FJsonValueObject>(Row));
     }
     if (!Transpiler.ResolveGotos())

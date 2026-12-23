@@ -1,5 +1,6 @@
 #include "Domains/BlueprintGraph/Code/McpGraphCodeEmit.h"
 #include "Domains/BlueprintGraph/Code/McpGraphCodeWrite.h"
+#include "Domains/BlueprintGraph/Expression/McpBPGraphMathExpr.h"
 
 #include "EdGraph/EdGraph.h"
 #include "K2Node.h"
@@ -202,7 +203,11 @@ UEdGraphNode* FTranspiler::CallNode(const FSExpr& Call, const FBindings& Binding
     const FArg* Lead = Args.Num() > 0 && Args[0].Pin.IsEmpty()
                          ? &Args[0]
                          : Args.FindByPredicate([](const FArg& Arg) { return Arg.Pin.Equals(TEXT("self"), ESearchCase::IgnoreCase); });
-    UEdGraphNode* Node = Create(TypeId, bValue, Lead ? (Lead->Pre ? Lead->Pre : Bindings.FindRef(Lead->Value->Text)) : nullptr);
+    // Arguments for every name of a formula make each an input, one the Blueprint has a variable of too.
+    const int32 Given = Args.FilterByPredicate([](const FArg& Each) { return Each.Pin.IsEmpty(); }).Num();
+    const FString NodeId = TypeId.StartsWith(TEXT("|"), ESearchCase::CaseSensitive)
+                               ? TEXT("|") + McpBlueprintMathExpression::NamesAsInputs(Blueprint, TypeId.Mid(1), Given) : TypeId;
+    UEdGraphNode* Node = Create(NodeId, bValue, Lead ? (Lead->Pre ? Lead->Pre : Bindings.FindRef(Lead->Value->Text)) : nullptr);
     FName Function;
     if (!Node || !TakeFunction(Node, TypeId, Args, Function))
     {

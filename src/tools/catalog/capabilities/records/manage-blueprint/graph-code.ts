@@ -92,7 +92,7 @@ export const GRAPH_CODE_RECORDS: readonly CapabilityRecordSource[] = [
       nodeCount: { type: 'number', description: 'Those nodes, listed or not.' },
       linkCount: { type: 'number', description: 'Wires out of those nodes, listed or not.' },
       truncated: { type: 'boolean', description: 'Present and true when nodes or links stopped at their limit.' },
-      forms: { type: 'array', items: ROW, 'x-unreal-reflection-boundary': true, description: 'One row per form: form ("event Name" or "fn Name"), graph, nodes (made for it) and entryMade (true when its event was made).' },
+      forms: { type: 'array', items: ROW, 'x-unreal-reflection-boundary': true, description: 'One row per form: form ("event Name" or "fn Name"), graph, nodes (made for it), entryMade (true when its event was made) and takenAs, when an id of the code stands under another category in the menu and one node only has its title ("Math|Interpolation|Lerp is Math|Float|Lerp"): that node was made.' },
       created: { type: 'number', description: 'Nodes made, new events included.' },
       kept: { type: 'number', description: 'Old-body nodes kept by the ids in the code\'s ; comments.' },
       removed: { type: 'number', description: 'Nodes of the old bodies removed: statement nodes only with replace; the value and return nodes the code makes again are counted here too.' },

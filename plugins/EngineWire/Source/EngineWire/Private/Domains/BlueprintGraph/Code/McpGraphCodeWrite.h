@@ -53,6 +53,8 @@ public:
     // Old-body nodes a statement whose ; nID comment names one may keep (BuildForms fills it), and those it kept.
     TSet<UEdGraphNode*> Reusable;
     TSet<UEdGraphNode*> Kept;
+    // "Math|Interpolation|Lerp is Math|Float|Lerp": the ids whose category the code guessed (FiledElsewhere), form by form.
+    TArray<FString> TakenAs;
 
 private:
     /** Menu as the graph offers it now: taken anew once the engine lists other actions for the Blueprint
@@ -163,6 +165,11 @@ UEdGraphNode* ComponentEvent(UBlueprint* Blueprint, UEdGraph* Graph, const FStri
  *  (McpGraphCodeWriteFedValues.cpp). */
 const UFunction* MathFunctionOf(const FString& TypeId);
 UEdGraphNode* MathFunction(UEdGraph* Graph, const FString& TypeId);
+/** The id of the only node of Menu with TypeId's title, for a TypeId that names none since its category was guessed; empty
+ *  when no node or more than one has it (McpGraphCodeLoadNamed.cpp). */
+FString FiledElsewhere(const TArray<FMenuEntry>& Menu, const FString& TypeId);
+/** The node of a |formula; null when it is none or does not parse (McpGraphCodeLoadNamed.cpp). */
+UEdGraphNode* MathExpression(UEdGraph* Graph, const FString& Formula);
 /** A Create Event bound to Function once its inputs are wired; and its delegate, null for another node (McpGraphCodeWriteFedValues.cpp). */
 void BindFunction(UEdGraphNode* Node, FName Function);
 UEdGraphPin* CreatedDelegate(UEdGraphNode* Node);

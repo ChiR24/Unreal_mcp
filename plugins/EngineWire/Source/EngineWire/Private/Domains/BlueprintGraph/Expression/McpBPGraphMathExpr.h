@@ -49,6 +49,10 @@ TArray<FString> TokenizeExpression(const FString& Expression);
 // -150 -> (0 - 150), a * -b -> a * (0 - b), -max(a, b) -> (0 - max(a, b)). A minus with no operand is left as is.
 FString RewriteUnaryMinus(const FString& Expression, int32 Depth = 0);
 
+// Expression with each name the Blueprint has a variable of changed (K -> K_) when Arguments are as many as its names, else
+// as it is: the node reads such a name from the variable and makes no input for it, so the argument had nowhere to go.
+FString NamesAsInputs(const UBlueprint* Blueprint, const FString& Expression, int32 Arguments);
+
 // After a parse: inputPins, the pins the node made, and boundToMembers, the names it reads from the Blueprint's
 // own variables instead (no pin to wire).
 void DescribeInputs(const UBlueprint* Blueprint, const UEdGraphNode& Node, const FString& Expression,
